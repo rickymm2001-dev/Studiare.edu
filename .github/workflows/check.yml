@@ -33,8 +33,29 @@ jobs:
       - run: npm ci
       # Incluye tests/security/no-secrets.test.ts, que construye la app y busca secretos en el build
       - run: npm run check
+      # Build de la audiencia pregrado (D-152, 4.8 del plan de pregrado). Es el obligatorio. El de ENARM ya no
+      - run: npm run build
+        env:
+          VITE_AUDIENCE: pregrado
       # Permisos por fila y roles del esquema de Supabase contra un Postgres local temporal (D-069)
       - run: npm run test:sql
+
+  # Pruebas del ENARM apartadas en tests/enarm-en-pausa, con la audiencia ENARM. No bloquea nada (D-152, 4.8 del
+  # plan de pregrado), sirve para saber si el código del ENARM sigue sano mientras está apagado
+  enarm-en-pausa:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:enarm
 
   # Autotest de la calibración nocturna (B14, 8.3 del plan de B14). Siembra 300 alumnos simulados en un
   # Postgres temporal, corre la pipeline real contra él y revisa sus metas con cuentas independientes.
@@ -75,6 +96,10 @@ jobs:
     runs-on: ubuntu-latest
     # Cuatro proyectos y dos builds desde B1 (los de nube con el Supabase simulado). Con B14 tardaba 32 minutos
     timeout-minutes: 60
+    # Las pruebas de punta a punta siguen siendo las del ENARM. Corren con esa audiencia hasta que los bloques de
+    # pregrado traigan las suyas (H1). El build de pregrado lo prueba el trabajo check
+    env:
+      VITE_AUDIENCE: enarm
     steps:
       - uses: actions/checkout@v7
         with:

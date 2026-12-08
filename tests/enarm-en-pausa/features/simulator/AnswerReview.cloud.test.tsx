@@ -12,7 +12,7 @@ import { fakeRpc, FakeDbError } from '@/data/testing/bankCloud';
 import { makeQuestionWithOptions, newId } from '@/data/testing/fixtures';
 import { cloudBankScreensText as bankText } from '@/i18n/cloudBankScreens';
 import { t } from '@/i18n/es-MX';
-import { usePractice } from './practice';
+import { usePractice } from '@/features/simulator/practice';
 
 // Reportar un error con el banco de la nube (B11, 5.4). Llega al médico con report_question
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));

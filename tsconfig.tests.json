@@ -6,7 +6,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
-    "types": ["node", "vite/client"],
+    "types": ["node", "vite/client", "vite-plugin-pwa/react"],
     "jsx": "react-jsx",
     "noEmit": true,
     "allowImportingTsExtensions": true,
@@ -31,6 +31,7 @@
   },
   "include": [
     "tests",
+    "src/vite-env.d.ts",
     "scripts/calibration",
     "playwright.config.ts",
     "playwright.screenshots.config.ts",

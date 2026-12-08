@@ -14,7 +14,7 @@ import { ensureDemoBank } from '@/data/usecases/bank';
 import { buildDemoBank } from '@/demo/content/bank';
 import { t } from '@/i18n/es-MX';
 import { physicianText } from '@/i18n/physician';
-import { buildNextVersion, draftFromVersion } from './editorDraft';
+import { buildNextVersion, draftFromVersion } from '@/features/physician/editorDraft';
 
 vi.setConfig({ testTimeout: 60_000 });
 

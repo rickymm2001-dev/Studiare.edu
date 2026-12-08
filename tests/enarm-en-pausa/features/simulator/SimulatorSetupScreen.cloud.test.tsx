@@ -15,8 +15,8 @@ import type { DataApi } from '@/data/context';
 import { fakeBankServer, wireRow } from '@/data/testing/bankCloud';
 import { cloudBankScreensText as bankText } from '@/i18n/cloudBankScreens';
 import { t } from '@/i18n/es-MX';
-import { useBankNotice } from '../shared/bankNotice';
-import { usePractice } from './practice';
+import { useBankNotice } from '@/features/shared/bankNotice';
+import { usePractice } from '@/features/simulator/practice';
 
 vi.setConfig({ testTimeout: 30_000 });
 

@@ -13,8 +13,8 @@ import { TEST_ENGLISH_SOURCE } from '@/data/testing/english';
 import { cloudId } from '@/data/testing/bankCloud';
 import { englishText } from '@/i18n/english';
 import { t } from '@/i18n/es-MX';
-import { useBankNotice } from '../shared/bankNotice';
-import { usePractice } from './practice';
+import { useBankNotice } from '@/features/shared/bankNotice';
+import { usePractice } from '@/features/simulator/practice';
 
 vi.setConfig({ testTimeout: 30_000 });
 

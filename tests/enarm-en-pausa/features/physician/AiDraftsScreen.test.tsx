@@ -17,9 +17,9 @@ import { guardRestructure } from '@/engines/aiGuards';
 import { mockRestructure } from '@/engines/aiMock';
 import { t } from '@/i18n/es-MX';
 import { physicianText } from '@/i18n/physician';
-import { tipReviewId } from '../shared/tipReviews';
-import { draftFromVersion } from './editorDraft';
-import { buildRestructureInput } from './restructure';
+import { tipReviewId } from '@/features/shared/tipReviews';
+import { draftFromVersion } from '@/features/physician/editorDraft';
+import { buildRestructureInput } from '@/features/physician/restructure';
 
 vi.setConfig({ testTimeout: 60_000 });
 

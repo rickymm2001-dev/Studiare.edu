@@ -45,15 +45,6 @@ describe('paywall_viewed', () => {
     ]);
   });
 
-  it('Party en Gratis mide el candado de Party', async () => {
-    const seen = watch(true);
-    app = await renderApp(SCREENS.party.path);
-    await screen.findByText(t.freePlan.party.title, {}, WAIT);
-    await waitFor(() => {
-      expect(seen.map((record) => record.properties)).toContainEqual({ feature: 'party' });
-    }, WAIT);
-  });
-
   it('sin permiso el candado se ve igual y no se mide nada', async () => {
     const seen = watch(false);
     app = await renderApp(SCREENS.outlines.path);

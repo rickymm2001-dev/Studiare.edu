@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [react()],
@@ -29,6 +29,9 @@ export default defineConfig({
       'tests/content/**/*.test.ts',
       'tests/integration/**/*.test.ts',
     ],
+    // Las pruebas del ENARM apartadas (D-152, 4.8 del plan de pregrado) no corren aquí. Corren con
+    // npm run test:enarm, que usa vitest.enarm.config.ts y la audiencia ENARM
+    exclude: [...configDefaults.exclude, 'tests/enarm-en-pausa/**'],
     setupFiles: ['./tests/setup/vitest.setup.ts'],
     restoreMocks: true,
     coverage: {

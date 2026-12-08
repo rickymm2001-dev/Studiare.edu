@@ -12,7 +12,7 @@ import type { User } from '@/data/schemas/people';
 import { setConsent } from '@/data/usecases/profile';
 import { makeEvent, makeQuestionWithOptions, subscribe } from '@/data/testing/fixtures';
 import { t } from '@/i18n/es-MX';
-import { POLL_MS } from './useTutorAi';
+import { POLL_MS } from '@/features/tutor/useTutorAi';
 
 // Arma toda la pantalla del tutor con cinco errores seguros, así que necesita más de 5 segundos
 vi.setConfig({ testTimeout: 30_000 });

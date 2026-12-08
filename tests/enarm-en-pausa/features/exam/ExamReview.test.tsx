@@ -12,9 +12,9 @@ import { makeQuestionWithOptions } from '@/data/testing/fixtures';
 import { createManualDeck } from '@/data/usecases/manualDecks';
 import { createQuestionCard } from '@/data/usecases/questionCards';
 import { t } from '@/i18n/es-MX';
-import { startExam } from './examSession';
-import { choose, finishExamState } from './examState';
-import { loadExamState, saveExamState } from './examStorage';
+import { startExam } from '@/features/exam/examSession';
+import { choose, finishExamState } from '@/features/exam/examState';
+import { loadExamState, saveExamState } from '@/features/exam/examStorage';
 
 // Cada prueba arma los resultados completos y cierra el examen, así que necesita más de 5 segundos
 vi.setConfig({ testTimeout: 30_000 });

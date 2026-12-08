@@ -10,7 +10,7 @@ import { makeEnglishCase } from '@/data/testing/english';
 import { newId } from '@/data/testing/fixtures';
 import { englishText } from '@/i18n/english';
 import { t } from '@/i18n/es-MX';
-import { usePractice } from './practice';
+import { usePractice } from '@/features/simulator/practice';
 
 // El confeti usa un canvas que jsdom no trae
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));

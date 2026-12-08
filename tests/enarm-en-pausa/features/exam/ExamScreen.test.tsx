@@ -11,8 +11,8 @@ import type { User } from '@/data/schemas/people';
 import { makeQuestionWithOptions } from '@/data/testing/fixtures';
 import { t } from '@/i18n/es-MX';
 import { DEFAULT_APPEARANCE } from '@/ui/appearance';
-import { startExam } from './examSession';
-import { loadExamState, saveExamState } from './examStorage';
+import { startExam } from '@/features/exam/examSession';
+import { loadExamState, saveExamState } from '@/features/exam/examStorage';
 
 let app: RenderedApp | undefined;
 afterEach(async () => {

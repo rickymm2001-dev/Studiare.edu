@@ -16,7 +16,7 @@ import { guardRestructure } from '@/engines/aiGuards';
 import { mockRestructure } from '@/engines/aiMock';
 import { t } from '@/i18n/es-MX';
 import { physicianText } from '@/i18n/physician';
-import { buildRestructureInput } from './restructure';
+import { buildRestructureInput } from '@/features/physician/restructure';
 
 vi.setConfig({ testTimeout: 60_000 });
 

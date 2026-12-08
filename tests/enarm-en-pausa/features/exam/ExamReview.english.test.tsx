@@ -15,9 +15,9 @@ import { makeEnglishCase } from '@/data/testing/english';
 import type { ExamPlan } from '@/engines/exam';
 import { createManualDeck, draftOf } from '@/data/usecases/manualDecks';
 import { t } from '@/i18n/es-MX';
-import { startExam } from './examSession';
-import { choose, finishExamState } from './examState';
-import { loadExamState, saveExamState } from './examStorage';
+import { startExam } from '@/features/exam/examSession';
+import { choose, finishExamState } from '@/features/exam/examState';
+import { loadExamState, saveExamState } from '@/features/exam/examStorage';
 
 vi.setConfig({ testTimeout: 30_000 });
 

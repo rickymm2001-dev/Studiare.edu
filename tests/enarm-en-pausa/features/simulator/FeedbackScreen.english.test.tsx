@@ -9,7 +9,7 @@ import { makeEnglishCase } from '@/data/testing/english';
 import { newId } from '@/data/testing/fixtures';
 import { englishText } from '@/i18n/english';
 import { t } from '@/i18n/es-MX';
-import { usePractice, type PracticeAnswer } from './practice';
+import { usePractice, type PracticeAnswer } from '@/features/simulator/practice';
 
 vi.setConfig({ testTimeout: 30_000 });
 

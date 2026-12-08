@@ -17,9 +17,9 @@ import { PASSAGE_SOURCE_PREFIX } from '@/data/content/passageSource';
 import { EditorialError, type EditorialRepo } from '@/data/editorial/editorialRepo';
 import { t } from '@/i18n/es-MX';
 import { physicianText } from '@/i18n/physician';
-import type { QuestionDraft } from './editorDraft';
-import { incompleteText } from './reviewTexts';
-import { setEditorialRepoOverride } from './useEditorialRepo';
+import type { QuestionDraft } from '@/features/physician/editorDraft';
+import { incompleteText } from '@/features/physician/reviewTexts';
+import { setEditorialRepoOverride } from '@/features/physician/useEditorialRepo';
 
 vi.setConfig({ testTimeout: 120_000 });
 

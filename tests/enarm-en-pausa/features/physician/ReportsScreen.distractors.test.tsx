@@ -14,7 +14,7 @@ import { EditorialError } from '@/data/editorial/editorialRepo';
 import { calibrationAdminTexts } from '@/i18n/calibrationAdmin';
 import { t } from '@/i18n/es-MX';
 import { physicianText } from '@/i18n/physician';
-import { setEditorialRepoOverride } from './useEditorialRepo';
+import { setEditorialRepoOverride } from '@/features/physician/useEditorialRepo';
 
 vi.setConfig({ testTimeout: 120_000 });
 

@@ -7,7 +7,7 @@ import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { makeQuestionWithOptions, newId } from '@/data/testing/fixtures';
 import { t } from '@/i18n/es-MX';
-import { usePractice } from './practice';
+import { usePractice } from '@/features/simulator/practice';
 
 // El confeti usa un canvas que jsdom no trae
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));

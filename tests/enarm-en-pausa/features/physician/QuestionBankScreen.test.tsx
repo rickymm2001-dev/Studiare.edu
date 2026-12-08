@@ -14,8 +14,8 @@ import type { EditorFilter, EditorListItem } from '@/data/bank/contracts';
 import { EditorialError, type EditorialRepo } from '@/data/editorial/editorialRepo';
 import { t } from '@/i18n/es-MX';
 import { physicianText } from '@/i18n/physician';
-import { incompleteText } from './reviewTexts';
-import { setEditorialRepoOverride } from './useEditorialRepo';
+import { incompleteText } from '@/features/physician/reviewTexts';
+import { setEditorialRepoOverride } from '@/features/physician/useEditorialRepo';
 
 vi.setConfig({ testTimeout: 120_000 });
 

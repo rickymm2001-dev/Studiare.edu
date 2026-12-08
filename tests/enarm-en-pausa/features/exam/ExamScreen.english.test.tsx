@@ -12,8 +12,8 @@ import { makeQuestionWithOptions } from '@/data/testing/fixtures';
 import type { ExamPlan } from '@/engines/exam';
 import { englishText } from '@/i18n/english';
 import { t } from '@/i18n/es-MX';
-import { startExam } from './examSession';
-import { loadExamState } from './examStorage';
+import { startExam } from '@/features/exam/examSession';
+import { loadExamState } from '@/features/exam/examStorage';
 
 vi.setConfig({ testTimeout: 30_000 });
 

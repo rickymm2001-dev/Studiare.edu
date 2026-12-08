@@ -15,8 +15,8 @@ import { createEvent } from '@/data/events/createEvent';
 import { fakeBankServer, wireRow } from '@/data/testing/bankCloud';
 import { adaptiveTexts } from '@/i18n/adaptive';
 import { t } from '@/i18n/es-MX';
-import { useBankNotice } from '../shared/bankNotice';
-import { usePractice } from './practice';
+import { useBankNotice } from '@/features/shared/bankNotice';
+import { usePractice } from '@/features/simulator/practice';
 
 vi.setConfig({ testTimeout: 30_000 });
 

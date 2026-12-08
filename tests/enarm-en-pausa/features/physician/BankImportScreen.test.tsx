@@ -9,7 +9,7 @@ import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { HEADERS, optionHeaders } from '@/data/content/bankColumns';
 import { t } from '@/i18n/es-MX';
 import { physicianText } from '@/i18n/physician';
-import { importedQuestionId } from './bankImport';
+import { importedQuestionId } from '@/features/physician/bankImport';
 
 vi.setConfig({ testTimeout: 60_000 });
 

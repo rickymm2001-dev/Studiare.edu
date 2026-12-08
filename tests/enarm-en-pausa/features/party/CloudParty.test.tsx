@@ -26,9 +26,9 @@ import { newId, subscribe } from '@/data/testing/fixtures';
 import { setConsent } from '@/data/usecases/profile';
 import { studyDayOf, weekStartOf } from '@/engines/studyDay';
 import { t } from '@/i18n/es-MX';
-import { usePractice } from '../simulator/practice';
-import { answered, event, option, question } from '../tutor/testing/fixtures';
-import type * as DuelActions from './duelActions';
+import { usePractice } from '@/features/simulator/practice';
+import { answered, event, option, question } from '@/features/tutor/testing/fixtures';
+import type * as DuelActions from '@/features/party/duelActions';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -45,7 +45,7 @@ const DUEL_QUESTIONS = Array.from(
   { length: 20 },
   (_, index) => `01J${String(index).padStart(23, '0')}`,
 );
-vi.mock('./duelActions', async (importOriginal) => ({
+vi.mock('@/features/party/duelActions', async (importOriginal) => ({
   ...(await importOriginal<typeof DuelActions>()),
   pickDuelQuestionIds: () => Promise.resolve(DUEL_QUESTIONS),
 }));

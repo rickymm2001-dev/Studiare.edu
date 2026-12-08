@@ -8,7 +8,6 @@ import { createEvent } from '@/data/events/createEvent';
 import { DataProvider } from '@/data/DataProvider';
 import { newId } from '@/data/testing/fixtures';
 import { t } from '@/i18n/es-MX';
-import { physicianText } from '@/i18n/physician';
 import { DEFAULT_PREFERENCES, usePreferences } from './preferences';
 import { routes } from './router';
 import { LEGACY_REDIRECTS, SCREEN_KEYS, SCREENS } from './screens';
@@ -122,12 +121,11 @@ describe('rutas', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('el menú del alumno trae sus ocho secciones, Más para el teléfono y Configuración al final, sin Plan, Logros ni Perfil (B3)', async () => {
+  it('el menú del alumno de pregrado trae sus secciones sin las del ENARM, Más para el teléfono y Configuración al final (D-152)', async () => {
     renderAt(SCREENS.review.path);
     expect(
       await screen.findByRole('heading', { level: 1, name: t.screens.review.title }),
     ).toBeVisible();
-    // El menú en línea de computadora y el dock del teléfono (D-150)
     const [top, dock] = screen.getAllByRole('navigation', { name: t.nav.label });
     expect(top).toBeDefined();
     expect(dock).toBeDefined();
@@ -140,22 +138,28 @@ describe('rutas', () => {
       t.navItems.home,
       t.navItems.review,
       t.navItems.outlines,
-      t.navItems.simulate,
       t.navItems.progress,
       t.navItems.calendar,
     ]);
-    expect(within(top).getByRole('button', { name: t.navItems.more })).toBeInTheDocument();
     expect(
       within(dock)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual([t.navItems.home, t.navItems.review, t.navItems.simulate, t.navItems.progress]);
-    expect(within(dock).getByRole('button', { name: t.navItems.more })).toBeInTheDocument();
+    ).toEqual([t.navItems.home, t.navItems.review, t.navItems.progress]);
     for (const nav of [top, dock]) {
-      for (const gone of ['Plan', 'Logros', 'Perfil']) expect(nav).not.toHaveTextContent(gone);
-      // Mazos no es una sección aparte, es una pestaña de Repasar
-      expect(nav).not.toHaveTextContent(t.navItems.decks);
+      for (const hidden of [t.navItems.simulate, t.navItems.tutor, t.navItems.party]) {
+        expect(nav).not.toHaveTextContent(hidden);
+      }
     }
+  });
+
+  it('las rutas del ENARM no existen en pregrado, ni el área del médico (D-152)', async () => {
+    renderAt(SCREENS.simulatorSetup.path);
+    expect(await screen.findByRole('heading', { level: 1, name: t.notFound.title })).toBeVisible();
+    cleanup();
+    usePreferences.setState({ role: 'physician' });
+    renderAt(SCREENS.questionBank.path);
+    expect(await screen.findByRole('heading', { level: 1, name: t.notFound.title })).toBeVisible();
   });
 
   it('Repasar sigue activa cuando el alumno está en Mazos', async () => {
@@ -202,23 +206,6 @@ describe('rutas', () => {
     expect(await screen.findByRole('heading', { level: 1, name: t.notFound.title })).toBeVisible();
   });
 
-  it('carga el área del médico de forma diferida para el rol médico', async () => {
-    usePreferences.setState({ role: 'physician' });
-    renderAt(SCREENS.questionBank.path);
-    expect(
-      await screen.findByRole('heading', { level: 1, name: t.screens.questionBank.title }),
-    ).toBeVisible();
-    for (const nav of screen.getAllByRole('navigation', { name: t.nav.label })) {
-      expect(nav).toHaveTextContent(t.navItems.bank);
-      expect(nav).not.toHaveTextContent(t.navItems.review);
-    }
-    // Espera a que el banco demo termine de guardarse. Si la prueba acaba antes, la carga diferida
-    // corre con el entorno ya cerrado y Vitest reporta un error de cierre intermitente (D-091)
-    expect(
-      await screen.findByText(physicianText.bank.emptyTitle, {}, { timeout: 20_000 }),
-    ).toBeVisible();
-  }, 30_000);
-
   it('un alumno no entra al área de admin ni puede cambiarse de rol él mismo', async () => {
     renderAt(SCREENS.aiCosts.path);
     expect(
@@ -233,14 +220,6 @@ describe('rutas', () => {
     renderAt(SCREENS.demoData.path);
     expect(
       await screen.findByRole('heading', { level: 1, name: t.access.adminTitle }),
-    ).toBeVisible();
-  });
-
-  it('admin sí entra al área médica', async () => {
-    usePreferences.setState({ role: 'admin' });
-    renderAt(SCREENS.agreement.path);
-    expect(
-      await screen.findByRole('heading', { level: 1, name: t.screens.agreement.title }),
     ).toBeVisible();
   });
 });
