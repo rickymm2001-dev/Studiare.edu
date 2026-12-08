@@ -1,5 +1,32 @@
 # Plan del cambio V4. Uso, espacio y método de estudio
 
+> Nota de D-152 (2026-12-08). El plan de pregrado (docs/PLAN_PREGRADO.md) manda sobre este plan donde no coincidan y lo reordena según la tabla siguiente, que es la sección 9.3 de ese plan. Sigue significa que se conserva tal cual, Se reorienta que cambia de objetivo o de dueño, y En pausa que se detiene sin borrar nada.
+
+| Entregable | Estado | Qué cambia |
+|---|---|---|
+| V5 §0 meta de lanzamiento con cobro | Se reorienta | El lanzamiento es el 11 de enero, sin betas previas |
+| V5 §0 médicos revisores y 300 preguntas | En pausa | En pregrado publica el instructor |
+| V5 §2 meta de racha y modo oscuro | Sigue | Sin cambio |
+| V5 §2 Urgencias gratis y permiso de calibración | En pausa | Son del ENARM |
+| V5-B0 defectos y pruebas sensibles al reloj | Sigue | Solo lo que toca pantallas de pregrado. El resto se aparta |
+| V5-B0 rama estable `beta-5` | En pausa | La reemplaza la rama de integración |
+| V5-B0b correo y contraseña | Se reorienta | Es A1, con código en dispositivo nuevo |
+| V5-B1 servidor real | Sigue | Es A2, más el plan de pregrado |
+| V5-B2 Resend, Pages, Sentry | Sigue | Dominio a nombre de Paco. PostHog en pausa |
+| V5-B3 beta de 5 | Se reorienta | La reemplazan las pruebas de Ricardo y Paco del 3 al 10 de enero |
+| V5-B4 contenido validado, Sheet, Paco y Fer | En pausa | El contenido es el de Paco, publicado por instructor |
+| V5-B5 dispositivo por cuenta | Se reorienta | Es A1, con dos dispositivos |
+| V5-B5 el resto de robustez | En pausa | Después de la apertura |
+| V5-B6 beta de 20 a 50 | En pausa | La apertura la reemplaza |
+| V5-B7 legal y cobro real | Se reorienta | Es G2 y B1, con Stripe de Paco y pago único |
+| V5-B8 fase 3 | En pausa | Del ENARM |
+| V5-B9 lanzamiento | Se reorienta | Es H1 y la apertura del 11 |
+| V5 §4 lista del día 1 | Se reorienta | Lo de dinero a Paco, lo técnico a Ricardo |
+| V4-B9 cuentas de Ricardo | Se reorienta | Se divide entre Paco y Ricardo, sección 10 |
+| V4-B10 auditoría final | Se reorienta | Es H1 |
+| V4 secciones de Anki, C2 y apariencia | Sigue | Ya están en el código y se reutilizan |
+
+
 Fecha 2026-10-22. Continúa el plan V3 (docs/PLAN_DEL_CAMBIO.md, D-119) y manda sobre él donde no coincidan. Lo que V3 dejó pendiente (B15, B17, B18 y B19) se conserva y se reacomoda aquí. Nace del mensaje de Ricardo del 2026-10-22 con la lista de complementos de Anki, los métodos de estudio, la estructura del examen, los consejos y el acta de la reunión con Paco.
 
 ## Cómo se usa

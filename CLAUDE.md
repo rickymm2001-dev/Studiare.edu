@@ -1,6 +1,7 @@
 # Proyecto
-Studiare, plataforma integral para preparar el ENARM, en español de México. Nació como prototipo y va camino a producción con el plan del cambio V3.
-La especificación completa vive en docs/PROMPT_PROTOTIPO.md. El plan del cambio V3 vive en docs/PLAN_DEL_CAMBIO.md (D-119) y manda sobre PLAN.md y sobre la especificación donde no coincidan. El plan V4 (docs/PLAN_V4.md, D-140) continúa V3 y manda sobre él donde no coincidan. Su auditoría va una sola vez al final, en V4-B10. El plan V5 (docs/PLAN_V5.md, D-151) continúa V4 hasta el lanzamiento abierto y manda sobre él donde no coincidan. El avance está en PROGRESS.md y las decisiones en DECISIONES.md.
+Studiare, entorno de estudio para alumnos de medicina de pregrado en ciencias básicas, en español de México. Vende clases, bloques y materias con cobro y activación automáticos, y da herramientas de estudio (apuntes, repaso con FSRS, cuestionarios y clases en video). Reemplaza a studiare.mx desde el 11 de enero de 2027 (D-152). La parte del ENARM queda apagada con VITE_AUDIENCE y se retoma después para los mismos alumnos.
+El plan vigente es docs/PLAN_PREGRADO.md y manda sobre V5, V4 y V3 donde no coincidan.
+La especificación completa vive en docs/PROMPT_PROTOTIPO.md. El plan del cambio V3 vive en docs/PLAN_DEL_CAMBIO.md (D-119) y manda sobre PLAN.md y sobre la especificación donde no coincidan. El plan V4 (docs/PLAN_V4.md, D-140) continúa V3 y manda sobre él donde no coincidan. Su auditoría va una sola vez al final, en V4-B10. El plan V5 (docs/PLAN_V5.md, D-151) continúa V4 y manda sobre él donde no coincidan, salvo lo que el plan de pregrado reordena (sección 9.3). El avance está en PROGRESS.md y las decisiones en DECISIONES.md.
 La guía de Anki y la Fase C2 (organización, carga diaria, apuntes, importación) están en docs/ANALISIS_GUIA_ANKI.md.
 Si algo es ambiguo o contradice la especificación, pregunta a Ricardo antes de suponer.
 
@@ -11,7 +12,7 @@ En desarrollo, un servidor local pequeño en la carpeta server hace de proxy hac
 
 # Comandos
 - npm run dev levanta la app y el proxy juntos
-- npm run check corre typecheck, lint y pruebas unitarias
+- npm run check corre typecheck, lint y pruebas unitarias. Sin VITE_AUDIENCE construye y prueba la audiencia pregrado
 - npm run e2e corre Playwright
 - npm run eval-ai corre las evaluaciones de los motores de IA
 
@@ -22,7 +23,8 @@ En desarrollo, un servidor local pequeño en la carpeta server hace de proxy hac
 - Todo texto médico que genere la IA va anclado al banco o, desde la Fase C2 (D-085), a un PDF o texto que aporta el alumno. Cita la frase literal que lo respalda y queda en borrador, con la etiqueta de no validada por médico, hasta que alguien lo apruebe
 - La IA nunca corrige por su cuenta lo que considera mal. Solo lo señala con un texto que explica la controversia y que se apoya únicamente en textos académicos fundamentales del ENARM, de una lista cerrada. El alumno marca que ya lo verificó, lo que queda como evento y quita la señal, o edita esa misma tarjeta o pregunta
 - Las funciones que dependen de datos muestran estado calibrando hasta llegar a su umbral
-- Nada de chat libre con IA ni predicción del puntaje ENARM
+- Nada de chat libre con IA ni predicción de calificaciones ni del puntaje de ningún examen
+- En pregrado los cuestionarios los publica el instructor sin cola de revisión. Toda etiqueta de sesgo que proponga la IA lleva la leyenda de generada por IA hasta que el instructor la corrige
 - Todo vive como página web que funciona completa en el navegador. Instalarla como PWA es opcional. Nada de apps nativas ni de tienda
 - Al LLM solo viajan IDs seudónimos y texto del banco, nunca nombres ni correos
 - Todo contenido de demostración y todo dato simulado lleva una etiqueta visible
@@ -30,11 +32,18 @@ En desarrollo, un servidor local pequeño en la carpeta server hace de proxy hac
 - Interfaz en español de México con trato de tú. Código y nombres en inglés
 - Antes de usar la API de una librería, revisa su documentación vigente
 - No instales nada global ni cambies la configuración del sistema sin preguntar
+- Los libros de dinero y de créditos (commission_ledger y credit_ledger), los intentos de cuestionario y la bitácora de accesos solo se agregan. Nunca se editan ni se borran. Los saldos salen de sumar
+- Ningún precio se escribe en el código, en las pruebas de producción ni en los textos legales. Vive en product_prices y lo cambia el admin
+- El navegador nunca recibe el id de un video, la ruta de un PDF ni la respuesta correcta de un cuestionario sin acceso vigente. Salen solo de funciones del servidor que revisan has_access
+- La atribución de cada alumno (user_attribution) se escribe una vez al crear la cuenta y no cambia. El alumno no ve su promotor
+- Los datos de los alumnos migrados viven fuera del repo y nunca viajan al modelo de IA ni al chat
+- Una construcción sirve a una audiencia. Las pruebas que solo son del ENARM y se rompan se apartan a tests/enarm-en-pausa, nunca se borran. Los identificadores guardados con enarm no se renombran
+- Cuatro acciones piden el sí expreso de Ricardo en ese momento. Cambiar la base de datos real, Stripe en modo real, publicar la app y enviar correos a alumnos
 
 # Filosofía del producto (V2, D-080)
-- El objetivo es enseñar a contestar el ENARM y no solo medicina. Entrena el descarte de opciones y el manejo de la frustración ante preguntas que el alumno no sabe, para que use la lógica y no solo la memoria
-- El simulador es imperfecto a propósito, como el examen real. El esquema y la ingesta aceptan reactivos patognomónicos y característicos, de resolución inversa, con incoherencias, de control, con datos oscuros y desde la perspectiva del paciente, y ningún validador los rechaza por no ser perfectos
-- El muestreo dirigido sube las opciones con los sesgos a los que el alumno es propenso, y el simulador avisa según el tiempo restante para entrenar la presión del examen
+- En pregrado el objetivo es entender y retener ciencias básicas para aprobar, con clases, cuestionarios, apuntes y repaso espaciado en un mismo lugar, y que la compra y el acceso funcionen solos
+- Los sesgos cognitivos se conservan para los simuladores de Premium. La IA propone la etiqueta y el instructor la corrige
+- La filosofía del ENARM (descarte, imperfección a propósito, muestreo por sesgos) queda en pausa con su parte del código.
 - La IA opera detrás de la base de datos sobre datos que el médico ya etiquetó, incluidos los sesgos. Nunca clasifica datos en bruto en tiempo real
 - El plan Gratis tiene límites estrictos al banco y se aplican también en el servidor. Los referidos viven en Party y dan un mes gratis automático desde el servidor
 - Antes de proponer un bloque de código, un esquema o validar un lote, revisa en silencio que soporte la imperfección y los sesgos, que integre freemium y referidos, y que evite el código espagueti. Resume a Ricardo cómo se aplica al bloque

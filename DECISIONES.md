@@ -1589,3 +1589,17 @@ Origen indica si respondió Ricardo en la entrevista de la Fase 0 (R) o si Claud
 - El contenido lo validan médicos revisores pagados por pregunta, con 300 aprobadas de las cuatro troncales antes de la beta de 20 a 50. Nada de la IA pierde su etiqueta sin un médico
 - Las decisiones de diseño abiertas de D-150 las toma la sesión por omisión. La meta de la racha vuelve a Inicio como cuarta fila de Meta de hoy, el modo oscuro se adapta al canvas con paleta propia, la regla de Urgencias gratis se aplica en el servidor y la calibración queda apagada hasta la beta de 20 a 50 con consentimiento explícito y respuesta del abogado
 - El plan vive en docs/PLAN_V5.md y manda sobre V3 y V4 donde no coincidan. El rediseño D-150 queda congelado durante las betas. La Fase 3 restante de V4 entra solo si no retrasa la apertura
+
+### D-152. Studiare pregrado reemplaza a studiare.mx con cobro y activación automáticos
+- Fecha 2026-12-08. Origen R, entrevista con Ricardo
+- Se aplica. Producto para pregrado en ciencias básicas, catálogo en materia, bloque y clase, compra en los tres niveles con pago único de Stripe (tarjeta, OXXO y SPEI) y acceso por 12 meses configurable por producto
+- Se aplica. Plus, Pro y Premium como suscripciones. Plus y Pro abren en enero si hay precios el 22 de diciembre, si no quedan detrás de bandera. Premium con la IA, después
+- Se aplica. Dueño y responsable Francisco (Paco), persona física. Dinero y dominio a su nombre. Cuentas técnicas a nombre de Ricardo
+- Se aplica. Videos en Bunny Stream con dirección firmada y marca de agua de la app. Una sesión activa y dos dispositivos
+- Se aplica. Promotores con enlace y cadena heredada, 20 y 10 % en dinero sin límite de niveles ni de tiempo, corte mensual pagado a mano. Créditos de 10 % al alumno que invita, 1 a 1 en pesos, vencen a 12 meses, cubren hasta la mitad, se entregan a 7 días
+- Se aplica. Tres paneles, alumno, instructor y administrador. Cuestionarios publicados por el instructor sin cola de dos médicos
+- Se aplica. Migración de los 236 alumnos con sus compras y 12 meses, un correo el 11 de enero
+- Se aplica. ENARM apagado con VITE_AUDIENCE. Sus pruebas se apartan si se rompen, no se borran
+- Se aplica. Enmienda a D-151. V5 se reordena según la tabla de PLAN_PREGRADO, sección 9.3
+- Sigue abierto. Precios, valores de créditos por reseña y materia, retenciones y base de comisión, promotor dentro de otra cadena
+- Bloque F0 (2026-12-08). La audiencia se lee solo en src/config/audience.ts, con pregrado por defecto y un valor desconocido que cae en pregrado. Se integra a las banderas de src/config/featureFlags.ts con el campo audience de cada bandera y la bandera enarmArea, que solo puede estar prendida en la construcción ENARM. Las pantallas del ENARM no tienen ruta ni menú en pregrado y su código se conserva. Las pruebas apartadas viven en tests/enarm-en-pausa con su registro
