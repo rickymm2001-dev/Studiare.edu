@@ -5,7 +5,7 @@ import {
   MAX_PLAN_BRANCHES,
   moveBranch,
   toggleBranch,
-} from './branchOrder';
+} from './branchOrderLogic';
 
 const ALL = ['mi', 'ped', 'gyo', 'cir', 'fam', 'urg', 'sp', 'en'];
 

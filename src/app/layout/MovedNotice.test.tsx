@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { movedTexts } from '@/i18n/moved';
 import { MovedNotice } from './MovedNotice';
-import { MOVED_NOTICE_STORAGE_KEY } from './movedNotice';
+import { MOVED_NOTICE_STORAGE_KEY } from './movedNoticeState';
 
 beforeEach(() => {
   localStorage.clear();

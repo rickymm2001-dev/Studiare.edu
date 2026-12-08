@@ -11,7 +11,7 @@ import { Button } from '@/ui/components/button';
 import { Disclosure } from '@/ui/components/disclosure';
 import { CheckboxField } from '@/ui/components/field';
 import type { ReadySession } from '../shared/RequireSession';
-import { branchChoices, chosenBranches, moveBranch, toggleBranch } from './branchOrder';
+import { branchChoices, chosenBranches, moveBranch, toggleBranch } from './branchOrderLogic';
 
 export function BranchOrder({
   session,

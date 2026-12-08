@@ -7,7 +7,7 @@ import { deckStatsText } from '@/i18n/deckStats';
 import { Button } from '@/ui/components/button';
 import { reviewPresetState } from '../review/reviewPreset';
 import type { ReviewMode } from '../review/selection';
-import { searchPathOfDeck } from './deckActions';
+import { searchPathOfDeck } from './deckActionPaths';
 
 export function DeckActions({
   unitId,

@@ -3,7 +3,7 @@
 // lista de mazos en cifras, que sirve a los de la nube y a los propios.
 import type { FsrsCardState } from '@/data/schemas/common';
 import { DeckActions } from './DeckActions';
-import { searchPathOfDeck } from './deckActions';
+import { searchPathOfDeck } from './deckActionPaths';
 import { DeckStatsPanel } from './DeckStatsPanel';
 
 export function DeckInsights({

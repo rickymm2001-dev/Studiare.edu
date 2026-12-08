@@ -6,7 +6,7 @@ import {
   dismissForToday,
   isDismissedToday,
   movedNoticeOf,
-} from './movedNotice';
+} from './movedNoticeState';
 
 // Mediodía local, para que ningún huso horario cambie el día
 const at = (year: number, month: number, day: number) => new Date(year, month - 1, day, 12);

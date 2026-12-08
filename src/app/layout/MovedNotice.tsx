@@ -5,7 +5,7 @@ import { ArrowRightLeft } from 'lucide-react';
 import { useState } from 'react';
 import { movedTexts } from '@/i18n/moved';
 import { Button } from '@/ui/components/button';
-import { dayKey, dismissForToday, isDismissedToday, movedNoticeOf } from './movedNotice';
+import { dayKey, dismissForToday, isDismissedToday, movedNoticeOf } from './movedNoticeState';
 
 export function MovedNotice({ className = '' }: { className?: string }) {
   const [now] = useState(() => new Date());

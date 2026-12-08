@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { searchPathOfDeck } from './deckActions';
+import { searchPathOfDeck } from './deckActionPaths';
 
 describe('searchPathOfDeck', () => {
   it('lleva a Buscar tarjetas con el mazo puesto', () => {
