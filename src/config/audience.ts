@@ -1,0 +1,30 @@
+// Audiencia de la construcción (plan Studiare pregrado, 4.8 y F0, D-152). Una construcción sirve a una
+// sola audiencia. Pregrado es la de hoy, con ciencias básicas, clases y cobro automático. ENARM es la
+// anterior, que se conserva en el código y queda apagada, para retomarla después con los mismos alumnos.
+// Se fija al construir con la variable VITE_AUDIENCE y este es el único archivo que la lee. El resto de la
+// app pregunta aquí o por las banderas de featureFlags.ts, que ya saben de audiencia. No se renombra
+// ningún identificador guardado con enarm (bases Dexie, localStorage, prefijos de CSS)
+
+export const AUDIENCES = ['pregrado', 'enarm'] as const;
+export type Audience = (typeof AUDIENCES)[number];
+
+/** La audiencia cuando la variable falta o trae un valor desconocido */
+export const DEFAULT_AUDIENCE: Audience = 'pregrado';
+
+/**
+ * Lee VITE_AUDIENCE. Sin la variable, o con un valor que no es de la lista, la audiencia es pregrado.
+ * Un error de dedo nunca enciende el ENARM por accidente
+ */
+export function readAudience(env: Record<string, unknown> = import.meta.env): Audience {
+  const raw = typeof env.VITE_AUDIENCE === 'string' ? env.VITE_AUDIENCE.trim().toLowerCase() : '';
+  return (AUDIENCES as readonly string[]).includes(raw) ? (raw as Audience) : DEFAULT_AUDIENCE;
+}
+
+/** La audiencia de esta construcción */
+export const AUDIENCE: Audience = readAudience();
+
+/** Si esta construcción es para alumnos de pregrado */
+export const isPregradoBuild = (audience: Audience = AUDIENCE): boolean => audience === 'pregrado';
+
+/** Si esta construcción conserva la parte del ENARM encendida */
+export const isEnarmBuild = (audience: Audience = AUDIENCE): boolean => audience === 'enarm';

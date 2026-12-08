@@ -226,3 +226,25 @@ describe('banderas de lanzamiento', () => {
     }
   });
 });
+
+describe('banderas por audiencia (D-152)', () => {
+  it('enarmArea solo se prende en la construcción ENARM, aunque la copia del servidor diga que sí', () => {
+    const flag = FEATURE_FLAGS.enarmArea;
+    expect(resolveFlag(flag, 'production', undefined, 'enarm')).toBe(true);
+    expect(resolveFlag(flag, 'production', undefined, 'pregrado')).toBe(false);
+    expect(resolveFlag(flag, 'development', true, 'pregrado')).toBe(false);
+  });
+
+  it('isFeatureEnabled respeta la audiencia que se le pasa', () => {
+    expect(
+      isFeatureEnabled('enarmArea', { appEnv: 'production', stored: null, audience: 'enarm' }),
+    ).toBe(true);
+    expect(
+      isFeatureEnabled('enarmArea', { appEnv: 'production', stored: null, audience: 'pregrado' }),
+    ).toBe(false);
+  });
+
+  it('una bandera sin audiencia no cambia con ella', () => {
+    expect(resolveFlag(FEATURE_FLAGS.guidedTour, 'production', undefined, 'pregrado')).toBe(true);
+  });
+});

@@ -7,6 +7,7 @@
 // con remoteEnable en false, como demoTools, en producción solo se puede apagar desde la copia, nunca
 // prender. Sin dependencias de otros archivos de configuración para que cualquiera la lea.
 import { z } from 'zod';
+import { AUDIENCE, type Audience } from './audience';
 
 export const APP_ENVS = ['development', 'demo', 'production'] as const;
 export type AppEnv = (typeof APP_ENVS)[number];
@@ -32,6 +33,12 @@ export interface FlagDef {
    * manda en los dos sentidos, como en las banderas que se prenden desde platform_settings
    */
   remoteEnable?: boolean;
+  /**
+   * Si la trae, la bandera solo puede estar prendida en las construcciones de esa audiencia (4.8 del plan
+   * de pregrado). En cualquier otra queda apagada sin importar el entorno ni la copia del servidor, porque
+   * la audiencia se fija al construir y no es algo que se deba poder cambiar desde un navegador
+   */
+  audience?: Audience;
 }
 
 /** Las banderas que existen. Agregar una es agregar una entrada aquí y consultarla donde haga falta */
@@ -163,6 +170,15 @@ export const FEATURE_FLAGS = {
       'Botones de un toque de Apple Pay y Google Pay en Suscripción, con Stripe.js (B17). Se prende con el SQL de docs/STRIPE.md y el servidor no la consulta',
     defaults: { development: false, demo: false, production: false },
   },
+  // Todo lo propio del ENARM (D-152, 4.8 del plan de pregrado). El simulador y el examen, el banco y el área
+  // del médico, el tutor por sesgos, Party y sus pantallas de administración. Solo existe en la construcción
+  // con VITE_AUDIENCE=enarm. En la de pregrado queda escondido y el código se conserva
+  enarmArea: {
+    description:
+      'Simulador, banco, área del médico, tutor por sesgos, Party y administración del banco, solo de la construcción ENARM (D-152)',
+    defaults: { development: true, demo: true, production: true },
+    audience: 'enarm',
+  },
 } as const satisfies Record<string, FlagDef>;
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;
@@ -221,7 +237,13 @@ export function writeStoredFlags(value: StoredFlags | null): boolean {
  * El valor de una bandera. Lo que dice el servidor (la copia guardada) manda sobre el del entorno,
  * salvo en producción con remoteEnable en false, donde la copia solo puede apagarla
  */
-export function resolveFlag(flag: FlagDef, appEnv: AppEnv, stored: boolean | undefined): boolean {
+export function resolveFlag(
+  flag: FlagDef,
+  appEnv: AppEnv,
+  stored: boolean | undefined,
+  audience: Audience = AUDIENCE,
+): boolean {
+  if (flag.audience !== undefined && flag.audience !== audience) return false;
   const fallback = flag.defaults[appEnv];
   if (typeof stored !== 'boolean') return fallback;
   if (appEnv === 'production' && flag.remoteEnable === false) return fallback && stored;
@@ -234,8 +256,13 @@ export function resolveFlag(flag: FlagDef, appEnv: AppEnv, stored: boolean | und
  */
 export function isFeatureEnabled(
   name: FeatureFlag,
-  options: { appEnv?: AppEnv; stored?: StoredFlags | null } = {},
+  options: { appEnv?: AppEnv; stored?: StoredFlags | null; audience?: Audience } = {},
 ): boolean {
   const stored = options.stored === undefined ? readStoredFlags() : options.stored;
-  return resolveFlag(FEATURE_FLAGS[name], options.appEnv ?? readAppEnv(), stored?.[name]);
+  return resolveFlag(
+    FEATURE_FLAGS[name],
+    options.appEnv ?? readAppEnv(),
+    stored?.[name],
+    options.audience ?? AUDIENCE,
+  );
 }
