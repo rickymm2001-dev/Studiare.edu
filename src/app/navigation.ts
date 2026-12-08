@@ -77,7 +77,12 @@ const settings: NavItem = {
   icon: Settings,
 };
 
-const bank: NavItem = { path: screenPath('questionBank'), label: t.navItems.bank, icon: Database };
+const bank: NavItem = {
+  path: screenPath('questionBank'),
+  label: t.navItems.bank,
+  icon: Database,
+  flag: 'enarmArea',
+};
 
 const studentMain: readonly MainNavItem[] = [
   { path: screenPath('home'), label: t.navItems.home, icon: House, end: true, bar: true },
@@ -96,11 +101,17 @@ const studentMain: readonly MainNavItem[] = [
     label: t.navItems.simulate,
     icon: ClipboardList,
     bar: true,
+    flag: 'enarmArea',
   },
   { path: screenPath('progress'), label: t.navItems.progress, icon: ChartLine, bar: true },
   { path: screenPath('calendar'), label: t.navItems.calendar, icon: CalendarDays },
-  { path: screenPath('tutor'), label: t.navItems.tutor, icon: GraduationCap },
-  { path: screenPath('party'), label: t.navItems.party, icon: PartyPopper },
+  {
+    path: screenPath('tutor'),
+    label: t.navItems.tutor,
+    icon: GraduationCap,
+    flag: 'enarmArea',
+  },
+  { path: screenPath('party'), label: t.navItems.party, icon: PartyPopper, flag: 'enarmArea' },
 ];
 
 const adminGroup: NavGroup = {
@@ -111,19 +122,35 @@ const adminGroup: NavGroup = {
     { path: screenPath('adminBilling'), label: t.navItems.billing, icon: Receipt },
     { path: screenPath('aiCosts'), label: t.navItems.costs, icon: Coins },
     // Auditoría de la IA (B12), la compuerta 1 de los motores de IA
-    { path: screenPath('aiAudit'), label: t.navItems.audit, icon: ClipboardList },
+    {
+      path: screenPath('aiAudit'),
+      label: t.navItems.audit,
+      icon: ClipboardList,
+      flag: 'enarmArea',
+    },
     // Calibración nocturna del modelo del alumno (B14). Con un ícono que ya carga la app
-    { path: screenPath('calibrationAdmin'), label: t.screens.calibrationAdmin.title, icon: Scale },
+    {
+      path: screenPath('calibrationAdmin'),
+      label: t.screens.calibrationAdmin.title,
+      icon: Scale,
+      flag: 'enarmArea',
+    },
     // Sin engrane, que es solo de Configuración (comentario 3)
     { path: screenPath('adminSettings'), label: t.navItems.platform, icon: SlidersHorizontal },
     bank,
     // Banco en la nube (B11). Con íconos que ya carga la app, por el presupuesto del JavaScript inicial.
     // Database ya es del Banco del médico y los mazos comparten el de Repasar y Mazos
-    { path: screenPath('bankAdmin'), label: t.screens.bankAdmin.title, icon: RefreshCw },
+    {
+      path: screenPath('bankAdmin'),
+      label: t.screens.bankAdmin.title,
+      icon: RefreshCw,
+      flag: 'enarmArea',
+    },
     {
       path: screenPath('physicianReviews'),
       label: t.screens.physicianReviews.title,
       icon: Award,
+      flag: 'enarmArea',
     },
     {
       path: screenPath('deckCatalogAdmin'),
@@ -148,11 +175,34 @@ export const NAV_BY_ROLE: Record<Role, RoleNav> = {
   physician: {
     main: [
       { ...bank, bar: true },
-      { path: screenPath('agreement'), label: t.navItems.agreement, icon: Scale, bar: true },
-      { path: screenPath('aiDrafts'), label: t.navItems.drafts, icon: FileText, bar: true },
-      { path: screenPath('contentReports'), label: t.navItems.reports, icon: Flag, bar: true },
+      {
+        path: screenPath('agreement'),
+        label: t.navItems.agreement,
+        icon: Scale,
+        bar: true,
+        flag: 'enarmArea',
+      },
+      {
+        path: screenPath('aiDrafts'),
+        label: t.navItems.drafts,
+        icon: FileText,
+        bar: true,
+        flag: 'enarmArea',
+      },
+      {
+        path: screenPath('contentReports'),
+        label: t.navItems.reports,
+        icon: Flag,
+        bar: true,
+        flag: 'enarmArea',
+      },
       // Fuera de la barra del teléfono, que ya trae cuatro. Se abre desde Más
-      { path: screenPath('aiAudit'), label: t.navItems.audit, icon: ClipboardList },
+      {
+        path: screenPath('aiAudit'),
+        label: t.navItems.audit,
+        icon: ClipboardList,
+        flag: 'enarmArea',
+      },
     ],
     groups: [],
     pinned: [settings],

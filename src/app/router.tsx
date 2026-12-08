@@ -4,6 +4,9 @@ import type { ComponentType } from 'react';
 import { createBrowserRouter, replace, type RouteObject } from 'react-router';
 import { AppShell } from './layout/AppShell';
 import { InitialLoadingScreen, NotFoundScreen, RouteErrorScreen } from './layout/RouteFallbacks';
+import { isEnarmBuild } from '@/config/audience';
+import { laneRoutes } from './routes';
+import { isScreenAvailable } from './screenAudience';
 import { LEGACY_REDIRECTS, SCREEN_KEYS, SCREENS, screenPath, type ScreenKey } from './screens';
 
 /**
@@ -110,8 +113,9 @@ function routeFor(key: ScreenKey): RouteObject {
   };
 }
 
+// Con audiencia pregrado las pantallas propias del ENARM no tienen ruta (D-152). El código se conserva
 const keysIn = (area: 'student' | 'physician' | 'admin' | 'shared') =>
-  SCREEN_KEYS.filter((key) => SCREENS[key].area === area);
+  SCREEN_KEYS.filter((key) => SCREENS[key].area === area && isScreenAvailable(key));
 
 /**
  * Una ruta vieja lleva a la pantalla nueva antes de pintar nada y reemplaza la entrada del historial,
@@ -131,14 +135,18 @@ export const routes: RouteObject[] = [
     children: [
       ...keysIn('student').map(routeFor),
       ...keysIn('shared').map(routeFor),
-      {
-        path: '/medico',
-        lazy: async () => {
-          const { PhysicianArea } = await import('@/features/physician/PhysicianArea');
-          return { Component: PhysicianArea };
-        },
-        children: keysIn('physician').map(routeFor),
-      },
+      ...(isEnarmBuild()
+        ? [
+            {
+              path: '/medico',
+              lazy: async () => {
+                const { PhysicianArea } = await import('@/features/physician/PhysicianArea');
+                return { Component: PhysicianArea };
+              },
+              children: keysIn('physician').map(routeFor),
+            } satisfies RouteObject,
+          ]
+        : []),
       {
         path: '/admin',
         lazy: async () => {
@@ -147,6 +155,7 @@ export const routes: RouteObject[] = [
         },
         children: keysIn('admin').map(routeFor),
       },
+      ...laneRoutes,
       ...legacyRedirects,
       { path: '*', Component: NotFoundScreen },
     ],
