@@ -1,7 +1,7 @@
 // Rutas del carril Legal. Textos de persona física (bloque G2). Las rutas cuelgan del marco de la app
 // (AppShell), con carga diferida, y no tocan router.tsx. Cada ruta nueva lleva su prueba (LegalScreen.test.tsx).
-// Pendiente fuera de este carril. isPublicScreenPath (screens.ts) debería reconocer esta ruta para que se lea
-// sin la compuerta de acceso, como el aviso y los términos
+// La política de devoluciones es pública. Su ruta está también en PUBLIC_LANE_PATHS (screens.ts), para que se lea
+// sin sesión y sin la compuerta de acceso, como el aviso y los términos
 import type { RouteObject } from 'react-router';
 
 /** La política de devoluciones */

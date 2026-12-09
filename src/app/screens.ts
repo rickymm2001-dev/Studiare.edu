@@ -126,8 +126,18 @@ export const SCREENS: Record<ScreenKey, ScreenDef> = {
  */
 export const PUBLIC_SCREEN_KEYS = ['privacyNotice', 'terms', 'unsubscribe'] as const;
 
+/**
+ * Rutas públicas de los carriles de pregrado (src/app/routes), que no pasan por SCREENS. La política de
+ * devoluciones se lee sin sesión y sin la compuerta de acceso, como el aviso y los términos. Una prueba cuida que
+ * coincida con la ruta que registra su carril
+ */
+export const PUBLIC_LANE_PATHS: readonly string[] = ['/devoluciones'];
+
 export function isPublicScreenPath(pathname: string): boolean {
-  return PUBLIC_SCREEN_KEYS.some((key) => SCREENS[key].path === pathname);
+  return (
+    PUBLIC_SCREEN_KEYS.some((key) => SCREENS[key].path === pathname) ||
+    PUBLIC_LANE_PATHS.includes(pathname)
+  );
 }
 
 export function screenPath(key: ScreenKey): string {
