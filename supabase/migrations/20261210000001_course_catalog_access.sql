@@ -30,8 +30,10 @@
 --
 -- Dónde se enganchan los bloques que siguen sin reescribir esto
 --   B1  escribe orders con sus funciones y liga cada cobro con payments.order_id. Al pagarse llama a
---       grant_access con source purchase y la orden pagada
---   B2  revoke_access con reason refund o chargeback, y status refunded o disputed en orders
+--       grant_for_order(orden), que deriva alcance, destino, inicio y fin de la orden y su producto y se
+--       puede repetir sin duplicar. close_pending_order cierra la ficha vencida para poder cobrar otra
+--   B2  revoke_for_order con reason refund o chargeback (bloquea la orden, así no se cruza con
+--       grant_for_order), y status refunded o disputed en orders
 --   B3  products de kind plan (plus, pro, premium) con precio month o year y Price de Stripe, y
 --       grant_access con source subscription y subscription_ref
 --   C1  lesson_playback y lesson_pdf leen lesson_assets como definer después de has_access
@@ -41,6 +43,11 @@
 --   G3  reviews por producto y alumno, con has_access
 --   M1  legacy_key en materias, bloques, clases y recursos para cargar sin duplicar
 --   M2  grant_access con source migration
+--
+-- Endurecimiento (revisión de Opus, antes de B1). La compra no la da grant_access sino grant_for_order, con
+-- un acceso por orden (índice único). La orden guarda access_months al crearse. Un instructor no regresa a
+-- borrador ni borra lo publicado, ni toca is_free_sample ni legacy_key. Las funciones del banco que
+-- confundían al instructor con el equipo se redefinen en 20261210000002_instructor_is_not_team.sql
 --
 -- Es idempotente. Tablas e índices con if not exists, políticas y disparadores solo si faltan, sin drop.
 -- Se corre después de 20261031000001_cognitive_level.sql. No edita las migraciones anteriores
@@ -120,8 +127,8 @@ create table if not exists public.lesson_assets (
   updated_at timestamptz not null default now(),
   unique (lesson_id, kind, part),
   constraint lesson_assets_kind_source check (
-    (kind = 'video' and storage_path is null)
-    or (kind in ('pdf', 'image') and bunny_video_id is null and youtube_id is null)
+    (kind = 'video' and storage_path is null and (bunny_video_id is not null or youtube_id is not null))
+    or (kind in ('pdf', 'image') and bunny_video_id is null and youtube_id is null and storage_path is not null)
   )
 );
 create index if not exists lesson_assets_lesson on public.lesson_assets (lesson_id);
@@ -188,6 +195,9 @@ create table if not exists public.orders (
   provider text not null default 'stripe' check (provider in ('stripe')),
   checkout_session_id text unique check (char_length(checkout_session_id) between 1 and 255),
   payment_intent_id text check (char_length(payment_intent_id) between 1 and 255),
+  -- Meses de acceso que da esta compra. Lo copia el disparador del producto al crear la orden y ya no
+  -- cambia, así un cambio posterior del producto no mueve lo ya vendido. null en un plan por suscripción
+  access_months integer check (access_months between 1 and 36),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   paid_at timestamptz,
@@ -203,8 +213,13 @@ create table if not exists public.orders (
   constraint orders_paid_has_date check (status <> 'paid' or paid_at is not null)
 );
 create index if not exists orders_user on public.orders (user_id, created_at desc);
-create index if not exists orders_intent on public.orders (provider, payment_intent_id)
+-- Un cobro de la pasarela es de una sola orden
+create unique index if not exists orders_intent_unique on public.orders (provider, payment_intent_id)
   where payment_intent_id is not null;
+-- Una sola orden pendiente por alumno y producto. Para comprar otra vez hay que cerrar la pendiente
+-- (close_pending_order) y así una ficha de OXXO vencida se reemplaza sin dejar dos abiertas
+create unique index if not exists orders_one_pending on public.orders (user_id, product_id)
+  where status = 'pending';
 
 -- Cada cobro confirmado queda ligado a su orden (B1 lo llena)
 alter table public.payments add column if not exists order_id uuid references public.orders (id);
@@ -248,6 +263,9 @@ create index if not exists access_grants_lesson on public.access_grants (lesson_
 create index if not exists access_grants_block on public.access_grants (block_id) where block_id is not null;
 create index if not exists access_grants_subject on public.access_grants (subject_id) where subject_id is not null;
 create index if not exists access_grants_order on public.access_grants (order_id) where order_id is not null;
+-- Una compra da un solo acceso. grant_for_order lo usa para repetirse sin duplicar
+create unique index if not exists access_grants_one_per_purchase on public.access_grants (order_id)
+  where source = 'purchase';
 
 -- ===================================================================== Ayudas de rol
 -- Instructor con el rol vigente (con su segundo factor si se pide) y dueño de la materia
@@ -295,6 +313,14 @@ language sql stable security definer set search_path = public, pg_temp as $$
       select b.subject_id from public.lessons l join public.blocks b on b.id = l.block_id where l.id = p_lesson)
     else null
   end
+$$;
+
+-- Lo que usa la política de access_grants. Lleva por dentro el cálculo de la materia, así la sesión no
+-- puede preguntar por la materia de cualquier clase o bloque
+create or replace function public.can_manage_grant(p_scope text, p_lesson uuid, p_block uuid, p_subject uuid)
+returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select public.can_manage_subject(public.access_grant_subject(p_scope, p_lesson, p_block, p_subject))
 $$;
 
 -- ===================================================================== La regla de acceso
@@ -427,8 +453,8 @@ create or replace view public.current_product_prices with (security_invoker = tr
   order by pp.product_id, pp.billing, pp.valid_from desc;
 
 -- ===================================================================== Escrituras de accesos
--- Única puerta para crear un acceso. La usan el servidor (B1, B3, M2) y admin_grant_access. Las reglas
--- de forma las hacen cumplir las restricciones de la tabla
+-- Puerta para crear un acceso que no es una compra. La usan el servidor (B3, M2) y admin_grant_access. Una
+-- compra se da solo con grant_for_order. Las reglas de forma las hacen cumplir las restricciones de la tabla
 create or replace function public.grant_access(
   p_user uuid, p_scope text, p_target uuid, p_starts_at timestamptz, p_ends_at timestamptz, p_source text,
   p_order uuid default null, p_subscription_ref text default null, p_granted_by uuid default null,
@@ -437,47 +463,124 @@ create or replace function public.grant_access(
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_id uuid;
-  v_order public.orders%rowtype;
 begin
+  if p_source = 'purchase' or p_order is not null then
+    raise exception 'Una compra da su acceso con grant_for_order' using errcode = '22023';
+  end if;
   if p_user is null or not exists (select 1 from auth.users where id = p_user) then
     raise exception 'La cuenta no existe' using errcode = '22023';
   end if;
   if p_scope in ('tools', 'all_courses') and p_target is not null then
     raise exception 'Ese acceso no lleva clase, bloque ni materia' using errcode = '22023';
   end if;
-  if p_order is not null then
-    select * into v_order from public.orders where id = p_order;
-    if not found or v_order.user_id <> p_user then
-      raise exception 'La orden no es de esa cuenta' using errcode = '22023';
-    end if;
-    if p_source = 'purchase' and v_order.status <> 'paid' then
-      raise exception 'La orden no está pagada' using errcode = '22023';
-    end if;
-  end if;
   insert into public.access_grants (
-    user_id, scope, lesson_id, block_id, subject_id, starts_at, ends_at, source, order_id,
+    user_id, scope, lesson_id, block_id, subject_id, starts_at, ends_at, source,
     subscription_ref, granted_by, note
   ) values (
     p_user, p_scope,
     case when p_scope = 'lesson' then p_target end,
     case when p_scope = 'block' then p_target end,
     case when p_scope = 'subject' then p_target end,
-    coalesce(p_starts_at, now()), p_ends_at, p_source, p_order, p_subscription_ref, p_granted_by, p_note
+    coalesce(p_starts_at, now()), p_ends_at, p_source, p_subscription_ref, p_granted_by, p_note
   ) returning id into v_id;
   return v_id;
 end;
 $$;
 
--- Quita un acceso. Solo marca, una vez. Devuelve false si ya estaba quitado o no existe
+-- El acceso de una compra. Todo sale de la orden y su producto, nada lo pasa quien llama. Alcance y destino
+-- son los del producto, empieza al pagarse (paid_at) y termina access_months meses después. Bloquea la
+-- orden, así no se cruza con un reembolso (revoke_for_order), y se puede repetir. Si la orden ya dio su
+-- acceso devuelve ese mismo id, esté la orden como esté. Sin acceso previo pide la orden pagada
+create or replace function public.grant_for_order(p_order uuid) returns uuid
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_order public.orders%rowtype;
+  v_product public.products%rowtype;
+  v_id uuid;
+begin
+  select * into v_order from public.orders where id = p_order for update;
+  if not found then
+    raise exception 'La orden no existe' using errcode = '22023';
+  end if;
+  select g.id into v_id from public.access_grants g where g.order_id = p_order and g.source = 'purchase';
+  if found then
+    return v_id;
+  end if;
+  if v_order.status <> 'paid' then
+    raise exception 'La orden no está pagada' using errcode = '22023';
+  end if;
+  select * into v_product from public.products where id = v_order.product_id;
+  if v_product.kind = 'plan' or v_order.access_months is null then
+    raise exception 'Un plan da su acceso por suscripción, no por una orden' using errcode = '22023';
+  end if;
+  insert into public.access_grants (
+    user_id, scope, lesson_id, block_id, subject_id, starts_at, ends_at, source, order_id
+  ) values (
+    v_order.user_id, v_product.kind, v_product.lesson_id, v_product.block_id, v_product.subject_id,
+    v_order.paid_at, v_order.paid_at + make_interval(months => v_order.access_months), 'purchase', v_order.id
+  )
+  on conflict (order_id) where source = 'purchase' do nothing
+  returning id into v_id;
+  if v_id is null then
+    select g.id into v_id from public.access_grants g where g.order_id = p_order and g.source = 'purchase';
+  end if;
+  return v_id;
+end;
+$$;
+
+-- Quita un acceso. Solo marca, una vez. Devuelve false si ya estaba quitado o no existe. Si es de una compra
+-- bloquea antes la orden, como grant_for_order
 create or replace function public.revoke_access(p_grant uuid, p_reason text, p_by uuid default null)
 returns boolean
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_rows integer;
+  v_order uuid;
 begin
+  select g.order_id into v_order from public.access_grants g where g.id = p_grant;
+  if v_order is not null then
+    perform 1 from public.orders o where o.id = v_order for update;
+  end if;
   update public.access_grants
     set revoked_at = now(), revoked_by = p_by, revoke_reason = p_reason
     where id = p_grant and revoked_at is null;
+  get diagnostics v_rows = row_count;
+  return v_rows > 0;
+end;
+$$;
+
+-- Quita los accesos de una orden (reembolso o contracargo). Bloquea la orden para no cruzarse con
+-- grant_for_order. Devuelve cuántos quitó, 0 si ya estaban quitados o no había
+create or replace function public.revoke_for_order(p_order uuid, p_reason text, p_by uuid default null)
+returns integer
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_rows integer;
+begin
+  perform 1 from public.orders o where o.id = p_order for update;
+  if not found then
+    raise exception 'La orden no existe' using errcode = '22023';
+  end if;
+  update public.access_grants
+    set revoked_at = now(), revoked_by = p_by, revoke_reason = p_reason
+    where order_id = p_order and revoked_at is null;
+  get diagnostics v_rows = row_count;
+  return v_rows;
+end;
+$$;
+
+-- Cierra una orden pendiente como vencida, fallida o cancelada, para que el alumno pueda comprar otra vez
+-- (solo hay una pendiente por alumno y producto). false si ya no estaba pendiente, por ejemplo si se pagó
+-- en ese momento
+create or replace function public.close_pending_order(p_order uuid, p_status text) returns boolean
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_rows integer;
+begin
+  if p_status is null or p_status not in ('expired', 'failed', 'canceled') then
+    raise exception 'Una orden pendiente solo se cierra como vencida, fallida o cancelada' using errcode = '22023';
+  end if;
+  update public.orders set status = p_status where id = p_order and status = 'pending';
   get diagnostics v_rows = row_count;
   return v_rows > 0;
 end;
@@ -566,14 +669,16 @@ begin
     if new.list_price_mxn is distinct from (select amount_mxn from public.product_prices where id = new.price_id) then
       raise exception 'El precio de lista no es el del producto' using errcode = '22023';
     end if;
+    -- Los meses de acceso salen del producto en este momento y nadie los pasa
+    select p.access_months into new.access_months from public.products p where p.id = new.product_id;
     new.created_at := now();
     new.updated_at := now();
     return new;
   end if;
   if (new.id, new.user_id, new.product_id, new.price_id, new.list_price_mxn, new.credits_applied_mxn,
-      new.charged_mxn, new.provider, new.created_at)
+      new.charged_mxn, new.provider, new.created_at, new.access_months)
      is distinct from (old.id, old.user_id, old.product_id, old.price_id, old.list_price_mxn,
-      old.credits_applied_mxn, old.charged_mxn, old.provider, old.created_at) then
+      old.credits_applied_mxn, old.charged_mxn, old.provider, old.created_at, old.access_months) then
     raise exception 'Lo que fija una orden no cambia' using errcode = '42501';
   end if;
   new.updated_at := now();
@@ -605,6 +710,74 @@ begin
 end;
 $$;
 
+-- Lo que ya se publicó no se retira ni se borra por quien lo escribe. El instructor no regresa a borrador
+-- una materia, un bloque o una clase que ya salió de borrador, ni la borra, porque alguien pudo haberla
+-- pagado. Para sacarla de la vitrina está hidden, que sigue abierta a quien ya la tiene. Solo el admin y la
+-- llave de servicio (o el dueño de la base) lo hacen. Corre con los permisos de quien escribe, así
+-- current_user dice si es la sesión. Un bloque o una clase que se va en cascada con su materia en borrador
+-- no cuenta, porque nadie pudo comprarla
+create or replace function public.catalog_protect_published() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+declare
+  v_live boolean;
+begin
+  if current_user not in ('authenticated', 'anon') or public.is_admin() then
+    return case when tg_op = 'DELETE' then old else new end;
+  end if;
+  if tg_op = 'UPDATE' then
+    if old.status <> 'draft' and new.status = 'draft' then
+      raise exception 'Lo publicado no vuelve a borrador. Para sacarlo de la vitrina se esconde' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+  if old.status = 'draft' then
+    return old;
+  end if;
+  if tg_table_name = 'blocks' then
+    v_live := exists (select 1 from public.subjects s where s.id = old.subject_id and s.status <> 'draft');
+  elsif tg_table_name = 'lessons' then
+    v_live := exists (
+      select 1 from public.blocks b join public.subjects s on s.id = b.subject_id
+      where b.id = old.block_id and b.status <> 'draft' and s.status <> 'draft'
+    );
+  else
+    v_live := true;
+  end if;
+  if v_live then
+    raise exception 'Lo publicado no se borra. Para sacarlo de la vitrina se esconde' using errcode = '42501';
+  end if;
+  return old;
+end;
+$$;
+
+-- La llave de la carga de contenido (M1) la escribe la llave de servicio o el admin, no el instructor
+create or replace function public.catalog_legacy_key_guard() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  if current_user in ('authenticated', 'anon') and not public.is_admin() then
+    if (tg_op = 'INSERT' and new.legacy_key is not null)
+       or (tg_op = 'UPDATE' and new.legacy_key is distinct from old.legacy_key) then
+      raise exception 'La llave de carga solo la escribe el servidor' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+-- Qué clase es de muestra lo decide el admin, porque abre la clase a cualquiera con sesión
+create or replace function public.lessons_sample_guard() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  if current_user in ('authenticated', 'anon') and not public.is_admin() then
+    if (tg_op = 'INSERT' and new.is_free_sample)
+       or (tg_op = 'UPDATE' and new.is_free_sample is distinct from old.is_free_sample) then
+      raise exception 'Solo el admin marca una clase de muestra' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
 do $$
 declare
   t record;
@@ -614,6 +787,15 @@ begin
     ('blocks', 'blocks_touch', 'before update', 'public.catalog_touch_updated_at()'),
     ('lessons', 'lessons_touch', 'before update', 'public.catalog_touch_updated_at()'),
     ('lesson_assets', 'lesson_assets_touch', 'before update', 'public.catalog_touch_updated_at()'),
+    ('subjects', 'subjects_protect_published', 'before update of status or delete', 'public.catalog_protect_published()'),
+    ('blocks', 'blocks_protect_published', 'before update of status or delete', 'public.catalog_protect_published()'),
+    ('lessons', 'lessons_protect_published', 'before update of status or delete', 'public.catalog_protect_published()'),
+    ('subjects', 'subjects_legacy_key_guard', 'before insert or update of legacy_key', 'public.catalog_legacy_key_guard()'),
+    ('blocks', 'blocks_legacy_key_guard', 'before insert or update of legacy_key', 'public.catalog_legacy_key_guard()'),
+    ('lessons', 'lessons_legacy_key_guard', 'before insert or update of legacy_key', 'public.catalog_legacy_key_guard()'),
+    ('lesson_assets', 'lesson_assets_legacy_key_guard', 'before insert or update of legacy_key',
+      'public.catalog_legacy_key_guard()'),
+    ('lessons', 'lessons_sample_guard', 'before insert or update of is_free_sample', 'public.lessons_sample_guard()'),
     ('products', 'products_touch', 'before update', 'public.catalog_touch_updated_at()'),
     ('products', 'products_guard', 'before update', 'public.products_guard()'),
     ('product_prices', 'product_prices_append_only', 'before insert or update or delete',
@@ -648,9 +830,14 @@ revoke all on public.subjects, public.blocks, public.lessons, public.lesson_asse
   from public, anon, authenticated, service_role;
 revoke all on public.current_product_prices from public, anon, authenticated, service_role;
 
--- Sin sesión, la vitrina
-grant select on public.subjects, public.blocks, public.lessons, public.products, public.product_prices,
-  public.current_product_prices to anon;
+-- Sin sesión, la vitrina. De materias, bloques y clases solo las columnas de vitrina. Sin sesión no se lee
+-- el instructor dueño ni la llave de la carga de contenido
+grant select on public.products, public.product_prices, public.current_product_prices to anon;
+grant select (id, slug, title, description, status, position, created_at, updated_at) on public.subjects to anon;
+grant select (id, subject_id, slug, title, description, status, position, created_at, updated_at)
+  on public.blocks to anon;
+grant select (id, block_id, title, description, duration_seconds, position, is_free_sample, status, created_at,
+  updated_at) on public.lessons to anon;
 -- Con sesión. El instructor y el admin escriben el catálogo según las políticas. Productos y precios
 -- solo el admin. Órdenes y accesos solo el admin y el instructor los leen por la tabla
 grant select, insert, update, delete on public.subjects, public.blocks, public.lessons, public.lesson_assets
@@ -751,13 +938,17 @@ begin
     ('products', 'products_admin_update',
       $p$create policy products_admin_update on public.products for update to authenticated
         using (public.is_admin()) with check (public.is_admin())$p$),
-    -- Precios. Los de los productos que se ven. Solo el admin agrega
+    -- Precios. Los vigentes o pasados de los productos que se ven. Un precio programado a futuro solo lo
+    -- ve el admin. Solo el admin agrega
     ('product_prices', 'product_prices_select_anon',
       $p$create policy product_prices_select_anon on public.product_prices for select to anon
-        using (exists (select 1 from public.products p where p.id = product_prices.product_id))$p$),
+        using (valid_from <= now() and exists (select 1 from public.products p where p.id = product_prices.product_id))$p$),
     ('product_prices', 'product_prices_select',
       $p$create policy product_prices_select on public.product_prices for select to authenticated
-        using (exists (select 1 from public.products p where p.id = product_prices.product_id))$p$),
+        using (
+          public.is_admin()
+          or (valid_from <= now() and exists (select 1 from public.products p where p.id = product_prices.product_id))
+        )$p$),
     ('product_prices', 'product_prices_admin_insert',
       $p$create policy product_prices_admin_insert on public.product_prices for insert to authenticated
         with check (public.is_admin())$p$),
@@ -768,7 +959,7 @@ begin
     -- Accesos. El admin todos y el instructor los de su materia. El alumno los suyos con my_access()
     ('access_grants', 'access_grants_select',
       $p$create policy access_grants_select on public.access_grants for select to authenticated
-        using (public.can_manage_subject(public.access_grant_subject(scope, lesson_id, block_id, subject_id)))$p$)
+        using (public.can_manage_grant(scope, lesson_id, block_id, subject_id))$p$)
   ) as x(tbl, name, ddl) loop
     if not exists (
       select 1 from pg_policies where schemaname = 'public' and tablename = p.tbl and policyname = p.name
@@ -791,8 +982,11 @@ revoke all on function public.can_manage_block(uuid) from public, anon, authenti
 grant execute on function public.can_manage_block(uuid) to authenticated;
 revoke all on function public.can_manage_lesson(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.can_manage_lesson(uuid) to authenticated;
+-- access_grant_subject no la ejecuta nadie desde la API, solo can_manage_grant por dentro. Si no, la sesión
+-- podría preguntar de qué materia es cualquier clase o bloque
 revoke all on function public.access_grant_subject(text, uuid, uuid, uuid) from public, anon, authenticated, service_role;
-grant execute on function public.access_grant_subject(text, uuid, uuid, uuid) to authenticated;
+revoke all on function public.can_manage_grant(text, uuid, uuid, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.can_manage_grant(text, uuid, uuid, uuid) to authenticated;
 -- La regla de acceso. La sesión no la llama, para no preguntar por otra cuenta. La usan las funciones
 -- de lectura con candado, que son del dueño de la base, y el servidor con su llave
 revoke all on function public.has_access(uuid, uuid) from public, anon, authenticated, service_role;
@@ -811,6 +1005,12 @@ grant execute on function public.grant_access(uuid, text, uuid, timestamptz, tim
   to service_role;
 revoke all on function public.revoke_access(uuid, text, uuid) from public, anon, authenticated, service_role;
 grant execute on function public.revoke_access(uuid, text, uuid) to service_role;
+revoke all on function public.grant_for_order(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.grant_for_order(uuid) to service_role;
+revoke all on function public.revoke_for_order(uuid, text, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.revoke_for_order(uuid, text, uuid) to service_role;
+revoke all on function public.close_pending_order(uuid, text) from public, anon, authenticated, service_role;
+grant execute on function public.close_pending_order(uuid, text) to service_role;
 -- Del admin, con is_admin() por dentro
 revoke all on function public.admin_grant_access(uuid, text, uuid, timestamptz, text)
   from public, anon, authenticated, service_role;
@@ -823,6 +1023,9 @@ revoke all on function public.products_guard() from public, anon, authenticated,
 revoke all on function public.product_prices_guard() from public, anon, authenticated, service_role;
 revoke all on function public.orders_guard() from public, anon, authenticated, service_role;
 revoke all on function public.access_grants_guard() from public, anon, authenticated, service_role;
+revoke all on function public.catalog_protect_published() from public, anon, authenticated, service_role;
+revoke all on function public.catalog_legacy_key_guard() from public, anon, authenticated, service_role;
+revoke all on function public.lessons_sample_guard() from public, anon, authenticated, service_role;
 
 -- Comprobación. Las columnas deben salir como las pide el plan
 select
