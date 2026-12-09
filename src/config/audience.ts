@@ -48,9 +48,6 @@ export const isPregradoBuild = (audience: Audience = AUDIENCE): boolean => audie
  */
 export function audienceOfBuild(): Audience {
   return readAudience(buildEnv());
-}).env;
-  const nodeEnv = typeof process === 'undefined' ? undefined : process.env;
-  return readAudience(viteEnv ?? nodeEnv ?? {});
 }
 
 /** Si esta construcción conserva la parte del ENARM encendida */
