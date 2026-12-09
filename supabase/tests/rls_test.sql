@@ -326,7 +326,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
 select public.claim_device('dev-d-2', 'Firefox en Linux');
 do $$ begin
   if (select count(*) from public.device_sessions) <> 1
-     or (select device_id from public.device_sessions) <> 'dev-d-2'
+     or public.device_check('dev-d-2') <> 'mine'
      or (select label from public.device_sessions) <> 'Firefox en Linux' then
     raise exception 'FALLA 13. claim_device no reemplazó el dispositivo anterior';
   end if;
@@ -377,11 +377,11 @@ do $$ begin
     perform public.claim_device('dev-d-3', repeat('b', 81));
     raise exception 'FALLA 13. Se aceptó una etiqueta de 81 caracteres';
   exception when invalid_parameter_value then null; end;
-  if (select device_id from public.device_sessions) <> 'dev-d-2' then
+  if public.device_check('dev-d-2') <> 'mine' then
     raise exception 'FALLA 13. Un intento inválido cambió el dispositivo';
   end if;
   perform public.claim_device(repeat('a', 80), repeat('b', 80));
-  if (select char_length(device_id) from public.device_sessions) <> 80
+  if public.device_check(repeat('a', 80)) <> 'mine'
      or (select char_length(label) from public.device_sessions) <> 80 then
     raise exception 'FALLA 13. Los límites de 80 caracteres no se aceptaron';
   end if;
@@ -408,9 +408,12 @@ do $$ begin
     perform public.claim_device('dev-anon', 'x');
     raise exception 'FALLA 13. Un anónimo llamó a claim_device';
   exception when insufficient_privilege then null; end;
-  if (select count(*) from public.device_sessions) <> 0 then
-    raise exception 'FALLA 13. Un anónimo lee device_sessions';
-  end if;
+  -- Desde A1 un anónimo no tiene ningún permiso sobre la tabla. Antes la leía vacía por las reglas por fila
+  begin
+    if (select count(*) from public.device_sessions) <> 0 then
+      raise exception 'FALLA 13. Un anónimo lee device_sessions';
+    end if;
+  exception when insufficient_privilege then null; end;
 end $$;
 rollback;
 begin;

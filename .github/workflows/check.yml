@@ -37,8 +37,19 @@ jobs:
       - run: npm run build
         env:
           VITE_AUDIENCE: pregrado
-      # Permisos por fila y roles del esquema de Supabase contra un Postgres local temporal (D-069)
-      - run: npm run test:sql
+
+  # Permisos por fila y roles del esquema de Supabase contra un Postgres local temporal (D-069). Va en su propio
+  # trabajo desde el plan de pregrado, para que una falla del SQL se vea en minutos y no después de todo
+  # npm run check, y para que una falla de las pruebas unitarias no deje el SQL sin correr. Solo usa bash y el
+  # Postgres que ya trae el corredor, sin instalar dependencias. Es el mismo guion que npm run test:sql
+  sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash supabase/tests/run.sh
 
   # Pruebas del ENARM apartadas en tests/enarm-en-pausa, con la audiencia ENARM. No bloquea nada (D-152, 4.8 del
   # plan de pregrado), sirve para saber si el código del ENARM sigue sano mientras está apagado
