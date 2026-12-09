@@ -1,3 +1,4 @@
+import { isPregradoBuild } from '@/config/audience';
 // Campos del registro que comparten Crear cuenta y Completa tu registro (B9 del plan del cambio). La
 // especialidad que busca, bien a la vista porque la usa la comparación por especialidad (B14), cómo
 // nos conoció con su código de influencer (respuesta 22), los permisos opcionales, cada uno aparte y
@@ -24,6 +25,8 @@ export function TargetSpecialtyField({
   onChange: (next: string | null) => void;
   className?: string;
 }) {
+  // En pregrado no se pide la especialidad que busca, es del ENARM (G1)
+  if (isPregradoBuild()) return null;
   return (
     <SelectField
       label={t.account.targetSpecialty}

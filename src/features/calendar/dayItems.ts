@@ -32,7 +32,8 @@ export interface DayContext {
   /** Las sesiones terminadas por día */
   sessions: ReadonlyMap<string, readonly SessionDone[]>;
   weeks: readonly StudyWeek[];
-  examDate: string;
+  /** null cuando la construcción no tiene examen, como en pregrado */
+  examDate: string | null;
   /** Los retos de Party por el día en que terminan */
   challenges: ReadonlyMap<string, readonly { title: string }[]>;
 }
@@ -92,7 +93,7 @@ export function itemsForDay(day: string, context: DayContext): DayItem[] {
       hint: text.todayPlan.planHint,
     });
   }
-  if (context.examDate === day) {
+  if (context.examDate !== null && context.examDate === day) {
     items.push({
       kind: 'exam',
       short: text.examShort,

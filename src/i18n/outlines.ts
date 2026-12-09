@@ -1,5 +1,6 @@
 // Textos de Apuntes (Fase C2, Etapa 3, D-092, y B6 del plan del cambio), en español de México con
 // trato de tú (4.9). Se integran en t desde es-MX.ts.
+import { isPregradoBuild } from '@/config/audience';
 import { plural } from './features';
 
 /** Una línea de una plantilla de apunte, con las que cuelgan de ella */
@@ -46,8 +47,9 @@ export const outlineText = {
     form: {
       purpose: 'Para qué es',
       purposes: { enarm: 'ENARM', class: 'Modo clase' },
-      classHint:
-        'Para tomar apuntes rápido en clase, con una plantilla y una materia libre de la carrera. Las tarjetas de una materia libre no cuentan en tus estadísticas del ENARM por tema ni en Conócete. Sí cuentan en tu tiempo de estudio, tu racha y tu meta del día.',
+      classHint: isPregradoBuild()
+        ? 'Para tomar apuntes rápido en clase, con una plantilla y la materia que estás cursando. Sus tarjetas cuentan en tu tiempo de estudio, tu racha y tu meta del día.'
+        : 'Para tomar apuntes rápido en clase, con una plantilla y una materia libre de la carrera. Las tarjetas de una materia libre no cuentan en tus estadísticas del ENARM por tema ni en Conócete. Sí cuentan en tu tiempo de estudio, tu racha y tu meta del día.',
       classTitleHint: 'Si lo dejas vacío, se llama como la materia y la fecha.',
       classTitle: (subject: string, date: string) => `${subject}, ${date}`,
       startClass: 'Empezar la clase',
@@ -108,8 +110,9 @@ export const outlineText = {
       freePlaceholder: 'Por ejemplo, Anatomía',
       enarmHint:
         'Sus tarjetas cuentan en tus estadísticas de ese tema y se pueden filtrar por tema en Repasar.',
-      freeHint:
-        'Sus tarjetas no cuentan en tus estadísticas del ENARM por tema ni en Conócete. Sí cuentan en tu tiempo de estudio, tu racha y tu meta del día.',
+      freeHint: isPregradoBuild()
+        ? 'Sus tarjetas cuentan en tu tiempo de estudio, tu racha y tu meta del día.'
+        : 'Sus tarjetas no cuentan en tus estadísticas del ENARM por tema ni en Conócete. Sí cuentan en tu tiempo de estudio, tu racha y tu meta del día.',
       enarmRequired: 'Elige la rama y el tema, o cambia a Sin tema.',
       freeRequired: 'Escribe el nombre de la materia.',
       shownNone: 'Sin tema',
@@ -123,8 +126,12 @@ export const outlineText = {
         'Escribe tus apuntes en esquema y vuelve tarjeta cualquier línea con un botón. Las tarjetas salen solas en Repasar.',
       points: [
         'Tarjetas desde tus líneas, sin memorizar marcas',
-        'Mazo y tema del ENARM para cada apunte',
-        'Modo clase con plantillas y materias libres de la carrera',
+        isPregradoBuild()
+          ? 'Un mazo para las tarjetas de cada apunte'
+          : 'Mazo y tema del ENARM para cada apunte',
+        isPregradoBuild()
+          ? 'Modo clase con plantillas y tus materias'
+          : 'Modo clase con plantillas y materias libres de la carrera',
         'Propuestas de tarjetas con IA ancladas a lo que escribiste, como borrador',
         'Búsqueda en todos tus apuntes y esquema para saltar a una sección',
       ],

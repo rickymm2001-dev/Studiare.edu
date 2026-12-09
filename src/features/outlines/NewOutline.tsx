@@ -17,6 +17,7 @@ import { Card, CardHeader, CardTitle } from '@/ui/components/card';
 import { Disclosure } from '@/ui/components/disclosure';
 import { SelectField, TextField } from '@/ui/components/field';
 import { SegmentedControl } from '@/ui/components/segmented';
+import { isPregradoBuild } from '@/config/audience';
 import type { ReadySession } from '../shared/RequireSession';
 import { outlineHref, ownDeckOptions } from './outlineNav';
 import { SubjectFields } from './SubjectFields';
@@ -41,11 +42,14 @@ export function NewOutline({
   const navigate = useNavigate();
   const text = t.outlines;
   const form = text.form;
-  const [purpose, setPurpose] = useState<Purpose>('enarm');
+  // En pregrado solo hay modo clase, con su plantilla y una materia libre (G1, D-152)
+  const [purpose, setPurpose] = useState<Purpose>(isPregradoBuild() ? 'class' : 'enarm');
   const [title, setTitle] = useState('');
   const [titleError, setTitleError] = useState<string | null>(null);
-  const [template, setTemplate] = useState<TemplateKey>('blank');
-  const [subject, setSubject] = useState<SubjectDraft>(EMPTY_SUBJECT);
+  const [template, setTemplate] = useState<TemplateKey>(isPregradoBuild() ? 'class' : 'blank');
+  const [subject, setSubject] = useState<SubjectDraft>(
+    isPregradoBuild() ? { ...EMPTY_SUBJECT, kind: 'free' } : EMPTY_SUBJECT,
+  );
   const [subjectError, setSubjectError] = useState<string | null>(null);
   const [deckId, setDeckId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -138,15 +142,17 @@ export function NewOutline({
           void create();
         }}
       >
-        <SegmentedControl
-          label={form.purpose}
-          value={purpose}
-          options={[
-            { value: 'enarm', label: form.purposes.enarm },
-            { value: 'class', label: form.purposes.class },
-          ]}
-          onChange={choosePurpose}
-        />
+        {isPregradoBuild() ? null : (
+          <SegmentedControl
+            label={form.purpose}
+            value={purpose}
+            options={[
+              { value: 'enarm', label: form.purposes.enarm },
+              { value: 'class', label: form.purposes.class },
+            ]}
+            onChange={choosePurpose}
+          />
+        )}
         {isClass ? (
           <>
             <p className="text-sm text-fg-muted">{form.classHint}</p>

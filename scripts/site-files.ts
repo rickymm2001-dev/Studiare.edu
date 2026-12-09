@@ -214,6 +214,7 @@ export function escapeHtmlAttribute(value: string): string {
 export const HTML_MARKERS = {
   title: '%BRAND_TITLE%',
   description: '%BRAND_DESCRIPTION%',
+  imageAlt: '%BRAND_IMAGE_ALT%',
   seo: '<!--seo-->',
 } as const;
 
@@ -242,6 +243,7 @@ export function applySiteMetadata(html: string, { site, base }: SiteMetadataInpu
   const withMarkers = html
     .replaceAll(HTML_MARKERS.title, name)
     .replaceAll(HTML_MARKERS.description, escapeHtmlAttribute(BRAND.description))
+    .replaceAll(HTML_MARKERS.imageAlt, escapeHtmlAttribute(BRAND.imageAlt))
     // Sin dirección se quita la línea entera del marcador, para no dejar un renglón vacío en el HTML
     .replaceAll(
       seo === '' ? new RegExp(`[ \\t]*${HTML_MARKERS.seo}\\r?\\n?`, 'g') : HTML_MARKERS.seo,

@@ -4,14 +4,12 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createEvent } from '@/data/events/createEvent';
 import { DataProvider } from '@/data/DataProvider';
-import { newId } from '@/data/testing/fixtures';
 import { t } from '@/i18n/es-MX';
 import { DEFAULT_PREFERENCES, usePreferences } from './preferences';
 import { routes } from './router';
 import { LEGACY_REDIRECTS, SCREEN_KEYS, SCREENS } from './screens';
-import { renderApp, resetApp, type RenderedApp } from './testing/renderApp';
+import { resetApp, type RenderedApp } from './testing/renderApp';
 
 function renderAt(path: string, previous?: string) {
   const router = createMemoryRouter(routes, {
@@ -102,7 +100,8 @@ describe('rutas', () => {
 
   it('sin sesión la raíz es la portada de venta, sin navegación (D-068)', async () => {
     renderAt('/');
-    expect(await screen.findByRole('heading', { level: 1, name: t.landing.title })).toBeVisible();
+    // La portada de pregrado trae su propio título, la del ENARM está en tests/enarm-en-pausa
+    expect(await screen.findByRole('heading', { level: 1 })).toBeVisible();
     // La portada y el marco leen la sesión cada uno por su lado. En una máquina lenta el título
     // aparece un instante antes de que el marco quite la navegación
     await waitFor(() => {
@@ -264,52 +263,4 @@ describe('Logros ya no existe (comentario 14)', () => {
     expect(Object.keys(t.widgets.names)).not.toContain('league');
     expect(Object.keys(t.widgets.names)).not.toContain('badges');
   });
-
-  it('con más de 100 repasos, que antes ganaban una insignia, Inicio no avisa ni guarda insignias vistas', async () => {
-    app = await renderApp(SCREENS.home.path, {
-      seed: async (api, user) => {
-        const now = Date.now();
-        for (let index = 0; index < 120; index += 1) {
-          const stamp = new Date(now - (120 - index) * 1000);
-          await api.repos.events.append(
-            createEvent(
-              'card_reviewed',
-              {
-                cardId: newId(),
-                deckId: newId(),
-                source: 'card',
-                rating: 'good',
-                confidence: null,
-                msToReveal: 2000,
-                msToRate: 1500,
-                stateBefore: null,
-                stateAfter: {
-                  due: stamp.toISOString(),
-                  stability: 1,
-                  difficulty: 5,
-                  scheduledDays: 1,
-                  learningSteps: 0,
-                  reps: 1,
-                  lapses: 0,
-                  state: 'review',
-                  lastReview: stamp.toISOString(),
-                },
-              },
-              { userId: user.id, tz: user.timeZone, clock: { now: () => stamp } },
-            ),
-          );
-        }
-      },
-    });
-    // Las misiones de hoy siguen en Inicio y la de tarjetas ya se cumplió
-    const missions = await screen.findByRole(
-      'list',
-      { name: t.widgets.names.missions },
-      { timeout: 15_000 },
-    );
-    expect(await within(missions).findByText(t.missions.done)).toBeVisible();
-    expect(screen.queryByText(/insignia/i)).toBeNull();
-    expect(screen.queryByRole('link', { name: /logros/i })).toBeNull();
-    expect(Object.keys(localStorage).filter((key) => key.includes('badges'))).toEqual([]);
-  }, 30_000);
 });

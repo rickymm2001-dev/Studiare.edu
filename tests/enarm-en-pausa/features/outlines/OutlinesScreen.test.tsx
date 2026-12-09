@@ -24,7 +24,7 @@ import { createManualDeck, deleteManualDeck } from '@/data/usecases/manualDecks'
 import { createOutline, saveOutline } from '@/data/usecases/outlines';
 import { subscribe } from '@/data/testing/fixtures';
 import { t } from '@/i18n/es-MX';
-import { AUTOSAVE_DELAY_MS } from './useOutlineAutosave';
+import { AUTOSAVE_DELAY_MS } from '@/features/outlines/useOutlineAutosave';
 
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
 // Solo cambia si la nube está configurada. Sin URL de Supabase el cliente real tampoco existe

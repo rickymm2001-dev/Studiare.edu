@@ -5,7 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
+import { isPregradoBuild } from '@/config/audience';
 import { t } from '@/i18n/es-MX';
+import { landingLaneText } from '@/i18n/lanes/landing';
 import { PREFERENCES_STORAGE_KEY, usePreferences } from '../preferences';
 
 let app: RenderedApp | undefined;
@@ -37,7 +39,11 @@ describe('marco con barra pizarra, buscador y menú en línea (D-150)', () => {
     expect(title.closest('main')).toHaveAttribute('id', 'contenido');
     expect(title).toHaveClass('screen-title');
     expect(title.closest('header')).not.toHaveClass('lg:fixed');
-    expect(screen.getByText(t.progress.description)).toBeVisible();
+    // Progreso explica otra cosa en pregrado, sin ramas ni subespecialidades (G1)
+    const description = isPregradoBuild()
+      ? landingLaneText.progress.description
+      : t.progress.description;
+    expect(screen.getByText(description)).toBeVisible();
     // La racha y el alumno viven en la barra de arriba, no en el encabezado de la pantalla
     const profile = await screen.findByRole('link', { name: t.headerStats.profile });
     expect(title.closest('header')).not.toContainElement(profile);

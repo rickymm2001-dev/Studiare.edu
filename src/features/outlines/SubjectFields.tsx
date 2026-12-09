@@ -2,12 +2,16 @@
 // una materia libre de la carrera, que nunca cuenta en las estadísticas del ENARM. Lo usan el
 // formulario para crear un apunte y el de Mazo y tema de un apunte abierto.
 import { useId } from 'react';
+import { isPregradoBuild } from '@/config/audience';
 import { t } from '@/i18n/es-MX';
 import { SelectField, TextField } from '@/ui/components/field';
 import { SegmentedControl } from '@/ui/components/segmented';
 import { BRANCH_OPTIONS, topicOptions, type SubjectDraft, type SubjectKind } from './subjectDraft';
 
-const KINDS: readonly SubjectKind[] = ['none', 'enarm', 'free'];
+// En pregrado no hay temas del ENARM, solo sin tema o materia libre (G1, D-152)
+const KINDS: readonly SubjectKind[] = isPregradoBuild()
+  ? ['none', 'free']
+  : ['none', 'enarm', 'free'];
 
 export function SubjectFields({
   value,

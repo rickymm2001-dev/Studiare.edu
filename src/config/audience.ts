@@ -41,5 +41,14 @@ export const AUDIENCE: Audience = readAudience();
 /** Si esta construcción es para alumnos de pregrado */
 export const isPregradoBuild = (audience: Audience = AUDIENCE): boolean => audience === 'pregrado';
 
+/**
+ * La audiencia vista desde un archivo que también leen Node y la configuración de Vite (marca, manifiesto).
+ * Ahí no existe import.meta.env y buildEnv cae a process.env. Mismo criterio que readAudience, ante la duda
+ * es pregrado
+ */
+export function audienceOfBuild(): Audience {
+  return readAudience(buildEnv());
+}
+
 /** Si esta construcción conserva la parte del ENARM encendida */
 export const isEnarmBuild = (audience: Audience = AUDIENCE): boolean => audience === 'enarm';

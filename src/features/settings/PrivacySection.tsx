@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
+import { isPregradoBuild } from '@/config/audience';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
 import type { ConsentPurposeSchema } from '@/data/schemas/common';
@@ -97,16 +98,21 @@ function ConsentsCard({ session }: { session: ReadySession }) {
       <p role="status" className="text-sm text-fg-muted">
         {status}
       </p>
-      <p className="mt-3 text-sm text-fg-muted">{studentSyncTexts.officialScoreStaysHere}</p>
-      <p className="mt-2 text-sm text-fg-muted">
-        {t.settingsPage.privacy.scoreInProgress}{' '}
-        <Link
-          to={screenPath('progress')}
-          className="font-semibold text-primary-ink underline underline-offset-2"
-        >
-          {t.settingsPage.privacy.goToProgress}
-        </Link>
-      </p>
+      {/* El puntaje oficial del ENARM no existe en pregrado (G1) */}
+      {isPregradoBuild() ? null : (
+        <>
+          <p className="mt-3 text-sm text-fg-muted">{studentSyncTexts.officialScoreStaysHere}</p>
+          <p className="mt-2 text-sm text-fg-muted">
+            {t.settingsPage.privacy.scoreInProgress}{' '}
+            <Link
+              to={screenPath('progress')}
+              className="font-semibold text-primary-ink underline underline-offset-2"
+            >
+              {t.settingsPage.privacy.goToProgress}
+            </Link>
+          </p>
+        </>
+      )}
       <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
         <Link to={screenPath('privacyNotice')} className="underline underline-offset-4">
           {legalText.links.privacy}

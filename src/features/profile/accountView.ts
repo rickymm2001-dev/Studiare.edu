@@ -1,5 +1,6 @@
 // Lo que se lee en Perfil en modo de solo lectura (B3 del plan del cambio, comentario 16). Cada dato
 // de la cuenta con su texto, y la fecha del ENARM. Funciones puras para poder probarlas solas.
+import { isPregradoBuild } from '@/config/audience';
 import { ENARM_EXAM } from '@/config/exam';
 import { MEXICAN_STATES } from '@/config/mexico';
 import { SPECIALTIES } from '@/config/specialties';
@@ -60,6 +61,11 @@ export function accountRows(
     },
     { label: text.targetSpecialty, value: specialtyName(details) },
   ];
+  // En pregrado no hay situación, intento ni especialidad (G1, D-152)
+  if (isPregradoBuild())
+    return rows.filter(
+      (row) => row.label === text.sex || row.label === text.birthYear || row.label === text.state,
+    );
   return options.withSpecialty === false ? rows.slice(0, -1) : rows;
 }
 

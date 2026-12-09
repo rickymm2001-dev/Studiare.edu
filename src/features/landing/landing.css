@@ -1201,3 +1201,102 @@ html:has(.ld) {
     transform: translate(3rem, 1.5rem) scale(1.08);
   }
 }
+
+/* Portada de pregrado (G1). Sin foto en el héroe, la columna de la derecha lleva las materias en una tarjeta */
+.ld-hero__visual--list {
+  display: flex;
+  align-items: center;
+  min-height: 0;
+  padding: 0 1.25rem 2.5rem;
+  overflow: visible;
+}
+
+@media (width >= 64rem) {
+  .ld-hero__visual--list {
+    padding: 0 8% 0 0;
+  }
+}
+
+.ld-hero__visual--list ul {
+  width: 100%;
+  margin: 0;
+  padding: 1.5rem;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  border-radius: 1.5rem;
+  border: 1px solid var(--ld-sky-line);
+  background: var(--ld-sky-soft);
+  box-shadow: var(--ld-shadow);
+  color: var(--ld-ink);
+  font-weight: 700;
+}
+
+.ld-hero__visual--list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.ld-hero__visual--list svg {
+  flex: none;
+  color: var(--ld-sky-ink);
+}
+
+/* Los tres niveles de compra y el aviso del catálogo */
+.ld-levels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+@media (width >= 48rem) {
+  .ld-levels {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.ld-level {
+  padding: 1.5rem;
+  border-radius: 1.25rem;
+  border: 1px solid var(--ld-line);
+  background: var(--ld-surface);
+}
+
+.ld-level h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+  font-weight: 800;
+  color: var(--ld-ink);
+}
+
+.ld-level p {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--ld-muted);
+}
+
+.ld-catalog-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding: 1.75rem;
+  border-radius: 1.5rem;
+  border: 2px dashed var(--ld-sage-deep);
+  background: var(--ld-surface);
+}
+
+.ld-catalog-empty h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--ld-ink);
+}
+
+.ld-catalog-empty p {
+  margin: 0;
+  color: var(--ld-muted);
+}

@@ -7,11 +7,11 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '@/i18n/es-MX';
 import type { LandingCreator, LandingTestimonial } from '@/i18n/landing';
-import { CreatorSection, TestimonialsSection } from './LandingBlocks';
-import { LandingScreen } from './LandingScreen';
-import { LANDING_PREVIEW_KEY } from './preview';
-import { hasLandingPreview } from './previewKey';
-import { landingSlots, slotId, SLOT_FAMILIES } from './slots';
+import { CreatorSection, TestimonialsSection } from '@/features/landing/LandingBlocks';
+import { EnarmLandingScreen as LandingScreen } from '@/features/landing/EnarmLandingScreen';
+import { LANDING_PREVIEW_KEY } from '@/features/landing/preview';
+import { hasLandingPreview } from '@/features/landing/previewKey';
+import { landingSlots, slotId, SLOT_FAMILIES } from '@/features/landing/slots';
 
 afterEach(() => {
   cleanup();
