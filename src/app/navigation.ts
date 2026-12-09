@@ -32,6 +32,7 @@ import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
 import type { Role } from '@/data/schemas/common';
 import { t } from '@/i18n/core';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { screenPath } from './screens';
 
 const courseNav = contentLaneText.nav;
@@ -139,6 +140,13 @@ const adminGroup: NavGroup = {
     { path: screenPath('adminUsers'), label: t.navItems.users, icon: Users },
     // Pagos, facturas y códigos de influencer (B10)
     { path: screenPath('adminBilling'), label: t.navItems.billing, icon: Receipt },
+    // Panel de cursos (D2). Accesos a mano, compras, productos y precios, instructores y avisos. Solo pregrado
+    {
+      path: panelsLaneText.paths.courseAdmin,
+      label: panelsLaneText.courseAdmin.nav,
+      icon: GraduationCap,
+      flag: 'courseArea',
+    },
     { path: screenPath('aiCosts'), label: t.navItems.costs, icon: Coins },
     // Auditoría de la IA (B12), la compuerta 1 de los motores de IA
     {

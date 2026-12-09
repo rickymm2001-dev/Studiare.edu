@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+// Avisos (D2). Lista de avisos del servidor y marcar como atendido
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { CourseAlertsAdminScreen } from './CourseAlertsAdminScreen';
+import { fail, fakeApi, ok } from './courseAdminFakeApi';
+
+vi.setConfig({ testTimeout: 30_000 });
+afterEach(cleanup);
+
+const AT = '2027-03-10T12:00:00.000Z';
+const ALERT = (patch: object = {}) => ({
+  id: 7,
+  kind: 'device_switching',
+  userId: '11111111-1111-4111-8111-111111111111',
+  alias: 'Ana',
+  email: 'ana@ejemplo.mx',
+  detail: {},
+  createdAt: AT,
+  resolvedAt: null,
+  ...patch,
+});
+
+describe('CourseAlertsAdminScreen', () => {
+  it('lista el aviso con su explicación y el alumno', async () => {
+    const api = fakeApi({ listAlerts: () => Promise.resolve(ok({ rows: [ALERT()], total: 1 })) });
+    render(<CourseAlertsAdminScreen api={api} />);
+    expect(await screen.findByText('Cambia de dispositivo muy seguido')).toBeInTheDocument();
+    expect(screen.getByText(/Ana, ana@ejemplo.mx/)).toBeInTheDocument();
+  });
+
+  it('un tipo de aviso que no conoce se muestra tal cual', async () => {
+    const api = fakeApi({
+      listAlerts: () => Promise.resolve(ok({ rows: [ALERT({ kind: 'otro_aviso', userId: null, alias: null })], total: 1 })),
+    });
+    render(<CourseAlertsAdminScreen api={api} />);
+    expect(await screen.findByText('otro_aviso')).toBeInTheDocument();
+    expect(screen.getByText(/Sin alumno/)).toBeInTheDocument();
+  });
+
+  it('marca un aviso como atendido y recarga', async () => {
+    let attended = false;
+    const api = fakeApi({
+      listAlerts: () =>
+        Promise.resolve(ok(attended ? { rows: [], total: 0 } : { rows: [ALERT()], total: 1 })),
+      attendAlert: () => {
+        attended = true;
+        return Promise.resolve(ok(true));
+      },
+    });
+    const user = userEvent.setup();
+    render(<CourseAlertsAdminScreen api={api} />);
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Marcar como atendido el aviso Cambia de dispositivo muy seguido',
+      }),
+    );
+    await waitFor(() => { expect(api.attendAlert).toHaveBeenCalledWith(7); });
+    expect(await screen.findByText('El aviso quedó atendido.')).toBeInTheDocument();
+    expect(await screen.findByText('No hay avisos abiertos.')).toBeInTheDocument();
+  });
+
+  it('con los atendidos, no ofrece atenderlos otra vez', async () => {
+    const api = fakeApi({
+      listAlerts: () => Promise.resolve(ok({ rows: [ALERT({ resolvedAt: AT })], total: 1 })),
+    });
+    const user = userEvent.setup();
+    render(<CourseAlertsAdminScreen api={api} />);
+    await user.click(await screen.findByLabelText('Mostrar también los atendidos'));
+    await waitFor(() => { expect(api.listAlerts).toHaveBeenLastCalledWith({ includeResolved: true, page: 0 }); },
+    );
+    expect(await screen.findByText(/Atendido el/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Marcar como atendido/ })).not.toBeInTheDocument();
+  });
+
+  it('una falla de la lista se dice y se reintenta', async () => {
+    let calls = 0;
+    const api = fakeApi({
+      listAlerts: () => {
+        calls += 1;
+        return Promise.resolve(calls === 1 ? fail('network') : ok({ rows: [], total: 0 }));
+      },
+    });
+    const user = userEvent.setup();
+    render(<CourseAlertsAdminScreen api={api} />);
+    expect(await screen.findByText(/No hubo conexión/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
+    expect(await screen.findByText('No hay avisos abiertos.')).toBeInTheDocument();
+  });
+});
