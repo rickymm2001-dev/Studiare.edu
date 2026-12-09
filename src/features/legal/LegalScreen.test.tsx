@@ -7,9 +7,11 @@ import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCREENS } from '@/app/screens';
 import { legalText } from '@/i18n/legal';
+import { legalLaneText } from '@/i18n/lanes/legal';
 import { legalDocs } from '@/i18n/legalDocs';
 import { t } from '@/i18n/es-MX';
-import { PrivacyNoticeScreen, TermsScreen } from './LegalScreen';
+import { legalRoutes } from '@/app/routes/legal';
+import { PrivacyNoticeScreen, RefundsScreen, TermsScreen } from './LegalScreen';
 
 afterEach(() => {
   cleanup();
@@ -21,6 +23,7 @@ function open(path: string) {
     [
       { path: SCREENS.privacyNotice.path, Component: PrivacyNoticeScreen },
       { path: SCREENS.terms.path, Component: TermsScreen },
+      { path: '/devoluciones', Component: RefundsScreen },
       { path: '/', element: <p>inicio</p> },
     ],
     { initialEntries: [path] },
@@ -52,14 +55,14 @@ describe('páginas legales', () => {
     ]) {
       vi.stubEnv(name, '');
     }
-    for (const path of [SCREENS.privacyNotice.path, SCREENS.terms.path]) {
+    for (const path of [SCREENS.privacyNotice.path, SCREENS.terms.path, '/devoluciones']) {
       open(path);
       const page = document.body.textContent;
       expect(page).not.toMatch(/[[\]{}]/);
       expect(page).not.toMatch(/\bpendiente/i);
-      expect(page).not.toMatch(/Plexus/i);
+      expect(page).not.toMatch(/Ana Pérez/i);
       expect(page).not.toContain('@');
-      expect(page).toContain('la empresa que opera Studiare');
+      if (path !== '/devoluciones') expect(page).toContain('la persona que opera Studiare');
       expect(page).toContain('al equipo de Studiare por el medio donde te dieron acceso');
       // El borrador sigue a la vista
       expect(screen.getByRole('note')).toHaveTextContent(legalText.draftNotice);
@@ -68,41 +71,39 @@ describe('páginas legales', () => {
   });
 
   it('con VITE_LEGAL_NAME, el domicilio y los dos correos, cada uno va en su lugar (respuestas 42 y 43)', () => {
-    vi.stubEnv('VITE_LEGAL_NAME', 'Plexus Medica S. de R.L. de C.V.');
+    vi.stubEnv('VITE_LEGAL_NAME', 'Ana Pérez López');
     vi.stubEnv('VITE_LEGAL_ADDRESS', 'Calle 60 número 100, Centro, 97000 Mérida, Yucatán');
-    vi.stubEnv('VITE_PRIVACY_EMAIL', 'privacidad@studiare.mx');
-    vi.stubEnv('VITE_SUPPORT_EMAIL', 'soporte@studiare.mx');
+    vi.stubEnv('VITE_PRIVACY_EMAIL', 'privacidad@studiare.example');
+    vi.stubEnv('VITE_SUPPORT_EMAIL', 'soporte@studiare.example');
     open(SCREENS.privacyNotice.path);
     const responsible = screen.getByRole('heading', { level: 2, name: 'Quién es el responsable' });
     const card = responsible.parentElement ?? document.body;
-    expect(card).toHaveTextContent(
-      'El responsable de tus datos personales es Plexus Medica S. de R.L. de C.V.',
-    );
+    expect(card).toHaveTextContent('El responsable de tus datos personales es Ana Pérez López');
     expect(card).toHaveTextContent(
       'Su domicilio es Calle 60 número 100, Centro, 97000 Mérida, Yucatán.',
     );
-    expect(within(card).getByRole('link', { name: 'privacidad@studiare.mx' })).toHaveAttribute(
+    expect(within(card).getByRole('link', { name: 'privacidad@studiare.example' })).toHaveAttribute(
       'href',
-      'mailto:privacidad@studiare.mx',
+      'mailto:privacidad@studiare.example',
     );
-    expect(screen.queryByRole('link', { name: 'soporte@studiare.mx' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'soporte@studiare.example' })).toBeNull();
     cleanup();
 
     open(SCREENS.terms.path);
-    expect(screen.getAllByText(/Plexus Medica S\. de R\.L\. de C\.V\./).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('link', { name: 'soporte@studiare.mx' })[0]).toHaveAttribute(
+    expect(screen.getAllByText(/Ana Pérez López/).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'soporte@studiare.example' })[0]).toHaveAttribute(
       'href',
-      'mailto:soporte@studiare.mx',
+      'mailto:soporte@studiare.example',
     );
   });
 
   it('con el correo configurado lo muestra como enlace para escribir', () => {
-    vi.stubEnv('VITE_SUPPORT_EMAIL', 'privacidad@studiare.mx');
+    vi.stubEnv('VITE_SUPPORT_EMAIL', 'privacidad@studiare.example');
     vi.stubEnv('VITE_LEGAL_NAME', 'Studiare Educación SA de CV');
     open(SCREENS.privacyNotice.path);
-    const links = screen.getAllByRole('link', { name: 'privacidad@studiare.mx' });
+    const links = screen.getAllByRole('link', { name: 'privacidad@studiare.example' });
     expect(links.length).toBeGreaterThan(0);
-    expect(links[0]).toHaveAttribute('href', 'mailto:privacidad@studiare.mx');
+    expect(links[0]).toHaveAttribute('href', 'mailto:privacidad@studiare.example');
     expect(screen.getAllByText(/Studiare Educación SA de CV/).length).toBeGreaterThan(0);
   });
 
@@ -115,5 +116,38 @@ describe('páginas legales', () => {
       'href',
       SCREENS.privacyNotice.path,
     );
+  });
+
+  it('la política de devoluciones se lee con su borrador, sus secciones y enlaces a los otros textos', () => {
+    open('/devoluciones');
+    expect(
+      screen.getByRole('heading', { level: 1, name: legalLaneText.refunds.title }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent(legalText.draftNotice);
+    for (const section of legalDocs.refunds.sections) {
+      expect(screen.getByRole('heading', { level: 2, name: section.title })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('link', { name: legalText.links.terms })).toHaveAttribute(
+      'href',
+      SCREENS.terms.path,
+    );
+  });
+
+  it('el aviso y los términos enlazan con la política de devoluciones', () => {
+    for (const path of [SCREENS.privacyNotice.path, SCREENS.terms.path]) {
+      open(path);
+      expect(screen.getByRole('link', { name: legalLaneText.links.refunds })).toHaveAttribute(
+        'href',
+        '/devoluciones',
+      );
+      cleanup();
+    }
+  });
+
+  it('la ruta de la política está registrada en el carril legal y carga la pantalla', async () => {
+    expect(legalRoutes.map((route) => route.path)).toEqual(['/devoluciones']);
+    const route = legalRoutes[0];
+    const loaded = await (route?.lazy as () => Promise<{ Component: unknown }>)();
+    expect(loaded.Component).toBe(RefundsScreen);
   });
 });

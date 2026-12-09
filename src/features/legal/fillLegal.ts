@@ -8,6 +8,7 @@
 // nada, como la del domicilio o la de los tribunales, no se le muestra.
 import type { LegalIdentity } from '../../config/legal.ts';
 import { legalText, type LegalDoc } from '../../i18n/legal.ts';
+import { legalLaneText } from '../../i18n/lanes/legal.ts';
 
 /** Quién lee el texto. El alumno en la app, o el abogado en docs/legal */
 export type LegalAudience = 'student' | 'lawyer';
@@ -20,6 +21,16 @@ export const LEGAL_MARKS = [
   'contactoSoporte',
   'reembolsos',
   'jurisdiccion',
+  // Marcas de G2. Ninguna tiene valor configurado todavía, así que quedan como marcador para el abogado,
+  // el contador o Ricardo y el alumno no las ve
+  'whatsapp',
+  'regimenFiscal',
+  'creditosDevolucion',
+  'suscripcionDevolucion',
+  'migrados',
+  'baseComision',
+  'retenciones',
+  'cadenaPromotor',
 ] as const;
 export type LegalMark = (typeof LEGAL_MARKS)[number];
 
@@ -34,14 +45,30 @@ function markValues(identity: LegalIdentity): Record<LegalMark, string | null> {
     // Las políticas que decide el abogado todavía no tienen texto
     reembolsos: null,
     jurisdiccion: null,
+    whatsapp: null,
+    regimenFiscal: null,
+    creditosDevolucion: null,
+    suscripcionDevolucion: null,
+    migrados: null,
+    baseComision: null,
+    retenciones: null,
+    cadenaPromotor: null,
   };
+}
+
+/** Lo que se escribe donde falta el dato de una marca. null es que la línea no se le muestra al alumno */
+function missingText(key: LegalMark, audience: LegalAudience): string | null {
+  const base = legalText.missing[audience === 'lawyer' ? 'lawyer' : 'student'];
+  const lane = legalLaneText.missing[audience === 'lawyer' ? 'lawyer' : 'student'];
+  if (key in base) return base[key as keyof typeof base];
+  return lane[key as keyof typeof lane];
 }
 
 const isMark = (key: string): key is LegalMark => (LEGAL_MARKS as readonly string[]).includes(key);
 
 /**
- * Reemplaza las marcas {nombre}, {domicilio}, {contactoPrivacidad}, {contactoSoporte}, {reembolsos} y
- * {jurisdiccion}. Para el alumno devuelve null si la línea depende de un dato que falta y no tiene un
+ * Reemplaza las marcas de LEGAL_MARKS, como {nombre}, {domicilio}, {contactoPrivacidad}, {contactoSoporte},
+ * {reembolsos} y {jurisdiccion}. Para el alumno devuelve null si la línea depende de un dato que falta y no tiene un
  * texto neutro, y quien la muestra la omite. Para el abogado siempre devuelve la línea, con la marca
  * de lo que falta
  */
@@ -52,17 +79,11 @@ export function fillLegal(
 ): string | null {
   const values = markValues(identity);
   const marks = [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1] ?? '').filter(isMark);
-  const hidden = marks.some(
-    (key) => values[key] === null && legalText.missing.student[key] === null,
-  );
+  const hidden = marks.some((key) => values[key] === null && missingText(key, 'student') === null);
   if (audience === 'student' && hidden) return null;
   return text.replace(/\{(\w+)\}/g, (match, key: string) => {
     if (!isMark(key)) return match;
-    return (
-      values[key] ??
-      (audience === 'lawyer' ? legalText.missing.lawyer[key] : legalText.missing.student[key]) ??
-      ''
-    );
+    return values[key] ?? missingText(key, audience) ?? '';
   });
 }
 

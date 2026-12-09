@@ -1,6 +1,18 @@
-// Rutas del carril Legal. Textos de persona física (bloques G2). F0 lo deja vacío y registrado en router.tsx, para que los bloques de
-// este carril agreguen aquí sus pantallas, con carga diferida, y no toquen router.tsx. Las rutas cuelgan del
-// marco de la app (AppShell). Cada ruta nueva lleva su prueba
+// Rutas del carril Legal. Textos de persona física (bloque G2). Las rutas cuelgan del marco de la app
+// (AppShell), con carga diferida, y no tocan router.tsx. Cada ruta nueva lleva su prueba (LegalScreen.test.tsx).
+// Pendiente fuera de este carril. isPublicScreenPath (screens.ts) debería reconocer esta ruta para que se lea
+// sin la compuerta de acceso, como el aviso y los términos
 import type { RouteObject } from 'react-router';
 
-export const legalRoutes: RouteObject[] = [];
+/** La política de devoluciones */
+export const LEGAL_REFUNDS_PATH = '/devoluciones';
+
+export const legalRoutes: RouteObject[] = [
+  {
+    path: LEGAL_REFUNDS_PATH,
+    lazy: async () => {
+      const { RefundsScreen } = await import('@/features/legal/LegalScreen');
+      return { Component: RefundsScreen };
+    },
+  },
+];
