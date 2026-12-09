@@ -231,7 +231,7 @@ rollback;
 
 -- Una orden pendiente sin sesión toma el precio nuevo. Una con sesión conserva el suyo
 begin;
-do $
+do $$
 declare
   r jsonb;
   o uuid;
@@ -247,10 +247,10 @@ begin
     pg_temp.n('select count(*) from public.orders where user_id = ''' || pg_temp.id('u1')::text
       || ''' and status = ''pending''') = 1,
     'K1. Debía quedar una sola orden pendiente');
-end $;
+end $$;
 rollback;
 begin;
-do $
+do $$
 declare
   r jsonb;
   o uuid;
@@ -263,12 +263,12 @@ begin
     r ->> 'existing' = 'true' and (r ->> 'order_id')::uuid = o and (r ->> 'amount_cents')::bigint = 12000
     and (select status from public.orders where id = o) = 'pending',
     'K1. Una orden con sesión debía conservar su precio, la cierra solo Stripe');
-end $;
+end $$;
 rollback;
 
 -- Una orden pendiente que cubre a otra, o que otra cubre, no deja abrir la segunda
 begin;
-do $
+do $$
 begin
   perform pg_temp.expect(pg_temp.open('u1', 'P3') ->> 'ok' = 'true', 'K1. La materia debía abrirse');
   perform pg_temp.expect(
@@ -282,7 +282,7 @@ begin
   perform pg_temp.expect(pg_temp.open('u2', 'P2') ->> 'reason' = 'pending_overlap'
     and pg_temp.open('u2', 'P3') ->> 'reason' = 'pending_overlap',
     'K1. Una clase pendiente debía chocar con su bloque y con su materia');
-end $;
+end $$;
 rollback;
 
 -- Rechazos
@@ -689,7 +689,7 @@ rollback;
 
 -- Reembolso o contracargo de un cobro que no es el que pagó la orden
 begin;
-do $
+do $$
 declare
   o uuid;
   r jsonb;
@@ -724,12 +724,12 @@ begin
   perform pg_temp.expect(r ->> 'status' = 'refunded' and (r ->> 'revoked')::int = 1
     and not public.has_access(pg_temp.id('u1'), pg_temp.id('L1')),
     'K6. El reembolso del cobro de la orden debía quitar el acceso');
-end $;
+end $$;
 rollback;
 
 -- Una orden sin cobro todavía se revoca con cualquier cobro, y sin saber el cobro también
 begin;
-do $
+do $$
 declare
   o uuid;
 begin
@@ -737,7 +737,7 @@ begin
   perform pg_temp.expect(
     public.reverse_course_order(o, 'refund', 'evt_b1_k6y', '{}'::jsonb, 'pi_b1_k6y') ->> 'status' = 'refunded',
     'K6. Un reembolso antes del pago, con su cobro, debía dejar la orden refunded');
-end $;
+end $$;
 rollback;
 
 -- ===================================================================== K7. Los enganches
