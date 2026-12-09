@@ -4,14 +4,20 @@
 -- hace PostgREST. Cada bloque falla con un error si algo no cumple.
 \set ON_ERROR_STOP on
 
+-- A1 (20261201000001) pide un código verificado para registrar un dispositivo nuevo. as_user manda por
+-- defecto un amr de código (otp), así la regla queda prendida. La regla y el tope de dos dispositivos se
+-- prueban en access_devices_test.sql
+
 -- ===================================================================== Ayudas de prueba
-create or replace function pg_temp.as_user(uid text, sid text default null) returns void language plpgsql as $$
+-- amr por defecto otp, como un token que pasó por el correo. Así la regla del código de A1 queda prendida
+create or replace function pg_temp.as_user(uid text, sid text default null, amr jsonb default '[{"method":"otp"}]') returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claim.sub', '', true);
   perform set_config(
     'request.jwt.claims',
     (jsonb_build_object('sub', uid, 'role', 'authenticated')
-      || case when sid is null then '{}'::jsonb else jsonb_build_object('session_id', sid) end)::text,
+      || case when sid is null then '{}'::jsonb else jsonb_build_object('session_id', sid) end
+      || case when amr is null then '{}'::jsonb else jsonb_build_object('amr', amr) end)::text,
     true
   );
   execute 'set local role authenticated';
@@ -210,7 +216,7 @@ do $$ begin
     raise exception 'FALLA B2. No lee su rol'; end if;
   if (select alias from public.profiles where id = auth.uid()) <> 'Uno B' then
     raise exception 'FALLA B2. No lee su propio perfil'; end if;
-  if (select device_id from public.device_sessions where user_id = auth.uid()) <> 'dev-2' then
+  if public.device_check('dev-2') <> 'mine' then
     raise exception 'FALLA B2. No lee quién tiene la cuenta'; end if;
   if (select count(*) from public.platform_settings) < 1 then
     raise exception 'FALLA B2. No lee la configuración'; end if;
@@ -426,7 +432,7 @@ exception when sqlstate 'DV001' then
 end $$;
 -- El rechazo no cambió nada
 do $$ begin
-  if (select device_id from public.device_sessions where user_id = auth.uid()) <> 'dev-b' then
+  if public.device_check('dev-b') <> 'mine' then
     raise exception 'FALLA B6. Un cambio rechazado movió la cuenta'; end if;
 end $$;
 -- Volver a reclamar desde el MISMO dispositivo no cuenta aunque ya se pasó del límite
@@ -531,7 +537,7 @@ begin;
 select pg_temp.as_user('b0000000-0000-0000-0000-000000000007', 's-7');
 select public.claim_device('dev-b', 'Safari en iOS');
 do $$ begin
-  if (select device_id from public.device_sessions where user_id = auth.uid()) <> 'dev-b' then
+  if public.device_check('dev-b') <> 'mine' then
     raise exception 'FALLA B6. Un cambio fuera de la ventana de 24 horas se rechazó'; end if;
 end $$;
 commit;

@@ -38,6 +38,7 @@ import { markTourPending } from '@/features/tour/steps';
 import { NO_SIGNUP_PENDING, useAccess } from './accessState';
 import { useConfigUpdate } from './configUpdate';
 import { signedOutState, useCloud, type CloudState } from './cloudState';
+import { isPasswordRecoveryActive } from '@/data/cloud/recovery';
 import { startDeviceGuard, type DeviceGuard } from './deviceGuard';
 import { settlePlanCheck } from './planCheck';
 import { signOutCount, usePreferences } from './preferences';
@@ -144,6 +145,13 @@ export function CloudBridge() {
       const leaveForDeviceLimit = (retryAt: number | null) => {
         leaveWith({ status: 'signed-out', reason: 'device_limit', retryAt });
       };
+      // A1. La cuenta ya tiene el máximo de dispositivos, o este es nuevo y falta el código del correo
+      const leaveForDeviceFull = () => {
+        leaveWith({ status: 'signed-out', reason: 'device_full' });
+      };
+      const leaveForDeviceVerify = () => {
+        leaveWith({ status: 'signed-out', reason: 'device_verify' });
+      };
 
       /**
        * Segundo factor del equipo (B9). Con la bandera requireMfa, que lee también el servidor, un
@@ -208,6 +216,9 @@ export function CloudBridge() {
             setCloud(signedOutState(useCloud.getState().state));
             return;
           }
+          // La sesión de recuperar la contraseña solo sirve para elegirla (A1). No une la cuenta ni reclama el
+          // dispositivo hasta que termine, o un tercer equipo saldría con DV002 antes de guardarla
+          if (isPasswordRecoveryActive()) return;
           if (isLeaving() || signedOutMeanwhile()) return;
           // Lo que el alumno llenó en Crear cuenta antes de ir a Google solo sirve para una cuenta que
           // entró con Google. Se lee sin borrarlo y se borra ya unida la cuenta, porque al volver de
@@ -263,13 +274,22 @@ export function CloudBridge() {
               authId: identity.authId,
               onOtherDevice: leaveForOtherDevice,
               onDeviceLimit: leaveForDeviceLimit,
+              onDeviceFull: leaveForDeviceFull,
+              onDeviceVerify: leaveForDeviceVerify,
             });
             guard = { authId: identity.authId, handle };
             // La primera revisión reclama la cuenta si este navegador acaba de entrar. Si otro
             // dispositivo la tiene, o el límite diario no dejó cambiar, este ya salió y no sube nada
             // a nombre de la cuenta
             const first = await handle.first;
-            if (first.status === 'other' || first.status === 'limit' || stopped()) return;
+            if (
+              first.status === 'other' ||
+              first.status === 'limit' ||
+              first.status === 'full' ||
+              first.status === 'verify' ||
+              stopped()
+            )
+              return;
             if (signedOutMeanwhile()) return;
           }
           if (!signedUpHere) {

@@ -65,24 +65,15 @@ afterEach(() => {
 });
 
 describe('veredicto del dispositivo', () => {
-  it('sin fila nadie ha reclamado la cuenta', () => {
-    expect(deviceVerdict(null, 'dev-a')).toBe('unclaimed');
-    expect(deviceVerdict(undefined, 'dev-a')).toBe('unclaimed');
+  it('toma lo que contestó el servidor', () => {
+    expect(deviceVerdict('unclaimed', 'dev-a')).toBe('unclaimed');
+    expect(deviceVerdict('mine', 'dev-a')).toBe('mine');
+    expect(deviceVerdict('other', 'dev-a')).toBe('other');
   });
 
-  it('la fila con este id es mine y con otro id es other', () => {
-    expect(deviceVerdict({ device_id: 'dev-a' }, 'dev-a')).toBe('mine');
-    expect(deviceVerdict({ device_id: 'dev-b' }, 'dev-a')).toBe('other');
-  });
-
-  it('distingue mayúsculas y no recorta espacios', () => {
-    expect(deviceVerdict({ device_id: 'DEV-A' }, 'dev-a')).toBe('other');
-    expect(deviceVerdict({ device_id: 'dev-a ' }, 'dev-a')).toBe('other');
-  });
-
-  it('un id vacío, de la fila o de este navegador, nunca saca a nadie', () => {
-    expect(deviceVerdict({ device_id: '' }, 'dev-a')).toBe('unclaimed');
-    expect(deviceVerdict({ device_id: 'dev-b' }, '')).toBe('unclaimed');
+  it('un id vacío en este navegador nunca saca a nadie', () => {
+    expect(deviceVerdict('other', '')).toBe('unclaimed');
+    expect(deviceVerdict('mine', '')).toBe('unclaimed');
   });
 });
 
@@ -413,37 +404,34 @@ describe('sesión con la que se reclamó', () => {
 });
 
 describe('checkDevice', () => {
-  it('lee la fila propia y devuelve mine, other o unclaimed', async () => {
+  it('pregunta a device_check y devuelve mine, other o unclaimed sin leer la tabla', async () => {
     const fake = makeFakeCloud({ row: { device_id: 'dev-a' } });
-    expect(await checkDevice(fake.cloud, AUTH_ID, 'dev-a')).toEqual({ ok: true, verdict: 'mine' });
-    expect(await checkDevice(fake.cloud, AUTH_ID, 'dev-b')).toEqual({ ok: true, verdict: 'other' });
+    expect(await checkDevice(fake.cloud, 'dev-a')).toEqual({ ok: true, verdict: 'mine' });
+    expect(await checkDevice(fake.cloud, 'dev-b')).toEqual({ ok: true, verdict: 'other' });
     fake.row = null;
-    expect(await checkDevice(fake.cloud, AUTH_ID, 'dev-a')).toEqual({
-      ok: true,
-      verdict: 'unclaimed',
-    });
-    expect(fake.filters).toEqual(Array(3).fill(['user_id', AUTH_ID]));
+    expect(await checkDevice(fake.cloud, 'dev-a')).toEqual({ ok: true, verdict: 'unclaimed' });
+    expect(fake.rpcCalls.filter((name) => name === 'device_check')).toHaveLength(3);
   });
 
   it('un fallo de red devuelve error y nunca other', async () => {
     const failing = makeFakeCloud({ row: { device_id: 'dev-b' } });
     failing.failCheck = 'error';
-    expect(await checkDevice(failing.cloud, AUTH_ID, 'dev-a')).toEqual({
+    expect(await checkDevice(failing.cloud, 'dev-a')).toEqual({
       ok: false,
       reason: 'failed',
     });
     const throwing = makeFakeCloud({ row: { device_id: 'dev-b' } });
     throwing.failCheck = 'throw';
-    expect(await checkDevice(throwing.cloud, AUTH_ID, 'dev-a')).toEqual({
+    expect(await checkDevice(throwing.cloud, 'dev-a')).toEqual({
       ok: false,
       reason: 'failed',
     });
   });
 
-  it('una fila que no se entiende devuelve error y no saca al alumno', async () => {
+  it('una respuesta que no se entiende devuelve error y no saca al alumno', async () => {
     const fake = makeFakeCloud();
-    (fake as { row: unknown }).row = { device_id: 42 };
-    expect(await checkDevice(fake.cloud, AUTH_ID, 'dev-a')).toEqual({
+    fake.rpcReplies.device_check = { data: 42, error: null };
+    expect(await checkDevice(fake.cloud, 'dev-a')).toEqual({
       ok: false,
       reason: 'failed',
     });
