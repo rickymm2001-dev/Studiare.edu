@@ -601,7 +601,8 @@ describe('revisiones de la tabla 2.8 contra un servidor que imita a Pages', () =
       });
       expect(report.ok).toBe(false);
       expect(waits).toHaveLength(STRICT_RETRIES);
-    });
+      // Recorre la revisión completa una vez por intento. Con cobertura en el CI pasa de los 5 s por defecto
+    }, 30_000);
 
     it('sin --strict no reintenta ni espera', async () => {
       const waits: number[] = [];
