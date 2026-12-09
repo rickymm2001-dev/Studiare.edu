@@ -7,7 +7,14 @@ import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
 import { slotId } from './slotId';
 
-export function MethodTabs({ items }: { items: readonly (readonly [string, string])[] }) {
+export function MethodTabs({
+  items,
+  label = t.landing.methodTitle,
+}: {
+  items: readonly (readonly [string, string])[];
+  /** Nombre de la lista de pasos para el lector de pantalla. La portada de pregrado pone el suyo */
+  label?: string;
+}) {
   const [active, setActive] = useState(0);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -48,7 +55,7 @@ export function MethodTabs({ items }: { items: readonly (readonly [string, strin
     <div className="ld-method__grid">
       <div
         role="tablist"
-        aria-label={t.landing.methodTitle}
+        aria-label={label}
         aria-orientation="vertical"
         className="ld-method__list"
       >
