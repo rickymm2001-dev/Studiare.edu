@@ -344,13 +344,21 @@ select pg_temp.expect(pg_temp.state($q$select public.register_lesson_video(pg_te
   and pg_temp.state($q$select public.register_lesson_video(pg_temp.id('L1'), 21, 'c1c1c1c1-0000-4000-8000-0000000000a5')$q$) = '22023',
   'V7. Un id o una parte no válidos deben rechazarse');
 -- Reemplazar un video quita la duración vieja
+select public.register_lesson_video(pg_temp.id('L1'), 1, 'c1c1c1c1-0000-4000-8000-0000000000a6') as replaced \gset
+select pg_temp.expect(:'replaced' <> '',
+  'V7. Reemplazar el video debe devolver el id del registro');
 select pg_temp.expect(
-  public.register_lesson_video(pg_temp.id('L1'), 1, 'c1c1c1c1-0000-4000-8000-0000000000a6') is not null
-  and (select bunny_video_id from public.lesson_assets where lesson_id = pg_temp.id('L1') and part = 1)
-    = 'c1c1c1c1-0000-4000-8000-0000000000a6'
-  and (select duration_seconds from public.lesson_assets where lesson_id = pg_temp.id('L1') and part = 1) is null
-  and (select title from public.lesson_assets where lesson_id = pg_temp.id('L1') and part = 1) = 'Parte uno',
-  'V7. Reemplazar el video debe cambiar el id, limpiar la duración y conservar el título');
+  (select bunny_video_id from public.lesson_assets where lesson_id = pg_temp.id('L1') and part = 1 and kind = 'video')
+    = 'c1c1c1c1-0000-4000-8000-0000000000a6',
+  'V7. Reemplazar el video debe cambiar el id. Hay ' ||
+    coalesce((select string_agg(bunny_video_id || '/' || coalesce(title, 'null') || '/' || coalesce(duration_seconds::text, 'null'), ' ; ')
+      from public.lesson_assets where lesson_id = pg_temp.id('L1')), 'nada'));
+select pg_temp.expect(
+  (select duration_seconds from public.lesson_assets where lesson_id = pg_temp.id('L1') and part = 1 and kind = 'video') is null,
+  'V7. Reemplazar el video debe limpiar la duración');
+select pg_temp.expect(
+  (select title from public.lesson_assets where lesson_id = pg_temp.id('L1') and part = 1 and kind = 'video') = 'Parte uno',
+  'V7. Reemplazar el video debe conservar el título');
 rollback;
 begin;
 select pg_temp.as_user('adm');
