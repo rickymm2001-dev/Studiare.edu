@@ -1,13 +1,17 @@
 // Materiales de una clase (C2). La lista de PDF e imágenes sale de lesson_materials, que revisa la sesión, el
-// dispositivo activo y el acceso vigente, y es la única que entrega la ruta. El archivo se baja del bucket
-// privado lesson-files con la sesión del alumno, y la política del bucket vuelve a revisar el acceso en cada
-// descarga. Nunca se arma una dirección a mano ni se pide una firmada de larga vida
+// dispositivo activo y el acceso vigente, y no trae la ruta de ningún archivo. Para bajar uno se le pide a la
+// función lesson-file, que vuelve a revisar el acceso y contesta una dirección de Storage firmada por 60
+// segundos. El navegador nunca conoce la ruta del objeto, y el bucket no tiene políticas de lectura. Nunca se
+// arma una dirección a mano
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { LessonAssetKindSchema, StoragePathSchema } from '@/data/schemas/catalog';
+import { readCloudConfig } from '@/data/cloud/client';
+import { functionErrorCode } from '@/data/payments/functionError';
+import { LessonAssetKindSchema } from '@/data/schemas/catalog';
 import { classifySessionError } from './rpcError';
 
-export const LESSON_FILES_BUCKET = 'lesson-files';
+/** Los objetos firmados de Storage viven bajo este prefijo, y el bucket es lesson-files */
+export const SIGNED_OBJECT_PREFIX = '/storage/v1/object/sign/lesson-files/';
 
 export type MaterialsFailure = 'no_access' | 'device' | 'unauthorized' | 'failed';
 
@@ -16,8 +20,6 @@ export interface LessonMaterial {
   kind: 'pdf' | 'image';
   part: number;
   title: string;
-  /** Nombre del objeto en el bucket. Solo se usa para bajar el archivo, no se muestra */
-  path: string;
 }
 
 export type LessonMaterialsResult =
@@ -28,7 +30,6 @@ const ItemSchema = z.object({
   kind: LessonAssetKindSchema.exclude(['video']),
   part: z.int().min(1).max(20),
   title: z.string(),
-  path: StoragePathSchema,
 });
 const ReplySchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true), items: z.array(ItemSchema) }),
@@ -55,34 +56,53 @@ export async function loadLessonMaterials(
   }
 }
 
-export type DownloadFailure = 'no_access' | 'unauthorized' | 'failed';
+export type DownloadFailure = 'no_access' | 'device' | 'unauthorized' | 'not_configured' | 'failed';
 
 export type DownloadResult = { ok: true; blob: Blob } | { ok: false; reason: DownloadFailure };
 
-function downloadFailure(error: unknown): DownloadFailure {
-  const status =
-    typeof error === 'object' && error !== null
-      ? Number(
-          (error as { statusCode?: unknown; status?: unknown }).statusCode ??
-            (error as { status?: unknown }).status,
-        )
-      : NaN;
-  if (status === 401) return 'unauthorized';
-  // Storage contesta objeto no encontrado cuando la política no deja leerlo
-  if (status === 400 || status === 403 || status === 404) return 'no_access';
-  return 'failed';
+const KNOWN: readonly DownloadFailure[] = ['no_access', 'device', 'unauthorized', 'not_configured'];
+
+/** Solo se baja de una dirección https del mismo proyecto de Supabase y de sus objetos firmados */
+export function isAllowedFileUrl(raw: string, cloudUrl: string): boolean {
+  try {
+    const url = new URL(raw);
+    return (
+      url.protocol === 'https:' &&
+      url.username === '' &&
+      url.password === '' &&
+      url.origin === new URL(cloudUrl).origin &&
+      url.pathname.startsWith(SIGNED_OBJECT_PREFIX)
+    );
+  } catch {
+    return false;
+  }
 }
 
-/** Baja un archivo con la ruta que dio lesson_materials. Nunca lanza */
+/**
+ * Baja un archivo por el id del recurso que dio lesson_materials. Pide la dirección a lesson-file, que revisa el
+ * acceso en ese momento, y la baja enseguida, porque vence en 60 segundos. Nunca lanza
+ */
 export async function downloadLessonFile(
   cloud: SupabaseClient,
-  path: string,
+  assetId: string,
 ): Promise<DownloadResult> {
-  if (!StoragePathSchema.safeParse(path).success) return { ok: false, reason: 'failed' };
   try {
-    const reply = await cloud.storage.from(LESSON_FILES_BUCKET).download(path);
-    if (reply.error) return { ok: false, reason: downloadFailure(reply.error) };
-    return { ok: true, blob: reply.data };
+    const config = readCloudConfig();
+    if (!config) return { ok: false, reason: 'not_configured' };
+    const reply = await cloud.functions.invoke<unknown>('lesson-file', {
+      body: { asset: assetId },
+    });
+    if (reply.error) {
+      const code = await functionErrorCode(reply.error);
+      return { ok: false, reason: KNOWN.find((reason) => reason === code) ?? 'failed' };
+    }
+    const parsed = z.object({ url: z.string() }).safeParse(reply.data);
+    if (!parsed.success || !isAllowedFileUrl(parsed.data.url, config.url)) {
+      return { ok: false, reason: 'failed' };
+    }
+    const file = await fetch(parsed.data.url, { credentials: 'omit', cache: 'no-store' });
+    if (!file.ok) return { ok: false, reason: 'failed' };
+    return { ok: true, blob: await file.blob() };
   } catch {
     return { ok: false, reason: 'failed' };
   }

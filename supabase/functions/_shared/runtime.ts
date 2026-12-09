@@ -44,7 +44,12 @@ import { createResendSender } from './resend.ts';
 import type { SendEmailsDeps } from './sendEmails.ts';
 import type { UnsubscribeDeps } from './unsubscribe.ts';
 import { createGoogleClient } from './bank/google.ts';
-import type { RpcResult, VideoDeps } from './video.ts';
+import {
+  LESSON_FILES_BUCKET,
+  type LessonFileDeps,
+  type RpcResult,
+  type VideoDeps,
+} from './video.ts';
 import {
   parseApplyResults,
   parseBegin,
@@ -415,6 +420,43 @@ export function videoDeps(): VideoDeps {
     authenticate: (authorization) => authenticateUser(supabase, authorization),
     rpc: (authorization, name, args) => rpcAsUser(supabase, authorization, name, args),
     serviceRpc: (name, args) => rpcAsService(supabase, name, args),
+  };
+}
+
+/**
+ * lesson-file. Firma con la llave de servicio una dirección de Storage de 60 segundos. La respuesta de Storage trae
+ * la ruta relativa con el token (signedURL), y se le agrega el nombre de descarga
+ */
+export function lessonFileDeps(): LessonFileDeps {
+  const { supabase } = readEnv();
+  return {
+    ...videoDeps(),
+    signFile: async (path, expiresIn, downloadName) => {
+      if (supabase.url === '' || supabase.serviceKey === '') {
+        return { ok: false, reason: 'not_configured' };
+      }
+      try {
+        const encoded = path.split('/').map(encodeURIComponent).join('/');
+        const reply = await fetch(
+          `${supabase.url}/storage/v1/object/sign/${LESSON_FILES_BUCKET}/${encoded}`,
+          {
+            method: 'POST',
+            headers: { ...serviceHeaders(supabase.serviceKey), 'content-type': 'application/json' },
+            body: JSON.stringify({ expiresIn }),
+          },
+        );
+        if (!reply.ok) return { ok: false, reason: 'failed' };
+        const body: unknown = await reply.json();
+        const signedUrl = (body as { signedURL?: unknown } | null)?.signedURL;
+        if (typeof signedUrl !== 'string' || signedUrl === '')
+          return { ok: false, reason: 'failed' };
+        const url = new URL(`${supabase.url}/storage/v1${signedUrl}`);
+        url.searchParams.set('download', downloadName);
+        return { ok: true, url: url.toString() };
+      } catch {
+        return { ok: false, reason: 'failed' };
+      }
+    },
   };
 }
 

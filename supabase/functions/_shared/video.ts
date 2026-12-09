@@ -2,6 +2,8 @@
 //   lesson-playback      entrega la reproducción. Solo con acceso vigente. Sin acceso no sale ni el id del video
 //   lesson-progress      guarda lo que el reproductor avisa que se vio
 //   lesson-video-upload  crea el video en Bunny y da lo necesario para que el navegador del instructor lo suba directo
+// y, de C2, una cuarta
+//   lesson-file          entrega un PDF o una imagen de una clase con una dirección de Storage firmada por 60 segundos
 //
 // Quién llama a qué. El navegador manda el token de su sesión. La función lo comprueba con Supabase Auth y llama
 // a la función de la base con ESE MISMO token, no con la llave de servicio. Así auth.uid() de la base es la
@@ -426,4 +428,81 @@ export async function handleLessonVideoUpload(
     expiresAt: new Date(expires * 1000).toISOString(),
   };
   return reply(deps, request, out, 200);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Archivos de la clase (C2). PDF e imágenes del bucket privado lesson-files. El bucket no tiene políticas, así
+// que el navegador no puede pedir una dirección firmada por su cuenta. Solo esta función firma, y solo después de
+// que lesson_file_grant (con el token del alumno) dijo que sí. La ruta del objeto nunca sale de aquí
+
+/** Vida de la dirección firmada de un archivo. Corta, porque se firma en cada descarga */
+export const FILE_URL_TTL_SECONDS = 60;
+export const LESSON_FILES_BUCKET = 'lesson-files';
+
+export type SignFileResult =
+  { ok: true; url: string } | { ok: false; reason: 'not_configured' | 'failed' };
+
+export interface LessonFileDeps extends VideoDeps {
+  /** Firma con la llave de servicio una dirección de descarga del objeto, con el nombre de archivo dado */
+  signFile: (path: string, expiresIn: number, downloadName: string) => Promise<SignFileResult>;
+}
+
+const STORAGE_PATH = /^[A-Za-z0-9_][A-Za-z0-9/_.-]*$/;
+
+/**
+ * Nombre con el que el navegador guarda el archivo. Sale del título, sin acentos ni signos raros, con la
+ * extensión de la ruta. Nunca lleva diagonales, comillas ni saltos de línea
+ */
+export function safeDownloadName(title: string, path: string): string {
+  const ext = /\.([A-Za-z0-9]{2,5})$/.exec(path)?.[1]?.toLowerCase() ?? '';
+  const base = title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\.[A-Za-z0-9]{2,5}$/, '')
+    .replace(/[^A-Za-z0-9._ -]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/-{2,}/g, '-')
+    .replace(/^[-. ]+|[-. ]+$/g, '')
+    .slice(0, 80)
+    .trim();
+  const name = base === '' ? 'archivo' : base;
+  return ext === '' ? name : `${name}.${ext}`;
+}
+
+export async function handleLessonFile(request: Request, deps: LessonFileDeps): Promise<Response> {
+  const opened = await gate(request, deps);
+  if ('response' in opened) return opened.response;
+  const assetId = asString(opened.body.asset);
+  if (assetId === null || !UUID.test(assetId)) {
+    return reply(deps, request, { error: 'invalid' }, 400);
+  }
+
+  const result = await deps.rpc(opened.authorization, 'lesson_file_grant', { p_asset: assetId });
+  if (!result.ok) {
+    // 42501 es que la base no vio una sesión de persona en ese token
+    if (result.code === '42501') return reply(deps, request, { error: 'unauthorized' }, 401);
+    return failureOf(deps, request, result, 'lesson-file');
+  }
+  const grant = asRecord(result.data);
+  // Sin acceso se contesta solo la razón. Nada del archivo, ni su ruta ni una dirección
+  if (grant.ok !== true) {
+    const reason = asString(grant.reason) === 'device' ? 'device' : 'no_access';
+    return reply(deps, request, { error: reason }, 403);
+  }
+
+  const path = asString(grant.path);
+  if (path === null || !STORAGE_PATH.test(path) || path.includes('..') || path.length > 300) {
+    deps.log('lesson-file: la base devolvió una ruta que no tiene la forma esperada');
+    return reply(deps, request, { error: 'unavailable' }, 502);
+  }
+  const downloadName = safeDownloadName(asString(grant.title) ?? '', path);
+  const signed = await deps.signFile(path, FILE_URL_TTL_SECONDS, downloadName);
+  if (!signed.ok) {
+    if (signed.reason === 'not_configured') {
+      deps.log('lesson-file: falta la configuración de Supabase para firmar');
+      return reply(deps, request, { error: 'not_configured' }, 503);
+    }
+    return reply(deps, request, { error: 'unavailable' }, 502);
+  }
+  return reply(deps, request, { url: signed.url }, 200);
 }

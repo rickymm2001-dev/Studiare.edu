@@ -8,15 +8,24 @@ export type SessionFailure = 'unauthorized' | 'device' | 'failed';
 interface RpcErrorLike {
   code?: string;
   status?: number;
+  message?: string;
 }
 
-/** 28000 o un token rechazado (401) es sin sesión. 42501 es otro dispositivo. Lo demás es un fallo */
+/**
+ * 28000 o un token rechazado (401) es sin sesión. Un 42501 con permission denied for function es que no hay
+ * sesión (el cliente corre como anon y la función no se le concede). Cualquier otro 42501 lo lanza la función
+ * misma y es otro dispositivo. Lo demás es un fallo
+ */
 export function classifySessionError(error: unknown): SessionFailure {
   if (typeof error !== 'object' || error === null) return 'failed';
-  const { code, status } = error as RpcErrorLike;
+  const { code, status, message } = error as RpcErrorLike;
   if (code === '28000' || status === 401 || code === 'PGRST301' || code === 'PGRST303') {
     return 'unauthorized';
   }
-  if (code === '42501') return 'device';
+  if (code === '42501') {
+    return typeof message === 'string' && /permission denied for function/i.test(message)
+      ? 'unauthorized'
+      : 'device';
+  }
   return 'failed';
 }

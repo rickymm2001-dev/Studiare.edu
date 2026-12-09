@@ -1,9 +1,9 @@
 -- Pruebas de Tienda y Mis cursos de C2 (migración 20261216000001_course_store.sql). Corre sobre la misma base
 -- que las demás, con usuarios y catálogo propios (prefijo c2). Prueba por rol
---   S1  permisos de las tres funciones y del bucket
---   S2  lesson_materials. Sin sesión, sin acceso, con acceso, instructor, admin y dispositivo
---   S3  can_read_lesson_file. Las mismas reglas, ruta por ruta
---   S4  la política de lectura de storage.objects y que nadie escribe en el bucket
+--   S1  permisos de las funciones, del bucket y de la bitácora de entregas, y que el bucket no tiene políticas
+--   S2  lesson_materials. Sin sesión, sin acceso, con acceso, instructor, admin y dispositivo. Nunca trae una ruta
+--   S3  lesson_file_grant. La ruta solo con acceso, la bitácora y su conteo, y que el instructor no escribe rutas
+--   S4  el bucket. Con sesión nadie ve ni escribe objetos de lesson-files
 --   S5  my_course_lessons. Por materia, bloque, clase y todos los cursos, fin más lejano y lo visto
 -- Cada bloque falla con un error si algo no cumple
 \set ON_ERROR_STOP on
@@ -18,7 +18,8 @@ declare
     "u5": "c2000000-0000-0000-0000-0000000000c5", "u6": "c2000000-0000-0000-0000-0000000000c6",
     "u7": "c2000000-0000-0000-0000-0000000000c7", "u8": "c2000000-0000-0000-0000-0000000000c8",
     "u9": "c2000000-0000-0000-0000-0000000000c9", "u10": "c2000000-0000-0000-0000-0000000000ca",
-    "u11": "c2000000-0000-0000-0000-0000000000cb",
+    "u11": "c2000000-0000-0000-0000-0000000000cb", "u12": "c2000000-0000-0000-0000-0000000000cc",
+    "u13": "c2000000-0000-0000-0000-0000000000cd",
     "S1": "c2100000-0000-0000-0000-000000000001", "S2": "c2100000-0000-0000-0000-000000000002",
     "S3": "c2100000-0000-0000-0000-000000000003",
     "B1": "c2200000-0000-0000-0000-000000000001", "B2": "c2200000-0000-0000-0000-000000000002",
@@ -28,7 +29,12 @@ declare
     "L3": "c2300000-0000-0000-0000-000000000003", "L4": "c2300000-0000-0000-0000-000000000004",
     "L5": "c2300000-0000-0000-0000-000000000005", "L6": "c2300000-0000-0000-0000-000000000006",
     "L7": "c2300000-0000-0000-0000-000000000007", "L8": "c2300000-0000-0000-0000-000000000008",
-    "L9": "c2300000-0000-0000-0000-000000000009"
+    "L9": "c2300000-0000-0000-0000-000000000009",
+    "A1": "c2400000-0000-0000-0000-000000000001", "A2": "c2400000-0000-0000-0000-000000000002",
+    "A3": "c2400000-0000-0000-0000-000000000003", "A4": "c2400000-0000-0000-0000-000000000004",
+    "A5": "c2400000-0000-0000-0000-000000000005", "A6": "c2400000-0000-0000-0000-000000000006",
+    "A7": "c2400000-0000-0000-0000-000000000007", "A8": "c2400000-0000-0000-0000-000000000008",
+    "A9": "c2400000-0000-0000-0000-000000000009", "AV": "c2400000-0000-0000-0000-0000000000aa"
   }';
 begin
   if v::jsonb ->> k is null then raise exception 'Llave de prueba desconocida %', k; end if;
@@ -76,9 +82,9 @@ exception when others then
   return sqlstate;
 end $$;
 
--- Las rutas de los materiales de una clase en el orden en que salen
-create or replace function pg_temp.paths(r jsonb) returns text[] language sql as $$
-  select coalesce(array_agg(i.v ->> 'path' order by i.n), array[]::text[])
+-- Los títulos de los materiales de una clase en el orden en que salen
+create or replace function pg_temp.titles(r jsonb) returns text[] language sql as $$
+  select coalesce(array_agg(i.v ->> 'title' order by i.n), array[]::text[])
   from jsonb_array_elements(coalesce(r -> 'items', '[]'::jsonb)) with ordinality as i(v, n)
 $$;
 
@@ -107,7 +113,9 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('u8'), 'c2-dos-a@x.mx', '{"alias":"C2 Dos A"}'),
   (pg_temp.id('u9'), 'c2-todos@x.mx', '{"alias":"C2 Todos"}'),
   (pg_temp.id('u10'), 'c2-dispositivo@x.mx', '{"alias":"C2 Dispositivo"}'),
-  (pg_temp.id('u11'), 'c2-dos-b@x.mx', '{"alias":"C2 Dos B"}');
+  (pg_temp.id('u11'), 'c2-dos-b@x.mx', '{"alias":"C2 Dos B"}'),
+  (pg_temp.id('u12'), 'c2-futuro@x.mx', '{"alias":"C2 Futuro"}'),
+  (pg_temp.id('u13'), 'c2-herramientas@x.mx', '{"alias":"C2 Herramientas"}');
 update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
 update public.user_roles set role = 'instructor' where user_id in (pg_temp.id('in1'), pg_temp.id('in2'));
 
@@ -133,23 +141,24 @@ insert into public.lessons (id, block_id, title, status, position, is_free_sampl
   (pg_temp.id('L7'), pg_temp.id('B3'), 'Beta oxidación', 'published', 1, false, 1500),
   (pg_temp.id('L8'), pg_temp.id('B4'), 'Clase de cadena en borrador', 'published', 1, false, 300),
   (pg_temp.id('L9'), pg_temp.id('B5'), 'Clase de bloque en borrador', 'published', 1, false, 300);
--- L1 con dos partes de video en Bunny (600 y 400) y materiales. L2 y L6 sin video
-insert into public.lesson_assets (lesson_id, kind, part, title, duration_seconds, bunny_video_id, storage_path) values
-  (pg_temp.id('L1'), 'video', 1, 'Parte uno', 600, 'c2c2c2c2-0000-4000-8000-000000000001', null),
-  (pg_temp.id('L1'), 'video', 2, 'Parte dos', 400, 'c2c2c2c2-0000-4000-8000-000000000002', null),
-  (pg_temp.id('L1'), 'pdf', 1, 'Apuntes', null, null, 'c2/l1/apuntes.pdf'),
-  (pg_temp.id('L1'), 'image', 1, 'Esquema', null, null, 'c2/l1/esquema.png'),
-  (pg_temp.id('L1'), 'pdf', 2, 'Resumen', null, null, 'c2/l1/resumen.pdf'),
-  (pg_temp.id('L4'), 'pdf', 1, 'Borrador', null, null, 'c2/l4/borrador.pdf'),
-  (pg_temp.id('L5'), 'pdf', 1, 'Muestra', null, null, 'c2/l5/muestra.pdf'),
-  (pg_temp.id('L6'), 'pdf', 1, 'Abdomen', null, null, 'c2/l6/a.pdf'),
-  (pg_temp.id('L7'), 'pdf', 1, 'Lípidos', null, null, 'c2/l7/b.pdf'),
-  (pg_temp.id('L8'), 'pdf', 1, 'Cadena en borrador', null, null, 'c2/l8/x.pdf');
+-- L1 con dos partes de video en Bunny (600 y 400) y materiales. L2 y L6 sin video. L3, escondida, con material
+insert into public.lesson_assets (id, lesson_id, kind, part, title, duration_seconds, bunny_video_id, storage_path) values
+  (pg_temp.id('AV'), pg_temp.id('L1'), 'video', 1, 'Parte uno', 600, 'c2c2c2c2-0000-4000-8000-000000000001', null),
+  (gen_random_uuid(), pg_temp.id('L1'), 'video', 2, 'Parte dos', 400, 'c2c2c2c2-0000-4000-8000-000000000002', null),
+  (pg_temp.id('A1'), pg_temp.id('L1'), 'pdf', 1, 'Apuntes', null, null, 'c2/l1/apuntes.pdf'),
+  (pg_temp.id('A2'), pg_temp.id('L1'), 'image', 1, 'Esquema', null, null, 'c2/l1/esquema.png'),
+  (pg_temp.id('A3'), pg_temp.id('L1'), 'pdf', 2, 'Resumen', null, null, 'c2/l1/resumen.pdf'),
+  (pg_temp.id('A9'), pg_temp.id('L3'), 'pdf', 1, 'Escondida', null, null, 'c2/l3/escondida.pdf'),
+  (pg_temp.id('A4'), pg_temp.id('L4'), 'pdf', 1, 'Borrador', null, null, 'c2/l4/borrador.pdf'),
+  (pg_temp.id('A5'), pg_temp.id('L5'), 'pdf', 1, 'Muestra', null, null, 'c2/l5/muestra.pdf'),
+  (pg_temp.id('A6'), pg_temp.id('L6'), 'pdf', 1, 'Abdomen', null, null, 'c2/l6/a.pdf'),
+  (pg_temp.id('A7'), pg_temp.id('L7'), 'pdf', 1, 'Lípidos', null, null, 'c2/l7/b.pdf'),
+  (pg_temp.id('A8'), pg_temp.id('L8'), 'pdf', 1, 'Cadena en borrador', null, null, 'c2/l8/x.pdf');
 
 -- Fechas fijas para comparar el fin de cada acceso. Empiezan en 2026 y duran menos de cinco años
 -- u2 materia 1. u3 materia 2. u4 vencido. u5 revocado. u6 bloque 2. u7 clases 2 y 3 y la de borrador 4.
 -- u8 clase 1 hasta A y materia 1 hasta B. u11 clase 1 hasta B y materia 1 hasta A. u9 todos los cursos.
--- u10 materia 1 con un dispositivo registrado
+-- u10 materia 1 con un dispositivo registrado. u12 materia 1 que todavía no empieza. u13 solo herramientas
 select public.grant_access(pg_temp.id('u2'), 'subject', pg_temp.id('S1'), '2026-01-01 00:00:00+00', '2030-06-01 00:00:00+00', 'migration');
 select public.grant_access(pg_temp.id('u3'), 'subject', pg_temp.id('S2'), '2026-01-01 00:00:00+00', '2030-06-01 00:00:00+00', 'migration');
 select public.grant_access(pg_temp.id('u4'), 'subject', pg_temp.id('S1'), now() - interval '400 days',
@@ -167,6 +176,9 @@ select public.grant_access(pg_temp.id('u11'), 'lesson', pg_temp.id('L1'), '2026-
 select public.grant_access(pg_temp.id('u11'), 'subject', pg_temp.id('S1'), '2026-01-01 00:00:00+00', '2030-06-01 00:00:00+00', 'migration');
 select public.grant_access(pg_temp.id('u9'), 'all_courses', null, '2026-01-01 00:00:00+00', '2030-06-01 00:00:00+00', 'migration');
 select public.grant_access(pg_temp.id('u10'), 'subject', pg_temp.id('S1'), '2026-01-01 00:00:00+00', '2030-06-01 00:00:00+00', 'migration');
+select public.grant_access(pg_temp.id('u12'), 'subject', pg_temp.id('S1'), now() + interval '10 days',
+  now() + interval '100 days', 'migration');
+select public.grant_access(pg_temp.id('u13'), 'tools', null, '2026-01-01 00:00:00+00', '2030-06-01 00:00:00+00', 'migration');
 -- La sesión registrada de u10 es ses-real. Una sesión distinta no es el dispositivo activo
 insert into public.device_sessions (user_id, device_id, label, session_id)
   values (pg_temp.id('u10'), 'c2-dev', 'Chrome en Windows', 'ses-real');
@@ -180,16 +192,19 @@ insert into public.lesson_progress (user_id, lesson_id, part, duration_seconds, 
 
 -- ===================================================================== S1. Permisos
 select pg_temp.expect(
-  not has_function_privilege('anon', 'public.can_read_lesson_file(text)', 'execute')
+  not has_function_privilege('anon', 'public.lesson_file_grant(uuid)', 'execute')
   and not has_function_privilege('anon', 'public.lesson_materials(uuid)', 'execute')
   and not has_function_privilege('anon', 'public.my_course_lessons()', 'execute')
-  and has_function_privilege('authenticated', 'public.can_read_lesson_file(text)', 'execute')
+  and not has_function_privilege('anon', 'public.lesson_file_count(uuid, uuid)', 'execute')
+  and has_function_privilege('authenticated', 'public.lesson_file_grant(uuid)', 'execute')
   and has_function_privilege('authenticated', 'public.lesson_materials(uuid)', 'execute')
   and has_function_privilege('authenticated', 'public.my_course_lessons()', 'execute')
-  and not has_function_privilege('service_role', 'public.can_read_lesson_file(text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.lesson_file_count(uuid, uuid)', 'execute')
+  and not has_function_privilege('service_role', 'public.lesson_file_grant(uuid)', 'execute')
   and not has_function_privilege('service_role', 'public.lesson_materials(uuid)', 'execute')
-  and not has_function_privilege('service_role', 'public.my_course_lessons()', 'execute'),
-  'S1. Las tres funciones solo deben ejecutarlas las sesiones iniciadas');
+  and not has_function_privilege('service_role', 'public.my_course_lessons()', 'execute')
+  and has_function_privilege('service_role', 'public.lesson_file_count(uuid, uuid)', 'execute'),
+  'S1. lesson_file_grant, lesson_materials y my_course_lessons solo para sesiones, y lesson_file_count solo para el servidor');
 do $$
 declare
   r record;
@@ -199,17 +214,28 @@ begin
     select p.oid::regprocedure::text as f, p.proacl, p.prosecdef,
       exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%') as pinned
     from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
-    where ns.nspname = 'public' and p.proname in ('can_read_lesson_file', 'lesson_materials', 'my_course_lessons')
+    where ns.nspname = 'public'
+      and p.proname in ('lesson_file_grant', 'lesson_materials', 'my_course_lessons', 'lesson_file_count',
+        'lesson_assets_storage_guard')
   loop
     n := n + 1;
     if r.proacl is null or exists (select 1 from aclexplode(r.proacl) a where a.grantee = 0) then
       raise exception 'FALLA S1. public puede ejecutar %', r.f;
     end if;
-    if not r.prosecdef or not r.pinned then
+    if r.f not like '%storage_guard%' and (not r.prosecdef or not r.pinned) then
       raise exception 'FALLA S1. % no es security definer con search_path fijo', r.f;
     end if;
+    if r.f like '%storage_guard%' and (has_function_privilege('anon', r.f, 'execute')
+        or has_function_privilege('authenticated', r.f, 'execute')) then
+      raise exception 'FALLA S1. La API puede ejecutar %', r.f;
+    end if;
   end loop;
-  if n <> 3 then raise exception 'FALLA S1. Se esperaban 3 funciones y hay %', n; end if;
+  if n <> 5 then raise exception 'FALLA S1. Se esperaban 5 funciones y hay %', n; end if;
+  -- La función de la versión anterior de la migración ya no existe
+  if exists (select 1 from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+      where ns.nspname = 'public' and p.proname = 'can_read_lesson_file') then
+    raise exception 'FALLA S1. can_read_lesson_file debía quitarse';
+  end if;
 end $$;
 -- El bucket es privado, de 50 MB y solo con PDF e imágenes
 select pg_temp.expect(
@@ -217,57 +243,79 @@ select pg_temp.expect(
     and allowed_mime_types = array['application/pdf', 'image/png', 'image/jpeg', 'image/webp']
    from storage.buckets where id = 'lesson-files'),
   'S1. El bucket lesson-files no es privado de 50 MB con PDF e imágenes');
--- Solo hay una política del bucket y es de lectura para authenticated
+-- Ninguna política toca el bucket. Una de lectura dejaría pedir direcciones firmadas de larga vida
 select pg_temp.expect(
-  (select array_agg(policyname::text || ':' || cmd || ':' || roles::text order by policyname) from pg_policies
-    where schemaname = 'storage' and tablename = 'objects'
+  not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
       and (coalesce(qual, '') || coalesce(with_check, '')) like '%lesson-files%')
-  = array['lesson_files_select:SELECT:{authenticated}'],
-  'S1. Las políticas de lesson-files no son solo de lectura para authenticated');
+  and not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+      and policyname = 'lesson_files_select'),
+  'S1. El bucket lesson-files no debe tener ninguna política');
+
+-- La bitácora de entregas. Nadie de la API la escribe, y ni el dueño de la base la cambia, borra ni trunca
+select pg_temp.expect(
+  not has_table_privilege('anon', 'public.lesson_file_log', 'select,insert,update,delete')
+  and has_table_privilege('authenticated', 'public.lesson_file_log', 'select')
+  and not has_table_privilege('authenticated', 'public.lesson_file_log', 'insert,update,delete')
+  and has_table_privilege('service_role', 'public.lesson_file_log', 'select')
+  and not has_table_privilege('service_role', 'public.lesson_file_log', 'insert,update,delete')
+  and (select relrowsecurity from pg_class where oid = 'public.lesson_file_log'::regclass),
+  'S1. Los permisos de lesson_file_log no son los esperados');
+begin;
+insert into public.lesson_file_log (user_id, lesson_id, asset_id)
+  values (pg_temp.id('u2'), pg_temp.id('L1'), pg_temp.id('A1'));
+select pg_temp.expect(
+  pg_temp.state('update public.lesson_file_log set staff = true') = '42501'
+  and pg_temp.state('delete from public.lesson_file_log') = '42501'
+  and pg_temp.state('truncate public.lesson_file_log') = '42501',
+  'S1. La bitácora de entregas se pudo cambiar, borrar o truncar');
+rollback;
 
 -- Sin sesión. anon no llega al cuerpo. authenticated sin usuario lanza o da falso
 begin;
 select pg_temp.as_anon();
 select pg_temp.expect(
   pg_temp.state($q$select public.lesson_materials(pg_temp.id('L1'))$q$) = '42501'
-  and pg_temp.state($q$select public.can_read_lesson_file('c2/l1/apuntes.pdf')$q$) = '42501'
-  and pg_temp.state($q$select * from public.my_course_lessons()$q$) = '42501',
+  and pg_temp.state($q$select public.lesson_file_grant(pg_temp.id('A1'))$q$) = '42501'
+  and pg_temp.state($q$select * from public.my_course_lessons()$q$) = '42501'
+  and pg_temp.state($q$select public.lesson_file_count(pg_temp.id('u2'), pg_temp.id('L1'))$q$) = '42501',
   'S1. anon pudo ejecutar una de las funciones');
-select pg_temp.expect((select count(*) from storage.objects where bucket_id = 'lesson-files') = 0,
-  'S1. anon vio objetos del bucket');
+select pg_temp.expect(pg_temp.state('select count(*) from public.lesson_file_log') = '42501',
+  'S1. anon pudo leer la bitácora de entregas');
 rollback;
 begin;
 select pg_temp.as_no_session();
 select pg_temp.expect(
-  pg_temp.state($q$select public.lesson_materials(pg_temp.id('L1'))$q$) = '42501',
-  'S1. Sin sesión, lesson_materials debía lanzar 42501');
+  pg_temp.state($q$select public.lesson_materials(pg_temp.id('L1'))$q$) = '42501'
+  and pg_temp.state($q$select public.lesson_file_grant(pg_temp.id('A1'))$q$) = '42501',
+  'S1. Sin sesión, lesson_materials y lesson_file_grant debían lanzar 42501');
 select pg_temp.expect(
   pg_temp.state($q$select * from public.my_course_lessons()$q$) = '28000',
   'S1. Sin sesión, my_course_lessons debía lanzar 28000');
-select pg_temp.expect(public.can_read_lesson_file('c2/l1/apuntes.pdf') = false,
-  'S1. Sin sesión no se puede leer ningún archivo');
 rollback;
 
 -- ===================================================================== S2. lesson_materials
--- Alumno con acceso por la materia. Recibe sus materiales en orden de parte y tipo, sin videos
+-- Alumno con acceso por la materia. Recibe sus materiales en orden de parte y tipo, sin videos y sin rutas
 begin;
 select pg_temp.as_user('u2');
 select pg_temp.expect(
   (public.lesson_materials(pg_temp.id('L1')) ->> 'ok') = 'true'
-  and pg_temp.paths(public.lesson_materials(pg_temp.id('L1')))
-    = array['c2/l1/esquema.png', 'c2/l1/apuntes.pdf', 'c2/l1/resumen.pdf'],
-  'S2. Con acceso se debían recibir las rutas en orden de parte y tipo');
+  and pg_temp.titles(public.lesson_materials(pg_temp.id('L1'))) = array['Esquema', 'Apuntes', 'Resumen'],
+  'S2. Con acceso se debían recibir los materiales en orden de parte y tipo');
 select pg_temp.expect(
   (select array_agg(t.i ->> 'kind' order by t.n)
     from jsonb_array_elements(public.lesson_materials(pg_temp.id('L1')) -> 'items') with ordinality as t(i, n))
     = array['image', 'pdf', 'pdf']
   and (select array_agg(k order by k) from jsonb_object_keys(public.lesson_materials(pg_temp.id('L1')) -> 'items' -> 0) k)
-    = array['id', 'kind', 'part', 'path', 'title'],
+    = array['id', 'kind', 'part', 'title'],
   'S2. Los items no traen los campos esperados o traen un video');
 select pg_temp.expect(
-  (public.lesson_materials(pg_temp.id('L1')) -> 'items' -> 1 ->> 'title') = 'Apuntes'
+  (public.lesson_materials(pg_temp.id('L1')) -> 'items' -> 1 ->> 'id')::uuid = pg_temp.id('A1')
   and (public.lesson_materials(pg_temp.id('L1')) -> 'items' -> 2 ->> 'part') = '2',
-  'S2. Los items deben traer título y parte');
+  'S2. Los items deben traer el id del recurso y su parte');
+-- Ninguna llave path ni nada con forma de ruta, en ningún caso
+select pg_temp.expect(
+  public.lesson_materials(pg_temp.id('L1'))::text !~ '(path|c2/|\.pdf|\.png)',
+  'S2. lesson_materials trajo una ruta');
 select pg_temp.expect(
   public.lesson_materials(pg_temp.id('L2')) = '{"ok": true, "items": []}'::jsonb,
   'S2. Una clase sin materiales debe responder una lista vacía');
@@ -283,7 +331,7 @@ select pg_temp.expect(
   'S2. El acceso a una materia no debía abrir otra');
 rollback;
 
--- Sin acceso, vencido, revocado, clase inexistente y nula. Solo la razón, ninguna ruta
+-- Sin acceso, vencido, revocado, que todavía no empieza, clase inexistente y nula. Solo la razón
 begin;
 select pg_temp.as_user('u1');
 select pg_temp.expect(
@@ -297,7 +345,7 @@ select pg_temp.expect(
 -- La clase de muestra gratis publicada sí, con sesión, porque así lo define has_access
 select pg_temp.expect(
   (public.lesson_materials(pg_temp.id('L5')) ->> 'ok') = 'true'
-  and pg_temp.paths(public.lesson_materials(pg_temp.id('L5'))) = array['c2/l5/muestra.pdf'],
+  and pg_temp.titles(public.lesson_materials(pg_temp.id('L5'))) = array['Muestra'],
   'S2. La clase de muestra gratis debía abrirse a cualquiera con sesión');
 rollback;
 begin;
@@ -305,19 +353,21 @@ select pg_temp.as_user('u4');
 select pg_temp.expect(
   public.lesson_materials(pg_temp.id('L1')) = '{"ok": false, "reason": "no_access"}'::jsonb,
   'S2. Un acceso vencido no debía abrir los materiales');
-rollback;
-begin;
 select pg_temp.as_user('u5');
 select pg_temp.expect(
   public.lesson_materials(pg_temp.id('L1')) = '{"ok": false, "reason": "no_access"}'::jsonb,
   'S2. Un acceso revocado no debía abrir los materiales');
+select pg_temp.as_user('u12');
+select pg_temp.expect(
+  public.lesson_materials(pg_temp.id('L1')) = '{"ok": false, "reason": "no_access"}'::jsonb,
+  'S2. Un acceso que todavía no empieza no debía abrir los materiales');
 rollback;
 
 -- Acceso por bloque, por clase y por todos los cursos
 begin;
 select pg_temp.as_user('u6');
 select pg_temp.expect(
-  pg_temp.paths(public.lesson_materials(pg_temp.id('L6'))) = array['c2/l6/a.pdf']
+  pg_temp.titles(public.lesson_materials(pg_temp.id('L6'))) = array['Abdomen']
   and public.lesson_materials(pg_temp.id('L1')) = '{"ok": false, "reason": "no_access"}'::jsonb,
   'S2. El acceso por bloque debía abrir solo ese bloque');
 select pg_temp.as_user('u7');
@@ -325,13 +375,15 @@ select pg_temp.expect(
   (public.lesson_materials(pg_temp.id('L2')) ->> 'ok') = 'true'
   and public.lesson_materials(pg_temp.id('L1')) = '{"ok": false, "reason": "no_access"}'::jsonb
   -- Un acceso a una clase en borrador no la abre
-  and public.lesson_materials(pg_temp.id('L4')) = '{"ok": false, "reason": "no_access"}'::jsonb,
-  'S2. El acceso por clase debía abrir solo esa clase');
+  and public.lesson_materials(pg_temp.id('L4')) = '{"ok": false, "reason": "no_access"}'::jsonb
+  -- Una clase escondida sigue abierta a quien tiene el acceso
+  and pg_temp.titles(public.lesson_materials(pg_temp.id('L3'))) = array['Escondida'],
+  'S2. El acceso por clase debía abrir solo esa clase, también la escondida');
 rollback;
 begin;
 select pg_temp.as_user('u9');
 select pg_temp.expect(
-  pg_temp.paths(public.lesson_materials(pg_temp.id('L7'))) = array['c2/l7/b.pdf']
+  pg_temp.titles(public.lesson_materials(pg_temp.id('L7'))) = array['Lípidos']
   and (public.lesson_materials(pg_temp.id('L1')) ->> 'ok') = 'true'
   and public.lesson_materials(pg_temp.id('L8')) = '{"ok": false, "reason": "no_access"}'::jsonb,
   'S2. Todos los cursos debía abrir lo no borrador y nada de una cadena en borrador');
@@ -353,10 +405,11 @@ rollback;
 begin;
 select pg_temp.as_user('in1');
 select pg_temp.expect(
-  pg_temp.paths(public.lesson_materials(pg_temp.id('L4'))) = array['c2/l4/borrador.pdf']
+  pg_temp.titles(public.lesson_materials(pg_temp.id('L4'))) = array['Borrador']
   and (public.lesson_materials(pg_temp.id('L1')) ->> 'ok') = 'true'
-  and pg_temp.paths(public.lesson_materials(pg_temp.id('L8'))) = array['c2/l8/x.pdf'],
-  'S2. El instructor dueño debía ver los materiales de sus clases, también en borrador');
+  and pg_temp.titles(public.lesson_materials(pg_temp.id('L8'))) = array['Cadena en borrador']
+  and public.lesson_materials(pg_temp.id('L4'))::text !~ '(path|c2/|\.pdf)',
+  'S2. El instructor dueño debía ver los materiales de sus clases, también en borrador, sin rutas');
 select pg_temp.expect(
   public.lesson_materials(pg_temp.id('L7')) = '{"ok": false, "reason": "no_access"}'::jsonb,
   'S2. El instructor de otra materia no debía ver una clase ajena');
@@ -369,70 +422,162 @@ rollback;
 begin;
 select pg_temp.as_user('adm');
 select pg_temp.expect(
-  pg_temp.paths(public.lesson_materials(pg_temp.id('L8'))) = array['c2/l8/x.pdf']
-  and pg_temp.paths(public.lesson_materials(pg_temp.id('L4'))) = array['c2/l4/borrador.pdf'],
+  pg_temp.titles(public.lesson_materials(pg_temp.id('L8'))) = array['Cadena en borrador']
+  and pg_temp.titles(public.lesson_materials(pg_temp.id('L4'))) = array['Borrador'],
   'S2. El admin debía ver los materiales de cualquier clase');
 rollback;
 
--- ===================================================================== S3. can_read_lesson_file
+-- ===================================================================== S3. lesson_file_grant
 begin;
 select pg_temp.as_user('u2');
 select pg_temp.expect(
-  public.can_read_lesson_file('c2/l1/apuntes.pdf') and public.can_read_lesson_file('c2/l1/esquema.png')
-  and public.can_read_lesson_file('c2/l1/resumen.pdf') and public.can_read_lesson_file('c2/l6/a.pdf'),
-  'S3. Con acceso se debían poder leer los archivos de la materia');
+  public.lesson_file_grant(pg_temp.id('A1'))
+    = '{"ok": true, "path": "c2/l1/apuntes.pdf", "kind": "pdf", "title": "Apuntes"}'::jsonb
+  and (public.lesson_file_grant(pg_temp.id('A2')) ->> 'path') = 'c2/l1/esquema.png'
+  and (public.lesson_file_grant(pg_temp.id('A3')) ->> 'path') = 'c2/l1/resumen.pdf'
+  and (public.lesson_file_grant(pg_temp.id('A6')) ->> 'path') = 'c2/l6/a.pdf',
+  'S3. Con acceso se debía recibir la ruta de cada archivo de la materia');
 select pg_temp.expect(
-  not public.can_read_lesson_file('c2/l7/b.pdf')
-  and not public.can_read_lesson_file('c2/l4/borrador.pdf')
-  and not public.can_read_lesson_file('c2/l8/x.pdf')
-  and not public.can_read_lesson_file('c2/no-existe.pdf')
-  and not public.can_read_lesson_file(null)
-  and not public.can_read_lesson_file(''),
-  'S3. Otra materia, un borrador, una cadena en borrador o una ruta que no existe no se leen');
+  public.lesson_file_grant(pg_temp.id('A7')) = '{"ok": false, "reason": "no_access"}'::jsonb
+  and public.lesson_file_grant(pg_temp.id('A4')) = '{"ok": false, "reason": "no_access"}'::jsonb
+  and public.lesson_file_grant(pg_temp.id('A8')) = '{"ok": false, "reason": "no_access"}'::jsonb
+  -- Un video no se baja como archivo
+  and public.lesson_file_grant(pg_temp.id('AV')) = '{"ok": false, "reason": "no_access"}'::jsonb
+  and public.lesson_file_grant('c2400000-0000-0000-0000-0000000000ee') = '{"ok": false, "reason": "no_access"}'::jsonb
+  and public.lesson_file_grant(null) = '{"ok": false, "reason": "no_access"}'::jsonb,
+  'S3. Otra materia, un borrador, una cadena en borrador, un video o un recurso que no existe no se entregan');
 rollback;
 begin;
 select pg_temp.as_user('u1');
 select pg_temp.expect(
-  not public.can_read_lesson_file('c2/l1/apuntes.pdf')
-  -- Muestra gratis publicada. Da true con sesión porque así lo define has_access
-  and public.can_read_lesson_file('c2/l5/muestra.pdf'),
-  'S3. Sin acceso no se lee, salvo la clase de muestra gratis');
+  public.lesson_file_grant(pg_temp.id('A1')) = '{"ok": false, "reason": "no_access"}'::jsonb
+  and public.lesson_file_grant(pg_temp.id('A1'))::text !~ '(c2/|\.pdf|path)'
+  -- Muestra gratis publicada. Da ok con sesión porque así lo define has_access
+  and (public.lesson_file_grant(pg_temp.id('A5')) ->> 'path') = 'c2/l5/muestra.pdf',
+  'S3. Sin acceso no se entrega, salvo la clase de muestra gratis');
 rollback;
 begin;
 select pg_temp.as_user('u4');
-select pg_temp.expect(not public.can_read_lesson_file('c2/l1/apuntes.pdf'), 'S3. Un acceso vencido no debía leer');
+select pg_temp.expect(public.lesson_file_grant(pg_temp.id('A1')) = '{"ok": false, "reason": "no_access"}'::jsonb,
+  'S3. Un acceso vencido no debía entregar');
 select pg_temp.as_user('u5');
-select pg_temp.expect(not public.can_read_lesson_file('c2/l1/apuntes.pdf'), 'S3. Un acceso revocado no debía leer');
+select pg_temp.expect(public.lesson_file_grant(pg_temp.id('A1')) = '{"ok": false, "reason": "no_access"}'::jsonb,
+  'S3. Un acceso revocado no debía entregar');
+select pg_temp.as_user('u12');
+select pg_temp.expect(public.lesson_file_grant(pg_temp.id('A1')) = '{"ok": false, "reason": "no_access"}'::jsonb,
+  'S3. Un acceso que todavía no empieza no debía entregar');
+select pg_temp.as_user('u13');
+select pg_temp.expect(public.lesson_file_grant(pg_temp.id('A1')) = '{"ok": false, "reason": "no_access"}'::jsonb,
+  'S3. Un acceso de herramientas no debía entregar archivos de clase');
 select pg_temp.as_user('u10', 'ses-otra');
-select pg_temp.expect(not public.can_read_lesson_file('c2/l1/apuntes.pdf'),
-  'S3. Un dispositivo que no es el activo no debía leer');
+select pg_temp.expect(public.lesson_file_grant(pg_temp.id('A1')) = '{"ok": false, "reason": "device"}'::jsonb,
+  'S3. Un dispositivo que no es el activo debía recibir device');
 select pg_temp.as_user('u10', 'ses-real');
-select pg_temp.expect(public.can_read_lesson_file('c2/l1/apuntes.pdf'), 'S3. El dispositivo activo debía leer');
+select pg_temp.expect((public.lesson_file_grant(pg_temp.id('A1')) ->> 'path') = 'c2/l1/apuntes.pdf',
+  'S3. El dispositivo activo debía recibir la ruta');
 select pg_temp.as_user('u7');
-select pg_temp.expect(not public.can_read_lesson_file('c2/l4/borrador.pdf'),
-  'S3. Un acceso a una clase en borrador no debía leer');
+select pg_temp.expect(
+  public.lesson_file_grant(pg_temp.id('A4')) = '{"ok": false, "reason": "no_access"}'::jsonb
+  and (public.lesson_file_grant(pg_temp.id('A9')) ->> 'path') = 'c2/l3/escondida.pdf',
+  'S3. Un acceso a una clase en borrador no entrega, y uno a una escondida sí');
 rollback;
 begin;
 select pg_temp.as_user('in1');
 select pg_temp.expect(
-  public.can_read_lesson_file('c2/l4/borrador.pdf') and public.can_read_lesson_file('c2/l8/x.pdf')
-  and not public.can_read_lesson_file('c2/l7/b.pdf') and not public.can_read_lesson_file('c2/no-existe.pdf'),
-  'S3. El instructor dueño lee lo suyo y no lo ajeno');
+  (public.lesson_file_grant(pg_temp.id('A4')) ->> 'path') = 'c2/l4/borrador.pdf'
+  and (public.lesson_file_grant(pg_temp.id('A8')) ->> 'path') = 'c2/l8/x.pdf'
+  and (public.lesson_file_grant(pg_temp.id('A1')) ->> 'ok') = 'true'
+  and public.lesson_file_grant(pg_temp.id('A7')) = '{"ok": false, "reason": "no_access"}'::jsonb,
+  'S3. El instructor dueño recibe lo suyo, también en borrador, y no lo ajeno');
+select pg_temp.as_user('in2');
+select pg_temp.expect(
+  public.lesson_file_grant(pg_temp.id('A1')) = '{"ok": false, "reason": "no_access"}'::jsonb
+  and (public.lesson_file_grant(pg_temp.id('A7')) ->> 'path') = 'c2/l7/b.pdf',
+  'S3. El otro instructor solo recibe lo suyo');
 select pg_temp.as_user('adm');
 select pg_temp.expect(
-  public.can_read_lesson_file('c2/l8/x.pdf') and public.can_read_lesson_file('c2/l7/b.pdf')
-  and not public.can_read_lesson_file('c2/no-existe.pdf'),
-  'S3. El admin lee cualquier archivo con registro');
+  (public.lesson_file_grant(pg_temp.id('A8')) ->> 'path') = 'c2/l8/x.pdf'
+  and (public.lesson_file_grant(pg_temp.id('A7')) ->> 'path') = 'c2/l7/b.pdf',
+  'S3. El admin recibe cualquier archivo');
 rollback;
 
--- ===================================================================== S4. Política de storage.objects
+-- La bitácora. Dos llamadas seguidas dejan una sola fila, el equipo se anota como staff y no cuenta
+begin;
+select pg_temp.as_user('u2');
+select pg_temp.expect(
+  (public.lesson_file_grant(pg_temp.id('A1')) ->> 'ok') = 'true'
+  and (public.lesson_file_grant(pg_temp.id('A1')) ->> 'ok') = 'true'
+  and (public.lesson_file_grant(pg_temp.id('A2')) ->> 'ok') = 'true',
+  'S3. El alumno debía recibir sus archivos');
+-- Lo que se negó no deja fila. El alumno no lee la bitácora
+select pg_temp.expect(public.lesson_file_grant(pg_temp.id('A7')) ->> 'ok' = 'false', 'S3. Debía negarse otra materia');
+select pg_temp.expect((select count(*) from public.lesson_file_log) = 0,
+  'S3. Un alumno leyó la bitácora de entregas');
+select pg_temp.as_user('in1');
+select pg_temp.expect(
+  (public.lesson_file_grant(pg_temp.id('A4')) ->> 'ok') = 'true'
+  and (public.lesson_file_grant(pg_temp.id('A4')) ->> 'ok') = 'true',
+  'S3. El instructor debía recibir su archivo');
+select pg_temp.expect((select count(*) from public.lesson_file_log) = 0,
+  'S3. Un instructor leyó la bitácora de entregas');
+select pg_temp.as_user('adm');
+select pg_temp.expect((select count(*) from public.lesson_file_log) = 3,
+  'S3. El admin debía ver las tres filas de la bitácora');
+reset role;
+select pg_temp.expect(
+  (select count(*) from public.lesson_file_log where user_id = pg_temp.id('u2') and asset_id = pg_temp.id('A1')) = 1
+  and (select count(*) from public.lesson_file_log where user_id = pg_temp.id('u2') and asset_id = pg_temp.id('A2')) = 1
+  and (select count(*) from public.lesson_file_log where user_id = pg_temp.id('in1') and asset_id = pg_temp.id('A4') and staff) = 1
+  and (select lesson_id from public.lesson_file_log where asset_id = pg_temp.id('A1')) = pg_temp.id('L1'),
+  'S3. Dos llamadas seguidas debían dejar una sola fila por recurso, y la del equipo como staff');
+select pg_temp.expect(
+  public.lesson_file_count(pg_temp.id('u2'), pg_temp.id('L1')) = 2
+  and public.lesson_file_count(pg_temp.id('in1'), pg_temp.id('L4')) = 0
+  and public.lesson_file_count(pg_temp.id('u1'), pg_temp.id('L1')) = 0,
+  'S3. lesson_file_count debía contar las entregas a alumnos y no las del equipo');
+rollback;
+
+-- El instructor dueño no escribe rutas. El admin sí. El dueño de la base y el servidor cargan como siempre
+begin;
+select pg_temp.as_user('in1');
+select pg_temp.expect(
+  pg_temp.state($q$insert into public.lesson_assets (lesson_id, kind, part, title, storage_path)
+    values (pg_temp.id('L2'), 'pdf', 1, 'Ajeno', 'c2/l7/b.pdf')$q$) = '42501',
+  'S3. Un instructor insertó un recurso con una ruta');
+select pg_temp.expect(
+  pg_temp.state($q$update public.lesson_assets set storage_path = 'c2/l7/b.pdf' where id = pg_temp.id('A1')$q$) = '42501',
+  'S3. Un instructor cambió la ruta de un recurso suyo');
+-- Lo demás de su recurso sí lo cambia, y puede borrarlo
+select pg_temp.expect(
+  pg_temp.state($q$update public.lesson_assets set title = 'Apuntes nuevos' where id = pg_temp.id('A1')$q$) = 'ok'
+  and (select title from public.lesson_assets where id = pg_temp.id('A1')) = 'Apuntes nuevos',
+  'S3. Un instructor ya no puede cambiar el título de su recurso');
+select pg_temp.as_user('adm');
+select pg_temp.expect(
+  pg_temp.state($q$insert into public.lesson_assets (lesson_id, kind, part, title, storage_path)
+    values (pg_temp.id('L2'), 'pdf', 1, 'Del admin', 'c2/l2/admin.pdf')$q$) = 'ok'
+  and pg_temp.state($q$update public.lesson_assets set storage_path = 'c2/l2/admin2.pdf'
+    where storage_path = 'c2/l2/admin.pdf'$q$) = 'ok',
+  'S3. El admin ya no puede escribir rutas');
+select pg_temp.as_user('u2');
+select pg_temp.expect(
+  pg_temp.state($q$insert into public.lesson_assets (lesson_id, kind, part, title, storage_path)
+    values (pg_temp.id('L1'), 'pdf', 9, 'Alumno', 'c2/l1/alumno.pdf')$q$) = '42501',
+  'S3. Un alumno insertó un recurso');
+reset role;
+select pg_temp.expect(
+  pg_temp.state($q$insert into public.lesson_assets (lesson_id, kind, part, title, storage_path)
+    values (pg_temp.id('L2'), 'pdf', 2, 'Del dueño', 'c2/l2/dueno.pdf')$q$) = 'ok',
+  'S3. El dueño de la base ya no puede cargar rutas');
+rollback;
+
+-- ===================================================================== S4. El bucket sin políticas
+-- Con sesión nadie ve ni escribe objetos de lesson-files. Los archivos salen solo por lesson-file
 begin;
 select pg_temp.seed_objects();
 select pg_temp.as_user('u2');
-select pg_temp.expect(
-  (select array_agg(name order by name) from storage.objects where bucket_id = 'lesson-files')
-    = array['c2/l1/apuntes.pdf', 'c2/l1/esquema.png'],
-  'S4. El alumno con acceso debía ver solo los objetos de sus clases');
+select pg_temp.expect((select count(*) from storage.objects where bucket_id = 'lesson-files') = 0,
+  'S4. Un alumno con acceso vio objetos del bucket');
 select pg_temp.expect(
   pg_temp.state($q$insert into storage.objects (bucket_id, name) values ('lesson-files', 'c2/l1/nuevo.pdf')$q$) = '42501'
   and pg_temp.state($q$insert into storage.objects (bucket_id, name) values ('lesson-files', 'c2/l7/otro.pdf')$q$) = '42501',
@@ -442,61 +587,40 @@ select pg_temp.expect(
   pg_temp.state($q$update storage.objects set metadata = '{"x":1}'::jsonb where bucket_id = 'lesson-files'$q$) = 'ok'
   and pg_temp.state($q$delete from storage.objects where bucket_id = 'lesson-files'$q$) in ('ok', '42501'),
   'S4. Cambiar o borrar objetos del bucket dio un error inesperado');
+select pg_temp.as_user('in1');
+select pg_temp.expect((select count(*) from storage.objects where bucket_id = 'lesson-files') = 0,
+  'S4. El instructor dueño vio objetos del bucket');
+select pg_temp.expect(
+  pg_temp.state($q$insert into storage.objects (bucket_id, name) values ('lesson-files', 'c2/l1/nuevo.pdf')$q$) = '42501'
+  and pg_temp.state($q$update storage.objects set metadata = '{"x":1}'::jsonb where bucket_id = 'lesson-files'$q$) = 'ok'
+  and pg_temp.state($q$delete from storage.objects where bucket_id = 'lesson-files'$q$) in ('ok', '42501'),
+  'S4. El instructor escribió en el bucket con su sesión. La subida es de D1, con la llave de servicio');
+select pg_temp.as_user('adm');
+select pg_temp.expect((select count(*) from storage.objects where bucket_id = 'lesson-files') = 0,
+  'S4. El admin vio objetos del bucket');
+select pg_temp.expect(
+  pg_temp.state($q$insert into storage.objects (bucket_id, name) values ('lesson-files', 'c2/l1/nuevo.pdf')$q$) = '42501'
+  and pg_temp.state($q$update storage.objects set metadata = '{"x":1}'::jsonb where bucket_id = 'lesson-files'$q$) = 'ok'
+  and pg_temp.state($q$delete from storage.objects where bucket_id = 'lesson-files'$q$) in ('ok', '42501'),
+  'S4. El admin escribió en el bucket con su sesión');
+select pg_temp.as_user('u10', 'ses-real');
+select pg_temp.expect((select count(*) from storage.objects where bucket_id = 'lesson-files') = 0,
+  'S4. El dispositivo activo de un alumno vio objetos del bucket');
+select pg_temp.as_anon();
+select pg_temp.expect((select count(*) from storage.objects where bucket_id = 'lesson-files') = 0,
+  'S4. anon vio objetos del bucket');
 reset role;
 select pg_temp.expect(
   (select count(*) from storage.objects where bucket_id = 'lesson-files') = 5
   and (select count(*) from storage.objects where bucket_id = 'lesson-files' and metadata is not null) = 0,
-  'S4. Un alumno cambió o borró objetos del bucket');
-rollback;
-
-begin;
-select pg_temp.seed_objects();
-select pg_temp.as_user('u1');
-select pg_temp.expect((select count(*) from storage.objects where bucket_id = 'lesson-files') = 0,
-  'S4. Un alumno sin acceso vio objetos del bucket');
-select pg_temp.as_user('u4');
-select pg_temp.expect((select count(*) from storage.objects where bucket_id = 'lesson-files') = 0,
-  'S4. Un acceso vencido vio objetos del bucket');
-select pg_temp.as_user('u5');
-select pg_temp.expect((select count(*) from storage.objects where bucket_id = 'lesson-files') = 0,
-  'S4. Un acceso revocado vio objetos del bucket');
-select pg_temp.as_user('u10', 'ses-otra');
-select pg_temp.expect((select count(*) from storage.objects where bucket_id = 'lesson-files') = 0,
-  'S4. Un dispositivo que no es el activo vio objetos del bucket');
-select pg_temp.as_user('u10', 'ses-real');
-select pg_temp.expect((select count(*) from storage.objects where bucket_id = 'lesson-files') = 2,
-  'S4. El dispositivo activo debía ver sus objetos');
-select pg_temp.as_user('u3');
-select pg_temp.expect(
-  (select array_agg(name) from storage.objects where bucket_id = 'lesson-files') = array['c2/l7/b.pdf'],
-  'S4. El alumno de la otra materia debía ver solo su objeto');
-rollback;
-
-begin;
-select pg_temp.seed_objects();
-select pg_temp.as_user('in1');
-select pg_temp.expect(
-  (select array_agg(name order by name) from storage.objects where bucket_id = 'lesson-files')
-    = array['c2/l1/apuntes.pdf', 'c2/l1/esquema.png', 'c2/l4/borrador.pdf'],
-  'S4. El instructor dueño debía ver los objetos de sus clases y no los ajenos');
-select pg_temp.expect(
-  pg_temp.state($q$insert into storage.objects (bucket_id, name) values ('lesson-files', 'c2/l1/nuevo.pdf')$q$) = '42501',
-  'S4. Un instructor subió un archivo con su sesión. La subida es de D1, con la llave de servicio');
-select pg_temp.as_user('adm');
-select pg_temp.expect(
-  (select array_agg(name order by name) from storage.objects where bucket_id = 'lesson-files')
-    = array['c2/l1/apuntes.pdf', 'c2/l1/esquema.png', 'c2/l4/borrador.pdf', 'c2/l7/b.pdf'],
-  'S4. El admin debía ver todo objeto con registro y no el huérfano');
-select pg_temp.expect(
-  pg_temp.state($q$insert into storage.objects (bucket_id, name) values ('lesson-files', 'c2/l1/nuevo.pdf')$q$) = '42501',
-  'S4. El admin subió un archivo con su sesión');
+  'S4. Alguien con sesión cambió o borró objetos del bucket');
 rollback;
 
 -- ===================================================================== S5. my_course_lessons
 -- Por la materia. Todas sus clases no borrador, con una escondida, sin la de borrador ni las del bloque en borrador
 begin;
 select pg_temp.as_user('u2');
-create temp table s5a as select row_number() over () as n, * from public.my_course_lessons();
+create temp table s5a as select f.*, f.ordinality as n from public.my_course_lessons() with ordinality as f;
 select pg_temp.expect(
   (select array_agg(lesson_title order by n) from s5a)
     = array['Mediastino', 'Faringe', 'Clase escondida', 'Muestra gratis', 'Clase del abdomen'],
@@ -521,7 +645,7 @@ select pg_temp.expect(
   'S5. Lo visto debía sumar las partes y el porcentaje salir de lesson_watch_percent');
 rollback;
 
--- Sin acceso, vencido y revocado no listan nada. La muestra gratis sola tampoco
+-- Sin acceso, vencido, revocado, que todavía no empieza y solo herramientas no listan nada. La muestra gratis sola tampoco
 begin;
 select pg_temp.as_user('u1');
 select pg_temp.expect((select count(*) from public.my_course_lessons()) = 0,
@@ -530,6 +654,12 @@ select pg_temp.as_user('u4');
 select pg_temp.expect((select count(*) from public.my_course_lessons()) = 0, 'S5. Un acceso vencido listó clases');
 select pg_temp.as_user('u5');
 select pg_temp.expect((select count(*) from public.my_course_lessons()) = 0, 'S5. Un acceso revocado listó clases');
+select pg_temp.as_user('u12');
+select pg_temp.expect((select count(*) from public.my_course_lessons()) = 0,
+  'S5. Un acceso que todavía no empieza listó clases');
+select pg_temp.as_user('u13');
+select pg_temp.expect((select count(*) from public.my_course_lessons()) = 0,
+  'S5. Un acceso de herramientas listó clases');
 rollback;
 
 -- El instructor y el admin no tienen accesos de alumno, así que no listan por ser quienes administran
@@ -551,13 +681,16 @@ select pg_temp.expect(
   'S5. El acceso por bloque debía listar solo las clases de ese bloque');
 rollback;
 
--- Por clase. La escondida sí. La de borrador no, aunque tenga el acceso
+-- Por clase. La escondida sí, con su material. La de borrador no, aunque tenga el acceso
 begin;
 select pg_temp.as_user('u7');
 select pg_temp.expect(
   (select array_agg(lesson_title order by lesson_position) from public.my_course_lessons())
     = array['Faringe', 'Clase escondida'],
   'S5. El acceso por clase debía listar solo esas clases, sin la de borrador');
+select pg_temp.expect(
+  pg_temp.titles(public.lesson_materials(pg_temp.id('L3'))) = array['Escondida'],
+  'S5. La clase escondida que se lista debía abrir su material');
 rollback;
 
 -- Dos accesos que cubren la misma clase. Un renglón con el fin más lejano, en cualquier orden de los accesos
@@ -579,15 +712,18 @@ select pg_temp.expect(
   'S5. Dos accesos a la misma clase debían dar un renglón con el fin más lejano (la clase)');
 rollback;
 
--- Todos los cursos. Lo no borrador de todas las materias, sin la materia en borrador ni su bloque publicado
+-- Todos los cursos. Lo no borrador de las materias de esta prueba, sin la materia en borrador ni su bloque
+-- publicado. Todos los cursos cubre también las materias publicadas de otras pruebas, que aquí no se comparan
 begin;
 select pg_temp.as_user('u9');
-create temp table s5d as select row_number() over () as n, * from public.my_course_lessons();
+create temp table s5d as select f.*, f.ordinality as n from public.my_course_lessons() with ordinality as f;
 select pg_temp.expect(
-  (select array_agg(lesson_title order by n) from s5d)
+  (select array_agg(lesson_title order by n) from s5d
+    where subject_id in (pg_temp.id('S1'), pg_temp.id('S2'), pg_temp.id('S3')))
     = array['Mediastino', 'Faringe', 'Clase escondida', 'Muestra gratis', 'Clase del abdomen', 'Beta oxidación'],
   'S5. Todos los cursos debía listar lo no borrador en orden. Salió ' ||
-    coalesce((select array_agg(lesson_title order by n)::text from s5d), 'nada'));
+    coalesce((select array_agg(lesson_title order by n)::text from s5d
+      where subject_id in (pg_temp.id('S1'), pg_temp.id('S2'), pg_temp.id('S3'))), 'nada'));
 select pg_temp.expect(
   (select watched_percent = 0 from s5d where lesson_id = pg_temp.id('L1')),
   'S5. Sin progreso, una clase con video debía dar 0 por ciento');

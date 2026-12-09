@@ -270,6 +270,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
     // nacieron después de B15 y las publica el plan de pregrado (bloque A2), no este
     const afterB15 = new Set([
       'create-course-checkout',
+      'lesson-file',
       'lesson-playback',
       'lesson-progress',
       'lesson-video-upload',
