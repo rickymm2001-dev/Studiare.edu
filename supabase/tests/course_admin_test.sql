@@ -457,6 +457,8 @@ select pg_temp.expect(
   'D4. La historia de precios debía tener tres renglones');
 
 -- ===================================================================== D5. Compras e incidentes
+-- Las tablas temporales de arriba son del dueño de la base. Las lee también el rol authenticated
+grant select on d2_open1, d2_open2 to public;
 select public.record_order_incident((select (r ->> 'order_id')::uuid from d2_open2), 'duplicate_payment',
   '{"event_id":"d2-evento"}'::jsonb);
 begin;
