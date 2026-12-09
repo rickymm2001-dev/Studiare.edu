@@ -166,6 +166,8 @@ export interface FakeUser {
    * confirmar. Se confirma al usar el código o al abrir el enlace, y con Google desde el inicio (B9)
    */
   emailConfirmedAt: string | null;
+  /** Contraseña con la que se creó, si se creó con ella (A1). Nunca viaja en las respuestas */
+  password?: string;
 }
 
 interface Session {
@@ -177,6 +179,11 @@ interface Session {
   expiresAt: number;
   /** aal2 después de dar el código del segundo factor (B9) */
   aal: 'aal1' | 'aal2';
+  /**
+   * Cómo abrió la sesión, que es el claim amr del token (A1). password es solo contraseña. otp es haber
+   * probado el correo con un código o un enlace
+   */
+  method: 'password' | 'otp';
 }
 
 /** Lo que "llegó" a un correo. El enlace abre sesión en el navegador que lo abre y el código en cualquiera */
@@ -262,6 +269,8 @@ export interface FakeSupabaseServer {
     registered?: boolean;
     /** La versión del aviso que aceptó al registrarse. La de la app por omisión */
     noticeVersion?: string;
+    /** Contraseña con la que podrá entrar (A1). Sin ella la cuenta solo entra con código o enlace */
+    password?: string;
   }): FakeUser;
   userByEmail(email: string): FakeUser | undefined;
   /**
@@ -284,6 +293,10 @@ export interface FakeSupabaseServer {
   deviceSessionOf(
     email: string,
   ): { deviceId: string; label: string; sessionId: string | null } | null;
+  /** Los dispositivos registrados de la cuenta, sin las bajas (A1) */
+  userDevicesOf(email: string): { deviceId: string; label: string }[];
+  /** Los avisos que el servidor dejó al administrador (A1), del más antiguo al más reciente */
+  readonly adminAlerts: readonly FakeAdminAlert[];
   /** Hora, en milisegundos, hasta la que el servidor rechaza cambios de dispositivo. null si no hay tope activo */
   deviceLimitRetryAt(email: string): number | null;
   subscriptionOf(email: string): FakeSubscription | null;
@@ -506,6 +519,7 @@ function accessTokenFor(
   sessionId: string,
   expiresAt: number,
   aal: Session['aal'] = 'aal1',
+  method: Session['method'] = 'otp',
 ): string {
   const issuedAt = Math.floor(expiresAt / 1000) - SESSION_SECONDS;
   return [
@@ -521,7 +535,7 @@ function accessTokenFor(
         role: 'authenticated',
         aal,
         amr: [
-          { method: user.provider === 'google' ? 'oauth' : 'otp', timestamp: issuedAt },
+          { method: user.provider === 'google' ? 'oauth' : method, timestamp: issuedAt },
           ...(aal === 'aal2' ? [{ method: 'totp', timestamp: issuedAt }] : []),
         ],
         session_id: sessionId,
@@ -687,6 +701,23 @@ interface DeviceRow {
   claimedAt: number;
 }
 
+/** user_devices (A1). Un dispositivo registrado en la cuenta. removedAt lo marca como dado de baja */
+interface UserDeviceRow {
+  userId: string;
+  deviceId: string;
+  label: string;
+  createdAt: number;
+  lastSeenAt: number;
+  removedAt: number | null;
+}
+
+/** admin_alerts (A1) */
+export interface FakeAdminAlert {
+  kind: string;
+  userId: string;
+  at: number;
+}
+
 interface DeviceClaim {
   userId: string;
   deviceId: string;
@@ -781,6 +812,8 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
   const emails: FakeEmail[] = [];
   const deviceSessions = new Map<string, DeviceRow>();
   const deviceClaims: DeviceClaim[] = [];
+  const userDevices: UserDeviceRow[] = [];
+  const adminAlerts: FakeAdminAlert[] = [];
   const settings = new Map<string, { value: unknown; updatedAt: string }>([
     [
       'plans',
@@ -884,6 +917,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     provider?: 'email' | 'google';
     registered?: boolean;
     noticeVersion?: string;
+    password?: string;
   }): FakeUser {
     const email = normalizeEmail(input.email);
     if (!email) throw new Error(`Correo inválido para el Supabase simulado: ${input.email}`);
@@ -892,6 +926,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     const createdAt = new Date(now()).toISOString();
     const provider = input.provider ?? 'email';
     const user: FakeUser = {
+      ...(input.password === undefined ? {} : { password: input.password }),
       id: randomUUID(),
       email,
       alias: nonEmpty(input.alias?.trim(), 'Alumno'),
@@ -937,16 +972,17 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
   const signupAllowed = (email: string) =>
     settings.get('registration_open')?.value === true || invitations.has(email);
 
-  function createSession(user: FakeUser): Session {
+  function createSession(user: FakeUser, method: Session['method'] = 'otp'): Session {
     const id = randomUUID();
     const expiresAt = now() + SESSION_SECONDS * 1000;
     const session: Session = {
       id,
       userId: user.id,
-      accessToken: accessTokenFor(user, id, expiresAt),
+      accessToken: accessTokenFor(user, id, expiresAt, 'aal1', method),
       refreshToken: `rt_${randomUUID()}`,
       expiresAt,
       aal: 'aal1',
+      method,
     };
     sessions.set(session.accessToken, session);
     return session;
@@ -959,7 +995,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     const expiresAt = now() + SESSION_SECONDS * 1000;
     const next: Session = {
       ...session,
-      accessToken: accessTokenFor(user, session.id, expiresAt, aal),
+      accessToken: accessTokenFor(user, session.id, expiresAt, aal, session.method),
       refreshToken: `rt_${randomUUID()}`,
       expiresAt,
       aal,
@@ -1067,6 +1103,9 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     signupSources.delete(userId);
     for (const [token, session] of sessions) if (session.userId === userId) sessions.delete(token);
     deviceSessions.delete(userId);
+    for (let index = userDevices.length - 1; index >= 0; index -= 1) {
+      if (userDevices[index]?.userId === userId) userDevices.splice(index, 1);
+    }
     billing.forgetUser(userId);
     referralCodes.delete(userId);
     for (const key of [...syncRecords.keys()]) {
@@ -1141,9 +1180,47 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     return { deviceId, label };
   }
 
+  /**
+   * device_gate (A1). registered, ya está registrado. full, ya hay dos. needs_code, es nuevo y la sesión es
+   * de solo contraseña en una cuenta que ya tuvo dispositivos. ok_new, es nuevo y entra
+   */
+  function deviceGate(user: FakeUser, session: Session, deviceId: string): string {
+    const mine = userDevices.filter((row) => row.userId === user.id);
+    if (mine.some((row) => row.deviceId === deviceId && row.removedAt === null))
+      return 'registered';
+    if (mine.filter((row) => row.removedAt === null).length >= 2) return 'full';
+    const verified = session.method !== 'password' || user.provider === 'google';
+    if (mine.length > 0 && !verified) return 'needs_code';
+    return 'ok_new';
+  }
+
+  function raiseAlert(userId: string, kind: string): void {
+    const open = adminAlerts.some(
+      (alert) => alert.userId === userId && alert.kind === kind && alert.at > now() - DAY_MS,
+    );
+    if (!open) adminAlerts.push({ userId, kind, at: now() });
+  }
+
   function claimDevice(user: FakeUser, session: Session, args: Json): Reply {
     const input = validDeviceInput(args);
     if ('status' in input) return input;
+    const gate = deviceGate(user, session, input.deviceId);
+    if (gate === 'full') {
+      return pgError(
+        'DV002',
+        'Esta cuenta ya tiene 2 dispositivos registrados',
+        null,
+        'Da de baja uno en Configuración, Dispositivos, desde uno de los que ya tienes registrados',
+      );
+    }
+    if (gate === 'needs_code') {
+      return pgError(
+        'DV003',
+        'Es un dispositivo nuevo y hay que confirmar tu correo con un código',
+        null,
+        'Pide el código por correo y vuelve a intentarlo con la sesión que abre',
+      );
+    }
     const held = deviceSessions.get(user.id);
     const kind: DeviceClaim['kind'] = !held
       ? 'first'
@@ -1165,6 +1242,22 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     // y la guardada es solo respaldo. Los tokens del simulado siempre traen session_id, así que aquí
     // se reduce a la del token. Salir y volver a entrar en el mismo navegador registra el refresh
     const sessionId = session.id;
+    if (gate === 'registered') {
+      const row = userDevices.find(
+        (item) =>
+          item.userId === user.id && item.deviceId === input.deviceId && item.removedAt === null,
+      );
+      if (row) row.lastSeenAt = now();
+    } else {
+      userDevices.push({
+        userId: user.id,
+        deviceId: input.deviceId,
+        label: input.label,
+        createdAt: now(),
+        lastSeenAt: now(),
+        removedAt: null,
+      });
+    }
     deviceSessions.set(user.id, {
       deviceId: input.deviceId,
       label: input.label,
@@ -1181,12 +1274,58 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
         rejected: false,
       });
     }
+    if (kind === 'switch' && deviceLimitStatus(user.id).blocked)
+      raiseAlert(user.id, 'device_switching');
     return empty(204);
   }
 
-  function logRejectedClaim(user: FakeUser, args: Json): Reply {
+  /** device_status (A1). Qué le pasaría a este dispositivo si reclamara la cuenta ahora */
+  function deviceStatus(user: FakeUser, session: Session, args: Json): Reply {
+    const input = validDeviceInput({ ...args, p_label: '' });
+    if ('status' in input) return input;
+    return json(deviceGate(user, session, input.deviceId));
+  }
+
+  /** release_my_device (A1). Da de baja un dispositivo propio, y libera la sesión si era el activo */
+  function releaseMyDevice(user: FakeUser, args: Json): Reply {
+    const input = validDeviceInput({ ...args, p_label: '' });
+    if ('status' in input) return input;
+    const row = userDevices.find(
+      (item) =>
+        item.userId === user.id && item.deviceId === input.deviceId && item.removedAt === null,
+    );
+    if (!row) return json(false);
+    row.removedAt = now();
+    const held = deviceSessions.get(user.id);
+    if (held?.deviceId === input.deviceId) {
+      deviceSessions.delete(user.id);
+      deviceClaims.push({
+        userId: user.id,
+        deviceId: input.deviceId,
+        label: row.label,
+        at: now(),
+        kind: 'switch',
+        rejected: false,
+      });
+    }
+    const recent = userDevices.filter(
+      (item) =>
+        item.userId === user.id && item.removedAt !== null && item.removedAt > now() - DAY_MS,
+    ).length;
+    if (recent >= 3) raiseAlert(user.id, 'device_releases');
+    return json(true);
+  }
+
+  function logRejectedClaim(user: FakeUser, session: Session, args: Json): Reply {
     const input = validDeviceInput(args);
     if ('status' in input) return input;
+    const gate = deviceGate(user, session, input.deviceId);
+    if (gate === 'full') {
+      const before = adminAlerts.length;
+      raiseAlert(user.id, 'device_cap_reached');
+      return json(adminAlerts.length > before);
+    }
+    if (gate === 'needs_code') return json(false);
     const held = deviceSessions.get(user.id);
     if (!held || held.deviceId === input.deviceId) return json(false);
     if (!deviceLimitStatus(user.id).blocked) return json(false);
@@ -1568,6 +1707,9 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
   /** admin_release_device. Quita el dispositivo y deja constancia de que se liberó */
   function releaseDevice(target: string): Reply {
     const had = deviceSessions.delete(target);
+    for (const row of userDevices) {
+      if (row.userId === target && row.removedAt === null) row.removedAt = now();
+    }
     deviceClaims.push({
       userId: target,
       deviceId: '',
@@ -1796,7 +1938,11 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
       case 'claim_device':
         return claimDevice(user, session, args);
       case 'log_rejected_claim':
-        return logRejectedClaim(user, args);
+        return logRejectedClaim(user, session, args);
+      case 'device_status':
+        return deviceStatus(user, session, args);
+      case 'release_my_device':
+        return releaseMyDevice(user, args);
       case 'my_plan':
         return requireActiveDevice() ?? json(billing.myPlan(user.id));
       // Facturas y Admin, Pagos (B10, 20261022000002 y 20261022000003)
@@ -1932,6 +2078,18 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
         }));
       case 'private_accounts':
         return user && active ? [accounts.get(user.id) ?? {}] : [];
+      case 'user_devices': {
+        // Cada quien lee los suyos. Las bajas se quedan en la tabla, y la app las filtra con removed_at
+        const mine = user ? userDevices.filter((row) => admin || row.userId === user.id) : [];
+        return mine.map((row) => ({
+          user_id: row.userId,
+          device_id: row.deviceId,
+          label: row.label,
+          created_at: new Date(row.createdAt).toISOString(),
+          last_seen_at: new Date(row.lastSeenAt).toISOString(),
+          removed_at: row.removedAt === null ? null : new Date(row.removedAt).toISOString(),
+        }));
+      }
       case 'device_sessions': {
         const row = user ? deviceSessions.get(user.id) : undefined;
         return user && row
@@ -2137,7 +2295,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
       const email = normalizeEmail(args.email);
       const token = asString(args.token);
       const type = asString(args.type);
-      if (!email || !token || !['email', 'magiclink', 'signup'].includes(type ?? '')) {
+      if (!email || !token || !['email', 'magiclink', 'signup', 'recovery'].includes(type ?? '')) {
         return authError(400, 'validation_failed', 'Verify requires an email and a token');
       }
       const otp = otps.get(email);
@@ -2148,6 +2306,64 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
       otps.delete(email);
       user.emailConfirmedAt ??= new Date(now()).toISOString();
       return json(sessionJson(createSession(user), user));
+    }
+    // Registro con contraseña (A1). Crea la cuenta sin confirmar y "manda" el correo con el código. Si el
+    // correo ya tenía cuenta responde igual y no manda nada, como Supabase con la confirmación prendida
+    if (path === '/signup' && request.method() === 'POST') {
+      const email = normalizeEmail(args.email);
+      const password = asString(args.password) ?? '';
+      if (!email) {
+        return authError(
+          422,
+          'validation_failed',
+          'Unable to validate email address: invalid format',
+        );
+      }
+      if (password.length < 6) {
+        return authError(422, 'weak_password', 'Password should be at least 6 characters.');
+      }
+      let user = userByEmail(email);
+      if (!user) {
+        if (!signupAllowed(email)) return authError(403, 'unexpected_failure', INVITATION_REQUIRED);
+        user = createUser({ email, registered: false });
+        user.password = password;
+        sendEmail(user, url.searchParams.get('redirect_to') ?? `${appUrl}/`);
+      }
+      return json({ ...userJson(user), identities: [] });
+    }
+    if (path === '/resend' && request.method() === 'POST') {
+      const user = userByEmail(normalizeEmail(args.email) ?? '');
+      if (user?.emailConfirmedAt === null) {
+        sendEmail(user, url.searchParams.get('redirect_to') ?? `${appUrl}/`);
+      }
+      return json({});
+    }
+    // Olvidé mi contraseña (A1). Manda el correo con código si la cuenta existe y contesta igual si no
+    if (path === '/recover' && request.method() === 'POST') {
+      const user = userByEmail(normalizeEmail(args.email) ?? '');
+      if (user) sendEmail(user, url.searchParams.get('redirect_to') ?? `${appUrl}/`);
+      return json({});
+    }
+    // Cambiar la contraseña de la sesión abierta (A1). La contraseña nueva no puede ser la misma
+    if (path === '/user' && request.method() === 'PUT') {
+      if (auth.kind !== 'user') {
+        return authError(401, 'bad_jwt', 'invalid JWT: unable to parse or verify signature');
+      }
+      const password = asString(args.password);
+      if (password !== null) {
+        if (password.length < 6) {
+          return authError(422, 'weak_password', 'Password should be at least 6 characters.');
+        }
+        if (auth.user.password === password) {
+          return authError(
+            422,
+            'same_password',
+            'New password should be different from the old password.',
+          );
+        }
+        auth.user.password = password;
+      }
+      return json(userJson(auth.user));
     }
     if (path === '/user' && request.method() === 'GET') {
       if (auth.kind === 'user') return json(userJson(auth.user));
@@ -2167,6 +2383,16 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
       return empty(204);
     }
     if (path === '/token' && request.method() === 'POST') {
+      if (url.searchParams.get('grant_type') === 'password') {
+        const user = userByEmail(normalizeEmail(args.email) ?? '');
+        if (user?.password === undefined || user.password !== asString(args.password)) {
+          return authError(400, 'invalid_credentials', 'Invalid login credentials');
+        }
+        if (user.emailConfirmedAt === null) {
+          return authError(400, 'email_not_confirmed', 'Email not confirmed');
+        }
+        return json(sessionJson(createSession(user, 'password'), user));
+      }
       if (url.searchParams.get('grant_type') !== 'refresh_token') {
         return authError(400, 'unsupported_grant_type', 'unsupported_grant_type');
       }
@@ -2696,6 +2922,13 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
       const wanted = email.trim().toLowerCase();
       return [...emails].reverse().find((item) => item.to === wanted);
     },
+    userDevicesOf(email) {
+      const user = emailOf(email);
+      return userDevices
+        .filter((row) => row.userId === user?.id && row.removedAt === null)
+        .map((row) => ({ deviceId: row.deviceId, label: row.label }));
+    },
+    adminAlerts,
     deviceSessionOf(email) {
       const user = emailOf(email);
       const row = user ? deviceSessions.get(user.id) : undefined;
