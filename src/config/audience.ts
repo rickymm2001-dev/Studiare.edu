@@ -12,10 +12,25 @@ export type Audience = (typeof AUDIENCES)[number];
 export const DEFAULT_AUDIENCE: Audience = 'pregrado';
 
 /**
+ * Las variables de la construcción. Dentro de Vite salen de import.meta.env. Las pruebas de punta a punta y
+ * los scripts de Node cargan este archivo sin Vite, donde import.meta.env no existe, y ahí la variable sale
+ * del proceso, que es de donde Vite la habría tomado
+ */
+export function buildEnv(
+  viteEnv: Record<string, unknown> | undefined = (
+    import.meta as { env?: Record<string, unknown> }
+  ).env,
+): Record<string, unknown> {
+  if (viteEnv !== undefined) return viteEnv;
+  const proc = (globalThis as { process?: { env?: Record<string, unknown> } }).process;
+  return proc?.env ?? {};
+}
+
+/**
  * Lee VITE_AUDIENCE. Sin la variable, o con un valor que no es de la lista, la audiencia es pregrado.
  * Un error de dedo nunca enciende el ENARM por accidente
  */
-export function readAudience(env: Record<string, unknown> = import.meta.env): Audience {
+export function readAudience(env: Record<string, unknown> = buildEnv()): Audience {
   const raw = typeof env.VITE_AUDIENCE === 'string' ? env.VITE_AUDIENCE.trim().toLowerCase() : '';
   return (AUDIENCES as readonly string[]).includes(raw) ? (raw as Audience) : DEFAULT_AUDIENCE;
 }
