@@ -51,14 +51,14 @@ jobs:
           persist-credentials: false
       # Si falla, las últimas líneas de error salen como anotaciones del trabajo. Las anotaciones se leen sin
       # sesión por la API pública de GitHub y el registro completo no, así quien no tiene la sesión (un agente,
-      # una máquina sin Postgres) puede ver qué falló
+      # una máquina sin Postgres) puede ver qué falló. El error de ia-lotes-cron.sql es uno que una prueba espera, por eso no se anota
       - shell: bash
         run: |
           set -o pipefail
           status=0
           bash supabase/tests/run.sh 2>&1 | tee sql.log || status=$?
           if [ "$status" -ne 0 ]; then
-            grep -E 'ERROR:|FALLA|DETAIL:|HINT:|psql: error' sql.log | grep -v 'current transaction is aborted' | tail -6 |
+            grep -E 'ERROR:|FALLA|DETAIL:|HINT:|psql: error' sql.log | grep -v -e 'current transaction is aborted' -e 'ia-lotes-cron.sql' | tail -6 |
               while IFS= read -r line; do echo "::error title=SQL::${line:0:900}"; done
           fi
           exit "$status"
