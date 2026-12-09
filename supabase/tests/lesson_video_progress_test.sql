@@ -163,7 +163,7 @@ select pg_temp.expect(
   public.record_lesson_progress(pg_temp.id('L1'), 1, 10, 10, 600) = '{"ok": false, "reason": "no_access"}'::jsonb,
   'V2. Sin acceso no se guarda progreso');
 select pg_temp.expect(
-  pg_temp.state($q$select public.register_lesson_video(pg_temp.id('L1'), 3, 'c1c1c1c1-0000-4000-8000-0000000000ff')$q$) = '42501',
+  pg_temp.state($q$select public.register_lesson_video(pg_temp.id('u1'), pg_temp.id('L1'), 3, 'c1c1c1c1-0000-4000-8000-0000000000ff')$q$) = '42501',
   'V2. Un alumno registró un video');
 rollback;
 
