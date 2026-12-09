@@ -215,6 +215,7 @@ describe('create-course-checkout', () => {
       ['unavailable', 404],
       ['no_price', 409],
       ['already_owned', 409],
+      ['pending_overlap', 409],
     ] as const) {
       const db = fakeRpc({ open_course_order: okData({ ok: false, reason }) });
       const response = await handleCreateCourseCheckout(
@@ -299,6 +300,87 @@ describe('create-course-checkout', () => {
         method: 'oxxo',
       });
       expect(db.calls.map((c) => c.name)).toEqual(['open_course_order']);
+    });
+
+    describe('transferencia SPEI en espera', () => {
+      const completeSpei = {
+        'GET /v1/checkout/sessions/cs_test_old': {
+          body: {
+            status: 'complete',
+            payment_status: 'unpaid',
+            payment_intent: 'pi_spei',
+            url: null,
+          },
+        },
+      };
+      const ask = (rpc: CourseCheckoutDeps['rpc'], fetchImpl: typeof fetch, method: string) =>
+        handleCreateCourseCheckout(post({ productId: PRODUCT, method }), deps(rpc, fetchImpl));
+
+      it('si pide otro método cancela el cobro, y solo si Stripe contesta canceled cierra y abre otra', async () => {
+        const db = fakeRpc({
+          open_course_order: [withSession({ method: 'spei' }), opened({ method: 'card' })],
+          close_pending_order: okData(true),
+          attach_checkout_session: okData(true),
+        });
+        const stripe = fakeStripe({
+          ...completeSpei,
+          'POST /v1/payment_intents/pi_spei/cancel': { body: { status: 'canceled' } },
+          'POST /v1/checkout/sessions': {
+            body: { id: 'cs_test_new', url: 'https://checkout.stripe.com/new' },
+          },
+        });
+        const response = await ask(db.rpc, stripe.fetch, 'card');
+        expect((await readJson(response)).url).toBe('https://checkout.stripe.com/new');
+        expect(db.calls[1]).toEqual({
+          name: 'close_pending_order',
+          args: { p_order: ORDER, p_status: 'canceled' },
+        });
+      });
+
+      it('si pide SPEI otra vez sigue en espera y no cancela nada', async () => {
+        const db = fakeRpc({ open_course_order: withSession({ method: 'spei' }) });
+        const stripe = fakeStripe(completeSpei);
+        const response = await ask(db.rpc, stripe.fetch, 'spei');
+        expect((await readJson(response)).status).toBe('pending_payment');
+        expect(stripe.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+      });
+
+      it('si la cancelación falla o Stripe contesta otro estado, nada cambia', async () => {
+        for (const cancel of [
+          { status: 400, body: { error: {} } },
+          { body: { status: 'processing' } },
+        ]) {
+          const db = fakeRpc({ open_course_order: withSession({ method: 'spei' }) });
+          const stripe = fakeStripe({
+            ...completeSpei,
+            'POST /v1/payment_intents/pi_spei/cancel': cancel,
+          });
+          const response = await ask(db.rpc, stripe.fetch, 'oxxo');
+          expect((await readJson(response)).status).toBe('pending_payment');
+          expect(db.calls.map((c) => c.name)).toEqual(['open_course_order']);
+        }
+      });
+
+      it('OXXO en espera no se cancela, la ficha vence sola', async () => {
+        const db = fakeRpc({ open_course_order: withSession({ method: 'oxxo' }) });
+        const stripe = fakeStripe(completeSpei);
+        const response = await ask(db.rpc, stripe.fetch, 'card');
+        expect((await readJson(response)).status).toBe('pending_payment');
+        expect(stripe.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+      });
+
+      it('si la orden se pagó en ese momento y no se pudo cerrar, sigue en espera', async () => {
+        const db = fakeRpc({
+          open_course_order: withSession({ method: 'spei' }),
+          close_pending_order: okData(false),
+        });
+        const stripe = fakeStripe({
+          ...completeSpei,
+          'POST /v1/payment_intents/pi_spei/cancel': { body: { status: 'canceled' } },
+        });
+        const response = await ask(db.rpc, stripe.fetch, 'card');
+        expect((await readJson(response)).status).toBe('pending_payment');
+      });
     });
 
     it('abierta y de otro método, solo se reemplaza si Stripe confirma que expiró', async () => {
@@ -551,7 +633,7 @@ describe('avisos de Stripe de un curso', () => {
       expect(response?.status).toBe(200);
       expect(db.calls[1]).toMatchObject({
         name: 'reverse_course_order',
-        args: { p_order: ORDER, p_reason: 'refund', p_event_id: 'evt_r' },
+        args: { p_order: ORDER, p_reason: 'refund', p_event_id: 'evt_r', p_payment_intent: 'pi_1' },
       });
     });
 
@@ -578,6 +660,19 @@ describe('avisos de Stripe de un curso', () => {
         ctx(db.rpc),
       );
       expect(db.calls[1]?.name).toBe('reverse_course_order');
+    });
+
+    it('el reembolso de un segundo cobro, hallado por metadata, manda su propio cobro a la base', async () => {
+      const db = fakeRpc({
+        course_order_of_intent: okData(null),
+        reverse_course_order: okData({ status: 'paid', revoked: 0, extra: true }),
+      });
+      const response = await handleCourseEvent(
+        charge({ payment_intent: 'pi_2', metadata: { mode: 'course', order_id: ORDER } }),
+        ctx(db.rpc),
+      );
+      expect(response?.status).toBe(200);
+      expect(db.calls[1]?.args.p_payment_intent).toBe('pi_2');
     });
 
     it('un cobro que no es de un curso sigue su camino', async () => {
@@ -608,7 +703,7 @@ describe('avisos de Stripe de un curso', () => {
       await handleCourseEvent(dispute(), ctx(lost.rpc));
       expect(lost.calls[1]).toMatchObject({
         name: 'reverse_course_order',
-        args: { p_reason: 'chargeback' },
+        args: { p_reason: 'chargeback', p_payment_intent: 'pi_1' },
       });
       const won = fakeRpc({});
       expect(await handleCourseEvent(dispute({ status: 'won' }), ctx(won.rpc))).toBeNull();

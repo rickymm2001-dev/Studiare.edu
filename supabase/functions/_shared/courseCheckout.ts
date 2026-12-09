@@ -174,6 +174,7 @@ type CourseCheckoutError =
   | 'unavailable'
   | 'no_price'
   | 'already_owned'
+  | 'pending_overlap'
   | 'provider'
   | 'not_configured';
 
@@ -183,6 +184,7 @@ const ERROR_STATUS: Record<CourseCheckoutError, number> = {
   unavailable: 404,
   no_price: 409,
   already_owned: 409,
+  pending_overlap: 409,
   provider: 502,
   not_configured: 503,
 };
@@ -197,7 +199,10 @@ interface OpenedOrder {
 
 type OpenResult =
   | { ok: true; order: OpenedOrder }
-  | { ok: false; reason: 'unavailable' | 'no_price' | 'already_owned' | 'provider' };
+  | {
+      ok: false;
+      reason: 'unavailable' | 'no_price' | 'already_owned' | 'pending_overlap' | 'provider';
+    };
 
 /** Llama a la base sin lanzar nunca */
 async function callRpc(
@@ -216,7 +221,10 @@ function parseOpened(data: unknown): OpenResult {
   const row = asRecord(data);
   if (row.ok !== true) {
     const reason = row.reason;
-    return reason === 'unavailable' || reason === 'no_price' || reason === 'already_owned'
+    return reason === 'unavailable' ||
+      reason === 'no_price' ||
+      reason === 'already_owned' ||
+      reason === 'pending_overlap'
       ? { ok: false, reason }
       : { ok: false, reason: 'provider' };
   }
@@ -242,7 +250,12 @@ function parseOpened(data: unknown): OpenResult {
 async function readSession(
   client: StripeClient,
   sessionId: string,
-): Promise<{ status: string; url: string | null } | null> {
+): Promise<{
+  status: string;
+  url: string | null;
+  paymentStatus: string | null;
+  paymentIntent: string | null;
+} | null> {
   const reply = await stripeCall(
     client,
     'GET',
@@ -250,7 +263,26 @@ async function readSession(
   );
   const status = asString(reply.body.status);
   if (!reply.ok || !status) return null;
-  return { status, url: asString(reply.body.url) };
+  return {
+    status,
+    url: asString(reply.body.url),
+    paymentStatus: asString(reply.body.payment_status),
+    paymentIntent: idOf(reply.body.payment_intent),
+  };
+}
+
+/** Cancela el cobro de una transferencia que no llegó. true solo si Stripe contesta canceled */
+async function cancelIntent(client: StripeClient, intentId: string): Promise<boolean> {
+  try {
+    const reply = await stripeCall(
+      client,
+      'POST',
+      `/v1/payment_intents/${encodeURIComponent(intentId)}/cancel`,
+    );
+    return reply.ok && asString(reply.body.status) === 'canceled';
+  } catch {
+    return false;
+  }
 }
 
 /** Pide a Stripe que venza una sesión abierta. true solo si Stripe lo confirma */
@@ -315,6 +347,24 @@ export async function handleCreateCourseCheckout(
         return fail('provider');
       }
       if (session.status === 'complete') {
+        // Una transferencia SPEI puede no vencer nunca y bloquear el producto. Si el alumno pide otra forma de
+        // pago, se cancela el cobro en Stripe y solo si Stripe contesta canceled se cierra la orden y se abre otra
+        if (
+          order.method === 'spei' &&
+          method !== 'spei' &&
+          session.paymentStatus !== 'paid' &&
+          session.paymentIntent
+        ) {
+          if (await cancelIntent(client, session.paymentIntent)) {
+            const closed = await callRpc(deps, 'close_pending_order', {
+              p_order: order.orderId,
+              p_status: 'canceled',
+            });
+            if (closed.ok && closed.data === true) continue;
+          } else {
+            deps.log(`Stripe no canceló el cobro SPEI de la orden ${order.orderId}`);
+          }
+        }
         // La ficha de OXXO o la CLABE de SPEI ya salieron, o el pago está por llegar. No se cierra
         return reply(
           { status: 'pending_payment', orderId: order.orderId, method: order.method },
@@ -599,6 +649,7 @@ async function refundEvent(
       p_reason: 'refund',
       p_event_id: eventId,
       p_payload: storedEvent(event),
+      p_payment_intent: idOf(charge.payment_intent),
     });
     return done(asString(asRecord(reversed?.data).status) ?? 'Sin orden');
   }
@@ -681,6 +732,7 @@ async function disputeClosed(
     p_reason: 'chargeback',
     p_event_id: eventId,
     p_payload: storedEvent(event),
+    p_payment_intent: intent,
   });
   return done(asString(asRecord(reversed?.data).status) ?? 'Sin orden');
 }
