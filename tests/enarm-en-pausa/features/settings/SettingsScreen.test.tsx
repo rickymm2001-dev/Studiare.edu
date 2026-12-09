@@ -16,8 +16,8 @@ import { makeUser } from '@/data/testing/fixtures';
 import { UserSettingsSchema, type Account } from '@/data/schemas/people';
 import { DEMO_STUDENT_ALIAS } from '@/demo/constants';
 import { t } from '@/i18n/es-MX';
-import { AccountDataCard } from '../profile/AccountDataCard';
-import { SessionCard } from '../profile/SessionCard';
+import { AccountDataCard } from '@/features/profile/AccountDataCard';
+import { SessionCard } from '@/features/profile/SessionCard';
 
 vi.setConfig({ testTimeout: 60_000 });
 const WAIT = { timeout: 20_000 };

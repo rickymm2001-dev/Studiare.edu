@@ -12,7 +12,7 @@ Registro de lo que se apartó de `npm run check` en el bloque F0 (D-152, 4.8 del
 
 `npm run test:enarm` corre esta carpeta con `VITE_AUDIENCE=enarm` (archivo `vitest.enarm.config.ts`). No forman parte de `npm run check`. Vitest las excluye en `vitest.config.ts`
 
-## Archivos (29)
+## Archivos (41)
 
 | Archivo | Qué cubre |
 |---|---|
@@ -45,3 +45,15 @@ Registro de lo que se apartó de `npm run check` en el bloque F0 (D-152, 4.8 del
 | `features/simulator/SimulatorSetupScreen.cloud.test.tsx` | Simulador (preguntas, retroalimentación, repaso de respuestas, configuración del simulador) |
 | `features/simulator/SimulatorSetupScreen.english.test.tsx` | Simulador (preguntas, retroalimentación, repaso de respuestas, configuración del simulador) |
 | `features/tutor/TutorAi.test.tsx` | Tutor por sesgos con IA |
+| `features/calendar/CalendarScreen.test.tsx` | Calendario con examen, plan por semanas y simuladores (archivo entero) |
+| `features/home/HomeScreen.test.tsx` | Inicio con misiones, planes de pago, Party y preguntas del día (archivo entero) |
+| `features/home/missions/Missions.test.tsx` | Misiones de hoy (archivo entero) |
+| `features/outlines/OutlinesScreen.test.tsx` | Apuntes con tema del ENARM y propósito ENARM (archivo entero) |
+| `features/progress/OfficialScoreCard.test.tsx` | Puntaje oficial del ENARM en Progreso (archivo entero) |
+| `features/progress/ProgressScreen.english.test.tsx` | Progreso completo con inglés médico (archivo entero) |
+| `features/progress/ProgressScreen.test.tsx` | Progreso por ramas del ENARM (archivo entero) |
+| `features/progress/WeekPlanCard.test.tsx` | Plan de la semana con ramas (archivo entero) |
+| `features/settings/PrivacySection.test.tsx` | Privacidad con el puntaje oficial (archivo entero) |
+| `features/settings/SettingsScreen.test.tsx` | Ajustes con especialidad, intento y fecha del ENARM (archivo entero) |
+| `app/App.misiones.test.tsx` | Inicio con más de 100 repasos y misiones (extraído de src/app/App.test.tsx) |
+| `features/profile/accountView.enarm.test.ts` | Filas de Perfil con situación, intento y especialidad (extraído de src/features/profile/accountView.test.ts) |

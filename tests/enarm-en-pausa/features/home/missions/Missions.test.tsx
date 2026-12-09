@@ -13,8 +13,8 @@ import type { User } from '@/data/schemas/people';
 import { newId } from '@/data/testing/fixtures';
 import type { Mission } from '@/engines/rewards';
 import { t } from '@/i18n/es-MX';
-import { MissionList } from './MissionList';
-import { missionTitle } from './missionTitle';
+import { MissionList } from '@/features/home/missions/MissionList';
+import { missionTitle } from '@/features/home/missions/missionTitle';
 
 vi.setConfig({ testTimeout: 30_000 });
 

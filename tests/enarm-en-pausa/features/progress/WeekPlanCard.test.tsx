@@ -14,7 +14,7 @@ import { UserSettingsSchema, type User } from '@/data/schemas/people';
 import { seedManualCards } from '@/data/testing/seedCards';
 import { scheduleReview } from '@/engines/fsrs';
 import { t } from '@/i18n/es-MX';
-import { schedulerConfig } from '../review/schedulerConfig';
+import { schedulerConfig } from '@/features/review/schedulerConfig';
 
 // Sembrar más de cien tarjetas y abrir Progreso completo tarda más que el tiempo por defecto
 vi.setConfig({ testTimeout: 60_000 });
