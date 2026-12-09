@@ -969,9 +969,21 @@ Rama de integración pregrado/integracion, con una rama y un worktree por bloque
 - [x] G2. Aviso de privacidad, términos, política de devoluciones (página pública en /devoluciones) y acuerdo de promotores para persona física, en borrador hasta el abogado. Preguntas para el abogado y el contador en docs/legal/PREGUNTAS-ABOGADO-Y-CONTADOR.md
 - [x] G1. Portada de venta, bienvenida, Inicio, Calendario, Progreso, Perfil y Ajustes de pregrado sin ENARM, con la prueba de palabras src/app/pregradoWords.test.tsx. La portada del ENARM se conserva
 - [x] F1. Contrato de datos. Catálogo en tres niveles, productos, precios que solo se agregan, órdenes, accesos, rol instructor y has_access. Opus lo aprobó con condiciones
-- [ ] F1 endurecimiento. Los puntos de la revisión de Opus que deben cerrarse antes de que B1 cobre (el instructor no hereda permisos de equipo del banco, grant por orden sin duplicados ni carrera con el reembolso, vigencia congelada en la orden, payment_intent único) y antes del panel de instructor (no regresar a borrador ni borrar lo ya vendido)
-- [ ] C1. Video privado con Bunny, firma, marca de agua y progreso
-- [ ] B1. Pago único con Stripe, tarjeta, OXXO y SPEI. Arranca cuando cierre el endurecimiento de F1
+- [x] F1 endurecimiento. El instructor no hereda permisos de equipo del banco (is_team_role, que también va en el plan b11), un acceso por orden sin duplicados ni carrera con el reembolso, vigencia congelada en la orden, payment_intent único, máquina de estados de la orden con mark_order_paid como única vía a pagada, lo ya publicado no se mueve ni se borra por rodeos, y legacy_key cerrado por columnas. Opus lo revisó dos veces y aprobó
+- [x] C1. Video privado con Bunny. Dirección firmada que solo sale de lesson_playback_grant, marca de agua con vigilancia, progreso que el alumno no puede bajar, bitácora de entregas que solo se agrega (una fila por minuto como mucho) y subida por el servidor. Opus lo revisó dos veces y aprobó. docs/VIDEO.md trae los pasos obligatorios del día que exista la cuenta de Bunny. Las fórmulas de firma y la subida no se han probado contra Bunny de verdad
+- [ ] B1. Pago único con Stripe, tarjeta, OXXO y SPEI. En construcción en la rama p-b1-pago (worktree Studiare-p-g1)
+
+Contrato que B1 sigue (lo fijó la segunda revisión de Opus)
+- La orden lleva su id en la metadata del cobro, para encontrarla desde un reembolso o una disputa
+- Pago confirmado. mark_order_paid y después siempre grant_for_order, también si contesta already_paid. Con closed, refunded o disputed no hay acceso
+- Ficha vencida o pago fallido. close_pending_order, solo por lo que diga Stripe y nunca por un reloj propio
+- Reembolso total. revoke_for_order con refund. Disputa perdida. revoke_for_order con chargeback. Abrir una disputa no cambia el acceso
+
+Pendientes que dejaron las revisiones
+- D1 (panel de instructor). Sus funciones security definer que escriban el catálogo o lesson_assets se saltan los disparadores de protección, así que deben repetir esas comprobaciones. El cliente debe listar columnas, porque select * falla sobre subjects, blocks y lessons. Falta el id provisional del video mientras se codifica, limpiar videos reemplazados y traer la duración al terminar la codificación
+- A2 (despliegue). El plan de pregrado con las tres funciones de video y las de cobro, con su verify_jwt
+- B2. Una disputa ganada no regresa la orden a pagada. Hoy no hace falta, porque el acceso solo se quita cuando la disputa se pierde
+- La subida de video no pide el dispositivo activo, igual que la política de escritura de F1. Se acepta así
 
 Lo que dejó el primer paso por el CI (2026-12-09)
 - El SQL corre en su propio trabajo (sql) y sus errores salen como anotaciones, que se leen sin sesión. En esta máquina no hay Postgres, así que el SQL se verifica subiendo la rama
@@ -983,3 +995,4 @@ Preguntas para Ricardo que no frenan
 - Al borrar su cuenta un alumno, sus órdenes pagadas se borran con ella. Para la contabilidad y las comisiones conviene conservarlas sin el alumno. Recomendación, conservarlas anónimas
 - La versión del aviso de privacidad sigue en 2026-10-22b. Conviene subirla cuando el abogado cierre el texto
 - El plan dice que la integración pasa a main cada noche en verde. No se ha hecho, porque subir a main publica la app
+- Recompra anticipada. Hoy no se puede volver a comprar algo cuyo acceso sigue vigente. Si se quiere permitir renovar antes de que venza, falta decidir cuántos días antes y que el acceso nuevo empiece donde termina el actual. Recomendación, permitirlo 30 días antes y sumar al final
