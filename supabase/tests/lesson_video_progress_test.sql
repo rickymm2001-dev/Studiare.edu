@@ -195,7 +195,8 @@ select pg_temp.expect(
 select pg_temp.expect(
   (public.lesson_playback_grant(pg_temp.id('L1'), 1) ->> 'staff') = 'false',
   'V3. Un alumno no es staff');
-select pg_temp.expect(pg_temp.state('select count(*) from public.lesson_assets') = '42501',
+-- Los permisos de tabla existen, pero la política solo deja ver filas a quien administra. Al alumno le salen cero
+select pg_temp.expect((select count(*) from public.lesson_assets) = 0,
   'V3. Un alumno pudo leer lesson_assets directo');
 rollback;
 
