@@ -178,9 +178,11 @@ function errorCodeOf(error: unknown): unknown {
 
 /**
  * Pide al servidor que deje asentado el reclamo rechazado. claim_device no puede hacerlo, porque su
- * error deshace sus propias escrituras. Es de mejor esfuerzo. Si falla, el alumno ve su aviso igual
+ * error deshace sus propias escrituras. Es de mejor esfuerzo. Si falla, el alumno ve su aviso igual.
+ * También la usa la pantalla de entrar, que al saber por device_status que la cuenta ya tiene sus dos equipos
+ * cierra la sesión sin llegar a reclamar, y sin esta llamada el administrador no se enteraría del tercer equipo
  */
-async function reportRejectedClaim(
+export async function reportRejectedClaim(
   cloud: SupabaseClient,
   deviceId: string,
   label: string,
