@@ -971,7 +971,7 @@ Rama de integración pregrado/integracion, con una rama y un worktree por bloque
 - [x] F1. Contrato de datos. Catálogo en tres niveles, productos, precios que solo se agregan, órdenes, accesos, rol instructor y has_access. Opus lo aprobó con condiciones
 - [x] F1 endurecimiento. El instructor no hereda permisos de equipo del banco (is_team_role, que también va en el plan b11), un acceso por orden sin duplicados ni carrera con el reembolso, vigencia congelada en la orden, payment_intent único, máquina de estados de la orden con mark_order_paid como única vía a pagada, lo ya publicado no se mueve ni se borra por rodeos, y legacy_key cerrado por columnas. Opus lo revisó dos veces y aprobó
 - [x] C1. Video privado con Bunny. Dirección firmada que solo sale de lesson_playback_grant, marca de agua con vigilancia, progreso que el alumno no puede bajar, bitácora de entregas que solo se agrega (una fila por minuto como mucho) y subida por el servidor. Opus lo revisó dos veces y aprobó. docs/VIDEO.md trae los pasos obligatorios del día que exista la cuenta de Bunny. Las fórmulas de firma y la subida no se han probado contra Bunny de verdad
-- [ ] B1. Pago único con Stripe, tarjeta, OXXO y SPEI. Construido en la rama p-b1-pago (worktree Studiare-p-g1). Opus lo aprobó con condiciones y está en su segunda vuelta. Falta integrarlo y probarlo en modo prueba el día que exista la cuenta de Stripe de Paco
+- [x] B1. Pago único con Stripe, tarjeta, OXXO y SPEI, del pago al acceso. Función create-course-checkout, desvío de los avisos de curso en el webhook, open_course_order, settle_course_order y reverse_course_order, incidentes que solo se agregan (order_incidents), panel de compra y pantalla de resultado. Opus lo revisó dos veces y sus puntos quedaron cerrados. No se ha probado contra Stripe de verdad. docs/STRIPE.md trae la lista de lo que hay que confirmar en modo prueba el día que exista la cuenta de Paco
 
 Contrato que B1 sigue (lo fijó la segunda revisión de Opus)
 - La orden lleva su id en la metadata del cobro, para encontrarla desde un reembolso o una disputa
@@ -987,6 +987,7 @@ Pendientes que dejaron las revisiones
 - Antes de volver a prender el ENARM. Los cobros de curso viven en payments con purpose course. trial_already_used, el canje de referido y el reembolso sin id de cobro cuentan cualquier cobro y deben filtrar por purpose. billing_refund_payment no debe tocar un cobro de curso (la interfaz ya esconde el botón)
 - B2. Devolver solo el dinero que cae en una orden ya cerrada (incidente paid_after_close) y los cobros repetidos (duplicate_payment). Hoy quedan en order_incidents para devolverlos a mano en Stripe
 - Analítica. payments_analytics descarta los cobros de curso hasta que alguien agregue ese valor a su lista
+- C2 (catálogo). Montar el panel de compra de src/features/purchase y dar al alumno una lista de sus pagos en espera, para que pueda volver a uno y terminarlo o cambiar de forma de pago
 
 Lo que dejó el primer paso por el CI (2026-12-09)
 - El SQL corre en su propio trabajo (sql) y sus errores salen como anotaciones, que se leen sin sesión. En esta máquina no hay Postgres, así que el SQL se verifica subiendo la rama
