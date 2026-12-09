@@ -87,7 +87,7 @@ pg_migrate() {
     20261029000004_delete_my_data_v4 \
     20261030000001_first_week_survey \
     20261030000002_survey_erase \
-    20261031000001_cognitive_level; do
+    20261031000001_cognitive_level \n    20261210000001_course_catalog_access; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias
