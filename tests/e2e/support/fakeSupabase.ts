@@ -1640,7 +1640,14 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     const role = isRole(args.p_role) ? args.p_role : null;
     const limit = Math.min(Math.max(typeof args.p_limit === 'number' ? args.p_limit : 50, 1), 100);
     const offset = Math.max(typeof args.p_offset === 'number' ? args.p_offset : 0, 0);
-    const order: Record<Role, number> = { owner: 0, admin: 1, physician: 2, student: 3 };
+    // El instructor se ordena con los alumnos, como en admin_list_users
+    const order: Record<Role, number> = {
+      owner: 0,
+      admin: 1,
+      physician: 2,
+      instructor: 3,
+      student: 3,
+    };
     const matched = [...users.values()]
       .filter((item) => role === null || item.role === role)
       .filter(
