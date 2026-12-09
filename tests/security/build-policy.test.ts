@@ -23,7 +23,10 @@ import { parseSmokeArgs, runSmoke } from '../../scripts/smoke/post-deploy.ts';
 import { sitemapLocations } from '../../scripts/site-files.ts';
 import {
   APPLE_DOMAIN_FILE_PATH,
+  BUNNY_PLAYER_ORIGIN,
+  BUNNY_UPLOAD_ORIGIN,
   HEADERS_FILE_LIMITS,
+  YOUTUBE_PLAYER_ORIGIN,
   headersFileProblems,
   headersFileStats,
 } from '../../src/config/csp.ts';
@@ -150,14 +153,18 @@ describe('política de seguridad de contenido en el build', () => {
     expect(directive(metaPolicy(read(withoutCloud, 'index.html')), 'connect-src')).toBe("'self'");
   });
 
-  it('con Supabase configurado suma su origen exacto y ningún otro', () => {
-    expect(directive(metaPolicy(read(withCloud, 'index.html')), 'connect-src')).toBe(
-      "'self' https://abcd1234.supabase.co",
+  it('con Supabase configurado suma su origen exacto y, en pregrado, solo el de la subida de video', () => {
+    const policy = metaPolicy(read(withCloud, 'index.html'));
+    expect(directive(policy, 'connect-src')).toBe(
+      `'self' https://abcd1234.supabase.co ${BUNNY_UPLOAD_ORIGIN}`,
     );
+    // El video (C1) solo abre marcos de sus dos reproductores, y sin servidor no abre ninguno
+    expect(directive(policy, 'frame-src')).toBe(`${BUNNY_PLAYER_ORIGIN} ${YOUTUBE_PLAYER_ORIGIN}`);
+    expect(directive(metaPolicy(read(withoutCloud, 'index.html')), 'frame-src')).toBe("'none'");
   });
 
   it('con el proxy de IA alojado suma su origen exacto, en el HTML y en _headers', () => {
-    const expected = "'self' https://abcd1234.supabase.co https://ia.studiare.mx";
+    const expected = `'self' https://abcd1234.supabase.co https://ia.studiare.mx ${BUNNY_UPLOAD_ORIGIN}`;
     expect(directive(metaPolicy(read(withAi, 'index.html')), 'connect-src')).toBe(expected);
     const policy = /Content-Security-Policy: (.+)/.exec(read(withAi, '_headers'))?.[1];
     expect(directive(policy, 'connect-src')).toBe(expected);
@@ -179,8 +186,7 @@ describe('política de seguridad de contenido en el build', () => {
 });
 
 describe('PostHog y Sentry en la política (B15, 5.1)', () => {
-  const POLICY_CONNECT =
-    "'self' https://abcd1234.supabase.co https://us.i.posthog.com https://o4500000000000000.ingest.sentry.io";
+  const POLICY_CONNECT = `'self' https://abcd1234.supabase.co https://us.i.posthog.com https://o4500000000000000.ingest.sentry.io ${BUNNY_UPLOAD_ORIGIN}`;
 
   it('con las variables suma los dos orígenes exactos solo a connect-src, en el HTML y en _headers', () => {
     const header = /Content-Security-Policy: (.+)/.exec(read(withTelemetry, '_headers'))?.[1];
@@ -207,7 +213,7 @@ describe('PostHog y Sentry en la política (B15, 5.1)', () => {
     });
     try {
       expect(directive(metaPolicy(read(odd, 'index.html')), 'connect-src')).toBe(
-        "'self' https://abcd1234.supabase.co",
+        `'self' https://abcd1234.supabase.co ${BUNNY_UPLOAD_ORIGIN}`,
       );
     } finally {
       rmSync(odd, { recursive: true, force: true });

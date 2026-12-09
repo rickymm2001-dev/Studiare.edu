@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { readAudience } from './src/config/audience.ts';
 import { BRAND } from './src/config/brand.ts';
 import {
   APPLE_DOMAIN_FILE_PATH,
@@ -55,17 +56,19 @@ function normalizeBase(value: string | undefined): string {
 const CSP_MARKER = '<!--csp-->';
 
 function contentSecurityPolicy(env: Record<string, string>): Plugin {
+  const supabaseOrigin = supabaseOriginOf(env.VITE_SUPABASE_URL);
   const options = {
-    supabaseOrigin: supabaseOriginOf(env.VITE_SUPABASE_URL),
+    supabaseOrigin,
     aiOrigin: aiOriginOf(env.VITE_AI_URL),
     // Solo a connect-src (B15, 5.1). La captura de PostHog y la ingesta de Sentry, de las dos variables públicas
     posthogOrigin: posthogOriginOf(env.VITE_POSTHOG_HOST),
     sentryOrigin: sentryOriginOf(env.VITE_SENTRY_DSN),
     // Stripe.js solo se abre en la política cuando el build trae la llave publicable de Stripe (B17, 2.2)
     walletPayments: walletPaymentsOf(env.VITE_STRIPE_PUBLISHABLE_KEY),
-    // Video de las clases (C1). El reproductor de Bunny y la subida directa se abren siempre. Las miniaturas solo
-    // si el build trae el nombre de CDN de la biblioteca (VITE_BUNNY_CDN_HOST, público por diseño)
-    video: true,
+    // Video de las clases (C1). El reproductor de Bunny y la subida directa solo se abren en la construcción de
+    // pregrado y con servidor, porque sin lesson-playback no hay video que mostrar. Las miniaturas solo si el build
+    // trae además el nombre de CDN de la biblioteca (VITE_BUNNY_CDN_HOST, público por diseño)
+    video: readAudience(env) === 'pregrado' && supabaseOrigin !== undefined,
     bunnyThumbnailOrigin: bunnyThumbnailOriginOf(env.VITE_BUNNY_CDN_HOST),
   };
   let publicDir = '';

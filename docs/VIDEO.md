@@ -44,7 +44,7 @@ Cuando falta cualquiera de los tres secretos, lesson-playback contesta not_confi
 
 ## 4. Política de seguridad (CSP)
 
-Con video prendido (vite.config.ts lo prende siempre en el build), la política abre solo esto y nada más.
+Con video prendido (vite.config.ts lo prende solo en la construcción de pregrado que trae la dirección de Supabase, porque sin servidor no hay video), la política abre solo esto y nada más. La construcción del ENARM y la que no tiene servidor no nombran a Bunny ni a YouTube.
 
 - frame-src. player.mediadelivery.net (reproductor de Bunny) y www.youtube-nocookie.com (respaldo)
 - connect-src. video.bunnycdn.com, para la subida directa del instructor
