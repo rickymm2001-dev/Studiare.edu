@@ -4,14 +4,12 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createEvent } from '@/data/events/createEvent';
 import { DataProvider } from '@/data/DataProvider';
-import { newId } from '@/data/testing/fixtures';
 import { t } from '@/i18n/es-MX';
 import { DEFAULT_PREFERENCES, usePreferences } from './preferences';
 import { routes } from './router';
 import { LEGACY_REDIRECTS, SCREEN_KEYS, SCREENS } from './screens';
-import { renderApp, resetApp, type RenderedApp } from './testing/renderApp';
+import { resetApp, type RenderedApp } from './testing/renderApp';
 
 function renderAt(path: string, previous?: string) {
   const router = createMemoryRouter(routes, {

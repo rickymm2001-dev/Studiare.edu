@@ -72,7 +72,7 @@ function hitsIn(text: string): string[] {
   );
 }
 
-const visibleText = () => document.body.textContent ?? '';
+const visibleText = () => document.body.textContent;
 
 async function settled() {
   await waitFor(() => {
@@ -83,9 +83,9 @@ async function settled() {
 
 /** jsdom no trae ResizeObserver y el selector de rol lo pide */
 class NoResizeObserver {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
 }
 
 let app: RenderedApp | undefined;
