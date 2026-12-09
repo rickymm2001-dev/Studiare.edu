@@ -40,6 +40,13 @@ export const storeRoutes: RouteObject[] = [
       Component: (await import('@/features/store/MyCoursesScreen')).MyCoursesScreen,
     }),
   },
+  // C3. Reproductor de cuestionario
+  {
+    path: paths.quiz,
+    lazy: async () => ({
+      Component: (await import('@/features/quiz/QuizScreen')).QuizScreen,
+    }),
+  },
 ];
 
 export const contentRoutes: RouteObject[] = [

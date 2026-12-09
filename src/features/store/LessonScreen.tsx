@@ -15,6 +15,7 @@ import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import { LessonMaterials, type LessonMaterialsProps } from './LessonMaterials';
+import type { LoadLessonQuizzes } from '@/features/quiz/loaders';
 import { LessonQuizSlot } from './LessonQuizSlot';
 import { resolveLesson, type LessonPage } from './lessonView';
 import {
@@ -41,6 +42,7 @@ export interface LessonScreenProps extends Pick<
   loadCatalog?: LoadCatalog;
   loadAccess?: LoadAccess;
   loadCourseLessons?: LoadCourseLessons;
+  loadQuizzes?: LoadLessonQuizzes;
   now?: () => Date;
 }
 
@@ -50,6 +52,7 @@ export function LessonScreen({
   loadAccess = defaultLoadAccess,
   loadCourseLessons = defaultLoadCourseLessons,
   now = () => new Date(),
+  loadQuizzes,
   ...materials
 }: LessonScreenProps) {
   const params = useParams();
@@ -94,15 +97,24 @@ export function LessonScreen({
       </>
     );
   }
-  return <LessonPageView key={id} page={state.value.page} materials={materials} />;
+  return (
+    <LessonPageView
+      key={id}
+      page={state.value.page}
+      materials={materials}
+      {...(loadQuizzes ? { loadQuizzes } : {})}
+    />
+  );
 }
 
 function LessonPageView({
   page,
   materials,
+  loadQuizzes,
 }: {
   page: LessonPage;
   materials: Pick<LessonMaterialsProps, 'loadMaterials' | 'downloadFile' | 'save'>;
+  loadQuizzes?: LoadLessonQuizzes;
 }) {
   const [part, setPart] = useState(1);
   return (
@@ -127,7 +139,7 @@ function LessonPageView({
           {page.endsAt ? (
             <p className="text-sm text-fg-muted">{text.accessUntil(longDate(page.endsAt))}</p>
           ) : null}
-          <LessonQuizSlot lessonId={page.id} />
+          <LessonQuizSlot lessonId={page.id} {...(loadQuizzes ? { loadQuizzes } : {})} />
           {page.hasAccess ? <LessonMaterials lessonId={page.id} {...materials} /> : null}
         </>
       ) : (

@@ -30,6 +30,8 @@ const materials = (): Promise<LessonMaterialsResult> =>
     ],
   });
 
+const noQuizzes = () => Promise.resolve({ ok: true as const, items: [] });
+
 const renderLesson = (lessonId: string, props: Partial<LessonScreenProps> = {}) =>
   render(
     <MemoryRouter>
@@ -39,6 +41,7 @@ const renderLesson = (lessonId: string, props: Partial<LessonScreenProps> = {}) 
         loadAccess={access()}
         loadCourseLessons={noCourses}
         loadMaterials={materials}
+        loadQuizzes={noQuizzes}
         now={() => NOW}
         {...props}
       />
@@ -172,5 +175,43 @@ describe('Página de clase, estados', () => {
   it('muestra el cargando', () => {
     renderLesson(IDS.lesson2);
     expect(screen.getByRole('status')).toHaveTextContent(contentLaneText.lesson.loading);
+  });
+});
+
+describe('Página de clase, cuestionarios', () => {
+  it('lista los cuestionarios de la clase con su enlace al reproductor', async () => {
+    const quizId = '99999999-9999-4999-8999-999999999991';
+    renderLesson(IDS.lesson2, {
+      loadCourseLessons: mine,
+      loadAccess: access(accessEntry()),
+      loadQuizzes: () =>
+        Promise.resolve({
+          ok: true as const,
+          items: [
+            {
+              id: quizId,
+              title: 'Repaso de la clase',
+              scope: 'lesson' as const,
+              timeLimitSeconds: null,
+              questionCount: 4,
+              status: 'published' as const,
+            },
+          ],
+        }),
+    });
+    expect(await screen.findByRole('heading', { name: contentLaneText.quiz.sectionTitle })).toBeVisible();
+    expect(screen.getByText('Repaso de la clase')).toBeVisible();
+    expect(screen.getByRole('link', { name: contentLaneText.quiz.startFor('Repaso de la clase') })).toHaveAttribute(
+      'href',
+      `/cuestionario/${quizId}`,
+    );
+  });
+
+  it('sin acceso a la clase no pide ni pinta cuestionarios', async () => {
+    const loadQuizzes = vi.fn(noQuizzes);
+    renderLesson(IDS.lesson2, { loadQuizzes });
+    await screen.findByRole('heading', { level: 1, name: 'Clase dos' });
+    expect(loadQuizzes).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { name: contentLaneText.quiz.sectionTitle })).toBeNull();
   });
 });

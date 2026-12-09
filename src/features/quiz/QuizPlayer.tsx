@@ -1,0 +1,175 @@
+// El reproductor de un cuestionario ya abierto. Contesta los cuatro tipos, cuenta el tiempo si lo hay, envía y
+// muestra el resultado. Califica el servidor. Aquí solo se arman las respuestas. Con tiempo límite, al llegar a
+// cero se envía solo lo contestado, una sola vez
+import { useEffect, useRef, useState } from 'react';
+import type { OpenedQuiz, QuizResult, SubmitFailure } from '@/data/catalog/quizzes';
+import { contentLaneText } from '@/i18n/lanes/content';
+import { Button } from '@/ui/components/button';
+import { ProgressBar } from '@/ui/components/progress-bar';
+import { buildAnswers, countAnswered, formatClock, type QuizDraft } from './quizAnswers';
+import { QuizQuestionCard } from './QuizQuestionCard';
+import { QuizResultView } from './QuizResultView';
+import type { SubmitQuizFn } from './loaders';
+
+const text = contentLaneText.quiz;
+
+function submitMessage(reason: SubmitFailure): string {
+  switch (reason) {
+    case 'rate_limited':
+      return text.submitErrorRate;
+    case 'no_start':
+    case 'already_submitted':
+      return text.submitErrorStart;
+    case 'invalid':
+      return text.submitErrorInvalid;
+    case 'device':
+      return text.submitErrorDevice;
+    case 'no_access':
+      return text.submitErrorNoAccess;
+    case 'unauthorized':
+      return text.submitErrorUnauthorized;
+    default:
+      return text.submitErrorFailed;
+  }
+}
+
+export function QuizPlayer({
+  quiz,
+  submit,
+  onRestart,
+  onBack,
+}: {
+  quiz: OpenedQuiz;
+  submit: SubmitQuizFn;
+  /** Abre el cuestionario de nuevo, con un inicio nuevo si tiene tiempo */
+  onRestart: () => void;
+  onBack: () => void;
+}) {
+  const [draft, setDraft] = useState<QuizDraft>({});
+  const [phase, setPhase] = useState<'answering' | 'sending' | 'done'>('answering');
+  const [failure, setFailure] = useState<SubmitFailure | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
+  const [result, setResult] = useState<QuizResult | null>(null);
+  const draftRef = useRef(draft);
+  const sendingRef = useRef(false);
+  const timed = quiz.secondsLeft !== null;
+  // Momento en que se acaba el tiempo, calculado una vez al abrir
+  const [deadline] = useState(() => Date.now() + (quiz.secondsLeft ?? 0) * 1000);
+  const [left, setLeft] = useState(quiz.secondsLeft);
+
+  const send = async (auto: boolean) => {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    setPhase('sending');
+    setFailure(null);
+    setTimedOut(auto);
+    const reply = await submit(quiz.id, buildAnswers(quiz.questions, draftRef.current), quiz.attemptId);
+    sendingRef.current = false;
+    if (reply.ok) {
+      setResult(reply.result);
+      setPhase('done');
+      return;
+    }
+    setFailure(reply.reason);
+    setPhase('answering');
+  };
+  const sendRef = useRef(send);
+  useEffect(() => {
+    draftRef.current = draft;
+    sendRef.current = send;
+  });
+
+  useEffect(() => {
+    if (!timed || phase !== 'answering') return;
+    let fired = false;
+    const id = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setLeft(remaining);
+      if (remaining === 0 && !fired) {
+        fired = true;
+        void sendRef.current(true);
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, [timed, phase, deadline]);
+
+  if (phase === 'done' && result) {
+    return (
+      <QuizResultView
+        questions={quiz.questions}
+        draft={draft}
+        result={result}
+        onRetry={onRestart}
+        onBack={onBack}
+      />
+    );
+  }
+
+  const total = quiz.questions.length;
+  const answered = countAnswered(quiz.questions, draft);
+  const sending = phase === 'sending';
+  return (
+    <form
+      className="flex flex-col gap-5"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send(false);
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-48 flex-1 flex-col gap-1">
+          <p className="text-sm text-fg-muted">{text.answered(answered, total)}</p>
+          <ProgressBar value={answered} max={total} label={text.answered(answered, total)} />
+        </div>
+        {left !== null ? (
+          <p className="text-lg font-bold tabular-nums text-heading">
+            <span className="sr-only">{text.timeLeft}. </span>
+            <time aria-hidden dateTime={`PT${left}S`}>
+              {formatClock(left)}
+            </time>
+            <span className="sr-only">{formatClock(left)}</span>
+          </p>
+        ) : null}
+      </div>
+      <ol className="m-0 flex list-none flex-col gap-4 p-0">
+        {quiz.questions.map((question, index) => (
+          <QuizQuestionCard
+            key={question.id}
+            question={question}
+            number={index + 1}
+            total={total}
+            value={draft[question.id]}
+            disabled={sending}
+            onChange={(value) => {
+              setDraft((current) => ({ ...current, [question.id]: value }));
+            }}
+          />
+        ))}
+      </ol>
+      <div className="flex flex-col items-start gap-3">
+        {answered < total ? (
+          <p className="text-sm text-fg-muted">{text.unansweredNote(total - answered)}</p>
+        ) : null}
+        {timedOut && failure ? <p className="text-sm text-fg-muted">{text.timeUp}</p> : null}
+        {failure ? (
+          <p role="alert" className="text-sm font-semibold text-danger">
+            {submitMessage(failure)}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" disabled={sending}>
+            {sending ? text.submitting : text.submit}
+          </Button>
+          {failure === 'no_start' || failure === 'already_submitted' ? (
+            <Button type="button" variant="secondary" onClick={onRestart}>
+              {text.restart}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </form>
+  );
+}

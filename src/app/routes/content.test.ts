@@ -7,13 +7,14 @@ import { contentRoutes, storeRoutes } from './content';
 const { paths } = contentLaneText;
 
 describe('rutas del carril de contenido', () => {
-  it('registra la tienda, las fichas, la clase y Mis cursos, cada una con carga diferida', () => {
+  it('registra la tienda, las fichas, la clase, Mis cursos y el cuestionario, cada una con carga diferida', () => {
     expect(storeRoutes.map((route) => route.path)).toEqual([
       '/tienda',
       '/tienda/:subjectSlug',
       '/tienda/:subjectSlug/:blockSlug',
       '/clase/:lessonId',
       '/mis-cursos',
+      '/cuestionario/:quizId',
     ]);
     for (const route of storeRoutes) {
       expect(typeof route.lazy).toBe('function');
@@ -26,6 +27,7 @@ describe('rutas del carril de contenido', () => {
     [paths.block, 'BlockScreen'],
     [paths.lesson, 'LessonScreen'],
     [paths.myCourses, 'MyCoursesScreen'],
+    [paths.quiz, 'QuizScreen'],
   ])('%s carga su componente', async (path, name) => {
     const route = storeRoutes.find((candidate) => candidate.path === path);
     const loaded = await (route?.lazy as () => Promise<{ Component: { name: string } }>)();
