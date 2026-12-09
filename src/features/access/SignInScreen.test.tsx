@@ -87,6 +87,13 @@ describe('SignInScreen', () => {
     expect(await screen.findByText(text.newDevice.full.title)).toBeVisible();
     expect(cloud.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(navigate).not.toHaveBeenCalled();
+    // El aviso al administrador sale con la sesión todavía abierta, antes de cerrarla
+    const names = cloud.rpc.mock.calls.map((call) => call[0] as string);
+    expect(names).toContain('log_rejected_claim');
+    const reportOrder =
+      cloud.rpc.mock.invocationCallOrder[names.indexOf('log_rejected_claim')] ?? 0;
+    const signOutOrder = cloud.auth.signOut.mock.invocationCallOrder[0] ?? 0;
+    expect(reportOrder).toBeLessThan(signOutOrder);
   });
 
   it('una contraseña mala muestra el aviso y no revisa el equipo', async () => {
