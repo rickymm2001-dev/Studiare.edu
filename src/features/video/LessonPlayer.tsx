@@ -1,0 +1,311 @@
+// Reproductor de las clases en video (C1, 4.1 del plan de pregrado). Pide a lesson-playback la dirección firmada
+// y la pone en un marco de Bunny. Encima del marco, dentro del mismo contenedor, va la marca de agua con el correo
+// y el código opaco del alumno. La pantalla completa es del contenedor y no del marco, así la marca no
+// desaparece al agrandar. Estados de cargando, sin acceso y error. La página de clase (C2) lo usa con el id de la
+// clase y nada más. Sin acceso, el navegador no recibe el id del video, solo la razón
+import { Maximize2, Minimize2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getCloud } from '@/data/cloud/client';
+import {
+  fetchPlayback,
+  sendProgress,
+  type PlaybackFailure,
+  type PlaybackResult,
+  type Playback,
+  type ProgressInput,
+} from '@/data/video/lessonVideo';
+import {
+  breakContinuity,
+  flush,
+  initialWatchState,
+  onTimeUpdate,
+  type ProgressReport,
+  type WatchState,
+} from '@/engines/watchProgress';
+import { t } from '@/i18n/es-MX';
+import { cn } from '@/ui/cn';
+import { Button } from '@/ui/components/button';
+import { Badge } from '@/ui/components/badge';
+import { ErrorState, LoadingState } from '@/ui/states/states';
+import { connectPlayerBridge, type PlayerBridge } from './playerBridge';
+import { useFullscreen } from './useFullscreen';
+import { useWatermarkGuard } from './watermarkGuard';
+import { WatermarkOverlay } from './WatermarkOverlay';
+
+const text = t.lanes.content.video;
+
+export interface LessonPlayerProps {
+  lessonId: string;
+  part?: number;
+  onPartChange?: (part: number) => void;
+  /** Cómo se pide la reproducción. Por omisión, la función lesson-playback. Cambia solo en pruebas y en la demostración */
+  load?: (lessonId: string, part: number) => Promise<PlaybackResult>;
+  /** Cómo se guarda el progreso. Por omisión, la función lesson-progress */
+  report?: (input: ProgressInput) => Promise<boolean>;
+  /** Demostración. En lugar del marco se pinta un cuadro con su etiqueta, para ver la marca y la pantalla completa */
+  demo?: boolean;
+  className?: string;
+}
+
+type View =
+  | { status: 'loading' }
+  | { status: 'error'; reason: PlaybackFailure }
+  | { status: 'tampered' }
+  | { status: 'ready'; playback: Playback };
+
+/** Lo que contestó el servidor a una petición, con la llave de la petición para no mezclar una clase con otra */
+interface Loaded {
+  key: string;
+  result: PlaybackResult;
+}
+
+async function defaultLoad(lessonId: string, part: number): Promise<PlaybackResult> {
+  const cloud = getCloud();
+  return cloud ? fetchPlayback(cloud, lessonId, part) : { ok: false, reason: 'failed' };
+}
+
+async function defaultReport(input: ProgressInput): Promise<boolean> {
+  const cloud = getCloud();
+  return cloud ? sendProgress(cloud, input) : false;
+}
+
+export function LessonPlayer({
+  lessonId,
+  part = 1,
+  onPartChange,
+  load = defaultLoad,
+  report = defaultReport,
+  demo = false,
+  className,
+}: LessonPlayerProps) {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [tamperedKey, setTamperedKey] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  // Cada clase, parte o recarga es una petición distinta. Lo que llegó de otra no se mezcla con esta
+  const requestKey = `${lessonId}|${String(part)}|${String(reload)}`;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const fullscreen = useFullscreen(containerRef);
+
+  // Pedir la reproducción, cada vez que cambia la clase, la parte o se pide volver a cargar
+  // load va en una referencia. Quien llama puede pasar una función nueva en cada render sin repetir la petición
+  const loadRef = useRef(load);
+  useEffect(() => {
+    loadRef.current = load;
+  }, [load]);
+  useEffect(() => {
+    let cancelled = false;
+    void loadRef.current(lessonId, part).then((result) => {
+      if (!cancelled) setLoaded({ key: requestKey, result });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [lessonId, part, requestKey]);
+
+  let view: View = { status: 'loading' };
+  if (tamperedKey === requestKey) view = { status: 'tampered' };
+  else if (loaded?.key === requestKey) {
+    view = loaded.result.ok
+      ? { status: 'ready', playback: loaded.result.playback }
+      : { status: 'error', reason: loaded.result.reason };
+  }
+
+  const playback = view.status === 'ready' ? view.playback : null;
+
+  // La marca de agua vigilada. Si falta o está escondida, el video se desmonta y queda el aviso
+  const onTamper = useCallback(() => {
+    setTamperedKey(requestKey);
+  }, [requestKey]);
+  useWatermarkGuard(containerRef, playback !== null, onTamper);
+
+  // Progreso. Solo con los avisos del reproductor de Bunny. El respaldo con YouTube no los tiene
+  const stateRef = useRef<WatchState>(initialWatchState());
+  const reportRef = useRef(report);
+  useEffect(() => {
+    reportRef.current = report;
+  }, [report]);
+  const durationRef = useRef(0);
+
+  const send = useCallback(
+    (result: ProgressReport | null, closing = false) => {
+      if (result === null || demo) return;
+      void reportRef.current({
+        keepalive: closing,
+        lessonId,
+        part,
+        position: result.position,
+        delta: result.delta,
+        duration: durationRef.current,
+      });
+    },
+    [lessonId, part, demo],
+  );
+
+  useEffect(() => {
+    if (!playback?.progressTracking || demo) return;
+    const frame = frameRef.current;
+    if (!frame) return;
+    stateRef.current = initialWatchState(playback.resumeSeconds);
+    durationRef.current = playback.durationSeconds ?? 0;
+    const flushNow = (closing = false) => {
+      const result = flush(stateRef.current);
+      stateRef.current = result.state;
+      send(result.report, closing);
+    };
+    const bridge: PlayerBridge = connectPlayerBridge(frame, (event) => {
+      switch (event.type) {
+        case 'ready': {
+          // Retoma donde iba, salvo que ya casi lo hubiera terminado
+          const duration = playback.durationSeconds ?? 0;
+          if (
+            playback.resumeSeconds > 10 &&
+            (duration === 0 || playback.resumeSeconds < duration - 10)
+          ) {
+            bridge.seek(playback.resumeSeconds);
+          }
+          break;
+        }
+        case 'timeupdate': {
+          if (event.duration > 0) durationRef.current = Math.floor(event.duration);
+          const result = onTimeUpdate(stateRef.current, event.seconds, durationRef.current || null);
+          stateRef.current = result.state;
+          send(result.report);
+          break;
+        }
+        case 'pause':
+        case 'ended':
+        case 'seeked':
+          flushNow();
+          stateRef.current = breakContinuity(stateRef.current);
+          break;
+        default:
+          break;
+      }
+    });
+    // Al esconder o cerrar la pestaña el último aviso sale con keepalive, para que no se pierda
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') flushNow(true);
+    };
+    const onPageHide = () => {
+      flushNow(true);
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', onPageHide);
+      bridge.destroy();
+      flushNow(true);
+    };
+  }, [playback, send, demo]);
+
+  const frameCanShow = playback !== null;
+
+  return (
+    <section aria-label={text.regionLabel} className={cn('flex flex-col gap-3', className)}>
+      {view.status === 'loading' ? <LoadingState label={text.loading} /> : null}
+      {view.status === 'error' ? (
+        <ErrorState
+          title={text.states[view.reason].title}
+          description={text.states[view.reason].description}
+          {...(view.reason === 'failed' ||
+          view.reason === 'not_configured' ||
+          view.reason === 'device'
+            ? {
+                onRetry: () => {
+                  setReload((value) => value + 1);
+                },
+              }
+            : {})}
+        />
+      ) : null}
+      {view.status === 'tampered' ? (
+        <div role="alert" className="flex flex-col items-start gap-2">
+          <p className="font-semibold text-fg">{text.tampered.title}</p>
+          <p className="max-w-prose text-fg-muted">{text.tampered.description}</p>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setReload((value) => value + 1);
+            }}
+          >
+            {text.retry}
+          </Button>
+        </div>
+      ) : null}
+
+      {frameCanShow ? (
+        <>
+          <div
+            ref={containerRef}
+            className={cn(
+              'relative w-full overflow-hidden bg-black',
+              fullscreen.active
+                ? fullscreen.simulated
+                  ? 'fixed inset-0 z-50 h-dvh w-screen'
+                  : 'h-full w-full'
+                : 'aspect-video rounded-xl',
+            )}
+          >
+            {demo ? (
+              <div
+                data-demo-frame=""
+                className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center text-white"
+              >
+                <Badge variant="simulated">{text.demo.label}</Badge>
+                <p className="max-w-md text-sm">{text.demo.body}</p>
+              </div>
+            ) : (
+              <iframe
+                ref={frameRef}
+                key={playback.embedUrl}
+                src={playback.embedUrl}
+                title={text.frameTitle}
+                // Sin permiso de pantalla completa a propósito. La pantalla completa es la del contenedor
+                allow="autoplay; encrypted-media"
+                referrerPolicy="strict-origin-when-cross-origin"
+                className="absolute inset-0 h-full w-full border-0"
+              />
+            )}
+            <WatermarkOverlay email={playback.watermark.email} code={playback.watermark.code} />
+            <button
+              type="button"
+              onClick={fullscreen.toggle}
+              aria-pressed={fullscreen.active}
+              aria-label={fullscreen.active ? text.fullscreen.exit : text.fullscreen.enter}
+              className="absolute top-2 right-2 z-20 flex size-9 items-center justify-center rounded-full bg-black/50 text-white opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+            >
+              {fullscreen.active ? (
+                <Minimize2 aria-hidden className="size-4" />
+              ) : (
+                <Maximize2 aria-hidden className="size-4" />
+              )}
+            </button>
+          </div>
+
+          {demo ? <p className="text-sm text-fg-muted">{text.demo.notice}</p> : null}
+          {playback.fallback ? (
+            <p className="text-sm text-fg-muted">{text.fallbackNotice}</p>
+          ) : null}
+          {playback.staff ? <p className="text-sm text-fg-muted">{text.staffNotice}</p> : null}
+          {playback.parts.length > 1 ? (
+            <nav aria-label={text.parts.label} className="flex flex-wrap gap-2">
+              {playback.parts.map((item) => (
+                <Button
+                  key={item.part}
+                  size="sm"
+                  variant={item.part === playback.part ? 'primary' : 'secondary'}
+                  aria-current={item.part === playback.part ? 'true' : undefined}
+                  onClick={() => onPartChange?.(item.part)}
+                >
+                  {item.title !== '' ? item.title : text.parts.part(item.part)}
+                </Button>
+              ))}
+            </nav>
+          ) : null}
+        </>
+      ) : null}
+    </section>
+  );
+}

@@ -1,0 +1,429 @@
+// Video de las clases (C1 del plan de pregrado, docs/VIDEO.md). Tres funciones del servidor
+//   lesson-playback      entrega la reproducción. Solo con acceso vigente. Sin acceso no sale ni el id del video
+//   lesson-progress      guarda lo que el reproductor avisa que se vio
+//   lesson-video-upload  crea el video en Bunny y da lo necesario para que el navegador del instructor lo suba directo
+//
+// Quién llama a qué. El navegador manda el token de su sesión. La función lo comprueba con Supabase Auth y llama
+// a la función de la base con ESE MISMO token, no con la llave de servicio. Así auth.uid() de la base es la
+// persona verificada y la base revisa dispositivo activo, has_access y can_manage_lesson. La función solo firma
+// la dirección de Bunny después de que la base dijo que sí. Las llaves de Bunny viven solo aquí, como secretos
+// de las Edge Functions, y nunca se registran ni se devuelven.
+//
+// Contra la documentación de Bunny Stream consultada el 9 de diciembre de 2026. Lo que no se pudo confirmar
+// con una cuenta real está marcado como no verificado en docs/VIDEO.md. No depende de Deno, así se prueba con
+// Vitest (D-096).
+import type { AuthenticatedUser } from './billingTypes.ts';
+import {
+  asArray,
+  asRecord,
+  asString,
+  corsHeaders,
+  json,
+  readJsonRecord,
+  type Json,
+} from './http.ts';
+
+/** Secretos de las Edge Functions que pone Ricardo. Nunca van al repo ni al chat */
+export interface VideoEnv {
+  APP_URL?: string | undefined;
+  APP_ORIGINS?: string | undefined;
+  /** Id numérico de la biblioteca de Bunny Stream */
+  STUDIARE_BUNNY_LIBRARY_ID?: string | undefined;
+  /** Llave de la API de la biblioteca. Crea videos y firma las subidas. Solo en el servidor */
+  STUDIARE_BUNNY_API_KEY?: string | undefined;
+  /** Llave de autenticación por token del reproductor (Security, Token authentication key). No es la llave de la API */
+  STUDIARE_BUNNY_TOKEN_KEY?: string | undefined;
+}
+
+/** Respuesta de una función de la base llamada con el token del alumno */
+export type RpcResult = { ok: true; data: unknown } | { ok: false; status: number; code: string };
+
+export interface VideoDeps {
+  env: VideoEnv;
+  fetch: typeof fetch;
+  now: () => number;
+  log: (line: string) => void;
+  /** Quién es el dueño del token. null si Supabase no lo reconoce */
+  authenticate: (authorization: string | null) => Promise<AuthenticatedUser | null>;
+  /** Llama a una función de la base con el token de quien pidió, para que auth.uid() sea esa persona */
+  rpc: (authorization: string, name: string, args: Json) => Promise<RpcResult>;
+  /** Llama a una función de la base con la llave de servicio. Solo para lo que la sesión no puede escribir */
+  serviceRpc: (name: string, args: Json) => Promise<RpcResult>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Constantes
+
+/** Vida de la dirección firmada del reproductor. Corta, porque se firma en cada reproducción */
+export const PLAYBACK_TTL_SECONDS = 300;
+/** Vida de la firma de la subida. Bunny pide al menos una hora y la subida puede ser larga */
+export const UPLOAD_TTL_SECONDS = 6 * 3600;
+export const BUNNY_EMBED_HOST = 'https://player.mediadelivery.net';
+export const BUNNY_API_HOST = 'https://video.bunnycdn.com';
+export const BUNNY_TUS_ENDPOINT = `${BUNNY_API_HOST}/tusupload`;
+export const YOUTUBE_EMBED_HOST = 'https://www.youtube-nocookie.com';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const BUNNY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const LIBRARY_ID = /^[0-9]{1,12}$/;
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+
+// ---------------------------------------------------------------------------------------------
+// Firmas
+
+const encoder = new TextEncoder();
+
+/** SHA-256 en hexadecimal (no es HMAC, así lo pide Bunny) */
+export async function sha256Hex(message: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(message));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Dirección del reproductor incrustado con token. Bunny documenta token = SHA256_HEX(llave de token + id del
+ * video + expiración), sin separadores, y expires en segundos Unix. Es la forma que usa el reproductor por
+ * omisión y la autenticación se activa en la biblioteca (Security). Si el plan básico la acepta es el punto
+ * número uno de la lista del día 1 (docs/VIDEO.md)
+ */
+export async function signedEmbedUrl(options: {
+  libraryId: string;
+  videoId: string;
+  tokenKey: string;
+  expires: number;
+}): Promise<string> {
+  const token = await sha256Hex(`${options.tokenKey}${options.videoId}${String(options.expires)}`);
+  const url = new URL(`${BUNNY_EMBED_HOST}/embed/${options.libraryId}/${options.videoId}`);
+  url.searchParams.set('token', token);
+  url.searchParams.set('expires', String(options.expires));
+  // Sin reproducción automática y con el reproductor dentro de la página (no el de iOS), para que la marca de
+  // agua de la app quede encima en iPhone
+  url.searchParams.set('autoplay', 'false');
+  url.searchParams.set('preload', 'true');
+  url.searchParams.set('playsinline', 'true');
+  return url.toString();
+}
+
+/** Firma de la subida directa. Bunny documenta SHA256(library_id + api_key + expiration_time + video_id) */
+export async function tusSignature(options: {
+  libraryId: string;
+  apiKey: string;
+  expires: number;
+  videoId: string;
+}): Promise<string> {
+  return sha256Hex(
+    `${options.libraryId}${options.apiKey}${String(options.expires)}${options.videoId}`,
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ayudas
+
+const noStore = { 'cache-control': 'no-store' };
+
+/** Respuesta común. Toda respuesta de estas funciones va sin caché */
+function reply(deps: VideoDeps, request: Request, body: unknown, status: number): Response {
+  return json(body, status, {
+    ...corsHeaders(deps.env, request.headers.get('origin')),
+    ...noStore,
+  });
+}
+
+/** Lo que toda función hace antes de leer el cuerpo. Devuelve la respuesta si ya hay que contestar */
+async function gate(
+  request: Request,
+  deps: VideoDeps,
+): Promise<{ response: Response } | { authorization: string; userId: string; body: Json }> {
+  const cors = corsHeaders(deps.env, request.headers.get('origin'));
+  if (request.method === 'OPTIONS')
+    return { response: new Response(null, { status: 204, headers: cors }) };
+  if (request.method !== 'POST')
+    return { response: reply(deps, request, { error: 'method' }, 405) };
+  const authorization = request.headers.get('authorization');
+  const user = authorization === null ? null : await deps.authenticate(authorization);
+  if (!user || authorization === null) {
+    return { response: reply(deps, request, { error: 'unauthorized' }, 401) };
+  }
+  return { authorization, userId: user.id, body: await readJsonRecord(request) };
+}
+
+const intIn = (value: unknown, min: number, max: number): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+    ? value
+    : null;
+
+/** La razón que contesta la base, sin tocar nada más */
+const REASON_STATUS: Record<string, number> = { device: 403, no_access: 403, no_video: 404 };
+
+function failureOf(
+  deps: VideoDeps,
+  request: Request,
+  result: Extract<RpcResult, { ok: false }>,
+  what: string,
+): Response {
+  // 42501 es una sesión que la base no acepta para esa función. Cualquier otra cosa es un fallo nuestro
+  if (result.code === '42501') return reply(deps, request, { error: 'forbidden' }, 403);
+  deps.log(`${what}: la base respondió ${String(result.status)} ${result.code}`);
+  return reply(deps, request, { error: 'unavailable' }, 502);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reproducción
+
+export interface PlaybackReply {
+  mode: 'bunny' | 'youtube';
+  /** Dirección del reproductor. Con firma y vencimiento corto en Bunny. Es la única que sale */
+  embedUrl: string;
+  /** Hasta cuándo vale la dirección firmada. null en YouTube, que no la firma */
+  expiresAt: string | null;
+  part: number;
+  parts: { part: number; title: string; durationSeconds: number | null }[];
+  durationSeconds: number | null;
+  watermark: { email: string; code: string };
+  resumeSeconds: number;
+  /** false en el plan de respaldo con YouTube, donde no hay avisos del reproductor */
+  progressTracking: boolean;
+  /** true cuando el video todavía es el de YouTube de respaldo, con menos protección */
+  fallback: boolean;
+  /** Quien administra la clase. Su paso no cuenta como progreso */
+  staff: boolean;
+}
+
+export async function handleLessonPlayback(request: Request, deps: VideoDeps): Promise<Response> {
+  const opened = await gate(request, deps);
+  if ('response' in opened) return opened.response;
+  const lessonId = asString(opened.body.lessonId);
+  const part = opened.body.part === undefined ? 1 : intIn(opened.body.part, 1, 20);
+  if (lessonId === null || !UUID.test(lessonId) || part === null) {
+    return reply(deps, request, { error: 'invalid' }, 400);
+  }
+
+  const result = await deps.rpc(opened.authorization, 'lesson_playback_grant', {
+    p_lesson: lessonId,
+    p_part: part,
+  });
+  if (!result.ok) return failureOf(deps, request, result, 'lesson-playback');
+  const grant = asRecord(result.data);
+
+  // Sin acceso se contesta solo la razón. Nada del video, ni su id ni una dirección
+  if (grant.ok !== true) {
+    const reason = asString(grant.reason) ?? 'no_access';
+    return reply(deps, request, { error: reason }, REASON_STATUS[reason] ?? 403);
+  }
+
+  const watermark = {
+    email: asString(grant.email) ?? '',
+    code: asString(grant.watermark_code) ?? '',
+  };
+  const parts = asArray(grant.parts).map((item) => {
+    const row = asRecord(item);
+    return {
+      part: typeof row.part === 'number' ? row.part : 1,
+      title: typeof row.title === 'string' ? row.title : '',
+      durationSeconds: typeof row.duration_seconds === 'number' ? row.duration_seconds : null,
+    };
+  });
+  const common = {
+    part: typeof grant.part === 'number' ? grant.part : part,
+    parts,
+    durationSeconds: typeof grant.duration_seconds === 'number' ? grant.duration_seconds : null,
+    watermark,
+    resumeSeconds: typeof grant.resume_seconds === 'number' ? grant.resume_seconds : 0,
+    staff: grant.staff === true,
+  };
+
+  if (grant.mode === 'youtube') {
+    const youtubeId = asString(grant.youtube_id);
+    if (youtubeId === null || !YOUTUBE_ID.test(youtubeId)) {
+      deps.log('lesson-playback: la base devolvió un id de YouTube que no es válido');
+      return reply(deps, request, { error: 'unavailable' }, 502);
+    }
+    const body: PlaybackReply = {
+      ...common,
+      mode: 'youtube',
+      embedUrl: `${YOUTUBE_EMBED_HOST}/embed/${youtubeId}?rel=0&playsinline=1&iv_load_policy=3`,
+      expiresAt: null,
+      progressTracking: false,
+      fallback: true,
+    };
+    return reply(deps, request, body, 200);
+  }
+
+  const videoId = asString(grant.video_id);
+  const libraryId = (deps.env.STUDIARE_BUNNY_LIBRARY_ID ?? '').trim();
+  const tokenKey = (deps.env.STUDIARE_BUNNY_TOKEN_KEY ?? '').trim();
+  if (libraryId === '' || tokenKey === '') {
+    deps.log('lesson-playback: faltan STUDIARE_BUNNY_LIBRARY_ID o STUDIARE_BUNNY_TOKEN_KEY');
+    return reply(deps, request, { error: 'not_configured' }, 503);
+  }
+  if (videoId === null || !BUNNY_ID.test(videoId) || !LIBRARY_ID.test(libraryId)) {
+    deps.log('lesson-playback: el id del video o de la biblioteca no tiene la forma esperada');
+    return reply(deps, request, { error: 'unavailable' }, 502);
+  }
+  const expires = Math.floor(deps.now() / 1000) + PLAYBACK_TTL_SECONDS;
+  const body: PlaybackReply = {
+    ...common,
+    mode: 'bunny',
+    embedUrl: await signedEmbedUrl({ libraryId, videoId, tokenKey, expires }),
+    expiresAt: new Date(expires * 1000).toISOString(),
+    progressTracking: true,
+    fallback: false,
+  };
+  return reply(deps, request, body, 200);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Progreso
+
+export async function handleLessonProgress(request: Request, deps: VideoDeps): Promise<Response> {
+  const opened = await gate(request, deps);
+  if ('response' in opened) return opened.response;
+  const { body } = opened;
+  const lessonId = asString(body.lessonId);
+  const part = intIn(body.part ?? 1, 1, 20);
+  const position = intIn(body.position, 0, 86400);
+  const delta = intIn(body.delta, 0, 3600);
+  const duration = body.duration === undefined ? 0 : intIn(body.duration, 0, 86400);
+  if (
+    lessonId === null ||
+    !UUID.test(lessonId) ||
+    part === null ||
+    position === null ||
+    delta === null ||
+    duration === null
+  ) {
+    return reply(deps, request, { error: 'invalid' }, 400);
+  }
+  const result = await deps.rpc(opened.authorization, 'record_lesson_progress', {
+    p_lesson: lessonId,
+    p_part: part,
+    p_position: position,
+    p_delta: delta,
+    p_duration: duration,
+  });
+  if (!result.ok) return failureOf(deps, request, result, 'lesson-progress');
+  const saved = asRecord(result.data);
+  if (saved.ok !== true) {
+    const reason = asString(saved.reason) ?? 'no_access';
+    return reply(deps, request, { error: reason }, REASON_STATUS[reason] ?? 403);
+  }
+  return reply(
+    deps,
+    request,
+    {
+      recorded: saved.recorded === true,
+      watchedSeconds: typeof saved.watched_seconds === 'number' ? saved.watched_seconds : null,
+      maxPositionSeconds:
+        typeof saved.max_position_seconds === 'number' ? saved.max_position_seconds : null,
+    },
+    200,
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Subida
+
+export interface UploadReply {
+  videoId: string;
+  part: number;
+  /** Con esto el navegador sube directo a Bunny con TUS. El archivo nunca pasa por nuestro servidor */
+  tus: {
+    endpoint: string;
+    headers: {
+      AuthorizationSignature: string;
+      AuthorizationExpire: string;
+      VideoId: string;
+      LibraryId: string;
+    };
+  };
+  expiresAt: string;
+}
+
+export async function handleLessonVideoUpload(
+  request: Request,
+  deps: VideoDeps,
+): Promise<Response> {
+  const opened = await gate(request, deps);
+  if ('response' in opened) return opened.response;
+  const { body, authorization, userId } = opened;
+  const lessonId = asString(body.lessonId);
+  const part = intIn(body.part ?? 1, 1, 20);
+  const title = (asString(body.title) ?? '').trim().slice(0, 200);
+  if (lessonId === null || !UUID.test(lessonId) || part === null) {
+    return reply(deps, request, { error: 'invalid' }, 400);
+  }
+
+  // Primero quién puede. Nadie sin permiso gasta una llamada a Bunny
+  const allowed = await deps.rpc(authorization, 'can_manage_lesson', { p_lesson: lessonId });
+  if (!allowed.ok) return failureOf(deps, request, allowed, 'lesson-video-upload');
+  if (allowed.data !== true) return reply(deps, request, { error: 'forbidden' }, 403);
+
+  const libraryId = (deps.env.STUDIARE_BUNNY_LIBRARY_ID ?? '').trim();
+  const apiKey = (deps.env.STUDIARE_BUNNY_API_KEY ?? '').trim();
+  if (libraryId === '' || apiKey === '' || !LIBRARY_ID.test(libraryId)) {
+    deps.log('lesson-video-upload: faltan STUDIARE_BUNNY_LIBRARY_ID o STUDIARE_BUNNY_API_KEY');
+    return reply(deps, request, { error: 'not_configured' }, 503);
+  }
+
+  // Crear el objeto de video en Bunny. Devuelve su guid
+  let videoId: string | null = null;
+  try {
+    const created = await deps.fetch(`${BUNNY_API_HOST}/library/${libraryId}/videos`, {
+      method: 'POST',
+      headers: {
+        AccessKey: apiKey,
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        title: title === '' ? `Clase ${lessonId} parte ${String(part)}` : title,
+      }),
+    });
+    if (created.ok) videoId = asString(asRecord(await created.json()).guid);
+    else
+      deps.log(`lesson-video-upload: Bunny respondió ${String(created.status)} al crear el video`);
+  } catch {
+    deps.log('lesson-video-upload: no se pudo hablar con Bunny al crear el video');
+  }
+  if (videoId === null || !BUNNY_ID.test(videoId))
+    return reply(deps, request, { error: 'provider' }, 502);
+
+  // Guardar el id en lesson_assets. Lo escribe solo el servidor, con su llave, a nombre de quien sube, y la base
+  // vuelve a comprobar que ese usuario administra la clase. Si falla se borra el video recién creado, para no
+  // dejar videos huérfanos
+  const saved = await deps.serviceRpc('register_lesson_video', {
+    p_user: userId,
+    p_lesson: lessonId,
+    p_part: part,
+    p_video_id: videoId,
+    p_title: title,
+  });
+  if (!saved.ok) {
+    try {
+      await deps.fetch(`${BUNNY_API_HOST}/library/${libraryId}/videos/${videoId}`, {
+        method: 'DELETE',
+        headers: { AccessKey: apiKey },
+      });
+    } catch {
+      deps.log('lesson-video-upload: no se pudo borrar el video huérfano en Bunny');
+    }
+    return failureOf(deps, request, saved, 'lesson-video-upload');
+  }
+
+  const expires = Math.floor(deps.now() / 1000) + UPLOAD_TTL_SECONDS;
+  const signature = await tusSignature({ libraryId, apiKey, expires, videoId });
+  const out: UploadReply = {
+    videoId,
+    part,
+    tus: {
+      endpoint: BUNNY_TUS_ENDPOINT,
+      headers: {
+        AuthorizationSignature: signature,
+        AuthorizationExpire: String(expires),
+        VideoId: videoId,
+        LibraryId: libraryId,
+      },
+    },
+    expiresAt: new Date(expires * 1000).toISOString(),
+  };
+  return reply(deps, request, out, 200);
+}

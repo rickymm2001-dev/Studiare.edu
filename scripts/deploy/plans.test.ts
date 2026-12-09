@@ -265,12 +265,15 @@ describe('los planes del repo', () => {
       // El verify_jwt de siempre es el que dice su index.ts (otra prueba lo revisa en todos los planes)
       expect(jwt[slug], slug).toBe(!index.includes('--no-verify-jwt'));
     }
-    // Todas las funciones del repo que usan withMonitoring están en el plan, ni una menos
+    // Todas las funciones del repo que usan withMonitoring están en el plan, ni una menos. Las de pregrado
+    // nacieron después de B15 y las publica el plan de pregrado (bloque A2), no este
+    const afterB15 = new Set(['lesson-playback', 'lesson-progress', 'lesson-video-upload']);
     const withMonitoringSlugs = readdirSync(join(ROOT, 'supabase/functions'), {
       withFileTypes: true,
     })
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
       .map((entry) => entry.name)
+      .filter((slug) => !afterB15.has(slug))
       .filter((slug) =>
         readFileSync(join(ROOT, 'supabase/functions', slug, 'index.ts'), 'utf8').includes(
           'withMonitoring',

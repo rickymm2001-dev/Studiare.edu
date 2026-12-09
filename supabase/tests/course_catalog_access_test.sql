@@ -426,10 +426,15 @@ select pg_temp.expect(
 select pg_temp.expect(
   pg_temp.state($q$insert into public.blocks (subject_id, slug, title) values (pg_temp.id('S1'), 'abdomen', 'Abdomen')$q$) = 'ok',
   'C5. El instructor no pudo crear un bloque en su materia');
+-- Desde C1 el id de Bunny solo lo escribe el servidor. El instructor sí agrega un video de respaldo con YouTube
+select pg_temp.expect(
+  pg_temp.state($q$insert into public.lesson_assets (lesson_id, kind, part, youtube_id)
+    values (pg_temp.id('L1'), 'video', 2, 'dQw4w9WgXcQ')$q$) = 'ok',
+  'C5. El instructor no pudo agregar un video a su clase');
 select pg_temp.expect(
   pg_temp.state($q$insert into public.lesson_assets (lesson_id, kind, part, bunny_video_id)
-    values (pg_temp.id('L1'), 'video', 2, '1b8f6a2e-1c3d-4e5f-8a9b-0c1d2e3f4a5b')$q$) = 'ok',
-  'C5. El instructor no pudo agregar un video a su clase');
+    values (pg_temp.id('L1'), 'video', 3, '1b8f6a2e-1c3d-4e5f-8a9b-0c1d2e3f4a5b')$q$) = '42501',
+  'C5. El instructor fijó bunny_video_id directo');
 -- Crea una materia suya y la recibe de vuelta en el mismo insert
 select pg_temp.expect(
   pg_temp.state($q$insert into public.subjects (slug, title, instructor_id) values ('f1-nueva', 'Nueva', pg_temp.id('in1')) returning id$q$)
