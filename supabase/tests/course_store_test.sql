@@ -549,9 +549,12 @@ select pg_temp.expect(
   'S3. Un instructor cambió la ruta de un recurso suyo');
 -- Lo demás de su recurso sí lo cambia, y puede borrarlo
 select pg_temp.expect(
-  pg_temp.state($q$update public.lesson_assets set title = 'Apuntes nuevos' where id = pg_temp.id('A1')$q$) = 'ok'
-  and (select title from public.lesson_assets where id = pg_temp.id('A1')) = 'Apuntes nuevos',
+  pg_temp.state($q$update public.lesson_assets set title = 'Apuntes nuevos' where id = pg_temp.id('A1')$q$) = 'ok',
   'S3. Un instructor ya no puede cambiar el título de su recurso');
+-- En otra sentencia, porque una consulta no ve lo que escribió una función llamada dentro de ella misma
+select pg_temp.expect(
+  (select title from public.lesson_assets where id = pg_temp.id('A1')) = 'Apuntes nuevos',
+  'S3. El título que cambió el instructor no quedó guardado');
 select pg_temp.as_user('adm');
 select pg_temp.expect(
   pg_temp.state($q$insert into public.lesson_assets (lesson_id, kind, part, title, storage_path)
