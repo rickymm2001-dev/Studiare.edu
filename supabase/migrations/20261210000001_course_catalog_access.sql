@@ -114,7 +114,7 @@ create table if not exists public.lesson_assets (
   youtube_id text check (youtube_id ~ '^[A-Za-z0-9_-]{11}$'),
   -- Ruta dentro del bucket privado, sin .. ni diagonal al inicio
   storage_path text
-    check (storage_path ~ '^[A-Za-z0-9_][A-Za-z0-9/_.-]{0,299}$' and storage_path !~ '\.\.'),
+    check (storage_path ~ '^[A-Za-z0-9_][A-Za-z0-9/_.-]*$' and char_length(storage_path) <= 300 and storage_path !~ '\.\.'),
   legacy_key text unique check (char_length(legacy_key) between 1 and 120),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
