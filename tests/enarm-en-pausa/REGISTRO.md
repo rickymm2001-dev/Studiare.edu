@@ -12,7 +12,7 @@ Registro de lo que se apartó de `npm run check` en el bloque F0 (D-152, 4.8 del
 
 `npm run test:enarm` corre esta carpeta con `VITE_AUDIENCE=enarm` (archivo `vitest.enarm.config.ts`). No forman parte de `npm run check`. Vitest las excluye en `vitest.config.ts`
 
-## Archivos (27)
+## Archivos (28)
 
 | Archivo | Qué cubre |
 |---|---|
@@ -43,3 +43,4 @@ Registro de lo que se apartó de `npm run check` en el bloque F0 (D-152, 4.8 del
 | `features/simulator/SimulatorSetupScreen.cloud.test.tsx` | Simulador (preguntas, retroalimentación, repaso de respuestas, configuración del simulador) |
 | `features/simulator/SimulatorSetupScreen.english.test.tsx` | Simulador (preguntas, retroalimentación, repaso de respuestas, configuración del simulador) |
 | `features/tutor/TutorAi.test.tsx` | Tutor por sesgos con IA |
+| `features/legal/legalDocs.enarm.test.ts` | Textos legales del ENARM (aviso, términos, precios, Fundador y encuesta), apartados en G2. Leen la copia src/i18n/legalDocs.enarm.ts y docs/legal/enarm-en-pausa. La parte de mecanismo (fillLegal) sigue en src/features/legal/fillLegal.test.ts |

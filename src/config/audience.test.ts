@@ -51,7 +51,7 @@ describe('buildEnv', () => {
     const previous = process.env.VITE_AUDIENCE;
     process.env.VITE_AUDIENCE = 'enarm';
     try {
-      expect(readAudience(buildEnv(undefined))).toBe('enarm');
+      expect(readAudience(buildEnv(null))).toBe('enarm');
     } finally {
       if (previous === undefined) delete process.env.VITE_AUDIENCE;
       else process.env.VITE_AUDIENCE = previous;
