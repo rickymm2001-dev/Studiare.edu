@@ -839,6 +839,9 @@ select pg_temp.expect(
   and has_function_privilege('service_role', 'public.grant_for_order(uuid)', 'execute')
   and has_function_privilege('service_role', 'public.revoke_for_order(uuid, text, uuid)', 'execute')
   and has_function_privilege('service_role', 'public.close_pending_order(uuid, text)', 'execute')
+  and has_function_privilege('service_role', 'public.mark_order_paid(uuid, timestamptz, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.mark_order_paid(uuid, timestamptz, text)', 'execute')
+  and not has_function_privilege('anon', 'public.mark_order_paid(uuid, timestamptz, text)', 'execute')
   and not has_function_privilege('authenticated', 'public.grant_for_order(uuid)', 'execute')
   and not has_function_privilege('authenticated', 'public.close_pending_order(uuid, text)', 'execute'),
   'C8. Los permisos de las funciones no son los del contrato');
@@ -854,7 +857,7 @@ begin
       'can_manage_block', 'can_manage_lesson', 'access_grant_subject', 'has_access', 'has_tools', 'my_access',
       'my_orders', 'grant_access', 'revoke_access', 'admin_grant_access', 'admin_revoke_access',
       'catalog_touch_updated_at', 'products_guard', 'product_prices_guard', 'orders_guard', 'access_grants_guard',
-      'can_manage_grant', 'grant_for_order', 'revoke_for_order', 'close_pending_order', 'catalog_protect_published',
+      'can_manage_grant', 'grant_for_order', 'revoke_for_order', 'close_pending_order', 'mark_order_paid', 'catalog_protect_published',
       'catalog_legacy_key_guard', 'lessons_sample_guard', 'is_team_role')
   loop
     if has_function_privilege('anon', r.f, 'execute') then

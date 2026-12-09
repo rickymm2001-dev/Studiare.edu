@@ -31,7 +31,8 @@
 -- Dónde se enganchan los bloques que siguen sin reescribir esto
 --   B1  escribe orders con sus funciones y liga cada cobro con payments.order_id. Al pagarse llama a
 --       grant_for_order(orden), que deriva alcance, destino, inicio y fin de la orden y su producto y se
---       puede repetir sin duplicar. close_pending_order cierra la ficha vencida para poder cobrar otra
+--       puede repetir sin duplicar. mark_order_paid es la única vía de pending a paid y no revive una orden
+--       cerrada, reembolsada ni en disputa. close_pending_order cierra la ficha vencida para poder cobrar otra
 --   B2  revoke_for_order con reason refund o chargeback (bloquea la orden, así no se cruza con
 --       grant_for_order), y status refunded o disputed en orders
 --   B3  products de kind plan (plus, pro, premium) con precio month o year y Price de Stripe, y
@@ -489,22 +490,35 @@ $$;
 
 -- El acceso de una compra. Todo sale de la orden y su producto, nada lo pasa quien llama. Alcance y destino
 -- son los del producto, empieza al pagarse (paid_at) y termina access_months meses después. Bloquea la
--- orden, así no se cruza con un reembolso (revoke_for_order), y se puede repetir. Si la orden ya dio su
--- acceso devuelve ese mismo id, esté la orden como esté. Sin acceso previo pide la orden pagada
-create or replace function public.grant_for_order(p_order uuid) returns uuid
+-- orden (for no key update, que no choca con el for key share de un insert en payments), así no se cruza con
+-- un reembolso (revoke_for_order), y se puede repetir.
+-- Devuelve una fila (grant_id, state)
+--   granted   el acceso nació en esta llamada
+--   existing  la orden ya lo había dado y sigue vivo
+--   revoked   la orden ya lo había dado y ya se quitó (reembolso, contracargo u otro). No lo revive. B1 debe
+--             tratarlo como una orden que no da acceso
+-- Sin acceso previo exige la orden pagada, si no lanza 22023. Una orden reembolsada, en disputa o cerrada sin
+-- acceso previo tampoco da acceso. Un plan no da acceso por una orden (22023). Solo la llave de servicio
+create or replace function public.grant_for_order(p_order uuid)
+returns table (grant_id uuid, state text)
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_order public.orders%rowtype;
   v_product public.products%rowtype;
   v_id uuid;
+  v_revoked timestamptz;
 begin
-  select * into v_order from public.orders where id = p_order for update;
+  select * into v_order from public.orders where id = p_order for no key update;
   if not found then
     raise exception 'La orden no existe' using errcode = '22023';
   end if;
-  select g.id into v_id from public.access_grants g where g.order_id = p_order and g.source = 'purchase';
+  select g.id, g.revoked_at into v_id, v_revoked
+    from public.access_grants g where g.order_id = p_order and g.source = 'purchase';
   if found then
-    return v_id;
+    grant_id := v_id;
+    state := case when v_revoked is null then 'existing' else 'revoked' end;
+    return next;
+    return;
   end if;
   if v_order.status <> 'paid' then
     raise exception 'La orden no está pagada' using errcode = '22023';
@@ -521,10 +535,51 @@ begin
   )
   on conflict (order_id) where source = 'purchase' do nothing
   returning id into v_id;
+  grant_id := v_id;
+  state := 'granted';
   if v_id is null then
-    select g.id into v_id from public.access_grants g where g.order_id = p_order and g.source = 'purchase';
+    select g.id, case when g.revoked_at is null then 'existing' else 'revoked' end into grant_id, state
+      from public.access_grants g where g.order_id = p_order and g.source = 'purchase';
   end if;
-  return v_id;
+  return next;
+end;
+$$;
+
+-- La orden pasa a pagada. Es la única vía de pending a paid (el disparador de la orden no deja otra). Bloquea
+-- la orden, así no se cruza con revoke_for_order ni con otro aviso del mismo pago, y se puede repetir.
+-- Devuelve un texto
+--   paid          la orden estaba pendiente y quedó pagada con p_paid_at (ahora si es null) y, si llega,
+--                 el cobro p_payment_intent. Después se da el acceso con grant_for_order
+--   already_paid  ya estaba pagada. No cambia nada
+--   closed        la ficha ya se había cerrado como vencida, fallida o cancelada. NO se revive. Si entró
+--                 dinero, B1 lo reembolsa o lo manda a revisión manual
+--   refunded      el reembolso llegó antes que este aviso. La orden no se paga ni da acceso
+--   disputed      el contracargo llegó antes. Igual que el anterior
+-- Lanza 22023 si la orden no existe. Solo la llave de servicio
+create or replace function public.mark_order_paid(
+  p_order uuid, p_paid_at timestamptz default null, p_payment_intent text default null
+) returns text
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_order public.orders%rowtype;
+begin
+  select * into v_order from public.orders where id = p_order for no key update;
+  if not found then
+    raise exception 'La orden no existe' using errcode = '22023';
+  end if;
+  if v_order.status = 'paid' then
+    return 'already_paid';
+  elsif v_order.status in ('expired', 'failed', 'canceled') then
+    return 'closed';
+  elsif v_order.status in ('refunded', 'disputed') then
+    return v_order.status;
+  end if;
+  update public.orders
+    set status = 'paid',
+        paid_at = coalesce(p_paid_at, now()),
+        payment_intent_id = coalesce(p_payment_intent, payment_intent_id)
+    where id = p_order;
+  return 'paid';
 end;
 $$;
 
@@ -539,7 +594,7 @@ declare
 begin
   select g.order_id into v_order from public.access_grants g where g.id = p_grant;
   if v_order is not null then
-    perform 1 from public.orders o where o.id = v_order for update;
+    perform 1 from public.orders o where o.id = v_order for no key update;
   end if;
   update public.access_grants
     set revoked_at = now(), revoked_by = p_by, revoke_reason = p_reason
@@ -550,16 +605,25 @@ end;
 $$;
 
 -- Quita los accesos de una orden (reembolso o contracargo). Bloquea la orden para no cruzarse con
--- grant_for_order. Devuelve cuántos quitó, 0 si ya estaban quitados o no había
+-- grant_for_order ni con mark_order_paid. Con el motivo refund la orden queda refunded y con chargeback queda
+-- disputed, sea cual sea el estado en que estaba (incluso pendiente o vencida, para que un reembolso que llega
+-- antes del aviso de pago deje la orden sin poder pagarse). Con otro motivo el estado de la orden no cambia.
+-- Devuelve cuántos accesos quitó, 0 si ya estaban quitados o no había. Solo la llave de servicio
 create or replace function public.revoke_for_order(p_order uuid, p_reason text, p_by uuid default null)
 returns integer
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_rows integer;
+  v_status text;
 begin
-  perform 1 from public.orders o where o.id = p_order for update;
+  perform 1 from public.orders o where o.id = p_order for no key update;
   if not found then
     raise exception 'La orden no existe' using errcode = '22023';
+  end if;
+  v_status := case p_reason when 'refund' then 'refunded' when 'chargeback' then 'disputed' end;
+  if v_status is not null then
+    update public.orders set status = v_status
+      where id = p_order and status not in ('refunded', 'disputed');
   end if;
   update public.access_grants
     set revoked_at = now(), revoked_by = p_by, revoke_reason = p_reason
@@ -580,6 +644,7 @@ begin
   if p_status is null or p_status not in ('expired', 'failed', 'canceled') then
     raise exception 'Una orden pendiente solo se cierra como vencida, fallida o cancelada' using errcode = '22023';
   end if;
+  perform 1 from public.orders o where o.id = p_order for no key update;
   update public.orders set status = p_status where id = p_order and status = 'pending';
   get diagnostics v_rows = row_count;
   return v_rows > 0;
@@ -681,6 +746,20 @@ begin
       old.credits_applied_mxn, old.charged_mxn, old.provider, old.created_at, old.access_months) then
     raise exception 'Lo que fija una orden no cambia' using errcode = '42501';
   end if;
+  -- El estado solo avanza. pending a paid, expired, failed o canceled. Cualquiera de esos (y paid) a refunded
+  -- o disputed, que son un hecho del dinero que llega aunque la orden se haya cerrado. Nada regresa, así una
+  -- orden reembolsada o vencida no se paga después. paid_at se pone al pasar a paid y ya no cambia
+  if new.status is distinct from old.status and not (
+    (old.status = 'pending' and new.status in ('paid', 'expired', 'failed', 'canceled'))
+    or (old.status in ('pending', 'paid', 'expired', 'failed', 'canceled')
+        and new.status in ('refunded', 'disputed'))
+  ) then
+    raise exception 'La orden no puede pasar de % a %', old.status, new.status using errcode = '42501';
+  end if;
+  if new.paid_at is distinct from old.paid_at
+     and (old.paid_at is not null or new.status <> 'paid' or old.status <> 'pending') then
+    raise exception 'La fecha de pago se pone al pagar y no cambia' using errcode = '42501';
+  end if;
   new.updated_at := now();
   return new;
 end;
@@ -710,16 +789,17 @@ begin
 end;
 $$;
 
--- Lo que ya se publicó no se retira ni se borra por quien lo escribe. El instructor no regresa a borrador
--- una materia, un bloque o una clase que ya salió de borrador, ni la borra, porque alguien pudo haberla
--- pagado. Para sacarla de la vitrina está hidden, que sigue abierta a quien ya la tiene. Solo el admin y la
+-- Lo que ya se publicó no se retira, no se mueve y no se borra por quien lo escribe. El instructor no regresa a
+-- borrador una materia, un bloque o una clase que ya salió de borrador, ni la borra, ni la cambia de padre
+-- (una clase de bloque, un bloque de materia), porque alguien pudo haberla pagado. Para sacarla de la
+-- vitrina está hidden, que sigue abierta a quien ya la tiene. Tampoco se borra un bloque o una materia en
+-- borrador que todavía tenga debajo algo fuera de borrador (publicar una clase bajo un bloque en borrador
+-- es un estado válido, y esa clase se puede vender), porque el cascade se la llevaría. Solo el admin y la
 -- llave de servicio (o el dueño de la base) lo hacen. Corre con los permisos de quien escribe, así
--- current_user dice si es la sesión. Un bloque o una clase que se va en cascada con su materia en borrador
--- no cuenta, porque nadie pudo comprarla
+-- current_user dice si es la sesión. El borrado en cascada de una materia en borrador lo hace el dueño de
+-- la tabla y por eso no pasa por aquí, ya que antes se revisó que no tuviera nada vivo debajo
 create or replace function public.catalog_protect_published() returns trigger
 language plpgsql set search_path = public, pg_temp as $$
-declare
-  v_live boolean;
 begin
   if current_user not in ('authenticated', 'anon') or public.is_admin() then
     return case when tg_op = 'DELETE' then old else new end;
@@ -728,23 +808,24 @@ begin
     if old.status <> 'draft' and new.status = 'draft' then
       raise exception 'Lo publicado no vuelve a borrador. Para sacarlo de la vitrina se esconde' using errcode = '42501';
     end if;
+    if old.status <> 'draft' and (
+      (tg_table_name = 'lessons' and to_jsonb(new) ->> 'block_id' is distinct from to_jsonb(old) ->> 'block_id')
+      or (tg_table_name = 'blocks' and to_jsonb(new) ->> 'subject_id' is distinct from to_jsonb(old) ->> 'subject_id')
+    ) then
+      raise exception 'Lo publicado no se cambia de lugar. Pídele al admin que lo mueva' using errcode = '42501';
+    end if;
     return new;
   end if;
-  if old.status = 'draft' then
-    return old;
-  end if;
-  if tg_table_name = 'blocks' then
-    v_live := exists (select 1 from public.subjects s where s.id = old.subject_id and s.status <> 'draft');
-  elsif tg_table_name = 'lessons' then
-    v_live := exists (
-      select 1 from public.blocks b join public.subjects s on s.id = b.subject_id
-      where b.id = old.block_id and b.status <> 'draft' and s.status <> 'draft'
-    );
-  else
-    v_live := true;
-  end if;
-  if v_live then
+  if old.status <> 'draft' then
     raise exception 'Lo publicado no se borra. Para sacarlo de la vitrina se esconde' using errcode = '42501';
+  end if;
+  if (tg_table_name = 'subjects' and (
+        exists (select 1 from public.blocks b where b.subject_id = old.id and b.status <> 'draft')
+        or exists (select 1 from public.lessons l join public.blocks b on b.id = l.block_id
+                   where b.subject_id = old.id and l.status <> 'draft')))
+     or (tg_table_name = 'blocks'
+        and exists (select 1 from public.lessons l where l.block_id = old.id and l.status <> 'draft')) then
+    raise exception 'Hay contenido publicado debajo. Primero se esconde o lo mueve el admin' using errcode = '42501';
   end if;
   return old;
 end;
@@ -788,8 +869,8 @@ begin
     ('lessons', 'lessons_touch', 'before update', 'public.catalog_touch_updated_at()'),
     ('lesson_assets', 'lesson_assets_touch', 'before update', 'public.catalog_touch_updated_at()'),
     ('subjects', 'subjects_protect_published', 'before update of status or delete', 'public.catalog_protect_published()'),
-    ('blocks', 'blocks_protect_published', 'before update of status or delete', 'public.catalog_protect_published()'),
-    ('lessons', 'lessons_protect_published', 'before update of status or delete', 'public.catalog_protect_published()'),
+    ('blocks', 'blocks_protect_published', 'before update of status, subject_id or delete', 'public.catalog_protect_published()'),
+    ('lessons', 'lessons_protect_published', 'before update of status, block_id or delete', 'public.catalog_protect_published()'),
     ('subjects', 'subjects_legacy_key_guard', 'before insert or update of legacy_key', 'public.catalog_legacy_key_guard()'),
     ('blocks', 'blocks_legacy_key_guard', 'before insert or update of legacy_key', 'public.catalog_legacy_key_guard()'),
     ('lessons', 'lessons_legacy_key_guard', 'before insert or update of legacy_key', 'public.catalog_legacy_key_guard()'),
@@ -838,10 +919,19 @@ grant select (id, subject_id, slug, title, description, status, position, create
   on public.blocks to anon;
 grant select (id, block_id, title, description, duration_seconds, position, is_free_sample, status, created_at,
   updated_at) on public.lessons to anon;
--- Con sesión. El instructor y el admin escriben el catálogo según las políticas. Productos y precios
--- solo el admin. Órdenes y accesos solo el admin y el instructor los leen por la tabla
-grant select, insert, update, delete on public.subjects, public.blocks, public.lessons, public.lesson_assets
-  to authenticated;
+-- Con sesión. El instructor y el admin escriben el catálogo según las políticas. De materias, bloques y clases
+-- se lee todo menos legacy_key, la llave de la carga de contenido (M1), que solo ve el servidor. El instructor
+-- dueño de la materia sí lee instructor_id, que las políticas necesitan y no es secreto. Por eso un select * de
+-- esas tablas con sesión falla y el cliente lista sus columnas. Productos y precios solo el admin. Órdenes y
+-- accesos solo el admin y el instructor los leen por la tabla
+grant insert, update, delete on public.subjects, public.blocks, public.lessons to authenticated;
+grant select (id, slug, title, description, instructor_id, status, position, created_at, updated_at)
+  on public.subjects to authenticated;
+grant select (id, subject_id, slug, title, description, status, position, created_at, updated_at)
+  on public.blocks to authenticated;
+grant select (id, block_id, title, description, duration_seconds, position, is_free_sample, status, created_at,
+  updated_at) on public.lessons to authenticated;
+grant select, insert, update, delete on public.lesson_assets to authenticated;
 grant select, insert, update on public.products to authenticated;
 grant select, insert on public.product_prices to authenticated;
 grant select on public.current_product_prices, public.orders, public.access_grants to authenticated;
@@ -1009,6 +1099,8 @@ revoke all on function public.grant_for_order(uuid) from public, anon, authentic
 grant execute on function public.grant_for_order(uuid) to service_role;
 revoke all on function public.revoke_for_order(uuid, text, uuid) from public, anon, authenticated, service_role;
 grant execute on function public.revoke_for_order(uuid, text, uuid) to service_role;
+revoke all on function public.mark_order_paid(uuid, timestamptz, text) from public, anon, authenticated, service_role;
+grant execute on function public.mark_order_paid(uuid, timestamptz, text) to service_role;
 revoke all on function public.close_pending_order(uuid, text) from public, anon, authenticated, service_role;
 grant execute on function public.close_pending_order(uuid, text) to service_role;
 -- Del admin, con is_admin() por dentro

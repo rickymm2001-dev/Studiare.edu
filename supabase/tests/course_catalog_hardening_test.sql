@@ -4,6 +4,7 @@
 --   H1  el instructor cuenta como alumno en el banco y los mazos (is_team_role)
 --   H2  grant_for_order. Un acceso por orden, sin repetirse, con lo que dice la orden y su producto
 --   H3  órdenes. payment_intent único, una sola pendiente por alumno y producto, cerrar la pendiente
+--   H8  el estado de la orden solo avanza y mark_order_paid
 --   H4  lo publicado no regresa a borrador ni se borra, y escondido sigue abierto a quien lo compró
 --   H5  solo el admin cambia is_free_sample y legacy_key
 --   H6  fugas pequeñas. access_grant_subject, precios a futuro y columnas de vitrina para anon
@@ -278,9 +279,9 @@ rollback;
 -- ===================================================================== H2. grant_for_order
 -- Un acceso por orden, con lo que dice la orden y su producto. Se puede repetir sin duplicar
 begin;
-select public.grant_for_order(pg_temp.h('OA')) as g1 \gset
-select public.grant_for_order(pg_temp.h('OA')) as g2 \gset
-select pg_temp.expect(:'g1' = :'g2', 'H2. Repetir grant_for_order dio otro acceso');
+select grant_id as g1, state as g1s from public.grant_for_order(pg_temp.h('OA')) \gset
+select grant_id as g2, state as g2s from public.grant_for_order(pg_temp.h('OA')) \gset
+select pg_temp.expect(:'g1' = :'g2' and :'g1s' = 'granted' and :'g2s' = 'existing', 'H2. Repetir grant_for_order dio otro acceso o no avisó el estado');
 select pg_temp.expect(
   (select count(*) from public.access_grants where order_id = pg_temp.h('OA')) = 1,
   'H2. La orden quedó con más de un acceso');
@@ -290,7 +291,7 @@ select pg_temp.expect(
      and g.ends_at = o.paid_at + interval '12 months' and g.revoked_at is null
    from public.access_grants g join public.orders o on o.id = g.order_id where g.id = :'g1'::uuid),
   'H2. El acceso de una materia no sale de la orden y su producto');
-select public.grant_for_order(pg_temp.h('OB')) as g3 \gset
+select grant_id as g3 from public.grant_for_order(pg_temp.h('OB')) \gset
 select pg_temp.expect(
   (select g.scope = 'block' and g.block_id = pg_temp.h('BA1') and g.ends_at = o.paid_at + interval '6 months'
    from public.access_grants g join public.orders o on o.id = g.order_id where g.id = :'g3'::uuid),
@@ -302,12 +303,14 @@ select pg_temp.expect(public.revoke_for_order(pg_temp.h('OA'), 'refund', pg_temp
   'H2. revoke_for_order no quitó el acceso de la orden');
 select pg_temp.expect(public.revoke_for_order(pg_temp.h('OA'), 'refund', pg_temp.h('adm')) = 0,
   'H2. revoke_for_order quitó dos veces');
-select pg_temp.expect(public.grant_for_order(pg_temp.h('OA')) = :'g1'::uuid
+select pg_temp.expect((select grant_id from public.grant_for_order(pg_temp.h('OA'))) = :'g1'::uuid
+  and (select state from public.grant_for_order(pg_temp.h('OA'))) = 'revoked'
+  and (select status from public.orders where id = pg_temp.h('OA')) = 'refunded'
   and (select count(*) from public.access_grants where order_id = pg_temp.h('OA')) = 1
   and (select revoked_at is not null and revoke_reason = 'refund' from public.access_grants where id = :'g1'::uuid),
   'H2. grant_for_order revivió o duplicó un acceso quitado');
 update public.orders set status = 'refunded' where id = pg_temp.h('OA');
-select pg_temp.expect(public.grant_for_order(pg_temp.h('OA')) = :'g1'::uuid,
+select pg_temp.expect((select grant_id from public.grant_for_order(pg_temp.h('OA'))) = :'g1'::uuid,
   'H2. Repetir grant_for_order con la orden ya reembolsada no devolvió el mismo acceso');
 -- Una orden reembolsada antes de dar acceso no lo da
 update public.orders set status = 'refunded' where id = pg_temp.h('OC');
@@ -359,7 +362,7 @@ rollback;
 -- Lo que fija la orden no cambia con el producto. Los meses se copian al crearla y nadie los pasa
 begin;
 update public.products set access_months = 24 where id = pg_temp.h('PA');
-select public.grant_for_order(pg_temp.h('OA')) as g1 \gset
+select grant_id as g1 from public.grant_for_order(pg_temp.h('OA')) \gset
 select pg_temp.expect(
   (select g.ends_at = o.paid_at + interval '12 months'
    from public.access_grants g join public.orders o on o.id = g.order_id where g.id = :'g1'::uuid),
@@ -457,6 +460,124 @@ select pg_temp.expect(
   'H3. Con la ficha vencida el alumno no pudo abrir otra orden');
 rollback;
 
+-- ===================================================================== H8. El estado de la orden solo avanza
+-- Tres órdenes pendientes de s3, una por producto (solo cabe una pendiente por alumno y producto)
+create or replace function pg_temp.new_pending(k text, prod text, price text, amount numeric) returns void
+language plpgsql as $$
+begin
+  insert into public.orders (id, user_id, product_id, price_id, list_price_mxn, charged_mxn, status)
+    values (pg_temp.h(k), pg_temp.h('s3'), pg_temp.h(prod), pg_temp.h(price), amount, amount, 'pending');
+end $$;
+
+-- mark_order_paid. Pendiente a pagada, repetible, y da acceso después
+begin;
+select pg_temp.as_service();
+select pg_temp.expect(public.mark_order_paid(pg_temp.h('OP'), null, 'pi_test_f1b_op') = 'paid', 'H8. mark_order_paid no pagó la orden pendiente');
+select pg_temp.expect(
+  (select status = 'paid' and paid_at is not null and payment_intent_id = 'pi_test_f1b_op' from public.orders where id = pg_temp.h('OP')),
+  'H8. La orden pagada no quedó con su fecha y su cobro');
+select paid_at::text as h8_paid from public.orders where id = pg_temp.h('OP') \gset
+select pg_temp.expect(public.mark_order_paid(pg_temp.h('OP'), now() + interval '1 day', 'pi_otro') = 'already_paid'
+  and (select paid_at::text = :'h8_paid' and payment_intent_id = 'pi_test_f1b_op' from public.orders where id = pg_temp.h('OP')),
+  'H8. Repetir mark_order_paid cambió la orden');
+select pg_temp.expect((select state from public.grant_for_order(pg_temp.h('OP'))) = 'granted', 'H8. La orden pagada no dio acceso');
+select pg_temp.expect(pg_temp.st($q$select public.mark_order_paid('f1b70000-0000-0000-0000-0000000000ff')$q$) = '22023',
+  'H8. Se pagó una orden que no existe');
+-- Un motivo que no es reembolso ni contracargo quita el acceso sin tocar el estado de la orden
+select pg_temp.expect(public.revoke_for_order(pg_temp.h('OP'), 'admin') = 1
+  and (select status from public.orders where id = pg_temp.h('OP')) = 'paid',
+  'H8. Un motivo administrativo cambió el estado de la orden');
+reset role;
+rollback;
+
+-- Un reembolso o un contracargo que llega antes que el aviso de pago deja la orden sin poder pagarse
+begin;
+select pg_temp.new_pending('ORF', 'PL', 'PRL', 30);
+select pg_temp.new_pending('ORD', 'PBk', 'PRB', 60);
+select pg_temp.as_service();
+select pg_temp.expect(public.revoke_for_order(pg_temp.h('ORF'), 'refund') = 0, 'H8. revoke_for_order inventó un acceso');
+select pg_temp.expect(public.revoke_for_order(pg_temp.h('ORD'), 'chargeback') = 0, 'H8. revoke_for_order inventó un acceso');
+select pg_temp.expect(
+  (select status from public.orders where id = pg_temp.h('ORF')) = 'refunded'
+  and (select status from public.orders where id = pg_temp.h('ORD')) = 'disputed',
+  'H8. El reembolso o el contracargo no marcaron la orden');
+select pg_temp.expect(public.mark_order_paid(pg_temp.h('ORF'), now(), 'pi_f1b_orf') = 'refunded'
+  and public.mark_order_paid(pg_temp.h('ORD'), now(), 'pi_f1b_ord') = 'disputed',
+  'H8. Una orden reembolsada o en disputa se pagó');
+select pg_temp.expect(
+  (select count(*) from public.orders where id in (pg_temp.h('ORF'), pg_temp.h('ORD')) and paid_at is null and payment_intent_id is null) = 2,
+  'H8. La orden reembolsada quedó con fecha de pago o cobro');
+select pg_temp.expect(pg_temp.st($q$select public.grant_for_order(pg_temp.h('ORF'))$q$) = '22023'
+  and pg_temp.st($q$select public.grant_for_order(pg_temp.h('ORD'))$q$) = '22023',
+  'H8. Una orden reembolsada antes de pagarse dio acceso');
+select pg_temp.expect(
+  (select count(*) from public.access_grants where order_id in (pg_temp.h('ORF'), pg_temp.h('ORD'))) = 0,
+  'H8. Nació un acceso de una orden reembolsada');
+reset role;
+rollback;
+
+-- Una ficha cerrada no se revive con un pago tardío
+begin;
+select pg_temp.new_pending('ORX', 'PA', 'PRA1', 100);
+select pg_temp.as_service();
+select pg_temp.expect(public.close_pending_order(pg_temp.h('ORX'), 'expired'), 'H8. No se cerró la ficha');
+select pg_temp.expect(public.mark_order_paid(pg_temp.h('ORX'), now(), 'pi_f1b_orx') = 'closed'
+  and (select status = 'expired' and paid_at is null and payment_intent_id is null from public.orders where id = pg_temp.h('ORX')),
+  'H8. Un pago tardío revivió la orden vencida');
+select pg_temp.expect(pg_temp.st($q$select public.grant_for_order(pg_temp.h('ORX'))$q$) = '22023',
+  'H8. Una orden vencida dio acceso');
+reset role;
+rollback;
+
+-- Transiciones. El disparador las rechaza para cualquiera, incluso el dueño de la base
+begin;
+select pg_temp.new_pending('ORX', 'PA', 'PRA1', 100);
+select pg_temp.new_pending('ORF', 'PL', 'PRL', 30);
+select pg_temp.new_pending('ORD', 'PBk', 'PRB', 60);
+update public.orders set status = 'expired' where id = pg_temp.h('ORX');
+update public.orders set status = 'refunded' where id = pg_temp.h('ORF');
+select pg_temp.expect(
+  pg_temp.st($q$update public.orders set status = 'paid', paid_at = now() where id = pg_temp.h('ORX')$q$) = '42501'
+  and pg_temp.st($q$update public.orders set status = 'paid', paid_at = now() where id = pg_temp.h('ORF')$q$) = '42501'
+  and pg_temp.st($q$update public.orders set status = 'pending' where id = pg_temp.h('ORX')$q$) = '42501'
+  and pg_temp.st($q$update public.orders set status = 'expired' where id = pg_temp.h('ORF')$q$) = '42501'
+  and pg_temp.st($q$update public.orders set status = 'paid', paid_at = now() where id = pg_temp.h('OC')$q$) = '42501',
+  'H8. Una transición prohibida pasó, o una orden pagada cambió su fecha de pago');
+select pg_temp.expect(
+  pg_temp.st($q$update public.orders set status = 'expired' where id = pg_temp.h('OA')$q$) = '42501'
+  and pg_temp.st($q$update public.orders set status = 'pending' where id = pg_temp.h('OA')$q$) = '42501'
+  and pg_temp.st($q$update public.orders set status = 'canceled' where id = pg_temp.h('OA')$q$) = '42501'
+  and pg_temp.st($q$update public.orders set status = 'failed' where id = pg_temp.h('OB')$q$) = '42501',
+  'H8. Una orden pagada regresó a un estado de antes del pago');
+-- paid_at se pone al pagar y no cambia
+select pg_temp.expect(
+  pg_temp.st($q$update public.orders set paid_at = now() - interval '400 days' where id = pg_temp.h('OA')$q$) = '42501'
+  and pg_temp.st($q$update public.orders set paid_at = null where id = pg_temp.h('OA')$q$) in ('42501', '23514')
+  and pg_temp.st($q$update public.orders set paid_at = now() where id = pg_temp.h('ORD')$q$) = '42501',
+  'H8. La fecha de pago cambió, o se puso a una orden que no se pagó');
+-- Lo que sí cabe, un hecho del dinero llega en cualquier estado
+select pg_temp.expect(
+  pg_temp.st($q$update public.orders set status = 'disputed' where id = pg_temp.h('OA')$q$) = 'ok'
+  and pg_temp.st($q$update public.orders set status = 'refunded' where id = pg_temp.h('ORD')$q$) = 'ok'
+  and pg_temp.st($q$update public.orders set status = 'refunded' where id = pg_temp.h('ORX')$q$) = 'ok',
+  'H8. Un reembolso o una disputa dejó de caber');
+rollback;
+
+-- Quién llama a mark_order_paid
+begin;
+select pg_temp.as_anon();
+select pg_temp.expect(pg_temp.st($q$select public.mark_order_paid(pg_temp.h('OP'))$q$) = '42501', 'H8. anon pagó una orden');
+select pg_temp.as_h('s2');
+select pg_temp.expect(pg_temp.st($q$select public.mark_order_paid(pg_temp.h('OP'))$q$) = '42501', 'H8. El alumno pagó su propia orden');
+select pg_temp.as_h('i1');
+select pg_temp.expect(pg_temp.st($q$select public.mark_order_paid(pg_temp.h('OP'))$q$) = '42501', 'H8. El instructor pagó una orden');
+select pg_temp.as_h('adm');
+select pg_temp.expect(pg_temp.st($q$select public.mark_order_paid(pg_temp.h('OP'))$q$) = '42501', 'H8. El admin pagó una orden directo');
+select pg_temp.as_service();
+select pg_temp.expect(pg_temp.st($q$select public.mark_order_paid(pg_temp.h('OP'))$q$) = 'ok', 'H8. La llave de servicio no pudo pagar la orden');
+reset role;
+rollback;
+
 -- ===================================================================== H4. Lo publicado no se retira ni se borra
 -- Instructor dueño
 begin;
@@ -489,6 +610,22 @@ select pg_temp.expect(
   pg_temp.rows_changed($q$update public.lessons set status = 'published' where id = pg_temp.h('LA2')$q$) = 1
   and pg_temp.st($q$update public.lessons set status = 'draft' where id = pg_temp.h('LA2')$q$) = '42501',
   'H4. Una clase recién publicada volvió a borrador');
+-- Cambiarlo de padre es otra forma de retirarlo. Lo que está en borrador sí se mueve
+select pg_temp.expect(
+  pg_temp.st($q$update public.lessons set block_id = pg_temp.h('BA3') where id = pg_temp.h('LA1')$q$) = '42501'
+  and pg_temp.st($q$update public.lessons set block_id = pg_temp.h('BA2') where id = pg_temp.h('LA1')$q$) = '42501',
+  'H4. El instructor movió una clase publicada a otro bloque');
+select pg_temp.expect(
+  pg_temp.st($q$update public.blocks set subject_id = pg_temp.h('SD') where id = pg_temp.h('BA1')$q$) = '42501',
+  'H4. El instructor movió un bloque publicado a una materia en borrador');
+select pg_temp.expect(
+  pg_temp.st($q$insert into public.lessons (block_id, title, status, position)
+    values (pg_temp.h('BA3'), 'F1B Clase movible', 'draft', 9)$q$) = 'ok'
+  and pg_temp.rows_changed($q$update public.lessons set block_id = pg_temp.h('BA2') where title = 'F1B Clase movible'$q$) = 1,
+  'H4. El instructor no pudo mover una clase en borrador');
+select pg_temp.expect(
+  (select count(*) from public.lessons where id = pg_temp.h('LA1') and block_id = pg_temp.h('BA1')) = 1,
+  'H4. La clase publicada cambió de bloque');
 -- Borrar
 select pg_temp.expect(pg_temp.st($q$delete from public.lessons where id = pg_temp.h('LA3')$q$) = '42501',
   'H4. El instructor borró una clase publicada');
@@ -500,14 +637,39 @@ select pg_temp.expect(
 select pg_temp.expect(
   pg_temp.rows_changed($q$delete from public.blocks where id = pg_temp.h('BA3')$q$) = 1,
   'H4. El instructor no pudo borrar su bloque en borrador');
--- Una materia en borrador se va con sus bloques y clases, aunque ellos estén marcados como publicados
+-- Una materia en borrador con algo publicado debajo no se borra, porque el cascade se lo llevaría
 select pg_temp.expect(
-  pg_temp.rows_changed($q$delete from public.subjects where id = pg_temp.h('SD')$q$) = 1,
-  'H4. El instructor no pudo borrar su materia en borrador con sus bloques y clases');
+  pg_temp.st($q$delete from public.subjects where id = pg_temp.h('SD')$q$) = '42501',
+  'H4. El instructor borró una materia en borrador con un bloque y una clase publicados');
+select pg_temp.expect(
+  pg_temp.st($q$insert into public.blocks (subject_id, slug, title, status) values (pg_temp.h('SA'), 'f1b-be2', 'F1B BE2', 'draft')$q$) = 'ok'
+  and pg_temp.st($q$insert into public.lessons (block_id, title, status, position)
+    values ((select id from public.blocks where slug = 'f1b-be2'), 'F1B Clase viva', 'draft', 1)$q$) = 'ok',
+  'H4. El instructor no pudo crear un bloque y una clase en borrador');
+select pg_temp.expect(
+  pg_temp.rows_changed($q$update public.lessons set status = 'published' where title = 'F1B Clase viva'$q$) = 1
+  and pg_temp.st($q$delete from public.blocks where slug = 'f1b-be2'$q$) = '42501',
+  'H4. El instructor borró un bloque en borrador con una clase publicada debajo');
 reset role;
 select pg_temp.expect(
-  not exists (select 1 from public.blocks where id = pg_temp.h('BD1'))
-  and not exists (select 1 from public.lessons where id = pg_temp.h('LD1')),
+  exists (select 1 from public.blocks where slug = 'f1b-be2') and exists (select 1 from public.lessons where title = 'F1B Clase viva'),
+  'H4. El bloque en borrador o su clase publicada se perdieron');
+select pg_temp.as_h('i1');
+-- Una materia en borrador con todo en borrador sí se va con sus bloques y clases
+select pg_temp.expect(
+  pg_temp.st($q$insert into public.subjects (slug, title, instructor_id, status) values ('f1b-se', 'F1B SE', pg_temp.h('i1'), 'draft')$q$) = 'ok'
+  and pg_temp.st($q$insert into public.blocks (subject_id, slug, title, status)
+    values ((select id from public.subjects where slug = 'f1b-se'), 'f1b-be', 'F1B BE', 'draft')$q$) = 'ok'
+  and pg_temp.st($q$insert into public.lessons (block_id, title, status, position)
+    values ((select id from public.blocks where slug = 'f1b-be'), 'F1B Clase vieja', 'draft', 1)$q$) = 'ok',
+  'H4. El instructor no pudo crear una materia en borrador completa');
+select pg_temp.expect(
+  pg_temp.rows_changed($q$delete from public.subjects where slug = 'f1b-se'$q$) = 1,
+  'H4. El instructor no pudo borrar su materia en borrador completa');
+reset role;
+select pg_temp.expect(
+  not exists (select 1 from public.blocks where slug = 'f1b-be')
+  and not exists (select 1 from public.lessons where title = 'F1B Clase vieja'),
   'H4. Los bloques y las clases de la materia en borrador no se fueron con ella');
 rollback;
 
@@ -518,7 +680,8 @@ select pg_temp.expect(
   pg_temp.rows_changed($q$update public.lessons set status = 'draft' where id = pg_temp.h('LA1')$q$) = 0
   and pg_temp.rows_changed($q$update public.lessons set status = 'hidden' where id = pg_temp.h('LA1')$q$) = 0
   and pg_temp.rows_changed($q$delete from public.lessons where id = pg_temp.h('LA3')$q$) = 0
-  and pg_temp.rows_changed($q$delete from public.blocks where id = pg_temp.h('BA2')$q$) = 0,
+  and pg_temp.rows_changed($q$delete from public.blocks where id = pg_temp.h('BA2')$q$) = 0
+  and pg_temp.rows_changed($q$update public.lessons set block_id = pg_temp.h('BB1') where id = pg_temp.h('LA1')$q$) = 0,
   'H4. El instructor ajeno tocó lo de otro');
 rollback;
 
@@ -543,13 +706,16 @@ select pg_temp.expect(
   and pg_temp.rows_changed($q$delete from public.blocks where id = pg_temp.h('BA2')$q$) = 1,
   'H4. El admin no pudo retirar o borrar lo publicado');
 select pg_temp.expect(
-  pg_temp.rows_changed($q$update public.subjects set status = 'draft' where id = pg_temp.h('SB')$q$) = 1,
-  'H4. El admin no pudo regresar una materia a borrador');
+  pg_temp.rows_changed($q$update public.subjects set status = 'draft' where id = pg_temp.h('SB')$q$) = 1
+  and pg_temp.rows_changed($q$update public.lessons set block_id = pg_temp.h('BB1') where id = pg_temp.h('LA1')$q$) = 1
+  and pg_temp.rows_changed($q$update public.blocks set subject_id = pg_temp.h('SB') where id = pg_temp.h('BA1')$q$) = 1,
+  'H4. El admin no pudo regresar una materia a borrador ni mover lo publicado');
 reset role;
 select pg_temp.as_service();
 select pg_temp.expect(
   pg_temp.rows_changed($q$update public.lessons set status = 'draft' where id = pg_temp.h('LA5')$q$) = 1
-  and pg_temp.rows_changed($q$delete from public.lessons where id = pg_temp.h('LA4')$q$) = 1,
+  and pg_temp.rows_changed($q$delete from public.lessons where id = pg_temp.h('LA4')$q$) = 1
+  and pg_temp.rows_changed($q$update public.lessons set block_id = pg_temp.h('BA2') where id = pg_temp.h('LB1')$q$) = 1,
   'H4. La llave de servicio no pudo retirar o borrar lo publicado');
 rollback;
 
@@ -726,11 +892,20 @@ select pg_temp.expect(
   and (select count(*) from public.current_product_prices where product_id = pg_temp.h('PA')) = 1,
   'H6. Los productos y precios públicos dejaron de leerse sin sesión');
 select pg_temp.as_h('s1');
-select pg_temp.expect(pg_temp.st('select instructor_id, legacy_key from public.subjects') = 'ok',
+select pg_temp.expect(pg_temp.st('select instructor_id from public.subjects') = 'ok'
+  and pg_temp.st('select id, slug, title, description, status, position from public.subjects') = 'ok',
   'H6. Un alumno con sesión dejó de leer las columnas de materias');
+select pg_temp.expect(pg_temp.st('select legacy_key from public.subjects') = '42501'
+  and pg_temp.st('select legacy_key from public.blocks') = '42501'
+  and pg_temp.st('select legacy_key from public.lessons') = '42501',
+  'H6. Un alumno con sesión leyó legacy_key');
 select pg_temp.as_h('i1');
-select pg_temp.expect(pg_temp.st('select * from public.lessons') = 'ok',
-  'H6. El instructor dejó de leer sus clases completas');
+select pg_temp.expect(pg_temp.st('select id, block_id, title, description, duration_seconds, position, is_free_sample, status from public.lessons') = 'ok'
+  and pg_temp.st('select id, title, instructor_id from public.subjects') = 'ok'
+  and pg_temp.st('select * from public.lesson_assets') = 'ok',
+  'H6. El instructor dejó de leer sus clases, materias o recursos');
+select pg_temp.expect(pg_temp.st('select legacy_key from public.lessons') = '42501',
+  'H6. El instructor leyó legacy_key por la API');
 rollback;
 
 -- ===================================================================== H7. lesson_assets lleva su fuente
