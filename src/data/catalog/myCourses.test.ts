@@ -1,0 +1,262 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  loadMyAccess,
+  loadMyCourseLessons,
+  loadMyOrders,
+  type MyOrder,
+  pendingOrders,
+} from './myCourses';
+
+const U = (n: number) => {
+  const d = n.toString(16);
+  return `${d.repeat(8)}-${d.repeat(4)}-4${d.repeat(3)}-8${d.repeat(3)}-${d.repeat(12)}`;
+};
+
+const cloudWith = (result: { data?: unknown; error?: unknown } | Error) => {
+  const rpc = vi.fn(() =>
+    result instanceof Error ? Promise.reject(result) : Promise.resolve(result),
+  );
+  return { cloud: { rpc } as unknown as SupabaseClient, rpc };
+};
+
+const lessonRow = (over: Record<string, unknown>) => ({
+  subject_id: U(1),
+  subject_slug: 'anatomia',
+  subject_title: 'Anatomía',
+  subject_position: 1,
+  block_id: U(2),
+  block_slug: 'torax',
+  block_title: 'Tórax',
+  block_position: 1,
+  lesson_id: U(3),
+  lesson_title: 'Mediastino',
+  lesson_description: '',
+  lesson_position: 1,
+  duration_seconds: 1000,
+  ends_at: '2027-06-01T00:00:00+00:00',
+  watched_seconds: 500,
+  watched_percent: 50,
+  ...over,
+});
+
+describe('loadMyAccess', () => {
+  it('llama a my_access y pasa a camelCase', async () => {
+    const { cloud, rpc } = cloudWith({
+      data: [
+        {
+          scope: 'subject',
+          subject_id: U(1),
+          block_id: null,
+          lesson_id: null,
+          title: 'Anatomía',
+          subject_title: 'Anatomía',
+          starts_at: '2027-01-01T00:00:00+00:00',
+          ends_at: '2027-06-01T00:00:00+00:00',
+          source: 'purchase',
+        },
+      ],
+      error: null,
+    });
+    const result = await loadMyAccess(cloud);
+    expect(rpc).toHaveBeenCalledWith('my_access');
+    expect(result).toEqual({
+      ok: true,
+      access: [
+        {
+          scope: 'subject',
+          subjectId: U(1),
+          blockId: null,
+          lessonId: null,
+          title: 'Anatomía',
+          subjectTitle: 'Anatomía',
+          startsAt: '2027-01-01T00:00:00+00:00',
+          endsAt: '2027-06-01T00:00:00+00:00',
+          source: 'purchase',
+        },
+      ],
+    });
+  });
+
+  it('sin accesos da una lista vacía', async () => {
+    expect(await loadMyAccess(cloudWith({ data: [], error: null }).cloud)).toEqual({
+      ok: true,
+      access: [],
+    });
+  });
+
+  it('distingue sin sesión, otro dispositivo y fallo', async () => {
+    expect(await loadMyAccess(cloudWith({ error: { code: '28000' } }).cloud)).toEqual({
+      ok: false,
+      reason: 'unauthorized',
+    });
+    expect(await loadMyAccess(cloudWith({ error: { code: '42501' } }).cloud)).toEqual({
+      ok: false,
+      reason: 'device',
+    });
+    expect(await loadMyAccess(cloudWith({ error: { code: 'XX000' } }).cloud)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+    expect(await loadMyAccess(cloudWith({ data: [{ scope: 'otro' }], error: null }).cloud)).toEqual(
+      { ok: false, reason: 'failed' },
+    );
+    expect(await loadMyAccess(cloudWith(new Error('red')).cloud)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+  });
+});
+
+describe('loadMyCourseLessons', () => {
+  it('agrupa en materia, bloque y clases respetando el orden', async () => {
+    const { cloud, rpc } = cloudWith({
+      data: [
+        lessonRow({}),
+        lessonRow({
+          lesson_id: U(4),
+          lesson_title: 'Faringe',
+          lesson_position: 2,
+          watched_seconds: 0,
+          watched_percent: null,
+        }),
+        lessonRow({
+          block_id: U(5),
+          block_slug: 'abdomen',
+          block_title: 'Abdomen',
+          block_position: 2,
+          lesson_id: U(6),
+          lesson_title: 'Hígado',
+          lesson_position: 1,
+          watched_percent: '12.5',
+        }),
+        lessonRow({
+          subject_id: U(7),
+          subject_slug: 'bioquimica',
+          subject_title: 'Bioquímica',
+          subject_position: 2,
+          block_id: U(8),
+          lesson_id: U(9),
+          lesson_title: 'Lípidos',
+        }),
+      ],
+      error: null,
+    });
+    const result = await loadMyCourseLessons(cloud);
+    expect(rpc).toHaveBeenCalledWith('my_course_lessons');
+    if (!result.ok) throw new Error('debía salir bien');
+    const { subjects } = result.courses;
+    expect(subjects.map((subject) => subject.slug)).toEqual(['anatomia', 'bioquimica']);
+    expect(subjects[0]?.blocks.map((block) => block.slug)).toEqual(['torax', 'abdomen']);
+    expect(subjects[0]?.blocks[0]?.lessons.map((lesson) => lesson.title)).toEqual([
+      'Mediastino',
+      'Faringe',
+    ]);
+    expect(subjects[0]?.blocks[0]?.lessons[0]).toEqual({
+      id: U(3),
+      title: 'Mediastino',
+      description: '',
+      position: 1,
+      durationSeconds: 1000,
+      endsAt: '2027-06-01T00:00:00+00:00',
+      watchedSeconds: 500,
+      watchedPercent: 50,
+    });
+    // Desconocido sigue siendo null y un decimal en texto pasa a número
+    expect(subjects[0]?.blocks[0]?.lessons[1]?.watchedPercent).toBeNull();
+    expect(subjects[0]?.blocks[1]?.lessons[0]?.watchedPercent).toBe(12.5);
+  });
+
+  it('sin clases da un árbol vacío', async () => {
+    expect(await loadMyCourseLessons(cloudWith({ data: [], error: null }).cloud)).toEqual({
+      ok: true,
+      courses: { subjects: [] },
+    });
+  });
+
+  it('distingue sin sesión, otro dispositivo y fallo', async () => {
+    expect(await loadMyCourseLessons(cloudWith({ error: { code: '28000' } }).cloud)).toEqual({
+      ok: false,
+      reason: 'unauthorized',
+    });
+    expect(await loadMyCourseLessons(cloudWith({ error: { code: '42501' } }).cloud)).toEqual({
+      ok: false,
+      reason: 'device',
+    });
+    expect(
+      await loadMyCourseLessons(
+        cloudWith({ data: [lessonRow({ ends_at: 'ayer' })], error: null }).cloud,
+      ),
+    ).toEqual({ ok: false, reason: 'failed' });
+    expect(await loadMyCourseLessons(cloudWith(new Error('red')).cloud)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+  });
+});
+
+const orderRow = (over: Record<string, unknown>) => ({
+  id: U(1),
+  product_id: U(2),
+  kind: 'subject',
+  title: 'Anatomía',
+  list_price_mxn: 1000,
+  credits_applied_mxn: 0,
+  charged_mxn: 1000,
+  method: 'oxxo',
+  status: 'pending',
+  created_at: '2027-02-01T10:00:00+00:00',
+  paid_at: null,
+  expires_at: '2027-02-04T10:00:00+00:00',
+  ...over,
+});
+
+describe('loadMyOrders y pendingOrders', () => {
+  it('lee las compras y deja ver las que siguen en espera', async () => {
+    const { cloud, rpc } = cloudWith({
+      data: [
+        orderRow({}),
+        orderRow({
+          id: U(3),
+          status: 'paid',
+          paid_at: '2027-02-01T11:00:00+00:00',
+          method: 'card',
+        }),
+        orderRow({ id: U(4), expires_at: '2027-02-01T09:00:00+00:00' }),
+        orderRow({ id: U(5), expires_at: null, method: null }),
+      ],
+      error: null,
+    });
+    const result = await loadMyOrders(cloud);
+    expect(rpc).toHaveBeenCalledWith('my_orders');
+    if (!result.ok) throw new Error('debía salir bien');
+    expect(result.orders).toHaveLength(4);
+    expect(result.orders[0]).toMatchObject({
+      id: U(1),
+      productId: U(2),
+      chargedMxn: 1000,
+      status: 'pending',
+      method: 'oxxo',
+    });
+    const pending: MyOrder[] = pendingOrders(result.orders, new Date('2027-02-02T00:00:00Z'));
+    expect(pending.map((order) => order.id)).toEqual([U(1), U(5)]);
+  });
+
+  it('distingue los errores y rechaza montos que no cuadran', async () => {
+    expect(await loadMyOrders(cloudWith({ error: { code: '28000' } }).cloud)).toEqual({
+      ok: false,
+      reason: 'unauthorized',
+    });
+    expect(await loadMyOrders(cloudWith({ error: { code: '42501' } }).cloud)).toEqual({
+      ok: false,
+      reason: 'device',
+    });
+    expect(
+      await loadMyOrders(cloudWith({ data: [orderRow({ charged_mxn: 1 })], error: null }).cloud),
+    ).toEqual({ ok: false, reason: 'failed' });
+    expect(await loadMyOrders(cloudWith(new Error('red')).cloud)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+  });
+});
