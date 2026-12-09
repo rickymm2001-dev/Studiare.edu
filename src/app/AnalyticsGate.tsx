@@ -84,7 +84,10 @@ export function AnalyticsGate({ retryMs = IDENTITY_RETRY_MS }: { retryMs?: numbe
   // El plan y el rol viajan en los eventos como rangos
   const planKind = planKindOf(subscription);
   useEffect(() => {
-    updateAnalytics({ context: { plan_kind: planKind, role } });
+    // El instructor viaja como alumno, que es como lo trata el resto de la app
+    updateAnalytics({
+      context: { plan_kind: planKind, role: role === 'instructor' ? 'student' : role },
+    });
   }, [planKind, role]);
 
   // El identificador y el aviso al servidor. Solo con la cuenta de la nube conectada y la base real. Cada corrida

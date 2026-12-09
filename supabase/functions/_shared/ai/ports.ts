@@ -45,7 +45,7 @@ export const LOG_CODE = /^[a-z0-9_]+(\.[a-z0-9_]+)*$/;
 // Quién llama (2.3)
 
 /** Igual que RoleSchema de src/data/schemas/common.ts. La función no importa de src */
-export const AI_ROLES = ['student', 'physician', 'admin', 'owner'] as const;
+export const AI_ROLES = ['student', 'instructor', 'physician', 'admin', 'owner'] as const;
 export type AiRole = (typeof AI_ROLES)[number];
 
 export interface AiCaller {
@@ -64,8 +64,12 @@ export type WhoAmIFailure = 'unauthenticated' | 'other_device' | 'unavailable';
 export type WhoAmIResult = { ok: true; caller: AiCaller } | { ok: false; failure: WhoAmIFailure };
 export type WhoAmI = (token: string) => Promise<WhoAmIResult>;
 
-/** Médicos, admins y dueño no tienen tope en dólares por persona y usan los motores cerrados */
-export const isStaff = (role: AiRole): boolean => role !== 'student';
+/**
+ * Médicos, admins y dueño no tienen tope en dólares por persona y usan los motores cerrados. El instructor
+ * cuenta como alumno, igual que en la base (is_team_role)
+ */
+export const isStaff = (role: AiRole): boolean =>
+  role === 'physician' || role === 'admin' || role === 'owner';
 
 // ---------------------------------------------------------------------------------------------
 // Libro del día v2 (2.4 y 2.5, RPC ai_admit_v2, ai_settle_v2 y ai_usage_summary_v2)

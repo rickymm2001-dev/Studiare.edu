@@ -77,6 +77,7 @@ const order = {
   provider: 'stripe',
   checkout_session_id: 'cs_test_1',
   payment_intent_id: null,
+  access_months: 12,
   created_at: at,
   updated_at: at,
   paid_at: null,
@@ -181,6 +182,15 @@ describe('órdenes', () => {
     expect(
       OrderRowSchema.safeParse({ ...order, credits_applied_mxn: 50, charged_mxn: 50 }).success,
     ).toBe(true);
+  });
+
+  it('los meses de acceso van de 1 a 36 y un plan no los lleva', () => {
+    expect(OrderRowSchema.safeParse({ ...order, access_months: null }).success).toBe(true);
+    expect(OrderRowSchema.safeParse({ ...order, access_months: 36 }).success).toBe(true);
+    expect(OrderRowSchema.safeParse({ ...order, access_months: 0 }).success).toBe(false);
+    expect(OrderRowSchema.safeParse({ ...order, access_months: 37 }).success).toBe(false);
+    const { access_months: _omitted, ...withoutMonths } = order;
+    expect(OrderRowSchema.safeParse(withoutMonths).success).toBe(false);
   });
 
   it('una orden pagada lleva su fecha', () => {

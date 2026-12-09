@@ -17,6 +17,7 @@ import { RadioCards } from '@/ui/components/radio-cards';
 
 const ROLE_ICONS: Record<Role, ReactNode> = {
   student: <GraduationCap />,
+  instructor: <GraduationCap />,
   physician: <Stethoscope />,
   admin: <ShieldCheck />,
   owner: <Crown />,

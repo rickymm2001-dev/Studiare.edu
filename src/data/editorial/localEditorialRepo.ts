@@ -96,7 +96,8 @@ export function createLocalEditorialRepo(
 
   /** Quien llama tiene que ser del equipo. El alumno no ve el banco */
   const requireTeam = () => {
-    if (viewer.role === 'student') throw new EditorialError('forbidden');
+    if (viewer.role === 'student' || viewer.role === 'instructor')
+      throw new EditorialError('forbidden');
   };
   /** Solo un médico escribe, etiqueta y decide. El admin y el dueño no editan contenido (1.7) */
   const requirePhysician = (): string => {

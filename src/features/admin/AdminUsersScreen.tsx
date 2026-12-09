@@ -147,7 +147,8 @@ function LocalUsers() {
   );
 }
 
-const rank = (role: AppRole) => ({ owner: 3, admin: 2, physician: 1, student: 0 })[role];
+const rank = (role: AppRole) =>
+  ({ owner: 3, admin: 2, physician: 1, instructor: 0, student: 0 })[role];
 
 function UserRow({
   user,

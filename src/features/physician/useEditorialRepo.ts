@@ -46,7 +46,8 @@ export function useEditorialKind(): EditorialKind {
   const database = usePreferences((state) => state.database);
   const status = useCloud((store) => store.state.status);
   if (override) return override.kind;
-  if (database !== 'real' || role === 'student' || !cloudConfigured()) return 'local';
+  if (database !== 'real' || role === 'student' || role === 'instructor' || !cloudConfigured())
+    return 'local';
   if (status === 'linked' && getCloud()) return 'cloud';
   return status === 'checking' ? 'checking' : 'unavailable';
 }

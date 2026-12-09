@@ -7,8 +7,10 @@ describe('puertos del núcleo', () => {
     expect([...AI_ROLES]).toEqual(RoleSchema.options);
   });
 
-  it('solo el alumno no es del equipo', () => {
+  it('solo médico, admin y dueño son del equipo, el instructor cuenta como alumno', () => {
     expect(AI_ROLES.filter((role) => isStaff(role))).toEqual(['physician', 'admin', 'owner']);
+    expect(isStaff('instructor')).toBe(false);
+    expect(isStaff('student')).toBe(false);
   });
 
   it('un código del registro no deja pasar texto libre', () => {

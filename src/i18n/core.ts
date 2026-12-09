@@ -261,9 +261,16 @@ export const t = {
     },
   },
   roles: {
-    names: { student: 'Alumno', physician: 'Médico', admin: 'Admin', owner: 'Dueño' },
+    names: {
+      student: 'Alumno',
+      instructor: 'Instructor',
+      physician: 'Médico',
+      admin: 'Admin',
+      owner: 'Dueño',
+    },
     descriptions: {
       student: 'Repaso, simuladores, progreso, tutor y Party.',
+      instructor: 'Lo mismo que el alumno. Su panel de cursos llega en otro bloque.',
       physician: 'Banco de preguntas, etiquetado, acuerdo, borradores de IA y reportes.',
       admin:
         'Usuarios, asignaciones, costos de IA, datos de demostración y configuración. También ve el panel médico.',
