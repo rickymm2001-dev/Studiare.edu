@@ -27,6 +27,7 @@ import type { ReadySession } from '../shared/RequireSession';
 import { TargetSpecialtyField } from '../shared/SignupFields';
 import { UnsavedChangesGuard } from '../shared/UnsavedChangesGuard';
 import { AccountDetailsFields } from './AccountDetailsFields';
+import { isPregradoBuild } from '@/config/audience';
 import { accountRows, detailsOf, examDateLabel, sameDetails, specialtyName } from './accountView';
 import { AvatarPicker } from './AvatarPicker';
 
@@ -134,7 +135,7 @@ export function AccountDataCard({
   const rows = [
     { label: t.onboarding.alias, value: user.alias },
     { label: t.account.email, value: account?.email ?? text.noEmail },
-    ...(hasAccountFields
+    ...(hasAccountFields && !isPregradoBuild()
       ? [
           {
             label: t.account.targetSpecialty,
@@ -142,7 +143,7 @@ export function AccountDataCard({
           },
         ]
       : []),
-    { label: text.examDate, value: examDateLabel(user) },
+    ...(isPregradoBuild() ? [] : [{ label: text.examDate, value: examDateLabel(user) }]),
     { label: t.settings.timeZone, value: user.timeZone },
     ...accountRows(detailsOf(account), { withSpecialty: !hasAccountFields }),
   ];

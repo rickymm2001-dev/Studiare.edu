@@ -14,7 +14,9 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
+import { isPregradoBuild } from '@/config/audience';
 import { ENARM_EXAM, examDateFor } from '@/config/exam';
+import { landingLaneText } from '@/i18n/lanes/landing';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
 import type { Challenge } from '@/data/schemas/activity';
@@ -67,12 +69,18 @@ const PILL_CLASS: Record<DayItemKind, string> = {
   exam: 'border-[1.5px] border-indicator bg-surface text-primary-ink',
   party: 'bg-sage text-fg',
 };
+/** En pregrado el calendario no tiene examen, plan por semanas, simuladores ni Party (G1, D-152) */
+const pregrado = isPregradoBuild();
 const LEGEND: { kind: DayItemKind; label: string }[] = [
   { kind: 'reviews', label: text.legendItems.reviews },
   { kind: 'done', label: text.legendItems.done },
   { kind: 'session', label: text.legendItems.sessions },
-  { kind: 'planSimulator', label: text.legendItems.plan },
-  { kind: 'party', label: text.legendItems.party },
+  ...(pregrado
+    ? []
+    : [
+        { kind: 'planSimulator' as const, label: text.legendItems.plan },
+        { kind: 'party' as const, label: text.legendItems.party },
+      ]),
 ];
 /** La raya de color a la izquierda de cada renglón del plan de hoy */
 const BAR_CLASS: Record<DayItemKind, string> = {
@@ -149,15 +157,15 @@ function Calendar({ session }: { session: ReadySession }) {
     );
   }, [api.repos, user.id]);
   // La fecha del ENARM es de la plataforma y la del perfil solo la sustituye en la demo (D-059)
-  const examDate = examDateFor(user);
-  const provisionalDate = !user.examDate && ENARM_EXAM.provisional;
+  const examDate = pregrado ? null : examDateFor(user);
+  const provisionalDate = !pregrado && !user.examDate && ENARM_EXAM.provisional;
   const weeks = useMemo(
-    () => studyWeeks({ today, examDate, branches: settings.branches }),
+    () => (examDate === null ? [] : studyWeeks({ today, examDate, branches: settings.branches })),
     [today, examDate, settings.branches],
   );
   const sessions = useMemo(() => sessionsByDay(events ?? []), [events]);
   const challengeDays = useMemo(
-    () => challengesByDay(challenges ?? [], user.timeZone),
+    () => challengesByDay(pregrado ? [] : (challenges ?? []), user.timeZone),
     [challenges, user.timeZone],
   );
 
@@ -175,7 +183,7 @@ function Calendar({ session }: { session: ReadySession }) {
           kicker={t.screens.calendar.title}
           title={text.heroTitle}
           documentTitle={t.screens.calendar.title}
-          description={text.heroLead}
+          description={pregrado ? landingLaneText.calendar.heroLead : text.heroLead}
         />
         <LoadingState />
       </>
@@ -272,12 +280,13 @@ function Calendar({ session }: { session: ReadySession }) {
     if (week?.simulatorSunday === selected && week.simulatorNumber !== null) {
       lines.push(text.detailSimulator(week.simulatorNumber, simulatorTotal));
     }
-    if (examDate === selected) lines.push(text.detailExam);
+    if (examDate !== null && examDate === selected) lines.push(text.detailExam);
     return lines;
   })();
   const start = startTarget(selected, today, selectedItems);
 
   const exportPlan = () => {
+    if (examDate === null) return;
     const ics = icsOf(
       planEvents(weeks, examDate, {
         week: (branch) => text.plan.eventWeek(branchName(branch)),
@@ -297,8 +306,9 @@ function Calendar({ session }: { session: ReadySession }) {
   };
 
   const shown = showAllWeeks ? weeks : weeks.slice(0, WEEKS_SHOWN);
-  const daysLeft = daysBetween(today, examDate);
-  const lead = daysLeft >= 0 ? `${text.heroLead} ${text.heroCountdown(daysLeft)}` : text.heroLead;
+  const daysLeft = examDate === null ? -1 : daysBetween(today, examDate);
+  const heroLead = pregrado ? landingLaneText.calendar.heroLead : text.heroLead;
+  const lead = daysLeft >= 0 ? `${heroLead} ${text.heroCountdown(daysLeft)}` : heroLead;
 
   return (
     <>
@@ -308,12 +318,14 @@ function Calendar({ session }: { session: ReadySession }) {
         documentTitle={t.screens.calendar.title}
         description={lead}
         actions={
-          <Button asChild>
-            <Link to={screenPath('simulatorSetup')}>
-              <Plus aria-hidden />
-              {text.newSession}
-            </Link>
-          </Button>
+          pregrado ? undefined : (
+            <Button asChild>
+              <Link to={screenPath('simulatorSetup')}>
+                <Plus aria-hidden />
+                {text.newSession}
+              </Link>
+            </Button>
+          )
         }
       />
       {daysLeft >= 0 && provisionalDate ? (
@@ -617,92 +629,94 @@ function Calendar({ session }: { session: ReadySession }) {
         </aside>
       </div>
 
-      {/* Lo que el Calendario ya hacía. El plan por semanas con el orden de ramas, el .ics y los consejos */}
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Card aria-labelledby="plan-semanas">
-          <CardHeader className="mb-3">
-            <CardTitle id="plan-semanas" className="group-title">
-              {text.plan.title}
-            </CardTitle>
-            <CardDescription>{text.plan.hint}</CardDescription>
-          </CardHeader>
-          <div className="mb-3">
-            <BranchOrder session={session} branches={topicTaxonomy.branches} />
-          </div>
-          {weeks.length === 0 ? (
-            <p className="text-sm text-fg-muted">{text.plan.empty}</p>
-          ) : (
-            <div className="flex flex-col gap-3">
-              <ol className="flex flex-col divide-y divide-line">
-                {shown.map((week) => (
-                  <li key={week.start} className="flex flex-col gap-0.5 py-2 first:pt-0">
-                    <span className="text-sm font-medium">
-                      {week.examWeek
-                        ? `${shortDay(week.start)} al ${shortDay(week.end)}. ${text.plan.exam}`
-                        : text.plan.week(
-                            shortDay(week.start),
-                            shortDay(week.end),
-                            week.branch ? branchName(week.branch) : '',
-                          )}
-                    </span>
-                    {week.simulatorNumber !== null ? (
-                      <span className="text-sm text-fg-muted">
-                        {text.plan.simulator(week.simulatorNumber, simulatorTotal)}
-                        {week.simulatorSunday ? `. ${longDay(week.simulatorSunday)}` : ''}
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
-              {simulatorTotal > 0 && fullExamOpen === false ? (
-                <p className="text-sm text-fg-muted">
-                  {text.plan.simulatorPaid}{' '}
-                  <Link
-                    to={screenPath('subscription')}
-                    className="font-medium text-primary-ink underline underline-offset-2"
-                  >
-                    {t.billing.featureSeePlans}
-                  </Link>
-                </p>
-              ) : null}
-              {weeks.length > WEEKS_SHOWN ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="self-start"
-                  aria-pressed={showAllWeeks}
-                  onClick={() => {
-                    setShowAllWeeks(!showAllWeeks);
-                  }}
-                >
-                  {showAllWeeks ? text.plan.showLess : text.plan.showAll(weeks.length)}
-                </Button>
-              ) : null}
-              <div className="flex flex-col gap-1 border-t border-line pt-3">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="self-start"
-                  onClick={exportPlan}
-                >
-                  <Download aria-hidden />
-                  {text.plan.export}
-                </Button>
-                <p className="text-sm text-fg-muted">{text.plan.exportHint}</p>
-              </div>
+      {/* Lo que el Calendario ya hacía. El plan por semanas con el orden de ramas, el .ics y los consejos. Es del ENARM */}
+      {pregrado ? null : (
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <Card aria-labelledby="plan-semanas">
+            <CardHeader className="mb-3">
+              <CardTitle id="plan-semanas" className="group-title">
+                {text.plan.title}
+              </CardTitle>
+              <CardDescription>{text.plan.hint}</CardDescription>
+            </CardHeader>
+            <div className="mb-3">
+              <BranchOrder session={session} branches={topicTaxonomy.branches} />
             </div>
-          )}
-        </Card>
+            {weeks.length === 0 ? (
+              <p className="text-sm text-fg-muted">{text.plan.empty}</p>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <ol className="flex flex-col divide-y divide-line">
+                  {shown.map((week) => (
+                    <li key={week.start} className="flex flex-col gap-0.5 py-2 first:pt-0">
+                      <span className="text-sm font-medium">
+                        {week.examWeek
+                          ? `${shortDay(week.start)} al ${shortDay(week.end)}. ${text.plan.exam}`
+                          : text.plan.week(
+                              shortDay(week.start),
+                              shortDay(week.end),
+                              week.branch ? branchName(week.branch) : '',
+                            )}
+                      </span>
+                      {week.simulatorNumber !== null ? (
+                        <span className="text-sm text-fg-muted">
+                          {text.plan.simulator(week.simulatorNumber, simulatorTotal)}
+                          {week.simulatorSunday ? `. ${longDay(week.simulatorSunday)}` : ''}
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ol>
+                {simulatorTotal > 0 && fullExamOpen === false ? (
+                  <p className="text-sm text-fg-muted">
+                    {text.plan.simulatorPaid}{' '}
+                    <Link
+                      to={screenPath('subscription')}
+                      className="font-medium text-primary-ink underline underline-offset-2"
+                    >
+                      {t.billing.featureSeePlans}
+                    </Link>
+                  </p>
+                ) : null}
+                {weeks.length > WEEKS_SHOWN ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="self-start"
+                    aria-pressed={showAllWeeks}
+                    onClick={() => {
+                      setShowAllWeeks(!showAllWeeks);
+                    }}
+                  >
+                    {showAllWeeks ? text.plan.showLess : text.plan.showAll(weeks.length)}
+                  </Button>
+                ) : null}
+                <div className="flex flex-col gap-1 border-t border-line pt-3">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="self-start"
+                    onClick={exportPlan}
+                  >
+                    <Download aria-hidden />
+                    {text.plan.export}
+                  </Button>
+                  <p className="text-sm text-fg-muted">{text.plan.exportHint}</p>
+                </div>
+              </div>
+            )}
+          </Card>
 
-        <Disclosure title={text.tips.title}>
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-            {text.tips.items.map((tip) => (
-              <li key={tip}>{tip}</li>
-            ))}
-          </ul>
-        </Disclosure>
-      </div>
+          <Disclosure title={text.tips.title}>
+            <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+              {text.tips.items.map((tip) => (
+                <li key={tip}>{tip}</li>
+              ))}
+            </ul>
+          </Disclosure>
+        </div>
+      )}
     </>
   );
 }

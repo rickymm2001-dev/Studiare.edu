@@ -45,6 +45,8 @@ import { buildSnapshot } from '../home/snapshot';
 import { RequireSession, type ReadySession } from '../shared/RequireSession';
 import { useBiasVocabulary } from '../shared/useBiasVocabulary';
 import { useUserEvents } from '../shared/useUserEvents';
+import { isPregradoBuild } from '@/config/audience';
+import { landingLaneText } from '@/i18n/lanes/landing';
 import { CognitiveCard } from './CognitiveCard';
 import { DifficultyCard } from './DifficultyCard';
 import { EnglishProgressCard } from './EnglishProgressCard';
@@ -107,7 +109,9 @@ function Progress({ session }: { session: ReadySession }) {
       kicker={t.progress.kicker}
       title={t.progress.title}
       documentTitle={t.screens.progress.title}
-      description={t.progress.description}
+      description={
+        isPregradoBuild() ? landingLaneText.progress.description : t.progress.description
+      }
     />
   );
   if (
@@ -193,6 +197,33 @@ function Progress({ session }: { session: ReadySession }) {
   // El botón a los resultados solo cuando hay un examen terminado que abrir
   const storedExam = loadExamState(user.id);
   const examResultsAvailable = storedExam !== null && isFinished(storedExam);
+
+  // En pregrado Progreso muestra tarjetas, minutos y la carga de repaso que viene. Las ramas, los sesgos,
+  // las sesiones de simulador y el puntaje oficial son del ENARM y se esconden (G1, D-152)
+  if (isPregradoBuild()) {
+    return (
+      <>
+        {header}
+        <StatPanel label={t.progress.statsLabel}>
+          <StatCell
+            phoneIcon={false}
+            icon={<BookOpenCheck />}
+            label={t.progress.statShort.cards}
+            srLabel={t.progress.statRest.cards}
+            value={totals.cards.toLocaleString('es-MX')}
+          />
+          <StatCell
+            phoneIcon={false}
+            icon={<Clock />}
+            label={t.progress.statShort.minutes}
+            srLabel={t.progress.statRest.minutes}
+            value={totals.minutes.toLocaleString('es-MX')}
+          />
+        </StatPanel>
+        <FutureLoadSection session={session} events={events} content={content} />
+      </>
+    );
+  }
 
   return (
     <>

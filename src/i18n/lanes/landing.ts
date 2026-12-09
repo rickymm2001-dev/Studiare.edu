@@ -117,4 +117,21 @@ export const landingLaneText = {
       account: 'Tu cuenta',
     },
   },
+  /** Inicio del alumno en pregrado, sin simuladores ni preguntas del ENARM */
+  home: {
+    lead: (due: number) =>
+      due === 0
+        ? 'Hoy no tienes repasos pendientes. Puedes aprender tarjetas nuevas o avanzar con tus clases.'
+        : due === 1
+          ? 'Hoy toca 1 repaso. Vamos con calma.'
+          : `Hoy toca ${due.toLocaleString('es-MX')} repasos. Vamos con calma.`,
+  },
+  /** Calendario del alumno en pregrado, sin examen, plan por semanas ni simuladores */
+  calendar: {
+    heroLead: 'Los repasos que ya están programados y lo que has estudiado, día por día.',
+  },
+  /** Progreso del alumno en pregrado */
+  progress: {
+    description: 'Cuántas tarjetas repasas, cuánto estudias y la carga de repaso que viene.',
+  },
 } as const;

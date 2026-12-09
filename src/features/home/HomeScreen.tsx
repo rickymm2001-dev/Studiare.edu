@@ -57,6 +57,8 @@ import { RingChart, type Ring } from '@/ui/charts/ring-chart';
 import { Sparkline } from '@/ui/charts/sparkline';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
+import { isPregradoBuild } from '@/config/audience';
+import { landingLaneText } from '@/i18n/lanes/landing';
 import { Card } from '@/ui/components/card';
 import { IndicatorCard, type IndicatorTone } from '@/ui/components/indicator-card';
 import { SkeletonRows } from '@/ui/components/skeleton';
@@ -84,6 +86,8 @@ import { BiasPatternWidget, WeakTopicsWidget } from './widgets/AnalysisWidgets';
 import { HeatmapWidget } from './widgets/HeatmapWidget';
 
 const text = t.home;
+/** La construcción de pregrado esconde lo del ENARM en Inicio (G1, D-152) */
+const pregrado = isPregradoBuild();
 const NO_SETTINGS = {} as const;
 /** Tres temas y no cinco, para que la columna de Tus simuladores no deje huecos en la de Tus repasos (V4-B1). Ver todos los temas lleva al resto */
 const HOME_WEAK_TOPICS = { count: 3 };
@@ -200,7 +204,11 @@ function Dashboard({ session }: { session: ReadySession }) {
       <ScreenHeader
         title={text.welcome(user.alias, account?.sex ?? null)}
         documentTitle={t.screens.home.title}
-        description={text.lead(snapshot.dueCards, questionsTarget)}
+        description={
+          pregrado
+            ? landingLaneText.home.lead(snapshot.dueCards)
+            : text.lead(snapshot.dueCards, questionsTarget)
+        }
         actions={
           <>
             <DatePill today={snapshot.today} />
@@ -219,61 +227,71 @@ function Dashboard({ session }: { session: ReadySession }) {
       {/* Doce columnas desde lg, como el canvas. En el teléfono todo va en una columna, en el orden
           del artboard del teléfono, que es el mismo de arriba abajo */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Group title={text.reviewsTitle} className="lg:col-span-5">
+        <Group title={text.reviewsTitle} className={pregrado ? 'lg:col-span-12' : 'lg:col-span-5'}>
           <CardsStatusCard status={snapshot.cardStatus} />
           <div className="grid grow grid-cols-1 gap-5 sm:grid-cols-2">
-            <DailyGoalCard snapshot={snapshot} plan={plan} questionsCap={questionsCap} />
+            <DailyGoalCard
+              snapshot={snapshot}
+              plan={pregrado ? plan.filter((row) => row.key !== 'questions') : plan}
+              questionsCap={pregrado ? null : questionsCap}
+            />
             <ReviewLoadCard load={load} />
           </div>
         </Group>
 
-        <Group title={text.simulatorsTitle} className="lg:col-span-4">
-          <PulseCard pulse={figures.pulse} />
-          <AnalysisCard tone="panel" title={t.vocabulary[vocabulary].homeTitle}>
-            <BiasPatternWidget session={session} events={events} settings={NO_SETTINGS} />
-          </AnalysisCard>
-          <AnalysisCard title={text.topicsTitle}>
-            <WeakTopicsWidget session={session} events={events} settings={HOME_WEAK_TOPICS} />
-            <Button asChild variant="link" size="sm" className="mt-2 self-start px-0">
-              <Link to={screenPath('simulatorSetup')}>{text.simulateTopics}</Link>
-            </Button>
-          </AnalysisCard>
-        </Group>
+        {/* En pregrado no hay simuladores, ni Party, ni plan de suscripción, ni ramas del ENARM (G1). Su
+            lugar queda para Mis cursos y los cuestionarios de los bloques de tienda y de contenido */}
+        {pregrado ? null : (
+          <>
+            <Group title={text.simulatorsTitle} className="lg:col-span-4">
+              <PulseCard pulse={figures.pulse} />
+              <AnalysisCard tone="panel" title={t.vocabulary[vocabulary].homeTitle}>
+                <BiasPatternWidget session={session} events={events} settings={NO_SETTINGS} />
+              </AnalysisCard>
+              <AnalysisCard title={text.topicsTitle}>
+                <WeakTopicsWidget session={session} events={events} settings={HOME_WEAK_TOPICS} />
+                <Button asChild variant="link" size="sm" className="mt-2 self-start px-0">
+                  <Link to={screenPath('simulatorSetup')}>{text.simulateTopics}</Link>
+                </Button>
+              </AnalysisCard>
+            </Group>
 
-        {/* En modo enfoque solo queda el plan */}
-        <aside
-          aria-label={text.asideLabel}
-          className="grid grid-cols-1 gap-5 md:grid-cols-3 lg:col-span-3 lg:grid-cols-1 lg:content-start"
-        >
-          <PlanCard userId={user.id} />
-          {focus ? null : (
-            <>
-              <MissionsCard session={session} />
-              <SideCard tone="sage" title={t.widgets.names.party_challenge}>
-                <PartyWidget session={session} snapshot={snapshot} events={events} />
-              </SideCard>
-            </>
-          )}
-        </aside>
+            {/* En modo enfoque solo queda el plan */}
+            <aside
+              aria-label={text.asideLabel}
+              className="grid grid-cols-1 gap-5 md:grid-cols-3 lg:col-span-3 lg:grid-cols-1 lg:content-start"
+            >
+              <PlanCard userId={user.id} />
+              {focus ? null : (
+                <>
+                  <MissionsCard session={session} />
+                  <SideCard tone="sage" title={t.widgets.names.party_challenge}>
+                    <PartyWidget session={session} snapshot={snapshot} events={events} />
+                  </SideCard>
+                </>
+              )}
+            </aside>
 
-        <KeyIndicators
-          figures={figures}
-          desiredRetention={settings.desiredRetention}
-          fatigue={analysis === undefined ? undefined : (fatigue ?? null)}
-        />
+            <KeyIndicators
+              figures={figures}
+              desiredRetention={settings.desiredRetention}
+              fatigue={analysis === undefined ? undefined : (fatigue ?? null)}
+            />
 
-        {/* Las dos tarjetas de abajo van bajo un título que solo oye el lector de pantalla, para que
+            {/* Las dos tarjetas de abajo van bajo un título que solo oye el lector de pantalla, para que
             sus h3 sigan el orden de los demás grupos */}
-        <section
-          aria-labelledby="home-cards-and-questions"
-          className="grid grid-cols-1 gap-5 lg:col-span-12 lg:grid-cols-12"
-        >
-          <h2 id="home-cards-and-questions" className="sr-only">
-            {text.branches.title}, {text.questions.title}
-          </h2>
-          <BranchCard groups={groups} className="lg:col-span-5" />
-          <QuestionsCard week={figures.week} className="lg:col-span-7" />
-        </section>
+            <section
+              aria-labelledby="home-cards-and-questions"
+              className="grid grid-cols-1 gap-5 lg:col-span-12 lg:grid-cols-12"
+            >
+              <h2 id="home-cards-and-questions" className="sr-only">
+                {text.branches.title}, {text.questions.title}
+              </h2>
+              <BranchCard groups={groups} className="lg:col-span-5" />
+              <QuestionsCard week={figures.week} className="lg:col-span-7" />
+            </section>
+          </>
+        )}
 
         <HeatmapCard
           snapshot={snapshot}

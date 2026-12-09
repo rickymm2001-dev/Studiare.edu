@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applySiteMetadata } from '../../scripts/site-files.ts';
 import { isPregradoBuild } from '@/config/audience';
 import { DataProvider } from '@/data/DataProvider';
+import { changePlan } from '@/data/usecases/subscription';
 import { DEFAULT_PREFERENCES, usePreferences } from './preferences';
 import { routes } from './router';
 import { renderApp, resetApp, type RenderedApp } from './testing/renderApp';
@@ -34,6 +35,17 @@ const STUDENT_PATHS = [
   '/suscripcion',
   '/encuesta',
   '/rol',
+] as const;
+
+/** Las que cambian con un plan de pago */
+const PAID_PATHS = [
+  '/',
+  '/apuntes',
+  '/mazos',
+  '/repasar',
+  '/progreso',
+  '/calendario',
+  '/configuracion',
 ] as const;
 
 /** Pantallas públicas sin sesión, además de la portada */
@@ -123,6 +135,19 @@ describe.runIf(isPregradoBuild())('pregrado no habla del ENARM en lo visible (G1
   for (const path of STUDENT_PATHS) {
     it(`${path} con sesión`, async () => {
       app = await renderApp(path);
+      await settled();
+      expect(hitsIn(visibleText()).join(' | ')).toBe('');
+    }, 60_000);
+  }
+
+  // Con un plan de pago se abren las herramientas que Gratis esconde, como Apuntes completo
+  for (const path of PAID_PATHS) {
+    it(`${path} con sesión y un plan de pago`, async () => {
+      app = await renderApp(path, {
+        seed: async (api, user) => {
+          await changePlan(api, user, 'annual');
+        },
+      });
       await settled();
       expect(hitsIn(visibleText()).join(' | ')).toBe('');
     }, 60_000);
