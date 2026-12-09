@@ -62,6 +62,7 @@ import { buildSnapshot } from '../home/snapshot';
 import { CardHtml } from '../shared/CardHtml';
 import { ControversySignal } from '../shared/ControversySignal';
 import { FeatureGate } from '../shared/FeatureGate';
+import { ToolsGate } from '../shared/ToolsGate';
 import { useActivePlan, usePlanText } from '../shared/useActivePlan';
 import { RequireSession, type ReadySession } from '../shared/RequireSession';
 import { useUserEvents } from '../shared/useUserEvents';
@@ -126,7 +127,21 @@ function clock(): number {
 export function ReviewScreen() {
   return (
     <RequireSession screen="review">
-      {(session) => <ReviewLoader session={session} />}
+      {(session) => (
+        // Solo en pregrado: sin un curso activo Repasar se ve con candado (C2). En ENARM deja pasar
+        <ToolsGate
+          userId={session.user.id}
+          tool="repasar"
+          header={
+            <ScreenHeader
+              title={t.screens.review.title}
+              description={t.screens.review.description}
+            />
+          }
+        >
+          <ReviewLoader session={session} />
+        </ToolsGate>
+      )}
     </RequireSession>
   );
 }

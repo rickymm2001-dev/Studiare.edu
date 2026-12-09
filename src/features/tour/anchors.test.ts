@@ -1,6 +1,7 @@
 // De la ruta a las anclas del recorrido (B15, 4.3 y 7.5 del plan de B15)
 import { describe, expect, it } from 'vitest';
-import { NAV_BY_ROLE, topBarItems } from '@/app/navigation';
+import { topBarItems } from '@/app/navigation';
+import { enarmNav } from '@/app/testing/enarmNav';
 import { SCREEN_KEYS, SCREENS } from '@/app/screens';
 import { NAV_MORE_ANCHOR, NAV_TOP_MORE_ANCHOR, navAnchorOfPath, screenKeyOfPath } from './anchors';
 import { STEP_SPECS } from './tourMachine';
@@ -26,7 +27,7 @@ describe('anclas del recorrido', () => {
   });
 
   it('todo lo que señala un paso existe en el menú del alumno, en la barra en línea o en Más', () => {
-    const nav = NAV_BY_ROLE.student;
+    const nav = enarmNav('student');
     const inRail = new Set([
       NAV_TOP_MORE_ANCHOR,
       ...topBarItems(nav).map((item) => navAnchorOfPath(item.path)),

@@ -9,7 +9,7 @@ import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BottomNav } from '@/app/layout/BottomNav';
 import { TopNav } from '@/app/layout/TopNav';
-import { NAV_BY_ROLE } from '@/app/navigation';
+import { enarmNav } from '@/app/testing/enarmNav';
 import { usePreferences } from '@/app/preferences';
 import { SCREENS } from '@/app/screens';
 import { writeStoredFlags } from '@/config/featureFlags';
@@ -123,8 +123,8 @@ function renderApp({ path = '/', userId = USER }: { path?: string; userId?: stri
           <>
             <Where />
             <FakeScreen />
-            <TopNav nav={NAV_BY_ROLE.student} />
-            <BottomNav nav={NAV_BY_ROLE.student} />
+            <TopNav nav={enarmNav('student')} />
+            <BottomNav nav={enarmNav('student')} />
             <TourLauncher userId={userId} />
           </>
         ),

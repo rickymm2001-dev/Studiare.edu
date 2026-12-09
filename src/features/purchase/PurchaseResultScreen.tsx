@@ -10,6 +10,7 @@ import {
 } from '@/data/commerce/courseCheckout';
 import { getCloud } from '@/data/cloud/client';
 import { t } from '@/i18n/es-MX';
+import { contentLaneText } from '@/i18n/lanes/content';
 import { Button } from '@/ui/components/button';
 import { longDate } from '@/features/billing/planState';
 
@@ -172,12 +173,12 @@ export function PurchaseResultView({
       ) : null}
       {action === 'courses' ? (
         <Button asChild>
-          <Link to="/">{text.goToCourses}</Link>
+          <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
         </Button>
       ) : null}
       {action === 'again' ? (
         <Button asChild>
-          <Link to="/">{text.tryAgain}</Link>
+          <Link to={contentLaneText.paths.store}>{text.tryAgain}</Link>
         </Button>
       ) : null}
     </section>

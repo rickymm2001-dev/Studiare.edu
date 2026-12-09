@@ -179,6 +179,13 @@ export const FEATURE_FLAGS = {
     defaults: { development: true, demo: true, production: true },
     audience: 'enarm',
   },
+  // Tienda y Mis cursos en el menú (C2). Solo existen en la construcción de pregrado. En la del ENARM el menú
+  // queda exactamente como estaba
+  courseArea: {
+    description: 'Tienda y Mis cursos en el menú del alumno, solo de la construcción de pregrado (C2)',
+    defaults: { development: true, demo: true, production: true },
+    audience: 'pregrado',
+  },
 } as const satisfies Record<string, FlagDef>;
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;

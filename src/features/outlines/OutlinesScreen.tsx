@@ -21,7 +21,7 @@ import { useLiveData } from '@/data/hooks';
 import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
 import { EmptyState, LoadingState } from '@/ui/states/states';
-import { FeatureGate } from '../shared/FeatureGate';
+import { ToolsGate } from '../shared/ToolsGate';
 import { StudyMethodsCard } from '../shared/StudyMethodsCard';
 import { RequireSession, type ReadySession } from '../shared/RequireSession';
 import { OutlinePage } from './OutlinePage';
@@ -37,9 +37,14 @@ export function OutlinesScreen() {
             title={t.screens.outlines.title}
             description={t.screens.outlines.description}
           />
-          <FeatureGate userId={session.user.id} feature="outlines" locked={<OutlinesLocked />}>
+          {/* En ENARM sigue el plan de siempre. En pregrado abre con un curso activo (C2, useToolsAccess) */}
+          <ToolsGate
+            userId={session.user.id}
+            tool="apuntes"
+            plan={{ feature: 'outlines', locked: <OutlinesLocked /> }}
+          >
             <Outlines session={session} />
-          </FeatureGate>
+          </ToolsGate>
         </>
       )}
     </RequireSession>

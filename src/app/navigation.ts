@@ -20,6 +20,7 @@ import {
   NotebookPen,
   PartyPopper,
   Receipt,
+  Store,
   RefreshCw,
   Scale,
   Settings,
@@ -30,7 +31,10 @@ import {
 import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
 import type { Role } from '@/data/schemas/common';
 import { t } from '@/i18n/core';
+import { contentLaneText } from '@/i18n/lanes/content';
 import { screenPath } from './screens';
+
+const courseNav = contentLaneText.nav;
 
 export interface NavItem {
   path: string;
@@ -86,6 +90,14 @@ const bank: NavItem = {
 
 const studentMain: readonly MainNavItem[] = [
   { path: screenPath('home'), label: t.navItems.home, icon: House, end: true, bar: true },
+  // Mis cursos va en la barra del teléfono y Tienda en Más (C2). Solo en pregrado
+  {
+    path: contentLaneText.paths.myCourses,
+    label: courseNav.myCourses,
+    icon: GraduationCap,
+    bar: true,
+    flag: 'courseArea',
+  },
   // Repasar y Mazos son una sola sección con pestañas (D-087). Apuntes ya tiene su lugar en el menú
   // (comentario 12), así que Repasar no queda activa en /apuntes
   {
@@ -112,6 +124,13 @@ const studentMain: readonly MainNavItem[] = [
     flag: 'enarmArea',
   },
   { path: screenPath('party'), label: t.navItems.party, icon: PartyPopper, flag: 'enarmArea' },
+  // Al final, para que en computadora caiga en Más y no empuje a Calendario fuera de la barra
+  {
+    path: contentLaneText.paths.store,
+    label: courseNav.store,
+    icon: Store,
+    flag: 'courseArea',
+  },
 ];
 
 const adminGroup: NavGroup = {

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { Role } from '@/data/schemas/common';
 import { UnsavedChangesGuard } from '@/features/shared/UnsavedChangesGuard';
 import { t } from '@/i18n/es-MX';
-import { NAV_BY_ROLE } from '../navigation';
+import { enarmNav } from '../testing/enarmNav';
 import { SCREENS } from '../screens';
 import { BottomNav } from './BottomNav';
 import { TopNav, TOP_NAV_ID } from './TopNav';
@@ -20,7 +20,7 @@ function Where() {
 }
 
 function renderTop(role: Role, path: string) {
-  const router = createMemoryRouter([{ path: '*', element: <TopNav nav={NAV_BY_ROLE[role]} /> }], {
+  const router = createMemoryRouter([{ path: '*', element: <TopNav nav={enarmNav(role)} /> }], {
     initialEntries: [path],
   });
   render(<RouterProvider router={router} />);
@@ -35,7 +35,7 @@ function renderNav(role: Role, path: string) {
         element: (
           <>
             <Where />
-            <BottomNav nav={NAV_BY_ROLE[role]} />
+            <BottomNav nav={enarmNav(role)} />
           </>
         ),
       },
@@ -305,7 +305,7 @@ describe('barra del teléfono', () => {
               <Where />
               {/* Como Editar perfil con cambios sin guardar */}
               <UnsavedChangesGuard dirty />
-              <BottomNav nav={NAV_BY_ROLE.student} />
+              <BottomNav nav={enarmNav('student')} />
             </>
           ),
         },
@@ -347,7 +347,7 @@ describe('barra del teléfono', () => {
   it('la hoja se cierra si la pantalla cambia por otro camino, como el botón de atrás', async () => {
     const user = userEvent.setup();
     const router = createMemoryRouter(
-      [{ path: '*', element: <BottomNav nav={NAV_BY_ROLE.student} /> }],
+      [{ path: '*', element: <BottomNav nav={enarmNav('student')} /> }],
       { initialEntries: [SCREENS.review.path, SCREENS.home.path], initialIndex: 1 },
     );
     render(<RouterProvider router={router} />);

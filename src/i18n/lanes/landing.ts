@@ -82,6 +82,7 @@ export const landingLaneText = {
         ['Bloque', 'Varias clases de una materia, agrupadas como las ve tu instructor.'],
         ['Materia completa', 'Todas las clases y cuestionarios de la materia.'],
       ],
+      subjectsLabel: 'Materias disponibles',
       placeholderBadge: 'Próximamente',
       placeholderTitle: 'El catálogo se abre pronto',
       placeholderText:

@@ -60,3 +60,4 @@ Registro de lo que se apartó de `npm run check` en el bloque F0 (D-152, 4.8 del
 | `features/party/PartyWidget.test.tsx` | Widget de Party en Inicio, que en pregrado no se muestra (archivo entero, apartado al integrar G1) |
 | `features/billing/SubscriptionScreen.portada.test.tsx` | Planes y prueba gratis en la portada del ENARM (extraído de src/features/billing/SubscriptionScreen.test.tsx) |
 | `features/legal/legalDocs.enarm.test.ts` | Textos legales del ENARM (aviso, términos, precios, Fundador y encuesta), apartados en G2. Leen la copia src/i18n/legalDocs.enarm.ts y docs/legal/enarm-en-pausa. La parte de mecanismo (fillLegal) sigue en src/features/legal/fillLegal.test.ts |
+| `features/shared/LockedPreview.apuntes.test.tsx` | Candado de Apuntes por plan Gratis y su medición paywall_viewed. En pregrado Apuntes abre con un curso activo (C2, ToolsGate), así que esto es de la construcción ENARM (archivo entero, apartado al integrar C2) |

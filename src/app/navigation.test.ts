@@ -3,6 +3,8 @@
 // con lo demás (4.28). Plan, Logros y Perfil ya no están (comentarios 6, 13 y 14).
 import { Settings } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
+import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
+import type { Audience } from '@/config/audience';
 import { RoleSchema, type Role } from '@/data/schemas/common';
 import { t } from '@/i18n/es-MX';
 import {
@@ -17,6 +19,17 @@ import {
   type RoleNav,
 } from './navigation';
 import { SCREENS, screenPath } from './screens';
+import { contentLaneText } from '@/i18n/lanes/content';
+
+/** El menú tal como lo ve cada construcción. Desarrollo, para que Datos de demostración también cuente */
+const flagsFor =
+  (audience: Audience) =>
+  (flag: FeatureFlag): boolean =>
+    isFeatureEnabled(flag, { appEnv: 'development', stored: null, audience });
+const navFor = (role: Role, audience: Audience): RoleNav =>
+  navForRole(role, flagsFor(audience));
+/** La construcción del ENARM, que no debe cambiar con la tienda */
+const ENARM = (role: Role): RoleNav => navFor(role, 'enarm');
 
 const ROLES = RoleSchema.options;
 const labels = (items: readonly NavItem[]) => items.map((item) => item.label);
@@ -72,7 +85,7 @@ const PHYSICIAN_MAIN = [...PHYSICIAN_BAR, t.navItems.audit];
 
 describe('menú en computadora', () => {
   it('alumno. Arriba sus ocho secciones y abajo solo Configuración, con el engrane', () => {
-    const nav = NAV_BY_ROLE.student;
+    const nav = ENARM('student');
     expect(labels(nav.main)).toEqual(STUDENT_MAIN);
     expect(nav.groups).toEqual([]);
     expect(labels(nav.pinned)).toEqual([t.navItems.settings]);
@@ -83,7 +96,7 @@ describe('menú en computadora', () => {
   it.each(['admin', 'owner'] as const)(
     '%s. Lo del alumno, su grupo de administración y Configuración abajo',
     (role) => {
-      const nav = NAV_BY_ROLE[role];
+      const nav = ENARM(role);
       expect(labels(nav.main)).toEqual(STUDENT_MAIN);
       expect(nav.groups.map((group) => group.label)).toEqual([t.navItems.admin]);
       expect(labels(nav.groups[0]?.items ?? [])).toEqual(ADMIN_GROUP);
@@ -92,7 +105,7 @@ describe('menú en computadora', () => {
   );
 
   it('médico. Banco, Acuerdo, Borradores, Reportes y Auditoría de la IA, y Configuración abajo sin Perfil', () => {
-    const nav = NAV_BY_ROLE.physician;
+    const nav = ENARM('physician');
     expect(labels(nav.main)).toEqual(PHYSICIAN_MAIN);
     expect(nav.groups).toEqual([]);
     expect(labels(nav.pinned)).toEqual([t.navItems.settings]);
@@ -101,7 +114,7 @@ describe('menú en computadora', () => {
   it.each(ROLES)(
     '%s. Sin Plan, Logros ni Perfil, y solo Configuración lleva el engrane',
     (role) => {
-      const items = allItems(NAV_BY_ROLE[role]);
+      const items = allItems(ENARM(role));
       for (const gone of ['Plan', 'Logros', 'Perfil']) expect(labels(items)).not.toContain(gone);
       for (const path of ['/planificador', '/logros', '/perfil']) {
         expect(items.map((entry) => entry.path)).not.toContain(path);
@@ -113,7 +126,7 @@ describe('menú en computadora', () => {
   );
 
   it.each(ROLES)('%s. Cada entrada abre una pantalla registrada, sin repetir', (role) => {
-    const paths = allItems(NAV_BY_ROLE[role]).map((entry) => entry.path);
+    const paths = allItems(ENARM(role)).map((entry) => entry.path);
     const known = new Set(Object.values(SCREENS).map((screen) => screen.path));
     expect(paths.every((path) => known.has(path))).toBe(true);
     expect(new Set(paths).size).toBe(paths.length);
@@ -123,7 +136,7 @@ describe('menú en computadora', () => {
 
 describe('menú en el teléfono', () => {
   it('alumno. Inicio, Repasar, Simular y Progreso en la barra, y Más con Apuntes, Calendario, Tutor, Party y Configuración', () => {
-    const nav = NAV_BY_ROLE.student;
+    const nav = ENARM('student');
     expect(labels(phoneBarItems(nav))).toEqual(STUDENT_BAR);
     const more = moreSections(nav);
     expect(more.map((section) => labels(section.items))).toEqual([
@@ -136,7 +149,7 @@ describe('menú en el teléfono', () => {
   it.each(['admin', 'owner'] as const)(
     '%s. La misma barra y en Más su grupo de administración con nombre, antes de Configuración',
     (role) => {
-      const nav = NAV_BY_ROLE[role];
+      const nav = ENARM(role);
       expect(labels(phoneBarItems(nav))).toEqual(STUDENT_BAR);
       const more = moreSections(nav);
       expect(more.map((section) => section.label)).toEqual([
@@ -153,7 +166,7 @@ describe('menú en el teléfono', () => {
   );
 
   it('médico. Sus cuatro secciones en la barra y en Más la Auditoría de la IA y Configuración', () => {
-    const nav = NAV_BY_ROLE.physician;
+    const nav = ENARM('physician');
     expect(labels(phoneBarItems(nav))).toEqual(PHYSICIAN_BAR);
     expect(moreSections(nav).map((section) => labels(section.items))).toEqual([
       [t.navItems.audit],
@@ -162,11 +175,11 @@ describe('menú en el teléfono', () => {
   });
 
   it.each(ROLES)('%s. La barra cabe en cinco lugares contando Más', (role) => {
-    expect(phoneBarItems(NAV_BY_ROLE[role]).length + 1).toBeLessThanOrEqual(5);
+    expect(phoneBarItems(ENARM(role)).length + 1).toBeLessThanOrEqual(5);
   });
 
   it.each(ROLES)('%s. Lo que no va en la barra está en Más, una sola vez', (role) => {
-    const nav = NAV_BY_ROLE[role];
+    const nav = ENARM(role);
     const phone = [
       ...phoneBarItems(nav),
       ...moreSections(nav).flatMap((section) => section.items),
@@ -220,16 +233,16 @@ describe('sección activa', () => {
   });
 
   it('Más se marca cuando la pantalla abierta es una de las suyas', () => {
-    const student = NAV_BY_ROLE.student;
+    const student = ENARM('student');
     for (const key of ['outlines', 'tutor', 'party', 'settings'] as const) {
       expect(isMoreActive(student, screenPath(key)), key).toBe(true);
     }
     for (const key of ['home', 'review', 'decks', 'simulatorSetup', 'progress'] as const) {
       expect(isMoreActive(student, screenPath(key)), key).toBe(false);
     }
-    expect(isMoreActive(NAV_BY_ROLE.admin, screenPath('adminUsers'))).toBe(true);
-    expect(isMoreActive(NAV_BY_ROLE.physician, screenPath('settings'))).toBe(true);
-    expect(isMoreActive(NAV_BY_ROLE.physician, screenPath('questionBank'))).toBe(false);
+    expect(isMoreActive(ENARM('admin'), screenPath('adminUsers'))).toBe(true);
+    expect(isMoreActive(ENARM('physician'), screenPath('settings'))).toBe(true);
+    expect(isMoreActive(ENARM('physician'), screenPath('questionBank'))).toBe(false);
   });
 });
 
@@ -256,8 +269,61 @@ describe('banderas en el menú (5.4)', () => {
 
 describe('el instructor ve la app del alumno', () => {
   it('tiene el mismo menú y la misma pantalla de inicio que el alumno, sin áreas de equipo', () => {
-    expect(NAV_BY_ROLE.instructor).toEqual(NAV_BY_ROLE.student);
+    expect(ENARM('instructor')).toEqual(ENARM('student'));
     expect(HOME_BY_ROLE.instructor).toBe(HOME_BY_ROLE.student);
-    expect(NAV_BY_ROLE.instructor.groups).toEqual([]);
+    expect(ENARM('instructor').groups).toEqual([]);
+  });
+});
+
+describe('tienda y Mis cursos en el menú (C2)', () => {
+  const nav = contentLaneText.nav;
+
+  it('pregrado. Mis cursos en la barra del teléfono y la Tienda en Más, y Simular, Tutor y Party no están', () => {
+    const student = navFor('student', 'pregrado');
+    expect(labels(student.main)).toEqual([
+      t.navItems.home,
+      nav.myCourses,
+      t.navItems.review,
+      t.navItems.outlines,
+      t.navItems.progress,
+      t.navItems.calendar,
+      nav.store,
+    ]);
+    expect(labels(phoneBarItems(student))).toEqual([
+      t.navItems.home,
+      nav.myCourses,
+      t.navItems.review,
+      t.navItems.progress,
+    ]);
+    expect(moreSections(student).map((section) => labels(section.items))).toEqual([
+      [t.navItems.outlines, t.navItems.calendar, nav.store],
+      [t.navItems.settings],
+    ]);
+  });
+
+  it.each(ROLES)('%s. En pregrado la barra cabe en cinco lugares contando Más', (role) => {
+    expect(phoneBarItems(navFor(role, 'pregrado')).length + 1).toBeLessThanOrEqual(5);
+  });
+
+  it.each(ROLES)('%s. En la construcción del ENARM no hay Tienda ni Mis cursos', (role) => {
+    const items = allItems(ENARM(role)).map((entry) => entry.path);
+    expect(items).not.toContain(contentLaneText.paths.store);
+    expect(items).not.toContain(contentLaneText.paths.myCourses);
+  });
+
+  it('las rutas del menú son las de la tienda y no se repiten en pregrado', () => {
+    const paths = allItems(navFor('student', 'pregrado')).map((entry) => entry.path);
+    expect(paths).toContain('/tienda');
+    expect(paths).toContain('/mis-cursos');
+    expect(new Set(paths).size).toBe(paths.length);
+  });
+
+  it('Mis cursos y la Tienda se marcan activos en su ruta y en las que cuelgan de ella', () => {
+    const student = navFor('student', 'pregrado');
+    const store = student.main.find((entry) => entry.path === '/tienda');
+    const mine = student.main.find((entry) => entry.path === '/mis-cursos');
+    expect(store && isNavItemActive(store, '/tienda/anatomia/bloque-1')).toBe(true);
+    expect(mine && isNavItemActive(mine, '/mis-cursos')).toBe(true);
+    expect(mine && isNavItemActive(mine, '/tienda')).toBe(false);
   });
 });

@@ -135,6 +135,7 @@ describe('rutas', () => {
         .map((link) => link.textContent),
     ).toEqual([
       t.navItems.home,
+      t.lanes.content.nav.myCourses,
       t.navItems.review,
       t.navItems.outlines,
       t.navItems.progress,
@@ -144,7 +145,12 @@ describe('rutas', () => {
       within(dock)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual([t.navItems.home, t.navItems.review, t.navItems.progress]);
+    ).toEqual([
+      t.navItems.home,
+      t.lanes.content.nav.myCourses,
+      t.navItems.review,
+      t.navItems.progress,
+    ]);
     for (const nav of [top, dock]) {
       for (const hidden of [t.navItems.simulate, t.navItems.tutor, t.navItems.party]) {
         expect(nav).not.toHaveTextContent(hidden);

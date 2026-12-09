@@ -1278,6 +1278,13 @@ html:has(.ld) {
   color: var(--ld-muted);
 }
 
+.ld-level .ld-level-meta {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ld-ink);
+}
+
 .ld-catalog-empty {
   display: flex;
   flex-direction: column;
