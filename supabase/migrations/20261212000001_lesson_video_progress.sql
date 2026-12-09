@@ -47,7 +47,7 @@ grant select on public.lesson_progress to authenticated, service_role;
 
 drop policy if exists lesson_progress_select on public.lesson_progress;
 create policy lesson_progress_select on public.lesson_progress for select to authenticated
-  using (user_id = auth.uid() or public.is_admin());
+  using ((user_id = auth.uid() and public.is_active_device()) or public.is_admin());
 
 -- ===================================================================== La puerta del video
 -- Devuelve jsonb. Con ok falso trae solo reason (device, no_access o no_video) y nada del video. no_access

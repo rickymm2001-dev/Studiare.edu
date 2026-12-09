@@ -869,9 +869,10 @@ begin
   -- 22 de la barrera, 1 de la sincronización (sync_records_select, migración 20261008000002), 3 de
   -- referidos y meses regalados (migración 20261008000003), 5 de Party en la nube (XP de la semana,
   -- aportes a los retos, duelos, sus inicios y sus resultados, migración 20261018000001) y 2 de pagos de
-  -- B10 (plan_passes_select, 20261022000002, e invoice_requests_select, 20261022000003)
-  if protected <> 33 then
-    raise exception 'FALLA B11. Debían ser 33 políticas con la barrera y hay %', protected;
+  -- B10 (plan_passes_select, 20261022000002, e invoice_requests_select, 20261022000003) y 1 del progreso de
+  -- video de C1 (lesson_progress_select, 20261212000001)
+  if protected <> 34 then
+    raise exception 'FALLA B11. Debían ser 34 políticas con la barrera y hay %', protected;
   end if;
 end $$;
 
