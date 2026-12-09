@@ -197,7 +197,7 @@ begin
     'K1. La orden debía quedar pendiente con precio de lista igual al cobrado y sin créditos');
 
   -- Los centavos son exactos
-  r := pg_temp.open('u1', 'P3', 'oxxo');
+  r := pg_temp.open('u2', 'P3', 'oxxo');
   perform pg_temp.expect((r ->> 'amount_cents')::bigint = 99950 and r ->> 'method' = 'oxxo',
     'K1. 999.50 pesos debían salir como 99950 centavos');
 
@@ -227,6 +227,62 @@ begin
   perform pg_temp.expect(r ->> 'existing' = 'false' and (r ->> 'order_id')::uuid <> o,
     'K1. Cerrada la pendiente debía abrirse una orden nueva');
 end $$;
+rollback;
+
+-- Una orden pendiente sin sesión toma el precio nuevo. Una con sesión conserva el suyo
+begin;
+do $
+declare
+  r jsonb;
+  o uuid;
+begin
+  o := (pg_temp.open('u1', 'P1') ->> 'order_id')::uuid;
+  insert into public.product_prices (product_id, amount_mxn, billing) values (pg_temp.id('P1'), 150.00, 'one_time');
+  r := pg_temp.open('u1', 'P1');
+  perform pg_temp.expect(
+    r ->> 'existing' = 'false' and (r ->> 'order_id')::uuid <> o and (r ->> 'amount_cents')::bigint = 15000
+    and (select status from public.orders where id = o) = 'canceled',
+    'K1. Una orden sin sesión debía cerrarse como cancelada y abrirse otra con el precio nuevo');
+  perform pg_temp.expect(
+    pg_temp.n('select count(*) from public.orders where user_id = ''' || pg_temp.id('u1')::text
+      || ''' and status = ''pending''') = 1,
+    'K1. Debía quedar una sola orden pendiente');
+end $;
+rollback;
+begin;
+do $
+declare
+  r jsonb;
+  o uuid;
+begin
+  o := (pg_temp.open('u1', 'P1') ->> 'order_id')::uuid;
+  perform public.attach_checkout_session(o, 'cs_test_b1_k1p', now() + interval '30 minutes');
+  insert into public.product_prices (product_id, amount_mxn, billing) values (pg_temp.id('P1'), 150.00, 'one_time');
+  r := pg_temp.open('u1', 'P1');
+  perform pg_temp.expect(
+    r ->> 'existing' = 'true' and (r ->> 'order_id')::uuid = o and (r ->> 'amount_cents')::bigint = 12000
+    and (select status from public.orders where id = o) = 'pending',
+    'K1. Una orden con sesión debía conservar su precio, la cierra solo Stripe');
+end $;
+rollback;
+
+-- Una orden pendiente que cubre a otra, o que otra cubre, no deja abrir la segunda
+begin;
+do $
+begin
+  perform pg_temp.expect(pg_temp.open('u1', 'P3') ->> 'ok' = 'true', 'K1. La materia debía abrirse');
+  perform pg_temp.expect(
+    pg_temp.open('u1', 'P1') = '{"ok": false, "reason": "pending_overlap"}'::jsonb
+    and pg_temp.open('u1', 'P2') = '{"ok": false, "reason": "pending_overlap"}'::jsonb,
+    'K1. Una clase o un bloque de una materia pendiente debía dar pending_overlap');
+  perform pg_temp.expect(pg_temp.open('u1', 'P3') ->> 'existing' = 'true',
+    'K1. La misma materia debía seguir reutilizando su orden');
+  perform pg_temp.expect(pg_temp.open('u2', 'P1') ->> 'ok' = 'true',
+    'K1. Otro alumno no debía verse afectado');
+  perform pg_temp.expect(pg_temp.open('u2', 'P2') ->> 'reason' = 'pending_overlap'
+    and pg_temp.open('u2', 'P3') ->> 'reason' = 'pending_overlap',
+    'K1. Una clase pendiente debía chocar con su bloque y con su materia');
+end $;
 rollback;
 
 -- Rechazos
@@ -287,7 +343,7 @@ begin
   -- La clase solo cubre la clase
   perform pg_temp.expect(
     pg_temp.open('u3', 'P1') ->> 'reason' = 'already_owned' and pg_temp.open('u3', 'P2') ->> 'ok' = 'true'
-    and pg_temp.open('u3', 'P3') ->> 'ok' = 'true',
+    and pg_temp.open('u3', 'P3') ->> 'reason' is distinct from 'already_owned',
     'K2. Una clase no debía cubrir su bloque ni su materia');
   -- El bloque cubre la clase y el bloque, no la materia
   perform pg_temp.expect(
@@ -362,7 +418,7 @@ begin
   perform pg_temp.expect(not public.attach_checkout_session(o, 'cs_test_b1_b', null), 'K3. No debía cambiar de sesión');
   perform pg_temp.expect((select checkout_session_id from public.orders where id = o) = 'cs_test_b1_a', 'K3. La sesión debía seguir igual');
   -- Una sesión es de una sola orden
-  o2 := (pg_temp.open('u1', 'P2') ->> 'order_id')::uuid;
+  o2 := (pg_temp.open('u2', 'P2') ->> 'order_id')::uuid;
   perform pg_temp.expect(pg_temp.state(format('select public.attach_checkout_session(%L, %L, null)', o2, 'cs_test_b1_a')) = '23505',
     'K3. Una sesión de otra orden debía chocar con la llave única');
 
@@ -535,7 +591,7 @@ declare
   r jsonb;
 begin
   o1 := (pg_temp.open('u1', 'P1') ->> 'order_id')::uuid;
-  o2 := (pg_temp.open('u1', 'P2') ->> 'order_id')::uuid;
+  o2 := (pg_temp.open('u2', 'P2') ->> 'order_id')::uuid;
   perform pg_temp.expect(pg_temp.settle(o1, 12000, 'pi_b1_k5e', 'evt_b1_k5e1') ->> 'status' = 'paid', 'K5. La primera debía pagarse');
   r := pg_temp.settle(o2, 40000, 'pi_b1_k5e', 'evt_b1_k5e2');
   perform pg_temp.expect(r ->> 'status' = 'intent_conflict', 'K5. El mismo cobro en otra orden debía contestar intent_conflict');
@@ -629,6 +685,59 @@ begin
     and pg_temp.state($q$select public.reverse_course_order(pg_temp.id('NOPE'), 'refund')$q$) = '22023',
     'K6. Un motivo que no vale o una orden que no existe debían lanzar 22023');
 end $$;
+rollback;
+
+-- Reembolso o contracargo de un cobro que no es el que pagó la orden
+begin;
+do $
+declare
+  o uuid;
+  r jsonb;
+begin
+  o := (pg_temp.open('u1', 'P1') ->> 'order_id')::uuid;
+  perform pg_temp.settle(o, 12000, 'pi_b1_k6x', 'evt_b1_k6x1');
+  perform pg_temp.settle(o, 12000, 'pi_b1_k6x_2', 'evt_b1_k6x2');
+  r := public.reverse_course_order(o, 'refund', 'evt_b1_k6x3', '{}'::jsonb, 'pi_b1_k6x_2');
+  perform pg_temp.expect(r ->> 'status' = 'paid' and (r ->> 'revoked')::int = 0 and r ->> 'extra' = 'true',
+    'K6. El reembolso de un segundo cobro no debía quitar nada');
+  r := public.reverse_course_order(o, 'chargeback', 'evt_b1_k6x4', '{}'::jsonb, 'pi_b1_k6x_2');
+  perform pg_temp.expect(r ->> 'status' = 'paid' and (r ->> 'revoked')::int = 0,
+    'K6. La disputa perdida de un segundo cobro tampoco debía quitar nada');
+  perform pg_temp.expect(
+    public.has_access(pg_temp.id('u1'), pg_temp.id('L1'))
+    and (select status from public.orders where id = o) = 'paid'
+    and (select status from public.payments where order_id = o) = 'paid'
+    and (select count(*) from public.access_grants where order_id = o and revoked_at is null) = 1,
+    'K6. El acceso, la orden y el cobro de la orden debían seguir vivos');
+  perform pg_temp.expect(
+    pg_temp.n('select count(*) from public.order_incidents where kind = ''extra_payment_reversed'' and order_id = '''
+      || o::text || '''') = 2
+    and pg_temp.n('select count(*) from public.order_incidents where kind = ''duplicate_payment'' and order_id = '''
+      || o::text || '''') = 1,
+    'K6. Debían quedar un incidente por cada aviso y el del segundo cobro');
+  -- El mismo aviso repetido no deja otro incidente ni se aplica dos veces
+  perform pg_temp.expect(
+    public.reverse_course_order(o, 'refund', 'evt_b1_k6x3', '{}'::jsonb, 'pi_b1_k6x_2') ->> 'status' = 'duplicate',
+    'K6. El aviso repetido debía contestar duplicate');
+  -- El cobro de la orden sí la revoca
+  r := public.reverse_course_order(o, 'refund', 'evt_b1_k6x5', '{}'::jsonb, 'pi_b1_k6x');
+  perform pg_temp.expect(r ->> 'status' = 'refunded' and (r ->> 'revoked')::int = 1
+    and not public.has_access(pg_temp.id('u1'), pg_temp.id('L1')),
+    'K6. El reembolso del cobro de la orden debía quitar el acceso');
+end $;
+rollback;
+
+-- Una orden sin cobro todavía se revoca con cualquier cobro, y sin saber el cobro también
+begin;
+do $
+declare
+  o uuid;
+begin
+  o := (pg_temp.open('u1', 'P1') ->> 'order_id')::uuid;
+  perform pg_temp.expect(
+    public.reverse_course_order(o, 'refund', 'evt_b1_k6y', '{}'::jsonb, 'pi_b1_k6y') ->> 'status' = 'refunded',
+    'K6. Un reembolso antes del pago, con su cobro, debía dejar la orden refunded');
+end $;
 rollback;
 
 -- ===================================================================== K7. Los enganches
@@ -787,9 +896,9 @@ select pg_temp.expect(
   and not has_function_privilege('anon', 'public.settle_course_order(uuid, timestamptz, text, bigint, text, text, jsonb)', 'execute')
   and not has_function_privilege('authenticated', 'public.settle_course_order(uuid, timestamptz, text, bigint, text, text, jsonb)', 'execute')
   and has_function_privilege('service_role', 'public.settle_course_order(uuid, timestamptz, text, bigint, text, text, jsonb)', 'execute')
-  and not has_function_privilege('anon', 'public.reverse_course_order(uuid, text, text, jsonb)', 'execute')
-  and not has_function_privilege('authenticated', 'public.reverse_course_order(uuid, text, text, jsonb)', 'execute')
-  and has_function_privilege('service_role', 'public.reverse_course_order(uuid, text, text, jsonb)', 'execute')
+  and not has_function_privilege('anon', 'public.reverse_course_order(uuid, text, text, jsonb, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.reverse_course_order(uuid, text, text, jsonb, text)', 'execute')
+  and has_function_privilege('service_role', 'public.reverse_course_order(uuid, text, text, jsonb, text)', 'execute')
   and not has_function_privilege('anon', 'public.course_order_of_intent(text)', 'execute')
   and not has_function_privilege('authenticated', 'public.course_order_of_intent(text)', 'execute')
   and has_function_privilege('service_role', 'public.course_order_of_intent(text)', 'execute')

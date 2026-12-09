@@ -55,7 +55,8 @@ create table if not exists public.order_incidents (
     'duplicate_payment',  -- un segundo cobro distinto para una orden ya pagada. Hay que reembolsar a mano
     'intent_conflict',    -- el cobro ya pertenece a otra orden
     'partial_refund',     -- reembolso parcial. No quita el acceso
-    'partial_chargeback'  -- contracargo parcial perdido. No quita el acceso
+    'partial_chargeback', -- contracargo parcial perdido. No quita el acceso
+    'extra_payment_reversed' -- se reembolsó o se perdió la disputa de un cobro que no es el que pagó la orden
   )),
   detail jsonb not null default '{}'::jsonb
     check (jsonb_typeof(detail) = 'object' and char_length(detail::text) <= 2000),
@@ -129,6 +130,7 @@ $$;
 --   no_price      no hay precio vigente de un solo pago
 --   already_owned el alumno ya tiene un acceso vigente que cubre el producto (el mismo alcance o uno más
 --                 amplio, también todos los cursos), salvo dentro de la ventana de renovación anticipada
+--   pending_overlap el alumno tiene otra orden pendiente que cubre este producto o que él cubre
 -- Con ok verdadero trae order_id, method, title, charged_mxn, amount_cents (en centavos, exacto), expires_at,
 -- checkout_session_id y existing. existing verdadero es una orden pendiente que ya había. Si esa orden aún no
 -- tiene sesión de Stripe, se le pone el método pedido, porque nada de ella está en Stripe todavía. Si ya tiene
@@ -148,6 +150,7 @@ declare
   v_window integer;
   v_order public.orders%rowtype;
   v_id uuid;
+  v_open boolean;
 begin
   if p_user is null or p_product is null or p_method is null or p_method not in ('card', 'oxxo', 'spei') then
     raise exception 'Faltan datos de la compra' using errcode = '22023';
@@ -213,7 +216,14 @@ begin
 
   select * into v_order from public.orders
     where user_id = p_user and product_id = p_product and status = 'pending';
-  if found then
+  v_open := found;
+  -- Una orden pendiente sin sesión no tiene nada en Stripe. Si el admin ya cambió el precio, se cierra y se abre
+  -- otra con el vigente. No es un reloj propio, no hay nada que Stripe pueda cobrar con el precio viejo
+  if v_open and v_order.checkout_session_id is null and v_order.price_id is distinct from v_price then
+    update public.orders set status = 'canceled' where id = v_order.id and status = 'pending';
+    v_open := false;
+  end if;
+  if v_open then
     if v_order.checkout_session_id is null and v_order.method is distinct from p_method then
       update public.orders set method = p_method where id = v_order.id returning * into v_order;
     end if;
@@ -221,6 +231,23 @@ begin
       'ok', true, 'existing', true, 'order_id', v_order.id, 'checkout_session_id', v_order.checkout_session_id,
       'method', v_order.method, 'expires_at', v_order.expires_at, 'charged_mxn', v_order.charged_mxn,
       'amount_cents', (v_order.charged_mxn * 100)::bigint, 'title', v_title);
+  end if;
+
+  -- Otra orden pendiente del mismo alumno que cubre esta compra o que esta compra cubre (una materia pendiente y
+  -- una clase de esa materia). Pagar las dos sería pagar dos veces lo mismo
+  if exists (
+    select 1 from public.orders o
+    join public.products p2 on p2.id = o.product_id
+    left join public.lessons l2 on l2.id = p2.lesson_id
+    left join public.blocks b2 on b2.id = coalesce(p2.block_id, l2.block_id)
+    left join public.subjects s2 on s2.id = coalesce(p2.subject_id, b2.subject_id)
+    where o.user_id = p_user and o.status = 'pending' and o.product_id <> p_product and s2.id = v_s
+      and (
+        p2.kind = 'subject' or v_product.kind = 'subject'
+        or (b2.id = v_b and (p2.kind = 'block' or v_product.kind = 'block' or l2.id = v_l))
+      )
+  ) then
+    return jsonb_build_object('ok', false, 'reason', 'pending_overlap');
   end if;
 
   insert into public.orders (
@@ -379,21 +406,40 @@ $$;
 -- o disputed aunque estuviera pendiente o cerrada, así un reembolso que llega antes del aviso de pago la deja
 -- sin poder pagarse), marca refunded el cobro de payments y llama al enganche order_reversed_effects. Se puede
 -- repetir. Con p_event_id el aviso se registra en la misma transacción y uno repetido contesta duplicate.
--- Devuelve jsonb con status (el de la orden) y revoked (cuántos accesos quitó). Lanza 22023 si la orden no
+-- p_payment_intent es el cobro reembolsado o disputado. Si la orden ya tiene otro cobro, no se toca nada y queda
+-- un incidente extra_payment_reversed. Devuelve jsonb con status (el de la orden) y revoked (cuántos accesos quitó). Lanza 22023 si la orden no
 -- existe. Solo la llave de servicio
 create or replace function public.reverse_course_order(
-  p_order uuid, p_reason text, p_event_id text default null, p_payload jsonb default null
+  p_order uuid, p_reason text, p_event_id text default null, p_payload jsonb default null,
+  p_payment_intent text default null
 ) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_revoked integer;
   v_status text;
+  v_order public.orders%rowtype;
 begin
   if p_reason is null or p_reason not in ('refund', 'chargeback') then
     raise exception 'El motivo debe ser refund o chargeback' using errcode = '22023';
   end if;
   if p_event_id is not null and not public.billing_register_event('stripe', p_event_id, p_payload) then
     return jsonb_build_object('status', 'duplicate');
+  end if;
+  select * into v_order from public.orders where id = p_order for no key update;
+  if not found then
+    raise exception 'La orden no existe' using errcode = '22023';
+  end if;
+  -- Un cobro que no es el que pagó la orden (un segundo cobro ya anotado como duplicate_payment) no quita el
+  -- acceso pagado con el primero. Solo deja un incidente. Con la orden aún sin cobro, o sin saber el cobro, sí revoca
+  if p_payment_intent is not null and v_order.payment_intent_id is not null
+     and v_order.payment_intent_id <> p_payment_intent then
+    perform public.record_order_incident(p_order, 'extra_payment_reversed', jsonb_build_object(
+      'event_id', p_event_id, 'reason', p_reason, 'payment_intent', left(p_payment_intent, 80),
+      'order_payment_intent', left(v_order.payment_intent_id, 80)));
+    if p_event_id is not null then
+      perform public.billing_event_done('stripe', p_event_id, v_order.status);
+    end if;
+    return jsonb_build_object('status', v_order.status, 'revoked', 0, 'extra', true);
   end if;
   v_revoked := public.revoke_for_order(p_order, p_reason, null);
   update public.payments
@@ -466,9 +512,9 @@ revoke all on function public.settle_course_order(uuid, timestamptz, text, bigin
   from public, anon, authenticated, service_role;
 grant execute on function public.settle_course_order(uuid, timestamptz, text, bigint, text, text, jsonb)
   to service_role;
-revoke all on function public.reverse_course_order(uuid, text, text, jsonb)
+revoke all on function public.reverse_course_order(uuid, text, text, jsonb, text)
   from public, anon, authenticated, service_role;
-grant execute on function public.reverse_course_order(uuid, text, text, jsonb) to service_role;
+grant execute on function public.reverse_course_order(uuid, text, text, jsonb, text) to service_role;
 revoke all on function public.course_order_of_intent(text) from public, anon, authenticated, service_role;
 grant execute on function public.course_order_of_intent(text) to service_role;
 revoke all on function public.record_order_incident(uuid, text, jsonb) from public, anon, authenticated, service_role;
