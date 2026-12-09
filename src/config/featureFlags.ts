@@ -182,7 +182,16 @@ export const FEATURE_FLAGS = {
   // Tienda y Mis cursos en el menú (C2). Solo existen en la construcción de pregrado. En la del ENARM el menú
   // queda exactamente como estaba
   courseArea: {
-    description: 'Tienda y Mis cursos en el menú del alumno, solo de la construcción de pregrado (C2)',
+    description:
+      'Tienda y Mis cursos en el menú del alumno, solo de la construcción de pregrado (C2)',
+    defaults: { development: true, demo: true, production: true },
+    audience: 'pregrado',
+  },
+  // Invitar en el menú del alumno (E1). Solo existe en la construcción de pregrado. Sus referidos de Party, en la del
+  // ENARM, siguen como estaban
+  inviteArea: {
+    description:
+      'Invitar en el menú del alumno, con su enlace personal, solo de la construcción de pregrado (E1)',
     defaults: { development: true, demo: true, production: true },
     audience: 'pregrado',
   },

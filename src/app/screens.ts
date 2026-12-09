@@ -133,10 +133,19 @@ export const PUBLIC_SCREEN_KEYS = ['privacyNotice', 'terms', 'unsubscribe'] as c
  */
 export const PUBLIC_LANE_PATHS: readonly string[] = ['/devoluciones'];
 
+/**
+ * Prefijos de rutas públicas de los carriles que llevan algo variable al final. El enlace de invitación, /i/<token>
+ * (E1), lo abre quien todavía no tiene cuenta
+ */
+export const PUBLIC_LANE_PREFIXES: readonly string[] = ['/i/'];
+
 export function isPublicScreenPath(pathname: string): boolean {
   return (
     PUBLIC_SCREEN_KEYS.some((key) => SCREENS[key].path === pathname) ||
-    PUBLIC_LANE_PATHS.includes(pathname)
+    PUBLIC_LANE_PATHS.includes(pathname) ||
+    PUBLIC_LANE_PREFIXES.some(
+      (prefix) => pathname.startsWith(prefix) && pathname.length > prefix.length,
+    )
   );
 }
 
