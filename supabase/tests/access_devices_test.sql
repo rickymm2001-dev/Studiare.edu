@@ -1,0 +1,317 @@
+-- Pruebas de A1, acceso y dispositivos (migración 20261201000001). Corre después de device_barrier_test.sql
+-- sobre la misma base, con usuarios propios. Para simular un token, as_user fija request.jwt.claims con sub,
+-- session_id y amr, como hace PostgREST. Cada bloque falla con un error si algo no cumple.
+\set ON_ERROR_STOP on
+
+-- Esta prueba sí quiere la regla del código. device_barrier_test.sql la apaga para sus casos
+update public.platform_settings
+  set value = '{"maxDevices":2,"requireCode":true,"releaseAlertAfter":3,"windowHours":24}'
+  where key = 'device_policy';
+
+-- ===================================================================== Ayudas de prueba
+create or replace function pg_temp.as_user(uid text, sid text default null, amr jsonb default null) returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config(
+    'request.jwt.claims',
+    (jsonb_build_object('sub', uid, 'role', 'authenticated')
+      || case when sid is null then '{}'::jsonb else jsonb_build_object('session_id', sid) end
+      || case when amr is null then '{}'::jsonb else jsonb_build_object('amr', amr) end)::text,
+    true
+  );
+  execute 'set local role authenticated';
+end $$;
+
+create or replace function pg_temp.expect(ok boolean, msg text) returns void language plpgsql as $$
+begin
+  if not coalesce(ok, false) then raise exception 'FALLA %', msg; end if;
+end $$;
+
+-- true si la sentencia la rechazan los permisos (sqlstate 42501)
+create or replace function pg_temp.is_blocked(stmt text) returns boolean language plpgsql as $$
+begin
+  execute stmt;
+  return false;
+exception when insufficient_privilege then
+  return true;
+end $$;
+
+-- El sqlstate con que falla una sentencia, o 'ok' si no falla
+create or replace function pg_temp.state_of(stmt text) returns text language plpgsql as $$
+begin
+  execute stmt;
+  return 'ok';
+exception when others then
+  return sqlstate;
+end $$;
+
+-- Un token de solo contraseña y uno que probó el correo
+create or replace function pg_temp.pw() returns jsonb language sql as $$ select '[{"method":"password","timestamp":1}]'::jsonb $$;
+create or replace function pg_temp.code() returns jsonb language sql as $$ select '[{"method":"magiclink","timestamp":1}]'::jsonb $$;
+
+-- ===================================================================== Usuarios
+-- U1 principal, U2 otro alumno, U3 cambios, U4 bajas, ADM administrador, U5 apagado de la regla
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('c0000000-0000-0000-0000-000000000001', 'a1u1@x.mx', '{"alias":"Uno"}'),
+  ('c0000000-0000-0000-0000-000000000002', 'a1u2@x.mx', '{"alias":"Dos"}'),
+  ('c0000000-0000-0000-0000-000000000003', 'a1u3@x.mx', '{"alias":"Tres"}'),
+  ('c0000000-0000-0000-0000-000000000004', 'a1u4@x.mx', '{"alias":"Cuatro"}'),
+  ('c0000000-0000-0000-0000-000000000005', 'a1u5@x.mx', '{"alias":"Cinco"}'),
+  ('c0000000-0000-0000-0000-0000000000ad', 'a1adm@x.mx', '{"alias":"Admin"}');
+update public.user_roles set role = 'admin' where user_id = 'c0000000-0000-0000-0000-0000000000ad';
+
+-- ===================================================================== A1. El primer dispositivo no pide código
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000001', 'u1-s1', pg_temp.pw());
+select pg_temp.expect(public.device_status('d1') = 'ok_new', 'A1. Un primer dispositivo debía quedar como ok_new');
+select public.claim_device('d1', 'Chrome en Windows');
+select pg_temp.expect(public.device_status('d1') = 'registered', 'A1. El dispositivo reclamado debía quedar registrado');
+select pg_temp.expect((select count(*) from public.user_devices) = 1, 'A1. El alumno debía ver un dispositivo');
+select pg_temp.expect((select label from public.user_devices) = 'Chrome en Windows', 'A1. La etiqueta no se guardó');
+commit;
+
+-- ===================================================================== A2. El segundo pide código
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000001', 'u1-s2', pg_temp.pw());
+select pg_temp.expect(public.device_status('d2') = 'needs_code', 'A2. Un segundo dispositivo con solo contraseña debía pedir código');
+select pg_temp.expect(
+  pg_temp.state_of($q$select public.claim_device('d2', 'Safari en iOS')$q$) = 'DV003',
+  'A2. claim_device debía rechazar con DV003 un dispositivo nuevo sin código');
+select pg_temp.expect((select count(*) from public.user_devices) = 1, 'A2. El rechazo no debía registrar el dispositivo');
+commit;
+-- La sesión activa sigue siendo la de d1
+select pg_temp.expect(
+  (select device_id from public.device_sessions where user_id = 'c0000000-0000-0000-0000-000000000001') = 'd1',
+  'A2. El rechazo no debía mover la sesión activa');
+
+-- Con el correo probado entra, se registra y toma la sesión
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000001', 'u1-s3', pg_temp.code());
+select pg_temp.expect(public.device_status('d2') = 'ok_new', 'A2. Con código debía quedar ok_new');
+select public.claim_device('d2', 'Safari en iOS');
+select pg_temp.expect((select count(*) from public.user_devices) = 2, 'A2. Debía haber dos dispositivos registrados');
+commit;
+select pg_temp.expect(
+  (select device_id from public.device_sessions where user_id = 'c0000000-0000-0000-0000-000000000001') = 'd2',
+  'A2. Entrar en otro equipo debía cerrar la sesión anterior (gana el último)');
+
+-- ===================================================================== A3. Un tercero se rechaza
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000001', 'u1-s4', pg_temp.code());
+select pg_temp.expect(public.device_status('d3') = 'full', 'A3. Un tercer dispositivo debía quedar full');
+select pg_temp.expect(
+  pg_temp.state_of($q$select public.claim_device('d3', 'Firefox en Linux')$q$) = 'DV002',
+  'A3. claim_device debía rechazar con DV002 un tercer dispositivo, incluso con código');
+-- El aviso al administrador lo deja log_rejected_claim, porque el rechazo deshace lo que escribe claim_device
+select pg_temp.expect(public.log_rejected_claim('d3', 'Firefox en Linux'), 'A3. log_rejected_claim debía dejar el aviso');
+select pg_temp.expect(not public.log_rejected_claim('d3', 'Firefox en Linux'), 'A3. El mismo aviso no debía repetirse');
+commit;
+select pg_temp.expect(
+  (select count(*) from public.admin_alerts where kind = 'device_cap_reached'
+     and user_id = 'c0000000-0000-0000-0000-000000000001') = 1,
+  'A3. Debía haber exactamente un aviso device_cap_reached');
+select pg_temp.expect((select count(*) from public.user_devices where user_id = 'c0000000-0000-0000-0000-000000000001') = 2,
+  'A3. El tercero no debía registrarse');
+
+-- Un dispositivo ya registrado puede volver con solo contraseña (no es nuevo)
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000001', 'u1-s5', pg_temp.pw());
+select pg_temp.expect(public.device_status('d1') = 'registered', 'A3. d1 debía seguir registrado');
+select public.claim_device('d1', 'Chrome en Windows');
+commit;
+select pg_temp.expect(
+  (select device_id from public.device_sessions where user_id = 'c0000000-0000-0000-0000-000000000001') = 'd1',
+  'A3. Un dispositivo registrado debía poder volver con solo contraseña');
+
+-- ===================================================================== A4. Dar de baja
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000001', 'u1-s5', pg_temp.pw());
+-- Un dispositivo que no es suyo o no existe no se toca
+select pg_temp.expect(not public.release_my_device('no-existe'), 'A4. Dar de baja un id inexistente debía devolver false');
+select pg_temp.expect(public.release_my_device('d2'), 'A4. d2 debía darse de baja');
+select pg_temp.expect(not public.release_my_device('d2'), 'A4. Darlo de baja otra vez debía devolver false');
+select pg_temp.expect((select count(*) from public.user_devices where removed_at is null) = 1, 'A4. Debía quedar un dispositivo activo');
+commit;
+-- Con un lugar libre, un dispositivo nuevo entra con código
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000001', 'u1-s6', pg_temp.code());
+select public.claim_device('d3', 'Firefox en Linux');
+commit;
+select pg_temp.expect(
+  (select count(*) from public.user_devices where user_id = 'c0000000-0000-0000-0000-000000000001' and removed_at is null) = 2,
+  'A4. Después de la baja debía poder registrarse otro');
+-- Un dispositivo dado de baja puede volver a registrarse y la baja queda como historia
+select pg_temp.expect(
+  (select count(*) from public.user_devices where user_id = 'c0000000-0000-0000-0000-000000000001' and device_id = 'd2') = 1
+  and (select removed_at is not null from public.user_devices where user_id = 'c0000000-0000-0000-0000-000000000001' and device_id = 'd2'),
+  'A4. La baja debía quedar marcada y no borrada');
+
+-- Otro alumno no da de baja el dispositivo ajeno
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000002', 'u2-s1', pg_temp.pw());
+select pg_temp.expect(not public.release_my_device('d1'), 'A4. Un alumno dio de baja el dispositivo de otro');
+commit;
+select pg_temp.expect(
+  (select removed_at is null from public.user_devices where user_id = 'c0000000-0000-0000-0000-000000000001' and device_id = 'd1'),
+  'A4. El dispositivo de U1 no debía cambiar');
+
+-- ===================================================================== A5. Permisos por fila
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000002', 'u2-s1', pg_temp.pw());
+select public.claim_device('u2-d1', 'Edge en Windows');
+select pg_temp.expect((select count(*) from public.user_devices) = 1, 'A5. Cada alumno debía ver solo los suyos');
+select pg_temp.expect((select count(*) from public.user_devices where user_id <> auth.uid()) = 0, 'A5. Un alumno vio dispositivos ajenos');
+select pg_temp.expect(pg_temp.is_blocked($q$insert into public.user_devices (user_id, device_id) values (auth.uid(), 'x')$q$), 'A5. Insertó directo en user_devices');
+select pg_temp.expect(pg_temp.is_blocked($q$update public.user_devices set label = 'x'$q$), 'A5. Actualizó directo user_devices');
+select pg_temp.expect(pg_temp.is_blocked($q$delete from public.user_devices$q$), 'A5. Borró directo user_devices');
+-- Los avisos son solo del administrador
+select pg_temp.expect((select count(*) from public.admin_alerts) = 0, 'A5. Un alumno vio avisos del administrador');
+select pg_temp.expect(pg_temp.is_blocked($q$insert into public.admin_alerts (kind) values ('device_switching')$q$), 'A5. Un alumno escribió un aviso');
+select pg_temp.expect(pg_temp.is_blocked($q$select public.admin_resolve_alert(1)$q$), 'A5. Un alumno atendió un aviso');
+commit;
+
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-0000000000ad', 'adm-s1', pg_temp.pw());
+select pg_temp.expect((select count(*) from public.user_devices) >= 3, 'A5. El administrador debía ver los dispositivos de todos');
+select pg_temp.expect((select count(*) from public.admin_alerts where resolved_at is null) >= 1, 'A5. El administrador debía ver los avisos');
+select pg_temp.expect(
+  (select count(*) from public.admin_user_devices('c0000000-0000-0000-0000-000000000001')) = 3,
+  'A5. admin_user_devices debía listar tres filas de U1, dos activas y una baja');
+select pg_temp.expect(
+  public.admin_resolve_alert((select id from public.admin_alerts where kind = 'device_cap_reached' limit 1)),
+  'A5. El administrador debía poder atender un aviso');
+select pg_temp.expect(
+  not public.admin_resolve_alert((select id from public.admin_alerts where kind = 'device_cap_reached' limit 1)),
+  'A5. Atender dos veces el mismo aviso debía devolver false');
+-- El administrador no escribe en las tablas directo, solo con funciones
+select pg_temp.expect(pg_temp.is_blocked($q$update public.admin_alerts set kind = 'otro_tipo'$q$), 'A5. El administrador editó un aviso directo');
+commit;
+
+-- Sin sesión, nada
+begin;
+set local role anon;
+select pg_temp.expect(pg_temp.is_blocked($q$select * from public.user_devices$q$), 'A5. anon leyó user_devices');
+select pg_temp.expect(pg_temp.is_blocked($q$select * from public.admin_alerts$q$), 'A5. anon leyó admin_alerts');
+select pg_temp.expect(pg_temp.is_blocked($q$select public.device_status('x')$q$), 'A5. anon llamó device_status');
+select pg_temp.expect(pg_temp.is_blocked($q$select public.release_my_device('x')$q$), 'A5. anon llamó release_my_device');
+select pg_temp.expect(pg_temp.is_blocked($q$select public.admin_resolve_alert(1)$q$), 'A5. anon llamó admin_resolve_alert');
+commit;
+
+-- Las ayudas internas no las ejecuta nadie por la API
+select pg_temp.expect(
+  not has_function_privilege('authenticated', 'public.device_gate(uuid, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.raise_admin_alert(text, uuid, jsonb, int)', 'execute')
+  and not has_function_privilege('authenticated', 'public.device_policy()', 'execute')
+  and not has_function_privilege('authenticated', 'public.session_is_code_verified()', 'execute')
+  and not has_function_privilege('anon', 'public.claim_device(text, text)', 'execute')
+  and has_function_privilege('authenticated', 'public.release_my_device(text)', 'execute'),
+  'A5. Permisos de ejecución de las funciones de A1');
+
+-- ===================================================================== A6. Avisos por cambios y bajas seguidas
+-- U3 cambia de dispositivo hasta el tope (3 cambios). Al llegar, claim_device deja el aviso en su transacción
+begin; select pg_temp.as_user('c0000000-0000-0000-0000-000000000003', 'u3-s1', pg_temp.code()); select public.claim_device('s-a', 'A'); commit;
+begin; select pg_temp.as_user('c0000000-0000-0000-0000-000000000003', 'u3-s2', pg_temp.code()); select public.claim_device('s-b', 'B'); commit;
+begin; select pg_temp.as_user('c0000000-0000-0000-0000-000000000003', 'u3-s3', pg_temp.code()); select public.claim_device('s-a', 'A'); commit;
+select pg_temp.expect(
+  (select count(*) from public.admin_alerts where kind = 'device_switching' and user_id = 'c0000000-0000-0000-0000-000000000003') = 0,
+  'A6. Con dos cambios aún no debía haber aviso');
+begin; select pg_temp.as_user('c0000000-0000-0000-0000-000000000003', 'u3-s4', pg_temp.code()); select public.claim_device('s-b', 'B'); commit;
+select pg_temp.expect(
+  (select count(*) from public.admin_alerts where kind = 'device_switching' and user_id = 'c0000000-0000-0000-0000-000000000003') = 1,
+  'A6. Al llegar al tope de cambios debía haber un aviso device_switching');
+-- Y el siguiente cambio se rechaza con DV001, como antes de A1
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000003', 'u3-s5', pg_temp.code());
+select pg_temp.expect(pg_temp.state_of($q$select public.claim_device('s-a', 'A')$q$) = 'DV001', 'A6. El cuarto cambio debía rechazarse con DV001');
+commit;
+
+-- U4 registra y da de baja seguido. A la tercera baja en el día hay aviso
+begin; select pg_temp.as_user('c0000000-0000-0000-0000-000000000004', 'u4-s1', pg_temp.pw()); select public.claim_device('r1', 'R1'); select public.release_my_device('r1'); commit;
+begin; select pg_temp.as_user('c0000000-0000-0000-0000-000000000004', 'u4-s2', pg_temp.code()); select public.claim_device('r2', 'R2'); select public.release_my_device('r2'); commit;
+select pg_temp.expect(
+  (select count(*) from public.admin_alerts where kind = 'device_releases' and user_id = 'c0000000-0000-0000-0000-000000000004') = 0,
+  'A6. Con dos bajas aún no debía haber aviso');
+begin; select pg_temp.as_user('c0000000-0000-0000-0000-000000000004', 'u4-s3', pg_temp.code()); select public.claim_device('r3', 'R3'); select public.release_my_device('r3'); commit;
+select pg_temp.expect(
+  (select count(*) from public.admin_alerts where kind = 'device_releases' and user_id = 'c0000000-0000-0000-0000-000000000004') = 1,
+  'A6. A la tercera baja debía haber un aviso device_releases');
+-- Dar de baja el dispositivo activo libera la cuenta y cuenta como cambio
+select pg_temp.expect(
+  not exists (select 1 from public.device_sessions where user_id = 'c0000000-0000-0000-0000-000000000004'),
+  'A6. Dar de baja el dispositivo activo debía liberar la sesión');
+
+-- ===================================================================== A7. La regla del código se apaga y se lee del token
+update public.platform_settings set value = '{"maxDevices":2,"requireCode":false}' where key = 'device_policy';
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000005', 'u5-s1', pg_temp.pw());
+select public.claim_device('p1', 'P1');
+select public.claim_device('p2', 'P2');
+commit;
+select pg_temp.expect((select count(*) from public.user_devices where user_id = 'c0000000-0000-0000-0000-000000000005') = 2,
+  'A7. Con requireCode en false un dispositivo nuevo debía registrarse con solo contraseña');
+update public.platform_settings
+  set value = '{"maxDevices":2,"requireCode":true,"releaseAlertAfter":3,"windowHours":24}' where key = 'device_policy';
+-- El claim amr como lista de textos, solo con renovación de token y sin claim
+select pg_temp.expect(
+  (select value #>> '{requireCode}' from public.platform_settings where key = 'device_policy') = 'true',
+  'A7. La política debía volver a requerir código');
+-- session_is_code_verified se prueba como superusuario, porque la API no la ejecuta
+begin;
+select set_config('request.jwt.claims', '{"sub":"c0000000-0000-0000-0000-000000000005","amr":["otp"]}', true);
+select pg_temp.expect(public.session_is_code_verified(), 'A7. amr como lista de textos con otp debía valer');
+select set_config('request.jwt.claims', '{"sub":"c0000000-0000-0000-0000-000000000005","amr":[{"method":"oauth"}]}', true);
+select pg_temp.expect(public.session_is_code_verified(), 'A7. Google debía valer');
+select set_config('request.jwt.claims', '{"sub":"c0000000-0000-0000-0000-000000000005","amr":[{"method":"password"},{"method":"token_refresh"}]}', true);
+select pg_temp.expect(not public.session_is_code_verified(), 'A7. Contraseña con renovación de token no debía valer');
+select set_config('request.jwt.claims', '{"sub":"c0000000-0000-0000-0000-000000000005"}', true);
+select pg_temp.expect(not public.session_is_code_verified(), 'A7. Sin amr no debía valer');
+select set_config('request.jwt.claims', '{"sub":"c0000000-0000-0000-0000-000000000005","amr":"otp"}', true);
+select pg_temp.expect(not public.session_is_code_verified(), 'A7. Un amr que no es lista no debía valer');
+commit;
+
+-- ===================================================================== A8. Bitácora y bajas que no se deshacen
+do $$ begin
+  begin
+    update public.user_devices set removed_at = null, removed_by = null where removed_at is not null;
+    raise exception 'FALLA A8. Se deshizo una baja de dispositivo';
+  exception when insufficient_privilege then null; end;
+  begin
+    delete from public.user_devices;
+    raise exception 'FALLA A8. Se borraron dispositivos';
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.user_devices set device_id = 'otro' where removed_at is null;
+    raise exception 'FALLA A8. Se cambió el id de un dispositivo';
+  exception when insufficient_privilege then null; end;
+  begin
+    delete from public.admin_alerts;
+    raise exception 'FALLA A8. Se borraron avisos';
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.admin_alerts set resolved_at = null, resolved_by = null where resolved_at is not null;
+    raise exception 'FALLA A8. Se reabrió un aviso';
+  exception when insufficient_privilege then null; end;
+end $$;
+
+-- ===================================================================== A9. El administrador libera la cuenta
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-0000000000ad', 'adm-s1', pg_temp.pw());
+select public.admin_release_device('c0000000-0000-0000-0000-000000000005');
+commit;
+select pg_temp.expect(
+  (select count(*) from public.user_devices where user_id = 'c0000000-0000-0000-0000-000000000005' and removed_at is null) = 0
+  and not exists (select 1 from public.device_sessions where user_id = 'c0000000-0000-0000-0000-000000000005'),
+  'A9. Liberar la cuenta debía dar de baja sus dispositivos y su sesión');
+-- Quien se libera vuelve a empezar, pero un dispositivo nuevo con solo contraseña ya pide código
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000005', 'u5-s3', pg_temp.pw());
+select pg_temp.expect(public.device_status('p9') = 'needs_code', 'A9. Después de liberar, un dispositivo nuevo debía pedir código');
+commit;
+
+-- Se deja la regla del código apagada, como la dejan las demás pruebas, para las que vengan después
+update public.platform_settings
+  set value = '{"maxDevices":2,"requireCode":false,"releaseAlertAfter":3,"windowHours":24}'
+  where key = 'device_policy';
+
+\echo 'TODAS LAS PRUEBAS DE ACCESO Y DISPOSITIVOS (A1) PASARON'

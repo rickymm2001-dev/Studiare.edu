@@ -4,6 +4,13 @@
 -- hace PostgREST. Cada bloque falla con un error si algo no cumple.
 \set ON_ERROR_STOP on
 
+-- A1 (20261201000001) pide un código verificado para registrar un dispositivo nuevo en una cuenta que ya
+-- tuvo alguno. Estas pruebas son de la barrera y no mandan el claim amr, así que apagan solo esa regla.
+-- La regla del código y el tope de dos dispositivos se prueban en access_devices_test.sql
+update public.platform_settings
+  set value = '{"maxDevices":2,"requireCode":false,"releaseAlertAfter":3,"windowHours":24}'
+  where key = 'device_policy';
+
 -- ===================================================================== Ayudas de prueba
 create or replace function pg_temp.as_user(uid text, sid text default null) returns void language plpgsql as $$
 begin
@@ -843,7 +850,10 @@ declare
     'assignments_select', 'decisions_insert', 'decisions_select', 'questions_select',
     -- Desde B11 los casos los ve solo el equipo asignado, como las preguntas, y la API no tiene permisos
     -- de tabla sobre ninguna de las dos. El alumno las lee con fetch_questions, que exige el dispositivo
-    'cases_select'];
+    'cases_select',
+    -- A1. Configuración, Dispositivos se lee también desde un dispositivo que ya no es el activo, para dar
+    -- de baja uno. Solo muestra etiquetas de dispositivos de la propia cuenta
+    'user_devices_select'];
   missing text;
   protected int;
 begin

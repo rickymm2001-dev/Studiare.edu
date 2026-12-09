@@ -54,6 +54,9 @@ psql_run -f "$here/engagement_cron_test.sql"
 # (src/config/surveys.test.ts), y psql la lee de esta ruta
 export SURVEY_COMMENTS_FILE="$here/../../tests/fixtures/survey-comments.json"
 psql_run -f "$here/first_week_survey_test.sql"
+# A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo, que la
+# prueba de la barrera apaga para sus casos
+psql_run -f "$here/access_devices_test.sql"
 # Lo que protegen el candado por día del libro de IA y el reclamo de la cola de lotes solo se ve con varias
 # conexiones a la vez. Va al final porque deja la cola de lotes sin trabajos pendientes
 # shellcheck source=supabase/tests/concurrency.sh

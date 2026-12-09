@@ -1,6 +1,12 @@
 -- Pruebas de permisos por fila y roles (D-069). Cada bloque falla con un error si algo no cumple.
 \set ON_ERROR_STOP on
 
+-- A1 (20261201000001) pide un código verificado para registrar un segundo dispositivo. Estas pruebas
+-- cambian de dispositivo sin el claim amr, así que apagan solo esa regla. access_devices_test.sql la prueba
+update public.platform_settings
+  set value = '{"maxDevices":2,"requireCode":false,"releaseAlertAfter":3,"windowHours":24}'
+  where key = 'device_policy';
+
 -- Usuarios de prueba. Al insertarlos nace su perfil, su rol de alumno y su cuenta
 insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-00000000000a', 'dueno@x.mx', '{"alias":"Dueño"}'),
