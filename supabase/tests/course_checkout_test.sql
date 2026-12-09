@@ -865,4 +865,4 @@ select pg_temp.expect(
     ~ 'subscription.*pass.*course',
   'K10. payments debía aceptar subscription, pass y course');
 
-echo 'TODAS LAS PRUEBAS DE B1 PASARON'
+\echo 'TODAS LAS PRUEBAS DE B1 PASARON'
