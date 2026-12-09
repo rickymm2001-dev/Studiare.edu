@@ -717,7 +717,7 @@ select pg_temp.as_service();
 select pg_temp.expect(
   pg_temp.rows_changed($q$update public.lessons set status = 'draft' where id = pg_temp.h('LA5')$q$) = 1
   and pg_temp.rows_changed($q$delete from public.lessons where id = pg_temp.h('LA4')$q$) = 1
-  and pg_temp.rows_changed($q$update public.lessons set block_id = pg_temp.h('BA2') where id = pg_temp.h('LB1')$q$) = 1,
+  and pg_temp.rows_changed($q$update public.lessons set block_id = pg_temp.h('BA1') where id = pg_temp.h('LB1')$q$) = 1,
   'H4. La llave de servicio no pudo retirar o borrar lo publicado');
 rollback;
 

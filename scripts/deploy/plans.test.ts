@@ -152,6 +152,7 @@ describe('los planes del repo', () => {
       'calibration_job',
       'model_reads',
       'cognitive_level',
+      'instructor_is_not_team',
       'manual_banco_b11',
     ]);
     expect(plan.functions).toEqual([
@@ -680,6 +681,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'calibration_job',
         'model_reads',
         'cognitive_level',
+        'instructor_is_not_team',
         'manual_banco_b11',
       ],
       functions: ['bank-sync'],
@@ -1015,8 +1017,8 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
       migrations: { file: string }[];
     };
     plan.migrations = plan.migrations.filter((step) => !step.file.endsWith('_english_section.sql'));
-    // Los siete de antes más la de F2, las tres migraciones de B14 y la del nivel cognitivo
-    expect(plan.migrations).toHaveLength(B11_STEPS.length + 5);
+    // Los siete de antes más la de F2, las tres migraciones de B14 , la del nivel cognitivo y la de F1
+    expect(plan.migrations).toHaveLength(B11_STEPS.length + 6);
     const dir = mkdtempSync(join(tmpdir(), 'studiare-plan-'));
     dirs.push(dir);
     const path = join(dir, 'b11-sin-ingles.json');
@@ -1053,6 +1055,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
       'calibration_job',
       'model_reads',
       'cognitive_level',
+      'instructor_is_not_team',
       'manual_banco_b11',
     ]);
     expect(names.indexOf('model_reads')).toBeGreaterThan(names.indexOf('bank_core'));
@@ -1068,8 +1071,8 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
       (step) =>
         !/\/202610280000\d\d_/.test(step.file) && !step.file.endsWith('_cognitive_level.sql'),
     );
-    // Los siete de antes más la de F2 y la de inglés
-    expect(plan.migrations).toHaveLength(B11_STEPS.length + 2);
+    // Los siete de antes más la de F2 , la de inglés y la de F1
+    expect(plan.migrations).toHaveLength(B11_STEPS.length + 3);
     const dir = mkdtempSync(join(tmpdir(), 'studiare-plan-'));
     dirs.push(dir);
     const path = join(dir, 'b11-sin-modelo.json');
@@ -1089,8 +1092,8 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
       migrations: { file: string }[];
     };
     plan.migrations = plan.migrations.filter((step) => !step.file.endsWith('_cognitive_level.sql'));
-    // Los siete de antes más la de F2, la de inglés y las tres migraciones de B14
-    expect(plan.migrations).toHaveLength(B11_STEPS.length + 5);
+    // Los siete de antes más la de F2, la de inglés y las tres migraciones de B14 y la de F1
+    expect(plan.migrations).toHaveLength(B11_STEPS.length + 6);
     const dir = mkdtempSync(join(tmpdir(), 'studiare-plan-'));
     dirs.push(dir);
     const path = join(dir, 'b11-sin-nivel-cognitivo.json');
@@ -1198,7 +1201,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
     // gratis, y b12 con los suyos
     const modelo = ['model_core', 'calibration_job', 'model_reads', 'cognitive_level'];
     const expected: Record<string, readonly string[]> = {
-      b11: ['catalog_free_access_and_caps', 'english_section', ...modelo],
+      b11: ['catalog_free_access_and_caps', 'english_section', ...modelo, 'instructor_is_not_team'],
       b12: ['ai_proxy_v2', 'ai_jobs', 'ai_gate', 'ai_delete_my_data', 'manual_ia_b12'],
       b13: ['english_section'],
       b14: modelo,
@@ -1237,6 +1240,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
       'calibration_job',
       'model_reads',
       'cognitive_level',
+      'instructor_is_not_team',
     ]);
     expect(second.text).toContain('bank_version_issues está distinta del repo en la base');
     expect(second.text).toContain(
@@ -1282,6 +1286,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
       'calibration_job',
       'model_reads',
       'cognitive_level',
+      'instructor_is_not_team',
     ]);
     expect(second.text).toContain('bank_catalog_json está distinta del repo en la base');
     // La última definición de bank_catalog_json es la de la migración del nivel cognitivo, el paso 12 del plan b11
@@ -1689,7 +1694,10 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
       const before = fake.writes().length;
       const again = await runReal(fake, plan);
       expect(again.code, plan).toBe(0);
-      expect(appliedSince(fake, before), plan).toEqual([]);
+      // La base de este proyecto es de antes de F1, así que b11 aún lleva la migración que saca al instructor del equipo
+      expect(appliedSince(fake, before), plan).toEqual(
+        plan === 'b11' ? ['instructor_is_not_team'] : [],
+      );
     }
   });
 });
