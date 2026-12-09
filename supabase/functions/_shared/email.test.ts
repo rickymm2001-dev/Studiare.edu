@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { BRAND } from '../../../src/config/brand.ts';
 import {
+  EMAIL_BRAND,
   EMAIL_KINDS,
   createNoopSender,
   renderEmail,
@@ -23,6 +25,10 @@ const reminderCtx: EmailContext = {
   oneClickUrl: `https://proyecto.supabase.co/functions/v1/email-unsubscribe?t=${TOKEN}`,
 };
 
+const ORDER = '0b8f5f8e-1d6a-4c55-9e8e-7f3c2a1b0c9d';
+const WELCOME_LINK =
+  'https://app.ejemplo.mx/Studiare-ENARM/bienvenida/crear-contrasena?token_hash=abc123&type=recovery';
+
 /** Los datos como los deja la base en email_outbox, con las fechas como las manda PostgREST */
 const samples: Record<EmailKind, Record<string, unknown>> = {
   trial_ending: { trialEnd: '2026-10-21T16:00:00+00:00', plan: 'founder', amountMxn: 79 },
@@ -31,11 +37,24 @@ const samples: Record<EmailKind, Record<string, unknown>> = {
   content_report: { questionKey: 'GO-0001', reason: 'wrong_key', openReports: 1 },
   distractor_flags: { flags: 3, questionKeys: ['GO-0001', 'MI-0420'] },
   daily_review_reminder: { due: 37, newAvailable: 10, day: '2026-10-20' },
+  course_purchase: { title: 'Mediastino', amountMxn: 120, accessEnd: '2027-01-12T18:00:00+00:00' },
+  course_payment_pending: {
+    orderId: ORDER,
+    title: 'Mediastino',
+    amountMxn: 120,
+    method: 'oxxo',
+    expiresAt: '2026-12-14T05:59:59+00:00',
+  },
+  migration_welcome: {},
 };
 
 /** El contexto de cada tipo: el recordatorio necesita su enlace de baja y los demás no */
 const ctxOf = (kind: EmailKind): EmailContext =>
-  kind === 'daily_review_reminder' ? reminderCtx : ctx;
+  kind === 'daily_review_reminder'
+    ? reminderCtx
+    : kind === 'migration_welcome'
+      ? { ...ctx, actionUrl: WELCOME_LINK }
+      : ctx;
 
 /** El texto sin direcciones web, que sí llevan dos puntos */
 const withoutUrls = (value: string) => value.replace(/https?:\/\/\S+/g, '');
@@ -312,7 +331,7 @@ describe('recordatorio diario de repaso', () => {
 
   it('solo el recordatorio lleva baja. Los correos de servicio no traen encabezados ni enlace', () => {
     for (const kind of EMAIL_KINDS.filter((item) => item !== 'daily_review_reminder')) {
-      const email = renderEmail(kind, samples[kind], reminderCtx);
+      const email = renderEmail(kind, samples[kind], { ...reminderCtx, actionUrl: WELCOME_LINK });
       expect(email.headers, kind).toBeUndefined();
       expect(email.text, kind).not.toMatch(/Darme de baja|baja\?t=/);
       expect(email.text, kind).toContain('Recibes este correo por tu cuenta de Studiare.');
@@ -373,5 +392,91 @@ describe('envío sin llaves', () => {
       'Correo trial_ending sin enviar. El envío de correos no está configurado',
     ]);
     expect(lines.join(' ')).not.toMatch(/alumna|Luna|sub_1/);
+  });
+});
+
+describe('correos de pregrado, compra y migración', () => {
+  it('la compra dice qué compró, el monto de la orden y hasta cuándo, con el botón a Mis cursos', () => {
+    const email = renderEmail('course_purchase', samples.course_purchase, ctx);
+    expect(email.subject).toBe('Tu compra en Studiare está lista');
+    expect(email.text).toContain(
+      'Recibimos tu pago de $120 MXN y ya activamos tu acceso a Mediastino.',
+    );
+    expect(email.text).toContain('Tu acceso dura hasta el 12 de enero de 2027.');
+    expect(email.text).toContain(
+      'Ir a Mis cursos en https://app.ejemplo.mx/Studiare-ENARM/mis-cursos',
+    );
+    expect(email.html).toContain(EMAIL_BRAND.name);
+  });
+
+  it('la compra no sale sin monto, título o fecha de fin', () => {
+    const base = samples.course_purchase;
+    expect(() => renderEmail('course_purchase', { ...base, amountMxn: 0 }, ctx)).toThrow(
+      'Falta amountMxn',
+    );
+    expect(() => renderEmail('course_purchase', { ...base, title: ' ' }, ctx)).toThrow(
+      'Falta title',
+    );
+    expect(() => renderEmail('course_purchase', { ...base, accessEnd: 'ayer' }, ctx)).toThrow(
+      'Falta accessEnd',
+    );
+  });
+
+  it('la ficha de OXXO lleva la fecha límite y el enlace a ver cómo pagar, sin referencia', () => {
+    const email = renderEmail('course_payment_pending', samples.course_payment_pending, ctx);
+    expect(email.subject).toBe('Tu ficha de OXXO para pagar en Studiare');
+    expect(email.text).toContain(
+      'Paga $120 MXN con la ficha de OXXO antes del 13 de diciembre de 2026.',
+    );
+    expect(email.text).toContain(
+      `Ver cómo pagar en https://app.ejemplo.mx/Studiare-ENARM/compra/resultado?orden=${ORDER}`,
+    );
+    expect(email.text).toContain('no repetimos aquí la referencia');
+  });
+
+  it('SPEI no lleva fecha límite y una orden mal escrita no sale', () => {
+    const base = samples.course_payment_pending;
+    const spei = renderEmail(
+      'course_payment_pending',
+      { ...base, method: 'spei', expiresAt: null },
+      ctx,
+    );
+    expect(spei.subject).toBe('Tu transferencia SPEI en Studiare está pendiente');
+    expect(spei.text).toContain('transferencia SPEI por $120 MXN');
+    expect(spei.text).not.toContain(' antes del ');
+    expect(() => renderEmail('course_payment_pending', { ...base, orderId: 'x' }, ctx)).toThrow(
+      'Falta orderId',
+    );
+    expect(() => renderEmail('course_payment_pending', { ...base, method: 'card' }, ctx)).toThrow(
+      'Falta method',
+    );
+  });
+
+  it('la migración lleva el enlace de crear contraseña y exige una dirección segura', () => {
+    const email = renderEmail('migration_welcome', {}, { ...ctx, actionUrl: WELCOME_LINK });
+    expect(email.subject).toBe('Tu cuenta ya está en la nueva Studiare');
+    expect(email.text).toContain(`Crear mi contraseña en ${WELCOME_LINK}`);
+    expect(() => renderEmail('migration_welcome', {}, ctx)).toThrow('Falta actionUrl');
+    expect(() =>
+      renderEmail('migration_welcome', {}, { ...ctx, actionUrl: 'http://otro.mx/x' }),
+    ).toThrow('Falta actionUrl');
+  });
+
+  it('ningún correo de pregrado nombra el examen de residencias', () => {
+    for (const kind of [
+      'course_purchase',
+      'course_payment_pending',
+      'migration_welcome',
+    ] as const) {
+      const email = renderEmail(kind, samples[kind], ctxOf(kind));
+      expect(withoutUrls(`${email.subject} ${email.text}`)).not.toMatch(
+        /enarm|residencia|especialidad/i,
+      );
+    }
+  });
+
+  it('el color de la marca del correo es el de la marca de la app', () => {
+    expect(EMAIL_BRAND.color).toBe(BRAND.themeColor);
+    expect(EMAIL_BRAND.name).toBe(BRAND.name);
   });
 });

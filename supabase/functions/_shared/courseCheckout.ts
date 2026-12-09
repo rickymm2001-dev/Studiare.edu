@@ -640,6 +640,12 @@ async function sessionEvent(
     p_session: sessionId,
     p_expires_at: expiresAt,
   });
+  // M3. El correo de la ficha o de SPEI. Es de cortesía: si la base lo rechaza o no contesta no se reintenta el
+  // aviso de Stripe, porque lo importante (ligar la sesión) ya quedó. La base lo encola una sola vez por orden
+  const mailed = await callRpc(deps, 'enqueue_course_pending_email', { p_order: orderId });
+  if (!mailed.ok && mailed.code !== '22023') {
+    deps.log(`El correo de pago pendiente de la orden ${orderId} no se encoló`);
+  }
   return done('Pendiente');
 }
 
