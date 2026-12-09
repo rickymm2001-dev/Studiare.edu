@@ -151,6 +151,7 @@ select array_agg(question_id order by source_key)::text as h1_q
   from public.bank_questions where source_key like 'sheet:H1-%' \gset
 select (array_agg(question_id order by source_key))[1]::text as h1_q1
   from public.bank_questions where source_key like 'sheet:H1-%' \gset
+select published_version_id::text as h1_v1 from public.bank_questions where question_id = :'h1_q1'::uuid \gset
 
 -- Un alumno Gratis y el instructor reciben lo mismo. El médico no tiene tope
 select pg_temp.as_h('s3');
@@ -201,12 +202,14 @@ reset role;
 select pg_temp.expect(public.can_access_question(gen_random_uuid()), 'H1. El médico dejó de abrir preguntas');
 select pg_temp.as_h('i1');
 reset role;
-select pg_temp.expect(public.grant_question_access(:'h1_q1'::uuid)
-  and (select count(*) from public.question_grants where user_id = pg_temp.h('i1')) = 1,
-  'H1. El instructor abrió una pregunta sin gastar su cupo del día');
+select public.grant_question_access(:'h1_v1'::uuid) as h1_gi,
+  (select count(*) from public.question_grants where user_id = pg_temp.h('i1')) as h1_gn,
+  (select editorial_status from public.questions where id = :'h1_v1'::uuid) as h1_st \gset
+select pg_temp.expect(:'h1_gi'::boolean and :h1_gn = 1,
+  'H1. El instructor abrió una pregunta sin gastar su cupo del día (grant=' || :'h1_gi' || ', grants=' || :'h1_gn' || ', estado=' || :'h1_st' || ')');
 select pg_temp.as_h('ph');
 reset role;
-select pg_temp.expect(public.grant_question_access(:'h1_q1'::uuid)
+select pg_temp.expect(public.grant_question_access(:'h1_v1'::uuid)
   and (select count(*) from public.question_grants where user_id = pg_temp.h('ph')) = 0,
   'H1. El médico gastó cupo al abrir una pregunta');
 
