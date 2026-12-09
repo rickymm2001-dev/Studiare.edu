@@ -191,9 +191,9 @@ begin
 end $$;
 
 -- ===================================================================== M4. Un fallo del correo no rompe el pago
-create or replace function pg_temp.break_outbox() returns trigger language plpgsql as $$
+create or replace function public.d3_break_outbox() returns trigger language plpgsql as $$
 begin raise exception 'cola rota a propósito'; end $$;
-create trigger d3_break before insert on public.email_outbox for each row execute function pg_temp.break_outbox();
+create trigger d3_break before insert on public.email_outbox for each row execute function public.d3_break_outbox();
 do $$
 declare
   o uuid := pg_temp.open('u1', 'P3', 'card');
@@ -250,7 +250,7 @@ select pg_temp.expect(
 -- ===================================================================== M7. Migradas sin contraseña
 -- En Supabase la columna ya existe. El doble de las pruebas no la trae, y esta transacción se deshace
 alter table auth.users add column if not exists encrypted_password text;
-do $
+do $$
 declare
   listed uuid[];
 begin
