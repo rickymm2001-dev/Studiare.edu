@@ -678,7 +678,14 @@ begin;
 select pg_temp.as_user('in1');
 select public.submit_quiz_attempt(pg_temp.id('Q2'), jsonb_build_object(pg_temp.id('P2')::text, 'b'::text));
 commit;
+-- Un inicio comprometido, para probar que tampoco se cambia. Los de antes se deshicieron con su rollback
+begin;
+select pg_temp.as_user('u2');
+select public.quiz_for_attempt(pg_temp.id('Q4'));
+commit;
 
+select pg_temp.expect((select count(*) from public.quiz_attempt_starts where quiz_id = pg_temp.id('Q4')) = 1,
+  'Q6. Debía haber un inicio comprometido');
 -- Como dueño. Los intentos y los inicios no se editan, no se borran y no se truncan. Tampoco el servidor
 select pg_temp.expect(
   (select count(*) from public.quiz_attempts where quiz_id = pg_temp.id('Q1') and user_id = pg_temp.id('u2')) = 2
