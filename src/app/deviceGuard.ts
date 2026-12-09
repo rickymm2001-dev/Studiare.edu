@@ -19,6 +19,10 @@ export interface DeviceGuardOptions {
   onOtherDevice: () => void | Promise<void>;
   /** Qué hacer cuando el servidor rechazó el cambio por el límite diario. retryAt, en ms, o null */
   onDeviceLimit: (retryAt: number | null) => void | Promise<void>;
+  /** A1. La cuenta ya tiene el máximo de dispositivos y este no es uno de ellos. Se llama una sola vez */
+  onDeviceFull?: () => void | Promise<void>;
+  /** A1. Es un dispositivo nuevo y falta el código del correo. Se llama una sola vez */
+  onDeviceVerify?: () => void | Promise<void>;
   intervalMs?: number;
 }
 
@@ -34,6 +38,8 @@ export function startDeviceGuard(options: DeviceGuardOptions): DeviceGuard {
     authId,
     onOtherDevice,
     onDeviceLimit,
+    onDeviceFull,
+    onDeviceVerify,
     intervalMs = DEVICE_CHECK_INTERVAL_MS,
   } = options;
   const state = { stopped: false, running: false, lastStart: Number.NEGATIVE_INFINITY };
@@ -50,6 +56,12 @@ export function startDeviceGuard(options: DeviceGuardOptions): DeviceGuard {
       } else if (outcome.status === 'limit') {
         stop();
         await onDeviceLimit(outcome.retryAt);
+      } else if (outcome.status === 'full' && onDeviceFull) {
+        stop();
+        await onDeviceFull();
+      } else if (outcome.status === 'verify' && onDeviceVerify) {
+        stop();
+        await onDeviceVerify();
       }
       return outcome;
     } catch {

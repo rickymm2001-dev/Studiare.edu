@@ -1,0 +1,181 @@
+// Entrar con correo y contraseña (A1). La sesión se recuerda. Solo en un equipo nuevo pide, además, un código
+// que llega al correo, y con dos equipos ya registrados rechaza un tercero (migración 20261201000001). Mientras
+// pide el código la sesión de contraseña no se queda abierta en este equipo.
+import { useState, type SyntheticEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { screenPath } from '@/app/screens';
+import { signOutCloud } from '@/data/cloud/account';
+import { loadCloud } from '@/data/cloud/client';
+import { getDeviceId } from '@/data/cloud/device';
+import { readDeviceStatus } from '@/data/cloud/devices';
+import { requestDeviceCode, signInWithPassword } from '@/data/cloud/password';
+import { accessLaneText } from '@/i18n/lanes/access';
+import { Button } from '@/ui/components/button';
+import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
+import { TextField } from '@/ui/components/field';
+import { cleanEmail, isValidEmail, redirectUrl } from './accessHelpers';
+import { CodeStep } from './CodeStep';
+
+const text = accessLaneText;
+
+type Step = 'password' | 'code' | 'full';
+
+export function SignInScreen() {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [step, setStep] = useState<Step>('password');
+
+  const emailError = isValidEmail(email) ? null : text.email.invalid;
+  const passwordError = password === '' ? text.password.required : null;
+
+  const sendCode = async (): Promise<boolean> => {
+    const cloud = await loadCloud();
+    if (!cloud) return false;
+    return (await requestDeviceCode(cloud, { email: cleanEmail(email), redirectTo: redirectUrl() }))
+      .ok;
+  };
+
+  const submit = async (event: SyntheticEvent) => {
+    event.preventDefault();
+    setSubmitted(true);
+    if (emailError || passwordError) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const cloud = await loadCloud();
+      if (!cloud) {
+        setMessage(text.signIn.errors.no_cloud);
+        return;
+      }
+      const result = await signInWithPassword(cloud, { email: cleanEmail(email), password });
+      if (!result.ok) {
+        setMessage(text.signIn.errors[result.reason]);
+        return;
+      }
+      setPassword('');
+      // El servidor dice si este equipo es nuevo. Sin respuesta se sigue, y el puente de la nube vuelve a revisar
+      const status = await readDeviceStatus(cloud, getDeviceId());
+      if (status === 'needs_code') {
+        await signOutCloud(cloud);
+        setStep('code');
+        if (!(await sendCode())) setMessage(text.newDevice.sendFailed);
+        return;
+      }
+      if (status === 'full') {
+        await signOutCloud(cloud);
+        setStep('full');
+        return;
+      }
+      void navigate(screenPath('home'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (step === 'full') {
+    return (
+      <>
+        <ScreenHeader title={text.signIn.title} />
+        <Card aria-labelledby="entrar-lleno">
+          <CardHeader>
+            <CardTitle id="entrar-lleno">{text.newDevice.full.title}</CardTitle>
+            <CardDescription>{text.newDevice.full.body}</CardDescription>
+          </CardHeader>
+          <Button
+            variant="secondary"
+            className="self-start"
+            onClick={() => {
+              setStep('password');
+            }}
+          >
+            {text.newDevice.full.back}
+          </Button>
+        </Card>
+      </>
+    );
+  }
+
+  if (step === 'code') {
+    return (
+      <>
+        <ScreenHeader title={text.signIn.title} />
+        <Card aria-labelledby="entrar-codigo">
+          <CardHeader>
+            <CardTitle id="entrar-codigo">{text.newDevice.title}</CardTitle>
+            <CardDescription>{text.newDevice.body(cleanEmail(email))}</CardDescription>
+          </CardHeader>
+          <p role="status" className="mb-2 min-h-5 text-sm text-danger">
+            {message}
+          </p>
+          <CodeStep
+            email={cleanEmail(email)}
+            purpose="email"
+            onResend={sendCode}
+            onVerified={() => {
+              void navigate(screenPath('home'));
+            }}
+          />
+        </Card>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <ScreenHeader title={text.signIn.title} description={text.signIn.description} />
+      <Card aria-labelledby="entrar-titulo">
+        <CardHeader>
+          <CardTitle id="entrar-titulo">{text.signIn.title}</CardTitle>
+        </CardHeader>
+        <form
+          className="flex flex-col gap-4"
+          noValidate
+          aria-labelledby="entrar-titulo"
+          onSubmit={(event) => {
+            void submit(event);
+          }}
+        >
+          <TextField
+            label={text.email.label}
+            type="email"
+            autoComplete="email"
+            value={email}
+            error={submitted ? emailError : null}
+            onChange={(event) => {
+              setEmail(event.target.value);
+            }}
+          />
+          <TextField
+            label={text.password.label}
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            error={submitted ? passwordError : null}
+            onChange={(event) => {
+              setPassword(event.target.value);
+            }}
+          />
+          <p role="status" className="min-h-5 text-sm text-danger">
+            {message}
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" disabled={busy}>
+              {busy ? text.signIn.submitting : text.signIn.submit}
+            </Button>
+            <Button asChild variant="link">
+              <Link to={text.paths.forgot}>{text.signIn.forgot}</Link>
+            </Button>
+            <Button asChild variant="link">
+              <Link to={text.paths.signUp}>{text.signIn.create}</Link>
+            </Button>
+          </div>
+        </form>
+      </Card>
+    </>
+  );
+}

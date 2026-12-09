@@ -8,12 +8,12 @@ import type { DataApi } from '@/data/context';
  * Por qué la app cerró la sesión sin que el alumno lo pidiera. other_device, ganó otro dispositivo.
  * device_limit, el servidor no dejó cambiar de dispositivo por el límite diario
  */
-export type SignOutReason = 'other_device' | 'device_limit';
+export type SignOutReason = 'other_device' | 'device_limit' | 'device_full' | 'device_verify';
 
 export type CloudState =
   | { status: 'off' }
   | { status: 'checking' }
-  | { status: 'signed-out'; reason?: 'other_device' }
+  | { status: 'signed-out'; reason?: 'other_device' | 'device_full' | 'device_verify' }
   // retryAt, la hora en milisegundos en que podrá volver a cambiar de dispositivo, o null si no se sabe
   | { status: 'signed-out'; reason: 'device_limit'; retryAt: number | null }
   | { status: 'linked'; identity: CloudIdentity }
