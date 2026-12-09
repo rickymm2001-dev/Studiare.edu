@@ -13,7 +13,15 @@
 // con una cuenta real está marcado como no verificado en docs/VIDEO.md. No depende de Deno, así se prueba con
 // Vitest (D-096).
 import type { AuthenticatedUser } from './billingTypes.ts';
-import { asArray, asRecord, asString, corsHeaders, json, readJsonRecord, type Json } from './http.ts';
+import {
+  asArray,
+  asRecord,
+  asString,
+  corsHeaders,
+  json,
+  readJsonRecord,
+  type Json,
+} from './http.ts';
 
 /** Secretos de las Edge Functions que pone Ricardo. Nunca van al repo ni al chat */
 export interface VideoEnv {
@@ -100,7 +108,9 @@ export async function tusSignature(options: {
   expires: number;
   videoId: string;
 }): Promise<string> {
-  return sha256Hex(`${options.libraryId}${options.apiKey}${String(options.expires)}${options.videoId}`);
+  return sha256Hex(
+    `${options.libraryId}${options.apiKey}${String(options.expires)}${options.videoId}`,
+  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -109,13 +119,11 @@ export async function tusSignature(options: {
 const noStore = { 'cache-control': 'no-store' };
 
 /** Respuesta común. Toda respuesta de estas funciones va sin caché */
-function reply(
-  deps: VideoDeps,
-  request: Request,
-  body: unknown,
-  status: number,
-): Response {
-  return json(body, status, { ...corsHeaders(deps.env, request.headers.get('origin')), ...noStore });
+function reply(deps: VideoDeps, request: Request, body: unknown, status: number): Response {
+  return json(body, status, {
+    ...corsHeaders(deps.env, request.headers.get('origin')),
+    ...noStore,
+  });
 }
 
 /** Lo que toda función hace antes de leer el cuerpo. Devuelve la respuesta si ya hay que contestar */
@@ -124,8 +132,10 @@ async function gate(
   deps: VideoDeps,
 ): Promise<{ response: Response } | { authorization: string; body: Json }> {
   const cors = corsHeaders(deps.env, request.headers.get('origin'));
-  if (request.method === 'OPTIONS') return { response: new Response(null, { status: 204, headers: cors }) };
-  if (request.method !== 'POST') return { response: reply(deps, request, { error: 'method' }, 405) };
+  if (request.method === 'OPTIONS')
+    return { response: new Response(null, { status: 204, headers: cors }) };
+  if (request.method !== 'POST')
+    return { response: reply(deps, request, { error: 'method' }, 405) };
   const authorization = request.headers.get('authorization');
   const user = authorization === null ? null : await deps.authenticate(authorization);
   if (!user || authorization === null) {
@@ -135,7 +145,9 @@ async function gate(
 }
 
 const intIn = (value: unknown, min: number, max: number): number | null =>
-  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : null;
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+    ? value
+    : null;
 
 /** La razón que contesta la base, sin tocar nada más */
 const REASON_STATUS: Record<string, number> = { device: 403, no_access: 403, no_video: 404 };
@@ -196,7 +208,10 @@ export async function handleLessonPlayback(request: Request, deps: VideoDeps): P
     return reply(deps, request, { error: reason }, REASON_STATUS[reason] ?? 403);
   }
 
-  const watermark = { email: asString(grant.email) ?? '', code: asString(grant.watermark_code) ?? '' };
+  const watermark = {
+    email: asString(grant.email) ?? '',
+    code: asString(grant.watermark_code) ?? '',
+  };
   const parts = asArray(grant.parts).map((item) => {
     const row = asRecord(item);
     return {
@@ -266,7 +281,14 @@ export async function handleLessonProgress(request: Request, deps: VideoDeps): P
   const position = intIn(body.position, 0, 86400);
   const delta = intIn(body.delta, 0, 3600);
   const duration = body.duration === undefined ? 0 : intIn(body.duration, 0, 86400);
-  if (lessonId === null || !UUID.test(lessonId) || part === null || position === null || delta === null || duration === null) {
+  if (
+    lessonId === null ||
+    !UUID.test(lessonId) ||
+    part === null ||
+    position === null ||
+    delta === null ||
+    duration === null
+  ) {
     return reply(deps, request, { error: 'invalid' }, 400);
   }
   const result = await deps.rpc(opened.authorization, 'record_lesson_progress', {
@@ -314,7 +336,10 @@ export interface UploadReply {
   expiresAt: string;
 }
 
-export async function handleLessonVideoUpload(request: Request, deps: VideoDeps): Promise<Response> {
+export async function handleLessonVideoUpload(
+  request: Request,
+  deps: VideoDeps,
+): Promise<Response> {
   const opened = await gate(request, deps);
   if ('response' in opened) return opened.response;
   const { body, authorization } = opened;
@@ -342,15 +367,23 @@ export async function handleLessonVideoUpload(request: Request, deps: VideoDeps)
   try {
     const created = await deps.fetch(`${BUNNY_API_HOST}/library/${libraryId}/videos`, {
       method: 'POST',
-      headers: { AccessKey: apiKey, accept: 'application/json', 'content-type': 'application/json' },
-      body: JSON.stringify({ title: title === '' ? `Clase ${lessonId} parte ${String(part)}` : title }),
+      headers: {
+        AccessKey: apiKey,
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        title: title === '' ? `Clase ${lessonId} parte ${String(part)}` : title,
+      }),
     });
     if (created.ok) videoId = asString(asRecord(await created.json()).guid);
-    else deps.log(`lesson-video-upload: Bunny respondió ${String(created.status)} al crear el video`);
+    else
+      deps.log(`lesson-video-upload: Bunny respondió ${String(created.status)} al crear el video`);
   } catch {
     deps.log('lesson-video-upload: no se pudo hablar con Bunny al crear el video');
   }
-  if (videoId === null || !BUNNY_ID.test(videoId)) return reply(deps, request, { error: 'provider' }, 502);
+  if (videoId === null || !BUNNY_ID.test(videoId))
+    return reply(deps, request, { error: 'provider' }, 502);
 
   // Guardar el id en lesson_assets con la sesión de quien sube. Si falla se borra el video recién creado,
   // para no dejar videos huérfanos

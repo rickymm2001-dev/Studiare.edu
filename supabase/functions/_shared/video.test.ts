@@ -85,7 +85,9 @@ function harness(
     authenticate: (authorization) => {
       authCalls.push(authorization);
       return Promise.resolve(
-        authorization === 'Bearer sesion-valida' ? { id: 'user-1', email: 'alumno@ejemplo.mx' } : null,
+        authorization === 'Bearer sesion-valida'
+          ? { id: 'user-1', email: 'alumno@ejemplo.mx' }
+          : null,
       );
     },
     rpc: (authorization, name, args) => {
@@ -193,10 +195,22 @@ describe('lesson-playback', () => {
   });
 
   it('en el plan de respaldo con YouTube devuelve ese modo con su bandera, detrás del mismo candado', async () => {
-    const youtube: Grant = { ...GRANT_BUNNY, mode: 'youtube', video_id: null, youtube_id: 'dQw4w9WgXcQ' };
+    const youtube: Grant = {
+      ...GRANT_BUNNY,
+      mode: 'youtube',
+      video_id: null,
+      youtube_id: 'dQw4w9WgXcQ',
+    };
     const h = harness({ grant: youtube, env: { ...ENV, STUDIARE_BUNNY_TOKEN_KEY: undefined } });
-    const body = (await (await handleLessonPlayback(post({ lessonId: LESSON }), h.deps)).json()) as PlaybackReply;
-    expect(body).toMatchObject({ mode: 'youtube', fallback: true, progressTracking: false, expiresAt: null });
+    const body = (await (
+      await handleLessonPlayback(post({ lessonId: LESSON }), h.deps)
+    ).json()) as PlaybackReply;
+    expect(body).toMatchObject({
+      mode: 'youtube',
+      fallback: true,
+      progressTracking: false,
+      expiresAt: null,
+    });
     expect(body.embedUrl).toBe(
       'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1&iv_load_policy=3',
     );
@@ -209,10 +223,16 @@ describe('lesson-playback', () => {
   });
 
   it('rechaza un id de YouTube o de Bunny con forma rara que viniera de la base', async () => {
-    const badYoutube = harness({ grant: { ...GRANT_BUNNY, mode: 'youtube', video_id: null, youtube_id: 'x"><script>' } });
-    expect((await handleLessonPlayback(post({ lessonId: LESSON }), badYoutube.deps)).status).toBe(502);
+    const badYoutube = harness({
+      grant: { ...GRANT_BUNNY, mode: 'youtube', video_id: null, youtube_id: 'x"><script>' },
+    });
+    expect((await handleLessonPlayback(post({ lessonId: LESSON }), badYoutube.deps)).status).toBe(
+      502,
+    );
     const badBunny = harness({ grant: { ...GRANT_BUNNY, video_id: '../../otro' } });
-    expect((await handleLessonPlayback(post({ lessonId: LESSON }), badBunny.deps)).status).toBe(502);
+    expect((await handleLessonPlayback(post({ lessonId: LESSON }), badBunny.deps)).status).toBe(
+      502,
+    );
   });
 
   it('sin los secretos de Bunny contesta not_configured y sin ellos no firma nada', async () => {
@@ -223,7 +243,13 @@ describe('lesson-playback', () => {
   });
 
   it('valida el cuerpo', async () => {
-    for (const body of [{}, { lessonId: 'no-es-un-id' }, { lessonId: LESSON, part: 0 }, { lessonId: LESSON, part: 1.5 }, { lessonId: LESSON, part: 21 }]) {
+    for (const body of [
+      {},
+      { lessonId: 'no-es-un-id' },
+      { lessonId: LESSON, part: 0 },
+      { lessonId: LESSON, part: 1.5 },
+      { lessonId: LESSON, part: 21 },
+    ]) {
       const response = await handleLessonPlayback(post(body), harness().deps);
       expect(response.status).toBe(400);
     }
@@ -245,27 +271,45 @@ describe('lesson-playback', () => {
   it('CORS. Contesta el preflight, solo permite el origen de la app y no acepta GET', async () => {
     const h = harness();
     const preflight = await handleLessonPlayback(
-      new Request('https://proyecto.supabase.co/functions/v1/x', { method: 'OPTIONS', headers: { origin: APP } }),
+      new Request('https://proyecto.supabase.co/functions/v1/x', {
+        method: 'OPTIONS',
+        headers: { origin: APP },
+      }),
       h.deps,
     );
     expect(preflight.status).toBe(204);
     expect(preflight.headers.get('access-control-allow-origin')).toBe(APP);
-    const other = await handleLessonPlayback(post({ lessonId: LESSON }, 'Bearer sesion-valida', 'https://malo.com'), h.deps);
+    const other = await handleLessonPlayback(
+      post({ lessonId: LESSON }, 'Bearer sesion-valida', 'https://malo.com'),
+      h.deps,
+    );
     expect(other.headers.get('access-control-allow-origin')).toBeNull();
-    const get = await handleLessonPlayback(new Request('https://proyecto.supabase.co/functions/v1/x'), h.deps);
+    const get = await handleLessonPlayback(
+      new Request('https://proyecto.supabase.co/functions/v1/x'),
+      h.deps,
+    );
     expect(get.status).toBe(405);
   });
 });
 
 describe('lesson-progress', () => {
   it('manda a la base lo que avisa el reproductor, con el token del alumno', async () => {
-    const h = harness({ rpc: () => ({ ok: true, data: { ok: true, recorded: true, watched_seconds: 30, max_position_seconds: 30 } }) });
+    const h = harness({
+      rpc: () => ({
+        ok: true,
+        data: { ok: true, recorded: true, watched_seconds: 30, max_position_seconds: 30 },
+      }),
+    });
     const response = await handleLessonProgress(
       post({ lessonId: LESSON, part: 1, position: 30, delta: 15, duration: 600 }),
       h.deps,
     );
     expect(response.status).toBe(200);
-    expect(await read(response)).toEqual({ recorded: true, watchedSeconds: 30, maxPositionSeconds: 30 });
+    expect(await read(response)).toEqual({
+      recorded: true,
+      watchedSeconds: 30,
+      maxPositionSeconds: 30,
+    });
     expect(h.rpcCalls[0]).toEqual({
       authorization: 'Bearer sesion-valida',
       name: 'record_lesson_progress',
@@ -275,7 +319,10 @@ describe('lesson-progress', () => {
 
   it('sin sesión, con datos negativos o con un tope pasado, no llega a la base', async () => {
     const h = harness();
-    expect((await handleLessonProgress(post({ lessonId: LESSON, position: 1, delta: 1 }, null), h.deps)).status).toBe(401);
+    expect(
+      (await handleLessonProgress(post({ lessonId: LESSON, position: 1, delta: 1 }, null), h.deps))
+        .status,
+    ).toBe(401);
     for (const body of [
       { lessonId: LESSON, position: -1, delta: 1 },
       { lessonId: LESSON, position: 1, delta: -1 },
@@ -290,7 +337,10 @@ describe('lesson-progress', () => {
 
   it('sin acceso contesta 403 con la razón', async () => {
     const h = harness({ rpc: () => ({ ok: true, data: { ok: false, reason: 'no_access' } }) });
-    const response = await handleLessonProgress(post({ lessonId: LESSON, position: 1, delta: 1 }), h.deps);
+    const response = await handleLessonProgress(
+      post({ lessonId: LESSON, position: 1, delta: 1 }),
+      h.deps,
+    );
     expect(response.status).toBe(403);
     expect(await read(response)).toEqual({ error: 'no_access' });
   });
@@ -299,7 +349,10 @@ describe('lesson-progress', () => {
 describe('lesson-video-upload', () => {
   it('crea el video en Bunny, guarda el id con la sesión del instructor y firma la subida directa', async () => {
     const h = harness();
-    const response = await handleLessonVideoUpload(post({ lessonId: LESSON, part: 2, title: 'Mediastino' }), h.deps);
+    const response = await handleLessonVideoUpload(
+      post({ lessonId: LESSON, part: 2, title: 'Mediastino' }),
+      h.deps,
+    );
     expect(response.status).toBe(200);
     const body = (await response.json()) as UploadReply;
     const expires = Math.floor(NOW / 1000) + UPLOAD_TTL_SECONDS;
@@ -318,9 +371,17 @@ describe('lesson-video-upload', () => {
     expect((h.fetchCalls[0]?.init?.headers as Record<string, string>).AccessKey).toBe(API_KEY);
     expect(JSON.parse(String(h.fetchCalls[0]?.init?.body))).toEqual({ title: 'Mediastino' });
     // Primero se pregunta quién puede y después se guarda, los dos con el token del instructor
-    expect(h.rpcCalls.map((call) => call.name)).toEqual(['can_manage_lesson', 'register_lesson_video']);
+    expect(h.rpcCalls.map((call) => call.name)).toEqual([
+      'can_manage_lesson',
+      'register_lesson_video',
+    ]);
     expect(h.rpcCalls.every((call) => call.authorization === 'Bearer sesion-valida')).toBe(true);
-    expect(h.rpcCalls[1]?.args).toEqual({ p_lesson: LESSON, p_part: 2, p_video_id: NEW_VIDEO, p_title: 'Mediastino' });
+    expect(h.rpcCalls[1]?.args).toEqual({
+      p_lesson: LESSON,
+      p_part: 2,
+      p_video_id: NEW_VIDEO,
+      p_title: 'Mediastino',
+    });
     // La llave de la API no sale
     expect(JSON.stringify(body)).not.toContain(API_KEY);
   });
@@ -347,19 +408,28 @@ describe('lesson-video-upload', () => {
     expect(down.rpcCalls.map((call) => call.name)).toEqual(['can_manage_lesson']);
 
     const orphan = harness({
-      rpc: (name) => (name === 'register_lesson_video' ? { ok: false, status: 500, code: 'XX000' } : { ok: true, data: true }),
+      rpc: (name) =>
+        name === 'register_lesson_video'
+          ? { ok: false, status: 500, code: 'XX000' }
+          : { ok: true, data: true },
     });
     const response = await handleLessonVideoUpload(post({ lessonId: LESSON }), orphan.deps);
     expect(response.status).toBe(502);
     expect(orphan.fetchCalls.map((call) => call.init?.method)).toEqual(['POST', 'DELETE']);
-    expect(orphan.fetchCalls[1]?.url).toBe(`${BUNNY_API_HOST}/library/${LIBRARY}/videos/${NEW_VIDEO}`);
+    expect(orphan.fetchCalls[1]?.url).toBe(
+      `${BUNNY_API_HOST}/library/${LIBRARY}/videos/${NEW_VIDEO}`,
+    );
   });
 
   it('sin los secretos de Bunny contesta not_configured, y un guid raro de Bunny se rechaza', async () => {
     const none = harness({ env: { ...ENV, STUDIARE_BUNNY_API_KEY: undefined } });
     expect((await handleLessonVideoUpload(post({ lessonId: LESSON }), none.deps)).status).toBe(503);
-    const weird = harness({ bunny: () => new Response(JSON.stringify({ guid: '../x' }), { status: 200 }) });
-    expect((await handleLessonVideoUpload(post({ lessonId: LESSON }), weird.deps)).status).toBe(502);
+    const weird = harness({
+      bunny: () => new Response(JSON.stringify({ guid: '../x' }), { status: 200 }),
+    });
+    expect((await handleLessonVideoUpload(post({ lessonId: LESSON }), weird.deps)).status).toBe(
+      502,
+    );
     expect(weird.rpcCalls.map((call) => call.name)).toEqual(['can_manage_lesson']);
   });
 });

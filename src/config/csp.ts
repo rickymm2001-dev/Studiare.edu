@@ -20,6 +20,18 @@ export interface CspOptions {
    * ausente, la política queda exactamente como estaba y no nombra a Stripe
    */
   walletPayments?: boolean | undefined;
+  /**
+   * Video de las clases (C1, docs/VIDEO.md). Prendida abre solo el reproductor de Bunny y el de YouTube de respaldo en
+   * frame-src y la subida directa del instructor a Bunny en connect-src. Apagada o ausente, la política queda
+   * exactamente como estaba y no nombra a Bunny ni a YouTube
+   */
+  video?: boolean | undefined;
+  /**
+   * Origen de las miniaturas de Bunny, el nombre de CDN de la biblioteca (vz-algo.b-cdn.net), solo el que acepta
+   * bunnyThumbnailOriginOf. Solo se suma a img-src, y solo con video prendido. Las miniaturas se piden con el id del
+   * video, así que solo se usan después de que lesson-playback concedió la clase, nunca en la vitrina
+   */
+  bunnyThumbnailOrigin?: string | undefined;
 }
 
 /**
@@ -52,6 +64,24 @@ export const STRIPE_FRAME_ORIGINS = [
 ] as const;
 /** connect-src. La API de Stripe, que Stripe.js llama desde la página para confirmar el pago */
 export const STRIPE_CONNECT_ORIGINS = ['https://api.stripe.com'] as const;
+
+// Video (C1). Cada origen con su porqué. Se confirman con una cuenta real de Bunny el día 1 (docs/VIDEO.md)
+
+/** frame-src. El reproductor incrustado de Bunny Stream, único origen de marcos de video */
+export const BUNNY_PLAYER_ORIGIN = 'https://player.mediadelivery.net';
+/** frame-src. El plan de respaldo, un video de YouTube no listado en el modo sin cookies, detrás del mismo candado */
+export const YOUTUBE_PLAYER_ORIGIN = 'https://www.youtube-nocookie.com';
+/** connect-src. La subida directa con TUS desde el navegador del instructor (endpoint tusupload de Bunny) */
+export const BUNNY_UPLOAD_ORIGIN = 'https://video.bunnycdn.com';
+
+/**
+ * Origen de las miniaturas a partir del nombre de CDN de la biblioteca, con o sin https:// y diagonal final. Solo
+ * acepta vz-algo.b-cdn.net, así una variable mal puesta no abre la política a otro dominio ni a un comodín
+ */
+export function bunnyThumbnailOriginOf(value: string | undefined): string | undefined {
+  const match = /^(?:https:\/\/)?(vz-[a-z0-9-]{1,40}\.b-cdn\.net)\/?$/.exec((value ?? '').trim());
+  return match ? `https://${match[1]}` : undefined;
+}
 
 /**
  * Llave publicable de Stripe a partir de lo que se configura al construir. Solo acepta la forma pk_test_ o
@@ -123,8 +153,11 @@ function sharedDirectives({
   posthogOrigin,
   sentryOrigin,
   walletPayments,
+  video,
+  bunnyThumbnailOrigin,
 }: CspOptions): [string, string][] {
   const stripe = walletPayments === true;
+  const withVideo = video === true;
   return [
     ['default-src', "'self'"],
     // wasm-unsafe-eval deja compilar WebAssembly, que usa el lector de mazos de Anki (sql.js). No
@@ -136,7 +169,13 @@ function sharedDirectives({
     ],
     // Los estilos en línea son los atributos style que pone React. Un estilo no ejecuta código
     ['style-src', "'self' 'unsafe-inline'"],
-    ['img-src', "'self' data: blob:"],
+    [
+      'img-src',
+      [
+        "'self' data: blob:",
+        ...(withVideo && bunnyThumbnailOrigin ? [bunnyThumbnailOrigin] : []),
+      ].join(' '),
+    ],
     // Vite incrusta como data: las fuentes más chicas de 4 KB, y la política las bloquearía sin esto
     ['font-src', "'self' data:"],
     ['media-src', "'self' data: blob:"],
@@ -153,6 +192,7 @@ function sharedDirectives({
         posthogOrigin,
         sentryOrigin,
         ...(stripe ? STRIPE_CONNECT_ORIGINS : []),
+        ...(withVideo ? [BUNNY_UPLOAD_ORIGIN] : []),
       ]
         .filter(Boolean)
         .join(' '),
@@ -160,8 +200,16 @@ function sharedDirectives({
     // Los lectores de archivos corren en workers del propio sitio, y canvas-confetti usa uno de blob
     ['worker-src', "'self' blob:"],
     ['manifest-src', "'self'"],
-    // Sin marcos, salvo los de Stripe cuando walletPayments está prendido (B17)
-    ['frame-src', stripe ? STRIPE_FRAME_ORIGINS.join(' ') : "'none'"],
+    // Sin marcos, salvo los de Stripe cuando walletPayments está prendido (B17) y los del video con video prendido (C1)
+    [
+      'frame-src',
+      stripe || withVideo
+        ? [
+            ...(stripe ? STRIPE_FRAME_ORIGINS : []),
+            ...(withVideo ? [BUNNY_PLAYER_ORIGIN, YOUTUBE_PLAYER_ORIGIN] : []),
+          ].join(' ')
+        : "'none'",
+    ],
     ['object-src', "'none'"],
     ['base-uri', "'self'"],
     ['form-action', "'self'"],

@@ -3,6 +3,8 @@ import {
   APPLE_DOMAIN_FILE_PATH,
   HEADERS_FILE_LIMITS,
   IMMUTABLE_CACHE_CONTROL,
+  BUNNY_PLAYER_ORIGIN,
+  BUNNY_UPLOAD_ORIGIN,
   STRIPE_CONNECT_ORIGINS,
   STRIPE_FRAME_ORIGINS,
   STRIPE_SCRIPT_ORIGINS,
@@ -10,6 +12,7 @@ import {
   buildHeaderCsp,
   buildHeadersFile,
   buildMetaCsp,
+  bunnyThumbnailOriginOf,
   buildPermissionsPolicy,
   headersFileProblems,
   headersFileStats,
@@ -18,6 +21,7 @@ import {
   stripePublishableKeyOf,
   supabaseOriginOf,
   walletPaymentsOf,
+  YOUTUBE_PLAYER_ORIGIN,
   type CspOptions,
 } from './csp';
 
@@ -492,5 +496,115 @@ describe('límites de Cloudflare para _headers (B17, 2.1 y H4)', () => {
       longestLine: 6,
     });
     expect(headersFileStats('')).toEqual({ rules: 0, longestLine: 0 });
+  });
+});
+
+describe('video de las clases (C1)', () => {
+  const base: CspOptions = {
+    supabaseOrigin: 'https://abcd1234.supabase.co',
+    posthogOrigin: 'https://us.i.posthog.com',
+  };
+  const names = [
+    'default-src',
+    'script-src',
+    'style-src',
+    'img-src',
+    'font-src',
+    'media-src',
+    'connect-src',
+    'worker-src',
+    'manifest-src',
+    'frame-src',
+    'object-src',
+    'base-uri',
+    'form-action',
+  ];
+
+  it('sin la opción, o apagada, la política queda como estaba y no nombra a Bunny ni a YouTube', () => {
+    expect(buildMetaCsp({ ...base, video: false })).toBe(buildMetaCsp(base));
+    expect(buildMetaCsp({ ...base, video: undefined })).toBe(buildMetaCsp(base));
+    // Las miniaturas sin video prendido tampoco entran
+    expect(buildMetaCsp({ ...base, bunnyThumbnailOrigin: 'https://vz-abc-123.b-cdn.net' })).toBe(
+      buildMetaCsp(base),
+    );
+    expect(buildHeadersFile({ ...base, video: false })).not.toMatch(/bunny|mediadelivery|youtube/i);
+    expect(directive(buildMetaCsp(base), 'frame-src')).toBe("'none'");
+  });
+
+  it('prendida abre solo el reproductor en frame-src y la subida en connect-src', () => {
+    const options: CspOptions = { ...base, video: true };
+    for (const policy of [buildMetaCsp(options), buildHeaderCsp(options)]) {
+      expect(directive(policy, 'frame-src')).toBe(
+        'https://player.mediadelivery.net https://www.youtube-nocookie.com',
+      );
+      expect(directive(policy, 'connect-src')).toBe(
+        "'self' https://abcd1234.supabase.co https://us.i.posthog.com https://video.bunnycdn.com",
+      );
+      // Sin miniaturas configuradas, img-src no cambia
+      expect(directive(policy, 'img-src')).toBe("'self' data: blob:");
+      // Nada más cambia
+      const without = buildMetaCsp(base);
+      for (const name of names.filter((n) => !['frame-src', 'connect-src'].includes(n))) {
+        expect(directive(policy, name), name).toBe(directive(without, name));
+      }
+    }
+    expect(BUNNY_PLAYER_ORIGIN).toBe('https://player.mediadelivery.net');
+    expect(YOUTUBE_PLAYER_ORIGIN).toBe('https://www.youtube-nocookie.com');
+    expect(BUNNY_UPLOAD_ORIGIN).toBe('https://video.bunnycdn.com');
+  });
+
+  it('las miniaturas se suman solo a img-src y con su nombre de CDN exacto', () => {
+    const policy = buildMetaCsp({
+      ...base,
+      video: true,
+      bunnyThumbnailOrigin: 'https://vz-abc-123.b-cdn.net',
+    });
+    expect(directive(policy, 'img-src')).toBe("'self' data: blob: https://vz-abc-123.b-cdn.net");
+    for (const name of names.filter((n) => n !== 'img-src')) {
+      expect(directive(policy, name) ?? '', name).not.toContain('b-cdn.net');
+    }
+  });
+
+  it('suma con Stripe sin pisarlo', () => {
+    const policy = buildMetaCsp({ ...base, video: true, walletPayments: true });
+    expect(directive(policy, 'frame-src')).toBe(
+      'https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://player.mediadelivery.net https://www.youtube-nocookie.com',
+    );
+  });
+
+  it('no abre scripts ni comodines nuevos ni http, y la meta y el encabezado siguen siendo la misma política', () => {
+    const options: CspOptions = {
+      ...base,
+      video: true,
+      bunnyThumbnailOrigin: 'https://vz-abc-123.b-cdn.net',
+    };
+    const policy = buildHeaderCsp(options);
+    expect(directive(policy, 'script-src')).toBe("'self' 'wasm-unsafe-eval'");
+    expect(policy).not.toMatch(/http:/);
+    expect(policy).not.toContain('*');
+    expect(directive(policy, 'default-src')).toBe("'self'");
+    expect(directive(policy, 'media-src')).toBe("'self' data: blob:");
+    expect(buildHeaderCsp(options)).toBe(`${buildMetaCsp(options)}; frame-ancestors 'none'`);
+  });
+
+  it('bunnyThumbnailOriginOf solo acepta el nombre de CDN de una biblioteca', () => {
+    expect(bunnyThumbnailOriginOf('vz-abc-123.b-cdn.net')).toBe('https://vz-abc-123.b-cdn.net');
+    expect(bunnyThumbnailOriginOf(' https://vz-abc-123.b-cdn.net/ ')).toBe(
+      'https://vz-abc-123.b-cdn.net',
+    );
+    for (const value of [
+      undefined,
+      '',
+      'http://vz-abc-123.b-cdn.net',
+      'https://*.b-cdn.net',
+      'https://b-cdn.net',
+      'https://otro.b-cdn.net',
+      'https://vz-abc.b-cdn.net.malo.com',
+      'https://vz-abc.b-cdn.net/ruta',
+      'https://malo.com/vz-abc.b-cdn.net',
+      'vz-abc.b-cdn.net; script-src *',
+    ]) {
+      expect(bunnyThumbnailOriginOf(value)).toBeUndefined();
+    }
   });
 });

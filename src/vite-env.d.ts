@@ -13,4 +13,6 @@ interface ImportMetaEnv {
   readonly VITE_MOVED_TO?: string;
   /** Día de la mudanza, como 2026-12-15. Con VITE_MOVED_TO prende el aviso de 14 días de MovedNotice */
   readonly VITE_MOVED_ON?: string;
+  /** Nombre de CDN de la biblioteca de Bunny, vz-algo.b-cdn.net. Es público. Solo lo lee csp.ts, por vite.config.ts, y abre las miniaturas en img-src */
+  readonly VITE_BUNNY_CDN_HOST?: string;
 }

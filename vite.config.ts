@@ -11,6 +11,7 @@ import {
   aiOriginOf,
   buildHeadersFile,
   buildMetaCsp,
+  bunnyThumbnailOriginOf,
   posthogOriginOf,
   sentryOriginOf,
   supabaseOriginOf,
@@ -62,6 +63,10 @@ function contentSecurityPolicy(env: Record<string, string>): Plugin {
     sentryOrigin: sentryOriginOf(env.VITE_SENTRY_DSN),
     // Stripe.js solo se abre en la política cuando el build trae la llave publicable de Stripe (B17, 2.2)
     walletPayments: walletPaymentsOf(env.VITE_STRIPE_PUBLISHABLE_KEY),
+    // Video de las clases (C1). El reproductor de Bunny y la subida directa se abren siempre. Las miniaturas solo
+    // si el build trae el nombre de CDN de la biblioteca (VITE_BUNNY_CDN_HOST, público por diseño)
+    video: true,
+    bunnyThumbnailOrigin: bunnyThumbnailOriginOf(env.VITE_BUNNY_CDN_HOST),
   };
   let publicDir = '';
   return {
