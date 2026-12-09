@@ -14,6 +14,7 @@ export type CourseCheckoutFailure =
   | 'unavailable'
   | 'no_price'
   | 'already_owned'
+  | 'pending_overlap'
   | 'not_configured'
   | 'unsafe_url'
   | 'failed';
@@ -40,6 +41,7 @@ const KNOWN: readonly CourseCheckoutFailure[] = [
   'unavailable',
   'no_price',
   'already_owned',
+  'pending_overlap',
   'not_configured',
 ];
 
@@ -103,7 +105,7 @@ export interface OrderStatus {
 }
 
 export type OrderStatusResult =
-  { ok: true; order: OrderStatus } | { ok: false; reason: 'not_found' | 'failed' };
+  { ok: true; order: OrderStatus } | { ok: false; reason: 'not_found' | 'device' | 'failed' };
 
 /** Estado de una orden propia, por la función my_order_status. Otra orden o una que no existe da not_found */
 export async function fetchOrderStatus(
@@ -112,7 +114,10 @@ export async function fetchOrderStatus(
 ): Promise<OrderStatusResult> {
   try {
     const reply = await cloud.rpc('my_order_status', { p_order: orderId });
-    if (reply.error) return { ok: false, reason: 'failed' };
+    if (reply.error) {
+      // La barrera del dispositivo único contesta 42501. El pago se registra igual, solo no se puede ver desde aquí
+      return { ok: false, reason: reply.error.code === '42501' ? 'device' : 'failed' };
+    }
     const rows: unknown = reply.data;
     if (!Array.isArray(rows)) return { ok: false, reason: 'failed' };
     if (rows.length === 0) return { ok: false, reason: 'not_found' };

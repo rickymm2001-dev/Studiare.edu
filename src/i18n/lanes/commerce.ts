@@ -37,6 +37,8 @@ export const commerceLaneText = {
       unavailable: 'Este curso no está disponible por ahora.',
       no_price: 'Este curso todavía no tiene precio.',
       already_owned: 'Ya tienes acceso a este curso.',
+      pending_overlap:
+        'Ya tienes un pago en espera que incluye este curso o que está incluido en él. Espera a que llegue o vence antes de comprar otro.',
       not_configured: 'El pago todavía no está disponible. Intenta más tarde.',
       unsafe_url: 'No pudimos abrir la página de pago. Intenta de nuevo.',
       failed: 'No pudimos preparar tu pago. Intenta de nuevo en un momento.',
@@ -51,6 +53,9 @@ export const commerceLaneText = {
     canceledBody: 'No se hizo ningún cobro. Puedes volver a intentarlo cuando quieras.',
     notFoundTitle: 'No encontramos esa compra',
     notFoundBody: 'Revisa que hayas abierto el enlace completo.',
+    deviceTitle: 'Revisa tu pago desde tu dispositivo activo',
+    deviceBody:
+      'Tu cuenta está activa en otro dispositivo, por eso aquí no podemos mostrarte el estado. Tu pago se registra igual y tu acceso aparece cuando entres desde tu dispositivo activo.',
     errorTitle: 'No pudimos revisar tu compra',
     errorBody: 'Tu pago no se pierde. Vuelve a intentarlo en un momento.',
     retry: 'Volver a revisar',

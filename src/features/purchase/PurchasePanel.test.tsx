@@ -94,6 +94,17 @@ describe('PurchasePanel', () => {
     });
   });
 
+  it('avisa si ya hay un pago en espera que cubre o está cubierto', async () => {
+    const start = vi.fn(() =>
+      Promise.resolve({ ok: false as const, reason: 'pending_overlap' as const }),
+    );
+    renderPanel({ start });
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toMatch(/pago en espera/);
+    });
+  });
+
   it('sin precio no deja pagar, y la demostración se etiqueta', () => {
     renderPanel({ priceMxn: null, demo: true });
     expect(screen.getByRole('button', { name: 'Ir a pagar' })).toHaveProperty('disabled', true);
@@ -173,6 +184,17 @@ describe('PurchaseResultView', () => {
     );
     expect(screen.getByText('No encontramos esa compra')).toBeTruthy();
     expect(load).not.toHaveBeenCalled();
+  });
+
+  it('desde otro dispositivo explica que el pago se registra igual', async () => {
+    const load = vi.fn().mockResolvedValue({ ok: false, reason: 'device' });
+    render(
+      <MemoryRouter>
+        <PurchaseResultView orderId={ORDER} load={load} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Revisa tu pago desde tu dispositivo activo')).toBeTruthy();
+    expect(screen.getByText(/se registra igual/)).toBeTruthy();
   });
 
   it('con un fallo ofrece volver a revisar', async () => {

@@ -107,6 +107,15 @@ describe('fetchOrderStatus', () => {
     });
   });
 
+  it('un dispositivo que no es el activo da device, no un error genérico', async () => {
+    expect(
+      await fetchOrderStatus(cloudWith({ error: { code: '42501', message: 'x' } }), ORDER),
+    ).toEqual({
+      ok: false,
+      reason: 'device',
+    });
+  });
+
   it('sin renglón es not_found y con error es failed', async () => {
     expect(await fetchOrderStatus(cloudWith({ data: [] }), ORDER)).toEqual({
       ok: false,

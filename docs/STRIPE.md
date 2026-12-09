@@ -258,7 +258,7 @@ Es un pago único por producto del catálogo. No es suscripción ni pase. El pre
 - **Pago con tarjeta.** settle_course_order con la orden, el cobro, el monto en centavos, la moneda y el id del aviso
 - **Pago pendiente.** attach_checkout_session con la sesión y, si es OXXO, su vencimiento
 - **Pago fallido o vencido.** close_course_order_for_session con la sesión y el estado
-- **Reembolso o contracargo.** reverse_course_order con el motivo refund o chargeback. Si el aviso llega antes que el pago, la orden se encuentra por la metadata del cobro
+- **Reembolso o contracargo.** reverse_course_order con el motivo refund o chargeback y el cobro afectado. Si el aviso llega antes que el pago, la orden se encuentra por la metadata del cobro
 - **Respuesta.** Un estado final (orden inexistente, cerrada, devuelta) contesta 200 para que Stripe no insista. Una falla de la base o de Stripe contesta 500 para que reintente
 
 ### Casos raros y qué pasa
@@ -272,6 +272,11 @@ Es un pago único por producto del catálogo. No es suscripción ni pase. El pre
 - **Sesión completada sin pago.** Es pending_payment. La ficha de OXXO o la CLABE de SPEI ya salieron y la orden no se cierra ni se reemplaza
 - **Cambio de forma de pago.** Solo si Stripe confirma que la sesión anterior expiró se cierra la orden y se abre otra. Ningún reloj propio cierra una orden
 - **Sesión que no se pudo ligar.** Se vence en Stripe para que nadie pague una orden que no la conoce
+- **Reembolso o disputa de un cobro que no es el de la orden.** Si la orden ya está pagada con otro cobro (por ejemplo el segundo cobro anotado como duplicate_payment), no se quita el acceso, ni cambia la orden ni su renglón de payments. Queda el incidente extra_payment_reversed
+- **Transferencia SPEI en espera.** Puede no vencer nunca. Si el alumno pide otra forma de pago, se cancela el cobro en Stripe y solo si Stripe contesta canceled se cierra la orden y se abre otra. Si pide SPEI otra vez, sigue en espera. Con OXXO no se cancela, la ficha vence sola. Si la cancelación falla, nada cambia
+- **Precio que cambió.** Una orden pendiente sin sesión toma el precio vigente, la anterior se cierra como cancelada porque no hay nada en Stripe. Con sesión conserva el suyo
+- **Dos órdenes pendientes que se traslapan.** Una materia pendiente y una clase de esa materia, o al revés, no se pueden abrir a la vez. La compra contesta pending_overlap y el panel lo explica
+- **Pago visto desde otro dispositivo.** La pantalla de resultado explica que el pago se registra igual y que el acceso aparece desde el dispositivo activo
 - **Reembolso o contracargo parcial.** No quitan el acceso. Quedan como incidente para que una persona los revise
 - **Renovación.** Quien ya tiene el acceso no puede volver a comprarlo, salvo dentro de la ventana de renovación de platform_settings, que hoy vale cero días. Una compra nueva empieza en la fecha del pago y no suma el tiempo que quedaba. Es una decisión pendiente de Ricardo
 
@@ -284,11 +289,15 @@ Es un pago único por producto del catálogo. No es suscripción ni pase. El pre
 - **Sin precios en Stripe.** La sesión lleva el monto de la base en cada compra, no hay IDs de precio que crear para los cursos
 - **Reembolsos.** Hoy se hacen en el panel de Stripe y el aviso quita el acceso. El botón de devolución del admin no aplica a cursos, la devolución propia es de B2
 
-### Lo que no está verificado
+### Lo que hay que confirmar en modo prueba el día que exista la cuenta
 
-- **Vencimiento de la sesión con tarjeta.** Se pide 31 minutos porque Stripe exige un mínimo, a confirmar contra la documentación vigente de la versión de API fija
-- **Vencer una sesión abierta.** Se usa el endpoint expire de Checkout Sessions, a confirmar en una corrida de prueba
+- **Metadata del cobro.** Que la metadata del payment intent se copie al cargo. De eso depende encontrar la orden en un reembolso que llegue antes del aviso de pago
+- **Vencimiento de la sesión con tarjeta.** El mínimo de expires_at, hoy 31 minutos
+- **Vencer una sesión abierta.** El endpoint expire de Checkout Sessions
+- **Cancelar el cobro de SPEI.** Que el endpoint de cancelar el payment intent conteste canceled. Y el riesgo de que una transferencia que llegue después del cancelado se quede en el saldo del cliente en Stripe, para devolverla a mano
+- **Tarjeta contra una sesión recién vencida.** Qué pasa si un pago con tarjeta termina en una sesión que se acaba de expirar. Cae en paid_after_close y se devuelve a mano hasta B2
 - **Toda la parte de SQL.** Se escribió y se revisó sin una base de datos a la mano, la corre supabase/tests/run.sh
+- **Funciones del ENARM.** billing_refund_payment, trial_already_used y el canje de referido no se tocaron. Quedan anotadas para cuando el ENARM se vuelva a prender
 
 ## Recomendado y todavía no hecho
 

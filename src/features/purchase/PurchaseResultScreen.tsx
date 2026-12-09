@@ -35,6 +35,7 @@ function isSettling(order: OrderStatus): boolean {
 type View =
   | { kind: 'loading' }
   | { kind: 'not_found' }
+  | { kind: 'device' }
   | { kind: 'error' }
   | { kind: 'order'; order: OrderStatus };
 
@@ -65,7 +66,14 @@ export function PurchaseResultView({
       const result = await load(orderId);
       if (cancelled) return;
       if (!result.ok) {
-        setView({ kind: result.reason === 'not_found' ? 'not_found' : 'error' });
+        setView({
+          kind:
+            result.reason === 'not_found'
+              ? 'not_found'
+              : result.reason === 'device'
+                ? 'device'
+                : 'error',
+        });
         return;
       }
       setView({ kind: 'order', order: result.order });
@@ -90,6 +98,9 @@ export function PurchaseResultView({
   if (view.kind === 'not_found') {
     title = text.notFoundTitle;
     body = text.notFoundBody;
+  } else if (view.kind === 'device') {
+    title = text.deviceTitle;
+    body = text.deviceBody;
   } else if (view.kind === 'error') {
     title = text.errorTitle;
     body = text.errorBody;
