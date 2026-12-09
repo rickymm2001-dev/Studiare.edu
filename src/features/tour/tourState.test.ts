@@ -61,8 +61,8 @@ describe('cuándo empieza solo', () => {
 });
 
 describe('quién ve el recorrido', () => {
-  it('solo los alumnos, porque el menú del médico, del admin y del dueño es otro (8.18)', () => {
-    expect(RoleSchema.options.filter(tourIsForRole)).toEqual(['student']);
+  it('solo los alumnos y los instructores, que ven la app del alumno, porque el menú del médico, del admin y del dueño es otro (8.18)', () => {
+    expect(RoleSchema.options.filter(tourIsForRole)).toEqual(['student', 'instructor']);
   });
 
   it('necesita la bandera guidedTour prendida', () => {

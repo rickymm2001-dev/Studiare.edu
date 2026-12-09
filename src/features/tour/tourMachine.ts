@@ -46,7 +46,7 @@ export const STEP_SPECS: Readonly<Record<TourStep, StepSpec>> = {
 };
 
 /** Los roles cuyo menú tiene las secciones del alumno. El del médico es otro, y el recorrido no es suyo (8.18) */
-const ROLES_WITH_STUDENT_MENU: readonly Role[] = ['student', 'admin', 'owner'];
+const ROLES_WITH_STUDENT_MENU: readonly Role[] = ['student', 'instructor', 'admin', 'owner'];
 
 /** La pantalla que abre el paso */
 export const screenOf = (step: TourStep): ScreenKey => STEP_SPECS[step].screen;

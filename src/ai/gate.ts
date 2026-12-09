@@ -20,7 +20,9 @@ export type EngineAccess =
   | 'checking'
   | 'offline';
 
-export const isStaffRole = (role: Role) => role !== 'student';
+/** Médico, admin y dueño. El instructor cuenta como alumno, igual que en la base */
+export const isStaffRole = (role: Role) =>
+  role === 'physician' || role === 'admin' || role === 'owner';
 
 /** Cómo está un motor para quien lo pide, según lo que dijo el proxy */
 export function engineAccess(status: AiStatus, engine: AiEngine, role: Role): EngineAccess {

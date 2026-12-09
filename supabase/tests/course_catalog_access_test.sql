@@ -153,8 +153,7 @@ insert into public.orders (id, user_id, product_id, price_id, list_price_mxn, cr
 
 select public.grant_access(pg_temp.id('u2'), 'subject', pg_temp.id('S1'), now() - interval '400 days',
   now() - interval '35 days', 'migration');
-select public.grant_access(pg_temp.id('u3'), 'subject', pg_temp.id('S1'), now(), now() + interval '365 days',
-  'purchase', pg_temp.id('O1'));
+select public.grant_for_order(pg_temp.id('O1'));
 select public.grant_access(pg_temp.id('u4'), 'block', pg_temp.id('B1'), now(), now() + interval '30 days',
   'manual', null, null, pg_temp.id('adm'), 'Prueba F1');
 select public.grant_access(pg_temp.id('u5'), 'lesson', pg_temp.id('L2'), now(), now() + interval '365 days', 'migration');
@@ -212,8 +211,8 @@ select pg_temp.expect(
   'C1. Sin sesión se deben ver solo los productos visibles de lo publicado');
 select pg_temp.expect(
   (select count(*) from public.product_prices where id in (pg_temp.id('PR1'), pg_temp.id('PR2'), pg_temp.id('PR3'),
-    pg_temp.id('PR4'), pg_temp.id('PR5'))) = 4,
-  'C1. Sin sesión no se debe ver el precio de un producto que no se ve');
+    pg_temp.id('PR4'), pg_temp.id('PR5'))) = 3,
+  'C1. Sin sesión no se debe ver el precio de un producto que no se ve ni un precio programado a futuro');
 -- El vigente es el más reciente que ya empezó. PR2 empieza mañana
 select pg_temp.expect(
   (select id from public.current_product_prices where product_id = pg_temp.id('P1') and billing = 'one_time')
@@ -758,14 +757,14 @@ select pg_temp.expect(
 select pg_temp.expect(
   pg_temp.state($q$select public.grant_access(pg_temp.id('u1'), 'subject', pg_temp.id('S1'), now(), now() + interval '30 days',
     'purchase', pg_temp.id('O2'))$q$) = '22023',
-  'C7. Una orden sin pagar dio acceso');
+  'C7. Una compra dio acceso por grant_access, que ya no da compras');
 select pg_temp.expect(
   pg_temp.state($q$select public.grant_access(pg_temp.id('u1'), 'subject', pg_temp.id('S1'), now(), now() + interval '30 days',
     'purchase', pg_temp.id('O1'))$q$) = '22023',
-  'C7. La orden de otra cuenta dio acceso');
+  'C7. La compra de otra cuenta dio acceso por grant_access');
 select pg_temp.expect(
   pg_temp.state($q$select public.grant_access(pg_temp.id('u1'), 'subject', pg_temp.id('S1'), now(), now() + interval '30 days',
-    'purchase')$q$) = '23514',
+    'purchase')$q$) = '22023',
   'C7. Una compra sin orden dio acceso');
 select pg_temp.expect(
   pg_temp.state($q$select public.grant_access(pg_temp.id('u1'), 'subject', pg_temp.id('S1'), now(), now() + interval '30 days',
@@ -835,7 +834,16 @@ select pg_temp.expect(
   and has_function_privilege('authenticated', 'public.admin_grant_access(uuid, text, uuid, timestamptz, text)', 'execute')
   and has_function_privilege('authenticated', 'public.my_access()', 'execute')
   and not has_function_privilege('anon', 'public.my_access()', 'execute')
-  and not has_function_privilege('anon', 'public.can_manage_subject(uuid)', 'execute'),
+  and not has_function_privilege('anon', 'public.can_manage_subject(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.access_grant_subject(text, uuid, uuid, uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.grant_for_order(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.revoke_for_order(uuid, text, uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.close_pending_order(uuid, text)', 'execute')
+  and has_function_privilege('service_role', 'public.mark_order_paid(uuid, timestamptz, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.mark_order_paid(uuid, timestamptz, text)', 'execute')
+  and not has_function_privilege('anon', 'public.mark_order_paid(uuid, timestamptz, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.grant_for_order(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.close_pending_order(uuid, text)', 'execute'),
   'C8. Los permisos de las funciones no son los del contrato');
 -- Toda función nueva con security definer fija su search_path, y ninguna queda para anon
 do $$
@@ -848,7 +856,9 @@ begin
     where ns.nspname = 'public' and p.proname in ('instructs_subject', 'is_instructor_self', 'can_manage_subject',
       'can_manage_block', 'can_manage_lesson', 'access_grant_subject', 'has_access', 'has_tools', 'my_access',
       'my_orders', 'grant_access', 'revoke_access', 'admin_grant_access', 'admin_revoke_access',
-      'catalog_touch_updated_at', 'products_guard', 'product_prices_guard', 'orders_guard', 'access_grants_guard')
+      'catalog_touch_updated_at', 'products_guard', 'product_prices_guard', 'orders_guard', 'access_grants_guard',
+      'can_manage_grant', 'grant_for_order', 'revoke_for_order', 'close_pending_order', 'mark_order_paid', 'catalog_protect_published',
+      'catalog_legacy_key_guard', 'lessons_sample_guard', 'is_team_role')
   loop
     if has_function_privilege('anon', r.f, 'execute') then
       raise exception 'FALLA C8. anon puede ejecutar %', r.f;

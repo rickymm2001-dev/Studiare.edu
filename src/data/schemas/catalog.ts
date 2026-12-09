@@ -24,11 +24,15 @@ export const CatalogSlugSchema = z
 /** Llave de la carga de contenido (M1), para volver a cargar sin duplicar */
 export const LegacyKeySchema = z.string().min(1).max(120);
 
+/**
+ * Un título tiene de 1 a max caracteres sin contar los espacios de los lados, igual que la base
+ * (char_length(btrim(title)) between 1 and max). btrim quita solo espacios y char_length cuenta caracteres
+ */
 const TitleSchema = (max: number) =>
-  z
-    .string()
-    .max(max)
-    .refine((value) => value.trim().length > 0, 'El título no puede ir vacío');
+  z.string().refine((value) => {
+    const length = Array.from(value.replace(/^ +| +$/g, '')).length;
+    return length >= 1 && length <= max;
+  }, `El título lleva de 1 a ${max} caracteres, sin contar los espacios de los lados`);
 const DescriptionSchema = z.string().max(4000);
 const PositionSchema = z.int().min(0);
 const DurationSecondsSchema = z.int().min(0);
@@ -96,8 +100,9 @@ export const StoragePathSchema = z
   .refine((value) => !value.includes('..'), 'La ruta no puede subir de carpeta');
 
 /**
- * Lo protegido de una clase. Solo lo ven el instructor dueño y el admin. Un video no lleva ruta de
- * Storage y un PDF o una imagen no llevan id de video
+ * Lo protegido de una clase. Solo lo ven el instructor dueño y el admin. Un video lleva al menos una fuente
+ * (id de Bunny o de YouTube) y no lleva ruta de Storage. Un PDF o una imagen llevan ruta de Storage y no
+ * llevan id de video
  */
 export const LessonAssetRowSchema = z
   .strictObject({
@@ -118,8 +123,8 @@ export const LessonAssetRowSchema = z
   .refine(
     (row) =>
       row.kind === 'video'
-        ? row.storage_path === null
-        : row.bunny_video_id === null && row.youtube_id === null,
-    'Un video no lleva ruta de Storage, y un PDF o una imagen no llevan id de video',
+        ? row.storage_path === null && (row.bunny_video_id !== null || row.youtube_id !== null)
+        : row.bunny_video_id === null && row.youtube_id === null && row.storage_path !== null,
+    'Un video lleva su fuente y no lleva ruta de Storage, y un PDF o una imagen llevan ruta y no id de video',
   );
 export type LessonAssetRow = z.infer<typeof LessonAssetRowSchema>;

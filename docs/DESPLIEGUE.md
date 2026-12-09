@@ -211,6 +211,12 @@ Dos migraciones nuevas, las dos aditivas y sin delete ni drop, que corren sobre 
 
 Como las dos redefinen funciones que crea B11, los planes b11 y b14 las llevan y las saltan si ya están aplicadas, y el plan f2 aplica solo la primera sobre un proyecto que ya tiene B11. En el proyecto real, que hoy tiene el esquema hasta B10, no se aplica f2 aislado. Se aplica la cadena de B11 en adelante en el orden de arriba, y con ella entran las dos. Nada de esto se ha aplicado todavía al proyecto real. Cada comando se corre primero con --dry-run.
 
+### F1 de pregrado, el instructor fuera del equipo del banco
+
+La migración 20261210000002_instructor_is_not_team no lleva delete ni drop y es idempotente. Define is_team_role (solo médico, admin y dueño) y redefine con la misma firma siete funciones que crean o cambian migraciones de B11 (can_access_question y grant_question_access, catalog_changes, bank_quota y fetch_questions de bank_core, bank_team_role de bank_editorial y deck_catalog_can_download de deck_catalog), para que el rol instructor cuente como alumno en el banco y en los mazos. No usa nada de 20261210000001 ni tablas nuevas, solo las del banco que ya existen.
+
+El plan b11 la lleva como el paso 13, después de la del nivel cognitivo y antes de banco-b11.sql, con una nota que lo explica, porque la herramienta compara cada función con la última versión del repo y sin ella el plan se detiene (por ejemplo, aplicar bank_core dejaría catalog_changes más vieja que esta migración). Si ya está aplicada, el paso se salta. Un proyecto con B11 de antes de F1 la recibe al correr b11 otra vez. Los demás planes no la llevan, porque no aplican ninguna de esas funciones.
+
 ### B18, la encuesta de los primeros días
 
 El plan b18 aplica dos migraciones y no publica funciones ni espera secretos.

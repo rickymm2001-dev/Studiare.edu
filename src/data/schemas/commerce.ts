@@ -149,6 +149,8 @@ export const OrderRowSchema = z
     provider: z.literal('stripe'),
     checkout_session_id: z.string().min(1).max(255).nullable(),
     payment_intent_id: z.string().min(1).max(255).nullable(),
+    /** Meses de acceso que da la compra. Los copia la base del producto al crear la orden y no cambian. null en un plan */
+    access_months: z.int().min(1).max(36).nullable(),
     created_at: DbTimestampSchema,
     updated_at: DbTimestampSchema,
     paid_at: DbTimestampSchema.nullable(),

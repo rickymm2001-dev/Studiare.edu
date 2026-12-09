@@ -172,6 +172,8 @@ const adminNav: RoleNav = { main: studentMain, groups: [adminGroup], pinned: [se
 
 export const NAV_BY_ROLE: Record<Role, RoleNav> = {
   student: studentNav,
+  // El instructor ve la app del alumno. Su panel es de otro bloque
+  instructor: studentNav,
   physician: {
     main: [
       { ...bank, bar: true },
@@ -214,6 +216,7 @@ export const NAV_BY_ROLE: Record<Role, RoleNav> = {
 /** Pantalla de entrada de cada rol */
 export const HOME_BY_ROLE: Record<Role, string> = {
   student: screenPath('home'),
+  instructor: screenPath('home'),
   physician: screenPath('questionBank'),
   admin: screenPath('home'),
   owner: screenPath('home'),

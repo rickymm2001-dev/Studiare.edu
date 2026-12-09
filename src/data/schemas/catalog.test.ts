@@ -104,6 +104,21 @@ describe('filas del catálogo', () => {
     expect(LessonRowSchema.safeParse({ ...lesson, video_url: 'https://x' }).success).toBe(false);
   });
 
+  it('el título cuenta sin los espacios de los lados, como char_length(btrim(title)) de la base', () => {
+    expect(
+      SubjectRowSchema.safeParse({ ...subject, title: `  ${'a'.repeat(120)}  ` }).success,
+    ).toBe(true);
+    expect(SubjectRowSchema.safeParse({ ...subject, title: 'a'.repeat(121) }).success).toBe(false);
+    expect(SubjectRowSchema.safeParse({ ...subject, title: ' a ' }).success).toBe(true);
+    expect(SubjectRowSchema.safeParse({ ...subject, title: '' }).success).toBe(false);
+    // Un carácter fuera del plano básico cuenta como uno, como en la base
+    expect(SubjectRowSchema.safeParse({ ...subject, title: '😀'.repeat(120) }).success).toBe(true);
+    expect(LessonRowSchema.safeParse({ ...lesson, title: 'a'.repeat(161) }).success).toBe(false);
+    expect(LessonRowSchema.safeParse({ ...lesson, title: ` ${'a'.repeat(160)} ` }).success).toBe(
+      true,
+    );
+  });
+
   it('la clave de una materia es la misma regla que la base', () => {
     expect(CatalogSlugSchema.safeParse('biologia-celular').success).toBe(true);
     for (const bad of [
@@ -128,6 +143,21 @@ describe('lo protegido de una clase', () => {
     expect(LessonAssetRowSchema.safeParse({ ...video, storage_path: 'f1/s1/a.pdf' }).success).toBe(
       false,
     );
+  });
+
+  it('un video sin ninguna fuente no pasa', () => {
+    expect(
+      LessonAssetRowSchema.safeParse({ ...video, bunny_video_id: null, youtube_id: null }).success,
+    ).toBe(false);
+  });
+
+  it('un PDF o una imagen sin ruta de Storage no pasan', () => {
+    const noPath = { ...video, kind: 'pdf', bunny_video_id: null, storage_path: null };
+    expect(LessonAssetRowSchema.safeParse(noPath).success).toBe(false);
+    expect(LessonAssetRowSchema.safeParse({ ...noPath, kind: 'image' }).success).toBe(false);
+    expect(
+      LessonAssetRowSchema.safeParse({ ...noPath, kind: 'image', storage_path: 'a/b.png' }).success,
+    ).toBe(true);
   });
 
   it('un PDF lleva ruta de Storage y no lleva id de video', () => {

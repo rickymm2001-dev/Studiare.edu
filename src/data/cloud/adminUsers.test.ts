@@ -43,6 +43,13 @@ describe('listar las cuentas', () => {
     });
   });
 
+  it('lee una cuenta con rol de instructor, que el panel de usuarios no sabía leer', async () => {
+    const { cloud: client } = cloud({ data: [row({ role: 'instructor' })], error: null });
+    const result = await listCloudUsers(client, { query: '', role: null, page: 0 });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.users.map((user) => user.role)).toEqual(['instructor']);
+  });
+
   it('sin texto ni rol manda nulos, y una página negativa vale cero', async () => {
     const { cloud: client, rpc } = cloud({ data: [], error: null });
     expect(await listCloudUsers(client, { query: '   ', role: null, page: -3 })).toEqual({

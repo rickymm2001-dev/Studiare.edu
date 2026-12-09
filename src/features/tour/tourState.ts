@@ -6,7 +6,7 @@ import type { Role } from '@/data/schemas/common';
 import { readTourState, withHandled, writeTourState, type TourStoredState } from './steps';
 
 /** Quién ve el recorrido, solo o desde Configuración. Los alumnos. El menú del médico es otro (8.18) */
-export const tourIsForRole = (role: Role): boolean => role === 'student';
+export const tourIsForRole = (role: Role): boolean => role === 'student' || role === 'instructor';
 
 /** Si el recorrido existe para este rol con la configuración de hoy. Sin la bandera guidedTour no hay nada */
 export function tourAvailable(

@@ -6,7 +6,7 @@
  *   - El rol de dueño no se asigna ni se quita desde la app
  *   - Solo el dueño nombra o quita admins
  */
-export type AppRole = 'student' | 'physician' | 'admin' | 'owner';
+export type AppRole = 'student' | 'instructor' | 'physician' | 'admin' | 'owner';
 
 export type RoleChangeDenied =
   | 'not_admin'
@@ -36,7 +36,10 @@ export function checkRoleChange(input: {
 
 /** Roles a los que el que llama puede mover a alguien con el rol dado */
 export function assignableRoles(caller: AppRole, target: AppRole, isSelf: boolean): AppRole[] {
-  return (['student', 'physician', 'admin'] as const).filter(
+  // El instructor lo nombra el admin desde su propio panel (otro bloque). Aquí solo se muestra el que ya lo es
+  const base: AppRole[] = ['student', 'physician', 'admin'];
+  const options = target === 'instructor' ? [...base, 'instructor' as const] : base;
+  return options.filter(
     (next) => next === target || checkRoleChange({ caller, target, next, isSelf }).ok,
   );
 }

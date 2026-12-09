@@ -46,5 +46,12 @@ describe('reglas de roles, iguales a set_user_role de Supabase (D-069, D-070)', 
     expect(assignableRoles('owner', 'student', false)).toEqual(['student', 'physician', 'admin']);
     expect(assignableRoles('admin', 'student', false)).toEqual(['student', 'physician']);
     expect(assignableRoles('admin', 'admin', false)).toEqual(['admin']);
+    // Un instructor ya nombrado se ve con su rol, y el admin lo puede pasar a otro. Nombrar instructores es de otro bloque
+    expect(assignableRoles('admin', 'instructor', false)).toEqual([
+      'student',
+      'physician',
+      'instructor',
+    ]);
+    expect(assignableRoles('admin', 'student', false)).not.toContain('instructor');
   });
 });

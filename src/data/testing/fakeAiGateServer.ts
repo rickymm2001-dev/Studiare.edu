@@ -16,7 +16,8 @@ interface GateError {
 
 export interface FakeGateCaller {
   userId: string;
-  role: 'student' | 'physician' | 'admin' | 'owner';
+  /** El instructor cuenta como alumno en la compuerta de IA, igual que en el servidor */
+  role: 'student' | 'physician' | 'admin' | 'instructor' | 'owner';
   /** Con false, ai_gate_* contestan que este no es el dispositivo activo */
   activeDevice?: boolean;
   /** Con false, un admin_* contesta 42501, como un admin sin el segundo factor */

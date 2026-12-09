@@ -253,3 +253,11 @@ describe('banderas en el menú (5.4)', () => {
     }
   });
 });
+
+describe('el instructor ve la app del alumno', () => {
+  it('tiene el mismo menú y la misma pantalla de inicio que el alumno, sin áreas de equipo', () => {
+    expect(NAV_BY_ROLE.instructor).toEqual(NAV_BY_ROLE.student);
+    expect(HOME_BY_ROLE.instructor).toBe(HOME_BY_ROLE.student);
+    expect(NAV_BY_ROLE.instructor.groups).toEqual([]);
+  });
+});

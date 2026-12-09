@@ -50,6 +50,7 @@ type State =
 
 const ROLE_ICONS = {
   student: GraduationCap,
+  instructor: GraduationCap,
   physician: Stethoscope,
   admin: ShieldCheck,
   owner: Crown,

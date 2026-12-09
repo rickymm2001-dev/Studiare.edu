@@ -6,6 +6,7 @@
 # la cola de lotes sin trabajos pendientes. Cada bloque termina el script con un error si algo no cumple.
 #   C1. Seis conexiones piden a la vez 10 llamadas con reserva de la misma alumna (revisión del hallazgo 1)
 #   C2. Dos conexiones reclaman trabajos a la vez, una con su transacción abierta (revisión del hallazgo 14)
+#   C3. Un reembolso y el acceso de la misma orden a la vez, con el candado de la orden (F1 endurecimiento)
 
 conc_fail() {
   echo "FALLA $1" >&2
@@ -78,4 +79,31 @@ SQL
   psql_run -At -c "select count(*) = 4 and count(distinct claim_id) = 2 from public.ai_jobs where job_key like 'fgt_conc-reclamo-%' and status = 'submitting'" |
     grep -qx t || conc_fail "C2. Los 4 trabajos no quedaron en 2 reclamos"
   echo "C2. Dos conexiones reclamaron 2 y 2 trabajos distintos, y B no esperó a A ($elapsed s)"
+
+  # ---------------------------------------------------------------- C3. Reembolso contra el acceso de la compra
+  # La conexión A da el acceso de una orden pagada (grant_for_order) y mantiene su transacción abierta 3
+  # segundos. La B quita los accesos de la misma orden a un segundo (revoke_for_order). Con el candado de la
+  # orden, B espera a que A termine, ve el acceso y lo quita (1). Sin el candado vería 0 accesos y el acceso
+  # quedaría vivo después del reembolso. La orden es la de course_catalog_hardening_test.sql
+  order="f1b70000-0000-0000-0000-0000000000c1"
+  {
+    echo "begin;"
+    echo "select 'A', public.grant_for_order('$order');"
+    echo "select pg_sleep(3);"
+    echo "commit;"
+  } | psql_run -At >"$out/orden_a.out" &
+  pid_a="$!"
+  sleep 1
+  started="$(date +%s.%N)"
+  echo "select 'B', public.revoke_for_order('$order', 'refund');" | psql_run -At >"$out/orden_b.out"
+  elapsed="$(awk -v a="$started" -v b="$(date +%s.%N)" 'BEGIN { printf "%.2f", b - a }')"
+  wait "$pid_a"
+  [ "$(grep -c '^A|' "$out/orden_a.out" || true)" = "1" ] || conc_fail "C3. La conexión A no dio el acceso de la orden"
+  [ "$(grep '^B|' "$out/orden_b.out" || true)" = "B|1" ] ||
+    conc_fail "C3. El reembolso no quitó el acceso que la otra conexión estaba dando"
+  awk -v e="$elapsed" 'BEGIN { exit !(e >= 1.0) }' ||
+    conc_fail "C3. La conexión B no esperó a A ($elapsed s), la orden no se bloquea"
+  psql_run -At -c "select count(*) = 1 and bool_and(revoked_at is not null and revoke_reason = 'refund') from public.access_grants where order_id = '$order'" |
+    grep -qx t || conc_fail "C3. La orden no quedó con un solo acceso, quitado"
+  echo "C3. El reembolso esperó a que se diera el acceso de la orden y lo quitó ($elapsed s)"
 }
