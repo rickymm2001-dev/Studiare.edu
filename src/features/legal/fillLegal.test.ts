@@ -1,61 +1,65 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  FOUNDER_SEATS,
-  GUARANTEE_DAYS,
-  PASS_PRICES_MXN,
-  PLANS,
-  TRIAL_DAYS,
-} from '../../config/billing';
 import { PRIVACY_NOTICE_VERSION, type LegalIdentity } from '../../config/legal';
-import { ConsentPurposeSchema } from '../../data/schemas/common';
-import { consentTexts } from '../../i18n/consents';
+import { legalLaneText } from '../../i18n/lanes/legal';
 import { legalText, type LegalDoc } from '../../i18n/legal';
 import { legalDocs } from '../../i18n/legalDocs';
 import { LEGAL_MARKS, fillLegal, legalLines, legalToMarkdown } from './fillLegal';
 
 const EMPTY: LegalIdentity = { name: null, address: null, email: null, privacyEmail: null };
 const FULL: LegalIdentity = {
-  name: 'Studiare Educación SA de CV',
+  name: 'Ana Pérez López',
   address: 'Calle 60 número 100, Mérida, Yucatán',
-  email: 'soporte@studiare.mx',
-  privacyEmail: 'privacidad@studiare.mx',
+  email: 'soporte@studiare.example',
+  privacyEmail: 'privacidad@studiare.example',
 };
-const PLEXUS = 'Plexus Medica S. de R.L. de C.V.';
+const SHOWN = ['privacy', 'terms', 'refunds'] as const;
+const ALL = ['privacy', 'terms', 'refunds', 'promoters'] as const;
 
 /** Todo lo que lee el alumno de un documento, como lo muestra la página */
 const studentText = (doc: LegalDoc, identity: LegalIdentity = EMPTY) =>
   legalToMarkdown(doc, identity, 'student');
+const lawyerText = (doc: LegalDoc, identity: LegalIdentity = EMPTY) =>
+  legalToMarkdown(doc, identity, 'lawyer');
 const section = (doc: LegalDoc, id: string) => {
   const found = doc.sections.find((item) => item.id === id);
   if (!found) throw new Error(`No existe la sección ${id}`);
   return found;
 };
-const mxn = (amount: number) => amount.toLocaleString('es-MX');
+const everything = (doc: LegalDoc) => JSON.stringify(doc);
 
 describe('fillLegal', () => {
   it('pone los datos del responsable donde van sus marcas, con el correo de cada cosa', () => {
     expect(
       fillLegal('{nombre} en {domicilio}. Escribe {contactoPrivacidad} o {contactoSoporte}.', FULL),
     ).toBe(
-      'Studiare Educación SA de CV en Calle 60 número 100, Mérida, Yucatán. Escribe a privacidad@studiare.mx o a soporte@studiare.mx.',
+      'Ana Pérez López en Calle 60 número 100, Mérida, Yucatán. Escribe a privacidad@studiare.example o a soporte@studiare.example.',
     );
   });
 
-  it('al alumno nunca le muestra una marca de pendiente. Lee un texto neutro y una línea sin su dato no va (B16)', () => {
+  it('al alumno nunca le muestra una marca de pendiente. Lee un texto neutro y una línea sin su dato no va', () => {
     expect(fillLegal('El responsable es {nombre}.', EMPTY)).toBe(
-      'El responsable es la empresa que opera Studiare.',
+      'El responsable es la persona que opera Studiare.',
     );
     expect(fillLegal('Escribe {contactoSoporte}.', EMPTY)).toBe(
       'Escribe al equipo de Studiare por el medio donde te dieron acceso.',
     );
-    expect(fillLegal('Su domicilio es {domicilio}.', EMPTY)).toBeNull();
-    expect(fillLegal('Tribunales. {jurisdiccion}', FULL)).toBeNull();
-    expect(fillLegal('Fuera de la garantía. {reembolsos}', FULL)).toBeNull();
+    for (const line of [
+      'Su domicilio es {domicilio}.',
+      'Tribunales. {jurisdiccion}',
+      'Fuera de la garantía. {reembolsos}',
+      'WhatsApp {whatsapp}',
+      'Régimen {regimenFiscal}',
+      '{migrados}',
+      'Base. {baseComision}',
+      'Retenciones. {retenciones}',
+    ]) {
+      expect(fillLegal(line, EMPTY), line).toBeNull();
+    }
   });
 
-  it('al abogado le dice qué falta y quién lo pone, y nunca le esconde una línea (B16)', () => {
+  it('al abogado le dice qué falta y quién lo pone, y nunca le esconde una línea', () => {
     expect(fillLegal('Su domicilio es {domicilio}.', EMPTY, 'lawyer')).toBe(
       'Su domicilio es [Pendiente de Ricardo. Domicilio del responsable].',
     );
@@ -65,26 +69,43 @@ describe('fillLegal', () => {
     expect(fillLegal('Tribunales. {jurisdiccion}', FULL, 'lawyer')).toBe(
       'Tribunales. [Pendiente del abogado. Tribunales competentes]',
     );
+    // Las marcas de G2 también dicen quién las pone
+    expect(fillLegal('Régimen {regimenFiscal}', FULL, 'lawyer')).toBe(
+      'Régimen [Pendiente de Ricardo. Régimen fiscal del responsable]',
+    );
+    expect(fillLegal('Base. {baseComision}', FULL, 'lawyer')).toMatch(
+      /^Base\. \[Pendiente del contador\./,
+    );
+    expect(fillLegal('{migrados}', FULL, 'lawyer')).toMatch(/^\[Pendiente del abogado\./);
   });
 
   it('una marca que no existe se queda como está, para que se note', () => {
     expect(fillLegal('hola {desconocida}', FULL)).toBe('hola {desconocida}');
   });
+
+  it('cada marca nueva de G2 tiene su texto para el abogado y ninguna se le muestra al alumno', () => {
+    const laneMarks = Object.keys(legalLaneText.missing.lawyer);
+    for (const mark of laneMarks) {
+      expect(LEGAL_MARKS).toContain(mark);
+      expect(
+        legalLaneText.missing.student[mark as keyof typeof legalLaneText.missing.student],
+      ).toBeNull();
+    }
+    expect(laneMarks).toHaveLength(8);
+  });
 });
 
-describe('textos legales', () => {
-  const docs = [legalDocs.privacy, legalDocs.terms];
-
+describe('textos legales de pregrado (G2)', () => {
   it('toda marca de los textos es una que fillLegal sabe llenar', () => {
-    for (const doc of docs) {
-      const everything = JSON.stringify(doc);
-      const marks = [...everything.matchAll(/\{(\w+)\}/g)].map(([, name]) => name);
-      for (const name of marks) expect(LEGAL_MARKS).toContain(name);
+    for (const key of ALL) {
+      const marks = [...everything(legalDocs[key]).matchAll(/\{(\w+)\}/g)].map(([, name]) => name);
+      for (const name of marks) expect(LEGAL_MARKS, `${key} ${name}`).toContain(name);
     }
   });
 
   it('cada sección tiene un identificador único y contenido', () => {
-    for (const doc of docs) {
+    for (const key of ALL) {
+      const doc = legalDocs[key];
       const ids = doc.sections.map((item) => item.id);
       expect(new Set(ids).size).toBe(ids.length);
       for (const item of doc.sections) {
@@ -93,8 +114,9 @@ describe('textos legales', () => {
     }
   });
 
-  it('sin ningún dato del responsable cada sección le sigue diciendo algo al alumno (B16)', () => {
-    for (const doc of docs) {
+  it('sin ningún dato del responsable cada sección le sigue diciendo algo al alumno', () => {
+    for (const key of SHOWN) {
+      const doc = legalDocs[key];
       for (const item of doc.sections) {
         const lines = [
           ...legalLines(item.paragraphs, EMPTY, 'student'),
@@ -105,442 +127,214 @@ describe('textos legales', () => {
     }
   });
 
-  it('el alumno nunca lee una marca de pendiente ni un corchete, aunque falte todo (B16)', () => {
+  it('el alumno nunca lee una marca de pendiente ni un corchete, aunque falte todo', () => {
     const shown = [
-      studentText(legalDocs.privacy),
-      studentText(legalDocs.terms),
+      ...SHOWN.map((key) => studentText(legalDocs[key])),
       legalText.draftNotice,
       ...Object.values(legalText.onboarding),
       ...Object.values(legalText.links),
+      ...Object.values(legalLaneText.links),
     ].join('\n');
     expect(shown).not.toContain('[');
     expect(shown).not.toContain(']');
     expect(shown).not.toMatch(/\bpendiente/i);
     expect(shown).not.toContain('{');
-    // Y no inventa un correo ni un domicilio
     expect(shown).not.toContain('@');
     expect(shown).not.toMatch(/domicilio es/);
   });
 
-  it('el abogado sí ve qué falta en docs/legal (B16)', () => {
-    const privacy = legalToMarkdown(legalDocs.privacy, EMPTY);
+  it('el abogado ve qué falta, con quién lo pone, en cada documento', () => {
+    const privacy = lawyerText(legalDocs.privacy);
     expect(privacy).toContain('[Pendiente de Ricardo. Razón social del responsable]');
     expect(privacy).toContain('[Pendiente de Ricardo. Domicilio del responsable]');
     expect(privacy).toContain('a [Pendiente de Ricardo. Correo de privacidad]');
-    const terms = legalToMarkdown(legalDocs.terms, EMPTY);
+    const terms = lawyerText(legalDocs.terms);
     expect(terms).toContain('a [Pendiente de Ricardo. Correo de soporte]');
     expect(terms).toContain('[Pendiente del abogado. Tribunales competentes]');
     expect(terms).toContain('[Pendiente del abogado. Qué reembolsos hay después de los 7 días]');
+    expect(terms).toContain('[Pendiente de Ricardo. Régimen fiscal del responsable]');
+    expect(terms).toContain('[Pendiente del abogado. Vigencia del acceso de quien compró antes');
+    expect(terms).toContain('[Pendiente de Ricardo. Número de WhatsApp de soporte]');
+    const refunds = lawyerText(legalDocs.refunds);
+    expect(refunds).toContain('[Pendiente del abogado. Qué pasa con los créditos usados');
+    expect(refunds).toContain('[Pendiente del abogado. Si la regla de 7 días y 10 %');
+    const promoters = lawyerText(legalDocs.promoters);
+    expect(promoters).toContain('[Pendiente del contador. Base de la comisión');
+    expect(promoters).toContain('[Pendiente del contador. Retenciones de ISR e IVA');
+    expect(promoters).toContain('[Pendiente de Ricardo. Qué pasa si alguien de la cadena');
   });
 
-  it('la razón social sale de VITE_LEGAL_NAME y nunca va escrita en el texto (respuestas 24 y 42)', () => {
-    expect(JSON.stringify(legalText)).not.toMatch(/Plexus/i);
-    const identity: LegalIdentity = { ...EMPTY, name: PLEXUS };
+  it('el responsable sale de VITE_LEGAL_NAME y es una persona física, sin nombre escrito en el texto', () => {
+    expect(JSON.stringify(legalText)).not.toMatch(/Plexus|S\. de R\.L\./i);
+    for (const key of ALL) expect(everything(legalDocs[key])).not.toMatch(/Plexus|S\. de R\.L\./i);
+    const identity: LegalIdentity = { ...EMPTY, name: FULL.name };
     expect(
       legalLines(section(legalDocs.privacy, 'responsable').paragraphs, identity, 'student'),
     ).toEqual([
-      `El responsable de tus datos personales es ${PLEXUS}.`,
+      'El responsable de tus datos personales es Ana Pérez López. Es una persona física.',
       'Para cualquier duda sobre este aviso o sobre tus datos, escribe al equipo de Studiare por el medio donde te dieron acceso.',
     ]);
     expect(studentText(legalDocs.terms, identity)).toContain(
-      `Estos términos son el acuerdo entre tú y ${PLEXUS} sobre el uso de Studiare.`,
+      'Estos términos son el acuerdo entre tú y Ana Pérez López sobre el uso de Studiare.',
     );
   });
 
-  it('la versión del aviso es la que se guarda al aceptarlo', () => {
+  it('ningún texto legal lleva cifras de precio, solo plazos y porcentajes de reglas', () => {
+    for (const key of ALL) {
+      const text = lawyerText(legalDocs[key], FULL);
+      expect(text, key).not.toMatch(/\$\s?\d/);
+      expect(text, key).not.toMatch(/\d[\d,.]*\s*(pesos|MXN|USD)/i);
+      expect(text, key).not.toMatch(/\bIVA incluido\b/i);
+    }
+    // El peso aparece solo como valor de un crédito, que es una regla
+    expect(lawyerText(legalDocs.terms)).toMatch(/Un crédito vale un peso mexicano/);
+  });
+
+  it('no menciona el ENARM, la residencia ni la especialidad en lo que lee el alumno', () => {
+    const shown = [
+      ...SHOWN.map((key) => studentText(legalDocs[key], FULL)),
+      ...Object.values(legalText.onboarding),
+    ].join('\n');
+    expect(shown).not.toMatch(/ENARM|residencia|especialidad|Party|Anthropic|PostHog|Sentry/i);
+  });
+
+  it('los textos que lee el alumno no usan el signo de dos puntos', () => {
+    for (const key of SHOWN) expect(studentText(legalDocs[key], FULL), key).not.toContain(':');
+  });
+
+  it('la versión del aviso es la que se guarda al aceptarlo y queda después de las anteriores', () => {
     expect(legalDocs.privacy.version).toBe(PRIVACY_NOTICE_VERSION);
-    // Una fecha, con una letra al final si es la segunda versión del mismo día
     expect(PRIVACY_NOTICE_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}[a-z]?$/);
-  });
-
-  it('aviso y términos llevan su versión y la fecha de B16 a la vista', () => {
-    // El aviso lleva la versión que acepta el alumno, la de B18 (2026-10-22b), que suma la encuesta de los primeros
-    // días a la de B17 (2026-10-22), que nombra a Cloudflare, a GitHub y al componente de Stripe, sobre la de B15
-    // (2026-10-21) con Medición de uso. Los términos siguen en la de B16
-    expect(legalDocs.privacy.version).toBe('2026-10-22b');
-    expect(legalDocs.terms.version).toBe('2026-10-15');
-    expect(legalDocs.privacy.updated).toBe('22 de octubre de 2026');
-    expect(legalDocs.terms.updated).toBe('15 de octubre de 2026');
-  });
-
-  it('las versiones se comparan como texto, así que la de B16 va después de todas las anteriores', () => {
-    // Como noticeNeedsAcceptance (<) y acceptedNoticeVersion (sort) en src/data/usecases/profile.ts
-    const isAfter = (later: string, earlier: string) => later > earlier;
-    expect(isAfter('2026-10-14b', '2026-10-14')).toBe(true);
-    expect(isAfter('2026-10-15', '2026-10-14b')).toBe(true);
-    expect(isAfter('2026-10-15b', '2026-10-15')).toBe(true);
-    expect(isAfter('2026-10-16', '2026-10-15b')).toBe(true);
-    expect(isAfter('2026-10-21', '2026-10-15b')).toBe(true);
-    expect(isAfter('2026-10-22', '2026-10-21')).toBe(true);
-    expect(isAfter('2026-10-22b', '2026-10-22')).toBe(true);
-    // Las que hubo, en desorden, quedan en este orden: B7, B9, el primer borrador de B16, B16, B15, B17 y B18
-    expect(
-      [
-        '2026-10-22b',
-        '2026-10-22',
-        '2026-10-21',
-        '2026-10-15b',
-        '2026-10-14',
-        '2026-10-15',
-        '2026-10-14b',
-      ].sort(),
-    ).toEqual([
-      '2026-10-14',
-      '2026-10-14b',
-      '2026-10-15',
+    // Se comparan como texto (src/data/usecases/profile.ts). Las del ENARM y la de G2, en orden
+    const known = ['2026-10-22b', '2026-10-22', '2026-10-21', '2026-10-15b', '2026-12-08'];
+    expect([...known].sort()).toEqual([
       '2026-10-15b',
       '2026-10-21',
       '2026-10-22',
       '2026-10-22b',
+      '2026-12-08',
     ]);
-    // La versión vigente es la mayor de todas las conocidas, para que quien aceptó una anterior,
-    // incluido el primer borrador de B16, vuelva a aceptar
-    const earlier = [
-      '2026-10-14',
-      '2026-10-14b',
-      '2026-10-15',
-      '2026-10-15b',
-      '2026-10-21',
-      '2026-10-22',
-    ];
-    for (const version of earlier) {
-      expect(isAfter(PRIVACY_NOTICE_VERSION, version), version).toBe(true);
-    }
-    expect([...earlier, PRIVACY_NOTICE_VERSION].sort().at(-1)).toBe(PRIVACY_NOTICE_VERSION);
+    // La vigente no puede quedar antes de la última del ENARM
+    expect([PRIVACY_NOTICE_VERSION, '2026-10-22b'].sort().at(-1)).toBe(PRIVACY_NOTICE_VERSION);
   });
 
-  it('dice qué se guarda al entrar con Google, de cómo nos conociste y de la edad (B9)', () => {
-    const text = legalToMarkdown(legalDocs.privacy, EMPTY);
-    expect(text).toMatch(/Entrar con Google\. Es opcional/);
-    expect(text).toMatch(/Usamos solo tu correo/);
-    expect(text).toMatch(/Nunca recibimos tu contraseña de Google/);
-    expect(text).toMatch(/Google, solo si eliges entrar con Google/);
-    expect(text).toMatch(/Cómo nos conociste\. Es opcional/);
-    expect(text).toMatch(/en conteos totales/);
-    expect(text).toMatch(/no va a herramientas de analítica/);
-    expect(text).toMatch(
-      /Guardamos solo la fecha y la hora en que lo confirmaste, no tu fecha de nacimiento/,
-    );
-    expect(text).toMatch(/18 años o más/);
-  });
-
-  it('el aviso nombra a quienes reciben datos y dice cómo ejercer los derechos', () => {
-    const text = studentText(legalDocs.privacy, FULL);
-    for (const word of ['Supabase', 'Stripe', 'Mercado Pago', 'Anthropic']) {
-      expect(text).toContain(word);
-    }
-    // Los lugares de la app después de B3. Perfil para los datos y la foto, Privacidad para lo demás
-    expect(text).toContain('Configuración, sección Perfil');
-    expect(text).toContain('Configuración, sección Privacidad');
-    expect(text).not.toContain('Configuración, Cuenta');
-    expect(text).toContain('privacidad@studiare.mx');
-  });
-
-  it('cada encargado de B16 está en el aviso con lo que recibe, y los que no están activos lo dicen', () => {
-    const bullets = section(legalDocs.privacy, 'terceros').bullets ?? [];
-    const of = (name: string) => {
-      const found = bullets.find((bullet) => bullet.startsWith(name));
-      if (!found) throw new Error(`Falta ${name} en Con quién compartimos tus datos`);
-      return found;
-    };
-    expect(of('Supabase')).toMatch(/base de datos.*inicio de sesión.*Supabase Storage/);
-    expect(of('Google')).toMatch(/solo si eliges entrar con Google/);
-    expect(of('Google')).toMatch(
-      /Google Sheets que Studiare solo lee, y ahí no va ningún dato tuyo/,
-    );
-    expect(of('Stripe')).toMatch(/Recibe tu correo y el identificador de tu cuenta/);
-    expect(of('Anthropic')).toMatch(/cuando usas una función de IA/);
-    // Los que todavía no están activos (B10, B14, B15 y B17)
-    for (const name of ['Mercado Pago', 'Resend', 'PostHog', 'Sentry', 'GitHub,']) {
-      expect(of(name)).toMatch(/cuando se active/);
-    }
-    expect(of('Mercado Pago')).toMatch(/solo si lo eliges para pagar/);
-    expect(of('Resend')).toMatch(/correos de acceso/);
-    expect(of('Sentry')).toMatch(/solo con tu permiso Mejora con tus datos sin nombre/);
-    expect(of('GitHub,')).toMatch(/permiso Mejora con tus datos sin nombre/);
-  });
-
-  it('Cloudflare, GitHub y el componente de Stripe están en el aviso con lo que ven, y la frase vieja ya no (B17, 7.1)', () => {
-    const bullets = section(legalDocs.privacy, 'terceros').bullets ?? [];
-    const of = (name: string) => {
-      const found = bullets.find((bullet) => bullet.startsWith(name));
-      if (!found) throw new Error(`Falta ${name} en Con quién compartimos tus datos`);
-      return found;
-    };
-    // Cloudflare. Qué hace, qué ve, que no usa su analítica y que puede tratar datos fuera de México
-    const cloudflare = of('Cloudflare,');
-    expect(cloudflare).toMatch(/cuando la página se mude a su dominio propio/);
-    expect(cloudflare).toMatch(/Aloja y entrega la página y administra el nombre del sitio/);
-    expect(cloudflare).toMatch(/dirección IP.*registros técnicos de seguridad/);
-    expect(cloudflare).toMatch(/Studiare no usa su analítica ni cookies de publicidad/);
-    expect(cloudflare).toMatch(/fuera de México/);
-    expect(cloudflare).toMatch(/reenvío de correo.*privacidad y de soporte.*lee los correos/);
-    // GitHub. Donde vive el código, la página de hoy hasta la mudanza y la calibración, sin perder lo de B14
-    const github = of('GitHub,');
-    expect(github).toMatch(/donde vive el código de Studiare y que hoy aloja la página/);
-    expect(github).toMatch(/hasta que se mude a su dominio propio/);
-    expect(github).toMatch(/dirección IP/);
-    expect(github).toMatch(/cuando se active la calibración de las preguntas/);
-    // Stripe. Solo cambia lo del componente en el navegador, que es de las billeteras en Suscripción
-    expect(of('Stripe')).toMatch(
-      /Apple Pay o Google Pay dentro de Suscripción, y solo si lo eliges, la página carga en tu navegador el componente de Stripe, y Stripe recibe señales de tu aparato para prevenir fraude/,
-    );
-    // El componente puede guardar identificadores propios, y se dice en Cookies y almacenamiento
-    const storage = (section(legalDocs.privacy, 'almacenamiento').paragraphs ?? []).join(' ');
-    expect(storage).toMatch(/componente de Stripe puede guardar en tu navegador identificadores/);
-    expect(storage).toMatch(/No usamos cookies de publicidad ni de rastreo/);
-    // La frase de antes, que mezclaba los dos proveedores en uno, ya no está
-    const text = legalToMarkdown(legalDocs.privacy, EMPTY);
-    expect(text).not.toMatch(/hoy GitHub Pages y después Cloudflare/);
-    expect(text).not.toMatch(/El servicio que aloja la página/);
-    // Y no dice que no haya terceros en el sitio, porque Cloudflare está en medio
-    expect(text).not.toMatch(/no hay terceros|sin terceros/i);
-  });
-
-  it('PostHog solo con el permiso Medición de uso, que empieza apagado y se pide aparte (respuesta 78 y 4.27, B15)', () => {
-    const text = studentText(legalDocs.privacy);
-    expect(text).toMatch(
-      /PostHog, cuando se active.*Solo recibirá datos si prendes el permiso Medición de uso, que empieza apagado/,
-    );
-    expect(text).toMatch(/No usa cookies, no graba tu pantalla/);
-    expect(text).toMatch(
-      /Si prendes el permiso Medición de uso, tu navegador manda los eventos a PostHog sin cookies y sin guardar nada tuyo en él/,
-    );
-    // Ya no se dice que la analítica es futura ni que hoy no hay herramientas de analítica
-    expect(text).not.toMatch(/Hoy no usamos herramientas de analítica/);
-    expect(text).not.toMatch(/Cuando activemos la analítica del producto/);
-  });
-
-  it('Medición de uso dice qué se mide, qué nunca, el identificador que cambia y los eventos de dinero (B15, 5.5)', () => {
-    const datos = (section(legalDocs.privacy, 'datos').bullets ?? []).find((bullet) =>
-      bullet.startsWith('Medición de uso.'),
-    );
-    expect(datos).toMatch(/Solo si prendes ese permiso/);
-    expect(datos).toMatch(
-      /identificador seudónimo que da el servidor y que no se deriva de tu cuenta/,
-    );
-    expect(datos).toMatch(
-      /Nunca tu nombre, tu correo, tus textos, tus respuestas, tus puntajes ni la especialidad/,
-    );
-    expect(datos).toMatch(/cuándo empezó o terminó tu prueba, cuándo se te cobró/);
-    const opcional = (section(legalDocs.privacy, 'opcionales').bullets ?? []).find((bullet) =>
-      bullet.startsWith('Medición de uso.'),
-    );
-    expect(opcional).toMatch(/Lo hace PostHog por encargo nuestro/);
-    expect(opcional).toMatch(/tu identificador cambia por uno nuevo/);
-    // El texto del permiso en la app y la viñeta del aviso dicen lo mismo en lo esencial
-    const [, hint] = consentTexts.purposes.product_analytics;
-    expect(hint).toMatch(/PostHog por encargo nuestro/);
-    expect(studentText(legalDocs.privacy)).toMatch(
-      /al eliminar tu cuenta se borra el identificador seudónimo que los ligaba contigo/,
-    );
-  });
-
-  it('los recordatorios por correo son opcionales y dicen la foto de conteos que sube la app (B15, 3.3)', () => {
-    const text = studentText(legalDocs.privacy);
-    expect(text).toMatch(/Los recordatorios de repaso por correo también son opcionales/);
-    expect(text).toMatch(
-      /Los prendes tú en Ajustes del repaso, aparte de estos permisos, y empiezan apagados/,
-    );
-    expect(text).toMatch(
-      /una foto de conteos con las fechas de tus próximos 14 días y cuántas tarjetas vencen cada día, sin el contenido de ninguna tarjeta/,
-    );
-    expect(text).toMatch(/No medimos si abres el correo ni si das clic/);
-    expect(text).toMatch(
-      /Borrar tus datos también quita tus recordatorios de repaso, la foto de conteos/,
-    );
-  });
-
-  it('Sentry dice cuánto conserva los reportes en lugar de solo los 14 días de Supabase (nota de B16, B15)', () => {
-    const text = studentText(legalDocs.privacy);
-    expect(text).toMatch(/Se guardan 14 días en nuestra base de datos y, cuando se active Sentry/);
-    expect(text).toMatch(/conserva los reportes el tiempo de su plan, hoy 30 días/);
-  });
-
-  it('OpenAI solo recibe texto del banco en evaluaciones internas, nunca datos del alumno (respuesta 38)', () => {
-    const ia = (section(legalDocs.privacy, 'ia').paragraphs ?? []).join(' ');
-    expect(ia).toMatch(/OpenAI no recibe datos tuyos/);
-    expect(ia).toMatch(
-      /evaluaciones internas para comparar la calidad de la IA, con texto del banco/,
-    );
-    // Y lo que el alumno pide con la IA, con su propio texto, también se dice
-    expect(ia).toMatch(/tus apuntes o un texto o PDF que tú subes/);
-  });
-
-  it('las finalidades opcionales son justo los permisos que guarda la app, cada uno aparte y apagado (4.27)', () => {
-    const optional = section(legalDocs.privacy, 'opcionales');
-    const labels = ConsentPurposeSchema.options.map((purpose) => consentTexts.purposes[purpose][0]);
-    expect(optional.bullets?.map((bullet) => bullet.split('.')[0])).toEqual(labels);
-    expect(optional.paragraphs?.[0]).toMatch(/Cada una se pide por separado y empieza apagada/);
-  });
-
-  it('dice la huella del correo de una prueba gratis, que se conserva al eliminar la cuenta (B10, trial_history)', () => {
-    const text = studentText(legalDocs.privacy);
-    expect(text).toMatch(
-      /Prueba gratis usada\. Si empiezas una prueba gratis, guardamos una huella de tu correo, que es un hash SHA-256/,
-    );
-    expect(text).toMatch(/La huella no guarda tu correo y solo sirve para comparar/);
-    expect(text).toMatch(/Al eliminar tu cuenta se conserva, ya sin ligarla a tu cuenta/);
-    expect(text).toMatch(/Si usaste una prueba gratis, se queda solo la huella de tu correo/);
-    expect(text).toMatch(/sin fecha de borrado, solo para evitar pruebas repetidas/);
-    expect(studentText(legalDocs.terms)).toMatch(
-      /una sola vez por persona\. No se repite si eliminas tu cuenta y vuelves con el mismo correo/,
-    );
-  });
-
-  it('dice la comparación con otros alumnos, solo con permiso, en percentiles y con grupos de 30 (B14)', () => {
-    const text = studentText(legalDocs.privacy);
-    expect(text).toMatch(/en percentiles de lo que ya pasó/);
-    expect(text).toMatch(
-      /solo con los datos de quienes dieron el permiso Mejora con tus datos sin nombre/,
-    );
-    expect(text).toMatch(/grupos de al menos 30 alumnos/);
-    expect(text).toMatch(/nunca es un puntaje estimado del examen/);
-    expect(text).toMatch(/Ese modelo es solo para ti y no predice tu puntaje/);
-  });
-
-  it('dice la factura, las lecturas del banco y los referidos, y qué deja Borrar mis datos (B7, B10 y B11)', () => {
-    const text = studentText(legalDocs.privacy);
-    expect(text).toMatch(
-      /Factura\. Solo si pides una factura \(CFDI\), tu RFC, tu nombre o razón social, tu régimen fiscal, el código postal de tu domicilio fiscal, el uso del CFDI/,
-    );
-    expect(text).toMatch(/Lecturas del banco\..*el servidor cuenta el tope diario del plan Gratis/);
-    expect(text).toMatch(
-      /De tu estudio solo se quedan las preguntas del banco que abriste y tu uso de la IA del día de estudio en curso/,
-    );
-    expect(text).toMatch(/eliminar tu cuenta completa, y entonces se borra todo eso/);
-    expect(text).toMatch(
-      /Referidos\..*solo ve cuántos de sus referidos ya se concretaron y cuántos todavía no/,
-    );
-    expect(text).toMatch(/En Studiare tus pagos se borran con tu cuenta/);
-  });
-
-  it('dice dónde vive la foto de perfil, quién la ve y que se borra con la cuenta (B2)', () => {
-    const text = legalToMarkdown(legalDocs.privacy, EMPTY);
-    expect(text).toContain('Supabase Storage');
-    expect(text).toMatch(/Foto de perfil\. Es opcional/);
-    expect(text).toMatch(/La ves tú y, mientras compartan un grupo activo de Party/);
-    expect(text).toMatch(/se borra al eliminar tu cuenta/);
-    expect(text).toMatch(/Party\. Compartir tu alias, tu foto de perfil/);
-  });
-
-  it('dice que la IA no manda el nombre ni el correo y que no hay chat libre ni predicción', () => {
-    const privacy = legalToMarkdown(legalDocs.privacy, EMPTY);
-    expect(privacy).toMatch(/nunca viaja tu nombre ni tu correo/i);
-    const terms = legalToMarkdown(legalDocs.terms, EMPTY);
-    expect(terms).toMatch(/No hay chat libre/);
-    expect(terms).toMatch(/no predice tu puntaje/i);
+  it('los cuatro documentos llevan la fecha y la versión de G2', () => {
+    expect(legalDocs.terms.version).toBe('2026-12-08');
+    expect(legalDocs.refunds.version).toBe('2026-12-08');
+    expect(legalDocs.promoters.version).toBe('2026-12-08');
+    for (const key of ALL) expect(legalDocs[key].updated).toBe('8 de diciembre de 2026');
   });
 });
 
-describe('términos de B16', () => {
-  const terms = studentText(legalDocs.terms);
+describe('las reglas del negocio dichas en los textos', () => {
+  const privacy = studentText(legalDocs.privacy, FULL);
+  const terms = studentText(legalDocs.terms, FULL);
+  const refunds = studentText(legalDocs.refunds, FULL);
+  const promoters = lawyerText(legalDocs.promoters, FULL);
 
-  it('los precios son los de la configuración de pagos, con el IVA incluido', () => {
-    expect(terms).toMatch(/con IVA incluido/);
-    expect(terms).toContain(`Mensual, ${mxn(PLANS.monthly.priceMxn)} pesos al mes`);
-    expect(terms).toContain(`Anual, ${mxn(PLANS.annual.priceMxn)} pesos al año`);
-    expect(terms).toContain(`Fundador, ${mxn(PLANS.founder.priceMxn)} pesos al mes`);
-    expect(terms).toContain(`con ${FOUNDER_SEATS} lugares en total`);
-    expect(terms).toContain(`hasta ${PLANS.free.access.dailyQuestions ?? 0} preguntas al día`);
-    // El Fundador anual, los pases, la prueba y la garantía salen de la configuración de B10
-    expect(terms).toContain(`${mxn(PLANS.founder_annual.priceMxn)} pesos al año`);
-    expect(terms).toContain(
-      `Pases de un solo pago, ${mxn(PASS_PRICES_MXN.monthly)} pesos por 1 mes y ${mxn(PASS_PRICES_MXN.annual)} pesos por 1 año`,
-    );
-    expect(terms).toContain(`empiezan con ${TRIAL_DAYS} días gratis`);
-    expect(terms).toContain(
-      `Garantía de ${GUARANTEE_DAYS} días. Tienes ${GUARANTEE_DAYS} días naturales`,
-    );
+  it('el aviso nombra a los cinco encargados y lo que tratan', () => {
+    for (const word of ['Supabase', 'Stripe', 'Bunny', 'Resend', 'Cloudflare']) {
+      expect(privacy).toContain(word);
+    }
+    expect(privacy).toMatch(/Nunca vemos ni guardamos los datos de tu tarjeta/);
+    expect(privacy).toMatch(/Studiare nunca la ve/);
+    expect(privacy).toMatch(/tu correo y un código que identifica tu cuenta/);
+    expect(privacy).toMatch(/Quién invitó a quién\./);
+    expect(privacy).toMatch(/No ves quién es el promotor/);
+    expect(privacy).toMatch(/No vendemos tus datos/);
+    expect(privacy).toMatch(/18 años o más/);
+    expect(privacy).toMatch(/Las facturas se hacen a mano y a solicitud/);
+    expect(privacy).toContain('privacidad@studiare.example');
   });
 
-  it('la prueba gratis dice el cobro automático antes de pedir la tarjeta (4.18)', () => {
-    expect(terms).toMatch(
-      /Antes de pedirte la tarjeta te decimos la fecha y el monto del primer cobro\. Ese cobro es automático al terminar la prueba/,
-    );
-    expect(terms).toMatch(/una sola vez por persona/);
-    expect(terms).toMatch(/Si cancelas durante la prueba, no se te cobra nada/);
+  it('el aviso cubre a los alumnos migrados y a los promotores', () => {
+    expect(privacy).toMatch(/Si ya eras alumno de studiare\.mx/);
+    expect(privacy).toMatch(/no se mandan a ningún otro servicio/i);
+    expect(privacy).toMatch(/Si eres promotor\./);
   });
 
-  it('dice la garantía, el cambio con prorrateo y los pases sin renovación (4.4 y respuestas 9 y 10)', () => {
-    expect(terms).toMatch(/reembolso completo de ese pago/);
-    expect(terms).toMatch(/se cobra ese día la diferencia con prorrateo/);
-    expect(terms).toMatch(/el cambio se aplica al terminar el periodo que ya pagaste/);
-    expect(terms).toMatch(/OXXO o por transferencia SPEI/);
-    expect(terms).toMatch(/Un pase no se renueva ni guarda tu tarjeta/);
-  });
-
-  it('dice el registro con invitación y la edad mínima (respuesta 52 y pregunta 45)', () => {
-    expect(terms).toMatch(/Registro con invitación\. Hasta que Studiare abra el registro/);
+  it('los términos dicen el acceso de 12 meses, la edad, una sesión y dos dispositivos', () => {
+    expect(terms).toMatch(/Toda compra da 12 meses de acceso/);
     expect(terms).toMatch(/Debes tener 18 años o más/);
+    expect(terms).toMatch(/Solo hay una sesión activa a la vez/);
+    expect(terms).toMatch(/como máximo dos dispositivos registrados/);
+    expect(terms).toMatch(/marca de agua/);
+    expect(terms).toMatch(/Compartir tu cuenta/);
+    expect(terms).toMatch(/Grabar, capturar, descargar/);
+    expect(terms).toMatch(/clase, un bloque o una materia completa/);
+    expect(terms).toMatch(/tarjeta, en efectivo en OXXO o por transferencia SPEI/);
+    expect(terms).toMatch(/las facturas se hacen a mano y solo si las pides/);
   });
 
-  it('dice qué se guarda de la encuesta de los primeros días, quién la ve, que no va a la analítica y cómo se borra (B18, 2.5)', () => {
-    const datos = (section(legalDocs.privacy, 'datos').bullets ?? []).find((bullet) =>
-      bullet.startsWith('Encuesta de los primeros días.'),
-    );
-    expect(datos).toBeDefined();
-    expect(datos).toMatch(/Es opcional\. Si decides contestarla/);
-    expect(datos).toMatch(/tus respuestas y tu comentario con un código/);
-    expect(datos).toMatch(
-      /los días que pasaron desde que creaste tu cuenta y la versión de la encuesta/,
-    );
-    expect(datos).toMatch(/sin tu nombre ni tu correo/);
-    expect(datos).toMatch(/Solo la ven el dueño y los administradores de Studiare/);
-    expect(datos).toMatch(/No va a herramientas de analítica ni a la inteligencia artificial/);
-    expect(datos).toMatch(/se borra sola al eliminar tu cuenta/);
-    // Nunca la llama anónima, porque con un código y pocas personas se puede deducir de quién es
-    expect(datos).not.toMatch(/an[oó]nim/i);
-    // Borrar mis datos no la quita, y el aviso lo dice
-    const cancelar = (section(legalDocs.privacy, 'derechos').bullets ?? []).join(' ');
-    expect(cancelar).toMatch(/no se quita con Borrar mis datos/);
-    expect(cancelar).toMatch(/Borrar mi respuesta/);
-    // Es opcional y no depende de ningún permiso, y sirve para corregir lo que falle antes de abrir
-    expect((section(legalDocs.privacy, 'opcionales').paragraphs ?? []).join(' ')).toMatch(
-      /encuesta de los primeros días también es opcional.*no depende de ninguno de estos permisos/,
-    );
-    expect((section(legalDocs.privacy, 'finalidades').bullets ?? []).join(' ')).toMatch(
-      /antes de abrir Studiare a más gente/,
-    );
-    expect((section(legalDocs.privacy, 'conservacion').paragraphs ?? []).join(' ')).toMatch(
-      /respuesta a la encuesta de los primeros días se queda mientras tengas cuenta o hasta que la borres/,
-    );
+  it('los términos dicen las reglas de los créditos', () => {
+    expect(terms).toMatch(/Un crédito vale un peso mexicano de descuento dentro de Studiare/);
+    expect(terms).toMatch(/Solo sirven para pagar cursos o suscripciones/);
+    expect(terms).toMatch(/No se pueden transferir a otra persona, ni cambiar por dinero/);
+    expect(terms).toMatch(/Cada crédito vence a los 12 meses/);
+    expect(terms).toMatch(/hasta la mitad de su precio/);
+    expect(terms).toMatch(/Los créditos se te entregan 7 días después de ese pago/);
   });
 
-  it('dice las condiciones del Fundador (4.5, 4.6 y respuesta 17)', () => {
-    const fundador = (section(legalDocs.terms, 'fundador').bullets ?? []).join(' ');
-    expect(fundador).toMatch(/100 lugares en total que comparten los dos/);
-    expect(fundador).toMatch(/Solo se paga con tarjeta en Stripe y con renovación automática/);
-    expect(fundador).toMatch(/Tu lugar se aparta al empezar la prueba gratis/);
-    expect(fundador).toMatch(/el lugar se libera para otra persona/);
-    expect(fundador).toMatch(
-      /pierdes el precio Fundador y tu lugar, y ese lugar no se vuelve a abrir/,
+  it('los términos y la política dicen la devolución de 7 días con menos del 10 % visto', () => {
+    expect(terms).toMatch(/7 días naturales desde que se confirma tu pago/);
+    expect(terms).toMatch(/menos del 10 % del contenido que compraste/);
+    expect(refunds).toMatch(
+      /dentro de los 7 días naturales siguientes a la confirmación de tu pago/,
     );
+    expect(refunds).toMatch(/Viste menos del 10 % del contenido que compraste/);
+    expect(refunds).toMatch(/Cómo medimos el 10 %/);
+    expect(refunds).toMatch(/transferencia a una cuenta bancaria/);
+    expect(refunds).toMatch(/Los créditos que se iban a entregar por tu compra se cancelan/);
+  });
+
+  it('el acuerdo de promotores dice las comisiones, el plazo y el corte', () => {
+    expect(promoters).toMatch(/Ganas el 20 % de lo que pagó/);
+    expect(promoters).toMatch(/Ganas el 10 % de lo que pagó/);
+    expect(promoters).toMatch(/8 días después del pago/);
+    expect(promoters).toMatch(/El día 1 de cada mes se arma el corte/);
+    expect(promoters).toMatch(/se descuenta de tu siguiente corte/);
+    expect(promoters).toMatch(/El libro de comisiones solo se agrega/);
+    expect(promoters).toMatch(/no es empleado, socio ni representante/i);
+    expect(promoters).toMatch(/Borrador para revisión del abogado/);
+    expect(promoters).toMatch(/hasta que lo revisen un abogado y un contador/);
+  });
+
+  it('el acuerdo de promotores no está entre los textos que muestra la app a los alumnos', () => {
+    const screen = readFileSync(join(import.meta.dirname, 'LegalScreen.tsx'), 'utf8');
+    expect(screen).not.toMatch(/promoters/);
   });
 });
 
 describe('Markdown para el abogado', () => {
   it('lleva el borrador, la versión y todas las secciones', () => {
-    const markdown = legalToMarkdown(legalDocs.terms, EMPTY);
-    expect(markdown.startsWith('# Términos y condiciones\n')).toBe(true);
-    expect(markdown).toContain(legalText.draftNotice);
-    expect(markdown).toContain(legalText.version(legalDocs.terms.version));
-    for (const item of legalDocs.terms.sections) expect(markdown).toContain(`## ${item.title}`);
-    expect(markdown.endsWith('\n')).toBe(true);
+    for (const key of ALL) {
+      const doc = legalDocs[key];
+      const markdown = legalToMarkdown(doc, EMPTY);
+      expect(markdown.startsWith(`# ${doc.title}\n`)).toBe(true);
+      expect(markdown).toContain(legalText.draftNotice);
+      expect(markdown).toContain(legalText.version(doc.version));
+      for (const item of doc.sections) expect(markdown).toContain(`## ${item.title}`);
+      expect(markdown.endsWith('\n')).toBe(true);
+    }
   });
 
-  it('el borrador sigue marcado para revisión del abogado (0.1 del plan del cambio)', () => {
+  it('el borrador sigue marcado para revisión del abogado', () => {
     expect(legalText.draftNotice).toMatch(/^Borrador para revisión del abogado\./);
   });
 
   it('los archivos de docs/legal están al día con el texto de la app', () => {
     // Si falla, corre npm run legal:export y revisa el cambio antes de mandarlo al abogado
     const dir = join(import.meta.dirname, '..', '..', '..', 'docs', 'legal');
-    expect(readFileSync(join(dir, 'aviso-de-privacidad.md'), 'utf8')).toBe(
-      legalToMarkdown(legalDocs.privacy, EMPTY),
-    );
-    expect(readFileSync(join(dir, 'terminos-y-condiciones.md'), 'utf8')).toBe(
-      legalToMarkdown(legalDocs.terms, EMPTY),
-    );
+    const files = {
+      privacy: 'aviso-de-privacidad.md',
+      terms: 'terminos-y-condiciones.md',
+      refunds: 'politica-de-devoluciones.md',
+      promoters: 'acuerdo-de-promotores.md',
+    } as const;
+    for (const key of ALL) {
+      expect(readFileSync(join(dir, files[key]), 'utf8'), key).toBe(
+        legalToMarkdown(legalDocs[key], EMPTY),
+      );
+    }
   });
 });

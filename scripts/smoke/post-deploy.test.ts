@@ -592,7 +592,12 @@ describe('revisiones de la tabla 2.8 contra un servidor que imita a Pages', () =
 
     it('si nunca pasa, agota 1 intento más STRICT_RETRIES reintentos y falla', async () => {
       const waits: number[] = [];
-      const report = await runSmoke(strictArgs, viaLocal(local), {
+      // Lo que no es el sitio (el dominio propio y pages.dev) contesta aquí mismo sin redirigir, así nunca pasa y
+      // la prueba no sale a internet. Antes esas direcciones iban a la red de verdad y la prueba dependía de ella
+      const neverRedirects = viaLocal(local, (url) =>
+        url.startsWith(SITE) ? undefined : new Response('', { status: 200 }),
+      );
+      const report = await runSmoke(strictArgs, neverRedirects, {
         env: {},
         sleep: (ms) => {
           waits.push(ms);

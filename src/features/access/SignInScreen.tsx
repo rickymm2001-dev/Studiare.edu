@@ -7,7 +7,12 @@ import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
 import { signOutCloud } from '@/data/cloud/account';
 import { loadCloud } from '@/data/cloud/client';
-import { getDeviceId } from '@/data/cloud/device';
+import {
+  DEVICE_TEXT_MAX,
+  deviceLabel,
+  getDeviceId,
+  reportRejectedClaim,
+} from '@/data/cloud/device';
 import { readDeviceStatus } from '@/data/cloud/devices';
 import { requestDeviceCode, signInWithPassword } from '@/data/cloud/password';
 import { accessLaneText } from '@/i18n/lanes/access';
@@ -67,6 +72,8 @@ export function SignInScreen() {
         return;
       }
       if (status === 'full') {
+        // Con la sesión todavía abierta, el servidor deja el aviso del tercer equipo para el administrador
+        await reportRejectedClaim(cloud, getDeviceId(), deviceLabel().slice(0, DEVICE_TEXT_MAX));
         await signOutCloud(cloud);
         setStep('full');
         return;

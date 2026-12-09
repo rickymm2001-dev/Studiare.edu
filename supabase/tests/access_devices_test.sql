@@ -3,7 +3,7 @@
 -- session_id y amr, como hace PostgREST. Cada bloque falla con un error si algo no cumple.
 \set ON_ERROR_STOP on
 
--- Esta prueba sí quiere la regla del código. device_barrier_test.sql la apaga para sus casos
+-- Esta prueba sí quiere la regla del código y el tope de dos. device_policy_setup.sql los afloja para las demás
 update public.platform_settings
   set value = '{"maxDevices":2,"requireCode":true,"releaseAlertAfter":3,"windowHours":24}'
   where key = 'device_policy';

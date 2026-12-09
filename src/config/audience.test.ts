@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AUDIENCES,
+  buildEnv,
   DEFAULT_AUDIENCE,
   isEnarmBuild,
   isPregradoBuild,
@@ -37,5 +38,23 @@ describe('isPregradoBuild e isEnarmBuild', () => {
     expect(isEnarmBuild('pregrado')).toBe(false);
     expect(isPregradoBuild('enarm')).toBe(false);
     expect(isEnarmBuild('enarm')).toBe(true);
+  });
+});
+
+describe('buildEnv', () => {
+  it('dentro de Vite devuelve import.meta.env', () => {
+    const viteEnv = { VITE_AUDIENCE: 'enarm' };
+    expect(buildEnv(viteEnv)).toBe(viteEnv);
+  });
+
+  it('sin Vite, como en Playwright y los scripts de Node, toma la variable del proceso', () => {
+    const previous = process.env.VITE_AUDIENCE;
+    process.env.VITE_AUDIENCE = 'enarm';
+    try {
+      expect(readAudience(buildEnv(null))).toBe('enarm');
+    } finally {
+      if (previous === undefined) delete process.env.VITE_AUDIENCE;
+      else process.env.VITE_AUDIENCE = previous;
+    }
   });
 });
