@@ -134,10 +134,16 @@ begin
     where a.lesson_id = p_lesson and a.kind = 'video'
       and (a.bunny_video_id is not null or a.youtube_id is not null);
 
-  -- Queda anotada la entrega. Es lo que B2 usa de evidencia aunque el progreso diga cero
+  -- Queda anotada la entrega. Es lo que B2 usa de evidencia aunque el progreso diga cero. Una fila por
+  -- usuario, clase y parte cada minuto como mucho, porque la bitácora no se puede limpiar y el reproductor
+  -- pide una dirección nueva cada vez que vence la firma. Así llamar en bucle no la hace crecer sin tope
   insert into public.lesson_playback_log (user_id, lesson_id, part, mode, staff)
-    values (uid, p_lesson, p_part,
-      case when asset.bunny_video_id is not null then 'bunny' else 'youtube' end, staff);
+    select uid, p_lesson, p_part,
+      case when asset.bunny_video_id is not null then 'bunny' else 'youtube' end, staff
+    where not exists (
+      select 1 from public.lesson_playback_log l
+      where l.user_id = uid and l.lesson_id = p_lesson and l.part = p_part
+        and l.delivered_at > now() - interval '60 seconds');
 
   select u.email into mail from auth.users u where u.id = uid;
   select pr.max_position_seconds into resume from public.lesson_progress pr
@@ -330,8 +336,8 @@ create trigger lesson_assets_bunny_guard before insert or update on public.lesso
 -- token del instructor que puede administrar la clase, y aquí se vuelve a comprobar para ese mismo usuario, que
 -- llega como parámetro. can_manage_lesson usa auth.uid() y con la llave de servicio no hay, así que la
 -- comprobación equivalente va escrita aquí, con el rol de user_roles y la materia que da el instructor.
--- No revisa el segundo factor ni el dispositivo activo de ese usuario, que sí exigió el token de la primera
--- comprobación. Crea o reemplaza el video de esa parte. Quita la duración vieja, que ya no es de este video, y
+-- No revisa el segundo factor de ese usuario, que sí exigió el token de la primera comprobación. El dispositivo
+-- activo no se pide para subir, igual que la política de escritura de lesson_assets de F1. Crea o reemplaza el video de esa parte. Quita la duración vieja, que ya no es de este video, y
 -- conserva el id de YouTube de respaldo hasta que alguien lo quite
 drop function if exists public.register_lesson_video(uuid, integer, text, text);
 create or replace function public.register_lesson_video(

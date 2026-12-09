@@ -26,7 +26,7 @@ has_access solo está concedida a service_role. Se eligió una función nueva co
 
 Funciones de la base, todas con el token del usuario y ninguna concedida a anon. lesson_playback_grant y record_lesson_progress a authenticated. register_lesson_video, lesson_watch_percent y lesson_playback_count solo a service_role. Un disparador en lesson_assets impide que authenticated escriba bunny_video_id (el admin y el servidor sí), y un índice único impide que un mismo id de Bunny esté en dos filas. Así un instructor no puede apuntar su clase al video de otra materia. Para YouTube no hay índice único, porque una clase y su muestra pueden compartir video.
 
-Cada entrega concedida por lesson_playback_grant queda en lesson_playback_log, una bitácora que solo se agrega (un disparador bloquea UPDATE, DELETE y TRUNCATE) y que lee solo el admin. También deja rastro el modo YouTube. B2 usa lesson_playback_count(alumno, clase), que no cuenta las entregas al equipo, como evidencia aunque el progreso diga cero.
+Cada entrega concedida por lesson_playback_grant queda en lesson_playback_log, con una fila por usuario, clase y parte cada minuto como mucho para que llamar en bucle no la haga crecer. Es una bitácora que solo se agrega (un disparador bloquea UPDATE, DELETE y TRUNCATE) y que lee solo el admin. También deja rastro el modo YouTube. B2 usa lesson_playback_count(alumno, clase), que no cuenta las entregas al equipo, como evidencia aunque el progreso diga cero.
 
 ## 3. Secretos de las Edge Functions
 

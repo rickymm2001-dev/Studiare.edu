@@ -509,7 +509,12 @@ select pg_temp.expect(
 
 -- ===================================================================== V9. Bitácora de entregas
 begin;
+-- Una entrega de hace dos minutos, puesta por el dueño de la base. No frena la de ahora
+insert into public.lesson_playback_log (user_id, lesson_id, part, mode, delivered_at)
+  values (pg_temp.id('u2'), pg_temp.id('L1'), 1, 'bunny', now() - interval '2 minutes');
 select pg_temp.as_user('u2');
+-- Dos llamadas seguidas dejan una sola fila nueva. Llamar en bucle no hace crecer la bitácora
+select public.lesson_playback_grant(pg_temp.id('L1'), 1);
 select public.lesson_playback_grant(pg_temp.id('L1'), 1);
 select public.lesson_playback_grant(pg_temp.id('L1'), 1);
 select public.lesson_playback_grant(pg_temp.id('L2'), 1);
@@ -527,7 +532,7 @@ select pg_temp.expect(
   and (select count(*) from public.lesson_playback_log where user_id = pg_temp.id('u2') and lesson_id = pg_temp.id('L2')
      and mode = 'youtube') = 1
   and (select count(*) from public.lesson_playback_log where user_id = pg_temp.id('u1')) = 0,
-  'V9. La bitácora debe anotar cada entrega concedida con su modo, y nada de lo negado');
+  'V9. La bitácora debe anotar una entrega concedida por minuto con su modo, y nada de lo negado');
 set local role service_role;
 select pg_temp.expect(
   public.lesson_playback_count(pg_temp.id('u2'), pg_temp.id('L1')) = 2
