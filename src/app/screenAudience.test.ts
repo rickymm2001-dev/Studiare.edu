@@ -46,10 +46,12 @@ describe('esqueleto por carril (F0)', () => {
     expect(Object.keys(t.lanes).sort()).toEqual([...lanes].sort());
   });
 
-  it('nacen vacíos, sin pantallas ni textos', () => {
-    expect(laneRoutes).toEqual([]);
+  it('cada carril entrega su lista de rutas y su objeto de textos, vacíos o con lo suyo', () => {
+    // Nacieron vacíos en F0. Cada bloque llena el suyo, así que aquí solo se cuida la forma
+    expect(Array.isArray(laneRoutes)).toBe(true);
     for (const lane of lanes) {
-      expect(t.lanes[lane as keyof typeof t.lanes]).toEqual({});
+      expect(Array.isArray(LANE_ROUTES[lane as keyof typeof LANE_ROUTES])).toBe(true);
+      expect(typeof t.lanes[lane as keyof typeof t.lanes]).toBe('object');
     }
   });
 });

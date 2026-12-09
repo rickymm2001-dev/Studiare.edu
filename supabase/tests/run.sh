@@ -57,6 +57,9 @@ psql_run -f "$here/first_week_survey_test.sql"
 # F1 de pregrado. El contrato de datos del catálogo, los productos, las órdenes y los accesos, por rol. Usa
 # usuarios y catálogo propios y deja todo como estaba salvo su preparación
 psql_run -f "$here/course_catalog_access_test.sql"
+# A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo, que la
+# prueba de la barrera apaga para sus casos
+psql_run -f "$here/access_devices_test.sql"
 # Lo que protegen el candado por día del libro de IA y el reclamo de la cola de lotes solo se ve con varias
 # conexiones a la vez. Va al final porque deja la cola de lotes sin trabajos pendientes
 # shellcheck source=supabase/tests/concurrency.sh

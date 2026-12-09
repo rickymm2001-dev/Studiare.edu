@@ -26,7 +26,7 @@
 -- y a banco-b11.sql. Este archivo se pega después de las migraciones de B15. Si una migración cambia después,
 -- este archivo no se actualiza solo. Las migraciones de supabase/migrations siguen siendo la fuente.
 
--- ################ 1. Liberar la cuenta de un alumno (device_barrier)
+-- ################ 1. Liberar la cuenta de un alumno (device_barrier, al día con A1 20261201000001)
 -- ===================================================================== Funciones del admin
 -- Libera la cuenta de un alumno. Borra su fila de device_sessions, así el primer dispositivo que
 -- reclame se queda con ella, y reinicia el conteo del límite. Registra quién lo hizo.
@@ -45,6 +45,11 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('device:' || target::text, 0));
 
   delete from public.device_sessions where user_id = target returning * into released;
+  -- A1 (20261201000001). También da de baja los dispositivos registrados. Esta pieza se pone al día con esa
+  -- migración, que debe estar aplicada antes porque user_devices nace en ella. Si se pega esta pieza sin esa
+  -- migración falla, y pegada después ya no deshace nada
+  update public.user_devices set removed_at = now(), removed_by = auth.uid()
+    where user_id = target and removed_at is null;
   insert into public.device_claims (user_id, device_id, label, claimed_at, kind, actor_id)
     values (target, coalesce(released.device_id, ''), coalesce(released.label, ''),
             clock_timestamp(), 'release', auth.uid());

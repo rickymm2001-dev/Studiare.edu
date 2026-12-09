@@ -20,6 +20,7 @@ import { AccessGate } from './AccessGate';
 import { BottomNav } from './BottomNav';
 import { ConfigUpdateNotice } from './ConfigUpdateNotice';
 import { NoticeUpdateNotice } from './NoticeUpdateNotice';
+import { DeviceBlockNotice } from '@/features/access/DeviceBlockNotice';
 import { DeviceLimitNotice } from './DeviceLimitNotice';
 import { MovedNoticeLauncher } from './MovedNoticeLauncher';
 import { OAuthErrorNotice } from './OAuthErrorNotice';
@@ -202,6 +203,7 @@ export function AppShell() {
       </div>
       <OtherDeviceNotice />
       <DeviceLimitNotice />
+      <DeviceBlockNotice />
       <OAuthErrorNotice />
       <ConfigUpdateNotice />
       <NoticeUpdateNotice />

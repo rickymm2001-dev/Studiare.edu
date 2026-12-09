@@ -1,0 +1,23 @@
+// Ayudas de las pantallas de acceso (A1). Sin React, para probarlas aparte.
+import { AccountSchema } from '@/data/schemas/people';
+
+/** A dónde regresa el enlace del correo. La raíz de la app, con o sin dominio propio */
+export function redirectUrl(): string {
+  return new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+}
+
+/** Un correo bien escrito, con el mismo esquema que usa el resto de la app */
+export function isValidEmail(email: string): boolean {
+  return AccountSchema.shape.email.safeParse(email.trim()).success;
+}
+
+/** El correo como se manda a Supabase, sin espacios y en minúsculas */
+export function cleanEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+/** Una fecha en palabras, como 12 de enero */
+export function shortDate(millis: number): string {
+  if (!Number.isFinite(millis) || millis <= 0) return '';
+  return new Date(millis).toLocaleDateString('es-MX', { day: 'numeric', month: 'long' });
+}

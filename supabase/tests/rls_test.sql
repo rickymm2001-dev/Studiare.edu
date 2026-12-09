@@ -252,7 +252,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
 select public.claim_device('dev-e-1', 'Safari en iPhone');
 do $$ begin
   if (select count(*) from public.device_sessions) <> 1
-     or (select device_id from public.device_sessions) <> 'dev-e-1' then
+     or public.device_check('dev-e-1') <> 'mine' then
     raise exception 'FALLA 13. Un alumno no ve exactamente su propio dispositivo';
   end if;
 end $$;
@@ -261,7 +261,7 @@ begin;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
 do $$ begin
   if (select count(*) from public.device_sessions) <> 1
-     or (select device_id from public.device_sessions) <> 'dev-d-1'
+     or public.device_check('dev-d-1') <> 'mine'
      or (select label from public.device_sessions) <> 'Chrome en Windows' then
     raise exception 'FALLA 13. Un alumno ve el dispositivo de otro o no ve el suyo';
   end if;
@@ -298,9 +298,15 @@ do $$ begin
       values ('00000000-0000-0000-0000-00000000000c', 'dev-hack');
     raise exception 'FALLA 13. Un alumno insertó un dispositivo a nombre de otro';
   exception when insufficient_privilege then null; end;
-  update public.device_sessions set device_id = 'dev-hack';
-  delete from public.device_sessions;
-  if (select device_id from public.device_sessions where user_id = auth.uid()) <> 'dev-d-1' then
+  begin
+    update public.device_sessions set label = 'dev-hack';
+    raise exception 'FALLA 13. Un alumno editó su dispositivo directo';
+  exception when insufficient_privilege then null; end;
+  begin
+    delete from public.device_sessions;
+    raise exception 'FALLA 13. Un alumno borró su dispositivo directo';
+  exception when insufficient_privilege then null; end;
+  if public.device_check('dev-d-1') <> 'mine' then
     raise exception 'FALLA 13. Un alumno editó o borró su dispositivo directo';
   end if;
 end $$;

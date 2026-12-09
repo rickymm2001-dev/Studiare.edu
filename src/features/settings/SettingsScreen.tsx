@@ -34,6 +34,7 @@ import { DemoEmptyCard } from '../shared/DemoEmptyCard';
 import type { ReadySession } from '../shared/RequireSession';
 import { useAccount } from '../shared/useAccount';
 import { AppearanceSettings } from './AppearanceSettings';
+import { AccessSettingsCard } from '../access/AccessSettingsCard';
 import { PrivacySection } from './PrivacySection';
 import {
   legacyRedirect,
@@ -136,6 +137,7 @@ function ReadySettings({
           ) : null}
           <ReferralCard headingAs="h3" />
           <AccountDataCard session={session} account={account} />
+          <AccessSettingsCard />
           <SessionCard session={session} />
         </SettingsSectionBlock>
         <SettingsSectionBlock id="carga" title={t.dailyLoad.title}>

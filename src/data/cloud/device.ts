@@ -17,6 +17,10 @@ export const DEVICE_CLAIM_STORAGE_KEY = 'enarm.device-claim.v1';
 export const DEVICE_SESSION_STORAGE_KEY = 'enarm.device-session.v1';
 /** Código de error que lanza claim_device al pasar el límite de cambios de dispositivo */
 export const DEVICE_LIMIT_ERROR_CODE = 'DV001';
+/** A1. Código de error de claim_device cuando la cuenta ya tiene el máximo de dispositivos registrados */
+export const DEVICE_FULL_ERROR_CODE = 'DV002';
+/** A1. Código de error de claim_device cuando un dispositivo nuevo aún no probó el correo con un código */
+export const DEVICE_VERIFY_ERROR_CODE = 'DV003';
 /** Cuánto se espera, como máximo, a que el servidor deje asentado un reclamo rechazado */
 const REPORT_TIMEOUT_MS = 3_000;
 /** Largo máximo del id y de la etiqueta. El servidor rechaza lo que pase de aquí */
@@ -24,21 +28,19 @@ export const DEVICE_TEXT_MAX = 80;
 
 type DeviceStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-/** Fila de device_sessions que le interesa al cliente */
-export const DeviceRowSchema = z.object({ device_id: z.string() });
-export type DeviceRow = z.infer<typeof DeviceRowSchema>;
-
 /** mine, este navegador es el activo. other, ganó otro. unclaimed, nadie ha reclamado la cuenta */
-export type DeviceVerdict = 'mine' | 'other' | 'unclaimed';
+export const DeviceVerdictSchema = z.enum(['mine', 'other', 'unclaimed']);
+export type DeviceVerdict = z.infer<typeof DeviceVerdictSchema>;
 
 /**
  * failed, no se pudo reclamar (red, migración sin aplicar, error del servidor). limit, el servidor
  * rechazó el cambio porque pasó del tope. retryAt es la hora en que podrá volver a intentarlo, en
- * milisegundos, o null si el servidor no la dio de forma que se entienda
+ * milisegundos, o null si el servidor no la dio de forma que se entienda. full, la cuenta ya tiene el
+ * máximo de dispositivos registrados (A1). verify, es un dispositivo nuevo y falta el código del correo (A1)
  */
 export type ClaimResult =
   | { ok: true }
-  | { ok: false; reason: 'failed' }
+  | { ok: false; reason: 'failed' | 'full' | 'verify' }
   | { ok: false; reason: 'limit'; retryAt: number | null };
 export type CheckResult = { ok: true; verdict: DeviceVerdict } | { ok: false; reason: 'failed' };
 /**
@@ -47,7 +49,8 @@ export type CheckResult = { ok: true; verdict: DeviceVerdict } | { ok: false; re
  * limit, el servidor no dejó cambiar de dispositivo por el tope de cambios
  */
 export type DeviceOutcome =
-  { status: 'claimed' | 'mine' | 'other' | 'failed' } | { status: 'limit'; retryAt: number | null };
+  | { status: 'claimed' | 'mine' | 'other' | 'failed' | 'full' | 'verify' }
+  | { status: 'limit'; retryAt: number | null };
 
 function safeLocalStorage(): DeviceStorage | null {
   try {
@@ -147,12 +150,12 @@ export function deviceLabel(
 }
 
 /**
- * Qué dice la fila del servidor sobre este navegador. Sin fila nadie ha reclamado la cuenta.
- * Un id vacío en este navegador nunca cuenta como other, para no sacar a nadie por un error
+ * Lo que contesta device_check, ya comparado en el servidor. El navegador no lee el device_id de la cuenta
+ * (A1), solo recibe mine, other o unclaimed. Un id vacío en este navegador nunca cuenta como other, para no
+ * sacar a nadie por un error
  */
-export function deviceVerdict(row: DeviceRow | null | undefined, deviceId: string): DeviceVerdict {
-  if (!row || row.device_id === '' || deviceId === '') return 'unclaimed';
-  return row.device_id === deviceId ? 'mine' : 'other';
+export function deviceVerdict(reply: DeviceVerdict, deviceId: string): DeviceVerdict {
+  return deviceId === '' ? 'unclaimed' : reply;
 }
 
 /** Hora de reintento que manda el servidor en el detalle del error, en formato ISO 8601 */
@@ -164,11 +167,13 @@ function parseRetryAt(details: unknown): number | null {
 
 /** Solo el código propio del límite cuenta. Cualquier otro error, o uno sin código, es un fallo */
 function isLimitError(error: unknown): error is { code: string; details?: unknown } {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as { code?: unknown }).code === DEVICE_LIMIT_ERROR_CODE
-  );
+  return errorCodeOf(error) === DEVICE_LIMIT_ERROR_CODE;
+}
+
+function errorCodeOf(error: unknown): unknown {
+  return typeof error === 'object' && error !== null
+    ? (error as { code?: unknown }).code
+    : undefined;
 }
 
 /**
@@ -210,6 +215,14 @@ export async function claimDevice(
       p_label: shortLabel,
     });
     if (!error) return { ok: true };
+    const code = errorCodeOf(error);
+    if (code === DEVICE_VERIFY_ERROR_CODE) return { ok: false, reason: 'verify' };
+    if (code === DEVICE_FULL_ERROR_CODE) {
+      // Un tercer dispositivo. El rechazo deshace lo que escribió claim_device, así que el aviso al
+      // administrador lo deja log_rejected_claim
+      await reportRejectedClaim(cloud, deviceId, shortLabel);
+      return { ok: false, reason: 'full' };
+    }
     if (!isLimitError(error)) return { ok: false, reason: 'failed' };
     await reportRejectedClaim(cloud, deviceId, shortLabel);
     return { ok: false, reason: 'limit', retryAt: parseRetryAt(error.details) };
@@ -218,21 +231,17 @@ export async function claimDevice(
   }
 }
 
-/** Lee la fila propia y dice si este dispositivo sigue siendo el activo */
-export async function checkDevice(
-  cloud: SupabaseClient,
-  authId: string,
-  deviceId: string,
-): Promise<CheckResult> {
+/**
+ * Pregunta al servidor si este dispositivo sigue siendo el activo (device_check). La app ya no lee la fila de
+ * device_sessions, porque su device_id es lo único que prueba que un equipo es el registrado
+ */
+export async function checkDevice(cloud: SupabaseClient, deviceId: string): Promise<CheckResult> {
   try {
-    const { data, error } = await cloud
-      .from('device_sessions')
-      .select('device_id')
-      .eq('user_id', authId)
-      .maybeSingle();
-    if (error) return { ok: false, reason: 'failed' };
-    const parsed = DeviceRowSchema.nullable().safeParse(data);
-    // Una fila que no se entiende no es motivo para sacar al alumno
+    const answer = await cloud.rpc('device_check', { p_device_id: deviceId });
+    if (answer.error) return { ok: false, reason: 'failed' };
+    const reply: unknown = answer.data;
+    const parsed = DeviceVerdictSchema.safeParse(reply);
+    // Una respuesta que no se entiende no es motivo para sacar al alumno
     if (!parsed.success) return { ok: false, reason: 'failed' };
     return { ok: true, verdict: deviceVerdict(parsed.data, deviceId) };
   } catch {
@@ -356,14 +365,14 @@ export async function reconcileDevice(
     if (!result.ok) {
       return result.reason === 'limit'
         ? { status: 'limit', retryAt: result.retryAt }
-        : { status: 'failed' };
+        : { status: result.reason };
     }
     rememberDeviceClaim(authId);
     rememberClaimedSession(sessionId);
     return { status: 'claimed' };
   };
   if (!hasClaimedDevice(authId)) return claim();
-  const check = await checkDevice(cloud, authId, deviceId);
+  const check = await checkDevice(cloud, deviceId);
   if (!check.ok) return { status: 'failed' };
   // Sin fila otra vez, por ejemplo si Ricardo la borró para liberar la cuenta. El primero que revisa gana
   if (check.verdict === 'unclaimed') return claim();

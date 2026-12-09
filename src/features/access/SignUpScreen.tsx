@@ -1,0 +1,171 @@
+// Crear cuenta con correo y contraseña (A1). El correo se verifica una sola vez, con el código que llega al
+// crearla. Después la cuenta entra sola y el puente de la nube pide Completa tu registro, que ya existe.
+// Mínimo 18 años, con la casilla de siempre. Sin la nube configurada no hay cuenta que crear.
+import { useState, type SyntheticEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { screenPath } from '@/app/screens';
+import { MINIMUM_AGE } from '@/config/signup';
+import { loadCloud } from '@/data/cloud/client';
+import {
+  PASSWORD_MIN,
+  passwordProblem,
+  resendSignupCode,
+  signUpWithPassword,
+} from '@/data/cloud/password';
+import { accessLaneText } from '@/i18n/lanes/access';
+import { Button } from '@/ui/components/button';
+import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
+import { CheckboxField, TextField } from '@/ui/components/field';
+import { cleanEmail, isValidEmail, redirectUrl } from './accessHelpers';
+import { CodeStep } from './CodeStep';
+
+const text = accessLaneText;
+
+export function SignUpScreen() {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [adult, setAdult] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [step, setStep] = useState<'form' | 'code'>('form');
+
+  const problem = passwordProblem(password, email);
+  const emailError = isValidEmail(email) ? null : text.email.invalid;
+  const passwordError = problem
+    ? problem === 'short'
+      ? text.password.problems.short(PASSWORD_MIN)
+      : text.password.problems[problem]
+    : null;
+  const repeatError = repeat === password ? null : text.password.mismatch;
+
+  const submit = async (event: SyntheticEvent) => {
+    event.preventDefault();
+    setSubmitted(true);
+    if (emailError || passwordError || repeatError || !adult) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const cloud = await loadCloud();
+      if (!cloud) {
+        setMessage(text.signUp.errors.no_cloud);
+        return;
+      }
+      const result = await signUpWithPassword(cloud, {
+        email: cleanEmail(email),
+        password,
+        redirectTo: redirectUrl(),
+      });
+      if (!result.ok) {
+        setMessage(text.signUp.errors[result.reason]);
+        return;
+      }
+      // Sin confirmación de correo en el proyecto, la sesión ya abrió y el puente sigue solo
+      if (result.needsCode) setStep('code');
+      else void navigate(screenPath('home'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resend = async (): Promise<boolean> => {
+    const cloud = await loadCloud();
+    if (!cloud) return false;
+    return (await resendSignupCode(cloud, { email: cleanEmail(email), redirectTo: redirectUrl() }))
+      .ok;
+  };
+
+  return (
+    <>
+      <ScreenHeader title={text.signUp.title} description={text.signUp.description} />
+      {step === 'code' ? (
+        <Card aria-labelledby="registro-codigo">
+          <CardHeader>
+            <CardTitle id="registro-codigo">{text.signUp.codeTitle}</CardTitle>
+            <CardDescription>{text.signUp.codeBody(cleanEmail(email))}</CardDescription>
+          </CardHeader>
+          <CodeStep
+            email={cleanEmail(email)}
+            purpose="signup"
+            onResend={resend}
+            onVerified={() => {
+              void navigate(screenPath('home'));
+            }}
+          />
+        </Card>
+      ) : (
+        <Card aria-labelledby="registro-titulo">
+          <CardHeader>
+            <CardTitle id="registro-titulo">{text.signUp.title}</CardTitle>
+          </CardHeader>
+          <form
+            className="flex flex-col gap-4"
+            noValidate
+            aria-labelledby="registro-titulo"
+            onSubmit={(event) => {
+              void submit(event);
+            }}
+          >
+            <TextField
+              label={text.email.label}
+              type="email"
+              autoComplete="email"
+              value={email}
+              error={submitted ? emailError : null}
+              onChange={(event) => {
+                setEmail(event.target.value);
+              }}
+            />
+            <TextField
+              label={text.password.label}
+              hint={text.password.hint(PASSWORD_MIN)}
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              error={submitted ? passwordError : null}
+              onChange={(event) => {
+                setPassword(event.target.value);
+              }}
+            />
+            <TextField
+              label={text.password.confirmLabel}
+              type="password"
+              autoComplete="new-password"
+              value={repeat}
+              error={submitted ? repeatError : null}
+              onChange={(event) => {
+                setRepeat(event.target.value);
+              }}
+            />
+            <CheckboxField
+              label={text.signUp.adultAccept(MINIMUM_AGE)}
+              checked={adult}
+              onChange={(event) => {
+                setAdult(event.target.checked);
+              }}
+            />
+            {submitted && !adult ? (
+              <p className="text-sm text-danger" role="alert">
+                {text.signUp.adultError(MINIMUM_AGE)}
+              </p>
+            ) : null}
+            <p role="status" className="min-h-5 text-sm text-danger">
+              {message}
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="submit" disabled={busy}>
+                {busy ? text.signUp.submitting : text.signUp.submit}
+              </Button>
+              <Button asChild variant="link">
+                <Link to={text.paths.signIn}>{text.signUp.haveAccount}</Link>
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+    </>
+  );
+}
