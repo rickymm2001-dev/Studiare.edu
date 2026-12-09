@@ -17,6 +17,8 @@
 --   - user_devices guarda solo el HASH del device_id (sha256), nunca el id en claro, y no se lee por la API.
 --     La lista sale de my_devices(device_id), con el id de la fila, las fechas y is_current calculada aquí.
 --     La baja recibe el id de la fila. El device_id es la única prueba de que un equipo está registrado
+--   - device_check(device_id) dice al cliente si este dispositivo es el activo (mine, other o unclaimed). La API
+--     ya no puede leer device_sessions.device_id, por columna, y el cliente deja de leer esa tabla
 --   - device_status(device_id) dice al cliente en qué caso está este dispositivo antes de reclamar
 --   - release_my_device(id de la fila) da de baja un dispositivo propio, desde Configuración, Dispositivos.
 --     Solo la sesión activa o una que probó el correo puede darlo de baja
@@ -315,6 +317,25 @@ begin
 end;
 $$;
 
+-- Lo que el cliente necesita saber de la sesión activa sin leer la fila. mine, este dispositivo es el activo.
+-- other, ganó otro. unclaimed, la cuenta no tiene sesión activa (nadie ha reclamado o la liberaron), o el id
+-- está vacío. Nunca devuelve el device_id ni la huella de otro equipo. Es el reemplazo de leer device_sessions,
+-- cuyo device_id ya no puede leer la API
+create or replace function public.device_check(p_device_id text) returns text
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  uid uuid := auth.uid();
+  held text;
+begin
+  if uid is null then
+    raise exception 'Se necesita una sesión para consultar el dispositivo' using errcode = '42501';
+  end if;
+  select device_id into held from public.device_sessions where user_id = uid;
+  if not found or held = '' or p_device_id is null or p_device_id = '' then return 'unclaimed'; end if;
+  return case when held = p_device_id then 'mine' else 'other' end;
+end;
+$$;
+
 -- ===================================================================== Reclamar la cuenta
 -- Misma firma que la de 20261008000001. Suma el registro de dispositivos, el tope de dos, el código del
 -- dispositivo nuevo y el aviso al administrador. Una sola transacción por llamada
@@ -608,6 +629,14 @@ begin
 end;
 $$;
 
+-- ===================================================================== Nadie lee el device_id por la API
+-- El device_id es lo único que prueba que un navegador es el registrado. La política device_sessions_select
+-- sigue acotando por fila (cada quien la suya), pero la columna device_id ya no se puede leer. El cliente usa
+-- device_check. user_id, label, session_id y claimed_at siguen legibles para quien lea esas columnas. Las
+-- escrituras directas siguen sin permiso. device_claims no tiene permisos para la API desde 20261008000001
+revoke all on public.device_sessions from public, anon, authenticated;
+grant select (user_id, label, session_id, claimed_at) on public.device_sessions to authenticated;
+
 -- ===================================================================== Permisos de las funciones
 -- Las ayudas internas no las ejecuta nadie por la API. Las que ve el cliente las ejecuta solo una sesión
 -- iniciada. Las del administrador las ejecuta cualquier sesión iniciada, pero ellas mismas piden is_admin()
@@ -617,6 +646,8 @@ revoke all on function public.guard_admin_alert_changes() from public, anon, aut
 revoke all on function public.raise_admin_alert(text, uuid, jsonb, int) from public, anon, authenticated, service_role;
 revoke all on function public.session_is_code_verified() from public, anon, authenticated, service_role;
 revoke all on function public.device_gate(uuid, text) from public, anon, authenticated, service_role;
+revoke all on function public.device_check(text) from public, anon, service_role;
+grant execute on function public.device_check(text) to authenticated;
 revoke all on function public.device_status(text) from public, anon, service_role;
 grant execute on function public.device_status(text) to authenticated;
 revoke all on function public.claim_device(text, text) from public, anon, service_role;

@@ -331,10 +331,6 @@ export function makeFakeCloud(options: FakeCloudOptions = {}): FakeCloud {
       return Promise.resolve({ data: limit === null ? rows : rows.slice(0, limit), error: null });
     };
     const single = (): unknown => {
-      if (name === 'device_sessions') {
-        fake.checks += 1;
-        return outcome(fake.failCheck, () => ({ data: fake.row, error: null }));
-      }
       if (name === 'user_roles') {
         fake.roleReads += 1;
         return outcome(fake.failRole, () => ({ data: { role: fake.role }, error: null }));
@@ -357,7 +353,6 @@ export function makeFakeCloud(options: FakeCloudOptions = {}): FakeCloud {
     const chain: Record<string, unknown> = {
       select: () => chain,
       eq: (column: string, value: unknown) => {
-        if (name === 'device_sessions') fake.filters.push([column, value]);
         if (name === 'platform_settings' && column === 'key') settingKey = value;
         if (name === 'privacy_acceptances' && column === 'notice_version') noticeFilter = value;
         return chain;
@@ -679,6 +674,19 @@ export function makeFakeCloud(options: FakeCloudOptions = {}): FakeCloud {
           outcome(fake.failReport, () => {
             fake.rejections.push(args);
             return { data: true, error: null };
+          }),
+        );
+      }
+      if (name === 'device_check') {
+        // Lo que contesta el servidor sin entregar el device_id (A1). Cuenta como una revisión de la fila
+        fake.checks += 1;
+        return Promise.resolve(
+          outcome(fake.failCheck, () => {
+            const held = fake.row?.device_id ?? '';
+            const mine = (rawArgs as { p_device_id?: string } | undefined)?.p_device_id ?? '';
+            const verdict =
+              held === '' || mine === '' ? 'unclaimed' : held === mine ? 'mine' : 'other';
+            return { data: verdict, error: null };
           }),
         );
       }

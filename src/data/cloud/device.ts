@@ -28,12 +28,9 @@ export const DEVICE_TEXT_MAX = 80;
 
 type DeviceStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-/** Fila de device_sessions que le interesa al cliente */
-export const DeviceRowSchema = z.object({ device_id: z.string() });
-export type DeviceRow = z.infer<typeof DeviceRowSchema>;
-
 /** mine, este navegador es el activo. other, ganó otro. unclaimed, nadie ha reclamado la cuenta */
-export type DeviceVerdict = 'mine' | 'other' | 'unclaimed';
+export const DeviceVerdictSchema = z.enum(['mine', 'other', 'unclaimed']);
+export type DeviceVerdict = z.infer<typeof DeviceVerdictSchema>;
 
 /**
  * failed, no se pudo reclamar (red, migración sin aplicar, error del servidor). limit, el servidor
@@ -153,12 +150,12 @@ export function deviceLabel(
 }
 
 /**
- * Qué dice la fila del servidor sobre este navegador. Sin fila nadie ha reclamado la cuenta.
- * Un id vacío en este navegador nunca cuenta como other, para no sacar a nadie por un error
+ * Lo que contesta device_check, ya comparado en el servidor. El navegador no lee el device_id de la cuenta
+ * (A1), solo recibe mine, other o unclaimed. Un id vacío en este navegador nunca cuenta como other, para no
+ * sacar a nadie por un error
  */
-export function deviceVerdict(row: DeviceRow | null | undefined, deviceId: string): DeviceVerdict {
-  if (!row || row.device_id === '' || deviceId === '') return 'unclaimed';
-  return row.device_id === deviceId ? 'mine' : 'other';
+export function deviceVerdict(reply: DeviceVerdict, deviceId: string): DeviceVerdict {
+  return deviceId === '' ? 'unclaimed' : reply;
 }
 
 /** Hora de reintento que manda el servidor en el detalle del error, en formato ISO 8601 */
@@ -234,21 +231,17 @@ export async function claimDevice(
   }
 }
 
-/** Lee la fila propia y dice si este dispositivo sigue siendo el activo */
-export async function checkDevice(
-  cloud: SupabaseClient,
-  authId: string,
-  deviceId: string,
-): Promise<CheckResult> {
+/**
+ * Pregunta al servidor si este dispositivo sigue siendo el activo (device_check). La app ya no lee la fila de
+ * device_sessions, porque su device_id es lo único que prueba que un equipo es el registrado
+ */
+export async function checkDevice(cloud: SupabaseClient, deviceId: string): Promise<CheckResult> {
   try {
-    const { data, error } = await cloud
-      .from('device_sessions')
-      .select('device_id')
-      .eq('user_id', authId)
-      .maybeSingle();
-    if (error) return { ok: false, reason: 'failed' };
-    const parsed = DeviceRowSchema.nullable().safeParse(data);
-    // Una fila que no se entiende no es motivo para sacar al alumno
+    const answer = await cloud.rpc('device_check', { p_device_id: deviceId });
+    if (answer.error) return { ok: false, reason: 'failed' };
+    const reply: unknown = answer.data;
+    const parsed = DeviceVerdictSchema.safeParse(reply);
+    // Una respuesta que no se entiende no es motivo para sacar al alumno
     if (!parsed.success) return { ok: false, reason: 'failed' };
     return { ok: true, verdict: deviceVerdict(parsed.data, deviceId) };
   } catch {
@@ -379,7 +372,7 @@ export async function reconcileDevice(
     return { status: 'claimed' };
   };
   if (!hasClaimedDevice(authId)) return claim();
-  const check = await checkDevice(cloud, authId, deviceId);
+  const check = await checkDevice(cloud, deviceId);
   if (!check.ok) return { status: 'failed' };
   // Sin fila otra vez, por ejemplo si Ricardo la borró para liberar la cuenta. El primero que revisa gana
   if (check.verdict === 'unclaimed') return claim();

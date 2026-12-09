@@ -1302,6 +1302,14 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     return json(deviceGate(user, session, input.deviceId));
   }
 
+  /** device_check (A1). mine, other o unclaimed, sin entregar nunca el device_id de la cuenta */
+  function deviceCheck(user: FakeUser, args: Json): Reply {
+    const mine = asString(args.p_device_id) ?? '';
+    const held = deviceSessions.get(user.id)?.deviceId ?? '';
+    if (held === '' || mine === '') return json('unclaimed');
+    return json(held === mine ? 'mine' : 'other');
+  }
+
   /** my_devices (A1). La lista propia sin device_id, con is_current calculada aquí */
   function myDevices(user: FakeUser, args: Json): Reply {
     const mine = asString(args.p_device_id);
@@ -1982,6 +1990,8 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
         return logRejectedClaim(user, session, args);
       case 'device_status':
         return deviceStatus(user, session, args);
+      case 'device_check':
+        return deviceCheck(user, args);
       case 'my_devices':
         return myDevices(user, args);
       case 'release_my_device':
@@ -2121,20 +2131,6 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
         }));
       case 'private_accounts':
         return user && active ? [accounts.get(user.id) ?? {}] : [];
-      case 'device_sessions': {
-        const row = user ? deviceSessions.get(user.id) : undefined;
-        return user && row
-          ? [
-              {
-                user_id: user.id,
-                device_id: row.deviceId,
-                label: row.label,
-                session_id: row.sessionId,
-                claimed_at: new Date(row.claimedAt).toISOString(),
-              },
-            ]
-          : [];
-      }
       case 'privacy_acceptances':
         return user ? privacyAcceptances.filter((row) => row.user_id === user.id) : [];
       case 'sync_records':

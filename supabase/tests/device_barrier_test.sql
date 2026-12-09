@@ -216,7 +216,7 @@ do $$ begin
     raise exception 'FALLA B2. No lee su rol'; end if;
   if (select alias from public.profiles where id = auth.uid()) <> 'Uno B' then
     raise exception 'FALLA B2. No lee su propio perfil'; end if;
-  if (select device_id from public.device_sessions where user_id = auth.uid()) <> 'dev-2' then
+  if public.device_check('dev-2') <> 'mine' then
     raise exception 'FALLA B2. No lee quién tiene la cuenta'; end if;
   if (select count(*) from public.platform_settings) < 1 then
     raise exception 'FALLA B2. No lee la configuración'; end if;
@@ -432,7 +432,7 @@ exception when sqlstate 'DV001' then
 end $$;
 -- El rechazo no cambió nada
 do $$ begin
-  if (select device_id from public.device_sessions where user_id = auth.uid()) <> 'dev-b' then
+  if public.device_check('dev-b') <> 'mine' then
     raise exception 'FALLA B6. Un cambio rechazado movió la cuenta'; end if;
 end $$;
 -- Volver a reclamar desde el MISMO dispositivo no cuenta aunque ya se pasó del límite
@@ -537,7 +537,7 @@ begin;
 select pg_temp.as_user('b0000000-0000-0000-0000-000000000007', 's-7');
 select public.claim_device('dev-b', 'Safari en iOS');
 do $$ begin
-  if (select device_id from public.device_sessions where user_id = auth.uid()) <> 'dev-b' then
+  if public.device_check('dev-b') <> 'mine' then
     raise exception 'FALLA B6. Un cambio fuera de la ventana de 24 horas se rechazó'; end if;
 end $$;
 commit;

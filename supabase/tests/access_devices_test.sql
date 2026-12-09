@@ -454,6 +454,44 @@ update public.platform_settings
   set value = '{"maxDevices":2,"requireCode":true,"releaseAlertAfter":3,"windowHours":24}'
   where key = 'device_policy';
 
+-- ===================================================================== A14. Nadie lee el device_id por la API
+-- U1 tiene d3 activo (sesión u1-s6) y d1 registrado
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000001', 'u1-s5', pg_temp.pw());
+select pg_temp.expect(pg_temp.is_blocked($q$select device_id from public.device_sessions$q$), 'A14. Un alumno leyó device_sessions.device_id');
+select pg_temp.expect(pg_temp.is_blocked($q$select * from public.device_sessions$q$), 'A14. select * sobre device_sessions debía fallar');
+select pg_temp.expect(pg_temp.is_blocked($q$select device_id from public.device_sessions where user_id = auth.uid()$q$), 'A14. Filtrar por su fila no debía dejar leer device_id');
+select pg_temp.expect(pg_temp.is_blocked($q$select * from public.device_claims$q$), 'A14. Un alumno leyó device_claims');
+select pg_temp.expect(pg_temp.is_blocked($q$select device_id from public.device_claims$q$), 'A14. Un alumno leyó device_claims.device_id');
+select pg_temp.expect(pg_temp.is_blocked($q$update public.device_sessions set label = 'x'$q$), 'A14. Un alumno editó device_sessions');
+-- Las demás columnas siguen legibles, solo la suya
+select pg_temp.expect((select count(*) from public.device_sessions) = 1, 'A14. Debía ver exactamente su fila');
+select pg_temp.expect((select session_id from public.device_sessions) = 'u1-s6', 'A14. session_id debía seguir legible');
+select pg_temp.expect((select label from public.device_sessions) is not null, 'A14. label debía seguir legible');
+-- device_check
+select pg_temp.expect(public.device_check('d3') = 'mine', 'A14. El dispositivo activo debía salir mine');
+select pg_temp.expect(public.device_check('d1') = 'other', 'A14. Otro dispositivo registrado debía salir other');
+select pg_temp.expect(public.device_check('desconocido') = 'other', 'A14. Un dispositivo desconocido debía salir other');
+select pg_temp.expect(public.device_check('') = 'unclaimed' and public.device_check(null) = 'unclaimed', 'A14. Un id vacío debía salir unclaimed');
+commit;
+-- Sin fila de sesión, unclaimed. Otra cuenta no ve la de U1
+begin;
+select pg_temp.as_user('c0000000-0000-0000-0000-000000000008', 'u8-s1', pg_temp.pw());
+select pg_temp.expect(public.device_check('d1') = 'unclaimed', 'A14. Una cuenta sin sesión activa debía salir unclaimed');
+select pg_temp.expect((select count(*) from public.device_sessions) = 0, 'A14. Una cuenta no debía ver la fila de otra');
+commit;
+begin;
+set local role anon;
+select pg_temp.expect(pg_temp.is_blocked($q$select public.device_check('d1')$q$), 'A14. anon llamó device_check');
+select pg_temp.expect(pg_temp.is_blocked($q$select * from public.device_sessions$q$), 'A14. anon leyó device_sessions');
+commit;
+select pg_temp.expect(
+  has_function_privilege('authenticated', 'public.device_check(text)', 'execute')
+  and not has_function_privilege('anon', 'public.device_check(text)', 'execute')
+  and not has_column_privilege('authenticated', 'public.device_sessions', 'device_id', 'select')
+  and has_column_privilege('authenticated', 'public.device_sessions', 'session_id', 'select'),
+  'A14. Permisos de device_check y de las columnas de device_sessions');
+
 -- Se deja la regla del código apagada, como la dejan las demás pruebas, para las que vengan después
 update public.platform_settings
   set value = '{"maxDevices":2,"requireCode":false,"releaseAlertAfter":3,"windowHours":24}'

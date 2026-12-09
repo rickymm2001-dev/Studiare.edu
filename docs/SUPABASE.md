@@ -1539,9 +1539,9 @@ Nada de esto se pudo probar contra un Supabase real al escribir el bloque. Se pr
 - Que cambiar la contraseña con la sesión abierta, que primero comprueba la actual con una entrada nueva, no cuente como un cambio de dispositivo ni dispare device_session_churn en el uso normal.
 - Que los avisos device_session_churn, device_switching, device_releases y device_cap_reached queden en admin_alerts con volúmenes razonables en el uso normal. Los umbrales se cambian en platform_settings, clave device_policy, sin otra migración.
 
-### Lo que no cierra esta migración
+### Cómo se protege el device_id
 
-El device_id sigue siendo la única prueba de que un equipo está registrado. user_devices ya no lo guarda en claro ni lo entrega, pero device_sessions todavía deja a su dueño leer el device_id del dispositivo activo, porque el vigilante del cliente lo compara. Quien tenga la contraseña y lea esa fila puede copiar ese id a otro navegador y pasar como el dispositivo activo. Cerrarlo pide que checkDevice del cliente compare contra una función del servidor en lugar de leer la fila, y quitar el permiso de lectura de esa columna. Mientras tanto el aviso device_session_churn detecta el patrón.
+El device_id es lo único que prueba que un navegador es el registrado, así que la API no lo entrega. user_devices guarda solo su huella sha256 y no tiene permisos de lectura. En device_sessions la API ya no puede leer la columna device_id, por permiso de columna, y las demás columnas siguen legibles solo para su dueño. device_claims no tiene permisos para la API. El cliente pregunta a device_check si este dispositivo es el activo y recibe mine, other o unclaimed, y la lista de dispositivos sale de my_devices con el id de la fila. El device_id sigue guardado en claro dentro de device_sessions y device_claims, que solo leen funciones del servidor y el administrador con admin_device_claims. Si más adelante se quiere guardar solo la huella ahí también, hay que migrar las filas existentes, y device_claims es de solo agregar, así que solo valdría para las filas nuevas.
 
 ## Proyecto real conectado
 
@@ -1606,6 +1606,6 @@ select
 | Los datos personales no se comparten | El correo y los datos de cuenta los ven solo su dueño y el admin |
 | La bitácora de estudio no se altera | Solo se agrega. Editar o borrar está bloqueado en la base. La única excepción es que su dueño borre sus propias filas al eliminar sus datos o su cuenta, desde las funciones del servidor |
 | Los pagos no se falsean | Solo el servidor con la llave secreta activa suscripciones |
-| Una cuenta, un dispositivo | Cada quien lee solo su fila de dispositivo y solo la función claim_device la escribe. Un anónimo no puede llamarla |
+| Una cuenta, un dispositivo | Cada quien lee solo su fila de dispositivo, sin la columna device_id, que se consulta con device_check, y solo la función claim_device la escribe. Un anónimo no puede llamarla |
 | Party solo para sus miembros | Solo los miembros activos ven su grupo, el alias y el XP de sus compañeros. Se entra con el código y toda escritura pasa por funciones que revisan la membresía. Nadie lee correos ajenos |
 | El dispositivo desplazado queda bloqueado en el servidor | Las tablas con datos del alumno exigen que el token sea el de la sesión ganadora. Cambiar de dispositivo está limitado a 3 veces en 24 horas y cada reclamo queda en una bitácora que nadie edita |
