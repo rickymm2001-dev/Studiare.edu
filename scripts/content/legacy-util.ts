@@ -23,6 +23,7 @@ export function cleanBody(text: string | undefined): string | null {
   const cleaned = text
     .replace(/\r\n?/g, '\n')
     .replace(/[ \t]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   return /[\p{L}\p{N}]/u.test(cleaned) ? cleaned : null;
