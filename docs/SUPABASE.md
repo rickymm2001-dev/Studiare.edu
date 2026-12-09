@@ -1517,6 +1517,32 @@ Cualquiera de los tres códigos cuenta como rechazada, y lo único que no puede 
 - Cualquier cambio o borrado directo de survey_responses falla, también el del dueño de la base. Para vaciarla en una prueba hay que apagar el disparador survey_responses_append_only, y no hay razón de hacerlo en el proyecto real
 - Que la sesión que mantiene el proyecto no lea los comentarios ni las respuestas una por una es una regla de conducta (D-139, CLAUDE.md, al LLM solo viajan IDs seudónimos y texto del banco) y no un control técnico. admin_survey_responses devuelve los comentarios a quien sea dueño o admin con su sesión, y una conexión con acceso a la base como postgres, como la del conector con execute_sql, podría leer survey_responses. El control técnico real es que la sesión no tiene la llave de admin de Ricardo ni la usa para esta tabla, y que a la sesión solo se le pasa el resumen por conteos (admin_survey_summary) y nunca la lista. Ninguna consulta de esta sección lee comentarios ni respuestas, y Ricardo le pasa solo las cifras de la tarjeta y su lista de hallazgos. Si alguna vez hace falta que la sesión las lea, es una decisión de Ricardo por escrito (8.5)
 
+## Acceso con contraseña y dispositivos (A1)
+
+### Qué hace la migración
+
+La migración 20261201000001_access_devices.sql agrega user_devices, que guarda solo la huella sha256 del id de cada navegador, admin_alerts, y las funciones my_devices, release_my_device, device_status, claim_device con tope de dos dispositivos y admin_user_devices. El código del correo se pide solo en un dispositivo nuevo de una cuenta que ya tuvo alguno. El servidor lo decide leyendo el claim amr del token. Es un freno contra compartir cuentas y no una barrera, porque nadie puede probar desde el servidor que el paso de contraseña se hizo.
+
+Al aplicarla quedan por pegar a mano las mismas piezas con delete o drop de siempre, como indica supabase/manual/ejecutar-en-sql-editor.sql. La pieza 1 de ese archivo ya trae la versión nueva de admin_release_device.
+
+### Qué comprobar en el proyecto de ensayo antes de publicar
+
+Nada de esto se pudo probar contra un Supabase real al escribir el bloque. Se prueba una vez en el proyecto de ensayo y se anota el resultado aquí.
+
+- Valores reales del claim amr en el token de acceso, uno por cada forma de entrar. Contraseña sola, contraseña y luego código del correo, enlace mágico, sesión de recuperación de contraseña, y Google. La función session_is_code_verified acepta otp, magiclink, email/signup, recovery, invite, email_change, oauth y sso/saml. Si algún nombre real es otro, se corrige esa lista antes de publicar.
+- Que el amr sobreviva a la renovación del token. Se entra con código, se espera a que el token se renueve y se revisa que el amr siga trayendo el método del código. Si la renovación lo reduce a solo contraseña, un dispositivo registrado con código volvería a pedir código sin motivo.
+- Que updateUser con la contraseña nueva cierre las demás sesiones de la cuenta. Si no las cierra, cambiar la contraseña no echa a quien la tenía.
+- Que el enlace manual de identidades esté apagado. Si está prendido, alguien con una sesión abierta podría ligar otra identidad y saltarse el código.
+- Que el cambio de correo seguro esté prendido, para que cambiar el correo pida confirmar el viejo y el nuevo.
+- Que la confirmación de correo esté prendida, para que una cuenta nueva no entre sin verificar su correo una vez.
+- Que la plantilla del correo de confirmación, la de recuperación y la de código de entrada incluyan el token de seis a diez dígitos, no solo el enlace, porque la app pide escribir el código.
+- Que cambiar la contraseña con la sesión abierta, que primero comprueba la actual con una entrada nueva, no cuente como un cambio de dispositivo ni dispare device_session_churn en el uso normal.
+- Que los avisos device_session_churn, device_switching, device_releases y device_cap_reached queden en admin_alerts con volúmenes razonables en el uso normal. Los umbrales se cambian en platform_settings, clave device_policy, sin otra migración.
+
+### Lo que no cierra esta migración
+
+El device_id sigue siendo la única prueba de que un equipo está registrado. user_devices ya no lo guarda en claro ni lo entrega, pero device_sessions todavía deja a su dueño leer el device_id del dispositivo activo, porque el vigilante del cliente lo compara. Quien tenga la contraseña y lea esa fila puede copiar ese id a otro navegador y pasar como el dispositivo activo. Cerrarlo pide que checkDevice del cliente compare contra una función del servidor en lugar de leer la fila, y quitar el permiso de lectura de esa columna. Mientras tanto el aviso device_session_churn detecta el patrón.
+
 ## Proyecto real conectado
 
 Desde el 2026-10-10 Claude tiene conectado el proyecto Studiare de Supabase (referencia bkjbcdwglyllizupokqm, dirección https://bkjbcdwglyllizupokqm.supabase.co) por el conector de claude.ai. Esto es lo que se hizo y lo que sigue pendiente.

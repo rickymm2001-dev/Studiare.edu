@@ -22,7 +22,7 @@ type Load =
 async function fetchDevices(): Promise<Load> {
   const client = await loadCloud();
   if (!client) return { status: 'failed' };
-  const result = await listMyDevices(client);
+  const result = await listMyDevices(client, getDeviceId());
   return result.ok ? { status: 'ready', devices: result.devices } : { status: 'failed' };
 }
 
@@ -30,10 +30,9 @@ export function DevicesScreen() {
   const cloud = useCloud((store) => store.state);
   const linked = cloud.status === 'linked';
   const [load, setLoad] = useState<Load>({ status: 'loading' });
-  const [confirming, setConfirming] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const here = getDeviceId();
 
   // Cada baja suma uno para volver a leer la lista
   const [reloads, setReloads] = useState(0);
@@ -49,12 +48,12 @@ export function DevicesScreen() {
     };
   }, [linked, reloads]);
 
-  const release = async (deviceId: string) => {
+  const release = async (id: number) => {
     setBusy(true);
     setMessage(null);
     try {
       const client = await loadCloud();
-      const result = client ? await releaseMyDevice(client, deviceId) : { ok: false as const };
+      const result = client ? await releaseMyDevice(client, id) : { ok: false as const };
       setConfirming(null);
       setMessage(result.ok ? text.released : text.releaseFailed);
       if (result.ok) setReloads((count) => count + 1);
@@ -95,11 +94,11 @@ export function DevicesScreen() {
           {load.status === 'ready' ? (
             <ul className="flex flex-col gap-3">
               {load.devices.map((device) => {
-                const isHere = device.deviceId === here;
+                const isHere = device.isCurrent;
                 const label = device.label || text.unknownLabel;
                 return (
                   <li
-                    key={device.deviceId}
+                    key={device.id}
                     className="flex flex-col gap-2 rounded-md border border-line p-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -117,12 +116,12 @@ export function DevicesScreen() {
                       </div>
                       {isHere ? (
                         <p className="text-sm text-fg-muted">{text.currentHint}</p>
-                      ) : confirming === device.deviceId ? null : (
+                      ) : confirming === device.id ? null : (
                         <Button
                           variant="secondary"
                           size="sm"
                           onClick={() => {
-                            setConfirming(device.deviceId);
+                            setConfirming(device.id);
                             setMessage(null);
                           }}
                         >
@@ -130,7 +129,7 @@ export function DevicesScreen() {
                         </Button>
                       )}
                     </div>
-                    {confirming === device.deviceId ? (
+                    {confirming === device.id ? (
                       <div className="flex flex-col gap-2">
                         <p className="text-sm">{text.releaseConfirm(label)}</p>
                         <div className="flex flex-wrap gap-2">
@@ -139,7 +138,7 @@ export function DevicesScreen() {
                             size="sm"
                             disabled={busy}
                             onClick={() => {
-                              void release(device.deviceId);
+                              void release(device.id);
                             }}
                           >
                             {busy ? text.releasing : text.releaseYes}

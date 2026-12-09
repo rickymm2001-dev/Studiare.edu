@@ -2,72 +2,81 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import { listMyDevices, readDeviceStatus, releaseMyDevice } from './devices';
 
-/** Un select encadenado que termina en order y responde lo que se pida */
-function selectStub(reply: unknown): Pick<SupabaseClient, 'from'> {
-  const chain = {
-    select: () => chain,
-    is: () => chain,
-    order: () => Promise.resolve(reply),
-  };
-  return { from: () => chain } as unknown as Pick<SupabaseClient, 'from'>;
-}
 const rpcStub = (reply: unknown) =>
   ({ rpc: vi.fn().mockResolvedValue(reply) }) as unknown as Pick<SupabaseClient, 'rpc'>;
 
 describe('listMyDevices', () => {
-  it('lee las filas y las pasa a milisegundos', async () => {
-    const result = await listMyDevices(
-      selectStub({
-        data: [
-          {
-            device_id: 'd1',
-            label: 'Chrome en Windows',
-            created_at: '2026-12-01T10:00:00Z',
-            last_seen_at: '2026-12-02T10:00:00Z',
-          },
-        ],
-        error: null,
-      }),
-    );
+  it('lee las filas de my_devices, con is_current del servidor, y las pasa a milisegundos', async () => {
+    const stub = rpcStub({
+      data: [
+        {
+          id: 7,
+          label: 'Chrome en Windows',
+          created_at: '2026-12-01T10:00:00Z',
+          last_seen_at: '2026-12-02T10:00:00Z',
+          is_current: true,
+        },
+      ],
+      error: null,
+    });
+    const result = await listMyDevices(stub, 'mi-id');
+    expect(stub.rpc).toHaveBeenCalledWith('my_devices', { p_device_id: 'mi-id' });
     expect(result).toEqual({
       ok: true,
       devices: [
         {
-          deviceId: 'd1',
+          id: 7,
           label: 'Chrome en Windows',
+          isCurrent: true,
           createdAt: Date.parse('2026-12-01T10:00:00Z'),
           lastSeenAt: Date.parse('2026-12-02T10:00:00Z'),
         },
       ],
     });
   });
+  it('no deja pasar un device_id aunque el servidor lo mandara', async () => {
+    const result = await listMyDevices(
+      rpcStub({
+        data: [
+          {
+            id: 1,
+            label: '',
+            created_at: '2026-12-01T10:00:00Z',
+            last_seen_at: '2026-12-01T10:00:00Z',
+            is_current: false,
+            device_id: 'secreto',
+          },
+        ],
+        error: null,
+      }),
+      'x',
+    );
+    expect(JSON.stringify(result)).not.toContain('secreto');
+  });
   it('falla sin lanzar con un error o una forma inesperada', async () => {
     await expect(
-      listMyDevices(selectStub({ data: null, error: { code: '42501' } })),
-    ).resolves.toEqual({
-      ok: false,
-    });
-    await expect(listMyDevices(selectStub({ data: [{ nope: 1 }], error: null }))).resolves.toEqual({
-      ok: false,
-    });
+      listMyDevices(rpcStub({ data: null, error: { code: '42501' } }), 'x'),
+    ).resolves.toEqual({ ok: false });
+    await expect(
+      listMyDevices(rpcStub({ data: [{ nope: 1 }], error: null }), 'x'),
+    ).resolves.toEqual({ ok: false });
   });
 });
 
 describe('releaseMyDevice', () => {
-  it('devuelve lo que contesta el servidor', async () => {
-    await expect(releaseMyDevice(rpcStub({ data: true, error: null }), 'd1')).resolves.toEqual({
-      ok: true,
-      released: true,
-    });
-    await expect(releaseMyDevice(rpcStub({ data: false, error: null }), 'd1')).resolves.toEqual({
+  it('manda el id de la fila y devuelve lo que contesta el servidor', async () => {
+    const stub = rpcStub({ data: true, error: null });
+    await expect(releaseMyDevice(stub, 7)).resolves.toEqual({ ok: true, released: true });
+    expect(stub.rpc).toHaveBeenCalledWith('release_my_device', { p_id: 7 });
+    await expect(releaseMyDevice(rpcStub({ data: false, error: null }), 7)).resolves.toEqual({
       ok: true,
       released: false,
     });
+  });
+  it('un rechazo del servidor es ok false', async () => {
     await expect(
-      releaseMyDevice(rpcStub({ data: null, error: { code: 'x' } }), 'd1'),
-    ).resolves.toEqual({
-      ok: false,
-    });
+      releaseMyDevice(rpcStub({ data: null, error: { code: '42501' } }), 7),
+    ).resolves.toEqual({ ok: false });
   });
 });
 

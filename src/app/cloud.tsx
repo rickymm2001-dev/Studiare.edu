@@ -38,6 +38,7 @@ import { markTourPending } from '@/features/tour/steps';
 import { NO_SIGNUP_PENDING, useAccess } from './accessState';
 import { useConfigUpdate } from './configUpdate';
 import { signedOutState, useCloud, type CloudState } from './cloudState';
+import { isPasswordRecoveryActive } from '@/data/cloud/recovery';
 import { startDeviceGuard, type DeviceGuard } from './deviceGuard';
 import { settlePlanCheck } from './planCheck';
 import { signOutCount, usePreferences } from './preferences';
@@ -215,6 +216,9 @@ export function CloudBridge() {
             setCloud(signedOutState(useCloud.getState().state));
             return;
           }
+          // La sesión de recuperar la contraseña solo sirve para elegirla (A1). No une la cuenta ni reclama el
+          // dispositivo hasta que termine, o un tercer equipo saldría con DV002 antes de guardarla
+          if (isPasswordRecoveryActive()) return;
           if (isLeaving() || signedOutMeanwhile()) return;
           // Lo que el alumno llenó en Crear cuenta antes de ir a Google solo sirve para una cuenta que
           // entró con Google. Se lee sin borrarlo y se borra ya unida la cuenta, porque al volver de

@@ -703,6 +703,8 @@ interface DeviceRow {
 
 /** user_devices (A1). Un dispositivo registrado en la cuenta. removedAt lo marca como dado de baja */
 interface UserDeviceRow {
+  /** El id de la fila, que es lo que recibe la baja. El servidor real no entrega el device_id */
+  id: number;
   userId: string;
   deviceId: string;
   label: string;
@@ -1136,8 +1138,10 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
   function isActiveDevice(user: FakeUser, session: Session): boolean {
     if (isAdmin(user, session)) return true;
     const row = deviceSessions.get(user.id);
-    const held = row?.sessionId;
-    if (held === undefined || held === null) return true;
+    // Sin fila solo pasa una cuenta que nunca registró un dispositivo (is_active_device de A1)
+    if (!row) return !userDevices.some((item) => item.userId === user.id);
+    const held = row.sessionId;
+    if (held === null) return true;
     return held === session.id;
   }
 
@@ -1250,6 +1254,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
       if (row) row.lastSeenAt = now();
     } else {
       userDevices.push({
+        id: Math.max(0, ...userDevices.map((item) => item.id)) + 1,
         userId: user.id,
         deviceId: input.deviceId,
         label: input.label,
@@ -1276,6 +1281,17 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     }
     if (kind === 'switch' && deviceLimitStatus(user.id).blocked)
       raiseAlert(user.id, 'device_switching');
+    // Muchos reclamos del mismo dispositivo con sesión nueva en el día, device_session_churn
+    if (kind === 'refresh' && held?.sessionId !== sessionId) {
+      const refreshes = deviceClaims.filter(
+        (claim) =>
+          claim.userId === user.id &&
+          claim.kind === 'refresh' &&
+          !claim.rejected &&
+          claim.at > now() - DAY_MS,
+      ).length;
+      if (refreshes >= 10) raiseAlert(user.id, 'device_session_churn');
+    }
     return empty(204);
   }
 
@@ -1286,22 +1302,47 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     return json(deviceGate(user, session, input.deviceId));
   }
 
-  /** release_my_device (A1). Da de baja un dispositivo propio, y libera la sesión si era el activo */
-  function releaseMyDevice(user: FakeUser, args: Json): Reply {
-    const input = validDeviceInput({ ...args, p_label: '' });
-    if ('status' in input) return input;
+  /** my_devices (A1). La lista propia sin device_id, con is_current calculada aquí */
+  function myDevices(user: FakeUser, args: Json): Reply {
+    const mine = asString(args.p_device_id);
+    return json(
+      userDevices
+        .filter((row) => row.userId === user.id && row.removedAt === null)
+        .map((row) => ({
+          id: row.id,
+          label: row.label,
+          created_at: new Date(row.createdAt).toISOString(),
+          last_seen_at: new Date(row.lastSeenAt).toISOString(),
+          is_current: mine !== null && row.deviceId === mine,
+        })),
+    );
+  }
+
+  /**
+   * release_my_device (A1). Da de baja un dispositivo propio por el id de su fila. Pide la sesión activa o una
+   * que probó el correo, y libera la sesión si era el dispositivo activo
+   */
+  function releaseMyDevice(user: FakeUser, session: Session, args: Json): Reply {
+    const id = typeof args.p_id === 'number' ? args.p_id : null;
+    if (id === null) return pgError('22023', 'Falta el dispositivo que se da de baja');
+    const held = deviceSessions.get(user.id);
+    const callerIsActive = held?.sessionId !== undefined && held.sessionId === session.id;
+    if (!callerIsActive && session.method === 'password' && user.provider !== 'google') {
+      return pgError(
+        '42501',
+        'Para dar de baja un dispositivo hace falta la sesión activa o confirmar tu correo con un código',
+      );
+    }
     const row = userDevices.find(
-      (item) =>
-        item.userId === user.id && item.deviceId === input.deviceId && item.removedAt === null,
+      (item) => item.id === id && item.userId === user.id && item.removedAt === null,
     );
     if (!row) return json(false);
     row.removedAt = now();
-    const held = deviceSessions.get(user.id);
-    if (held?.deviceId === input.deviceId) {
+    if (held?.deviceId === row.deviceId) {
       deviceSessions.delete(user.id);
       deviceClaims.push({
         userId: user.id,
-        deviceId: input.deviceId,
+        deviceId: row.deviceId,
         label: row.label,
         at: now(),
         kind: 'switch',
@@ -1941,8 +1982,10 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
         return logRejectedClaim(user, session, args);
       case 'device_status':
         return deviceStatus(user, session, args);
+      case 'my_devices':
+        return myDevices(user, args);
       case 'release_my_device':
-        return releaseMyDevice(user, args);
+        return releaseMyDevice(user, session, args);
       case 'my_plan':
         return requireActiveDevice() ?? json(billing.myPlan(user.id));
       // Facturas y Admin, Pagos (B10, 20261022000002 y 20261022000003)
@@ -2078,18 +2121,6 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
         }));
       case 'private_accounts':
         return user && active ? [accounts.get(user.id) ?? {}] : [];
-      case 'user_devices': {
-        // Cada quien lee los suyos. Las bajas se quedan en la tabla, y la app las filtra con removed_at
-        const mine = user ? userDevices.filter((row) => admin || row.userId === user.id) : [];
-        return mine.map((row) => ({
-          user_id: row.userId,
-          device_id: row.deviceId,
-          label: row.label,
-          created_at: new Date(row.createdAt).toISOString(),
-          last_seen_at: new Date(row.lastSeenAt).toISOString(),
-          removed_at: row.removedAt === null ? null : new Date(row.removedAt).toISOString(),
-        }));
-      }
       case 'device_sessions': {
         const row = user ? deviceSessions.get(user.id) : undefined;
         return user && row

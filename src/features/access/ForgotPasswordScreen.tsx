@@ -1,11 +1,13 @@
 // Olvidé mi contraseña (A1). Pide el correo, manda un código, y con el código abre una sesión de recuperación
 // donde se elige la contraseña nueva. Es una de las dos veces que se pide código por correo, junto con el
 // equipo nuevo. Responde igual exista o no la cuenta, para no revelar quién la tiene.
-import { useState, type SyntheticEvent } from 'react';
+import { useEffect, useState, type SyntheticEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { useAccess } from '@/app/accessState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
 import { loadCloud } from '@/data/cloud/client';
+import { beginPasswordRecovery, endPasswordRecovery } from '@/data/cloud/recovery';
 import {
   PASSWORD_MIN,
   passwordProblem,
@@ -31,6 +33,18 @@ export function ForgotPasswordScreen() {
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  // Desde que se pide el código hasta que se guarda la contraseña, el puente de la nube no reclama el
+  // dispositivo con la sesión de recuperación. Al salir de la pantalla se quita y se revisa de nuevo
+  const recovering = step !== 'email';
+  useEffect(() => {
+    if (!recovering) return;
+    beginPasswordRecovery();
+    return () => {
+      endPasswordRecovery();
+      useAccess.getState().recheck?.();
+    };
+  }, [recovering]);
 
   const emailError = isValidEmail(email) ? null : text.email.invalid;
   const problem = passwordProblem(password, email);
