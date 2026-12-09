@@ -1,0 +1,127 @@
+# Términos y condiciones
+
+Versión 2026-12-08. Última actualización, 8 de diciembre de 2026
+
+> Borrador para revisión del abogado. Todavía no es el texto legal definitivo.
+
+Estos términos son el acuerdo entre tú y [Pendiente de Ricardo. Razón social del responsable] sobre el uso de Studiare. Al crear tu cuenta aceptas lo que dicen. Léelos con calma.
+
+## Qué es Studiare y qué no es
+
+Studiare vende cursos en línea de ciencias básicas para estudiantes de medicina de pregrado, y te da herramientas para estudiarlos, como clases en video, cuestionarios, apuntes y repaso espaciado.
+
+No es un servicio médico ni da consejo médico. Los videos, los archivos, los cuestionarios y las explicaciones son material de estudio y pueden contener errores. Antes de tomar una decisión clínica real, consulta una fuente oficial.
+
+Studiare no garantiza que apruebes tus materias ni tus exámenes.
+
+## Tu cuenta
+
+- Edad mínima. Debes tener 18 años o más y darnos datos verdaderos. Al crear tu cuenta lo confirmas.
+- La cuenta es personal. No la compartas, no la prestes ni la vendas.
+- Una sola sesión. Solo hay una sesión activa a la vez. Si entras en otro dispositivo, se cierra la anterior.
+- Dos dispositivos. Tu cuenta puede tener como máximo dos dispositivos registrados. Para usar uno nuevo, primero das de baja uno desde Configuración, Dispositivos. En un dispositivo nuevo te pedimos un código que mandamos a tu correo.
+- Cuida el acceso a tu correo y a tu contraseña, porque con ellos entras a Studiare. Avísanos si crees que alguien más entró.
+
+## Qué compras y cuánto dura tu acceso
+
+En Studiare compras una clase, un bloque o una materia completa. Un bloque incluye sus clases y una materia incluye sus bloques.
+
+El precio vigente se muestra en pesos mexicanos antes de que pagues. No va en estos términos porque puede cambiar. El precio que viste al pagar es el que se te cobra.
+
+- Pago único. Cada compra es un solo pago. No se renueva ni se vuelve a cobrar.
+- Acceso de 12 meses. Toda compra da 12 meses de acceso al contenido que compraste y a las herramientas de estudio, contados desde que se activa tu acceso. Al terminar, el acceso se cierra y no se te cobra nada.
+- Puedes ver en Mis cursos lo que tienes vigente y la fecha en que vence.
+
+## Si ya eras alumno de studiare.mx
+
+Si compraste cursos en studiare.mx antes de esta plataforma, trasladamos tu cuenta y tus compras para que sigas estudiando lo que compraste. Te mandamos un correo para crear tu contraseña.
+
+[Pendiente del abogado. Vigencia del acceso de quien compró antes en studiare.mx]
+
+## Formas de pago
+
+Pagas con tarjeta, en efectivo en OXXO o por transferencia SPEI. Los procesa Stripe.
+
+- Tarjeta. Tu acceso se activa en cuanto se confirma el pago.
+- OXXO y SPEI. Te damos una ficha o los datos de la transferencia, y tu acceso se activa cuando el pago llega. Si la ficha vence sin que pagues, no se te cobra nada y la compra no se activa.
+- No guardamos los datos de tu tarjeta. Viven en Stripe.
+
+## Facturas
+
+Por ahora las facturas se hacen a mano y solo si las pides. Escribe a [Pendiente de Ricardo. Correo de soporte] con tus datos fiscales y la compra que quieres facturar.
+
+Quien emite la factura es el responsable, como persona física. Su régimen fiscal es [Pendiente de Ricardo. Régimen fiscal del responsable].
+
+## Suscripciones
+
+Además de comprar cursos sueltos, habrá suscripciones mensuales y anuales, llamadas Plus y Pro y, más adelante, Premium. Lo que incluye cada una y su precio se muestran antes de que contrates.
+
+- Una suscripción se renueva sola al terminar cada periodo, con el mismo medio de pago, hasta que la canceles. Antes de pagar te decimos la fecha y el monto del primer cobro.
+- Cancelas cuando quieras desde tu cuenta. Conservas la suscripción hasta que termine el periodo que ya pagaste y no se te vuelve a cobrar.
+- Si no se puede cobrar una renovación, te avisamos para que actualices tu forma de pago. Si al final no se logra, tu suscripción termina.
+- Las compras de cursos sueltos no son suscripciones y no se renuevan.
+
+## Créditos Studiare
+
+Los créditos son un descuento que se gana al invitar a otras personas. Estas son sus reglas.
+
+- Un crédito vale un peso mexicano de descuento dentro de Studiare.
+- Solo sirven para pagar cursos o suscripciones dentro de la plataforma.
+- No se pueden transferir a otra persona, ni cambiar por dinero, ni retirar.
+- Cada crédito vence a los 12 meses. Un crédito vencido ya no se puede usar.
+- En una compra puedes pagar con créditos hasta la mitad de su precio. El resto se paga en dinero.
+- Ganas créditos cuando una persona que invitaste con tu enlace paga una compra. Recibes el equivalente al 10 % de lo que esa persona pagó en dinero. Los créditos se te entregan 7 días después de ese pago.
+- Si ese pago se devuelve, los créditos que originó se cancelan.
+- Una cuenta queda ligada al primer enlace con el que se creó, y eso no cambia. Un enlace que abras después de tener cuenta no cambia nada.
+- Si pagas parte de una compra con créditos y después se devuelve, aplica la política de devoluciones.
+
+## Devoluciones
+
+Tienes 7 días naturales desde que se confirma tu pago para pedir la devolución completa, si viste menos del 10 % del contenido que compraste. La regla completa, con la forma de pedirla, está en la política de devoluciones.
+
+Fuera de esa regla. [Pendiente del abogado. Qué reembolsos hay después de los 7 días]
+
+Si un cobro sale mal o no lo reconoces, escribe a [Pendiente de Ricardo. Correo de soporte] y lo revisamos.
+
+## Cómo puedes usar la plataforma
+
+Tu uso es personal y para estudiar. Los videos llevan tu correo y un código como marca de agua, para saber de qué cuenta sale una copia. Está prohibido
+
+- Compartir tu cuenta, o dejar que otra persona la use.
+- Grabar, capturar, descargar, copiar, revender, publicar o repartir los videos, los archivos, los cuestionarios o cualquier otro contenido de los cursos.
+- Quitar, tapar o alterar la marca de agua.
+- Saltarte la sesión única o el límite de dos dispositivos.
+- Usar programas para automatizar el uso o para bajar contenido en masa, o probar la seguridad sin permiso.
+- Crear cuentas falsas, o invitarte a ti mismo, para ganar créditos o comisiones.
+- Subir contenido sobre el que no tengas derechos, o que sea ilegal u ofensivo.
+- Intentar entrar a la cuenta de otra persona.
+
+## Contenido y propiedad intelectual
+
+La plataforma, su diseño, su software y los videos, archivos y cuestionarios de los cursos son de [Pendiente de Ricardo. Razón social del responsable] o de sus autores, que le dan licencia. Te damos permiso personal, que no puedes ceder a nadie, de usarlos para estudiar mientras tu acceso esté vigente, y nada más.
+
+Lo que tú creas, como tus apuntes y tus tarjetas, sigue siendo tuyo. Nos das permiso de guardarlo y procesarlo solo para darte el servicio, y no lo compartimos con otras personas sin tu consentimiento.
+
+## Disponibilidad y cambios
+
+Hacemos lo posible por que la plataforma funcione siempre, pero no podemos prometer que no tendrá fallas ni interrupciones. Podemos mejorar, cambiar o quitar funciones y reorganizar los cursos, avisándote cuando afecte a lo que compraste.
+
+Si incumples estos términos, podemos suspender o cerrar tu cuenta.
+
+## Límites de nuestra responsabilidad
+
+En la medida que la ley lo permite, no respondemos por decisiones que tomes con base en el material de estudio ni por tus resultados en tus materias o exámenes. Nuestra responsabilidad frente a ti se limita, como máximo, a lo que hayas pagado en los últimos 12 meses.
+
+## Cambios a estos términos
+
+Si los cambiamos, publicamos la versión nueva aquí con su fecha y te avisamos. Si sigues usando Studiare después de un cambio, aceptas la versión nueva. Si no estás de acuerdo, puedes eliminar tu cuenta.
+
+## Soporte y ley aplicable
+
+Para dudas, cobros, devoluciones o quejas, escribe a [Pendiente de Ricardo. Correo de soporte]. Casi siempre se resuelve ahí.
+
+También atendemos por WhatsApp, al [Pendiente de Ricardo. Número de WhatsApp de soporte].
+
+Estos términos se rigen por las leyes de México.
+
+Tribunales. [Pendiente del abogado. Tribunales competentes]
