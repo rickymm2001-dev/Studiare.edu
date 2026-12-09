@@ -986,7 +986,7 @@ select pg_temp.expect(
   (select tablas_nuevas = 8 and tablas_con_seguridad_por_fila and not alumno_aplica_cobros and servicio_aplica_estados
       and not alumno_lee_contexto and not alumno_lee_lugares and alumno_pide_factura and plan_fundador_anual
       and estado_prueba and borrar_cuenta_b10 and borra_la_invitacion and dias_de_prueba = '7' and correos_encendidos = 'false'
-      and politicas_con_barrera = 33
+      and politicas_con_barrera = 34
    from p10),
   'P10. La consulta de comprobación de docs/SUPABASE.md no da lo que dice la guía'
 );
