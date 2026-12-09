@@ -278,10 +278,10 @@ update public.lesson_progress set last_reported_at = now() - interval '1000 seco
   watched_seconds = 590 where user_id = pg_temp.id('u2');
 begin;
 select pg_temp.as_user('u2');
+create temp table v5cap as select public.record_lesson_progress(pg_temp.id('L1'), 1, 9999, 500, 600) as r;
 select pg_temp.expect(
-  (public.record_lesson_progress(pg_temp.id('L1'), 1, 9999, 500, 600) ->> 'watched_seconds')::int = 600
-  and (select max_position_seconds from public.lesson_progress where user_id = pg_temp.id('u2')) = 600,
-  'V5. Lo visto y la posición no pasan de la duración de la parte');
+  (select (r ->> 'watched_seconds')::int = 600 and (r ->> 'max_position_seconds')::int = 600 from v5cap),
+  'V5. Lo visto y la posición no pasan de la duración de la parte. Respuesta ' || (select r::text from v5cap));
 -- Sin video en esa parte
 select pg_temp.expect(
   public.record_lesson_progress(pg_temp.id('L1'), 3, 5, 5, 600) = '{"ok": false, "reason": "no_video"}'::jsonb,
