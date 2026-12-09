@@ -2,6 +2,7 @@
 
 ## Estado actual
 
+- Plan de pregrado en ejecución desde el 2026-12-09 (D-152, docs/PLAN_PREGRADO.md). Manda sobre V5, V4 y V3 donde no coincidan. El avance por bloque está en la sección Plan de pregrado, al final de este archivo. Se trabaja en la rama pregrado/integracion, que no se ha pasado a main
 - Fase 3 del plan V4 definida el 2026-10-23 (D-148, sección 11 de docs/PLAN_V4.md). Portada e Inicio editoriales con Nature como referente, índice de preparación, mapa de especialidades, próximos, perla del día desde el banco y ficha de tema. Cinco bloques, V4-F3-B0 a B4, empezando por una presentación de PowerPoint editable por pantalla que Ricardo corrige y la sesión lee de vuelta. Prompt de arranque en prompts/v4-fase3.md. Las plantillas de referencia están en la raíz (compilacion-plantillas-enarm.html, elementos-adoptables-enarm.md, capturas/)
 - Portada nueva fusionada el 2026-10-24 (D-149). Ricardo adelantó el héroe y el método de V4-F3-B1 con su boceto y su archivo Benchmark, con foto en duotono y azul cielo, siempre clara. A B1 le quedan la demo interactiva, los perfiles como lista numerada y la curva de olvido en SVG. Detalle en docs/PORTADA.md
 - Plan V4 escrito el 2026-10-22 en docs/PLAN_V4.md (D-140). Continúa V3 y manda sobre él donde no coincidan. Siete bloques nuevos (densidad y espacio, identidad visual, repaso completo al estilo Anki, métodos y plan de hoy, Bloom y estructura del examen, calendario, comunidad por etapas) más los pendientes de Paco, y los B15, B17 y B18 de V3 se reacomodan antes de la auditoría final V4-B10. La auditoría por bloque se mueve al final por decisión de Ricardo. Nueve decisiones esperan su respuesta en la sección 8 del plan. V4-B0, V4-B1 (densidad y espacio), V4-B3 (repaso completo), V4-B4 (métodos y plan de hoy), V4-B5 (Bloom, Cómo es el examen y hoja de respuestas), V4-B6 (calendario), V4-B7 (etapa 1 ya cubierta por B14) V4-B8 (Urgencias gratis en la interfaz) y V4-B2 (identidad visual, D-145) hechos, ver el estado de cada uno en el plan y D-144. Sigue V4-B10 auditoría final
@@ -957,3 +958,28 @@ Ricardo pidió ver tomar forma la interfaz completa antes de seguir con el banco
 - Tres auditorías independientes (funcionalidad con Playwright, estructura del código, avance contra el plan con lectura del Supabase real) en docs/DIAGNOSTICO_BETA.md. Avance combinado de 55 a 65 por ciento, dos defectos importantes (examen sin cerrar si se sale de Resultados durante el guardado, cancelar suscripción sin confirmación) y la lista de lo que falta para cada beta
 - Para Ricardo. La meta de la racha que se elige en la bienvenida ya no se ve en Inicio, porque Meta de hoy muestra la carga diaria del plan (tarjetas, nuevas y preguntas); la meta sigue en Ajustes del repaso y en el bono de XP. Decidir si Inicio la vuelve a mostrar
 - Pendiente de decisión de Ricardo. El modo oscuro conserva la paleta anterior adaptada al marino, no está en el canvas
+
+## Plan de pregrado (D-152, docs/PLAN_PREGRADO.md)
+
+Rama de integración pregrado/integracion, con una rama y un worktree por bloque. Nada se ha pasado a main, porque subir a main publica la app y esa es una de las cuatro compuertas de Ricardo
+
+- [x] F0. Base. Audiencia de la construcción con VITE_AUDIENCE (pregrado por defecto), ENARM apagado sin borrar, pruebas del ENARM apartadas en tests/enarm-en-pausa con su REGISTRO.md, módulos de textos y de rutas por carril
+- [x] M1 en seco. Tubería del contenido de studiare.mx a materia, bloque y clase, con informe de conteos. Los datos viven fuera del repo. Falta la carga real, que depende de C3 y de las decisiones de Paco sobre 9 cursos dudosos y 16 privados
+- [x] A1. Acceso con correo y contraseña, código del correo en un equipo nuevo, tope de dos equipos y una sesión activa, avisos al administrador. Revisado dos veces por Opus. Queda por comprobar contra un Supabase de ensayo la lista de docs/SUPABASE.md, en especial el dato amr del token
+- [x] G2. Aviso de privacidad, términos, política de devoluciones (página pública en /devoluciones) y acuerdo de promotores para persona física, en borrador hasta el abogado. Preguntas para el abogado y el contador en docs/legal/PREGUNTAS-ABOGADO-Y-CONTADOR.md
+- [x] G1. Portada de venta, bienvenida, Inicio, Calendario, Progreso, Perfil y Ajustes de pregrado sin ENARM, con la prueba de palabras src/app/pregradoWords.test.tsx. La portada del ENARM se conserva
+- [x] F1. Contrato de datos. Catálogo en tres niveles, productos, precios que solo se agregan, órdenes, accesos, rol instructor y has_access. Opus lo aprobó con condiciones
+- [ ] F1 endurecimiento. Los puntos de la revisión de Opus que deben cerrarse antes de que B1 cobre (el instructor no hereda permisos de equipo del banco, grant por orden sin duplicados ni carrera con el reembolso, vigencia congelada en la orden, payment_intent único) y antes del panel de instructor (no regresar a borrador ni borrar lo ya vendido)
+- [ ] C1. Video privado con Bunny, firma, marca de agua y progreso
+- [ ] B1. Pago único con Stripe, tarjeta, OXXO y SPEI. Arranca cuando cierre el endurecimiento de F1
+
+Lo que dejó el primer paso por el CI (2026-12-09)
+- El SQL corre en su propio trabajo (sql) y sus errores salen como anotaciones, que se leen sin sesión. En esta máquina no hay Postgres, así que el SQL se verifica subiendo la rama
+- Corregido. audience.ts tronaba fuera de Vite y las pruebas de punta a punta no arrancaban. Una prueba del smoke salía a internet. La lista de migraciones que se repiten traía un salto de línea escrito como texto. Las pruebas SQL anteriores a A1 chocaban con la regla nueva de dispositivos (device_policy_setup.sql la afloja para ellas después de comprobar el valor por defecto). Una expresión regular de F1 pasaba del máximo de 255 repeticiones de Postgres. La pantalla de entrar no dejaba el aviso del tercer equipo al administrador
+- Pendiente. npm run audit:high falla por avisos nuevos en dompurify, react-router, hono y @hono/node-server, que piden subir de versión mayor. Va como tarea aparte
+- Pendiente. public/og-image.png todavía trae la palabra ENARM dentro de la imagen
+
+Preguntas para Ricardo que no frenan
+- Al borrar su cuenta un alumno, sus órdenes pagadas se borran con ella. Para la contabilidad y las comisiones conviene conservarlas sin el alumno. Recomendación, conservarlas anónimas
+- La versión del aviso de privacidad sigue en 2026-10-22b. Conviene subirla cuando el abogado cierre el texto
+- El plan dice que la integración pasa a main cada noche en verde. No se ha hecho, porque subir a main publica la app
