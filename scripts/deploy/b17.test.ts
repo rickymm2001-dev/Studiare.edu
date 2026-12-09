@@ -93,7 +93,7 @@ function secretsFile(values: Record<string, string>): string {
 const APP_URL = 'https://studiare.example.mx/';
 const APP_ORIGINS = 'https://studiare.example.mx,https://rickymm2001-dev.github.io';
 
-describe('el plan b17', () => {
+describe('el plan b17', { timeout: 30_000 }, () => {
   it('no lleva migraciones, vuelve a publicar las trece funciones y espera APP_URL y APP_ORIGINS', () => {
     const plan = loadPlan(ROOT, 'b17');
     expect(plan.migrations).toEqual([]);
@@ -191,7 +191,7 @@ describe('el plan b17', () => {
   });
 });
 
-describe('el plan b17 contra la API falsa', () => {
+describe('el plan b17 contra la API falsa', { timeout: 30_000 }, () => {
   it('publica las trece funciones con su verify_jwt, sin aplicar SQL, y cada una lleva keys.ts y origins.ts', async () => {
     const fake = projectWithB15();
     const first = await run(fake);

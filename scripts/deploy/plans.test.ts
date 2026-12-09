@@ -121,7 +121,8 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-describe('los planes del repo', () => {
+// Cada prueba lee todas las migraciones del repo. Con cada bloque tarda más, y 5 segundos ya no alcanzan en el CI
+describe('los planes del repo', { timeout: 30_000 }, () => {
   it('b10 lleva lo que falta de B10 y la pieza de Party, y publica cancel-subscription', () => {
     const plan = loadPlan(ROOT, 'b10');
     expect(plan.migrations.map((step) => step.name)).toEqual([
@@ -527,7 +528,7 @@ describe('IDs de setup-test.ts hacia los secretos', () => {
   });
 });
 
-describe('línea de comandos', () => {
+describe('línea de comandos', { timeout: 30_000 }, () => {
   it('lee las opciones', () => {
     expect(parseArgs(['--plan', 'b10', '--dry-run', '--only=functions', '--yes'])).toMatchObject({
       plan: 'b10',
