@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applySiteMetadata } from '../../scripts/site-files.ts';
-import { BRAND } from './brand';
+import { BRAND, BRAND_COPY } from './brand';
 
 const root = new URL('../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
@@ -20,6 +20,15 @@ describe('marca Studiare (D-119, respuesta 54)', () => {
     for (const text of [BRAND.name, BRAND.shortName, BRAND.description]) {
       expect(text.toLowerCase()).not.toContain('prototipo');
     }
+  });
+
+  it('la marca de pregrado no habla del ENARM, de residencia ni de especialidad (G1)', () => {
+    const { description, imageAlt } = BRAND_COPY.pregrado;
+    for (const text of [description, imageAlt]) {
+      expect(text).not.toMatch(/enarm|residen|especialidad/i);
+    }
+    // La del ENARM se conserva para retomarla
+    expect(BRAND_COPY.enarm.description).toContain('ENARM');
   });
 
   it('el color del tema y el fondo coinciden con los tokens del modo claro', () => {
