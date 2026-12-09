@@ -971,7 +971,7 @@ Rama de integración pregrado/integracion, con una rama y un worktree por bloque
 - [x] F1. Contrato de datos. Catálogo en tres niveles, productos, precios que solo se agregan, órdenes, accesos, rol instructor y has_access. Opus lo aprobó con condiciones
 - [x] F1 endurecimiento. El instructor no hereda permisos de equipo del banco (is_team_role, que también va en el plan b11), un acceso por orden sin duplicados ni carrera con el reembolso, vigencia congelada en la orden, payment_intent único, máquina de estados de la orden con mark_order_paid como única vía a pagada, lo ya publicado no se mueve ni se borra por rodeos, y legacy_key cerrado por columnas. Opus lo revisó dos veces y aprobó
 - [x] C1. Video privado con Bunny. Dirección firmada que solo sale de lesson_playback_grant, marca de agua con vigilancia, progreso que el alumno no puede bajar, bitácora de entregas que solo se agrega (una fila por minuto como mucho) y subida por el servidor. Opus lo revisó dos veces y aprobó. docs/VIDEO.md trae los pasos obligatorios del día que exista la cuenta de Bunny. Las fórmulas de firma y la subida no se han probado contra Bunny de verdad
-- [ ] B1. Pago único con Stripe, tarjeta, OXXO y SPEI. En construcción en la rama p-b1-pago (worktree Studiare-p-g1)
+- [ ] B1. Pago único con Stripe, tarjeta, OXXO y SPEI. Construido en la rama p-b1-pago (worktree Studiare-p-g1). Opus lo aprobó con condiciones y está en su segunda vuelta. Falta integrarlo y probarlo en modo prueba el día que exista la cuenta de Stripe de Paco
 
 Contrato que B1 sigue (lo fijó la segunda revisión de Opus)
 - La orden lleva su id en la metadata del cobro, para encontrarla desde un reembolso o una disputa
@@ -984,6 +984,9 @@ Pendientes que dejaron las revisiones
 - A2 (despliegue). El plan de pregrado con las tres funciones de video y las de cobro, con su verify_jwt
 - B2. Una disputa ganada no regresa la orden a pagada. Hoy no hace falta, porque el acceso solo se quita cuando la disputa se pierde
 - La subida de video no pide el dispositivo activo, igual que la política de escritura de F1. Se acepta así
+- Antes de volver a prender el ENARM. Los cobros de curso viven en payments con purpose course. trial_already_used, el canje de referido y el reembolso sin id de cobro cuentan cualquier cobro y deben filtrar por purpose. billing_refund_payment no debe tocar un cobro de curso (la interfaz ya esconde el botón)
+- B2. Devolver solo el dinero que cae en una orden ya cerrada (incidente paid_after_close) y los cobros repetidos (duplicate_payment). Hoy quedan en order_incidents para devolverlos a mano en Stripe
+- Analítica. payments_analytics descarta los cobros de curso hasta que alguien agregue ese valor a su lista
 
 Lo que dejó el primer paso por el CI (2026-12-09)
 - El SQL corre en su propio trabajo (sql) y sus errores salen como anotaciones, que se leen sin sesión. En esta máquina no hay Postgres, así que el SQL se verifica subiendo la rama
@@ -995,4 +998,5 @@ Preguntas para Ricardo que no frenan
 - Al borrar su cuenta un alumno, sus órdenes pagadas se borran con ella. Para la contabilidad y las comisiones conviene conservarlas sin el alumno. Recomendación, conservarlas anónimas
 - La versión del aviso de privacidad sigue en 2026-10-22b. Conviene subirla cuando el abogado cierre el texto
 - El plan dice que la integración pasa a main cada noche en verde. No se ha hecho, porque subir a main publica la app
+- Prueba gratis del ENARM. Hoy comprar una clase de pregrado la gastaría, porque cuenta cualquier pago. Recomendación, que las compras de curso no la gasten
 - Recompra anticipada. Hoy no se puede volver a comprar algo cuyo acceso sigue vigente. Si se quiere permitir renovar antes de que venza, falta decidir cuántos días antes y que el acceso nuevo empiece donde termina el actual. Recomendación, permitirlo 30 días antes y sumar al final
