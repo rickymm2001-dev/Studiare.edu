@@ -17,11 +17,11 @@ export const DEFAULT_AUDIENCE: Audience = 'pregrado';
  * del proceso, que es de donde Vite la habría tomado
  */
 export function buildEnv(
-  viteEnv: Record<string, unknown> | undefined = (
+  viteEnv: Record<string, unknown> | null | undefined = (
     import.meta as { env?: Record<string, unknown> }
   ).env,
 ): Record<string, unknown> {
-  if (viteEnv !== undefined) return viteEnv;
+  if (viteEnv !== undefined && viteEnv !== null) return viteEnv;
   const proc = (globalThis as { process?: { env?: Record<string, unknown> } }).process;
   return proc?.env ?? {};
 }
