@@ -1,5 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+vi.mock('@/data/cloud/client', () => ({
+  readCloudConfig: () => ({
+    url: 'https://abc.supabase.co',
+    publicKey: 'clave-publica-de-prueba-0000',
+  }),
+}));
+
 import { fetchPlayback, isAllowedEmbedUrl, sendProgress } from './lessonVideo';
 
 const LESSON = '3f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';
@@ -142,5 +149,44 @@ describe('sendProgress', () => {
         duration: 1,
       }),
     ).toBe(false);
+  });
+});
+
+describe('aviso final al cerrar la pestaña', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sale con fetch keepalive y el token de la última sesión conocida', async () => {
+    const cloud = {
+      functions: { invoke: vi.fn(() => Promise.resolve({ data: GOOD })) },
+      auth: {
+        getSession: vi.fn(() => Promise.resolve({ data: { session: { access_token: 'tok-1' } } })),
+      },
+    } as unknown as SupabaseClient;
+    await fetchPlayback(cloud, LESSON);
+    const fetchMock = vi.fn(() => Promise.resolve(new Response('{}', { status: 200 })));
+    vi.stubGlobal('fetch', fetchMock);
+    const done = await sendProgress(cloud, {
+      lessonId: LESSON,
+      part: 1,
+      position: 40.9,
+      delta: 8,
+      duration: 600,
+      keepalive: true,
+    });
+    expect(done).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const call = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(call[0]).toBe('https://abc.supabase.co/functions/v1/lesson-progress');
+    expect(call[1].keepalive).toBe(true);
+    expect((call[1].headers as Record<string, string>).authorization).toBe('Bearer tok-1');
+    expect(JSON.parse(call[1].body as string)).toEqual({
+      lessonId: LESSON,
+      part: 1,
+      position: 40,
+      delta: 8,
+      duration: 600,
+    });
   });
 });

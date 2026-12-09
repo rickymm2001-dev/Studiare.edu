@@ -52,6 +52,7 @@ const GRANT_BUNNY: Grant = {
 interface Harness {
   deps: VideoDeps;
   rpcCalls: { authorization: string; name: string; args: Json }[];
+  serviceCalls: { name: string; args: Json }[];
   fetchCalls: { url: string; init: RequestInit | undefined }[];
   authCalls: (string | null)[];
 }
@@ -65,10 +66,12 @@ function harness(
     env?: VideoEnv;
     grant?: Grant;
     rpc?: (name: string, args: Json) => RpcResult;
+    service?: (name: string, args: Json) => RpcResult;
     bunny?: (url: string, init: RequestInit | undefined) => Response;
   } = {},
 ): Harness {
   const rpcCalls: Harness['rpcCalls'] = [];
+  const serviceCalls: Harness['serviceCalls'] = [];
   const fetchCalls: Harness['fetchCalls'] = [];
   const authCalls: (string | null)[] = [];
   const deps: VideoDeps = {
@@ -98,8 +101,14 @@ function harness(
       }
       return Promise.resolve({ ok: true, data: true });
     },
+    serviceRpc: (name, args) => {
+      serviceCalls.push({ name, args });
+      return Promise.resolve(
+        options.service ? options.service(name, args) : { ok: true, data: 'asset-1' },
+      );
+    },
   };
-  return { deps, rpcCalls, fetchCalls, authCalls };
+  return { deps, rpcCalls, serviceCalls, fetchCalls, authCalls };
 }
 
 const post = (body: unknown, token: string | null = 'Bearer sesion-valida', origin = APP) =>
@@ -370,13 +379,13 @@ describe('lesson-video-upload', () => {
     expect(h.fetchCalls[0]?.url).toBe(`${BUNNY_API_HOST}/library/${LIBRARY}/videos`);
     expect((h.fetchCalls[0]?.init?.headers as Record<string, string>).AccessKey).toBe(API_KEY);
     expect(JSON.parse(h.fetchCalls[0]?.init?.body as string)).toEqual({ title: 'Mediastino' });
-    // Primero se pregunta quién puede y después se guarda, los dos con el token del instructor
-    expect(h.rpcCalls.map((call) => call.name)).toEqual([
-      'can_manage_lesson',
-      'register_lesson_video',
-    ]);
+    // Primero se pregunta quién puede, con el token del instructor. El id se guarda con la llave de servicio, a
+    // nombre de ese usuario, y la sesión del navegador nunca escribe el id del video
+    expect(h.rpcCalls.map((call) => call.name)).toEqual(['can_manage_lesson']);
     expect(h.rpcCalls.every((call) => call.authorization === 'Bearer sesion-valida')).toBe(true);
-    expect(h.rpcCalls[1]?.args).toEqual({
+    expect(h.serviceCalls.map((call) => call.name)).toEqual(['register_lesson_video']);
+    expect(h.serviceCalls[0]?.args).toEqual({
+      p_user: 'user-1',
       p_lesson: LESSON,
       p_part: 2,
       p_video_id: NEW_VIDEO,
@@ -407,12 +416,7 @@ describe('lesson-video-upload', () => {
     expect((await handleLessonVideoUpload(post({ lessonId: LESSON }), down.deps)).status).toBe(502);
     expect(down.rpcCalls.map((call) => call.name)).toEqual(['can_manage_lesson']);
 
-    const orphan = harness({
-      rpc: (name) =>
-        name === 'register_lesson_video'
-          ? { ok: false, status: 500, code: 'XX000' }
-          : { ok: true, data: true },
-    });
+    const orphan = harness({ service: () => ({ ok: false, status: 500, code: 'XX000' }) });
     const response = await handleLessonVideoUpload(post({ lessonId: LESSON }), orphan.deps);
     expect(response.status).toBe(502);
     expect(orphan.fetchCalls.map((call) => call.init?.method)).toEqual(['POST', 'DELETE']);

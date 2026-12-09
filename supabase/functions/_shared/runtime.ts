@@ -6,7 +6,7 @@ import type {
   MercadoPagoWebhookDeps,
 } from './billingTypes.ts';
 import type { CheckoutDeps, PortalDeps, StripeWebhookDeps } from './payments.ts';
-import { resolveSupabaseKeys } from './keys.ts';
+import { resolveSupabaseKeys, serviceHeaders } from './keys.ts';
 import {
   adminSessionOkViaRest,
   analyticsTickOkViaRest,
@@ -354,6 +354,33 @@ async function rpcAsUser(
   }
 }
 
+/** Llama a una función de la base con la llave de servicio. Nunca lanza, devuelve el código si falla */
+async function rpcAsService(
+  supabase: SupabaseEnv,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<RpcResult> {
+  try {
+    const reply = await fetch(`${supabase.url}/rest/v1/rpc/${name}`, {
+      method: 'POST',
+      headers: { ...serviceHeaders(supabase.serviceKey), 'content-type': 'application/json' },
+      body: JSON.stringify(args),
+    });
+    if (reply.ok) return { ok: true, data: await reply.json() };
+    let code = '';
+    try {
+      const body: unknown = await reply.json();
+      const raw = (body as { code?: unknown } | null)?.code;
+      code = typeof raw === 'string' ? raw : '';
+    } catch {
+      // El cuerpo no era JSON. Queda el estado
+    }
+    return { ok: false, status: reply.status, code };
+  } catch {
+    return { ok: false, status: 0, code: 'network' };
+  }
+}
+
 /** lesson-playback, lesson-progress y lesson-video-upload */
 export function videoDeps(): VideoDeps {
   const { env, supabase } = readEnv();
@@ -370,6 +397,7 @@ export function videoDeps(): VideoDeps {
     log,
     authenticate: (authorization) => authenticateUser(supabase, authorization),
     rpc: (authorization, name, args) => rpcAsUser(supabase, authorization, name, args),
+    serviceRpc: (name, args) => rpcAsService(supabase, name, args),
   };
 }
 

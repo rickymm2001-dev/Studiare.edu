@@ -139,6 +139,36 @@ describe('LessonPlayer', () => {
     expect(await screen.findByText('La clase se detuvo')).toBeInTheDocument();
   });
 
+  it.each([
+    ['color transparente', 'color', 'rgba(255, 255, 255, 0)'],
+    ['achicado a cero', 'transform', 'scale(0)'],
+    ['recortado', 'clip-path', 'inset(50%)'],
+  ])('si un punto queda %s, el video se detiene', async (_name, property, value) => {
+    render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
+    await screen.findByTitle('Video de la clase');
+    points()[0]?.style.setProperty(property, value);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500);
+    });
+    expect(await screen.findByText('La clase se detuvo')).toBeInTheDocument();
+  });
+
+  it('si el marco del video queda por encima de la capa, el video se detiene', async () => {
+    render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
+    const frame = await screen.findByTitle('Video de la clase');
+    frame.style.setProperty('z-index', '999');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500);
+    });
+    expect(await screen.findByText('La clase se detuvo')).toBeInTheDocument();
+  });
+
+  it('el marco no pide picture-in-picture', async () => {
+    render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
+    const frame = await screen.findByTitle('Video de la clase');
+    expect(frame.getAttribute('allow')).not.toMatch(/picture-in-picture/);
+  });
+
   it('sin acceso muestra el estado y ni marco, ni dirección, ni id de video', async () => {
     const load = vi.fn(() => Promise.resolve<PlaybackResult>({ ok: false, reason: 'no_access' }));
     const { container } = render(<LessonPlayer lessonId="L1" load={load} />);
@@ -250,11 +280,41 @@ describe('LessonPlayer', () => {
     expect(report).toHaveBeenCalledTimes(1);
     expect(report).toHaveBeenCalledWith({
       lessonId: 'L1',
+      keepalive: false,
       part: 1,
       position: 15,
       delta: 15,
       duration: 600,
     });
+  });
+});
+
+describe('aviso final', () => {
+  it('al cerrar la pestaña lo que falta por guardar sale con keepalive', async () => {
+    const report = vi.fn(() => Promise.resolve(true));
+    render(<LessonPlayer lessonId="L1" load={() => ok()} report={report} />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    act(() => {
+      for (let second = 0; second <= 6; second += 1) {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: 'https://player.mediadelivery.net',
+            source: frame.contentWindow as MessageEventSource,
+            data: JSON.stringify({
+              context: 'player.js',
+              event: 'timeupdate',
+              value: { seconds: second, duration: 600 },
+            }),
+          }),
+        );
+      }
+    });
+    expect(report).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ keepalive: true, delta: 6 }));
   });
 });
 

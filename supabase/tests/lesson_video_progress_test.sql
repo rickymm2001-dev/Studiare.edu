@@ -88,13 +88,17 @@ insert into public.lessons (id, block_id, title, status, position, is_free_sampl
   (pg_temp.id('L4'), pg_temp.id('B1'), 'Clase en borrador', 'draft', 4, false, 300),
   (pg_temp.id('L5'), pg_temp.id('B1'), 'Clase sin video', 'published', 5, false, 300),
   (pg_temp.id('L6'), pg_temp.id('B2'), 'Beta oxidación', 'published', 1, false, 1500);
+-- L7 con video en Bunny sin ninguna duración conocida, ni en la parte ni en la clase
+insert into public.lessons (id, block_id, title, status, position, is_free_sample, duration_seconds) values
+  (pg_temp.id('L7'), pg_temp.id('B1'), 'Clase sin duración', 'published', 7, false, null);
 insert into public.lesson_assets (lesson_id, kind, part, title, duration_seconds, bunny_video_id, youtube_id) values
   (pg_temp.id('L1'), 'video', 1, 'Parte uno', 600, 'c1c1c1c1-0000-4000-8000-000000000001', null),
   (pg_temp.id('L1'), 'video', 2, 'Parte dos', 400, 'c1c1c1c1-0000-4000-8000-000000000002', null),
   (pg_temp.id('L2'), 'video', 1, '', null, null, 'dQw4w9WgXcQ'),
   (pg_temp.id('L3'), 'video', 1, '', null, 'c1c1c1c1-0000-4000-8000-000000000003', null),
   (pg_temp.id('L4'), 'video', 1, '', null, 'c1c1c1c1-0000-4000-8000-000000000004', null),
-  (pg_temp.id('L6'), 'video', 1, '', null, 'c1c1c1c1-0000-4000-8000-000000000006', null);
+  (pg_temp.id('L6'), 'video', 1, '', null, 'c1c1c1c1-0000-4000-8000-000000000006', null),
+  (pg_temp.id('L7'), 'video', 1, '', null, 'c1c1c1c1-0000-4000-8000-000000000007', null);
 
 -- u2 tiene la materia 1 y u3 solo la materia 2
 select public.grant_access(pg_temp.id('u2'), 'subject', pg_temp.id('S1'), now(), now() + interval '30 days', 'migration');
@@ -112,7 +116,7 @@ select pg_temp.expect(
   pg_temp.state($q$select public.record_lesson_progress(pg_temp.id('L1'), 1, 10, 10, 600)$q$) = '42501',
   'V1. Sin sesión se pudo guardar progreso');
 select pg_temp.expect(
-  pg_temp.state($q$select public.register_lesson_video(pg_temp.id('L1'), 3, 'c1c1c1c1-0000-4000-8000-0000000000ff')$q$) = '42501',
+  pg_temp.state($q$select public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('L1'), 3, 'c1c1c1c1-0000-4000-8000-0000000000ff')$q$) = '42501',
   'V1. Sin sesión se pudo registrar un video');
 select pg_temp.expect(pg_temp.state('select count(*) from public.lesson_progress') = '42501',
   'V1. Sin sesión se pudo leer lesson_progress');
@@ -318,8 +322,8 @@ select pg_temp.expect(public.lesson_watch_percent(pg_temp.id('u2'), pg_temp.id('
   'V6. El porcentaje debe ser 60 (600 de 1000)');
 select pg_temp.expect(public.lesson_watch_percent(pg_temp.id('u1'), pg_temp.id('L1')) = 0,
   'V6. Sin progreso el porcentaje es 0');
-select pg_temp.expect(public.lesson_watch_percent(pg_temp.id('u2'), pg_temp.id('L5')) = 0,
-  'V6. Una clase sin video da 0 y no divide entre cero');
+select pg_temp.expect(public.lesson_watch_percent(pg_temp.id('u2'), pg_temp.id('L5')) is null,
+  'V6. Una clase sin video da desconocido y no divide entre cero');
 begin;
 select pg_temp.as_user('u2');
 select pg_temp.expect(
@@ -332,19 +336,68 @@ select pg_temp.expect(public.lesson_watch_percent(pg_temp.id('u2'), pg_temp.id('
   'V6. El servidor debe poder calcular el porcentaje');
 rollback;
 
--- ===================================================================== V7. Subida
+-- ===================================================================== V6b. La duración del navegador no mueve el porcentaje
+-- Un aviso con duración 86400 nunca baja el porcentaje, porque el divisor sale del servidor. u2 ya tenía 60.0 en L1
 begin;
-select pg_temp.as_user('in1');
+select pg_temp.as_user('u2');
 select pg_temp.expect(
-  public.register_lesson_video(pg_temp.id('L1'), 3, 'c1c1c1c1-0000-4000-8000-0000000000a3', 'Parte tres') is not null,
-  'V7. El instructor dueño debe poder registrar un video');
-select pg_temp.expect(pg_temp.state($q$select public.register_lesson_video(pg_temp.id('L6'), 1, 'c1c1c1c1-0000-4000-8000-0000000000a4')$q$) = '42501',
+  (public.record_lesson_progress(pg_temp.id('L1'), 2, 100, 20, 86400) ->> 'recorded')::boolean,
+  'V6b. Debía guardarse el aviso de la parte 2');
+reset role;
+set local role service_role;
+select pg_temp.expect(public.lesson_watch_percent(pg_temp.id('u2'), pg_temp.id('L1')) = 62.0,
+  'V6b. Con duración inflada el porcentaje debía ser 62.0 (620 de 1000) y salió '
+    || coalesce(public.lesson_watch_percent(pg_temp.id('u2'), pg_temp.id('L1'))::text, 'null'));
+rollback;
+-- Sin duración de la parte, manda la de la clase (300). Lo visto se topa con ella
+begin;
+select pg_temp.as_user('u2');
+select pg_temp.expect(
+  (public.record_lesson_progress(pg_temp.id('L3'), 1, 100, 60, 86400) ->> 'watched_seconds')::int = 60,
+  'V6b. Debía guardarse el aviso de L3');
+reset role;
+set local role service_role;
+select pg_temp.expect(public.lesson_watch_percent(pg_temp.id('u2'), pg_temp.id('L3')) = 20.0,
+  'V6b. Con la duración de la clase el porcentaje debía ser 20.0 (60 de 300)');
+rollback;
+-- Sin ninguna duración del servidor el porcentaje es desconocido, aunque el navegador diga 86400
+begin;
+select pg_temp.as_user('u2');
+select pg_temp.expect(
+  (public.record_lesson_progress(pg_temp.id('L7'), 1, 50, 50, 86400) ->> 'watched_seconds')::int = 50,
+  'V6b. Debía guardarse el aviso de L7');
+reset role;
+select pg_temp.expect(
+  (select duration_seconds from public.lesson_progress
+    where user_id = pg_temp.id('u2') and lesson_id = pg_temp.id('L7')) = 86400,
+  'V6b. La duración del navegador queda guardada solo como tope');
+set local role service_role;
+select pg_temp.expect(public.lesson_watch_percent(pg_temp.id('u2'), pg_temp.id('L7')) is null,
+  'V6b. Sin duración conocida por el servidor el porcentaje debe ser desconocido');
+rollback;
+
+-- ===================================================================== V7. Subida
+-- register_lesson_video solo la llama el servidor, a nombre del instructor. Los uuid de los videos nuevos
+-- terminan en a3 a af
+begin;
+set local role service_role;
+select pg_temp.expect(
+  public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('L1'), 3, 'c1c1c1c1-0000-4000-8000-0000000000a3', 'Parte tres') is not null,
+  'V7. El instructor dueño debe poder registrar un video, por el servidor');
+select pg_temp.expect(pg_temp.state($q$select public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('L6'), 1, 'c1c1c1c1-0000-4000-8000-0000000000a4')$q$) = '42501',
   'V7. Un instructor registró un video en una materia ajena');
-select pg_temp.expect(pg_temp.state($q$select public.register_lesson_video(pg_temp.id('L1'), 1, 'no-es-un-id')$q$) = '22023'
-  and pg_temp.state($q$select public.register_lesson_video(pg_temp.id('L1'), 21, 'c1c1c1c1-0000-4000-8000-0000000000a5')$q$) = '22023',
+select pg_temp.expect(pg_temp.state($q$select public.register_lesson_video(pg_temp.id('u2'), pg_temp.id('L1'), 3, 'c1c1c1c1-0000-4000-8000-0000000000a8')$q$) = '42501',
+  'V7. Un alumno con acceso registró un video');
+select pg_temp.expect(pg_temp.state($q$select public.register_lesson_video(null, pg_temp.id('L1'), 3, 'c1c1c1c1-0000-4000-8000-0000000000a8')$q$) = '22023',
+  'V7. Sin usuario no se registra un video');
+select pg_temp.expect(pg_temp.state($q$select public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('L1'), 3, 'no-es-un-id')$q$) = '22023'
+  and pg_temp.state($q$select public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('L1'), 21, 'c1c1c1c1-0000-4000-8000-0000000000a5')$q$) = '22023',
   'V7. Un id o una parte no válidos deben rechazarse');
+-- Un id de Bunny no puede estar en dos filas, ni por el servidor
+select pg_temp.expect(pg_temp.state($q$select public.register_lesson_video(pg_temp.id('adm'), pg_temp.id('L1'), 4, 'c1c1c1c1-0000-4000-8000-000000000006')$q$) = '23505',
+  'V7. Un id de video repetido en otra clase debe rechazarse');
 -- Reemplazar un video quita la duración vieja
-select public.register_lesson_video(pg_temp.id('L1'), 1, 'c1c1c1c1-0000-4000-8000-0000000000a6') as replaced \gset
+select public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('L1'), 1, 'c1c1c1c1-0000-4000-8000-0000000000a6') as replaced \gset
 select pg_temp.expect(:'replaced' <> '',
   'V7. Reemplazar el video debe devolver el id del registro');
 select pg_temp.expect(
@@ -361,15 +414,70 @@ select pg_temp.expect(
   'V7. Reemplazar el video debe conservar el título');
 rollback;
 begin;
-select pg_temp.as_user('adm');
+set local role service_role;
 select pg_temp.expect(
-  public.register_lesson_video(pg_temp.id('L6'), 2, 'c1c1c1c1-0000-4000-8000-0000000000a7') is not null,
-  'V7. El admin debe poder registrar un video');
+  public.register_lesson_video(pg_temp.id('adm'), pg_temp.id('L6'), 2, 'c1c1c1c1-0000-4000-8000-0000000000a7') is not null,
+  'V7. El admin debe poder registrar un video, por el servidor');
+rollback;
+
+-- Ni el instructor ni el alumno llaman a register_lesson_video con su sesión
+begin;
+select pg_temp.as_user('in1');
+select pg_temp.expect(pg_temp.state($q$select public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('L1'), 3, 'c1c1c1c1-0000-4000-8000-0000000000a9')$q$) = '42501',
+  'V7. Un instructor llamó a register_lesson_video con su sesión');
 rollback;
 begin;
 select pg_temp.as_user('u2');
-select pg_temp.expect(pg_temp.state($q$select public.register_lesson_video(pg_temp.id('L1'), 3, 'c1c1c1c1-0000-4000-8000-0000000000a8')$q$) = '42501',
-  'V7. Un alumno con acceso registró un video');
+select pg_temp.expect(pg_temp.state($q$select public.register_lesson_video(pg_temp.id('u2'), pg_temp.id('L1'), 3, 'c1c1c1c1-0000-4000-8000-0000000000aa')$q$) = '42501',
+  'V7. Un alumno llamó a register_lesson_video con su sesión');
+rollback;
+
+-- ===================================================================== V7b. Un instructor no puede apuntar su clase a otro video
+-- Aunque la política de lesson_assets le deja escribir sus filas, bunny_video_id está cerrado para él
+begin;
+select pg_temp.as_user('in1');
+-- Apuntar la clase propia al video de otra materia, por UPDATE directo
+select pg_temp.expect(pg_temp.state($q$update public.lesson_assets set bunny_video_id = 'c1c1c1c1-0000-4000-8000-000000000006'
+  where lesson_id = pg_temp.id('L1') and part = 1$q$) = '42501',
+  'V7b. Un instructor apuntó su clase al video de otra materia por UPDATE');
+-- Cambiarlo por un id inventado
+select pg_temp.expect(pg_temp.state($q$update public.lesson_assets set bunny_video_id = 'c1c1c1c1-0000-4000-8000-0000000000b1'
+  where lesson_id = pg_temp.id('L1') and part = 1$q$) = '42501',
+  'V7b. Un instructor cambió el id del video por UPDATE');
+-- Insertar un asset con un id de Bunny, aunque sea de su propia clase
+select pg_temp.expect(pg_temp.state($q$insert into public.lesson_assets (lesson_id, kind, part, bunny_video_id)
+  values (pg_temp.id('L5'), 'video', 1, 'c1c1c1c1-0000-4000-8000-0000000000b2')$q$) = '42501',
+  'V7b. Un instructor insertó un asset con id de Bunny');
+-- Lo demás de sus filas sí lo puede cambiar, y el respaldo con YouTube también (comparten video una clase y su muestra)
+select pg_temp.expect(pg_temp.state($q$update public.lesson_assets set title = 'Otro título'
+  where lesson_id = pg_temp.id('L1') and part = 1$q$) = 'ok',
+  'V7b. Un instructor debe poder cambiar el título de su asset');
+select pg_temp.expect(pg_temp.state($q$insert into public.lesson_assets (lesson_id, kind, part, youtube_id)
+  values (pg_temp.id('L5'), 'video', 1, 'dQw4w9WgXcQ')$q$) = 'ok',
+  'V7b. Un instructor debe poder agregar un respaldo de YouTube, aunque otra clase use el mismo');
+rollback;
+begin;
+select pg_temp.as_user('in2');
+-- El instructor de otra materia no toca la clase ajena, ni apunta la suya al video de la primera
+select pg_temp.expect(pg_temp.state($q$update public.lesson_assets set bunny_video_id = 'c1c1c1c1-0000-4000-8000-000000000001'
+  where lesson_id = pg_temp.id('L6')$q$) = '42501',
+  'V7b. El instructor de otra materia apuntó su clase a un video ajeno por UPDATE');
+rollback;
+-- El admin sí puede, y el servidor también. Con el índice único, un id repetido igual se rechaza
+begin;
+select pg_temp.as_user('adm');
+select pg_temp.expect(pg_temp.state($q$update public.lesson_assets set bunny_video_id = 'c1c1c1c1-0000-4000-8000-0000000000b3'
+  where lesson_id = pg_temp.id('L1') and part = 1$q$) = 'ok',
+  'V7b. El admin debe poder cambiar el id del video');
+select pg_temp.expect(pg_temp.state($q$update public.lesson_assets set bunny_video_id = 'c1c1c1c1-0000-4000-8000-000000000006'
+  where lesson_id = pg_temp.id('L1') and part = 2$q$) = '23505',
+  'V7b. Un id repetido debe rechazarse aunque lo ponga el admin');
+rollback;
+begin;
+set local role service_role;
+select pg_temp.expect(pg_temp.state($q$update public.lesson_assets set bunny_video_id = 'c1c1c1c1-0000-4000-8000-0000000000b4'
+  where lesson_id = pg_temp.id('L1') and part = 1$q$) = 'ok',
+  'V7b. El servidor debe poder cambiar el id del video');
 rollback;
 
 -- ===================================================================== V8. Permisos
@@ -379,8 +487,11 @@ select pg_temp.expect(
   and not has_function_privilege('service_role', 'public.lesson_playback_grant(uuid, integer)', 'execute')
   and not has_function_privilege('anon', 'public.record_lesson_progress(uuid, integer, integer, integer, integer)', 'execute')
   and has_function_privilege('authenticated', 'public.record_lesson_progress(uuid, integer, integer, integer, integer)', 'execute')
-  and not has_function_privilege('anon', 'public.register_lesson_video(uuid, integer, text, text)', 'execute')
-  and has_function_privilege('authenticated', 'public.register_lesson_video(uuid, integer, text, text)', 'execute')
+  and not has_function_privilege('anon', 'public.register_lesson_video(uuid, uuid, integer, text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.register_lesson_video(uuid, uuid, integer, text, text)', 'execute')
+  and has_function_privilege('service_role', 'public.register_lesson_video(uuid, uuid, integer, text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.lesson_playback_count(uuid, uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.lesson_playback_count(uuid, uuid)', 'execute')
   and not has_function_privilege('anon', 'public.lesson_watch_percent(uuid, uuid)', 'execute')
   and not has_function_privilege('authenticated', 'public.lesson_watch_percent(uuid, uuid)', 'execute')
   and has_function_privilege('service_role', 'public.lesson_watch_percent(uuid, uuid)', 'execute'),
@@ -394,3 +505,56 @@ select pg_temp.expect(
 select pg_temp.expect(
   (select relrowsecurity from pg_class where oid = 'public.lesson_progress'::regclass),
   'V8. lesson_progress debe tener RLS');
+
+-- ===================================================================== V9. Bitácora de entregas
+begin;
+select pg_temp.as_user('u2');
+select public.lesson_playback_grant(pg_temp.id('L1'), 1);
+select public.lesson_playback_grant(pg_temp.id('L1'), 1);
+select public.lesson_playback_grant(pg_temp.id('L2'), 1);
+reset role;
+select pg_temp.as_user('in1');
+select public.lesson_playback_grant(pg_temp.id('L1'), 1);
+reset role;
+select pg_temp.as_user('u1');
+select public.lesson_playback_grant(pg_temp.id('L1'), 1);
+reset role;
+-- Solo las entregas concedidas dejan fila, y el modo queda anotado
+select pg_temp.expect(
+  (select count(*) from public.lesson_playback_log where user_id = pg_temp.id('u2') and lesson_id = pg_temp.id('L1')
+     and mode = 'bunny') = 2
+  and (select count(*) from public.lesson_playback_log where user_id = pg_temp.id('u2') and lesson_id = pg_temp.id('L2')
+     and mode = 'youtube') = 1
+  and (select count(*) from public.lesson_playback_log where user_id = pg_temp.id('u1')) = 0,
+  'V9. La bitácora debe anotar cada entrega concedida con su modo, y nada de lo negado');
+set local role service_role;
+select pg_temp.expect(
+  public.lesson_playback_count(pg_temp.id('u2'), pg_temp.id('L1')) = 2
+  and public.lesson_playback_count(pg_temp.id('u2'), pg_temp.id('L2')) = 1
+  and public.lesson_playback_count(pg_temp.id('in1'), pg_temp.id('L1')) = 0
+  and public.lesson_playback_count(pg_temp.id('u1'), pg_temp.id('L1')) = 0,
+  'V9. lesson_playback_count debe contar las entregas de alumnos y no las del equipo');
+-- Nadie ni nada la modifica. Ni siquiera el dueño de la base
+reset role;
+select pg_temp.expect(
+  pg_temp.state('update public.lesson_playback_log set staff = true') = '42501'
+  and pg_temp.state('delete from public.lesson_playback_log') = '42501'
+  and pg_temp.state('truncate public.lesson_playback_log') = '42501',
+  'V9. La bitácora de entregas permitió modificar o borrar filas');
+-- Lectura. El alumno no ve nada, el admin sí
+select pg_temp.as_user('u2');
+select pg_temp.expect((select count(*) from public.lesson_playback_log) = 0,
+  'V9. Un alumno pudo leer la bitácora de entregas');
+select pg_temp.expect(pg_temp.state('insert into public.lesson_playback_log (user_id, lesson_id, part, mode)
+  values (gen_random_uuid(), gen_random_uuid(), 1, ''bunny'')') = '42501',
+  'V9. Un alumno pudo escribir en la bitácora de entregas');
+reset role;
+select pg_temp.as_user('adm');
+select pg_temp.expect((select count(*) from public.lesson_playback_log) >= 4,
+  'V9. El admin debía poder leer la bitácora de entregas');
+rollback;
+begin;
+select pg_temp.as_anon();
+select pg_temp.expect(pg_temp.state('select count(*) from public.lesson_playback_log') = '42501',
+  'V9. Sin sesión se pudo leer la bitácora de entregas');
+rollback;

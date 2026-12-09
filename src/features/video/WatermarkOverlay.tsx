@@ -36,6 +36,8 @@ export function WatermarkOverlay({
       data-tick={tick}
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 z-10 overflow-hidden select-none"
+      // El orden de apilado va también en línea, para que la vigilancia lo lea sin depender de la hoja de estilos
+      style={{ zIndex: 10 }}
     >
       {watermarkPoints(code || email, tick, points).map((point) => (
         <span

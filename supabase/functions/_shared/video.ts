@@ -47,6 +47,8 @@ export interface VideoDeps {
   authenticate: (authorization: string | null) => Promise<AuthenticatedUser | null>;
   /** Llama a una función de la base con el token de quien pidió, para que auth.uid() sea esa persona */
   rpc: (authorization: string, name: string, args: Json) => Promise<RpcResult>;
+  /** Llama a una función de la base con la llave de servicio. Solo para lo que la sesión no puede escribir */
+  serviceRpc: (name: string, args: Json) => Promise<RpcResult>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -130,7 +132,7 @@ function reply(deps: VideoDeps, request: Request, body: unknown, status: number)
 async function gate(
   request: Request,
   deps: VideoDeps,
-): Promise<{ response: Response } | { authorization: string; body: Json }> {
+): Promise<{ response: Response } | { authorization: string; userId: string; body: Json }> {
   const cors = corsHeaders(deps.env, request.headers.get('origin'));
   if (request.method === 'OPTIONS')
     return { response: new Response(null, { status: 204, headers: cors }) };
@@ -141,7 +143,7 @@ async function gate(
   if (!user || authorization === null) {
     return { response: reply(deps, request, { error: 'unauthorized' }, 401) };
   }
-  return { authorization, body: await readJsonRecord(request) };
+  return { authorization, userId: user.id, body: await readJsonRecord(request) };
 }
 
 const intIn = (value: unknown, min: number, max: number): number | null =>
@@ -342,7 +344,7 @@ export async function handleLessonVideoUpload(
 ): Promise<Response> {
   const opened = await gate(request, deps);
   if ('response' in opened) return opened.response;
-  const { body, authorization } = opened;
+  const { body, authorization, userId } = opened;
   const lessonId = asString(body.lessonId);
   const part = intIn(body.part ?? 1, 1, 20);
   const title = (asString(body.title) ?? '').trim().slice(0, 200);
@@ -385,9 +387,11 @@ export async function handleLessonVideoUpload(
   if (videoId === null || !BUNNY_ID.test(videoId))
     return reply(deps, request, { error: 'provider' }, 502);
 
-  // Guardar el id en lesson_assets con la sesión de quien sube. Si falla se borra el video recién creado,
-  // para no dejar videos huérfanos
-  const saved = await deps.rpc(authorization, 'register_lesson_video', {
+  // Guardar el id en lesson_assets. Lo escribe solo el servidor, con su llave, a nombre de quien sube, y la base
+  // vuelve a comprobar que ese usuario administra la clase. Si falla se borra el video recién creado, para no
+  // dejar videos huérfanos
+  const saved = await deps.serviceRpc('register_lesson_video', {
+    p_user: userId,
     p_lesson: lessonId,
     p_part: part,
     p_video_id: videoId,

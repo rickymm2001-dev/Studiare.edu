@@ -12,10 +12,16 @@
 --   - record_lesson_progress(clase, parte, posición, segundos nuevos, duración). La llama la Edge Function
 --     lesson-progress con el token del alumno. Pide acceso vigente, topa los segundos nuevos con el tiempo
 --     real que pasó desde el aviso anterior y nunca baja lo guardado
---   - register_lesson_video(clase, parte, id de Bunny). La llama la Edge Function lesson-video-upload con el
---     token del instructor, después de comprobar can_manage_lesson y de crear el video en Bunny. Guarda el id
---     en lesson_assets
+--   - register_lesson_video(usuario, clase, parte, id de Bunny). La llama la Edge Function lesson-video-upload
+--     con la llave de servicio, después de comprobar can_manage_lesson con el token del instructor y de crear el
+--     video en Bunny. Vuelve a comprobar el permiso de ese usuario y guarda el id en lesson_assets
 --   - lesson_watch_percent(alumno, clase). Para B2. Porcentaje visto de la clase, de 0 a 100
+--
+--   - lesson_playback_log. Bitácora de entregas concedidas, solo se agrega. La usa B2 como evidencia aunque el
+--     progreso diga cero, y deja rastro también de las clases en modo YouTube
+--   - Un índice único parcial en lesson_assets.bunny_video_id y un disparador que impide a authenticated
+--     escribirlo. Solo lo guarda register_lesson_video, que solo llama el servidor. Así un instructor no puede
+--     apuntar su clase al video de otra materia
 --
 -- Regla de oro. El navegador nunca recibe el id de un video sin acceso vigente. lesson_assets sigue sin
 -- lectura para alumnos. El id sale solo de lesson_playback_grant, y esa función no se concede a anon
@@ -49,13 +55,48 @@ drop policy if exists lesson_progress_select on public.lesson_progress;
 create policy lesson_progress_select on public.lesson_progress for select to authenticated
   using ((user_id = auth.uid() and public.is_active_device()) or public.is_admin());
 
+-- ===================================================================== Bitácora de entregas
+-- Cada vez que lesson_playback_grant concede una clase queda una fila. Solo se agrega. Sin llaves foráneas a
+-- propósito, para que borrar un usuario o una clase no arrastre la evidencia ni choque con el freno de borrado
+create table if not exists public.lesson_playback_log (
+  id bigint generated always as identity primary key,
+  user_id uuid not null,
+  lesson_id uuid not null,
+  part integer not null check (part between 1 and 20),
+  mode text not null check (mode in ('bunny', 'youtube')),
+  -- Quien administra la clase también reproduce, pero no cuenta como evidencia de un alumno
+  staff boolean not null default false,
+  delivered_at timestamptz not null default now()
+);
+create index if not exists lesson_playback_log_user_lesson on public.lesson_playback_log (user_id, lesson_id);
+
+create or replace function public.lesson_playback_log_append_only() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  raise exception 'La bitácora de entregas solo se agrega' using errcode = '42501';
+end;
+$$;
+drop trigger if exists lesson_playback_log_append_only on public.lesson_playback_log;
+create trigger lesson_playback_log_append_only before update or delete on public.lesson_playback_log
+  for each row execute function public.lesson_playback_log_append_only();
+drop trigger if exists lesson_playback_log_no_truncate on public.lesson_playback_log;
+create trigger lesson_playback_log_no_truncate before truncate on public.lesson_playback_log
+  for each statement execute function public.lesson_playback_log_append_only();
+
+alter table public.lesson_playback_log enable row level security;
+revoke all on public.lesson_playback_log from public, anon, authenticated, service_role;
+grant select on public.lesson_playback_log to authenticated;
+drop policy if exists lesson_playback_log_select on public.lesson_playback_log;
+create policy lesson_playback_log_select on public.lesson_playback_log for select to authenticated
+  using (public.is_admin());
+
 -- ===================================================================== La puerta del video
 -- Devuelve jsonb. Con ok falso trae solo reason (device, no_access o no_video) y nada del video. no_access
 -- sirve igual para una clase que no existe, para no dejar adivinar ids. Quien administra la clase (instructor
 -- dueño y admin) la ve aunque esté en borrador, y no se le cuenta progreso
 create or replace function public.lesson_playback_grant(p_lesson uuid, p_part integer default 1)
 returns jsonb
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   uid uuid := auth.uid();
   staff boolean;
@@ -93,6 +134,11 @@ begin
     where a.lesson_id = p_lesson and a.kind = 'video'
       and (a.bunny_video_id is not null or a.youtube_id is not null);
 
+  -- Queda anotada la entrega. Es lo que B2 usa de evidencia aunque el progreso diga cero
+  insert into public.lesson_playback_log (user_id, lesson_id, part, mode, staff)
+    values (uid, p_lesson, p_part,
+      case when asset.bunny_video_id is not null then 'bunny' else 'youtube' end, staff);
+
   select u.email into mail from auth.users u where u.id = uid;
   select pr.max_position_seconds into resume from public.lesson_progress pr
     where pr.user_id = uid and pr.lesson_id = p_lesson and pr.part = p_part;
@@ -122,6 +168,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   uid uuid := auth.uid();
   asset_duration integer;
+  lesson_duration integer;
   cur public.lesson_progress%rowtype;
   have_row boolean;
   eff_duration integer;
@@ -155,6 +202,7 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'no_video');
   end if;
 
+  select l.duration_seconds into lesson_duration from public.lessons l where l.id = p_lesson;
   client_duration := least(greatest(coalesce(p_duration, 0), 0), 86400);
 
   select * into cur from public.lesson_progress pr
@@ -162,8 +210,9 @@ begin
     for update;
   have_row := found;
 
-  -- La duración conocida en el servidor manda. Si no la hay, la del reproductor, y solo sube
-  eff_duration := coalesce(nullif(asset_duration, 0),
+  -- La duración que conoce el servidor manda, la de la parte y si falta la de la clase. Si no hay ninguna, la
+  -- del reproductor, que solo sube y solo sirve para topar lo guardado. El porcentaje nunca la usa
+  eff_duration := coalesce(nullif(asset_duration, 0), nullif(lesson_duration, 0),
     greatest(case when have_row then cur.duration_seconds else 0 end, client_duration));
 
   if not have_row then
@@ -171,9 +220,17 @@ begin
     new_watched := least(p_delta, 60);
     if eff_duration > 0 then new_watched := least(new_watched, eff_duration); end if;
     new_position := least(p_position, case when eff_duration > 0 then eff_duration else 86400 end);
+    -- Dos primeros avisos a la vez no chocan. El segundo conserva el máximo de cada cosa
     insert into public.lesson_progress (user_id, lesson_id, part, duration_seconds, max_position_seconds,
       watched_seconds)
-      values (uid, p_lesson, p_part, eff_duration, new_position, new_watched);
+      values (uid, p_lesson, p_part, eff_duration, new_position, new_watched)
+    on conflict (user_id, lesson_id, part) do update set
+      duration_seconds = greatest(public.lesson_progress.duration_seconds, excluded.duration_seconds),
+      max_position_seconds = greatest(public.lesson_progress.max_position_seconds, excluded.max_position_seconds),
+      watched_seconds = greatest(public.lesson_progress.watched_seconds, excluded.watched_seconds),
+      updated_at = now()
+    returning watched_seconds, max_position_seconds, duration_seconds
+      into new_watched, new_position, eff_duration;
     return jsonb_build_object('ok', true, 'recorded', true, 'watched_seconds', new_watched,
       'max_position_seconds', new_position, 'duration_seconds', eff_duration);
   end if;
@@ -208,39 +265,96 @@ end;
 $$;
 
 -- ===================================================================== Porcentaje visto (para B2)
--- De 0 a 100, con un decimal. Suma lo visto de cada parte con video y lo divide entre la suma de duraciones.
--- Una parte sin duración conocida no cuenta en el divisor. Solo la ejecuta el servidor
+-- De 0 a 100, con un decimal. Nunca divide entre una duración que mandó el navegador. El divisor sale del
+-- servidor, en este orden. Si todas las partes con video tienen duración en lesson_assets, la suma de ellas y
+-- cada parte topada con la suya. Si no, lessons.duration_seconds y todo lo visto topado con ella. Si no hay
+-- ninguna devuelve null, que es desconocido. B2 trata desconocido como no elegible para devolución automática
+-- y lo pasa a revisión humana. Solo la ejecuta el servidor
 create or replace function public.lesson_watch_percent(p_user uuid, p_lesson uuid) returns numeric
 language sql stable security definer set search_path = public, pg_temp as $$
   with parts as (
-    select
-      coalesce(nullif(a.duration_seconds, 0), nullif(pr.duration_seconds, 0), 0) as dur,
-      coalesce(pr.watched_seconds, 0) as watched
+    select coalesce(a.duration_seconds, 0) as dur, coalesce(pr.watched_seconds, 0) as watched
     from public.lesson_assets a
     left join public.lesson_progress pr
       on pr.user_id = p_user and pr.lesson_id = a.lesson_id and pr.part = a.part
     where a.lesson_id = p_lesson and a.kind = 'video' and a.bunny_video_id is not null
+  ),
+  totals as (
+    select count(*) as n,
+      coalesce(bool_and(dur > 0), false) as all_known,
+      coalesce(sum(dur), 0) as sum_dur,
+      coalesce(sum(least(watched, dur)), 0) as sum_watched_capped,
+      coalesce(sum(watched), 0) as sum_watched
+    from parts
+  ),
+  lesson as (
+    select nullif(l.duration_seconds, 0) as dur from public.lessons l where l.id = p_lesson
   )
-  select case when coalesce(sum(dur), 0) = 0 then 0::numeric
-    else least(100::numeric, round(100.0 * sum(case when dur > 0 then least(watched, dur) else 0 end) / sum(dur), 1))
+  select case
+    when t.n = 0 then null
+    when t.all_known then least(100::numeric, round(100.0 * t.sum_watched_capped / t.sum_dur, 1))
+    when (select dur from lesson) is not null
+      then least(100::numeric, round(100.0 * least(t.sum_watched, (select dur from lesson)) / (select dur from lesson), 1))
+    else null
   end
-  from parts
+  from totals t
 $$;
 
+-- ===================================================================== Videos de Bunny. Un id, una clase
+-- Un id de Bunny no puede estar en dos filas. Sin esto, un instructor podría apuntar su clase al video de otra
+-- materia. YouTube no lleva índice único a propósito, porque una clase y su muestra pueden compartir video
+create unique index if not exists lesson_assets_bunny_video_unique
+  on public.lesson_assets (bunny_video_id) where bunny_video_id is not null;
+
+-- bunny_video_id solo lo escribe el servidor (register_lesson_video, de service_role). Aunque la política de
+-- lesson_assets deja a un instructor escribir sus filas, aquí se le cierra esa columna. El admin y el servidor
+-- sí pueden. El disparador no es security definer, así que current_user es quien escribe de verdad
+create or replace function public.lesson_assets_bunny_guard() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  if current_user in ('authenticated', 'anon')
+     and new.bunny_video_id is not null
+     and (tg_op = 'INSERT' or new.bunny_video_id is distinct from old.bunny_video_id)
+     and not public.is_admin() then
+    raise exception 'El id del video de Bunny solo lo guarda el servidor' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists lesson_assets_bunny_guard on public.lesson_assets;
+create trigger lesson_assets_bunny_guard before insert or update on public.lesson_assets
+  for each row execute function public.lesson_assets_bunny_guard();
+
 -- ===================================================================== Subida (guardar el id del video)
--- Solo quien administra la clase. Crea o reemplaza el video de esa parte. Quita la duración vieja, que ya no
--- es de este video, y conserva el id de YouTube de respaldo hasta que alguien lo quite
+-- Solo la llama el servidor con su llave (service_role). La Edge Function lesson-video-upload ya comprobó con el
+-- token del instructor que puede administrar la clase, y aquí se vuelve a comprobar para ese mismo usuario, que
+-- llega como parámetro. can_manage_lesson usa auth.uid() y con la llave de servicio no hay, así que la
+-- comprobación equivalente va escrita aquí, con el rol de user_roles y la materia que da el instructor.
+-- No revisa el segundo factor ni el dispositivo activo de ese usuario, que sí exigió el token de la primera
+-- comprobación. Crea o reemplaza el video de esa parte. Quita la duración vieja, que ya no es de este video, y
+-- conserva el id de YouTube de respaldo hasta que alguien lo quite
+drop function if exists public.register_lesson_video(uuid, integer, text, text);
 create or replace function public.register_lesson_video(
-  p_lesson uuid, p_part integer, p_video_id text, p_title text default ''
+  p_user uuid, p_lesson uuid, p_part integer, p_video_id text, p_title text default ''
 ) returns uuid
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_id uuid;
+  v_role text;
 begin
-  if auth.uid() is null then
-    raise exception 'Se necesita una sesión' using errcode = '42501';
+  if p_user is null or p_lesson is null then
+    raise exception 'Faltan datos' using errcode = '22023';
   end if;
-  if not public.is_active_device() or not public.can_manage_lesson(p_lesson) then
+  select coalesce((select ur.role::text from public.user_roles ur where ur.user_id = p_user), 'student')
+    into v_role;
+  if not (
+    v_role in ('admin', 'owner')
+    or (v_role = 'instructor' and exists (
+      select 1 from public.lessons l
+        join public.blocks b on b.id = l.block_id
+        join public.subjects s on s.id = b.subject_id
+      where l.id = p_lesson and s.instructor_id = p_user))
+  ) then
     raise exception 'No puedes administrar esa clase' using errcode = '42501';
   end if;
   if p_part is null or p_part not between 1 and 20 or p_video_id is null
@@ -259,6 +373,13 @@ begin
 end;
 $$;
 
+-- Cuántas veces se entregó esa clase a ese alumno, sin contar al equipo. Para B2, como evidencia
+create or replace function public.lesson_playback_count(p_user uuid, p_lesson uuid) returns bigint
+language sql stable security definer set search_path = public, pg_temp as $$
+  select count(*) from public.lesson_playback_log
+  where user_id = p_user and lesson_id = p_lesson and not staff
+$$;
+
 -- ===================================================================== Permisos de las funciones
 -- Supabase da execute a todos al crear una función. Aquí se cierra y se abre solo a quien toca
 revoke all on function public.lesson_playback_grant(uuid, integer) from public, anon, authenticated, service_role;
@@ -266,8 +387,10 @@ grant execute on function public.lesson_playback_grant(uuid, integer) to authent
 revoke all on function public.record_lesson_progress(uuid, integer, integer, integer, integer)
   from public, anon, authenticated, service_role;
 grant execute on function public.record_lesson_progress(uuid, integer, integer, integer, integer) to authenticated;
-revoke all on function public.register_lesson_video(uuid, integer, text, text)
+revoke all on function public.register_lesson_video(uuid, uuid, integer, text, text)
   from public, anon, authenticated, service_role;
-grant execute on function public.register_lesson_video(uuid, integer, text, text) to authenticated;
+grant execute on function public.register_lesson_video(uuid, uuid, integer, text, text) to service_role;
+revoke all on function public.lesson_playback_count(uuid, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.lesson_playback_count(uuid, uuid) to service_role;
 revoke all on function public.lesson_watch_percent(uuid, uuid) from public, anon, authenticated, service_role;
 grant execute on function public.lesson_watch_percent(uuid, uuid) to service_role;

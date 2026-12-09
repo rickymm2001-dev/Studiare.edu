@@ -5,6 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { BUNNY_PLAYER_ORIGIN, YOUTUBE_PLAYER_ORIGIN } from '@/config/csp';
+import { readCloudConfig } from '@/data/cloud/client';
 import { functionErrorCode } from '@/data/payments/functionError';
 
 export type PlaybackFailure =
@@ -67,6 +68,7 @@ export async function fetchPlayback(
     const reply = await cloud.functions.invoke<unknown>('lesson-playback', {
       body: { lessonId, part },
     });
+    await rememberToken(cloud);
     if (reply.error) {
       const code = await functionErrorCode(reply.error);
       const known = FAILURES.find((reason) => reason === code);
@@ -90,20 +92,55 @@ export interface ProgressInput {
   /** Segundos nuevos vistos desde el aviso anterior */
   delta: number;
   duration: number;
+  /** El último aviso al cerrar la pestaña. Sale con fetch keepalive, que el navegador termina aunque la página se cierre */
+  keepalive?: boolean;
 }
+
+/**
+ * El token de la sesión, guardado de la última vez que se pidió algo. Al cerrar la pestaña no hay tiempo de
+ * preguntarle a la sesión, así que el aviso final usa este
+ */
+let lastToken: string | null = null;
+
+async function rememberToken(cloud: SupabaseClient): Promise<void> {
+  try {
+    const { data } = await cloud.auth.getSession();
+    lastToken = data.session?.access_token ?? null;
+  } catch {
+    // Sin token guardado, el aviso final se pierde y el siguiente aviso normal lo corrige
+  }
+}
+
+const progressBody = (input: ProgressInput) => ({
+  lessonId: input.lessonId,
+  part: input.part,
+  position: Math.max(0, Math.floor(input.position)),
+  delta: Math.max(0, Math.floor(input.delta)),
+  duration: Math.max(0, Math.floor(input.duration)),
+});
 
 /** Guarda el progreso. Nunca lanza, y un fallo no interrumpe el video. Devuelve si se guardó */
 export async function sendProgress(cloud: SupabaseClient, input: ProgressInput): Promise<boolean> {
   try {
+    if (input.keepalive === true) {
+      const config = readCloudConfig();
+      if (!config || lastToken === null) return false;
+      const reply = await fetch(`${config.url}/functions/v1/lesson-progress`, {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          apikey: config.publicKey,
+          authorization: `Bearer ${lastToken}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(progressBody(input)),
+      });
+      return reply.ok;
+    }
     const reply = await cloud.functions.invoke<unknown>('lesson-progress', {
-      body: {
-        lessonId: input.lessonId,
-        part: input.part,
-        position: Math.max(0, Math.floor(input.position)),
-        delta: Math.max(0, Math.floor(input.delta)),
-        duration: Math.max(0, Math.floor(input.duration)),
-      },
+      body: progressBody(input),
     });
+    void rememberToken(cloud);
     return !reply.error;
   } catch {
     return false;

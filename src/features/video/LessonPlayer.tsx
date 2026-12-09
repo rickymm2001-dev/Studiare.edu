@@ -128,9 +128,10 @@ export function LessonPlayer({
   const durationRef = useRef(0);
 
   const send = useCallback(
-    (result: ProgressReport | null) => {
+    (result: ProgressReport | null, closing = false) => {
       if (result === null || demo) return;
       void reportRef.current({
+        keepalive: closing,
         lessonId,
         part,
         position: result.position,
@@ -147,10 +148,10 @@ export function LessonPlayer({
     if (!frame) return;
     stateRef.current = initialWatchState(playback.resumeSeconds);
     durationRef.current = playback.durationSeconds ?? 0;
-    const flushNow = () => {
+    const flushNow = (closing = false) => {
       const result = flush(stateRef.current);
       stateRef.current = result.state;
-      send(result.report);
+      send(result.report, closing);
     };
     const bridge: PlayerBridge = connectPlayerBridge(frame, (event) => {
       switch (event.type) {
@@ -182,14 +183,20 @@ export function LessonPlayer({
           break;
       }
     });
+    // Al esconder o cerrar la pestaña el último aviso sale con keepalive, para que no se pierda
     const onHidden = () => {
-      if (document.visibilityState === 'hidden') flushNow();
+      if (document.visibilityState === 'hidden') flushNow(true);
+    };
+    const onPageHide = () => {
+      flushNow(true);
     };
     document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', onPageHide);
     return () => {
       document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', onPageHide);
       bridge.destroy();
-      flushNow();
+      flushNow(true);
     };
   }, [playback, send, demo]);
 
@@ -256,7 +263,7 @@ export function LessonPlayer({
                 src={playback.embedUrl}
                 title={text.frameTitle}
                 // Sin permiso de pantalla completa a propósito. La pantalla completa es la del contenedor
-                allow="autoplay; encrypted-media; picture-in-picture"
+                allow="autoplay; encrypted-media"
                 referrerPolicy="strict-origin-when-cross-origin"
                 className="absolute inset-0 h-full w-full border-0"
               />
