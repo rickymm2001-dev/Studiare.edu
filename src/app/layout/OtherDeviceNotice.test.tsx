@@ -109,8 +109,7 @@ describe('aviso de otro dispositivo en el marco de la app', () => {
     );
     expect(await screen.findByRole('alert')).toHaveTextContent(t.cloud.otherDevice.title);
     // La portada carga aparte del aviso, así que se espera igual que el aviso
-    expect(
-      await screen.findByRole('heading', { level: 1, name: t.landing.title }, { timeout: 10_000 }),
-    ).toBeVisible();
+    // Cada audiencia tiene su portada (G1). Aquí basta con que su título haya cargado junto al aviso
+    expect(await screen.findByRole('heading', { level: 1 }, { timeout: 10_000 })).toBeVisible();
   });
 });

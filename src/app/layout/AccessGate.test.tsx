@@ -15,6 +15,7 @@ import { makeFakeCloud, type FakeCloud } from '@/data/testing/fakeCloud';
 import { EMPTY_DETAILS, findAccountByEmail, registerAccount } from '@/data/usecases/account';
 import { PLACEHOLDER_ALIAS } from '@/data/usecases/cloudLink';
 import { acceptedNoticeVersion, currentConsents } from '@/data/usecases/profile';
+import { isEnarmBuild } from '@/config/audience';
 import { consentTexts } from '@/i18n/consents';
 import { t } from '@/i18n/es-MX';
 import { useAccess, type MfaGateState } from '../accessState';
@@ -239,7 +240,10 @@ describe('completa tu registro', () => {
     expect(recheck).not.toHaveBeenCalled();
 
     await typing.type(alias, 'Gugle MD');
-    await typing.selectOptions(screen.getByLabelText(t.account.targetSpecialty), 'geriatrics');
+    // La especialidad que busca solo se pide en la construcción del ENARM. En pregrado el campo no sale (G1)
+    const specialty = screen.queryByLabelText(t.account.targetSpecialty);
+    expect(specialty !== null).toBe(isEnarmBuild());
+    if (specialty) await typing.selectOptions(specialty, 'geriatrics');
     await typing.selectOptions(screen.getByLabelText(t.accounts.signup.heardFrom.label), 'google');
     await typing.click(screen.getByLabelText(consentTexts.purposes.anonymized_improvement[0]));
     await typing.click(screen.getByLabelText(t.accounts.signup.adultAccept(18)));
@@ -253,12 +257,13 @@ describe('completa tu registro', () => {
     expect(recheck).toHaveBeenCalledTimes(1);
     const account = await findAccountByEmail(api, 'gugle@example.com');
     expect(account).toMatchObject({
-      targetSpecialty: 'geriatrics',
+      ...(isEnarmBuild() ? { targetSpecialty: 'geriatrics' } : {}),
       heardFrom: { channel: 'google', influencerCode: null },
     });
     // La especialidad entra como la del registro, sin fecha (H29)
     expect(account?.detailsChangedAt).toBeUndefined();
-    expect(account?.detailsFromSignup).toBe(true);
+    // La marca solo nace cuando el registro trajo la especialidad
+    expect(account?.detailsFromSignup).toBe(isEnarmBuild() ? true : undefined);
     expect(account?.adultConfirmedAt).toBeDefined();
     expect((await api.repos.users.get(created.user.id))?.alias).toBe('Gugle MD');
     // Aquí sí acepta el aviso. Cada finalidad bajo esta versión
