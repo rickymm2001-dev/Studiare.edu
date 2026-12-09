@@ -2,5 +2,21 @@
 // este carril agreguen aquí sus pantallas, con carga diferida, y no toquen router.tsx. Las rutas cuelgan del
 // marco de la app (AppShell). Cada ruta nueva lleva su prueba
 import type { RouteObject } from 'react-router';
+import { contentLaneText } from '@/i18n/lanes/content';
 
-export const contentRoutes: RouteObject[] = [];
+const { paths } = contentLaneText;
+
+export const contentRoutes: RouteObject[] = [
+  // C1. El reproductor con datos de demostración, para verlo en pantalla. No se publica en producción. La página de
+  // clase de verdad es de C2
+  ...(import.meta.env.PROD
+    ? []
+    : [
+        {
+          path: paths.videoDemo,
+          lazy: async () => ({
+            Component: (await import('@/features/video/VideoDemoScreen')).VideoDemoScreen,
+          }),
+        } satisfies RouteObject,
+      ]),
+];

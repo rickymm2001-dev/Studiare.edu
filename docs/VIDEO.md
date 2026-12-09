@@ -1,0 +1,99 @@
+# Video de las clases con Bunny Stream (C1)
+
+Este documento explica cómo está armado el video, qué configura Ricardo y qué se comprueba el primer día con la cuenta real de Bunny. Todo se construyó contra la documentación de Bunny consultada el 9 de diciembre de 2026, con un Bunny falso en las pruebas. Nada de lo que depende de la cuenta real está verificado todavía. Cada punto sin verificar queda marcado así en este texto.
+
+## 1. Cómo funciona
+
+- El alumno abre una clase. La app llama a la función lesson-playback con el id de la clase y la parte, y manda el token de su sesión
+- lesson-playback comprueba el token con Supabase Auth y llama a la función de la base lesson_playback_grant con ese mismo token, no con una llave de servicio. Así auth.uid() de la base es la persona verificada
+- lesson_playback_grant revisa tres cosas en orden. Que el dispositivo sea el activo (is_active_device), que la persona tenga acceso vigente (has_access) o administre esa clase (can_manage_lesson), y que la clase tenga video en esa parte
+- Solo si las tres pasan, la base devuelve el id del video de Bunny, el correo y un código opaco para la marca de agua. La función arma entonces la dirección del reproductor con token y vencimiento de 5 minutos. Esa dirección es lo único que llega al navegador
+- Sin acceso, sin dispositivo activo o sin sesión, la respuesta trae solo la razón (no_access, device, no_video o unauthorized). No lleva el id del video ni ninguna dirección. Una clase que no existe contesta igual que una sin acceso, para que nadie adivine ids
+- Las clases de muestra gratis (is_free_sample) siguen la misma regla de has_access, así que piden sesión
+- Quien administra la clase (instructor dueño y admin) la ve aunque esté en borrador. Su paso no cuenta como progreso
+- Si la clase solo tiene youtube_id (plan de respaldo del plan de pregrado, sección 4.1), la función devuelve modo youtube con la bandera fallback, detrás del mismo candado. La dirección es de youtube-nocookie.com. En ese modo no hay avisos del reproductor, así que no se guarda progreso
+
+### Por qué una función de la base y no has_access directo
+
+has_access solo está concedida a service_role. Se eligió una función nueva con security definer que usa auth.uid(), concedida solo a authenticated, y no llamar has_access con la llave de servicio y un id que manda la función. Razón. La Edge Function nunca necesita la llave de servicio ni puede equivocarse de usuario, y la revisión del dispositivo activo sale gratis porque viaja el token de la sesión. has_access sigue siendo la única regla de acceso, esta función la llama por dentro.
+
+## 2. Las funciones y quién las llama
+
+- lesson-playback. La llama el reproductor (LessonPlayer). Con verify_jwt activo
+- lesson-progress. La llama el reproductor cada 15 segundos de video visto y al pausar. Con verify_jwt activo
+- lesson-video-upload. La llamará el panel del instructor (D1). Pregunta can_manage_lesson con el token del instructor, y solo entonces crea el video en Bunny, guarda su id con register_lesson_video y devuelve la firma de la subida. Con verify_jwt activo
+- Las tres leen los secretos de abajo y nada más, y las tres contestan sin caché y con CORS limitado al origen de la app
+
+Funciones de la base, todas con el token del usuario y ninguna concedida a anon. lesson_playback_grant, record_lesson_progress y register_lesson_video a authenticated. lesson_watch_percent solo a service_role, para la regla de devoluciones de B2.
+
+## 3. Secretos de las Edge Functions
+
+Los pone Ricardo en el panel de Supabase como secretos de las Edge Functions. Nunca van al repo, a un archivo .env del repo ni al chat.
+
+- STUDIARE_BUNNY_LIBRARY_ID. Número de la biblioteca de Bunny Stream
+- STUDIARE_BUNNY_API_KEY. Llave de la API de esa biblioteca. Crea videos y firma las subidas. No sale del servidor
+- STUDIARE_BUNNY_TOKEN_KEY. La llave de Token authentication de la página Security de la biblioteca. La documentación avisa que su campo dice API key pero no es la llave de la API. Firma las direcciones del reproductor
+
+En el navegador, una sola variable pública y opcional del build.
+
+- VITE_BUNNY_CDN_HOST. El nombre de CDN de la biblioteca, con forma vz-algo.b-cdn.net. Solo abre las miniaturas en la política de seguridad. Si no se pone, no se abren
+
+Cuando falta cualquiera de los tres secretos, lesson-playback contesta not_configured (503) en las clases de Bunny, y lesson-video-upload también. Las clases con YouTube no dependen de Bunny.
+
+## 4. Política de seguridad (CSP)
+
+Con video prendido (vite.config.ts lo prende siempre en el build), la política abre solo esto y nada más.
+
+- frame-src. player.mediadelivery.net (reproductor de Bunny) y www.youtube-nocookie.com (respaldo)
+- connect-src. video.bunnycdn.com, para la subida directa del instructor
+- img-src. Solo el nombre de CDN que valida bunnyThumbnailOriginOf, y solo si se configuró VITE_BUNNY_CDN_HOST
+- script-src no cambia. El puente con el reproductor está escrito en la app y no carga el script de Player.js de Bunny
+
+Aviso para C2. Las miniaturas de Bunny se piden con el id del video. No se usan en la tienda ni en vitrina, porque eso entregaría el id sin acceso. Solo se pueden usar después de que lesson-playback concedió la clase.
+
+## 5. Marca de agua y pantalla completa
+
+- Cuatro puntos con el correo y el código opaco del alumno, que cambian de lugar cada 6 segundos y saltan a otro cuadrante cada vez. Pequeños y de baja opacidad para no tapar el video
+- El código opaco son los primeros 8 caracteres hexadecimales de SHA-256 de la cadena studiare-wm-v1 seguida del id de la cuenta. Con él se identifica de quién es una filtración recalculándolo para las cuentas candidatas
+- Vive en el mismo contenedor del marco. La pantalla completa es de ese contenedor, y el marco no recibe permiso de pantalla completa. Si el navegador no deja agrandar un elemento (iPhone), el contenedor se pone fijo sobre toda la ventana con estilos, y Esc sale
+- Vigilancia. Cada 2 segundos y al cambiar el contenedor se revisa que la capa exista, tenga al menos tres puntos y esté a la vista. Si alguien la borra o la esconde, el marco se desmonta y aparece un aviso con botón para volver a cargar. No es infalible, solo sube el costo de quitarla
+
+## 6. Progreso
+
+- El reproductor escucha los eventos de Player.js (timeupdate, pause, ended, seeked) y cuenta solo reproducción continua. Un salto en la barra no suma
+- Manda segundos nuevos y la posición más lejana. La base los topa con el tiempo real transcurrido (2.5 segundos de video por segundo real, más 5), no deja avisos con menos de 3 segundos de diferencia y nunca baja nada
+- La duración manda la de lesson_assets.duration_seconds si existe. Si no, la que cuenta el reproductor, y solo sube. Para que la regla del 10 por ciento de B2 sea confiable, D1 debe guardar la duración real de cada parte después de subirla
+- lesson_watch_percent(alumno, clase) da el porcentaje de 0 a 100. No cuenta las partes sin duración conocida en el divisor ni las clases de respaldo con YouTube
+
+## 7. Lista de comprobación del día 1 con la cuenta real
+
+Se hace el 10 de diciembre en cuanto exista la cuenta. Cada punto dice qué se comprueba y qué se hace si falla.
+
+1. Crear la biblioteca y copiar los tres valores a los secretos de las Edge Functions
+2. Firma en el reproductor incrustado con el plan básico. Activar Embed view token authentication en Security. Abrir una dirección armada por lesson-playback y comprobar que carga, y que la misma dirección con el token alterado o vencida da 403. Si el plan básico no acepta firma, queda abierto el plan de respaldo. Se vigila con el origen permitido de la biblioteca (Allowed domains) y se dice así a Ricardo
+3. Host del reproductor. La documentación vigente da player.mediadelivery.net. Si el reproductor real usa otro host, hay que cambiar BUNNY_EMBED_HOST en video.ts y la política de seguridad
+4. Vencimiento. Comprobar que una dirección que vence a mitad de una clase no corta la reproducción en curso, y que recargar después del vencimiento pide una nueva
+5. Player.js. Comprobar con la clase de prueba que el marco manda ready, play, pause, ended y timeupdate con segundos y duración, y que setCurrentTime funciona para reanudar. Si no los manda en el plan básico, no habrá progreso y B2 no puede usar la regla del 10 por ciento
+6. Subida directa. Desde un navegador real, con el panel de D1 o una página de prueba, crear el video con lesson-video-upload y subirlo con TUS al endpoint video.bunnycdn.com. Comprobar que el navegador puede llamar a ese origen (CORS), que Bunny devuelve la ubicación de la subida y el avance por partes, que reanuda tras cortar la red, y que el video aparece en la biblioteca y se codifica
+7. Crear el video antes de subir. register_lesson_video guarda el id al crear el objeto. Comprobar que mientras Bunny codifica el reproductor muestra su propio estado y no un error nuestro
+8. Duración. Comprobar si la API de Bunny devuelve la duración del video al terminar la codificación, para que D1 la guarde en lesson_assets
+9. Pantalla completa en iPhone real y en Android. Comprobar el modo con estilos y que la marca sigue visible
+10. Miniaturas. Anotar el nombre de CDN de la biblioteca y ponerlo en VITE_BUNNY_CDN_HOST si se van a usar después del acceso
+11. Origen del reproductor sin referrer. Si se restringen dominios en la biblioteca, comprobar que el marco carga con la política de referrer strict-origin-when-cross-origin que usa la app
+12. Prueba de las tres respuestas con sesiones reales. Con acceso devuelve la dirección, sin acceso devuelve solo no_access y sin sesión devuelve 401
+
+## 8. Lo que no está verificado contra Bunny real
+
+- Que el plan básico acepte la firma del reproductor incrustado (punto 2)
+- La fórmula del token. La documentación principal dice SHA-256 simple de la llave de token, el id del video y el vencimiento sin separadores, y la página del SDK móvil habla de HMAC. Se implementó la primera
+- El host del reproductor y que los parámetros autoplay, preload y playsinline sean aceptados junto con la firma
+- Que Player.js llegue con ese formato y que Bunny acepte los mensajes que manda la app. El puente propio sigue la especificación de Player.js y la documentación de Bunny, sin cargar su script
+- CORS del endpoint de subida TUS desde el navegador, y el encabezado de ubicación de la creación. El cliente TUS es propio y mínimo. Si falla, la alternativa es la librería tus-js-client, con el mismo contrato de lesson-video-upload
+- El vencimiento de 5 minutos frente a una reproducción larga
+- Que los hosts de la política de seguridad sean todos los que usa el reproductor real. Si la consola del navegador reporta algo bloqueado, se suma ese origen con su prueba
+
+## 9. Para los bloques que siguen
+
+- C2, página de clase. Usar LessonPlayer con el id de la clase y, si hay varias partes, el estado de la parte. No pedir el id del video ni armar direcciones. El componente se encarga de cargar, sin acceso, error y la marca
+- D1, panel del instructor. Usar requestVideoUpload y uploadVideoDirect de src/data/video/videoUpload.ts. Después de que la subida termine y Bunny codifique, guardar lesson_assets.duration_seconds. Las funciones de despliegue deben incluir las tres funciones nuevas con verify_jwt activo
+- B2, devoluciones. Usar lesson_watch_percent con service_role

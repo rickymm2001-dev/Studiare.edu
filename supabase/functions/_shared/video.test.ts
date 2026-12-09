@@ -369,7 +369,7 @@ describe('lesson-video-upload', () => {
     expect(h.fetchCalls).toHaveLength(1);
     expect(h.fetchCalls[0]?.url).toBe(`${BUNNY_API_HOST}/library/${LIBRARY}/videos`);
     expect((h.fetchCalls[0]?.init?.headers as Record<string, string>).AccessKey).toBe(API_KEY);
-    expect(JSON.parse(String(h.fetchCalls[0]?.init?.body))).toEqual({ title: 'Mediastino' });
+    expect(JSON.parse(h.fetchCalls[0]?.init?.body as string)).toEqual({ title: 'Mediastino' });
     // Primero se pregunta quién puede y después se guarda, los dos con el token del instructor
     expect(h.rpcCalls.map((call) => call.name)).toEqual([
       'can_manage_lesson',
