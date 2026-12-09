@@ -15,7 +15,9 @@ export const DEFAULT_AUDIENCE: Audience = 'pregrado';
  * Lee VITE_AUDIENCE. Sin la variable, o con un valor que no es de la lista, la audiencia es pregrado.
  * Un error de dedo nunca enciende el ENARM por accidente
  */
-export function readAudience(env: Record<string, unknown> = import.meta.env): Audience {
+export function readAudience(
+  env: Record<string, unknown> = (import.meta as { env?: Record<string, unknown> }).env ?? {},
+): Audience {
   const raw = typeof env.VITE_AUDIENCE === 'string' ? env.VITE_AUDIENCE.trim().toLowerCase() : '';
   return (AUDIENCES as readonly string[]).includes(raw) ? (raw as Audience) : DEFAULT_AUDIENCE;
 }
