@@ -10,11 +10,12 @@
 // Supabase la cuenta vive solo en este navegador (D-060).
 import { ArrowRight, Check, ChevronLeft, Info, Lock, MailCheck, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { useCloud } from '@/app/cloudState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { usePreferences } from '@/app/preferences';
 import { screenPath } from '@/app/screens';
+import { isEnarmBuild } from '@/config/audience';
 import { ENARM_EXAM, examDateFor } from '@/config/exam';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { trackSignupCompleted } from '@/data/analytics/control';
@@ -35,6 +36,7 @@ import {
 import { daysBetween, studyDayOf } from '@/engines/studyDay';
 import { markTourPending } from '@/features/tour/steps';
 import { t } from '@/i18n/es-MX';
+import { accessLaneText } from '@/i18n/lanes/access';
 import { legalText } from '@/i18n/legal';
 import { celebrate } from '@/ui/celebrate';
 import { cn } from '@/ui/cn';
@@ -121,7 +123,17 @@ function useRegistrationClosed(): boolean | null {
   return closed;
 }
 
+/**
+ * En pregrado la bienvenida del ENARM no se usa (G1, D-152). Registro y entrada son las pantallas del carril
+ * de acceso, con correo y contraseña, y esta ruta lleva a ellas para que ningún enlace viejo se rompa. La
+ * del ENARM se conserva abajo y vuelve con VITE_AUDIENCE=enarm
+ */
 export function OnboardingScreen() {
+  if (!isEnarmBuild()) return <Navigate to={accessLaneText.paths.signUp} replace />;
+  return <EnarmOnboardingScreen />;
+}
+
+function EnarmOnboardingScreen() {
   const api = useDataApi();
   const navigate = useNavigate();
   const signIn = usePreferences((state) => state.signIn);
