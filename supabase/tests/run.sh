@@ -66,6 +66,9 @@ psql_run -f "$here/course_catalog_access_test.sql"
 psql_run -f "$here/course_catalog_hardening_test.sql"
 # C1. Video. La puerta de reproducción, el progreso y la subida, por rol. Usa usuarios y catálogo propios (prefijo c1)
 psql_run -f "$here/lesson_video_progress_test.sql"
+# B1. Pago único. Abrir la orden, liquidarla, el reembolso y la disputa, y los permisos de cada función, por rol. Usa
+# usuarios y catálogo propios (prefijo b1)
+psql_run -f "$here/course_checkout_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

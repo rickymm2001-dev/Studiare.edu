@@ -2514,3 +2514,45 @@ describe('precios', () => {
     expect(PASS_PRICES_MXN).toEqual(APP_PASS_PRICES_MXN);
   });
 });
+
+describe('desvío de los avisos de cursos (B1)', () => {
+  const courseSession = event('checkout.session.completed', {
+    id: 'cs_test_c1',
+    payment_status: 'paid',
+    payment_intent: 'pi_c1',
+    amount_total: 12000,
+    currency: 'mxn',
+    metadata: { mode: 'course', order_id: '33333333-3333-4333-8333-333333333333' },
+  });
+
+  it('un aviso de curso lo atiende courseRpc y no toca el camino de suscripciones', async () => {
+    const { deps, record } = webhookDeps();
+    const calls: string[] = [];
+    deps.courseRpc = (name) => {
+      calls.push(name);
+      return Promise.resolve({ ok: true, data: { status: 'paid' } });
+    };
+    const response = await send(courseSession, deps);
+    expect(response.status).toBe(200);
+    expect(calls).toEqual(['settle_course_order']);
+    expect(record.states).toHaveLength(0);
+    expect(record.charges).toHaveLength(0);
+  });
+
+  it('una falla de la base de un aviso de curso contesta 500 para que Stripe reintente', async () => {
+    const { deps } = webhookDeps();
+    deps.courseRpc = () => Promise.resolve({ ok: false, status: 500, code: 'XX000' });
+    expect((await send(courseSession, deps)).status).toBe(500);
+  });
+
+  it('sin courseRpc, o con un aviso que no es de curso, el camino de siempre no cambia', async () => {
+    const { deps } = webhookDeps();
+    const calls: string[] = [];
+    deps.courseRpc = (name) => {
+      calls.push(name);
+      return Promise.resolve({ ok: true, data: null });
+    };
+    await send(event('customer.created', { id: 'cus_9' }), deps);
+    expect(calls).toHaveLength(0);
+  });
+});
