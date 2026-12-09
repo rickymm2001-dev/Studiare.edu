@@ -78,6 +78,9 @@ test('después de la primera carga abre sin conexión', async ({ page, context }
   await expect
     .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
     .toBe(true);
+  // La portada trae fotos webp que no van en la lista del service worker. Si alguna sigue bajando cuando se
+  // corta la red, el navegador la reporta como error y la prueba falla sin que la app tenga la culpa
+  await page.waitForLoadState('networkidle');
 
   await context.setOffline(true);
   await page.goto(SCREENS.review.path);
