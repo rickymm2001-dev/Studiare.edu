@@ -28,7 +28,7 @@ test('desde la portada se lee el aviso y los términos sin sesión, y dicen que 
 
   await page.getByRole('link', { name: legalText.links.terms }).click();
   await expect(page.getByRole('heading', { level: 1, name: t.screens.terms.title })).toBeVisible();
-  await expect(page.getByText('No hay chat libre')).toBeVisible();
+  await expect(page.getByText('Toda compra da 12 meses de acceso')).toBeVisible();
   await expect(page.getByRole('main')).not.toContainText(/[[\]{}]|\bpendiente/i);
   await expectNoSeriousA11yViolations(page);
 });

@@ -1,9 +1,12 @@
-// Quién es el responsable que firman el aviso de privacidad y los términos (Fase G, G2, y B16 del plan
-// del cambio). La razón social, el domicilio y los correos son públicos por diseño, porque la ley obliga
-// a decirlos. Se fijan al publicar la página con VITE_LEGAL_NAME (Plexus Medica S. de R.L. de C.V.,
-// respuestas 24 y 42), VITE_LEGAL_ADDRESS, VITE_PRIVACY_EMAIL y VITE_SUPPORT_EMAIL. Sin ellos la app no
+// Quién es el responsable que firman el aviso de privacidad y los términos. Desde G2 (plan de pregrado,
+// 4.9) el responsable es una persona física y no una empresa, y lo mismo vale para la política de
+// devoluciones y el acuerdo de promotores. Su nombre, su domicilio y los correos son públicos por diseño,
+// porque la ley obliga a decirlos. Se fijan al publicar la página con VITE_LEGAL_NAME (el nombre completo
+// de esa persona), VITE_LEGAL_ADDRESS, VITE_PRIVACY_EMAIL y VITE_SUPPORT_EMAIL. Sin ellos la app no
 // inventa nada. El alumno lee un texto neutro en su lugar y el abogado ve la marca de lo que falta
-// (src/features/legal/fillLegal.ts).
+// (src/features/legal/fillLegal.ts). Los datos que G2 todavía no tiene, como el régimen fiscal, el
+// WhatsApp de soporte o el dominio, no tienen variable aquí. Quedan como marcas pendientes en
+// src/i18n/legalDocs.ts y se cablean cuando existan.
 import { parsePublicEmail, readSupportEmail } from './support.ts';
 
 /**
@@ -17,7 +20,11 @@ import { parsePublicEmail, readSupportEmail } from './support.ts';
  * primer borrador lo vuelva a aceptar sin saltar de día. Después viene 2026-10-21, el de B15, que suma el
  * permiso Medición de uso, a PostHog, a Sentry y a los recordatorios por correo, y 2026-10-22, el de B17, que
  * nombra a Cloudflare, a GitHub como quien aloja la página y al componente de Stripe de Apple Pay y Google Pay, y
- * 2026-10-22b, el de B18, segunda versión del mismo día, que suma la encuesta de los primeros días
+ * 2026-10-22b, el de B18, segunda versión del mismo día, que suma la encuesta de los primeros días.
+ * G2 reescribió el aviso para pregrado y para una persona física con fecha del 8 de diciembre de 2026, y
+ * dejó este valor como está, porque el plan pide que este archivo solo cambie en comentarios. Subirlo a
+ * 2026-12-08 (queda después de todas las anteriores) es el cambio de una línea que hace que cada alumno
+ * acepte el texto nuevo. Falta que Ricardo lo decida (docs/legal/CAMBIOS-G2.md)
  */
 export const PRIVACY_NOTICE_VERSION = '2026-10-22b';
 

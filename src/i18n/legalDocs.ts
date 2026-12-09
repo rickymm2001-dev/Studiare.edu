@@ -1,12 +1,24 @@
-// Aviso de privacidad y términos y condiciones (Fase G, G2, y B16 del plan del cambio). Son un BORRADOR
-// escrito para que lo revise el abogado de Ricardo antes de abrir a alumnos de pago (respuesta 44). La
-// app los muestra como páginas y docs/legal los exporta con este mismo texto, para que el abogado
-// revise exactamente lo que ve el alumno. Los datos del responsable salen de src/config/legal.ts y
-// entran por las marcas {nombre}, {domicilio}, {contactoPrivacidad} y {contactoSoporte}. Lo que decide
-// el abogado entra por {reembolsos} y {jurisdiccion}. Lo que falta nunca se le muestra al alumno como
-// marca (src/features/legal/fillLegal.ts). Trato de tú, frases cortas y sin promesas que el producto no
-// cumpla. Lo que todavía no está activo lo dice. Si cambia lo que se hace con los datos, cambia este
-// texto y sube la versión. La lista de cambios de B16 está en docs/legal/CAMBIOS-B16.md.
+// Aviso de privacidad, términos y condiciones, política de devoluciones y acuerdo de promotores de Studiare
+// pregrado (bloque G2 del plan de pregrado, 4.9). Son un BORRADOR escrito para que lo revise un abogado
+// antes de cobrar a alumnos reales. La app muestra el aviso, los términos y la política de devoluciones como
+// páginas, y docs/legal exporta los cuatro documentos con este mismo texto, para que el abogado revise
+// exactamente lo que ve el alumno. El acuerdo de promotores no se muestra en la app. Lo firma cada
+// promotor por separado.
+//
+// El responsable es una persona física. Su nombre y su domicilio no se escriben aquí. Salen de
+// VITE_LEGAL_NAME y VITE_LEGAL_ADDRESS (src/config/legal.ts) y entran por las marcas {nombre},
+// {domicilio}, {contactoPrivacidad} y {contactoSoporte}. Lo que decide el abogado, el contador o Ricardo
+// entra por marcas como {reembolsos}, {jurisdiccion}, {migrados}, {baseComision} o {retenciones}, que las
+// lista src/features/legal/fillLegal.ts. Lo que falta nunca se le muestra al alumno como marca. Ahí lee un
+// texto neutro, o la línea no se muestra.
+//
+// Ninguna cifra de precio va en estos textos. El precio vigente se muestra en la tienda antes de pagar y
+// vive en product_prices. Los plazos y los porcentajes de las reglas sí van, porque son reglas y no precios
+// (12 meses de acceso, 7 días, 10 % visto, 18 años, comisiones de 20 y 10 %). Trato de tú, frases cortas y
+// sin promesas que el producto no cumpla. Si cambia lo que se hace con los datos, cambia este texto y sube
+// la versión. La lista de cambios de G2 está en docs/legal/CAMBIOS-G2.md y las preguntas para el abogado y
+// el contador en docs/legal/PREGUNTAS-ABOGADO-Y-CONTADOR.md. Los textos de la audiencia ENARM, de antes de
+// G2, están archivados en legalDocs.enarm.ts.
 //
 // Vive aparte de src/i18n/legal.ts para que el texto completo solo cargue con la página legal, que el
 // router abre en diferido, y no pese en el JavaScript inicial (presupuesto de 300 KB, B11).
@@ -33,16 +45,17 @@ export interface LegalDoc {
 const privacy: LegalDoc = {
   title: 'Aviso de privacidad',
   version: PRIVACY_NOTICE_VERSION,
-  updated: '22 de octubre de 2026',
+  updated: '8 de diciembre de 2026',
   intro: [
     'En Studiare cuidamos tus datos. Este aviso explica quién los trata, cuáles son, para qué los usamos, con quién se comparten y cómo ejerces tus derechos. Si algo no queda claro, escríbenos.',
+    'Studiare vende cursos en línea de ciencias básicas para estudiantes de medicina de pregrado y te da herramientas para estudiarlos.',
   ],
   sections: [
     {
       id: 'responsable',
       title: 'Quién es el responsable',
       paragraphs: [
-        'El responsable de tus datos personales es {nombre}.',
+        'El responsable de tus datos personales es {nombre}. Es una persona física.',
         'Su domicilio es {domicilio}.',
         'Para cualquier duda sobre este aviso o sobre tus datos, escribe {contactoPrivacidad}.',
       ],
@@ -50,28 +63,33 @@ const privacy: LegalDoc = {
     {
       id: 'datos',
       title: 'Qué datos tratamos',
-      bullets: [
-        'Cuenta. Tu alias, tu correo, y de forma opcional tu año de nacimiento, sexo, estado, situación, intento del examen y especialidad que buscas.',
-        'Edad mínima. Al crear tu cuenta confirmas que tienes 18 años o más. Guardamos solo la fecha y la hora en que lo confirmaste, no tu fecha de nacimiento. Esa fecha ya no cambia y se borra al eliminar tu cuenta.',
-        'Entrar con Google. Es opcional. Si lo eliges, Google nos comparte el correo, el nombre y la foto de tu cuenta de Google. Usamos solo tu correo, para tu cuenta. Tu nombre y tu foto de Google quedan guardados en el registro de acceso de Supabase, pero Studiare no los usa ni los muestra. Tu alias y tu foto en Studiare son los que tú eliges. Nunca recibimos tu contraseña de Google.',
-        'Cómo nos conociste. Es opcional. Si contestas, guardamos el canal que elegiste, como Instagram, un amigo o tu universidad, el código de influencer si escribiste uno y la fecha. Solo lo usamos para medir, en conteos totales, por dónde llega la gente a Studiare. En la app el equipo solo ve esos conteos, nunca tu respuesta junto a tu cuenta. No la usamos para mandarte publicidad, no va a herramientas de analítica y se borra al eliminar tu cuenta.',
-        'Encuesta de los primeros días. Es opcional. Si decides contestarla, guardamos tus respuestas y tu comentario con un código, los días que pasaron desde que creaste tu cuenta y la versión de la encuesta, sin tu nombre ni tu correo. Solo la ven el dueño y los administradores de Studiare. No va a herramientas de analítica ni a la inteligencia artificial. La puedes borrar en Configuración, sección Privacidad, y se borra sola al eliminar tu cuenta.',
-        'Invitación. Mientras el registro sea solo con invitación, guardamos el correo invitado, quién del equipo lo invitó y la fecha. Sirve para dejarte crear tu cuenta y se borra al eliminarla.',
-        'Foto de perfil. Es opcional. Si subes una, la guardamos en Supabase Storage, en un espacio privado de tu cuenta. La ves tú y, mientras compartan un grupo activo de Party, los miembros de ese grupo. Si eliges tus iniciales la quitamos de la nube, y se borra al eliminar tu cuenta.',
-        'Estudio. Tus respuestas a preguntas y tarjetas, los tiempos, la confianza que marcas, los motivos de tus errores, tus mazos y apuntes, tus metas, tus ajustes y los reportes de error que mandas sobre una pregunta.',
-        'Lecturas del banco. Qué preguntas del banco abres cada día de estudio, con el plan que tenías y para qué las abriste, como práctica, examen o duelo. Con ellas el servidor cuenta el tope diario del plan Gratis y frena las descargas masivas del banco. Si un día lees mucho más de lo normal, si en una semana abres buena parte del banco o si llegas al freno de descargas, el equipo ve un aviso con tu alias y la cifra. También guardamos qué mazos del catálogo descargas, con su versión, su tamaño y la fecha, para el mismo fin.',
-        'Uso de la IA. Cuántas veces usas cada función de IA al día y cuánto cuesta, sin el texto que mandas ni la respuesta, para los límites diarios y el presupuesto de la plataforma.',
-        'Puntaje oficial. Solo si tú decides capturarlo en Progreso, con tu permiso Mejora con tus datos sin nombre, que das o retiras en Configuración, sección Privacidad.',
-        'Pagos. El identificador y el estado de tus pagos, de tu plan o pase y de tu prueba gratis, la pasarela que usaste y el código de descuento si escribiste uno. Para dar una sola prueba gratis por persona, la ligamos a tu correo. Si pides el reembolso de un pago hecho en OXXO, también la cuenta bancaria a la que te lo transferimos. Nunca vemos ni guardamos los datos de tu tarjeta, que viven en la pasarela de pagos.',
-        'Prueba gratis usada. Si empiezas una prueba gratis, guardamos una huella de tu correo, que es un hash SHA-256 de tu correo escrito de forma normalizada, junto con la pasarela, el identificador de esa suscripción en la pasarela y la fecha en que empezó. La huella no guarda tu correo y solo sirve para comparar, es decir, para saber si el mismo correo ya usó su prueba gratis. Al eliminar tu cuenta se conserva, ya sin ligarla a tu cuenta, para que nadie repita la prueba con el mismo correo.',
-        'Factura. Solo si pides una factura (CFDI), tu RFC, tu nombre o razón social, tu régimen fiscal, el código postal de tu domicilio fiscal, el uso del CFDI y el correo donde quieres recibirla. Los usamos solo para emitir esa factura y los ve solo el equipo que la emite.',
-        'Referidos. Tu código de invitación y, si entraste con el de un compañero, quién te invitó y si ya hiciste tu primer cobro, para darle su mes gratis. Quien te invitó solo ve cuántos de sus referidos ya se concretaron y cuántos todavía no, nunca tu nombre ni tu correo.',
-        'Medición de uso. Solo si prendes ese permiso. Los eventos de cómo usas la app, como terminar un repaso o un examen, ver el candado de una función de tu plan o abrir la página de pago, con un identificador seudónimo que da el servidor y que no se deriva de tu cuenta, y con datos de listas cerradas o en rangos, como cuántas tarjetas repasaste en grupos de 1 a 9, de 10 a 49 y así. Nunca tu nombre, tu correo, tus textos, tus respuestas, tus puntajes ni la especialidad que buscas. Si pagas, el servidor manda además con ese mismo identificador cuándo empezó o terminó tu prueba, cuándo se te cobró, cuándo cambiaste o cancelaste tu plan y si hubo un reembolso, sin montos ni datos de pago. No usa cookies ni guarda nada tuyo en tu navegador.',
-        'Recordatorios de repaso por correo. Solo si los prendes en Ajustes del repaso. La hora y los días que elegiste, tu zona horaria, si los quieres solo cuando tengas tarjetas por repasar y, para decirte cuántas tarjetas te tocan, una foto de conteos con las fechas de tus próximos 14 días y cuántas tarjetas vencen cada día, sin el contenido de ninguna tarjeta. No medimos si abres el correo ni si das clic en un enlace.',
-        'Técnicos. Qué dispositivo tiene activa tu cuenta, la zona horaria, los avisos de seguridad de tu sesión y el registro de acceso de Supabase, con la dirección IP desde la que entras.',
-      ],
       paragraphs: [
-        'Tratamos los datos de la lista. No tratamos datos sensibles de salud tuyos, porque los textos médicos de la plataforma son material de estudio y no información sobre ti.',
+        'Tratamos los datos de la lista. No tratamos datos sensibles de salud tuyos, porque los textos médicos de los cursos son material de estudio y no información sobre ti.',
+      ],
+      bullets: [
+        'Cuenta. Tu correo y tu contraseña. La contraseña la guarda de forma protegida el proveedor de autenticación, y Studiare nunca la ve.',
+        'Edad mínima. Al crear tu cuenta confirmas que tienes 18 años o más. Guardamos solo la fecha y la hora en que lo confirmaste, no tu fecha de nacimiento.',
+        'Dispositivos. Tu cuenta puede estar en dos dispositivos y con una sesión activa a la vez. Guardamos un identificador de cada dispositivo, cuándo lo registraste, la última vez que lo usaste y cuándo lo diste de baja. Si entras desde un dispositivo nuevo, te mandamos un código a tu correo.',
+        'Avance en las clases. Cuánto ves de cada clase y hasta dónde llegaste, para mostrarte tu avance en Mis cursos y para saber qué parte de lo que compraste viste, que es lo que decide la devolución.',
+        'Marca de agua. Mientras ves un video, la plataforma pone sobre el reproductor tu correo y un código que identifica tu cuenta. Sirve para desalentar que se comparta o se grabe el contenido y para saber de qué cuenta salió una copia si llega a pasar.',
+        'Cuestionarios. Tus respuestas, tu calificación y la fecha de cada intento.',
+        'Apuntes y repaso. Lo que escribes en tus apuntes y tarjetas y cómo te va en el repaso espaciado, para que sigas tu estudio. Se guarda en tu dispositivo y se sincroniza con tu cuenta.',
+        'Compras. Qué compraste, la fecha, el monto cobrado, el método de pago y su estado, los créditos que usaste y el acceso que se activó con su fecha de vencimiento. Los pagos los procesa Stripe. Nunca vemos ni guardamos los datos de tu tarjeta, que viven en Stripe. Si pides una devolución de un pago hecho en OXXO o por SPEI, también la cuenta bancaria a la que te la transferimos.',
+        'Créditos Studiare. De dónde viene cada crédito, cuántos usaste y cuándo vence cada uno.',
+        'Quién invitó a quién. Si llegaste con un enlace de invitación, guardamos con qué enlace creaste tu cuenta, quién te invitó y, si esa cadena de invitaciones llega a un promotor, quién es. Se guarda una sola vez, al crear tu cuenta, y no cambia. No ves quién es el promotor. Quien te invitó no ve tu nombre ni tu correo.',
+        'Factura. Solo si pides una factura (CFDI), tu RFC, tu nombre o razón social, tu régimen fiscal, el código postal de tu domicilio fiscal, el uso del CFDI y el correo donde quieres recibirla. Las facturas se hacen a mano y a solicitud. Usamos estos datos solo para emitir esa factura.',
+        'Soporte. Lo que nos escribes por correo o por WhatsApp, y tu número de WhatsApp si nos escribes por ahí.',
+        'Datos técnicos. La zona horaria, los avisos de seguridad de tu sesión y el registro de acceso del proveedor de autenticación, con la dirección IP desde la que entras.',
+        'Si eres promotor. Además de lo anterior, tu nombre completo y los datos fiscales y bancarios que se necesiten para pagarte tus comisiones, y el registro de esas comisiones. Las condiciones están en el acuerdo de promotores que firmas aparte.',
+      ],
+    },
+    {
+      id: 'migrados',
+      title: 'Si ya eras alumno de studiare.mx',
+      paragraphs: [
+        'Si comprabas cursos en studiare.mx, trasladamos a esta plataforma tu correo y tus compras para darte acceso a lo que ya habías comprado. Te mandamos un correo con un enlace para crear tu contraseña.',
+        'Estos datos solo pasan por Supabase y por Resend, que envía el correo. No se mandan a ningún otro servicio.',
+        'Antes de que uses la plataforma por primera vez te pedimos que leas y aceptes este aviso.',
       ],
     },
     {
@@ -80,70 +98,38 @@ const privacy: LegalDoc = {
       paragraphs: ['Para lo que necesitamos hacer para darte el servicio.'],
       bullets: [
         'Crear y mantener tu cuenta, confirmar que tienes la edad mínima y que solo tú entres a ella.',
-        'Darte tu plan de estudio, tus estadísticas, tu repaso y tus simuladores.',
-        'Entender cómo vas con lo que registras en mazos, apuntes, repasos, simuladores y motivos de error, como tu dominio por rama y tema, los sesgos a los que eres propenso, tu ritmo y tu constancia, para recomendarte qué reforzar. Ese modelo es solo para ti y no predice tu puntaje del examen.',
-        'Sincronizar tu estudio entre tus dispositivos, uno activo a la vez.',
-        'Aplicar los límites de tu plan en la app y en el servidor, como el tope diario de preguntas del plan Gratis.',
-        'Cobrar tu plan o tu pase, dar una sola prueba gratis por persona, atender la garantía, los reembolsos y las aclaraciones, y emitir tu factura si la pides.',
-        'Darte un mes gratis cuando alguien que invitaste hace su primer cobro.',
-        'Mandarte los correos que necesita tu cuenta, como el de acceso, el aviso de que termina tu prueba gratis o el de que vence tu pase.',
-        'Corregir lo que falle antes de abrir Studiare a más gente, con las respuestas de la encuesta de los primeros días de quien decida contestarla.',
-        'Cuidar la seguridad de la plataforma y prevenir abusos, como la descarga masiva del banco.',
+        'Cobrar tus compras, activar tu acceso por 12 meses y mostrarte tus cursos, videos, archivos y cuestionarios.',
+        'Cuidar que la cuenta no se comparta, con la sesión única, el límite de dos dispositivos, el código para dispositivos nuevos y la marca de agua de los videos.',
+        'Calcular qué parte de lo que compraste has visto, para aplicar la regla de devolución.',
+        'Llevar tus créditos Studiare y, si eres promotor, tus comisiones, y saber quién invitó a quién para calcularlos.',
+        'Darte tus herramientas de estudio, como apuntes, repaso espaciado y cuestionarios.',
+        'Mandarte los correos que necesita tu cuenta, como la confirmación de compra, el acceso activado, la ficha de OXXO o los datos de SPEI, recuperar tu contraseña y el código de un dispositivo nuevo.',
+        'Atender tus mensajes de soporte, devoluciones y aclaraciones, y emitir tu factura si la pides.',
+        'Cuidar la seguridad de la plataforma y prevenir abusos, como el fraude o compartir cuentas.',
         'Responder a tus solicitudes y cumplir obligaciones legales y fiscales.',
       ],
     },
     {
-      id: 'opcionales',
-      title: 'Lo que solo hacemos si lo permites',
+      id: 'limites',
+      title: 'Lo que no hacemos',
       paragraphs: [
-        'Estas finalidades son opcionales. Cada una se pide por separado y empieza apagada. Las prendes o las apagas cuando quieras en Configuración, sección Privacidad. Decir que no a una no te quita el resto del servicio.',
-        'Los recordatorios de repaso por correo también son opcionales. Los prendes tú en Ajustes del repaso, aparte de estos permisos, y empiezan apagados.',
-        'La encuesta de los primeros días también es opcional. La contestas tú, a propósito, cuando te la ofrecemos, y no depende de ninguno de estos permisos. Lo que contestes se guarda como se explica en Qué datos tratamos y puedes borrarlo cuando quieras.',
-      ],
-      bullets: [
-        'Party. Compartir tu alias, tu foto de perfil si subiste una, tu XP de la semana y tu aporte a los retos con los miembros de los grupos a los que te unas, y en un duelo tus aciertos y tu tiempo. Tus compañeros nunca ven tu correo ni tus demás datos de cuenta.',
-        'Análisis con IA. Usar tus errores para que el tutor te dé hipótesis de por qué fallas y un informe con IA.',
-        'Mejora con tus datos sin nombre. Usar tus datos con un identificador seudónimo, sin tu nombre ni tu correo, junto con los de otros alumnos que también dieron este permiso, para mejorar Studiare para todos. Con ellos se calcula la dificultad real de cada pregunta, los distractores que no funcionan, los temas que más cuestan y los motivos de error que más pesan, y se arma la comparación con otros alumnos de la sección siguiente. Aquí entra tu puntaje oficial, si lo capturas. Si retiras este permiso, tu puntaje se borra. También entran los reportes de fallas de la app, que dicen qué falló, en qué pantalla y en qué versión, sin tu nombre, tu correo ni tus identificadores. Se guardan 14 días en nuestra base de datos y, cuando se active Sentry, también en su servicio, hoy por 30 días.',
-        'Medición de uso. Contamos qué partes de Studiare usas, por ejemplo si terminaste un repaso o un examen, si viste el candado de una función de tu plan o si abriste la página de pago, con un identificador seudónimo y sin tu nombre, tu correo ni lo que escribes. Lo hace PostHog por encargo nuestro. Sirve para saber qué mejorar y cuántas personas llegan del registro al pago. Si lo retiras, lo que estaba por mandarse se descarta y tu identificador cambia por uno nuevo, así lo que se mida si lo vuelves a dar no se une con lo de antes.',
-      ],
-    },
-    {
-      id: 'comparacion',
-      title: 'Comparación con otros alumnos',
-      paragraphs: [
-        'Cuando esté disponible, en Progreso verás cómo vas frente a otros alumnos, en percentiles de lo que ya pasó, como tus aciertos en simuladores de los últimos 30 días, por rama, tus repasos y tu constancia. Se compara contra todos los alumnos y contra los que buscan tu misma especialidad.',
-        'Esa comparación se calcula solo con los datos de quienes dieron el permiso Mejora con tus datos sin nombre. Solo se muestra con grupos de al menos 30 alumnos con datos, y si no hay suficientes dice calibrando. Nadie ve los datos de otro alumno, solo percentiles, y nunca es un puntaje estimado del examen ni una probabilidad de plaza.',
-      ],
-    },
-    {
-      id: 'ia',
-      title: 'Qué pasa con la inteligencia artificial',
-      paragraphs: [
-        'La IA de Studiare la presta Anthropic. A la IA viaja solo lo que necesita cada función, con identificadores seudónimos. Nunca viaja tu nombre ni tu correo, y un filtro quita correos, teléfonos y nombres antes de enviar.',
-        'Con el permiso de análisis con IA, el tutor manda tus errores y el texto de las preguntas y tarjetas en las que fallaste, incluidas las de tus mazos, para darte hipótesis y un informe.',
-        'Cuando pides tarjetas con IA en un plan de pago, viaja el texto que eliges para eso, que puede ser una pregunta del banco, tus apuntes o un texto o PDF que tú subes. Pasa solo cuando tú lo pides.',
-        'Lo que escribe la IA queda como borrador, marcado como no validado por un médico. La IA no corrige por su cuenta lo que considera mal, solo lo señala, y no predice tu puntaje del examen.',
-        'OpenAI no recibe datos tuyos. Lo usamos solo en evaluaciones internas para comparar la calidad de la IA, con texto del banco de preguntas. Si agregamos otro proveedor de IA que reciba datos tuyos, actualizamos este aviso antes.',
+        'No vendemos tus datos. No los usamos para publicidad de otras empresas.',
+        'Hoy Studiare no usa inteligencia artificial con tus datos ni mide tu uso con herramientas de analítica de terceros.',
+        'Si agregamos una función que trate tus datos de otra manera, como una función con inteligencia artificial, actualizamos este aviso antes de usarla y te pedimos aceptarlo de nuevo.',
       ],
     },
     {
       id: 'terceros',
       title: 'Con quién compartimos tus datos',
       paragraphs: [
-        'No vendemos tus datos. Solo los compartimos con proveedores que nos ayudan a operar la plataforma, que los tratan por encargo nuestro y solo para su tarea. Algunos los guardan fuera de México, por ejemplo en Estados Unidos. Algunos todavía no están activos y lo decimos en cada uno. Esos no reciben ningún dato tuyo hasta que se activen.',
+        'Solo los compartimos con proveedores que nos ayudan a operar la plataforma, que los tratan por encargo nuestro y solo para su tarea. Algunos los guardan fuera de México, por ejemplo en Estados Unidos.',
       ],
       bullets: [
-        'Supabase, que aloja la base de datos, el inicio de sesión, los archivos, como tu foto de perfil en Supabase Storage, y las funciones del servidor. Hoy también envía los correos de acceso a tu cuenta.',
-        'Google, solo si eliges entrar con Google. Confirma quién eres y nos manda los datos de tu cuenta de Google que se explican arriba. No le mandamos tus datos de estudio. Aparte, el banco de preguntas que escriben los médicos vive en una hoja de Google Sheets que Studiare solo lee, y ahí no va ningún dato tuyo.',
-        'Stripe, que procesa los pagos con tarjeta, Apple Pay, Google Pay, OXXO y SPEI. Recibe tu correo y el identificador de tu cuenta para ligar el pago, y lo que escribes en su página de pago, como los datos de tu tarjeta. Cuando esté disponible pagar con Apple Pay o Google Pay dentro de Suscripción, y solo si lo eliges, la página carga en tu navegador el componente de Stripe, y Stripe recibe señales de tu aparato para prevenir fraude.',
-        'Mercado Pago, cuando se active y solo si lo eliges para pagar. Recibirá tu correo y el identificador de tu cuenta, y lo que escribas en su página de pago.',
-        'Anthropic, cuando usas una función de IA, con lo que se explica en la sección de inteligencia artificial.',
-        'El servicio que aloja el proxy de IA, cuando usas una función de IA. Recibe el identificador seudónimo de tu cuenta, el texto de la llamada de IA y los datos técnicos de tu conexión, como la dirección IP.',
-        'Resend, cuando se active. Enviará los correos de acceso a tu cuenta, los avisos de tu plan, como el de que termina tu prueba gratis o vence tu pase, y los recordatorios de repaso si los prendes. Recibirá tu correo y el texto de cada correo. No medimos si los abres ni si das clic.',
-        'PostHog, cuando se active, para medir cómo se usa la app. Solo recibirá datos si prendes el permiso Medición de uso, que empieza apagado, y recibirá los eventos de uso con tu identificador seudónimo, sin tu nombre, tu correo ni lo que escribes. No usa cookies, no graba tu pantalla y está configurado para no guardar tu dirección IP.',
-        'Sentry, cuando se active, para enterarnos de las fallas. Recibirá los reportes de fallas de la app solo con tu permiso Mejora con tus datos sin nombre, y los errores de nuestras funciones del servidor. Ninguno lleva tu nombre, tu correo ni tus textos, Sentry está configurado para no guardar tu dirección IP y conserva los reportes el tiempo de su plan, hoy 30 días.',
-        'GitHub, donde vive el código de Studiare y que hoy aloja la página, hasta que se mude a su dominio propio. Mientras la aloja, ve datos técnicos de tu conexión, como la dirección IP. Además, cuando se active la calibración de las preguntas, ahí corre cada noche el cálculo con los datos de quienes dieron el permiso Mejora con tus datos sin nombre, con identificadores seudónimos y sin nombres ni correos.',
-        'Cloudflare, cuando la página se mude a su dominio propio. Aloja y entrega la página y administra el nombre del sitio. Ve datos técnicos de tu conexión, como la dirección IP, y puede guardar registros técnicos de seguridad. Studiare no usa su analítica ni cookies de publicidad. Puede tratar datos fuera de México. Si usamos su reenvío de correo para las direcciones de privacidad y de soporte, también lee los correos que escribes ahí al reenviarlos.',
+        'Supabase, que aloja la base de datos, el inicio de sesión, los archivos de los cursos y las funciones del servidor. Guarda lo que se explica arriba, como tu correo, tus compras y tu avance.',
+        'Stripe, que procesa los pagos con tarjeta, OXXO y SPEI. Recibe tu correo y el identificador de tu cuenta para ligar el pago, y lo que escribes en su página de pago, como los datos de tu tarjeta. Stripe también usa señales de tu aparato para prevenir fraude.',
+        'Bunny, que guarda y entrega los videos. Recibe los datos técnicos de tu conexión, como la dirección IP, para entregarte el video. La marca de agua con tu correo se pone en tu pantalla, encima del reproductor.',
+        'Resend, que envía los correos de la plataforma. Recibe tu correo y el texto de cada correo. No medimos si los abres ni si das clic.',
+        'Cloudflare, que aloja y entrega la página y administra el nombre del sitio. Ve datos técnicos de tu conexión, como la dirección IP, y puede guardar registros técnicos de seguridad. Puede tratar datos fuera de México.',
         'Autoridades, cuando una ley o una orden de autoridad competente lo exija.',
       ],
     },
@@ -151,35 +137,35 @@ const privacy: LegalDoc = {
       id: 'derechos',
       title: 'Tus derechos y cómo ejercerlos',
       paragraphs: [
-        'Tienes derecho a acceder a tus datos, rectificarlos, cancelarlos y oponerte a que se usen, y a retirar tu consentimiento. Casi todo lo haces tú solo en la app.',
+        'Tienes derecho a acceder a tus datos, rectificarlos, cancelarlos y oponerte a que se usen, y a retirar tu consentimiento.',
       ],
       bullets: [
-        'Acceder. En Configuración, sección Privacidad, descargas en un archivo tus datos de estudio, tus ajustes, tus permisos, lo tuyo en Party, tus recordatorios por correo y tu respuesta a la encuesta de los primeros días. Para una copia de lo demás, como tus pagos, tus solicitudes de factura o tus lecturas del banco, escribe {contactoPrivacidad}.',
-        'Rectificar. Cambias tu alias, tu foto y tus datos de cuenta en Configuración, sección Perfil, y tus ajustes de estudio en Repasar. Para cambiar tu correo o los datos de una factura, escribe {contactoPrivacidad}.',
-        'Cancelar. En Configuración, sección Privacidad, borras tus datos de estudio del dispositivo y de la nube. De tu estudio solo se quedan las preguntas del banco que abriste y tu uso de la IA del día de estudio en curso, para que borrar no reinicie los límites de ese día, y los avisos de lectura del banco que ya vio el equipo. También puedes eliminar tu cuenta completa, y entonces se borra todo eso, tu foto de perfil, tus solicitudes de factura y el correo de tu invitación. Si usaste una prueba gratis, se queda solo la huella de tu correo que se explica arriba. Borrar tus datos también quita tus recordatorios de repaso, la foto de conteos de tarjetas y tu identificador de Medición de uso. Tu respuesta a la encuesta de los primeros días no se quita con Borrar mis datos. Se quita aparte, con Borrar mi respuesta en esa misma sección, y al eliminar tu cuenta se borra sola.',
-        'Oponerte o retirar un permiso. En Configuración, sección Privacidad.',
-        'Por escrito. Si prefieres, escribe {contactoPrivacidad} con tu nombre y lo que pides, y respondemos en un plazo razonable.',
+        'Acceder. En Configuración, sección Privacidad, descargas tus datos de estudio. Para una copia de lo demás, como tus compras, tus accesos o tu avance en las clases, escribe {contactoPrivacidad}.',
+        'Rectificar. Cambias tus datos de cuenta en Configuración. Para cambiar tu correo o los datos de una factura, escribe {contactoPrivacidad}.',
+        'Cancelar. En Configuración, sección Privacidad, borras tus datos de estudio. También puedes eliminar tu cuenta completa. Al eliminarla pierdes el acceso a lo que compraste, y las devoluciones se rigen por la política de devoluciones. Lo que la ley fiscal nos obliga a conservar, como los registros de tus pagos y las facturas emitidas, se queda el tiempo que ella exige.',
+        'Oponerte o retirar tu consentimiento. Escribe {contactoPrivacidad} y dinos qué quieres dejar de permitir. Algunos datos son necesarios para darte el servicio, y sin ellos no podemos mantener tu cuenta.',
+        'Por escrito. Escribe {contactoPrivacidad} con tu nombre y lo que pides, y respondemos en un plazo razonable.',
       ],
     },
     {
       id: 'conservacion',
       title: 'Cuánto tiempo los conservamos',
       paragraphs: [
-        'Conservamos tus datos mientras tengas cuenta. Si borras tus datos o eliminas tu cuenta, los quitamos de nuestra base como se explica arriba, y al eliminar tu cuenta también quitamos tu foto de perfil de Supabase Storage. El registro de costos de la IA se queda sin tu identificador. La huella del correo de una prueba gratis usada se queda sin tu cuenta y sin fecha de borrado, solo para evitar pruebas repetidas. En Studiare tus pagos se borran con tu cuenta. Los avisos de cobro que manda la pasarela se guardan sin tu nombre ni tu correo, con el identificador de tu cuenta y los del cobro y la suscripción en la pasarela, para poder revisar los cobros. Los cobros que ya procesó la pasarela de pagos se conservan allá, y las facturas ya emitidas en el sistema de facturación, el tiempo que exige la ley fiscal. Tu respuesta a la encuesta de los primeros días se queda mientras tengas cuenta o hasta que la borres. Los eventos de Medición de uso que ya recibió PostHog no llevan tu nombre ni tu correo, y al eliminar tu cuenta se borra el identificador seudónimo que los ligaba contigo, así que ya no se pueden ligar a ti.',
+        'Conservamos tus datos mientras tengas cuenta. Si eliminas tu cuenta, quitamos de nuestra base los datos que se explican arriba, salvo los que la ley nos obliga a conservar. Los registros de tus pagos, de tus créditos y de las comisiones de quien te invitó solo se agregan y no se editan, y se conservan el tiempo que exige la ley fiscal. Los cobros que ya procesó Stripe se conservan allá, y las facturas ya emitidas, el tiempo que exige la ley fiscal.',
       ],
     },
     {
       id: 'almacenamiento',
       title: 'Cookies y almacenamiento en tu navegador',
       paragraphs: [
-        'Studiare guarda en tu navegador tu sesión, tus datos de estudio y tus preferencias, para funcionar sin conexión. No usamos cookies de publicidad ni de rastreo. Si prendes el permiso Medición de uso, tu navegador manda los eventos a PostHog sin cookies y sin guardar nada tuyo en él. Sentry, cuando se active, tampoco usa cookies. El recorrido de bienvenida guarda en tu navegador solo si ya lo viste o lo saltaste. Si pagas con Apple Pay o Google Pay dentro de Suscripción, el componente de Stripe puede guardar en tu navegador identificadores propios para prevenir fraude.',
+        'Studiare guarda en tu navegador tu sesión, tus datos de estudio y tus preferencias, para funcionar sin conexión. No usamos cookies de publicidad ni de rastreo. Cuando pagas, la página de Stripe puede guardar en tu navegador identificadores propios para prevenir fraude, y el reproductor de video puede guardar datos técnicos propios para reproducir.',
       ],
     },
     {
       id: 'menores',
       title: 'Personas menores de edad',
       paragraphs: [
-        'Studiare es para personas de 18 años o más que se preparan para el examen, y al crear tu cuenta lo confirmas. Si crees que una persona menor de edad creó una cuenta, escríbenos y la eliminamos.',
+        'Studiare es para personas de 18 años o más, y al crear tu cuenta lo confirmas. Si crees que una persona menor de edad creó una cuenta, escríbenos y la eliminamos.',
       ],
     },
     {
@@ -194,8 +180,8 @@ const privacy: LegalDoc = {
 
 const terms: LegalDoc = {
   title: 'Términos y condiciones',
-  version: '2026-10-15',
-  updated: '15 de octubre de 2026',
+  version: '2026-12-08',
+  updated: '8 de diciembre de 2026',
   intro: [
     'Estos términos son el acuerdo entre tú y {nombre} sobre el uso de Studiare. Al crear tu cuenta aceptas lo que dicen. Léelos con calma.',
   ],
@@ -204,9 +190,9 @@ const terms: LegalDoc = {
       id: 'servicio',
       title: 'Qué es Studiare y qué no es',
       paragraphs: [
-        'Studiare es una herramienta de estudio para prepararte para el examen ENARM. Te da repaso con tarjetas, simuladores, estadísticas y un tutor.',
-        'No es un servicio médico ni da consejo médico. Los textos del banco, las tarjetas y las explicaciones son material de estudio y pueden contener errores. Lo que escribe la IA es un borrador que ningún médico ha validado. Antes de tomar una decisión clínica real, consulta una fuente oficial.',
-        'Studiare no predice tu puntaje en el examen y no garantiza que lo apruebes ni que obtengas la plaza que buscas. La comparación con otros alumnos, cuando esté disponible, muestra percentiles de lo que ya pasó y no es un puntaje estimado.',
+        'Studiare vende cursos en línea de ciencias básicas para estudiantes de medicina de pregrado, y te da herramientas para estudiarlos, como clases en video, cuestionarios, apuntes y repaso espaciado.',
+        'No es un servicio médico ni da consejo médico. Los videos, los archivos, los cuestionarios y las explicaciones son material de estudio y pueden contener errores. Antes de tomar una decisión clínica real, consulta una fuente oficial.',
+        'Studiare no garantiza que apruebes tus materias ni tus exámenes.',
       ],
     },
     {
@@ -214,80 +200,107 @@ const terms: LegalDoc = {
       title: 'Tu cuenta',
       bullets: [
         'Edad mínima. Debes tener 18 años o más y darnos datos verdaderos. Al crear tu cuenta lo confirmas.',
-        'Registro con invitación. Hasta que Studiare abra el registro, solo puede crear su cuenta un correo que el equipo invitó.',
-        'La cuenta es personal. No la compartas ni la vendas.',
-        'Solo un dispositivo tiene activa tu cuenta a la vez, y el cambio de dispositivo está limitado. Es una medida de seguridad y de uso personal.',
-        'Cuida el acceso a tu correo y, si entras con Google, a tu cuenta de Google, porque con ellos entras a Studiare. Avísanos si crees que alguien más entró.',
+        'La cuenta es personal. No la compartas, no la prestes ni la vendas.',
+        'Una sola sesión. Solo hay una sesión activa a la vez. Si entras en otro dispositivo, se cierra la anterior.',
+        'Dos dispositivos. Tu cuenta puede tener como máximo dos dispositivos registrados. Para usar uno nuevo, primero das de baja uno desde Configuración, Dispositivos. En un dispositivo nuevo te pedimos un código que mandamos a tu correo.',
+        'Cuida el acceso a tu correo y a tu contraseña, porque con ellos entras a Studiare. Avísanos si crees que alguien más entró.',
       ],
     },
     {
-      id: 'planes',
-      title: 'Planes y precios',
+      id: 'compras',
+      title: 'Qué compras y cuánto dura tu acceso',
       paragraphs: [
-        'El plan Gratis incluye hasta 20 preguntas al día con su explicación. El examen completo, el tutor con IA, Party, Apuntes, Importar mazos y seguir mazos nuevos del catálogo son de los planes de pago.',
-        'Los planes de pago no tienen tope diario de preguntas, aunque tampoco permiten la descarga masiva del banco, y suman funciones como el análisis con IA y la generación de tarjetas.',
-        'Los precios están en pesos mexicanos, con IVA incluido, y se muestran en Suscripción antes de pagar. Al publicar esta versión son estos.',
+        'En Studiare compras una clase, un bloque o una materia completa. Un bloque incluye sus clases y una materia incluye sus bloques.',
+        'El precio vigente se muestra en pesos mexicanos antes de que pagues. No va en estos términos porque puede cambiar. El precio que viste al pagar es el que se te cobra.',
       ],
       bullets: [
-        'Mensual, 149 pesos al mes, y Anual, 1,499 pesos al año, con renovación automática.',
-        'Fundador, 79 pesos al mes o 749 pesos al año, con las condiciones de la sección Precio Fundador.',
-        'Pases de un solo pago, 149 pesos por 1 mes y 1,499 pesos por 1 año.',
+        'Pago único. Cada compra es un solo pago. No se renueva ni se vuelve a cobrar.',
+        'Acceso de 12 meses. Toda compra da 12 meses de acceso al contenido que compraste y a las herramientas de estudio, contados desde que se activa tu acceso. Al terminar, el acceso se cierra y no se te cobra nada.',
+        'Puedes ver en Mis cursos lo que tienes vigente y la fecha en que vence.',
+      ],
+    },
+    {
+      id: 'migrados',
+      title: 'Si ya eras alumno de studiare.mx',
+      paragraphs: [
+        'Si compraste cursos en studiare.mx antes de esta plataforma, trasladamos tu cuenta y tus compras para que sigas estudiando lo que compraste. Te mandamos un correo para crear tu contraseña.',
+        '{migrados}',
       ],
     },
     {
       id: 'pagos',
-      title: 'Formas de pago y prueba gratis',
+      title: 'Formas de pago',
       paragraphs: [
-        'Pagas con tarjeta, Apple Pay o Google Pay con renovación automática, o con un pase de un solo pago en efectivo en OXXO o por transferencia SPEI. Los procesa Stripe. Cuando se active Mercado Pago también podrás pagar con él, con renovación o con un pase, sin prueba gratis ni precio Fundador. Tu plan se activa cuando la pasarela nos confirma el pago. Solo puedes tener un plan pagado a la vez.',
+        'Pagas con tarjeta, en efectivo en OXXO o por transferencia SPEI. Los procesa Stripe.',
       ],
       bullets: [
-        'Prueba gratis. Los planes con tarjeta en Stripe empiezan con 7 días gratis, una sola vez por persona. No se repite si eliminas tu cuenta y vuelves con el mismo correo, ni en una cuenta que ya pagó antes. Antes de pedirte la tarjeta te decimos la fecha y el monto del primer cobro. Ese cobro es automático al terminar la prueba, y luego cada mes o cada año, hasta que canceles. Si cancelas durante la prueba, no se te cobra nada y la prueba sigue hasta su fecha.',
-        'Pases. Un pase no se renueva ni guarda tu tarjeta. Al vencer, tu cuenta vuelve a Gratis sin ningún cobro. Si pagas otro pase antes de que venza, se suma desde la fecha en que termina el que tienes.',
-        'Códigos de descuento. Un código se escribe en la página de pago de Stripe y descuenta solo el primer cobro.',
+        'Tarjeta. Tu acceso se activa en cuanto se confirma el pago.',
+        'OXXO y SPEI. Te damos una ficha o los datos de la transferencia, y tu acceso se activa cuando el pago llega. Si la ficha vence sin que pagues, no se te cobra nada y la compra no se activa.',
+        'No guardamos los datos de tu tarjeta. Viven en Stripe.',
       ],
     },
     {
-      id: 'cambios-plan',
-      title: 'Cambio de plan, cancelación y garantía',
-      bullets: [
-        'Cambiar de plan. En Suscripción cambias entre mensual y anual, en el portal de Stripe. Si subes de mensual a anual, se cobra ese día la diferencia con prorrateo, descontando la parte de tu periodo que no usaste. Si bajas de anual a mensual, el cambio se aplica al terminar el periodo que ya pagaste. Con Mercado Pago, cancelas y contratas el otro plan al terminar tu periodo.',
-        'Cancelar. Cancelas cuando quieras en Suscripción. Conservas tu plan hasta que termine el periodo que ya pagaste y no se te vuelve a cobrar.',
-        'Cobro fallido. Si no se puede cobrar una renovación, te lo decimos en Suscripción para que actualices tu forma de pago. Si al final no se logra, tu plan pasa a Gratis.',
-        'Garantía de 7 días. Tienes 7 días naturales desde el primer cobro de tu suscripción, o desde el pago de cada pase, para pedir el reembolso completo de ese pago. Lo pides escribiendo {contactoSoporte}. Con el reembolso termina el plan o el pase de ese pago. Si pagaste en OXXO te lo devolvemos por transferencia, porque OXXO no hace devoluciones en tienda.',
-        'Fuera de la garantía. {reembolsos}',
-        'Aclaraciones. Si un cobro sale mal o no lo reconoces, escribe {contactoSoporte} y lo revisamos.',
-      ],
-    },
-    {
-      id: 'fundador',
-      title: 'Precio Fundador',
-      bullets: [
-        'Es una promoción del mensual y del anual, a 79 pesos al mes o 749 pesos al año, con 100 lugares en total que comparten los dos.',
-        'Solo se paga con tarjeta en Stripe y con renovación automática. No aplica a los pases ni a Mercado Pago.',
-        'Tu lugar se aparta al empezar la prueba gratis y se confirma con el primer cobro. Si cancelas la prueba antes de ese cobro, el lugar se libera para otra persona.',
-        'Conservas el precio mientras tu suscripción siga activa, también si cambias entre el Fundador mensual y el anual en el portal.',
-        'Si cancelas después de haber pagado, pierdes el precio Fundador y tu lugar, y ese lugar no se vuelve a abrir. Si regresas, pagas el precio regular.',
-        'Si los lugares se llenan mientras pagas, cancelamos esa prueba o suscripción sin cobrarte, y si ya hubo un cobro te lo devolvemos.',
-        'Podemos terminar la promoción antes de que se llenen los lugares. Quien ya tiene el precio Fundador lo conserva con estas mismas condiciones.',
-      ],
-    },
-    {
-      id: 'referidos',
-      title: 'Invita y gana un mes',
+      id: 'facturas',
+      title: 'Facturas',
       paragraphs: [
-        'Cuando una persona que invitaste con tu enlace o tu código hace su primer cobro confirmado de más de 0 pesos, ganas un mes gratis, hasta 12 meses en total. La prueba gratis no cuenta como cobro. Si ese primer cobro se reembolsa completo, por ejemplo con la garantía, tu mes termina en ese momento.',
-        'El código de quien te invitó se canjea en los primeros 14 días después de crear tu cuenta y antes de tu primer pago. Dos compañeros no pueden invitarse entre sí.',
+        'Por ahora las facturas se hacen a mano y solo si las pides. Escribe {contactoSoporte} con tus datos fiscales y la compra que quieres facturar.',
+        'Quien emite la factura es el responsable, como persona física. Su régimen fiscal es {regimenFiscal}.',
+      ],
+    },
+    {
+      id: 'suscripciones',
+      title: 'Suscripciones',
+      paragraphs: [
+        'Además de comprar cursos sueltos, habrá suscripciones mensuales y anuales, llamadas Plus y Pro y, más adelante, Premium. Lo que incluye cada una y su precio se muestran antes de que contrates.',
+      ],
+      bullets: [
+        'Una suscripción se renueva sola al terminar cada periodo, con el mismo medio de pago, hasta que la canceles. Antes de pagar te decimos la fecha y el monto del primer cobro.',
+        'Cancelas cuando quieras desde tu cuenta. Conservas la suscripción hasta que termine el periodo que ya pagaste y no se te vuelve a cobrar.',
+        'Si no se puede cobrar una renovación, te avisamos para que actualices tu forma de pago. Si al final no se logra, tu suscripción termina.',
+        'Las compras de cursos sueltos no son suscripciones y no se renuevan.',
+      ],
+    },
+    {
+      id: 'creditos',
+      title: 'Créditos Studiare',
+      paragraphs: [
+        'Los créditos son un descuento que se gana al invitar a otras personas. Estas son sus reglas.',
+      ],
+      bullets: [
+        'Un crédito vale un peso mexicano de descuento dentro de Studiare.',
+        'Solo sirven para pagar cursos o suscripciones dentro de la plataforma.',
+        'No se pueden transferir a otra persona, ni cambiar por dinero, ni retirar.',
+        'Cada crédito vence a los 12 meses. Un crédito vencido ya no se puede usar.',
+        'En una compra puedes pagar con créditos hasta la mitad de su precio. El resto se paga en dinero.',
+        'Ganas créditos cuando una persona que invitaste con tu enlace paga una compra. Recibes el equivalente al 10 % de lo que esa persona pagó en dinero. Los créditos se te entregan 7 días después de ese pago.',
+        'Si ese pago se devuelve, los créditos que originó se cancelan.',
+        'Una cuenta queda ligada al primer enlace con el que se creó, y eso no cambia. Un enlace que abras después de tener cuenta no cambia nada.',
+        'Si pagas parte de una compra con créditos y después se devuelve, aplica la política de devoluciones.',
+      ],
+    },
+    {
+      id: 'devoluciones',
+      title: 'Devoluciones',
+      paragraphs: [
+        'Tienes 7 días naturales desde que se confirma tu pago para pedir la devolución completa, si viste menos del 10 % del contenido que compraste. La regla completa, con la forma de pedirla, está en la política de devoluciones.',
+        'Fuera de esa regla. {reembolsos}',
+        'Si un cobro sale mal o no lo reconoces, escribe {contactoSoporte} y lo revisamos.',
       ],
     },
     {
       id: 'uso',
       title: 'Cómo puedes usar la plataforma',
-      paragraphs: ['Tu uso es personal y para estudiar. Está prohibido'],
+      paragraphs: [
+        'Tu uso es personal y para estudiar. Los videos llevan tu correo y un código como marca de agua, para saber de qué cuenta sale una copia. Está prohibido',
+      ],
       bullets: [
-        'Copiar, descargar de forma masiva, revender o publicar el banco de preguntas, las tarjetas, las explicaciones o los mazos del catálogo.',
-        'Usar programas para automatizar el uso, saltarte los límites de tu plan o probar la seguridad sin permiso.',
+        'Compartir tu cuenta, o dejar que otra persona la use.',
+        'Grabar, capturar, descargar, copiar, revender, publicar o repartir los videos, los archivos, los cuestionarios o cualquier otro contenido de los cursos.',
+        'Quitar, tapar o alterar la marca de agua.',
+        'Saltarte la sesión única o el límite de dos dispositivos.',
+        'Usar programas para automatizar el uso o para bajar contenido en masa, o probar la seguridad sin permiso.',
+        'Crear cuentas falsas, o invitarte a ti mismo, para ganar créditos o comisiones.',
         'Subir contenido sobre el que no tengas derechos, o que sea ilegal u ofensivo.',
-        'Usar en Party un alias o un nombre de grupo que ofenda a otras personas o que suplante a alguien.',
         'Intentar entrar a la cuenta de otra persona.',
       ],
     },
@@ -295,23 +308,15 @@ const terms: LegalDoc = {
       id: 'contenido',
       title: 'Contenido y propiedad intelectual',
       paragraphs: [
-        'La plataforma, su diseño, su software y su banco de preguntas son de {nombre} o de quienes le dan licencia. Te damos permiso de usarlos para estudiar mientras tengas cuenta, y nada más.',
-        'El catálogo de mazos incluye mazos de otras personas que autorizaron por escrito su uso en Studiare. Los estudias dentro de la plataforma, sin copiarlos ni compartirlos fuera de ella.',
-        'Lo que tú creas o importas, como tus apuntes, tus tarjetas y tus mazos, sigue siendo tuyo. Nos das permiso de guardarlo y procesarlo solo para darte el servicio, y no lo compartimos con otras personas sin tu consentimiento. Si importas material de otra persona, como un mazo de Anki, tú te aseguras de tener derecho a usarlo.',
-      ],
-    },
-    {
-      id: 'ia',
-      title: 'Sobre la inteligencia artificial',
-      paragraphs: [
-        'Las funciones de IA explican, resumen y proponen, siempre sobre el banco o sobre el texto que tú aportas. No hay chat libre. La IA puede equivocarse. Lo que genera queda marcado como borrador, no validado por un médico, y no es un consejo médico.',
+        'La plataforma, su diseño, su software y los videos, archivos y cuestionarios de los cursos son de {nombre} o de sus autores, que le dan licencia. Te damos permiso personal, que no puedes ceder a nadie, de usarlos para estudiar mientras tu acceso esté vigente, y nada más.',
+        'Lo que tú creas, como tus apuntes y tus tarjetas, sigue siendo tuyo. Nos das permiso de guardarlo y procesarlo solo para darte el servicio, y no lo compartimos con otras personas sin tu consentimiento.',
       ],
     },
     {
       id: 'disponibilidad',
       title: 'Disponibilidad y cambios',
       paragraphs: [
-        'Hacemos lo posible por que la plataforma funcione siempre, pero no podemos prometer que no tendrá fallas ni interrupciones. Podemos mejorar, cambiar o quitar funciones, avisándote cuando afecte a tu plan.',
+        'Hacemos lo posible por que la plataforma funcione siempre, pero no podemos prometer que no tendrá fallas ni interrupciones. Podemos mejorar, cambiar o quitar funciones y reorganizar los cursos, avisándote cuando afecte a lo que compraste.',
         'Si incumples estos términos, podemos suspender o cerrar tu cuenta.',
       ],
     },
@@ -319,7 +324,7 @@ const terms: LegalDoc = {
       id: 'responsabilidad',
       title: 'Límites de nuestra responsabilidad',
       paragraphs: [
-        'En la medida que la ley lo permite, no respondemos por decisiones que tomes con base en el material de estudio ni por resultados del examen. Nuestra responsabilidad frente a ti se limita, como máximo, a lo que hayas pagado en los últimos 12 meses.',
+        'En la medida que la ley lo permite, no respondemos por decisiones que tomes con base en el material de estudio ni por tus resultados en tus materias o exámenes. Nuestra responsabilidad frente a ti se limita, como máximo, a lo que hayas pagado en los últimos 12 meses.',
       ],
     },
     {
@@ -331,15 +336,216 @@ const terms: LegalDoc = {
     },
     {
       id: 'ley',
-      title: 'Ley aplicable',
+      title: 'Soporte y ley aplicable',
       paragraphs: [
+        'Para dudas, cobros, devoluciones o quejas, escribe {contactoSoporte}. Casi siempre se resuelve ahí.',
+        'También atendemos por WhatsApp, {whatsapp}.',
         'Estos términos se rigen por las leyes de México.',
         'Tribunales. {jurisdiccion}',
-        'Si tienes una duda o una queja, escribe primero {contactoSoporte}. Casi siempre se resuelve ahí.',
       ],
     },
   ],
 };
 
-/** Los dos documentos legales completos */
-export const legalDocs = { privacy, terms } as const;
+const refunds: LegalDoc = {
+  title: 'Política de devoluciones',
+  version: '2026-12-08',
+  updated: '8 de diciembre de 2026',
+  intro: [
+    'Esta política explica cuándo te devolvemos tu dinero y cómo pedirlo. Va junto con los términos y condiciones.',
+  ],
+  sections: [
+    {
+      id: 'regla',
+      title: 'Devolución completa en 7 días',
+      paragraphs: [
+        'Puedes pedir la devolución completa de una compra si se cumplen las dos cosas.',
+      ],
+      bullets: [
+        'La pides dentro de los 7 días naturales siguientes a la confirmación de tu pago. En OXXO y SPEI, el plazo cuenta desde que el pago llega, no desde que pediste la ficha.',
+        'Viste menos del 10 % del contenido que compraste.',
+        'Qué cubre. Las compras de una clase, un bloque o una materia completa, pagadas con tarjeta, OXXO o SPEI.',
+        'Qué recibes. Lo que pagaste en dinero.',
+        'Qué pasa con tu acceso. Se quita el acceso a lo que devolviste.',
+        'Fuera de esta regla. {reembolsos}',
+      ],
+    },
+    {
+      id: 'medicion',
+      title: 'Cómo medimos el 10 %',
+      paragraphs: [
+        'La plataforma registra cuánto ves de cada clase. Con eso calculamos qué parte de lo que compraste has visto. Puedes ver tu avance en Mis cursos.',
+        'Si compraste un bloque o una materia, el 10 % se cuenta sobre todo lo que incluye, no solo sobre la clase que abriste.',
+      ],
+    },
+    {
+      id: 'pedirla',
+      title: 'Cómo pedirla',
+      paragraphs: [
+        'Escribe {contactoSoporte} desde el correo de tu cuenta y dinos qué compraste y cuándo. Te respondemos y, si cumples la regla, hacemos la devolución.',
+        'Escríbenos antes de que se acaben los 7 días. Cuenta la fecha en que nos escribes.',
+      ],
+    },
+    {
+      id: 'como-devolvemos',
+      title: 'Cómo te devolvemos',
+      bullets: [
+        'Si pagaste con tarjeta, te devolvemos a la misma tarjeta. El tiempo en que se refleja depende de tu banco.',
+        'Si pagaste en OXXO o por SPEI, te lo devolvemos por transferencia a una cuenta bancaria que nos indiques, porque ese pago no se puede regresar a la tienda.',
+      ],
+    },
+    {
+      id: 'creditos',
+      title: 'Créditos y devoluciones',
+      bullets: [
+        'Los créditos que se iban a entregar por tu compra se cancelan si la devuelves.',
+        'Si pagaste parte con créditos. {creditosDevolucion}',
+      ],
+    },
+    {
+      id: 'suscripciones',
+      title: 'Suscripciones',
+      bullets: [
+        'Cancelas cuando quieras. Conservas la suscripción hasta que termine el periodo que ya pagaste y no se te vuelve a cobrar.',
+        'Devolución de una suscripción. {suscripcionDevolucion}',
+      ],
+    },
+    {
+      id: 'aclaraciones',
+      title: 'Cobros que no reconoces',
+      paragraphs: [
+        'Si te cobramos dos veces, o un monto distinto del que viste, o no reconoces un cobro, escribe {contactoSoporte} y lo revisamos. Escríbenos primero, antes de pedir el cargo de vuelta a tu banco, para resolverlo más rápido.',
+      ],
+    },
+    {
+      id: 'cambios',
+      title: 'Cambios a esta política',
+      paragraphs: ['Si la cambiamos, publicamos la versión nueva aquí con su fecha y te avisamos.'],
+    },
+  ],
+};
+
+const promoters: LegalDoc = {
+  title: 'Acuerdo de promotores',
+  version: '2026-12-08',
+  updated: '8 de diciembre de 2026',
+  intro: [
+    'Este acuerdo es entre {nombre}, que opera Studiare, y la persona que lo firma como promotor. Lo firma cada promotor por separado y no forma parte de los términos y condiciones de los alumnos.',
+    'No se firma con ningún promotor hasta que lo revisen un abogado y un contador.',
+  ],
+  sections: [
+    {
+      id: 'partes',
+      title: 'Las partes',
+      paragraphs: [
+        'Studiare. {nombre}, persona física, con domicilio en {domicilio}.',
+        'Promotor. Nombre completo ____________________. Domicilio ____________________. Correo de su cuenta de Studiare ____________________.',
+      ],
+    },
+    {
+      id: 'objeto',
+      title: 'Qué es ser promotor',
+      paragraphs: [
+        'El promotor invita a otras personas a Studiare con su enlace personal. Cuando una persona que llegó por su enlace compra, el promotor gana una comisión en dinero, con las reglas de este acuerdo.',
+      ],
+    },
+    {
+      id: 'relacion',
+      title: 'Tu relación con Studiare',
+      bullets: [
+        'El promotor trabaja por su cuenta. No es empleado, socio ni representante de Studiare, y no puede obligarla ni hablar en su nombre.',
+        'No hay sueldo, horario ni exclusividad. El promotor paga sus propios gastos.',
+        'Para ser promotor hay que tener 18 años o más y una cuenta de Studiare, y dar datos verdaderos.',
+        'Studiare decide quién es promotor y puede dejar de serlo a alguien, con las consecuencias de este acuerdo.',
+      ],
+    },
+    {
+      id: 'enlace',
+      title: 'El enlace y a quién cuenta',
+      bullets: [
+        'Cada promotor tiene un enlace personal. Cuando una persona lo abre y crea su cuenta, esa cuenta queda ligada al promotor.',
+        'Una cuenta queda ligada al primer enlace con el que se creó, para siempre. Un enlace que se abre después de tener cuenta no cambia nada.',
+        'Si una persona que llegó por tu enlace invita a otras, esas personas también quedan en tu cadena, y sus compras te dan la comisión indirecta. No hay un límite de niveles que se haya fijado.',
+        'Si alguien de tu cadena se vuelve promotor. {cadenaPromotor}',
+        'Los alumnos no ven quién es su promotor.',
+      ],
+    },
+    {
+      id: 'comisiones',
+      title: 'Comisiones',
+      bullets: [
+        'Compra de una persona que invitaste directamente con tu enlace. Ganas el 20 % de lo que pagó.',
+        'Compra de una persona invitada por un alumno de tu cadena. Ganas el 10 % de lo que pagó. Ese alumno gana sus créditos aparte y no te restan nada.',
+        'Una persona que llegó por tu enlace y compró en dinero genera comisión. Lo que se pagó con créditos no genera comisión.',
+        'Base de cálculo. {baseComision}',
+        'Cada comisión queda disponible 8 días después del pago, cuando ya pasó el plazo de devolución.',
+        'Las tasas son las de esta lista, salvo que se pacte otra por escrito con ese promotor.',
+      ],
+    },
+    {
+      id: 'devoluciones',
+      title: 'Devoluciones y contracargos',
+      bullets: [
+        'Si la compra se devuelve dentro de los 7 días, la comisión se cancela. Todavía no estaba disponible.',
+        'Si hay un contracargo después de que se te pagó la comisión, se descuenta de tu siguiente corte. Si tu saldo queda en negativo, el saldo negativo se arrastra a los cortes siguientes.',
+        'Las comisiones de compras que resulten fraudulentas o hechas con cuentas falsas se cancelan.',
+      ],
+    },
+    {
+      id: 'pago',
+      title: 'Cómo y cuándo se paga',
+      bullets: [
+        'El día 1 de cada mes se arma el corte con lo que quedó disponible al cierre del mes anterior. Un administrador lo revisa y lo cierra.',
+        'Se te paga el corte por transferencia a la cuenta que nos des. El pago queda registrado en tu libro de comisiones.',
+        'Impuestos y retenciones. {retenciones}',
+        'El libro de comisiones solo se agrega. Nada se edita ni se borra, y tu saldo sale de sumar sus renglones. Puedes ver tus comisiones en la plataforma.',
+      ],
+    },
+    {
+      id: 'conducta',
+      title: 'Cómo debes promover',
+      bullets: [
+        'No prometas que alguien va a aprobar una materia ni a ganar nada. Studiare no lo garantiza.',
+        'No engañes sobre el precio, lo que incluye cada compra ni quién eres. No digas que Studiare es una institución oficial ni que la respalda una universidad.',
+        'No mandes mensajes masivos no pedidos ni hagas publicidad engañosa.',
+        'No crees cuentas falsas ni te invites a ti mismo, y no pagues ni regales nada a cambio de que alguien compre.',
+        'No uses el nombre ni la marca de Studiare de otra forma que la que se te permita por escrito.',
+        'Los datos personales de los alumnos son de Studiare, como responsable, y no se comparten contigo. No pidas a los alumnos que te los den para esto.',
+        'No compartas ni reproduzcas el contenido de los cursos.',
+      ],
+    },
+    {
+      id: 'terminacion',
+      title: 'Cuánto dura y cómo termina',
+      bullets: [
+        'El acuerdo no tiene fecha de fin. Cualquiera de las dos partes lo puede terminar avisando por escrito, por correo.',
+        'Si incumples, Studiare puede cerrar tu enlace, retener las comisiones de las compras hechas con abuso y terminar el acuerdo.',
+        'Al terminar, lo que ya estaba disponible se paga en el siguiente corte, con los descuentos de este acuerdo.',
+        'Si cambiamos este acuerdo, te avisamos antes. Si no estás de acuerdo, puedes terminarlo.',
+      ],
+    },
+    {
+      id: 'datos',
+      title: 'Tus datos como promotor',
+      paragraphs: [
+        'Guardamos tu nombre, tus datos fiscales y bancarios y el registro de tus comisiones para poder pagarte y cumplir obligaciones fiscales. Se tratan como dice el aviso de privacidad de Studiare.',
+      ],
+    },
+    {
+      id: 'ley',
+      title: 'Ley aplicable',
+      paragraphs: ['Este acuerdo se rige por las leyes de México.', 'Tribunales. {jurisdiccion}'],
+    },
+    {
+      id: 'firmas',
+      title: 'Firmas',
+      paragraphs: [
+        'Por Studiare. {nombre}. Firma ____________________. Fecha ____________________.',
+        'Promotor. Nombre ____________________. Firma ____________________. Fecha ____________________.',
+      ],
+    },
+  ],
+};
+
+/** Los documentos legales completos. El acuerdo de promotores no se muestra en la app, solo se exporta */
+export const legalDocs = { privacy, terms, refunds, promoters } as const;
