@@ -92,7 +92,8 @@ pg_migrate() {
     20261210000001_course_catalog_access \
     20261210000002_instructor_is_not_team \
     20261212000001_lesson_video_progress \
-    20261214000001_course_checkout \n    20261216000001_course_store; do
+    20261214000001_course_checkout \
+    20261216000001_course_store; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias
