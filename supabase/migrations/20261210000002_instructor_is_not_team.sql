@@ -17,7 +17,8 @@
 -- que cuentan solo el rol alumno
 --
 -- Es idempotente. create or replace conserva los permisos de cada función. No edita migraciones anteriores.
--- Se corre después de 20261210000001_course_catalog_access.sql
+-- No depende de 20261210000001_course_catalog_access.sql. Por eso también va en el plan b11, después de la
+-- última migración que define estas funciones
 
 -- Médico, admin o dueño con el rol vigente (con su segundo factor si se pide). Solo la llaman otras
 -- funciones del servidor

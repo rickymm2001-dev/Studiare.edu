@@ -550,7 +550,8 @@ $$;
 -- Devuelve un texto
 --   paid          la orden estaba pendiente y quedó pagada con p_paid_at (ahora si es null) y, si llega,
 --                 el cobro p_payment_intent. Después se da el acceso con grant_for_order
---   already_paid  ya estaba pagada. No cambia nada
+--   already_paid  ya estaba pagada. No cambia nada, pero quien llama debe volver a llamar a grant_for_order,
+--                 porque un intento anterior pudo morir entre marcar la orden y dar el acceso
 --   closed        la ficha ya se había cerrado como vencida, fallida o cancelada. NO se revive. Si entró
 --                 dinero, B1 lo reembolsa o lo manda a revisión manual
 --   refunded      el reembolso llegó antes que este aviso. La orden no se paga ni da acceso
