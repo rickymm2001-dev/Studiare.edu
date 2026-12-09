@@ -263,7 +263,7 @@ describe('las reglas del negocio dichas en los textos', () => {
     expect(terms).toMatch(/Grabar, capturar, descargar/);
     expect(terms).toMatch(/clase, un bloque o una materia completa/);
     expect(terms).toMatch(/tarjeta, en efectivo en OXXO o por transferencia SPEI/);
-    expect(terms).toMatch(/Las facturas se hacen a mano y solo si las pides/);
+    expect(terms).toMatch(/las facturas se hacen a mano y solo si las pides/);
   });
 
   it('los términos dicen las reglas de los créditos', () => {

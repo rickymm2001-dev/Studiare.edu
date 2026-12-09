@@ -502,7 +502,16 @@ describe('Markdown para el abogado', () => {
 
   it('los archivos de docs/legal están al día con el texto de la app', () => {
     // Son una copia congelada. Si el texto archivado cambia, estos archivos deben cambiar igual
-    const dir = join(import.meta.dirname, '..', '..', '..', 'docs', 'legal', 'enarm-en-pausa');
+    const dir = join(
+      import.meta.dirname,
+      '..',
+      '..',
+      '..',
+      '..',
+      'docs',
+      'legal',
+      'enarm-en-pausa',
+    );
     expect(readFileSync(join(dir, 'aviso-de-privacidad.md'), 'utf8')).toBe(
       legalToMarkdown(legalDocs.privacy, EMPTY),
     );
