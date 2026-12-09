@@ -43,6 +43,7 @@ import { createResendSender } from './resend.ts';
 import type { SendEmailsDeps } from './sendEmails.ts';
 import type { UnsubscribeDeps } from './unsubscribe.ts';
 import { createGoogleClient } from './bank/google.ts';
+import type { RpcResult, VideoDeps } from './video.ts';
 import {
   parseApplyResults,
   parseBegin,
@@ -317,6 +318,58 @@ export function monitoringTestDeps(): MonitoringTestDeps {
     appOrigins: env.APP_ORIGINS,
     adminOk: (authorization) => adminSessionOkViaRest(supabase, authorization),
     monitoring: monitoringDeps(),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Video de las clases (C1, docs/VIDEO.md). Los tres secretos de Bunny los pone Ricardo como secretos de las
+// Edge Functions y nunca se registran. Las funciones de la base se llaman con el token de quien pidió, no con
+// la llave de servicio, para que auth.uid() sea esa persona y la base revise dispositivo y acceso
+
+/** Llama a una función de la base con el token de la persona. Nunca lanza, devuelve el código si falla */
+async function rpcAsUser(
+  supabase: SupabaseEnv,
+  authorization: string,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<RpcResult> {
+  try {
+    const reply = await fetch(`${supabase.url}/rest/v1/rpc/${name}`, {
+      method: 'POST',
+      headers: { apikey: supabase.anonKey, authorization, 'content-type': 'application/json' },
+      body: JSON.stringify(args),
+    });
+    if (reply.ok) return { ok: true, data: await reply.json() };
+    let code = '';
+    try {
+      const body: unknown = await reply.json();
+      const raw = (body as { code?: unknown } | null)?.code;
+      code = typeof raw === 'string' ? raw : '';
+    } catch {
+      // El cuerpo no era JSON. Queda el estado
+    }
+    return { ok: false, status: reply.status, code };
+  } catch {
+    return { ok: false, status: 0, code: 'network' };
+  }
+}
+
+/** lesson-playback, lesson-progress y lesson-video-upload */
+export function videoDeps(): VideoDeps {
+  const { env, supabase } = readEnv();
+  return {
+    env: {
+      APP_URL: env.APP_URL,
+      APP_ORIGINS: env.APP_ORIGINS,
+      STUDIARE_BUNNY_LIBRARY_ID: Deno.env.get('STUDIARE_BUNNY_LIBRARY_ID'),
+      STUDIARE_BUNNY_API_KEY: Deno.env.get('STUDIARE_BUNNY_API_KEY'),
+      STUDIARE_BUNNY_TOKEN_KEY: Deno.env.get('STUDIARE_BUNNY_TOKEN_KEY'),
+    },
+    fetch,
+    now: () => Date.now(),
+    log,
+    authenticate: (authorization) => authenticateUser(supabase, authorization),
+    rpc: (authorization, name, args) => rpcAsUser(supabase, authorization, name, args),
   };
 }
 
