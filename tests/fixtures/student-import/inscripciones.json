@@ -1,0 +1,109 @@
+{
+  "data": [
+    {
+      "ID Usuario": "1",
+      "Correo": "",
+      "ID Curso": "1",
+      "Curso": "",
+      "Fecha de Inscripción": "03/02/2024"
+    },
+    {
+      "ID Usuario": "1",
+      "Correo": "",
+      "ID Curso": "2",
+      "Curso": "",
+      "Fecha de Inscripción": "03/02/2024"
+    },
+    {
+      "ID Usuario": "1",
+      "Correo": "",
+      "ID Curso": "1",
+      "Curso": "",
+      "Fecha de Inscripción": "10/02/2024"
+    },
+    {
+      "ID Usuario": "2",
+      "Correo": "",
+      "ID Curso": "3",
+      "Curso": "",
+      "Fecha de Inscripción": "2024-05-06"
+    },
+    {
+      "ID Usuario": "",
+      "Correo": "CLEO@example.com",
+      "ID Curso": "",
+      "Curso": "Fisiología renal",
+      "Fecha de Inscripción": "01/03/2024"
+    },
+    {
+      "ID Usuario": "4",
+      "Correo": "",
+      "ID Curso": "4",
+      "Curso": "",
+      "Fecha de Inscripción": "01/03/2024"
+    },
+    {
+      "ID Usuario": "8",
+      "Correo": "",
+      "ID Curso": "3",
+      "Curso": "",
+      "Fecha de Inscripción": "01/03/2024"
+    },
+    {
+      "ID Usuario": "5",
+      "Correo": "",
+      "ID Curso": "1",
+      "Curso": "",
+      "Fecha de Inscripción": "01/03/2024"
+    },
+    {
+      "ID Usuario": "99",
+      "Correo": "",
+      "ID Curso": "1",
+      "Curso": "",
+      "Fecha de Inscripción": "01/03/2024"
+    },
+    {
+      "ID Usuario": "7",
+      "Correo": "",
+      "ID Curso": "",
+      "Curso": "Repetido",
+      "Fecha de Inscripción": "01/03/2024"
+    },
+    {
+      "ID Usuario": "7",
+      "Correo": "",
+      "ID Curso": "9",
+      "Curso": "",
+      "Fecha de Inscripción": "01/03/2024"
+    },
+    {
+      "ID Usuario": "",
+      "Correo": "",
+      "ID Curso": "1",
+      "Curso": "",
+      "Fecha de Inscripción": "01/03/2024"
+    },
+    {
+      "ID Usuario": "7",
+      "Correo": "",
+      "ID Curso": "",
+      "Curso": "",
+      "Fecha de Inscripción": "01/03/2024"
+    },
+    {
+      "ID Usuario": "2",
+      "Correo": "gus@example.com",
+      "ID Curso": "1",
+      "Curso": "",
+      "Fecha de Inscripción": "01/03/2024"
+    },
+    {
+      "ID Usuario": "7",
+      "Correo": "",
+      "ID Curso": "1",
+      "Curso": "",
+      "Fecha de Inscripción": "ayer"
+    }
+  ]
+}

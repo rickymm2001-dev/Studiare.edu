@@ -1,0 +1,11 @@
+﻿Id Usuario;Nombre;Correo electrónico;Teléfono
+1;Ana Prueba;ana@example.com;555 0100
+2;Beto Prueba;beto@example.com;
+3;"Cleo, la ""Sur""";cleo@example.com;
+4;Dora Prueba;DORA@Example.com;
+5;Eli Prueba;eli.example.com;
+6;Fer Prueba;;
+7;Gus Prueba;gus@example.com;
+8;Ana Duplicada; Ana@Example.com ;
+9;Hugo Prueba;hugo@example.com;
+2;Otro Beto;otro@example.com;
