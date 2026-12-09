@@ -443,9 +443,10 @@ select pg_temp.expect(pg_temp.st($q$select public.close_pending_order(pg_temp.h(
   'H3. Una orden pendiente se cerró como reembolsada');
 select pg_temp.expect(public.close_pending_order(pg_temp.h('OA'), 'canceled') = false,
   'H3. Una orden pagada se cerró como cancelada');
-select pg_temp.expect(public.close_pending_order(pg_temp.h('OP'), 'expired') = true
-  and (select status from public.orders where id = pg_temp.h('OP')) = 'expired',
+select pg_temp.expect(public.close_pending_order(pg_temp.h('OP'), 'expired') = true,
   'H3. La llave de servicio no pudo vencer la orden pendiente');
+select pg_temp.expect((select status from public.orders where id = pg_temp.h('OP')) = 'expired',
+  'H3. La orden pendiente no quedó vencida');
 select pg_temp.expect(public.close_pending_order(pg_temp.h('OP'), 'expired') = false,
   'H3. Una orden vencida se cerró otra vez');
 reset role;
