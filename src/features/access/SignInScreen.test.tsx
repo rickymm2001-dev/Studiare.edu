@@ -5,6 +5,8 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAccess } from '@/app/accessState';
+import { isSignInCheckActive } from '@/data/cloud/signInHold';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { SignInScreen } from './SignInScreen';
 
@@ -48,12 +50,16 @@ async function fillAndSubmit() {
   await user.click(screen.getByRole('button', { name: text.signIn.submit }));
 }
 
+const recheck = vi.fn();
 beforeEach(() => {
   navigate.mockClear();
+  recheck.mockClear();
+  useAccess.getState().setRecheck(recheck);
 });
 afterEach(() => {
   cleanup();
   holder.cloud = null;
+  useAccess.getState().setRecheck(null);
 });
 
 describe('SignInScreen', () => {
@@ -94,6 +100,38 @@ describe('SignInScreen', () => {
       cloud.rpc.mock.invocationCallOrder[names.indexOf('log_rejected_claim')] ?? 0;
     const signOutOrder = cloud.auth.signOut.mock.invocationCallOrder[0] ?? 0;
     expect(reportOrder).toBeLessThan(signOutOrder);
+  });
+
+  it('el puente de la nube espera mientras se revisa el equipo y solo revisa de nuevo si entra', async () => {
+    const cloud = stubCloud('registered');
+    const held: boolean[] = [];
+    cloud.rpc.mockImplementation(() => {
+      held.push(isSignInCheckActive());
+      return Promise.resolve({ data: 'registered', error: null });
+    });
+    await fillAndSubmit();
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalled();
+    });
+    expect(held).toEqual([true]);
+    expect(isSignInCheckActive()).toBe(false);
+    expect(recheck).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    // Un equipo nuevo se queda en el paso del código. La marca se quita y nadie pide unir la cuenta
+    recheck.mockClear();
+    const fresh = stubCloud('needs_code');
+    fresh.auth.signOut.mockImplementation(() => {
+      held.push(isSignInCheckActive());
+      return Promise.resolve({ error: null });
+    });
+    await fillAndSubmit();
+    expect(await screen.findByText(text.newDevice.title)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(isSignInCheckActive()).toBe(false);
+    });
+    expect(held).toEqual([true, true]);
+    expect(recheck).not.toHaveBeenCalled();
   });
 
   it('una contraseña mala muestra el aviso y no revisa el equipo', async () => {

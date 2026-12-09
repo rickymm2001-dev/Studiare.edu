@@ -4,6 +4,7 @@
 import { useState, type SyntheticEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { useAccess } from '@/app/accessState';
 import { screenPath } from '@/app/screens';
 import { signOutCloud } from '@/data/cloud/account';
 import { loadCloud } from '@/data/cloud/client';
@@ -15,6 +16,7 @@ import {
 } from '@/data/cloud/device';
 import { readDeviceStatus } from '@/data/cloud/devices';
 import { requestDeviceCode, signInWithPassword } from '@/data/cloud/password';
+import { beginSignInCheck, endSignInCheck } from '@/data/cloud/signInHold';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
@@ -45,43 +47,53 @@ export function SignInScreen() {
       .ok;
   };
 
+  /** Entra con la contraseña y pregunta al servidor por este equipo. Devuelve true solo si el equipo entra */
+  const enterOnThisDevice = async (): Promise<boolean> => {
+    const cloud = await loadCloud();
+    if (!cloud) {
+      setMessage(text.signIn.errors.no_cloud);
+      return false;
+    }
+    const result = await signInWithPassword(cloud, { email: cleanEmail(email), password });
+    if (!result.ok) {
+      setMessage(text.signIn.errors[result.reason]);
+      return false;
+    }
+    setPassword('');
+    // El servidor dice si este equipo es nuevo. Sin respuesta se sigue, y el puente de la nube vuelve a revisar
+    const status = await readDeviceStatus(cloud, getDeviceId());
+    if (status === 'needs_code') {
+      await signOutCloud(cloud);
+      setStep('code');
+      if (!(await sendCode())) setMessage(text.newDevice.sendFailed);
+      return false;
+    }
+    if (status === 'full') {
+      // Con la sesión todavía abierta, el servidor deja el aviso del tercer equipo para el administrador
+      await reportRejectedClaim(cloud, getDeviceId(), deviceLabel().slice(0, DEVICE_TEXT_MAX));
+      await signOutCloud(cloud);
+      setStep('full');
+      return false;
+    }
+    return true;
+  };
+
   const submit = async (event: SyntheticEvent) => {
     event.preventDefault();
     setSubmitted(true);
     if (emailError || passwordError) return;
     setBusy(true);
     setMessage(null);
-    try {
-      const cloud = await loadCloud();
-      if (!cloud) {
-        setMessage(text.signIn.errors.no_cloud);
-        return;
-      }
-      const result = await signInWithPassword(cloud, { email: cleanEmail(email), password });
-      if (!result.ok) {
-        setMessage(text.signIn.errors[result.reason]);
-        return;
-      }
-      setPassword('');
-      // El servidor dice si este equipo es nuevo. Sin respuesta se sigue, y el puente de la nube vuelve a revisar
-      const status = await readDeviceStatus(cloud, getDeviceId());
-      if (status === 'needs_code') {
-        await signOutCloud(cloud);
-        setStep('code');
-        if (!(await sendCode())) setMessage(text.newDevice.sendFailed);
-        return;
-      }
-      if (status === 'full') {
-        // Con la sesión todavía abierta, el servidor deja el aviso del tercer equipo para el administrador
-        await reportRejectedClaim(cloud, getDeviceId(), deviceLabel().slice(0, DEVICE_TEXT_MAX));
-        await signOutCloud(cloud);
-        setStep('full');
-        return;
-      }
-      void navigate(screenPath('home'));
-    } finally {
+    // Hasta saber si este equipo es nuevo, el puente de la nube no une la cuenta con la sesión de la contraseña
+    beginSignInCheck();
+    const entered = await enterOnThisDevice().finally(() => {
+      endSignInCheck();
       setBusy(false);
-    }
+    });
+    if (!entered) return;
+    // El equipo entra. El puente, que esperaba, une la cuenta ahora
+    useAccess.getState().recheck?.();
+    void navigate(screenPath('home'));
   };
 
   if (step === 'full') {
