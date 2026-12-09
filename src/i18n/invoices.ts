@@ -141,7 +141,7 @@ export const invoicesText = {
         status: 'Estado',
         actions: 'Acciones',
       },
-      purposes: { subscription: 'Suscripción', pass: 'Pase' },
+      purposes: { subscription: 'Suscripción', pass: 'Pase', course: 'Curso' },
       methods: { card: 'Tarjeta', oxxo: 'OXXO', spei: 'SPEI', mercadopago: 'Mercado Pago' },
       statuses: {
         paid: 'Pagado',

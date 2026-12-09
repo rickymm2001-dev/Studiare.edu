@@ -1,0 +1,201 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { OrderStatusResult } from '@/data/commerce/courseCheckout';
+import { PurchasePanel } from './PurchasePanel';
+import { PurchaseResultView } from './PurchaseResultScreen';
+
+const ORDER = '3f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+function Where() {
+  const location = useLocation();
+  return <p data-testid="where">{location.pathname + location.search}</p>;
+}
+
+const renderPanel = (props: Partial<React.ComponentProps<typeof PurchasePanel>> = {}) =>
+  render(
+    <MemoryRouter>
+      <Routes>
+        <Route
+          path="*"
+          element={
+            <>
+              <PurchasePanel productId="p1" title="Mediastino" priceMxn={120} {...props} />
+              <Where />
+            </>
+          }
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+describe('PurchasePanel', () => {
+  it('manda el método elegido y sale a la página de pago', async () => {
+    const start = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        kind: 'open' as const,
+        orderId: ORDER,
+        url: 'https://checkout.stripe.com/x',
+      }),
+    );
+    const redirect = vi.fn();
+    renderPanel({ start, redirect });
+    fireEvent.click(screen.getByRole('radio', { name: /OXXO/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => {
+      expect(start).toHaveBeenCalled();
+    });
+    await Promise.resolve();
+    expect(start).toHaveBeenCalledWith('p1', 'oxxo');
+    await waitFor(() => {
+      expect(redirect).toHaveBeenCalledWith('https://checkout.stripe.com/x');
+    });
+  });
+
+  it('si ya había un pago en espera va a la pantalla de resultado', async () => {
+    const start = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        kind: 'pending_payment' as const,
+        orderId: ORDER,
+        method: 'spei' as const,
+      }),
+    );
+    renderPanel({ start });
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => {
+      expect(start).toHaveBeenCalled();
+    });
+    await Promise.resolve();
+    await waitFor(() => {
+      expect(screen.getByTestId('where').textContent).toBe(`/compra/resultado?orden=${ORDER}`);
+    });
+  });
+
+  it('avisa el motivo cuando falla, en una región que se anuncia', async () => {
+    const start = vi.fn(() =>
+      Promise.resolve({ ok: false as const, reason: 'already_owned' as const }),
+    );
+    renderPanel({ start });
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => {
+      expect(start).toHaveBeenCalled();
+    });
+    await Promise.resolve();
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toBe('Ya tienes acceso a este curso.');
+    });
+  });
+
+  it('sin precio no deja pagar, y la demostración se etiqueta', () => {
+    renderPanel({ priceMxn: null, demo: true });
+    expect(screen.getByRole('button', { name: 'Ir a pagar' })).toHaveProperty('disabled', true);
+    expect(screen.getByText(/Demostración/)).toBeTruthy();
+  });
+});
+
+const order = (status: string, extra: Record<string, unknown> = {}): OrderStatusResult => ({
+  ok: true,
+  order: {
+    id: ORDER,
+    status: status as 'pending',
+    method: 'oxxo',
+    title: 'Mediastino',
+    chargedMxn: 120,
+    paidAt: null,
+    expiresAt: null,
+    hasAccess: false,
+    ...extra,
+  },
+});
+
+describe('PurchaseResultView', () => {
+  it('pregunta cada pocos segundos y se actualiza cuando llega el pago', async () => {
+    vi.useFakeTimers();
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(order('pending'))
+      .mockResolvedValueOnce(order('pending'))
+      .mockResolvedValue(order('paid', { hasAccess: true }));
+    render(
+      <MemoryRouter>
+        <PurchaseResultView orderId={ORDER} load={load} intervalMs={1000} />
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText('Estamos esperando tu pago')).toBeTruthy();
+    expect(screen.getByText(/OXXO/)).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+    expect(screen.getByText('Listo, tu pago llegó')).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(document.querySelector('[aria-live="polite"]')).toBeTruthy();
+  });
+
+  it('muestra cada estado final sin seguir preguntando', async () => {
+    for (const [status, title] of [
+      ['expired', 'Tu pago venció'],
+      ['failed', 'No se pudo completar tu pago'],
+      ['refunded', 'Este pago fue devuelto'],
+    ] as const) {
+      const load = vi.fn().mockResolvedValue(order(status));
+      const view = render(
+        <MemoryRouter>
+          <PurchaseResultView orderId={ORDER} load={load} intervalMs={10} />
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText(title)).toBeTruthy();
+      expect(load).toHaveBeenCalledTimes(1);
+      view.unmount();
+    }
+  });
+
+  it('una dirección sin orden válida dice que no encuentra la compra', () => {
+    const load = vi.fn().mockResolvedValue({ ok: false, reason: 'not_found' });
+    render(
+      <MemoryRouter>
+        <PurchaseResultView orderId="no-es-uuid" load={load} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('No encontramos esa compra')).toBeTruthy();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('con un fallo ofrece volver a revisar', async () => {
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, reason: 'failed' })
+      .mockResolvedValue(order('paid', { hasAccess: true }));
+    render(
+      <MemoryRouter>
+        <PurchaseResultView orderId={ORDER} load={load} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Volver a revisar' }));
+    expect(await screen.findByText('Listo, tu pago llegó')).toBeTruthy();
+  });
+
+  it('si el alumno canceló en Stripe, una orden pendiente lo dice', async () => {
+    const load = vi.fn().mockResolvedValue(order('pending'));
+    render(
+      <MemoryRouter>
+        <PurchaseResultView orderId={ORDER} canceled load={load} intervalMs={100000} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Cancelaste el pago')).toBeTruthy();
+  });
+});

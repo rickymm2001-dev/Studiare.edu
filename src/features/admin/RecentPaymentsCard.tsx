@@ -23,7 +23,12 @@ const text = invoicesText.admin.payments;
 
 /** Concepto del cobro, como Suscripción, Mensual Fundador, Tarjeta */
 function conceptOf(payment: AdminPayment): string {
-  const purpose = payment.purpose === 'pass' ? text.purposes.pass : text.purposes.subscription;
+  const purpose =
+    payment.purpose === 'pass'
+      ? text.purposes.pass
+      : payment.purpose === 'course'
+        ? text.purposes.course
+        : text.purposes.subscription;
   const plan = payment.plan
     ? (t.billing.plans[payment.plan as keyof typeof t.billing.plans] as string | undefined)
     : undefined;
@@ -86,7 +91,9 @@ export function RecentPaymentsCard() {
           className="flex flex-col divide-y divide-line border-y border-line"
         >
           {state.value.payments.map((payment) => {
+            // Un curso se devuelve con la función de B2, no con la de suscripciones y pases
             const refundable =
+              payment.purpose !== 'course' &&
               payment.method === 'oxxo' &&
               (payment.status === 'paid' || payment.status === 'needs_refund');
             return (

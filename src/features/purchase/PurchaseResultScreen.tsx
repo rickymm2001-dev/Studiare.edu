@@ -1,0 +1,185 @@
+// Pantalla a la que regresa el alumno después de pagar (B1). Pregunta el estado de la orden cada pocos segundos
+// hasta que Stripe la cierra, porque el pago con OXXO o SPEI puede tardar días. Nunca decide por su cuenta si se
+// pagó: solo muestra lo que dice my_order_status. Los avisos van en una región aria-live
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import {
+  fetchOrderStatus,
+  type OrderStatus,
+  type OrderStatusResult,
+} from '@/data/commerce/courseCheckout';
+import { getCloud } from '@/data/cloud/client';
+import { t } from '@/i18n/es-MX';
+import { Button } from '@/ui/components/button';
+import { longDate } from '@/features/billing/planState';
+
+const text = t.lanes.commerce.result;
+
+export const RESULT_POLL_MS = 4000;
+
+export type LoadOrder = (orderId: string) => Promise<OrderStatusResult>;
+
+const loadWithCloud: LoadOrder = async (orderId) => {
+  const cloud = getCloud();
+  if (!cloud) return { ok: false, reason: 'failed' };
+  return fetchOrderStatus(cloud, orderId);
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Una orden sigue su camino mientras está pendiente, o pagada y sin acceso todavía */
+function isSettling(order: OrderStatus): boolean {
+  return order.status === 'pending' || (order.status === 'paid' && !order.hasAccess);
+}
+
+type View =
+  | { kind: 'loading' }
+  | { kind: 'not_found' }
+  | { kind: 'error' }
+  | { kind: 'order'; order: OrderStatus };
+
+export interface PurchaseResultViewProps {
+  orderId: string | null;
+  canceled?: boolean;
+  load?: LoadOrder;
+  intervalMs?: number;
+  demo?: boolean;
+}
+
+export function PurchaseResultView({
+  orderId,
+  canceled = false,
+  load = loadWithCloud,
+  intervalMs = RESULT_POLL_MS,
+  demo = false,
+}: PurchaseResultViewProps) {
+  const valid = orderId !== null && UUID.test(orderId);
+  const [view, setView] = useState<View>(valid ? { kind: 'loading' } : { kind: 'not_found' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!valid) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const run = async () => {
+      const result = await load(orderId);
+      if (cancelled) return;
+      if (!result.ok) {
+        setView({ kind: result.reason === 'not_found' ? 'not_found' : 'error' });
+        return;
+      }
+      setView({ kind: 'order', order: result.order });
+      if (isSettling(result.order)) timer = setTimeout(() => void run(), intervalMs);
+    };
+    void run();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [valid, orderId, load, intervalMs, attempt]);
+
+  const retry = () => {
+    setView({ kind: 'loading' });
+    setAttempt((n) => n + 1);
+  };
+
+  let title: string = text.loading;
+  let body: string | null = null;
+  let action: 'courses' | 'again' | 'retry' | null = null;
+
+  if (view.kind === 'not_found') {
+    title = text.notFoundTitle;
+    body = text.notFoundBody;
+  } else if (view.kind === 'error') {
+    title = text.errorTitle;
+    body = text.errorBody;
+    action = 'retry';
+  } else if (view.kind === 'order') {
+    const { order } = view;
+    switch (order.status) {
+      case 'paid':
+        title = text.paidTitle;
+        body = order.hasAccess ? text.paidBody : text.paidWaitingAccess;
+        action = order.hasAccess ? 'courses' : null;
+        break;
+      case 'pending':
+        title = canceled ? text.canceledTitle : text.pendingTitle;
+        body = canceled
+          ? text.canceledBody
+          : order.method === 'oxxo'
+            ? text.pendingOxxo
+            : order.method === 'spei'
+              ? text.pendingSpei
+              : text.pendingCard;
+        break;
+      case 'canceled':
+        title = text.canceledTitle;
+        body = text.canceledBody;
+        action = 'again';
+        break;
+      case 'expired':
+        title = text.expiredTitle;
+        body = text.expiredBody;
+        action = 'again';
+        break;
+      case 'failed':
+        title = text.failedTitle;
+        body = text.failedBody;
+        action = 'again';
+        break;
+      case 'refunded':
+        title = text.refundedTitle;
+        body = text.refundedBody;
+        break;
+      case 'disputed':
+        title = text.disputedTitle;
+        body = text.disputedBody;
+        break;
+    }
+  }
+
+  const order = view.kind === 'order' ? view.order : null;
+  const waiting =
+    order !== null && order.status === 'pending' && !canceled && order.method !== 'card';
+
+  return (
+    <section aria-label={text.regionLabel} className="mx-auto flex max-w-xl flex-col gap-3 p-4">
+      {demo ? <p className="text-sm font-semibold text-fg-muted">{text.demoLabel}</p> : null}
+      <div role="status" aria-live="polite" className="flex flex-col gap-2">
+        <h1 className="text-xl font-bold text-fg">{title}</h1>
+        {order?.title ? <p className="font-semibold">{order.title}</p> : null}
+        {body ? <p>{body}</p> : null}
+        {waiting && order.expiresAt ? (
+          <p className="text-sm text-fg-muted">{text.expiresAt(longDate(order.expiresAt))}</p>
+        ) : null}
+        {waiting ? <p className="text-sm text-fg-muted">{text.pendingKeep}</p> : null}
+      </div>
+      {action === 'retry' ? (
+        <Button type="button" onClick={retry}>
+          {text.retry}
+        </Button>
+      ) : null}
+      {action === 'courses' ? (
+        <Button asChild>
+          <Link to="/">{text.goToCourses}</Link>
+        </Button>
+      ) : null}
+      {action === 'again' ? (
+        <Button asChild>
+          <Link to="/">{text.tryAgain}</Link>
+        </Button>
+      ) : null}
+    </section>
+  );
+}
+
+/** La ruta. Lee la orden y el aviso de cancelación de la dirección */
+export function PurchaseResultScreen() {
+  const [params] = useSearchParams();
+  return (
+    <PurchaseResultView
+      orderId={params.get('orden')}
+      canceled={params.get('estado') === 'cancelado'}
+    />
+  );
+}

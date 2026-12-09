@@ -232,6 +232,64 @@ docs.stripe.com no abre desde el entorno de la sesión. Los campos que se agrega
 - **Correos de Stripe.** En Settings, Billing, ajusta qué correos manda Stripe (recibos, cobros fallidos y tarjeta por vencer)
 - **CFDI.** Stripe no emite facturas fiscales mexicanas. El alumno la pide en Perfil y tú la emites con tu contador o con un servicio aparte. La app guarda la solicitud y su estado
 
+## Compra de clases, bloques y materias con un solo pago (B1)
+
+Es un pago único por producto del catálogo. No es suscripción ni pase. El precio sale siempre de product_prices, el navegador solo dice qué producto y con qué forma de pago.
+
+### Piezas
+
+- **create-course-checkout.** Abre la orden en la base con open_course_order y la sesión de Stripe en modo payment. Quién compra sale del token, nunca del cuerpo
+- **payment-webhook-stripe.** Antes de su camino de suscripciones y pases desvía los avisos de curso a courseCheckout.ts. Lo que no es de un curso sigue exactamente igual
+- **settle_course_order.** La única que da el acceso. Compara el monto y la moneda que cobró Stripe con la orden, y usa mark_order_paid y grant_for_order de F1
+- **Pantalla de resultado.** Regresa de Stripe a la ruta de resultado de compra y pregunta la orden cada pocos segundos. Nunca decide sola si se pagó
+
+### Eventos que se usan
+
+- **checkout.session.completed.** Con payment_status paid, liquida la orden y da el acceso al instante (tarjeta). Sin pago (OXXO o SPEI) solo deja la sesión ligada y la orden sigue pendiente
+- **checkout.session.async_payment_succeeded.** Liquida la orden. Es el aviso con el que se activa el acceso de OXXO y SPEI
+- **checkout.session.async_payment_failed.** Cierra la orden como fallida, solo si la sesión del aviso es la que tiene la orden
+- **checkout.session.expired.** Cierra la orden como vencida, con la misma condición
+- **charge.refunded.** Un reembolso total quita el acceso y deja la orden devuelta. Uno parcial no cambia el acceso y deja un incidente
+- **charge.dispute.created.** Solo queda en el registro para que alguien responda la disputa
+- **charge.dispute.closed.** Perdido y total quita el acceso y deja la orden en disputa. Parcial deja un incidente. Ganado no cambia nada
+
+### Qué se llama por cada aviso
+
+- **Pago con tarjeta.** settle_course_order con la orden, el cobro, el monto en centavos, la moneda y el id del aviso
+- **Pago pendiente.** attach_checkout_session con la sesión y, si es OXXO, su vencimiento
+- **Pago fallido o vencido.** close_course_order_for_session con la sesión y el estado
+- **Reembolso o contracargo.** reverse_course_order con el motivo refund o chargeback. Si el aviso llega antes que el pago, la orden se encuentra por la metadata del cobro
+- **Respuesta.** Un estado final (orden inexistente, cerrada, devuelta) contesta 200 para que Stripe no insista. Una falla de la base o de Stripe contesta 500 para que reintente
+
+### Casos raros y qué pasa
+
+- **Aviso repetido.** El id del aviso queda registrado, el segundo no hace nada. Otro aviso del mismo pago solo asegura que el acceso exista, sin duplicarlo
+- **Avisos fuera de orden.** Un reembolso antes del pago deja la orden devuelta y el pago que llegue después no la revive ni da acceso
+- **Monto o moneda distintos.** La orden no se paga, no hay acceso y queda un incidente amount_mismatch en order_incidents
+- **Pago a una orden ya cerrada.** No se revive, queda el incidente paid_after_close para devolver el dinero a mano
+- **Segundo cobro de la misma orden.** Queda el incidente duplicate_payment y no se duplica nada
+- **Mismo cobro en otra orden.** Queda el incidente intent_conflict y la orden sigue pendiente
+- **Sesión completada sin pago.** Es pending_payment. La ficha de OXXO o la CLABE de SPEI ya salieron y la orden no se cierra ni se reemplaza
+- **Cambio de forma de pago.** Solo si Stripe confirma que la sesión anterior expiró se cierra la orden y se abre otra. Ningún reloj propio cierra una orden
+- **Sesión que no se pudo ligar.** Se vence en Stripe para que nadie pague una orden que no la conoce
+- **Reembolso o contracargo parcial.** No quitan el acceso. Quedan como incidente para que una persona los revise
+- **Renovación.** Quien ya tiene el acceso no puede volver a comprarlo, salvo dentro de la ventana de renovación de platform_settings, que hoy vale cero días. Una compra nueva empieza en la fecha del pago y no suma el tiempo que quedaba. Es una decisión pendiente de Ricardo
+
+### Qué configurar cuando exista la cuenta de Stripe
+
+- **Secretos.** STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, APP_URL y APP_ORIGINS, puestos por Ricardo en los secretos de las funciones. Ninguno va en el repo ni en el chat
+- **Endpoint del webhook.** Además de los eventos de la sección anterior, agrega checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, charge.refunded, charge.dispute.created y charge.dispute.closed, con la versión de API fija de la app
+- **Métodos de pago.** Activa tarjeta, OXXO y transferencias bancarias (SPEI, con el cliente en pesos) en Settings, Payment methods
+- **Prueba en modo prueba.** Una compra con tarjeta de prueba activa el acceso al instante. Con OXXO o SPEI de prueba, el pago se simula desde el panel y el acceso se activa al llegar el aviso. Repetir un aviso desde el panel no duplica nada
+- **Sin precios en Stripe.** La sesión lleva el monto de la base en cada compra, no hay IDs de precio que crear para los cursos
+- **Reembolsos.** Hoy se hacen en el panel de Stripe y el aviso quita el acceso. El botón de devolución del admin no aplica a cursos, la devolución propia es de B2
+
+### Lo que no está verificado
+
+- **Vencimiento de la sesión con tarjeta.** Se pide 31 minutos porque Stripe exige un mínimo, a confirmar contra la documentación vigente de la versión de API fija
+- **Vencer una sesión abierta.** Se usa el endpoint expire de Checkout Sessions, a confirmar en una corrida de prueba
+- **Toda la parte de SQL.** Se escribió y se revisó sin una base de datos a la mano, la corre supabase/tests/run.sh
+
 ## Recomendado y todavía no hecho
 
 - **Llave restringida para las funciones.** Una rk_test_ con escritura en Checkout Sessions, Customers, Customer portal y Subscriptions, y lectura en Promotion codes, PaymentIntents e Invoices, para los pagos de factura que busca un reembolso. Sin ella todo funciona con la sk_test_ de hoy
