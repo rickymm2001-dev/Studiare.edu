@@ -266,22 +266,51 @@ begin
 end $$;
 rollback;
 
--- Una orden pendiente que cubre a otra, o que otra cubre, no deja abrir la segunda
+-- Una orden pendiente con sesión que cubre a otra, o que otra cubre, no deja abrir la segunda
 begin;
 do $$
+declare
+  r jsonb;
 begin
-  perform pg_temp.expect(pg_temp.open('u1', 'P3') ->> 'ok' = 'true', 'K1. La materia debía abrirse');
+  r := pg_temp.open('u1', 'P3');
+  perform pg_temp.expect(r ->> 'ok' = 'true', 'K1. La materia debía abrirse');
+  perform pg_temp.expect(
+    public.attach_checkout_session((r ->> 'order_id')::uuid, 'cs_test_b1_ov1', now() + interval '1 day'),
+    'K1. Debía ligarse la sesión de la materia');
   perform pg_temp.expect(
     pg_temp.open('u1', 'P1') = '{"ok": false, "reason": "pending_overlap"}'::jsonb
     and pg_temp.open('u1', 'P2') = '{"ok": false, "reason": "pending_overlap"}'::jsonb,
     'K1. Una clase o un bloque de una materia pendiente debía dar pending_overlap');
   perform pg_temp.expect(pg_temp.open('u1', 'P3') ->> 'existing' = 'true',
     'K1. La misma materia debía seguir reutilizando su orden');
-  perform pg_temp.expect(pg_temp.open('u2', 'P1') ->> 'ok' = 'true',
-    'K1. Otro alumno no debía verse afectado');
+  r := pg_temp.open('u2', 'P1');
+  perform pg_temp.expect(r ->> 'ok' = 'true', 'K1. Otro alumno no debía verse afectado');
+  perform pg_temp.expect(
+    public.attach_checkout_session((r ->> 'order_id')::uuid, 'cs_test_b1_ov2', now() + interval '1 day'),
+    'K1. Debía ligarse la sesión de la clase');
   perform pg_temp.expect(pg_temp.open('u2', 'P2') ->> 'reason' = 'pending_overlap'
     and pg_temp.open('u2', 'P3') ->> 'reason' = 'pending_overlap',
     'K1. Una clase pendiente debía chocar con su bloque y con su materia');
+end $$;
+rollback;
+
+-- Una orden pendiente SIN sesión no tiene nada en Stripe. No estorba, se cierra como cancelada
+begin;
+do $$
+declare
+  r jsonb;
+  o uuid;
+begin
+  o := (pg_temp.open('u1', 'P3') ->> 'order_id')::uuid;
+  r := pg_temp.open('u1', 'P1');
+  perform pg_temp.expect(
+    r ->> 'ok' = 'true' and r ->> 'existing' = 'false'
+    and (select status from public.orders where id = o) = 'canceled',
+    'K1. Una materia pendiente sin sesión debía cerrarse y dejar comprar la clase');
+  perform pg_temp.expect(
+    pg_temp.n('select count(*) from public.orders where user_id = ''' || pg_temp.id('u1')::text
+      || ''' and status = ''pending''') = 1,
+    'K1. Debía quedar una sola orden pendiente después de cerrar la que no tenía sesión');
 end $$;
 rollback;
 

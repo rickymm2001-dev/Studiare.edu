@@ -38,7 +38,7 @@ export const commerceLaneText = {
       no_price: 'Este curso todavía no tiene precio.',
       already_owned: 'Ya tienes acceso a este curso.',
       pending_overlap:
-        'Ya tienes un pago en espera que incluye este curso o que está incluido en él. Espera a que llegue o vence antes de comprar otro.',
+        'Tienes un pago en espera de otra compra que incluye este curso o que está incluido en él. Termina ese pago o espera a que venza. Si era una transferencia SPEI, vuelve a esa compra y elige otra forma de pago para cancelarla.',
       not_configured: 'El pago todavía no está disponible. Intenta más tarde.',
       unsafe_url: 'No pudimos abrir la página de pago. Intenta de nuevo.',
       failed: 'No pudimos preparar tu pago. Intenta de nuevo en un momento.',

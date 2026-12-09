@@ -130,7 +130,8 @@ $$;
 --   no_price      no hay precio vigente de un solo pago
 --   already_owned el alumno ya tiene un acceso vigente que cubre el producto (el mismo alcance o uno más
 --                 amplio, también todos los cursos), salvo dentro de la ventana de renovación anticipada
---   pending_overlap el alumno tiene otra orden pendiente que cubre este producto o que él cubre
+--   pending_overlap el alumno tiene otra orden pendiente, ya con sesión en Stripe, que cubre este producto o
+--                   que él cubre. Una sin sesión no estorba, se cierra como cancelada
 -- Con ok verdadero trae order_id, method, title, charged_mxn, amount_cents (en centavos, exacto), expires_at,
 -- checkout_session_id y existing. existing verdadero es una orden pendiente que ya había. Si esa orden aún no
 -- tiene sesión de Stripe, se le pone el método pedido, porque nada de ella está en Stripe todavía. Si ya tiene
@@ -151,6 +152,7 @@ declare
   v_order public.orders%rowtype;
   v_id uuid;
   v_open boolean;
+  v_other record;
 begin
   if p_user is null or p_product is null or p_method is null or p_method not in ('card', 'oxxo', 'spei') then
     raise exception 'Faltan datos de la compra' using errcode = '22023';
@@ -158,8 +160,9 @@ begin
   if not exists (select 1 from auth.users where id = p_user) then
     raise exception 'La cuenta no existe' using errcode = '22023';
   end if;
-  -- Dos llamadas del mismo alumno y producto se turnan, así no chocan con el índice de orden pendiente única
-  perform pg_advisory_xact_lock(hashtextextended('course-order:' || p_user::text || ':' || p_product::text, 0));
+  -- Las llamadas del mismo alumno se turnan, también las de productos distintos. Así no chocan con el índice
+  -- de orden pendiente única ni se cuelan dos compras que se traslapan (una materia y una clase suya)
+  perform pg_advisory_xact_lock(hashtextextended('course-order:' || p_user::text, 0));
 
   select * into v_product from public.products where id = p_product;
   if not found or not v_product.visible or v_product.kind = 'plan' then
@@ -234,9 +237,11 @@ begin
   end if;
 
   -- Otra orden pendiente del mismo alumno que cubre esta compra o que esta compra cubre (una materia pendiente y
-  -- una clase de esa materia). Pagar las dos sería pagar dos veces lo mismo
-  if exists (
-    select 1 from public.orders o
+  -- una clase de esa materia). Pagar las dos sería pagar dos veces lo mismo. Si la otra no tiene sesión no hay
+  -- nada en Stripe que se pueda cobrar (Stripe falló al crearla o el alumno se fue antes), así que se cierra
+  -- como cancelada y no estorba. Si tiene sesión solo la cierra Stripe, y esta compra espera
+  for v_other in
+    select o.id, o.checkout_session_id from public.orders o
     join public.products p2 on p2.id = o.product_id
     left join public.lessons l2 on l2.id = p2.lesson_id
     left join public.blocks b2 on b2.id = coalesce(p2.block_id, l2.block_id)
@@ -246,9 +251,13 @@ begin
         p2.kind = 'subject' or v_product.kind = 'subject'
         or (b2.id = v_b and (p2.kind = 'block' or v_product.kind = 'block' or l2.id = v_l))
       )
-  ) then
-    return jsonb_build_object('ok', false, 'reason', 'pending_overlap');
-  end if;
+    order by (o.checkout_session_id is null), o.created_at
+  loop
+    if v_other.checkout_session_id is not null then
+      return jsonb_build_object('ok', false, 'reason', 'pending_overlap');
+    end if;
+    update public.orders set status = 'canceled' where id = v_other.id and status = 'pending';
+  end loop;
 
   insert into public.orders (
     user_id, product_id, price_id, list_price_mxn, credits_applied_mxn, charged_mxn, method, status, provider
@@ -409,6 +418,8 @@ $$;
 -- p_payment_intent es el cobro reembolsado o disputado. Si la orden ya tiene otro cobro, no se toca nada y queda
 -- un incidente extra_payment_reversed. Devuelve jsonb con status (el de la orden) y revoked (cuántos accesos quitó). Lanza 22023 si la orden no
 -- existe. Solo la llave de servicio
+-- La primera versión no recibía el cobro. Se quita para que no quede viva junto a la nueva
+drop function if exists public.reverse_course_order(uuid, text, text, jsonb);
 create or replace function public.reverse_course_order(
   p_order uuid, p_reason text, p_event_id text default null, p_payload jsonb default null,
   p_payment_intent text default null

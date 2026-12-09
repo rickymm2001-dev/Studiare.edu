@@ -361,6 +361,28 @@ describe('create-course-checkout', () => {
         }
       });
 
+      it('si el cobro ya estaba cancelado de un intento anterior, cierra y abre otra', async () => {
+        const db = fakeRpc({
+          open_course_order: [withSession({ method: 'spei' }), opened({ method: 'card' })],
+          close_pending_order: okData(true),
+          attach_checkout_session: okData(true),
+        });
+        const stripe = fakeStripe({
+          ...completeSpei,
+          'POST /v1/payment_intents/pi_spei/cancel': { status: 400, body: { error: {} } },
+          'GET /v1/payment_intents/pi_spei': { body: { status: 'canceled' } },
+          'POST /v1/checkout/sessions': {
+            body: { id: 'cs_test_new', url: 'https://checkout.stripe.com/new' },
+          },
+        });
+        const response = await ask(db.rpc, stripe.fetch, 'card');
+        expect((await readJson(response)).url).toBe('https://checkout.stripe.com/new');
+        expect(db.calls[1]).toEqual({
+          name: 'close_pending_order',
+          args: { p_order: ORDER, p_status: 'canceled' },
+        });
+      });
+
       it('OXXO en espera no se cancela, la ficha vence sola', async () => {
         const db = fakeRpc({ open_course_order: withSession({ method: 'oxxo' }) });
         const stripe = fakeStripe(completeSpei);

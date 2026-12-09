@@ -279,7 +279,15 @@ async function cancelIntent(client: StripeClient, intentId: string): Promise<boo
       'POST',
       `/v1/payment_intents/${encodeURIComponent(intentId)}/cancel`,
     );
-    return reply.ok && asString(reply.body.status) === 'canceled';
+    if (reply.ok && asString(reply.body.status) === 'canceled') return true;
+    // Si un intento anterior ya lo canceló y murió antes de cerrar la orden, Stripe rechaza cancelarlo otra
+    // vez. Se lee el cobro, y canceled en esa lectura vale igual. Sin esto el producto quedaría bloqueado
+    const read = await stripeCall(
+      client,
+      'GET',
+      `/v1/payment_intents/${encodeURIComponent(intentId)}`,
+    );
+    return read.ok && asString(read.body.status) === 'canceled';
   } catch {
     return false;
   }
