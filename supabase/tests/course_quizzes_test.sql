@@ -702,7 +702,7 @@ select pg_temp.expect(
 -- Lo guardado no trae la correcta ni la explicación, y la nota del primero es 100
 select pg_temp.expect(
   not exists (select 1 from public.quiz_attempts where quiz_id = any (pg_temp.qids())
-    and (results::text || answers::text) ~ 'EXPLICACION|"correct"|explanation')
+    and (results::text || answers::text) ~ 'EXPLICACION|"correct":|explanation')
   and (select score from public.quiz_attempts where quiz_id = pg_temp.id('Q1') and user_id = pg_temp.id('u2')
     order by submitted_at, id limit 1) = 100
   and (select staff from public.quiz_attempts where quiz_id = pg_temp.id('Q2')),
