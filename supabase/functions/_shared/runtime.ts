@@ -5,6 +5,7 @@ import type {
   FunctionEnv,
   MercadoPagoWebhookDeps,
 } from './billingTypes.ts';
+import type { CourseCheckoutDeps } from './courseCheckout.ts';
 import type { CheckoutDeps, PortalDeps, StripeWebhookDeps } from './payments.ts';
 import { resolveSupabaseKeys, serviceHeaders } from './keys.ts';
 import {
@@ -116,6 +117,7 @@ export function stripeWebhookDeps(): StripeWebhookDeps {
     userOfCustomer: (customerId) => userOfCustomerViaRest(supabase, customerId),
     claimBillingActions: (options) => claimBillingActionsViaRest(supabase, options),
     finishBillingAction: (result) => finishBillingActionViaRest(supabase, result),
+    courseRpc: (name, args) => rpcAsService(supabase, name, args),
   };
 }
 
@@ -130,6 +132,21 @@ export function checkoutDeps(): CheckoutDeps {
     authenticate: (authorization) => authenticateUser(supabase, authorization),
     checkoutContext: (userId) => checkoutContextViaRest(supabase, userId),
     linkCustomer: (link) => linkCustomerViaRest(supabase, link),
+  };
+}
+
+/** Compra de clases, bloques y materias (create-course-checkout, B1) */
+export function courseCheckoutDeps(): CourseCheckoutDeps {
+  const { env, supabase } = readEnv();
+  return {
+    env,
+    fetch,
+    now: () => Date.now(),
+    log,
+    authenticate: (authorization) => authenticateUser(supabase, authorization),
+    checkoutContext: (userId) => checkoutContextViaRest(supabase, userId),
+    linkCustomer: (link) => linkCustomerViaRest(supabase, link),
+    rpc: (name, args) => rpcAsService(supabase, name, args),
   };
 }
 

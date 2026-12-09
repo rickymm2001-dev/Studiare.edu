@@ -45,13 +45,14 @@ import {
   text,
   type Json,
 } from './http.ts';
+import { handleCourseEvent, type CourseRpc } from './courseCheckout.ts';
 import { createMercadoPagoCheckout } from './mercadopago.ts';
 import {
   PASS_PRICE_SECRETS,
   PLAN_PRICE_SECRETS,
   breakdownPromotionCodeIds,
   checkoutSessionSteps,
-  customerParams,
+  createStripeCustomer,
   idOf,
   invoiceChargeNotice,
   invoiceOfPayments,
@@ -136,6 +137,11 @@ export interface StripeWebhookDeps extends CoreDeps {
     provider: Provider | null;
   }) => Promise<BillingAction[]>;
   finishBillingAction: (result: { id: string; ok: boolean; error: string | null }) => Promise<void>;
+  /**
+   * Funciones de la base con la llave de servicio, para los avisos de la compra de cursos (B1,
+   * courseCheckout.ts). Sin ella un aviso de curso sigue el camino de suscripciones y pases
+   */
+  courseRpc?: CourseRpc;
 }
 
 /** Un paso que se aplica en la base, en orden */
@@ -401,6 +407,22 @@ export async function handleStripeWebhook(
   } catch {
     return text('Cuerpo inválido', 400);
   }
+  // Los avisos de una orden de curso (metadata mode course, o el cobro de una orden) los atiende
+  // courseCheckout.ts. Lo demás sigue por el camino de siempre
+  if (deps.courseRpc) {
+    try {
+      const course = await handleCourseEvent(asRecord(event), {
+        env: deps.env,
+        fetch: deps.fetch,
+        now: deps.now,
+        log: deps.log,
+        rpc: deps.courseRpc,
+      });
+      if (course) return course;
+    } catch {
+      return text('No se pudo aplicar', 500);
+    }
+  }
   const results: string[] = [];
   try {
     const steps = await webhookSteps(asRecord(event), deps);
@@ -507,27 +529,13 @@ const ERROR_STATUS: Record<CheckoutError, number> = {
  * SPEI exige. La clave de idempotencia evita un segundo cliente si la base falla al ligarlo y el alumno
  * lo intenta otra vez. Devuelve null y deja el motivo en el registro si no se pudo
  */
-async function createCustomer(
+function createCustomer(
   client: StripeClient,
   user: AuthenticatedUser,
   deps: CheckoutDeps,
   replacing: string | null,
 ): Promise<string | null> {
-  const reply = await stripeCall(client, 'POST', '/v1/customers', customerParams(user), {
-    idempotencyKey: `studiare-customer-${user.id}${replacing ? `-sin-${replacing}` : ''}`,
-  });
-  const customerId = asString(reply.body.id);
-  if (!reply.ok || !customerId) {
-    deps.log(`Stripe no creó el cliente del alumno. ${stripeFailureLine(reply)}`);
-    return null;
-  }
-  try {
-    await deps.linkCustomer({ userId: user.id, customerId });
-  } catch {
-    deps.log('No se pudo ligar el cliente nuevo de Stripe en la base');
-    return null;
-  }
-  return customerId;
+  return createStripeCustomer(client, user, deps, replacing);
 }
 
 /** Crea la sesión de pago con la llave del servidor y devuelve la dirección donde se paga (2.2) */

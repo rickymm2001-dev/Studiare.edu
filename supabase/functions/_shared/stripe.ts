@@ -339,6 +339,38 @@ export function customerParams(user: { id: string; email: string | null }): URLS
 }
 
 /**
+ * El cliente de Stripe del alumno. Crea uno y lo liga en el acto, así toda sesión lleva cliente, que SPEI
+ * exige. La clave de idempotencia evita un segundo cliente si la base falla al ligarlo y el alumno lo intenta
+ * otra vez. Devuelve null y deja el motivo en el registro si no se pudo. Lo usan el pago de suscripciones y
+ * pases y el de cursos
+ */
+export async function createStripeCustomer(
+  client: StripeClient,
+  user: { id: string; email: string | null },
+  deps: {
+    log: (line: string) => void;
+    linkCustomer: (link: { userId: string; customerId: string }) => Promise<void>;
+  },
+  replacing: string | null,
+): Promise<string | null> {
+  const reply = await stripeCall(client, 'POST', '/v1/customers', customerParams(user), {
+    idempotencyKey: `studiare-customer-${user.id}${replacing ? `-sin-${replacing}` : ''}`,
+  });
+  const customerId = asString(reply.body.id);
+  if (!reply.ok || !customerId) {
+    deps.log(`Stripe no creó el cliente del alumno. ${stripeFailureLine(reply)}`);
+    return null;
+  }
+  try {
+    await deps.linkCustomer({ userId: user.id, customerId });
+  } catch {
+    deps.log('No se pudo ligar el cliente nuevo de Stripe en la base');
+    return null;
+  }
+  return customerId;
+}
+
+/**
  * La lectura de una sesión con su suscripción y sus códigos de descuento (2.4). El código puede venir en
  * los descuentos de la sesión o de su suscripción. No está confirmado que la sesión los llene cuando el
  * alumno teclea el código (docs-digest, sección 5), por eso también se pide el desglose, que sí lo

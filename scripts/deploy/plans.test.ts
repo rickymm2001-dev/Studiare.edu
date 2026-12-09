@@ -267,7 +267,12 @@ describe('los planes del repo', () => {
     }
     // Todas las funciones del repo que usan withMonitoring están en el plan, ni una menos. Las de pregrado
     // nacieron después de B15 y las publica el plan de pregrado (bloque A2), no este
-    const afterB15 = new Set(['lesson-playback', 'lesson-progress', 'lesson-video-upload']);
+    const afterB15 = new Set([
+      'create-course-checkout',
+      'lesson-playback',
+      'lesson-progress',
+      'lesson-video-upload',
+    ]);
     const withMonitoringSlugs = readdirSync(join(ROOT, 'supabase/functions'), {
       withFileTypes: true,
     })
