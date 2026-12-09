@@ -131,7 +131,10 @@ export const PUBLIC_SCREEN_KEYS = ['privacyNotice', 'terms', 'unsubscribe'] as c
  * devoluciones se lee sin sesión y sin la compuerta de acceso, como el aviso y los términos. Una prueba cuida que
  * coincida con la ruta que registra su carril
  */
-export const PUBLIC_LANE_PATHS: readonly string[] = ['/devoluciones'];
+export const PUBLIC_LANE_PATHS: readonly string[] = [
+  '/devoluciones',
+  '/bienvenida/crear-contrasena',
+];
 
 export function isPublicScreenPath(pathname: string): boolean {
   return (

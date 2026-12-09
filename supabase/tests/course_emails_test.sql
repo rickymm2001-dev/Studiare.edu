@@ -8,6 +8,7 @@
 --   M4  un fallo del correo no rompe el pago ni el acceso
 --   M5  los accesos que no son de una compra no encolan, y un tipo en pausa tampoco
 --   M6  permisos de las funciones y tipos sembrados
+--   M7  las cuentas migradas que aún no tienen contraseña
 \set ON_ERROR_STOP on
 
 create or replace function pg_temp.id(k text) returns uuid language plpgsql immutable as $$
@@ -245,4 +246,33 @@ select pg_temp.expect(
   and not has_function_privilege('service_role', 'public.access_grant_purchase_email()', 'execute')
   and not has_function_privilege('authenticated', 'public.course_email_title(uuid)', 'execute'),
   'M6. Solo el servidor encola el correo pendiente y el disparador no se llama desde la API');
+
+-- ===================================================================== M7. Migradas sin contraseña
+-- En Supabase la columna ya existe. El doble de las pruebas no la trae, y esta transacción se deshace
+alter table auth.users add column if not exists encrypted_password text;
+do $
+declare
+  listed uuid[];
+begin
+  -- u1 migrada sin contraseña, u2 migrada con contraseña, u3 sin acceso de migración, u4 migrada con el acceso quitado
+  insert into public.access_grants (user_id, scope, lesson_id, ends_at, source, note) values
+    (pg_temp.id('u1'), 'lesson', pg_temp.id('L1'), now() + interval '1 year', 'migration', 'prueba d3'),
+    (pg_temp.id('u2'), 'lesson', pg_temp.id('L3'), now() + interval '1 year', 'migration', 'prueba d3');
+  insert into public.access_grants (user_id, scope, lesson_id, ends_at, source, note, revoked_at, revoke_reason) values
+    (pg_temp.id('u4'), 'lesson', pg_temp.id('L1'), now() + interval '1 year', 'migration', 'prueba d3', now(), 'admin');
+  update auth.users set encrypted_password = '' where id in (pg_temp.id('u1'), pg_temp.id('u3'), pg_temp.id('u4'));
+  update auth.users set encrypted_password = '$2a$10$hashdeprueba' where id = pg_temp.id('u2');
+  select array_agg(user_id) into listed from public.migration_accounts_without_password()
+    where user_id in (pg_temp.id('u1'), pg_temp.id('u2'), pg_temp.id('u3'), pg_temp.id('u4'));
+  perform pg_temp.expect(listed = array[pg_temp.id('u1')],
+    'M7. Solo la cuenta migrada sin contraseña y con acceso vigente debía salir');
+  perform pg_temp.expect(
+    (select email from public.migration_accounts_without_password() where user_id = pg_temp.id('u1')) = 'd3-alumno1@x.mx',
+    'M7. Debía traer el correo de la cuenta');
+  perform pg_temp.expect(
+    has_function_privilege('service_role', 'public.migration_accounts_without_password()', 'execute')
+    and not has_function_privilege('authenticated', 'public.migration_accounts_without_password()', 'execute')
+    and not has_function_privilege('anon', 'public.migration_accounts_without_password()', 'execute'),
+    'M7. Solo el servidor lee las cuentas migradas');
+end $$;
 rollback;

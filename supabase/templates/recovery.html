@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es-MX">
+  <body style="font-family: system-ui, sans-serif; line-height: 1.5; color: #1f2937">
+    <p
+      style="
+        margin: 0 0 16px;
+        padding-top: 12px;
+        border-top: 4px solid #01337a;
+        font-size: 18px;
+        font-weight: 600;
+        color: #01337a;
+      "
+    >
+      Studiare
+    </p>
+    <p>Hola.</p>
+    <p>Pediste cambiar tu contraseña de Studiare. Este es tu código para elegir una nueva.</p>
+    <p style="font-size: 28px; font-weight: 700; letter-spacing: 4px; color: #01337a">
+      {{ .Token }}
+    </p>
+    <p>
+      Escribe este código en Studiare. Si abriste este correo en el mismo equipo, también puedes
+      usar el botón.
+    </p>
+    <p>
+      <a
+        href="{{ .ConfirmationURL }}"
+        style="
+          display: inline-block;
+          padding: 10px 18px;
+          border-radius: 6px;
+          background: #01337a;
+          color: #ffffff;
+          text-decoration: none;
+          font-weight: 600;
+        "
+        >Elegir mi contraseña nueva</a
+      >
+    </p>
+    <p style="font-size: 12px; color: #6b7280">
+      El código y el botón valen poco tiempo y solo una vez. Si no lo pediste tú, ignora este correo
+      y tu cuenta sigue igual. Nunca compartas este código con nadie.
+    </p>
+  </body>
+</html>

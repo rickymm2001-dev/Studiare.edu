@@ -12,6 +12,10 @@
 --     pisaría. Es el mismo camino para tarjeta, OXXO y SPEI, porque los tres dan el acceso con grant_for_order
 --   - enqueue_course_pending_email(p_order). La llama el webhook de Stripe cuando una sesión termina sin pagar
 --     (la ficha ya salió). Deja course_payment_pending en la cola
+--   - migration_accounts_without_password(). Las cuentas con un acceso vigente de origen migración que todavía no
+--     tienen contraseña (encrypted_password vacío), con su correo. La lee solo el script de correo de migración
+--     con la llave de servicio. Cuando el alumno crea su contraseña deja de aparecer, así el script es
+--     reanudable aunque se pierda su archivo de avance
 --
 -- Reglas que se hacen cumplir aquí
 --   - Un fallo de correo nunca rompe el pago ni el acceso. El disparador y la función atrapan cualquier error,
@@ -131,11 +135,34 @@ begin
 end;
 $$;
 
+-- ===================================================================== Cuentas migradas sin contraseña
+-- Para el script de correo de migración. Un alumno que ya creó su contraseña (o que entró de otra forma y la
+-- puso) tiene encrypted_password lleno y no sale. Un acceso quitado o vencido tampoco cuenta. Es plpgsql para
+-- que auth.users se revise al ejecutarla y no al crearla
+create or replace function public.migration_accounts_without_password()
+returns table (user_id uuid, email text)
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  return query
+    select u.id, u.email::text
+    from auth.users u
+    where coalesce(u.email, '') <> ''
+      and coalesce(u.encrypted_password, '') = ''
+      and exists (
+        select 1 from public.access_grants g
+        where g.user_id = u.id and g.source = 'migration' and g.revoked_at is null and g.ends_at > now()
+      )
+    order by u.created_at, u.id;
+end;
+$$;
+
 -- ===================================================================== Permisos
 revoke all on function public.course_email_title(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.access_grant_purchase_email() from public, anon, authenticated, service_role;
 revoke all on function public.enqueue_course_pending_email(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.enqueue_course_pending_email(uuid) to service_role;
+revoke all on function public.migration_accounts_without_password() from public, anon, authenticated, service_role;
+grant execute on function public.migration_accounts_without_password() to service_role;
 
 -- Comprobación
 select
