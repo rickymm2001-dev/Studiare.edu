@@ -972,6 +972,7 @@ Rama de integración pregrado/integracion, con una rama y un worktree por bloque
 - [x] F1 endurecimiento. El instructor no hereda permisos de equipo del banco (is_team_role, que también va en el plan b11), un acceso por orden sin duplicados ni carrera con el reembolso, vigencia congelada en la orden, payment_intent único, máquina de estados de la orden con mark_order_paid como única vía a pagada, lo ya publicado no se mueve ni se borra por rodeos, y legacy_key cerrado por columnas. Opus lo revisó dos veces y aprobó
 - [x] C1. Video privado con Bunny. Dirección firmada que solo sale de lesson_playback_grant, marca de agua con vigilancia, progreso que el alumno no puede bajar, bitácora de entregas que solo se agrega (una fila por minuto como mucho) y subida por el servidor. Opus lo revisó dos veces y aprobó. docs/VIDEO.md trae los pasos obligatorios del día que exista la cuenta de Bunny. Las fórmulas de firma y la subida no se han probado contra Bunny de verdad
 - [x] B1. Pago único con Stripe, tarjeta, OXXO y SPEI, del pago al acceso. Función create-course-checkout, desvío de los avisos de curso en el webhook, open_course_order, settle_course_order y reverse_course_order, incidentes que solo se agregan (order_incidents), panel de compra y pantalla de resultado. Opus lo revisó dos veces y sus puntos quedaron cerrados. No se ha probado contra Stripe de verdad. docs/STRIPE.md trae la lista de lo que hay que confirmar en modo prueba el día que exista la cuenta de Paco
+- [x] C2. Tienda y Mis cursos. Tienda, ficha de materia y de bloque, página de clase con el video y sus archivos, Mis cursos con avance y vencimiento, pagos en espera, y el candado de Apuntes y Repasar por curso activo. Los PDF e imágenes de clase salen por la función lesson-file, que revisa el acceso y firma una dirección de 60 segundos, con bitácora de entregas que solo se agrega (lesson_file_log). El bucket lesson-files no tiene políticas y la ruta de un archivo solo la escribe el servidor o el admin. La portada muestra las materias reales cuando las hay. Opus revisó el servidor y sus puntos quedaron cerrados. No se ha probado en navegador ni contra un Supabase real. El cuestionario de la clase queda como hueco para C3
 
 Contrato que B1 sigue (lo fijó la segunda revisión de Opus)
 - La orden lleva su id en la metadata del cobro, para encontrarla desde un reembolso o una disputa
@@ -987,7 +988,9 @@ Pendientes que dejaron las revisiones
 - Antes de volver a prender el ENARM. Los cobros de curso viven en payments con purpose course. trial_already_used, el canje de referido y el reembolso sin id de cobro cuentan cualquier cobro y deben filtrar por purpose. billing_refund_payment no debe tocar un cobro de curso (la interfaz ya esconde el botón)
 - B2. Devolver solo el dinero que cae en una orden ya cerrada (incidente paid_after_close) y los cobros repetidos (duplicate_payment). Hoy quedan en order_incidents para devolverlos a mano en Stripe
 - Analítica. payments_analytics descarta los cobros de curso hasta que alguien agregue ese valor a su lista
-- C2 (catálogo). Montar el panel de compra de src/features/purchase y dar al alumno una lista de sus pagos en espera, para que pueda volver a uno y terminarlo o cambiar de forma de pago
+- A2 (despliegue). Sumar la función lesson-file con verify_jwt y la migración 20261216000001_course_store.sql
+- D1 (panel de instructor). La subida de PDF e imágenes va por una función del servidor que arma la ruta <lesson_id>/<uuid>.<ext>, porque el instructor ya no puede escribir storage_path
+- B2. Usar lesson_file_count como evidencia de archivos entregados
 
 Lo que dejó el primer paso por el CI (2026-12-09)
 - El SQL corre en su propio trabajo (sql) y sus errores salen como anotaciones, que se leen sin sesión. En esta máquina no hay Postgres, así que el SQL se verifica subiendo la rama
@@ -996,6 +999,9 @@ Lo que dejó el primer paso por el CI (2026-12-09)
 - Pendiente. public/og-image.png todavía trae la palabra ENARM dentro de la imagen
 
 Preguntas para Ricardo que no frenan
+- Quién tiene Apuntes y Repasar al abrir, si Plus sigue escondido. Hoy cualquier acceso vigente a un curso las abre (hasToolsAccess en src/data/catalog/coverage.ts, una sola función). La alternativa es que solo Plus las abra. Recomendación, dejarlo como está
+- Si bajar un PDF cuenta como consumo para la devolución. Hoy la regla del 10 % solo mira el video. Recomendación, que una descarga mande la devolución a revisión manual (lesson_file_count ya la cuenta). Se decide en B2
+- La tienda pide cuenta. Sin sesión solo se ven las materias en la portada. Si se quiere la tienda completa sin sesión hay que sumar sus rutas a las públicas
 - Al borrar su cuenta un alumno, sus órdenes pagadas se borran con ella. Para la contabilidad y las comisiones conviene conservarlas sin el alumno. Recomendación, conservarlas anónimas
 - La versión del aviso de privacidad sigue en 2026-10-22b. Conviene subirla cuando el abogado cierre el texto
 - El plan dice que la integración pasa a main cada noche en verde. No se ha hecho, porque subir a main publica la app
