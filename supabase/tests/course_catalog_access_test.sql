@@ -537,8 +537,9 @@ rollback;
 
 -- Sin el segundo factor cuando se pide, el instructor cuenta como alumno
 begin;
+-- Se pisa el valor completo dentro de la transacción, porque otra prueba pudo dejarlo como algo que no es objeto
 insert into public.platform_settings (key, value) values ('feature_flags', '{"requireMfa":true}')
-  on conflict (key) do update set value = public.platform_settings.value || '{"requireMfa":true}'::jsonb;
+  on conflict (key) do update set value = excluded.value;
 select pg_temp.as_user('in1', null, 'aal1');
 select pg_temp.expect((select count(*) from public.lesson_assets where id = pg_temp.id('A1')) = 0,
   'C5. Sin segundo factor el instructor leyó lo protegido');
