@@ -58,6 +58,9 @@ psql_run -f "$here/engagement_cron_test.sql"
 # (src/config/surveys.test.ts), y psql la lee de esta ruta
 export SURVEY_COMMENTS_FILE="$here/../../tests/fixtures/survey-comments.json"
 psql_run -f "$here/first_week_survey_test.sql"
+# F1 de pregrado. El contrato de datos del catálogo, los productos, las órdenes y los accesos, por rol. Usa
+# usuarios y catálogo propios y deja todo como estaba salvo su preparación
+psql_run -f "$here/course_catalog_access_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
