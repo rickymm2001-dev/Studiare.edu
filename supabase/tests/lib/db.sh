@@ -55,7 +55,10 @@ pg_migrate() {
   # Las de B11 van después porque cierran las tablas del banco y el tope viejo de preguntas que dejaron las
   # anteriores. Las de B12 van al final y las de B14 después de ellas, porque la tercera de B14 redefine
   # bank_catalog_json de B11 con la llave calibration. Se nombran para que una migración nueva de otro
-  # bloque no saque a ninguna de la lista
+  # bloque no saque a ninguna de la lista.
+  # 20261210000001 y 20261228000001 no se vuelven a correr solas. Si se vuelven a correr, después va 20261230000001
+  # (la escalera), porque la primera redefine grant_access y my_access sin ai y la segunda vuelve a sembrar a Premium
+  # con all_courses. 20261230000002_pro_ai no está en deploy/a2.json hasta que Ricardo confirme que Pro incluye la IA
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -106,7 +109,9 @@ pg_migrate() {
     20261226000001_my_commissions \
     20261227000001_reviews_booking \
     20261228000001_course_subscriptions \
-    20261229000001_permissions_hardening; do
+    20261229000001_permissions_hardening \
+    20261230000001_plan_scopes_ladder \
+    20261230000002_pro_ai; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

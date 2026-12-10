@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coveringAccess, hasToolsAccess } from './coverage';
+import { coveringAccess, hasAiAccess, hasToolsAccess } from './coverage';
 import type { AccessEntry } from './myCourses';
 
 const S1 = '11111111-1111-4111-8111-111111111111';
@@ -54,6 +54,12 @@ describe('coveringAccess', () => {
     expect(coveringAccess(tools, { subjectId: S1 }, NOW)).toBeNull();
   });
 
+  it('la inteligencia artificial nunca cubre un curso', () => {
+    const ai = [entry({ scope: 'ai' })];
+    expect(coveringAccess(ai, { subjectId: S1 }, NOW)).toBeNull();
+    expect(coveringAccess(ai, { subjectId: S1, blockId: B1, lessonId: L1 }, NOW)).toBeNull();
+  });
+
   it('con varios accesos da el que vence más lejos', () => {
     const near = entry({
       scope: 'lesson',
@@ -92,5 +98,29 @@ describe('hasToolsAccess', () => {
   it('un acceso vencido no cuenta', () => {
     const old = entry({ scope: 'tools', endsAt: '2027-01-10T00:00:00+00:00' });
     expect(hasToolsAccess([old], NOW)).toBe(false);
+  });
+});
+
+describe('hasAiAccess y la IA frente a las herramientas', () => {
+  it('solo un acceso ai vigente abre la IA', () => {
+    expect(hasAiAccess([entry({ scope: 'ai' })], NOW)).toBe(true);
+    expect(hasAiAccess([entry({ scope: 'tools' })], NOW)).toBe(false);
+    expect(hasAiAccess([entry({ scope: 'all_courses' })], NOW)).toBe(false);
+    expect(hasAiAccess([entry({ scope: 'subject', subjectId: S1 })], NOW)).toBe(false);
+    expect(hasAiAccess([], NOW)).toBe(false);
+  });
+
+  it('un acceso ai vencido o por empezar no cuenta', () => {
+    expect(hasAiAccess([entry({ scope: 'ai', endsAt: '2027-01-10T00:00:00+00:00' })], NOW)).toBe(
+      false,
+    );
+    expect(hasAiAccess([entry({ scope: 'ai', startsAt: '2027-03-01T00:00:00+00:00' })], NOW)).toBe(
+      false,
+    );
+  });
+
+  it('la IA sola no cuenta como un curso, así que por sí sola no abre las herramientas', () => {
+    expect(hasToolsAccess([entry({ scope: 'ai' })], NOW)).toBe(false);
+    expect(hasToolsAccess([entry({ scope: 'ai' }), entry({ scope: 'tools' })], NOW)).toBe(true);
   });
 });

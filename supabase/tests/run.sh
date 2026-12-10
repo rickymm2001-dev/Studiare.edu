@@ -107,6 +107,9 @@ psql_run -f "$here/course_subscriptions_test.sql"
 # la compuerta del admin y sin darse de alta a uno mismo, el pago de comisiones que no va a la propia cuenta y el filtro de
 # instructor en la lista de usuarios. Usa usuarios y catálogo propios (prefijo f9) y se deshace entera
 psql_run -f "$here/permissions_hardening_test.sql"
+# B3. La escalera de planes. Premium da herramientas e IA y ningún curso, Pro los cursos con asesorías, Plus solo herramientas, has_ai_access y
+# la forma del alcance ai. Usa usuarios y catálogo propios (prefijo b4) y se deshace entera
+psql_run -f "$here/plan_scopes_ladder_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

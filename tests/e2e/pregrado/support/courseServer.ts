@@ -19,7 +19,7 @@ import {
   type WorldQuiz,
 } from './courseWorld';
 
-export type GrantScope = 'lesson' | 'block' | 'subject' | 'tools' | 'all_courses';
+export type GrantScope = 'lesson' | 'block' | 'subject' | 'tools' | 'all_courses' | 'ai';
 export type OrderState =
   'pending' | 'paid' | 'expired' | 'failed' | 'canceled' | 'refunded' | 'disputed';
 export type OrderMethod = 'card' | 'oxxo' | 'spei';
@@ -632,7 +632,12 @@ export async function installCourseServer(
     return Date.parse(grant.endsAt) > now() ? 'active' : 'expired';
   };
   const grantTitle = (grant: Grant): string | null => {
-    if (grant.scope === 'tools' || grant.scope === 'all_courses' || grant.targetId === null)
+    if (
+      grant.scope === 'tools' ||
+      grant.scope === 'all_courses' ||
+      grant.scope === 'ai' ||
+      grant.targetId === null
+    )
       return null;
     return targetTitle(grant.scope, grant.targetId);
   };
@@ -656,6 +661,11 @@ export async function installCourseServer(
   };
   const giveCourseAccess = (caller: Caller | null, args: Record<string, unknown>) => {
     requireAdmin(caller);
+    // Como el servidor real, el panel solo da estos alcances. ai lo da únicamente un plan
+    const scopes = ['lesson', 'block', 'subject', 'tools', 'all_courses'];
+    if (typeof args.p_scope !== 'string' || !scopes.includes(args.p_scope)) {
+      throw pgFail('22023', 'Ese alcance no existe');
+    }
     const grant = addGrant(String(args.p_user), {
       scope: args.p_scope as GrantScope,
       targetId: (args.p_target as string | null) ?? null,

@@ -58,6 +58,7 @@ export const panelsLaneText = {
       subject: 'Materia',
       tools: 'Herramientas',
       all_courses: 'Todos los cursos',
+      ai: 'Inteligencia artificial',
     },
     sources: {
       purchase: 'Compra',

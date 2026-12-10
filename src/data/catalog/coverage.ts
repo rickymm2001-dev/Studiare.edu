@@ -48,8 +48,15 @@ export function coveringAccess(
   return best;
 }
 
-/** Un acceso a un curso, de cualquier alcance menos herramientas */
-const grantsCourse = (entry: AccessEntry): boolean => entry.scope !== 'tools';
+/**
+ * Un acceso a un curso. Solo cuentan una clase, un bloque, una materia o todos los cursos. Las herramientas y la
+ * inteligencia artificial (ai) nunca son un curso
+ */
+const grantsCourse = (entry: AccessEntry): boolean =>
+  entry.scope === 'lesson' ||
+  entry.scope === 'block' ||
+  entry.scope === 'subject' ||
+  entry.scope === 'all_courses';
 
 /**
  * Si el alumno tiene las herramientas (apuntes y repaso) abiertas. Por ahora cuenta un acceso vigente de
@@ -61,4 +68,13 @@ export function hasToolsAccess(rows: readonly AccessEntry[], now: Date): boolean
   return rows.some(
     (entry) => isActive(entry, now) && (entry.scope === 'tools' || grantsCourse(entry)),
   );
+}
+
+/**
+ * Si el alumno tiene la inteligencia artificial vigente. Solo cuenta un acceso vigente con alcance ai, que da
+ * el plan Premium (y Pro, por confirmar). Un acceso a un curso o a las herramientas no la abre. Es solo para
+ * mostrar, porque el servidor decide con has_ai_access
+ */
+export function hasAiAccess(rows: readonly AccessEntry[], now: Date): boolean {
+  return rows.some((entry) => isActive(entry, now) && entry.scope === 'ai');
 }

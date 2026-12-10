@@ -103,6 +103,21 @@ const grant = {
   revoke_reason: null,
 };
 
+// La escalera de planes (20261230000001) amplía el check de scope con ai. La lista de la tabla original queda como estaba
+const ladder = readFileSync(
+  new URL('../../../supabase/migrations/20261230000001_plan_scopes_ladder.sql', import.meta.url),
+  'utf8',
+);
+
+/** Los valores de un "check (scope in (...))" que la migración de la escalera agrega a una restricción con nombre */
+function ladderScopes(constraint: string): string[] {
+  const match = new RegExp(
+    `add constraint ${constraint}\\s+check \\(scope in \\(([^)]*)\\)\\)`,
+  ).exec(ladder);
+  if (!match?.[1]) throw new Error(`La escalera no amplía ${constraint}`);
+  return [...match[1].matchAll(/'([^']+)'/g)].map((item) => item[1] ?? '');
+}
+
 describe('listas cerradas iguales a la base', () => {
   it('productos y precios', () => {
     expect(checkedValues('products', 'kind')).toEqual([...PRODUCT_KINDS]);
@@ -117,7 +132,10 @@ describe('listas cerradas iguales a la base', () => {
   });
 
   it('accesos', () => {
-    expect(checkedValues('access_grants', 'scope')).toEqual([...ACCESS_SCOPES]);
+    expect(checkedValues('access_grants', 'scope')).toEqual(
+      ACCESS_SCOPES.filter((scope) => scope !== 'ai'),
+    );
+    expect(ladderScopes('access_grants_scope_check')).toEqual([...ACCESS_SCOPES]);
     expect(checkedValues('access_grants', 'source')).toEqual([...ACCESS_SOURCES]);
     expect(checkedValues('access_grants', 'revoke_reason')).toEqual([...REVOKE_REASONS]);
   });

@@ -7,9 +7,14 @@ const Money = z.coerce.number();
 const Count = z.coerce.number().int().nonnegative();
 const Stamp = z.string().min(10);
 
+// Los alcances que el panel da a mano. El alcance ai solo lo da un plan, y admin_give_course_access no lo acepta, así que
+// no está aquí. Sí se muestra en la lista de accesos del alumno (SHOWN_ACCESS_SCOPES)
 export const ACCESS_SCOPES = ['lesson', 'block', 'subject', 'tools', 'all_courses'] as const;
 export const AccessScopeSchema = z.enum(ACCESS_SCOPES);
 export type AccessScope = z.infer<typeof AccessScopeSchema>;
+export const SHOWN_ACCESS_SCOPES = [...ACCESS_SCOPES, 'ai'] as const;
+export const ShownAccessScopeSchema = z.enum(SHOWN_ACCESS_SCOPES);
+export type ShownAccessScope = z.infer<typeof ShownAccessScopeSchema>;
 
 export const ACCESS_STATES = ['active', 'upcoming', 'expired', 'revoked'] as const;
 export const AccessStateSchema = z.enum(ACCESS_STATES);
@@ -37,7 +42,7 @@ export const StudentRowSchema = z.object({
 
 export const AccessRowSchema = z.object({
   id: z.uuid(),
-  scope: AccessScopeSchema,
+  scope: ShownAccessScopeSchema,
   title: z.string().nullable(),
   source: z.enum(['purchase', 'subscription', 'manual', 'migration']),
   state: AccessStateSchema,
