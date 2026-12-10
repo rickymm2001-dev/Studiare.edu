@@ -33,7 +33,7 @@ export function PriceTag({ label, priceMxn }: { label: string; priceMxn: number 
   return (
     <p className="m-0 flex flex-col">
       <span className="text-xs font-semibold text-fg-muted">{label}</span>
-      <span className="font-display text-2xl font-semibold tracking-tight text-primary-ink">
+      <span className="font-display text-2xl font-extrabold tracking-tight text-primary-ink">
         {t.billing.price(priceMxn)}
       </span>
     </p>
