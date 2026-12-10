@@ -271,6 +271,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
     const afterB15 = new Set([
       'course-refund',
       'create-course-checkout',
+      'create-plan-checkout',
       'lesson-file',
       'lesson-file-upload',
       'lesson-playback',
@@ -788,6 +789,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'commissions',
         'instructor_panel',
         'trigger_function_grants',
+        'course_subscriptions',
       ],
       functions: [
         'lesson-playback',
@@ -809,6 +811,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'bank-sync',
         'ai-proxy',
         'ai-batch',
+        'create-plan-checkout',
       ],
     },
   ];

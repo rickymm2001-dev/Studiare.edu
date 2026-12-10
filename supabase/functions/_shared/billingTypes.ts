@@ -184,6 +184,8 @@ export interface FunctionEnv {
   STRIPE_PRICE_PASS_ANNUAL?: string;
   STRIPE_PORTAL_CONFIG_FOUNDER?: string;
   STRIPE_PORTAL_CONFIG_REGULAR?: string;
+  /** Portal de las suscripciones de plan de pregrado, solo cancelar, cambiar tarjeta y ver facturas (B3) */
+  STRIPE_PORTAL_CONFIG_COURSE_PLAN?: string;
   /**
    * Con true, Checkout calcula el impuesto con Stripe Tax y pide dirección y RFC opcional. Se deja
    * apagado hasta activar Stripe Tax en el panel y poner el domicilio fiscal, porque con Stripe Tax

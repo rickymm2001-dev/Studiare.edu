@@ -93,6 +93,10 @@
     {
       "file": "supabase/migrations/20261225000001_trigger_function_grants.sql",
       "note": "Quita a anon y a authenticated el permiso de ejecutar las funciones de disparador de public. La primera aplicación real encontró dos sin su revoke, lesson_assets_bunny_guard y lesson_playback_log_append_only. No define funciones"
+    },
+    {
+      "file": "supabase/migrations/20261228000001_course_subscriptions.sql",
+      "note": "B3. Los productos de plan (plus, pro y premium, escondidos y sin precio), plan_scopes, course_subscriptions, la bitácora course_subscription_invoices que solo se agrega y las funciones del cobro y de los avisos de suscripción. Detrás de la bandera coursePlans en platform_settings. No redefine funciones anteriores"
     }
   ],
   "functions": [
@@ -190,6 +194,11 @@
       "slug": "ai-batch",
       "verifyJwt": false,
       "note": "Se vuelve a publicar con ai/ports.ts y su deno.json nuevos. Rechaza toda petición con Origin y la que no traiga el secreto de Vault"
+    },
+    {
+      "slug": "create-plan-checkout",
+      "verifyJwt": true,
+      "note": "B3. Abre la suscripción Plus, Pro o Premium en Stripe con el Price guardado en product_prices, solo tarjeta, y comprueba contra Stripe que ese Price cobra lo que dice la base. Detrás de la bandera coursePlans"
     }
   ],
   "secrets": {
