@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "source": { "catalogSha256": "fixture", "mappingSha256": "fixture" },
+  "courses": [
+    {
+      "cid": "1",
+      "title": "Anatomía del tórax",
+      "status": "mapped",
+      "reason": null,
+      "grants": [{ "scope": "lesson", "key": "lesson:c1" }],
+      "note": null
+    },
+    {
+      "cid": "2",
+      "title": "Fisiología renal",
+      "status": "mapped",
+      "reason": null,
+      "grants": [{ "scope": "block", "key": "block:fisiologia/fisiologia-renal" }],
+      "note": null
+    },
+    {
+      "cid": "3",
+      "title": "Bioquímica compartida",
+      "status": "mapped",
+      "reason": null,
+      "grants": [
+        { "scope": "lesson", "key": "lesson:c3-l1" },
+        { "scope": "lesson", "key": "lesson:c3-l2" }
+      ],
+      "note": "Bloque compartido con otros cursos, se dio por clases"
+    },
+    {
+      "cid": "4",
+      "title": "Prueba",
+      "status": "pending",
+      "reason": "Título Prueba, probable basura",
+      "grants": [],
+      "note": null
+    },
+    {
+      "cid": "5",
+      "title": "Repetido",
+      "status": "mapped",
+      "reason": null,
+      "grants": [{ "scope": "lesson", "key": "lesson:c5" }],
+      "note": null
+    },
+    {
+      "cid": "6",
+      "title": "REPETIDO",
+      "status": "mapped",
+      "reason": null,
+      "grants": [{ "scope": "lesson", "key": "lesson:c6" }],
+      "note": null
+    }
+  ]
+}
