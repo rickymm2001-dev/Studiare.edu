@@ -107,8 +107,9 @@ insert into public.lesson_assets (id, lesson_id, kind, part, youtube_id)
 insert into public.products (id, kind, lesson_id, block_id, subject_id, plan, access_months, visible) values
   (pg_temp.h('PA'), 'subject', null, null, pg_temp.h('SA'), null, 12, true),
   (pg_temp.h('PBk'), 'block', null, pg_temp.h('BA1'), null, null, 6, true),
-  (pg_temp.h('PL'), 'lesson', pg_temp.h('LA1'), null, null, null, 3, true),
-  (pg_temp.h('PP'), 'plan', null, null, null, 'premium', null, true);
+  (pg_temp.h('PL'), 'lesson', pg_temp.h('LA1'), null, null, null, 3, true);
+-- B3. El producto de Premium ya viene sembrado por la migración de suscripciones. Se adopta como PP y se muestra
+update public.products set id = pg_temp.h('PP'), visible = true where kind = 'plan' and plan = 'premium';
 insert into public.product_prices (id, product_id, amount_mxn, billing)
   values (pg_temp.h('PRA1'), pg_temp.h('PA'), 100.00, 'one_time');
 insert into public.product_prices (id, product_id, amount_mxn, billing, valid_from)
