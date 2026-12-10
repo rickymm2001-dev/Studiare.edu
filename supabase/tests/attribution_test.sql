@@ -24,7 +24,10 @@ declare
     "i1": "e1000000-0000-0000-0000-00000000000f", "i2": "e1000000-0000-0000-0000-000000000010",
     "m": "e1000000-0000-0000-0000-000000000011", "e": "e1000000-0000-0000-0000-000000000012",
     "f": "e1000000-0000-0000-0000-000000000013", "l": "e1000000-0000-0000-0000-000000000014",
-    "g": "e1000000-0000-0000-0000-000000000015", "l2": "e1000000-0000-0000-0000-000000000016"
+    "g": "e1000000-0000-0000-0000-000000000015", "l2": "e1000000-0000-0000-0000-000000000016",
+    "sd": "e1000000-0000-0000-0000-000000000017", "mg": "e1000000-0000-0000-0000-000000000018",
+    "su": "e1000000-0000-0000-0000-000000000019", "l3": "e1000000-0000-0000-0000-00000000001a",
+    "g2": "e1000000-0000-0000-0000-00000000001b", "pe": "e1000000-0000-0000-0000-00000000001c"
   }';
 begin
   if v::jsonb ->> k is null then raise exception 'Llave de prueba desconocida %', k; end if;
@@ -98,7 +101,12 @@ insert into auth.users (id, email, raw_user_meta_data, created_at) values
   (pg_temp.id('f'), 'e1-f@x.mx', '{"alias":"E1 F"}', now() - interval '9 hours'),
   (pg_temp.id('l'), 'e1-l@x.mx', '{"alias":"E1 L"}', now() - interval '30 hours'),
   (pg_temp.id('l2'), 'e1-l2@x.mx', '{"alias":"E1 L2"}', now() - interval '31 hours'),
-  (pg_temp.id('g'), 'e1-g@x.mx', '{"alias":"E1 G"}', now() - interval '8 hours');
+  (pg_temp.id('g'), 'e1-g@x.mx', '{"alias":"E1 G"}', now() - interval '8 hours'),
+  (pg_temp.id('sd'), 'e1-sd@x.mx', '{"alias":"E1 SD"}', now() - interval '7 hours'),
+  (pg_temp.id('mg'), 'e1-mg@x.mx', '{"alias":"E1 MG"}', now() - interval '6 hours'),
+  (pg_temp.id('su'), 'e1-su@x.mx', '{"alias":"E1 SU"}', now() - interval '5 hours'),
+  (pg_temp.id('pe'), 'e1-pe@x.mx', '{"alias":"E1 PE"}', now() - interval '4 hours'),
+  (pg_temp.id('l3'), 'e1-l3@x.mx', '{"alias":"E1 L3"}', now() - interval '40 hours');
 update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
 
 -- ===================================================================== E1. Permisos
@@ -148,7 +156,8 @@ begin
       and p.proname in ('my_referral_link', 'claim_attribution', 'order_attribution', 'mark_arrived_alone',
         'admin_set_promoter', 'admin_revoke_promoter', 'admin_list_promoters', 'admin_list_attribution',
         'is_active_promoter', 'attribution_root_for', 'write_arrived_alone', 'user_attribution_guard',
-        'promoters_guard')
+        'promoters_guard', 'attribution_no_truncate', 'attribution_email_hash', 'attribution_tombstone_on_delete', 'attribution_in_window',
+        'attribution_has_purchases')
   loop
     n := n + 1;
     if r.proacl is null or exists (select 1 from aclexplode(r.proacl) a where a.grantee = 0) then
@@ -158,8 +167,25 @@ begin
       raise exception 'FALLA E1. % no es security definer con search_path fijo', r.f;
     end if;
   end loop;
-  if n <> 13 then raise exception 'FALLA E1. Se esperaban 13 funciones y hay %', n; end if;
+  if n <> 18 then raise exception 'FALLA E1. Se esperaban 18 funciones y hay %', n; end if;
 end $$;
+
+-- La llave y las lápidas no las toca nadie por la API
+select pg_temp.expect(
+  not has_table_privilege('authenticated', 'public.attribution_secret', 'select,insert,update,delete')
+  and not has_table_privilege('service_role', 'public.attribution_secret', 'select,insert,update,delete')
+  and not has_table_privilege('anon', 'public.attribution_secret', 'select')
+  and not has_table_privilege('authenticated', 'public.attribution_tombstones', 'select,insert,update,delete')
+  and not has_table_privilege('service_role', 'public.attribution_tombstones', 'select,insert,update,delete')
+  and not has_table_privilege('anon', 'public.attribution_tombstones', 'select'),
+  'E1. La llave y las lápidas no deben tener permisos para la API');
+select pg_temp.expect((select count(*) = 1 and bool_and(octet_length(key) >= 32) from public.attribution_secret),
+  'E1. Debía haber una sola llave de al menos 32 bytes');
+-- Repetir la migración no regenera la llave
+select encode(key, 'hex') as k0 from public.attribution_secret \gset
+\ir ../migrations/20261218000001_attribution.sql
+select pg_temp.expect((select count(*) = 1 and encode(min(key), 'hex') = :'k0' from public.attribution_secret),
+  'E1. Repetir la migración regeneró la llave');
 
 -- ===================================================================== E2. Herencia en tres niveles
 -- Solo el admin da de alta a un promotor
@@ -185,6 +211,7 @@ select pg_temp.expect(
 -- P pide su enlace. Es el mismo cada vez y empieza en cero
 begin;
 select pg_temp.as_user('p');
+select public.claim_attribution(null) as r_p0 \gset
 select public.my_referral_link() ->> 'token' as tp \gset
 select pg_temp.expect(:'tp' ~ '^[0-9a-f]{32}$' and public.my_referral_link() ->> 'token' = :'tp'
   and (public.my_referral_link() ->> 'registered')::int = 0, 'E2. El enlace de P debía ser estable y empezar en cero');
@@ -276,6 +303,22 @@ select pg_temp.expect(
   'E2. Una tasa de 101 por ciento debía fallar');
 commit;
 
+-- Topes de las tasas. Directo hasta 30, segundo nivel hasta 20 y nunca más que el directo
+begin;
+select pg_temp.as_user('adm');
+select pg_temp.expect(pg_temp.state(format('select public.admin_set_promoter(%L, 31, 10)', pg_temp.id('p'))) = '22023', 'E2. Directo de 31 debía fallar');
+select pg_temp.expect(pg_temp.state(format('select public.admin_set_promoter(%L, 30, 21)', pg_temp.id('p'))) = '22023', 'E2. Segundo de 21 debía fallar');
+select pg_temp.expect(pg_temp.state(format('select public.admin_set_promoter(%L, 10, 15)', pg_temp.id('p'))) = '22023', 'E2. Segundo mayor que el directo debía fallar');
+select pg_temp.expect(pg_temp.state(format('select public.admin_set_promoter(%L, null, 30)', pg_temp.id('p'))) = '22023', 'E2. Segundo de 30 con directo de 25 debía fallar');
+commit;
+select pg_temp.expect(
+  pg_temp.state(format('update public.promoters set second_pct = 25 where user_id = %L', pg_temp.id('p'))) = '23514',
+  'E2. La tabla debía negar un segundo nivel de 25');
+select pg_temp.expect(
+  pg_temp.state(format('update public.promoters set direct_pct = 5 where user_id = %L', pg_temp.id('p'))) = '23514',
+  'E2. La tabla debía negar un directo menor que el segundo nivel');
+select pg_temp.expect(pg_temp.state('truncate public.promoters') = '42501', 'E2. promoters se vació');
+
 -- ===================================================================== E3. Primer enlace para siempre
 -- D llega sin enlace
 begin;
@@ -300,15 +343,18 @@ select pg_temp.expect(
   'E3. A debía seguir con P');
 
 -- El propio token no atribuye
+-- Sin fila dentro de la ventana no hay token, solo claim_first. Con la fila, el propio enlace ya no atribuye
 begin;
 select pg_temp.as_user('own');
+select pg_temp.expect(public.my_referral_link() = '{"claim_first": true}'::jsonb, 'E3. Sin fila no debía entregar el token');
+select public.claim_attribution(null) as r_own0 \gset
 select public.my_referral_link() ->> 'token' as town \gset
 select public.claim_attribution(:'town') as r_own \gset
 commit;
-select pg_temp.expect(:'r_own' = 'own', 'E3. El propio enlace no debía atribuir');
+select pg_temp.expect(:'r_own0' = 'alone' and :'r_own' = 'already', 'E3. El propio enlace no debía atribuir');
 select pg_temp.expect(
-  (select source = 'alone' and reason = 'own_link' from public.user_attribution where user_id = pg_temp.id('own')),
-  'E3. Quien usa su enlace debía llegar solo');
+  (select source = 'alone' and reason = 'no_link' from public.user_attribution where user_id = pg_temp.id('own')),
+  'E3. Quien reclama sin enlace debía llegar solo');
 
 -- Un token inválido no atribuye, ni mal escrito ni con la forma correcta
 begin;
@@ -328,6 +374,7 @@ select pg_temp.expect(
 -- Quien invita debe haberse creado antes. E se creó antes que F, así que F no puede invitar a E
 begin;
 select pg_temp.as_user('f');
+select public.claim_attribution(null) as r_f0 \gset
 select public.my_referral_link() ->> 'token' as tf \gset
 commit;
 begin;
@@ -424,6 +471,7 @@ select pg_temp.expect(
 -- W llega con el enlace de Z, que es promotor. Luego Z se da de baja
 begin;
 select pg_temp.as_user('z');
+select public.claim_attribution(null) as r_z0 \gset
 select public.my_referral_link() ->> 'token' as tz \gset
 commit;
 begin;
@@ -555,13 +603,93 @@ select pg_temp.expect(
   not exists (select 1 from public.user_attribution where user_id = pg_temp.id('s')),
   'E7. Una cuenta que no reclamó no debía tener fila');
 
--- ===================================================================== E8. Borrar la cuenta borra su fila
+-- ===================================================================== E9. Otras razones para no atribuir
+-- Cuenta alterna en el mismo dispositivo que quien invita
+insert into public.user_devices (user_id, device_hash) values
+  (pg_temp.id('p'), repeat('ab', 32)), (pg_temp.id('sd'), repeat('ab', 32));
+insert into public.device_sessions (user_id, device_id) values (pg_temp.id('p'), 'e1-p'), (pg_temp.id('sd'), 'e1-sd');
+begin;
+select pg_temp.as_user('sd');
+select public.claim_attribution(:'tp') as r_sd \gset
+commit;
+select pg_temp.expect(:'r_sd' = 'late', 'E9. Una cuenta en el mismo dispositivo no debía atribuirse');
+select pg_temp.expect(
+  (select source = 'alone' and reason = 'same_device' from public.user_attribution where user_id = pg_temp.id('sd')),
+  'E9. Debía quedar como llegó solo por dispositivo compartido');
+
+-- Alumno migrado, aunque entre dentro de la ventana
+begin;
+select pg_temp.as_service();
+select public.grant_access(pg_temp.id('mg'), 'all_courses', null, now(), now() + interval '1 year', 'migration');
+commit;
+begin;
+select pg_temp.as_user('mg');
+select public.claim_attribution(:'tp') as r_mg \gset
+commit;
+select pg_temp.expect(:'r_mg' = 'late', 'E9. Un migrado no debía atribuirse');
+select pg_temp.expect(
+  (select source = 'alone' and reason = 'migrated' from public.user_attribution where user_id = pg_temp.id('mg')),
+  'E9. Debía quedar como llegó solo por migración');
+
+-- Cuenta con un plan de pago
+insert into public.subscriptions (user_id, plan, status) values (pg_temp.id('su'), 'monthly', 'active');
+begin;
+select pg_temp.as_user('su');
+select public.claim_attribution(:'tp') as r_su \gset
+commit;
+select pg_temp.expect(:'r_su' = 'late', 'E9. Una cuenta con plan de pago no debía atribuirse');
+select pg_temp.expect(
+  (select reason = 'has_orders' from public.user_attribution where user_id = pg_temp.id('su')),
+  'E9. Debía quedar como llegó solo por compras');
+
+-- Una cuenta con plan gratis en subscriptions sí se atribuye
+insert into public.subscriptions (user_id, plan, status) values (pg_temp.id('pe'), 'free', 'active');
+begin;
+select pg_temp.as_user('pe');
+select public.claim_attribution(:'tp') as r_pe \gset
+commit;
+select pg_temp.expect(:'r_pe' = 'linked', 'E9. El plan gratis no debía impedir la atribución');
+
+-- Sin fila y fuera de la ventana, pedir el enlace deja la fila late y entrega el token
+begin;
+select pg_temp.as_user('l3');
+select public.my_referral_link() ->> 'token' as tl3 \gset
+commit;
+select pg_temp.expect(:'tl3' ~ '^[0-9a-f]{32}$', 'E9. Fuera de la ventana debía entregar el token');
+select pg_temp.expect(
+  (select source = 'alone' and reason = 'late' from public.user_attribution where user_id = pg_temp.id('l3')),
+  'E9. Fuera de la ventana debía dejar la fila late');
+
+-- ===================================================================== E8. Borrar la cuenta
 begin;
 select pg_temp.as_user('g');
 select public.claim_attribution(null) as r_g \gset
 commit;
 select pg_temp.expect(exists (select 1 from public.user_attribution where user_id = pg_temp.id('g')),
   'E8. G debía tener su fila');
+select count(*) as tombs0 from public.attribution_tombstones \gset
+-- Una cuenta sin fila de atribución no deja lápida
+delete from auth.users where id = pg_temp.id('s');
+select pg_temp.expect((select count(*) = :tombs0 from public.attribution_tombstones), 'E8. Una cuenta sin fila dejó lápida');
 delete from auth.users where id = pg_temp.id('g');
 select pg_temp.expect(not exists (select 1 from public.user_attribution where user_id = pg_temp.id('g')),
   'E8. La fila de una cuenta borrada debía irse con ella');
+select pg_temp.expect((select count(*) = :tombs0 + 1 from public.attribution_tombstones), 'E8. Debía quedar una lápida');
+select pg_temp.expect(
+  not exists (select 1 from public.attribution_tombstones where email_hmac like '%e1-g%'),
+  'E8. La lápida no debía traer el correo en claro');
+select pg_temp.expect(pg_temp.state('update public.attribution_tombstones set created_at = now()') = '42501', 'E8. Una lápida se editó');
+select pg_temp.expect(pg_temp.state('delete from public.attribution_tombstones') = '42501', 'E8. Una lápida se borró');
+select pg_temp.expect(pg_temp.state('truncate public.attribution_tombstones') = '42501', 'E8. Las lápidas se vaciaron');
+
+-- G vuelve a registrarse con el mismo correo, escrito distinto, y trae un enlace
+insert into auth.users (id, email, raw_user_meta_data, created_at)
+  values (pg_temp.id('g2'), ' E1-G@X.mx ', '{"alias":"E1 G2"}', now());
+begin;
+select pg_temp.as_user('g2');
+select public.claim_attribution(:'tp') as r_g2 \gset
+commit;
+select pg_temp.expect(:'r_g2' = 'late', 'E8. Quien volvió con el mismo correo no debía atribuirse');
+select pg_temp.expect(
+  (select source = 'alone' and reason = 'returning' from public.user_attribution where user_id = pg_temp.id('g2')),
+  'E8. Debía quedar como llegó solo por regresar');

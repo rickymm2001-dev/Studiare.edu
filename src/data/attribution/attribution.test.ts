@@ -27,6 +27,12 @@ describe('mi enlace', () => {
     expect(await fetchMyReferralLink(cloud)).toEqual({ token: TOKEN, registered: 3 });
   });
 
+  it('entiende claim_first', async () => {
+    expect(await fetchMyReferralLink(cloudAnswering({ data: { claim_first: true } }).cloud)).toBe(
+      'claim_first',
+    );
+  });
+
   it('rechaza un token con otra forma, un error o una red caída', async () => {
     expect(
       await fetchMyReferralLink(cloudAnswering({ data: { token: 'corto', registered: 0 } }).cloud),

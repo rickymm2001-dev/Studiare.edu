@@ -144,6 +144,17 @@ describe('enlace abierto', () => {
     expect(readPendingInvite()).toBe(TOKEN);
   });
 
+  it('el primer enlace abierto gana: abrir otro después no lo cambia', async () => {
+    link(false);
+    const other = 'fedcba9876543210fedcba9876543210';
+    renderLanding(`/i/${TOKEN}`);
+    expect(await screen.findByText('bienvenida')).toBeInTheDocument();
+    cleanup();
+    renderLanding(`/i/${other}`);
+    expect(await screen.findByText('bienvenida')).toBeInTheDocument();
+    expect(readPendingInvite()).toBe(TOKEN);
+  });
+
   it('con sesión iniciada no guarda nada', async () => {
     link(true);
     renderLanding(`/i/${TOKEN}`);

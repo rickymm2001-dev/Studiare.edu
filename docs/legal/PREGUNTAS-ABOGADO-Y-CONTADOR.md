@@ -28,6 +28,7 @@ Los textos son aviso-de-privacidad.md, terminos-y-condiciones.md, politica-de-de
 20. **Tribunales y ley aplicable.** Pendiente (marca jurisdiccion), tanto en los términos como en el acuerdo de promotores
 21. **Aceptación de los términos.** ¿Basta con una casilla al crear la cuenta, y cómo se acepta un cambio de los términos o del acuerdo de promotores?
 22. **Reseñas y asesorías.** G3 agregará reseñas y botón de asesorías. El aviso y los términos todavía no las describen y deben ajustarse cuando salga G3
+23. **Huella del correo tras borrar la cuenta.** Para evitar que alguien borre su cuenta y se vuelva a registrar con el mismo correo para reclamar otro enlace de invitación, se conserva un HMAC del correo normalizado, con una llave que solo vive en la base. No permite recuperar el correo. ¿Es válido conservarlo después de eliminar la cuenta, cuánto tiempo, y qué debe decir el aviso de privacidad?
 
 ## Para el contador
 

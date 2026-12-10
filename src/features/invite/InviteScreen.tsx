@@ -5,8 +5,8 @@ import { Copy, Share2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { useCloud } from '@/app/cloudState';
-import { fetchMyReferralLink, type MyReferralLink } from '@/data/attribution/attribution';
-import { inviteLinkHere } from '@/data/attribution/pendingInvite';
+import type { MyReferralLink } from '@/data/attribution/attribution';
+import { inviteLinkHere, loadMyReferralLinkClaiming } from '@/data/attribution/pendingInvite';
 import { getCloud } from '@/data/cloud/client';
 import { browserLinkShareDeps, type LinkShareDeps } from '@/features/party/referralLink';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
@@ -27,7 +27,7 @@ export interface InviteScreenProps {
 
 const defaultLoad = async (): Promise<MyReferralLink | null> => {
   const cloud = getCloud();
-  return cloud ? fetchMyReferralLink(cloud) : null;
+  return cloud ? loadMyReferralLinkClaiming(cloud) : null;
 };
 
 export function InviteScreen({ load = defaultLoad, shareDeps }: InviteScreenProps) {

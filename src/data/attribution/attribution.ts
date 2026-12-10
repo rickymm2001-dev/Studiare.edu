@@ -17,12 +17,18 @@ const MyLinkSchema = z.object({
   registered: z.coerce.number().int().nonnegative(),
 });
 export type MyReferralLink = z.infer<typeof MyLinkSchema>;
+// Sin fila de atribución el servidor no da el token. Dice que primero se reclame, y el cliente reclama y vuelve a pedir
+const ClaimFirstSchema = z.object({ claim_first: z.literal(true) });
+export const CLAIM_FIRST = 'claim_first';
 
 /** Mi enlace y cuántas personas se registraron con él. null si la nube no responde o no hay sesión válida */
-export async function fetchMyReferralLink(cloud: Rpc): Promise<MyReferralLink | null> {
+export async function fetchMyReferralLink(
+  cloud: Rpc,
+): Promise<MyReferralLink | typeof CLAIM_FIRST | null> {
   try {
     const reply = await cloud.rpc('my_referral_link');
     if (reply.error) return null;
+    if (ClaimFirstSchema.safeParse(reply.data).success) return CLAIM_FIRST;
     const parsed = MyLinkSchema.safeParse(reply.data);
     return parsed.success ? parsed.data : null;
   } catch {

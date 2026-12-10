@@ -4,9 +4,24 @@
 // la puerta. La base decide todo (ventana de 24 horas, primer enlace gana, herencia del promotor). Aquí solo se lleva
 // el token, que es aleatorio y no es dato personal, y se evita repetir la llamada.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { claimAttribution, INVITE_TOKEN, type ClaimResult } from './attribution';
+import {
+  CLAIM_FIRST,
+  claimAttribution,
+  fetchMyReferralLink,
+  INVITE_TOKEN,
+  type ClaimResult,
+  type MyReferralLink,
+} from './attribution';
+import { z } from 'zod';
 
 export const PENDING_INVITE_KEY = 'studiare.invite-pending.v1';
+/** El token guardado vale 30 días. Pasado ese tiempo se descarta y la cuenta llega sola */
+export const PENDING_INVITE_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const PendingSchema = z.object({
+  token: z.string().regex(INVITE_TOKEN),
+  savedAt: z.number(),
+});
 const SETTLED_PREFIX = 'studiare.attribution-settled.v1:';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -26,18 +41,48 @@ export function inviteTokenFromParam(raw: string | undefined): string | null {
   return INVITE_TOKEN.test(token) ? token : null;
 }
 
-export function storePendingInvite(token: string, storage: Store | null = browserStorage()): void {
+/**
+ * Guarda el token con su fecha. El primer enlace que se abre gana: si ya hay uno vigente, no se sobrescribe, igual
+ * que en el servidor, donde el primer enlace vale para siempre. Uno viejo o dañado sí se reemplaza
+ */
+export function storePendingInvite(
+  token: string,
+  storage: Store | null = browserStorage(),
+  now: number = Date.now(),
+): void {
   try {
-    if (INVITE_TOKEN.test(token)) storage?.setItem(PENDING_INVITE_KEY, token);
+    if (!INVITE_TOKEN.test(token) || storage === null) return;
+    if (readPendingInvite(storage, now) !== null) return;
+    storage.setItem(PENDING_INVITE_KEY, JSON.stringify({ token, savedAt: now }));
   } catch {
     // Almacenamiento lleno o bloqueado. Sin token la cuenta queda como llegó sola
   }
 }
 
-export function readPendingInvite(storage: Store | null = browserStorage()): string | null {
+/** El token vigente, o null. Si pasó el plazo o está dañado, lo borra */
+export function readPendingInvite(
+  storage: Store | null = browserStorage(),
+  now: number = Date.now(),
+): string | null {
   try {
-    const token = storage?.getItem(PENDING_INVITE_KEY) ?? null;
-    return token !== null && INVITE_TOKEN.test(token) ? token : null;
+    const raw = storage?.getItem(PENDING_INVITE_KEY) ?? null;
+    if (raw === null) return null;
+    let value: unknown = null;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      // Dañado. Se borra abajo
+    }
+    const parsed = PendingSchema.safeParse(value);
+    if (
+      parsed.success &&
+      parsed.data.savedAt <= now + DAY_MS &&
+      now - parsed.data.savedAt <= PENDING_INVITE_DAYS * DAY_MS
+    ) {
+      return parsed.data.token;
+    }
+    storage?.removeItem(PENDING_INVITE_KEY);
+    return null;
   } catch {
     return null;
   }
@@ -97,6 +142,23 @@ export function claimPendingAttribution(
   });
   inFlight.set(authId, run);
   return run;
+}
+
+/**
+ * Mi enlace para la pantalla Invitar. Si el servidor dice que primero se reclame (la cuenta no tiene fila de
+ * atribución), reclama con el token guardado o sin él, borra el token y pide el enlace otra vez, una sola vez más
+ */
+export async function loadMyReferralLinkClaiming(
+  cloud: SupabaseClient,
+  storage: Store | null = browserStorage(),
+): Promise<MyReferralLink | null> {
+  const first = await fetchMyReferralLink(cloud);
+  if (first !== CLAIM_FIRST) return first;
+  const result = await claimAttribution(cloud, readPendingInvite(storage));
+  if (result === 'failed') return null;
+  clearPendingInvite(storage);
+  const second = await fetchMyReferralLink(cloud);
+  return second === null || second === CLAIM_FIRST ? null : second;
 }
 
 /** El enlace completo, con la ruta pública de la app. Solo lleva el token */

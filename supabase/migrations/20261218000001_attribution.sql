@@ -8,7 +8,8 @@
 --     desde cuándo. Solo el admin escribe, con admin_set_promoter y admin_revoke_promoter. Dar de baja es marcar
 --     revoked_at, nunca borrar. promoter_log guarda cada cambio con quién y cuándo y solo se agrega
 --   - user_attribution. Con qué enlace llegó cada alumno, quién lo invitó y su promotor raíz heredado. Se escribe
---     una vez y nunca cambia, ni siquiera para el dueño de la base (un disparador niega update, delete y truncate).
+--     una vez. Por la API nadie puede cambiarla (un disparador niega update, delete y truncate y no hay permisos de escritura).
+--     El dueño de la base sí podría desactivar el disparador, como con cualquier otro libro que solo se agrega.
 --     Solo el admin la lee. Ninguna función que llame un alumno devuelve su promotor
 --   - claim_attribution(token). La llama el cliente una sola vez al terminar el alta. Gana el primer enlace para
 --     siempre. Toda llamada deja una fila, con o sin enlace (ver Decisiones), así la puerta se cierra sola
@@ -54,13 +55,15 @@ create table if not exists public.referral_links (
 create table if not exists public.promoters (
   -- Sin llave foránea. Lo que ya se pagó o se pagará a un promotor no desaparece con su cuenta
   user_id uuid primary key,
-  direct_pct numeric(5, 2) not null default 20 check (direct_pct between 0 and 100),
-  second_pct numeric(5, 2) not null default 10 check (second_pct between 0 and 100),
+  -- Topes del plan 4.5. Ninguna compra paga más de 30 % entre dinero y créditos, y el segundo nivel no supera al directo
+  direct_pct numeric(5, 2) not null default 20 check (direct_pct between 0 and 30),
+  second_pct numeric(5, 2) not null default 10 check (second_pct between 0 and 20),
   since timestamptz not null default now(),
   added_by uuid,
   revoked_at timestamptz,
   revoked_by uuid,
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint promoters_second_not_above_direct check (second_pct <= direct_pct)
 );
 
 -- Cada alta, cambio de tasas y baja de un promotor. Solo se agrega
@@ -80,7 +83,8 @@ create table if not exists public.user_attribution (
   user_id uuid primary key references auth.users (id) on delete cascade,
   source text not null check (source in ('link', 'alone')),
   -- Por qué llegó solo, o null si llegó con enlace
-  reason text check (reason in ('no_link', 'invalid_link', 'own_link', 'late', 'has_orders', 'migration')),
+  reason text check (reason in ('no_link', 'invalid_link', 'own_link', 'late', 'has_orders', 'migration',
+    'same_device', 'migrated', 'returning')),
   inviter_id uuid,
   root_promoter_id uuid,
   created_at timestamptz not null default now(),
@@ -93,6 +97,37 @@ create table if not exists public.user_attribution (
 create index if not exists user_attribution_inviter on public.user_attribution (inviter_id) where inviter_id is not null;
 create index if not exists user_attribution_root on public.user_attribution (root_promoter_id)
   where root_promoter_id is not null;
+
+-- Lápidas. Al borrar una cuenta que tenía fila de atribución queda un HMAC del correo normalizado, con una llave que
+-- vive solo en esta base (attribution_secret, una fila, sin permisos para nadie por la API). Sirve para que borrar la
+-- cuenta y volver a registrarse con el mismo correo no permita reclamar otro enlace. Solo se agrega. El correo en claro
+-- no se conserva
+create table if not exists public.attribution_secret (
+  id boolean primary key default true check (id),
+  key bytea not null
+);
+create table if not exists public.attribution_tombstones (
+  email_hmac text primary key check (email_hmac ~ '^[0-9a-f]{64}$'),
+  created_at timestamptz not null default now()
+);
+-- La llave se genera una vez, al aplicar la migración, y no se regenera al repetirla. Con pgcrypto si está en el
+-- esquema extensions o en public, y si no, el sha256 de tres uuid al azar
+do $$
+declare
+  v_key bytea;
+begin
+  if exists (select 1 from public.attribution_secret) then
+    return;
+  end if;
+  if to_regprocedure('extensions.gen_random_bytes(integer)') is not null then
+    execute 'select extensions.gen_random_bytes(32)' into v_key;
+  elsif to_regprocedure('public.gen_random_bytes(integer)') is not null then
+    execute 'select public.gen_random_bytes(32)' into v_key;
+  else
+    v_key := sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8'));
+  end if;
+  insert into public.attribution_secret (id, key) values (true, v_key) on conflict (id) do nothing;
+end $$;
 
 -- ===================================================================== Disparadores
 -- Bitácora. Solo se agrega
@@ -116,6 +151,57 @@ begin
     return old;
   end if;
   raise exception 'La atribución se escribe una vez y no cambia' using errcode = '42501';
+end;
+$$;
+
+-- Nadie vacía una tabla de promotores
+create or replace function public.attribution_no_truncate() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  raise exception 'Esta tabla no se vacía' using errcode = '42501';
+end;
+$$;
+
+-- El HMAC del correo normalizado (minúsculas y sin espacios en los extremos)
+create or replace function public.attribution_email_hash(p_email text) returns text
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_key bytea;
+  v_hash text;
+  v_msg bytea := convert_to(lower(btrim(coalesce(p_email, ''))), 'UTF8');
+begin
+  select key into v_key from public.attribution_secret where id;
+  if v_key is null then
+    return null;
+  end if;
+  if to_regprocedure('extensions.hmac(bytea,bytea,text)') is not null then
+    execute 'select encode(extensions.hmac($1, $2, ''sha256''), ''hex'')' into v_hash using v_msg, v_key;
+  elsif to_regprocedure('public.hmac(bytea,bytea,text)') is not null then
+    execute 'select encode(public.hmac($1, $2, ''sha256''), ''hex'')' into v_hash using v_msg, v_key;
+  else
+    -- Sin pgcrypto, un hash con llave a la vieja usanza. Menos fino que un HMAC, y la llave sigue sin salir de la base
+    v_hash := encode(sha256(v_key || v_msg || v_key), 'hex');
+  end if;
+  return v_hash;
+end;
+$$;
+
+-- Antes de borrar una cuenta con fila de atribución, deja la lápida de su correo. Nunca impide el borrado
+create or replace function public.attribution_tombstone_on_delete() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_hash text;
+begin
+  if nullif(btrim(old.email), '') is not null and exists (select 1 from public.user_attribution where user_id = old.id) then
+    v_hash := public.attribution_email_hash(old.email);
+    if v_hash is not null then
+      insert into public.attribution_tombstones (email_hmac) values (v_hash) on conflict (email_hmac) do nothing;
+    end if;
+  end if;
+  return old;
+exception when others then
+  raise warning 'No se pudo guardar la lápida de atribución: %', sqlerrm;
+  return old;
 end;
 $$;
 
@@ -152,6 +238,21 @@ begin
     create trigger promoter_log_no_truncate before truncate on public.promoter_log
       for each statement execute function public.attribution_append_only();
   end if;
+  if not exists (select 1 from pg_trigger where tgname = 'promoters_no_truncate'
+      and tgrelid = 'public.promoters'::regclass) then
+    create trigger promoters_no_truncate before truncate on public.promoters
+      for each statement execute function public.attribution_no_truncate();
+  end if;
+  if not exists (select 1 from pg_trigger where tgname = 'attribution_tombstones_append_only'
+      and tgrelid = 'public.attribution_tombstones'::regclass) then
+    create trigger attribution_tombstones_append_only before update or delete or truncate on public.attribution_tombstones
+      for each statement execute function public.attribution_append_only();
+  end if;
+  if not exists (select 1 from pg_trigger where tgname = 'attribution_tombstone_on_delete'
+      and tgrelid = 'auth.users'::regclass) then
+    create trigger attribution_tombstone_on_delete before delete on auth.users
+      for each row execute function public.attribution_tombstone_on_delete();
+  end if;
   if not exists (select 1 from pg_trigger where tgname = 'promoters_guard'
       and tgrelid = 'public.promoters'::regclass) then
     create trigger promoters_guard before update or delete on public.promoters
@@ -164,9 +265,11 @@ alter table public.referral_links enable row level security;
 alter table public.promoters enable row level security;
 alter table public.promoter_log enable row level security;
 alter table public.user_attribution enable row level security;
+alter table public.attribution_secret enable row level security;
+alter table public.attribution_tombstones enable row level security;
 
-revoke all on public.referral_links, public.promoters, public.promoter_log, public.user_attribution
-  from public, anon, authenticated, service_role;
+revoke all on public.referral_links, public.promoters, public.promoter_log, public.user_attribution,
+  public.attribution_secret, public.attribution_tombstones from public, anon, authenticated, service_role;
 -- Solo lectura, y las políticas dejan pasar al admin. Nadie escribe por la API, escriben las funciones de abajo
 grant select on public.referral_links, public.promoters, public.promoter_log, public.user_attribution
   to authenticated;
@@ -239,7 +342,25 @@ begin
 end;
 $$;
 
+-- ===================================================================== Ayudas de la ventana
+-- Si la cuenta sigue dentro de las 24 horas de su alta y todavía puede atribuirse
+create or replace function public.attribution_in_window(p_user uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((select created_at >= now() - interval '24 hours' from auth.users where id = p_user), false)
+$$;
+
+-- Si la cuenta ya tuvo alguna compra, orden, cobro o plan de pago
+create or replace function public.attribution_has_purchases(p_user uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from public.orders where user_id = p_user)
+    or exists (select 1 from public.payments where user_id = p_user)
+    or exists (select 1 from public.subscriptions where user_id = p_user and plan <> 'free')
+$$;
+
 -- ===================================================================== El enlace de cada alumno
+-- Sin fila de atribución no entrega el token. Dentro de la ventana del alta contesta claim_first y el cliente reclama
+-- primero (con su token guardado o sin él) y vuelve a pedir. Si la ventana ya pasó, deja la fila de llegó solo (late)
+-- y entrega el token. Así nadie tiene enlace sin raíz
 create or replace function public.my_referral_link() returns jsonb
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
@@ -252,6 +373,13 @@ begin
   end if;
   if not public.is_active_device() then
     raise exception 'Este dispositivo no es el activo de la cuenta' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('attribution:' || v_uid::text, 0));
+  if not exists (select 1 from public.user_attribution where user_id = v_uid) then
+    if public.attribution_in_window(v_uid) then
+      return jsonb_build_object('claim_first', true);
+    end if;
+    perform public.write_arrived_alone(v_uid, 'late');
   end if;
   select token into v_token from public.referral_links where user_id = v_uid;
   if v_token is null then
@@ -275,13 +403,14 @@ end;
 $$;
 
 -- ===================================================================== Reclamar el enlace al terminar el alta
--- Devuelve linked, alone (sin enlace), invalid, own, late (fuera de la ventana o con órdenes) o already. Nunca dice
--- quién es el promotor ni si lo hay
+-- Devuelve linked, alone (sin enlace), invalid, own, late (no atribuible por la ventana, por compras, por migración,
+-- por dispositivo compartido o por cuenta que ya existió) o already. Nunca dice quién es el promotor ni si lo hay
 create or replace function public.claim_attribution(p_token text default null) returns text
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   v_uid uuid := auth.uid();
   v_created timestamptz;
+  v_email text;
   v_token text := lower(btrim(coalesce(p_token, '')));
   v_inviter uuid;
   v_inviter_created timestamptz;
@@ -297,19 +426,30 @@ begin
   if exists (select 1 from public.user_attribution where user_id = v_uid) then
     return 'already';
   end if;
-  select created_at into v_created from auth.users where id = v_uid;
+  select created_at, email into v_created, v_email from auth.users where id = v_uid;
 
   if v_token = '' then
     perform public.write_arrived_alone(v_uid, 'no_link');
     return 'alone';
   end if;
-  -- Fuera de la ventana del alta, o con órdenes, ya no se atribuye
-  if v_created is null or v_created < now() - interval '24 hours' then
+  -- Fuera de la ventana del alta no se atribuye
+  if v_created is null or not public.attribution_in_window(v_uid) then
     perform public.write_arrived_alone(v_uid, 'late');
     return 'late';
   end if;
-  if exists (select 1 from public.orders where user_id = v_uid) then
+  -- Un alumno migrado no se atribuye, aunque entre dentro de la ventana
+  if exists (select 1 from public.access_grants where user_id = v_uid and source = 'migration') then
+    perform public.write_arrived_alone(v_uid, 'migrated');
+    return 'late';
+  end if;
+  if public.attribution_has_purchases(v_uid) then
     perform public.write_arrived_alone(v_uid, 'has_orders');
+    return 'late';
+  end if;
+  -- Quien borró una cuenta con atribución y vuelve con el mismo correo no reclama otro enlace
+  if nullif(btrim(v_email), '') is not null
+     and exists (select 1 from public.attribution_tombstones where email_hmac = public.attribution_email_hash(v_email)) then
+    perform public.write_arrived_alone(v_uid, 'returning');
     return 'late';
   end if;
   if v_token !~ '^[0-9a-f]{32}$' then
@@ -330,6 +470,14 @@ begin
   if v_inviter_created is null or v_inviter_created >= v_created then
     perform public.write_arrived_alone(v_uid, 'invalid_link');
     return 'invalid';
+  end if;
+  -- Una cuenta alterna en el mismo dispositivo que quien invita no cuenta como invitada
+  if exists (
+    select 1 from public.user_devices a join public.user_devices b on b.device_hash = a.device_hash
+    where a.user_id = v_uid and b.user_id = v_inviter
+  ) then
+    perform public.write_arrived_alone(v_uid, 'same_device');
+    return 'late';
   end if;
 
   insert into public.user_attribution (user_id, source, inviter_id, root_promoter_id)
@@ -404,8 +552,8 @@ begin
   select * into v_existing from public.promoters where user_id = p_user for update;
   v_direct := coalesce(p_direct_pct, v_existing.direct_pct, 20);
   v_second := coalesce(p_second_pct, v_existing.second_pct, 10);
-  if v_direct not between 0 and 100 or v_second not between 0 and 100 then
-    raise exception 'Las tasas van de 0 a 100' using errcode = '22023';
+  if v_direct not between 0 and 30 or v_second not between 0 and 20 or v_second > v_direct then
+    raise exception 'Las tasas van de 0 a 30 en el directo y de 0 a 20 en el segundo nivel, y el segundo no supera al directo' using errcode = '22023';
   end if;
   if v_existing.user_id is null then
     insert into public.promoters (user_id, direct_pct, second_pct, added_by)
@@ -502,6 +650,11 @@ revoke all on function public.is_active_promoter(uuid) from public, anon, authen
 revoke all on function public.attribution_root_for(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.write_arrived_alone(uuid, text) from public, anon, authenticated, service_role;
 revoke all on function public.attribution_append_only() from public, anon, authenticated, service_role;
+revoke all on function public.attribution_no_truncate() from public, anon, authenticated, service_role;
+revoke all on function public.attribution_email_hash(text) from public, anon, authenticated, service_role;
+revoke all on function public.attribution_tombstone_on_delete() from public, anon, authenticated, service_role;
+revoke all on function public.attribution_in_window(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.attribution_has_purchases(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.user_attribution_guard() from public, anon, authenticated, service_role;
 revoke all on function public.promoters_guard() from public, anon, authenticated, service_role;
 -- Del alumno, con sesión y dispositivo activo
