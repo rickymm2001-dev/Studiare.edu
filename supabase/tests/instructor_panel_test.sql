@@ -418,6 +418,7 @@ select pg_temp.expect((select status = 'hidden' from public.lessons where id = c
 select pg_temp.as_user('in1');
 select public.instr_set_status('lesson', current_setting('d1.l')::uuid, 'published');
 reset role;
+select set_config('d1.qbq', (select id::text from public.quiz_questions where quiz_id = pg_temp.id('QB') limit 1), false);
 
 -- ===================================================================== P4. Lo ajeno
 select pg_temp.as_user('in1');
@@ -465,9 +466,9 @@ end $$;
 -- La pregunta de otro cuestionario no se toca ni con el id del propio
 select pg_temp.expect(
   pg_temp.hint(format($q$select public.instr_save_question(%L, %L, 'true_false', 'x', '[]', '["true"]', '', '[]')$q$,
-    current_setting('d1.q'), (select id from public.quiz_questions where quiz_id = pg_temp.id('QB') limit 1))) = 'not_found'
+    current_setting('d1.q'), current_setting('d1.qbq')::uuid)) = 'not_found'
   and pg_temp.state(format($q$select public.instr_delete_question(%L)$q$,
-    (select id from public.quiz_questions where quiz_id = pg_temp.id('QB') limit 1))) = '42501',
+    current_setting('d1.qbq')::uuid)) = '42501',
   'P4. Se tocó una pregunta de otro instructor');
 reset role;
 select pg_temp.expect(
@@ -602,7 +603,7 @@ select pg_temp.expect(
 select pg_temp.as_user('in2');
 select pg_temp.expect(
   pg_temp.hint(format($q$select public.instr_delete_question(%L)$q$,
-    (select id from public.quiz_questions where quiz_id = pg_temp.id('QB') limit 1))) = 'last_question',
+    current_setting('d1.qbq')::uuid)) = 'last_question',
   'P7. Se quitó la última pregunta de un cuestionario publicado');
 reset role;
 
