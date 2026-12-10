@@ -286,7 +286,8 @@ begin
     'R2. Con 10 % exacto ya no debía poder');
   perform pg_temp.watch('u1', 'L1', 1000);
   perform pg_temp.expect(pg_temp.elig(o) ->> 'reason' = 'too_much_watched', 'R2. Con todo visto no puede');
-  -- El porcentaje es de la orden. Un bloque cubre dos clases de 1000 s
+  -- El porcentaje es de la orden. Un bloque cubre dos clases de 1000 s (L3, sin duración, queda en borrador)
+  update public.lessons set status = 'draft' where id = pg_temp.id('L3');
   o := pg_temp.pay('u2', 'P2', 'pi_b2_r2b', 1);
   perform pg_temp.watch('u2', 'L1', 199);
   perform pg_temp.expect((pg_temp.elig(o) ->> 'eligible')::boolean and (pg_temp.elig(o) ->> 'total_seconds')::numeric = 2000,
