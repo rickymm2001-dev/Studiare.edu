@@ -979,6 +979,11 @@ Rama de integración pregrado/integracion, con una rama y un worktree por bloque
 - [x] M2 en seco. Importación de alumnos de studiare.mx con sus accesos de 12 meses. Lector, validación, plan con huella y carga con cinco candados (--carga-real, --huella-plan, variable de entorno, llave de servicio y --acepto-pendientes). Solo se corrió con datos inventados. Revisado por Opus. Guía en docs/MIGRACION-ALUMNOS.md. Falta la carga real, que es compuerta de Ricardo
 - [x] E1. Enlaces de invitación y atribución. Enlace /i/<token>, pantalla Invitar, atribución que se escribe una vez al crear la cuenta y que el alumno no ve, promotores con su porcentaje y bitácora. Gana el primer enlace abierto y caduca a los 30 días. No se atribuye a quien ya tenía cuenta, compró, llegó por migración, comparte equipo con quien invita o borró su cuenta y volvió. Revisado por Opus. Guía en docs/ATRIBUCION.md
 - [x] D2 básico. Panel del administrador en /admin/cursos. Accesos a mano, compras con sus incidentes, productos y precios, instructores, invitaciones y avisos, más el enlace a Devoluciones. Cada cambio deja un renglón en una bitácora que solo se agrega, por la vía que sea. Revisado por Opus
+- [x] A2 plan. deploy/a2.json con las catorce migraciones de pregrado (20261201000001 a 20261224000001), cinco con comprobación, y diecinueve Edge Functions, siete nuevas. Una prueba falla si una migración 202612 o una función no está en ningún plan. Falta el ensayo de las funciones y los secretos, que dependen de Stripe, Bunny y Resend
+- [x] E2. Comisiones de promotores. Libro que solo se agrega (commission_ledger), pagos sin comisión con su razón (commission_skips), cortes con borrador, cierre, pago y abandono, y archivo para la transferencia. La comisión nace al pagarse la orden y se revierte con el reembolso o el contracargo. Pantalla en /admin/cursos/comisiones. Opus lo aprobó con condiciones y se aplicaron las ocho. docs/COMISIONES.md
+- [x] D1. Panel de instructor. Funciones instr_* con candado instr_gate (MFA y dispositivo activo), materias, bloques, clases, archivos y cuestionarios de lo propio, subida y borrado de PDF e imágenes por la función lesson-file-upload, y renglón en la bitácora cuando un administrador toca una materia ajena. Opus lo aprobó con condiciones y se aplicaron las diez. docs/PANEL-INSTRUCTOR.md
+- [ ] H1. Pruebas de punta a punta de pregrado y galería de capturas. Rama p-h1-e2e, con portada, legales, invitación y tienda con compra ya en verde. Faltan Mis cursos, clase, cuestionario, devolución, alumno migrado, panel del administrador y accesibilidad
+- [ ] A2 aplicación real, en curso desde el 2026-12-09 con el sí expreso de Ricardo. El proyecto de Supabase estaba en pausa, tenía 32 migraciones (hasta mediados de octubre), 3 cuentas y ningún alumno real. Se aplica plan por plan (b11, b12, b13, b14, b15, b18, f2, a2), solo el SQL, con ensayo antes de cada uno. El plan b11 dejó 13 de 14 pasos registrados
 
 Contrato que B1 sigue (lo fijó la segunda revisión de Opus)
 - La orden lleva su id en la metadata del cobro, para encontrarla desde un reembolso o una disputa
@@ -995,6 +1000,15 @@ Pendientes que dejaron las revisiones
 - Analítica. payments_analytics descarta los cobros de curso hasta que alguien agregue ese valor a su lista
 - A2 (despliegue). Sumar la función lesson-file con verify_jwt y la migración 20261216000001_course_store.sql
 - D1 (panel de instructor). La subida de PDF e imágenes va por una función del servidor que arma la ruta <lesson_id>/<uuid>.<ext>, porque el instructor ya no puede escribir storage_path
+- Despliegue. Supabase numera cada migración con el segundo en que llega y dos en el mismo segundo chocan en schema_migrations. Pasó en la primera corrida real de b11. La herramienta ya espera y reintenta
+- Despliegue. Un proyecto vacío necesita antes las 17 migraciones viejas (20261002 a 20261021), que ningún plan lleva. El proyecto real ya las tiene
+- Despliegue. bank_sync_cron programa bank-sync cada hora en el proyecto real. Mientras la función no se publique y falte project_url en Vault, esa llamada falla sin efecto
+- Despliegue. Las funciones y los secretos no se han publicado. Faltan también la dirección y la llave pública de Supabase en la vista previa de Cloudflare, y la dirección de la vista previa en las permitidas de Supabase
+- CI. Un push nuevo cancela el e2e que venía corriendo en la misma rama, así que e2e solo termina en las corridas que se dejan solas
+- CI. tests/enarm-en-pausa/features/settings/PrivacySection.test.tsx falló una vez por tiempos y pasó al repetir. Sin corregir
+- E2. Falta el botón de reintentar una comisión en la pantalla (la función ya existe), la prueba del contracargo con la orden borrada y la vista del promotor de sus propias comisiones
+- D1. La limpieza de archivos del cubo (sweep) solo corre cuando un instructor borra algo. Ocultar un cuestionario que sostenía una clase publicada no se impide
+- B1 y B2. Los nombres de los eventos de Stripe no se han verificado contra Stripe en modo prueba
 - A2 (despliegue). Sumar la función course-refund con verify_jwt y las migraciones 20261217000001 a 20261222000001. Subir a 24 horas la vigencia del código de correo de Supabase antes del correo de la migración, porque el enlace para crear contraseña vive lo que viva ese código
 - M2 carga real. Después de crear cada cuenta llamar a mark_arrived_alone con la razón migration, para que ningún alumno migrado quede atribuido a un promotor. E1 ya los trata como llegó solo si tienen un acceso de origen migración
 - E2 (comisiones). Sin comisión cuando la huella de la tarjeta o el correo de facturación coincide con quien invita. Las reversas cuelgan de on_course_order_reversed, que B2 llama una sola vez por orden revertida
@@ -1010,6 +1024,10 @@ Lo que dejó el primer paso por el CI (2026-12-09)
 - Pendiente. public/og-image.png todavía trae la palabra ENARM dentro de la imagen
 
 Preguntas para Ricardo que no frenan
+- Comisiones y a quién se parece el comprador. Hoy se niega la comisión cuando el correo de la cuenta del comprador es el del promotor, porque el cobro no guarda la huella de la tarjeta ni el correo de facturación. Recomendación, dejarlo así para abrir y sumar la huella de la tarjeta después
+- Comisiones, cortes. No se puede cerrar un corte nuevo mientras el anterior no esté pagado o abandonado, y las órdenes en disputa quedan fuera del corte. Recomendación, dejarlo así
+- Instructor, ventas al cambiar de dueño. Si una materia cambia de instructor, las ventas y lo que se le deba siguen al dueño actual. Recomendación, dejarlo así y resolver los cambios a mano, que serán raros
+- Instructor, qué puede hacer. Solo borra lo que nadie ha comprado, no crea materias (las crea el administrador) y para publicar una clase necesita al menos un contenido. Recomendación, dejarlo así
 - Importación de alumnos, cursos que comparten bloque. Un curso viejo de tres clases o más da el bloque completo solo si es el único curso de ese bloque. Si no, da sus clases una por una. Recomendación, dejarlo así, porque nadie recibe contenido que no pagó
 - Cuestionarios. Después de cada envío el alumno ve las respuestas correctas y puede repetir sin límite. Recomendación, dejarlo así, porque son para estudiar y no para calificar
 - Borrar la cuenta y volver. Para que nadie cambie de promotor borrando su cuenta se guarda una huella cifrada de su correo, sin el correo. Hay que mencionarlo en el aviso de privacidad. Quedó como pregunta 23 para el abogado
