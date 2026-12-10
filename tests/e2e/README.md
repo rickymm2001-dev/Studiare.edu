@@ -10,6 +10,16 @@
 
 Las capturas (`playwright.screenshots*.config.ts`) y la auditoría de interfaz (`playwright.audit.config.ts`) usan los mismos puertos. En este entorno hace falta `PW_CHROMIUM_PATH=/opt/pw-browsers/chromium`. En la computadora de Ricardo no se define.
 
+## Pruebas de pregrado
+
+`npm run e2e:pregrado` corre `playwright.pregrado.config.ts` sobre `tests/e2e/pregrado/`. Tiene su propio build (`dist-pregrado`, `VITE_AUDIENCE=pregrado`) servido en el puerto 4175 con la nube simulada, y los proyectos `pregrado-desktop` y `pregrado-mobile`. La configuración principal ignora esa carpeta.
+
+- `support/courseWorld.ts` arma un catálogo inventado (materias, bloques, clases, productos y un cuestionario)
+- `support/courseServer.ts` simula con `context.route` las tablas, las RPC y las funciones de cursos. El servidor decide los precios, los accesos y las respuestas correctas, igual que el real, así que las pruebas no escriben ningún precio que también esté en el código
+- `support/fixtures.ts` da `cloud`, `courses` y `signIn` para entrar como alumna o como admin
+- Nada llega a Supabase, Stripe, Bunny ni Resend. Los datos son inventados
+- Si cambias `src/`, mata antes la vista previa que quedó abierta en el 4175, porque con los puertos de siempre se reutiliza
+
 ## Varias copias del repositorio a la vez
 
 Cada copia (por ejemplo un `git worktree`) que corre Playwright al mismo tiempo que otra necesita su propio juego de puertos. `PW_PORT_OFFSET` corre los tres juntos. Es un múltiplo de 10 entre 0 y 990 y sin ella quedan los de siempre, así que el CI y la computadora de Ricardo no cambian.

@@ -25,6 +25,9 @@ const PROXY_URL = loopbackUrl(PORTS.proxy);
 /** Las pruebas de nube viven aparte y solo corren contra el build con la nube configurada */
 const CLOUD_TESTS = /tests[\\/]e2e[\\/]cloud[\\/].*\.spec\.ts$/;
 
+/** Las de pregrado tienen su propio build y su propia configuración, playwright.pregrado.config.ts (H1) */
+const PREGRADO_TESTS = /tests[\\/]e2e[\\/]pregrado[\\/].*\.spec\.ts$/;
+
 const MOBILE = {
   browserName: 'chromium',
   viewport: { width: 390, height: 844 },
@@ -67,12 +70,12 @@ export default defineConfig({
   projects: [
     {
       name: 'mobile',
-      testIgnore: CLOUD_TESTS,
+      testIgnore: [CLOUD_TESTS, PREGRADO_TESTS],
       use: MOBILE,
     },
     {
       name: 'desktop',
-      testIgnore: CLOUD_TESTS,
+      testIgnore: [CLOUD_TESTS, PREGRADO_TESTS],
       use: DESKTOP,
     },
     {

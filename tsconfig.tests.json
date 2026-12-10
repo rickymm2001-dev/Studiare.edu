@@ -34,6 +34,7 @@
     "src/vite-env.d.ts",
     "scripts/calibration",
     "playwright.config.ts",
+    "playwright.pregrado.config.ts",
     "playwright.screenshots.config.ts",
     "playwright.screenshots.v3.config.ts",
     "playwright.screenshots.v4.config.ts",

@@ -48,7 +48,23 @@ describe('banderas de lanzamiento', () => {
     expect(isFeatureEnabled('demoTools', { appEnv: 'demo', stored: null })).toBe(true);
     expect(isFeatureEnabled('demoTools', { appEnv: 'production', stored: null })).toBe(false);
     // El aviso de Versión de demostración sigue prendido en producción hasta que llegue el banco real (B11)
-    expect(isFeatureEnabled('demoBank', { appEnv: 'production', stored: null })).toBe(true);
+    expect(
+      isFeatureEnabled('demoBank', { appEnv: 'production', stored: null, audience: 'enarm' }),
+    ).toBe(true);
+  });
+
+  it('el aviso de Versión de demostración no existe en pregrado, que no usa el banco de muestra', () => {
+    for (const appEnv of ['development', 'demo', 'production'] as const) {
+      expect(
+        isFeatureEnabled('demoBank', { appEnv, stored: null, audience: 'pregrado' }),
+        appEnv,
+      ).toBe(false);
+      // Ni siquiera una copia del servidor que lo prenda
+      expect(
+        isFeatureEnabled('demoBank', { appEnv, stored: { demoBank: true }, audience: 'pregrado' }),
+        appEnv,
+      ).toBe(false);
+    }
   });
 
   it('la prueba gratis y los pases en efectivo solo vienen prendidos en desarrollo, y el servidor los prende (B10)', () => {

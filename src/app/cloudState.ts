@@ -29,6 +29,26 @@ export const useCloud = create<{ state: CloudState; set: (state: CloudState) => 
 );
 
 /**
+ * Espera a que la app termine de revisar la sesión (deja de estar en checking). Una pantalla que pide algo a la nube
+ * al abrirse de cero, como la que regresa de Stripe, lo usa para no mandar la petición con la llave pública y
+ * recibir un permiso negado que parece un error del alumno. Si la sesión nunca se resuelve, el tiempo la suelta
+ */
+export function whenSessionChecked(timeoutMs = 10_000): Promise<void> {
+  if (useCloud.getState().state.status !== 'checking') return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = () => {
+      unsubscribe();
+      clearTimeout(timer);
+      resolve();
+    };
+    const unsubscribe = useCloud.subscribe((store) => {
+      if (store.state.status !== 'checking') stop();
+    });
+    const timer = setTimeout(stop, timeoutMs);
+  });
+}
+
+/**
  * Estado al quedar sin sesión. Si ya se sabía el motivo, como other_device, lo conserva, porque el
  * aviso de que la sesión se cerró llega antes que el SIGNED_OUT de Supabase y no debe borrarlo
  */

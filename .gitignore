@@ -2,6 +2,7 @@
 node_modules/
 dist/
 dist-cloud/
+dist-pregrado/
 # Build de la calibración nocturna (B14), otro build que no entra a la app
 dist-calibration/
 dev-dist/
@@ -10,6 +11,8 @@ coverage/
 
 # Playwright
 test-results/
+test-results-pregrado/
+playwright-report-pregrado/
 playwright-report/
 blob-report/
 playwright/.cache/

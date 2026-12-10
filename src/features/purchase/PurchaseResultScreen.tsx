@@ -3,12 +3,8 @@
 // pagó: solo muestra lo que dice my_order_status. Los avisos van en una región aria-live
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import {
-  fetchOrderStatus,
-  type OrderStatus,
-  type OrderStatusResult,
-} from '@/data/commerce/courseCheckout';
-import { getCloud } from '@/data/cloud/client';
+import { type OrderStatus, type OrderStatusResult } from '@/data/commerce/courseCheckout';
+import { loadWithCloud } from './cloudLoaders';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { Button } from '@/ui/components/button';
@@ -19,12 +15,6 @@ const text = t.lanes.commerce.result;
 export const RESULT_POLL_MS = 4000;
 
 export type LoadOrder = (orderId: string) => Promise<OrderStatusResult>;
-
-const loadWithCloud: LoadOrder = async (orderId) => {
-  const cloud = getCloud();
-  if (!cloud) return { ok: false, reason: 'failed' };
-  return fetchOrderStatus(cloud, orderId);
-};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

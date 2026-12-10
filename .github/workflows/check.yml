@@ -134,3 +134,5 @@ jobs:
       - run: npm ci
       - run: node scripts/playwright.ts install --with-deps chromium
       - run: npm run e2e
+      # Las de pregrado (H1) construyen su propio build con VITE_AUDIENCE=pregrado y la nube simulada
+      - run: npm run e2e:pregrado
