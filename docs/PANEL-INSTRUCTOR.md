@@ -1,0 +1,45 @@
+# Panel del instructor (D1)
+
+Panel para que cada instructor arme y mantenga sus materias sin pasar por el admin. Solo existe en la construcción de pregrado. Las rutas cuelgan de /instructor y el menú lo muestra solo al rol instructor.
+
+## Qué puede hacer
+
+- Materias propias con sus bloques y clases, con publicar, esconder, borrar un borrador y cambiar el orden.
+- Clase con sus datos, video por la subida de C1 (directo a Bunny), archivos PDF e imagen y cuestionarios.
+- Cuestionarios de clase, bloque o materia con cuatro tipos de pregunta, explicación y etiquetas de sesgo.
+- Mis alumnos con acceso vigente, solo con su alias y su avance.
+- Mis ventas, con totales por mes y la lista por rango de fechas. Sin datos del comprador.
+- Mi página de citas, una dirección https que guarda en su perfil.
+
+## Dónde vive cada cosa
+
+- Migración supabase/migrations/20261224000001_instructor_panel.sql. Tabla instructors y funciones instr_* con security definer.
+- Prueba SQL supabase/tests/instructor_panel_test.sql, registrada en run.sh.
+- Función de borde lesson-file-upload (supabase/functions/lesson-file-upload) con su lógica en _shared/lessonFileUpload.ts.
+- Capa de datos src/data/instructor, pantallas src/features/instructor, textos en src/i18n/lanes/panels.ts.
+
+## Reglas que cumple
+
+- Las funciones de la base repiten las revisiones de los triggers de protección, porque una función security definer no los dispara. Cada una pide sesión, rol instructor o admin y dispositivo activo.
+- Una materia ajena o que no existe contesta igual, como no encontrada, con el código 42501 y el hint not_found.
+- El navegador nunca recibe el id de un video ni la ruta de un archivo. La respuesta correcta solo la ve el dueño de la materia, y por la función instr_get_quiz.
+- La ruta de un archivo la arma el servidor como clase, uuid y extensión. El tipo se decide por los primeros bytes y no por el nombre. El instructor nunca la escribe.
+- Ningún precio, producto ni dueño de materia se toca desde aquí. Eso sigue siendo del admin.
+- Los intentos de cuestionario solo se agregan. Con intentos de alumnos no se cambia el tipo de una pregunta ni se borra el cuestionario.
+- Una etiqueta de sesgo propuesta por la IA lleva su leyenda hasta que el instructor la marca como revisada.
+
+## Decisiones donde el plan no decía
+
+- Para publicar una clase hace falta un video o archivo, o un cuestionario con preguntas. Un bloque pide una clase publicada y una materia pide un bloque publicado. Un cuestionario pide al menos una pregunta.
+- Lo que ya salió de borrador no vuelve a borrador. Se esconde, y quien ya lo compró lo sigue viendo.
+- Solo se borran borradores. No se borra lo que tenga debajo contenido publicado, un producto a la venta o intentos de alumnos.
+- El admin no crea materias, se las crea al instructor. La materia nace como borrador.
+- Mis alumnos no incluye el acceso de todos los cursos, porque no es de una materia en particular.
+- Mis ventas cuenta solo órdenes pagadas y agrupa los meses en la zona America/Merida.
+- No se ofrece reordenar materias.
+- Una clase publicada conserva al menos un archivo, a menos que tenga un cuestionario con preguntas.
+
+## Pendiente
+
+- Verificación en la base real y con una subida real de video y de archivos. Todo se probó con datos simulados y con el CI de SQL.
+- El borrado de objetos huérfanos si falla la limpieza en el almacenamiento solo queda en el registro de la función.

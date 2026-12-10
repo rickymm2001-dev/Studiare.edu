@@ -203,13 +203,45 @@ const adminGroup: NavGroup = {
   ],
 };
 
+// Panel del instructor (D1). Solo en pregrado, porque courseArea está apagada en la otra construcción
+const instructorGroup: NavGroup = {
+  label: panelsLaneText.instructor.nav,
+  items: [
+    {
+      path: panelsLaneText.paths.instructorSubjects,
+      label: panelsLaneText.instructor.tabs.subjects,
+      icon: GraduationCap,
+      flag: 'courseArea',
+    },
+    {
+      path: panelsLaneText.paths.instructorStudents,
+      label: panelsLaneText.instructor.tabs.students,
+      icon: Users,
+      flag: 'courseArea',
+    },
+    {
+      path: panelsLaneText.paths.instructorSales,
+      label: panelsLaneText.instructor.tabs.sales,
+      icon: Receipt,
+      flag: 'courseArea',
+    },
+    {
+      path: panelsLaneText.paths.instructorBooking,
+      label: panelsLaneText.instructor.tabs.booking,
+      icon: CalendarDays,
+      flag: 'courseArea',
+    },
+  ],
+};
+
 const studentNav: RoleNav = { main: studentMain, groups: [], pinned: [settings] };
+const instructorNav: RoleNav = { main: studentMain, groups: [instructorGroup], pinned: [settings] };
 const adminNav: RoleNav = { main: studentMain, groups: [adminGroup], pinned: [settings] };
 
 export const NAV_BY_ROLE: Record<Role, RoleNav> = {
   student: studentNav,
-  // El instructor ve la app del alumno. Su panel es de otro bloque
-  instructor: studentNav,
+  // El instructor ve la app del alumno y, aparte, su panel (D1)
+  instructor: instructorNav,
   physician: {
     main: [
       { ...bank, bar: true },

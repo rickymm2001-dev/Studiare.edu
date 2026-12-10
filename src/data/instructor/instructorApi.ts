@@ -1,0 +1,610 @@
+// Capa de datos del panel de instructor (D1). Cada llamada es una función de la base que pide sesión, rol instructor
+// o admin y dispositivo activo por dentro (migración 20261224000001_instructor_panel.sql). Aquí solo se llaman, se
+// validan con zod y se traducen sus errores. Nada lanza. No se lee ninguna tabla con select, solo funciones, así que
+// no hay columnas que listar y nunca se pide select * a subjects, blocks ni lessons. El navegador no recibe el id
+// de un video ni la ruta de un archivo, y las respuestas correctas solo las ve el dueño de la materia
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { z } from 'zod';
+import { functionErrorCode } from '@/data/payments/functionError';
+import { requestVideoUpload, uploadVideoDirect } from '@/data/video/videoUpload';
+import {
+  LessonDetailSchema,
+  MonthRowSchema,
+  ProfileSchema,
+  QuizDetailSchema,
+  QuizRowSchema,
+  SaleRowSchema,
+  StudentRowSchema,
+  SubjectRowSchema,
+  SubjectTreeSchema,
+  UploadReplySchema,
+  type ContentStatus,
+  type QuestionKind,
+} from './schemas';
+
+export type InstructorCloud = Pick<SupabaseClient, 'rpc' | 'functions'>;
+
+export type InstructorFailure =
+  'not_instructor' | 'not_found' | 'no_session' | 'network' | 'invalid' | 'unknown';
+export type InstructorResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; reason: InstructorFailure; hint?: string; message?: string };
+
+/** Filas por página de las listas largas. Las funciones de la base topan en 200 */
+export const INSTRUCTOR_PAGE_SIZE = 50;
+
+interface RpcError {
+  code?: string | undefined;
+  message?: string | undefined;
+  hint?: string | undefined;
+}
+
+function failureOf(error: RpcError): InstructorResult<never> {
+  const extra = {
+    ...(error.hint ? { hint: error.hint } : {}),
+    ...(error.message ? { message: error.message } : {}),
+  };
+  if (error.code === '42501') {
+    // Lo ajeno y lo que no existe contestan igual, con el hint not_found
+    return { ok: false, reason: error.hint === 'not_found' ? 'not_found' : 'not_instructor', ...extra };
+  }
+  if (error.code === '28000') return { ok: false, reason: 'no_session' };
+  if (error.code === '22023') return { ok: false, reason: 'invalid', ...extra };
+  // Sin código es que la petición ni llegó al servidor
+  if (!error.code) return { ok: false, reason: 'network' };
+  return { ok: false, reason: 'unknown' };
+}
+
+async function call<T>(
+  cloud: InstructorCloud,
+  fn: string,
+  args: Record<string, unknown> | undefined,
+  read: (data: unknown) => T | null,
+): Promise<InstructorResult<T>> {
+  try {
+    const reply = await cloud.rpc(fn, args);
+    if (reply.error) return failureOf(reply.error);
+    const value = read(reply.data);
+    return value === null ? { ok: false, reason: 'unknown' } : { ok: true, value };
+  } catch {
+    return { ok: false, reason: 'network' };
+  }
+}
+
+const parseWith =
+  <S extends z.ZodType>(schema: S) =>
+  (data: unknown): z.infer<S> | null => {
+    const parsed = schema.safeParse(data);
+    return parsed.success ? parsed.data : null;
+  };
+const listOf = <S extends z.ZodType>(schema: S) => parseWith(z.array(schema));
+const asId = (data: unknown): string | null => (typeof data === 'string' && data !== '' ? data : null);
+const done = (): true => true;
+
+// ---------------------------------------------------------------------------------------------------
+// Modelos para las pantallas
+// ---------------------------------------------------------------------------------------------------
+
+export interface SubjectSummary {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  status: ContentStatus;
+  blockCount: number;
+  lessonCount: number;
+}
+
+export interface TreeLesson {
+  id: string;
+  title: string;
+  status: ContentStatus;
+  durationSeconds: number | null;
+  assetCount: number;
+  quizCount: number;
+}
+
+export interface TreeBlock {
+  id: string;
+  title: string;
+  description: string;
+  status: ContentStatus;
+  lessons: TreeLesson[];
+}
+
+export interface SubjectTree {
+  id: string;
+  title: string;
+  description: string;
+  status: ContentStatus;
+  blocks: TreeBlock[];
+}
+
+export interface LessonAsset {
+  id: string;
+  kind: 'video' | 'pdf' | 'image';
+  part: number;
+  title: string;
+  durationSeconds: number | null;
+  source: 'bunny' | 'youtube' | 'storage';
+}
+
+export interface LessonDetail {
+  id: string;
+  blockId: string;
+  subjectId: string;
+  title: string;
+  description: string;
+  durationSeconds: number | null;
+  status: ContentStatus;
+  isFreeSample: boolean;
+  assets: LessonAsset[];
+}
+
+export interface QuizSummary {
+  id: string;
+  title: string;
+  status: ContentStatus;
+  timeLimitSeconds: number | null;
+  questionCount: number;
+}
+
+export interface QuizQuestion {
+  id: string;
+  kind: QuestionKind;
+  prompt: string;
+  options: { id: string; text: string }[];
+  /** Ids de opción, ["true"] o ["false"], o las respuestas aceptadas de completar. null es una pregunta abierta */
+  correct: string[] | null;
+  explanation: string;
+  biasTags: { tag: string; aiGenerated: boolean }[];
+}
+
+export interface QuizDetail {
+  id: string;
+  title: string;
+  status: ContentStatus;
+  timeLimitSeconds: number | null;
+  questionCount: number;
+  scope: 'lesson' | 'block' | 'subject';
+  hasAttempts: boolean;
+  questions: QuizQuestion[];
+}
+
+export type QuestionInput = Omit<QuizQuestion, 'id'> & { id?: string | undefined };
+
+export interface StudentRow {
+  alias: string;
+  subjectId: string;
+  subjectTitle: string;
+  accessUntil: string;
+  lessonsDone: number;
+  lessonsTotal: number;
+}
+
+export interface SaleRow {
+  paidAt: string;
+  kind: string;
+  title: string | null;
+  subjectTitle: string;
+  amountMxn: number;
+}
+
+export interface MonthTotal {
+  month: string;
+  orders: number;
+  totalMxn: number;
+}
+
+export type ContentKind = 'subject' | 'block' | 'lesson';
+export type QuizScope = 'lesson' | 'block' | 'subject';
+
+// ---------------------------------------------------------------------------------------------------
+// Materias, bloques y clases
+// ---------------------------------------------------------------------------------------------------
+
+export function listSubjects(cloud: InstructorCloud) {
+  return call<SubjectSummary[]>(cloud, 'instr_list_subjects', undefined, (data) => {
+    const rows = listOf(SubjectRowSchema)(data ?? []);
+    return rows === null
+      ? null
+      : rows.map((r) => ({
+          id: r.id,
+          slug: r.slug,
+          title: r.title,
+          description: r.description,
+          status: r.status,
+          blockCount: r.block_count,
+          lessonCount: r.lesson_count,
+        }));
+  });
+}
+
+export function getSubject(cloud: InstructorCloud, subjectId: string) {
+  return call<SubjectTree>(cloud, 'instr_get_subject', { p_subject: subjectId }, (data) => {
+    const t = parseWith(SubjectTreeSchema)(data);
+    return t === null
+      ? null
+      : {
+          id: t.id,
+          title: t.title,
+          description: t.description,
+          status: t.status,
+          blocks: t.blocks.map((b) => ({
+            id: b.id,
+            title: b.title,
+            description: b.description,
+            status: b.status,
+            lessons: b.lessons.map((l) => ({
+              id: l.id,
+              title: l.title,
+              status: l.status,
+              durationSeconds: l.duration_seconds,
+              assetCount: l.asset_count,
+              quizCount: l.quiz_count,
+            })),
+          })),
+        };
+  });
+}
+
+export const createSubject = (cloud: InstructorCloud, title: string, description: string) =>
+  call(cloud, 'instr_create_subject', { p_title: title, p_description: description }, asId);
+
+export const updateSubject = (
+  cloud: InstructorCloud,
+  subjectId: string,
+  title: string,
+  description: string,
+) =>
+  call(cloud, 'instr_update_subject', { p_subject: subjectId, p_title: title, p_description: description }, done);
+
+export const createBlock = (
+  cloud: InstructorCloud,
+  subjectId: string,
+  title: string,
+  description: string,
+) =>
+  call(cloud, 'instr_create_block', { p_subject: subjectId, p_title: title, p_description: description }, asId);
+
+export const updateBlock = (
+  cloud: InstructorCloud,
+  blockId: string,
+  title: string,
+  description: string,
+) => call(cloud, 'instr_update_block', { p_block: blockId, p_title: title, p_description: description }, done);
+
+export const createLesson = (
+  cloud: InstructorCloud,
+  blockId: string,
+  title: string,
+  description: string,
+  durationSeconds: number | null,
+) =>
+  call(
+    cloud,
+    'instr_create_lesson',
+    { p_block: blockId, p_title: title, p_description: description, p_duration_seconds: durationSeconds },
+    asId,
+  );
+
+export const updateLesson = (
+  cloud: InstructorCloud,
+  lessonId: string,
+  title: string,
+  description: string,
+  durationSeconds: number | null,
+) =>
+  call(
+    cloud,
+    'instr_update_lesson',
+    { p_lesson: lessonId, p_title: title, p_description: description, p_duration_seconds: durationSeconds },
+    done,
+  );
+
+export function getLesson(cloud: InstructorCloud, lessonId: string) {
+  return call<LessonDetail>(cloud, 'instr_get_lesson', { p_lesson: lessonId }, (data) => {
+    const l = parseWith(LessonDetailSchema)(data);
+    return l === null
+      ? null
+      : {
+          id: l.id,
+          blockId: l.block_id,
+          subjectId: l.subject_id,
+          title: l.title,
+          description: l.description,
+          durationSeconds: l.duration_seconds,
+          status: l.status,
+          isFreeSample: l.is_free_sample,
+          assets: l.assets.map((a) => ({
+            id: a.id,
+            kind: a.kind,
+            part: a.part,
+            title: a.title,
+            durationSeconds: a.duration_seconds,
+            source: a.source,
+          })),
+        };
+  });
+}
+
+/** Publica o esconde. Lo que ya salió de borrador no vuelve. Devuelve el estado que quedó */
+export const setStatus = (
+  cloud: InstructorCloud,
+  kind: ContentKind,
+  id: string,
+  status: 'published' | 'hidden',
+) =>
+  call(cloud, 'instr_set_status', { p_kind: kind, p_id: id, p_status: status }, (data) =>
+    data === 'published' || data === 'hidden' ? data : null,
+  );
+
+export const deleteItem = (cloud: InstructorCloud, kind: ContentKind, id: string) =>
+  call(cloud, 'instr_delete', { p_kind: kind, p_id: id }, done);
+
+/** Nuevo orden de los bloques de una materia (parent es la materia) o de las clases de un bloque */
+export const reorder = (
+  cloud: InstructorCloud,
+  kind: 'block' | 'lesson',
+  parentId: string,
+  ids: string[],
+) => call(cloud, 'instr_reorder', { p_kind: kind, p_parent: parentId, p_ids: ids }, done);
+
+// ---------------------------------------------------------------------------------------------------
+// Cuestionarios (contrato en docs/CUESTIONARIOS.md)
+// ---------------------------------------------------------------------------------------------------
+
+export function listQuizzes(cloud: InstructorCloud, scope: QuizScope, scopeId: string) {
+  return call<QuizSummary[]>(cloud, 'instr_list_quizzes', { p_scope: scope, p_id: scopeId }, (data) => {
+    const rows = listOf(QuizRowSchema)(data ?? []);
+    return rows === null
+      ? null
+      : rows.map((q) => ({
+          id: q.id,
+          title: q.title,
+          status: q.status,
+          timeLimitSeconds: q.time_limit_seconds,
+          questionCount: q.question_count,
+        }));
+  });
+}
+
+export function getQuiz(cloud: InstructorCloud, quizId: string) {
+  return call<QuizDetail>(cloud, 'instr_get_quiz', { p_quiz: quizId }, (data) => {
+    const q = parseWith(QuizDetailSchema)(data);
+    return q === null
+      ? null
+      : {
+          id: q.id,
+          title: q.title,
+          status: q.status,
+          timeLimitSeconds: q.time_limit_seconds,
+          questionCount: q.question_count,
+          scope: q.scope,
+          hasAttempts: q.has_attempts,
+          questions: q.questions.map((k) => ({
+            id: k.id,
+            kind: k.kind,
+            prompt: k.prompt,
+            options: k.options,
+            correct: k.correct,
+            explanation: k.explanation,
+            biasTags: k.bias_tags.map((b) => ({ tag: b.tag, aiGenerated: b.ai_generated })),
+          })),
+        };
+  });
+}
+
+export const createQuiz = (
+  cloud: InstructorCloud,
+  scope: QuizScope,
+  scopeId: string,
+  title: string,
+  timeLimitSeconds: number | null,
+) =>
+  call(
+    cloud,
+    'instr_create_quiz',
+    { p_scope: scope, p_scope_id: scopeId, p_title: title, p_time_limit_seconds: timeLimitSeconds },
+    asId,
+  );
+
+export const updateQuiz = (
+  cloud: InstructorCloud,
+  quizId: string,
+  title: string,
+  timeLimitSeconds: number | null,
+) =>
+  call(cloud, 'instr_update_quiz', { p_quiz: quizId, p_title: title, p_time_limit_seconds: timeLimitSeconds }, done);
+
+export const setQuizStatus = (cloud: InstructorCloud, quizId: string, status: 'published' | 'hidden') =>
+  call(cloud, 'instr_set_quiz_status', { p_quiz: quizId, p_status: status }, (data) =>
+    data === 'published' || data === 'hidden' ? data : null,
+  );
+
+export const deleteQuiz = (cloud: InstructorCloud, quizId: string) =>
+  call(cloud, 'instr_delete_quiz', { p_quiz: quizId }, done);
+
+/** Crea la pregunta (sin id) o la reemplaza. La forma de cada tipo la revisa la base */
+export const saveQuestion = (cloud: InstructorCloud, quizId: string, question: QuestionInput) =>
+  call(
+    cloud,
+    'instr_save_question',
+    {
+      p_quiz: quizId,
+      p_id: question.id ?? null,
+      p_kind: question.kind,
+      p_prompt: question.prompt,
+      p_options: question.options,
+      p_correct: question.correct,
+      p_explanation: question.explanation,
+      p_bias_tags: question.biasTags.map((b) => ({ tag: b.tag, ai_generated: b.aiGenerated })),
+    },
+    asId,
+  );
+
+export const deleteQuestion = (cloud: InstructorCloud, questionId: string) =>
+  call(cloud, 'instr_delete_question', { p_question: questionId }, done);
+
+export const reorderQuestions = (cloud: InstructorCloud, quizId: string, ids: string[]) =>
+  call(cloud, 'instr_reorder_questions', { p_quiz: quizId, p_ids: ids }, done);
+
+// ---------------------------------------------------------------------------------------------------
+// Alumnos, ventas y página de citas
+// ---------------------------------------------------------------------------------------------------
+
+export function listStudents(
+  cloud: InstructorCloud,
+  options: { subjectId?: string | null; page?: number } = {},
+) {
+  const page = options.page ?? 0;
+  return call<StudentRow[]>(
+    cloud,
+    'instr_students',
+    { p_subject: options.subjectId ?? null, p_limit: INSTRUCTOR_PAGE_SIZE, p_offset: page * INSTRUCTOR_PAGE_SIZE },
+    (data) => {
+      const rows = listOf(StudentRowSchema)(data ?? []);
+      return rows === null
+        ? null
+        : rows.map((r) => ({
+            alias: r.alias,
+            subjectId: r.subject_id,
+            subjectTitle: r.subject_title,
+            accessUntil: r.access_until,
+            lessonsDone: r.lessons_done,
+            lessonsTotal: r.lessons_total,
+          }));
+    },
+  );
+}
+
+export function listSales(
+  cloud: InstructorCloud,
+  options: { from?: string | null; to?: string | null; page?: number } = {},
+) {
+  const page = options.page ?? 0;
+  return call<SaleRow[]>(
+    cloud,
+    'instr_sales',
+    {
+      p_from: options.from ?? null,
+      p_to: options.to ?? null,
+      p_limit: INSTRUCTOR_PAGE_SIZE,
+      p_offset: page * INSTRUCTOR_PAGE_SIZE,
+    },
+    (data) => {
+      const rows = listOf(SaleRowSchema)(data ?? []);
+      return rows === null
+        ? null
+        : rows.map((r) => ({
+            paidAt: r.paid_at,
+            kind: r.kind,
+            title: r.title,
+            subjectTitle: r.subject_title,
+            amountMxn: r.amount_mxn,
+          }));
+    },
+  );
+}
+
+export function salesByMonth(cloud: InstructorCloud, months = 12) {
+  return call<MonthTotal[]>(cloud, 'instr_sales_by_month', { p_months: months }, (data) => {
+    const rows = listOf(MonthRowSchema)(data ?? []);
+    return rows === null ? null : rows.map((r) => ({ month: r.month, orders: r.orders, totalMxn: r.total_mxn }));
+  });
+}
+
+/** La dirección guardada de su página de citas, o un texto vacío si no hay */
+export const getBookingUrl = (cloud: InstructorCloud) =>
+  call<string>(cloud, 'instr_my_profile', undefined, (data) => {
+    const p = parseWith(ProfileSchema)(data);
+    return p === null ? null : (p.booking_url ?? '');
+  });
+
+/** Guarda la dirección de su página de citas. Vacía la quita. Devuelve lo que quedó guardado, vacío si se quitó */
+export const setBookingUrl = (cloud: InstructorCloud, url: string) =>
+  call<string>(cloud, 'instr_set_booking_url', { p_url: url }, (data) =>
+    data === null ? '' : typeof data === 'string' ? data : null,
+  );
+
+// ---------------------------------------------------------------------------------------------------
+// Archivos y video
+// ---------------------------------------------------------------------------------------------------
+
+export type FileFailure = 'forbidden' | 'too_large' | 'type' | 'rejected' | 'unauthorized' | 'unavailable' | 'failed';
+export type FileResult = { ok: true } | { ok: false; reason: FileFailure };
+
+/** Tamaños que acepta lesson-file-upload. Los vuelve a revisar el servidor */
+export const FILE_LIMITS = { pdfMb: 25, imageMb: 8 } as const;
+
+async function fileErrorOf(error: unknown): Promise<FileFailure> {
+  const code = await functionErrorCode(error);
+  switch (code) {
+    case 'forbidden':
+    case 'too_large':
+    case 'type':
+    case 'rejected':
+    case 'unauthorized':
+    case 'unavailable':
+      return code;
+    default:
+      return 'failed';
+  }
+}
+
+/** Sube un PDF o una imagen. El servidor decide el tipo por el contenido y arma la ruta */
+export async function uploadLessonFile(
+  cloud: InstructorCloud,
+  lessonId: string,
+  file: File,
+  title: string,
+): Promise<FileResult> {
+  try {
+    const body = new FormData();
+    body.set('lessonId', lessonId);
+    body.set('title', title);
+    body.set('file', file);
+    const reply = await cloud.functions.invoke<unknown>('lesson-file-upload', { body });
+    if (reply.error) return { ok: false, reason: await fileErrorOf(reply.error) };
+    return UploadReplySchema.safeParse(reply.data).success ? { ok: true } : { ok: false, reason: 'failed' };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+export async function removeLessonFile(cloud: InstructorCloud, assetId: string): Promise<FileResult> {
+  try {
+    const reply = await cloud.functions.invoke<unknown>('lesson-file-upload', {
+      body: { action: 'delete', assetId },
+    });
+    if (reply.error) return { ok: false, reason: await fileErrorOf(reply.error) };
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+export type VideoFailure = 'forbidden' | 'not_configured' | 'unauthorized' | 'provider' | 'failed' | 'aborted';
+export type VideoResult = { ok: true } | { ok: false; reason: VideoFailure };
+
+/**
+ * Sube el video con la subida de C1, tal cual. lesson-video-upload crea el video en Bunny y guarda su id, y el
+ * archivo va directo del navegador a Bunny, sin pasar por nuestro servidor
+ */
+export async function uploadLessonVideo(
+  cloud: InstructorCloud,
+  input: { lessonId: string; part: number; title: string; file: File; onProgress?: (sent: number, total: number) => void },
+): Promise<VideoResult> {
+  // requestVideoUpload solo usa cloud.functions, que InstructorCloud ya trae
+  const target = await requestVideoUpload(cloud as SupabaseClient, {
+    lessonId: input.lessonId,
+    part: input.part,
+    title: input.title,
+  });
+  if (!target.ok) return { ok: false, reason: target.reason };
+  const sent = await uploadVideoDirect(target.target, input.file, {
+    ...(input.onProgress ? { onProgress: input.onProgress } : {}),
+  });
+  if (sent.ok) return { ok: true };
+  return { ok: false, reason: sent.reason === 'aborted' ? 'aborted' : 'failed' };
+}

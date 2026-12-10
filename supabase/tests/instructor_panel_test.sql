@@ -175,8 +175,8 @@ insert into public.orders (user_id, product_id, price_id, list_price_mxn, charge
 update public.orders set status = 'paid', paid_at = now() where user_id = pg_temp.id('st2') and product_id = pg_temp.id('PA');
 update public.orders set status = 'refunded' where user_id = pg_temp.id('st2') and product_id = pg_temp.id('PA');
 -- Accesos. st1 tiene la materia A. st2 tiene la B
-select public.grant_access(pg_temp.id('st1'), 'subject', pg_temp.id('SA'), now() - interval '1 day', now() + interval '60 days', 'manual');
-select public.grant_access(pg_temp.id('st2'), 'subject', pg_temp.id('SB'), now() - interval '1 day', now() + interval '60 days', 'manual');
+select public.grant_access(pg_temp.id('st1'), 'subject', pg_temp.id('SA'), now() - interval '1 day', now() + interval '60 days', 'migration');
+select public.grant_access(pg_temp.id('st2'), 'subject', pg_temp.id('SB'), now() - interval '1 day', now() + interval '60 days', 'migration');
 
 -- ===================================================================== P1. Permisos
 do $$
@@ -386,7 +386,7 @@ select pg_temp.expect(
 reset role;
 -- Un alumno con acceso contesta el cuestionario y la correcta no sale antes de enviar
 select public.grant_access(pg_temp.id('st2'), 'lesson', current_setting('d1.l')::uuid, now() - interval '1 day',
-  now() + interval '30 days', 'manual');
+  now() + interval '30 days', 'migration');
 select pg_temp.as_user('st2');
 select pg_temp.expect(
   (select position('"correct"' in public.quiz_for_attempt(current_setting('d1.q')::uuid)::text) = 0

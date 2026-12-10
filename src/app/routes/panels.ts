@@ -1,6 +1,7 @@
 // Rutas del carril Paneles de instructor y de administrador (bloques D). F0 lo deja vacío y registrado en router.tsx, para que los bloques de
 // este carril agreguen aquí sus pantallas, con carga diferida, y no toquen router.tsx. Las rutas cuelgan del
 // marco de la app (AppShell). Cada ruta nueva lleva su prueba
+import type { ComponentType } from 'react';
 import type { RouteObject } from 'react-router';
 import { isPregradoBuild } from '@/config/audience';
 import { panelsLaneText } from '@/i18n/lanes/panels';
@@ -77,4 +78,68 @@ const courseAdminRoutes: RouteObject[] = [
   },
 ];
 
-export const panelsRoutes: RouteObject[] = isPregradoBuild() ? courseAdminRoutes : [];
+// D1. El panel del instructor. Solo en pregrado. El marco pide instructor, admin o dueño, y la base lo vuelve a pedir
+// en cada función. Las materias ajenas contestan como no encontradas
+const lazyScreen = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => ({
+  lazy: async () => ({ Component: (await load())[name] }),
+});
+
+const instructorRoutes: RouteObject[] = [
+  {
+    path: paths.instructor,
+    lazy: async () => ({
+      Component: (await import('@/features/instructor/InstructorArea')).InstructorArea,
+    }),
+    children: [
+      {
+        index: true,
+        lazy: async () => ({
+          Component: (await import('@/features/instructor/InstructorArea')).InstructorIndex,
+        }),
+      },
+      {
+        path: 'materias',
+        ...lazyScreen(() => import('@/features/instructor/SubjectsScreen'), 'SubjectsScreen'),
+      },
+      {
+        path: 'materias/:subjectId',
+        ...lazyScreen(
+          () => import('@/features/instructor/SubjectEditorScreen'),
+          'SubjectEditorScreen',
+        ),
+      },
+      {
+        path: 'materias/:subjectId/clases/:lessonId',
+        ...lazyScreen(
+          () => import('@/features/instructor/LessonEditorScreen'),
+          'LessonEditorScreen',
+        ),
+      },
+      {
+        path: 'alumnos',
+        ...lazyScreen(() => import('@/features/instructor/StudentsScreen'), 'StudentsScreen'),
+      },
+      {
+        path: 'ventas',
+        ...lazyScreen(() => import('@/features/instructor/SalesScreen'), 'SalesScreen'),
+      },
+      {
+        path: 'citas',
+        ...lazyScreen(() => import('@/features/instructor/BookingScreen'), 'BookingScreen'),
+      },
+    ],
+  },
+];
+
+export const INSTRUCTOR_CHILDREN = [
+  'materias',
+  'materias/:subjectId',
+  'materias/:subjectId/clases/:lessonId',
+  'alumnos',
+  'ventas',
+  'citas',
+] as const;
+
+export const panelsRoutes: RouteObject[] = isPregradoBuild()
+  ? [...courseAdminRoutes, ...instructorRoutes]
+  : [];

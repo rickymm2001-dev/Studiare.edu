@@ -491,7 +491,7 @@ export function lessonFileUploadDeps(): LessonFileUploadDeps {
         const reply = await fetch(objectUrl(path), {
           method: 'POST',
           headers: { ...serviceHeaders(supabase.serviceKey), 'content-type': contentType, 'x-upsert': 'false' },
-          body: bytes,
+          body: bytes as unknown as BodyInit,
         });
         return reply.ok;
       } catch {
