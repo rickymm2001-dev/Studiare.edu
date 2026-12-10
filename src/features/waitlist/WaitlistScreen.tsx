@@ -1,0 +1,120 @@
+// /proximamente/:slug. La página pública del registro anticipado de un curso próximo. Sin cuenta y sin pago. Muestra
+// el curso, las condiciones del descuento con los números del servidor y el formulario. Si el servidor no devuelve el
+// curso (bandera apagada, curso no listado, sin servidor) dice que no está disponible. Con sesión, nombre y correo ya
+// van llenos
+import { Link, useParams } from 'react-router';
+import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { screenPath } from '@/app/screens';
+import { useCloud } from '@/app/cloudState';
+import { readSupportEmail, supportMailto } from '@/config/support';
+import type { UpcomingCourse } from '@/data/waitlist/waitlist';
+import { waitlistLaneText } from '@/i18n/lanes/waitlist';
+import { useLoaded } from '@/features/store/useLoaded';
+import { Badge } from '@/ui/components/badge';
+import { EmptyState, LoadingState } from '@/ui/states/states';
+import {
+  defaultJoinWaitlist,
+  defaultLoadUpcoming,
+  readArrivalCode,
+  type JoinWaitlist,
+  type LoadUpcoming,
+} from './loaders';
+import { WaitlistForm } from './WaitlistForm';
+
+const text = waitlistLaneText;
+
+export interface WaitlistScreenProps {
+  loadUpcoming?: LoadUpcoming;
+  join?: JoinWaitlist;
+  readCode?: () => Promise<string | null>;
+  /** El correo de ayuda para la baja. Por omisión el de VITE_SUPPORT_EMAIL, o ninguno */
+  supportEmail?: string | null;
+}
+
+/** Las condiciones del descuento, sobrias y con los números del servidor, y cómo pedir la baja */
+export function WaitlistConditions({
+  course,
+  supportEmail,
+}: {
+  course: UpcomingCourse;
+  supportEmail: string | null;
+}) {
+  return (
+    <section
+      aria-labelledby="condiciones-registro"
+      className="flex flex-col gap-3 rounded-lg border border-line bg-panel/60 p-5"
+    >
+      <h2 id="condiciones-registro" className="m-0 text-base font-bold text-fg">
+        {text.page.conditionsTitle}
+      </h2>
+      <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5 text-sm text-fg">
+        {text.page.conditions(course.discountPct, course.discountDays).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      <p className="m-0 text-sm text-fg-muted">
+        {supportEmail ? (
+          <>
+            {text.page.removalWithEmail}{' '}
+            <a
+              href={supportMailto(supportEmail, text.page.removalMailSubject)}
+              className="underline underline-offset-4"
+            >
+              {supportEmail}
+            </a>
+            .
+          </>
+        ) : (
+          text.page.removal
+        )}
+      </p>
+    </section>
+  );
+}
+
+export function WaitlistScreen({
+  loadUpcoming = defaultLoadUpcoming,
+  join = defaultJoinWaitlist,
+  readCode = readArrivalCode,
+  supportEmail = readSupportEmail(),
+}: WaitlistScreenProps) {
+  const { slug = '' } = useParams();
+  const { state } = useLoaded(loadUpcoming);
+  const identity = useCloud((store) =>
+    store.state.status === 'linked' ? store.state.identity : null,
+  );
+  const prefill = { name: identity?.alias ?? '', email: identity?.email ?? '' };
+
+  if (state.status === 'loading') return <LoadingState label={text.page.loading} />;
+  const course =
+    state.status === 'ready' ? state.value.find((item) => item.slug === slug) : undefined;
+  if (!course) {
+    return (
+      <div className="mx-auto flex w-full max-w-reading flex-col gap-4 px-5 py-8">
+        <EmptyState title={text.page.notFoundTitle} description={text.page.notFoundBody} />
+        <Link to={screenPath('home')} className="self-start underline underline-offset-4">
+          {text.page.backHome}
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <div className="mx-auto flex w-full max-w-reading flex-col gap-6 px-5 py-8">
+      <Badge variant="info" className="self-start">
+        {text.page.badge}
+      </Badge>
+      <ScreenHeader
+        title={`${course.title}. ${text.page.titleSuffix}`}
+        description={course.blurb}
+      />
+      <p className="m-0 text-fg">{text.page.intro}</p>
+      <WaitlistConditions course={course} supportEmail={supportEmail} />
+      <WaitlistForm slug={course.slug} join={join} readCode={readCode} prefill={prefill} />
+    </div>
+  );
+}
+
+/** Lo que carga la ruta, con los cargadores de verdad */
+export function WaitlistRoute() {
+  return <WaitlistScreen />;
+}

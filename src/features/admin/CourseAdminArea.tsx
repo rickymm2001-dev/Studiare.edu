@@ -8,6 +8,7 @@ import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { cn } from '@/ui/cn';
 
 const { paths, courseAdmin: copy } = panelsLaneText;
@@ -22,6 +23,8 @@ const TABS: readonly { to: string; label: string; flag?: FeatureFlag }[] = [
   { to: paths.courseAdminCommissions, label: copy.tabs.commissions },
   { to: paths.courseAdminAlerts, label: copy.tabs.alerts },
   { to: paths.courseAdminReviews, label: copy.tabs.reviews, flag: 'courseReviews' },
+  // Siempre a la vista del admin, con la bandera courseWaitlist prendida o no, para ver los registros y dar de baja
+  { to: paths.courseAdminWaitlist, label: waitlistLaneText.admin.tab },
 ];
 
 export function CourseAdminArea() {
