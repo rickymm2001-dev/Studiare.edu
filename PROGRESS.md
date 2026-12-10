@@ -1001,7 +1001,11 @@ Rama de integración pregrado/integracion, con una rama y un worktree por bloque
   - Quien cree los productos de plan en Stripe debe ponerles la metadata studiare_plan, y el ajuste de cobros fallidos debe terminar en cancelar la suscripción. El reembolso de una segunda suscripción rechazada lo hace una persona en Stripe al ver el aviso
   - Las suscripciones no generan comisión de promotor. Queda por decidir con Paco
   - Las migraciones 20261226000001, 20261227000001 y 20261228000001 están en deploy/a2.json (dieciocho en total) y NO están aplicadas en el proyecto real. Aplicarlas pide el sí de Ricardo. Al publicar, el SQL va antes que el webhook
-  - En curso. El rediseño de portada, tienda y entrada (dirección Lámina) está en la rama claude/diseno-marca-2a0aa6, de otra sesión con Opus, sin mezclar
+  - Rediseño de portada, tienda y entrada (dirección Lámina) integrado el 2026-12-10, commit e63b9967, con CI en verde salvo audit
+- [x] Sitio de avance en el dominio propio, 2026-12-10. Ricardo compró studiare.com.mx en Cloudflare y pidió publicar ahí lo avanzado
+  - El proyecto de Pages enarm-prototipo (conectado por Git, no por cloudflare.yml, que sigue apagado) ya tenía el dominio. Su rama de producción pasó de main a pregrado/integracion, así que cada integración se publica sola. Para regresar basta volver a poner main en Settings, Branch control
+  - Variables de producción en Pages. VITE_APP_ENV con production y VITE_SUPABASE_URL. Falta VITE_SUPABASE_ANON_KEY, que pone Ricardo. Sin SITE_URL a propósito, para que robots.txt pida no indexar mientras no se abre
+  - Falta del lado de Supabase. Que las funciones acepten el origen del dominio (APP_ORIGINS), las direcciones de Authentication, las migraciones 20261226 a 20261228 y las funciones de compra, que esperan a Stripe
   - Desde 2026-12-10 el CI deja cada prueba e2e fallida como anotación del trabajo (reporter github de Playwright)
 
 Contrato que B1 sigue (lo fijó la segunda revisión de Opus)
