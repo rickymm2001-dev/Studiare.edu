@@ -1,8 +1,7 @@
 /*
   Dirección Lámina de la portada de pregrado (rediseño de marca). Vive bajo .lm, encima de .ld, que pone la barra,
-  los botones, las preguntas y el pie. Títulos en la serif de la app (Source Serif 4, ya incluida en el bundle),
-  texto en Plus Jakarta Sans, marino #01337A y cielo del logo, y blanco frío con una cuadrícula de cuaderno de
-  laboratorio. Un solo momento de movimiento, las capas de la ilustración del héroe al cargar. Lo demás responde a
+  los botones, las preguntas y el pie. Títulos en Source Serif 4 (ya incluida en el bundle), texto en Plus Jakarta
+  Sans, marino #01337A y cielo del logo sobre blanco, en colores lisos y sin degradados (D-150). Un solo momento de movimiento, las capas de la ilustración del héroe al cargar. Lo demás responde a
   la persona (botones, flechas, preguntas). Reducir movimiento lo apaga por la regla global de src/index.css.
   Contraste. Texto normal 4.5 a 1 o más, el cielo #0F96E3 solo decora y el texto azul usa #0B6FB0
 */
@@ -41,19 +40,6 @@
   isolation: isolate;
   overflow: hidden;
   background: #ffffff;
-}
-
-/* Cuadrícula fina de cuaderno, a la derecha, que se desvanece hacia el texto */
-.lm-hero::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 0 35%;
-  z-index: -1;
-  background-image:
-    linear-gradient(to right, rgb(1 51 122 / 0.07) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(1 51 122 / 0.07) 1px, transparent 1px);
-  background-size: 28px 28px;
-  mask-image: linear-gradient(to right, transparent, #000 35%);
 }
 
 .lm-hero__grid {
@@ -339,7 +325,7 @@
 
 .lm-steps-up li::after {
   width: calc((var(--i, 0) + 1) * 33.333%);
-  background: linear-gradient(90deg, var(--lm-sky), var(--lm-ink));
+  background: var(--lm-ink);
 }
 
 .lm .lm-steps-up h3 {
@@ -434,7 +420,7 @@
     left: 3.75rem;
     right: -1.75rem;
     height: 1px;
-    background: linear-gradient(90deg, var(--lm-sky), rgb(15 150 227 / 0.15));
+    background: rgb(15 150 227 / 0.35);
   }
 }
 
@@ -544,8 +530,7 @@
   gap: 1.25rem;
   padding: clamp(2.75rem, 7vw, 5rem) clamp(1.5rem, 5vw, 4rem);
   border-radius: 1.75rem;
-  background:
-    radial-gradient(60rem 22rem at 15% 0%, rgb(15 150 227 / 0.28), transparent 60%), var(--lm-night);
+  background: var(--lm-night);
   color: #ffffff;
   text-align: center;
 }
