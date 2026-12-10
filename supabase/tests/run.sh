@@ -84,6 +84,9 @@ psql_run -f "$here/student_import_test.sql"
 # E1. Atribución. Herencia de la cadena, primer enlace para siempre, la ventana del alta y quién ve al promotor. Usa
 # usuarios propios (prefijo e1)
 psql_run -f "$here/attribution_test.sql"
+# D2. Panel de administrador de cursos. Accesos a mano, compras, productos y precios, instructores y avisos, por rol,
+# y la bitácora que solo se agrega. Usa usuarios y catálogo propios (prefijo d2)
+psql_run -f "$here/course_admin_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
