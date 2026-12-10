@@ -31,7 +31,7 @@ export function SignUpScreen() {
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [step, setStep] = useState<'form' | 'code'>('form');
+  const [step, setStep] = useState<'form' | 'code' | 'exists'>('form');
 
   const problem = passwordProblem(password, email);
   const emailError = isValidEmail(email) ? null : text.email.invalid;
@@ -60,7 +60,9 @@ export function SignUpScreen() {
         redirectTo: redirectUrl(),
       });
       if (!result.ok) {
-        setMessage(text.signUp.errors[result.reason]);
+        // Un correo con cuenta no recibe código, así que en vez del paso del código va el aviso
+        if (result.reason === 'already_registered') setStep('exists');
+        else setMessage(text.signUp.errors[result.reason]);
         return;
       }
       // Sin confirmación de correo en el proyecto, la sesión ya abrió y el puente sigue solo
@@ -81,7 +83,35 @@ export function SignUpScreen() {
   return (
     <>
       <ScreenHeader title={text.signUp.title} description={text.signUp.description} />
-      {step === 'code' ? (
+      {step === 'exists' ? (
+        <Card aria-labelledby="registro-existe">
+          <CardHeader>
+            <CardTitle id="registro-existe">{text.signUp.existsTitle}</CardTitle>
+            <CardDescription>{text.signUp.existsBody(cleanEmail(email))}</CardDescription>
+          </CardHeader>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button asChild>
+              <Link to={text.paths.signIn} state={{ email: cleanEmail(email) }}>
+                {text.signUp.existsSignIn}
+              </Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link to={text.paths.forgot} state={{ email: cleanEmail(email) }}>
+                {text.signUp.existsForgot}
+              </Link>
+            </Button>
+            <Button
+              type="button"
+              variant="link"
+              onClick={() => {
+                setStep('form');
+              }}
+            >
+              {text.signUp.existsOther}
+            </Button>
+          </div>
+        </Card>
+      ) : step === 'code' ? (
         <Card aria-labelledby="registro-codigo">
           <CardHeader>
             <CardTitle id="registro-codigo">{text.signUp.codeTitle}</CardTitle>

@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+// Crear cuenta (A1). Un correo nuevo pasa al paso del código. Un correo que ya tiene cuenta no recibe código y la
+// pantalla manda a Ya tengo cuenta o a Olvidé mi contraseña, con el correo ya escrito. Con la nube falsa
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeFakeCloud, type FakeCloud } from '@/data/testing/fakeCloud';
+import { accessLaneText } from '@/i18n/lanes/access';
+import { ForgotPasswordScreen } from './ForgotPasswordScreen';
+import { SignInScreen } from './SignInScreen';
+import { SignUpScreen } from './SignUpScreen';
+
+const text = accessLaneText;
+
+const holder = vi.hoisted((): { cloud: unknown } => ({ cloud: null }));
+vi.mock('@/data/cloud/client', () => ({
+  getCloud: () => holder.cloud,
+  cloudConfigured: () => holder.cloud !== null,
+  loadCloud: () => Promise.resolve(holder.cloud),
+}));
+
+let fake: FakeCloud;
+beforeEach(() => {
+  fake = makeFakeCloud();
+  holder.cloud = fake.cloud;
+});
+afterEach(() => {
+  cleanup();
+  holder.cloud = null;
+});
+
+async function fillAndSubmit(email: string) {
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter initialEntries={[text.paths.signUp]}>
+      <Routes>
+        <Route path={text.paths.signUp} element={<SignUpScreen />} />
+        <Route path={text.paths.signIn} element={<SignInScreen />} />
+        <Route path={text.paths.forgot} element={<ForgotPasswordScreen />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await user.type(screen.getByLabelText(text.email.label), email);
+  await user.type(screen.getByLabelText(text.password.label), 'clave-larga-1');
+  await user.type(screen.getByLabelText(text.password.confirmLabel), 'clave-larga-1');
+  await user.click(screen.getByRole('checkbox'));
+  await user.click(screen.getByRole('button', { name: text.signUp.submit }));
+  return user;
+}
+
+describe('SignUpScreen', () => {
+  it('un correo nuevo pasa al paso del código', async () => {
+    await fillAndSubmit('nueva@x.mx');
+    expect(await screen.findByText(text.signUp.codeTitle)).toBeVisible();
+    expect(fake.signUps).toEqual([{ email: 'nueva@x.mx', sentCode: true }]);
+  });
+
+  it('un correo con cuenta muestra el aviso y no el paso del código', async () => {
+    fake.registeredEmails.add('ana@x.mx');
+    await fillAndSubmit('Ana@x.mx');
+    expect(await screen.findByText(text.signUp.existsTitle)).toBeVisible();
+    expect(screen.queryByText(text.signUp.codeTitle)).toBeNull();
+    expect(screen.getByRole('link', { name: text.signUp.existsSignIn })).toBeVisible();
+    expect(screen.getByRole('link', { name: text.signUp.existsForgot })).toBeVisible();
+  });
+
+  it('Ya tengo cuenta llega con el correo ya escrito', async () => {
+    fake.registeredEmails.add('ana@x.mx');
+    const user = await fillAndSubmit('ana@x.mx');
+    await user.click(await screen.findByRole('link', { name: text.signUp.existsSignIn }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(text.email.label)).toHaveValue('ana@x.mx');
+    });
+    expect(screen.getByLabelText(text.password.label)).toBeVisible();
+  });
+
+  it('Olvidé mi contraseña llega con el correo ya escrito', async () => {
+    fake.registeredEmails.add('ana@x.mx');
+    const user = await fillAndSubmit('ana@x.mx');
+    await user.click(await screen.findByRole('link', { name: text.signUp.existsForgot }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(text.email.label)).toHaveValue('ana@x.mx');
+    });
+  });
+
+  it('Usar otro correo regresa al formulario', async () => {
+    fake.registeredEmails.add('ana@x.mx');
+    const user = await fillAndSubmit('ana@x.mx');
+    await user.click(await screen.findByRole('button', { name: text.signUp.existsOther }));
+    expect(await screen.findByRole('button', { name: text.signUp.submit })).toBeVisible();
+  });
+});

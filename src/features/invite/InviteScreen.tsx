@@ -13,6 +13,7 @@ import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { ErrorState, LoadingState } from '@/ui/states/states';
+import { MyCommissionsCard, type LoadMyCommissions } from './MyCommissionsCard';
 
 const text = referralsLaneText.invite;
 
@@ -23,6 +24,8 @@ export interface InviteScreenProps {
   /** Para las pruebas. Por omisión lee la nube */
   load?: () => Promise<MyReferralLink | null>;
   shareDeps?: LinkShareDeps;
+  /** Para las pruebas. Mis comisiones, que solo se muestra si la cuenta es promotor. Por omisión lee la nube */
+  loadCommissions?: LoadMyCommissions;
 }
 
 const defaultLoad = async (): Promise<MyReferralLink | null> => {
@@ -30,7 +33,11 @@ const defaultLoad = async (): Promise<MyReferralLink | null> => {
   return cloud ? loadMyReferralLinkClaiming(cloud) : null;
 };
 
-export function InviteScreen({ load = defaultLoad, shareDeps }: InviteScreenProps) {
+export function InviteScreen({
+  load = defaultLoad,
+  shareDeps,
+  loadCommissions,
+}: InviteScreenProps) {
   const linked = useCloud((store) => store.state.status === 'linked');
   const [state, setState] = useState<Loaded>({ status: 'loading' });
   const [tick, setTick] = useState(0);
@@ -127,6 +134,7 @@ export function InviteScreen({ load = defaultLoad, shareDeps }: InviteScreenProp
             {count === 0 ? text.registeredNone : text.registered(count)}
           </p>
         </Card>
+        <MyCommissionsCard {...(loadCommissions ? { load: loadCommissions } : {})} />
       </>
     );
   }

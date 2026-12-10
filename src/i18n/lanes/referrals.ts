@@ -37,6 +37,46 @@ export const referralsLaneText = {
     retry: 'Volver a cargar',
     needsAccount: 'Para tener tu enlace necesitas una cuenta conectada.',
   },
+  // E2. Mis comisiones, solo para quien es promotor. Sin nada de quien compró
+  commissions: {
+    title: 'Mis comisiones',
+    description:
+      'Lo que has ganado por las compras de quienes llegan con tu enlace o con el de alguien de tu cadena. Por privacidad no vemos ni mostramos quién compró.',
+    inactive:
+      'Tu cuenta ya no es promotor. Sigues viendo lo que ganaste y se te paga lo que quedó disponible.',
+    summaryTitle: 'Tu saldo',
+    available: 'Disponible',
+    pending: 'Por llegar',
+    paid: 'Pagado',
+    balance: 'Saldo',
+    balanceHint:
+      'Disponible es lo que ya pasó el plazo de devolución. Por llegar todavía no. El saldo es lo disponible menos lo ya pagado.',
+    historyTitle: 'Movimientos',
+    empty: 'Todavía no tienes movimientos.',
+    colDate: 'Fecha',
+    colConcept: 'Concepto',
+    colStatus: 'Estado',
+    colAmount: 'Monto',
+    concept: {
+      direct: (pct: string) => `Comisión directa de ${pct}`,
+      second: (pct: string) => `Comisión de segundo nivel de ${pct}`,
+      accrual: 'Comisión',
+      refund: 'Reversa por una devolución',
+      chargeback: 'Reversa por un contracargo',
+      reversal: 'Reversa',
+      payout: 'Pago de un corte',
+    },
+    availableOn: (date: string) => `Disponible desde el ${date}`,
+    status: {
+      pending: 'Por llegar',
+      available: 'Disponible',
+      reversed: 'Anulada',
+      paid: 'Pagado',
+    },
+    more: 'Ver más',
+    loadingMore: 'Cargando',
+    moreFailed: 'No pudimos cargar más movimientos. Intenta de nuevo.',
+  },
   // E1. Quien abre el enlace de un compañero
   landing: {
     opening: 'Abriendo tu invitación',

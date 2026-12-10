@@ -46,6 +46,14 @@ La migración da su comisión a las órdenes pagadas que no tienen comisión ni 
 - `reversal`. La anulación, con `reverses_id` y la razón.
 - `payout`. El pago de un corte, con la referencia de la transferencia y nunca una cuenta bancaria.
 
+## Lo que ve el promotor
+
+`my_commissions(p_limit, p_offset)` (migración 20261226000001_my_commissions) devuelve solo lo de quien la llama. Si la cuenta nunca fue promotor ni tiene renglones, contesta `promoter` en falso y la pantalla Invitar no muestra la tarjeta Mis comisiones. Si lo es, trae el resumen (disponible, por llegar, pagado y saldo, con las mismas cuentas del panel del admin), y sus renglones con monto, nivel, porcentaje, razón, estado y fechas. No manda el id de la orden, el cobro de Stripe, ningún dato de la cuenta que compró ni la referencia de la transferencia. Un promotor dado de baja sigue viendo lo que ganó.
+
+## Reintentar una comisión
+
+`admin_retry_commission` ya existía. Ahora tiene botón en Avisos (el aviso commission_failed trae la orden) y un campo por id de orden en la pantalla de Comisiones. Es repetible, no duplica nada.
+
 ## El corte mensual
 
 1. El día 1 el admin arma el borrador del mes que cerró. `admin_commission_cut_draft(mes)` junta lo disponible al primer instante del mes siguiente (zona de `platform_settings`) y guarda un renglón por promotor con lo ganado, las reversas, lo pagado antes, el saldo y lo que se paga. Se puede volver a armar mientras es borrador.

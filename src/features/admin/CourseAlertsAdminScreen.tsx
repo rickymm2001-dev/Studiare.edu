@@ -1,6 +1,7 @@
 // Avisos (D2). Los avisos del servidor para el admin, como cuentas que cambian de dispositivo demasiado, con
 // marcar como atendido. Quien lo atiende y cuándo queda en el aviso mismo y en la bitácora del panel
 import { useState } from 'react';
+import { commissionsApi, type CommissionsApi } from '@/data/admin/commissions/api';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
 import { COURSE_ADMIN_PAGE_SIZE } from '@/data/admin/courses/courseAdminApi';
 import { Button } from '@/ui/components/button';
@@ -12,7 +13,21 @@ import { showDate } from './courseAdminDates';
 
 const copy = text.alerts;
 
-export function CourseAlertsAdminScreen({ api = courseAdminApi }: { api?: CourseAdminApi }) {
+/** El id de la orden que trae el detalle de un aviso de comisión, si es un uuid */
+function orderIdOf(detail: Record<string, unknown>): string | null {
+  const value = detail.order_id;
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+    ? value
+    : null;
+}
+
+export function CourseAlertsAdminScreen({
+  api = courseAdminApi,
+  commissions = commissionsApi,
+}: {
+  api?: CourseAdminApi;
+  commissions?: CommissionsApi;
+}) {
   const [includeResolved, setIncludeResolved] = useState(false);
   const [page, setPage] = useState(0);
   const alerts = useCourseAdminLoad(
@@ -32,6 +47,17 @@ export function CourseAlertsAdminScreen({ api = courseAdminApi }: { api?: Course
     }
     setNote({ kind: 'ok', text: result.value ? copy.attended : copy.alreadyAttended });
     alerts.reload();
+  };
+
+  const retry = async (id: number, orderId: string) => {
+    setBusyId(id);
+    const result = await commissions.retryCommission(orderId);
+    setBusyId(null);
+    if (!result.ok) {
+      setNote({ kind: 'error', text: failureText(failureOf(result)) });
+      return;
+    }
+    setNote({ kind: 'ok', text: copy.retried(result.value.rowsAdded) });
   };
 
   return (
@@ -73,15 +99,31 @@ export function CourseAlertsAdminScreen({ api = courseAdminApi }: { api?: Course
                     ) : null}
                   </span>
                   {alert.resolvedAt ? null : (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={busyId === alert.id}
-                      aria-label={copy.attendFor(label)}
-                      onClick={() => void attend(alert.id)}
-                    >
-                      {copy.attend}
-                    </Button>
+                    <span className="flex flex-wrap gap-2">
+                      {alert.kind === 'commission_failed' && orderIdOf(alert.detail) ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={busyId === alert.id}
+                          aria-label={copy.retryFor(label)}
+                          onClick={() => {
+                            const orderId = orderIdOf(alert.detail);
+                            if (orderId) void retry(alert.id, orderId);
+                          }}
+                        >
+                          {copy.retry}
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={busyId === alert.id}
+                        aria-label={copy.attendFor(label)}
+                        onClick={() => void attend(alert.id)}
+                      >
+                        {copy.attend}
+                      </Button>
+                    </span>
                   )}
                 </li>
               );
