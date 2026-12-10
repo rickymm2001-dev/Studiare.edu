@@ -114,7 +114,7 @@ psql_run -f "$here/person_log_test.sql"
 # la forma del alcance ai. Usa usuarios y catálogo propios (prefijo b4) y se deshace entera
 psql_run -f "$here/plan_scopes_ladder_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
-# el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
+# sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
 # Lo que protegen el candado por día del libro de IA y el reclamo de la cola de lotes solo se ve con varias
 # conexiones a la vez. Va al final porque deja la cola de lotes sin trabajos pendientes

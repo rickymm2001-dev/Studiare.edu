@@ -167,7 +167,7 @@ export interface FakeCloud {
   /** Llamadas a Storage en orden, como upload:avatars/ruta, download:avatars/ruta o remove:avatars/ruta */
   storageCalls: string[];
   /** Dispara un evento de Supabase Auth como si hubiera pasado en el navegador */
-  emit: (event: AuthChangeEvent) => void;
+  emit: (event: AuthChangeEvent, session?: { access_token: string } | null) => void;
   /**
    * Party en la nube (B7). Las funciones party_* van a nombre de session.id, así una prueba cambia de
    * alumno cambiando la sesión
@@ -209,7 +209,9 @@ const NETWORK_ERROR = { message: 'Failed to fetch', status: 0 };
 const SERVER_ERROR = { message: 'Internal Server Error', status: 500 };
 
 export function makeFakeCloud(options: FakeCloudOptions = {}): FakeCloud {
-  const listeners = new Set<(event: AuthChangeEvent) => void>();
+  const listeners = new Set<
+    (event: AuthChangeEvent, session?: { access_token: string } | null) => void
+  >();
   // Cierres de sesión detenidos por holdSignOut, en orden
   const heldSignOuts: (() => void)[] = [];
   // Lecturas de la sesión detenidas por holdSession, en orden
@@ -263,9 +265,9 @@ export function makeFakeCloud(options: FakeCloudOptions = {}): FakeCloud {
     failStorageOnly: null,
     rpcReplies: {},
     storageCalls: [],
-    emit: (event) => {
+    emit: (event, session) => {
       listeners.forEach((listener) => {
-        listener(event);
+        listener(event, session);
       });
     },
     party: createFakePartyServer({
@@ -423,7 +425,9 @@ export function makeFakeCloud(options: FakeCloudOptions = {}): FakeCloud {
           });
         });
       },
-      onAuthStateChange: (listener: (event: AuthChangeEvent) => void) => {
+      onAuthStateChange: (
+        listener: (event: AuthChangeEvent, session?: { access_token: string } | null) => void,
+      ) => {
         listeners.add(listener);
         return {
           data: {
