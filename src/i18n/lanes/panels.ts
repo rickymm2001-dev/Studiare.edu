@@ -333,6 +333,17 @@ export const panelsLaneText = {
       paidOn: (date: string) => `Pagado el ${date}`,
       carried: 'Saldo negativo, se arrastra',
       nothingToPay: 'Nada que pagar',
+      retryTitle: 'Repetir la comisión de una orden',
+      retryHint:
+        'Sirve cuando un pago o una devolución dejó el aviso de que no se pudo calcular la comisión. Repite el alta y, si la orden ya se devolvió, su reversa. No duplica nada. Pega el id de la orden.',
+      retryLabel: 'Id de la orden',
+      retryInvalid: 'Escribe el id completo de la orden, con sus guiones.',
+      retryButton: 'Repetir la comisión',
+      retrying: 'Repitiendo',
+      retried: (rows: number) =>
+        rows > 0
+          ? `Listo, quedaron ${String(rows)} renglones nuevos en el libro.`
+          : 'La comisión de esa orden ya estaba completa, no se agregó nada.',
       skippedTitle: 'Compras sin comisión',
       skippedHint: 'Órdenes de promotores que no generaron comisión, con la razón.',
       skippedEmpty: 'Ninguna compra se quedó sin comisión.',
@@ -359,6 +370,12 @@ export const panelsLaneText = {
       attendedOn: (date: string) => `Atendido el ${date}`,
       alreadyAttended: 'Ese aviso ya estaba atendido.',
       noStudent: 'Sin alumno',
+      retry: 'Repetir la comisión',
+      retryFor: (label: string) => `Repetir la comisión del aviso ${label}`,
+      retried: (rows: number) =>
+        rows > 0
+          ? `Listo, la comisión se repitió y quedaron ${String(rows)} renglones nuevos en el libro. Si ya está bien, marca el aviso como atendido.`
+          : 'La comisión ya estaba completa, no se agregó nada. Si ya está bien, marca el aviso como atendido.',
       kinds: {
         device_switching: 'Cambia de dispositivo muy seguido',
         device_releases: 'Libera su dispositivo muy seguido',

@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { CommissionsApi } from '@/data/admin/commissions/api';
 import { CourseAlertsAdminScreen } from './CourseAlertsAdminScreen';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
 
@@ -73,6 +74,37 @@ describe('CourseAlertsAdminScreen', () => {
     );
     expect(await screen.findByText(/Atendido el/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Marcar como atendido/ })).not.toBeInTheDocument();
+  });
+
+  it('un aviso de comisión con orden deja repetir la comisión', async () => {
+    const ORDER = '44444444-4444-4444-8444-444444444444';
+    const api = fakeApi({
+      listAlerts: () =>
+        Promise.resolve(
+          ok({
+            rows: [ALERT({ kind: 'commission_failed', userId: null, alias: null, email: null, detail: { order_id: ORDER } })],
+            total: 1,
+          }),
+        ),
+    });
+    const retryCommission = vi.fn(() => Promise.resolve(ok({ rowsAdded: 2 })));
+    const user = userEvent.setup();
+    render(<CourseAlertsAdminScreen api={api} commissions={{ retryCommission } as unknown as CommissionsApi} />);
+    await user.click(await screen.findByRole('button', { name: /Repetir la comisión/ }));
+    await waitFor(() => {
+      expect(retryCommission).toHaveBeenCalledWith(ORDER);
+    });
+    expect(await screen.findByText(/quedaron 2 renglones nuevos/)).toBeInTheDocument();
+  });
+
+  it('un aviso de comisión sin id de orden no ofrece repetirla', async () => {
+    const api = fakeApi({
+      listAlerts: () =>
+        Promise.resolve(ok({ rows: [ALERT({ kind: 'commission_failed', detail: {} })], total: 1 })),
+    });
+    render(<CourseAlertsAdminScreen api={api} />);
+    await screen.findByText(/No se pudo calcular una comisión/);
+    expect(screen.queryByRole('button', { name: /Repetir la comisión/ })).not.toBeInTheDocument();
   });
 
   it('una falla de la lista se dice y se reintenta', async () => {

@@ -25,6 +25,8 @@ const copy = text.commissions;
 
 const STATUS_VARIANT = { draft: 'warning', closed: 'neutral', paid: 'success', abandoned: 'warning' } as const;
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const nameOf = (line: { alias: string | null }): string => line.alias ?? copy.noAlias;
 
 export function CommissionsAdminScreen({ api = commissionsApi }: { api?: CommissionsApi }) {
@@ -34,6 +36,9 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
   const [month, setMonth] = useState('');
   const [drafting, setDrafting] = useState(false);
   const [skipPage, setSkipPage] = useState(0);
+  const [retryOrder, setRetryOrder] = useState('');
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
   const skipped = useCourseAdminLoad(() => api.listSkipped(skipPage), String(skipPage));
   const { note, setNote } = useActionNote();
   const options = useMemo(() => closedMonthOptions(), []);
@@ -55,6 +60,26 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
     setNote({ kind: 'ok', text: copy.drafted });
     setSelected(result.value.cutId);
     refresh();
+  };
+
+  const retry = async () => {
+    const orderId = retryOrder.trim();
+    if (!UUID.test(orderId)) {
+      setRetryError(copy.retryInvalid);
+      return;
+    }
+    setRetryError(null);
+    setRetrying(true);
+    const result = await api.retryCommission(orderId);
+    setRetrying(false);
+    if (!result.ok) {
+      setRetryError(failureText(failureOf(result)));
+      return;
+    }
+    setRetryOrder('');
+    setNote({ kind: 'ok', text: copy.retried(result.value.rowsAdded) });
+    refresh();
+    skipped.reload();
   };
 
   const selectedCut =
@@ -187,6 +212,23 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
           setNote({ kind: 'ok', text: message });
           refresh();
         }} /> : null}
+
+      <Panel title={copy.retryTitle} description={copy.retryHint}>
+        <TextField
+          label={copy.retryLabel}
+          value={retryOrder}
+          error={retryError}
+          maxLength={40}
+          onChange={(event) => {
+            setRetryOrder(event.target.value);
+          }}
+        />
+        <div>
+          <Button disabled={retrying || retryOrder.trim() === ''} onClick={() => void retry()}>
+            {retrying ? copy.retrying : copy.retryButton}
+          </Button>
+        </div>
+      </Panel>
 
       <Panel title={copy.skippedTitle} description={copy.skippedHint}>
         {skipped.state.status === 'loading' ? <LoadingState /> : null}

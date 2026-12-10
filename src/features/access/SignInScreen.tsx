@@ -2,7 +2,7 @@
 // que llega al correo, y con dos equipos ya registrados rechaza un tercero (migración 20261201000001). Mientras
 // pide el código la sesión de contraseña no se queda abierta en este equipo.
 import { useState, type SyntheticEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { useAccess } from '@/app/accessState';
 import { screenPath } from '@/app/screens';
@@ -21,7 +21,7 @@ import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
-import { cleanEmail, isValidEmail, redirectUrl } from './accessHelpers';
+import { cleanEmail, emailFromState, isValidEmail, redirectUrl } from './accessHelpers';
 import { CodeStep } from './CodeStep';
 
 const text = accessLaneText;
@@ -30,7 +30,8 @@ type Step = 'password' | 'code' | 'full';
 
 export function SignInScreen() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const location = useLocation();
+  const [email, setEmail] = useState(() => emailFromState(location.state));
   const [password, setPassword] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);

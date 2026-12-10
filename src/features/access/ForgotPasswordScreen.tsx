@@ -2,7 +2,7 @@
 // donde se elige la contraseña nueva. Es una de las dos veces que se pide código por correo, junto con el
 // equipo nuevo. Responde igual exista o no la cuenta, para no revelar quién la tiene.
 import { useEffect, useState, type SyntheticEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useAccess } from '@/app/accessState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
@@ -18,7 +18,7 @@ import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
-import { cleanEmail, isValidEmail, redirectUrl } from './accessHelpers';
+import { cleanEmail, emailFromState, isValidEmail, redirectUrl } from './accessHelpers';
 import { CodeStep } from './CodeStep';
 
 const text = accessLaneText;
@@ -27,8 +27,9 @@ type Step = 'email' | 'code' | 'password';
 
 export function ForgotPasswordScreen() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [step, setStep] = useState<Step>('email');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => emailFromState(location.state));
   const [password, setPassword] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
