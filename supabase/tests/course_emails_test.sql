@@ -221,7 +221,7 @@ declare
   o uuid;
 begin
   insert into public.access_grants (user_id, scope, lesson_id, ends_at, source, note)
-    values (pg_temp.id('u3'), 'lesson', pg_temp.id('L2'), now() + interval '1 year', 'migration', 'prueba d3');
+    values (pg_temp.id('u2'), 'lesson', pg_temp.id('L1'), now() + interval '1 year', 'migration', 'prueba d3');
   perform pg_temp.expect((select count(*) from public.email_outbox) = before_n,
     'M5. Un acceso de migración no debía encolar correos');
   -- Con el tipo en pausa tampoco se encola
