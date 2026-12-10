@@ -156,7 +156,7 @@ $$;
 
 -- Nadie vacía una tabla de promotores
 create or replace function public.attribution_no_truncate() returns trigger
-language plpgsql set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   raise exception 'Esta tabla no se vacía' using errcode = '42501';
 end;
