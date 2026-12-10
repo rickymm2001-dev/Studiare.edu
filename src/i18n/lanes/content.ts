@@ -20,7 +20,8 @@ export const contentLaneText = {
   },
   store: {
     title: 'Tienda',
-    description: 'Elige una materia, un bloque o una clase suelta. Pagas una vez y tu acceso se activa solo.',
+    description:
+      'Elige una materia, un bloque o una clase suelta. Pagas una vez y tu acceso se activa solo.',
     regionLabel: 'Materias disponibles',
     loading: 'Cargando las materias',
     errorTitle: 'No pudimos cargar la tienda',
@@ -139,6 +140,41 @@ export const contentLaneText = {
     blockHeading: (title: string) => `Bloque ${title}`,
     subjectsRegion: 'Tus materias',
   },
+  // G3. Reseñas en la ficha de la materia y el botón Agendar asesoría en Mis cursos
+  reviews: {
+    title: 'Reseñas de la materia',
+    summary: (average: number, count: number) =>
+      `${average.toFixed(1).replace('.', ',')} de 5, ${count === 1 ? '1 reseña' : `${count} reseñas`}`,
+    listLabel: 'Lo que dicen los alumnos',
+    ratingLabel: (rating: number) => `${rating} de 5`,
+    onlyLatest: (shown: number, total: number) =>
+      `Se muestran las ${shown} más recientes de ${total}.`,
+    formTitle: 'Tu reseña',
+    formTitleEdit: 'Editar tu reseña',
+    formIntro: 'Solo la dejan quienes tienen acceso a la materia. Se muestra con tu alias.',
+    ratingLegend: 'Tu calificación, de 1 a 5',
+    ratingOption: (rating: number) => `${rating}`,
+    bodyLabel: 'Comentario, opcional',
+    bodyHint: (left: number) => `Te quedan ${left} letras.`,
+    submit: 'Publicar reseña',
+    submitEdit: 'Guardar cambios',
+    saving: 'Guardando',
+    saved: 'Listo, tu reseña quedó guardada.',
+    pickRating: 'Elige una calificación de 1 a 5.',
+    failures: {
+      unauthorized: 'Tu sesión terminó. Entra de nuevo para dejar tu reseña.',
+      device: 'Tu cuenta está activa en otro dispositivo. Cámbiala a este desde Configuración.',
+      no_access: 'Tu acceso a esta materia ya no está vigente, así que no se puede guardar.',
+      invalid_rating: 'Elige una calificación de 1 a 5.',
+      invalid_text: 'El comentario puede tener hasta 600 letras.',
+      failed: 'No pudimos guardar tu reseña. Inténtalo de nuevo.',
+    },
+  },
+  booking: {
+    button: 'Agendar asesoría',
+    buttonFor: (instructor: string) =>
+      `Agendar asesoría con ${instructor}, se abre en otra pestaña`,
+  },
   toolsLock: {
     checking: 'Revisando tu acceso a las herramientas',
     checkFailedTitle: 'No pudimos comprobar tu acceso',
@@ -147,7 +183,8 @@ export const contentLaneText = {
     apuntes: {
       id: 'apuntes-cerrado-pregrado',
       title: 'Apuntes se abre con un curso activo',
-      intro: 'Con una clase, un bloque o una materia activa, tomas apuntes en esquema y los conviertes en tarjetas.',
+      intro:
+        'Con una clase, un bloque o una materia activa, tomas apuntes en esquema y los conviertes en tarjetas.',
       points: [
         'Apuntes en esquema, con tus clases a un lado',
         'Tarjetas que salen de tus apuntes',
@@ -157,7 +194,8 @@ export const contentLaneText = {
     repasar: {
       id: 'repasar-cerrado-pregrado',
       title: 'Repasar se abre con un curso activo',
-      intro: 'Con una clase, un bloque o una materia activa, repasas con tarjetas el día que te toca.',
+      intro:
+        'Con una clase, un bloque o una materia activa, repasas con tarjetas el día que te toca.',
       points: [
         'Repaso espaciado que te dice qué repasar hoy',
         'Tus mazos y tus tarjetas en un solo lugar',
@@ -241,10 +279,12 @@ export const contentLaneText = {
     errorBody: 'Revisa tu conexión e intenta de nuevo.',
     retry: 'Volver a cargar',
     noAccessTitle: 'Este cuestionario no está incluido en tu acceso',
-    noAccessBody: 'Para contestarlo necesitas la clase, el bloque o la materia a los que pertenece.',
+    noAccessBody:
+      'Para contestarlo necesitas la clase, el bloque o la materia a los que pertenece.',
     goToStore: 'Ir a la tienda',
     deviceTitle: 'Tu cuenta está activa en otro dispositivo',
-    deviceBody: 'Para contestar aquí, cambia la cuenta a este dispositivo desde Configuración, Dispositivos.',
+    deviceBody:
+      'Para contestar aquí, cambia la cuenta a este dispositivo desde Configuración, Dispositivos.',
     devicesLink: 'Ir a Dispositivos',
     unauthorizedTitle: 'Entra para contestar el cuestionario',
     unauthorizedBody: 'Tu sesión terminó. Entra de nuevo.',
@@ -262,7 +302,9 @@ export const contentLaneText = {
     openNotice: 'Esta pregunta no cuenta para tu calificación.',
     answered: (done: number, total: number) => `Contestaste ${done} de ${total}`,
     unansweredNote: (count: number) =>
-      count === 1 ? 'Te falta 1 pregunta por contestar.' : `Te faltan ${count} preguntas por contestar.`,
+      count === 1
+        ? 'Te falta 1 pregunta por contestar.'
+        : `Te faltan ${count} preguntas por contestar.`,
     submit: 'Enviar respuestas',
     submitting: 'Enviando',
     timeLeft: 'Tiempo restante',
@@ -273,18 +315,24 @@ export const contentLaneText = {
     submitErrorAlready:
       'Ya enviaste este intento. Si lo enviaste desde otra pestaña, ahí quedó tu resultado. También puedes empezar de nuevo.',
     submitErrorInvalid: 'Alguna respuesta no es válida. Revísalas e intenta de nuevo.',
-    submitErrorDevice: 'Tu cuenta está activa en otro dispositivo. Cámbiala a este desde Configuración, Dispositivos.',
+    submitErrorDevice:
+      'Tu cuenta está activa en otro dispositivo. Cámbiala a este desde Configuración, Dispositivos.',
     submitErrorNoAccess: 'Ya no tienes acceso a este cuestionario.',
     submitErrorUnauthorized: 'Tu sesión terminó. Entra de nuevo para enviar.',
     restart: 'Empezar de nuevo',
     resultTitle: 'Resultado',
     score: (percent: string) => `${percent} %`,
     scoreSummary: (correct: number, graded: number) =>
-      graded === 1 ? `${correct} de 1 pregunta correcta` : `${correct} de ${graded} preguntas correctas`,
+      graded === 1
+        ? `${correct} de 1 pregunta correcta`
+        : `${correct} de ${graded} preguntas correctas`,
     noScore: 'Este cuestionario no tiene preguntas que se califiquen.',
     openCount: (count: number) =>
-      count === 1 ? '1 pregunta abierta, no cuenta para tu calificación' : `${count} preguntas abiertas, no cuentan para tu calificación`,
-    lateNotice: 'Enviaste fuera de tiempo, así que esta vez no suma calificación. Puedes volver a intentarlo.',
+      count === 1
+        ? '1 pregunta abierta, no cuenta para tu calificación'
+        : `${count} preguntas abiertas, no cuentan para tu calificación`,
+    lateNotice:
+      'Enviaste fuera de tiempo, así que esta vez no suma calificación. Puedes volver a intentarlo.',
     retryQuiz: 'Intentar de nuevo',
     reviewTitle: 'Revisa tus respuestas',
     statusCorrect: 'Correcta',

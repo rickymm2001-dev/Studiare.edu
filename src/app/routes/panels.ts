@@ -16,6 +16,7 @@ export const COURSE_ADMIN_CHILDREN = [
   'invitaciones',
   'comisiones',
   'avisos',
+  'resenas',
 ] as const;
 
 // D2. El panel de cursos del administrador. Solo existe en la construcción de pregrado. Cada pantalla se baja
@@ -72,7 +73,8 @@ const courseAdminRoutes: RouteObject[] = [
       {
         path: 'comisiones',
         lazy: async () => ({
-          Component: (await import('@/features/admin/CommissionsAdminScreen')).CommissionsAdminScreen,
+          Component: (await import('@/features/admin/CommissionsAdminScreen'))
+            .CommissionsAdminScreen,
         }),
       },
       {
@@ -80,6 +82,13 @@ const courseAdminRoutes: RouteObject[] = [
         lazy: async () => ({
           Component: (await import('@/features/admin/CourseAlertsAdminScreen'))
             .CourseAlertsAdminScreen,
+        }),
+      },
+      // G3. Moderación de reseñas. Solo con la bandera courseReviews prendida (la pantalla misma lo revisa)
+      {
+        path: 'resenas',
+        lazy: async () => ({
+          Component: (await import('@/features/admin/ReviewsAdminScreen')).ReviewsAdminScreen,
         }),
       },
     ],

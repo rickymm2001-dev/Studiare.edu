@@ -11,6 +11,7 @@ export const panelsLaneText = {
     courseAdminInvites: '/admin/cursos/invitaciones',
     courseAdminCommissions: '/admin/cursos/comisiones',
     courseAdminAlerts: '/admin/cursos/avisos',
+    courseAdminReviews: '/admin/cursos/resenas',
     // D1. Panel de instructor. Solo en la construcción de pregrado
     instructor: '/instructor',
     instructorSubjects: '/instructor/materias',
@@ -33,6 +34,7 @@ export const panelsLaneText = {
       refunds: 'Devoluciones',
       commissions: 'Comisiones',
       alerts: 'Avisos',
+      reviews: 'Reseñas',
     },
     retry: 'Intentar de nuevo',
     edit: 'Editar',
@@ -43,7 +45,8 @@ export const panelsLaneText = {
     pageOf: (page: number, pages: number) => `Página ${page} de ${pages}`,
     cancel: 'Cancelar',
     failed: {
-      not_admin: 'Esta sesión no tiene permiso de administrador o este no es tu dispositivo activo.',
+      not_admin:
+        'Esta sesión no tiene permiso de administrador o este no es tu dispositivo activo.',
       no_session: 'Tu sesión terminó. Entra otra vez.',
       network: 'No hubo conexión con el servidor. Revisa tu internet e inténtalo de nuevo.',
       invalid: 'Revisa los datos.',
@@ -191,7 +194,8 @@ export const panelsLaneText = {
       manageFor: (name: string) => `Cambiar ${name}`,
       closeManage: 'Cerrar',
       createTitle: 'Crear el producto de una clase, bloque o materia',
-      createHint: 'El producto nuevo nace escondido y sin precio. Agrega su precio y luego hazlo visible.',
+      createHint:
+        'El producto nuevo nace escondido y sin precio. Agrega su precio y luego hazlo visible.',
       kindLabel: 'Qué se vende',
       monthsLabel: 'Meses de acceso',
       monthsHint: 'De 1 a 36.',
@@ -324,7 +328,8 @@ export const panelsLaneText = {
       payBody: (name: string, amount: string) =>
         `Anota la transferencia de ${amount} a ${name}. Queda en el libro y no se puede quitar.`,
       referenceLabel: 'Referencia de la transferencia',
-      referenceHint: 'La clave de rastreo o el folio que te da el banco. No escribas números de cuenta.',
+      referenceHint:
+        'La clave de rastreo o el folio que te da el banco. No escribas números de cuenta.',
       referenceRequired: 'Escribe la referencia de la transferencia.',
       payButton: 'Registrar pago',
       payFor: (name: string) => `Registrar el pago de ${name}`,
@@ -368,6 +373,35 @@ export const panelsLaneText = {
         commission_failed: 'No se pudo calcular una comisión, revísala',
       } as Record<string, string>,
     },
+    reviews: {
+      title: 'Reseñas',
+      description:
+        'Las reseñas que dejan los alumnos con acceso. Si una no cumple las reglas, escóndela con un motivo. Deja de salir en la tienda y puedes mostrarla otra vez.',
+      filterLabel: 'Qué reseñas ver',
+      filters: { all: 'Todas', visible: 'Visibles', hidden: 'Escondidas' },
+      empty: 'No hay reseñas en esta lista.',
+      noAlias: 'Sin alias',
+      by: (alias: string, date: string) => `${alias}, ${date}`,
+      rating: (rating: number) => `${rating} de 5`,
+      noBody: 'Sin comentario.',
+      hiddenOn: (date: string, reason: string) => `Escondida el ${date}. Motivo, ${reason}`,
+      hide: 'Esconder',
+      hideFor: (subject: string, alias: string) => `Esconder la reseña de ${alias} en ${subject}`,
+      show: 'Mostrar',
+      showFor: (subject: string, alias: string) =>
+        `Mostrar otra vez la reseña de ${alias} en ${subject}`,
+      hideTitle: 'Esconder esta reseña',
+      hideBody:
+        'Deja de salir en la ficha de la materia y en su promedio. No se borra y puedes mostrarla otra vez.',
+      reasonLabel: 'Motivo',
+      reasonHint:
+        'De 3 a 300 letras. No escribas nombres ni correos, porque la bitácora no se borra.',
+      reasonNeeded: 'Escribe el motivo, de 3 a 300 letras.',
+      hideConfirm: 'Sí, esconder',
+      hidden: 'La reseña quedó escondida.',
+      shown: 'La reseña se muestra otra vez.',
+      unchanged: 'Esa reseña ya estaba así.',
+    },
   },
   instructor: {
     nav: 'Mis cursos',
@@ -375,11 +409,18 @@ export const panelsLaneText = {
     description:
       'Crea y edita tus materias, bloques, clases y cuestionarios, mira a tus alumnos y tus ventas. Los precios los pone el admin.',
     tabsLabel: 'Secciones del panel del instructor',
-    tabs: { subjects: 'Mis materias', students: 'Mis alumnos', sales: 'Mis ventas', booking: 'Mi página de citas' },
+    tabs: {
+      subjects: 'Mis materias',
+      students: 'Mis alumnos',
+      sales: 'Mis ventas',
+      booking: 'Mi página de citas',
+    },
     noAccessTitle: 'Este panel es para instructores',
-    noAccessBody: 'Si das clases en Studiare y no lo ves, pídele al admin que te dé el rol de instructor.',
+    noAccessBody:
+      'Si das clases en Studiare y no lo ves, pídele al admin que te dé el rol de instructor.',
     subjectPath: (id: string) => `/instructor/materias/${id}`,
-    lessonPath: (subjectId: string, lessonId: string) => `/instructor/materias/${subjectId}/clases/${lessonId}`,
+    lessonPath: (subjectId: string, lessonId: string) =>
+      `/instructor/materias/${subjectId}/clases/${lessonId}`,
     retry: 'Intentar de nuevo',
     edit: 'Editar',
     subjectsPath: '/instructor/materias',
@@ -395,7 +436,8 @@ export const panelsLaneText = {
     titleLabel: 'Título',
     descriptionLabel: 'Descripción',
     failed: {
-      not_instructor: 'Esta sesión no tiene permiso de instructor o este no es tu dispositivo activo.',
+      not_instructor:
+        'Esta sesión no tiene permiso de instructor o este no es tu dispositivo activo.',
       not_found: 'No encontramos eso. Puede que ya no exista o que no sea tuyo.',
       no_session: 'Tu sesión terminó. Entra otra vez.',
       network: 'No hubo conexión con el servidor. Revisa tu internet e inténtalo de nuevo.',
@@ -408,7 +450,8 @@ export const panelsLaneText = {
       invalid_text: 'El texto es muy largo. Acórtalo.',
       invalid_duration: 'La duración no es válida.',
       invalid_time: 'El tiempo límite debe ser de 1 a 240 minutos.',
-      invalid_url: 'La dirección debe empezar con https y ser una dirección completa, sin espacios.',
+      invalid_url:
+        'La dirección debe empezar con https y ser una dirección completa, sin espacios.',
       invalid_question:
         'La pregunta no tiene una forma válida. Revisa el enunciado, las opciones y la respuesta correcta.',
       invalid_file: 'El archivo no es válido.',
@@ -439,7 +482,8 @@ export const panelsLaneText = {
     delete: 'Borrar',
     deleteFor: (what: string) => `Borrar ${what}`,
     deleteConfirmTitle: 'Borrar este borrador',
-    deleteConfirmBody: (what: string) => `Vas a borrar ${what}. Solo se borran los borradores y no se puede deshacer.`,
+    deleteConfirmBody: (what: string) =>
+      `Vas a borrar ${what}. Solo se borran los borradores y no se puede deshacer.`,
     deleteConfirm: 'Sí, borrar',
     deleted: 'Se borró.',
     moveUp: (what: string) => `Subir ${what}`,
@@ -501,7 +545,8 @@ export const panelsLaneText = {
       videoUpload: 'Subir video',
       videoUploading: 'Subiendo el video',
       videoProgress: (percent: number) => `Subiendo el video, ${percent} por ciento`,
-      videoDone: 'El video se subió. Bunny lo está procesando, puede tardar unos minutos en poder verse.',
+      videoDone:
+        'El video se subió. Bunny lo está procesando, puede tardar unos minutos en poder verse.',
       videoFailed: {
         forbidden: 'No puedes subir video a esta clase.',
         not_configured: 'La subida de video todavía no está configurada. Avísale al admin.',
@@ -511,7 +556,8 @@ export const panelsLaneText = {
         aborted: 'Se canceló la subida.',
       },
       filesTitle: 'Archivos',
-      filesHint: 'PDF de hasta 25 MB e imágenes PNG, JPG o WebP de hasta 8 MB. Los alumnos con acceso los descargan.',
+      filesHint:
+        'PDF de hasta 25 MB e imágenes PNG, JPG o WebP de hasta 8 MB. Los alumnos con acceso los descargan.',
       filesEmpty: 'Esta clase todavía no tiene archivos.',
       filesListLabel: 'Archivos de la clase',
       fileKinds: { pdf: 'PDF', image: 'Imagen' } as Record<string, string>,
@@ -610,7 +656,8 @@ export const panelsLaneText = {
       needOptions: 'Escribe al menos dos opciones con texto.',
       needPrompt: 'Escribe el enunciado.',
       needTrueFalse: 'Elige si es verdadero o falso.',
-      publishNote: 'Publicar el cuestionario lo abre a quien ya tiene acceso. No hay cola de revisión.',
+      publishNote:
+        'Publicar el cuestionario lo abre a quien ya tiene acceso. No hay cola de revisión.',
       dataTitle: 'Datos del cuestionario',
       timeLabel: 'Tiempo límite en minutos',
       deleteQuizTitle: 'Borrar este cuestionario',
@@ -628,7 +675,8 @@ export const panelsLaneText = {
       colProgress: 'Avance',
       colUntil: 'Acceso hasta',
       progress: (done: number, total: number) => `${done} de ${total} clases`,
-      progressLabel: (name: string, done: number, total: number) => `${name} lleva ${done} de ${total} clases`,
+      progressLabel: (name: string, done: number, total: number) =>
+        `${name} lleva ${done} de ${total} clases`,
       note: 'El acceso de todos los cursos no entra aquí, porque no es de una materia en particular.',
     },
     sales: {

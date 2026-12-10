@@ -3,6 +3,7 @@
 // tiene cubierta. Un slug desconocido muestra no encontrado con la vuelta a la tienda
 import { Link, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { coveringAccess } from '@/data/catalog/coverage';
 import { findSubject, type StoreLesson } from '@/data/catalog/storeCatalog';
 import { PurchasePanel } from '@/features/purchase/PurchasePanel';
@@ -11,13 +12,11 @@ import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { EmptyState, LoadingState } from '@/ui/states/states';
-import {
-  defaultLoadAccess,
-  defaultLoadCatalog,
-} from './loaders';
+import { defaultLoadAccess, defaultLoadCatalog } from './loaders';
 import { BackToStore, LoadFailed, OwnedBadge, PriceLine } from './parts';
 import { blockPath } from './paths';
 import type { StoreScreenProps } from './StoreScreen';
+import { SubjectReviews, type SubjectReviewsProps } from './SubjectReviews';
 import { useStoreData } from './useStoreData';
 
 const store = contentLaneText.store;
@@ -44,7 +43,14 @@ export function SubjectScreen({
   loadAccess = defaultLoadAccess,
   now = () => new Date(),
   subjectSlug,
-}: StoreScreenProps & { subjectSlug?: string }) {
+  reviewsEnabled = isFeatureEnabled('courseReviews'),
+  reviewLoaders,
+}: StoreScreenProps & {
+  subjectSlug?: string;
+  /** Las reseñas de G3. Por omisión las manda la bandera courseReviews, apagada no se pide nada */
+  reviewsEnabled?: boolean;
+  reviewLoaders?: Omit<SubjectReviewsProps, 'subjectId'>;
+}) {
   const params = useParams();
   const slug = subjectSlug ?? params.subjectSlug ?? '';
   const { state, retry } = useStoreData(loadCatalog, loadAccess);
@@ -104,7 +110,9 @@ export function SubjectScreen({
         <h2 id="bloques-materia" className="text-lg font-bold text-fg">
           {text.blocksTitle}
         </h2>
-        {subject.blocks.length === 0 ? <EmptyState title={text.blocksEmpty} description="" /> : null}
+        {subject.blocks.length === 0 ? (
+          <EmptyState title={text.blocksEmpty} description="" />
+        ) : null}
         <ul className="m-0 flex list-none flex-col gap-4 p-0">
           {subject.blocks.map((block) => {
             const blockOwned = coveringAccess(
@@ -143,6 +151,7 @@ export function SubjectScreen({
           })}
         </ul>
       </section>
+      {reviewsEnabled ? <SubjectReviews subjectId={subject.id} {...reviewLoaders} /> : null}
     </>
   );
 }

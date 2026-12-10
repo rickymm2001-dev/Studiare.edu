@@ -5,6 +5,8 @@ import { CalendarClock } from 'lucide-react';
 import { useCallback } from 'react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { isFeatureEnabled } from '@/config/featureFlags';
+import type { BookingLink } from '@/data/catalog/reviews';
 import {
   pendingOrders,
   type MyBlock,
@@ -23,8 +25,10 @@ import { Card, CardTitle } from '@/ui/components/card';
 import { ProgressBar } from '@/ui/components/progress-bar';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import {
+  defaultLoadBookingLinks,
   defaultLoadCourseLessons,
   defaultLoadOrders,
+  type LoadBookingLinks,
   type LoadCourseLessons,
   type LoadOrders,
 } from './loaders';
@@ -156,27 +160,52 @@ function failureView(result: Extract<MyCourseLessonsResult, { ok: false }>, retr
   return <LoadFailed title={text.errorTitle} body={text.errorBody} onRetry={retry} />;
 }
 
+/** Agendar asesoría (G3). Abre la página de citas del instructor en otra pestaña. La base solo da la dirección con acceso vigente */
+function BookingButton({ link }: { link: BookingLink }) {
+  return (
+    <Button asChild variant="secondary" className="self-start">
+      <a
+        href={link.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={contentLaneText.booking.buttonFor(link.instructorName)}
+      >
+        {contentLaneText.booking.button}
+      </a>
+    </Button>
+  );
+}
+
 export interface MyCoursesScreenProps extends CourseRefundsSectionProps {
   loadCourseLessons?: LoadCourseLessons;
   loadOrders?: LoadOrders;
+  /** Por omisión manda la bandera courseBooking. Apagada no se pide nada */
+  bookingEnabled?: boolean;
+  loadBookingLinks?: LoadBookingLinks;
   now?: () => Date;
 }
 
 export function MyCoursesScreen({
   loadCourseLessons = defaultLoadCourseLessons,
   loadOrders = defaultLoadOrders,
+  bookingEnabled = isFeatureEnabled('courseBooking'),
+  loadBookingLinks = defaultLoadBookingLinks,
   loadRefunds,
   requestRefund,
   now = () => new Date(),
 }: MyCoursesScreenProps) {
   const load = useCallback(async () => {
-    const [courses, orders] = await Promise.all([
+    const [courses, orders, booking] = await Promise.all([
       loadCourseLessons(),
       // Los pagos en espera son un extra. Si fallan, los cursos se ven igual
       loadOrders().catch(() => ({ ok: false as const })),
+      // Lo mismo las asesorías, y con la bandera apagada ni se piden
+      bookingEnabled
+        ? loadBookingLinks().catch(() => ({ ok: false as const }))
+        : Promise.resolve({ ok: false as const }),
     ]);
-    return { courses, orders };
-  }, [loadCourseLessons, loadOrders]);
+    return { courses, orders, booking };
+  }, [loadCourseLessons, loadOrders, bookingEnabled, loadBookingLinks]);
   const { state, retry } = useLoaded(load);
   const current = now();
 
@@ -190,6 +219,12 @@ export function MyCoursesScreen({
   } else {
     const subjects = state.value.courses.courses.subjects;
     const pending = state.value.orders.ok ? pendingOrders(state.value.orders.orders, current) : [];
+    const bookingBySubject = new Map(
+      (state.value.booking.ok ? state.value.booking.links : []).map((link) => [
+        link.subjectId,
+        link,
+      ]),
+    );
     body = (
       <>
         {pending.length > 0 ? <PendingOrders orders={pending} /> : null}
@@ -207,6 +242,7 @@ export function MyCoursesScreen({
           <section aria-label={text.subjectsRegion} className="flex flex-col gap-5">
             {subjects.map((subject) => {
               const end = subjectEnd(subject);
+              const booking = bookingBySubject.get(subject.id);
               return (
                 <Card
                   key={subject.id}
@@ -217,6 +253,7 @@ export function MyCoursesScreen({
                   <div className="flex flex-col gap-2">
                     <CardTitle id={`mi-materia-${subject.id}`}>{subject.title}</CardTitle>
                     <Expiry endsAt={end} now={current} />
+                    {booking ? <BookingButton link={booking} /> : null}
                   </div>
                   {subject.blocks.map((block) => {
                     const blockEndsAt = blockEnd(block);
