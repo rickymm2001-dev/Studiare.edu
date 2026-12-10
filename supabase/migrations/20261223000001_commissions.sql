@@ -273,14 +273,31 @@ revoke all on public.commission_cut_lines from public, anon, authenticated, serv
 revoke all on sequence public.commission_ledger_id_seq from public, anon, authenticated, service_role;
 
 -- ===================================================================== Bitácora del panel
--- Los tipos nuevos de acción. La lista es la de D2 más los de aquí
-alter table public.admin_course_actions drop constraint if exists admin_course_actions_action_check;
-alter table public.admin_course_actions add constraint admin_course_actions_action_check check (action in (
-  'access_granted', 'access_revoked', 'product_created', 'product_updated', 'price_added',
-  'instructor_role_set', 'subject_instructor_set', 'alert_attended',
-  'commission_cut_drafted', 'commission_cut_closed', 'commission_payout_recorded', 'commission_cut_abandoned',
-  'commission_retried'
-));
+-- Los tipos nuevos de acción. Se SUMAN a los que ya tenga la restricción, sin reemplazar la lista, para que
+-- esta migración conviva con las de otros bloques que también agregan tipos, en cualquier orden y al repetirse
+do $$
+declare
+  v_current text[];
+  v_all text[];
+begin
+  select coalesce(array_agg(m[1]), '{}') into v_current
+    from pg_constraint c,
+         regexp_matches(pg_get_constraintdef(c.oid), '''([^'']+)''::text', 'g') as m
+   where c.conrelid = 'public.admin_course_actions'::regclass
+     and c.conname = 'admin_course_actions_action_check';
+  select array_agg(distinct x order by x) into v_all
+    from unnest(v_current || array[
+      'access_granted', 'access_revoked', 'product_created', 'product_updated', 'price_added',
+      'instructor_role_set', 'subject_instructor_set', 'alert_attended',
+      'commission_cut_drafted', 'commission_cut_closed', 'commission_payout_recorded', 'commission_cut_abandoned',
+      'commission_retried'
+    ]) as x;
+  alter table public.admin_course_actions drop constraint if exists admin_course_actions_action_check;
+  execute format(
+    'alter table public.admin_course_actions add constraint admin_course_actions_action_check check (action in (%s))',
+    (select string_agg(quote_literal(x), ', ') from unnest(v_all) as x)
+  );
+end $$;
 
 -- ===================================================================== Ayudas internas
 -- El correo comparable. Minúsculas, sin la parte +etiqueta y, en Gmail, sin puntos. Un mismo buzón con otro
