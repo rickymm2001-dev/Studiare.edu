@@ -13,7 +13,12 @@ docs/screenshots
 .review
 content-drafts
 dist-cloud
+dist-pregrado
+test-results-pregrado
+playwright-report-pregrado
 dist-calibration
 # Copias generadas por npm run ai:sync (B12). Sus originales sí pasan por Prettier
 supabase/functions/_shared/ai/engines
 supabase/functions/_shared/ai/prompts.generated.ts
+capturas-pregrado
+test-results-pregrado-capturas

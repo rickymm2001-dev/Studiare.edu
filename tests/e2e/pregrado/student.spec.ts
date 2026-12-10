@@ -1,0 +1,273 @@
+// Pregrado, alumna con sesión simulada y un acceso. Mis cursos con avance y vencimiento, la clase con el reproductor
+// simulado y su archivo, un cuestionario completo, la solicitud de devolución y la pantalla de Invitar. El servidor
+// simulado decide quién tiene acceso, y la prueba solo le da o le quita accesos como lo haría una compra o el admin
+import { t } from '@/i18n/es-MX';
+import { IDS } from './support/courseWorld';
+import { expect, signIn, STUDENT, test } from './support/fixtures';
+
+const my = t.lanes.content.myCourses;
+const lesson = t.lanes.content.lesson;
+const quiz = t.lanes.content.quiz;
+const refunds = t.lanes.commerce.refunds;
+const invite = t.lanes.referrals.invite;
+
+const DAY = 86_400_000;
+const inDays = (days: number): string => new Date(Date.now() + days * DAY).toISOString();
+
+test.describe('Mis cursos', () => {
+  test.beforeEach(async ({ page, cloud, courses }) => {
+    await signIn(page, cloud, courses, STUDENT);
+  });
+
+  test('sin compras invita a la tienda', async ({ page }) => {
+    await page.goto('/mis-cursos');
+    await expect(page.getByText(my.emptyTitle)).toBeVisible();
+    await page.getByRole('link', { name: my.goToStore }).click();
+    await expect(page).toHaveURL(/\/tienda$/);
+  });
+
+  test('con un bloque muestra el avance de cada clase y hasta cuándo la tiene', async ({
+    page,
+    courses,
+  }) => {
+    courses.grantAccess(STUDENT.email, {
+      scope: 'block',
+      targetId: IDS.blockA,
+      source: 'purchase',
+    });
+    // Medio video visto de la clase principal. La duración la pone el servidor
+    const duration = courses.world.lessons.find(
+      (row) => row.id === IDS.lessonMain,
+    )?.durationSeconds;
+    expect(duration).toBeTruthy();
+    courses.setWatched(STUDENT.email, IDS.lessonMain, (duration ?? 0) / 2);
+
+    await page.goto('/mis-cursos');
+    await expect(page.getByRole('heading', { level: 1, name: my.title })).toBeVisible();
+    await expect(page.getByRole('region', { name: my.subjectsRegion })).toContainText(
+      'Materia de prueba Uno',
+    );
+    await expect(page.getByText('Bloque de prueba A').first()).toBeVisible();
+    await expect(page.getByText(my.watched(50))).toBeVisible();
+    await expect(page.getByText(my.watched(0))).toBeVisible();
+    await expect(page.getByText(/Tu acceso vence el /).first()).toBeVisible();
+    // Lo que no es suyo no aparece
+    await expect(page.getByText('Clase del bloque B de prueba')).toHaveCount(0);
+  });
+
+  test('un acceso por vencer lo avisa con los días que quedan', async ({ page, courses }) => {
+    courses.grantAccess(STUDENT.email, {
+      scope: 'lesson',
+      targetId: IDS.lessonMain,
+      source: 'purchase',
+      endsAt: inDays(5),
+    });
+    await page.goto('/mis-cursos');
+    await expect(page.getByText(my.soonBadge).first()).toBeVisible();
+    await expect(page.getByText(/Tu acceso vence en \d+ días?, el /)).toBeVisible();
+  });
+
+  test('un pago en espera aparece con su forma de pago y lleva a ver cómo pagar', async ({
+    page,
+    courses,
+  }) => {
+    const order = courses.createOrder(STUDENT.email, {
+      productId: IDS.productBlockA,
+      status: 'pending',
+      method: 'oxxo',
+    });
+    await page.goto('/mis-cursos');
+    await expect(page.getByRole('heading', { name: my.pendingTitle })).toBeVisible();
+    await page.getByRole('link', { name: my.pendingSeeHowFor('Bloque de prueba A') }).click();
+    await expect(page).toHaveURL(new RegExp(`/compra/resultado\\?orden=${order.id}`));
+    await expect(page.getByText(t.lanes.commerce.result.pendingOxxo)).toBeVisible();
+  });
+
+  test('pide la devolución de una compra pagada, con su motivo', async ({ page, courses }) => {
+    courses.createOrder(STUDENT.email, {
+      productId: IDS.productBlockA,
+      status: 'paid',
+      method: 'card',
+    });
+    await page.goto('/mis-cursos');
+    await expect(page.getByRole('heading', { name: refunds.title })).toBeVisible();
+    await page.getByRole('button', { name: refunds.askFor('Bloque de prueba A') }).click();
+    const form = page.getByRole('form', { name: refunds.confirmTitle });
+    // Sin motivo no se envía
+    await form.getByRole('button', { name: refunds.send }).click();
+    await expect(form).toContainText(refunds.failures.invalid_reason);
+    await form
+      .getByRole('textbox', { name: refunds.reasonLabel })
+      .fill('Me equivoqué de bloque, es una prueba.');
+    await form.getByRole('button', { name: refunds.send }).click();
+    await expect(page.getByRole('status').filter({ hasText: refunds.sent })).toBeVisible();
+    expect(courses.refunds).toHaveLength(1);
+    expect(courses.refunds[0]).toMatchObject({
+      status: 'requested',
+      reason: 'Me equivoqué de bloque, es una prueba.',
+    });
+
+    // Al volver a abrir la pantalla la solicitud sigue en revisión y ya no se puede pedir otra vez
+    await page.reload();
+    await expect(page.getByText(refunds.status.requested)).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: refunds.askFor('Bloque de prueba A') }),
+    ).toHaveCount(0);
+  });
+});
+
+test.describe('clase de pregrado', () => {
+  test.beforeEach(async ({ page, cloud, courses }) => {
+    await signIn(page, cloud, courses, STUDENT);
+  });
+
+  test('con acceso muestra el reproductor con la marca de agua y guarda lo visto', async ({
+    page,
+    courses,
+  }) => {
+    courses.grantAccess(STUDENT.email, {
+      scope: 'block',
+      targetId: IDS.blockA,
+      source: 'purchase',
+    });
+    await page.goto(`/clase/${IDS.lessonMain}`);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Clase principal de prueba' }),
+    ).toBeVisible();
+    const player = page.getByRole('region', { name: t.lanes.content.video.regionLabel });
+    await expect(player.locator('iframe')).toHaveAttribute(
+      'title',
+      t.lanes.content.video.frameTitle,
+    );
+    await expect(player.frameLocator('iframe').getByText('Reproductor simulado')).toBeVisible();
+    await expect(player.getByText(new RegExp(STUDENT.email)).first()).toBeVisible();
+    // El reproductor simulado reproduce unos segundos y el progreso se manda al servidor, que lo topa
+    await expect.poll(() => courses.progressCalls().length, { timeout: 15_000 }).toBeGreaterThan(0);
+    const first = courses.progressCalls()[0]?.body as { lessonId: string; delta: number };
+    expect(first.lessonId).toBe(IDS.lessonMain);
+    expect(first.delta).toBeGreaterThan(0);
+  });
+
+  test('baja el archivo de la clase con la dirección firmada del servidor', async ({
+    page,
+    courses,
+  }) => {
+    courses.grantAccess(STUDENT.email, {
+      scope: 'lesson',
+      targetId: IDS.lessonMain,
+      source: 'purchase',
+    });
+    await page.goto(`/clase/${IDS.lessonMain}`);
+    const materials = page.getByRole('heading', { name: lesson.materialsTitle });
+    await expect(materials).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: lesson.download('Apuntes de prueba') }).click();
+    expect((await download).suggestedFilename()).toBe('Apuntes de prueba.pdf');
+    expect(courses.callsTo('function', 'lesson-file')).toHaveLength(1);
+  });
+
+  test('sin acceso lo dice y no pide el video ni el archivo', async ({ page, courses }) => {
+    await page.goto(`/clase/${IDS.lessonMain}`);
+    await expect(page.getByText(lesson.noAccessTitle).first()).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: lesson.buyBlock('Bloque de prueba A') }),
+    ).toBeVisible();
+    expect(courses.callsTo('function', 'lesson-playback')).toHaveLength(0);
+    expect(courses.callsTo('function', 'lesson-file')).toHaveLength(0);
+  });
+
+  test('la clase de muestra se ve sin comprar', async ({ page }) => {
+    await page.goto(`/clase/${IDS.lessonSample}`);
+    await expect(page.getByText(lesson.sampleNotice)).toBeVisible();
+    await expect(
+      page
+        .getByRole('region', { name: t.lanes.content.video.regionLabel })
+        .frameLocator('iframe')
+        .getByText('Reproductor simulado'),
+    ).toBeVisible();
+  });
+});
+
+test.describe('cuestionario de pregrado', () => {
+  test.beforeEach(async ({ page, cloud, courses }) => {
+    await signIn(page, cloud, courses, STUDENT);
+    courses.grantAccess(STUDENT.email, {
+      scope: 'block',
+      targetId: IDS.blockA,
+      source: 'purchase',
+    });
+    await page.goto(`/clase/${IDS.lessonMain}`);
+    await page.getByRole('link', { name: quiz.startFor('Cuestionario de prueba') }).click();
+    await expect(page).toHaveURL(new RegExp(`/cuestionario/${IDS.quiz}$`));
+  });
+
+  test('se contesta completo, se envía y muestra el resultado con su explicación', async ({
+    page,
+    courses,
+  }) => {
+    await page.getByRole('radio', { name: /Opción de prueba dos/ }).check();
+    await page.getByRole('checkbox', { name: /Casilla de prueba uno/ }).check();
+    await page.getByRole('checkbox', { name: /Casilla de prueba tres/ }).check();
+    await page.getByRole('radio', { name: /Verdadero/ }).check();
+    await page.getByRole('textbox', { name: quiz.fillLabel }).fill('Respuesta de prueba');
+    await expect(page.getByText(quiz.answered(4, 4))).toBeVisible();
+    await page.getByRole('button', { name: quiz.submit }).click();
+
+    await expect(page.getByRole('heading', { name: quiz.resultTitle })).toBeVisible();
+    await expect(page.getByText(quiz.scoreSummary(4, 4))).toBeVisible();
+    await expect(
+      page.getByText('Explicación de prueba de la pregunta de una sola respuesta.'),
+    ).toBeVisible();
+    const [submit] = courses.callsTo('rpc', 'submit_quiz_attempt');
+    expect(submit?.body).toMatchObject({ p_quiz: IDS.quiz });
+  });
+
+  test('con una respuesta mala marca la pregunta y enseña la correcta', async ({ page }) => {
+    await page.getByRole('radio', { name: /Opción de prueba uno/ }).check();
+    await page.getByRole('button', { name: quiz.submit }).click();
+    await expect(page.getByRole('heading', { name: quiz.resultTitle })).toBeVisible();
+    await expect(page.getByText(quiz.statusIncorrect).first()).toBeVisible();
+    await expect(page.getByText(quiz.statusUnanswered).first()).toBeVisible();
+    await expect(page.getByText(quiz.correctAnswer).first()).toBeVisible();
+    // Se puede volver a intentar
+    await page.getByRole('button', { name: quiz.retryQuiz }).click();
+    await expect(page.getByRole('button', { name: quiz.submit })).toBeVisible();
+  });
+
+  test('si el envío falla avisa y conserva las respuestas', async ({ page, courses }) => {
+    courses.failNext('submit_quiz_attempt', {
+      status: 500,
+      body: { code: 'XX000', message: 'falla simulada' },
+    });
+    await page.getByRole('radio', { name: /Opción de prueba dos/ }).check();
+    await page.getByRole('button', { name: quiz.submit }).click();
+    await expect(page.getByText(quiz.submitErrorFailed)).toBeVisible();
+    await expect(page.getByRole('radio', { name: /Opción de prueba dos/ })).toBeChecked();
+    await page.getByRole('button', { name: quiz.submit }).click();
+    await expect(page.getByRole('heading', { name: quiz.resultTitle })).toBeVisible();
+  });
+});
+
+test.describe('Invitar', () => {
+  test('muestra el enlace personal y cuántas personas se registraron, y lo copia', async ({
+    page,
+    cloud,
+    courses,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await signIn(page, cloud, courses, STUDENT);
+    await page.goto('/invitar');
+    await expect(page.getByRole('heading', { level: 1, name: invite.title })).toBeVisible();
+    const link = page.getByTestId('invite-link');
+    await expect(link).toHaveText(/\/i\/[0-9a-f]{32}$/);
+    await expect(page.getByTestId('invite-count')).toHaveText(invite.registered(3));
+    // Solo cuenta personas: ningún nombre ni correo de quien se registra
+    await expect(page.getByText(invite.privacy)).toBeVisible();
+
+    await page.getByRole('button', { name: invite.copy }).click();
+    await expect(page.getByText(invite.copied)).toBeVisible();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toBe(await link.innerText());
+  });
+});

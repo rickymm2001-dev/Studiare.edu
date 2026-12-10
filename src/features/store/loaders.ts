@@ -1,6 +1,7 @@
 // Cargadores por omisión de las pantallas de la tienda. Cada pantalla los recibe por props para probarse sin
 // red. Con el cliente de la nube sin bajar todavía, lo bajan. Sin servidor configurado devuelven un fallo
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { whenSessionChecked } from '@/app/cloudState';
 import { getCloud, loadCloud } from '@/data/cloud/client';
 import {
   loadMyAccess,
@@ -24,7 +25,9 @@ import {
 } from '@/data/catalog/courseRefunds';
 import { loadStoreCatalog, type StoreCatalogResult } from '@/data/catalog/storeCatalog';
 
+/** Espera a que la sesión se revise para no pedir con la llave pública en una carga en frío */
 export async function cloudOrLoad(): Promise<SupabaseClient | null> {
+  await whenSessionChecked();
   return getCloud() ?? (await loadCloud());
 }
 

@@ -58,6 +58,12 @@ export default defineConfig([
     'dist',
     // Build de las e2e de nube, con el Supabase simulado (B1 del plan del cambio)
     'dist-cloud',
+    // Build de las e2e de pregrado (H1)
+    'dist-pregrado',
+    'test-results-pregrado',
+    'test-results-pregrado-capturas',
+    'capturas-pregrado',
+    'playwright-report-pregrado',
     // Build de la calibración nocturna (B14), con su propio vite.calibration.config.ts
     'dist-calibration',
     'dev-dist',
