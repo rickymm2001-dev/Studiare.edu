@@ -254,6 +254,8 @@ describe('LessonPlayer', () => {
     const report = vi.fn(() => Promise.resolve(true));
     render(<LessonPlayer lessonId="L1" load={() => ok()} report={report} />);
     const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    // El puente con el reproductor se conecta en un efecto. Se espera a que corra antes de mandar avisos
+    await act(() => Promise.resolve());
     const message = (
       seconds: number,
       origin = 'https://player.mediadelivery.net',
@@ -294,6 +296,8 @@ describe('aviso final', () => {
     const report = vi.fn(() => Promise.resolve(true));
     render(<LessonPlayer lessonId="L1" load={() => ok()} report={report} />);
     const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    // El puente con el reproductor se conecta en un efecto. Se espera a que corra antes de mandar avisos
+    await act(() => Promise.resolve());
     act(() => {
       for (let second = 0; second <= 6; second += 1) {
         window.dispatchEvent(
