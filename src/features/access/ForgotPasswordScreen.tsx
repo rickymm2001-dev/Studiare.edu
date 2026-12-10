@@ -1,5 +1,6 @@
 // Olvidé mi contraseña (A1). Pide el correo, manda un código, y con el código abre una sesión de recuperación
-// donde se elige la contraseña nueva. Es una de las dos veces que se pide código por correo, junto con el
+// donde se elige la contraseña nueva. Quien abre el ENLACE del mismo correo llega directo al paso de la contraseña
+// nueva (RecoveryRedirect), porque el enlace ya abrió la sesión y gastó el código. Es una de las dos veces que se pide código por correo, junto con el
 // equipo nuevo. Responde igual exista o no la cuenta, para no revelar quién la tiene.
 import { useEffect, useState, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -7,7 +8,7 @@ import { useAccess } from '@/app/accessState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
 import { loadCloud } from '@/data/cloud/client';
-import { beginPasswordRecovery, endPasswordRecovery } from '@/data/cloud/recovery';
+import { beginPasswordRecovery, endPasswordRecovery, hasRecoveryLink } from '@/data/cloud/recovery';
 import {
   PASSWORD_MIN,
   passwordProblem,
@@ -28,7 +29,9 @@ type Step = 'email' | 'code' | 'password';
 export function ForgotPasswordScreen() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [step, setStep] = useState<Step>('email');
+  // Llegó por el enlace del correo. La sesión ya está abierta y solo falta elegir la contraseña
+  const [fromLink] = useState(() => hasRecoveryLink());
+  const [step, setStep] = useState<Step>(fromLink ? 'password' : 'email');
   const [email, setEmail] = useState(() => emailFromState(location.state));
   const [password, setPassword] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -46,6 +49,29 @@ export function ForgotPasswordScreen() {
       useAccess.getState().recheck?.();
     };
   }, [recovering]);
+
+  // Con el enlace se comprueba que la sesión exista. Si el enlace no abrió nada, se vuelve a pedir el correo
+  useEffect(() => {
+    if (!fromLink) return;
+    let stopped = false;
+    void loadCloud()
+      .then(async (cloud) => {
+        if (!cloud) return;
+        const { data } = await cloud.auth.getSession();
+        if (stopped) return;
+        if (!data.session) {
+          setStep('email');
+          setMessage(text.forgot.linkExpired);
+        } else {
+          const known = data.session.user.email;
+          if (known) setEmail((current) => current || known);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      stopped = true;
+    };
+  }, [fromLink]);
 
   const emailError = isValidEmail(email) ? null : text.email.invalid;
   const problem = passwordProblem(password, email);
@@ -164,6 +190,7 @@ export function ForgotPasswordScreen() {
         <Card aria-labelledby="recuperar-nueva">
           <CardHeader>
             <CardTitle id="recuperar-nueva">{text.forgot.newPassword}</CardTitle>
+            {fromLink ? <CardDescription>{text.forgot.fromLink}</CardDescription> : null}
           </CardHeader>
           <form
             className="flex flex-col gap-4"

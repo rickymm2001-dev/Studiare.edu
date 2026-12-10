@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Entrar con contraseña (A1). Un equipo registrado entra directo, uno nuevo pide el código del correo y
-// un tercero se rechaza. Con un cliente de Supabase mínimo, solo con lo que usa la pantalla
+// Entrar con contraseña (A1). Un equipo registrado entra directo y uno nuevo pide el código del correo. Ya no hay
+// tope de equipos, así que full es solo una rama de respaldo. Con un cliente de Supabase mínimo, solo con lo que usa la pantalla
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -87,19 +87,13 @@ describe('SignInScreen', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('con dos equipos registrados rechaza el tercero y cierra la sesión', async () => {
+  it('si el servidor contestara full (rama de respaldo) cierra la sesión y lo explica sin jerga', async () => {
     const cloud = stubCloud('full');
     await fillAndSubmit();
     expect(await screen.findByText(text.newDevice.full.title)).toBeVisible();
     expect(cloud.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(navigate).not.toHaveBeenCalled();
-    // El aviso al administrador sale con la sesión todavía abierta, antes de cerrarla
-    const names = cloud.rpc.mock.calls.map((call) => call[0] as string);
-    expect(names).toContain('log_rejected_claim');
-    const reportOrder =
-      cloud.rpc.mock.invocationCallOrder[names.indexOf('log_rejected_claim')] ?? 0;
-    const signOutOrder = cloud.auth.signOut.mock.invocationCallOrder[0] ?? 0;
-    expect(reportOrder).toBeLessThan(signOutOrder);
+    expect(text.newDevice.full.body).not.toMatch(/DV00|dispositivo activo/);
   });
 
   it('el puente de la nube espera mientras se revisa el equipo y solo revisa de nuevo si entra', async () => {

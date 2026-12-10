@@ -17,7 +17,7 @@ export const DEVICE_CLAIM_STORAGE_KEY = 'enarm.device-claim.v1';
 export const DEVICE_SESSION_STORAGE_KEY = 'enarm.device-session.v1';
 /** Código de error que lanza claim_device al pasar el límite de cambios de dispositivo */
 export const DEVICE_LIMIT_ERROR_CODE = 'DV001';
-/** A1. Código de error de claim_device cuando la cuenta ya tiene el máximo de dispositivos registrados */
+/** A1. Código de error de claim_device por el tope de dispositivos. Desde 20261231000001 el servidor ya no lo lanza, queda como rama de respaldo */
 export const DEVICE_FULL_ERROR_CODE = 'DV002';
 /** A1. Código de error de claim_device cuando un dispositivo nuevo aún no probó el correo con un código */
 export const DEVICE_VERIFY_ERROR_CODE = 'DV003';

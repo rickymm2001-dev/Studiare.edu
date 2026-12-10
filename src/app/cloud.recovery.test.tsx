@@ -7,7 +7,12 @@ import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { forgetDeviceClaim } from '@/data/cloud/device';
-import { beginPasswordRecovery, endPasswordRecovery } from '@/data/cloud/recovery';
+import {
+  beginPasswordRecovery,
+  endPasswordRecovery,
+  hasRecoveryLink,
+  isPasswordRecoveryActive,
+} from '@/data/cloud/recovery';
 import { DataProvider } from '@/data/DataProvider';
 import { makeFakeCloud } from '@/data/testing/fakeCloud';
 import { useAccess } from './accessState';
@@ -53,7 +58,8 @@ describe('CloudBridge durante la recuperación de la contraseña', () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(fake.rpcCalls).not.toContain('claim_device');
     expect(fake.signOuts).toHaveLength(0);
-    expect(useCloud.getState().state.status).not.toBe('signed-out');
+    // Queda sin sesión de la app, pero sin el aviso de que la sacaron
+    expect(useCloud.getState().state).not.toHaveProperty('reason');
 
     // La contraseña ya se guardó. La pantalla quita la marca y pide revisar de nuevo
     endPasswordRecovery();
@@ -68,5 +74,33 @@ describe('CloudBridge durante la recuperación de la contraseña', () => {
       });
     });
     expect(fake.rpcCalls).toContain('claim_device');
+  });
+});
+
+describe('CloudBridge con el enlace de recuperación del correo', () => {
+  it('el evento PASSWORD_RECOVERY marca la llegada, no reclama el equipo ni cierra la sesión', async () => {
+    // Sin sesión al arrancar. El enlace la abre después y avisa con PASSWORD_RECOVERY
+    const fake = makeFakeCloud({ session: null });
+    fake.acceptances = [PRIVACY_NOTICE_VERSION];
+    // Aunque la cuenta rechazara este equipo, la sesión del enlace solo sirve para elegir la contraseña
+    fake.rpcReplies.claim_device = { error: { code: 'DV003', message: 'falta el código' } };
+    holder.cloud = fake.cloud;
+    render(
+      <DataProvider kind="real">
+        <CloudBridge />
+      </DataProvider>,
+    );
+    await waitFor(() => {
+      expect(useAccess.getState().recheck).not.toBeNull();
+    });
+    expect(hasRecoveryLink()).toBe(false);
+    fake.session = { id: '6f1c0f1e-6b4a-4d2a-9d55-6f2f3f6a1b10', email: 'rick@example.com' };
+    fake.emit('PASSWORD_RECOVERY');
+    expect(hasRecoveryLink()).toBe(true);
+    expect(isPasswordRecoveryActive()).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(fake.rpcCalls).not.toContain('claim_device');
+    expect(fake.signOuts).toHaveLength(0);
+    expect(useCloud.getState().state.status).not.toBe('linked');
   });
 });

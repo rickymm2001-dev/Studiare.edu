@@ -40,7 +40,7 @@ import { markTourPending } from '@/features/tour/steps';
 import { NO_SIGNUP_PENDING, useAccess } from './accessState';
 import { useConfigUpdate } from './configUpdate';
 import { signedOutState, useCloud, type CloudState } from './cloudState';
-import { isPasswordRecoveryActive } from '@/data/cloud/recovery';
+import { isPasswordRecoveryActive, markRecoveryLink } from '@/data/cloud/recovery';
 import { isSignInCheckActive } from '@/data/cloud/signInHold';
 import { startDeviceGuard, type DeviceGuard } from './deviceGuard';
 import { settlePlanCheck } from './planCheck';
@@ -221,7 +221,12 @@ export function CloudBridge() {
           }
           // La sesión de recuperar la contraseña solo sirve para elegirla (A1). No une la cuenta ni reclama el
           // dispositivo hasta que termine, o un tercer equipo saldría con DV002 antes de guardarla
-          if (isPasswordRecoveryActive()) return;
+          if (isPasswordRecoveryActive()) {
+            // Al abrir el enlace del correo en frío el estado sigue en comprobando. Se deja como sin sesión
+            // para que la app no espere mientras se elige la contraseña
+            if (useCloud.getState().state.status === 'checking') setCloud({ status: 'signed-out' });
+            return;
+          }
           // Entrar con contraseña todavía no sabe si este equipo es nuevo (A1). La pantalla avisa al terminar
           if (isSignInCheckActive()) return;
           if (isLeaving() || signedOutMeanwhile()) return;
@@ -382,8 +387,16 @@ export function CloudBridge() {
       const onOnline = recheck;
       window.addEventListener('online', onOnline);
       const { data } = cloud.auth.onAuthStateChange((event) => {
+        // El enlace de recuperación del correo. Esa sesión solo sirve para elegir la contraseña nueva, así que
+        // se marca antes de cualquier revisión y la app lleva a esa pantalla (RecoveryRedirect)
+        if (event === 'PASSWORD_RECOVERY') markRecoveryLink();
         // Supabase pide no esperar llamadas dentro del aviso, así que se agenda aparte
-        if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+        if (
+          event === 'SIGNED_IN' ||
+          event === 'SIGNED_OUT' ||
+          event === 'USER_UPDATED' ||
+          event === 'PASSWORD_RECOVERY'
+        ) {
           setTimeout(() => void sync(), 0);
         }
       });

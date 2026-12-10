@@ -33,12 +33,12 @@ export const accessLaneText = {
     hint: 'Son de 6 a 10 números. Puedes pegarlos con espacios.',
     submit: 'Confirmar código',
     verifying: 'Confirmando',
-    resend: 'Mandar otro código',
-    resent: 'Te mandamos otro código. Puede tardar un minuto.',
+    resend: 'Enviar otro código',
+    resent: 'Te mandamos otro código. Puede tardar un minuto. Usa solo el más reciente.',
     format: 'El código tiene de 6 a 10 números.',
     errors: {
       invalid:
-        'Ese código no sirve. Revisa que sea el último que te llegó, porque cada uno vence en poco tiempo.',
+        'Ese código ya no sirve. Pudo vencer, o ya se usó, por ejemplo si abriste el enlace del mismo correo. Toca Enviar otro código y escribe solo el más reciente.',
       rate_limited: 'Pediste muchos códigos seguidos. Espera unos minutos.',
       failed: 'No pudimos confirmar el código. Revisa tu conexión e intenta de nuevo.',
     },
@@ -115,9 +115,10 @@ export const accessLaneText = {
       `Por seguridad confirmamos tu correo la primera vez que entras desde un equipo nuevo. Te mandamos un código a ${email}.`,
     sending: 'Mandando el código',
     sendFailed: 'No pudimos mandar el código. Intenta de nuevo en un momento.',
+    // Rama de respaldo. Ya no hay tope de equipos, pero si el servidor rechazara la entrada se explica sin jerga
     full: {
-      title: 'Ya tienes dos equipos registrados',
-      body: 'Una cuenta puede usarse en dos equipos como máximo. Entra desde uno de los dos que ya tienes y da de baja el que no uses en Configuración, Dispositivos. Si ya no tienes acceso a ninguno, escríbenos y liberamos tu cuenta.',
+      title: 'No pudimos abrir tu cuenta en este equipo',
+      body: 'Tu cuenta tiene una protección que no dejó abrirla aquí. Intenta de nuevo en un momento. Si sigue igual, escríbenos y la revisamos contigo.',
       back: 'Volver a entrar',
     },
   },
@@ -129,6 +130,11 @@ export const accessLaneText = {
     sent: (email: string) =>
       `Si ${email} tiene una cuenta, te mandamos un código. Escríbelo abajo y elige tu contraseña nueva.`,
     newPassword: 'Contraseña nueva',
+    // Llegó por el enlace del correo. El código de ese mismo correo ya no sirve, y no hace falta
+    fromLink:
+      'Abriste el enlace de tu correo. Elige tu contraseña nueva y listo, no necesitas el código.',
+    linkExpired:
+      'Ese enlace ya no sirve. Venció o ya se usó. Escribe tu correo y te mandamos uno nuevo.',
     submit: 'Guardar contraseña nueva',
     saving: 'Guardando',
     done: 'Tu contraseña cambió. Ya puedes seguir.',
@@ -160,41 +166,36 @@ export const accessLaneText = {
     },
   },
   devices: {
-    title: 'Dispositivos',
-    description: 'Tu cuenta puede estar en dos equipos como máximo, y solo uno abierto a la vez.',
-    signedOut: 'Entra a tu cuenta para ver tus dispositivos.',
-    loading: 'Cargando tus dispositivos',
-    loadFailed: 'No pudimos leer tus dispositivos. Intenta de nuevo.',
-    empty: 'Todavía no hay dispositivos registrados.',
-    count: (used: number, max: number) => `${used} de ${max} dispositivos`,
+    title: 'Dónde se ha abierto tu cuenta',
+    description:
+      'Tu cuenta solo puede estar abierta en un dispositivo a la vez. Si la abres en otro, se cierra en el anterior. Esta lista es solo un historial para que reconozcas tus equipos.',
+    signedOut: 'Entra a tu cuenta para ver dónde la has abierto.',
+    loading: 'Cargando el historial',
+    loadFailed: 'No pudimos leer el historial. Intenta de nuevo.',
+    empty: 'Todavía no hay equipos en el historial.',
+    count: (used: number) => (used === 1 ? '1 equipo' : `${used} equipos`),
     current: 'Este equipo',
-    added: (date: string) => `Registrado el ${date}`,
+    added: (date: string) => `Primera vez el ${date}`,
     lastSeen: (date: string) => `Última vez ${date}`,
     unknownLabel: 'Navegador',
-    release: 'Dar de baja',
-    releaseConfirm: (label: string) =>
-      `¿Dar de baja ${label}? Para volver a usarlo tendrás que confirmar tu correo con un código.`,
-    releaseYes: 'Sí, dar de baja',
-    releaseNo: 'Cancelar',
-    releasing: 'Dando de baja',
-    released: 'Listo, ese dispositivo ya no está registrado.',
-    releaseFailed: 'No pudimos darlo de baja. Intenta de nuevo.',
-    currentHint: 'Para salir de este equipo cierra tu sesión.',
+    currentHint: 'Es el que estás usando ahora.',
+    notYours: 'Si no reconoces alguno, cambia tu contraseña.',
     changePassword: 'Cambiar contraseña',
   },
   notice: {
-    verifyTitle: 'Es un equipo nuevo',
+    verifyTitle: 'Confirma tu correo para abrir tu cuenta aquí',
     verifyBody:
-      'Para usar tu cuenta aquí, entra con tu contraseña y confirma el código que te mandamos al correo.',
-    fullTitle: 'Tu cuenta ya tiene dos equipos',
+      'Es un equipo nuevo y, para proteger tu cuenta, te pedimos un código que llega a tu correo. Entra con tu contraseña y escribe el código.',
+    // Rama de respaldo, ya no hay tope de equipos
+    fullTitle: 'No pudimos abrir tu cuenta aquí',
     fullBody:
-      'Entra desde uno de los dos que ya usas y da de baja el que no uses en Configuración, Dispositivos.',
-    action: 'Entrar',
+      'Tu cuenta tiene una protección que no dejó abrirla en este equipo. Vuelve a entrar. Si sigue igual, escríbenos y la revisamos contigo.',
+    action: 'Volver a entrar',
     dismiss: 'Entendido',
   },
   settings: {
     title: 'Acceso',
-    description: 'Tu contraseña y los equipos donde usas tu cuenta.',
+    description: 'Tu contraseña y el historial de dónde se ha abierto tu cuenta.',
     changePassword: 'Cambiar contraseña',
     devices: 'Dispositivos',
   },

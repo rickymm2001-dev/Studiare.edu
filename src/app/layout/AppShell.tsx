@@ -28,6 +28,7 @@ import { OAuthErrorNotice } from './OAuthErrorNotice';
 import { OrganizationSync } from './OrganizationSync';
 import { OtherDeviceNotice } from './OtherDeviceNotice';
 import { PwaUpdatePrompt } from './PwaUpdatePrompt';
+import { RecoveryRedirect } from './RecoveryRedirect';
 import { SyncVersionNotice } from './SyncVersionNotice';
 import { SurveyNoticeLauncher } from './SurveyNoticeLauncher';
 import { HeaderStats } from './HeaderStats';
@@ -211,6 +212,7 @@ export function AppShell() {
           </Suspense>
         ) : null}
       </div>
+      <RecoveryRedirect />
       <OtherDeviceNotice />
       <DeviceLimitNotice />
       <DeviceBlockNotice />

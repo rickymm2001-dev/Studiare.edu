@@ -3,6 +3,7 @@
 // (D-069). Sin las dos variables la app sigue funcionando completa en el navegador.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { jwtRole } from './keyRole';
+import { noteRecoveryLinkInUrl } from './recovery';
 
 export interface CloudConfig {
   url: string;
@@ -35,6 +36,9 @@ async function createCloud(): Promise<SupabaseClient | null> {
   // Se baja aparte, justo después de pintar la primera pantalla, y no cuenta en el JavaScript
   // inicial (14.4)
   const { createClient } = await import('@supabase/supabase-js');
+  // El SDK borra de la dirección el token del enlace de recuperación al crearse. Se anota antes, para que la
+  // app lleve a elegir la contraseña y el puente de la nube no reclame el equipo con esa sesión
+  if (typeof window !== 'undefined') noteRecoveryLinkInUrl(window.location.href);
   client = createClient(config.url, config.publicKey, {
     auth: {
       persistSession: true,

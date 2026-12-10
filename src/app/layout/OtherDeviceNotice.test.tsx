@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter } from 'react-router';
+import { createMemoryRouter, MemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DataProvider } from '@/data/DataProvider';
@@ -34,19 +34,31 @@ afterEach(async () => {
 describe('aviso de otro dispositivo', () => {
   it('con el motivo other_device explica qué pasó y que se puede volver a entrar', () => {
     setCloudState(OTHER_DEVICE);
-    render(<OtherDeviceNotice />);
+    render(
+      <MemoryRouter>
+        <OtherDeviceNotice />
+      </MemoryRouter>,
+    );
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(t.cloud.otherDevice.title);
     expect(alert).toHaveTextContent('abrió en otro dispositivo');
-    expect(alert).toHaveTextContent('un solo dispositivo activo');
+    expect(alert).toHaveTextContent('Solo puede estar abierta en uno a la vez');
     expect(alert).toHaveTextContent('vuelve a entrar');
     expect(alert).toHaveTextContent('cerrará la sesión del otro');
+    expect(screen.getByRole('link', { name: t.cloud.otherDevice.reenter })).toHaveAttribute(
+      'href',
+      '/acceso/entrar',
+    );
     expect(screen.getByRole('button', { name: t.cloud.otherDevice.dismiss })).toBeVisible();
   });
 
   it('el ícono es decorativo y el aviso se anuncia por sí solo', () => {
     setCloudState(OTHER_DEVICE);
-    const { container } = render(<OtherDeviceNotice />);
+    const { container } = render(
+      <MemoryRouter>
+        <OtherDeviceNotice />
+      </MemoryRouter>,
+    );
     expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
@@ -60,7 +72,11 @@ describe('aviso de otro dispositivo', () => {
     ];
     for (const state of others) {
       setCloudState(state);
-      const { unmount } = render(<OtherDeviceNotice />);
+      const { unmount } = render(
+        <MemoryRouter>
+          <OtherDeviceNotice />
+        </MemoryRouter>,
+      );
       expect(screen.queryByRole('alert')).toBeNull();
       unmount();
     }
@@ -69,10 +85,10 @@ describe('aviso de otro dispositivo', () => {
   it('se descarta con el botón, quita el motivo y pasa el foco al contenido', async () => {
     setCloudState(OTHER_DEVICE);
     render(
-      <>
+      <MemoryRouter>
         <OtherDeviceNotice />
         <main id="contenido" tabIndex={-1} />
-      </>,
+      </MemoryRouter>,
     );
     await userEvent.click(screen.getByRole('button', { name: t.cloud.otherDevice.dismiss }));
     expect(screen.queryByRole('alert')).toBeNull();
@@ -82,7 +98,14 @@ describe('aviso de otro dispositivo', () => {
 
   it('se puede descartar con el teclado', async () => {
     setCloudState(OTHER_DEVICE);
-    render(<OtherDeviceNotice />);
+    render(
+      <MemoryRouter>
+        <OtherDeviceNotice />
+      </MemoryRouter>,
+    );
+    // Primero va el enlace de volver a entrar, después el botón de descartar
+    await userEvent.tab();
+    expect(screen.getByRole('link', { name: t.cloud.otherDevice.reenter })).toHaveFocus();
     await userEvent.tab();
     expect(screen.getByRole('button', { name: t.cloud.otherDevice.dismiss })).toHaveFocus();
     await userEvent.keyboard('{Enter}');

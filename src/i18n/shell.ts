@@ -37,7 +37,8 @@ export const headerStatsText = {
 
 export const otherDeviceText = {
   title: 'Tu cuenta se abrió en otro dispositivo',
-  body: 'Cada cuenta tiene un solo dispositivo activo, así que cerramos tu sesión aquí. Si quieres seguir en este dispositivo, vuelve a entrar. Eso cerrará la sesión del otro.',
+  body: 'Solo puede estar abierta en uno a la vez, así que cerramos tu sesión aquí. Si quieres seguir en este dispositivo, vuelve a entrar. Eso cerrará la sesión del otro.',
+  reenter: 'Volver a entrar aquí',
   dismiss: 'Entendido',
 } as const;
 
