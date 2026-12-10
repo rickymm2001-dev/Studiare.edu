@@ -1,0 +1,134 @@
+// Filas del panel de instructor (D1). Forma en que llegan de las funciones de la migración
+// 20261224000001_instructor_panel.sql. Los montos llegan como número o como texto, según el tipo de Postgres. Ningún
+// precio vive en el código. Aquí solo se valida la forma
+import { z } from 'zod';
+
+const Count = z.coerce.number().int().nonnegative();
+const Stamp = z.string().min(10);
+
+export const STATUSES = ['draft', 'published', 'hidden'] as const;
+export const StatusSchema = z.enum(STATUSES);
+export type ContentStatus = z.infer<typeof StatusSchema>;
+
+export const QUESTION_KINDS = ['single', 'multiple', 'true_false', 'fill_blank'] as const;
+export const QuestionKindSchema = z.enum(QUESTION_KINDS);
+export type QuestionKind = z.infer<typeof QuestionKindSchema>;
+
+export const SubjectRowSchema = z.object({
+  id: z.uuid(),
+  slug: z.string(),
+  title: z.string(),
+  description: z.string(),
+  status: StatusSchema,
+  position: Count,
+  block_count: Count,
+  lesson_count: Count,
+});
+
+export const TreeLessonSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  status: StatusSchema,
+  position: Count,
+  duration_seconds: z.number().int().nonnegative().nullable(),
+  asset_count: Count,
+  quiz_count: Count,
+});
+
+export const TreeBlockSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  description: z.string(),
+  status: StatusSchema,
+  position: Count,
+  lessons: z.array(TreeLessonSchema),
+});
+
+export const SubjectTreeSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  description: z.string(),
+  status: StatusSchema,
+  blocks: z.array(TreeBlockSchema),
+});
+
+export const AssetSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(['video', 'pdf', 'image']),
+  part: Count,
+  title: z.string(),
+  duration_seconds: z.number().int().nonnegative().nullable(),
+  source: z.enum(['bunny', 'youtube', 'storage']),
+});
+
+export const LessonDetailSchema = z.object({
+  id: z.uuid(),
+  block_id: z.uuid(),
+  subject_id: z.uuid(),
+  title: z.string(),
+  description: z.string(),
+  duration_seconds: z.number().int().nonnegative().nullable(),
+  status: StatusSchema,
+  is_free_sample: z.boolean(),
+  assets: z.array(AssetSchema),
+});
+
+export const QuizRowSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  status: StatusSchema,
+  time_limit_seconds: z.number().int().nullable(),
+  question_count: Count,
+  position: Count,
+});
+
+export const OptionSchema = z.object({ id: z.string(), text: z.string() });
+export const BiasTagSchema = z.object({ tag: z.string(), ai_generated: z.boolean() });
+
+export const QuestionSchema = z.object({
+  id: z.uuid(),
+  position: Count,
+  kind: QuestionKindSchema,
+  prompt: z.string(),
+  options: z.array(OptionSchema),
+  correct: z.array(z.string()).nullable(),
+  explanation: z.string(),
+  bias_tags: z.array(BiasTagSchema),
+});
+
+export const QuizDetailSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  status: StatusSchema,
+  time_limit_seconds: z.number().int().nullable(),
+  question_count: Count,
+  scope: z.enum(['lesson', 'block', 'subject']),
+  has_attempts: z.boolean(),
+  questions: z.array(QuestionSchema),
+});
+
+export const StudentRowSchema = z.object({
+  alias: z.string(),
+  subject_id: z.uuid(),
+  subject_title: z.string(),
+  access_until: Stamp,
+  lessons_done: Count,
+  lessons_total: Count,
+});
+
+export const SaleRowSchema = z.object({
+  paid_at: Stamp,
+  kind: z.string(),
+  title: z.string().nullable(),
+  subject_title: z.string(),
+  amount_mxn: z.coerce.number(),
+});
+
+export const MonthRowSchema = z.object({
+  month: z.string().min(7),
+  orders: Count,
+  total_mxn: z.coerce.number(),
+});
+
+export const ProfileSchema = z.object({ booking_url: z.string().nullable() });
+export const UploadReplySchema = z.object({ assetId: z.string().nullable().optional(), kind: z.string() });

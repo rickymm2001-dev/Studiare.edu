@@ -41,6 +41,7 @@ import type { AnalyticsFlushDeps } from './analyticsFlush.ts';
 import { captureException } from './monitoring.ts';
 import { monitoringDeps } from './monitoringRuntime.ts';
 import type { MonitoringTestDeps } from './monitoringTest.ts';
+import type { LessonFileUploadDeps } from './lessonFileUpload.ts';
 import { createResendSender } from './resend.ts';
 import type { SendEmailsDeps } from './sendEmails.ts';
 import type { UnsubscribeDeps } from './unsubscribe.ts';
@@ -469,6 +470,44 @@ export function lessonFileDeps(): LessonFileDeps {
         return { ok: true, url: url.toString() };
       } catch {
         return { ok: false, reason: 'failed' };
+      }
+    },
+  };
+}
+
+/**
+ * lesson-file-upload. Sube y borra objetos del bucket privado con la llave de servicio. La ruta ya viene armada por la
+ * función, que la valida antes de llamar aquí
+ */
+export function lessonFileUploadDeps(): LessonFileUploadDeps {
+  const { supabase } = readEnv();
+  const objectUrl = (path: string): string =>
+    `${supabase.url}/storage/v1/object/${LESSON_FILES_BUCKET}/${path.split('/').map(encodeURIComponent).join('/')}`;
+  return {
+    ...videoDeps(),
+    putFile: async (path, bytes, contentType) => {
+      if (supabase.url === '' || supabase.serviceKey === '') return false;
+      try {
+        const reply = await fetch(objectUrl(path), {
+          method: 'POST',
+          headers: { ...serviceHeaders(supabase.serviceKey), 'content-type': contentType, 'x-upsert': 'false' },
+          body: bytes as unknown as BodyInit,
+        });
+        return reply.ok;
+      } catch {
+        return false;
+      }
+    },
+    removeFile: async (path) => {
+      if (supabase.url === '' || supabase.serviceKey === '') return false;
+      try {
+        const reply = await fetch(objectUrl(path), {
+          method: 'DELETE',
+          headers: serviceHeaders(supabase.serviceKey),
+        });
+        return reply.ok || reply.status === 404;
+      } catch {
+        return false;
       }
     },
   };

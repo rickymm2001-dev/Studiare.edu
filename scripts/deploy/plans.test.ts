@@ -272,6 +272,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
       'course-refund',
       'create-course-checkout',
       'lesson-file',
+      'lesson-file-upload',
       'lesson-playback',
       'lesson-progress',
       'lesson-video-upload',

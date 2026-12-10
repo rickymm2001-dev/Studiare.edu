@@ -2,7 +2,7 @@
 // pregrado las trae. Las rutas hijas coinciden con las de los textos
 import { describe, expect, it } from 'vitest';
 import { panelsLaneText } from '@/i18n/lanes/panels';
-import { COURSE_ADMIN_CHILDREN, panelsRoutes } from './panels';
+import { COURSE_ADMIN_CHILDREN, INSTRUCTOR_CHILDREN, panelsRoutes } from './panels';
 
 const { paths } = panelsLaneText;
 
@@ -50,5 +50,28 @@ describe('rutas del carril de paneles', () => {
     const root = panelsRoutes.find((route) => route.path === paths.courseAdmin);
     const loaded = await (root?.lazy as () => Promise<{ Component: { name: string } }>)();
     expect(loaded.Component.name).toBe('CourseAdminArea');
+  }, 30_000);
+
+  it('el panel del instructor cuelga de /instructor con una ruta por pantalla y su índice', () => {
+    const root = panelsRoutes.find((route) => route.path === paths.instructor);
+    expect(root).toBeDefined();
+    const children = root?.children ?? [];
+    expect(children.filter((c) => c.index).length).toBe(1);
+    expect(children.filter((c) => !c.index).map((c) => c.path)).toEqual([...INSTRUCTOR_CHILDREN]);
+    for (const child of children) expect(typeof child.lazy).toBe('function');
+  });
+
+  it.each([
+    ['materias', 'SubjectsScreen'],
+    ['materias/:subjectId', 'SubjectEditorScreen'],
+    ['materias/:subjectId/clases/:lessonId', 'LessonEditorScreen'],
+    ['alumnos', 'StudentsScreen'],
+    ['ventas', 'SalesScreen'],
+    ['citas', 'BookingScreen'],
+  ])('instructor %s carga %s', async (path, name) => {
+    const root = panelsRoutes.find((route) => route.path === paths.instructor);
+    const child = root?.children?.find((candidate) => candidate.path === path);
+    const loaded = await (child?.lazy as () => Promise<{ Component: { name: string } }>)();
+    expect(loaded.Component.name).toBe(name);
   }, 30_000);
 });
