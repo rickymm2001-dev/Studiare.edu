@@ -6,7 +6,9 @@ import { loadCloud } from '@/data/cloud/client';
 import * as calls from './courseAdminApi';
 import type { CourseAdminCloud, CourseAdminResult } from './courseAdminApi';
 
-type Tail<F> = F extends (cloud: CourseAdminCloud, ...rest: infer R) => infer O ? (...rest: R) => O : never;
+type Tail<F> = F extends (cloud: CourseAdminCloud, ...rest: infer R) => infer O
+  ? (...rest: R) => O
+  : never;
 
 type Calls = typeof calls;
 type ApiKey =
@@ -27,6 +29,8 @@ type ApiKey =
   | 'assignSubjectInstructor'
   | 'listAlerts'
   | 'attendAlert'
+  | 'listReviews'
+  | 'setReviewHidden'
   | 'listBlocks'
   | 'listLessons';
 
@@ -50,6 +54,8 @@ const KEYS: readonly ApiKey[] = [
   'assignSubjectInstructor',
   'listAlerts',
   'attendAlert',
+  'listReviews',
+  'setReviewHidden',
   'listBlocks',
   'listLessons',
 ];
