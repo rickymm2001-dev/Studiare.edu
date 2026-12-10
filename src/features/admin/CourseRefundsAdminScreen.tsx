@@ -1,10 +1,9 @@
 // Admin, devoluciones de cursos (B2). Solicitudes por resolver con lo visto, las descargas y los días, aprobar y
 // rechazar, devolver el dinero por Stripe, transferencias pendientes (OXXO), dinero fuera de lugar y excepciones
 // con motivo escrito. Aprobar no quita ningún acceso. Lo quita la confirmación del reembolso (o registrar la
-// transferencia), por una sola vía. Las funciones de la base revisan el rol y el dispositivo activo
+// transferencia), por una sola vía. Es una pestaña del área de Cursos, que pide admin o dueño. Las funciones de
+// la base revisan el rol y el dispositivo activo
 import { useCallback, useState, type ReactNode } from 'react';
-import { RoleGuard } from '@/app/layout/RoleGuard';
-import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { loadCloud } from '@/data/cloud/client';
 import {
   completeRefundTransfer,
@@ -31,6 +30,7 @@ import { Card, CardTitle } from '@/ui/components/card';
 import { TextAreaField, TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { LoadFailed } from '@/features/store/parts';
+import { ConfirmPanel } from './CourseAdminShared';
 import { useLoaded } from '@/features/store/useLoaded';
 
 const text = commerceLaneText.refunds.admin;
@@ -72,7 +72,11 @@ export interface CourseRefundsApi {
 const failed = { ok: false, reason: 'failed' } as const;
 
 /** Busca una clave que viene de la base en un mapa de textos. Si no está, regresa la clave tal cual */
-function pick<T>(map: Readonly<Record<string, T>>, key: string, read?: (entry: T) => string): string {
+function pick<T>(
+  map: Readonly<Record<string, T>>,
+  key: string,
+  read?: (entry: T) => string,
+): string {
   const entry = Object.hasOwn(map, key) ? map[key] : undefined;
   if (entry === undefined) return key;
   return read ? read(entry) : String(entry);
@@ -136,7 +140,10 @@ function actionError(result: AdminRefundResult<{ ok: boolean; reason?: string }>
 function Notice({ message, error }: { message: string | null; error: boolean }) {
   if (!message) return null;
   return (
-    <p role={error ? 'alert' : 'status'} className={error ? 'text-sm text-danger' : 'text-sm text-fg'}>
+    <p
+      role={error ? 'alert' : 'status'}
+      className={error ? 'text-sm text-danger' : 'text-sm text-fg'}
+    >
       {message}
     </p>
   );
@@ -168,15 +175,17 @@ function RequestFacts({ row }: { row: RefundQueueRow }) {
         </li>
         <li>{text.files(row.filesDownloaded)}</li>
         {row.method ? (
-          <li>{text.method(pick(commerceLaneText.purchase.methods, row.method, (entry) => entry.label))}</li>
+          <li>
+            {text.method(
+              pick(commerceLaneText.purchase.methods, row.method, (entry) => entry.label),
+            )}
+          </li>
         ) : null}
       </ul>
       {row.reviewReasons.length > 0 ? (
         <ul className="m-0 list-disc pl-5 text-sm text-fg-muted">
           {row.reviewReasons.map((reason) => (
-            <li key={reason}>
-              {pick(text.reviewReasons, reason)}
-            </li>
+            <li key={reason}>{pick(text.reviewReasons, reason)}</li>
           ))}
         </ul>
       ) : null}
@@ -217,7 +226,9 @@ function PendingRequest({
         <TextAreaField
           label={text.noteLabel}
           value={note}
-          onChange={(event) => { setNote(event.target.value); }}
+          onChange={(event) => {
+            setNote(event.target.value);
+          }}
           hint={needsNote ? text.noteRequired : undefined}
         />
         <div className="flex flex-wrap gap-2">
@@ -247,6 +258,7 @@ function ApprovedRequest({
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
   const [divertNote, setDivertNote] = useState('');
+  const [confirming, setConfirming] = useState(false);
   // Solo si Stripe ya falló al menos una vez y no hay un reembolso vivo guardado
   const canDivert = row.status === 'approved' && row.attempts >= 1 && row.stripeRefundId === null;
   const divert = async () => {
@@ -262,6 +274,7 @@ function ApprovedRequest({
     setBusy(true);
     const result = await api.send({ requestId: row.requestId });
     setBusy(false);
+    setConfirming(false);
     if (result.ok) {
       setIsError(false);
       setMessage(text.sendDone[result.status]);
@@ -275,15 +288,36 @@ function ApprovedRequest({
     <li>
       <Card lift={false} className="flex flex-col gap-3 p-4">
         <RequestFacts row={row} />
-        <Button className="self-start" disabled={busy} onClick={() => void send()}>
-          {text.sendRefund}
-        </Button>
+        {confirming ? (
+          <ConfirmPanel
+            title={text.confirmRefundTitle}
+            body={text.confirmRefundBody(money(row.chargedMxn), text.student(row.studentAlias))}
+            confirmLabel={text.confirmRefundYes}
+            busy={busy}
+            onConfirm={() => void send()}
+            onCancel={() => {
+              setConfirming(false);
+            }}
+          />
+        ) : (
+          <Button
+            className="self-start"
+            disabled={busy}
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
+            {text.sendRefund}
+          </Button>
+        )}
         {canDivert ? (
           <div className="flex flex-col gap-2 border-t border-border pt-3">
             <TextAreaField
               label={text.divertNoteLabel}
               value={divertNote}
-              onChange={(event) => { setDivertNote(event.target.value); }}
+              onChange={(event) => {
+                setDivertNote(event.target.value);
+              }}
               hint={text.divertHint}
             />
             <Button
@@ -329,9 +363,15 @@ function TransferRequest({
         <TextField
           label={text.referenceLabel}
           value={reference}
-          onChange={(event) => { setReference(event.target.value); }}
+          onChange={(event) => {
+            setReference(event.target.value);
+          }}
         />
-        <Button className="self-start" disabled={busy || reference.trim().length < 3} onClick={() => void register()}>
+        <Button
+          className="self-start"
+          disabled={busy || reference.trim().length < 3}
+          onClick={() => void register()}
+        >
           {text.registerTransfer}
         </Button>
         <Notice message={message} error={message !== null && message !== text.done} />
@@ -364,13 +404,21 @@ function RejectedRequest({
     <li>
       <Card lift={false} className="flex flex-col gap-3 p-4">
         <RequestFacts row={row} />
-        {row.resolutionNote ? <p className="text-sm text-fg-muted">{text.rejectedNote(row.resolutionNote)}</p> : null}
+        {row.resolutionNote ? (
+          <p className="text-sm text-fg-muted">{text.rejectedNote(row.resolutionNote)}</p>
+        ) : null}
         <TextAreaField
           label={text.reopenNoteLabel}
           value={note}
-          onChange={(event) => { setNote(event.target.value); }}
+          onChange={(event) => {
+            setNote(event.target.value);
+          }}
         />
-        <Button className="self-start" disabled={busy || note.trim().length < 3} onClick={() => void reopen()}>
+        <Button
+          className="self-start"
+          disabled={busy || note.trim().length < 3}
+          onClick={() => void reopen()}
+        >
           {text.reopen}
         </Button>
         <Notice message={message} error={message !== null && message !== text.done} />
@@ -392,10 +440,12 @@ function IncidentRow({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const refund = async () => {
     setBusy(true);
     const result = await api.send({ incidentId: incident.incidentId });
     setBusy(false);
+    setConfirming(false);
     setIsError(!result.ok);
     setMessage(result.ok ? text.sendDone[result.status] : failureText(result.reason));
     if (result.ok) onChanged(text.sendDone[result.status]);
@@ -413,11 +463,11 @@ function IncidentRow({
     <li>
       <Card lift={false} className="flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="font-semibold text-fg">
-            {pick(text.incidentKinds, incident.kind)}
-          </p>
+          <p className="font-semibold text-fg">{pick(text.incidentKinds, incident.kind)}</p>
           {incident.amountCents !== null ? (
-            <span className="text-sm text-fg-muted">{text.amount(money(incident.amountCents / 100))}</span>
+            <span className="text-sm text-fg-muted">
+              {text.amount(money(incident.amountCents / 100))}
+            </span>
           ) : null}
         </div>
         <p className="text-sm text-fg-muted">
@@ -426,10 +476,32 @@ function IncidentRow({
         <TextField
           label={text.dismissNote}
           value={note}
-          onChange={(event) => { setNote(event.target.value); }}
+          onChange={(event) => {
+            setNote(event.target.value);
+          }}
         />
+        {confirming ? (
+          <ConfirmPanel
+            title={text.confirmRefundTitle}
+            body={text.confirmRefundBody(
+              incident.amountCents === null ? null : money(incident.amountCents / 100),
+              text.student(incident.studentAlias),
+            )}
+            confirmLabel={text.confirmRefundYes}
+            busy={busy}
+            onConfirm={() => void refund()}
+            onCancel={() => {
+              setConfirming(false);
+            }}
+          />
+        ) : null}
         <div className="flex flex-wrap gap-2">
-          <Button disabled={busy} onClick={() => void refund()}>
+          <Button
+            disabled={busy || confirming}
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
             {text.refundIncident}
           </Button>
           <Button
@@ -486,7 +558,9 @@ function ExceptionSearch({
         label={text.exceptionEmail}
         type="email"
         value={email}
-        onChange={(event) => { setEmail(event.target.value); }}
+        onChange={(event) => {
+          setEmail(event.target.value);
+        }}
       />
       <Button
         variant="secondary"
@@ -504,7 +578,9 @@ function ExceptionSearch({
           <TextAreaField
             label={text.exceptionNote}
             value={note}
-            onChange={(event) => { setNote(event.target.value); }}
+            onChange={(event) => {
+              setNote(event.target.value);
+            }}
           />
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {orders.map((order) => (
@@ -566,11 +642,7 @@ function Group({
   );
 }
 
-export function CourseRefundsAdminScreen({
-  api = defaultApi,
-}: {
-  api?: CourseRefundsApi;
-}) {
+export function CourseRefundsAdminScreen({ api = defaultApi }: { api?: CourseRefundsApi }) {
   const load = useCallback(async () => {
     const [queue, incidents] = await Promise.all([api.loadQueue(), api.loadIncidents()]);
     return { queue, incidents };
@@ -603,7 +675,8 @@ export function CourseRefundsAdminScreen({
     const incidents = state.value.incidents.value;
     const pending = rows.filter((row) => row.status === 'requested');
     const approved = rows.filter(
-      (row) => (row.status === 'approved' || row.status === 'refunding') && row.payout !== 'transfer',
+      (row) =>
+        (row.status === 'approved' || row.status === 'refunding') && row.payout !== 'transfer',
     );
     // Solo las últimas rechazadas cuya orden sigue pagada, que son las que se pueden reabrir
     const rejected = rows
@@ -612,12 +685,22 @@ export function CourseRefundsAdminScreen({
     const transfers = rows.filter((row) => row.status === 'approved' && row.payout === 'transfer');
     body = (
       <>
-        <Group id="dev-pendientes" title={text.pendingTitle} empty={text.pendingEmpty} count={pending.length}>
+        <Group
+          id="dev-pendientes"
+          title={text.pendingTitle}
+          empty={text.pendingEmpty}
+          count={pending.length}
+        >
           {pending.map((row) => (
             <PendingRequest key={row.requestId} row={row} api={api} onChanged={changed} />
           ))}
         </Group>
-        <Group id="dev-aprobadas" title={text.approvedTitle} empty={text.approvedEmpty} count={approved.length}>
+        <Group
+          id="dev-aprobadas"
+          title={text.approvedTitle}
+          empty={text.approvedEmpty}
+          count={approved.length}
+        >
           {approved.map((row) => (
             <ApprovedRequest key={row.requestId} row={row} api={api} onChanged={changed} />
           ))}
@@ -644,9 +727,19 @@ export function CourseRefundsAdminScreen({
             <RejectedRequest key={row.requestId} row={row} api={api} onChanged={changed} />
           ))}
         </Group>
-        <Group id="dev-incidentes" title={text.incidentsTitle} empty={text.incidentsEmpty} count={incidents.length}>
+        <Group
+          id="dev-incidentes"
+          title={text.incidentsTitle}
+          empty={text.incidentsEmpty}
+          count={incidents.length}
+        >
           {incidents.map((incident) => (
-            <IncidentRow key={incident.incidentId} incident={incident} api={api} onChanged={changed} />
+            <IncidentRow
+              key={incident.incidentId}
+              incident={incident}
+              api={api}
+              onChanged={changed}
+            />
           ))}
         </Group>
         <ExceptionSearch api={api} onChanged={changed} />
@@ -656,18 +749,12 @@ export function CourseRefundsAdminScreen({
 
   return (
     <>
-      <ScreenHeader title={text.title} description={text.description} />
+      <header className="flex flex-col gap-1">
+        <h2 className="text-xl font-bold text-fg">{text.title}</h2>
+        <p className="text-sm text-fg-muted">{text.description}</p>
+      </header>
       <Notice message={notice} error={false} />
       {body}
     </>
-  );
-}
-
-/** La ruta de la pantalla. Solo admin y dueño, igual que el resto del área de administración */
-export function CourseRefundsAdminRoute() {
-  return (
-    <RoleGuard allow={['admin', 'owner']} area="admin">
-      <CourseRefundsAdminScreen />
-    </RoleGuard>
   );
 }

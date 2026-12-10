@@ -22,6 +22,7 @@ describe('rutas del carril de paneles', () => {
     const fromTexts = [
       paths.courseAdminAccess,
       paths.courseAdminOrders,
+      paths.courseAdminRefunds,
       paths.courseAdminProducts,
       paths.courseAdminInstructors,
       paths.courseAdminInvites,
@@ -41,12 +42,16 @@ describe('rutas del carril de paneles', () => {
     ['comisiones', 'CommissionsAdminScreen'],
     ['avisos', 'CourseAlertsAdminScreen'],
     ['resenas', 'ReviewsAdminScreen'],
-  ])('%s carga %s', async (path, name) => {
-    const root = panelsRoutes.find((route) => route.path === paths.courseAdmin);
-    const child = root?.children?.find((candidate) => candidate.path === path);
-    const loaded = await (child?.lazy as () => Promise<{ Component: { name: string } }>)();
-    expect(loaded.Component.name).toBe(name);
-  }, 30_000);
+  ])(
+    '%s carga %s',
+    async (path, name) => {
+      const root = panelsRoutes.find((route) => route.path === paths.courseAdmin);
+      const child = root?.children?.find((candidate) => candidate.path === path);
+      const loaded = await (child?.lazy as () => Promise<{ Component: { name: string } }>)();
+      expect(loaded.Component.name).toBe(name);
+    },
+    30_000,
+  );
 
   it('el marco carga el área del panel', async () => {
     const root = panelsRoutes.find((route) => route.path === paths.courseAdmin);
@@ -70,10 +75,14 @@ describe('rutas del carril de paneles', () => {
     ['alumnos', 'StudentsScreen'],
     ['ventas', 'SalesScreen'],
     ['citas', 'BookingScreen'],
-  ])('instructor %s carga %s', async (path, name) => {
-    const root = panelsRoutes.find((route) => route.path === paths.instructor);
-    const child = root?.children?.find((candidate) => candidate.path === path);
-    const loaded = await (child?.lazy as () => Promise<{ Component: { name: string } }>)();
-    expect(loaded.Component.name).toBe(name);
-  }, 30_000);
+  ])(
+    'instructor %s carga %s',
+    async (path, name) => {
+      const root = panelsRoutes.find((route) => route.path === paths.instructor);
+      const child = root?.children?.find((candidate) => candidate.path === path);
+      const loaded = await (child?.lazy as () => Promise<{ Component: { name: string } }>)();
+      expect(loaded.Component.name).toBe(name);
+    },
+    30_000,
+  );
 });

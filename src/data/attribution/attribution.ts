@@ -186,7 +186,7 @@ export function listPromoters(cloud: Rpc): Promise<AttributionResult<PromoterVie
  * Da de alta a un promotor o cambia sus tasas. Sin tasas, la base usa las de la fila o las que trae por defecto.
  * Solo se mandan si el admin las escribió
  */
-export function setPromoter(
+export async function setPromoter(
   cloud: Rpc,
   input: {
     userId: string;
@@ -194,18 +194,21 @@ export function setPromoter(
     secondPct?: number | null;
     note?: string | null;
   },
-): Promise<AttributionResult<true>> {
-  return call(
-    cloud,
-    'admin_set_promoter',
-    {
+): Promise<AttributionResult<true> | { ok: false; reason: 'invalid' }> {
+  // 22023 es una tasa que la base no acepta. Se distingue de la falta de permiso (42501)
+  try {
+    const reply = await cloud.rpc('admin_set_promoter', {
       p_user: input.userId,
       p_direct_pct: input.directPct ?? null,
       p_second_pct: input.secondPct ?? null,
       p_note: input.note ?? null,
-    },
-    () => true,
-  );
+    });
+    if (!reply.error) return { ok: true, value: true };
+    if (reply.error.code === '22023') return { ok: false, reason: 'invalid' };
+    return { ok: false, reason: failureOf(reply.error) };
+  } catch {
+    return { ok: false, reason: 'network' };
+  }
 }
 
 /** Da de baja a un promotor. Es marcar, no borrar. Devuelve si había uno vigente */

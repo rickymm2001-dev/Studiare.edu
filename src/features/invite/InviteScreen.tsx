@@ -127,6 +127,8 @@ export function InviteScreen({
             </span>
           </div>
         </Card>
+        {/* Para quien es promotor, sus comisiones van antes que las personas registradas */}
+        <MyCommissionsCard {...(loadCommissions ? { load: loadCommissions } : {})} />
         <Card aria-labelledby="invitar-registrados">
           <CardHeader>
             <CardTitle as="h2" id="invitar-registrados">
@@ -138,7 +140,6 @@ export function InviteScreen({
             {count === 0 ? text.registeredNone : text.registered(count)}
           </p>
         </Card>
-        <MyCommissionsCard {...(loadCommissions ? { load: loadCommissions } : {})} />
       </>
     );
   }

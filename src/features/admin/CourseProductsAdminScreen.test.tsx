@@ -3,13 +3,20 @@
 // que el precio sale de lo que teclea el admin. Los montos de estas pruebas son valores de prueba
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { stubViewport } from '@/ui/hooks/stubViewport';
 
 import { CourseProductsAdminScreen } from './CourseProductsAdminScreen';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
 
 vi.setConfig({ testTimeout: 30_000 });
-afterEach(cleanup);
+beforeEach(() => {
+  stubViewport('wide');
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const P1 = '11111111-1111-4111-8111-111111111111';
 const P2 = '22222222-2222-4222-8222-222222222222';
@@ -45,8 +52,20 @@ describe('CourseProductsAdminScreen', () => {
               title: null,
               accessMonths: null,
               prices: [
-                { id: 'a', amountMxn: 2.22, billing: 'month', validFrom: AT, stripePriceId: 'price_x' },
-                { id: 'b', amountMxn: 3.33, billing: 'year', validFrom: AT, stripePriceId: 'price_y' },
+                {
+                  id: 'a',
+                  amountMxn: 2.22,
+                  billing: 'month',
+                  validFrom: AT,
+                  stripePriceId: 'price_x',
+                },
+                {
+                  id: 'b',
+                  amountMxn: 3.33,
+                  billing: 'year',
+                  validFrom: AT,
+                  stripePriceId: 'price_y',
+                },
               ],
             }),
           ]),
@@ -54,13 +73,30 @@ describe('CourseProductsAdminScreen', () => {
     });
     render(<CourseProductsAdminScreen api={api} />);
     const table = await screen.findByRole('table');
-    expect(within(table).getByText('Materia Anatomía')).toBeInTheDocument();
+    expect(within(table).getByText('Anatomía')).toBeInTheDocument();
+    expect(within(table).getAllByText('Materia').length).toBeGreaterThan(0);
     expect(within(table).getAllByText('6 meses').length).toBeGreaterThan(0);
     expect(within(table).getByText('Sin precio')).toBeInTheDocument();
     expect(within(table).getByText('Pro')).toBeInTheDocument();
     expect(within(table).getByText(/2\.22 mensual/)).toBeInTheDocument();
     expect(within(table).getByText(/3\.33 anual/)).toBeInTheDocument();
     expect(within(table).getByText('Sigue a la suscripción')).toBeInTheDocument();
+  });
+
+  it('en el teléfono cada producto es una tarjeta con el tipo aparte y su botón a la vista', async () => {
+    stubViewport('narrow');
+    const api = fakeApi({
+      listProducts: () =>
+        Promise.resolve(ok([PRODUCT({ kind: 'block', title: 'Bloque de prueba A' })])),
+    });
+    render(<CourseProductsAdminScreen api={api} />);
+    const list = await screen.findByRole('list', { name: 'Productos y precios' });
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(within(list).getByText('Bloque de prueba A')).toBeInTheDocument();
+    expect(within(list).queryByText('Bloque Bloque de prueba A')).not.toBeInTheDocument();
+    expect(
+      within(list).getByRole('button', { name: 'Cambiar Bloque de prueba A' }),
+    ).toBeInTheDocument();
   });
 
   it('un precio inválido no se manda ni pide confirmar', async () => {
@@ -87,7 +123,9 @@ describe('CourseProductsAdminScreen', () => {
     expect(dialog).toHaveTextContent('2.50');
     expect(api.setProductPrice).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'Sí, cambiar precio' }));
-    await waitFor(() => { expect(api.setProductPrice).toHaveBeenCalledTimes(1); });
+    await waitFor(() => {
+      expect(api.setProductPrice).toHaveBeenCalledTimes(1);
+    });
     expect(api.setProductPrice).toHaveBeenCalledWith({
       productId: P1,
       amountMxn: 2.5,
@@ -113,18 +151,26 @@ describe('CourseProductsAdminScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Agregar precio' }));
     dialog = await screen.findByRole('alertdialog');
     await user.click(within(dialog).getByRole('button', { name: 'Sí, cambiar precio' }));
-    expect(await within(dialog).findByText('Ya hay un precio que empieza ahora')).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText('Ya hay un precio que empieza ahora'),
+    ).toBeInTheDocument();
   });
 
   it('un plan no ofrece poner precio y dice que se configura después', async () => {
     const api = fakeApi({
       listProducts: () =>
-        Promise.resolve(ok([PRODUCT({ kind: 'plan', plan: 'plus', title: null, accessMonths: null, prices: [] })])),
+        Promise.resolve(
+          ok([
+            PRODUCT({ kind: 'plan', plan: 'plus', title: null, accessMonths: null, prices: [] }),
+          ]),
+        ),
     });
     const user = userEvent.setup();
     render(<CourseProductsAdminScreen api={api} />);
     await user.click(await screen.findByRole('button', { name: 'Cambiar Plus' }));
-    expect(screen.getByText('Los precios de los planes se configuran después.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Los precios de los planes se configuran después.'),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Agregar precio' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Price de Stripe')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Tipo de cobro')).not.toBeInTheDocument();
@@ -146,8 +192,13 @@ describe('CourseProductsAdminScreen', () => {
     await user.type(months, '12');
     await user.click(screen.getByLabelText('Mostrar en la tienda'));
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
-    await waitFor(() => { expect(api.updateProduct).toHaveBeenCalledWith({ productId: P1, accessMonths: 12, visible: true }); },
-    );
+    await waitFor(() => {
+      expect(api.updateProduct).toHaveBeenCalledWith({
+        productId: P1,
+        accessMonths: 12,
+        visible: true,
+      });
+    });
   });
 
   it('muestra la historia de precios con el vigente marcado', async () => {
@@ -156,8 +207,24 @@ describe('CourseProductsAdminScreen', () => {
       listPriceHistory: () =>
         Promise.resolve(
           ok([
-            { id: 'a', amountMxn: 2.5, billing: 'one_time', stripePriceId: null, validFrom: AT, createdBy: null, isCurrent: true },
-            { id: 'b', amountMxn: 1.11, billing: 'one_time', stripePriceId: null, validFrom: '2027-01-01T12:00:00.000Z', createdBy: null, isCurrent: false },
+            {
+              id: 'a',
+              amountMxn: 2.5,
+              billing: 'one_time',
+              stripePriceId: null,
+              validFrom: AT,
+              createdBy: null,
+              isCurrent: true,
+            },
+            {
+              id: 'b',
+              amountMxn: 1.11,
+              billing: 'one_time',
+              stripePriceId: null,
+              validFrom: '2027-01-01T12:00:00.000Z',
+              createdBy: null,
+              isCurrent: false,
+            },
           ]),
         ),
     });
@@ -172,7 +239,17 @@ describe('CourseProductsAdminScreen', () => {
   it('crea el producto de una materia con sus meses de acceso', async () => {
     const api = fakeApi({
       listSubjects: () =>
-        Promise.resolve(ok([{ id: S1, title: 'Anatomía', status: 'published', instructorId: null, instructorAlias: null }])),
+        Promise.resolve(
+          ok([
+            {
+              id: S1,
+              title: 'Anatomía',
+              status: 'published',
+              instructorId: null,
+              instructorAlias: null,
+            },
+          ]),
+        ),
     });
     const user = userEvent.setup();
     render(<CourseProductsAdminScreen api={api} />);
@@ -182,8 +259,13 @@ describe('CourseProductsAdminScreen', () => {
     expect(await screen.findByText('Escribe un número de 1 a 36.')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Meses de acceso'), '6');
     await user.click(screen.getByRole('button', { name: 'Crear producto' }));
-    await waitFor(() => { expect(api.createProduct).toHaveBeenCalledWith({ kind: 'subject', targetId: S1, accessMonths: 6 }); },
-    );
+    await waitFor(() => {
+      expect(api.createProduct).toHaveBeenCalledWith({
+        kind: 'subject',
+        targetId: S1,
+        accessMonths: 6,
+      });
+    });
     expect(await screen.findByText(/El producto quedó creado/)).toBeInTheDocument();
   });
 

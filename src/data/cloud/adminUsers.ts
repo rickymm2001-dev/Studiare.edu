@@ -77,7 +77,8 @@ export async function listCloudUsers(
 }
 
 export type SetRoleResult =
-  { ok: true } | { ok: false; reason: RoleChangeDenied | 'no_session' | 'network' | 'unknown' };
+  | { ok: true }
+  | { ok: false; reason: RoleChangeDenied | 'no_session' | 'network' | 'has_subjects' | 'unknown' };
 
 /** Los textos con los que set_user_role rechaza un cambio, de más específico a menos */
 const DENIALS: readonly [RegExp, RoleChangeDenied][] = [
@@ -101,6 +102,10 @@ export async function setCloudUserRole(
       return { ok: false, reason: match ? match[1] : 'not_admin' };
     }
     if (reply.error.code === '28000') return { ok: false, reason: 'no_session' };
+    // Un instructor que todavía es dueño de materias no pierde el rol hasta que se reasignan
+    if (reply.error.code === '22023' && /materia/i.test(reply.error.message)) {
+      return { ok: false, reason: 'has_subjects' };
+    }
     return { ok: false, reason: reply.error.code ? 'unknown' : 'network' };
   } catch {
     return { ok: false, reason: 'network' };

@@ -61,7 +61,11 @@ const incident: MoneyIncident = {
 };
 const okAction = () => Promise.resolve({ ok: true as const, value: { ok: true } });
 
-const api = (rows: RefundQueueRow[], incidents: MoneyIncident[] = [], patch: Partial<CourseRefundsApi> = {}): CourseRefundsApi => ({
+const api = (
+  rows: RefundQueueRow[],
+  incidents: MoneyIncident[] = [],
+  patch: Partial<CourseRefundsApi> = {},
+): CourseRefundsApi => ({
   loadQueue: () => Promise.resolve({ ok: true, value: rows }),
   loadIncidents: () => Promise.resolve({ ok: true, value: incidents }),
   resolve: vi.fn(okAction),
@@ -77,7 +81,11 @@ const api = (rows: RefundQueueRow[], incidents: MoneyIncident[] = [], patch: Par
 
 describe('Admin, devoluciones de cursos', () => {
   it('muestra lo visto, las descargas y los días de cada solicitud', async () => {
-    show(api([request({ manualReview: true, reviewReasons: ['files_downloaded'], filesDownloaded: 2 })]));
+    show(
+      api([
+        request({ manualReview: true, reviewReasons: ['files_downloaded'], filesDownloaded: 2 }),
+      ]),
+    );
     expect(await screen.findByText('Mediastino')).toBeInTheDocument();
     expect(screen.getByText(text.watched(4))).toBeInTheDocument();
     expect(screen.getByText(text.files(2))).toBeInTheDocument();
@@ -113,6 +121,11 @@ describe('Admin, devoluciones de cursos', () => {
     const fake = api([request({ status: 'approved', payout: 'stripe' })]);
     show(fake);
     fireEvent.click(await screen.findByRole('button', { name: text.sendRefund }));
+    expect(fake.send).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      /Se devolverán .* a .*No se puede deshacer\./,
+    );
+    fireEvent.click(screen.getByRole('button', { name: text.confirmRefundYes }));
     expect(await screen.findByText(text.sendDone.submitted)).toBeInTheDocument();
     expect(fake.send).toHaveBeenCalledWith({ requestId: U });
   });
@@ -130,12 +143,18 @@ describe('Admin, devoluciones de cursos', () => {
   });
 
   it('resalta una solicitud atorada en refunding', async () => {
-    show(api([request({ status: 'refunding', payout: 'stripe', stripeRefundId: 're_1', stale: true })]));
+    show(
+      api([
+        request({ status: 'refunding', payout: 'stripe', stripeRefundId: 're_1', stale: true }),
+      ]),
+    );
     expect(await screen.findByText(text.badgeStale)).toBeInTheDocument();
   });
 
   it('pasa a transferencia a mano solo tras un intento fallido, sin reembolso vivo y con nota', async () => {
-    const live = api([request({ status: 'approved', payout: 'stripe', attempts: 1, stripeRefundId: 're_1' })]);
+    const live = api([
+      request({ status: 'approved', payout: 'stripe', attempts: 1, stripeRefundId: 're_1' }),
+    ]);
     const { unmount } = show(live);
     await screen.findByRole('button', { name: text.sendRefund });
     expect(screen.queryByRole('button', { name: text.divert })).not.toBeInTheDocument();
@@ -149,7 +168,9 @@ describe('Admin, devoluciones de cursos', () => {
     show(fake);
     const divert = await screen.findByRole('button', { name: text.divert });
     expect(divert).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(text.divertNoteLabel), { target: { value: 'Stripe falla siempre' } });
+    fireEvent.change(screen.getByLabelText(text.divertNoteLabel), {
+      target: { value: 'Stripe falla siempre' },
+    });
     fireEvent.click(divert);
     await waitFor(() => {
       expect(fake.divert).toHaveBeenCalledWith(U, 'Stripe falla siempre');
@@ -161,7 +182,9 @@ describe('Admin, devoluciones de cursos', () => {
     show(fake);
     const reopen = await screen.findByRole('button', { name: text.reopen });
     expect(reopen).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(text.reopenNoteLabel), { target: { value: 'Mandó más datos' } });
+    fireEvent.change(screen.getByLabelText(text.reopenNoteLabel), {
+      target: { value: 'Mandó más datos' },
+    });
     fireEvent.click(reopen);
     await waitFor(() => {
       expect(fake.reopen).toHaveBeenCalledWith(U, 'Mandó más datos');
@@ -175,10 +198,14 @@ describe('Admin, devoluciones de cursos', () => {
     const dismiss = screen.getByRole('button', { name: text.dismiss });
     expect(dismiss).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: text.refundIncident }));
+    expect(fake.send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: text.confirmRefundYes }));
     await waitFor(() => {
       expect(fake.send).toHaveBeenCalledWith({ incidentId: 7 });
     });
-    fireEvent.change(await screen.findByLabelText(text.dismissNote), { target: { value: 'Ya se devolvió en Stripe' } });
+    fireEvent.change(await screen.findByLabelText(text.dismissNote), {
+      target: { value: 'Ya se devolvió en Stripe' },
+    });
     fireEvent.click(await screen.findByRole('button', { name: text.dismiss }));
     await waitFor(() => {
       expect(fake.dismiss).toHaveBeenCalledWith(7, 'Ya se devolvió en Stripe');
@@ -190,15 +217,28 @@ describe('Admin, devoluciones de cursos', () => {
       find: () =>
         Promise.resolve({
           ok: true as const,
-          value: [{ orderId: U, title: 'Mediastino', chargedMxn: 120, paidAt: '2027-01-01T12:00:00Z', orderStatus: 'paid', hasRequest: false }],
+          value: [
+            {
+              orderId: U,
+              title: 'Mediastino',
+              chargedMxn: 120,
+              paidAt: '2027-01-01T12:00:00Z',
+              orderStatus: 'paid',
+              hasRequest: false,
+            },
+          ],
         }),
     });
     show(fake);
-    fireEvent.change(await screen.findByLabelText(text.exceptionEmail), { target: { value: 'ana@x.mx' } });
+    fireEvent.change(await screen.findByLabelText(text.exceptionEmail), {
+      target: { value: 'ana@x.mx' },
+    });
     fireEvent.click(screen.getByRole('button', { name: text.exceptionSearch }));
     const open = await screen.findByRole('button', { name: text.exceptionOpen });
     expect(open).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(text.exceptionNote), { target: { value: 'Cobro doble' } });
+    fireEvent.change(screen.getByLabelText(text.exceptionNote), {
+      target: { value: 'Cobro doble' },
+    });
     fireEvent.click(open);
     await waitFor(() => {
       expect(fake.openException).toHaveBeenCalledWith(U, 'Cobro doble');
@@ -206,7 +246,9 @@ describe('Admin, devoluciones de cursos', () => {
   });
 
   it('un fallo o un permiso negado se dice y deja reintentar', async () => {
-    const denied = api([], [], { loadQueue: () => Promise.resolve({ ok: false, reason: 'forbidden' }) });
+    const denied = api([], [], {
+      loadQueue: () => Promise.resolve({ ok: false, reason: 'forbidden' }),
+    });
     show(denied);
     expect(await screen.findByText(text.forbidden)).toBeInTheDocument();
   });

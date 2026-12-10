@@ -156,6 +156,13 @@ const adminGroup: NavGroup = {
       icon: GraduationCap,
       flag: 'courseArea',
     },
+    // El admin llega a editar el contenido de las materias por el panel del instructor
+    {
+      path: panelsLaneText.paths.instructorSubjects,
+      label: panelsLaneText.courseAdmin.contentNav,
+      icon: BookOpenCheck,
+      flag: 'courseArea',
+    },
     { path: screenPath('aiCosts'), label: t.navItems.costs, icon: Coins },
     // Auditoría de la IA (B12), la compuerta 1 de los motores de IA
     {

@@ -11,6 +11,7 @@ const { paths } = panelsLaneText;
 export const COURSE_ADMIN_CHILDREN = [
   'accesos',
   'compras',
+  'devoluciones',
   'productos',
   'instructores',
   'invitaciones',
@@ -46,6 +47,14 @@ const courseAdminRoutes: RouteObject[] = [
         lazy: async () => ({
           Component: (await import('@/features/admin/CourseOrdersAdminScreen'))
             .CourseOrdersAdminScreen,
+        }),
+      },
+      // B2. Devoluciones de cursos, ahora dentro de las pestañas. El marco ya pide admin o dueño
+      {
+        path: 'devoluciones',
+        lazy: async () => ({
+          Component: (await import('@/features/admin/CourseRefundsAdminScreen'))
+            .CourseRefundsAdminScreen,
         }),
       },
       {

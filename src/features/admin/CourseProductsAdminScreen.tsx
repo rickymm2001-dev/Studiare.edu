@@ -10,9 +10,16 @@ import { formatMxn, parseMoneyInput } from '@/data/admin/courses/money';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { CheckboxField, SelectField, TextField } from '@/ui/components/field';
+import { ResultTable } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice, Panel } from './CourseAdminShared';
-import { failureOf, failureText, text, useActionNote, useCourseAdminLoad } from './courseAdminState';
+import {
+  failureOf,
+  failureText,
+  text,
+  useActionNote,
+  useCourseAdminLoad,
+} from './courseAdminState';
 import { showDay } from './courseAdminDates';
 import { CourseTargetPicker, type TargetKind } from './CourseTargetPicker';
 
@@ -20,8 +27,17 @@ const copy = text.products;
 
 function nameOf(product: AdminProduct): string {
   if (product.kind === 'plan') return copy.plans[product.plan ?? ''] ?? product.plan ?? '';
-  const base = `${copy.kinds[product.kind]} ${product.title ?? ''}`.trim();
+  // El tipo (Clase, Bloque, Materia) va aparte como insignia, no pegado al título
+  const base = product.title ?? copy.kinds[product.kind];
   return product.contextTitle ? `${base} (${product.contextTitle})` : base;
+}
+
+// Para el lector de pantalla y los títulos de panel, donde no hay insignia. No repite el tipo si el título ya lo trae
+function fullNameOf(product: AdminProduct): string {
+  const name = nameOf(product);
+  if (product.kind === 'plan') return name;
+  const kind = copy.kinds[product.kind];
+  return name.toLowerCase().startsWith(kind.toLowerCase()) ? name : `${kind} ${name}`;
 }
 
 function priceTexts(product: AdminProduct): string[] {
@@ -55,54 +71,71 @@ export function CourseProductsAdminScreen({ api = courseAdminApi }: { api?: Cour
           <p className="text-sm text-fg-muted">{copy.empty}</p>
         ) : null}
         {products.state.status === 'ready' && products.state.value.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <caption className="sr-only">{copy.title}</caption>
-              <thead>
-                <tr className="text-left text-fg-muted">
-                  <th scope="col" className="py-2 pr-3">{copy.colProduct}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colPrice}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colMonths}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colVisible}</th>
-                  <th scope="col" className="py-2">{copy.colActions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.state.value.map((product) => (
-                  <tr key={product.productId} className="border-t border-line align-top">
-                    <td className="py-2 pr-3 font-semibold">{nameOf(product)}</td>
-                    <td className="py-2 pr-3">
-                      {product.prices.length === 0 ? (
-                        <span className="text-fg-muted">{copy.noPrice}</span>
-                      ) : (
-                        priceTexts(product).map((line) => <span key={line} className="block">{line}</span>)
-                      )}
-                    </td>
-                    <td className="py-2 pr-3">
-                      {product.accessMonths ? copy.months(product.accessMonths) : copy.planAccess}
-                    </td>
-                    <td className="py-2 pr-3">
-                      <Badge variant={product.visible ? 'success' : 'neutral'}>
-                        {product.visible ? copy.visible : copy.hidden}
-                      </Badge>
-                    </td>
-                    <td className="py-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        aria-label={copy.manageFor(nameOf(product))}
-                        aria-expanded={managing === product.productId}
-                        onClick={() => { setManaging(managing === product.productId ? null : product.productId); }
-                        }
-                      >
-                        {managing === product.productId ? copy.closeManage : copy.manage}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ResultTable
+            caption={copy.title}
+            rows={products.state.value}
+            rowKey={(product) => product.productId}
+            columns={[
+              {
+                id: 'product',
+                header: copy.colProduct,
+                title: true,
+                cell: (product) => (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span>{nameOf(product)}</span>
+                    {product.kind === 'plan' ? null : <Badge>{copy.kinds[product.kind]}</Badge>}
+                  </span>
+                ),
+              },
+              {
+                id: 'price',
+                header: copy.colPrice,
+                cell: (product) =>
+                  product.prices.length === 0 ? (
+                    <span className="text-fg-muted">{copy.noPrice}</span>
+                  ) : (
+                    priceTexts(product).map((line) => (
+                      <span key={line} className="block">
+                        {line}
+                      </span>
+                    ))
+                  ),
+              },
+              {
+                id: 'months',
+                header: copy.colMonths,
+                cell: (product) =>
+                  product.accessMonths ? copy.months(product.accessMonths) : copy.planAccess,
+              },
+              {
+                id: 'visible',
+                header: copy.colVisible,
+                cell: (product) => (
+                  <Badge variant={product.visible ? 'success' : 'neutral'}>
+                    {product.visible ? copy.visible : copy.hidden}
+                  </Badge>
+                ),
+              },
+              {
+                id: 'actions',
+                header: copy.colActions,
+                actions: true,
+                cell: (product) => (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-label={copy.manageFor(fullNameOf(product))}
+                    aria-expanded={managing === product.productId}
+                    onClick={() => {
+                      setManaging(managing === product.productId ? null : product.productId);
+                    }}
+                  >
+                    {managing === product.productId ? copy.closeManage : copy.manage}
+                  </Button>
+                ),
+              },
+            ]}
+          />
         ) : null}
       </Panel>
       {products.state.status === 'ready' && managing
@@ -176,14 +209,22 @@ function CreateProduct({
             setTargetId(null);
           }}
         />
-        <CourseTargetPicker key={kind} api={api} kind={kind} onChange={setTargetId} error={errors.target ?? null} />
+        <CourseTargetPicker
+          key={kind}
+          api={api}
+          kind={kind}
+          onChange={setTargetId}
+          error={errors.target ?? null}
+        />
         <TextField
           label={copy.monthsLabel}
           hint={copy.monthsHint}
           inputMode="numeric"
           value={months}
           error={errors.months ?? null}
-          onChange={(event) => { setMonths(event.target.value); }}
+          onChange={(event) => {
+            setMonths(event.target.value);
+          }}
         />
         <div>
           <Button type="submit" disabled={busy}>
@@ -207,7 +248,10 @@ function ProductManager({
   onChanged: () => void;
 }) {
   const isPlan = product.kind === 'plan';
-  const history = useCourseAdminLoad(() => api.listPriceHistory(product.productId), product.productId);
+  const history = useCourseAdminLoad(
+    () => api.listPriceHistory(product.productId),
+    product.productId,
+  );
   // Ajustes
   const [months, setMonths] = useState(product.accessMonths ? String(product.accessMonths) : '');
   const [visible, setVisible] = useState(product.visible);
@@ -272,7 +316,7 @@ function ProductManager({
   const current = product.prices.find((price) => price.billing === 'one_time');
 
   return (
-    <Panel title={nameOf(product)}>
+    <Panel title={fullNameOf(product)}>
       <form onSubmit={(event) => void saveSettings(event)} className="flex flex-col gap-3">
         <h3 className="text-base font-bold">{copy.settingsTitle}</h3>
         {isPlan ? null : (
@@ -282,14 +326,18 @@ function ProductManager({
             inputMode="numeric"
             value={months}
             error={monthsError}
-            onChange={(event) => { setMonths(event.target.value); }}
+            onChange={(event) => {
+              setMonths(event.target.value);
+            }}
           />
         )}
         <CheckboxField
           label={copy.visibleLabel}
           hint={copy.visibleHint}
           checked={visible}
-          onChange={(event) => { setVisible(event.target.checked); }}
+          onChange={(event) => {
+            setVisible(event.target.checked);
+          }}
         />
         <div>
           <Button type="submit" variant="secondary" disabled={savingSettings}>
@@ -327,7 +375,7 @@ function ProductManager({
         <ConfirmPanel
           title={copy.priceConfirmTitle}
           body={copy.priceConfirmBody(
-            nameOf(product),
+            fullNameOf(product),
             formatMxn(pending),
             current ? formatMxn(current.amountMxn) : null,
           )}
@@ -336,7 +384,9 @@ function ProductManager({
           busy={busy}
           error={confirmError}
           onConfirm={() => void confirmPrice()}
-          onCancel={() => { setPending(null); }}
+          onCancel={() => {
+            setPending(null);
+          }}
         />
       ) : null}
       <section aria-label={copy.historyTitle} className="flex flex-col gap-2">

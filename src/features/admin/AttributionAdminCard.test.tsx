@@ -200,8 +200,20 @@ describe('AttributionAdminCard', () => {
     );
     render(<AttributionAdminCard />);
     fireEvent.click(await screen.findByRole('button', { name: text.revokeLabel('Promotora') }));
+    // Pide confirmar y un motivo antes de llamar
+    expect(rpc).not.toHaveBeenCalledWith('admin_revoke_promoter', expect.anything());
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(text.revokeBody('Promotora'));
+    fireEvent.click(screen.getByRole('button', { name: text.revokeConfirm }));
+    expect(await screen.findByText(text.revokeReasonNeeded)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(text.revokeReasonLabel), {
+      target: { value: 'Ya no promueve' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: text.revokeConfirm }));
     await waitFor(() => {
-      expect(rpc).toHaveBeenCalledWith('admin_revoke_promoter', { p_user: USER, p_note: null });
+      expect(rpc).toHaveBeenCalledWith('admin_revoke_promoter', {
+        p_user: USER,
+        p_note: 'Ya no promueve',
+      });
     });
     expect(screen.queryByRole('button', { name: text.revokeLabel('Baja') })).toBeNull();
   });

@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { usePreferences } from '@/app/preferences';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
 import type { InstructorApi } from '@/data/instructor/api';
 import { BookingScreen } from './BookingScreen';
@@ -37,8 +38,22 @@ const TREE = {
       description: '',
       status: 'draft',
       lessons: [
-        { id: L1, title: 'Corazón', status: 'draft', durationSeconds: 600, assetCount: 1, quizCount: 0 },
-        { id: L2, title: 'Pulmón', status: 'published', durationSeconds: null, assetCount: 0, quizCount: 1 },
+        {
+          id: L1,
+          title: 'Corazón',
+          status: 'draft',
+          durationSeconds: 600,
+          assetCount: 1,
+          quizCount: 0,
+        },
+        {
+          id: L2,
+          title: 'Pulmón',
+          status: 'published',
+          durationSeconds: null,
+          assetCount: 0,
+          quizCount: 1,
+        },
       ],
     },
   ],
@@ -59,7 +74,17 @@ describe('SubjectsScreen', () => {
     const api = fakeApi({
       listSubjects: () =>
         Promise.resolve(
-          ok([{ id: S1, slug: 'anatomia', title: 'Anatomía', description: '', status: 'draft', blockCount: 1, lessonCount: 2 }]),
+          ok([
+            {
+              id: S1,
+              slug: 'anatomia',
+              title: 'Anatomía',
+              description: '',
+              status: 'draft',
+              blockCount: 1,
+              lessonCount: 2,
+            },
+          ]),
         ),
     });
     const user = userEvent.setup();
@@ -71,12 +96,33 @@ describe('SubjectsScreen', () => {
     expect(await screen.findByText('1 bloque y 2 clases')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Título'), 'Fisiología');
     await user.click(screen.getByRole('button', { name: 'Crear materia' }));
-    await waitFor(() => { expect(api.createSubject).toHaveBeenCalledWith('Fisiología', ''); });
+    await waitFor(() => {
+      expect(api.createSubject).toHaveBeenCalledWith('Fisiología', '');
+    });
     expect(await screen.findByText('La materia quedó creada.')).toBeInTheDocument();
   });
 
+  it('a un admin no se le ofrece crear y se le dice quién crea las materias', async () => {
+    usePreferences.setState({ role: 'admin' });
+    const api = fakeApi();
+    render(
+      <MemoryRouter>
+        <SubjectsScreen api={api} />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByText(
+        'Las materias las crea un instructor. Dale el rol en Cursos › Instructores.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Crear materia' })).not.toBeInTheDocument();
+    usePreferences.setState({ role: 'student' });
+  });
+
   it('si el servidor no deja crear, dice por qué', async () => {
-    const api = fakeApi({ createSubject: () => Promise.resolve(fail('invalid', 'not_instructor')) });
+    const api = fakeApi({
+      createSubject: () => Promise.resolve(fail('invalid', 'not_instructor')),
+    });
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -85,13 +131,19 @@ describe('SubjectsScreen', () => {
     );
     await user.type(await screen.findByLabelText('Título'), 'X');
     await user.click(screen.getByRole('button', { name: 'Crear materia' }));
-    expect(await screen.findByText('Pídele al admin que cree la materia y te la asigne.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Pídele al admin que cree la materia y te la asigne.'),
+    ).toBeInTheDocument();
   });
 });
 
 describe('SubjectEditorScreen', () => {
   const open = (api: InstructorApi) =>
-    inRoutes(<SubjectEditorScreen api={api} />, '/instructor/materias/:subjectId', `/instructor/materias/${S1}`);
+    inRoutes(
+      <SubjectEditorScreen api={api} />,
+      '/instructor/materias/:subjectId',
+      `/instructor/materias/${S1}`,
+    );
 
   it('una materia ajena o inexistente sale como no encontrada', async () => {
     const api = fakeApi({ getSubject: () => Promise.resolve(fail('not_found', 'not_found')) });
@@ -105,7 +157,9 @@ describe('SubjectEditorScreen', () => {
     open(api);
     expect(await screen.findByText('Bloque Tórax')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Publicar Corazón' }));
-    await waitFor(() => { expect(api.setStatus).toHaveBeenCalledWith('lesson', L1, 'published'); });
+    await waitFor(() => {
+      expect(api.setStatus).toHaveBeenCalledWith('lesson', L1, 'published');
+    });
     expect(await screen.findByText('Quedó publicado.')).toBeInTheDocument();
   });
 
@@ -126,8 +180,12 @@ describe('SubjectEditorScreen', () => {
     open(api);
     await user.click(await screen.findByRole('button', { name: 'Borrar Corazón' }));
     expect(api.deleteItem).not.toHaveBeenCalled();
-    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sí, borrar' }));
-    await waitFor(() => { expect(api.deleteItem).toHaveBeenCalledWith('lesson', L1); });
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sí, borrar' }),
+    );
+    await waitFor(() => {
+      expect(api.deleteItem).toHaveBeenCalledWith('lesson', L1);
+    });
   });
 
   it('lo publicado no ofrece borrar y sí esconder', async () => {
@@ -142,7 +200,9 @@ describe('SubjectEditorScreen', () => {
     const user = userEvent.setup();
     open(api);
     await user.click(await screen.findByRole('button', { name: 'Bajar Corazón' }));
-    await waitFor(() => { expect(api.reorder).toHaveBeenCalledWith('lesson', B1, [L2, L1]); });
+    await waitFor(() => {
+      expect(api.reorder).toHaveBeenCalledWith('lesson', B1, [L2, L1]);
+    });
   });
 
   it('agrega un bloque', async () => {
@@ -151,7 +211,9 @@ describe('SubjectEditorScreen', () => {
     open(api);
     await user.type(await screen.findByLabelText('Agregar un bloque'), 'Abdomen');
     await user.click(screen.getByRole('button', { name: 'Agregar bloque' }));
-    await waitFor(() => { expect(api.createBlock).toHaveBeenCalledWith(S1, 'Abdomen', ''); });
+    await waitFor(() => {
+      expect(api.createBlock).toHaveBeenCalledWith(S1, 'Abdomen', '');
+    });
   });
 });
 
@@ -165,7 +227,9 @@ describe('LessonEditorScreen', () => {
     durationSeconds: 600,
     status: 'draft',
     isFreeSample: false,
-    assets: [{ id: A1, kind: 'pdf', part: 1, title: 'Apuntes', durationSeconds: null, source: 'storage' }],
+    assets: [
+      { id: A1, kind: 'pdf', part: 1, title: 'Apuntes', durationSeconds: null, source: 'storage' },
+    ],
   };
   const open = (api: InstructorApi) =>
     inRoutes(
@@ -182,7 +246,9 @@ describe('LessonEditorScreen', () => {
     await user.clear(minutes);
     await user.type(minutes, '12');
     await user.click(screen.getByRole('button', { name: 'Guardar' }));
-    await waitFor(() => { expect(api.updateLesson).toHaveBeenCalledWith(L1, 'Corazón', '', 720); });
+    await waitFor(() => {
+      expect(api.updateLesson).toHaveBeenCalledWith(L1, 'Corazón', '', 720);
+    });
   });
 
   it('rechaza una duración que no es número', async () => {
@@ -217,15 +283,23 @@ describe('LessonEditorScreen', () => {
     open(api);
     await user.click(await screen.findByRole('button', { name: 'Quitar el archivo Apuntes' }));
     expect(api.removeLessonFile).not.toHaveBeenCalled();
-    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sí, quitar archivo' }));
-    await waitFor(() => { expect(api.removeLessonFile).toHaveBeenCalledWith(A1); });
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sí, quitar archivo' }),
+    );
+    await waitFor(() => {
+      expect(api.removeLessonFile).toHaveBeenCalledWith(A1);
+    });
   });
 
   it('crea una pregunta de una correcta en un cuestionario de la clase', async () => {
     const api = fakeApi({
       getLesson: () => Promise.resolve(ok(LESSON)),
       listQuizzes: () =>
-        Promise.resolve(ok([{ id: Q1, title: 'Repaso', status: 'draft', timeLimitSeconds: null, questionCount: 0 }])),
+        Promise.resolve(
+          ok([
+            { id: Q1, title: 'Repaso', status: 'draft', timeLimitSeconds: null, questionCount: 0 },
+          ]),
+        ),
       getQuiz: () =>
         Promise.resolve(
           ok({
@@ -251,7 +325,9 @@ describe('LessonEditorScreen', () => {
     expect(await screen.findByText('Marca al menos una respuesta correcta.')).toBeInTheDocument();
     await user.click(screen.getByLabelText('La opción 1 es correcta'));
     await user.click(screen.getByRole('button', { name: 'Guardar pregunta' }));
-    await waitFor(() => { expect(api.saveQuestion).toHaveBeenCalled(); });
+    await waitFor(() => {
+      expect(api.saveQuestion).toHaveBeenCalled();
+    });
     const [quizId, input] = api.saveQuestion.mock.calls[0] as [string, Record<string, unknown>];
     expect(quizId).toBe(Q1);
     expect(input).toMatchObject({
@@ -269,7 +345,18 @@ describe('StudentsScreen, SalesScreen y BookingScreen', () => {
   it('alumnos muestra alias y avance, nunca correo', async () => {
     const api = fakeApi({
       listStudents: () =>
-        Promise.resolve(ok([{ alias: 'Luna', subjectId: S1, subjectTitle: 'Anatomía', accessUntil: AT, lessonsDone: 2, lessonsTotal: 5 }])),
+        Promise.resolve(
+          ok([
+            {
+              alias: 'Luna',
+              subjectId: S1,
+              subjectTitle: 'Anatomía',
+              accessUntil: AT,
+              lessonsDone: 2,
+              lessonsTotal: 5,
+            },
+          ]),
+        ),
     });
     render(<StudentsScreen api={api} />);
     expect(await screen.findByText('Luna')).toBeInTheDocument();
@@ -280,7 +367,17 @@ describe('StudentsScreen, SalesScreen y BookingScreen', () => {
     const api = fakeApi({
       salesByMonth: () => Promise.resolve(ok([{ month: '2027-03', orders: 3, totalMxn: 1500 }])),
       listSales: () =>
-        Promise.resolve(ok([{ paidAt: AT, kind: 'subject', title: 'Anatomía', subjectTitle: 'Anatomía', amountMxn: 500 }])),
+        Promise.resolve(
+          ok([
+            {
+              paidAt: AT,
+              kind: 'subject',
+              title: 'Anatomía',
+              subjectTitle: 'Anatomía',
+              amountMxn: 500,
+            },
+          ]),
+        ),
     });
     render(<SalesScreen api={api} />);
     expect(await screen.findByText('2027-03')).toBeInTheDocument();

@@ -306,7 +306,7 @@ test.describe('capturas del panel de administración', () => {
     });
   }
   capture(26, 'admin-devoluciones', 'Devoluciones del panel', async ({ page }, snap) => {
-    await page.goto('/admin/devoluciones');
+    await page.goto('/admin/cursos/devoluciones');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.waitForLoadState('networkidle');
     await snap();
