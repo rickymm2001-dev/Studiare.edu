@@ -184,6 +184,9 @@ select pg_temp.expect((select count(*) = 1 and bool_and(octet_length(key) >= 32)
 -- Repetir la migración no regenera la llave
 select encode(key, 'hex') as k0 from public.attribution_secret \gset
 \ir ../migrations/20261218000001_attribution.sql
+-- Repetir la migración vuelve a dejar las funciones del admin como las definió la de atribución. El endurecimiento de
+-- permisos (20261229000001) las redefine, así que se vuelve a correr para que las pruebas siguientes las vean como llegan
+\ir ../migrations/20261229000001_permissions_hardening.sql
 select pg_temp.expect((select count(*) = 1 and encode(min(key), 'hex') = :'k0' from public.attribution_secret),
   'E1. Repetir la migración regeneró la llave');
 

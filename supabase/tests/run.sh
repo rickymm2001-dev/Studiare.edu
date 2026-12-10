@@ -103,6 +103,10 @@ psql_run -f "$here/reviews_booking_test.sql"
 # B3. Suscripciones Plus, Pro y Premium. Dar y renovar acceso sin duplicar, terminar, avisos fuera de orden, el cobro del plan y
 # los permisos. Usa usuarios y catálogo propios (prefijo b3) y se deshace entera
 psql_run -f "$here/course_subscriptions_test.sql"
+# Auditoría de permisos del 2026-12-10. La lectura directa de access_grants solo del admin, el alta y la baja de promotores por
+# la compuerta del admin y sin darse de alta a uno mismo, el pago de comisiones que no va a la propia cuenta y el filtro de
+# instructor en la lista de usuarios. Usa usuarios y catálogo propios (prefijo f9) y se deshace entera
+psql_run -f "$here/permissions_hardening_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

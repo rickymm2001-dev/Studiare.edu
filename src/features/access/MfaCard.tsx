@@ -1,5 +1,5 @@
-// Segundo factor del equipo (B9 del plan del cambio, respuesta 30). Tapa la app de un médico, un admin
-// o el dueño hasta que da su código, cuando la bandera requireMfa lo pide. La primera vez da de alta el
+// Segundo factor del equipo (B9 del plan del cambio, respuesta 30). Tapa la app de un médico, un instructor,
+// un admin o el dueño hasta que da su código, cuando la bandera requireMfa lo pide. La primera vez da de alta el
 // factor con el QR o la clave en una app de autenticación. Las siguientes solo pide el código. Con el
 // código correcto la sesión queda en aal2 y el servidor le devuelve su rol en los permisos por fila.
 import { LogOut } from 'lucide-react';

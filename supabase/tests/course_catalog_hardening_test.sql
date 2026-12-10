@@ -801,7 +801,7 @@ select pg_temp.expect(
   not has_function_privilege('authenticated', 'public.access_grant_subject(text, uuid, uuid, uuid)', 'execute')
   and not has_function_privilege('anon', 'public.access_grant_subject(text, uuid, uuid, uuid)', 'execute')
   and not has_function_privilege('service_role', 'public.access_grant_subject(text, uuid, uuid, uuid)', 'execute')
-  and has_function_privilege('authenticated', 'public.can_manage_grant(text, uuid, uuid, uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.can_manage_grant(text, uuid, uuid, uuid)', 'execute')
   and not has_function_privilege('anon', 'public.can_manage_grant(text, uuid, uuid, uuid)', 'execute'),
   'H6. Los permisos de access_grant_subject y can_manage_grant no son los del contrato');
 begin;
@@ -815,14 +815,14 @@ select pg_temp.expect(
   pg_temp.st($q$select public.access_grant_subject('subject', null, null, pg_temp.h('SB'))$q$) = '42501',
   'H6. La sesión ejecutó access_grant_subject');
 select pg_temp.expect(
-  (select count(*) from public.access_grants where user_id in (pg_temp.h('s1'), pg_temp.h('s2'))) = 1
-  and (select count(*) from public.access_grants where user_id = pg_temp.h('s1')) = 1,
-  'H6. El instructor dueño no ve solo los accesos de su materia');
+  (select count(*) from public.access_grants where user_id in (pg_temp.h('s1'), pg_temp.h('s2'))) = 0
+  and (select count(*) from public.access_grants) = 0,
+  'H6. El instructor dueño leyó accesos por la tabla');
 select pg_temp.as_h('i2');
 select pg_temp.expect(
-  (select count(*) from public.access_grants where user_id in (pg_temp.h('s1'), pg_temp.h('s2'))) = 1
-  and (select count(*) from public.access_grants where user_id = pg_temp.h('s2')) = 1,
-  'H6. El instructor ajeno no ve solo los accesos de su materia');
+  (select count(*) from public.access_grants where user_id in (pg_temp.h('s1'), pg_temp.h('s2'))) = 0
+  and (select count(*) from public.access_grants) = 0,
+  'H6. El instructor ajeno leyó accesos por la tabla');
 select pg_temp.as_h('s1');
 select pg_temp.expect((select count(*) from public.access_grants) = 0, 'H6. Un alumno leyó accesos por la tabla');
 select pg_temp.as_h('adm');

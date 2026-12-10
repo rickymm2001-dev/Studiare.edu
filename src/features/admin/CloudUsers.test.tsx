@@ -153,14 +153,12 @@ describe('usuarios con la cuenta de la nube', () => {
     expect(within(own as HTMLElement).getByText(t.roles.names.owner)).toBeVisible();
   });
 
-  it('un admin no puede nombrar admins ni tocar a otro admin, pero sí a un alumno', async () => {
+  it('un admin no puede nombrar admins ni tocar a otro admin, y en pregrado no ofrece Médico', async () => {
     setup('admin');
     const beto = (await screen.findByText('Beto')).closest('li') as HTMLElement;
-    const select = within(beto).getByRole('combobox', { name: text.roleOf('Beto') });
-    const options = within(select)
-      .getAllByRole('option')
-      .map((option) => option.textContent);
-    expect(options).toEqual([t.roles.names.student, t.roles.names.physician]);
+    // En pregrado el admin no tiene a quién más pasar a un alumno (Médico no se ofrece), así que ve su rol en texto
+    expect(within(beto).queryByRole('combobox')).toBeNull();
+    expect(within(beto).getAllByText(t.roles.names.student).length).toBeGreaterThan(0);
     const carla = screen.getByText('Carla').closest('li') as HTMLElement;
     expect(within(carla).queryByRole('combobox')).toBeNull();
   });
@@ -178,15 +176,13 @@ describe('usuarios con la cuenta de la nube', () => {
     const typing = userEvent.setup();
     const calls = setup('owner');
     const beto = (await screen.findByText('Beto')).closest('li') as HTMLElement;
-    await typing.selectOptions(within(beto).getByRole('combobox'), 'physician');
-    expect(
-      await screen.findByText(t.admin.roleChanged('Beto', t.roles.names.physician)),
-    ).toBeVisible();
+    await typing.selectOptions(within(beto).getByRole('combobox'), 'admin');
+    expect(await screen.findByText(t.admin.roleChanged('Beto', t.roles.names.admin))).toBeVisible();
     expect(calls.at(-1)).toEqual({
       name: 'set_user_role',
-      args: { target: '22222222-2222-4222-8222-222222222222', new_role: 'physician' },
+      args: { target: '22222222-2222-4222-8222-222222222222', new_role: 'admin' },
     });
-    expect(within(beto).getByRole('combobox')).toHaveValue('physician');
+    expect(within(beto).getByRole('combobox')).toHaveValue('admin');
   });
 
   it('si el servidor rechaza el cambio lo dice y deja el rol como estaba', async () => {
@@ -205,14 +201,25 @@ describe('usuarios con la cuenta de la nube', () => {
     const calls = setup('owner');
     await screen.findByText('Beto');
     await typing.type(screen.getByLabelText(text.search), 'beto');
-    await typing.selectOptions(screen.getByLabelText(text.roleFilter), 'physician');
+    await typing.selectOptions(screen.getByLabelText(text.roleFilter), 'instructor');
     await typing.click(screen.getByRole('button', { name: text.searchAction }));
     await waitFor(() => {
       expect(calls.at(-1)).toEqual({
         name: 'admin_list_users',
-        args: { p_query: 'beto', p_role: 'physician', p_limit: 25, p_offset: 0 },
+        args: { p_query: 'beto', p_role: 'instructor', p_limit: 25, p_offset: 0 },
       });
     });
+  });
+
+  it('el filtro de rol ofrece Instructor y, en pregrado, no ofrece Médico', async () => {
+    setup('owner');
+    await screen.findByText('Beto');
+    const filter = screen.getByLabelText(text.roleFilter);
+    const options = within(filter)
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+    expect(options).toContain(t.roles.names.instructor);
+    expect(options).not.toContain(t.roles.names.physician);
   });
 
   it('con más cuentas que una página ofrece Siguiente y Anterior', async () => {

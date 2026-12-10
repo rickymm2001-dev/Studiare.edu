@@ -11,9 +11,10 @@ import {
 } from './mfa';
 
 describe('quién da segundo factor', () => {
-  it('médicos, admins y el dueño, y nunca el alumno', () => {
+  it('médicos, instructores, admins y el dueño, y nunca el alumno', () => {
     expect(needsMfaRole('student')).toBe(false);
     expect(needsMfaRole('physician')).toBe(true);
+    expect(needsMfaRole('instructor')).toBe(true);
     expect(needsMfaRole('admin')).toBe(true);
     expect(needsMfaRole('owner')).toBe(true);
   });

@@ -510,11 +510,12 @@ select pg_temp.expect(
   pg_temp.state($q$select public.admin_grant_access(pg_temp.id('u1'), 'subject', pg_temp.id('S1'), now() + interval '1 year')$q$)
     = '42501',
   'C5. El instructor dio un acceso a mano');
--- Ve los accesos de su materia, por materia, bloque o clase, y no los de otra ni los generales
+-- Ya no lee accesos por la tabla, ni los de su materia ni otros (20261229000001). Sus alumnos los ve con instr_students
 select pg_temp.expect(
   (select count(*) from public.access_grants where user_id in (pg_temp.id('u2'), pg_temp.id('u3'), pg_temp.id('u4'),
-    pg_temp.id('u5'), pg_temp.id('u6'), pg_temp.id('u7'), pg_temp.id('u8'), pg_temp.id('u9'))) = 6,
-  'C5. El instructor debe ver los seis accesos de su materia');
+    pg_temp.id('u5'), pg_temp.id('u6'), pg_temp.id('u7'), pg_temp.id('u8'), pg_temp.id('u9'))) = 0
+  and (select count(*) from public.access_grants) = 0,
+  'C5. El instructor leyó accesos por la tabla');
 -- No se sube de rol
 select pg_temp.expect(
   pg_temp.state($q$select public.set_user_role(pg_temp.id('in1'), 'admin')$q$) = '42501',

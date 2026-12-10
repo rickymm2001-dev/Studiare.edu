@@ -5,7 +5,11 @@
  *   - Nadie cambia su propio rol
  *   - El rol de dueño no se asigna ni se quita desde la app
  *   - Solo el dueño nombra o quita admins
+ * La audiencia de la construcción llega como parámetro, porque los motores no leen el entorno. En pregrado no se
+ * ofrece Médico, que es del ENARM.
  */
+import type { Audience } from '@/config/audience';
+
 export type AppRole = 'student' | 'instructor' | 'physician' | 'admin' | 'owner';
 
 export type RoleChangeDenied =
@@ -34,12 +38,30 @@ export function checkRoleChange(input: {
   return { ok: true };
 }
 
-/** Roles a los que el que llama puede mover a alguien con el rol dado */
-export function assignableRoles(caller: AppRole, target: AppRole, isSelf: boolean): AppRole[] {
+/**
+ * Roles a los que el que llama puede mover a alguien con el rol dado. En pregrado no se ofrece Médico, salvo a
+ * quien ya lo es, para que se siga viendo su rol actual
+ */
+export function assignableRoles(
+  caller: AppRole,
+  target: AppRole,
+  isSelf: boolean,
+  audience: Audience,
+): AppRole[] {
   // El instructor lo nombra el admin desde su propio panel (otro bloque). Aquí solo se muestra el que ya lo es
-  const base: AppRole[] = ['student', 'physician', 'admin'];
+  const base: AppRole[] =
+    audience === 'pregrado' && target !== 'physician'
+      ? ['student', 'admin']
+      : ['student', 'physician', 'admin'];
   const options = target === 'instructor' ? [...base, 'instructor' as const] : base;
   return options.filter(
     (next) => next === target || checkRoleChange({ caller, target, next, isSelf }).ok,
   );
+}
+
+/** Los roles del filtro de la lista de usuarios. En pregrado no se ofrece Médico */
+export function filterableRoles(audience: Audience): AppRole[] {
+  return audience === 'pregrado'
+    ? ['student', 'instructor', 'admin', 'owner']
+    : ['student', 'instructor', 'physician', 'admin', 'owner'];
 }

@@ -14,6 +14,7 @@ import type { Account, User } from '@/data/schemas/people';
 import { ensureDemoBank } from '@/data/usecases/bank';
 import { setLocalUserRole, setPhysicianTopics } from '@/data/usecases/admin';
 import { StatCell, StatPanel } from '@/ui/components/stat-panel';
+import { AUDIENCE } from '@/config/audience';
 import { assignableRoles, type AppRole } from '@/engines/roles';
 import { adminText } from '@/i18n/admin';
 import { t } from '@/i18n/es-MX';
@@ -171,7 +172,7 @@ function UserRow({
 }) {
   const [assigning, setAssigning] = useState(false);
   const [topics, setTopics] = useState<Set<string>>(assignedTopics);
-  const options = assignableRoles(callerRole, user.role, isSelf);
+  const options = assignableRoles(callerRole, user.role, isSelf, AUDIENCE);
   return (
     <Card className="flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center gap-3">
