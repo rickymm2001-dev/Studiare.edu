@@ -106,7 +106,8 @@ pg_migrate() {
     20261226000001_my_commissions \
     20261227000001_reviews_booking \
     20261228000001_course_subscriptions \
-    20261229000001_permissions_hardening; do
+    20261229000001_permissions_hardening \
+    20261229000002_person_log; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

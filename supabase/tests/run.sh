@@ -107,6 +107,9 @@ psql_run -f "$here/course_subscriptions_test.sql"
 # la compuerta del admin y sin darse de alta a uno mismo, el pago de comisiones que no va a la propia cuenta y el filtro de
 # instructor en la lista de usuarios. Usa usuarios y catálogo propios (prefijo f9) y se deshace entera
 psql_run -f "$here/permissions_hardening_test.sql"
+# Bitácora de una persona (admin_person_log). Solo el admin la llama, junta las tres bitácoras en orden y no filtra correos ni ids
+# del actor. Usa usuarios propios (prefijo e7) y se deshace entera
+psql_run -f "$here/person_log_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
