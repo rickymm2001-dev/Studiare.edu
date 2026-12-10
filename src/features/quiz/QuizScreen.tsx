@@ -1,13 +1,13 @@
 // Pantalla del cuestionario (C3), la ruta /cuestionario/:quizId. Abre el cuestionario con quiz_for_attempt, que
 // revisa sesión, dispositivo y acceso, y deja contestarlo en QuizPlayer. Las preguntas llegan sin la correcta. Con
 // tiempo límite, abrir deja anotado el inicio. Reintentar vuelve a abrir
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useCallback } from 'react';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { LoadFailed } from '@/features/store/parts';
-import { storePath } from '@/features/store/paths';
+import { lessonPath, myCoursesPath, storePath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
 import { Button } from '@/ui/components/button';
 import { EmptyState, LoadingState } from '@/ui/states/states';
@@ -32,9 +32,13 @@ export function QuizScreen({
   const id = quizId ?? params.quizId ?? '';
   const load = useCallback(() => openQuiz(id), [openQuiz, id]);
   const { state, retry } = useLoaded(load);
+  // La clase de donde se abrió viene en ?clase=. Sin ella se vuelve a Mis cursos, no al historial del navegador
+  const [search] = useSearchParams();
+  const lessonId = search.get('clase');
   const back = () => {
-    void navigate(-1);
+    void navigate(lessonId ? lessonPath(lessonId) : myCoursesPath);
   };
+  const backLabel = lessonId ? text.backToLesson : text.backToCourses;
 
   if (state.status === 'loading') {
     return (
@@ -59,7 +63,7 @@ export function QuizScreen({
           description={text.emptyBody}
           action={
             <Button variant="secondary" onClick={back}>
-              {text.back}
+              {backLabel}
             </Button>
           }
         />
@@ -71,6 +75,7 @@ export function QuizScreen({
           submit={submitQuiz}
           onRestart={retry}
           onBack={back}
+          backLabel={backLabel}
         />
       )}
     </>

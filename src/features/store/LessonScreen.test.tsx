@@ -203,7 +203,7 @@ describe('Página de clase, cuestionarios', () => {
     expect(screen.getByText('Repaso de la clase')).toBeVisible();
     expect(screen.getByRole('link', { name: contentLaneText.quiz.startFor('Repaso de la clase') })).toHaveAttribute(
       'href',
-      `/cuestionario/${quizId}`,
+      `/cuestionario/${quizId}?clase=${IDS.lesson2}`,
     );
   });
 

@@ -383,6 +383,13 @@
   color: var(--lm-ink);
 }
 
+.lm .ld-level .ld-level-price .ld-level-price-label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--lm-text);
+}
+
 .lm .ld-catalog-empty {
   border-color: #b9d6ee;
   background: var(--lm-sky-soft);

@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 // Devoluciones en Mis cursos. El botón solo sale cuando el servidor dice que se puede, con confirmación y motivo
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render as renderBare, screen, waitFor } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyCourseRefund, MyCourseRefundsResult } from '@/data/catalog/courseRefunds';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { CourseRefundsSection } from './CourseRefundsSection';
 
 afterEach(cleanup);
+const render = (ui: ReactElement) => renderBare(<MemoryRouter>{ui}</MemoryRouter>);
 const text = commerceLaneText.refunds;
 
 const row = (patch: Partial<MyCourseRefund> = {}): MyCourseRefund => ({
@@ -23,17 +26,29 @@ const row = (patch: Partial<MyCourseRefund> = {}): MyCourseRefund => ({
   deadlineOn: '2027-01-19',
   ...patch,
 });
-const loaded = (refunds: MyCourseRefund[]): (() => Promise<MyCourseRefundsResult>) => () =>
-  Promise.resolve({ ok: true, refunds });
+const loaded =
+  (refunds: MyCourseRefund[]): (() => Promise<MyCourseRefundsResult>) =>
+  () =>
+    Promise.resolve({ ok: true, refunds });
 
 describe('Devoluciones en Mis cursos', () => {
   it('ofrece pedir la devolución solo cuando el servidor lo permite', async () => {
     render(
       <CourseRefundsSection
-        loadRefunds={loaded([row(), row({ orderId: '22222222-2222-4222-8222-222222222222', title: 'Faringe', canRequest: false, reason: 'outside_window' })])}
+        loadRefunds={loaded([
+          row(),
+          row({
+            orderId: '22222222-2222-4222-8222-222222222222',
+            title: 'Faringe',
+            canRequest: false,
+            reason: 'outside_window',
+          }),
+        ])}
       />,
     );
-    expect(await screen.findByRole('button', { name: text.askFor('Mediastino') })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: text.askFor('Mediastino') }),
+    ).toBeInTheDocument();
     // Una compra fuera de plazo no tiene botón ni aparece en la lista
     expect(screen.queryByText('Faringe')).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(1);
@@ -48,7 +63,9 @@ describe('Devoluciones en Mis cursos', () => {
     fireEvent.click(screen.getByRole('button', { name: text.send }));
     expect(request).not.toHaveBeenCalled();
     expect(await screen.findByText(text.failures.invalid_reason)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(text.reasonLabel), { target: { value: 'Me equivoqué' } });
+    fireEvent.change(screen.getByLabelText(text.reasonLabel), {
+      target: { value: 'Me equivoqué' },
+    });
     fireEvent.click(screen.getByRole('button', { name: text.send }));
     await waitFor(() => {
       expect(request).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'Me equivoqué');
@@ -57,7 +74,9 @@ describe('Devoluciones en Mis cursos', () => {
   });
 
   it('muestra el error del servidor y deja volver a intentar', async () => {
-    const request = vi.fn(() => Promise.resolve({ ok: false as const, reason: 'outside_window' as const }));
+    const request = vi.fn(() =>
+      Promise.resolve({ ok: false as const, reason: 'outside_window' as const }),
+    );
     render(<CourseRefundsSection loadRefunds={loaded([row()])} requestRefund={request} />);
     fireEvent.click(await screen.findByRole('button', { name: text.askFor('Mediastino') }));
     fireEvent.change(screen.getByLabelText(text.reasonLabel), { target: { value: 'Tarde' } });
@@ -70,8 +89,18 @@ describe('Devoluciones en Mis cursos', () => {
     render(
       <CourseRefundsSection
         loadRefunds={loaded([
-          row({ canRequest: false, reason: 'already_requested', requestStatus: 'rejected', resolutionNote: 'Ya la viste completa' }),
-          row({ orderId: '33333333-3333-4333-8333-333333333333', title: 'Otra', canRequest: false, requestStatus: 'requested' }),
+          row({
+            canRequest: false,
+            reason: 'already_requested',
+            requestStatus: 'rejected',
+            resolutionNote: 'Ya la viste completa',
+          }),
+          row({
+            orderId: '33333333-3333-4333-8333-333333333333',
+            title: 'Otra',
+            canRequest: false,
+            requestStatus: 'requested',
+          }),
         ])}
       />,
     );
@@ -87,7 +116,9 @@ describe('Devoluciones en Mis cursos', () => {
       expect(container).toBeEmptyDOMElement();
     });
     rerender(
-      <CourseRefundsSection loadRefunds={() => Promise.resolve({ ok: false, reason: 'unauthorized' })} />,
+      <CourseRefundsSection
+        loadRefunds={() => Promise.resolve({ ok: false, reason: 'unauthorized' })}
+      />,
     );
     await waitFor(() => {
       expect(container).toBeEmptyDOMElement();
@@ -95,7 +126,20 @@ describe('Devoluciones en Mis cursos', () => {
   });
 
   it('un fallo de carga ofrece reintentar', async () => {
-    render(<CourseRefundsSection loadRefunds={() => Promise.resolve({ ok: false, reason: 'failed' })} />);
+    render(
+      <CourseRefundsSection loadRefunds={() => Promise.resolve({ ok: false, reason: 'failed' })} />,
+    );
     expect(await screen.findByText(text.errorTitle)).toBeInTheDocument();
+  });
+});
+
+describe('Devoluciones, con el formulario abierto', () => {
+  it('sigue visible la fecha límite y el enlace a la política', async () => {
+    render(<CourseRefundsSection loadRefunds={loaded([row()])} />);
+    fireEvent.click(await screen.findByRole('button', { name: text.askFor('Mediastino') }));
+    expect(screen.getByText(/Puedes pedir la devolución hasta el/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: commerceLaneText.purchase.refundLink }),
+    ).toHaveAttribute('href', '/devoluciones');
   });
 });

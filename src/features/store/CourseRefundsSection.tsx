@@ -2,6 +2,8 @@
 // pueden devolver, con confirmación y motivo, y el estado de cada solicitud. Aquí no hay plazos ni porcentajes,
 // llegan resueltos de la base
 import { useCallback, useState } from 'react';
+import { Link } from 'react-router';
+import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import type { MyCourseRefund } from '@/data/catalog/courseRefunds';
 import { longDate } from '@/features/billing/planState';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
@@ -44,9 +46,10 @@ function RefundForm({
     }
     setBusy(true);
     setFailure(null);
-    const result = await request(refund.orderId, reason.trim()).catch(
-      () => ({ ok: false as const, reason: 'failed' as const }),
-    );
+    const result = await request(refund.orderId, reason.trim()).catch(() => ({
+      ok: false as const,
+      reason: 'failed' as const,
+    }));
     setBusy(false);
     if (result.ok) {
       onDone();
@@ -77,7 +80,9 @@ function RefundForm({
         label={text.reasonLabel}
         hint={text.reasonHint}
         value={reason}
-        onChange={(event) => { setReason(event.target.value); }}
+        onChange={(event) => {
+          setReason(event.target.value);
+        }}
         maxLength={1000}
         error={failure}
       />
@@ -93,13 +98,7 @@ function RefundForm({
   );
 }
 
-function RefundRow({
-  refund,
-  request,
-}: {
-  refund: MyCourseRefund;
-  request: RequestRefund;
-}) {
+function RefundRow({ refund, request }: { refund: MyCourseRefund; request: RequestRefund }) {
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(false);
   const title = refund.title ?? text.untitled;
@@ -111,7 +110,10 @@ function RefundRow({
         <p className="text-sm text-fg-muted">{text.purchasedOn(longDate(refund.paidAt))}</p>
         {refund.requestStatus ? (
           <div className="flex flex-col gap-1">
-            <Badge variant={refund.requestStatus === 'rejected' ? 'danger' : 'neutral'} className="self-start">
+            <Badge
+              variant={refund.requestStatus === 'rejected' ? 'danger' : 'neutral'}
+              className="self-start"
+            >
               {text.status[refund.requestStatus]}
             </Badge>
             {refund.requestStatus === 'rejected' && refund.resolutionNote ? (
@@ -125,30 +127,42 @@ function RefundRow({
           </p>
         ) : null}
         {refund.canRequest && !sent ? (
+          <>
+            {refund.deadlineOn ? (
+              <p className="text-sm text-fg-muted">{text.deadline(longDate(refund.deadlineOn))}</p>
+            ) : null}
+            <Link
+              to={LEGAL_REFUNDS_PATH}
+              className="inline-flex min-h-11 items-center self-start text-sm font-semibold underline underline-offset-4"
+            >
+              {commerceLaneText.purchase.refundLink}
+            </Link>
+          </>
+        ) : null}
+        {refund.canRequest && !sent ? (
           open ? (
             <RefundForm
               refund={refund}
               request={request}
-              onCancel={() => { setOpen(false); }}
+              onCancel={() => {
+                setOpen(false);
+              }}
               onDone={() => {
                 setSent(true);
                 setOpen(false);
               }}
             />
           ) : (
-            <>
-              {refund.deadlineOn ? (
-                <p className="text-sm text-fg-muted">{text.deadline(longDate(refund.deadlineOn))}</p>
-              ) : null}
-              <Button
-                variant="secondary"
-                className="self-start"
-                aria-label={text.askFor(title)}
-                onClick={() => { setOpen(true); }}
-              >
-                {text.ask}
-              </Button>
-            </>
+            <Button
+              variant="secondary"
+              className="self-start"
+              aria-label={text.askFor(title)}
+              onClick={() => {
+                setOpen(true);
+              }}
+            >
+              {text.ask}
+            </Button>
           )
         ) : null}
         {!refund.canRequest && !refund.requestStatus && blocked ? (

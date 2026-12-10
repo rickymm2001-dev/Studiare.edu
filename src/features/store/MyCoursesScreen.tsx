@@ -1,7 +1,7 @@
 // Mis cursos (C2). Las clases que el alumno tiene, agrupadas por materia y bloque, con lo que lleva visto y la
 // fecha en que vence su acceso, con aviso visible cuando faltan 30 días o menos. Arriba, los pagos en espera
 // (OXXO o SPEI) con el enlace para ver cómo pagar. Sin cursos invita a la tienda
-import { CalendarClock } from 'lucide-react';
+import { CalendarClock, ChevronRight } from 'lucide-react';
 import { useCallback } from 'react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -9,11 +9,9 @@ import { isFeatureEnabled } from '@/config/featureFlags';
 import type { BookingLink } from '@/data/catalog/reviews';
 import {
   pendingOrders,
-  type MyBlock,
   type MyCourseLessonsResult,
   type MyLesson,
   type MyOrder,
-  type MySubject,
 } from '@/data/catalog/myCourses';
 import { longDate } from '@/features/billing/planState';
 import { accessLaneText } from '@/i18n/lanes/access';
@@ -36,19 +34,14 @@ import { daysLeft, EXPIRY_WARNING_DAYS } from './expiry';
 import { CourseRefundsSection, type CourseRefundsSectionProps } from './CourseRefundsSection';
 import { LoadFailed } from './parts';
 import { MySubscriptionSection, type MySubscriptionSectionProps } from './MySubscriptionSection';
+import { blockFirstEnd, endsVary, firstUnfinishedLesson, subjectFirstEnd } from './myCoursesView';
 import { lessonPath, storePath } from './paths';
 import { useLoaded } from './useLoaded';
 
 const text = contentLaneText.myCourses;
 
-const latest = (dates: readonly string[]): string =>
-  dates.reduce((best, date) => (Date.parse(date) > Date.parse(best) ? date : best));
-
-const blockEnd = (block: MyBlock): string => latest(block.lessons.map((lesson) => lesson.endsAt));
-const subjectEnd = (subject: MySubject): string => latest(subject.blocks.map(blockEnd));
-
-/** La fecha de vencimiento, con el aviso cuando faltan 30 días o menos */
-function Expiry({ endsAt, now }: { endsAt: string; now: Date }) {
+/** La fecha de vencimiento, con el aviso cuando faltan 30 días o menos. first: hay otros accesos que vencen después */
+function Expiry({ endsAt, now, first = false }: { endsAt: string; now: Date; first?: boolean }) {
   const days = daysLeft(endsAt, now);
   const soon = days <= EXPIRY_WARNING_DAYS;
   return soon ? (
@@ -59,26 +52,33 @@ function Expiry({ endsAt, now }: { endsAt: string; now: Date }) {
       <CalendarClock aria-hidden className="size-4 shrink-0 text-warning" />
       <Badge variant="warning">{text.soonBadge}</Badge>
       <span>{text.expiresSoon(Math.max(days, 0), longDate(endsAt))}</span>
+      <Link to={storePath} className="font-semibold underline underline-offset-4">
+        {text.seeInStore}
+      </Link>
     </p>
   ) : (
-    <p className="text-sm text-fg-muted">{text.expires(longDate(endsAt))}</p>
+    <p className="text-sm text-fg-muted">
+      {first ? text.expiresFirst(longDate(endsAt)) : text.expires(longDate(endsAt))}
+    </p>
   );
 }
 
 function LessonRow({ lesson }: { lesson: MyLesson }) {
   const percent = lesson.watchedPercent === null ? null : Math.round(lesson.watchedPercent);
   return (
-    <li className="flex flex-col gap-1.5 rounded-md border border-line p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <li className="relative flex flex-col gap-1.5 rounded-md border border-line p-3 transition-colors hover:bg-panel">
+      <div className="flex items-center gap-2">
+        {/* El enlace cubre toda la fila (after:inset-0), así se toca en cualquier parte */}
         <Link
           to={lessonPath(lesson.id)}
-          className="inline-flex min-h-11 min-w-0 items-center font-semibold text-fg underline-offset-4 hover:underline"
+          className="inline-flex min-h-11 min-w-0 flex-1 items-center text-sm font-medium text-fg after:absolute after:inset-0 after:content-['']"
         >
           {lesson.title}
         </Link>
         {percent !== null ? (
-          <span className="text-sm text-fg-muted">{text.watched(percent)}</span>
+          <span className="shrink-0 text-sm text-fg-muted">{text.watched(percent)}</span>
         ) : null}
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
       </div>
       {percent !== null ? (
         <ProgressBar value={percent} max={100} label={text.watchedLabel(lesson.title, percent)} />
@@ -222,6 +222,7 @@ export function MyCoursesScreen({
   } else {
     const subjects = state.value.courses.courses.subjects;
     const pending = state.value.orders.ok ? pendingOrders(state.value.orders.orders, current) : [];
+    const continueLesson = firstUnfinishedLesson(subjects);
     const bookingBySubject = new Map(
       (state.value.booking.ok ? state.value.booking.links : []).map((link) => [
         link.subjectId,
@@ -230,6 +231,11 @@ export function MyCoursesScreen({
     );
     body = (
       <>
+        {continueLesson ? (
+          <Button asChild className="self-start">
+            <Link to={lessonPath(continueLesson.id)}>{text.continueWhereYouLeft}</Link>
+          </Button>
+        ) : null}
         {pending.length > 0 ? <PendingOrders orders={pending} /> : null}
         {subjects.length === 0 ? (
           <EmptyState
@@ -244,7 +250,8 @@ export function MyCoursesScreen({
         ) : (
           <section aria-label={text.subjectsRegion} className="flex flex-col gap-5">
             {subjects.map((subject) => {
-              const end = subjectEnd(subject);
+              const end = subjectFirstEnd(subject);
+              const varies = endsVary(subject);
               const booking = bookingBySubject.get(subject.id);
               return (
                 <Card
@@ -255,11 +262,11 @@ export function MyCoursesScreen({
                 >
                   <div className="flex flex-col gap-2">
                     <CardTitle id={`mi-materia-${subject.id}`}>{subject.title}</CardTitle>
-                    <Expiry endsAt={end} now={current} />
+                    <Expiry endsAt={end} now={current} first={varies} />
                     {booking ? <BookingButton link={booking} /> : null}
                   </div>
                   {subject.blocks.map((block) => {
-                    const blockEndsAt = blockEnd(block);
+                    const blockEndsAt = blockFirstEnd(block);
                     return (
                       <section
                         key={block.id}

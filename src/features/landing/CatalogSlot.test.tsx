@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
+import { contentLaneText } from '@/i18n/lanes/content';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { CATALOG, TEST_PRICES } from '../store/testFixtures';
 import { CatalogSlot } from './CatalogSlot';
@@ -39,5 +40,18 @@ describe('CatalogSlot', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.getByText(text.catalog.placeholderBadge)).toBeVisible();
     expect(screen.getByText(text.catalog.placeholderTitle)).toBeVisible();
+  });
+});
+
+describe('CatalogSlot, precio con su etiqueta', () => {
+  it('la etiqueta dice qué se compra y sin oferta lo dice', async () => {
+    const [first] = CATALOG.subjects;
+    if (!first) throw new Error('fixture sin materias');
+    renderSlot(() =>
+      Promise.resolve([first, { ...first, id: 'otra', title: 'Otra materia', offer: null }]),
+    );
+    expect(await screen.findByText('Otra materia')).toBeVisible();
+    expect(screen.getByText(contentLaneText.store.wholeSubjectLabel)).toBeVisible();
+    expect(screen.getByText(contentLaneText.store.notForSale)).toBeVisible();
   });
 });

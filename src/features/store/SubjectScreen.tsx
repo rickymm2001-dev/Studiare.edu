@@ -24,7 +24,7 @@ import {
   PriceTag,
   PurchaseIncludes,
 } from './parts';
-import { blockPath } from './paths';
+import { blockPath, lessonPath } from './paths';
 import type { StoreScreenProps } from './StoreScreen';
 import { SubjectReviews, type SubjectReviewsProps } from './SubjectReviews';
 import { useStoreData } from './useStoreData';
@@ -40,6 +40,15 @@ export function LessonTitles({ lessons }: { lessons: readonly StoreLesson[] }) {
           <PlayCircle aria-hidden className="size-4 shrink-0 text-primary-ink" />
           <span className="min-w-0 flex-1 font-medium text-fg">{lesson.title}</span>
           {lesson.isFreeSample ? <Badge variant="info">{store.sample}</Badge> : null}
+          {lesson.isFreeSample ? (
+            <Link
+              to={lessonPath(lesson.id)}
+              aria-label={store.seeFreeFor(lesson.title)}
+              className="inline-flex min-h-11 items-center font-semibold text-primary-ink underline underline-offset-4"
+            >
+              {store.seeFree}
+            </Link>
+          ) : null}
           {lesson.durationSeconds !== null ? (
             <span className="text-fg-muted tabular-nums">
               {store.duration(lesson.durationSeconds)}
@@ -118,7 +127,7 @@ export function SubjectScreen({
             {hasSample ? <Badge variant="info">{text.sampleAvailable}</Badge> : null}
           </>
         }
-        actions={<BackToStore label={text.backToStoreShort} />}
+        actions={<BackToStore label={text.backToStore} />}
       />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] lg:items-start">
         <aside className="flex flex-col gap-4 lg:sticky lg:top-24 lg:order-2">

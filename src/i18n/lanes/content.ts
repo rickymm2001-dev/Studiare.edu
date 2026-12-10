@@ -37,7 +37,7 @@ export const contentLaneText = {
       'Clases en video que ves en tu teléfono o tu computadora',
       'Cuestionarios por clase, con la explicación de cada respuesta',
       'Acceso por 12 meses desde el día de tu compra',
-      'Pago único, sin renovación automática',
+      'Apuntes y repaso espaciado mientras tu acceso esté activo',
     ],
     regionLabel: 'Materias disponibles',
     loading: 'Cargando las materias',
@@ -53,6 +53,8 @@ export const contentLaneText = {
     notForSale: 'Sin venta por ahora',
     seeDetails: 'Ver la materia',
     sample: 'Clase de muestra',
+    seeFree: 'Ver gratis',
+    seeFreeFor: (title: string) => `Ver gratis, ${title}`,
     duration: (seconds: number) => {
       const minutes = Math.max(1, Math.round(seconds / 60));
       return minutes >= 60
@@ -64,7 +66,6 @@ export const contentLaneText = {
     notFoundTitle: 'No encontramos esa materia',
     notFoundBody: 'Puede que ya no esté publicada o que el enlace esté incompleto.',
     backToStore: 'Volver a la tienda',
-    backToStoreShort: 'Tienda',
     blocksTitle: 'Bloques de la materia',
     blocksEmpty: 'Esta materia todavía no tiene bloques publicados.',
     blockLessonsEmpty: 'Este bloque todavía no tiene clases publicadas.',
@@ -113,11 +114,11 @@ export const contentLaneText = {
     next: 'Clase siguiente',
     noAccessTitle: 'Esta clase no está incluida en tu acceso',
     noAccessBody: 'Cómprala sola, con su bloque o con la materia completa.',
-    duration: 'Duración',
+    breadcrumbLabel: 'Dónde estás',
+    backToBlock: 'Volver al bloque',
     buyBlock: (title: string) => `Comprar el bloque, ${title}`,
     buySubject: (title: string) => `Comprar la materia completa, ${title}`,
     notForSale: 'Esta clase no se vende por separado por ahora.',
-    inBlock: (block: string, subject: string) => `${subject}, ${block}`,
     signedOutTitle: 'Entra para comprar o ver tus clases',
     signedOutBody: 'Con tu cuenta puedes comprar y ver tus clases.',
     signIn: 'Entrar',
@@ -148,10 +149,14 @@ export const contentLaneText = {
     pendingSeeHowFor: (title: string) => `Ver cómo pagar ${title}`,
     pendingUnknown: 'Curso',
     expires: (date: string) => `Tu acceso vence el ${date}`,
+    // Cuando las clases vencen en fechas distintas se muestra la más próxima
+    expiresFirst: (date: string) => `Tu primer acceso vence el ${date}`,
     expiresSoon: (days: number, date: string) =>
       days <= 0
-        ? `Tu acceso vence hoy, ${date}. Renueva para no perderlo.`
-        : `Tu acceso vence en ${days === 1 ? '1 día' : `${days} días`}, el ${date}. Renueva para no perderlo.`,
+        ? `Tu acceso vence hoy, ${date}.`
+        : `Tu acceso vence en ${days === 1 ? '1 día' : `${days} días`}, el ${date}.`,
+    seeInStore: 'Ver en la tienda',
+    continueWhereYouLeft: 'Continuar donde te quedaste',
     soonBadge: 'Por vencer',
     watched: (percent: number) => `Visto ${percent} %`,
     watchedLabel: (title: string, percent: number) => `${title}, visto ${percent} %`,
@@ -311,6 +316,8 @@ export const contentLaneText = {
     emptyTitle: 'Este cuestionario todavía no tiene preguntas',
     emptyBody: 'Vuelve más tarde.',
     back: 'Volver',
+    backToLesson: 'Volver a la clase',
+    backToCourses: 'Ir a Mis cursos',
     questionOf: (n: number, total: number) => `Pregunta ${n} de ${total}`,
     questionNumber: (n: number) => `Pregunta ${n}`,
     kindSingle: 'Elige una respuesta',

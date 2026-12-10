@@ -143,7 +143,7 @@ export function BlockScreen({
                       <CardTitle as="h3" className="text-base">
                         <Link
                           to={lessonPath(lesson.id)}
-                          className="inline-flex min-h-11 items-center rounded-sm underline-offset-4 hover:underline"
+                          className="inline-flex min-h-11 items-center rounded-sm underline underline-offset-4"
                         >
                           {lesson.title}
                         </Link>

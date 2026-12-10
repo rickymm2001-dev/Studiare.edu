@@ -20,7 +20,10 @@ const STATUS = {
 } as const;
 
 /** Las opciones elegidas o correctas como texto. En completar, el texto mismo */
-function describe(question: QuizQuestion, value: string | string[] | undefined | readonly string[]): string {
+function describe(
+  question: QuizQuestion,
+  value: string | string[] | undefined | readonly string[],
+): string {
   if (value === undefined) return '';
   const list = Array.isArray(value) ? value : [value];
   if (question.kind === 'fill_blank') return list.join(' / ');
@@ -89,12 +92,14 @@ export function QuizResultView({
   result,
   onRetry,
   onBack,
+  backLabel = text.backToLesson,
 }: {
   questions: readonly QuizQuestion[];
   draft: QuizDraft;
   result: QuizResult;
   onRetry: () => void;
   onBack: () => void;
+  backLabel?: string;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -117,20 +122,26 @@ export function QuizResultView({
           <p className="text-fg-muted">{text.noScore}</p>
         ) : (
           <>
-            <p className="text-4xl font-extrabold tabular-nums text-heading">{text.score(percent)}</p>
-            <p className="text-fg-muted">{text.scoreSummary(result.correctCount, result.gradedCount)}</p>
+            <p className="text-4xl font-extrabold tabular-nums text-heading">
+              {text.score(percent)}
+            </p>
+            <p className="text-fg-muted">
+              {text.scoreSummary(result.correctCount, result.gradedCount)}
+            </p>
           </>
         )}
-        {result.openCount > 0 ? <p className="text-sm text-fg-muted">{text.openCount(result.openCount)}</p> : null}
+        {result.openCount > 0 ? (
+          <p className="text-sm text-fg-muted">{text.openCount(result.openCount)}</p>
+        ) : null}
         {result.late ? (
           <p role="status" className="text-sm font-semibold text-warning">
             {text.lateNotice}
           </p>
         ) : null}
         <div className="flex flex-wrap gap-3">
-          <Button onClick={onRetry}>{text.retryQuiz}</Button>
-          <Button variant="secondary" onClick={onBack}>
-            {text.back}
+          <Button onClick={onBack}>{backLabel}</Button>
+          <Button variant="secondary" onClick={onRetry}>
+            {text.retryQuiz}
           </Button>
         </div>
       </section>
