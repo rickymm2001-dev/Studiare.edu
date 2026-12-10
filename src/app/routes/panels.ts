@@ -12,6 +12,7 @@ export const COURSE_ADMIN_CHILDREN = [
   'compras',
   'productos',
   'instructores',
+  'invitaciones',
   'avisos',
 ] as const;
 
@@ -56,6 +57,13 @@ const courseAdminRoutes: RouteObject[] = [
         lazy: async () => ({
           Component: (await import('@/features/admin/CourseInstructorsAdminScreen'))
             .CourseInstructorsAdminScreen,
+        }),
+      },
+      // E1. Promotores y atribución, la misma tarjeta que ya vive en la pantalla de cobros
+      {
+        path: 'invitaciones',
+        lazy: async () => ({
+          Component: (await import('@/features/admin/AttributionAdminCard')).AttributionAdminCard,
         }),
       },
       {

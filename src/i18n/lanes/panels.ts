@@ -8,6 +8,7 @@ export const panelsLaneText = {
     courseAdminOrders: '/admin/cursos/compras',
     courseAdminProducts: '/admin/cursos/productos',
     courseAdminInstructors: '/admin/cursos/instructores',
+    courseAdminInvites: '/admin/cursos/invitaciones',
     courseAdminAlerts: '/admin/cursos/avisos',
   },
   courseAdmin: {
@@ -21,6 +22,8 @@ export const panelsLaneText = {
       orders: 'Compras',
       products: 'Productos y precios',
       instructors: 'Instructores',
+      invites: 'Invitaciones',
+      refunds: 'Devoluciones',
       alerts: 'Avisos',
     },
     retry: 'Intentar de nuevo',
@@ -130,7 +133,7 @@ export const panelsLaneText = {
       listPrice: (amount: string) => `Precio de lista ${amount}`,
       noMethod: 'Sin método',
       refundNote:
-        'Aquí solo se ve el estado. Las devoluciones se hacen en su propio bloque, no desde este panel.',
+        'Aquí solo se ve el estado. Las devoluciones se hacen en su propia sección, Devoluciones.',
       statuses: {
         pending: 'Pendiente',
         paid: 'Pagada',

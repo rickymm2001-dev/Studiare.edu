@@ -46,7 +46,7 @@ describe('CourseOrdersAdminScreen', () => {
     expect(within(table).getAllByText('Materia Anatomía')).toHaveLength(2);
     expect(within(table).getAllByText(/2\.50/)).not.toHaveLength(0);
     expect(screen.queryByRole('button', { name: /reembols/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/Las devoluciones se hacen en su propio bloque/)).toBeInTheDocument();
+    expect(screen.getByText(/Las devoluciones se hacen en su propia sección/)).toBeInTheDocument();
   });
 
   it('el filtro pide solo ese estado y vuelve a la primera página', async () => {
