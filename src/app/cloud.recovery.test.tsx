@@ -7,7 +7,13 @@ import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { forgetDeviceClaim } from '@/data/cloud/device';
-import { beginPasswordRecovery, endPasswordRecovery } from '@/data/cloud/recovery';
+import {
+  beginPasswordRecovery,
+  confirmRecoveryLink,
+  endPasswordRecovery,
+  hasRecoveryLink,
+  noteRecoveryLinkInUrl,
+} from '@/data/cloud/recovery';
 import { DataProvider } from '@/data/DataProvider';
 import { makeFakeCloud } from '@/data/testing/fakeCloud';
 import { useAccess } from './accessState';
@@ -38,7 +44,7 @@ afterEach(() => {
 });
 
 describe('CloudBridge durante la recuperación de la contraseña', () => {
-  it('no reclama ni cierra la sesión mientras dura, y al terminar aplica el tope de dos equipos', async () => {
+  it('no reclama ni cierra la sesión mientras dura, y al terminar aplica la revisión normal', async () => {
     const fake = makeFakeCloud();
     fake.acceptances = [PRIVACY_NOTICE_VERSION];
     // El servidor ya tiene dos equipos y rechazaría un tercero
@@ -53,7 +59,8 @@ describe('CloudBridge durante la recuperación de la contraseña', () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(fake.rpcCalls).not.toContain('claim_device');
     expect(fake.signOuts).toHaveLength(0);
-    expect(useCloud.getState().state.status).not.toBe('signed-out');
+    // Queda sin sesión de la app, pero sin el aviso de que la sacaron
+    expect(useCloud.getState().state).not.toHaveProperty('reason');
 
     // La contraseña ya se guardó. La pantalla quita la marca y pide revisar de nuevo
     endPasswordRecovery();
@@ -68,5 +75,56 @@ describe('CloudBridge durante la recuperación de la contraseña', () => {
       });
     });
     expect(fake.rpcCalls).toContain('claim_device');
+  });
+});
+
+describe('CloudBridge con el enlace de recuperación del correo', () => {
+  const link = 'https://studiare.com.mx/#access_token=tok-del-enlace&type=recovery';
+
+  async function mount(options?: Parameters<typeof makeFakeCloud>[0]) {
+    const fake = makeFakeCloud(options);
+    holder.cloud = fake.cloud;
+    render(
+      <DataProvider kind="real">
+        <CloudBridge />
+      </DataProvider>,
+    );
+    await waitFor(() => {
+      expect(useAccess.getState().recheck).not.toBeNull();
+    });
+    return fake;
+  }
+
+  it('el puente no verifica el enlace, eso lo hace el oyente del cliente', async () => {
+    noteRecoveryLinkInUrl(link);
+    const fake = await mount({ session: null });
+    fake.emit('PASSWORD_RECOVERY', { access_token: 'tok-del-enlace' });
+    expect(hasRecoveryLink()).toBe(false);
+  });
+
+  it('con el token pendiente anotado no reclama el equipo ni cierra la sesión', async () => {
+    noteRecoveryLinkInUrl(link);
+    const fake = makeFakeCloud();
+    fake.acceptances = [PRIVACY_NOTICE_VERSION];
+    fake.rpcReplies.claim_device = { error: { code: 'DV003', message: 'falta el código' } };
+    holder.cloud = fake.cloud;
+    render(
+      <DataProvider kind="real">
+        <CloudBridge />
+      </DataProvider>,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(fake.rpcCalls).not.toContain('claim_device');
+    expect(fake.signOuts).toHaveLength(0);
+    expect(useCloud.getState().state).not.toHaveProperty('reason');
+  });
+
+  it('cerrar la sesión termina la recuperación', async () => {
+    noteRecoveryLinkInUrl(link);
+    const fake = await mount({ session: null });
+    confirmRecoveryLink('tok-del-enlace');
+    expect(hasRecoveryLink()).toBe(true);
+    fake.emit('SIGNED_OUT');
+    expect(hasRecoveryLink()).toBe(false);
   });
 });

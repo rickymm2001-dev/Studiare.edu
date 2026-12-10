@@ -1,4 +1,4 @@
-// Pregrado, panel del administrador. Una acción por sección de /admin/cursos y la de /admin/devoluciones, contra el
+// Pregrado, panel del administrador. Una acción por sección de /admin/cursos y la pestaña Devoluciones (/admin/cursos/devoluciones), contra el
 // servidor simulado, que revisa el rol en cada llamada como el real. Una alumna que entra a esas direcciones no ve el
 // panel y no se le hace ninguna llamada de administración
 import { t } from '@/i18n/es-MX';
@@ -119,7 +119,7 @@ test.describe('panel de cursos', () => {
       note: null,
       requestedAt: new Date().toISOString(),
     });
-    await page.goto('/admin/devoluciones');
+    await page.goto('/admin/cursos/devoluciones');
     await expect(page.getByRole('heading', { name: refunds.pendingTitle })).toBeVisible();
     await page.getByRole('button', { name: refunds.approve }).click();
     await expect.poll(() => courses.refunds[0]?.status).toBe('approved');
@@ -127,7 +127,11 @@ test.describe('panel de cursos', () => {
 });
 
 test.describe('una alumna en las direcciones del panel', () => {
-  for (const path of ['/admin/cursos/accesos', '/admin/cursos/compras', '/admin/devoluciones']) {
+  for (const path of [
+    '/admin/cursos/accesos',
+    '/admin/cursos/compras',
+    '/admin/cursos/devoluciones',
+  ]) {
     test(`no ve el panel de ${path}`, async ({ page, cloud, courses }) => {
       await signIn(page, cloud, courses, STUDENT);
       await page.goto(path);

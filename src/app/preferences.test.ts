@@ -13,9 +13,10 @@ function storageWith(value: string | null) {
 }
 
 describe('preferencias del dispositivo', () => {
-  it('por defecto es alumno, Mi cuenta y tema del sistema', () => {
+  it('por defecto es alumno, Mi cuenta y tema claro', () => {
     expect(DEFAULT_PREFERENCES).toEqual({
-      theme: 'system',
+      theme: 'light',
+      themeChosen: false,
       role: 'student',
       database: 'real',
       sessionUserId: null,
@@ -29,6 +30,7 @@ describe('preferencias del dispositivo', () => {
   it('lee lo guardado', () => {
     const stored = {
       theme: 'dark',
+      themeChosen: true,
       role: 'physician',
       database: 'demo',
       sessionUserId: 'abc',
@@ -49,13 +51,22 @@ describe('preferencias del dispositivo', () => {
       navCollapsed: 'sí',
     };
     expect(readStoredPreferences(storageWith(JSON.stringify(stored)))).toEqual({
-      theme: 'system',
+      theme: 'light',
+      themeChosen: false,
       role: 'admin',
       database: 'real',
       sessionUserId: null,
       appearance: { ...DEFAULT_APPEARANCE, size: 'lg', animations: false },
       navCollapsed: false,
     });
+  });
+
+  it('un tema del sistema que nadie eligió se lee como claro, y uno elegido se respeta', () => {
+    const read = (value: object) => readStoredPreferences(storageWith(JSON.stringify(value))).theme;
+    expect(read({ theme: 'system' })).toBe('light');
+    expect(read({ theme: 'system', themeChosen: true })).toBe('system');
+    // Un oscuro guardado se queda oscuro aunque venga de antes de la marca
+    expect(read({ theme: 'dark' })).toBe('dark');
   });
 
   it('un JSON corrupto o un almacenamiento bloqueado no rompen la app', () => {

@@ -107,6 +107,9 @@ psql_run -f "$here/course_subscriptions_test.sql"
 # la compuerta del admin y sin darse de alta a uno mismo, el pago de comisiones que no va a la propia cuenta y el filtro de
 # instructor en la lista de usuarios. Usa usuarios y catálogo propios (prefijo f9) y se deshace entera
 psql_run -f "$here/permissions_hardening_test.sql"
+# Bitácora de una persona (admin_person_log). Solo el admin la llama, junta las tres bitácoras en orden y no filtra correos ni ids
+# del actor. Usa usuarios propios (prefijo e7) y se deshace entera
+psql_run -f "$here/person_log_test.sql"
 # B3. La escalera de planes. Premium da herramientas e IA y ningún curso, Pro los cursos con asesorías, Plus solo herramientas, has_ai_access y
 # la forma del alcance ai. Usa usuarios y catálogo propios (prefijo b4) y se deshace entera
 psql_run -f "$here/plan_scopes_ladder_test.sql"
@@ -114,7 +117,7 @@ psql_run -f "$here/plan_scopes_ladder_test.sql"
 # cerradas a la API y las funciones de admin. Usa usuarios propios (prefijo a1000000) y se deshace entera
 psql_run -f "$here/course_waitlist_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
-# el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
+# sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
 # Lo que protegen el candado por día del libro de IA y el reclamo de la cola de lotes solo se ve con varias
 # conexiones a la vez. Va al final porque deja la cola de lotes sin trabajos pendientes

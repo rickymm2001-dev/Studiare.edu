@@ -1,22 +1,33 @@
 // Avisos (D2). Los avisos del servidor para el admin, como cuentas que cambian de dispositivo demasiado, con
 // marcar como atendido. Quien lo atiende y cuándo queda en el aviso mismo y en la bitácora del panel
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { commissionsApi, type CommissionsApi } from '@/data/admin/commissions/api';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
 import { COURSE_ADMIN_PAGE_SIZE } from '@/data/admin/courses/courseAdminApi';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { Button } from '@/ui/components/button';
 import { CheckboxField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, FailureNotice, Pager, Panel } from './CourseAdminShared';
-import { failureOf, failureText, text, useActionNote, useCourseAdminLoad } from './courseAdminState';
+import {
+  failureOf,
+  failureText,
+  text,
+  useActionNote,
+  useCourseAdminLoad,
+} from './courseAdminState';
 import { showDate } from './courseAdminDates';
+import { REFUND_ALERT_KINDS } from './courseAlertKinds';
 
 const copy = text.alerts;
+const refundsPath = panelsLaneText.paths.courseAdminRefunds;
 
 /** El id de la orden que trae el detalle de un aviso de comisión, si es un uuid */
 function orderIdOf(detail: Record<string, unknown>): string | null {
   const value = detail.order_id;
-  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+  return typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
     ? value
     : null;
 }
@@ -82,7 +93,8 @@ export function CourseAlertsAdminScreen({
         <>
           <ul aria-label={copy.title} className="flex flex-col gap-2">
             {alerts.state.value.rows.map((alert) => {
-              const label = copy.kinds[alert.kind] ?? alert.kind;
+              const known = copy.kinds[alert.kind];
+              const label = known ?? copy.unknownKind;
               return (
                 <li
                   key={alert.id}
@@ -90,16 +102,27 @@ export function CourseAlertsAdminScreen({
                 >
                   <span className="flex flex-col text-sm">
                     <span className="font-semibold">{label}</span>
+                    {known ? null : <span className="text-xs text-fg-muted">{alert.kind}</span>}
                     <span className="text-fg-muted">
                       {showDate(alert.createdAt)}. {alert.alias ?? copy.noStudent}
                       {alert.email ? `, ${alert.email}` : ''}
                     </span>
                     {alert.resolvedAt ? (
-                      <span className="text-fg-muted">{copy.attendedOn(showDate(alert.resolvedAt))}</span>
+                      <span className="text-fg-muted">
+                        {copy.attendedOn(showDate(alert.resolvedAt))}
+                      </span>
                     ) : null}
                   </span>
                   {alert.resolvedAt ? null : (
                     <span className="flex flex-wrap gap-2">
+                      {REFUND_ALERT_KINDS.includes(alert.kind) ? (
+                        <Link
+                          to={refundsPath}
+                          className="inline-flex min-h-touch items-center px-2 text-sm font-semibold text-primary-ink underline underline-offset-2"
+                        >
+                          {copy.goRefunds}
+                        </Link>
+                      ) : null}
                       {alert.kind === 'commission_failed' && orderIdOf(alert.detail) ? (
                         <Button
                           variant="secondary"

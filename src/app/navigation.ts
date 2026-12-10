@@ -25,6 +25,7 @@ import {
   Scale,
   Settings,
   SlidersHorizontal,
+  UserCog,
   UserPlus,
   Users,
   type LucideIcon,
@@ -35,6 +36,7 @@ import { t } from '@/i18n/core';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { peopleLaneText } from '@/i18n/lanes/people';
 import { screenPath } from './screens';
 
 const courseNav = contentLaneText.nav;
@@ -147,6 +149,8 @@ const adminGroup: NavGroup = {
   label: t.navItems.admin,
   items: [
     { path: screenPath('adminUsers'), label: t.navItems.users, icon: Users },
+    // Personas. Una sola pantalla para darle o quitarle permisos a alguien por su correo. Solo pregrado
+    { path: peopleLaneText.path, label: peopleLaneText.nav, icon: UserCog, flag: 'courseArea' },
     // Pagos, facturas y códigos de influencer (B10)
     { path: screenPath('adminBilling'), label: t.navItems.billing, icon: Receipt },
     // Panel de cursos (D2). Accesos a mano, compras, productos y precios, instructores y avisos. Solo pregrado
@@ -154,6 +158,13 @@ const adminGroup: NavGroup = {
       path: panelsLaneText.paths.courseAdmin,
       label: panelsLaneText.courseAdmin.nav,
       icon: GraduationCap,
+      flag: 'courseArea',
+    },
+    // El admin llega a editar el contenido de las materias por el panel del instructor
+    {
+      path: panelsLaneText.paths.instructorSubjects,
+      label: panelsLaneText.courseAdmin.contentNav,
+      icon: BookOpenCheck,
       flag: 'courseArea',
     },
     { path: screenPath('aiCosts'), label: t.navItems.costs, icon: Coins },

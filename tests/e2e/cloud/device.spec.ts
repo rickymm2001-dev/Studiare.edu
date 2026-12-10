@@ -75,14 +75,14 @@ test.describe('Dispositivo único por cuenta', () => {
     await second.context.close();
   });
 
-  test('pasado el límite de cambios el servidor no deja entrar y dice a qué hora reintentar', async ({
+  test('con el freno de cambios prendido, pasado el límite el servidor no deja entrar y dice a qué hora reintentar', async ({
     page,
     browser,
     cloud,
     consoleErrors,
   }) => {
     // Un solo cambio de dispositivo por día. El primer reclamo de la cuenta no cuenta
-    cloud.deviceLimits = { maxChanges: 1, windowHours: 24 };
+    cloud.deviceLimits = { maxChanges: 1, windowHours: 24, blockSwitching: true };
     await enterWithLink(page, cloud, EMAIL, 'Ana');
     await expect.poll(() => cloud.deviceSessionOf(EMAIL)?.deviceId).toBeTruthy();
     const firstDevice = cloud.deviceSessionOf(EMAIL)?.deviceId;

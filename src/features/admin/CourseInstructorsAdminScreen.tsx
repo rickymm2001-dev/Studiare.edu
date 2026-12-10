@@ -2,13 +2,19 @@
 // de rol pasa por set_user_role y queda en role_audit, y cada asignación queda en la bitácora del panel. Un
 // instructor que todavía es dueño de una materia no pierde el rol hasta que se reasigna
 import { useState, type SyntheticEvent } from 'react';
+import { Link } from 'react-router';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
-import type { AdminInstructor, AdminSubject, StudentHit } from '@/data/admin/courses/courseAdminApi';
+import type {
+  AdminInstructor,
+  AdminSubject,
+  StudentHit,
+} from '@/data/admin/courses/courseAdminApi';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { Button } from '@/ui/components/button';
 import { SelectField, TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice, Panel } from './CourseAdminShared';
-import { failureOf, failureText, text, useActionNote, useCourseAdminLoad, type Failure } from './courseAdminState';
+import { failureOf, failureText, text, useCourseAdminLoad, type Failure } from './courseAdminState';
 
 const copy = text.instructors;
 
@@ -18,7 +24,14 @@ const nameOf = (person: { alias: string | null; email: string | null }) =>
 export function CourseInstructorsAdminScreen({ api = courseAdminApi }: { api?: CourseAdminApi }) {
   const instructors = useCourseAdminLoad(() => api.listInstructors(), 'instructors');
   const subjects = useCourseAdminLoad(() => api.listSubjects(), 'subjects');
-  const { note, setNote } = useActionNote();
+  // El aviso de cada acción sale junto a donde se actuó. Viven aquí y no en cada pieza porque al recargar
+  // las listas las piezas se vuelven a armar
+  const [notes, setNotes] = useState<Record<string, Note>>({});
+  const noteSetter =
+    (scope: string): SetNote =>
+    (next) => {
+      setNotes((current) => ({ ...current, [scope]: next }));
+    };
   const reloadBoth = () => {
     instructors.reload();
     subjects.reload();
@@ -27,7 +40,7 @@ export function CourseInstructorsAdminScreen({ api = courseAdminApi }: { api?: C
   return (
     <div className="flex flex-col gap-4">
       <Panel title={copy.title}>
-        <ActionNote note={note} />
+        <ActionNote note={notes.list ?? null} />
         {instructors.state.status === 'loading' ? <LoadingState /> : null}
         {instructors.state.status === 'failed' ? (
           <FailureNotice failure={instructors.state.failure} onRetry={instructors.reload} />
@@ -36,12 +49,17 @@ export function CourseInstructorsAdminScreen({ api = courseAdminApi }: { api?: C
           <InstructorList
             api={api}
             instructors={instructors.state.value}
-            setNote={setNote}
+            setNote={noteSetter('list')}
             onChanged={reloadBoth}
           />
         ) : null}
       </Panel>
-      <AddInstructor api={api} setNote={setNote} onChanged={reloadBoth} />
+      <AddInstructor
+        api={api}
+        note={notes.add ?? null}
+        setNote={noteSetter('add')}
+        onChanged={reloadBoth}
+      />
       <Panel title={copy.subjectsTitle}>
         {subjects.state.status === 'loading' ? <LoadingState /> : null}
         {subjects.state.status === 'failed' ? (
@@ -57,7 +75,8 @@ export function CourseInstructorsAdminScreen({ api = courseAdminApi }: { api?: C
                 api={api}
                 subject={subject}
                 instructors={instructors.state.status === 'ready' ? instructors.state.value : []}
-                setNote={setNote}
+                note={notes[`subject-${subject.id}`] ?? null}
+                setNote={noteSetter(`subject-${subject.id}`)}
                 onChanged={reloadBoth}
               />
             ))
@@ -67,7 +86,11 @@ export function CourseInstructorsAdminScreen({ api = courseAdminApi }: { api?: C
   );
 }
 
-type SetNote = (note: { kind: 'ok' | 'error'; text: string }) => void;
+interface Note {
+  kind: 'ok' | 'error';
+  text: string;
+}
+type SetNote = (note: Note) => void;
 
 function InstructorList({
   api,
@@ -137,7 +160,9 @@ function InstructorList({
           busy={busy}
           error={error}
           onConfirm={() => void remove()}
-          onCancel={() => { setRemoving(null); }}
+          onCancel={() => {
+            setRemoving(null);
+          }}
         />
       ) : null}
     </>
@@ -146,10 +171,12 @@ function InstructorList({
 
 function AddInstructor({
   api,
+  note,
   setNote,
   onChanged,
 }: {
   api: CourseAdminApi;
+  note: Note | null;
   setNote: SetNote;
   onChanged: () => void;
 }) {
@@ -186,6 +213,7 @@ function AddInstructor({
 
   return (
     <Panel title={copy.addTitle} description={copy.addHint}>
+      <ActionNote note={note} />
       <form onSubmit={(event) => void search(event)} className="flex flex-col gap-3" role="search">
         <TextField
           label={text.access.searchLabel}
@@ -193,7 +221,9 @@ function AddInstructor({
           inputMode="email"
           autoComplete="off"
           value={query}
-          onChange={(event) => { setQuery(event.target.value); }}
+          onChange={(event) => {
+            setQuery(event.target.value);
+          }}
         />
         <div>
           <Button type="submit" disabled={searching || query.trim().length < 3}>
@@ -242,53 +272,108 @@ function SubjectOwner({
   api,
   subject,
   instructors,
+  note,
   setNote,
   onChanged,
 }: {
   api: CourseAdminApi;
   subject: AdminSubject;
   instructors: AdminInstructor[];
+  note: Note | null;
   setNote: SetNote;
   onChanged: () => void;
 }) {
   const [owner, setOwner] = useState(subject.instructorId ?? '');
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const nameOfOwner = (id: string | null, fallback: string) => {
+    const found = id === null ? undefined : instructors.find((item) => item.userId === id);
+    return found ? nameOf(found) : fallback;
+  };
+  const currentName =
+    subject.instructorAlias ?? nameOfOwner(subject.instructorId, copy.unknownOwner);
+  const nextName = owner === '' ? copy.noOwnerShort : nameOfOwner(owner, copy.unknownOwner);
 
   const save = async () => {
     setBusy(true);
     const result = await api.assignSubjectInstructor(subject.id, owner === '' ? null : owner);
     setBusy(false);
     if (!result.ok) {
-      setNote({ kind: 'error', text: failureText(failureOf(result)) });
+      const message = failureText(failureOf(result));
+      if (confirming) setError(message);
+      else setNote({ kind: 'error', text: message });
       return;
     }
+    setConfirming(false);
+    setError(null);
     setNote({ kind: 'ok', text: copy.assigned });
     onChanged();
   };
 
+  // Quitarle la materia a quien ya la tiene le quita el permiso de editarla, por eso se confirma
+  const ask = () => {
+    if (subject.instructorId !== null) {
+      setConfirming(true);
+      setError(null);
+    } else {
+      void save();
+    }
+  };
+
   return (
-    <div className="flex flex-wrap items-end gap-3 border-t border-line pt-3">
-      <SelectField
-        className="min-w-64 flex-1"
-        label={copy.ownerLabel(subject.title)}
-        value={owner}
-        options={[
-          { value: '', label: copy.noOwner },
-          ...instructors.map((instructor) => ({
-            value: instructor.userId,
-            label: nameOf(instructor),
-          })),
-        ]}
-        onChange={(event) => { setOwner(event.target.value); }}
-      />
-      <Button
-        variant="secondary"
-        disabled={busy || owner === (subject.instructorId ?? '')}
-        aria-label={copy.assignFor(subject.title)}
-        onClick={() => void save()}
-      >
-        {copy.assignButton}
-      </Button>
+    <div className="flex flex-col gap-3 border-t border-line pt-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <SelectField
+          className="min-w-64 flex-1"
+          label={copy.ownerLabel(subject.title)}
+          value={owner}
+          disabled={confirming}
+          options={[
+            { value: '', label: copy.noOwner },
+            ...instructors.map((instructor) => ({
+              value: instructor.userId,
+              label: nameOf(instructor),
+            })),
+          ]}
+          onChange={(event) => {
+            setOwner(event.target.value);
+          }}
+        />
+        <Button
+          variant="secondary"
+          disabled={busy || confirming || owner === (subject.instructorId ?? '')}
+          aria-label={copy.assignFor(subject.title)}
+          onClick={ask}
+        >
+          {copy.assignButton}
+        </Button>
+        <Button asChild variant="ghost">
+          <Link
+            to={panelsLaneText.instructor.subjectPath(subject.id)}
+            aria-label={text.editContentFor(subject.title)}
+          >
+            {text.editContent}
+          </Link>
+        </Button>
+      </div>
+      {confirming ? (
+        <ConfirmPanel
+          title={copy.reassignTitle}
+          body={copy.reassignBody(subject.title, currentName, nextName)}
+          confirmLabel={copy.reassignConfirm}
+          busy={busy}
+          error={error}
+          tone="primary"
+          onConfirm={() => void save()}
+          onCancel={() => {
+            setConfirming(false);
+            setError(null);
+          }}
+        />
+      ) : null}
+      {note ? <ActionNote note={note} /> : null}
     </div>
   );
 }

@@ -1523,6 +1523,8 @@ Cualquiera de los tres códigos cuenta como rechazada, y lo único que no puede 
 
 La migración 20261201000001_access_devices.sql agrega user_devices, que guarda solo la huella sha256 del id de cada navegador, admin_alerts, y las funciones my_devices, release_my_device, device_status, claim_device con tope de dos dispositivos y admin_user_devices. El código del correo se pide solo en un dispositivo nuevo de una cuenta que ya tuvo alguno. El servidor lo decide leyendo el claim amr del token. Es un freno contra compartir cuentas y no una barrera, porque nadie puede probar desde el servidor que el paso de contraseña se hizo.
 
+La migración 20261231000001_device_single_session.sql reemplaza el tope de dos dispositivos por una sola sesión abierta por cuenta (gana el último en entrar). Quita DV002, deja user_devices como historial, y el freno de cambios DV001 pasa a ser un aviso salvo con device_policy.blockSwitching en true. Al aplicarla hay que regresar device_limits.maxChanges a 3. Hoy está en 50 a mano en la base real, y con 50 el aviso de cambios de dispositivo nunca suena. No trae ningún drop. La política nueva la lee una función nueva, device_rules(), y device_policy() queda sin uso, así que se aplica por la vía normal. Si 20261201000001 se vuelve a correr, después debe correrse otra vez 20261231000001, porque la vieja redefine device_gate y claim_device con el tope y la nueva debe volver a ganar. Para apagar el código del correo en un equipo nuevo: update public.platform_settings set value = jsonb_set(value, '{requireCode}', 'false') where key = 'device_policy';
+
 Al aplicarla quedan por pegar a mano las mismas piezas con delete o drop de siempre, como indica supabase/manual/ejecutar-en-sql-editor.sql. La pieza 1 de ese archivo ya trae la versión nueva de admin_release_device.
 
 ### Qué comprobar en el proyecto de ensayo antes de publicar
@@ -1537,7 +1539,7 @@ Nada de esto se pudo probar contra un Supabase real al escribir el bloque. Se pr
 - Que la confirmación de correo esté prendida, para que una cuenta nueva no entre sin verificar su correo una vez.
 - Que la plantilla del correo de confirmación, la de recuperación y la de código de entrada incluyan el token de seis a diez dígitos, no solo el enlace, porque la app pide escribir el código.
 - Que cambiar la contraseña con la sesión abierta, que primero comprueba la actual con una entrada nueva, no cuente como un cambio de dispositivo ni dispare device_session_churn en el uso normal.
-- Que los avisos device_session_churn, device_switching, device_releases y device_cap_reached queden en admin_alerts con volúmenes razonables en el uso normal. Los umbrales se cambian en platform_settings, clave device_policy, sin otra migración.
+- Que los avisos device_session_churn, device_switching, device_releases y device_many_devices (y device_cap_reached, que ya no se genera desde 20261231000001) queden en admin_alerts con volúmenes razonables en el uso normal. Los umbrales se cambian en platform_settings, clave device_policy, sin otra migración.
 
 ### Cómo se protege el device_id
 

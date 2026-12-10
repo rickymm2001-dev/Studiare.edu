@@ -210,6 +210,8 @@ export interface FakeSubscription {
 export interface DeviceLimits {
   maxChanges: number;
   windowHours: number;
+  /** Con true el freno de cambios bloquea con DV001. Por omisión solo avisa al administrador (20261231000001) */
+  blockSwitching?: boolean;
 }
 
 /** Lo que create-checkout contesta en lugar de abrir el pago, para probar cada aviso de la app */
@@ -1185,14 +1187,13 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
   }
 
   /**
-   * device_gate (A1). registered, ya está registrado. full, ya hay dos. needs_code, es nuevo y la sesión es
-   * de solo contraseña en una cuenta que ya tuvo dispositivos. ok_new, es nuevo y entra
+   * device_gate (A1). registered, ya está registrado. needs_code, es nuevo y la sesión es de solo contraseña en
+   * una cuenta que ya tuvo dispositivos. ok_new, es nuevo y entra. Ya no hay full, no hay tope (20261231000001)
    */
   function deviceGate(user: FakeUser, session: Session, deviceId: string): string {
     const mine = userDevices.filter((row) => row.userId === user.id);
     if (mine.some((row) => row.deviceId === deviceId && row.removedAt === null))
       return 'registered';
-    if (mine.filter((row) => row.removedAt === null).length >= 2) return 'full';
     const verified = session.method !== 'password' || user.provider === 'google';
     if (mine.length > 0 && !verified) return 'needs_code';
     return 'ok_new';
@@ -1209,14 +1210,6 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     const input = validDeviceInput(args);
     if ('status' in input) return input;
     const gate = deviceGate(user, session, input.deviceId);
-    if (gate === 'full') {
-      return pgError(
-        'DV002',
-        'Esta cuenta ya tiene 2 dispositivos registrados',
-        null,
-        'Da de baja uno en Configuración, Dispositivos, desde uno de los que ya tienes registrados',
-      );
-    }
     if (gate === 'needs_code') {
       return pgError(
         'DV003',
@@ -1231,7 +1224,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
       : held.deviceId === input.deviceId
         ? 'refresh'
         : 'switch';
-    if (kind === 'switch') {
+    if (kind === 'switch' && server.deviceLimits.blockSwitching === true) {
       const limit = deviceLimitStatus(user.id);
       if (limit.blocked) {
         return pgError(
@@ -1368,12 +1361,8 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
   function logRejectedClaim(user: FakeUser, session: Session, args: Json): Reply {
     const input = validDeviceInput(args);
     if ('status' in input) return input;
+    if (server.deviceLimits.blockSwitching !== true) return json(false);
     const gate = deviceGate(user, session, input.deviceId);
-    if (gate === 'full') {
-      const before = adminAlerts.length;
-      raiseAlert(user.id, 'device_cap_reached');
-      return json(adminAlerts.length > before);
-    }
     if (gate === 'needs_code') return json(false);
     const held = deviceSessions.get(user.id);
     if (!held || held.deviceId === input.deviceId) return json(false);
@@ -2048,6 +2037,12 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
               })),
             )
           : pgError('42501', 'Solo un administrador puede ver las invitaciones');
+      case 'admin_person_log':
+        // La bitácora de una persona (pantalla Personas). Aquí no hay cambios registrados. Los de las pruebas de pregrado
+        // los lleva courseServer.ts
+        return isAdmin(user, session)
+          ? json([])
+          : pgError('42501', 'Solo un administrador usa el panel de cursos');
       case 'admin_signup_source_counts':
       case 'admin_influencer_code_counts':
         return isAdmin(user, session)

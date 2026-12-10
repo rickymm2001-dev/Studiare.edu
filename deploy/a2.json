@@ -1,5 +1,5 @@
 {
-  "description": "A2, pregrado. Las veintiuna migraciones de pregrado en el orden de su fecha (20261201000001 a 20270101000001) y las Edge Functions de pregrado, las ocho nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload, create-course-checkout, course-refund y create-plan-checkout) y las doce que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
+  "description": "A2, pregrado. Las veintitrés migraciones de pregrado en el orden de su fecha (20261201000001 a 20270101000001) y las Edge Functions de pregrado, las ocho nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload, create-course-checkout, course-refund y create-plan-checkout) y las doce que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
   "migrations": [
     {
       "file": "supabase/migrations/20261201000001_access_devices.sql",
@@ -109,10 +109,18 @@
     {
       "file": "supabase/migrations/20261229000001_permissions_hardening.sql",
       "note": "Auditoría de permisos del 2026-12-10. La lectura directa de access_grants queda solo para el admin (el instructor usa instr_students). admin_set_promoter y admin_revoke_promoter pasan por course_admin_gate y nadie se da de alta como promotor a sí mismo. admin_record_commission_payout no paga a la propia cuenta. admin_list_users filtra por instructor. Redefine funciones de attribution, commissions y admin_users, y quita a authenticated el permiso de can_manage_grant"
-      },
-      {
+    },
+    {
+      "file": "supabase/migrations/20261229000002_person_log.sql",
+      "note": "Bitácora de una persona para /admin/personas. admin_person_log, solo lectura, junta role_audit, promoter_log y admin_course_actions de una cuenta con el alias de quien actuó, sin correos ni ids. Pasa por course_admin_gate. No agrega tablas ni columnas ni redefine funciones anteriores"
+    },
+    {
       "file": "supabase/migrations/20261230000001_plan_scopes_ladder.sql",
       "note": "La escalera de planes. Alcance nuevo ai en access_grants y plan_scopes, Premium deja de abrir todos los cursos y abre la IA, has_ai_access para el servidor y las redefiniciones de grant_access y my_access"
+    },
+    {
+      "file": "supabase/migrations/20261231000001_device_single_session.sql",
+      "note": "A1, una sola sesión por cuenta. Quita el tope de dos dispositivos registrados (claim_device ya no lanza DV002 y device_gate ya no contesta full), el freno de cambios DV001 pasa a ser solo un aviso al administrador salvo con device_policy.blockSwitching en true, y device_cap_reached cede su lugar a device_many_devices. Crea device_rules (sin maxDevices, con blockSwitching y manyDevicesAfter) y vuelve a crear device_gate, claim_device y log_rejected_claim. No toca requireCode ni device_sessions"
     },
     {
       "file": "supabase/migrations/20270101000001_course_waitlist.sql",

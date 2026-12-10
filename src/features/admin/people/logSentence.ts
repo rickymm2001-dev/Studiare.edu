@@ -1,0 +1,80 @@
+// La frase de un renglón de la bitácora de una persona, en palabras llanas. Nunca muestra códigos, ids ni correos. Del
+// detalle solo lee los campos que conoce, y lo que no conoce lo dice en general
+import type { PersonLogEntry } from '@/data/admin/people/peopleApi';
+import { peopleLaneText } from '@/i18n/lanes/people';
+
+const log = peopleLaneText.log;
+
+const rate = (value: unknown): number | null => {
+  const number = typeof value === 'string' ? Number(value) : value;
+  return typeof number === 'number' && Number.isFinite(number) ? number : null;
+};
+
+const text = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() !== '' ? value : null;
+
+export interface LogSentence {
+  sentence: string;
+  /** El motivo que escribió quien hizo el cambio, sin comillas */
+  reason: string | null;
+}
+
+export function describeLogEntry(entry: PersonLogEntry): LogSentence {
+  const who = entry.actorAlias ?? log.someone;
+  const { detail } = entry;
+  const note = entry.note !== null && entry.note.trim() !== '' ? entry.note : null;
+  if (entry.source === 'role') {
+    const next = text(detail.new_role);
+    const previous = text(detail.old_role);
+    if (next === null) return { sentence: log.otherCourse(who), reason: note };
+    return {
+      sentence:
+        previous === null
+          ? log.roleSet(who, peopleLaneText.roleName(next))
+          : log.roleChanged(who, peopleLaneText.roleName(previous), peopleLaneText.roleName(next)),
+      reason: note,
+    };
+  }
+  if (entry.source === 'promoter') {
+    const direct = rate(detail.direct_pct);
+    const second = rate(detail.second_pct);
+    if (entry.action === 'add')
+      return { sentence: log.promoterAdd(who, direct, second), reason: note };
+    if (entry.action === 'update') {
+      return { sentence: log.promoterUpdate(who, direct, second), reason: note };
+    }
+    if (entry.action === 'revoke') return { sentence: log.promoterRevoke(who), reason: note };
+    return { sentence: log.otherPromoter(who), reason: note };
+  }
+  if (entry.action === 'access_granted') {
+    const scope = text(detail.scope);
+    return {
+      sentence: log.accessGranted(
+        who,
+        (scope === null ? undefined : log.scopes[scope]) ?? 'un curso',
+      ),
+      reason: note,
+    };
+  }
+  if (entry.action === 'access_revoked') {
+    return { sentence: log.accessRevoked(who), reason: text(detail.reason) ?? note };
+  }
+  if (entry.action === 'subject_instructor_set') {
+    return { sentence: log.subjectAssigned(who, text(detail.subject_title)), reason: note };
+  }
+  if (entry.action === 'commission_payout_recorded')
+    return { sentence: log.payout(who), reason: note };
+  if (entry.action === 'booking_url_set') return { sentence: log.bookingUrl(who), reason: note };
+  if (entry.action === 'review_hidden') return { sentence: log.reviewHidden(who), reason: note };
+  if (entry.action === 'review_shown') return { sentence: log.reviewShown(who), reason: note };
+  if (entry.action === 'instructor_panel_write')
+    return { sentence: log.panelWrite(who), reason: note };
+  return { sentence: log.otherCourse(who), reason: note };
+}
+
+/** La fecha y la hora en español de México, por ejemplo 10 dic 2026, 14:30 */
+export function logDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}

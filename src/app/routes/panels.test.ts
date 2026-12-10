@@ -22,6 +22,7 @@ describe('rutas del carril de paneles', () => {
     const fromTexts = [
       paths.courseAdminAccess,
       paths.courseAdminOrders,
+      paths.courseAdminRefunds,
       paths.courseAdminProducts,
       paths.courseAdminInstructors,
       paths.courseAdminInvites,

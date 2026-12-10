@@ -27,6 +27,8 @@ export function CodeStep({
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // El código ya no sirve (venció o ya se usó). Lo que toca es pedir otro, y el botón se vuelve el principal
+  const [spent, setSpent] = useState(false);
   const clean = normalizeEmailCode(code);
   const formatError = EMAIL_CODE.test(clean) ? null : text.format;
 
@@ -44,7 +46,10 @@ export function CodeStep({
       }
       const result = await verifyAccessCode(cloud, { email, code: clean, purpose });
       if (result.ok) onVerified();
-      else setMessage(text.errors[result.reason]);
+      else {
+        setMessage(text.errors[result.reason]);
+        setSpent(result.reason === 'invalid' && Boolean(onResend));
+      }
     } finally {
       setBusy(false);
     }
@@ -55,7 +60,9 @@ export function CodeStep({
     setBusy(true);
     setMessage(null);
     try {
-      setMessage((await onResend()) ? text.resent : text.errors.failed);
+      const sent = await onResend();
+      setMessage(sent ? text.resent : text.errors.failed);
+      if (sent) setSpent(false);
     } finally {
       setBusy(false);
     }
@@ -83,13 +90,13 @@ export function CodeStep({
         }}
       />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" variant={spent ? 'secondary' : 'primary'} disabled={busy}>
           {busy ? text.verifying : text.submit}
         </Button>
         {onResend ? (
           <Button
             type="button"
-            variant="secondary"
+            variant={spent ? 'primary' : 'secondary'}
             disabled={busy}
             onClick={() => {
               void resend();
@@ -99,7 +106,7 @@ export function CodeStep({
           </Button>
         ) : null}
       </div>
-      <p role="status" className="min-h-5 text-sm text-fg-muted">
+      <p role="status" className={`min-h-5 text-sm ${spent ? 'text-danger' : 'text-fg-muted'}`}>
         {message}
       </p>
     </form>

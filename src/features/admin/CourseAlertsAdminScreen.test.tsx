@@ -2,11 +2,14 @@
 // Avisos (D2). Lista de avisos del servidor y marcar como atendido
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CommissionsApi } from '@/data/admin/commissions/api';
 import { CourseAlertsAdminScreen } from './CourseAlertsAdminScreen';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
+import { text } from './courseAdminState';
+import { KNOWN_ALERT_KINDS } from './courseAlertKinds';
 
 vi.setConfig({ testTimeout: 30_000 });
 afterEach(cleanup);
@@ -27,17 +30,52 @@ const ALERT = (patch: object = {}) => ({
 describe('CourseAlertsAdminScreen', () => {
   it('lista el aviso con su explicación y el alumno', async () => {
     const api = fakeApi({ listAlerts: () => Promise.resolve(ok({ rows: [ALERT()], total: 1 })) });
-    render(<CourseAlertsAdminScreen api={api} />);
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+      </MemoryRouter>,
+    );
     expect(await screen.findByText('Cambia de dispositivo muy seguido')).toBeInTheDocument();
     expect(screen.getByText(/Ana, ana@ejemplo.mx/)).toBeInTheDocument();
   });
 
-  it('un tipo de aviso que no conoce se muestra tal cual', async () => {
+  it('todo tipo de aviso que escribe el servidor tiene su texto', () => {
+    for (const kind of KNOWN_ALERT_KINDS) {
+      expect(text.alerts.kinds[kind], kind).toBeTruthy();
+    }
+  });
+
+  it('un aviso de devolución trae el enlace a Devoluciones', async () => {
     const api = fakeApi({
-      listAlerts: () => Promise.resolve(ok({ rows: [ALERT({ kind: 'otro_aviso', userId: null, alias: null })], total: 1 })),
+      listAlerts: () =>
+        Promise.resolve(ok({ rows: [ALERT({ kind: 'course_refund_requested' })], total: 1 })),
     });
-    render(<CourseAlertsAdminScreen api={api} />);
-    expect(await screen.findByText('otro_aviso')).toBeInTheDocument();
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Un alumno pidió una devolución')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ir a Devoluciones' })).toHaveAttribute(
+      'href',
+      '/admin/cursos/devoluciones',
+    );
+  });
+
+  it('un tipo de aviso que no conoce dice que no tiene descripción y deja el código en letra chica', async () => {
+    const api = fakeApi({
+      listAlerts: () =>
+        Promise.resolve(
+          ok({ rows: [ALERT({ kind: 'otro_aviso', userId: null, alias: null })], total: 1 }),
+        ),
+    });
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Aviso sin descripción')).toBeInTheDocument();
+    expect(screen.getByText('otro_aviso')).toBeInTheDocument();
     expect(screen.getByText(/Sin alumno/)).toBeInTheDocument();
   });
 
@@ -52,13 +90,19 @@ describe('CourseAlertsAdminScreen', () => {
       },
     });
     const user = userEvent.setup();
-    render(<CourseAlertsAdminScreen api={api} />);
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+      </MemoryRouter>,
+    );
     await user.click(
       await screen.findByRole('button', {
         name: 'Marcar como atendido el aviso Cambia de dispositivo muy seguido',
       }),
     );
-    await waitFor(() => { expect(api.attendAlert).toHaveBeenCalledWith(7); });
+    await waitFor(() => {
+      expect(api.attendAlert).toHaveBeenCalledWith(7);
+    });
     expect(await screen.findByText('El aviso quedó atendido.')).toBeInTheDocument();
     expect(await screen.findByText('No hay avisos abiertos.')).toBeInTheDocument();
   });
@@ -68,10 +112,15 @@ describe('CourseAlertsAdminScreen', () => {
       listAlerts: () => Promise.resolve(ok({ rows: [ALERT({ resolvedAt: AT })], total: 1 })),
     });
     const user = userEvent.setup();
-    render(<CourseAlertsAdminScreen api={api} />);
-    await user.click(await screen.findByLabelText('Mostrar también los atendidos'));
-    await waitFor(() => { expect(api.listAlerts).toHaveBeenLastCalledWith({ includeResolved: true, page: 0 }); },
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+      </MemoryRouter>,
     );
+    await user.click(await screen.findByLabelText('Mostrar también los atendidos'));
+    await waitFor(() => {
+      expect(api.listAlerts).toHaveBeenLastCalledWith({ includeResolved: true, page: 0 });
+    });
     expect(await screen.findByText(/Atendido el/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Marcar como atendido/ })).not.toBeInTheDocument();
   });
@@ -82,14 +131,29 @@ describe('CourseAlertsAdminScreen', () => {
       listAlerts: () =>
         Promise.resolve(
           ok({
-            rows: [ALERT({ kind: 'commission_failed', userId: null, alias: null, email: null, detail: { order_id: ORDER } })],
+            rows: [
+              ALERT({
+                kind: 'commission_failed',
+                userId: null,
+                alias: null,
+                email: null,
+                detail: { order_id: ORDER },
+              }),
+            ],
             total: 1,
           }),
         ),
     });
     const retryCommission = vi.fn(() => Promise.resolve(ok({ rowsAdded: 2 })));
     const user = userEvent.setup();
-    render(<CourseAlertsAdminScreen api={api} commissions={{ retryCommission } as unknown as CommissionsApi} />);
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen
+          api={api}
+          commissions={{ retryCommission } as unknown as CommissionsApi}
+        />
+      </MemoryRouter>,
+    );
     await user.click(await screen.findByRole('button', { name: /Repetir la comisión/ }));
     await waitFor(() => {
       expect(retryCommission).toHaveBeenCalledWith(ORDER);
@@ -102,7 +166,11 @@ describe('CourseAlertsAdminScreen', () => {
       listAlerts: () =>
         Promise.resolve(ok({ rows: [ALERT({ kind: 'commission_failed', detail: {} })], total: 1 })),
     });
-    render(<CourseAlertsAdminScreen api={api} />);
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+      </MemoryRouter>,
+    );
     await screen.findByText(/No se pudo calcular una comisión/);
     expect(screen.queryByRole('button', { name: /Repetir la comisión/ })).not.toBeInTheDocument();
   });
@@ -116,7 +184,11 @@ describe('CourseAlertsAdminScreen', () => {
       },
     });
     const user = userEvent.setup();
-    render(<CourseAlertsAdminScreen api={api} />);
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+      </MemoryRouter>,
+    );
     expect(await screen.findByText(/No hubo conexión/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
     expect(await screen.findByText('No hay avisos abiertos.')).toBeInTheDocument();

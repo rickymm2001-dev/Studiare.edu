@@ -177,12 +177,29 @@ describe('usuarios con la cuenta de la nube', () => {
     const calls = setup('owner');
     const beto = (await screen.findByText('Beto')).closest('li') as HTMLElement;
     await typing.selectOptions(within(beto).getByRole('combobox'), 'admin');
-    expect(await screen.findByText(t.admin.roleChanged('Beto', t.roles.names.admin))).toBeVisible();
+    expect(calls.some((call) => call.name === 'set_user_role')).toBe(false);
+    expect(
+      within(beto).getByText(new RegExp(t.admin.cloud.roleAdminWarning.replace('.', '\\.'))),
+    ).toBeVisible();
+    await typing.click(within(beto).getByRole('button', { name: t.admin.cloud.roleConfirmYes }));
+    expect(
+      await within(beto).findByText(t.admin.roleChanged('Beto', t.roles.names.admin)),
+    ).toBeVisible();
     expect(calls.at(-1)).toEqual({
       name: 'set_user_role',
       args: { target: '22222222-2222-4222-8222-222222222222', new_role: 'admin' },
     });
     expect(within(beto).getByRole('combobox')).toHaveValue('admin');
+  });
+
+  it('cancelar la confirmación no cambia el rol', async () => {
+    const typing = userEvent.setup();
+    const calls = setup('owner');
+    const beto = (await screen.findByText('Beto')).closest('li') as HTMLElement;
+    await typing.selectOptions(within(beto).getByRole('combobox'), 'admin');
+    await typing.click(within(beto).getByRole('button', { name: t.admin.cloud.roleCancel }));
+    expect(within(beto).getByRole('combobox')).toHaveValue('student');
+    expect(calls.some((call) => call.name === 'set_user_role')).toBe(false);
   });
 
   it('si el servidor rechaza el cambio lo dice y deja el rol como estaba', async () => {
@@ -192,7 +209,8 @@ describe('usuarios con la cuenta de la nube', () => {
     });
     const beto = (await screen.findByText('Beto')).closest('li') as HTMLElement;
     await typing.selectOptions(within(beto).getByRole('combobox'), 'admin');
-    expect(await screen.findByText(t.admin.denied.only_owner_manages_admins)).toBeVisible();
+    await typing.click(within(beto).getByRole('button', { name: t.admin.cloud.roleConfirmYes }));
+    expect(await within(beto).findByText(t.admin.denied.only_owner_manages_admins)).toBeVisible();
     expect(within(beto).getByRole('combobox')).toHaveValue('student');
   });
 

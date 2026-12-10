@@ -1,5 +1,5 @@
-// Aviso global de por qué se cerró la sesión en un equipo nuevo (A1). device_verify, es un equipo nuevo y falta
-// el código del correo. device_full, la cuenta ya tiene el máximo de equipos. CloudBridge deja el motivo en el
+// Aviso global de por qué no se abrió la cuenta en un equipo nuevo (A1). device_verify, es un equipo nuevo y falta
+// el código del correo. device_full, rama de respaldo, ya no hay tope de equipos. CloudBridge deja el motivo en el
 // estado de la nube. Va junto a los avisos de otro dispositivo y de límite, en el marco de la app. No se
 // muestra en las pantallas de acceso, que ya explican lo mismo.
 import { ShieldAlert } from 'lucide-react';

@@ -2,6 +2,9 @@
 // raíz, y el alta y la baja de promotores. Todo sale de funciones de la base que revisan is_admin. Las tasas viven en la
 // fila del promotor: aquí solo se muestran, y si el admin no escribe ninguna la base usa las suyas. Dar de baja es marcar
 import { useState, type SyntheticEvent } from 'react';
+import { Link } from 'react-router';
+import { isPregradoBuild } from '@/config/audience';
+import { peopleLaneText } from '@/i18n/lanes/people';
 import { useCloud } from '@/app/cloudState';
 import {
   listAttribution,
@@ -17,6 +20,7 @@ import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
+import { ConfirmPanel } from './CourseAdminShared';
 import { useAdminQuery } from './useAdminQuery';
 
 const text = referralsLaneText.admin;
@@ -135,6 +139,7 @@ export function AttributionAdminCard() {
     }
     setFound(result.users);
     if (result.users.length === 0) setSearchMessage(text.form.noResults);
+    else if (result.total > result.users.length) setSearchMessage(text.form.moreResults);
   };
 
   const submit = async (event: SyntheticEvent) => {
@@ -162,17 +167,42 @@ export function AttributionAdminCard() {
       setSecond('');
       setNote('');
       refresh();
+    } else if (result?.reason === 'not_admin') {
+      setMessage(text.form.forbidden);
+    } else if (result?.reason === 'invalid') {
+      setMessage(text.form.badRates);
     } else {
       setMessage(text.form.failed);
     }
   };
 
-  const revoke = async (id: string) => {
+  // La baja pide confirmar y un motivo, que queda en el registro del promotor
+  const [revoking, setRevoking] = useState<{ userId: string; name: string } | null>(null);
+  const [revokeNote, setRevokeNote] = useState('');
+  const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [revokeBusy, setRevokeBusy] = useState(false);
+
+  const revoke = async () => {
+    if (!revoking) return;
+    const reason = revokeNote.trim();
+    if (reason.length < 3) {
+      setRevokeError(text.revokeReasonNeeded);
+      return;
+    }
     setMessage('');
+    setRevokeBusy(true);
     const cloud = await loadCloud();
-    const result = cloud ? await revokePromoter(cloud, id) : null;
-    setMessage(result?.ok ? text.form.revoked : text.form.revokeFailed);
-    if (result?.ok) refresh();
+    const result = cloud ? await revokePromoter(cloud, revoking.userId, reason) : null;
+    setRevokeBusy(false);
+    if (!result?.ok) {
+      setRevokeError(text.form.revokeFailed);
+      return;
+    }
+    setRevoking(null);
+    setRevokeNote('');
+    setRevokeError(null);
+    setMessage(text.form.revoked);
+    refresh();
   };
 
   return (
@@ -180,6 +210,14 @@ export function AttributionAdminCard() {
       <CardHeader>
         <CardTitle id="atribucion-titulo">{text.title}</CardTitle>
         <CardDescription>{text.description}</CardDescription>
+        {isPregradoBuild() ? (
+          <Link
+            to={peopleLaneText.path}
+            className="w-fit text-sm font-semibold text-primary-ink underline underline-offset-4"
+          >
+            {peopleLaneText.promoter.editIn}
+          </Link>
+        ) : null}
       </CardHeader>
 
       <section aria-labelledby="promotores-titulo" className="flex flex-col gap-2">
@@ -224,7 +262,7 @@ export function AttributionAdminCard() {
               </thead>
               <tbody className="divide-y divide-line">
                 {promoters.state.value.map((row) => {
-                  const name = row.alias ?? row.email ?? row.userId;
+                  const name = row.alias ?? row.email ?? text.noName;
                   return (
                     <tr key={row.userId}>
                       <th scope="row" className="py-1.5 pr-3 font-semibold">
@@ -248,7 +286,9 @@ export function AttributionAdminCard() {
                             size="sm"
                             aria-label={text.revokeLabel(name)}
                             onClick={() => {
-                              void revoke(row.userId);
+                              setRevoking({ userId: row.userId, name });
+                              setRevokeNote('');
+                              setRevokeError(null);
                             }}
                           >
                             {text.revoke}
@@ -261,6 +301,28 @@ export function AttributionAdminCard() {
               </tbody>
             </table>
           </div>
+        ) : null}
+        {revoking ? (
+          <ConfirmPanel
+            title={text.revokeTitle}
+            body={text.revokeBody(revoking.name)}
+            confirmLabel={text.revokeConfirm}
+            busy={revokeBusy}
+            error={revokeError}
+            onConfirm={() => void revoke()}
+            onCancel={() => {
+              setRevoking(null);
+            }}
+          >
+            <TextField
+              label={text.revokeReasonLabel}
+              value={revokeNote}
+              maxLength={300}
+              onChange={(event) => {
+                setRevokeNote(event.target.value);
+              }}
+            />
+          </ConfirmPanel>
         ) : null}
       </section>
 
@@ -405,7 +467,7 @@ export function AttributionAdminCard() {
                 {attribution.state.value.map((row) => (
                   <tr key={row.userId}>
                     <th scope="row" className="py-1.5 pr-3 font-semibold">
-                      {row.alias ?? row.email ?? row.userId}
+                      {row.alias ?? row.email ?? text.noName}
                     </th>
                     <td className="py-1.5 pr-3">
                       {row.source === 'link'

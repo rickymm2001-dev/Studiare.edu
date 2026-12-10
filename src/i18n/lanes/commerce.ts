@@ -195,6 +195,10 @@ export const commerceLaneText = {
       approve: 'Aprobar',
       reject: 'Rechazar',
       sendRefund: 'Devolver el dinero en Stripe',
+      confirmRefundTitle: 'Devolver el dinero',
+      confirmRefundBody: (amount: string | null, student: string) =>
+        `Se devolverán ${amount ?? 'el cobro completo'} a ${student}. Cuando Stripe lo confirme se le quita el acceso. No se puede deshacer.`,
+      confirmRefundYes: 'Sí, devolver',
       referenceLabel: 'Referencia de la transferencia',
       registerTransfer: 'Registrar transferencia',
       divertNoteLabel: 'Motivo para pasar a transferencia',

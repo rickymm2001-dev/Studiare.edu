@@ -2,7 +2,9 @@
 // cuando CloudBridge deja el motivo other_device en el estado de la nube. Va en el marco de la app
 // junto a los otros avisos, así se ve también en la pantalla de entrada. El alumno lo descarta.
 import { MonitorSmartphone } from 'lucide-react';
+import { Link } from 'react-router';
 import { t } from '@/i18n/core';
+import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { useCloud } from '../cloudState';
 
@@ -27,6 +29,11 @@ export function OtherDeviceNotice({ className = '' }: { className?: string }) {
         <p className="font-semibold">{t.cloud.otherDevice.title}</p>
         <p>{t.cloud.otherDevice.body}</p>
       </div>
+      <Button asChild size="sm">
+        <Link to={accessLaneText.paths.signIn} onClick={dismiss}>
+          {t.cloud.otherDevice.reenter}
+        </Link>
+      </Button>
       <Button size="sm" variant="secondary" onClick={dismiss}>
         {t.cloud.otherDevice.dismiss}
       </Button>

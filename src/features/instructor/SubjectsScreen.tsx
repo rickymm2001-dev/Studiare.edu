@@ -1,7 +1,8 @@
 // Mis materias (D1). Las del instructor, con su estado, y crear una nueva, que nace como borrador. Quien no es
-// instructor (el admin) las ve todas y la base le contesta que no crea materias
+// instructor (el admin) las ve todas y se le explica que las crea un instructor
 import { useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
+import { usePreferences } from '@/app/preferences';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
 import { Button } from '@/ui/components/button';
 import { TextAreaField, TextField } from '@/ui/components/field';
@@ -16,6 +17,9 @@ export function SubjectsScreen({ api = instructorApi }: { api?: InstructorApi })
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
+  // La base solo deja crear materias al rol instructor. Al admin y al dueño se les explica cómo
+  const role = usePreferences((state) => state.role);
+  const adminOnly = role === 'admin' || role === 'owner';
 
   const create = async (event: SyntheticEvent) => {
     event.preventDefault();
@@ -68,31 +72,37 @@ export function SubjectsScreen({ api = instructorApi }: { api?: InstructorApi })
           }
         </Loaded>
       </Panel>
-      <Panel title={copy.createTitle} description={copy.createHint}>
-        <form className="flex flex-col gap-3" onSubmit={(event) => void create(event)}>
-          <TextField
-            label={text.titleLabel}
-            value={title}
-            maxLength={120}
-            onChange={(event) => {
-              setTitle(event.target.value);
-            }}
-          />
-          <TextAreaField
-            label={text.descriptionLabel}
-            value={description}
-            maxLength={2000}
-            onChange={(event) => {
-              setDescription(event.target.value);
-            }}
-          />
-          <div>
-            <Button type="submit" disabled={busy || title.trim() === ''}>
-              {busy ? copy.creating : copy.createButton}
-            </Button>
-          </div>
-        </form>
-      </Panel>
+      {adminOnly ? (
+        <Panel title={copy.createTitle}>
+          <p className="text-sm text-fg-muted">{copy.createByInstructor}</p>
+        </Panel>
+      ) : (
+        <Panel title={copy.createTitle} description={copy.createHint}>
+          <form className="flex flex-col gap-3" onSubmit={(event) => void create(event)}>
+            <TextField
+              label={text.titleLabel}
+              value={title}
+              maxLength={120}
+              onChange={(event) => {
+                setTitle(event.target.value);
+              }}
+            />
+            <TextAreaField
+              label={text.descriptionLabel}
+              value={description}
+              maxLength={2000}
+              onChange={(event) => {
+                setDescription(event.target.value);
+              }}
+            />
+            <div>
+              <Button type="submit" disabled={busy || title.trim() === ''}>
+                {busy ? copy.creating : copy.createButton}
+              </Button>
+            </div>
+          </form>
+        </Panel>
+      )}
     </div>
   );
 }

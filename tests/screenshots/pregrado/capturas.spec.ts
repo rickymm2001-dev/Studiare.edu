@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import type { FakeSupabaseServer } from '../../e2e/support/fakeSupabase';
 import { t } from '@/i18n/es-MX';
+import { peopleLaneText } from '@/i18n/lanes/people';
 import { PENDING_INVITE_KEY } from '@/data/attribution/pendingInvite';
 import { IDS } from '../../e2e/pregrado/support/courseWorld';
 import { pushAlert, type CourseServer } from '../../e2e/pregrado/support/courseServer';
@@ -21,6 +22,7 @@ const quiz = t.lanes.content.quiz;
 const refunds = t.lanes.commerce.refunds;
 const invite = t.lanes.referrals.invite;
 const admin = t.lanes.panels.courseAdmin;
+const people = peopleLaneText;
 
 const DAY = 86_400_000;
 const inDays = (days: number): string => new Date(Date.now() + days * DAY).toISOString();
@@ -306,9 +308,56 @@ test.describe('capturas del panel de administración', () => {
     });
   }
   capture(26, 'admin-devoluciones', 'Devoluciones del panel', async ({ page }, snap) => {
-    await page.goto('/admin/devoluciones');
+    await page.goto('/admin/cursos/devoluciones');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.waitForLoadState('networkidle');
     await snap();
   });
+
+  // Personas. Busca a la alumna por su correo y abre su tarjeta con el rol, el alta de promotor y la bitácora
+  capture(
+    27,
+    'admin-personas',
+    'Personas del administrador',
+    async ({ page, cloud, courses }, snap) => {
+      const studentId = cloud.userByEmail(STUDENT.email)?.id;
+      if (!studentId) throw new Error('La cuenta de prueba no existe');
+      courses.promoters.push({
+        userId: studentId,
+        directPct: 20,
+        secondPct: 10,
+        since: inDays(-3),
+        revokedAt: null,
+      });
+      courses.personLog.push(
+        {
+          userId: studentId,
+          at: inDays(-3),
+          source: 'promoter',
+          action: 'add',
+          actorAlias: ADMIN.alias,
+          detail: { direct_pct: 20, second_pct: 10 },
+          note: 'Trae a su grupo de estudio',
+        },
+        {
+          userId: studentId,
+          at: inDays(-1),
+          source: 'course',
+          action: 'access_granted',
+          actorAlias: ADMIN.alias,
+          detail: { scope: 'tools' },
+          note: null,
+        },
+      );
+      await page.goto(people.path);
+      await expect(page.getByRole('heading', { level: 1, name: people.title })).toBeVisible();
+      await page.getByRole('textbox', { name: people.search.label }).fill(STUDENT.email);
+      await page.getByRole('button', { name: people.search.button, exact: true }).click();
+      await page.getByRole('button', { name: people.search.openLabel(STUDENT.alias) }).click();
+      await expect(page.getByRole('heading', { level: 3, name: people.log.title })).toBeVisible();
+      await expect(page.getByText(people.log.promoterAdd(ADMIN.alias, 20, 10))).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await snap();
+    },
+  );
 });

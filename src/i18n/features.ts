@@ -1535,6 +1535,11 @@ export const featureText = {
       searchAction: 'Buscar',
       roleFilter: 'Filtrar por rol',
       roleOf: (alias: string) => `Rol de ${alias}`,
+      roleConfirm: (alias: string, from: string, to: string) =>
+        `Cambiar a ${alias} de ${from} a ${to}.`,
+      roleAdminWarning: 'Un administrador ve compras, precios y datos de todos los alumnos.',
+      roleConfirmYes: 'Sí, cambiar rol',
+      roleCancel: 'Cancelar',
       allRoles: 'Todos los roles',
       count: (n: number) => `${n.toLocaleString('es-MX')} cuentas`,
       pageOf: (page: number, pages: number) => `Página ${page} de ${pages}`,
@@ -1558,6 +1563,7 @@ export const featureText = {
         no_session: 'Tu sesión en la nube venció. Entra otra vez con tu correo.',
         network: 'No hay conexión con el servidor. No se cambió nada.',
         unknown: 'El servidor no pudo cambiar el rol. No se cambió nada.',
+        has_subjects: 'Primero reasigna sus materias en Cursos › Instructores.',
       },
     },
     assignedCount: (n: number) =>
