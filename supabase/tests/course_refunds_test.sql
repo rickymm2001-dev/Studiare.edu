@@ -738,7 +738,7 @@ begin
     'R9. Abrir una disputa marca la orden pero no cambia el acceso');
   perform pg_temp.expect(
     (select count(*) from public.admin_alerts where kind = 'course_dispute_opened' and user_id = pg_temp.id('u1')
-      and detail ->> 'order_id' = o::text) = 1,
+      and detail ->> 'order_id' = o::text and detail ->> 'dispute_id' = 'dp_b2_r9') = 1,
     'R9. Abrir una disputa deja aviso al admin');
   perform public.record_course_dispute(o, 'dp_b2_r9', 'opened', 'pi_b2_r9');
   perform pg_temp.expect(
