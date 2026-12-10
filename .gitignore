@@ -56,3 +56,5 @@ Thumbs.db
 server/ai-config.local.json
 server/.ai-ledger.json
 server/*.tmp
+capturas-pregrado
+test-results-pregrado-capturas
