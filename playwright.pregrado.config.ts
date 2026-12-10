@@ -31,7 +31,14 @@ export default defineConfig({
   // Cada pantalla recarga la app de cero con la sesión simulada. En una computadora con poca memoria tarda más de los 5 s de siempre
   timeout: 60_000,
   expect: { timeout: 15_000 },
-  reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report-pregrado' }]],
+  // En CI el reporter github deja cada prueba fallida como anotación del trabajo, que se lee sin bajar el log
+  reporter: process.env.CI
+    ? [
+        ['list'],
+        ['github'],
+        ['html', { open: 'never', outputFolder: 'playwright-report-pregrado' }],
+      ]
+    : [['list'], ['html', { open: 'never', outputFolder: 'playwright-report-pregrado' }]],
   outputDir: 'test-results-pregrado',
   use: {
     locale: 'es-MX',
