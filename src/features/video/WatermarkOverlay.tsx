@@ -3,7 +3,7 @@
 // opacidad para no tapar el video, y no recibe clics. Vive dentro del contenedor del reproductor, el mismo que se
 // agranda en pantalla completa, así la marca sigue visible
 import { useEffect, useState } from 'react';
-import { watermarkPoints, watermarkText } from '@/engines/watermark';
+import { WATERMARK_SAFE, watermarkPoints, watermarkText } from '@/engines/watermark';
 
 /** Cada cuántos milisegundos cambian de lugar los puntos */
 export const WATERMARK_INTERVAL_MS = 6000;
@@ -43,10 +43,12 @@ export function WatermarkOverlay({
         <span
           key={point.id}
           data-watermark-point=""
-          className="absolute rounded bg-black/10 px-1 text-[0.7rem] leading-tight whitespace-nowrap text-white/45 sm:text-xs"
+          className="absolute rounded bg-black/10 px-1 text-[0.7rem] leading-tight break-words text-white/45 sm:text-xs"
           style={{
             left: `${String(point.x)}%`,
             top: `${String(point.y)}%`,
+            // El texto se parte en dos renglones antes de pasar del límite derecho del área segura
+            maxWidth: `${String(WATERMARK_SAFE.right - point.x)}%`,
             textShadow: '0 0 2px rgba(0,0,0,0.6)',
           }}
         >
