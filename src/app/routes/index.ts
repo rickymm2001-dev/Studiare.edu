@@ -3,6 +3,7 @@ import { accessRoutes } from './access';
 import { commerceRoutes } from './commerce';
 import { contentRoutes } from './content';
 import { panelsRoutes } from './panels';
+import { peopleRoutes } from './people';
 import { referralsRoutes } from './referrals';
 import { migrationRoutes } from './migration';
 import { landingRoutes } from './landing';
@@ -21,4 +22,5 @@ export const LANE_ROUTES = {
   legal: legalRoutes,
 } as const satisfies Record<string, RouteObject[]>;
 
-export const laneRoutes: RouteObject[] = Object.values(LANE_ROUTES).flat();
+// Personas del administrador. Va aparte de los carriles, que la prueba de screenAudience fija por nombre
+export const laneRoutes: RouteObject[] = [...Object.values(LANE_ROUTES).flat(), ...peopleRoutes];

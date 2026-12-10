@@ -2048,6 +2048,12 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
               })),
             )
           : pgError('42501', 'Solo un administrador puede ver las invitaciones');
+      case 'admin_person_log':
+        // La bitácora de una persona (pantalla Personas). Aquí no hay cambios registrados. Los de las pruebas de pregrado
+        // los lleva courseServer.ts
+        return isAdmin(user, session)
+          ? json([])
+          : pgError('42501', 'Solo un administrador usa el panel de cursos');
       case 'admin_signup_source_counts':
       case 'admin_influencer_code_counts':
         return isAdmin(user, session)
