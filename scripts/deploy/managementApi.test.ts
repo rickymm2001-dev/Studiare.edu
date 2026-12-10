@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ManagementApiError, createManagementClient } from './managementApi.ts';
+import {
+  MIGRATION_VERSION_RETRIES,
+  ManagementApiError,
+  createManagementClient,
+} from './managementApi.ts';
 import { fakeSupabase } from './testing/fakeSupabase.ts';
 
 // Un token falso. No tiene la forma de uno real para que ningún escáner de secretos lo confunda
@@ -72,6 +76,40 @@ describe('forma de cada llamada a la API de administración', () => {
     expect(key).toMatch(/^studiare-manual_pagos_b10-[0-9a-f]{32}$/);
     await client.applyMigration({ name: 'manual_pagos_b10', query: 'select 2;' });
     expect(fake.requests[2]?.headers.get('idempotency-key')).not.toBe(key);
+  });
+
+  it('una migración que choca con otra del mismo segundo se manda otra vez, con otra clave', async () => {
+    const fake = fakeSupabase({ versionCollisions: 2 });
+    const waits: number[] = [];
+    const client = createManagementClient({
+      ref: fake.ref,
+      token: TOKEN,
+      fetch: fake.fetch,
+      sleep: (ms) => {
+        waits.push(ms);
+        return Promise.resolve();
+      },
+    });
+    await client.applyMigration({ name: 'manual_banco_b11', query: 'select 1;' });
+    expect(fake.requests).toHaveLength(3);
+    expect(waits).toEqual([1500, 1500]);
+    const keys = fake.requests.map((request) => request.headers.get('idempotency-key'));
+    expect(new Set(keys).size).toBe(3);
+    expect(await client.listMigrations()).toMatchObject([{ name: 'manual_banco_b11' }]);
+  });
+
+  it('si el choque no se quita, se rinde y dice el error de Supabase', async () => {
+    const fake = fakeSupabase({ versionCollisions: 99 });
+    const client = createManagementClient({
+      ref: fake.ref,
+      token: TOKEN,
+      fetch: fake.fetch,
+      sleep: () => Promise.resolve(),
+    });
+    await expect(client.applyMigration({ name: 'x', query: 'select 1;' })).rejects.toThrow(
+      /schema_migrations_pkey/,
+    );
+    expect(fake.requests).toHaveLength(1 + MIGRATION_VERSION_RETRIES);
   });
 
   it('funciones, una por slug y 404 como null', async () => {

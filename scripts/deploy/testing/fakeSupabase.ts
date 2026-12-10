@@ -44,6 +44,8 @@ export interface FakeOptions {
   failWith?: { status: number; message: string };
   /** Falla al aplicar este nombre */
   failApply?: string;
+  /** Cuántas veces seguidas responde que la versión de la migración ya existe, como cuando dos llegan en el mismo segundo */
+  versionCollisions?: number;
   /** Aplica el SQL pero no lo deja en la historia */
   dropRecord?: boolean;
   /** Falla la ruta de solo lectura, para probar el respaldo */
@@ -127,6 +129,7 @@ export function fakeSupabase(options: FakeOptions = {}) {
     return [options.checkRow?.(applied, query) ?? {}];
   }
 
+  let collisionsLeft = options.versionCollisions ?? 0;
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     const method = init?.method ?? 'GET';
@@ -150,6 +153,16 @@ export function fakeSupabase(options: FakeOptions = {}) {
     if (method === 'POST' && path === '/database/migrations') {
       const name = String(payload.name);
       if (name === options.failApply) return json({ message: 'syntax error at or near x' }, 500);
+      if (collisionsLeft > 0) {
+        collisionsLeft -= 1;
+        return json(
+          {
+            message:
+              'Failed to apply database migration: ERROR:  23505: duplicate key value violates unique constraint "schema_migrations_pkey"',
+          },
+          400,
+        );
+      }
       const query = String(payload.query);
       for (const fnName of applyFunctionSql(query, functions)) {
         let def = functions.get(fnName);

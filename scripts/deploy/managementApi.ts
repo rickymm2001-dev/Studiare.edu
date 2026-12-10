@@ -88,7 +88,12 @@ export interface ManagementClientOptions {
   token: string | null;
   fetch: typeof fetch;
   baseUrl?: string;
+  /** La espera entre reintentos. Las pruebas ponen una que no espera */
+  sleep?: (ms: number) => Promise<void>;
 }
+
+/** Cuántas veces se reintenta registrar una migración que chocó con otra del mismo segundo */
+export const MIGRATION_VERSION_RETRIES = 3;
 
 const asRecord = (value: unknown): Row =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Row) : {};
@@ -237,13 +242,29 @@ export function createManagementClient(options: ManagementClientOptions): Manage
     async applyMigration(input) {
       // La especificación acepta Idempotency-Key en esta ruta para registrar la misma migración una
       // sola vez. Sale del nombre y del SQL, así un reintento del mismo archivo no se registra doble
-      await call(
-        'POST',
-        '/database/migrations',
-        { json: { query: input.query, name: input.name } },
-        false,
-        { 'idempotency-key': migrationKey(input.name, input.query) },
-      );
+      // Supabase numera cada migración con el segundo en que llega. Dos seguidas en el mismo segundo chocan
+      // en la llave de schema_migrations y la segunda no se registra (pasó el 2026-12-09 con b11). Se espera
+      // a que cambie el segundo y se manda otra vez, con otra clave para que no vuelva la respuesta guardada
+      const key = migrationKey(input.name, input.query);
+      const sleep =
+        options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          await call(
+            'POST',
+            '/database/migrations',
+            { json: { query: input.query, name: input.name } },
+            false,
+            { 'idempotency-key': attempt === 0 ? key : `${key}-r${attempt}` },
+          );
+          return;
+        } catch (error) {
+          const collided =
+            error instanceof ManagementApiError && error.message.includes('schema_migrations_pkey');
+          if (!collided || attempt >= MIGRATION_VERSION_RETRIES) throw error;
+          await sleep(1500);
+        }
+      }
     },
     async listFunctions() {
       const { data } = await call('GET', '/functions');
