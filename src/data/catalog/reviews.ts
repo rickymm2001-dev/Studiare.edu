@@ -24,7 +24,7 @@ const PublicReviewRowSchema = z.object({
 export interface PublicReview {
   rating: number;
   body: string;
-  createdAt: string;
+  updatedAt: string;
   displayName: string;
 }
 
@@ -63,7 +63,7 @@ export async function loadPublicReviews(
         reviews: parsed.data.map((row) => ({
           rating: row.rating,
           body: row.body,
-          createdAt: row.updated_at,
+          updatedAt: row.updated_at,
           displayName: row.display_name,
         })),
       },
@@ -142,10 +142,16 @@ export async function saveReview(
 // ---------------------------------------------------------------------------------------------------
 
 /** Solo https, sin espacios. La base ya lo exige, y aquí se vuelve a revisar antes de poner el enlace */
-const BookingUrlSchema = z
-  .string()
-  .max(300)
-  .refine((value) => value.startsWith('https://') && !/\s/.test(value) && URL.canParse(value));
+function isHttpsUrl(value: string): boolean {
+  if (/\s/.test(value)) return false;
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+const BookingUrlSchema = z.string().max(300).refine(isHttpsUrl);
 
 const BookingLinkRowSchema = z.object({
   subject_id: z.uuid(),
@@ -168,17 +174,20 @@ export async function loadBookingLinks(cloud: SupabaseClient): Promise<BookingLi
   try {
     const reply = await cloud.rpc('my_booking_links');
     if (reply.error) return { ok: false, reason: classifySessionError(reply.error) };
-    const parsed = z.array(BookingLinkRowSchema).safeParse(reply.data ?? []);
-    if (!parsed.success) return { ok: false, reason: 'failed' };
-    return {
-      ok: true,
-      links: parsed.data.map((row) => ({
-        subjectId: row.subject_id,
-        subjectTitle: row.subject_title,
-        instructorName: row.instructor_name,
-        url: row.booking_url,
-      })),
-    };
+    if (!Array.isArray(reply.data ?? [])) return { ok: false, reason: 'failed' };
+    // Fila por fila. Una dirección rara descarta solo su botón, no los de las demás materias
+    const links: BookingLink[] = [];
+    for (const raw of (reply.data ?? []) as unknown[]) {
+      const row = BookingLinkRowSchema.safeParse(raw);
+      if (!row.success) continue;
+      links.push({
+        subjectId: row.data.subject_id,
+        subjectTitle: row.data.subject_title,
+        instructorName: row.data.instructor_name,
+        url: row.data.booking_url,
+      });
+    }
+    return { ok: true, links };
   } catch {
     return { ok: false, reason: 'failed' };
   }

@@ -24,10 +24,10 @@ const two: PublicReviewsResult = {
       {
         rating: 5,
         body: 'Muy clara',
-        createdAt: '2027-01-10T12:00:00.000Z',
+        updatedAt: '2027-01-10T12:00:00.000Z',
         displayName: 'Ana de prueba',
       },
-      { rating: 4, body: '', createdAt: '2027-01-09T12:00:00.000Z', displayName: 'Alumno' },
+      { rating: 4, body: '', updatedAt: '2027-01-09T12:00:00.000Z', displayName: 'Alumno' },
     ],
   },
 };
@@ -121,6 +121,43 @@ describe('SubjectReviews', () => {
     );
   });
 
+  it('al guardar no se desmonta la sección, el aviso queda en su lugar y el foco pasa a él', async () => {
+    let release: (value: PublicReviewsResult) => void = () => undefined;
+    const loadReviews = vi
+      .fn<() => Promise<PublicReviewsResult>>()
+      .mockResolvedValueOnce(two)
+      .mockImplementationOnce(
+        () =>
+          new Promise<PublicReviewsResult>((resolve) => {
+            release = resolve;
+          }),
+      );
+    const user = userEvent.setup();
+    renderReviews({
+      loadReviews,
+      loadMine: () => Promise.resolve(mine({ canReview: true })),
+    });
+    const section = await screen.findByRole('region', { name: text.title });
+    const form = within(section).getByRole('form', { name: text.formTitle });
+    const status = screen.getAllByRole('status')[0] as HTMLElement;
+    await user.click(within(form).getByRole('radio', { name: '4' }));
+    await user.click(within(form).getByRole('button', { name: text.submit }));
+    // La lectura nueva sigue pendiente. Nada se desmontó y el mismo aviso tiene el foco y el texto
+    await waitFor(() => {
+      expect(status).toHaveTextContent(text.saved);
+    });
+    expect(section.isConnected).toBe(true);
+    expect(form.isConnected).toBe(true);
+    expect(screen.getAllByRole('status')[0]).toBe(status);
+    expect(document.activeElement).toBe(status);
+    release(two);
+    await waitFor(() => {
+      expect(loadReviews).toHaveBeenCalledTimes(2);
+    });
+    expect(document.activeElement).toBe(status);
+    expect(status).toHaveTextContent(text.saved);
+  });
+
   it('quien ya reseñó edita la suya con lo que había', async () => {
     const save = vi.fn(() => Promise.resolve({ ok: true as const }));
     const user = userEvent.setup();
@@ -159,7 +196,7 @@ describe('SubjectReviews', () => {
             average: 4,
             count: 30,
             reviews: [
-              { rating: 4, body: '', createdAt: '2027-01-10T12:00:00.000Z', displayName: 'Alumno' },
+              { rating: 4, body: '', updatedAt: '2027-01-10T12:00:00.000Z', displayName: 'Alumno' },
             ],
           },
         }),

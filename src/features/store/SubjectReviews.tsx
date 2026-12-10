@@ -2,8 +2,8 @@
 // acceso. Quien tiene acceso vigente ve además el formulario para dejar o editar la suya. Sin reseñas y sin permiso de
 // reseñar, la sección no se pinta. La ficha solo la monta con la bandera courseReviews prendida, así apagada no se
 // pide nada a la nube. La base decide quién puede reseñar, el formulario solo se esconde para quien no puede
-import { useCallback, useId, useState } from 'react';
-import type { PublicReview } from '@/data/catalog/reviews';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { MyReviewResult, PublicReview, PublicReviewsResult } from '@/data/catalog/reviews';
 import { REVIEW_BODY_MAX } from '@/data/catalog/reviews';
 import { longDate } from '@/features/billing/planState';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -43,7 +43,7 @@ function ReviewItem({ review }: { review: PublicReview }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Stars rating={review.rating} />
         <span className="font-semibold text-fg">{review.displayName}</span>
-        <span className="text-sm text-fg-muted">{longDate(review.createdAt)}</span>
+        <span className="text-sm text-fg-muted">{longDate(review.updatedAt)}</span>
       </div>
       {review.body ? <p className="whitespace-pre-line text-fg">{review.body}</p> : null}
     </li>
@@ -144,6 +144,11 @@ function ReviewForm({ subjectId, initialRating, initialBody, save, onStart, onSa
   );
 }
 
+interface Loaded {
+  reviews: PublicReviewsResult;
+  mine: MyReviewResult | { ok: false };
+}
+
 export function SubjectReviews({
   subjectId,
   loadReviews = defaultLoadPublicReviews,
@@ -161,58 +166,78 @@ export function SubjectReviews({
   }, [loadReviews, loadMine, subjectId]);
   const { state, retry } = useLoaded(load);
   const [saved, setSaved] = useState(false);
-  // La región de aviso siempre está montada, así el lector de pantalla anuncia el texto cuando aparece
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  // Mientras se vuelve a leer después de guardar se sigue pintando lo último que se leyó. Así la sección y el
+  // formulario no se desmontan, y el foco y el aviso se quedan donde estaban
+  const [last, setLast] = useState<Loaded | null>(null);
+  if (state.status === 'ready' && state.value !== last) setLast(state.value);
+  const value = state.status === 'ready' ? state.value : last;
+  // Después de guardar el foco pasa al aviso, que sigue en el mismo lugar del árbol
+  useEffect(() => {
+    if (saved) noticeRef.current?.focus();
+  }, [saved]);
+
+  const reviews = value?.reviews.ok ? value.reviews.reviews : null;
+  const mine = value?.mine.ok ? value.mine.review : null;
+  const formReview = mine?.canReview === true ? mine : null;
+  const showSection = reviews !== null || formReview !== null;
+
+  // La región de aviso siempre está montada y en el mismo lugar, así el lector de pantalla anuncia el texto
+  // cuando aparece
   const notice = (
-    <p role="status" className="text-sm font-semibold text-fg">
+    <p
+      ref={noticeRef}
+      role="status"
+      tabIndex={-1}
+      className="text-sm font-semibold text-fg focus:outline-none"
+    >
       {saved ? text.saved : null}
     </p>
   );
 
-  if (state.status !== 'ready') return notice;
-  const reviews = state.value.reviews.ok ? state.value.reviews.reviews : null;
-  const mine = state.value.mine.ok ? state.value.mine.review : null;
-  const formReview = mine?.canReview === true ? mine : null;
-  if (reviews === null && formReview === null) return notice;
-
   return (
     <>
-      <section aria-labelledby={headingId} className="flex flex-col gap-4">
-        <h2 id={headingId} className="text-lg font-bold text-fg">
-          {text.title}
-        </h2>
-        {reviews ? (
-          <>
-            <p className="font-semibold text-fg">{text.summary(reviews.average, reviews.count)}</p>
-            <ul aria-label={text.listLabel} className="m-0 flex list-none flex-col gap-2 p-0">
-              {reviews.reviews.map((review, index) => (
-                <ReviewItem key={`${review.createdAt}-${String(index)}`} review={review} />
-              ))}
-            </ul>
-            {reviews.count > reviews.reviews.length ? (
-              <p className="text-sm text-fg-muted">
-                {text.onlyLatest(reviews.reviews.length, reviews.count)}
+      {showSection ? (
+        <section aria-labelledby={headingId} className="flex flex-col gap-4">
+          <h2 id={headingId} className="text-lg font-bold text-fg">
+            {text.title}
+          </h2>
+          {reviews ? (
+            <>
+              <p className="font-semibold text-fg">
+                {text.summary(reviews.average, reviews.count)}
               </p>
-            ) : null}
-          </>
-        ) : null}
-        {formReview ? (
-          <ReviewForm
-            // Al guardar se vuelve a leer y el formulario se arma otra vez con lo guardado
-            key={`${String(formReview.rating)}-${formReview.body}`}
-            subjectId={subjectId}
-            initialRating={formReview.rating}
-            initialBody={formReview.body}
-            save={save}
-            onStart={() => {
-              setSaved(false);
-            }}
-            onSaved={() => {
-              setSaved(true);
-              retry();
-            }}
-          />
-        ) : null}
-      </section>
+              <ul aria-label={text.listLabel} className="m-0 flex list-none flex-col gap-2 p-0">
+                {reviews.reviews.map((review, index) => (
+                  <ReviewItem key={`${review.updatedAt}-${String(index)}`} review={review} />
+                ))}
+              </ul>
+              {reviews.count > reviews.reviews.length ? (
+                <p className="text-sm text-fg-muted">
+                  {text.onlyLatest(reviews.reviews.length, reviews.count)}
+                </p>
+              ) : null}
+            </>
+          ) : null}
+          {formReview ? (
+            <ReviewForm
+              // Al guardar se vuelve a leer y el formulario se arma otra vez con lo guardado
+              key={`${String(formReview.rating)}-${formReview.body}`}
+              subjectId={subjectId}
+              initialRating={formReview.rating}
+              initialBody={formReview.body}
+              save={save}
+              onStart={() => {
+                setSaved(false);
+              }}
+              onSaved={() => {
+                setSaved(true);
+                retry();
+              }}
+            />
+          ) : null}
+        </section>
+      ) : null}
       {notice}
     </>
   );

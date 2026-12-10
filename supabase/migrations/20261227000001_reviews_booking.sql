@@ -233,12 +233,12 @@ begin
   if not public.review_has_access(v_user, p_subject) then
     raise exception 'Solo puede reseñar quien tiene acceso a la materia' using errcode = '42501', hint = 'no_access';
   end if;
-  v_created := not exists (
-    select 1 from public.reviews r where r.user_id = v_user and r.subject_id = p_subject);
+  -- xmax en cero es una fila nueva. Con dos guardados a la vez solo uno la crea, el otro la edita
   insert into public.reviews (user_id, subject_id, rating, body)
     values (v_user, p_subject, p_rating::smallint, v_body)
   on conflict (user_id, subject_id) do update
-    set rating = excluded.rating, body = excluded.body, updated_at = now();
+    set rating = excluded.rating, body = excluded.body, updated_at = now()
+  returning (xmax = 0) into v_created;
   return v_created;
 end;
 $$;

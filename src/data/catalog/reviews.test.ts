@@ -153,9 +153,29 @@ describe('loadBookingLinks', () => {
     'javascript:alert(1)',
     'https://citas.ejemplo.mx/a b',
     'citas.mx',
-  ])('una dirección que no es https (%s) invalida la respuesta', async (url) => {
+  ])('una dirección que no es https (%s) descarta solo esa fila', async (url) => {
     const { cloud } = cloudWith({ data: [link({ booking_url: url })] });
-    expect(await loadBookingLinks(cloud)).toEqual({ ok: false, reason: 'failed' });
+    expect(await loadBookingLinks(cloud)).toEqual({ ok: true, links: [] });
+  });
+
+  it('una dirección rara no tira los botones de las demás materias', async () => {
+    const other = '99999999-9999-4999-8999-999999999999';
+    const { cloud } = cloudWith({
+      data: [
+        link({ booking_url: 'javascript:alert(1)' }),
+        link({ subject_id: other, booking_url: 'HTTPS://Citas.Ejemplo.mx/yo' }),
+        { nada: 1 },
+      ],
+    });
+    const result = await loadBookingLinks(cloud);
+    expect(result.ok && result.links.map((l) => l.subjectId)).toEqual([other]);
+  });
+
+  it('una respuesta que no es una lista es un fallo', async () => {
+    expect(await loadBookingLinks(cloudWith({ data: { x: 1 } }).cloud)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
   });
 
   it('sin sesión o desde otro dispositivo lo dice', async () => {

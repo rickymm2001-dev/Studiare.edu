@@ -19,6 +19,7 @@ declare
     "s1": "93000000-0000-0000-0000-0000000000c1", "s2": "93000000-0000-0000-0000-0000000000c2",
     "s3": "93000000-0000-0000-0000-0000000000c3", "s4": "93000000-0000-0000-0000-0000000000c4",
     "s5": "93000000-0000-0000-0000-0000000000c5", "s6": "93000000-0000-0000-0000-0000000000c6",
+    "s7": "93000000-0000-0000-0000-0000000000c7",
     "SA": "93100000-0000-0000-0000-000000000001", "SB": "93100000-0000-0000-0000-000000000002",
     "SD": "93100000-0000-0000-0000-000000000003",
     "BA": "93200000-0000-0000-0000-000000000001", "BB": "93200000-0000-0000-0000-000000000002",
@@ -94,7 +95,11 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('s3'), 'g3-alumno3@x.mx', '{"alias":"G3 Vencido"}'),
   (pg_temp.id('s4'), 'g3-alumno4@x.mx', '{"alias":"G3 Quitado"}'),
   (pg_temp.id('s5'), 'g3-alumno5@x.mx', '{"alias":"g3-alumno5-correo@x.mx"}'),
-  (pg_temp.id('s6'), 'g3-alumno6@x.mx', '{"alias":"G3 Bloque"}');
+  (pg_temp.id('s6'), 'g3-alumno6@x.mx', '{"alias":"G3 Bloque"}'),
+  (pg_temp.id('s7'), 'g3-alumno7@x.mx', '{"alias":"G3 Dispositivo"}');
+-- s7 registró un dispositivo y su sesión activa es ses-real. Cualquier otra sesión es otro dispositivo
+insert into public.device_sessions (user_id, device_id, label, session_id)
+  values (pg_temp.id('s7'), 'g3-dev', 'Chrome en Windows', 'ses-real');
 update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
 update public.user_roles set role = 'instructor' where user_id in (pg_temp.id('ins'), pg_temp.id('in2'));
 
@@ -205,6 +210,21 @@ select pg_temp.expect(
   (select count(*) = 1 from public.my_booking_links() where subject_id = pg_temp.id('SA'))
   and (select count(*) = 0 from public.my_booking_links() where subject_id = pg_temp.id('SD')),
   'P2. Todos los cursos no dio A, o dio la materia en borrador');
+reset role;
+-- Otro dispositivo no la lee, ni lee su reseña, ni la guarda. El dispositivo activo sí
+select public.grant_access(pg_temp.id('s7'), 'subject', pg_temp.id('SA'), now() - interval '1 day', now() + interval '60 days', 'migration');
+select pg_temp.as_user('s7', 'ses-otra');
+select pg_temp.expect(
+  pg_temp.state($q$select * from public.my_booking_links()$q$) = '42501'
+  and pg_temp.state(format($q$select * from public.my_review(%L)$q$, pg_temp.id('SA'))) = '42501'
+  and pg_temp.state(format($q$select public.save_review(%L, 5, 'x')$q$, pg_temp.id('SA'))) = '42501',
+  'P2. Otro dispositivo pudo leer la página de citas o la reseña, o guardarla');
+reset role;
+select pg_temp.as_user('s7', 'ses-real');
+select pg_temp.expect(
+  (select count(*) = 1 from public.my_booking_links())
+  and (select can_review from public.my_review(pg_temp.id('SA'))),
+  'P2. El dispositivo activo no pudo leer');
 reset role;
 -- Sin sesión, anon y otro dispositivo no la leen
 select pg_temp.as_no_session();
@@ -420,9 +440,9 @@ select pg_temp.expect(
   (select count(*) = 1 from public.admin_list_reviews('hidden', 50, 0) where hidden_reason = 'Lenguaje ofensivo'),
   'P5. El admin no ve el motivo de la escondida');
 reset role;
--- Su autora la sigue viendo como suya, pero no sale
-select pg_temp.as_user('s1');
-select pg_temp.expect((select rating = 5 from public.my_review(pg_temp.id('SA'))), 'P5. my_review perdió la reseña propia');
+-- Su autora (s3, la escondida) la sigue viendo como suya, pero no sale en lo público
+select pg_temp.as_user('s3');
+select pg_temp.expect((select rating = 1 from public.my_review(pg_temp.id('SA'))), 'P5. my_review perdió la reseña propia escondida');
 reset role;
 -- Mostrarla otra vez
 select pg_temp.as_user('adm');
