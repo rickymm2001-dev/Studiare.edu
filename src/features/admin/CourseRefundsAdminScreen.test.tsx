@@ -46,6 +46,8 @@ const request = (patch: Partial<RefundQueueRow> = {}): RefundQueueRow => ({
   filesDownloaded: 0,
   currentEligible: true,
   currentReason: null,
+  stale: false,
+  refundingSince: null,
   ...patch,
 });
 const incident: MoneyIncident = {
@@ -65,6 +67,8 @@ const api = (rows: RefundQueueRow[], incidents: MoneyIncident[] = [], patch: Par
   resolve: vi.fn(okAction),
   send: vi.fn(() => Promise.resolve({ ok: true as const, status: 'submitted' as const })),
   completeTransfer: vi.fn(okAction),
+  reopen: vi.fn(okAction),
+  divert: vi.fn(okAction),
   dismiss: vi.fn(okAction),
   find: () => Promise.resolve({ ok: true, value: [] }),
   openException: vi.fn(okAction),
@@ -122,6 +126,45 @@ describe('Admin, devoluciones de cursos', () => {
     fireEvent.click(register);
     await waitFor(() => {
       expect(fake.completeTransfer).toHaveBeenCalledWith(U, 'SPEI-123');
+    });
+  });
+
+  it('resalta una solicitud atorada en refunding', async () => {
+    show(api([request({ status: 'refunding', payout: 'stripe', stripeRefundId: 're_1', stale: true })]));
+    expect(await screen.findByText(text.badgeStale)).toBeInTheDocument();
+  });
+
+  it('pasa a transferencia a mano solo tras un intento fallido, sin reembolso vivo y con nota', async () => {
+    const live = api([request({ status: 'approved', payout: 'stripe', attempts: 1, stripeRefundId: 're_1' })]);
+    const { unmount } = show(live);
+    await screen.findByRole('button', { name: text.sendRefund });
+    expect(screen.queryByRole('button', { name: text.divert })).not.toBeInTheDocument();
+    unmount();
+    const fresh = api([request({ status: 'approved', payout: 'stripe', attempts: 0 })]);
+    const second = show(fresh);
+    await screen.findByRole('button', { name: text.sendRefund });
+    expect(screen.queryByRole('button', { name: text.divert })).not.toBeInTheDocument();
+    second.unmount();
+    const fake = api([request({ status: 'approved', payout: 'stripe', attempts: 2 })]);
+    show(fake);
+    const divert = await screen.findByRole('button', { name: text.divert });
+    expect(divert).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(text.divertNoteLabel), { target: { value: 'Stripe falla siempre' } });
+    fireEvent.click(divert);
+    await waitFor(() => {
+      expect(fake.divert).toHaveBeenCalledWith(U, 'Stripe falla siempre');
+    });
+  });
+
+  it('el admin reabre una rechazada con una nota', async () => {
+    const fake = api([request({ status: 'rejected', resolutionNote: 'No procede' })]);
+    show(fake);
+    const reopen = await screen.findByRole('button', { name: text.reopen });
+    expect(reopen).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(text.reopenNoteLabel), { target: { value: 'Mandó más datos' } });
+    fireEvent.click(reopen);
+    await waitFor(() => {
+      expect(fake.reopen).toHaveBeenCalledWith(U, 'Mandó más datos');
     });
   });
 

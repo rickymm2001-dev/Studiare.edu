@@ -4,6 +4,7 @@ import {
   handleCourseRefund,
   isAlreadyRefunded,
   isRefundUnsupported,
+  isRetryable,
   type CourseRefundDeps,
 } from './courseRefund.ts';
 import type { RpcResult } from './video.ts';
@@ -164,6 +165,19 @@ describe('course-refund', () => {
     expect(h.logs.join(' ')).not.toContain('sk_test');
   });
 
+  it.each([
+    [409, { type: 'idempotency_error', code: 'idempotency_key_in_use' }],
+    [429, { type: 'rate_limit_error', code: 'rate_limit' }],
+    [500, { type: 'api_error', code: 'internal' }],
+    [503, { type: 'api_error', code: 'unavailable' }],
+  ])('un %s de Stripe no se registra como fallido y se reintenta con la misma llave', async (status, error) => {
+    const h = harness({ stripe: fakeStripe({ failWith: { status, error } }) });
+    const response = await handleCourseRefund(post({ requestId: REQUEST }), h.deps);
+    expect(response.status).toBe(502);
+    expect(h.calls.map((c) => c.name)).toEqual(['admin_begin_course_refund']);
+    expect(h.stripe.requests[0]?.key).toBe(`course-refund-${ORDER}-1`);
+  });
+
   it('un reembolso que Stripe marca como failed no cuenta como hecho', async () => {
     const h = harness({ stripe: fakeStripe({ refundStatus: 'failed' }) });
     const response = await handleCourseRefund(post({ requestId: REQUEST }), h.deps);
@@ -274,5 +288,8 @@ describe('clasificar a Stripe', () => {
     expect(isAlreadyRefunded({ ok: true, body: {} })).toBe(false);
     expect(isRefundUnsupported({ ok: false, body: { error: { message: 'This payment method does not support refunds.' } } })).toBe(true);
     expect(isRefundUnsupported({ ok: false, body: { error: { code: 'processing_error' } } })).toBe(false);
+    expect(isRetryable({ ok: false, status: 409, body: {} })).toBe(true);
+    expect(isRetryable({ ok: false, status: 402, body: { error: { type: 'card_error' } } })).toBe(false);
+    expect(isRetryable({ ok: true, status: 200, body: {} })).toBe(false);
   });
 });

@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   completeRefundTransfer,
+  divertRefundToTransfer,
+  reopenRefund,
   loadMoneyIncidents,
   loadRefundQueue,
   resolveRefund,
@@ -41,6 +43,8 @@ const queueRow = {
   files_downloaded: 1,
   current_eligible: true,
   current_reason: null,
+  stale: true,
+  refunding_since: '2027-01-10T12:00:00Z',
 };
 
 describe('courseRefundsAdmin', () => {
@@ -71,6 +75,12 @@ describe('courseRefundsAdmin', () => {
     const transfer = cloudWith({ data: { ok: true }, error: null });
     await completeRefundTransfer(transfer.cloud, U, 'SPEI-1');
     expect(transfer.rpc).toHaveBeenCalledWith('admin_complete_course_refund_transfer', { p_request: U, p_reference: 'SPEI-1' });
+    const reopen = cloudWith({ data: { ok: true }, error: null });
+    await reopenRefund(reopen.cloud, U, 'nota');
+    expect(reopen.rpc).toHaveBeenCalledWith('admin_reopen_course_refund', { p_request: U, p_note: 'nota' });
+    const divert = cloudWith({ data: { ok: true }, error: null });
+    await divertRefundToTransfer(divert.cloud, U, 'nota');
+    expect(divert.rpc).toHaveBeenCalledWith('admin_divert_course_refund_to_transfer', { p_request: U, p_note: 'nota' });
   });
 
   it('lee los incidentes de dinero', async () => {

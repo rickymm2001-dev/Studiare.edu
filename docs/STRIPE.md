@@ -283,7 +283,7 @@ Es un pago único por producto del catálogo. No es suscripción ni pase. El pre
 ### Qué configurar cuando exista la cuenta de Stripe
 
 - **Secretos.** STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, APP_URL y APP_ORIGINS, puestos por Ricardo en los secretos de las funciones. Ninguno va en el repo ni en el chat
-- **Endpoint del webhook.** Además de los eventos de la sección anterior, agrega checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, charge.refunded, charge.dispute.created y charge.dispute.closed, con la versión de API fija de la app
+- **Endpoint del webhook.** Además de los eventos de la sección anterior, agrega checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, charge.refunded, charge.dispute.created, charge.dispute.closed, refund.updated, refund.failed y charge.refund.updated, con la versión de API fija de la app
 - **Métodos de pago.** Activa tarjeta, OXXO y transferencias bancarias (SPEI, con el cliente en pesos) en Settings, Payment methods
 - **Prueba en modo prueba.** Una compra con tarjeta de prueba activa el acceso al instante. Con OXXO o SPEI de prueba, el pago se simula desde el panel y el acceso se activa al llegar el aviso. Repetir un aviso desde el panel no duplica nada
 - **Sin precios en Stripe.** La sesión lleva el monto de la base en cada compra, no hay IDs de precio que crear para los cursos
@@ -323,10 +323,17 @@ Hay que confirmar con la documentación y en modo prueba, pero hasta donde se sa
 
 ### Contracargos
 
-- charge.dispute.created. La orden pasa a disputed, el acceso no cambia y el admin recibe un aviso para responder la disputa en Stripe
+- charge.dispute.created. El admin recibe un aviso para responder la disputa en Stripe. La orden pasa a disputed solo si el status es needs_response o under_review. Una consulta (warning_needs_response) no la marca. El acceso no cambia
 - charge.dispute.closed perdida. Se anota y reverse_course_order quita el acceso con razón chargeback
-- charge.dispute.closed ganada. Se anota y la orden vuelve a paid solo si no se perdió otra disputa ni se revocó el acceso
+- charge.dispute.closed ganada, warning_closed o prevented. Se anota y la orden vuelve a paid solo si estaba en disputa, no se perdió otra disputa, no se revocó el acceso, no hay una reversa registrada, el cobro no está reembolsado y no queda otra disputa abierta
+- charge.dispute.closed perdida parcial (monto menor al cobro). Deja el incidente partial_chargeback y un aviso al admin, y la orden vuelve a paid con las mismas guardas
 - La reversa llama una sola vez a on_course_order_reversed, el enganche donde E2 y E3 reviertan comisiones y créditos
+
+### Reembolsos que Stripe no completa
+
+Un reembolso puede quedar pendiente y luego fallar o cancelarse. El webhook atiende refund.updated, refund.failed y charge.refund.updated, y solo actúa si status es failed o canceled. record_course_refund_failure (solo servicio) pasa la solicitud de refunding a approved, suma un intento y suelta el stripe_refund_id solo si coincide con el del aviso, y deja un aviso al admin. El siguiente intento usa otra llave de idempotencia. El éxito sigue llegando como charge.refunded y es el que quita el acceso. Agrega refund.updated, refund.failed y charge.refund.updated a los eventos del endpoint. La cola del admin resalta las solicitudes que llevan más de refundingStaleDays días en refunding (platform_settings, course_refunds, 3 por omisión).
+
+Cuando Stripe falla siempre con un pago, el admin puede pasar la solicitud a transferencia a mano con una nota. Solo si ya hubo un intento fallido y no hay un reembolso vivo (sin stripe_refund_id ni envío o confirmación). Con un reembolso vivo nunca se desvía a transferencia ni se registra una, para no pagar dos veces. Un error 409 de idempotencia, 429 o 5xx de Stripe no se registra como fallido, el admin reintenta con la misma llave.
 
 ### Dinero fuera de lugar
 
@@ -338,6 +345,8 @@ Los incidentes paid_after_close y duplicate_payment se devuelven desde el panel 
 - **Reembolso con SPEI.** Si Stripe lo acepta por API y en qué plazo. Si lo rechaza, qué código y mensaje devuelve, porque isRefundUnsupported los reconoce por texto y por código y hay que ajustarlos
 - **OXXO.** Que Stripe de verdad no lo reembolse por API, y el mensaje que contesta
 - **Eventos de disputa.** Que charge.dispute.created y charge.dispute.closed lleguen con payment_intent, que status won y lost lleguen como se espera (sandbox con las tarjetas de disputa de Stripe) y que charge.dispute.funds_reinstated no haga falta
+- **SPEI.** Cómo se reembolsa un pago con customer_balance (SPEI) y si el dinero llega al banco del alumno o a su saldo en Stripe. Si queda como saldo del cliente, la garantía se devuelve por transferencia
+- **Eventos de reembolso fallido.** Los nombres exactos (refund.updated, refund.failed, charge.refund.updated), los estados (failed, canceled, requires_action) y cuánto tarda en llegar un fallo
 - **Idempotencia.** Que repetir la misma llave devuelva el mismo reembolso y que un cobro ya devuelto conteste charge_already_refunded
 - **Toda la parte de SQL.** La corre supabase/tests/run.sh en el trabajo sql del CI
 

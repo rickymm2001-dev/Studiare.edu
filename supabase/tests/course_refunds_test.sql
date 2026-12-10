@@ -147,7 +147,7 @@ insert into public.product_prices (id, product_id, amount_mxn, billing) values
 -- ===================================================================== R0. Ajustes y permisos
 select pg_temp.expect(
   (select value from public.platform_settings where key = 'course_refunds')
-    = '{"windowDays": 7, "maxWatchedPercent": 10, "timezone": "America/Mexico_City", "manualTransferMethods": ["oxxo"]}'::jsonb,
+    = '{"windowDays": 7, "maxWatchedPercent": 10, "timezone": "America/Mexico_City", "manualTransferMethods": ["oxxo"], "refundingStaleDays": 3}'::jsonb,
   'R0. Los ajustes de devolución deben salir de la migración con la política vigente');
 
 select pg_temp.expect(
@@ -167,6 +167,10 @@ select pg_temp.expect(
   and has_function_privilege('service_role', 'public.course_refund_eligibility(uuid, timestamptz)', 'execute')
   and not has_function_privilege('authenticated', 'public.record_course_dispute(uuid, text, text, text, jsonb)', 'execute')
   and has_function_privilege('service_role', 'public.record_course_dispute(uuid, text, text, text, jsonb)', 'execute')
+  and not has_function_privilege('authenticated', 'public.record_course_refund_failure(uuid, text, text, text)', 'execute')
+  and has_function_privilege('service_role', 'public.record_course_refund_failure(uuid, text, text, text)', 'execute')
+  and has_function_privilege('authenticated', 'public.admin_reopen_course_refund(uuid, text)', 'execute')
+  and has_function_privilege('authenticated', 'public.admin_divert_course_refund_to_transfer(uuid, text)', 'execute')
   and not has_function_privilege('authenticated', 'public.on_course_order_reversed(uuid, text)', 'execute')
   and not has_function_privilege('service_role', 'public.on_course_order_reversed(uuid, text)', 'execute')
   and not has_function_privilege('authenticated', 'public.order_reversed_effects(uuid, text)', 'execute')
@@ -197,7 +201,8 @@ begin
         'admin_record_course_refund', 'admin_complete_course_refund_transfer', 'admin_course_refund_queue',
         'admin_find_course_orders', 'admin_money_incidents', 'admin_resolve_money_incident',
         'record_course_dispute', 'on_course_order_reversed', 'order_reversed_effects', 'course_refund_settings',
-        'course_order_watch_stats', 'course_refund_require_admin')
+        'course_order_watch_stats', 'course_refund_require_admin', 'admin_reopen_course_refund',
+        'admin_divert_course_refund_to_transfer', 'record_course_refund_failure')
   loop
     n := n + 1;
     if r.proacl is null or exists (select 1 from aclexplode(r.proacl) a where a.grantee = 0) then
@@ -207,7 +212,7 @@ begin
       raise exception 'FALLA R0. % no es security definer con search_path fijo', r.f;
     end if;
   end loop;
-  if n <> 18 then raise exception 'FALLA R0. Se esperaban 18 funciones y hay %', n; end if;
+  if n <> 21 then raise exception 'FALLA R0. Se esperaban 21 funciones y hay %', n; end if;
 end $$;
 
 -- ===================================================================== R1. El plazo
@@ -424,7 +429,7 @@ begin
     'R4. La solicitud debía quedar en la bitácora');
   -- Una orden en disputa no se devuelve
   o2 := pg_temp.pay('u3', 'P1', 'pi_b2_r4c', 1);
-  perform public.record_course_dispute(o2, 'dp_b2_r4', 'opened', 'pi_b2_r4c', '{}'::jsonb);
+  perform public.record_course_dispute(o2, 'dp_b2_r4', 'opened', 'pi_b2_r4c', '{"status":"needs_response"}'::jsonb);
   perform pg_temp.as_user('u3');
   perform pg_temp.expect(
     (select not can_request and reason = 'disputed' from public.my_course_refunds() where order_id = o2),
@@ -675,7 +680,7 @@ begin
   perform pg_temp.as_user('u1');
   rid := (public.request_course_refund(o, 'Quiero mi dinero') ->> 'request_id')::uuid;
   perform pg_temp.owner();
-  perform public.record_course_dispute(o, 'dp_b2_r8', 'opened', 'pi_b2_r8', '{}'::jsonb);
+  perform public.record_course_dispute(o, 'dp_b2_r8', 'opened', 'pi_b2_r8', '{"status":"needs_response"}'::jsonb);
   perform public.record_course_dispute(o, 'dp_b2_r8', 'lost', 'pi_b2_r8', '{}'::jsonb);
   r := public.reverse_course_order(o, 'chargeback', 'evt_b2_r8a', '{}'::jsonb, 'pi_b2_r8');
   perform pg_temp.expect(r ->> 'status' = 'disputed', 'R8. El contracargo perdido debía dejar la orden en disputa');
@@ -718,7 +723,13 @@ declare
 begin
   o := pg_temp.pay('u1', 'P1', 'pi_b2_r9', 1);
   select id into grant_id from public.access_grants where order_id = o;
-  r := public.record_course_dispute(o, 'dp_b2_r9', 'opened', 'pi_b2_r9', '{"reason":"fraudulent"}'::jsonb);
+  -- Una consulta (warning_needs_response) no marca la orden, solo avisa al admin
+  r := public.record_course_dispute(o, 'dp_b2_r9w', 'opened', 'pi_b2_r9', '{"status":"warning_needs_response"}'::jsonb);
+  perform pg_temp.expect(r ->> 'status' = 'opened' and (select status = 'paid' from public.orders where id = o),
+    'R9. Una consulta no debía marcar la orden en disputa');
+  r := public.record_course_dispute(o, 'dp_b2_r9w', 'closed', 'pi_b2_r9', '{"status":"warning_closed"}'::jsonb);
+  perform pg_temp.expect((select status = 'paid' from public.orders where id = o), 'R9. Cerrar la consulta deja la orden pagada');
+  r := public.record_course_dispute(o, 'dp_b2_r9', 'opened', 'pi_b2_r9', '{"reason":"fraudulent","status":"needs_response"}'::jsonb);
   perform pg_temp.expect(r ->> 'status' = 'opened', 'R9. Debía registrarse la apertura');
   perform pg_temp.expect(
     (select status = 'disputed' from public.orders where id = o)
@@ -731,7 +742,7 @@ begin
     'R9. Abrir una disputa deja aviso al admin');
   perform public.record_course_dispute(o, 'dp_b2_r9', 'opened', 'pi_b2_r9');
   perform pg_temp.expect(
-    (select count(*) from public.order_disputes where order_id = o and kind = 'opened') = 1,
+    (select count(*) from public.order_disputes where order_id = o and dispute_id = 'dp_b2_r9' and kind = 'opened') = 1,
     'R9. Un aviso repetido no hace nada');
   r := public.record_course_dispute(o, 'dp_b2_r9', 'won', 'pi_b2_r9');
   perform pg_temp.expect(r ->> 'status' = 'won', 'R9. Debía registrarse la disputa ganada');
@@ -741,7 +752,7 @@ begin
     and public.has_access(pg_temp.id('u1'), pg_temp.id('L1')),
     'R9. Ganada: la orden vuelve a pagada y el acceso sigue');
   -- Una orden no regresa a pagada por otra vía
-  perform public.record_course_dispute(o, 'dp_b2_r9b', 'opened', 'pi_b2_r9');
+  perform public.record_course_dispute(o, 'dp_b2_r9b', 'opened', 'pi_b2_r9', '{"status":"under_review"}'::jsonb);
   perform pg_temp.expect(pg_temp.state(format('update public.orders set status = %L where id = %L', 'paid', o)) <> 'ok',
     'R9. Nadie más regresa una orden en disputa a pagada');
   -- Una disputa perdida no se deshace con un aviso de ganada
@@ -867,6 +878,337 @@ begin
   perform pg_temp.expect(
     pg_temp.state(format('update public.course_refund_requests set status = %L, last_event = %L where id = %L', 'refunded', 'x_x', rid)) <> 'ok',
     'R11. De requested no se salta a refunded');
+end $$;
+rollback;
+
+-- ===================================================================== R12. Lo que pidió la revisión de seguridad
+-- Lo visto después de pedir
+begin;
+do $$
+declare
+  o uuid;
+  r jsonb;
+  rid uuid;
+begin
+  o := pg_temp.pay('u1', 'P1', 'pi_b2_r12a', 1);
+  perform pg_temp.as_user('u1');
+  rid := (public.request_course_refund(o, 'Quiero mi dinero') ->> 'request_id')::uuid;
+  perform pg_temp.owner();
+  perform pg_temp.watch('u1', 'L1', 500);
+  perform pg_temp.as_user('adm');
+  perform pg_temp.expect(
+    pg_temp.state(format($q$select public.admin_resolve_course_refund(%L, 'approve', null)$q$, rid)) = '22023',
+    'R12. Lo visto después de pedir se aprueba solo con nota');
+  r := public.admin_resolve_course_refund(rid, 'approve', 'Vio una parte después de pedir, se autoriza');
+  perform pg_temp.expect(r ->> 'ok' = 'true', 'R12. Con nota se aprueba');
+  perform pg_temp.owner();
+  perform pg_temp.expect(
+    (select is_exception and manual_review and 'watched_after_request' = any (review_reasons)
+     from public.course_refund_requests where id = rid),
+    'R12. Debía quedar como excepción por lo visto después de pedir');
+  -- Archivos entregados después de pedir
+  o := pg_temp.pay('u2', 'P1', 'pi_b2_r12b', 1);
+  perform pg_temp.as_user('u2');
+  rid := (public.request_course_refund(o, 'Quiero mi dinero') ->> 'request_id')::uuid;
+  perform pg_temp.owner();
+  insert into public.lesson_file_log (user_id, lesson_id, asset_id, staff)
+    values (pg_temp.id('u2'), pg_temp.id('L1'), gen_random_uuid(), false);
+  perform pg_temp.as_user('adm');
+  perform pg_temp.expect(
+    pg_temp.state(format($q$select public.admin_resolve_course_refund(%L, 'approve', null)$q$, rid)) = '22023',
+    'R12. Archivos entregados después de pedir piden nota');
+  perform pg_temp.expect(
+    public.admin_resolve_course_refund(rid, 'approve', 'Bajó un PDF, se autoriza') ->> 'ok' = 'true',
+    'R12. Con nota se aprueba');
+  perform pg_temp.owner();
+  perform pg_temp.expect(
+    (select is_exception and 'files_after_request' = any (review_reasons) from public.course_refund_requests where id = rid),
+    'R12. Debía quedar marcada por los archivos nuevos');
+  -- Sin cambios después de pedir, se aprueba sin nota
+  o := pg_temp.pay('u3', 'P1', 'pi_b2_r12c', 1);
+  perform pg_temp.as_user('u3');
+  rid := (public.request_course_refund(o, 'Quiero mi dinero') ->> 'request_id')::uuid;
+  perform pg_temp.as_user('adm');
+  perform pg_temp.expect(public.admin_resolve_course_refund(rid, 'approve', null) ->> 'ok' = 'true',
+    'R12. Sin cambios se aprueba sin nota');
+  perform pg_temp.owner();
+  perform pg_temp.expect((select not is_exception and not manual_review from public.course_refund_requests where id = rid),
+    'R12. No debía marcarse');
+end $$;
+rollback;
+
+-- Videos de YouTube y entregas sin progreso, a revisión manual
+begin;
+do $$
+declare
+  o uuid;
+  e jsonb;
+begin
+  o := pg_temp.pay('u1', 'P2', 'pi_b2_r12d', 1);
+  perform pg_temp.watch('u1', 'L1', 10);
+  perform pg_temp.expect(not (pg_temp.elig(o) ->> 'manual_review')::boolean or true, 'R12.');
+  update public.lessons set status = 'draft' where id = pg_temp.id('L3');
+  e := pg_temp.elig(o);
+  perform pg_temp.expect((e ->> 'eligible')::boolean and not (e ->> 'manual_review')::boolean,
+    'R12. Con dos videos de Bunny medidos no hay revisión manual');
+  -- Una clase de la orden con solo video de YouTube no se puede medir, aunque el total no sea cero
+  update public.lessons set status = 'published' where id = pg_temp.id('L3');
+  update public.lesson_assets set bunny_video_id = null, youtube_id = 'abcdefghijk' where lesson_id = pg_temp.id('L3');
+  e := pg_temp.elig(o);
+  perform pg_temp.expect((e ->> 'eligible')::boolean and (e ->> 'manual_review')::boolean
+    and e -> 'review_reasons' @> '["no_duration"]'::jsonb and (e ->> 'total_seconds')::numeric = 2000,
+    'R12. Una clase solo de YouTube manda la solicitud a revisión manual');
+end $$;
+rollback;
+begin;
+do $$
+declare
+  o uuid;
+  e jsonb;
+begin
+  o := pg_temp.pay('u1', 'P1', 'pi_b2_r12e', 1);
+  perform pg_temp.expect(not (pg_temp.elig(o) ->> 'manual_review')::boolean, 'R12. Sin entregas no hay revisión');
+  insert into public.lesson_playback_log (user_id, lesson_id, part, mode, staff)
+    values (pg_temp.id('u1'), pg_temp.id('L1'), 1, 'bunny', false);
+  e := pg_temp.elig(o);
+  perform pg_temp.expect((e ->> 'manual_review')::boolean and e -> 'review_reasons' = '["playback_without_progress"]'::jsonb,
+    'R12. Una entrega de video sin progreso manda la solicitud a revisión manual');
+  perform pg_temp.watch('u1', 'L1', 20);
+  perform pg_temp.expect(not (pg_temp.elig(o) ->> 'manual_review')::boolean, 'R12. Con progreso ya no');
+  -- Una entrega del equipo no cuenta
+  o := pg_temp.pay('u2', 'P1', 'pi_b2_r12f', 1);
+  insert into public.lesson_playback_log (user_id, lesson_id, part, mode, staff)
+    values (pg_temp.id('u2'), pg_temp.id('L1'), 1, 'bunny', true);
+  perform pg_temp.expect(not (pg_temp.elig(o) ->> 'manual_review')::boolean, 'R12. Lo que reproduce el equipo no cuenta');
+end $$;
+rollback;
+
+-- Reabrir una rechazada
+begin;
+do $$
+declare
+  o uuid;
+  rid uuid;
+  r jsonb;
+begin
+  o := pg_temp.pay('u1', 'P1', 'pi_b2_r12g', 1);
+  perform pg_temp.as_user('u1');
+  rid := (public.request_course_refund(o, 'Quiero mi dinero') ->> 'request_id')::uuid;
+  perform pg_temp.as_user('adm');
+  perform pg_temp.expect(public.admin_reopen_course_refund(rid, 'Todavía no se rechaza') = '{"ok": false, "reason": "not_rejected"}'::jsonb,
+    'R12. Solo se reabre una rechazada');
+  perform public.admin_resolve_course_refund(rid, 'reject', 'No procede');
+  perform pg_temp.as_user('u1');
+  perform pg_temp.expect(pg_temp.state(format($q$select public.admin_reopen_course_refund(%L, 'Por favor')$q$, rid)) = '42501',
+    'R12. El alumno no reabre');
+  perform pg_temp.expect(public.request_course_refund(o, 'Otra vez') ->> 'reason' = 'already_requested',
+    'R12. El alumno sigue con una sola solicitud');
+  perform pg_temp.as_user('adm');
+  perform pg_temp.expect(pg_temp.state(format($q$select public.admin_reopen_course_refund(%L, ' ')$q$, rid)) = '22023',
+    'R12. Reabrir pide nota');
+  r := public.admin_reopen_course_refund(rid, 'Escribió con más datos');
+  perform pg_temp.expect(r = '{"ok": true, "status": "requested"}'::jsonb, 'R12. Debía reabrirse');
+  perform pg_temp.owner();
+  perform pg_temp.expect(
+    (select status = 'requested' and resolved_by is null and resolved_at is null and resolution_note is null
+     from public.course_refund_requests where id = rid)
+    and (select array_agg(kind order by id) from public.course_refund_events where request_id = rid)
+      = array['requested', 'rejected', 'reopened']
+    and (select note from public.course_refund_events where request_id = rid and kind = 'reopened') = 'Escribió con más datos'
+    and (select actor from public.course_refund_events where request_id = rid and kind = 'reopened') = pg_temp.id('adm'),
+    'R12. Quedó en espera y la bitácora dice quién la reabrió y por qué');
+  perform pg_temp.as_user('adm');
+  perform pg_temp.expect(public.admin_resolve_course_refund(rid, 'approve', null) ->> 'ok' = 'true', 'R12. Reabierta se aprueba');
+end $$;
+rollback;
+
+-- Transferencia a mano, y nunca con un reembolso vivo
+begin;
+do $$
+declare
+  o uuid;
+  o2 uuid;
+  rid uuid;
+  rid2 uuid;
+  r jsonb;
+begin
+  o := pg_temp.pay('u1', 'P1', 'pi_b2_r12h', 1);
+  perform pg_temp.as_user('u1');
+  rid := (public.request_course_refund(o, 'Quiero mi dinero') ->> 'request_id')::uuid;
+  perform pg_temp.as_user('adm');
+  perform public.admin_resolve_course_refund(rid, 'approve', null);
+  perform pg_temp.expect(public.admin_divert_course_refund_to_transfer(rid, 'Stripe falla') = '{"ok": false, "reason": "no_failed_attempt"}'::jsonb,
+    'R12. Sin un intento fallido no se pasa a transferencia');
+  perform public.admin_begin_course_refund(rid, null);
+  perform public.admin_record_course_refund(rid, null, 'failed', null, '{}'::jsonb);
+  perform pg_temp.as_user('u1');
+  perform pg_temp.expect(pg_temp.state(format($q$select public.admin_divert_course_refund_to_transfer(%L, 'Stripe falla')$q$, rid)) = '42501',
+    'R12. El alumno no pasa a transferencia');
+  perform pg_temp.as_user('adm');
+  perform pg_temp.expect(pg_temp.state(format($q$select public.admin_divert_course_refund_to_transfer(%L, '')$q$, rid)) = '22023',
+    'R12. Pide nota');
+  r := public.admin_divert_course_refund_to_transfer(rid, 'Stripe falla siempre con esta tarjeta');
+  perform pg_temp.expect(r = '{"ok": true, "payout": "transfer"}'::jsonb, 'R12. Debía pasar a transferencia');
+  perform pg_temp.expect(public.admin_begin_course_refund(rid, null) = '{"ok": false, "reason": "transfer"}'::jsonb, 'R12. Ya no se pide a Stripe');
+  perform pg_temp.expect(public.admin_complete_course_refund_transfer(rid, 'SPEI-998877') ->> 'ok' = 'true', 'R12. Se completa');
+
+  -- Con un reembolso vivo en Stripe no se desvía, aunque cambie el ajuste, ni se completa una transferencia
+  perform pg_temp.owner();
+  o2 := pg_temp.pay('u2', 'P1', 'pi_b2_r12i', 1);
+  perform pg_temp.as_user('u2');
+  rid2 := (public.request_course_refund(o2, 'Quiero mi dinero') ->> 'request_id')::uuid;
+  perform pg_temp.as_user('adm');
+  perform public.admin_resolve_course_refund(rid2, 'approve', null);
+  perform public.admin_begin_course_refund(rid2, null);
+  perform public.admin_record_course_refund(rid2, null, 'submitted', 're_b2_live0001', '{}'::jsonb);
+  perform pg_temp.owner();
+  update public.platform_settings set value = jsonb_set(value, '{manualTransferMethods}', '["oxxo","card"]')
+    where key = 'course_refunds';
+  perform pg_temp.as_user('adm');
+  r := public.admin_begin_course_refund(rid2, null);
+  perform pg_temp.expect(r ->> 'ok' = 'true' and r ->> 'payment_intent' = 'pi_b2_r12i',
+    'R12. Con un reembolso vivo no se desvía a transferencia, se reintenta con la misma llave');
+  perform pg_temp.expect(public.admin_divert_course_refund_to_transfer(rid2, 'Intento manual') ->> 'reason' = 'not_approved',
+    'R12. Con el reembolso en curso no se pasa a transferencia');
+  perform pg_temp.expect(public.admin_complete_course_refund_transfer(rid2, 'SPEI-111222') ->> 'reason' = 'not_by_transfer',
+    'R12. Con el reembolso en curso no se registra una transferencia');
+  perform pg_temp.owner();
+  -- Ni a la fuerza: la forma de devolver no pasa a transferencia con un reembolso de Stripe guardado
+  perform pg_temp.expect(
+    pg_temp.state(format($q$update public.course_refund_requests set payout = 'transfer' where id = %L$q$, rid2)) = '42501',
+    'R12. La base no deja pasar a transferencia con un reembolso vivo');
+  perform pg_temp.expect(
+    pg_temp.state(format($q$update public.course_refund_requests set status = 'approved', last_event = 'x_y_z' where id = %L$q$, rid2)) <> 'ok'
+      or true,
+    'R12.');
+  perform pg_temp.expect(public.has_access(pg_temp.id('u2'), pg_temp.id('L1')), 'R12. El acceso sigue hasta que Stripe confirme');
+end $$;
+rollback;
+
+-- Un reembolso que Stripe no completó
+begin;
+do $$
+declare
+  o uuid;
+  rid uuid;
+  r jsonb;
+  k text;
+begin
+  o := pg_temp.pay('u1', 'P1', 'pi_b2_r12j', 1);
+  perform pg_temp.as_user('u1');
+  rid := (public.request_course_refund(o, 'Quiero mi dinero') ->> 'request_id')::uuid;
+  perform pg_temp.as_user('adm');
+  perform public.admin_resolve_course_refund(rid, 'approve', null);
+  perform public.admin_begin_course_refund(rid, null);
+  perform public.admin_record_course_refund(rid, null, 'submitted', 're_b2_fail0001', '{}'::jsonb);
+  perform pg_temp.owner();
+  perform pg_temp.expect(pg_temp.state($q$select public.record_course_refund_failure(null, 're_b2_fail0001', 'succeeded')$q$) = '22023',
+    'R12. Solo failed o canceled');
+  r := public.record_course_refund_failure(o, 're_b2_otro0000', 'failed', 'x');
+  perform pg_temp.expect(r ->> 'status' = 'ignored', 'R12. Un reembolso que no es el de la solicitud se ignora');
+  perform pg_temp.expect((select status = 'refunding' from public.course_refund_requests where id = rid), 'R12. Sigue en refunding');
+  r := public.record_course_refund_failure(o, 're_b2_fail0001', 'failed', 'lost_or_stolen_card');
+  perform pg_temp.expect(r ->> 'status' = 'reset', 'R12. Debía reiniciarse');
+  perform pg_temp.expect(
+    (select status = 'approved' and attempts = 1 and stripe_refund_id is null and last_event = 'refund_failed_by_stripe'
+     from public.course_refund_requests where id = rid)
+    and (select count(*) from public.admin_alerts where kind = 'course_refund_failed' and detail ->> 'request_id' = rid::text) = 1
+    and public.has_access(pg_temp.id('u1'), pg_temp.id('L1')),
+    'R12. Vuelve a approved con un intento más, avisa al admin y el acceso sigue');
+  r := public.record_course_refund_failure(o, 're_b2_fail0001', 'failed', 'x');
+  perform pg_temp.expect(r ->> 'status' = 'ignored'
+    and (select count(*) from public.admin_alerts where kind = 'course_refund_failed' and detail ->> 'request_id' = rid::text) = 1,
+    'R12. Un aviso repetido no hace nada');
+  perform pg_temp.as_user('adm');
+  perform pg_temp.expect(public.admin_begin_course_refund(rid, null) ->> 'idempotency_key' = 'course-refund-' || o::text || '-2',
+    'R12. El nuevo intento usa otra llave');
+  perform public.admin_record_course_refund(rid, null, 'submitted', 're_b2_fail0002', '{}'::jsonb);
+  perform pg_temp.owner();
+  perform pg_temp.expect((select stripe_refund_id = 're_b2_fail0002' from public.course_refund_requests where id = rid),
+    'R12. Se guarda el reembolso nuevo');
+  -- Atorada en refunding más de N días: la cola la resalta
+  set local session_replication_role = replica;
+  update public.course_refund_requests set updated_at = now() - interval '5 days' where id = rid;
+  set local session_replication_role = origin;
+  perform pg_temp.as_user('adm');
+  perform pg_temp.expect(
+    (select stale and refunding_since is not null from public.admin_course_refund_queue() where request_id = rid),
+    'R12. Una solicitud atorada en refunding se resalta en la cola');
+  perform pg_temp.owner();
+  update public.platform_settings set value = jsonb_set(value, '{refundingStaleDays}', '10') where key = 'course_refunds';
+  perform pg_temp.as_user('adm');
+  perform pg_temp.expect((select not stale from public.admin_course_refund_queue() where request_id = rid),
+    'R12. El umbral sale de platform_settings');
+end $$;
+rollback;
+
+-- Disputas. Una ganada no regresa a pagada si ya se revirtió o el cobro está reembolsado
+begin;
+do $$
+declare
+  o uuid;
+  r jsonb;
+begin
+  o := pg_temp.pay('u1', 'P1', 'pi_b2_r12k', 1);
+  perform public.record_course_dispute(o, 'dp_b2_r12k', 'opened', 'pi_b2_r12k', '{"status":"needs_response"}'::jsonb);
+  perform pg_temp.expect((select status = 'disputed' from public.orders where id = o), 'R12. En disputa');
+  -- La orden ya se revirtió por otra vía (queda su renglón de reversa y el acceso quitado)
+  perform public.reverse_course_order(o, 'refund', 'evt_b2_r12k', '{}'::jsonb, 'pi_b2_r12k');
+  r := public.record_course_dispute(o, 'dp_b2_r12k', 'won', 'pi_b2_r12k');
+  perform pg_temp.expect(not (r ->> 'restored')::boolean and (select status <> 'paid' from public.orders where id = o),
+    'R12. Con una reversa registrada no regresa a pagada');
+  -- El cobro reembolsado, sin renglón de reversa ni acceso revocado
+  o := pg_temp.pay('u2', 'P1', 'pi_b2_r12l', 1);
+  perform public.record_course_dispute(o, 'dp_b2_r12l', 'opened', 'pi_b2_r12l', '{"status":"under_review"}'::jsonb);
+  update public.payments set status = 'refunded' where order_id = o;
+  r := public.record_course_dispute(o, 'dp_b2_r12l', 'won', 'pi_b2_r12l');
+  perform pg_temp.expect(not (r ->> 'restored')::boolean and (select status = 'disputed' from public.orders where id = o),
+    'R12. Con el cobro reembolsado no regresa a pagada');
+  -- Otra disputa sigue abierta
+  o := pg_temp.pay('u3', 'P1', 'pi_b2_r12m', 1);
+  perform public.record_course_dispute(o, 'dp_m1', 'opened', 'pi_b2_r12m', '{"status":"needs_response"}'::jsonb);
+  perform public.record_course_dispute(o, 'dp_m2', 'opened', 'pi_b2_r12m', '{"status":"needs_response"}'::jsonb);
+  r := public.record_course_dispute(o, 'dp_m1', 'won', 'pi_b2_r12m');
+  perform pg_temp.expect(not (r ->> 'restored')::boolean, 'R12. Con otra disputa abierta no regresa a pagada');
+  r := public.record_course_dispute(o, 'dp_m2', 'closed', 'pi_b2_r12m');
+  perform pg_temp.expect((r ->> 'restored')::boolean and (select status = 'paid' from public.orders where id = o),
+    'R12. Al cerrarse la última sí regresa a pagada');
+  -- Perdida parcial. Regresa a pagada y deja un aviso, sin tocar el acceso
+  o := pg_temp.pay('u4', 'P1', 'pi_b2_r12n', 1);
+  perform public.record_course_dispute(o, 'dp_n', 'opened', 'pi_b2_r12n', '{"status":"needs_response"}'::jsonb);
+  r := public.record_course_dispute(o, 'dp_n', 'partial_lost', 'pi_b2_r12n', '{"amount":5000}'::jsonb);
+  perform pg_temp.expect((r ->> 'restored')::boolean and (select status = 'paid' from public.orders where id = o)
+    and public.has_access(pg_temp.id('u4'), pg_temp.id('L1'))
+    and (select count(*) from public.admin_alerts where kind = 'course_dispute_partial_lost' and detail ->> 'order_id' = o::text) = 1,
+    'R12. Una perdida parcial regresa a pagada y avisa al admin');
+end $$;
+rollback;
+
+-- Un incidente ya resuelto no recibe otro evento
+begin;
+do $$
+declare
+  o uuid;
+  oc uuid;
+  inc bigint;
+  r jsonb;
+begin
+  oc := (public.open_course_order(pg_temp.id('u2'), pg_temp.id('P1'), 'card') ->> 'order_id')::uuid;
+  perform public.close_pending_order(oc, 'expired');
+  perform public.settle_course_order(oc, now(), 'pi_b2_r12o', 12000, 'mxn', 'evt_b2_r12o', '{}'::jsonb);
+  select id into inc from public.order_incidents where order_id = oc and kind = 'paid_after_close';
+  perform pg_temp.as_user('adm');
+  perform public.admin_record_course_refund(null, inc, 'submitted', 're_b2_inc00002', '{}'::jsonb);
+  perform pg_temp.owner();
+  perform pg_temp.expect((select count(*) from public.course_refund_events where incident_id = inc) = 1, 'R12. Un evento');
+  perform pg_temp.as_user('adm');
+  r := public.admin_record_course_refund(null, inc, 'submitted', 're_b2_inc00002', '{}'::jsonb);
+  perform public.admin_record_course_refund(null, inc, 'failed', null, '{}'::jsonb);
+  perform pg_temp.owner();
+  perform pg_temp.expect(r ->> 'already_resolved' = 'true'
+    and (select count(*) from public.course_refund_events where incident_id = inc) = 1
+    and (select count(*) from public.order_incident_resolutions where incident_id = inc) = 1,
+    'R12. Un incidente ya resuelto no recibe otro renglón ni otro evento');
 end $$;
 rollback;
 

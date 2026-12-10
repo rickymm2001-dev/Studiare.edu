@@ -57,7 +57,7 @@
 -- ===================================================================== Ajuste
 -- Los números de la política. El texto legal dice lo mismo que estos valores y el admin los cambia aquí
 insert into public.platform_settings (key, value)
-  values ('course_refunds', '{"windowDays": 7, "maxWatchedPercent": 10, "timezone": "America/Mexico_City", "manualTransferMethods": ["oxxo"]}'::jsonb)
+  values ('course_refunds', '{"windowDays": 7, "maxWatchedPercent": 10, "timezone": "America/Mexico_City", "manualTransferMethods": ["oxxo"], "refundingStaleDays": 3}'::jsonb)
   on conflict (key) do nothing;
 
 -- ===================================================================== Disputas
@@ -66,11 +66,16 @@ create table if not exists public.order_disputes (
   id bigint generated always as identity primary key,
   order_id uuid not null,
   dispute_id text not null check (char_length(dispute_id) between 1 and 255),
-  kind text not null check (kind in ('opened', 'won', 'lost')),
+  kind text not null,
   detail jsonb not null default '{}'::jsonb
     check (jsonb_typeof(detail) = 'object' and char_length(detail::text) <= 2000),
   created_at timestamptz not null default now()
 );
+-- opened (abierta), won (ganada), lost (perdida), closed (cerrada sin perder, warning_closed o prevented) y
+-- partial_lost (perdida por un monto menor al cobro). Se reaplica aquí para bases donde la tabla ya existía
+alter table public.order_disputes drop constraint if exists order_disputes_kind_check;
+alter table public.order_disputes add constraint order_disputes_kind_check
+  check (kind in ('opened', 'won', 'lost', 'closed', 'partial_lost'));
 create unique index if not exists order_disputes_one_per_kind on public.order_disputes (order_id, dispute_id, kind);
 
 create or replace function public.course_refund_log_append_only() returns trigger
@@ -202,17 +207,28 @@ begin
     new.updated_at := now();
     return new;
   end if;
-  if (new.id, new.order_id, new.user_id, new.request_reason, new.requested_by, new.is_exception,
-      new.manual_review, new.review_reasons, new.eligibility, new.created_at)
-     is distinct from (old.id, old.order_id, old.user_id, old.request_reason, old.requested_by, old.is_exception,
-      old.manual_review, old.review_reasons, old.eligibility, old.created_at) then
+  if (new.id, new.order_id, new.user_id, new.request_reason, new.requested_by, new.eligibility, new.created_at)
+     is distinct from (old.id, old.order_id, old.user_id, old.request_reason, old.requested_by, old.eligibility, old.created_at) then
     raise exception 'Lo que fija una solicitud no cambia' using errcode = '42501';
   end if;
-  if old.status in ('rejected', 'refunded', 'void') then
+  -- La marca de excepción y la revisión manual solo suben, y solo al aprobar (lo visto después de pedir)
+  if (new.is_exception, new.manual_review, new.review_reasons)
+     is distinct from (old.is_exception, old.manual_review, old.review_reasons)
+     and not (old.status = 'requested' and new.status = 'approved'
+       and (new.is_exception or not old.is_exception) and (new.manual_review or not old.manual_review)
+       and new.review_reasons @> old.review_reasons) then
+    raise exception 'Lo que fija una solicitud no cambia' using errcode = '42501';
+  end if;
+  -- Una rechazada solo la reabre un admin, con la nota en last_note y sin resolución. Las demás no cambian
+  if old.status in ('refunded', 'void')
+     or (old.status = 'rejected' and not (new.status = 'requested' and new.last_event = 'reopened'
+       and char_length(btrim(coalesce(new.last_note, ''))) >= 3
+       and new.resolved_by is null and new.resolved_at is null and new.resolution_note is null)) then
     raise exception 'Una solicitud terminada no cambia' using errcode = '42501';
   end if;
   if new.status is distinct from old.status and not (
     (old.status = 'requested' and new.status in ('approved', 'rejected', 'void'))
+    or (old.status = 'rejected' and new.status = 'requested')
     or (old.status = 'approved' and new.status in ('refunding', 'refunded', 'void'))
     or (old.status = 'refunding' and new.status in ('approved', 'refunded', 'void'))
   ) then
@@ -221,7 +237,8 @@ begin
   -- La resolución se escribe una vez, al aprobar o rechazar
   if (new.resolved_by, new.resolved_at, new.resolution_note)
      is distinct from (old.resolved_by, old.resolved_at, old.resolution_note)
-     and not (old.status = 'requested' and new.status in ('approved', 'rejected')) then
+     and not (old.status = 'requested' and new.status in ('approved', 'rejected'))
+     and not (old.status = 'rejected' and new.status = 'requested') then
     raise exception 'La resolución de una solicitud no cambia' using errcode = '42501';
   end if;
   if old.status = 'requested' and new.status in ('approved', 'rejected') then
@@ -239,14 +256,18 @@ begin
   -- La forma de devolver se fija al aprobar y solo pasa de tarjeta a transferencia
   if new.payout is distinct from old.payout and not (
     (old.payout is null and old.status = 'requested' and new.status = 'approved')
-    or (old.payout = 'stripe' and new.payout = 'transfer')
+    or (old.payout = 'stripe' and new.payout = 'transfer' and old.stripe_refund_id is null)
   ) then
     raise exception 'La forma de devolver no cambia así' using errcode = '42501';
   end if;
   if new.attempts < old.attempts then
     raise exception 'Los intentos no bajan' using errcode = '42501';
   end if;
-  if old.stripe_refund_id is not null and new.stripe_refund_id is distinct from old.stripe_refund_id then
+  -- El reembolso de Stripe no cambia. Solo se suelta cuando Stripe dijo que ese reembolso falló: la solicitud
+  -- vuelve a approved con un intento más y el siguiente reembolso usa otra llave
+  if old.stripe_refund_id is not null and new.stripe_refund_id is distinct from old.stripe_refund_id
+     and not (new.stripe_refund_id is null and old.status = 'refunding' and new.status = 'approved'
+       and new.attempts = old.attempts + 1) then
     raise exception 'El reembolso de Stripe no cambia' using errcode = '42501';
   end if;
   if (new.transfer_reference, new.transferred_by, new.transferred_at)
@@ -370,6 +391,7 @@ declare
   v_pct numeric;
   v_tz text;
   v_methods jsonb;
+  v_stale integer := 3;
 begin
   select s.value into v from public.platform_settings s where s.key = 'course_refunds';
   if v is null or jsonb_typeof(v) <> 'object' then
@@ -390,8 +412,17 @@ begin
   if jsonb_typeof(v_methods) <> 'array' then
     v_methods := '[]'::jsonb;
   end if;
+  -- Días que una solicitud puede llevar en refunding antes de resaltarse en la cola del admin
+  begin
+    v_stale := coalesce((v ->> 'refundingStaleDays')::integer, 3);
+  exception when others then
+    v_stale := 3;
+  end;
+  if v_stale < 1 or v_stale > 60 then
+    v_stale := 3;
+  end if;
   return jsonb_build_object('windowDays', v_days, 'maxWatchedPercent', v_pct, 'timezone', v_tz,
-    'manualTransferMethods', v_methods);
+    'manualTransferMethods', v_methods, 'refundingStaleDays', v_stale);
 end;
 $$;
 
@@ -426,6 +457,8 @@ declare
   v_total numeric;
   v_unknown integer;
   v_files bigint;
+  v_youtube integer;
+  v_noprog integer;
 begin
   with o as (
     select ord.user_id, p.kind, p.lesson_id as p_lesson, p.block_id as p_block, p.subject_id as p_subject
@@ -475,8 +508,38 @@ begin
     and ((p.kind = 'lesson' and l.id = p.lesson_id) or (p.kind = 'block' and b.id = p.block_id)
       or (p.kind = 'subject' and s.id = p.subject_id));
 
+  -- Clases de la orden cuyo video no es de Bunny (solo YouTube): no reportan progreso ni duración, así que no se
+  -- pueden medir. Y clases con entregas de reproducción de un alumno (lesson_playback_log) pero sin un solo
+  -- segundo de progreso. El progreso lo reporta el navegador y se puede bloquear, así que esa señal manda a revisión
+  with o as (
+    select ord.user_id, p.kind, p.lesson_id as p_lesson, p.block_id as p_block, p.subject_id as p_subject
+    from public.orders ord join public.products p on p.id = ord.product_id
+    where ord.id = p_order
+  ),
+  scope as (
+    select l.id as lesson_id, o.user_id
+    from o
+    join public.lessons l on l.status <> 'draft'
+    join public.blocks b on b.id = l.block_id and b.status <> 'draft'
+    join public.subjects s on s.id = b.subject_id and s.status <> 'draft'
+    where (o.kind = 'lesson' and l.id = o.p_lesson)
+       or (o.kind = 'block' and b.id = o.p_block)
+       or (o.kind = 'subject' and s.id = o.p_subject)
+  )
+  select
+    (count(*) filter (where exists (select 1 from public.lesson_assets a where a.lesson_id = sc.lesson_id and a.kind = 'video')
+      and not exists (select 1 from public.lesson_assets a where a.lesson_id = sc.lesson_id and a.kind = 'video'
+        and a.bunny_video_id is not null)))::integer,
+    (count(*) filter (where exists (select 1 from public.lesson_playback_log pl
+        where pl.user_id = sc.user_id and pl.lesson_id = sc.lesson_id and not pl.staff)
+      and coalesce((select sum(pr.watched_seconds) from public.lesson_progress pr
+        where pr.user_id = sc.user_id and pr.lesson_id = sc.lesson_id), 0) = 0))::integer
+  into v_youtube, v_noprog
+  from scope sc;
+  v_unknown := coalesce(v_unknown, 0) + coalesce(v_youtube, 0);
+
   return jsonb_build_object('watched_seconds', v_watched, 'total_seconds', v_total,
-    'unknown_lessons', v_unknown, 'files_downloaded', v_files);
+    'unknown_lessons', v_unknown, 'files_downloaded', v_files, 'playback_without_progress', coalesce(v_noprog, 0));
 end;
 $$;
 
@@ -503,6 +566,7 @@ declare
   v_total numeric;
   v_unknown integer;
   v_files bigint;
+  v_noprog integer;
   v_percent numeric;
   v_flags text[] := '{}';
   v_base jsonb;
@@ -532,11 +596,13 @@ begin
   v_total := (v_stats ->> 'total_seconds')::numeric;
   v_unknown := (v_stats ->> 'unknown_lessons')::integer;
   v_files := (v_stats ->> 'files_downloaded')::bigint;
+  v_noprog := coalesce((v_stats ->> 'playback_without_progress')::integer, 0);
   v_percent := case when v_total > 0 then round(100.0 * v_watched / v_total, 1) end;
   v_base := jsonb_build_object(
     'days_since_paid', v_since, 'window_days', v_days, 'max_percent', v_pct,
     'watched_percent', v_percent, 'watched_seconds', v_watched, 'total_seconds', v_total,
-    'files_downloaded', v_files,
+    'files_downloaded', v_files, 'playback_without_progress', v_noprog,
+    'unknown_lessons', v_unknown,
     'deadline_on', ((v_order.paid_at at time zone v_tz)::date + v_days));
 
   if v_since > v_days then
@@ -552,6 +618,9 @@ begin
   end if;
   if v_unknown > 0 or v_total = 0 then
     v_flags := array_append(v_flags, 'no_duration');
+  end if;
+  if v_noprog > 0 then
+    v_flags := array_append(v_flags, 'playback_without_progress');
   end if;
   return v_base || jsonb_build_object('eligible', true, 'reason', null,
     'manual_review', coalesce(array_length(v_flags, 1), 0) > 0, 'review_reasons', to_jsonb(v_flags));
@@ -681,6 +750,9 @@ declare
   v_order public.orders%rowtype;
   v_settings jsonb;
   v_payout text;
+  v_now jsonb;
+  v_late text[] := '{}';
+  v_flags text[];
 begin
   if p_decision is null or p_decision not in ('approve', 'reject') then
     raise exception 'La decisión debe ser approve o reject' using errcode = '22023';
@@ -719,12 +791,69 @@ begin
   v_payout := case
     when v_order.method is not null and (v_settings -> 'manualTransferMethods') ? v_order.method then 'transfer'
     else 'stripe' end;
+  -- Lo visto o descargado DESPUÉS de pedir. La elegibilidad se vuelve a calcular con el plazo de cuando se pidió
+  -- (aprobar en el día 9 una solicitud del día 7 no la vuelve tardía) y con lo visto de hoy. Si ahora ve demasiado,
+  -- o hay archivos entregados nuevos, aprobar pide nota escrita y la solicitud queda como excepción
+  v_now := public.course_refund_eligibility(r.order_id, r.created_at);
+  if v_now ->> 'reason' = 'too_much_watched' and coalesce(r.eligibility ->> 'reason', '') <> 'too_much_watched' then
+    v_late := array_append(v_late, 'watched_after_request');
+  end if;
+  if coalesce((v_now ->> 'files_downloaded')::bigint, 0) > coalesce((r.eligibility ->> 'files_downloaded')::bigint, 0) then
+    v_late := array_append(v_late, 'files_after_request');
+  end if;
+  if coalesce((v_now ->> 'playback_without_progress')::integer, 0) > coalesce((r.eligibility ->> 'playback_without_progress')::integer, 0) then
+    v_late := array_append(v_late, 'playback_after_request');
+  end if;
+  if array_length(v_late, 1) > 0 then
+    if v_note is null or char_length(v_note) < 3 then
+      raise exception 'Lo visto o descargado después de pedir se aprueba con motivo escrito' using errcode = '22023';
+    end if;
+    v_flags := r.review_reasons || (select coalesce(array_agg(x), '{}') from unnest(v_late) as t(x) where not (x = any (r.review_reasons)));
+  else
+    v_flags := r.review_reasons;
+  end if;
   update public.course_refund_requests
-    set status = 'approved', payout = v_payout, resolved_by = v_admin, resolved_at = now(), resolution_note = v_note,
+    set is_exception = r.is_exception or coalesce(array_length(v_late, 1), 0) > 0,
+      manual_review = r.manual_review or coalesce(array_length(v_late, 1), 0) > 0,
+      review_reasons = v_flags,
+      status = 'approved', payout = v_payout, resolved_by = v_admin, resolved_at = now(), resolution_note = v_note,
       last_event = case when v_payout = 'transfer' then 'approved_by_transfer' else 'approved' end,
       last_actor = v_admin, last_note = v_note
     where id = p_request;
   return jsonb_build_object('ok', true, 'status', 'approved', 'payout', v_payout);
+end;
+$$;
+
+-- Un admin reabre una solicitud rechazada, con una nota. Vuelve a requested, sin resolución, y la bitácora guarda
+-- quién la reabrió y por qué. El alumno no puede: sigue con una sola solicitud por orden. Con ok falso trae reason
+--   not_found, not_rejected, order_not_paid
+create or replace function public.admin_reopen_course_refund(p_request uuid, p_note text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_admin uuid := public.course_refund_require_admin();
+  v_note text := btrim(coalesce(p_note, ''));
+  r public.course_refund_requests%rowtype;
+  v_status text;
+begin
+  if char_length(v_note) < 3 or char_length(v_note) > 1000 then
+    raise exception 'Reabrir una solicitud pide un motivo escrito' using errcode = '22023';
+  end if;
+  select * into r from public.course_refund_requests where id = p_request for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'not_found');
+  end if;
+  if r.status <> 'rejected' then
+    return jsonb_build_object('ok', false, 'reason', 'not_rejected');
+  end if;
+  select o.status into v_status from public.orders o where o.id = r.order_id for no key update;
+  if v_status is distinct from 'paid' then
+    return jsonb_build_object('ok', false, 'reason', 'order_not_paid');
+  end if;
+  update public.course_refund_requests
+    set status = 'requested', resolved_by = null, resolved_at = null, resolution_note = null,
+      last_event = 'reopened', last_actor = v_admin, last_note = v_note
+    where id = p_request;
+  return jsonb_build_object('ok', true, 'status', 'requested');
 end;
 $$;
 
@@ -815,7 +944,12 @@ begin
     end if;
     -- Un pago que Stripe no reembolsa se desvía a transferencia, aunque se haya aprobado antes de que cambiara
     -- el ajuste. Nunca se pide a Stripe
-    if r.payout = 'transfer' or (v_order.method is not null and (v_settings -> 'manualTransferMethods') ? v_order.method) then
+    -- Salvo que Stripe ya tenga un reembolso vivo de esta solicitud (id guardado o enviado/hecho). Entonces nunca se
+    -- desvía, porque se pagaría dos veces
+    if r.payout = 'transfer'
+       or (v_order.method is not null and (v_settings -> 'manualTransferMethods') ? v_order.method
+           and r.stripe_refund_id is null
+           and r.last_event not in ('refund_submitted', 'refund_already_done')) then
       if r.payout is distinct from 'transfer' then
         update public.course_refund_requests
           set payout = 'transfer', status = 'approved', last_event = 'diverted_to_transfer', last_actor = v_admin,
@@ -883,6 +1017,7 @@ declare
   v_detail jsonb := case when jsonb_typeof(coalesce(p_detail, '{}'::jsonb)) = 'object'
     and char_length(coalesce(p_detail, '{}'::jsonb)::text) <= 1500 then coalesce(p_detail, '{}'::jsonb) else '{}'::jsonb end;
   v_refund text := nullif(btrim(coalesce(p_refund_id, '')), '');
+  v_rows integer;
 begin
   if (p_request is null) = (p_incident is null) then
     raise exception 'Hay que decir una solicitud o un incidente, no los dos' using errcode = '22023';
@@ -925,10 +1060,18 @@ begin
   if not found or i.kind not in ('paid_after_close', 'duplicate_payment') then
     return jsonb_build_object('ok', false, 'reason', 'not_found');
   end if;
+  -- Un incidente ya resuelto no recibe otro renglón ni otro evento
+  if exists (select 1 from public.order_incident_resolutions x where x.incident_id = p_incident) then
+    return jsonb_build_object('ok', true, 'outcome', p_outcome, 'already_resolved', true);
+  end if;
   if p_outcome in ('submitted', 'already_refunded') then
     insert into public.order_incident_resolutions (incident_id, order_id, kind, stripe_refund_id, note, resolved_by)
       values (p_incident, i.order_id, 'refunded', v_refund, case when p_outcome = 'already_refunded' then 'Stripe ya lo tenía devuelto' end, v_admin)
       on conflict (incident_id) do nothing;
+    get diagnostics v_rows = row_count;
+    if v_rows = 0 then
+      return jsonb_build_object('ok', true, 'outcome', p_outcome, 'already_resolved', true);
+    end if;
     insert into public.course_refund_events (incident_id, order_id, kind, actor, detail)
       values (p_incident, i.order_id, case when p_outcome = 'submitted' then 'incident_refunded' else 'incident_already_refunded' end,
         v_admin, jsonb_build_object('refund', v_refund));
@@ -938,6 +1081,39 @@ begin
         v_admin, v_detail);
   end if;
   return jsonb_build_object('ok', true, 'outcome', p_outcome);
+end;
+$$;
+
+-- Cuando Stripe falla siempre (al menos un intento fallido y ningún reembolso vivo), el admin pasa la solicitud a
+-- transferencia a mano, con una nota. Nunca si hay un stripe_refund_id. Con ok falso trae reason
+--   not_found, not_approved, no_failed_attempt, refund_in_flight
+create or replace function public.admin_divert_course_refund_to_transfer(p_request uuid, p_note text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_admin uuid := public.course_refund_require_admin();
+  v_note text := btrim(coalesce(p_note, ''));
+  r public.course_refund_requests%rowtype;
+begin
+  if char_length(v_note) < 3 or char_length(v_note) > 1000 then
+    raise exception 'Pasar a transferencia pide un motivo escrito' using errcode = '22023';
+  end if;
+  select * into r from public.course_refund_requests where id = p_request for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'not_found');
+  end if;
+  if r.status <> 'approved' or r.payout is distinct from 'stripe' then
+    return jsonb_build_object('ok', false, 'reason', 'not_approved');
+  end if;
+  if r.stripe_refund_id is not null or r.last_event in ('refund_submitted', 'refund_already_done') then
+    return jsonb_build_object('ok', false, 'reason', 'refund_in_flight');
+  end if;
+  if r.attempts < 1 then
+    return jsonb_build_object('ok', false, 'reason', 'no_failed_attempt');
+  end if;
+  update public.course_refund_requests
+    set payout = 'transfer', last_event = 'diverted_manually', last_actor = v_admin, last_note = v_note
+    where id = r.id;
+  return jsonb_build_object('ok', true, 'payout', 'transfer');
 end;
 $$;
 
@@ -964,6 +1140,10 @@ begin
   if r.status <> 'approved' or r.payout is distinct from 'transfer' then
     return jsonb_build_object('ok', false, 'reason', 'not_by_transfer');
   end if;
+  -- Nunca con un reembolso de Stripe vivo: se devolvería dos veces
+  if r.stripe_refund_id is not null or r.last_event in ('refund_submitted', 'refund_already_done') then
+    return jsonb_build_object('ok', false, 'reason', 'refund_in_flight');
+  end if;
   select * into v_order from public.orders where id = r.order_id for no key update;
   if not found or v_order.status <> 'paid' then
     return jsonb_build_object('ok', false, 'reason', 'order_not_paid');
@@ -981,19 +1161,22 @@ $$;
 
 -- Las solicitudes para el panel del admin, con lo que decide. Las abiertas primero. Las cifras de lo visto son
 -- las de hoy (current_*), y eligibility trae las de cuando se pidió
-create or replace function public.admin_course_refund_queue()
+-- Se agregan columnas (stale, refunding_since), así que cambia el tipo que devuelve. Se suelta y se vuelve a crear
+drop function if exists public.admin_course_refund_queue();
+create function public.admin_course_refund_queue()
 returns table (
   request_id uuid, order_id uuid, status text, student_alias text, student_email text, title text, method text,
   charged_mxn numeric, paid_at timestamptz, requested_at timestamptz, request_reason text, is_exception boolean,
   manual_review boolean, review_reasons text[], payout text, resolution_note text, resolved_at timestamptz,
   stripe_refund_id text, transfer_reference text, attempts integer, order_status text, days_since_paid integer,
   watched_percent_at_request numeric, current_watched_percent numeric, files_downloaded bigint,
-  current_eligible boolean, current_reason text
+  current_eligible boolean, current_reason text, stale boolean, refunding_since timestamptz
 )
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   r record;
   e jsonb;
+  v_stale_days integer := coalesce((public.course_refund_settings() ->> 'refundingStaleDays')::integer, 3);
 begin
   perform public.course_refund_require_admin();
   for r in
@@ -1002,7 +1185,7 @@ begin
       o.paid_at as opaid, q.created_at as qcreated, q.request_reason as qreason, q.is_exception as qexc,
       q.manual_review as qmanual, q.review_reasons as qflags, q.payout as qpayout, q.resolution_note as qnote,
       q.resolved_at as qresolved, q.stripe_refund_id as qrefund, q.transfer_reference as qref,
-      q.attempts as qattempts, o.status as ostatus, q.eligibility as qeligibility
+      q.attempts as qattempts, o.status as ostatus, q.eligibility as qeligibility, q.updated_at as qupdated
     from public.course_refund_requests q
     join public.orders o on o.id = q.order_id
     join public.products p on p.id = o.product_id
@@ -1042,6 +1225,9 @@ begin
     files_downloaded := coalesce((e ->> 'files_downloaded')::bigint, 0);
     current_eligible := coalesce((e ->> 'eligible')::boolean, false);
     current_reason := e ->> 'reason';
+    -- Una solicitud que lleva más de N días en refunding está atorada: Stripe no confirmó ni falló
+    stale := r.qstatus = 'refunding' and r.qupdated < now() - make_interval(days => v_stale_days);
+    refunding_since := case when r.qstatus = 'refunding' then r.qupdated end;
     return next;
   end loop;
 end;
@@ -1127,10 +1313,14 @@ $$;
 
 -- ===================================================================== Disputas
 -- Un aviso de disputa de una orden. Lo llama el webhook con la llave de servicio. kind es
---   opened  la orden pagada pasa a disputed (es un hecho del dinero, el acceso NO cambia) y queda un aviso al admin
---   won     si la orden estaba en disputa y su acceso sigue (no se perdió ninguna disputa, ningún acceso quitado),
---           regresa a pagada
+--   opened  queda un aviso al admin. La orden pagada pasa a disputed (un hecho del dinero, el acceso NO cambia) solo
+--           si p_detail.status es needs_response o under_review. Una consulta (warning_*) no marca la orden
+--   won, closed (warning_closed o prevented) y partial_lost (perdida por menos del cobro)
+--           si la orden estaba en disputa, regresa a pagada, con las mismas guardas. partial_lost además deja un
+--           aviso al admin, porque el banco se llevó una parte del dinero
 --   lost    solo queda en la bitácora. Quitar el acceso lo hace reverse_course_order, la única vía
+-- La orden regresa a pagada solo si ninguna disputa perdió, ningún acceso se revocó, no hay un renglón en
+-- course_order_reversals (la orden ya se revirtió), el cobro no está reembolsado y no queda otra disputa abierta
 -- Un aviso repetido no hace nada. Una disputa de un cobro que no es el de la orden se ignora. Devuelve jsonb con
 -- status (opened, won, lost, duplicate, extra) y restored. Lanza 22023 si la orden no existe
 create or replace function public.record_course_dispute(
@@ -1142,7 +1332,8 @@ declare
   v_id bigint;
   v_restored boolean := false;
 begin
-  if p_kind is null or p_kind not in ('opened', 'won', 'lost') or p_dispute is null or btrim(p_dispute) = '' then
+  if p_kind is null or p_kind not in ('opened', 'won', 'lost', 'closed', 'partial_lost')
+     or p_dispute is null or btrim(p_dispute) = '' then
     raise exception 'El aviso de disputa no es válido' using errcode = '22023';
   end if;
   select * into v_order from public.orders where id = p_order for no key update;
@@ -1162,16 +1353,28 @@ begin
     return jsonb_build_object('status', 'duplicate', 'restored', false);
   end if;
   if p_kind = 'opened' then
-    if v_order.status = 'paid' then
+    if v_order.status = 'paid' and (p_detail ->> 'status') in ('needs_response', 'under_review') then
       update public.orders set status = 'disputed' where id = p_order;
     end if;
     perform public.raise_admin_alert('course_dispute_opened', v_order.user_id, jsonb_build_object(
       'order_id', p_order, 'dispute_id', left(btrim(p_dispute), 80),
       'reason', left(coalesce(p_detail ->> 'reason', ''), 60)), 0);
-  elsif p_kind = 'won' then
+  elsif p_kind in ('won', 'closed', 'partial_lost') then
+    if p_kind = 'partial_lost' then
+      perform public.raise_admin_alert('course_dispute_partial_lost', v_order.user_id, jsonb_build_object(
+        'order_id', p_order, 'dispute_id', left(btrim(p_dispute), 80)), 0);
+    end if;
     if v_order.status = 'disputed' and v_order.paid_at is not null
        and not exists (select 1 from public.order_disputes d where d.order_id = p_order and d.kind = 'lost')
-       and not exists (select 1 from public.access_grants g where g.order_id = p_order and g.revoked_at is not null) then
+       and not exists (select 1 from public.access_grants g where g.order_id = p_order and g.revoked_at is not null)
+       and not exists (select 1 from public.course_order_reversals rv where rv.order_id = p_order)
+       and not exists (select 1 from public.payments pm where pm.order_id = p_order and pm.status = 'refunded')
+       and not exists (
+         select 1 from public.order_disputes od
+         where od.order_id = p_order and od.kind = 'opened' and od.dispute_id <> left(btrim(p_dispute), 255)
+           and not exists (select 1 from public.order_disputes cl
+             where cl.order_id = od.order_id and cl.dispute_id = od.dispute_id
+               and cl.kind in ('won', 'lost', 'closed', 'partial_lost'))) then
       perform set_config('app.dispute_won', p_order::text, true);
       update public.orders set status = 'paid' where id = p_order;
       perform set_config('app.dispute_won', '', true);
@@ -1179,6 +1382,38 @@ begin
     end if;
   end if;
   return jsonb_build_object('status', p_kind, 'restored', v_restored);
+end;
+$$;
+
+-- ===================================================================== Reembolso que Stripe no completó
+-- Un reembolso puede quedar pending y luego fallar (refund.updated o refund.failed con status failed o canceled).
+-- Sin esto la solicitud se quedaría en refunding para siempre. Lo llama el webhook con la llave de servicio.
+-- Solo actúa si la solicitud está en refunding y su stripe_refund_id es ese reembolso. La pasa a approved con un
+-- intento más (el siguiente reembolso usa otra llave de idempotencia) y deja un aviso al admin. Un aviso repetido
+-- no hace nada. Devuelve jsonb con status (reset, ignored)
+create or replace function public.record_course_refund_failure(
+  p_order uuid, p_refund text, p_status text, p_reason text default null
+) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  r public.course_refund_requests%rowtype;
+begin
+  if p_status is null or p_status not in ('failed', 'canceled') or p_refund is null
+     or p_refund !~ '^re_[A-Za-z0-9_]{5,200}$' then
+    raise exception 'El aviso de reembolso no es válido' using errcode = '22023';
+  end if;
+  select * into r from public.course_refund_requests where order_id = p_order for update;
+  if not found or r.status <> 'refunding' or r.stripe_refund_id is distinct from p_refund then
+    return jsonb_build_object('status', 'ignored');
+  end if;
+  update public.course_refund_requests
+    set status = 'approved', attempts = attempts + 1, stripe_refund_id = null,
+      last_event = 'refund_failed_by_stripe', last_actor = null,
+      last_note = left('Stripe marcó el reembolso como ' || p_status || coalesce('. ' || p_reason, ''), 1000)
+    where id = r.id;
+  perform public.raise_admin_alert('course_refund_failed', r.user_id, jsonb_build_object(
+    'order_id', p_order, 'request_id', r.id, 'status', p_status, 'reason', left(coalesce(p_reason, ''), 80)), 0);
+  return jsonb_build_object('status', 'reset');
 end;
 $$;
 
@@ -1246,6 +1481,9 @@ revoke all on function public.record_course_dispute(uuid, text, text, text, json
   from public, anon, authenticated, service_role;
 grant execute on function public.record_course_dispute(uuid, text, text, text, jsonb) to service_role;
 -- Del alumno, con sesión y dispositivo activo
+revoke all on function public.record_course_refund_failure(uuid, text, text, text)
+  from public, anon, authenticated, service_role;
+grant execute on function public.record_course_refund_failure(uuid, text, text, text) to service_role;
 revoke all on function public.request_course_refund(uuid, text) from public, anon, authenticated, service_role;
 grant execute on function public.request_course_refund(uuid, text) to authenticated;
 revoke all on function public.my_course_refunds() from public, anon, authenticated, service_role;
@@ -1253,6 +1491,11 @@ grant execute on function public.my_course_refunds() to authenticated;
 -- Del admin. Cualquier sesión iniciada las ejecuta, pero ellas piden is_admin() y el dispositivo activo
 revoke all on function public.admin_resolve_course_refund(uuid, text, text) from public, anon, authenticated, service_role;
 grant execute on function public.admin_resolve_course_refund(uuid, text, text) to authenticated;
+revoke all on function public.admin_reopen_course_refund(uuid, text) from public, anon, authenticated, service_role;
+grant execute on function public.admin_reopen_course_refund(uuid, text) to authenticated;
+revoke all on function public.admin_divert_course_refund_to_transfer(uuid, text)
+  from public, anon, authenticated, service_role;
+grant execute on function public.admin_divert_course_refund_to_transfer(uuid, text) to authenticated;
 revoke all on function public.admin_open_course_refund(uuid, text) from public, anon, authenticated, service_role;
 grant execute on function public.admin_open_course_refund(uuid, text) to authenticated;
 revoke all on function public.admin_begin_course_refund(uuid, bigint) from public, anon, authenticated, service_role;

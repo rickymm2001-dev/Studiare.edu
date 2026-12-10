@@ -8,6 +8,8 @@ import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { loadCloud } from '@/data/cloud/client';
 import {
   completeRefundTransfer,
+  divertRefundToTransfer,
+  reopenRefund,
   dismissMoneyIncident,
   findCourseOrders,
   loadMoneyIncidents,
@@ -47,6 +49,14 @@ export interface CourseRefundsApi {
   completeTransfer: (
     requestId: string,
     reference: string,
+  ) => Promise<AdminRefundResult<{ ok: boolean; reason?: string }>>;
+  reopen: (
+    requestId: string,
+    note: string,
+  ) => Promise<AdminRefundResult<{ ok: boolean; reason?: string }>>;
+  divert: (
+    requestId: string,
+    note: string,
   ) => Promise<AdminRefundResult<{ ok: boolean; reason?: string }>>;
   dismiss: (
     incidentId: number,
@@ -90,6 +100,14 @@ const defaultApi: CourseRefundsApi = {
     const cloud = await loadCloud();
     return cloud ? completeRefundTransfer(cloud, requestId, reference) : failed;
   },
+  reopen: async (requestId, note) => {
+    const cloud = await loadCloud();
+    return cloud ? reopenRefund(cloud, requestId, note) : failed;
+  },
+  divert: async (requestId, note) => {
+    const cloud = await loadCloud();
+    return cloud ? divertRefundToTransfer(cloud, requestId, note) : failed;
+  },
   dismiss: async (incidentId, note) => {
     const cloud = await loadCloud();
     return cloud ? dismissMoneyIncident(cloud, incidentId, note) : failed;
@@ -132,6 +150,7 @@ function RequestFacts({ row }: { row: RefundQueueRow }) {
         <span className="text-sm text-fg-muted">{money(row.chargedMxn)}</span>
         {row.isException ? <Badge variant="warning">{text.badgeException}</Badge> : null}
         {row.manualReview ? <Badge variant="warning">{text.badgeManual}</Badge> : null}
+        {row.stale ? <Badge variant="danger">{text.badgeStale}</Badge> : null}
         {row.status === 'requested' && row.currentEligible === false ? (
           <Badge variant="danger">{text.badgeNoLongerEligible}</Badge>
         ) : null}
@@ -227,6 +246,18 @@ function ApprovedRequest({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
+  const [divertNote, setDivertNote] = useState('');
+  // Solo si Stripe ya falló al menos una vez y no hay un reembolso vivo guardado
+  const canDivert = row.status === 'approved' && row.attempts >= 1 && row.stripeRefundId === null;
+  const divert = async () => {
+    setBusy(true);
+    const result = await api.divert(row.requestId, divertNote.trim());
+    setBusy(false);
+    const error = actionError(result);
+    setIsError(error !== null);
+    setMessage(error ?? text.done);
+    if (!error) onChanged(text.divertDone);
+  };
   const send = async () => {
     setBusy(true);
     const result = await api.send({ requestId: row.requestId });
@@ -247,6 +278,24 @@ function ApprovedRequest({
         <Button className="self-start" disabled={busy} onClick={() => void send()}>
           {text.sendRefund}
         </Button>
+        {canDivert ? (
+          <div className="flex flex-col gap-2 border-t border-border pt-3">
+            <TextAreaField
+              label={text.divertNoteLabel}
+              value={divertNote}
+              onChange={(event) => { setDivertNote(event.target.value); }}
+              hint={text.divertHint}
+            />
+            <Button
+              variant="secondary"
+              className="self-start"
+              disabled={busy || divertNote.trim().length < 3}
+              onClick={() => void divert()}
+            >
+              {text.divert}
+            </Button>
+          </div>
+        ) : null}
         <Notice message={message} error={isError} />
       </Card>
     </li>
@@ -284,6 +333,45 @@ function TransferRequest({
         />
         <Button className="self-start" disabled={busy || reference.trim().length < 3} onClick={() => void register()}>
           {text.registerTransfer}
+        </Button>
+        <Notice message={message} error={message !== null && message !== text.done} />
+      </Card>
+    </li>
+  );
+}
+
+function RejectedRequest({
+  row,
+  api,
+  onChanged,
+}: {
+  row: RefundQueueRow;
+  api: CourseRefundsApi;
+  onChanged: (message: string) => void;
+}) {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const reopen = async () => {
+    setBusy(true);
+    const result = await api.reopen(row.requestId, note.trim());
+    setBusy(false);
+    const error = actionError(result);
+    setMessage(error ?? text.done);
+    if (!error) onChanged(text.reopenDone);
+  };
+  return (
+    <li>
+      <Card lift={false} className="flex flex-col gap-3 p-4">
+        <RequestFacts row={row} />
+        {row.resolutionNote ? <p className="text-sm text-fg-muted">{text.rejectedNote(row.resolutionNote)}</p> : null}
+        <TextAreaField
+          label={text.reopenNoteLabel}
+          value={note}
+          onChange={(event) => { setNote(event.target.value); }}
+        />
+        <Button className="self-start" disabled={busy || note.trim().length < 3} onClick={() => void reopen()}>
+          {text.reopen}
         </Button>
         <Notice message={message} error={message !== null && message !== text.done} />
       </Card>
@@ -517,6 +605,10 @@ export function CourseRefundsAdminScreen({
     const approved = rows.filter(
       (row) => (row.status === 'approved' || row.status === 'refunding') && row.payout !== 'transfer',
     );
+    // Solo las últimas rechazadas cuya orden sigue pagada, que son las que se pueden reabrir
+    const rejected = rows
+      .filter((row) => row.status === 'rejected' && row.orderStatus === 'paid')
+      .slice(0, 10);
     const transfers = rows.filter((row) => row.status === 'approved' && row.payout === 'transfer');
     body = (
       <>
@@ -539,6 +631,17 @@ export function CourseRefundsAdminScreen({
         >
           {transfers.map((row) => (
             <TransferRequest key={row.requestId} row={row} api={api} onChanged={changed} />
+          ))}
+        </Group>
+        <Group
+          id="dev-rechazadas"
+          title={text.rejectedTitle}
+          empty={text.rejectedEmpty}
+          hint={text.rejectedHint}
+          count={rejected.length}
+        >
+          {rejected.map((row) => (
+            <RejectedRequest key={row.requestId} row={row} api={api} onChanged={changed} />
           ))}
         </Group>
         <Group id="dev-incidentes" title={text.incidentsTitle} empty={text.incidentsEmpty} count={incidents.length}>

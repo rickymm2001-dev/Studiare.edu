@@ -741,8 +741,20 @@ describe('avisos de Stripe de un curso', () => {
       // Ganada solo se anota y la base regresa la orden a pagada. Nunca se llama a la reversa
       expect(won.calls.map((c) => c.name)).toEqual(['course_order_of_intent', 'record_course_dispute']);
       expect(won.calls[1]?.args.p_kind).toBe('won');
+      // Cerrada sin perder (consulta cerrada o prevenida) también regresa la orden a pagada, como una ganada
+      for (const closed of ['warning_closed', 'prevented']) {
+        const quiet = fakeRpc({
+          course_order_of_intent: okData({ order_id: ORDER, amount_cents: 12000 }),
+          record_course_dispute: okData({ status: 'closed' }),
+        });
+        const reply = await handleCourseEvent(dispute({ status: closed }), ctx(quiet.rpc));
+        expect(reply?.status).toBe(200);
+        expect(quiet.calls.map((c) => c.name)).toEqual(['course_order_of_intent', 'record_course_dispute']);
+        expect(quiet.calls[1]?.args).toMatchObject({ p_kind: 'closed', p_detail: { status: closed } });
+      }
+      // Otros cierres (por ejemplo charge_refunded) no hacen nada aquí
       const other = fakeRpc({});
-      expect(await handleCourseEvent(dispute({ status: 'warning_closed' }), ctx(other.rpc))).toBeNull();
+      expect(await handleCourseEvent(dispute({ status: 'charge_refunded' }), ctx(other.rpc))).toBeNull();
       const open = fakeRpc({
         course_order_of_intent: okData({ order_id: ORDER, amount_cents: 12000 }),
         record_course_dispute: okData({ status: 'opened' }),
@@ -751,13 +763,65 @@ describe('avisos de Stripe de un curso', () => {
       expect(created?.status).toBe(200);
       // Abrir no cambia el acceso. Solo se anota y la base deja el aviso al admin
       expect(open.calls.map((c) => c.name)).toEqual(['course_order_of_intent', 'record_course_dispute']);
-      expect(open.calls[1]?.args).toMatchObject({ p_kind: 'opened', p_payment_intent: 'pi_1' });
+      // El estado viaja para que la base solo marque la orden con needs_response o under_review
+      expect(open.calls[1]?.args).toMatchObject({
+        p_kind: 'opened',
+        p_payment_intent: 'pi_1',
+        p_detail: { status: 'lost' },
+      });
       const partial = fakeRpc({
         course_order_of_intent: okData({ order_id: ORDER, amount_cents: 12000 }),
+        record_course_dispute: okData({ status: 'partial_lost' }),
         record_order_incident: okData(2),
       });
       await handleCourseEvent(dispute({ amount: 5000 }), ctx(partial.rpc));
-      expect(partial.calls[1]?.args.p_kind).toBe('partial_chargeback');
+      // Una perdida parcial sale de la disputa por la misma ruta y deja el incidente, sin revocar nada
+      expect(partial.calls.map((c) => c.name)).toEqual([
+        'course_order_of_intent',
+        'record_course_dispute',
+        'record_order_incident',
+      ]);
+      expect(partial.calls[1]?.args.p_kind).toBe('partial_lost');
+      expect(partial.calls[2]?.args.p_kind).toBe('partial_chargeback');
+    });
+
+    const refundEvent = (status: string, type = 'refund.updated') => ({
+      id: 'evt_r',
+      type,
+      data: { object: { id: 're_123456', payment_intent: 'pi_1', status, failure_reason: 'lost_or_stolen_card' } },
+    });
+
+    it('un reembolso fallido o cancelado reinicia la solicitud, y uno pendiente o exitoso no hace nada', async () => {
+      for (const [type, status] of [
+        ['refund.updated', 'failed'],
+        ['refund.failed', 'failed'],
+        ['charge.refund.updated', 'canceled'],
+      ] as const) {
+        const db = fakeRpc({
+          course_order_of_intent: okData({ order_id: ORDER, amount_cents: 12000 }),
+          record_course_refund_failure: okData({ status: 'reset' }),
+        });
+        const reply = await handleCourseEvent(refundEvent(status, type), ctx(db.rpc));
+        expect(reply?.status).toBe(200);
+        expect(db.calls[1]).toMatchObject({
+          name: 'record_course_refund_failure',
+          args: { p_order: ORDER, p_refund: 're_123456', p_status: status },
+        });
+      }
+      for (const status of ['pending', 'succeeded', 'requires_action']) {
+        const db = fakeRpc({});
+        expect(await handleCourseEvent(refundEvent(status), ctx(db.rpc))).toBeNull();
+        expect(db.calls).toHaveLength(0);
+      }
+      // Un reembolso que no es de un curso sigue su camino
+      const none = fakeRpc({ course_order_of_intent: okData(null) });
+      expect(await handleCourseEvent(refundEvent('failed'), ctx(none.rpc))).toBeNull();
+      // Un fallo de la base se reintenta
+      const broken = fakeRpc({
+        course_order_of_intent: okData({ order_id: ORDER, amount_cents: 12000 }),
+        record_course_refund_failure: dbError,
+      });
+      expect((await handleCourseEvent(refundEvent('failed'), ctx(broken.rpc)))?.status).toBe(500);
     });
 
     it('si el cobro no está en la base, se lee en Stripe y su metadata decide', async () => {

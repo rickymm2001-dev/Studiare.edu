@@ -68,6 +68,8 @@ const QueueRowSchema = z
     files_downloaded: num,
     current_eligible: z.boolean().nullable(),
     current_reason: z.string().nullable(),
+    stale: z.boolean().nullish(),
+    refunding_since: DbTimestampSchema.nullish(),
   })
   .transform((row) => ({
     requestId: row.request_id,
@@ -97,6 +99,8 @@ const QueueRowSchema = z
     filesDownloaded: row.files_downloaded,
     currentEligible: row.current_eligible,
     currentReason: row.current_reason,
+    stale: row.stale === true,
+    refundingSince: row.refunding_since ?? null,
   }));
 export type RefundQueueRow = z.output<typeof QueueRowSchema>;
 
@@ -119,6 +123,14 @@ export const resolveRefund = (
     { p_request: requestId, p_decision: decision, p_note: note },
     OkSchema,
   );
+
+/** Reabre una solicitud rechazada, con una nota. Solo el admin. Queda en la bitácora */
+export const reopenRefund = (cloud: Cloud, requestId: string, note: string) =>
+  call(cloud, 'admin_reopen_course_refund', { p_request: requestId, p_note: note }, OkSchema);
+
+/** Pasa a transferencia a mano una solicitud cuando Stripe falla siempre. Solo sin reembolso vivo y con nota */
+export const divertRefundToTransfer = (cloud: Cloud, requestId: string, note: string) =>
+  call(cloud, 'admin_divert_course_refund_to_transfer', { p_request: requestId, p_note: note }, OkSchema);
 
 /** Abre una solicitud fuera de regla (excepción). Pide un motivo escrito */
 export const openRefundException = (cloud: Cloud, orderId: string, note: string) =>

@@ -72,7 +72,26 @@ export function isRefundUnsupported(reply: { ok: boolean; body: Json }): boolean
   );
 }
 
-type Outcome = 'submitted' | 'already_refunded' | 'failed' | 'unsupported';
+/**
+ * retry es un fallo que no dice nada del reembolso: choque de idempotencia (409), límite de velocidad (429) o un
+ * error de Stripe (5xx). No se registra como fallido, porque Stripe pudo crear el reembolso o puede crearlo con la
+ * misma llave. El admin reintenta y la misma llave devuelve el mismo reembolso
+ */
+type Outcome = 'submitted' | 'already_refunded' | 'failed' | 'unsupported' | 'retry';
+
+/** Un fallo de Stripe que se reintenta con la misma llave y no se registra */
+export function isRetryable(reply: { ok: boolean; status: number; body: Json }): boolean {
+  const type = asString(asRecord(reply.body.error).type);
+  return (
+    !reply.ok &&
+    (reply.status === 409 ||
+      reply.status === 429 ||
+      reply.status >= 500 ||
+      type === 'idempotency_error' ||
+      type === 'api_connection_error' ||
+      type === 'rate_limit_error')
+  );
+}
 
 /** Pide el reembolso total del cobro. Lanza solo si no hay red */
 async function requestRefund(
@@ -104,6 +123,7 @@ async function requestRefund(
     type: asString(error.type) ?? 'unknown',
     code: asString(error.code) ?? 'unknown',
   };
+  if (isRetryable(reply)) return { outcome: 'retry', refundId: null, detail };
   if (isAlreadyRefunded(reply)) return { outcome: 'already_refunded', refundId: null, detail };
   if (isRefundUnsupported(reply)) return { outcome: 'unsupported', refundId: null, detail };
   return { outcome: 'failed', refundId: null, detail };
@@ -174,6 +194,12 @@ export async function handleCourseRefund(
     result = await requestRefund(client, paymentIntent, orderId, kind, idempotencyKey);
   } catch (error) {
     deps.log(`No se pudo hablar con Stripe para devolver. ${error instanceof Error ? error.name : 'error'}`);
+    return fail('provider');
+  }
+
+  // Un choque de idempotencia, un límite de velocidad o un error de Stripe no se registran como fallidos
+  if (result.outcome === 'retry') {
+    deps.log(`Stripe pidió reintentar la devolución de la orden ${orderId ?? '?'}. No se registró nada`);
     return fail('provider');
   }
 
