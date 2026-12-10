@@ -51,6 +51,21 @@ Eventos confirmados customer.subscription.created, updated y deleted, invoice.pa
 - Que charge.refunded y charge.dispute traigan el PaymentIntent que ubica la factura por GET /v1/invoice_payments, que es lo que ya usa el camino del ENARM. Y el campo del Price en las líneas de la factura (pricing.price_details.price en la forma nueva, price.id en la anterior), por eso si falta se lee de la suscripción.
 - La regla del panel de Stripe de cancelar la suscripción tras agotar los reintentos. Es una configuración recomendada. Sin ella, una suscripción impaga queda en pago pendiente y su acceso vence por fecha.
 
+## Precios que dio Ricardo el 2026-12-10
+
+Son la decisión comercial. No van en el código, en las pruebas ni en los textos legales. Se cargan en product_prices cuando existan los Price de Stripe.
+
+| Plan | Mensual | Anual (12 meses menos una mensualidad y media) |
+| --- | --- | --- |
+| Plus | 99 pesos | 1,039.50 pesos |
+| Premium, ya con IA | 179 pesos | 1,879.50 pesos |
+| Pro | 549 pesos | 5,764.50 pesos |
+
+- El anual sale de multiplicar la mensualidad por 10.5. Falta que Ricardo diga si se redondea
+- Regla de asesorías. Todo lo que incluye un curso incluye asesorías con el instructor. Un plan que no abre cursos no las incluye
+- Choque con lo construido. En plan_scopes Premium abre todos los cursos y es el plan más alto. Con estos precios Premium queda debajo de Pro, así que Premium debe abrir herramientas e IA sin cursos y Pro los cursos con asesorías. Falta cambiar plan_scopes en una migración nueva y confirmar con Ricardo si Pro también incluye la IA de Premium
+- Nada de esto está cargado en la base real. Los planes siguen escondidos, sin precio y con la bandera coursePlans apagada
+
 ## Lo que decide Paco
 
 - Los precios de Plus y Pro, mensual, anual o ambos, y si se muestran. Viven en product_prices y no hay cifras en el código.
