@@ -264,7 +264,7 @@ describe('CommissionsAdminScreen', () => {
         ),
     });
     render(<CommissionsAdminScreen api={api} />);
-    expect(await screen.findByText(copy.skippedReasons.same_email)).toBeInTheDocument();
+    expect(await screen.findByText(copy.skippedReasons.same_email ?? '')).toBeInTheDocument();
   });
 
   it('sin permiso de admin lo dice y deja reintentar', async () => {
