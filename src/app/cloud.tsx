@@ -40,11 +40,7 @@ import { markTourPending } from '@/features/tour/steps';
 import { NO_SIGNUP_PENDING, useAccess } from './accessState';
 import { useConfigUpdate } from './configUpdate';
 import { signedOutState, useCloud, type CloudState } from './cloudState';
-import {
-  confirmRecoveryLink,
-  endPasswordRecovery,
-  isPasswordRecoveryActive,
-} from '@/data/cloud/recovery';
+import { endPasswordRecovery, isPasswordRecoveryActive } from '@/data/cloud/recovery';
 import { isSignInCheckActive } from '@/data/cloud/signInHold';
 import { startDeviceGuard, type DeviceGuard } from './deviceGuard';
 import { settlePlanCheck } from './planCheck';
@@ -390,11 +386,10 @@ export function CloudBridge() {
       useAccess.getState().setRecheck(recheck);
       const onOnline = recheck;
       window.addEventListener('online', onOnline);
-      const { data } = cloud.auth.onAuthStateChange((event, session) => {
-        // PASSWORD_RECOVERY solo marca el enlace si su sesión trae EXACTAMENTE el token que traía la dirección de
-        // esta pestaña (recovery.ts). También lo emiten la página de los migrados y otras pestañas, que no tienen
-        // token pendiente propio y no marcan. Si la sesión se cierra, la recuperación termina
-        if (event === 'PASSWORD_RECOVERY') confirmRecoveryLink(session?.access_token);
+      const { data } = cloud.auth.onAuthStateChange((event) => {
+        // La verificación del enlace de recuperación (PASSWORD_RECOVERY con el token de la dirección) la hace el
+        // oyente que crea el cliente (data/cloud/client.ts), porque este puente puede montarse tarde. Aquí solo se
+        // revisa. Si la sesión se cierra, la recuperación termina
         if (event === 'SIGNED_OUT') endPasswordRecovery();
         // Supabase pide no esperar llamadas dentro del aviso, así que se agenda aparte
         if (

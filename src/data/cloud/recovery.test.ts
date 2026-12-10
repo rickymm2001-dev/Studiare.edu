@@ -34,6 +34,15 @@ describe('isRecoveryLinkUrl', () => {
   });
 });
 
+describe('precedencia de parámetros', () => {
+  it('la consulta pisa al fragmento y type se combina, como en el SDK', () => {
+    expect(isRecoveryLinkUrl('https://x.mx/?type=recovery#access_token=abc')).toBe(true);
+    expect(isRecoveryLinkUrl('https://x.mx/?type=signup#access_token=abc&type=recovery')).toBe(
+      false,
+    );
+  });
+});
+
 describe('token pendiente del enlace', () => {
   const href = 'https://studiare.com.mx/#access_token=abc&type=recovery';
   it('la dirección solo deja un token pendiente. Frena el reclamo pero no marca verificado', () => {

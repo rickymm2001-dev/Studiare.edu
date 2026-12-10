@@ -3,7 +3,7 @@
 // (D-069). Sin las dos variables la app sigue funcionando completa en el navegador.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { jwtRole } from './keyRole';
-import { noteRecoveryLinkInUrl } from './recovery';
+import { confirmRecoveryLink, noteRecoveryLinkInUrl } from './recovery';
 
 export interface CloudConfig {
   url: string;
@@ -47,6 +47,15 @@ async function createCloud(): Promise<SupabaseClient | null> {
       // implicit deja abrir el enlace del correo en otro navegador o en el teléfono
       flowType: 'implicit',
     },
+  });
+  // PASSWORD_RECOVERY sale UNA vez, en un setTimeout 0 tras inicializar. El puente de la nube es un chunk aparte
+  // y puede llegar tarde, así que el oyente que verifica el enlace se registra aquí, en la misma tarea síncrona
+  // que crea el cliente y antes de cualquier await. INITIAL_SESSION con el mismo token sirve de respaldo, igual de
+  // seguro: ese token solo llega al almacenamiento si el SDK lo validó con el servidor
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION') {
+      confirmRecoveryLink(session?.access_token);
+    }
   });
   return client;
 }

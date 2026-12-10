@@ -26,10 +26,15 @@ test.describe('Enlace de recuperación del correo', () => {
     const link = cloud.issueMagicLink(EMAIL).replace('type=magiclink', 'type=recovery');
     await openEmailLink(page, link);
 
-    await expect(page.getByLabel(text.forgot.newPassword, { exact: true })).toBeVisible({
+    await expect(
+      page.getByLabel(text.forgot.newPassword, { exact: true }).and(page.locator('input')),
+    ).toBeVisible({
       timeout: 20_000,
     });
-    await page.getByLabel(text.forgot.newPassword, { exact: true }).fill(NEW_PASSWORD);
+    await page
+      .getByLabel(text.forgot.newPassword, { exact: true })
+      .and(page.locator('input'))
+      .fill(NEW_PASSWORD);
     await page.getByRole('button', { name: text.forgot.submit }).click();
     await expectHome(page);
     // No regresa a Olvidé mi contraseña
@@ -48,7 +53,33 @@ test.describe('Enlace de recuperación del correo', () => {
 
     await openEmailLink(page, `${page.url().split('#')[0]}#access_token=falso&type=recovery`);
     await expect(page.getByText(text.forgot.linkExpired)).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByLabel(text.forgot.newPassword, { exact: true })).toHaveCount(0);
+    await expect(
+      page.getByLabel(text.forgot.newPassword, { exact: true }).and(page.locator('input')),
+    ).toHaveCount(0);
     await expect(page.getByLabel(text.email.label, { exact: true })).toBeVisible();
+  });
+
+  test('un enlace inventado con todos los parámetros sobre una sesión abierta tampoco abre el formulario', async ({
+    page,
+    cloud,
+  }) => {
+    cloud.createUser({ email: EMAIL, password: PASSWORD });
+    await signInWithPassword(page);
+    await expect.poll(() => cloud.deviceSessionOf(EMAIL)?.sessionId).toBeTruthy();
+    await expectHome(page);
+
+    const fake = new URLSearchParams({
+      access_token:
+        'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4Iiwicm9sZSI6ImF1dGhlbnRpY2F0ZWQifQ.firma-inventada',
+      refresh_token: 'refresh-inventado',
+      expires_in: '3600',
+      token_type: 'bearer',
+      type: 'recovery',
+    });
+    await openEmailLink(page, `${page.url().split('#')[0]}#${fake.toString()}`);
+    await expect(page.getByText(text.forgot.linkExpired)).toBeVisible({ timeout: 20_000 });
+    await expect(
+      page.getByLabel(text.forgot.newPassword, { exact: true }).and(page.locator('input')),
+    ).toHaveCount(0);
   });
 });

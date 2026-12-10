@@ -20,6 +20,8 @@ import { migrationLaneText } from '@/i18n/lanes/migration';
 
 /** Lo que se espera, tras inicializar la nube, a que llegue PASSWORD_RECOVERY (el SDK lo emite en un setTimeout 0) */
 const VERIFY_GRACE_MS = 600;
+/** Si la nube no inicializa en este tiempo, el enlace se da por vencido */
+const INIT_CAP_MS = 15_000;
 
 export function RecoveryRedirect() {
   const arrived = useSyncExternalStore(subscribeRecoveryLink, hasRecoveryArrival, () => false);
@@ -46,6 +48,7 @@ export function RecoveryRedirect() {
       lapsePendingRecovery();
       useAccess.getState().recheck?.();
     };
+    const cap = setTimeout(lapse, INIT_CAP_MS);
     void loadCloud()
       .then(async (cloud) => {
         if (cloud) await cloud.auth.getSession();
@@ -57,6 +60,7 @@ export function RecoveryRedirect() {
       });
     return () => {
       stopped = true;
+      clearTimeout(cap);
       if (timer) clearTimeout(timer);
     };
   }, [pending]);

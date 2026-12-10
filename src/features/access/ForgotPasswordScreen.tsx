@@ -12,6 +12,7 @@ import { signOutCloud } from '@/data/cloud/account';
 import {
   beginPasswordRecovery,
   endPasswordRecovery,
+  getVerifiedRecoveryToken,
   hasRecoveryLapsed,
   hasRecoveryLink,
   isRecentRecoverySession,
@@ -56,13 +57,23 @@ export function ForgotPasswordScreen() {
 
   // Desde que se pide el código hasta que se guarda la contraseña, el puente de la nube no reclama el
   // dispositivo con la sesión de recuperación. Al salir de la pantalla se quita y se revisa de nuevo
+  // La limpieza se difiere un turno y se cancela si el efecto vuelve a montarse, porque StrictMode desmonta y monta
+  // de prueba en desarrollo y no debe borrar el token verificado del enlace
   const recovering = step !== 'email';
+  const endTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!recovering) return;
+    if (endTimer.current !== null) {
+      clearTimeout(endTimer.current);
+      endTimer.current = null;
+    }
     beginPasswordRecovery();
     return () => {
-      endPasswordRecovery();
-      useAccess.getState().recheck?.();
+      endTimer.current = setTimeout(() => {
+        endTimer.current = null;
+        endPasswordRecovery();
+        useAccess.getState().recheck?.();
+      }, 0);
     };
   }, [recovering]);
 
@@ -98,7 +109,12 @@ export function ForgotPasswordScreen() {
         }
         const { data } = await cloud.auth.getSession();
         if (stopped) return;
-        if (!data.session || !isRecentRecoverySession(data.session.access_token)) {
+        const sessionToken = data.session?.access_token;
+        if (
+          !data.session ||
+          sessionToken !== getVerifiedRecoveryToken() ||
+          !isRecentRecoverySession(sessionToken)
+        ) {
           reject();
           return;
         }
@@ -165,6 +181,17 @@ export function ForgotPasswordScreen() {
       if (!cloud) {
         setMessage(text.forgot.errors.failed);
         return;
+      }
+      // Con el enlace, la sesión debe seguir siendo la que el SDK validó. Si cambió, ya no se guarda sin la actual
+      if (fromLink) {
+        const { data } = await cloud.auth.getSession();
+        if (data.session?.access_token !== getVerifiedRecoveryToken()) {
+          leaving.current = true;
+          endPasswordRecovery();
+          setStep('email');
+          setMessage(text.forgot.linkExpired);
+          return;
+        }
       }
       const result = await updatePassword(cloud, password);
       if (!result.ok) {

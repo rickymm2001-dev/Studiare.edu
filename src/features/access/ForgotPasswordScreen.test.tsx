@@ -3,6 +3,7 @@
 // recuperación reciente, un código que ya no sirve se dice claro y ofrece pedir otro, y guardar regresa al inicio.
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RecoveryRedirect } from '@/app/layout/RecoveryRedirect';
@@ -37,16 +38,20 @@ function token(method: string, ageSeconds = 30): string {
   );
 }
 
-const LINK = 'https://studiare.com.mx/#access_token=tok-del-enlace&type=recovery';
+// El token de la sesión de prueba y el de la dirección son el mismo, como cuando el SDK valida el enlace
+const GOOD = token('otp');
+const linkFor = (accessToken: string) =>
+  `https://studiare.com.mx/#access_token=${accessToken}&type=recovery`;
+const LINK = linkFor(GOOD);
 
 /** El enlace llegó y el SDK validó ese mismo token (PASSWORD_RECOVERY) */
-function arriveByLink(): void {
-  noteRecoveryLinkInUrl(LINK);
-  confirmRecoveryLink('tok-del-enlace');
+function arriveByLink(accessToken: string = GOOD): void {
+  noteRecoveryLinkInUrl(linkFor(accessToken));
+  confirmRecoveryLink(accessToken);
 }
 
 function session(method: string) {
-  return { access_token: token(method), user: { email: 'ana@x.mx' } };
+  return { access_token: method === 'otp' ? GOOD : token(method), user: { email: 'ana@x.mx' } };
 }
 
 function stubCloud(current: ReturnType<typeof session> | null) {
@@ -84,8 +89,11 @@ function App({ start }: { start: string }) {
 
 const passwordField = () => screen.getByLabelText(text.forgot.newPassword, { selector: 'input' });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // La pantalla difiere un turno el fin de la recuperación al desmontarse (StrictMode). Se espera para que no
+  // alcance a la prueba siguiente
+  await new Promise((resolve) => setTimeout(resolve, 5));
   endPasswordRecovery();
   holder.cloud = null;
 });
@@ -99,7 +107,7 @@ describe('enlace de recuperación del correo', () => {
     // Aún pendiente: no toca la URL (borraría el token antes de que el SDK lo lea)
     expect(screen.getByTestId('donde')).toHaveTextContent('/inicio');
     act(() => {
-      confirmRecoveryLink('tok-del-enlace');
+      confirmRecoveryLink(GOOD);
     });
     await waitFor(() => {
       expect(screen.getByTestId('donde')).toHaveTextContent(text.paths.forgot);
@@ -162,8 +170,9 @@ describe('enlace de recuperación del correo', () => {
   });
 
   it('una sesión vieja tampoco abre el formulario aunque el token se haya validado', async () => {
-    stubCloud({ access_token: token('otp', 7200), user: { email: 'ana@x.mx' } });
-    arriveByLink();
+    const old = token('otp', 7200);
+    stubCloud({ access_token: old, user: { email: 'ana@x.mx' } });
+    arriveByLink(old);
     render(<App start={text.paths.forgot} />);
     expect(await screen.findByText(text.forgot.linkExpired)).toBeVisible();
     expect(screen.queryByLabelText(text.forgot.newPassword, { selector: 'input' })).toBeNull();
@@ -199,6 +208,36 @@ describe('enlace de recuperación del correo', () => {
     });
     expect(await screen.findByText(text.forgot.linkExpired)).toBeVisible();
     expect(screen.queryByLabelText(text.forgot.newPassword, { selector: 'input' })).toBeNull();
+  });
+
+  it('dentro de StrictMode el formulario de contraseña del enlace verificado se queda', async () => {
+    stubCloud(session('otp'));
+    arriveByLink();
+    render(
+      <StrictMode>
+        <App start={text.paths.forgot} />
+      </StrictMode>,
+    );
+    expect(await screen.findByText(text.forgot.fromLink)).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(passwordField()).toBeVisible();
+    expect(hasRecoveryLink()).toBe(true);
+  });
+
+  it('si la sesión ya no es la que validó el SDK, no guarda y pide otro enlace', async () => {
+    const cloud = stubCloud(session('otp'));
+    arriveByLink();
+    render(<App start={text.paths.forgot} />);
+    await screen.findByText(text.forgot.fromLink);
+    cloud.auth.getSession.mockResolvedValue({
+      data: { session: { access_token: token('otp', 5), user: { email: 'otra@x.mx' } } },
+      error: null,
+    });
+    const user = userEvent.setup();
+    await user.type(passwordField(), 'clave-nueva-larga-1');
+    await user.click(screen.getByRole('button', { name: text.forgot.submit }));
+    expect(await screen.findByText(text.forgot.linkExpired)).toBeVisible();
+    expect(cloud.auth.updateUser).not.toHaveBeenCalled();
   });
 
   it('Cancelar cierra la sesión de recuperación y regresa a entrar', async () => {

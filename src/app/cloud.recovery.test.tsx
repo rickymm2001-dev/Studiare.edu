@@ -9,9 +9,9 @@ import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { forgetDeviceClaim } from '@/data/cloud/device';
 import {
   beginPasswordRecovery,
+  confirmRecoveryLink,
   endPasswordRecovery,
   hasRecoveryLink,
-  isPasswordRecoveryActive,
   noteRecoveryLinkInUrl,
 } from '@/data/cloud/recovery';
 import { DataProvider } from '@/data/DataProvider';
@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 describe('CloudBridge durante la recuperación de la contraseña', () => {
-  it('no reclama ni cierra la sesión mientras dura, y al terminar aplica el tope de dos equipos', async () => {
+  it('no reclama ni cierra la sesión mientras dura, y al terminar aplica la revisión normal', async () => {
     const fake = makeFakeCloud();
     fake.acceptances = [PRIVACY_NOTICE_VERSION];
     // El servidor ya tiene dos equipos y rechazaría un tercero
@@ -95,28 +95,11 @@ describe('CloudBridge con el enlace de recuperación del correo', () => {
     return fake;
   }
 
-  it('sin token pendiente (otra pestaña, migrado) PASSWORD_RECOVERY no marca nada', async () => {
-    const fake = await mount({ session: null });
-    fake.emit('PASSWORD_RECOVERY', { access_token: 'tok-del-enlace' });
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(hasRecoveryLink()).toBe(false);
-    expect(isPasswordRecoveryActive()).toBe(false);
-  });
-
-  it('con token pendiente, PASSWORD_RECOVERY de otro token no marca', async () => {
+  it('el puente no verifica el enlace, eso lo hace el oyente del cliente', async () => {
     noteRecoveryLinkInUrl(link);
     const fake = await mount({ session: null });
-    fake.emit('PASSWORD_RECOVERY', { access_token: 'otro-token' });
-    fake.emit('PASSWORD_RECOVERY', null);
-    expect(hasRecoveryLink()).toBe(false);
-  });
-
-  it('con token pendiente, PASSWORD_RECOVERY del mismo token marca verificado', async () => {
-    noteRecoveryLinkInUrl(link);
-    const fake = await mount({ session: null });
-    expect(hasRecoveryLink()).toBe(false);
     fake.emit('PASSWORD_RECOVERY', { access_token: 'tok-del-enlace' });
-    expect(hasRecoveryLink()).toBe(true);
+    expect(hasRecoveryLink()).toBe(false);
   });
 
   it('con el token pendiente anotado no reclama el equipo ni cierra la sesión', async () => {
@@ -139,7 +122,7 @@ describe('CloudBridge con el enlace de recuperación del correo', () => {
   it('cerrar la sesión termina la recuperación', async () => {
     noteRecoveryLinkInUrl(link);
     const fake = await mount({ session: null });
-    fake.emit('PASSWORD_RECOVERY', { access_token: 'tok-del-enlace' });
+    confirmRecoveryLink('tok-del-enlace');
     expect(hasRecoveryLink()).toBe(true);
     fake.emit('SIGNED_OUT');
     expect(hasRecoveryLink()).toBe(false);

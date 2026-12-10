@@ -16,6 +16,8 @@
 let active = false;
 let pending: string | null = null;
 let verified = false;
+// El access_token que el SDK validó. La pantalla exige que la sesión siga siendo esa al abrir y al guardar
+let verifiedToken: string | null = null;
 let lapsed = false;
 const listeners = new Set<() => void>();
 
@@ -35,6 +37,7 @@ export function endPasswordRecovery(): void {
   active = false;
   pending = null;
   verified = false;
+  verifiedToken = null;
   lapsed = false;
   if (changed) notify();
 }
@@ -46,6 +49,11 @@ export function isPasswordRecoveryActive(): boolean {
 /** El SDK ya validó el token del enlace. Falta llevar al alumno a elegir su contraseña */
 export function hasRecoveryLink(): boolean {
   return verified;
+}
+
+/** El access_token que el SDK validó para el enlace, o null */
+export function getVerifiedRecoveryToken(): string | null {
+  return verifiedToken;
 }
 
 /** La dirección traía un token de recuperación y todavía no se verifica ni se descarta */
@@ -71,14 +79,34 @@ export function confirmRecoveryLink(accessToken: string | null | undefined): boo
   if (!pending || !accessToken || accessToken !== pending || verified) return false;
   active = true;
   verified = true;
+  verifiedToken = accessToken;
   lapsed = false;
   notify();
   return true;
 }
 
+/** Quita de la barra de direcciones el fragmento con el token, sin recargar ni agregar historial */
+function stripRecoveryFromUrl(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!isRecoveryLinkUrl(window.location.href)) return;
+    const url = new URL(window.location.href);
+    ['access_token', 'refresh_token', 'expires_in', 'expires_at', 'token_type', 'type'].forEach(
+      (key) => {
+        url.searchParams.delete(key);
+      },
+    );
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
+  } catch {
+    // Sin historial no hay nada que limpiar
+  }
+}
+
 /** Ya inicializó la nube y el token pendiente no se verificó. Se descarta y se lleva a pedir otro enlace */
 export function lapsePendingRecovery(): void {
   if (pending === null || verified) return;
+  // Ya con el SDK inicializado, la dirección con el token no debe volver a anotarse al recargar
+  stripRecoveryFromUrl();
   pending = null;
   active = false;
   lapsed = true;
@@ -96,13 +124,13 @@ export function subscribeRecoveryLink(listener: () => void): () => void {
 function linkToken(href: string): string | null {
   try {
     const url = new URL(href);
-    const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
-    // Algunos proyectos regresan los parámetros en la consulta
-    for (const params of [hash, url.searchParams]) {
-      const token = params.get('access_token');
-      if (params.get('type') === 'recovery' && token) return token;
-    }
-    return null;
+    // Misma precedencia que el SDK. Los parámetros de la consulta pisan a los del fragmento, y type se combina
+    const params = new URLSearchParams(url.hash.replace(/^#/, ''));
+    url.searchParams.forEach((value, key) => {
+      params.set(key, value);
+    });
+    const token = params.get('access_token');
+    return params.get('type') === 'recovery' && token ? token : null;
   } catch {
     return null;
   }

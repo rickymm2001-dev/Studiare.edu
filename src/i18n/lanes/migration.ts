@@ -38,7 +38,7 @@ export const migrationLaneText = {
     sent: (email: string) =>
       `Si ${email} tiene una cuenta, te mandamos un código. Escríbelo abajo y elige tu contraseña.`,
     errors: {
-      rate_limited: 'Pediste muchos códigos seguidos. Espera unos minutos.',
+      rate_limited: 'No pudimos enviar otro código por ahora. Espera un rato e inténtalo de nuevo.',
       failed: 'No pudimos mandar el código. Intenta de nuevo en un momento.',
     },
   },

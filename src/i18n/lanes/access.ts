@@ -39,7 +39,7 @@ export const accessLaneText = {
     errors: {
       invalid:
         'Ese código ya no sirve. Pudo vencer, o ya se usó, por ejemplo si abriste el enlace del mismo correo. Toca Enviar otro código y escribe solo el más reciente.',
-      rate_limited: 'Pediste muchos códigos seguidos. Espera unos minutos.',
+      rate_limited: 'No pudimos enviar otro código por ahora. Espera un rato e inténtalo de nuevo.',
       failed: 'No pudimos confirmar el código. Revisa tu conexión e intenta de nuevo.',
     },
   },
@@ -141,7 +141,7 @@ export const accessLaneText = {
     saving: 'Guardando',
     done: 'Tu contraseña cambió. Ya puedes seguir.',
     errors: {
-      rate_limited: 'Pediste muchos códigos seguidos. Espera unos minutos.',
+      rate_limited: 'No pudimos enviar otro código por ahora. Espera un rato e inténtalo de nuevo.',
       weak_password: 'La contraseña es muy fácil de adivinar. Prueba con otra.',
       same_password: 'Elige una contraseña distinta de la anterior.',
       needs_recent_login: 'Vuelve a pedir el código para cambiar la contraseña.',
