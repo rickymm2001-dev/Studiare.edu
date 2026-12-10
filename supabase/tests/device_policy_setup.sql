@@ -20,7 +20,7 @@ begin
      or (seeded ->> 'blockSwitching')::boolean is not false then
     raise exception 'FALLA. La regla por defecto debía ser sin tope, código obligatorio y sin bloqueo de cambios, y es %', seeded;
   end if;
-  select * into pol from public.device_policy();
+  select * into pol from public.device_rules();
   if pol.require_code is not true or pol.block_switching is not false or pol.many_devices_after <> 4 then
     raise exception 'FALLA. device_policy() no lee la regla por defecto';
   end if;
@@ -34,7 +34,7 @@ do $$
 declare
   pol record;
 begin
-  select * into pol from public.device_policy();
+  select * into pol from public.device_rules();
   if pol.block_switching is not true or pol.require_code is not false then
     raise exception 'FALLA. La regla de dispositivos no quedó floja para las pruebas anteriores a A1';
   end if;

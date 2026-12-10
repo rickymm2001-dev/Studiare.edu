@@ -12,6 +12,7 @@ import {
   endPasswordRecovery,
   hasRecoveryLink,
   isPasswordRecoveryActive,
+  noteRecoveryLinkInUrl,
 } from '@/data/cloud/recovery';
 import { DataProvider } from '@/data/DataProvider';
 import { makeFakeCloud } from '@/data/testing/fakeCloud';
@@ -78,12 +79,9 @@ describe('CloudBridge durante la recuperación de la contraseña', () => {
 });
 
 describe('CloudBridge con el enlace de recuperación del correo', () => {
-  it('el evento PASSWORD_RECOVERY marca la llegada, no reclama el equipo ni cierra la sesión', async () => {
-    // Sin sesión al arrancar. El enlace la abre después y avisa con PASSWORD_RECOVERY
+  it('el evento PASSWORD_RECOVERY solo dispara la revisión, no marca la llegada ni lleva a otra pantalla', async () => {
+    // Lo emiten también la página de los migrados y otras pestañas con sesión normal
     const fake = makeFakeCloud({ session: null });
-    fake.acceptances = [PRIVACY_NOTICE_VERSION];
-    // Aunque la cuenta rechazara este equipo, la sesión del enlace solo sirve para elegir la contraseña
-    fake.rpcReplies.claim_device = { error: { code: 'DV003', message: 'falta el código' } };
     holder.cloud = fake.cloud;
     render(
       <DataProvider kind="real">
@@ -93,14 +91,42 @@ describe('CloudBridge con el enlace de recuperación del correo', () => {
     await waitFor(() => {
       expect(useAccess.getState().recheck).not.toBeNull();
     });
-    expect(hasRecoveryLink()).toBe(false);
-    fake.session = { id: '6f1c0f1e-6b4a-4d2a-9d55-6f2f3f6a1b10', email: 'rick@example.com' };
     fake.emit('PASSWORD_RECOVERY');
-    expect(hasRecoveryLink()).toBe(true);
-    expect(isPasswordRecoveryActive()).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(hasRecoveryLink()).toBe(false);
+    expect(isPasswordRecoveryActive()).toBe(false);
+  });
+
+  it('con la dirección del enlace anotada no reclama el equipo ni cierra la sesión', async () => {
+    noteRecoveryLinkInUrl('https://studiare.com.mx/#access_token=abc&type=recovery');
+    const fake = makeFakeCloud();
+    fake.acceptances = [PRIVACY_NOTICE_VERSION];
+    fake.rpcReplies.claim_device = { error: { code: 'DV003', message: 'falta el código' } };
+    holder.cloud = fake.cloud;
+    render(
+      <DataProvider kind="real">
+        <CloudBridge />
+      </DataProvider>,
+    );
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(fake.rpcCalls).not.toContain('claim_device');
     expect(fake.signOuts).toHaveLength(0);
-    expect(useCloud.getState().state.status).not.toBe('linked');
+    expect(useCloud.getState().state).not.toHaveProperty('reason');
+  });
+
+  it('cerrar la sesión del enlace termina la recuperación', async () => {
+    noteRecoveryLinkInUrl('https://studiare.com.mx/#access_token=abc&type=recovery');
+    const fake = makeFakeCloud({ session: null });
+    holder.cloud = fake.cloud;
+    render(
+      <DataProvider kind="real">
+        <CloudBridge />
+      </DataProvider>,
+    );
+    await waitFor(() => {
+      expect(useAccess.getState().recheck).not.toBeNull();
+    });
+    fake.emit('SIGNED_OUT');
+    expect(hasRecoveryLink()).toBe(false);
   });
 });

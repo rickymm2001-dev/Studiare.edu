@@ -130,6 +130,8 @@ export const accessLaneText = {
     sent: (email: string) =>
       `Si ${email} tiene una cuenta, te mandamos un código. Escríbelo abajo y elige tu contraseña nueva.`,
     newPassword: 'Contraseña nueva',
+    checking: 'Comprobando tu enlace',
+    cancel: 'Cancelar',
     // Llegó por el enlace del correo. El código de ese mismo correo ya no sirve, y no hace falta
     fromLink:
       'Abriste el enlace de tu correo. Elige tu contraseña nueva y listo, no necesitas el código.',
@@ -143,6 +145,8 @@ export const accessLaneText = {
       weak_password: 'La contraseña es muy fácil de adivinar. Prueba con otra.',
       same_password: 'Elige una contraseña distinta de la anterior.',
       needs_recent_login: 'Vuelve a pedir el código para cambiar la contraseña.',
+      needs_mfa:
+        'Tu cuenta usa verificación en dos pasos. Entra con tu código y cambia la contraseña desde Configuración.',
       failed: 'No pudimos guardar la contraseña. Intenta de nuevo.',
     },
     back: 'Volver a entrar',
@@ -162,6 +166,8 @@ export const accessLaneText = {
       weak_password: 'La contraseña es muy fácil de adivinar. Prueba con otra.',
       same_password: 'Elige una contraseña distinta de la actual.',
       needs_recent_login: 'Vuelve a entrar para cambiar la contraseña.',
+      needs_mfa:
+        'Tu cuenta usa verificación en dos pasos. Entra con tu código y cambia la contraseña desde Configuración.',
       failed: 'No pudimos cambiar la contraseña. Intenta de nuevo.',
     },
   },
@@ -179,6 +185,11 @@ export const accessLaneText = {
     lastSeen: (date: string) => `Última vez ${date}`,
     unknownLabel: 'Navegador',
     currentHint: 'Es el que estás usando ahora.',
+    remove: 'Quitar de la lista',
+    removing: 'Quitando',
+    removeHint: 'Si ese equipo vuelve a entrar, le pediremos un código que llega a tu correo.',
+    removed: 'Listo, ese equipo ya no está en la lista.',
+    removeFailed: 'No pudimos quitarlo. Intenta de nuevo.',
     notYours: 'Si no reconoces alguno, cambia tu contraseña.',
     changePassword: 'Cambiar contraseña',
   },

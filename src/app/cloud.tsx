@@ -40,7 +40,11 @@ import { markTourPending } from '@/features/tour/steps';
 import { NO_SIGNUP_PENDING, useAccess } from './accessState';
 import { useConfigUpdate } from './configUpdate';
 import { signedOutState, useCloud, type CloudState } from './cloudState';
-import { isPasswordRecoveryActive, markRecoveryLink } from '@/data/cloud/recovery';
+import {
+  endPasswordRecovery,
+  hasRecoveryLink,
+  isPasswordRecoveryActive,
+} from '@/data/cloud/recovery';
 import { isSignInCheckActive } from '@/data/cloud/signInHold';
 import { startDeviceGuard, type DeviceGuard } from './deviceGuard';
 import { settlePlanCheck } from './planCheck';
@@ -220,7 +224,7 @@ export function CloudBridge() {
             return;
           }
           // La sesión de recuperar la contraseña solo sirve para elegirla (A1). No une la cuenta ni reclama el
-          // dispositivo hasta que termine, o un tercer equipo saldría con DV002 antes de guardarla
+          // dispositivo hasta que termine, o un equipo nuevo saldría con DV003 antes de guardarla
           if (isPasswordRecoveryActive()) {
             // Al abrir el enlace del correo en frío el estado sigue en comprobando. Se deja como sin sesión
             // para que la app no espere mientras se elige la contraseña
@@ -387,9 +391,10 @@ export function CloudBridge() {
       const onOnline = recheck;
       window.addEventListener('online', onOnline);
       const { data } = cloud.auth.onAuthStateChange((event) => {
-        // El enlace de recuperación del correo. Esa sesión solo sirve para elegir la contraseña nueva, así que
-        // se marca antes de cualquier revisión y la app lleva a esa pantalla (RecoveryRedirect)
-        if (event === 'PASSWORD_RECOVERY') markRecoveryLink();
+        // PASSWORD_RECOVERY no marca nada. También lo emiten la página de los migrados y otras pestañas. La marca
+        // del enlace sale de la dirección (recovery.ts). Aquí solo dispara la revisión. Si la sesión del enlace
+        // se cierra, la recuperación del enlace termina
+        if (event === 'SIGNED_OUT' && hasRecoveryLink()) endPasswordRecovery();
         // Supabase pide no esperar llamadas dentro del aviso, así que se agenda aparte
         if (
           event === 'SIGNED_IN' ||

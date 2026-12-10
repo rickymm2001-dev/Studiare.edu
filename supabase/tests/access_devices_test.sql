@@ -225,6 +225,8 @@ select pg_temp.expect(
   not has_function_privilege('authenticated', 'public.device_gate(uuid, text)', 'execute')
   and not has_function_privilege('authenticated', 'public.raise_admin_alert(text, uuid, jsonb, int)', 'execute')
   and not has_function_privilege('authenticated', 'public.device_policy()', 'execute')
+  and not has_function_privilege('authenticated', 'public.device_rules()', 'execute')
+  and not has_function_privilege('anon', 'public.device_rules()', 'execute')
   and not has_function_privilege('authenticated', 'public.session_is_code_verified()', 'execute')
   and not has_function_privilege('anon', 'public.claim_device(text, text)', 'execute')
   and has_function_privilege('authenticated', 'public.release_my_device(bigint)', 'execute')

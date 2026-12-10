@@ -20,6 +20,8 @@ export const migrationLaneText = {
       weak_password: 'La contraseña es muy fácil de adivinar. Prueba con otra.',
       same_password: 'Elige una contraseña distinta de la anterior.',
       needs_recent_login: 'Pide otro enlace para crear tu contraseña.',
+      needs_mfa:
+        'Tu cuenta usa verificación en dos pasos. Entra con tu código y cambia la contraseña desde Configuración.',
       failed: 'No pudimos guardar la contraseña. Revisa tu conexión e intenta de nuevo.',
       no_cloud: 'La nube no está conectada en esta versión.',
     },

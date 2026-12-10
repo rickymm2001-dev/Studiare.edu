@@ -8,7 +8,14 @@ import { useAccess } from '@/app/accessState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
 import { loadCloud } from '@/data/cloud/client';
-import { beginPasswordRecovery, endPasswordRecovery, hasRecoveryLink } from '@/data/cloud/recovery';
+import { signOutCloud } from '@/data/cloud/account';
+import {
+  beginPasswordRecovery,
+  endPasswordRecovery,
+  hasRecoveryLink,
+  hasRecoveryLinkFailure,
+  isRecentRecoverySession,
+} from '@/data/cloud/recovery';
 import {
   PASSWORD_MIN,
   passwordProblem,
@@ -24,19 +31,24 @@ import { CodeStep } from './CodeStep';
 
 const text = accessLaneText;
 
-type Step = 'email' | 'code' | 'password';
+type Step = 'email' | 'code' | 'password' | 'checking';
 
 export function ForgotPasswordScreen() {
   const navigate = useNavigate();
   const location = useLocation();
   // Llegó por el enlace del correo. La sesión ya está abierta y solo falta elegir la contraseña
   const [fromLink] = useState(() => hasRecoveryLink());
-  const [step, setStep] = useState<Step>(fromLink ? 'password' : 'email');
+  // El enlace vencido regresa sin sesión y se explica al pedir otro
+  const [linkFailed] = useState(() => hasRecoveryLinkFailure());
+  // El formulario de contraseña no se abre hasta comprobar que la sesión nació de una recuperación reciente
+  const [step, setStep] = useState<Step>(fromLink ? 'checking' : 'email');
   const [email, setEmail] = useState(() => emailFromState(location.state));
   const [password, setPassword] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(() =>
+    linkFailed ? text.forgot.linkExpired : null,
+  );
 
   // Desde que se pide el código hasta que se guarda la contraseña, el puente de la nube no reclama el
   // dispositivo con la sesión de recuperación. Al salir de la pantalla se quita y se revisa de nuevo
@@ -50,24 +62,33 @@ export function ForgotPasswordScreen() {
     };
   }, [recovering]);
 
-  // Con el enlace se comprueba que la sesión exista. Si el enlace no abrió nada, se vuelve a pedir el correo
+  // Un enlace que regresó con error ya se explicó. Se quita la marca para que nada más lo traiga aquí
+  useEffect(() => {
+    if (linkFailed) endPasswordRecovery();
+  }, [linkFailed]);
+
+  // Con el enlace se comprueba que la sesión nació de una recuperación reciente. La dirección sola no basta, porque
+  // cualquiera puede escribirla sobre una sesión normal. Sin esa prueba se vuelve a pedir el correo
   useEffect(() => {
     if (!fromLink) return;
     let stopped = false;
+    const reject = () => {
+      if (stopped) return;
+      endPasswordRecovery();
+      setStep('email');
+      setMessage(text.forgot.linkExpired);
+    };
     void loadCloud()
       .then(async (cloud) => {
-        if (!cloud) return;
+        if (!cloud) return reject();
         const { data } = await cloud.auth.getSession();
         if (stopped) return;
-        if (!data.session) {
-          setStep('email');
-          setMessage(text.forgot.linkExpired);
-        } else {
-          const known = data.session.user.email;
-          if (known) setEmail((current) => current || known);
-        }
+        if (!data.session || !isRecentRecoverySession(data.session.access_token)) return reject();
+        const known = data.session.user.email;
+        if (known) setEmail((current) => current || known);
+        setStep('password');
       })
-      .catch(() => undefined);
+      .catch(reject);
     return () => {
       stopped = true;
     };
@@ -106,6 +127,12 @@ export function ForgotPasswordScreen() {
     }
   };
 
+  const cancel = async () => {
+    endPasswordRecovery();
+    await signOutCloud(await loadCloud());
+    void navigate(text.paths.signIn);
+  };
+
   const save = async (event: SyntheticEvent) => {
     event.preventDefault();
     setSubmitted(true);
@@ -124,6 +151,8 @@ export function ForgotPasswordScreen() {
         return;
       }
       setPassword('');
+      // Se termina antes de salir, para que RecoveryRedirect no regrese aquí con la marca anterior
+      endPasswordRecovery();
       void navigate(screenPath('home'));
     } finally {
       setBusy(false);
@@ -186,6 +215,11 @@ export function ForgotPasswordScreen() {
           />
         </Card>
       ) : null}
+      {step === 'checking' ? (
+        <p role="status" className="text-fg-muted">
+          {text.forgot.checking}
+        </p>
+      ) : null}
       {step === 'password' ? (
         <Card aria-labelledby="recuperar-nueva">
           <CardHeader>
@@ -214,9 +248,21 @@ export function ForgotPasswordScreen() {
             <p role="status" className="min-h-5 text-sm text-danger">
               {message}
             </p>
-            <Button type="submit" disabled={busy} className="self-start">
-              {busy ? text.forgot.saving : text.forgot.submit}
-            </Button>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="submit" disabled={busy}>
+                {busy ? text.forgot.saving : text.forgot.submit}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  void cancel();
+                }}
+              >
+                {text.forgot.cancel}
+              </Button>
+            </div>
           </form>
         </Card>
       ) : null}

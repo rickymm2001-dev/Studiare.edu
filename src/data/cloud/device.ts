@@ -35,8 +35,8 @@ export type DeviceVerdict = z.infer<typeof DeviceVerdictSchema>;
 /**
  * failed, no se pudo reclamar (red, migración sin aplicar, error del servidor). limit, el servidor
  * rechazó el cambio porque pasó del tope. retryAt es la hora en que podrá volver a intentarlo, en
- * milisegundos, o null si el servidor no la dio de forma que se entienda. full, la cuenta ya tiene el
- * máximo de dispositivos registrados (A1). verify, es un dispositivo nuevo y falta el código del correo (A1)
+ * milisegundos, o null si el servidor no la dio de forma que se entienda. full, rama de respaldo (ya no hay
+ * tope de dispositivos desde 20261231000001). verify, es un dispositivo nuevo y falta el código del correo (A1)
  */
 export type ClaimResult =
   | { ok: true }
@@ -179,8 +179,8 @@ function errorCodeOf(error: unknown): unknown {
 /**
  * Pide al servidor que deje asentado el reclamo rechazado. claim_device no puede hacerlo, porque su
  * error deshace sus propias escrituras. Es de mejor esfuerzo. Si falla, el alumno ve su aviso igual.
- * También la usa la pantalla de entrar, que al saber por device_status que la cuenta ya tiene sus dos equipos
- * cierra la sesión sin llegar a reclamar, y sin esta llamada el administrador no se enteraría del tercer equipo
+ * También la usa la pantalla de entrar, que puede cerrar la sesión sin llegar a reclamar, y sin esta llamada el
+ * administrador no se enteraría del reclamo rechazado
  */
 export async function reportRejectedClaim(
   cloud: SupabaseClient,
@@ -220,7 +220,7 @@ export async function claimDevice(
     const code = errorCodeOf(error);
     if (code === DEVICE_VERIFY_ERROR_CODE) return { ok: false, reason: 'verify' };
     if (code === DEVICE_FULL_ERROR_CODE) {
-      // Un tercer dispositivo. El rechazo deshace lo que escribió claim_device, así que el aviso al
+      // Rama de respaldo, el servidor ya no rechaza por tope. El rechazo deshace lo que escribió claim_device, así que el aviso al
       // administrador lo deja log_rejected_claim
       await reportRejectedClaim(cloud, deviceId, shortLabel);
       return { ok: false, reason: 'full' };

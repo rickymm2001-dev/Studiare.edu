@@ -16,8 +16,9 @@
 --     la señal de una cuenta compartida. Para volver a bloquear, device_policy.blockSwitching en true
 --   - device_cap_reached ya no aplica. Su lugar lo toma device_many_devices, el aviso de una cuenta que registra
 --     muchos equipos distintos en la ventana (manyDevicesAfter, 4 en windowHours)
---   - device_policy deja de tener maxDevices. Suma blockSwitching (false) y manyDevicesAfter (4). El valor
---     maxDevices que pudiera quedar guardado se quita de la fila y ya nada lo lee
+--   - La política (platform_settings, clave device_policy) deja de tener maxDevices y suma blockSwitching (false) y
+--     manyDevicesAfter (4). Una función nueva, device_rules(), la lee. device_policy() queda como estaba, sin uso. El
+--     valor maxDevices que pudiera quedar guardado se quita de la fila y ya nada lo lee
 --
 -- Qué NO cambia
 --   - El código del correo en un equipo nuevo (DV003, requireCode). Sigue gobernado por device_policy.requireCode
@@ -40,10 +41,11 @@ insert into public.platform_settings (key, value)
     '{"requireCode":true,"blockSwitching":false,"releaseAlertAfter":3,"windowHours":24,"sessionChurnAfter":10,"manyDevicesAfter":4}')
   on conflict (key) do nothing;
 
--- Cambian las columnas de salida (sin max_devices, con block_switching y many_devices_after), y para eso hay que
--- soltar la función. Las demás la llaman por nombre desde plpgsql, sin dependencia que lo impida
-drop function if exists public.device_policy();
-create function public.device_policy(
+-- device_policy() de 20261201000001 NO se toca. Cambiar sus columnas de salida pide soltarla, y esa migración se vuelve
+-- a correr (idempotencia) y la recrearía con la forma vieja. Queda sin uso aquí, salvo release_my_device, que solo
+-- lee window_hours y release_alert_after. La política nueva la lee device_rules(), sin max_devices y con
+-- block_switching y many_devices_after
+create or replace function public.device_rules(
   out require_code boolean, out block_switching boolean, out release_alert_after int, out window_hours int,
   out session_churn_after int, out many_devices_after int
 ) language plpgsql stable security definer set search_path = public, pg_temp as $$
@@ -94,7 +96,7 @@ declare
   policy record;
   total_count int;
 begin
-  select * into policy from public.device_policy();
+  select * into policy from public.device_rules();
   if exists (
     select 1 from public.user_devices
     where user_id = p_user and device_hash = public.device_hash(p_device_id) and removed_at is null
@@ -133,7 +135,7 @@ begin
   -- Dos reclamos a la vez de la misma cuenta esperan su turno, así el conteo del límite no se burla
   perform pg_advisory_xact_lock(hashtextextended('device:' || uid::text, 0));
 
-  select * into pol from public.device_policy();
+  select * into pol from public.device_rules();
   select * into held from public.device_sessions where user_id = uid;
   has_held := found;
   gate := public.device_gate(uid, p_device_id);
@@ -235,7 +237,7 @@ begin
   perform public.assert_device_input(p_device_id, p_label);
   perform pg_advisory_xact_lock(hashtextextended('device:' || uid::text, 0));
 
-  select * into pol from public.device_policy();
+  select * into pol from public.device_rules();
   if not pol.block_switching then return false; end if;
   gate := public.device_gate(uid, p_device_id);
   if gate = 'needs_code' then return false; end if;
@@ -258,8 +260,8 @@ end;
 $$;
 
 -- ===================================================================== Permisos de las funciones
--- Los mismos de 20261201000001. device_policy se volvió a crear y perdió los suyos
-revoke all on function public.device_policy() from public, anon, authenticated, service_role;
+-- Los mismos de 20261201000001. device_rules es nueva y no la ejecuta nadie por la API
+revoke all on function public.device_rules() from public, anon, authenticated, service_role;
 revoke all on function public.device_gate(uuid, text) from public, anon, authenticated, service_role;
 revoke all on function public.claim_device(text, text) from public, anon, service_role;
 grant execute on function public.claim_device(text, text) to authenticated;

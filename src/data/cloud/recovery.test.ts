@@ -3,7 +3,10 @@ import {
   endPasswordRecovery,
   hasRecoveryLink,
   isPasswordRecoveryActive,
+  isFailedLinkUrl,
+  isRecentRecoverySession,
   isRecoveryLinkUrl,
+  hasRecoveryArrival,
   markRecoveryLink,
   noteRecoveryLinkInUrl,
   subscribeRecoveryLink,
@@ -48,6 +51,48 @@ describe('marca de llegada por enlace', () => {
   });
   it('una dirección normal no marca nada', () => {
     noteRecoveryLinkInUrl('https://studiare.com.mx/');
+    expect(hasRecoveryLink()).toBe(false);
+    expect(isPasswordRecoveryActive()).toBe(false);
+  });
+});
+
+function token(amr: unknown): string {
+  const encode = (value: unknown) =>
+    btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  return [encode({ alg: 'HS256' }), encode({ sub: 'u', amr }), 'firma'].join('.');
+}
+
+describe('isRecentRecoverySession', () => {
+  const now = 1_800_000_000_000;
+  const seconds = now / 1000;
+  it('acepta una sesión nacida hace poco de un enlace o código del correo', () => {
+    expect(
+      isRecentRecoverySession(token([{ method: 'recovery', timestamp: seconds - 60 }]), now),
+    ).toBe(true);
+    expect(isRecentRecoverySession(token([{ method: 'otp', timestamp: seconds - 60 }]), now)).toBe(
+      true,
+    );
+  });
+  it('rechaza una sesión normal, una vieja o un token que no se entiende', () => {
+    expect(
+      isRecentRecoverySession(token([{ method: 'password', timestamp: seconds - 60 }]), now),
+    ).toBe(false);
+    expect(
+      isRecentRecoverySession(token([{ method: 'recovery', timestamp: seconds - 7200 }]), now),
+    ).toBe(false);
+    expect(isRecentRecoverySession(token([{ method: 'recovery' }]), now)).toBe(false);
+    expect(isRecentRecoverySession(token(undefined), now)).toBe(false);
+    expect(isRecentRecoverySession('basura', now)).toBe(false);
+    expect(isRecentRecoverySession(null, now)).toBe(false);
+  });
+});
+
+describe('enlace vencido', () => {
+  it('se reconoce por el error de la dirección y lleva a recuperar sin frenar al puente', () => {
+    const href = 'https://studiare.com.mx/#error=access_denied&error_code=otp_expired';
+    expect(isFailedLinkUrl(href)).toBe(true);
+    noteRecoveryLinkInUrl(href);
+    expect(hasRecoveryArrival()).toBe(true);
     expect(hasRecoveryLink()).toBe(false);
     expect(isPasswordRecoveryActive()).toBe(false);
   });

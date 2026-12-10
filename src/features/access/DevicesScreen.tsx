@@ -1,13 +1,13 @@
-// Configuración, Dispositivos. Es el historial de dónde se ha abierto la cuenta. Ya no se registran ni se dan de
-// baja equipos, porque la cuenta solo puede estar abierta en uno a la vez y el último en entrar gana. Sirve para
-// reconocer los equipos propios.
+// Configuración, Dispositivos. Es el historial de dónde se ha abierto la cuenta. Ya no hay tope ni que registrar
+// equipos, porque la cuenta solo puede estar abierta en uno a la vez y el último en entrar gana. Sirve para
+// reconocer los equipos propios y quitar de la lista uno que ya no uses (volverá a pedir código).
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useCloud } from '@/app/cloudState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { loadCloud } from '@/data/cloud/client';
 import { getDeviceId } from '@/data/cloud/device';
-import { listMyDevices, type RegisteredDevice } from '@/data/cloud/devices';
+import { listMyDevices, releaseMyDevice, type RegisteredDevice } from '@/data/cloud/devices';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
@@ -29,6 +29,10 @@ export function DevicesScreen() {
   const cloud = useCloud((store) => store.state);
   const linked = cloud.status === 'linked';
   const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const [busy, setBusy] = useState<number | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  // Cada baja suma uno para volver a leer la lista
+  const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
     if (!linked) return;
@@ -39,7 +43,20 @@ export function DevicesScreen() {
     return () => {
       stopped = true;
     };
-  }, [linked]);
+  }, [linked, reloads]);
+
+  const remove = async (id: number) => {
+    setBusy(id);
+    setMessage(null);
+    try {
+      const client = await loadCloud();
+      const result = client ? await releaseMyDevice(client, id) : { ok: false as const };
+      setMessage(result.ok ? text.removed : text.removeFailed);
+      if (result.ok) setReloads((count) => count + 1);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   return (
     <>
@@ -86,11 +103,27 @@ export function DevicesScreen() {
                     </p>
                     {device.isCurrent ? (
                       <p className="text-sm text-fg-muted">{text.currentHint}</p>
-                    ) : null}
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="mt-2"
+                        disabled={busy !== null}
+                        onClick={() => {
+                          void remove(device.id);
+                        }}
+                      >
+                        {busy === device.id ? text.removing : text.remove}
+                      </Button>
+                    )}
                   </li>
                 ))}
             </ul>
           ) : null}
+          <p className="text-sm text-fg-muted">{text.removeHint}</p>
+          <p role="status" className="min-h-5 text-sm text-fg-muted">
+            {message}
+          </p>
           <p className="text-sm text-fg-muted">{text.notYours}</p>
           <Button asChild variant="link" className="self-start">
             <Link to={accessLaneText.paths.changePassword}>{text.changePassword}</Link>
