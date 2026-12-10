@@ -1,5 +1,5 @@
 {
-  "description": "A2, pregrado. Las doce migraciones de pregrado en el orden de su fecha (20261201000001 a 20261222000001) y las Edge Functions de pregrado, las seis nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, create-course-checkout y course-refund) y las doce que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
+  "description": "A2, pregrado. Las catorce migraciones de pregrado en el orden de su fecha (20261201000001 a 20261224000001) y las Edge Functions de pregrado, las siete nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload, create-course-checkout y course-refund) y las doce que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
   "migrations": [
     {
       "file": "supabase/migrations/20261201000001_access_devices.sql",
@@ -81,6 +81,14 @@
         "el_servidor_encola": true,
         "la_api_encola": false
       }
+    },
+    {
+      "file": "supabase/migrations/20261223000001_commissions.sql",
+      "note": "E2. El libro de comisiones, que solo se agrega (commission_ledger), los pagos sin comisión (commission_skips) y los cortes (commission_cuts y commission_cut_lines). Vuelve a definir order_paid_effects y on_course_order_reversed, de course_checkout y course_refunds, para generar y revertir la comisión, y suma sus tipos a la bitácora del panel sin reemplazar la lista. Necesita promoters y user_attribution de attribution y admin_course_actions de course_admin"
+    },
+    {
+      "file": "supabase/migrations/20261224000001_instructor_panel.sql",
+      "note": "D1. Las funciones instr_* del panel de instructor con su candado instr_gate, la tabla instructors, la cola lesson_file_cleanup y el tipo instructor_panel_write en la bitácora del panel, sumado sin reemplazar la lista. Necesita el catálogo, los cuestionarios y admin_course_actions"
     }
   ],
   "functions": [
@@ -103,6 +111,11 @@
       "slug": "lesson-file",
       "verifyJwt": true,
       "note": "C2. Firma por 60 segundos la descarga de un PDF o una imagen del bucket lesson-files. No usa secretos propios"
+    },
+    {
+      "slug": "lesson-file-upload",
+      "verifyJwt": true,
+      "note": "D1. Sube y borra los PDF e imágenes de una clase, solo quien administra la materia, con MFA y dispositivo activo. Vacía la cola lesson_file_cleanup"
     },
     {
       "slug": "create-course-checkout",
