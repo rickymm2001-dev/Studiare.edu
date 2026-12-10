@@ -77,13 +77,16 @@ begin
     end if;
     v_title := public.course_email_title(new.order_id);
     if v_title = '' then
+      raise warning 'No se encoló el correo de la compra de la orden % porque no tiene título', new.order_id;
       return null;
     end if;
-    perform public.enqueue_email(
+    if not public.enqueue_email(
       new.user_id, null, 'course_purchase', 'course_purchase:' || new.order_id::text,
       jsonb_build_object(
         'orderId', new.order_id, 'title', v_title, 'amountMxn', v_order.charged_mxn, 'accessEnd', new.ends_at)
-    );
+    ) then
+      raise warning 'No se encoló el correo de la compra de la orden % (ya existía o la cuenta no existe)', new.order_id;
+    end if;
   exception when others then
     raise warning 'No se encoló el correo de la compra de la orden %', new.order_id;
   end;
@@ -120,14 +123,19 @@ begin
     end if;
     v_title := public.course_email_title(p_order);
     if v_title = '' then
+      raise warning 'No se encoló el correo de pago pendiente de la orden % porque no tiene título', p_order;
       return false;
     end if;
-    return public.enqueue_email(
+    if public.enqueue_email(
       v_order.user_id, null, 'course_payment_pending', 'course_payment_pending:' || p_order::text,
       jsonb_build_object(
         'orderId', p_order, 'title', v_title, 'amountMxn', v_order.charged_mxn, 'method', v_order.method,
         'expiresAt', v_order.expires_at)
-    );
+    ) then
+      return true;
+    end if;
+    raise warning 'No se encoló el correo de pago pendiente de la orden % (ya existía o la cuenta no existe)', p_order;
+    return false;
   exception when others then
     raise warning 'No se encoló el correo de pago pendiente de la orden %', p_order;
     return false;

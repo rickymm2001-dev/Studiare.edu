@@ -23,7 +23,17 @@
 //   - La salida estándar solo trae conteos. Los correos de los alumnos viven únicamente en el archivo de avance, que
 //     está fuera del repo, y solo los de quienes rebotaron o fallaron, para poder atenderlos
 //   - El correo sale con renderEmail('migration_welcome') de las funciones, con la misma plantilla que se prueba
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  unlinkSync,
+  writeSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -98,6 +108,14 @@ export interface MigrationSummary {
 /** La ruta de la página de crear contraseña. La vigila una prueba contra src/i18n/lanes/migration.ts */
 export const CREATE_PASSWORD_PATH = '/bienvenida/crear-contrasena';
 
+/**
+ * La clave de repetición de Resend. Lleva una huella del token: un reintento genera un token nuevo que invalida el
+ * anterior, y el correo con el único enlace vigente tiene que salir. Si el mismo token se repite, la clave también
+ */
+export function idempotencyKeyOf(userId: string, token: string): string {
+  return `migration_welcome:${userId}:${createHash('sha256').update(token).digest('hex').slice(0, 12)}`;
+}
+
 /** El enlace del correo, con el token en la consulta. La página lo canjea al guardar la contraseña */
 export function welcomeLink(appUrl: string, tokenHash: string): string {
   const target = new URL(appUrl);
@@ -114,6 +132,10 @@ function doneUsers(entries: readonly LedgerEntry[]): Set<string> {
   }
   return done;
 }
+
+/** Paso obligatorio antes del envío masivo. El enlace vence con la caducidad de OTP del correo de Supabase */
+export const OTP_REMINDER =
+  'Antes de mandar, sube la caducidad de OTP del correo en Supabase (Authentication, Emails) a 24 horas y manda en horario de lectura';
 
 export async function runMigrationEmails(
   deps: MigrationDeps,
@@ -137,6 +159,7 @@ export async function runMigrationEmails(
     deps.log(
       `En seco. Cuentas sin contraseña ${summary.pending}, ya atendidas ${summary.alreadyDone}, saldrían ${summary.toSend}`,
     );
+    deps.log(OTP_REMINDER);
     return summary;
   }
   if (deps.sender === null || deps.appUrl === null) {
@@ -185,7 +208,7 @@ export async function runMigrationEmails(
       await deps.sender.send({
         ...rendered,
         to: account.email,
-        idempotencyKey: `migration_welcome:${account.userId}`,
+        idempotencyKey: idempotencyKeyOf(account.userId, token),
       });
       record('sent');
       summary.sent += 1;
@@ -198,9 +221,10 @@ export async function runMigrationEmails(
         summary.stoppedBy = error.failure;
         break;
       } else if (error.code === 'invalid_idempotent_request') {
-        // Resend ya tiene un correo con esta clave: el primer intento sí salió y solo se perdió el avance
-        record('sent', 'idempotent');
-        summary.sent += 1;
+        // Con la huella del token en la clave no debería pasar. Si pasa no se da por mandado: el enlace de ese
+        // correo ya no sirve, así que se reintenta con uno nuevo
+        record('failed', 'idempotent_conflict');
+        summary.failed += 1;
       } else if (error.failure === 'rejected') {
         record('rejected', error.code ?? `http_${String(error.status)}`);
         summary.rejected += 1;
@@ -226,6 +250,31 @@ export function assertOutsideRepo(dir: string, repoRoot: string): void {
   const inside =
     path === '' || (!path.startsWith('..') && !path.startsWith(sep) && !/^[a-z]:/i.test(path));
   if (inside) throw new Error('La carpeta del avance debe estar fuera del repo');
+}
+
+export const LOCK_FILE = 'migration-email.lock';
+
+/** Candado de una sola corrida. Dos a la vez generarían tokens que se invalidan entre sí. Devuelve cómo soltarlo */
+export function acquireLock(dir: string): () => void {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, LOCK_FILE);
+  let handle: number;
+  try {
+    handle = openSync(file, 'wx');
+  } catch {
+    throw new Error(
+      `Ya hay otra corrida del correo de migración. Si no es así, borra ${LOCK_FILE} de la carpeta del avance`,
+    );
+  }
+  writeSync(handle, String(process.pid));
+  closeSync(handle);
+  return () => {
+    try {
+      unlinkSync(file);
+    } catch {
+      // Ya no estaba
+    }
+  };
 }
 
 export const LEDGER_FILE = 'migration-email-ledger.ndjson';
@@ -342,34 +391,40 @@ async function main(): Promise<void> {
       })
     : null;
 
-  const summary = await runMigrationEmails(
-    {
-      async listPending() {
-        const reply = await admin.rpc('migration_accounts_without_password');
-        if (reply.error) throw new Error('No se pudo leer la lista de cuentas migradas');
-        return (reply.data as { user_id: string; email: string }[]).map((row) => ({
-          userId: row.user_id,
-          email: row.email,
-        }));
+  const release = args.send ? acquireLock(stateDir) : () => undefined;
+  let summary: MigrationSummary;
+  try {
+    summary = await runMigrationEmails(
+      {
+        async listPending() {
+          const reply = await admin.rpc('migration_accounts_without_password');
+          if (reply.error) throw new Error('No se pudo leer la lista de cuentas migradas');
+          return (reply.data as { user_id: string; email: string }[]).map((row) => ({
+            userId: row.user_id,
+            email: row.email,
+          }));
+        },
+        async createToken(email) {
+          const reply = await admin.auth.admin.generateLink({ type: 'recovery', email });
+          const data = reply.data as { properties?: { hashed_token?: unknown } } | null;
+          const token = data?.properties?.hashed_token;
+          return reply.error || typeof token !== 'string' || token === '' ? null : token;
+        },
+        sender,
+        ledger: fileLedger(stateDir),
+        sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+        now: () => new Date(),
+        appUrl: trimmed(env.APP_URL) ?? null,
+        supportEmail: trimmed(env.SUPPORT_EMAIL) ?? null,
+        log: (line) => {
+          console.log(line);
+        },
       },
-      async createToken(email) {
-        const reply = await admin.auth.admin.generateLink({ type: 'recovery', email });
-        const data = reply.data as { properties?: { hashed_token?: unknown } } | null;
-        const token = data?.properties?.hashed_token;
-        return reply.error || typeof token !== 'string' || token === '' ? null : token;
-      },
-      sender,
-      ledger: fileLedger(stateDir),
-      sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
-      now: () => new Date(),
-      appUrl: trimmed(env.APP_URL) ?? null,
-      supportEmail: trimmed(env.SUPPORT_EMAIL) ?? null,
-      log: (line) => {
-        console.log(line);
-      },
-    },
-    { send: args.send, only: args.only },
-  );
+      { send: args.send, only: args.only },
+    );
+  } finally {
+    release();
+  }
   if (summary.stoppedBy !== null || summary.failed > 0) process.exitCode = 1;
 }
 
