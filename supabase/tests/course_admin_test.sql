@@ -656,7 +656,8 @@ select pg_temp.expect(
    from public.admin_course_actions
    where action = 'price_added' and detail ->> 'product' = current_setting('d2.direct_product')),
   'D8. Agregar un precio directo no dejó un solo renglón');
--- El dueño de la base (el servidor, las migraciones) no tiene quién y no deja renglón
+-- El dueño de la base sin sesión (el servidor, las migraciones) no tiene quién y no deja renglón
+select set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claims', '{}', true);
 update public.products set access_months = 5 where id = current_setting('d2.direct_product')::uuid;
 select pg_temp.expect(
   (select count(*) = 1 from public.admin_course_actions
