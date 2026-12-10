@@ -324,7 +324,9 @@ select pg_temp.expect(
   and (select status from public.course_subscriptions where stripe_subscription_id = 'sub_b3o') = 'active',
   'P5. Un cobro fallido anterior a una factura pagada no debía marcar la suscripción');
 -- invoice.paid también avanza la hora del último aviso, y un estado anterior se ignora
-select pg_temp.paid('sub_b3t', 'in_b3t1', now() + interval '20 days', null, 'evt_b3_t1');
+-- Va con u3, que aquí solo tiene una suscripción sin pagar. Con u1 sería una segunda suscripción y no daría acceso
+select pg_temp.paid('sub_b3t', 'in_b3t1', now() + interval '20 days', null, 'evt_b3_t1', 'u3', 'pro') ->> 'status' as st \gset
+select pg_temp.expect(:'st' = 'granted', 'P5. El primer pago de la suscripción de prueba debía dar acceso');
 select public.course_subscription_paid('sub_b3t', 'in_b3t2', 19900, 'mxn', now() + interval '20 days', now() + interval '50 days', null, null, null, null, 'evt_b3_t2', '{}'::jsonb, 'price_b3pro', now() + interval '1 hour');
 select pg_temp.expect(
   pg_temp.sync('sub_b3t', 'past_due', now() + interval '30 minutes', 'evt_b3_t3') ->> 'status' = 'stale',
@@ -477,7 +479,10 @@ select pg_temp.expect(
   and not exists (select 1 from public.payment_webhook_events where event_id = 'evt_b3_f4'),
   'P9. Una factura ajena debía contestar not_found sin registrar el aviso');
 -- Un contracargo abierto solo avisa. Perdido quita el periodo y encola cancelar
-select pg_temp.paid('sub_b3g', 'in_b3g1', now() + interval '30 days', null, 'evt_b3_g1', 'u3', 'pro');
+-- u3 ya tiene activa sub_b3m3 de arriba. Se termina primero, si no esta sería una segunda suscripción sin acceso
+select pg_temp.sync('sub_b3m3', 'ended', now(), 'evt_b3_m4', false, null, 'u3', 'plus');
+select pg_temp.paid('sub_b3g', 'in_b3g1', now() + interval '30 days', null, 'evt_b3_g1', 'u3', 'pro') ->> 'status' as st \gset
+select pg_temp.expect(:'st' = 'granted', 'P9. El pago de la suscripción del contracargo debía dar acceso');
 select public.course_subscription_reverse_invoice('in_b3g1', 'dispute_opened', 'evt_b3_g2', '{}'::jsonb) ->> 'status' as st \gset
 select pg_temp.expect(
   :'st' = 'noted'
