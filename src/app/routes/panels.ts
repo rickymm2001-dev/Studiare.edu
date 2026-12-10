@@ -13,6 +13,7 @@ export const COURSE_ADMIN_CHILDREN = [
   'productos',
   'instructores',
   'invitaciones',
+  'comisiones',
   'avisos',
 ] as const;
 
@@ -64,6 +65,13 @@ const courseAdminRoutes: RouteObject[] = [
         path: 'invitaciones',
         lazy: async () => ({
           Component: (await import('@/features/admin/AttributionAdminCard')).AttributionAdminCard,
+        }),
+      },
+      // E2. Libro de comisiones y corte mensual
+      {
+        path: 'comisiones',
+        lazy: async () => ({
+          Component: (await import('@/features/admin/CommissionsAdminScreen')).CommissionsAdminScreen,
         }),
       },
       {

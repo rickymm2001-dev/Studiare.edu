@@ -18,6 +18,7 @@ const TABS = [
   { to: paths.courseAdminProducts, label: copy.tabs.products },
   { to: paths.courseAdminInstructors, label: copy.tabs.instructors },
   { to: paths.courseAdminInvites, label: copy.tabs.invites },
+  { to: paths.courseAdminCommissions, label: copy.tabs.commissions },
   { to: paths.courseAdminAlerts, label: copy.tabs.alerts },
 ] as const;
 
