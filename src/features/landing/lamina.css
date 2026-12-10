@@ -19,6 +19,8 @@
   --lm-line: #dfe6ee;
   --lm-shadow: 0 30px 60px -30px rgb(2 31 74 / 0.35), 0 12px 24px -16px rgb(2 31 74 / 0.18);
   --lm-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* La serif de marca, fija en la portada. La app usa la fuente que elige el alumno en Ajustes */
+  --lm-serif: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
   color: var(--lm-text);
 }
 
@@ -29,7 +31,7 @@
 .lm .lm-band__list,
 .lm .lm-steps-up h3,
 .lm .lm-method__num {
-  font-family: var(--font-display);
+  font-family: var(--lm-serif);
   letter-spacing: -0.015em;
 }
 
@@ -166,11 +168,6 @@
   justify-self: center;
 }
 
-.lm-art__layer {
-  animation: lm-settle 620ms var(--lm-ease) both;
-  animation-delay: var(--d, 0ms);
-}
-
 .lm-art__layer--subject {
   padding: 1.5rem;
   border: 1px solid var(--lm-line);
@@ -197,9 +194,6 @@
   border-radius: 1rem;
   background: var(--lm-ink);
   color: #ffffff;
-  animation:
-    lm-settle 620ms var(--lm-ease) both var(--d, 0ms),
-    lm-ring 1100ms ease-out 1200ms 1 both;
 }
 
 .lm-art__name {
@@ -382,7 +376,7 @@
 
 .lm .ld-level h3 {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--lm-serif);
   font-size: 1.5rem;
   font-weight: 600;
   color: var(--lm-ink);
@@ -576,6 +570,21 @@
 
 .lm-final .ld-btn {
   margin-top: 0.75rem;
+}
+
+/* El único movimiento que no pide nadie. Solo en escritorio, donde la ilustración se ve al llegar, y solo con
+   movimiento permitido. Sin él la ilustración se ve quieta desde el principio, nunca transparente */
+@media (prefers-reduced-motion: no-preference) and (width >= 64rem) {
+  .lm-art__layer {
+    animation: lm-settle 620ms var(--lm-ease) both;
+    animation-delay: var(--d, 0ms);
+  }
+
+  .lm-art__layer--lesson {
+    animation:
+      lm-settle 620ms var(--lm-ease) both var(--d, 0ms),
+      lm-ring 1100ms ease-out 1200ms 1 both;
+  }
 }
 
 @keyframes lm-settle {
