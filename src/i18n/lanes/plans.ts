@@ -15,7 +15,8 @@ export const plansLaneText = {
       },
       pro: {
         name: 'Pro',
-        summary: 'Abre todos los cursos y las herramientas de estudio.',
+        summary:
+          'Abre todos los cursos con asesorías del instructor y las herramientas de estudio.',
       },
     },
     billing: {

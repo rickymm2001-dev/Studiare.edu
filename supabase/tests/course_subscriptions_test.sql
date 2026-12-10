@@ -2,7 +2,7 @@
 -- que las demás, con usuarios y catálogo propios (prefijo b3). Los montos y los ids de Stripe son datos de prueba de
 -- esta transacción, no precios reales. Cada sección va en su propia transacción y la deshace
 --   P1  los planes y lo que da cada uno vienen de datos
---   P2  Plus abre herramientas y no un curso. Pro abre todos los cursos y las herramientas
+--   P2  Plus abre herramientas y no un curso. Pro abre todos los cursos y las herramientas (la escalera completa va en plan_scopes_ladder_test.sql)
 --   P3  renovar agrega el periodo nuevo sin duplicar. Un aviso repetido y una factura repetida no hacen nada
 --   P4  terminar quita los accesos con subscription_ended, repetirlo no quita más y no revive
 --   P5  fuera de orden. Un estado viejo, un pago tardío y un cobro fallido
@@ -77,6 +77,11 @@ create or replace function pg_temp.prices() returns void language sql as $$
     select id, 199.00, 'month', 'price_b3' || plan from public.products where kind = 'plan'
 $$;
 
+-- Cuántos alcances da Pro hoy, para no atar los conteos a si Pro incluye o no la IA (por confirmar con Ricardo)
+create or replace function pg_temp.npro() returns bigint language sql as $$
+  select count(*) from public.plan_scopes where plan = 'pro'
+$$;
+
 create or replace function pg_temp.sync(
   ref text, st text, ev_at timestamptz, ev text default null, cancel boolean default false,
   ends timestamptz default null, u text default 'u1', pl text default 'pro'
@@ -107,9 +112,9 @@ select pg_temp.expect(
   'P1. Los tres productos de plan debían existir');
 select pg_temp.expect(
   (select array_agg(scope order by scope) from public.plan_scopes where plan = 'plus') = array['tools']
-  and (select array_agg(scope order by scope) from public.plan_scopes where plan = 'pro') = array['all_courses', 'tools']
-  and (select array_agg(scope order by scope) from public.plan_scopes where plan = 'premium') = array['all_courses', 'tools'],
-  'P1. Plus debía dar herramientas, Pro y Premium todos los cursos y herramientas');
+  and (select array_agg(scope order by scope) from public.plan_scopes where plan = 'pro') @> array['all_courses', 'tools']
+  and (select array_agg(scope order by scope) from public.plan_scopes where plan = 'premium') = array['ai', 'tools'],
+  'P1. Plus debía dar herramientas, Pro todos los cursos y herramientas, y Premium herramientas e IA sin cursos');
 select pg_temp.expect(
   (select value from public.platform_settings where key = 'course_plans') = '{"graceHours": 12}'::jsonb,
   'P1. La holgura debía quedar en 12 horas por omisión');
@@ -132,7 +137,7 @@ select pg_temp.expect(
   'P2. Quien no se suscribió no debía tener nada');
 select pg_temp.expect(
   (select count(*) from public.access_grants where subscription_ref = 'sub_b3plus' and source = 'subscription') = 1
-  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3pro' and source = 'subscription') = 2
+  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3pro' and source = 'subscription') = pg_temp.npro()
   and (select bool_and(source = 'subscription' and order_id is null) from public.access_grants
         where subscription_ref in ('sub_b3plus', 'sub_b3pro')),
   'P2. Plus debía dar un acceso y Pro dos, todos de suscripción y sin orden');
@@ -156,13 +161,13 @@ savepoint sp2;
 select pg_temp.prices();
 select pg_temp.paid('sub_b3r', 'in_b3r1', now() + interval '10 days', now() - interval '20 days', 'evt_b3_r1');
 select pg_temp.expect(
-  (select count(*) from public.access_grants where subscription_ref = 'sub_b3r') = 2,
+  (select count(*) from public.access_grants where subscription_ref = 'sub_b3r') = pg_temp.npro(),
   'P3. El primer periodo debía dar dos accesos de Pro');
 -- La renovación llega cuando empieza el periodo siguiente
 select pg_temp.paid('sub_b3r', 'in_b3r2', now() + interval '40 days', now() + interval '10 days', 'evt_b3_r2') ->> 'status' as st \gset
 select pg_temp.expect(
   :'st' = 'granted'
-  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3r') = 4
+  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3r') = 2 * pg_temp.npro()
   and (select max(ends_at) from public.access_grants where subscription_ref = 'sub_b3r' and scope = 'all_courses')
     > now() + interval '40 days',
   'P3. La renovación debía agregar el periodo siguiente y extender el acceso');
@@ -179,14 +184,14 @@ select pg_temp.paid('sub_b3r', 'in_b3r2', now() + interval '40 days', now() + in
 select pg_temp.paid('sub_b3r', 'in_b3r2', now() + interval '40 days', now() + interval '10 days', 'evt_b3_r2otro') ->> 'status' as st2 \gset
 select pg_temp.expect(
   :'st1' = 'duplicate' and :'st2' = 'duplicate'
-  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3r') = 4
+  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3r') = 2 * pg_temp.npro()
   and (select count(*) from public.course_subscription_invoices where stripe_subscription_id = 'sub_b3r') = 2,
   'P3. Un aviso o una factura repetidos no debían duplicar nada');
 -- Un periodo que ya pasó, con su holgura, no da acceso
 select pg_temp.paid('sub_b3r', 'in_b3r0', now() - interval '3 days', now() - interval '33 days') ->> 'status' as st \gset
 select pg_temp.expect(
   :'st' = 'stale'
-  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3r') = 4,
+  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3r') = 2 * pg_temp.npro(),
   'P3. El pago de un periodo vencido no debía dar acceso');
 -- Lo ya pagado no se puede cambiar ni borrar
 select pg_temp.expect(
@@ -211,7 +216,7 @@ select pg_temp.expect(
 select pg_temp.expect(
   not public.has_access(pg_temp.id('u1'), pg_temp.id('L1')) and not public.has_tools(pg_temp.id('u1'))
   and (select count(*) from public.access_grants where subscription_ref = 'sub_b3e' and revoked_at is not null
-        and revoke_reason = 'subscription_ended') = 2
+        and revoke_reason = 'subscription_ended') = pg_temp.npro()
   and (select status from public.course_subscriptions where stripe_subscription_id = 'sub_b3e') = 'ended'
   and (select ended_at from public.course_subscriptions where stripe_subscription_id = 'sub_b3e') is not null,
   'P4. Terminar debía quitar los dos accesos con subscription_ended');
@@ -225,7 +230,7 @@ select pg_temp.paid('sub_b3e', 'in_b3e2', now() + interval '50 days', now() + in
 select pg_temp.expect(
   :'st1' = 'ended' and :'st2' = 'ended'
   and not public.has_access(pg_temp.id('u1'), pg_temp.id('L1'))
-  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3e') = 2,
+  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3e') = pg_temp.npro(),
   'P4. Una suscripción terminada no debía revivir');
 -- Terminar una suscripción que no se conoce, sin alumno ni plan, no crea nada
 select public.course_subscription_sync('sub_b3nunca', 'ended', null, null, false, now(), null, null, null, 'evt_b3_e6', '{}'::jsonb) ->> 'status' as st \gset
@@ -468,8 +473,8 @@ select pg_temp.expect(
   public.course_subscription_reverse_invoice('in_b3f2', 'refund', 'evt_b3_f3', '{}'::jsonb) ->> 'status' = 'duplicate',
   'P9. El mismo aviso de reembolso otra vez debía contestar duplicate');
 select pg_temp.expect(
-  (select count(*) from public.access_grants where subscription_ref = 'sub_b3f' and revoked_at is not null and revoke_reason = 'refund') = 2
-  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3f' and revoked_at is null) = 2
+  (select count(*) from public.access_grants where subscription_ref = 'sub_b3f' and revoked_at is not null and revoke_reason = 'refund') = pg_temp.npro()
+  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3f' and revoked_at is null) = pg_temp.npro()
   and public.has_access(pg_temp.id('u2'), pg_temp.id('L1'))
   and exists (select 1 from public.billing_actions where target = 'sub_b3f' and reason = 'refund' and kind = 'cancel_subscription')
   and exists (select 1 from public.admin_alerts where kind = 'subscription_refund' and user_id = pg_temp.id('u2')),
@@ -570,7 +575,7 @@ select pg_temp.expect(
   :'st' = 'reversed'
   and public.has_access(pg_temp.id('u2'), pg_temp.id('L1'))
   and not exists (select 1 from public.billing_actions where target = 'sub_b3r')
-  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3r' and revoked_at is null) = 2
+  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3r' and revoked_at is null) = pg_temp.npro()
   and exists (select 1 from public.course_subscription_incidents where invoice_id = 'in_b3r1' and kind = 'refund')
   and exists (select 1 from public.admin_alerts where kind = 'subscription_refund' and user_id = pg_temp.id('u2')),
   'P11. Reembolsar la factura vieja no debía cancelar ni quitar el periodo actual, solo anotar y avisar');

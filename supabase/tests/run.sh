@@ -103,6 +103,9 @@ psql_run -f "$here/reviews_booking_test.sql"
 # B3. Suscripciones Plus, Pro y Premium. Dar y renovar acceso sin duplicar, terminar, avisos fuera de orden, el cobro del plan y
 # los permisos. Usa usuarios y catálogo propios (prefijo b3) y se deshace entera
 psql_run -f "$here/course_subscriptions_test.sql"
+# B3. La escalera de planes. Premium da herramientas e IA y ningún curso, Pro los cursos con asesorías, Plus solo herramientas, has_ai_access y
+# la forma del alcance ai. Usa usuarios y catálogo propios (prefijo b4) y se deshace entera
+psql_run -f "$here/plan_scopes_ladder_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

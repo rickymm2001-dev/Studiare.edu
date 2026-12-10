@@ -30,6 +30,7 @@ const nameOf = (student: StudentHit) => student.alias ?? copy.noAlias;
 function whatOf(grant: AdminAccess): string {
   if (grant.scope === 'tools') return copy.allTools;
   if (grant.scope === 'all_courses') return copy.allCourses;
+  if (grant.scope === 'ai') return text.scopes.ai;
   return `${text.scopes[grant.scope]} ${grant.title ?? ''}`.trim();
 }
 

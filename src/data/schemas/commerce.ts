@@ -34,7 +34,7 @@ export const PRODUCT_KINDS = ['lesson', 'block', 'subject', 'plan'] as const;
 export const ProductKindSchema = z.enum(PRODUCT_KINDS);
 export type ProductKind = z.infer<typeof ProductKindSchema>;
 
-/** Planes por suscripción. Plus abre herramientas, Pro todos los cursos, Premium preparado (B3) */
+/** Planes por suscripción. Plus abre herramientas, Premium herramientas e IA, Pro todos los cursos con asesorías (B3, escalera en 20261230000001) */
 export const PLAN_TIERS = ['plus', 'pro', 'premium'] as const;
 export const PlanTierSchema = z.enum(PLAN_TIERS);
 export type PlanTier = z.infer<typeof PlanTierSchema>;
@@ -187,7 +187,7 @@ export type MyOrderRow = z.infer<typeof MyOrderRowSchema>;
 // Accesos
 // ---------------------------------------------------------------------------------------------------
 
-export const ACCESS_SCOPES = ['lesson', 'block', 'subject', 'tools', 'all_courses'] as const;
+export const ACCESS_SCOPES = ['lesson', 'block', 'subject', 'tools', 'all_courses', 'ai'] as const;
 export const AccessScopeSchema = z.enum(ACCESS_SCOPES);
 export type AccessScope = z.infer<typeof AccessScopeSchema>;
 
@@ -229,7 +229,9 @@ export const AccessGrantRowSchema = z
   .refine((row) => {
     const targets = { lesson: row.lesson_id, block: row.block_id, subject: row.subject_id };
     const filled = Object.entries(targets).filter(([, value]) => value !== null);
-    if (row.scope === 'tools' || row.scope === 'all_courses') return filled.length === 0;
+    if (row.scope === 'tools' || row.scope === 'all_courses' || row.scope === 'ai') {
+      return filled.length === 0;
+    }
     return filled.length === 1 && filled[0]?.[0] === row.scope;
   }, 'El acceso apunta exactamente a lo que dice su alcance')
   .refine(
@@ -242,7 +244,7 @@ export const AccessGrantRowSchema = z
   );
 export type AccessGrantRow = z.infer<typeof AccessGrantRowSchema>;
 
-/** Una fila de my_access(), Mis cursos. Herramientas y todos los cursos no llevan título */
+/** Una fila de my_access(), Mis cursos. Herramientas, todos los cursos y la IA no llevan título */
 export const MyAccessRowSchema = z.strictObject({
   scope: AccessScopeSchema,
   subject_id: z.uuid().nullable(),

@@ -18,6 +18,7 @@ import {
   StudentRowSchema,
   SubjectRowSchema,
   type AccessScope,
+  type ShownAccessScope,
   type AccessState,
   type OrderStatus,
 } from './schemas';
@@ -89,7 +90,7 @@ export interface StudentHit {
 
 export interface AdminAccess {
   id: string;
-  scope: AccessScope;
+  scope: ShownAccessScope;
   title: string | null;
   source: 'purchase' | 'subscription' | 'manual' | 'migration';
   state: AccessState;
