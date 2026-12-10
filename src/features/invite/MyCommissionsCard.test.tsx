@@ -11,6 +11,7 @@ import {
   type MyCommissionRow,
   type MyCommissions,
 } from '@/data/attribution/myCommissions';
+import { stubViewport } from '@/ui/hooks/stubViewport';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { InviteScreen } from './InviteScreen';
 import { MyCommissionsCard } from './MyCommissionsCard';
@@ -26,6 +27,7 @@ const AT = '2027-03-02';
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   useCloud.setState({ state: { status: 'signed-out' } as never });
 });
 
@@ -80,13 +82,27 @@ describe('MyCommissionsCard', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('si la lectura falla no muestra nada', async () => {
-    const load = vi.fn(() => Promise.resolve(null));
-    const { container } = render(<MyCommissionsCard load={load} />);
-    await waitFor(() => {
-      expect(load).toHaveBeenCalled();
-    });
-    expect(container).toBeEmptyDOMElement();
+  it('si la lectura falla lo dice y deja reintentar, distinto de no ser promotor', async () => {
+    const load = vi
+      .fn<(count: number) => Promise<MyCommissions | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(promoter());
+    const user = userEvent.setup();
+    render(<MyCommissionsCard load={load} />);
+    expect(await screen.findByText(text.loadFailedTitle)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
+    expect(await screen.findByRole('heading', { name: text.title })).toBeInTheDocument();
+  });
+
+  it('el saldo es la cifra principal y lo demás va chico debajo', async () => {
+    render(<MyCommissionsCard load={() => Promise.resolve(promoter())} />);
+    expect(await screen.findByText(text.toCollect('$30.00'))).toBeInTheDocument();
+  });
+
+  it('en el teléfono los movimientos son tarjetas con etiqueta y valor', async () => {
+    render(<MyCommissionsCard load={() => Promise.resolve(promoter())} />);
+    expect(await screen.findByRole('list', { name: text.historyTitle })).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   it('el promotor ve su saldo y sus movimientos con estado', async () => {
@@ -98,7 +114,7 @@ describe('MyCommissionsCard', () => {
     expect(screen.getByText(text.status.pending, { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByText(text.status.reversed)).toBeInTheDocument();
     expect(screen.getByText(text.status.paid, { selector: 'span' })).toBeInTheDocument();
-    expect(screen.getByText(text.balance)).toBeInTheDocument();
+    expect(screen.getByText(text.toCollect('$30.00'))).toBeInTheDocument();
     expect(screen.queryByText(text.inactive)).not.toBeInTheDocument();
     // Ninguna palabra de quien compró
     expect(document.body.textContent).not.toMatch(/correo|compr[oó] |alumno|orden/i);
@@ -119,6 +135,7 @@ describe('MyCommissionsCard', () => {
           : promoter({ total: 4, rows: [row({ amountMxn: 14 }), ...first] }),
       ),
     );
+    stubViewport('wide');
     const user = userEvent.setup();
     render(<MyCommissionsCard load={load} />);
     await user.click(await screen.findByRole('button', { name: text.more }));
@@ -127,6 +144,7 @@ describe('MyCommissionsCard', () => {
     });
     expect(await screen.findByText(/\$14\.00/)).toBeInTheDocument();
     expect(screen.getAllByRole('row')).toHaveLength(5);
+    vi.unstubAllGlobals();
     expect(screen.queryByRole('button', { name: text.more })).not.toBeInTheDocument();
   });
 
