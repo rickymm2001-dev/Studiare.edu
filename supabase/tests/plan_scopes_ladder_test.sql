@@ -7,8 +7,8 @@
 --   L4  has_ai_access, con vigencia, y falso al terminar la suscripción
 --   L5  un acceso ai no lleva clase, bloque ni materia, y Mis cursos lo devuelve sin pintarlo como curso
 --   L6  permisos
--- Si Ricardo dice que Pro no incluye la IA y se quita la sentencia (pro, ai) de la migración, las pruebas de Pro siguen
--- pasando, porque comparan contra plan_scopes en vez de contra un valor fijo
+-- La fila (pro, ai) vive en 20261230000002_pro_ai.sql, que el CI corre pero que se aplica a la base real solo con el sí de
+-- Ricardo. Las pruebas de Pro comparan contra plan_scopes en vez de contra un valor fijo, así que valen con o sin ella
 -- Cada bloque falla con un error si algo no cumple
 \set ON_ERROR_STOP on
 
@@ -197,6 +197,11 @@ select pg_temp.expect(
   and not has_function_privilege('anon', 'public.my_access()', 'execute')
   and not has_function_privilege('service_role', 'public.my_access()', 'execute'),
   'L6. grant_access y my_access debían conservar sus permisos');
+-- Definida con permisos de dueño y con la ruta de búsqueda fija, como las demás de acceso
+select pg_temp.expect(
+  (select p.prosecdef and exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%')
+     from pg_proc p where p.oid = 'public.has_ai_access(uuid)'::regprocedure),
+  'L6. has_ai_access debía ser security definer con search_path fijo');
 select pg_temp.as_user('u1');
 select pg_temp.expect(
   pg_temp.state(format($q$select public.has_ai_access(%L)$q$, pg_temp.id('u1'))) = '42501',

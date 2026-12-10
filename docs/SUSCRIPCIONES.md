@@ -20,7 +20,7 @@ Plus abre las herramientas, Premium abre herramientas e inteligencia artificial 
 
 Idempotencia, por tres capas. El id del evento (payment_webhook_events), el id de la factura (llave primaria) y un índice único por referencia, alcance y fecha de fin. Un evento viejo no pisa a uno nuevo (last_event_at y periodo más nuevo).
 
-Alcances por plan, en datos (plan_scopes). Plus abre tools. Premium abre tools y ai, sin cursos. Pro abre all_courses y tools, y ai por confirmar con Ricardo. Ver la sección Qué da cada plan.
+Alcances por plan, en datos (plan_scopes). Plus abre tools. Premium abre tools y ai, sin cursos. Pro abre all_courses y tools, y ai por confirmar con Ricardo (migración 20261230000002_pro_ai.sql). Ver la sección Qué da cada plan.
 
 ## Reglas de seguridad que se agregaron tras la revisión
 
@@ -74,17 +74,18 @@ La escalera comercial que fijó Ricardo el 2026-12-10 va así.
 | --- | --- | --- |
 | Plus, el más barato | tools | Herramientas de estudio, apuntes y repaso |
 | Premium, el intermedio | tools y ai | Herramientas y la IA, sin cursos y sin asesorías |
-| Pro, el más alto | all_courses, tools y ai (por confirmar) | Todos los cursos con asesorías del instructor, herramientas y, si se confirma, la IA |
+| Pro, el más alto | all_courses, tools y ai (ai por confirmar) | Todos los cursos con asesorías del instructor, herramientas y, si se confirma, la IA |
 
 - Regla de asesorías. Todo lo que incluye un curso incluye asesorías con el instructor. Un plan que no abre cursos no las incluye. Las asesorías y las reseñas cuelgan del acceso a una materia (review_has_access), y ai y tools no cuentan, así que Premium queda fuera sin más cambios
 - Alcance nuevo ai. Vive en access_grants y en plan_scopes, sin clase, bloque ni materia, igual que tools. Nunca abre una clase, no cuenta como curso en el cliente (grantsCourse) y el servidor lo consulta con has_ai_access(usuario), una función solo de la llave de servicio que las funciones de IA del servidor usarán. Mis cursos recibe el renglón ai en my_access, y el panel lo muestra como Inteligencia artificial. El panel no da accesos ai a mano porque admin_give_course_access no lo acepta
 - La regla de que el servidor da tools a los tres planes se conserva
-- La migración 20261230000001_plan_scopes_ladder.sql borra la fila de Premium con all_courses, agrega la de Premium con ai y agrega la de Pro con ai en una sentencia aparte. Trae una guarda que aborta si existiera una suscripción de Premium sin terminar con accesos all_courses vivos. Hoy no existe ninguna suscripción, así que no hay nada que migrar
+- La migración 20261230000001_plan_scopes_ladder.sql borra la fila de Premium con all_courses, agrega la de Premium con ai y deja la de Pro con ai en la migración aparte 20261230000002_pro_ai.sql. Trae una guarda que aborta si existiera una suscripción de Premium sin terminar con accesos all_courses vivos. Hoy no existe ninguna suscripción, así que no hay nada que migrar
 - Qué se revisó. has_access, has_tools, la compra y la tienda, las asesorías y reseñas, el panel del instructor, la importación de alumnos y las funciones de suscripción ramifican con listas explícitas de alcance, así que un acceso ai no abre nada de eso. Solo se redefinieron grant_access (rechaza un destino en ai) y my_access (devuelve el renglón ai)
 
 ## Preguntas abiertas
 
-- Si Pro incluye también la IA de Premium. La lectura es que sí, porque es el plan más alto, pero sigue POR CONFIRMAR con Ricardo antes de aplicar la migración. Si dice que no, se quita la sentencia aparte de la fila de Pro con ai de esa migración antes de aplicarla. Las pruebas SQL comparan contra plan_scopes y siguen pasando en cualquiera de los dos casos
+- Si Pro incluye también la IA de Premium. La lectura es que sí, porque es el plan más alto, pero sigue POR CONFIRMAR con Ricardo. La fila (pro, ai) vive en su propia migración, 20261230000002_pro_ai.sql, que el CI corre pero que no está en deploy/a2.json ni en la lista de plans.test.ts. Se suma al plan de despliegue solo con el sí de Ricardo. Si dice que no, se borra esa migración. Las pruebas SQL comparan contra plan_scopes y valen en cualquiera de los dos casos
+- Quien tiene Premium no puede contratar Pro sin cancelar antes, porque la tienda contesta already_subscribed, y el cambio de plan en el portal de Stripe está apagado. Falta decidir cómo se sube de Premium a Pro
 - Si el dinero o el crédito es lo que recibe el alumno que recomienda a otro alumno en su 10 por ciento de comisión (ver Lo que decide Paco)
 - Los precios no están cargados. Se cargan en product_prices, con su stripe_price_id, cuando Paco tenga los Price de Stripe. Hasta entonces no hay cifras en la base ni en el código
 
@@ -108,6 +109,7 @@ El precio recurrente sigue bloqueado en el panel. Desbloquearlo pide una funció
 
 ## Pendiente
 
+- La IA de pregrado todavía no consulta has_ai_access, así que el alcance ai aún no abre nada.
 - Desbloqueo del precio recurrente en el panel con validación contra Stripe.
 - Pantalla de Premium, si Paco decide venderlo.
 - Devolver el dinero de una segunda suscripción pagada por error, que hoy hace una persona.

@@ -13,8 +13,8 @@
 -- Qué cambia
 --   - Alcance nuevo ai en access_grants y en plan_scopes. Se amplían sus CHECK y el access_grants_target. Un acceso ai
 --     es como uno de tools, sin clase, bloque ni materia
---   - plan_scopes. Premium deja de abrir all_courses y pasa a abrir ai. Pro suma ai en una sentencia aparte, POR
---     CONFIRMAR con Ricardo. Plus queda igual
+--   - plan_scopes. Premium deja de abrir all_courses y pasa a abrir ai. Plus queda igual. Pro con ai va en
+--     20261230000002_pro_ai.sql, que se aplica solo cuando Ricardo confirme que Pro incluye la IA
 --   - has_ai_access(usuario), para que las funciones de IA del servidor sepan si el alumno tiene la IA vigente.
 --     Solo la ejecuta la llave de servicio
 --   - Se redefinen dos funciones, grant_access (para que un acceso ai con destino se rechace igual que uno de tools)
@@ -40,7 +40,9 @@
 -- y no existe ninguna suscripción. Aun así, abajo hay una guarda que aborta la migración si hubiera una suscripción
 -- de Premium sin terminar con accesos all_courses vivos, para no dejar datos incoherentes en silencio
 --
--- Es idempotente. Se corre después de 20261228000001_course_subscriptions.sql. No depende de
+-- Es idempotente. Se corre después de 20261228000001_course_subscriptions.sql. Si se vuelve a correr esa migración o
+-- 20261210000001_course_catalog_access.sql (la primera redefine grant_access y my_access sin ai y la segunda vuelve a
+-- sembrar a Premium con all_courses), esta va después otra vez. No depende de
 -- 20261229000001_permissions_hardening.sql
 
 -- ===================================================================== Guarda
@@ -86,9 +88,8 @@ delete from public.plan_scopes where plan = 'premium' and scope = 'all_courses';
 insert into public.plan_scopes (plan, scope) values ('premium', 'ai')
   on conflict (plan, scope) do nothing;
 
--- POR CONFIRMAR con Ricardo: si Pro incluye la IA de Premium. Si dice que no, se quita esta sentencia antes de aplicar
-insert into public.plan_scopes (plan, scope) values ('pro', 'ai')
-  on conflict (plan, scope) do nothing;
+-- Pro con ai NO va aquí. Si Pro incluye la IA de Premium es una pregunta abierta para Ricardo, y la fila vive en su propia
+-- migración, 20261230000002_pro_ai.sql, que se aplica solo cuando él confirme
 
 -- ===================================================================== Funciones
 -- Como la de 20261210000001, con ai junto a tools y all_courses para que un acceso ai no lleve clase, bloque ni materia

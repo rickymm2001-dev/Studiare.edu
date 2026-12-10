@@ -661,6 +661,11 @@ export async function installCourseServer(
   };
   const giveCourseAccess = (caller: Caller | null, args: Record<string, unknown>) => {
     requireAdmin(caller);
+    // Como el servidor real, el panel solo da estos alcances. ai lo da únicamente un plan
+    const scopes = ['lesson', 'block', 'subject', 'tools', 'all_courses'];
+    if (typeof args.p_scope !== 'string' || !scopes.includes(args.p_scope)) {
+      throw pgFail('22023', 'Ese alcance no existe');
+    }
     const grant = addGrant(String(args.p_user), {
       scope: args.p_scope as GrantScope,
       targetId: (args.p_target as string | null) ?? null,

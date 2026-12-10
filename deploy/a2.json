@@ -108,7 +108,7 @@
     },
     {
       "file": "supabase/migrations/20261230000001_plan_scopes_ladder.sql",
-      "note": "La escalera de planes. Alcance nuevo ai en access_grants y plan_scopes, Premium deja de abrir todos los cursos y abre la IA, Pro suma la IA (por confirmar con Ricardo antes de aplicar), has_ai_access para el servidor y las redefiniciones de grant_access y my_access"
+      "note": "La escalera de planes. Alcance nuevo ai en access_grants y plan_scopes, Premium deja de abrir todos los cursos y abre la IA, has_ai_access para el servidor y las redefiniciones de grant_access y my_access"
     }
   ],
   "functions": [
