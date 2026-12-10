@@ -127,9 +127,12 @@ select pg_temp.expect(
   'L3. Pro debía tener la IA si y solo si plan_scopes se la da');
 
 -- Plus, con otra cuenta
+-- El pago va en su propia sentencia. Las lecturas de la misma sentencia no ven lo que el pago acaba de escribir
 select pg_temp.expect(
-  pg_temp.paid('sub_b4plus', 'in_b4plus1', 'u3', 'plus', 'evt_b4_l1') ->> 'status' = 'granted'
-  and public.has_tools(pg_temp.id('u3'))
+  pg_temp.paid('sub_b4plus', 'in_b4plus1', 'u3', 'plus', 'evt_b4_l1') ->> 'status' = 'granted',
+  'L3. El pago de Plus debía dar acceso');
+select pg_temp.expect(
+  public.has_tools(pg_temp.id('u3'))
   and not public.has_ai_access(pg_temp.id('u3'))
   and not public.has_access(pg_temp.id('u3'), pg_temp.id('L1'))
   and not public.review_has_access(pg_temp.id('u3'), pg_temp.id('S1'))
@@ -142,8 +145,10 @@ select pg_temp.expect(
   'L4. Sin cuenta o sin acceso ai no debía haber IA');
 -- Terminar la suscripción de Premium quita el acceso ai junto con el resto
 select pg_temp.expect(
-  public.course_subscription_sync('sub_b4prem', 'ended', null, null, false, now(), null, null, null, 'evt_b4_e1', '{}'::jsonb) ->> 'status' = 'ended'
-  and not public.has_ai_access(pg_temp.id('u1')) and not public.has_tools(pg_temp.id('u1'))
+  public.course_subscription_sync('sub_b4prem', 'ended', null, null, false, now(), null, null, null, 'evt_b4_e1', '{}'::jsonb) ->> 'status' = 'ended',
+  'L4. El aviso de fin debía terminar la suscripción de Premium');
+select pg_temp.expect(
+  not public.has_ai_access(pg_temp.id('u1')) and not public.has_tools(pg_temp.id('u1'))
   and (select count(*) from public.access_grants where subscription_ref = 'sub_b4prem' and scope = 'ai'
         and revoke_reason = 'subscription_ended') = 1,
   'L4. Al terminar Premium debía quitarse también el acceso ai');
