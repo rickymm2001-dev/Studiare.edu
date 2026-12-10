@@ -89,7 +89,9 @@ export const panelsLaneText = {
       revokeConfirmBody: (what: string, who: string) =>
         `${who} dejará de ver ${what} en cuanto lo quites. El acceso no se borra, queda marcado como quitado.`,
       revokeReasonLabel: 'Motivo',
-      revokeReasonHint: 'De 3 a 300 letras. Queda en la bitácora.',
+      revokeReasonHint:
+        'De 3 a 300 letras. No escribas nombres ni correos, porque la bitácora no se borra.',
+      revokeByRefund: 'Se quita con una devolución',
       revokeReasonNeeded: 'Escribe el motivo, de 3 a 300 letras.',
       revokeConfirm: 'Sí, quitar acceso',
       revoked: 'El acceso quedó quitado.',
@@ -188,10 +190,7 @@ export const panelsLaneText = {
       priceAmountLabel: 'Precio en pesos con IVA',
       priceAmountHint: 'Con hasta dos decimales. Escribe el monto que quieres cobrar.',
       priceInvalid: 'Escribe un monto mayor a cero, con hasta dos decimales.',
-      billingLabel: 'Tipo de cobro',
-      stripeLabel: 'Price de Stripe',
-      stripeHint: 'Empieza con price_. Los cobros mensuales y anuales lo piden.',
-      stripeInvalid: 'Escribe un Price de Stripe que empiece con price_.',
+      plansLater: 'Los precios de los planes se configuran después.',
       priceButton: 'Agregar precio',
       priceSaving: 'Guardando',
       priceConfirmTitle: 'Cambiar el precio',

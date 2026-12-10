@@ -14,10 +14,16 @@
 --   - Avisos. Lista de admin_alerts y marcar como atendido (por admin_resolve_alert de A1)
 --
 -- Reglas que se repiten aquí porque las funciones security definer se saltan los disparadores de F1
---   - Toda función pide sesión, rol admin o dueño (is_admin, el instructor NO cuenta) y dispositivo activo
+--   - Toda función pide sesión y rol admin o dueño (is_admin, el instructor NO cuenta). Para el admin la
+--     protección real es el segundo factor (aal2) que is_admin ya exige. is_active_device siempre da verdadero
+--     para él, y se llama igual por si esa regla cambia
 --   - Un precio es positivo, de a lo más dos decimales, y una clase, bloque o materia solo se vende en un pago
 --   - Lo que vende un producto no se cambia, solo los meses de acceso (de lo que se vende en un pago) y si se ve
---   - Un acceso a mano tiene fin futuro y de a lo más cinco años, y quitar es marcar, nunca borrar
+--   - Un acceso a mano tiene fin futuro y de a lo más cinco años, solo de contenido publicado, y quitar es marcar,
+--     nunca borrar. Un acceso de compra no se quita aquí, se quita con la devolución de su orden
+--   - La bitácora de productos, precios, dueño de materia y avisos la escriben disparadores, así cualquier vía
+--     (la función del panel o la escritura directa del admin por la API) deja exactamente un renglón
+--   - Los precios recurrentes de los planes no se ponen desde aquí hasta que se crucen con Stripe
 --
 -- Cómo llega el precio al cobro. open_course_order (B1) lee current_product_prices, la vista que toma el renglón
 -- más reciente ya vigente de product_prices, y el cobro de Stripe usa price_data con ese monto en centavos. Un
@@ -104,6 +110,106 @@ language sql stable security definer set search_path = public, pg_temp as $$
   )
 $$;
 
+-- ===================================================================== Disparadores de la bitácora
+-- Dejan el renglón con auth.uid() como autor sea cual sea la vía. Sin sesión (el servidor, las migraciones) no
+-- hay quién y no dejan renglón. Las funciones del panel ya no escriben el renglón de estas tablas, así que
+-- cada cambio deja uno solo
+create or replace function public.products_course_log() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is null then
+    return null;
+  end if;
+  if tg_op = 'INSERT' then
+    perform public.log_course_action('product_created', null, new.id::text,
+      jsonb_build_object('kind', new.kind, 'target', coalesce(new.lesson_id, new.block_id, new.subject_id),
+        'access_months', new.access_months));
+  elsif new.access_months is distinct from old.access_months or new.visible is distinct from old.visible then
+    perform public.log_course_action('product_updated', null, new.id::text,
+      jsonb_build_object('access_months', new.access_months, 'visible', new.visible,
+        'before_months', old.access_months, 'before_visible', old.visible));
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists products_course_log on public.products;
+create trigger products_course_log after insert or update on public.products
+  for each row execute function public.products_course_log();
+
+create or replace function public.product_prices_course_log() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_before numeric;
+begin
+  if auth.uid() is null then
+    return null;
+  end if;
+  select pp.amount_mxn into v_before from public.product_prices pp
+    where pp.product_id = new.product_id and pp.billing = new.billing and pp.id <> new.id
+      and pp.valid_from <= now()
+    order by pp.valid_from desc, pp.created_at desc limit 1;
+  perform public.log_course_action('price_added', null, new.id::text,
+    jsonb_build_object('product', new.product_id, 'billing', new.billing, 'amount_mxn', new.amount_mxn,
+      'before_amount_mxn', v_before));
+  return null;
+end;
+$$;
+drop trigger if exists product_prices_course_log on public.product_prices;
+create trigger product_prices_course_log after insert on public.product_prices
+  for each row execute function public.product_prices_course_log();
+
+create or replace function public.subjects_course_log() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is null then
+    return null;
+  end if;
+  if tg_op = 'INSERT' then
+    if new.instructor_id is null then
+      return null;
+    end if;
+    perform public.log_course_action('subject_instructor_set', new.instructor_id, new.id::text,
+      jsonb_build_object('before', null, 'after', new.instructor_id));
+  elsif new.instructor_id is distinct from old.instructor_id then
+    perform public.log_course_action('subject_instructor_set', new.instructor_id, new.id::text,
+      jsonb_build_object('before', old.instructor_id, 'after', new.instructor_id));
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists subjects_course_log on public.subjects;
+create trigger subjects_course_log after insert or update on public.subjects
+  for each row execute function public.subjects_course_log();
+
+create or replace function public.admin_alerts_course_log() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is not null and old.resolved_at is null and new.resolved_at is not null then
+    perform public.log_course_action('alert_attended', null, new.id::text, '{}'::jsonb);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists admin_alerts_course_log on public.admin_alerts;
+create trigger admin_alerts_course_log after update on public.admin_alerts
+  for each row execute function public.admin_alerts_course_log();
+
+-- Quien sigue siendo dueño de una materia no deja de ser instructor, ni por set_user_role ni por escritura
+-- directa. Primero se reasigna la materia
+create or replace function public.user_roles_instructor_owner_guard() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if old.role::text = 'instructor' and new.role::text <> 'instructor'
+     and exists (select 1 from public.subjects s where s.instructor_id = old.user_id) then
+    raise exception 'Primero reasigna sus materias' using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists user_roles_instructor_owner_guard on public.user_roles;
+create trigger user_roles_instructor_owner_guard before update on public.user_roles
+  for each row execute function public.user_roles_instructor_owner_guard();
+
 -- ===================================================================== Alumnos
 -- Busca por correo. Al menos tres letras, los comodines se buscan tal cual, a lo más 20 resultados. Es la
 -- única forma de llegar a un alumno desde el panel, y no deja rastro del correo buscado
@@ -156,13 +262,61 @@ begin
 end;
 $$;
 
+-- Núcleo de dar un acceso a mano. Lo comparten el panel y la función de F1, que conserva sus propios códigos de
+-- error (los de las restricciones de la tabla). Rechaza contenido que no está publicado y deja el renglón
+create or replace function public.course_give_access_core(
+  p_user uuid, p_scope text, p_target uuid, p_ends_at timestamptz, p_note text
+) returns uuid
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_status text;
+  v_id uuid;
+begin
+  if p_scope = 'lesson' then
+    select l.status into v_status from public.lessons l where l.id = p_target;
+  elsif p_scope = 'block' then
+    select b.status into v_status from public.blocks b where b.id = p_target;
+  elsif p_scope = 'subject' then
+    select s.status into v_status from public.subjects s where s.id = p_target;
+  end if;
+  if v_status is not null and v_status <> 'published' then
+    raise exception 'Ese contenido todavía no está publicado. Publícalo antes de dar acceso' using errcode = '22023';
+  end if;
+  v_id := public.grant_access(p_user, p_scope, p_target, now(), p_ends_at, 'manual', null, null, auth.uid(),
+    nullif(btrim(coalesce(p_note, '')), ''));
+  perform public.log_course_action('access_granted', p_user, v_id::text,
+    jsonb_build_object('scope', p_scope, 'target', p_target, 'ends_at', p_ends_at));
+  return v_id;
+end;
+$$;
+
+-- Núcleo de quitar un acceso. Un acceso de compra no se quita aquí, porque la orden seguiría pagada y el alumno
+-- podría pagar dos veces. Se quita con la devolución de su orden
+create or replace function public.course_revoke_access_core(p_grant uuid, p_log_reason text) returns boolean
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_user uuid;
+  v_source text;
+  v_done boolean;
+begin
+  select g.user_id, g.source into v_user, v_source from public.access_grants g where g.id = p_grant;
+  if v_source = 'purchase' then
+    raise exception 'Un acceso de compra se quita con la devolución de su orden' using errcode = '22023';
+  end if;
+  v_done := public.revoke_access(p_grant, 'admin', auth.uid());
+  if v_done then
+    perform public.log_course_action('access_revoked', v_user, p_grant::text,
+      jsonb_strip_nulls(jsonb_build_object('reason', p_log_reason)));
+  end if;
+  return v_done;
+end;
+$$;
+
 -- Da un acceso a mano, desde ahora hasta la fecha que elige el admin
 create or replace function public.admin_give_course_access(
   p_user uuid, p_scope text, p_target uuid, p_ends_at timestamptz, p_note text default null
 ) returns uuid
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare
-  v_id uuid;
 begin
   perform public.course_admin_gate();
   if p_scope is null or p_scope not in ('lesson', 'block', 'subject', 'tools', 'all_courses') then
@@ -182,68 +336,43 @@ begin
      or (p_scope = 'subject' and not exists (select 1 from public.subjects where id = p_target)) then
     raise exception 'Eso no existe en el catálogo' using errcode = '22023';
   end if;
-  v_id := public.grant_access(p_user, p_scope, p_target, now(), p_ends_at, 'manual', null, null, auth.uid(),
-    nullif(btrim(coalesce(p_note, '')), ''));
-  perform public.log_course_action('access_granted', p_user, v_id::text,
-    jsonb_build_object('scope', p_scope, 'target', p_target, 'ends_at', p_ends_at));
-  return v_id;
+  return public.course_give_access_core(p_user, p_scope, p_target, p_ends_at, p_note);
 end;
 $$;
 
 -- Quita un acceso con su motivo. Solo marca, una vez. Devuelve false si ya estaba quitado o no existe
 create or replace function public.admin_revoke_course_access(p_grant uuid, p_reason text) returns boolean
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare
-  v_user uuid;
-  v_done boolean;
 begin
   perform public.course_admin_gate();
   if p_reason is null or char_length(btrim(p_reason)) < 3 or char_length(p_reason) > 300 then
     raise exception 'Escribe el motivo, de 3 a 300 letras' using errcode = '22023';
   end if;
-  select g.user_id into v_user from public.access_grants g where g.id = p_grant;
-  v_done := public.revoke_access(p_grant, 'admin', auth.uid());
-  if v_done then
-    perform public.log_course_action('access_revoked', v_user, p_grant::text,
-      jsonb_build_object('reason', btrim(p_reason)));
-  end if;
-  return v_done;
+  return public.course_revoke_access_core(p_grant, btrim(p_reason));
 end;
 $$;
 
--- Las funciones de F1 siguen con su firma y su efecto, y ahora también dejan su renglón en la bitácora
+-- Las funciones de F1 siguen con su firma, sus permisos y sus códigos de error, y comparten el núcleo del panel,
+-- así que también rechazan lo no publicado, no quitan accesos de compra y dejan su renglón
 create or replace function public.admin_grant_access(
   p_user uuid, p_scope text, p_target uuid, p_ends_at timestamptz, p_note text default null
 ) returns uuid
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare
-  v_id uuid;
 begin
   if not public.is_admin() then
     raise exception 'Solo un administrador da accesos a mano' using errcode = '42501';
   end if;
-  v_id := public.grant_access(p_user, p_scope, p_target, now(), p_ends_at, 'manual', null, null, auth.uid(), p_note);
-  perform public.log_course_action('access_granted', p_user, v_id::text,
-    jsonb_build_object('scope', p_scope, 'target', p_target, 'ends_at', p_ends_at));
-  return v_id;
+  return public.course_give_access_core(p_user, p_scope, p_target, p_ends_at, p_note);
 end;
 $$;
 
 create or replace function public.admin_revoke_access(p_grant uuid) returns boolean
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare
-  v_user uuid;
-  v_done boolean;
 begin
   if not public.is_admin() then
     raise exception 'Solo un administrador quita accesos' using errcode = '42501';
   end if;
-  select g.user_id into v_user from public.access_grants g where g.id = p_grant;
-  v_done := public.revoke_access(p_grant, 'admin', auth.uid());
-  if v_done then
-    perform public.log_course_action('access_revoked', v_user, p_grant::text, '{}'::jsonb);
-  end if;
-  return v_done;
+  return public.course_revoke_access_core(p_grant, null);
 end;
 $$;
 
@@ -394,8 +523,6 @@ begin
   exception when unique_violation then
     raise exception 'Eso ya tiene su producto' using errcode = '22023';
   end;
-  perform public.log_course_action('product_created', null, v_id::text,
-    jsonb_build_object('kind', p_kind, 'target', p_target, 'access_months', p_access_months));
   return v_id;
 end;
 $$;
@@ -431,15 +558,13 @@ begin
     raise exception 'Agrega primero un precio vigente' using errcode = '22023';
   end if;
   update public.products set access_months = p_access_months, visible = p_visible where id = p_product;
-  perform public.log_course_action('product_updated', null, p_product::text,
-    jsonb_build_object('access_months', p_access_months, 'visible', p_visible,
-      'before_months', v_product.access_months, 'before_visible', v_product.visible));
 end;
 $$;
 
 -- Agrega un renglón de precio con vigencia desde ahora. Nunca edita ni borra uno. El monto es en pesos con IVA.
--- Una clase, un bloque o una materia solo se venden en un pago. Un plan pide su tipo de cobro (month o year) y el
--- Price de Stripe (que no es secreto)
+-- Una clase, un bloque o una materia solo se venden en un pago. Los precios recurrentes de los planes (mensual y
+-- anual) todavía no se ponen desde aquí, porque falta cruzarlos con Stripe. Los parámetros de cobro y de Price
+-- se conservan en la firma para cuando llegue ese bloque
 create or replace function public.admin_set_product_price(
   p_product uuid, p_amount_mxn numeric, p_billing text default 'one_time', p_stripe_price_id text default null
 ) returns uuid
@@ -447,7 +572,6 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_kind text;
   v_id uuid;
-  v_before numeric;
 begin
   perform public.course_admin_gate();
   select kind into v_kind from public.products where id = p_product for update;
@@ -458,14 +582,11 @@ begin
      or p_amount_mxn >= 100000000 then
     raise exception 'El precio debe ser mayor a cero y con a lo más dos decimales' using errcode = '22023';
   end if;
-  if p_billing is null or p_billing not in ('one_time', 'month', 'year') then
-    raise exception 'Ese tipo de cobro no existe' using errcode = '22023';
+  if p_billing is distinct from 'one_time' then
+    raise exception 'Los precios de los planes se configuran después. Aquí solo hay pagos únicos' using errcode = '22023';
   end if;
-  if v_kind in ('lesson', 'block', 'subject') and p_billing <> 'one_time' then
-    raise exception 'Una clase, un bloque o una materia solo se venden en un pago' using errcode = '22023';
-  end if;
-  if p_billing <> 'one_time' and (p_stripe_price_id is null or p_stripe_price_id !~ '^price_[A-Za-z0-9]{1,250}$') then
-    raise exception 'Un cobro recurrente pide el Price de Stripe' using errcode = '22023';
+  if v_kind not in ('lesson', 'block', 'subject') then
+    raise exception 'Los precios de los planes se configuran después. Aquí solo hay pagos únicos' using errcode = '22023';
   end if;
   if exists (
     select 1 from public.product_prices pp
@@ -473,14 +594,9 @@ begin
   ) then
     raise exception 'Ya hay un precio que empieza ahora o más adelante. Espera un momento' using errcode = '22023';
   end if;
-  select c.amount_mxn into v_before from public.current_product_prices c
-    where c.product_id = p_product and c.billing = p_billing;
   insert into public.product_prices (product_id, amount_mxn, billing, stripe_price_id, valid_from, created_by)
-    values (p_product, p_amount_mxn, p_billing, p_stripe_price_id, now(), auth.uid())
+    values (p_product, p_amount_mxn, p_billing, null, now(), auth.uid())
     returning id into v_id;
-  perform public.log_course_action('price_added', null, v_id::text,
-    jsonb_build_object('product', p_product, 'billing', p_billing, 'amount_mxn', p_amount_mxn,
-      'before_amount_mxn', v_before));
   return v_id;
 end;
 $$;
@@ -573,8 +689,6 @@ begin
     raise exception 'Esa cuenta no es instructor' using errcode = '22023';
   end if;
   update public.subjects set instructor_id = p_instructor where id = p_subject;
-  perform public.log_course_action('subject_instructor_set', p_instructor, p_subject::text,
-    jsonb_build_object('before', v_before, 'after', p_instructor));
 end;
 $$;
 
@@ -613,9 +727,6 @@ declare
 begin
   perform public.course_admin_gate();
   v_done := public.admin_resolve_alert(p_id);
-  if v_done then
-    perform public.log_course_action('alert_attended', null, p_id::text, '{}'::jsonb);
-  end if;
   return v_done;
 end;
 $$;
@@ -626,6 +737,14 @@ revoke all on function public.admin_course_actions_append_only() from public, an
 revoke all on function public.course_admin_gate() from public, anon, authenticated, service_role;
 revoke all on function public.log_course_action(text, uuid, text, jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.course_target_title(uuid, uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.course_give_access_core(uuid, text, uuid, timestamptz, text)
+  from public, anon, authenticated, service_role;
+revoke all on function public.course_revoke_access_core(uuid, text) from public, anon, authenticated, service_role;
+revoke all on function public.products_course_log() from public, anon, authenticated, service_role;
+revoke all on function public.product_prices_course_log() from public, anon, authenticated, service_role;
+revoke all on function public.subjects_course_log() from public, anon, authenticated, service_role;
+revoke all on function public.admin_alerts_course_log() from public, anon, authenticated, service_role;
+revoke all on function public.user_roles_instructor_owner_guard() from public, anon, authenticated, service_role;
 -- Del admin, con sesión. Cada una pide admin o dueño y dispositivo activo por dentro
 revoke all on function public.admin_find_student(text) from public, anon, service_role;
 grant execute on function public.admin_find_student(text) to authenticated;

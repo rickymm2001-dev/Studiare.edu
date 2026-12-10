@@ -85,6 +85,37 @@ describe('CourseAccessAdminScreen', () => {
     expect(within(table).getAllByRole('button', { name: /^Quitar el acceso/ })).toHaveLength(1);
   });
 
+  it('un acceso de compra no se quita, dice que se quita con una devolución', async () => {
+    const api = fakeApi({
+      findStudent: () => Promise.resolve(ok([STUDENT])),
+      listUserAccess: () =>
+        Promise.resolve(
+          ok([GRANT({ id: S1, source: 'purchase', title: 'Fisiología' }), GRANT({ title: 'Anatomía' })]),
+        ),
+    });
+    const user = userEvent.setup();
+    render(<CourseAccessAdminScreen api={api} />);
+    await findAna(user);
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('Compra')).toBeInTheDocument();
+    expect(within(table).getByText('Se quita con una devolución')).toBeInTheDocument();
+    expect(within(table).queryByRole('button', { name: 'Quitar el acceso a Materia Fisiología' })).toBeNull();
+    // El acceso a mano sí se puede quitar
+    expect(within(table).getAllByRole('button', { name: /^Quitar el acceso/ })).toHaveLength(1);
+  });
+
+  it('el campo del motivo avisa que no se escriban nombres ni correos', async () => {
+    const api = fakeApi({
+      findStudent: () => Promise.resolve(ok([STUDENT])),
+      listUserAccess: () => Promise.resolve(ok([GRANT()])),
+    });
+    const user = userEvent.setup();
+    render(<CourseAccessAdminScreen api={api} />);
+    await findAna(user);
+    await user.click(await screen.findByRole('button', { name: /^Quitar el acceso/ }));
+    expect(screen.getByText(/No escribas nombres ni correos/)).toBeInTheDocument();
+  });
+
   it('un alumno sin accesos dice que no tiene', async () => {
     const api = fakeApi({ findStudent: () => Promise.resolve(ok([STUDENT])) });
     const user = userEvent.setup();

@@ -5,7 +5,7 @@
 // el precio vigente de la base. Ninguna cifra vive en este código
 import { useState, type SyntheticEvent } from 'react';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
-import type { AdminProduct, PriceBilling } from '@/data/admin/courses/courseAdminApi';
+import type { AdminProduct } from '@/data/admin/courses/courseAdminApi';
 import { formatMxn, parseMoneyInput } from '@/data/admin/courses/money';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -214,11 +214,9 @@ function ProductManager({
   const [monthsError, setMonthsError] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
   // Precio
-  const [billing, setBilling] = useState<PriceBilling>(isPlan ? 'month' : 'one_time');
   const [amount, setAmount] = useState('');
-  const [stripe, setStripe] = useState('');
-  const [errors, setErrors] = useState<{ amount?: string; stripe?: string }>({});
-  const [pending, setPending] = useState<{ amount: number; stripe: string | null } | null>(null);
+  const [amountError, setAmountError] = useState<string | null>(null);
+  const [pending, setPending] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
@@ -244,16 +242,10 @@ function ProductManager({
   const askPrice = (event: SyntheticEvent) => {
     event.preventDefault();
     const value = parseMoneyInput(amount);
-    const next: { amount?: string; stripe?: string } = {};
-    if (value === null) next.amount = copy.priceInvalid;
-    const stripeId = stripe.trim();
-    if (billing !== 'one_time' && !/^price_[A-Za-z0-9]{1,250}$/.test(stripeId)) {
-      next.stripe = copy.stripeInvalid;
-    }
-    setErrors(next);
-    if (value === null || next.stripe) return;
+    setAmountError(value === null ? copy.priceInvalid : null);
+    if (value === null) return;
     setConfirmError(null);
-    setPending({ amount: value, stripe: billing === 'one_time' ? null : stripeId });
+    setPending(value);
   };
 
   const confirmPrice = async () => {
@@ -261,9 +253,9 @@ function ProductManager({
     setBusy(true);
     const result = await api.setProductPrice({
       productId: product.productId,
-      amountMxn: pending.amount,
-      billing,
-      stripePriceId: pending.stripe,
+      amountMxn: pending,
+      billing: 'one_time',
+      stripePriceId: null,
     });
     setBusy(false);
     if (!result.ok) {
@@ -272,13 +264,12 @@ function ProductManager({
     }
     setPending(null);
     setAmount('');
-    setStripe('');
     setNote({ kind: 'ok', text: copy.priceSaved });
     history.reload();
     onChanged();
   };
 
-  const current = product.prices.find((price) => price.billing === billing);
+  const current = product.prices.find((price) => price.billing === 'one_time');
 
   return (
     <Panel title={nameOf(product)}>
@@ -306,57 +297,38 @@ function ProductManager({
           </Button>
         </div>
       </form>
-      <form onSubmit={askPrice} className="flex flex-col gap-3">
-        <h3 className="text-base font-bold">{copy.priceTitle}</h3>
-        {isPlan ? (
-          <SelectField
-            label={copy.billingLabel}
-            value={billing}
-            options={(['month', 'year'] as const).map((value) => ({
-              value,
-              label: copy.billings[value],
-            }))}
-            onChange={(event) => {
-              setBilling(event.target.value as PriceBilling);
-              setPending(null);
-            }}
-          />
-        ) : null}
-        <TextField
-          label={copy.priceAmountLabel}
-          hint={copy.priceAmountHint}
-          inputMode="decimal"
-          value={amount}
-          error={errors.amount ?? null}
-          onChange={(event) => {
-            setAmount(event.target.value);
-            setPending(null);
-          }}
-        />
-        {billing === 'one_time' ? null : (
+      {isPlan ? (
+        <section aria-label={copy.priceTitle} className="flex flex-col gap-2">
+          <h3 className="text-base font-bold">{copy.priceTitle}</h3>
+          <p className="text-sm text-fg-muted">{copy.plansLater}</p>
+        </section>
+      ) : (
+        <form onSubmit={askPrice} className="flex flex-col gap-3">
+          <h3 className="text-base font-bold">{copy.priceTitle}</h3>
           <TextField
-            label={copy.stripeLabel}
-            hint={copy.stripeHint}
-            value={stripe}
-            error={errors.stripe ?? null}
+            label={copy.priceAmountLabel}
+            hint={copy.priceAmountHint}
+            inputMode="decimal"
+            value={amount}
+            error={amountError}
             onChange={(event) => {
-              setStripe(event.target.value);
+              setAmount(event.target.value);
               setPending(null);
             }}
           />
-        )}
-        <div>
-          <Button type="submit" disabled={busy}>
-            {copy.priceButton}
-          </Button>
-        </div>
-      </form>
+          <div>
+            <Button type="submit" disabled={busy}>
+              {copy.priceButton}
+            </Button>
+          </div>
+        </form>
+      )}
       {pending ? (
         <ConfirmPanel
           title={copy.priceConfirmTitle}
           body={copy.priceConfirmBody(
             nameOf(product),
-            formatMxn(pending.amount),
+            formatMxn(pending),
             current ? formatMxn(current.amountMxn) : null,
           )}
           confirmLabel={copy.priceConfirm}

@@ -174,7 +174,9 @@ function StudentAccess({ api, student }: { api: CourseAdminApi; student: Student
                     <td className="py-2 pr-3">{showDay(grant.endsAt)}</td>
                     <td className="py-2 pr-3 text-fg-muted">{grant.note ?? ''}</td>
                     <td className="py-2">
-                      {grant.state === 'active' || grant.state === 'upcoming' ? (
+                      {grant.source === 'purchase' ? (
+                        <p className="text-xs text-fg-muted">{copy.revokeByRefund}</p>
+                      ) : grant.state === 'active' || grant.state === 'upcoming' ? (
                         <Button
                           variant="secondary"
                           size="sm"

@@ -116,7 +116,7 @@ describe('CourseProductsAdminScreen', () => {
     expect(await within(dialog).findByText('Ya hay un precio que empieza ahora')).toBeInTheDocument();
   });
 
-  it('un plan pide el Price de Stripe en un cobro recurrente', async () => {
+  it('un plan no ofrece poner precio y dice que se configura después', async () => {
     const api = fakeApi({
       listProducts: () =>
         Promise.resolve(ok([PRODUCT({ kind: 'plan', plan: 'plus', title: null, accessMonths: null, prices: [] })])),
@@ -124,19 +124,11 @@ describe('CourseProductsAdminScreen', () => {
     const user = userEvent.setup();
     render(<CourseProductsAdminScreen api={api} />);
     await user.click(await screen.findByRole('button', { name: 'Cambiar Plus' }));
-    await user.type(screen.getByLabelText('Precio en pesos con IVA'), '5');
-    await user.click(screen.getByRole('button', { name: 'Agregar precio' }));
-    expect(await screen.findByText(/Escribe un Price de Stripe/)).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Price de Stripe'), 'price_abc123');
-    await user.click(screen.getByRole('button', { name: 'Agregar precio' }));
-    await user.click(await screen.findByRole('button', { name: 'Sí, cambiar precio' }));
-    await waitFor(() => { expect(api.setProductPrice).toHaveBeenCalledWith({
-        productId: P1,
-        amountMxn: 5,
-        billing: 'month',
-        stripePriceId: 'price_abc123',
-      }); },
-    );
+    expect(screen.getByText('Los precios de los planes se configuran después.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Agregar precio' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Price de Stripe')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Tipo de cobro')).not.toBeInTheDocument();
+    expect(api.setProductPrice).not.toHaveBeenCalled();
   });
 
   it('guarda los meses de acceso y la visibilidad, y rechaza meses fuera de rango', async () => {

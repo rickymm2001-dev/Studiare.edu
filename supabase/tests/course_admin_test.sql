@@ -9,19 +9,23 @@
 --   D5  compras e incidentes
 --   D6  instructores. El rol, el dueño de una materia y role_audit
 --   D7  avisos
+--   D8  cada vía deja exactamente un renglón, aunque el admin escriba directo por la API
+--   D9  un acceso de compra no se quita aquí, el segundo factor, y degradar al dueño o a otro admin
 -- Cada bloque falla con un error si algo no cumple. Las aserciones se filtran a los datos de esta prueba
 \set ON_ERROR_STOP on
 
 create or replace function pg_temp.id(k text) returns uuid language plpgsql immutable as $$
 declare
   v text := '{
-    "adm": "d2000000-0000-0000-0000-0000000000a1",
+    "adm": "d2000000-0000-0000-0000-0000000000a1", "own": "d2000000-0000-0000-0000-0000000000a2",
+    "adm2": "d2000000-0000-0000-0000-0000000000a3",
     "in1": "d2000000-0000-0000-0000-0000000000b1", "in2": "d2000000-0000-0000-0000-0000000000b2",
     "st1": "d2000000-0000-0000-0000-0000000000c1", "st2": "d2000000-0000-0000-0000-0000000000c2",
     "st3": "d2000000-0000-0000-0000-0000000000c3", "st4": "d2000000-0000-0000-0000-0000000000c4",
     "S1": "d2100000-0000-0000-0000-000000000001", "S2": "d2100000-0000-0000-0000-000000000002",
     "B1": "d2200000-0000-0000-0000-000000000001",
-    "L1": "d2300000-0000-0000-0000-000000000001", "L2": "d2300000-0000-0000-0000-000000000002"
+    "L1": "d2300000-0000-0000-0000-000000000001", "L2": "d2300000-0000-0000-0000-000000000002",
+    "L3": "d2300000-0000-0000-0000-000000000003"
   }';
 begin
   if v::jsonb ->> k is null then raise exception 'Llave de prueba desconocida %', k; end if;
@@ -54,6 +58,11 @@ begin
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   execute 'set local role anon';
 end $$;
+
+create or replace function pg_temp.require_mfa(p_flag jsonb) returns void language sql as $$
+  insert into public.platform_settings (key, value) values ('feature_flags', jsonb_build_object('requireMfa', p_flag))
+  on conflict (key) do update set value = public.platform_settings.value || jsonb_build_object('requireMfa', p_flag)
+$$;
 
 create or replace function pg_temp.expect(ok boolean, msg text) returns void language plpgsql as $$
 begin
@@ -99,8 +108,11 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('st1'), 'd2-alumno-a@x.mx', '{"alias":"D2 Alumno A"}'),
   (pg_temp.id('st2'), 'd2-alumno-b@x.mx', '{"alias":"D2 Alumno B"}'),
   (pg_temp.id('st3'), 'd2-alumno-c@x.mx', '{"alias":"D2 Alumno C"}'),
-  (pg_temp.id('st4'), 'd2-alumno-d@x.mx', '{"alias":"D2 Alumno D"}');
-update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
+  (pg_temp.id('st4'), 'd2-alumno-d@x.mx', '{"alias":"D2 Alumno D"}'),
+  (pg_temp.id('own'), 'd2-dueno@x.mx', '{"alias":"D2 Dueño"}'),
+  (pg_temp.id('adm2'), 'd2-admin2@x.mx', '{"alias":"D2 Admin 2"}');
+update public.user_roles set role = 'admin' where user_id in (pg_temp.id('adm'), pg_temp.id('adm2'));
+update public.user_roles set role = 'owner' where user_id = pg_temp.id('own');
 update public.user_roles set role = 'instructor' where user_id in (pg_temp.id('in1'), pg_temp.id('in2'));
 
 insert into public.subjects (id, slug, title, instructor_id, status, position) values
@@ -110,7 +122,8 @@ insert into public.blocks (id, subject_id, slug, title, status, position) values
   (pg_temp.id('B1'), pg_temp.id('S1'), 'torax', 'D2 Tórax', 'published', 1);
 insert into public.lessons (id, block_id, title, status, position, is_free_sample, duration_seconds) values
   (pg_temp.id('L1'), pg_temp.id('B1'), 'D2 Mediastino', 'published', 1, false, 1000),
-  (pg_temp.id('L2'), pg_temp.id('B1'), 'D2 Faringe', 'published', 2, false, 900);
+  (pg_temp.id('L2'), pg_temp.id('B1'), 'D2 Faringe', 'published', 2, false, 900),
+  (pg_temp.id('L3'), pg_temp.id('B1'), 'D2 Borrador', 'draft', 3, false, 600);
 
 -- ===================================================================== D1. Permisos y roles
 do $$
@@ -135,7 +148,9 @@ begin
   end loop;
   foreach f in array array[
     'course_admin_gate()', 'log_course_action(text, uuid, text, jsonb)', 'course_target_title(uuid, uuid, uuid)',
-    'admin_course_actions_append_only()'
+    'admin_course_actions_append_only()', 'course_give_access_core(uuid, text, uuid, timestamptz, text)',
+    'course_revoke_access_core(uuid, text)', 'products_course_log()', 'product_prices_course_log()',
+    'subjects_course_log()', 'admin_alerts_course_log()', 'user_roles_instructor_owner_guard()'
   ] loop
     if has_function_privilege('anon', 'public.' || f, 'execute')
        or has_function_privilege('authenticated', 'public.' || f, 'execute')
@@ -233,6 +248,13 @@ select pg_temp.expect(
   and pg_temp.state(format($q$select public.admin_give_course_access(%L, 'tools', null, now() + interval '5 days', 'x')$q$,
     gen_random_uuid())) = '22023',
   'D2. Un acceso a mano inválido debía rechazarse con 22023');
+-- Contenido en borrador. El panel y la función de F1 lo rechazan con 22023
+select pg_temp.expect(
+  pg_temp.state(format($q$select public.admin_give_course_access(%L, 'lesson', %L, now() + interval '5 days', 'x')$q$,
+    pg_temp.id('st2'), pg_temp.id('L3'))) = '22023'
+  and pg_temp.state(format($q$select public.admin_grant_access(%L, 'lesson', %L, now() + interval '5 days', 'x')$q$,
+    pg_temp.id('st2'), pg_temp.id('L3'))) = '22023',
+  'D2. Un acceso a una clase en borrador debía rechazarse con 22023');
 create temp table d2_grant as
   select public.admin_give_course_access(pg_temp.id('st2'), 'subject', pg_temp.id('S1'),
     now() + interval '30 days', 'prueba D2') as id;
@@ -375,6 +397,41 @@ select pg_temp.expect(
   pg_temp.state($q$update public.product_prices set amount_mxn = 1$q$) = '42501'
   and pg_temp.state('delete from public.product_prices') = '42501',
   'D4. El admin pudo editar o borrar un precio');
+reset role;
+-- Los precios recurrentes de los planes se rechazan por ahora, con su propio texto
+do $$
+declare
+  v uuid;
+  m text;
+begin
+  select id into v from public.products where kind = 'plan' limit 1;
+  if v is null then
+    insert into public.products (kind, plan, visible) values ('plan', 'plus', false) returning id into v;
+  end if;
+  perform pg_temp.as_user('adm');
+  begin
+    perform public.admin_set_product_price(v, 5, 'month', 'price_abc123');
+    raise exception 'FALLA D4. Se aceptó un precio mensual de un plan';
+  exception when sqlstate '22023' then
+    m := sqlerrm;
+  end;
+  if m not like '%planes se configuran después%' then
+    raise exception 'FALLA D4. El rechazo del precio mensual no explica que los planes van después: %', m;
+  end if;
+  begin
+    perform public.admin_set_product_price(v, 50, 'year', 'price_abc123');
+    raise exception 'FALLA D4. Se aceptó un precio anual de un plan';
+  exception when sqlstate '22023' then
+    null;
+  end;
+  begin
+    perform public.admin_set_product_price(v, 5, 'one_time', null);
+    raise exception 'FALLA D4. Se aceptó un pago único para un plan';
+  exception when sqlstate '22023' then
+    null;
+  end;
+  reset role;
+end $$;
 commit;
 
 begin;
@@ -557,6 +614,161 @@ select pg_temp.expect(
   (select count(*) = 1 and bool_and(actor_id = pg_temp.id('adm'))
    from public.admin_course_actions where action = 'alert_attended' and target_id = (select id::text from d2_alert)),
   'D7. Atender el aviso no dejó su renglón');
+rollback;
+
+-- ===================================================================== D8. Cada vía deja exactamente un renglón
+-- El admin tiene escritura directa en estas tablas por las políticas de F1. Los disparadores dejan el renglón
+-- con auth.uid() como autor. Se escribe en una sentencia y se cuenta en otra
+begin;
+select pg_temp.as_user('adm');
+do $$
+declare
+  v uuid;
+begin
+  insert into public.products (kind, lesson_id, access_months, visible)
+    values ('lesson', pg_temp.id('L2'), 3, false) returning id into v;
+  perform set_config('d2.direct_product', v::text, true);
+end $$;
+reset role;
+select pg_temp.expect(
+  (select count(*) = 1 and bool_and(actor_id = pg_temp.id('adm') and detail ->> 'kind' = 'lesson')
+   from public.admin_course_actions
+   where action = 'product_created' and target_id = current_setting('d2.direct_product')),
+  'D8. Crear un producto directo por la API no dejó un solo renglón');
+select pg_temp.as_user('adm');
+update public.products set access_months = 4 where id = current_setting('d2.direct_product')::uuid;
+reset role;
+select pg_temp.expect(
+  (select count(*) = 1 and bool_and(actor_id = pg_temp.id('adm') and (detail ->> 'before_months')::int = 3
+      and (detail ->> 'access_months')::int = 4)
+   from public.admin_course_actions
+   where action = 'product_updated' and target_id = current_setting('d2.direct_product')),
+  'D8. Editar un producto directo no dejó un solo renglón');
+select pg_temp.as_user('adm');
+insert into public.product_prices (product_id, amount_mxn, billing)
+  values (current_setting('d2.direct_product')::uuid, 9.99, 'one_time');
+reset role;
+select pg_temp.expect(
+  (select count(*) = 1 and bool_and(actor_id = pg_temp.id('adm') and (detail ->> 'amount_mxn')::numeric = 9.99)
+   from public.admin_course_actions
+   where action = 'price_added' and detail ->> 'product' = current_setting('d2.direct_product')),
+  'D8. Agregar un precio directo no dejó un solo renglón');
+-- El dueño de la base (el servidor, las migraciones) no tiene quién y no deja renglón
+update public.products set access_months = 5 where id = current_setting('d2.direct_product')::uuid;
+select pg_temp.expect(
+  (select count(*) = 1 from public.admin_course_actions
+   where action = 'product_updated' and target_id = current_setting('d2.direct_product')),
+  'D8. Un cambio sin sesión dejó renglón');
+-- Dueño de una materia directo
+select pg_temp.as_user('adm');
+update public.subjects set instructor_id = pg_temp.id('in2') where id = pg_temp.id('S2');
+reset role;
+select pg_temp.expect(
+  (select count(*) = 1 and bool_and(actor_id = pg_temp.id('adm') and target_user = pg_temp.id('in2'))
+   from public.admin_course_actions
+   where action = 'subject_instructor_set' and target_id = pg_temp.id('S2')::text),
+  'D8. Cambiar el dueño de una materia directo no dejó un solo renglón');
+-- Atender un aviso con la función de A1, sin pasar por el panel
+insert into public.admin_alerts (kind, user_id, detail) values ('d2_directo', pg_temp.id('st2'), '{}');
+select pg_temp.as_user('adm');
+create temp table d2_direct_alert as select id from public.admin_alerts where kind = 'd2_directo';
+select public.admin_resolve_alert((select id from d2_direct_alert));
+reset role;
+select pg_temp.expect(
+  (select count(*) = 1 and bool_and(actor_id = pg_temp.id('adm'))
+   from public.admin_course_actions where action = 'alert_attended' and target_id = (select id::text from d2_direct_alert)),
+  'D8. Atender un aviso con admin_resolve_alert no dejó un solo renglón');
+-- El rol por set_user_role queda en role_audit, un solo renglón, y no se quita a quien es dueño de una materia
+select pg_temp.as_user('adm');
+select public.set_user_role(pg_temp.id('st3'), 'instructor');
+select pg_temp.expect(
+  pg_temp.state(format($q$select public.set_user_role(%L, 'student')$q$, pg_temp.id('in2'))) = '22023',
+  'D8. set_user_role quitó el rol a un instructor que es dueño de una materia');
+reset role;
+select pg_temp.expect(
+  (select count(*) = 1 from public.role_audit where user_id = pg_temp.id('st3') and new_role::text = 'instructor')
+  and (select role::text = 'instructor' from public.user_roles where user_id = pg_temp.id('in2')),
+  'D8. set_user_role no dejó un solo renglón en role_audit o cambió el rol bloqueado');
+select pg_temp.expect(
+  pg_temp.state(format($q$update public.user_roles set role = 'student' where user_id = %L$q$, pg_temp.id('in2'))) = '22023',
+  'D8. Una escritura directa quitó el rol a un instructor que es dueño de una materia');
+rollback;
+
+-- ===================================================================== D9. Compras, segundo factor y degradar roles
+-- Un acceso de compra no se quita desde el panel. Se quita con la devolución de su orden
+begin;
+select public.mark_order_paid((select (r ->> 'order_id')::uuid from d2_open2), now(), 'pi_d2_prueba');
+create temp table d2_paid_grant as
+  select g.grant_id from public.grant_for_order((select (r ->> 'order_id')::uuid from d2_open2)) g;
+select pg_temp.expect(
+  (select source = 'purchase' and revoked_at is null from public.access_grants where id = (select grant_id from d2_paid_grant)),
+  'D9. La compra de prueba no quedó con su acceso');
+select pg_temp.as_user('adm');
+select pg_temp.expect(
+  (select a.source = 'purchase' and a.state = 'active'
+   from public.admin_user_access(pg_temp.id('st3')) a where a.id = (select grant_id from d2_paid_grant)),
+  'D9. La lista del alumno no mostró el acceso de compra con su origen');
+select pg_temp.expect(
+  pg_temp.state(format($q$select public.admin_revoke_course_access(%L, 'Motivo de prueba')$q$,
+    (select grant_id from d2_paid_grant))) = '22023'
+  and pg_temp.state(format($q$select public.admin_revoke_access(%L)$q$, (select grant_id from d2_paid_grant))) = '22023',
+  'D9. Se pudo quitar un acceso de compra desde el panel');
+reset role;
+select pg_temp.expect(
+  (select revoked_at is null from public.access_grants where id = (select grant_id from d2_paid_grant))
+  and (select o.status = 'paid' from public.orders o where o.id = (select (r ->> 'order_id')::uuid from d2_open2))
+  and (select count(*) = 0 from public.admin_course_actions where target_id = (select grant_id::text from d2_paid_grant)),
+  'D9. Rechazar el retiro cambió el acceso, la orden o dejó renglón');
+rollback;
+
+-- Con la bandera del segundo factor, el admin sin él (aal1) no es admin y recibe 42501 en todo
+begin;
+select pg_temp.require_mfa('true'::jsonb);
+do $$
+declare
+  c text;
+  r text;
+begin
+  perform pg_temp.as_user('adm', null, 'aal1');
+  foreach c in array pg_temp.panel_calls() loop
+    r := pg_temp.state(c);
+    if r <> '42501' then
+      raise exception 'FALLA D9. El admin sin segundo factor debía recibir 42501 en % y recibió %', c, r;
+    end if;
+  end loop;
+  if pg_temp.state(format($q$select public.admin_grant_access(%L, 'tools', null, now() + interval '5 days', 'x')$q$,
+       pg_temp.id('st2'))) <> '42501'
+     or pg_temp.state(format($q$select public.admin_revoke_access(%L)$q$, gen_random_uuid())) <> '42501' then
+    raise exception 'FALLA D9. El admin sin segundo factor llamó las funciones de F1';
+  end if;
+  reset role;
+  perform pg_temp.as_user('adm', null, 'aal2');
+  if pg_temp.state($q$select * from public.admin_list_subjects()$q$) <> 'ok' then
+    raise exception 'FALLA D9. El admin con segundo factor no pudo usar el panel';
+  end if;
+  reset role;
+end $$;
+rollback;
+
+-- Degradar al dueño o a otro admin. Un admin no puede, ni por set_user_role ni por el panel
+begin;
+select pg_temp.as_user('adm');
+select pg_temp.expect(
+  pg_temp.state(format($q$select public.set_user_role(%L, 'student')$q$, pg_temp.id('own'))) = '42501'
+  and pg_temp.state(format($q$select public.set_user_role(%L, 'student')$q$, pg_temp.id('adm2'))) = '42501'
+  and pg_temp.state(format($q$select public.set_user_role(%L, 'instructor')$q$, pg_temp.id('adm2'))) = '42501'
+  and pg_temp.state(format($q$select public.set_user_role(%L, 'student')$q$, pg_temp.id('adm'))) = '42501'
+  and pg_temp.state(format($q$select public.set_user_role(%L, 'admin')$q$, pg_temp.id('st1'))) = '42501'
+  and pg_temp.state(format($q$select public.admin_set_instructor_role(%L, true)$q$, pg_temp.id('own'))) = '22023'
+  and pg_temp.state(format($q$select public.admin_set_instructor_role(%L, true)$q$, pg_temp.id('adm2'))) = '22023',
+  'D9. Un admin degradó al dueño o a otro admin, o se nombró administrador a alguien');
+reset role;
+select pg_temp.expect(
+  (select role::text = 'owner' from public.user_roles where user_id = pg_temp.id('own'))
+  and (select role::text = 'admin' from public.user_roles where user_id = pg_temp.id('adm2'))
+  and (select role::text = 'admin' from public.user_roles where user_id = pg_temp.id('adm'))
+  and (select count(*) = 0 from public.role_audit where user_id in (pg_temp.id('own'), pg_temp.id('adm2'), pg_temp.id('adm'))),
+  'D9. Un rol cambió o dejó renglón en role_audit sin haberse permitido');
 rollback;
 
 \echo 'TODAS LAS PRUEBAS DEL PANEL DE CURSOS PASARON'
