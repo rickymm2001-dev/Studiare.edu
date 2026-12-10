@@ -10,6 +10,7 @@ export const migrationLaneText = {
     title: 'Crea tu contraseña',
     description:
       'Tu cuenta ya está en la nueva Studiare, con tus cursos y tu acceso. Elige una contraseña y entra.',
+    forEmail: (email: string) => `Para ${email}`,
     password: 'Contraseña',
     confirm: 'Repite la contraseña',
     submit: 'Guardar y entrar',
@@ -21,7 +22,7 @@ export const migrationLaneText = {
       same_password: 'Elige una contraseña distinta de la anterior.',
       needs_recent_login: 'Pide otro enlace para crear tu contraseña.',
       failed: 'No pudimos guardar la contraseña. Revisa tu conexión e intenta de nuevo.',
-      no_cloud: 'La nube no está conectada en esta versión.',
+      no_cloud: 'No pudimos conectarnos. Intenta más tarde.',
     },
   },
   expired: {

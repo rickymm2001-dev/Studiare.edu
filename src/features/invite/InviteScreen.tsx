@@ -97,7 +97,11 @@ export function InviteScreen({
               {text.linkLabel}
             </CardTitle>
           </CardHeader>
-          <p className="font-mono text-sm break-all" data-testid="invite-link">
+          <p
+            className="m-0 min-w-0 truncate font-mono text-sm"
+            title={url}
+            data-testid="invite-link"
+          >
             {url}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-3">

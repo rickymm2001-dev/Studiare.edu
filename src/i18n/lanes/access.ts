@@ -70,6 +70,12 @@ export const accessLaneText = {
       'Solo tu correo y una contraseña. Verificamos tu correo una vez y después entras sin códigos.',
     adultAccept: (age: number) => `Confirmo que tengo ${age} años o más.`,
     adultError: (age: number) => `Para crear una cuenta necesitas tener ${age} años o más.`,
+    // Aviso neutro. La aceptación del aviso de privacidad se registra después, en Completa tu registro
+    legalLead: 'Consulta los',
+    legalTerms: 'Términos y condiciones',
+    legalAnd: 'y el',
+    legalPrivacy: 'Aviso de privacidad',
+    legalNewTab: 'se abre en otra pestaña',
     submit: 'Crear cuenta',
     submitting: 'Creando tu cuenta',
     haveAccount: 'Ya tengo cuenta',

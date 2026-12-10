@@ -155,8 +155,10 @@ export function CreatePasswordScreen() {
       />
       {step === 'email' ? (
         <Card aria-labelledby="migrado-correo">
-          <CardHeader>
-            <CardTitle id="migrado-correo">{text.expired.title}</CardTitle>
+          <CardHeader className="mb-0">
+            <CardTitle id="migrado-correo" className="sr-only">
+              {text.expired.title}
+            </CardTitle>
           </CardHeader>
           <form
             className="flex flex-col gap-4"
@@ -205,7 +207,13 @@ export function CreatePasswordScreen() {
       {step === 'password' ? (
         <Card aria-labelledby="migrado-contrasena">
           <CardHeader>
-            <CardTitle id="migrado-contrasena">{text.createPassword.title}</CardTitle>
+            <CardTitle id="migrado-contrasena" className="sr-only">
+              {text.createPassword.title}
+            </CardTitle>
+            {/* Solo si la persona pasó por el código, que es cuando la pantalla conoce su correo */}
+            {verified && email !== '' ? (
+              <CardDescription>{text.createPassword.forEmail(cleanEmail(email))}</CardDescription>
+            ) : null}
           </CardHeader>
           <form
             className="flex flex-col gap-4"

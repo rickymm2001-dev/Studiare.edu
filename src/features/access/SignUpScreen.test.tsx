@@ -91,3 +91,23 @@ describe('SignUpScreen', () => {
     expect(await screen.findByRole('button', { name: text.signUp.submit })).toBeVisible();
   });
 });
+
+describe('SignUpScreen, textos legales', () => {
+  it('enlaza a los Términos y al Aviso de privacidad junto al botón', () => {
+    render(
+      <MemoryRouter initialEntries={[text.paths.signUp]}>
+        <Routes>
+          <Route path={text.paths.signUp} element={<SignUpScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: /Términos y condiciones/ })).toHaveAttribute(
+      'href',
+      '/terminos',
+    );
+    expect(screen.getByRole('link', { name: /Aviso de privacidad/ })).toHaveAttribute(
+      'href',
+      '/privacidad',
+    );
+  });
+});
