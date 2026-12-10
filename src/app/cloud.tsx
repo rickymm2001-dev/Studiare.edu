@@ -158,7 +158,7 @@ export function CloudBridge() {
 
       /**
        * Segundo factor del equipo (B9). Con la bandera requireMfa, que lee también el servidor, un
-       * médico, un admin o el dueño sin sesión aal2 ve la pantalla del código. Una sesión que ya lo dio
+       * médico, un instructor, un admin o el dueño sin sesión aal2 ve la pantalla del código. Una sesión que ya lo dio
        * no se vuelve a revisar. El alumno nunca
        */
       const checkMfa = async (identity: CloudIdentity, flags: Promise<unknown>) => {

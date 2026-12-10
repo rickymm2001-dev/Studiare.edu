@@ -1,5 +1,5 @@
 // El 42501 de las funciones del banco para el equipo (B11 sobre B9). Con la bandera requireMfa, un
-// médico, un admin o el dueño sin sesión aal2 cuenta como alumno en el servidor y las funciones editor_*
+// médico, un instructor, un admin o el dueño sin sesión aal2 cuenta como alumno en el servidor y las funciones editor_*
 // y admin_* le responden 42501. En vez de un error genérico se le pide su código. Si la sesión ya está
 // en aal2, o la bandera está apagada, el 42501 es de verdad falta de permiso y la pantalla lo dice.
 import { useAccess } from '@/app/accessState';

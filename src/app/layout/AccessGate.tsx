@@ -1,6 +1,6 @@
 // Lo que falta para entrar de lleno, antes de cualquier pantalla (B9 del plan del cambio). Un perfil que
 // nació sin formulario, por ejemplo al entrar por primera vez desde Ya tengo cuenta con el correo o con
-// Google, confirma su edad y acepta el aviso. Un médico, un admin o el dueño da su segundo factor
+// Google, confirma su edad y acepta el aviso. Un médico, un instructor, un admin o el dueño da su segundo factor
 // cuando la bandera requireMfa lo pide. Mientras se revisa con la nube la app queda tapada y siempre se
 // puede cerrar sesión. Las dos pantallas grandes se bajan solo cuando hacen falta. El aviso de
 // privacidad, los términos y la bienvenida siempre se pueden ver.

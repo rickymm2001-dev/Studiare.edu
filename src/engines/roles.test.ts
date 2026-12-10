@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignableRoles, checkRoleChange } from './roles';
+import { assignableRoles, checkRoleChange, filterableRoles } from './roles';
 
 describe('reglas de roles, iguales a set_user_role de Supabase (D-069, D-070)', () => {
   it('un alumno o un médico no cambian roles', () => {
@@ -43,15 +43,48 @@ describe('reglas de roles, iguales a set_user_role de Supabase (D-069, D-070)', 
     expect(
       checkRoleChange({ caller: 'owner', target: 'admin', next: 'physician', isSelf: false }).ok,
     ).toBe(true);
-    expect(assignableRoles('owner', 'student', false)).toEqual(['student', 'physician', 'admin']);
-    expect(assignableRoles('admin', 'student', false)).toEqual(['student', 'physician']);
-    expect(assignableRoles('admin', 'admin', false)).toEqual(['admin']);
+    expect(assignableRoles('owner', 'student', false, 'enarm')).toEqual([
+      'student',
+      'physician',
+      'admin',
+    ]);
+    expect(assignableRoles('admin', 'student', false, 'enarm')).toEqual(['student', 'physician']);
+    expect(assignableRoles('admin', 'admin', false, 'enarm')).toEqual(['admin']);
     // Un instructor ya nombrado se ve con su rol, y el admin lo puede pasar a otro. Nombrar instructores es de otro bloque
-    expect(assignableRoles('admin', 'instructor', false)).toEqual([
+    expect(assignableRoles('admin', 'instructor', false, 'enarm')).toEqual([
       'student',
       'physician',
       'instructor',
     ]);
-    expect(assignableRoles('admin', 'student', false)).not.toContain('instructor');
+    expect(assignableRoles('admin', 'student', false, 'enarm')).not.toContain('instructor');
+  });
+
+  it('en pregrado el menú no ofrece Médico, pero a quien ya lo es se le sigue viendo su rol', () => {
+    expect(assignableRoles('owner', 'student', false, 'pregrado')).toEqual(['student', 'admin']);
+    expect(assignableRoles('admin', 'student', false, 'pregrado')).toEqual(['student']);
+    expect(assignableRoles('admin', 'instructor', false, 'pregrado')).toEqual([
+      'student',
+      'instructor',
+    ]);
+    expect(assignableRoles('admin', 'physician', false, 'pregrado')).toEqual([
+      'student',
+      'physician',
+    ]);
+    expect(assignableRoles('owner', 'physician', false, 'pregrado')).toEqual([
+      'student',
+      'physician',
+      'admin',
+    ]);
+  });
+
+  it('el filtro de la lista ofrece Instructor, y Médico solo fuera de pregrado', () => {
+    expect(filterableRoles('pregrado')).toEqual(['student', 'instructor', 'admin', 'owner']);
+    expect(filterableRoles('enarm')).toEqual([
+      'student',
+      'instructor',
+      'physician',
+      'admin',
+      'owner',
+    ]);
   });
 });

@@ -29,7 +29,8 @@ import {
 import { readBankTeam } from '@/data/cloud/bankAdmin';
 import { needsMfaRole, resetUserMfa } from '@/data/cloud/mfa';
 import type { Role } from '@/data/schemas/common';
-import { assignableRoles } from '@/engines/roles';
+import { AUDIENCE } from '@/config/audience';
+import { assignableRoles, filterableRoles } from '@/engines/roles';
 import { adminText } from '@/i18n/admin';
 import { t } from '@/i18n/es-MX';
 import { Avatar } from '@/ui/components/avatar';
@@ -185,7 +186,7 @@ export function CloudUsers() {
           value={role}
           options={[
             { value: '', label: text.allRoles },
-            ...(['student', 'physician', 'admin', 'owner'] as const).map((value) => ({
+            ...filterableRoles(AUDIENCE).map((value) => ({
               value,
               label: t.roles.names[value],
             })),
@@ -359,7 +360,7 @@ function RoleControl({
   onRole,
   labelHidden,
 }: Pick<RowProps, 'user' | 'isSelf' | 'callerRole' | 'onRole'> & { labelHidden: boolean }) {
-  const options = assignableRoles(callerRole, user.role, isSelf);
+  const options = assignableRoles(callerRole, user.role, isSelf, AUDIENCE);
   if (options.length > 1) {
     return (
       <SelectField
