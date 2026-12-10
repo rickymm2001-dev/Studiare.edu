@@ -25,6 +25,7 @@ import {
   Scale,
   Settings,
   SlidersHorizontal,
+  UserPlus,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
 import type { Role } from '@/data/schemas/common';
 import { t } from '@/i18n/core';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { screenPath } from './screens';
 
 const courseNav = contentLaneText.nav;
@@ -130,6 +132,13 @@ const studentMain: readonly MainNavItem[] = [
     label: courseNav.store,
     icon: Store,
     flag: 'courseArea',
+  },
+  // Invitar (E1). También al final, en Más, y solo en pregrado
+  {
+    path: referralsLaneText.paths.invite,
+    label: referralsLaneText.nav.invite,
+    icon: UserPlus,
+    flag: 'inviteArea',
   },
 ];
 

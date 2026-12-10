@@ -4,12 +4,14 @@
 // el segundo factor. Sin la cuenta de la nube no hay pagos que ver.
 import { useCloud } from '@/app/cloudState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { isPregradoBuild } from '@/config/audience';
 import { readBillingSummary } from '@/data/cloud/adminBilling';
 import { t } from '@/i18n/es-MX';
 import { invoicesText } from '@/i18n/invoices';
 import { Card, CardHeader, CardTitle } from '@/ui/components/card';
 import { LoadingState } from '@/ui/states/states';
 import { AdminQueryFailure } from './AdminQueryFailure';
+import { AttributionAdminCard } from './AttributionAdminCard';
 import { InvoiceRequestsCard } from './InvoiceRequestsCard';
 import { PromotionCodesCard } from './PromotionCodesCard';
 import { RecentPaymentsCard } from './RecentPaymentsCard';
@@ -31,6 +33,7 @@ export function BillingAdminScreen() {
           <InvoiceRequestsCard />
           <PromotionCodesCard />
           <RecentPaymentsCard />
+          {isPregradoBuild() ? <AttributionAdminCard /> : null}
         </>
       ) : (
         <Card>

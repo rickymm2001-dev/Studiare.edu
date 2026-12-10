@@ -14,3 +14,11 @@ describe('rutas públicas de los carriles', () => {
     expect(isPublicScreenPath('/acceso/dispositivos')).toBe(false);
   });
 });
+
+describe('enlace de invitación (E1)', () => {
+  it('/i/<token> se abre sin cuenta, y /i/ solo no', () => {
+    expect(isPublicScreenPath('/i/0123456789abcdef0123456789abcdef')).toBe(true);
+    expect(isPublicScreenPath('/i/')).toBe(false);
+    expect(isPublicScreenPath('/invitar')).toBe(false);
+  });
+});

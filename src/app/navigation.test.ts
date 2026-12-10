@@ -20,14 +20,14 @@ import {
 } from './navigation';
 import { SCREENS, screenPath } from './screens';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { referralsLaneText } from '@/i18n/lanes/referrals';
 
 /** El menú tal como lo ve cada construcción. Desarrollo, para que Datos de demostración también cuente */
 const flagsFor =
   (audience: Audience) =>
   (flag: FeatureFlag): boolean =>
     isFeatureEnabled(flag, { appEnv: 'development', stored: null, audience });
-const navFor = (role: Role, audience: Audience): RoleNav =>
-  navForRole(role, flagsFor(audience));
+const navFor = (role: Role, audience: Audience): RoleNav => navForRole(role, flagsFor(audience));
 /** La construcción del ENARM, que no debe cambiar con la tienda */
 const ENARM = (role: Role): RoleNav => navFor(role, 'enarm');
 
@@ -288,6 +288,7 @@ describe('tienda y Mis cursos en el menú (C2)', () => {
       t.navItems.progress,
       t.navItems.calendar,
       nav.store,
+      referralsLaneText.nav.invite,
     ]);
     expect(labels(phoneBarItems(student))).toEqual([
       t.navItems.home,
@@ -296,7 +297,7 @@ describe('tienda y Mis cursos en el menú (C2)', () => {
       t.navItems.progress,
     ]);
     expect(moreSections(student).map((section) => labels(section.items))).toEqual([
-      [t.navItems.outlines, t.navItems.calendar, nav.store],
+      [t.navItems.outlines, t.navItems.calendar, nav.store, referralsLaneText.nav.invite],
       [t.navItems.settings],
     ]);
   });
@@ -309,6 +310,7 @@ describe('tienda y Mis cursos en el menú (C2)', () => {
     const items = allItems(ENARM(role)).map((entry) => entry.path);
     expect(items).not.toContain(contentLaneText.paths.store);
     expect(items).not.toContain(contentLaneText.paths.myCourses);
+    expect(items).not.toContain(referralsLaneText.paths.invite);
   });
 
   it('las rutas del menú son las de la tienda y no se repiten en pregrado', () => {

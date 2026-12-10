@@ -6,6 +6,7 @@
 // baja el catálogo del banco de la nube al conectar y cada 6 horas. En la demostración no hace nada.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect } from 'react';
+import { isPregradoBuild } from '@/config/audience';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { trackSignupCompleted } from '@/data/analytics/control';
 import {
@@ -23,6 +24,7 @@ import { clearPendingSignup, readPendingSignup } from '@/data/cloud/pendingSignu
 import { useDataApi } from '@/data/context';
 import { runSync } from '@/data/sync/runSync';
 import { refreshCloudPlan } from '@/data/payments/cloudPlan';
+import { claimPendingAttribution } from '@/data/attribution/pendingInvite';
 import { redeemPendingReferral } from '@/data/referrals/pendingReferral';
 import { createSupabaseTransport } from '@/data/sync/supabaseTransport';
 import {
@@ -323,6 +325,9 @@ export function CloudBridge() {
           // dispositivo reclamado y el registro completo, así quien todavía no acepta el aviso ni
           // confirma su edad no manda nada. Sin código guardado no hace nada (respuesta 77, B7)
           void redeemPendingReferral(cloud);
+          // La atribución del enlace de invitación de pregrado (E1). Se reclama una sola vez por cuenta, con el token
+          // guardado o sin él, ya con el dispositivo reclamado y el registro completo. La base decide todo
+          if (isPregradoBuild()) void claimPendingAttribution(cloud, identity.authId);
           if (syncing?.authId !== identity.authId) {
             syncing?.handle.stop();
             const status = useSyncStatus.getState();
