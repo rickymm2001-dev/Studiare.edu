@@ -92,6 +92,17 @@ export interface InjectedFailure {
   body: Record<string, unknown>;
 }
 
+/** Un renglón de la bitácora de una persona, como lo devuelve admin_person_log */
+export interface PersonLogRow {
+  userId: string;
+  at: string;
+  source: 'role' | 'promoter' | 'course';
+  action: string;
+  actorAlias: string | null;
+  detail: Record<string, unknown>;
+  note: string | null;
+}
+
 export interface CourseServer {
   world: CourseWorld;
   grants: Grant[];
@@ -99,6 +110,8 @@ export interface CourseServer {
   refunds: RefundRequest[];
   alerts: AlertRow[];
   promoters: Promoter[];
+  /** La bitácora de las personas. El servidor agrega aquí cada alta de promotor y cada rol de instructor */
+  personLog: PersonLogRow[];
   calls: ServerCall[];
   /** Llamadas de un tipo y un nombre, en orden */
   callsTo(kind: ServerCall['kind'], name: string): ServerCall[];
@@ -193,6 +206,7 @@ export async function installCourseServer(
   const refunds: RefundRequest[] = [];
   const alerts: AlertRow[] = [];
   const promoters: Promoter[] = [];
+  const personLog: PersonLogRow[] = [];
   const calls: ServerCall[] = [];
   const watched = new Map<string, number>();
   const failures = new Map<string, InjectedFailure>();
@@ -813,8 +827,20 @@ export async function installCourseServer(
     }));
   };
   const setInstructorRole = (caller: Caller | null, args: Record<string, unknown>) => {
-    requireAdmin(caller);
+    const admin = requireAdmin(caller);
     const userId = String(args.p_user);
+    personLog.push({
+      userId,
+      at: iso(now()),
+      source: 'role',
+      action: 'role_changed',
+      actorAlias: aliasOf(admin.userId),
+      detail:
+        args.p_enabled === true
+          ? { old_role: 'student', new_role: 'instructor' }
+          : { old_role: 'instructor', new_role: 'student' },
+      note: null,
+    });
     if (args.p_enabled === true) instructorIds.add(userId);
     else {
       instructorIds.delete(userId);
@@ -873,11 +899,22 @@ export async function installCourseServer(
     }));
   };
   const setPromoter = (caller: Caller | null, args: Record<string, unknown>) => {
-    requireAdmin(caller);
+    const admin = requireAdmin(caller);
     const userId = String(args.p_user);
+    if (userId === admin.userId)
+      throw pgFail('42501', 'No puedes darte de alta como promotor a ti mismo', 403);
     const existing = promoters.find((row) => row.userId === userId);
     const direct = (args.p_direct_pct as number | null) ?? existing?.directPct ?? 10;
     const second = (args.p_second_pct as number | null) ?? existing?.secondPct ?? 5;
+    personLog.push({
+      userId,
+      at: iso(now()),
+      source: 'promoter',
+      action: existing?.revokedAt === null ? 'update' : 'add',
+      actorAlias: aliasOf(admin.userId),
+      detail: { direct_pct: direct, second_pct: second },
+      note: (args.p_note as string | null) ?? null,
+    });
     if (existing) {
       existing.directPct = direct;
       existing.secondPct = second;
@@ -892,6 +929,41 @@ export async function installCourseServer(
       });
     }
     return null;
+  };
+
+  const revokePromoter = (caller: Caller | null, args: Record<string, unknown>) => {
+    const admin = requireAdmin(caller);
+    const userId = String(args.p_user);
+    const existing = promoters.find((row) => row.userId === userId && row.revokedAt === null);
+    if (!existing) return false;
+    existing.revokedAt = iso(now());
+    personLog.push({
+      userId,
+      at: iso(now()),
+      source: 'promoter',
+      action: 'revoke',
+      actorAlias: aliasOf(admin.userId),
+      detail: { direct_pct: existing.directPct, second_pct: existing.secondPct },
+      note: (args.p_note as string | null) ?? null,
+    });
+    return true;
+  };
+  /** admin_person_log. Lo más nuevo primero, con el alias de quien actuó y nunca su correo ni su id */
+  const adminPersonLog = (caller: Caller | null, args: Record<string, unknown>) => {
+    requireAdmin(caller);
+    const limit = Math.min(Math.max(Number(args.p_limit ?? 50), 1), 200);
+    return personLog
+      .filter((row) => row.userId === args.p_user)
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+      .slice(0, limit)
+      .map((row) => ({
+        at: row.at,
+        source: row.source,
+        action: row.action,
+        actor_alias: row.actorAlias,
+        detail: row.detail,
+        note: row.note,
+      }));
   };
 
   const refundQueue = (caller: Caller) => {
@@ -985,6 +1057,8 @@ export async function installCourseServer(
     },
     admin_list_promoters: (caller) => adminPromoters(requireAdmin(caller)),
     admin_set_promoter: setPromoter,
+    admin_revoke_promoter: revokePromoter,
+    admin_person_log: adminPersonLog,
     admin_course_refund_queue: (caller) => refundQueue(requireAdmin(caller)),
     admin_resolve_course_refund: resolveRefund,
     admin_money_incidents: (caller) => {
@@ -1294,6 +1368,7 @@ export async function installCourseServer(
     refunds,
     alerts,
     promoters,
+    personLog,
     calls,
     callsTo: (kind, name) => calls.filter((call) => call.kind === kind && call.name === name),
     grantAccess(email, input) {

@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import type { PersonLogEntry } from '@/data/admin/people/peopleApi';
+import { describeLogEntry, logDate } from './logSentence';
+
+const entry = (patch: Partial<PersonLogEntry>): PersonLogEntry => ({
+  at: '2026-12-10T20:30:00Z',
+  source: 'role',
+  action: 'role_changed',
+  actorAlias: 'Ricardo',
+  detail: {},
+  note: null,
+  ...patch,
+});
+
+describe('describeLogEntry', () => {
+  it('dice quién cambió el rol y de cuál a cuál', () => {
+    expect(
+      describeLogEntry(entry({ detail: { old_role: 'student', new_role: 'instructor' } })),
+    ).toEqual({ sentence: 'Ricardo cambió el rol de Alumno a Instructor', reason: null });
+  });
+
+  it('sin rol anterior dice que le puso el rol', () => {
+    expect(
+      describeLogEntry(entry({ detail: { old_role: null, new_role: 'admin' } })).sentence,
+    ).toBe('Ricardo le puso el rol Administrador');
+  });
+
+  it('el alta de promotor lleva las tasas y el motivo aparte', () => {
+    const line = describeLogEntry(
+      entry({
+        source: 'promoter',
+        action: 'add',
+        actorAlias: 'Paco',
+        detail: { direct_pct: '20.00', second_pct: 10 },
+        note: 'por su canal',
+      }),
+    );
+    expect(line.sentence).toBe(
+      'Paco lo dio de alta como promotor, 20 % directo y 10 % segundo nivel',
+    );
+    expect(line.reason).toBe('por su canal');
+  });
+
+  it('cambio de tasas y baja', () => {
+    expect(
+      describeLogEntry(
+        entry({ source: 'promoter', action: 'update', detail: { direct_pct: 15, second_pct: 5 } }),
+      ).sentence,
+    ).toBe('Ricardo cambió sus tasas de promotor, 15 % directo y 5 % segundo nivel');
+    expect(describeLogEntry(entry({ source: 'promoter', action: 'revoke' })).sentence).toBe(
+      'Ricardo lo dio de baja como promotor',
+    );
+  });
+
+  it('las acciones de cursos y el actor desconocido', () => {
+    expect(
+      describeLogEntry(
+        entry({
+          source: 'course',
+          action: 'access_granted',
+          actorAlias: null,
+          detail: { scope: 'tools' },
+        }),
+      ).sentence,
+    ).toBe('Alguien del equipo le dio acceso a las herramientas de estudio');
+    expect(
+      describeLogEntry(
+        entry({
+          source: 'course',
+          action: 'subject_instructor_set',
+          detail: { subject_title: 'Fisiología' },
+        }),
+      ).sentence,
+    ).toBe('Ricardo le asignó la materia Fisiología');
+    expect(
+      describeLogEntry(
+        entry({ source: 'course', action: 'access_revoked', detail: { reason: 'duplicado' } }),
+      ),
+    ).toEqual({ sentence: 'Ricardo le quitó un acceso', reason: 'duplicado' });
+    expect(describeLogEntry(entry({ source: 'course', action: 'algo_nuevo' })).sentence).toBe(
+      'Ricardo hizo un cambio en sus cursos',
+    );
+  });
+
+  it('la fecha sale en español', () => {
+    expect(logDate('2026-12-10T20:30:00Z')).toMatch(/dic/i);
+    expect(logDate('no es fecha')).toBe('');
+  });
+});
