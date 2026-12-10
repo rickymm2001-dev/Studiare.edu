@@ -11,8 +11,7 @@ export const plansLaneText = {
     plans: {
       plus: {
         name: 'Plus',
-        summary:
-          'Abre las herramientas de estudio, como los apuntes, el repaso espaciado y los cuestionarios.',
+        summary: 'Abre las herramientas de estudio, como los apuntes y el repaso espaciado.',
       },
       pro: {
         name: 'Pro',
@@ -56,6 +55,8 @@ export const plansLaneText = {
     endsOn: (date: string) => `Se canceló. Conservas el acceso hasta el ${date}.`,
     pastDue: (date: string) =>
       `No pudimos cobrar la renovación. Tienes acceso hasta el ${date}. Actualiza tu tarjeta desde Administrar.`,
+    pastDueNoAccess:
+      'No pudimos cobrar la renovación. Tu acceso está en pausa hasta que se cobre. Actualiza tu tarjeta desde Administrar.',
     ended: (date: string) => `Terminó el ${date}.`,
     endedNoDate: 'Tu suscripción terminó.',
     manage: 'Administrar',

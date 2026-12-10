@@ -170,6 +170,20 @@ describe('Mi suscripción', () => {
     expect(screen.queryByRole('button', { name: plansLaneText.mine.manage })).toBeNull();
   });
 
+  it('la fecha de renovación sale del periodo y con un cobro fallido solo del acceso vigente', async () => {
+    const { unmount } = mine({
+      enabled: on,
+      loadMyPlan: () => Promise.resolve(active({ accessUntil: '2027-02-11T00:30:00Z' })),
+    });
+    expect(await screen.findByText('Se renueva el 10 de febrero de 2027.')).toBeVisible();
+    unmount();
+    mine({
+      enabled: on,
+      loadMyPlan: () => Promise.resolve(active({ status: 'past_due', accessUntil: null })),
+    });
+    expect(await screen.findByText(/Tu acceso está en pausa hasta que se cobre/)).toBeVisible();
+  });
+
   it('al volver de Stripe sin suscripción todavía avisa que se confirma el pago', async () => {
     mine(
       { enabled: on, loadMyPlan: () => Promise.resolve({ ok: true, subscription: null }) },

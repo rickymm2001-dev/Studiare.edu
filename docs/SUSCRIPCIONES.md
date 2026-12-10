@@ -22,6 +22,22 @@ Idempotencia, por tres capas. El id del evento (payment_webhook_events), el id d
 
 Alcances por plan, en datos (plan_scopes). Plus abre tools. Pro y Premium abren all_courses y tools.
 
+## Reglas de seguridad que se agregaron tras la revisión
+
+- Un aviso de que terminó una suscripción que la base no conocía la crea ya terminada, como lápida. Un alta o un pago que lleguen después no la reviven. El pago tardío queda anotado y avisa al administrador.
+- Una factura de plan sin la marca course_plan que la base aún no conoce se decide leyendo la suscripción en Stripe. Si no se puede leer se contesta 500 y Stripe reintenta, nunca pasa al camino del ENARM.
+- La factura pagada trae el Price de su línea (o se lee de la suscripción) y debe ser uno del historial de product_prices del producto de la suscripción. Si no, no da acceso, se anota y avisa.
+- Dos suscripciones del mismo alumno. La sesión de pago vence a los 30 a 60 minutos y su llave de idempotencia es por alumno, plan, periodo y cliente. Si de todos modos se paga una segunda mientras hay otra activa, la factura se anota, no da acceso y se encola cancelarla con la cola del ENARM (billing_actions, motivo second_subscription). Esa cola solo cancela, no devuelve el dinero. El reembolso lo hace una persona en Stripe al ver el aviso.
+- Reembolso total o contracargo perdido de la factura de un plan. La factura se ubica por el PaymentIntent. Se quita el acceso de ese periodo (motivo refund o chargeback), se encola cancelar la suscripción para que no se renueve y se deja un aviso al administrador en admin_alerts. Un contracargo abierto solo avisa. Los reembolsos parciales no cambian nada. Lo anotado vive en course_subscription_incidents, que solo se agrega.
+- Un estado viejo no regresa la suscripción. invoice.paid avanza la hora del último aviso, una suscripción con un pago no vuelve a incompleta y un cobro fallido anterior a una factura pagada se ignora.
+- El Price de Stripe se revisa al vender. Debe estar activo, en pesos, por el monto de la base, recurrente de un solo intervalo, sin uso medido ni prueba gratis, y su producto de Stripe debe estar activo y llevar en su metadata studiare_plan con el nombre del plan (plus, pro o premium). Sin esa marca no se vende.
+
+## Configuración que exige el portal y el despliegue
+
+- STRIPE_PORTAL_CONFIG_COURSE_PLAN debe ser una configuración del portal con la cancelación al final del periodo (subscription_cancel.mode en at_period_end), el cambio de plan apagado (subscription_update desactivado), y solo cambiar la tarjeta y ver facturas además de cancelar.
+- Las configuraciones del portal del ENARM (STRIPE_PORTAL_CONFIG_FOUNDER y STRIPE_PORTAL_CONFIG_REGULAR) no deben listar los productos de plan, para que desde ahí no se cambie a un plan de pregrado.
+- Orden de despliegue. Primero el SQL (la migración) y después el webhook y las funciones. Si el webhook llega antes que la migración, las funciones nuevas no existen y los avisos de plan contestan 500 hasta que se aplique, y Stripe reintenta.
+
 ## Qué se confirmó en la documentación de Stripe
 
 Eventos confirmados customer.subscription.created, updated y deleted, invoice.paid e invoice.payment_failed. Estados incomplete, incomplete_expired, trialing, active, past_due, canceled, unpaid y paused. Campos cancel_at_period_end, cancel_at, ended_at y canceled_at, el periodo en items.data con current_period_start y current_period_end, y en la factura parent.subscription_details.subscription y lines.data period.
@@ -30,7 +46,7 @@ Eventos confirmados customer.subscription.created, updated y deleted, invoice.pa
 
 - Que la factura traiga parent.subscription_details.metadata. Por eso una factura sin la marca se reconoce porque su suscripción ya está en la base (course_subscription_exists).
 - Que el aviso de la sesión traiga la suscripción ya creada en todos los casos. Si llega primero invoice.paid, la base crea la suscripción con los datos de la factura solo si trae alumno y plan, y si no, contesta unknown y queda en el registro.
-- Reembolsos y disputas de una factura de suscripción. No están diseñados. Hoy solo se terminan con la cancelación.
+- Que charge.refunded y charge.dispute traigan el PaymentIntent que ubica la factura por GET /v1/invoice_payments, que es lo que ya usa el camino del ENARM. Y el campo del Price en las líneas de la factura (pricing.price_details.price en la forma nueva, price.id en la anterior), por eso si falta se lee de la suscripción.
 - La regla del panel de Stripe de cancelar la suscripción tras agotar los reintentos. Es una configuración recomendada. Sin ella, una suscripción impaga queda en pago pendiente y su acceso vence por fecha.
 
 ## Lo que decide Paco
@@ -55,5 +71,5 @@ El precio recurrente sigue bloqueado en el panel. Desbloquearlo pide una funció
 
 - Desbloqueo del precio recurrente en el panel con validación contra Stripe.
 - Pantalla de Premium, si Paco decide venderlo.
-- Reembolsos y disputas de suscripciones.
+- Devolver el dinero de una segunda suscripción pagada por error, que hoy hace una persona.
 - Correos de aviso de cobro fallido o de fin de suscripción, que necesitan el sí de Ricardo para enviarse a alumnos.

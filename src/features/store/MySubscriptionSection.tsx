@@ -32,13 +32,17 @@ const defaultGo = (url: string) => {
 };
 
 function statusLine(sub: MyPlanSubscription): string {
-  const until = sub.accessUntil ?? sub.periodEnd;
   if (sub.status === 'ended') {
     return sub.endedAt ? text.ended(longDate(sub.endedAt)) : text.endedNoDate;
   }
-  if (sub.status === 'past_due') return until ? text.pastDue(longDate(until)) : text.endedNoDate;
-  if (!until) return '';
-  return sub.cancelAtPeriodEnd ? text.endsOn(longDate(until)) : text.renews(longDate(until));
+  // Con un cobro fallido solo cuenta el acceso que sigue vigente. La fecha del periodo ya no dice nada del acceso
+  if (sub.status === 'past_due') {
+    return sub.accessUntil ? text.pastDue(longDate(sub.accessUntil)) : text.pastDueNoAccess;
+  }
+  if (!sub.periodEnd) return '';
+  return sub.cancelAtPeriodEnd
+    ? text.endsOn(longDate(sub.periodEnd))
+    : text.renews(longDate(sub.periodEnd));
 }
 
 function Body({
