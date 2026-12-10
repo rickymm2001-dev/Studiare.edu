@@ -40,6 +40,8 @@ import {
 import {
   createStripeCustomer,
   idOf,
+  invoiceOfPayments,
+  invoicePaymentParams,
   isMissingCustomer,
   storedEvent,
   stripeCall,
@@ -83,6 +85,8 @@ export interface PlanSessionInput {
   plan: string;
   billing: PlanBilling;
   stripePriceId: string;
+  /** Cuándo vence la sesión, en segundos Unix. Stripe pide entre 30 minutos y 24 horas desde que se crea */
+  expiresAt: number;
 }
 
 /**
@@ -106,6 +110,7 @@ export function planSessionParams(input: PlanSessionInput): URLSearchParams {
     'payment_method_types[0]': 'card',
     client_reference_id: input.userId,
     locale: 'es-419',
+    expires_at: String(input.expiresAt),
     'custom_text[submit][message]': planNoticeText(input.billing),
     success_url: planResultUrl(input.appUrl, 'ok'),
     cancel_url: planResultUrl(input.appUrl, 'cancelado'),
@@ -158,32 +163,47 @@ async function callRpc(rpc: CourseRpc, name: string, args: Json): Promise<Course
   }
 }
 
+/** El campo de la metadata del producto de Stripe que dice de qué plan es. Lo pone la persona que crea el producto */
+export const STRIPE_PRODUCT_PLAN_KEY = 'studiare_plan';
+
 /**
  * Lee el Price en Stripe y comprueba que cobra lo que dice la base. Devuelve true si cuadra. Un Price que no existe,
- * está archivado, no es recurrente, es de otro intervalo, otra moneda u otro monto no se vende
+ * está archivado, no es recurrente, es de otro intervalo, otra moneda, otro monto, de uso medido, con prueba
+ * gratis, o cuyo producto no está activo ni marcado como de este plan, no se vende
  */
 async function priceMatches(
   client: StripeClient,
   priceId: string,
   billing: PlanBilling,
   amountCents: number,
+  plan: string,
   log: (line: string) => void,
 ): Promise<boolean> {
-  const reply = await stripeCall(client, 'GET', `/v1/prices/${encodeURIComponent(priceId)}`);
+  const reply = await stripeCall(
+    client,
+    'GET',
+    `/v1/prices/${encodeURIComponent(priceId)}`,
+    new URLSearchParams({ 'expand[]': 'product' }),
+  );
   if (!reply.ok) {
     log(`No se pudo leer el Price ${priceId}. ${stripeFailureLine(reply)}`);
     return false;
   }
   const recurring = asRecord(reply.body.recurring);
+  const product = asRecord(reply.body.product);
   const matches =
     reply.body.active === true &&
     asString(reply.body.currency)?.toLowerCase() === 'mxn' &&
     asNumber(reply.body.unit_amount) === amountCents &&
     asString(recurring.interval) === billing &&
-    (asNumber(recurring.interval_count) ?? 1) === 1;
+    (asNumber(recurring.interval_count) ?? 1) === 1 &&
+    (asString(recurring.usage_type) ?? 'licensed') === 'licensed' &&
+    (asNumber(recurring.trial_period_days) ?? 0) === 0 &&
+    product.active === true &&
+    asString(asRecord(product.metadata)[STRIPE_PRODUCT_PLAN_KEY]) === plan;
   if (!matches) {
     log(
-      `El Price ${priceId} no cuadra con la base (activo, mxn, monto, intervalo ${billing}). No se vende`,
+      `El Price ${priceId} no cuadra con la base (activo, mxn, monto, intervalo ${billing}, sin uso medido ni prueba, producto activo con ${STRIPE_PRODUCT_PLAN_KEY} ${plan}). No se vende`,
     );
   }
   return matches;
@@ -235,7 +255,7 @@ export async function handleCreatePlanCheckout(
     const priceId = asString(row.stripe_price_id);
     const amountCents = asNumber(row.amount_cents);
     if (!plan || !priceId || amountCents === null || amountCents <= 0) return fail('provider');
-    if (!(await priceMatches(client, priceId, billing, Math.round(amountCents), deps.log))) {
+    if (!(await priceMatches(client, priceId, billing, Math.round(amountCents), plan, deps.log))) {
       return fail('provider');
     }
 
@@ -258,13 +278,26 @@ export async function handleCreatePlanCheckout(
         plan,
         billing,
         stripePriceId: priceId,
+        expiresAt,
       });
-    let created = await stripeCall(client, 'POST', '/v1/checkout/sessions', paramsFor(customerId));
+    // La sesión vence en 30 a 60 minutos, no en las 24 horas de Stripe, y la llave de idempotencia es la misma para el
+    // mismo alumno, plan, periodo y cliente dentro de cada ventana de 30 minutos. Un doble clic o dos pestañas
+    // reciben la misma sesión, y no abren dos pagos
+    const windowSeconds = 1800;
+    const bucket = Math.floor(deps.now() / 1000 / windowSeconds);
+    const expiresAt = (bucket + 2) * windowSeconds;
+    const keyFor = (customer: string) =>
+      `studiare-plan-${user.id}-${plan}-${billing}-${customer}-${String(bucket)}`;
+    let created = await stripeCall(client, 'POST', '/v1/checkout/sessions', paramsFor(customerId), {
+      idempotencyKey: keyFor(customerId),
+    });
     // El cliente guardado puede ya no existir. Se crea otro y se reintenta una vez, como en el resto de pagos
     if (!created.ok && known && isMissingCustomer(created)) {
       customerId = await createStripeCustomer(client, user, deps, known);
       if (!customerId) return fail('provider');
-      created = await stripeCall(client, 'POST', '/v1/checkout/sessions', paramsFor(customerId));
+      created = await stripeCall(client, 'POST', '/v1/checkout/sessions', paramsFor(customerId), {
+        idempotencyKey: keyFor(customerId),
+      });
     }
     if (!created.ok) {
       deps.log(`Stripe rechazó la suscripción de un plan. ${stripeFailureLine(created)}`);
@@ -349,6 +382,23 @@ export async function handleCoursePlanEvent(
       case 'invoice.paid':
       case 'invoice.payment_failed':
         return await invoiceEvent(event, eventId, type, object, deps);
+      case 'charge.refunded':
+        return object.refunded === true
+          ? await reverseEvent(event, eventId, 'refund', idOf(object.payment_intent), {}, deps)
+          : null;
+      case 'charge.dispute.created':
+        return await reverseEvent(
+          event,
+          eventId,
+          'dispute_opened',
+          idOf(object.payment_intent),
+          { reason: asString(object.reason), status: asString(object.status) },
+          deps,
+        );
+      case 'charge.dispute.closed':
+        return asString(object.status) === 'lost'
+          ? await reverseEvent(event, eventId, 'chargeback', idOf(object.payment_intent), {}, deps)
+          : null;
       default:
         return null;
     }
@@ -424,6 +474,83 @@ async function subscriptionEvent(
   return done(asString(applied?.status) ?? 'Ignorado');
 }
 
+/** La suscripción de Stripe, para decidir por su metadata. Si no se puede leer lanza, y se contesta 500 */
+async function readSubscription(ref: string, deps: CourseWebhookDeps): Promise<Json> {
+  const key = deps.env.STRIPE_SECRET_KEY ?? '';
+  if (key === '') {
+    deps.log('Falta STRIPE_SECRET_KEY para leer la suscripción de una factura. Stripe reintentará');
+    throw new RetryLater('suscripción');
+  }
+  const reply = await stripeCall(
+    { key, fetch: deps.fetch },
+    'GET',
+    `/v1/subscriptions/${encodeURIComponent(ref)}`,
+  );
+  if (!reply.ok) {
+    deps.log(`No se pudo leer la suscripción ${ref}. ${stripeFailureLine(reply)}`);
+    throw new RetryLater('suscripción');
+  }
+  return reply.body;
+}
+
+/**
+ * El Price de Stripe que se cobró en una factura. Sale de la línea (pricing.price_details.price en la forma nueva,
+ * price.id en la anterior). Si la línea no lo trae se lee de la suscripción (items.data[0].price.id)
+ */
+async function priceOfInvoice(
+  lines: Json[],
+  ref: string,
+  deps: CourseWebhookDeps,
+): Promise<string | null> {
+  for (const line of lines) {
+    const details = asRecord(asRecord(line.pricing).price_details);
+    const price = idOf(details.price) ?? idOf(line.price) ?? idOf(asRecord(line.plan));
+    if (price) return price;
+  }
+  const sub = await readSubscription(ref, deps);
+  return idOf(asRecord(asArray(asRecord(sub.items).data)[0]).price);
+}
+
+/**
+ * Un reembolso total, un contracargo abierto o uno perdido. Ubica la factura por el PaymentIntent, como el camino del
+ * ENARM, y la base la busca entre las facturas de planes. Si no es de un plan devuelve null y el aviso sigue su camino
+ */
+async function reverseEvent(
+  event: Json,
+  eventId: string,
+  kind: 'refund' | 'chargeback' | 'dispute_opened',
+  intent: string | null,
+  detail: Json,
+  deps: CourseWebhookDeps,
+): Promise<Response | null> {
+  if (!intent) return null;
+  const key = deps.env.STRIPE_SECRET_KEY ?? '';
+  if (key === '') return null;
+  const lookup = await stripeCall(
+    { key, fetch: deps.fetch },
+    'GET',
+    '/v1/invoice_payments',
+    invoicePaymentParams(intent),
+  );
+  if (!lookup.ok) {
+    deps.log(`No se pudo buscar la factura del cobro ${intent}. ${stripeFailureLine(lookup)}`);
+    throw new RetryLater('factura del cobro');
+  }
+  const invoiceId = invoiceOfPayments(lookup.body);
+  if (!invoiceId) return null;
+  const reversed = await applyRpc(deps, 'course_subscription_reverse_invoice', {
+    p_invoice: invoiceId,
+    p_kind: kind,
+    p_event_id: eventId,
+    p_payload: payloadOf(event),
+    p_detail: detail,
+  });
+  const status = asString(reversed?.status);
+  if (!status || status === 'not_found') return null;
+  deps.log(`Aviso ${kind} de la factura ${invoiceId} de un plan quedó como ${status}`);
+  return done(status);
+}
+
 /** La suscripción de una factura, en la forma nueva (parent) y en la anterior */
 function invoiceSubscription(invoice: Json): { ref: string | null; metadata: Json } {
   const parent = asRecord(asRecord(invoice.parent).subscription_details);
@@ -445,16 +572,24 @@ async function invoiceEvent(
   invoice: Json,
   deps: CourseWebhookDeps,
 ): Promise<Response | null> {
-  const { ref, metadata } = invoiceSubscription(invoice);
+  const found = invoiceSubscription(invoice);
+  const { ref } = found;
+  let metadata = found.metadata;
   if (!ref) return null;
   if (metadata.mode !== COURSE_PLAN_MODE) {
-    // Algunas versiones no traen la metadata de la suscripción en la factura. Se sabe por la base
+    // Algunas versiones no traen la metadata de la suscripción en la factura. Primero se sabe por la base
     const known = await callRpc(deps.rpc, 'course_subscription_exists', { p_ref: ref });
     if (!known.ok) {
       deps.log(`course_subscription_exists falló ${String(known.status)} ${known.code}`);
       throw new RetryLater('course_subscription_exists');
     }
-    if (known.data !== true) return null;
+    if (known.data !== true) {
+      // Si la base aún no la conoce (el pago llegó antes que el alta) se lee la suscripción en Stripe y se decide
+      // por su metadata. Si no se puede leer se contesta 500 y Stripe reintenta, nunca se deja al camino del ENARM
+      const sub = await readSubscription(ref, deps);
+      metadata = asRecord(sub.metadata);
+      if (metadata.mode !== COURSE_PLAN_MODE) return null;
+    }
   }
   const eventAt = unixToIso(event.created);
   if (type === 'invoice.payment_failed') {
@@ -481,6 +616,7 @@ async function invoiceEvent(
   }
   const userId = metadata.user_id;
   const paidAt = asNumber(asRecord(invoice.status_transitions).paid_at) ?? asNumber(event.created);
+  const price = await priceOfInvoice(lines, ref, deps);
   const paid = await applyRpc(deps, 'course_subscription_paid', {
     p_ref: ref,
     p_invoice: invoiceId,
@@ -494,9 +630,11 @@ async function invoiceEvent(
     p_customer: idOf(invoice.customer),
     p_event_id: eventId,
     p_payload: payloadOf(event),
+    p_price: price,
+    p_event_at: eventAt,
   });
   const status = asString(paid?.status) ?? 'Ignorado';
-  if (status === 'ended' || status === 'unknown') {
+  if (status !== 'granted' && status !== 'duplicate' && status !== 'stale') {
     deps.log(
       `El pago ${invoiceId} de la suscripción ${ref} quedó como ${status}. Revísalo en Stripe`,
     );

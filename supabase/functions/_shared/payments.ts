@@ -427,7 +427,11 @@ export async function handleStripeWebhook(
         log: deps.log,
         rpc: deps.courseRpc,
       });
-      if (plan) return plan;
+      if (plan) {
+        // Una factura de un plan sin acceso o un reembolso pueden dejar cancelaciones por hacer con Stripe
+        if (plan.ok) await runPendingActions(deps);
+        return plan;
+      }
     } catch {
       return text('No se pudo aplicar', 500);
     }

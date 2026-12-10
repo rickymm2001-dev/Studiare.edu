@@ -53,17 +53,22 @@ interface StripeCall {
   method: string;
   path: string;
   body: string;
+  idempotency: string | null;
 }
 
 function fakeStripe(routes: Record<string, { status?: number; body: unknown }>) {
   const calls: StripeCall[] = [];
-  const impl = (input: unknown, init?: { method?: string; body?: unknown }): Promise<Response> => {
+  const impl = (
+    input: unknown,
+    init?: { method?: string; body?: unknown; headers?: Record<string, string> },
+  ): Promise<Response> => {
     const url = new URL(String(input));
     const method = init?.method ?? 'GET';
     calls.push({
       method,
       path: url.pathname,
       body: init?.body instanceof URLSearchParams ? init.body.toString() : '',
+      idempotency: init?.headers?.['idempotency-key'] ?? null,
     });
     const route = routes[`${method} ${url.pathname}`];
     if (!route) return Promise.resolve(new Response('{}', { status: 404 }));
@@ -86,7 +91,8 @@ const PRICE_OK = {
   active: true,
   currency: 'mxn',
   unit_amount: 25000,
-  recurring: { interval: 'month', interval_count: 1 },
+  recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
+  product: { active: true, metadata: { studiare_plan: 'pro' } },
 };
 
 function deps(
@@ -124,6 +130,7 @@ describe('planSessionParams', () => {
     plan: 'pro',
     billing: 'month',
     stripePriceId: 'price_pro_mes',
+    expiresAt: 1_800_000_000,
   });
 
   it('es una suscripción con el Price de la base, solo tarjeta y sin monto propio', () => {
@@ -181,6 +188,11 @@ describe('handleCreatePlanCheckout', () => {
     const session = stripe.calls.find((call) => call.method === 'POST');
     expect(session?.body).toContain('line_items%5B0%5D%5Bprice%5D=price_pro_mes');
     expect(session?.body).not.toContain('price_otro');
+    // La sesión vence en 30 a 60 minutos y la llave de idempotencia es la de este alumno, plan y periodo
+    const expires = Number(new URLSearchParams(session?.body).get('expires_at'));
+    expect(expires - NOW).toBeGreaterThan(30 * 60);
+    expect(expires - NOW).toBeLessThanOrEqual(60 * 60);
+    expect(session?.idempotency).toContain(`studiare-plan-${USER}-pro-month-cus_1-`);
   });
 
   it.each([
@@ -188,7 +200,27 @@ describe('handleCreatePlanCheckout', () => {
     ['archivado', { ...PRICE_OK, active: false }],
     ['otro intervalo', { ...PRICE_OK, recurring: { interval: 'year', interval_count: 1 } }],
     ['otra moneda', { ...PRICE_OK, currency: 'usd' }],
-    ['no recurrente', { active: true, currency: 'mxn', unit_amount: 25000, recurring: null }],
+    ['no recurrente', { ...PRICE_OK, recurring: null }],
+    [
+      'uso medido',
+      { ...PRICE_OK, recurring: { interval: 'month', interval_count: 1, usage_type: 'metered' } },
+    ],
+    [
+      'con prueba gratis',
+      {
+        ...PRICE_OK,
+        recurring: { interval: 'month', interval_count: 1, trial_period_days: 7 },
+      },
+    ],
+    [
+      'producto de otro plan',
+      { ...PRICE_OK, product: { active: true, metadata: { studiare_plan: 'plus' } } },
+    ],
+    ['producto sin marca', { ...PRICE_OK, product: { active: true, metadata: {} } }],
+    [
+      'producto archivado',
+      { ...PRICE_OK, product: { active: false, metadata: { studiare_plan: 'pro' } } },
+    ],
   ])('no abre nada si el Price de Stripe no cuadra con la base (%s)', async (_name, price) => {
     const stripe = fakeStripe({
       'GET /v1/prices/price_pro_mes': { body: price },
@@ -260,14 +292,24 @@ const invoice = (extra: Record<string, unknown> = {}) => ({
   customer: 'cus_1',
   status_transitions: { paid_at: NOW },
   parent: { subscription_details: { subscription: 'sub_1', metadata: meta } },
-  lines: { data: [{ period: { start: NOW, end: NOW + 30 * 86400 } }] },
+  lines: {
+    data: [
+      {
+        period: { start: NOW, end: NOW + 30 * 86400 },
+        pricing: { price_details: { price: 'price_pro_mes' } },
+      },
+    ],
+  },
   ...extra,
 });
-const webhookDeps = (rpc: PlanCheckoutDeps['rpc']) => {
+const webhookDeps = (
+  rpc: PlanCheckoutDeps['rpc'],
+  stripe: ReturnType<typeof fakeStripe> = fakeStripe({}),
+) => {
   const lines: string[] = [];
   return {
     env: ENV,
-    fetch: fakeStripe({}).fetch,
+    fetch: stripe.fetch,
     now: () => NOW * 1000,
     log: (line: string) => lines.push(line),
     rpc,
@@ -324,7 +366,14 @@ describe('handleCoursePlanEvent', () => {
     });
     const second = invoice({
       id: 'in_2',
-      lines: { data: [{ period: { start: NOW + 30 * 86400, end: NOW + 60 * 86400 } }] },
+      lines: {
+        data: [
+          {
+            period: { start: NOW + 30 * 86400, end: NOW + 60 * 86400 },
+            price: { id: 'price_pro_mes' },
+          },
+        ],
+      },
     });
     const renewal = await handleCoursePlanEvent(
       event('invoice.paid', second, NOW + 30 * 86400),
@@ -355,8 +404,13 @@ describe('handleCoursePlanEvent', () => {
   it('una factura sin la marca solo es de un plan si la base ya conoce la suscripción', async () => {
     const bare = invoice({ parent: { subscription_details: { subscription: 'sub_enarm' } } });
     const stranger = fakeRpc({ course_subscription_exists: okData(false) });
+    const enarmSub = fakeStripe({
+      'GET /v1/subscriptions/sub_enarm': {
+        body: { id: 'sub_enarm', metadata: { mode: 'subscription' } },
+      },
+    });
     expect(
-      await handleCoursePlanEvent(event('invoice.paid', bare), webhookDeps(stranger.rpc)),
+      await handleCoursePlanEvent(event('invoice.paid', bare), webhookDeps(stranger.rpc, enarmSub)),
     ).toBeNull();
     expect(stranger.calls.map((call) => call.name)).toEqual(['course_subscription_exists']);
     const known = fakeRpc({ course_subscription_exists: okData(true) });
@@ -369,6 +423,196 @@ describe('handleCoursePlanEvent', () => {
       'course_subscription_exists',
       'course_subscription_paid',
     ]);
+  });
+
+  it('una factura de plan sin marca que la base no conoce se decide por la suscripción de Stripe', async () => {
+    const bare = invoice({ parent: { subscription_details: { subscription: 'sub_nueva' } } });
+    const stripe = fakeStripe({
+      'GET /v1/subscriptions/sub_nueva': {
+        body: {
+          id: 'sub_nueva',
+          metadata: meta,
+          items: { data: [{ price: { id: 'price_pro_mes' } }] },
+        },
+      },
+    });
+    const { rpc, calls } = fakeRpc({ course_subscription_exists: okData(false) });
+    const response = await handleCoursePlanEvent(
+      event('invoice.paid', bare),
+      webhookDeps(rpc, stripe),
+    );
+    expect(response?.status).toBe(200);
+    expect(calls.map((call) => call.name)).toEqual([
+      'course_subscription_exists',
+      'course_subscription_paid',
+    ]);
+    expect(calls[1]?.args).toMatchObject({
+      p_ref: 'sub_nueva',
+      p_user: USER,
+      p_plan: 'pro',
+      p_price: 'price_pro_mes',
+    });
+  });
+
+  it('si no se puede leer la suscripción contesta 500 y no deja pasar la factura al camino del ENARM', async () => {
+    const bare = invoice({ parent: { subscription_details: { subscription: 'sub_x' } } });
+    const { rpc, calls } = fakeRpc({ course_subscription_exists: okData(false) });
+    const response = await handleCoursePlanEvent(
+      event('invoice.paid', bare),
+      webhookDeps(rpc, fakeStripe({})),
+    );
+    expect(response?.status).toBe(500);
+    expect(calls.map((call) => call.name)).toEqual(['course_subscription_exists']);
+  });
+
+  it('manda a la base el Price de la línea, nuevo o anterior, y la hora del aviso', async () => {
+    const { rpc, calls } = fakeRpc({});
+    await handleCoursePlanEvent(
+      event(
+        'invoice.paid',
+        invoice({
+          lines: {
+            data: [
+              {
+                period: { start: NOW, end: NOW + 30 * 86400 },
+                pricing: { price_details: { price: 'price_nuevo', product: 'prod_1' } },
+              },
+            ],
+          },
+        }),
+      ),
+      webhookDeps(rpc),
+    );
+    await handleCoursePlanEvent(
+      event(
+        'invoice.paid',
+        invoice({
+          id: 'in_2',
+          lines: {
+            data: [{ period: { start: NOW, end: NOW + 30 * 86400 }, price: { id: 'price_viejo' } }],
+          },
+        }),
+        NOW + 5,
+      ),
+      webhookDeps(rpc),
+    );
+    expect(calls.map((call) => call.args.p_price)).toEqual(['price_nuevo', 'price_viejo']);
+    expect(calls[0]?.args.p_event_at).toBe(new Date(NOW * 1000).toISOString());
+  });
+
+  it('si la línea no trae el Price lo lee de la suscripción', async () => {
+    const stripe = fakeStripe({
+      'GET /v1/subscriptions/sub_1': {
+        body: { id: 'sub_1', metadata: meta, items: { data: [{ price: { id: 'price_leido' } }] } },
+      },
+    });
+    const { rpc, calls } = fakeRpc({});
+    await handleCoursePlanEvent(
+      event(
+        'invoice.paid',
+        invoice({ lines: { data: [{ period: { start: NOW, end: NOW + 86400 } }] } }),
+      ),
+      webhookDeps(rpc, stripe),
+    );
+    expect(calls[0]?.args.p_price).toBe('price_leido');
+  });
+
+  it('un pago sin acceso (precio ajeno, segunda suscripción) se registra y contesta 200', async () => {
+    for (const status of ['bad_price', 'second_subscription', 'ended']) {
+      const { rpc } = fakeRpc({ course_subscription_paid: okData({ status }) });
+      const context = webhookDeps(rpc);
+      const response = await handleCoursePlanEvent(event('invoice.paid', invoice()), context);
+      expect(response?.status).toBe(200);
+      expect(await response?.text()).toBe(status);
+      expect(context.lines.join(' ')).toContain(status);
+    }
+  });
+
+  it('un reembolso total de la factura de un plan quita el acceso de ese periodo', async () => {
+    const stripe = fakeStripe({
+      'GET /v1/invoice_payments': { body: { data: [{ invoice: 'in_1' }] } },
+    });
+    const { rpc, calls } = fakeRpc({
+      course_subscription_reverse_invoice: okData({ status: 'reversed', revoked: 2 }),
+    });
+    const response = await handleCoursePlanEvent(
+      event('charge.refunded', { id: 'ch_1', refunded: true, payment_intent: 'pi_1' }),
+      webhookDeps(rpc, stripe),
+    );
+    expect(response?.status).toBe(200);
+    expect(await response?.text()).toBe('reversed');
+    expect(stripe.calls[0]?.body).toBe('');
+    expect(calls[0]).toMatchObject({
+      name: 'course_subscription_reverse_invoice',
+      args: { p_invoice: 'in_1', p_kind: 'refund' },
+    });
+  });
+
+  it('un contracargo abierto avisa y uno perdido quita el acceso. Uno ganado no hace nada', async () => {
+    const route = { 'GET /v1/invoice_payments': { body: { data: [{ invoice: 'in_1' }] } } };
+    const opened = fakeRpc({ course_subscription_reverse_invoice: okData({ status: 'noted' }) });
+    await handleCoursePlanEvent(
+      event('charge.dispute.created', {
+        id: 'dp_1',
+        payment_intent: 'pi_1',
+        reason: 'fraudulent',
+        status: 'needs_response',
+      }),
+      webhookDeps(opened.rpc, fakeStripe(route)),
+    );
+    expect(opened.calls[0]?.args).toMatchObject({ p_kind: 'dispute_opened' });
+    const lost = fakeRpc({ course_subscription_reverse_invoice: okData({ status: 'reversed' }) });
+    await handleCoursePlanEvent(
+      event('charge.dispute.closed', { id: 'dp_1', payment_intent: 'pi_1', status: 'lost' }),
+      webhookDeps(lost.rpc, fakeStripe(route)),
+    );
+    expect(lost.calls[0]?.args).toMatchObject({ p_kind: 'chargeback' });
+    const won = fakeRpc({});
+    expect(
+      await handleCoursePlanEvent(
+        event('charge.dispute.closed', { id: 'dp_1', payment_intent: 'pi_1', status: 'won' }),
+        webhookDeps(won.rpc, fakeStripe(route)),
+      ),
+    ).toBeNull();
+    expect(won.calls).toHaveLength(0);
+  });
+
+  it('un cobro que no es de una factura de plan sigue su camino sin tocar el registro de avisos', async () => {
+    const stripe = fakeStripe({ 'GET /v1/invoice_payments': { body: { data: [] } } });
+    const none = fakeRpc({});
+    expect(
+      await handleCoursePlanEvent(
+        event('charge.refunded', { id: 'ch_2', refunded: true, payment_intent: 'pi_2' }),
+        webhookDeps(none.rpc, stripe),
+      ),
+    ).toBeNull();
+    expect(none.calls).toHaveLength(0);
+    const other = fakeRpc({ course_subscription_reverse_invoice: okData({ status: 'not_found' }) });
+    expect(
+      await handleCoursePlanEvent(
+        event('charge.refunded', { id: 'ch_3', refunded: true, payment_intent: 'pi_3' }),
+        webhookDeps(
+          other.rpc,
+          fakeStripe({ 'GET /v1/invoice_payments': { body: { data: [{ invoice: 'in_enarm' }] } } }),
+        ),
+      ),
+    ).toBeNull();
+    // Un reembolso parcial no se toca
+    expect(
+      await handleCoursePlanEvent(
+        event('charge.refunded', { id: 'ch_4', refunded: false, payment_intent: 'pi_4' }),
+        webhookDeps(none.rpc, stripe),
+      ),
+    ).toBeNull();
+  });
+
+  it('si no se puede buscar la factura del cobro contesta 500', async () => {
+    const { rpc } = fakeRpc({});
+    const response = await handleCoursePlanEvent(
+      event('charge.refunded', { id: 'ch_5', refunded: true, payment_intent: 'pi_5' }),
+      webhookDeps(rpc, fakeStripe({})),
+    );
+    expect(response?.status).toBe(500);
   });
 
   it('el cobro fallido marca la renovación sin quitar nada', async () => {
