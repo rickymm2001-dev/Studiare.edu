@@ -158,8 +158,10 @@ select pg_temp.expect(
 -- Con las fechas fijas de la plan (11 de enero de 2027 en Mérida) el fin queda un año después, a la misma hora
 select pg_temp.expect(
   (select count(*) from public.import_student_access(
-    pg_temp.id('u3'), array['lesson:m2test-c2-l1'], '2027-01-11 06:00:00+00', '2028-01-11 06:00:00+00')) = 1
-  and (select starts_at from public.access_grants where user_id = pg_temp.id('u3')) = '2027-01-11 06:00:00+00'
+    pg_temp.id('u3'), array['lesson:m2test-c2-l1'], '2027-01-11 06:00:00+00', '2028-01-11 06:00:00+00')) = 1,
+  'I2. u3 debía recibir un acceso');
+select pg_temp.expect(
+  (select starts_at from public.access_grants where user_id = pg_temp.id('u3')) = '2027-01-11 06:00:00+00'
   and (select ends_at from public.access_grants where user_id = pg_temp.id('u3')) = '2028-01-11 06:00:00+00',
   'I2. Las fechas del plan debían guardarse tal cual');
 -- Un acceso cuyos 12 meses ya pasaron no abre nada
@@ -190,9 +192,11 @@ select pg_temp.expect(
 select pg_temp.expect(
   (select count(*) filter (where state = 'granted') from public.import_student_access(
     pg_temp.id('u1'), array['lesson:m2test-c1', 'lesson:m2test-c3'],
-    now() - interval '1 day', now() - interval '1 day' + interval '12 months')) = 1
-  and (select count(*) from public.access_grants where user_id = pg_temp.id('u1')) = 4,
+    now() - interval '1 day', now() - interval '1 day' + interval '12 months')) = 1,
   'I3. La llave nueva debía entrar y la vieja no');
+select pg_temp.expect(
+  (select count(*) from public.access_grants where user_id = pg_temp.id('u1')) = 4,
+  'I3. La llave nueva debía sumar un solo acceso');
 -- Un acceso quitado por el admin no regresa al repetir la corrida
 select public.revoke_access(
   (select id from public.access_grants
@@ -201,8 +205,10 @@ select public.revoke_access(
 select pg_temp.expect(
   (select count(*) filter (where state = 'existing') from public.import_student_access(
     pg_temp.id('u1'), array['lesson:m2test-c1'],
-    now() - interval '1 day', now() - interval '1 day' + interval '12 months')) = 1
-  and (select count(*) from public.access_grants where user_id = pg_temp.id('u1')) = 4
+    now() - interval '1 day', now() - interval '1 day' + interval '12 months')) = 1,
+  'I3. Un acceso quitado debía salir como existing');
+select pg_temp.expect(
+  (select count(*) from public.access_grants where user_id = pg_temp.id('u1')) = 4
   and (select count(*) from public.access_grants
        where user_id = pg_temp.id('u1') and scope = 'lesson' and lesson_id = pg_temp.id('L1')
          and revoked_at is not null) = 1,
