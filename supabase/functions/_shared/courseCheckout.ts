@@ -683,9 +683,17 @@ async function disputeCreated(dispute: Json, deps: CourseWebhookDeps): Promise<R
   const lookup = await applyRpc(deps, 'course_order_of_intent', { p_intent: intent });
   const row = asRecord(lookup?.data);
   if (!isUuid(row.order_id)) return null;
-  // Abrir un contracargo no cambia el acceso. Solo queda en el registro para que alguien responda la disputa
+  // Abrir un contracargo no cambia el acceso. La base marca la orden en disputa y deja un aviso al admin para
+  // que alguien responda la disputa en Stripe (B2)
+  await applyRpc(deps, 'record_course_dispute', {
+    p_order: row.order_id,
+    p_dispute: asString(dispute.id) ?? 'desconocida',
+    p_kind: 'opened',
+    p_payment_intent: intent,
+    p_detail: { reason: asString(dispute.reason) },
+  });
   deps.log(
-    `Contracargo abierto ${asString(dispute.id) ?? '?'} de la orden ${row.order_id} por ${asString(dispute.reason) ?? '?'}. No cambia el acceso hasta que Stripe lo cierre`,
+    `Contracargo abierto ${asString(dispute.id) ?? '?'} de la orden ${row.order_id}. No cambia el acceso hasta que Stripe lo cierre`,
   );
   return done('Registrado');
 }
@@ -696,8 +704,9 @@ async function disputeClosed(
   dispute: Json,
   deps: CourseWebhookDeps,
 ): Promise<Response | null> {
-  // Ganado, cerrado como aviso o prevenido no cambian nada. Solo uno perdido quita el acceso
-  if (dispute.status !== 'lost') return null;
+  // Solo uno perdido quita el acceso. Uno ganado regresa la orden a pagada si había quedado en disputa (B2). Los
+  // demás cierres (aviso, prevenido, cobro devuelto) no cambian nada
+  if (dispute.status !== 'lost' && dispute.status !== 'won') return null;
   const intent = idOf(dispute.payment_intent);
   if (!intent) return null;
   let found: { orderId: string; amountCents: number | null } | null = null;
@@ -722,6 +731,17 @@ async function disputeClosed(
     if (metadata.mode !== 'course' || !isUuid(metadata.order_id)) return null;
     found = { orderId: metadata.order_id, amountCents: asNumber(reply.body.amount_received) };
   }
+  const disputeId = asString(dispute.id) ?? 'desconocida';
+  if (dispute.status === 'won') {
+    await applyRpc(deps, 'record_course_dispute', {
+      p_order: found.orderId,
+      p_dispute: disputeId,
+      p_kind: 'won',
+      p_payment_intent: intent,
+      p_detail: {},
+    });
+    return done('Ganado');
+  }
   const amount = asNumber(dispute.amount);
   if (found.amountCents !== null && amount !== null && amount < found.amountCents) {
     // Uno parcial no quita el acceso, igual que un reembolso parcial
@@ -735,6 +755,14 @@ async function disputeClosed(
     );
     return done('Parcial');
   }
+  // La bitácora de disputas. Quitar el acceso lo hace solo reverse_course_order
+  await applyRpc(deps, 'record_course_dispute', {
+    p_order: found.orderId,
+    p_dispute: disputeId,
+    p_kind: 'lost',
+    p_payment_intent: intent,
+    p_detail: { amount },
+  });
   const reversed = await applyRpc(deps, 'reverse_course_order', {
     p_order: found.orderId,
     p_reason: 'chargeback',

@@ -299,6 +299,48 @@ Es un pago único por producto del catálogo. No es suscripción ni pase. El pre
 - **Toda la parte de SQL.** Se escribió y se revisó sin una base de datos a la mano, la corre supabase/tests/run.sh
 - **Funciones del ENARM.** billing_refund_payment, trial_already_used y el canje de referido no se tocaron. Quedan anotadas para cuando el ENARM se vuelva a prender
 
+## Devoluciones y contracargos de cursos (B2)
+
+La política vigente. 7 días naturales desde el pago y menos del 10 % del contenido comprado visto. Los dos números viven en platform_settings (clave course_refunds, con windowDays, maxWatchedPercent, timezone y manualTransferMethods), nunca en el código.
+
+### Piezas
+
+- Migración 20261221000001_course_refunds.sql. La elegibilidad (course_refund_eligibility), la solicitud del alumno (request_course_refund, my_course_refunds), la resolución del admin, el desvío por transferencia, las disputas (record_course_dispute), el enganche de reversas (on_course_order_reversed) y los incidentes de dinero fuera de lugar
+- Función course-refund (admin, verify_jwt). Pide a Stripe el reembolso total del payment intent de la orden con una llave de idempotencia que fija la base (course-refund seguido de la orden y del número de intento fallido). Un reintento después de un corte de red repite la misma llave y Stripe no devuelve dos veces
+- El acceso se quita por una sola vía. El aviso charge.refunded del webhook llama a reverse_course_order (o lo hace registrar la transferencia, que llama a la misma función). Aprobar una solicitud y pedir el reembolso a Stripe no tocan el acceso
+
+### Cómo se mide el 10 %
+
+Segundos vistos entre segundos que dura todo lo que cubre la orden (la clase, el bloque o la materia, sin clases en borrador). Lo visto de cada parte se topa con su duración. Con exactamente 10 % ya no entra y con 9.9 % sí. Si alguna clase con video no tiene duración registrada, no se niega por porcentaje, pasa a revisión manual con la razón no_duration. Descargar un archivo de clase (lesson_file_count) tampoco niega, manda la solicitud a revisión manual con la razón files_downloaded. Aprobar una revisión manual o una excepción pide una nota escrita del admin.
+
+### Estados de la solicitud
+
+requested pasa a approved o rejected (con quién y cuándo). approved pasa a refunding al pedir el reembolso, vuelve a approved si Stripe falla (con otro número de llave) y llega a refunded cuando el aviso de Stripe confirma. Una orden que se revierte por otra causa (contracargo perdido) anula la solicitud abierta (void). rejected, refunded y void no cambian.
+
+### OXXO y lo que Stripe no reembolsa
+
+Hay que confirmar con la documentación y en modo prueba, pero hasta donde se sabe Stripe no reembolsa por API los pagos con OXXO. Por eso las órdenes cuyo método está en manualTransferMethods (hoy solo oxxo) se aprueban como por transferencia. El admin hace la transferencia por su cuenta, anota la referencia en el panel y solo entonces se quita el acceso y se cierra la orden. Los datos bancarios del alumno nunca se guardan en la base. El texto legal habla de OXXO y SPEI por transferencia. Aquí SPEI se intenta primero por Stripe y, si Stripe contesta que ese medio no se reembolsa, la solicitud pasa sola a transferencia.
+
+### Contracargos
+
+- charge.dispute.created. La orden pasa a disputed, el acceso no cambia y el admin recibe un aviso para responder la disputa en Stripe
+- charge.dispute.closed perdida. Se anota y reverse_course_order quita el acceso con razón chargeback
+- charge.dispute.closed ganada. Se anota y la orden vuelve a paid solo si no se perdió otra disputa ni se revocó el acceso
+- La reversa llama una sola vez a on_course_order_reversed, el enganche donde E2 y E3 reviertan comisiones y créditos
+
+### Dinero fuera de lugar
+
+Los incidentes paid_after_close y duplicate_payment se devuelven desde el panel (Admin, devoluciones) con la misma función course-refund, sin tocar ningún acceso. La resolución es un renglón nuevo en order_incident_resolutions. Un incidente nunca se edita.
+
+### Lo que hay que confirmar en modo prueba el día que exista la cuenta
+
+- **Reembolso con tarjeta.** Pedirlo con course-refund y ver llegar charge.refunded. Que la orden pase a refunded y el acceso se quite
+- **Reembolso con SPEI.** Si Stripe lo acepta por API y en qué plazo. Si lo rechaza, qué código y mensaje devuelve, porque isRefundUnsupported los reconoce por texto y por código y hay que ajustarlos
+- **OXXO.** Que Stripe de verdad no lo reembolse por API, y el mensaje que contesta
+- **Eventos de disputa.** Que charge.dispute.created y charge.dispute.closed lleguen con payment_intent, que status won y lost lleguen como se espera (sandbox con las tarjetas de disputa de Stripe) y que charge.dispute.funds_reinstated no haga falta
+- **Idempotencia.** Que repetir la misma llave devuelva el mismo reembolso y que un cobro ya devuelto conteste charge_already_refunded
+- **Toda la parte de SQL.** La corre supabase/tests/run.sh en el trabajo sql del CI
+
 ## Recomendado y todavía no hecho
 
 - **Llave restringida para las funciones.** Una rk_test_ con escritura en Checkout Sessions, Customers, Customer portal y Subscriptions, y lectura en Promotion codes, PaymentIntents e Invoices, para los pagos de factura que busca un reembolso. Sin ella todo funciona con la sk_test_ de hoy

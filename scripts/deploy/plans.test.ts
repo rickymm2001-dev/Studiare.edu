@@ -269,6 +269,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
     // Todas las funciones del repo que usan withMonitoring están en el plan, ni una menos. Las de pregrado
     // nacieron después de B15 y las publica el plan de pregrado (bloque A2), no este
     const afterB15 = new Set([
+      'course-refund',
       'create-course-checkout',
       'lesson-file',
       'lesson-playback',

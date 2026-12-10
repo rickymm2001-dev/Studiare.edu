@@ -72,6 +72,7 @@ psql_run -f "$here/course_checkout_test.sql"
 # C2. Tienda y Mis cursos. Los materiales de cada clase, la descarga de sus archivos del bucket privado y la lista de
 # clases con acceso vigente, por rol. Usa usuarios y catálogo propios (prefijo c2)
 psql_run -f "$here/course_store_test.sql"
+psql_run -f "$here/course_refunds_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

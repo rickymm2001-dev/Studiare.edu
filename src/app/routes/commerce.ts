@@ -7,6 +7,13 @@ import { commerceLaneText } from '@/i18n/lanes/commerce';
 const { paths } = commerceLaneText;
 
 export const commerceRoutes: RouteObject[] = [
+  // B2. Devoluciones de cursos. Solo admin y dueño, igual que el área de administración
+  {
+    path: paths.adminRefunds,
+    lazy: async () => ({
+      Component: (await import('@/features/admin/CourseRefundsAdminScreen')).CourseRefundsAdminRoute,
+    }),
+  },
   // B1. A donde regresa Stripe después de pagar. Pregunta la orden hasta que se cierra
   {
     path: paths.purchaseResult,

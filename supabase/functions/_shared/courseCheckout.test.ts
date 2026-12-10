@@ -720,21 +720,38 @@ describe('avisos de Stripe de un curso', () => {
     it('un contracargo perdido revoca, y uno abierto, ganado o parcial no quita el acceso', async () => {
       const lost = fakeRpc({
         course_order_of_intent: okData({ order_id: ORDER, amount_cents: 12000 }),
+        record_course_dispute: okData({ status: 'lost' }),
         reverse_course_order: okData({ status: 'disputed' }),
       });
       await handleCourseEvent(dispute(), ctx(lost.rpc));
       expect(lost.calls[1]).toMatchObject({
+        name: 'record_course_dispute',
+        args: { p_kind: 'lost', p_dispute: 'dp_1' },
+      });
+      expect(lost.calls[2]).toMatchObject({
         name: 'reverse_course_order',
         args: { p_reason: 'chargeback', p_payment_intent: 'pi_1' },
       });
-      const won = fakeRpc({});
-      expect(await handleCourseEvent(dispute({ status: 'won' }), ctx(won.rpc))).toBeNull();
+      const won = fakeRpc({
+        course_order_of_intent: okData({ order_id: ORDER, amount_cents: 12000 }),
+        record_course_dispute: okData({ status: 'won', restored: true }),
+      });
+      const wonResponse = await handleCourseEvent(dispute({ status: 'won' }), ctx(won.rpc));
+      expect(wonResponse?.status).toBe(200);
+      // Ganada solo se anota y la base regresa la orden a pagada. Nunca se llama a la reversa
+      expect(won.calls.map((c) => c.name)).toEqual(['course_order_of_intent', 'record_course_dispute']);
+      expect(won.calls[1]?.args.p_kind).toBe('won');
+      const other = fakeRpc({});
+      expect(await handleCourseEvent(dispute({ status: 'warning_closed' }), ctx(other.rpc))).toBeNull();
       const open = fakeRpc({
         course_order_of_intent: okData({ order_id: ORDER, amount_cents: 12000 }),
+        record_course_dispute: okData({ status: 'opened' }),
       });
       const created = await handleCourseEvent(dispute({}, 'charge.dispute.created'), ctx(open.rpc));
       expect(created?.status).toBe(200);
-      expect(open.calls.map((c) => c.name)).toEqual(['course_order_of_intent']);
+      // Abrir no cambia el acceso. Solo se anota y la base deja el aviso al admin
+      expect(open.calls.map((c) => c.name)).toEqual(['course_order_of_intent', 'record_course_dispute']);
+      expect(open.calls[1]?.args).toMatchObject({ p_kind: 'opened', p_payment_intent: 'pi_1' });
       const partial = fakeRpc({
         course_order_of_intent: okData({ order_id: ORDER, amount_cents: 12000 }),
         record_order_incident: okData(2),
@@ -746,6 +763,7 @@ describe('avisos de Stripe de un curso', () => {
     it('si el cobro no está en la base, se lee en Stripe y su metadata decide', async () => {
       const db = fakeRpc({
         course_order_of_intent: okData(null),
+        record_course_dispute: okData({ status: 'lost' }),
         reverse_course_order: okData({ status: 'disputed' }),
       });
       const stripe = fakeStripe({
@@ -755,7 +773,11 @@ describe('avisos de Stripe de un curso', () => {
       });
       const response = await handleCourseEvent(dispute(), { ...ctx(db.rpc), fetch: stripe.fetch });
       expect(response?.status).toBe(200);
-      expect(db.calls[1]?.name).toBe('reverse_course_order');
+      expect(db.calls.map((c) => c.name)).toEqual([
+        'course_order_of_intent',
+        'record_course_dispute',
+        'reverse_course_order',
+      ]);
       const failing = await handleCourseEvent(dispute(), {
         ...ctx(fakeRpc({ course_order_of_intent: okData(null) }).rpc),
         fetch: fakeStripe({}).fetch,
