@@ -270,6 +270,8 @@ export const contentLaneText = {
     submitErrorFailed: 'No pudimos enviar tus respuestas. Revisa tu conexión e intenta de nuevo.',
     submitErrorRate: 'Enviaste muchos intentos seguidos. Espera unos minutos.',
     submitErrorStart: 'Tu intento ya no está vigente. Vuelve a empezar.',
+    submitErrorAlready:
+      'Ya enviaste este intento. Si lo enviaste desde otra pestaña, ahí quedó tu resultado. También puedes empezar de nuevo.',
     submitErrorInvalid: 'Alguna respuesta no es válida. Revísalas e intenta de nuevo.',
     submitErrorDevice: 'Tu cuenta está activa en otro dispositivo. Cámbiala a este desde Configuración, Dispositivos.',
     submitErrorNoAccess: 'Ya no tienes acceso a este cuestionario.',

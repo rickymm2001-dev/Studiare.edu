@@ -17,8 +17,9 @@ function submitMessage(reason: SubmitFailure): string {
   switch (reason) {
     case 'rate_limited':
       return text.submitErrorRate;
-    case 'no_start':
     case 'already_submitted':
+      return text.submitErrorAlready;
+    case 'no_start':
       return text.submitErrorStart;
     case 'invalid':
       return text.submitErrorInvalid;

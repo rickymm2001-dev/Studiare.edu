@@ -129,10 +129,12 @@ begin
 end;
 $$;
 
--- Texto de una respuesta para comparar. Sin mayúsculas, sin espacios de más y sin acentos del español
+-- Texto de una respuesta para comparar. Unicode compuesto (NFC), sin mayúsculas, sin espacios ni saltos de línea de más
+-- y sin acentos del español. Solo espacios y saltos de línea queda en blanco
 create or replace function public.quiz_norm_text(p_text text) returns text
 language sql immutable set search_path = public, pg_temp as $$
-  select regexp_replace(translate(lower(btrim(coalesce(p_text, ''))), 'áéíóúü', 'aeiouu'), '\s+', ' ', 'g')
+  select btrim(regexp_replace(translate(lower(normalize(coalesce(p_text, ''), NFC)), 'áéíóúüÁÉÍÓÚÜ', 'aeiouuaeiouu'),
+    '\s+', ' ', 'g'))
 $$;
 
 -- ===================================================================== Tablas
@@ -466,6 +468,7 @@ declare
   st public.quiz_attempt_starts%rowtype;
   v_staff boolean;
   v_questions jsonb;
+  v_blank jsonb;
   v_left integer;
 begin
   if uid is null then
@@ -502,6 +505,30 @@ begin
       'attempt_id', null, 'seconds_left', null, 'questions', v_questions);
   end if;
 
+  -- Un candado por persona y cuestionario, para que dos pestañas no abran dos inicios a la vez. Se suelta al
+  -- terminar la transacción. submit_quiz_attempt toma el mismo
+  perform pg_advisory_xact_lock(hashtextextended(uid::text || ':' || p_quiz::text, 0));
+
+  -- Un inicio vencido que nunca se envió no se borra del récord. Se guarda como intento fuera de tiempo, sin
+  -- respuestas y con nota cero, para que abandonar y volver a abrir no regale otro intento limpio. Va antes de
+  -- abrir uno nuevo. El índice único de start_id lo hace repetible
+  select coalesce(jsonb_agg(jsonb_build_object('question_id', k.id,
+      'status', case when k.kind = 'fill_blank' and (k.correct is null or jsonb_typeof(k.correct) = 'null')
+        then 'open' else 'unanswered' end) order by k.position, k.id), '[]'::jsonb)
+    into v_blank from public.quiz_questions k where k.quiz_id = p_quiz;
+  insert into public.quiz_attempts (quiz_id, user_id, start_id, staff, elapsed_seconds, late, answers, results,
+      correct_count, graded_count, open_count, score)
+    select p_quiz, uid, s.id, v_staff, floor(extract(epoch from (now() - s.started_at)))::integer, true,
+      '{}'::jsonb, v_blank, 0,
+      (select count(*)::integer from jsonb_array_elements(v_blank) e where e ->> 'status' = 'unanswered'),
+      (select count(*)::integer from jsonb_array_elements(v_blank) e where e ->> 'status' = 'open'),
+      case when exists (select 1 from jsonb_array_elements(v_blank) e where e ->> 'status' = 'unanswered') then 0 else null end
+    from public.quiz_attempt_starts s
+    where s.quiz_id = p_quiz and s.user_id = uid
+      and s.started_at + make_interval(secs => q.time_limit_seconds + 30) <= now()
+      and not exists (select 1 from public.quiz_attempts a where a.start_id = s.id)
+    on conflict (start_id) where start_id is not null do nothing;
+
   -- Retoma el inicio abierto y vigente (sin envío y dentro del límite con su gracia). Si no hay, abre uno
   select * into st from public.quiz_attempt_starts s
     where s.quiz_id = p_quiz and s.user_id = uid
@@ -522,7 +549,8 @@ $$;
 -- p_answers es un objeto con el id de cada pregunta contestada. El valor es el id de la opción (una correcta y
 -- verdadero o falso, "true" o "false"), una lista de ids de opción (varias correctas) o el texto (completar).
 -- Una pregunta sin contestar puede faltar o venir en null. Un id que no es de este cuestionario, una opción que
--- no existe o un valor de otra forma lanzan 22023 y no se guarda nada. Devuelve jsonb. Con ok falso trae solo
+-- no existe o un valor de otra forma lanzan 22023 y no se guarda nada. Una llave que no es de una pregunta de este
+-- cuestionario (por ejemplo una que el instructor quitó mientras se contestaba) se ignora. Devuelve jsonb. Con ok falso trae solo
 -- reason (device, no_access, no_start, already_submitted o rate_limited). Con ok verdadero trae la nota y, por
 -- pregunta, status (correct, incorrect, unanswered u open), la correcta y la explicación. La correcta de una
 -- abierta es null. p_attempt es el attempt_id de quiz_for_attempt y se exige si hay tiempo límite
@@ -536,6 +564,7 @@ declare
   k public.quiz_questions%rowtype;
   v_staff boolean;
   v_answers jsonb := coalesce(p_answers, '{}'::jsonb);
+  v_clean jsonb := '{}'::jsonb;
   v_key text;
   v_val jsonb;
   v_ids text[];
@@ -575,6 +604,9 @@ begin
     raise exception 'Las respuestas no tienen la forma esperada' using errcode = '22023';
   end if;
 
+  -- Mismo candado que quiz_for_attempt, para que dos envíos juntos no se salten el tope ni el inicio
+  perform pg_advisory_xact_lock(hashtextextended(uid::text || ':' || p_quiz::text, 0));
+
   -- Tope. La tabla no se puede limpiar, y llamar en bucle no debe hacerla crecer sin límite
   if (select count(*) from public.quiz_attempts a
       where a.user_id = uid and a.quiz_id = p_quiz and a.submitted_at > now() - interval '10 minutes') >= 20 then
@@ -601,9 +633,9 @@ begin
   for v_key, v_val in select * from jsonb_each(v_answers) loop
     select * into k from public.quiz_questions z
       where z.quiz_id = p_quiz and z.id::text = v_key;
-    if not found then
-      raise exception 'Una respuesta no es de una pregunta de este cuestionario' using errcode = '22023';
-    end if;
+    -- Una pregunta que ya no existe (el instructor la quitó mientras se contestaba) se ignora
+    if not found then continue; end if;
+    v_clean := v_clean || jsonb_build_object(v_key, v_val);
     if jsonb_typeof(v_val) = 'null' then continue; end if;
     v_ids := case when k.kind = 'true_false' then array['true', 'false']
       else coalesce((select array_agg(o ->> 'id') from jsonb_array_elements(k.options) o), array[]::text[]) end;
@@ -631,7 +663,7 @@ begin
   end loop;
 
   for k in select * from public.quiz_questions z where z.quiz_id = p_quiz order by z.position, z.id loop
-    v_val := v_answers -> k.id::text;
+    v_val := v_clean -> k.id::text;
     v_shown := null;
     if k.kind = 'fill_blank' and (k.correct is null or jsonb_typeof(k.correct) = 'null') then
       -- Pregunta abierta. Se guarda lo que contestó y no se califica
@@ -666,10 +698,15 @@ begin
   if v_late then v_correct := 0; end if;
   v_score := case when v_graded = 0 then null else round(100.0 * v_correct / v_graded, 2) end;
 
-  insert into public.quiz_attempts (quiz_id, user_id, start_id, staff, elapsed_seconds, late, answers, results,
-      correct_count, graded_count, open_count, score)
-    values (p_quiz, uid, st.id, v_staff, v_elapsed, v_late, v_answers, v_saved, v_correct, v_graded, v_open, v_score)
-    returning id into v_attempt;
+  -- Dos envíos del mismo inicio chocan en el índice único. El segundo no guarda nada y recibe already_submitted
+  begin
+    insert into public.quiz_attempts (quiz_id, user_id, start_id, staff, elapsed_seconds, late, answers, results,
+        correct_count, graded_count, open_count, score)
+      values (p_quiz, uid, st.id, v_staff, v_elapsed, v_late, v_clean, v_saved, v_correct, v_graded, v_open, v_score)
+      returning id into v_attempt;
+  exception when unique_violation then
+    return jsonb_build_object('ok', false, 'reason', 'already_submitted');
+  end;
 
   return jsonb_build_object('ok', true, 'attempt_id', v_attempt, 'score', v_score,
     'correct_count', v_correct, 'graded_count', v_graded, 'open_count', v_open, 'late', v_late,

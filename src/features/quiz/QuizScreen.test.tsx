@@ -226,6 +226,24 @@ describe('Cuestionario con tiempo', () => {
   });
 });
 
+describe('Cuestionario, envío repetido', () => {
+  it('si el inicio ya se envió, lo dice y ofrece empezar de nuevo', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn<SubmitQuizFn>(() =>
+      Promise.resolve({ ok: false as const, reason: 'already_submitted' }),
+    );
+    const open = vi.fn(opened({ timeLimitSeconds: 600, attemptId: ATTEMPT, secondsLeft: 500 }));
+    renderQuiz(open, submit);
+    await screen.findByRole('heading', { level: 1, name: 'Repaso de prueba' });
+    await user.click(screen.getByRole('button', { name: text.submit }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(text.submitErrorAlready);
+    await user.click(screen.getByRole('button', { name: text.restart }));
+    await waitFor(() => {
+      expect(open).toHaveBeenCalledTimes(2);
+    });
+  });
+});
+
 describe('Cuestionario, estados', () => {
   it('muestra la carga y luego el cuestionario', async () => {
     renderQuiz(opened(), vi.fn());

@@ -47,6 +47,13 @@ Razones de fallo (con `ok` falso). `device`, `no_access`, y al enviar también `
 - Tiempo. Abrir con `quiz_for_attempt` crea el inicio, o retoma el abierto y vigente. Enviar exige ese `attempt_id`, una sola vez. Pasado el límite más 30 segundos se guarda con `late` y vale cero
 - Tope. Más de 20 intentos en 10 minutos al mismo cuestionario devuelven `rate_limited`
 - Reintentar siempre se puede, y cada envío devuelve las correctas. Un alumno que quiera verlas puede enviar en blanco
+- Un inicio con tiempo que vence sin enviarse queda guardado como intento tardío, sin respuestas y con nota cero, la siguiente vez que esa persona abre el cuestionario. Así abandonar y volver a abrir no regala un intento limpio
+- Abrir y enviar toman el mismo candado por persona y cuestionario, para que dos pestañas no abran dos inicios ni se salten el tope. Si el mismo inicio llega dos veces, el segundo recibe already_submitted y no guarda nada
+- En completar se compara sin mayúsculas, sin acentos del español, con el Unicode compuesto y sin espacios ni saltos de línea de más. Una respuesta de solo blancos cuenta como sin contestar
+- Si el instructor quita una pregunta mientras alguien contesta, el envío ignora las respuestas de esa pregunta y califica el resto
+- Cambiar `time_limit_seconds` de un cuestionario publicado afecta a quien lo está contestando. El plazo de un inicio abierto se calcula con el valor vigente al enviar. Conviene cambiarlo cuando nadie lo contesta
+- Decisión. Un cuestionario de bloque o de materia pide acceso a todas las clases que no están en borrador. Si la única clase que no es borrador de un bloque es la de muestra, el cuestionario queda abierto a cualquier sesión, porque esa clase ya es gratis. Es a propósito
+- Quitar el acceso entre abrir y enviar rechaza el envío con no_access y no guarda nada
 
 ## Para D1
 

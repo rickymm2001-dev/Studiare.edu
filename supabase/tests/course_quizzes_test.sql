@@ -531,9 +531,6 @@ select pg_temp.as_user('u2');
 select pg_temp.expect(
   pg_temp.state($q$select public.submit_quiz_attempt(pg_temp.id('Q1'), '[]'::jsonb)$q$) = '22023'
   and pg_temp.state($q$select public.submit_quiz_attempt(pg_temp.id('Q1'), '"hola"'::jsonb)$q$) = '22023'
-  and pg_temp.state($q$select public.submit_quiz_attempt(pg_temp.id('Q1'), '{"no-es-uuid": "a"}'::jsonb)$q$) = '22023'
-  -- Una pregunta de otro cuestionario
-  and pg_temp.state($q$select public.submit_quiz_attempt(pg_temp.id('Q1'), jsonb_build_object(pg_temp.id('P9')::text, 'b'::text))$q$) = '22023'
   -- Una opción que no existe
   and pg_temp.state($q$select public.submit_quiz_attempt(pg_temp.id('Q1'), jsonb_build_object(pg_temp.id('Qs')::text, 'z'::text))$q$) = '22023'
   and pg_temp.state($q$select public.submit_quiz_attempt(pg_temp.id('Q1'), jsonb_build_object(pg_temp.id('Qs')::text, 1))$q$) = '22023'
@@ -546,6 +543,35 @@ select pg_temp.expect(
   and pg_temp.state($q$select public.submit_quiz_attempt(pg_temp.id('Q1'), jsonb_build_object(pg_temp.id('Qf')::text, 5))$q$) = '22023'
   and pg_temp.state($q$select public.submit_quiz_attempt(pg_temp.id('Q1'), jsonb_build_object(pg_temp.id('Qf')::text, repeat('x', 501)))$q$) = '22023',
   'Q4. Una respuesta mal formada debía lanzar 22023');
+rollback;
+-- Una llave que no es de una pregunta de este cuestionario se ignora. Lo demás se califica y no queda en lo guardado
+begin;
+select pg_temp.as_user('u2');
+create temp table c3_ghost on commit drop as select public.submit_quiz_attempt(pg_temp.id('Q1'),
+  pg_temp.good_q1() || jsonb_build_object(pg_temp.id('P9')::text, 'b'::text, 'no-es-uuid', 'a'::text)) as r;
+select pg_temp.expect((select (r ->> 'ok')::boolean and (r ->> 'score')::numeric = 100 from c3_ghost),
+  'Q4. Una llave desconocida no debía tirar el envío');
+reset role;
+select pg_temp.expect(
+  (select not (answers ? pg_temp.id('P9')::text) and not (answers ? 'no-es-uuid')
+    from public.quiz_attempts where quiz_id = pg_temp.id('Q1') and user_id = pg_temp.id('u2')),
+  'Q4. Las llaves desconocidas no debían guardarse');
+rollback;
+-- Completar. Un salto de línea al final, un acento descompuesto y mayúsculas acentuadas cuentan igual. Solo espacios o
+-- saltos de línea es sin contestar
+begin;
+select pg_temp.as_user('u2');
+create temp table c3_n1 on commit drop as select public.submit_quiz_attempt(pg_temp.id('Q1'),
+  jsonb_build_object(pg_temp.id('Qf')::text, E'  N' || 'u' || chr(769) || E'CLEO\n')) as r;
+create temp table c3_n2 on commit drop as select public.submit_quiz_attempt(pg_temp.id('Q1'),
+  jsonb_build_object(pg_temp.id('Qf')::text, E' \n\t \r\n')) as r;
+create temp table c3_n3 on commit drop as select public.submit_quiz_attempt(pg_temp.id('Q1'),
+  jsonb_build_object(pg_temp.id('Qf')::text, E'NÚCLEO\ncelular')) as r;
+select pg_temp.expect(
+  (select pg_temp.status(r, 'Qf') = 'correct' from c3_n1)
+  and (select pg_temp.status(r, 'Qf') = 'unanswered' from c3_n2)
+  and (select pg_temp.status(r, 'Qf') = 'correct' from c3_n3),
+  'Q4. Completar debía normalizar el salto de línea, el acento descompuesto y las mayúsculas, y vaciar lo que es solo blanco');
 rollback;
 -- Sin acceso o con un borrador no se califica nada
 begin;
@@ -643,6 +669,64 @@ select pg_temp.expect(
   (select late and elapsed_seconds >= 600 and answers = jsonb_build_object(pg_temp.id('P4')::text, 'b'::text)
     from public.quiz_attempts where start_id = pg_temp.id('start-tarde')),
   'Q5. El intento tardío debía guardar sus respuestas y el tiempo transcurrido');
+rollback;
+
+-- Un inicio vencido que nunca se envió queda como intento tardío en cero, y abrir otra vez da uno nuevo
+begin;
+insert into public.quiz_attempt_starts (id, quiz_id, user_id, started_at)
+  values (pg_temp.id('start-abandonado'), pg_temp.id('Q4'), pg_temp.id('u6'), now() - interval '10 minutes');
+select pg_temp.as_user('u6');
+create temp table c3_ab1 on commit drop as select public.quiz_for_attempt(pg_temp.id('Q4')) as r;
+create temp table c3_ab2 on commit drop as select public.quiz_for_attempt(pg_temp.id('Q4')) as r;
+reset role;
+select pg_temp.expect(
+  (select (r ->> 'attempt_id')::uuid <> pg_temp.id('start-abandonado') from c3_ab1)
+  and (select r ->> 'attempt_id' from c3_ab1) = (select r ->> 'attempt_id' from c3_ab2),
+  'Q5. Después de un inicio abandonado debía abrirse uno nuevo y retomarse');
+select pg_temp.expect(
+  (select count(*) from public.quiz_attempts where start_id = pg_temp.id('start-abandonado')) = 1
+  and (select late and answers = '{}'::jsonb and score = 0 and correct_count = 0 and user_id = pg_temp.id('u6')
+    and elapsed_seconds >= 600 from public.quiz_attempts where start_id = pg_temp.id('start-abandonado')),
+  'Q5. El inicio abandonado debía quedar como un intento tardío en cero, una sola vez');
+select pg_temp.expect(
+  (select count(*) from public.quiz_attempts where quiz_id = pg_temp.id('Q4') and user_id = pg_temp.id('u6')) = 1,
+  'Q5. Abrir dos veces no debía repetir el intento abandonado');
+rollback;
+
+-- Quitar el acceso entre abrir y enviar. El envío se rechaza y no guarda nada
+begin;
+select pg_temp.as_user('u6');
+create temp table c3_rv on commit drop as select public.quiz_for_attempt(pg_temp.id('Q4')) as r;
+reset role;
+select public.revoke_access((select id from public.access_grants where user_id = pg_temp.id('u6') limit 1), 'refund');
+select pg_temp.as_user('u6');
+select pg_temp.expect(
+  public.submit_quiz_attempt(pg_temp.id('Q4'), jsonb_build_object(pg_temp.id('P4')::text, 'b'::text),
+    (select (r ->> 'attempt_id')::uuid from c3_rv)) = '{"ok": false, "reason": "no_access"}'::jsonb,
+  'Q5. Sin acceso vigente no debía enviarse aunque el inicio exista');
+reset role;
+select pg_temp.expect(
+  (select count(*) from public.quiz_attempts where quiz_id = pg_temp.id('Q4') and user_id = pg_temp.id('u6')) = 0,
+  'Q5. El envío rechazado no debía guardar nada');
+rollback;
+
+-- Decisión. Un cuestionario de bloque cuya única clase no borrador es la de muestra queda abierto a cualquier sesión
+begin;
+insert into public.blocks (id, subject_id, slug, title, status, position)
+  values (pg_temp.id('B4'), pg_temp.id('S1'), 'solo-muestra', 'Solo muestra', 'published', 9);
+insert into public.lessons (id, block_id, title, status, position, is_free_sample) values
+  (pg_temp.id('L6'), pg_temp.id('B4'), 'C3 Solo la muestra', 'published', 1, true),
+  (pg_temp.id('L7'), pg_temp.id('B4'), 'C3 En borrador', 'draft', 2, false);
+insert into public.quizzes (id, block_id, title, status, position)
+  values (pg_temp.id('Q11'), pg_temp.id('B4'), 'C3 Quiz del bloque de muestra', 'published', 1);
+insert into public.quiz_questions (id, quiz_id, position, kind, prompt, options, correct)
+  values (pg_temp.id('P11'), pg_temp.id('Q11'), 1, 'single', 'C3 Pregunta 11',
+    '[{"id":"a","text":"Uno"},{"id":"b","text":"Dos"}]', '["b"]');
+select pg_temp.as_user('u1');
+select pg_temp.expect(
+  (public.quiz_for_attempt(pg_temp.id('Q11')) ->> 'ok') = 'true'
+  and (public.submit_quiz_attempt(pg_temp.id('Q11'), jsonb_build_object(pg_temp.id('P11')::text, 'b'::text)) ->> 'ok') = 'true',
+  'Q5. Un cuestionario de bloque con solo la muestra como clase publicada debía quedar abierto');
 rollback;
 
 -- Un inicio vencido no se retoma. Se abre uno nuevo
