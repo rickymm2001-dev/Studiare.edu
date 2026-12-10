@@ -3,6 +3,7 @@
 // porcentajes, los montos y los plazos viven en la base, aquí solo se muestran. Las funciones de la base piden
 // admin y dispositivo activo por dentro. Nunca se guardan cuentas bancarias, solo la referencia del pago
 import { useMemo, useState } from 'react';
+import { useCloud } from '@/app/cloudState';
 import { commissionsApi, type CommissionsApi } from '@/data/admin/commissions/api';
 import {
   COMMISSIONS_PAGE_SIZE,
@@ -13,17 +14,29 @@ import { buildTransferCsv } from '@/data/admin/commissions/transferCsv';
 import { formatMxn } from '@/data/admin/courses/money';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
+import { ResultTable } from '@/ui/components/result-table';
 import { TextField, SelectField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice, Pager, Panel } from './CourseAdminShared';
 import { showDate } from './courseAdminDates';
-import { failureOf, failureText, text, useActionNote, useCourseAdminLoad } from './courseAdminState';
+import {
+  failureOf,
+  failureText,
+  text,
+  useActionNote,
+  useCourseAdminLoad,
+} from './courseAdminState';
 import { closedMonthOptions, monthLabel } from './commissionMonths';
 import { downloadTextFile } from './downloadTextFile';
 
 const copy = text.commissions;
 
-const STATUS_VARIANT = { draft: 'warning', closed: 'neutral', paid: 'success', abandoned: 'warning' } as const;
+const STATUS_VARIANT = {
+  draft: 'warning',
+  closed: 'neutral',
+  paid: 'success',
+  abandoned: 'warning',
+} as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -83,7 +96,9 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
   };
 
   const selectedCut =
-    cuts.state.status === 'ready' ? (cuts.state.value.find((cut) => cut.id === selected) ?? null) : null;
+    cuts.state.status === 'ready'
+      ? (cuts.state.value.find((cut) => cut.id === selected) ?? null)
+      : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -96,46 +111,56 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
           <p className="text-sm text-fg-muted">{copy.balancesEmpty}</p>
         ) : null}
         {balances.state.status === 'ready' && balances.state.value.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <caption className="sr-only">{copy.balancesTitle}</caption>
-              <thead>
-                <tr className="text-left text-fg-muted">
-                  <th scope="col" className="py-2 pr-3">{copy.colPromoter}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colStatus}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colAvailable}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colPending}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colPaid}</th>
-                  <th scope="col" className="py-2">{copy.colBalance}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {balances.state.value.map((row) => (
-                  <tr key={row.promoterId} className="border-t border-line align-top">
-                    <td className="py-2 pr-3">
-                      <span className="font-semibold">{nameOf(row)}</span>
-                      <br />
-                      <span className="text-fg-muted">{row.email}</span>
-                    </td>
-                    <td className="py-2 pr-3">
-                      <Badge variant={row.active ? 'success' : 'neutral'}>
-                        {row.active ? copy.active : copy.inactive}
-                      </Badge>
-                    </td>
-                    <td className="py-2 pr-3">{formatMxn(row.availableMxn)}</td>
-                    <td className="py-2 pr-3">{formatMxn(row.pendingMxn)}</td>
-                    <td className="py-2 pr-3">{formatMxn(row.paidMxn)}</td>
-                    <td className="py-2 font-semibold">
-                      {formatMxn(row.balanceMxn)}
-                      {row.balanceMxn < 0 ? (
-                        <span className="block text-xs font-normal text-fg-muted">{copy.carried}</span>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ResultTable
+            caption={copy.balancesTitle}
+            rows={balances.state.value}
+            rowKey={(row) => row.promoterId}
+            columns={[
+              {
+                id: 'promoter',
+                header: copy.colPromoter,
+                title: true,
+                cell: (row) => (
+                  <>
+                    <span className="font-semibold">{nameOf(row)}</span>
+                    <br />
+                    <span className="font-normal text-fg-muted">{row.email}</span>
+                  </>
+                ),
+              },
+              {
+                id: 'status',
+                header: copy.colStatus,
+                cell: (row) => (
+                  <Badge variant={row.active ? 'success' : 'neutral'}>
+                    {row.active ? copy.active : copy.inactive}
+                  </Badge>
+                ),
+              },
+              {
+                id: 'available',
+                header: copy.colAvailable,
+                cell: (row) => formatMxn(row.availableMxn),
+              },
+              { id: 'pending', header: copy.colPending, cell: (row) => formatMxn(row.pendingMxn) },
+              { id: 'paid', header: copy.colPaid, cell: (row) => formatMxn(row.paidMxn) },
+              {
+                id: 'balance',
+                header: copy.colBalance,
+                className: 'font-semibold',
+                cell: (row) => (
+                  <>
+                    {formatMxn(row.balanceMxn)}
+                    {row.balanceMxn < 0 ? (
+                      <span className="block text-xs font-normal text-fg-muted">
+                        {copy.carried}
+                      </span>
+                    ) : null}
+                  </>
+                ),
+              },
+            ]}
+          />
         ) : null}
       </Panel>
 
@@ -165,70 +190,82 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
           <p className="text-sm text-fg-muted">{copy.cutsEmpty}</p>
         ) : null}
         {cuts.state.status === 'ready' && cuts.state.value.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <caption className="sr-only">{copy.cutsTitle}</caption>
-              <thead>
-                <tr className="text-left text-fg-muted">
-                  <th scope="col" className="py-2 pr-3">{copy.colMonth}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colStatus}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colPromoters}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colTotal}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colPaidTotal}</th>
-                  <th scope="col" className="py-2">{copy.colActions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {cuts.state.value.map((cut) => (
-                  <tr key={cut.id} className="border-t border-line">
-                    <td className="py-2 pr-3 font-semibold">{monthLabel(cut.month)}</td>
-                    <td className="py-2 pr-3">
-                      <Badge variant={STATUS_VARIANT[cut.status]}>{copy.cutStatuses[cut.status]}</Badge>
-                    </td>
-                    <td className="py-2 pr-3">{cut.promoters}</td>
-                    <td className="py-2 pr-3">{formatMxn(cut.payableMxn)}</td>
-                    <td className="py-2 pr-3">{formatMxn(cut.paidMxn)}</td>
-                    <td className="py-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        aria-label={copy.openFor(monthLabel(cut.month))}
-                        onClick={() => {
-                          setSelected(cut.id);
-                        }}
-                      >
-                        {copy.open}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ResultTable
+            caption={copy.cutsTitle}
+            rows={cuts.state.value}
+            rowKey={(cut) => cut.id}
+            columns={[
+              {
+                id: 'month',
+                header: copy.colMonth,
+                title: true,
+                cell: (cut) => monthLabel(cut.month),
+              },
+              {
+                id: 'status',
+                header: copy.colStatus,
+                cell: (cut) => (
+                  <Badge variant={STATUS_VARIANT[cut.status]}>{copy.cutStatuses[cut.status]}</Badge>
+                ),
+              },
+              { id: 'promoters', header: copy.colPromoters, cell: (cut) => cut.promoters },
+              { id: 'total', header: copy.colTotal, cell: (cut) => formatMxn(cut.payableMxn) },
+              { id: 'paidTotal', header: copy.colPaidTotal, cell: (cut) => formatMxn(cut.paidMxn) },
+              {
+                id: 'actions',
+                header: copy.colActions,
+                actions: true,
+                cell: (cut) => (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-label={copy.openFor(monthLabel(cut.month))}
+                    onClick={() => {
+                      setSelected(cut.id);
+                    }}
+                  >
+                    {copy.open}
+                  </Button>
+                ),
+              },
+            ]}
+          />
         ) : null}
       </Panel>
 
-      {selectedCut ? <CutDetail key={selectedCut.id} api={api} cut={selectedCut} onChanged={(message) => {
-          setNote({ kind: 'ok', text: message });
-          refresh();
-        }} /> : null}
-
-      <Panel title={copy.retryTitle} description={copy.retryHint}>
-        <TextField
-          label={copy.retryLabel}
-          value={retryOrder}
-          error={retryError}
-          maxLength={40}
-          onChange={(event) => {
-            setRetryOrder(event.target.value);
+      {selectedCut ? (
+        <CutDetail
+          key={selectedCut.id}
+          api={api}
+          cut={selectedCut}
+          onChanged={(message) => {
+            setNote({ kind: 'ok', text: message });
+            refresh();
           }}
         />
-        <div>
-          <Button disabled={retrying || retryOrder.trim() === ''} onClick={() => void retry()}>
-            {retrying ? copy.retrying : copy.retryButton}
-          </Button>
+      ) : null}
+
+      <details className="rounded-lg border border-line p-3">
+        <summary className="cursor-pointer font-semibold">{copy.advancedTitle}</summary>
+        <div className="mt-3">
+          <Panel title={copy.retryTitle} description={copy.retryHint}>
+            <TextField
+              label={copy.retryLabel}
+              value={retryOrder}
+              error={retryError}
+              maxLength={40}
+              onChange={(event) => {
+                setRetryOrder(event.target.value);
+              }}
+            />
+            <div>
+              <Button disabled={retrying || retryOrder.trim() === ''} onClick={() => void retry()}>
+                {retrying ? copy.retrying : copy.retryButton}
+              </Button>
+            </div>
+          </Panel>
         </div>
-      </Panel>
+      </details>
 
       <Panel title={copy.skippedTitle} description={copy.skippedHint}>
         {skipped.state.status === 'loading' ? <LoadingState /> : null}
@@ -242,8 +279,13 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
           <>
             <ul aria-label={copy.skippedTitle} className="flex flex-col gap-2">
               {skipped.state.value.rows.map((row) => (
-                <li key={row.orderId} className="flex flex-col gap-1 rounded-md border border-line p-3 text-sm">
-                  <span className="font-semibold">{copy.skippedReasons[row.reason] ?? row.reason}</span>
+                <li
+                  key={row.orderId}
+                  className="flex flex-col gap-1 rounded-md border border-line p-3 text-sm"
+                >
+                  <span className="font-semibold">
+                    {copy.skippedReasons[row.reason] ?? row.reason}
+                  </span>
                   <span className="text-fg-muted">
                     {showDate(row.createdAt)}. {nameOf(row)}
                   </span>
@@ -274,12 +316,18 @@ function CutDetail({
   cut: CommissionCut;
   onChanged: (message: string) => void;
 }) {
-  const lines = useCourseAdminLoad(() => api.listCutLines(cut.id), `${cut.id}-${cut.status}-${String(cut.paidMxn)}`);
+  const lines = useCourseAdminLoad(
+    () => api.listCutLines(cut.id),
+    `${cut.id}-${cut.status}-${String(cut.paidMxn)}`,
+  );
   const [pending, setPending] = useState<Pending | null>(null);
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = monthLabel(cut.month);
+  // El servidor no deja que un admin registre su propio pago. Aquí ni se ofrece
+  const cloudState = useCloud((store) => store.state);
+  const callerId = cloudState.status === 'linked' ? cloudState.identity.authId : null;
 
   const finish = (message: string) => {
     setPending(null);
@@ -355,57 +403,66 @@ function CutDetail({
         <p className="text-sm text-fg-muted">{copy.linesEmpty}</p>
       ) : null}
       {lines.state.status === 'ready' && lines.state.value.length > 0 ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <caption className="sr-only">{copy.linesTitle(label)}</caption>
-            <thead>
-              <tr className="text-left text-fg-muted">
-                <th scope="col" className="py-2 pr-3">{copy.colPromoter}</th>
-                <th scope="col" className="py-2 pr-3">{copy.colAccrued}</th>
-                <th scope="col" className="py-2 pr-3">{copy.colReversed}</th>
-                <th scope="col" className="py-2 pr-3">{copy.colPreviousPaid}</th>
-                <th scope="col" className="py-2 pr-3">{copy.colBalance}</th>
-                <th scope="col" className="py-2 pr-3">{copy.colPayable}</th>
-                <th scope="col" className="py-2">{copy.colActions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.state.value.map((line) => (
-                <tr key={line.promoterId} className="border-t border-line align-top">
-                  <td className="py-2 pr-3 font-semibold">{nameOf(line)}</td>
-                  <td className="py-2 pr-3">{formatMxn(line.accruedMxn)}</td>
-                  <td className="py-2 pr-3">{formatMxn(line.reversedMxn)}</td>
-                  <td className="py-2 pr-3">{formatMxn(line.previousPaidMxn)}</td>
-                  <td className="py-2 pr-3">{formatMxn(line.balanceMxn)}</td>
-                  <td className="py-2 pr-3 font-semibold">
-                    {line.payableMxn > 0 ? formatMxn(line.payableMxn) : line.balanceMxn < 0 ? copy.carried : copy.nothingToPay}
-                  </td>
-                  <td className="py-2">
-                    {line.paidAt ? (
-                      <span className="text-fg-muted">
-                        {copy.paidOn(showDate(line.paidAt))}
-                        {line.reference ? `. ${line.reference}` : ''}
-                      </span>
-                    ) : cut.status === 'closed' && line.payableMxn > 0 ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        aria-label={copy.payFor(nameOf(line))}
-                        onClick={() => {
-                          setError(null);
-                          setReference('');
-                          setPending({ kind: 'pay', line });
-                        }}
-                      >
-                        {copy.payButton}
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ResultTable
+          caption={copy.linesTitle(label)}
+          rows={lines.state.value}
+          rowKey={(line) => line.promoterId}
+          columns={[
+            { id: 'promoter', header: copy.colPromoter, title: true, cell: (line) => nameOf(line) },
+            { id: 'accrued', header: copy.colAccrued, cell: (line) => formatMxn(line.accruedMxn) },
+            {
+              id: 'reversed',
+              header: copy.colReversed,
+              cell: (line) => formatMxn(line.reversedMxn),
+            },
+            {
+              id: 'previous',
+              header: copy.colPreviousPaid,
+              cell: (line) => formatMxn(line.previousPaidMxn),
+            },
+            { id: 'balance', header: copy.colBalance, cell: (line) => formatMxn(line.balanceMxn) },
+            {
+              id: 'payable',
+              header: copy.colPayable,
+              className: 'font-semibold',
+              cell: (line) =>
+                line.payableMxn > 0
+                  ? formatMxn(line.payableMxn)
+                  : line.balanceMxn < 0
+                    ? copy.carried
+                    : copy.nothingToPay,
+            },
+            {
+              id: 'actions',
+              header: copy.colActions,
+              actions: true,
+              cell: (line) =>
+                line.paidAt ? (
+                  <span className="text-fg-muted">
+                    {copy.paidOn(showDate(line.paidAt))}
+                    {line.reference ? `. ${line.reference}` : ''}
+                  </span>
+                ) : cut.status === 'closed' && line.payableMxn > 0 ? (
+                  line.promoterId === callerId ? (
+                    <span className="text-fg-muted">{copy.ownPayment}</span>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      aria-label={copy.payFor(nameOf(line))}
+                      onClick={() => {
+                        setError(null);
+                        setReference('');
+                        setPending({ kind: 'pay', line });
+                      }}
+                    >
+                      {copy.payButton}
+                    </Button>
+                  )
+                ) : null,
+            },
+          ]}
+        />
       ) : null}
 
       {cut.status === 'draft' ? (

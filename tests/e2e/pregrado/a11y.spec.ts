@@ -147,10 +147,10 @@ test.describe('axe en el panel del admin', () => {
       await expectNoSeriousViolations(page, `/admin/cursos/${path}`);
     });
   }
-  test('/admin/devoluciones no tiene violaciones serias', async ({ page }) => {
-    await page.goto('/admin/devoluciones');
+  test('/admin/cursos/devoluciones no tiene violaciones serias', async ({ page }) => {
+    await page.goto('/admin/cursos/devoluciones');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.waitForLoadState('networkidle');
-    await expectNoSeriousViolations(page, '/admin/devoluciones');
+    await expectNoSeriousViolations(page, '/admin/cursos/devoluciones');
   });
 });

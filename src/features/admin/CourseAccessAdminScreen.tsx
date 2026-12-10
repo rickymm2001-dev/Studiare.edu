@@ -9,10 +9,18 @@ import { ACCESS_SCOPES, type AccessScope } from '@/data/admin/courses/schemas';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card, CardTitle } from '@/ui/components/card';
+import { ResultTable } from '@/ui/components/result-table';
 import { SelectField, TextAreaField, TextField } from '@/ui/components/field';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice, Panel } from './CourseAdminShared';
-import { failureOf, failureText, text, useActionNote, useCourseAdminLoad, type Failure } from './courseAdminState';
+import {
+  failureOf,
+  failureText,
+  text,
+  useActionNote,
+  useCourseAdminLoad,
+  type Failure,
+} from './courseAdminState';
 import { endOfDayIso, isAllowedEnd, showDay } from './courseAdminDates';
 import { CourseTargetPicker, type TargetKind } from './CourseTargetPicker';
 
@@ -57,7 +65,11 @@ export function CourseAccessAdminScreen({ api = courseAdminApi }: { api?: Course
   return (
     <div className="flex flex-col gap-4">
       <Panel title={copy.title}>
-        <form onSubmit={(event) => void search(event)} className="flex flex-col gap-3" role="search">
+        <form
+          onSubmit={(event) => void search(event)}
+          className="flex flex-col gap-3"
+          role="search"
+        >
           <TextField
             label={copy.searchLabel}
             hint={copy.searchHint}
@@ -65,7 +77,9 @@ export function CourseAccessAdminScreen({ api = courseAdminApi }: { api?: Course
             inputMode="email"
             autoComplete="off"
             value={query}
-            onChange={(event) => { setQuery(event.target.value); }}
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
           />
           <div>
             <Button type="submit" disabled={searching || query.trim().length < 3}>
@@ -91,7 +105,9 @@ export function CourseAccessAdminScreen({ api = courseAdminApi }: { api?: Course
                   size="sm"
                   aria-pressed={student?.userId === hit.userId}
                   aria-label={`${copy.choose} ${nameOf(hit)}`}
-                  onClick={() => { setStudent(hit); }}
+                  onClick={() => {
+                    setStudent(hit);
+                  }}
                 >
                   {copy.choose}
                 </Button>
@@ -106,7 +122,10 @@ export function CourseAccessAdminScreen({ api = courseAdminApi }: { api?: Course
 }
 
 function StudentAccess({ api, student }: { api: CourseAdminApi; student: StudentHit }) {
-  const { state, reload } = useCourseAdminLoad(() => api.listUserAccess(student.userId), student.userId);
+  const { state, reload } = useCourseAdminLoad(
+    () => api.listUserAccess(student.userId),
+    student.userId,
+  );
   const [revoking, setRevoking] = useState<AdminAccess | null>(null);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
@@ -140,62 +159,67 @@ function StudentAccess({ api, student }: { api: CourseAdminApi; student: Student
         <p className="text-sm text-fg-muted">{student.email}</p>
         <ActionNote note={note} />
         {state.status === 'loading' ? <LoadingState /> : null}
-        {state.status === 'failed' ? <FailureNotice failure={state.failure} onRetry={reload} /> : null}
+        {state.status === 'failed' ? (
+          <FailureNotice failure={state.failure} onRetry={reload} />
+        ) : null}
         {state.status === 'ready' && state.value.length === 0 ? (
           <EmptyState title={copy.grantsEmpty} description="" />
         ) : null}
         {state.status === 'ready' && state.value.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <caption className="sr-only">{copy.grantsTitle}</caption>
-              <thead>
-                <tr className="text-left text-fg-muted">
-                  <th scope="col" className="py-2 pr-3">{copy.colWhat}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colSource}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colState}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colEnds}</th>
-                  <th scope="col" className="py-2 pr-3">{copy.colNote}</th>
-                  <th scope="col" className="py-2">{copy.colActions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {state.value.map((grant) => (
-                  <tr key={grant.id} className="border-t border-line align-top">
-                    <td className="py-2 pr-3 font-semibold">{whatOf(grant)}</td>
-                    <td className="py-2 pr-3">{text.sources[grant.source]}</td>
-                    <td className="py-2 pr-3">
-                      <Badge variant={STATE_VARIANT[grant.state]}>{text.accessStates[grant.state]}</Badge>
-                      {grant.revokedAt ? (
-                        <p className="mt-1 text-xs text-fg-muted">
-                          {copy.revokedOn(showDay(grant.revokedAt), null)}
-                        </p>
-                      ) : null}
-                    </td>
-                    <td className="py-2 pr-3">{showDay(grant.endsAt)}</td>
-                    <td className="py-2 pr-3 text-fg-muted">{grant.note ?? ''}</td>
-                    <td className="py-2">
-                      {grant.source === 'purchase' ? (
-                        <p className="text-xs text-fg-muted">{copy.revokeByRefund}</p>
-                      ) : grant.state === 'active' || grant.state === 'upcoming' ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          aria-label={copy.revokeFor(whatOf(grant))}
-                          onClick={() => {
-                            setRevoking(grant);
-                            setReason('');
-                            setReasonError(null);
-                          }}
-                        >
-                          {copy.revoke}
-                        </Button>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ResultTable
+            caption={copy.grantsTitle}
+            rows={state.value}
+            rowKey={(grant) => grant.id}
+            columns={[
+              { id: 'what', header: copy.colWhat, title: true, cell: whatOf },
+              { id: 'source', header: copy.colSource, cell: (grant) => text.sources[grant.source] },
+              {
+                id: 'state',
+                header: copy.colState,
+                cell: (grant) => (
+                  <>
+                    <Badge variant={STATE_VARIANT[grant.state]}>
+                      {text.accessStates[grant.state]}
+                    </Badge>
+                    {grant.revokedAt ? (
+                      <p className="mt-1 text-xs text-fg-muted">
+                        {copy.revokedOn(showDay(grant.revokedAt), null)}
+                      </p>
+                    ) : null}
+                  </>
+                ),
+              },
+              { id: 'ends', header: copy.colEnds, cell: (grant) => showDay(grant.endsAt) },
+              {
+                id: 'note',
+                header: copy.colNote,
+                className: 'text-fg-muted',
+                cell: (grant) => grant.note ?? '',
+              },
+              {
+                id: 'actions',
+                header: copy.colActions,
+                actions: true,
+                cell: (grant) =>
+                  grant.source === 'purchase' ? (
+                    <p className="text-xs text-fg-muted">{copy.revokeByRefund}</p>
+                  ) : grant.state === 'active' || grant.state === 'upcoming' ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      aria-label={copy.revokeFor(whatOf(grant))}
+                      onClick={() => {
+                        setRevoking(grant);
+                        setReason('');
+                        setReasonError(null);
+                      }}
+                    >
+                      {copy.revoke}
+                    </Button>
+                  ) : null,
+              },
+            ]}
+          />
         ) : null}
         {revoking ? (
           <ConfirmPanel
@@ -204,7 +228,9 @@ function StudentAccess({ api, student }: { api: CourseAdminApi; student: Student
             confirmLabel={copy.revokeConfirm}
             busy={busy}
             onConfirm={() => void revoke()}
-            onCancel={() => { setRevoking(null); }}
+            onCancel={() => {
+              setRevoking(null);
+            }}
           >
             <TextField
               label={copy.revokeReasonLabel}
@@ -212,7 +238,9 @@ function StudentAccess({ api, student }: { api: CourseAdminApi; student: Student
               value={reason}
               maxLength={300}
               error={reasonError}
-              onChange={(event) => { setReason(event.target.value); }}
+              onChange={(event) => {
+                setReason(event.target.value);
+              }}
             />
           </ConfirmPanel>
         ) : null}
@@ -282,21 +310,31 @@ function GiveAccess({
             setTargetId(null);
           }}
         />
-        <CourseTargetPicker key={kind ?? 'none'} api={api} kind={kind} onChange={setTargetId} error={errors.target ?? null} />
+        <CourseTargetPicker
+          key={kind ?? 'none'}
+          api={api}
+          kind={kind}
+          onChange={setTargetId}
+          error={errors.target ?? null}
+        />
         <TextField
           label={copy.endsLabel}
           hint={copy.endsHint}
           type="date"
           value={date}
           error={errors.date ?? null}
-          onChange={(event) => { setDate(event.target.value); }}
+          onChange={(event) => {
+            setDate(event.target.value);
+          }}
         />
         <TextAreaField
           label={copy.noteLabel}
           hint={copy.noteHint}
           maxLength={500}
           value={note}
-          onChange={(event) => { setNoteText(event.target.value); }}
+          onChange={(event) => {
+            setNoteText(event.target.value);
+          }}
         />
         <div>
           <Button type="submit" disabled={busy}>

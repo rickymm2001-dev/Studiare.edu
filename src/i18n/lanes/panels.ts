@@ -6,6 +6,7 @@ export const panelsLaneText = {
     courseAdmin: '/admin/cursos',
     courseAdminAccess: '/admin/cursos/accesos',
     courseAdminOrders: '/admin/cursos/compras',
+    courseAdminRefunds: '/admin/cursos/devoluciones',
     courseAdminProducts: '/admin/cursos/productos',
     courseAdminInstructors: '/admin/cursos/instructores',
     courseAdminInvites: '/admin/cursos/invitaciones',
@@ -23,14 +24,14 @@ export const panelsLaneText = {
     nav: 'Cursos',
     title: 'Cursos',
     description:
-      'Accesos a mano, compras, productos con su precio, instructores y avisos. Cada cambio queda con quién lo hizo y cuándo.',
+      'Accesos, compras, devoluciones, precios, instructores, promotores y avisos. Cada cambio queda con quién lo hizo y cuándo.',
     tabsLabel: 'Secciones del panel de cursos',
     tabs: {
       access: 'Accesos',
       orders: 'Compras',
       products: 'Productos y precios',
       instructors: 'Instructores',
-      invites: 'Invitaciones',
+      invites: 'Promotores',
       refunds: 'Devoluciones',
       commissions: 'Comisiones',
       alerts: 'Avisos',
@@ -39,6 +40,9 @@ export const panelsLaneText = {
     retry: 'Intentar de nuevo',
     edit: 'Editar',
     subjectsPath: '/instructor/materias',
+    contentNav: 'Contenido',
+    editContent: 'Editar contenido',
+    editContentFor: (title: string) => `Editar el contenido de ${title}`,
     loading: 'Cargando',
     previous: 'Anterior',
     next: 'Siguiente',
@@ -142,9 +146,17 @@ export const panelsLaneText = {
       colMethod: 'Método',
       colStatus: 'Estado',
       colIncidents: 'Incidentes',
+      colActions: 'Acciones',
       credits: (amount: string) => `Créditos aplicados ${amount}`,
       listPrice: (amount: string) => `Precio de lista ${amount}`,
       noMethod: 'Sin método',
+      toCharge: (amount: string) => `Por cobrar ${amount}`,
+      retry: 'Repetir comisión',
+      retryFor: (label: string) => `Repetir la comisión de ${label}`,
+      retried: (rows: number) =>
+        rows > 0
+          ? `Listo, quedaron ${String(rows)} renglones nuevos en el libro de comisiones.`
+          : 'La comisión ya estaba completa, no se agregó nada.',
       refundNote:
         'Aquí solo se ve el estado. Las devoluciones se hacen en su propia sección, Devoluciones.',
       statuses: {
@@ -256,6 +268,12 @@ export const panelsLaneText = {
       assigned: 'La materia quedó asignada.',
       assignButton: 'Asignar',
       assignFor: (title: string) => `Asignar el instructor de ${title}`,
+      unknownOwner: 'su instructor actual',
+      noOwnerShort: 'nadie, la maneja el admin',
+      reassignTitle: 'Cambiar de instructor',
+      reassignBody: (subject: string, from: string, to: string) =>
+        `${subject} pasará de ${from} a ${to}. ${from} deja de poder editarla.`,
+      reassignConfirm: 'Sí, cambiar',
     },
     commissions: {
       title: 'Comisiones',
@@ -318,8 +336,8 @@ export const panelsLaneText = {
       abandonTitle: 'Dar por terminado el corte',
       abandonBody:
         'Úsalo cuando un pago no se pudo hacer. Los renglones sin pago quedan sin pagar y pasan solos al corte siguiente. Ya no se registran pagos en este corte. Queda en la bitácora con tu nota.',
-      abandonNoteLabel: 'Nota (de 3 a 500 caracteres)',
-      abandonNoteRequired: 'Escribe por qué se da por terminado, de 3 a 500 caracteres.',
+      abandonNoteLabel: 'Nota (de 3 a 500 letras)',
+      abandonNoteRequired: 'Escribe por qué se da por terminado, de 3 a 500 letras.',
       abandonConfirm: 'Sí, dar por terminado',
       abandoned: 'El corte quedó terminado. Lo no pagado pasa al corte siguiente.',
       csvConcept: (month: string) => `Comisiones ${month}`,
@@ -331,6 +349,7 @@ export const panelsLaneText = {
       referenceHint:
         'La clave de rastreo o el folio que te da el banco. No escribas números de cuenta.',
       referenceRequired: 'Escribe la referencia de la transferencia.',
+      ownPayment: 'Otro administrador registra tu pago',
       payButton: 'Registrar pago',
       payFor: (name: string) => `Registrar el pago de ${name}`,
       payConfirm: 'Sí, registrar',
@@ -338,6 +357,7 @@ export const panelsLaneText = {
       paidOn: (date: string) => `Pagado el ${date}`,
       carried: 'Saldo negativo, se arrastra',
       nothingToPay: 'Nada que pagar',
+      advancedTitle: 'Herramienta avanzada',
       retryTitle: 'Repetir la comisión de una orden',
       retryHint:
         'Sirve cuando un pago o una devolución dejó el aviso de que no se pudo calcular la comisión. Repite el alta y, si la orden ya se devolvió, su reversa. No duplica nada. Pega el id de la orden.',
@@ -375,6 +395,8 @@ export const panelsLaneText = {
       attendedOn: (date: string) => `Atendido el ${date}`,
       alreadyAttended: 'Ese aviso ya estaba atendido.',
       noStudent: 'Sin alumno',
+      unknownKind: 'Aviso sin descripción',
+      goRefunds: 'Ir a Devoluciones',
       retry: 'Repetir la comisión',
       retryFor: (label: string) => `Repetir la comisión del aviso ${label}`,
       retried: (rows: number) =>
@@ -388,6 +410,18 @@ export const panelsLaneText = {
         device_session_churn: 'Abre y cierra sesiones sin parar',
         commission_skipped: 'Compra sin comisión por una coincidencia sospechosa',
         commission_failed: 'No se pudo calcular una comisión, revísala',
+        checkout_failed: 'No se pudo iniciar un pago',
+        course_refund_requested: 'Un alumno pidió una devolución',
+        course_refund_failed: 'Stripe no pudo devolver el dinero, revísalo',
+        course_dispute_opened: 'El banco abrió una disputa por un cobro',
+        course_dispute_partial_lost:
+          'Perdiste una disputa y se quitó solo una parte del acceso, revísalo',
+        subscription_paid_after_end: 'Llegó un pago de un plan que ya había terminado',
+        subscription_bad_price: 'Un pago de plan llegó con un precio que no corresponde',
+        subscription_second_subscription: 'Un alumno tiene dos planes a la vez',
+        subscription_refund: 'Se devolvió el pago de un plan',
+        subscription_chargeback: 'El banco le quitó a Studiare el dinero de un plan',
+        subscription_dispute_opened: 'El banco abrió una disputa por el pago de un plan',
       } as Record<string, string>,
     },
     reviews: {
@@ -421,7 +455,7 @@ export const panelsLaneText = {
     },
   },
   instructor: {
-    nav: 'Mis cursos',
+    nav: 'Panel del instructor',
     title: 'Panel del instructor',
     description:
       'Crea y edita tus materias, bloques, clases y cuestionarios, mira a tus alumnos y tus ventas. Los precios los pone el admin.',
@@ -516,6 +550,8 @@ export const panelsLaneText = {
       openLabel: 'Abrir',
       createTitle: 'Crear una materia',
       createHint: 'Nace como borrador. La publicas cuando tenga contenido.',
+      createByInstructor:
+        'Las materias las crea un instructor. Dale el rol en Cursos › Instructores.',
       createButton: 'Crear materia',
       creating: 'Creando',
       created: 'La materia quedó creada.',
@@ -562,8 +598,7 @@ export const panelsLaneText = {
       videoUpload: 'Subir video',
       videoUploading: 'Subiendo el video',
       videoProgress: (percent: number) => `Subiendo el video, ${percent} por ciento`,
-      videoDone:
-        'El video se subió. Bunny lo está procesando, puede tardar unos minutos en poder verse.',
+      videoDone: 'El video se subió. Puede tardar unos minutos en poder verse.',
       videoFailed: {
         forbidden: 'No puedes subir video a esta clase.',
         not_configured: 'La subida de video todavía no está configurada. Avísale al admin.',

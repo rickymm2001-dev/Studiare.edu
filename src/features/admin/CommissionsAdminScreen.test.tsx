@@ -3,7 +3,9 @@
 // falsa, sin tocar la nube. Los montos son datos de prueba
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { useCloud } from '@/app/cloudState';
+import { stubViewport } from '@/ui/hooks/stubViewport';
 import type { CommissionsApi } from '@/data/admin/commissions/api';
 import type {
   CommissionCut,
@@ -17,8 +19,12 @@ import { closedMonthOptions, monthLabel } from './commissionMonths';
 import { CommissionsAdminScreen } from './CommissionsAdminScreen';
 
 vi.setConfig({ testTimeout: 30_000 });
+beforeEach(() => {
+  stubViewport('wide');
+});
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -87,9 +93,12 @@ function fakeApi(over: Partial<Record<keyof CommissionsApi, unknown>> = {}) {
   };
   const wrapped: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(over)) {
-    wrapped[key] = typeof value === 'function' ? vi.fn(value as (...args: never[]) => unknown) : value;
+    wrapped[key] =
+      typeof value === 'function' ? vi.fn(value as (...args: never[]) => unknown) : value;
   }
-  return wrapped as unknown as CommissionsApi & { [K in keyof CommissionsApi]: ReturnType<typeof vi.fn> };
+  return wrapped as unknown as CommissionsApi & {
+    [K in keyof CommissionsApi]: ReturnType<typeof vi.fn>;
+  };
 }
 
 describe('meses del corte', () => {
@@ -107,7 +116,10 @@ describe('CommissionsAdminScreen', () => {
     const api = fakeApi({
       listBalances: () =>
         Promise.resolve(
-          ok([balance(), balance({ promoterId: P2, alias: 'Beto', email: null, balanceMxn: -50, active: false })]),
+          ok([
+            balance(),
+            balance({ promoterId: P2, alias: 'Beto', email: null, balanceMxn: -50, active: false }),
+          ]),
         ),
     });
     render(<CommissionsAdminScreen api={api} />);
@@ -160,14 +172,17 @@ describe('CommissionsAdminScreen', () => {
 
   it('si el libro cambió, el cierre rechazado muestra el texto del servidor', async () => {
     const api = fakeApi({
-      closeCut: () => Promise.resolve(fail('invalid', 'El libro cambió después de armar el borrador')),
+      closeCut: () =>
+        Promise.resolve(fail('invalid', 'El libro cambió después de armar el borrador')),
     });
     const user = userEvent.setup();
     render(<CommissionsAdminScreen api={api} />);
     await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
     await user.click(await screen.findByRole('button', { name: copy.closeButton }));
     await user.click(screen.getByRole('button', { name: copy.closeConfirm }));
-    expect(await screen.findByText('El libro cambió después de armar el borrador')).toBeInTheDocument();
+    expect(
+      await screen.findByText('El libro cambió después de armar el borrador'),
+    ).toBeInTheDocument();
   });
 
   it('registra el pago con su referencia y no sin ella', async () => {
@@ -187,6 +202,28 @@ describe('CommissionsAdminScreen', () => {
       expect(api.recordPayout).toHaveBeenCalledWith(CUT, P1, 'SPEI-123');
     });
     expect(await screen.findByText(copy.paid)).toBeInTheDocument();
+  });
+
+  it('al admin no se le ofrece registrar su propio pago y se le dice quién lo hace', async () => {
+    useCloud.setState({ state: { status: 'linked', identity: { authId: P1 } } as never });
+    const api = fakeApi({
+      listCuts: () => Promise.resolve(ok([cut({ status: 'closed', closedAt: AT })])),
+    });
+    const user = userEvent.setup();
+    render(<CommissionsAdminScreen api={api} />);
+    await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
+    expect(await screen.findByText(copy.ownPayment)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: copy.payFor('Ana Promotora') }),
+    ).not.toBeInTheDocument();
+    useCloud.setState({ state: { status: 'signed-out' } as never });
+  });
+
+  it('en el teléfono los saldos son tarjetas', async () => {
+    stubViewport('narrow');
+    render(<CommissionsAdminScreen api={fakeApi()} />);
+    expect(await screen.findByRole('list', { name: copy.balancesTitle })).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   it('da por terminado un corte cerrado, con su nota', async () => {
@@ -211,27 +248,42 @@ describe('CommissionsAdminScreen', () => {
   it('un renglón ya pagado muestra su referencia y no ofrece pagar otra vez', async () => {
     const api = fakeApi({
       listCuts: () => Promise.resolve(ok([cut({ status: 'paid', closedAt: AT })])),
-      listCutLines: () => Promise.resolve(ok([line({ paidMxn: 60, reference: 'SPEI-9', paidAt: AT })])),
+      listCutLines: () =>
+        Promise.resolve(ok([line({ paidMxn: 60, reference: 'SPEI-9', paidAt: AT })])),
     });
     const user = userEvent.setup();
     render(<CommissionsAdminScreen api={api} />);
     await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
     expect(await screen.findByText(/SPEI-9/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: copy.payFor('Ana Promotora') })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: copy.payFor('Ana Promotora') }),
+    ).not.toBeInTheDocument();
   });
 
   it('un saldo negativo no se paga y se dice que se arrastra', async () => {
     const api = fakeApi({
       listCuts: () => Promise.resolve(ok([cut({ status: 'closed', closedAt: AT })])),
       listCutLines: () =>
-        Promise.resolve(ok([line({ balanceMxn: -50, payableMxn: 0, accruedMxn: 50, reversedMxn: -50, previousPaidMxn: -50 })])),
+        Promise.resolve(
+          ok([
+            line({
+              balanceMxn: -50,
+              payableMxn: 0,
+              accruedMxn: 50,
+              reversedMxn: -50,
+              previousPaidMxn: -50,
+            }),
+          ]),
+        ),
     });
     const user = userEvent.setup();
     render(<CommissionsAdminScreen api={api} />);
     await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
     const table = await screen.findByRole('table', { name: copy.linesTitle('febrero de 2027') });
     expect(within(table).getByText(copy.carried)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: copy.payFor('Ana Promotora') })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: copy.payFor('Ana Promotora') }),
+    ).not.toBeInTheDocument();
   });
 
   it('baja el archivo de la transferencia con nombre y monto, sin cuentas bancarias', async () => {
@@ -239,7 +291,11 @@ describe('CommissionsAdminScreen', () => {
       listCuts: () => Promise.resolve(ok([cut({ status: 'closed', closedAt: AT })])),
       listCutLines: () =>
         Promise.resolve(
-          ok([line(), line({ promoterId: P2, alias: '=Cuenta', payableMxn: 0, balanceMxn: -5 }), line({ promoterId: P2, alias: 'Paga, S.A.', payableMxn: 10.5 })]),
+          ok([
+            line(),
+            line({ promoterId: P2, alias: '=Cuenta', payableMxn: 0, balanceMxn: -5 }),
+            line({ promoterId: P2, alias: 'Paga, S.A.', payableMxn: 10.5 }),
+          ]),
         ),
     });
     let saved = '';
@@ -255,8 +311,14 @@ describe('CommissionsAdminScreen', () => {
         return 'blob:prueba';
       },
     });
-    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: vi.fn() });
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: vi.fn(),
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
       savedName = this.download;
     });
     const user = userEvent.setup();
@@ -281,7 +343,15 @@ describe('CommissionsAdminScreen', () => {
       listSkipped: () =>
         Promise.resolve(
           ok({
-            rows: [{ orderId: CUT, promoterId: P1, alias: 'Ana Promotora', reason: 'same_email', createdAt: AT }],
+            rows: [
+              {
+                orderId: CUT,
+                promoterId: P1,
+                alias: 'Ana Promotora',
+                reason: 'same_email',
+                createdAt: AT,
+              },
+            ],
             total: 1,
           }),
         ),

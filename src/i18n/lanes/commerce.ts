@@ -168,8 +168,10 @@ export const commerceLaneText = {
       student: (alias: string | null) => alias ?? 'Alumno sin alias',
       watched: (percent: number) => `Visto al pedir. ${Math.round(percent)} %`,
       watchedUnknown: 'Visto al pedir. Sin duración registrada',
-      files: (count: number) => (count === 1 ? '1 archivo descargado' : `${count} archivos descargados`),
-      days: (count: number) => (count === 1 ? '1 día desde el pago' : `${count} días desde el pago`),
+      files: (count: number) =>
+        count === 1 ? '1 archivo descargado' : `${count} archivos descargados`,
+      days: (count: number) =>
+        count === 1 ? '1 día desde el pago' : `${count} días desde el pago`,
       method: (label: string) => `Pagó con ${label}`,
       reasonOfStudent: (reason: string) => `Motivo del alumno. ${reason}`,
       badgeException: 'Excepción',
@@ -189,6 +191,10 @@ export const commerceLaneText = {
       approve: 'Aprobar',
       reject: 'Rechazar',
       sendRefund: 'Devolver el dinero en Stripe',
+      confirmRefundTitle: 'Devolver el dinero',
+      confirmRefundBody: (amount: string | null, student: string) =>
+        `Se devolverán ${amount ?? 'el cobro completo'} a ${student}. Cuando Stripe lo confirme se le quita el acceso. No se puede deshacer.`,
+      confirmRefundYes: 'Sí, devolver',
       referenceLabel: 'Referencia de la transferencia',
       registerTransfer: 'Registrar transferencia',
       divertNoteLabel: 'Motivo para pasar a transferencia',
@@ -224,7 +230,8 @@ export const commerceLaneText = {
         not_rejected: 'Esta solicitud no está rechazada.',
         not_approved: 'Esta solicitud ya no está aprobada para Stripe.',
         no_failed_attempt: 'Primero hace falta un intento fallido en Stripe.',
-        refund_in_flight: 'Stripe ya tiene un reembolso de este pago en curso. No se puede pasar a transferencia.',
+        refund_in_flight:
+          'Stripe ya tiene un reembolso de este pago en curso. No se puede pasar a transferencia.',
         order_not_paid: 'La compra ya no está pagada.',
       },
     },
