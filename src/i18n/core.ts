@@ -374,6 +374,9 @@ export const t = {
     system: 'Igual que el sistema',
     light: 'Claro',
     dark: 'Oscuro',
+    /** El botón de la barra superior. Dice a qué modo cambia */
+    toDark: 'Cambiar a modo oscuro',
+    toLight: 'Cambiar a modo claro',
   },
   notFound: {
     title: 'No encontramos esta página',

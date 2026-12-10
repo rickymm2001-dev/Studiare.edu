@@ -137,7 +137,8 @@ export async function presetPreferences(
       sessionStorage.setItem('enarm.e2e.preset', '1');
       localStorage.setItem('enarm.preferences.v1', JSON.stringify(value));
     },
-    { theme: 'system', role: 'student', database: 'real', ...preferences },
+    // themeChosen, porque la prueba deja el tema como si el alumno ya lo hubiera elegido
+    { theme: 'system', themeChosen: true, role: 'student', database: 'real', ...preferences },
   );
 }
 
