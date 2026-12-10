@@ -283,7 +283,7 @@ Es un pago único por producto del catálogo. No es suscripción ni pase. El pre
 ### Qué configurar cuando exista la cuenta de Stripe
 
 - **Secretos.** STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, APP_URL y APP_ORIGINS, puestos por Ricardo en los secretos de las funciones. Ninguno va en el repo ni en el chat
-- **Endpoint del webhook.** Además de los eventos de la sección anterior, agrega checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, charge.refunded, charge.dispute.created y charge.dispute.closed, con la versión de API fija de la app
+- **Endpoint del webhook.** Además de los eventos de la sección anterior, agrega checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, charge.refunded, charge.dispute.created, charge.dispute.closed, refund.updated, refund.failed y charge.refund.updated, con la versión de API fija de la app
 - **Métodos de pago.** Activa tarjeta, OXXO y transferencias bancarias (SPEI, con el cliente en pesos) en Settings, Payment methods
 - **Prueba en modo prueba.** Una compra con tarjeta de prueba activa el acceso al instante. Con OXXO o SPEI de prueba, el pago se simula desde el panel y el acceso se activa al llegar el aviso. Repetir un aviso desde el panel no duplica nada
 - **Sin precios en Stripe.** La sesión lleva el monto de la base en cada compra, no hay IDs de precio que crear para los cursos
@@ -298,6 +298,57 @@ Es un pago único por producto del catálogo. No es suscripción ni pase. El pre
 - **Tarjeta contra una sesión recién vencida.** Qué pasa si un pago con tarjeta termina en una sesión que se acaba de expirar. Cae en paid_after_close y se devuelve a mano hasta B2
 - **Toda la parte de SQL.** Se escribió y se revisó sin una base de datos a la mano, la corre supabase/tests/run.sh
 - **Funciones del ENARM.** billing_refund_payment, trial_already_used y el canje de referido no se tocaron. Quedan anotadas para cuando el ENARM se vuelva a prender
+
+## Devoluciones y contracargos de cursos (B2)
+
+La política vigente. 7 días naturales desde el pago y menos del 10 % del contenido comprado visto. Los dos números viven en platform_settings (clave course_refunds, con windowDays, maxWatchedPercent, timezone y manualTransferMethods), nunca en el código.
+
+### Piezas
+
+- Migración 20261221000001_course_refunds.sql. La elegibilidad (course_refund_eligibility), la solicitud del alumno (request_course_refund, my_course_refunds), la resolución del admin, el desvío por transferencia, las disputas (record_course_dispute), el enganche de reversas (on_course_order_reversed) y los incidentes de dinero fuera de lugar
+- Función course-refund (admin, verify_jwt). Pide a Stripe el reembolso total del payment intent de la orden con una llave de idempotencia que fija la base (course-refund seguido de la orden y del número de intento fallido). Un reintento después de un corte de red repite la misma llave y Stripe no devuelve dos veces
+- El acceso se quita por una sola vía. El aviso charge.refunded del webhook llama a reverse_course_order (o lo hace registrar la transferencia, que llama a la misma función). Aprobar una solicitud y pedir el reembolso a Stripe no tocan el acceso
+
+### Cómo se mide el 10 %
+
+Segundos vistos entre segundos que dura todo lo que cubre la orden (la clase, el bloque o la materia, sin clases en borrador). Lo visto de cada parte se topa con su duración. Con exactamente 10 % ya no entra y con 9.9 % sí. Si alguna clase con video no tiene duración registrada, no se niega por porcentaje, pasa a revisión manual con la razón no_duration. Descargar un archivo de clase (lesson_file_count) tampoco niega, manda la solicitud a revisión manual con la razón files_downloaded. Aprobar una revisión manual o una excepción pide una nota escrita del admin.
+
+### Estados de la solicitud
+
+requested pasa a approved o rejected (con quién y cuándo). approved pasa a refunding al pedir el reembolso, vuelve a approved si Stripe falla (con otro número de llave) y llega a refunded cuando el aviso de Stripe confirma. Una orden que se revierte por otra causa (contracargo perdido) anula la solicitud abierta (void). rejected, refunded y void no cambian.
+
+### OXXO y lo que Stripe no reembolsa
+
+Hay que confirmar con la documentación y en modo prueba, pero hasta donde se sabe Stripe no reembolsa por API los pagos con OXXO. Por eso las órdenes cuyo método está en manualTransferMethods (hoy solo oxxo) se aprueban como por transferencia. El admin hace la transferencia por su cuenta, anota la referencia en el panel y solo entonces se quita el acceso y se cierra la orden. Los datos bancarios del alumno nunca se guardan en la base. El texto legal habla de OXXO y SPEI por transferencia. Aquí SPEI se intenta primero por Stripe y, si Stripe contesta que ese medio no se reembolsa, la solicitud pasa sola a transferencia.
+
+### Contracargos
+
+- charge.dispute.created. El admin recibe un aviso para responder la disputa en Stripe. La orden pasa a disputed solo si el status es needs_response o under_review. Una consulta (warning_needs_response) no la marca. El acceso no cambia
+- charge.dispute.closed perdida. Se anota y reverse_course_order quita el acceso con razón chargeback
+- charge.dispute.closed ganada, warning_closed o prevented. Se anota y la orden vuelve a paid solo si estaba en disputa, no se perdió otra disputa, no se revocó el acceso, no hay una reversa registrada, el cobro no está reembolsado y no queda otra disputa abierta
+- charge.dispute.closed perdida parcial (monto menor al cobro). Deja el incidente partial_chargeback y un aviso al admin, y la orden vuelve a paid con las mismas guardas
+- La reversa llama una sola vez a on_course_order_reversed, el enganche donde E2 y E3 reviertan comisiones y créditos
+
+### Reembolsos que Stripe no completa
+
+Un reembolso puede quedar pendiente y luego fallar o cancelarse. El webhook atiende refund.updated, refund.failed y charge.refund.updated, y solo actúa si status es failed o canceled. record_course_refund_failure (solo servicio) pasa la solicitud de refunding a approved, suma un intento y suelta el stripe_refund_id solo si coincide con el del aviso, y deja un aviso al admin. El siguiente intento usa otra llave de idempotencia. El éxito sigue llegando como charge.refunded y es el que quita el acceso. Agrega refund.updated, refund.failed y charge.refund.updated a los eventos del endpoint. La cola del admin resalta las solicitudes que llevan más de refundingStaleDays días en refunding (platform_settings, course_refunds, 3 por omisión).
+
+Cuando Stripe falla siempre con un pago, el admin puede pasar la solicitud a transferencia a mano con una nota. Solo si ya hubo un intento fallido y no hay un reembolso vivo (sin stripe_refund_id ni envío o confirmación). Con un reembolso vivo nunca se desvía a transferencia ni se registra una, para no pagar dos veces. Un error 409 de idempotencia, 429 o 5xx de Stripe no se registra como fallido, el admin reintenta con la misma llave.
+
+### Dinero fuera de lugar
+
+Los incidentes paid_after_close y duplicate_payment se devuelven desde el panel (Admin, devoluciones) con la misma función course-refund, sin tocar ningún acceso. La resolución es un renglón nuevo en order_incident_resolutions. Un incidente nunca se edita.
+
+### Lo que hay que confirmar en modo prueba el día que exista la cuenta
+
+- **Reembolso con tarjeta.** Pedirlo con course-refund y ver llegar charge.refunded. Que la orden pase a refunded y el acceso se quite
+- **Reembolso con SPEI.** Si Stripe lo acepta por API y en qué plazo. Si lo rechaza, qué código y mensaje devuelve, porque isRefundUnsupported los reconoce por texto y por código y hay que ajustarlos
+- **OXXO.** Que Stripe de verdad no lo reembolse por API, y el mensaje que contesta
+- **Eventos de disputa.** Que charge.dispute.created y charge.dispute.closed lleguen con payment_intent, que status won y lost lleguen como se espera (sandbox con las tarjetas de disputa de Stripe) y que charge.dispute.funds_reinstated no haga falta
+- **SPEI.** Cómo se reembolsa un pago con customer_balance (SPEI) y si el dinero llega al banco del alumno o a su saldo en Stripe. Si queda como saldo del cliente, la garantía se devuelve por transferencia
+- **Eventos de reembolso fallido.** Los nombres exactos (refund.updated, refund.failed, charge.refund.updated), los estados (failed, canceled, requires_action) y cuánto tarda en llegar un fallo
+- **Idempotencia.** Que repetir la misma llave devuelva el mismo reembolso y que un cobro ya devuelto conteste charge_already_refunded
+- **Toda la parte de SQL.** La corre supabase/tests/run.sh en el trabajo sql del CI
 
 ## Recomendado y todavía no hecho
 

@@ -6,6 +6,7 @@ import type {
   MercadoPagoWebhookDeps,
 } from './billingTypes.ts';
 import type { CourseCheckoutDeps } from './courseCheckout.ts';
+import type { CourseRefundDeps } from './courseRefund.ts';
 import type { CheckoutDeps, PortalDeps, StripeWebhookDeps } from './payments.ts';
 import { resolveSupabaseKeys, serviceHeaders } from './keys.ts';
 import {
@@ -152,6 +153,19 @@ export function courseCheckoutDeps(): CourseCheckoutDeps {
     checkoutContext: (userId) => checkoutContextViaRest(supabase, userId),
     linkCustomer: (link) => linkCustomerViaRest(supabase, link),
     rpc: (name, args) => rpcAsService(supabase, name, args),
+  };
+}
+
+/** Devolver el dinero de un curso (course-refund, B2). Solo con el token del admin, nunca con la llave de servicio */
+export function courseRefundDeps(): CourseRefundDeps {
+  const { env, supabase } = readEnv();
+  return {
+    env,
+    fetch,
+    now: () => Date.now(),
+    log,
+    authenticate: (authorization) => authenticateUser(supabase, authorization),
+    rpc: (authorization, name, args) => rpcAsUser(supabase, authorization, name, args),
   };
 }
 

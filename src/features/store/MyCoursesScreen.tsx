@@ -29,6 +29,7 @@ import {
   type LoadOrders,
 } from './loaders';
 import { daysLeft, EXPIRY_WARNING_DAYS } from './expiry';
+import { CourseRefundsSection, type CourseRefundsSectionProps } from './CourseRefundsSection';
 import { LoadFailed } from './parts';
 import { lessonPath, storePath } from './paths';
 import { useLoaded } from './useLoaded';
@@ -155,7 +156,7 @@ function failureView(result: Extract<MyCourseLessonsResult, { ok: false }>, retr
   return <LoadFailed title={text.errorTitle} body={text.errorBody} onRetry={retry} />;
 }
 
-export interface MyCoursesScreenProps {
+export interface MyCoursesScreenProps extends CourseRefundsSectionProps {
   loadCourseLessons?: LoadCourseLessons;
   loadOrders?: LoadOrders;
   now?: () => Date;
@@ -164,6 +165,8 @@ export interface MyCoursesScreenProps {
 export function MyCoursesScreen({
   loadCourseLessons = defaultLoadCourseLessons,
   loadOrders = defaultLoadOrders,
+  loadRefunds,
+  requestRefund,
   now = () => new Date(),
 }: MyCoursesScreenProps) {
   const load = useCallback(async () => {
@@ -242,6 +245,7 @@ export function MyCoursesScreen({
             })}
           </section>
         )}
+        <CourseRefundsSection loadRefunds={loadRefunds} requestRefund={requestRefund} />
       </>
     );
   }

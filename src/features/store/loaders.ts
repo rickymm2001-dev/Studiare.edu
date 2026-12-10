@@ -16,6 +16,12 @@ import {
   type DownloadResult,
   type LessonMaterialsResult,
 } from '@/data/catalog/lessonMaterials';
+import {
+  loadMyCourseRefunds,
+  requestCourseRefund,
+  type MyCourseRefundsResult,
+  type RequestRefundResult,
+} from '@/data/catalog/courseRefunds';
 import { loadStoreCatalog, type StoreCatalogResult } from '@/data/catalog/storeCatalog';
 
 export async function cloudOrLoad(): Promise<SupabaseClient | null> {
@@ -52,4 +58,19 @@ export const defaultLoadMaterials: LoadMaterials = async (lessonId) => {
 export const defaultDownloadFile: DownloadFile = async (assetId) => {
   const cloud = await cloudOrLoad();
   return cloud ? downloadLessonFile(cloud, assetId) : { ok: false, reason: 'failed' };
+};
+
+// B2. Devoluciones de cursos del alumno
+export type LoadRefunds = () => Promise<MyCourseRefundsResult>;
+export type RequestRefund = (orderId: string, reason: string) => Promise<RequestRefundResult>;
+
+export const defaultLoadRefunds: LoadRefunds = async () => {
+  const cloud = await cloudOrLoad();
+  return cloud ? loadMyCourseRefunds(cloud) : { ok: false, reason: 'unauthorized' };
+};
+export const defaultRequestRefund: RequestRefund = async (orderId, reason) => {
+  const cloud = await cloudOrLoad();
+  return cloud
+    ? requestCourseRefund(cloud, orderId, reason)
+    : { ok: false, reason: 'unauthorized' };
 };

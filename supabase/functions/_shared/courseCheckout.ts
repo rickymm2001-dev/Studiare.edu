@@ -570,6 +570,10 @@ export async function handleCourseEvent(
         return await sessionEvent(event, eventId, type, object, deps);
       case 'charge.refunded':
         return await refundEvent(event, eventId, object, deps);
+      case 'refund.updated':
+      case 'refund.failed':
+      case 'charge.refund.updated':
+        return await refundFailedEvent(object, deps);
       case 'charge.dispute.created':
         return await disputeCreated(object, deps);
       case 'charge.dispute.closed':
@@ -683,15 +687,49 @@ async function refundEvent(
   return done('Parcial');
 }
 
+/**
+ * Un reembolso que Stripe no completó (refund.updated o refund.failed con status failed o canceled). La solicitud
+ * en refunding de esa orden vuelve a approved con un intento más y el admin recibe un aviso (B2). Un reembolso que
+ * no es de un curso, o que sigue pendiente o salió bien, sigue su camino. Si sale bien, el aviso charge.refunded
+ * es el que quita el acceso
+ */
+async function refundFailedEvent(refund: Json, deps: CourseWebhookDeps): Promise<Response | null> {
+  const status = asString(refund.status);
+  if (status !== 'failed' && status !== 'canceled') return null;
+  const refundId = asString(refund.id);
+  const intent = idOf(refund.payment_intent);
+  if (!refundId || !intent) return null;
+  const lookup = await applyRpc(deps, 'course_order_of_intent', { p_intent: intent });
+  const row = asRecord(lookup?.data);
+  if (!isUuid(row.order_id)) return null;
+  const reset = await applyRpc(deps, 'record_course_refund_failure', {
+    p_order: row.order_id,
+    p_refund: refundId,
+    p_status: status,
+    p_reason: asString(refund.failure_reason),
+  });
+  deps.log(`Reembolso ${refundId} de la orden ${row.order_id} quedó en ${status}`);
+  return done(asString(asRecord(reset?.data).status) ?? 'Ignorado');
+}
+
 async function disputeCreated(dispute: Json, deps: CourseWebhookDeps): Promise<Response | null> {
   const intent = idOf(dispute.payment_intent);
   if (!intent) return null;
   const lookup = await applyRpc(deps, 'course_order_of_intent', { p_intent: intent });
   const row = asRecord(lookup?.data);
   if (!isUuid(row.order_id)) return null;
-  // Abrir un contracargo no cambia el acceso. Solo queda en el registro para que alguien responda la disputa
+  // Abrir un contracargo no cambia el acceso. La base marca la orden en disputa y deja un aviso al admin para
+  // que alguien responda la disputa en Stripe (B2)
+  await applyRpc(deps, 'record_course_dispute', {
+    p_order: row.order_id,
+    p_dispute: asString(dispute.id) ?? 'desconocida',
+    p_kind: 'opened',
+    p_payment_intent: intent,
+    // El estado decide si la orden se marca en disputa. Una consulta (warning_needs_response) no la marca
+    p_detail: { reason: asString(dispute.reason), status: asString(dispute.status) },
+  });
   deps.log(
-    `Contracargo abierto ${asString(dispute.id) ?? '?'} de la orden ${row.order_id} por ${asString(dispute.reason) ?? '?'}. No cambia el acceso hasta que Stripe lo cierre`,
+    `Contracargo abierto ${asString(dispute.id) ?? '?'} de la orden ${row.order_id}. No cambia el acceso hasta que Stripe lo cierre`,
   );
   return done('Registrado');
 }
@@ -702,8 +740,13 @@ async function disputeClosed(
   dispute: Json,
   deps: CourseWebhookDeps,
 ): Promise<Response | null> {
-  // Ganado, cerrado como aviso o prevenido no cambian nada. Solo uno perdido quita el acceso
-  if (dispute.status !== 'lost') return null;
+  // Solo uno perdido por el total quita el acceso. Uno ganado, uno cerrado sin perder (warning_closed, prevented) y
+  // uno perdido por menos del cobro regresan la orden a pagada si había quedado en disputa (B2). Los demás cierres
+  // (por ejemplo charge_refunded) no cambian nada: de ese ya se encarga el aviso del reembolso
+  const status = asString(dispute.status);
+  if (status !== 'lost' && status !== 'won' && status !== 'warning_closed' && status !== 'prevented') {
+    return null;
+  }
   const intent = idOf(dispute.payment_intent);
   if (!intent) return null;
   let found: { orderId: string; amountCents: number | null } | null = null;
@@ -728,9 +771,28 @@ async function disputeClosed(
     if (metadata.mode !== 'course' || !isUuid(metadata.order_id)) return null;
     found = { orderId: metadata.order_id, amountCents: asNumber(reply.body.amount_received) };
   }
+  const disputeId = asString(dispute.id) ?? 'desconocida';
+  if (status !== 'lost') {
+    await applyRpc(deps, 'record_course_dispute', {
+      p_order: found.orderId,
+      p_dispute: disputeId,
+      p_kind: status === 'won' ? 'won' : 'closed',
+      p_payment_intent: intent,
+      p_detail: { status },
+    });
+    return done(status === 'won' ? 'Ganado' : 'Cerrado');
+  }
   const amount = asNumber(dispute.amount);
   if (found.amountCents !== null && amount !== null && amount < found.amountCents) {
-    // Uno parcial no quita el acceso, igual que un reembolso parcial
+    // Uno parcial no quita el acceso, igual que un reembolso parcial. La orden sale de la disputa (regresa a
+    // pagada con las mismas guardas que una ganada) y el admin recibe un aviso, porque el banco se llevó dinero
+    await applyRpc(deps, 'record_course_dispute', {
+      p_order: found.orderId,
+      p_dispute: disputeId,
+      p_kind: 'partial_lost',
+      p_payment_intent: intent,
+      p_detail: { status, amount },
+    });
     await applyRpc(deps, 'record_order_incident', {
       p_order: found.orderId,
       p_kind: 'partial_chargeback',
@@ -741,6 +803,14 @@ async function disputeClosed(
     );
     return done('Parcial');
   }
+  // La bitácora de disputas. Quitar el acceso lo hace solo reverse_course_order
+  await applyRpc(deps, 'record_course_dispute', {
+    p_order: found.orderId,
+    p_dispute: disputeId,
+    p_kind: 'lost',
+    p_payment_intent: intent,
+    p_detail: { amount },
+  });
   const reversed = await applyRpc(deps, 'reverse_course_order', {
     p_order: found.orderId,
     p_reason: 'chargeback',
