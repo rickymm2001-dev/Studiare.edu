@@ -4,7 +4,7 @@
 import { Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { usePreferences } from '@/app/preferences';
-import { t } from '@/i18n/es-MX';
+import { t } from '@/i18n/core';
 import { resolveTheme } from '@/ui/theme';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
