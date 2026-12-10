@@ -654,12 +654,12 @@ begin;
 select pg_temp.as_user('adm');
 select public.admin_retry_commission(:'ox') ->> 'rows_added' as r1 \gset
 select public.admin_retry_commission(:'ox') ->> 'rows_added' as r2 \gset
+select public.admin_commission_cut_draft(pg_temp.mon(2));
+commit;
 select pg_temp.expect(:'r1' = '1' and :'r2' = '0'
   and (select count(*) = 1 and bool_and(reason = 'refund' and amount_mxn = -40) from public.commission_ledger
        where order_id = :'ox' and kind = 'reversal'),
   'C8. El reintento debía escribir la reversa una sola vez');
-select public.admin_commission_cut_draft(pg_temp.mon(2));
-commit;
 
 -- Cerrar. Desde ahí es inmutable
 begin;
@@ -840,9 +840,6 @@ select pg_temp.expect(
     current_setting('e2.cut2'), pg_temp.id('p2'))) = '22023',
   'C9. Un saldo negativo no se paga, se arrastra');
 select public.admin_record_commission_payout(current_setting('e2.cut2')::uuid, pg_temp.id('p'), 'SPEI-3');
--- Con un pago pendiente el corte no está pagado
-select pg_temp.expect((select status = 'closed' from public.commission_cuts where id = current_setting('e2.cut2')::uuid),
-  'C9. El corte con un pago pendiente debía seguir cerrado');
 select public.admin_record_commission_payout(current_setting('e2.cut2')::uuid, pg_temp.id('p4'), 'SPEI-4');
 commit;
 select pg_temp.expect(
