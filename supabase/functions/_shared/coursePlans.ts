@@ -280,12 +280,13 @@ export async function handleCreatePlanCheckout(
         stripePriceId: priceId,
         expiresAt,
       });
-    // La sesión vence en 30 a 60 minutos, no en las 24 horas de Stripe, y la llave de idempotencia es la misma para el
+    // La sesión vence en 35 a 65 minutos, no en las 24 horas de Stripe, y la llave de idempotencia es la misma para el
     // mismo alumno, plan, periodo y cliente dentro de cada ventana de 30 minutos. Un doble clic o dos pestañas
     // reciben la misma sesión, y no abren dos pagos
     const windowSeconds = 1800;
     const bucket = Math.floor(deps.now() / 1000 / windowSeconds);
-    const expiresAt = (bucket + 2) * windowSeconds;
+    // Más 5 minutos de margen sobre el mínimo de 30 que pide Stripe, aun al final de la ventana
+    const expiresAt = (bucket + 2) * windowSeconds + 300;
     const keyFor = (customer: string) =>
       `studiare-plan-${user.id}-${plan}-${billing}-${customer}-${String(bucket)}`;
     let created = await stripeCall(client, 'POST', '/v1/checkout/sessions', paramsFor(customerId), {
@@ -546,9 +547,39 @@ async function reverseEvent(
     p_detail: detail,
   });
   const status = asString(reversed?.status);
-  if (!status || status === 'not_found') return null;
+  if (!status) return null;
+  if (status === 'not_found') {
+    // La base no conoce la factura. Si en Stripe es de una suscripción de plan, el invoice.paid todavía está en
+    // reintentos y este aviso no puede caer al camino del ENARM. Se contesta 500 para que Stripe reintente
+    if (await invoiceIsOfPlan(invoiceId, deps)) {
+      deps.log(
+        `La factura ${invoiceId} es de un plan y la base aún no la conoce. Stripe reintentará`,
+      );
+      throw new RetryLater('factura de plan sin pago aplicado');
+    }
+    return null;
+  }
   deps.log(`Aviso ${kind} de la factura ${invoiceId} de un plan quedó como ${status}`);
   return done(status);
+}
+
+/** Si la factura de Stripe es de una suscripción de plan, por su metadata o por la de su suscripción */
+async function invoiceIsOfPlan(invoiceId: string, deps: CourseWebhookDeps): Promise<boolean> {
+  const key = deps.env.STRIPE_SECRET_KEY ?? '';
+  const reply = await stripeCall(
+    { key, fetch: deps.fetch },
+    'GET',
+    `/v1/invoices/${encodeURIComponent(invoiceId)}`,
+  );
+  if (!reply.ok) {
+    deps.log(`No se pudo leer la factura ${invoiceId}. ${stripeFailureLine(reply)}`);
+    throw new RetryLater('factura');
+  }
+  const found = invoiceSubscription(reply.body);
+  if (found.metadata.mode === COURSE_PLAN_MODE) return true;
+  if (!found.ref) return false;
+  const sub = await readSubscription(found.ref, deps);
+  return asRecord(sub.metadata).mode === COURSE_PLAN_MODE;
 }
 
 /** La suscripción de una factura, en la forma nueva (parent) y en la anterior */

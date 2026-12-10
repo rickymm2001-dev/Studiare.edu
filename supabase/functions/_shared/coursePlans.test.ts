@@ -188,10 +188,10 @@ describe('handleCreatePlanCheckout', () => {
     const session = stripe.calls.find((call) => call.method === 'POST');
     expect(session?.body).toContain('line_items%5B0%5D%5Bprice%5D=price_pro_mes');
     expect(session?.body).not.toContain('price_otro');
-    // La sesión vence en 30 a 60 minutos y la llave de idempotencia es la de este alumno, plan y periodo
+    // La sesión vence en 35 a 65 minutos y la llave de idempotencia es la de este alumno, plan y periodo
     const expires = Number(new URLSearchParams(session?.body).get('expires_at'));
-    expect(expires - NOW).toBeGreaterThan(30 * 60);
-    expect(expires - NOW).toBeLessThanOrEqual(60 * 60);
+    expect(expires - NOW).toBeGreaterThanOrEqual(35 * 60);
+    expect(expires - NOW).toBeLessThanOrEqual(65 * 60);
     expect(session?.idempotency).toContain(`studiare-plan-${USER}-pro-month-cus_1-`);
   });
 
@@ -593,7 +593,16 @@ describe('handleCoursePlanEvent', () => {
         event('charge.refunded', { id: 'ch_3', refunded: true, payment_intent: 'pi_3' }),
         webhookDeps(
           other.rpc,
-          fakeStripe({ 'GET /v1/invoice_payments': { body: { data: [{ invoice: 'in_enarm' }] } } }),
+          fakeStripe({
+            'GET /v1/invoice_payments': { body: { data: [{ invoice: 'in_enarm' }] } },
+            'GET /v1/invoices/in_enarm': {
+              body: {
+                id: 'in_enarm',
+                parent: { subscription_details: { subscription: 'sub_enarm' } },
+              },
+            },
+            'GET /v1/subscriptions/sub_enarm': { body: { id: 'sub_enarm', metadata: {} } },
+          }),
         ),
       ),
     ).toBeNull();
@@ -604,6 +613,50 @@ describe('handleCoursePlanEvent', () => {
         webhookDeps(none.rpc, stripe),
       ),
     ).toBeNull();
+  });
+
+  it('un reembolso de una factura de plan que la base aún no conoce contesta 500 para que Stripe reintente', async () => {
+    const unknown = fakeRpc({
+      course_subscription_reverse_invoice: okData({ status: 'not_found' }),
+    });
+    const payments = { 'GET /v1/invoice_payments': { body: { data: [{ invoice: 'in_late' }] } } };
+    const byMetadata = await handleCoursePlanEvent(
+      event('charge.refunded', { id: 'ch_6', refunded: true, payment_intent: 'pi_6' }),
+      webhookDeps(
+        unknown.rpc,
+        fakeStripe({
+          ...payments,
+          'GET /v1/invoices/in_late': {
+            body: { id: 'in_late', parent: { subscription_details: { subscription: 'sub_late' } } },
+          },
+          'GET /v1/subscriptions/sub_late': { body: { id: 'sub_late', metadata: meta } },
+        }),
+      ),
+    );
+    expect(byMetadata?.status).toBe(500);
+    // Si la factura trae la marca del plan, no hace falta leer la suscripción
+    const byInvoice = await handleCoursePlanEvent(
+      event('charge.dispute.created', { id: 'dp_1', payment_intent: 'pi_7' }),
+      webhookDeps(
+        unknown.rpc,
+        fakeStripe({
+          ...payments,
+          'GET /v1/invoices/in_late': {
+            body: {
+              id: 'in_late',
+              parent: { subscription_details: { subscription: 'sub_late', metadata: meta } },
+            },
+          },
+        }),
+      ),
+    );
+    expect(byInvoice?.status).toBe(500);
+    // Si no se puede leer la factura, tampoco se pierde el aviso
+    const unreadable = await handleCoursePlanEvent(
+      event('charge.refunded', { id: 'ch_8', refunded: true, payment_intent: 'pi_8' }),
+      webhookDeps(unknown.rpc, fakeStripe(payments)),
+    );
+    expect(unreadable?.status).toBe(500);
   });
 
   it('si no se puede buscar la factura del cobro contesta 500', async () => {
