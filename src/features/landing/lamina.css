@@ -1,7 +1,7 @@
 /*
   Dirección Lámina de la portada de pregrado (rediseño de marca). Vive bajo .lm, encima de .ld, que pone la barra,
-  los botones, las preguntas y el pie. Títulos en Source Serif 4 (ya incluida en el bundle), texto en Plus Jakarta
-  Sans, marino #01337A y cielo del logo sobre blanco, en colores lisos y sin degradados (D-150). Un solo momento de movimiento, las capas de la ilustración del héroe al cargar. Lo demás responde a
+  los botones, las preguntas y el pie. Todo en Plus Jakarta Sans, sin serif, con títulos en peso 800 (D-150),
+  marino #01337A y cielo del logo sobre blanco, en colores lisos y sin degradados (D-150). Un solo momento de movimiento, las capas de la ilustración del héroe al cargar. Lo demás responde a
   la persona (botones, flechas, preguntas). Reducir movimiento lo apaga por la regla global de src/index.css.
   Contraste. Texto normal 4.5 a 1 o más, el cielo #0F96E3 solo decora y el texto azul usa #0B6FB0
 */
@@ -18,20 +18,21 @@
   --lm-line: #dfe6ee;
   --lm-shadow: 0 30px 60px -30px rgb(2 31 74 / 0.35), 0 12px 24px -16px rgb(2 31 74 / 0.18);
   --lm-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  /* La serif de marca, fija en la portada. La app usa la fuente que elige el alumno en Ajustes */
-  --lm-serif: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
+  /* Sans redonda de la marca, fija en la portada aunque el alumno elija otra fuente en Ajustes */
+  --lm-sans:
+    'Plus Jakarta Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   color: var(--lm-text);
 }
 
-/* Títulos en serif. Pesan más que .ld h1, h2 y h3 */
+/* Títulos en sans redonda y gruesa. Pesan más que .ld h1, h2 y h3 */
 .lm .lm-hero__title,
 .lm .lm-title,
 .lm .lm-final h2,
 .lm .lm-band__list,
 .lm .lm-steps-up h3,
 .lm .lm-method__num {
-  font-family: var(--lm-serif);
-  letter-spacing: -0.015em;
+  font-family: var(--lm-sans);
+  letter-spacing: -0.025em;
 }
 
 /* Héroe */
@@ -68,7 +69,7 @@
   margin: 1rem 0 0;
   max-width: 15ch;
   font-size: clamp(2.5rem, 5.6vw, 4.75rem);
-  font-weight: 600;
+  font-weight: 800;
   line-height: 1.03;
   color: var(--lm-ink);
   text-wrap: balance;
@@ -249,7 +250,7 @@
   padding: 1.75rem 0;
   list-style: none;
   font-size: clamp(1.2rem, 2.1vw, 1.65rem);
-  font-weight: 500;
+  font-weight: 700;
 }
 
 /* Secciones */
@@ -265,7 +266,7 @@
   margin: 0;
   max-width: 20ch;
   font-size: clamp(2rem, 3.8vw, 3.1rem);
-  font-weight: 600;
+  font-weight: 800;
   line-height: 1.08;
   color: var(--lm-ink);
   text-wrap: balance;
@@ -331,7 +332,7 @@
 .lm .lm-steps-up h3 {
   margin: 0;
   font-size: 1.5rem;
-  font-weight: 600;
+  font-weight: 800;
   color: var(--lm-ink);
 }
 
@@ -362,9 +363,9 @@
 
 .lm .ld-level h3 {
   margin: 0;
-  font-family: var(--lm-serif);
+  font-family: var(--lm-sans);
   font-size: 1.5rem;
-  font-weight: 600;
+  font-weight: 800;
   color: var(--lm-ink);
 }
 
@@ -433,7 +434,7 @@
   border-radius: 999px;
   background: #ffffff;
   font-size: 1.375rem;
-  font-weight: 600;
+  font-weight: 800;
   color: var(--lm-ink);
 }
 
@@ -539,7 +540,7 @@
   margin: 0;
   max-width: 20ch;
   font-size: clamp(2rem, 4vw, 3.25rem);
-  font-weight: 600;
+  font-weight: 800;
   line-height: 1.08;
   color: #ffffff;
   text-wrap: balance;

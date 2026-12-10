@@ -121,7 +121,7 @@ export function BlockScreen({
         <section aria-labelledby="clases-bloque" className="flex flex-col gap-3 lg:order-1">
           <h2
             id="clases-bloque"
-            className="font-display text-2xl font-semibold tracking-tight text-fg"
+            className="font-display text-2xl font-extrabold tracking-tight text-fg"
           >
             {text.lessonsTitle}
           </h2>
@@ -134,7 +134,7 @@ export function BlockScreen({
                 <Card lift={false} className="flex items-start gap-4 p-4 sm:p-5">
                   <span
                     aria-hidden
-                    className="grid size-10 shrink-0 place-items-center rounded-full border border-line font-display text-lg font-semibold text-primary-ink"
+                    className="grid size-10 shrink-0 place-items-center rounded-full border border-line font-display text-lg font-extrabold text-primary-ink"
                   >
                     {index + 1}
                   </span>

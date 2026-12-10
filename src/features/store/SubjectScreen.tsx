@@ -138,7 +138,7 @@ export function SubjectScreen({
         <section aria-labelledby="bloques-materia" className="flex flex-col gap-4 lg:order-1">
           <h2
             id="bloques-materia"
-            className="font-display text-2xl font-semibold tracking-tight text-fg"
+            className="font-display text-2xl font-extrabold tracking-tight text-fg"
           >
             {text.blocksTitle}
           </h2>
@@ -163,7 +163,7 @@ export function SubjectScreen({
                       <CardTitle
                         id={titleId}
                         as="h3"
-                        className="font-display text-xl font-semibold tracking-tight"
+                        className="font-display text-xl font-extrabold tracking-tight"
                       >
                         {block.title}
                       </CardTitle>
