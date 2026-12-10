@@ -9,6 +9,7 @@
 --   H3  admin_revoke_promoter. Pasa por course_admin_gate y quitarse a uno mismo sí se permite
 --   H4  admin_record_commission_payout. Nadie se registra un pago a su propia cuenta
 --   H5  admin_list_users. El filtro de rol acepta instructor
+--   H7  requireMfa en feature_flags. Solo lo cambia el dueño o quien no tiene sesión, y las demás banderas se guardan igual
 --   H6  repetir la migración no cambia nada y los permisos de las funciones siguen siendo los del contrato
 -- Nota. El dispositivo activo no se prueba con un admin, porque is_active_device() siempre da verdadero a un admin
 \set ON_ERROR_STOP on
@@ -37,6 +38,14 @@ begin
   perform set_config('request.jwt.claim.sub', '', true);
   perform set_config('request.jwt.claims',
     jsonb_build_object('sub', pg_temp.id(k)::text, 'role', 'authenticated', 'aal', aal)::text, true);
+  execute 'set local role authenticated';
+end $$;
+
+create or replace function pg_temp.as_uid(uid text, aal text default 'aal2') returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('sub', uid, 'role', 'authenticated', 'aal', aal)::text, true);
   execute 'set local role authenticated';
 end $$;
 
@@ -305,6 +314,57 @@ select pg_temp.as_anon();
 select pg_temp.expect(pg_temp.state($q$select * from public.admin_list_users('p9-', 'instructor', 10, 0)$q$) = '42501',
   'H5. anon listó usuarios');
 reset role;
+
+-- ===================================================================== H7. requireMfa solo lo cambia el dueño
+-- Hay un dueño, el que ya exista o pr si no hay ninguno
+update public.user_roles set role = 'owner'
+  where user_id = pg_temp.id('pr') and not exists (select 1 from public.user_roles where role = 'owner');
+select set_config('f9.owner', (select user_id::text from public.user_roles where role = 'owner'), false);
+insert into public.platform_settings (key, value) values ('feature_flags', '{"requireMfa": false, "otra": false}')
+  on conflict (key) do update set value = public.platform_settings.value || '{"requireMfa": false, "otra": false}'::jsonb;
+select pg_temp.as_user('adm');
+select pg_temp.expect(
+  pg_temp.state($q$update public.platform_settings set value = value || '{"requireMfa": true}' where key = 'feature_flags'$q$) = '42501',
+  'H7. Un admin prendió requireMfa');
+select pg_temp.expect(
+  pg_temp.state($q$update public.platform_settings set value = value || '{"otra": true}' where key = 'feature_flags'$q$) = 'ok',
+  'H7. Un admin no pudo guardar otra bandera sin tocar requireMfa');
+reset role;
+select pg_temp.expect(
+  (select (value ->> 'otra')::boolean and not (value ->> 'requireMfa')::boolean from public.platform_settings where key = 'feature_flags'),
+  'H7. El estado de las banderas no quedó como se esperaba');
+-- El dueño la prende aunque su sesión todavía no tenga el segundo factor
+select pg_temp.as_uid(current_setting('f9.owner'), 'aal1');
+select pg_temp.expect(
+  pg_temp.state($q$update public.platform_settings set value = value || '{"requireMfa": true}' where key = 'feature_flags'$q$) = 'ok',
+  'H7. El dueño no pudo prender requireMfa');
+reset role;
+-- Con la bandera prendida, el admin no la apaga ni borra la fila, pero otra bandera sí. Se prueba con aal2 para que
+-- siga contando como admin
+select pg_temp.as_user('adm');
+select pg_temp.expect(
+  pg_temp.state($q$update public.platform_settings set value = value || '{"requireMfa": false}' where key = 'feature_flags'$q$) = '42501'
+  and pg_temp.state($q$update public.platform_settings set value = '{"otra": true}' where key = 'feature_flags'$q$) = '42501'
+  and pg_temp.state($q$delete from public.platform_settings where key = 'feature_flags'$q$) = '42501'
+  and pg_temp.state($q$update public.platform_settings set value = value || '{"otra": false}' where key = 'feature_flags'$q$) = 'ok',
+  'H7. Un admin apagó requireMfa, o no pudo guardar otra bandera');
+reset role;
+-- Sin sesión (editor SQL o llave de servicio) se permite, y el dueño también la apaga
+select pg_temp.as_no_session();
+select pg_temp.expect(
+  pg_temp.state($q$update public.platform_settings set value = value || '{"requireMfa": false}' where key = 'feature_flags'$q$) = 'ok',
+  'H7. Sin sesión no se pudo cambiar requireMfa');
+reset role;
+select pg_temp.as_uid(current_setting('f9.owner'));
+select pg_temp.expect(
+  pg_temp.state($q$update public.platform_settings set value = value || '{"requireMfa": true}' where key = 'feature_flags'$q$) = 'ok'
+  and pg_temp.state($q$update public.platform_settings set value = value || '{"requireMfa": false}' where key = 'feature_flags'$q$) = 'ok',
+  'H7. El dueño no pudo prender y apagar requireMfa');
+reset role;
+-- Como dueño de la base (sin rol de la API) también se puede, aunque queden claims de una sesión
+select pg_temp.expect(
+  pg_temp.state($q$update public.platform_settings set value = value || '{"requireMfa": true}' where key = 'feature_flags'$q$) = 'ok',
+  'H7. Quien no entra por la API no pudo cambiar requireMfa');
 
 -- ===================================================================== H6. Repetir la migración y permisos
 \ir ../migrations/20261229000001_permissions_hardening.sql

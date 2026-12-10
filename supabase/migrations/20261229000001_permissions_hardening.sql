@@ -8,13 +8,19 @@
 --     no leía la tabla (nunca tuvo política) y sigue viendo lo suyo con my_access. can_manage_grant ya no la usa ninguna
 --     política ni función, así que se le quita el permiso de ejecutar a authenticated. access_grant_subject y
 --     can_manage_grant se quedan definidas, sin uso, por si una política futura las necesita
---   - admin_set_promoter vuelve a definirse. Pasa por course_admin_gate (sesión, admin o dueño y dispositivo activo) en
+--   - admin_set_promoter vuelve a definirse. Pasa por course_admin_gate (sesión, admin o dueño y dispositivo activo, que para
+--     el admin siempre pasa por is_active_device. Lo que protege al admin es el segundo factor de current_app_role) en
 --     lugar de is_admin, y un admin ya no puede darse de alta a sí mismo como promotor (42501). El resto, igual
 --   - admin_revoke_promoter vuelve a definirse. Pasa por course_admin_gate. Quitarse a uno mismo sí se permite
 --   - admin_record_commission_payout vuelve a definirse. Rechaza registrar un pago a la propia cuenta de quien llama
 --     (42501). Ya pasaba por course_admin_gate. El resto, igual
 --   - admin_list_users vuelve a definirse. El filtro de rol acepta instructor, que el enum app_role ya tiene desde
 --     20261210000001. En el orden de la lista el instructor va antes que el alumno
+--   - platform_settings. Un disparador impide que un admin prenda o apague requireMfa en la clave feature_flags, que dejaría
+--     a todo el equipo sin segundo factor. Solo lo cambia el dueño, o quien no tiene sesión (editor SQL o llave de servicio).
+--     Guardar las demás banderas no cambia
+--   - No se agrega bitácora para cambios de rol hechos directo en user_roles. Un disparador diferido sobre user_roles rompería
+--     pruebas que arman roles con update directo (rls_test, accounts_b9_test, course_admin_test) y queda pendiente
 --
 -- Las cuatro funciones se toman de su definición más reciente (ninguna migración posterior las redefine). Mismos
 -- parámetros, mismos permisos. No se edita ninguna migración anterior. Es idempotente y se corre después de
@@ -221,3 +227,40 @@ $$;
 
 revoke all on function public.admin_list_users(text, text, integer, integer) from public, anon, service_role;
 grant execute on function public.admin_list_users(text, text, integer, integer) to authenticated;
+
+-- ===================================================================== platform_settings. requireMfa solo lo cambia el dueño
+-- La política settings_write deja a cualquier admin escribir feature_flags, y con requireMfa apagado todo el equipo queda sin
+-- segundo factor. El disparador rechaza (42501) cambiar ese valor, en un insert, update o delete de la fila feature_flags
+-- (ausente cuenta como apagado), cuando quien lo hace entra por la API con sesión y no es el dueño. Se usa el rol guardado
+-- (assigned_app_role) y no current_app_role, porque el dueño debe poder prenderlo la primera vez, cuando todavía no tiene aal2.
+-- Sin sesión (editor SQL, llave de servicio) se permite, porque así se prende en la base real. Es security definer, porque assigned_app_role no la
+-- ejecuta la API, y mira el rol de la sesión (current_setting role, que PostgREST fija con set local role), así que solo frena
+-- a los roles de la API y no a pruebas ni a funciones del servidor sin ese rol. Guardar otras banderas, con requireMfa igual, no cambia
+create or replace function public.platform_settings_mfa_guard() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_old boolean := false;
+  v_new boolean := false;
+begin
+  if tg_op in ('UPDATE', 'DELETE') and old.key = 'feature_flags' then
+    v_old := coalesce(old.value -> 'requireMfa' = 'true'::jsonb, false);
+  end if;
+  if tg_op in ('INSERT', 'UPDATE') and new.key = 'feature_flags' then
+    v_new := coalesce(new.value -> 'requireMfa' = 'true'::jsonb, false);
+  end if;
+  if v_old <> v_new and coalesce(current_setting('role', true), '') in ('authenticated', 'anon') and auth.uid() is not null
+     and public.assigned_app_role() is distinct from 'owner'::public.app_role then
+    raise exception 'Solo el dueño cambia la verificación en dos pasos' using errcode = '42501';
+  end if;
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.platform_settings_mfa_guard() from public, anon, authenticated, service_role;
+
+drop trigger if exists platform_settings_mfa_guard on public.platform_settings;
+create trigger platform_settings_mfa_guard before insert or update or delete on public.platform_settings
+  for each row execute function public.platform_settings_mfa_guard();

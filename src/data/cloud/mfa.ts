@@ -7,7 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Role } from '../schemas/common.ts';
 import { settleWithin } from './timeout.ts';
 
-/** Los roles que piden segundo factor. El servidor también lo exige al instructor (is_instructor con aal2) */
+/** Los roles que piden segundo factor. El servidor también lo exige al instructor (current_app_role, 20261020000001_accounts_access.sql) */
 export const MFA_ROLES: readonly Role[] = ['physician', 'instructor', 'admin', 'owner'];
 export const needsMfaRole = (role: Role) => MFA_ROLES.includes(role);
 
