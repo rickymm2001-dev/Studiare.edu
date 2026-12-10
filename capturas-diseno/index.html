@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Studiare, antes y después del rediseño</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:24px;background:#f4f7fb;color:#17212b}
+h1{margin:0 0 4px;color:#01337a}p.nota{margin:0 0 24px;color:#4f5b66;max-width:60rem}
+section{background:#fff;border:1px solid #dfe6ee;border-radius:14px;padding:16px;margin-bottom:28px}
+h2{margin:0 0 12px;font-size:1.1rem;color:#01337a}
+h3{margin:12px 0 8px;font-size:.95rem;color:#4f5b66}
+.par{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+figure{margin:0}figcaption{font-size:.8rem;color:#4f5b66;margin-bottom:4px;font-weight:600}
+img{width:100%;height:auto;border:1px solid #dfe6ee;display:block;border-radius:6px}
+.tel{display:grid;grid-template-columns:repeat(2,minmax(0,260px));gap:16px}
+</style>
+</head>
+<body>
+<h1>Antes y después del rediseño</h1>
+<p class="nota">Portada, tienda y pantallas de entrada de pregrado. Datos inventados con una nube simulada (las materias de prueba no son reales). Pulsa una imagen para verla a tamaño completo.</p>
+<div id="lista"></div>
+<script>
+const pantallas=[['01-portada','Portada'],['02-crear-cuenta','Crear cuenta'],['03-entrar','Entrar'],['04-tienda','Tienda'],['05-materia','Ficha de materia'],['06-bloque','Ficha de bloque']];
+const fig=(etapa,nombre,disp)=>`<figure><figcaption>${etapa==='antes'?'Antes':'Después'}</figcaption><a href="${etapa}/${nombre}-${disp}.png"><img loading="lazy" src="${etapa}/${nombre}-${disp}.png" alt="${nombre} ${etapa} ${disp}"></a></figure>`;
+document.getElementById('lista').innerHTML=pantallas.map(([n,t])=>`<section><h2>${t}</h2><h3>Escritorio, 1280</h3><div class="par">${fig('antes',n,'escritorio')}${fig('despues',n,'escritorio')}</div><h3>Teléfono, 390</h3><div class="tel">${fig('antes',n,'telefono')}${fig('despues',n,'telefono')}</div></section>`).join('');
+</script>
+</body>
+</html>
