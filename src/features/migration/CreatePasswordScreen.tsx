@@ -33,7 +33,15 @@ type Step = 'password' | 'email' | 'code';
 export function CreatePasswordScreen() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const tokenHash = params.get('token_hash');
+  // El token se copia al montar y se quita de la dirección, para que no quede en el historial ni en un
+  // marcador. Sale de la URL con replaceState, sin recargar
+  const [tokenHash] = useState(() => params.get('token_hash'));
+  useEffect(() => {
+    if (!params.has('token_hash')) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('token_hash');
+    window.history.replaceState(window.history.state, '', url.toString());
+  }, [params]);
   // Sin enlace en la dirección se pide uno nuevo desde el principio
   const [step, setStep] = useState<Step>(tokenHash ? 'password' : 'email');
   // Con el enlace canjeado o con el código verificado ya hay sesión de recuperación

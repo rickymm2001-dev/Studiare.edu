@@ -9,8 +9,10 @@ import { RESEND_PACE_MS, createResendSender } from '../../supabase/functions/_sh
 import {
   CREATE_PASSWORD_PATH,
   LEDGER_FILE,
+  acquireLock,
   assertOutsideRepo,
   fileLedger,
+  idempotencyKeyOf,
   missingEnv,
   parseCli,
   runMigrationEmails,
@@ -114,7 +116,7 @@ describe('correo de migración', () => {
     expect(String(first?.body.text)).toContain(
       `${APP}${CREATE_PASSWORD_PATH}?token_hash=token0001abcd`,
     );
-    expect(first?.headers['idempotency-key']).toBe('migration_welcome:u1');
+    expect(first?.headers['idempotency-key']).toBe(idempotencyKeyOf('u1', 'token0001abcd'));
     expect(run.sleeps).toEqual([RESEND_PACE_MS, RESEND_PACE_MS]);
   });
 
@@ -168,14 +170,53 @@ describe('correo de migración', () => {
     expect(run.fake.requests).toHaveLength(2);
   });
 
-  it('si Resend ya tenía el correo con esa clave, cuenta como mandado', async () => {
+  it('un 409 de repetición nunca cuenta como mandado. Queda failed y se reintenta', async () => {
     const run = setup({
       script: (_request, index) =>
         index === 0 ? { status: 409, name: 'invalid_idempotent_request' } : undefined,
     });
     const summary = await runMigrationEmails(run.deps, { send: true, only: null });
-    expect(summary).toMatchObject({ sent: 3, rejected: 0 });
-    expect(run.ledger.read()[0]).toMatchObject({ user: 'u1', status: 'sent', code: 'idempotent' });
+    expect(summary).toMatchObject({ sent: 2, failed: 1, rejected: 0 });
+    expect(run.ledger.read()[0]).toMatchObject({
+      user: 'u1',
+      status: 'failed',
+      code: 'idempotent_conflict',
+    });
+    const again = setup({ ledger: run.ledger });
+    const resumed = await runMigrationEmails(again.deps, { send: true, only: null });
+    expect(resumed).toMatchObject({ toSend: 1, sent: 1 });
+  });
+
+  it('la clave de repetición lleva la huella del token, así un reintento con enlace nuevo sí sale', async () => {
+    expect(idempotencyKeyOf('u1', 'tokenA')).toMatch(/^migration_welcome:u1:[0-9a-f]{12}$/);
+    expect(idempotencyKeyOf('u1', 'tokenA')).toBe(idempotencyKeyOf('u1', 'tokenA'));
+    expect(idempotencyKeyOf('u1', 'tokenA')).not.toBe(idempotencyKeyOf('u1', 'tokenB'));
+    const run = setup();
+    await runMigrationEmails(run.deps, { send: true, only: 'uno@alumnos.ejemplo.mx' });
+    expect(run.fake.accepted[0]?.headers['idempotency-key']).toBe(
+      idempotencyKeyOf('u1', 'token0001abcd'),
+    );
+  });
+
+  it('el resumen en seco recuerda subir la caducidad del OTP', async () => {
+    const run = setup({ send: false });
+    await runMigrationEmails(run.deps, { send: false, only: null });
+    expect(run.logs.join('\n')).toContain('24 horas');
+  });
+
+  it('el candado deja una sola corrida y se suelta al terminar', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'm3-lock-'));
+    try {
+      const release = acquireLock(dir);
+      expect(() => {
+        acquireLock(dir);
+      }).toThrow('otra corrida');
+      release();
+      const again = acquireLock(dir);
+      again();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('un enlace que Supabase no da deja un fallo y sigue con los demás', async () => {

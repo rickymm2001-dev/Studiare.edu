@@ -90,6 +90,22 @@ describe('CreatePasswordScreen', () => {
     expect(cloud.auth.updateUser).toHaveBeenCalledWith({ password: PASSWORD });
   });
 
+  it('quita el token de la dirección al abrir y aun así lo canjea al guardar', async () => {
+    window.history.replaceState(null, '', `/bienvenida/crear-contrasena?token_hash=${HASH}&otro=1`);
+    const cloud = stubCloud();
+    const user = userEvent.setup();
+    open(`?token_hash=${HASH}`);
+    expect(window.location.search).not.toContain('token_hash');
+    expect(window.location.search).toContain('otro=1');
+    await fill(user);
+    await user.click(screen.getByRole('button', { name: text.createPassword.submit }));
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalled();
+    });
+    expect(cloud.auth.verifyOtp).toHaveBeenCalledWith({ token_hash: HASH, type: 'recovery' });
+    window.history.replaceState(null, '', '/');
+  });
+
   it('no manda nada con contraseñas distintas o débiles', async () => {
     const cloud = stubCloud();
     const user = userEvent.setup();

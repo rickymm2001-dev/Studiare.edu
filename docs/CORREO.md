@@ -24,6 +24,7 @@ La app no repite los tres correos de Supabase Auth. Solo deja sus plantillas de 
 - **El correo de la ficha no repite la referencia bancaria.** La referencia de OXXO o la CLABE de SPEI la da Stripe en su pantalla de pago y la app no la guarda. Repetirla obligaría a dejarla en la cola, que por regla nunca lleva datos de pago. El correo dice cuánto, hasta cuándo y lleva a la pantalla de ver cómo pagar. Esa pantalla hoy explica cómo pagar pero no muestra la referencia, así que el alumno que pierda la ficha depende del correo y de la pantalla de Stripe. Hay que probarlo en la prueba pendiente de abajo.
 - **Cómo se evita que un correo salga dos veces.** La cola tiene una clave única por correo, por ejemplo course_purchase y el id de la orden. El acceso de una compra nace una sola vez, y el disparador que encola el correo solo corre cuando nace. Un aviso repetido de Stripe cae en la clave y no hace nada.
 - **Un fallo del correo nunca rompe el cobro.** El disparador y la función de la ficha atrapan cualquier error y siguen. El webhook llama a la ficha aparte, y si falla igual contesta 200 a Stripe, así que no hay reintentos por un correo.
+- **La llamada del webhook no tiene tiempo límite propio.** Usa el de la función de Stripe, y como la cola deduplica, un reintento nunca manda otro correo.
 - **Respeta el interruptor general.** Con email_delivery apagado, o con el tipo en pausa, no se encola nada. Una compra hecha con el envío apagado no recibe correo después. Es lo que se quiere, porque así prender el envío no manda de golpe los correos de las compras de prueba.
 - **El correo de migración no pasa por la cola.** Su enlace es un secreto de un solo uso y la cola no guarda secretos.
 
@@ -36,6 +37,8 @@ El script lista las cuentas con acceso de origen migración que todavía no tien
 - Con --send y --all manda a todas las que falten. Es la compuerta 4.
 - Es reanudable. El avance queda en migration-email-ledger.ndjson, en una carpeta fuera del repo (MIGRATION_STATE_DIR, por omisión studiare-migracion dentro de la carpeta personal). Un alumno mandado no se vuelve a mandar, y quien ya creó su contraseña deja de salir de la lista.
 - La salida del script solo trae conteos. Los correos de quienes rebotaron o fallaron están en el archivo de avance, para atenderlos. Los rebotes que llegan después, ya aceptado el correo, se ven en el panel de Resend.
+- Un reintento genera un token nuevo, que invalida el anterior. Por eso la clave de repetición de Resend lleva una huella del token, y un conflicto de repetición se anota como fallo y nunca como mandado. Un archivo de bloqueo (migration-email.lock) en la carpeta del avance impide dos corridas a la vez. Si una corrida murió y quedó el archivo, se borra a mano.
+- **Paso obligatorio antes del envío masivo.** El enlace de crear contraseña vence según la caducidad de OTP del correo de Supabase, una hora por omisión. Hay que subirla a 24 horas en Authentication, Emails, y mandar en horario de lectura. El resumen en seco del script lo recuerda.
 - Variables. SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY para leer y generar enlaces. Con --send además RESEND_API_KEY, EMAIL_FROM y APP_URL. SUPPORT_EMAIL es opcional.
 
 ## Qué configurar el día que exista Resend
