@@ -17,6 +17,16 @@ import type { PromoterView } from '@/data/attribution/attribution';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { PeopleScreen } from './PeopleScreen';
 
+const flags = vi.hoisted(() => ({ mfa: true }));
+vi.mock('@/config/featureFlags', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  const real = actual.isFeatureEnabled as (flag: string) => boolean;
+  return {
+    ...actual,
+    isFeatureEnabled: (flag: string) => (flag === 'requireMfa' ? flags.mfa : real(flag)),
+  };
+});
+
 const text = peopleLaneText;
 const ME = 'a1111111-5b7a-4a52-9d1e-0a1b2c3d4e5f';
 const LUCIA = '3f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';
@@ -80,6 +90,7 @@ const asCaller = (role: 'admin' | 'owner') => {
 };
 
 beforeEach(() => {
+  flags.mfa = true;
   asCaller('admin');
 });
 afterEach(() => {
@@ -197,6 +208,13 @@ describe('PeopleScreen. Rol', () => {
     expect(api.standing.mock.calls.length).toBeGreaterThan(1);
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Instructor/ })).toBeChecked();
+  });
+
+  it('el aviso de dos pasos solo sale con la bandera prendida', async () => {
+    flags.mfa = false;
+    const user = await open(makeApi());
+    await user.click(screen.getByRole('radio', { name: /Instructor/ }));
+    expect(screen.queryByText(text.role.twoStep)).not.toBeInTheDocument();
   });
 
   it('el dueño nombra administradores con set_user_role y la frase del efecto', async () => {
@@ -364,6 +382,24 @@ describe('PeopleScreen. Promotor', () => {
     });
     expect(await screen.findByText(text.promoter.revoked('Alumna Prueba'))).toBeInTheDocument();
   });
+  it('la baja exige el motivo, de 3 a 300 letras', async () => {
+    const api = makeApi({ standing: { subjectCount: null, promoter: promoterRow() } });
+    const user = await open(api);
+    await user.click(screen.getByRole('switch', { name: new RegExp(text.promoter.switchLabel) }));
+    await user.click(screen.getByRole('button', { name: text.promoter.revokeConfirm }));
+    expect(await screen.findByText(text.promoter.reasonNeeded)).toBeInTheDocument();
+    expect(api.revokePromoter).not.toHaveBeenCalled();
+  });
+
+  it('un invalid al guardar tasas dice qué revisar', async () => {
+    const api = makeApi();
+    api.savePromoter.mockResolvedValueOnce({ ok: false, reason: 'invalid' });
+    const user = await open(api);
+    await user.click(screen.getByRole('switch', { name: new RegExp(text.promoter.switchLabel) }));
+    await user.click(screen.getByRole('button', { name: text.promoter.addLabel('Alumna Prueba') }));
+    await user.click(screen.getByRole('button', { name: text.promoter.addConfirm }));
+    expect(await screen.findByText(text.promoter.badRates)).toBeInTheDocument();
+  });
 });
 
 describe('PeopleScreen. Bitácora', () => {
@@ -394,7 +430,7 @@ describe('PeopleScreen. Bitácora', () => {
     ).toBeInTheDocument();
     expect(
       within(list).getByText(
-        'Paco lo dio de alta como promotor, 20 % directo y 10 % segundo nivel',
+        'Paco dio de alta a esta cuenta como promotor, 20 % directo y 10 % segundo nivel',
       ),
     ).toBeInTheDocument();
     expect(within(list).getByText('“por su canal”')).toBeInTheDocument();
@@ -428,10 +464,47 @@ describe('PeopleScreen. Bitácora', () => {
   it('un fallo de red en la bitácora se avisa con Reintentar', async () => {
     const api = makeApi({ log: { ok: false, reason: 'network' } });
     const user = await open(api);
-    expect(await screen.findByText(text.log.failed)).toBeInTheDocument();
+    expect(await screen.findByText(/No pudimos cargar la bitácora/)).toBeInTheDocument();
     api.log.mockResolvedValueOnce(ok([]));
     const retries = screen.getAllByRole('button', { name: 'Reintentar' });
     await user.click(retries[retries.length - 1] as HTMLElement);
     expect(await screen.findByText(text.log.empty)).toBeInTheDocument();
+  });
+});
+
+describe('PeopleScreen. Errores en palabras', () => {
+  it('un permiso o una sesión que falló no se disfraza de problema de conexión', async () => {
+    const api = makeApi();
+    api.search.mockResolvedValueOnce({ ok: false, reason: 'not_admin' });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PeopleScreen api={api} />
+      </MemoryRouter>,
+    );
+    await user.type(screen.getByLabelText(text.search.label), 'alumna@');
+    await user.click(screen.getByRole('button', { name: text.search.button }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('permiso de administrador');
+    expect(alert).not.toHaveTextContent('conexión');
+  });
+
+  it('la tarjeta y la bitácora dicen la razón real', async () => {
+    const api = makeApi({ log: { ok: false, reason: 'no_session' } });
+    api.standing.mockResolvedValue({ ok: false, reason: 'not_admin' });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PeopleScreen api={api} />
+      </MemoryRouter>,
+    );
+    await user.type(screen.getByLabelText(text.search.label), 'alumna@');
+    await user.click(screen.getByRole('button', { name: text.search.button }));
+    await user.click(
+      await screen.findByRole('button', { name: text.search.openLabel('Alumna Prueba') }),
+    );
+    expect(await screen.findByText(text.card.failedTitle)).toBeInTheDocument();
+    expect(screen.getAllByText(/permiso de administrador/).length).toBeGreaterThan(0);
+    expect(await screen.findByText(/Tu sesión terminó/)).toBeInTheDocument();
   });
 });

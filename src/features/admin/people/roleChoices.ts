@@ -46,6 +46,10 @@ export function roleChoices(input: {
     note: null,
     choices: ROLE_ORDER.map((value): RoleChoice => {
       if (value === target) return { value, allowed: true, reason: null };
+      // admin_set_instructor_role solo acepta a un alumno, y de un admin a instructor no deja renglón de instructor
+      if (value === 'instructor' && target !== 'student') {
+        return { value, allowed: false, reason: peopleLaneText.failures.instructorOtherRole };
+      }
       const check = checkRoleChange({ caller, target, next: value, isSelf });
       if (!check.ok) return { value, allowed: false, reason: text.denied[check.reason] };
       // El motor no ofrece instructor a quien no lo es, porque lo da admin_set_instructor_role. Aquí sí se ofrece

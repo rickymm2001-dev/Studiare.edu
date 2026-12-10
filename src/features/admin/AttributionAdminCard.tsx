@@ -2,6 +2,9 @@
 // raíz, y el alta y la baja de promotores. Todo sale de funciones de la base que revisan is_admin. Las tasas viven en la
 // fila del promotor: aquí solo se muestran, y si el admin no escribe ninguna la base usa las suyas. Dar de baja es marcar
 import { useState, type SyntheticEvent } from 'react';
+import { Link } from 'react-router';
+import { isPregradoBuild } from '@/config/audience';
+import { peopleLaneText } from '@/i18n/lanes/people';
 import { useCloud } from '@/app/cloudState';
 import {
   listAttribution,
@@ -207,6 +210,14 @@ export function AttributionAdminCard() {
       <CardHeader>
         <CardTitle id="atribucion-titulo">{text.title}</CardTitle>
         <CardDescription>{text.description}</CardDescription>
+        {isPregradoBuild() ? (
+          <Link
+            to={peopleLaneText.path}
+            className="w-fit text-sm font-semibold text-primary-ink underline underline-offset-4"
+          >
+            {peopleLaneText.promoter.editIn}
+          </Link>
+        ) : null}
       </CardHeader>
 
       <section aria-labelledby="promotores-titulo" className="flex flex-col gap-2">

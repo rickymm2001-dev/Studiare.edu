@@ -829,25 +829,27 @@ export async function installCourseServer(
   const setInstructorRole = (caller: Caller | null, args: Record<string, unknown>) => {
     const admin = requireAdmin(caller);
     const userId = String(args.p_user);
-    personLog.push({
-      userId,
-      at: iso(now()),
-      source: 'role',
-      action: 'role_changed',
-      actorAlias: aliasOf(admin.userId),
-      detail:
-        args.p_enabled === true
-          ? { old_role: 'student', new_role: 'instructor' }
-          : { old_role: 'instructor', new_role: 'student' },
-      note: null,
-    });
-    if (args.p_enabled === true) instructorIds.add(userId);
+    const enabled = args.p_enabled === true;
+    // Como la base, sin cambio no hay renglón en la bitácora. Primero se valida y después se escribe
+    if (instructorIds.has(userId) === enabled) return null;
+    if (enabled) instructorIds.add(userId);
     else {
       instructorIds.delete(userId);
       for (const subject of world.subjects) {
         if (subject.instructorId === userId) subject.instructorId = null;
       }
     }
+    personLog.push({
+      userId,
+      at: iso(now()),
+      source: 'role',
+      action: 'role_changed',
+      actorAlias: aliasOf(admin.userId),
+      detail: enabled
+        ? { old_role: 'student', new_role: 'instructor' }
+        : { old_role: 'instructor', new_role: 'student' },
+      note: null,
+    });
     return null;
   };
   const assignSubjectInstructor = (caller: Caller | null, args: Record<string, unknown>) => {

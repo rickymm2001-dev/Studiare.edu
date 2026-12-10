@@ -36,7 +36,7 @@ describe('describeLogEntry', () => {
       }),
     );
     expect(line.sentence).toBe(
-      'Paco lo dio de alta como promotor, 20 % directo y 10 % segundo nivel',
+      'Paco dio de alta a esta cuenta como promotor, 20 % directo y 10 % segundo nivel',
     );
     expect(line.reason).toBe('por su canal');
   });
@@ -48,7 +48,7 @@ describe('describeLogEntry', () => {
       ).sentence,
     ).toBe('Ricardo cambió sus tasas de promotor, 15 % directo y 5 % segundo nivel');
     expect(describeLogEntry(entry({ source: 'promoter', action: 'revoke' })).sentence).toBe(
-      'Ricardo lo dio de baja como promotor',
+      'Ricardo dio de baja a esta cuenta como promotor',
     );
   });
 
@@ -62,7 +62,7 @@ describe('describeLogEntry', () => {
           detail: { scope: 'tools' },
         }),
       ).sentence,
-    ).toBe('Alguien del equipo le dio acceso a las herramientas de estudio');
+    ).toBe('Alguien del equipo dio acceso a las herramientas de estudio');
     expect(
       describeLogEntry(
         entry({
@@ -71,15 +71,25 @@ describe('describeLogEntry', () => {
           detail: { subject_title: 'Fisiología' },
         }),
       ).sentence,
-    ).toBe('Ricardo le asignó la materia Fisiología');
+    ).toBe('Ricardo asignó la materia Fisiología');
     expect(
       describeLogEntry(
         entry({ source: 'course', action: 'access_revoked', detail: { reason: 'duplicado' } }),
       ),
-    ).toEqual({ sentence: 'Ricardo le quitó un acceso', reason: 'duplicado' });
+    ).toEqual({ sentence: 'Ricardo quitó un acceso', reason: 'duplicado' });
     expect(describeLogEntry(entry({ source: 'course', action: 'algo_nuevo' })).sentence).toBe(
       'Ricardo hizo un cambio en sus cursos',
     );
+  });
+
+  it.each([
+    ['commission_payout_recorded', 'Ricardo registró un pago de comisiones'],
+    ['booking_url_set', 'Ricardo cambió la liga de asesorías'],
+    ['review_hidden', 'Ricardo ocultó una reseña'],
+    ['review_shown', 'Ricardo volvió a mostrar una reseña'],
+    ['instructor_panel_write', 'Ricardo editó contenido de una materia'],
+  ])('%s tiene su propia frase', (action, sentence) => {
+    expect(describeLogEntry(entry({ source: 'course', action })).sentence).toBe(sentence);
   });
 
   it('la fecha sale en español', () => {

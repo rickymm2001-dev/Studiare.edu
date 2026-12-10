@@ -18,6 +18,7 @@ import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
 import { EmptyState, LoadingState } from '@/ui/states/states';
+import { failureText } from './failureText';
 import { PersonCard } from './PersonCard';
 import { RetryNotice } from './RetryNotice';
 
@@ -123,6 +124,7 @@ export function PeopleScreen({ api = peopleApi }: { api?: PeopleApi }) {
         {search.status === 'failed' ? (
           <RetryNotice
             title={text.search.failed}
+            description={failureText(search.reason)}
             onRetry={() => {
               void run(query);
             }}
