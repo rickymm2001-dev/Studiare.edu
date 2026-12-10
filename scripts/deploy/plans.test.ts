@@ -444,6 +444,32 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
     );
   });
 
+  it('b12 después de b11 en el proyecto real. La pieza manual se aplica aunque su comprobación ya salga en verde, porque un paso anterior cambia su función', async () => {
+    // En el proyecto real la comprobación de ia-b12.sql mira el cuerpo de Borrar mis datos, y banco-b11.sql ya
+    // lo dejó en la v4. Sin esto la pieza se daba por aplicada, nadie corregía la v3 de ai_delete_my_data y el
+    // plan se detenía (pasó el 2026-12-09)
+    const afterB11 = new Map(Object.entries(beforeB12Functions()));
+    applyFunctionSql(readFileSync(join(ROOT, 'supabase/manual/banco-b11.sql'), 'utf8'), afterB11);
+    const fake = fakeSupabase({
+      ref: STUDIARE_PROJECT_REF,
+      functions: Object.fromEntries(afterB11),
+      checkRow: () => ({ borrar_mis_datos_b12: true }),
+    });
+    const dry = await runReal(fake, 'b12', true);
+    expect(dry.text).not.toContain('problemas que impiden aplicarlo');
+    expect(dry.text).toMatch(/manual_ia_b12 {2}se aplica, el paso 4 cambia antes delete_my_data/);
+    const run = await runReal(fake, 'b12');
+    expect(run.text).toContain('Todo en verde.');
+    expect(run.code).toBe(0);
+    expect(appliedSince(fake, 0)).toEqual([
+      'ai_proxy_v2',
+      'ai_jobs',
+      'ai_gate',
+      'ai_delete_my_data',
+      'manual_ia_b12',
+    ]);
+  });
+
   it('b12 contra un proyecto con B11 aplica las cuatro migraciones y la pieza, y publica las dos funciones', async () => {
     const fake = fakeSupabase({
       ref: STUDIARE_PROJECT_REF,

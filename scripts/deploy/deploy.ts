@@ -276,6 +276,28 @@ export function decideSteps(
     };
   });
 
+  // Un archivo sin registro que se daba por aplicado deja de estarlo si un paso anterior del plan, que sí se
+  // aplica, cambia una de sus funciones. Pasó con b12 después de b11 en el proyecto real. banco-b11.sql dejó
+  // Borrar mis datos en la v4, la comprobación de ia-b12.sql salió en verde y la pieza se saltaba, pero antes
+  // ai_delete_my_data baja la función a la v3. Va en orden, para que un paso así también cuente para los siguientes
+  for (const decision of decisions) {
+    if (decision.action !== 'skip') continue;
+    if (recordedMatches(decision.step, state.history).length > 0) continue;
+    const own = stepFunctions(decision.step.sql);
+    let changed: { index: number; name: string } | undefined;
+    for (const earlier of decisions) {
+      if (earlier.index >= decision.index || earlier.action !== 'apply') continue;
+      const hit = stepFunctions(earlier.step.sql).find((theirs) =>
+        own.some((mine) => mine.name === theirs.name && !sameDef(theirs.own, mine.own)),
+      );
+      if (hit) changed = { index: earlier.index, name: hit.name };
+    }
+    if (changed) {
+      decision.action = 'apply';
+      decision.reason = `se aplica, el paso ${changed.index + 1} cambia antes ${changed.name}`;
+    }
+  }
+
   // Quién corrige qué. Solo cuenta un paso posterior que sí se aplica y deja la versión esperada
   const fixer = (after: number, name: string): StepDecision | undefined => {
     const want = expected.get(name);
