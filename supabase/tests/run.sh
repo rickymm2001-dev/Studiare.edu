@@ -88,6 +88,9 @@ psql_run -f "$here/attribution_test.sql"
 # y la bitácora que solo se agrega. Usa usuarios y catálogo propios (prefijo d2)
 psql_run -f "$here/course_admin_test.sql"
 psql_run -f "$here/course_refunds_test.sql"
+# D1. Panel de instructor. Crear y publicar materia, bloque, clase y cuestionario, lo ajeno, precio y dueño que no se tocan, alumnos y ventas,
+# archivos con ruta del servidor y página de citas. Usa usuarios y catálogo propios (prefijo d1) y se deshace entera
+psql_run -f "$here/instructor_panel_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
