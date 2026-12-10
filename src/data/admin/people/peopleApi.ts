@@ -167,7 +167,8 @@ export function createPeopleApi(getCloud: () => Promise<SupabaseClient | null>):
     setRole: (userId, role) =>
       withCloud(async (cloud) => {
         const result = await setCloudUserRole(cloud, userId, role);
-        return result.ok ? { ok: true, value: true } : fail(result.reason);
+        if (result.ok) return { ok: true, value: true };
+        return fail(result.reason === 'has_subjects' ? 'instructor_has_subjects' : result.reason);
       }),
     setInstructor: (userId, enabled) =>
       withCloud(async (cloud) => {
@@ -187,7 +188,8 @@ export function createPeopleApi(getCloud: () => Promise<SupabaseClient | null>):
           secondPct: input.secondPct,
           note: input.note,
         });
-        return result.ok ? { ok: true, value: true } : fromAttribution(result.reason);
+        if (result.ok) return { ok: true, value: true };
+        return result.reason === 'invalid' ? fail('invalid') : fromAttribution(result.reason);
       }),
     revokePromoter: (userId, note) =>
       withCloud(async (cloud) => {
