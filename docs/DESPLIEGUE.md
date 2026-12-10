@@ -296,6 +296,7 @@ Pruebas que lo cuidan (scripts/deploy)
 
 - **E2, 20261223000001_commissions.sql.** Agrégala al final de migrations de a2 y su nombre (commissions) a la lista a2 de FROM_B10 en plans.test.ts. coverage.test.ts falla hasta que lo hagas. Si redefine una función de una migración anterior de este plan, la herramienta lo dice al correr la prueba
 - **D1, 20261224000001_instructor_panel.sql y su función de subida de archivos.** Igual. La migración al final de migrations y la función nueva al final de functions, con verify_jwt en true si verifica la sesión del instructor. La función necesita su línea supabase functions deploy en el index.ts. Suma su slug a la lista de FROM_B10
+- **G3, 20261227000001_reviews_booking.sql.** Igual. La migración al final de migrations de a2 y su nombre (reviews_booking) al final de la lista a2 de FROM_B10 en plans.test.ts. No trae Edge Functions ni comprobación al final. public_reviews es la única función nueva que ejecuta anon, y su GRANT va en el mismo archivo, así que el plan no necesita anonExecutable
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
 

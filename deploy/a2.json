@@ -93,6 +93,10 @@
     {
       "file": "supabase/migrations/20261225000001_trigger_function_grants.sql",
       "note": "Quita a anon y a authenticated el permiso de ejecutar las funciones de disparador de public. La primera aplicación real encontró dos sin su revoke, lesson_assets_bunny_guard y lesson_playback_log_append_only. No define funciones"
+    },
+    {
+      "file": "supabase/migrations/20261227000001_reviews_booking.sql",
+      "note": "G3. La tabla reviews (una por cuenta y materia, sin permisos para la API), my_booking_links y public_reviews, my_review, save_review, y para el admin admin_set_booking_url, admin_list_reviews y admin_set_review_hidden. Suma review_hidden, review_shown y booking_url_set a la bitácora del panel sin reemplazar la lista. Necesita instructors de instructor_panel y admin_course_actions de course_admin. public_reviews es la única que ejecuta anon"
     }
   ],
   "functions": [
