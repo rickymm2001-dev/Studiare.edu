@@ -157,8 +157,9 @@ select pg_temp.expect(
   (select count(*) from public.access_grants where subscription_ref = 'sub_b3r') = 2,
   'P3. El primer periodo debía dar dos accesos de Pro');
 -- La renovación llega cuando empieza el periodo siguiente
+select pg_temp.paid('sub_b3r', 'in_b3r2', now() + interval '40 days', now() + interval '10 days', 'evt_b3_r2') ->> 'status' as st \gset
 select pg_temp.expect(
-  pg_temp.paid('sub_b3r', 'in_b3r2', now() + interval '40 days', now() + interval '10 days', 'evt_b3_r2') ->> 'status' = 'granted'
+  :'st' = 'granted'
   and (select count(*) from public.access_grants where subscription_ref = 'sub_b3r') = 4
   and (select max(ends_at) from public.access_grants where subscription_ref = 'sub_b3r' and scope = 'all_courses')
     > now() + interval '40 days',
@@ -172,15 +173,17 @@ select pg_temp.expect(
   (select count(*) from public.access_grants g where g.subscription_ref = 'sub_b3r' and g.scope = 'all_courses') = 2,
   'P3. Cada periodo debía ser su propio acceso');
 -- El mismo aviso otra vez, y la misma factura con otro aviso
+select pg_temp.paid('sub_b3r', 'in_b3r2', now() + interval '40 days', now() + interval '10 days', 'evt_b3_r2') ->> 'status' as st1 \gset
+select pg_temp.paid('sub_b3r', 'in_b3r2', now() + interval '40 days', now() + interval '10 days', 'evt_b3_r2otro') ->> 'status' as st2 \gset
 select pg_temp.expect(
-  pg_temp.paid('sub_b3r', 'in_b3r2', now() + interval '40 days', now() + interval '10 days', 'evt_b3_r2') ->> 'status' = 'duplicate'
-  and pg_temp.paid('sub_b3r', 'in_b3r2', now() + interval '40 days', now() + interval '10 days', 'evt_b3_r2otro') ->> 'status' = 'duplicate'
+  :'st1' = 'duplicate' and :'st2' = 'duplicate'
   and (select count(*) from public.access_grants where subscription_ref = 'sub_b3r') = 4
   and (select count(*) from public.course_subscription_invoices where stripe_subscription_id = 'sub_b3r') = 2,
   'P3. Un aviso o una factura repetidos no debían duplicar nada');
 -- Un periodo que ya pasó, con su holgura, no da acceso
+select pg_temp.paid('sub_b3r', 'in_b3r0', now() - interval '3 days', now() - interval '33 days') ->> 'status' as st \gset
 select pg_temp.expect(
-  pg_temp.paid('sub_b3r', 'in_b3r0', now() - interval '3 days', now() - interval '33 days') ->> 'status' = 'stale'
+  :'st' = 'stale'
   and (select count(*) from public.access_grants where subscription_ref = 'sub_b3r') = 4,
   'P3. El pago de un periodo vencido no debía dar acceso');
 -- Lo ya pagado no se puede cambiar ni borrar
@@ -215,25 +218,29 @@ select pg_temp.expect(
   (pg_temp.sync('sub_b3e', 'ended', now(), 'evt_b3_e3') ->> 'revoked')::integer = 0,
   'P4. Repetir el fin con otro aviso no debía quitar más accesos');
 -- No revive. Ni un estado activo ni una factura pagada después
+select pg_temp.sync('sub_b3e', 'active', now() + interval '1 minute', 'evt_b3_e4') ->> 'status' as st1 \gset
+select pg_temp.paid('sub_b3e', 'in_b3e2', now() + interval '50 days', now() + interval '20 days', 'evt_b3_e5') ->> 'status' as st2 \gset
 select pg_temp.expect(
-  pg_temp.sync('sub_b3e', 'active', now() + interval '1 minute', 'evt_b3_e4') ->> 'status' = 'ended'
-  and pg_temp.paid('sub_b3e', 'in_b3e2', now() + interval '50 days', now() + interval '20 days', 'evt_b3_e5') ->> 'status' = 'ended'
+  :'st1' = 'ended' and :'st2' = 'ended'
   and not public.has_access(pg_temp.id('u1'), pg_temp.id('L1'))
   and (select count(*) from public.access_grants where subscription_ref = 'sub_b3e') = 2,
   'P4. Una suscripción terminada no debía revivir');
 -- Terminar una suscripción que no se conoce, sin alumno ni plan, no crea nada
+select public.course_subscription_sync('sub_b3nunca', 'ended', null, null, false, now(), null, null, null, 'evt_b3_e6', '{}'::jsonb) ->> 'status' as st \gset
 select pg_temp.expect(
-  public.course_subscription_sync('sub_b3nunca', 'ended', null, null, false, now(), null, null, null, 'evt_b3_e6', '{}'::jsonb) ->> 'status' = 'unknown'
+  :'st' = 'unknown'
   and not exists (select 1 from public.course_subscriptions where stripe_subscription_id = 'sub_b3nunca'),
   'P4. Terminar algo desconocido y sin datos no debía crear una suscripción');
 -- Con alumno y plan la crea ya terminada, como lápida. El alta y el pago que lleguen después no la reviven
+select pg_temp.sync('sub_b3lapida', 'ended', now(), 'evt_b3_e7') ->> 'status' as st \gset
 select pg_temp.expect(
-  pg_temp.sync('sub_b3lapida', 'ended', now(), 'evt_b3_e7') ->> 'status' = 'ended'
+  :'st' = 'ended'
   and (select status from public.course_subscriptions where stripe_subscription_id = 'sub_b3lapida') = 'ended',
   'P4. Terminar algo desconocido con alumno y plan debía dejar la lápida');
+select public.course_subscription_open('sub_b3lapida', pg_temp.id('u1'), 'pro', 'cus_b3test', 'evt_b3_e8', '{}'::jsonb) ->> 'status' as st1 \gset
+select pg_temp.paid('sub_b3lapida', 'in_b3lap1', now() + interval '30 days', null, 'evt_b3_e9', 'u1', 'pro') ->> 'status' as st2 \gset
 select pg_temp.expect(
-  public.course_subscription_open('sub_b3lapida', pg_temp.id('u1'), 'pro', 'cus_b3test', 'evt_b3_e8', '{}'::jsonb) ->> 'status' = 'exists'
-  and pg_temp.paid('sub_b3lapida', 'in_b3lap1', now() + interval '30 days', null, 'evt_b3_e9', 'u1', 'pro') ->> 'status' = 'ended'
+  :'st1' = 'exists' and :'st2' = 'ended'
   and (select status from public.course_subscriptions where stripe_subscription_id = 'sub_b3lapida') = 'ended'
   and not exists (select 1 from public.access_grants where subscription_ref = 'sub_b3lapida')
   and exists (select 1 from public.course_subscription_incidents where invoice_id = 'in_b3lap1' and kind = 'paid_after_end')
@@ -245,13 +252,15 @@ rollback to savepoint sp3;
 savepoint sp4;
 select pg_temp.prices();
 select pg_temp.paid('sub_b3c', 'in_b3c1', now() + interval '5 days', null, 'evt_b3_c1');
+select pg_temp.sync('sub_b3c', 'active', now(), 'evt_b3_c2', true) ->> 'status' as st \gset
 select pg_temp.expect(
-  pg_temp.sync('sub_b3c', 'active', now(), 'evt_b3_c2', true) ->> 'status' = 'updated'
+  :'st' = 'updated'
   and (select cancel_at_period_end from public.course_subscriptions where stripe_subscription_id = 'sub_b3c')
   and public.has_access(pg_temp.id('u1'), pg_temp.id('L1')),
   'P4. Cancelar al final del periodo debía marcarse sin quitar el acceso');
+select pg_temp.sync('sub_b3c', 'ended', now() + interval '1 minute', 'evt_b3_c3') ->> 'status' as st \gset
 select pg_temp.expect(
-  pg_temp.sync('sub_b3c', 'ended', now() + interval '1 minute', 'evt_b3_c3') ->> 'status' = 'ended'
+  :'st' = 'ended'
   and not public.has_access(pg_temp.id('u1'), pg_temp.id('L1')),
   'P4. Al terminar el periodo el acceso debía quitarse aunque quedara holgura');
 rollback to savepoint sp4;
@@ -262,27 +271,31 @@ select pg_temp.prices();
 select pg_temp.paid('sub_b3o', 'in_b3o1', now() + interval '20 days', null, 'evt_b3_o1');
 select pg_temp.sync('sub_b3o', 'active', now(), 'evt_b3_o2', true);
 -- Un aviso más viejo llega después y se ignora
+select pg_temp.sync('sub_b3o', 'active', now() - interval '1 hour', 'evt_b3_o3', false) ->> 'status' as st \gset
 select pg_temp.expect(
-  pg_temp.sync('sub_b3o', 'active', now() - interval '1 hour', 'evt_b3_o3', false) ->> 'status' = 'stale'
+  :'st' = 'stale'
   and (select cancel_at_period_end from public.course_subscriptions where stripe_subscription_id = 'sub_b3o'),
   'P5. Un estado más viejo que el último no debía cambiar nada');
 -- Un cobro fallido de la renovación deja past_due y el acceso pagado sigue
 select pg_temp.expect(
   public.course_subscription_payment_failed('sub_b3o', now() + interval '1 minute', 'evt_b3_o4') ->> 'status' = 'past_due',
   'P5. Un cobro fallido debía responder past_due');
+select public.course_subscription_payment_failed('sub_b3o', now() + interval '1 minute', 'evt_b3_o4') ->> 'status' as st \gset
 select pg_temp.expect(
-  public.course_subscription_payment_failed('sub_b3o', now() + interval '1 minute', 'evt_b3_o4') ->> 'status' = 'duplicate'
+  :'st' = 'duplicate'
   and (select status from public.course_subscriptions where stripe_subscription_id = 'sub_b3o') = 'past_due'
   and public.has_access(pg_temp.id('u1'), pg_temp.id('L1')),
   'P5. Un cobro fallido debía dejar past_due sin quitar el acceso pagado');
 -- Cuando se paga después vuelve a activa
+select pg_temp.paid('sub_b3o', 'in_b3o2', now() + interval '50 days', now() + interval '20 days', 'evt_b3_o5') ->> 'status' as st \gset
 select pg_temp.expect(
-  pg_temp.paid('sub_b3o', 'in_b3o2', now() + interval '50 days', now() + interval '20 days', 'evt_b3_o5') ->> 'status' = 'granted'
+  :'st' = 'granted'
   and (select status from public.course_subscriptions where stripe_subscription_id = 'sub_b3o') = 'active',
   'P5. Pagar la renovación debía regresar la suscripción a activa');
 -- Una factura de un periodo anterior que llega tarde no regresa el periodo ni el estado
+select pg_temp.paid('sub_b3o', 'in_b3o0', now() + interval '20 days', now() - interval '10 days', 'evt_b3_o6') ->> 'status' as st \gset
 select pg_temp.expect(
-  pg_temp.paid('sub_b3o', 'in_b3o0', now() + interval '20 days', now() - interval '10 days', 'evt_b3_o6') ->> 'status' in ('granted', 'duplicate')
+  :'st' in ('granted', 'duplicate')
   and (select current_period_end from public.course_subscriptions where stripe_subscription_id = 'sub_b3o')
     > now() + interval '49 days',
   'P5. Una factura vieja no debía regresar el periodo');
@@ -292,19 +305,22 @@ select pg_temp.expect(
   and public.course_subscription_open('sub_b3pre', pg_temp.id('u2'), 'plus', 'cus_b3test', 'evt_b3_o8', '{}'::jsonb) ->> 'status' = 'exists',
   'P5. El pago antes que el alta debía crear la suscripción y el alta después no cambiarla');
 -- Un cobro fallido de una suscripción que todavía no pagó no la marca
+select public.course_subscription_open('sub_b3inc', pg_temp.id('u3'), 'pro', 'cus_b3test', 'evt_b3_o9', '{}'::jsonb) ->> 'status' as st1 \gset
+select public.course_subscription_payment_failed('sub_b3inc', now(), 'evt_b3_o10') ->> 'status' as st2 \gset
 select pg_temp.expect(
-  public.course_subscription_open('sub_b3inc', pg_temp.id('u3'), 'pro', 'cus_b3test', 'evt_b3_o9', '{}'::jsonb) ->> 'status' = 'opened'
-  and public.course_subscription_payment_failed('sub_b3inc', now(), 'evt_b3_o10') ->> 'status' = 'ignored'
+  :'st1' = 'opened' and :'st2' = 'ignored'
   and (select status from public.course_subscriptions where stripe_subscription_id = 'sub_b3inc') = 'incomplete'
   and not public.has_tools(pg_temp.id('u3')),
   'P5. Una suscripción abierta sin pagar no debía dar acceso ni cambiar con un cobro fallido');
 -- Un aviso de incompleta que llega tarde no regresa una suscripción que ya pagó, ni un cobro fallido viejo la marca
+select pg_temp.sync('sub_b3o', 'incomplete', now() + interval '2 minutes', 'evt_b3_o11') ->> 'status' as st \gset
 select pg_temp.expect(
-  pg_temp.sync('sub_b3o', 'incomplete', now() + interval '2 minutes', 'evt_b3_o11') ->> 'status' = 'stale'
+  :'st' = 'stale'
   and (select status from public.course_subscriptions where stripe_subscription_id = 'sub_b3o') = 'active',
   'P5. Después de un pago no se debía volver a incompleta');
+select public.course_subscription_payment_failed('sub_b3o', now(), 'evt_b3_o12') ->> 'status' as st \gset
 select pg_temp.expect(
-  public.course_subscription_payment_failed('sub_b3o', now(), 'evt_b3_o12') ->> 'status' = 'stale'
+  :'st' = 'stale'
   and (select status from public.course_subscriptions where stripe_subscription_id = 'sub_b3o') = 'active',
   'P5. Un cobro fallido anterior a una factura pagada no debía marcar la suscripción');
 -- invoice.paid también avanza la hora del último aviso, y un estado anterior se ignora
@@ -405,29 +421,33 @@ rollback to savepoint sp7;
 savepoint sp9;
 select pg_temp.prices();
 -- Un pago con el Price de otro producto, o sin Price, no da acceso y queda anotado con aviso
+select pg_temp.paid('sub_b3m', 'in_b3m1', now() + interval '30 days', null, 'evt_b3_m1', 'u1', 'plus', 'price_b3pro') ->> 'status' as st \gset
 select pg_temp.expect(
-  pg_temp.paid('sub_b3m', 'in_b3m1', now() + interval '30 days', null, 'evt_b3_m1', 'u1', 'plus', 'price_b3pro') ->> 'status' = 'bad_price'
+  :'st' = 'bad_price'
   and not public.has_tools(pg_temp.id('u1'))
   and not exists (select 1 from public.access_grants where subscription_ref = 'sub_b3m')
   and (select grant_ends_at from public.course_subscription_invoices where invoice_id = 'in_b3m1') is null
   and exists (select 1 from public.course_subscription_incidents where invoice_id = 'in_b3m1' and kind = 'bad_price')
   and exists (select 1 from public.admin_alerts where kind = 'subscription_bad_price' and user_id = pg_temp.id('u1')),
   'P9. Un Price que no es del plan no debía dar acceso y sí avisar');
+select public.course_subscription_paid('sub_b3m2', 'in_b3m2', 19900, 'mxn', now(), now() + interval '30 days', null, pg_temp.id('u2'), 'plus', 'cus_b3test', null, null, null, null) ->> 'status' as st \gset
 select pg_temp.expect(
-  public.course_subscription_paid('sub_b3m2', 'in_b3m2', 19900, 'mxn', now(), now() + interval '30 days', null, pg_temp.id('u2'), 'plus', 'cus_b3test', null, null, null, null) ->> 'status' = 'bad_price'
+  :'st' = 'bad_price'
   and not public.has_tools(pg_temp.id('u2')),
   'P9. Un pago sin Price no debía dar acceso');
 -- Con el Price correcto sí
+select pg_temp.paid('sub_b3m3', 'in_b3m3', now() + interval '30 days', null, 'evt_b3_m3', 'u3', 'plus') ->> 'status' as st \gset
 select pg_temp.expect(
-  pg_temp.paid('sub_b3m3', 'in_b3m3', now() + interval '30 days', null, 'evt_b3_m3', 'u3', 'plus') ->> 'status' = 'granted'
+  :'st' = 'granted'
   and public.has_tools(pg_temp.id('u3')),
   'P9. Con el Price del plan debía dar acceso');
 -- Una segunda suscripción pagada mientras hay otra vigente no da acceso y se encola cancelarla
 select pg_temp.expect(
   pg_temp.paid('sub_b3a', 'in_b3a1', now() + interval '30 days', null, 'evt_b3_a1', 'u1', 'pro') ->> 'status' = 'granted',
   'P9. La primera suscripción debía dar acceso');
+select pg_temp.paid('sub_b3b', 'in_b3b1', now() + interval '30 days', null, 'evt_b3_a2', 'u1', 'pro') ->> 'status' as st \gset
 select pg_temp.expect(
-  pg_temp.paid('sub_b3b', 'in_b3b1', now() + interval '30 days', null, 'evt_b3_a2', 'u1', 'pro') ->> 'status' = 'second_subscription'
+  :'st' = 'second_subscription'
   and not exists (select 1 from public.access_grants where subscription_ref = 'sub_b3b')
   and exists (select 1 from public.billing_actions where provider = 'stripe' and kind = 'cancel_subscription'
         and target = 'sub_b3b' and reason = 'second_subscription' and user_id = pg_temp.id('u1'))
@@ -451,19 +471,22 @@ select pg_temp.expect(
   and exists (select 1 from public.admin_alerts where kind = 'subscription_refund' and user_id = pg_temp.id('u2')),
   'P9. Un reembolso debía quitar solo el periodo reembolsado, encolar cancelar y avisar');
 -- Una factura que no es de un plan no se toca ni registra el aviso
+select public.course_subscription_reverse_invoice('in_b3noplan', 'refund', 'evt_b3_f4', '{}'::jsonb) ->> 'status' as st \gset
 select pg_temp.expect(
-  public.course_subscription_reverse_invoice('in_b3noplan', 'refund', 'evt_b3_f4', '{}'::jsonb) ->> 'status' = 'not_found'
+  :'st' = 'not_found'
   and not exists (select 1 from public.payment_webhook_events where event_id = 'evt_b3_f4'),
   'P9. Una factura ajena debía contestar not_found sin registrar el aviso');
 -- Un contracargo abierto solo avisa. Perdido quita el periodo y encola cancelar
 select pg_temp.paid('sub_b3g', 'in_b3g1', now() + interval '30 days', null, 'evt_b3_g1', 'u3', 'pro');
+select public.course_subscription_reverse_invoice('in_b3g1', 'dispute_opened', 'evt_b3_g2', '{}'::jsonb) ->> 'status' as st \gset
 select pg_temp.expect(
-  public.course_subscription_reverse_invoice('in_b3g1', 'dispute_opened', 'evt_b3_g2', '{}'::jsonb) ->> 'status' = 'noted'
+  :'st' = 'noted'
   and public.has_access(pg_temp.id('u3'), pg_temp.id('L1'))
   and exists (select 1 from public.admin_alerts where kind = 'subscription_dispute_opened' and user_id = pg_temp.id('u3')),
   'P9. Un contracargo abierto solo debía avisar');
+select public.course_subscription_reverse_invoice('in_b3g1', 'chargeback', 'evt_b3_g3', '{}'::jsonb) ->> 'status' as st \gset
 select pg_temp.expect(
-  public.course_subscription_reverse_invoice('in_b3g1', 'chargeback', 'evt_b3_g3', '{}'::jsonb) ->> 'status' = 'reversed'
+  :'st' = 'reversed'
   and not public.has_access(pg_temp.id('u3'), pg_temp.id('L1'))
   and exists (select 1 from public.access_grants where subscription_ref = 'sub_b3g' and revoke_reason = 'chargeback')
   and exists (select 1 from public.billing_actions where target = 'sub_b3g' and reason = 'refund')
