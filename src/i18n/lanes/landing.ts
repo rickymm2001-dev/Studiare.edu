@@ -9,7 +9,7 @@ export const landingLaneText = {
     eyebrow: 'Ciencias básicas para medicina de pregrado',
     title: 'Ciencias básicas, explicadas para que se te queden.',
     subtitle:
-      'Clases en video de Anatomía, Bioquímica, Biología celular y molecular, Fisiología e Inmunología, con un cuestionario en cada clase y repaso espaciado para que llegues a tu examen con todo fresco.',
+      'Clases en video de Anatomía, Bioquímica, Biología celular y molecular, Fisiología e Inmunología. Después de cada clase practicas con su cuestionario y el repaso espaciado te ayuda a llegar al examen con el tema fresco.',
     cta: 'Crear cuenta gratis',
     login: 'Ya tengo cuenta',
     facts: [
@@ -48,7 +48,7 @@ export const landingLaneText = {
     catalog: {
       title: 'Compra solo lo que te falta',
       intro:
-        '¿Te atoraste en un tema? Compra esa clase. ¿Quieres repasar un bloque antes del parcial? Compra el bloque. ¿Vas por toda la materia? Llévatela completa. Cada opción muestra su precio antes de pagar.',
+        '¿Te atoraste en un tema? Compra solo esa clase. Si prefieres repasar un bloque antes del parcial o llevarte la materia entera, también puedes. Ves el precio de cada opción antes de pagar.',
       levels: [
         ['Clase suelta', 'Un tema puntual, para reforzar justo la parte que se te complica.'],
         ['Bloque', 'Varias clases de un mismo tema, en el orden en que las arma tu instructor.'],
@@ -78,14 +78,14 @@ export const landingLaneText = {
       ],
     ],
     includesTitle: 'Qué incluye tu acceso',
-    includesIntro: 'Todo lo que necesitas para estudiar una materia vive en un solo lugar.',
+    includesIntro: 'Esto tienes en tu cuenta desde tu primera compra.',
     includes: [
       [
         'Clases en video',
         'Por materia, por bloque o por clase. Las ves en el teléfono o en la computadora, sin descargar nada.',
       ],
       [
-        'Un cuestionario por clase',
+        'Cuestionarios por clase',
         'Practicas con preguntas del mismo tema y revisas la explicación de cada respuesta.',
       ],
       ['Apuntes', 'Tomas apuntes en esquema junto a tus clases y los vuelves tarjetas.'],
@@ -95,7 +95,7 @@ export const landingLaneText = {
       ],
       [
         'Pago único',
-        'Pagas una vez, con tarjeta, en OXXO o por SPEI. Sin mensualidades ni renovaciones automáticas.',
+        'Pagas una vez, con tarjeta, en OXXO o por SPEI. Cuando termina tu acceso no se te cobra de nuevo.',
       ],
       [
         'Acceso por 12 meses',
@@ -103,7 +103,7 @@ export const landingLaneText = {
       ],
     ],
     faqTitle: 'Antes de comprar',
-    faqIntro: 'Las dudas que más nos hacen, contestadas sin letras chiquitas.',
+    faqIntro: 'Lo que conviene saber antes de pagar tu primera clase.',
     faq: [
       [
         '¿Cuánto tiempo tengo acceso?',

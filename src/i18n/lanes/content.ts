@@ -21,7 +21,7 @@ export const contentLaneText = {
   store: {
     title: 'Tienda',
     description:
-      'Compra solo lo que te falta. Una clase suelta, un bloque o la materia completa, con un solo pago y acceso que se activa solo.',
+      'Elige una clase suelta, un bloque o la materia completa. Ves el precio antes de pagar.',
     /** Tres datos de la compra bajo el título de la tienda (rediseño de marca). Solo lo que ya existe */
     factsLabel: 'Cómo funciona tu compra',
     facts: [
@@ -35,7 +35,7 @@ export const contentLaneText = {
     includesTitle: 'Con tu compra',
     includes: [
       'Clases en video que ves en tu teléfono o tu computadora',
-      'Un cuestionario por clase, con la explicación de cada respuesta',
+      'Cuestionarios por clase, con la explicación de cada respuesta',
       'Acceso por 12 meses desde el día de tu compra',
       'Pago único, sin renovación automática',
     ],

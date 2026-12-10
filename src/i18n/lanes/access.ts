@@ -46,7 +46,7 @@ export const accessLaneText = {
   /** El panel de marca junto a crear cuenta y entrar (rediseño de marca). Solo dice lo que ya existe */
   frame: {
     signUp: {
-      title: 'Tu cuenta es gratis. Pagas solo la clase que eliges.',
+      title: 'Tu cuenta es gratis. Pagas solo lo que eliges.',
       points: [
         'Compra una clase suelta, un bloque o la materia completa',
         'Pago único con tarjeta, OXXO o SPEI',
@@ -54,7 +54,7 @@ export const accessLaneText = {
       ],
     },
     signIn: {
-      title: 'Qué bueno verte. Tus clases te esperan donde las dejaste.',
+      title: 'Qué bueno verte de nuevo. Tus clases y tu repaso del día te esperan.',
       points: [
         'Tus clases, cuestionarios y apuntes en un solo lugar',
         'Repasos cortos para que no se te olvide',
