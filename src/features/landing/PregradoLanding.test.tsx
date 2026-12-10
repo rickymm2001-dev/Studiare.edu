@@ -24,7 +24,7 @@ describe('portada de venta de pregrado', () => {
     renderLanding();
     const headings = screen.getAllByRole('heading', { level: 1 });
     expect(headings).toHaveLength(1);
-    expect(headings[0]).toHaveTextContent(`${text.titleTop} ${text.titleHighlight}`);
+    expect(headings[0]).toHaveTextContent(text.title);
   });
 
   it('no habla del ENARM, de residencia ni de especialidad', () => {
@@ -61,7 +61,9 @@ describe('portada de venta de pregrado', () => {
   it('la barra lleva a las secciones de la misma página', () => {
     renderLanding();
     const nav = screen.getByRole('navigation', { name: text.nav.label });
-    for (const id of ['inicio', 'incluye', 'metodo', 'catalogo']) {
+    // El logo lleva al héroe (#inicio) y la barra a las cuatro secciones del rediseño
+    expect(document.getElementById('inicio')).not.toBeNull();
+    for (const id of ['catalogo', 'metodo', 'incluye', 'preguntas']) {
       expect(nav.querySelector(`a[href="#${id}"]`)).not.toBeNull();
       expect(document.getElementById(id)).not.toBeNull();
     }
@@ -69,6 +71,21 @@ describe('portada de venta de pregrado', () => {
 
   it('las preguntas frecuentes no prometen calificaciones', () => {
     renderLanding();
-    expect(screen.getByText(text.faq[2][0])).toBeVisible();
+    const grade = text.faq.find(([question]) => question.includes('calificación'));
+    expect(grade?.[1]).toMatch(/^No\./);
+    expect(screen.getByText(grade?.[0] ?? '')).toBeVisible();
+  });
+
+  it('no promete lo que todavía no existe, como asesorías, créditos o recompensas', () => {
+    const { container } = renderLanding();
+    expect(container.textContent).not.toMatch(/asesor|crédito|recompensa|testimoni/i);
+  });
+
+  it('la ilustración del héroe va marcada como ilustración y enlaza la política de devoluciones', () => {
+    renderLanding();
+    expect(screen.getByText(text.levelsArt.note)).toBeVisible();
+    for (const link of screen.getAllByRole('link', { name: text.refundsLink })) {
+      expect(link).toHaveAttribute('href', '/devoluciones');
+    }
   });
 });

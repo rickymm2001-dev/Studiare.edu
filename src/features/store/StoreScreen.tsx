@@ -1,5 +1,8 @@
 // Tienda (C2). Lista las materias publicadas con lo que traen y su precio, o la insignia Ya es tuya si el
-// alumno ya las tiene. Sirve con y sin sesión. Los precios salen de la oferta de cada materia, nunca del código
+// alumno ya las tiene. Sirve con y sin sesión. Los precios salen de la oferta de cada materia, nunca del código.
+// Rediseño de marca. Tres datos de la compra bajo el título y tarjetas con la inicial de la materia en la serif de
+// la app, sus conteos y el precio grande al pie
+import { Layers } from 'lucide-react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { coveringAccess } from '@/data/catalog/coverage';
@@ -14,7 +17,7 @@ import {
   type LoadCatalog,
 } from './loaders';
 import { lessonCount } from './counts';
-import { LoadFailed, OwnedBadge, PriceLine } from './parts';
+import { LoadFailed, OwnedBadge, PriceTag } from './parts';
 import { subjectPath } from './paths';
 import { useStoreData } from './useStoreData';
 
@@ -26,6 +29,18 @@ export interface StoreScreenProps {
   now?: () => Date;
 }
 
+/** La inicial de la materia en un cuadro, como el lomo de un libro */
+export function SubjectMonogram({ title }: { title: string }) {
+  return (
+    <span
+      aria-hidden
+      className="grid size-12 shrink-0 place-items-center rounded-md bg-primary-soft font-display text-2xl font-semibold text-primary-ink"
+    >
+      {title.trim().charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
 export function StoreScreen({
   loadCatalog = defaultLoadCatalog,
   loadAccess = defaultLoadAccess,
@@ -35,6 +50,19 @@ export function StoreScreen({
   return (
     <>
       <ScreenHeader title={text.title} description={text.description} />
+      <div className="rounded-lg border border-line bg-surface px-5 py-4">
+        <ul
+          aria-label={text.factsLabel}
+          className="m-0 flex list-none flex-wrap gap-x-8 gap-y-2 p-0 text-sm font-medium text-fg"
+        >
+          {text.facts.map((fact) => (
+            <li key={fact} className="flex items-center gap-2">
+              <span aria-hidden className="size-1.5 rounded-full bg-primary-ink" />
+              {fact}
+            </li>
+          ))}
+        </ul>
+      </div>
       {state.status === 'loading' ? <LoadingState label={text.loading} /> : null}
       {state.status === 'error' ? (
         <LoadFailed title={text.errorTitle} body={text.errorBody} onRetry={retry} />
@@ -44,37 +72,51 @@ export function StoreScreen({
       ) : null}
       {state.status === 'ready' && state.value.catalog.subjects.length > 0 ? (
         <section aria-label={text.regionLabel}>
-          <ul className="grid list-none gap-4 p-0 sm:grid-cols-2">
+          <ul className="grid list-none gap-5 p-0 sm:grid-cols-2 xl:grid-cols-3">
             {state.value.catalog.subjects.map((subject) => {
               const owned = coveringAccess(state.value.access, { subjectId: subject.id }, now());
               const titleId = `materia-${subject.id}`;
               return (
                 <li key={subject.id}>
-                  <Card aria-labelledby={titleId} className="flex h-full flex-col gap-3">
-                    <CardHeader>
-                      <CardTitle id={titleId}>
-                        <Link
-                          to={subjectPath(subject.slug)}
-                          className="rounded-sm underline-offset-4 hover:underline"
+                  <Card aria-labelledby={titleId} className="flex h-full flex-col gap-4 p-6">
+                    <div className="flex items-start gap-4">
+                      <SubjectMonogram title={subject.title} />
+                      <CardHeader className="mb-0 min-w-0">
+                        <CardTitle
+                          id={titleId}
+                          className="font-display text-2xl font-semibold tracking-tight"
                         >
-                          {subject.title}
+                          <Link
+                            to={subjectPath(subject.slug)}
+                            className="rounded-sm underline-offset-4 hover:underline"
+                          >
+                            {subject.title}
+                          </Link>
+                        </CardTitle>
+                        <p className="m-0 flex items-center gap-1.5 text-sm text-fg-muted">
+                          <Layers aria-hidden className="size-4" />
+                          {text.counts(subject.blocks.length, lessonCount(subject))}
+                        </p>
+                      </CardHeader>
+                    </div>
+                    <CardDescription className="text-[0.9375rem]">
+                      {subject.description}
+                    </CardDescription>
+                    <div className="mt-auto flex flex-wrap items-end justify-between gap-4 border-t border-line pt-4">
+                      {owned ? (
+                        <OwnedBadge endsAt={owned.endsAt} />
+                      ) : (
+                        <PriceTag
+                          label={text.wholeSubjectLabel}
+                          priceMxn={subject.offer?.priceMxn ?? null}
+                        />
+                      )}
+                      <Button asChild>
+                        <Link to={subjectPath(subject.slug)} aria-describedby={titleId}>
+                          {text.seeDetails}
                         </Link>
-                      </CardTitle>
-                      <CardDescription>{subject.description}</CardDescription>
-                    </CardHeader>
-                    <p className="text-sm text-fg-muted">
-                      {text.counts(subject.blocks.length, lessonCount(subject))}
-                    </p>
-                    {owned ? (
-                      <OwnedBadge endsAt={owned.endsAt} />
-                    ) : (
-                      <PriceLine priceMxn={subject.offer?.priceMxn ?? null} />
-                    )}
-                    <Button asChild variant="secondary" className="mt-auto self-start">
-                      <Link to={subjectPath(subject.slug)} aria-describedby={titleId}>
-                        {text.seeDetails}
-                      </Link>
-                    </Button>
+                      </Button>
+                    </div>
                   </Card>
                 </li>
               );

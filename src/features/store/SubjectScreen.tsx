@@ -1,6 +1,8 @@
 // Ficha de materia (C2). Descripción, sus bloques en orden y las clases de cada bloque con su duración y la
 // insignia de clase de muestra. El panel de compra de la materia aparece si tiene oferta y el alumno no la
-// tiene cubierta. Un slug desconocido muestra no encontrado con la vuelta a la tienda
+// tiene cubierta. Un slug desconocido muestra no encontrado con la vuelta a la tienda. Rediseño de marca. En
+// escritorio el panel de compra queda fijo a la derecha con lo que trae la compra, y los bloques van numerados
+import { PlayCircle } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { coveringAccess } from '@/data/catalog/coverage';
@@ -11,11 +13,16 @@ import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { EmptyState, LoadingState } from '@/ui/states/states';
+import { defaultLoadAccess, defaultLoadCatalog } from './loaders';
+import { lessonCount } from './counts';
 import {
-  defaultLoadAccess,
-  defaultLoadCatalog,
-} from './loaders';
-import { BackToStore, LoadFailed, OwnedBadge, PriceLine } from './parts';
+  BackToStore,
+  LoadFailed,
+  OwnedBadge,
+  PriceLine,
+  PriceTag,
+  PurchaseIncludes,
+} from './parts';
 import { blockPath } from './paths';
 import type { StoreScreenProps } from './StoreScreen';
 import { useStoreData } from './useStoreData';
@@ -25,14 +32,17 @@ const text = contentLaneText.subject;
 
 export function LessonTitles({ lessons }: { lessons: readonly StoreLesson[] }) {
   return (
-    <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
+    <ol className="m-0 flex list-none flex-col divide-y divide-line p-0">
       {lessons.map((lesson) => (
-        <li key={lesson.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span className="min-w-0 font-medium text-fg">{lesson.title}</span>
-          {lesson.durationSeconds !== null ? (
-            <span className="text-fg-muted">{store.duration(lesson.durationSeconds)}</span>
-          ) : null}
+        <li key={lesson.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+          <PlayCircle aria-hidden className="size-4 shrink-0 text-primary-ink" />
+          <span className="min-w-0 flex-1 font-medium text-fg">{lesson.title}</span>
           {lesson.isFreeSample ? <Badge variant="info">{store.sample}</Badge> : null}
+          {lesson.durationSeconds !== null ? (
+            <span className="text-fg-muted tabular-nums">
+              {store.duration(lesson.durationSeconds)}
+            </span>
+          ) : null}
         </li>
       ))}
     </ol>
@@ -82,67 +92,101 @@ export function SubjectScreen({
   const current = now();
   const owned = coveringAccess(access, { subjectId: subject.id }, current);
 
+  const hasSample = subject.blocks.some((block) =>
+    block.lessons.some((lesson) => lesson.isFreeSample),
+  );
+
   return (
     <>
       <ScreenHeader
         title={subject.title}
         description={subject.description}
+        badges={
+          <>
+            <Badge variant="neutral">
+              {store.counts(subject.blocks.length, lessonCount(subject))}
+            </Badge>
+            {hasSample ? <Badge variant="info">{text.sampleAvailable}</Badge> : null}
+          </>
+        }
         actions={<BackToStore label={text.backToStoreShort} />}
       />
-      {owned ? (
-        <OwnedBadge endsAt={owned.endsAt} />
-      ) : subject.offer ? (
-        <PurchasePanel
-          productId={subject.offer.productId}
-          title={text.wholeSubject(subject.title)}
-          priceMxn={subject.offer.priceMxn}
-        />
-      ) : (
-        <PriceLine priceMxn={null} />
-      )}
-      <section aria-labelledby="bloques-materia" className="flex flex-col gap-4">
-        <h2 id="bloques-materia" className="text-lg font-bold text-fg">
-          {text.blocksTitle}
-        </h2>
-        {subject.blocks.length === 0 ? <EmptyState title={text.blocksEmpty} description="" /> : null}
-        <ul className="m-0 flex list-none flex-col gap-4 p-0">
-          {subject.blocks.map((block) => {
-            const blockOwned = coveringAccess(
-              access,
-              { subjectId: subject.id, blockId: block.id },
-              current,
-            );
-            const titleId = `bloque-${block.id}`;
-            return (
-              <li key={block.id}>
-                <Card aria-labelledby={titleId} className="flex flex-col gap-3" lift={false}>
-                  <CardHeader>
-                    <CardTitle id={titleId} as="h3">
-                      {block.title}
-                    </CardTitle>
-                    <CardDescription>{block.description}</CardDescription>
-                  </CardHeader>
-                  {blockOwned ? (
-                    <p className="text-sm font-semibold text-fg">{text.ownedBlock}</p>
-                  ) : (
-                    <PriceLine priceMxn={block.offer?.priceMxn ?? null} />
-                  )}
-                  {block.lessons.length === 0 ? (
-                    <p className="text-sm text-fg-muted">{text.blockLessonsEmpty}</p>
-                  ) : (
-                    <LessonTitles lessons={block.lessons} />
-                  )}
-                  <Button asChild variant="secondary" className="self-start">
-                    <Link to={blockPath(subject.slug, block.slug)} aria-describedby={titleId}>
-                      {text.seeBlock}
-                    </Link>
-                  </Button>
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] lg:items-start">
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-24 lg:order-2">
+          {owned ? (
+            <OwnedBadge endsAt={owned.endsAt} />
+          ) : subject.offer ? (
+            <PurchasePanel
+              productId={subject.offer.productId}
+              title={text.wholeSubject(subject.title)}
+              priceMxn={subject.offer.priceMxn}
+            />
+          ) : (
+            <PriceLine priceMxn={null} />
+          )}
+          {owned ? null : <PurchaseIncludes />}
+        </aside>
+        <section aria-labelledby="bloques-materia" className="flex flex-col gap-4 lg:order-1">
+          <h2
+            id="bloques-materia"
+            className="font-display text-2xl font-semibold tracking-tight text-fg"
+          >
+            {text.blocksTitle}
+          </h2>
+          {subject.blocks.length === 0 ? (
+            <EmptyState title={text.blocksEmpty} description="" />
+          ) : null}
+          <ol className="m-0 flex list-none flex-col gap-4 p-0">
+            {subject.blocks.map((block, index) => {
+              const blockOwned = coveringAccess(
+                access,
+                { subjectId: subject.id, blockId: block.id },
+                current,
+              );
+              const titleId = `bloque-${block.id}`;
+              return (
+                <li key={block.id}>
+                  <Card aria-labelledby={titleId} className="flex flex-col gap-4 p-6" lift={false}>
+                    <CardHeader className="mb-0">
+                      <span className="text-xs font-semibold text-primary-ink">
+                        {text.blockNumber(index + 1)}
+                      </span>
+                      <CardTitle
+                        id={titleId}
+                        as="h3"
+                        className="font-display text-xl font-semibold tracking-tight"
+                      >
+                        {block.title}
+                      </CardTitle>
+                      <CardDescription>{block.description}</CardDescription>
+                    </CardHeader>
+                    {block.lessons.length === 0 ? (
+                      <p className="text-sm text-fg-muted">{text.blockLessonsEmpty}</p>
+                    ) : (
+                      <LessonTitles lessons={block.lessons} />
+                    )}
+                    <div className="flex flex-wrap items-end justify-between gap-4 border-t border-line pt-4">
+                      {blockOwned ? (
+                        <p className="m-0 text-sm font-semibold text-fg">{text.ownedBlock}</p>
+                      ) : (
+                        <PriceTag
+                          label={store.wholeBlockLabel}
+                          priceMxn={block.offer?.priceMxn ?? null}
+                        />
+                      )}
+                      <Button asChild variant="secondary">
+                        <Link to={blockPath(subject.slug, block.slug)} aria-describedby={titleId}>
+                          {text.seeBlock}
+                        </Link>
+                      </Button>
+                    </div>
+                  </Card>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      </div>
     </>
   );
 }

@@ -22,6 +22,7 @@ import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
 import { cleanEmail, isValidEmail, redirectUrl } from './accessHelpers';
+import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
 
 const text = accessLaneText;
@@ -145,11 +146,14 @@ export function SignInScreen() {
   }
 
   return (
-    <>
+    <AuthFrame variant="signIn">
       <ScreenHeader title={text.signIn.title} description={text.signIn.description} />
-      <Card aria-labelledby="entrar-titulo">
-        <CardHeader>
-          <CardTitle id="entrar-titulo">{text.signIn.title}</CardTitle>
+      <Card aria-labelledby="entrar-titulo" lift={false}>
+        <CardHeader className="mb-0">
+          {/* El h1 de arriba ya lo dice. Este título solo nombra el formulario para el lector de pantalla */}
+          <CardTitle id="entrar-titulo" className="sr-only">
+            {text.signIn.title}
+          </CardTitle>
         </CardHeader>
         <form
           className="flex flex-col gap-4"
@@ -195,6 +199,6 @@ export function SignInScreen() {
           </div>
         </form>
       </Card>
-    </>
+    </AuthFrame>
   );
 }

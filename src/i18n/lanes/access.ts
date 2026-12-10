@@ -43,10 +43,31 @@ export const accessLaneText = {
       failed: 'No pudimos confirmar el código. Revisa tu conexión e intenta de nuevo.',
     },
   },
+  /** El panel de marca junto a crear cuenta y entrar (rediseño de marca). Solo dice lo que ya existe */
+  frame: {
+    signUp: {
+      title: 'Tu cuenta es gratis. Pagas solo la clase que eliges.',
+      points: [
+        'Compra una clase suelta, un bloque o la materia completa',
+        'Pago único con tarjeta, OXXO o SPEI',
+        'Tu acceso se activa solo y dura 12 meses',
+      ],
+    },
+    signIn: {
+      title: 'Qué bueno verte. Tus clases te esperan donde las dejaste.',
+      points: [
+        'Tus clases, cuestionarios y apuntes en un solo lugar',
+        'Repasos cortos para que no se te olvide',
+        'En tu teléfono y en tu computadora',
+      ],
+    },
+    pointsLabel: 'Lo que tienes con Studiare',
+    backHome: 'Volver a la portada',
+  },
   signUp: {
     title: 'Crea tu cuenta',
     description:
-      'Con tu correo y una contraseña. Verificamos tu correo una sola vez, y después entras sin códigos.',
+      'Solo tu correo y una contraseña. Verificamos tu correo una vez y después entras sin códigos.',
     adultAccept: (age: number) => `Confirmo que tengo ${age} años o más.`,
     adultError: (age: number) => `Para crear una cuenta necesitas tener ${age} años o más.`,
     submit: 'Crear cuenta',

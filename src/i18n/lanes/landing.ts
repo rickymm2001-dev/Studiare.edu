@@ -2,70 +2,42 @@
 // que los bloques de este carril agreguen sus textos aquí y no toquen es-MX.ts. Español de México con trato de tú,
 // sin prometer calificaciones ni resultados. Ningún precio va escrito aquí. Viven en product_prices y la tienda los muestra
 export const landingLaneText = {
-  /** Portada de venta de la construcción de pregrado, sobre el diseño D-150 */
+  /** Portada de venta de la construcción de pregrado, dirección Lámina del rediseño de marca. Solo promete lo
+   *  que ya existe (clases en video, cuestionarios por clase, apuntes, repaso, pago único y 12 meses de acceso) */
   pregrado: {
     documentTitle: 'Ciencias básicas de medicina, con clases, cuestionarios y repaso',
-    eyebrow: 'Para alumnos de medicina de pregrado',
-    titleTop: 'Entiende y retén',
-    titleHighlight: 'ciencias básicas',
-    tagline: 'Clases en video, cuestionarios, apuntes y repaso en un solo lugar',
+    eyebrow: 'Ciencias básicas para medicina de pregrado',
+    title: 'Ciencias básicas, explicadas para que se te queden.',
     subtitle:
-      'Anatomía, Bioquímica, Biología celular y molecular, Fisiología e Inmunología. Compras solo lo que necesitas y estudias a tu ritmo.',
-    cta: 'Crear cuenta',
+      'Clases en video de Anatomía, Bioquímica, Biología celular y molecular, Fisiología e Inmunología, con un cuestionario en cada clase y repaso espaciado para que llegues a tu examen con todo fresco.',
+    cta: 'Crear cuenta gratis',
     login: 'Ya tengo cuenta',
-    trust: 'Pagas con tarjeta, OXXO o SPEI y tu acceso se activa solo.',
+    facts: [
+      'Pago único, sin mensualidades',
+      'Tarjeta, OXXO o SPEI',
+      'Acceso por 12 meses que se activa solo',
+      'En tu teléfono y en tu computadora',
+    ],
+    factsLabel: 'Lo básico de tu compra',
     nav: {
       label: 'Secciones de la portada',
-      home: 'Inicio',
-      includes: 'Qué incluye',
-      method: 'Cómo estudias',
       catalog: 'Catálogo',
+      method: 'Cómo estudias',
+      includes: 'Qué incluye',
+      faq: 'Preguntas',
       login: 'Inicia sesión',
     },
-    includesTitle: 'Todo para estudiar una materia en un mismo lugar',
-    includesIntro:
-      'Ves la clase, practicas con el cuestionario, anotas lo importante y repasas lo que se te va olvidando, sin cambiar de aplicación.',
-    includes: [
-      [
-        'Clases en video',
-        'Clases de tus materias de ciencias básicas, que ves cuando quieras y desde el teléfono o la computadora.',
+    /** La ilustración del héroe. Explica los tres niveles de compra, sin productos ni precios */
+    levelsArt: {
+      label: 'Cómo se ordena una materia, de lo más grande a lo más puntual',
+      note: 'Ilustración. Cada materia muestra sus bloques, sus clases y sus precios en el catálogo.',
+      layers: [
+        ['Materia completa', 'Todas sus clases y cuestionarios'],
+        ['Bloque', 'Un tema grande, con varias clases'],
+        ['Clase suelta', 'Un tema puntual, con su cuestionario'],
       ],
-      [
-        'Cuestionarios',
-        'Contestas preguntas de cada clase, bloque o materia y ves tus respuestas con su explicación.',
-      ],
-      ['Apuntes', 'Tomas apuntes en esquema y los conviertes en tarjetas para repasar después.'],
-      [
-        'Repaso con tarjetas',
-        'Un algoritmo de repaso espaciado te dice qué repasar hoy, para que lo recuerdes más tiempo.',
-      ],
-      [
-        'Asesorías de fin de semana',
-        'Con un curso activo, agendas una cita con tu instructor para resolver tus dudas.',
-      ],
-      [
-        'Acceso por 12 meses',
-        'Lo que compras queda abierto para ti durante 12 meses desde el día de tu compra.',
-      ],
-    ],
-    methodTitle: 'Cómo estudias',
-    methodIntro:
-      'Un camino sencillo para cada tema. Entiendes primero, practicas después y repasas a lo largo del tiempo.',
-    methodLabel: 'Pasos para estudiar un tema',
-    method: [
-      ['Ves la clase', 'Empiezas con el video del tema, en el orden que armó tu instructor.'],
-      [
-        'Contestas el cuestionario',
-        'Pruebas qué entendiste con preguntas del mismo tema y revisas cada explicación.',
-      ],
-      ['Tomas apuntes', 'Escribes lo importante con tus palabras y lo guardas junto a la clase.'],
-      [
-        'Repasas con tarjetas',
-        'Vuelves al tema justo antes de olvidarlo, con unos minutos al día.',
-      ],
-    ],
-    subjectsTitle: 'Las materias',
-    subjectsNote: 'Materias de ciencias básicas de la carrera de medicina.',
+    },
+    subjectsLabel: 'Materias',
     subjects: [
       'Anatomía',
       'Bioquímica',
@@ -74,48 +46,99 @@ export const landingLaneText = {
       'Inmunología',
     ],
     catalog: {
-      title: 'Catálogo',
+      title: 'Compra solo lo que te falta',
       intro:
-        'Compras una clase, un bloque o una materia completa. Cada una muestra su precio antes de pagar.',
+        '¿Te atoraste en un tema? Compra esa clase. ¿Quieres repasar un bloque antes del parcial? Compra el bloque. ¿Vas por toda la materia? Llévatela completa. Cada opción muestra su precio antes de pagar.',
       levels: [
-        ['Clase', 'Un tema puntual, para cuando solo necesitas reforzar una parte.'],
-        ['Bloque', 'Varias clases de una materia, agrupadas como las ve tu instructor.'],
-        ['Materia completa', 'Todas las clases y cuestionarios de la materia.'],
+        ['Clase suelta', 'Un tema puntual, para reforzar justo la parte que se te complica.'],
+        ['Bloque', 'Varias clases de un mismo tema, en el orden en que las arma tu instructor.'],
+        ['Materia completa', 'Todas las clases y cuestionarios de la materia, de principio a fin.'],
       ],
       subjectsLabel: 'Materias disponibles',
       placeholderBadge: 'Próximamente',
       placeholderTitle: 'El catálogo se abre pronto',
-      placeholderText:
-        'Crea tu cuenta y entra para ver las clases disponibles cuando abramos la tienda.',
+      placeholderText: 'Crea tu cuenta hoy y entra a ver las clases en cuanto abramos la tienda.',
     },
-    faqTitle: 'Preguntas frecuentes',
+    methodTitle: 'Así estudias cada tema',
+    methodIntro:
+      'Primero entiendes, luego compruebas qué te quedó y al final lo fijas con repasos cortos, justo antes de que se te olvide.',
+    method: [
+      [
+        'Ves la clase',
+        'El video del tema, en el orden que armó tu instructor, cuando y donde quieras.',
+      ],
+      [
+        'Contestas el cuestionario',
+        'Preguntas de esa misma clase. Al enviar ves qué acertaste y la explicación de cada respuesta.',
+      ],
+      ['Tomas apuntes', 'Escribes lo importante con tus palabras y lo conviertes en tarjetas.'],
+      [
+        'Repasas unos minutos al día',
+        'El repaso espaciado te dice qué tarjetas tocan hoy, para que lo aprendido dure.',
+      ],
+    ],
+    includesTitle: 'Qué incluye tu acceso',
+    includesIntro: 'Todo lo que necesitas para estudiar una materia vive en un solo lugar.',
+    includes: [
+      [
+        'Clases en video',
+        'Por materia, por bloque o por clase. Las ves en el teléfono o en la computadora, sin descargar nada.',
+      ],
+      [
+        'Un cuestionario por clase',
+        'Practicas con preguntas del mismo tema y revisas la explicación de cada respuesta.',
+      ],
+      ['Apuntes', 'Tomas apuntes en esquema junto a tus clases y los vuelves tarjetas.'],
+      [
+        'Repaso espaciado',
+        'Un algoritmo de repaso decide qué repasar cada día, para que no estudies todo de nuevo.',
+      ],
+      [
+        'Pago único',
+        'Pagas una vez, con tarjeta, en OXXO o por SPEI. Sin mensualidades ni renovaciones automáticas.',
+      ],
+      [
+        'Acceso por 12 meses',
+        'Tu acceso se activa solo en cuanto se confirma el pago y dura 12 meses desde tu compra.',
+      ],
+    ],
+    faqTitle: 'Antes de comprar',
+    faqIntro: 'Las dudas que más nos hacen, contestadas sin letras chiquitas.',
     faq: [
       [
         '¿Cuánto tiempo tengo acceso?',
-        'Lo que compras queda abierto durante 12 meses desde el día de tu compra.',
+        'Doce meses desde el día de tu compra. Ves las clases las veces que quieras durante ese tiempo.',
       ],
       [
         '¿Cómo pago?',
-        'Con tarjeta, en OXXO o por transferencia SPEI. Tu acceso se activa solo en cuanto se confirma el pago.',
+        'Con tarjeta, en OXXO o por transferencia SPEI. Es un solo pago, y tu acceso se activa solo en cuanto se confirma.',
+      ],
+      [
+        '¿Puedo comprar solo una clase?',
+        'Sí. Puedes comprar una clase suelta, un bloque o la materia completa. Cada opción muestra su precio antes de pagar.',
+      ],
+      [
+        '¿Y si no es para mí?',
+        'Puedes pedir tu devolución en los primeros días si casi no has visto el curso. Las condiciones exactas están en la política de devoluciones.',
+      ],
+      [
+        '¿En cuántos dispositivos lo uso?',
+        'En dos, por ejemplo tu teléfono y tu computadora. Es una página web que funciona completa en el navegador, y si quieres la instalas como app.',
       ],
       [
         '¿Me aseguran una calificación?',
         'No. Te damos clases, práctica y repaso para que estudies mejor, y el resultado depende de tu estudio y de tu curso.',
       ],
-      [
-        '¿Funciona en el teléfono?',
-        'Sí. Es una página web que funciona completa en el navegador y, si quieres, la instalas como app desde el navegador.',
-      ],
-      [
-        '¿Qué pasa con mis datos?',
-        'Tus datos son tuyos. Puedes exportarlos o borrarlos cuando quieras desde Configuración.',
-      ],
     ],
-    finalTitle: 'Empieza con la clase que necesitas',
+    refundsLink: 'Leer la política de devoluciones',
+    finalTitle: 'Empieza por el tema que hoy se te complica',
+    finalText:
+      'Crear tu cuenta es gratis. Pagas solo cuando eliges una clase, un bloque o una materia.',
     footer: {
       sections: 'Secciones',
       legal: 'Legal',
       account: 'Tu cuenta',
+      refunds: 'Política de devoluciones',
     },
   },
   /** Inicio del alumno en pregrado, sin simuladores ni preguntas del ENARM */

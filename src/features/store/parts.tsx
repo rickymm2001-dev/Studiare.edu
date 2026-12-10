@@ -1,4 +1,5 @@
 // Piezas que comparten las pantallas de la tienda y de Mis cursos
+import { Check } from 'lucide-react';
 import { Link } from 'react-router';
 import { longDate } from '@/features/billing/planState';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -23,6 +24,48 @@ export function PriceLine({ priceMxn }: { priceMxn: number | null }) {
     <p className="text-sm font-semibold text-fg">
       {priceMxn === null ? store.notForSale : t.billing.price(priceMxn)}
     </p>
+  );
+}
+
+/** El precio grande de una tarjeta de la tienda, con lo que compra arriba (Materia completa, Bloque completo) */
+export function PriceTag({ label, priceMxn }: { label: string; priceMxn: number | null }) {
+  if (priceMxn === null) return <PriceLine priceMxn={null} />;
+  return (
+    <p className="m-0 flex flex-col">
+      <span className="text-xs font-semibold text-fg-muted">{label}</span>
+      <span className="font-display text-2xl font-semibold tracking-tight text-primary-ink">
+        {t.billing.price(priceMxn)}
+      </span>
+    </p>
+  );
+}
+
+/** Una lista corta con palomitas, para los datos de la compra */
+export function CheckList({ label, items }: { label: string; items: readonly string[] }) {
+  return (
+    <ul aria-label={label} className="m-0 flex list-none flex-col gap-2.5 p-0 text-sm text-fg">
+      {items.map((item) => (
+        <li key={item} className="flex items-start gap-2.5">
+          <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-primary-ink" />
+          <span>{item}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Lo que trae cualquier compra, junto al panel de compra */
+export function PurchaseIncludes() {
+  return (
+    <section
+      aria-labelledby="con-tu-compra"
+      className="flex flex-col gap-3 rounded-lg border border-line bg-panel/60 p-5"
+    >
+      <h2 id="con-tu-compra" className="m-0 text-base font-bold text-fg">
+        {store.includesTitle}
+      </h2>
+      <CheckList label={store.includesTitle} items={store.includes} />
+    </section>
   );
 }
 

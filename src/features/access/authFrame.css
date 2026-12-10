@@ -1,0 +1,28 @@
+/* Panel de marca de crear cuenta y entrar (rediseño de marca). Marino profundo con un brillo cielo y la cuadrícula
+   fina de la portada. Es igual en modo claro y oscuro, porque el texto va siempre en blanco sobre marino */
+.auth-panel {
+  background:
+    radial-gradient(28rem 18rem at 0% 0%, rgb(15 150 227 / 0.32), transparent 65%), #021f4a;
+}
+
+.auth-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(to bottom, transparent, #000 70%);
+}
+
+.auth-panel__title {
+  max-width: 18ch;
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 3vw, 2.375rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}

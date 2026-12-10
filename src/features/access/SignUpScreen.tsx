@@ -18,6 +18,7 @@ import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { CheckboxField, TextField } from '@/ui/components/field';
 import { cleanEmail, isValidEmail, redirectUrl } from './accessHelpers';
+import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
 
 const text = accessLaneText;
@@ -79,7 +80,7 @@ export function SignUpScreen() {
   };
 
   return (
-    <>
+    <AuthFrame variant="signUp">
       <ScreenHeader title={text.signUp.title} description={text.signUp.description} />
       {step === 'code' ? (
         <Card aria-labelledby="registro-codigo">
@@ -97,9 +98,12 @@ export function SignUpScreen() {
           />
         </Card>
       ) : (
-        <Card aria-labelledby="registro-titulo">
-          <CardHeader>
-            <CardTitle id="registro-titulo">{text.signUp.title}</CardTitle>
+        <Card aria-labelledby="registro-titulo" lift={false}>
+          <CardHeader className="mb-0">
+            {/* El h1 de arriba ya lo dice. Este título solo nombra el formulario para el lector de pantalla */}
+            <CardTitle id="registro-titulo" className="sr-only">
+              {text.signUp.title}
+            </CardTitle>
           </CardHeader>
           <form
             className="flex flex-col gap-4"
@@ -166,6 +170,6 @@ export function SignUpScreen() {
           </form>
         </Card>
       )}
-    </>
+    </AuthFrame>
   );
 }

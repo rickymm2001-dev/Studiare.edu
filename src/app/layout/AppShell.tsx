@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import logoDarkUrl from '@/assets/brand/studiare-logo-dark.png';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import { accessLaneText } from '@/i18n/lanes/access';
 import { t } from '@/i18n/core';
 import { cn } from '@/ui/cn';
 import { useOnlineStatus } from '@/ui/hooks/use-online-status';
@@ -41,6 +42,12 @@ const BankNoticeBanner = lazy(() =>
   ),
 );
 
+/** Las pantallas de entrada que se ven sin el menú del alumno cuando no hay sesión */
+const ENTRY_PATHS: readonly string[] = [
+  accessLaneText.paths.signUp,
+  accessLaneText.paths.signIn,
+  accessLaneText.paths.forgot,
+];
 export function AppShell() {
   const theme = usePreferences((state) => state.theme);
   const role = usePreferences((state) => state.role);
@@ -57,9 +64,12 @@ export function AppShell() {
   // Sin sesión, el aviso de privacidad, los términos y la baja de los recordatorios (B15) también van sin
   // navegación. La lista de pantallas públicas vive en screens.ts
   const legal = isPublicScreenPath(pathname);
+  // Crear cuenta, entrar y recuperar la contraseña tampoco llevan el menú del alumno a quien todavía no entra
+  // (rediseño de marca). Solo cambia el marco. La compuerta de acceso no se toca
+  const accessEntry = ENTRY_PATHS.includes(pathname);
   const bare =
     pathname === screenPath('onboarding') ||
-    ((pathname === screenPath('home') || legal) && session.status === 'signed-out');
+    ((pathname === screenPath('home') || legal || accessEntry) && session.status === 'signed-out');
   // La portada de venta ocupa todo el ancho y pone sus propios márgenes (D-149)
   const landing = pathname === screenPath('home') && session.status === 'signed-out';
   // Mientras el banco es de demostración, un aviso global en lugar de etiquetas por pantalla (4.1). Con

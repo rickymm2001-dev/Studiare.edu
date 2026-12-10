@@ -20,7 +20,25 @@ export const contentLaneText = {
   },
   store: {
     title: 'Tienda',
-    description: 'Elige una materia, un bloque o una clase suelta. Pagas una vez y tu acceso se activa solo.',
+    description:
+      'Compra solo lo que te falta. Una clase suelta, un bloque o la materia completa, con un solo pago y acceso que se activa solo.',
+    /** Tres datos de la compra bajo el título de la tienda (rediseño de marca). Solo lo que ya existe */
+    factsLabel: 'Cómo funciona tu compra',
+    facts: [
+      'Pago único, sin mensualidades',
+      'Tarjeta, OXXO o SPEI',
+      'Acceso por 12 meses que se activa solo',
+    ],
+    wholeSubjectLabel: 'Materia completa',
+    wholeBlockLabel: 'Bloque completo',
+    /** Lo que trae cualquier compra, junto al panel de compra de la materia y del bloque */
+    includesTitle: 'Con tu compra',
+    includes: [
+      'Clases en video que ves en tu teléfono o tu computadora',
+      'Un cuestionario por clase, con la explicación de cada respuesta',
+      'Acceso por 12 meses desde el día de tu compra',
+      'Pago único, sin renovación automática',
+    ],
     regionLabel: 'Materias disponibles',
     loading: 'Cargando las materias',
     errorTitle: 'No pudimos cargar la tienda',
@@ -51,6 +69,8 @@ export const contentLaneText = {
     blocksEmpty: 'Esta materia todavía no tiene bloques publicados.',
     blockLessonsEmpty: 'Este bloque todavía no tiene clases publicadas.',
     seeBlock: 'Ver el bloque',
+    sampleAvailable: 'Con clase de muestra',
+    blockNumber: (n: number) => `Bloque ${n}`,
     ownedBlock: 'Incluido en tu acceso',
     wholeSubject: (title: string) => `Materia completa, ${title}`,
   },
@@ -147,7 +167,8 @@ export const contentLaneText = {
     apuntes: {
       id: 'apuntes-cerrado-pregrado',
       title: 'Apuntes se abre con un curso activo',
-      intro: 'Con una clase, un bloque o una materia activa, tomas apuntes en esquema y los conviertes en tarjetas.',
+      intro:
+        'Con una clase, un bloque o una materia activa, tomas apuntes en esquema y los conviertes en tarjetas.',
       points: [
         'Apuntes en esquema, con tus clases a un lado',
         'Tarjetas que salen de tus apuntes',
@@ -157,7 +178,8 @@ export const contentLaneText = {
     repasar: {
       id: 'repasar-cerrado-pregrado',
       title: 'Repasar se abre con un curso activo',
-      intro: 'Con una clase, un bloque o una materia activa, repasas con tarjetas el día que te toca.',
+      intro:
+        'Con una clase, un bloque o una materia activa, repasas con tarjetas el día que te toca.',
       points: [
         'Repaso espaciado que te dice qué repasar hoy',
         'Tus mazos y tus tarjetas en un solo lugar',
@@ -241,10 +263,12 @@ export const contentLaneText = {
     errorBody: 'Revisa tu conexión e intenta de nuevo.',
     retry: 'Volver a cargar',
     noAccessTitle: 'Este cuestionario no está incluido en tu acceso',
-    noAccessBody: 'Para contestarlo necesitas la clase, el bloque o la materia a los que pertenece.',
+    noAccessBody:
+      'Para contestarlo necesitas la clase, el bloque o la materia a los que pertenece.',
     goToStore: 'Ir a la tienda',
     deviceTitle: 'Tu cuenta está activa en otro dispositivo',
-    deviceBody: 'Para contestar aquí, cambia la cuenta a este dispositivo desde Configuración, Dispositivos.',
+    deviceBody:
+      'Para contestar aquí, cambia la cuenta a este dispositivo desde Configuración, Dispositivos.',
     devicesLink: 'Ir a Dispositivos',
     unauthorizedTitle: 'Entra para contestar el cuestionario',
     unauthorizedBody: 'Tu sesión terminó. Entra de nuevo.',
@@ -262,7 +286,9 @@ export const contentLaneText = {
     openNotice: 'Esta pregunta no cuenta para tu calificación.',
     answered: (done: number, total: number) => `Contestaste ${done} de ${total}`,
     unansweredNote: (count: number) =>
-      count === 1 ? 'Te falta 1 pregunta por contestar.' : `Te faltan ${count} preguntas por contestar.`,
+      count === 1
+        ? 'Te falta 1 pregunta por contestar.'
+        : `Te faltan ${count} preguntas por contestar.`,
     submit: 'Enviar respuestas',
     submitting: 'Enviando',
     timeLeft: 'Tiempo restante',
@@ -273,18 +299,24 @@ export const contentLaneText = {
     submitErrorAlready:
       'Ya enviaste este intento. Si lo enviaste desde otra pestaña, ahí quedó tu resultado. También puedes empezar de nuevo.',
     submitErrorInvalid: 'Alguna respuesta no es válida. Revísalas e intenta de nuevo.',
-    submitErrorDevice: 'Tu cuenta está activa en otro dispositivo. Cámbiala a este desde Configuración, Dispositivos.',
+    submitErrorDevice:
+      'Tu cuenta está activa en otro dispositivo. Cámbiala a este desde Configuración, Dispositivos.',
     submitErrorNoAccess: 'Ya no tienes acceso a este cuestionario.',
     submitErrorUnauthorized: 'Tu sesión terminó. Entra de nuevo para enviar.',
     restart: 'Empezar de nuevo',
     resultTitle: 'Resultado',
     score: (percent: string) => `${percent} %`,
     scoreSummary: (correct: number, graded: number) =>
-      graded === 1 ? `${correct} de 1 pregunta correcta` : `${correct} de ${graded} preguntas correctas`,
+      graded === 1
+        ? `${correct} de 1 pregunta correcta`
+        : `${correct} de ${graded} preguntas correctas`,
     noScore: 'Este cuestionario no tiene preguntas que se califiquen.',
     openCount: (count: number) =>
-      count === 1 ? '1 pregunta abierta, no cuenta para tu calificación' : `${count} preguntas abiertas, no cuentan para tu calificación`,
-    lateNotice: 'Enviaste fuera de tiempo, así que esta vez no suma calificación. Puedes volver a intentarlo.',
+      count === 1
+        ? '1 pregunta abierta, no cuenta para tu calificación'
+        : `${count} preguntas abiertas, no cuentan para tu calificación`,
+    lateNotice:
+      'Enviaste fuera de tiempo, así que esta vez no suma calificación. Puedes volver a intentarlo.',
     retryQuiz: 'Intentar de nuevo',
     reviewTitle: 'Revisa tus respuestas',
     statusCorrect: 'Correcta',
