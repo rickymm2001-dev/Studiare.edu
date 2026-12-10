@@ -216,6 +216,7 @@ do $$
 declare
   o7 uuid;
   o8 uuid;
+  o0 uuid;
   e jsonb;
 begin
   o7 := pg_temp.pay('u1', 'P1', 'pi_b2_r1a', 7);
@@ -228,8 +229,9 @@ begin
   perform pg_temp.expect(not (e ->> 'eligible')::boolean and e ->> 'reason' = 'outside_window'
     and (e ->> 'days_since_paid')::integer = 8,
     'R1. El día 8 ya no debía poder pedirla');
-  perform pg_temp.expect((pg_temp.elig(pg_temp.pay('u3', 'P1', 'pi_b2_r1c', 0)) ->> 'eligible')::boolean,
-    'R1. El día del pago debía poder');
+  o0 := pg_temp.pay('u3', 'P1', 'pi_b2_r1c', 0);
+  e := pg_temp.elig(o0);
+  perform pg_temp.expect((e ->> 'eligible')::boolean, 'R1. El día del pago debía poder ' || e::text);
   -- Se juzga a la fecha que se pide
   perform pg_temp.expect(
     public.course_refund_eligibility(o7, now() + interval '1 day') ->> 'reason' = 'outside_window',
