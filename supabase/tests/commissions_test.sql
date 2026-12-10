@@ -330,6 +330,29 @@ select public.record_course_dispute(:'o12', 'dp_e2_1', 'opened', 'pi_e2_b12',
   jsonb_build_object('status', 'needs_response', 'reason', 'fraudulent')) ->> 'status' as dsp \gset
 select pg_temp.expect(:'dsp' = 'opened' and (select status = 'disputed' from public.orders where id = :'o12'),
   'C2. La orden debía quedar en disputa');
+-- Mis comisiones con una orden en disputa. El renglón no la delata (sigue disponible, sin razón ni hora) y solo el
+-- resumen la cuenta como por llegar, igual que commission_balance_rows
+begin;
+select pg_temp.as_user('p');
+select public.my_commissions(500, 0)::text as mc_disp \gset
+commit;
+select pg_temp.expect(
+  (select count(*) filter (where e ->> 'status' = 'available')
+     = (select count(*) from public.commission_ledger l where l.promoter_id = pg_temp.id('p') and l.kind = 'accrual'
+          and l.available_at <= now() and not exists (select 1 from public.commission_ledger r where r.reverses_id = l.id))
+   from jsonb_array_elements(:'mc_disp'::jsonb -> 'rows') e)
+  and not exists (
+    select 1 from jsonb_array_elements(:'mc_disp'::jsonb -> 'rows') e, jsonb_object_keys(e) k
+    where k not in ('kind', 'amount_mxn', 'level', 'pct', 'status', 'created_on', 'available_on'))
+  and not exists (
+    select 1 from jsonb_array_elements(:'mc_disp'::jsonb -> 'rows') e
+    where e ->> 'created_on' !~ '^\d{4}-\d{2}-\d{2}$'
+       or (e ->> 'available_on' is not null and e ->> 'available_on' !~ '^\d{4}-\d{2}-\d{2}$'))
+  and (select b.pending_mxn = (:'mc_disp'::jsonb -> 'summary' ->> 'pending_mxn')::numeric
+         and b.available_mxn + b.reversed_mxn = (:'mc_disp'::jsonb -> 'summary' ->> 'available_mxn')::numeric
+         and b.balance_mxn = (:'mc_disp'::jsonb -> 'summary' ->> 'balance_mxn')::numeric
+       from public.commission_balance_rows(now()) b where b.promoter_id = pg_temp.id('p')),
+  'C2. Mis comisiones no debía delatar la disputa en el renglón, ni traer hora, y su resumen debía coincidir con el del admin');
 -- El porcentaje queda congelado aunque después cambie la tasa del promotor
 begin;
 select pg_temp.as_user('adm');

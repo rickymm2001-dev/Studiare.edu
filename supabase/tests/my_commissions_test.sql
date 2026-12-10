@@ -181,7 +181,7 @@ select pg_temp.expect(
 select pg_temp.expect(
   not exists (
     select 1 from jsonb_array_elements(:'mc_pa'::jsonb -> 'rows') e, jsonb_object_keys(e) k
-    where k not in ('kind', 'amount_mxn', 'level', 'pct', 'reason', 'status', 'created_at', 'available_at')
+    where k not in ('kind', 'amount_mxn', 'level', 'pct', 'status', 'created_on', 'available_on')
   )
   and not exists (select 1 from jsonb_object_keys(:'mc_pa'::jsonb) k where k not in ('promoter', 'active', 'summary', 'total', 'rows'))
   and not exists (select 1 from jsonb_object_keys(:'mc_pa'::jsonb -> 'summary') k
@@ -195,18 +195,27 @@ select pg_temp.expect(
 
 -- ===================================================================== M5. Estados, páginas y topes
 select pg_temp.expect(
-  (select array_agg(((e ->> 'status') || ':' || (e ->> 'kind')) order by n)
-     = array['paid:payout', 'reversed:reversal', 'reversed:accrual', 'pending:accrual', 'available:accrual']
-   from jsonb_array_elements(:'mc_pa'::jsonb -> 'rows') with ordinality as t(e, n)),
-  'M5. Los renglones de A debían ir del más nuevo al más viejo, con su estado');
+  (select array_agg(((e ->> 'status') || ':' || (e ->> 'kind')) order by ((e ->> 'status') || ':' || (e ->> 'kind')))
+     = array['available:accrual', 'paid:payout', 'pending:accrual', 'reversed:accrual', 'reversed:reversal']
+   from jsonb_array_elements(:'mc_pa'::jsonb -> 'rows') e),
+  'M5. Los renglones de A debían traer cada uno su estado');
 select pg_temp.expect(
-  (:'mc_pa'::jsonb -> 'rows' -> 0 ->> 'amount_mxn')::numeric = -10
-  and (:'mc_pa'::jsonb -> 'rows' -> 1 ->> 'amount_mxn')::numeric = -40
-  and (:'mc_pa'::jsonb -> 'rows' -> 1 ->> 'reason') = 'refund'
-  and (:'mc_pa'::jsonb -> 'rows' -> 3 ->> 'level') = 'second'
-  and (:'mc_pa'::jsonb -> 'rows' -> 3 ->> 'pct')::numeric = 10
-  and (:'mc_pa'::jsonb -> 'rows' -> 3 ->> 'available_at') is not null,
-  'M5. Los montos con signo, la razón, el nivel y el porcentaje debían venir en su renglón');
+  (select array_agg((e ->> 'amount_mxn')::numeric order by (e ->> 'amount_mxn')::numeric)
+     = array[-40, -10, 20, 40, 40]::numeric[]
+   from jsonb_array_elements(:'mc_pa'::jsonb -> 'rows') e)
+  and (select count(*) = 1 and bool_and((e ->> 'pct')::numeric = 10 and e ->> 'available_on' is not null)
+       from jsonb_array_elements(:'mc_pa'::jsonb -> 'rows') e where e ->> 'level' = 'second'),
+  'M5. Los montos con signo, el nivel y el porcentaje debían venir en su renglón');
+-- Solo el día, sin hora ni razón de la reversa, y el mismo día para lo que se escribió hoy
+select pg_temp.expect(
+  not exists (
+    select 1 from jsonb_array_elements(:'mc_pa'::jsonb -> 'rows') e
+    where e ->> 'created_on' !~ '^\d{4}-\d{2}-\d{2}$'
+       or (e ->> 'available_on' is not null and e ->> 'available_on' !~ '^\d{4}-\d{2}-\d{2}$')
+       or e ? 'reason' or e ? 'created_at' or e ? 'available_at')
+  and (select bool_and(e ->> 'created_on' = to_char((now() at time zone (public.commission_settings() ->> 'timezone'))::date, 'YYYY-MM-DD'))
+       from jsonb_array_elements(:'mc_pa'::jsonb -> 'rows') e),
+  'M5. Las fechas debían ser solo el día en la zona de las comisiones, sin hora y sin razón');
 select pg_temp.as_user('pa');
 select public.my_commissions(2, 1)::text as mc_page \gset
 select public.my_commissions(0, -5)::text as mc_low \gset

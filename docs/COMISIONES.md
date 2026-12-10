@@ -48,7 +48,7 @@ La migración da su comisión a las órdenes pagadas que no tienen comisión ni 
 
 ## Lo que ve el promotor
 
-`my_commissions(p_limit, p_offset)` (migración 20261226000001_my_commissions) devuelve solo lo de quien la llama. Si la cuenta nunca fue promotor ni tiene renglones, contesta `promoter` en falso y la pantalla Invitar no muestra la tarjeta Mis comisiones. Si lo es, trae el resumen (disponible, por llegar, pagado y saldo, con las mismas cuentas del panel del admin), y sus renglones con monto, nivel, porcentaje, razón, estado y fechas. No manda el id de la orden, el cobro de Stripe, ningún dato de la cuenta que compró ni la referencia de la transferencia. Un promotor dado de baja sigue viendo lo que ganó.
+`my_commissions(p_limit, p_offset)` (migración 20261226000001_my_commissions) devuelve solo lo de quien la llama. Si la cuenta nunca fue promotor ni tiene renglones, contesta `promoter` en falso y la pantalla Invitar no muestra la tarjeta Mis comisiones. Si lo es, trae el resumen (disponible, por llegar, pagado y saldo, con las mismas cuentas del panel del admin), y sus renglones con monto, nivel, porcentaje, estado y solo el día (created_on y available_on, en la zona de las comisiones, sin hora), del día más nuevo al más viejo y sin orden fijo dentro de un mismo día. Pide hasta 500 renglones. Toda reversa se ve igual, sin distinguir devolución de contracargo, y una disputa abierta no cambia el estado de un renglón, solo cuenta en el resumen como por llegar. No manda el id de la orden, el cobro de Stripe, ningún dato de la cuenta que compró ni la referencia de la transferencia. Un promotor dado de baja sigue viendo lo que ganó.
 
 ## Reintentar una comisión
 

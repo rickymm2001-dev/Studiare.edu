@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   fetchMyCommissions,
+  MY_COMMISSIONS_PAGE,
   type MyCommissionRow,
   type MyCommissions,
 } from '@/data/attribution/myCommissions';
@@ -18,11 +19,12 @@ const text = referralsLaneText.commissions;
 
 type Promoter = Extract<MyCommissions, { promoter: true }>;
 
-export type LoadMyCommissions = (page: number) => Promise<MyCommissions | null>;
+/** Pide los primeros count renglones. Siempre desde el primero, para que un movimiento nuevo no repita ni salte renglones */
+export type LoadMyCommissions = (count: number) => Promise<MyCommissions | null>;
 
-const defaultLoad: LoadMyCommissions = async (page) => {
+const defaultLoad: LoadMyCommissions = async (count) => {
   const cloud = getCloud();
-  return cloud ? fetchMyCommissions(cloud, page) : null;
+  return cloud ? fetchMyCommissions(cloud, count) : null;
 };
 
 const STATUS_VARIANT = {
@@ -32,12 +34,17 @@ const STATUS_VARIANT = {
   paid: 'success',
 } as const;
 
-const dayOf = (iso: string): string =>
-  new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
+// La base manda solo el día (AAAA-MM-DD). Se arma con el mediodía de ese día para que la zona del aparato no lo mueva
+const dayOf = (day: string): string =>
+  new Date(`${day}T12:00:00`).toLocaleDateString('es-MX', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
 
 function conceptOf(row: MyCommissionRow): string {
   if (row.kind === 'payout') return text.concept.payout;
-  if (row.kind === 'reversal') return text.concept[row.reason ?? 'reversal'];
+  if (row.kind === 'reversal') return text.concept.reversal;
   const pct = row.pct === null ? null : `${row.pct.toLocaleString('es-MX')} %`;
   if (row.level === null || pct === null) return text.concept.accrual;
   return text.concept[row.level](pct);
@@ -45,13 +52,12 @@ function conceptOf(row: MyCommissionRow): string {
 
 export function MyCommissionsCard({ load = defaultLoad }: { load?: LoadMyCommissions }) {
   const [data, setData] = useState<Promoter | null>(null);
-  const [page, setPage] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
 
   useEffect(() => {
     let stopped = false;
-    void load(0).then((result) => {
+    void load(MY_COMMISSIONS_PAGE).then((result) => {
       if (!stopped && result?.promoter) setData(result);
     });
     return () => {
@@ -62,17 +68,15 @@ export function MyCommissionsCard({ load = defaultLoad }: { load?: LoadMyCommiss
   const more = useCallback(async () => {
     setLoadingMore(true);
     setMoreFailed(false);
-    const result = await load(page + 1);
+    // Se vuelve a pedir todo desde el primero con una página más, así no se repite ni se salta un renglón
+    const result = await load((data?.rows.length ?? 0) + MY_COMMISSIONS_PAGE);
     setLoadingMore(false);
     if (!result?.promoter) {
       setMoreFailed(true);
       return;
     }
-    setPage(page + 1);
-    setData((current) =>
-      current ? { ...result, rows: [...current.rows, ...result.rows] } : result,
-    );
-  }, [load, page]);
+    setData(result);
+  }, [load, data]);
 
   if (!data) return null;
   return (
@@ -126,16 +130,13 @@ export function MyCommissionsCard({ load = defaultLoad }: { load?: LoadMyCommiss
             </thead>
             <tbody>
               {data.rows.map((row, index) => (
-                <tr
-                  key={`${row.createdAt}-${String(index)}`}
-                  className="border-t border-line align-top"
-                >
-                  <td className="py-2 pr-3">{dayOf(row.createdAt)}</td>
+                <tr key={String(index)} className="border-t border-line align-top">
+                  <td className="py-2 pr-3">{dayOf(row.createdOn)}</td>
                   <td className="py-2 pr-3">
                     {conceptOf(row)}
-                    {row.kind === 'accrual' && row.status === 'pending' && row.availableAt ? (
+                    {row.kind === 'accrual' && row.status === 'pending' && row.availableOn ? (
                       <span className="block text-xs text-fg-muted">
-                        {text.availableOn(dayOf(row.availableAt))}
+                        {text.availableOn(dayOf(row.availableOn))}
                       </span>
                     ) : null}
                   </td>

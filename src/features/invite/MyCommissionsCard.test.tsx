@@ -6,7 +6,11 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
-import type { MyCommissionRow, MyCommissions } from '@/data/attribution/myCommissions';
+import {
+  MY_COMMISSIONS_PAGE,
+  type MyCommissionRow,
+  type MyCommissions,
+} from '@/data/attribution/myCommissions';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { InviteScreen } from './InviteScreen';
 import { MyCommissionsCard } from './MyCommissionsCard';
@@ -18,7 +22,7 @@ vi.mock('@/data/cloud/client', () => ({
 }));
 
 const text = referralsLaneText.commissions;
-const AT = '2027-03-02T12:00:00.000Z';
+const AT = '2027-03-02';
 
 afterEach(() => {
   cleanup();
@@ -30,10 +34,9 @@ const row = (patch: Partial<MyCommissionRow> = {}): MyCommissionRow => ({
   amountMxn: 40,
   level: 'direct',
   pct: 20,
-  reason: null,
   status: 'available',
-  createdAt: AT,
-  availableAt: AT,
+  createdOn: AT,
+  availableOn: AT,
   ...patch,
 });
 
@@ -54,14 +57,13 @@ const promoter = (
       level: null,
       pct: null,
       status: 'paid',
-      availableAt: null,
+      availableOn: null,
     }),
     row({
       kind: 'reversal',
       amountMxn: -40,
-      reason: 'chargeback',
       status: 'reversed',
-      availableAt: null,
+      availableOn: null,
     }),
     row({ level: 'second', pct: 10, amountMxn: 20, status: 'pending' }),
   ],
@@ -73,7 +75,7 @@ describe('MyCommissionsCard', () => {
     const load = vi.fn(() => Promise.resolve({ promoter: false } as MyCommissions));
     const { container } = render(<MyCommissionsCard load={load} />);
     await waitFor(() => {
-      expect(load).toHaveBeenCalledWith(0);
+      expect(load).toHaveBeenCalledWith(MY_COMMISSIONS_PAGE);
     });
     expect(container).toBeEmptyDOMElement();
   });
@@ -91,7 +93,7 @@ describe('MyCommissionsCard', () => {
     render(<MyCommissionsCard load={() => Promise.resolve(promoter())} />);
     expect(await screen.findByRole('heading', { name: text.title })).toBeInTheDocument();
     expect(screen.getByText(text.concept.second('10 %'))).toBeInTheDocument();
-    expect(screen.getByText(text.concept.chargeback)).toBeInTheDocument();
+    expect(screen.getByText(text.concept.reversal)).toBeInTheDocument();
     expect(screen.getByText(text.concept.payout)).toBeInTheDocument();
     expect(screen.getByText(text.status.pending, { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByText(text.status.reversed)).toBeInTheDocument();
@@ -107,22 +109,21 @@ describe('MyCommissionsCard', () => {
     expect(await screen.findByText(text.inactive)).toBeInTheDocument();
   });
 
-  it('ver más suma la siguiente página y se quita al llegar al total', async () => {
-    const load = vi.fn((page: number) =>
+  it('ver más pide otra vez desde el primero con una página más, sin repetir renglones, y se quita al llegar al total', async () => {
+    const first = [row({ amountMxn: 11 }), row({ amountMxn: 12 }), row({ amountMxn: 13 })];
+    // Entró un movimiento nuevo entre las dos lecturas. Como se pide todo desde el inicio, no se repite ninguno
+    const load = vi.fn((count: number) =>
       Promise.resolve(
-        page === 0
-          ? promoter({
-              total: 4,
-              rows: [row({ amountMxn: 11 }), row({ amountMxn: 12 }), row({ amountMxn: 13 })],
-            })
-          : promoter({ total: 4, rows: [row({ amountMxn: 14 })] }),
+        count === MY_COMMISSIONS_PAGE
+          ? promoter({ total: 4, rows: first })
+          : promoter({ total: 4, rows: [row({ amountMxn: 14 }), ...first] }),
       ),
     );
     const user = userEvent.setup();
     render(<MyCommissionsCard load={load} />);
     await user.click(await screen.findByRole('button', { name: text.more }));
     await waitFor(() => {
-      expect(load).toHaveBeenCalledWith(1);
+      expect(load).toHaveBeenCalledWith(3 + MY_COMMISSIONS_PAGE);
     });
     expect(await screen.findByText(/\$14\.00/)).toBeInTheDocument();
     expect(screen.getAllByRole('row')).toHaveLength(5);
@@ -130,8 +131,8 @@ describe('MyCommissionsCard', () => {
   });
 
   it('una falla al pedir más lo dice y deja reintentar', async () => {
-    const load = vi.fn((page: number) =>
-      Promise.resolve(page === 0 ? promoter({ total: 9 }) : null),
+    const load = vi.fn((count: number) =>
+      Promise.resolve(count === MY_COMMISSIONS_PAGE ? promoter({ total: 9 }) : null),
     );
     const user = userEvent.setup();
     render(<MyCommissionsCard load={load} />);

@@ -26,7 +26,7 @@ Panel para que cada instructor arme y mantenga sus materias sin pasar por el adm
 - La ruta de un archivo la arma el servidor como clase, uuid y extensión. El tipo se decide por los primeros bytes y no por el nombre. El instructor nunca la escribe.
 - Ningún precio, producto ni dueño de materia se toca desde aquí. Eso sigue siendo del admin.
 - Los intentos de cuestionario solo se agregan. Con intentos de alumnos no se cambia el tipo de una pregunta ni se borra el cuestionario.
-- Esconder un cuestionario publicado que es lo único que sostiene una clase publicada se rechaza con el hint last_content (migración 20261226000001_my_commissions, que redefine instr_set_quiz_status). Es la misma regla que remove_lesson_file aplica al último archivo. Para sacar la clase de la vitrina se esconde la clase.
+- Esconder un cuestionario publicado que es lo único que sostiene una clase que ya salió de borrador (publicada o escondida) se rechaza con el hint last_content (migración 20261226000001_my_commissions, que redefine instr_set_quiz_status). Es la misma regla que remove_lesson_file aplica al último archivo. Para sacar la clase de la vitrina se esconde la clase.
 - Una etiqueta de sesgo propuesta por la IA lleva su leyenda hasta que el instructor la marca como revisada.
 
 ## Decisiones donde el plan no decía
