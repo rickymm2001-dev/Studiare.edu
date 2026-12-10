@@ -1,5 +1,5 @@
-// Marco de crear cuenta y entrar (rediseño de marca). A la izquierda, en escritorio, un panel marino con la serif de
-// la app y tres datos de lo que ya existe. A la derecha, el formulario de siempre. En el teléfono el formulario va
+// Marco de crear cuenta y entrar (rediseño de marca). A la izquierda, en escritorio, un panel marino con la fuente
+// de títulos de la app y tres datos de lo que ya existe. A la derecha, el formulario de siempre. En el teléfono el formulario va
 // primero y el panel queda abajo, así quien llega a entrar no tiene que bajar. Solo es presentación
 import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';

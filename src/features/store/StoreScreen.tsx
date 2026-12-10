@@ -1,7 +1,7 @@
 // Tienda (C2). Lista las materias publicadas con lo que traen y su precio, o la insignia Ya es tuya si el
 // alumno ya las tiene. Sirve con y sin sesión. Los precios salen de la oferta de cada materia, nunca del código.
-// Rediseño de marca. Tres datos de la compra bajo el título y tarjetas con la inicial de la materia en la serif de
-// la app, sus conteos y el precio grande al pie
+// Rediseño de marca. Tres datos de la compra bajo el título y tarjetas con la inicial de la materia en la fuente de
+// títulos de la app (Plus Jakarta Sans por omisión), sus conteos y el precio grande al pie
 import { Layers } from 'lucide-react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -35,7 +35,7 @@ export function SubjectMonogram({ title }: { title: string }) {
   return (
     <span
       aria-hidden
-      className="grid size-12 shrink-0 place-items-center rounded-md bg-primary-soft font-display text-2xl font-semibold text-primary-ink"
+      className="grid size-12 shrink-0 place-items-center rounded-md bg-primary-soft font-display text-2xl font-extrabold text-primary-ink"
     >
       {title.trim().charAt(0).toUpperCase()}
     </span>
@@ -86,7 +86,7 @@ export function StoreScreen({
                       <CardHeader className="mb-0 min-w-0">
                         <CardTitle
                           id={titleId}
-                          className="font-display text-2xl font-semibold tracking-tight"
+                          className="font-display text-2xl font-extrabold tracking-tight"
                         >
                           <Link
                             to={subjectPath(subject.slug)}
