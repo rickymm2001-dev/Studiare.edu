@@ -122,7 +122,7 @@ $$;
 -- ===================================================================== Materias
 create or replace function public.instr_list_subjects()
 returns table (
-  id uuid, slug text, title text, description text, status text, position integer,
+  id uuid, slug text, title text, description text, status text, "position" integer,
   block_count bigint, lesson_count bigint
 )
 language plpgsql stable security definer set search_path = public, pg_temp as $$
@@ -507,7 +507,7 @@ $$;
 
 -- ===================================================================== Cuestionarios
 create or replace function public.instr_list_quizzes(p_scope text, p_id uuid)
-returns table (id uuid, title text, status text, time_limit_seconds integer, question_count integer, position integer)
+returns table (id uuid, title text, status text, time_limit_seconds integer, question_count integer, "position" integer)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 #variable_conflict use_column
 begin
