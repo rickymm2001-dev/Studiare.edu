@@ -944,7 +944,7 @@ rollback;
 select pg_temp.pay('bf', now()) as obf \gset
 create trigger e2_fail_reversal before insert on public.commission_ledger
   for each row when (new.kind = 'reversal') execute function public.e2_fail();
-select pg_temp.state(format($q$select public.reverse_course_order(%L, 'refund', 'evt_e2_bf', '{"id":"evt_e2_bf"}'::jsonb, 'pi_e2_bf')$q$,
+select pg_temp.state(format($q$select public.reverse_course_order(%L, 'refund', 'evt_e2_bf_rev', '{"id":"evt_e2_bf_rev"}'::jsonb, 'pi_e2_bf')$q$,
   :'obf')) as fst \gset
 drop trigger e2_fail_reversal on public.commission_ledger;
 select pg_temp.expect(:'fst' = 'XX999'
@@ -952,8 +952,13 @@ select pg_temp.expect(:'fst' = 'XX999'
   and (select count(*) = 0 from public.course_order_reversals where order_id = :'obf')
   and (select count(*) = 1 from public.access_grants where order_id = :'obf' and revoked_at is null)
   and (select count(*) = 0 from public.commission_ledger where order_id = :'obf' and kind = 'reversal'),
-  'C11. Si la reversa de la comisión falla, el error debía subir y deshacer la devolución');
-select public.reverse_course_order(:'obf', 'refund', 'evt_e2_bf', '{"id":"evt_e2_bf"}'::jsonb, 'pi_e2_bf') ->> 'status' as again_bf \gset
+  format('C11. Si la reversa de la comisión falla, el error debía subir y deshacer la devolución. estado=%s status=%s reversals=%s grants=%s ledger=%s accrual=%s',
+    :'fst', (select status from public.orders where id = :'obf'),
+    (select count(*) from public.course_order_reversals where order_id = :'obf'),
+    (select count(*) from public.access_grants where order_id = :'obf' and revoked_at is null),
+    (select count(*) from public.commission_ledger where order_id = :'obf' and kind = 'reversal'),
+    (select count(*) from public.commission_ledger where order_id = :'obf' and kind = 'accrual')));
+select public.reverse_course_order(:'obf', 'refund', 'evt_e2_bf_rev', '{"id":"evt_e2_bf_rev"}'::jsonb, 'pi_e2_bf') ->> 'status' as again_bf \gset
 select pg_temp.expect(:'again_bf' = 'refunded'
   and (select count(*) = 1 from public.commission_ledger where order_id = :'obf' and kind = 'reversal')
   and pg_temp.sum_of(:'obf', 'accrual') + pg_temp.sum_of(:'obf', 'reversal') = 0,
@@ -969,7 +974,7 @@ delete from auth.users where id = pg_temp.id('bd');
 select pg_temp.expect(
   (select count(*) = 0 from public.orders where id = :'obd')
   and (select count(*) = 1 from public.commission_ledger where order_id = :'obd' and kind = 'accrual')
-  and pg_temp.state(format($q$select public.reverse_course_order(%L, 'chargeback', 'evt_e2_bd', '{"id":"evt_e2_bd"}'::jsonb, 'pi_e2_bd')$q$,
+  and pg_temp.state(format($q$select public.reverse_course_order(%L, 'chargeback', 'evt_e2_bd_cb', '{"id":"evt_e2_bd_cb"}'::jsonb, 'pi_e2_bd')$q$,
     :'obd')) = '22023',
   'C11. Borrada la cuenta, la orden no existe y su comisión sigue en el libro');
 begin;
