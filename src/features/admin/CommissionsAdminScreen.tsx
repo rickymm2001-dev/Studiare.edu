@@ -23,7 +23,7 @@ import { downloadTextFile } from './downloadTextFile';
 
 const copy = text.commissions;
 
-const STATUS_VARIANT = { draft: 'warning', closed: 'neutral', paid: 'success' } as const;
+const STATUS_VARIANT = { draft: 'warning', closed: 'neutral', paid: 'success', abandoned: 'warning' } as const;
 
 const nameOf = (line: { alias: string | null }): string => line.alias ?? copy.noAlias;
 
@@ -221,7 +221,7 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
   );
 }
 
-type Pending = { kind: 'close' } | { kind: 'pay'; line: CutLine };
+type Pending = { kind: 'close' } | { kind: 'abandon' } | { kind: 'pay'; line: CutLine };
 
 function CutDetail({
   api,
@@ -272,9 +272,31 @@ function CutDetail({
     finish(copy.paid);
   };
 
+  const abandon = async () => {
+    if (reference.trim().length < 3) {
+      setError(copy.abandonNoteRequired);
+      return;
+    }
+    setBusy(true);
+    const result = await api.abandonCut(cut.id, reference.trim());
+    setBusy(false);
+    if (!result.ok) {
+      setError(failureText(failureOf(result)));
+      return;
+    }
+    finish(copy.abandoned);
+  };
+
   const download = (rows: readonly CutLine[]) => {
     const csv = buildTransferCsv(
-      rows.filter((row) => row.paidAt === null).map((row) => ({ name: nameOf(row), amountMxn: row.payableMxn })),
+      rows
+        .filter((row) => row.paidAt === null)
+        .map((row) => ({
+          name: nameOf(row),
+          promoterId: row.promoterId,
+          email: row.email ?? '',
+          amountMxn: row.payableMxn,
+        })),
       copy.csvHeader,
       copy.csvConcept(cut.month.slice(0, 7)),
     );
@@ -367,6 +389,16 @@ function CutDetail({
             {copy.csvButton}
           </Button>
           <p className="text-sm text-fg-muted">{copy.csvHint}</p>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setError(null);
+              setReference('');
+              setPending({ kind: 'abandon' });
+            }}
+          >
+            {copy.abandonButton}
+          </Button>
         </div>
       ) : null}
 
@@ -383,6 +415,28 @@ function CutDetail({
             setPending(null);
           }}
         />
+      ) : null}
+      {pending?.kind === 'abandon' ? (
+        <ConfirmPanel
+          title={copy.abandonTitle}
+          body={copy.abandonBody}
+          confirmLabel={copy.abandonConfirm}
+          busy={busy}
+          error={error}
+          onConfirm={() => void abandon()}
+          onCancel={() => {
+            setPending(null);
+          }}
+        >
+          <TextField
+            label={copy.abandonNoteLabel}
+            value={reference}
+            maxLength={500}
+            onChange={(event) => {
+              setReference(event.target.value);
+            }}
+          />
+        </ConfirmPanel>
       ) : null}
       {pending?.kind === 'pay' ? (
         <ConfirmPanel

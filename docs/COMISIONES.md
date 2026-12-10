@@ -27,9 +27,16 @@ La huella de la tarjeta y el correo de facturación de Stripe no se comparan. B1
 
 - Devolución dentro del plazo. La comisión todavía no estaba disponible, así que la reversa la anula sin tocar ningún saldo.
 - Contracargo después de pagar un corte. La reversa baja el saldo del promotor. Si queda negativo no se paga y se arrastra solo, porque cada corte suma todo el libro hasta su fecha.
-- Si el cálculo o la reversa fallan por un error inesperado, el cobro o el reembolso siguen y queda un aviso `commission_failed`. Las dos funciones se pueden volver a llamar sin duplicar.
+- Si el alta falla por un error inesperado, el cobro y el acceso siguen y queda un aviso `commission_failed`, sin cuenta y con la orden en el detalle. El admin la repite con `admin_retry_commission(orden)`, que acumula sin duplicar.
+- Si la reversa falla, el error NO se traga. Sube, se deshace la devolución completa y Stripe reintenta el aviso. Una devolución sin su reversa dejaría viva una comisión de dinero que ya se devolvió. Como respaldo, `admin_close_commission_cut` se niega a cerrar si hay una comisión de una orden que B2 ya revirtió y que no tiene su reversa, y dice cuáles órdenes son. `admin_retry_commission` escribe también la reversa que falte.
+- Si la cuenta del comprador se borra, su orden se va con ella. Cada renglón guarda el cobro de Stripe (`payment_intent`, sin llave foránea) y `commission_reverse_by_intent(cobro, razón)`, solo del servidor y repetible, reversa por ese dato. El webhook la llama cuando un reembolso total o un contracargo perdido no halla la orden (`supabase/functions/_shared/courseCheckout.ts`).
+- Una orden con una disputa abierta (`disputed` y sin reversa de B2) queda fuera del corte mientras siga abierta. Al ganarse regresa a pagada y su comisión entra. Si se pierde, la cubre la reversa.
 
 Si E3 también redefine `order_paid_effects` o `on_course_order_reversed`, debe conservar la llamada de E2 (o llamar a las dos funciones de comisión).
+
+## Relleno hacia atrás
+
+La migración da su comisión a las órdenes pagadas que no tienen comisión ni marca. Decisión. Usa el porcentaje y la vigencia del promotor de hoy y `available_at` contado desde la fecha del pago, porque el porcentaje que valía ese día no quedó guardado. Es idempotente. Una orden que falla deja su aviso y no frena a las demás.
 
 ## El libro
 
@@ -43,10 +50,10 @@ Si E3 también redefine `order_paid_effects` o `on_course_order_reversed`, debe 
 
 1. El día 1 el admin arma el borrador del mes que cerró. `admin_commission_cut_draft(mes)` junta lo disponible al primer instante del mes siguiente (zona de `platform_settings`) y guarda un renglón por promotor con lo ganado, las reversas, lo pagado antes, el saldo y lo que se paga. Se puede volver a armar mientras es borrador.
 2. `admin_close_commission_cut` lo cierra. Si el libro cambió después de armar el borrador no deja cerrar, hay que rearmarlo. Desde el cierre nada del corte cambia.
-3. El admin baja el archivo para la transferencia (nombre del promotor, monto y concepto) y paga desde el banco.
+3. El admin baja el archivo para la transferencia (nombre del promotor, su id corto, su correo, el monto y el concepto) y paga desde el banco. Solo lo baja el admin y las celdas que parecen fórmula se neutralizan.
 4. `admin_record_commission_payout` anota cada pago con su referencia, una sola vez por corte y promotor. Con todos los pagos el corte pasa a pagado.
 
-Un saldo negativo no se paga. Un corte nuevo exige que el anterior esté pagado, para que una cantidad nunca se pague en dos cortes. Un contracargo que llega entre el cierre y el pago se descuenta en el corte siguiente, no del pago ya calculado.
+Un saldo negativo no se paga. Un corte nuevo exige que el anterior esté pagado o dado por terminado, para que una cantidad nunca se pague en dos cortes. Si un pago no se puede hacer, `admin_abandon_commission_cut(corte, nota)` da por terminado el corte cerrado, con nota y bitácora. Lo no pagado pasa solo al corte siguiente, porque cada corte suma todo el libro. Los pagos solo se registran en un corte cerrado que sea el último. Un contracargo que llega entre el cierre y el pago se descuenta en el corte siguiente, no del pago ya calculado.
 
 Todas las funciones del admin piden sesión, `is_admin()` (con segundo factor si está activo) y dispositivo activo, y dejan renglón en `admin_course_actions`.
 

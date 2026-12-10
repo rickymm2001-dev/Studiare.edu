@@ -60,6 +60,7 @@ const cut = (patch: Partial<CommissionCut> = {}): CommissionCut => ({
 const line = (patch: Partial<CutLine> = {}): CutLine => ({
   promoterId: P1,
   alias: 'Ana Promotora',
+  email: 'ana@x.mx',
   accruedMxn: 60,
   reversedMxn: 0,
   previousPaidMxn: 0,
@@ -80,6 +81,8 @@ function fakeApi(over: Partial<Record<keyof CommissionsApi, unknown>> = {}) {
     draftCut: vi.fn(() => Promise.resolve(ok({ cutId: CUT, status: 'draft' as const }))),
     closeCut: vi.fn(() => Promise.resolve(ok({ cutId: CUT, status: 'closed' as const }))),
     recordPayout: vi.fn(() => Promise.resolve(ok(7))),
+    abandonCut: vi.fn(() => Promise.resolve(ok({ unpaidMxn: 60 }))),
+    retryCommission: vi.fn(() => Promise.resolve(ok({ rowsAdded: 1 }))),
   };
   const wrapped: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(over)) {
@@ -185,6 +188,25 @@ describe('CommissionsAdminScreen', () => {
     expect(await screen.findByText(copy.paid)).toBeInTheDocument();
   });
 
+  it('da por terminado un corte cerrado, con su nota', async () => {
+    const api = fakeApi({
+      listCuts: () => Promise.resolve(ok([cut({ status: 'closed', closedAt: AT })])),
+    });
+    const user = userEvent.setup();
+    render(<CommissionsAdminScreen api={api} />);
+    await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
+    await user.click(await screen.findByRole('button', { name: copy.abandonButton }));
+    await user.click(screen.getByRole('button', { name: copy.abandonConfirm }));
+    expect(await screen.findByText(copy.abandonNoteRequired)).toBeInTheDocument();
+    expect(api.abandonCut).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText(copy.abandonNoteLabel), 'Sin cuenta bancaria');
+    await user.click(screen.getByRole('button', { name: copy.abandonConfirm }));
+    await waitFor(() => {
+      expect(api.abandonCut).toHaveBeenCalledWith(CUT, 'Sin cuenta bancaria');
+    });
+    expect(await screen.findByText(copy.abandoned)).toBeInTheDocument();
+  });
+
   it('un renglón ya pagado muestra su referencia y no ofrece pagar otra vez', async () => {
     const api = fakeApi({
       listCuts: () => Promise.resolve(ok([cut({ status: 'paid', closedAt: AT })])),
@@ -244,9 +266,9 @@ describe('CommissionsAdminScreen', () => {
       expect(saved).not.toBe('');
     });
     expect(savedName).toBe(copy.csvFile('2027-02'));
-    expect(saved).toContain('Promotor,Monto,Concepto');
-    expect(saved).toContain('Ana Promotora,60.00,Comisiones 2027-02');
-    expect(saved).toContain('"Paga, S.A.",10.50,Comisiones 2027-02');
+    expect(saved).toContain('Promotor,Id,Correo,Monto,Concepto');
+    expect(saved).toContain('Ana Promotora,11111111,ana@x.mx,60.00,Comisiones 2027-02');
+    expect(saved).toContain('"Paga, S.A.",22222222,ana@x.mx,10.50,Comisiones 2027-02');
     expect(saved).not.toContain('=Cuenta');
     expect(saved.toLowerCase()).not.toContain('clabe');
     Reflect.deleteProperty(URL, 'createObjectURL');

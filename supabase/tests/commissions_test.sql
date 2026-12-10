@@ -10,7 +10,13 @@
 --   C7  roles. Alumno, instructor, anónimo, sin sesión y admin sin segundo factor
 --   C8  el corte suma solo lo disponible, el cierre es inmutable, el pago doble se rechaza
 --   C9  contracargo después del corte, saldo negativo que se arrastra, y borrador viejo que no cierra
---   C10 repetir la migración no cambia nada
+--   C10 repetir la migración no cambia nada, y el relleno hacia atrás da su comisión a lo que quedó sin ella
+--   C11 falla del enganche de pago (aviso sin cuenta), falla del enganche de reversa (el error sube y se deshace),
+--       reintento del admin, reversa por cobro cuando la orden ya no existe, borde de la disponibilidad
+--   Dentro de C2, C8 y C9, además. Un promotor dado de baja entre el pago y el corte cobra lo suyo, una orden con
+--   comisión de monto cero no deja renglón, una disputa abierta deja su comisión fuera del corte, un corte atorado
+--   se da por terminado y lo no pagado pasa al siguiente, y el cierre se niega con una comisión de orden revertida
+--   sin su reversa
 -- Una consulta no ve lo que escribe una función volátil en la misma sentencia, así que se escribe y se lee aparte. Las
 -- pruebas anteriores dejan datos, así que cada aserción se filtra a lo de aquí
 \set ON_ERROR_STOP on
@@ -26,6 +32,12 @@ declare
     "b4": "e2000000-0000-0000-0000-000000000014", "b5": "e2000000-0000-0000-0000-000000000015",
     "b6": "e2000000-0000-0000-0000-000000000016", "b8": "e2000000-0000-0000-0000-000000000018",
     "b9": "e2000000-0000-0000-0000-000000000019", "bm": "e2000000-0000-0000-0000-00000000001a",
+    "p3": "e2000000-0000-0000-0000-000000000008", "p4": "e2000000-0000-0000-0000-000000000009",
+    "b10": "e2000000-0000-0000-0000-00000000001b", "b11": "e2000000-0000-0000-0000-00000000001c",
+    "b12": "e2000000-0000-0000-0000-00000000001d", "bx": "e2000000-0000-0000-0000-00000000001e",
+    "bd": "e2000000-0000-0000-0000-00000000001f", "br": "e2000000-0000-0000-0000-000000000020",
+    "bb": "e2000000-0000-0000-0000-000000000021", "bf": "e2000000-0000-0000-0000-000000000022",
+    "bz1": "e2000000-0000-0000-0000-000000000023", "bz2": "e2000000-0000-0000-0000-000000000024",
     "S1": "e2100000-0000-0000-0000-000000000001", "B1": "e2200000-0000-0000-0000-000000000001",
     "L1": "e2300000-0000-0000-0000-000000000001", "P1": "e2400000-0000-0000-0000-000000000001",
     "PR1": "e2500000-0000-0000-0000-000000000001"
@@ -126,7 +138,19 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('b6'), 'e2-b6@x.mx', '{"alias":"E2 B6"}'),
   (pg_temp.id('b8'), 'e2-b8@x.mx', '{"alias":"E2 B8"}'),
   (pg_temp.id('b9'), 'e2-b9@x.mx', '{"alias":"E2 B9"}'),
-  (pg_temp.id('bm'), 'e2-promotor+otra@x.mx', '{"alias":"E2 BM"}');
+  (pg_temp.id('bm'), 'e2-promotor+otra@x.mx', '{"alias":"E2 BM"}'),
+  (pg_temp.id('p3'), 'e2-promotor-cero@x.mx', '{"alias":"E2 Promotor Cero"}'),
+  (pg_temp.id('p4'), 'e2-promotor-cuatro@x.mx', '{"alias":"E2 Promotor Cuatro"}'),
+  (pg_temp.id('b10'), 'e2-b10@x.mx', '{"alias":"E2 B10"}'),
+  (pg_temp.id('b11'), 'e2-b11@x.mx', '{"alias":"E2 B11"}'),
+  (pg_temp.id('b12'), 'e2-b12@x.mx', '{"alias":"E2 B12"}'),
+  (pg_temp.id('bx'), 'e2-bx@x.mx', '{"alias":"E2 BX"}'),
+  (pg_temp.id('bd'), 'e2-bd@x.mx', '{"alias":"E2 BD"}'),
+  (pg_temp.id('br'), 'e2-br@x.mx', '{"alias":"E2 BR"}'),
+  (pg_temp.id('bb'), 'e2-bb@x.mx', '{"alias":"E2 BB"}'),
+  (pg_temp.id('bf'), 'e2-bf@x.mx', '{"alias":"E2 BF"}'),
+  (pg_temp.id('bz1'), 'e2-bz1@x.mx', '{"alias":"E2 BZ1"}'),
+  (pg_temp.id('bz2'), 'e2-bz2@x.mx', '{"alias":"E2 BZ2"}');
 update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
 update public.user_roles set role = 'instructor' where user_id = pg_temp.id('in1');
 
@@ -148,6 +172,8 @@ select pg_temp.as_user('adm');
 select public.admin_set_promoter(pg_temp.id('p'), 20, 10, 'prueba E2');
 select public.admin_set_promoter(pg_temp.id('p2'), 25, 12, 'prueba E2');
 select public.admin_set_promoter(pg_temp.id('q'), 20, 10, 'prueba E2');
+select public.admin_set_promoter(pg_temp.id('p3'), 0, 0, 'prueba E2');
+select public.admin_set_promoter(pg_temp.id('p4'), 20, 10, 'prueba E2');
 commit;
 begin;
 select pg_temp.as_user('adm');
@@ -164,7 +190,17 @@ insert into public.user_attribution (user_id, source, inviter_id, root_promoter_
   (pg_temp.id('b6'), 'link', pg_temp.id('p'), pg_temp.id('p')),
   (pg_temp.id('b8'), 'link', pg_temp.id('p2'), pg_temp.id('p2')),
   (pg_temp.id('b9'), 'link', pg_temp.id('p2'), pg_temp.id('p2')),
-  (pg_temp.id('bm'), 'link', pg_temp.id('p'), pg_temp.id('p'));
+  (pg_temp.id('bm'), 'link', pg_temp.id('p'), pg_temp.id('p')),
+  (pg_temp.id('b10'), 'link', pg_temp.id('p3'), pg_temp.id('p3')),
+  (pg_temp.id('b11'), 'link', pg_temp.id('p4'), pg_temp.id('p4')),
+  (pg_temp.id('b12'), 'link', pg_temp.id('p'), pg_temp.id('p')),
+  (pg_temp.id('bx'), 'link', pg_temp.id('p'), pg_temp.id('p')),
+  (pg_temp.id('bd'), 'link', pg_temp.id('p'), pg_temp.id('p')),
+  (pg_temp.id('br'), 'link', pg_temp.id('p'), pg_temp.id('p')),
+  (pg_temp.id('bb'), 'link', pg_temp.id('p'), pg_temp.id('p')),
+  (pg_temp.id('bf'), 'link', pg_temp.id('p'), pg_temp.id('p')),
+  (pg_temp.id('bz1'), 'link', pg_temp.id('p2'), pg_temp.id('p2')),
+  (pg_temp.id('bz2'), 'link', pg_temp.id('p2'), pg_temp.id('p2'));
 insert into public.user_attribution (user_id, source, reason) values (pg_temp.id('b3'), 'alone', 'no_link');
 
 -- ===================================================================== C1. Permisos
@@ -187,6 +223,13 @@ select pg_temp.expect(
   has_function_privilege('authenticated', 'public.admin_commission_cut_draft(date)', 'execute')
   and has_function_privilege('authenticated', 'public.admin_close_commission_cut(uuid)', 'execute')
   and has_function_privilege('authenticated', 'public.admin_record_commission_payout(uuid, uuid, text)', 'execute')
+  and has_function_privilege('authenticated', 'public.admin_abandon_commission_cut(uuid, text)', 'execute')
+  and has_function_privilege('authenticated', 'public.admin_retry_commission(uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.admin_retry_commission(uuid)', 'execute')
+  and not has_function_privilege('service_role', 'public.admin_retry_commission(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.commission_reverse_by_intent(text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.commission_reverse_by_intent(text, text)', 'execute')
+  and not has_function_privilege('anon', 'public.commission_reverse_by_intent(text, text)', 'execute')
   and has_function_privilege('authenticated', 'public.admin_list_commission_balances()', 'execute')
   and not has_function_privilege('anon', 'public.admin_commission_cut_draft(date)', 'execute')
   and not has_function_privilege('anon', 'public.admin_list_commission_balances()', 'execute')
@@ -214,7 +257,8 @@ begin
         'commission_reverse_for_order', 'order_paid_effects', 'on_course_order_reversed',
         'admin_list_commission_balances', 'admin_list_commission_ledger', 'admin_list_commission_skips',
         'admin_list_commission_cuts', 'admin_commission_cut_lines', 'admin_commission_cut_draft',
-        'admin_close_commission_cut', 'admin_record_commission_payout')
+        'admin_close_commission_cut', 'admin_record_commission_payout', 'commission_reverse_by_intent',
+        'admin_abandon_commission_cut', 'admin_retry_commission')
   loop
     n := n + 1;
     if r.proacl is null or exists (select 1 from aclexplode(r.proacl) a where a.grantee = 0) then
@@ -224,7 +268,7 @@ begin
       raise exception 'FALLA C1. % no es security definer con search_path fijo', r.f;
     end if;
   end loop;
-  if n <> 18 then raise exception 'FALLA C1. Se esperaban 18 funciones y hay %', n; end if;
+  if n <> 21 then raise exception 'FALLA C1. Se esperaban 21 funciones y hay %', n; end if;
 end $$;
 
 -- ===================================================================== C2. 20 y 10 por ciento
@@ -236,6 +280,9 @@ select pg_temp.pay('b6', now()) as o6 \gset
 select pg_temp.pay('b3', pg_temp.c1() - interval '30 days') as o3 \gset
 select pg_temp.pay('b4', pg_temp.c1() - interval '30 days') as o4 \gset
 select pg_temp.pay('bm', pg_temp.c1() - interval '30 days') as om \gset
+select pg_temp.pay('b10', pg_temp.c1() - interval '30 days') as o10 \gset
+select pg_temp.pay('b11', pg_temp.c1() - interval '30 days') as o11 \gset
+select pg_temp.pay('b12', pg_temp.c1() - interval '30 days') as o12 \gset
 
 select pg_temp.expect(
   (select count(*) = 1 and bool_and(promoter_id = pg_temp.id('p') and level = 'direct' and pct = pr.direct_pct
@@ -258,6 +305,30 @@ select pg_temp.expect(
    from public.commission_ledger l join public.orders o on o.id = l.order_id
    where l.order_id in (:'o1', :'o2', :'o5', :'o6') and l.kind = 'accrual'),
   'C2. La comisión debía quedar disponible 8 días después del pago');
+-- Una orden con comisión de monto cero (promotor con tasa 0) no deja renglón ni marca
+select pg_temp.expect(
+  (select count(*) = 0 from public.commission_ledger where order_id = :'o10')
+  and (select count(*) = 0 from public.commission_skips where order_id = :'o10')
+  and (select status = 'paid' from public.orders where id = :'o10'),
+  'C2. Una orden de monto cero no debía dejar renglón ni marca, y el cobro debía seguir pagado');
+-- El pago guarda el cobro de Stripe en el renglón, para reversar si la orden ya no existe
+select pg_temp.expect(
+  (select payment_intent = 'pi_e2_b1' from public.commission_ledger where order_id = :'o1' and kind = 'accrual'),
+  'C2. El renglón debía guardar el cobro de la orden');
+-- Un promotor se da de baja entre el pago y el corte. Lo que ya ganó se conserva y se paga en el corte
+begin;
+select pg_temp.as_user('adm');
+select public.admin_revoke_promoter(pg_temp.id('p4'), 'baja entre el pago y el corte');
+commit;
+select pg_temp.expect(
+  (select count(*) = 1 and bool_and(amount_mxn = 40) from public.commission_ledger
+   where order_id = :'o11' and kind = 'accrual' and promoter_id = pg_temp.id('p4')),
+  'C2. La comisión del promotor dado de baja debía seguir en el libro');
+-- Una disputa abierta de la orden de b12 la deja fuera del corte mientras siga abierta
+select public.record_course_dispute(:'o12', 'dp_e2_1', 'opened', 'pi_e2_b12',
+  jsonb_build_object('status', 'needs_response', 'reason', 'fraudulent')) ->> 'status' as dsp \gset
+select pg_temp.expect(:'dsp' = 'opened' and (select status = 'disputed' from public.orders where id = :'o12'),
+  'C2. La orden debía quedar en disputa');
 -- El porcentaje queda congelado aunque después cambie la tasa del promotor
 begin;
 select pg_temp.as_user('adm');
@@ -398,7 +469,9 @@ create or replace function pg_temp.panel_calls() returns text[] language sql as 
     format($q$select * from public.admin_commission_cut_lines(%L)$q$, gen_random_uuid()),
     format($q$select public.admin_commission_cut_draft(%L)$q$, pg_temp.mon(2)),
     format($q$select public.admin_close_commission_cut(%L)$q$, gen_random_uuid()),
-    format($q$select public.admin_record_commission_payout(%L, %L, 'x')$q$, gen_random_uuid(), pg_temp.id('p'))
+    format($q$select public.admin_record_commission_payout(%L, %L, 'x')$q$, gen_random_uuid(), pg_temp.id('p')),
+    format($q$select public.admin_abandon_commission_cut(%L, 'una nota')$q$, gen_random_uuid()),
+    format($q$select public.admin_retry_commission(%L)$q$, gen_random_uuid())
   ]
 $$;
 do $$
@@ -467,13 +540,18 @@ declare
   b record;
 begin
   select * into b from public.admin_list_commission_balances() where promoter_id = pg_temp.id('p');
-  if not (b.active and b.direct_pct = 20 and b.second_pct = 10 and b.available_mxn = 100 and b.pending_mxn = 0
+  -- Los 40 de la orden en disputa abierta no están disponibles, quedan por llegar
+  if not (b.active and b.direct_pct = 20 and b.second_pct = 10 and b.available_mxn = 100 and b.pending_mxn = 40
           and b.paid_mxn = 0 and b.balance_mxn = 100) then
     raise exception 'FALLA C8. Saldos del promotor %', b;
   end if;
   select * into b from public.admin_list_commission_balances() where promoter_id = pg_temp.id('p2');
   if not (b.available_mxn = 50 and b.balance_mxn = 50) then
     raise exception 'FALLA C8. Saldos del segundo promotor %', b;
+  end if;
+  select * into b from public.admin_list_commission_balances() where promoter_id = pg_temp.id('p4');
+  if b.active or b.available_mxn <> 40 then
+    raise exception 'FALLA C8. El promotor dado de baja conserva lo que ganó %', b;
   end if;
   select * into b from public.admin_list_commission_balances() where promoter_id = pg_temp.id('q');
   if b.active or b.balance_mxn <> 0 then
@@ -518,8 +596,14 @@ begin
   if not (l.accrued_mxn = 50 and l.payable_mxn = 50) then
     raise exception 'FALLA C8. Renglón del segundo promotor en el primer corte %', l;
   end if;
+  -- El promotor dado de baja entre el pago y el corte cobra lo suyo. El de tasa cero no sale
+  select * into l from public.admin_commission_cut_lines(current_setting('e2.cut1')::uuid)
+    where promoter_id = pg_temp.id('p4');
+  if not (l.accrued_mxn = 40 and l.payable_mxn = 40 and l.email = 'e2-promotor-cuatro@x.mx') then
+    raise exception 'FALLA C8. Renglón del promotor dado de baja %', l;
+  end if;
   select count(*) into n from public.admin_commission_cut_lines(current_setting('e2.cut1')::uuid)
-    where promoter_id = pg_temp.id('q');
+    where promoter_id in (pg_temp.id('q'), pg_temp.id('p3'));
   if n <> 0 then raise exception 'FALLA C8. El promotor sin movimiento no debía salir en el corte'; end if;
 end $$;
 commit;
@@ -545,6 +629,36 @@ select pg_temp.expect(
   pg_temp.state(format($q$select public.admin_record_commission_payout(%L, %L, 'SPEI-0')$q$,
     current_setting('e2.cut1')::uuid, pg_temp.id('p'))) = '22023',
   'C8. Un corte en borrador no debía aceptar pagos');
+commit;
+
+-- Una comisión de una orden que B2 ya revirtió y que no tiene su reversa impide cerrar. Se arma con una orden a la que
+-- solo se le anota la reversa de B2, como habría quedado una devolución cuya reversa de comisión falló
+select pg_temp.pay('bx', pg_temp.c1() - interval '30 days') as ox \gset
+insert into public.course_order_reversals (order_id, reason) values (:'ox', 'refund');
+select set_config('e2.ox', :'ox', false);
+begin;
+select pg_temp.as_user('adm');
+select public.admin_commission_cut_draft(pg_temp.mon(2));
+do $$
+begin
+  perform public.admin_close_commission_cut(current_setting('e2.cut1')::uuid);
+  raise exception 'FALLA C8. Se cerró un corte con una comisión revertida sin su reversa';
+exception when sqlstate '22023' then
+  if sqlerrm not like '%sin su reversa%' or sqlerrm not like '%' || current_setting('e2.ox') || '%' then
+    raise exception 'FALLA C8. El rechazo debía decir cuál orden, dijo %', sqlerrm;
+  end if;
+end $$;
+commit;
+-- El reintento del admin escribe la reversa que faltaba, y repetirlo no agrega nada
+begin;
+select pg_temp.as_user('adm');
+select public.admin_retry_commission(:'ox') ->> 'rows_added' as r1 \gset
+select public.admin_retry_commission(:'ox') ->> 'rows_added' as r2 \gset
+select pg_temp.expect(:'r1' = '1' and :'r2' = '0'
+  and (select count(*) = 1 and bool_and(reason = 'refund' and amount_mxn = -40) from public.commission_ledger
+       where order_id = :'ox' and kind = 'reversal'),
+  'C8. El reintento debía escribir la reversa una sola vez');
+select public.admin_commission_cut_draft(pg_temp.mon(2));
 commit;
 
 -- Cerrar. Desde ahí es inmutable
@@ -611,10 +725,40 @@ select pg_temp.expect(
   'C8. El pago doble debía rechazarse');
 select public.admin_record_commission_payout(current_setting('e2.cut1')::uuid, pg_temp.id('p2'), 'SPEI-2');
 commit;
+-- El promotor dado de baja no tiene cuenta para la transferencia. El corte queda cerrado con ese pago pendiente
 select pg_temp.expect(
   (select count(*) = 2 from public.commission_ledger where kind = 'payout' and cut_id = current_setting('e2.cut1')::uuid)
-  and (select status = 'paid' and paid_at is not null from public.commission_cuts where id = current_setting('e2.cut1')::uuid),
-  'C8. Con todos los pagos el corte debía quedar pagado y sin pagos de más');
+  and (select status = 'closed' and paid_at is null from public.commission_cuts where id = current_setting('e2.cut1')::uuid),
+  'C8. Con un pago pendiente el corte debía seguir cerrado');
+-- Se da por terminado, con nota
+begin;
+select pg_temp.as_user('adm');
+select pg_temp.expect(
+  pg_temp.state(format($q$select public.admin_abandon_commission_cut(%L, '  ')$q$, current_setting('e2.cut1'))) = '22023'
+  and pg_temp.state(format($q$select public.admin_abandon_commission_cut(%L, 'sin cuenta')$q$, gen_random_uuid())) = '22023',
+  'C8. Dar por terminado sin nota o un corte que no existe debía dar 22023');
+select (public.admin_abandon_commission_cut(current_setting('e2.cut1')::uuid, 'El promotor no dio cuenta') ->> 'unpaid_mxn')::numeric as un \gset
+select pg_temp.expect(
+  pg_temp.state(format($q$select public.admin_abandon_commission_cut(%L, 'otra vez')$q$, current_setting('e2.cut1'))) = '22023'
+  and pg_temp.state(format($q$select public.admin_record_commission_payout(%L, %L, 'SPEI-TARDE')$q$,
+    current_setting('e2.cut1'), pg_temp.id('p4'))) = '22023',
+  'C8. Un corte dado por terminado no se vuelve a terminar ni acepta pagos');
+commit;
+select pg_temp.expect(:un = 40
+  and (select status = 'abandoned' and abandoned_by = pg_temp.id('adm') and abandoned_at is not null
+         and abandon_note = 'El promotor no dio cuenta' and paid_at is null
+       from public.commission_cuts where id = current_setting('e2.cut1')::uuid)
+  and (select count(*) = 1 from public.admin_course_actions where action = 'commission_cut_abandoned'
+       and target_id = current_setting('e2.cut1') and actor_id = pg_temp.id('adm')
+       and detail ->> 'note' = 'El promotor no dio cuenta')
+  and (select count(*) = 2 from public.commission_ledger where kind = 'payout' and cut_id = current_setting('e2.cut1')::uuid),
+  'C8. Dar por terminado debía dejar el estado, la nota y la bitácora, sin tocar el libro');
+select pg_temp.expect(
+  pg_temp.state(format($q$update public.commission_cuts set status = 'paid', paid_at = now() where id = %L$q$,
+    current_setting('e2.cut1'))) = '42501'
+  and pg_temp.state(format($q$update public.commission_cuts set status = 'closed' where id = %L$q$,
+    current_setting('e2.cut1'))) = '42501',
+  'C8. Un corte dado por terminado debía ser inmutable');
 select pg_temp.expect(
   (select count(*) = 3 from public.admin_course_actions
    where action in ('commission_cut_drafted', 'commission_cut_closed', 'commission_payout_recorded')
@@ -653,9 +797,16 @@ begin
   -- Ahora entran las 40 de la orden que llegó después del primer cierre y las 60 de antes ya están pagadas
   select * into l from public.admin_commission_cut_lines(current_setting('e2.cut2')::uuid)
     where promoter_id = pg_temp.id('p');
-  if not (l.accrued_mxn = 100 and l.reversed_mxn = 0 and l.previous_paid_mxn = -60 and l.balance_mxn = 40
+  -- 60 del corte anterior, las 40 de b12 siguen fuera (disputa abierta), las 40 de la orden de bx se anularon
+  if not (l.accrued_mxn = 140 and l.reversed_mxn = -40 and l.previous_paid_mxn = -60 and l.balance_mxn = 40
           and l.payable_mxn = 40) then
     raise exception 'FALLA C9. Renglón del promotor en el segundo corte %', l;
+  end if;
+  -- Lo que quedó sin pagar en el corte terminado pasa solo a este
+  select * into l from public.admin_commission_cut_lines(current_setting('e2.cut2')::uuid)
+    where promoter_id = pg_temp.id('p4');
+  if not (l.accrued_mxn = 40 and l.previous_paid_mxn = 0 and l.balance_mxn = 40 and l.payable_mxn = 40) then
+    raise exception 'FALLA C9. Lo no pagado del corte terminado debía pasar al siguiente %', l;
   end if;
 end $$;
 commit;
@@ -677,7 +828,7 @@ declare
 begin
   select * into l from public.admin_commission_cut_lines(current_setting('e2.cut2')::uuid)
     where promoter_id = pg_temp.id('p');
-  if not (l.accrued_mxn = 100 and l.reversed_mxn = -20 and l.balance_mxn = 20 and l.payable_mxn = 20) then
+  if not (l.accrued_mxn = 140 and l.reversed_mxn = -60 and l.balance_mxn = 20 and l.payable_mxn = 20) then
     raise exception 'FALLA C9. El borrador rearmado debía traer la reversa de segundo nivel %', l;
   end if;
 end $$;
@@ -689,6 +840,10 @@ select pg_temp.expect(
     current_setting('e2.cut2'), pg_temp.id('p2'))) = '22023',
   'C9. Un saldo negativo no se paga, se arrastra');
 select public.admin_record_commission_payout(current_setting('e2.cut2')::uuid, pg_temp.id('p'), 'SPEI-3');
+-- Con un pago pendiente el corte no está pagado
+select pg_temp.expect((select status = 'closed' from public.commission_cuts where id = current_setting('e2.cut2')::uuid),
+  'C9. El corte con un pago pendiente debía seguir cerrado');
+select public.admin_record_commission_payout(current_setting('e2.cut2')::uuid, pg_temp.id('p4'), 'SPEI-4');
 commit;
 select pg_temp.expect(
   (select status = 'paid' from public.commission_cuts where id = current_setting('e2.cut2')::uuid)
@@ -714,19 +869,151 @@ select pg_temp.expect(
   (select count(*) >= 2 from public.admin_list_commission_skips(50, 0) where reason in ('inactive', 'same_email')),
   'C9. Las comisiones omitidas debían poder consultarse con su razón');
 select pg_temp.expect(
-  (select count(*) = 2 and bool_and(status = 'paid') from public.admin_list_commission_cuts()
-   where month in (pg_temp.mon(2), pg_temp.mon(1))),
-  'C9. La lista de cortes debía traer los dos cortes pagados');
+  (select count(*) = 2 and count(*) filter (where status = 'abandoned') = 1 and count(*) filter (where status = 'paid') = 1
+   from public.admin_list_commission_cuts() where month in (pg_temp.mon(2), pg_temp.mon(1))),
+  'C9. La lista de cortes debía traer el terminado y el pagado');
 commit;
+
+-- ===================================================================== C11. Fallas, reintento y reversa por cobro
+-- Disputa ganada. La orden regresa a pagada, la comisión sigue viva una sola vez y entra al saldo
+select balance_mxn as b0 from public.commission_balance_rows(now()) where promoter_id = pg_temp.id('p') \gset
+select public.record_course_dispute(:'o12', 'dp_e2_1', 'won', 'pi_e2_b12', jsonb_build_object('status', 'won')) ->> 'restored' as rs \gset
+select pg_temp.expect(:'rs' = 'true' and (select status = 'paid' from public.orders where id = :'o12')
+  and (select count(*) = 1 from public.commission_ledger where order_id = :'o12' and kind = 'accrual')
+  and (select count(*) = 0 from public.commission_ledger where order_id = :'o12' and kind = 'reversal')
+  and (select balance_mxn = :b0 + 40 from public.commission_balance_rows(now()) where promoter_id = pg_temp.id('p')),
+  'C11. La disputa ganada debía dejar la comisión viva, una sola vez, y sumarla al saldo');
+select public.commission_accrue_for_order(:'o12');
+select pg_temp.expect((select count(*) = 1 from public.commission_ledger where order_id = :'o12'),
+  'C11. Repetir el alta tras la disputa no debía duplicar la comisión');
+
+-- Zona horaria. El corte cierra a medianoche de la Ciudad de México, no a la de UTC
+select pg_temp.expect(
+  (select bool_and(extract(hour from cutoff_at at time zone 'UTC') <> 0) from public.commission_cuts
+   where month in (pg_temp.mon(2), pg_temp.mon(1))),
+  'C11. El corte debía cerrar en la medianoche de la zona de comisiones');
+-- Borde de la disponibilidad. Disponible justo a la hora del corte entra, un segundo después no
+select (now() - interval '20 days')::text as tt \gset
+select pg_temp.pay('bz1', :'tt'::timestamptz - interval '8 days') as obz1 \gset
+select pg_temp.pay('bz2', :'tt'::timestamptz - interval '8 days' + interval '1 second') as obz2 \gset
+select pg_temp.expect(
+  (select a.available_mxn - z.available_mxn = 50 from public.commission_balance_rows(:'tt'::timestamptz) a,
+     public.commission_balance_rows(:'tt'::timestamptz - interval '1 second') z
+   where a.promoter_id = pg_temp.id('p2') and z.promoter_id = pg_temp.id('p2'))
+  and (select b.available_mxn - a.available_mxn = 50 from public.commission_balance_rows(:'tt'::timestamptz + interval '1 second') b,
+     public.commission_balance_rows(:'tt'::timestamptz) a
+   where a.promoter_id = pg_temp.id('p2') and b.promoter_id = pg_temp.id('p2')),
+  'C11. La comisión disponible a la hora exacta debía entrar, y la de un segundo después no');
+
+create or replace function public.e2_fail() returns trigger language plpgsql as $$
+begin
+  raise exception 'falla de prueba E2' using errcode = 'XX999';
+end $$;
+
+-- Falla del enganche de pago. El cobro y el acceso siguen, queda un aviso sin cuenta con la orden en el detalle
+create trigger e2_fail_accrual before insert on public.commission_ledger
+  for each row when (new.kind = 'accrual') execute function public.e2_fail();
+select pg_temp.pay('br', now() - interval '10 days') as obr \gset
+select pg_temp.pay('bb', now() - interval '10 days') as obb \gset
+drop trigger e2_fail_accrual on public.commission_ledger;
+select pg_temp.expect(
+  (select count(*) = 0 from public.commission_ledger where order_id in (:'obr', :'obb'))
+  and (select count(*) = 1 from public.orders where id = :'obr' and status = 'paid')
+  and (select count(*) = 1 from public.access_grants where order_id = :'obr' and revoked_at is null)
+  and (select count(*) = 1 and bool_and(user_id is null and detail ->> 'step' = 'accrual') from public.admin_alerts
+       where kind = 'commission_failed' and detail ->> 'order_id' = :'obr')
+  and (select count(*) = 1 from public.admin_alerts where kind = 'commission_failed' and detail ->> 'order_id' = :'obb'),
+  'C11. Una falla de la comisión en el pago no debía tumbar el cobro, y el aviso debía ir sin cuenta y con la orden');
+-- El reintento del admin la acumula, una sola vez, con la disponibilidad contada desde el pago
+begin;
+select pg_temp.as_user('adm');
+select public.admin_retry_commission(:'obr') ->> 'rows_added' as q1 \gset
+select public.admin_retry_commission(:'obr') ->> 'rows_added' as q2 \gset
+commit;
+select pg_temp.expect(:'q1' = '1' and :'q2' = '0'
+  and (select count(*) = 1 and bool_and(amount_mxn = 40 and available_at = o.paid_at + interval '8 days')
+       from public.commission_ledger l join public.orders o on o.id = l.order_id
+       where l.order_id = :'obr' and l.kind = 'accrual')
+  and (select count(*) = 2 from public.admin_course_actions where action = 'commission_retried'
+       and target_id = :'obr' and actor_id = pg_temp.id('adm')),
+  'C11. El reintento debía acumular una sola vez y dejar bitácora');
+begin;
+select pg_temp.as_user('adm');
+select pg_temp.expect(pg_temp.state(format($q$select public.admin_retry_commission(%L)$q$, gen_random_uuid())) = '22023',
+  'C11. Reintentar una orden que no existe debía dar 22023');
+rollback;
+
+-- Falla del enganche de reversa. El error sube y la devolución entera se deshace, para que Stripe reintente
+select pg_temp.pay('bf', now()) as obf \gset
+create trigger e2_fail_reversal before insert on public.commission_ledger
+  for each row when (new.kind = 'reversal') execute function public.e2_fail();
+select pg_temp.state(format($q$select public.reverse_course_order(%L, 'refund', 'evt_e2_bf', '{"id":"evt_e2_bf"}'::jsonb, 'pi_e2_bf')$q$,
+  :'obf')) as fst \gset
+drop trigger e2_fail_reversal on public.commission_ledger;
+select pg_temp.expect(:'fst' = 'XX999'
+  and (select status = 'paid' from public.orders where id = :'obf')
+  and (select count(*) = 0 from public.course_order_reversals where order_id = :'obf')
+  and (select count(*) = 1 from public.access_grants where order_id = :'obf' and revoked_at is null)
+  and (select count(*) = 0 from public.commission_ledger where order_id = :'obf' and kind = 'reversal'),
+  'C11. Si la reversa de la comisión falla, el error debía subir y deshacer la devolución');
+select public.reverse_course_order(:'obf', 'refund', 'evt_e2_bf', '{"id":"evt_e2_bf"}'::jsonb, 'pi_e2_bf') ->> 'status' as again_bf \gset
+select pg_temp.expect(:'again_bf' = 'refunded'
+  and (select count(*) = 1 from public.commission_ledger where order_id = :'obf' and kind = 'reversal')
+  and pg_temp.sum_of(:'obf', 'accrual') + pg_temp.sum_of(:'obf', 'reversal') = 0,
+  'C11. El reintento del aviso, sin la falla, debía completar la devolución y su reversa');
+
+-- Contracargo después de borrar la cuenta del comprador. La orden ya no existe y la reversa va por el cobro
+select pg_temp.pay('bd', now()) as obd \gset
+select pg_temp.expect(
+  (select count(*) = 1 and bool_and(payment_intent = 'pi_e2_bd' and amount_mxn = 40) from public.commission_ledger
+   where order_id = :'obd' and kind = 'accrual'),
+  'C11. La comisión debía guardar el cobro');
+delete from auth.users where id = pg_temp.id('bd');
+select pg_temp.expect(
+  (select count(*) = 0 from public.orders where id = :'obd')
+  and (select count(*) = 1 from public.commission_ledger where order_id = :'obd' and kind = 'accrual')
+  and pg_temp.state(format($q$select public.reverse_course_order(%L, 'chargeback', 'evt_e2_bd', '{"id":"evt_e2_bd"}'::jsonb, 'pi_e2_bd')$q$,
+    :'obd')) = '22023',
+  'C11. Borrada la cuenta, la orden no existe y su comisión sigue en el libro');
+begin;
+select pg_temp.as_user('adm');
+select pg_temp.expect(pg_temp.state($q$select public.commission_reverse_by_intent('pi_e2_bd', 'chargeback')$q$) = '42501',
+  'C11. Solo el servidor reversa por cobro, no el admin');
+rollback;
+begin;
+set local role service_role;
+select pg_temp.expect(
+  pg_temp.state($q$select public.commission_reverse_by_intent('', 'chargeback')$q$) = '22023'
+  and pg_temp.state($q$select public.commission_reverse_by_intent('pi_e2_bd', 'otra')$q$) = '22023'
+  and public.commission_reverse_by_intent('pi_e2_nunca', 'chargeback') = 0,
+  'C11. La reversa por cobro debía validar sus datos y no hacer nada sin comisión');
+select public.commission_reverse_by_intent('pi_e2_bd', 'chargeback') as n1 \gset
+select public.commission_reverse_by_intent('pi_e2_bd', 'chargeback') as n2 \gset
+commit;
+select pg_temp.expect(:n1 = 1 and :n2 = 0
+  and (select count(*) = 1 and bool_and(amount_mxn = -40 and reason = 'chargeback' and payment_intent = 'pi_e2_bd')
+       from public.commission_ledger where order_id = :'obd' and kind = 'reversal')
+  and pg_temp.sum_of(:'obd', 'accrual') + pg_temp.sum_of(:'obd', 'reversal') = 0,
+  'C11. La reversa por cobro debía anular la comisión de la orden borrada una sola vez');
+drop function public.e2_fail();
 
 -- ===================================================================== C10. Repetir la migración
 select count(*) as n_ledger from public.commission_ledger \gset
 select count(*) as n_cuts from public.commission_cuts \gset
 \ir ../migrations/20261223000001_commissions.sql
 select pg_temp.expect(
-  (select count(*) = :n_ledger from public.commission_ledger)
+  (select count(*) = :n_ledger + 1 from public.commission_ledger)
   and (select count(*) = :n_cuts from public.commission_cuts)
   and (select value ->> 'availableAfterDays' = '8' from public.platform_settings where key = 'commissions'),
-  'C10. Repetir la migración no debía cambiar el libro, los cortes ni el ajuste');
+  'C10. Repetir la migración solo debía rellenar la comisión que faltaba, sin tocar los cortes ni el ajuste');
+-- El relleno de la orden que quedó sin comisión. Porcentaje de hoy y disponibilidad desde la fecha del pago
+select pg_temp.expect(
+  (select count(*) = 1 and bool_and(pct = 20 and amount_mxn = 40 and available_at = o.paid_at + interval '8 days')
+   from public.commission_ledger l join public.orders o on o.id = l.order_id
+   where l.order_id = :'obb' and l.kind = 'accrual'),
+  'C10. El relleno debía dar la comisión con el porcentaje de hoy y la disponibilidad desde el pago');
+\ir ../migrations/20261223000001_commissions.sql
+select pg_temp.expect((select count(*) = :n_ledger + 1 from public.commission_ledger),
+  'C10. Una segunda repetición no debía agregar nada más');
 select pg_temp.expect(pg_temp.state('update public.commission_ledger set amount_mxn = 1') = '42501',
   'C10. Después de repetir la migración el libro debía seguir cerrado a cambios');

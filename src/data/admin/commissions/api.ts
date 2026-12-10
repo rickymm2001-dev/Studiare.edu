@@ -9,7 +9,7 @@ import * as calls from './commissionsApi';
 type Tail<F> = F extends (cloud: CourseAdminCloud, ...rest: infer R) => infer O ? (...rest: R) => O : never;
 
 type Calls = typeof calls;
-type ApiKey = 'listBalances' | 'listCuts' | 'listCutLines' | 'listSkipped' | 'draftCut' | 'closeCut' | 'recordPayout';
+type ApiKey = 'listBalances' | 'listCuts' | 'listCutLines' | 'listSkipped' | 'draftCut' | 'closeCut' | 'recordPayout' | 'abandonCut' | 'retryCommission';
 
 export type CommissionsApi = { [K in ApiKey]: Tail<Calls[K]> };
 
@@ -21,6 +21,8 @@ const KEYS: readonly ApiKey[] = [
   'draftCut',
   'closeCut',
   'recordPayout',
+  'abandonCut',
+  'retryCommission',
 ];
 
 export function createCommissionsApi(getCloud: () => Promise<SupabaseClient | null>): CommissionsApi {

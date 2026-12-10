@@ -19,25 +19,40 @@ describe('csvCell', () => {
 });
 
 describe('buildTransferCsv', () => {
-  const header = ['Promotor', 'Monto', 'Concepto'] as const;
+  const header = ['Promotor', 'Id', 'Correo', 'Monto', 'Concepto'] as const;
+  const ANA = 'aaaaaaaa-1111-4111-8111-111111111111';
+  const BETO = 'bbbbbbbb-2222-4222-8222-222222222222';
   it('arma encabezado y un renglón por promotor con monto a pagar', () => {
     const csv = buildTransferCsv(
       [
-        { name: 'Ana', amountMxn: 60 },
-        { name: 'Beto', amountMxn: 1234.5 },
-        { name: 'Sin saldo', amountMxn: 0 },
-        { name: 'Negativo', amountMxn: -50 },
+        { name: 'Ana', promoterId: ANA, email: 'ana@x.mx', amountMxn: 60 },
+        { name: 'Beto', promoterId: BETO, email: 'beto@x.mx', amountMxn: 1234.5 },
+        { name: 'Sin saldo', promoterId: BETO, email: 'a@x.mx', amountMxn: 0 },
+        { name: 'Negativo', promoterId: BETO, email: 'a@x.mx', amountMxn: -50 },
       ],
       header,
       'Comisiones 2027-01',
     );
     expect(csv).toBe(
-      'Promotor,Monto,Concepto\r\nAna,60.00,Comisiones 2027-01\r\nBeto,1234.50,Comisiones 2027-01\r\n',
+      'Promotor,Id,Correo,Monto,Concepto\r\nAna,aaaaaaaa,ana@x.mx,60.00,Comisiones 2027-01\r\nBeto,bbbbbbbb,beto@x.mx,1234.50,Comisiones 2027-01\r\n',
     );
   });
-  it('no lleva columnas de cuentas bancarias', () => {
-    const csv = buildTransferCsv([{ name: 'Ana', amountMxn: 10 }], header, 'x');
-    expect(csv.split('\r\n')[0]?.split(',')).toHaveLength(3);
+  it('identifica al promotor con su id corto y su correo, sin cuentas bancarias', () => {
+    const csv = buildTransferCsv(
+      [{ name: 'Ana', promoterId: ANA, email: 'ana@x.mx', amountMxn: 10 }],
+      header,
+      'x',
+    );
+    expect(csv.split('\r\n')[0]?.split(',')).toHaveLength(5);
+    expect(csv).not.toMatch(/clabe|cuenta/i);
+  });
+  it('neutraliza un alias o un correo que parezca fórmula', () => {
+    const csv = buildTransferCsv(
+      [{ name: '=SUMA(A1)', promoterId: ANA, email: '+a@x.mx', amountMxn: 10 }],
+      header,
+      'x',
+    );
+    expect(csv).toContain("'=SUMA(A1),aaaaaaaa,'+a@x.mx,10.00,x");
   });
   it('el monto lleva dos decimales y punto', () => {
     expect(csvAmount(5)).toBe('5.00');

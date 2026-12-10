@@ -7,7 +7,7 @@ const Money = z.coerce.number();
 const Count = z.coerce.number().int().nonnegative();
 const Stamp = z.string().min(10);
 
-export const CUT_STATUSES = ['draft', 'closed', 'paid'] as const;
+export const CUT_STATUSES = ['draft', 'closed', 'paid', 'abandoned'] as const;
 export type CutStatus = (typeof CUT_STATUSES)[number];
 
 export const BalanceRowSchema = z.object({
@@ -38,6 +38,7 @@ export const CutRowSchema = z.object({
 export const CutLineRowSchema = z.object({
   promoter_id: z.uuid(),
   alias: z.string().nullable(),
+  email: z.string().nullable(),
   accrued_mxn: Money,
   reversed_mxn: Money,
   previous_paid_mxn: Money,

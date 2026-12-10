@@ -86,6 +86,7 @@ export interface CommissionCut {
 export interface CutLine {
   promoterId: string;
   alias: string | null;
+  email: string | null;
   accruedMxn: number;
   reversedMxn: number;
   previousPaidMxn: number;
@@ -155,6 +156,7 @@ export function listCutLines(cloud: CourseAdminCloud, cutId: string) {
           (row): CutLine => ({
             promoterId: row.promoter_id,
             alias: row.alias,
+            email: row.email,
             accruedMxn: row.accrued_mxn,
             reversedMxn: row.reversed_mxn,
             previousPaidMxn: row.previous_paid_mxn,
@@ -222,4 +224,20 @@ export function recordPayout(
       return parsed.success ? parsed.data : null;
     },
   );
+}
+
+/** Da por terminado un corte cerrado que no se pagó completo. Lo no pagado pasa al corte siguiente */
+export function abandonCut(cloud: CourseAdminCloud, cutId: string, note: string) {
+  return call(cloud, 'admin_abandon_commission_cut', { p_cut: cutId, p_note: note }, (data) => {
+    const parsed = z.object({ unpaid_mxn: z.coerce.number() }).safeParse(data);
+    return parsed.success ? { unpaidMxn: parsed.data.unpaid_mxn } : null;
+  });
+}
+
+/** Repite la comisión de una orden (el alta y, si la orden ya se revirtió, su reversa) */
+export function retryCommission(cloud: CourseAdminCloud, orderId: string) {
+  return call(cloud, 'admin_retry_commission', { p_order: orderId }, (data) => {
+    const parsed = z.object({ rows_added: z.coerce.number().int() }).safeParse(data);
+    return parsed.success ? { rowsAdded: parsed.data.rows_added } : null;
+  });
 }

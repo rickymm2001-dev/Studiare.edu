@@ -75,7 +75,7 @@ describe('lecturas', () => {
     expect(await api.listCuts(cuts.cloud)).toMatchObject({ ok: true, value: [{ month: '2027-02-01', status: 'closed', payableMxn: 60 }] });
     const lines = rpcCloud({
       data: [
-        { promoter_id: U2, alias: null, accrued_mxn: 50, reversed_mxn: -50, previous_paid_mxn: -50, balance_mxn: -50, payable_mxn: 0, paid_mxn: 0, reference: null, paid_at: null },
+        { promoter_id: U2, alias: null, email: 'a@x.mx', accrued_mxn: 50, reversed_mxn: -50, previous_paid_mxn: -50, balance_mxn: -50, payable_mxn: 0, paid_mxn: 0, reference: null, paid_at: null },
       ],
     });
     const result = await api.listCutLines(lines.cloud, U1);
@@ -111,6 +111,19 @@ describe('escrituras', () => {
       p_promoter: U2,
       p_reference: 'SPEI-1',
     });
+  });
+});
+
+describe('terminar un corte y reintentar', () => {
+  it('manda la nota y lee lo no pagado', async () => {
+    const { cloud, rpc } = rpcCloud({ data: { cut_id: U1, status: 'abandoned', unpaid_mxn: '40.00' } });
+    expect(await api.abandonCut(cloud, U1, 'Sin cuenta')).toEqual({ ok: true, value: { unpaidMxn: 40 } });
+    expect(rpc).toHaveBeenCalledWith('admin_abandon_commission_cut', { p_cut: U1, p_note: 'Sin cuenta' });
+  });
+  it('repite la comisión de una orden', async () => {
+    const { cloud, rpc } = rpcCloud({ data: { order_id: U1, rows_added: 1, reversed: false } });
+    expect(await api.retryCommission(cloud, U1)).toEqual({ ok: true, value: { rowsAdded: 1 } });
+    expect(rpc).toHaveBeenCalledWith('admin_retry_commission', { p_order: U1 });
   });
 });
 

@@ -685,6 +685,46 @@ describe('avisos de Stripe de un curso', () => {
       });
     });
 
+    it('si la orden ya no existe, el reembolso total reversa la comisión por el cobro', async () => {
+      const db = fakeRpc({
+        course_order_of_intent: okData(null),
+        commission_reverse_by_intent: okData(1),
+      });
+      const response = await handleCourseEvent(charge(), ctx(db.rpc));
+      expect(response).toBeNull();
+      expect(db.calls[1]).toMatchObject({
+        name: 'commission_reverse_by_intent',
+        args: { p_intent: 'pi_1', p_reason: 'refund' },
+      });
+      // Un reembolso parcial sin orden no toca el libro
+      const partial = fakeRpc({ course_order_of_intent: okData(null) });
+      await handleCourseEvent(charge({ refunded: false }), ctx(partial.rpc));
+      expect(partial.calls.map((c) => c.name)).toEqual(['course_order_of_intent']);
+    });
+
+    it('si la orden del aviso ya no existe en la base, reversa por el cobro', async () => {
+      const db = fakeRpc({
+        course_order_of_intent: okData(null),
+        reverse_course_order: noOrder,
+        commission_reverse_by_intent: okData(1),
+      });
+      await handleCourseEvent(charge({ metadata: { mode: 'course', order_id: ORDER } }), ctx(db.rpc));
+      expect(db.calls.map((c) => c.name)).toEqual([
+        'course_order_of_intent',
+        'reverse_course_order',
+        'commission_reverse_by_intent',
+      ]);
+    });
+
+    it('si la reversa de la comisión falla, el aviso se reintenta', async () => {
+      const db = fakeRpc({
+        course_order_of_intent: okData(null),
+        commission_reverse_by_intent: dbError,
+      });
+      const response = await handleCourseEvent(charge(), ctx(db.rpc));
+      expect(response?.status).toBe(500);
+    });
+
     it('uno parcial solo deja un incidente', async () => {
       const db = fakeRpc({
         course_order_of_intent: okData({ order_id: ORDER, amount_cents: 12000 }),
