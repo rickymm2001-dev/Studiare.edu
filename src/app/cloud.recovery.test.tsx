@@ -79,9 +79,10 @@ describe('CloudBridge durante la recuperación de la contraseña', () => {
 });
 
 describe('CloudBridge con el enlace de recuperación del correo', () => {
-  it('el evento PASSWORD_RECOVERY solo dispara la revisión, no marca la llegada ni lleva a otra pantalla', async () => {
-    // Lo emiten también la página de los migrados y otras pestañas con sesión normal
-    const fake = makeFakeCloud({ session: null });
+  const link = 'https://studiare.com.mx/#access_token=tok-del-enlace&type=recovery';
+
+  async function mount(options?: Parameters<typeof makeFakeCloud>[0]) {
+    const fake = makeFakeCloud(options);
     holder.cloud = fake.cloud;
     render(
       <DataProvider kind="real">
@@ -91,14 +92,35 @@ describe('CloudBridge con el enlace de recuperación del correo', () => {
     await waitFor(() => {
       expect(useAccess.getState().recheck).not.toBeNull();
     });
-    fake.emit('PASSWORD_RECOVERY');
+    return fake;
+  }
+
+  it('sin token pendiente (otra pestaña, migrado) PASSWORD_RECOVERY no marca nada', async () => {
+    const fake = await mount({ session: null });
+    fake.emit('PASSWORD_RECOVERY', { access_token: 'tok-del-enlace' });
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(hasRecoveryLink()).toBe(false);
     expect(isPasswordRecoveryActive()).toBe(false);
   });
 
-  it('con la dirección del enlace anotada no reclama el equipo ni cierra la sesión', async () => {
-    noteRecoveryLinkInUrl('https://studiare.com.mx/#access_token=abc&type=recovery');
+  it('con token pendiente, PASSWORD_RECOVERY de otro token no marca', async () => {
+    noteRecoveryLinkInUrl(link);
+    const fake = await mount({ session: null });
+    fake.emit('PASSWORD_RECOVERY', { access_token: 'otro-token' });
+    fake.emit('PASSWORD_RECOVERY', null);
+    expect(hasRecoveryLink()).toBe(false);
+  });
+
+  it('con token pendiente, PASSWORD_RECOVERY del mismo token marca verificado', async () => {
+    noteRecoveryLinkInUrl(link);
+    const fake = await mount({ session: null });
+    expect(hasRecoveryLink()).toBe(false);
+    fake.emit('PASSWORD_RECOVERY', { access_token: 'tok-del-enlace' });
+    expect(hasRecoveryLink()).toBe(true);
+  });
+
+  it('con el token pendiente anotado no reclama el equipo ni cierra la sesión', async () => {
+    noteRecoveryLinkInUrl(link);
     const fake = makeFakeCloud();
     fake.acceptances = [PRIVACY_NOTICE_VERSION];
     fake.rpcReplies.claim_device = { error: { code: 'DV003', message: 'falta el código' } };
@@ -114,18 +136,11 @@ describe('CloudBridge con el enlace de recuperación del correo', () => {
     expect(useCloud.getState().state).not.toHaveProperty('reason');
   });
 
-  it('cerrar la sesión del enlace termina la recuperación', async () => {
-    noteRecoveryLinkInUrl('https://studiare.com.mx/#access_token=abc&type=recovery');
-    const fake = makeFakeCloud({ session: null });
-    holder.cloud = fake.cloud;
-    render(
-      <DataProvider kind="real">
-        <CloudBridge />
-      </DataProvider>,
-    );
-    await waitFor(() => {
-      expect(useAccess.getState().recheck).not.toBeNull();
-    });
+  it('cerrar la sesión termina la recuperación', async () => {
+    noteRecoveryLinkInUrl(link);
+    const fake = await mount({ session: null });
+    fake.emit('PASSWORD_RECOVERY', { access_token: 'tok-del-enlace' });
+    expect(hasRecoveryLink()).toBe(true);
     fake.emit('SIGNED_OUT');
     expect(hasRecoveryLink()).toBe(false);
   });

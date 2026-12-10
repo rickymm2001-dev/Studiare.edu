@@ -3,8 +3,10 @@
 // más común mientras el registro esté cerrado es un correo sin invitación. Con el correo, un enlace que
 // venció o que ya se usó. El alumno lo descarta.
 import { CircleAlert } from 'lucide-react';
+import { Link } from 'react-router';
 import { isLinkError } from '@/data/cloud/oauth';
 import { t } from '@/i18n/core';
+import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { useAccess } from '../accessState';
 
@@ -29,6 +31,15 @@ export function OAuthErrorNotice({ className = '' }: { className?: string }) {
       <div className="min-w-0 flex-1 basis-60">
         <p className="font-semibold">{isLinkError(error) ? text.linkTitle : text.title}</p>
         <p>{text[error]}</p>
+        {error === 'link_expired' ? (
+          <Link
+            to={accessLaneText.paths.forgot}
+            onClick={dismiss}
+            className="font-semibold underline underline-offset-2"
+          >
+            {text.forgotLink}
+          </Link>
+        ) : null}
       </div>
       <Button size="sm" variant="secondary" onClick={dismiss}>
         {text.dismiss}

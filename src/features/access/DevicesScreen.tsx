@@ -30,6 +30,8 @@ export function DevicesScreen() {
   const linked = cloud.status === 'linked';
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [busy, setBusy] = useState<number | null>(null);
+  // El equipo que se está por quitar. Pide confirmar antes
+  const [confirming, setConfirming] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   // Cada baja suma uno para volver a leer la lista
   const [reloads, setReloads] = useState(0);
@@ -47,6 +49,7 @@ export function DevicesScreen() {
 
   const remove = async (id: number) => {
     setBusy(id);
+    setConfirming(null);
     setMessage(null);
     try {
       const client = await loadCloud();
@@ -104,17 +107,43 @@ export function DevicesScreen() {
                     {device.isCurrent ? (
                       <p className="text-sm text-fg-muted">{text.currentHint}</p>
                     ) : (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="mt-2"
-                        disabled={busy !== null}
-                        onClick={() => {
-                          void remove(device.id);
-                        }}
-                      >
-                        {busy === device.id ? text.removing : text.remove}
-                      </Button>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        {confirming === device.id ? (
+                          <>
+                            <p className="w-full text-sm font-medium">{text.removeConfirm}</p>
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              disabled={busy !== null}
+                              onClick={() => {
+                                void remove(device.id);
+                              }}
+                            >
+                              {text.removeYes}
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                setConfirming(null);
+                              }}
+                            >
+                              {text.removeNo}
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={busy !== null}
+                            onClick={() => {
+                              setConfirming(device.id);
+                            }}
+                          >
+                            {busy === device.id ? text.removing : text.remove}
+                          </Button>
+                        )}
+                      </div>
                     )}
                   </li>
                 ))}

@@ -41,8 +41,8 @@ import { NO_SIGNUP_PENDING, useAccess } from './accessState';
 import { useConfigUpdate } from './configUpdate';
 import { signedOutState, useCloud, type CloudState } from './cloudState';
 import {
+  confirmRecoveryLink,
   endPasswordRecovery,
-  hasRecoveryLink,
   isPasswordRecoveryActive,
 } from '@/data/cloud/recovery';
 import { isSignInCheckActive } from '@/data/cloud/signInHold';
@@ -390,11 +390,12 @@ export function CloudBridge() {
       useAccess.getState().setRecheck(recheck);
       const onOnline = recheck;
       window.addEventListener('online', onOnline);
-      const { data } = cloud.auth.onAuthStateChange((event) => {
-        // PASSWORD_RECOVERY no marca nada. También lo emiten la página de los migrados y otras pestañas. La marca
-        // del enlace sale de la dirección (recovery.ts). Aquí solo dispara la revisión. Si la sesión del enlace
-        // se cierra, la recuperación del enlace termina
-        if (event === 'SIGNED_OUT' && hasRecoveryLink()) endPasswordRecovery();
+      const { data } = cloud.auth.onAuthStateChange((event, session) => {
+        // PASSWORD_RECOVERY solo marca el enlace si su sesión trae EXACTAMENTE el token que traía la dirección de
+        // esta pestaña (recovery.ts). También lo emiten la página de los migrados y otras pestañas, que no tienen
+        // token pendiente propio y no marcan. Si la sesión se cierra, la recuperación termina
+        if (event === 'PASSWORD_RECOVERY') confirmRecoveryLink(session?.access_token);
+        if (event === 'SIGNED_OUT') endPasswordRecovery();
         // Supabase pide no esperar llamadas dentro del aviso, así que se agenda aparte
         if (
           event === 'SIGNED_IN' ||

@@ -1,6 +1,10 @@
 -- Una sola sesión abierta por cuenta, sin tope de dispositivos registrados (decisión del dueño, 2026-12-10).
 -- Cambia lo que puso 20261201000001_access_devices.sql y no duplica nada de lo demás.
 --
+-- ADVERTENCIA. Si 20261201000001 se vuelve a correr, después debe correrse esta otra vez, porque la vieja
+-- redefine device_gate y claim_device con el tope de dos dispositivos y la nueva debe volver a ganar. La vieja
+-- no se edita.
+--
 -- Por qué. El tope de dos dispositivos registrados dejaba sin salida a un alumno legítimo. El id de dispositivo
 -- vive en el navegador, así que el sitio de prueba, el de producción y otro navegador de la misma computadora
 -- cuentan como equipos distintos, y quien llegaba al tope solo podía escribir a soporte. La regla de fondo, que

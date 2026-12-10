@@ -142,7 +142,8 @@ select pg_temp.as_user('a1d00000-0000-0000-0000-000000000001', 'u1-s5', pg_temp.
 -- Un dispositivo que no es suyo o no existe no se toca
 select pg_temp.expect(not public.release_my_device(999999999), 'A4. Dar de baja un id inexistente debía devolver false');
 select pg_temp.expect(public.release_my_device(pg_temp.did('a1d00000-0000-0000-0000-000000000001', 'd2')), 'A4. d2 debía darse de baja');
-select pg_temp.expect((select count(*) from public.my_devices('d1')) = 1, 'A4. Debía quedar un dispositivo activo');
+-- Sin tope, U1 tenía tres equipos (d1, d2, d3). Dado de baja d2 quedan dos activos
+select pg_temp.expect((select count(*) from public.my_devices('d1')) = 2, 'A4. Debían quedar dos dispositivos activos');
 commit;
 select pg_temp.expect(pg_temp.did('a1d00000-0000-0000-0000-000000000001', 'd2') is null, 'A4. d2 ya no debía estar registrado');
 -- Un dispositivo que ya estaba registrado vuelve a entrar y no se duplica

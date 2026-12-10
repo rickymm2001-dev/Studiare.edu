@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  confirmRecoveryLink,
   endPasswordRecovery,
+  hasPendingRecoveryLink,
+  hasRecoveryArrival,
+  hasRecoveryLapsed,
   hasRecoveryLink,
   isPasswordRecoveryActive,
-  isFailedLinkUrl,
   isRecentRecoverySession,
   isRecoveryLinkUrl,
-  hasRecoveryArrival,
-  markRecoveryLink,
+  lapsePendingRecovery,
   noteRecoveryLinkInUrl,
   subscribeRecoveryLink,
 } from './recovery';
@@ -32,26 +34,58 @@ describe('isRecoveryLinkUrl', () => {
   });
 });
 
-describe('marca de llegada por enlace', () => {
-  it('la dirección con type=recovery pone las dos marcas y avisa a quien escucha', () => {
+describe('token pendiente del enlace', () => {
+  const href = 'https://studiare.com.mx/#access_token=abc&type=recovery';
+  it('la dirección solo deja un token pendiente. Frena el reclamo pero no marca verificado', () => {
     const listener = vi.fn();
     const stop = subscribeRecoveryLink(listener);
-    noteRecoveryLinkInUrl('https://studiare.com.mx/#access_token=abc&type=recovery');
-    expect(hasRecoveryLink()).toBe(true);
+    noteRecoveryLinkInUrl(href);
+    expect(hasPendingRecoveryLink()).toBe(true);
+    expect(hasRecoveryLink()).toBe(false);
+    expect(hasRecoveryArrival()).toBe(false);
     expect(isPasswordRecoveryActive()).toBe(true);
+    // Anotar el mismo token otra vez no avisa dos veces
+    noteRecoveryLinkInUrl(href);
     expect(listener).toHaveBeenCalledTimes(1);
-    // Marcar dos veces no avisa dos veces
-    markRecoveryLink();
-    expect(listener).toHaveBeenCalledTimes(1);
+    stop();
+  });
+  it('solo se verifica con el mismo token, comparado de forma estricta', () => {
+    expect(confirmRecoveryLink('abc')).toBe(false);
+    noteRecoveryLinkInUrl(href);
+    expect(confirmRecoveryLink(undefined)).toBe(false);
+    expect(confirmRecoveryLink('')).toBe(false);
+    expect(confirmRecoveryLink('otro')).toBe(false);
+    expect(hasRecoveryLink()).toBe(false);
+    expect(confirmRecoveryLink('abc')).toBe(true);
+    expect(hasRecoveryLink()).toBe(true);
+    expect(hasRecoveryArrival()).toBe(true);
+  });
+  it('si nunca se verifica, se descarta y queda como vencido', () => {
+    noteRecoveryLinkInUrl(href);
+    lapsePendingRecovery();
+    expect(hasPendingRecoveryLink()).toBe(false);
+    expect(hasRecoveryLapsed()).toBe(true);
+    expect(hasRecoveryArrival()).toBe(true);
+    expect(isPasswordRecoveryActive()).toBe(false);
+    // Ya verificado no se descarta
+    endPasswordRecovery();
+    noteRecoveryLinkInUrl(href);
+    confirmRecoveryLink('abc');
+    lapsePendingRecovery();
+    expect(hasRecoveryLapsed()).toBe(false);
+    expect(hasRecoveryLink()).toBe(true);
+  });
+  it('endPasswordRecovery limpia pendiente y verificado', () => {
+    noteRecoveryLinkInUrl(href);
+    confirmRecoveryLink('abc');
     endPasswordRecovery();
     expect(hasRecoveryLink()).toBe(false);
-    expect(isPasswordRecoveryActive()).toBe(false);
-    expect(listener).toHaveBeenCalledTimes(2);
-    stop();
+    expect(hasPendingRecoveryLink()).toBe(false);
+    expect(confirmRecoveryLink('abc')).toBe(false);
   });
   it('una dirección normal no marca nada', () => {
     noteRecoveryLinkInUrl('https://studiare.com.mx/');
-    expect(hasRecoveryLink()).toBe(false);
+    expect(hasPendingRecoveryLink()).toBe(false);
     expect(isPasswordRecoveryActive()).toBe(false);
   });
 });
@@ -84,16 +118,5 @@ describe('isRecentRecoverySession', () => {
     expect(isRecentRecoverySession(token(undefined), now)).toBe(false);
     expect(isRecentRecoverySession('basura', now)).toBe(false);
     expect(isRecentRecoverySession(null, now)).toBe(false);
-  });
-});
-
-describe('enlace vencido', () => {
-  it('se reconoce por el error de la dirección y lleva a recuperar sin frenar al puente', () => {
-    const href = 'https://studiare.com.mx/#error=access_denied&error_code=otp_expired';
-    expect(isFailedLinkUrl(href)).toBe(true);
-    noteRecoveryLinkInUrl(href);
-    expect(hasRecoveryArrival()).toBe(true);
-    expect(hasRecoveryLink()).toBe(false);
-    expect(isPasswordRecoveryActive()).toBe(false);
   });
 });

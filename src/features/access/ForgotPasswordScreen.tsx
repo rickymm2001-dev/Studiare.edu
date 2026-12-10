@@ -2,7 +2,7 @@
 // donde se elige la contraseña nueva. Quien abre el ENLACE del mismo correo llega directo al paso de la contraseña
 // nueva (RecoveryRedirect), porque el enlace ya abrió la sesión y gastó el código. Es una de las dos veces que se pide código por correo, junto con el
 // equipo nuevo. Responde igual exista o no la cuenta, para no revelar quién la tiene.
-import { useEffect, useState, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAccess } from '@/app/accessState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -12,9 +12,10 @@ import { signOutCloud } from '@/data/cloud/account';
 import {
   beginPasswordRecovery,
   endPasswordRecovery,
+  hasRecoveryLapsed,
   hasRecoveryLink,
-  hasRecoveryLinkFailure,
   isRecentRecoverySession,
+  subscribeRecoveryLink,
 } from '@/data/cloud/recovery';
 import {
   PASSWORD_MIN,
@@ -38,8 +39,11 @@ export function ForgotPasswordScreen() {
   const location = useLocation();
   // Llegó por el enlace del correo. La sesión ya está abierta y solo falta elegir la contraseña
   const [fromLink] = useState(() => hasRecoveryLink());
-  // El enlace vencido regresa sin sesión y se explica al pedir otro
-  const [linkFailed] = useState(() => hasRecoveryLinkFailure());
+  // El token de la dirección nunca se verificó (venció, ya se usó o era inventado). Se explica al pedir otro
+  const [linkFailed] = useState(() => hasRecoveryLapsed());
+  const linked = useSyncExternalStore(subscribeRecoveryLink, hasRecoveryLink, () => false);
+  // Guardar y cancelar terminan la recuperación a propósito, y no son un cierre de sesión inesperado
+  const leaving = useRef(false);
   // El formulario de contraseña no se abre hasta comprobar que la sesión nació de una recuperación reciente
   const [step, setStep] = useState<Step>(fromLink ? 'checking' : 'email');
   const [email, setEmail] = useState(() => emailFromState(location.state));
@@ -62,10 +66,18 @@ export function ForgotPasswordScreen() {
     };
   }, [recovering]);
 
-  // Un enlace que regresó con error ya se explicó. Se quita la marca para que nada más lo traiga aquí
+  // Un enlace que no sirvió ya se explicó. Se quita la marca para que nada más lo traiga aquí
   useEffect(() => {
     if (linkFailed) endPasswordRecovery();
   }, [linkFailed]);
+
+  // Si se cierra la sesión del enlace con el formulario abierto, ya no hay con qué guardar
+  useEffect(() => {
+    if (fromLink && !linked && !leaving.current && step === 'password') {
+      setStep('email');
+      setMessage(text.forgot.linkExpired);
+    }
+  }, [fromLink, linked, step]);
 
   // Con el enlace se comprueba que la sesión nació de una recuperación reciente. La dirección sola no basta, porque
   // cualquiera puede escribirla sobre una sesión normal. Sin esa prueba se vuelve a pedir el correo
@@ -80,15 +92,23 @@ export function ForgotPasswordScreen() {
     };
     void loadCloud()
       .then(async (cloud) => {
-        if (!cloud) return reject();
+        if (!cloud) {
+          reject();
+          return;
+        }
         const { data } = await cloud.auth.getSession();
         if (stopped) return;
-        if (!data.session || !isRecentRecoverySession(data.session.access_token)) return reject();
+        if (!data.session || !isRecentRecoverySession(data.session.access_token)) {
+          reject();
+          return;
+        }
         const known = data.session.user.email;
         if (known) setEmail((current) => current || known);
         setStep('password');
       })
-      .catch(reject);
+      .catch(() => {
+        reject();
+      });
     return () => {
       stopped = true;
     };
@@ -128,6 +148,7 @@ export function ForgotPasswordScreen() {
   };
 
   const cancel = async () => {
+    leaving.current = true;
     endPasswordRecovery();
     await signOutCloud(await loadCloud());
     void navigate(text.paths.signIn);
@@ -152,6 +173,7 @@ export function ForgotPasswordScreen() {
       }
       setPassword('');
       // Se termina antes de salir, para que RecoveryRedirect no regrese aquí con la marca anterior
+      leaving.current = true;
       endPasswordRecovery();
       void navigate(screenPath('home'));
     } finally {

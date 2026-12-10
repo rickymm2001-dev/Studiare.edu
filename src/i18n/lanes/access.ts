@@ -146,7 +146,7 @@ export const accessLaneText = {
       same_password: 'Elige una contraseña distinta de la anterior.',
       needs_recent_login: 'Vuelve a pedir el código para cambiar la contraseña.',
       needs_mfa:
-        'Tu cuenta usa verificación en dos pasos. Entra con tu código y cambia la contraseña desde Configuración.',
+        'Tu cuenta usa verificación en dos pasos. Escríbenos a soporte para restablecer tu contraseña.',
       failed: 'No pudimos guardar la contraseña. Intenta de nuevo.',
     },
     back: 'Volver a entrar',
@@ -187,6 +187,9 @@ export const accessLaneText = {
     currentHint: 'Es el que estás usando ahora.',
     remove: 'Quitar de la lista',
     removing: 'Quitando',
+    removeConfirm: '¿Quitar este equipo de la lista?',
+    removeYes: 'Sí, quitarlo',
+    removeNo: 'No, dejarlo',
     removeHint: 'Si ese equipo vuelve a entrar, le pediremos un código que llega a tu correo.',
     removed: 'Listo, ese equipo ya no está en la lista.',
     removeFailed: 'No pudimos quitarlo. Intenta de nuevo.',

@@ -22,7 +22,7 @@ begin
   end if;
   select * into pol from public.device_rules();
   if pol.require_code is not true or pol.block_switching is not false or pol.many_devices_after <> 4 then
-    raise exception 'FALLA. device_policy() no lee la regla por defecto';
+    raise exception 'FALLA. device_rules() no lee la regla por defecto';
   end if;
 end $$;
 

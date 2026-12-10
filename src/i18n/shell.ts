@@ -53,6 +53,7 @@ export const oauthErrorText = {
     'El enlace venció o ya se usó. Pide otro correo en Ya tengo cuenta y entra con su enlace o con su código.',
   link_failed:
     'No pudimos abrir tu sesión con ese enlace. Pide otro correo en Ya tengo cuenta y entra con su enlace o con su código.',
+  forgotLink: 'Olvidé mi contraseña',
   dismiss: 'Entendido',
 } as const;
 
