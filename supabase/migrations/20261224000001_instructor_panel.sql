@@ -42,7 +42,7 @@ create table if not exists public.instructors (
   user_id uuid primary key references auth.users (id) on delete cascade,
   public_name text check (char_length(public_name) between 1 and 80),
   bio text check (char_length(bio) <= 2000),
-  booking_url text check (public.instr_valid_booking_url(booking_url)),
+  booking_url text check (booking_url is null or public.instr_valid_booking_url(booking_url)),
   updated_at timestamptz not null default now()
 );
 alter table public.instructors enable row level security;
