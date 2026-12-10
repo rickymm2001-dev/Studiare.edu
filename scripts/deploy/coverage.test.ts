@@ -72,7 +72,7 @@ describe('cobertura de los planes de despliegue', { timeout: 30_000 }, () => {
       const source = readFileSync(join(FUNCTIONS, slug, 'index.ts'), 'utf8');
       // El comentario de despliegue de la cabecera dice con qué se publica. Sin él no hay dónde leer si verifica
       expect(source, `${slug} no trae su línea supabase functions deploy`).toMatch(
-        new RegExp(`supabase functions deploy ${slug}( --no-verify-jwt)?[ 	]*$`, 'm'),
+        new RegExp(`supabase functions deploy ${slug}( --no-verify-jwt)? *$`, 'm'),
       );
       expect(typeof declared.get(slug), `${slug} sin verifyJwt en ningún plan`).toBe('boolean');
     }
