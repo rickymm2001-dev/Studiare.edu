@@ -10,7 +10,14 @@
 // Los tipos de correo viven en la tabla email_kinds. La tabla ya trae content_report, cuya plantilla
 // suma B11 (4.6 del plan de B11), distractor_flags, cuya plantilla suma B14 (3.5 del plan de B14), y
 // daily_review_reminder, el recordatorio diario de repaso de B15 (3.2), el único que se puede dejar de
-// recibir. Los demás son correos de servicio y no llevan baja
+// recibir. Los demás son correos de servicio y no llevan baja.
+//
+// M3 de pregrado suma tres correos de servicio, con la marca de Studiare en el HTML. course_purchase confirma
+// una compra y el acceso, y lo encola un disparador de la base al dar el acceso (20261222000001).
+// course_payment_pending lleva a ver cómo pagar una ficha de OXXO o unos datos de SPEI, y lo encola la base
+// cuando Stripe avisa que la ficha ya salió. migration_welcome es el de la migración de alumnos. Ese no pasa
+// por la cola, porque su enlace es un secreto de un solo uso: lo manda el script
+// scripts/migration/send-migration-email.ts con el mismo envío de Resend
 import { PLAN_PRICES_MXN, isPaidPlan, type PaidPlan } from './billingTypes.ts';
 import { subscriptionUrl } from './http.ts';
 import { GUARANTEE_DAYS } from './stripe.ts';
@@ -21,7 +28,10 @@ export type EmailKind =
   | 'invoice_requested'
   | 'content_report'
   | 'distractor_flags'
-  | 'daily_review_reminder';
+  | 'daily_review_reminder'
+  | 'course_purchase'
+  | 'course_payment_pending'
+  | 'migration_welcome';
 
 export const EMAIL_KINDS: readonly EmailKind[] = [
   'trial_ending',
@@ -30,7 +40,13 @@ export const EMAIL_KINDS: readonly EmailKind[] = [
   'content_report',
   'distractor_flags',
   'daily_review_reminder',
+  'course_purchase',
+  'course_payment_pending',
+  'migration_welcome',
 ];
+
+/** La marca en el HTML de los correos de pregrado. El color es el de src/config/brand.ts, que vigila una prueba */
+export const EMAIL_BRAND = { name: 'Studiare', color: '#01337a' } as const;
 
 export const isEmailKind = (value: unknown): value is EmailKind =>
   typeof value === 'string' && (EMAIL_KINDS as readonly string[]).includes(value);
@@ -75,6 +91,11 @@ export interface EmailContext {
   oneClickUrl?: string;
   /** Ajustes del repaso en la sección de recordatorios. Si falta se arma desde appUrl */
   settingsUrl?: string;
+  /**
+   * El enlace de un solo uso que lleva el correo de migración, con el que el alumno crea su contraseña. Lo
+   * arma el script a partir de lo que pide a Supabase y nunca pasa por la cola. Sin él ese correo no sale
+   */
+  actionUrl?: string;
 }
 
 export type RenderedEmail = Pick<EmailMessage, 'subject' | 'text' | 'html' | 'tags' | 'headers'>;
@@ -207,6 +228,8 @@ interface Template {
   footer?: string;
   /** Encabezados del correo */
   headers?: Record<string, string>;
+  /** Con la marca de Studiare arriba y el botón en su color. Solo los correos de pregrado */
+  branded?: boolean;
 }
 
 /** Un conteo entero de 0 o más que puede venir como null o no venir */
@@ -273,6 +296,114 @@ function reminderTemplate(
     footer:
       'Recibes este correo porque prendiste los recordatorios en Ajustes del repaso. Ahí cambias la hora y los días.',
     ...(headers ? { headers } : {}),
+  };
+}
+
+/** El título de lo que compró el alumno, en una línea. Lo deja la base, nunca lo escribe el alumno */
+function titleOf(kind: EmailKind, data: Record<string, unknown>): string {
+  const value = typeof data.title === 'string' ? data.title.replace(/\s+/g, ' ').trim() : '';
+  if (value === '' || value.length > 200) throw new MissingEmailData(kind, 'title');
+  return value;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** La pantalla de resultado de la compra, con su orden en la consulta */
+function orderResultUrl(kind: EmailKind, data: Record<string, unknown>, appUrl: string): string {
+  const order = data.orderId;
+  if (typeof order !== 'string' || !UUID.test(order)) throw new MissingEmailData(kind, 'orderId');
+  return appLink(appUrl, '/compra/resultado', { orden: order.toLowerCase() });
+}
+
+/**
+ * Compra confirmada y acceso activado, en un solo correo. Dice qué compró, cuánto pagó y hasta cuándo tiene
+ * acceso, con el botón a Mis cursos. El monto y las fechas salen de la orden y del acceso, nunca del código
+ */
+function coursePurchaseTemplate(
+  kind: EmailKind,
+  data: Record<string, unknown>,
+  ctx: EmailContext,
+): Template {
+  const title = titleOf(kind, data);
+  const amount = amountOf(data);
+  if (amount === null) throw new MissingEmailData(kind, 'amountMxn');
+  const until = dateOf(kind, data, 'accessEnd');
+  return {
+    subject: 'Tu compra en Studiare está lista',
+    paragraphs: [
+      greeting(ctx.alias),
+      `Recibimos tu pago de ${pesos(amount)} y ya activamos tu acceso a ${title}.`,
+      `Tu acceso dura hasta el ${until}.`,
+      'Entra a Mis cursos para empezar. Si algo no se ve como esperas, escríbenos y lo revisamos.',
+    ],
+    link: { label: 'Ir a Mis cursos', url: appPage(ctx.appUrl, '/mis-cursos') },
+    branded: true,
+  };
+}
+
+/**
+ * La ficha de OXXO o los datos de SPEI ya salieron y falta el pago. No repite la referencia bancaria. La da
+ * Stripe en su pantalla de pago y la app no la guarda, y repetirla aquí obligaría a dejarla en la cola. El
+ * correo dice cuánto, hasta cuándo y lleva a ver cómo pagar
+ */
+function coursePendingTemplate(
+  kind: EmailKind,
+  data: Record<string, unknown>,
+  ctx: EmailContext,
+): Template {
+  const title = titleOf(kind, data);
+  const amount = amountOf(data);
+  if (amount === null) throw new MissingEmailData(kind, 'amountMxn');
+  const method = data.method;
+  if (method !== 'oxxo' && method !== 'spei') throw new MissingEmailData(kind, 'method');
+  const url = orderResultUrl(kind, data, ctx.appUrl);
+  const deadline =
+    method === 'oxxo' && data.expiresAt !== null && data.expiresAt !== undefined
+      ? dateOf(kind, data, 'expiresAt')
+      : null;
+  const how =
+    method === 'oxxo'
+      ? `Paga ${pesos(amount)} con la ficha de OXXO${deadline === null ? '' : ` antes del ${deadline}`}.`
+      : `Haz una transferencia SPEI por ${pesos(amount)} con los datos que te mostramos al terminar tu compra.`;
+  return {
+    subject:
+      method === 'oxxo'
+        ? 'Tu ficha de OXXO para pagar en Studiare'
+        : 'Tu transferencia SPEI en Studiare está pendiente',
+    paragraphs: [
+      greeting(ctx.alias),
+      `Tu compra de ${title} espera tu pago. ${how}`,
+      'Cuando llegue el pago, tu acceso se activa solo y te avisamos por otro correo.',
+      'Por seguridad no repetimos aquí la referencia de pago. La ves de nuevo en la pantalla del botón.',
+    ],
+    link: { label: 'Ver cómo pagar', url },
+    branded: true,
+  };
+}
+
+/**
+ * Tu cuenta ya está en la nueva Studiare. Lleva el enlace de un solo uso para crear la contraseña, que pone
+ * quien manda el correo en el contexto. Debe ser una dirección https
+ */
+function migrationTemplate(kind: EmailKind, ctx: EmailContext): Template {
+  let action: URL;
+  try {
+    action = new URL(ctx.actionUrl ?? '');
+  } catch {
+    throw new MissingEmailData(kind, 'actionUrl');
+  }
+  const local = action.protocol === 'http:' && action.hostname === 'localhost';
+  if (action.protocol !== 'https:' && !local) throw new MissingEmailData(kind, 'actionUrl');
+  return {
+    subject: 'Tu cuenta ya está en la nueva Studiare',
+    paragraphs: [
+      greeting(ctx.alias),
+      'Studiare estrenó casa y tu cuenta ya está en la versión nueva. Tus cursos y tu acceso siguen contigo.',
+      'Para entrar, crea tu contraseña con el botón de abajo. Solo lo haces una vez.',
+      'El enlace sirve una sola vez y vence en poco tiempo. Si ya venció, la misma página te deja pedir uno nuevo.',
+    ],
+    link: { label: 'Crear mi contraseña', url: action.toString() },
+    branded: true,
   };
 }
 
@@ -352,6 +483,12 @@ function template(kind: EmailKind, data: Record<string, unknown>, ctx: EmailCont
     }
     case 'daily_review_reminder':
       return reminderTemplate(kind, data, ctx);
+    case 'course_purchase':
+      return coursePurchaseTemplate(kind, data, ctx);
+    case 'course_payment_pending':
+      return coursePendingTemplate(kind, data, ctx);
+    case 'migration_welcome':
+      return migrationTemplate(kind, ctx);
   }
 }
 
@@ -371,6 +508,7 @@ export function renderEmail(
     footerLinks = [],
     footer: ownFooter,
     headers,
+    branded = false,
   } = template(kind, data, ctx);
   const support = ctx.supportEmail?.trim() ?? '';
   const baseFooter = ownFooter ?? 'Recibes este correo por tu cuenta de Studiare.';
@@ -386,8 +524,15 @@ export function renderEmail(
     '<!doctype html>',
     '<html lang="es-MX">',
     '<body style="font-family: system-ui, sans-serif; line-height: 1.5; color: #1f2937;">',
+    ...(branded
+      ? [
+          `<p style="margin: 0 0 16px; padding-top: 12px; border-top: 4px solid ${EMAIL_BRAND.color}; font-size: 18px; font-weight: 600; color: ${EMAIL_BRAND.color};">${EMAIL_BRAND.name}</p>`,
+        ]
+      : []),
     ...paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`),
-    `<p><a href="${escapeHtml(link.url)}">${escapeHtml(link.label)}</a></p>`,
+    branded
+      ? `<p><a href="${escapeHtml(link.url)}" style="display: inline-block; padding: 10px 18px; border-radius: 6px; background: ${EMAIL_BRAND.color}; color: #ffffff; text-decoration: none; font-weight: 600;">${escapeHtml(link.label)}</a></p>`
+      : `<p><a href="${escapeHtml(link.url)}">${escapeHtml(link.label)}</a></p>`,
     ...(footerLinks.length > 0
       ? [
           `<p style="font-size: 12px;">${footerLinks

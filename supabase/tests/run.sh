@@ -75,6 +75,9 @@ psql_run -f "$here/course_store_test.sql"
 # C3. Cuestionarios. Las cuatro clases de pregunta, que la correcta no salga antes de enviar, el acceso por clase, bloque y
 # materia, el tiempo límite, los intentos que solo se agregan y los roles. Usa usuarios y catálogo propios (prefijo c3)
 psql_run -f "$here/course_quizzes_test.sql"
+# M3. Correos de la compra. Encolar al dar el acceso y al nacer la ficha, sin duplicar y sin romper el cobro. Usa
+# usuarios y catálogo propios (prefijo d3) y se deshace entera
+psql_run -f "$here/course_emails_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

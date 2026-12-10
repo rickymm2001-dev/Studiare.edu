@@ -58,6 +58,10 @@ export const FAKE_EMAIL_KINDS = [
   'content_report',
   'distractor_flags',
   'daily_review_reminder',
+  // M3 de pregrado
+  'course_purchase',
+  'course_payment_pending',
+  'migration_welcome',
 ] as const;
 
 // ===================================================================== Estado

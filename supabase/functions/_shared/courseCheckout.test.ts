@@ -546,8 +546,34 @@ describe('avisos de Stripe de un curso', () => {
     });
     const response = await handleCourseEvent(event, ctx(db.rpc));
     expect(response?.status).toBe(200);
-    expect(db.calls.map((c) => c.name)).toEqual(['attach_checkout_session']);
+    // Después de ligar la sesión pide a la base el correo de la ficha, y nada más
+    expect(db.calls.map((c) => c.name)).toEqual([
+      'attach_checkout_session',
+      'enqueue_course_pending_email',
+    ]);
     expect(db.calls[0]?.args.p_expires_at).not.toBeNull();
+    expect(db.calls[1]?.args).toEqual({ p_order: ORDER });
+  });
+
+  it('si el correo de la ficha falla, el aviso se contesta igual y Stripe no reintenta', async () => {
+    const db = fakeRpc({
+      attach_checkout_session: okData(true),
+      enqueue_course_pending_email: dbError,
+    });
+    const event = session({
+      payment_status: 'unpaid',
+      created: 1796000000,
+      metadata: { mode: 'course', order_id: ORDER, method: 'spei' },
+    });
+    const response = await handleCourseEvent(event, ctx(db.rpc));
+    expect(response?.status).toBe(200);
+    expect(await response?.text()).toBe('Pendiente');
+  });
+
+  it('un pago confirmado no pide el correo de la ficha. El de la compra lo encola la base al dar el acceso', async () => {
+    const db = fakeRpc({ settle_course_order: okData({ status: 'paid' }) });
+    await handleCourseEvent(session(), ctx(db.rpc));
+    expect(db.calls.map((c) => c.name)).toEqual(['settle_course_order']);
   });
 
   it('el pago asíncrono llegado, fallido o vencido cada uno hace lo suyo', async () => {

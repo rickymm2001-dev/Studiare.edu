@@ -28,6 +28,9 @@ export const adminEngagementText = {
     content_report: 'Reporte de una pregunta, al médico',
     distractor_flags: 'Opciones por revisar, al médico',
     daily_review_reminder: 'Recordatorio diario de repaso',
+    course_purchase: 'Compra confirmada y acceso activado',
+    course_payment_pending: 'Ficha de OXXO o SPEI pendiente',
+    migration_welcome: 'Migración, crear contraseña',
   } as Record<string, string>,
   counts: {
     caption: (days: number) =>
