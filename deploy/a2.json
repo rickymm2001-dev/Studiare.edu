@@ -1,5 +1,5 @@
 {
-  "description": "A2, pregrado. Las catorce migraciones de pregrado en el orden de su fecha (20261201000001 a 20261224000001) y las Edge Functions de pregrado, las siete nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload, create-course-checkout y course-refund) y las doce que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
+  "description": "A2, pregrado. Las quince migraciones de pregrado en el orden de su fecha (20261201000001 a 20261225000001) y las Edge Functions de pregrado, las siete nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload, create-course-checkout y course-refund) y las doce que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
   "migrations": [
     {
       "file": "supabase/migrations/20261201000001_access_devices.sql",
@@ -89,6 +89,10 @@
     {
       "file": "supabase/migrations/20261224000001_instructor_panel.sql",
       "note": "D1. Las funciones instr_* del panel de instructor con su candado instr_gate, la tabla instructors, la cola lesson_file_cleanup y el tipo instructor_panel_write en la bitácora del panel, sumado sin reemplazar la lista. Necesita el catálogo, los cuestionarios y admin_course_actions"
+    },
+    {
+      "file": "supabase/migrations/20261225000001_trigger_function_grants.sql",
+      "note": "Quita a anon y a authenticated el permiso de ejecutar las funciones de disparador de public. La primera aplicación real encontró dos sin su revoke, lesson_assets_bunny_guard y lesson_playback_log_append_only. No define funciones"
     }
   ],
   "functions": [

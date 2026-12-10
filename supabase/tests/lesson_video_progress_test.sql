@@ -564,3 +564,12 @@ select pg_temp.as_anon();
 select pg_temp.expect(pg_temp.state('select count(*) from public.lesson_playback_log') = '42501',
   'V9. Sin sesión se pudo leer la bitácora de entregas');
 rollback;
+
+-- V10. Ninguna función de disparador de public se ejecuta por la API (20261225000001_trigger_function_grants.sql)
+select pg_temp.expect(
+  not exists (
+    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.prorettype = 'trigger'::regtype
+       and (has_function_privilege('anon', p.oid, 'execute')
+         or has_function_privilege('authenticated', p.oid, 'execute'))),
+  'V10. anon o authenticated pueden ejecutar una función de disparador');
