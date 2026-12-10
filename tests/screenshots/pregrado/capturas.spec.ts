@@ -43,7 +43,11 @@ async function shot(
   );
 }
 
-interface Args { page: Page; cloud: FakeSupabaseServer; courses: CourseServer }
+interface Args {
+  page: Page;
+  cloud: FakeSupabaseServer;
+  courses: CourseServer;
+}
 
 const capture = (
   number: number,

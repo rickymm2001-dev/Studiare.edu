@@ -21,6 +21,7 @@ vi.mock('@/data/cloud/client', () => ({
 }));
 
 import { useCloud } from '@/app/cloudState';
+import { defaultLoadOrders } from '@/features/store/loaders';
 import { loadWithCloud, startWithCloud } from './cloudLoaders';
 
 const ORDER = '3f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';
@@ -55,6 +56,17 @@ const fakeCloud = (): SupabaseClient =>
         }),
     },
   }) as unknown as SupabaseClient;
+
+it('los cargadores de Mis cursos y la clase esperan la sesión igual', async () => {
+  cloudState.current = fakeCloud();
+  useCloud.setState({ state: { status: 'checking' } });
+  const pending = defaultLoadOrders();
+  await Promise.resolve();
+  expect(rpcCalls).toEqual([]);
+  useCloud.setState({ state: { status: 'signed-out' } });
+  await pending;
+  expect(rpcCalls).toEqual(['my_orders:signed-out']);
+});
 
 describe('esperas de la compra', () => {
   beforeEach(() => {

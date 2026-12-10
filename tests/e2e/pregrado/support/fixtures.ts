@@ -41,4 +41,9 @@ export async function signIn(
   await expect(page.getByRole('link', { name: 'Mis cursos' }).first()).toBeVisible({
     timeout: 20_000,
   });
+  // La app reclama el dispositivo apenas entra. Recargar antes de que termine deja una sesión a medias, como quien cierra
+  // la pestaña en medio del inicio de sesión, y la pantalla siguiente dice que la sesión terminó
+  await expect
+    .poll(() => cloud.rpcCalls('claim_device').length, { timeout: 20_000 })
+    .toBeGreaterThan(0);
 }

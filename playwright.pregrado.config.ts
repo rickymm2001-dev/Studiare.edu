@@ -27,7 +27,10 @@ export default defineConfig({
   tsconfig: './tsconfig.tests.json',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
-  retries: process.env.CI ? 2 : 0,
+  retries: process.env.CI ? 2 : 1,
+  // Cada pantalla recarga la app de cero con la sesión simulada. En una computadora con poca memoria tarda más de los 5 s de siempre
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report-pregrado' }]],
   outputDir: 'test-results-pregrado',
   use: {
