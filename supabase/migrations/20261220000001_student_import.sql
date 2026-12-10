@@ -17,7 +17,7 @@
 drop function if exists public.student_import_existing_users(text[]);
 create function public.student_import_existing_users(p_emails text[])
 returns table (email text, user_id uuid, email_confirmed_at timestamptz, deleted_at timestamptz)
-language sql stable security definer set search_path = public, pg_temp as $
+language sql stable security definer set search_path = public, pg_temp as $$
   select lower(u.email)::text, u.id, u.email_confirmed_at, u.deleted_at
   from auth.users u
   where u.email is not null
@@ -42,13 +42,13 @@ $$;
 -- bloque que se da por comprar un curso solo contiene clases de ese curso
 create or replace function public.student_import_block_lessons(p_keys text[])
 returns table (block_key text, lesson_key text)
-language sql stable security definer set search_path = public, pg_temp as $
+language sql stable security definer set search_path = public, pg_temp as $$
   select b.legacy_key, l.legacy_key
   from public.blocks b
   join public.lessons l on l.block_id = b.id
   where b.legacy_key = any (coalesce(p_keys, array[]::text[]))
   order by b.legacy_key, l.legacy_key nulls first
-$;
+$$;
 
 -- Da los accesos de migración de una cuenta. Todo o nada, porque es una sola función
 --   granted   el acceso nació en esta llamada
