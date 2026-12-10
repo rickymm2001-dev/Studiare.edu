@@ -2,6 +2,7 @@
 node_modules/
 dist/
 dist-cloud/
+dist-pregrado/
 # Build de la calibración nocturna (B14), otro build que no entra a la app
 dist-calibration/
 dev-dist/
@@ -10,6 +11,8 @@ coverage/
 
 # Playwright
 test-results/
+test-results-pregrado/
+playwright-report-pregrado/
 playwright-report/
 blob-report/
 playwright/.cache/
@@ -53,3 +56,5 @@ Thumbs.db
 server/ai-config.local.json
 server/.ai-ledger.json
 server/*.tmp
+capturas-pregrado
+test-results-pregrado-capturas

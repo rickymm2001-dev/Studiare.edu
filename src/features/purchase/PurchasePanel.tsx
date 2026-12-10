@@ -2,12 +2,8 @@
 // un bloque o una materia. No sabe de precios, los recibe ya leídos de product_prices. El servidor decide el cobro
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import {
-  startCourseCheckout,
-  type CourseCheckoutResult,
-  type CourseMethod,
-} from '@/data/commerce/courseCheckout';
-import { getCloud } from '@/data/cloud/client';
+import type { CourseCheckoutResult, CourseMethod } from '@/data/commerce/courseCheckout';
+import { startWithCloud } from './cloudLoaders';
 import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
 import { RadioCards } from '@/ui/components/radio-cards';
@@ -18,13 +14,6 @@ export type StartCheckout = (
   productId: string,
   method: CourseMethod,
 ) => Promise<CourseCheckoutResult>;
-
-/** Por omisión llama a la función del servidor con la nube de la sesión */
-const startWithCloud: StartCheckout = async (productId, method) => {
-  const cloud = getCloud();
-  if (!cloud) return { ok: false, reason: 'not_configured' };
-  return startCourseCheckout(cloud, productId, method);
-};
 
 export interface PurchasePanelProps {
   productId: string;

@@ -2363,7 +2363,23 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
         user.password = password;
         sendEmail(user, url.searchParams.get('redirect_to') ?? `${appUrl}/`);
       }
-      return json({ ...userJson(user), identities: [] });
+      // Supabase devuelve la identidad de correo cuando la cuenta es nueva o sigue sin confirmar, y la lista vacía
+      // cuando el correo ya tenía una cuenta confirmada. La app distingue con eso el registro repetido
+      const identities =
+        user.emailConfirmedAt === null
+          ? [
+              {
+                identity_id: user.id,
+                id: user.id,
+                user_id: user.id,
+                provider: 'email',
+                identity_data: { email: user.email, sub: user.id, email_verified: false },
+                created_at: user.createdAt,
+                updated_at: user.createdAt,
+              },
+            ]
+          : [];
+      return json({ ...userJson(user), identities });
     }
     if (path === '/resend' && request.method() === 'POST') {
       const user = userByEmail(normalizeEmail(args.email) ?? '');

@@ -51,7 +51,9 @@ describe('Mis cursos', () => {
     expect(within(subject).getByRole('heading', { level: 3, name: 'Bloque uno' })).toBeVisible();
     const one = within(subject).getByRole('link', { name: 'Clase uno' });
     expect(one).toHaveAttribute('href', `/clase/${IDS.lesson1}`);
-    expect(within(subject).getByRole('progressbar', { name: /Clase uno, visto 50 %/ })).toBeVisible();
+    expect(
+      within(subject).getByRole('progressbar', { name: /Clase uno, visto 50 %/ }),
+    ).toBeVisible();
     expect(within(subject).getByText('Visto 50 %')).toBeVisible();
     // La clase con avance desconocido no muestra porcentaje ni barra
     expect(within(subject).getByRole('link', { name: 'Clase dos' })).toBeVisible();
@@ -99,7 +101,9 @@ describe('Mis cursos', () => {
   });
 
   it('sin cursos invita a la tienda', async () => {
-    renderMine({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: { subjects: [] } }) });
+    renderMine({
+      loadCourseLessons: () => Promise.resolve({ ok: true, courses: { subjects: [] } }),
+    });
     expect(await screen.findByText(text.emptyTitle)).toBeVisible();
     expect(screen.getByRole('link', { name: text.goToStore })).toHaveAttribute('href', '/tienda');
   });
@@ -123,5 +127,60 @@ describe('Mis cursos', () => {
     expect(alert).toHaveTextContent(text.errorTitle);
     fireEvent.click(within(alert).getByRole('button'));
     expect(await screen.findByRole('region', { name: 'Materia de prueba' })).toBeVisible();
+  });
+});
+
+describe('Agendar asesoría (G3)', () => {
+  const link = {
+    subjectId: IDS.subject as string,
+    subjectTitle: 'Materia de prueba',
+    instructorName: 'Profesora de prueba',
+    url: 'https://citas.ejemplo.mx/profesora',
+  };
+  const links = (list: (typeof link)[]) => () =>
+    Promise.resolve({ ok: true as const, links: list });
+
+  it('con la bandera prendida y una dirección, el botón abre la página de citas en otra pestaña', async () => {
+    renderMine({ bookingEnabled: true, loadBookingLinks: links([link]) });
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    const button = within(subject).getByRole('link', {
+      name: /Agendar asesoría con Profesora de prueba/,
+    });
+    expect(button).toHaveAttribute('href', 'https://citas.ejemplo.mx/profesora');
+    expect(button).toHaveAttribute('target', '_blank');
+    expect(button).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(button).toHaveTextContent(contentLaneText.booking.button);
+  });
+
+  it('sin dirección para la materia, el botón no aparece', async () => {
+    renderMine({ bookingEnabled: true, loadBookingLinks: links([]) });
+    await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(screen.queryByText(contentLaneText.booking.button)).toBeNull();
+  });
+
+  it('una dirección de otra materia no sale en esta', async () => {
+    renderMine({
+      bookingEnabled: true,
+      loadBookingLinks: links([{ ...link, subjectId: '99999999-9999-4999-8999-999999999999' }]),
+    });
+    await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(screen.queryByText(contentLaneText.booking.button)).toBeNull();
+  });
+
+  it('con la bandera apagada no pide nada y no pinta el botón', async () => {
+    const load = vi.fn(links([link]));
+    renderMine({ bookingEnabled: false, loadBookingLinks: load });
+    await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(load).not.toHaveBeenCalled();
+    expect(screen.queryByText(contentLaneText.booking.button)).toBeNull();
+  });
+
+  it('si fallan las asesorías, los cursos se ven igual', async () => {
+    renderMine({
+      bookingEnabled: true,
+      loadBookingLinks: () => Promise.resolve({ ok: false, reason: 'failed' }),
+    });
+    expect(await screen.findByRole('region', { name: 'Materia de prueba' })).toBeVisible();
+    expect(screen.queryByText(contentLaneText.booking.button)).toBeNull();
   });
 });

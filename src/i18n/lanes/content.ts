@@ -159,6 +159,41 @@ export const contentLaneText = {
     blockHeading: (title: string) => `Bloque ${title}`,
     subjectsRegion: 'Tus materias',
   },
+  // G3. Reseñas en la ficha de la materia y el botón Agendar asesoría en Mis cursos
+  reviews: {
+    title: 'Reseñas de la materia',
+    summary: (average: number, count: number) =>
+      `${average.toFixed(1).replace('.', ',')} de 5, ${count === 1 ? '1 reseña' : `${count} reseñas`}`,
+    listLabel: 'Lo que dicen los alumnos',
+    ratingLabel: (rating: number) => `${rating} de 5`,
+    onlyLatest: (shown: number, total: number) =>
+      `Se muestran las ${shown} más recientes de ${total}.`,
+    formTitle: 'Tu reseña',
+    formTitleEdit: 'Editar tu reseña',
+    formIntro: 'Solo la dejan quienes tienen acceso a la materia. Se muestra con tu alias.',
+    ratingLegend: 'Tu calificación, de 1 a 5',
+    ratingOption: (rating: number) => `${rating}`,
+    bodyLabel: 'Comentario, opcional',
+    bodyHint: (left: number) => `Te quedan ${left} letras.`,
+    submit: 'Publicar reseña',
+    submitEdit: 'Guardar cambios',
+    saving: 'Guardando',
+    saved: 'Listo, tu reseña quedó guardada.',
+    pickRating: 'Elige una calificación de 1 a 5.',
+    failures: {
+      unauthorized: 'Tu sesión terminó. Entra de nuevo para dejar tu reseña.',
+      device: 'Tu cuenta está activa en otro dispositivo. Cámbiala a este desde Configuración.',
+      no_access: 'Tu acceso a esta materia ya no está vigente, así que no se puede guardar.',
+      invalid_rating: 'Elige una calificación de 1 a 5.',
+      invalid_text: 'El comentario puede tener hasta 600 letras.',
+      failed: 'No pudimos guardar tu reseña. Inténtalo de nuevo.',
+    },
+  },
+  booking: {
+    button: 'Agendar asesoría',
+    buttonFor: (instructor: string) =>
+      `Agendar asesoría con ${instructor}, se abre en otra pestaña`,
+  },
   toolsLock: {
     checking: 'Revisando tu acceso a las herramientas',
     checkFailedTitle: 'No pudimos comprobar tu acceso',

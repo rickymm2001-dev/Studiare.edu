@@ -26,6 +26,7 @@ const copy = panelsLaneText.courseAdmin.commissions;
 const P1 = '11111111-1111-4111-8111-111111111111';
 const P2 = '22222222-2222-4222-8222-222222222222';
 const CUT = '33333333-3333-4333-8333-333333333333';
+const ORDER = '44444444-4444-4444-8444-444444444444';
 const AT = '2027-03-02T12:00:00.000Z';
 
 const ok = <T,>(value: T): CourseAdminResult<T> => ({ ok: true, value });
@@ -287,6 +288,42 @@ describe('CommissionsAdminScreen', () => {
     });
     render(<CommissionsAdminScreen api={api} />);
     expect(await screen.findByText(copy.skippedReasons.same_email ?? '')).toBeInTheDocument();
+  });
+
+  it('repite la comisión de una orden y dice cuántos renglones quedaron', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    render(<CommissionsAdminScreen api={api} />);
+    await screen.findByText('Ana Promotora');
+    await user.type(screen.getByLabelText(copy.retryLabel), ORDER);
+    await user.click(screen.getByRole('button', { name: copy.retryButton }));
+    await waitFor(() => {
+      expect(api.retryCommission).toHaveBeenCalledWith(ORDER);
+    });
+    expect(await screen.findByText(copy.retried(1))).toBeInTheDocument();
+  });
+
+  it('no manda un id de orden mal escrito', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    render(<CommissionsAdminScreen api={api} />);
+    await screen.findByText('Ana Promotora');
+    await user.type(screen.getByLabelText(copy.retryLabel), 'no-es-un-id');
+    await user.click(screen.getByRole('button', { name: copy.retryButton }));
+    expect(await screen.findByText(copy.retryInvalid)).toBeInTheDocument();
+    expect(api.retryCommission).not.toHaveBeenCalled();
+  });
+
+  it('una orden que no existe se dice con el texto de la base', async () => {
+    const api = fakeApi({
+      retryCommission: () => Promise.resolve(fail('invalid', 'Esa orden no existe')),
+    });
+    const user = userEvent.setup();
+    render(<CommissionsAdminScreen api={api} />);
+    await screen.findByText('Ana Promotora');
+    await user.type(screen.getByLabelText(copy.retryLabel), ORDER);
+    await user.click(screen.getByRole('button', { name: copy.retryButton }));
+    expect(await screen.findByText(/Esa orden no existe/)).toBeInTheDocument();
   });
 
   it('sin permiso de admin lo dice y deja reintentar', async () => {

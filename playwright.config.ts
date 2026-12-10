@@ -25,6 +25,9 @@ const PROXY_URL = loopbackUrl(PORTS.proxy);
 /** Las pruebas de nube viven aparte y solo corren contra el build con la nube configurada */
 const CLOUD_TESTS = /tests[\\/]e2e[\\/]cloud[\\/].*\.spec\.ts$/;
 
+/** Las de pregrado tienen su propio build y su propia configuración, playwright.pregrado.config.ts (H1) */
+const PREGRADO_TESTS = /tests[\\/]e2e[\\/]pregrado[\\/].*\.spec\.ts$/;
+
 const MOBILE = {
   browserName: 'chromium',
   viewport: { width: 390, height: 844 },
@@ -48,7 +51,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  // En CI el reporter github deja cada prueba fallida como anotación del trabajo, que se lee sin bajar el log
+  reporter: process.env.CI
+    ? [['list'], ['github'], ['html', { open: 'never' }]]
+    : [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: PREVIEW_URL,
     locale: 'es-MX',
@@ -67,12 +73,12 @@ export default defineConfig({
   projects: [
     {
       name: 'mobile',
-      testIgnore: CLOUD_TESTS,
+      testIgnore: [CLOUD_TESTS, PREGRADO_TESTS],
       use: MOBILE,
     },
     {
       name: 'desktop',
-      testIgnore: CLOUD_TESTS,
+      testIgnore: [CLOUD_TESTS, PREGRADO_TESTS],
       use: DESKTOP,
     },
     {

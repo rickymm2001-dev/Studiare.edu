@@ -14,6 +14,7 @@
 --   P9  borrar, esconder y reordenar
 --   P10 página de citas
 --   P11 candado de archivos, bitácora del admin, accesos al borrar, cuestionario en borrador, partes y ventas
+--   P12 esconder el cuestionario que sostiene una clase publicada no se permite
 \set ON_ERROR_STOP on
 
 create or replace function pg_temp.id(k text) returns uuid language plpgsql immutable as $$
@@ -943,6 +944,71 @@ select pg_temp.expect((select count(*) = current_setting('d1.sales_before')::int
 reset role;
 update public.subjects set instructor_id = pg_temp.id('in2') where id = pg_temp.id('SB');
 
+
+-- P12. Esconder el cuestionario que sostiene una clase publicada no se permite (20261226000001_my_commissions.sql). Se
+-- usa la clase d1.l11, publicada y con d1.q11 como único contenido
+select pg_temp.as_user('in1');
+select pg_temp.expect(
+  pg_temp.hint(format($q$select public.instr_set_quiz_status(%L, 'hidden')$q$, current_setting('d1.q11'))) = 'last_content'
+  and pg_temp.state(format($q$select public.instr_set_quiz_status(%L, 'hidden')$q$, current_setting('d1.q11'))) = '22023',
+  'P12. Se escondió el único contenido de una clase publicada');
+reset role;
+select pg_temp.expect(
+  (select status = 'published' from public.quizzes where id = current_setting('d1.q11')::uuid)
+  and (select status = 'published' from public.lessons where id = current_setting('d1.l11')::uuid),
+  'P12. El cuestionario o la clase cambiaron de estado a pesar del rechazo');
+-- Con otro cuestionario publicado y con preguntas, el primero ya se puede esconder
+select pg_temp.as_user('in1');
+select set_config('d1.q12', public.instr_create_quiz('lesson', current_setting('d1.l11')::uuid, 'D1 Quiz dos', null)::text, true);
+select public.instr_save_question(current_setting('d1.q12')::uuid, null, 'true_false', 'Pregunta dos', '[]', '["true"]', '', '[]');
+select pg_temp.expect(
+  pg_temp.hint(format($q$select public.instr_set_quiz_status(%L, 'hidden')$q$, current_setting('d1.q11'))) = 'last_content',
+  'P12. Un segundo cuestionario en borrador no debía sostener la clase');
+select public.instr_set_quiz_status(current_setting('d1.q12')::uuid, 'published');
+select pg_temp.expect(
+  public.instr_set_quiz_status(current_setting('d1.q11')::uuid, 'hidden') = 'hidden',
+  'P12. Con otro cuestionario publicado y con preguntas se debía poder esconder el primero');
+-- Ahora el segundo es el último. Se rechaza, y con un archivo en la clase ya se puede
+select pg_temp.expect(
+  pg_temp.hint(format($q$select public.instr_set_quiz_status(%L, 'hidden')$q$, current_setting('d1.q12'))) = 'last_content',
+  'P12. Se escondió el último cuestionario publicado de la clase');
+reset role;
+select pg_temp.as_service();
+select public.register_lesson_file(pg_temp.id('in1'), current_setting('d1.l11')::uuid,
+  current_setting('d1.l11') || '/abababab-0000-4ccc-8ddd-eeeeeeeeeeee.pdf', 'pdf', 'apoyo');
+reset role;
+select pg_temp.as_user('in1');
+select pg_temp.expect(
+  public.instr_set_quiz_status(current_setting('d1.q12')::uuid, 'hidden') = 'hidden',
+  'P12. Con un archivo en la clase se debía poder esconder el último cuestionario');
+-- Volver a publicar sigue permitido, y esconder el cuestionario de una clase escondida también
+select pg_temp.expect(
+  public.instr_set_quiz_status(current_setting('d1.q12')::uuid, 'published') = 'published',
+  'P12. No se pudo volver a publicar el cuestionario');
+-- La clase escondida (no es borrador) también se protege, igual que remove_lesson_file. Una clase en borrador no
+select set_config('d1.l12', public.instr_create_lesson(current_setting('d1.b')::uuid, 'D1 Clase escondida', '', null)::text, true);
+select set_config('d1.q13', public.instr_create_quiz('lesson', current_setting('d1.l12')::uuid, 'D1 Quiz tres', null)::text, true);
+select public.instr_save_question(current_setting('d1.q13')::uuid, null, 'true_false', 'Pregunta tres', '[]', '["true"]', '', '[]');
+select public.instr_set_quiz_status(current_setting('d1.q13')::uuid, 'published');
+select pg_temp.expect(
+  public.instr_set_quiz_status(current_setting('d1.q13')::uuid, 'hidden') = 'hidden',
+  'P12. En una clase en borrador se debía poder esconder el cuestionario');
+select public.instr_set_quiz_status(current_setting('d1.q13')::uuid, 'published');
+select public.instr_set_status('lesson', current_setting('d1.l12')::uuid, 'published');
+select public.instr_set_status('lesson', current_setting('d1.l12')::uuid, 'hidden');
+select pg_temp.expect(
+  pg_temp.hint(format($q$select public.instr_set_quiz_status(%L, 'hidden')$q$, current_setting('d1.q13'))) = 'last_content',
+  'P12. Se escondió el último contenido de una clase escondida, que no es borrador');
+reset role;
+select pg_temp.expect(
+  has_function_privilege('authenticated', 'public.instr_set_quiz_status(uuid, text)', 'execute')
+  and not has_function_privilege('anon', 'public.instr_set_quiz_status(uuid, text)', 'execute')
+  and not has_function_privilege('service_role', 'public.instr_set_quiz_status(uuid, text)', 'execute'),
+  'P12. Los permisos de instr_set_quiz_status cambiaron al redefinirla');
+select pg_temp.as_user('st1');
+select pg_temp.expect(pg_temp.state(format($q$select public.instr_set_quiz_status(%L, 'hidden')$q$, current_setting('d1.q12'))) = '42501',
+  'P12. Un alumno pudo esconder un cuestionario');
+reset role;
 
 rollback;
 

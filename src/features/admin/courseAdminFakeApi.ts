@@ -29,12 +29,15 @@ export function fakeApi(overrides: Partial<Record<keyof CourseAdminApi, unknown>
     assignSubjectInstructor: vi.fn(() => Promise.resolve(ok(true as const))),
     listAlerts: vi.fn(() => Promise.resolve(ok({ rows: [], total: 0 }))),
     attendAlert: vi.fn(() => Promise.resolve(ok(true))),
+    listReviews: vi.fn(() => Promise.resolve(ok({ rows: [], total: 0 }))),
+    setReviewHidden: vi.fn(() => Promise.resolve(ok(true))),
     listBlocks: vi.fn(() => Promise.resolve(ok([]))),
     listLessons: vi.fn(() => Promise.resolve(ok([]))),
   };
   const wrapped: Record<string, unknown> = { ...defaults };
   for (const [key, value] of Object.entries(overrides)) {
-    wrapped[key] = typeof value === 'function' ? vi.fn(value as (...args: never[]) => unknown) : value;
+    wrapped[key] =
+      typeof value === 'function' ? vi.fn(value as (...args: never[]) => unknown) : value;
   }
   return wrapped as unknown as CourseAdminApi & {
     [K in keyof CourseAdminApi]: ReturnType<typeof vi.fn>;

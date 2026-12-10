@@ -48,7 +48,23 @@ describe('banderas de lanzamiento', () => {
     expect(isFeatureEnabled('demoTools', { appEnv: 'demo', stored: null })).toBe(true);
     expect(isFeatureEnabled('demoTools', { appEnv: 'production', stored: null })).toBe(false);
     // El aviso de Versión de demostración sigue prendido en producción hasta que llegue el banco real (B11)
-    expect(isFeatureEnabled('demoBank', { appEnv: 'production', stored: null })).toBe(true);
+    expect(
+      isFeatureEnabled('demoBank', { appEnv: 'production', stored: null, audience: 'enarm' }),
+    ).toBe(true);
+  });
+
+  it('el aviso de Versión de demostración no existe en pregrado, que no usa el banco de muestra', () => {
+    for (const appEnv of ['development', 'demo', 'production'] as const) {
+      expect(
+        isFeatureEnabled('demoBank', { appEnv, stored: null, audience: 'pregrado' }),
+        appEnv,
+      ).toBe(false);
+      // Ni siquiera una copia del servidor que lo prenda
+      expect(
+        isFeatureEnabled('demoBank', { appEnv, stored: { demoBank: true }, audience: 'pregrado' }),
+        appEnv,
+      ).toBe(false);
+    }
   });
 
   it('la prueba gratis y los pases en efectivo solo vienen prendidos en desarrollo, y el servidor los prende (B10)', () => {
@@ -223,6 +239,32 @@ describe('banderas de lanzamiento', () => {
     for (const raw of ['{ no es json', '[]', JSON.stringify({ demoTools: 'sí' })]) {
       localStorage.setItem(FLAGS_KEY, raw);
       expect(readStoredFlags(), raw).toBeNull();
+    }
+  });
+});
+
+describe('banderas de asesorías y reseñas (G3)', () => {
+  it('nacen apagadas en los tres entornos y en las dos audiencias', () => {
+    for (const name of ['courseReviews', 'courseBooking'] as const) {
+      for (const appEnv of APP_ENVS) {
+        expect(FEATURE_FLAGS[name].defaults[appEnv], `${name} ${appEnv}`).toBe(false);
+        for (const audience of ['pregrado', 'enarm'] as const) {
+          expect(isFeatureEnabled(name, { appEnv, stored: null, audience }), name).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('el servidor las prende solo en la construcción de pregrado', () => {
+    for (const name of ['courseReviews', 'courseBooking'] as const) {
+      const stored = { [name]: true };
+      expect(isFeatureEnabled(name, { appEnv: 'production', stored, audience: 'pregrado' })).toBe(
+        true,
+      );
+      expect(isFeatureEnabled(name, { appEnv: 'production', stored, audience: 'enarm' })).toBe(
+        false,
+      );
+      expect(StoredFlagsSchema.safeParse({ [name]: 'si' }).success).toBe(false);
     }
   });
 });

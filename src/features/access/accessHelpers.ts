@@ -21,3 +21,13 @@ export function shortDate(millis: number): string {
   if (!Number.isFinite(millis) || millis <= 0) return '';
   return new Date(millis).toLocaleDateString('es-MX', { day: 'numeric', month: 'long' });
 }
+
+/**
+ * El correo que otra pantalla de acceso dejó en el estado de la navegación, para no pedirlo dos veces. Viaja
+ * en el estado y no en la dirección, para que el correo no quede en el historial ni en los registros
+ */
+export function emailFromState(state: unknown): string {
+  if (typeof state !== 'object' || state === null) return '';
+  const email = (state as { email?: unknown }).email;
+  return typeof email === 'string' ? email : '';
+}

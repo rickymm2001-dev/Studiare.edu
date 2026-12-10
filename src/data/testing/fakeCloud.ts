@@ -189,6 +189,10 @@ export interface FakeCloud {
   trialUsed: Set<string>;
   /** Error con el que responde signInWithOtp, como el rechazo del registro por invitación (B9) */
   otpError: { status: number; message: string } | null;
+  /** Correos que ya tienen una cuenta confirmada. signUp les contesta como Supabase, sin identidades (A1) */
+  registeredEmails: Set<string>;
+  /** Registros que se pidieron con signUp, en orden. Cada uno dice si Supabase habría mandado el código */
+  signUps: { email: string; sentCode: boolean }[];
   /** Entradas con Google que se pidieron con signInWithOAuth, en orden (B9) */
   oauthRequests: { provider: string; redirectTo: string | undefined }[];
   /** Segundo factor de la sesión (B9) */
@@ -273,6 +277,8 @@ export function makeFakeCloud(options: FakeCloudOptions = {}): FakeCloud {
     plans: new Map(),
     trialUsed: new Set(),
     otpError: null,
+    registeredEmails: new Set(),
+    signUps: [],
     oauthRequests: [],
     mfa: {
       level: 'aal1',
@@ -432,6 +438,19 @@ export function makeFakeCloud(options: FakeCloudOptions = {}): FakeCloud {
       signInWithOtp: (params: { email: string }) => {
         fake.otpRequests.push({ email: params.email });
         return Promise.resolve({ data: {}, error: fake.otpError });
+      },
+      // Crear cuenta. Con un correo ya confirmado Supabase responde 200 sin mandar nada y con un usuario sin
+      // identidades. Con uno nuevo manda el código y no abre sesión (A1)
+      signUp: (params: { email: string }) => {
+        const exists = fake.registeredEmails.has(params.email);
+        fake.signUps.push({ email: params.email, sentCode: !exists });
+        return Promise.resolve({
+          data: {
+            user: { id: 'usuario-nuevo', email: params.email, identities: exists ? [] : [{}] },
+            session: null,
+          },
+          error: null,
+        });
       },
       // Entrar con Google. En el navegador real la página se va a Google. Aquí solo se anota
       signInWithOAuth: (params: { provider: string; options?: { redirectTo?: string } }) => {

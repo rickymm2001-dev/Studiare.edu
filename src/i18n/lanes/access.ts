@@ -75,13 +75,20 @@ export const accessLaneText = {
     haveAccount: 'Ya tengo cuenta',
     codeTitle: 'Revisa tu correo',
     codeBody: (email: string) =>
-      `Te mandamos un código a ${email}. Escríbelo aquí para verificar tu correo. Si el correo ya tenía cuenta, no llegará nada y puedes entrar o recuperar tu contraseña.`,
+      `Te mandamos un código a ${email}. Escríbelo aquí para verificar tu correo.`,
+    existsTitle: 'Este correo ya tiene una cuenta',
+    existsBody: (email: string) =>
+      `${email} ya está registrado, así que no mandamos ningún código. Entra con tu contraseña o, si no la recuerdas, crea una nueva.`,
+    existsSignIn: 'Ya tengo cuenta',
+    existsForgot: 'Olvidé mi contraseña',
+    existsOther: 'Usar otro correo',
     done: 'Listo, tu correo quedó verificado. Te llevamos a terminar tu registro.',
     errors: {
       rate_limited: 'Hay demasiados intentos. Espera unos minutos y vuelve a intentar.',
       invitation_required:
         'Por ahora el registro es solo con invitación. Escribe el correo con el que te invitaron.',
       weak_password: 'La contraseña es muy fácil de adivinar. Prueba con otra.',
+      already_registered: 'Este correo ya tiene una cuenta.',
       failed: 'No pudimos crear la cuenta. Revisa tu conexión e intenta de nuevo.',
       no_cloud: 'La nube no está conectada en esta versión.',
     },

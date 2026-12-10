@@ -1,6 +1,7 @@
 // Cargadores por omisión de las pantallas de la tienda. Cada pantalla los recibe por props para probarse sin
 // red. Con el cliente de la nube sin bajar todavía, lo bajan. Sin servidor configurado devuelven un fallo
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { whenSessionChecked } from '@/app/cloudState';
 import { getCloud, loadCloud } from '@/data/cloud/client';
 import {
   loadMyAccess,
@@ -22,9 +23,32 @@ import {
   type MyCourseRefundsResult,
   type RequestRefundResult,
 } from '@/data/catalog/courseRefunds';
+import {
+  loadBookingLinks,
+  loadMyReview,
+  loadPublicReviews,
+  saveReview,
+  type BookingLinksResult,
+  type MyReviewResult,
+  type PublicReviewsResult,
+  type SaveReviewResult,
+} from '@/data/catalog/reviews';
 import { loadStoreCatalog, type StoreCatalogResult } from '@/data/catalog/storeCatalog';
+import {
+  loadMyPlan,
+  loadPlanOffers,
+  openPlanPortal,
+  startPlanCheckout,
+  type MyPlanResult,
+  type PlanBilling,
+  type PlanCheckoutResult,
+  type PlanOffersResult,
+  type PlanPortalResult,
+} from '@/data/commerce/coursePlans';
 
+/** Espera a que la sesión se revise para no pedir con la llave pública en una carga en frío */
 export async function cloudOrLoad(): Promise<SupabaseClient | null> {
+  await whenSessionChecked();
   return getCloud() ?? (await loadCloud());
 }
 
@@ -73,4 +97,59 @@ export const defaultRequestRefund: RequestRefund = async (orderId, reason) => {
   return cloud
     ? requestCourseRefund(cloud, orderId, reason)
     : { ok: false, reason: 'unauthorized' };
+};
+
+// G3. Reseñas y asesorías. Solo se piden con su bandera prendida
+export type LoadPublicReviews = (subjectId: string) => Promise<PublicReviewsResult>;
+export type LoadMyReview = (subjectId: string) => Promise<MyReviewResult>;
+export type SaveReview = (
+  subjectId: string,
+  rating: number,
+  body: string,
+) => Promise<SaveReviewResult>;
+export type LoadBookingLinks = () => Promise<BookingLinksResult>;
+
+export const defaultLoadPublicReviews: LoadPublicReviews = async (subjectId) => {
+  const cloud = await cloudOrLoad();
+  return cloud ? loadPublicReviews(cloud, subjectId) : { ok: false, reason: 'failed' };
+};
+export const defaultLoadMyReview: LoadMyReview = async (subjectId) => {
+  const cloud = await cloudOrLoad();
+  return cloud ? loadMyReview(cloud, subjectId) : { ok: false, reason: 'unauthorized' };
+};
+export const defaultSaveReview: SaveReview = async (subjectId, rating, body) => {
+  const cloud = await cloudOrLoad();
+  return cloud ? saveReview(cloud, subjectId, rating, body) : { ok: false, reason: 'unauthorized' };
+};
+export const defaultLoadBookingLinks: LoadBookingLinks = async () => {
+  const cloud = await cloudOrLoad();
+  return cloud ? loadBookingLinks(cloud) : { ok: false, reason: 'unauthorized' };
+};
+
+// B3. Planes por suscripción. Solo se usan con la bandera coursePlans prendida
+export type LoadPlanOffers = () => Promise<PlanOffersResult>;
+export type LoadMyPlan = () => Promise<MyPlanResult>;
+export type StartPlanCheckout = (
+  productId: string,
+  billing: PlanBilling,
+) => Promise<PlanCheckoutResult>;
+export type OpenPlanPortal = () => Promise<PlanPortalResult>;
+
+export const defaultLoadPlanOffers: LoadPlanOffers = async () => {
+  const cloud = await cloudOrLoad();
+  return cloud ? loadPlanOffers(cloud) : { ok: false };
+};
+export const defaultLoadMyPlan: LoadMyPlan = async () => {
+  const cloud = await cloudOrLoad();
+  return cloud ? loadMyPlan(cloud) : { ok: false, reason: 'unauthorized' };
+};
+export const defaultStartPlanCheckout: StartPlanCheckout = async (productId, billing) => {
+  const cloud = await cloudOrLoad();
+  return cloud
+    ? startPlanCheckout(cloud, productId, billing)
+    : { ok: false, reason: 'unauthorized' };
+};
+export const defaultOpenPlanPortal: OpenPlanPortal = async () => {
+  const cloud = await cloudOrLoad();
+  return cloud ? openPlanPortal(cloud) : { ok: false, reason: 'failed' };
 };

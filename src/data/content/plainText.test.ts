@@ -85,9 +85,14 @@ describe('texto plano de tarjeta', () => {
           const tags = [...html.matchAll(/<\/?([a-z]+)/gi)].map((match) => match[1]);
           expect(tags.every((tag) => tag === 'p' || tag === 'br' || tag === 'span')).toBe(true);
           expect(htmlToText(html)).toBe(normalizeText(text));
-          expect(htmlToText(sanitizer.sanitize(html, () => null))).toBe(normalizeText(text));
+          // El saneador de las tarjetas cambia a propósito el espacio duro por uno normal (cardHtml.ts)
+          expect(htmlToText(sanitizer.sanitize(html, () => null))).toBe(
+            normalizeText(text).replace(/\u00a0/g, ' '),
+          );
         },
       ),
+      // El espacio duro entre dos signos es el contraejemplo que encontró el CI
+      { examples: [['¡\u00a0!', []]] },
     );
     // Las marcas pasan por el saneador de las tarjetas
     expect(sanitizer.sanitize(textToHtml('Option A and B', ['Option A']), () => null)).toBe(

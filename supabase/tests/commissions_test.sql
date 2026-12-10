@@ -13,6 +13,7 @@
 --   C10 repetir la migración no cambia nada, y el relleno hacia atrás da su comisión a lo que quedó sin ella
 --   C11 falla del enganche de pago (aviso sin cuenta), falla del enganche de reversa (el error sube y se deshace),
 --       reintento del admin, reversa por cobro cuando la orden ya no existe, borde de la disponibilidad
+--   C12 contracargo con la orden ya borrada. Lo que ve el admin, la reversa que apunta a su comisión y que un aviso repetido no reversa dos veces
 --   Dentro de C2, C8 y C9, además. Un promotor dado de baja entre el pago y el corte cobra lo suyo, una orden con
 --   comisión de monto cero no deja renglón, una disputa abierta deja su comisión fuera del corte, un corte atorado
 --   se da por terminado y lo no pagado pasa al siguiente, y el cierre se niega con una comisión de orden revertida
@@ -329,6 +330,29 @@ select public.record_course_dispute(:'o12', 'dp_e2_1', 'opened', 'pi_e2_b12',
   jsonb_build_object('status', 'needs_response', 'reason', 'fraudulent')) ->> 'status' as dsp \gset
 select pg_temp.expect(:'dsp' = 'opened' and (select status = 'disputed' from public.orders where id = :'o12'),
   'C2. La orden debía quedar en disputa');
+-- Mis comisiones con una orden en disputa. El renglón no la delata (sigue disponible, sin razón ni hora) y solo el
+-- resumen la cuenta como por llegar, igual que commission_balance_rows
+begin;
+select pg_temp.as_user('p');
+select public.my_commissions(500, 0)::text as mc_disp \gset
+commit;
+select pg_temp.expect(
+  (select count(*) filter (where e ->> 'status' = 'available')
+     = (select count(*) from public.commission_ledger l where l.promoter_id = pg_temp.id('p') and l.kind = 'accrual'
+          and l.available_at <= now() and not exists (select 1 from public.commission_ledger r where r.reverses_id = l.id))
+   from jsonb_array_elements(:'mc_disp'::jsonb -> 'rows') e)
+  and not exists (
+    select 1 from jsonb_array_elements(:'mc_disp'::jsonb -> 'rows') e, jsonb_object_keys(e) k
+    where k not in ('kind', 'amount_mxn', 'level', 'pct', 'status', 'created_on', 'available_on'))
+  and not exists (
+    select 1 from jsonb_array_elements(:'mc_disp'::jsonb -> 'rows') e
+    where e ->> 'created_on' !~ '^\d{4}-\d{2}-\d{2}$'
+       or (e ->> 'available_on' is not null and e ->> 'available_on' !~ '^\d{4}-\d{2}-\d{2}$'))
+  and (select b.pending_mxn = (:'mc_disp'::jsonb -> 'summary' ->> 'pending_mxn')::numeric
+         and b.available_mxn + b.reversed_mxn = (:'mc_disp'::jsonb -> 'summary' ->> 'available_mxn')::numeric
+         and b.balance_mxn = (:'mc_disp'::jsonb -> 'summary' ->> 'balance_mxn')::numeric
+       from public.commission_balance_rows(now()) b where b.promoter_id = pg_temp.id('p')),
+  'C2. Mis comisiones no debía delatar la disputa en el renglón, ni traer hora, y su resumen debía coincidir con el del admin');
 -- El porcentaje queda congelado aunque después cambie la tasa del promotor
 begin;
 select pg_temp.as_user('adm');
@@ -998,6 +1022,33 @@ select pg_temp.expect(:n1 = 1 and :n2 = 0
   and pg_temp.sum_of(:'obd', 'accrual') + pg_temp.sum_of(:'obd', 'reversal') = 0,
   'C11. La reversa por cobro debía anular la comisión de la orden borrada una sola vez');
 drop function public.e2_fail();
+
+-- ===================================================================== C12. Contracargo con la orden ya borrada, más a fondo
+-- C11 dejó la orden de bd borrada y su comisión reversada por el cobro. Aquí se revisa lo que ve el admin, que la reversa
+-- apunta a su comisión, y que un aviso repetido o de otra razón, o por el cobro de una orden ya devuelta, no reversa dos veces
+begin;
+select pg_temp.as_user('adm');
+select count(*) as led_n, coalesce(sum(amount_mxn), 0) as led_sum
+  from public.admin_list_commission_ledger(pg_temp.id('p'), 100, 0) where order_id = :'obd' \gset
+commit;
+select pg_temp.expect(:led_n = 2 and :led_sum = 0,
+  'C12. El admin debía ver la comisión y su reversa de la orden borrada, y sumar cero');
+select pg_temp.expect(
+  (select r.reverses_id = a.id and r.order_id = a.order_id and r.promoter_id = a.promoter_id and r.amount_mxn = -a.amount_mxn
+     and r.payment_intent = a.payment_intent and r.reason = 'chargeback'
+   from public.commission_ledger r join public.commission_ledger a on a.id = r.reverses_id
+   where r.order_id = :'obd' and r.kind = 'reversal'),
+  'C12. La reversa de la orden borrada debía apuntar a su comisión, con el mismo promotor, monto y cobro');
+begin;
+set local role service_role;
+select public.commission_reverse_by_intent('pi_e2_bd', 'refund') as again_refund \gset
+select public.commission_reverse_by_intent('pi_e2_bf', 'refund') as already_refunded \gset
+commit;
+select pg_temp.expect(:again_refund = 0 and :already_refunded = 0
+  and (select count(*) = 1 and bool_and(reason = 'chargeback') from public.commission_ledger
+       where order_id = :'obd' and kind = 'reversal')
+  and (select count(*) = 1 from public.commission_ledger where order_id = :'obf' and kind = 'reversal'),
+  'C12. Otro aviso por el mismo cobro, o por el de una orden ya devuelta, no debía reversar dos veces');
 
 -- ===================================================================== C10. Repetir la migración
 select count(*) as n_ledger from public.commission_ledger \gset

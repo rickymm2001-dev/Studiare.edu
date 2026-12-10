@@ -5,6 +5,7 @@
 import { PlayCircle } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { coveringAccess } from '@/data/catalog/coverage';
 import { findSubject, type StoreLesson } from '@/data/catalog/storeCatalog';
 import { PurchasePanel } from '@/features/purchase/PurchasePanel';
@@ -25,6 +26,7 @@ import {
 } from './parts';
 import { blockPath } from './paths';
 import type { StoreScreenProps } from './StoreScreen';
+import { SubjectReviews, type SubjectReviewsProps } from './SubjectReviews';
 import { useStoreData } from './useStoreData';
 
 const store = contentLaneText.store;
@@ -54,7 +56,14 @@ export function SubjectScreen({
   loadAccess = defaultLoadAccess,
   now = () => new Date(),
   subjectSlug,
-}: StoreScreenProps & { subjectSlug?: string }) {
+  reviewsEnabled = isFeatureEnabled('courseReviews'),
+  reviewLoaders,
+}: StoreScreenProps & {
+  subjectSlug?: string;
+  /** Las reseñas de G3. Por omisión las manda la bandera courseReviews, apagada no se pide nada */
+  reviewsEnabled?: boolean;
+  reviewLoaders?: Omit<SubjectReviewsProps, 'subjectId'>;
+}) {
   const params = useParams();
   const slug = subjectSlug ?? params.subjectSlug ?? '';
   const { state, retry } = useStoreData(loadCatalog, loadAccess);
@@ -187,6 +196,7 @@ export function SubjectScreen({
           </ol>
         </section>
       </div>
+      {reviewsEnabled ? <SubjectReviews subjectId={subject.id} {...reviewLoaders} /> : null}
     </>
   );
 }

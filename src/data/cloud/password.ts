@@ -51,12 +51,16 @@ export type SignUpResult =
   | { ok: true; needsCode: true }
   /** El proyecto no pide confirmar el correo y la sesión ya abrió */
   | { ok: true; needsCode: false }
-  | { ok: false; reason: Reason | 'invitation_required' | 'weak_password' };
+  | {
+      ok: false;
+      reason: Reason | 'invitation_required' | 'weak_password' | 'already_registered';
+    };
 
 /**
  * Crea la cuenta con correo y contraseña. Supabase manda al correo un enlace y un código para verificarlo.
- * Si el correo ya tenía cuenta, Supabase responde igual, para no revelar quién tiene una, así que la pantalla
- * lo dice con palabras neutras
+ * Si el correo ya tiene una cuenta confirmada, Supabase contesta 200 sin mandar nada y devuelve un usuario sin
+ * identidades. Ese caso se distingue aquí, porque sin esto la pantalla diría que mandó un código que nunca
+ * llega. Una cuenta sin confirmar sí trae identidades y recibe otro código, así que sigue por el camino normal
  */
 export async function signUpWithPassword(
   cloud: SupabaseClient,
@@ -73,10 +77,16 @@ export async function signUpWithPassword(
       if (codeOf(error) === 'weak_password') return { ok: false, reason: 'weak_password' };
       return { ok: false, reason: statusOf(error) === 429 ? 'rate_limited' : 'failed' };
     }
+    if (hasNoIdentities(data.user)) return { ok: false, reason: 'already_registered' };
     return { ok: true, needsCode: !data.session };
   } catch {
     return { ok: false, reason: 'failed' };
   }
+}
+
+/** Un usuario con la lista de identidades vacía es la respuesta de Supabase a un registro repetido */
+function hasNoIdentities(user: { identities?: unknown } | null | undefined): boolean {
+  return Array.isArray(user?.identities) && user.identities.length === 0;
 }
 
 /** Manda otra vez el código de verificación del registro */

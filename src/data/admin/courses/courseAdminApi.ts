@@ -14,6 +14,7 @@ import {
   OrderRowSchema,
   PriceHistoryRowSchema,
   ProductRowSchema,
+  ReviewRowSchema,
   StudentRowSchema,
   SubjectRowSchema,
   type AccessScope,
@@ -25,8 +26,7 @@ export type CourseAdminCloud = Pick<SupabaseClient, 'rpc' | 'from'>;
 
 export type CourseAdminFailure = 'not_admin' | 'no_session' | 'network' | 'invalid' | 'unknown';
 export type CourseAdminResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; reason: CourseAdminFailure; message?: string };
+  { ok: true; value: T } | { ok: false; reason: CourseAdminFailure; message?: string };
 
 /** Filas por página de las listas largas. Las funciones de la base topan en 100 */
 export const COURSE_ADMIN_PAGE_SIZE = 25;
@@ -218,15 +218,13 @@ export function findStudent(cloud: CourseAdminCloud, email: string) {
   return call(cloud, 'admin_find_student', { p_email: email }, (data) => {
     const rows = listOf(StudentRowSchema)(data);
     return rows
-      ? rows.map(
-          (row): StudentHit => ({
-            userId: row.user_id,
-            alias: row.alias,
-            email: row.email,
-            role: row.role,
-            createdAt: row.created_at,
-          }),
-        )
+      ? rows.map((row): StudentHit => ({
+          userId: row.user_id,
+          alias: row.alias,
+          email: row.email,
+          role: row.role,
+          createdAt: row.created_at,
+        }))
       : null;
   });
 }
@@ -235,21 +233,19 @@ export function listUserAccess(cloud: CourseAdminCloud, userId: string) {
   return call(cloud, 'admin_user_access', { p_user: userId }, (data) => {
     const rows = listOf(AccessRowSchema)(data);
     return rows
-      ? rows.map(
-          (row): AdminAccess => ({
-            id: row.id,
-            scope: row.scope,
-            title: row.title,
-            source: row.source,
-            state: row.state,
-            startsAt: row.starts_at,
-            endsAt: row.ends_at,
-            createdAt: row.created_at,
-            note: row.note,
-            revokedAt: row.revoked_at,
-            revokeReason: row.revoke_reason,
-          }),
-        )
+      ? rows.map((row): AdminAccess => ({
+          id: row.id,
+          scope: row.scope,
+          title: row.title,
+          source: row.source,
+          state: row.state,
+          startsAt: row.starts_at,
+          endsAt: row.ends_at,
+          createdAt: row.created_at,
+          note: row.note,
+          revokedAt: row.revoked_at,
+          revokeReason: row.revoke_reason,
+        }))
       : null;
   });
 }
@@ -381,17 +377,15 @@ export function listPriceHistory(cloud: CourseAdminCloud, productId: string) {
   return call(cloud, 'admin_price_history', { p_product: productId }, (data) => {
     const rows = listOf(PriceHistoryRowSchema)(data);
     return rows
-      ? rows.map(
-          (row): PriceHistoryEntry => ({
-            id: row.id,
-            amountMxn: row.amount_mxn,
-            billing: row.billing,
-            stripePriceId: row.stripe_price_id,
-            validFrom: row.valid_from,
-            createdBy: row.created_by,
-            isCurrent: row.is_current,
-          }),
-        )
+      ? rows.map((row): PriceHistoryEntry => ({
+          id: row.id,
+          amountMxn: row.amount_mxn,
+          billing: row.billing,
+          stripePriceId: row.stripe_price_id,
+          validFrom: row.valid_from,
+          createdBy: row.created_by,
+          isCurrent: row.is_current,
+        }))
       : null;
   });
 }
@@ -438,14 +432,12 @@ export function listInstructors(cloud: CourseAdminCloud) {
   return call(cloud, 'admin_list_instructors', undefined, (data) => {
     const rows = listOf(InstructorRowSchema)(data);
     return rows
-      ? rows.map(
-          (row): AdminInstructor => ({
-            userId: row.user_id,
-            alias: row.alias,
-            email: row.email,
-            subjectCount: row.subject_count,
-          }),
-        )
+      ? rows.map((row): AdminInstructor => ({
+          userId: row.user_id,
+          alias: row.alias,
+          email: row.email,
+          subjectCount: row.subject_count,
+        }))
       : null;
   });
 }
@@ -454,26 +446,19 @@ export function listSubjects(cloud: CourseAdminCloud) {
   return call(cloud, 'admin_list_subjects', undefined, (data) => {
     const rows = listOf(SubjectRowSchema)(data);
     return rows
-      ? rows.map(
-          (row): AdminSubject => ({
-            id: row.id,
-            title: row.title,
-            status: row.status,
-            instructorId: row.instructor_id,
-            instructorAlias: row.instructor_alias,
-          }),
-        )
+      ? rows.map((row): AdminSubject => ({
+          id: row.id,
+          title: row.title,
+          status: row.status,
+          instructorId: row.instructor_id,
+          instructorAlias: row.instructor_alias,
+        }))
       : null;
   });
 }
 
 export function setInstructorRole(cloud: CourseAdminCloud, userId: string, enabled: boolean) {
-  return call(
-    cloud,
-    'admin_set_instructor_role',
-    { p_user: userId, p_enabled: enabled },
-    done,
-  );
+  return call(cloud, 'admin_set_instructor_role', { p_user: userId, p_enabled: enabled }, done);
 }
 
 export function assignSubjectInstructor(
@@ -524,6 +509,71 @@ export function listAlerts(
 export function attendAlert(cloud: CourseAdminCloud, id: number) {
   return call(cloud, 'admin_attend_alert', { p_id: id }, (data) =>
     typeof data === 'boolean' ? data : null,
+  );
+}
+
+// Reseñas (G3). El admin ve todas, escondidas o no, y las esconde con motivo o las vuelve a mostrar
+export type ReviewFilter = 'all' | 'visible' | 'hidden';
+
+export interface AdminReview {
+  id: string;
+  subjectId: string;
+  subjectTitle: string;
+  rating: number;
+  body: string;
+  authorAlias: string | null;
+  createdAt: string;
+  updatedAt: string;
+  hiddenAt: string | null;
+  hiddenReason: string | null;
+}
+
+export function listReviews(
+  cloud: CourseAdminCloud,
+  options: { status: ReviewFilter; page: number },
+) {
+  return call(
+    cloud,
+    'admin_list_reviews',
+    {
+      p_status: options.status,
+      p_limit: COURSE_ADMIN_PAGE_SIZE,
+      p_offset: options.page * COURSE_ADMIN_PAGE_SIZE,
+    },
+    (data): Page<AdminReview> | null => {
+      const rows = listOf(ReviewRowSchema)(data);
+      if (!rows) return null;
+      return {
+        total: rows[0]?.total ?? 0,
+        rows: rows.map((row) => ({
+          id: row.id,
+          subjectId: row.subject_id,
+          subjectTitle: row.subject_title,
+          rating: row.rating,
+          body: row.body,
+          authorAlias: row.author_alias,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+          hiddenAt: row.hidden_at,
+          hiddenReason: row.hidden_reason,
+        })),
+      };
+    },
+  );
+}
+
+/** Esconde (con motivo) o muestra una reseña. Devuelve si cambió algo */
+export function setReviewHidden(
+  cloud: CourseAdminCloud,
+  review: string,
+  hidden: boolean,
+  reason: string | null,
+) {
+  return call(
+    cloud,
+    'admin_set_review_hidden',
+    { p_review: review, p_hidden: hidden, p_reason: reason },
+    (data) => (typeof data === 'boolean' ? data : null),
   );
 }
 

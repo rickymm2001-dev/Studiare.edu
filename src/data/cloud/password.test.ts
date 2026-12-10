@@ -53,6 +53,25 @@ describe('signUpWithPassword', () => {
       needsCode: false,
     });
   });
+  it('reconoce un correo que ya tiene cuenta por su usuario sin identidades', async () => {
+    const signUp = vi
+      .fn()
+      .mockResolvedValue({ data: { user: { identities: [] }, session: null }, error: null });
+    await expect(signUpWithPassword(authStub({ signUp }), input)).resolves.toEqual({
+      ok: false,
+      reason: 'already_registered',
+    });
+  });
+  it('una cuenta sin confirmar trae identidades y sigue pidiendo el código', async () => {
+    const signUp = vi.fn().mockResolvedValue({
+      data: { user: { identities: [{ provider: 'email' }] }, session: null },
+      error: null,
+    });
+    await expect(signUpWithPassword(authStub({ signUp }), input)).resolves.toEqual({
+      ok: true,
+      needsCode: true,
+    });
+  });
   it('distingue la invitación, la contraseña débil, el límite y el fallo', async () => {
     const reasons: string[] = [];
     for (const error of [
