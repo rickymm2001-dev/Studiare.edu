@@ -215,6 +215,28 @@ begin
 end;
 $$;
 
+-- Si el alumno ya tiene otra suscripción (distinta de p_exclude_ref) que no terminó y que tiene un pago con acceso
+-- vigente, sea por una factura con grant_ends_at en el futuro o por un acceso vivo. Una suscripción que Stripe
+-- marcó activa sin que se haya pagado no cuenta, así quien paga primero gana y la otra se rechaza
+create or replace function public.course_subscription_has_live_access(p_user uuid, p_exclude_ref text)
+returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (
+    select 1 from public.course_subscriptions o
+    where o.user_id = p_user and o.status <> 'ended'
+      and (p_exclude_ref is null or o.stripe_subscription_id <> p_exclude_ref)
+      and (
+        exists (select 1 from public.course_subscription_invoices i
+                where i.stripe_subscription_id = o.stripe_subscription_id and i.grant_ends_at > now()
+                  and not exists (select 1 from public.course_subscription_incidents n
+                                  where n.invoice_id = i.invoice_id and n.kind in ('refund', 'chargeback')))
+        or exists (select 1 from public.access_grants g
+                   where g.source = 'subscription' and g.subscription_ref = o.stripe_subscription_id
+                     and g.revoked_at is null and g.ends_at > now())
+      )
+  )
+$$;
+
 -- ===================================================================== Abrir el cobro de un plan
 -- Valida y devuelve lo que necesita create-plan-checkout. Nunca recibe un monto. Devuelve jsonb. Con ok falso
 -- trae solo reason
@@ -252,12 +274,9 @@ begin
   if v_price is null or v_amount is null then
     return jsonb_build_object('ok', false, 'reason', 'no_price');
   end if;
-  -- Una suscripción incomplete es un pago que no se hizo o que está en curso, y no estorba. Una activa o con
-  -- un cobro fallido, aunque ya esté marcada para cancelarse, se administra desde el portal
-  if exists (
-    select 1 from public.course_subscriptions s
-    where s.user_id = p_user and s.status in ('active', 'past_due')
-  ) then
+  -- Una suscripción sin pago, aunque Stripe ya la marque activa, no estorba, porque quien paga primero gana. Una
+  -- que ya dio acceso y sigue vigente, aunque esté marcada para cancelarse, se administra desde el portal
+  if public.course_subscription_has_live_access(p_user, null) then
     return jsonb_build_object('ok', false, 'reason', 'already_subscribed');
   end if;
   return jsonb_build_object(
@@ -360,9 +379,7 @@ begin
     v_start := least(coalesce(p_period_start, p_paid_at, now()), now());
     v_price_ok := p_price is not null and exists (
       select 1 from public.product_prices pp where pp.product_id = v_sub.product_id and pp.stripe_price_id = p_price);
-    v_other := exists (
-      select 1 from public.course_subscriptions o
-      where o.user_id = v_sub.user_id and o.stripe_subscription_id <> p_ref and o.status in ('active', 'past_due'));
+    v_other := public.course_subscription_has_live_access(v_sub.user_id, p_ref);
     v_decision := case
       when v_sub.status = 'ended' then 'ended'
       when not v_price_ok then 'bad_price'
@@ -570,7 +587,8 @@ $$;
 -- PaymentIntent). Si la factura no es de un plan responde not_found y no toca nada, ni siquiera el registro del
 -- aviso, para que el aviso siga su camino. Con refund y chargeback quita el acceso de ese periodo con el motivo
 -- refund o chargeback, encola cancelar la suscripción para que no se renueve sin que
--- alguien lo vea y deja un aviso al administrador. dispute_opened solo deja el aviso
+-- alguien lo vea y deja un aviso al administrador. La cancelación es inmediata, por eso solo se encola si la
+-- factura es del periodo vigente. Una factura vieja ya vencida solo se anota y avisa. dispute_opened solo deja el aviso
 --   reversed   se quitó el acceso del periodo (revoked dice cuántos renglones)
 --   noted      solo se anotó
 --   not_found  no es una factura de plan
@@ -611,7 +629,11 @@ begin
       get diagnostics v_revoked = row_count;
     end if;
     perform public.course_subscription_incident(p_invoice, v_inv.stripe_subscription_id, p_kind, p_detail);
-    perform public.billing_queue_cancel(v_user, 'stripe', v_inv.stripe_subscription_id, 'refund');
+    -- La cancelación es inmediata. Solo se encola si la factura es del periodo vigente. Reembolsar una vieja ya
+    -- vencida solo se anota y avisa, para no terminar un periodo actual que sí está pagado
+    if v_inv.grant_ends_at is not null and v_inv.grant_ends_at > now() then
+      perform public.billing_queue_cancel(v_user, 'stripe', v_inv.stripe_subscription_id, 'refund');
+    end if;
     v_result := jsonb_build_object('status', 'reversed', 'revoked', v_revoked);
   end if;
   if p_event_id is not null then
@@ -689,6 +711,8 @@ revoke all on function public.course_subscription_paid(
 grant execute on function public.course_subscription_paid(
   text, text, bigint, text, timestamptz, timestamptz, timestamptz, uuid, text, text, text, jsonb, text, timestamptz
 ) to service_role;
+revoke all on function public.course_subscription_has_live_access(uuid, text)
+  from public, anon, authenticated, service_role;
 revoke all on function public.course_subscription_incident(text, text, text, jsonb)
   from public, anon, authenticated, service_role;
 revoke all on function public.course_subscription_reverse_invoice(text, text, text, jsonb, jsonb)

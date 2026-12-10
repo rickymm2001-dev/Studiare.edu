@@ -9,6 +9,8 @@
 --   P6  abrir el cobro de un plan. Bandera, producto, precio y suscripción vigente
 --   P7  el alumno solo ve la suya
 --   P9  Price ajeno, segunda suscripción, reembolso y contracargo
+--   P10 quien paga primero gana aunque Stripe ya marcó activas las dos
+--   P11 reembolsar una factura vieja no cancela la suscripción vigente
 --   P8  permisos de cada función por rol y tablas sin permisos
 -- Cada bloque falla con un error si algo no cumple
 \set ON_ERROR_STOP on
@@ -502,6 +504,83 @@ select pg_temp.expect(
   and pg_temp.state($q$update public.course_subscription_incidents set kind = 'bad_price'$q$) = '42501',
   'P9. Un tipo desconocido se rechaza y los avisos anotados solo se agregan');
 rollback to savepoint sp9;
+
+-- ===================================================================== P10. Quien paga primero gana
+-- Dos suscripciones del mismo alumno que Stripe ya marcó activas antes de cualquier pago no se tapan entre sí
+savepoint sp10;
+select pg_temp.prices();
+update public.products set visible = true where kind = 'plan';
+delete from public.platform_settings where key = 'feature_flags';
+insert into public.platform_settings (key, value) values ('feature_flags', '{"coursePlans": true}'::jsonb);
+select public.course_subscription_open('sub_b3x1', pg_temp.id('u1'), 'plus', 'cus_b3test', null, null);
+select public.course_subscription_open('sub_b3x2', pg_temp.id('u1'), 'pro', 'cus_b3test', null, null);
+select pg_temp.sync('sub_b3x1', 'active', now(), null, false, null, 'u1', 'plus') ->> 'status' as st \gset
+select pg_temp.expect(:'st' = 'updated', 'P10. El estado activo de la primera debía aplicarse');
+select pg_temp.sync('sub_b3x2', 'active', now(), null, false, null, 'u1', 'pro') ->> 'status' as st \gset
+select pg_temp.expect(:'st' = 'updated', 'P10. El estado activo de la segunda debía aplicarse');
+-- Con las dos activas y sin pago, todavía se puede abrir un cobro
+select pg_temp.expect(
+  public.open_plan_checkout(pg_temp.id('u1'), (select id from public.products where plan = 'pro'), 'month') ->> 'ok' = 'true',
+  'P10. Dos suscripciones activas sin pago no debían impedir abrir el cobro');
+select pg_temp.paid('sub_b3x1', 'in_b3x1', now() + interval '30 days', null, 'evt_b3_x1', 'u1', 'plus') ->> 'status' as st \gset
+select pg_temp.expect(:'st' = 'granted', 'P10. La primera en pagar debía dar acceso');
+select pg_temp.paid('sub_b3x2', 'in_b3x2', now() + interval '30 days', null, 'evt_b3_x2', 'u1', 'pro') ->> 'status' as st \gset
+select pg_temp.expect(
+  :'st' = 'second_subscription'
+  and public.has_tools(pg_temp.id('u1'))
+  and not public.has_access(pg_temp.id('u1'), pg_temp.id('L1'))
+  and not exists (select 1 from public.access_grants where subscription_ref = 'sub_b3x2')
+  and exists (select 1 from public.billing_actions where target = 'sub_b3x2' and reason = 'second_subscription')
+  and not exists (select 1 from public.billing_actions where target = 'sub_b3x1')
+  and exists (select 1 from public.course_subscription_incidents where invoice_id = 'in_b3x2' and kind = 'second_subscription'),
+  'P10. Pagó primero Plus. La segunda debía quedar sin acceso y con cancelación, y la primera intacta');
+select pg_temp.expect(
+  public.open_plan_checkout(pg_temp.id('u1'), (select id from public.products where plan = 'pro'), 'month') ->> 'reason' = 'already_subscribed',
+  'P10. Con la primera ya pagada no debía abrirse otro cobro');
+-- En el orden contrario gana la que paga primero, sea la que sea
+select public.course_subscription_open('sub_b3y1', pg_temp.id('u2'), 'plus', 'cus_b3test', null, null);
+select public.course_subscription_open('sub_b3y2', pg_temp.id('u2'), 'pro', 'cus_b3test', null, null);
+select pg_temp.sync('sub_b3y1', 'active', now(), null, false, null, 'u2', 'plus') ->> 'status' as st \gset
+select pg_temp.sync('sub_b3y2', 'active', now(), null, false, null, 'u2', 'pro') ->> 'status' as st \gset
+select pg_temp.paid('sub_b3y2', 'in_b3y2', now() + interval '30 days', null, 'evt_b3_y2', 'u2', 'pro') ->> 'status' as st \gset
+select pg_temp.expect(:'st' = 'granted', 'P10. Pagó primero Pro y debía dar acceso');
+select pg_temp.paid('sub_b3y1', 'in_b3y1', now() + interval '30 days', null, 'evt_b3_y1', 'u2', 'plus') ->> 'status' as st \gset
+select pg_temp.expect(
+  :'st' = 'second_subscription'
+  and public.has_access(pg_temp.id('u2'), pg_temp.id('L1'))
+  and not exists (select 1 from public.access_grants where subscription_ref = 'sub_b3y1')
+  and exists (select 1 from public.billing_actions where target = 'sub_b3y1' and reason = 'second_subscription'),
+  'P10. Pagó después Plus. Debía quedar sin acceso y con cancelación, y Pro intacta');
+-- Una suscripción terminada no cuenta, y una reembolsada tampoco
+select pg_temp.sync('sub_b3y2', 'ended', now() + interval '1 second', null, false, null, 'u2', 'pro') ->> 'status' as st \gset
+select pg_temp.paid('sub_b3y3', 'in_b3y3', now() + interval '30 days', null, 'evt_b3_y3', 'u2', 'plus') ->> 'status' as st \gset
+select pg_temp.expect(:'st' = 'granted', 'P10. Con la otra terminada el pago debía dar acceso');
+rollback to savepoint sp10;
+
+-- ===================================================================== P11. Reembolsar una factura vieja
+-- La cancelación es inmediata, así que solo se encola con la factura del periodo vigente
+savepoint sp11;
+select pg_temp.prices();
+select pg_temp.paid('sub_b3r', 'in_b3r2', now() + interval '30 days', null, 'evt_b3_r2', 'u2', 'pro') ->> 'status' as st \gset
+select pg_temp.expect(:'st' = 'granted', 'P11. El periodo vigente debía dar acceso');
+select pg_temp.paid('sub_b3r', 'in_b3r1', now() - interval '40 days', now() - interval '70 days', 'evt_b3_r1', 'u2', 'pro') ->> 'status' as st \gset
+select pg_temp.expect(:'st' = 'stale', 'P11. La factura vieja y vencida debía anotarse sin acceso');
+select public.course_subscription_reverse_invoice('in_b3r1', 'refund', 'evt_b3_r3', '{}'::jsonb) ->> 'status' as st \gset
+select pg_temp.expect(
+  :'st' = 'reversed'
+  and public.has_access(pg_temp.id('u2'), pg_temp.id('L1'))
+  and not exists (select 1 from public.billing_actions where target = 'sub_b3r')
+  and (select count(*) from public.access_grants where subscription_ref = 'sub_b3r' and revoked_at is null) = 2
+  and exists (select 1 from public.course_subscription_incidents where invoice_id = 'in_b3r1' and kind = 'refund')
+  and exists (select 1 from public.admin_alerts where kind = 'subscription_refund' and user_id = pg_temp.id('u2')),
+  'P11. Reembolsar la factura vieja no debía cancelar ni quitar el periodo actual, solo anotar y avisar');
+-- Con la del periodo vigente sí cancela
+select public.course_subscription_reverse_invoice('in_b3r2', 'refund', 'evt_b3_r4', '{}'::jsonb) ->> 'status' as st \gset
+select pg_temp.expect(
+  :'st' = 'reversed'
+  and exists (select 1 from public.billing_actions where target = 'sub_b3r' and reason = 'refund' and kind = 'cancel_subscription'),
+  'P11. Reembolsar la factura del periodo vigente debía encolar cancelar');
+rollback to savepoint sp11;
 
 -- ===================================================================== P8. Permisos
 select pg_temp.expect(
