@@ -24,6 +24,17 @@ import {
   type RequestRefundResult,
 } from '@/data/catalog/courseRefunds';
 import { loadStoreCatalog, type StoreCatalogResult } from '@/data/catalog/storeCatalog';
+import {
+  loadMyPlan,
+  loadPlanOffers,
+  openPlanPortal,
+  startPlanCheckout,
+  type MyPlanResult,
+  type PlanBilling,
+  type PlanCheckoutResult,
+  type PlanOffersResult,
+  type PlanPortalResult,
+} from '@/data/commerce/coursePlans';
 
 /** Espera a que la sesión se revise para no pedir con la llave pública en una carga en frío */
 export async function cloudOrLoad(): Promise<SupabaseClient | null> {
@@ -76,4 +87,32 @@ export const defaultRequestRefund: RequestRefund = async (orderId, reason) => {
   return cloud
     ? requestCourseRefund(cloud, orderId, reason)
     : { ok: false, reason: 'unauthorized' };
+};
+
+// B3. Planes por suscripción. Solo se usan con la bandera coursePlans prendida
+export type LoadPlanOffers = () => Promise<PlanOffersResult>;
+export type LoadMyPlan = () => Promise<MyPlanResult>;
+export type StartPlanCheckout = (
+  productId: string,
+  billing: PlanBilling,
+) => Promise<PlanCheckoutResult>;
+export type OpenPlanPortal = () => Promise<PlanPortalResult>;
+
+export const defaultLoadPlanOffers: LoadPlanOffers = async () => {
+  const cloud = await cloudOrLoad();
+  return cloud ? loadPlanOffers(cloud) : { ok: false };
+};
+export const defaultLoadMyPlan: LoadMyPlan = async () => {
+  const cloud = await cloudOrLoad();
+  return cloud ? loadMyPlan(cloud) : { ok: false, reason: 'unauthorized' };
+};
+export const defaultStartPlanCheckout: StartPlanCheckout = async (productId, billing) => {
+  const cloud = await cloudOrLoad();
+  return cloud
+    ? startPlanCheckout(cloud, productId, billing)
+    : { ok: false, reason: 'unauthorized' };
+};
+export const defaultOpenPlanPortal: OpenPlanPortal = async () => {
+  const cloud = await cloudOrLoad();
+  return cloud ? openPlanPortal(cloud) : { ok: false, reason: 'failed' };
 };

@@ -198,6 +198,16 @@ export const FEATURE_FLAGS = {
     defaults: { development: true, demo: true, production: true },
     audience: 'pregrado',
   },
+  // Planes Plus, Pro y Premium por suscripción (B3). Solo existen en la construcción de pregrado y nacen apagados en
+  // los tres entornos. Con la bandera apagada la tienda y Mis cursos no pintan ni piden nada de planes. El servidor
+  // la hace cumplir con la misma clave en platform_settings, feature_flags.coursePlans, porque create-plan-checkout
+  // no abre ninguna suscripción si está apagada allá. Se prende en modo prueba con el SQL de docs/SUSCRIPCIONES.md
+  coursePlans: {
+    description:
+      'Planes Plus, Pro y Premium por suscripción en la tienda y Mi suscripción en Mis cursos, solo de la construcción de pregrado (B3)',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
 } as const satisfies Record<string, FlagDef>;
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;
