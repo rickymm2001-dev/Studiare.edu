@@ -120,8 +120,9 @@ create table if not exists public.commission_cut_lines (
 create table if not exists public.commission_ledger (
   id bigint generated always as identity primary key,
   kind text not null check (kind in ('accrual', 'reversal', 'payout')),
-  -- Sin llave a auth.users. Lo que se le debe o pagó a un promotor no desaparece con su cuenta
-  promoter_id uuid not null references public.promoters (user_id),
+  -- Sin llave foránea, ni a auth.users ni a promoters. Lo que se le debe o pagó a un promotor no desaparece con su cuenta, y
+  -- una llave a promoters impediría el truncate negado de E1 (PostgreSQL rechaza vaciar una tabla referenciada)
+  promoter_id uuid not null,
   -- La orden que la genera o revierte. Sin llave foránea: borrar la cuenta del alumno borra sus órdenes y el libro se queda
   order_id uuid,
   level text check (level in ('direct', 'second')),
