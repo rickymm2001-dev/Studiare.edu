@@ -4,10 +4,7 @@
 import { useCallback } from 'react';
 import { Link } from 'react-router';
 import type { QuizListItem } from '@/data/catalog/quizzes';
-import {
-  defaultLoadLessonQuizzes,
-  type LoadLessonQuizzes,
-} from '@/features/quiz/loaders';
+import { defaultLoadLessonQuizzes, type LoadLessonQuizzes } from '@/features/quiz/loaders';
 import { quizPath } from '@/features/quiz/paths';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { Badge } from '@/ui/components/badge';
@@ -67,13 +64,15 @@ export function LessonQuizSlot({
             <div className="flex min-w-0 flex-col gap-1">
               <span className="flex flex-wrap items-center gap-2 font-semibold text-fg">
                 {item.title}
-                {item.status === 'draft' ? <Badge variant="warning">{text.draftBadge}</Badge> : null}
+                {item.status === 'draft' ? (
+                  <Badge variant="warning">{text.draftBadge}</Badge>
+                ) : null}
                 {item.status === 'hidden' ? <Badge variant="info">{text.hiddenBadge}</Badge> : null}
               </span>
               <Meta item={item} />
             </div>
             <Button asChild variant="secondary" size="sm">
-              <Link to={quizPath(item.id)} aria-label={text.startFor(item.title)}>
+              <Link to={quizPath(item.id, lessonId)} aria-label={text.startFor(item.title)}>
                 {text.start}
               </Link>
             </Button>

@@ -19,6 +19,8 @@ export const outlineText = {
       'Escribe en esquema, con líneas dentro de líneas. El botón Tarjeta de cada línea la vuelve tarjeta, sin memorizar marcas, y la tarjeta ya sale en Repasar.',
     newTitle: 'Título del apunte nuevo',
     newPlaceholder: 'Por ejemplo, Insuficiencia cardiaca',
+    // Pregrado. Ciencias básicas, sin casos clínicos
+    newPlaceholderBasic: 'Por ejemplo, Ciclo de Krebs',
     create: 'Crear apunte',
     creating: 'Creando…',
     createFailed: 'No se pudo crear el apunte. Intenta de nuevo.',

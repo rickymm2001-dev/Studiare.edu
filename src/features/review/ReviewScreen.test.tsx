@@ -130,26 +130,30 @@ describe('pantalla de Repasar', () => {
     expect(link).toHaveAttribute('href', SCREENS.explore.path);
   });
 
-  it('sin mazos lo dice y lleva a Mazos', async () => {
+  it('en pregrado, sin tarjetas lo dice y lleva a Apuntes, sin hablar de Simular ni de mazos del ENARM', async () => {
     app = await renderApp(SCREENS.review.path);
     expect(
-      await screen.findByText(t.review.noDecksTitle, undefined, { timeout: 10_000 }),
+      await screen.findByText(t.review.noCardsTitle, undefined, { timeout: 10_000 }),
     ).toBeVisible();
-    expect(screen.getByRole('link', { name: t.review.goToDecks })).toBeVisible();
-    // En Gratis el catálogo es de pago, así que sugiere un mazo propio y no seguir uno (4.25, B8)
-    expect(await screen.findByText(t.freePlan.catalog.reviewEmpty)).toBeVisible();
+    expect(screen.getByText(t.review.noCardsBody)).toBeVisible();
+    const link = screen.getByRole('link', { name: t.review.goToOutlines });
+    expect(link).toHaveAttribute('href', SCREENS.outlines.path);
+    expect(screen.queryByText(t.review.noDecksTitle)).toBeNull();
+    expect(screen.queryByText(t.freePlan.catalog.reviewEmpty)).toBeNull();
     expect(screen.queryByText(t.review.noDecksBody)).toBeNull();
+    expect(screen.queryByText(/Simular|Mis errores/)).toBeNull();
   });
 
-  it('sin mazos y con un plan de pago sugiere seguir un mazo precargado', async () => {
+  it('en pregrado, con un plan de pago tampoco sugiere seguir un mazo precargado', async () => {
     app = await renderApp(SCREENS.review.path, {
       seed: async (api, user) => {
         await changePlan(api, user, 'monthly');
       },
     });
     expect(
-      await screen.findByText(t.review.noDecksBody, undefined, { timeout: 10_000 }),
+      await screen.findByText(t.review.noCardsBody, undefined, { timeout: 10_000 }),
     ).toBeVisible();
+    expect(screen.queryByText(t.review.noDecksBody)).toBeNull();
     expect(screen.queryByText(t.freePlan.catalog.reviewEmpty)).toBeNull();
   });
 

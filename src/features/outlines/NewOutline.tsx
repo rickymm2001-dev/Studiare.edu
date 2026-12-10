@@ -21,12 +21,10 @@ import { isPregradoBuild } from '@/config/audience';
 import type { ReadySession } from '../shared/RequireSession';
 import { outlineHref, ownDeckOptions } from './outlineNav';
 import { SubjectFields } from './SubjectFields';
+import { templateKeys, type TemplateKey } from './templateKeys';
 import { EMPTY_SUBJECT, subjectLabel, subjectOf, type SubjectDraft } from './subjectDraft';
 
 type Purpose = 'enarm' | 'class';
-type TemplateKey = 'blank' | 'class' | 'clinicalCase' | 'topicSummary';
-
-const TEMPLATES: readonly TemplateKey[] = ['blank', 'class', 'clinicalCase', 'topicSummary'];
 
 export function NewOutline({
   session,
@@ -110,7 +108,7 @@ export function NewOutline({
       <SegmentedControl
         label={form.template}
         value={template}
-        options={TEMPLATES.map((key) => ({ value: key, label: form.templates[key] }))}
+        options={templateKeys().map((key) => ({ value: key, label: form.templates[key] }))}
         onChange={setTemplate}
       />
       {template === 'clinicalCase' ? (
@@ -185,7 +183,7 @@ export function NewOutline({
             <TextField
               label={text.newTitle}
               value={title}
-              placeholder={text.newPlaceholder}
+              placeholder={isPregradoBuild() ? text.newPlaceholderBasic : text.newPlaceholder}
               maxLength={120}
               error={titleError}
               onChange={(event) => {

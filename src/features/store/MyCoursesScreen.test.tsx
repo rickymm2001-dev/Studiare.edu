@@ -184,3 +184,31 @@ describe('Agendar asesoría (G3)', () => {
     expect(screen.queryByText(contentLaneText.booking.button)).toBeNull();
   });
 });
+
+describe('Mis cursos, continuar y primer vencimiento', () => {
+  it('ofrece continuar en la primera clase con avance menor a 100 %', async () => {
+    renderMine();
+    const link = await screen.findByRole('link', { name: text.continueWhereYouLeft });
+    expect(link).toHaveAttribute('href', `/clase/${IDS.lesson1}`);
+  });
+
+  it('con fechas distintas muestra la más próxima y no la más lejana', async () => {
+    const mixed = myCourses('2027-12-09T12:00:00Z');
+    const first = mixed.subjects[0]?.blocks[0]?.lessons[0];
+    if (!first) throw new Error('fixture sin clases');
+    first.endsAt = '2027-06-10T12:00:00Z';
+    renderMine({ loadCourseLessons: () => Promise.resolve({ ok: true as const, courses: mixed }) });
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(subject).toHaveTextContent('Tu primer acceso vence el 10 de junio de 2027');
+  });
+
+  it('el aviso de por vencer no ofrece renovar y enlaza a la tienda', async () => {
+    renderMine({ loadCourseLessons: courses('2027-02-04T12:00:00Z') });
+    const note = await screen.findByRole('note');
+    expect(note).not.toHaveTextContent(/Renueva/);
+    expect(within(note).getByRole('link', { name: text.seeInStore })).toHaveAttribute(
+      'href',
+      '/tienda',
+    );
+  });
+});

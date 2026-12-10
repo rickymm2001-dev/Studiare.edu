@@ -39,12 +39,14 @@ export function QuizPlayer({
   submit,
   onRestart,
   onBack,
+  backLabel,
 }: {
   quiz: OpenedQuiz;
   submit: SubmitQuizFn;
   /** Abre el cuestionario de nuevo, con un inicio nuevo si tiene tiempo */
   onRestart: () => void;
   onBack: () => void;
+  backLabel?: string;
 }) {
   const [draft, setDraft] = useState<QuizDraft>({});
   const [phase, setPhase] = useState<'answering' | 'sending' | 'done'>('answering');
@@ -64,7 +66,11 @@ export function QuizPlayer({
     setPhase('sending');
     setFailure(null);
     setTimedOut(auto);
-    const reply = await submit(quiz.id, buildAnswers(quiz.questions, draftRef.current), quiz.attemptId);
+    const reply = await submit(
+      quiz.id,
+      buildAnswers(quiz.questions, draftRef.current),
+      quiz.attemptId,
+    );
     sendingRef.current = false;
     if (reply.ok) {
       setResult(reply.result);
@@ -104,6 +110,7 @@ export function QuizPlayer({
         result={result}
         onRetry={onRestart}
         onBack={onBack}
+        {...(backLabel ? { backLabel } : {})}
       />
     );
   }

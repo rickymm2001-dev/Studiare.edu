@@ -198,7 +198,9 @@ test.describe('cuestionario de pregrado', () => {
     });
     await page.goto(`/clase/${IDS.lessonMain}`);
     await page.getByRole('link', { name: quiz.startFor('Cuestionario de prueba') }).click();
-    await expect(page).toHaveURL(new RegExp(`/cuestionario/${IDS.quiz}$`));
+    await expect(page).toHaveURL(
+      new RegExp(`/cuestionario/${IDS.quiz}(\\?clase=${IDS.lessonMain})?$`),
+    );
   });
 
   test('se contesta completo, se envía y muestra el resultado con su explicación', async ({

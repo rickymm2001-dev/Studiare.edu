@@ -166,6 +166,13 @@ export function PurchaseResultView({
           <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
         </Button>
       ) : null}
+      {action === null &&
+      view.kind !== 'loading' &&
+      !(order !== null && order.status === 'paid') ? (
+        <Button asChild variant="secondary" className="self-start">
+          <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
+        </Button>
+      ) : null}
       {action === 'again' ? (
         <Button asChild>
           <Link to={contentLaneText.paths.store}>{text.tryAgain}</Link>

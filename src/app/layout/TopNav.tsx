@@ -20,7 +20,7 @@ import { MoreSheet } from './MoreSheet';
 export const TOP_NAV_ID = 'menu-superior';
 
 const link =
-  'inline-flex min-h-touch items-center border-b-2 border-transparent px-0.5 text-sm text-slate-fg transition-colors hover:border-indicator';
+  'inline-flex min-h-touch items-center whitespace-nowrap border-b-2 border-transparent px-0.5 text-sm text-slate-fg transition-colors hover:border-indicator';
 
 export function TopNav({ nav }: { nav: RoleNav }) {
   const { pathname } = useLocation();

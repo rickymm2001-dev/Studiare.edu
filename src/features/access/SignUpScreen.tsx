@@ -189,6 +189,29 @@ export function SignUpScreen() {
             <p role="status" className="min-h-5 text-sm text-danger">
               {message}
             </p>
+            <p className="m-0 text-sm text-fg-muted">
+              {text.signUp.legalLead}{' '}
+              <Link
+                to={screenPath('terms')}
+                target="_blank"
+                rel="noopener"
+                className="font-semibold underline underline-offset-4"
+              >
+                {text.signUp.legalTerms}
+                <span className="sr-only"> ({text.signUp.legalNewTab})</span>
+              </Link>{' '}
+              {text.signUp.legalAnd}{' '}
+              <Link
+                to={screenPath('privacyNotice')}
+                target="_blank"
+                rel="noopener"
+                className="font-semibold underline underline-offset-4"
+              >
+                {text.signUp.legalPrivacy}
+                <span className="sr-only"> ({text.signUp.legalNewTab})</span>
+              </Link>
+              .
+            </p>
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={busy}>
                 {busy ? text.signUp.submitting : text.signUp.submit}

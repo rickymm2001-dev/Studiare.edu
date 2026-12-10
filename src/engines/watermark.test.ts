@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { watermarkPoints, watermarkText } from './watermark';
+import { WATERMARK_SAFE, watermarkPoints, watermarkText } from './watermark';
 
 describe('watermarkPoints', () => {
   it('da cuatro puntos por omisión y tres si se piden tres, siempre dentro del marco', () => {
@@ -8,10 +8,13 @@ describe('watermarkPoints', () => {
         const points = watermarkPoints('A1B2C3D4', tick, count);
         expect(points).toHaveLength(count);
         for (const point of points) {
-          expect(point.x).toBeGreaterThanOrEqual(3);
-          expect(point.x).toBeLessThanOrEqual(62);
-          expect(point.y).toBeGreaterThanOrEqual(6);
-          expect(point.y).toBeLessThanOrEqual(86);
+          // Área segura. Margen de 12 % a la izquierda y arriba, y nada en la franja de controles de abajo
+          expect(point.x).toBeGreaterThanOrEqual(WATERMARK_SAFE.left);
+          expect(point.x).toBeLessThan(WATERMARK_SAFE.right - 30);
+          expect(point.y).toBeGreaterThanOrEqual(WATERMARK_SAFE.top);
+          expect(point.y).toBeLessThanOrEqual(WATERMARK_SAFE.bottom);
+          // Nunca arranca en la mitad derecha baja, donde están los controles y la pantalla completa
+          expect(point.x > 56 && point.y > 60).toBe(false);
         }
       }
     }
@@ -48,7 +51,7 @@ describe('watermarkPoints', () => {
     for (let tick = 0; tick < 30; tick += 1) {
       const points = watermarkPoints('semilla', tick, 4);
       const quadrants = new Set(
-        points.map((p) => `${p.x < 32 ? 'L' : 'R'}${p.y < 46 ? 'T' : 'B'}`),
+        points.map((p) => `${p.x < 36 ? 'L' : 'R'}${p.y < 42 ? 'T' : 'B'}`),
       );
       expect(quadrants.size).toBe(4);
     }

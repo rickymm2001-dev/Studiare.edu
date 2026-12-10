@@ -32,6 +32,9 @@ export const commerceLaneText = {
     priceLabel: 'Precio',
     priceMissing: 'Este curso todavía no tiene precio.',
     submit: 'Ir a pagar',
+    // Plazo y porcentaje de la política de devoluciones (docs legales). Los aplica el servidor
+    refundNote: 'Puedes pedir tu devolución en los primeros 7 días si viste menos del 10 %.',
+    refundLink: 'Ver política de devoluciones',
     submitting: 'Preparando tu pago',
     failures: {
       invalid: 'No pudimos leer tu compra. Vuelve a intentarlo.',
@@ -82,7 +85,8 @@ export const commerceLaneText = {
     disputedTitle: 'Este pago está en revisión con tu banco',
     disputedBody: 'Tu acceso a este curso sigue activo mientras tu banco y nosotros lo resolvemos.',
     goToCourses: 'Ir a mis cursos',
-    tryAgain: 'Volver a comprar',
+    // La orden no trae el producto, así que no se puede volver a su ficha. Se lleva a la tienda
+    tryAgain: 'Ir a la tienda',
     demoLabel: 'Demostración. Los estados son de ejemplo.',
   },
   demo: {
@@ -103,7 +107,7 @@ export const commerceLaneText = {
     untitled: 'Curso',
     confirmTitle: 'Confirma tu solicitud',
     confirmBody:
-      'Revisaremos tu solicitud. Si se aprueba, el dinero regresa a tu forma de pago y tu acceso a este curso se desactiva.',
+      'Revisaremos tu solicitud. Si se aprueba, el dinero regresa a tu forma de pago y se desactiva tu acceso a lo que devuelves.',
     reasonLabel: 'Cuéntanos por qué lo pides',
     reasonHint: 'Es obligatorio. Nos ayuda a revisar tu solicitud.',
     send: 'Enviar solicitud',
@@ -168,8 +172,10 @@ export const commerceLaneText = {
       student: (alias: string | null) => alias ?? 'Alumno sin alias',
       watched: (percent: number) => `Visto al pedir. ${Math.round(percent)} %`,
       watchedUnknown: 'Visto al pedir. Sin duración registrada',
-      files: (count: number) => (count === 1 ? '1 archivo descargado' : `${count} archivos descargados`),
-      days: (count: number) => (count === 1 ? '1 día desde el pago' : `${count} días desde el pago`),
+      files: (count: number) =>
+        count === 1 ? '1 archivo descargado' : `${count} archivos descargados`,
+      days: (count: number) =>
+        count === 1 ? '1 día desde el pago' : `${count} días desde el pago`,
       method: (label: string) => `Pagó con ${label}`,
       reasonOfStudent: (reason: string) => `Motivo del alumno. ${reason}`,
       badgeException: 'Excepción',
@@ -224,7 +230,8 @@ export const commerceLaneText = {
         not_rejected: 'Esta solicitud no está rechazada.',
         not_approved: 'Esta solicitud ya no está aprobada para Stripe.',
         no_failed_attempt: 'Primero hace falta un intento fallido en Stripe.',
-        refund_in_flight: 'Stripe ya tiene un reembolso de este pago en curso. No se puede pasar a transferencia.',
+        refund_in_flight:
+          'Stripe ya tiene un reembolso de este pago en curso. No se puede pasar a transferencia.',
         order_not_paid: 'La compra ya no está pagada.',
       },
     },

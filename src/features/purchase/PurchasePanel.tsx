@@ -1,7 +1,8 @@
 // Panel para comprar un curso con un solo pago (B1). Reutilizable: lo recibe cualquier página que venda una clase,
 // un bloque o una materia. No sabe de precios, los recibe ya leídos de product_prices. El servidor decide el cobro
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
+import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import type { CourseCheckoutResult, CourseMethod } from '@/data/commerce/courseCheckout';
 import { startWithCloud } from './cloudLoaders';
 import { t } from '@/i18n/es-MX';
@@ -70,8 +71,8 @@ export function PurchasePanel({
       ) : null}
       <h2 className="text-lg font-bold text-fg">{title}</h2>
       <p className="text-sm text-fg-muted">{text.intro}</p>
-      <p className="text-sm">
-        <span className="text-fg-muted">{text.priceLabel}. </span>
+      <p className="m-0 flex flex-col text-sm">
+        <span className="text-xs font-semibold text-fg-muted">{text.priceLabel}</span>
         <span className="font-semibold">
           {priceMxn === null ? text.priceMissing : t.billing.price(priceMxn)}
         </span>
@@ -92,6 +93,12 @@ export function PurchasePanel({
       <Button type="button" onClick={() => void submit()} disabled={busy || priceMxn === null}>
         {busy ? text.submitting : text.submit}
       </Button>
+      <p className="m-0 text-xs text-fg-muted">
+        {text.refundNote}{' '}
+        <Link to={LEGAL_REFUNDS_PATH} className="underline underline-offset-2">
+          {text.refundLink}
+        </Link>
+      </p>
     </section>
   );
 }

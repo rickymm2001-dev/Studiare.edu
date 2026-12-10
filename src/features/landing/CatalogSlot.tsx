@@ -48,9 +48,18 @@ export function CatalogSlot({
               <p className="ld-level-meta">
                 {contentLaneText.store.counts(subject.blocks.length, lessonCount(subject))}
               </p>
-              {subject.offer ? (
-                <p className="ld-level-price">{t.billing.price(subject.offer.priceMxn)}</p>
-              ) : null}
+              <p className="ld-level-price">
+                {subject.offer ? (
+                  <>
+                    <span className="ld-level-price-label">
+                      {contentLaneText.store.wholeSubjectLabel}
+                    </span>
+                    <span>{t.billing.price(subject.offer.priceMxn)}</span>
+                  </>
+                ) : (
+                  contentLaneText.store.notForSale
+                )}
+              </p>
             </li>
           ))}
         </ul>

@@ -13,19 +13,22 @@ export interface WatermarkPoint {
   y: number;
 }
 
-// Zonas en porcentaje. El texto mide menos de un tercio del ancho, por eso x no pasa de 62
+// Área segura en porcentaje. La marca queda a 12 % o más de los bordes izquierdo y superior, a 12 % del derecho
+// (el texto se ajusta a ese límite con max-width en el componente) y arriba del 72 %, así nunca cae en la franja
+// de controles ni en la esquina inferior derecha de pantalla completa. Tampoco se sale a 390 px de ancho
+export const WATERMARK_SAFE = { left: 12, right: 88, top: 12, bottom: 72 } as const;
 const COLUMNS: readonly [number, number][] = [
-  [3, 30],
-  [34, 62],
+  [12, 32],
+  [40, 56],
 ];
 const ROWS_FOUR: readonly [number, number][] = [
-  [6, 40],
-  [52, 86],
+  [12, 36],
+  [46, 66],
 ];
 const BANDS_THREE: readonly [number, number][] = [
-  [6, 28],
-  [36, 58],
-  [66, 86],
+  [12, 28],
+  [38, 52],
+  [58, 68],
 ];
 
 /** Hash FNV-1a de 32 bits */
@@ -66,12 +69,12 @@ export function watermarkPoints(seed: string, tick: number, count = 4): Watermar
     // La zona gira con el paso, así ningún punto repite zona en dos pasos seguidos
     const zone = (id + step) % total;
     if (total === 4) {
-      const column = COLUMNS[zone % 2] ?? COLUMNS[0] ?? [3, 30];
-      const row = ROWS_FOUR[Math.floor(zone / 2)] ?? ROWS_FOUR[0] ?? [6, 40];
+      const column = COLUMNS[zone % 2] ?? COLUMNS[0] ?? [12, 32];
+      const row = ROWS_FOUR[Math.floor(zone / 2)] ?? ROWS_FOUR[0] ?? [12, 36];
       points.push({ id, x: between(column, next()), y: between(row, next()) });
     } else {
-      const band = BANDS_THREE[zone] ?? BANDS_THREE[0] ?? [6, 28];
-      points.push({ id, x: between([3, 62], next()), y: between(band, next()) });
+      const band = BANDS_THREE[zone] ?? BANDS_THREE[0] ?? [12, 28];
+      points.push({ id, x: between([12, 56], next()), y: between(band, next()) });
     }
   }
   return points;

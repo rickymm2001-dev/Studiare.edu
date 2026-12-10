@@ -32,7 +32,6 @@ import { useLoaded } from './useLoaded';
 
 const store = contentLaneText.store;
 const text = contentLaneText.lesson;
-const subjectText = contentLaneText.subject;
 
 export interface LessonScreenProps extends Pick<
   LessonMaterialsProps,
@@ -119,16 +118,34 @@ function LessonPageView({
   const [part, setPart] = useState(1);
   return (
     <>
+      <nav aria-label={text.breadcrumbLabel} className="text-sm text-fg-muted">
+        <ol className="m-0 flex list-none flex-wrap items-center gap-x-2 p-0">
+          <li>
+            <Link
+              to={subjectPath(page.subjectSlug)}
+              className="inline-flex min-h-11 items-center underline underline-offset-4"
+            >
+              {page.subjectTitle}
+            </Link>
+          </li>
+          <li aria-hidden>/</li>
+          <li>
+            <Link
+              to={blockPath(page.subjectSlug, page.blockSlug)}
+              className="inline-flex min-h-11 items-center underline underline-offset-4"
+            >
+              {page.blockTitle}
+            </Link>
+          </li>
+        </ol>
+      </nav>
       <ScreenHeader
         title={page.title}
-        kicker={text.inBlock(page.blockTitle, page.subjectTitle)}
         {...(page.description ? { description: page.description } : {})}
         badges={page.isFreeSample ? <Badge variant="info">{store.sample}</Badge> : null}
       />
       {page.durationSeconds !== null ? (
-        <p className="text-sm text-fg-muted">
-          {text.duration}. {store.duration(page.durationSeconds)}
-        </p>
+        <p className="text-sm text-fg-muted">{store.duration(page.durationSeconds)}</p>
       ) : null}
       {page.canWatch ? (
         <>
@@ -207,14 +224,15 @@ function NoAccess({ page }: { page: LessonPage }) {
         ) : null}
       </ul>
       <Button asChild variant="secondary" className="self-start">
-        <Link to={subjectPath(page.subjectSlug)}>{subjectText.backToStoreShort}</Link>
+        <Link to={subjectPath(page.subjectSlug)}>
+          {contentLaneText.block.backToSubject(page.subjectTitle)}
+        </Link>
       </Button>
     </section>
   );
 }
 
 function LessonNav({ page }: { page: LessonPage }) {
-  if (!page.previous && !page.next) return null;
   return (
     <nav aria-label={text.navLabel} className="flex flex-wrap items-stretch justify-between gap-3">
       {page.previous ? (
@@ -240,7 +258,11 @@ function LessonNav({ page }: { page: LessonPage }) {
             <span aria-hidden>→</span>
           </Link>
         </Button>
-      ) : null}
+      ) : (
+        <Button asChild variant="secondary">
+          <Link to={blockPath(page.subjectSlug, page.blockSlug)}>{text.backToBlock}</Link>
+        </Button>
+      )}
     </nav>
   );
 }
