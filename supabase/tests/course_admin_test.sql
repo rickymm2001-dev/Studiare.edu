@@ -701,6 +701,7 @@ begin;
 select public.mark_order_paid((select (r ->> 'order_id')::uuid from d2_open2), now(), 'pi_d2_prueba');
 create temp table d2_paid_grant as
   select g.grant_id from public.grant_for_order((select (r ->> 'order_id')::uuid from d2_open2)) g;
+grant select on d2_paid_grant to public;
 select pg_temp.expect(
   (select source = 'purchase' and revoked_at is null from public.access_grants where id = (select grant_id from d2_paid_grant)),
   'D9. La compra de prueba no quedó con su acceso');
