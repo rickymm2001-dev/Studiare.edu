@@ -11,6 +11,8 @@
 --     abajo. El alumno ve la suya con my_course_subscription
 --   - course_subscription_invoices. Cada factura pagada, que solo se agrega. Es lo que hace idempotente un aviso
 --     de pago repetido o tardío, y lo que ve una persona si hay que revisar un cobro
+--   - course_subscription_incidents. Lo que una persona debe revisar (pago sin acceso, reembolso, contracargo),
+--     que solo se agrega y deja un aviso en admin_alerts
 --   - plan_scopes y course_subscriptions no llevan permisos para la API. Todo pasa por funciones definer
 --
 -- Cómo da y quita acceso. Un acceso (access_grants) solo se agrega y solo se quita una vez, así que renovar no
@@ -105,6 +107,9 @@ create table if not exists public.course_subscription_invoices (
   period_start timestamptz,
   period_end timestamptz not null,
   paid_at timestamptz not null default now(),
+  -- El Price de Stripe de la línea y hasta cuándo quedó el acceso que dio. grant_ends_at es null si no dio acceso
+  price_id text,
+  grant_ends_at timestamptz,
   created_at timestamptz not null default now()
 );
 create index if not exists course_subscription_invoices_sub
@@ -124,6 +129,27 @@ create trigger course_subscription_invoices_no_truncate before truncate on publi
   for each statement execute function public.course_subscription_invoices_append_only();
 alter table public.course_subscription_invoices enable row level security;
 revoke all on public.course_subscription_invoices from public, anon, authenticated, service_role;
+
+-- Lo que una persona debe revisar de una factura de suscripción (pago sin acceso, reembolso, contracargo). Solo se
+-- agrega, una vez por factura y tipo. Sin llave foránea, igual que las facturas
+create table if not exists public.course_subscription_incidents (
+  id bigint generated always as identity primary key,
+  invoice_id text not null check (invoice_id ~ '^in_[A-Za-z0-9_]{1,250}$'),
+  stripe_subscription_id text not null check (stripe_subscription_id ~ '^sub_[A-Za-z0-9_]{1,250}$'),
+  kind text not null check (kind in (
+    'paid_after_end', 'bad_price', 'second_subscription', 'refund', 'chargeback', 'dispute_opened')),
+  detail jsonb not null default '{}' check (jsonb_typeof(detail) = 'object'),
+  created_at timestamptz not null default now(),
+  unique (invoice_id, kind)
+);
+drop trigger if exists course_subscription_incidents_append_only on public.course_subscription_incidents;
+create trigger course_subscription_incidents_append_only before update or delete on public.course_subscription_incidents
+  for each row execute function public.course_subscription_invoices_append_only();
+drop trigger if exists course_subscription_incidents_no_truncate on public.course_subscription_incidents;
+create trigger course_subscription_incidents_no_truncate before truncate on public.course_subscription_incidents
+  for each statement execute function public.course_subscription_invoices_append_only();
+alter table public.course_subscription_incidents enable row level security;
+revoke all on public.course_subscription_incidents from public, anon, authenticated, service_role;
 
 -- ===================================================================== Ayudas internas
 -- La holgura después del fin del periodo pagado
@@ -280,17 +306,21 @@ $$;
 
 -- El pago de una factura (invoice.paid), que es la alta y cada renovación. Da el acceso de ese periodo a cada
 -- alcance del plan, sin repetirlo. p_user y p_plan solo hacen falta si la suscripción todavía no existe (el
--- aviso llegó antes que el alta). Un aviso de una suscripción terminada deja la factura anotada y no da nada
---   granted     se dio el acceso de ese periodo (grants dice cuántos renglones nuevos)
---   stale       el periodo ya pasó, incluida la holgura, y no se da acceso
---   ended       la suscripción ya terminó. La factura queda anotada para revisarla
---   duplicate   el aviso o la factura ya se habían aplicado
---   unknown     no se conoce la suscripción y no hay con qué crearla
+-- aviso llegó antes que el alta). p_price es el Price de Stripe de la línea de la factura y debe ser uno del
+-- historial de product_prices del producto de la suscripción. p_event_at es la hora del aviso. Todo lo que no da
+-- acceso deja la factura anotada y un aviso al administrador, porque hay dinero cobrado sin acceso
+--   granted             se dio el acceso de ese periodo (grants dice cuántos renglones nuevos)
+--   stale               el periodo ya pasó, incluida la holgura, y no se da acceso
+--   ended               la suscripción ya terminó. La factura queda anotada y con aviso
+--   bad_price           el Price de la factura no es de este plan. No se da acceso
+--   second_subscription el alumno ya tiene otra suscripción vigente. No se da acceso y se encola cancelar esta
+--   duplicate           el aviso o la factura ya se habían aplicado
+--   unknown             no se conoce la suscripción y no hay con qué crearla
 create or replace function public.course_subscription_paid(
   p_ref text, p_invoice text, p_amount_cents bigint, p_currency text, p_period_start timestamptz,
   p_period_end timestamptz, p_paid_at timestamptz default null, p_user uuid default null,
   p_plan text default null, p_customer text default null, p_event_id text default null,
-  p_payload jsonb default null
+  p_payload jsonb default null, p_price text default null, p_event_at timestamptz default null
 ) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -302,6 +332,9 @@ declare
   v_scope text;
   v_granted integer := 0;
   v_newest boolean;
+  v_price_ok boolean;
+  v_other boolean;
+  v_decision text;
   v_result jsonb;
 begin
   if p_ref is null or p_ref !~ '^sub_[A-Za-z0-9_]{1,250}$'
@@ -319,46 +352,66 @@ begin
   if v_id is null then
     v_result := jsonb_build_object('status', 'unknown');
   else
+    -- El mismo candado que open_plan_checkout, para que dos suscripciones del mismo alumno no se crucen
+    perform pg_advisory_xact_lock(hashtextextended(
+      'course-plan:' || (select s.user_id::text from public.course_subscriptions s where s.id = v_id), 0));
     select * into v_sub from public.course_subscriptions where id = v_id for update;
+    v_end := p_period_end + public.course_plan_grace();
+    v_start := least(coalesce(p_period_start, p_paid_at, now()), now());
+    v_price_ok := p_price is not null and exists (
+      select 1 from public.product_prices pp where pp.product_id = v_sub.product_id and pp.stripe_price_id = p_price);
+    v_other := exists (
+      select 1 from public.course_subscriptions o
+      where o.user_id = v_sub.user_id and o.stripe_subscription_id <> p_ref and o.status in ('active', 'past_due'));
+    v_decision := case
+      when v_sub.status = 'ended' then 'ended'
+      when not v_price_ok then 'bad_price'
+      when v_other then 'second_subscription'
+      when v_end <= now() then 'stale'
+      else 'granted' end;
     insert into public.course_subscription_invoices (
-      invoice_id, stripe_subscription_id, amount_cents, currency, period_start, period_end, paid_at
+      invoice_id, stripe_subscription_id, amount_cents, currency, period_start, period_end, paid_at, price_id,
+      grant_ends_at
     ) values (
       p_invoice, p_ref, p_amount_cents, lower(coalesce(nullif(btrim(p_currency), ''), 'mxn')), p_period_start,
-      p_period_end, coalesce(p_paid_at, now())
+      p_period_end, coalesce(p_paid_at, now()), p_price, case when v_decision = 'granted' then v_end end
     ) on conflict (invoice_id) do nothing;
     get diagnostics v_rows = row_count;
     if v_rows = 0 then
-      v_result := jsonb_build_object('status', 'duplicate');
-    elsif v_sub.status = 'ended' then
-      v_result := jsonb_build_object('status', 'ended');
-    else
-      v_end := p_period_end + public.course_plan_grace();
-      v_start := least(coalesce(p_period_start, p_paid_at, now()), now());
-      if v_end <= now() then
-        v_result := jsonb_build_object('status', 'stale');
-      else
-        for v_scope in select s.scope from public.plan_scopes s where s.plan = v_sub.plan order by s.scope loop
-          if not exists (
-            select 1 from public.access_grants g
-            where g.source = 'subscription' and g.subscription_ref = p_ref and g.scope = v_scope
-              and g.ends_at = v_end
-          ) then
-            perform public.grant_access(v_sub.user_id, v_scope, null, v_start, v_end, 'subscription', null, p_ref, null, null);
-            v_granted := v_granted + 1;
-          end if;
-        end loop;
-        -- Una factura de un periodo anterior que llega tarde no regresa el estado ni el periodo
-        v_newest := v_sub.current_period_end is null or p_period_end >= v_sub.current_period_end;
-        update public.course_subscriptions
-          set status = case when v_newest then 'active' else status end,
-              current_period_start = case when v_newest then coalesce(p_period_start, current_period_start) else current_period_start end,
-              current_period_end = case when v_newest then p_period_end else current_period_end end,
-              stripe_customer_id = coalesce(stripe_customer_id, p_customer),
-              updated_at = now()
-          where id = v_sub.id;
-        v_result := jsonb_build_object('status', 'granted', 'grants', v_granted);
+      v_decision := 'duplicate';
+    elsif v_decision = 'granted' then
+      for v_scope in select s.scope from public.plan_scopes s where s.plan = v_sub.plan order by s.scope loop
+        if not exists (
+          select 1 from public.access_grants g
+          where g.source = 'subscription' and g.subscription_ref = p_ref and g.scope = v_scope
+            and g.ends_at = v_end
+        ) then
+          perform public.grant_access(v_sub.user_id, v_scope, null, v_start, v_end, 'subscription', null, p_ref, null, null);
+          v_granted := v_granted + 1;
+        end if;
+      end loop;
+      -- Una factura de un periodo anterior que llega tarde no regresa el estado ni el periodo
+      v_newest := v_sub.current_period_end is null or p_period_end >= v_sub.current_period_end;
+      update public.course_subscriptions
+        set status = case when v_newest then 'active' else status end,
+            current_period_start = case when v_newest then coalesce(p_period_start, current_period_start) else current_period_start end,
+            current_period_end = case when v_newest then p_period_end else current_period_end end,
+            last_event_at = case when v_newest and p_event_at is not null
+              then greatest(coalesce(last_event_at, p_event_at), p_event_at) else last_event_at end,
+            stripe_customer_id = coalesce(stripe_customer_id, p_customer),
+            updated_at = now()
+        where id = v_sub.id;
+    elsif v_decision in ('ended', 'bad_price', 'second_subscription') then
+      perform public.course_subscription_incident(p_invoice, p_ref, case v_decision
+          when 'ended' then 'paid_after_end' else v_decision end,
+        jsonb_build_object('amount_cents', p_amount_cents, 'price', p_price));
+      if v_decision = 'second_subscription' then
+        perform public.billing_queue_cancel(v_sub.user_id, 'stripe', p_ref, 'second_subscription');
       end if;
     end if;
+    v_result := case when v_decision = 'granted'
+      then jsonb_build_object('status', 'granted', 'grants', v_granted)
+      else jsonb_build_object('status', v_decision) end;
   end if;
   if p_event_id is not null then
     perform public.billing_event_done('stripe', p_event_id, v_result ->> 'status');
@@ -369,12 +422,13 @@ $$;
 
 -- El estado de la suscripción (customer.subscription.created, updated y deleted). p_status es incomplete, active,
 -- past_due o ended. Con ended quita los accesos de la suscripción que sigan vivos con el motivo subscription_ended,
--- sin importar la hora del aviso, porque una suscripción terminada no revive. Con otro estado se ignora un aviso
--- más viejo que el último aplicado. No da acceso, el acceso lo da el pago de la factura
+-- sin importar la hora del aviso, porque una suscripción terminada no revive. Si no se conocía, se crea ya
+-- terminada. Con otro estado se ignora un aviso más viejo que el último aplicado y no se vuelve a incomplete
+-- después de un pago. No da acceso, el acceso lo da el pago de la factura
 --   updated     se aplicó el estado
 --   ended       terminó (revoked dice cuántos accesos quitó). Repetirlo no quita nada más
---   stale       un aviso más viejo que el último aplicado
---   unknown     no se conoce la suscripción y no hay con qué crearla
+--   stale       un aviso más viejo que el último aplicado, o un regreso a incompleta después de un pago
+--   unknown     no se conoce la suscripción y no hay con qué crearla (sin alumno ni plan)
 --   duplicate   el aviso ya se había aplicado
 create or replace function public.course_subscription_sync(
   p_ref text, p_status text, p_period_start timestamptz, p_period_end timestamptz,
@@ -396,10 +450,9 @@ begin
   if p_event_id is not null and not public.billing_register_event('stripe', p_event_id, p_payload) then
     return jsonb_build_object('status', 'duplicate');
   end if;
-  -- Un aviso de que terminó no crea una suscripción que no existía
-  v_id := case when p_status = 'ended'
-    then (select s.id from public.course_subscriptions s where s.stripe_subscription_id = p_ref)
-    else public.course_subscription_ensure(p_ref, p_user, p_plan, p_customer) end;
+  -- Un aviso de que terminó sin conocer la suscripción la crea y la termina de una vez, como lápida, para que
+  -- un pago o un alta que lleguen después no la revivan
+  v_id := public.course_subscription_ensure(p_ref, p_user, p_plan, p_customer);
   if v_id is null then
     v_result := jsonb_build_object('status', 'unknown');
   else
@@ -416,6 +469,10 @@ begin
       v_result := jsonb_build_object('status', 'ended', 'revoked', v_revoked);
     elsif v_sub.status = 'ended' then
       v_result := jsonb_build_object('status', 'ended');
+    elsif p_status = 'incomplete' and exists (
+      select 1 from public.course_subscription_invoices i where i.stripe_subscription_id = p_ref) then
+      -- Una suscripción que ya tuvo un pago no vuelve a incompleta por un aviso viejo
+      v_result := jsonb_build_object('status', 'stale');
     elsif v_sub.last_event_at is not null and p_event_at is not null and p_event_at < v_sub.last_event_at then
       v_result := jsonb_build_object('status', 'stale');
     else
@@ -463,6 +520,11 @@ begin
     v_result := jsonb_build_object('status', 'ended');
   elsif v_sub.last_event_at is not null and p_event_at is not null and p_event_at < v_sub.last_event_at then
     v_result := jsonb_build_object('status', 'stale');
+  elsif p_event_at is not null and exists (
+    select 1 from public.course_subscription_invoices i
+    where i.stripe_subscription_id = p_ref and i.paid_at >= p_event_at) then
+    -- Ya hay una factura pagada igual o posterior a este cobro fallido
+    v_result := jsonb_build_object('status', 'stale');
   elsif v_sub.status <> 'active' then
     v_result := jsonb_build_object('status', 'ignored');
   else
@@ -470,6 +532,87 @@ begin
       set status = 'past_due', last_event_at = coalesce(p_event_at, last_event_at), updated_at = now()
       where id = v_sub.id;
     v_result := jsonb_build_object('status', 'past_due');
+  end if;
+  if p_event_id is not null then
+    perform public.billing_event_done('stripe', p_event_id, v_result ->> 'status');
+  end if;
+  return v_result;
+end;
+$$;
+
+-- Anota algo que una persona debe revisar de una factura de suscripción, una sola vez por factura y tipo, y deja
+-- un aviso al administrador (admin_alerts). Solo se agrega. Devuelve si lo anotó ahora
+create or replace function public.course_subscription_incident(
+  p_invoice text, p_ref text, p_kind text, p_detail jsonb default '{}'::jsonb
+) returns boolean
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_rows integer;
+  v_user uuid;
+begin
+  insert into public.course_subscription_incidents (invoice_id, stripe_subscription_id, kind, detail)
+    values (p_invoice, p_ref, p_kind, coalesce(p_detail, '{}'::jsonb))
+    on conflict (invoice_id, kind) do nothing;
+  get diagnostics v_rows = row_count;
+  if v_rows = 0 then
+    return false;
+  end if;
+  select s.user_id into v_user from public.course_subscriptions s where s.stripe_subscription_id = p_ref;
+  perform public.raise_admin_alert(
+    'subscription_' || p_kind, v_user,
+    jsonb_build_object('invoice', p_invoice, 'subscription', p_ref) || coalesce(p_detail, '{}'::jsonb), 0);
+  return true;
+end;
+$$;
+
+-- Un reembolso total o un contracargo perdido de una factura de plan, o un contracargo abierto. p_kind es
+-- refund, chargeback o dispute_opened. Se ubica la factura por su id (la función de Stripe la halla por el
+-- PaymentIntent). Si la factura no es de un plan responde not_found y no toca nada, ni siquiera el registro del
+-- aviso, para que el aviso siga su camino. Con refund y chargeback quita el acceso de ese periodo con el motivo
+-- refund o chargeback, encola cancelar la suscripción para que no se renueve sin que
+-- alguien lo vea y deja un aviso al administrador. dispute_opened solo deja el aviso
+--   reversed   se quitó el acceso del periodo (revoked dice cuántos renglones)
+--   noted      solo se anotó
+--   not_found  no es una factura de plan
+--   duplicate  el aviso ya se había aplicado
+create or replace function public.course_subscription_reverse_invoice(
+  p_invoice text, p_kind text, p_event_id text default null, p_payload jsonb default null,
+  p_detail jsonb default '{}'::jsonb
+) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_inv public.course_subscription_invoices%rowtype;
+  v_user uuid;
+  v_revoked integer := 0;
+  v_result jsonb;
+begin
+  if p_invoice is null or p_kind is null or p_kind not in ('refund', 'chargeback', 'dispute_opened') then
+    raise exception 'Faltan datos de la reversa de la suscripción' using errcode = '22023';
+  end if;
+  select * into v_inv from public.course_subscription_invoices where invoice_id = p_invoice;
+  if not found then
+    return jsonb_build_object('status', 'not_found');
+  end if;
+  if p_event_id is not null and not public.billing_register_event('stripe', p_event_id, p_payload) then
+    return jsonb_build_object('status', 'duplicate');
+  end if;
+  select s.user_id into v_user from public.course_subscriptions s
+    where s.stripe_subscription_id = v_inv.stripe_subscription_id;
+  if p_kind = 'dispute_opened' then
+    perform public.course_subscription_incident(p_invoice, v_inv.stripe_subscription_id, p_kind, p_detail);
+    v_result := jsonb_build_object('status', 'noted');
+  else
+    if v_inv.grant_ends_at is not null then
+      update public.access_grants
+        set revoked_at = now(), revoked_by = null,
+            revoke_reason = p_kind
+        where source = 'subscription' and subscription_ref = v_inv.stripe_subscription_id
+          and ends_at = v_inv.grant_ends_at and revoked_at is null;
+      get diagnostics v_revoked = row_count;
+    end if;
+    perform public.course_subscription_incident(p_invoice, v_inv.stripe_subscription_id, p_kind, p_detail);
+    perform public.billing_queue_cancel(v_user, 'stripe', v_inv.stripe_subscription_id, 'refund');
+    v_result := jsonb_build_object('status', 'reversed', 'revoked', v_revoked);
   end if;
   if p_event_id is not null then
     perform public.billing_event_done('stripe', p_event_id, v_result ->> 'status');
@@ -541,11 +684,16 @@ revoke all on function public.course_subscription_open(text, uuid, text, text, t
   from public, anon, authenticated, service_role;
 grant execute on function public.course_subscription_open(text, uuid, text, text, text, jsonb) to service_role;
 revoke all on function public.course_subscription_paid(
-  text, text, bigint, text, timestamptz, timestamptz, timestamptz, uuid, text, text, text, jsonb
+  text, text, bigint, text, timestamptz, timestamptz, timestamptz, uuid, text, text, text, jsonb, text, timestamptz
 ) from public, anon, authenticated, service_role;
 grant execute on function public.course_subscription_paid(
-  text, text, bigint, text, timestamptz, timestamptz, timestamptz, uuid, text, text, text, jsonb
+  text, text, bigint, text, timestamptz, timestamptz, timestamptz, uuid, text, text, text, jsonb, text, timestamptz
 ) to service_role;
+revoke all on function public.course_subscription_incident(text, text, text, jsonb)
+  from public, anon, authenticated, service_role;
+revoke all on function public.course_subscription_reverse_invoice(text, text, text, jsonb, jsonb)
+  from public, anon, authenticated, service_role;
+grant execute on function public.course_subscription_reverse_invoice(text, text, text, jsonb, jsonb) to service_role;
 revoke all on function public.course_subscription_sync(
   text, text, timestamptz, timestamptz, boolean, timestamptz, uuid, text, text, text, jsonb
 ) from public, anon, authenticated, service_role;
