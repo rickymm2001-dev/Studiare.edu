@@ -112,7 +112,10 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('own'), 'd2-dueno@x.mx', '{"alias":"D2 Dueño"}'),
   (pg_temp.id('adm2'), 'd2-admin2@x.mx', '{"alias":"D2 Admin 2"}');
 update public.user_roles set role = 'admin' where user_id in (pg_temp.id('adm'), pg_temp.id('adm2'));
-update public.user_roles set role = 'owner' where user_id = pg_temp.id('own');
+-- Solo puede haber un dueño. Si otra prueba ya dejó uno se usa ese, si no, el de esta prueba
+update public.user_roles set role = 'owner'
+  where user_id = pg_temp.id('own') and not exists (select 1 from public.user_roles where role = 'owner');
+select set_config('d2.owner', (select user_id::text from public.user_roles where role = 'owner'), false);
 update public.user_roles set role = 'instructor' where user_id in (pg_temp.id('in1'), pg_temp.id('in2'));
 
 insert into public.subjects (id, slug, title, instructor_id, status, position) values
@@ -751,20 +754,20 @@ rollback;
 begin;
 select pg_temp.as_user('adm');
 select pg_temp.expect(
-  pg_temp.state(format($q$select public.set_user_role(%L, 'student')$q$, pg_temp.id('own'))) = '42501'
+  pg_temp.state(format($q$select public.set_user_role(%L, 'student')$q$, current_setting('d2.owner')::uuid)) = '42501'
   and pg_temp.state(format($q$select public.set_user_role(%L, 'student')$q$, pg_temp.id('adm2'))) = '42501'
   and pg_temp.state(format($q$select public.set_user_role(%L, 'instructor')$q$, pg_temp.id('adm2'))) = '42501'
   and pg_temp.state(format($q$select public.set_user_role(%L, 'student')$q$, pg_temp.id('adm'))) = '42501'
   and pg_temp.state(format($q$select public.set_user_role(%L, 'admin')$q$, pg_temp.id('st1'))) = '42501'
-  and pg_temp.state(format($q$select public.admin_set_instructor_role(%L, true)$q$, pg_temp.id('own'))) = '22023'
+  and pg_temp.state(format($q$select public.admin_set_instructor_role(%L, true)$q$, current_setting('d2.owner')::uuid)) = '22023'
   and pg_temp.state(format($q$select public.admin_set_instructor_role(%L, true)$q$, pg_temp.id('adm2'))) = '22023',
   'D9. Un admin degradó al dueño o a otro admin, o se nombró administrador a alguien');
 reset role;
 select pg_temp.expect(
-  (select role::text = 'owner' from public.user_roles where user_id = pg_temp.id('own'))
+  (select role::text = 'owner' from public.user_roles where user_id = current_setting('d2.owner')::uuid)
   and (select role::text = 'admin' from public.user_roles where user_id = pg_temp.id('adm2'))
   and (select role::text = 'admin' from public.user_roles where user_id = pg_temp.id('adm'))
-  and (select count(*) = 0 from public.role_audit where user_id in (pg_temp.id('own'), pg_temp.id('adm2'), pg_temp.id('adm'))),
+  and (select count(*) = 0 from public.role_audit where user_id in (current_setting('d2.owner')::uuid, pg_temp.id('adm2'), pg_temp.id('adm'))),
   'D9. Un rol cambió o dejó renglón en role_audit sin haberse permitido');
 rollback;
 
