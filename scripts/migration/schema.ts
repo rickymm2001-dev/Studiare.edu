@@ -12,6 +12,15 @@ import { z } from 'zod';
 
 export class ImportError extends Error {
   override name = 'ImportError';
+  /**
+   * Detalle que puede traer datos del archivo, como los encabezados. Nunca va a pantalla. La línea de comandos
+   * lo escribe en un archivo de la carpeta de salida, que está fuera del repo
+   */
+  detail: string | undefined;
+  constructor(message: string, detail?: string) {
+    super(message);
+    this.detail = detail;
+  }
 }
 
 const Aliases = z.array(z.string().min(1)).min(1);

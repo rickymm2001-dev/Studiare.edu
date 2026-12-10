@@ -54,6 +54,11 @@ Se revisa en `reporte-alumnos.md`
 - Los cursos pendientes, con cuántas inscripciones tienen. Son compras de alumnos que todavía no dan acceso hasta que Paco decida
 - Los bloques compartidos dados por clases
 - Los accesos por curso, para cuadrar contra el panel viejo
+- Los correos con caracteres fuera de ASCII (acentos, eñes) se rechazan como correo_no_ascii. Se corrigen en el archivo
+- Una inscripción con identificador y correo se rechaza como alumno_en_conflicto si el correo no es el del dueño de ese identificador
+- Si faltan columnas, la pantalla solo dice cuántas columnas vio y qué campo falta. Los encabezados leídos quedan en detalle-error.txt, en la carpeta de salida
+- La opción --inicio pide fecha y hora con zona, por ejemplo 2027-01-11T00:00:00-06:00. Sin zona termina con error. Se guarda en UTC
+- La opción --fixture solo vale en seco y sirve para las pruebas del repo. Con datos reales, archivos y carpeta de salida van fuera de cualquier repositorio de git, y las rutas se resuelven con sus enlaces
 
 Opcional, contra el servidor. Solo lee. Pide `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` en el entorno, que pone Ricardo.
 
@@ -61,7 +66,7 @@ Opcional, contra el servidor. Solo lee. Pide `SUPABASE_URL` y `SUPABASE_SERVICE_
 npm run migration:students -- seco-servidor <mismos argumentos>
 ```
 
-Dice cuántas cuentas ya existen y si falta alguna llave del catálogo (`legacy_key`). Si faltan llaves, la carga se niega.
+Dice cuántas cuentas ya existen y si falta alguna llave del catálogo (`legacy_key`). También cuenta aparte las cuentas existentes sin correo confirmado y las borradas, que la carga no toca, y revisa que cada bloque que se da por comprar un curso solo tenga en el servidor clases de ese curso. Si faltan llaves o algún bloque trae clases de otros cursos, la carga se niega.
 
 ## 5. Carga real
 
@@ -73,8 +78,12 @@ Requiere el sí expreso de Ricardo en ese momento, porque cambia la base de dato
 
 ```
 $env:STUDIARE_CARGA_ALUMNOS = "SI"
-npm run migration:students -- cargar <mismos argumentos del en seco> --carga-real --huella-plan <huella>
+npm run migration:students -- cargar <mismos argumentos del en seco> --carga-real --huella-plan <huella> --acepto-pendientes <n>
 ```
+
+- Si el plan tiene inscripciones pendientes (cursos todavía sin ubicar), la carga exige `--acepto-pendientes` con el número exacto que dice el reporte. Sin él, o con otro número, no carga
+- Una cuenta que ya existe sin correo confirmado, o borrada, no recibe accesos. Se informa por posición de la cuenta en el plan, sin correo, y la corrida termina con código 1 para que se resuelva a mano
+- La carga se revisa sola. Si el servidor devuelve menos estados que llaves pedidas es un fallo, y al final se compara lo hecho contra los conteos del plan. Si no cuadra, el código de salida es 1
 
 - La huella sale del en seco. Si el archivo cambió desde que se revisó, no coincide y no se carga
 - La clave de servicio la pone Ricardo en su propia terminal. Ninguna sesión de IA la lee

@@ -31,11 +31,14 @@ const ENTITIES: Record<string, string> = {
 
 /** El panel viejo mezcla HTML en las celdas (fotos, enlaces). Se deja solo el texto */
 export function cleanCell(value: string): string {
-  return value
-    .replace(/<[^>]*>/g, '')
-    .replace(/&(?:amp|lt|gt|quot|nbsp|#39);/g, (entity) => ENTITIES[entity] ?? entity)
-    .replace(/\s+/g, ' ')
-    .trim();
+  return (
+    value
+      // Solo etiquetas HTML de verdad. "Nombre <correo@dominio>" conserva el correo entre signos
+      .replace(/<\/?[a-z][a-z0-9]*(?:\s[^>]*)?\/?>/gi, '')
+      .replace(/&(?:amp|lt|gt|quot|nbsp|#39);/g, (entity) => ENTITIES[entity] ?? entity)
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 }
 
 export interface Table {
@@ -215,6 +218,7 @@ function columnIndex(headers: string[], aliases: readonly string[] | undefined):
   return -1;
 }
 
+/** Encabezados tal cual, para el archivo de detalle. Nunca van a pantalla, pueden ser un renglón de datos */
 export function describeHeaders(table: Table): string {
   return table.headers.map((h) => `"${h}"`).join(', ');
 }
@@ -229,7 +233,8 @@ export function extractStudents(table: Table, map: ColumnMap): StudentRow[] {
   };
   if (col.email < 0) {
     throw new ImportError(
-      `En el archivo de alumnos no se encontró la columna de correo. Encabezados ${describeHeaders(table)}. Ajusta students.email en el mapeo de columnas`,
+      `En el archivo de alumnos se leyeron ${table.headers.length} columnas y falta el campo de correo (students.email). Revisa el mapeo de columnas. El detalle quedó en la carpeta de salida`,
+      `Encabezados leídos ${describeHeaders(table)}`,
     );
   }
   return table.records.map((record) => {
@@ -255,12 +260,14 @@ export function extractEnrolments(table: Table, map: ColumnMap): EnrolmentRow[] 
   };
   if (col.studentId < 0 && col.studentEmail < 0) {
     throw new ImportError(
-      `En el archivo de inscripciones no se encontró ni el identificador ni el correo del alumno. Encabezados ${describeHeaders(table)}. Ajusta enrolments.studentId o enrolments.studentEmail`,
+      `En el archivo de inscripciones se leyeron ${table.headers.length} columnas y falta el campo del alumno (enrolments.studentId o enrolments.studentEmail). Revisa el mapeo de columnas. El detalle quedó en la carpeta de salida`,
+      `Encabezados leídos ${describeHeaders(table)}`,
     );
   }
   if (col.courseId < 0 && col.courseTitle < 0) {
     throw new ImportError(
-      `En el archivo de inscripciones no se encontró ni el identificador ni el título del curso. Encabezados ${describeHeaders(table)}. Ajusta enrolments.courseId o enrolments.courseTitle`,
+      `En el archivo de inscripciones se leyeron ${table.headers.length} columnas y falta el campo del curso (enrolments.courseId o enrolments.courseTitle). Revisa el mapeo de columnas. El detalle quedó en la carpeta de salida`,
+      `Encabezados leídos ${describeHeaders(table)}`,
     );
   }
   return table.records.map((record) => {

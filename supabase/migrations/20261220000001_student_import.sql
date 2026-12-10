@@ -5,16 +5,20 @@
 --                                sin repetir. Es lo que vuelve idempotente la carga
 --   student_import_existing_users  qué correos ya tienen cuenta (lectura, para el en seco contra el servidor)
 --   student_import_known_keys    qué llaves de carga (legacy_key de M1) existen en el catálogo (lectura)
+--   student_import_block_lessons las clases de cada bloque pedido, para comprobar que un bloque es de un solo curso (lectura)
 -- Una llave lleva su tipo al frente. lesson:c53, block:anatomia-i/torax o subject:anatomia-i. Es la legacy_key
 -- que M1 guarda en lessons, blocks y subjects, tal cual
--- Repetible. Todo es create or replace y los permisos se vuelven a poner
+-- Repetible. Todo es create or replace (menos la lectura de cuentas, que se suelta y se crea) y los permisos se vuelven a poner
 -- Prueba en supabase/tests/student_import_test.sql
 
--- Qué correos ya tienen cuenta. Devuelve el correo en minúsculas
-create or replace function public.student_import_existing_users(p_emails text[])
-returns table (email text, user_id uuid)
-language sql stable security definer set search_path = public, pg_temp as $$
-  select lower(u.email)::text, u.id
+-- Qué correos ya tienen cuenta. Devuelve el correo en minúsculas, si la cuenta confirmó su correo y si está
+-- borrada. La carga no da accesos a una cuenta sin correo confirmado ni a una borrada. Cambia el tipo que
+-- devuelve, así que se suelta la versión anterior (solo la usaba este script)
+drop function if exists public.student_import_existing_users(text[]);
+create function public.student_import_existing_users(p_emails text[])
+returns table (email text, user_id uuid, email_confirmed_at timestamptz, deleted_at timestamptz)
+language sql stable security definer set search_path = public, pg_temp as $
+  select lower(u.email)::text, u.id, u.email_confirmed_at, u.deleted_at
   from auth.users u
   where u.email is not null
     and lower(u.email) = any (select lower(e) from unnest(coalesce(p_emails, array[]::text[])) as e)
@@ -33,6 +37,18 @@ language sql stable security definer set search_path = public, pg_temp as $$
     select l.legacy_key from public.lessons l where l.legacy_key = any (coalesce(p_keys, array[]::text[]))
   ) k
 $$;
+
+-- Las clases de cada bloque pedido, con su llave de carga (nula si no la tiene). Sirve para comprobar que un
+-- bloque que se da por comprar un curso solo contiene clases de ese curso
+create or replace function public.student_import_block_lessons(p_keys text[])
+returns table (block_key text, lesson_key text)
+language sql stable security definer set search_path = public, pg_temp as $
+  select b.legacy_key, l.legacy_key
+  from public.blocks b
+  join public.lessons l on l.block_id = b.id
+  where b.legacy_key = any (coalesce(p_keys, array[]::text[]))
+  order by b.legacy_key, l.legacy_key nulls first
+$;
 
 -- Da los accesos de migración de una cuenta. Todo o nada, porque es una sola función
 --   granted   el acceso nació en esta llamada
@@ -100,6 +116,8 @@ $$;
 -- Solo la llave de servicio. Ni una sesión de alumno ni la de un admin por la app llegan a estas funciones
 revoke all on function public.student_import_existing_users(text[]) from public, anon, authenticated, service_role;
 grant execute on function public.student_import_existing_users(text[]) to service_role;
+revoke all on function public.student_import_block_lessons(text[]) from public, anon, authenticated, service_role;
+grant execute on function public.student_import_block_lessons(text[]) to service_role;
 revoke all on function public.student_import_known_keys(text[]) from public, anon, authenticated, service_role;
 grant execute on function public.student_import_known_keys(text[]) to service_role;
 revoke all on function public.import_student_access(uuid, text[], timestamptz, timestamptz)

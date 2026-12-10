@@ -3,7 +3,11 @@
 import type { StudentRow } from './schema.ts';
 
 export function normalizeEmail(raw: string): string {
-  return raw.normalize('NFC').trim().replace(/^<|>$/g, '').trim().toLowerCase();
+  const text = raw.normalize('NFC').trim();
+  // "Nombre <correo@dominio>" deja el correo. Si hay varios entre signos, no se adivina y queda como viene
+  const angled = [...text.matchAll(/<([^<>\s]+@[^<>\s]+)>/g)];
+  const chosen = angled.length === 1 ? (angled[0]?.[1] ?? text) : text;
+  return chosen.replace(/^<|>$/g, '').trim().toLowerCase();
 }
 
 const EMAIL = /^[^\s@,;<>()[\]\\"]+@[^\s@,;<>()[\]\\"]+$/;
@@ -24,7 +28,12 @@ export function isValidEmail(email: string): boolean {
 }
 
 export type StudentRejection =
-  'renglon_mal_formado' | 'id_repetido' | 'correo_vacio' | 'correo_invalido' | 'correo_repetido';
+  | 'renglon_mal_formado'
+  | 'id_repetido'
+  | 'correo_vacio'
+  | 'correo_invalido'
+  | 'correo_no_ascii'
+  | 'correo_repetido';
 
 export interface AcceptedStudent {
   line: number;
@@ -84,6 +93,11 @@ export function validateStudents(rows: readonly StudentRow[]): StudentsResult {
     }
     if (!isValidEmail(email)) {
       reject('correo_invalido');
+      continue;
+    }
+    if (/[^ -~]/.test(email)) {
+      // Válido en forma, pero el correo de migración y los proveedores lo manejan mal. Se corrige en el archivo
+      reject('correo_no_ascii');
       continue;
     }
     if (seenEmails.has(email)) {

@@ -1,6 +1,14 @@
 // Pruebas de la importación de alumnos de M2 con datos sintéticos. No hay datos de nadie. Los correos son de
 // example.com y todo lo que se escribe va a carpetas temporales fuera del repo
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -12,6 +20,8 @@ import {
   compareWithServer,
   isAllowedSupabaseUrl,
   loadPlan,
+  verifyLoad,
+  type ExistingUser,
   type GrantState,
   type ImportClient,
 } from './load.ts';
@@ -33,6 +43,7 @@ import { safeLine, summaryLines } from './report.ts';
 import { DEFAULT_COLUMN_MAP, ImportError, type CourseIndex } from './schema.ts';
 import { generateSynthetic } from './synthetic.ts';
 import { isValidEmail, normalizeEmail, validateStudents } from './validate.ts';
+import { parseStart } from './cli.ts';
 
 const FIXTURES = resolve(import.meta.dirname, '..', '..', 'tests', 'fixtures', 'student-import');
 const fixture = (name: string): string => join(FIXTURES, name);
@@ -159,10 +170,28 @@ describe('lector', () => {
     }
   });
 
-  it('pide ajustar el mapeo cuando falta una columna y dice qué encabezados vio', () => {
-    expect(() => extractEnrolments(readTable('Foo;Bar\n1;2', 'x.csv'), DEFAULT_COLUMN_MAP)).toThrow(
-      /foo/,
+  it('pide ajustar el mapeo cuando falta una columna, con cuántas columnas vio y sin citar encabezados', () => {
+    let message = '';
+    let detail = '';
+    try {
+      extractEnrolments(readTable('Foo;Bar\n1;2', 'x.csv'), DEFAULT_COLUMN_MAP);
+    } catch (error) {
+      message = (error as ImportError).message;
+      detail = (error as ImportError).detail ?? '';
+    }
+    expect(message).toContain('2 columnas');
+    expect(message).not.toMatch(/foo|bar/i);
+    // El detalle con los encabezados queda para el archivo de la carpeta de salida
+    expect(detail).toContain('foo');
+  });
+
+  it('toma el correo antes de limpiar el HTML', () => {
+    expect(normalizeEmail('Ana Prueba <Ana@Example.com>')).toBe('ana@example.com');
+    const rows = extractStudents(
+      readTable('Nombre;Correo\nAna <b>Prueba</b>;Ana Prueba <ana@example.com>', 'x.csv'),
+      DEFAULT_COLUMN_MAP,
     );
+    expect(normalizeEmail(rows[0]?.email ?? '')).toBe('ana@example.com');
   });
 
   it('el mapeo de columnas permite otros encabezados sin tocar el código', () => {
@@ -186,7 +215,7 @@ describe('lector', () => {
 describe('validación de alumnos', () => {
   it('normaliza y valida correos', () => {
     expect(normalizeEmail(' <Ana@Example.COM> ')).toBe('ana@example.com');
-    for (const ok of ['a@example.com', 'a.b+c@sub.example.com.mx', 'ñandú@example.mx'])
+    for (const ok of ['a@example.com', 'a.b+c@sub.example.com.mx'])
       expect(isValidEmail(normalizeEmail(ok)), ok).toBe(true);
     for (const bad of [
       '',
@@ -201,6 +230,17 @@ describe('validación de alumnos', () => {
       'a@b..com',
     ])
       expect(isValidEmail(normalizeEmail(bad)), bad).toBe(false);
+  });
+
+  it('marca como correo_no_ascii el correo con caracteres fuera de ASCII', () => {
+    const result = validateStudents(
+      extractStudents(
+        readTable('Id;Correo\n1;ñandú@example.mx\n2;ok@example.com\n3;ok@exámple.com', 'x.csv'),
+        DEFAULT_COLUMN_MAP,
+      ),
+    );
+    expect(result.accepted.map((x) => x.email)).toEqual(['ok@example.com']);
+    expect(result.rejected.map((x) => x.reason)).toEqual(['correo_no_ascii', 'correo_no_ascii']);
   });
 
   it('rechaza con motivo y renglón, y junta el correo repetido en la primera cuenta', () => {
@@ -231,10 +271,10 @@ describe('plan y conteos', () => {
     expect(c.mismatches).toEqual([]);
     expect(c.students).toMatchObject({ read: 10, accepted: 6, rejected: 4 });
     expect(c.enrolments).toMatchObject({
-      read: 15,
+      read: 16,
       withAccess: 6,
       duplicates: 1,
-      rejected: 7,
+      rejected: 8,
       pending: 1,
       withoutValidDate: 1,
     });
@@ -245,7 +285,7 @@ describe('plan y conteos', () => {
       curso_inexistente: 1,
       sin_referencia_alumno: 1,
       sin_referencia_curso: 1,
-      alumno_en_conflicto: 1,
+      alumno_en_conflicto: 2,
     });
     expect(c.accounts).toEqual({ toCreate: 6, withoutPurchases: 2 });
     expect(c.grants).toEqual({ total: 8, byScope: { lesson: 6, block: 2, subject: 0 } });
@@ -445,20 +485,37 @@ describe('generador sintético', () => {
 });
 
 /** Cliente simulado con el comportamiento del servidor. Guarda cuentas y accesos en memoria */
-function fakeClient(keys: string[], options: { failCreateAt?: number } = {}) {
+function fakeClient(
+  keys: string[],
+  options: {
+    failCreateAt?: number;
+    blocks?: Record<string, (string | null)[]>;
+    short?: boolean;
+  } = {},
+) {
   const users = new Map<string, string>();
+  const status = new Map<string, { confirmed: boolean; deleted: boolean }>();
   const grants = new Set<string>();
   const calls = { create: 0, access: 0, find: 0 };
   let creates = 0;
   const client: ImportClient = {
     findUsers(emails) {
       calls.find += 1;
-      const found = new Map<string, string>();
+      const found = new Map<string, ExistingUser>();
       for (const email of emails) {
         const id = users.get(email);
-        if (id) found.set(email, id);
+        if (id)
+          found.set(email, { id, ...(status.get(email) ?? { confirmed: true, deleted: false }) });
       }
       return Promise.resolve(found);
+    },
+    blockLessons(blockKeys) {
+      const map = new Map<string, (string | null)[]>();
+      for (const key of blockKeys) {
+        const own = options.blocks?.[key];
+        if (own) map.set(key, own);
+      }
+      return Promise.resolve(map);
     },
     knownKeys(requested) {
       return Promise.resolve(new Set(requested.filter((key) => keys.includes(key))));
@@ -477,6 +534,7 @@ function fakeClient(keys: string[], options: { failCreateAt?: number } = {}) {
     },
     importAccess(userId, requested) {
       calls.access += 1;
+      if (options.short) return Promise.resolve([]);
       return Promise.resolve(
         [...new Set(requested)].sort().map((key) => {
           const id = `${userId}|${key}`;
@@ -487,7 +545,7 @@ function fakeClient(keys: string[], options: { failCreateAt?: number } = {}) {
       );
     },
   };
-  return { client, users, grants, calls };
+  return { client, users, grants, calls, status };
 }
 
 function planKeys(plan: ImportPlan): string[] {
@@ -545,7 +603,7 @@ describe('carga real con un cliente simulado', () => {
     fake.client.findUsers = (emails) => {
       if (first) {
         first = false;
-        return Promise.resolve(new Map<string, string>());
+        return Promise.resolve(new Map<string, ExistingUser>());
       }
       return realFind(emails);
     };
@@ -572,9 +630,83 @@ describe('carga real con un cliente simulado', () => {
     const fake = fakeClient(planKeys(plan));
     fake.users.set('ana@example.com', 'id-1');
     const comparison = await compareWithServer(plan, fake.client);
-    expect(comparison).toEqual({ accountsExisting: 1, accountsToCreate: 5, missingKeys: [] });
+    expect(comparison).toEqual({
+      accountsExisting: 1,
+      accountsToCreate: 5,
+      accountsUnconfirmed: 0,
+      accountsDeleted: 0,
+      missingKeys: [],
+      blockProblems: [],
+    });
     expect(fake.calls.create).toBe(0);
     expect(fake.calls.access).toBe(0);
+  });
+
+  it('no da accesos a una cuenta existente sin correo confirmar ni a una borrada, y las cuenta aparte', async () => {
+    const plan = fixturePlan();
+    const fake = fakeClient(planKeys(plan));
+    const [a, b, c] = plan.accounts;
+    for (const [i, account] of [a, b, c].entries()) {
+      fake.users.set(account?.email ?? '', `id-previo-${i}`);
+    }
+    fake.status.set(a?.email ?? '', { confirmed: false, deleted: false });
+    fake.status.set(b?.email ?? '', { confirmed: true, deleted: true });
+    const comparison = await compareWithServer(plan, fake.client);
+    expect(comparison).toMatchObject({ accountsUnconfirmed: 1, accountsDeleted: 1 });
+    const result = await loadPlan(plan, fake.client);
+    expect(result.skipped.map((item) => [item.account, item.reason])).toEqual([
+      [1, 'sin_confirmar'],
+      [2, 'borrada'],
+    ]);
+    // Ni una sola llamada de accesos para ellas
+    expect(fake.calls.access).toBe(
+      plan.accounts.slice(2).filter((x) => x.grants.length > 0).length,
+    );
+    for (const id of ['id-previo-0', 'id-previo-1'])
+      expect([...fake.grants].some((grant) => grant.startsWith(id))).toBe(false);
+    expect(result.mismatches.join(' ')).toMatch(/sin accesos/);
+    // La cuenta que ya estaba confirmada sí recibe sus accesos
+    expect([...fake.grants].some((grant) => grant.startsWith('id-previo-2'))).toBe(
+      (c?.grants.length ?? 0) > 0,
+    );
+    expect(JSON.stringify(result)).not.toContain('@');
+  });
+
+  it('si el servidor devuelve menos estados que llaves, es un fallo', async () => {
+    const plan = fixturePlan();
+    const fake = fakeClient(planKeys(plan), { short: true });
+    const result = await loadPlan(plan, fake.client);
+    expect(result.failures.length).toBeGreaterThan(0);
+    expect(result.failures.every((x) => x.code === 'estados_incompletos')).toBe(true);
+  });
+
+  it('al final compara lo hecho contra el plan', async () => {
+    const plan = fixturePlan();
+    const fake = fakeClient(planKeys(plan));
+    const ok = await loadPlan(plan, fake.client);
+    expect(ok.mismatches).toEqual([]);
+    expect(verifyLoad(plan, { ...ok, grantsGranted: ok.grantsGranted - 1 }).join(' ')).toMatch(
+      /no son los del plan/,
+    );
+  });
+
+  it('un bloque que en el servidor trae clases de otros cursos o sin llave frena la carga', async () => {
+    const plan = fixturePlan();
+    const [block, owner] = Object.entries(plan.blockOwners)[0] ?? ['', ''];
+    expect(block).not.toBe('');
+    const clean = fakeClient(planKeys(plan), {
+      blocks: { [block]: [`lesson:c${owner}`, `lesson:c${owner}-l2`] },
+    });
+    expect((await compareWithServer(plan, clean.client)).blockProblems).toEqual([]);
+    for (const intruder of ['lesson:c999', null]) {
+      const dirty = fakeClient(planKeys(plan), {
+        blocks: { [block]: [`lesson:c${owner}`, intruder] },
+      });
+      const comparison = await compareWithServer(plan, dirty.client);
+      expect(comparison.blockProblems).toEqual([{ block, foreignLessons: 1 }]);
+      await expect(loadPlan(plan, dirty.client)).rejects.toThrow(/clases de otros cursos/);
+      expect(dirty.calls.create).toBe(0);
+    }
   });
 
   it('solo acepta como destino un proyecto de Supabase o esta máquina', () => {
@@ -603,6 +735,23 @@ describe('línea de comandos', () => {
     '--fixture',
     ...extra,
   ];
+  /** Copia del fixture fuera del repo, para los comandos que no aceptan --fixture */
+  const outsideArgs = (out: string, extra: string[] = []): string[] => {
+    const dir = temp();
+    for (const name of ['alumnos.csv', 'inscripciones.json', 'indice-cursos.json'])
+      copyFileSync(fixture(name), join(dir, name));
+    return [
+      '--alumnos',
+      join(dir, 'alumnos.csv'),
+      '--inscripciones',
+      join(dir, 'inscripciones.json'),
+      '--indice',
+      join(dir, 'indice-cursos.json'),
+      '--salida',
+      out,
+      ...extra,
+    ];
+  };
   const fixtureSecrets = (): string[] => {
     const text = readFileSync(fixture('alumnos.csv'), 'utf8');
     const emails = text.match(/[^\s;,"]+@[^\s;,"]+/g) ?? [];
@@ -633,7 +782,7 @@ describe('línea de comandos', () => {
     expect(code).toBe(0);
     expect(text).toContain('Alumnos leídos 10 = aceptados 6 + rechazados 4');
     expect(text).toContain(
-      'Inscripciones leídas 15 = con acceso 6 + duplicadas 1 + rechazadas 7 + pendientes 1',
+      'Inscripciones leídas 16 = con acceso 6 + duplicadas 1 + rechazadas 8 + pendientes 1',
     );
     expect(text).toContain('Los conteos cuadran');
     expect(text).not.toContain('@');
@@ -700,7 +849,68 @@ describe('línea de comandos', () => {
     // Sin --fixture, un archivo de entrada dentro del repo también se rechaza
     const noFlag = await run(['seco', ...args(temp()).filter((a) => a !== '--fixture')]);
     expect(noFlag.code).toBe(1);
-    expect(noFlag.text).toMatch(/dentro del repo/);
+    expect(noFlag.text).toMatch(/repositorio de git/);
+  });
+
+  it('se niega a una carpeta dentro de cualquier repo de git y a un enlace que apunta al repo', () => {
+    const other = temp();
+    mkdirSync(join(other, '.git'));
+    mkdirSync(join(other, 'datos'));
+    expect(() => {
+      assertOutsideRepo(join(other, 'datos', 'nueva'));
+    }).toThrow(/repositorio de git/);
+    const link = join(temp(), 'enlace');
+    let linked = true;
+    try {
+      symlinkSync(FIXTURES, link, 'junction');
+    } catch {
+      linked = false;
+    }
+    if (linked)
+      expect(() => {
+        assertOutsideRepo(join(link, 'salida'));
+      }).toThrow(ImportError);
+  });
+
+  it('--fixture solo vale en seco', async () => {
+    for (const command of ['seco-servidor', 'cargar']) {
+      const result = await run([command, ...args(temp())]);
+      expect(result.code, command).toBe(1);
+      expect(result.text).toMatch(/--fixture solo vale en el comando seco/);
+    }
+  });
+
+  it('--inicio exige zona horaria y se guarda en UTC', async () => {
+    expect(parseStart('2027-01-11T00:00:00-06:00')).toBe('2027-01-11T06:00:00.000Z');
+    expect(parseStart('2027-01-11T06:00Z')).toBe('2027-01-11T06:00:00.000Z');
+    for (const bad of ['2027-01-11', '2027-01-11T00:00:00', '2027-13-45T00:00:00Z', 'mañana'])
+      expect(() => parseStart(bad), bad).toThrow(ImportError);
+    const out = temp();
+    const bad = await run(['seco', ...args(out, ['--inicio', '2027-01-11T00:00:00'])]);
+    expect(bad.code).toBe(1);
+    expect(bad.text).toMatch(/zona horaria/);
+    const good = await run(['seco', ...args(out, ['--inicio', '2027-02-01T00:00:00-06:00'])]);
+    expect(good.code).toBe(0);
+    const planFile = JSON.parse(readFileSync(join(out, 'plan-carga.json'), 'utf8')) as {
+      startsAt: string;
+    };
+    expect(planFile.startsAt).toBe('2027-02-01T06:00:00.000Z');
+  });
+
+  it('un archivo sin renglón de encabezados no deja nada en pantalla y el detalle va a la carpeta de salida', async () => {
+    const dir = temp();
+    const noHeader = join(dir, 'alumnos.csv');
+    writeFileSync(noHeader, 'Persona Secreta;555 0199;secreto@example.com\r\n');
+    const out = join(dir, 'salida');
+    const argv = ['seco'].concat(
+      args(out).map((a) => (a === fixture('alumnos.csv') ? noHeader : a)),
+    );
+    const { code, text } = await run(argv);
+    expect(code).toBe(1);
+    expect(text).toMatch(/3 columnas/);
+    for (const secret of ['Secreta', 'secreta', '555', '0199', 'secreto', '@'])
+      expect(text, secret).not.toContain(secret);
+    expect(readFileSync(join(out, 'detalle-error.txt'), 'utf8')).toContain('persona secreta');
   });
 
   it('la safeLine bloquea una arroba', () => {
@@ -726,14 +936,37 @@ describe('línea de comandos', () => {
       SUPABASE_SERVICE_ROLE_KEY: 'llave-de-prueba',
       STUDIARE_CARGA_ALUMNOS: 'SI',
     };
-    const base = ['cargar', ...args(out)];
+    const base = ['cargar', ...outsideArgs(out)];
+    // Las inscripciones pendientes hay que aceptarlas por su número exacto
+    const pendingCount = String(plan.counts.enrolments.pending);
     expect((await run(base, env, deps)).text).toMatch(/--carga-real/);
     const noFingerprint = await run([...base, '--carga-real'], env, deps);
     expect(noFingerprint.code).toBe(1);
     expect(noFingerprint.text).toMatch(/huella/);
     const wrong = await run([...base, '--carga-real', '--huella-plan', 'abc'], env, deps);
     expect(wrong.code).toBe(1);
-    const good = [...base, '--carga-real', '--huella-plan', plan.fingerprint];
+    const good = [
+      ...base,
+      '--carga-real',
+      '--huella-plan',
+      plan.fingerprint,
+      '--acepto-pendientes',
+      pendingCount,
+    ];
+    const noPending = await run(
+      [...base, '--carga-real', '--huella-plan', plan.fingerprint],
+      env,
+      deps,
+    );
+    expect(noPending.code).toBe(1);
+    expect(noPending.text).toMatch(/--acepto-pendientes 1/);
+    const wrongPending = await run(
+      [...base, '--carga-real', '--huella-plan', plan.fingerprint, '--acepto-pendientes', '5'],
+      env,
+      deps,
+    );
+    expect(wrongPending.code).toBe(1);
+    expect(wrongPending.text).toMatch(/--acepto-pendientes 1/);
     const noConfirm = await run(good, { ...env, STUDIARE_CARGA_ALUMNOS: 'no' }, deps);
     expect(noConfirm.text).toMatch(/STUDIARE_CARGA_ALUMNOS/);
     const noKey = await run(good, { STUDIARE_CARGA_ALUMNOS: 'SI' }, deps);
@@ -758,7 +991,7 @@ describe('línea de comandos', () => {
     const plan = fixturePlan();
     const fake = fakeClient(planKeys(plan));
     const result = await run(
-      ['seco-servidor', ...args(temp())],
+      ['seco-servidor', ...outsideArgs(temp())],
       { SUPABASE_URL: 'https://abc123.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k' },
       { createClient: () => Promise.resolve(fake.client) },
     );

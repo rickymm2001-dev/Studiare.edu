@@ -8,17 +8,17 @@
 //   npm run migration:students -- sintetico --indice <indice-cursos.json> --salida <carpeta> [--formato csv|json] [--semilla n]
 //       Genera alumnos e inscripciones inventados
 //   npm run migration:students:dry -- --alumnos <archivo> --inscripciones <archivo> --indice <indice-cursos.json>
-//       --salida <carpeta> [--columnas <mapeo-columnas.json>] [--inicio <fecha ISO>]
+//       --salida <carpeta> [--columnas <mapeo-columnas.json>] [--inicio <fecha ISO con zona>] [--fixture solo en seco]
 //       En seco. No escribe en ningún servidor. Dice cuántas cuentas y accesos crearía
 //   npm run migration:students -- seco-servidor ...mismos argumentos
 //       En seco contra el servidor. Solo lee. Pide SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY
-//   npm run migration:students -- cargar ...mismos argumentos --carga-real --huella-plan <huella>
+//   npm run migration:students -- cargar ...mismos argumentos --carga-real --huella-plan <huella> [--acepto-pendientes <n>]
 //       Carga real. Exige además STUDIARE_CARGA_ALUMNOS=SI. Solo con el sí expreso de Ricardo
 //
 // Privacidad. La salida estándar solo lleva conteos y números de renglón. Los errores que no son propios se
 // resumen con su tipo, porque el mensaje de un lector de JSON o de la red puede citar un dato
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { buildCourseIndex, parseCourseIndex, sha256 } from './course-index.ts';
 import {
   compareWithServer,
@@ -50,11 +50,53 @@ import { validateStudents } from './validate.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 
-export function assertOutsideRepo(target: string, repoRoot = ROOT): void {
-  const rel = relative(resolve(repoRoot), resolve(target));
-  if (rel === '' || (!rel.startsWith('..') && !rel.startsWith(sep) && !/^[a-z]:/i.test(rel))) {
-    throw new ImportError('Una ruta de datos está dentro del repo. Usa una carpeta fuera de él');
+/** Ruta real, con los enlaces resueltos. Si no existe todavía, la del ancestro que sí existe más lo que falta */
+function realPath(target: string): string {
+  let current = resolve(target);
+  const tail: string[] = [];
+  while (!existsSync(current)) {
+    const parent = dirname(current);
+    if (parent === current) return resolve(target);
+    tail.unshift(current.slice(parent.length).replace(/^[\\/]+/, ''));
+    current = parent;
   }
+  return join(realpathSync(current), ...tail);
+}
+
+/** Los datos de alumnos nunca viven en un repo de git, ni este ni otro, ni por un enlace que apunte a uno */
+export function assertOutsideRepo(target: string, repoRoot = ROOT): void {
+  const real = realPath(target);
+  const rel = relative(realPath(repoRoot), real);
+  const inside =
+    rel === '' || (!rel.startsWith('..') && !rel.startsWith(sep) && !/^[a-z]:/i.test(rel));
+  let dir = real;
+  let inGit = false;
+  for (;;) {
+    if (existsSync(join(dir, '.git'))) {
+      inGit = true;
+      break;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  if (inside || inGit) {
+    throw new ImportError(
+      'Una ruta de datos está dentro de un repositorio de git. Usa una carpeta fuera de cualquiera',
+    );
+  }
+}
+
+/** La fecha de inicio exige zona horaria explícita y se guarda en UTC, para que el plan no dependa de la máquina */
+export function parseStart(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
+    throw new ImportError(
+      '--inicio exige fecha y hora con zona horaria, por ejemplo 2027-01-11T00:00:00-06:00',
+    );
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw new ImportError('--inicio no es una fecha válida');
+  return date.toISOString();
 }
 
 export interface Io {
@@ -108,8 +150,11 @@ interface Prepared {
   inputs: RunMeta['inputs'];
 }
 
-function prepare(flags: Map<string, string>): Prepared {
+function prepare(flags: Map<string, string>, command: string): Prepared {
   const allowFixture = flags.get('fixture') === 'true';
+  if (allowFixture && command !== 'seco') {
+    throw new ImportError('--fixture solo vale en el comando seco');
+  }
   const studentsPath = need(flags, 'alumnos');
   const enrolmentsPath = need(flags, 'inscripciones');
   const indexPath = need(flags, 'indice');
@@ -145,7 +190,8 @@ function prepare(flags: Map<string, string>): Prepared {
   );
   const students = validateStudents(extractStudents(studentsTable, map));
   const enrolments = extractEnrolments(enrolmentsTable, map);
-  const starts = flags.get('inicio');
+  const startsFlag = flags.get('inicio');
+  const starts = startsFlag === undefined ? undefined : parseStart(startsFlag);
   const plan = buildPlan({
     students,
     enrolments,
@@ -181,6 +227,19 @@ async function clientFromEnv(env: Env, deps: Deps): Promise<ImportClient> {
   return (deps.createClient ?? createServiceClient)(url, key);
 }
 
+/** El detalle de un error que puede traer datos del archivo va a la carpeta de salida, nunca a pantalla */
+function writeErrorDetail(error: ImportError, flags: Map<string, string> | undefined): void {
+  const out = flags?.get('salida');
+  if (error.detail === undefined || out === undefined || out === 'true') return;
+  try {
+    assertOutsideRepo(out);
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, 'detalle-error.txt'), `${error.detail}\n`);
+  } catch {
+    // Sin carpeta válida el detalle simplemente no se guarda
+  }
+}
+
 export async function main(
   argv: readonly string[],
   env: Env,
@@ -190,8 +249,11 @@ export async function main(
   const say = (lines: readonly string[]): void => {
     for (const line of lines) io.out(safeLine(line));
   };
+  let outFlags: Map<string, string> | undefined;
   try {
-    const { command, flags } = parseArgs(argv);
+    const parsed = parseArgs(argv);
+    const { command, flags } = parsed;
+    outFlags = flags;
     const now = (deps.now ?? (() => new Date()))();
 
     if (command === 'columnas') {
@@ -246,7 +308,7 @@ export async function main(
     }
 
     if (command === 'seco' || command === 'seco-servidor' || command === 'cargar') {
-      const { plan, inputs } = prepare(flags);
+      const { plan, inputs } = prepare(flags, command);
       const out = need(flags, 'salida');
       const meta: RunMeta = { mode: command === 'cargar' ? 'carga' : command, inputs };
 
@@ -263,7 +325,11 @@ export async function main(
         const withServer: RunMeta = { ...meta, server };
         writeReports(out, plan, withServer, now, 'reporte-alumnos-servidor');
         say(summaryLines(plan, withServer));
-        return plan.counts.mismatches.length === 0 && server.missingKeys.length === 0 ? 0 : 1;
+        return plan.counts.mismatches.length === 0 &&
+          server.missingKeys.length === 0 &&
+          server.blockProblems.length === 0
+          ? 0
+          : 1;
       }
 
       // Carga real. Todas las compuertas se revisan antes de tocar el servidor
@@ -283,12 +349,18 @@ export async function main(
           'La carga real exige STUDIARE_CARGA_ALUMNOS=SI, que se pone con el sí expreso de Ricardo',
         );
       }
+      const pending = plan.counts.enrolments.pending;
+      if (pending > 0 && flags.get('acepto-pendientes') !== String(pending)) {
+        throw new ImportError(
+          `Hay ${pending} inscripciones pendientes que no darán acceso. Para cargar aun así, pasa --acepto-pendientes ${pending}`,
+        );
+      }
       const client = await clientFromEnv(env, deps);
       const load: LoadResult = await loadPlan(plan, client);
       const withLoad: RunMeta = { ...meta, load };
       writeReports(out, plan, withLoad, now, 'reporte-carga');
       say(summaryLines(plan, withLoad));
-      return load.failures.length === 0 ? 0 : 1;
+      return load.failures.length === 0 && load.mismatches.length === 0 ? 0 : 1;
     }
 
     throw new ImportError(
@@ -296,6 +368,7 @@ export async function main(
     );
   } catch (error) {
     if (error instanceof ImportError) {
+      writeErrorDetail(error, outFlags);
       try {
         say([`Error. ${error.message}`]);
       } catch {

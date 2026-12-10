@@ -28,6 +28,7 @@ const REASON_TEXT: Record<string, string> = {
   id_repetido: 'Identificador viejo repetido',
   correo_vacio: 'Correo vacío',
   correo_invalido: 'Correo inválido',
+  correo_no_ascii: 'Correo con caracteres fuera de ASCII',
   correo_repetido: 'Correo repetido',
   sin_referencia_alumno: 'Sin identificador ni correo del alumno',
   alumno_inexistente: 'El alumno no está en la lista',
@@ -93,13 +94,19 @@ export function summaryLines(plan: ImportPlan, meta: RunMeta): string[] {
   if (meta.server) {
     lines.push(
       `Servidor. Cuentas que ya existen ${meta.server.accountsExisting}, por crear ${meta.server.accountsToCreate}, llaves que faltan en el catálogo ${meta.server.missingKeys.length}`,
+      `Servidor. Cuentas existentes sin correo confirmado ${meta.server.accountsUnconfirmed}, borradas ${meta.server.accountsDeleted}, que no recibirían accesos. Bloques con clases de otros cursos ${meta.server.blockProblems.length}`,
     );
   }
   if (meta.load) {
     const l = meta.load;
     lines.push(
-      `Carga. Cuentas creadas ${l.accountsCreated}, ya existían ${l.accountsExisting}, accesos nuevos ${l.grantsGranted}, ya existían ${l.grantsExisting}, fallos ${l.failures.length}`,
+      `Carga. Cuentas creadas ${l.accountsCreated}, ya existían ${l.accountsExisting}, accesos nuevos ${l.grantsGranted}, ya existían ${l.grantsExisting}, fallos ${l.failures.length}, sin accesos por cuenta sin confirmar o borrada ${l.skipped.length}`,
     );
+    for (const item of l.skipped)
+      lines.push(
+        `  cuenta ${item.account} sin accesos, motivo ${item.reason}, accesos no dados ${item.grants}`,
+      );
+    for (const mismatch of l.mismatches) lines.push(`  NO CUADRA ${mismatch}`);
     for (const failure of l.failures)
       lines.push(
         `  fallo en la cuenta ${failure.account} paso ${failure.step} código ${failure.code}`,
@@ -261,7 +268,14 @@ export function reportMarkdown(plan: ImportPlan, meta: RunMeta, generatedAt: str
     out.push(
       `Cuentas que ya existen ${meta.server.accountsExisting}. Cuentas por crear ${meta.server.accountsToCreate}. Llaves que faltan en el catálogo ${meta.server.missingKeys.length}.`,
     );
+    out.push(
+      `Cuentas que ya existen sin correo confirmado ${meta.server.accountsUnconfirmed}. Cuentas borradas ${meta.server.accountsDeleted}. La carga no les da accesos.`,
+    );
     for (const key of meta.server.missingKeys) out.push(`- ${key}`);
+    for (const problem of meta.server.blockProblems)
+      out.push(
+        `- Bloque ${problem.block} trae ${problem.foreignLessons} clases de otros cursos o sin llave. La carga se niega`,
+      );
     out.push('');
   }
   if (meta.load) {
@@ -269,8 +283,13 @@ export function reportMarkdown(plan: ImportPlan, meta: RunMeta, generatedAt: str
     out.push('');
     const l = meta.load;
     out.push(
-      `Cuentas creadas ${l.accountsCreated}. Cuentas que ya existían ${l.accountsExisting}. Accesos nuevos ${l.grantsGranted}. Accesos que ya existían ${l.grantsExisting}. Fallos ${l.failures.length}.`,
+      `Cuentas creadas ${l.accountsCreated}. Cuentas que ya existían ${l.accountsExisting}. Accesos nuevos ${l.grantsGranted}. Accesos que ya existían ${l.grantsExisting}. Fallos ${l.failures.length}. Sin accesos por cuenta sin confirmar o borrada ${l.skipped.length}.`,
     );
+    for (const item of l.skipped)
+      out.push(
+        `- Cuenta ${item.account} del plan sin accesos, motivo ${item.reason}, accesos no dados ${item.grants}`,
+      );
+    for (const mismatch of l.mismatches) out.push(`- No cuadra. ${mismatch}`);
     for (const failure of l.failures)
       out.push(
         `- Cuenta ${failure.account} del plan, paso ${failure.step}, código ${failure.code}`,

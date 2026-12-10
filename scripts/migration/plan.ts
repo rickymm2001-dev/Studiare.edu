@@ -92,6 +92,8 @@ export interface ImportPlan {
   accounts: PlannedAccount[];
   counts: PlanCounts;
   detail: PlanDetail;
+  /** Bloque que se da a cambio de un curso, a qué curso (cid) pertenece. Para comprobar el bloque en el servidor */
+  blockOwners: Record<string, string>;
   /** Huella del plan. La carga real la exige para asegurar que se carga lo mismo que se revisó en seco */
   fingerprint: string;
 }
@@ -196,7 +198,14 @@ export function buildPlan(input: BuildPlanInput): ImportPlan {
       reject('sin_referencia_alumno');
       continue;
     }
-    if (byId !== undefined && byEmail !== undefined && byId !== byEmail) {
+    // Con identificador y correo, el correo tiene que ser el del dueño del identificador. Si no lo es, no se
+    // adivina, aunque sea el correo de otra cuenta aceptada o de un alumno rechazado
+    if (
+      row.studentId !== '' &&
+      typed !== '' &&
+      typed !== byId &&
+      (byId !== undefined || byEmail !== undefined || students.rejectedEmails.has(typed))
+    ) {
       reject('alumno_en_conflicto');
       continue;
     }
@@ -354,10 +363,22 @@ export function buildPlan(input: BuildPlanInput): ImportPlan {
       .sort((a, b) => Number(a.cid) - Number(b.cid)),
   };
 
+  const blockOwners: Record<string, string> = {};
+  for (const account of accounts) {
+    for (const grant of account.grants) {
+      if (grant.scope !== 'block') continue;
+      const owner = index.courses.find((course) =>
+        course.grants.some((g) => g.scope === 'block' && g.key === grant.key),
+      );
+      if (owner) blockOwners[grant.key] = owner.cid;
+    }
+  }
+
   return {
     startsAt,
     endsAt,
     accounts,
+    blockOwners,
     counts,
     detail,
     fingerprint: planFingerprint(accounts, startsAt, endsAt),

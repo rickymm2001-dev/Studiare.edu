@@ -104,6 +104,13 @@
       "ID Curso": "1",
       "Curso": "",
       "Fecha de Inscripción": "ayer"
+    },
+    {
+      "ID Usuario": "2",
+      "Correo": "otro@example.com",
+      "ID Curso": "1",
+      "Curso": "",
+      "Fecha de Inscripción": "01/03/2024"
     }
   ]
 }

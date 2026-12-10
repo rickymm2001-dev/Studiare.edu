@@ -18,7 +18,7 @@ declare
     "S1": "5d100000-0000-0000-0000-000000000001",
     "B1": "5d200000-0000-0000-0000-000000000001", "B2": "5d200000-0000-0000-0000-000000000002",
     "L1": "5d300000-0000-0000-0000-000000000001", "L2": "5d300000-0000-0000-0000-000000000002",
-    "L3": "5d300000-0000-0000-0000-000000000003"
+    "L3": "5d300000-0000-0000-0000-000000000003", "L4": "5d300000-0000-0000-0000-000000000004"
   }';
 begin
   if v::jsonb ->> k is null then raise exception 'Llave de prueba desconocida %', k; end if;
@@ -77,12 +77,21 @@ insert into public.lessons (id, block_id, title, status, position, legacy_key) v
   (pg_temp.id('L1'), pg_temp.id('B1'), 'Mediastino', 'published', 1, 'lesson:m2test-c1'),
   (pg_temp.id('L2'), pg_temp.id('B1'), 'Faringe', 'published', 2, 'lesson:m2test-c2-l1'),
   (pg_temp.id('L3'), pg_temp.id('B2'), 'Abdomen', 'published', 1, 'lesson:m2test-c3');
+-- Una clase sin llave de carga en el bloque 2, para el chequeo de bloques de un solo curso
+insert into public.lessons (id, block_id, title, status, position) values
+  (pg_temp.id('L4'), pg_temp.id('B2'), 'Clase sin llave', 'published', 2);
+-- u1 confirmó su correo. u2 está borrada. u3 y u4 no han confirmado
+update auth.users set email_confirmed_at = now() where id = pg_temp.id('u1');
+update auth.users set email_confirmed_at = now(), deleted_at = now() where id = pg_temp.id('u2');
 
 -- ===================================================================== I1. Permisos
 select pg_temp.expect(
   has_function_privilege('service_role', 'public.import_student_access(uuid, text[], timestamptz, timestamptz)', 'execute')
   and has_function_privilege('service_role', 'public.student_import_existing_users(text[])', 'execute')
   and has_function_privilege('service_role', 'public.student_import_known_keys(text[])', 'execute')
+  and has_function_privilege('service_role', 'public.student_import_block_lessons(text[])', 'execute')
+  and not has_function_privilege('anon', 'public.student_import_block_lessons(text[])', 'execute')
+  and not has_function_privilege('authenticated', 'public.student_import_block_lessons(text[])', 'execute')
   and not has_function_privilege('anon', 'public.import_student_access(uuid, text[], timestamptz, timestamptz)', 'execute')
   and not has_function_privilege('authenticated', 'public.import_student_access(uuid, text[], timestamptz, timestamptz)', 'execute')
   and not has_function_privilege('anon', 'public.student_import_existing_users(text[])', 'execute')
@@ -110,8 +119,9 @@ rollback;
 begin;
 select pg_temp.as_anon();
 select pg_temp.expect(
-  pg_temp.state($q$select * from public.import_student_access(pg_temp.id('u1'), array['lesson:m2test-c1'], now(), now() + interval '12 months')$q$) = '42501',
-  'I1. Un anónimo pudo llamar a import_student_access');
+  pg_temp.state($q$select * from public.import_student_access(pg_temp.id('u1'), array['lesson:m2test-c1'], now(), now() + interval '12 months')$q$) = '42501'
+  and pg_temp.state($q$select * from public.student_import_block_lessons(array['block:m2test-anatomia/torax'])$q$) = '42501',
+  'I1. Un anónimo pudo llamar a las funciones de la importación');
 rollback;
 
 -- ===================================================================== I2. Accesos de migración y has_access
@@ -249,6 +259,25 @@ select pg_temp.expect(
   and (select user_id from public.student_import_existing_users(array['m2-cuatro@x.mx'])) = pg_temp.id('u4')
   and (select email from public.student_import_existing_users(array['m2-cuatro@x.mx'])) = 'm2-cuatro@x.mx',
   'I5. Debía encontrar las cuentas sin importar mayúsculas y devolver el correo en minúsculas');
+-- Confirmada, sin confirmar y borrada se distinguen. La carga solo da accesos a la confirmada y no borrada
+select pg_temp.expect(
+  (select email_confirmed_at is not null and deleted_at is null
+     from public.student_import_existing_users(array['m2-uno@x.mx']))
+  and (select email_confirmed_at is null and deleted_at is null
+     from public.student_import_existing_users(array['m2-cuatro@x.mx']))
+  and (select email_confirmed_at is not null and deleted_at is not null
+     from public.student_import_existing_users(array['m2-dos@x.mx'])),
+  'I5. Debía distinguir cuenta confirmada, sin confirmar y borrada');
+-- Las clases de cada bloque, con su llave o nula
+select pg_temp.expect(
+  (select array_agg(lesson_key order by lesson_key) from public.student_import_block_lessons(
+    array['block:m2test-anatomia/torax'])) = array['lesson:m2test-c1', 'lesson:m2test-c2-l1']
+  and (select count(*) from public.student_import_block_lessons(array['block:m2test-anatomia/abdomen'])) = 2
+  and (select count(*) from public.student_import_block_lessons(array['block:m2test-anatomia/abdomen'])
+       where lesson_key is null) = 1
+  and (select count(*) from public.student_import_block_lessons(array['block:no-existe'])) = 0
+  and (select count(*) from public.student_import_block_lessons(null)) = 0,
+  'I5. Debía listar las clases de cada bloque y dejar ver la que no trae llave');
 select pg_temp.expect(
   public.student_import_known_keys(
     array['lesson:m2test-c1', 'block:m2test-anatomia/torax', 'subject:m2test-anatomia', 'lesson:m2test-no-existe'])
