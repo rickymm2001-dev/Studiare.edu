@@ -183,7 +183,7 @@ export const t = {
     closeMore: 'Cerrar',
     // El buscador de la barra superior lleva a Buscar tarjetas (D-150)
     search: 'Buscar un tema o una tarjeta',
-    searchPlaceholder: 'Busca un tema o una tarjeta',
+    searchPlaceholder: 'Buscar',
   },
   studyTabs: {
     label: 'Repasar, mazos y buscar tarjetas',

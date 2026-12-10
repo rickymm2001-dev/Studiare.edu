@@ -27,6 +27,7 @@ import type { FsrsCardState } from '@/data/schemas/common';
 import type { AppEvent } from '@/data/schemas/events';
 import { checkCardQuality } from '@/engines/cardQuality';
 import { canUse } from '@/config/billing';
+import { isPregradoBuild } from '@/config/audience';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
 import { counterKindOf, remainingCounters } from '@/engines/counters';
 import {
@@ -235,15 +236,31 @@ function ReviewLoader({ session }: { session: ReadySession }) {
         <Card tone="cream" aria-labelledby="sin-mazos" className="lg:max-w-session">
           <CardHeader>
             <CardTitle id="sin-mazos">
-              {allSuspended ? t.review.allSuspendedTitle : t.review.noDecksTitle}
+              {allSuspended
+                ? t.review.allSuspendedTitle
+                : isPregradoBuild()
+                  ? t.review.noCardsTitle
+                  : t.review.noDecksTitle}
             </CardTitle>
             <CardDescription>
-              {allSuspended ? t.review.allSuspendedBody : <NoDecksBody userId={session.user.id} />}
+              {allSuspended ? (
+                t.review.allSuspendedBody
+              ) : isPregradoBuild() ? (
+                t.review.noCardsBody
+              ) : (
+                <NoDecksBody userId={session.user.id} />
+              )}
             </CardDescription>
           </CardHeader>
           <Button asChild className="self-start">
-            <Link to={screenPath(allSuspended ? 'explore' : 'decks')}>
-              {allSuspended ? t.review.goToExplore : t.review.goToDecks}
+            <Link
+              to={screenPath(allSuspended ? 'explore' : isPregradoBuild() ? 'outlines' : 'decks')}
+            >
+              {allSuspended
+                ? t.review.goToExplore
+                : isPregradoBuild()
+                  ? t.review.goToOutlines
+                  : t.review.goToDecks}
             </Link>
           </Button>
         </Card>

@@ -1166,6 +1166,10 @@ export const featureText = {
     noDecksTitle: 'Todavía no sigues ningún mazo',
     noDecksBody: 'Sigue un mazo precargado para empezar a repasar.',
     goToDecks: 'Ir a Mazos',
+    // Pregrado. Sin Simular, Mis errores ni mazos precargados del ENARM
+    noCardsTitle: 'Todavía no tienes tarjetas',
+    noCardsBody: 'Crea un apunte y convierte en tarjeta cualquier línea, o crea un mazo propio.',
+    goToOutlines: 'Ir a Apuntes',
     allSuspendedTitle: 'Todas tus tarjetas están suspendidas',
     allSuspendedBody:
       'No hay nada que repasar porque suspendiste todas las tarjetas de tus mazos. Reanúdalas desde Buscar tarjetas.',
