@@ -1,0 +1,80 @@
+// Que nada del repo quede fuera de un plan de deploy/ (docs/DESPLIEGUE.md). Una migración de pregrado o una
+// Edge Function nueva que nadie agregó a un plan no se aplicaría en el servidor real, y esta prueba la delata.
+// Solo lee archivos. No toca la red.
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { loadPlan } from './plan.ts';
+
+const ROOT = join(import.meta.dirname, '../..');
+const FUNCTIONS = join(ROOT, 'supabase/functions');
+
+const plans = readdirSync(join(ROOT, 'deploy'))
+  .filter((name) => name.endsWith('.json'))
+  .sort()
+  .map((name) => loadPlan(ROOT, `deploy/${name}`));
+
+/** Las Edge Functions del repo. _shared y deno.d.ts no lo son, porque no tienen index.ts */
+const functionSlugs = readdirSync(FUNCTIONS)
+  .filter((name) => existsSync(join(FUNCTIONS, name, 'index.ts')))
+  .sort();
+
+const pregradoMigrations = readdirSync(join(ROOT, 'supabase/migrations'))
+  .filter((name) => name.startsWith('202612') && name.endsWith('.sql'))
+  .sort();
+
+describe('cobertura de los planes de despliegue', { timeout: 30_000 }, () => {
+  it('toda migración 202612 está en algún plan', () => {
+    const planned = new Set(plans.flatMap((plan) => plan.migrations.map((step) => step.file)));
+    const missing = pregradoMigrations.filter(
+      (name) => !planned.has(`supabase/migrations/${name}`),
+    );
+    expect(missing, 'Faltan en deploy/. Súmalas al plan a2 o a un plan nuevo').toEqual([]);
+  });
+
+  it('el plan a2 lleva todas las migraciones 202612 y en el orden de su fecha', () => {
+    const plan = plans.find((entry) => entry.id === 'a2');
+    expect(plan).toBeDefined();
+    const files = (plan?.migrations ?? []).map((step) => step.file.split('/').pop());
+    expect(files).toEqual(pregradoMigrations);
+  });
+
+  it('en cada plan las migraciones van en orden de versión, con lo manual al final', () => {
+    for (const plan of plans) {
+      const versions = plan.migrations.flatMap((step) => (step.version ? [step.version] : []));
+      expect(versions, plan.id).toEqual([...versions].sort());
+      const kinds = plan.migrations.map((step) => step.kind);
+      const firstManual = kinds.indexOf('manual');
+      if (firstManual !== -1) {
+        expect(
+          kinds.slice(firstManual).every((kind) => kind === 'manual'),
+          plan.id,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('toda Edge Function del repo está en algún plan', () => {
+    const planned = new Set(plans.flatMap((plan) => plan.functions.map((step) => step.slug)));
+    expect(functionSlugs.filter((slug) => !planned.has(slug))).toEqual([]);
+  });
+
+  it('toda función declara su verify_jwt, en su index.ts y en el plan, y todos los planes coinciden', () => {
+    const declared = new Map<string, boolean>();
+    for (const plan of plans) {
+      for (const step of plan.functions) {
+        const seen = declared.get(step.slug);
+        if (seen !== undefined) expect(step.verifyJwt, `${plan.id} ${step.slug}`).toBe(seen);
+        declared.set(step.slug, step.verifyJwt);
+      }
+    }
+    for (const slug of functionSlugs) {
+      const source = readFileSync(join(FUNCTIONS, slug, 'index.ts'), 'utf8');
+      // El comentario de despliegue de la cabecera dice con qué se publica. Sin él no hay dónde leer si verifica
+      expect(source, `${slug} no trae su línea supabase functions deploy`).toMatch(
+        new RegExp(`supabase functions deploy ${slug}( --no-verify-jwt)?[ 	]*$`, 'm'),
+      );
+      expect(typeof declared.get(slug), `${slug} sin verifyJwt en ningún plan`).toBe('boolean');
+    }
+  });
+});

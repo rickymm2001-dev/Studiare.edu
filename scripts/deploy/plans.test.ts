@@ -744,6 +744,42 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
     },
     { plan: 'b18', sql: ['first_week_survey', 'survey_erase'], functions: [] },
     { plan: 'f2', sql: [], functions: [] },
+    {
+      plan: 'a2',
+      sql: [
+        'access_devices',
+        'course_catalog_access',
+        'lesson_video_progress',
+        'course_checkout',
+        'course_store',
+        'course_quizzes',
+        'attribution',
+        'course_admin',
+        'student_import',
+        'course_refunds',
+        'course_emails',
+      ],
+      functions: [
+        'lesson-playback',
+        'lesson-progress',
+        'lesson-video-upload',
+        'lesson-file',
+        'create-course-checkout',
+        'course-refund',
+        'payment-webhook-stripe',
+        'payment-webhook-mercadopago',
+        'create-checkout',
+        'create-portal-session',
+        'cancel-subscription',
+        'send-emails',
+        'email-unsubscribe',
+        'analytics-flush',
+        'monitoring-test',
+        'bank-sync',
+        'ai-proxy',
+        'ai-batch',
+      ],
+    },
   ];
 
 /** Las funciones de las migraciones del repo hasta una versión, como las deja un proyecto que llegó ahí */
@@ -833,14 +869,41 @@ function freeAccessCheckRow(applied: ReadonlySet<string>): Record<string, unknow
  * La fila de cada consulta de comprobación según lo que se aplicó. Una columna que el plan no pide no estorba,
  * así que trae la de B11, la de B12, la de B14, la de B15, la de B18 y la de F2 para cualquier plan de FROM_B10
  */
-const checkRows = (applied: ReadonlySet<string>) => ({
+const checkRows = (applied: ReadonlySet<string>, query = '') => ({
   borrar_mis_datos_b11: applied.has('manual_banco_b11'),
   borrar_mis_datos_b12: applied.has('manual_ia_b12'),
   ...modelCheckRow(applied),
   ...engagementCheckRow(applied),
   ...surveyCheckRow(applied),
   ...freeAccessCheckRow(applied),
+  ...pregradoCheckRow(applied, query),
 });
+
+/**
+ * Las comprobaciones de las cinco migraciones de pregrado de a2. Cada consulta se reconoce por una de sus columnas
+ * (varias se llaman igual, como tablas_nuevas y funciones_nuevas) y da lo que pide el plan cuando su migración está
+ * aplicada, y lo contrario (ceros y falsos) cuando falta
+ */
+const PREGRADO_CHECKS: readonly { column: string; migration: string }[] = [
+  { column: 'anonimo_lee_lo_protegido', migration: 'course_catalog_access' },
+  { column: 'la_api_paga_o_abre', migration: 'course_checkout' },
+  { column: 'sesion_ve_atribucion', migration: 'attribution' },
+  { column: 'la_api_decide_sola', migration: 'course_refunds' },
+  { column: 'el_servidor_encola', migration: 'course_emails' },
+];
+function pregradoCheckRow(applied: ReadonlySet<string>, query: string): Record<string, unknown> {
+  const hit = PREGRADO_CHECKS.find((entry) => query.includes(entry.column));
+  if (!hit) return {};
+  const expected =
+    loadPlan(ROOT, 'a2').migrations.find((step) => step.name === hit.migration)?.check ?? {};
+  const done = applied.has(hit.migration);
+  return Object.fromEntries(
+    Object.entries(expected).map(([column, value]) => [
+      column,
+      done ? value : typeof value === 'boolean' ? !value : 0,
+    ]),
+  );
+}
 
 /** La base con B10 aplicado y nada del banco */
 function onlyB10(): ReturnType<typeof fakeSupabase> {

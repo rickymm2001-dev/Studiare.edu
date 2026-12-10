@@ -269,6 +269,167 @@ Para los bloques que siguen (ya pasó con B13 y con B14)
 - Cuando un bloque nuevo vuelve a definir una función de un plan anterior hay dos casos. Si la función vive en un archivo manual del plan anterior, como delete_my_data en banco-b11.sql, el archivo manual sigue a la última migración. Si vive en una migración, como bank_version_issues en bank_core, el plan anterior suma la migración nueva al final de sus archivos de SQL, con una nota que lo diga, y el plan nuevo la lleva también. Sin eso el plan anterior se detiene, y con eso se puede volver a correr cuando el bloque nuevo ya está en el repo
 - El plan de un bloque nuevo va al final de la lista FROM_B10 de la prueba, con su SQL y sus funciones. El resto de la prueba corre con él sin cambios
 
+## Pregrado, el plan a2 (A2 del plan de pregrado)
+
+Escrito el 2026-12-09. Nada de esta sección se ha corrido contra ningún servidor. El plan y su guía se hicieron solo con archivos y pruebas. Todo lo que cambia la base real es la compuerta 1 de Ricardo.
+
+Leyenda de la guía
+- **[COMPUERTA DE RICARDO]** solo lo hace Ricardo, o la sesión con su sí expreso de ese momento
+- **[ENSAYO]** va solo en el proyecto de prueba, nunca en el real
+- Todo lo demás lo puede preparar la sesión sin tocar el real
+
+### Qué lleva deploy/a2.json
+
+- Once migraciones de SQL aplicadas y una ya cubierta, en el orden de su fecha. 20261201000001_access_devices, 20261210000001_course_catalog_access, 20261210000002_instructor_is_not_team (ya viaja en b11, aquí se salta si b11 corrió), 20261212000001_lesson_video_progress, 20261214000001_course_checkout, 20261216000001_course_store, 20261217000001_course_quizzes, 20261218000001_attribution, 20261219000001_course_admin, 20261220000001_student_import, 20261221000001_course_refunds y 20261222000001_course_emails
+- Cinco con comprobación del final, la de su archivo. catalog_access, checkout, attribution, refunds y emails. Solo miran estructura y permisos, no datos que cambie el admin
+- Seis Edge Functions nuevas, todas con verify_jwt en true. lesson-playback, lesson-progress, lesson-video-upload, lesson-file, create-course-checkout y course-refund
+- Doce que ya existían y se vuelven a publicar, porque empaquetan _shared/runtime.ts, courseCheckout.ts, courseRefund.ts, video.ts, email.ts, payments.ts y stripe.ts, que cambiaron desde f2. Son payment-webhook-stripe y payment-webhook-mercadopago, create-checkout, create-portal-session, cancel-subscription, send-emails, email-unsubscribe, analytics-flush, monitoring-test, bank-sync, ai-proxy y ai-batch. Cada una con el verify_jwt de siempre. admin-reset-mfa no cambió y se queda en b9
+- Un secreto con forma revisada, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por la herramienta
+- Sin archivos de supabase/manual, sin anonExecutable y sin overloads. La prueba contra la API falsa los revisó y no hicieron falta
+
+Pruebas que lo cuidan (scripts/deploy)
+- coverage.test.ts falla si una migración 202612 no está en ningún plan, si a2 no lleva todas y en orden de fecha, si en algún plan las migraciones no van en orden de versión, si una función de supabase/functions no está en ningún plan, o si a una función le falta su línea supabase functions deploy o su verifyJwt
+- plans.test.ts ya trae a2 en la lista FROM_B10. Corre b11 a b18, f2 y a2 en ese orden desde un proyecto con solo B10, los repite al revés sin SQL nuevo y revisa las comprobaciones en rojo
+- La prueba existente que compara cada verifyJwt con su index.ts también cubre a2
+
+### Cómo sumar lo que viene
+
+- **E2, 20261223000001_commissions.sql.** Agrégala al final de migrations de a2 y su nombre (commissions) a la lista a2 de FROM_B10 en plans.test.ts. coverage.test.ts falla hasta que lo hagas. Si redefine una función de una migración anterior de este plan, la herramienta lo dice al correr la prueba
+- **D1, 20261224000001_instructor_panel.sql y su función de subida de archivos.** Igual. La migración al final de migrations y la función nueva al final de functions, con verify_jwt en true si verifica la sesión del instructor. La función necesita su línea supabase functions deploy en el index.ts. Suma su slug a la lista de FROM_B10
+- Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
+- Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
+
+### El camino en dos pasadas
+
+**Pasada 1, ensayo en un proyecto de prueba.** Un proyecto de Supabase nuevo, distinto del real, con otro project ref. Se usa --project-ref en cada comando.
+
+1. **[ENSAYO]** Crear el proyecto de prueba y su token. Con el token del proyecto de prueba en SUPABASE_ACCESS_TOKEN, nunca el del real
+2. **[ENSAYO]** Preparar la base. Un proyecto vacío no trae las diecisiete migraciones de 20261002000001 a 20261021000002, que ningún plan lleva porque el real ya las tenía (ver Hallazgos). Se aplican primero, en orden de fecha, y la de 20261020000001 la lleva b9
+3. **[ENSAYO]** Correr la cadena en este orden, cada una primero con --dry-run
+4. **[ENSAYO]** Poner los secretos y los ajustes de la lista de comprobación de abajo, con llaves de prueba
+5. **[ENSAYO]** Correr las comprobaciones de humo
+6. Anotar lo que falló y lo que no se pudo probar en PROGRESS.md. Criterio de salida, la cadena completa y todas las comprobaciones de humo en verde
+
+```bash
+npm run deploy:supabase -- --project-ref <ref-de-prueba> --plan b9 --dry-run
+npm run deploy:supabase -- --project-ref <ref-de-prueba> --plan b9 --yes
+# lo mismo con b10, b11, b12, b13, b14, b15, b17, b18, f2 y a2, en ese orden
+npm run deploy:supabase -- --project-ref <ref-de-prueba> --plan a2 --dry-run
+npm run deploy:supabase -- --project-ref <ref-de-prueba> --plan a2 --yes
+```
+
+**Pasada 2, el servidor real.** Solo después de que la pasada 1 cierre en verde.
+
+1. Primero leer. El dry-run solo lee y se puede correr contra el real. Pero conectarse al real también es una decisión de Ricardo, así que la sesión lo hace solo si él lo pide en el chat
+2. **[COMPUERTA DE RICARDO]** El sí expreso de Ricardo, en ese momento y por escrito en el chat, para escribir en el proyecto real. El plan trae la cadena de b11 a f2 que nunca se aplicó en el real y encima las tablas de pregrado. Fecha prevista, 27 de diciembre (compuerta 1)
+3. Dry-run de cada plan en orden. Se revisa que diga solo lo esperado y que ninguna comprobación salga en rojo
+4. **[COMPUERTA DE RICARDO]** En firme, un plan a la vez, con --yes, en el mismo orden. Después de cada uno se corre su comprobación de humo. Si algo sale en rojo se detiene y no se sigue
+5. **[COMPUERTA DE RICARDO]** La importación de alumnos (M2) y el correo de migración (compuerta 4) son otras compuertas y no van en este plan
+
+```bash
+npm run deploy:supabase -- --plan b11 --dry-run
+npm run deploy:supabase -- --plan b11 --yes
+# b12, b13, b14, b15, b17, b18 y f2 igual, y al final
+npm run deploy:supabase -- --plan a2 --dry-run
+npm run deploy:supabase -- --plan a2 --yes
+```
+
+### Lista de comprobación, en este orden
+
+Marca cada renglón a mano. Los renglones de la columna de compuerta solo los hace Ricardo.
+
+**1. Secretos de las Edge Functions.** Supabase, Edge Functions, Secrets. Solo nombres, nunca valores en el repo ni en el chat.
+
+- [ ] **[COMPUERTA DE RICARDO]** STRIPE_SECRET_KEY, la llave restringida. Primero la de prueba, la real hasta la compuerta 2
+- [ ] **[COMPUERTA DE RICARDO]** STRIPE_WEBHOOK_SECRET, la del endpoint que se crea en el paso 3 de abajo
+- [ ] APP_URL, la dirección pública del sitio con la barra final
+- [ ] APP_ORIGINS, los orígenes que pueden llamar a las funciones, sin comodines ni pages.dev
+- [ ] STUDIARE_BUNNY_LIBRARY_ID, con el plan (--secrets-from private/a2-secrets.json, archivo local fuera del repo)
+- [ ] **[COMPUERTA DE RICARDO]** STUDIARE_BUNNY_API_KEY y STUDIARE_BUNNY_TOKEN_KEY, directo en el panel. La segunda es la llave de Token authentication de Security, no la de la API
+- [ ] **[COMPUERTA DE RICARDO]** RESEND_API_KEY y EMAIL_FROM. SUPPORT_EMAIL si hay buzón de ayuda
+- [ ] Si se usan, los de antes de pregrado. STRIPE_PRICE_* y STRIPE_PORTAL_CONFIG_* (b10), STRIPE_AUTOMATIC_TAX, MERCADOPAGO_ACCESS_TOKEN y MERCADOPAGO_WEBHOOK_SECRET, GOOGLE_SA_KEY y GOOGLE_BANK_SHEET_ID (banco), ENARM_ANTHROPIC_KEY y AI_ALLOW_MOCK (IA), POSTHOG_PROJECT_KEY, POSTHOG_HOST y SENTRY_DSN. Con el ENARM apagado, las funciones de esos bloques no hacen falta para vender cursos
+- [ ] Las fichas de Vault de Cron que crean las migraciones, y project_url guardada una vez (docs/SUPABASE.md, B11 y B15)
+
+**2. Ajustes de Supabase que no viajan en migraciones.**
+
+- [ ] **[COMPUERTA DE RICARDO]** Authentication, Emails, vigencia del código de correo (OTP expiry) en 24 horas, antes del correo de migración. El enlace para crear contraseña dura lo que dure ese código. Por omisión es una hora
+- [ ] Authentication, Emails, las tres plantillas de supabase/templates. confirmation.html en Confirm signup, magic_link.html en Magic Link y recovery.html en Reset Password. Cada una conserva el código con {{ .Token }}. Asuntos sugeridos en docs/CORREO.md
+- [ ] Authentication, Email OTP Length entre 6 y 10 dígitos
+- [ ] Confirmación de correo prendida, cambio de correo seguro prendido y enlace manual de identidades apagado (docs/SUPABASE.md, A1)
+- [ ] Authentication, URL Configuration. Site URL con la dirección del sitio y Redirect URLs con esa misma dirección, http://localhost:5173/** y /bienvenida/crear-contrasena. Nunca un comodín sobre pages.dev
+- [ ] **[COMPUERTA DE RICARDO]** Authentication, SMTP Settings con Resend. Al guardar baja el tope a 30 correos por hora, así que se sube en Rate Limits antes de la apertura
+- [ ] Storage. El bucket lesson-files lo crea la migración 20261216000001 (privado, sin políticas en storage.objects). Se confirma que existe, que no es público y que no tiene políticas. No se crea a mano
+- [ ] Storage. Los cubos de antes (avatars, deck-catalog) los crearon sus migraciones. Se confirman igual
+- [ ] Extensiones. pg_cron, pg_net y Vault prendidas, como piden b11 y b15. La migración de atribución usa pgcrypto si existe y si no, un respaldo, así que no la exige
+- [ ] Plan de pago de Supabase, porque la compuerta 1 y la apertura lo piden (D-152, fila 16 de los pendientes)
+
+**3. Avisos del webhook de Stripe.** Dashboard de Stripe, Developers, Webhooks. Un endpoint a `https://<ref>.supabase.co/functions/v1/payment-webhook-stripe`, con la versión de API 2026-09-30.endive. Los nombres salen del código (supabase/functions/_shared/payments.ts y courseCheckout.ts).
+
+- [ ] **[COMPUERTA DE RICARDO]** Crear el endpoint. En modo prueba primero. En modo real es la compuerta 2
+- [ ] checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed y checkout.session.expired
+- [ ] charge.refunded, charge.dispute.created y charge.dispute.closed
+- [ ] refund.updated, refund.failed y charge.refund.updated
+- [ ] Los de suscripciones, que el webhook también lee. invoice.paid, invoice.payment_failed, customer.subscription.created, customer.subscription.updated, customer.subscription.deleted y customer.subscription.trial_will_end
+- [ ] Métodos de pago prendidos. Tarjeta, OXXO y transferencia SPEI con el cliente en pesos
+- [ ] Guardar el secreto de firma del endpoint en STRIPE_WEBHOOK_SECRET
+
+**4. Bunny Stream.** Checklist completa en docs/VIDEO.md, sección 7. Lo obligatorio antes de abrir a alumnos.
+
+- [ ] **[COMPUERTA DE RICARDO]** Crear la biblioteca y copiar sus tres valores a los secretos
+- [ ] Apagar Direct Play
+- [ ] Activar CDN token authentication de tipo path
+- [ ] Activar Block Direct URL File Access con Allowed domains, solo el dominio de la app
+- [ ] Activar Embed view token authentication en Security
+- [ ] Prueba real. playlist.m3u8 sin token contesta 403, y la dirección del reproductor abierta fuera de la app también
+- [ ] Anotar el nombre de CDN de la biblioteca. Va en VITE_BUNNY_CDN_HOST del build, no en Supabase, y solo si se van a usar miniaturas
+
+**5. Resend, dominio de envío.**
+
+- [ ] **[COMPUERTA DE RICARDO]** Dominio comprado y verificado en Resend, con SPF, DKIM y DMARC (docs/DOMINIO_Y_CORREO.md)
+- [ ] EMAIL_FROM con una dirección de ese dominio
+- [ ] Un correo de prueba a la bandeja de Ricardo, nunca a alumnos. Enviar correos a alumnos es la compuerta 4
+- [ ] En el ensayo, el dominio de pruebas de Resend solo manda al correo de la cuenta
+
+**6. Comprobaciones de humo después de aplicar.** Se corren en el SQL Editor del proyecto, solo lectura. Cada una dice qué bloque confirma.
+
+| Bloque | Qué se corre | Qué debe salir |
+|---|---|---|
+| A1 acceso | `select count(*) from pg_proc where proname in ('claim_device','device_status','my_devices','release_my_device')` | 4 |
+| A1 acceso | `select to_regclass('public.user_devices') is not null, to_regclass('public.admin_alerts') is not null` | true, true |
+| F1 catálogo | La comprobación del plan, que corre sola al final del paso (mensaje comprobación en verde) | verde |
+| C1 video | `select to_regclass('public.lesson_progress') is not null, to_regclass('public.lesson_playback_log') is not null` | true, true |
+| C1 video | Pantalla de una clase de prueba con la sesión de un alumno con acceso, y otra sin acceso | Con acceso da la dirección. Sin acceso solo la razón |
+| B1 compra | Comprobación del plan. Después una compra de prueba con tarjeta de prueba | verde, y el acceso aparece en Mis cursos |
+| C2 tienda | `select public from storage.buckets where id = 'lesson-files'` | false |
+| C2 tienda | `select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like 'lesson_files%'` | 0 |
+| C3 cuestionarios | `select to_regclass('public.quizzes') is not null, to_regclass('public.quiz_attempts') is not null` | true, true |
+| E1 atribución | Comprobación del plan. Abrir un enlace de invitación y crear una cuenta de prueba | verde, y una fila en user_attribution |
+| D2 panel | `select to_regclass('public.admin_course_actions') is not null` y entrar a /admin/cursos con una cuenta admin | true, y el panel carga |
+| M2 importación | `select count(*) from pg_proc where proname in ('import_student_access','migration_accounts_without_password')` | 2 |
+| B2 devoluciones | Comprobación del plan. Una solicitud de devolución de prueba y su resolución | verde, y el aviso charge.refunded quita el acceso |
+| M3 correos | Comprobación del plan. Con el envío apagado, una compra de prueba no deja correo en la cola | verde |
+| Funciones | `select slug, version, verify_jwt, status from` la lista de Edge Functions del panel, o el resumen final de la herramienta | Las 18 del plan en ACTIVE con el verify_jwt del plan |
+| Webhook | Reenviar un evento desde el panel de Stripe | Responde 200 y repetirlo no duplica nada |
+
+### Hallazgos
+
+Cosas que impedirían aplicar en limpio o que hay que saber. No se arreglaron en migraciones de otros bloques.
+
+- **Un proyecto vacío no se puede dejar al día solo con los planes.** Diecisiete migraciones, de 20261002000001_platform a 20261021000002_free_plan_party_moderation, no están en ningún plan, porque el servidor real las tenía desde los bloques B1 a B9 y se aplicaron con el conector. Un proyecto de ensayo nuevo las necesita antes de b9, en orden de fecha, y 20261020000001 es la de b9. Opciones, aplicarlas con la CLI de Supabase en el proyecto de prueba, o agregar un plan base solo para ensayo. Se recomienda la CLI porque un plan base contra el real tendría que adivinar los nombres con que el conector las registró. Las funciones que usan los planes dependen de ellas
+- **access_devices redefine funciones que no están en ningún plan.** 20261201000001 vuelve a definir claim_device, log_rejected_claim, admin_release_device e is_active_device, que crea 20261008000001_device_barrier. En el real ya existen. El dry-run lo debe mostrar como funciones distintas que corrige ese paso. Si la firma de claim_device cambió, la regla de sobrecargas la detendría. No se pudo ver sin leer el real
+- **Un comentario de lesson_video_progress confunde a la herramienta.** Dos líneas de 20261212000001 (las que dicen comprobación equivalente) coinciden con la marca de Comprobación. Mientras el plan no le ponga check no pasa nada, porque la herramienta solo lee esa consulta de los pasos con check. Si alguien le agrega check, el plan no carga. Arreglo, cambiar esas dos líneas por otra palabra en una migración nueva o en un cambio acordado con C1
+- **Las comprobaciones de a2 no se han corrido contra Postgres.** Sus valores esperados salen de los grants del propio SQL y de las pruebas course_catalog_access_test.sql y compañeras. Una columna mal esperada detiene el plan en el paso, sin aplicar lo que sigue
+- **Orden de la cadena.** Un proyecto con solo B10 corre b11, b12, b13, b14, b15, b17, b18, f2 y a2. f2 ya no aplica SQL, porque b11 lleva su migración, y b11 ya lleva 20261210000002_instructor_is_not_team
+- **El conector de Supabase no sirve para este plan.** Las migraciones de access_devices, lesson_video_progress, course_store y varias más llevan drop o delete, que el conector pide confirmar. Las aplica la herramienta
+- **Falta decidir con Ricardo.** Si se pega o no supabase/manual/ejecutar-en-sql-editor.sql en pregrado. Los pasos de access_devices dicen que sus piezas con drop quedaban a mano, pero la herramienta aplica la migración completa y el dry-run compara huellas. Se espera que no haga falta, y el dry-run lo confirma
+
+### Lo que no se verificó
+
+- Nada contra Supabase, Stripe, Bunny ni Resend, ni el real ni uno de ensayo. Solo archivos y la API falsa de las pruebas
+- Que un proyecto con la cadena de b11 a f2 acepte las migraciones de pregrado en este orden en Postgres de verdad. La prueba SQL del CI las corre en el orden del repo, que no es el mismo orden por planes
+- Los valores de las cinco comprobaciones, las consultas de humo y el patrón del secreto de Bunny, escritos con el SQL y los documentos pero sin correrse
+- Que la API de administración acepte las funciones nuevas y sus archivos de _shared como las del conector
+
 ## Los planes
 
 Viven en deploy/. Cada bloque nuevo, como B11 o B12, agrega el suyo con la misma forma.
@@ -306,7 +467,7 @@ Viven en deploy/. Cada bloque nuevo, como B11 o B12, agrega el suyo con la misma
 - verifyJwt va en true para las funciones que llama la app con la sesión del alumno y en false para los avisos de Stripe y de Mercado Pago, que se identifican con su firma. Una prueba revisa que coincida con lo que dice el index.ts de cada función
 - secrets son los nombres que espera --secrets-from, cada uno con pattern, la forma completa de su valor con ^ y $
 - anonExecutable y overloads anotan, con su porqué, lo que la comprobación de la base aceptaría como excepción
-- Hoy hay nueve
+- Hoy hay once
   - b9 solo publica admin-reset-mfa, porque su migración 20261020000001 ya está registrada como accounts_access y se salta
   - b10 es lo que falta de B10
   - b11 es el banco en la nube y bank-sync
@@ -316,6 +477,8 @@ Viven en deploy/. Cada bloque nuevo, como B11 o B12, agrega el suyo con la misma
   - b15 es analítica, errores, recordatorios y recorrido. Las migraciones 20261029000001 a 20261029000004, sin archivo manual, con la comprobación de la estructura en la última, que es Borrar mis datos v4, y trece funciones. Las nuevas son send-emails, email-unsubscribe y analytics-flush (sin verificar JWT) y monitoring-test (verificando la sesión), y las nueve que ya existían se vuelven a publicar con withMonitoring. No espera secretos
   - b17 son los orígenes por secreto y las llaves nuevas de Supabase. Sin migraciones y con las mismas trece funciones de b15, cada una con su verify_jwt de siempre, que se vuelven a publicar con el código nuevo. Espera dos secretos, APP_URL y APP_ORIGINS, dos direcciones públicas
   - b18 es la encuesta de los primeros días. Las migraciones 20261030000001 y 20261030000002, sin archivo manual ni Edge Functions, con la comprobación de la estructura en la última, que trae delete_my_survey_response. No espera secretos
+  - f2 es el catálogo gratis por mazo. Su migración ya la lleva b11, así que no aplica nada sobre un proyecto que corrió b11
+  - a2 es pregrado. Doce migraciones de 20261201000001 a 20261222000001, cinco con comprobación, y dieciocho Edge Functions, seis nuevas. Espera STUDIARE_BUNNY_LIBRARY_ID. Ver la sección Pregrado
 - Cuando un bloque nuevo cambia una función de un plan anterior, el archivo manual de ese plan sigue a la última migración. Con B12, banco-b11.sql trae la versión v3 de delete_my_data, la misma de ia-b12.sql. Sus delete de las tablas de B12 van con execute y solo si la tabla existe, así que desplegar el plan b11 solo no deja Borrar mis datos roto y desplegar b12 enseguida ya no es obligatorio
 
 Cada función se sube con todos los archivos que importa, también los de solo tipos, con su ruta desde la raíz del repo. Así ../\_shared/x.ts se resuelve igual en el servidor. Los archivos de prueba no viajan porque nadie los importa. Si la función tiene un deno.json en su carpeta, como ai-proxy y ai-batch, que importan zod, hono y el SDK de Anthropic por su nombre, también se sube y su ruta va en import_map_path del metadata. Sin ese mapa el servidor no resuelve esos nombres.
