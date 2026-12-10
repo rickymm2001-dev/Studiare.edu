@@ -243,6 +243,32 @@ describe('banderas de lanzamiento', () => {
   });
 });
 
+describe('banderas de asesorías y reseñas (G3)', () => {
+  it('nacen apagadas en los tres entornos y en las dos audiencias', () => {
+    for (const name of ['courseReviews', 'courseBooking'] as const) {
+      for (const appEnv of APP_ENVS) {
+        expect(FEATURE_FLAGS[name].defaults[appEnv], `${name} ${appEnv}`).toBe(false);
+        for (const audience of ['pregrado', 'enarm'] as const) {
+          expect(isFeatureEnabled(name, { appEnv, stored: null, audience }), name).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('el servidor las prende solo en la construcción de pregrado', () => {
+    for (const name of ['courseReviews', 'courseBooking'] as const) {
+      const stored = { [name]: true };
+      expect(isFeatureEnabled(name, { appEnv: 'production', stored, audience: 'pregrado' })).toBe(
+        true,
+      );
+      expect(isFeatureEnabled(name, { appEnv: 'production', stored, audience: 'enarm' })).toBe(
+        false,
+      );
+      expect(StoredFlagsSchema.safeParse({ [name]: 'si' }).success).toBe(false);
+    }
+  });
+});
+
 describe('banderas por audiencia (D-152)', () => {
   it('enarmArea solo se prende en la construcción ENARM, aunque la copia del servidor diga que sí', () => {
     const flag = FEATURE_FLAGS.enarmArea;

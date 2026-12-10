@@ -97,6 +97,9 @@ psql_run -f "$here/instructor_panel_test.sql"
 # E2 y D1, pendientes. La vista del promotor de sus propias comisiones (my_commissions) y el candado que impide esconder el
 # cuestionario que sostiene una clase publicada. Usa usuarios propios (prefijo e3) y se deshace entera
 psql_run -f "$here/my_commissions_test.sql"
+# G3. Asesorías y reseñas. La página de citas solo con acceso vigente, una reseña por cuenta y materia solo con acceso,
+# las escondidas no salen, la bitácora del panel y la tabla cerrada a la API. Usa usuarios y catálogo propios (prefijo g3)
+psql_run -f "$here/reviews_booking_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

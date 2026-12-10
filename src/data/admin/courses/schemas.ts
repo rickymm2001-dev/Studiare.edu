@@ -132,6 +132,21 @@ export const AlertRowSchema = z.object({
   total: Count,
 });
 
+/** Reseña de admin_list_reviews (G3). Solo el alias del autor, nunca el correo */
+export const ReviewRowSchema = z.object({
+  id: z.uuid(),
+  subject_id: z.uuid(),
+  subject_title: z.string(),
+  rating: z.coerce.number().int().min(1).max(5),
+  body: z.string(),
+  author_alias: z.string().nullable(),
+  created_at: Stamp,
+  updated_at: Stamp,
+  hidden_at: Stamp.nullable(),
+  hidden_reason: z.string().nullable(),
+  total: Count,
+});
+
 /** Una opción de bloque o clase para elegir un destino. Se lee con las columnas de vitrina, nunca con select * */
 export const CatalogOptionSchema = z.object({
   id: z.uuid(),

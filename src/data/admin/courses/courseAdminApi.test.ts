@@ -25,7 +25,9 @@ describe('errores', () => {
   });
 
   it('deja pasar el texto de un dato inválido (22023) para decirle qué corregir', async () => {
-    const { cloud } = rpcCloud({ error: { code: '22023', message: 'Primero reasigna sus materias' } });
+    const { cloud } = rpcCloud({
+      error: { code: '22023', message: 'Primero reasigna sus materias' },
+    });
     expect(await api.setInstructorRole(cloud, U1, false)).toEqual({
       ok: false,
       reason: 'invalid',
@@ -224,7 +226,9 @@ describe('productos y precios', () => {
 
   it('crea, actualiza y lee la historia', async () => {
     const created = rpcCloud({ data: U2 });
-    expect(await api.createProduct(created.cloud, { kind: 'block', targetId: U1, accessMonths: 6 })).toEqual({
+    expect(
+      await api.createProduct(created.cloud, { kind: 'block', targetId: U1, accessMonths: 6 }),
+    ).toEqual({
       ok: true,
       value: U2,
     });
@@ -234,7 +238,9 @@ describe('productos y precios', () => {
       p_access_months: 6,
     });
     const updated = rpcCloud({ data: null });
-    expect(await api.updateProduct(updated.cloud, { productId: U1, accessMonths: 12, visible: true })).toEqual({
+    expect(
+      await api.updateProduct(updated.cloud, { productId: U1, accessMonths: 12, visible: true }),
+    ).toEqual({
       ok: true,
       value: true,
     });
@@ -303,7 +309,9 @@ describe('catálogo para elegir destinos', () => {
   }
 
   it('lista columnas, nunca select *', async () => {
-    const { cloud, from, chain } = fromCloud({ data: [{ id: U1, title: 'Tórax', status: 'published' }] });
+    const { cloud, from, chain } = fromCloud({
+      data: [{ id: U1, title: 'Tórax', status: 'published' }],
+    });
     const result = await api.listBlocks(cloud, U2);
     expect(from).toHaveBeenCalledWith('blocks');
     expect(chain.select).toHaveBeenCalledWith('id, title, status');
@@ -329,5 +337,76 @@ describe('createCourseAdminApi', () => {
     const bundle = createCourseAdminApi(() => Promise.resolve({ rpc } as never));
     expect(await bundle.listInstructors()).toEqual({ ok: true, value: [] });
     expect(rpc).toHaveBeenCalledWith('admin_list_instructors', undefined);
+  });
+});
+
+describe('reseñas (G3)', () => {
+  const REVIEW_ID = '33333333-3333-4333-8333-333333333333';
+  const row = {
+    id: REVIEW_ID,
+    subject_id: U1,
+    subject_title: 'Materia de prueba',
+    rating: 4,
+    body: 'Bien',
+    author_alias: 'Ana',
+    created_at: AT,
+    updated_at: AT,
+    hidden_at: null,
+    hidden_reason: null,
+    total: '1',
+  };
+
+  it('lista con el filtro y la página, y arma el modelo sin correos', async () => {
+    const { cloud, rpc } = rpcCloud({ data: [row] });
+    const result = await api.listReviews(cloud, { status: 'hidden', page: 1 });
+    expect(rpc).toHaveBeenCalledWith('admin_list_reviews', {
+      p_status: 'hidden',
+      p_limit: api.COURSE_ADMIN_PAGE_SIZE,
+      p_offset: api.COURSE_ADMIN_PAGE_SIZE,
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        total: 1,
+        rows: [
+          {
+            id: REVIEW_ID,
+            subjectId: U1,
+            subjectTitle: 'Materia de prueba',
+            rating: 4,
+            body: 'Bien',
+            authorAlias: 'Ana',
+            createdAt: AT,
+            updatedAt: AT,
+            hiddenAt: null,
+            hiddenReason: null,
+          },
+        ],
+      },
+    });
+  });
+
+  it('esconde con motivo y devuelve si cambió', async () => {
+    const { cloud, rpc } = rpcCloud({ data: true });
+    expect(await api.setReviewHidden(cloud, REVIEW_ID, true, 'Motivo de prueba')).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(rpc).toHaveBeenCalledWith('admin_set_review_hidden', {
+      p_review: REVIEW_ID,
+      p_hidden: true,
+      p_reason: 'Motivo de prueba',
+    });
+  });
+
+  it('un motivo inválido deja pasar el texto de la base', async () => {
+    const { cloud } = rpcCloud({
+      error: { code: '22023', message: 'Escribe el motivo, de 3 a 300 letras' },
+    });
+    expect(await api.setReviewHidden(cloud, REVIEW_ID, true, 'x')).toEqual({
+      ok: false,
+      reason: 'invalid',
+      message: 'Escribe el motivo, de 3 a 300 letras',
+    });
   });
 });

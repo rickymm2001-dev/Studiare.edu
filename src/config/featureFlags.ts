@@ -198,6 +198,23 @@ export const FEATURE_FLAGS = {
     defaults: { development: true, demo: true, production: true },
     audience: 'pregrado',
   },
+  // Reseñas de las materias en su ficha de la tienda y su lista en el panel del admin (G3). Solo pregrado. Apagada en
+  // los tres entornos. Apagada no se pinta nada ni se pide nada a la nube. La base la hace cumplir aparte, una reseña
+  // solo la guarda quien tiene acceso vigente. Se prende desde platform_settings, clave feature_flags
+  courseReviews: {
+    description:
+      'Reseñas de las materias en su ficha y su moderación en el panel del admin, solo de la construcción de pregrado (G3)',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // Botón Agendar asesoría en Mis cursos (G3). Solo pregrado. Apagada en los tres entornos y sin pedir nada a la nube.
+  // Aun prendida, el botón solo sale si la base devuelve una página de citas, que solo da con acceso vigente
+  courseBooking: {
+    description:
+      'Botón Agendar asesoría en Mis cursos, con la página de citas del instructor, solo de la construcción de pregrado (G3)',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
 } as const satisfies Record<string, FlagDef>;
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;

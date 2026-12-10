@@ -789,6 +789,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'instructor_panel',
         'trigger_function_grants',
         'my_commissions',
+        'reviews_booking',
       ],
       functions: [
         'lesson-playback',
