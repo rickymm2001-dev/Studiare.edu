@@ -88,6 +88,9 @@ psql_run -f "$here/attribution_test.sql"
 # y la bitácora que solo se agrega. Usa usuarios y catálogo propios (prefijo d2)
 psql_run -f "$here/course_admin_test.sql"
 psql_run -f "$here/course_refunds_test.sql"
+# E2. Comisiones. El libro que solo se agrega, 20 y 10 por ciento, reversas, el corte mensual y los pagos, por rol. Usa
+# usuarios y catálogo propios (prefijo e2)
+psql_run -f "$here/commissions_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

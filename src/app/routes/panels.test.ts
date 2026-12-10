@@ -25,6 +25,7 @@ describe('rutas del carril de paneles', () => {
       paths.courseAdminProducts,
       paths.courseAdminInstructors,
       paths.courseAdminInvites,
+      paths.courseAdminCommissions,
       paths.courseAdminAlerts,
     ].map((path) => path.slice(prefix.length));
     expect(fromTexts).toEqual([...COURSE_ADMIN_CHILDREN]);
@@ -36,6 +37,7 @@ describe('rutas del carril de paneles', () => {
     ['productos', 'CourseProductsAdminScreen'],
     ['instructores', 'CourseInstructorsAdminScreen'],
     ['invitaciones', 'AttributionAdminCard'],
+    ['comisiones', 'CommissionsAdminScreen'],
     ['avisos', 'CourseAlertsAdminScreen'],
   ])('%s carga %s', async (path, name) => {
     const root = panelsRoutes.find((route) => route.path === paths.courseAdmin);

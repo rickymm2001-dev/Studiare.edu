@@ -653,6 +653,19 @@ async function sessionEvent(
   return done('Pendiente');
 }
 
+/**
+ * La comisión de un cobro cuya orden ya no existe (se borró la cuenta del comprador y con ella la orden). La base la
+ * halla por el cobro guardado en el renglón de comisión y la reversa. Sin comisión de ese cobro no hace nada
+ */
+async function reverseCommissionOfIntent(
+  deps: CourseWebhookDeps,
+  intent: string | null,
+  reason: 'refund' | 'chargeback',
+): Promise<void> {
+  if (!intent) return;
+  await applyRpc(deps, 'commission_reverse_by_intent', { p_intent: intent, p_reason: reason });
+}
+
 async function refundEvent(
   event: Json,
   eventId: string,
@@ -660,7 +673,13 @@ async function refundEvent(
   deps: CourseWebhookDeps,
 ): Promise<Response | null> {
   const found = await orderOfCharge(charge, deps);
-  if (!found) return null;
+  if (!found) {
+    // Sin orden. Si la cuenta del comprador se borró, su comisión sigue en el libro y el reembolso la debe reversar
+    if (charge.refunded === true) {
+      await reverseCommissionOfIntent(deps, idOf(charge.payment_intent), 'refund');
+    }
+    return null;
+  }
   if (charge.refunded === true) {
     const reversed = await applyRpc(deps, 'reverse_course_order', {
       p_order: found.orderId,
@@ -669,6 +688,7 @@ async function refundEvent(
       p_payload: storedEvent(event),
       p_payment_intent: idOf(charge.payment_intent),
     });
+    if (!reversed) await reverseCommissionOfIntent(deps, idOf(charge.payment_intent), 'refund');
     return done(asString(asRecord(reversed?.data).status) ?? 'Sin orden');
   }
   // Un reembolso parcial no quita el acceso. Queda para que una persona lo revise
@@ -818,5 +838,6 @@ async function disputeClosed(
     p_payload: storedEvent(event),
     p_payment_intent: intent,
   });
+  if (!reversed) await reverseCommissionOfIntent(deps, intent, 'chargeback');
   return done(asString(asRecord(reversed?.data).status) ?? 'Sin orden');
 }
