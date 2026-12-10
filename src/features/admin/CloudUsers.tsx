@@ -109,22 +109,23 @@ export function CloudUsers() {
     setQuery(draft);
   };
 
-  const changeRole = async (user: CloudUser, next: Role) => {
+  // El resultado vuelve a la fila donde se pidió el cambio, no al aviso general de arriba
+  const changeRole = async (user: CloudUser, next: Role): Promise<RoleOutcome> => {
     const cloud = await loadCloud();
-    if (!cloud) {
-      setMessage(text.roleErrors.network);
-      return;
-    }
+    if (!cloud) return { ok: false, message: text.roleErrors.network };
     const result = await setCloudUserRole(cloud, user.id, next);
     if (!result.ok) {
-      setMessage(
-        result.reason === 'no_session' || result.reason === 'network' || result.reason === 'unknown'
-          ? text.roleErrors[result.reason]
-          : t.admin.denied[result.reason],
-      );
-      return;
+      return {
+        ok: false,
+        message:
+          result.reason === 'no_session' ||
+          result.reason === 'network' ||
+          result.reason === 'has_subjects' ||
+          result.reason === 'unknown'
+            ? text.roleErrors[result.reason]
+            : t.admin.denied[result.reason],
+      };
     }
-    setMessage(t.admin.roleChanged(user.alias, t.roles.names[next]));
     setState((current) =>
       current.status === 'ready'
         ? {
@@ -135,6 +136,7 @@ export function CloudUsers() {
           }
         : current,
     );
+    return { ok: true, message: t.admin.roleChanged(user.alias, t.roles.names[next]) };
   };
 
   // Libera el dispositivo de una cuenta, por ejemplo de quien llegó al límite de cambios (H17)
@@ -267,11 +269,16 @@ export function CloudUsers() {
 const codeOf = (codes: ReadonlyMap<string, string> | null, userId: string) =>
   codes === null ? undefined : (codes.get(userId) ?? null);
 
+interface RoleOutcome {
+  ok: boolean;
+  message: string;
+}
+
 interface RowHandlers {
   callerRole: Role;
   /** La clave del Sheet de cada médico, por id de cuenta. null mientras no se lee */
   codes: ReadonlyMap<string, string> | null;
-  onRole: (user: CloudUser, next: Role) => Promise<void>;
+  onRole: (user: CloudUser, next: Role) => Promise<RoleOutcome>;
   onReleaseDevice: (user: CloudUser) => Promise<void>;
   onResetMfa: (user: CloudUser) => Promise<void>;
 }
@@ -361,25 +368,85 @@ function RoleControl({
   labelHidden,
 }: Pick<RowProps, 'user' | 'isSelf' | 'callerRole' | 'onRole'> & { labelHidden: boolean }) {
   const options = assignableRoles(callerRole, user.role, isSelf, AUDIENCE);
+  const text = t.admin.cloud;
+  const [pending, setPending] = useState<Role | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<RoleOutcome | null>(null);
+  const note = outcome ? (
+    <p
+      role={outcome.ok ? 'status' : 'alert'}
+      className={outcome.ok ? 'text-sm text-fg' : 'text-sm text-danger'}
+    >
+      {outcome.message}
+    </p>
+  ) : null;
   if (options.length > 1) {
+    const confirmRole = async () => {
+      if (pending === null) return;
+      setBusy(true);
+      const result = await onRole(user, pending);
+      setBusy(false);
+      setPending(null);
+      setOutcome(result);
+    };
     return (
-      <SelectField
-        label={t.admin.cloud.roleOf(user.alias)}
-        labelHidden={labelHidden}
-        value={user.role}
-        options={options.map((role) => ({ value: role, label: t.roles.names[role] }))}
-        onChange={(event) => {
-          void onRole(user, event.target.value as Role);
-        }}
-      />
+      <div className="flex flex-col gap-2">
+        <SelectField
+          label={text.roleOf(user.alias)}
+          labelHidden={labelHidden}
+          value={pending ?? user.role}
+          disabled={busy}
+          options={options.map((role) => ({ value: role, label: t.roles.names[role] }))}
+          onChange={(event) => {
+            const next = event.target.value as Role;
+            setOutcome(null);
+            setPending(next === user.role ? null : next);
+          }}
+        />
+        {pending !== null ? (
+          <div
+            role="group"
+            aria-label={text.roleConfirm(
+              user.alias,
+              t.roles.names[user.role],
+              t.roles.names[pending],
+            )}
+            className="flex flex-col gap-2 rounded-md bg-muted p-3"
+          >
+            <p className="text-sm">
+              {text.roleConfirm(user.alias, t.roles.names[user.role], t.roles.names[pending])}
+              {pending === 'admin' ? ` ${text.roleAdminWarning}` : ''}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={busy} onClick={() => void confirmRole()}>
+                {text.roleConfirmYes}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setPending(null);
+                }}
+              >
+                {text.roleCancel}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+        {note}
+      </div>
     );
   }
   const Icon = ROLE_ICONS[user.role];
   return (
-    <span className="inline-flex items-center gap-1.5 text-fg">
-      <Icon aria-hidden className={ROLE_ICON_CLASS} />
-      {t.roles.names[user.role]}
-    </span>
+    <div className="flex flex-col gap-2">
+      <span className="inline-flex items-center gap-1.5 text-fg">
+        <Icon aria-hidden className={ROLE_ICON_CLASS} />
+        {t.roles.names[user.role]}
+      </span>
+      {note}
+    </div>
   );
 }
 

@@ -45,6 +45,9 @@ export const referralsLaneText = {
     inactive:
       'Tu cuenta ya no es promotor. Sigues viendo lo que ganaste y se te paga lo que quedó disponible.',
     summaryTitle: 'Tu saldo',
+    toCollect: (amount: string) => `Te toca cobrar ${amount} en el próximo pago`,
+    loadFailedTitle: 'No pudimos cargar tus comisiones',
+    loadFailedBody: 'Revisa tu conexión e inténtalo de nuevo.',
     available: 'Disponible',
     pending: 'Por llegar',
     paid: 'Pagado',
@@ -83,10 +86,10 @@ export const referralsLaneText = {
   admin: {
     title: 'Atribución y promotores',
     description:
-      'Con qué enlace llegó cada alumno, quién lo invitó y su promotor raíz. Las tasas viven en la fila de cada promotor.',
+      'Con qué enlace llegó cada alumno, quién lo invitó y qué promotor cobra por su compra. Las tasas se fijan para cada promotor.',
     promotersTitle: 'Promotores',
     promotersEmpty: 'Todavía no hay promotores.',
-    attributionTitle: 'Alumnos y su promotor raíz',
+    attributionTitle: 'Alumnos y el promotor que cobra',
     attributionEmpty: 'Todavía no hay atribuciones.',
     loading: 'Cargando',
     retry: 'Intentar de nuevo',
@@ -107,7 +110,7 @@ export const referralsLaneText = {
       student: 'Alumno',
       source: 'Llegó',
       inviter: 'Invitó',
-      root: 'Promotor raíz',
+      root: 'Promotor que cobra',
       date: 'Fecha',
     },
     pct: (value: number) => `${value.toLocaleString('es-MX')} %`,
@@ -115,6 +118,12 @@ export const referralsLaneText = {
     revoked: 'De baja',
     revoke: 'Dar de baja',
     revokeLabel: (name: string) => `Dar de baja a ${name}`,
+    revokeTitle: 'Dar de baja a un promotor',
+    revokeBody: (name: string) =>
+      `${name} deja de ganar comisión por compras nuevas. Lo ya ganado se le sigue pagando.`,
+    revokeReasonLabel: 'Motivo',
+    revokeReasonNeeded: 'Escribe el motivo, de 3 a 300 letras.',
+    revokeConfirm: 'Sí, dar de baja',
     sourceLink: 'Con enlace',
     sourceAlone: 'Llegó solo',
     reasons: {
@@ -126,6 +135,7 @@ export const referralsLaneText = {
       migration: 'Migrado',
     } as Record<string, string>,
     none: 'Sin promotor',
+    noName: 'Sin nombre',
     nobody: 'Nadie',
     form: {
       title: 'Dar de alta a un promotor',
@@ -136,6 +146,11 @@ export const referralsLaneText = {
       emptyEmail: 'Escribe un correo para buscar.',
       noResults: 'No encontramos una cuenta con ese correo.',
       searchFailed: 'No pudimos buscar la cuenta. Intenta de nuevo.',
+      moreResults: 'Hay más resultados. Escribe el correo completo.',
+      forbidden:
+        'No tienes permiso para este cambio. Si la cuenta es la tuya, pide a otro administrador que lo haga.',
+      badRates:
+        'Revisa las tasas. La directa va de 0 a 30, la de segundo nivel de 0 a 20 y no puede pasar de la directa.',
       resultsTitle: 'Cuentas encontradas',
       pick: 'Elegir',
       pickLabel: (name: string) => `Elegir a ${name}`,
@@ -144,7 +159,7 @@ export const referralsLaneText = {
       self: 'No puedes darte de alta como promotor a ti mismo. Pide a otro administrador que lo haga.',
       directLabel: 'Tasa directa (%), opcional',
       secondLabel: 'Tasa de segundo nivel (%), opcional',
-      rateHelp: 'Si la dejas vacía, la base usa la tasa de la fila o la que trae por defecto.',
+      rateHelp: 'Si la dejas vacía, se usa la tasa general.',
       rateNumber: 'Escribe un número.',
       directRange: 'La tasa directa va de 0 a 30.',
       secondRange: 'La tasa de segundo nivel va de 0 a 20.',
