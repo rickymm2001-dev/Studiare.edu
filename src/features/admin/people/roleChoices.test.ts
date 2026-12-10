@@ -53,6 +53,21 @@ describe('roleChoices', () => {
     expect(result.choices.find((c) => c.value === 'student')?.reason).toContain('2 materias');
   });
 
+  it('de admin a instructor no se ofrece, porque el servidor solo pasa alumnos a instructor', () => {
+    const result = roleChoices({
+      caller: 'owner',
+      target: 'admin',
+      isSelf: false,
+      subjectCount: 0,
+    });
+    const instructor = result.choices.find((c) => c.value === 'instructor');
+    expect(instructor?.allowed).toBe(false);
+    expect(instructor?.reason).toBe(
+      'Solo un alumno puede pasar a instructor. Primero déjalo como alumno.',
+    );
+    expect(result.choices.find((c) => c.value === 'student')?.allowed).toBe(true);
+  });
+
   it('el dueño y el médico no se cambian desde aquí', () => {
     expect(
       roleChoices({ caller: 'owner', target: 'owner', isSelf: false, subjectCount: 0 }).note,

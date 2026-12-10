@@ -12,6 +12,7 @@ import {
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { Button } from '@/ui/components/button';
 import { LoadingState } from '@/ui/states/states';
+import { failureText } from './failureText';
 import { describeLogEntry, logDate } from './logSentence';
 
 const text = peopleLaneText.log;
@@ -71,7 +72,7 @@ export function PersonLog({
       {state.status === 'failed' && state.reason !== 'log_missing' ? (
         <div className="flex flex-col items-start gap-2">
           <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
-            {text.failed}
+            {text.failed(failureText(state.reason))}
           </p>
           <Button
             variant="secondary"

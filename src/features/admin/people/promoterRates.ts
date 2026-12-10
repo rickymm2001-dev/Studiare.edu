@@ -21,7 +21,17 @@ export interface RateCheck {
   secondError: string | null;
 }
 
-export function checkRates(direct: string, second: string): RateCheck {
+/**
+ * mode add. Las dos tasas o ninguna, porque con una sola el servidor completa la otra y puede rechazar. mode edit. Lo que
+ * falte se toma de la tasa vigente del promotor, y el segundo nivel se compara contra el directo que quedaría
+ */
+export type RateMode = { kind: 'add' } | { kind: 'edit'; directPct: number; secondPct: number };
+
+export function checkRates(
+  direct: string,
+  second: string,
+  mode: RateMode = { kind: 'add' },
+): RateCheck {
   const directRate = readRate(direct);
   const secondRate = readRate(second);
   let directError: string | null = null;
@@ -33,13 +43,26 @@ export function checkRates(direct: string, second: string): RateCheck {
   if (secondRate === 'bad') secondError = text.rateNumber;
   else if (secondRate !== null && (secondRate < 0 || secondRate > SECOND_MAX)) {
     secondError = text.secondRange;
-  } else if (
-    secondRate !== null &&
-    typeof directRate === 'number' &&
-    directError === null &&
-    secondRate > directRate
-  ) {
-    secondError = text.secondAboveDirect;
+  }
+  if (directError === null && secondError === null) {
+    if (mode.kind === 'add') {
+      if (directRate === null && secondRate !== null) directError = text.bothOrNone;
+      else if (directRate !== null && secondRate === null) secondError = text.bothOrNone;
+      else if (
+        typeof directRate === 'number' &&
+        typeof secondRate === 'number' &&
+        secondRate > directRate
+      ) {
+        secondError = text.secondAboveDirect;
+      }
+    } else {
+      const effectiveDirect = typeof directRate === 'number' ? directRate : mode.directPct;
+      const effectiveSecond = typeof secondRate === 'number' ? secondRate : mode.secondPct;
+      if (effectiveSecond > effectiveDirect) {
+        if (typeof secondRate === 'number') secondError = text.secondAboveDirect;
+        else directError = text.directBelowSecond(mode.secondPct);
+      }
+    }
   }
   return {
     direct: typeof directRate === 'number' ? directRate : null,

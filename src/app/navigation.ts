@@ -25,6 +25,7 @@ import {
   Scale,
   Settings,
   SlidersHorizontal,
+  UserCog,
   UserPlus,
   Users,
   type LucideIcon,
@@ -149,7 +150,7 @@ const adminGroup: NavGroup = {
   items: [
     { path: screenPath('adminUsers'), label: t.navItems.users, icon: Users },
     // Personas. Una sola pantalla para darle o quitarle permisos a alguien por su correo. Solo pregrado
-    { path: peopleLaneText.path, label: peopleLaneText.nav, icon: Users, flag: 'courseArea' },
+    { path: peopleLaneText.path, label: peopleLaneText.nav, icon: UserCog, flag: 'courseArea' },
     // Pagos, facturas y códigos de influencer (B10)
     { path: screenPath('adminBilling'), label: t.navItems.billing, icon: Receipt },
     // Panel de cursos (D2). Accesos a mano, compras, productos y precios, instructores y avisos. Solo pregrado

@@ -15,6 +15,9 @@ import {
   Stethoscope,
 } from 'lucide-react';
 import { useEffect, useState, type SyntheticEvent } from 'react';
+import { Link } from 'react-router';
+import { isPregradoBuild } from '@/config/audience';
+import { peopleLaneText } from '@/i18n/lanes/people';
 import { useCloud } from '@/app/cloudState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { loadCloud } from '@/data/cloud/client';
@@ -172,6 +175,14 @@ export function CloudUsers() {
     <>
       {header}
       <p className="text-sm text-fg-muted">{text.notice}</p>
+      {isPregradoBuild() ? (
+        <Link
+          to={peopleLaneText.path}
+          className="w-fit text-sm font-semibold text-primary-ink underline underline-offset-4"
+        >
+          {peopleLaneText.promoter.viewIn}
+        </Link>
+      ) : null}
       <InvitationsCard />
       <form className="flex flex-wrap items-end gap-3" onSubmit={search} role="search">
         <TextField

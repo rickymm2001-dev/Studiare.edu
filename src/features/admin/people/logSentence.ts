@@ -62,6 +62,13 @@ export function describeLogEntry(entry: PersonLogEntry): LogSentence {
   if (entry.action === 'subject_instructor_set') {
     return { sentence: log.subjectAssigned(who, text(detail.subject_title)), reason: note };
   }
+  if (entry.action === 'commission_payout_recorded')
+    return { sentence: log.payout(who), reason: note };
+  if (entry.action === 'booking_url_set') return { sentence: log.bookingUrl(who), reason: note };
+  if (entry.action === 'review_hidden') return { sentence: log.reviewHidden(who), reason: note };
+  if (entry.action === 'review_shown') return { sentence: log.reviewShown(who), reason: note };
+  if (entry.action === 'instructor_panel_write')
+    return { sentence: log.panelWrite(who), reason: note };
   return { sentence: log.otherCourse(who), reason: note };
 }
 

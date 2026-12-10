@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { needsMfaRole } from '@/data/cloud/mfa';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import type {
   PeopleApi,
   PeopleFailure,
@@ -23,6 +24,7 @@ import { failureText } from './failureText';
 import { PersonLog } from './PersonLog';
 import { RetryNotice } from './RetryNotice';
 import { checkRates } from './promoterRates';
+import { isValidRevokeReason, REVOKE_REASON_MAX } from './revokeReason';
 import { roleChoices, roleRoute, ROLE_ORDER, type OfferedRole } from './roleChoices';
 
 const text = peopleLaneText;
@@ -32,7 +34,9 @@ const promoterText = text.promoter;
 type Note = { kind: 'ok' | 'error'; text: string } | null;
 type Confirm = 'role' | 'promoter-add' | 'promoter-rates' | 'promoter-revoke' | null;
 type Standing =
-  { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: PersonStanding };
+  | { status: 'loading' }
+  | { status: 'failed'; reason: PeopleFailure }
+  | { status: 'ready'; value: PersonStanding };
 
 const day = (iso: string): string =>
   new Date(iso).toLocaleDateString('es-MX', { dateStyle: 'long' });
@@ -90,7 +94,11 @@ export function PersonCard({
     let stopped = false;
     void apiRef.current.standing(person.id).then((result) => {
       if (stopped) return;
-      setStanding(result.ok ? { status: 'ready', value: result.value } : { status: 'failed' });
+      setStanding(
+        result.ok
+          ? { status: 'ready', value: result.value }
+          : { status: 'failed', reason: result.reason },
+      );
     });
     return () => {
       stopped = true;
@@ -114,7 +122,13 @@ export function PersonCard({
   const choices = roleChoices({ caller: callerRole, target: role, isSelf, subjectCount });
   const promoter = standing.status === 'ready' ? standing.value.promoter : null;
   const promoterActive = promoter !== null && promoter.revokedAt === null;
-  const rates = checkRates(direct, second);
+  const rates = checkRates(
+    direct,
+    second,
+    ratesOpen === 'rates' && promoter
+      ? { kind: 'edit', directPct: promoter.directPct, secondPct: promoter.secondPct }
+      : { kind: 'add' },
+  );
   const ratesValid = rates.directError === null && rates.secondError === null;
   const roleChanged = draft !== null && draft !== role;
 
@@ -130,8 +144,12 @@ export function PersonCard({
     focusLater(where);
   };
 
-  const fail = (reasonOfFailure: PeopleFailure) => {
-    setConfirmError(failureText(reasonOfFailure));
+  const fail = (reasonOfFailure: PeopleFailure, rateContext = false) => {
+    setConfirmError(
+      rateContext && reasonOfFailure === 'invalid'
+        ? promoterText.badRates
+        : failureText(reasonOfFailure),
+    );
   };
 
   const applyRole = async () => {
@@ -157,10 +175,14 @@ export function PersonCard({
   const note500 = reason.trim() === '' ? null : reason.trim().slice(0, 500);
 
   const applyPromoter = async () => {
-    setBusy(true);
     setConfirmError(null);
+    if (confirm === 'promoter-revoke' && !isValidRevokeReason(reason)) {
+      setConfirmError(promoterText.reasonNeeded);
+      return;
+    }
+    setBusy(true);
     if (confirm === 'promoter-revoke') {
-      const result = await api.revokePromoter(person.id, note500);
+      const result = await api.revokePromoter(person.id, reason.trim());
       setBusy(false);
       if (!result.ok) {
         fail(result.reason);
@@ -184,7 +206,7 @@ export function PersonCard({
     });
     setBusy(false);
     if (!result.ok) {
-      fail(result.reason);
+      fail(result.reason, true);
       return;
     }
     setNote({
@@ -198,11 +220,11 @@ export function PersonCard({
     refresh();
   };
 
-  const motive: ReactNode = (
+  const motive = (required: boolean): ReactNode => (
     <TextField
       label={promoterText.reasonLabel}
-      hint={promoterText.reasonHint}
-      maxLength={500}
+      hint={required ? promoterText.revokeReasonHint : promoterText.reasonHint}
+      maxLength={required ? REVOKE_REASON_MAX : 500}
       autoComplete="off"
       value={reason}
       onChange={(event) => {
@@ -262,12 +284,8 @@ export function PersonCard({
           <dt className="text-fg-muted">{text.card.since}</dt>
           <dd>{day(person.createdAt)}</dd>
         </div>
-        {isSelf ? (
-          <div>
-            <dd className="font-semibold">{text.card.you}</dd>
-          </div>
-        ) : null}
       </dl>
+      {isSelf ? <p className="text-sm font-semibold">{text.card.you}</p> : null}
 
       <ActionNote note={note} />
 
@@ -275,7 +293,7 @@ export function PersonCard({
       {standing.status === 'failed' ? (
         <RetryNotice
           title={text.card.failedTitle}
-          description={text.card.failedDescription}
+          description={failureText(standing.reason)}
           onRetry={() => {
             setStanding({ status: 'loading' });
             setStandingTick((value) => value + 1);
@@ -321,7 +339,7 @@ export function PersonCard({
                 </label>
               );
             })}
-            {draft !== null && needsMfaRole(draft) ? (
+            {isFeatureEnabled('requireMfa') && roleChanged && needsMfaRole(draft) ? (
               <p className="rounded-lg bg-muted p-3 text-sm">{roleText.twoStep}</p>
             ) : null}
             {roleChanged && confirm !== 'role' ? (
@@ -464,7 +482,7 @@ export function PersonCard({
                   closeConfirm('heading');
                 }}
               >
-                {motive}
+                {motive(false)}
               </ConfirmPanel>
             ) : null}
             {confirm === 'promoter-rates' ? (
@@ -480,7 +498,7 @@ export function PersonCard({
                   closeConfirm('heading');
                 }}
               >
-                {motive}
+                {motive(false)}
               </ConfirmPanel>
             ) : null}
             {confirm === 'promoter-revoke' ? (
@@ -495,7 +513,7 @@ export function PersonCard({
                   closeConfirm('promoter');
                 }}
               >
-                {motive}
+                {motive(true)}
               </ConfirmPanel>
             ) : null}
           </fieldset>
