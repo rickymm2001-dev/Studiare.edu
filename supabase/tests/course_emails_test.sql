@@ -231,7 +231,7 @@ begin
   perform pg_temp.settle(o, 25050, 'pi_d3_paused');
   perform pg_temp.expect(pg_temp.mails('course_purchase', o) = 0, 'M5. Un tipo en pausa no debía encolarse');
   perform pg_temp.expect(
-    not public.enqueue_course_pending_email(pg_temp.open('u2', 'P1', 'oxxo')),
+    not public.enqueue_course_pending_email(pg_temp.open('u4', 'P1', 'oxxo')),
     'M5. La ficha en pausa no debía encolarse');
 end $$;
 
