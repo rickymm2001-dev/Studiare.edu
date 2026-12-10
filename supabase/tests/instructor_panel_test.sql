@@ -13,6 +13,7 @@
 --   P8  archivos con ruta armada por el servidor
 --   P9  borrar, esconder y reordenar
 --   P10 página de citas
+--   P11 candado de archivos, bitácora del admin, accesos al borrar, cuestionario en borrador, partes y ventas
 \set ON_ERROR_STOP on
 
 create or replace function pg_temp.id(k text) returns uuid language plpgsql immutable as $$
@@ -186,7 +187,7 @@ begin
   for f in select p.oid::regprocedure::text from pg_proc p
     where p.pronamespace = 'public'::regnamespace and p.proname like 'instr\_%'
       and p.proname not in ('instr_valid_booking_url', 'instr_gate', 'instr_deny', 'instr_fail', 'instr_text',
-        'instr_slug', 'instr_user_manages_lesson') loop
+        'instr_slug', 'instr_user_manages_lesson', 'instr_subject_of', 'instr_audit') loop
     if has_function_privilege('anon', f, 'execute') or has_function_privilege('service_role', f, 'execute')
        or not has_function_privilege('authenticated', f, 'execute') then
       raise exception 'FALLA P1. Permisos de % distintos a los esperados', f;
@@ -195,7 +196,7 @@ begin
   for f in select p.oid::regprocedure::text from pg_proc p
     where p.pronamespace = 'public'::regnamespace
       and p.proname in ('instr_valid_booking_url', 'instr_gate', 'instr_deny', 'instr_fail', 'instr_text',
-        'instr_slug', 'instr_user_manages_lesson') loop
+        'instr_slug', 'instr_user_manages_lesson', 'instr_subject_of', 'instr_audit') loop
     if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute')
        or has_function_privilege('service_role', f, 'execute') then
       raise exception 'FALLA P1. La API puede ejecutar la ayuda interna %', f;
@@ -766,6 +767,182 @@ reset role;
 select pg_temp.expect(
   pg_temp.state(format($q$insert into public.instructors (user_id, booking_url) values (%L, 'http://x.mx')$q$, pg_temp.id('in2'))) = '23514',
   'P10. La tabla instructors aceptó una dirección que no es https');
+
+-- ===================================================================== P11. Correcciones de la revisión
+-- Archivos de prueba. Uno en una clase de in1 y otro en una de in2
+insert into public.lesson_assets (id, lesson_id, kind, part, storage_path) values
+  ('d1600000-0000-0000-0000-000000000001', pg_temp.id('LA'), 'pdf', 7, pg_temp.id('LA')::text || '/cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee.pdf'),
+  ('d1600000-0000-0000-0000-000000000002', pg_temp.id('LB'), 'pdf', 7, pg_temp.id('LB')::text || '/cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeef.pdf');
+-- Subir y quitar archivos pasa por el candado del panel
+select pg_temp.as_user('in1');
+select pg_temp.expect(
+  pg_temp.state(format($q$select public.instr_can_upload_file(%L)$q$, pg_temp.id('LA'))) = 'ok'
+  and pg_temp.state($q$select public.instr_check_remove_file('d1600000-0000-0000-0000-000000000001')$q$) = 'ok',
+  'P11. El instructor dueño no pasó el candado de archivos');
+reset role;
+select pg_temp.as_user('in2');
+select pg_temp.expect(
+  pg_temp.hint(format($q$select public.instr_can_upload_file(%L)$q$, pg_temp.id('LA'))) = 'not_found'
+  and pg_temp.hint($q$select public.instr_check_remove_file('d1600000-0000-0000-0000-000000000001')$q$) = 'not_found'
+  and pg_temp.hint($q$select public.instr_check_remove_file('d1600000-0000-0000-0000-0000000000ee')$q$) = 'not_found',
+  'P11. Un instructor ajeno pasó el candado de archivos');
+reset role;
+select pg_temp.as_user('st1');
+select pg_temp.expect(
+  pg_temp.state(format($q$select public.instr_can_upload_file(%L)$q$, pg_temp.id('LA'))) = '42501'
+  and pg_temp.state($q$select public.instr_check_remove_file('d1600000-0000-0000-0000-000000000001')$q$) = '42501',
+  'P11. Un alumno pasó el candado de archivos');
+reset role;
+select pg_temp.as_user('in3', 'ses-otra');
+select pg_temp.expect(
+  pg_temp.state(format($q$select public.instr_can_upload_file(%L)$q$, pg_temp.id('LA'))) = '42501'
+  and pg_temp.state($q$select public.instr_check_remove_file('d1600000-0000-0000-0000-000000000001')$q$) = '42501',
+  'P11. Otro dispositivo pasó el candado de archivos');
+reset role;
+insert into public.platform_settings (key, value) values ('feature_flags', '{"requireMfa": true}')
+  on conflict (key) do update set value = public.platform_settings.value || '{"requireMfa": true}';
+select pg_temp.as_user('adm', null, 'aal1');
+select pg_temp.expect(
+  pg_temp.state(format($q$select public.instr_can_upload_file(%L)$q$, pg_temp.id('LA'))) = '42501'
+  and pg_temp.state($q$select public.instr_check_remove_file('d1600000-0000-0000-0000-000000000001')$q$) = '42501',
+  'P11. Un admin sin segundo factor pasó el candado de archivos');
+reset role;
+update public.platform_settings set value = value || '{"requireMfa": false}' where key = 'feature_flags';
+select pg_temp.as_user('adm');
+select pg_temp.expect(
+  pg_temp.state(format($q$select public.instr_can_upload_file(%L)$q$, pg_temp.id('LA'))) = 'ok',
+  'P11. El admin con segundo factor no pasó el candado de archivos');
+reset role;
+
+-- Bitácora. El admin que escribe en una materia ajena deja renglón, el dueño no, y el CHECK conserva los tipos de D2
+select pg_temp.as_user('in1');
+select public.instr_update_lesson(pg_temp.id('LA'), 'D1 Clase A', '', null);
+reset role;
+select pg_temp.expect(
+  (select count(*) = 0 from public.admin_course_actions where action = 'instructor_panel_write'),
+  'P11. El dueño dejó renglón en la bitácora del admin');
+select pg_temp.as_user('adm');
+select public.instr_update_lesson(pg_temp.id('LA'), 'D1 Clase A', 'por el admin', null);
+reset role;
+select pg_temp.expect(
+  (select count(*) = 1 and bool_and(actor_id = pg_temp.id('adm') and target_user = pg_temp.id('in1')
+      and detail ->> 'what' = 'update_lesson' and detail::text !~* '@')
+   from public.admin_course_actions where action = 'instructor_panel_write'),
+  'P11. El admin no dejó su renglón en la bitácora');
+select pg_temp.expect(
+  (select pg_get_constraintdef(oid) like '%access_granted%' and pg_get_constraintdef(oid) like '%alert_attended%'
+     and pg_get_constraintdef(oid) like '%subject_instructor_set%' and pg_get_constraintdef(oid) like '%instructor_panel_write%'
+   from pg_constraint where conrelid = 'public.admin_course_actions'::regclass and conname = 'admin_course_actions_action_check'),
+  'P11. El CHECK de la bitácora perdió tipos o no sumó el nuevo');
+
+-- Un borrador con acceso dado no se borra, y uno sin acceso deja sus archivos pendientes de limpiar
+insert into public.lessons (id, block_id, title, status, position) values
+  ('d1300000-0000-0000-0000-0000000000f2', current_setting('d1.b')::uuid, 'D1 borrador con acceso', 'draft', 20),
+  ('d1300000-0000-0000-0000-0000000000f3', current_setting('d1.b')::uuid, 'D1 borrador con archivo', 'draft', 21);
+select public.grant_access(pg_temp.id('st1'), 'lesson', 'd1300000-0000-0000-0000-0000000000f2'::uuid,
+  now() - interval '1 day', now() + interval '10 days', 'migration');
+insert into public.lesson_assets (lesson_id, kind, part, storage_path) values
+  ('d1300000-0000-0000-0000-0000000000f3', 'pdf', 1, 'd1300000-0000-0000-0000-0000000000f3/dddddddd-0000-4ccc-8ddd-eeeeeeeeeeee.pdf');
+select pg_temp.as_user('in1');
+select pg_temp.expect(
+  pg_temp.hint($q$select public.instr_delete('lesson', 'd1300000-0000-0000-0000-0000000000f2')$q$) = 'has_access',
+  'P11. Se borró un borrador con acceso dado o falló con otro error');
+select public.instr_delete('lesson', 'd1300000-0000-0000-0000-0000000000f3');
+reset role;
+select pg_temp.expect(
+  not exists (select 1 from public.lessons where id = 'd1300000-0000-0000-0000-0000000000f3')
+  and exists (select 1 from public.lessons where id = 'd1300000-0000-0000-0000-0000000000f2')
+  and exists (select 1 from public.lesson_file_cleanup
+              where path = 'd1300000-0000-0000-0000-0000000000f3/dddddddd-0000-4ccc-8ddd-eeeeeeeeeeee.pdf'),
+  'P11. El borrado no dejó pendiente el archivo del cubo');
+select pg_temp.as_service();
+select set_config('d1.pending', public.take_lesson_file_cleanup(50)::text, true);
+select public.clear_lesson_file_cleanup(array['d1300000-0000-0000-0000-0000000000f3/dddddddd-0000-4ccc-8ddd-eeeeeeeeeeee.pdf']);
+reset role;
+select pg_temp.expect(
+  current_setting('d1.pending') like '%dddddddd-0000-4ccc-8ddd-eeeeeeeeeeee.pdf%'
+  and not exists (select 1 from public.lesson_file_cleanup),
+  'P11. El servidor no pudo tomar y vaciar los pendientes');
+select pg_temp.as_user('in1');
+select pg_temp.expect(pg_temp.state($q$select * from public.lesson_file_cleanup$q$) = '42501'
+  and pg_temp.state($q$select public.take_lesson_file_cleanup(5)$q$) = '42501',
+  'P11. La API pudo leer los pendientes de limpieza');
+reset role;
+
+-- Una clase con solo un cuestionario en borrador no se publica. Con el cuestionario publicado, sí
+select pg_temp.as_user('in1');
+select set_config('d1.l11', public.instr_create_lesson(current_setting('d1.b')::uuid, 'D1 Clase de cuestionario', '', null)::text, true);
+select set_config('d1.q11', public.instr_create_quiz('lesson', current_setting('d1.l11')::uuid, 'D1 Quiz borrador', null)::text, true);
+select public.instr_save_question(current_setting('d1.q11')::uuid, null, 'true_false', 'Pregunta', '[]', '["true"]', '', '[]');
+select pg_temp.expect(
+  pg_temp.hint(format($q$select public.instr_set_status('lesson', %L, 'published')$q$, current_setting('d1.l11'))) = 'needs_content',
+  'P11. Se publicó una clase con solo un cuestionario en borrador');
+select public.instr_set_quiz_status(current_setting('d1.q11')::uuid, 'published');
+select pg_temp.expect(
+  public.instr_set_status('lesson', current_setting('d1.l11')::uuid, 'published') = 'published',
+  'P11. No se publicó una clase con un cuestionario publicado y con preguntas');
+reset role;
+
+-- Partes. Se ocupa el primer número libre y el tope cuenta lo que existe
+insert into public.lessons (id, block_id, title, status, position) values
+  ('d1300000-0000-0000-0000-0000000000f4', current_setting('d1.b')::uuid, 'D1 partes', 'draft', 22);
+select pg_temp.as_service();
+select set_config('d1.p1', public.register_lesson_file(pg_temp.id('in1'), 'd1300000-0000-0000-0000-0000000000f4'::uuid,
+  'd1300000-0000-0000-0000-0000000000f4/11111111-0000-4ccc-8ddd-eeeeeeeeeeee.pdf', 'pdf', 'a')::text, true);
+select set_config('d1.p2', public.register_lesson_file(pg_temp.id('in1'), 'd1300000-0000-0000-0000-0000000000f4'::uuid,
+  'd1300000-0000-0000-0000-0000000000f4/22222222-0000-4ccc-8ddd-eeeeeeeeeeee.pdf', 'pdf', 'b')::text, true);
+select public.remove_lesson_file(pg_temp.id('in1'), current_setting('d1.p1')::uuid);
+select set_config('d1.p3', public.register_lesson_file(pg_temp.id('in1'), 'd1300000-0000-0000-0000-0000000000f4'::uuid,
+  'd1300000-0000-0000-0000-0000000000f4/33333333-0000-4ccc-8ddd-eeeeeeeeeeee.pdf', 'pdf', 'c')::text, true);
+reset role;
+select pg_temp.expect(
+  (select part = 1 from public.lesson_assets where id = current_setting('d1.p3')::uuid)
+  and (select part = 2 from public.lesson_assets where id = current_setting('d1.p2')::uuid),
+  'P11. La parte nueva no tomó el primer número libre');
+select pg_temp.as_service();
+do $$
+declare
+  i integer;
+  h text;
+begin
+  for i in 1..18 loop
+    perform public.register_lesson_file(pg_temp.id('in1'), 'd1300000-0000-0000-0000-0000000000f4'::uuid,
+      'd1300000-0000-0000-0000-0000000000f4/' || gen_random_uuid()::text || '.pdf', 'pdf', 'x');
+  end loop;
+  h := pg_temp.hint(format($q$select public.register_lesson_file(%L, 'd1300000-0000-0000-0000-0000000000f4', %L, 'pdf', 'x')$q$,
+    pg_temp.id('in1'), 'd1300000-0000-0000-0000-0000000000f4/' || gen_random_uuid()::text || '.pdf'));
+  if h <> 'too_many_files' then raise exception 'FALLA P11. El archivo 21 debía rechazarse y dio %', h; end if;
+end $$;
+reset role;
+select pg_temp.expect(
+  (select count(*) = 20 from public.lesson_assets where lesson_id = 'd1300000-0000-0000-0000-0000000000f4'),
+  'P11. El tope de archivos por clase no se respetó');
+
+-- Dominios xn-- fuera
+select pg_temp.as_user('in1');
+select pg_temp.expect(
+  pg_temp.hint($q$select public.instr_set_booking_url('https://xn--cita-9ra.mx/yo')$q$) = 'invalid_url'
+  and pg_temp.hint($q$select public.instr_set_booking_url('https://citas.xn--ejemplo-9ra.mx')$q$) = 'invalid_url',
+  'P11. Se aceptó un dominio xn--');
+reset role;
+
+-- Ventas después de reasignar una materia. Resultado esperado documentado en docs/PANEL-INSTRUCTOR.md. Las ventas
+-- siguen al dueño actual. Las órdenes pagadas antes salen en las del dueño nuevo y dejan las del anterior
+select pg_temp.as_user('in2');
+select set_config('d1.sales_before', (select count(*)::text from public.instr_sales(null, null, 200, 0)), true);
+reset role;
+select pg_temp.expect(current_setting('d1.sales_before')::int >= 1, 'P11. in2 no tenía ventas antes de reasignar');
+update public.subjects set instructor_id = pg_temp.id('in3') where id = pg_temp.id('SB');
+select pg_temp.as_user('in2');
+select pg_temp.expect((select count(*) = 0 from public.instr_sales(null, null, 200, 0)),
+  'P11. El dueño anterior siguió viendo ventas de una materia reasignada');
+reset role;
+select pg_temp.as_user('in3', 'ses-real');
+select pg_temp.expect((select count(*) = current_setting('d1.sales_before')::int from public.instr_sales(null, null, 200, 0)),
+  'P11. El dueño nuevo no vio las ventas de la materia reasignada');
+reset role;
+update public.subjects set instructor_id = pg_temp.id('in2') where id = pg_temp.id('SB');
+
 
 rollback;
 

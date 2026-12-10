@@ -13,6 +13,8 @@ import type { RpcResult, VideoDeps } from './video.ts';
 
 export const PDF_MAX_BYTES = 25 * 1024 * 1024;
 export const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+/** Lo que se tolera de más sobre el tope del archivo, por lo que pesa el resto del formulario */
+export const BODY_MARGIN_BYTES = 1024 * 1024;
 
 export interface LessonFileUploadDeps extends VideoDeps {
   /** Sube el objeto al bucket privado con la llave de servicio. true si quedó guardado */
@@ -59,6 +61,7 @@ function failureOf(
   result: Extract<RpcResult, { ok: false }>,
   what: string,
 ): Response {
+  if (result.code === '28000') return reply(deps, request, { error: 'unauthorized' }, 401);
   if (result.code === '42501') return reply(deps, request, { error: 'forbidden' }, 403);
   if (result.code === '22023') return reply(deps, request, { error: 'rejected' }, 422);
   deps.log(`${what}: la base respondió ${String(result.status)} ${result.code}`);
@@ -82,15 +85,21 @@ export async function handleLessonFileUpload(
 
   const contentType = request.headers.get('content-type') ?? '';
   if (contentType.startsWith('application/json')) {
-    return handleRemove(request, deps, user.id);
+    return handleJson(request, deps, user.id, authorization);
   }
   if (!contentType.startsWith('multipart/form-data')) {
     return reply(deps, request, { error: 'invalid' }, 400);
   }
 
+  // Primero el tamaño, antes de leer el cuerpo. Con la cabecera y, si falta, contando lo que llega
+  const limit = PDF_MAX_BYTES + BODY_MARGIN_BYTES;
+  const declared = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > limit) return reply(deps, request, { error: 'too_large' }, 413);
+  const body = await readLimited(request, limit);
+  if (body === 'too_large') return reply(deps, request, { error: 'too_large' }, 413);
   let form: FormData;
   try {
-    form = await request.formData();
+    form = await new Response(body as unknown as BodyInit, { headers: { 'content-type': contentType } }).formData();
   } catch {
     return reply(deps, request, { error: 'invalid' }, 400);
   }
@@ -104,7 +113,7 @@ export async function handleLessonFileUpload(
   const lesson = lessonId.toLowerCase();
 
   // Primero quién puede. Nadie sin permiso gasta almacenamiento
-  const allowed = await deps.rpc(authorization, 'can_manage_lesson', { p_lesson: lesson });
+  const allowed = await deps.rpc(authorization, 'instr_can_upload_file', { p_lesson: lesson });
   if (!allowed.ok) return failureOf(deps, request, allowed, 'lesson-file-upload');
   if (allowed.data !== true) return reply(deps, request, { error: 'forbidden' }, 403);
 
@@ -139,10 +148,36 @@ export async function handleLessonFileUpload(
   return reply(deps, request, { assetId: asString(saved.data), kind: sniffed.kind }, 200);
 }
 
-async function handleRemove(
+/** Lee el cuerpo y se rinde si pasa del tope, sin guardar de más */
+async function readLimited(request: Request, max: number): Promise<Uint8Array | 'too_large'> {
+  if (request.body === null) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel();
+      return 'too_large';
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return all;
+}
+
+async function handleJson(
   request: Request,
   deps: LessonFileUploadDeps,
   userId: string,
+  authorization: string,
 ): Promise<Response> {
   let body: Record<string, unknown> = {};
   try {
@@ -150,10 +185,14 @@ async function handleRemove(
   } catch {
     // Cuerpo vacío o roto, queda inválido abajo
   }
+  if (body.action === 'sweep') return handleSweep(request, deps, authorization);
   const assetId = asString(body.assetId);
   if (body.action !== 'delete' || assetId === null || !UUID.test(assetId)) {
     return reply(deps, request, { error: 'invalid' }, 400);
   }
+  // El candado de siempre con el token de quien llama, antes de usar la llave de servicio
+  const allowed = await deps.rpc(authorization, 'instr_check_remove_file', { p_asset: assetId.toLowerCase() });
+  if (!allowed.ok) return failureOf(deps, request, allowed, 'lesson-file-upload');
   const removed = await deps.serviceRpc('remove_lesson_file', {
     p_user: userId,
     p_asset: assetId.toLowerCase(),
@@ -164,4 +203,28 @@ async function handleRemove(
     if (!(await deps.removeFile(path))) deps.log('lesson-file-upload: quedó un objeto huérfano');
   }
   return reply(deps, request, { ok: true }, 200);
+}
+
+/** Vacía del cubo los archivos de lo que se borró. Pide el mismo candado del panel, y quita lo que quedó pendiente */
+async function handleSweep(
+  request: Request,
+  deps: LessonFileUploadDeps,
+  authorization: string,
+): Promise<Response> {
+  const gate = await deps.rpc(authorization, 'instr_my_profile', {});
+  if (!gate.ok) return failureOf(deps, request, gate, 'lesson-file-upload');
+  const pending = await deps.serviceRpc('take_lesson_file_cleanup', { p_limit: 50 });
+  if (!pending.ok) return failureOf(deps, request, pending, 'lesson-file-upload');
+  const paths = Array.isArray(pending.data) ? pending.data : [];
+  const done: string[] = [];
+  for (const path of paths) {
+    if (typeof path !== 'string' || !STORAGE_PATH.test(path) || path.includes('..')) continue;
+    if (await deps.removeFile(path)) done.push(path);
+    else deps.log('lesson-file-upload: un objeto sigue pendiente de limpiar');
+  }
+  if (done.length > 0) {
+    const cleared = await deps.serviceRpc('clear_lesson_file_cleanup', { p_paths: done });
+    if (!cleared.ok) return failureOf(deps, request, cleared, 'lesson-file-upload');
+  }
+  return reply(deps, request, { ok: true, removed: done.length }, 200);
 }

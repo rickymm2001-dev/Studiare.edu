@@ -33,6 +33,7 @@ create or replace function public.instr_valid_booking_url(p_url text) returns bo
 language sql immutable set search_path = public, pg_temp as $$
   select p_url is not null
     and char_length(p_url) <= 300
+    and split_part(substr(p_url, 9), '/', 1) !~* 'xn--'
     and p_url ~* '^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?(/[^[:space:]<>"''\\]*)?$'
 $$;
 
@@ -47,6 +48,14 @@ create table if not exists public.instructors (
 );
 alter table public.instructors enable row level security;
 revoke all on public.instructors from public, anon, authenticated, service_role;
+
+-- Rutas del cubo lesson-files que quedaron sin dueño al borrar un borrador. Solo las toca el servidor
+create table if not exists public.lesson_file_cleanup (
+  path text primary key check (char_length(path) <= 300),
+  queued_at timestamptz not null default now()
+);
+alter table public.lesson_file_cleanup enable row level security;
+revoke all on public.lesson_file_cleanup from public, anon, authenticated, service_role;
 
 -- ===================================================================== Ayudas internas
 -- Sesión, rol instructor o admin y dispositivo activo. Nadie la ejecuta por la API
@@ -116,6 +125,68 @@ begin
         join public.blocks b on b.id = l.block_id
         join public.subjects s on s.id = b.subject_id
       where l.id = p_lesson and s.instructor_id = p_user));
+end;
+$$;
+
+
+-- ===================================================================== Bitácora del admin
+-- Cuando quien escribe es admin y no el dueño de la materia, queda un renglón en la bitácora de D2. Se suma el tipo
+-- nuevo a los que ya existan en el CHECK (los de D2 y los de otros bloques), sin reemplazar la lista. Idempotente
+do $$
+declare
+  v_current text[];
+  v_all text[];
+begin
+  select coalesce(array_agg(m[1]), '{}') into v_current
+    from pg_constraint c,
+         regexp_matches(pg_get_constraintdef(c.oid), '''([^'']+)''::text', 'g') as m
+   where c.conrelid = 'public.admin_course_actions'::regclass
+     and c.conname = 'admin_course_actions_action_check';
+  select array_agg(distinct x order by x) into v_all
+    from unnest(v_current || array[
+      'access_granted', 'access_revoked', 'product_created', 'product_updated', 'price_added',
+      'instructor_role_set', 'subject_instructor_set', 'alert_attended',
+      'instructor_panel_write'
+    ]) as x;
+  alter table public.admin_course_actions drop constraint if exists admin_course_actions_action_check;
+  execute format(
+    'alter table public.admin_course_actions add constraint admin_course_actions_action_check check (action in (%s))',
+    (select string_agg(quote_literal(x), ', ') from unnest(v_all) as x)
+  );
+end $$;
+
+-- Materia a la que pertenece lo que se toca
+create or replace function public.instr_subject_of(p_kind text, p_id uuid) returns uuid
+language sql stable security definer set search_path = public, pg_temp as $$
+  select case p_kind
+    when 'subject' then (select s.id from public.subjects s where s.id = p_id)
+    when 'block' then (select b.subject_id from public.blocks b where b.id = p_id)
+    when 'lesson' then (select b.subject_id from public.lessons l join public.blocks b on b.id = l.block_id where l.id = p_id)
+    when 'quiz' then (select coalesce(z.subject_id,
+        (select b.subject_id from public.blocks b where b.id = z.block_id),
+        (select b.subject_id from public.lessons l join public.blocks b on b.id = l.block_id where l.id = z.lesson_id))
+      from public.quizzes z where z.id = p_id)
+  end
+$$;
+
+-- Deja el renglón si p_actor es admin o dueño y la materia no es suya. Sin correos ni nombres en el detalle
+create or replace function public.instr_audit(p_actor uuid, p_what text, p_kind text, p_id uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_subject uuid;
+  v_owner uuid;
+begin
+  if p_actor is null
+     or coalesce((select ur.role::text from public.user_roles ur where ur.user_id = p_actor), 'student') not in ('admin', 'owner') then
+    return;
+  end if;
+  v_subject := public.instr_subject_of(p_kind, p_id);
+  select s.instructor_id into v_owner from public.subjects s where s.id = v_subject;
+  if v_owner is distinct from p_actor then
+    insert into public.admin_course_actions (actor_id, action, target_user, target_id, detail)
+      values (p_actor, 'instructor_panel_write', v_owner, coalesce(v_subject::text, p_id::text),
+        jsonb_build_object('what', p_what, 'kind', p_kind, 'target', p_id));
+  end if;
 end;
 $$;
 
@@ -203,6 +274,7 @@ begin
   if p_subject is null or not public.can_manage_subject(p_subject) then
     perform public.instr_deny();
   end if;
+  perform public.instr_audit(auth.uid(), 'update_subject', 'subject', p_subject);
   update public.subjects set
     title = public.instr_text(p_title, 1, 120, 'invalid_title'),
     description = public.instr_text(p_description, 0, 4000, 'invalid_text')
@@ -224,6 +296,7 @@ begin
   if p_subject is null or not public.can_manage_subject(p_subject) then
     perform public.instr_deny();
   end if;
+  perform public.instr_audit(auth.uid(), 'create_block', 'subject', p_subject);
   perform 1 from public.subjects s where s.id = p_subject for update;
   if not found then
     perform public.instr_deny();
@@ -248,6 +321,7 @@ begin
   if p_block is null or not public.can_manage_block(p_block) then
     perform public.instr_deny();
   end if;
+  perform public.instr_audit(auth.uid(), 'update_block', 'block', p_block);
   update public.blocks set
     title = public.instr_text(p_title, 1, 120, 'invalid_title'),
     description = public.instr_text(p_description, 0, 4000, 'invalid_text')
@@ -270,6 +344,7 @@ begin
   if p_block is null or not public.can_manage_block(p_block) then
     perform public.instr_deny();
   end if;
+  perform public.instr_audit(auth.uid(), 'create_lesson', 'block', p_block);
   perform 1 from public.blocks b where b.id = p_block for update;
   if not found then
     perform public.instr_deny();
@@ -301,6 +376,7 @@ begin
   if p_duration_seconds is not null and p_duration_seconds not between 0 and 86400 then
     perform public.instr_fail('La duración no es válida', 'invalid_duration');
   end if;
+  perform public.instr_audit(auth.uid(), 'update_lesson', 'lesson', p_lesson);
   update public.lessons set
     title = public.instr_text(p_title, 1, 160, 'invalid_title'),
     description = public.instr_text(p_description, 0, 4000, 'invalid_text'),
@@ -369,6 +445,7 @@ begin
   if v_old is null then
     perform public.instr_deny();
   end if;
+  perform public.instr_audit(auth.uid(), 'set_status', p_kind, p_id);
   if v_old = p_status then
     return p_status;
   end if;
@@ -380,7 +457,7 @@ begin
     -- Publicar pide lo mínimo
     if p_kind = 'lesson' then
       v_ok := exists (select 1 from public.lesson_assets a where a.lesson_id = p_id)
-        or exists (select 1 from public.quizzes z where z.lesson_id = p_id and z.question_count > 0);
+        or exists (select 1 from public.quizzes z where z.lesson_id = p_id and z.status = 'published' and z.question_count > 0);
       if not v_ok then
         perform public.instr_fail('Sube un video o un archivo, o arma un cuestionario, antes de publicar la clase', 'needs_content');
       end if;
@@ -431,6 +508,7 @@ begin
   if v_status <> 'draft' then
     perform public.instr_fail('Lo publicado no se borra. Para sacarlo de la vitrina se esconde', 'not_draft');
   end if;
+  perform public.instr_audit(auth.uid(), 'delete', p_kind, p_id);
   if (p_kind = 'subject' and (
         exists (select 1 from public.blocks b where b.subject_id = p_id and b.status <> 'draft')
         or exists (select 1 from public.lessons l join public.blocks b on b.id = l.block_id
@@ -462,6 +540,25 @@ begin
      ) then
     perform public.instr_fail('Un cuestionario de aquí ya tiene intentos y no se borra', 'has_attempts');
   end if;
+  if exists (
+       select 1 from public.access_grants g
+       where (p_kind = 'subject' and (g.subject_id = p_id
+                or g.block_id in (select b.id from public.blocks b where b.subject_id = p_id)
+                or g.lesson_id in (select l.id from public.lessons l join public.blocks b on b.id = l.block_id where b.subject_id = p_id)))
+          or (p_kind = 'block' and (g.block_id = p_id
+                or g.lesson_id in (select l.id from public.lessons l where l.block_id = p_id)))
+          or (p_kind = 'lesson' and g.lesson_id = p_id)
+     ) then
+    perform public.instr_fail('Alguien tiene acceso dado a esto. Pídele al admin que lo revise', 'has_access');
+  end if;
+  -- Los archivos de lo borrado quedan pendientes de limpiar en el cubo. Los vacía lesson-file-upload (sweep)
+  insert into public.lesson_file_cleanup (path)
+    select a.storage_path from public.lesson_assets a
+    where a.storage_path is not null and a.kind in ('pdf', 'image') and a.lesson_id in (
+      select l.id from public.lessons l join public.blocks b on b.id = l.block_id
+      where (p_kind = 'subject' and b.subject_id = p_id) or (p_kind = 'block' and b.id = p_id)
+         or (p_kind = 'lesson' and l.id = p_id))
+    on conflict do nothing;
   if p_kind = 'subject' then
     delete from public.subjects where id = p_id;
   elsif p_kind = 'block' then
@@ -492,6 +589,7 @@ begin
     perform 1 from public.blocks b where b.id = p_parent for update;
     select coalesce(array_agg(l.id order by l.id), '{}') into v_current from public.lessons l where l.block_id = p_parent;
   end if;
+  perform public.instr_audit(auth.uid(), 'reorder', case when p_kind = 'block' then 'subject' else 'block' end, p_parent);
   if (select coalesce(array_agg(x order by x), '{}') from unnest(p_ids) x) is distinct from v_current then
     perform public.instr_fail('El orden debe traer todos, una vez cada uno', 'bad_order');
   end if;
@@ -574,6 +672,7 @@ begin
   if p_time_limit_seconds is not null and p_time_limit_seconds not between 60 and 14400 then
     perform public.instr_fail('El tiempo límite no es válido', 'invalid_time');
   end if;
+  perform public.instr_audit(auth.uid(), 'create_quiz', p_scope, p_scope_id);
   insert into public.quizzes (lesson_id, block_id, subject_id, title, status, time_limit_seconds, position)
     values (
       case when p_scope = 'lesson' then p_scope_id end,
@@ -598,6 +697,7 @@ begin
   if p_time_limit_seconds is not null and p_time_limit_seconds not between 60 and 14400 then
     perform public.instr_fail('El tiempo límite no es válido', 'invalid_time');
   end if;
+  perform public.instr_audit(auth.uid(), 'update_quiz', 'quiz', p_quiz);
   update public.quizzes set
     title = public.instr_text(p_title, 1, 160, 'invalid_title'),
     time_limit_seconds = p_time_limit_seconds
@@ -628,6 +728,7 @@ begin
   if v_old = p_status then
     return p_status;
   end if;
+  perform public.instr_audit(auth.uid(), 'set_quiz_status', 'quiz', p_quiz);
   if p_status = 'hidden' and v_old = 'draft' then
     perform public.instr_fail('Un borrador no se esconde, se publica o se borra', 'cannot_hide_draft');
   end if;
@@ -659,6 +760,7 @@ begin
      or exists (select 1 from public.quiz_attempt_starts t where t.quiz_id = p_quiz) then
     perform public.instr_fail('Este cuestionario ya tiene intentos y no se borra', 'has_attempts');
   end if;
+  perform public.instr_audit(auth.uid(), 'delete_quiz', 'quiz', p_quiz);
   delete from public.quizzes where id = p_quiz;
 end;
 $$;
@@ -685,6 +787,7 @@ begin
   if p_kind is null or p_kind not in ('single', 'multiple', 'true_false', 'fill_blank') then
     perform public.instr_fail('El tipo de pregunta no es válido', 'invalid_question');
   end if;
+  perform public.instr_audit(auth.uid(), 'save_question', 'quiz', p_quiz);
   begin
     if p_id is null then
       insert into public.quiz_questions (quiz_id, position, kind, prompt, options, correct, explanation, bias_tags)
@@ -735,6 +838,7 @@ begin
   if v_status <> 'draft' and v_count <= 1 then
     perform public.instr_fail('Un cuestionario publicado conserva al menos una pregunta', 'last_question');
   end if;
+  perform public.instr_audit(auth.uid(), 'delete_question', 'quiz', v_quiz);
   delete from public.quiz_questions where id = p_question and quiz_id = v_quiz;
 end;
 $$;
@@ -751,6 +855,7 @@ begin
      is distinct from (select coalesce(array_agg(k.id order by k.id), '{}') from public.quiz_questions k where k.quiz_id = p_quiz) then
     perform public.instr_fail('El orden debe traer todas las preguntas, una vez cada una', 'bad_order');
   end if;
+  perform public.instr_audit(auth.uid(), 'reorder_questions', 'quiz', p_quiz);
   update public.quiz_questions k set position = o.n - 1
     from unnest(p_ids) with ordinality as o(id, n) where k.id = o.id and k.quiz_id = p_quiz;
 end;
@@ -780,10 +885,12 @@ begin
     raise exception 'La ruta del archivo no es válida' using errcode = '22023', hint = 'invalid_file';
   end if;
   perform 1 from public.lessons l where l.id = p_lesson for update;
-  select coalesce(max(a.part), 0) + 1 into v_part from public.lesson_assets a where a.lesson_id = p_lesson and a.kind = p_kind;
-  if v_part > 20 then
+  select min(n) into v_part from generate_series(1, 20) n
+    where not exists (select 1 from public.lesson_assets a where a.lesson_id = p_lesson and a.kind = p_kind and a.part = n);
+  if v_part is null then
     raise exception 'Ya hay demasiados archivos de ese tipo en la clase' using errcode = '22023', hint = 'too_many_files';
   end if;
+  perform public.instr_audit(p_user, 'upload_file', 'lesson', p_lesson);
   insert into public.lesson_assets (lesson_id, kind, part, title, storage_path)
     values (p_lesson, p_kind, v_part, left(btrim(coalesce(p_title, '')), 200), p_path)
     returning id into v_id;
@@ -812,12 +919,65 @@ begin
   select l.status into v_status from public.lessons l where l.id = v_lesson for update;
   if v_status <> 'draft'
      and (select count(*) from public.lesson_assets a where a.lesson_id = v_lesson) <= 1
-     and not exists (select 1 from public.quizzes z where z.lesson_id = v_lesson and z.question_count > 0) then
+     and not exists (select 1 from public.quizzes z where z.lesson_id = v_lesson and z.status = 'published' and z.question_count > 0) then
     raise exception 'Una clase publicada conserva al menos un archivo, un video o un cuestionario'
       using errcode = '22023', hint = 'last_asset';
   end if;
+  perform public.instr_audit(p_user, 'remove_file', 'lesson', v_lesson);
   delete from public.lesson_assets where id = p_asset;
   return v_path;
+end;
+$$;
+
+
+-- ===================================================================== Candado de archivos (las llama la Edge Function con el token del usuario)
+-- Sesión, rol instructor o admin con segundo factor, dispositivo activo y administrar esa clase. Antes de tocar nada
+-- con la llave de servicio
+create or replace function public.instr_can_upload_file(p_lesson uuid) returns boolean
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  perform public.instr_gate();
+  if p_lesson is null or not public.can_manage_lesson(p_lesson) then
+    perform public.instr_deny();
+  end if;
+  return true;
+end;
+$$;
+
+-- Que el archivo sea de una clase que quien llama administra, y sea un PDF o una imagen. Devuelve la clase
+create or replace function public.instr_check_remove_file(p_asset uuid) returns uuid
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_lesson uuid;
+  v_kind text;
+begin
+  perform public.instr_gate();
+  select a.lesson_id, a.kind into v_lesson, v_kind from public.lesson_assets a where a.id = p_asset;
+  if v_lesson is null or not public.can_manage_lesson(v_lesson) then
+    perform public.instr_deny();
+  end if;
+  if v_kind not in ('pdf', 'image') then
+    perform public.instr_fail('Solo se quitan archivos desde aquí', 'invalid_file');
+  end if;
+  return v_lesson;
+end;
+$$;
+
+-- Limpieza del cubo, solo con la llave de servicio
+create or replace function public.take_lesson_file_cleanup(p_limit integer default 50) returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(c.path), '[]'::jsonb)
+  from (select path from public.lesson_file_cleanup order by queued_at, path limit greatest(1, least(coalesce(p_limit, 50), 200))) c
+$$;
+
+create or replace function public.clear_lesson_file_cleanup(p_paths text[]) returns integer
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_n integer;
+begin
+  delete from public.lesson_file_cleanup where path = any(coalesce(p_paths, '{}'));
+  get diagnostics v_n = row_count;
+  return v_n;
 end;
 $$;
 
@@ -888,8 +1048,8 @@ begin
     left join public.blocks b on b.id = coalesce(p.block_id, l.block_id)
     join public.subjects s on s.id = coalesce(p.subject_id, b.subject_id)
     where o.status = 'paid' and s.instructor_id = auth.uid()
-      and (p_from is null or o.paid_at >= (p_from::timestamp at time zone 'America/Merida'))
-      and (p_to is null or o.paid_at < ((p_to + 1)::timestamp at time zone 'America/Merida'))
+      and (p_from is null or o.paid_at >= (p_from::timestamp at time zone 'America/Mexico_City'))
+      and (p_to is null or o.paid_at < ((p_to + 1)::timestamp at time zone 'America/Mexico_City'))
     order by o.paid_at desc, o.id
     limit greatest(1, least(coalesce(p_limit, 100), 200)) offset greatest(0, coalesce(p_offset, 0));
 end;
@@ -902,14 +1062,14 @@ language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
   perform public.instr_gate();
   return query
-    select date_trunc('month', o.paid_at at time zone 'America/Merida')::date, count(*), sum(o.charged_mxn)
+    select date_trunc('month', o.paid_at at time zone 'America/Mexico_City')::date, count(*), sum(o.charged_mxn)
     from public.orders o
     join public.products p on p.id = o.product_id
     left join public.lessons l on l.id = p.lesson_id
     left join public.blocks b on b.id = coalesce(p.block_id, l.block_id)
     join public.subjects s on s.id = coalesce(p.subject_id, b.subject_id)
     where o.status = 'paid' and s.instructor_id = auth.uid()
-      and o.paid_at >= date_trunc('month', now() at time zone 'America/Merida') at time zone 'America/Merida'
+      and o.paid_at >= date_trunc('month', now() at time zone 'America/Mexico_City') at time zone 'America/Mexico_City'
         - make_interval(months => greatest(1, least(coalesce(p_months, 12), 36)) - 1)
     group by 1
     order by 1 desc;
@@ -952,6 +1112,8 @@ revoke all on function public.instr_fail(text, text) from public, anon, authenti
 revoke all on function public.instr_text(text, integer, integer, text) from public, anon, authenticated, service_role;
 revoke all on function public.instr_slug(text) from public, anon, authenticated, service_role;
 revoke all on function public.instr_user_manages_lesson(uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.instr_subject_of(text, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.instr_audit(uuid, text, text, uuid) from public, anon, authenticated, service_role;
 
 -- Del instructor y del admin, con instr_gate por dentro
 do $$
@@ -969,7 +1131,7 @@ begin
     'instr_save_question(uuid, uuid, text, text, jsonb, jsonb, text, jsonb)', 'instr_delete_question(uuid)',
     'instr_reorder_questions(uuid, uuid[])', 'instr_students(uuid, integer, integer)',
     'instr_sales(date, date, integer, integer)', 'instr_sales_by_month(integer)', 'instr_my_profile()',
-    'instr_set_booking_url(text)'
+    'instr_set_booking_url(text)', 'instr_can_upload_file(uuid)', 'instr_check_remove_file(uuid)'
   ] loop
     execute format('revoke all on function public.%s from public, anon, authenticated, service_role', f);
     execute format('grant execute on function public.%s to authenticated', f);
@@ -982,6 +1144,10 @@ revoke all on function public.register_lesson_file(uuid, uuid, text, text, text)
 grant execute on function public.register_lesson_file(uuid, uuid, text, text, text) to service_role;
 revoke all on function public.remove_lesson_file(uuid, uuid) from public, anon, authenticated, service_role;
 grant execute on function public.remove_lesson_file(uuid, uuid) to service_role;
+revoke all on function public.take_lesson_file_cleanup(integer) from public, anon, authenticated, service_role;
+grant execute on function public.take_lesson_file_cleanup(integer) to service_role;
+revoke all on function public.clear_lesson_file_cleanup(text[]) from public, anon, authenticated, service_role;
+grant execute on function public.clear_lesson_file_cleanup(text[]) to service_role;
 
 -- Comprobación
 select

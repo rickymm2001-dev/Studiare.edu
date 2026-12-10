@@ -40,6 +40,7 @@ export function fakeApi(overrides: Partial<Record<keyof InstructorApi, unknown>>
     getBookingUrl: vi.fn(() => Promise.resolve(ok(''))),
     setBookingUrl: vi.fn((url: string) => Promise.resolve(ok(url))),
     uploadLessonFile: vi.fn(() => Promise.resolve({ ok: true })),
+    sweepLessonFiles: vi.fn(() => Promise.resolve({ ok: true })),
     removeLessonFile: vi.fn(() => Promise.resolve({ ok: true })),
     uploadLessonVideo: vi.fn(() => Promise.resolve({ ok: true })),
   };

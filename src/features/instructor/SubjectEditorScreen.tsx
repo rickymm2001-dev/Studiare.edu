@@ -64,6 +64,8 @@ function SubjectBody({
     const result = await api.deleteItem(kind, id);
     if (!result.ok) return failureText({ reason: result.reason, hint: result.hint } satisfies Failure);
     setNote({ kind: 'ok', text: text.deleted });
+    // Los archivos de lo borrado salen del cubo. Si falla, quedan pendientes y salen en el próximo
+    void api.sweepLessonFiles();
     reload();
     return null;
   };

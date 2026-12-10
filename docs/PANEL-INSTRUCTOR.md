@@ -35,7 +35,13 @@ Panel para que cada instructor arme y mantenga sus materias sin pasar por el adm
 - Solo se borran borradores. No se borra lo que tenga debajo contenido publicado, un producto a la venta o intentos de alumnos.
 - El admin no crea materias, se las crea al instructor. La materia nace como borrador.
 - Mis alumnos no incluye el acceso de todos los cursos, porque no es de una materia en particular.
-- Mis ventas cuenta solo órdenes pagadas y agrupa los meses en la zona America/Merida.
+- Mis ventas cuenta solo órdenes pagadas y agrupa los meses en la zona America/Mexico_City.
+- Las ventas siguen al dueño actual de la materia. Si el admin reasigna una materia, las órdenes pagadas antes salen en las ventas del dueño nuevo y dejan de salir en las del anterior. Esto no cambia tablas de otros bloques, y queda como pregunta para el dueño del proyecto.
+- Subir y quitar archivos pasa por el mismo candado del resto del panel (sesión, segundo factor y dispositivo activo) con el token de quien llama, antes de usar la llave de servicio. La subida rechaza con 413 lo que pasa del tope, por la cabecera o contando al leer.
+- Un cuestionario cuenta como contenido de una clase solo si está publicado y tiene preguntas.
+- Borrar un borrador con accesos dados a esa clase, bloque o materia se rechaza con el aviso has_access. Los archivos de lo borrado se anotan en lesson_file_cleanup y la función lesson-file-upload los quita del cubo (acción sweep) cuando la pantalla termina un borrado. Si falla, siguen anotados y salen en el próximo sweep, que corre con cualquier borrado de un instructor.
+- Cuando un admin escribe en una materia que no es suya queda un renglón instructor_panel_write en la bitácora del panel de cursos. El tipo se suma a la lista de tipos ya existente sin reemplazarla.
+- La dirección de la página de citas rechaza dominios con xn--.
 - No se ofrece reordenar materias.
 - Una clase publicada conserva al menos un archivo, a menos que tenga un cuestionario con preguntas.
 

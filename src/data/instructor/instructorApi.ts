@@ -584,6 +584,17 @@ export async function removeLessonFile(cloud: InstructorCloud, assetId: string):
   }
 }
 
+/** Pide al servidor vaciar del cubo los archivos de lo que se borró. No importa si falla, queda pendiente */
+export async function sweepLessonFiles(cloud: InstructorCloud): Promise<FileResult> {
+  try {
+    const reply = await cloud.functions.invoke<unknown>('lesson-file-upload', { body: { action: 'sweep' } });
+    if (reply.error) return { ok: false, reason: await fileErrorOf(reply.error) };
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
 export type VideoFailure = 'forbidden' | 'not_configured' | 'unauthorized' | 'provider' | 'failed' | 'aborted';
 export type VideoResult = { ok: true } | { ok: false; reason: VideoFailure };
 
