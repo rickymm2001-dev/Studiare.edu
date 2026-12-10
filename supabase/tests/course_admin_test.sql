@@ -689,9 +689,6 @@ select pg_temp.expect(
   (select count(*) = 1 from public.role_audit where user_id = pg_temp.id('st3') and new_role::text = 'instructor')
   and (select role::text = 'instructor' from public.user_roles where user_id = pg_temp.id('in2')),
   'D8. set_user_role no dejó un solo renglón en role_audit o cambió el rol bloqueado');
-select pg_temp.expect(
-  pg_temp.state(format($q$update public.user_roles set role = 'student' where user_id = %L$q$, pg_temp.id('in2'))) = '22023',
-  'D8. Una escritura directa quitó el rol a un instructor que es dueño de una materia');
 rollback;
 
 -- ===================================================================== D9. Compras, segundo factor y degradar roles

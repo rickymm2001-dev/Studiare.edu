@@ -194,12 +194,12 @@ drop trigger if exists admin_alerts_course_log on public.admin_alerts;
 create trigger admin_alerts_course_log after update on public.admin_alerts
   for each row execute function public.admin_alerts_course_log();
 
--- Quien sigue siendo dueño de una materia no deja de ser instructor, ni por set_user_role ni por escritura
--- directa. Primero se reasigna la materia
+-- Quien sigue siendo dueño de una materia no deja de ser instructor por una sesión, sea por set_user_role o por
+-- la vía que sea. Primero se reasigna la materia. El servidor (sin sesión) conserva su paso libre, que F1 usa
 create or replace function public.user_roles_instructor_owner_guard() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
 begin
-  if old.role::text = 'instructor' and new.role::text <> 'instructor'
+  if auth.uid() is not null and old.role::text = 'instructor' and new.role::text <> 'instructor'
      and exists (select 1 from public.subjects s where s.instructor_id = old.user_id) then
     raise exception 'Primero reasigna sus materias' using errcode = '22023';
   end if;
