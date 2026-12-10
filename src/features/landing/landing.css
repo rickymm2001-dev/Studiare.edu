@@ -1146,8 +1146,14 @@ html:has(.ld) {
 }
 
 .ld-footer__logo {
+  /* El pie apila en columna flexible, que estira a lo ancho cualquier hijo con ancho automático. Sin esto el logo
+     se deforma */
+  align-self: flex-start;
+  flex: none;
   height: 2rem;
   width: auto;
+  max-width: 100%;
+  object-fit: contain;
 }
 
 .ld-footer__bottom {
