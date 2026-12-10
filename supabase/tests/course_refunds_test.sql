@@ -423,10 +423,11 @@ begin
       and actor = pg_temp.id('u1')) = 1,
     'R4. La solicitud debía quedar en la bitácora');
   -- Una orden en disputa no se devuelve
-  perform public.record_course_dispute(o, 'dp_b2_r4', 'opened', 'pi_b2_r4a', '{}'::jsonb);
-  perform pg_temp.as_user('u1');
+  o2 := pg_temp.pay('u3', 'P1', 'pi_b2_r4c', 1);
+  perform public.record_course_dispute(o2, 'dp_b2_r4', 'opened', 'pi_b2_r4c', '{}'::jsonb);
+  perform pg_temp.as_user('u3');
   perform pg_temp.expect(
-    (select not can_request and reason = 'disputed' from public.my_course_refunds() where order_id = o),
+    (select not can_request and reason = 'disputed' from public.my_course_refunds() where order_id = o2),
     'R4. Con una disputa abierta no se ofrece');
 end $$;
 rollback;
