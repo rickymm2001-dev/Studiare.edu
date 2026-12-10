@@ -10,6 +10,7 @@ import { cn } from '@/ui/cn';
 import { useOnlineStatus } from '@/ui/hooks/use-online-status';
 import { useApplyAppearance } from '@/ui/appearance';
 import { useApplyTheme } from '@/ui/theme';
+import { ThemeToggle } from './ThemeToggle';
 import { useBankNotice } from '@/features/shared/bankNotice';
 import { useQuestionSourceKind } from '@/features/shared/questionSourceKind';
 import { TourLauncher } from '@/features/tour/TourLauncher';
@@ -109,7 +110,11 @@ export function AppShell() {
                 className="h-6 w-auto sm:h-7"
               />
             </Link>
-            {bare ? null : (
+            {bare ? (
+              <div className="ml-auto flex shrink-0 items-center">
+                <ThemeToggle />
+              </div>
+            ) : (
               <>
                 <form
                   role="search"
@@ -136,6 +141,7 @@ export function AppShell() {
                 </form>
                 <TopNav nav={navForRole(role)} />
                 <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
+                  <ThemeToggle />
                   <HeaderStats />
                 </div>
               </>

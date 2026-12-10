@@ -13,7 +13,13 @@ import { AppearanceSchema, DEFAULT_APPEARANCE } from '@/ui/appearance';
 import { THEME_PREFERENCES } from '@/ui/theme';
 
 export const DevicePreferencesSchema = z.object({
-  theme: z.enum(THEME_PREFERENCES).catch('system'),
+  /** Claro por omisión, a pedido de Ricardo. Oscuro o igual que el sistema solo si el alumno lo elige */
+  theme: z.enum(THEME_PREFERENCES).catch('light'),
+  /**
+   * El alumno eligió el tema con el botón de la barra o en Apariencia. Antes el tema por omisión era el del
+   * sistema y se guardaba sin que nadie lo eligiera, así que un system guardado sin esta marca se lee como claro
+   */
+  themeChosen: z.boolean().catch(false),
   role: RoleSchema.catch('student'),
   /** Base activa. real es Mi cuenta (enarm_real) y demo es Demostración (enarm_demo), D-024 */
   database: z.enum(['real', 'demo']).catch('real'),
@@ -81,6 +87,11 @@ export function guardPreferences(
   };
 }
 
+/** Un tema del sistema que nadie eligió, guardado cuando ese era el valor por omisión, vuelve a claro */
+function withLightDefault(prefs: DevicePreferences): DevicePreferences {
+  return !prefs.themeChosen && prefs.theme === 'system' ? { ...prefs, theme: 'light' } : prefs;
+}
+
 export function readStoredPreferences(
   storage: Pick<Storage, 'getItem'> | undefined,
   guards: PreferenceGuards = currentGuards(),
@@ -89,7 +100,9 @@ export function readStoredPreferences(
     const raw = storage?.getItem(PREFERENCES_STORAGE_KEY);
     if (!raw) return DEFAULT_PREFERENCES;
     const parsed = DevicePreferencesSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? guardPreferences(parsed.data, guards) : DEFAULT_PREFERENCES;
+    return parsed.success
+      ? guardPreferences(withLightDefault(parsed.data), guards)
+      : DEFAULT_PREFERENCES;
   } catch {
     // Almacenamiento bloqueado o JSON corrupto. La app sigue con los valores por defecto
     return DEFAULT_PREFERENCES;
@@ -120,6 +133,7 @@ let signOuts = 0;
 export const signOutCount = (): number => signOuts;
 
 interface PreferencesState extends DevicePreferences {
+  /** Guarda el tema que elige el alumno. Vale para todas las pantallas y se lleva a las otras pestañas */
   setTheme: (theme: DevicePreferences['theme']) => void;
   setRole: (role: DevicePreferences['role']) => void;
   setDatabase: (database: DevicePreferences['database']) => void;
@@ -137,13 +151,21 @@ interface PreferencesState extends DevicePreferences {
 export const usePreferences = create<PreferencesState>()((set, get) => {
   const update = (patch: Partial<DevicePreferences>) => {
     set(patch);
-    const { theme, role, database, sessionUserId, appearance, navCollapsed } = get();
-    writeStoredPreferences({ theme, role, database, sessionUserId, appearance, navCollapsed });
+    const { theme, themeChosen, role, database, sessionUserId, appearance, navCollapsed } = get();
+    writeStoredPreferences({
+      theme,
+      themeChosen,
+      role,
+      database,
+      sessionUserId,
+      appearance,
+      navCollapsed,
+    });
   };
   return {
     ...readStoredPreferences(safeLocalStorage()),
     setTheme: (theme) => {
-      update({ theme });
+      update({ theme, themeChosen: true });
     },
     setRole: (role) => {
       update({ role: allowedRole(role) });
@@ -188,3 +210,18 @@ export const usePreferences = create<PreferencesState>()((set, get) => {
     },
   };
 });
+
+/**
+ * El tema que se cambia en una pestaña se ve en las demás del mismo navegador. El evento storage solo llega a
+ * las otras pestañas, nunca a la que guardó. Solo se toma el tema, lo demás sigue su propio camino
+ */
+export function syncThemeFromStorage(event: Pick<StorageEvent, 'key' | 'newValue'>): void {
+  if (event.key !== PREFERENCES_STORAGE_KEY || event.newValue === null) return;
+  const next = readStoredPreferences({ getItem: () => event.newValue });
+  const { theme, themeChosen } = usePreferences.getState();
+  if (next.theme !== theme || next.themeChosen !== themeChosen) {
+    usePreferences.setState({ theme: next.theme, themeChosen: next.themeChosen });
+  }
+}
+
+if (typeof window !== 'undefined') window.addEventListener('storage', syncThemeFromStorage);
