@@ -130,8 +130,10 @@ insert into public.products (id, kind, lesson_id, block_id, subject_id, plan, ac
   (pg_temp.id('P1'), 'subject', null, null, pg_temp.id('S1'), null, 12, true),
   (pg_temp.id('P2'), 'block', null, pg_temp.id('B3'), null, null, 12, true),
   (pg_temp.id('P3'), 'lesson', pg_temp.id('L5'), null, null, null, 12, true),
-  (pg_temp.id('P4'), 'lesson', pg_temp.id('L1'), null, null, null, 12, false),
-  (pg_temp.id('P5'), 'plan', null, null, null, 'plus', null, true);
+  (pg_temp.id('P4'), 'lesson', pg_temp.id('L1'), null, null, null, 12, false);
+-- B3. Los tres productos de plan ya vienen sembrados por la migración de suscripciones y solo cabe uno por plan.
+-- Se adopta el de Plus como P5, visible como lo dejaba esta preparación
+update public.products set id = pg_temp.id('P5'), visible = true where kind = 'plan' and plan = 'plus';
 -- Cada precio en su propia sentencia para que valid_from (now()) sea distinto. PR2 empieza mañana
 insert into public.product_prices (id, product_id, amount_mxn, billing) values
   (pg_temp.id('PR1'), pg_temp.id('P1'), 100.00, 'one_time');
@@ -596,7 +598,7 @@ select pg_temp.expect(
   pg_temp.rows_changed($q$update public.lesson_assets set youtube_id = 'bbbbbbbbbbb' where id = pg_temp.id('A2')$q$) = 1,
   'C6. El admin no pudo cambiar un video');
 select pg_temp.expect(
-  pg_temp.state($q$insert into public.products (kind, plan, visible) values ('plan', 'pro', false)$q$) = 'ok',
+  pg_temp.state($q$insert into public.products (kind, lesson_id, access_months, visible) values ('lesson', pg_temp.id('L6'), 12, false)$q$) = 'ok',
   'C6. El admin no pudo crear un producto');
 select pg_temp.expect(
   pg_temp.rows_changed($q$update public.products set visible = true where id = pg_temp.id('P4')$q$) = 1,

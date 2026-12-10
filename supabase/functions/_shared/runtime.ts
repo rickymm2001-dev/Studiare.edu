@@ -7,6 +7,7 @@ import type {
 } from './billingTypes.ts';
 import type { CourseCheckoutDeps } from './courseCheckout.ts';
 import type { CourseRefundDeps } from './courseRefund.ts';
+import type { PlanCheckoutDeps } from './coursePlans.ts';
 import type { CheckoutDeps, PortalDeps, StripeWebhookDeps } from './payments.ts';
 import { resolveSupabaseKeys, serviceHeaders } from './keys.ts';
 import {
@@ -72,6 +73,7 @@ const NAMES = [
   'STRIPE_PRICE_PASS_ANNUAL',
   'STRIPE_PORTAL_CONFIG_FOUNDER',
   'STRIPE_PORTAL_CONFIG_REGULAR',
+  'STRIPE_PORTAL_CONFIG_COURSE_PLAN',
   'STRIPE_AUTOMATIC_TAX',
   'MERCADOPAGO_ACCESS_TOKEN',
   'MERCADOPAGO_WEBHOOK_SECRET',
@@ -157,6 +159,21 @@ export function courseCheckoutDeps(): CourseCheckoutDeps {
   };
 }
 
+/** Suscripción a un plan Plus, Pro o Premium (create-plan-checkout, B3) */
+export function planCheckoutDeps(): PlanCheckoutDeps {
+  const { env, supabase } = readEnv();
+  return {
+    env,
+    fetch,
+    now: () => Date.now(),
+    log,
+    authenticate: (authorization) => authenticateUser(supabase, authorization),
+    checkoutContext: (userId) => checkoutContextViaRest(supabase, userId),
+    linkCustomer: (link) => linkCustomerViaRest(supabase, link),
+    rpc: (name, args) => rpcAsService(supabase, name, args),
+  };
+}
+
 /** Devolver el dinero de un curso (course-refund, B2). Solo con el token del admin, nunca con la llave de servicio */
 export function courseRefundDeps(): CourseRefundDeps {
   const { env, supabase } = readEnv();
@@ -180,6 +197,7 @@ export function portalDeps(): PortalDeps {
     log,
     authenticate: (authorization) => authenticateUser(supabase, authorization),
     checkoutContext: (userId) => checkoutContextViaRest(supabase, userId),
+    coursePlanRpc: (name, args) => rpcAsService(supabase, name, args),
   };
 }
 

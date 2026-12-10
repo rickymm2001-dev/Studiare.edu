@@ -35,6 +35,7 @@ import {
 import { daysLeft, EXPIRY_WARNING_DAYS } from './expiry';
 import { CourseRefundsSection, type CourseRefundsSectionProps } from './CourseRefundsSection';
 import { LoadFailed } from './parts';
+import { MySubscriptionSection, type MySubscriptionSectionProps } from './MySubscriptionSection';
 import { lessonPath, storePath } from './paths';
 import { useLoaded } from './useLoaded';
 
@@ -176,7 +177,8 @@ function BookingButton({ link }: { link: BookingLink }) {
   );
 }
 
-export interface MyCoursesScreenProps extends CourseRefundsSectionProps {
+export interface MyCoursesScreenProps
+  extends CourseRefundsSectionProps, MySubscriptionSectionProps {
   loadCourseLessons?: LoadCourseLessons;
   loadOrders?: LoadOrders;
   /** Por omisión manda la bandera courseBooking. Apagada no se pide nada */
@@ -193,6 +195,7 @@ export function MyCoursesScreen({
   loadRefunds,
   requestRefund,
   now = () => new Date(),
+  ...subscription
 }: MyCoursesScreenProps) {
   const load = useCallback(async () => {
     const [courses, orders, booking] = await Promise.all([
@@ -290,6 +293,7 @@ export function MyCoursesScreen({
   return (
     <>
       <ScreenHeader title={text.title} description={text.description} />
+      <MySubscriptionSection {...subscription} />
       {body}
     </>
   );

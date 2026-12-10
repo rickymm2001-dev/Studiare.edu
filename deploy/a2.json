@@ -1,5 +1,5 @@
 {
-  "description": "A2, pregrado. Las diecisiete migraciones de pregrado en el orden de su fecha (20261201000001 a 20261227000001) y las Edge Functions de pregrado, las siete nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload, create-course-checkout y course-refund) y las doce que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
+  "description": "A2, pregrado. Las dieciocho migraciones de pregrado en el orden de su fecha (20261201000001 a 20261228000001) y las Edge Functions de pregrado, las ocho nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload, create-course-checkout, course-refund y create-plan-checkout) y las doce que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
   "migrations": [
     {
       "file": "supabase/migrations/20261201000001_access_devices.sql",
@@ -101,6 +101,10 @@
     {
       "file": "supabase/migrations/20261227000001_reviews_booking.sql",
       "note": "G3. La tabla reviews (una por cuenta y materia, sin permisos para la API), my_booking_links y public_reviews, my_review, save_review, y para el admin admin_set_booking_url, admin_list_reviews y admin_set_review_hidden. Suma review_hidden, review_shown y booking_url_set a la bitácora del panel sin reemplazar la lista. Necesita instructors de instructor_panel y admin_course_actions de course_admin. public_reviews es la única que ejecuta anon"
+    },
+    {
+      "file": "supabase/migrations/20261228000001_course_subscriptions.sql",
+      "note": "B3. Los productos de plan (plus, pro y premium, escondidos y sin precio), plan_scopes, course_subscriptions, la bitácora course_subscription_invoices que solo se agrega y las funciones del cobro y de los avisos de suscripción. Detrás de la bandera coursePlans en platform_settings. No redefine funciones anteriores"
     }
   ],
   "functions": [
@@ -198,6 +202,11 @@
       "slug": "ai-batch",
       "verifyJwt": false,
       "note": "Se vuelve a publicar con ai/ports.ts y su deno.json nuevos. Rechaza toda petición con Origin y la que no traiga el secreto de Vault"
+    },
+    {
+      "slug": "create-plan-checkout",
+      "verifyJwt": true,
+      "note": "B3. Abre la suscripción Plus, Pro o Premium en Stripe con el Price guardado en product_prices, solo tarjeta, y comprueba contra Stripe que ese Price cobra lo que dice la base. Detrás de la bandera coursePlans"
     }
   ],
   "secrets": {

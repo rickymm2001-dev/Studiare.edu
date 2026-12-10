@@ -14,13 +14,14 @@ import {
   type LoadCatalog,
 } from './loaders';
 import { lessonCount } from './counts';
+import { PlansSection, type PlansSectionProps } from './PlansSection';
 import { LoadFailed, OwnedBadge, PriceLine } from './parts';
 import { subjectPath } from './paths';
 import { useStoreData } from './useStoreData';
 
 const text = contentLaneText.store;
 
-export interface StoreScreenProps {
+export interface StoreScreenProps extends PlansSectionProps {
   loadCatalog?: LoadCatalog;
   loadAccess?: LoadAccess;
   now?: () => Date;
@@ -30,6 +31,7 @@ export function StoreScreen({
   loadCatalog = defaultLoadCatalog,
   loadAccess = defaultLoadAccess,
   now = () => new Date(),
+  ...plans
 }: StoreScreenProps) {
   const { state, retry } = useStoreData(loadCatalog, loadAccess);
   return (
@@ -82,6 +84,7 @@ export function StoreScreen({
           </ul>
         </section>
       ) : null}
+      <PlansSection {...plans} />
     </>
   );
 }

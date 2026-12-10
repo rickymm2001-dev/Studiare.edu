@@ -46,6 +46,7 @@ import {
   type Json,
 } from './http.ts';
 import { handleCourseEvent, type CourseRpc } from './courseCheckout.ts';
+import { handleCoursePlanEvent, openCoursePlanPortal } from './coursePlans.ts';
 import { createMercadoPagoCheckout } from './mercadopago.ts';
 import {
   PASS_PRICE_SECRETS,
@@ -419,6 +420,18 @@ export async function handleStripeWebhook(
         rpc: deps.courseRpc,
       });
       if (course) return course;
+      const plan = await handleCoursePlanEvent(asRecord(event), {
+        env: deps.env,
+        fetch: deps.fetch,
+        now: deps.now,
+        log: deps.log,
+        rpc: deps.courseRpc,
+      });
+      if (plan) {
+        // Una factura de un plan sin acceso o un reembolso pueden dejar cancelaciones por hacer con Stripe
+        if (plan.ok) await runPendingActions(deps);
+        return plan;
+      }
     } catch {
       return text('No se pudo aplicar', 500);
     }
@@ -702,6 +715,8 @@ export interface PortalDeps extends CoreDeps {
   authenticate: CheckoutDeps['authenticate'];
   /** Lo que la base sabe del alumno (checkout_context). Lanza si la base falla */
   checkoutContext: (userId: string) => Promise<CheckoutContext>;
+  /** Funciones de la base con la llave de servicio, para el portal de los planes de pregrado (B3) */
+  coursePlanRpc?: CourseRpc;
 }
 
 /**
@@ -728,6 +743,21 @@ export async function handleCreatePortal(request: Request, deps: PortalDeps): Pr
       body = asRecord(JSON.parse(raw));
     } catch {
       return json({ error: 'invalid' }, 400, cors);
+    }
+    // Una suscripción de plan de pregrado (B3) tiene su propio portal y su propia configuración
+    if (body.kind === 'course_plan') {
+      if (!deps.coursePlanRpc) return json({ error: 'not_configured' }, 503, cors);
+      return openCoursePlanPortal(
+        user,
+        {
+          env: deps.env,
+          fetch: deps.fetch,
+          log: deps.log,
+          checkoutContext: deps.checkoutContext,
+          rpc: deps.coursePlanRpc,
+        },
+        cors,
+      );
     }
     if (body.flow !== undefined && body.flow !== 'update' && body.flow !== 'cancel') {
       return json({ error: 'invalid' }, 400, cors);
