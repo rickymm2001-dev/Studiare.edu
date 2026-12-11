@@ -232,11 +232,14 @@ describe('SignInScreen con Google y Apple', () => {
     expect(screen.queryByText(new RegExp(text.providers.appleShareEmail))).toBeNull();
     const button = google();
     expect(button).not.toBeNull();
+    // Quien llegó desde otra pantalla vuelve ahí al regresar del proveedor, igual que con el correo
+    noteVisitedPath('/clases/anatomia');
     await user.click(button as HTMLElement);
     expect(cloud.auth.signInWithOAuth).toHaveBeenCalledWith({
       provider: 'google',
       options: { redirectTo: redirectUrl() },
     });
+    expect(peekReturnPath()).toBe('/clases/anatomia');
     // Mientras el navegador va a Google el botón lo dice y no se puede volver a pulsar
     expect(screen.getByRole('button', { name: accountsText.signup.googleOpening })).toBeDisabled();
     expect(sessionStorage.getItem(OAUTH_REDIRECT_KEY)).toMatch(/^google:/);

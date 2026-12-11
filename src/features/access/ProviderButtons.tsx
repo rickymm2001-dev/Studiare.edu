@@ -8,10 +8,12 @@
 // botones se dice que con el mismo correo se entra a la misma cuenta, porque Supabase une las identidades que
 // comparten un correo verificado. Con Apple se pide compartir el correo, porque Ocultar mi correo entrega otro.
 import { useState } from 'react';
+import { useLocation } from 'react-router';
 import { useConfigUpdate } from '@/app/configUpdate';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { cloudConfigured, loadCloud } from '@/data/cloud/client';
 import { signInWithProvider, type OAuthProvider } from '@/data/cloud/oauth';
+import { originPath, rememberReturnPath, returnPathFromState } from '@/data/cloud/returnPath';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { AppleSignInButton } from '../shared/AppleSignInButton';
 import { GoogleSignInButton } from '../shared/GoogleSignInButton';
@@ -35,6 +37,7 @@ function enabledProviders(): OAuthProvider[] {
 export function ProviderButtons({ onMessage }: { onMessage: (message: string | null) => void }) {
   // Solo para volver a pintar cuando el puente trae banderas nuevas del servidor
   useConfigUpdate((store) => store.flagsRevision);
+  const location = useLocation();
   const [opening, setOpening] = useState<OAuthProvider | null>(null);
   const providers = enabledProviders();
   if (providers.length === 0) return null;
@@ -43,6 +46,8 @@ export function ProviderButtons({ onMessage }: { onMessage: (message: string | n
     setOpening(provider);
     onMessage(null);
     const cloud = await loadCloud();
+    // El proveedor regresa a la raíz de la app. La pantalla de origen se guarda ya, para volver ahí al terminar
+    rememberReturnPath(returnPathFromState(location.state) ?? originPath());
     // Si abre, el navegador ya va al proveedor y la pantalla se queda como está
     const ok = cloud ? (await signInWithProvider(cloud, provider, redirectUrl())).ok : false;
     if (!ok) {
