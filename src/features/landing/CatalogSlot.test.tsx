@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // El catálogo de la portada. Con materias reales las muestra, y si no hay o falla conserva Próximamente
 import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -11,7 +12,14 @@ import { blockPath, subjectPath } from '../store/paths';
 import { CATALOG, TEST_PRICES } from '../store/testFixtures';
 import { CatalogSlot } from './CatalogSlot';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+/** Simula el ancho de la pantalla para la consulta que decide si los bloques nacen abiertos */
+const stubWide = (wide: boolean) =>
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: wide, media: query }));
 const text = landingLaneText.pregrado;
 const renderSlot = (load: () => Promise<typeof CATALOG.subjects>) =>
   render(
@@ -89,5 +97,26 @@ describe('CatalogSlot, bloques de cada materia', () => {
     renderSlot(() => Promise.resolve([{ ...first, blocks: [] }]));
     expect(await screen.findByText('Materia de prueba')).toBeVisible();
     expect(screen.queryByRole('list', { name: text.catalog.blocksLabel(first.title) })).toBeNull();
+  });
+});
+
+describe('CatalogSlot, bloques plegables', () => {
+  it('en pantalla ancha la lista de bloques nace abierta', async () => {
+    stubWide(true);
+    renderSlot(() => Promise.resolve(CATALOG.subjects));
+    const summary = await screen.findByText('2 bloques y 3 clases');
+    expect(summary.closest('details')).toHaveAttribute('open');
+  });
+
+  it('en el teléfono nace cerrada y el renglón de conteos la abre', async () => {
+    stubWide(false);
+    renderSlot(() => Promise.resolve(CATALOG.subjects));
+    const summary = await screen.findByText('2 bloques y 3 clases');
+    const details = summary.closest('details');
+    expect(details).not.toHaveAttribute('open');
+    // El precio de la materia completa y su enlace siguen a la vista aunque la lista esté cerrada
+    expect(screen.getByText(t.billing.price(TEST_PRICES.subject))).toBeVisible();
+    await userEvent.click(summary);
+    expect(details).toHaveAttribute('open');
   });
 });

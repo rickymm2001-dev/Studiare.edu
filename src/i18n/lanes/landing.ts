@@ -86,6 +86,22 @@ export const landingLaneText = {
         'El repaso espaciado te dice qué tarjetas tocan hoy, para que lo aprendido dure.',
       ],
     ],
+    /** Sección Así se ve por dentro. Capturas reales del sitio, sin cuenta y sin precios (scripts/landing-captures.ts) */
+    screens: {
+      title: 'Así se ve por dentro',
+      intro: 'Antes de comprar ves qué trae cada materia, clase por clase y con su duración.',
+      shots: {
+        'subject-desktop': {
+          alt: 'Dos bloques de una materia en la tienda de Studiare, cada uno con la lista de sus clases y la duración de cada una',
+          caption: 'Cada materia se divide en bloques, y cada bloque lista sus clases.',
+        },
+        'block-phone': {
+          alt: 'Las clases de un bloque vistas en un teléfono, numeradas y con su duración',
+          caption: 'Un bloque en tu teléfono, con las clases en el orden en que se estudian.',
+        },
+      },
+      capturedNote: (date: string) => `Capturas de la tienda de Studiare, tomadas el ${date}.`,
+    },
     includesTitle: 'Qué incluye tu acceso',
     includesIntro: 'Esto tienes en tu cuenta desde tu primera compra.',
     includes: [

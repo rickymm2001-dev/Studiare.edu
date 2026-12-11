@@ -46,14 +46,20 @@ test.describe('axe en la portada con catálogo', () => {
   test('la portada con materias, bloques y precios no tiene violaciones serias', async ({
     page,
     courses,
+    isMobile,
   }) => {
     expect(courses).toBeDefined();
     await page.goto('/');
-    await expect(
-      page.getByRole('list', {
-        name: t.lanes.landing.pregrado.catalog.blocksLabel('Materia de prueba Uno'),
-      }),
-    ).toBeVisible();
+    const blocks = page.getByRole('list', {
+      name: t.lanes.landing.pregrado.catalog.blocksLabel('Materia de prueba Uno'),
+    });
+    // En el teléfono la lista nace cerrada. Se revisa cerrada y abierta
+    if (isMobile) {
+      await expect(page.getByText('Materia de prueba Uno').first()).toBeVisible();
+      await expectNoSeriousViolations(page, 'la portada con catálogo, bloques cerrados');
+      await page.getByText(t.lanes.content.store.counts(2, 3), { exact: true }).click();
+    }
+    await expect(blocks).toBeVisible();
     await expectNoSeriousViolations(page, 'la portada con catálogo');
   });
 });

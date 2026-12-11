@@ -42,6 +42,7 @@ test.describe('pregrado sin sesión', () => {
   test('la portada lista cada materia con sus bloques y el precio que dio el servidor', async ({
     page,
     courses,
+    isMobile,
   }) => {
     // Sin sesión. El catálogo sale de la vitrina simulada, que es la que decide los montos
     expect(courses).toBeDefined();
@@ -49,6 +50,11 @@ test.describe('pregrado sin sesión', () => {
     const blocks = page.getByRole('list', {
       name: landing.catalog.blocksLabel('Materia de prueba Uno'),
     });
+    // En el teléfono la lista nace cerrada y el renglón de conteos la abre
+    if (isMobile) {
+      await expect(blocks).toBeHidden();
+      await page.getByText(t.lanes.content.store.counts(2, 3), { exact: true }).click();
+    }
     await expect(blocks).toBeVisible();
     const blockA = blocks.getByRole('listitem').filter({ hasText: 'Bloque de prueba A' });
     await expect(blockA).toContainText(t.billing.price(WORLD_PRICES.block));
@@ -69,6 +75,22 @@ test.describe('pregrado sin sesión', () => {
     await expect(section.getByRole('listitem')).toHaveCount(LANDING_INSTRUCTORS.length);
     for (const instructor of LANDING_INSTRUCTORS) {
       await expect(section.getByRole('heading', { level: 3, name: instructor.name })).toBeVisible();
+    }
+  });
+
+  test('la portada enseña las capturas reales de la tienda y las imágenes cargan', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const section = page.getByRole('region', { name: landing.screens.title });
+    await section.scrollIntoViewIfNeeded();
+    for (const shot of Object.values(landing.screens.shots)) {
+      const image = section.getByRole('img', { name: shot.alt });
+      await expect(image).toBeVisible();
+      // Una imagen que no llegó mide cero. Así se nota si el archivo falta en el build
+      await expect
+        .poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
     }
   });
 

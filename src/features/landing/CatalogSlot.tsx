@@ -4,7 +4,7 @@
 // (todos salen de product_prices). Cada bloque y cada materia llevan a su ficha de la tienda. Si falla, no hay
 // servidor o viene vacía, conserva el aviso de Próximamente. La vitrina se baja con import dinámico, para que
 // ni Supabase ni la capa de datos entren al JavaScript inicial de la portada. No inventa materias ni cifras
-import { ArrowRight, CalendarClock } from 'lucide-react';
+import { ArrowRight, CalendarClock, ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { loadLandingSubjects } from './loadSubjects';
@@ -22,30 +22,54 @@ import { useUpcomingCourses } from '@/features/waitlist/useUpcomingCourses';
 
 const text = landingLaneText.pregrado;
 
+/**
+ * Si la lista de bloques nace abierta. En pantalla ancha sí, para ver los precios de un vistazo. En el teléfono nace
+ * cerrada, porque con todas las materias abiertas el catálogo mide varias pantallas y entierra el resto de la portada
+ */
+function startsOpen(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
+  return window.matchMedia('(min-width: 40rem)').matches;
+}
+
 /** Una materia con sus bloques. Cada precio sale de la vitrina (product_prices) y sin oferta no se inventa nada */
 function SubjectCard({ subject }: { subject: StoreSubject }) {
   const catalog = text.catalog;
   const store = contentLaneText.store;
+  const counts = store.counts(subject.blocks.length, lessonCount(subject));
+  const [open, setOpen] = useState(startsOpen);
   return (
     <li className="ld-level lm-subject">
       <h3>{subject.title}</h3>
       {subject.description ? <p>{subject.description}</p> : null}
-      <p className="ld-level-meta">{store.counts(subject.blocks.length, lessonCount(subject))}</p>
       {subject.blocks.length > 0 ? (
-        <ol className="lm-blocks" aria-label={catalog.blocksLabel(subject.title)}>
-          {subject.blocks.map((block) => (
-            <li key={block.id} className="lm-block">
-              <Link to={blockPath(subject.slug, block.slug)} className="lm-block-title">
-                {block.title}
-              </Link>
-              <span className="lm-block-meta">{catalog.blockLessons(block.lessons.length)}</span>
-              {block.offer ? (
-                <span className="lm-block-price">{t.billing.price(block.offer.priceMxn)}</span>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      ) : null}
+        <details
+          className="lm-blocks-toggle"
+          open={open}
+          onToggle={(event) => {
+            setOpen(event.currentTarget.open);
+          }}
+        >
+          <summary className="ld-level-meta">
+            {counts}
+            <ChevronDown aria-hidden className="size-4" />
+          </summary>
+          <ol className="lm-blocks" aria-label={catalog.blocksLabel(subject.title)}>
+            {subject.blocks.map((block) => (
+              <li key={block.id} className="lm-block">
+                <Link to={blockPath(subject.slug, block.slug)} className="lm-block-title">
+                  {block.title}
+                </Link>
+                <span className="lm-block-meta">{catalog.blockLessons(block.lessons.length)}</span>
+                {block.offer ? (
+                  <span className="lm-block-price">{t.billing.price(block.offer.priceMxn)}</span>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </details>
+      ) : (
+        <p className="ld-level-meta">{counts}</p>
+      )}
       <p className="ld-level-price">
         {subject.offer ? (
           <>
