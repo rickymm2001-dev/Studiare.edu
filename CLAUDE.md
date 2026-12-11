@@ -53,6 +53,9 @@ En desarrollo, un servidor local pequeño en la carpeta server hace de proxy hac
 # Flujo
 - Trabaja por fases. Al cerrar cada fase sigue la sección 15.1 de la especificación y detente a esperar aprobación, salvo durante el plan del cambio V3, que sigue 0.1 y 0.3 de docs/PLAN_DEL_CAMBIO.md y no se detiene entre bloques
 - En fases grandes haz commit y actualiza PROGRESS.md al terminar cada bloque, para poder seguir después de un /clear, de una compactación o de un límite de uso
+- Lo nuevo se trabaja en una rama aparte y Ricardo ve su vista previa antes de unirlo. Sin su sí no se une a pregrado/integracion, no se publica y no se aplica ninguna migración a la base real
+- El dominio studiare.com.mx se publica solo desde la rama pregrado/integracion. La rama main ya es la de pregrado y la versión del ENARM quedó en enarm/main-antes-de-pregrado. Después de publicar algo en pregrado/integracion, pregunta a Ricardo si también lo quiere en main. No lo subas por tu cuenta
+- Al cierre de cada tanda, después de check, sql y e2e y antes de publicar, corre una auditoría con usuarios simulados (skills ui-test, om-synthetic-users e impeccable). Siempre contra la app local con la nube simulada o una base local con datos de prueba, nunca contra la base real ni creando cuentas en producción. Unas 12 personas en 2 corridas. Todo hallazgo se marca como sintético, se corrige lo que se repite y se anota en PROGRESS.md
 - Si fallas dos veces en corregir lo mismo, detente, documenta en PROGRESS.md y pregunta
 - Ideas fuera del alcance van a IDEAS.md, no al código
 
