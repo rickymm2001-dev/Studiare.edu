@@ -136,6 +136,8 @@ export const PUBLIC_LANE_PATHS: readonly string[] = [
   '/bienvenida/crear-contrasena',
   // Catálogo público de cursos (replanteo). Se ve sin registrarse, con precios
   '/cursos',
+  // El carrito (replanteo). Se ve sin cuenta, y para pagar pide entrar
+  '/carrito',
 ];
 
 /**

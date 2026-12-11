@@ -13,6 +13,7 @@ export const panelsLaneText = {
     courseAdminCommissions: '/admin/cursos/comisiones',
     courseAdminAlerts: '/admin/cursos/avisos',
     courseAdminReviews: '/admin/cursos/resenas',
+    courseAdminCoupons: '/admin/cursos/cupones',
     // D1. Panel de instructor. Solo en la construcción de pregrado
     instructor: '/instructor',
     instructorSubjects: '/instructor/materias',
@@ -36,6 +37,7 @@ export const panelsLaneText = {
       commissions: 'Comisiones',
       alerts: 'Avisos',
       reviews: 'Reseñas',
+      coupons: 'Cupones',
     },
     retry: 'Intentar de nuevo',
     edit: 'Editar',

@@ -1,0 +1,424 @@
+// @vitest-environment jsdom
+// La pantalla del carrito, con la cotización y el cobro del servidor simulados. Ningún precio sale de la pantalla,
+// todo lo da quote_course_cart
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { QuoteResult } from '@/data/commerce/cartCheckout';
+import { addToCart, readCart, resetCartMemory } from '@/data/commerce/cartStore';
+import { t } from '@/i18n/es-MX';
+import { CartScreen, type CartScreenProps } from './CartScreen';
+import { A, accepted, B, C, CHECKOUT, line, rejected } from './cartTestKit';
+
+afterEach(cleanup);
+beforeEach(() => {
+  localStorage.clear();
+  resetCartMemory();
+});
+
+const copy = t.lanes.cart;
+const price = (mxn: number): string => t.billing.price(mxn);
+
+function Where() {
+  const location = useLocation();
+  return <p data-testid="where">{location.pathname + location.search}</p>;
+}
+
+function mount(props: CartScreenProps = {}) {
+  return render(
+    <MemoryRouter initialEntries={['/carrito']}>
+      <Routes>
+        <Route
+          path="/carrito"
+          element={<CartScreen enabled={() => true} signedOut={false} {...props} />}
+        />
+        <Route path="*" element={<Where />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+const fill = (...ids: string[]) => {
+  for (const id of ids) addToCart(id);
+};
+
+/** Una cotización sin cupón de dos cursos */
+const two = (code: string | null = null, discount = 0, oxxoMaxMxn: number | null = null) =>
+  accepted([line(A, 100, discount), line(B, 60)], { code, oxxoMaxMxn });
+
+describe('el carrito, vacío y apagado', () => {
+  it('con la bandera apagada lleva al catálogo y no pide nada', () => {
+    fill(A);
+    const quote = vi.fn();
+    render(
+      <MemoryRouter initialEntries={['/carrito']}>
+        <Routes>
+          <Route path="/carrito" element={<CartScreen enabled={() => false} quote={quote} />} />
+          <Route path="*" element={<Where />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('where').textContent).toBe(t.lanes.content.paths.store);
+    expect(quote).not.toHaveBeenCalled();
+  });
+
+  it('vacío invita a ver cursos y no cotiza', () => {
+    const quote = vi.fn();
+    mount({ quote });
+    expect(screen.getByRole('heading', { level: 1, name: copy.screen.title })).toBeVisible();
+    expect(screen.getByText(copy.screen.empty.title)).toBeVisible();
+    expect(screen.getByRole('link', { name: copy.screen.empty.action })).toHaveAttribute(
+      'href',
+      t.lanes.content.paths.store,
+    );
+    expect(quote).not.toHaveBeenCalled();
+  });
+});
+
+describe('el carrito con cursos', () => {
+  it('muestra cargando y luego los cursos con el total que dio el servidor', async () => {
+    fill(A, B);
+    const quote = vi.fn(() => Promise.resolve(two('PRUEBA', 10)));
+    mount({ quote });
+    expect(screen.getByText(copy.screen.loading)).toBeInTheDocument();
+    const list = await screen.findByRole('list');
+    expect(within(list).getByText('Anatomía del tórax')).toBeVisible();
+    expect(within(list).getByText('Fisiología renal')).toBeVisible();
+    expect(quote).toHaveBeenCalledWith([A, B], null);
+    const summary = screen.getByRole('complementary', { name: copy.screen.summaryLabel });
+    expect(within(summary).getAllByText(price(160)).length).toBeGreaterThan(0);
+    expect(within(summary).getByText(`−${price(10)}`)).toBeVisible();
+    expect(within(summary).getByText(price(150))).toBeVisible();
+    expect(within(summary).getByText(copy.summary.discount('PRUEBA'))).toBeVisible();
+  });
+
+  it('quita una línea del carrito y vuelve a cotizar con las demás', async () => {
+    fill(A, B);
+    const quote = vi.fn((ids: readonly string[]) =>
+      Promise.resolve(accepted(ids.map((id) => line(id, 40)))),
+    );
+    mount({ quote });
+    await screen.findByRole('list');
+    fireEvent.click(screen.getByRole('button', { name: copy.screen.removeLabel('Anatomía del tórax') }));
+    await waitFor(() => {
+      expect(quote).toHaveBeenLastCalledWith([B], null);
+    });
+    expect(readCart()).toEqual([B]);
+    expect(await screen.findByText(copy.screen.removed('Anatomía del tórax'))).toBeInTheDocument();
+  });
+
+  it('al quitar el último curso queda el estado vacío', async () => {
+    fill(A);
+    mount({ quote: () => Promise.resolve(accepted([line(A, 40)])) });
+    await screen.findByRole('list');
+    fireEvent.click(screen.getByRole('button', { name: copy.screen.removeLabel('Anatomía del tórax') }));
+    expect(await screen.findByText(copy.screen.empty.title)).toBeVisible();
+  });
+
+  it('un fallo de la nube muestra el error con su reintento', async () => {
+    fill(A);
+    const quote = vi
+      .fn<() => Promise<QuoteResult>>()
+      .mockResolvedValueOnce({ ok: false, reason: 'failed' })
+      .mockResolvedValueOnce(accepted([line(A, 40)]));
+    mount({ quote });
+    expect(await screen.findByText(copy.screen.error.title)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: t.states.error.retry }));
+    expect(await screen.findByRole('list')).toBeVisible();
+    expect(quote).toHaveBeenCalledTimes(2);
+  });
+
+  it('desde otro dispositivo lo dice y no pide pagar', async () => {
+    fill(A);
+    mount({ quote: () => Promise.resolve({ ok: false, reason: 'device' }) });
+    expect(await screen.findByText(copy.screen.device.title)).toBeVisible();
+    expect(screen.queryByRole('button', { name: copy.pay.submit })).toBeNull();
+  });
+});
+
+describe('cupones', () => {
+  it('aplica un código y lo manda al servidor, y quitarlo vuelve a cotizar sin él', async () => {
+    fill(A, B);
+    const quote = vi.fn((_ids: readonly string[], code: string | null) =>
+      Promise.resolve(code ? two(code, 12) : two()),
+    );
+    mount({ quote });
+    await screen.findByRole('list');
+    fireEvent.change(screen.getByLabelText(copy.coupon.label), { target: { value: ' ahorro5 ' } });
+    fireEvent.click(screen.getByRole('button', { name: copy.coupon.apply }));
+    // El texto sale en el cuadro del cupón y en el aviso para lectores de pantalla
+    expect((await screen.findAllByText(copy.coupon.applied('AHORRO5'))).length).toBeGreaterThan(0);
+    expect(quote).toHaveBeenLastCalledWith([A, B], 'AHORRO5');
+    expect(screen.getByText(`−${price(12)}`)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: copy.coupon.remove }));
+    await waitFor(() => {
+      expect(quote).toHaveBeenLastCalledWith([A, B], null);
+    });
+    expect(await screen.findByLabelText(copy.coupon.label)).toBeVisible();
+    expect(screen.queryByText(`−${price(12)}`)).toBeNull();
+  });
+
+  it.each(Object.entries(copy.coupon.reasons))(
+    'si el servidor rechaza el cupón (%s) lo dice y cotiza sin él',
+    async (reason, message) => {
+      fill(A, B);
+      const quote = vi.fn((_ids: readonly string[], code: string | null) =>
+        Promise.resolve(
+          code ? rejected('coupon_invalid', { couponReason: reason }) : two(),
+        ),
+      );
+      mount({ quote });
+      await screen.findByRole('list');
+      fireEvent.change(screen.getByLabelText(copy.coupon.label), { target: { value: 'MALO1' } });
+      fireEvent.click(screen.getByRole('button', { name: copy.coupon.apply }));
+      expect(await screen.findByText(message)).toBeVisible();
+      expect(screen.queryByText(copy.coupon.applied('MALO1'))).toBeNull();
+      // El carrito sigue cotizado sin el cupón y se puede pagar
+      expect(screen.getByRole('button', { name: copy.pay.submit })).toBeEnabled();
+      expect(screen.getAllByText(price(160)).length).toBeGreaterThan(0);
+    },
+  );
+});
+
+describe('pagar', () => {
+  it('manda los cursos, el método, el cupón y el total que se vio, y sale a la página de pago', async () => {
+    fill(A, B);
+    const start = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        kind: 'open' as const,
+        checkoutId: CHECKOUT,
+        url: 'https://checkout.stripe.com/c/pay/cs_1',
+      }),
+    );
+    const redirect = vi.fn();
+    mount({ quote: () => Promise.resolve(two('PRUEBA', 10)), start, redirect });
+    await screen.findByRole('list');
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(t.lanes.commerce.purchase.methods.spei.label) }));
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    await waitFor(() => {
+      expect(redirect).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_1');
+    });
+    expect(start).toHaveBeenCalledWith({
+      productIds: [A, B],
+      method: 'spei',
+      couponCode: 'PRUEBA',
+      expectedTotalCents: 15000,
+    });
+    // El carrito no se vacía aquí, se vacía al ver el resultado del pago
+    expect(readCart()).toEqual([A, B]);
+  });
+
+  it('un pago que ya estaba en espera lleva a la pantalla de resultado de la compra', async () => {
+    fill(A);
+    const start = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        kind: 'pending_payment' as const,
+        checkoutId: CHECKOUT,
+        method: 'oxxo' as const,
+      }),
+    );
+    mount({ quote: () => Promise.resolve(accepted([line(A, 40)])), start });
+    await screen.findByRole('list');
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    expect((await screen.findByTestId('where')).textContent).toBe(
+      `${t.lanes.commerce.paths.purchaseResult}?carrito=${CHECKOUT}`,
+    );
+  });
+
+  it('si el total cambió avisa con el total nuevo del servidor y vuelve a cotizar', async () => {
+    fill(A, B);
+    const quote = vi
+      .fn<() => Promise<QuoteResult>>()
+      .mockResolvedValueOnce(two())
+      .mockResolvedValue(accepted([line(A, 90), line(B, 60)]));
+    const start = vi.fn(() =>
+      Promise.resolve({ ok: false as const, reason: 'price_changed' as const, amountCents: 15000 }),
+    );
+    mount({ quote, start });
+    await screen.findByRole('list');
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    expect(await screen.findByText(copy.pay.totalChanged(price(150)))).toBeVisible();
+    expect(quote).toHaveBeenCalledTimes(2);
+    // Nada se cobró y se puede pagar con el total nuevo
+    expect(screen.getByRole('button', { name: copy.pay.submit })).toBeEnabled();
+  });
+
+  it('OXXO se desactiva con su explicación cuando el total pasa del tope del servidor', async () => {
+    fill(A, B);
+    mount({ quote: () => Promise.resolve(two(null, 0, 100)) });
+    await screen.findByRole('list');
+    const oxxo = screen.getByRole('radio', { name: new RegExp(t.lanes.commerce.purchase.methods.oxxo.label) });
+    expect(oxxo).toBeDisabled();
+    expect(screen.getByText(copy.pay.oxxoOver(price(100)))).toBeVisible();
+  });
+
+  it('OXXO sigue disponible si el total no pasa del tope', async () => {
+    fill(A, B);
+    mount({ quote: () => Promise.resolve(two(null, 0, 5000)) });
+    await screen.findByRole('list');
+    expect(
+      screen.getByRole('radio', { name: new RegExp(t.lanes.commerce.purchase.methods.oxxo.label) }),
+    ).toBeEnabled();
+  });
+
+  it('si el servidor dice que OXXO no acepta el monto, avisa y vuelve a cotizar', async () => {
+    fill(A);
+    const quote = vi.fn(() => Promise.resolve(accepted([line(A, 40)])));
+    const start = vi.fn(() =>
+      Promise.resolve({ ok: false as const, reason: 'method_limit' as const }),
+    );
+    mount({ quote, start });
+    await screen.findByRole('list');
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(copy.pay.failures.method_limit);
+    await waitFor(() => {
+      expect(quote).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it.each([
+    'unauthorized',
+    'pending_overlap',
+    'provider',
+    'not_configured',
+    'unsafe_url',
+    'failed',
+  ] as const)('el fallo %s se dice con su texto', async (reason) => {
+    fill(A);
+    const start = vi.fn(() => Promise.resolve({ ok: false as const, reason }));
+    mount({ quote: () => Promise.resolve(accepted([line(A, 40)])), start });
+    await screen.findByRole('list');
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(copy.pay.failures[reason]);
+  });
+});
+
+describe('cursos que no se pueden cobrar', () => {
+  it('uno que ya tienes se señala y no bloquea al resto, que se paga solo', async () => {
+    fill(A, B);
+    const quote = vi.fn((ids: readonly string[]) =>
+      Promise.resolve(
+        ids.includes(A)
+          ? rejected('already_owned', { productId: A })
+          : accepted(ids.map((id) => line(id, 60))),
+      ),
+    );
+    const start = vi.fn(() => Promise.resolve({ ok: false as const, reason: 'failed' as const }));
+    mount({ quote, start });
+    expect(await screen.findByText(copy.screen.flags.already_owned)).toBeVisible();
+    expect(screen.getByText(copy.screen.flagsSummary(1))).toBeVisible();
+    // El servidor nunca dio su título porque lo rechazó, así que sale el nombre genérico
+    expect(screen.getByText(copy.screen.unknownCourse)).toBeVisible();
+    expect(screen.getByText('Fisiología renal')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    await waitFor(() => {
+      expect(start).toHaveBeenCalled();
+    });
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ productIds: [B] }));
+  });
+
+  it.each(['unavailable', 'no_price'] as const)('uno que %s se señala con su texto', async (reason) => {
+    fill(A, B);
+    mount({
+      quote: (ids) =>
+        Promise.resolve(
+          ids.includes(B)
+            ? rejected(reason, { productId: B })
+            : accepted(ids.map((id) => line(id, 60))),
+        ),
+    });
+    expect(await screen.findByText(copy.screen.flags[reason])).toBeVisible();
+    expect(screen.getByRole('button', { name: copy.pay.submit })).toBeEnabled();
+  });
+
+  it('dos cursos que se traslapan: el segundo se señala y el primero se cobra', async () => {
+    fill(A, B);
+    mount({
+      quote: (ids) =>
+        Promise.resolve(
+          ids.length === 2
+            ? rejected('cart_overlap', { productIds: [A, B] })
+            : accepted(ids.map((id) => line(id, 60))),
+        ),
+    });
+    expect(await screen.findByText(copy.screen.flags.cart_overlap)).toBeVisible();
+    expect(screen.getAllByText('Anatomía del tórax').length).toBeGreaterThan(0);
+  });
+
+  it('si ninguno se puede cobrar no hay con qué pagar y se explica', async () => {
+    fill(A);
+    mount({ quote: () => Promise.resolve(rejected('unavailable', { productId: A })) });
+    expect(await screen.findByText(copy.screen.flags.unavailable)).toBeVisible();
+    expect(screen.getByRole('button', { name: copy.pay.submit })).toBeDisabled();
+    expect(screen.getByText(copy.pay.blocked)).toBeVisible();
+  });
+
+  it('un total bajo el mínimo del servidor lo dice y no deja pagar', async () => {
+    fill(A);
+    mount({ quote: () => Promise.resolve(rejected('min_charge', { minChargeMxn: 20 })) });
+    expect(await screen.findByText(copy.screen.minCharge(price(20)))).toBeVisible();
+    expect(screen.getByRole('button', { name: copy.pay.submit })).toBeDisabled();
+  });
+
+  it('un carrito con más cursos de los que caben lo dice', async () => {
+    fill(A);
+    mount({ quote: () => Promise.resolve(rejected('too_many_items', { maxItems: 3 })) });
+    expect(await screen.findByText(copy.screen.tooMany(3))).toBeVisible();
+  });
+});
+
+describe('sin sesión', () => {
+  it('muestra los cursos con el precio de lista del catálogo, no cotiza y pide entrar', async () => {
+    fill(A, C);
+    const quote = vi.fn();
+    const offer = (productId: string, priceMxn: number) => ({ productId, priceMxn, accessMonths: 12 });
+    const loadCatalog = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        catalog: {
+          subjects: [
+            {
+              id: 's1',
+              slug: 'materia',
+              title: 'Materia',
+              description: '',
+              position: 0,
+              offer: null,
+              blocks: [
+                {
+                  id: 'b1',
+                  subjectId: 's1',
+                  slug: 'a',
+                  title: 'Anatomía del tórax',
+                  description: '',
+                  position: 0,
+                  offer: offer(A, 77),
+                  lessons: [],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    mount({ signedOut: true, quote, loadCatalog });
+    expect(await screen.findByText('Anatomía del tórax')).toBeVisible();
+    expect(await screen.findByText(price(77))).toBeVisible();
+    expect(screen.getByText(copy.guest.title)).toBeVisible();
+    const signIn = screen.getByRole('link', { name: copy.guest.signIn });
+    expect(signIn).toHaveAttribute('href', expect.stringContaining('/acceso'));
+    expect(screen.queryByRole('button', { name: copy.pay.submit })).toBeNull();
+    expect(quote).not.toHaveBeenCalled();
+  });
+
+  it('si el servidor responde que no hay sesión, también cae a la vista de entrar', async () => {
+    fill(A);
+    mount({
+      quote: () => Promise.resolve({ ok: false, reason: 'unauthorized' }),
+      loadCatalog: () => Promise.resolve({ ok: false, reason: 'failed' }),
+    });
+    expect(await screen.findByText(copy.guest.title)).toBeVisible();
+  });
+});

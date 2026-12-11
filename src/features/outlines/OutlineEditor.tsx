@@ -28,6 +28,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import { track } from '@/data/analytics/catalog';
@@ -64,6 +65,117 @@ export interface OutlineEditorProps {
   jumpRef?: { current: ((nodeId: string) => void) | null };
   /** Entrega el editor ya creado, por ejemplo para pedirle el foco o para las pruebas */
   onReady?: (editor: Editor) => void;
+  /**
+   * Dónde queda pegada la barra de herramientas al desplazarse, un valor de CSS como `0px`. Sin él va
+   * debajo del encabezado de la app. Sirve cuando el editor vive en un panel con su propio desplazamiento
+   */
+  stickyTop?: string;
+  /** Avisa el id de la línea donde está el cursor, y null si no está en una línea. Solo cuando cambia */
+  onActiveLine?: (nodeId: string | null) => void;
+  /**
+   * Algo que se pinta a la derecha de una línea, alineado con su primer renglón, por ejemplo su minuto.
+   * Devuelve null para las líneas que no llevan nada. Con esta propiedad el recuadro deja un margen a la
+   * derecha. Debe cambiar de identidad cuando cambia lo que pinta, y no debe leer el editor
+   */
+  lineAside?: (nodeId: string) => ReactNode;
+}
+
+/** Una línea con su lugar en el recuadro, para pintar lo que se le pone al lado */
+interface AsideSpot {
+  id: string;
+  top: number;
+}
+
+/** Ancho que se reserva a la derecha cuando hay lineAside, el de un botón de minuto */
+const ASIDE_WIDTH = '4.25rem';
+
+/** El id de la línea del cursor, o null */
+function activeLineId(editor: Editor): string | null {
+  const { $head } = editor.state.selection;
+  if ($head.parent.type.name !== 'paragraph' || $head.depth < 2) return null;
+  const item = $head.node($head.depth - 1);
+  if (item.type.name !== 'listItem') return null;
+  const { nodeId } = item.attrs as { nodeId?: unknown };
+  return typeof nodeId === 'string' ? nodeId : null;
+}
+
+/** Avisa de la línea del cursor cada vez que cambia. Lo pedido va en una ref, así no se reengancha */
+function useActiveLine(editor: Editor, onActiveLine: ((nodeId: string | null) => void) | undefined) {
+  const callback = useRef(onActiveLine);
+  useEffect(() => {
+    callback.current = onActiveLine;
+  });
+  const enabled = onActiveLine !== undefined;
+  useEffect(() => {
+    if (!enabled) return;
+    let last: string | null | undefined;
+    const check = () => {
+      if (!editor.isInitialized || editor.isDestroyed) return;
+      const next = activeLineId(editor);
+      if (next === last) return;
+      last = next;
+      callback.current?.(next);
+    };
+    check();
+    // La vista se une al documento después de crear el editor, y ahí ya hay una línea con el cursor
+    const frame = requestAnimationFrame(check);
+    editor.on('create', check);
+    editor.on('transaction', check);
+    editor.on('focus', check);
+    return () => {
+      cancelAnimationFrame(frame);
+      editor.off('create', check);
+      editor.off('transaction', check);
+      editor.off('focus', check);
+    };
+  }, [editor, enabled]);
+}
+
+/** Dónde está cada línea con id, para pintarle su aside. Solo trabaja si se pidió lineAside */
+function useAsideSpots(editor: Editor, box: RefObject<HTMLDivElement | null>, enabled: boolean) {
+  const [spots, setSpots] = useState<AsideSpot[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    const measure = () => {
+      const outer = box.current;
+      if (!outer || !editor.isInitialized || editor.isDestroyed) return;
+      const frame = outer.getBoundingClientRect();
+      const next: AsideSpot[] = [];
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name !== 'listItem') return true;
+        const { nodeId } = node.attrs as { nodeId?: unknown };
+        // El párrafo es el primer hijo de la línea
+        const dom = editor.view.nodeDOM(pos + 1);
+        if (typeof nodeId === 'string' && dom instanceof HTMLElement) {
+          next.push({ id: nodeId, top: Math.round(dom.getBoundingClientRect().top - frame.top) });
+        }
+        return true;
+      });
+      setSpots((previous) =>
+        previous.length === next.length &&
+        previous.every((spot, index) => spot.id === next[index]?.id && spot.top === next[index].top)
+          ? previous
+          : next,
+      );
+    };
+    measure();
+    // La vista de ProseMirror se une al documento después de crear el editor, así que se vuelve a medir ya montada
+    const frame = requestAnimationFrame(measure);
+    editor.on('create', measure);
+    editor.on('transaction', measure);
+    window.addEventListener('resize', measure);
+    // Un cambio de ancho recoloca los renglones aunque el documento no cambie
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    if (observer && box.current) observer.observe(box.current);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      editor.off('create', measure);
+      editor.off('transaction', measure);
+      window.removeEventListener('resize', measure);
+    };
+  }, [editor, box, enabled]);
+  return enabled ? spots : [];
 }
 
 /** Dónde está la línea del cursor dentro del recuadro del editor, para poner su botón al lado */
@@ -154,6 +266,9 @@ export function OutlineEditor({
   initialLine = null,
   jumpRef,
   onReady,
+  stickyTop,
+  onActiveLine,
+  lineAside,
 }: OutlineEditorProps) {
   const text = t.outlines.editor;
   const [initial] = useState(() => outlineToDoc(nodes, newId));
@@ -238,6 +353,8 @@ export function OutlineEditor({
   });
 
   const { spot, focused } = useLineSpot(editor, box);
+  useActiveLine(editor, onActiveLine);
+  const asideSpots = useAsideSpots(editor, box, lineAside !== undefined);
   // El menú es de una línea. Si el cursor se va a otra, se cierra solo
   const openMenu = menu !== null && spot !== null && menu.pos === spot.pos ? menu : null;
 
@@ -329,6 +446,7 @@ export function OutlineEditor({
         aria-label={text.toolbar}
         // Debajo del encabezado fijo, que mide 3 rem y su borde en el teléfono y 4 rem en computadora
         className="sticky top-[calc(3rem+1px)] z-10 -mx-1 flex gap-0.5 overflow-x-auto bg-surface px-1 py-1 sm:gap-1 lg:top-topbar lg:flex-wrap lg:overflow-visible"
+        {...(stickyTop !== undefined ? { style: { top: stickyTop } } : {})}
       >
         <Button
           ref={firstTool}
@@ -371,8 +489,25 @@ export function OutlineEditor({
       <div
         ref={box}
         className="relative rounded-lg border border-line-strong bg-surface p-3 focus-within:outline-2 focus-within:outline-focus"
+        {...(lineAside ? { style: { paddingRight: ASIDE_WIDTH } } : {})}
       >
         <EditorContent editor={editor} />
+        {lineAside
+          ? asideSpots.map((aside) => {
+              const content = lineAside(aside.id);
+              if (content === null || content === undefined || content === false) return null;
+              return (
+                <div
+                  key={aside.id}
+                  data-line-aside={aside.id}
+                  className="absolute right-1 flex justify-end"
+                  style={{ top: aside.top, width: `calc(${ASIDE_WIDTH} - 0.5rem)` }}
+                >
+                  {content}
+                </div>
+              );
+            })
+          : null}
         {showLineButton ? (
           <button
             type="button"

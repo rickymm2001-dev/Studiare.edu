@@ -179,6 +179,16 @@ test.describe('clase de pregrado', () => {
     );
     await expect(player.frameLocator('iframe').getByText('Reproductor simulado')).toBeVisible();
     await expect(player.getByText(new RegExp(STUDENT.email)).first()).toBeVisible();
+    // En computadora el video es el centro y a su derecha va el panel con Temario, Apuntes y Tarjetas
+    const panel = page.getByRole('complementary', { name: t.lanes.lesson.panelLabel });
+    await expect(panel.getByRole('tab')).toHaveText([
+      t.lanes.lesson.tabs.syllabus,
+      t.lanes.lesson.tabs.notes,
+      t.lanes.lesson.tabs.cards,
+    ]);
+    await expect(
+      panel.getByRole('list', { name: t.lanes.lesson.syllabus.listLabel('Bloque de prueba A') }),
+    ).toBeVisible();
     // El reproductor simulado reproduce unos segundos y el progreso se manda al servidor, que lo topa
     await expect.poll(() => courses.progressCalls().length, { timeout: 15_000 }).toBeGreaterThan(0);
     const first = courses.progressCalls()[0]?.body as { lessonId: string; delta: number };

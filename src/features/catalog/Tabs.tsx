@@ -11,18 +11,27 @@ export interface TabItem<Id extends string> {
   panel: ReactNode;
 }
 
+/** Clases opcionales para usar las pestañas en otro lugar, como el panel de la clase. Por omisión no cambia nada */
+export interface TabsClassNames {
+  root?: string;
+  list?: string;
+  panel?: string;
+}
+
 export function Tabs<Id extends string>({
   label,
   idPrefix,
   tabs,
   active,
   onChange,
+  classNames,
 }: {
   label: string;
   idPrefix: string;
   tabs: readonly TabItem<Id>[];
   active: Id;
   onChange: (id: Id) => void;
+  classNames?: TabsClassNames;
 }) {
   const refs = useRef(new Map<Id, HTMLButtonElement>());
   const activeIndex = Math.max(
@@ -55,11 +64,14 @@ export function Tabs<Id extends string>({
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className={cn('flex flex-col gap-6', classNames?.root)}>
       <div
         role="tablist"
         aria-label={label}
-        className="-mx-5 flex gap-1 overflow-x-auto border-b border-line px-5 lg:mx-0 lg:px-0"
+        className={cn(
+          '-mx-5 flex gap-1 overflow-x-auto border-b border-line px-5 lg:mx-0 lg:px-0',
+          classNames?.list,
+        )}
       >
         {tabs.map((tab, index) => {
           const selected = index === activeIndex;
@@ -102,7 +114,7 @@ export function Tabs<Id extends string>({
           aria-labelledby={`${idPrefix}-tab-${tab.id}`}
           hidden={index !== activeIndex}
           tabIndex={0}
-          className="flex flex-col gap-6 outline-offset-4"
+          className={cn('flex flex-col gap-6 outline-offset-4', classNames?.panel)}
         >
           {index === activeIndex ? tab.panel : null}
         </div>

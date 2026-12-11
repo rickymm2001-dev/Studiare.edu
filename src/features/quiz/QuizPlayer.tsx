@@ -3,6 +3,7 @@
 // cero se envía solo lo contestado, una sola vez
 import { useEffect, useRef, useState } from 'react';
 import type { OpenedQuiz, QuizResult, SubmitFailure } from '@/data/catalog/quizzes';
+import type { LessonContext } from '@/data/usecases/lessonStudy';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { Button } from '@/ui/components/button';
 import { ProgressBar } from '@/ui/components/progress-bar';
@@ -40,6 +41,7 @@ export function QuizPlayer({
   onRestart,
   onBack,
   backLabel,
+  lessonContext,
 }: {
   quiz: OpenedQuiz;
   submit: SubmitQuizFn;
@@ -47,6 +49,8 @@ export function QuizPlayer({
   onRestart: () => void;
   onBack: () => void;
   backLabel?: string;
+  /** La clase de donde se abrió, si se sabe. Con ella las fallas se vuelven tarjetas */
+  lessonContext?: LessonContext;
 }) {
   const [draft, setDraft] = useState<QuizDraft>({});
   const [phase, setPhase] = useState<'answering' | 'sending' | 'done'>('answering');
@@ -111,6 +115,9 @@ export function QuizPlayer({
         onRetry={onRestart}
         onBack={onBack}
         {...(backLabel ? { backLabel } : {})}
+        {...(lessonContext
+          ? { lessonStudy: { context: lessonContext, quiz: { id: quiz.id, title: quiz.title } } }
+          : {})}
       />
     );
   }

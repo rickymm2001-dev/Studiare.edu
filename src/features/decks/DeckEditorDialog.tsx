@@ -3,7 +3,7 @@
 // plano que se guarda escapado. Una tarjeta nueva aparece en Repasar al guardarla.
 import { Pencil, Trash2, X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { htmlToText } from '@/data/content/plainText';
@@ -12,8 +12,6 @@ import { saveNoteAndSignals } from '@/data/usecases/aiCards';
 import { useLiveData } from '@/data/hooks';
 import type { Deck, Note } from '@/data/schemas/decks';
 import {
-  cardOrdinals,
-  convertDraft,
   deleteManualNote,
   draftOf,
   validateDraft,
@@ -27,28 +25,15 @@ import { buildDuplicateIndex, findDuplicates } from '@/engines/duplicates';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { TextAreaField } from '@/ui/components/field';
-import { segmentedItem, segmentedList } from '@/ui/components/segmented-classes';
 import type { ReadySession } from '../shared/RequireSession';
 import { useDebouncedValue } from '../shared/useDebouncedValue';
 import { CardQualityHints } from './CardQualityHints';
 import { followedDeckIds } from './followed';
-
-/** Los tipos de tarjeta en el orden en que se ofrecen */
-const KINDS: readonly NoteKind[] = ['basic', 'basic_reverse', 'cloze'];
+import { emptyDraft } from './noteDraft';
+import { NoteDraftFields } from './NoteDraftFields';
 
 /** Pausa tras teclear antes de revisar la tarjeta, para no anunciar cada letra al lector de pantalla */
 const HINTS_DELAY_MS = 500;
-
-const emptyDraft = (kind: NoteKind): NoteDraft => {
-  switch (kind) {
-    case 'basic':
-    case 'basic_reverse':
-      return { kind, front: '', back: '' };
-    case 'cloze':
-      return { kind, text: '', extra: '' };
-  }
-};
 
 /** Primeras palabras de una tarjeta, para nombrar sus botones */
 function previewOf(note: Note): string {
@@ -69,7 +54,6 @@ export function DeckEditorDialog({
   onClose: () => void;
 }) {
   const api = useDataApi();
-  const kindHelpId = useId();
   const text = t.decks.editor;
   const notes = useLiveData(
     async () => (await api.repos.notes.list()).filter((note) => note.deckId === deck.id),
@@ -180,14 +164,6 @@ export function DeckEditorDialog({
   );
 
   const errorText = error === null ? null : error === 'save' ? text.saveError : text.errors[error];
-  // La cuenta de cartas avisa lo que no es obvio, los huecos de una cloze y las dos de una inversa
-  const cardCount = draft.kind === 'basic' ? 0 : cardOrdinals(draft).length;
-  const kindLabels: Record<NoteKind, string> = {
-    basic: text.basic,
-    basic_reverse: text.basicReverse,
-    cloze: text.cloze,
-  };
-
   return (
     <Dialog.Root
       open
@@ -222,83 +198,13 @@ export function DeckEditorDialog({
               void submit();
             }}
           >
-            {/* Elegir un tipo excluye a los otros, así que toma la forma de las pestañas y los
-                filtros excluyentes (H01 de la revisión de B2) y sigue siendo un grupo de radios */}
-            <fieldset aria-describedby={kindHelpId}>
-              <legend className="mb-1 font-medium">{text.kind}</legend>
-              <div className={segmentedList}>
-                {KINDS.map((kind) => (
-                  <label
-                    key={kind}
-                    className={segmentedItem(
-                      draft.kind === kind,
-                      'grow cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus',
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="tipo-tarjeta"
-                      className="sr-only"
-                      checked={draft.kind === kind}
-                      // Cambiar de tipo conserva lo escrito, como Cambiar tipo de nota en Anki
-                      onChange={() => {
-                        setDraft(convertDraft(draft, kind));
-                        setError(null);
-                      }}
-                    />
-                    {kindLabels[kind]}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <p id={kindHelpId} className="-mt-1 text-sm text-fg-muted">
-              {text.kindHelp[draft.kind]}
-            </p>
-
-            {draft.kind === 'cloze' ? (
-              <>
-                <TextAreaField
-                  label={text.text}
-                  hint={text.clozeHint}
-                  value={draft.text}
-                  maxLength={3000}
-                  onChange={(event) => {
-                    setDraft({ ...draft, text: event.target.value });
-                  }}
-                />
-                <TextAreaField
-                  label={text.extra}
-                  value={draft.extra}
-                  maxLength={3000}
-                  className="[&_textarea]:min-h-16"
-                  onChange={(event) => {
-                    setDraft({ ...draft, extra: event.target.value });
-                  }}
-                />
-              </>
-            ) : (
-              <>
-                <TextAreaField
-                  label={draft.kind === 'basic' ? text.front : text.reverseFront}
-                  value={draft.front}
-                  maxLength={3000}
-                  onChange={(event) => {
-                    setDraft({ ...draft, front: event.target.value });
-                  }}
-                />
-                <TextAreaField
-                  label={draft.kind === 'basic' ? text.back : text.reverseBack}
-                  value={draft.back}
-                  maxLength={3000}
-                  onChange={(event) => {
-                    setDraft({ ...draft, back: event.target.value });
-                  }}
-                />
-              </>
-            )}
-            {cardCount > 0 ? (
-              <p className="text-sm text-fg-muted">{text.cards(cardCount)}</p>
-            ) : null}
+            <NoteDraftFields
+              draft={draft}
+              onChange={setDraft}
+              onKindChange={() => {
+                setError(null);
+              }}
+            />
             <CardQualityHints issues={issues} duplicates={duplicates} />
 
             {errorText ? (

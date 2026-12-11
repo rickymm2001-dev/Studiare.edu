@@ -22,6 +22,7 @@ const TABS: readonly { to: string; label: string; flag?: FeatureFlag }[] = [
   { to: paths.courseAdminCommissions, label: copy.tabs.commissions },
   { to: paths.courseAdminAlerts, label: copy.tabs.alerts },
   { to: paths.courseAdminReviews, label: copy.tabs.reviews, flag: 'courseReviews' },
+  { to: paths.courseAdminCoupons, label: copy.tabs.coupons },
 ];
 
 export function CourseAdminArea() {

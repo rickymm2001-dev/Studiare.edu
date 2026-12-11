@@ -1,7 +1,9 @@
 // Pregrado, alumna con sesión simulada. El catálogo de cursos, la ficha de un curso, la compra por tarjeta, OXXO y
 // SPEI, y la pantalla de resultado en sus estados. Los precios salen del servidor simulado, que es quien los decide.
 // Ninguna prueba escribe un monto. Lo comparan con el que dio el servidor, ya con el formato de la app
+import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { IDS, WORLD_PRICES } from './support/courseWorld';
 import { expect, signIn, STUDENT, test } from './support/fixtures';
 
@@ -221,5 +223,86 @@ test.describe('resultado de la compra', () => {
     });
     await page.goto(`/compra/resultado?orden=${order.id}&estado=cancelado`);
     await expect(page.getByRole('heading', { name: result.canceledTitle })).toBeVisible();
+  });
+});
+
+// El carrito con cupones, detrás de la bandera courseCart. El servidor simulado decide precios y descuentos
+test.describe('carrito de pregrado', () => {
+  const cart = t.lanes.cart;
+
+  test.beforeEach(async ({ page, cloud, courses }) => {
+    await signIn(page, cloud, courses, STUDENT);
+    await page.addInitScript(
+      ([key]) => {
+        window.localStorage.setItem(key as string, JSON.stringify({ courseCart: true }));
+      },
+      [FLAGS_KEY],
+    );
+  });
+
+  test('se agrega un curso desde su ficha, se aplica un cupón y se paga con el total del servidor', async ({
+    page,
+    courses,
+  }) => {
+    await page.goto('/cursos/materia-uno/bloque-a');
+    await page.getByRole('button', { name: cart.add.add }).click();
+    await expect(page.getByRole('link', { name: cart.add.inCart })).toBeVisible();
+    await page.getByRole('link', { name: shellNavText.cart.label(1) }).first().click();
+    await expect(page).toHaveURL(/\/carrito$/);
+    await expect(page.getByRole('heading', { level: 1, name: cart.screen.title })).toBeVisible();
+    const summary = page.getByRole('complementary', { name: cart.screen.summaryLabel });
+    await expect(summary).toContainText(price(WORLD_PRICES.block));
+    await page.getByLabel(cart.coupon.label).fill('prueba10');
+    await page.getByRole('button', { name: cart.coupon.apply }).click();
+    await expect(page.getByText(cart.coupon.applied('PRUEBA10'))).toBeVisible();
+    await page.getByRole('button', { name: cart.pay.submit }).click();
+    await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//);
+    const [call] = courses.callsTo('function', 'create-cart-checkout');
+    expect(call?.body).toMatchObject({
+      productIds: [IDS.productBlockA],
+      method: 'card',
+      couponCode: 'PRUEBA10',
+    });
+    const [quote] = courses.callsTo('rpc', 'quote_course_cart').slice(-1);
+    expect(quote?.body).toMatchObject({ p_products: [IDS.productBlockA], p_coupon: 'PRUEBA10' });
+  });
+
+  test('un código que el servidor rechaza se dice y el carrito sigue en pie', async ({ page }) => {
+    await page.goto('/cursos/materia-uno/bloque-a');
+    await page.getByRole('button', { name: cart.add.add }).click();
+    await page.goto('/carrito');
+    await page.getByLabel(cart.coupon.label).fill('AGOTADO');
+    await page.getByRole('button', { name: cart.coupon.apply }).click();
+    await expect(page.getByText(cart.coupon.reasons.exhausted)).toBeVisible();
+    await expect(page.getByRole('button', { name: cart.pay.submit })).toBeEnabled();
+  });
+
+  test('OXXO se apaga cuando el total pasa del tope del servidor', async ({ page, courses }) => {
+    courses.setOxxoMax(1);
+    await page.goto('/cursos/materia-uno/bloque-a');
+    await page.getByRole('button', { name: cart.add.add }).click();
+    await page.goto('/carrito');
+    await expect(
+      page.getByRole('radio', { name: new RegExp(purchase.methods.oxxo.label) }),
+    ).toBeDisabled();
+  });
+
+  test('con SPEI queda en espera y el resultado del carrito vacía el carrito cuando llega el pago', async ({
+    page,
+    courses,
+  }) => {
+    await page.goto('/cursos/materia-uno/bloque-a');
+    await page.getByRole('button', { name: cart.add.add }).click();
+    await page.goto('/carrito');
+    await page.getByRole('radio', { name: new RegExp(purchase.methods.spei.label) }).check();
+    await page.getByRole('button', { name: cart.pay.submit }).click();
+    await expect(page).toHaveURL(/\/compra\/resultado\?carrito=/);
+    await expect(page.getByRole('heading', { name: result.pendingTitle })).toBeVisible();
+    const order = courses.orders.at(-1);
+    if (!order) throw new Error('No se creó la orden');
+    courses.setOrderStatus(order.id, 'paid');
+    await expect(page.getByRole('heading', { name: result.paidTitle })).toBeVisible({ timeout: 15_000 });
+    await page.goto('/carrito');
+    await expect(page.getByText(cart.screen.empty.title)).toBeVisible();
   });
 });

@@ -225,6 +225,23 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
+  // Carrito con varios cursos y cupones (docs/CARRITO_Y_CUPONES.md). Solo pregrado. Apagada en los tres entornos. Apagada la ficha
+  // del curso solo ofrece la compra directa y la ruta /carrito lleva al catálogo. El servidor tiene sus funciones aparte
+  // (quote_course_cart y create-cart-checkout), que Ricardo publica con su sí. Se prende desde platform_settings, clave
+  // feature_flags, cuando las migraciones y las funciones estén aplicadas y probadas en modo prueba de Stripe
+  courseCart: {
+    description:
+      'Carrito con varios cursos, cupones y su pantalla de resultado, solo de la construcción de pregrado',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // Cuarta pestaña del panel de la clase, la transcripción (docs/CLASE_COMO_CENTRO.md). Solo pregrado. Apagada en los
+  // tres entornos y sin construir, solo está el lugar de la pestaña. La servirá una función del servidor con has_access
+  lessonTranscript: {
+    description: 'Pestaña Transcripción del panel de la clase, solo de la construcción de pregrado',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
 } as const satisfies Record<string, FlagDef>;
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;

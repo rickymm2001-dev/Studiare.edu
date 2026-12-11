@@ -1,0 +1,317 @@
+/* eslint-disable @typescript-eslint/unbound-method -- los espías de vi.fn se comparan sin llamarlos */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it, vi } from 'vitest';
+import { fetchCheckoutStatus, quoteCart, startCartCheckout } from './cartCheckout';
+
+const A = '4f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e51';
+const B = '4f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e52';
+const CHECKOUT = '3f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';
+
+// Montos inventados para las pruebas, no de ningún producto
+const okReply = {
+  ok: true,
+  lines: [
+    {
+      product_id: A,
+      title: 'Curso de prueba A',
+      kind: 'block',
+      list_mxn: 100,
+      discount_mxn: 10,
+      charged_mxn: 90,
+      list_cents: 10000,
+      discount_cents: 1000,
+      amount_cents: 9000,
+    },
+    {
+      product_id: B,
+      title: 'Curso de prueba B',
+      kind: 'lesson',
+      list_mxn: 50,
+      discount_mxn: 0,
+      charged_mxn: 50,
+      list_cents: 5000,
+      discount_cents: 0,
+      amount_cents: 5000,
+    },
+  ],
+  list_total_mxn: 150,
+  discount_total_mxn: 10,
+  charged_total_mxn: 140,
+  amount_cents: 14000,
+  coupon_id: '8f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f',
+  coupon_code: 'PRUEBA10',
+  oxxo_max_mxn: 5000,
+};
+
+const rpcCloud = (reply: { data?: unknown; error?: unknown } | Error) =>
+  ({
+    rpc: vi.fn(() => (reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply))),
+    functions: {
+      invoke: vi.fn(() => (reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply))),
+    },
+  }) as unknown as SupabaseClient;
+
+const failure = (status: number, body: Record<string, unknown>) => ({
+  error: { context: new Response(JSON.stringify(body), { status }) },
+});
+
+describe('quoteCart', () => {
+  it('lee la cotización del servidor tal cual, con su total en centavos', async () => {
+    const cloud = rpcCloud({ data: okReply });
+    const result = await quoteCart(cloud, [A, B], ' prueba10 ');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.quote.amountCents).toBe(14000);
+    expect(result.quote.chargedMxn).toBe(140);
+    expect(result.quote.discountMxn).toBe(10);
+    expect(result.quote.couponCode).toBe('PRUEBA10');
+    expect(result.quote.oxxoMaxMxn).toBe(5000);
+    expect(result.quote.lines.map((line) => line.title)).toEqual([
+      'Curso de prueba A',
+      'Curso de prueba B',
+    ]);
+    expect(cloud.rpc).toHaveBeenCalledWith('quote_course_cart', {
+      p_products: [A, B],
+      p_coupon: 'prueba10',
+    });
+  });
+
+  it('sin código manda null, y un tope de OXXO vacío queda en null', async () => {
+    const cloud = rpcCloud({ data: { ...okReply, coupon_code: null, oxxo_max_mxn: null } });
+    const result = await quoteCart(cloud, [A], '  ');
+    expect(cloud.rpc).toHaveBeenCalledWith('quote_course_cart', { p_products: [A], p_coupon: null });
+    expect(result.ok && result.quote.oxxoMaxMxn).toBeNull();
+    expect(result.ok && result.quote.couponCode).toBeNull();
+  });
+
+  it.each([
+    ['already_owned', { product_id: A }],
+    ['unavailable', { product_id: A }],
+    ['no_price', { product_id: A }],
+    ['cart_overlap', { product_ids: [A, B] }],
+    ['too_many_items', { max_items: 10 }],
+    ['min_charge', { min_charge_mxn: 20 }],
+    ['invalid', {}],
+  ])('traduce el rechazo %s', async (reason, extra) => {
+    const cloud = rpcCloud({ data: { ok: false, reason, oxxo_max_mxn: null, ...extra } });
+    const result = await quoteCart(cloud, [A, B], null);
+    expect(result).toMatchObject({ ok: false, reason, oxxoMaxMxn: null });
+  });
+
+  it.each([
+    'not_found',
+    'inactive',
+    'not_started',
+    'expired',
+    'exhausted',
+    'user_limit',
+    'not_applicable',
+  ])('trae el motivo del cupón %s', async (couponReason) => {
+    const cloud = rpcCloud({
+      data: { ok: false, reason: 'coupon_invalid', coupon_reason: couponReason },
+    });
+    expect(await quoteCart(cloud, [A], 'X')).toMatchObject({
+      ok: false,
+      reason: 'coupon_invalid',
+      couponReason,
+    });
+  });
+
+  it('un motivo de cupón desconocido cuenta como código que no existe', async () => {
+    const cloud = rpcCloud({
+      data: { ok: false, reason: 'coupon_invalid', coupon_reason: 'inventado' },
+    });
+    expect(await quoteCart(cloud, [A], 'X')).toMatchObject({ couponReason: 'not_found' });
+  });
+
+  it('distingue sin sesión, otro dispositivo y fallo', async () => {
+    expect(await quoteCart(rpcCloud({ error: { code: '28000' } }), [A], null)).toEqual({
+      ok: false,
+      reason: 'unauthorized',
+    });
+    expect(await quoteCart(rpcCloud({ error: { code: '42501' } }), [A], null)).toEqual({
+      ok: false,
+      reason: 'device',
+    });
+    expect(await quoteCart(rpcCloud({ error: { code: '500' } }), [A], null)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+    expect(await quoteCart(rpcCloud(new Error('red')), [A], null)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+  });
+
+  it('una respuesta que no se entiende es un fallo', async () => {
+    expect(await quoteCart(rpcCloud({ data: { ok: true, lines: [] } }), [A], null)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+    expect(await quoteCart(rpcCloud({ data: { ok: false, reason: 'rara' } }), [A], null)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+  });
+});
+
+describe('startCartCheckout', () => {
+  const input = {
+    productIds: [A, B],
+    method: 'oxxo' as const,
+    couponCode: 'PRUEBA10',
+    expectedTotalCents: 14000,
+  };
+
+  it('manda los cursos, el método, el cupón y el total que el alumno vio, y nada más', async () => {
+    const cloud = rpcCloud({
+      data: { status: 'open', checkoutId: CHECKOUT, url: 'https://checkout.stripe.com/c/pay/cs_1' },
+    });
+    const result = await startCartCheckout(cloud, input);
+    expect(result).toEqual({
+      ok: true,
+      kind: 'open',
+      checkoutId: CHECKOUT,
+      url: 'https://checkout.stripe.com/c/pay/cs_1',
+    });
+    expect(cloud.functions.invoke).toHaveBeenCalledWith('create-cart-checkout', {
+      body: {
+        productIds: [A, B],
+        method: 'oxxo',
+        couponCode: 'PRUEBA10',
+        expectedTotalCents: 14000,
+      },
+    });
+  });
+
+  it('rechaza una dirección que no es de Stripe', async () => {
+    const cloud = rpcCloud({
+      data: { status: 'open', checkoutId: CHECKOUT, url: 'https://malo.com/pagar' },
+    });
+    expect(await startCartCheckout(cloud, input)).toEqual({ ok: false, reason: 'unsafe_url' });
+  });
+
+  it('entiende un pago que ya está en espera', async () => {
+    const cloud = rpcCloud({
+      data: { status: 'pending_payment', checkoutId: CHECKOUT, method: 'spei' },
+    });
+    expect(await startCartCheckout(cloud, input)).toEqual({
+      ok: true,
+      kind: 'pending_payment',
+      checkoutId: CHECKOUT,
+      method: 'spei',
+    });
+  });
+
+  it('si el total cambió trae el total nuevo en centavos', async () => {
+    const cloud = rpcCloud(failure(409, { error: 'price_changed', amountCents: 12500 }));
+    expect(await startCartCheckout(cloud, input)).toEqual({
+      ok: false,
+      reason: 'price_changed',
+      amountCents: 12500,
+    });
+  });
+
+  it('un cupón rechazado trae su motivo, y un curso rechazado su id', async () => {
+    expect(
+      await startCartCheckout(
+        rpcCloud(failure(422, { error: 'coupon_invalid', couponReason: 'exhausted' })),
+        input,
+      ),
+    ).toEqual({ ok: false, reason: 'coupon_invalid', couponReason: 'exhausted' });
+    expect(
+      await startCartCheckout(rpcCloud(failure(409, { error: 'already_owned', productId: A })), input),
+    ).toEqual({ ok: false, reason: 'already_owned', productId: A });
+  });
+
+  it.each([
+    [400, 'invalid'],
+    [401, 'unauthorized'],
+    [404, 'unavailable'],
+    [409, 'no_price'],
+    [409, 'pending_overlap'],
+    [409, 'cart_overlap'],
+    [400, 'too_many_items'],
+    [409, 'method_limit'],
+    [409, 'min_charge'],
+    [502, 'provider'],
+    [503, 'not_configured'],
+  ])('traduce el código %i %s del servidor', async (status, code) => {
+    expect(await startCartCheckout(rpcCloud(failure(status, { error: code })), input)).toEqual({
+      ok: false,
+      reason: code,
+    });
+  });
+
+  it('lo desconocido y las caídas son failed', async () => {
+    expect(await startCartCheckout(rpcCloud(failure(500, { error: 'rara' })), input)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+    expect(await startCartCheckout(rpcCloud(new Error('red')), input)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+    expect(await startCartCheckout(rpcCloud({ data: { status: 'otra' } }), input)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+  });
+});
+
+describe('fetchCheckoutStatus', () => {
+  const row = {
+    id: CHECKOUT,
+    status: 'paid',
+    method: 'card',
+    list_total_mxn: 150,
+    discount_total_mxn: 10,
+    charged_total_mxn: 140,
+    coupon_code: 'PRUEBA10',
+    paid_at: '2027-01-02T10:00:00Z',
+    expires_at: null,
+    items: [
+      {
+        order_id: '5f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e51',
+        product_id: A,
+        title: 'Curso de prueba A',
+        status: 'paid',
+        charged_mxn: 90,
+        discount_mxn: 10,
+        has_access: true,
+      },
+    ],
+  };
+
+  it('lee la compra y sus cursos', async () => {
+    const cloud = rpcCloud({ data: [row] });
+    const result = await fetchCheckoutStatus(cloud, CHECKOUT);
+    expect(cloud.rpc).toHaveBeenCalledWith('my_checkout_status', { p_checkout: CHECKOUT });
+    expect(result.ok && result.checkout.chargedMxn).toBe(140);
+    expect(result.ok && result.checkout.items[0]?.hasAccess).toBe(true);
+    expect(result.ok && result.checkout.couponCode).toBe('PRUEBA10');
+  });
+
+  it('una compra ajena o que no existe es not_found', async () => {
+    expect(await fetchCheckoutStatus(rpcCloud({ data: [] }), CHECKOUT)).toEqual({
+      ok: false,
+      reason: 'not_found',
+    });
+  });
+
+  it('distingue el dispositivo, el fallo y la respuesta rota', async () => {
+    expect(await fetchCheckoutStatus(rpcCloud({ error: { code: '42501' } }), CHECKOUT)).toEqual({
+      ok: false,
+      reason: 'device',
+    });
+    expect(await fetchCheckoutStatus(rpcCloud({ error: { code: '500' } }), CHECKOUT)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+    expect(await fetchCheckoutStatus(rpcCloud({ data: [{ id: 'x' }] }), CHECKOUT)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+  });
+});
+/* eslint-enable @typescript-eslint/unbound-method -- fin del bloque de espías */

@@ -5,6 +5,8 @@ export const shellNavText = {
   paths: {
     /** La ruta del catálogo público. La registra el carril de contenido */
     catalog: '/cursos',
+    /** La pantalla del carrito. La registra el carril Dinero (commerce.ts) */
+    cart: '/carrito',
   },
   nav: {
     catalog: 'Cursos',
@@ -17,6 +19,10 @@ export const shellNavText = {
     open: 'Abrir tu menú de cuenta',
     /** Etiqueta del bloque con el nombre del alumno */
     signedInAs: 'Sesión abierta',
+  },
+  // El contador del carrito en la barra superior. Solo lo que necesita el marco, el resto vive en lanes/cart.ts
+  cart: {
+    label: (count: number) => (count === 1 ? 'Carrito, 1 curso' : `Carrito, ${String(count)} cursos`),
   },
   guest: {
     label: 'Navegación del catálogo',

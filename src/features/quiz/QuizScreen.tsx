@@ -1,7 +1,7 @@
 // Pantalla del cuestionario (C3), la ruta /cuestionario/:quizId. Abre el cuestionario con quiz_for_attempt, que
 // revisa sesión, dispositivo y acceso, y deja contestarlo en QuizPlayer. Las preguntas llegan sin la correcta. Con
 // tiempo límite, abrir deja anotado el inicio. Reintentar vuelve a abrir
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useCallback } from 'react';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { accessLaneText } from '@/i18n/lanes/access';
@@ -13,6 +13,7 @@ import { Button } from '@/ui/components/button';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import { defaultOpenQuiz, defaultSubmitQuiz, type OpenQuizFn, type SubmitQuizFn } from './loaders';
 import { QuizPlayer } from './QuizPlayer';
+import { lessonContextFromState } from './lessonContext';
 
 const text = contentLaneText.quiz;
 
@@ -38,6 +39,9 @@ export function QuizScreen({
   const back = () => {
     void navigate(lessonId ? lessonPath(lessonId) : myCoursesPath);
   };
+  // El contexto de la clase viaja en el estado de la ruta, desde LessonQuizSlot. Sin él no hay tarjetas
+  const location = useLocation();
+  const lessonContext = lessonContextFromState(location.state, lessonId);
   const backLabel = lessonId ? text.backToLesson : text.backToCourses;
 
   if (state.status === 'loading') {
@@ -76,6 +80,7 @@ export function QuizScreen({
           onRestart={retry}
           onBack={back}
           backLabel={backLabel}
+          {...(lessonContext ? { lessonContext } : {})}
         />
       )}
     </>

@@ -1,0 +1,230 @@
+// Las piezas de la pantalla del carrito. Una línea del carrito, el cupón, el resumen con el total y la forma de pago.
+// Todo monto que se pinta aquí ya viene del servidor (quote_course_cart). Nada se suma ni se descuenta en el cliente
+import { Trash2 } from 'lucide-react';
+import { useId, useState, type SyntheticEvent } from 'react';
+import { Link } from 'react-router';
+import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
+import type { CartCouponReason, CartQuote, QuoteLine } from '@/data/commerce/cartCheckout';
+import type { CourseMethod } from '@/data/commerce/courseCheckout';
+import { t } from '@/i18n/es-MX';
+import { Badge } from '@/ui/components/badge';
+import { Button } from '@/ui/components/button';
+import { TextField } from '@/ui/components/field';
+import { RadioCards } from '@/ui/components/radio-cards';
+import type { FlagReason } from './useCartQuote';
+
+const text = t.lanes.cart;
+const price = (mxn: number): string => t.billing.price(mxn);
+
+export interface LineView {
+  productId: string;
+  title: string;
+  /** Lo que el servidor cotizó. Falta cuando el curso está señalado o todavía no hay cotización */
+  quoted: QuoteLine | null;
+  flag: FlagReason | null;
+  /** El precio de lista que el catálogo público dio, para quien todavía no entra */
+  listMxn?: number | null;
+}
+
+export function CartLineItem({
+  line,
+  onRemove,
+}: {
+  line: LineView;
+  onRemove: (productId: string, title: string) => void;
+}) {
+  const { quoted, flag } = line;
+  const discounted = quoted !== null && quoted.discountMxn > 0;
+  const kind = quoted?.kind ? text.screen.kinds[quoted.kind] : null;
+  return (
+    <li
+      data-cart-line={line.productId}
+      className="flex flex-col gap-2 rounded-[10px] border border-line bg-surface p-4 shadow-card"
+    >
+      <div className="flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          {kind ? <Badge className="self-start">{kind}</Badge> : null}
+          <p className="m-0 font-bold break-words text-fg">{line.title}</p>
+        </div>
+        {flag === null && quoted ? (
+          <p className="m-0 flex shrink-0 flex-col items-end text-right">
+            {discounted ? (
+              <span className="text-sm text-fg-muted line-through">{price(quoted.listMxn)}</span>
+            ) : null}
+            <span className="font-display text-lg font-extrabold text-heading tabular-nums">
+              {price(quoted.chargedMxn)}
+            </span>
+          </p>
+        ) : flag === null && line.listMxn != null ? (
+          <p className="m-0 shrink-0 font-display text-lg font-extrabold text-heading tabular-nums">
+            {price(line.listMxn)}
+          </p>
+        ) : null}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="-mt-1 -mr-2 shrink-0"
+          aria-label={text.screen.removeLabel(line.title)}
+          onClick={() => {
+            onRemove(line.productId, line.title);
+          }}
+        >
+          <Trash2 aria-hidden />
+        </Button>
+      </div>
+      {flag ? (
+        <p className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
+          {text.screen.flags[flag]}
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
+export function CouponBox({
+  appliedCode,
+  problem,
+  busy,
+  onApply,
+  onRemove,
+}: {
+  /** El código que el servidor aceptó, o null */
+  appliedCode: string | null;
+  problem: CartCouponReason | null;
+  busy: boolean;
+  onApply: (code: string) => void;
+  onRemove: () => void;
+}) {
+  const [value, setValue] = useState('');
+  const copy = text.coupon;
+  const submit = (event: SyntheticEvent) => {
+    event.preventDefault();
+    const code = value.trim();
+    if (code !== '' && !busy) onApply(code);
+  };
+  if (appliedCode !== null) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="m-0 font-semibold text-success">{copy.applied(appliedCode)}</p>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="min-h-touch"
+          onClick={() => {
+            setValue('');
+            onRemove();
+          }}
+        >
+          {copy.remove}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-2" noValidate>
+      <div className="flex items-end gap-2">
+        <TextField
+          className="min-w-0 flex-1"
+          label={copy.label}
+          hint={problem ? undefined : copy.hint}
+          error={problem ? copy.reasons[problem] : null}
+          value={value}
+          onChange={(event) => {
+            setValue(event.target.value);
+          }}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          maxLength={40}
+        />
+        <Button type="submit" variant="secondary" className="mb-0.5" disabled={busy || value.trim() === ''}>
+          {busy ? copy.applying : copy.apply}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function SummaryBlock({ quote, changed }: { quote: CartQuote; changed: boolean }) {
+  const copy = text.summary;
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-3">
+      {changed ? (
+        <p role="status" className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
+          {text.pay.totalChanged(price(quote.chargedMxn))}
+        </p>
+      ) : null}
+      <dl aria-labelledby={id} className="m-0 flex flex-col gap-2">
+        <div className="flex items-baseline justify-between gap-3 text-sm">
+          <dt className="text-fg-muted">
+            {copy.subtotal}, {copy.courses(quote.lines.length)}
+          </dt>
+          <dd className="m-0 tabular-nums">{price(quote.listMxn)}</dd>
+        </div>
+        {quote.discountMxn > 0 ? (
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <dt className="text-success">{copy.discount(quote.couponCode)}</dt>
+            <dd className="m-0 font-semibold text-success tabular-nums">
+              −{price(quote.discountMxn)}
+            </dd>
+          </div>
+        ) : null}
+        <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
+          <dt id={id} className="font-bold">
+            {copy.total}
+          </dt>
+          <dd className="m-0 font-display text-3xl font-extrabold tracking-tight text-heading tabular-nums">
+            {price(quote.chargedMxn)}
+          </dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+export function MethodPicker({
+  value,
+  onChange,
+  oxxoMaxMxn,
+  oxxoOver,
+}: {
+  value: CourseMethod;
+  onChange: (method: CourseMethod) => void;
+  oxxoMaxMxn: number | null;
+  oxxoOver: boolean;
+}) {
+  const methods = t.lanes.commerce.purchase.methods;
+  return (
+    <RadioCards<CourseMethod>
+      legend={text.pay.methodsLabel}
+      value={value}
+      onValueChange={onChange}
+      options={(['card', 'oxxo', 'spei'] as const).map((method) => {
+        const blocked = method === 'oxxo' && oxxoOver;
+        return {
+          value: method,
+          label: methods[method].label,
+          description:
+            blocked && oxxoMaxMxn !== null
+              ? text.pay.oxxoOver(price(oxxoMaxMxn))
+              : methods[method].hint,
+          disabled: blocked,
+        };
+      })}
+    />
+  );
+}
+
+export function RefundNote() {
+  return (
+    <p className="m-0 text-xs text-fg-muted">
+      {text.pay.refundNote}{' '}
+      <Link to={LEGAL_REFUNDS_PATH} className="underline underline-offset-2">
+        {text.pay.refundLink}
+      </Link>
+    </p>
+  );
+}

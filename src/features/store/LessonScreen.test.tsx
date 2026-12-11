@@ -1,20 +1,134 @@
 // @vitest-environment jsdom
-// Página de clase. Con acceso monta el reproductor y los materiales, sin acceso no lo monta y ofrece comprar
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+// Espacio de la clase. Con acceso monta el reproductor, el temario, los apuntes, las tarjetas, el cuestionario y los
+// materiales. Sin acceso no monta el reproductor, ofrece comprar y muestra solo el temario con candados. Las pruebas
+// de la maqueta de teléfono (pestañas) y de computadora (panel) cambian matchMedia, y las de apuntes y tarjetas usan
+// una base real en memoria
+import 'fake-indexeddb/auto';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { usePreferences, DEFAULT_PREFERENCES } from '@/app/preferences';
 import type { LessonMaterialsResult } from '@/data/catalog/lessonMaterials';
+import { DataProvider } from '@/data/DataProvider';
+import { useDataApi, type DataApi } from '@/data/context';
+import { newId } from '@/data/ids';
+import { makeUser } from '@/data/testing/fixtures';
+import {
+  ensureLessonOutline,
+  lessonStudyIds,
+  type LessonContext,
+} from '@/data/usecases/lessonStudy';
+import { errorOwnerKey } from '@/data/usecases/errorCards';
+import { saveOutline } from '@/data/usecases/outlines';
+import type { LessonMoment } from '@/engines/lessonMoments';
+import { useLessonClockSource, type LessonClockSource } from '@/features/video/useLessonClock';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { LessonScreen, type LessonScreenProps } from './LessonScreen';
 import { accessEntry, CATALOG, IDS, myCourses, NOW, TEST_PRICES } from './testFixtures';
 
-// El reproductor tiene sus propias pruebas. Aquí solo importa si se monta y con qué clase
+// El reproductor tiene sus propias pruebas. Aquí solo importa si se monta y con qué clase, y que se registre en el
+// reloj de la clase como lo hace el de verdad, para poder encender el reloj y ver a dónde se pide saltar
+const player = vi.hoisted(() => ({
+  source: null as LessonClockSource | null,
+  seek: vi.fn(),
+}));
 vi.mock('@/features/video/LessonPlayer', () => ({
-  LessonPlayer: ({ lessonId }: { lessonId: string }) => <div data-testid="player">{lessonId}</div>,
+  LessonPlayer: function LessonPlayerMock({ lessonId }: { lessonId: string }) {
+    const source = useLessonClockSource();
+    useEffect(() => {
+      player.source = source;
+      const detach = source?.attach({ seek: player.seek });
+      return () => {
+        detach?.();
+        player.source = null;
+      };
+    }, [source]);
+    return <div data-testid="player">{lessonId}</div>;
+  },
+}));
+// Sin nube, como las demás pruebas de pantalla. El cliente real tampoco existe sin URL de Supabase
+vi.mock('@/data/cloud/client', () => ({
+  getCloud: () => null,
+  cloudConfigured: () => false,
+  loadCloud: () => Promise.resolve(null),
 }));
 
-afterEach(cleanup);
+vi.setConfig({ testTimeout: 30_000 });
+
+// ProseMirror mide rectángulos que jsdom no calcula
+beforeAll(() => {
+  const rect = {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    toJSON: () => ({}),
+  };
+  Range.prototype.getBoundingClientRect = () => rect;
+  Range.prototype.getClientRects = () => ({
+    length: 0,
+    item: () => null,
+    [Symbol.iterator]: [][Symbol.iterator],
+  });
+  document.elementFromPoint = () => null;
+});
+
+const USER = makeUser();
+let captured: DataApi | undefined;
+
+/** matchMedia de jsdom no existe. Con true la ventana es de computadora, y sin él es de teléfono */
+function setDesktop(on: boolean) {
+  if (!on) {
+    // @ts-expect-error jsdom no trae matchMedia y aquí se quita el de una prueba anterior
+    delete window.matchMedia;
+    return;
+  }
+  window.matchMedia = ((query: string) => ({
+    matches: true,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
+}
+
+beforeEach(() => {
+  player.seek.mockReset();
+  player.source = null;
+  setDesktop(false);
+});
+
+afterEach(async () => {
+  cleanup();
+  setDesktop(false);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await captured?.deleteAllData?.();
+  captured = undefined;
+  usePreferences.setState(DEFAULT_PREFERENCES);
+});
+
+/** Siembra el alumno una vez y solo entonces muestra la pantalla */
+function Seeded({ children }: { children: ReactNode }) {
+  const api = useDataApi();
+  const started = useRef(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    captured = api;
+    void api.repos.users.put(USER).then(() => {
+      setReady(true);
+    });
+  }, [api]);
+  return ready ? <>{children}</> : null;
+}
 
 const catalog = () => Promise.resolve({ ok: true as const, catalog: CATALOG });
 const access = (...rows: ReturnType<typeof accessEntry>[]) => () =>
@@ -32,25 +146,55 @@ const materials = (): Promise<LessonMaterialsResult> =>
 
 const noQuizzes = () => Promise.resolve({ ok: true as const, items: [] });
 
-const renderLesson = (lessonId: string, props: Partial<LessonScreenProps> = {}) =>
-  render(
-    <MemoryRouter>
-      <LessonScreen
-        lessonId={lessonId}
-        loadCatalog={catalog}
-        loadAccess={access()}
-        loadCourseLessons={noCourses}
-        loadMaterials={materials}
-        loadQuizzes={noQuizzes}
-        now={() => NOW}
-        {...props}
-      />
-    </MemoryRouter>,
+const renderLesson = (
+  lessonId: string,
+  props: Partial<LessonScreenProps> = {},
+  options: { url?: string; signedIn?: boolean } = {},
+) => {
+  usePreferences.setState({ sessionUserId: options.signedIn === false ? null : USER.id });
+  return render(
+    <DataProvider kind="real">
+      <Seeded>
+        <MemoryRouter initialEntries={[options.url ?? `/clase/${lessonId}`]}>
+          <LessonScreen
+            lessonId={lessonId}
+            loadCatalog={catalog}
+            loadAccess={access()}
+            loadCourseLessons={noCourses}
+            loadMaterials={materials}
+            loadQuizzes={noQuizzes}
+            now={() => NOW}
+            {...props}
+          />
+        </MemoryRouter>
+      </Seeded>
+    </DataProvider>,
   );
+};
+
+/** La clase dos tal como la arma la pantalla, para sembrar lo que el alumno ya tenía */
+const CTX: LessonContext = {
+  lessonId: IDS.lesson2,
+  blockId: IDS.block1,
+  courseTitle: 'Bloque uno',
+  lessonTitle: 'Clase dos',
+  subjectName: 'Materia de prueba',
+};
+
+const owned = { loadCourseLessons: mine, loadAccess: access(accessEntry()) };
+
+/** Enciende el reloj del reproductor en ese momento, como lo haría un timeupdate */
+function tick(moment: LessonMoment) {
+  act(() => {
+    player.source?.publish(moment);
+  });
+}
+
+const tabNamed = (name: string) => screen.getByRole('tab', { name });
 
 describe('Página de clase con acceso', () => {
   it('monta el reproductor, el vencimiento, los materiales y la navegación', async () => {
-    renderLesson(IDS.lesson2, { loadCourseLessons: mine, loadAccess: access(accessEntry()) });
+    renderLesson(IDS.lesson2, owned);
     expect(await screen.findByTestId('player')).toHaveTextContent(IDS.lesson2);
     expect(screen.getByRole('heading', { level: 1, name: 'Clase dos' })).toBeVisible();
     expect(screen.getByText(/Tu acceso vence el 9 de diciembre de 2027/)).toBeVisible();
@@ -71,11 +215,7 @@ describe('Página de clase con acceso', () => {
     const blob = new Blob(['x'], { type: 'application/pdf' });
     const downloadFile = vi.fn(() => Promise.resolve({ ok: true as const, blob }));
     const save = vi.fn();
-    renderLesson(IDS.lesson2, {
-      loadCourseLessons: mine,
-      downloadFile,
-      save,
-    });
+    renderLesson(IDS.lesson2, { loadCourseLessons: mine, downloadFile, save });
     fireEvent.click(await screen.findByRole('button', { name: 'Descargar Guía de la clase' }));
     await waitFor(() => {
       expect(save).toHaveBeenCalledWith(blob, 'Guía de la clase.pdf');
@@ -152,7 +292,44 @@ describe('Página de clase sin acceso', () => {
       screen.getByRole('link', { name: contentLaneText.myCourses.devicesLink }),
     ).toHaveAttribute('href', '/acceso/dispositivos');
   });
+
+  it('el panel muestra solo el temario con candados, sin pestañas ni herramientas', async () => {
+    setDesktop(true);
+    renderLesson(IDS.lesson2);
+    const panel = await screen.findByRole('complementary', { name: lessonLaneText.panelLabel });
+    expect(within(panel).getByRole('heading', { name: lessonLaneText.syllabus.title })).toBeVisible();
+    expect(within(panel).queryByRole('tablist')).toBeNull();
+    expect(within(panel).queryByRole('tab')).toBeNull();
+    // Clase uno es de muestra y queda abierta. Dos y tres tienen candado
+    const list = within(panel).getByRole('list', { name: lessonLaneText.syllabus.listLabel('Bloque uno') });
+    expect(within(list).getAllByText(lessonLaneText.syllabus.lockedBadge)).toHaveLength(2);
+    expect(within(list).getByRole('link', { name: /Clase dos/ })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.queryByRole('button', { name: lessonLaneText.notes.saveMoment })).toBeNull();
+  });
+
+  it('si ya tenía apuntes de la clase ofrece abrirlos en Estudio', async () => {
+    setDesktop(true);
+    renderLesson(IDS.lesson2);
+    const api = await seededApi();
+    const outline = await ensureLessonOutline(api, USER, CTX);
+    const panel = await screen.findByRole('complementary', { name: lessonLaneText.panelLabel });
+    const link = await within(panel).findByRole('link', {
+      name: lessonLaneText.syllabus.study.notes,
+    });
+    expect(link).toHaveAttribute('href', `/apuntes?apunte=${outline.id}`);
+  });
 });
+
+/** La base ya sembrada de la pantalla en curso */
+async function seededApi(): Promise<DataApi> {
+  await waitFor(() => {
+    expect(captured).toBeDefined();
+  });
+  return captured as DataApi;
+}
 
 describe('Página de clase, estados', () => {
   it('una clase que no está en ningún lado es no encontrada, con el enlace a la tienda', async () => {
@@ -172,18 +349,18 @@ describe('Página de clase, estados', () => {
     expect(screen.getByRole('button', { name: t.states.error.retry })).toBeVisible();
   });
 
-  it('muestra el cargando', () => {
+  it('muestra el cargando', async () => {
     renderLesson(IDS.lesson2);
-    expect(screen.getByRole('status')).toHaveTextContent(contentLaneText.lesson.loading);
+    expect(await screen.findByRole('status')).toHaveTextContent(contentLaneText.lesson.loading);
   });
 });
 
 describe('Página de clase, cuestionarios', () => {
   it('lista los cuestionarios de la clase con su enlace al reproductor', async () => {
+    setDesktop(true);
     const quizId = '99999999-9999-4999-8999-999999999991';
     renderLesson(IDS.lesson2, {
-      loadCourseLessons: mine,
-      loadAccess: access(accessEntry()),
+      ...owned,
       loadQuizzes: () =>
         Promise.resolve({
           ok: true as const,
@@ -201,10 +378,9 @@ describe('Página de clase, cuestionarios', () => {
     });
     expect(await screen.findByRole('heading', { name: contentLaneText.quiz.sectionTitle })).toBeVisible();
     expect(screen.getByText('Repaso de la clase')).toBeVisible();
-    expect(screen.getByRole('link', { name: contentLaneText.quiz.startFor('Repaso de la clase') })).toHaveAttribute(
-      'href',
-      `/cuestionario/${quizId}?clase=${IDS.lesson2}`,
-    );
+    expect(
+      screen.getByRole('link', { name: contentLaneText.quiz.startFor('Repaso de la clase') }),
+    ).toHaveAttribute('href', `/cuestionario/${quizId}?clase=${IDS.lesson2}`);
   });
 
   it('sin acceso a la clase no pide ni pinta cuestionarios', async () => {
@@ -213,5 +389,306 @@ describe('Página de clase, cuestionarios', () => {
     await screen.findByRole('heading', { level: 1, name: 'Clase dos' });
     expect(loadQuizzes).not.toHaveBeenCalled();
     expect(screen.queryByRole('heading', { name: contentLaneText.quiz.sectionTitle })).toBeNull();
+  });
+
+  it('en el teléfono el cuestionario es su propia pestaña', async () => {
+    const quizId = '99999999-9999-4999-8999-999999999991';
+    renderLesson(IDS.lesson2, {
+      ...owned,
+      loadQuizzes: () =>
+        Promise.resolve({
+          ok: true as const,
+          items: [
+            {
+              id: quizId,
+              title: 'Repaso de la clase',
+              scope: 'lesson' as const,
+              timeLimitSeconds: null,
+              questionCount: 4,
+              status: 'published' as const,
+            },
+          ],
+        }),
+    });
+    await screen.findByTestId('player');
+    expect(screen.queryByText('Repaso de la clase')).toBeNull();
+    fireEvent.click(tabNamed(lessonLaneText.tabs.quiz));
+    expect(await screen.findByText('Repaso de la clase')).toBeVisible();
+  });
+});
+
+describe('Pestañas de la clase', () => {
+  it('en el teléfono van Clase, Apuntes, Tarjetas, Cuestionario y Temario con las flechas del teclado', async () => {
+    renderLesson(IDS.lesson2, owned);
+    await screen.findByTestId('player');
+    const list = screen.getByRole('tablist', { name: lessonLaneText.sectionsLabel });
+    const names = within(list)
+      .getAllByRole('tab')
+      .map((tab) => tab.textContent);
+    expect(names).toEqual(['Clase', 'Apuntes', 'Tarjetas', 'Cuestionario', 'Temario']);
+    const first = tabNamed('Clase');
+    expect(first).toHaveAttribute('aria-selected', 'true');
+    expect(first).toHaveAttribute('tabindex', '0');
+    expect(tabNamed('Apuntes')).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('tabpanel', { name: 'Clase' })).toBeVisible();
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowRight' });
+    expect(tabNamed('Apuntes')).toHaveAttribute('aria-selected', 'true');
+    expect(tabNamed('Apuntes')).toHaveFocus();
+    fireEvent.keyDown(tabNamed('Apuntes'), { key: 'End' });
+    expect(tabNamed('Temario')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(tabNamed('Temario'), { key: 'ArrowRight' });
+    expect(tabNamed('Clase')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('el reproductor sigue montado al cambiar de pestaña', async () => {
+    renderLesson(IDS.lesson2, owned);
+    const video = await screen.findByTestId('player');
+    fireEvent.click(tabNamed('Temario'));
+    expect(screen.getByTestId('player')).toBe(video);
+  });
+
+  it('en computadora el panel lleva Temario, Apuntes y Tarjetas, y el cuestionario queda a la izquierda', async () => {
+    setDesktop(true);
+    renderLesson(IDS.lesson2, owned);
+    await screen.findByTestId('player');
+    const panel = screen.getByRole('complementary', { name: lessonLaneText.panelLabel });
+    const names = within(panel)
+      .getAllByRole('tab')
+      .map((tab) => tab.textContent);
+    expect(names).toEqual(['Temario', 'Apuntes', 'Tarjetas']);
+    // La barra de pestañas del teléfono no existe en computadora
+    expect(screen.queryByRole('tablist', { name: lessonLaneText.sectionsLabel })).toBeNull();
+    // La transcripción está tras una bandera apagada
+    expect(within(panel).queryByRole('tab', { name: lessonLaneText.tabs.transcript })).toBeNull();
+    expect(screen.getByRole('navigation', { name: contentLaneText.lesson.navLabel })).toBeVisible();
+  });
+
+  it('el temario marca la clase actual, el avance y los candados', async () => {
+    renderLesson(IDS.lesson2, { loadCourseLessons: mine });
+    await screen.findByTestId('player');
+    fireEvent.click(tabNamed('Temario'));
+    const list = await screen.findByRole('list', {
+      name: lessonLaneText.syllabus.listLabel('Bloque uno'),
+    });
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    expect(within(items[0] as HTMLElement).getByText(lessonLaneText.syllabus.watched(50))).toBeVisible();
+    expect(within(items[1] as HTMLElement).getByRole('link')).toHaveAttribute('aria-current', 'page');
+    expect(within(items[2] as HTMLElement).getByText(lessonLaneText.syllabus.lockedBadge)).toBeVisible();
+    expect(within(items[2] as HTMLElement).getByRole('link')).toHaveAttribute(
+      'href',
+      `/clase/${IDS.lesson3}`,
+    );
+  });
+});
+
+describe('Apuntes de la clase', () => {
+  /** Abre Apuntes con una línea ya guardada, la que queda con el cursor */
+  async function openNotes(seedLine = 'El plexo braquial nace de C5 a T1') {
+    renderLesson(IDS.lesson2, owned);
+    const api = await seededApi();
+    const outline = await ensureLessonOutline(api, USER, CTX);
+    const lineId = newId();
+    await saveOutline(api, USER, {
+      outlineId: outline.id,
+      nodes: [{ id: lineId, text: seedLine, children: [] }],
+    });
+    await screen.findByTestId('player');
+    fireEvent.click(tabNamed(lessonLaneText.tabs.notes));
+    await screen.findByRole('textbox', { name: t.outlines.editor.label }, { timeout: 20_000 });
+    return { api, outlineId: outline.id, lineId };
+  }
+
+  it('Guardar minuto ata la línea al minuto del video, lo anuncia y lo vuelve un botón que salta', async () => {
+    const { api, outlineId, lineId } = await openNotes();
+    tick({ part: 1, seconds: 754.4 });
+    const save = screen.getByRole('button', { name: lessonLaneText.notes.saveMoment });
+    await waitFor(() => {
+      expect(save).toBeEnabled();
+    });
+    fireEvent.click(save);
+    expect(await screen.findByText(lessonLaneText.notes.momentSaved('12:34'))).toBeVisible();
+    const stored = await api.repos.outlines.get(outlineId);
+    expect(stored?.moments?.[lineId]).toEqual({ part: 1, seconds: 754 });
+    const jump = await screen.findByRole('button', {
+      name: lessonLaneText.notes.goToMoment('12:34'),
+    });
+    fireEvent.click(jump);
+    expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 754 });
+  });
+
+  it('con el reloj apagado Guardar minuto se desactiva y explica por qué', async () => {
+    await openNotes();
+    const save = screen.getByRole('button', { name: lessonLaneText.notes.saveMoment });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(lessonLaneText.notes.momentUnavailable);
+    // Los apuntes siguen ahí para escribir
+    expect(screen.getByRole('textbox', { name: t.outlines.editor.label })).toBeVisible();
+  });
+
+  it('el minuto guardado sigue ahí cuando el reloj se apaga, pero solo como texto', async () => {
+    await openNotes();
+    tick({ part: 1, seconds: 60 });
+    const save = screen.getByRole('button', { name: lessonLaneText.notes.saveMoment });
+    await waitFor(() => {
+      expect(save).toBeEnabled();
+    });
+    fireEvent.click(save);
+    await screen.findByRole('button', { name: lessonLaneText.notes.goToMoment('1:00') });
+    act(() => {
+      player.source?.clear();
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: lessonLaneText.notes.goToMoment('1:00') }),
+      ).toBeNull();
+    });
+    expect(screen.getByText('1:00')).toBeVisible();
+  });
+});
+
+describe('Tarjetas de la clase', () => {
+  const frontLabel = t.decks.editor.front;
+  const backLabel = t.decks.editor.back;
+
+  async function openCards() {
+    renderLesson(IDS.lesson2, owned);
+    await screen.findByTestId('player');
+    fireEvent.click(tabNamed(lessonLaneText.tabs.cards));
+    await screen.findByLabelText(frontLabel);
+  }
+
+  it('crea una tarjeta básica con el minuto actual y la lista con su minuto', async () => {
+    const user = userEvent.setup();
+    await openCards();
+    tick({ part: 1, seconds: 125 });
+    await user.type(screen.getByLabelText(frontLabel), '¿Qué nervio inerva el deltoides?');
+    await user.type(screen.getByLabelText(backLabel), 'El axilar');
+    const withMoment = screen.getByRole('checkbox', { name: lessonLaneText.cards.withMoment });
+    await waitFor(() => {
+      expect(withMoment).toBeEnabled();
+    });
+    expect(withMoment).toBeChecked();
+    await user.click(screen.getByRole('button', { name: lessonLaneText.cards.save }));
+    expect(await screen.findByText(lessonLaneText.cards.savedAt('2:05'))).toBeVisible();
+    const api = await seededApi();
+    const ids = lessonStudyIds(await errorOwnerKey(api, USER.id), CTX);
+    const notes = await api.repos.notes.listAllByDeck(ids.lessonDeckId);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.lessonAt).toEqual({ lessonId: IDS.lesson2, part: 1, seconds: 125 });
+    expect(await screen.findByText(lessonLaneText.cards.listTitle(1))).toBeVisible();
+    fireEvent.click(
+      screen.getByRole('button', { name: /Ir al minuto 2:05/ }),
+    );
+    expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 125 });
+    expect(screen.getByRole('button', { name: lessonLaneText.cards.review })).toBeVisible();
+  });
+
+  it('sin minuto del reloj la tarjeta se guarda igual, sin minuto', async () => {
+    const user = userEvent.setup();
+    await openCards();
+    expect(screen.getByRole('checkbox', { name: lessonLaneText.cards.withMoment })).toBeDisabled();
+    expect(screen.getByText(lessonLaneText.cards.withMomentUnavailable)).toBeVisible();
+    await user.type(screen.getByLabelText(frontLabel), 'Pregunta');
+    await user.type(screen.getByLabelText(backLabel), 'Respuesta');
+    await user.click(screen.getByRole('button', { name: lessonLaneText.cards.save }));
+    expect(await screen.findByText(lessonLaneText.cards.saved)).toBeVisible();
+    const api = await seededApi();
+    const ids = lessonStudyIds(await errorOwnerKey(api, USER.id), CTX);
+    const notes = await api.repos.notes.listAllByDeck(ids.lessonDeckId);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.lessonAt).toBeUndefined();
+  });
+
+  it('una tarjeta incompleta avisa y no guarda nada', async () => {
+    const user = userEvent.setup();
+    await openCards();
+    await user.click(screen.getByRole('button', { name: lessonLaneText.cards.save }));
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.getByText(lessonLaneText.cards.empty)).toBeVisible();
+  });
+
+  it('Editar todo abre el editor de mazo de la clase', async () => {
+    const user = userEvent.setup();
+    await openCards();
+    await user.type(screen.getByLabelText(frontLabel), 'Pregunta');
+    await user.type(screen.getByLabelText(backLabel), 'Respuesta');
+    await user.click(screen.getByRole('button', { name: lessonLaneText.cards.save }));
+    await user.click(await screen.findByRole('button', { name: lessonLaneText.cards.editAll }));
+    expect(await screen.findByRole('dialog', { name: t.decks.editor.title('Clase dos') })).toBeVisible();
+  });
+});
+
+describe('Sin las herramientas', () => {
+  const closed = {
+    toolsOptions: {
+      load: () => Promise.resolve({ ok: true as const, access: [] }),
+      now: () => NOW,
+      storage: null,
+    },
+  };
+
+  it('Apuntes y Tarjetas muestran el candado de las herramientas, y el temario sigue abierto', async () => {
+    renderLesson(IDS.lesson2, { ...owned, ...closed });
+    await screen.findByTestId('player');
+    fireEvent.click(tabNamed(lessonLaneText.tabs.notes));
+    expect(await screen.findByText(contentLaneText.toolsLock.apuntes.title)).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: t.outlines.editor.label })).toBeNull();
+    fireEvent.click(tabNamed(lessonLaneText.tabs.cards));
+    expect(await screen.findByText(contentLaneText.toolsLock.repasar.title)).toBeVisible();
+    fireEvent.click(tabNamed(lessonLaneText.tabs.syllabus));
+    expect(screen.getByRole('heading', { name: lessonLaneText.syllabus.title })).toBeVisible();
+  });
+});
+
+describe('Sin sesión', () => {
+  it('invita a entrar en Apuntes en lugar de abrir el editor', async () => {
+    renderLesson(IDS.lesson1, {}, { signedIn: false });
+    await screen.findByTestId('player');
+    fireEvent.click(tabNamed(lessonLaneText.tabs.notes));
+    expect(await screen.findByText(lessonLaneText.needsSession.title)).toBeVisible();
+  });
+});
+
+describe('Saltar al minuto de la dirección', () => {
+  it('con ?t= salta en cuanto el reloj del video está disponible, y una sola vez', async () => {
+    renderLesson(IDS.lesson2, owned, { url: `/clase/${IDS.lesson2}?t=90` });
+    await screen.findByTestId('player');
+    expect(player.seek).not.toHaveBeenCalled();
+    tick({ part: 1, seconds: 0 });
+    await waitFor(() => {
+      expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 90 });
+    });
+    tick({ part: 1, seconds: 5 });
+    act(() => {
+      player.source?.clear();
+    });
+    tick({ part: 1, seconds: 6 });
+    expect(player.seek).toHaveBeenCalledTimes(1);
+  });
+
+  it('con ?parte= pide esa parte', async () => {
+    renderLesson(IDS.lesson2, owned, { url: `/clase/${IDS.lesson2}?t=30&parte=2` });
+    await screen.findByTestId('player');
+    tick({ part: 1, seconds: 0 });
+    await waitFor(() => {
+      expect(player.seek).toHaveBeenCalledWith({ part: 2, seconds: 30 });
+    });
+  });
+
+  it('un valor roto en la dirección no salta ni tira la pantalla', async () => {
+    renderLesson(IDS.lesson2, owned, { url: `/clase/${IDS.lesson2}?t=abc` });
+    await screen.findByTestId('player');
+    tick({ part: 1, seconds: 0 });
+    expect(screen.getByRole('heading', { level: 1, name: 'Clase dos' })).toBeVisible();
+    expect(player.seek).not.toHaveBeenCalled();
+  });
+
+  it('sin reloj disponible no salta, y la clase se ve igual', async () => {
+    renderLesson(IDS.lesson2, owned, { url: `/clase/${IDS.lesson2}?t=90` });
+    await screen.findByTestId('player');
+    expect(player.seek).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { level: 1, name: 'Clase dos' })).toBeVisible();
   });
 });

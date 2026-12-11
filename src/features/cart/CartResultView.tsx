@@ -1,0 +1,220 @@
+// El resultado de una compra con carrito (/compra/resultado?carrito=). Pregunta el estado de la compra con
+// my_checkout_status cada pocos segundos hasta que se cierra, porque OXXO y SPEI pueden tardar días. Nunca decide por su
+// cuenta si se pagó, solo muestra lo que dice la base. Al quedar pagada o en espera de pago vacía el carrito de este
+// dispositivo. Con un pago cancelado el carrito se queda como estaba. La compra de un solo curso sigue en
+// PurchaseResultScreen
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { clearCart } from '@/data/commerce/cartStore';
+import type { CheckoutStatus, CheckoutStatusResult } from '@/data/commerce/cartCheckout';
+import { longDate } from '@/features/billing/planState';
+import { t } from '@/i18n/es-MX';
+import { contentLaneText } from '@/i18n/lanes/content';
+import { Button } from '@/ui/components/button';
+import { loadCheckoutWithCloud, type LoadCheckoutFn } from './cartLoaders';
+
+const text = t.lanes.commerce.result;
+const copy = t.lanes.cart.result;
+const price = (mxn: number): string => t.billing.price(mxn);
+
+const RESULT_POLL_MS = 4000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** La compra sigue su camino mientras está pendiente, o pagada y con algún curso sin su acceso todavía */
+function isSettling(checkout: CheckoutStatus): boolean {
+  return (
+    checkout.status === 'pending' ||
+    (checkout.status === 'paid' &&
+      checkout.items.some((item) => item.status === 'paid' && !item.hasAccess))
+  );
+}
+
+type View =
+  | { kind: 'loading' }
+  | { kind: 'not_found' }
+  | { kind: 'device' }
+  | { kind: 'error' }
+  | { kind: 'checkout'; checkout: CheckoutStatus };
+
+export interface CartResultViewProps {
+  checkoutId: string | null;
+  canceled?: boolean;
+  load?: LoadCheckoutFn;
+  intervalMs?: number;
+}
+
+function itemLabel(item: CheckoutStatus['items'][number], checkoutStatus: CheckoutStatus['status']) {
+  if (item.hasAccess) return copy.itemActive;
+  if (item.status === 'refunded') return copy.itemRefunded;
+  if (item.status === 'pending' || (checkoutStatus === 'paid' && item.status === 'paid')) {
+    return copy.itemWaiting;
+  }
+  return copy.itemInactive;
+}
+
+export function CartResultView({
+  checkoutId,
+  canceled = false,
+  load = loadCheckoutWithCloud,
+  intervalMs = RESULT_POLL_MS,
+}: CartResultViewProps) {
+  const valid = checkoutId !== null && UUID.test(checkoutId);
+  const [view, setView] = useState<View>(valid ? { kind: 'loading' } : { kind: 'not_found' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!valid) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const run = async () => {
+      const result: CheckoutStatusResult = await load(checkoutId);
+      if (cancelled) return;
+      if (!result.ok) {
+        setView({
+          kind:
+            result.reason === 'not_found'
+              ? 'not_found'
+              : result.reason === 'device'
+                ? 'device'
+                : 'error',
+        });
+        return;
+      }
+      const { checkout } = result;
+      setView({ kind: 'checkout', checkout });
+      // Pagada o en espera de pago. Con el pago cancelado el carrito se queda como estaba
+      if (checkout.status === 'paid' || (checkout.status === 'pending' && !canceled)) clearCart();
+      if (isSettling(checkout)) timer = setTimeout(() => void run(), intervalMs);
+    };
+    void run();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [valid, checkoutId, load, intervalMs, attempt, canceled]);
+
+  const retry = () => {
+    setView({ kind: 'loading' });
+    setAttempt((n) => n + 1);
+  };
+
+  let title: string = text.loading;
+  let body: string | null = null;
+  let action: 'courses' | 'cart' | 'retry' | null = null;
+
+  if (view.kind === 'not_found') {
+    title = text.notFoundTitle;
+    body = text.notFoundBody;
+  } else if (view.kind === 'device') {
+    title = text.deviceTitle;
+    body = text.deviceBody;
+  } else if (view.kind === 'error') {
+    title = text.errorTitle;
+    body = text.errorBody;
+    action = 'retry';
+  } else if (view.kind === 'checkout') {
+    const { checkout } = view;
+    switch (checkout.status) {
+      case 'paid': {
+        const active = checkout.items.every((item) => item.status !== 'paid' || item.hasAccess);
+        title = text.paidTitle;
+        body = active ? copy.paidBody : copy.paidWaitingAccess;
+        action = active ? 'courses' : null;
+        break;
+      }
+      case 'pending':
+        title = canceled ? text.canceledTitle : text.pendingTitle;
+        body = canceled
+          ? text.canceledBody
+          : checkout.method === 'oxxo'
+            ? text.pendingOxxo
+            : checkout.method === 'spei'
+              ? text.pendingSpei
+              : text.pendingCard;
+        action = canceled ? 'cart' : null;
+        break;
+      case 'canceled':
+        title = text.canceledTitle;
+        body = text.canceledBody;
+        action = 'cart';
+        break;
+      case 'expired':
+        title = text.expiredTitle;
+        body = text.expiredBody;
+        action = 'cart';
+        break;
+      case 'failed':
+        title = text.failedTitle;
+        body = text.failedBody;
+        action = 'cart';
+        break;
+    }
+  }
+
+  const checkout = view.kind === 'checkout' ? view.checkout : null;
+  const waiting =
+    checkout !== null && checkout.status === 'pending' && !canceled && checkout.method !== 'card';
+
+  return (
+    <section aria-label={text.regionLabel} className="mx-auto flex max-w-xl flex-col gap-3 p-4">
+      <div role="status" aria-live="polite" className="flex flex-col gap-2">
+        <h1 tabIndex={-1} className="text-xl font-bold text-fg outline-none">
+          {title}
+        </h1>
+        {body ? <p>{body}</p> : null}
+        {waiting && checkout.expiresAt ? (
+          <p className="text-sm text-fg-muted">{text.expiresAt(longDate(checkout.expiresAt))}</p>
+        ) : null}
+        {waiting ? <p className="text-sm text-fg-muted">{text.pendingKeep}</p> : null}
+      </div>
+      {checkout !== null && checkout.items.length > 0 ? (
+        <section
+          aria-label={copy.itemsLabel}
+          className="flex flex-col gap-3 rounded-[10px] border border-line bg-surface p-4"
+        >
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {checkout.items.map((item) => (
+              <li key={item.orderId} className="flex items-start justify-between gap-3">
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-semibold break-words">{item.title ?? ''}</span>
+                  <span className="text-sm text-fg-muted">{itemLabel(item, checkout.status)}</span>
+                </span>
+                <span className="shrink-0 tabular-nums">{price(item.chargedMxn)}</span>
+              </li>
+            ))}
+          </ul>
+          {checkout.discountMxn > 0 && checkout.couponCode ? (
+            <p className="m-0 flex justify-between gap-3 text-sm text-success">
+              <span>{copy.couponLine(checkout.couponCode)}</span>
+              <span className="tabular-nums">−{price(checkout.discountMxn)}</span>
+            </p>
+          ) : null}
+          <p className="m-0 flex items-baseline justify-between gap-3 border-t border-line pt-3 font-bold">
+            <span>{copy.totalLabel}</span>
+            <span className="font-display text-xl tabular-nums">{price(checkout.chargedMxn)}</span>
+          </p>
+        </section>
+      ) : null}
+      {action === 'retry' ? (
+        <Button type="button" onClick={retry}>
+          {text.retry}
+        </Button>
+      ) : null}
+      {action === 'courses' ? (
+        <Button asChild>
+          <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
+        </Button>
+      ) : null}
+      {action === 'cart' ? (
+        <Button asChild>
+          <Link to={t.lanes.cart.paths.cart}>{copy.backToCart}</Link>
+        </Button>
+      ) : null}
+      {action === null && view.kind !== 'loading' && checkout?.status !== 'paid' ? (
+        <Button asChild variant="secondary" className="self-start">
+          <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
+        </Button>
+      ) : null}
+    </section>
+  );
+}

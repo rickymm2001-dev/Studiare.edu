@@ -79,6 +79,10 @@ test.describe('axe en pantallas de la alumna', () => {
       page.getByRole('heading', { level: 1, name: 'Clase principal de prueba' }),
     ).toBeVisible();
     await expectNoSeriousViolations(page, 'la clase');
+    // Con la pestaña de Apuntes abierta, que carga el editor
+    await page.getByRole('tab', { name: t.lanes.lesson.tabs.notes }).click();
+    await expect(page.getByRole('textbox', { name: t.outlines.editor.label })).toBeVisible();
+    await expectNoSeriousViolations(page, 'la clase con Apuntes abierto');
     await page.goto(`/cuestionario/${IDS.quiz}`);
     await expect(page.getByRole('button', { name: t.lanes.content.quiz.submit })).toBeVisible();
     await expectNoSeriousViolations(page, 'el cuestionario');

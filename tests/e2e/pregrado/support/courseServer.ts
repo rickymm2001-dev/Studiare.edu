@@ -103,10 +103,22 @@ export interface PersonLogRow {
   note: string | null;
 }
 
+/** Una compra con carrito. Reúne las órdenes de sus cursos */
+export interface CartCheckout {
+  id: string;
+  userId: string;
+  orderIds: string[];
+  method: OrderMethod;
+  couponCode: string | null;
+}
+
 export interface CourseServer {
   world: CourseWorld;
   grants: Grant[];
   orders: Order[];
+  checkouts: CartCheckout[];
+  /** El tope de OXXO en pesos que dice el servidor. null es sin tope */
+  setOxxoMax(mxn: number | null): void;
   refunds: RefundRequest[];
   alerts: AlertRow[];
   promoters: Promoter[];
@@ -203,6 +215,8 @@ export async function installCourseServer(
   const world = buildWorld();
   const grants: Grant[] = [];
   const orders: Order[] = [];
+  const checkouts: CartCheckout[] = [];
+  let cartOxxoMaxMxn: number | null = null;
   const refunds: RefundRequest[] = [];
   const alerts: AlertRow[] = [];
   const promoters: Promoter[] = [];
@@ -1014,6 +1028,112 @@ export async function installCourseServer(
     return { ok: true };
   };
 
+  // -- Carrito y cupones. El servidor decide los precios y los descuentos, el navegador solo manda ids y un código.
+  // Cupones de la simulación (tipados aquí, no son de ningún producto real). PRUEBA10 descuenta un porcentaje fijo
+  const CART_MAX_ITEMS = 10;
+  const CART_COUPONS: Record<string, { percent: number } | { reason: string }> = {
+    PRUEBA10: { percent: 10 },
+    AGOTADO: { reason: 'exhausted' },
+    VENCIDO: { reason: 'expired' },
+  };
+  const ownsProduct = (userId: string, product: { kind: string; targetId: string | null }): boolean =>
+    grants.some(
+      (grant) =>
+        grant.userId === userId &&
+        isActive(grant) &&
+        grant.scope === product.kind &&
+        grant.targetId === product.targetId,
+    );
+  const cartQuote = (userId: string, ids: string[], code: string | null) => {
+    const oxxo = cartOxxoMaxMxn;
+    const reject = (extra: Record<string, unknown>) => ({ ok: false, oxxo_max_mxn: oxxo, ...extra });
+    if (ids.length === 0 || new Set(ids).size !== ids.length) return reject({ reason: 'invalid' });
+    if (ids.length > CART_MAX_ITEMS) return reject({ reason: 'too_many_items', max_items: CART_MAX_ITEMS });
+    for (const id of ids) {
+      const product = productOf(id);
+      if (!product?.visible || product.kind === 'plan') return reject({ reason: 'unavailable', product_id: id });
+      if (!currentPrice(id)) return reject({ reason: 'no_price', product_id: id });
+      if (ownsProduct(userId, product)) return reject({ reason: 'already_owned', product_id: id });
+    }
+    let coupon: { percent: number } | null = null;
+    const clean = code?.trim().toUpperCase() ?? '';
+    if (clean !== '') {
+      const found = CART_COUPONS[clean];
+      if (!found) return reject({ reason: 'coupon_invalid', coupon_reason: 'not_found' });
+      if ('reason' in found) return reject({ reason: 'coupon_invalid', coupon_reason: found.reason });
+      coupon = found;
+    }
+    const lines = ids.map((id) => {
+      const product = productOf(id) as NonNullable<ReturnType<typeof productOf>>;
+      const list = (currentPrice(id) as NonNullable<ReturnType<typeof currentPrice>>).amountMxn;
+      const discount = coupon ? Math.round((list * coupon.percent) / 100) : 0;
+      return {
+        product_id: id,
+        price_id: (currentPrice(id) as NonNullable<ReturnType<typeof currentPrice>>).id,
+        title: productTitle(product) ?? '',
+        kind: product.kind,
+        list_mxn: list,
+        discount_mxn: discount,
+        charged_mxn: list - discount,
+        list_cents: list * 100,
+        discount_cents: discount * 100,
+        amount_cents: (list - discount) * 100,
+      };
+    });
+    const sum = (pick: (line: (typeof lines)[number]) => number) =>
+      lines.reduce((total, line) => total + pick(line), 0);
+    return {
+      ok: true,
+      lines,
+      list_total_mxn: sum((l) => l.list_mxn),
+      discount_total_mxn: sum((l) => l.discount_mxn),
+      charged_total_mxn: sum((l) => l.charged_mxn),
+      amount_cents: sum((l) => l.amount_cents),
+      coupon_id: coupon ? randomUUID() : null,
+      coupon_code: coupon ? clean : null,
+      oxxo_max_mxn: oxxo,
+    };
+  };
+  const quoteCourseCart = (caller: Caller, args: Record<string, unknown>) =>
+    cartQuote(
+      caller.userId,
+      Array.isArray(args.p_products) ? args.p_products.map(String) : [],
+      typeof args.p_coupon === 'string' ? args.p_coupon : null,
+    );
+  const checkoutStatusOf = (checkout: CartCheckout): 'pending' | 'paid' | 'failed' => {
+    const mine = orders.filter((order) => checkout.orderIds.includes(order.id));
+    if (mine.length > 0 && mine.every((order) => order.status === 'paid')) return 'paid';
+    if (mine.some((order) => order.status === 'failed')) return 'failed';
+    return 'pending';
+  };
+  const myCheckoutStatus = (caller: Caller, args: Record<string, unknown>) => {
+    const checkout = checkouts.find((row) => row.id === args.p_checkout && row.userId === caller.userId);
+    if (!checkout) return [];
+    const mine = orders.filter((order) => checkout.orderIds.includes(order.id));
+    return [
+      {
+        id: checkout.id,
+        status: checkoutStatusOf(checkout),
+        method: checkout.method,
+        list_total_mxn: mine.reduce((total, order) => total + order.listPriceMxn, 0),
+        discount_total_mxn: mine.reduce((total, order) => total + order.listPriceMxn - order.chargedMxn, 0),
+        charged_total_mxn: mine.reduce((total, order) => total + order.chargedMxn, 0),
+        coupon_code: checkout.couponCode,
+        paid_at: mine.every((order) => order.paidAt) ? (mine[0]?.paidAt ?? null) : null,
+        expires_at: mine[0]?.expiresAt ?? null,
+        items: mine.map((order) => ({
+          order_id: order.id,
+          product_id: order.productId,
+          title: orderTitle(order),
+          status: order.status,
+          charged_mxn: order.chargedMxn,
+          discount_mxn: order.listPriceMxn - order.chargedMxn,
+          has_access: orderAccess(order),
+        })),
+      },
+    ];
+  };
+
   // -- Despacho de RPC
   type Handler = (caller: Caller | null, args: Record<string, unknown>) => unknown;
   const student =
@@ -1025,6 +1145,8 @@ export async function installCourseServer(
     my_course_lessons: student((caller) => myCourseLessons(caller)),
     my_orders: student((caller) => myOrders(caller)),
     my_order_status: student(myOrderStatus),
+    quote_course_cart: student(quoteCourseCart),
+    my_checkout_status: student(myCheckoutStatus),
     my_course_refunds: student((caller) => myCourseRefunds(caller)),
     request_course_refund: student(requestCourseRefund),
     lesson_materials: student(lessonMaterials),
@@ -1107,6 +1229,55 @@ export async function installCourseServer(
     return { status: 'pending_payment', orderId: order.id, method };
   };
 
+  const cartCheckout = (caller: Caller | null, body: Record<string, unknown>) => {
+    const user = requireUser(caller);
+    const method = body.method as OrderMethod;
+    if (!['card', 'oxxo', 'spei'].includes(method)) throw new RpcFailure(400, { error: 'invalid' });
+    const ids = Array.isArray(body.productIds) ? body.productIds.map(String) : [];
+    const quote = cartQuote(
+      user.userId,
+      ids,
+      typeof body.couponCode === 'string' ? body.couponCode : null,
+    ) as Record<string, unknown> & { ok: boolean };
+    if (!quote.ok) {
+      const reason = String(quote.reason);
+      const status = reason === 'coupon_invalid' ? 422 : reason === 'invalid' || reason === 'too_many_items' ? 400 : reason === 'unavailable' ? 404 : 409;
+      throw new RpcFailure(status, {
+        error: reason,
+        ...(quote.product_id ? { productId: quote.product_id } : {}),
+        ...(quote.coupon_reason ? { couponReason: quote.coupon_reason } : {}),
+      });
+    }
+    if (body.expectedTotalCents !== quote.amount_cents) {
+      throw new RpcFailure(409, { error: 'price_changed', amountCents: quote.amount_cents });
+    }
+    if (method === 'oxxo' && cartOxxoMaxMxn !== null && Number(quote.charged_total_mxn) > cartOxxoMaxMxn) {
+      throw new RpcFailure(409, { error: 'method_limit' });
+    }
+    const checkoutId = randomUUID();
+    const orderIds = (quote.lines as { product_id: string; charged_mxn: number }[]).map((line) => {
+      const order = addOrder(user.userId, { productId: line.product_id, status: 'pending', method });
+      order.chargedMxn = line.charged_mxn;
+      order.createdAt = iso(now());
+      return order.id;
+    });
+    checkouts.push({
+      id: checkoutId,
+      userId: user.userId,
+      orderIds,
+      method,
+      couponCode: (quote.coupon_code as string | null) ?? null,
+    });
+    if (method === 'card') {
+      return {
+        status: 'open',
+        checkoutId,
+        url: `https://checkout.stripe.com/c/pay/cs_test_simulada_${checkoutId}`,
+      };
+    }
+    return { status: 'pending_payment', checkoutId, method };
+  };
+
   const lessonPlayback = (caller: Caller | null, body: Record<string, unknown>) => {
     const user = requireUser(caller);
     const lesson = lessonOf(String(body.lessonId));
@@ -1143,6 +1314,7 @@ export async function installCourseServer(
   };
   const functions: Record<string, Handler> = {
     'create-course-checkout': checkout,
+    'create-cart-checkout': cartCheckout,
     'lesson-playback': lessonPlayback,
     'lesson-progress': lessonProgress,
     'lesson-file': lessonFile,
@@ -1367,6 +1539,10 @@ export async function installCourseServer(
     world,
     grants,
     orders,
+    checkouts,
+    setOxxoMax: (mxn) => {
+      cartOxxoMaxMxn = mxn;
+    },
     refunds,
     alerts,
     promoters,

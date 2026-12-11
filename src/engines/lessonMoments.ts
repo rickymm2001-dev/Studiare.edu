@@ -1,7 +1,10 @@
 // Minutos de una clase (Clase como centro). Funciones puras. Cada línea de un apunte puede apuntar a un
 // momento del video, la parte y el segundo, y la dirección /clase/:id?t=&parte= lleva a ese momento.
 
-/** Un momento de la clase, la parte del video y el segundo dentro de ella */
+/**
+ * Un momento de la clase, la parte del video y el segundo dentro de ella. Las partes se numeran como en el
+ * reproductor y en el servidor, desde 1
+ */
 export interface LessonMoment {
   part: number;
   seconds: number;
@@ -20,12 +23,12 @@ function wholeSeconds(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 }
 
-/** Parte válida, entera y no negativa. Lo que no sea número finito vale 0 */
+/** Parte válida, entera y desde 1. Lo que no sea número finito, o sea menor, vale 1 */
 function wholePart(value: number): number {
-  return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+  return Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1;
 }
 
-/** El momento limpio, con enteros no negativos */
+/** El momento limpio, con la parte desde 1 y el segundo no negativo */
 export function normalizeMoment(moment: LessonMoment): LessonMoment {
   return { part: wholePart(moment.part), seconds: wholeSeconds(moment.seconds) };
 }
@@ -92,19 +95,19 @@ export function formatLessonClock(seconds: number): string {
 /** El reloj del momento. Con varias partes dice cuál, Parte 2 · 5:07 */
 export function formatMoment(moment: LessonMoment, parts = 1): string {
   const clock = formatLessonClock(moment.seconds);
-  return parts > 1 ? `Parte ${moment.part + 1} · ${clock}` : clock;
+  return parts > 1 ? `Parte ${wholePart(moment.part)} · ${clock}` : clock;
 }
 
 /**
- * La dirección de la clase en un momento. La parte 0 no se escribe y sin momento queda la clase sola.
- * parte va en la dirección con la numeración del video, que empieza en 0
+ * La dirección de la clase en un momento. La parte 1 no se escribe y sin momento queda la clase sola.
+ * parte va en la dirección con la numeración del video, que empieza en 1
  */
 export function lessonPath(lessonId: string, moment?: LessonMoment | null): string {
   const base = `/clase/${encodeURIComponent(lessonId)}`;
   if (!moment) return base;
   const at = normalizeMoment(moment);
   const query = new URLSearchParams({ t: String(at.seconds) });
-  if (at.part > 0) query.set('parte', String(at.part));
+  if (at.part > 1) query.set('parte', String(at.part));
   return `${base}?${query.toString()}`;
 }
 
@@ -126,5 +129,5 @@ export function parseLessonMoment(
 ): LessonMoment | null {
   const seconds = parseWhole(params.get('t'));
   if (seconds === null) return null;
-  return { part: parseWhole(params.get('parte')) ?? 0, seconds };
+  return { part: wholePart(parseWhole(params.get('parte')) ?? 1), seconds };
 }

@@ -39,6 +39,7 @@ import { CardPreview } from './CardPreview';
 import { CheatSheet } from './CheatSheet';
 import { lineBadge } from './lineBadge';
 import { OutlineAiCards } from './OutlineAiCards';
+import { OutlineLessonLinks } from './OutlineLessonLinks';
 import { OutlineLinks } from './OutlineLinks';
 import { OutlineSettings, type SettingsResult } from './OutlineSettings';
 import { OutlineStructure } from './OutlineStructure';
@@ -308,6 +309,7 @@ export function OutlinePage({
               {text.editor.deckMissing}
             </p>
           )}
+          {outline.lesson ? <OutlineLessonLinks outline={outline} nodes={deferredNodes} /> : null}
           <OutlineSettings
             outline={outline}
             decks={decks}

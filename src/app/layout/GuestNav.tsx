@@ -3,6 +3,7 @@
 import { Link } from 'react-router';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { shellNavText } from '@/i18n/lanes/shellNav';
+import { CartBadgeSlot } from './CartBadgeSlot';
 import { ThemeToggle } from './ThemeToggle';
 
 export function GuestNav() {
@@ -17,6 +18,7 @@ export function GuestNav() {
         {shellNavText.nav.catalog}
       </Link>
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+        <CartBadgeSlot />
         <span className="max-sm:hidden">
           <ThemeToggle tone="light" />
         </span>

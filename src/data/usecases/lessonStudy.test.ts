@@ -185,7 +185,7 @@ describe('lessonStudy', () => {
       user,
       outline.id,
       lineA,
-      { part: 0, seconds: 30 },
+      { part: 1, seconds: 30 },
       new Date(NOW.getTime() + 20),
     );
     await setMoment(
@@ -202,12 +202,12 @@ describe('lessonStudy', () => {
       user,
       outline.id,
       newId(),
-      { part: 0, seconds: 1 },
+      { part: 1, seconds: 1 },
       new Date(NOW.getTime() + 40),
     );
     let stored = await api.repos.outlines.get(outline.id);
     expect(stored?.moments).toEqual({
-      [lineA]: { part: 0, seconds: 30 },
+      [lineA]: { part: 1, seconds: 30 },
       [lineB]: { part: 1, seconds: 5 },
     });
     expect(OutlineSchema.safeParse(stored).success).toBe(true);
@@ -219,7 +219,7 @@ describe('lessonStudy', () => {
       new Date(NOW.getTime() + 50),
     );
     stored = await api.repos.outlines.get(outline.id);
-    expect(stored?.moments).toEqual({ [lineA]: { part: 0, seconds: 30 } });
+    expect(stored?.moments).toEqual({ [lineA]: { part: 1, seconds: 30 } });
 
     await setMoment(api, user, outline.id, lineA, null, new Date(NOW.getTime() + 60));
     stored = await api.repos.outlines.get(outline.id);

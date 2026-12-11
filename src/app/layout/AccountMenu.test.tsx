@@ -70,21 +70,24 @@ describe('menú de Cuenta en computadora', () => {
     renderIn(<AccountMenu nav={nav('student')} user={user} />);
     const trigger = screen.getByRole('button', { name: shellNavText.account.title });
     await person.click(trigger);
-    const menu = await screen.findByRole('menu');
-    expect(within(menu).getByText('Mariana Lopez')).toBeVisible();
+    // Es un panel de navegación propio, con enlaces y un botón, no un menú de Radix (cuida el peso del arranque)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    const menu = await screen.findByRole('navigation', { name: shellNavText.account.title });
+    expect(screen.getByText('Mariana Lopez')).toBeVisible();
     const items = within(menu)
-      .getAllByRole('menuitem')
+      .getAllByRole('link')
       .map((item) => item.textContent);
     expect(items).toEqual([
       t.navItems.progress,
       t.navItems.calendar,
       referralsLaneText.nav.invite,
       t.navItems.settings,
-      t.accounts.access.signOut,
     ]);
+    expect(screen.getByRole('button', { name: t.accounts.access.signOut })).toBeVisible();
     // Escape lo cierra y el foco vuelve al botón
     await person.keyboard('{Escape}');
-    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: shellNavText.account.title })).toBeNull();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(trigger).toHaveFocus();
   });
 
@@ -92,9 +95,9 @@ describe('menú de Cuenta en computadora', () => {
     const person = userEvent.setup();
     renderIn(<AccountMenu nav={nav('admin')} user={user} />);
     await person.click(screen.getByRole('button', { name: shellNavText.account.title }));
-    const menu = await screen.findByRole('menu');
+    const menu = await screen.findByRole('navigation', { name: shellNavText.account.title });
     expect(within(menu).getByText(t.navItems.admin)).toBeVisible();
-    expect(within(menu).getByRole('menuitem', { name: t.navItems.users })).toBeVisible();
+    expect(within(menu).getByRole('link', { name: t.navItems.users })).toBeVisible();
   });
 
   it('Cerrar sesión quita el perfil abierto', async () => {
@@ -102,8 +105,25 @@ describe('menú de Cuenta en computadora', () => {
     usePreferences.setState({ sessionUserId: user.id });
     renderIn(<AccountMenu nav={nav('student')} user={user} />);
     await person.click(screen.getByRole('button', { name: shellNavText.account.title }));
-    await person.click(await screen.findByRole('menuitem', { name: t.accounts.access.signOut }));
+    await person.click(await screen.findByRole('button', { name: t.accounts.access.signOut }));
     expect(usePreferences.getState().sessionUserId).toBeNull();
+  });
+
+  it('se cierra al tocar fuera y al elegir una sección', async () => {
+    const person = userEvent.setup();
+    renderIn(
+      <>
+        <AccountMenu nav={nav('student')} user={user} />
+        <button type="button">Fuera</button>
+      </>,
+    );
+    const trigger = screen.getByRole('button', { name: shellNavText.account.title });
+    await person.click(trigger);
+    await person.click(screen.getByRole('button', { name: 'Fuera' }));
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await person.click(trigger);
+    await person.click(screen.getByRole('link', { name: t.navItems.settings }));
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 });
 

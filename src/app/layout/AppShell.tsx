@@ -22,6 +22,7 @@ import { usePreferences } from '../preferences';
 import { AccessGate } from './AccessGate';
 import { AccountMenu } from './AccountMenu';
 import { BottomNav } from './BottomNav';
+import { CartBadgeSlot } from './CartBadgeSlot';
 import { ConfigUpdateNotice } from './ConfigUpdateNotice';
 import { NoticeUpdateNotice } from './NoticeUpdateNotice';
 import { DeviceBlockNotice } from '@/features/access/DeviceBlockNotice';
@@ -189,6 +190,7 @@ export function AppShell() {
                 </form>
                 <TopNav nav={nav} />
                 <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
+                  <CartBadgeSlot />
                   <ThemeToggle tone={light ? 'light' : 'slate'} />
                   <HeaderStats
                     light={light}

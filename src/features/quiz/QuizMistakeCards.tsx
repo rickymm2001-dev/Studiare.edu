@@ -1,0 +1,129 @@
+// Las fallas del cuestionario de una clase se vuelven tarjetas de esa clase (Clase como centro). Se monta solo
+// cuando el cuestionario se abrió desde una clase y hay resultado calificado. Corre una sola vez por intento y
+// los IDs fijos de queueQuizMistakes hacen que repetir o reintentar no duplique nada. Respeta el ajuste
+// errorsToReview y exige las herramientas abiertas. Sin eso no crea nada ni avisa. Avisa con role="status" y
+// deja deshacer, que borra con marca y conserva el historial de repaso
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { screenPath } from '@/app/screens';
+import { useSession, type SessionState } from '@/app/session';
+import type { QuizQuestion, QuizResult } from '@/data/catalog/quizzes';
+import { useDataApi } from '@/data/context';
+import { errorOwnerKey } from '@/data/usecases/errorCards';
+import {
+  lessonStudyIds,
+  queueQuizMistakes,
+  undoQuizMistakes,
+  type LessonContext,
+} from '@/data/usecases/lessonStudy';
+import { lessonStudyLaneText } from '@/i18n/lanes/lessonStudy';
+import { Button } from '@/ui/components/button';
+import { reviewPresetState } from '../review/reviewPreset';
+import { useToolsAccess, type UseToolsAccessOptions } from '../shared/useToolsAccess';
+import { mistakesOf } from './quizMistakes';
+
+const text = lessonStudyLaneText.quizMistakes;
+
+type Ready = Extract<SessionState, { status: 'ready' }>;
+
+export interface QuizMistakeCardsProps {
+  context: LessonContext;
+  quiz: { id: string; title: string };
+  questions: readonly QuizQuestion[];
+  result: QuizResult;
+  /** Cambia solo en pruebas */
+  toolsOptions?: UseToolsAccessOptions;
+}
+
+export function QuizMistakeCards(props: QuizMistakeCardsProps) {
+  const session = useSession();
+  if (session.status !== 'ready') return null;
+  return <Queued {...props} session={session} />;
+}
+
+function Queued({
+  context,
+  quiz,
+  questions,
+  result,
+  toolsOptions,
+  session,
+}: QuizMistakeCardsProps & { session: Ready }) {
+  const api = useDataApi();
+  const access = useToolsAccess(session.user.id, toolsOptions);
+  const [created, setCreated] = useState<string[]>([]);
+  const [lessonDeckId, setLessonDeckId] = useState<string | null>(null);
+  const [undo, setUndo] = useState<'idle' | 'working' | 'done' | 'failed'>('idle');
+  // El intento que ya se mandó a las tarjetas. Un resultado se procesa una sola vez
+  const sentFor = useRef<string | null>(null);
+  const latest = useRef({ api, questions, quiz, context, user: session.user });
+  useEffect(() => {
+    latest.current = { api, questions, quiz, context, user: session.user };
+  });
+
+  const enabled = access.open === true && session.settings.errorsToReview;
+  const attemptId = result.attemptId;
+  useEffect(() => {
+    if (!enabled || sentFor.current === attemptId) return;
+    sentFor.current = attemptId;
+    const run = latest.current;
+    const mistakes = mistakesOf(run.questions, result);
+    if (mistakes.length === 0) return;
+    void (async () => {
+      try {
+        const queued = await queueQuizMistakes(run.api, run.user, run.context, run.quiz, mistakes);
+        if (queued.created.length === 0) return;
+        const ownerKey = await errorOwnerKey(run.api, run.user.id);
+        setLessonDeckId(lessonStudyIds(ownerKey, run.context).lessonDeckId);
+        setCreated(queued.created);
+      } catch {
+        // No se pudo guardar. El resultado sigue completo y el alumno puede reintentar el cuestionario
+      }
+    })();
+  }, [enabled, attemptId, result]);
+
+  const undoAll = () => {
+    setUndo('working');
+    undoQuizMistakes(api, session.user, created).then(
+      () => {
+        setUndo('done');
+      },
+      () => {
+        setUndo('failed');
+      },
+    );
+  };
+
+  // La región existe antes que el aviso, así el lector de pantalla lo anuncia cuando aparece
+  return (
+    <div role="status">
+      {enabled && created.length > 0 ? (
+        <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3">
+          {undo === 'done' ? (
+            <p className="text-sm font-semibold text-fg">{text.undone}</p>
+          ) : (
+            <>
+              <p className="text-sm font-semibold text-fg">{text.notice(created.length)}</p>
+              {undo === 'failed' ? <p className="text-sm text-danger">{text.undoFailed}</p> : null}
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" disabled={undo === 'working'} onClick={undoAll}>
+                  {undo === 'working' ? text.undoing : text.undo}
+                </Button>
+                {lessonDeckId ? (
+                  <Button asChild variant="ghost">
+                    <Link
+                      to={screenPath('review')}
+                      state={reviewPresetState({ mode: 'today', unitId: lessonDeckId })}
+                    >
+                      {text.review}
+                    </Link>
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}

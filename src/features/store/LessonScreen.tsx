@@ -1,23 +1,21 @@
-// Página de clase (C2). Con acceso, o si es clase de muestra, monta el reproductor (LessonPlayer se encarga de
-// la carga, el dispositivo y la marca de agua), los materiales, el vencimiento y la clase anterior y siguiente.
-// Sin acceso nunca monta el reproductor y ofrece comprar la clase, su bloque o su materia. Los datos salen de
-// Mis cursos si el alumno ya la tiene, y si no de la vitrina
-import { useCallback, useState } from 'react';
-import { Link, useParams } from 'react-router';
+// Página de clase (C2, y Clase como centro). Carga los datos de la clase y se los da al espacio de la clase
+// (src/features/lesson), que con acceso, o si es clase de muestra, monta el reproductor, el temario, los apuntes, las
+// tarjetas, el cuestionario, los materiales, el vencimiento y la clase anterior y siguiente. Sin acceso nunca monta
+// el reproductor y ofrece comprar la clase, su bloque o su materia. Los datos salen de Mis cursos si el alumno ya la
+// tiene, y si no de la vitrina. Aquí también se monta el reloj de la clase y se lee el minuto de la dirección,
+// ?t= y ?parte=, para saltar a él
+import { useCallback, useMemo } from 'react';
+import { useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
-import { longDate } from '@/features/billing/planState';
-import { PurchasePanel } from '@/features/purchase/PurchasePanel';
-import { LessonPlayer } from '@/features/video/LessonPlayer';
-import { accessLaneText } from '@/i18n/lanes/access';
+import { LessonWorkspace } from '@/features/lesson/LessonWorkspace';
+import { LessonClockProvider } from '@/features/video/useLessonClock';
+import { parseLessonMoment } from '@/engines/lessonMoments';
+import type { UseToolsAccessOptions } from '@/features/shared/useToolsAccess';
 import { contentLaneText } from '@/i18n/lanes/content';
-import { t } from '@/i18n/es-MX';
-import { Badge } from '@/ui/components/badge';
-import { Button } from '@/ui/components/button';
 import { EmptyState, LoadingState } from '@/ui/states/states';
-import { LessonMaterials, type LessonMaterialsProps } from './LessonMaterials';
+import { type LessonMaterialsProps } from './LessonMaterials';
 import type { LoadLessonQuizzes } from '@/features/quiz/loaders';
-import { LessonQuizSlot } from './LessonQuizSlot';
-import { resolveLesson, type LessonPage } from './lessonView';
+import { resolveLesson } from './lessonView';
 import {
   defaultLoadAccess,
   defaultLoadCatalog,
@@ -27,7 +25,6 @@ import {
   type LoadCourseLessons,
 } from './loaders';
 import { BackToStore, LoadFailed } from './parts';
-import { blockPath, lessonPath, subjectPath } from './paths';
 import { useLoaded } from './useLoaded';
 
 const store = contentLaneText.store;
@@ -43,6 +40,8 @@ export interface LessonScreenProps extends Pick<
   loadCourseLessons?: LoadCourseLessons;
   loadQuizzes?: LoadLessonQuizzes;
   now?: () => Date;
+  /** Cambia solo en pruebas, cómo se sabe si el alumno tiene las herramientas */
+  toolsOptions?: UseToolsAccessOptions;
 }
 
 export function LessonScreen({
@@ -52,9 +51,15 @@ export function LessonScreen({
   loadCourseLessons = defaultLoadCourseLessons,
   now = () => new Date(),
   loadQuizzes,
+  toolsOptions,
   ...materials
 }: LessonScreenProps) {
   const params = useParams();
+  const [search] = useSearchParams();
+  const searchKey = search.toString();
+  // Un valor roto en la dirección se ignora. Solo cambia cuando cambia el texto de la dirección
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- searchKey es el texto de search
+  const moment = useMemo(() => parseLessonMoment(search), [searchKey]);
   const id = lessonId ?? params.lessonId ?? '';
   const load = useCallback(async () => {
     const [courses, catalog, access] = await Promise.all([
@@ -97,172 +102,14 @@ export function LessonScreen({
     );
   }
   return (
-    <LessonPageView
-      key={id}
-      page={state.value.page}
-      materials={materials}
-      {...(loadQuizzes ? { loadQuizzes } : {})}
-    />
-  );
-}
-
-function LessonPageView({
-  page,
-  materials,
-  loadQuizzes,
-}: {
-  page: LessonPage;
-  materials: Pick<LessonMaterialsProps, 'loadMaterials' | 'downloadFile' | 'save'>;
-  loadQuizzes?: LoadLessonQuizzes;
-}) {
-  const [part, setPart] = useState(1);
-  return (
-    <>
-      <nav aria-label={text.breadcrumbLabel} className="text-sm text-fg-muted">
-        <ol className="m-0 flex list-none flex-wrap items-center gap-x-2 p-0">
-          <li>
-            <Link
-              to={subjectPath(page.subjectSlug)}
-              className="inline-flex min-h-11 items-center underline underline-offset-4"
-            >
-              {page.subjectTitle}
-            </Link>
-          </li>
-          <li aria-hidden>/</li>
-          <li>
-            <Link
-              to={blockPath(page.subjectSlug, page.blockSlug)}
-              className="inline-flex min-h-11 items-center underline underline-offset-4"
-            >
-              {page.blockTitle}
-            </Link>
-          </li>
-        </ol>
-      </nav>
-      <ScreenHeader
-        title={page.title}
-        {...(page.description ? { description: page.description } : {})}
-        badges={page.isFreeSample ? <Badge variant="info">{store.sample}</Badge> : null}
+    <LessonClockProvider key={id}>
+      <LessonWorkspace
+        page={state.value.page}
+        materials={materials}
+        moment={moment}
+        {...(loadQuizzes ? { loadQuizzes } : {})}
+        {...(toolsOptions ? { toolsOptions } : {})}
       />
-      {page.durationSeconds !== null ? (
-        <p className="text-sm text-fg-muted">{store.duration(page.durationSeconds)}</p>
-      ) : null}
-      {page.canWatch ? (
-        <>
-          <section aria-label={text.regionPlayer} className="flex flex-col gap-3">
-            {!page.hasAccess ? <p className="text-sm text-fg-muted">{text.sampleNotice}</p> : null}
-            <LessonPlayer lessonId={page.id} part={part} onPartChange={setPart} />
-          </section>
-          {page.endsAt ? (
-            <p className="text-sm text-fg-muted">{text.accessUntil(longDate(page.endsAt))}</p>
-          ) : null}
-          <LessonQuizSlot lessonId={page.id} {...(loadQuizzes ? { loadQuizzes } : {})} />
-          {page.hasAccess ? <LessonMaterials lessonId={page.id} {...materials} /> : null}
-        </>
-      ) : (
-        <NoAccess page={page} />
-      )}
-      <LessonNav page={page} />
-    </>
-  );
-}
-
-function NoAccess({ page }: { page: LessonPage }) {
-  const mine = contentLaneText.myCourses;
-  if (page.deviceBlocked) {
-    return (
-      <section aria-labelledby="clase-dispositivo" className="flex flex-col gap-2">
-        <h2 id="clase-dispositivo" className="text-lg font-bold text-fg">
-          {mine.deviceTitle}
-        </h2>
-        <p className="text-fg-muted">{mine.deviceBody}</p>
-        <Button asChild className="self-start">
-          <Link to={accessLaneText.paths.devices}>{mine.devicesLink}</Link>
-        </Button>
-      </section>
-    );
-  }
-  return (
-    <section aria-labelledby="clase-sin-acceso" className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h2 id="clase-sin-acceso" className="text-lg font-bold text-fg">
-          {text.noAccessTitle}
-        </h2>
-        <p className="text-fg-muted">{text.noAccessBody}</p>
-      </div>
-      {page.lessonOffer ? (
-        <PurchasePanel
-          productId={page.lessonOffer.productId}
-          title={page.title}
-          priceMxn={page.lessonOffer.priceMxn}
-        />
-      ) : (
-        <p className="text-sm text-fg-muted">{text.notForSale}</p>
-      )}
-      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
-        {page.blockOffer ? (
-          <li>
-            <Link
-              to={blockPath(page.subjectSlug, page.blockSlug)}
-              className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
-            >
-              {text.buyBlock(page.blockTitle)}
-            </Link>
-            <span className="text-fg-muted"> {t.billing.price(page.blockOffer.priceMxn)}</span>
-          </li>
-        ) : null}
-        {page.subjectOffer ? (
-          <li>
-            <Link
-              to={subjectPath(page.subjectSlug)}
-              className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
-            >
-              {text.buySubject(page.subjectTitle)}
-            </Link>
-            <span className="text-fg-muted"> {t.billing.price(page.subjectOffer.priceMxn)}</span>
-          </li>
-        ) : null}
-      </ul>
-      <Button asChild variant="secondary" className="self-start">
-        <Link to={subjectPath(page.subjectSlug)}>
-          {contentLaneText.block.backToSubject(page.subjectTitle)}
-        </Link>
-      </Button>
-    </section>
-  );
-}
-
-function LessonNav({ page }: { page: LessonPage }) {
-  return (
-    <nav aria-label={text.navLabel} className="flex flex-wrap items-stretch justify-between gap-3">
-      {page.previous ? (
-        <Button asChild variant="secondary">
-          <Link to={lessonPath(page.previous.id)} rel="prev">
-            <span aria-hidden>←</span>
-            <span className="flex flex-col items-start text-left">
-              <span className="text-xs text-fg-muted">{text.previous}</span>
-              <span>{page.previous.title}</span>
-            </span>
-          </Link>
-        </Button>
-      ) : (
-        <span />
-      )}
-      {page.next ? (
-        <Button asChild variant="secondary">
-          <Link to={lessonPath(page.next.id)} rel="next">
-            <span className="flex flex-col items-end text-right">
-              <span className="text-xs text-fg-muted">{text.next}</span>
-              <span>{page.next.title}</span>
-            </span>
-            <span aria-hidden>→</span>
-          </Link>
-        </Button>
-      ) : (
-        <Button asChild variant="secondary">
-          <Link to={blockPath(page.subjectSlug, page.blockSlug)}>{text.backToBlock}</Link>
-        </Button>
-      )}
-    </nav>
+    </LessonClockProvider>
   );
 }

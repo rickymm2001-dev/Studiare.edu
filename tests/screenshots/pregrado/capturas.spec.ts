@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import type { FakeSupabaseServer } from '../../e2e/support/fakeSupabase';
+import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { PENDING_INVITE_KEY } from '@/data/attribution/pendingInvite';
@@ -196,6 +197,24 @@ test.describe('capturas de la alumna', () => {
     await snap();
   });
   capture(
+    14,
+    'clase-apuntes',
+    'Página de clase con Apuntes abierto',
+    async ({ page, courses }, snap) => {
+      courses.grantAccess(STUDENT.email, {
+        scope: 'block',
+        targetId: IDS.blockA,
+        source: 'purchase',
+      });
+      await page.goto(`/clase/${IDS.lessonMain}`);
+      const player = page.getByRole('region', { name: t.lanes.content.video.regionLabel });
+      await expect(player.frameLocator('iframe').getByText('Reproductor simulado')).toBeVisible();
+      await page.getByRole('tab', { name: t.lanes.lesson.tabs.notes }).click();
+      await expect(page.getByRole('textbox', { name: t.outlines.editor.label })).toBeVisible();
+      await snap();
+    },
+  );
+  capture(
     15,
     'cuestionario-antes',
     'Cuestionario antes de enviar',
@@ -377,4 +396,24 @@ test.describe('capturas del panel de administración', () => {
       await snap();
     },
   );
+});
+
+test.describe('capturas del carrito', () => {
+  capture(28, 'carrito', 'Carrito con cupón', async ({ page, cloud, courses }, snap) => {
+    await signIn(page, cloud, courses, STUDENT);
+    await page.addInitScript(
+      ([key]) => {
+        window.localStorage.setItem(key as string, JSON.stringify({ courseCart: true }));
+      },
+      [FLAGS_KEY],
+    );
+    await page.goto('/cursos/materia-uno/bloque-a');
+    await page.getByRole('button', { name: t.lanes.cart.add.add }).click();
+    await page.goto('/carrito');
+    await page.getByLabel(t.lanes.cart.coupon.label).fill('PRUEBA10');
+    await page.getByRole('button', { name: t.lanes.cart.coupon.apply }).click();
+    await expect(page.getByText(t.lanes.cart.coupon.applied('PRUEBA10'))).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await snap();
+  });
 });

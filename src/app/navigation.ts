@@ -125,7 +125,12 @@ const catalogPath = shellNavText.paths.catalog;
 
 /** Si la ruta es el catálogo público o cuelga de él. El carril de contenido registra sus pantallas */
 export function isCatalogPath(pathname: string): boolean {
-  return pathname === catalogPath || pathname.startsWith(`${catalogPath}/`);
+  return (
+    pathname === catalogPath ||
+    pathname.startsWith(`${catalogPath}/`) ||
+    // El carrito, visto sin sesión, lleva la misma barra que el catálogo
+    pathname === shellNavText.paths.cart
+  );
 }
 
 const studentMain: readonly MainNavItem[] = [
