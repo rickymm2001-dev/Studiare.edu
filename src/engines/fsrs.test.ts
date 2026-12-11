@@ -195,6 +195,29 @@ describe('cola del día', () => {
     expect(queue.newCards).toEqual([]);
     expect(queue.newOverLimit).toBe(1);
   });
+
+  // Lo que hace topic-study.spec.ts. Una nueva calificada con Bien vuelve en 10 minutos. Si eso cae
+  // pasado el corte de las 4 a. m. locales, antes del corte toca mañana y en su vencimiento toca hoy
+  it('una tarjeta en aprendizaje toca en el día de estudio de su vencimiento', () => {
+    const inQueue = (at: Date, now: Date) => {
+      const learning = scheduleReview(null, 'good', at, config, 'x').state;
+      return buildDailyQueue({
+        cards: [{ cardId: 'x', noteId: 'nota-x', state: learning }],
+        now,
+        config,
+        reviewedToday: { newCount: 0, reviewCount: 0, noteIds: [] },
+      }).reviews.length;
+    };
+    // 3:20 en Mérida (UTC-6). Vence a las 3:30, antes del corte
+    const early = new Date('2026-12-11T09:20:00.000Z');
+    expect(inQueue(early, early)).toBe(1);
+    // 3:55. Vence a las 4:05, ya en el día siguiente
+    const late = new Date('2026-12-11T09:55:00.000Z');
+    const due = new Date(scheduleReview(null, 'good', late, config, 'x').state.due);
+    expect(due.toISOString()).toBe('2026-12-11T10:05:00.000Z');
+    expect(inQueue(late, late)).toBe(0);
+    expect(inQueue(late, due)).toBe(1);
+  });
 });
 
 describe('carga futura', () => {

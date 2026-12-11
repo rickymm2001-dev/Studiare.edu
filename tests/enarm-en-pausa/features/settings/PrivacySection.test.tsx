@@ -80,7 +80,14 @@ describe('Medición de uso en Privacidad (B15, 1.2)', () => {
   it('los otros permisos no cambian cuando se toca este', async () => {
     const typing = userEvent.setup();
     const { api, user } = (app = await open());
-    await typing.click(await screen.findByRole('checkbox', { name: USAGE }, WAIT));
+    const usage = await screen.findByRole('checkbox', { name: USAGE }, WAIT);
+    // La casilla nace deshabilitada mientras se leen los permisos de la base, y un clic sobre ella en ese
+    // momento se pierde sin error. En un corredor lento la lectura tarda más que findByRole y la espera
+    // de abajo se agotaba. Se espera a que la casilla se habilite antes de tocarla
+    await waitFor(() => {
+      expect(usage).toBeEnabled();
+    }, WAIT);
+    await typing.click(usage);
     await waitFor(async () => {
       expect((await currentConsents(api, user.id)).product_analytics).toBe(true);
     }, WAIT);
@@ -100,6 +107,7 @@ describe('Privacidad en Configuración', () => {
     const party = await screen.findByRole('checkbox', { name: PARTY }, WAIT);
     await waitFor(() => {
       expect(party).toBeChecked();
+      expect(party).toBeEnabled();
     }, WAIT);
     expect(screen.getByRole('checkbox', { name: AI })).toBeChecked();
 

@@ -183,7 +183,9 @@ export async function signUp(
  * Contesta la pregunta number de total de la práctica con la primera opción. La retroalimentación
  * va al final de la sesión (D-087), así que responder pasa directo a la siguiente pregunta o al
  * resumen. Espera a que la siguiente esté en pantalla antes de volver, para no contestar sobre la
- * pregunta que se está yendo
+ * pregunta que se está yendo. Antes de elegir espera a que esta pregunta esté en pantalla. Con la
+ * primera hace falta porque Empezar arma la práctica sin salir de Simular, cuyo primer radio es el
+ * modo Práctica ya elegido. check() sobre él no hacía nada y Responder se quedaba apagado
  */
 export async function answerPracticeQuestion(
   page: Page,
@@ -191,12 +193,16 @@ export async function answerPracticeQuestion(
   total: number,
 ): Promise<void> {
   const last = number === total;
+  // La primera puede tardar mientras se eligen y se bajan las preguntas
+  await expect(page.getByText(t.simulator.progress(number, total), { exact: true })).toBeVisible(
+    number === 1 ? { timeout: 60_000 } : {},
+  );
   await page.getByRole('radio').first().check();
-  await page
-    .getByRole('button', {
-      name: last ? t.simulator.answerAndFinish : t.simulator.answerAndNext,
-    })
-    .click();
+  const answer = page.getByRole('button', {
+    name: last ? t.simulator.answerAndFinish : t.simulator.answerAndNext,
+  });
+  await expect(answer).toBeEnabled();
+  await answer.click();
   if (last) {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       t.screens.sessionSummary.title,
