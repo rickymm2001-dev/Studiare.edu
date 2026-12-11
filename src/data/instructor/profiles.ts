@@ -1,5 +1,5 @@
 // Perfil público del instructor (etapa 4 del replanteo). Lee y escribe solo con las funciones de la migración
-// 20270103000001_instructor_profiles.sql, nunca la tabla. La lectura pública (portada, perfil y ficha de curso)
+// 20270103000005_instructor_profiles.sql, nunca la tabla. La lectura pública (portada, perfil y ficha de curso)
 // sirve con y sin sesión y no trae correo ni id de cuenta. Lo del instructor y lo del admin piden sesión y su rol
 // por dentro. La foto vive en el bucket público instructor-photos, en una carpeta al azar que da la base. Aquí
 // solo se acepta esa forma de ruta, nunca una dirección externa. Nada lanza

@@ -49,7 +49,11 @@ test.describe('pregrado sin sesión', () => {
     await expect(page).toHaveURL(/\/acceso\/entrar$/);
   });
 
-  test('la barra de la portada baja a Cómo funciona y a Preguntas', async ({ page }) => {
+  test('la barra de la portada baja a Cómo funciona y a Preguntas', async ({ page }, testInfo) => {
+    test.skip(
+      testInfo.project.name === 'pregrado-mobile',
+      'En teléfono la portada no lleva la barra de secciones',
+    );
     await page.goto('/');
     for (const [label, id] of [
       [landing.nav.method, 'metodo'],

@@ -1,4 +1,4 @@
--- Pruebas del perfil público del instructor (migración 20270103000001_instructor_profiles.sql). Corre sobre la misma base que
+-- Pruebas del perfil público del instructor (migración 20270103000005_instructor_profiles.sql). Corre sobre la misma base que
 -- las demás, con usuarios y catálogo propios (prefijo f4) y dentro de una sola transacción que se deshace al final. Una
 -- consulta no ve lo que escribe una función volátil llamada en esa misma sentencia, así que cada escritura va en una
 -- sentencia y cada lectura de su efecto en otra

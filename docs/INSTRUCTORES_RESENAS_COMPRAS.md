@@ -43,7 +43,7 @@ Resumen para Ricardo. Las tres piezas están listas en código y apagadas. Nada 
 
 ## Lo que necesita tu sí
 
-- Aplicar la migración `supabase/migrations/20270103000001_instructor_profiles.sql` a la base real.
+- Aplicar la migración `supabase/migrations/20270103000005_instructor_profiles.sql` a la base real.
 - Prender las banderas `instructorProfiles`, `courseReviews` y `courseCart` en cada ambiente.
 - Publicar la app.
 

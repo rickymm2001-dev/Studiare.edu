@@ -95,11 +95,18 @@ test.describe('blog público', () => {
     await expect(page).not.toHaveURL(/\/blog/);
   });
 
-  test('el alumno con sesión ve Blog en el menú y la lista', async ({ page, cloud, courses }) => {
+  test('el alumno con sesión ve Blog en el menú y la lista', async ({
+    page,
+    cloud,
+    courses,
+  }, testInfo) => {
     await enableFlag(page, cloud);
     await signIn(page, cloud, courses, STUDENT);
     await page.goto('/blog');
-    await expect(page.getByRole('link', { name: shellNavText.nav.blog }).first()).toBeVisible();
+    // En teléfono Blog vive dentro de Cuenta, la barra de abajo se queda en cinco lugares
+    if (testInfo.project.name !== 'pregrado-mobile') {
+      await expect(page.getByRole('link', { name: shellNavText.nav.blog }).first()).toBeVisible();
+    }
     await expect(page.getByText('Entrada de prueba 1').first()).toBeVisible();
   });
 });

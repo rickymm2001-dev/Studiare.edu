@@ -34,7 +34,7 @@
 --
 -- Sin pronósticos. Nada de calificación estimada ni de probabilidad de aprobar. Solo lo que pasó en el intento
 --
--- Idempotente. Se puede correr otra vez sin daño. Va después de 20270103000001. No edita migraciones anteriores
+-- Idempotente. Se puede correr otra vez sin daño. Va después de 20270103000005. No edita migraciones anteriores
 
 -- ===================================================================== Ajuste
 insert into public.platform_settings (key, value)

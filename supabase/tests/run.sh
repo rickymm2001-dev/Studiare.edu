@@ -122,7 +122,7 @@ psql_run -f "$here/coupons_test.sql"
 # Carrito con una sola orden de pago (20270102000002_course_cart.sql). Hijas, pago, devolución de una hija, contracargo de
 # todo, comisión por hija, un solo correo y que la orden suelta no cambie. Usa usuarios y catálogo propios (prefijo d5)
 psql_run -f "$here/course_cart_test.sql"
-# Perfil público del instructor (20270103000001_instructor_profiles.sql). La tabla no se lee directo, la lectura pública sin correo ni id,
+# Perfil público del instructor (20270103000005_instructor_profiles.sql). La tabla no se lee directo, la lectura pública sin correo ni id,
 # el guardado con sus validaciones, la revisión al cambiar algo, la foto en dos pasos y la publicación del admin con bitácora.
 # Usa usuarios y catálogo propios (prefijo f4) y se deshace entera
 psql_run -f "$here/instructor_profiles_test.sql"

@@ -139,7 +139,7 @@
       "note": "Carrito con una sola orden de pago. course_checkouts agrupa órdenes hijas, columnas nuevas en orders, el reparto del cupón, el pago, la reversa y las lecturas del alumno. Redefine orders_guard, open_course_order, course_order_of_intent, admin_begin_course_refund y access_grant_purchase_email. Va antes de publicar create-cart-checkout y el webhook nuevo"
     },
     {
-      "file": "supabase/migrations/20270103000001_instructor_profiles.sql",
+      "file": "supabase/migrations/20270103000005_instructor_profiles.sql",
       "note": "Perfil público del instructor. Tabla instructor_profiles sin permisos para la API, lectura pública solo por public_instructors, public_instructor y public_subject_instructor (sin correo ni id), edición propia por save_my_instructor_profile y la foto en dos pasos, publicación solo del admin con bitácora, y el bucket público instructor-photos con políticas por carpeta al azar. No redefine funciones anteriores. La bandera instructorProfiles sigue apagada"
     },
     {

@@ -117,7 +117,7 @@ pg_migrate() {
     20270101000001_course_waitlist \
     20270102000001_coupons \
     20270102000002_course_cart \
-    20270103000001_instructor_profiles \
+    20270103000005_instructor_profiles \
     20270104000001_partial_exam \
     20270105000001_blog; do
     psql_run -f "$here/../migrations/$name.sql"
