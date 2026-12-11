@@ -193,7 +193,7 @@ export interface FakeCloud {
   registeredEmails: Set<string>;
   /** Registros que se pidieron con signUp, en orden. Cada uno dice si Supabase habría mandado el código */
   signUps: { email: string; sentCode: boolean }[];
-  /** Entradas con Google que se pidieron con signInWithOAuth, en orden (B9) */
+  /** Entradas con Google o con Apple que se pidieron con signInWithOAuth, en orden (B9 y pregrado) */
   oauthRequests: { provider: string; redirectTo: string | undefined }[];
   /** Segundo factor de la sesión (B9) */
   mfa: FakeMfa;

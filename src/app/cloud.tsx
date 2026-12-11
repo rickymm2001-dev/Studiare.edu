@@ -7,7 +7,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect } from 'react';
 import { isPregradoBuild } from '@/config/audience';
-import { isFeatureEnabled } from '@/config/featureFlags';
+import {
+  changedFlagNames,
+  isFeatureEnabled,
+  readStoredFlags,
+  RELOAD_FREE_FLAGS,
+} from '@/config/featureFlags';
+import { signupMethodOf } from '@/data/analytics/catalog';
 import { trackSignupCompleted } from '@/data/analytics/control';
 import {
   readCloudIdentity,
@@ -19,7 +25,7 @@ import { mirrorRemoteFlags } from '@/data/cloud/featureFlags';
 import { cloudConfigured, loadCloud } from '@/data/cloud/client';
 import { forgetDeviceClaim } from '@/data/cloud/device';
 import { needsMfaRole, readMfaStatus } from '@/data/cloud/mfa';
-import { readOAuthRedirectError, takeGoogleRedirect, withoutOAuthError } from '@/data/cloud/oauth';
+import { readOAuthRedirectError, takeOAuthRedirect, withoutOAuthError } from '@/data/cloud/oauth';
 import { clearPendingSignup, readPendingSignup } from '@/data/cloud/pendingSignup';
 import { useDataApi } from '@/data/context';
 import { runSync } from '@/data/sync/runSync';
@@ -49,15 +55,16 @@ import { startSyncScheduler, type SyncScheduler } from './syncScheduler';
 import { useSyncStatus } from './syncState';
 
 /**
- * Si Supabase regresó con un error de Google o del enlace del correo, lo deja para el aviso del marco
- * de la app, olvida lo que el alumno había llenado para registrarse y quita el error de la dirección,
- * para que recargar no lo repita. Solo se lee como de Google si esta pestaña salió a Google (B9)
+ * Si Supabase regresó con un error de Google, de Apple o del enlace del correo, lo deja para el aviso del marco
+ * de la app, con el proveedor del que volvió la pestaña, olvida lo que el alumno había llenado para registrarse y
+ * quita el error de la dirección, para que recargar no lo repita. Solo se lee como del proveedor si esta pestaña
+ * salió a él (B9)
  */
 function takeOAuthRedirectError(): void {
-  const fromGoogle = takeGoogleRedirect();
-  const error = readOAuthRedirectError(window.location.href, { fromGoogle });
+  const provider = takeOAuthRedirect();
+  const error = readOAuthRedirectError(window.location.href, { provider });
   if (!error) return;
-  useAccess.getState().setOAuthError(error);
+  useAccess.getState().setOAuthError(error, provider ?? 'google');
   clearPendingSignup();
   const clean = withoutOAuthError(window.location.href);
   if (clean) window.history.replaceState(window.history.state, '', clean);
@@ -201,8 +208,17 @@ export function CloudBridge() {
         try {
           // Las banderas de lanzamiento del servidor valen también para quien no ha entrado, porque la
           // tabla las deja leer sin sesión. Mandan sobre el entorno y se aplican al recargar (D-119)
+          const flagsBefore = readStoredFlags();
           const flags = mirrorRemoteFlags(cloud).then((result) => {
-            if (result === 'changed' && !stopped()) useConfigUpdate.getState().set(true);
+            if (result !== 'changed' || stopped()) return;
+            const update = useConfigUpdate.getState();
+            update.bumpFlags();
+            // En pregrado los botones de Google y Apple se pintan solos con la bandera nueva. Si solo
+            // cambiaron esas, no se pide recargar, para no tapar Entrar con un aviso a quien llega (D-154)
+            const changed = changedFlagNames(flagsBefore, readStoredFlags());
+            const reloadFree =
+              isPregradoBuild() && changed.every((name) => RELOAD_FREE_FLAGS.includes(name));
+            if (!reloadFree) update.set(true);
           });
           const identity = await readCloudIdentity(cloud);
           if (stopped()) return;
@@ -240,11 +256,11 @@ export function CloudBridge() {
           clearPendingSignup();
           if (stopped() || isLeaving() || signedOutMeanwhile()) return;
           const { userId } = linked;
-          // Una cuenta nueva que entró con Google y trae el registro que llenó antes (B15, 1.5 y 4.1). Las
+          // Una cuenta nueva que entró con Google o con Apple y trae el registro que llenó antes (B15, 1.5 y 4.1). Las
           // que llegan sin formulario terminan en Completa tu registro, que lo mide al guardar
           if (linked.created && identity.provider && identity.provider !== 'email' && pending) {
             trackSignupCompleted(pending.consents.product_analytics === true, {
-              method: 'google',
+              method: signupMethodOf(identity.provider),
               target_specialty_set: Boolean(pending.details.targetSpecialty),
             });
             markTourPending(userId);

@@ -90,11 +90,20 @@ export const FEATURE_FLAGS = {
     description: 'Aviso de pagos en modo prueba',
     defaults: { development: true, demo: true, production: true },
   },
-  // Botón Continuar con Google en la bienvenida (B9, respuesta 26). Apagado en todos lados hasta
-  // que el proveedor de Google esté configurado en Supabase, porque sin él el botón lleva a una
-  // página de error
+  // Botón Continuar con Google en la bienvenida del ENARM (B9, respuesta 26) y en Entrar y Crear cuenta
+  // de pregrado (/acceso/entrar y /acceso/registro). Apagado en todos lados hasta que el proveedor de
+  // Google esté configurado en Supabase, porque sin él el botón lleva a una página de error. Se prende
+  // desde platform_settings, clave feature_flags, con el SQL de docs/SUPABASE.md. Sirve a las dos audiencias
   googleSignIn: {
     description: 'Continuar con Google',
+    defaults: { development: false, demo: false, production: false },
+  },
+  // Botón Continuar con Apple en Entrar y Crear cuenta de pregrado. Apagado en los tres entornos hasta que el
+  // proveedor de Apple esté configurado en Supabase (Services ID, clave .p8 y su secreto, que caduca a los 6
+  // meses), porque sin él el botón lleva a una página de error. Se prende desde platform_settings, clave
+  // feature_flags, con el SQL de docs/SUPABASE.md. Es solo de cliente, el servidor no la consulta
+  appleSignIn: {
+    description: 'Continuar con Apple',
     defaults: { development: false, demo: false, production: false },
   },
   // Segundo factor obligatorio para médicos, admins y dueño (B9, respuesta 30). El servidor lee la
@@ -310,6 +319,18 @@ function storage(): Storage | null {
     // El navegador puede negar el acceso, por ejemplo en una ventana privada
     return null;
   }
+}
+
+/**
+ * Las banderas que en pregrado se aplican sin recargar, porque la única pieza que las lee se vuelve a pintar
+ * cuando llega la copia del servidor (ProviderButtons). Si solo cambiaron estas, no se pide recargar (D-154).
+ * En la construcción del ENARM la bienvenida lee googleSignIn al abrir, así que ahí sí se pide
+ */
+export const RELOAD_FREE_FLAGS: readonly FeatureFlag[] = ['googleSignIn', 'appleSignIn'];
+
+/** Los nombres de las banderas cuyo valor guardado difiere entre dos copias */
+export function changedFlagNames(a: StoredFlags | null, b: StoredFlags | null): FeatureFlag[] {
+  return FEATURE_FLAG_NAMES.filter((name) => (a?.[name] ?? null) !== (b?.[name] ?? null));
 }
 
 /** Las banderas copiadas del servidor a este navegador. null si no hay copia o no se puede leer */

@@ -70,12 +70,12 @@ beforeEach(() => {
   forgetDeviceClaim();
   usePreferences.setState(DEFAULT_PREFERENCES);
   useCloud.setState({ state: { status: 'checking' } });
-  useConfigUpdate.setState({ pending: false });
+  useConfigUpdate.setState({ pending: false, flagsRevision: 0 });
 });
 
 afterEach(() => {
   cleanup();
-  useConfigUpdate.setState({ pending: false });
+  useConfigUpdate.setState({ pending: false, flagsRevision: 0 });
   holder.cloud = null;
   localStorage.clear();
   forgetDeviceClaim();
@@ -592,6 +592,32 @@ describe('CloudBridge y las banderas de lanzamiento (D-119)', () => {
     });
   });
 
+  it('si solo cambian las de los botones de Google y Apple no pide recargar, y avisa a quien las pinta', async () => {
+    const fake = useFake(makeFakeCloud());
+    fake.session = null;
+    fake.flags = { googleSignIn: true, appleSignIn: true };
+    mount();
+    await waitFor(() => {
+      expect(useConfigUpdate.getState().flagsRevision).toBe(1);
+    });
+    expect(JSON.parse(localStorage.getItem(FLAGS_KEY) ?? 'null')).toEqual({
+      googleSignIn: true,
+      appleSignIn: true,
+    });
+    expect(useConfigUpdate.getState().pending).toBe(false);
+  });
+
+  it('si junto con ellas cambia otra bandera sí pide recargar', async () => {
+    const fake = useFake(makeFakeCloud());
+    fake.session = null;
+    fake.flags = { googleSignIn: true, demoTools: false };
+    mount();
+    await waitFor(() => {
+      expect(useConfigUpdate.getState().pending).toBe(true);
+    });
+    expect(useConfigUpdate.getState().flagsRevision).toBe(1);
+  });
+
   it('también las recibe quien no ha entrado, porque la tabla se lee sin sesión', async () => {
     const fake = useFake(makeFakeCloud());
     fake.session = null;
@@ -636,6 +662,7 @@ describe('CloudBridge y el acceso (B9)', () => {
       mfa: { status: 'not-required' },
       signup: { status: 'none' },
       oauthError: null,
+      oauthProvider: 'google',
     });
     sessionStorage.clear();
     window.history.replaceState(null, '', '/');
@@ -920,9 +947,23 @@ describe('CloudBridge y el acceso (B9)', () => {
     await waitFor(() => {
       expect(useAccess.getState().oauthError).toBe('invitation_required');
     });
+    expect(useAccess.getState().oauthProvider).toBe('google');
     expect(window.location.search).toBe('');
     expect(window.location.hash).toBe('');
     expect(sessionStorage.getItem(PENDING_SIGNUP_KEY)).toBeNull();
+    expect(sessionStorage.getItem(GOOGLE_REDIRECT_KEY)).toBeNull();
+  });
+
+  it('si Apple regresó porque el alumno canceló, el aviso es de Apple y no del enlace del correo', async () => {
+    useFake(makeFakeCloud({ session: null }));
+    sessionStorage.setItem(GOOGLE_REDIRECT_KEY, `apple:${String(performance.timeOrigin - 1_000)}`);
+    window.history.replaceState(null, '', '/?error=access_denied#error=access_denied&sb=');
+    mount();
+    await waitFor(() => {
+      expect(useAccess.getState().oauthError).toBe('cancelled');
+    });
+    expect(useAccess.getState().oauthProvider).toBe('apple');
+    expect(window.location.hash).toBe('');
     expect(sessionStorage.getItem(GOOGLE_REDIRECT_KEY)).toBeNull();
   });
 

@@ -1,6 +1,8 @@
 // Crear cuenta con correo y contraseña (A1). El correo se verifica una sola vez, con el código que llega al
 // crearla. Después la cuenta entra sola y el puente de la nube pide Completa tu registro, que ya existe.
-// Mínimo 18 años, con la casilla de siempre. Sin la nube configurada no hay cuenta que crear.
+// Mínimo 18 años, con la casilla de siempre. Sin la nube configurada no hay cuenta que crear. Debajo del formulario,
+// Continuar con Google o con Apple si su bandera está prendida (ProviderButtons). Esos no piden la casilla, porque la
+// cuenta que nace así pasa por Completa tu registro, que confirma la edad.
 import { useState, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -26,6 +28,7 @@ import { CheckboxField, TextField } from '@/ui/components/field';
 import { cleanEmail, isValidEmail, redirectUrl } from './accessHelpers';
 import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
+import { ProviderButtons } from './ProviderButtons';
 
 const text = accessLaneText;
 
@@ -237,6 +240,7 @@ export function SignUpScreen() {
               </Button>
             </div>
           </form>
+          <ProviderButtons onMessage={setMessage} />
         </Card>
       )}
     </AuthFrame>

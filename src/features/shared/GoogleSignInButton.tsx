@@ -1,7 +1,8 @@
 // Botón Continuar con Google (B9 del plan del cambio, respuesta 26). Neutro como los demás botones
 // secundarios, con la G de Google en sus colores, que es lo que piden las reglas de marca de Google
-// para este botón. Solo se muestra con la bandera googleSignIn y la nube configurada.
-import { t } from '@/i18n/es-MX';
+// para este botón. Solo se muestra con la bandera googleSignIn y la nube configurada. Lee los textos de
+// accounts y no de es-MX, para que las pantallas de acceso de pregrado no bajen los textos de toda la app.
+import { accountsText } from '@/i18n/accounts';
 import { Button } from '@/ui/components/button';
 
 function GoogleMark() {
@@ -46,7 +47,7 @@ export function GoogleSignInButton({
       onClick={onClick}
     >
       <GoogleMark />
-      {busy ? t.accounts.signup.googleOpening : t.accounts.signup.google}
+      {busy ? accountsText.signup.googleOpening : accountsText.signup.google}
     </Button>
   );
 }

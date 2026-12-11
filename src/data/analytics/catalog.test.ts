@@ -22,6 +22,7 @@ import {
   sanitizeEvent,
   setAnalyticsConsent,
   setAnalyticsSink,
+  signupMethodOf,
   track,
   type AnalyticsRecord,
 } from './catalog';
@@ -117,6 +118,16 @@ describe('la lista de eventos es cerrada', () => {
     expect(names).not.toContain('heard_from');
     expect(names).not.toContain('has_code');
     expect(names.sort()).toEqual(['method', 'target_specialty_set']);
+  });
+
+  it('signup_completed distingue correo, Google y Apple, y lo demás cuenta como correo', () => {
+    expect([...ANALYTICS_EVENTS.signup_completed.method]).toEqual(['email', 'google', 'apple']);
+    expect(signupMethodOf('apple')).toBe('apple');
+    expect(signupMethodOf('google')).toBe('google');
+    expect(signupMethodOf('email')).toBe('email');
+    expect(signupMethodOf('facebook')).toBe('email');
+    expect(signupMethodOf(null)).toBe('email');
+    expect(signupMethodOf(undefined)).toBe('email');
   });
 
   it('repite sin cambio las listas de otros archivos, que la compilación revisa y esta prueba completa', () => {

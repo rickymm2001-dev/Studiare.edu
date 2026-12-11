@@ -1,9 +1,9 @@
-// Entrar con Google (B9 del plan del cambio, respuesta 26). Supabase lleva al alumno a Google y lo
-// regresa a la app con la sesión en la dirección (flujo implicit, como el enlace del correo). Desde ahí
-// el puente de la nube une la cuenta y reclama el dispositivo igual que con el correo. Si Supabase no
-// deja entrar, regresa con el error en la dirección y aquí se traduce. El enlace del correo vencido o
-// ya usado regresa igual, así que la salida a Google se marca en la pestaña y solo con esa marca el
-// error se lee como de Google.
+// Entrar con Google (B9 del plan del cambio, respuesta 26) y con Apple (pregrado). Supabase lleva al alumno al
+// proveedor y lo regresa a la app con la sesión en la dirección (flujo implicit, como el enlace del correo). Desde
+// ahí el puente de la nube une la cuenta y reclama el dispositivo igual que con el correo. Si Supabase no deja
+// entrar, regresa con el error en la dirección y aquí se traduce. El enlace del correo vencido o ya usado regresa
+// igual, así que la salida al proveedor se marca en la pestaña, con su nombre, y solo con esa marca el error se lee
+// como del proveedor.
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
@@ -13,10 +13,23 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  */
 export const INVITATION_REQUIRED_MARK = 'invitation_required';
 
-/** Marca de que esta pestaña salió a Google. Vive en sessionStorage, que sobrevive al viaje de ida y vuelta */
+/** Los proveedores con los que se puede entrar, además del correo. Facebook no */
+export const OAUTH_PROVIDERS = ['google', 'apple'] as const;
+export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
+
+const isOAuthProvider = (value: string): value is OAuthProvider =>
+  (OAUTH_PROVIDERS as readonly string[]).includes(value);
+
+/**
+ * Marca de que esta pestaña salió a un proveedor. Vive en sessionStorage, que sobrevive al viaje de ida y vuelta.
+ * Guarda el proveedor y la hora, como apple:1700000000000. La clave conserva su nombre de siempre, porque los
+ * identificadores guardados no se renombran, y una marca vieja con solo la hora cuenta como de Google
+ */
 export const GOOGLE_REDIRECT_KEY = 'enarm.google-redirect.v1';
-/** Después de esto la marca no cuenta. Ir a Google y volver toma segundos */
+export const OAUTH_REDIRECT_KEY = GOOGLE_REDIRECT_KEY;
+/** Después de esto la marca no cuenta. Ir al proveedor y volver toma segundos */
 export const GOOGLE_REDIRECT_TTL_MS = 60 * 60 * 1000;
+export const OAUTH_REDIRECT_TTL_MS = GOOGLE_REDIRECT_TTL_MS;
 
 function storage(): Storage | null {
   try {
@@ -27,9 +40,9 @@ function storage(): Storage | null {
   }
 }
 
-function forgetGoogleRedirect(): void {
+function forgetOAuthRedirect(): void {
   try {
-    storage()?.removeItem(GOOGLE_REDIRECT_KEY);
+    storage()?.removeItem(OAUTH_REDIRECT_KEY);
   } catch {
     // Sin acceso no hay nada que quitar
   }
@@ -42,68 +55,93 @@ function pageStartedAt(): number {
     : 0;
 }
 
+/** El proveedor y la hora de la marca. La de antes de Apple trae solo la hora y es de Google */
+function parseMark(raw: string): { provider: OAuthProvider; markedAt: number } {
+  const separator = raw.indexOf(':');
+  if (separator === -1) return { provider: 'google', markedAt: Number(raw) };
+  const provider = raw.slice(0, separator);
+  const markedAt = Number(raw.slice(separator + 1));
+  return isOAuthProvider(provider) ? { provider, markedAt } : { provider: 'google', markedAt: NaN };
+}
+
 /**
- * Si esta pestaña salió a Google hace poco. La marca se borra al leerla, así cuenta para un solo
- * regreso. Una marca que puso esta misma página no se toca, porque es de la salida que está por pasar.
- * Ocurre cuando el alumno pulsa Continuar con Google antes de que termine de cargar el puente de la
- * nube, que se baja aparte. nowMs y pageStartMs son la hora de ahora y la del inicio de la página, para
- * las pruebas
+ * De qué proveedor volvió esta pestaña, o null si no salió a ninguno hace poco. La marca se borra al leerla, así
+ * cuenta para un solo regreso. Una marca que puso esta misma página no se toca, porque es de la salida que está
+ * por pasar. Ocurre cuando el alumno pulsa Continuar con Google o con Apple antes de que termine de cargar el
+ * puente de la nube, que se baja aparte. nowMs y pageStartMs son la hora de ahora y la del inicio de la página,
+ * para las pruebas
  */
+export function takeOAuthRedirect(
+  nowMs: number = Date.now(),
+  pageStartMs: number = pageStartedAt(),
+): OAuthProvider | null {
+  let raw: string | null;
+  try {
+    raw = storage()?.getItem(OAUTH_REDIRECT_KEY) ?? null;
+  } catch {
+    raw = null;
+  }
+  if (raw === null) return null;
+  const { provider, markedAt } = parseMark(raw);
+  if (Number.isFinite(markedAt) && markedAt >= pageStartMs && pageStartMs > 0) return null;
+  forgetOAuthRedirect();
+  const age = nowMs - markedAt;
+  return Number.isFinite(age) && age >= 0 && age <= OAUTH_REDIRECT_TTL_MS ? provider : null;
+}
+
+/** Si esta pestaña volvió de Google. Igual que takeOAuthRedirect, también borra la marca de Apple */
 export function takeGoogleRedirect(
   nowMs: number = Date.now(),
   pageStartMs: number = pageStartedAt(),
 ): boolean {
-  let raw: string | null;
-  try {
-    raw = storage()?.getItem(GOOGLE_REDIRECT_KEY) ?? null;
-  } catch {
-    raw = null;
-  }
-  if (raw === null) return false;
-  const markedAt = Number(raw);
-  if (Number.isFinite(markedAt) && markedAt >= pageStartMs && pageStartMs > 0) return false;
-  forgetGoogleRedirect();
-  const age = nowMs - markedAt;
-  return Number.isFinite(age) && age >= 0 && age <= GOOGLE_REDIRECT_TTL_MS;
+  return takeOAuthRedirect(nowMs, pageStartMs) === 'google';
 }
 
 /**
- * Lleva al alumno a Google. Antes marca la salida en esta pestaña. Solo vuelve si Supabase no pudo
- * armar la dirección, y entonces quita la marca
+ * Lleva al alumno al proveedor. Antes marca la salida en esta pestaña, con el nombre del proveedor. Solo vuelve si
+ * Supabase no pudo armar la dirección, y entonces quita la marca
  */
-export async function signInWithGoogle(
+export async function signInWithProvider(
   cloud: Pick<SupabaseClient, 'auth'>,
+  provider: OAuthProvider,
   redirectTo: string,
 ): Promise<{ ok: boolean }> {
   try {
-    storage()?.setItem(GOOGLE_REDIRECT_KEY, String(Date.now()));
+    storage()?.setItem(OAUTH_REDIRECT_KEY, `${provider}:${String(Date.now())}`);
   } catch {
     // Sin la marca, un error al volver se avisa como del enlace del correo. Entrar sigue funcionando
   }
   try {
-    const { error } = await cloud.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo },
-    });
-    if (error) forgetGoogleRedirect();
+    const { error } = await cloud.auth.signInWithOAuth({ provider, options: { redirectTo } });
+    if (error) forgetOAuthRedirect();
     return { ok: !error };
   } catch {
-    forgetGoogleRedirect();
+    forgetOAuthRedirect();
     return { ok: false };
   }
 }
 
+/** Lleva al alumno a Google. Es signInWithProvider con Google, para la bienvenida del ENARM */
+export function signInWithGoogle(
+  cloud: Pick<SupabaseClient, 'auth'>,
+  redirectTo: string,
+): Promise<{ ok: boolean }> {
+  return signInWithProvider(cloud, 'google', redirectTo);
+}
+
 /**
- * Por qué Supabase regresó a la app con un error. De Google, invitation_required, el correo no tiene
- * invitación y el registro sigue cerrado. cancelled, el alumno no dio permiso en Google. failed,
+ * Por qué Supabase regresó a la app con un error. De Google o de Apple, invitation_required, el correo no tiene
+ * invitación y el registro sigue cerrado. cancelled, el alumno no dio permiso en el proveedor. failed,
  * cualquier otra cosa. Del enlace del correo, link_expired, venció o ya se usó (otp_expired), y
  * link_failed, cualquier otra cosa
  */
 export type OAuthRedirectError =
   'invitation_required' | 'cancelled' | 'failed' | 'link_expired' | 'link_failed';
 
-/** Si el error viene del enlace del correo y no de Google */
-export const isLinkError = (error: OAuthRedirectError) =>
+/** Si el error viene del enlace del correo y no de Google ni de Apple */
+export const isLinkError = (
+  error: OAuthRedirectError,
+): error is Extract<OAuthRedirectError, 'link_expired' | 'link_failed'> =>
   error === 'link_expired' || error === 'link_failed';
 
 /**
@@ -123,16 +161,16 @@ function paramsOf(href: string): { url: URL; hash: URLSearchParams } | null {
 
 /**
  * El error con el que Supabase regresó a la app, o null si la dirección no trae uno. Lo pone en el
- * fragmento y, al volver de Google, también en la consulta. Trae error y, según el caso, error_code y
- * error_description. Si el alumno cancela en Google llega error=access_denied sin código, y el enlace
- * del correo vencido o ya usado llega con error=access_denied y error_code=otp_expired. fromGoogle
- * dice si esta pestaña salió a Google, y solo con esa marca el error se lee como de Google. El rechazo
- * por invitación lleva su marca y solo puede venir de Google, porque con el correo la cuenta se crea al
- * pedir el código y no al abrir el enlace
+ * fragmento y, al volver del proveedor, también en la consulta. Trae error y, según el caso, error_code y
+ * error_description. Si el alumno cancela en Google o en Apple llega error=access_denied sin código, y el enlace
+ * del correo vencido o ya usado llega con error=access_denied y error_code=otp_expired. provider dice de qué
+ * proveedor volvió esta pestaña (takeOAuthRedirect), y solo con esa marca el error se lee como del proveedor.
+ * fromGoogle es la forma de antes y equivale a provider google. El rechazo por invitación lleva su marca y solo
+ * puede venir de un proveedor, porque con el correo la cuenta se crea al pedir el código y no al abrir el enlace
  */
 export function readOAuthRedirectError(
   href: string,
-  options: { fromGoogle: boolean },
+  options: { provider?: OAuthProvider | null; fromGoogle?: boolean },
 ): OAuthRedirectError | null {
   const parsed = paramsOf(href);
   if (!parsed) return null;
@@ -147,7 +185,8 @@ export function readOAuthRedirectError(
     description !== null || code !== null || (error !== null && read('sb') !== null);
   if (!fromSupabase) return null;
   if (description?.includes(INVITATION_REQUIRED_MARK)) return 'invitation_required';
-  if (options.fromGoogle) return error === 'access_denied' && !code ? 'cancelled' : 'failed';
+  const fromProvider = (options.provider ?? null) !== null || options.fromGoogle === true;
+  if (fromProvider) return error === 'access_denied' && !code ? 'cancelled' : 'failed';
   return code === 'otp_expired' ? 'link_expired' : 'link_failed';
 }
 
