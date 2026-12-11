@@ -87,6 +87,25 @@ export const OutlineSchema = z.strictObject({
     .refine((nodes) => !hasDuplicateIds(nodes), {
       message: 'Dos líneas del apunte no pueden tener el mismo ID',
     }),
+  /**
+   * Clase a la que pertenece el apunte (Clase como centro). Ausente en los apuntes sueltos y en los
+   * de antes de este campo
+   */
+  lesson: z
+    .strictObject({
+      lessonId: z.uuid(),
+      blockId: z.uuid(),
+      courseTitle: z.string().trim().min(1).max(200),
+      lessonTitle: z.string().trim().min(1).max(200),
+    })
+    .optional(),
+  /**
+   * Minuto de la clase de cada línea, por ID de línea. El minuto no va dentro del texto porque la
+   * línea se parte en los primeros dos puntos. Las líneas que ya no existen se podan al guardar
+   */
+  moments: z
+    .record(IdSchema, z.strictObject({ part: z.int().min(0), seconds: z.int().min(0) }))
+    .optional(),
   createdAt: UtcDateTimeSchema,
   ...SyncShape,
 });

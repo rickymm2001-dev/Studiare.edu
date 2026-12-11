@@ -31,6 +31,7 @@ import {
   type OutlineSubject,
   type PlanIssue,
 } from '../../engines/outline';
+import { pruneMoments } from '../../engines/lessonMoments';
 import { normalizeTags } from '../../engines/tagPath';
 import type { DataApi } from '../context';
 import { newId } from '../ids';
@@ -77,7 +78,7 @@ const queues = new Map<string, Promise<unknown>>();
  * Una sola escritura a la vez por apunte. Con el candado del navegador vale entre pestañas y ventanas
  * y, donde no hay, vale dentro de esta. Así dos sincronizaciones no dejan dos notas de la misma línea
  */
-async function withOutlineLock<T>(outlineId: string, work: () => Promise<T>): Promise<T> {
+export async function withOutlineLock<T>(outlineId: string, work: () => Promise<T>): Promise<T> {
   // El candado del navegador no existe en todos los entornos, por eso puede faltar
   const locks =
     typeof navigator === 'undefined' ? undefined : (navigator as { locks?: LockManager }).locks;
@@ -418,8 +419,12 @@ export async function saveOutline(
     if (input.expectedUpdatedAt !== undefined && stored.updatedAt !== input.expectedUpdatedAt) {
       throw new OutlineConflictError();
     }
+    // Los minutos de líneas que ya no existen se podan al guardar
+    const moments = pruneMoments(stored.moments, input.nodes);
+    const { moments: _old, ...withoutMoments } = stored;
     const parsed = OutlineSchema.safeParse({
-      ...stored,
+      ...withoutMoments,
+      ...(moments ? { moments } : {}),
       title: input.title ?? stored.title,
       nodes: input.nodes,
       updatedAt: now.toISOString(),
@@ -430,7 +435,9 @@ export async function saveOutline(
     await ownOutlineDeck(api, user, stored.deckId, OUTLINE_DECK_MISSING);
 
     const unchanged =
-      parsed.data.title === stored.title && sameNodes(parsed.data.nodes, stored.nodes);
+      parsed.data.title === stored.title &&
+      sameNodes(parsed.data.nodes, stored.nodes) &&
+      moments === stored.moments;
     const outline = unchanged ? stored : await api.repos.outlines.put(parsed.data);
     return { outline, sync: await syncOutlineCards(api, user, outline, now) };
   });
