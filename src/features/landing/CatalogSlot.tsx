@@ -4,7 +4,7 @@
 // (todos salen de product_prices). Cada bloque y cada materia llevan a su ficha de la tienda. Si falla, no hay
 // servidor o viene vacía, conserva el aviso de Próximamente. La vitrina se baja con import dinámico, para que
 // ni Supabase ni la capa de datos entren al JavaScript inicial de la portada. No inventa materias ni cifras
-import { ArrowRight, CalendarClock, ChevronDown } from 'lucide-react';
+import { ArrowRight, CalendarClock, ChevronDown, PlayCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { loadLandingSubjects } from './loadSubjects';
@@ -22,6 +22,13 @@ import { useUpcomingCourses } from '@/features/waitlist/useUpcomingCourses';
 
 const text = landingLaneText.pregrado;
 
+/** Si la materia, alguno de sus bloques o alguna de sus clases tiene precio en la vitrina */
+const hasAnyOffer = (subject: StoreSubject): boolean =>
+  subject.offer !== null ||
+  subject.blocks.some(
+    (block) => block.offer !== null || block.lessons.some((lesson) => lesson.offer !== null),
+  );
+
 /**
  * Si la lista de bloques nace abierta. En pantalla ancha sí, para ver los precios de un vistazo. En el teléfono nace
  * cerrada, porque con todas las materias abiertas el catálogo mide varias pantallas y entierra el resto de la portada
@@ -32,15 +39,25 @@ function startsOpen(): boolean {
 }
 
 /** Una materia con sus bloques. Cada precio sale de la vitrina (product_prices) y sin oferta no se inventa nada */
-function SubjectCard({ subject }: { subject: StoreSubject }) {
+function SubjectCard({ subject, quiet }: { subject: StoreSubject; quiet: boolean }) {
   const catalog = text.catalog;
   const store = contentLaneText.store;
   const counts = store.counts(subject.blocks.length, lessonCount(subject));
   const [open, setOpen] = useState(startsOpen);
+  const blockPrices = subject.blocks.some((block) => block.offer !== null);
+  const hasSample = subject.blocks.some((block) =>
+    block.lessons.some((lesson) => lesson.isFreeSample),
+  );
   return (
     <li className="ld-level lm-subject">
       <h3>{subject.title}</h3>
       {subject.description ? <p>{subject.description}</p> : null}
+      {hasSample ? (
+        <p className="lm-subject-sample">
+          <PlayCircle aria-hidden className="size-4" />
+          {contentLaneText.subject.sampleAvailable}
+        </p>
+      ) : null}
       {subject.blocks.length > 0 ? (
         <details
           className="lm-blocks-toggle"
@@ -50,8 +67,12 @@ function SubjectCard({ subject }: { subject: StoreSubject }) {
           }}
         >
           <summary className="ld-level-meta">
-            {counts}
-            <ChevronDown aria-hidden className="size-4" />
+            <span>{counts}</span>
+            <span className="lm-blocks-hint">
+              {/* Cerrada, el renglón dice qué hay adentro. Abierta ya se ve */}
+              {open ? null : blockPrices ? catalog.seeBlocksAndPrices : catalog.seeBlocks}
+              <ChevronDown aria-hidden className="size-4" />
+            </span>
           </summary>
           <ol className="lm-blocks" aria-label={catalog.blocksLabel(subject.title)}>
             {subject.blocks.map((block) => (
@@ -62,6 +83,11 @@ function SubjectCard({ subject }: { subject: StoreSubject }) {
                 <span className="lm-block-meta">{catalog.blockLessons(block.lessons.length)}</span>
                 {block.offer ? (
                   <span className="lm-block-price">{t.billing.price(block.offer.priceMxn)}</span>
+                ) : subject.offer ? (
+                  // Sin oferta propia, el bloque se lleva con la materia. Se dice, para que el renglón no quede en blanco
+                  <span className="lm-block-price lm-block-price--note">
+                    {catalog.blockWithSubject}
+                  </span>
                 ) : null}
               </li>
             ))}
@@ -70,16 +96,14 @@ function SubjectCard({ subject }: { subject: StoreSubject }) {
       ) : (
         <p className="ld-level-meta">{counts}</p>
       )}
-      <p className="ld-level-price">
-        {subject.offer ? (
-          <>
-            <span className="ld-level-price-label">{store.wholeSubjectLabel}</span>
-            <span>{t.billing.price(subject.offer.priceMxn)}</span>
-          </>
-        ) : (
-          store.notForSale
-        )}
-      </p>
+      {subject.offer ? (
+        <p className="ld-level-price">
+          <span className="ld-level-price-label">{store.wholeSubjectLabel}</span>
+          <span>{t.billing.price(subject.offer.priceMxn)}</span>
+        </p>
+      ) : quiet ? null : (
+        <p className="ld-level-price">{store.notForSale}</p>
+      )}
       <Link
         to={subjectPath(subject.slug)}
         className="lm-subject-link"
@@ -117,14 +141,21 @@ export function CatalogSlot({
   }, [load]);
 
   if (subjects.length > 0) {
+    // Sin un solo precio en toda la vitrina se dice una vez arriba, no en cada tarjeta
+    const nothingForSale = !subjects.some(hasAnyOffer);
     return (
       <div id="catalogo-contenido" data-catalog-slot="">
+        {nothingForSale ? (
+          <p className="lm-catalog-note" role="note">
+            {catalog.notOnSaleYet}
+          </p>
+        ) : null}
         <ul
           className="ld-levels ld-subjects lm-catalog m-0 list-none p-0"
           aria-label={catalog.subjectsLabel}
         >
           {subjects.map((subject) => (
-            <SubjectCard key={subject.id} subject={subject} />
+            <SubjectCard key={subject.id} subject={subject} quiet={nothingForSale} />
           ))}
         </ul>
         <LandingUpcomingCourses courses={upcoming} />

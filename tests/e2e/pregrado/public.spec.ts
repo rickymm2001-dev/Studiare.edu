@@ -80,12 +80,18 @@ test.describe('pregrado sin sesión', () => {
 
   test('la portada enseña las capturas reales de la tienda y las imágenes cargan', async ({
     page,
+    isMobile,
   }) => {
     await page.goto('/');
     const section = page.getByRole('region', { name: landing.screens.title });
     await section.scrollIntoViewIfNeeded();
-    for (const shot of Object.values(landing.screens.shots)) {
+    for (const [id, shot] of Object.entries(landing.screens.shots)) {
       const image = section.getByRole('img', { name: shot.alt });
+      // En el teléfono la captura de computadora no se pinta, porque ahí no se alcanza a leer
+      if (isMobile && id === 'subject-desktop') {
+        await expect(image).toHaveCount(0);
+        continue;
+      }
       await expect(image).toBeVisible();
       // Una imagen que no llegó mide cero. Así se nota si el archivo falta en el build
       await expect

@@ -82,6 +82,8 @@ describe('CatalogSlot, bloques de cada materia', () => {
     // Un bloque sin oferta no enseña ninguna cifra ni la inventa
     expect(within(second).getByRole('link', { name: 'Bloque dos' })).toBeVisible();
     expect(second.textContent).not.toMatch(/\$/);
+    // La materia sí se vende, así que el renglón dice cómo se lleva ese bloque
+    expect(within(second).getByText(text.catalog.blockWithSubject)).toBeVisible();
   });
 
   it('cada materia lleva a su ficha de la tienda, con su nombre en el enlace', async () => {
@@ -118,5 +120,68 @@ describe('CatalogSlot, bloques plegables', () => {
     expect(screen.getByText(t.billing.price(TEST_PRICES.subject))).toBeVisible();
     await userEvent.click(summary);
     expect(details).toHaveAttribute('open');
+  });
+});
+
+describe('CatalogSlot, lo que salió de la auditoría con usuarios simulados', () => {
+  const [subject] = CATALOG.subjects;
+  if (!subject) throw new Error('fixture sin materias');
+  const unpriced = {
+    ...subject,
+    offer: null,
+    blocks: subject.blocks.map((block) => ({
+      ...block,
+      offer: null,
+      lessons: block.lessons.map((lesson) => ({ ...lesson, offer: null })),
+    })),
+  };
+
+  it('sin un solo precio lo dice una vez arriba y no en cada tarjeta', async () => {
+    renderSlot(() =>
+      Promise.resolve([unpriced, { ...unpriced, id: 'otra', slug: 'otra', title: 'Otra materia' }]),
+    );
+    expect(await screen.findByText(text.catalog.notOnSaleYet)).toBeVisible();
+    expect(screen.queryByText(contentLaneText.store.notForSale)).toBeNull();
+    expect(screen.queryByText(text.catalog.blockWithSubject)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\$/);
+  });
+
+  it('con algún precio en la vitrina no sale el aviso general', async () => {
+    renderSlot(() =>
+      Promise.resolve([subject, { ...unpriced, id: 'otra', title: 'Otra materia' }]),
+    );
+    expect(await screen.findByText('Otra materia')).toBeVisible();
+    expect(screen.queryByText(text.catalog.notOnSaleYet)).toBeNull();
+    expect(screen.getByText(contentLaneText.store.notForSale)).toBeVisible();
+  });
+
+  it('cerrada, la lista dice que adentro hay bloques y precios, o solo bloques si no hay precios', async () => {
+    stubWide(false);
+    renderSlot(() =>
+      Promise.resolve([subject, { ...unpriced, id: 'otra', slug: 'otra', title: 'Otra materia' }]),
+    );
+    const hint = await screen.findByText(text.catalog.seeBlocksAndPrices);
+    expect(screen.getByText(text.catalog.seeBlocks)).toBeVisible();
+    await userEvent.click(hint);
+    expect(screen.queryByText(text.catalog.seeBlocksAndPrices)).toBeNull();
+  });
+
+  it('avisa cuando la materia tiene una clase de muestra', async () => {
+    renderSlot(() =>
+      Promise.resolve([
+        subject,
+        {
+          ...subject,
+          id: 'otra',
+          title: 'Otra materia',
+          blocks: subject.blocks.map((block) => ({
+            ...block,
+            lessons: block.lessons.map((lesson) => ({ ...lesson, isFreeSample: false })),
+          })),
+        },
+      ]),
+    );
+    expect(await screen.findByText('Otra materia')).toBeVisible();
+    expect(screen.getAllByText(contentLaneText.subject.sampleAvailable)).toHaveLength(1);
   });
 });

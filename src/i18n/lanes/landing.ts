@@ -59,6 +59,14 @@ export const landingLaneText = {
       blocksLabel: (subject: string) => `Bloques de ${subject}`,
       blockLessons: (lessons: number) => (lessons === 1 ? '1 clase' : `${lessons} clases`),
       seeSubjectFor: (subject: string) => `Ver la materia, ${subject}`,
+      /** Lo que dice el renglón de conteos mientras la lista de bloques está cerrada */
+      seeBlocks: 'Ver bloques',
+      seeBlocksAndPrices: 'Ver bloques y precios',
+      /** Un bloque sin precio propio dentro de una materia que sí se vende */
+      blockWithSubject: 'Con la materia completa',
+      /** Aviso único cuando la vitrina todavía no trae ningún precio */
+      notOnSaleYet:
+        'Todavía no abrimos la venta de estas materias. Mientras tanto puedes ver qué trae cada una, bloque por bloque.',
       placeholderBadge: 'Próximamente',
       placeholderTitle: 'El catálogo se abre pronto',
       placeholderText: 'Crea tu cuenta hoy y entra a ver las clases en cuanto abramos la tienda.',
