@@ -4,9 +4,11 @@
 // el reproductor y ofrece comprar la clase, su bloque o su materia. Los datos salen de Mis cursos si el alumno ya la
 // tiene, y si no de la vitrina. Aquí también se monta el reloj de la clase y se lee el minuto de la dirección,
 // ?t= y ?parte=, para saltar a él
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { useSession } from '@/app/session';
+import { writeLastLesson } from '@/features/home/student/lastLesson';
 import { LessonWorkspace } from '@/features/lesson/LessonWorkspace';
 import { LessonClockProvider } from '@/features/video/useLessonClock';
 import { parseLessonMoment } from '@/engines/lessonMoments';
@@ -72,6 +74,14 @@ export function LessonScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- now no entra a las dependencias a propósito
   }, [id, loadCatalog, loadAccess, loadCourseLessons]);
   const { state, retry } = useLoaded(load);
+  const session = useSession();
+  const userId = session.status === 'ready' ? session.user.id : '';
+  // Solo cuando la clase se abre con acceso. Continuar del Inicio vuelve a ella
+  const openedWithAccess =
+    state.status === 'ready' && state.value.kind === 'ready' && state.value.page.canWatch;
+  useEffect(() => {
+    if (openedWithAccess && id !== '' && userId !== '') writeLastLesson(userId, id);
+  }, [openedWithAccess, id, userId]);
 
   if (state.status === 'loading') {
     return (

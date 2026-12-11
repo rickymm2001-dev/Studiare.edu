@@ -3,7 +3,7 @@
 // paso se muestra al centro y no se rompe nada. Estas funciones solo miran el documento. Quien espera y
 // vuelve a mirar es Tour.tsx.
 import type { Role } from '@/data/schemas/common';
-import { TOUR_NAV_ATTRIBUTE, TOUR_SCREEN_ATTRIBUTE, type TourStep } from './steps';
+import { TOUR_NAV_ATTRIBUTE, TOUR_SCREEN_ATTRIBUTE, type TourStepKey } from './steps';
 import { anchorOf, screenOf, type NavLayout } from './tourMachine';
 
 /** Lo más que espera el ancla de un paso, en milisegundos (4.2) */
@@ -31,7 +31,7 @@ export function isShown(element: HTMLElement): boolean {
 
 /** Mira el documento y dice qué hay de lo que pide el paso */
 export function probeStep(
-  step: TourStep,
+  step: TourStepKey,
   layout: NavLayout,
   role: Role,
   root: ParentNode = document,

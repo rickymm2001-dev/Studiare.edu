@@ -25,9 +25,34 @@ export interface ContinueTarget {
 export type ContinueView =
   { kind: 'empty' } | { kind: 'done' } | ({ kind: 'lesson' } & ContinueTarget);
 
+/**
+ * La clase de Continuar. Con la última clase que abrió el alumno (dato local) y sin terminar, esa. Si ya la
+ * terminó, la siguiente sin terminar después de ella en el orden de Mis cursos. Si no hay o no la tiene, la
+ * primera sin terminar de siempre
+ */
+function pickContinueLesson(
+  subjects: readonly MySubject[],
+  lastLessonId: string | null | undefined,
+): MyLesson | null {
+  if (lastLessonId) {
+    const ordered = subjects.flatMap((subject) => subject.blocks.flatMap((block) => block.lessons));
+    const at = ordered.findIndex((lesson) => lesson.id === lastLessonId);
+    const last = ordered[at];
+    if (last) {
+      if (!isSeen(last)) return last;
+      const after = ordered.slice(at + 1).find((lesson) => !isSeen(lesson));
+      if (after) return after;
+    }
+  }
+  return firstUnfinishedLesson(subjects);
+}
+
 /** Con qué clase sigue el alumno. Vacío sin clases, terminado si ya vio todas */
-export function continueView(subjects: readonly MySubject[]): ContinueView {
-  const lesson = firstUnfinishedLesson(subjects);
+export function continueView(
+  subjects: readonly MySubject[],
+  lastLessonId?: string | null,
+): ContinueView {
+  const lesson = pickContinueLesson(subjects, lastLessonId);
   if (lesson === null) {
     const any = subjects.some((subject) =>
       subject.blocks.some((block) => block.lessons.length > 0),

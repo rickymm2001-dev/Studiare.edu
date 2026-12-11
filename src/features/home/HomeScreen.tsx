@@ -34,7 +34,7 @@ import {
   type IndicatorVerdict,
   ENARM_PACE_SECONDS,
 } from '@/engines/keyIndicators';
-import { monthlyReviewLoad } from '@/engines/monthlyLoad';
+import { monthlyReviewLoad, type MonthlyLoad } from '@/engines/monthlyLoad';
 import { questionsByWeekday, type WeekComparison } from '@/engines/questionsByDay';
 import { studyDayOf } from '@/engines/studyDay';
 import {
@@ -81,6 +81,7 @@ import { MissionList } from './missions/MissionList';
 import { useMissions } from './missions/useMissions';
 import { ReviewLoadCard } from './sections/ReviewLoadCard';
 import { cardsForecast } from './student/cardsForecast';
+import { readLastLesson } from './student/lastLesson';
 import { StudentBoard } from './student/StudentBoard';
 import { buildSnapshot, type Snapshot } from './snapshot';
 import { dailyQuestions } from '../shared/dailyLimit';
@@ -145,6 +146,11 @@ function Dashboard({ session }: { session: ReadySession }) {
   const figures = useMemo(
     () => (events ? figuresFrom(events, user.timeZone, today) : null),
     [events, user.timeZone, today],
+  );
+  // La última clase que el alumno abrió en este navegador, para Continuar
+  const lastLessonId = useMemo(
+    () => (pregrado ? (readLastLesson(user.id)?.lessonId ?? null) : null),
+    [user.id],
   );
   // Lo que se suma mañana, para Lo que sigue. Solo lo usa el tablero de pregrado
   const forecast = useMemo(
@@ -248,17 +254,13 @@ function Dashboard({ session }: { session: ReadySession }) {
         <StudentBoard
           dueCards={snapshot.dueCards}
           cards={forecast}
+          lastLessonId={lastLessonId}
           reviewDetails={
-            <>
-              <CardsStatusCard status={snapshot.cardStatus} compact />
-              <DailyGoalCard
-                snapshot={snapshot}
-                plan={plan.filter((row) => row.key !== 'questions')}
-                questionsCap={null}
-                compact
-              />
-              <ReviewLoadCard load={load} />
-            </>
+            <ReviewFigures
+              snapshot={snapshot}
+              plan={plan.filter((row) => row.key !== 'questions')}
+              load={load}
+            />
           }
           heatmap={
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -434,14 +436,7 @@ function IconCircle({ children }: { children: ReactNode }) {
 }
 
 /** Estado de las tarjetas activas en anillo concéntrico. Al día en cielo, vencidas en ámbar y olvidadas en rojo */
-function CardsStatusCard({
-  status,
-  compact = false,
-}: {
-  status: Snapshot['cardStatus'];
-  /** En el tablero de pregrado va más chico, para que el repaso de hoy no ocupe media pantalla */
-  compact?: boolean;
-}) {
+function CardsStatusCard({ status }: { status: Snapshot['cardStatus'] }) {
   const id = useId();
   const { active, upToDate, due, forgotten } = status;
   const rings: Ring[] = [
@@ -465,7 +460,7 @@ function CardsStatusCard({
       <div className="flex flex-wrap items-center gap-6">
         <RingChart
           rings={rings}
-          size={compact ? 120 : 160}
+          size={160}
           label={text.cards.label(active, upToDate, due, forgotten)}
         />
         <div className="flex min-w-40 flex-1 flex-col gap-3">
@@ -499,17 +494,101 @@ const PLAN_COLORS: Record<PlanKey, { stroke: string; dot: string }> = {
   questions: { stroke: 'stroke-success', dot: 'bg-success' },
 };
 
+/** El avance del día, el promedio de las filas del plan recortadas al 100 por ciento */
+function goalPercent(snapshot: Snapshot, plan: PlanRow[]): number {
+  const { goal } = snapshot;
+  const done = snapshot.todayActivity[goal.metric];
+  return plan.length > 0
+    ? Math.round((plan.reduce((sum, row) => sum + row.fraction, 0) / plan.length) * 100)
+    : Math.round((Math.min(done, goal.value) / goal.value) * 100);
+}
+
+/**
+ * Las tres cifras del repaso de hoy en una fila, dentro de la tarjeta única del tablero de pregrado. Sin anillos
+ * ni gráfica, con lo mismo dicho en cifras y un enlace a la carga completa en Progreso
+ */
+function ReviewFigures({
+  snapshot,
+  plan,
+  load,
+}: {
+  snapshot: Snapshot;
+  plan: PlanRow[];
+  load: MonthlyLoad;
+}) {
+  const cardsId = useId();
+  const goalId = useId();
+  const loadId = useId();
+  const { active, upToDate, due, forgotten } = snapshot.cardStatus;
+  const percent = goalPercent(snapshot, plan);
+  const loadText = t.home.load;
+  const figure = 'flex min-w-0 flex-col gap-1';
+  const title = 'text-xs font-bold text-fg-muted sm:text-sm';
+  const value = 'font-display text-2xl leading-none font-extrabold tracking-tight tabular-nums';
+  const detail =
+    'sr-only m-0 list-none p-0 sm:not-sr-only sm:flex sm:flex-col sm:gap-0.5 sm:text-xs';
+  return (
+    <>
+      <div role="group" aria-labelledby={cardsId} className={figure}>
+        <h3 id={cardsId} className={title}>
+          {text.cards.title}
+        </h3>
+        <p className={value}>{active.toLocaleString('es-MX')}</p>
+        <p className="text-xs text-fg-muted">{text.cards.active}</p>
+        <ul className={detail}>
+          {(
+            [
+              [text.cards.upToDate, upToDate],
+              [text.cards.due, due],
+              [text.cards.forgotten, forgotten],
+            ] as const
+          ).map(([name, count]) => (
+            <li key={name} className="flex gap-1.5">
+              <span className="text-fg-muted">{name}</span>
+              <strong className="tabular-nums">{count.toLocaleString('es-MX')}</strong>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div role="group" aria-labelledby={goalId} className={figure}>
+        <h3 id={goalId} className={title}>
+          {text.goal.title}
+        </h3>
+        <p className={value}>{text.goal.percent(percent)}</p>
+        <p className="text-xs text-fg-muted">{text.goal.ofDay}</p>
+        <ul className={detail}>
+          {plan.map((row) => (
+            <li key={row.key}>
+              {text.goal.row(t.widgets.plan.rows[row.key], row.done, row.target)}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div role="group" aria-labelledby={loadId} className={figure}>
+        <h3 id={loadId} className={title}>
+          {loadText.title}
+        </h3>
+        <p className={value}>{load.averagePerDayThisMonth.toLocaleString('es-MX')}</p>
+        <p className="text-xs text-fg-muted">{loadText.averageCaption}</p>
+        {load.hasData ? null : (
+          <p className="sr-only text-xs text-fg-muted sm:not-sr-only">{loadText.empty}</p>
+        )}
+        <Button asChild variant="link" size="sm" className="self-start px-0">
+          <Link to={screenPath('progress')}>{loadText.seeAll}</Link>
+        </Button>
+      </div>
+    </>
+  );
+}
+
 function DailyGoalCard({
   snapshot,
   plan,
   questionsCap,
-  compact = false,
 }: {
   snapshot: Snapshot;
   plan: PlanRow[];
   questionsCap: number | null;
-  /** Sin la frase del día y con el anillo más chico, para el tablero de pregrado */
-  compact?: boolean;
 }) {
   const id = useId();
   const { goal } = snapshot;
@@ -519,10 +598,7 @@ function DailyGoalCard({
   const dayNumber = Math.floor(Date.parse(`${snapshot.today}T12:00:00Z`) / 86_400_000);
   const quote = text.quotes[dayNumber % text.quotes.length] ?? text.quotes[0];
   // El avance del día es el promedio de sus filas, cada una recortada al 100 por ciento
-  const percent =
-    plan.length > 0
-      ? Math.round((plan.reduce((sum, row) => sum + row.fraction, 0) / plan.length) * 100)
-      : Math.round((Math.min(done, goal.value) / goal.value) * 100);
+  const percent = goalPercent(snapshot, plan);
   const rows = plan.map((row) => ({
     row,
     name: t.widgets.plan.rows[row.key],
@@ -540,7 +616,7 @@ function DailyGoalCard({
         <>
           <RingChart
             rings={rings}
-            size={compact ? 110 : 140}
+            size={140}
             thickness={12}
             className="self-center"
             label={text.goal.label(
@@ -586,12 +662,10 @@ function DailyGoalCard({
           </span>
         </p>
       )}
-      {compact ? null : (
-        <figure className="mt-auto text-xs">
-          <blockquote>{quote.text}</blockquote>
-          <figcaption className="text-fg-muted">{quote.author}</figcaption>
-        </figure>
-      )}
+      <figure className="mt-auto text-xs">
+        <blockquote>{quote.text}</blockquote>
+        <figcaption className="text-fg-muted">{quote.author}</figcaption>
+      </figure>
     </Card>
   );
 }

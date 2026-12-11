@@ -12,14 +12,14 @@ import { usePreferences } from '@/app/preferences';
 import { screenPath } from '@/app/screens';
 import { track } from '@/data/analytics/catalog';
 import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
-import { TOUR_SCREEN_ATTRIBUTE } from './steps';
+import { TOUR_SCREEN_ATTRIBUTE, tourStepsFor, type TourAudience } from './steps';
 import { ANCHOR_POLL_MS, probeStep, stepIsReady, targetOf } from './stepTarget';
 import {
   IDLE,
   measurementsOf,
-  screenOf,
+  pathOfStep,
   stepOf,
-  tourReducer,
+  tourReducerFor,
   type NavLayout,
   type TourAction,
   type TourMeasurement,
@@ -49,6 +49,8 @@ export interface TourProps {
   /** La ruta de ahora, sin la base de la app */
   pathname: string;
   navigate: TourNavigate;
+  /** Qué recorrido es. Sin decirlo es el de siempre. TourHost pasa la audiencia de la construcción */
+  audience?: TourAudience;
 }
 
 /** Lo que muestra el globo ahora. Es el último paso que ya encontró su ancla */
@@ -100,15 +102,22 @@ function focusHomeTitle(): void {
   window.setTimeout(attempt, 0);
 }
 
-export function Tour({ trigger, userId, onDone, pathname, navigate }: TourProps) {
+export function Tour({
+  trigger,
+  userId,
+  onDone,
+  pathname,
+  navigate,
+  audience = 'enarm',
+}: TourProps) {
+  const steps = tourStepsFor(audience);
+  const reduce = tourReducerFor(steps);
   const role = usePreferences((state) => state.role);
   const rail = useMediaQuery(DESKTOP_QUERY);
   const wide = useMediaQuery(WIDE_QUERY);
   const layout: NavLayout = rail ? 'rail' : 'bar';
 
-  const [state, setState] = useState<TourState>(() =>
-    tourReducer(IDLE, { type: 'start', trigger }),
-  );
+  const [state, setState] = useState<TourState>(() => reduce(IDLE, { type: 'start', trigger }));
   const [shown, setShown] = useState<Shown | null>(null);
   // Siempre el estado más nuevo, para que dos clics seguidos no se pisen antes de pintar
   const latest = useRef(state);
@@ -119,16 +128,18 @@ export function Tour({ trigger, userId, onDone, pathname, navigate }: TourProps)
   useEffect(() => {
     if (startMeasured.current) return;
     startMeasured.current = true;
-    emit(measurementsOf(IDLE, latest.current));
+    emit(measurementsOf(IDLE, latest.current, steps));
+    // steps no cambia en la vida del recorrido
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al empezar
   }, []);
 
   const act = useCallback(
     (action: TourAction) => {
       const previous = latest.current;
-      const next = tourReducer(previous, action);
+      const next = reduce(previous, action);
       if (next === previous) return;
       latest.current = next;
-      emit(measurementsOf(previous, next));
+      emit(measurementsOf(previous, next, steps));
       setState(next);
       if (next.status === 'ended') {
         // Terminó o saltó. Queda como visto, vuelve a Inicio y el foco va a su título (4.2)
@@ -138,18 +149,18 @@ export function Tour({ trigger, userId, onDone, pathname, navigate }: TourProps)
         focusHomeTitle();
       }
     },
-    [navigate, onDone, userId],
+    [navigate, onDone, userId, steps, reduce],
   );
 
   const running = state.status === 'running';
   const index = state.status === 'running' ? state.index : -1;
-  const step = state.status === 'running' ? stepOf(state) : null;
+  const step = state.status === 'running' ? stepOf(state, steps) : null;
 
   // Cada paso navega a su pantalla. Una sola vez por paso, aunque el alumno cambie de ruta por su cuenta
   useEffect(() => {
     if (step === null || navigatedFor.current === index) return;
     navigatedFor.current = index;
-    const path = screenPath(screenOf(step));
+    const path = pathOfStep(step);
     if (pathname !== path) void navigate(path);
   }, [step, index, pathname, navigate]);
 
@@ -185,6 +196,7 @@ export function Tour({ trigger, userId, onDone, pathname, navigate }: TourProps)
       index={shown.index}
       target={shown.element}
       layout={layout}
+      audience={audience}
       phone={!wide}
       onNext={() => {
         act(NEXT);

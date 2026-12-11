@@ -53,6 +53,8 @@ export interface StudentBoardProps {
   loadCourseLessons?: LoadCourseLessons;
   loadCatalog?: LoadCatalog;
   loadAccess?: LoadAccess;
+  /** La última clase que abrió el alumno en este navegador, para que Continuar vuelva a ella */
+  lastLessonId?: string | null;
   now?: () => Date;
 }
 
@@ -72,6 +74,7 @@ export function StudentBoard({
   loadCourseLessons = defaultLoadCourseLessons,
   loadCatalog = defaultLoadCatalog,
   loadAccess = defaultLoadAccess,
+  lastLessonId = null,
   now = () => new Date(),
 }: StudentBoardProps) {
   const { state: loaded, retry: retryCourses } = useLoaded(loadCourseLessons);
@@ -87,7 +90,7 @@ export function StudentBoard({
   }, [loaded]);
 
   const subjects = useMemo(() => (view.status === 'ok' ? view.courses.subjects : []), [view]);
-  const where = useMemo(() => continueView(subjects), [subjects]);
+  const where = useMemo(() => continueView(subjects, lastLessonId), [subjects, lastLessonId]);
   const courses = useMemo(
     () => homeCourses(subjects, where.kind === 'lesson' ? where.block.id : null),
     [subjects, where],
@@ -297,7 +300,7 @@ function TodayReview({ dueCards, children }: { dueCards: number; children: React
   const copy = text.review;
   return (
     <BoardGroup title={copy.title}>
-      <Card tone="cream" lift={false} aria-label={copy.dueLabel}>
+      <Card tone="cream" lift={false} role="group" aria-label={copy.dueLabel}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           {dueCards === 0 ? (
             <p className="m-0 text-lg font-bold text-heading">{copy.none}</p>
@@ -313,8 +316,10 @@ function TodayReview({ dueCards, children }: { dueCards: number; children: React
             <Link to={screenPath('review')}>{dueCards === 0 ? copy.startEmpty : copy.start}</Link>
           </Button>
         </div>
+        <div className="mt-4 grid grid-cols-3 gap-3 border-t border-line pt-4 sm:gap-6">
+          {children}
+        </div>
       </Card>
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">{children}</div>
     </BoardGroup>
   );
 }

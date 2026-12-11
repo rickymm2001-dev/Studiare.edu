@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PLANS } from '@/config/billing';
 import { REMINDER_FREQUENCIES, REMINDER_HOURS } from '@/data/cloud/engagementContracts';
-import { TOUR_STEPS } from '@/features/tour/steps';
+import { ALL_TOUR_STEP_KEYS } from '@/features/tour/steps';
 import {
   ANALYTICS_EVENTS,
   EXAM_SIZES,
@@ -121,9 +121,9 @@ describe('la lista de eventos es cerrada', () => {
 
   it('repite sin cambio las listas de otros archivos, que la compilación revisa y esta prueba completa', () => {
     expect([...ANALYTICS_EVENTS.reminder_prefs_saved.frequency]).toEqual([...REMINDER_FREQUENCIES]);
-    expect([...ANALYTICS_EVENTS.tour_step_viewed.step]).toEqual([...TOUR_STEPS]);
-    expect([...ANALYTICS_EVENTS.tour_skipped.step]).toEqual([...TOUR_STEPS]);
-    expect([...ANALYTICS_EVENTS.tour_completed.step]).toEqual([...TOUR_STEPS]);
+    expect([...ANALYTICS_EVENTS.tour_step_viewed.step]).toEqual([...ALL_TOUR_STEP_KEYS]);
+    expect([...ANALYTICS_EVENTS.tour_skipped.step]).toEqual([...ALL_TOUR_STEP_KEYS]);
+    expect([...ANALYTICS_EVENTS.tour_completed.step]).toEqual([...ALL_TOUR_STEP_KEYS]);
     // Los planes de pago son todos los de la tabla de planes menos Gratis
     expect([...PAID_PLANS].sort()).toEqual(
       Object.keys(PLANS)

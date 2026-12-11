@@ -33,6 +33,43 @@ describe('tablero del alumno, cuentas', () => {
     expect(continueView(hollow.subjects).kind).toBe('empty');
   });
 
+  describe('Continuar con la última clase abierta', () => {
+    const lessonOf = (view: ReturnType<typeof continueView>) =>
+      view.kind === 'lesson' ? view.lesson.id : view.kind;
+
+    it('si la última abierta no está terminada, es la de Continuar aunque no sea la primera', () => {
+      const view = continueView(subjectsOf(myCourses()), IDS.lesson2);
+      expect(lessonOf(view)).toBe(IDS.lesson2);
+      if (view.kind === 'lesson') expect(view.block.id).toBe(IDS.block1);
+    });
+
+    it('si ya la terminó sigue la siguiente sin terminar después de ella', () => {
+      const data = myCourses();
+      const lessons = data.subjects[0]?.blocks[0]?.lessons ?? [];
+      if (lessons[0]) lessons[0].watchedPercent = 100;
+      expect(lessonOf(continueView(data.subjects, IDS.lesson1))).toBe(IDS.lesson2);
+    });
+
+    it('si ya terminó y no queda ninguna después, vuelve a la primera sin terminar', () => {
+      const data = myCourses();
+      const lessons = data.subjects[0]?.blocks[0]?.lessons ?? [];
+      if (lessons[1]) lessons[1].watchedPercent = 100;
+      expect(lessonOf(continueView(data.subjects, IDS.lesson2))).toBe(IDS.lesson1);
+    });
+
+    it('con todo visto queda terminado', () => {
+      const data = myCourses();
+      for (const lesson of data.subjects[0]?.blocks[0]?.lessons ?? []) lesson.watchedPercent = 100;
+      expect(continueView(data.subjects, IDS.lesson1).kind).toBe('done');
+    });
+
+    it('una clase que no es del alumno, o sin dato, deja el comportamiento de siempre', () => {
+      expect(lessonOf(continueView(subjectsOf(myCourses()), 'otra-clase'))).toBe(IDS.lesson1);
+      expect(lessonOf(continueView(subjectsOf(myCourses()), null))).toBe(IDS.lesson1);
+      expect(lessonOf(continueView(subjectsOf(myCourses()), undefined))).toBe(IDS.lesson1);
+    });
+  });
+
   it('una clase vista es la que llega al 100 por ciento', () => {
     const [first] = myCourses().subjects[0]?.blocks[0]?.lessons ?? [];
     expect(first && isSeen(first)).toBe(false);

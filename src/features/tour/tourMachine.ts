@@ -2,11 +2,16 @@
 // sin tiempo. Dice en qué paso va el alumno, qué pasa con Siguiente, Atrás, Saltar introducción y Terminar,
 // qué pantalla y qué ancla usa cada paso según el ancho y el rol, y qué eventos de medición deja cada
 // cambio. Lo demás (navegar, buscar el ancla, pintar el globo) lo hace Tour.tsx con esto como guía.
-import type { ScreenKey } from '@/app/screens';
+import { screenPath, type ScreenKey } from '@/app/screens';
 import type { AnalyticsEvent, PropsOf } from '@/data/analytics/catalog';
 import type { Role } from '@/data/schemas/common';
-import { NAV_MORE_ANCHOR, NAV_TOP_MORE_ANCHOR } from './anchors';
-import { TOUR_STEPS, type TourStep } from './steps';
+import {
+  NAV_MORE_ANCHOR,
+  NAV_TOP_MORE_ANCHOR,
+  pregradoPathOf,
+  type TourScreenKey,
+} from './anchors';
+import { TOUR_STEPS, type PregradoTourStep, type TourStep, type TourStepKey } from './steps';
 
 /** Cómo empezó el recorrido. auto es al terminar el registro y settings es Ver el recorrido de Configuración */
 export type TourTrigger = PropsOf<'tour_started'>['trigger'];
@@ -24,7 +29,7 @@ export type NavLayout = 'rail' | 'bar';
 
 interface StepSpec {
   /** La pantalla a la que navega el paso. Su encabezado lleva data-tour-screen con esta clave */
-  screen: ScreenKey;
+  screen: TourScreenKey;
   /** El data-tour de la sección del menú que señala, o null si el paso va al centro */
   anchor: Readonly<Record<NavLayout, string | null>>;
 }
@@ -45,18 +50,53 @@ export const STEP_SPECS: Readonly<Record<TourStep, StepSpec>> = {
   settings: { screen: 'settings', anchor: { rail: NAV_TOP_MORE_ANCHOR, bar: NAV_MORE_ANCHOR } },
 };
 
+/**
+ * Los pasos del recorrido de pregrado que no existen en el otro, sobre el menú nuevo (Inicio, Cursos, Mis cursos,
+ * Estudio y el menú de Cuenta). Estudio es la pantalla de Repasar con sus pestañas, y Cuenta abre su menú, que en
+ * computadora es el botón de la barra y en el teléfono el quinto lugar del dock
+ */
+export const PREGRADO_STEP_SPECS: Readonly<
+  Record<Exclude<PregradoTourStep, 'welcome' | 'home'>, StepSpec>
+> = {
+  courses: { screen: 'catalog', anchor: { rail: 'nav-catalog', bar: 'nav-catalog' } },
+  myCourses: { screen: 'myCourses', anchor: { rail: 'nav-myCourses', bar: 'nav-myCourses' } },
+  study: { screen: 'review', anchor: { rail: 'nav-review', bar: 'nav-review' } },
+  account: { screen: 'settings', anchor: { rail: NAV_TOP_MORE_ANCHOR, bar: NAV_MORE_ANCHOR } },
+};
+
+const ALL_SPECS: Readonly<Record<TourStepKey, StepSpec>> = {
+  ...STEP_SPECS,
+  ...PREGRADO_STEP_SPECS,
+};
+
 /** Los roles cuyo menú tiene las secciones del alumno. El del médico es otro, y el recorrido no es suyo (8.18) */
 const ROLES_WITH_STUDENT_MENU: readonly Role[] = ['student', 'instructor', 'admin', 'owner'];
 
 /** La pantalla que abre el paso */
-export const screenOf = (step: TourStep): ScreenKey => STEP_SPECS[step].screen;
+export function screenOf(step: TourStep): ScreenKey;
+export function screenOf(step: TourStepKey): TourScreenKey;
+export function screenOf(step: TourStepKey): TourScreenKey {
+  return ALL_SPECS[step].screen;
+}
+
+/** La ruta de la pantalla del paso */
+export function pathOfStep(step: TourStepKey): string {
+  const screen = screenOf(step);
+  return screen === 'catalog' || screen === 'myCourses'
+    ? pregradoPathOf(screen)
+    : screenPath(screen);
+}
 
 /**
  * El data-tour del elemento que señala el paso, o null si va al centro. Depende del menú que se ve y del
  * rol, porque el menú de un médico no tiene estas secciones
  */
-export function anchorOf(step: TourStep, layout: NavLayout, role: Role = 'student'): string | null {
-  return ROLES_WITH_STUDENT_MENU.includes(role) ? STEP_SPECS[step].anchor[layout] : null;
+export function anchorOf(
+  step: TourStepKey,
+  layout: NavLayout,
+  role: Role = 'student',
+): string | null {
+  return ROLES_WITH_STUDENT_MENU.includes(role) ? ALL_SPECS[step].anchor[layout] : null;
 }
 
 // ===================================================================== Estados y transiciones
@@ -78,6 +118,21 @@ export const IDLE: TourState = { status: 'idle' };
  * nada. Empezar después de terminar o de saltar arranca otra vez en el primer paso
  */
 export function tourReducer(state: TourState, action: TourAction): TourState {
+  return reduceTour(state, action, TOUR_STEPS);
+}
+
+/** El mismo reductor para el recorrido que tiene esos pasos, como el de pregrado */
+export const tourReducerFor =
+  (steps: readonly TourStepKey[]) =>
+  (state: TourState, action: TourAction): TourState =>
+    reduceTour(state, action, steps);
+
+function reduceTour(
+  state: TourState,
+  action: TourAction,
+  steps: readonly TourStepKey[],
+): TourState {
+  const length = steps.length;
   if (action.type === 'start') {
     return state.status === 'running'
       ? state
@@ -86,7 +141,7 @@ export function tourReducer(state: TourState, action: TourAction): TourState {
   if (state.status !== 'running') return state;
   switch (action.type) {
     case 'next':
-      return state.index >= TOUR_LENGTH - 1
+      return state.index >= length - 1
         ? { status: 'ended', outcome: 'completed', index: state.index, trigger: state.trigger }
         : { ...state, index: state.index + 1 };
     case 'back':
@@ -97,19 +152,22 @@ export function tourReducer(state: TourState, action: TourAction): TourState {
 }
 
 /** El paso en que está el estado, o null si no ha empezado */
-export function stepOf(state: TourState): TourStep | null {
-  return state.status === 'idle' ? null : (TOUR_STEPS[state.index] ?? null);
+export function stepOf(
+  state: TourState,
+  steps: readonly TourStepKey[] = TOUR_STEPS,
+): TourStepKey | null {
+  return state.status === 'idle' ? null : (steps[state.index] ?? null);
 }
 
 /** Lo que dice el globo del avance. number empieza en 1 */
-export function progressOf(index: number) {
+export function progressOf(index: number, steps: readonly TourStepKey[] = TOUR_STEPS) {
   return {
     number: index + 1,
-    total: TOUR_LENGTH,
+    total: steps.length,
     /** Atrás se ve desde el segundo paso */
     canGoBack: index > 0,
     /** En el último paso Siguiente dice Terminar */
-    isLast: index >= TOUR_LENGTH - 1,
+    isLast: index >= steps.length - 1,
   };
 }
 
@@ -125,9 +183,13 @@ export type TourMeasurement = {
  * paso nuevo mide tour_step_viewed, terminar mide tour_completed y saltar mide tour_skipped con el paso donde
  * se saltó. Quien los manda es track, que sin el permiso Medición de uso no deja salir nada (1.1)
  */
-export function measurementsOf(previous: TourState, next: TourState): TourMeasurement[] {
+export function measurementsOf(
+  previous: TourState,
+  next: TourState,
+  steps: readonly TourStepKey[] = TOUR_STEPS,
+): TourMeasurement[] {
   if (next === previous || next.status === 'idle') return [];
-  const step = stepOf(next);
+  const step = stepOf(next, steps);
   if (step === null) return [];
   if (next.status === 'ended') {
     return [

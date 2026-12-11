@@ -27,6 +27,7 @@ import { useLessonClockSource, type LessonClockSource } from '@/features/video/u
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
+import { readLastLesson } from '@/features/home/student/lastLesson';
 import { LessonScreen, type LessonScreenProps } from './LessonScreen';
 import { accessEntry, CATALOG, IDS, myCourses, NOW, TEST_PRICES } from './testFixtures';
 
@@ -131,15 +132,22 @@ function Seeded({ children }: { children: ReactNode }) {
 }
 
 const catalog = () => Promise.resolve({ ok: true as const, catalog: CATALOG });
-const access = (...rows: ReturnType<typeof accessEntry>[]) => () =>
-  Promise.resolve({ ok: true as const, access: rows });
+const access =
+  (...rows: ReturnType<typeof accessEntry>[]) =>
+  () =>
+    Promise.resolve({ ok: true as const, access: rows });
 const mine = () => Promise.resolve({ ok: true as const, courses: myCourses() });
 const noCourses = () => Promise.resolve({ ok: true as const, courses: { subjects: [] } });
 const materials = (): Promise<LessonMaterialsResult> =>
   Promise.resolve({
     ok: true,
     items: [
-      { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1', kind: 'pdf', part: 1, title: 'Guía de la clase' },
+      {
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+        kind: 'pdf',
+        part: 1,
+        title: 'Guía de la clase',
+      },
       { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2', kind: 'image', part: 1, title: 'Esquema' },
     ],
   });
@@ -192,6 +200,30 @@ function tick(moment: LessonMoment) {
 
 const tabNamed = (name: string) => screen.getByRole('tab', { name });
 
+describe('Última clase abierta', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('al abrir una clase con acceso guarda su id para Continuar, y nada más', async () => {
+    renderLesson(IDS.lesson2, owned);
+    await screen.findByTestId('player');
+    await waitFor(() => {
+      expect(readLastLesson(USER.id)?.lessonId).toBe(IDS.lesson2);
+    });
+    const stored = JSON.parse(
+      localStorage.getItem(`studiare.lastLesson.v1.${USER.id}`) ?? '{}',
+    ) as Record<string, unknown>;
+    expect(Object.keys(stored)).toEqual(['lessonId', 'openedAt']);
+  });
+
+  it('una clase sin acceso no se guarda', async () => {
+    renderLesson(IDS.lesson2);
+    await screen.findByText(contentLaneText.lesson.noAccessTitle);
+    expect(readLastLesson(USER.id)).toBeNull();
+  });
+});
+
 describe('Página de clase con acceso', () => {
   it('monta el reproductor, el vencimiento, los materiales y la navegación', async () => {
     renderLesson(IDS.lesson2, owned);
@@ -208,7 +240,9 @@ describe('Página de clase con acceso', () => {
       'href',
       `/clase/${IDS.lesson3}`,
     );
-    expect(screen.queryByRole('region', { name: t.lanes.commerce.purchase.regionLabel })).toBeNull();
+    expect(
+      screen.queryByRole('region', { name: t.lanes.commerce.purchase.regionLabel }),
+    ).toBeNull();
   });
 
   it('la descarga de un material llama a downloadFile con su id y entrega el archivo', async () => {
@@ -271,7 +305,9 @@ describe('Página de clase sin acceso', () => {
   it('una clase sin oferta lo dice y no muestra el panel', async () => {
     renderLesson(IDS.lesson3);
     expect(await screen.findByText(contentLaneText.lesson.notForSale)).toBeVisible();
-    expect(screen.queryByRole('region', { name: t.lanes.commerce.purchase.regionLabel })).toBeNull();
+    expect(
+      screen.queryByRole('region', { name: t.lanes.commerce.purchase.regionLabel }),
+    ).toBeNull();
   });
 
   it('la clase de muestra monta el reproductor sin acceso, pero no sus materiales', async () => {
@@ -297,11 +333,15 @@ describe('Página de clase sin acceso', () => {
     setDesktop(true);
     renderLesson(IDS.lesson2);
     const panel = await screen.findByRole('complementary', { name: lessonLaneText.panelLabel });
-    expect(within(panel).getByRole('heading', { name: lessonLaneText.syllabus.title })).toBeVisible();
+    expect(
+      within(panel).getByRole('heading', { name: lessonLaneText.syllabus.title }),
+    ).toBeVisible();
     expect(within(panel).queryByRole('tablist')).toBeNull();
     expect(within(panel).queryByRole('tab')).toBeNull();
     // Clase uno es de muestra y queda abierta. Dos y tres tienen candado
-    const list = within(panel).getByRole('list', { name: lessonLaneText.syllabus.listLabel('Bloque uno') });
+    const list = within(panel).getByRole('list', {
+      name: lessonLaneText.syllabus.listLabel('Bloque uno'),
+    });
     expect(within(list).getAllByText(lessonLaneText.syllabus.lockedBadge)).toHaveLength(2);
     expect(within(list).getByRole('link', { name: /Clase dos/ })).toHaveAttribute(
       'aria-current',
@@ -376,7 +416,9 @@ describe('Página de clase, cuestionarios', () => {
           ],
         }),
     });
-    expect(await screen.findByRole('heading', { name: contentLaneText.quiz.sectionTitle })).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { name: contentLaneText.quiz.sectionTitle }),
+    ).toBeVisible();
     expect(screen.getByText('Repaso de la clase')).toBeVisible();
     expect(
       screen.getByRole('link', { name: contentLaneText.quiz.startFor('Repaso de la clase') }),
@@ -473,9 +515,16 @@ describe('Pestañas de la clase', () => {
     });
     const items = within(list).getAllByRole('listitem');
     expect(items).toHaveLength(3);
-    expect(within(items[0] as HTMLElement).getByText(lessonLaneText.syllabus.watched(50))).toBeVisible();
-    expect(within(items[1] as HTMLElement).getByRole('link')).toHaveAttribute('aria-current', 'page');
-    expect(within(items[2] as HTMLElement).getByText(lessonLaneText.syllabus.lockedBadge)).toBeVisible();
+    expect(
+      within(items[0] as HTMLElement).getByText(lessonLaneText.syllabus.watched(50)),
+    ).toBeVisible();
+    expect(within(items[1] as HTMLElement).getByRole('link')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(
+      within(items[2] as HTMLElement).getByText(lessonLaneText.syllabus.lockedBadge),
+    ).toBeVisible();
     expect(within(items[2] as HTMLElement).getByRole('link')).toHaveAttribute(
       'href',
       `/clase/${IDS.lesson3}`,
@@ -578,9 +627,7 @@ describe('Tarjetas de la clase', () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]?.lessonAt).toEqual({ lessonId: IDS.lesson2, part: 1, seconds: 125 });
     expect(await screen.findByText(lessonLaneText.cards.listTitle(1))).toBeVisible();
-    fireEvent.click(
-      screen.getByRole('button', { name: /Ir al minuto 2:05/ }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /Ir al minuto 2:05/ }));
     expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 125 });
     expect(screen.getByRole('button', { name: lessonLaneText.cards.review })).toBeVisible();
   });
@@ -616,7 +663,9 @@ describe('Tarjetas de la clase', () => {
     await user.type(screen.getByLabelText(backLabel), 'Respuesta');
     await user.click(screen.getByRole('button', { name: lessonLaneText.cards.save }));
     await user.click(await screen.findByRole('button', { name: lessonLaneText.cards.editAll }));
-    expect(await screen.findByRole('dialog', { name: t.decks.editor.title('Clase dos') })).toBeVisible();
+    expect(
+      await screen.findByRole('dialog', { name: t.decks.editor.title('Clase dos') }),
+    ).toBeVisible();
   });
 });
 

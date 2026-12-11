@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router';
 import type { ReactNode } from 'react';
-import { screenKeyOfPath } from '@/features/tour/anchors';
+import { tourScreenOfPath } from '@/features/tour/anchors';
 import { t } from '@/i18n/core';
 import { cn } from '@/ui/cn';
 
@@ -33,7 +33,7 @@ export function ScreenHeader({
   className,
 }: ScreenHeaderProps) {
   // La clave de la pantalla es el ancla del recorrido guiado (B15, 4.3). Sale de la ruta, así ninguna pantalla se toca
-  const screenKey = screenKeyOfPath(useLocation().pathname);
+  const screenKey = tourScreenOfPath(useLocation().pathname);
   return (
     <header
       data-tour-screen={screenKey}

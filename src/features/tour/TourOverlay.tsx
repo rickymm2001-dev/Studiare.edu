@@ -21,11 +21,11 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from 'react';
-import { tourTexts } from '@/i18n/tour';
+import { stepTextOf, tourTexts } from '@/i18n/tour';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { placeBalloon, type Rect, type Size } from './placement';
-import { TOUR_STEPS } from './steps';
+import { tourStepsFor, type TourAudience } from './steps';
 import { progressOf, type NavLayout } from './tourMachine';
 
 /** Aire entre el elemento señalado y su borde de resalte */
@@ -36,6 +36,8 @@ export interface TourOverlayProps {
   index: number;
   /** El elemento que señala, o null si el paso va al centro */
   target: HTMLElement | null;
+  /** Qué recorrido es. Sin decirlo es el de siempre */
+  audience?: TourAudience;
   /** El menú que se ve. En el riel el globo va a la derecha del elemento y en la barra, encima */
   layout: NavLayout;
   /** Menos de 640 px. El globo es una hoja abajo a todo lo ancho */
@@ -157,14 +159,16 @@ export function TourOverlay({
   index,
   target,
   layout,
+  audience = 'enarm',
   phone,
   onNext,
   onBack,
   onSkip,
 }: TourOverlayProps) {
-  const step = TOUR_STEPS[index] ?? TOUR_STEPS[0];
-  const text = tourTexts.steps[step];
-  const { number, total, canGoBack, isLast } = progressOf(index);
+  const steps = tourStepsFor(audience);
+  const step = steps[index] ?? steps[0] ?? 'welcome';
+  const text = stepTextOf(audience, step);
+  const { number, total, canGoBack, isLast } = progressOf(index, steps);
 
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [balloon, setBalloon] = useState<HTMLDivElement | null>(null);

@@ -25,7 +25,7 @@
 // se repiten aquí con satisfies, que revisa cada valor al compilar, y una prueba revisa que estén completas
 import type { PaidPlanKey } from '@/config/billing';
 import type { ReminderFrequency } from '@/data/cloud/engagementContracts';
-import { TOUR_STEPS } from '@/features/tour/steps';
+import { ALL_TOUR_STEP_KEYS } from '@/features/tour/steps';
 
 // ===================================================================== Valores cerrados
 
@@ -130,9 +130,9 @@ export const ANALYTICS_EVENTS = {
     hour_band: HOUR_BANDS,
   },
   tour_started: { trigger: ['auto', 'settings'] },
-  tour_step_viewed: { step: TOUR_STEPS },
-  tour_completed: { step: TOUR_STEPS },
-  tour_skipped: { step: TOUR_STEPS },
+  tour_step_viewed: { step: ALL_TOUR_STEP_KEYS },
+  tour_completed: { step: ALL_TOUR_STEP_KEYS },
+  tour_skipped: { step: ALL_TOUR_STEP_KEYS },
   // La encuesta de los primeros días (B18, 3 del diseño). Nunca una respuesta ni el comentario. Contestarla no depende de
   // este permiso, pero medir que se ofreció, se escondió o se terminó sí
   survey_shown: {},

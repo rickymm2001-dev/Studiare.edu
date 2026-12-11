@@ -95,6 +95,32 @@ describe('Inicio del alumno, tablero', () => {
     await screen.findByRole('link', { name: /Continuar clase/ });
   });
 
+  it('el repaso es una sola tarjeta con el botón y las cifras juntas, y una sola h2', async () => {
+    board({
+      reviewDetails: (
+        <>
+          <div role="group" aria-label="Cifra uno" />
+          <div role="group" aria-label="Cifra dos" />
+          <div role="group" aria-label="Cifra tres" />
+        </>
+      ),
+    });
+    const region = group(text.review.title);
+    expect(within(region).getAllByRole('heading', { level: 2 })).toHaveLength(1);
+    const card = within(region).getByRole('group', { name: text.review.dueLabel });
+    expect(within(card).getByRole('link', { name: text.review.start })).toBeVisible();
+    for (const name of ['Cifra uno', 'Cifra dos', 'Cifra tres']) {
+      expect(within(card).getByRole('group', { name })).toBeVisible();
+    }
+    await screen.findByRole('link', { name: /Continuar clase/ });
+  });
+
+  it('Continuar vuelve a la última clase abierta si no está terminada', async () => {
+    board({ lastLessonId: IDS.lesson2 });
+    const link = await screen.findByRole('link', { name: /Continuar clase/ });
+    expect(link).toHaveAttribute('href', `/clase/${IDS.lesson2}`);
+  });
+
   it('sin repasos hoy lo dice y el botón lleva a las tarjetas', async () => {
     board({ dueCards: 0 });
     const region = group(text.review.title);

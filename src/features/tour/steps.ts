@@ -21,6 +21,22 @@ export const TOUR_STEPS = [
 ] as const;
 export type TourStep = (typeof TOUR_STEPS)[number];
 
+/** Los pasos que solo existen en el recorrido de pregrado, sobre su menú nuevo (Cursos, Mis cursos, Estudio y Cuenta) */
+export const PREGRADO_ONLY_STEPS = ['courses', 'myCourses', 'study', 'account'] as const;
+/** El recorrido de pregrado, en orden. welcome y home comparten clave con los del otro recorrido, con textos propios */
+export const PREGRADO_TOUR_STEPS = ['welcome', 'home', ...PREGRADO_ONLY_STEPS] as const;
+export type PregradoTourStep = (typeof PREGRADO_TOUR_STEPS)[number];
+/** Cualquier paso de cualquier recorrido. Es lo que se mide */
+export type TourStepKey = TourStep | PregradoTourStep;
+/** Todas las claves que se pueden medir, sin repetir */
+export const ALL_TOUR_STEP_KEYS = [...TOUR_STEPS, ...PREGRADO_ONLY_STEPS] as const;
+/** Qué recorrido es. Cada construcción sirve a una audiencia, y TourHost pasa la suya */
+export type TourAudience = 'pregrado' | 'enarm';
+
+/** Los pasos del recorrido de esa audiencia */
+export const tourStepsFor = (audience: TourAudience): readonly TourStepKey[] =>
+  audience === 'pregrado' ? PREGRADO_TOUR_STEPS : TOUR_STEPS;
+
 /** El atributo del encabezado de cada pantalla, con su clave de pantalla como valor */
 export const TOUR_SCREEN_ATTRIBUTE = 'data-tour-screen';
 /** El atributo de cada sección del menú, con nav- y su clave de pantalla, o nav-more para Más */
