@@ -26,6 +26,7 @@ import { landingLaneText } from '@/i18n/lanes/landing';
 import { legalText } from '@/i18n/legal';
 import { t } from '@/i18n/es-MX';
 import { CatalogSlot } from './CatalogSlot';
+import { InstructorsSection } from './InstructorsSection';
 import { useActiveSection } from './useReveal';
 import './landing.css';
 import './lamina.css';
@@ -181,6 +182,8 @@ export function PregradoLanding() {
           <CatalogSlot />
         </div>
       </section>
+
+      <InstructorsSection />
 
       <section id="metodo" aria-labelledby="metodo-titulo" className="lm-section lm-section--paper">
         <div className="ld-container">

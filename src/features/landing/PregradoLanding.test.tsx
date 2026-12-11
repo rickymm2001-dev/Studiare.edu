@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { landingLaneText } from '@/i18n/lanes/landing';
+import { LANDING_INSTRUCTORS } from './instructors';
 import { LandingScreen } from './LandingScreen';
 
 afterEach(cleanup);
@@ -56,6 +57,18 @@ describe('portada de venta de pregrado', () => {
     expect(within(section).getByText(text.catalog.placeholderBadge)).toBeVisible();
     expect(within(section).getByText(text.catalog.placeholderTitle)).toBeVisible();
     expect(section.querySelector('[data-catalog-slot]')).not.toBeNull();
+  });
+
+  it('donde la bandera está prendida dice quién da clase, con una tarjeta por instructor', () => {
+    renderLanding();
+    // En desarrollo y en las vistas previas landingInstructors nace prendida. En producción, apagada
+    const section = screen.getByRole('region', { name: text.instructors.title });
+    expect(within(section).getAllByRole('listitem')).toHaveLength(LANDING_INSTRUCTORS.length);
+    for (const instructor of LANDING_INSTRUCTORS) {
+      expect(
+        within(section).getByRole('heading', { level: 3, name: instructor.name }),
+      ).toBeVisible();
+    }
   });
 
   it('la barra lleva a las secciones de la misma página', () => {

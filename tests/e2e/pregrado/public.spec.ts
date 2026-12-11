@@ -2,6 +2,7 @@
 // menciona el ENARM ni el aviso de versión de demostración, que es de otra audiencia
 import { t } from '@/i18n/es-MX';
 import { PENDING_INVITE_KEY } from '@/data/attribution/pendingInvite';
+import { LANDING_INSTRUCTORS } from '@/features/landing/instructors';
 import { WORLD_PRICES } from './support/courseWorld';
 import { expect, test } from './support/fixtures';
 
@@ -59,6 +60,16 @@ test.describe('pregrado sin sesión', () => {
     await blockA.getByRole('link', { name: 'Bloque de prueba A' }).click();
     await expect(page).toHaveURL(/\/tienda\/materia-uno\/bloque-a$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Bloque de prueba A' })).toBeVisible();
+  });
+
+  test('la portada dice quién da clase, con una tarjeta por instructor', async ({ page }) => {
+    // Este build no declara producción, así que landingInstructors está prendida como en una vista previa
+    await page.goto('/');
+    const section = page.getByRole('region', { name: landing.instructors.title });
+    await expect(section.getByRole('listitem')).toHaveCount(LANDING_INSTRUCTORS.length);
+    for (const instructor of LANDING_INSTRUCTORS) {
+      await expect(section.getByRole('heading', { level: 3, name: instructor.name })).toBeVisible();
+    }
   });
 
   test('la portada también lleva a entrar con una cuenta que ya existe', async ({ page }) => {

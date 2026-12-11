@@ -63,6 +63,11 @@ export const landingLaneText = {
       placeholderTitle: 'El catálogo se abre pronto',
       placeholderText: 'Crea tu cuenta hoy y entra a ver las clases en cuanto abramos la tienda.',
     },
+    /** Sección Instructores. Solo dice quién da cada materia, sin semblanzas que nadie ha escrito */
+    instructors: {
+      title: 'Quién te da clase',
+      intro: 'Cada materia la prepara y la explica su instructor, de principio a fin.',
+    },
     methodTitle: 'Así estudias cada tema',
     methodIntro:
       'Primero entiendes, luego compruebas qué te quedó y al final lo fijas con repasos cortos, justo antes de que se te olvide.',
