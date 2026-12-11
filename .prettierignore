@@ -22,3 +22,4 @@ supabase/functions/_shared/ai/engines
 supabase/functions/_shared/ai/prompts.generated.ts
 capturas-pregrado
 test-results-pregrado-capturas
+docs/correo-vistas/

@@ -61,6 +61,7 @@ export const FAKE_EMAIL_KINDS = [
   // M3 de pregrado
   'course_purchase',
   'course_payment_pending',
+  'course_payment_expired',
   'migration_welcome',
 ] as const;
 

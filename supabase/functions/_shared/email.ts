@@ -15,7 +15,9 @@
 // M3 de pregrado suma tres correos de servicio, con la marca de Studiare en el HTML. course_purchase confirma
 // una compra y el acceso, y lo encola un disparador de la base al dar el acceso (20261222000001).
 // course_payment_pending lleva a ver cómo pagar una ficha de OXXO o unos datos de SPEI, y lo encola la base
-// cuando Stripe avisa que la ficha ya salió. migration_welcome es el de la migración de alumnos. Ese no pasa
+// cuando Stripe avisa que la ficha ya salió. course_payment_expired avisa que la ficha de OXXO venció sin pago.
+// Su plantilla ya existe pero nada la encola todavía: falta la migración que agrega el tipo a email_kinds y el
+// disparador que detecte la orden vencida (docs/CORREO.md, Plantillas y vistas previas). migration_welcome es el de la migración de alumnos. Ese no pasa
 // por la cola, porque su enlace es un secreto de un solo uso: lo manda el script
 // scripts/migration/send-migration-email.ts con el mismo envío de Resend
 import { PLAN_PRICES_MXN, isPaidPlan, type PaidPlan } from './billingTypes.ts';
@@ -31,6 +33,7 @@ export type EmailKind =
   | 'daily_review_reminder'
   | 'course_purchase'
   | 'course_payment_pending'
+  | 'course_payment_expired'
   | 'migration_welcome';
 
 export const EMAIL_KINDS: readonly EmailKind[] = [
@@ -42,6 +45,7 @@ export const EMAIL_KINDS: readonly EmailKind[] = [
   'daily_review_reminder',
   'course_purchase',
   'course_payment_pending',
+  'course_payment_expired',
   'migration_welcome',
 ];
 
@@ -230,6 +234,8 @@ interface Template {
   headers?: Record<string, string>;
   /** Con la marca de Studiare arriba y el botón en su color. Solo los correos de pregrado */
   branded?: boolean;
+  /** El texto de vista previa que algunos programas de correo muestran junto al asunto. Solo con branded */
+  preheader?: string;
 }
 
 /** Un conteo entero de 0 o más que puede venir como null o no venir */
@@ -351,6 +357,7 @@ function coursePurchaseTemplate(
     ],
     link: { label: 'Ir a Mis cursos', url: appPage(ctx.appUrl, '/mis-cursos') },
     branded: true,
+    preheader: `Ya tienes acceso a ${title}. Entra a Mis cursos para empezar.`,
   };
 }
 
@@ -369,7 +376,7 @@ function coursePendingTemplate(
   if (amount === null) throw new MissingEmailData(kind, 'amountMxn');
   const method = data.method;
   if (method !== 'oxxo' && method !== 'spei') throw new MissingEmailData(kind, 'method');
-  const url = orderResultUrl(kind, data, ctx.appUrl);
+  const url = voucherUrlOf(data) ?? orderResultUrl(kind, data, ctx.appUrl);
   const deadline =
     method === 'oxxo' && data.expiresAt !== null && data.expiresAt !== undefined
       ? dateOf(kind, data, 'expiresAt')
@@ -391,7 +398,53 @@ function coursePendingTemplate(
     ],
     link: { label: 'Ver cómo pagar', url },
     branded: true,
+    preheader:
+      method === 'oxxo'
+        ? `Paga ${pesos(amount)} en OXXO${deadline === null ? '' : ` antes del ${deadline}`} para activar tu acceso.`
+        : `Haz tu transferencia SPEI por ${pesos(amount)} para activar tu acceso.`,
   };
+}
+
+/**
+ * La ficha de OXXO venció sin pago. No se cobró nada y el acceso no se activó. Dice qué pasó y cómo volver a
+ * comprar. No lleva referencia ni datos de pago
+ */
+function courseExpiredTemplate(
+  kind: EmailKind,
+  data: Record<string, unknown>,
+  ctx: EmailContext,
+): Template {
+  const title = titleOf(kind, data);
+  const amount = amountOf(data);
+  if (amount === null) throw new MissingEmailData(kind, 'amountMxn');
+  const expired =
+    data.expiredAt === null || data.expiredAt === undefined
+      ? null
+      : dateOf(kind, data, 'expiredAt');
+  return {
+    subject: 'Tu ficha de OXXO en Studiare venció',
+    paragraphs: [
+      greeting(ctx.alias),
+      `La ficha de OXXO para pagar ${title} (${pesos(amount)}) venció${expired === null ? '' : ` el ${expired}`}. No se cobró nada y tu acceso no se activó.`,
+      'Si todavía quieres el curso, haz la compra otra vez y te damos una ficha nueva.',
+      'Si ya pagaste en OXXO antes de que venciera, escríbenos con tu comprobante y lo revisamos.',
+    ],
+    link: { label: 'Volver a la tienda', url: appPage(ctx.appUrl, '/tienda') },
+    branded: true,
+    preheader: 'No se cobró nada. Puedes comprar otra vez y pedir una ficha nueva.',
+  };
+}
+
+/** El enlace de la ficha o de los datos de pago que aloja Stripe, si la base lo dejó en la cola. Solo https */
+function voucherUrlOf(data: Record<string, unknown>): string | null {
+  const value = data.voucherUrl;
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? url.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -417,6 +470,7 @@ function migrationTemplate(kind: EmailKind, ctx: EmailContext): Template {
     ],
     link: { label: 'Crear mi contraseña', url: action.toString() },
     branded: true,
+    preheader: 'Crea tu contraseña para entrar a la nueva Studiare. Solo lo haces una vez.',
   };
 }
 
@@ -500,9 +554,117 @@ function template(kind: EmailKind, data: Record<string, unknown>, ctx: EmailCont
       return coursePurchaseTemplate(kind, data, ctx);
     case 'course_payment_pending':
       return coursePendingTemplate(kind, data, ctx);
+    case 'course_payment_expired':
+      return courseExpiredTemplate(kind, data, ctx);
     case 'migration_welcome':
       return migrationTemplate(kind, ctx);
   }
+}
+
+interface HtmlParts {
+  paragraphs: string[];
+  link: { label: string; url: string };
+  footerLinks: { label: string; url: string }[];
+  footer: string;
+}
+
+/** El HTML sencillo de los correos de servicio y de los recordatorios, sin la marca */
+function plainHtml({ paragraphs, link, footerLinks, footer }: HtmlParts): string {
+  return [
+    '<!doctype html>',
+    '<html lang="es-MX">',
+    '<body style="font-family: system-ui, sans-serif; line-height: 1.5; color: #1f2937;">',
+    ...paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`),
+    `<p><a href="${escapeHtml(link.url)}">${escapeHtml(link.label)}</a></p>`,
+    ...(footerLinks.length > 0
+      ? [
+          `<p style="font-size: 12px;">${footerLinks
+            .map((item) => `<a href="${escapeHtml(item.url)}">${escapeHtml(item.label)}</a>`)
+            .join(' · ')}</p>`,
+        ]
+      : []),
+    `<p style="font-size: 12px; color: #6b7280;">${escapeHtml(footer)}</p>`,
+    '</body>',
+    '</html>',
+  ].join('\n');
+}
+
+const FONT = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
+/**
+ * El HTML de los correos de pregrado. Tablas con estilos en línea, 600 px de ancho, fuente del sistema, sin
+ * scripts ni imágenes ni fuentes remotas, y un bloque de modo oscuro que los programas que no lo entienden
+ * ignoran. El texto de vista previa va oculto al inicio. El botón es un enlace con relleno
+ */
+function brandedHtml({
+  subject,
+  preheader,
+  paragraphs,
+  link,
+  footerLinks,
+  footer,
+}: HtmlParts & { subject: string; preheader?: string }): string {
+  const color = EMAIL_BRAND.color;
+  const [first = '', ...rest] = paragraphs;
+  const body = (value: string) =>
+    `<p class="text" style="margin: 0 0 16px; font-size: 16px; line-height: 24px; color: #1f2937;">${escapeHtml(value)}</p>`;
+  return [
+    '<!doctype html>',
+    '<html lang="es-MX">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<meta name="color-scheme" content="light dark">',
+    '<meta name="supported-color-schemes" content="light dark">',
+    `<title>${escapeHtml(subject)}</title>`,
+    '<style>',
+    '@media (prefers-color-scheme: dark) {',
+    '  .page { background-color: #0b1220 !important; }',
+    '  .card { background-color: #162033 !important; }',
+    '  .text { color: #e5e7eb !important; }',
+    '  .muted { color: #9ca3af !important; }',
+    '  .brand { color: #bfdbfe !important; border-top-color: #93c5fd !important; }',
+    '  .button { background-color: #93c5fd !important; color: #0b1b3a !important; }',
+    '  .link { color: #bfdbfe !important; }',
+    '}',
+    '</style>',
+    '</head>',
+    `<body class="page" style="margin: 0; padding: 0; background-color: #f3f4f6; font-family: ${FONT};">`,
+    ...(preheader
+      ? [
+          `<div style="display: none; max-height: 0; overflow: hidden; opacity: 0; color: transparent; font-size: 1px; line-height: 1px;">${escapeHtml(preheader)}</div>`,
+        ]
+      : []),
+    '<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f3f4f6;">',
+    '<tr><td align="center" style="padding: 24px 12px;">',
+    '<table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; background-color: #ffffff; border-radius: 8px;">',
+    `<tr><td class="brand" style="padding: 20px 28px 12px; border-top: 4px solid ${color}; border-radius: 8px 8px 0 0; font-family: ${FONT}; font-size: 20px; font-weight: 700; color: ${color};">${EMAIL_BRAND.name}</td></tr>`,
+    `<tr><td style="padding: 8px 28px 4px; font-family: ${FONT};">`,
+    body(first),
+    ...rest.map(body),
+    '</td></tr>',
+    `<tr><td style="padding: 8px 28px 24px; font-family: ${FONT};">`,
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>',
+    `<td class="button" bgcolor="${color}" style="border-radius: 6px; background-color: ${color};"><a class="button" href="${escapeHtml(link.url)}" style="display: inline-block; padding: 14px 24px; font-family: ${FONT}; font-size: 16px; font-weight: 700; line-height: 20px; color: #ffffff; text-decoration: none; border-radius: 6px; background-color: ${color};">${escapeHtml(link.label)}</a></td>`,
+    '</tr></table>',
+    '</td></tr>',
+    ...(footerLinks.length > 0
+      ? [
+          `<tr><td class="muted" style="padding: 0 28px 8px; font-family: ${FONT}; font-size: 13px; line-height: 20px; color: #4b5563;">${footerLinks
+            .map(
+              (item) =>
+                `<a class="link" href="${escapeHtml(item.url)}" style="color: ${color};">${escapeHtml(item.label)}</a>`,
+            )
+            .join(' · ')}</td></tr>`,
+        ]
+      : []),
+    `<tr><td class="muted" style="padding: 12px 28px 24px; border-top: 1px solid #e5e7eb; font-family: ${FONT}; font-size: 13px; line-height: 20px; color: #4b5563;">${escapeHtml(footer)}</td></tr>`,
+    '</table>',
+    '</td></tr>',
+    '</table>',
+    '</body>',
+    '</html>',
+  ].join('\n');
 }
 
 /**
@@ -522,6 +684,7 @@ export function renderEmail(
     footer: ownFooter,
     headers,
     branded = false,
+    preheader,
   } = template(kind, data, ctx);
   const support = ctx.supportEmail?.trim() ?? '';
   const baseFooter = ownFooter ?? 'Recibes este correo por tu cuenta de Studiare.';
@@ -533,30 +696,9 @@ export function renderEmail(
     ...footerLinks.map((item) => `${item.label} en ${item.url}`),
     footer,
   ].join('\n\n');
-  const html = [
-    '<!doctype html>',
-    '<html lang="es-MX">',
-    '<body style="font-family: system-ui, sans-serif; line-height: 1.5; color: #1f2937;">',
-    ...(branded
-      ? [
-          `<p style="margin: 0 0 16px; padding-top: 12px; border-top: 4px solid ${EMAIL_BRAND.color}; font-size: 18px; font-weight: 600; color: ${EMAIL_BRAND.color};">${EMAIL_BRAND.name}</p>`,
-        ]
-      : []),
-    ...paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`),
-    branded
-      ? `<p><a href="${escapeHtml(link.url)}" style="display: inline-block; padding: 10px 18px; border-radius: 6px; background: ${EMAIL_BRAND.color}; color: #ffffff; text-decoration: none; font-weight: 600;">${escapeHtml(link.label)}</a></p>`
-      : `<p><a href="${escapeHtml(link.url)}">${escapeHtml(link.label)}</a></p>`,
-    ...(footerLinks.length > 0
-      ? [
-          `<p style="font-size: 12px;">${footerLinks
-            .map((item) => `<a href="${escapeHtml(item.url)}">${escapeHtml(item.label)}</a>`)
-            .join(' · ')}</p>`,
-        ]
-      : []),
-    `<p style="font-size: 12px; color: #6b7280;">${escapeHtml(footer)}</p>`,
-    '</body>',
-    '</html>',
-  ].join('\n');
+  const html = branded
+    ? brandedHtml({ subject, preheader, paragraphs, link, footerLinks, footer })
+    : plainHtml({ paragraphs, link, footerLinks, footer });
   return {
     subject,
     text,
