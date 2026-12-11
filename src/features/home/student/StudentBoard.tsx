@@ -208,6 +208,8 @@ function ContinueBlock({
             value={percent ?? 0}
             max={100}
             label={copy.progressLabel(lesson.title, percent ?? 0)}
+            // Sobre el marino el riel claro de siempre se lee como barra llena
+            className="bg-white/25"
           />
           <p className="text-sm text-primary-fg/80">
             {percent === null ? copy.notStarted : copy.progress(percent)}
