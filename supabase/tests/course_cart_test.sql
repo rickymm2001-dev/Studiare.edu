@@ -13,6 +13,8 @@
 --   N10 lo que ve el alumno
 --   N11 permisos de cada función por rol
 --   N12 carreras razonables. El candado del cupón y el tope total con usos pendientes
+--   N13 el cupón apartado por una compra SPEI con la página de pago vencida
+--   N14 reembolso total hecho a mano antes de que se aplique el aviso de pago
 -- Cada bloque falla con un error si algo no cumple
 \set ON_ERROR_STOP on
 
@@ -666,6 +668,46 @@ begin
   c2 := pg_temp.open('u2', array['PL2'], 10000, 'card', 'D5-SPEI');
   perform pg_temp.expect(c2 ->> 'reason' = 'coupon_invalid' and c2 ->> 'coupon_reason' = 'exhausted',
     'N13. La compra SPEI pendiente debía seguir apartando el cupón aunque su página de pago ya venció');
+end $$;
+rollback;
+
+-- ===================================================================== N14. Reembolso antes del aviso de pago
+-- El aviso de pago falló y alguien reembolsó el cobro completo desde Stripe. La compra seguía pendiente y sin su
+-- cobro guardado. El reembolso la cancela con sus hijas devueltas, y el aviso de pago que llega después no da acceso
+-- ni gasta el cupón. Solo deja el incidente paid_after_close
+begin;
+do $$
+declare
+  c jsonb;
+  v uuid;
+  r jsonb;
+begin
+  perform pg_temp.as_user('adm');
+  perform public.admin_create_coupon('D5-N14', 'percent', 50, null, null, 1, 1);
+  perform pg_temp.owner();
+  c := pg_temp.open('u1', array['PL2'], 10000, 'card', 'D5-N14');
+  perform pg_temp.expect(c ->> 'ok' = 'true', 'N14. La compra debía abrir');
+  v := (c ->> 'checkout_id')::uuid;
+  perform public.attach_cart_session(v, 'cs_test_d5_n14', null);
+  perform pg_temp.expect(public.course_checkout_of_intent('pi_d5_n14') is null,
+    'N14. Una compra pendiente no debía encontrarse por su cobro');
+  r := public.reverse_course_checkout(v, 'refund', 'evt_d5_n14_refund', '{"id": "evt_d5_n14_refund"}'::jsonb, 'pi_d5_n14');
+  perform pg_temp.expect(r ->> 'status' = 'canceled', 'N14. El reembolso anticipado debía cancelar la compra');
+  perform pg_temp.expect((select status from public.course_checkouts where id = v) = 'canceled'
+      and (select bool_and(status = 'refunded') from public.orders where checkout_id = v),
+    'N14. La compra debía quedar cancelada y sus hijas devueltas');
+  r := pg_temp.settle(v, 10000, 'pi_d5_n14', 'evt_d5_n14_paid');
+  perform pg_temp.expect(r ->> 'status' = 'closed', 'N14. El pago que llega después debía contestar closed');
+  perform pg_temp.expect(
+    not exists (select 1 from public.access_grants g
+                where g.order_id in (select id from public.orders where checkout_id = v) and g.revoked_at is null)
+      and not exists (select 1 from public.coupon_redemptions where checkout_id = v)
+      and exists (select 1 from public.order_incidents i
+                  where i.order_id in (select id from public.orders where checkout_id = v) and i.kind = 'paid_after_close'),
+    'N14. El pago tardío no debía dar acceso ni gastar el cupón, y debía dejar el incidente');
+  -- Con el uso ya libre, otro alumno puede usar el cupón
+  c := pg_temp.open('u2', array['PL2'], 10000, 'card', 'D5-N14');
+  perform pg_temp.expect(c ->> 'ok' = 'true', 'N14. El cupón debía quedar libre tras el reembolso');
 end $$;
 rollback;
 

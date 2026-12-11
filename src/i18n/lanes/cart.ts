@@ -12,6 +12,7 @@ const couponReasons = {
   exhausted: 'Ese cupón ya se agotó.',
   user_limit: 'Ya usaste este cupón todas las veces que permite.',
   not_applicable: 'Ese cupón no aplica a los cursos de tu carrito.',
+  too_many_attempts: 'Probaste muchos códigos seguidos. Espera una hora y vuelve a intentar.',
 } as const;
 
 export const cartLaneText = {
@@ -155,7 +156,11 @@ export const cartLaneText = {
     },
     kinds: { percent: 'Porcentaje', fixed: 'Monto fijo' },
     percentOf: (value: string) => `${value} %`,
-    scopes: { all: 'Todo el catálogo', products: 'Productos elegidos', subjects: 'Materias elegidas' },
+    scopes: {
+      all: 'Todo el catálogo',
+      products: 'Productos elegidos',
+      subjects: 'Materias elegidas',
+    },
     scopeCount: (kind: 'products' | 'subjects', count: number) =>
       kind === 'products'
         ? count === 1

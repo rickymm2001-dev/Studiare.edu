@@ -191,6 +191,7 @@ const COUPON_REASONS = new Set([
   'exhausted',
   'user_limit',
   'not_applicable',
+  'too_many_attempts',
 ]);
 
 interface OpenedCart {
@@ -665,6 +666,22 @@ async function chargeRefunded(
   if (!cart) {
     const metadata = asRecord(charge.metadata);
     if (metadata.mode !== 'course_cart') return null;
+    // El reembolso total llegó antes de que se aplicara el aviso de pago, así que la compra aún no guarda su cobro
+    // y no se encuentra por él. La compra viaja en la metadata del cobro, que Stripe copia del PaymentIntent al
+    // crearlo. Se revierte ya, lo que deja sus órdenes devueltas, y el aviso de pago que llegue después no da acceso
+    if (charge.refunded === true && isUuid(metadata.checkout_id)) {
+      const early = await applyRpc(deps, 'reverse_course_checkout', {
+        p_checkout: metadata.checkout_id,
+        p_reason: 'refund',
+        p_event_id: eventId,
+        p_payload: storedEvent(event),
+        p_payment_intent: intent,
+      });
+      if (early) {
+        deps.log(`Reembolso total de la compra ${metadata.checkout_id} antes de su aviso de pago`);
+        return done(asString(asRecord(early.data).status) ?? 'Sin compra');
+      }
+    }
     // Un cobro del carrito que la base no tiene (la cuenta se borró, o el pago nunca se liquidó). Si había
     // comisiones de ese cobro, el reembolso total las reversa
     if (charge.refunded === true && intent) {

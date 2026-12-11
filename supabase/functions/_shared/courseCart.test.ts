@@ -627,6 +627,54 @@ describe('handleCartEvent', () => {
     expect(db.calls.map((c) => c.name)).toEqual(['course_checkout_of_intent']);
   });
 
+  it('un reembolso total que llega antes del aviso de pago revierte la compra por la metadata del cobro', async () => {
+    const notExists: CourseRpcResult = { ok: false, status: 400, code: '22023' };
+    const charge = {
+      id: 'ch_1',
+      payment_intent: 'pi_1',
+      refunded: true,
+      metadata: { mode: 'course_cart', checkout_id: CHECKOUT },
+    };
+    // La compra sigue pendiente y sin cobro guardado, así que no aparece por el cobro
+    let db = fakeRpc({
+      course_checkout_of_intent: okData(null),
+      reverse_course_checkout: okData({ status: 'pending', revoked: 0, orders: 2 }),
+    });
+    let response = await handleCartEvent(
+      event('charge.refunded', charge),
+      webhookDeps(db.rpc).deps,
+    );
+    expect(response?.status).toBe(200);
+    expect(db.calls.map((c) => c.name)).toEqual([
+      'course_checkout_of_intent',
+      'reverse_course_checkout',
+    ]);
+    expect(db.calls[1]?.args).toMatchObject({
+      p_checkout: CHECKOUT,
+      p_reason: 'refund',
+      p_payment_intent: 'pi_1',
+    });
+
+    // Si la compra ya no existe (la cuenta se borró), solo se reversan las comisiones de ese cobro, como antes
+    db = fakeRpc({ course_checkout_of_intent: okData(null), reverse_course_checkout: notExists });
+    response = await handleCartEvent(event('charge.refunded', charge), webhookDeps(db.rpc).deps);
+    expect(response?.status).toBe(200);
+    expect(db.calls.map((c) => c.name)).toEqual([
+      'course_checkout_of_intent',
+      'reverse_course_checkout',
+      'commission_reverse_by_intent',
+    ]);
+
+    // Uno parcial sin compra encontrada no revierte nada
+    db = fakeRpc({ course_checkout_of_intent: okData(null) });
+    response = await handleCartEvent(
+      event('charge.refunded', { ...charge, refunded: false }),
+      webhookDeps(db.rpc).deps,
+    );
+    expect(response?.status).toBe(200);
+    expect(db.calls.map((c) => c.name)).toEqual(['course_checkout_of_intent']);
+  });
+
   it('un cobro que no es de un carrito sigue su camino, también si la función aún no existe', async () => {
     let db = fakeRpc({});
     expect(

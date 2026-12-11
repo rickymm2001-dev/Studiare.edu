@@ -458,7 +458,8 @@ declare
   v_internal constant text[] := array[
     'coupons_guard', 'coupon_targets_guard', 'coupon_redemptions_append_only', 'coupon_pending_uses',
     'course_checkouts_guard', 'course_cart_settings', 'course_products_overlap', 'course_cart_close',
-    'course_cart_title', 'course_cart_lines', 'course_checkout_json', 'enqueue_cart_purchase_email'];
+    'course_cart_title', 'course_cart_lines', 'course_checkout_json', 'enqueue_cart_purchase_email',
+    'coupon_guess_blocked', 'coupon_student_answer'];
   v_table text;
 begin
   for r in
@@ -499,7 +500,8 @@ begin
   ) then
     raise exception 'FALLA G13. Hay una función que esta prueba no conoce';
   end if;
-  foreach v_table in array array['coupons', 'coupon_targets', 'coupon_redemptions', 'course_checkouts'] loop
+  foreach v_table in array array['coupons', 'coupon_targets', 'coupon_redemptions', 'course_checkouts',
+    'coupon_attempts'] loop
     if has_table_privilege('anon', 'public.' || v_table, 'select,insert,update,delete')
        or has_table_privilege('authenticated', 'public.' || v_table, 'insert,update,delete,truncate')
        or has_table_privilege('service_role', 'public.' || v_table, 'select,insert,update,delete')

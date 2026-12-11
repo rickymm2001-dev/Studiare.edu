@@ -470,6 +470,50 @@ begin
     'Q11. Sin sesión se pudo cotizar');
   execute 'reset role';
 end $$;
+
+-- ===================================================================== Q12. Tope a los intentos de adivinar códigos
+-- Al alumno un cupón apagado, futuro o vencido se le contesta igual que uno que no existe. Con 10 intentos fallidos en
+-- una hora, el siguiente con cupón contesta too_many_attempts aunque el código sea bueno. Sin cupón se sigue cotizando
+do $$
+declare
+  q jsonb;
+  i integer;
+begin
+  perform pg_temp.as_user('adm');
+  perform public.admin_create_coupon('Q12-BUENO', 'percent', 10);
+  perform public.admin_update_coupon(public.admin_create_coupon('Q12-APAGADO', 'percent', 10), '{"active": false}'::jsonb);
+  execute 'reset role';
+  delete from public.coupon_attempts;
+  perform pg_temp.as_user('u2');
+  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12-APAGADO');
+  perform pg_temp.expect(q ->> 'reason' = 'coupon_invalid' and q ->> 'coupon_reason' = 'not_found',
+    'Q12. Un cupón apagado debía contestar not_found al alumno');
+  for i in 1 .. 9 loop
+    q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12-NO-' || i::text);
+    perform pg_temp.expect(q ->> 'coupon_reason' = 'not_found', 'Q12. Un código inventado debía contestar not_found');
+  end loop;
+  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12-BUENO');
+  perform pg_temp.expect(q ->> 'reason' = 'coupon_invalid' and q ->> 'coupon_reason' = 'too_many_attempts',
+    'Q12. Después de 10 intentos fallidos debía contestar too_many_attempts');
+  q := public.quote_course_cart(array[pg_temp.id('PL2')]);
+  perform pg_temp.expect(q ->> 'ok' = 'true', 'Q12. Sin cupón se debía seguir cotizando');
+  -- El tope es por alumno. Otro alumno usa el cupón bueno sin problema
+  perform pg_temp.as_user('u1');
+  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12-BUENO');
+  perform pg_temp.expect(q ->> 'ok' = 'true', 'Q12. El tope de un alumno no debía frenar a otro');
+  -- Nadie de la API lee ni escribe la tabla de intentos
+  perform pg_temp.expect(pg_temp.state('select count(*) from public.coupon_attempts') = '42501',
+    'Q12. Un alumno leyó la tabla de intentos');
+  execute 'reset role';
+  perform pg_temp.expect((select count(*) from public.coupon_attempts where user_id = pg_temp.id('u2')) = 10,
+    'Q12. Debían quedar 10 intentos anotados');
+  -- Pasada la hora el alumno vuelve a poder usar un cupón
+  update public.coupon_attempts set attempted_at = now() - interval '61 minutes' where user_id = pg_temp.id('u2');
+  perform pg_temp.as_user('u2');
+  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12-BUENO');
+  perform pg_temp.expect(q ->> 'ok' = 'true', 'Q12. Pasada la hora el cupón bueno debía aplicar');
+  execute 'reset role';
+end $$;
 rollback;
 
 select 'TODAS LAS PRUEBAS DE CUPONES PASARON' as resultado;
