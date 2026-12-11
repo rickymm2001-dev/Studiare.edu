@@ -203,7 +203,10 @@ describe('carga diaria en Ajustes del repaso', () => {
     await typing.click(
       within(dialog).getByRole('button', { name: t.settingsPage.reviewSettings.close }),
     );
-    expect(await screen.findByRole('button', { name: t.reviewSetup.start(6) })).toBeInTheDocument();
+    // Con margen, como las demás esperas de este archivo. En el servidor de CI el segundo por omisión no alcanza
+    expect(
+      await screen.findByRole('button', { name: t.reviewSetup.start(6) }, { timeout: 10_000 }),
+    ).toBeInTheDocument();
     const saved = await app.api.repos.users.get(app.user.id);
     expect(saved?.settings.unlimitedNewCards).toBe(true);
     // El número guardado no se pierde, al apagar el modo vuelve a regir

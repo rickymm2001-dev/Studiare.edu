@@ -20,8 +20,11 @@ export function CodeStep({
   purpose: CodePurpose;
   /** Se llama cuando el código abrió la sesión. El puente de la nube hace el resto */
   onVerified: () => void;
-  /** Pide otro código. Responde si salió bien. Sin esta función no se ofrece reenviar */
-  onResend?: () => Promise<boolean>;
+  /**
+   * Pide otro código. Responde si salió bien, o rate_limited si el proyecto ya mandó demasiados correos en la hora.
+   * Sin esta función no se ofrece reenviar
+   */
+  onResend?: () => Promise<boolean | 'rate_limited'>;
 }) {
   const [code, setCode] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -61,8 +64,14 @@ export function CodeStep({
     setMessage(null);
     try {
       const sent = await onResend();
-      setMessage(sent ? text.resent : text.errors.failed);
-      if (sent) setSpent(false);
+      setMessage(
+        sent === true
+          ? text.resent
+          : sent === 'rate_limited'
+            ? text.errors.rate_limited
+            : text.errors.failed,
+      );
+      if (sent === true) setSpent(false);
     } finally {
       setBusy(false);
     }

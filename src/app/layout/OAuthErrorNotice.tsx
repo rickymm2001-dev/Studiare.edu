@@ -37,14 +37,23 @@ export function OAuthErrorNotice({ className = '' }: { className?: string }) {
           {isLinkError(error) ? text.linkTitle : text.title(provider)}
         </p>
         <p>{isLinkError(error) ? text[error] : text[error](provider)}</p>
-        {error === 'link_expired' ? (
-          <Link
-            to={accessLaneText.paths.forgot}
-            onClick={dismiss}
-            className="font-semibold underline underline-offset-2"
-          >
-            {text.forgotLink}
-          </Link>
+        {isLinkError(error) ? (
+          <p className="flex flex-wrap gap-x-4">
+            <Link
+              to={accessLaneText.paths.signIn}
+              onClick={dismiss}
+              className="font-semibold underline underline-offset-2"
+            >
+              {text.signInLink}
+            </Link>
+            <Link
+              to={accessLaneText.paths.forgot}
+              onClick={dismiss}
+              className="font-semibold underline underline-offset-2"
+            >
+              {text.forgotLink}
+            </Link>
+          </p>
         ) : null}
         {isPregradoBuild() && (error === 'cancelled' || error === 'failed') ? (
           <Link

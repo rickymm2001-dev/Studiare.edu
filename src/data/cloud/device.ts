@@ -2,7 +2,9 @@
 // dispositivo en entrar. Cada navegador tiene un id aleatorio, reclama la cuenta con claim_device
 // y revisa su fila de device_sessions. Si la fila apunta a otro id, el alumno ve un aviso y sale.
 // Un fallo de red nunca saca al alumno. Solo un veredicto claro del servidor lo hace, que otro
-// dispositivo ganó (other) o que ya cambió demasiadas veces de dispositivo en un día (limit).
+// dispositivo ganó (other) o, solo si el administrador prendió blockSwitching, que ya cambió demasiadas veces
+// de dispositivo en un día (limit). No hay tope de dispositivos registrados (20261231000001), así que ya no existe
+// el rechazo DV002.
 //
 // La barrera del servidor (migración 20261008000001) amarra la cuenta a la sesión del token y no solo
 // al dispositivo. Por eso volver a entrar en este navegador, que trae una sesión nueva, vuelve a
@@ -17,8 +19,6 @@ export const DEVICE_CLAIM_STORAGE_KEY = 'enarm.device-claim.v1';
 export const DEVICE_SESSION_STORAGE_KEY = 'enarm.device-session.v1';
 /** Código de error que lanza claim_device al pasar el límite de cambios de dispositivo */
 export const DEVICE_LIMIT_ERROR_CODE = 'DV001';
-/** A1. Código de error de claim_device por el tope de dispositivos. Desde 20261231000001 el servidor ya no lo lanza, queda como rama de respaldo */
-export const DEVICE_FULL_ERROR_CODE = 'DV002';
 /** A1. Código de error de claim_device cuando un dispositivo nuevo aún no probó el correo con un código */
 export const DEVICE_VERIFY_ERROR_CODE = 'DV003';
 /** Cuánto se espera, como máximo, a que el servidor deje asentado un reclamo rechazado */
@@ -34,13 +34,13 @@ export type DeviceVerdict = z.infer<typeof DeviceVerdictSchema>;
 
 /**
  * failed, no se pudo reclamar (red, migración sin aplicar, error del servidor). limit, el servidor
- * rechazó el cambio porque pasó del tope. retryAt es la hora en que podrá volver a intentarlo, en
- * milisegundos, o null si el servidor no la dio de forma que se entienda. full, rama de respaldo (ya no hay
- * tope de dispositivos desde 20261231000001). verify, es un dispositivo nuevo y falta el código del correo (A1)
+ * rechazó el cambio porque pasó del tope de cambios, y solo ocurre con blockSwitching. retryAt es la hora en que
+ * podrá volver a intentarlo, en milisegundos, o null si el servidor no la dio de forma que se entienda. verify,
+ * es un dispositivo nuevo y falta el código del correo (A1)
  */
 export type ClaimResult =
   | { ok: true }
-  | { ok: false; reason: 'failed' | 'full' | 'verify' }
+  | { ok: false; reason: 'failed' | 'verify' }
   | { ok: false; reason: 'limit'; retryAt: number | null };
 export type CheckResult = { ok: true; verdict: DeviceVerdict } | { ok: false; reason: 'failed' };
 /**
@@ -49,7 +49,7 @@ export type CheckResult = { ok: true; verdict: DeviceVerdict } | { ok: false; re
  * limit, el servidor no dejó cambiar de dispositivo por el tope de cambios
  */
 export type DeviceOutcome =
-  | { status: 'claimed' | 'mine' | 'other' | 'failed' | 'full' | 'verify' }
+  | { status: 'claimed' | 'mine' | 'other' | 'failed' | 'verify' }
   | { status: 'limit'; retryAt: number | null };
 
 function safeLocalStorage(): DeviceStorage | null {
@@ -219,12 +219,6 @@ export async function claimDevice(
     if (!error) return { ok: true };
     const code = errorCodeOf(error);
     if (code === DEVICE_VERIFY_ERROR_CODE) return { ok: false, reason: 'verify' };
-    if (code === DEVICE_FULL_ERROR_CODE) {
-      // Rama de respaldo, el servidor ya no rechaza por tope. El rechazo deshace lo que escribió claim_device, así que el aviso al
-      // administrador lo deja log_rejected_claim
-      await reportRejectedClaim(cloud, deviceId, shortLabel);
-      return { ok: false, reason: 'full' };
-    }
     if (!isLimitError(error)) return { ok: false, reason: 'failed' };
     await reportRejectedClaim(cloud, deviceId, shortLabel);
     return { ok: false, reason: 'limit', retryAt: parseRetryAt(error.details) };

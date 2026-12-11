@@ -155,10 +155,7 @@ export function CloudBridge() {
       const leaveForDeviceLimit = (retryAt: number | null) => {
         leaveWith({ status: 'signed-out', reason: 'device_limit', retryAt });
       };
-      // A1. La cuenta ya tiene el máximo de dispositivos, o este es nuevo y falta el código del correo
-      const leaveForDeviceFull = () => {
-        leaveWith({ status: 'signed-out', reason: 'device_full' });
-      };
+      // A1. Este es un equipo nuevo y falta el código del correo
       const leaveForDeviceVerify = () => {
         leaveWith({ status: 'signed-out', reason: 'device_verify' });
       };
@@ -300,7 +297,6 @@ export function CloudBridge() {
               authId: identity.authId,
               onOtherDevice: leaveForOtherDevice,
               onDeviceLimit: leaveForDeviceLimit,
-              onDeviceFull: leaveForDeviceFull,
               onDeviceVerify: leaveForDeviceVerify,
             });
             guard = { authId: identity.authId, handle };
@@ -311,7 +307,6 @@ export function CloudBridge() {
             if (
               first.status === 'other' ||
               first.status === 'limit' ||
-              first.status === 'full' ||
               first.status === 'verify' ||
               stopped()
             )
