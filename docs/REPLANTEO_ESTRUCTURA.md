@@ -99,3 +99,31 @@ Ricardo lo pidió el 10 de diciembre de 2026. Cada etapa de la 2 a la 7 se cierr
 - Rama aparte y vista previa antes de unir
 - Sin publicar, sin tocar la base real, sin Stripe real y sin correos a nadie mientras Ricardo no dé el sí en ese momento
 - El registro anticipado de Investigación lo lleva otra rama (`p-investigacion`). Aquí solo se le da su lugar en el catálogo nuevo
+
+## Pendientes para las 9 am
+
+Lista viva de la noche del 10 al 11 de diciembre de 2026. Cada punto trae la recomendación. Nada de esto se hizo sin tu sí.
+
+### Piden tu sí expreso (base real, Stripe o publicar)
+
+1. Aplicar a la base real las migraciones del carrito y los cupones (`20270102000001_coupons.sql` y `20270102000002_course_cart.sql`). Recomendación, sí, después de que Paco confirme el cobro mínimo de Stripe (`minChargeMxn`). Detalle en `docs/CARRITO_Y_CUPONES.md`
+2. Desplegar la función `create-cart-checkout`, volver a desplegar `payment-webhook-stripe`, `course-refund` y `send-emails`, y suscribir el webhook de Stripe a `refund.created` y `refund.updated`. Recomendación, sí, en modo de prueba de Stripe primero
+3. Encender la bandera `courseCart` en `platform_settings`. Recomendación, solo después de los puntos 1 y 2 y de una compra de prueba completa
+4. Unir la rama `p-replanteo` a `pregrado/integracion`, que publica en studiare.com.mx. Recomendación, sí cuando veas las capturas y las revisiones estén en verde. A `main` la avanza la sesión principal
+
+### Decisiones tuyas, con el valor que dejé en uso
+
+1. Un cupón por compra y sin combinar con créditos. En uso, sí
+2. Una devolución no libera el uso del cupón. En uso, no lo libera
+3. Los cupones solo aplican a cursos, no a planes. En uso, solo cursos
+4. Máximo 10 cursos por compra. En uso, 10
+5. El 15 % de Investigación como cupón personal. En uso, pendiente, se da de alta a mano cuando abras el registro
+6. Lo que fallas en el cuestionario se vuelve tarjeta sola, con aviso y botón de deshacer. En uso, sí
+7. Los apuntes y las tarjetas se quedan con el alumno cuando vence su acceso al curso. En uso, sí
+8. El pronóstico de «tarjetas de mañana» aparece cuando el alumno ya tiene 10 tarjetas programadas. En uso, 10
+9. «Continuar» abre la última clase que el alumno abrió en ese dispositivo. Para que lo recuerde entre dispositivos hace falta que el servidor guarde la fecha, o sea un cambio en la base. Recomendación, dejarlo local por ahora
+
+### De otras personas
+
+- Paco. Precios de Pro, Max y Ultra en `product_prices`, cobro mínimo de Stripe y videos originales en Bunny
+- Ricardo. Resend para el correo de entrada, llave de Anthropic pegada por ti donde corresponde, y de 3 a 5 temas para el blog
