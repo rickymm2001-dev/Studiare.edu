@@ -116,6 +116,9 @@ psql_run -f "$here/role_audit_direct_test.sql"
 # Borrar mis datos con el registro anticipado (course_waitlist, por cuenta y por correo). Usa usuarios propios (prefijo ee) y se
 # deshace entera
 psql_run -f "$here/delete_my_data_waitlist_test.sql"
+# Hasta cuándo tiene acceso el alumno por cada compra pagada (my_order_access). Usa usuarios y catálogo propios (prefijo ea) y se
+# deshace entera
+psql_run -f "$here/my_order_access_test.sql"
 # B3. La escalera de planes. Premium da herramientas e IA y ningún curso, Pro los cursos con asesorías, Plus solo herramientas, has_ai_access y
 # la forma del alcance ai. Usa usuarios y catálogo propios (prefijo b4) y se deshace entera
 psql_run -f "$here/plan_scopes_ladder_test.sql"
