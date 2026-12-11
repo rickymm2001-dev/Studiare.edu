@@ -1,6 +1,7 @@
 # Proyecto
 Studiare, entorno de estudio para alumnos de medicina de pregrado en ciencias básicas, en español de México. Vende clases, bloques y materias con cobro y activación automáticos, y da herramientas de estudio (apuntes, repaso con FSRS, cuestionarios y clases en video). Reemplaza a studiare.mx desde el 11 de enero de 2027 (D-152). La parte del ENARM queda apagada con VITE_AUDIENCE y se retoma después para los mismos alumnos.
 El plan vigente es docs/PLAN_PREGRADO.md y manda sobre V5, V4 y V3 donde no coincidan.
+En todo lo que ve el alumno (menú, portada, catálogo, ficha de curso, clase, Inicio, blog, simuladores) manda docs/REPLANTEO_ESTRUCTURA.md, acordado con Ricardo el 10 de diciembre de 2026, sobre el plan de pregrado. Los planes de pago se llaman Pro, Max y Ultra (antes Plus, Premium y Pro).
 La especificación completa vive en docs/PROMPT_PROTOTIPO.md. El plan del cambio V3 vive en docs/PLAN_DEL_CAMBIO.md (D-119) y manda sobre PLAN.md y sobre la especificación donde no coincidan. El plan V4 (docs/PLAN_V4.md, D-140) continúa V3 y manda sobre él donde no coincidan. Su auditoría va una sola vez al final, en V4-B10. El plan V5 (docs/PLAN_V5.md, D-151) continúa V4 y manda sobre él donde no coincidan, salvo lo que el plan de pregrado reordena (sección 9.3). El avance está en PROGRESS.md y las decisiones en DECISIONES.md.
 La guía de Anki y la Fase C2 (organización, carga diaria, apuntes, importación) están en docs/ANALISIS_GUIA_ANKI.md.
 Si algo es ambiguo o contradice la especificación, pregunta a Ricardo antes de suponer.
@@ -42,7 +43,8 @@ En desarrollo, un servidor local pequeño en la carpeta server hace de proxy hac
 
 # Filosofía del producto (V2, D-080)
 - En pregrado el objetivo es entender y retener ciencias básicas para aprobar, con clases, cuestionarios, apuntes y repaso espaciado en un mismo lugar, y que la compra y el acceso funcionen solos
-- Los sesgos cognitivos se conservan para los simuladores de Premium. La IA propone la etiqueta y el instructor la corrige
+- Los sesgos cognitivos se conservan para los simuladores de Max (antes Premium). La IA propone la etiqueta y el instructor la corrige
+- En pregrado lo que genera la IA no pasa por la auditoría previa de dos médicos. Nace en borrador, con la cita que lo respalda y la etiqueta de generada por IA, y el alumno lo aprueba o lo corrige
 - La filosofía del ENARM (descarte, imperfección a propósito, muestreo por sesgos) queda en pausa con su parte del código.
 - La IA opera detrás de la base de datos sobre datos que el médico ya etiquetó, incluidos los sesgos. Nunca clasifica datos en bruto en tiempo real
 - El plan Gratis tiene límites estrictos al banco y se aplican también en el servidor. Los referidos viven en Party y dan un mes gratis automático desde el servidor
