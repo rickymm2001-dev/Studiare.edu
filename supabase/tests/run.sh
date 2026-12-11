@@ -113,6 +113,9 @@ psql_run -f "$here/person_log_test.sql"
 # Bitácora de los cambios de rol hechos directo en user_roles (origin direct) sin doble renglón con set_user_role. Usa usuarios
 # propios (prefijo e9) y se deshace entera
 psql_run -f "$here/role_audit_direct_test.sql"
+# Borrar mis datos con el registro anticipado (course_waitlist, por cuenta y por correo). Usa usuarios propios (prefijo ee) y se
+# deshace entera
+psql_run -f "$here/delete_my_data_waitlist_test.sql"
 # B3. La escalera de planes. Premium da herramientas e IA y ningún curso, Pro los cursos con asesorías, Plus solo herramientas, has_ai_access y
 # la forma del alcance ai. Usa usuarios y catálogo propios (prefijo b4) y se deshace entera
 psql_run -f "$here/plan_scopes_ladder_test.sql"

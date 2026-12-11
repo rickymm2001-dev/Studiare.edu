@@ -115,7 +115,8 @@ pg_migrate() {
     20261230000002_pro_ai \
     20261231000001_device_single_session \
     20270101000001_course_waitlist \
-    20270103000001_role_audit_direct; do
+    20270103000001_role_audit_direct \
+    20270103000002_delete_my_data_waitlist; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

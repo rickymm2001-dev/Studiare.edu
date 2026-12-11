@@ -43,6 +43,8 @@ declare
   v_snapshots bigint := 0;
   v_analytics bigint := 0;
   v_pending bigint := 0;
+  v_waitlist bigint := 0;
+  v_email text;
 begin
   if v_user is null then
     raise exception 'Hace falta iniciar sesión' using errcode = '28000';
@@ -119,6 +121,15 @@ begin
     get diagnostics v_analytics = row_count;
   end if;
 
+  -- El registro anticipado de los cursos próximos (20270101000001_course_waitlist.sql). Se quita el hecho con la
+  -- cuenta y también el que se hizo sin sesión con el correo de la cuenta, porque es el mismo dato de la misma
+  -- persona. Como lo de la IA, solo si la tabla existe
+  if to_regclass('public.course_waitlist') is not null then
+    select lower(btrim(u.email)) into v_email from auth.users u where u.id = v_user;
+    execute 'delete from public.course_waitlist where user_id = $1 or email_norm = $2' using v_user, v_email;
+    get diagnostics v_waitlist = row_count;
+  end if;
+
   perform set_config('app.erasing_user', '', true);
   return jsonb_build_object(
     'events', v_events,
@@ -135,7 +146,8 @@ begin
     'reminder_prefs', v_reminders,
     'due_snapshots', v_snapshots,
     'pending_reminders', v_pending,
-    'analytics_ids', v_analytics
+    'analytics_ids', v_analytics,
+    'waitlist', v_waitlist
   );
 end;
 $$;
