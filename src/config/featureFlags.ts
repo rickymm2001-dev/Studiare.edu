@@ -87,11 +87,22 @@ export const FEATURE_FLAGS = {
       'Aviso de modo prueba en la forma de pago, para usar una tarjeta de prueba de la pasarela (B10). Se apaga al pasar los pagos a modo real',
     defaults: { development: true, demo: true, production: true },
   },
-  // Botón Continuar con Google en la bienvenida (B9, respuesta 26). Apagado en todos lados hasta
-  // que el proveedor de Google esté configurado en Supabase, porque sin él el botón lleva a una
-  // página de error
+  // Botón Continuar con Google en la bienvenida del ENARM (B9, respuesta 26) y en Entrar y Crear cuenta
+  // de pregrado (/acceso/entrar y /acceso/registro). Apagado en todos lados hasta que el proveedor de
+  // Google esté configurado en Supabase, porque sin él el botón lleva a una página de error. Se prende
+  // desde platform_settings, clave feature_flags, con el SQL de docs/SUPABASE.md. Sirve a las dos audiencias
   googleSignIn: {
-    description: 'Botón Continuar con Google en la bienvenida (B9, respuesta 26)',
+    description:
+      'Botón Continuar con Google en la bienvenida del ENARM y en Entrar y Crear cuenta de pregrado (B9, respuesta 26)',
+    defaults: { development: false, demo: false, production: false },
+  },
+  // Botón Continuar con Apple en Entrar y Crear cuenta de pregrado. Apagado en los tres entornos hasta que el
+  // proveedor de Apple esté configurado en Supabase (Services ID, clave .p8 y su secreto, que caduca a los 6
+  // meses), porque sin él el botón lleva a una página de error. Se prende desde platform_settings, clave
+  // feature_flags, con el SQL de docs/SUPABASE.md. Es solo de cliente, el servidor no la consulta
+  appleSignIn: {
+    description:
+      'Botón Continuar con Apple en Entrar y Crear cuenta de pregrado. Se prende desde el servidor cuando Apple esté configurado en Supabase',
     defaults: { development: false, demo: false, production: false },
   },
   // Segundo factor obligatorio para médicos, admins y dueño (B9, respuesta 30). El servidor lee la

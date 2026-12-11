@@ -95,6 +95,18 @@ describe('banderas de lanzamiento', () => {
     ).toBe(false);
   });
 
+  it('Apple nace apagado en los tres entornos, sirve a las dos audiencias y lo prende el servidor', () => {
+    expect(FEATURE_FLAGS.appleSignIn).not.toHaveProperty('audience');
+    expect(FEATURE_FLAGS.googleSignIn).not.toHaveProperty('audience');
+    for (const appEnv of APP_ENVS) {
+      expect(isFeatureEnabled('appleSignIn', { appEnv, stored: null }), appEnv).toBe(false);
+      expect(isFeatureEnabled('appleSignIn', { appEnv, stored: { googleSignIn: true } })).toBe(
+        false,
+      );
+      expect(isFeatureEnabled('appleSignIn', { appEnv, stored: { appleSignIn: true } })).toBe(true);
+    }
+  });
+
   it('Google y el segundo factor nacen apagados en todos lados y los prende el servidor (B9)', () => {
     for (const appEnv of APP_ENVS) {
       // Sin la clave, el servidor tampoco pide segundo factor (staff_mfa_required), así que coinciden
