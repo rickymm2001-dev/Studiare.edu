@@ -47,13 +47,22 @@ test('estudiar un tema trae más tarjetas que las de hoy, no gasta el cupo del d
   await page.getByRole('button', { name: t.review.finish }).click();
   await expect(page.getByText(t.review.doneTitle)).toBeVisible();
 
-  const events = await readTable<{ type: string; payload: { extra?: boolean } }>(page, 'events');
+  const events = await readTable<{
+    type: string;
+    payload: { extra?: boolean; stateAfter?: { due: string } };
+  }>(page, 'events');
   const reviews = events.filter((event) => event.type === 'card_reviewed');
   expect(reviews).toHaveLength(1);
   expect(reviews[0]?.payload.extra).toBe(true);
+  const due = reviews[0]?.payload.stateAfter?.due;
+  if (!due) throw new Error('El repaso no trae el vencimiento de la tarjeta');
 
   // El cupo de nuevas de hoy no bajó, porque el repaso extra no lo gastó. La tarjeta que se calificó
-  // quedó en aprendizaje y toca otra vez hoy, así que el total sube en una y las nuevas no cambian
+  // quedó en aprendizaje y toca otra vez en 10 minutos, así que el total sube en una y las nuevas no
+  // cambian. Se mira la cola en el momento de su vencimiento. Calificada entre las 3:50 y las 4 de la
+  // mañana vence pasado el corte del día de estudio (4 a. m. locales) y vista antes del corte ya
+  // toca mañana, no hoy. Con el reloj en su vencimiento cae en el mismo día de estudio a cualquier hora
+  await page.clock.setFixedTime(new Date(due));
   await page.goto(SCREENS.review.path);
   await page.getByRole('button', { name: t.reviewSetup.modes.today }).click();
   expect(await newCounter(page)).toBe(newBefore);
