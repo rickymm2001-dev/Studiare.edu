@@ -28,6 +28,7 @@ describe('catálogo de cursos', () => {
     expect(PUBLIC_LANE_PATHS).toContain('/cursos');
     expect(isPublicScreenPath('/cursos')).toBe(true);
     expect(isPublicScreenPath('/cursos/anatomia/bloque-1')).toBe(true);
+    expect(isPublicScreenPath('/instructores/ana-perez')).toBe(true);
     expect(isPublicScreenPath('/cursosx')).toBe(false);
     expect(isPublicScreenPath('/mis-cursos')).toBe(false);
   });

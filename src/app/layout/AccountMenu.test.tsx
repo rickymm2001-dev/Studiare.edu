@@ -80,6 +80,7 @@ describe('menú de Cuenta en computadora', () => {
     expect(items).toEqual([
       t.navItems.progress,
       t.navItems.calendar,
+      shellNavText.nav.purchases,
       referralsLaneText.nav.invite,
       t.navItems.settings,
     ]);

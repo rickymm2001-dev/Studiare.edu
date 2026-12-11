@@ -632,6 +632,210 @@ export async function installCourseServer(
     };
   };
 
+  // -- Simulador de parcial (20270104000001_partial_exam.sql), en pequeño. Todas las preguntas publicadas de las clases
+  // del bloque, 75 segundos por pregunta, sin la correcta antes de entregar y una sola entrega por intento
+  interface PartialExam {
+    id: string;
+    userId: string;
+    blockId: string;
+    questionIds: string[];
+    startedAt: string;
+    deadline: number;
+    result: Record<string, unknown> | null;
+  }
+  const partialExams: PartialExam[] = [];
+  const examBlockLessons = (blockId: string) =>
+    world.lessons
+      .filter((lesson) => lesson.blockId === blockId && lesson.status !== 'draft')
+      .sort((a, b) => a.position - b.position);
+  const examPool = (blockId: string) =>
+    examBlockLessons(blockId).flatMap((lesson) =>
+      world.quizzes
+        .filter((quiz) => quiz.lessonId === lesson.id && quiz.status === 'published')
+        .flatMap((quiz) => quiz.questions.map((question) => ({ question, lesson }))),
+    );
+  const canTakeExam = (caller: Caller, blockId: string): boolean => {
+    const block = blockOf(blockId);
+    const lessons = examBlockLessons(blockId);
+    return (
+      block !== undefined &&
+      block.status !== 'draft' &&
+      lessons.length > 0 &&
+      lessons.every((lesson) => hasAccess(caller.userId, lesson))
+    );
+  };
+  const examBlockJson = (blockId: string) => {
+    const block = blockOf(blockId);
+    return {
+      id: blockId,
+      title: block?.title ?? '',
+      subject_title: subjectOf(block?.subjectId ?? '')?.title ?? '',
+    };
+  };
+  const partialExamBlocks = (caller: Caller) => ({
+    ok: true,
+    items: world.blocks
+      .filter((block) => canTakeExam(caller, block.id))
+      .map((block) => ({
+        block_id: block.id,
+        title: block.title,
+        subject_title: subjectOf(block.subjectId)?.title ?? '',
+        available: examPool(block.id).length,
+      })),
+  });
+  const openExamOf = (caller: Caller, blockId: string) =>
+    partialExams.find(
+      (exam) =>
+        exam.userId === caller.userId &&
+        exam.blockId === blockId &&
+        exam.result === null &&
+        exam.deadline > now(),
+    );
+  const myPartialExams = (caller: Caller, args: Record<string, unknown>) => {
+    const blockId = String(args.p_block);
+    if (!canTakeExam(caller, blockId)) return { ok: false, reason: 'no_access' };
+    const open = openExamOf(caller, blockId);
+    return {
+      ok: true,
+      block: examBlockJson(blockId),
+      seconds_per_question: 75,
+      max_questions: 60,
+      available: examPool(blockId).length,
+      open: open
+        ? {
+            attempt_id: open.id,
+            question_count: open.questionIds.length,
+            seconds_left: Math.max(0, Math.ceil((open.deadline - now()) / 1000)),
+          }
+        : null,
+      history: partialExams
+        .filter(
+          (exam) =>
+            exam.userId === caller.userId && exam.blockId === blockId && exam.result !== null,
+        )
+        .reverse()
+        .slice(0, 10)
+        .map((exam) => ({
+          attempt_id: exam.id,
+          status: exam.result?.status,
+          started_at: exam.startedAt,
+          submitted_at: exam.result?.submitted_at,
+          question_count: exam.questionIds.length,
+          correct_count: exam.result?.correct_count,
+          graded_count: exam.result?.graded_count,
+        })),
+    };
+  };
+  const startPartialExam = (caller: Caller, args: Record<string, unknown>) => {
+    const blockId = String(args.p_block);
+    if (!canTakeExam(caller, blockId)) return { ok: false, reason: 'no_access' };
+    const pool = examPool(blockId);
+    if (pool.length === 0) return { ok: false, reason: 'no_questions' };
+    let exam = openExamOf(caller, blockId);
+    const resumed = exam !== undefined;
+    if (!exam) {
+      const wanted = typeof args.p_count === 'number' ? args.p_count : pool.length;
+      const count = Math.min(Math.max(1, wanted), 60, pool.length);
+      exam = {
+        id: randomUUID(),
+        userId: caller.userId,
+        blockId,
+        questionIds: pool.slice(0, count).map((entry) => entry.question.id),
+        startedAt: iso(now()),
+        deadline: now() + count * 75 * 1000,
+        result: null,
+      };
+      partialExams.push(exam);
+    }
+    const chosen = exam.questionIds
+      .map((id) => pool.find((entry) => entry.question.id === id))
+      .filter((entry) => entry !== undefined);
+    return {
+      ok: true,
+      resumed,
+      attempt: {
+        id: exam.id,
+        question_count: chosen.length,
+        seconds_per_question: 75,
+        time_limit_seconds: chosen.length * 75,
+        seconds_left: Math.max(0, Math.ceil((exam.deadline - now()) / 1000)),
+      },
+      block: examBlockJson(blockId),
+      lessons: examBlockLessons(blockId)
+        .filter((lesson) => chosen.some((entry) => entry.lesson.id === lesson.id))
+        .map((lesson) => ({ id: lesson.id, title: lesson.title, position: lesson.position })),
+      questions: chosen.map(({ question, lesson }) => ({
+        id: question.id,
+        lesson_id: lesson.id,
+        kind: question.kind,
+        prompt: question.prompt,
+        options: question.options,
+      })),
+    };
+  };
+  const submitPartialExam = (caller: Caller, args: Record<string, unknown>) => {
+    const exam = partialExams.find(
+      (row) => row.id === args.p_attempt && row.userId === caller.userId,
+    );
+    if (!exam || !canTakeExam(caller, exam.blockId)) return { ok: false, reason: 'no_access' };
+    if (exam.result) return { ...exam.result, repeated: true };
+    const answers = (args.p_answers ?? {}) as Record<string, string | string[]>;
+    const pool = examPool(exam.blockId);
+    const review = exam.questionIds.flatMap((id) => {
+      const entry = pool.find((row) => row.question.id === id);
+      if (!entry) return [];
+      const { question, lesson } = entry;
+      const given = answers[id];
+      const list = given === undefined ? [] : Array.isArray(given) ? given : [given];
+      let status: 'correct' | 'incorrect' | 'unanswered' = 'unanswered';
+      if (list.length > 0) {
+        const right =
+          question.kind === 'fill_blank'
+            ? question.correct.includes((list[0] ?? '').trim().toLowerCase())
+            : sameSet(list, question.correct);
+        status = right ? 'correct' : 'incorrect';
+      }
+      return [
+        {
+          question_id: id,
+          lesson_id: lesson.id,
+          kind: question.kind,
+          prompt: question.prompt,
+          options: question.options,
+          status,
+          answer: given ?? null,
+          correct: question.correct,
+          explanation: question.explanation,
+        },
+      ];
+    });
+    const correct = review.filter((item) => item.status === 'correct').length;
+    exam.result = {
+      ok: true,
+      attempt_id: exam.id,
+      status: 'submitted',
+      submitted_at: iso(now()),
+      question_count: review.length,
+      correct_count: correct,
+      graded_count: review.length,
+      open_count: 0,
+      by_lesson: examBlockLessons(exam.blockId)
+        .filter((lesson) => review.some((item) => item.lesson_id === lesson.id))
+        .map((lesson) => {
+          const mine = review.filter((item) => item.lesson_id === lesson.id);
+          return {
+            lesson_id: lesson.id,
+            title: lesson.title,
+            position: lesson.position,
+            correct: mine.filter((item) => item.status === 'correct').length,
+            graded: mine.length,
+          };
+        }),
+      review,
+    };
+    return { ...exam.result, repeated: false };
+  };
+
   const myReferralLink = (caller: Caller) => ({
     token: Buffer.from(caller.userId.replaceAll('-', ''), 'hex').toString('hex').slice(0, 32),
     registered: 3,
@@ -1036,7 +1240,10 @@ export async function installCourseServer(
     AGOTADO: { reason: 'exhausted' },
     VENCIDO: { reason: 'expired' },
   };
-  const ownsProduct = (userId: string, product: { kind: string; targetId: string | null }): boolean =>
+  const ownsProduct = (
+    userId: string,
+    product: { kind: string; targetId: string | null },
+  ): boolean =>
     grants.some(
       (grant) =>
         grant.userId === userId &&
@@ -1046,12 +1253,18 @@ export async function installCourseServer(
     );
   const cartQuote = (userId: string, ids: string[], code: string | null) => {
     const oxxo = cartOxxoMaxMxn;
-    const reject = (extra: Record<string, unknown>) => ({ ok: false, oxxo_max_mxn: oxxo, ...extra });
+    const reject = (extra: Record<string, unknown>) => ({
+      ok: false,
+      oxxo_max_mxn: oxxo,
+      ...extra,
+    });
     if (ids.length === 0 || new Set(ids).size !== ids.length) return reject({ reason: 'invalid' });
-    if (ids.length > CART_MAX_ITEMS) return reject({ reason: 'too_many_items', max_items: CART_MAX_ITEMS });
+    if (ids.length > CART_MAX_ITEMS)
+      return reject({ reason: 'too_many_items', max_items: CART_MAX_ITEMS });
     for (const id of ids) {
       const product = productOf(id);
-      if (!product?.visible || product.kind === 'plan') return reject({ reason: 'unavailable', product_id: id });
+      if (!product?.visible || product.kind === 'plan')
+        return reject({ reason: 'unavailable', product_id: id });
       if (!currentPrice(id)) return reject({ reason: 'no_price', product_id: id });
       if (ownsProduct(userId, product)) return reject({ reason: 'already_owned', product_id: id });
     }
@@ -1060,7 +1273,8 @@ export async function installCourseServer(
     if (clean !== '') {
       const found = CART_COUPONS[clean];
       if (!found) return reject({ reason: 'coupon_invalid', coupon_reason: 'not_found' });
-      if ('reason' in found) return reject({ reason: 'coupon_invalid', coupon_reason: found.reason });
+      if ('reason' in found)
+        return reject({ reason: 'coupon_invalid', coupon_reason: found.reason });
       coupon = found;
     }
     const lines = ids.map((id) => {
@@ -1107,7 +1321,9 @@ export async function installCourseServer(
     return 'pending';
   };
   const myCheckoutStatus = (caller: Caller, args: Record<string, unknown>) => {
-    const checkout = checkouts.find((row) => row.id === args.p_checkout && row.userId === caller.userId);
+    const checkout = checkouts.find(
+      (row) => row.id === args.p_checkout && row.userId === caller.userId,
+    );
     if (!checkout) return [];
     const mine = orders.filter((order) => checkout.orderIds.includes(order.id));
     return [
@@ -1116,7 +1332,10 @@ export async function installCourseServer(
         status: checkoutStatusOf(checkout),
         method: checkout.method,
         list_total_mxn: mine.reduce((total, order) => total + order.listPriceMxn, 0),
-        discount_total_mxn: mine.reduce((total, order) => total + order.listPriceMxn - order.chargedMxn, 0),
+        discount_total_mxn: mine.reduce(
+          (total, order) => total + order.listPriceMxn - order.chargedMxn,
+          0,
+        ),
         charged_total_mxn: mine.reduce((total, order) => total + order.chargedMxn, 0),
         coupon_code: checkout.couponCode,
         paid_at: mine.every((order) => order.paidAt) ? (mine[0]?.paidAt ?? null) : null,
@@ -1153,6 +1372,10 @@ export async function installCourseServer(
     lesson_quizzes: student(lessonQuizzes),
     quiz_for_attempt: student(quizForAttempt),
     submit_quiz_attempt: student(submitQuizAttempt),
+    partial_exam_blocks: student(partialExamBlocks),
+    my_partial_exams: student(myPartialExams),
+    start_partial_exam: student(startPartialExam),
+    submit_partial_exam: student(submitPartialExam),
     my_referral_link: student((caller) => myReferralLink(caller)),
     claim_attribution: student(() => 'alone'),
     admin_find_student: findStudent,
@@ -1241,7 +1464,14 @@ export async function installCourseServer(
     ) as Record<string, unknown> & { ok: boolean };
     if (!quote.ok) {
       const reason = String(quote.reason);
-      const status = reason === 'coupon_invalid' ? 422 : reason === 'invalid' || reason === 'too_many_items' ? 400 : reason === 'unavailable' ? 404 : 409;
+      const status =
+        reason === 'coupon_invalid'
+          ? 422
+          : reason === 'invalid' || reason === 'too_many_items'
+            ? 400
+            : reason === 'unavailable'
+              ? 404
+              : 409;
       throw new RpcFailure(status, {
         error: reason,
         ...(quote.product_id ? { productId: quote.product_id } : {}),
@@ -1251,12 +1481,20 @@ export async function installCourseServer(
     if (body.expectedTotalCents !== quote.amount_cents) {
       throw new RpcFailure(409, { error: 'price_changed', amountCents: quote.amount_cents });
     }
-    if (method === 'oxxo' && cartOxxoMaxMxn !== null && Number(quote.charged_total_mxn) > cartOxxoMaxMxn) {
+    if (
+      method === 'oxxo' &&
+      cartOxxoMaxMxn !== null &&
+      Number(quote.charged_total_mxn) > cartOxxoMaxMxn
+    ) {
       throw new RpcFailure(409, { error: 'method_limit' });
     }
     const checkoutId = randomUUID();
     const orderIds = (quote.lines as { product_id: string; charged_mxn: number }[]).map((line) => {
-      const order = addOrder(user.userId, { productId: line.product_id, status: 'pending', method });
+      const order = addOrder(user.userId, {
+        productId: line.product_id,
+        status: 'pending',
+        method,
+      });
       order.chargedMxn = line.charged_mxn;
       order.createdAt = iso(now());
       return order.id;

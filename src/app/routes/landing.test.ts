@@ -10,6 +10,7 @@ describe('rutas del catálogo de cursos', () => {
       '/cursos',
       '/cursos/:subjectSlug',
       '/cursos/:subjectSlug/:blockSlug',
+      '/instructores/:slug',
     ]);
     expect(typeof catalogRoutes[0]?.lazy).toBe('function');
     expect(typeof catalogRoutes[2]?.lazy).toBe('function');

@@ -35,6 +35,9 @@ import { homeStudentLaneText } from './lanes/homeStudent';
 import { legalLaneText } from './lanes/legal';
 import { lessonStudyLaneText } from './lanes/lessonStudy';
 import { lessonLaneText } from './lanes/lesson';
+import { instructorsLaneText } from './lanes/instructors';
+import { examLaneText } from './lanes/exam';
+import { blogLaneText } from './lanes/blog';
 
 // cloud, accounts, headerStats y levelLadder de core son partes de los bloques completos, que ya traen esas
 // mismas piezas desde shell.ts, así que aquí no se mezclan
@@ -84,5 +87,8 @@ export const t = {
     legal: legalLaneText,
     lessonStudy: lessonStudyLaneText,
     lesson: lessonLaneText,
+    instructors: instructorsLaneText,
+    exam: examLaneText,
+    blog: blogLaneText,
   },
 } as const;

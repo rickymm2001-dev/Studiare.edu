@@ -4,6 +4,7 @@
 import { redirect, type RouteObject } from 'react-router';
 import { isPregradoBuild } from '@/config/audience';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { examPaths } from '@/i18n/lanes/examPaths';
 
 const { paths } = contentLaneText;
 
@@ -51,8 +52,25 @@ export const storeRoutes: RouteObject[] = [
   },
 ];
 
+// Simulador de parcial (docs/SIMULADOR_DE_PARCIAL.md). Cada pantalla revisa la bandera partialExam y sin ella lleva a
+// Estudio
+export const examRoutes: RouteObject[] = [
+  {
+    path: examPaths.index,
+    lazy: async () => ({
+      Component: (await import('@/features/exam/ExamIndexScreen')).ExamIndexScreen,
+    }),
+  },
+  {
+    path: examPaths.block,
+    lazy: async () => ({
+      Component: (await import('@/features/exam/ExamScreen')).ExamScreen,
+    }),
+  },
+];
+
 export const contentRoutes: RouteObject[] = [
-  ...(isPregradoBuild() ? [...legacyStoreRoutes, ...storeRoutes] : []),
+  ...(isPregradoBuild() ? [...legacyStoreRoutes, ...storeRoutes, ...examRoutes] : []),
   // C1. El reproductor con datos de demostración, para verlo en pantalla. No se publica en producción. La página de
   // clase de verdad es de C2
   ...(import.meta.env.PROD

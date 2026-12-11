@@ -1,5 +1,5 @@
 // Ficha de curso (/cursos/:materia/:bloque). Un bloque se presenta como curso. Migas, cabecera con sus datos,
-// pestañas (Contenido, Temario y Reseñas con su bandera; Instructor se agrega al arreglo cuando haya lectura pública),
+// pestañas (Contenido y Temario, y con su bandera Instructor, instructorProfiles, y Reseñas, courseReviews),
 // barra lateral fija con la compra en computadora y barra inferior con precio y botón en teléfono. La pestaña activa
 // va en ?tab=. La compra es PurchasePanel sin cambios, y sin sesión lleva a crear la cuenta y regresa aquí
 import { Check } from 'lucide-react';
@@ -18,12 +18,15 @@ import {
   type LoadCatalog,
   type LoadPublicReviews,
 } from '@/features/store/loaders';
+import { InstructorTab } from '@/features/instructors/InstructorTab';
+import type { LoadSubjectInstructorView } from '@/features/instructors/loaders';
 import { LoadFailed, OwnedBadge, PurchaseIncludes } from '@/features/store/parts';
 import { blockPath, catalogPath, lessonPath, subjectPath } from '@/features/store/paths';
 import { SubjectReviews, type SubjectReviewsProps } from '@/features/store/SubjectReviews';
 import { useLoaded } from '@/features/store/useLoaded';
 import { useStoreData } from '@/features/store/useStoreData';
 import { t } from '@/i18n/es-MX';
+import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -50,6 +53,9 @@ export interface CourseDetailScreenProps {
   /** Las reseñas son de G3. Por omisión las manda la bandera courseReviews, apagada no se pide nada */
   reviewsEnabled?: boolean;
   reviewLoaders?: Omit<SubjectReviewsProps, 'subjectId'>;
+  /** La pestaña Instructor. Por omisión la manda la bandera instructorProfiles, apagada no se pide nada */
+  instructorEnabled?: boolean;
+  loadInstructor?: LoadSubjectInstructorView;
   purchase?: PurchaseOverrides;
 }
 
@@ -82,6 +88,8 @@ export function CourseDetailScreen({
   blockSlug,
   reviewsEnabled = isFeatureEnabled('courseReviews'),
   reviewLoaders,
+  instructorEnabled = isFeatureEnabled('instructorProfiles'),
+  loadInstructor,
   purchase,
 }: CourseDetailScreenProps) {
   const params = useParams();
@@ -152,9 +160,12 @@ export function CourseDetailScreen({
   const hasSample = block.lessons.some((lesson) => lesson.isFreeSample);
   const loadReviews = reviewLoaders?.loadReviews ?? defaultLoadPublicReviews;
 
-  const available: CourseTab[] = reviewsEnabled
-    ? ['content', 'syllabus', 'reviews']
-    : ['content', 'syllabus'];
+  const available: CourseTab[] = [
+    'content',
+    'syllabus',
+    ...(instructorEnabled ? (['instructor'] as const) : []),
+    ...(reviewsEnabled ? (['reviews'] as const) : []),
+  ];
   const active = parseTab(searchParams.get('tab'), available);
 
   const tabs: TabItem<CourseTab>[] = [
@@ -197,7 +208,20 @@ export function CourseDetailScreen({
         </section>
       ),
     },
-    // La pestaña Instructor se agrega aquí cuando haya lectura pública de instructores
+    ...(instructorEnabled
+      ? [
+          {
+            id: 'instructor' as const,
+            label: instructorsLaneText.tab.label,
+            panel: (
+              <InstructorTab
+                subjectId={subject.id}
+                {...(loadInstructor ? { load: loadInstructor } : {})}
+              />
+            ),
+          },
+        ]
+      : []),
     ...(reviewsEnabled
       ? [
           {
@@ -206,7 +230,7 @@ export function CourseDetailScreen({
             panel: (
               <>
                 <p className="m-0 text-sm text-fg-muted">{text.reviewsNote(subject.title)}</p>
-                <SubjectReviews subjectId={subject.id} {...reviewLoaders} />
+                <SubjectReviews subjectId={subject.id} showEmpty {...reviewLoaders} />
               </>
             ),
           },

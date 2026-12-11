@@ -7,10 +7,18 @@ export const shellNavText = {
     catalog: '/cursos',
     /** La pantalla del carrito. La registra el carril Dinero (commerce.ts) */
     cart: '/carrito',
+    /** El perfil público de un instructor cuelga de aquí (/instructores/:slug). Lo registra el carril de instructores */
+    instructors: '/instructores',
+    /** El historial de compras del alumno, en el menú de cuenta. Lo registra el carril Dinero (commerce.ts) */
+    purchases: '/cuenta/compras',
+    /** El blog público y sus entradas (/blog/:slug). Lo registra el carril del blog, solo con la bandera blog */
+    blog: '/blog',
   },
   nav: {
     catalog: 'Cursos',
     study: 'Estudio',
+    purchases: 'Mis compras',
+    blog: 'Blog',
   },
   account: {
     /** Nombre del botón y título del menú de cuenta */

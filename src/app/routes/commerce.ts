@@ -5,6 +5,7 @@ import { redirect, type RouteObject } from 'react-router';
 import { cartLaneText } from '@/i18n/lanes/cart';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 
 const { paths } = commerceLaneText;
 
@@ -21,6 +22,13 @@ export const commerceRoutes: RouteObject[] = [
     path: cartLaneText.paths.cart,
     lazy: async () => ({
       Component: (await import('@/features/cart/CartScreen')).CartScreen,
+    }),
+  },
+  // Mis compras (/cuenta/compras). Cuelga del menú de la cuenta, con sesión
+  {
+    path: shellNavText.paths.purchases,
+    lazy: async () => ({
+      Component: (await import('@/features/store/MyPurchasesScreen')).MyPurchasesScreen,
     }),
   },
   // B1. A donde regresa Stripe después de pagar. Pregunta la orden hasta que se cierra

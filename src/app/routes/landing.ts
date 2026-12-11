@@ -3,7 +3,9 @@
 // Cada ruta nueva lleva su prueba
 import { redirect, type RouteObject } from 'react-router';
 import { isPregradoBuild } from '@/config/audience';
+import { blogLaneText } from '@/i18n/lanes/blog';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { instructorsLaneText } from '@/i18n/lanes/instructors';
 
 const { paths } = contentLaneText;
 
@@ -28,6 +30,34 @@ export const catalogRoutes: RouteObject[] = [
       Component: (await import('@/features/catalog/CourseDetailScreen')).CourseDetailScreen,
     }),
   },
+  // Perfil público del instructor. Se lee sin sesión y solo existe con la bandera instructorProfiles (la pantalla
+  // misma lo revisa)
+  {
+    path: instructorsLaneText.paths.profile,
+    lazy: async () => ({
+      Component: (await import('@/features/instructors/InstructorProfileScreen'))
+        .InstructorProfileScreen,
+    }),
+  },
 ];
 
-export const landingRoutes: RouteObject[] = isPregradoBuild() ? catalogRoutes : [];
+// Blog público (docs/BLOG.md). La lista y cada entrada se leen sin sesión y solo existen con la bandera blog (cada pantalla
+// la revisa y, apagada, lleva a la portada)
+export const blogRoutes: RouteObject[] = [
+  {
+    path: blogLaneText.paths.index,
+    lazy: async () => ({
+      Component: (await import('@/features/blog/BlogListScreen')).BlogListScreen,
+    }),
+  },
+  {
+    path: blogLaneText.paths.post,
+    lazy: async () => ({
+      Component: (await import('@/features/blog/BlogPostScreen')).BlogPostScreen,
+    }),
+  },
+];
+
+export const landingRoutes: RouteObject[] = isPregradoBuild()
+  ? [...catalogRoutes, ...blogRoutes]
+  : [];

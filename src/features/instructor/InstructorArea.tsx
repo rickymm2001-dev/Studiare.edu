@@ -4,24 +4,33 @@
 import { NavLink, Navigate, Outlet } from 'react-router';
 import { RoleGuard } from '@/app/layout/RoleGuard';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
+import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { cn } from '@/ui/cn';
 
 const { paths, instructor: copy } = panelsLaneText;
 
-const TABS = [
+const TABS: readonly { to: string; label: string; flag?: FeatureFlag }[] = [
   { to: paths.instructorSubjects, label: copy.tabs.subjects },
   { to: paths.instructorStudents, label: copy.tabs.students },
   { to: paths.instructorSales, label: copy.tabs.sales },
   { to: paths.instructorBooking, label: copy.tabs.booking },
-] as const;
+  // El perfil público depende de la migración de instructores. Sin la bandera la pestaña no sale
+  {
+    to: paths.instructorProfile,
+    label: instructorsLaneText.panel.tab,
+    flag: 'instructorProfiles',
+  },
+];
 
 export function InstructorArea() {
+  const tabs = TABS.filter((tab) => tab.flag === undefined || isFeatureEnabled(tab.flag));
   return (
     <RoleGuard allow={['instructor', 'admin', 'owner']} area="admin">
       <ScreenHeader title={copy.title} description={copy.description} />
       <nav aria-label={copy.tabsLabel} className="mb-4 flex flex-wrap gap-2">
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <NavLink
             key={tab.to}
             to={tab.to}

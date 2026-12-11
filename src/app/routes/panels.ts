@@ -19,6 +19,8 @@ export const COURSE_ADMIN_CHILDREN = [
   'avisos',
   'resenas',
   'cupones',
+  'perfiles',
+  'blog',
 ] as const;
 
 // D2. El panel de cursos del administrador. Solo existe en la construcción de pregrado. Cada pantalla se baja
@@ -108,6 +110,21 @@ const courseAdminRoutes: RouteObject[] = [
           Component: (await import('@/features/admin/CouponsAdminScreen')).CouponsAdminScreen,
         }),
       },
+      // Perfiles públicos de instructores. Solo con la bandera instructorProfiles prendida (la pantalla misma lo revisa)
+      {
+        path: 'perfiles',
+        lazy: async () => ({
+          Component: (await import('@/features/admin/InstructorProfilesAdminScreen'))
+            .InstructorProfilesAdminScreen,
+        }),
+      },
+      // Blog. Solo con la bandera blog prendida, la pestaña no sale sin ella
+      {
+        path: 'blog',
+        lazy: async () => ({
+          Component: (await import('@/features/blog/BlogAdminScreen')).BlogAdminScreen,
+        }),
+      },
     ],
   },
 ];
@@ -161,6 +178,14 @@ const instructorRoutes: RouteObject[] = [
         path: 'citas',
         ...lazyScreen(() => import('@/features/instructor/BookingScreen'), 'BookingScreen'),
       },
+      // Perfil público del instructor. Solo con la bandera instructorProfiles prendida (la pantalla misma lo revisa)
+      {
+        path: 'perfil',
+        ...lazyScreen(
+          () => import('@/features/instructor/ProfileScreen'),
+          'InstructorProfileScreen',
+        ),
+      },
     ],
   },
 ];
@@ -172,6 +197,7 @@ export const INSTRUCTOR_CHILDREN = [
   'alumnos',
   'ventas',
   'citas',
+  'perfil',
 ] as const;
 
 export const panelsRoutes: RouteObject[] = isPregradoBuild()

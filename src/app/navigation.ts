@@ -18,6 +18,7 @@ import {
   GraduationCap,
   House,
   LibraryBig,
+  Newspaper,
   NotebookPen,
   PartyPopper,
   Receipt,
@@ -106,6 +107,13 @@ const accountItems: readonly NavItem[] = [
     icon: CalendarDays,
     flag: 'courseArea',
   },
+  // Historial de compras. Solo en pregrado, donde hay compras de cursos
+  {
+    path: shellNavText.paths.purchases,
+    label: shellNavText.nav.purchases,
+    icon: Receipt,
+    flag: 'courseArea',
+  },
   {
     path: referralsLaneText.paths.invite,
     label: referralsLaneText.nav.invite,
@@ -129,7 +137,12 @@ export function isCatalogPath(pathname: string): boolean {
     pathname === catalogPath ||
     pathname.startsWith(`${catalogPath}/`) ||
     // El carrito, visto sin sesión, lleva la misma barra que el catálogo
-    pathname === shellNavText.paths.cart
+    pathname === shellNavText.paths.cart ||
+    // El perfil público de un instructor lleva la misma barra
+    pathname.startsWith(`${shellNavText.paths.instructors}/`) ||
+    // El blog público, la lista y cada entrada, también
+    pathname === shellNavText.paths.blog ||
+    pathname.startsWith(`${shellNavText.paths.blog}/`)
   );
 }
 
@@ -168,6 +181,14 @@ const studentMain: readonly MainNavItem[] = [
     bar: true,
     alsoActive: [screenPath('decks'), screenPath('explore'), screenPath('outlines')],
     flag: 'courseArea',
+  },
+  // Blog, la lista y sus entradas. Solo con la bandera blog (el acuerdo del replanteo, Inicio, Cursos, Mis cursos, Estudio y Blog)
+  {
+    path: shellNavText.paths.blog,
+    label: shellNavText.nav.blog,
+    icon: Newspaper,
+    // En el teléfono va dentro de Cuenta. La barra de abajo se queda en cinco lugares
+    flag: 'blog',
   },
   {
     path: screenPath('outlines'),

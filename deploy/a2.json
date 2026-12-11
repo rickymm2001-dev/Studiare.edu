@@ -129,6 +129,18 @@
     {
       "file": "supabase/migrations/20270102000002_course_cart.sql",
       "note": "Carrito con una sola orden de pago. course_checkouts agrupa órdenes hijas, columnas nuevas en orders, el reparto del cupón, el pago, la reversa y las lecturas del alumno. Redefine orders_guard, open_course_order, course_order_of_intent, admin_begin_course_refund y access_grant_purchase_email. Va antes de publicar create-cart-checkout y el webhook nuevo"
+    },
+    {
+      "file": "supabase/migrations/20270103000001_instructor_profiles.sql",
+      "note": "Perfil público del instructor. Tabla instructor_profiles sin permisos para la API, lectura pública solo por public_instructors, public_instructor y public_subject_instructor (sin correo ni id), edición propia por save_my_instructor_profile y la foto en dos pasos, publicación solo del admin con bitácora, y el bucket público instructor-photos con políticas por carpeta al azar. No redefine funciones anteriores. La bandera instructorProfiles sigue apagada"
+    },
+    {
+      "file": "supabase/migrations/20270104000001_partial_exam.sql",
+      "note": "Simulador de parcial cronometrado, sin IA. Ajuste partial_exam en platform_settings (75 segundos por pregunta, tope 60, 30 de tolerancia), tablas partial_exam_attempts y partial_exam_results que solo se agregan, y start_partial_exam, submit_partial_exam, my_partial_exams y partial_exam_blocks con has_access por bloque y sin la correcta antes de entregar. No redefine funciones anteriores. La bandera partialExam sigue apagada"
+    },
+    {
+      "file": "supabase/migrations/20270105000001_blog.sql",
+      "note": "Blog público con editor en el panel del admin. Tabla blog_posts sin permisos para la API, lectura pública solo por public_blog_posts y public_blog_post (solo publicadas, sin id ni correo), edición solo del admin o dueño con admin_save_blog_post, admin_set_blog_post_status y admin_list_blog_posts, y bitácora en admin_course_actions. No redefine funciones anteriores. La bandera blog sigue apagada"
     }
   ],
   "functions": [

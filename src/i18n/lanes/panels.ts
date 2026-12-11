@@ -14,12 +14,15 @@ export const panelsLaneText = {
     courseAdminAlerts: '/admin/cursos/avisos',
     courseAdminReviews: '/admin/cursos/resenas',
     courseAdminCoupons: '/admin/cursos/cupones',
+    courseAdminProfiles: '/admin/cursos/perfiles',
+    courseAdminBlog: '/admin/cursos/blog',
     // D1. Panel de instructor. Solo en la construcción de pregrado
     instructor: '/instructor',
     instructorSubjects: '/instructor/materias',
     instructorStudents: '/instructor/alumnos',
     instructorSales: '/instructor/ventas',
     instructorBooking: '/instructor/citas',
+    instructorProfile: '/instructor/perfil',
   },
   courseAdmin: {
     nav: 'Cursos',

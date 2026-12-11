@@ -23,9 +23,17 @@ const OUTLINES_TAB = {
   label: t.navItems.outlines,
 } as const;
 
+// El simulador de parcial, solo con la bandera partialExam (docs/SIMULADOR_DE_PARCIAL.md)
+const EXAM_TAB = {
+  key: 'exam',
+  path: t.lanes.exam.paths.index,
+  label: t.lanes.exam.tab,
+} as const;
+
 export function StudyTabs() {
   const { pathname } = useLocation();
-  const tabs = isFeatureEnabled('courseArea') ? [...TABS, OUTLINES_TAB] : TABS;
+  const base = isFeatureEnabled('courseArea') ? [...TABS, OUTLINES_TAB] : TABS;
+  const tabs = isFeatureEnabled('partialExam') ? [...base, EXAM_TAB] : base;
   return (
     <nav aria-label={t.studyTabs.label} className={cn(segmentedList, 'w-fit')}>
       {tabs.map((tab) => {

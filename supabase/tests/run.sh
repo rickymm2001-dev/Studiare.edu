@@ -119,6 +119,16 @@ psql_run -f "$here/coupons_test.sql"
 # Carrito con una sola orden de pago (20270102000002_course_cart.sql). Hijas, pago, devolución de una hija, contracargo de
 # todo, comisión por hija, un solo correo y que la orden suelta no cambie. Usa usuarios y catálogo propios (prefijo d5)
 psql_run -f "$here/course_cart_test.sql"
+# Perfil público del instructor (20270103000001_instructor_profiles.sql). La tabla no se lee directo, la lectura pública sin correo ni id,
+# el guardado con sus validaciones, la revisión al cambiar algo, la foto en dos pasos y la publicación del admin con bitácora.
+# Usa usuarios y catálogo propios (prefijo f4) y se deshace entera
+psql_run -f "$here/instructor_profiles_test.sql"
+# Simulador de parcial (20270104000001_partial_exam.sql). Sin la correcta antes de entregar, acceso por bloque, reparto entre
+# clases, entregar una sola vez, tolerancia y vencidos, solo se agrega y el tope por día. Usa usuarios y catálogo propios (prefijo px)
+psql_run -f "$here/partial_exam_test.sql"
+# Blog (20270105000001_blog.sql). La tabla no se lee directo, la lectura pública solo de entradas publicadas y sin id ni correo, las
+# validaciones, el orden y las páginas, publicar y despublicar con bitácora. Usa usuarios propios (prefijo b5) y se deshace entera
+psql_run -f "$here/blog_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

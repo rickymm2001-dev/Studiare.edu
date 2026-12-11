@@ -295,7 +295,13 @@ describe('menú de pregrado, replanteo', () => {
   it('Progreso, Calendario, Invitar y Configuración pasan al menú de Cuenta, y Tienda ya no está', () => {
     const student = navFor('student', 'pregrado');
     expect(accountSections(student).map((section) => labels(section.items))).toEqual([
-      [t.navItems.progress, t.navItems.calendar, referralsLaneText.nav.invite, t.navItems.settings],
+      [
+        t.navItems.progress,
+        t.navItems.calendar,
+        shellNavText.nav.purchases,
+        referralsLaneText.nav.invite,
+        t.navItems.settings,
+      ],
     ]);
     const everything = allItems(student);
     expect(labels(everything)).not.toContain(nav.store);

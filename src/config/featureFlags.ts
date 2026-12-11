@@ -235,10 +235,38 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
+  // Perfil público del instructor (etapa 4 del replanteo). Solo pregrado. Apagada en los tres entornos. Apagada no sale la
+  // sección Instructores de la portada, ni la pestaña Instructor de la ficha, ni la página /instructores/:slug, ni las
+  // pestañas de edición y de revisión de los paneles, y no se pide nada a la nube. La base tiene sus funciones aparte
+  // (migración 20270103000001), que Ricardo aplica con su sí
+  instructorProfiles: {
+    description:
+      'Perfil público del instructor, su sección en la portada y la pestaña Instructor de la ficha, solo de la construcción de pregrado',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
   // Cuarta pestaña del panel de la clase, la transcripción (docs/CLASE_COMO_CENTRO.md). Solo pregrado. Apagada en los
   // tres entornos y sin construir, solo está el lugar de la pestaña. La servirá una función del servidor con has_access
   lessonTranscript: {
     description: 'Pestaña Transcripción del panel de la clase, solo de la construcción de pregrado',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // Simulador de parcial cronometrado con las preguntas del instructor (docs/SIMULADOR_DE_PARCIAL.md). Solo pregrado. Apagada
+  // en los tres entornos. Apagada no sale la pestaña Simulador de Estudio ni el botón de Mis cursos, /simulador lleva a
+  // Estudio y no se pide nada a la nube. La base tiene sus funciones aparte (migración 20270104000001)
+  partialExam: {
+    description:
+      'Simulador de parcial cronometrado en Estudio y Mis cursos, solo de la construcción de pregrado',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // Blog público con su editor en el panel de cursos del admin (docs/BLOG.md). Solo pregrado. Apagada en los tres entornos.
+  // Apagada no sale Blog en el menú ni en la barra del visitante, /blog lleva a la portada, la pestaña Blog del panel no
+  // sale y no se pide nada a la nube. La base tiene sus funciones aparte (migración 20270105000001)
+  blog: {
+    description:
+      'Blog público con entradas en Markdown y su editor en el panel de cursos, solo de la construcción de pregrado',
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },

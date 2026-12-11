@@ -26,6 +26,8 @@ export interface SubjectReviewsProps {
   loadReviews?: LoadPublicReviews;
   loadMine?: LoadMyReview;
   save?: SaveReview;
+  /** En la pestaña Reseñas de la ficha. Sin reseñas dice que todavía no hay, y un fallo de lectura se avisa con reintento */
+  showEmpty?: boolean;
 }
 
 function Stars({ rating }: { rating: number }) {
@@ -154,6 +156,7 @@ export function SubjectReviews({
   loadReviews = defaultLoadPublicReviews,
   loadMine = defaultLoadMyReview,
   save = defaultSaveReview,
+  showEmpty = false,
 }: SubjectReviewsProps) {
   const headingId = useId();
   const load = useCallback(async () => {
@@ -237,6 +240,20 @@ export function SubjectReviews({
             />
           ) : null}
         </section>
+      ) : null}
+      {showEmpty && value !== null && !showSection ? (
+        value.reviews.ok ? (
+          <p className="m-0 text-sm text-fg-muted">{text.empty}</p>
+        ) : (
+          <div className="flex flex-col items-start gap-2">
+            <p role="alert" className="m-0 text-sm text-danger">
+              {text.loadFailed}
+            </p>
+            <Button type="button" variant="secondary" size="sm" onClick={retry}>
+              {text.retry}
+            </Button>
+          </div>
+        )
       ) : null}
       {notice}
     </>

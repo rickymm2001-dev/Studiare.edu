@@ -94,7 +94,7 @@ export function parseSort(value: string | null): CourseSort {
   return COURSE_SORTS.find((sort) => sort === value) ?? 'recommended';
 }
 
-export type CourseTab = 'content' | 'syllabus' | 'reviews';
+export type CourseTab = 'content' | 'syllabus' | 'instructor' | 'reviews';
 
 /** Recorta un texto a un largo sin partir palabras, con puntos suspensivos si quedó más corto que el original */
 export function shortText(value: string, max = 150): string {

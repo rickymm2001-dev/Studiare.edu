@@ -7,6 +7,8 @@ import { NavLink, Navigate, Outlet, useLocation } from 'react-router';
 import { RoleGuard } from '@/app/layout/RoleGuard';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
+import { blogLaneText } from '@/i18n/lanes/blog';
+import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { cn } from '@/ui/cn';
 
@@ -24,6 +26,14 @@ const TABS: readonly { to: string; label: string; flag?: FeatureFlag }[] = [
   { to: paths.courseAdminReviews, label: copy.tabs.reviews, flag: 'courseReviews' },
   // Los cupones dependen de las migraciones del carrito. Sin la bandera la pestaña no sale
   { to: paths.courseAdminCoupons, label: copy.tabs.coupons, flag: 'courseCart' },
+  // Los perfiles públicos dependen de la migración de instructores. Sin la bandera la pestaña no sale
+  {
+    to: paths.courseAdminProfiles,
+    label: instructorsLaneText.admin.tab,
+    flag: 'instructorProfiles',
+  },
+  // El blog depende de su migración. Sin la bandera la pestaña no sale
+  { to: paths.courseAdminBlog, label: blogLaneText.admin.tab, flag: 'blog' },
 ];
 
 export function CourseAdminArea() {

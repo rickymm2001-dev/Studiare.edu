@@ -138,13 +138,20 @@ export const PUBLIC_LANE_PATHS: readonly string[] = [
   '/cursos',
   // El carrito (replanteo). Se ve sin cuenta, y para pagar pide entrar
   '/carrito',
+  // El blog (replanteo). La lista se lee sin cuenta, con la bandera blog
+  '/blog',
 ];
 
 /**
  * Prefijos de rutas públicas de los carriles que llevan algo variable al final. El enlace de invitación, /i/<token>
  * (E1), lo abre quien todavía no tiene cuenta
  */
-export const PUBLIC_LANE_PREFIXES: readonly string[] = ['/i/', '/cursos/'];
+export const PUBLIC_LANE_PREFIXES: readonly string[] = [
+  '/i/',
+  '/cursos/',
+  '/instructores/',
+  '/blog/',
+];
 
 export function isPublicScreenPath(pathname: string): boolean {
   return (

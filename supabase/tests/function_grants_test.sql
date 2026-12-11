@@ -509,4 +509,178 @@ begin
   end loop;
 end $$;
 
+-- ===================================================================== G14. Perfil público del instructor
+-- Ninguna función del perfil queda para public ni para service_role. anon ejecuta solo la lectura pública. Las demás las
+-- ejecuta authenticated (piden instr_gate o course_admin_gate por dentro). Todas son security definer con search_path fijo
+-- y la tabla no tiene permisos para la API
+do $$
+declare
+  r record;
+  n integer := 0;
+  v_public constant text[] := array['public_instructors', 'public_instructor', 'public_subject_instructor'];
+  v_session constant text[] := array[
+    'my_instructor_profile', 'save_my_instructor_profile', 'begin_my_instructor_photo', 'set_my_instructor_photo',
+    'admin_list_instructor_profiles', 'admin_publish_instructor_profile', 'instructor_photo_target'];
+begin
+  for r in
+    select p.oid::regprocedure::text as f, p.proname::text as name, p.proacl, p.prosecdef
+    from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+    where ns.nspname = 'public' and p.proname = any (v_public || v_session)
+  loop
+    n := n + 1;
+    if r.proacl is null or exists (select 1 from aclexplode(r.proacl) a where a.grantee = 0) then
+      raise exception 'FALLA G14. public puede ejecutar %', r.f;
+    end if;
+    if has_function_privilege('anon', r.f, 'execute') <> (r.name = any (v_public)) then
+      raise exception 'FALLA G14. anon tiene un permiso equivocado en %', r.f;
+    end if;
+    if not has_function_privilege('authenticated', r.f, 'execute') then
+      raise exception 'FALLA G14. authenticated no ejecuta %', r.f;
+    end if;
+    if has_function_privilege('service_role', r.f, 'execute') then
+      raise exception 'FALLA G14. service_role puede ejecutar %', r.f;
+    end if;
+    if not r.prosecdef then
+      raise exception 'FALLA G14. % no es security definer', r.f;
+    end if;
+    if not exists (
+      select 1 from pg_proc q, unnest(q.proconfig) c where q.oid = r.f::regprocedure and c like 'search_path=%') then
+      raise exception 'FALLA G14. % no fija search_path', r.f;
+    end if;
+  end loop;
+  if n <> cardinality(v_public || v_session) then
+    raise exception 'FALLA G14. Se esperaban % funciones y hay %', cardinality(v_public || v_session), n;
+  end if;
+  if exists (
+    select 1 from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+    where ns.nspname = 'public'
+      and p.proname ~ '(instructor_profile|instructor_photo|public_instructor|public_subject_instructor)'
+      and not p.proname = any (v_public || v_session)
+  ) then
+    raise exception 'FALLA G14. Hay una función del perfil que esta prueba no conoce';
+  end if;
+  if has_table_privilege('anon', 'public.instructor_profiles', 'select,insert,update,delete')
+     or has_table_privilege('authenticated', 'public.instructor_profiles', 'select,insert,update,delete')
+     or has_table_privilege('service_role', 'public.instructor_profiles', 'select,insert,update,delete')
+     or not (select relrowsecurity from pg_class where oid = 'public.instructor_profiles'::regclass) then
+    raise exception 'FALLA G14. instructor_profiles tiene permisos de tabla para la API o no tiene RLS';
+  end if;
+end $$;
+
+-- ===================================================================== G15. Simulador de parcial
+-- Ninguna función del simulador queda para public, anon ni service_role. Las de la pantalla y la de la política las
+-- ejecuta authenticated (piden sesión y dispositivo activo por dentro). Las ayudas nadie de la API. Las dos tablas
+-- tienen RLS y la API solo las lee
+do $$
+declare
+  r record;
+  n integer := 0;
+  v_session constant text[] := array[
+    'partial_exam_blocks', 'start_partial_exam', 'submit_partial_exam', 'my_partial_exams', 'partial_exam_row_visible'];
+  v_internal constant text[] := array[
+    'partial_exam_settings', 'partial_exam_can_take', 'partial_exam_pool_count', 'partial_exam_close_expired',
+    'partial_exam_result_json'];
+  v_table text;
+begin
+  for r in
+    select p.oid::regprocedure::text as f, p.proname::text as name, p.proacl, p.prosecdef
+    from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+    where ns.nspname = 'public' and p.proname = any (v_session || v_internal)
+  loop
+    n := n + 1;
+    if r.proacl is null or exists (select 1 from aclexplode(r.proacl) a where a.grantee = 0) then
+      raise exception 'FALLA G15. public puede ejecutar %', r.f;
+    end if;
+    if has_function_privilege('anon', r.f, 'execute') then
+      raise exception 'FALLA G15. anon puede ejecutar %', r.f;
+    end if;
+    if has_function_privilege('authenticated', r.f, 'execute') <> (r.name = any (v_session)) then
+      raise exception 'FALLA G15. authenticated tiene un permiso equivocado en %', r.f;
+    end if;
+    if has_function_privilege('service_role', r.f, 'execute') then
+      raise exception 'FALLA G15. service_role puede ejecutar %', r.f;
+    end if;
+    if not r.prosecdef then
+      raise exception 'FALLA G15. % no es security definer', r.f;
+    end if;
+    if not exists (
+      select 1 from pg_proc q, unnest(q.proconfig) c where q.oid = r.f::regprocedure and c like 'search_path=%') then
+      raise exception 'FALLA G15. % no fija search_path', r.f;
+    end if;
+  end loop;
+  if n <> cardinality(v_session || v_internal) then
+    raise exception 'FALLA G15. Se esperaban % funciones y hay %', cardinality(v_session || v_internal), n;
+  end if;
+  -- Ninguna función con un nombre de esta parte queda fuera de las listas
+  if exists (
+    select 1 from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+    where ns.nspname = 'public' and p.proname ~ 'partial_exam'
+      and not p.proname = any (v_session || v_internal)
+  ) then
+    raise exception 'FALLA G15. Hay una función del simulador que esta prueba no conoce';
+  end if;
+  foreach v_table in array array['partial_exam_attempts', 'partial_exam_results'] loop
+    if has_table_privilege('anon', 'public.' || v_table, 'select,insert,update,delete')
+       or has_table_privilege('authenticated', 'public.' || v_table, 'insert,update,delete,truncate')
+       or has_table_privilege('service_role', 'public.' || v_table, 'insert,update,delete,truncate')
+       or not (select relrowsecurity from pg_class where oid = ('public.' || v_table)::regclass) then
+      raise exception 'FALLA G15. % tiene permisos de escritura para la API o no tiene RLS', v_table;
+    end if;
+  end loop;
+end $$;
+
+-- ===================================================================== G16. Blog
+-- Ninguna función del blog queda para public ni para service_role. anon ejecuta solo la lectura pública. Las del admin las
+-- ejecuta authenticated (piden course_admin_gate por dentro). Todas son security definer con search_path fijo y la tabla
+-- no tiene permisos para la API
+do $$
+declare
+  r record;
+  n integer := 0;
+  v_public constant text[] := array['public_blog_posts', 'public_blog_post'];
+  v_session constant text[] := array['admin_list_blog_posts', 'admin_save_blog_post', 'admin_set_blog_post_status'];
+begin
+  for r in
+    select p.oid::regprocedure::text as f, p.proname::text as name, p.proacl, p.prosecdef
+    from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+    where ns.nspname = 'public' and p.proname = any (v_public || v_session)
+  loop
+    n := n + 1;
+    if r.proacl is null or exists (select 1 from aclexplode(r.proacl) a where a.grantee = 0) then
+      raise exception 'FALLA G16. public puede ejecutar %', r.f;
+    end if;
+    if has_function_privilege('anon', r.f, 'execute') <> (r.name = any (v_public)) then
+      raise exception 'FALLA G16. anon tiene un permiso equivocado en %', r.f;
+    end if;
+    if not has_function_privilege('authenticated', r.f, 'execute') then
+      raise exception 'FALLA G16. authenticated no ejecuta %', r.f;
+    end if;
+    if has_function_privilege('service_role', r.f, 'execute') then
+      raise exception 'FALLA G16. service_role puede ejecutar %', r.f;
+    end if;
+    if not r.prosecdef then
+      raise exception 'FALLA G16. % no es security definer', r.f;
+    end if;
+    if not exists (
+      select 1 from pg_proc q, unnest(q.proconfig) c where q.oid = r.f::regprocedure and c like 'search_path=%') then
+      raise exception 'FALLA G16. % no fija search_path', r.f;
+    end if;
+  end loop;
+  if n <> cardinality(v_public || v_session) then
+    raise exception 'FALLA G16. Se esperaban % funciones y hay %', cardinality(v_public || v_session), n;
+  end if;
+  if exists (
+    select 1 from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+    where ns.nspname = 'public' and p.proname ~ 'blog_post' and not p.proname = any (v_public || v_session)
+  ) then
+    raise exception 'FALLA G16. Hay una función del blog que esta prueba no conoce';
+  end if;
+  if has_table_privilege('anon', 'public.blog_posts', 'select,insert,update,delete')
+     or has_table_privilege('authenticated', 'public.blog_posts', 'select,insert,update,delete')
+     or has_table_privilege('service_role', 'public.blog_posts', 'select,insert,update,delete')
+     or not (select relrowsecurity from pg_class where oid = 'public.blog_posts'::regclass) then
+    raise exception 'FALLA G16. blog_posts tiene permisos de tabla para la API o no tiene RLS';
+  end if;
+end $$;
+
 select 'TODAS LAS PRUEBAS DE PERMISOS DE FUNCIONES PASARON' as resultado;

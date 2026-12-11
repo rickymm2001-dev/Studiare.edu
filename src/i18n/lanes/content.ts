@@ -178,6 +178,10 @@ export const contentLaneText = {
     summary: (average: number, count: number) =>
       `${average.toFixed(1).replace('.', ',')} de 5, ${count === 1 ? '1 reseña' : `${count} reseñas`}`,
     listLabel: 'Lo que dicen los alumnos',
+    empty:
+      'Todavía no hay reseñas de esta materia. Quien tiene acceso a ella puede dejar la primera.',
+    loadFailed: 'No pudimos cargar las reseñas.',
+    retry: 'Intentar de nuevo',
     ratingLabel: (rating: number) => `${rating} de 5`,
     onlyLatest: (shown: number, total: number) =>
       `Se muestran las ${shown} más recientes de ${total}.`,

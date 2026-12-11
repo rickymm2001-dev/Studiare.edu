@@ -1,12 +1,12 @@
 // Portada pública de pregrado, replanteo del 10 de diciembre de 2026 (docs/REPLANTEO_ESTRUCTURA.md), dirección
 // Lámina. Lo primero que ve quien no tiene sesión. Vende el estudio completo y sus tres herramientas (repaso
 // espaciado, notas que se vuelven tarjetas y simuladores) y muestra el catálogo con precios, que salen de la base
-// y nunca de aquí. Orden: barra clara, héroe, materias, catálogo, herramientas, cómo funciona la clase, planes
-// (solo con la bandera coursePlans), preguntas, cierre y pie. Instructores queda fuera hasta que haya lectura
-// pública de instructores. Un solo movimiento no pedido, la composición del héroe al cargar. Las lecturas se bajan
+// y nunca de aquí. Orden: barra clara, héroe, materias, catálogo, herramientas, cómo funciona la clase,
+// instructores (solo con la bandera instructorProfiles), planes (solo con la bandera coursePlans), preguntas, cierre y
+// pie. Un solo movimiento no pedido, la composición del héroe al cargar. Las lecturas se bajan
 // con import dinámico para que nada de datos entre al JavaScript inicial. El texto vive en src/i18n/lanes/landing.ts
 import { ArrowRight, Check, ChevronDown } from 'lucide-react';
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
@@ -30,8 +30,16 @@ import {
   type LoadLandingPlans,
 } from './landingData';
 import { useActiveSection } from './useReveal';
+import type { LoadInstructors } from '@/features/instructors/loaders';
 import './landing.css';
 import './lamina.css';
+
+// La sección Instructores se baja aparte y solo con la bandera instructorProfiles prendida (replanteo, etapa 4)
+const InstructorsSection = lazy(() =>
+  import('@/features/instructors/InstructorsSection').then((module) => ({
+    default: module.InstructorsSection,
+  })),
+);
 
 const text = landingLaneText.pregrado;
 const paths = accessLaneText.paths;
@@ -41,14 +49,20 @@ export interface PregradoLandingProps {
   loadPlans?: LoadLandingPlans;
   /** Se pasa en pruebas. Por omisión lee la bandera coursePlans */
   plansEnabled?: () => boolean;
+  /** Se pasa en pruebas. Por omisión lee la bandera instructorProfiles */
+  instructorsEnabled?: () => boolean;
+  loadInstructors?: LoadInstructors;
 }
 
 export function PregradoLanding({
   loadCatalog = loadLandingCatalog,
   loadPlans = loadLandingPlans,
   plansEnabled = () => isFeatureEnabled('coursePlans'),
+  instructorsEnabled = () => isFeatureEnabled('instructorProfiles'),
+  loadInstructors,
 }: PregradoLandingProps) {
   const showPlans = plansEnabled();
+  const showInstructors = instructorsEnabled();
   const navItems = useMemo<LandingNavItem[]>(
     () => [
       { id: 'catalogo', label: text.nav.catalog, to: catalogPath },
@@ -136,6 +150,12 @@ export function PregradoLanding({
           </ol>
         </div>
       </section>
+
+      {showInstructors ? (
+        <Suspense fallback={null}>
+          <InstructorsSection {...(loadInstructors ? { load: loadInstructors } : {})} />
+        </Suspense>
+      ) : null}
 
       {showPlans ? <LandingPlans load={loadPlans} /> : null}
 
