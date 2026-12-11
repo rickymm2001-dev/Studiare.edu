@@ -243,11 +243,11 @@ select pg_temp.expect(pg_temp.state(pg_temp.join_sql('con espacio@x.mx')) = '220
 select pg_temp.expect(pg_temp.state(pg_temp.join_sql('sin-punto@x')) = '22023', 'W5. Un correo sin punto en el dominio debía dar 22023');
 select pg_temp.expect(pg_temp.state(pg_temp.join_sql(repeat('a', 250) || '@x.mx')) = '22023', 'W5. Un correo de más de 254 caracteres debía dar 22023');
 select pg_temp.expect(
-  pg_temp.state(format('select public.join_course_waitlist(%L, %L, %L, %L, null, null, true, '2026-10-22b', null)',
+  pg_temp.state(format('select public.join_course_waitlist(%L, %L, %L, %L, null, null, true, ''2026-10-22b'', null)',
     'investigacion', '   ', 'nombre-vacio@x.mx', 'thesis')) = '22023',
   'W5. Un nombre vacío debía dar 22023');
 select pg_temp.expect(
-  pg_temp.state(format('select public.join_course_waitlist(%L, %L, %L, %L, null, null, true, '2026-10-22b', null)',
+  pg_temp.state(format('select public.join_course_waitlist(%L, %L, %L, %L, null, null, true, ''2026-10-22b'', null)',
     'investigacion', repeat('n', 121), 'nombre-largo@x.mx', 'thesis')) = '22023',
   'W5. Un nombre de más de 120 caracteres debía dar 22023');
 -- La versión del aviso no se acepta a ciegas
