@@ -21,9 +21,9 @@ const functionSlugs = readdirSync(FUNCTIONS)
 
 /**
  * Migraciones que existen en el repo y que el CI corre, pero que NO van a ningún plan hasta que Ricardo dé su sí. Cuando
- * lo dé, se quita de esta lista y se suma al final del plan a2 (y a la lista de plans.test.ts)
+ * lo dé, se quita de esta lista y se suma al plan a2 (y a la lista de plans.test.ts). Hoy no hay ninguna
  */
-const HELD_UNTIL_CONFIRMED = ['20261230000002_pro_ai.sql'];
+const HELD_UNTIL_CONFIRMED: string[] = [];
 
 const pregradoMigrations = readdirSync(join(ROOT, 'supabase/migrations'))
   .filter((name) => name.startsWith('202612') && name.endsWith('.sql'))

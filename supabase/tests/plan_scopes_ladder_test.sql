@@ -7,8 +7,8 @@
 --   L4  has_ai_access, con vigencia, y falso al terminar la suscripción
 --   L5  un acceso ai no lleva clase, bloque ni materia, y Mis cursos lo devuelve sin pintarlo como curso
 --   L6  permisos
--- La fila (pro, ai) vive en 20261230000002_pro_ai.sql, que el CI corre pero que se aplica a la base real solo con el sí de
--- Ricardo. Las pruebas de Pro comparan contra plan_scopes en vez de contra un valor fijo, así que valen con o sin ella
+-- La fila (pro, ai) vive en 20261230000002_pro_ai.sql, confirmada por Ricardo el 2026-12-10. Las pruebas de Pro comparan
+-- contra plan_scopes en vez de contra un valor fijo
 -- Cada bloque falla con un error si algo no cumple
 \set ON_ERROR_STOP on
 

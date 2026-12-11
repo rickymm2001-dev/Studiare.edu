@@ -1,6 +1,6 @@
 # Suscripciones Plus, Pro y Premium (B3)
 
-Plus abre las herramientas, Premium abre herramientas e inteligencia artificial sin cursos, y Pro abre todos los cursos con sus asesorías y las herramientas (y la IA, por confirmar). Premium solo queda preparado en la base, sin pantalla propia. Todo vive detrás de la bandera coursePlans, que nace apagada.
+Plus abre las herramientas, Premium abre herramientas e inteligencia artificial sin cursos, y Pro abre todos los cursos con sus asesorías las herramientas y la IA. Premium solo queda preparado en la base, sin pantalla propia. Todo vive detrás de la bandera coursePlans, que nace apagada.
 
 ## Flujo
 
@@ -20,7 +20,7 @@ Plus abre las herramientas, Premium abre herramientas e inteligencia artificial 
 
 Idempotencia, por tres capas. El id del evento (payment_webhook_events), el id de la factura (llave primaria) y un índice único por referencia, alcance y fecha de fin. Un evento viejo no pisa a uno nuevo (last_event_at y periodo más nuevo).
 
-Alcances por plan, en datos (plan_scopes). Plus abre tools. Premium abre tools y ai, sin cursos. Pro abre all_courses y tools, y ai por confirmar con Ricardo (migración 20261230000002_pro_ai.sql). Ver la sección Qué da cada plan.
+Alcances por plan, en datos (plan_scopes). Plus abre tools. Premium abre tools y ai, sin cursos. Pro abre all_courses, tools y ai (la fila de ai va en la migración 20261230000002_pro_ai.sql). Ver la sección Qué da cada plan.
 
 ## Reglas de seguridad que se agregaron tras la revisión
 
@@ -74,7 +74,7 @@ La escalera comercial que fijó Ricardo el 2026-12-10 va así.
 | --- | --- | --- |
 | Plus, el más barato | tools | Herramientas de estudio, apuntes y repaso |
 | Premium, el intermedio | tools y ai | Herramientas y la IA, sin cursos y sin asesorías |
-| Pro, el más alto | all_courses, tools y ai (ai por confirmar) | Todos los cursos con asesorías del instructor, herramientas y, si se confirma, la IA |
+| Pro, el más alto | all_courses, tools y ai | Todos los cursos con asesorías del instructor, herramientas y la IA |
 
 - Regla de asesorías. Todo lo que incluye un curso incluye asesorías con el instructor. Un plan que no abre cursos no las incluye. Las asesorías y las reseñas cuelgan del acceso a una materia (review_has_access), y ai y tools no cuentan, así que Premium queda fuera sin más cambios
 - Alcance nuevo ai. Vive en access_grants y en plan_scopes, sin clase, bloque ni materia, igual que tools. Nunca abre una clase, no cuenta como curso en el cliente (grantsCourse) y el servidor lo consulta con has_ai_access(usuario), una función solo de la llave de servicio que las funciones de IA del servidor usarán. Mis cursos recibe el renglón ai en my_access, y el panel lo muestra como Inteligencia artificial. El panel no da accesos ai a mano porque admin_give_course_access no lo acepta
@@ -84,7 +84,7 @@ La escalera comercial que fijó Ricardo el 2026-12-10 va así.
 
 ## Preguntas abiertas
 
-- Si Pro incluye también la IA de Premium. La lectura es que sí, porque es el plan más alto, pero sigue POR CONFIRMAR con Ricardo. La fila (pro, ai) vive en su propia migración, 20261230000002_pro_ai.sql, que el CI corre pero que no está en deploy/a2.json ni en la lista de plans.test.ts. Se suma al plan de despliegue solo con el sí de Ricardo. Si dice que no, se borra esa migración. Las pruebas SQL comparan contra plan_scopes y valen en cualquiera de los dos casos
+- Resuelto el 2026-12-10. Pro incluye también la IA de Premium, confirmado por Ricardo. La fila (pro, ai) vive en su propia migración, 20261230000002_pro_ai.sql, que está en deploy/a2.json y ya se aplicó a la base real
 - Quien tiene Premium no puede contratar Pro sin cancelar antes, porque la tienda contesta already_subscribed, y el cambio de plan en el portal de Stripe está apagado. Falta decidir cómo se sube de Premium a Pro
 - Si el dinero o el crédito es lo que recibe el alumno que recomienda a otro alumno en su 10 por ciento de comisión (ver Lo que decide Paco)
 - Los precios no están cargados. Se cargan en product_prices, con su stripe_price_id, cuando Paco tenga los Price de Stripe. Hasta entonces no hay cifras en la base ni en el código
