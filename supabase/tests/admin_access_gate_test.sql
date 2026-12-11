@@ -1,7 +1,7 @@
 -- Pruebas de 20270106000001_admin_access_gate.sql (revisión de seguridad de pagos, hallazgo m0). Usa usuarios propios
 -- (prefijo f1) y una sola transacción que se deshace al final. Prueba
---   G1  admin_grant_access rechaza con 22023 lo que el panel rechaza (alcance ai, alcance inventado, fin en el pasado,
---       más de cinco años) y da un acceso válido con su renglón en la bitácora del panel
+--   G1  admin_grant_access rechaza el alcance ai con 22023, sigue con 23514 en un alcance inventado, un fin en el pasado
+--       y más de cinco años, y da un acceso válido con su renglón en la bitácora del panel
 --   G2  un alumno no da ni quita accesos (42501)
 --   G3  admin_revoke_access quita uno manual y deja su renglón. Uno de compra sigue con 22023
 --   G4  los permisos de las dos funciones no cambiaron
@@ -54,12 +54,12 @@ select pg_temp.expect(
   pg_temp.state(format($q$select public.admin_grant_access(%L, 'ai', null, now() + interval '5 days', 'x')$q$,
     pg_temp.id('st'))) = '22023'
   and pg_temp.state(format($q$select public.admin_grant_access(%L, 'tutor', null, now() + interval '5 days', 'x')$q$,
-    pg_temp.id('st'))) = '22023'
+    pg_temp.id('st'))) = '23514'
   and pg_temp.state(format($q$select public.admin_grant_access(%L, 'tools', null, now() - interval '1 day', 'x')$q$,
-    pg_temp.id('st'))) = '22023'
+    pg_temp.id('st'))) = '23514'
   and pg_temp.state(format($q$select public.admin_grant_access(%L, 'all_courses', null, now() + interval '2000 days', 'x')$q$,
-    pg_temp.id('st'))) = '22023',
-  'G1. admin_grant_access debía rechazar con 22023 lo que el panel rechaza');
+    pg_temp.id('st'))) = '23514',
+  'G1. admin_grant_access debía rechazar ai con 22023 y lo demás con 23514');
 create temp table g1_grant as
   select public.admin_grant_access(pg_temp.id('st'), 'tools', null, now() + interval '10 days', 'g1') as id;
 reset role;

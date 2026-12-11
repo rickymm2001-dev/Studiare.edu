@@ -161,7 +161,7 @@
     },
     {
       "file": "supabase/migrations/20270106000001_admin_access_gate.sql",
-      "note": "Revisión de seguridad de pagos (m0). Redefine admin_grant_access y admin_revoke_access de 20261219000001 para que pasen por la puerta y las validaciones del panel (course_admin_gate, alcances sin ai, fin en el futuro). Misma firma y permisos. No lleva delete ni drop, así que también la puede aplicar el conector"
+      "note": "Revisión de seguridad de pagos (m0). Redefine admin_grant_access y admin_revoke_access de 20261219000001 para que pasen por la puerta del panel (course_admin_gate) y admin_grant_access rechace el alcance ai. Mismos códigos de error de F1, misma firma y permisos. No lleva delete ni drop, así que también la puede aplicar el conector"
     }
   ],
   "functions": [
