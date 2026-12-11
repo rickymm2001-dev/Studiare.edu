@@ -114,6 +114,10 @@ Lista viva de la noche del 10 al 11 de diciembre de 2026. Cada punto trae la rec
 6. Aplicar a la base real la migración del simulador de parcial (`20270104000001_partial_exam.sql`) y encender la bandera `partialExam`. Recomendación, sí, después de que un instructor tenga al menos un bloque con cuestionarios publicados. Detalle en `docs/SIMULADOR_DE_PARCIAL.md`
 7. Aplicar a la base real la migración del blog (`20270105000001_blog.sql`) y encender la bandera `blog`. Recomendación, sí cuando tengas las primeras entradas escritas. Detalle en `docs/BLOG.md`
 8. Encender la bandera `courseReviews` para que se vean las reseñas en la ficha. No necesita migración nueva. Recomendación, sí cuando haya alumnos con cursos terminados
+9. Aplicar a la base real la migración de la transcripción (`20270106000001_lesson_transcripts.sql`) y encender la bandera `lessonTranscript`. Crea una tabla cerrada a la API y cuatro funciones. Recomendación, sí, cuando un instructor tenga los subtítulos de al menos una clase. Detalle en `docs/TRANSCRIPCION.md`
+10. Encender la bandera `fileCards` (tarjetas desde tus archivos). No necesita migración. Recomendación, sí en la vista previa para que la pruebes. El camino a mano ya funciona completo
+11. Una migración pequeña, todavía sin escribir, para que la IA reconozca a quien tiene Max o Ultra. Hoy el proxy de IA decide con los planes del ENARM y a un alumno de Max le diría que la IA no está disponible. Recomendación, sí, la escribo en cuanto lo apruebes
+12. Las cuatro migraciones de la sesión de relevo (`20270103000001` a `20270103000004`) van antes que la del perfil de instructor. Se aplican en orden de fecha
 
 Las migraciones van en orden de fecha y cada una se aplica solo con la revisión `sql` de GitHub en verde. «Mis compras» ya funciona sin ninguna migración nueva.
 
@@ -135,6 +139,12 @@ Las migraciones van en orden de fecha y cada una se aplica solo con la revisión
 14. Blog. En el teléfono, Blog vive dentro de Cuenta y no en la barra de abajo, para dejarla en cinco lugares. En uso, sí
 15. Blog. Despublicar y volver a publicar una entrada le pone fecha nueva. En uso, sí
 16. Blog. Para que Google lea bien cada entrada sin ejecutar la página hace falta una pieza en Cloudflare (una función que arme la cabecera) y un mapa del sitio con las entradas. Recomendación, hacerlo antes del lanzamiento, pide tu sí porque toca la publicación
+17. Transcripción. El instructor sube el archivo de subtítulos (VTT o SRT) o pega el texto, lo corrige y lo publica. No se llama a ninguna IA. Para que se genere sola hace falta elegir un servicio de voz a texto. Recomendación, la transcripción automática de Bunny, que ya guarda los videos
+18. Transcripción. Subir un archivo nuevo regresa la transcripción a borrador. En uso, sí
+19. Tarjetas desde archivos. Topes de 25 MB, 200 páginas o diapositivas y 12 pasajes por propuesta de IA. Los PDF escaneados y las fotos de libreta quedan para después. En uso, esos valores
+20. Portada. La lista provisional de instructores (bandera `landingInstructors`, de la otra sesión) solo sale mientras los perfiles del servidor estén apagados. Cuando prendas `instructorProfiles` la reemplaza la sección con foto y semblanza. En uso, sí
+21. Portada. Las capturas de «Así se ve por dentro» son de la tienda anterior. Recomendación, volver a tomarlas con el catálogo nuevo antes de publicar
+22. El JavaScript de arranque quedó en 299.2 de 300 KB. Recomendación, sacar los textos de acceso del arranque en la siguiente tanda para recuperar margen
 
 ### De otras personas
 
