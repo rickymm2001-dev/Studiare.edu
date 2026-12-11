@@ -55,9 +55,26 @@ export const landingLaneText = {
         ['Materia completa', 'Todas las clases y cuestionarios de la materia, de principio a fin.'],
       ],
       subjectsLabel: 'Materias disponibles',
+      /** Nombre de la lista de bloques de una materia, para quien navega con lector de pantalla */
+      blocksLabel: (subject: string) => `Bloques de ${subject}`,
+      blockLessons: (lessons: number) => (lessons === 1 ? '1 clase' : `${lessons} clases`),
+      seeSubjectFor: (subject: string) => `Ver la materia, ${subject}`,
+      /** Lo que dice el renglón de conteos mientras la lista de bloques está cerrada */
+      seeBlocks: 'Ver bloques',
+      seeBlocksAndPrices: 'Ver bloques y precios',
+      /** Un bloque sin precio propio dentro de una materia que sí se vende */
+      blockWithSubject: 'Con la materia completa',
+      /** Aviso único cuando la vitrina todavía no trae ningún precio */
+      notOnSaleYet:
+        'Todavía no abrimos la venta de estas materias. Mientras tanto puedes ver qué trae cada una, bloque por bloque.',
       placeholderBadge: 'Próximamente',
       placeholderTitle: 'El catálogo se abre pronto',
       placeholderText: 'Crea tu cuenta hoy y entra a ver las clases en cuanto abramos la tienda.',
+    },
+    /** Sección Instructores. Solo dice quién da cada materia, sin semblanzas que nadie ha escrito */
+    instructors: {
+      title: 'Quién te da clase',
+      intro: 'Cada materia la prepara y la explica su instructor, de principio a fin.',
     },
     methodTitle: 'Así estudias cada tema',
     methodIntro:
@@ -77,6 +94,22 @@ export const landingLaneText = {
         'El repaso espaciado te dice qué tarjetas tocan hoy, para que lo aprendido dure.',
       ],
     ],
+    /** Sección Así se ve por dentro. Capturas reales del sitio, sin cuenta y sin precios (scripts/landing-captures.ts) */
+    screens: {
+      title: 'Así se ve por dentro',
+      intro: 'Antes de comprar ves qué trae cada materia, clase por clase y con su duración.',
+      shots: {
+        'subject-desktop': {
+          alt: 'Dos bloques de una materia en la tienda de Studiare, cada uno con la lista de sus clases y la duración de cada una',
+          caption: 'Cada materia se divide en bloques, y cada bloque lista sus clases.',
+        },
+        'block-phone': {
+          alt: 'Las clases de un bloque vistas en un teléfono, numeradas y con su duración',
+          caption: 'Un bloque en tu teléfono, con las clases en el orden en que se estudian.',
+        },
+      },
+      capturedNote: (date: string) => `Capturas de la tienda de Studiare, tomadas el ${date}.`,
+    },
     includesTitle: 'Qué incluye tu acceso',
     includesIntro: 'Esto tienes en tu cuenta desde tu primera compra.',
     includes: [

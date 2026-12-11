@@ -1,0 +1,20 @@
+{
+  "capturedOn": "2026-12-11",
+  "source": "studiare.com.mx",
+  "subject": "bioquimica",
+  "block": "carbohidratos",
+  "shots": [
+    {
+      "id": "subject-desktop",
+      "file": "materia-computadora.webp",
+      "width": 1648,
+      "height": 1198
+    },
+    {
+      "id": "block-phone",
+      "file": "bloque-telefono.webp",
+      "width": 780,
+      "height": 1006
+    }
+  ]
+}

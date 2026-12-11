@@ -31,7 +31,10 @@ export default defineConfig({
     ],
     // Las pruebas del ENARM apartadas (D-152, 4.8 del plan de pregrado) no corren aquí. Corren con
     // npm run test:enarm, que usa vitest.enarm.config.ts y la audiencia ENARM
-    exclude: [...configDefaults.exclude, 'tests/enarm-en-pausa/**'],
+    // Las pruebas de tiempo (*.performance.test.ts) tampoco corren aquí. Miden milisegundos y, junto a cientos de
+    // archivos en paralelo, el servidor del CI les quita procesador y fallan sin que el código sea más lento.
+    // Corren solas y en serie con npm run test:performance, que npm run check llama después de la cobertura
+    exclude: [...configDefaults.exclude, 'tests/enarm-en-pausa/**', 'src/**/*.performance.test.ts'],
     setupFiles: ['./tests/setup/vitest.setup.ts'],
     restoreMocks: true,
     coverage: {

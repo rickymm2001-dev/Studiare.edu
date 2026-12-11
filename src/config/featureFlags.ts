@@ -236,6 +236,16 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
+  // Sección Instructores de la portada de pregrado. Prendida en desarrollo y en las vistas previas para revisarla, y
+  // apagada en producción hasta que Ricardo revise nombres, materias y fotos. Es solo de cliente y no abre nada en el
+  // servidor. Para publicarla se cambia aquí el valor de producción, porque quien llega por primera vez a la portada
+  // todavía no tiene la copia de banderas del servidor
+  landingInstructors: {
+    description:
+      'Sección Instructores en la portada de pregrado. Apagada en producción hasta que Ricardo revise nombres, materias y fotos',
+    defaults: { development: true, demo: true, production: false },
+    audience: 'pregrado',
+  },
 } as const satisfies Record<string, FlagDef>;
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;
