@@ -2,7 +2,7 @@
 
 Diseño para Ricardo. Rama `p-comisiones-suscripciones`, solo diseño y pruebas. No se une a ninguna otra rama ni se aplica a la base real sin su sí.
 
-- Migración `supabase/migrations/20270105000001_subscription_commissions.sql`
+- Migración `supabase/migrations/20270108000001_subscription_commissions.sql`
 - Pruebas `supabase/tests/subscription_commissions_test.sql`
 - Contratos que respeta `docs/COMISIONES.md` (E2), `docs/ATRIBUCION.md` (E1) y `docs/SUSCRIPCIONES.md` (B3)
 

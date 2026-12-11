@@ -1,4 +1,4 @@
--- Pruebas de comisiones y créditos sobre suscripciones (migración 20270105000001_subscription_commissions.sql). Corre
+-- Pruebas de comisiones y créditos sobre suscripciones (migración 20270108000001_subscription_commissions.sql). Corre
 -- sobre la misma base que las demás, con usuarios propios (prefijo 5c). Los montos y los ids de Stripe son datos de
 -- prueba inventados, no precios reales. Todo el archivo corre en una transacción y se deshace al final
 --   S0  permisos de tablas y funciones, el ajuste por omisión y que la bandera nace apagada
