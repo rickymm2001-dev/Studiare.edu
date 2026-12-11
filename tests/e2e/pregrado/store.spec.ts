@@ -66,6 +66,21 @@ test.describe('catálogo de cursos de pregrado', () => {
     await expect(page.getByText('Clase de muestra').first()).toBeVisible();
   });
 
+  test('en teléfono el documento nunca es más ancho que la ventana, en el catálogo ni en la ficha', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'pregrado-mobile', 'Solo con el proyecto de teléfono');
+    for (const path of ['/cursos', '/cursos/materia-uno/bloque-a']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const widths = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+      }));
+      expect(widths.scroll, path).toBeLessThanOrEqual(widths.client);
+    }
+  });
+
   test('la dirección vieja de la tienda lleva al catálogo nuevo', async ({ page }) => {
     await page.goto('/tienda/materia-uno/bloque-a');
     await expect(page).toHaveURL(/\/cursos\/materia-uno\/bloque-a$/);

@@ -80,6 +80,13 @@ describe('Ficha de curso', () => {
       name: t.lanes.commerce.purchase.regionLabel,
     });
     expect(within(panel).getByText(t.billing.price(TEST_PRICES.block))).toBeVisible();
+    // El precio sale una sola vez en la barra lateral, ya dentro del panel de compra
+    expect(within(sidebar).getAllByText(t.billing.price(TEST_PRICES.block))).toHaveLength(1);
+    expect(within(sidebar).queryByText(text.sidebar.priceLabel)).toBeNull();
+    // La cabecera es un banner del curso con las migas y el título
+    const banner = document.querySelector('[data-course-banner]');
+    expect(banner?.className).toContain('bg-cream');
+    expect(banner).toContainElement(crumbs);
     // La alternativa de la materia completa lleva al catálogo con la materia elegida
     expect(
       within(sidebar).getByRole('link', { name: text.sidebar.alsoLink('Materia de prueba') }),
@@ -244,6 +251,8 @@ describe('Ficha de curso', () => {
     const bar = screen.getByRole('region', { name: text.mobileBar.label });
     expect(within(bar).getByText(t.billing.price(TEST_PRICES.block))).toBeVisible();
     expect(within(bar).getByRole('link', { name: text.mobileBar.signUp })).toBeVisible();
+    // En la barra lateral el precio sale una sola vez
+    expect(within(sidebar).getAllByText(t.billing.price(TEST_PRICES.block))).toHaveLength(1);
   });
 
   it('con sesión, la barra de abajo lleva al panel de compra', async () => {

@@ -202,7 +202,8 @@ export const panelsLaneText = {
       planAccess: 'Sigue a la suscripción',
       billings: { one_time: 'Un pago', month: 'Mensual', year: 'Anual' },
       kinds: { lesson: 'Clase', block: 'Bloque', subject: 'Materia', plan: 'Plan' },
-      plans: { plus: 'Plus', pro: 'Pro', premium: 'Premium' } as Record<string, string>,
+      // Mapa clave -> nombre visible en src/i18n/lanes/plans.ts
+      plans: { plus: 'Pro', pro: 'Ultra', premium: 'Max' } as Record<string, string>,
       manage: 'Cambiar',
       manageFor: (name: string) => `Cambiar ${name}`,
       closeManage: 'Cerrar',

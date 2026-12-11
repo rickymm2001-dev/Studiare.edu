@@ -43,12 +43,12 @@ describe('Planes en la tienda', () => {
     expect(loadPlanOffers).not.toHaveBeenCalled();
   });
 
-  it('con la bandera prendida muestra Plus y Pro con los precios de la base', async () => {
+  it('con la bandera prendida muestra Pro y Ultra con los precios de la base', async () => {
     store({ enabled: on, loadPlanOffers: () => Promise.resolve(offers()) });
     expect(await screen.findByRole('heading', { name: plansLaneText.store.title })).toBeVisible();
     expect(screen.getByText(plansLaneText.store.perMonth(t.billing.price(11)))).toBeVisible();
     expect(screen.getByText(plansLaneText.store.perYear(t.billing.price(222)))).toBeVisible();
-    expect(screen.queryByText(/Premium/)).toBeNull();
+    expect(screen.queryByText(/Max/)).toBeNull();
   });
 
   it('el botón pide el pago con el producto y el periodo, y abre la dirección que vuelve', async () => {
@@ -57,7 +57,7 @@ describe('Planes en la tienda', () => {
     );
     const go = vi.fn();
     store({ enabled: on, loadPlanOffers: () => Promise.resolve(offers()), startPlanCheckout, go });
-    const button = await screen.findByRole('button', { name: 'Suscribirme a Pro, anual' });
+    const button = await screen.findByRole('button', { name: 'Suscribirme a Ultra, anual' });
     fireEvent.click(button);
     await waitFor(() => {
       expect(go).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/x');
@@ -72,7 +72,7 @@ describe('Planes en la tienda', () => {
       startPlanCheckout: () => Promise.resolve({ ok: false, reason: 'already_subscribed' }),
       go: vi.fn(),
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Suscribirme a Plus, mensual' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Suscribirme a Pro, mensual' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       plansLaneText.store.failures.already_subscribed,
     );
@@ -133,7 +133,7 @@ describe('Mi suscripción', () => {
     );
     const go = vi.fn();
     mine({ enabled: on, loadMyPlan: () => Promise.resolve(active()), openPlanPortal, go });
-    expect(await screen.findByText('Plan Pro')).toBeVisible();
+    expect(await screen.findByText('Plan Ultra')).toBeVisible();
     expect(screen.getByText('Se renueva el 10 de febrero de 2027.')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: plansLaneText.mine.manage }));
     await waitFor(() => {

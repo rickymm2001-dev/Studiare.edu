@@ -217,26 +217,32 @@ export function CourseDetailScreen({
   const sidebar = text.sidebar;
   return (
     <>
-      <Breadcrumbs
-        subjectSlug={subject.slug}
-        subjectTitle={subject.title}
-        courseTitle={block.title}
-      />
-      <ScreenHeader
-        title={block.title}
-        kicker={subject.title}
-        {...(block.description ? { description: shortText(block.description) } : {})}
-        badges={
-          <>
-            <Badge variant="neutral">{t.lanes.catalog.card.lessons(block.lessons.length)}</Badge>
-            {block.offer ? (
-              <Badge variant="neutral">{text.months(block.offer.accessMonths)}</Badge>
-            ) : null}
-            {reviewsEnabled ? <CourseRating subjectId={subject.id} load={loadReviews} /> : null}
-          </>
-        }
-      />
-      <div className="grid gap-8 pb-24 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:pb-0">
+      {/* Banner del curso, como en un LMS. Migas, materia, título, descripción y datos en una franja suave */}
+      <div
+        data-course-banner
+        className="flex min-w-0 flex-col gap-3 rounded-[10px] border border-line bg-cream p-5 lg:p-8"
+      >
+        <Breadcrumbs
+          subjectSlug={subject.slug}
+          subjectTitle={subject.title}
+          courseTitle={block.title}
+        />
+        <ScreenHeader
+          title={block.title}
+          kicker={subject.title}
+          {...(block.description ? { description: shortText(block.description) } : {})}
+          badges={
+            <>
+              <Badge variant="neutral">{t.lanes.catalog.card.lessons(block.lessons.length)}</Badge>
+              {block.offer ? (
+                <Badge variant="neutral">{text.months(block.offer.accessMonths)}</Badge>
+              ) : null}
+              {reviewsEnabled ? <CourseRating subjectId={subject.id} load={loadReviews} /> : null}
+            </>
+          }
+        />
+      </div>
+      <div className="grid min-w-0 gap-8 pb-24 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:pb-0">
         <div className="min-w-0 lg:order-1">
           <Tabs
             label={text.tabsLabel}
@@ -258,10 +264,6 @@ export function CourseDetailScreen({
           <div className="overflow-hidden rounded-[10px] border border-line bg-surface shadow-card">
             <CourseCover subjectTitle={subject.title} tone={tone} />
             <div className="flex flex-col gap-4 p-5">
-              <p className="m-0 flex flex-col gap-1">
-                <span className="text-xs font-semibold text-fg-muted">{sidebar.priceLabel}</span>
-                <CoursePrice priceMxn={block.offer?.priceMxn ?? null} className="text-3xl" />
-              </p>
               {owned ? (
                 <>
                   <OwnedBadge endsAt={owned.endsAt} />
@@ -281,7 +283,9 @@ export function CourseDetailScreen({
                     {...purchase}
                   />
                 </div>
-              ) : null}
+              ) : (
+                <CoursePrice priceMxn={null} className="text-base" />
+              )}
               <ul
                 aria-label={store.factsLabel}
                 className="m-0 flex list-none flex-col gap-2 p-0 text-sm text-fg"

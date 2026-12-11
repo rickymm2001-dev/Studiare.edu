@@ -88,11 +88,16 @@ export function CatalogScreen({
 
   return (
     <>
-      <ScreenHeader
-        title={text.title}
-        description={text.description}
-        actions={
-          <div className="relative w-full min-w-0 sm:w-80">
+      <ScreenHeader title={text.title} description={text.description} />
+      {state.status === 'error' ? (
+        <LoadFailed title={text.errorTitle} body={text.errorBody} onRetry={retry} />
+      ) : (
+        <div
+          data-catalog-layout
+          className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)_auto] lg:items-start lg:gap-x-6 lg:gap-y-6"
+        >
+          {/* Una sola fila de herramientas. En teléfono el orden es buscador, chips y luego conteo con orden */}
+          <div className="relative min-w-0 lg:col-span-2 lg:col-start-1 lg:row-start-1">
             <TextField
               type="search"
               label={text.searchLabel}
@@ -103,28 +108,28 @@ export function CatalogScreen({
               onChange={(event) => {
                 update({ q: event.target.value });
               }}
-              className="[&_input]:pl-11"
+              className="w-full min-w-0 [&_input]:pl-11"
             />
             <Search
               aria-hidden
-              className="pointer-events-none absolute bottom-3.5 left-4 size-5 text-fg-muted"
+              className="pointer-events-none absolute top-3.5 left-4 size-5 text-fg-muted"
             />
           </div>
-        }
-      />
-      {state.status === 'error' ? (
-        <LoadFailed title={text.errorTitle} body={text.errorBody} onRetry={retry} />
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-          <nav aria-label={text.subjectsLabel} className="lg:sticky lg:top-24">
+          <nav
+            aria-label={text.subjectsLabel}
+            className="min-w-0 lg:sticky lg:top-24 lg:col-start-1 lg:row-start-2"
+          >
             {catalog === null ? (
-              <div aria-hidden className="flex gap-2 lg:flex-col">
+              <div aria-hidden className="flex gap-2 overflow-hidden lg:flex-col">
                 {[0, 1, 2, 3].map((n) => (
                   <Skeleton key={n} className="h-11 w-32 rounded-full lg:w-full" />
                 ))}
               </div>
             ) : (
-              <ul className="-mx-5 m-0 flex list-none gap-2 overflow-x-auto px-5 pb-2 lg:mx-0 lg:flex-col lg:gap-2 lg:overflow-visible lg:px-0 lg:pb-0">
+              <ul
+                data-subject-chips
+                className="m-0 flex min-w-0 list-none gap-2 overflow-x-auto p-0 [-ms-overflow-style:none] [scrollbar-width:none] lg:flex-col lg:overflow-visible [&::-webkit-scrollbar]:hidden"
+              >
                 <li className="lg:w-full">
                   <button
                     type="button"
@@ -158,7 +163,27 @@ export function CatalogScreen({
               </ul>
             )}
           </nav>
-          <div className="flex min-w-0 flex-col gap-5">
+          <div className="flex min-w-0 items-center justify-between gap-3 lg:col-start-3 lg:row-start-1 lg:justify-end lg:gap-4">
+            <p
+              role={state.status === 'loading' ? undefined : 'status'}
+              className="m-0 min-h-6 text-sm font-semibold whitespace-nowrap text-fg"
+            >
+              {catalog === null ? '' : text.resultCount(shown.length)}
+            </p>
+            <SelectField
+              label={text.sortLabel}
+              labelHidden
+              value={sort}
+              onChange={(event) => {
+                update({
+                  orden: event.target.value === 'recommended' ? null : event.target.value,
+                });
+              }}
+              options={COURSE_SORTS.map((value) => ({ value, label: text.sort[value] }))}
+              className="w-48 min-w-0 shrink [&_select]:min-h-11 [&_select]:text-sm"
+            />
+          </div>
+          <div className="flex min-w-0 flex-col gap-5 lg:col-span-2 lg:col-start-2 lg:row-start-2">
             {unknownSubject ? (
               <p role="status" className="m-0 text-sm font-semibold text-fg">
                 {text.unknownSubjectTitle}. {text.unknownSubjectBody}
@@ -173,25 +198,6 @@ export function CatalogScreen({
                 {...(purchase ? { purchase } : {})}
               />
             ) : null}
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <p
-                role={state.status === 'loading' ? undefined : 'status'}
-                className="m-0 min-h-6 text-sm font-semibold text-fg"
-              >
-                {catalog === null ? '' : text.resultCount(shown.length)}
-              </p>
-              <SelectField
-                label={text.sortLabel}
-                value={sort}
-                onChange={(event) => {
-                  update({
-                    orden: event.target.value === 'recommended' ? null : event.target.value,
-                  });
-                }}
-                options={COURSE_SORTS.map((value) => ({ value, label: text.sort[value] }))}
-                className="w-full sm:w-64"
-              />
-            </div>
             {state.status === 'loading' ? (
               <div role="status" aria-live="polite">
                 <span className="sr-only">{text.loading}</span>

@@ -37,10 +37,30 @@ test.describe('pregrado sin sesión', () => {
     ).toBeVisible();
   });
 
+  test('el botón principal de la portada lleva al catálogo con precios', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: landing.catalogCta }).first().click();
+    await expect(page).toHaveURL(/\/cursos$/);
+  });
+
   test('la portada también lleva a entrar con una cuenta que ya existe', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('link', { name: landing.login }).first().click();
+    await page.getByRole('link', { name: landing.nav.login, exact: true }).first().click();
     await expect(page).toHaveURL(/\/acceso\/entrar$/);
+  });
+
+  test('la barra de la portada baja a Cómo funciona y a Preguntas', async ({ page }) => {
+    await page.goto('/');
+    for (const [label, id] of [
+      [landing.nav.method, 'metodo'],
+      [landing.nav.faq, 'preguntas'],
+    ] as const) {
+      await page
+        .getByRole('navigation', { name: landing.nav.label })
+        .getByRole('link', { name: label })
+        .click();
+      await expect(page).toHaveURL(new RegExp(`#${id}$`));
+    }
   });
 
   for (const [path, title] of [

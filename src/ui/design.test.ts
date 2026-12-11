@@ -84,6 +84,15 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
     }
   });
 
+  it('el dock de pregrado en el teléfono es claro, con borde arriba y texto marino, y el del ENARM sigue en pizarra', () => {
+    const dock = read('app/layout/BottomNav.tsx');
+    expect(dock).toContain("'border-t border-line text-topbar-fg'");
+    expect(dock).toContain("'text-topbar-fg hover:bg-muted'");
+    // La pizarra queda solo en la rama del ENARM
+    expect(dock).toContain('[--enarm-surface:var(--enarm-slate)] text-slate-fg');
+    expect(dock).toContain("active && 'bg-indicator text-white'");
+  });
+
   it('el botón es una píldora y no tiene variante dorada', () => {
     const button = read('ui/components/button.tsx');
     expect(button).not.toMatch(/\bgold\b/);
@@ -174,6 +183,8 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
       // Barra superior clara de pregrado
       ['--enarm-topbar-fg', '--enarm-surface'],
       ['--enarm-topbar-fg', '--enarm-muted'],
+      // Dock claro de pregrado en el teléfono. Texto e íconos marino sobre el cristal y sobre el hover
+      ['--enarm-topbar-fg', '--enarm-canvas'],
       ['--enarm-fg', '--enarm-cream'],
       ['--enarm-fg', '--enarm-panel'],
       ['--enarm-fg', '--enarm-sage'],

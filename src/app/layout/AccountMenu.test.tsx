@@ -108,6 +108,16 @@ describe('menú de Cuenta en computadora', () => {
 });
 
 describe('Cuenta en el teléfono', () => {
+  it('el dock de pregrado es claro, con borde arriba y texto marino, sin la pizarra', () => {
+    renderIn(<BottomNav nav={nav('student')} user={user} />, screenPath('progress'));
+    const dock = screen.getByRole('navigation', { name: t.nav.label });
+    expect(dock.className).toContain('border-t');
+    expect(dock.className).toContain('text-topbar-fg');
+    expect(dock.innerHTML).not.toContain('slate');
+    // La sección activa conserva la píldora del indicador
+    expect(dock.querySelector('[class*="bg-indicator"]')).not.toBeNull();
+  });
+
   it('el quinto lugar del dock es Cuenta y abre la hoja con el mismo contenido', async () => {
     const person = userEvent.setup();
     renderIn(<BottomNav nav={nav('student')} user={user} />, screenPath('progress'));

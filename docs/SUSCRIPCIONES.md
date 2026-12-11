@@ -1,6 +1,18 @@
-# Suscripciones Plus, Pro y Premium (B3)
+# Suscripciones Pro, Max y Ultra (B3)
 
-Plus abre las herramientas, Premium abre herramientas e inteligencia artificial sin cursos, y Pro abre todos los cursos con sus asesorías y las herramientas (y la IA, por confirmar). Premium solo queda preparado en la base, sin pantalla propia. Todo vive detrás de la bandera coursePlans, que nace apagada.
+## Nombres visibles (10 de diciembre de 2026)
+
+Las claves internas no cambian (base de datos, código, Stripe, metadata). Solo cambia lo que ve el alumno. En el resto de este documento, cuando aparece una clave en código o con la palabra «clave», es la interna.
+
+| Clave interna | Nombre visible | Qué abre |
+| --- | --- | --- |
+| plus | Pro | Herramientas de estudio |
+| premium | Max | Herramientas, IA y simuladores, sin cursos |
+| pro | Ultra | Todos los cursos con asesorías, IA y herramientas |
+
+El mapa vive en un solo lugar del código, el comentario al inicio de src/i18n/lanes/plans.ts. Ojo con el cruce de nombres. La clave pro se muestra Ultra y el nombre Pro lo lleva la clave plus.
+
+Pro (clave plus) abre las herramientas, Max (clave premium) abre herramientas, inteligencia artificial y simuladores sin cursos, y Ultra (clave pro) abre todos los cursos con sus asesorías, la IA y las herramientas (la IA de Ultra, por confirmar). Max solo queda preparado en la base, sin pantalla propia. Todo vive detrás de la bandera coursePlans, que nace apagada.
 
 ## Flujo
 
@@ -20,7 +32,7 @@ Plus abre las herramientas, Premium abre herramientas e inteligencia artificial 
 
 Idempotencia, por tres capas. El id del evento (payment_webhook_events), el id de la factura (llave primaria) y un índice único por referencia, alcance y fecha de fin. Un evento viejo no pisa a uno nuevo (last_event_at y periodo más nuevo).
 
-Alcances por plan, en datos (plan_scopes). Plus abre tools. Premium abre tools y ai, sin cursos. Pro abre all_courses y tools, y ai por confirmar con Ricardo (migración 20261230000002_pro_ai.sql). Ver la sección Qué da cada plan.
+Alcances por plan, en datos (plan_scopes). La clave plus (Pro) abre tools. La clave premium (Max) abre tools y ai, sin cursos. La clave pro (Ultra) abre all_courses y tools, y ai por confirmar con Ricardo (migración 20261230000002_pro_ai.sql). Ver la sección Qué da cada plan.
 
 ## Reglas de seguridad que se agregaron tras la revisión
 
@@ -30,7 +42,7 @@ Alcances por plan, en datos (plan_scopes). Plus abre tools. Premium abre tools y
 - Dos suscripciones del mismo alumno. La sesión de pago vence a los 35 a 65 minutos (el mínimo de Stripe es 30 y se deja un margen de 5) y su llave de idempotencia es por alumno, plan, periodo y cliente. Quien paga primero gana. Una segunda suscripción cuenta como estorbo solo si tiene un pago con acceso vigente, no basta con que Stripe la marque activa, así dos cobros abiertos a la vez no se cancelan entre sí. Si de todos modos se paga una segunda mientras hay otra con acceso, la factura se anota, no da acceso y se encola cancelarla con la cola del ENARM (billing_actions, motivo second_subscription). Esa cola solo cancela, no devuelve el dinero. El reembolso lo hace una persona en Stripe al ver el aviso.
 - Reembolso total o contracargo perdido de la factura de un plan. La factura se ubica por el PaymentIntent. Se quita el acceso de ese periodo (motivo refund o chargeback), se encola cancelar la suscripción para que no se renueve y se deja un aviso al administrador en admin_alerts. La cancelación es inmediata y quitaría el periodo vigente, así que solo se encola cuando la factura es del periodo vigente. El reembolso de una factura vieja ya vencida solo se anota y avisa, y la suscripción sigue. Un contracargo abierto solo avisa. Los reembolsos parciales no cambian nada. Lo anotado vive en course_subscription_incidents, que solo se agrega.
 - Un estado viejo no regresa la suscripción. invoice.paid avanza la hora del último aviso, una suscripción con un pago no vuelve a incompleta y un cobro fallido anterior a una factura pagada se ignora.
-- El Price de Stripe se revisa al vender. Debe estar activo, en pesos, por el monto de la base, recurrente de un solo intervalo, sin uso medido ni prueba gratis, y su producto de Stripe debe estar activo y llevar en su metadata studiare_plan con el nombre del plan (plus, pro o premium). Sin esa marca no se vende.
+- El Price de Stripe se revisa al vender. Debe estar activo, en pesos, por el monto de la base, recurrente de un solo intervalo, sin uso medido ni prueba gratis, y su producto de Stripe debe estar activo y llevar en su metadata studiare_plan con el nombre del plan (plus, pro o premium, las claves internas). Sin esa marca no se vende.
 
 ## Configuración que exige el portal y el despliegue
 
@@ -57,44 +69,44 @@ Son la decisión comercial. No van en el código, en las pruebas ni en los texto
 
 | Plan | Mensual | Anual redondeado (12 meses menos una mensualidad y media) |
 | --- | --- | --- |
-| Plus | 99 pesos | 1,040 pesos |
-| Premium, ya con IA | 179 pesos | 1,880 pesos |
-| Pro | 549 pesos | 5,765 pesos |
+| Pro (clave plus) | 99 pesos | 1,040 pesos |
+| Max (clave premium), ya con IA | 179 pesos | 1,880 pesos |
+| Ultra (clave pro) | 549 pesos | 5,765 pesos |
 
 - El anual sale de multiplicar la mensualidad por 10.5 y Ricardo decidió que se redondea al peso, que son las cifras de la tabla
 - Regla de asesorías. Todo lo que incluye un curso incluye asesorías con el instructor. Un plan que no abre cursos no las incluye
-- Choque con lo construido, ya resuelto en la migración 20261230000001_plan_scopes_ladder.sql, pendiente de aplicar con el sí de Ricardo porque toca la base real. Premium dejó de abrir todos los cursos y abre herramientas e IA, Pro conserva los cursos y las herramientas
+- Choque con lo construido, ya resuelto en la migración 20261230000001_plan_scopes_ladder.sql, pendiente de aplicar con el sí de Ricardo porque toca la base real. Max (premium) dejó de abrir todos los cursos y abre herramientas e IA, Ultra (pro) conserva los cursos y las herramientas
 - Nada de esto está cargado en la base real. Los planes siguen escondidos, sin precio y con la bandera coursePlans apagada
 
 ## Qué da cada plan
 
 La escalera comercial que fijó Ricardo el 2026-12-10 va así.
 
-| Plan | Alcances en plan_scopes | Qué abre |
+| Plan visible (clave) | Alcances en plan_scopes | Qué abre |
 | --- | --- | --- |
-| Plus, el más barato | tools | Herramientas de estudio, apuntes y repaso |
-| Premium, el intermedio | tools y ai | Herramientas y la IA, sin cursos y sin asesorías |
-| Pro, el más alto | all_courses, tools y ai (ai por confirmar) | Todos los cursos con asesorías del instructor, herramientas y, si se confirma, la IA |
+| Pro (plus), el más barato | tools | Herramientas de estudio, apuntes y repaso |
+| Max (premium), el intermedio | tools y ai | Herramientas, la IA y los simuladores, sin cursos y sin asesorías |
+| Ultra (pro), el más alto | all_courses, tools y ai (ai por confirmar) | Todos los cursos con asesorías del instructor, herramientas y, si se confirma, la IA |
 
-- Regla de asesorías. Todo lo que incluye un curso incluye asesorías con el instructor. Un plan que no abre cursos no las incluye. Las asesorías y las reseñas cuelgan del acceso a una materia (review_has_access), y ai y tools no cuentan, así que Premium queda fuera sin más cambios
+- Regla de asesorías. Todo lo que incluye un curso incluye asesorías con el instructor. Un plan que no abre cursos no las incluye. Las asesorías y las reseñas cuelgan del acceso a una materia (review_has_access), y ai y tools no cuentan, así que Max queda fuera sin más cambios
 - Alcance nuevo ai. Vive en access_grants y en plan_scopes, sin clase, bloque ni materia, igual que tools. Nunca abre una clase, no cuenta como curso en el cliente (grantsCourse) y el servidor lo consulta con has_ai_access(usuario), una función solo de la llave de servicio que las funciones de IA del servidor usarán. Mis cursos recibe el renglón ai en my_access, y el panel lo muestra como Inteligencia artificial. El panel no da accesos ai a mano porque admin_give_course_access no lo acepta
 - La regla de que el servidor da tools a los tres planes se conserva
-- La migración 20261230000001_plan_scopes_ladder.sql borra la fila de Premium con all_courses, agrega la de Premium con ai y deja la de Pro con ai en la migración aparte 20261230000002_pro_ai.sql. Trae una guarda que aborta si existiera una suscripción de Premium sin terminar con accesos all_courses vivos. Hoy no existe ninguna suscripción, así que no hay nada que migrar
+- La migración 20261230000001_plan_scopes_ladder.sql borra la fila de la clave premium (Max) con all_courses, agrega la de premium con ai y deja la de la clave pro (Ultra) con ai en la migración aparte 20261230000002_pro_ai.sql. Trae una guarda que aborta si existiera una suscripción de la clave premium sin terminar con accesos all_courses vivos. Hoy no existe ninguna suscripción, así que no hay nada que migrar
 - Qué se revisó. has_access, has_tools, la compra y la tienda, las asesorías y reseñas, el panel del instructor, la importación de alumnos y las funciones de suscripción ramifican con listas explícitas de alcance, así que un acceso ai no abre nada de eso. Solo se redefinieron grant_access (rechaza un destino en ai) y my_access (devuelve el renglón ai)
 
 ## Preguntas abiertas
 
-- Si Pro incluye también la IA de Premium. La lectura es que sí, porque es el plan más alto, pero sigue POR CONFIRMAR con Ricardo. La fila (pro, ai) vive en su propia migración, 20261230000002_pro_ai.sql, que el CI corre pero que no está en deploy/a2.json ni en la lista de plans.test.ts. Se suma al plan de despliegue solo con el sí de Ricardo. Si dice que no, se borra esa migración. Las pruebas SQL comparan contra plan_scopes y valen en cualquiera de los dos casos
-- Quien tiene Premium no puede contratar Pro sin cancelar antes, porque la tienda contesta already_subscribed, y el cambio de plan en el portal de Stripe está apagado. Falta decidir cómo se sube de Premium a Pro
+- Si Ultra (clave pro) incluye también la IA de Max (clave premium). La lectura es que sí, porque es el plan más alto, pero sigue POR CONFIRMAR con Ricardo. La fila (pro, ai) vive en su propia migración, 20261230000002_pro_ai.sql, que el CI corre pero que no está en deploy/a2.json ni en la lista de plans.test.ts. Se suma al plan de despliegue solo con el sí de Ricardo. Si dice que no, se borra esa migración. Las pruebas SQL comparan contra plan_scopes y valen en cualquiera de los dos casos
+- Quien tiene Max no puede contratar Ultra sin cancelar antes, porque la tienda contesta already_subscribed, y el cambio de plan en el portal de Stripe está apagado. Falta decidir cómo se sube de Max a Ultra
 - Si el dinero o el crédito es lo que recibe el alumno que recomienda a otro alumno en su 10 por ciento de comisión (ver Lo que decide Paco)
 - Los precios no están cargados. Se cargan en product_prices, con su stripe_price_id, cuando Paco tenga los Price de Stripe. Hasta entonces no hay cifras en la base ni en el código
 
 ## Lo que decide Paco
 
-- Los precios de Plus y Pro, mensual, anual o ambos, y si se muestran. Viven en product_prices y no hay cifras en el código.
-- Si Plus es el único que abre herramientas o también Pro y Premium. Hoy el servidor da tools a los tres y el cliente abre herramientas con cualquier acceso vigente a un curso o a las herramientas. La IA sola no abre herramientas.
+- Los precios de Pro y Ultra, mensual, anual o ambos, y si se muestran. Viven en product_prices y no hay cifras en el código.
+- Si Pro es el único que abre herramientas o también Max y Ultra. Hoy el servidor da tools a los tres y el cliente abre herramientas con cualquier acceso vigente a un curso o a las herramientas. La IA sola no abre herramientas.
 - Si las suscripciones generan comisión. Decidido que sí, falta construirlo y definir dinero o crédito para el alumno. La regla es 20 por ciento al promotor por su recomendado directo y por todos los alumnos que lleguen a través de él, y 10 por ciento al alumno que recomienda a otro alumno. Hoy no generan comisión ni usan créditos.
-- Si Premium se vende alguna vez.
+- Si Max se vende alguna vez.
 
 ## Cómo se prende (solo con el sí de Ricardo, porque toca la base real)
 
@@ -111,6 +123,6 @@ El precio recurrente sigue bloqueado en el panel. Desbloquearlo pide una funció
 
 - La IA de pregrado todavía no consulta has_ai_access, así que el alcance ai aún no abre nada.
 - Desbloqueo del precio recurrente en el panel con validación contra Stripe.
-- Pantalla de Premium, si Paco decide venderlo.
+- Pantalla de Max, si Paco decide venderlo.
 - Devolver el dinero de una segunda suscripción pagada por error, que hoy hace una persona.
 - Correos de aviso de cobro fallido o de fin de suscripción, que necesitan el sí de Ricardo para enviarse a alumnos.

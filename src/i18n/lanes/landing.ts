@@ -2,18 +2,19 @@
 // que los bloques de este carril agreguen sus textos aquí y no toquen es-MX.ts. Español de México con trato de tú,
 // sin prometer calificaciones ni resultados. Ningún precio va escrito aquí. Viven en product_prices y la tienda los muestra
 export const landingLaneText = {
-  /** Portada de venta de la construcción de pregrado, dirección Lámina del rediseño de marca. Solo promete lo
-   *  que ya existe (clases en video, cuestionarios por clase, apuntes, repaso, pago único y 12 meses de acceso) */
+  /** Portada de venta de la construcción de pregrado, replanteo del 10 de diciembre de 2026 (docs/REPLANTEO_ESTRUCTURA.md).
+   *  Vende el estudio completo y sus tres herramientas. Los precios salen siempre de la base. Solo promete lo que ya
+   *  existe, y lo que no (simulador con IA) va marcado como próximamente */
   pregrado: {
     documentTitle: 'Ciencias básicas de medicina, con clases, cuestionarios y repaso',
     eyebrow: 'Ciencias básicas para medicina de pregrado',
-    title: 'Ciencias básicas, explicadas para que se te queden.',
+    title: 'Estudia ciencias básicas con repaso espaciado, notas y simuladores.',
     subtitle:
-      'Clases en video de Anatomía, Bioquímica, Biología celular y molecular, Fisiología e Inmunología. Después de cada clase practicas con su cuestionario y el repaso espaciado te ayuda a llegar al examen con el tema fresco.',
+      'Ves la clase, tomas notas que se vuelven tarjetas y repasas justo cuando toca. Después practicas con simuladores de parcial.',
+    catalogCta: 'Ver cursos y precios',
     cta: 'Crear cuenta gratis',
-    login: 'Ya tengo cuenta',
     facts: [
-      'Pago único, sin mensualidades',
+      'Pago único por curso',
       'Tarjeta, OXXO o SPEI',
       'Acceso por 12 meses que se activa solo',
       'En tu teléfono y en tu computadora',
@@ -21,21 +22,41 @@ export const landingLaneText = {
     factsLabel: 'Lo básico de tu compra',
     nav: {
       label: 'Secciones de la portada',
-      catalog: 'Catálogo',
-      method: 'Cómo estudias',
-      includes: 'Qué incluye',
+      catalog: 'Cursos',
+      method: 'Cómo funciona',
+      plans: 'Planes',
       faq: 'Preguntas',
-      login: 'Inicia sesión',
+      login: 'Entrar',
+      signUp: 'Crear cuenta',
     },
-    /** La ilustración del héroe. Explica los tres niveles de compra, sin productos ni precios */
-    levelsArt: {
-      label: 'Cómo se ordena una materia, de lo más grande a lo más puntual',
-      note: 'Ilustración. Cada materia muestra sus bloques, sus clases y sus precios en el catálogo.',
-      layers: [
-        ['Materia completa', 'Todas sus clases y cuestionarios'],
-        ['Bloque', 'Un tema grande, con varias clases'],
-        ['Clase suelta', 'Un tema puntual, con su cuestionario'],
+    /** La composición del héroe, hecha en HTML. Todo es ilustrativo y va marcado. Se sustituye por capturas reales */
+    classArt: {
+      label: 'Cómo se ve una clase, con su video, su temario, una tarjeta de repaso y una nota',
+      note: 'Ilustración con datos de ejemplo.',
+      lessonTitle: 'Glucólisis, paso a paso',
+      lessonTime: '12:40',
+      lessonLength: '24:10',
+      syllabusTitle: 'Temario',
+      syllabus: [
+        ['Qué es la glucólisis', 'done'],
+        ['Fase de inversión de energía', 'done'],
+        ['Glucólisis, paso a paso', 'current'],
+        ['Cuestionario de la clase', 'todo'],
       ],
+      syllabusStates: { done: 'Vista', current: 'Estás aquí', todo: 'Pendiente' },
+      card: {
+        label: 'Tarjeta de repaso',
+        due: 'Toca hoy',
+        question: '¿En qué parte de la célula ocurre la glucólisis?',
+        answer: 'En el citosol.',
+        actions: ['Otra vez', 'Bien'],
+      },
+      noteBox: {
+        label: 'Tu nota',
+        minute: 'Minuto 12:40',
+        text: 'Al inicio se gastan 2 ATP y al final se obtienen 4.',
+        action: 'Hacer tarjeta',
+      },
     },
     subjectsLabel: 'Materias',
     subjects: [
@@ -46,62 +67,133 @@ export const landingLaneText = {
       'Inmunología',
     ],
     catalog: {
-      title: 'Compra solo lo que te falta',
+      title: 'Elige tu curso y ve su precio',
       intro:
-        '¿Te atoraste en un tema? Compra solo esa clase. Si prefieres repasar un bloque antes del parcial o llevarte la materia entera, también puedes. Ves el precio de cada opción antes de pagar.',
-      levels: [
-        ['Clase suelta', 'Un tema puntual, para reforzar justo la parte que se te complica.'],
-        ['Bloque', 'Varias clases de un mismo tema, en el orden en que las arma tu instructor.'],
-        ['Materia completa', 'Todas las clases y cuestionarios de la materia, de principio a fin.'],
-      ],
+        'Cada curso trae sus clases en video y su cuestionario. Ves el precio antes de crear tu cuenta y pagas solo lo que eliges.',
+      /** Los textos de CatalogSlot, que se conserva sin usarse en la portada */
       subjectsLabel: 'Materias disponibles',
+      chipsLabel: 'Ver los cursos de una materia',
+      regionLabel: 'Cursos destacados',
+      loading: 'Cargando los cursos',
+      errorTitle: 'No pudimos cargar los cursos',
+      errorBody: 'Revisa tu conexión e intenta de nuevo. También puedes verlos en el catálogo.',
+      retry: 'Volver a cargar',
       placeholderBadge: 'Próximamente',
-      placeholderTitle: 'El catálogo se abre pronto',
+      placeholderTitle: 'Los cursos se abren pronto',
       placeholderText: 'Crea tu cuenta hoy y entra a ver las clases en cuanto abramos la tienda.',
+      all: 'Ver todos los cursos',
     },
-    methodTitle: 'Así estudias cada tema',
+    toolsTitle: 'Tres herramientas para que lo estudiado se quede',
+    toolsIntro:
+      'No es solo ver videos. En la misma clase tienes con qué repasar, apuntar y practicar.',
+    mockNote: 'Ilustración con datos de ejemplo.',
+    soonBadge: 'Próximamente',
+    tools: {
+      spaced: {
+        title: 'Repaso espaciado',
+        lead: 'La app decide qué repasar hoy para que no se te olvide.',
+        body: 'Cada tarjeta vuelve justo antes de que la olvides. Abres, contestas unos minutos y listo, sin armar tu propio calendario.',
+        mock: {
+          label: 'Ejemplo de repaso de hoy',
+          heading: 'Tu repaso de hoy',
+          rows: [
+            ['Glucólisis', 'Toca hoy'],
+            ['Ciclo de Krebs', 'Toca mañana'],
+            ['Cadena respiratoria', 'Toca en unos días'],
+          ],
+          question: '¿Qué molécula entra al ciclo de Krebs?',
+          reveal: 'Mostrar respuesta',
+        },
+      },
+      notes: {
+        title: 'Notas que se vuelven tarjetas',
+        lead: 'Tomas apuntes junto al video y una marca los convierte en tarjetas.',
+        body: 'Escribes mientras ves la clase, con el minuto guardado. Marcas la idea importante y ya está en tu repaso, sin copiarla dos veces.',
+        mock: {
+          label: 'Ejemplo de notas junto al video',
+          heading: 'Notas de la clase',
+          lines: [
+            ['2:10', 'La glucosa entra a la célula y se fosforila.', false],
+            ['12:40', 'Al inicio se gastan 2 ATP y al final se obtienen 4.', true],
+            ['18:05', 'El piruvato sigue a la mitocondria si hay oxígeno.', false],
+          ],
+          made: 'Tarjeta creada',
+        },
+      },
+      simulators: {
+        title: 'Simuladores de parcial',
+        lead: 'Practica con un examen cronometrado antes de tu parcial.',
+        body: 'Contestas con el tiempo corriendo, con preguntas de tu instructor, y al final revisas qué fallaste y por qué.',
+        ai: 'Con el plan Max, un simulador con inteligencia artificial te pone preguntas por nivel de dificultad.',
+        mock: {
+          label: 'Ejemplo de un simulador de parcial',
+          heading: 'Simulador de parcial',
+          timeLeft: 'Tiempo restante',
+          time: '38:12',
+          question: '¿Dónde se lleva a cabo la glucólisis?',
+          options: ['Mitocondria', 'Citosol', 'Núcleo'],
+          selected: 1,
+          level: 'Nivel de dificultad con IA',
+        },
+      },
+    },
+    methodTitle: 'Así es una clase en Studiare',
     methodIntro:
-      'Primero entiendes, luego compruebas qué te quedó y al final lo fijas con repasos cortos, justo antes de que se te olvide.',
+      'Todo pasa en la misma pantalla. Primero entiendes, luego compruebas qué te quedó y al final lo fijas con repasos cortos.',
     method: [
+      ['Ves la clase', 'El video del tema, con su temario a un lado, cuando y donde quieras.'],
       [
-        'Ves la clase',
-        'El video del tema, en el orden que armó tu instructor, cuando y donde quieras.',
+        'Tomas notas y haces tarjetas ahí mismo',
+        'Escribes junto al video y marcas lo importante para volverlo tarjeta, sin salir de la clase.',
       ],
       [
         'Contestas el cuestionario',
-        'Preguntas de esa misma clase. Al enviar ves qué acertaste y la explicación de cada respuesta.',
+        'Preguntas de esa misma clase. Al enviar ves qué acertaste y la explicación, y lo que fallas se vuelve tarjeta.',
       ],
-      ['Tomas apuntes', 'Escribes lo importante con tus palabras y lo conviertes en tarjetas.'],
       [
         'Repasas unos minutos al día',
         'El repaso espaciado te dice qué tarjetas tocan hoy, para que lo aprendido dure.',
       ],
     ],
-    includesTitle: 'Qué incluye tu acceso',
-    includesIntro: 'Esto tienes en tu cuenta desde tu primera compra.',
-    includes: [
-      [
-        'Clases en video',
-        'Por materia, por bloque o por clase. Las ves en el teléfono o en la computadora, sin descargar nada.',
-      ],
-      [
-        'Cuestionarios por clase',
-        'Practicas con preguntas del mismo tema y revisas la explicación de cada respuesta.',
-      ],
-      ['Apuntes', 'Tomas apuntes en esquema junto a tus clases y los vuelves tarjetas.'],
-      [
-        'Repaso espaciado',
-        'Un algoritmo de repaso decide qué repasar cada día, para que no estudies todo de nuevo.',
-      ],
-      [
-        'Pago único',
-        'Pagas una vez, con tarjeta, en OXXO o por SPEI. Cuando termina tu acceso no se te cobra de nuevo.',
-      ],
-      [
-        'Acceso por 12 meses',
-        'Tu acceso se activa solo en cuanto se confirma el pago y dura 12 meses desde tu compra.',
-      ],
-    ],
+    plans: {
+      title: 'Planes para estudiar con más herramientas',
+      intro: 'Elige el que se ajuste a lo que necesitas. Cancelas cuando quieras.',
+      regionLabel: 'Planes por suscripción',
+      loading: 'Cargando precio',
+      pricePending: 'Precio disponible pronto',
+      errorBody: 'No pudimos cargar los precios. Intenta de nuevo en unos minutos.',
+      retry: 'Volver a cargar',
+      perMonth: (price: string) => `${price} al mes`,
+      perYear: (price: string) => `${price} al año`,
+      taxIncluded: 'IVA incluido. Se renueva solo hasta que lo canceles.',
+      choose: (plan: string) => `Crear cuenta para elegir ${plan}`,
+      chooseShort: 'Crear cuenta',
+      tiers: {
+        pro: {
+          name: 'Pro',
+          summary: 'Repaso y apuntes.',
+          items: ['Repaso espaciado con tus tarjetas', 'Apuntes junto a tus clases'],
+        },
+        max: {
+          name: 'Max',
+          summary: 'Lo de Pro, más IA y simuladores.',
+          items: [
+            'Todo lo de Pro',
+            'Inteligencia artificial para redactar tus tarjetas',
+            'Simuladores de parcial',
+          ],
+        },
+        ultra: {
+          name: 'Ultra',
+          summary: 'Todos los cursos, asesorías e IA.',
+          items: [
+            'Todos los cursos',
+            'Asesorías con tu instructor',
+            'Todas las herramientas con IA',
+          ],
+        },
+      },
+    },
     faqTitle: 'Antes de comprar',
     faqIntro: 'Lo que conviene saber antes de pagar tu primera clase.',
     faq: [
@@ -115,7 +207,7 @@ export const landingLaneText = {
       ],
       [
         '¿Puedo comprar solo una clase?',
-        'Sí. Puedes comprar una clase suelta, un bloque o la materia completa. Cada opción muestra su precio antes de pagar.',
+        'Sí. Puedes comprar una clase suelta, un curso o la materia completa. Cada opción muestra su precio antes de pagar.',
       ],
       [
         '¿Y si no es para mí?',
@@ -133,7 +225,7 @@ export const landingLaneText = {
     refundsLink: 'Leer la política de devoluciones',
     finalTitle: 'Empieza por el tema que hoy se te complica',
     finalText:
-      'Crear tu cuenta es gratis. Pagas solo cuando eliges una clase, un bloque o una materia.',
+      'Crear tu cuenta es gratis. Ves los cursos y sus precios, y pagas solo cuando eliges.',
     footer: {
       sections: 'Secciones',
       legal: 'Legal',

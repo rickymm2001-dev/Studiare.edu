@@ -10,6 +10,7 @@ import type { StoreCatalog } from '@/data/catalog/storeCatalog';
 import { accessEntry, IDS, NOW, TEST_PRICES } from '@/features/store/testFixtures';
 import { t } from '@/i18n/es-MX';
 import { CatalogScreen } from './CatalogScreen';
+import { CourseCover } from './CourseCover';
 import { OTHER, OTHER_PRICES, TWO_SUBJECTS } from './testCatalog';
 
 afterEach(() => {
@@ -64,6 +65,58 @@ describe('Catálogo de cursos', () => {
     // El curso que no se vende lo dice
     const free = screen.getByRole('link', { name: 'Bloque dos' }).closest('article') as HTMLElement;
     expect(free).toHaveTextContent(t.lanes.catalog.card.notForSale);
+  });
+
+  it('los chips de materias se desplazan en su propio contenedor y no ensanchan la página', async () => {
+    open();
+    await screen.findByRole('list', { name: text.regionLabel });
+    const nav = screen.getByRole('navigation', { name: text.subjectsLabel });
+    const chips = nav.querySelector('[data-subject-chips]');
+    expect(chips?.className).toContain('overflow-x-auto');
+    expect(chips?.className).toContain('min-w-0');
+    expect(chips?.className).toContain('[scrollbar-width:none]');
+    expect(nav.className).toContain('min-w-0');
+    const layout = document.querySelector('[data-catalog-layout]');
+    expect(layout?.className).toContain('min-w-0');
+    expect(layout?.className).toContain('grid-cols-1');
+  });
+
+  it('la barra de herramientas va en una fila con buscador, conteo y orden con su etiqueta accesible', async () => {
+    open();
+    await screen.findByRole('list', { name: text.regionLabel });
+    const search = screen.getByRole('searchbox', { name: text.searchLabel });
+    const sort = screen.getByRole('combobox', { name: text.sortLabel });
+    const layout = document.querySelector('[data-catalog-layout]') as HTMLElement;
+    const count = within(layout).getByRole('status');
+    expect(count).toHaveTextContent(text.resultCount(3));
+    // Orden en el documento: buscador, chips, conteo con orden, resultados
+    const order = [
+      search,
+      screen.getByRole('navigation', { name: text.subjectsLabel }),
+      count,
+      sort,
+    ];
+    for (let i = 1; i < order.length; i += 1) {
+      const previous = order[i - 1] as HTMLElement;
+      const next = order[i] as HTMLElement;
+      expect(
+        previous.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it('la portada de la tarjeta es contenida, con patrón SVG, y con imagen usa carga perezosa', async () => {
+    open();
+    await screen.findByRole('list', { name: text.regionLabel });
+    const cover = document.querySelector('[data-course-cover]');
+    expect(cover?.className).toContain('max-h-44');
+    expect(cover?.querySelector('svg pattern')).not.toBeNull();
+    expect(cover?.innerHTML).not.toMatch(/gradient/i);
+    cleanup();
+    render(<CourseCover subjectTitle="Materia" tone="mi" imageUrl="/portada.png" />);
+    const image = document.querySelector('[data-course-cover] img');
+    expect(image).toHaveAttribute('loading', 'lazy');
+    expect(image?.className).toContain('object-cover');
   });
 
   it('filtra por materia con la columna, con conteos, y lo deja en la dirección', async () => {

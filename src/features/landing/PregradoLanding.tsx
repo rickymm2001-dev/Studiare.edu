@@ -1,31 +1,34 @@
-// Portada de venta de pregrado, dirección Lámina del rediseño de marca. Lo primero que ve quien no tiene sesión en
-// la construcción de pregrado. Todo en Inter, sin serif, marino y cielo del logo, y
-// un solo momento de movimiento, las tres capas de la ilustración del héroe que se acomodan al cargar. Lo demás solo
-// se mueve cuando la persona lo toca. No habla del ENARM ni trae precios, que viven en product_prices y los muestra el
-// catálogo (CatalogSlot). Solo promete lo que ya existe. El texto vive en src/i18n/lanes/landing.ts
-import {
-  ArrowRight,
-  BookOpenCheck,
-  CalendarRange,
-  Check,
-  ChevronDown,
-  ClipboardCheck,
-  CreditCard,
-  NotebookPen,
-  PlayCircle,
-  type LucideIcon,
-} from 'lucide-react';
-import { type CSSProperties } from 'react';
+// Portada pública de pregrado, replanteo del 10 de diciembre de 2026 (docs/REPLANTEO_ESTRUCTURA.md), dirección
+// Lámina. Lo primero que ve quien no tiene sesión. Vende el estudio completo y sus tres herramientas (repaso
+// espaciado, notas que se vuelven tarjetas y simuladores) y muestra el catálogo con precios, que salen de la base
+// y nunca de aquí. Orden: barra clara, héroe, materias, catálogo, herramientas, cómo funciona la clase, planes
+// (solo con la bandera coursePlans), preguntas, cierre y pie. Instructores queda fuera hasta que haya lectura
+// pública de instructores. Un solo movimiento no pedido, la composición del héroe al cargar. Las lecturas se bajan
+// con import dinámico para que nada de datos entre al JavaScript inicial. El texto vive en src/i18n/lanes/landing.ts
+import { ArrowRight, Check, ChevronDown } from 'lucide-react';
+import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import logoDarkUrl from '@/assets/brand/studiare-logo-dark.png';
 import { BRAND } from '@/config/brand';
+import { isFeatureEnabled } from '@/config/featureFlags';
+import { catalogPath } from '@/features/store/paths';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { legalText } from '@/i18n/legal';
 import { t } from '@/i18n/es-MX';
-import { CatalogSlot } from './CatalogSlot';
+import { ClassComposition } from './ClassComposition';
+import { LandingCatalog } from './LandingCatalog';
+import { LandingNav, type LandingNavItem } from './LandingNav';
+import { LandingPlans } from './LandingPlans';
+import { ToolsSection } from './ToolsSection';
+import {
+  loadLandingCatalog,
+  loadLandingPlans,
+  type LoadLandingCatalog,
+  type LoadLandingPlans,
+} from './landingData';
 import { useActiveSection } from './useReveal';
 import './landing.css';
 import './lamina.css';
@@ -33,89 +36,39 @@ import './lamina.css';
 const text = landingLaneText.pregrado;
 const paths = accessLaneText.paths;
 
-/** Un ícono por cada punto de Qué incluye, en el orden de la lista */
-const INCLUDE_ICONS: LucideIcon[] = [
-  PlayCircle,
-  ClipboardCheck,
-  NotebookPen,
-  BookOpenCheck,
-  CreditCard,
-  CalendarRange,
-];
-
-const SECTION_IDS = ['catalogo', 'metodo', 'incluye', 'preguntas'] as const;
-
-const style = (vars: Record<string, string | number>) => vars as CSSProperties;
-
-/** Tres marcos, uno dentro de otro, como se ordena una materia. Es una ilustración, sin productos ni precios */
-function LevelsArt() {
-  const art = text.levelsArt;
-  const [subject, block, lesson] = art.layers;
-  return (
-    <figure className="lm-art" aria-labelledby="lm-art-caption">
-      <div className="lm-art__layer lm-art__layer--subject" style={style({ '--d': '120ms' })}>
-        <p className="lm-art__name">{subject[0]}</p>
-        <p className="lm-art__desc">{subject[1]}</p>
-        <div className="lm-art__layer lm-art__layer--block" style={style({ '--d': '380ms' })}>
-          <p className="lm-art__name">{block[0]}</p>
-          <p className="lm-art__desc">{block[1]}</p>
-          <div className="lm-art__layer lm-art__layer--lesson" style={style({ '--d': '640ms' })}>
-            <span className="lm-art__play" aria-hidden>
-              <PlayCircle />
-            </span>
-            <span>
-              <span className="lm-art__name">{lesson[0]}</span>
-              <span className="lm-art__desc">{lesson[1]}</span>
-            </span>
-            <span className="lm-art__check" aria-hidden>
-              <Check />
-            </span>
-          </div>
-        </div>
-      </div>
-      <figcaption id="lm-art-caption" className="lm-art__note">
-        <span className="sr-only">{art.label}. </span>
-        {art.note}
-      </figcaption>
-    </figure>
-  );
+export interface PregradoLandingProps {
+  loadCatalog?: LoadLandingCatalog;
+  loadPlans?: LoadLandingPlans;
+  /** Se pasa en pruebas. Por omisión lee la bandera coursePlans */
+  plansEnabled?: () => boolean;
 }
 
-export function PregradoLanding() {
-  const activeSection = useActiveSection(SECTION_IDS);
-  const navItems: { id: (typeof SECTION_IDS)[number]; label: string }[] = [
-    { id: 'catalogo', label: text.nav.catalog },
-    { id: 'metodo', label: text.nav.method },
-    { id: 'incluye', label: text.nav.includes },
-    { id: 'preguntas', label: text.nav.faq },
-  ];
-  const markLight = style({ backgroundImage: `url(${logoDarkUrl})` });
+export function PregradoLanding({
+  loadCatalog = loadLandingCatalog,
+  loadPlans = loadLandingPlans,
+  plansEnabled = () => isFeatureEnabled('coursePlans'),
+}: PregradoLandingProps) {
+  const showPlans = plansEnabled();
+  const navItems = useMemo<LandingNavItem[]>(
+    () => [
+      { id: 'catalogo', label: text.nav.catalog, to: catalogPath },
+      { id: 'metodo', label: text.nav.method },
+      ...(showPlans ? [{ id: 'planes', label: text.nav.plans }] : []),
+      { id: 'preguntas', label: text.nav.faq },
+    ],
+    [showPlans],
+  );
+  const sectionIds = useMemo(
+    () => navItems.filter((item) => !item.to).map((item) => item.id),
+    [navItems],
+  );
+  const activeSection = useActiveSection(sectionIds);
 
   return (
     <div className="ld lm">
       <title>{t.app.documentTitle(text.documentTitle)}</title>
 
-      <header className="ld-topbar glass">
-        <div className="ld-container ld-topbar__row">
-          <a href="#inicio" className="ld-topbar__home" aria-label={BRAND.name}>
-            <span className="ld-mark" style={markLight} aria-hidden />
-          </a>
-          <nav aria-label={text.nav.label} className="ld-nav">
-            {navItems.map((item) => (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                aria-current={activeSection === item.id ? 'true' : undefined}
-              >
-                {item.label}
-              </a>
-            ))}
-          </nav>
-          <Link to={paths.signIn} className="ld-btn ld-btn--white">
-            {text.nav.login}
-          </Link>
-        </div>
-      </header>
+      <LandingNav items={navItems} activeSection={activeSection} />
 
       <section id="inicio" aria-labelledby="hero-title" className="lm-hero">
         <div className="ld-container lm-hero__grid">
@@ -126,12 +79,12 @@ export function PregradoLanding() {
             </h1>
             <p className="lm-hero__lead">{text.subtitle}</p>
             <div className="lm-hero__actions">
-              <Link to={paths.signUp} className="ld-btn ld-btn--navy ld-btn--lg lm-btn-main">
-                {text.cta}
+              <Link to={catalogPath} className="ld-btn ld-btn--navy ld-btn--lg lm-btn-main">
+                {text.catalogCta}
                 <ArrowRight aria-hidden className="lm-btn-main__arrow size-5" />
               </Link>
-              <Link to={paths.signIn} className="lm-link">
-                {text.login}
+              <Link to={paths.signUp} className="ld-btn ld-btn--outline ld-btn--lg">
+                {text.cta}
               </Link>
             </div>
             <ul className="lm-facts" aria-label={text.factsLabel}>
@@ -143,7 +96,7 @@ export function PregradoLanding() {
               ))}
             </ul>
           </div>
-          <LevelsArt />
+          <ClassComposition />
         </div>
       </section>
 
@@ -160,29 +113,11 @@ export function PregradoLanding() {
         </div>
       </section>
 
-      <section id="catalogo" aria-labelledby="catalogo-titulo" className="lm-section">
-        <div className="ld-container">
-          <div className="lm-split">
-            <div>
-              <h2 id="catalogo-titulo" className="lm-title">
-                {text.catalog.title}
-              </h2>
-              <p className="lm-lead">{text.catalog.intro}</p>
-            </div>
-            <ol className="lm-steps-up" aria-label={text.levelsArt.label}>
-              {text.catalog.levels.map(([name, description], index) => (
-                <li key={name} style={style({ '--i': index })}>
-                  <h3>{name}</h3>
-                  <p>{description}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <CatalogSlot />
-        </div>
-      </section>
+      <LandingCatalog load={loadCatalog} />
 
-      <section id="metodo" aria-labelledby="metodo-titulo" className="lm-section lm-section--paper">
+      <ToolsSection />
+
+      <section id="metodo" aria-labelledby="metodo-titulo" className="lm-section">
         <div className="ld-container">
           <h2 id="metodo-titulo" className="lm-title">
             {text.methodTitle}
@@ -202,33 +137,12 @@ export function PregradoLanding() {
         </div>
       </section>
 
-      <section id="incluye" aria-labelledby="incluye-titulo" className="lm-section">
-        <div className="ld-container">
-          <h2 id="incluye-titulo" className="lm-title">
-            {text.includesTitle}
-          </h2>
-          <p className="lm-lead">{text.includesIntro}</p>
-          <ul className="lm-includes">
-            {text.includes.map(([title, description], index) => {
-              const Icon = INCLUDE_ICONS[index] ?? Check;
-              return (
-                <li key={title}>
-                  <span className="lm-includes__icon" aria-hidden>
-                    <Icon />
-                  </span>
-                  <h3>{title}</h3>
-                  <p>{description}</p>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      </section>
+      {showPlans ? <LandingPlans load={loadPlans} /> : null}
 
       <section
         id="preguntas"
         aria-labelledby="preguntas-titulo"
-        className="lm-section lm-section--paper"
+        className={`lm-section ${showPlans ? '' : 'lm-section--paper'}`}
       >
         <div className="ld-container lm-split lm-split--faq">
           <div>
@@ -261,10 +175,15 @@ export function PregradoLanding() {
           <div className="lm-final">
             <h2 id="final-titulo">{text.finalTitle}</h2>
             <p>{text.finalText}</p>
-            <Link to={paths.signUp} className="ld-btn ld-btn--white ld-btn--lg lm-btn-main">
-              {text.cta}
-              <ArrowRight aria-hidden className="lm-btn-main__arrow size-5" />
-            </Link>
+            <div className="lm-final__actions">
+              <Link to={paths.signUp} className="ld-btn ld-btn--white ld-btn--lg lm-btn-main">
+                {text.cta}
+                <ArrowRight aria-hidden className="lm-btn-main__arrow size-5" />
+              </Link>
+              <Link to={catalogPath} className="lm-final__link">
+                {text.catalogCta}
+              </Link>
+            </div>
           </div>
         </div>
       </section>
@@ -287,7 +206,11 @@ export function PregradoLanding() {
               <ul>
                 {navItems.map((item) => (
                   <li key={item.id}>
-                    <a href={`#${item.id}`}>{item.label}</a>
+                    {item.to ? (
+                      <Link to={item.to}>{item.label}</Link>
+                    ) : (
+                      <a href={`#${item.id}`}>{item.label}</a>
+                    )}
                   </li>
                 ))}
               </ul>

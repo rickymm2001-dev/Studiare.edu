@@ -55,11 +55,19 @@ export function TextField({
   hint,
   error,
   className,
+  labelHidden = false,
   ...props
 }: FieldShell & Omit<ComponentProps<'input'>, 'className'>) {
   const id = useId();
   return (
-    <Shell id={id} label={label} hint={hint} error={error} className={className}>
+    <Shell
+      id={id}
+      label={label}
+      hint={hint}
+      error={error}
+      className={className}
+      labelHidden={labelHidden}
+    >
       {(describedBy) => (
         <input
           id={id}

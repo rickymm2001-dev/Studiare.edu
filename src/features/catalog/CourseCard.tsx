@@ -1,9 +1,8 @@
 // Tarjeta de un curso del catálogo. Toda la tarjeta es un enlace a su ficha (el enlace del título se estira sobre
-// ella). Lleva portada, chip de materia, título a dos líneas, número de clases y el precio fuerte en marino
+// ella). Lleva portada con el nombre de la materia, título a dos líneas, número de clases y el precio fuerte en marino
 import { Link } from 'react-router';
 import { blockPath } from '@/features/store/paths';
 import { t } from '@/i18n/es-MX';
-import { TONE_CLASSES } from '@/ui/branches';
 import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Skeleton } from '@/ui/components/skeleton';
@@ -43,20 +42,12 @@ export function CourseCard({ course, owned }: { course: Course; owned: boolean }
       >
         <CourseCover subjectTitle={subject.title} tone={tone}>
           {owned ? (
-            <Badge variant="success" className="absolute top-3 left-3">
+            <Badge variant="success" className="absolute top-3 right-3">
               {text.owned}
             </Badge>
           ) : null}
         </CourseCover>
         <div className="flex flex-1 flex-col gap-3 p-5">
-          <span
-            className={cn(
-              'inline-flex min-h-6 w-fit max-w-full items-center truncate rounded-full px-2.5 text-xs font-semibold',
-              TONE_CLASSES[tone].chip,
-            )}
-          >
-            {subject.title}
-          </span>
           <h3 className="m-0 line-clamp-2 min-h-[2.6rem] text-lg leading-snug font-bold text-fg">
             <Link
               to={blockPath(subject.slug, block.slug)}
