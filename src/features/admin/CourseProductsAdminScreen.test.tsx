@@ -77,7 +77,7 @@ describe('CourseProductsAdminScreen', () => {
     expect(within(table).getAllByText('Materia').length).toBeGreaterThan(0);
     expect(within(table).getAllByText('6 meses').length).toBeGreaterThan(0);
     expect(within(table).getByText('Sin precio')).toBeInTheDocument();
-    expect(within(table).getByText('Pro')).toBeInTheDocument();
+    expect(within(table).getByText('Ultra')).toBeInTheDocument();
     expect(within(table).getByText(/2\.22 mensual/)).toBeInTheDocument();
     expect(within(table).getByText(/3\.33 anual/)).toBeInTheDocument();
     expect(within(table).getByText('Sigue a la suscripción')).toBeInTheDocument();
@@ -167,7 +167,7 @@ describe('CourseProductsAdminScreen', () => {
     });
     const user = userEvent.setup();
     render(<CourseProductsAdminScreen api={api} />);
-    await user.click(await screen.findByRole('button', { name: 'Cambiar Plus' }));
+    await user.click(await screen.findByRole('button', { name: 'Cambiar Pro' }));
     expect(
       screen.getByText('Los precios de los planes se configuran después.'),
     ).toBeInTheDocument();
@@ -199,6 +199,29 @@ describe('CourseProductsAdminScreen', () => {
         visible: true,
       });
     });
+  });
+
+  it('mientras guarda los ajustes el botón dice Guardando y no se pulsa otra vez', async () => {
+    let finish: () => void = () => undefined;
+    const api = fakeApi({
+      listProducts: () => Promise.resolve(ok([PRODUCT({ visible: false })])),
+      updateProduct: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            finish = () => {
+              resolve(ok(true));
+            };
+          }),
+      ),
+    });
+    const user = userEvent.setup();
+    render(<CourseProductsAdminScreen api={api} />);
+    await user.click(await screen.findByRole('button', { name: 'Cambiar Materia Anatomía' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    const busy = await screen.findByRole('button', { name: 'Guardando' });
+    expect(busy).toBeDisabled();
+    finish();
+    expect(await screen.findByRole('button', { name: 'Guardar cambios' })).toBeEnabled();
   });
 
   it('muestra la historia de precios con el vigente marcado', async () => {

@@ -13,6 +13,9 @@ export const panelsLaneText = {
     courseAdminCommissions: '/admin/cursos/comisiones',
     courseAdminAlerts: '/admin/cursos/avisos',
     courseAdminReviews: '/admin/cursos/resenas',
+    courseAdminCoupons: '/admin/cursos/cupones',
+    courseAdminProfiles: '/admin/cursos/perfiles',
+    courseAdminBlog: '/admin/cursos/blog',
     // Registro anticipado de los cursos próximos (docs/REGISTRO_ANTICIPADO.md). Su texto vive en lanes/waitlist.ts
     courseAdminWaitlist: '/admin/cursos/registro-anticipado',
     // D1. Panel de instructor. Solo en la construcción de pregrado
@@ -21,6 +24,7 @@ export const panelsLaneText = {
     instructorStudents: '/instructor/alumnos',
     instructorSales: '/instructor/ventas',
     instructorBooking: '/instructor/citas',
+    instructorProfile: '/instructor/perfil',
   },
   courseAdmin: {
     nav: 'Cursos',
@@ -38,6 +42,7 @@ export const panelsLaneText = {
       commissions: 'Comisiones',
       alerts: 'Avisos',
       reviews: 'Reseñas',
+      coupons: 'Cupones',
     },
     retry: 'Intentar de nuevo',
     edit: 'Editar',
@@ -142,6 +147,7 @@ export const panelsLaneText = {
       filterLabel: 'Estado de la orden',
       filterAll: 'Todos los estados',
       empty: 'No hay órdenes con ese estado.',
+      emptyAll: 'Todavía no hay compras.',
       colDate: 'Fecha',
       colStudent: 'Alumno',
       colProduct: 'Producto',
@@ -204,7 +210,8 @@ export const panelsLaneText = {
       planAccess: 'Sigue a la suscripción',
       billings: { one_time: 'Un pago', month: 'Mensual', year: 'Anual' },
       kinds: { lesson: 'Clase', block: 'Bloque', subject: 'Materia', plan: 'Plan' },
-      plans: { plus: 'Plus', pro: 'Pro', premium: 'Premium' } as Record<string, string>,
+      // Mapa clave -> nombre visible en src/i18n/lanes/plans.ts
+      plans: { plus: 'Pro', pro: 'Ultra', premium: 'Max' } as Record<string, string>,
       manage: 'Cambiar',
       manageFor: (name: string) => `Cambiar ${name}`,
       closeManage: 'Cerrar',
@@ -241,6 +248,7 @@ export const panelsLaneText = {
       visibleLabel: 'Mostrar en la tienda',
       visibleHint: 'Para mostrarlo hace falta un precio vigente de un solo pago.',
       settingsButton: 'Guardar cambios',
+      settingsSaving: 'Guardando',
       settingsSaved: 'Los cambios quedaron guardados.',
       settingsNote: 'Los meses nuevos valen para las compras que sigan. Lo ya vendido no cambia.',
     },

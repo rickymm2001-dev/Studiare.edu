@@ -4,10 +4,18 @@ export const contentLaneText = {
   paths: {
     // Solo en desarrollo y pruebas. Muestra el reproductor con datos de demostración
     videoDemo: '/video-demostracion',
-    // C2. Tienda, fichas, clase y Mis cursos
-    store: '/tienda',
-    subject: '/tienda/:subjectSlug',
-    block: '/tienda/:subjectSlug/:blockSlug',
+    // C2. Catálogo de cursos, ficha de curso, clase y Mis cursos. Desde el replanteo la tienda es el catálogo público
+    // y cada bloque es un curso. Estas tres plantillas son el único lugar de las rutas nuevas, y los constructores de
+    // src/features/store/paths.ts salen de aquí
+    store: '/cursos',
+    subject: '/cursos/:subjectSlug',
+    block: '/cursos/:subjectSlug/:blockSlug',
+    // Las rutas de la tienda de antes. Solo redirigen a las nuevas, para no romper enlaces guardados
+    legacy: {
+      store: '/tienda',
+      subject: '/tienda/:subjectSlug',
+      block: '/tienda/:subjectSlug/:blockSlug',
+    },
     lesson: '/clase/:lessonId',
     myCourses: '/mis-cursos',
     // C3. Reproductor de cuestionario
@@ -170,6 +178,10 @@ export const contentLaneText = {
     summary: (average: number, count: number) =>
       `${average.toFixed(1).replace('.', ',')} de 5, ${count === 1 ? '1 reseña' : `${count} reseñas`}`,
     listLabel: 'Lo que dicen los alumnos',
+    empty:
+      'Todavía no hay reseñas de esta materia. Quien tiene acceso a ella puede dejar la primera.',
+    loadFailed: 'No pudimos cargar las reseñas.',
+    retry: 'Intentar de nuevo',
     ratingLabel: (rating: number) => `${rating} de 5`,
     onlyLatest: (shown: number, total: number) =>
       `Se muestran las ${shown} más recientes de ${total}.`,

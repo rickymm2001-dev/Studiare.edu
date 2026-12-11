@@ -43,23 +43,14 @@ test.describe('axe en pantallas públicas', () => {
 });
 
 test.describe('axe en la portada con catálogo', () => {
-  test('la portada con materias, bloques y precios no tiene violaciones serias', async ({
+  test('la portada con los cursos y sus precios ya cargados no tiene violaciones serias', async ({
     page,
     courses,
-    isMobile,
   }) => {
     expect(courses).toBeDefined();
     await page.goto('/');
-    const blocks = page.getByRole('list', {
-      name: t.lanes.landing.pregrado.catalog.blocksLabel('Materia de prueba Uno'),
-    });
-    // En el teléfono la lista nace cerrada. Se revisa cerrada y abierta
-    if (isMobile) {
-      await expect(page.getByText('Materia de prueba Uno').first()).toBeVisible();
-      await expectNoSeriousViolations(page, 'la portada con catálogo, bloques cerrados');
-      await page.getByText(t.lanes.content.store.counts(2, 3), { exact: true }).click();
-    }
-    await expect(blocks).toBeVisible();
+    // La portada del replanteo muestra tarjetas de curso con el precio del servidor. Se espera a que carguen
+    await expect(page.locator('[data-catalog-slot]').getByRole('link').first()).toBeVisible();
     await expectNoSeriousViolations(page, 'la portada con catálogo');
   });
 });
@@ -70,9 +61,9 @@ test.describe('axe en pantallas de la alumna', () => {
   });
 
   const screens = [
-    ['/tienda', 'la tienda'],
-    ['/tienda/materia-uno', 'la ficha de la materia'],
-    ['/tienda/materia-uno/bloque-a', 'la ficha del bloque'],
+    ['/cursos', 'el catálogo de cursos'],
+    ['/cursos?materia=materia-uno', 'el catálogo con una materia elegida'],
+    ['/cursos/materia-uno/bloque-a', 'la ficha del curso'],
     ['/mis-cursos', 'Mis cursos'],
     ['/invitar', 'Invitar'],
   ] as const;
@@ -101,6 +92,10 @@ test.describe('axe en pantallas de la alumna', () => {
       page.getByRole('heading', { level: 1, name: 'Clase principal de prueba' }),
     ).toBeVisible();
     await expectNoSeriousViolations(page, 'la clase');
+    // Con la pestaña de Apuntes abierta, que carga el editor
+    await page.getByRole('tab', { name: t.lanes.lesson.tabs.notes }).click();
+    await expect(page.getByRole('textbox', { name: t.outlines.editor.label })).toBeVisible();
+    await expectNoSeriousViolations(page, 'la clase con Apuntes abierto');
     await page.goto(`/cuestionario/${IDS.quiz}`);
     await expect(page.getByRole('button', { name: t.lanes.content.quiz.submit })).toBeVisible();
     await expectNoSeriousViolations(page, 'el cuestionario');
@@ -118,7 +113,7 @@ test.describe('axe en pantallas de la alumna', () => {
   });
 
   test('la compra se completa solo con el teclado', async ({ page, courses }) => {
-    await page.goto('/tienda/materia-uno/bloque-a');
+    await page.goto('/cursos/materia-uno/bloque-a');
     const panel = page.getByRole('region', { name: purchase.regionLabel });
     const oxxo = panel.getByRole('radio', { name: new RegExp(purchase.methods.oxxo.label) });
     const submit = panel.getByRole('button', { name: purchase.submit });

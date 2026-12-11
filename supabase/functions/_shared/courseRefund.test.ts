@@ -133,6 +133,58 @@ describe('course-refund', () => {
     });
   });
 
+  it('una orden de un carrito devuelve solo su monto y dice de qué compra es', async () => {
+    const checkout = '5b9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e61';
+    const h = harness({
+      begin: okData({
+        ok: true,
+        kind: 'request',
+        request_id: REQUEST,
+        order_id: ORDER,
+        payment_intent: PI,
+        method: 'card',
+        amount_cents: 27000,
+        checkout_id: checkout,
+        partial: true,
+        idempotency_key: `course-refund-${ORDER}-1`,
+      }),
+    });
+    const response = await handleCourseRefund(post({ requestId: REQUEST }), h.deps);
+    expect(response.status).toBe(200);
+    const sent = h.stripe.requests[0];
+    expect(sent?.body.get('payment_intent')).toBe(PI);
+    expect(sent?.body.get('amount')).toBe('27000');
+    expect(sent?.body.get('metadata[order_id]')).toBe(ORDER);
+    expect(sent?.body.get('metadata[checkout_id]')).toBe(checkout);
+    expect(sent?.body.get('metadata[mode]')).toBe('course_cart');
+  });
+
+  it('una orden de un carrito sin monto válido no pide nada a Stripe', async () => {
+    for (const bad of [
+      { amount_cents: 0, checkout_id: '5b9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e61' },
+      { amount_cents: 27000, checkout_id: null },
+      { amount_cents: 270.5, checkout_id: '5b9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e61' },
+    ]) {
+      const h = harness({
+        begin: okData({
+          ok: true,
+          kind: 'request',
+          request_id: REQUEST,
+          order_id: ORDER,
+          payment_intent: PI,
+          method: 'card',
+          partial: true,
+          idempotency_key: `course-refund-${ORDER}-1`,
+          ...bad,
+        }),
+      });
+      const response = await handleCourseRefund(post({ requestId: REQUEST }), h.deps);
+      expect(response.status).toBe(502);
+      expect(h.stripe.requests).toHaveLength(0);
+      expect(h.calls.map((c) => c.name)).toEqual(['admin_begin_course_refund']);
+    }
+  });
+
   it('un reintento con la misma llave no crea un segundo reembolso', async () => {
     const stripe = fakeStripe();
     const first = harness({ stripe });

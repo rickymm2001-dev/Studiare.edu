@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { UpcomingCourse } from '@/data/waitlist/waitlist';
 import { t } from '@/i18n/es-MX';
+import { landingLaneText } from '@/i18n/lanes/landing';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { CatalogSlot } from '../landing/CatalogSlot';
 import { CATALOG } from '../store/testFixtures';
@@ -91,7 +92,7 @@ describe('la portada y la tienda', () => {
       />,
     );
     expect(await screen.findByText('Investigación')).toBeVisible();
-    expect(screen.getByText('El catálogo se abre pronto')).toBeVisible();
+    expect(screen.getByText(landingLaneText.pregrado.catalog.placeholderTitle)).toBeVisible();
   });
 
   it('un fallo al leer los cursos próximos no se ve', async () => {

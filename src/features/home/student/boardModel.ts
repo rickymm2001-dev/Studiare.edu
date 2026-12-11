@@ -1,0 +1,156 @@
+// Cuentas puras del tablero del alumno en Inicio (pregrado). Reutilizan la lógica de Mis cursos (la clase en que
+// va, los vencimientos) y el modelo del catálogo (los cursos y su orden), sin duplicarlos
+import { coveringAccess } from '@/data/catalog/coverage';
+import type { AccessEntry, MyBlock, MyLesson, MySubject } from '@/data/catalog/myCourses';
+import type { StoreCatalog } from '@/data/catalog/storeCatalog';
+import type { NextUpExpiry, NextUpLesson } from '@/engines/nextUp';
+import { listCourses, type Course } from '@/features/catalog/model';
+import { daysLeft } from '@/features/store/expiry';
+import { firstUnfinishedLesson, subjectFirstEnd } from '@/features/store/myCoursesView';
+
+/** Cuántos cursos se listan en Mis cursos y en Recomendados */
+export const HOME_COURSES_LIMIT = 4;
+export const HOME_RECOMMENDED_LIMIT = 3;
+
+/** Una clase vista completa. Es la misma regla de Mis cursos, redondeada */
+export const isSeen = (lesson: MyLesson): boolean =>
+  lesson.watchedPercent !== null && Math.round(lesson.watchedPercent) >= 100;
+
+export interface ContinueTarget {
+  lesson: MyLesson;
+  block: MyBlock;
+  subject: MySubject;
+}
+
+export type ContinueView =
+  { kind: 'empty' } | { kind: 'done' } | ({ kind: 'lesson' } & ContinueTarget);
+
+/**
+ * La clase de Continuar. Con la última clase que abrió el alumno (dato local) y sin terminar, esa. Si ya la
+ * terminó, la siguiente sin terminar después de ella en el orden de Mis cursos. Si no hay o no la tiene, la
+ * primera sin terminar de siempre
+ */
+function pickContinueLesson(
+  subjects: readonly MySubject[],
+  lastLessonId: string | null | undefined,
+): MyLesson | null {
+  if (lastLessonId) {
+    const ordered = subjects.flatMap((subject) => subject.blocks.flatMap((block) => block.lessons));
+    const at = ordered.findIndex((lesson) => lesson.id === lastLessonId);
+    const last = ordered[at];
+    if (last) {
+      if (!isSeen(last)) return last;
+      const after = ordered.slice(at + 1).find((lesson) => !isSeen(lesson));
+      if (after) return after;
+    }
+  }
+  return firstUnfinishedLesson(subjects);
+}
+
+/** Con qué clase sigue el alumno. Vacío sin clases, terminado si ya vio todas */
+export function continueView(
+  subjects: readonly MySubject[],
+  lastLessonId?: string | null,
+): ContinueView {
+  const lesson = pickContinueLesson(subjects, lastLessonId);
+  if (lesson === null) {
+    const any = subjects.some((subject) =>
+      subject.blocks.some((block) => block.lessons.length > 0),
+    );
+    return any ? { kind: 'done' } : { kind: 'empty' };
+  }
+  for (const subject of subjects) {
+    for (const block of subject.blocks) {
+      if (block.lessons.includes(lesson)) return { kind: 'lesson', lesson, block, subject };
+    }
+  }
+  return { kind: 'empty' };
+}
+
+/** Todas las clases en el orden de Mis cursos, para lo que sigue */
+export function flattenLessons(subjects: readonly MySubject[]): NextUpLesson[] {
+  return subjects.flatMap((subject) =>
+    subject.blocks.flatMap((block) =>
+      block.lessons.map((lesson) => ({
+        id: lesson.id,
+        title: lesson.title,
+        blockId: block.id,
+        seen: isSeen(lesson),
+      })),
+    ),
+  );
+}
+
+/** El vencimiento más próximo de cada materia, con los días que faltan */
+export function expiriesOf(subjects: readonly MySubject[], now: Date): NextUpExpiry[] {
+  return subjects
+    .filter((subject) => subject.blocks.some((block) => block.lessons.length > 0))
+    .map((subject) => ({ title: subject.title, days: daysLeft(subjectFirstEnd(subject), now) }));
+}
+
+export interface HomeCourse {
+  id: string;
+  title: string;
+  subjectTitle: string;
+  seen: number;
+  total: number;
+  /** De 0 a 100. El promedio de lo visto de cada clase, y lo desconocido cuenta cero */
+  percent: number;
+  /** El primer enlace útil: su clase pendiente o la primera */
+  lessonId: string;
+}
+
+/** Los cursos (bloques) del alumno con su avance, con el de la clase actual primero */
+export function homeCourses(
+  subjects: readonly MySubject[],
+  currentBlockId: string | null,
+): HomeCourse[] {
+  const rows: HomeCourse[] = [];
+  for (const subject of subjects) {
+    for (const block of subject.blocks) {
+      if (block.lessons.length === 0) continue;
+      const total = block.lessons.length;
+      const sum = block.lessons.reduce(
+        (acc, lesson) => acc + Math.min(Math.max(lesson.watchedPercent ?? 0, 0), 100),
+        0,
+      );
+      const pending = block.lessons.find((lesson) => !isSeen(lesson)) ?? block.lessons[0];
+      rows.push({
+        id: block.id,
+        title: block.title,
+        subjectTitle: subject.title,
+        seen: block.lessons.filter(isSeen).length,
+        total,
+        percent: Math.round(sum / total),
+        lessonId: pending?.id ?? '',
+      });
+    }
+  }
+  return rows.sort((a, b) => Number(b.id === currentBlockId) - Number(a.id === currentBlockId));
+}
+
+/**
+ * Hasta tres cursos del catálogo que el alumno no tiene. Primero los de las materias que ya estudia, y dentro
+ * de cada grupo el orden del catálogo. Solo entran los que se venden y tienen clases
+ */
+export function recommendedCourses(
+  catalog: StoreCatalog,
+  subjects: readonly MySubject[],
+  access: readonly AccessEntry[],
+  now: Date,
+  limit = HOME_RECOMMENDED_LIMIT,
+): Course[] {
+  const studying = new Set(subjects.map((subject) => subject.id));
+  const mine = new Set(subjects.flatMap((subject) => subject.blocks.map((block) => block.id)));
+  const candidates = listCourses(catalog).filter(
+    (course) =>
+      course.block.offer !== null &&
+      course.block.lessons.length > 0 &&
+      !mine.has(course.block.id) &&
+      coveringAccess(access, { subjectId: course.subject.id, blockId: course.block.id }, now) ===
+        null,
+  );
+  const familiar = candidates.filter((course) => studying.has(course.subject.id));
+  const others = candidates.filter((course) => !studying.has(course.subject.id));
+  return [...familiar, ...others].slice(0, limit);
+}

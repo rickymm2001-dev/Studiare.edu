@@ -121,12 +121,34 @@ psql_run -f "$here/delete_my_data_waitlist_test.sql"
 psql_run -f "$here/my_order_access_test.sql"
 # La ficha de OXXO y las instrucciones de SPEI de una compra pendiente (course_payment_instructions). Prefijo ec, se deshace entera
 psql_run -f "$here/course_payment_instructions_test.sql"
+# Las funciones de accesos a mano de F1 con la puerta del panel (revisión de seguridad de pagos, m0). Prefijo f1, se deshace entera
+psql_run -f "$here/admin_access_gate_test.sql"
 # B3. La escalera de planes. Premium da herramientas e IA y ningún curso, Pro los cursos con asesorías, Plus solo herramientas, has_ai_access y
 # la forma del alcance ai. Usa usuarios y catálogo propios (prefijo b4) y se deshace entera
 psql_run -f "$here/plan_scopes_ladder_test.sql"
 # Registro anticipado de cursos próximos. La bandera courseWaitlist, el alta abierta a anon con su freno de abuso, las tablas
 # cerradas a la API y las funciones de admin. Usa usuarios propios (prefijo a1000000) y se deshace entera
 psql_run -f "$here/course_waitlist_test.sql"
+# Cupones (20270102000001_coupons.sql). Alta y cambios del admin, reparto al centavo, mínimos, alcance, vigencia y topes.
+# Usa usuarios y catálogo propios (prefijo d4) y cada sección se deshace
+psql_run -f "$here/coupons_test.sql"
+# Carrito con una sola orden de pago (20270102000002_course_cart.sql). Hijas, pago, devolución de una hija, contracargo de
+# todo, comisión por hija, un solo correo y que la orden suelta no cambie. Usa usuarios y catálogo propios (prefijo d5)
+psql_run -f "$here/course_cart_test.sql"
+# Perfil público del instructor (20270103000005_instructor_profiles.sql). La tabla no se lee directo, la lectura pública sin correo ni id,
+# el guardado con sus validaciones, la revisión al cambiar algo, la foto en dos pasos y la publicación del admin con bitácora.
+# Usa usuarios y catálogo propios (prefijo f4) y se deshace entera
+psql_run -f "$here/instructor_profiles_test.sql"
+# Simulador de parcial (20270104000001_partial_exam.sql). Sin la correcta antes de entregar, acceso por bloque, reparto entre
+# clases, entregar una sola vez, tolerancia y vencidos, solo se agrega y el tope por día. Usa usuarios y catálogo propios (prefijo px)
+psql_run -f "$here/partial_exam_test.sql"
+# Blog (20270105000001_blog.sql). La tabla no se lee directo, la lectura pública solo de entradas publicadas y sin id ni correo, las
+# validaciones, el orden y las páginas, publicar y despublicar con bitácora. Usa usuarios propios (prefijo b5) y se deshace entera
+psql_run -f "$here/blog_test.sql"
+# Transcripción de la clase (20270106000001_lesson_transcripts.sql). La tabla no se lee directo, guardar, publicar y corregir
+# como el instructor dueño, la lectura del alumno solo publicada y con acceso vigente, otro dispositivo, el admin con bitácora y
+# las validaciones con su hint. Usa usuarios y catálogo propios (prefijo lt) y se deshace entera
+psql_run -f "$here/lesson_transcripts_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

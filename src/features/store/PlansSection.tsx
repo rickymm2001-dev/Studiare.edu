@@ -1,4 +1,4 @@
-// Planes Plus y Pro en la tienda (B3). Con la bandera coursePlans apagada no pinta nada ni pide nada. Los precios
+// Planes Pro y Ultra (claves plus y pro) en la tienda (B3). Con la bandera coursePlans apagada no pinta nada ni pide nada. Los precios
 // salen de la base. El botón abre el pago de Stripe, solo con tarjeta
 import { useState } from 'react';
 import { Link } from 'react-router';

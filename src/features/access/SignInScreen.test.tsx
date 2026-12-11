@@ -6,16 +6,16 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAccess } from '@/app/accessState';
-import { useConfigUpdate } from '@/app/configUpdate';
-import { writeStoredFlags } from '@/config/featureFlags';
-import { OAUTH_REDIRECT_KEY } from '@/data/cloud/oauth';
-import { accountsText } from '@/i18n/accounts';
 import {
   clearReturnPath,
   forgetOriginPath,
   noteVisitedPath,
   peekReturnPath,
 } from '@/data/cloud/returnPath';
+import { useConfigUpdate } from '@/app/configUpdate';
+import { writeStoredFlags } from '@/config/featureFlags';
+import { OAUTH_REDIRECT_KEY } from '@/data/cloud/oauth';
+import { accountsText } from '@/i18n/accounts';
 import { isSignInCheckActive } from '@/data/cloud/signInHold';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { redirectUrl } from './accessHelpers';
@@ -42,8 +42,8 @@ function stubCloud(status: string | null, signIn: { error: unknown } = { error: 
       signInWithPassword: vi.fn().mockResolvedValue({ data: {}, ...signIn }),
       signInWithOtp: vi.fn().mockResolvedValue({ error: null }),
       signOut: vi.fn().mockResolvedValue({ error: null }),
-      signInWithOAuth: vi.fn().mockResolvedValue({ data: { url: 'https://x' }, error: null }),
       resend: vi.fn().mockResolvedValue({ error: null }),
+      signInWithOAuth: vi.fn().mockResolvedValue({ data: { url: 'https://x' }, error: null }),
     },
     rpc: vi.fn().mockResolvedValue({ data: status, error: null }),
   };
@@ -232,14 +232,14 @@ describe('SignInScreen con Google y Apple', () => {
     expect(screen.queryByText(new RegExp(text.providers.appleShareEmail))).toBeNull();
     const button = google();
     expect(button).not.toBeNull();
-    // Quien llegó desde la ficha de un curso vuelve ahí al regresar del proveedor
-    noteVisitedPath('/tienda/bioquimica');
+    // Quien llegó desde otra pantalla vuelve ahí al regresar del proveedor, igual que con el correo
+    noteVisitedPath('/clases/anatomia');
     await user.click(button as HTMLElement);
     expect(cloud.auth.signInWithOAuth).toHaveBeenCalledWith({
       provider: 'google',
       options: { redirectTo: redirectUrl() },
     });
-    expect(peekReturnPath()).toBe('/tienda/bioquimica');
+    expect(peekReturnPath()).toBe('/clases/anatomia');
     // Mientras el navegador va a Google el botón lo dice y no se puede volver a pulsar
     expect(screen.getByRole('button', { name: accountsText.signup.googleOpening })).toBeDisabled();
     expect(sessionStorage.getItem(OAUTH_REDIRECT_KEY)).toMatch(/^google:/);

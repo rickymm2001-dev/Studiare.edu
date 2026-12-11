@@ -39,7 +39,7 @@ type Standing =
   | { status: 'ready'; value: PersonStanding };
 
 const day = (iso: string): string =>
-  new Date(iso).toLocaleDateString('es-MX', { dateStyle: 'long' });
+  new Date(iso).toLocaleDateString('es-MX', { dateStyle: 'long', timeZone: 'America/Merida' });
 
 const isOffered = (role: string): role is OfferedRole =>
   (ROLE_ORDER as readonly string[]).includes(role);

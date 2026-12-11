@@ -10,6 +10,7 @@ const lesson = t.lanes.content.lesson;
 const quiz = t.lanes.content.quiz;
 const refunds = t.lanes.commerce.refunds;
 const invite = t.lanes.referrals.invite;
+const home = t.lanes.homeStudent;
 
 const DAY = 86_400_000;
 const inDays = (days: number): string => new Date(Date.now() + days * DAY).toISOString();
@@ -23,7 +24,7 @@ test.describe('Mis cursos', () => {
     await page.goto('/mis-cursos');
     await expect(page.getByText(my.emptyTitle)).toBeVisible();
     await page.getByRole('link', { name: my.goToStore }).click();
-    await expect(page).toHaveURL(/\/tienda$/);
+    await expect(page).toHaveURL(/\/cursos$/);
   });
 
   test('con un bloque muestra el avance de cada clase y hasta cuándo la tiene', async ({
@@ -116,6 +117,43 @@ test.describe('Mis cursos', () => {
   });
 });
 
+test.describe('Inicio del alumno', () => {
+  test.beforeEach(async ({ page, cloud, courses }) => {
+    await signIn(page, cloud, courses, STUDENT);
+  });
+
+  test('sin cursos invita al catálogo y deja el repaso a la mano', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    await expect(page.getByText(home.continue.emptyTitle)).toBeVisible();
+    await expect(page.getByRole('link', { name: home.review.startEmpty })).toBeVisible();
+    await page.getByRole('link', { name: home.continue.emptyCta }).first().click();
+    await expect(page).toHaveURL(/\/cursos$/);
+  });
+
+  test('con un bloque y medio video visto continúa en esa clase, con lo que sigue y su curso', async ({
+    page,
+    courses,
+  }) => {
+    courses.grantAccess(STUDENT.email, {
+      scope: 'block',
+      targetId: IDS.blockA,
+      source: 'purchase',
+      endsAt: inDays(10),
+    });
+    courses.setWatched(STUDENT.email, IDS.lessonMain, 600);
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    const next = page.getByRole('region', { name: home.next.title });
+    await expect(next).toBeVisible();
+    await expect(next.getByText(/Tu acceso a .* vence en \d+ días?/)).toBeVisible();
+    const mine = page.getByRole('region', { name: home.courses.title });
+    await expect(mine.getByText('Bloque de prueba A').first()).toBeVisible();
+    await page.getByRole('link', { name: new RegExp(home.continue.cta) }).click();
+    await expect(page).toHaveURL(/\/clase\//);
+  });
+});
+
 test.describe('clase de pregrado', () => {
   test.beforeEach(async ({ page, cloud, courses }) => {
     await signIn(page, cloud, courses, STUDENT);
@@ -124,7 +162,7 @@ test.describe('clase de pregrado', () => {
   test('con acceso muestra el reproductor con la marca de agua y guarda lo visto', async ({
     page,
     courses,
-  }) => {
+  }, testInfo) => {
     courses.grantAccess(STUDENT.email, {
       scope: 'block',
       targetId: IDS.blockA,
@@ -141,6 +179,32 @@ test.describe('clase de pregrado', () => {
     );
     await expect(player.frameLocator('iframe').getByText('Reproductor simulado')).toBeVisible();
     await expect(player.getByText(new RegExp(STUDENT.email)).first()).toBeVisible();
+    if (testInfo.project.name === 'pregrado-mobile') {
+      // En teléfono el video va arriba y todo lo demás en pestañas debajo
+      const sections = page.getByRole('tablist', { name: t.lanes.lesson.sectionsLabel });
+      await expect(sections.getByRole('tab')).toHaveText([
+        t.lanes.lesson.tabs.lesson,
+        t.lanes.lesson.tabs.notes,
+        t.lanes.lesson.tabs.cards,
+        t.lanes.lesson.tabs.quiz,
+        t.lanes.lesson.tabs.syllabus,
+      ]);
+      await sections.getByRole('tab', { name: t.lanes.lesson.tabs.syllabus }).click();
+      await expect(
+        page.getByRole('list', { name: t.lanes.lesson.syllabus.listLabel('Bloque de prueba A') }),
+      ).toBeVisible();
+    } else {
+      // En computadora el video es el centro y a su derecha va el panel con Temario, Apuntes y Tarjetas
+      const panel = page.getByRole('complementary', { name: t.lanes.lesson.panelLabel });
+      await expect(panel.getByRole('tab')).toHaveText([
+        t.lanes.lesson.tabs.syllabus,
+        t.lanes.lesson.tabs.notes,
+        t.lanes.lesson.tabs.cards,
+      ]);
+      await expect(
+        panel.getByRole('list', { name: t.lanes.lesson.syllabus.listLabel('Bloque de prueba A') }),
+      ).toBeVisible();
+    }
     // El reproductor simulado reproduce unos segundos y el progreso se manda al servidor, que lo topa
     await expect.poll(() => courses.progressCalls().length, { timeout: 15_000 }).toBeGreaterThan(0);
     const first = courses.progressCalls()[0]?.body as { lessonId: string; delta: number };
@@ -189,7 +253,7 @@ test.describe('clase de pregrado', () => {
 });
 
 test.describe('cuestionario de pregrado', () => {
-  test.beforeEach(async ({ page, cloud, courses }) => {
+  test.beforeEach(async ({ page, cloud, courses }, testInfo) => {
     await signIn(page, cloud, courses, STUDENT);
     courses.grantAccess(STUDENT.email, {
       scope: 'block',
@@ -197,6 +261,10 @@ test.describe('cuestionario de pregrado', () => {
       source: 'purchase',
     });
     await page.goto(`/clase/${IDS.lessonMain}`);
+    if (testInfo.project.name === 'pregrado-mobile') {
+      // En teléfono el cuestionario de la clase vive en su pestaña
+      await page.getByRole('tab', { name: t.lanes.lesson.tabs.quiz }).click();
+    }
     await page.getByRole('link', { name: quiz.startFor('Cuestionario de prueba') }).click();
     await expect(page).toHaveURL(
       new RegExp(`/cuestionario/${IDS.quiz}(\\?clase=${IDS.lessonMain})?$`),

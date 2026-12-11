@@ -272,6 +272,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
     // nacieron después de B15 y las publica el plan de pregrado (bloque A2), no este
     const afterB15 = new Set([
       'course-refund',
+      'create-cart-checkout',
       'create-course-checkout',
       'create-plan-checkout',
       'lesson-file',
@@ -807,9 +808,16 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'pro_ai',
         'device_single_session',
         'course_waitlist',
+        'coupons',
+        'course_cart',
         'role_audit_direct',
         'my_order_access',
         'course_payment_instructions',
+        'instructor_profiles',
+        'partial_exam',
+        'blog',
+        'lesson_transcripts',
+        'admin_access_gate',
       ],
       functions: [
         'lesson-playback',
@@ -832,6 +840,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'ai-proxy',
         'ai-batch',
         'create-plan-checkout',
+        'create-cart-checkout',
       ],
     },
   ];
@@ -1105,7 +1114,9 @@ function appliedSince(fake: ReturnType<typeof fakeSupabase>, from: number): stri
 
 // Cada corrida lee y parte todo el SQL del repo. Con la cobertura de npm run check, o en un equipo lento, una
 // prueba de varias corridas pasa de los 5 s de Vitest, así que esta sección pide más
-describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => {
+// 180 s. Aquí tarda unos 9 s, pero en GitHub corre con cobertura junto a las pruebas que construyen la app y llegó a
+// pasar de 60 s sin que nada estuviera mal
+describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () => {
   it('b13 lleva la migración de inglés y bank-sync sin verificar JWT, y sin SQL manual', () => {
     const plan = loadPlan(ROOT, 'b13');
     expect(plan.migrations.map((step) => step.name)).toEqual(['english_section']);
@@ -1249,6 +1260,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
     expect(fake.writes()).toEqual([]);
   });
 
+  // Tope de 180 s. Corre siete planes completos dos veces y en el corredor de CI pasa de los 60 s del describe
   it('b11, b12, b13, b14, b15, b17 y b18 en ese orden corren completos, la base queda como el repo y volver a correrlos no repite SQL', async () => {
     const fake = onlyB10();
     const versions = new Map<string, number>();
@@ -1307,7 +1319,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
       expect(appliedSince(fake, before), step.plan).toEqual([]);
       expectPublished(step.plan, `otra vez ${step.plan}`);
     }
-  });
+  }, 180_000);
 
   it('b13 antes que b12 da lo mismo, porque los dos no comparten ninguna función, y b14 y b15 van al final', async () => {
     const fake = onlyB10();

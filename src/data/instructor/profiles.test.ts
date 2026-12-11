@@ -1,0 +1,141 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  instructorPhotoUrl,
+  loadPublicInstructor,
+  loadPublicInstructors,
+  publishInstructorProfile,
+  saveMyInstructorProfile,
+} from './profiles';
+
+const KEY = '11111111-1111-4111-8111-111111111111';
+const PATH = `${KEY}/photo.jpg`;
+
+function cloudWith(reply: { data?: unknown; error?: unknown }) {
+  const rpc = vi.fn().mockResolvedValue({ data: reply.data ?? null, error: reply.error ?? null });
+  return { cloud: { rpc } as unknown as SupabaseClient, rpc };
+}
+
+describe('lectura pública de instructores', () => {
+  it('arma las tarjetas con la ruta de la foto validada', async () => {
+    const { cloud } = cloudWith({
+      data: [
+        { slug: 'ana-perez', display_name: 'Ana Pérez', tagline: 'Fisiología', photo_path: PATH },
+      ],
+    });
+    expect(await loadPublicInstructors(cloud)).toEqual({
+      ok: true,
+      instructors: [
+        { slug: 'ana-perez', displayName: 'Ana Pérez', tagline: 'Fisiología', photoPath: PATH },
+      ],
+    });
+  });
+
+  it('una ruta de foto con otra forma, como una dirección externa, es un fallo', async () => {
+    const { cloud } = cloudWith({
+      data: [
+        {
+          slug: 'ana',
+          display_name: 'Ana',
+          tagline: '',
+          photo_path: 'https://otro.example/foto.jpg',
+        },
+      ],
+    });
+    expect(await loadPublicInstructors(cloud)).toEqual({ ok: false, reason: 'failed' });
+  });
+
+  it('un perfil que no existe es null y un error es fallo', async () => {
+    expect(await loadPublicInstructor(cloudWith({}).cloud, 'nadie')).toEqual({
+      ok: true,
+      instructor: null,
+    });
+    expect(await loadPublicInstructor(cloudWith({ error: { code: 'XX' } }).cloud, 'x')).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+  });
+
+  it('trae la semblanza y los cursos', async () => {
+    const { cloud, rpc } = cloudWith({
+      data: {
+        slug: 'ana',
+        display_name: 'Ana',
+        tagline: '',
+        bio: 'Texto',
+        photo_path: null,
+        courses: [
+          {
+            subject_slug: 'fisio',
+            subject_title: 'Fisiología',
+            block_slug: 'b1',
+            block_title: 'Bloque 1',
+          },
+        ],
+      },
+    });
+    const result = await loadPublicInstructor(cloud, 'ana');
+    expect(rpc).toHaveBeenCalledWith('public_instructor', { p_slug: 'ana' });
+    expect(result.ok && result.instructor?.courses[0]?.blockSlug).toBe('b1');
+  });
+});
+
+describe('instructorPhotoUrl', () => {
+  const storage = (url: string) =>
+    ({
+      storage: { from: () => ({ getPublicUrl: () => ({ data: { publicUrl: url } }) }) },
+    }) as unknown as Pick<SupabaseClient, 'storage'>;
+
+  it('solo arma la dirección de una ruta con la forma esperada', () => {
+    expect(instructorPhotoUrl(storage(`https://x.example/${PATH}`), PATH)).toBe(
+      `https://x.example/${PATH}`,
+    );
+    expect(
+      instructorPhotoUrl(storage('https://x.example/a'), 'https://malo.example/a.jpg'),
+    ).toBeNull();
+    expect(instructorPhotoUrl(storage('https://x.example/a'), null)).toBeNull();
+  });
+
+  it('descarta una dirección que no sea https', () => {
+    expect(instructorPhotoUrl(storage(`javascript:alert(1)`), PATH)).toBeNull();
+  });
+});
+
+describe('escritura', () => {
+  it('guardar manda los cuatro campos y traduce la pista del servidor', async () => {
+    const { cloud, rpc } = cloudWith({
+      error: { code: '22023', hint: 'slug_taken', message: 'x' },
+    });
+    const result = await saveMyInstructorProfile(cloud, {
+      slug: 'ana',
+      displayName: 'Ana',
+      tagline: '',
+      bio: '',
+    });
+    expect(rpc).toHaveBeenCalledWith('save_my_instructor_profile', {
+      p_slug: 'ana',
+      p_display_name: 'Ana',
+      p_tagline: '',
+      p_bio: '',
+    });
+    expect(result).toEqual({ ok: false, reason: 'slug_taken' });
+  });
+
+  it('publicar distingue cambio de sin cambio y pistas conocidas', async () => {
+    expect(await publishInstructorProfile(cloudWith({ data: true }).cloud, KEY, true)).toEqual({
+      ok: true,
+      changed: true,
+    });
+    expect(await publishInstructorProfile(cloudWith({ data: false }).cloud, KEY, true)).toEqual({
+      ok: true,
+      changed: false,
+    });
+    expect(
+      await publishInstructorProfile(
+        cloudWith({ error: { code: '22023', hint: 'not_instructor' } }).cloud,
+        KEY,
+        true,
+      ),
+    ).toEqual({ ok: false, reason: 'not_instructor' });
+  });
+});

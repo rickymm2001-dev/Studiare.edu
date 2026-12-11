@@ -23,13 +23,23 @@ import { freePlanText } from './freePlan';
 import { cloudBankText } from './cloudBank';
 import { t as coreText } from './core';
 import { accessLaneText } from './lanes/access';
+import { cartLaneText } from './lanes/cart';
 import { commerceLaneText } from './lanes/commerce';
 import { contentLaneText } from './lanes/content';
 import { panelsLaneText } from './lanes/panels';
 import { referralsLaneText } from './lanes/referrals';
 import { migrationLaneText } from './lanes/migration';
+import { catalogLaneText } from './lanes/catalog';
 import { landingLaneText } from './lanes/landing';
+import { homeStudentLaneText } from './lanes/homeStudent';
 import { legalLaneText } from './lanes/legal';
+import { lessonStudyLaneText } from './lanes/lessonStudy';
+import { lessonLaneText } from './lanes/lesson';
+import { instructorsLaneText } from './lanes/instructors';
+import { examLaneText } from './lanes/exam';
+import { blogLaneText } from './lanes/blog';
+import { fileCardsLaneText } from './lanes/fileCards';
+import { transcriptEditorLaneText } from './lanes/transcriptEditor';
 
 // cloud, accounts, headerStats y levelLadder de core son partes de los bloques completos, que ya traen esas
 // mismas piezas desde shell.ts, así que aquí no se mezclan
@@ -67,12 +77,22 @@ export const t = {
   // Textos por carril del plan de pregrado (F0). Cada bloque agrega los suyos en su archivo de src/i18n/lanes
   lanes: {
     access: accessLaneText,
+    cart: cartLaneText,
     commerce: commerceLaneText,
     content: contentLaneText,
     panels: panelsLaneText,
     referrals: referralsLaneText,
     migration: migrationLaneText,
     landing: landingLaneText,
+    homeStudent: homeStudentLaneText,
+    catalog: catalogLaneText,
     legal: legalLaneText,
+    lessonStudy: lessonStudyLaneText,
+    lesson: lessonLaneText,
+    instructors: instructorsLaneText,
+    exam: examLaneText,
+    blog: blogLaneText,
+    fileCards: fileCardsLaneText,
+    transcriptEditor: transcriptEditorLaneText,
   },
 } as const;

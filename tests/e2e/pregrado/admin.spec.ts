@@ -93,7 +93,10 @@ test.describe('panel de cursos', () => {
     await expect(
       page.getByRole('heading', { name: t.lanes.referrals.admin.promotersTitle, exact: true }),
     ).toBeVisible();
-    expect(courses.callsTo('rpc', 'admin_list_promoters').length).toBeGreaterThan(0);
+    // La tarjeta pinta su título antes de pedir la lista, así que la llamada se espera
+    await expect
+      .poll(() => courses.callsTo('rpc', 'admin_list_promoters').length)
+      .toBeGreaterThan(0);
   });
 
   test('avisos, marca un aviso como atendido', async ({ page, courses }) => {

@@ -29,7 +29,7 @@ describe('Tienda', () => {
     expect(within(card).getByText(t.billing.price(TEST_PRICES.subject))).toBeVisible();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tienda');
     for (const link of within(card).getAllByRole('link')) {
-      expect(link).toHaveAttribute('href', '/tienda/materia-de-prueba');
+      expect(link).toHaveAttribute('href', '/cursos?materia=materia-de-prueba');
     }
   });
 
@@ -102,7 +102,7 @@ describe('Ficha de materia', () => {
     // El bloque con oferta muestra su precio y enlaza a su ficha
     expect(screen.getByText(t.billing.price(TEST_PRICES.block))).toBeVisible();
     const link = screen.getAllByRole('link', { name: contentLaneText.subject.seeBlock })[0];
-    expect(link).toHaveAttribute('href', '/tienda/materia-de-prueba/bloque-uno');
+    expect(link).toHaveAttribute('href', '/cursos/materia-de-prueba/bloque-uno');
   });
 
   it('con la materia cubierta no ofrece comprarla', async () => {
@@ -118,7 +118,7 @@ describe('Ficha de materia', () => {
     expect(await screen.findAllByText(contentLaneText.subject.notFoundTitle)).not.toHaveLength(0);
     expect(screen.getByRole('link', { name: contentLaneText.subject.backToStore })).toHaveAttribute(
       'href',
-      '/tienda',
+      '/cursos',
     );
   });
 
@@ -159,7 +159,7 @@ describe('Ficha de bloque', () => {
     expect(within(panel).getByText(t.billing.price(TEST_PRICES.block))).toBeVisible();
     expect(
       screen.getByRole('link', { name: contentLaneText.block.alsoSubject('Materia de prueba') }),
-    ).toHaveAttribute('href', '/tienda/materia-de-prueba');
+    ).toHaveAttribute('href', '/cursos?materia=materia-de-prueba');
     expect(screen.getByText(contentLaneText.block.alsoLesson)).toBeVisible();
   });
 

@@ -16,11 +16,13 @@
 import { Link, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
 import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
 import { EmptyState, LoadingState } from '@/ui/states/states';
+import { StudyTabs } from '../review/StudyTabs';
 import { ToolsGate } from '../shared/ToolsGate';
 import { StudyMethodsCard } from '../shared/StudyMethodsCard';
 import { RequireSession, type ReadySession } from '../shared/RequireSession';
@@ -37,6 +39,8 @@ export function OutlinesScreen() {
             title={t.screens.outlines.title}
             description={t.screens.outlines.description}
           />
+          {/* Apuntes es una pestaña de Estudio, solo en pregrado */}
+          {isFeatureEnabled('courseArea') ? <StudyTabs /> : null}
           {/* En ENARM sigue el plan de siempre. En pregrado abre con un curso activo (C2, useToolsAccess) */}
           <ToolsGate
             userId={session.user.id}

@@ -208,6 +208,12 @@ function AddInstructor({
       return;
     }
     setNote({ kind: 'ok', text: copy.added });
+    // El renglón deja de ofrecer el botón, para que no se pulse otra vez mientras se recarga la lista
+    setResults((current) =>
+      current
+        ? current.map((row) => (row.userId === hit.userId ? { ...row, role: 'instructor' } : row))
+        : current,
+    );
     onChanged();
   };
 
@@ -217,6 +223,7 @@ function AddInstructor({
       <form onSubmit={(event) => void search(event)} className="flex flex-col gap-3" role="search">
         <TextField
           label={text.access.searchLabel}
+          hint={text.access.searchHint}
           type="text"
           inputMode="email"
           autoComplete="off"

@@ -34,7 +34,7 @@ import {
   type IndicatorVerdict,
   ENARM_PACE_SECONDS,
 } from '@/engines/keyIndicators';
-import { monthlyReviewLoad } from '@/engines/monthlyLoad';
+import { monthlyReviewLoad, type MonthlyLoad } from '@/engines/monthlyLoad';
 import { questionsByWeekday, type WeekComparison } from '@/engines/questionsByDay';
 import { studyDayOf } from '@/engines/studyDay';
 import {
@@ -80,6 +80,9 @@ import { cardsByBranch, type CardGroups } from './cardsByBranch';
 import { MissionList } from './missions/MissionList';
 import { useMissions } from './missions/useMissions';
 import { ReviewLoadCard } from './sections/ReviewLoadCard';
+import { cardsForecast } from './student/cardsForecast';
+import { readLastLesson } from './student/lastLesson';
+import { StudentBoard } from './student/StudentBoard';
 import { buildSnapshot, type Snapshot } from './snapshot';
 import { dailyQuestions } from '../shared/dailyLimit';
 import { BiasPatternWidget, WeakTopicsWidget } from './widgets/AnalysisWidgets';
@@ -143,6 +146,25 @@ function Dashboard({ session }: { session: ReadySession }) {
   const figures = useMemo(
     () => (events ? figuresFrom(events, user.timeZone, today) : null),
     [events, user.timeZone, today],
+  );
+  // La última clase que el alumno abrió en este navegador, para Continuar
+  const lastLessonId = useMemo(
+    () => (pregrado ? (readLastLesson(user.id)?.lessonId ?? null) : null),
+    [user.id],
+  );
+  // Lo que se suma mañana, para Lo que sigue. Solo lo usa el tablero de pregrado
+  const forecast = useMemo(
+    () =>
+      pregrado && events && content
+        ? cardsForecast({
+            cards: content.cards,
+            activeCardIds: content.active,
+            events,
+            session,
+            now: new Date(),
+          })
+        : null,
+    [events, content, session],
   );
   const groups = useMemo(
     () =>
@@ -212,9 +234,11 @@ function Dashboard({ session }: { session: ReadySession }) {
         actions={
           <>
             <DatePill today={snapshot.today} />
-            <Button asChild>
-              <Link to={screenPath('review')}>{text.startReviews}</Link>
-            </Button>
+            {pregrado ? null : (
+              <Button asChild>
+                <Link to={screenPath('review')}>{text.startReviews}</Link>
+              </Button>
+            )}
             <Button asChild variant="secondary">
               <Link to={settingsPath('apariencia')}>
                 <Plus aria-hidden />
@@ -224,24 +248,41 @@ function Dashboard({ session }: { session: ReadySession }) {
           </>
         }
       />
-      {/* Doce columnas desde lg, como el canvas. En el teléfono todo va en una columna, en el orden
-          del artboard del teléfono, que es el mismo de arriba abajo */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Group title={text.reviewsTitle} className={pregrado ? 'lg:col-span-12' : 'lg:col-span-5'}>
-          <CardsStatusCard status={snapshot.cardStatus} />
-          <div className="grid grow grid-cols-1 gap-5 sm:grid-cols-2">
-            <DailyGoalCard
+      {pregrado ? (
+        // El tablero del alumno de pregrado (replanteo): Continuar, repaso de hoy, lo que sigue, mis cursos y
+        // recomendados. El repaso reutiliza las tarjetas de siempre en versión compacta
+        <StudentBoard
+          dueCards={snapshot.dueCards}
+          cards={forecast}
+          lastLessonId={lastLessonId}
+          reviewDetails={
+            <ReviewFigures
               snapshot={snapshot}
-              plan={pregrado ? plan.filter((row) => row.key !== 'questions') : plan}
-              questionsCap={pregrado ? null : questionsCap}
+              plan={plan.filter((row) => row.key !== 'questions')}
+              load={load}
             />
-            <ReviewLoadCard load={load} />
-          </div>
-        </Group>
+          }
+          heatmap={
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              <HeatmapCard
+                snapshot={snapshot}
+                since={studyDayOf(new Date(user.createdAt), user.timeZone)}
+              />
+            </div>
+          }
+        />
+      ) : null}
+      {pregrado ? null : (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <Group title={text.reviewsTitle} className="lg:col-span-5">
+            <CardsStatusCard status={snapshot.cardStatus} />
+            <div className="grid grow grid-cols-1 gap-5 sm:grid-cols-2">
+              <DailyGoalCard snapshot={snapshot} plan={plan} questionsCap={questionsCap} />
+              <ReviewLoadCard load={load} />
+            </div>
+          </Group>
 
-        {/* En pregrado no hay simuladores, ni Party, ni plan de suscripción, ni ramas del ENARM (G1). Su
-            lugar queda para Mis cursos y los cuestionarios de los bloques de tienda y de contenido */}
-        {pregrado ? null : (
+          {/* Los simuladores, el plan, las misiones y los indicadores son del ENARM. El tablero de pregrado va arriba */}
           <>
             <Group title={text.simulatorsTitle} className="lg:col-span-4">
               <PulseCard pulse={figures.pulse} />
@@ -291,13 +332,13 @@ function Dashboard({ session }: { session: ReadySession }) {
               <QuestionsCard week={figures.week} className="lg:col-span-7" />
             </section>
           </>
-        )}
 
-        <HeatmapCard
-          snapshot={snapshot}
-          since={studyDayOf(new Date(user.createdAt), user.timeZone)}
-        />
-      </div>
+          <HeatmapCard
+            snapshot={snapshot}
+            since={studyDayOf(new Date(user.createdAt), user.timeZone)}
+          />
+        </div>
+      )}
     </>
   );
 }
@@ -453,6 +494,93 @@ const PLAN_COLORS: Record<PlanKey, { stroke: string; dot: string }> = {
   questions: { stroke: 'stroke-success', dot: 'bg-success' },
 };
 
+/** El avance del día, el promedio de las filas del plan recortadas al 100 por ciento */
+function goalPercent(snapshot: Snapshot, plan: PlanRow[]): number {
+  const { goal } = snapshot;
+  const done = snapshot.todayActivity[goal.metric];
+  return plan.length > 0
+    ? Math.round((plan.reduce((sum, row) => sum + row.fraction, 0) / plan.length) * 100)
+    : Math.round((Math.min(done, goal.value) / goal.value) * 100);
+}
+
+/**
+ * Las tres cifras del repaso de hoy en una fila, dentro de la tarjeta única del tablero de pregrado. Sin anillos
+ * ni gráfica, con lo mismo dicho en cifras y un enlace a la carga completa en Progreso
+ */
+function ReviewFigures({
+  snapshot,
+  plan,
+  load,
+}: {
+  snapshot: Snapshot;
+  plan: PlanRow[];
+  load: MonthlyLoad;
+}) {
+  const cardsId = useId();
+  const goalId = useId();
+  const loadId = useId();
+  const { active, upToDate, due, forgotten } = snapshot.cardStatus;
+  const percent = goalPercent(snapshot, plan);
+  const loadText = t.home.load;
+  const figure = 'flex min-w-0 flex-col gap-1';
+  const title = 'text-xs font-bold text-fg-muted sm:text-sm';
+  const value = 'font-display text-2xl leading-none font-extrabold tracking-tight tabular-nums';
+  const detail =
+    'sr-only m-0 list-none p-0 sm:not-sr-only sm:flex sm:flex-col sm:gap-0.5 sm:text-xs';
+  return (
+    <>
+      <div role="group" aria-labelledby={cardsId} className={figure}>
+        <h3 id={cardsId} className={title}>
+          {text.cards.title}
+        </h3>
+        <p className={value}>{active.toLocaleString('es-MX')}</p>
+        <p className="text-xs text-fg-muted">{text.cards.active}</p>
+        <ul className={detail}>
+          {(
+            [
+              [text.cards.upToDate, upToDate],
+              [text.cards.due, due],
+              [text.cards.forgotten, forgotten],
+            ] as const
+          ).map(([name, count]) => (
+            <li key={name} className="flex gap-1.5">
+              <span className="text-fg-muted">{name}</span>
+              <strong className="tabular-nums">{count.toLocaleString('es-MX')}</strong>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div role="group" aria-labelledby={goalId} className={figure}>
+        <h3 id={goalId} className={title}>
+          {text.goal.title}
+        </h3>
+        <p className={value}>{text.goal.percent(percent)}</p>
+        <p className="text-xs text-fg-muted">{text.goal.ofDay}</p>
+        <ul className={detail}>
+          {plan.map((row) => (
+            <li key={row.key}>
+              {text.goal.row(t.widgets.plan.rows[row.key], row.done, row.target)}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div role="group" aria-labelledby={loadId} className={figure}>
+        <h3 id={loadId} className={title}>
+          {loadText.title}
+        </h3>
+        <p className={value}>{load.averagePerDayThisMonth.toLocaleString('es-MX')}</p>
+        <p className="text-xs text-fg-muted">{loadText.averageCaption}</p>
+        {load.hasData ? null : (
+          <p className="sr-only text-xs text-fg-muted sm:not-sr-only">{loadText.empty}</p>
+        )}
+        <Button asChild variant="link" size="sm" className="self-start px-0">
+          <Link to={screenPath('progress')}>{loadText.seeAll}</Link>
+        </Button>
+      </div>
+    </>
+  );
+}
+
 function DailyGoalCard({
   snapshot,
   plan,
@@ -470,10 +598,7 @@ function DailyGoalCard({
   const dayNumber = Math.floor(Date.parse(`${snapshot.today}T12:00:00Z`) / 86_400_000);
   const quote = text.quotes[dayNumber % text.quotes.length] ?? text.quotes[0];
   // El avance del día es el promedio de sus filas, cada una recortada al 100 por ciento
-  const percent =
-    plan.length > 0
-      ? Math.round((plan.reduce((sum, row) => sum + row.fraction, 0) / plan.length) * 100)
-      : Math.round((Math.min(done, goal.value) / goal.value) * 100);
+  const percent = goalPercent(snapshot, plan);
   const rows = plan.map((row) => ({
     row,
     name: t.widgets.plan.rows[row.key],

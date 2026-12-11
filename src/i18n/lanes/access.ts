@@ -223,7 +223,7 @@ export const accessLaneText = {
   notice: {
     verifyTitle: 'Confirma tu correo para abrir tu cuenta aquí',
     verifyBody:
-      'Es un equipo nuevo y, para proteger tu cuenta, te pedimos un código que llega a tu correo. Entra con tu contraseña y escribe el código.',
+      'Es un equipo nuevo y, para proteger tu cuenta, confirmamos que eres tú. Vuelve a entrar. Con tu contraseña te pedimos un código que llega a tu correo.',
     action: 'Volver a entrar',
     dismiss: 'Entendido',
   },

@@ -559,4 +559,74 @@ describe('OutlineEditor', () => {
     fireEvent.keyDown(view, { key: 'Escape' });
     expect(screen.getByRole('button', { name: t.outlines.editor.cardLabel })).toHaveFocus();
   });
+
+  describe('propiedades opcionales de la clase', () => {
+    async function mountWith(
+      nodes: OutlineNode[],
+      extra: Partial<React.ComponentProps<typeof OutlineEditor>>,
+    ) {
+      let instance: Editor | undefined;
+      render(
+        <OutlineEditor
+          nodes={nodes}
+          onChange={vi.fn()}
+          badgeOf={badgeOf}
+          onReady={(editor) => {
+            instance = editor;
+          }}
+          {...extra}
+        />,
+      );
+      await screen.findByRole('textbox', { name: t.outlines.editor.label });
+      await waitFor(() => {
+        expect(instance).toBeDefined();
+      });
+      return instance as Editor;
+    }
+
+    it('stickyTop cambia dónde queda pegada la barra, y sin él no cambia nada', async () => {
+      await mountWith([node(A, 'Uno')], { stickyTop: '12px' });
+      expect(screen.getByRole('toolbar', { name: t.outlines.editor.toolbar })).toHaveStyle({
+        top: '12px',
+      });
+      cleanup();
+      await mountWith([node(A, 'Uno')], {});
+      expect(
+        screen.getByRole('toolbar', { name: t.outlines.editor.toolbar }).getAttribute('style'),
+      ).toBeNull();
+    });
+
+    it('onActiveLine avisa el id de la línea del cursor solo cuando cambia', async () => {
+      const onActiveLine = vi.fn();
+      const editor = await mountWith([node(A, 'Uno'), node(B, 'Dos')], { onActiveLine });
+      act(() => {
+        editor.commands.setTextSelection(posIn(editor, 0, 1));
+      });
+      await waitFor(() => {
+        expect(onActiveLine).toHaveBeenLastCalledWith(A);
+      });
+      const calls = onActiveLine.mock.calls.length;
+      act(() => {
+        editor.commands.setTextSelection(posIn(editor, 0, 2));
+      });
+      expect(onActiveLine).toHaveBeenCalledTimes(calls);
+      act(() => {
+        editor.commands.setTextSelection(posIn(editor, 1, 1));
+      });
+      await waitFor(() => {
+        expect(onActiveLine).toHaveBeenLastCalledWith(B);
+      });
+    });
+
+    it('lineAside pinta algo junto a las líneas que lo piden y deja las demás', async () => {
+      await mountWith([node(A, 'Uno'), node(B, 'Dos')], {
+        lineAside: (id) => (id === B ? <button type="button">Minuto de Dos</button> : null),
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Minuto de Dos' })).toBeVisible();
+      });
+      expect(document.querySelectorAll('[data-line-aside]')).toHaveLength(1);
+      expect(document.querySelector(`[data-line-aside="${B}"]`)).not.toBeNull();
+    });
+  });
 });

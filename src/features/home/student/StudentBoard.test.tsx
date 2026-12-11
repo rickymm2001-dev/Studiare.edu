@@ -1,0 +1,306 @@
+// @vitest-environment jsdom
+// Tablero del Inicio del alumno de pregrado. Cada bloque con su carga, su vacío y su error, sin nube y sin
+// que un fallo tumbe a los demás
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { MyCourseLessonsResult } from '@/data/catalog/myCourses';
+import { OTHER, TWO_SUBJECTS } from '@/features/catalog/testCatalog';
+import { accessEntry, IDS, myCourses, NOW } from '@/features/store/testFixtures';
+import { homeStudentLaneText } from '@/i18n/lanes/homeStudent';
+import { StudentBoard, type StudentBoardProps } from './StudentBoard';
+
+afterEach(cleanup);
+
+const text = homeStudentLaneText;
+const ok = (endsAt?: string) => () =>
+  Promise.resolve<MyCourseLessonsResult>({ ok: true, courses: myCourses(endsAt) });
+const fails = (reason: 'unauthorized' | 'device' | 'failed') => () =>
+  Promise.resolve<MyCourseLessonsResult>({ ok: false, reason });
+const catalog = () => Promise.resolve({ ok: true as const, catalog: TWO_SUBJECTS });
+const access =
+  (rows = [accessEntry({ scope: 'block', blockId: IDS.block1 })]) =>
+  () =>
+    Promise.resolve({ ok: true as const, access: rows });
+
+const cardsReady = { scheduled: 40, dueToday: 12, dueTomorrow: 20 };
+
+function board(props: Partial<StudentBoardProps> = {}) {
+  return render(
+    <MemoryRouter>
+      <StudentBoard
+        dueCards={12}
+        cards={cardsReady}
+        reviewDetails={<p>Detalles del repaso</p>}
+        heatmap={<p>Mapa de actividad</p>}
+        loadCourseLessons={ok('2027-01-25T12:00:00Z')}
+        loadCatalog={catalog}
+        loadAccess={access()}
+        now={() => NOW}
+        {...props}
+      />
+    </MemoryRouter>,
+  );
+}
+
+const group = (name: string) => screen.getByRole('region', { name });
+
+describe('Inicio del alumno, tablero', () => {
+  it('muestra los cinco bloques en orden y el mapa al final, sin h1', async () => {
+    board();
+    await screen.findByRole('link', { name: /Continuar clase/ });
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titles).toEqual([
+      text.continue.title,
+      text.review.title,
+      text.next.title,
+      text.courses.title,
+      text.recommended.title,
+    ]);
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    expect(screen.getByText('Mapa de actividad')).toBeVisible();
+  });
+
+  it('Continuar lleva a la clase en que va, con su avance', async () => {
+    board();
+    const link = await screen.findByRole('link', { name: /Continuar clase/ });
+    expect(link).toHaveAttribute('href', `/clase/${IDS.lesson1}`);
+    const region = group(text.continue.title);
+    expect(within(region).getByRole('heading', { level: 3, name: 'Clase uno' })).toBeVisible();
+    expect(within(region).getByText('Materia de prueba, Bloque uno')).toBeVisible();
+    expect(
+      within(region).getByRole('progressbar', { name: /Clase uno, visto 50 %/ }),
+    ).toBeVisible();
+  });
+
+  it('una clase sin dato de avance dice que todavía no la empiezas', async () => {
+    const data = myCourses();
+    const first = data.subjects[0]?.blocks[0]?.lessons[0];
+    if (first) first.watchedPercent = null;
+    board({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }) });
+    await screen.findByRole('link', { name: /Continuar clase/ });
+    expect(screen.getByText(text.continue.notStarted)).toBeVisible();
+  });
+
+  it('Tu repaso de hoy trae el número, el botón y las tarjetas compactas', async () => {
+    board();
+    const region = group(text.review.title);
+    expect(within(region).getByText('12')).toBeVisible();
+    expect(within(region).getByText('tarjetas tocan hoy')).toBeVisible();
+    expect(within(region).getByRole('link', { name: text.review.start })).toHaveAttribute(
+      'href',
+      '/repasar',
+    );
+    expect(within(region).getByText('Detalles del repaso')).toBeVisible();
+    await screen.findByRole('link', { name: /Continuar clase/ });
+  });
+
+  it('el repaso es una sola tarjeta con el botón y las cifras juntas, y una sola h2', async () => {
+    board({
+      reviewDetails: (
+        <>
+          <div role="group" aria-label="Cifra uno" />
+          <div role="group" aria-label="Cifra dos" />
+          <div role="group" aria-label="Cifra tres" />
+        </>
+      ),
+    });
+    const region = group(text.review.title);
+    expect(within(region).getAllByRole('heading', { level: 2 })).toHaveLength(1);
+    const card = within(region).getByRole('group', { name: text.review.dueLabel });
+    expect(within(card).getByRole('link', { name: text.review.start })).toBeVisible();
+    for (const name of ['Cifra uno', 'Cifra dos', 'Cifra tres']) {
+      expect(within(card).getByRole('group', { name })).toBeVisible();
+    }
+    await screen.findByRole('link', { name: /Continuar clase/ });
+  });
+
+  it('Continuar vuelve a la última clase abierta si no está terminada', async () => {
+    board({ lastLessonId: IDS.lesson2 });
+    const link = await screen.findByRole('link', { name: /Continuar clase/ });
+    expect(link).toHaveAttribute('href', `/clase/${IDS.lesson2}`);
+  });
+
+  it('sin repasos hoy lo dice y el botón lleva a las tarjetas', async () => {
+    board({ dueCards: 0 });
+    const region = group(text.review.title);
+    expect(within(region).getByText(text.review.none)).toBeVisible();
+    expect(within(region).getByRole('link', { name: text.review.startEmpty })).toBeVisible();
+    await screen.findByRole('link', { name: /Continuar clase/ });
+  });
+
+  it('con una sola tarjeta usa el singular', async () => {
+    board({ dueCards: 1 });
+    expect(within(group(text.review.title)).getByText('tarjeta toca hoy')).toBeVisible();
+    await screen.findByRole('link', { name: /Continuar clase/ });
+  });
+
+  it('Lo que sigue da la clase, las tarjetas de mañana, lo que falta del bloque y el vencimiento', async () => {
+    board();
+    const region = group(text.next.title);
+    expect(await within(region).findByText(text.next.nextLesson('Clase dos'))).toBeVisible();
+    expect(within(region).getByRole('link', { name: /Abrir clase/ })).toHaveAttribute(
+      'href',
+      `/clase/${IDS.lesson2}`,
+    );
+    expect(within(region).getByText(text.next.tomorrow(8))).toBeVisible();
+    expect(within(region).getByText(text.next.blockRemaining(2, 'Bloque uno'))).toBeVisible();
+    expect(
+      within(region).getByRole('progressbar', { name: /Bloque uno, 0 de 2 clases vistas/ }),
+    ).toBeVisible();
+    expect(within(region).getByText(text.next.expiring('Materia de prueba', 10))).toBeVisible();
+    expect(within(region).getAllByRole('listitem')).toHaveLength(4);
+  });
+
+  it('con pocas tarjetas el renglón de mañana dice calibrando y cuánto falta', async () => {
+    board({ cards: { scheduled: 4, dueToday: 0, dueTomorrow: 2 } });
+    const region = group(text.next.title);
+    await within(region).findByText(text.next.tomorrowTitle);
+    const note = within(region).getByRole('status');
+    expect(note).toHaveTextContent('Calibrando');
+    expect(note).toHaveTextContent('Faltan 6 tarjetas estudiadas');
+    expect(within(region).queryByText(/Mañana se/)).toBeNull();
+  });
+
+  it('un acceso lejano no se avisa', async () => {
+    board({ loadCourseLessons: ok('2027-12-09T12:00:00Z') });
+    const region = group(text.next.title);
+    await within(region).findByText(text.next.nextLesson('Clase dos'));
+    expect(within(region).queryByText(/vence/)).toBeNull();
+  });
+
+  it('Mis cursos lista el avance de cada curso y enlaza a Mis cursos', async () => {
+    board();
+    const region = group(text.courses.title);
+    const list = await within(region).findByRole('list', { name: text.courses.listLabel });
+    expect(within(list).getByRole('link', { name: 'Bloque uno' })).toHaveAttribute(
+      'href',
+      `/clase/${IDS.lesson1}`,
+    );
+    expect(within(list).getByRole('progressbar', { name: /Bloque uno, 25 % visto/ })).toBeVisible();
+    expect(within(list).getByText('0 de 2 clases')).toBeVisible();
+    expect(within(region).getByRole('link', { name: text.courses.seeAll })).toHaveAttribute(
+      'href',
+      '/mis-cursos',
+    );
+  });
+
+  it('Mis cursos muestra hasta cuatro y avisa de los demás', async () => {
+    const data = myCourses();
+    const subject = data.subjects[0];
+    if (!subject) throw new Error('fixture');
+    const lesson = subject.blocks[0]?.lessons[0];
+    if (!lesson) throw new Error('fixture');
+    for (let n = 0; n < 5; n += 1) {
+      subject.blocks.push({
+        id: `b-${String(n)}`,
+        slug: `b-${String(n)}`,
+        title: `Extra ${String(n)}`,
+        position: n + 1,
+        lessons: [{ ...lesson, id: `l-${String(n)}` }],
+      });
+    }
+    board({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }) });
+    const region = group(text.courses.title);
+    const list = await within(region).findByRole('list', { name: text.courses.listLabel });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(4);
+    expect(within(region).getByText(text.courses.more(2))).toBeVisible();
+  });
+
+  it('Recomendados trae solo lo que no tiene, en la tarjeta del catálogo', async () => {
+    board();
+    const region = group(text.recommended.title);
+    const list = await within(region).findByRole('list', { name: text.recommended.listLabel });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(list).getByRole('link', { name: 'Alfa del corazón' })).toHaveAttribute(
+      'href',
+      '/cursos/otra-materia/alfa',
+    );
+    expect(within(region).getByRole('link', { name: text.recommended.seeAll })).toHaveAttribute(
+      'href',
+      '/cursos',
+    );
+    expect(OTHER.block).toBeTruthy();
+  });
+
+  it('Recomendados dice cuando ya tiene todo', async () => {
+    board({
+      loadAccess: access([accessEntry({ scope: 'all_courses' })]),
+    });
+    expect(await screen.findByText(text.recommended.emptyTitle)).toBeVisible();
+  });
+
+  it('sin cursos, Continuar y Mis cursos invitan al catálogo', async () => {
+    board({
+      loadCourseLessons: () => Promise.resolve({ ok: true, courses: { subjects: [] } }),
+      cards: null,
+    });
+    const region = group(text.continue.title);
+    expect(await within(region).findByText(text.continue.emptyTitle)).toBeVisible();
+    expect(within(region).getByRole('link', { name: text.continue.emptyCta })).toHaveAttribute(
+      'href',
+      '/cursos',
+    );
+    expect(
+      within(group(text.courses.title)).getByRole('link', { name: text.courses.emptyCta }),
+    ).toHaveAttribute('href', '/cursos');
+    expect(within(group(text.next.title)).getByText(text.next.empty)).toBeVisible();
+  });
+
+  it('con todas las clases vistas lo celebra y manda al catálogo', async () => {
+    const data = myCourses();
+    for (const lesson of data.subjects[0]?.blocks[0]?.lessons ?? []) lesson.watchedPercent = 100;
+    board({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }) });
+    expect(await screen.findByText(text.continue.doneTitle)).toBeVisible();
+  });
+
+  it('sin sesión de la nube nada se rompe, el repaso queda y no se ofrece catálogo', async () => {
+    board({
+      loadCourseLessons: fails('unauthorized'),
+      loadCatalog: () => Promise.resolve({ ok: false, reason: 'failed' }),
+    });
+    expect(await screen.findByText(text.continue.emptyTitle)).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('heading', { name: text.recommended.title })).toBeNull();
+    expect(within(group(text.review.title)).getByText('Detalles del repaso')).toBeVisible();
+    // Lo que sigue conserva las tarjetas de mañana
+    expect(within(group(text.next.title)).getByText(text.next.tomorrow(8))).toBeVisible();
+  });
+
+  it('en otro dispositivo manda a Dispositivos', async () => {
+    board({ loadCourseLessons: fails('device') });
+    const region = group(text.continue.title);
+    expect(await within(region).findByText(text.continue.deviceTitle)).toBeVisible();
+    expect(within(region).getByRole('link', { name: text.continue.deviceCta })).toBeVisible();
+  });
+
+  it('un fallo de los cursos avisa en sus bloques, deja el repaso y se reintenta', async () => {
+    const load = vi
+      .fn<() => Promise<MyCourseLessonsResult>>()
+      .mockResolvedValueOnce({ ok: false, reason: 'failed' })
+      .mockResolvedValue({ ok: true, courses: myCourses() });
+    board({ loadCourseLessons: load });
+    const region = group(text.continue.title);
+    expect(await within(region).findByText(text.continue.errorTitle)).toBeVisible();
+    expect(within(group(text.courses.title)).getByText(text.courses.errorTitle)).toBeVisible();
+    expect(within(group(text.review.title)).getByText('Detalles del repaso')).toBeVisible();
+    fireEvent.click(within(region).getByRole('button', { name: text.retry }));
+    expect(await screen.findByRole('link', { name: /Continuar clase/ })).toBeVisible();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('un fallo del catálogo solo afecta a Recomendados', async () => {
+    board({ loadCatalog: () => Promise.resolve({ ok: false, reason: 'failed' }) });
+    expect(await screen.findByRole('link', { name: /Continuar clase/ })).toBeVisible();
+    const region = group(text.recommended.title);
+    expect(await within(region).findByText(text.recommended.errorTitle)).toBeVisible();
+    expect(within(region).getByRole('button')).toBeVisible();
+  });
+
+  it('mientras carga muestra esqueletos con su aviso', () => {
+    board({ loadCourseLessons: () => new Promise(() => undefined) });
+    expect(screen.getAllByRole('status').length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText(text.loading).length).toBeGreaterThanOrEqual(3);
+    expect(screen.queryByRole('link', { name: /Continuar clase/ })).toBeNull();
+  });
+});

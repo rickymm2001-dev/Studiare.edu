@@ -18,6 +18,9 @@ export const COURSE_ADMIN_CHILDREN = [
   'comisiones',
   'avisos',
   'resenas',
+  'cupones',
+  'perfiles',
+  'blog',
   'registro-anticipado',
 ] as const;
 
@@ -101,6 +104,28 @@ const courseAdminRoutes: RouteObject[] = [
           Component: (await import('@/features/admin/ReviewsAdminScreen')).ReviewsAdminScreen,
         }),
       },
+      // Cupones del carrito
+      {
+        path: 'cupones',
+        lazy: async () => ({
+          Component: (await import('@/features/admin/CouponsAdminScreen')).CouponsAdminScreen,
+        }),
+      },
+      // Perfiles públicos de instructores. Solo con la bandera instructorProfiles prendida (la pantalla misma lo revisa)
+      {
+        path: 'perfiles',
+        lazy: async () => ({
+          Component: (await import('@/features/admin/InstructorProfilesAdminScreen'))
+            .InstructorProfilesAdminScreen,
+        }),
+      },
+      // Blog. Solo con la bandera blog prendida, la pestaña no sale sin ella
+      {
+        path: 'blog',
+        lazy: async () => ({
+          Component: (await import('@/features/blog/BlogAdminScreen')).BlogAdminScreen,
+        }),
+      },
       // Registro anticipado de los cursos próximos. Las funciones de la base piden admin o dueño y dispositivo activo
       {
         path: 'registro-anticipado',
@@ -161,6 +186,14 @@ const instructorRoutes: RouteObject[] = [
         path: 'citas',
         ...lazyScreen(() => import('@/features/instructor/BookingScreen'), 'BookingScreen'),
       },
+      // Perfil público del instructor. Solo con la bandera instructorProfiles prendida (la pantalla misma lo revisa)
+      {
+        path: 'perfil',
+        ...lazyScreen(
+          () => import('@/features/instructor/ProfileScreen'),
+          'InstructorProfileScreen',
+        ),
+      },
     ],
   },
 ];
@@ -172,6 +205,7 @@ export const INSTRUCTOR_CHILDREN = [
   'alumnos',
   'ventas',
   'citas',
+  'perfil',
 ] as const;
 
 export const panelsRoutes: RouteObject[] = isPregradoBuild()

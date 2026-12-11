@@ -54,7 +54,7 @@ Quien emite la factura es el responsable, como persona física. Su régimen fisc
 
 ## Suscripciones
 
-Además de comprar cursos sueltos, habrá suscripciones mensuales y anuales, llamadas Plus y Pro y, más adelante, Premium. Lo que incluye cada una y su precio se muestran antes de que contrates.
+Además de comprar cursos sueltos, habrá suscripciones mensuales y anuales, llamadas Pro y Ultra y, más adelante, Max. Lo que incluye cada una y su precio se muestran antes de que contrates.
 
 - Una suscripción se renueva sola al terminar cada periodo, con el mismo medio de pago, hasta que la canceles. Antes de pagar te decimos la fecha y el monto del primer cobro.
 - Cancelas cuando quieras desde tu cuenta. Conservas la suscripción hasta que termine el periodo que ya pagaste y no se te vuelve a cobrar.

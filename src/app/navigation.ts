@@ -17,10 +17,11 @@ import {
   Flag,
   GraduationCap,
   House,
+  LibraryBig,
+  Newspaper,
   NotebookPen,
   PartyPopper,
   Receipt,
-  Store,
   RefreshCw,
   Scale,
   Settings,
@@ -34,7 +35,9 @@ import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
 import type { Role } from '@/data/schemas/common';
 import { t } from '@/i18n/core';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { examPaths } from '@/i18n/lanes/examPaths';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { screenPath } from './screens';
@@ -51,6 +54,8 @@ export interface NavItem {
   alsoActive?: readonly string[];
   /** Solo aparece con esta bandera prendida, como Datos de demostración (5.4) */
   flag?: FeatureFlag;
+  /** Se esconde cuando esta bandera está prendida. Repasar y Apuntes dan su lugar a Estudio en pregrado */
+  hiddenBy?: FeatureFlag;
 }
 
 /** Sección de arriba del riel. Solo estas pueden ir en la barra del teléfono */
@@ -72,6 +77,11 @@ export interface RoleNav {
   groups: readonly NavGroup[];
   /** Fijo abajo a la izquierda del riel y al final de Más. Solo Configuración (comentario 3) */
   pinned: readonly NavItem[];
+  /**
+   * En pregrado el quinto lugar es Cuenta y no Más. Su menú junta lo fijo, con Progreso, Calendario,
+   * Invitar y Configuración, y los grupos de rol. Lo prende navForRole según la bandera courseArea
+   */
+  accountMenu?: boolean;
 }
 
 /** Un bloque de la hoja Más. Los grupos extra llevan su nombre */
@@ -86,6 +96,33 @@ const settings: NavItem = {
   icon: Settings,
 };
 
+/**
+ * Lo que pasa al menú de Cuenta en pregrado, antes de Configuración. Progreso, Calendario e Invitar ya no
+ * van en el menú principal (replanteo). En la construcción del ENARM las banderas los esconden
+ */
+const accountItems: readonly NavItem[] = [
+  { path: screenPath('progress'), label: t.navItems.progress, icon: ChartLine, flag: 'courseArea' },
+  {
+    path: screenPath('calendar'),
+    label: t.navItems.calendar,
+    icon: CalendarDays,
+    flag: 'courseArea',
+  },
+  // Historial de compras. Solo en pregrado, donde hay compras de cursos
+  {
+    path: shellNavText.paths.purchases,
+    label: shellNavText.nav.purchases,
+    icon: Receipt,
+    flag: 'courseArea',
+  },
+  {
+    path: referralsLaneText.paths.invite,
+    label: referralsLaneText.nav.invite,
+    icon: UserPlus,
+    flag: 'inviteArea',
+  },
+];
+
 const bank: NavItem = {
   path: screenPath('questionBank'),
   label: t.navItems.bank,
@@ -93,9 +130,33 @@ const bank: NavItem = {
   flag: 'enarmArea',
 };
 
+const catalogPath = shellNavText.paths.catalog;
+
+/** Si la ruta es el catálogo público o cuelga de él. El carril de contenido registra sus pantallas */
+export function isCatalogPath(pathname: string): boolean {
+  return (
+    pathname === catalogPath ||
+    pathname.startsWith(`${catalogPath}/`) ||
+    // El carrito, visto sin sesión, lleva la misma barra que el catálogo
+    pathname === shellNavText.paths.cart ||
+    // El perfil público de un instructor lleva la misma barra
+    pathname.startsWith(`${shellNavText.paths.instructors}/`) ||
+    // El blog público, la lista y cada entrada, también
+    pathname === shellNavText.paths.blog ||
+    pathname.startsWith(`${shellNavText.paths.blog}/`)
+  );
+}
+
 const studentMain: readonly MainNavItem[] = [
   { path: screenPath('home'), label: t.navItems.home, icon: House, end: true, bar: true },
-  // Mis cursos va en la barra del teléfono y Tienda en Más (C2). Solo en pregrado
+  // Cursos, el catálogo público, y Mis cursos. Solo en pregrado, en la barra del teléfono (replanteo)
+  {
+    path: catalogPath,
+    label: shellNavText.nav.catalog,
+    icon: LibraryBig,
+    bar: true,
+    flag: 'courseArea',
+  },
   {
     path: contentLaneText.paths.myCourses,
     label: courseNav.myCourses,
@@ -111,8 +172,37 @@ const studentMain: readonly MainNavItem[] = [
     icon: BookOpenCheck,
     bar: true,
     alsoActive: [screenPath('decks'), screenPath('explore')],
+    hiddenBy: 'courseArea',
   },
-  { path: screenPath('outlines'), label: t.navItems.outlines, icon: NotebookPen },
+  // Estudio, la misma pantalla con las pestañas Repasar, Mazos, Buscar y Apuntes. Solo en pregrado
+  {
+    path: screenPath('review'),
+    label: shellNavText.nav.study,
+    icon: BookOpenCheck,
+    bar: true,
+    // El simulador de parcial es una pestaña más de Estudio
+    alsoActive: [
+      screenPath('decks'),
+      screenPath('explore'),
+      screenPath('outlines'),
+      examPaths.index,
+    ],
+    flag: 'courseArea',
+  },
+  // Blog, la lista y sus entradas. Solo con la bandera blog (el acuerdo del replanteo, Inicio, Cursos, Mis cursos, Estudio y Blog)
+  {
+    path: shellNavText.paths.blog,
+    label: shellNavText.nav.blog,
+    icon: Newspaper,
+    // En el teléfono va dentro de Cuenta. La barra de abajo se queda en cinco lugares
+    flag: 'blog',
+  },
+  {
+    path: screenPath('outlines'),
+    label: t.navItems.outlines,
+    icon: NotebookPen,
+    hiddenBy: 'courseArea',
+  },
   {
     path: screenPath('simulatorSetup'),
     label: t.navItems.simulate,
@@ -120,8 +210,19 @@ const studentMain: readonly MainNavItem[] = [
     bar: true,
     flag: 'enarmArea',
   },
-  { path: screenPath('progress'), label: t.navItems.progress, icon: ChartLine, bar: true },
-  { path: screenPath('calendar'), label: t.navItems.calendar, icon: CalendarDays },
+  {
+    path: screenPath('progress'),
+    label: t.navItems.progress,
+    icon: ChartLine,
+    bar: true,
+    hiddenBy: 'courseArea',
+  },
+  {
+    path: screenPath('calendar'),
+    label: t.navItems.calendar,
+    icon: CalendarDays,
+    hiddenBy: 'courseArea',
+  },
   {
     path: screenPath('tutor'),
     label: t.navItems.tutor,
@@ -129,20 +230,6 @@ const studentMain: readonly MainNavItem[] = [
     flag: 'enarmArea',
   },
   { path: screenPath('party'), label: t.navItems.party, icon: PartyPopper, flag: 'enarmArea' },
-  // Al final, para que en computadora caiga en Más y no empuje a Calendario fuera de la barra
-  {
-    path: contentLaneText.paths.store,
-    label: courseNav.store,
-    icon: Store,
-    flag: 'courseArea',
-  },
-  // Invitar (E1). También al final, en Más, y solo en pregrado
-  {
-    path: referralsLaneText.paths.invite,
-    label: referralsLaneText.nav.invite,
-    icon: UserPlus,
-    flag: 'inviteArea',
-  },
 ];
 
 const adminGroup: NavGroup = {
@@ -245,9 +332,17 @@ const instructorGroup: NavGroup = {
   ],
 };
 
-const studentNav: RoleNav = { main: studentMain, groups: [], pinned: [settings] };
-const instructorNav: RoleNav = { main: studentMain, groups: [instructorGroup], pinned: [settings] };
-const adminNav: RoleNav = { main: studentMain, groups: [adminGroup], pinned: [settings] };
+const studentNav: RoleNav = { main: studentMain, groups: [], pinned: [...accountItems, settings] };
+const instructorNav: RoleNav = {
+  main: studentMain,
+  groups: [instructorGroup],
+  pinned: [...accountItems, settings],
+};
+const adminNav: RoleNav = {
+  main: studentMain,
+  groups: [adminGroup],
+  pinned: [...accountItems, settings],
+};
 
 export const NAV_BY_ROLE: Record<Role, RoleNav> = {
   student: studentNav,
@@ -348,6 +443,21 @@ export function moreSections(nav: RoleNav): MoreSection[] {
 }
 
 /**
+ * Lo que abre Cuenta en pregrado. Lo fijo, con Progreso, Calendario, Invitar y Configuración, y luego cada
+ * grupo de rol, Instructor y Administración, con su nombre. Sin bloques vacíos
+ */
+export function accountSections(nav: RoleNav): MoreSection[] {
+  return [{ items: nav.pinned }, ...nav.groups].filter((section) => section.items.length > 0);
+}
+
+/** Cuenta queda activa cuando la pantalla abierta es una de las suyas */
+export function isAccountActive(nav: RoleNav, pathname: string): boolean {
+  return accountSections(nav).some((section) =>
+    section.items.some((item) => isNavItemActive(item, pathname)),
+  );
+}
+
+/**
  * La sección está activa en su ruta, en las que cuelgan de ella y en las que declara, como Mazos
  * dentro de Repasar. Con end solo cuenta la ruta exacta
  */
@@ -373,7 +483,11 @@ export function navForRole(
   enabled: (flag: FeatureFlag) => boolean = (flag) => isFeatureEnabled(flag),
 ): RoleNav {
   const visible = <T extends NavItem>(items: readonly T[]) =>
-    items.filter((item) => item.flag === undefined || enabled(item.flag));
+    items.filter(
+      (item) =>
+        (item.flag === undefined || enabled(item.flag)) &&
+        (item.hiddenBy === undefined || !enabled(item.hiddenBy)),
+    );
   const nav = NAV_BY_ROLE[role];
   return {
     main: visible(nav.main),
@@ -381,5 +495,6 @@ export function navForRole(
       .map((group) => ({ ...group, items: visible(group.items) }))
       .filter((group) => group.items.length > 0),
     pinned: visible(nav.pinned),
+    accountMenu: enabled('courseArea') && role !== 'physician',
   };
 }

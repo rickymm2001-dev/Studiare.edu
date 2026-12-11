@@ -5,14 +5,14 @@
 import { useEffect } from 'react';
 import { z } from 'zod';
 
-export const FONT_CHOICES = ['jakarta', 'atkinson', 'lexend', 'serif'] as const;
+export const FONT_CHOICES = ['inter', 'atkinson', 'lexend', 'serif'] as const;
 export const SIZE_CHOICES = ['sm', 'md', 'lg', 'xl'] as const;
 
 export type FontChoice = (typeof FONT_CHOICES)[number];
 export type SizeChoice = (typeof SIZE_CHOICES)[number];
 
 export const AppearanceSchema = z.object({
-  font: z.enum(FONT_CHOICES).catch('jakarta'),
+  font: z.enum(FONT_CHOICES).catch('inter'),
   size: z.enum(SIZE_CHOICES).catch('md'),
   /** Transiciones y animaciones de la interfaz */
   animations: z.boolean().catch(true),
@@ -32,7 +32,7 @@ export const DEFAULT_APPEARANCE: Appearance = AppearanceSchema.parse({});
 
 /** Nombre CSS de cada fuente. Deben coincidir con las fuentes importadas en src/main.tsx */
 export const FONT_FAMILIES: Record<FontChoice, string> = {
-  jakarta: "'Plus Jakarta Sans Variable'",
+  inter: "'Inter Variable'",
   atkinson: "'Atkinson Hyperlegible'",
   lexend: "'Lexend Variable'",
   serif: "'Source Serif 4 Variable'",

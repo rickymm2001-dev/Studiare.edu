@@ -5,7 +5,9 @@ import { useCallback } from 'react';
 import { Link } from 'react-router';
 import type { QuizListItem } from '@/data/catalog/quizzes';
 import { defaultLoadLessonQuizzes, type LoadLessonQuizzes } from '@/features/quiz/loaders';
+import { lessonContextState } from '@/features/quiz/lessonContext';
 import { quizPath } from '@/features/quiz/paths';
+import type { LessonContext } from '@/data/usecases/lessonStudy';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -28,9 +30,12 @@ function Meta({ item }: { item: QuizListItem }) {
 export function LessonQuizSlot({
   lessonId,
   loadQuizzes = defaultLoadLessonQuizzes,
+  lessonContext,
 }: {
   lessonId: string;
   loadQuizzes?: LoadLessonQuizzes;
+  /** De la clase, para que las fallas del cuestionario se vuelvan tarjetas de ella */
+  lessonContext?: LessonContext;
 }) {
   const load = useCallback(() => loadQuizzes(lessonId), [loadQuizzes, lessonId]);
   const { state, retry } = useLoaded(load);
@@ -72,7 +77,10 @@ export function LessonQuizSlot({
               <Meta item={item} />
             </div>
             <Button asChild variant="secondary" size="sm">
-              <Link to={quizPath(item.id, lessonId)} aria-label={text.startFor(item.title)}>
+              <Link
+                to={quizPath(item.id, lessonId)}
+                {...(lessonContext ? { state: lessonContextState(lessonContext) } : {})}
+                aria-label={text.startFor(item.title)}>
                 {text.start}
               </Link>
             </Button>

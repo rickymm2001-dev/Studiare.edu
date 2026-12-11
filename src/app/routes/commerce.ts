@@ -4,6 +4,7 @@
 import { redirect, type RouteObject } from 'react-router';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 
 const { paths } = commerceLaneText;
 
@@ -13,6 +14,21 @@ export const commerceRoutes: RouteObject[] = [
   {
     path: paths.adminRefunds,
     loader: () => redirect(panelsLaneText.paths.courseAdminRefunds),
+  },
+  // El carrito con cupones (/carrito). Se ve sin sesión y pide entrar para pagar. Con la bandera courseCart apagada lleva al
+  // catálogo. Su dirección está también en PUBLIC_LANE_PATHS (screens.ts)
+  {
+    path: shellNavText.paths.cart,
+    lazy: async () => ({
+      Component: (await import('@/features/cart/CartScreen')).CartScreen,
+    }),
+  },
+  // Mis compras (/cuenta/compras). Cuelga del menú de la cuenta, con sesión
+  {
+    path: shellNavText.paths.purchases,
+    lazy: async () => ({
+      Component: (await import('@/features/store/MyPurchasesScreen')).MyPurchasesScreen,
+    }),
   },
   // B1. A donde regresa Stripe después de pagar. Pregunta la orden hasta que se cierra
   {

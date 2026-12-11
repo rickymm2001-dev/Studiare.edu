@@ -271,7 +271,7 @@ describe('Cuestionario, estados', () => {
   it('sin acceso manda a la tienda', async () => {
     renderQuiz(() => Promise.resolve({ ok: false as const, reason: 'no_access' }), vi.fn());
     expect(await screen.findByText(text.noAccessTitle)).toBeVisible();
-    expect(screen.getByRole('link', { name: text.goToStore })).toHaveAttribute('href', '/tienda');
+    expect(screen.getByRole('link', { name: text.goToStore })).toHaveAttribute('href', '/cursos');
     expect(screen.queryByRole('button', { name: text.submit })).toBeNull();
   });
 

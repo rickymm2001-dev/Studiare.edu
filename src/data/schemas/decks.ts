@@ -36,6 +36,18 @@ export const DeckSchema = z.strictObject({
    * dispositivo lo reconoce y se la pone
    */
   system: z.literal('errors').optional(),
+  /**
+   * Mazo de un curso o de una clase en Mis cursos (Clase como centro). blockId es el curso y lessonId
+   * la clase, null en el mazo del curso. Ausente en los demás mazos, y los registros de antes siguen
+   * siendo válidos
+   */
+  course: z
+    .strictObject({
+      blockId: z.uuid(),
+      lessonId: z.uuid().nullable(),
+      title: z.string().trim().min(1).max(200),
+    })
+    .optional(),
   createdAt: UtcDateTimeSchema,
   ...SyncShape,
 });
@@ -110,6 +122,12 @@ const NoteBaseShape = {
    * null en las demás notas, también en las de antes de este campo, que siguen igual
    */
   sourceOutlineId: IdSchema.nullable().optional(),
+  /**
+   * Minuto de la clase donde nació la tarjeta (Clase como centro). Ausente en las demás notas
+   */
+  lessonAt: z
+    .strictObject({ lessonId: z.uuid(), part: z.int().min(0), seconds: z.int().min(0) })
+    .optional(),
   createdAt: UtcDateTimeSchema,
   ...SyncShape,
 };

@@ -4,7 +4,7 @@ import { App } from './app/App';
 import { installErrorReporter } from './app/errorReporter';
 import { noteRecoveryLinkInUrl } from './data/cloud/recovery';
 // Fuentes servidas desde la app para que funcionen sin conexión (D-061)
-import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/inter';
 import '@fontsource/atkinson-hyperlegible/400.css';
 import '@fontsource/atkinson-hyperlegible/700.css';
 import '@fontsource-variable/lexend';

@@ -9,7 +9,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { usePreferences } from '@/app/preferences';
 import { screenPath } from '@/app/screens';
-import { readTourState, TOUR_SCREEN_ATTRIBUTE } from './steps';
+import { AUDIENCE } from '@/config/audience';
+import {
+  readTourState,
+  TOUR_NAV_ATTRIBUTE,
+  TOUR_SCREEN_ATTRIBUTE,
+  type TourAudience,
+} from './steps';
 import { Tour, type TourNavigate } from './Tour';
 import type { TourTrigger } from './tourMachine';
 import { useTourRequest } from './tourRequest';
@@ -24,6 +30,17 @@ function readyForAutoStart(): boolean {
     document.querySelector(`[${TOUR_SCREEN_ATTRIBUTE}="home"]`) !== null &&
     document.querySelector('[role="dialog"], [role="alertdialog"]') === null
   );
+}
+
+/**
+ * Qué recorrido toca. El de pregrado solo en la construcción de pregrado y con su menú en pantalla, que tiene
+ * Cursos. Con el menú del otro público, aunque sea esta construcción, es el recorrido de siempre
+ */
+function audienceOfMenu(): TourAudience {
+  return AUDIENCE === 'pregrado' &&
+    document.querySelector(`[${TOUR_NAV_ATTRIBUTE}="nav-catalog"]`) !== null
+    ? 'pregrado'
+    : 'enarm';
 }
 
 export function TourHost({
@@ -74,6 +91,7 @@ export function TourHost({
       onDone={onDone}
       pathname={pathname}
       navigate={navigate}
+      audience={audienceOfMenu()}
     />
   );
 }

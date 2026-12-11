@@ -2,16 +2,14 @@
 // el texto de las condiciones llegan del servidor (upcoming_courses) y aquí no se escribe ninguna condición comercial.
 // Español de México con trato de tú
 import { plural } from '../plural';
+import { waitlistPaths } from './publicPaths';
 import type { WaitlistInterest, WaitlistSpecialty, WaitlistStage } from '@/data/waitlist/waitlist';
 
 /** Un porcentaje como 20 %, con espacio, como se escribe en México */
 const percent = (pct: number) => `${pct.toLocaleString('es-MX')} %`;
 
 export const waitlistLaneText = {
-  paths: {
-    /** /proximamente/:slug. Pública, está en PUBLIC_LANE_PREFIXES (screens.ts) */
-    prefix: '/proximamente/',
-  },
+  paths: waitlistPaths,
   /** Las tarjetas de la portada y de la tienda */
   card: {
     sectionLabel: 'Cursos próximos',

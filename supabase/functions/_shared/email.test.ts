@@ -45,6 +45,13 @@ const samples: Record<EmailKind, Record<string, unknown>> = {
     method: 'oxxo',
     expiresAt: '2026-12-14T05:59:59+00:00',
   },
+  course_payment_expired: {
+    orderId: ORDER,
+    title: 'Mediastino',
+    amountMxn: 120,
+    method: 'oxxo',
+    expiredAt: '2026-12-14T05:59:59+00:00',
+  },
   migration_welcome: {},
 };
 
@@ -202,7 +209,9 @@ describe('plantillas de correo', () => {
       const email = renderEmail(kind, samples[kind], ctxOf(kind));
       expect(withoutUrls(email.subject)).not.toContain(':');
       expect(withoutUrls(email.text)).not.toContain(':');
-      expect(`${email.text} ${email.html}`).not.toContain('@');
+      expect(`${email.text} ${email.html.replace(/<style>[\s\S]*?<\/style>/, '')}`).not.toContain(
+        '@',
+      );
       expect(email.text).not.toMatch(/\busted\b|\bsu cuenta\b/i);
       expect(email.tags).toEqual([
         { name: 'app', value: 'studiare' },
@@ -452,6 +461,29 @@ describe('correos de pregrado, compra y migración', () => {
     );
   });
 
+  it('una compra del carrito lleva a la pantalla con carrito y dice cuándo vence el primer acceso', () => {
+    const checkout = '1c8f5f8e-1d6a-4c55-9e8e-7f3c2a1b0c9e';
+    const { orderId: _order, ...withoutOrder } = samples.course_payment_pending;
+    const pending = renderEmail(
+      'course_payment_pending',
+      { ...withoutOrder, checkoutId: checkout.toUpperCase(), title: 'Mediastino y 2 cursos más' },
+      ctx,
+    );
+    expect(pending.text).toContain(
+      `Ver cómo pagar en https://app.ejemplo.mx/Studiare-ENARM/compra/resultado?carrito=${checkout}`,
+    );
+    expect(pending.text).not.toContain('orden=');
+    expect(() =>
+      renderEmail('course_payment_pending', { ...withoutOrder, checkoutId: 'x' }, ctx),
+    ).toThrow('Falta checkoutId');
+    const paid = renderEmail(
+      'course_purchase',
+      { ...samples.course_purchase, checkoutId: checkout, itemCount: 3 },
+      ctx,
+    );
+    expect(paid.text).toContain('El primero de tus accesos en vencer dura hasta el 12 de enero de 2027.');
+  });
+
   it('la migración lleva el enlace de crear contraseña y exige una dirección segura', () => {
     const email = renderEmail('migration_welcome', {}, { ...ctx, actionUrl: WELCOME_LINK });
     expect(email.subject).toBe('Tu cuenta ya está en la nueva Studiare');
@@ -466,12 +498,66 @@ describe('correos de pregrado, compra y migración', () => {
     for (const kind of [
       'course_purchase',
       'course_payment_pending',
+      'course_payment_expired',
       'migration_welcome',
     ] as const) {
       const email = renderEmail(kind, samples[kind], ctxOf(kind));
       expect(withoutUrls(`${email.subject} ${email.text}`)).not.toMatch(
         /enarm|residencia|especialidad/i,
       );
+    }
+  });
+
+  it('la ficha vencida dice que no se cobró nada y lleva a la tienda, sin referencia', () => {
+    const email = renderEmail('course_payment_expired', samples.course_payment_expired, ctx);
+    expect(email.subject).toBe('Tu ficha de OXXO en Studiare venció');
+    expect(email.subject.length).toBeLessThan(60);
+    expect(email.text).toContain(
+      'La ficha de OXXO para pagar Mediastino ($120 MXN) venció el 13 de diciembre de 2026. No se cobró nada y tu acceso no se activó.',
+    );
+    expect(email.text).toContain(
+      'Volver a la tienda en https://app.ejemplo.mx/Studiare-ENARM/tienda',
+    );
+    expect(email.text).not.toMatch(/referencia|CLABE/i);
+    const base = samples.course_payment_expired;
+    expect(renderEmail('course_payment_expired', { ...base, expiredAt: null }, ctx).text).toContain(
+      'venció. No se cobró nada',
+    );
+    expect(() => renderEmail('course_payment_expired', { ...base, amountMxn: 0 }, ctx)).toThrow(
+      'Falta amountMxn',
+    );
+  });
+
+  it('la ficha pendiente usa el enlace alojado por Stripe si la cola lo trae y solo si es https', () => {
+    const base = samples.course_payment_pending;
+    const hosted = 'https://example.com/ficha-de-ejemplo';
+    expect(
+      renderEmail('course_payment_pending', { ...base, voucherUrl: hosted }, ctx).text,
+    ).toContain(`Ver cómo pagar en ${hosted}`);
+    for (const voucherUrl of [
+      'http://example.com/ficha',
+      'javascript:alert(1)',
+      'no es un enlace',
+    ]) {
+      expect(renderEmail('course_payment_pending', { ...base, voucherUrl }, ctx).text).toContain(
+        '/compra/resultado?orden=',
+      );
+    }
+  });
+
+  it('el HTML de pregrado es de tablas, con vista previa, modo oscuro, 600 px y sin recursos remotos', () => {
+    for (const kind of [
+      'course_purchase',
+      'course_payment_pending',
+      'course_payment_expired',
+      'migration_welcome',
+    ] as const) {
+      const email = renderEmail(kind, samples[kind], ctxOf(kind));
+      expect(email.html, kind).toContain('role="presentation"');
+      expect(email.html, kind).toContain('max-width: 600px');
+      expect(email.html, kind).toContain('prefers-color-scheme: dark');
+      expect(email.html, kind).toMatch(/display: none[^>]*>[^<]+<\/div>/);
+      expect(email.html, kind).not.toMatch(/<script|<img|<link|@import|url\(|gradient/i);
     }
   });
 

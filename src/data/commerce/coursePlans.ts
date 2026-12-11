@@ -1,4 +1,4 @@
-// Planes Plus y Pro por suscripción (B3, docs/SUSCRIPCIONES.md). El navegador lee los planes visibles y sus precios
+// Planes por suscripción, claves plus (Pro) y pro (Ultra), mapa en src/i18n/lanes/plans.ts (B3, docs/SUSCRIPCIONES.md). El navegador lee los planes visibles y sus precios
 // de la base, pide a create-plan-checkout la dirección donde pagar y a create-portal-session el portal para
 // administrar o cancelar. Ningún monto vive en el código ni viaja desde aquí. Solo se llama con la bandera
 // coursePlans prendida
@@ -9,7 +9,7 @@ import { functionErrorCode } from '@/data/payments/functionError';
 import { isAllowedPortalUrl } from '@/data/payments/portal';
 import { MoneyMxnSchema, type PlanTier } from '@/data/schemas/commerce';
 
-/** Los planes que tienen pantalla. Premium está preparado en la base pero no se muestra */
+/** Los planes que tienen pantalla. La clave premium (Max) está preparada en la base pero no se muestra */
 export const SHOWN_PLANS = ['plus', 'pro'] as const satisfies readonly PlanTier[];
 export type ShownPlan = (typeof SHOWN_PLANS)[number];
 export type PlanBilling = 'month' | 'year';

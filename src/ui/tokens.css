@@ -48,6 +48,8 @@
   --enarm-slate-muted: #c9d3d6;
   /* La flama de la racha sobre la pizarra */
   --enarm-slate-accent: #f5ab7a;
+  /* Barra superior de pregrado, clara con texto y enlaces en marino. En oscuro, azul muy claro */
+  --enarm-topbar-fg: #01337a;
 
   /* Tintes de las tarjetas. Crema para repasos, panel para análisis, salvia para Party */
   --enarm-cream: #fbf7f2;
@@ -151,6 +153,7 @@
     --enarm-slate-fg: #f2f5f6;
     --enarm-slate-muted: #c9d3d6;
     --enarm-slate-accent: #f5ab7a;
+    --enarm-topbar-fg: #cfe6f7;
     --enarm-cream: #1c232b;
     --enarm-panel: #1b2630;
     --enarm-sage: #19282a;
@@ -231,6 +234,7 @@
   --enarm-slate-fg: #f2f5f6;
   --enarm-slate-muted: #c9d3d6;
   --enarm-slate-accent: #f5ab7a;
+  --enarm-topbar-fg: #cfe6f7;
   --enarm-cream: #1c232b;
   --enarm-panel: #1b2630;
   --enarm-sage: #19282a;
@@ -319,6 +323,7 @@
   --color-slate-fg: var(--enarm-slate-fg);
   --color-slate-muted: var(--enarm-slate-muted);
   --color-slate-accent: var(--enarm-slate-accent);
+  --color-topbar-fg: var(--enarm-topbar-fg);
   --color-cream: var(--enarm-cream);
   --color-panel: var(--enarm-panel);
   --color-sage: var(--enarm-sage);

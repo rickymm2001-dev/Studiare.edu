@@ -34,7 +34,7 @@ export const PRODUCT_KINDS = ['lesson', 'block', 'subject', 'plan'] as const;
 export const ProductKindSchema = z.enum(PRODUCT_KINDS);
 export type ProductKind = z.infer<typeof ProductKindSchema>;
 
-/** Planes por suscripción. Plus abre herramientas, Premium herramientas e IA, Pro todos los cursos con asesorías (B3, escalera en 20261230000001) */
+/** Planes por suscripción. plus (se muestra Pro) abre herramientas, premium (Max) herramientas e IA, pro (Ultra) todos los cursos con asesorías (B3, escalera en 20261230000001) */
 export const PLAN_TIERS = ['plus', 'pro', 'premium'] as const;
 export const PlanTierSchema = z.enum(PLAN_TIERS);
 export type PlanTier = z.infer<typeof PlanTierSchema>;

@@ -1,47 +1,214 @@
 <!doctype html>
 <html lang="es-MX">
-  <body style="font-family: system-ui, sans-serif; line-height: 1.5; color: #1f2937">
-    <p
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>Tu código para entrar a Studiare</title>
+    <style>
+      @media (prefers-color-scheme: dark) {
+        .page {
+          background-color: #0b1220 !important;
+        }
+        .card {
+          background-color: #162033 !important;
+        }
+        .text {
+          color: #e5e7eb !important;
+        }
+        .muted {
+          color: #9ca3af !important;
+        }
+        .brand {
+          color: #bfdbfe !important;
+          border-top-color: #93c5fd !important;
+        }
+        .code {
+          color: #ffffff !important;
+          background-color: #0b1220 !important;
+          border-color: #93c5fd !important;
+        }
+        .button {
+          background-color: #93c5fd !important;
+          color: #0b1b3a !important;
+        }
+      }
+    </style>
+  </head>
+  <body
+    class="page"
+    style="
+      margin: 0;
+      padding: 0;
+      background-color: #f3f4f6;
+      font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    "
+  >
+    <div
       style="
-        margin: 0 0 16px;
-        padding-top: 12px;
-        border-top: 4px solid #01337a;
-        font-size: 18px;
-        font-weight: 600;
-        color: #01337a;
+        display: none;
+        max-height: 0;
+        overflow: hidden;
+        opacity: 0;
+        color: transparent;
+        font-size: 1px;
+        line-height: 1px;
       "
     >
-      Studiare
-    </p>
-    <p>Hola.</p>
-    <p>
-      Estás entrando a Studiare desde un equipo nuevo. Este es tu código para confirmar que eres tú.
-    </p>
-    <p style="font-size: 28px; font-weight: 700; letter-spacing: 4px; color: #01337a">
-      {{ .Token }}
-    </p>
-    <p>
-      Escribe este código en Studiare. Si abriste este correo en el mismo equipo, también puedes
-      usar el botón.
-    </p>
-    <p>
-      <a
-        href="{{ .ConfirmationURL }}"
-        style="
-          display: inline-block;
-          padding: 10px 18px;
-          border-radius: 6px;
-          background: #01337a;
-          color: #ffffff;
-          text-decoration: none;
-          font-weight: 600;
-        "
-        >Entrar a Studiare</a
-      >
-    </p>
-    <p style="font-size: 12px; color: #6b7280">
-      El código y el botón valen poco tiempo y solo una vez. Si no lo pediste tú, ignora este correo
-      y tu cuenta sigue igual. Nunca compartas este código con nadie.
-    </p>
+      Tu código de seis dígitos para entrar a Studiare desde un equipo nuevo.
+    </div>
+    <table
+      role="presentation"
+      class="page"
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      border="0"
+      style="background-color: #f3f4f6"
+    >
+      <tr>
+        <td align="center" style="padding: 24px 12px">
+          <table
+            role="presentation"
+            class="card"
+            width="100%"
+            cellpadding="0"
+            cellspacing="0"
+            border="0"
+            style="max-width: 600px; background-color: #ffffff; border-radius: 8px"
+          >
+            <tr>
+              <td
+                class="brand"
+                style="
+                  padding: 20px 28px 12px;
+                  border-top: 4px solid #01337a;
+                  border-radius: 8px 8px 0 0;
+                  font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+                  font-size: 20px;
+                  font-weight: 700;
+                  color: #01337a;
+                "
+              >
+                Studiare
+              </td>
+            </tr>
+            <tr>
+              <td
+                style="
+                  padding: 8px 28px 4px;
+                  font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+                "
+              >
+                <p
+                  class="text"
+                  style="margin: 0 0 16px; font-size: 16px; line-height: 24px; color: #1f2937"
+                >
+                  Estás entrando a Studiare desde un equipo nuevo. Escribe este código en la app
+                  para confirmar que eres tú.
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding: 4px 28px 16px">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td
+                      class="code"
+                      align="center"
+                      bgcolor="#eef3fb"
+                      style="
+                        padding: 16px 28px;
+                        border: 2px solid #01337a;
+                        border-radius: 8px;
+                        background-color: #eef3fb;
+                        font-family: 'Courier New', Courier, monospace;
+                        font-size: 40px;
+                        line-height: 44px;
+                        font-weight: 700;
+                        letter-spacing: 10px;
+                        color: #01337a;
+                      "
+                    >
+                      {{ .Token }}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td
+                style="
+                  padding: 0 28px 4px;
+                  font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+                "
+              >
+                <p
+                  class="text"
+                  style="margin: 0 0 16px; font-size: 16px; line-height: 24px; color: #1f2937"
+                >
+                  Si abriste este correo en el mismo equipo, también puedes usar el botón.
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <td
+                style="
+                  padding: 0 28px 24px;
+                  font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+                "
+              >
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td
+                      class="button"
+                      bgcolor="#01337a"
+                      style="border-radius: 6px; background-color: #01337a"
+                    >
+                      <a
+                        class="button"
+                        href="{{ .ConfirmationURL }}"
+                        style="
+                          display: inline-block;
+                          padding: 14px 24px;
+                          font-family:
+                            -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+                          font-size: 16px;
+                          font-weight: 700;
+                          line-height: 20px;
+                          color: #ffffff;
+                          text-decoration: none;
+                          border-radius: 6px;
+                          background-color: #01337a;
+                        "
+                        >Entrar a Studiare</a
+                      >
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td
+                class="muted"
+                style="
+                  padding: 12px 28px 24px;
+                  border-top: 1px solid #e5e7eb;
+                  font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+                  font-size: 13px;
+                  line-height: 20px;
+                  color: #4b5563;
+                "
+              >
+                El código y el botón valen poco tiempo y solo una vez. Si no lo pediste tú, ignora
+                este correo y tu cuenta sigue igual. Nunca compartas este código con nadie. Si
+                necesitas ayuda, escríbenos desde la página de Studiare, {{ .SiteURL }}.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
   </body>
 </html>

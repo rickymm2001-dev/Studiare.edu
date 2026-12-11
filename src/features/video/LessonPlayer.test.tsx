@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import type { Playback, PlaybackResult } from '@/data/video/lessonVideo';
 import { WATERMARK_INTERVAL_MS } from './WatermarkOverlay';
 import { LessonPlayer } from './LessonPlayer';
 import { parseBridgeMessage } from './playerBridge';
+import { LessonClockProvider, useLessonClock, type LessonClock } from './useLessonClock';
 import { watermarkIntact } from './watermarkGuard';
 
 const PLAYBACK: Playback = {
@@ -345,5 +347,272 @@ describe('parseBridgeMessage', () => {
     ]) {
       expect(parseBridgeMessage(raw)).toBeNull();
     }
+  });
+});
+
+// Reloj de la clase
+const BUNNY = 'https://player.mediadelivery.net';
+const TWO_PARTS = [
+  { part: 1, title: '', durationSeconds: 600 },
+  { part: 2, title: 'Casos', durationSeconds: 400 },
+];
+
+function post(frame: HTMLIFrameElement, event: string, value?: unknown) {
+  window.dispatchEvent(
+    new MessageEvent('message', {
+      origin: BUNNY,
+      source: frame.contentWindow as MessageEventSource,
+      data: JSON.stringify({ context: 'player.js', version: '0.0.11', event, value }),
+    }),
+  );
+}
+const tick = (frame: HTMLIFrameElement, seconds: number) => {
+  post(frame, 'timeupdate', { seconds, duration: 600 });
+};
+
+/** Consumidor que avisa cada vez que se dibuja */
+function Probe({ onRender }: { onRender: (clock: LessonClock) => void }) {
+  const clock = useLessonClock();
+  onRender(clock);
+  return <span data-testid="available">{String(clock.available)}</span>;
+}
+
+function setup(player: React.ReactElement) {
+  const clockOut: { current: LessonClock | null } = { current: null };
+  const renders = { n: 0 };
+  const onRender = (clock: LessonClock) => {
+    clockOut.current = clock;
+    renders.n += 1;
+  };
+  const view = render(
+    <LessonClockProvider>
+      <Probe onRender={onRender} />
+      {player}
+    </LessonClockProvider>,
+  );
+  return { clockOut, renders, ...view };
+}
+
+const clockOf = (out: { current: LessonClock | null }) => out.current as LessonClock;
+
+describe('reloj de la clase', () => {
+  it('sin proveedor el reproductor se comporta igual y el reloj está apagado', async () => {
+    const outside: { current: LessonClock | null } = { current: null };
+    const onRender = (clock: LessonClock) => {
+      outside.current = clock;
+    };
+    render(
+      <>
+        <Probe onRender={onRender} />
+        <LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />
+      </>,
+    );
+    await screen.findByTitle('Video de la clase');
+    expect(clockOf(outside).available).toBe(false);
+    expect(clockOf(outside).now()).toBeNull();
+    expect(() => {
+      clockOf(outside).seek({ part: 1, seconds: 5 });
+    }).not.toThrow();
+  });
+
+  it('now() refleja el último timeupdate y available se enciende con el primero', async () => {
+    const { clockOut } = setup(
+      <LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    expect(clockOf(clockOut).available).toBe(false);
+    expect(clockOf(clockOut).now()).toBeNull();
+    act(() => {
+      tick(frame, 12.5);
+    });
+    expect(clockOf(clockOut).available).toBe(true);
+    expect(clockOf(clockOut).now()).toEqual({ part: 1, seconds: 12.5 });
+    act(() => {
+      tick(frame, 13.5);
+    });
+    expect(clockOf(clockOut).now()).toEqual({ part: 1, seconds: 13.5 });
+  });
+
+  it('un timeupdate de otro origen no enciende el reloj', async () => {
+    const { clockOut } = setup(
+      <LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: 'https://malo.com',
+          source: frame.contentWindow as MessageEventSource,
+          data: JSON.stringify({
+            context: 'player.js',
+            event: 'timeupdate',
+            value: { seconds: 5, duration: 60 },
+          }),
+        }),
+      );
+    });
+    expect(clockOf(clockOut).available).toBe(false);
+  });
+
+  it('los consumidores no se redibujan con cada timeupdate', async () => {
+    const { clockOut, renders } = setup(
+      <LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    act(() => {
+      tick(frame, 1);
+    });
+    expect(clockOf(clockOut).available).toBe(true);
+    const before = renders.n;
+    act(() => {
+      for (let second = 2; second <= 40; second += 1) tick(frame, second);
+    });
+    expect(renders.n).toBe(before);
+    expect(clockOf(clockOut).now()?.seconds).toBe(40);
+  });
+
+  it('seek en la misma parte salta con el puente', async () => {
+    const { clockOut } = setup(
+      <LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+    act(() => {
+      clockOf(clockOut).seek({ part: 1, seconds: 90 });
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    const sent = JSON.parse(String(spy.mock.calls[0]?.[0])) as Record<string, unknown>;
+    expect(sent).toMatchObject({ method: 'setCurrentTime', value: 90 });
+  });
+
+  it('seek a otra parte pide el cambio y salta al ready de esa parte', async () => {
+    function Host() {
+      const [part, setPart] = useState(1);
+      return (
+        <LessonPlayer
+          lessonId="L1"
+          part={part}
+          onPartChange={setPart}
+          load={(_id, p) =>
+            ok({
+              part: p,
+              parts: TWO_PARTS,
+              embedUrl: `${PLAYBACK.embedUrl}&p=${String(p)}`,
+            })
+          }
+          report={() => Promise.resolve(true)}
+        />
+      );
+    }
+    const { clockOut } = setup(<Host />);
+    const first = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    act(() => {
+      tick(first, 30);
+    });
+    act(() => {
+      clockOf(clockOut).seek({ part: 2, seconds: 45 });
+    });
+    // Nada de saltos todavía: se espera al ready de la parte 2
+    await vi.waitFor(() => {
+      expect(screen.getByTitle<HTMLIFrameElement>('Video de la clase').src).toContain('p=2');
+    });
+    const second = screen.getByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    const spy = vi.spyOn(second.contentWindow as Window, 'postMessage');
+    act(() => {
+      post(second, 'ready');
+    });
+    const calls = spy.mock.calls.map(
+      (call) => JSON.parse(String(call[0])) as Record<string, unknown>,
+    );
+    expect(calls).toContainEqual(expect.objectContaining({ method: 'setCurrentTime', value: 45 }));
+    // El reloj vuelve con la parte nueva
+    act(() => {
+      tick(second, 46);
+    });
+    expect(clockOf(clockOut).now()).toEqual({ part: 2, seconds: 46 });
+  });
+
+  it('con el respaldo de YouTube el reloj queda apagado', async () => {
+    const { clockOut } = setup(
+      <LessonPlayer
+        lessonId="L1"
+        report={() => Promise.resolve(true)}
+        load={() =>
+          ok({
+            mode: 'youtube',
+            embedUrl: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0',
+            progressTracking: false,
+            fallback: true,
+          })
+        }
+      />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    act(() => {
+      tick(frame, 5);
+    });
+    expect(clockOf(clockOut).available).toBe(false);
+    expect(clockOf(clockOut).now()).toBeNull();
+  });
+
+  it('en demostración el reloj queda apagado', async () => {
+    const { clockOut } = setup(
+      <LessonPlayer
+        lessonId="demostracion"
+        demo
+        load={() => ok()}
+        report={() => Promise.resolve(true)}
+      />,
+    );
+    await screen.findByText('Demostración. Esto no es el video de una clase real.');
+    expect(clockOf(clockOut).available).toBe(false);
+  });
+
+  it('sin progressTracking hay reloj pero no se envía progreso', async () => {
+    const report = vi.fn(() => Promise.resolve(true));
+    const { clockOut } = setup(
+      <LessonPlayer lessonId="L1" report={report} load={() => ok({ progressTracking: false })} />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    act(() => {
+      for (let second = 0; second <= 40; second += 1) tick(frame, second);
+      post(frame, 'pause');
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(clockOf(clockOut).available).toBe(true);
+    expect(clockOf(clockOut).now()?.seconds).toBe(40);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('al desmontar el reloj se apaga', async () => {
+    const { clockOut, renders, rerender } = setup(
+      <LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    act(() => {
+      tick(frame, 3);
+    });
+    expect(clockOf(clockOut).available).toBe(true);
+    rerender(
+      <LessonClockProvider>
+        <Probe
+          onRender={(clock) => {
+            clockOut.current = clock;
+            renders.n += 1;
+          }}
+        />
+      </LessonClockProvider>,
+    );
+    expect(clockOf(clockOut).available).toBe(false);
+    expect(clockOf(clockOut).now()).toBeNull();
   });
 });

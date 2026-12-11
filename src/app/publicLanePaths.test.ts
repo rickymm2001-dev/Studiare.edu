@@ -23,6 +23,17 @@ describe('enlace de invitación (E1)', () => {
   });
 });
 
+describe('catálogo de cursos', () => {
+  it('el catálogo y la ficha de curso se leen sin cuenta, y lo demás de /cursos no existe', () => {
+    expect(PUBLIC_LANE_PATHS).toContain('/cursos');
+    expect(isPublicScreenPath('/cursos')).toBe(true);
+    expect(isPublicScreenPath('/cursos/anatomia/bloque-1')).toBe(true);
+    expect(isPublicScreenPath('/instructores/ana-perez')).toBe(true);
+    expect(isPublicScreenPath('/cursosx')).toBe(false);
+    expect(isPublicScreenPath('/mis-cursos')).toBe(false);
+  });
+});
+
 describe('registro anticipado de un curso próximo', () => {
   it('/proximamente/<curso> se abre sin cuenta, y /proximamente/ solo no', () => {
     expect(isPublicScreenPath('/proximamente/investigacion')).toBe(true);

@@ -33,6 +33,7 @@ import {
 import { daysLeft, EXPIRY_WARNING_DAYS } from './expiry';
 import { CourseRefundsSection, type CourseRefundsSectionProps } from './CourseRefundsSection';
 import { LoadFailed } from './parts';
+import { ExamBlockLink } from '@/features/partialExam/ExamBlockLink';
 import { MySubscriptionSection, type MySubscriptionSectionProps } from './MySubscriptionSection';
 import { blockFirstEnd, endsVary, firstUnfinishedLesson, subjectFirstEnd } from './myCoursesView';
 import { lessonPath, storePath } from './paths';
@@ -276,6 +277,7 @@ export function MyCoursesScreen({
                         <h3 id={`mi-bloque-${block.id}`} className="text-base font-bold text-fg">
                           {block.title}
                         </h3>
+                        <ExamBlockLink blockId={block.id} />
                         {Date.parse(blockEndsAt) !== Date.parse(end) ? (
                           <Expiry endsAt={blockEndsAt} now={current} />
                         ) : null}

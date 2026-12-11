@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { type OrderStatus, type OrderStatusResult } from '@/data/commerce/courseCheckout';
+import { CartResultView } from '@/features/cart/CartResultView';
 import { loadWithCloud } from './cloudLoaders';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -185,6 +186,11 @@ export function PurchaseResultView({
 /** La ruta. Lee la orden y el aviso de cancelación de la dirección */
 export function PurchaseResultScreen() {
   const [params] = useSearchParams();
+  const cart = params.get('carrito');
+  // Una compra con carrito (?carrito=) se lee con my_checkout_status. La de un solo curso sigue su camino de siempre
+  if (cart !== null) {
+    return <CartResultView checkoutId={cart} canceled={params.get('estado') === 'cancelado'} />;
+  }
   return (
     <PurchaseResultView
       orderId={params.get('orden')}

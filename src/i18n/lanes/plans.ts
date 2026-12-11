@@ -1,4 +1,10 @@
 // Textos de los planes por suscripción (B3). Español de México con trato de tú. Aquí no hay precios, salen de la base
+//
+// MAPA DE NOMBRES (acordado con Ricardo el 10 de diciembre de 2026). Las claves internas NO cambian, solo lo que ve
+// el alumno. Es la única explicación en el código, las demás pantallas (panels.ts, legalDocs.ts) la repiten por texto
+//   clave interna 'plus'    -> se muestra «Pro»   (herramientas de estudio)
+//   clave interna 'premium' -> se muestra «Max»   (herramientas, IA y simuladores, sin cursos)
+//   clave interna 'pro'     -> se muestra «Ultra» (todos los cursos, asesorías e IA)
 export const plansLaneText = {
   store: {
     title: 'Planes',
@@ -10,13 +16,17 @@ export const plansLaneText = {
     retry: 'Volver a cargar',
     plans: {
       plus: {
-        name: 'Plus',
+        name: 'Pro',
         summary: 'Abre las herramientas de estudio, como los apuntes y el repaso espaciado.',
       },
+      premium: {
+        name: 'Max',
+        summary: 'Abre las herramientas de estudio, la inteligencia artificial y los simuladores.',
+      },
       pro: {
-        name: 'Pro',
+        name: 'Ultra',
         summary:
-          'Abre todos los cursos con asesorías del instructor y las herramientas de estudio.',
+          'Abre todos los cursos con asesorías del instructor, la inteligencia artificial y las herramientas de estudio.',
       },
     },
     billing: {
@@ -46,7 +56,8 @@ export const plansLaneText = {
     loading: 'Cargando tu suscripción',
     errorBody: 'No pudimos cargar tu suscripción. Intenta de nuevo más tarde.',
     planName: (plan: string) => `Plan ${plan}`,
-    plans: { plus: 'Plus', pro: 'Pro', premium: 'Premium' },
+    // Mapa clave -> nombre visible al inicio de este archivo
+    plans: { plus: 'Pro', pro: 'Ultra', premium: 'Max' },
     statuses: {
       active: 'Activa',
       past_due: 'Pago pendiente',

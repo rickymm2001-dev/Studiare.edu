@@ -1,5 +1,5 @@
 {
-  "description": "A2, pregrado. Las veintiocho migraciones de pregrado en el orden de su fecha (20261201000001 a 20270103000004) y las Edge Functions de pregrado, las ocho nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload, create-course-checkout, course-refund y create-plan-checkout) y las doce que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
+  "description": "A2, pregrado. Las treinta y cinco migraciones de pregrado en el orden de su fecha (20261201000001 a 20270107000001) y las Edge Functions de pregrado, las ocho nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload, create-course-checkout, course-refund y create-plan-checkout) y las doce que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
   "migrations": [
     {
       "file": "supabase/migrations/20261201000001_access_devices.sql",
@@ -131,6 +131,14 @@
       "note": "Registro anticipado de los cursos próximos (Investigación). upcoming_courses, course_waitlist y course_waitlist_attempts cerradas a la API, public_upcoming_courses y join_course_waitlist abiertas a anon con freno de abuso, y las funciones de admin. La bandera courseWaitlist nace apagada por ausencia en feature_flags y la migración no escribe ahí. No cobra ni envía correos. Detalle en docs/REGISTRO_ANTICIPADO.md"
     },
     {
+      "file": "supabase/migrations/20270102000001_coupons.sql",
+      "note": "Cupones. Tablas coupons, coupon_targets y coupon_redemptions (solo se agrega), alta y cambios del admin con bitácora y el ajuste course_cart con los mínimos en null hasta confirmarlos con Stripe"
+    },
+    {
+      "file": "supabase/migrations/20270102000002_course_cart.sql",
+      "note": "Carrito con una sola orden de pago. course_checkouts agrupa órdenes hijas, columnas nuevas en orders, el reparto del cupón, el pago, la reversa y las lecturas del alumno. Redefine orders_guard, open_course_order, course_order_of_intent, admin_begin_course_refund y access_grant_purchase_email. Va antes de publicar create-cart-checkout y el webhook nuevo"
+    },
+    {
       "file": "supabase/migrations/20270103000001_role_audit_direct.sql",
       "note": "Bitácora de los cambios de rol hechos directo en user_roles. Columna origin en role_audit, el disparador user_roles_audit_direct que escribe origin direct con el actor nulo si no hay sesión, set_user_role y admin_person_log redefinidas (la primera prende una variable de sesión para no escribir doble). Lleva drop trigger y drop constraint, así que la aplica esta herramienta y no el conector"
     },
@@ -158,6 +166,26 @@
     {
       "file": "supabase/migrations/20270103000004_course_payment_instructions.sql",
       "note": "La ficha de OXXO y las instrucciones de SPEI de una compra pendiente. Tabla course_payment_instructions cerrada a la API (solo el enlace de Stripe, nunca el número de la ficha ni la CLABE), record_course_payment_instructions (la llama el webhook con la llave de servicio) y my_payment_instructions (la lee el alumno). No redefine ninguna función ni lleva delete ni drop, así que también la puede aplicar el conector. Pide desplegar payment-webhook-stripe y habilitar el evento payment_intent.requires_action en el webhook de Stripe"
+    },
+    {
+      "file": "supabase/migrations/20270103000005_instructor_profiles.sql",
+      "note": "Perfil público del instructor. Tabla instructor_profiles sin permisos para la API, lectura pública solo por public_instructors, public_instructor y public_subject_instructor (sin correo ni id), edición propia por save_my_instructor_profile y la foto en dos pasos, publicación solo del admin con bitácora, y el bucket público instructor-photos con políticas por carpeta al azar. No redefine funciones anteriores. La bandera instructorProfiles sigue apagada"
+    },
+    {
+      "file": "supabase/migrations/20270104000001_partial_exam.sql",
+      "note": "Simulador de parcial cronometrado, sin IA. Ajuste partial_exam en platform_settings (75 segundos por pregunta, tope 60, 30 de tolerancia), tablas partial_exam_attempts y partial_exam_results que solo se agregan, y start_partial_exam, submit_partial_exam, my_partial_exams y partial_exam_blocks con has_access por bloque y sin la correcta antes de entregar. No redefine funciones anteriores. La bandera partialExam sigue apagada"
+    },
+    {
+      "file": "supabase/migrations/20270105000001_blog.sql",
+      "note": "Blog público con editor en el panel del admin. Tabla blog_posts sin permisos para la API, lectura pública solo por public_blog_posts y public_blog_post (solo publicadas, sin id ni correo), edición solo del admin o dueño con admin_save_blog_post, admin_set_blog_post_status y admin_list_blog_posts, y bitácora en admin_course_actions. No redefine funciones anteriores. La bandera blog sigue apagada"
+    },
+    {
+      "file": "supabase/migrations/20270106000001_lesson_transcripts.sql",
+      "note": "Transcripción de la clase. Tabla lesson_transcripts sin permisos para la API, lectura del alumno solo por lesson_transcript (publicada, dispositivo activo y la regla de lesson_playback_grant, sin texto sin acceso), edición del instructor dueño o del admin con instructor_lesson_transcript, instructor_save_lesson_transcript (valida en el servidor con lesson_transcript_clean) e instructor_publish_lesson_transcript, y bitácora del admin con instr_audit. No redefine funciones anteriores. La bandera lessonTranscript sigue apagada"
+    },
+    {
+      "file": "supabase/migrations/20270107000001_admin_access_gate.sql",
+      "note": "Revisión de seguridad de pagos (m0). Redefine admin_grant_access y admin_revoke_access de 20261219000001 para que pasen por la puerta del panel (course_admin_gate) y admin_grant_access rechace el alcance ai. Mismos códigos de error de F1, misma firma y permisos. No lleva delete ni drop, así que también la puede aplicar el conector"
     }
   ],
   "functions": [
@@ -260,6 +288,11 @@
       "slug": "create-plan-checkout",
       "verifyJwt": true,
       "note": "B3. Abre la suscripción Plus, Pro o Premium en Stripe con el Price guardado en product_prices, solo tarjeta, y comprueba contra Stripe que ese Price cobra lo que dice la base. Detrás de la bandera coursePlans"
+    },
+    {
+      "slug": "create-cart-checkout",
+      "verifyJwt": true,
+      "note": "Carrito. Abre una sola sesión de Stripe para varios cursos con el cupón ya aplicado por la base, un renglón por curso con su monto descontado y sin códigos de promoción de Stripe"
     }
   ],
   "secrets": {

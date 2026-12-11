@@ -1,0 +1,328 @@
+// El carrito de cursos (/carrito). Lista lo que el alumno juntó en este dispositivo, deja aplicar un cupón y paga todo en
+// una sola compra. Se ve sin sesión, con lo que el catálogo público dice de cada curso, y para ver el total y pagar pide
+// entrar. Con sesión, el total, el descuento y la validez de cada curso salen siempre de la cotización del servidor
+// (quote_course_cart). Aquí no se calcula ni se escribe ningún precio. Con la bandera courseCart apagada la ruta lleva
+// al catálogo y todo sigue como antes, con la compra directa de un curso
+import { useEffect, useMemo, useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router';
+import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { isFeatureEnabled } from '@/config/featureFlags';
+import { CART_MAX_LINES, removeFromCart } from '@/data/commerce/cartStore';
+import type { CourseMethod } from '@/data/commerce/courseCheckout';
+import { useSignedOut } from '@/features/catalog/useSignedOut';
+import { defaultLoadCatalog, type LoadCatalog } from '@/features/store/loaders';
+import { t } from '@/i18n/es-MX';
+import { accessLaneText } from '@/i18n/lanes/access';
+import { Button } from '@/ui/components/button';
+import { EmptyState, ErrorState, LoadingState } from '@/ui/states/states';
+import {
+  quoteWithCloud,
+  startWithCloud,
+  type QuoteCartFn,
+  type StartCartFn,
+} from './cartLoaders';
+import { CartLineItem, CouponBox, MethodPicker, RefundNote, SummaryBlock, type LineView } from './CartParts';
+import { useCartIds } from './useCart';
+import { useCartQuote } from './useCartQuote';
+
+const text = t.lanes.cart;
+const price = (mxn: number): string => t.billing.price(mxn);
+const catalogPath = t.lanes.content.paths.store;
+const resultPath = t.lanes.commerce.paths.purchaseResult;
+
+export interface CartScreenProps {
+  /** Si la bandera courseCart está prendida. Se inyecta en pruebas */
+  enabled?: () => boolean;
+  quote?: QuoteCartFn;
+  start?: StartCartFn;
+  /** Cómo se sale a la página de pago. Por omisión cambia la dirección del navegador */
+  redirect?: (url: string) => void;
+  loadCatalog?: LoadCatalog;
+  /** Fuerza la vista sin sesión o con sesión. Por omisión sale del estado de la nube */
+  signedOut?: boolean;
+}
+
+export function CartScreen({ enabled = () => isFeatureEnabled('courseCart'), ...rest }: CartScreenProps) {
+  if (!enabled()) return <Navigate to={catalogPath} replace />;
+  return <CartBody {...rest} />;
+}
+
+function CartBody({
+  quote = quoteWithCloud,
+  start = startWithCloud,
+  redirect = (url) => {
+    window.location.assign(url);
+  },
+  loadCatalog = defaultLoadCatalog,
+  signedOut,
+}: Omit<CartScreenProps, 'enabled'>) {
+  const navigate = useNavigate();
+  const ids = useCartIds();
+  const cloudSignedOut = useSignedOut();
+  const [requested, setRequested] = useState<string | null>(null);
+  const [method, setMethod] = useState<CourseMethod>('card');
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [changed, setChanged] = useState(false);
+  const [announce, setAnnounce] = useState('');
+  const guestByCloud = signedOut ?? cloudSignedOut;
+  const q = useCartQuote(quote, ids, requested, !guestByCloud);
+  const view = q.view;
+  const guest = guestByCloud || view?.status === 'unauthorized';
+
+  // Para quien no ha entrado, lo que el catálogo público dice de cada curso
+  const [offers, setOffers] = useState<Map<string, { title: string; priceMxn: number }>>(new Map());
+  useEffect(() => {
+    if (!guest || ids.length === 0) return;
+    let stopped = false;
+    void loadCatalog().then((result) => {
+      if (stopped || !result.ok) return;
+      const map = new Map<string, { title: string; priceMxn: number }>();
+      for (const subject of result.catalog.subjects) {
+        const add = (offer: { productId: string; priceMxn: number } | null, title: string) => {
+          if (offer) map.set(offer.productId, { title, priceMxn: offer.priceMxn });
+        };
+        add(subject.offer, subject.title);
+        for (const block of subject.blocks) {
+          add(block.offer, block.title);
+          for (const lesson of block.lessons) add(lesson.offer, lesson.title);
+        }
+      }
+      setOffers(map);
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [guest, ids.length, loadCatalog]);
+
+  const ready = view?.status === 'ready' ? view : null;
+  const quoted = ready?.quote ?? null;
+  const couponCode = quoted?.couponCode ?? null;
+  // Lo que se anuncia. El aviso de cupón aplicado sale del estado, y el de quitar algo lo pone la acción
+  const spoken = announce !== '' ? announce : couponCode ? text.coupon.applied(couponCode) : '';
+
+  const lines: LineView[] = useMemo(
+    () =>
+      ids.map((productId) => {
+        const flag = ready?.flagged.find((item) => item.productId === productId)?.reason ?? null;
+        const line = quoted?.lines.find((item) => item.productId === productId) ?? null;
+        const offer = offers.get(productId);
+        return {
+          productId,
+          title: line?.title ?? q.titles.get(productId) ?? offer?.title ?? text.screen.unknownCourse,
+          quoted: line,
+          flag,
+          listMxn: guest ? (offer?.priceMxn ?? null) : null,
+        };
+      }),
+    // q.titles es una referencia estable que cambia por dentro. view cubre sus cambios
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- los títulos viven en un Map estable
+    [ids, ready, quoted, offers, guest, view],
+  );
+
+  const oxxoMax = quoted?.oxxoMaxMxn ?? ready?.oxxoMaxMxn ?? null;
+  const oxxoOver = quoted !== null && oxxoMax !== null && quoted.chargedMxn > oxxoMax;
+  // Si el total pasa del tope de OXXO, la forma de pago elegida cae a tarjeta sin tocar lo que el alumno había escogido
+  const effectiveMethod: CourseMethod = oxxoOver && method === 'oxxo' ? 'card' : method;
+
+  const remove = (productId: string, title: string) => {
+    removeFromCart(productId);
+    setFailure(null);
+    setChanged(false);
+    setAnnounce(text.screen.removed(title));
+    document.querySelector<HTMLElement>('#contenido h1')?.focus();
+  };
+
+  const pay = async () => {
+    if (busy || quoted === null) return;
+    setBusy(true);
+    setFailure(null);
+    setChanged(false);
+    const result = await start({
+      productIds: quoted.lines.map((line) => line.productId),
+      method: effectiveMethod,
+      couponCode: quoted.couponCode,
+      expectedTotalCents: quoted.amountCents,
+    });
+    if (result.ok) {
+      if (result.kind === 'open') {
+        redirect(result.url);
+        return;
+      }
+      // Ya había un pago en espera de esta misma compra. Se sigue en la pantalla de resultado
+      void navigate(`${resultPath}?carrito=${result.checkoutId}`);
+      return;
+    }
+    setBusy(false);
+    if (result.reason === 'price_changed') {
+      setChanged(true);
+      q.reload();
+      return;
+    }
+    if (result.reason === 'coupon_invalid') {
+      setFailure(text.coupon.reasons[result.couponReason ?? 'not_found']);
+      q.reload();
+      return;
+    }
+    setFailure(text.pay.failures[result.reason]);
+    if (
+      result.reason === 'already_owned' ||
+      result.reason === 'unavailable' ||
+      result.reason === 'no_price' ||
+      result.reason === 'cart_overlap' ||
+      result.reason === 'method_limit' ||
+      result.reason === 'min_charge' ||
+      result.reason === 'too_many_items'
+    ) {
+      q.reload();
+    }
+  };
+
+  const header = (
+    <ScreenHeader title={text.screen.title} description={text.screen.description} />
+  );
+
+  if (ids.length === 0) {
+    return (
+      <>
+        {header}
+        <EmptyState
+          title={text.screen.empty.title}
+          description={text.screen.empty.description}
+          action={
+            <Button asChild>
+              <Link to={catalogPath}>{text.screen.empty.action}</Link>
+            </Button>
+          }
+        />
+        <p role="status" className="sr-only">
+          {spoken}
+        </p>
+      </>
+    );
+  }
+
+  const flaggedCount = ready?.flagged.length ?? 0;
+  const blocking = ready?.blocking ?? null;
+  const blockText = blocking
+    ? blocking.kind === 'too_many_items'
+      ? text.screen.tooMany(blocking.maxItems ?? CART_MAX_LINES)
+      : blocking.kind === 'min_charge'
+        ? blocking.minChargeMxn !== null
+          ? text.screen.minCharge(price(blocking.minChargeMxn))
+          : text.pay.failures.min_charge
+        : text.screen.invalid
+    : null;
+  const canPay = quoted !== null && blocking === null && !busy && !q.refreshing;
+
+  return (
+    <>
+      {header}
+      <p role="status" className="sr-only">
+        {spoken}
+      </p>
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+        <section aria-label={text.screen.linesLabel} className="flex min-w-0 flex-col gap-3">
+          {view === null && !guest ? <LoadingState label={text.screen.loading} /> : null}
+          {view?.status === 'error' ? (
+            view.reason === 'device' ? (
+              <ErrorState
+                title={text.screen.device.title}
+                description={text.screen.device.description}
+              />
+            ) : (
+              <ErrorState
+                title={text.screen.error.title}
+                description={text.screen.error.description}
+                onRetry={q.reload}
+              />
+            )
+          ) : null}
+          {flaggedCount > 0 ? (
+            <p role="status" className="m-0 text-sm font-semibold text-warning">
+              {text.screen.flagsSummary(flaggedCount)}
+            </p>
+          ) : null}
+          {guest || view?.status === 'ready' || view?.status === 'error' ? (
+            <ul
+              aria-busy={q.refreshing}
+              className="m-0 flex list-none flex-col gap-3 p-0"
+            >
+              {lines.map((line) => (
+                <CartLineItem key={line.productId} line={line} onRemove={remove} />
+              ))}
+            </ul>
+          ) : null}
+        </section>
+
+        <aside
+          aria-label={text.screen.summaryLabel}
+          className="flex flex-col gap-4 rounded-[10px] border border-line bg-surface p-5 shadow-card lg:sticky lg:top-24"
+        >
+          {guest ? (
+            <div className="flex flex-col gap-3">
+              <h2 className="m-0 text-lg font-bold text-fg">{text.guest.title}</h2>
+              <p className="m-0 text-sm text-fg-muted">{text.guest.body}</p>
+              <Button asChild>
+                <Link to={accessLaneText.paths.signIn} state={{ from: text.paths.cart }}>
+                  {text.guest.signIn}
+                </Link>
+              </Button>
+              <Button asChild variant="secondary">
+                <Link to={accessLaneText.paths.signUp} state={{ from: text.paths.cart }}>
+                  {text.guest.signUp}
+                </Link>
+              </Button>
+            </div>
+          ) : ready ? (
+            <>
+              <CouponBox
+                appliedCode={couponCode}
+                problem={ready.couponProblem}
+                busy={q.refreshing}
+                onApply={(code) => {
+                  setRequested(code.toUpperCase());
+                  setAnnounce('');
+                  setFailure(null);
+                }}
+                onRemove={() => {
+                  setRequested(null);
+                  setAnnounce(text.coupon.removed);
+                }}
+              />
+              {quoted ? <SummaryBlock quote={quoted} changed={changed} /> : null}
+              {blockText ? (
+                <p role="status" className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
+                  {blockText}
+                </p>
+              ) : null}
+              {quoted ? (
+                <MethodPicker
+                  value={effectiveMethod}
+                  onChange={setMethod}
+                  oxxoMaxMxn={oxxoMax}
+                  oxxoOver={oxxoOver}
+                />
+              ) : null}
+              <p role="alert" aria-live="assertive" className="m-0 min-h-5 text-sm text-danger">
+                {failure}
+              </p>
+              <Button type="button" size="lg" onClick={() => void pay()} disabled={!canPay}>
+                {busy ? text.pay.submitting : text.pay.submit}
+              </Button>
+              {quoted === null && blocking === null ? (
+                <p className="m-0 text-sm text-fg-muted">{text.pay.blocked}</p>
+              ) : null}
+              <RefundNote />
+            </>
+          ) : (
+            // El aviso de que se está calculando ya lo da la lista. Aquí solo se aparta el lugar
+            <div aria-hidden>
+              <LoadingState />
+            </div>
+          )}
+        </aside>
+      </div>
+    </>
+  );
+}

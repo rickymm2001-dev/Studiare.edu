@@ -161,13 +161,23 @@ describe('CommissionsAdminScreen', () => {
     const user = userEvent.setup();
     render(<CommissionsAdminScreen api={api} />);
     await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
+    // Al abrir un corte el foco pasa a su detalle, que queda abajo de la lista
+    const detail = (
+      await screen.findByRole('heading', { name: copy.linesTitle('febrero de 2027') })
+    ).closest<HTMLElement>('[tabindex="-1"]');
+    expect(detail).toHaveFocus();
     await user.click(await screen.findByRole('button', { name: copy.closeButton }));
     expect(api.closeCut).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: copy.closeConfirm }));
     await waitFor(() => {
       expect(api.closeCut).toHaveBeenCalledWith(CUT);
     });
-    expect(await screen.findByText(copy.closed)).toBeInTheDocument();
+    // El aviso sale dentro del corte, junto a lo que se hizo, y no lejos arriba
+    const done = await screen.findByText(copy.closed);
+    const heading = await screen.findByRole('heading', {
+      name: copy.linesTitle('febrero de 2027'),
+    });
+    expect(heading.closest('[tabindex="-1"]')?.contains(done)).toBe(true);
   });
 
   it('si el libro cambió, el cierre rechazado muestra el texto del servidor', async () => {

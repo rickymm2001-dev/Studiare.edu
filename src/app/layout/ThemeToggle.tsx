@@ -27,7 +27,8 @@ function useSystemPrefersDark(): boolean {
   return dark;
 }
 
-export function ThemeToggle() {
+/** slate es la barra pizarra del ENARM y light la barra clara de pregrado */
+export function ThemeToggle({ tone = 'slate' }: { tone?: 'slate' | 'light' }) {
   const theme = usePreferences((state) => state.theme);
   const setTheme = usePreferences((state) => state.setTheme);
   const current = resolveTheme(theme, useSystemPrefersDark());
@@ -41,7 +42,11 @@ export function ThemeToggle() {
       onClick={() => {
         setTheme(next);
       }}
-      className="grid size-10 shrink-0 place-items-center rounded-full bg-white/12 text-slate-fg transition-colors hover:bg-white/20"
+      className={
+        tone === 'light'
+          ? 'grid size-10 shrink-0 place-items-center rounded-full bg-muted text-topbar-fg transition-colors hover:bg-line'
+          : 'grid size-10 shrink-0 place-items-center rounded-full bg-white/12 text-slate-fg transition-colors hover:bg-white/20'
+      }
     >
       {current === 'dark' ? (
         <Sun aria-hidden className="size-5" />

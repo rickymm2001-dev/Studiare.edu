@@ -7,6 +7,7 @@ import type {
   AccessEntry,
   MyAccessResult,
   MyCourseLessonsResult,
+  MyLesson,
 } from '@/data/catalog/myCourses';
 import {
   findLesson,
@@ -19,8 +20,23 @@ export interface LessonNeighbor {
   title: string;
 }
 
+/** Una clase del temario del curso. Lo que el alumno ve en el panel Temario */
+export interface SyllabusEntry {
+  id: string;
+  title: string;
+  durationSeconds: number | null;
+  /** De 0 a 100. Null si no se sabe, o si la clase no es del alumno */
+  watchedPercent: number | null;
+  /** No tiene acceso a esa clase. Una clase de muestra no cuenta como bloqueada */
+  locked: boolean;
+  /** Es la clase que se está viendo */
+  current: boolean;
+}
+
 export interface LessonPage {
   id: string;
+  /** El curso, que es el bloque. Con él se arman los mazos y el apunte de la clase */
+  blockId: string;
   title: string;
   description: string;
   durationSeconds: number | null;
@@ -42,6 +58,8 @@ export interface LessonPage {
   subjectOffer: StoreOffer | null;
   previous: LessonNeighbor | null;
   next: LessonNeighbor | null;
+  /** Todas las clases del curso, en su orden */
+  syllabus: SyllabusEntry[];
 }
 
 export type LessonResolution =
@@ -65,6 +83,29 @@ function neighbors(
   return { previous: at(index - 1), next: at(index + 1) };
 }
 
+/**
+ * El temario del curso. Sale de la vitrina, que trae el bloque completo, y si no está, de Mis cursos. Una clase
+ * está abierta si el alumno la tiene en Mis cursos, si un acceso vigente la cubre o si es de muestra
+ */
+function buildSyllabus(
+  lessons: readonly { id: string; title: string; durationSeconds: number | null; isFreeSample?: boolean }[],
+  current: string,
+  mine: ReadonlyMap<string, MyLesson>,
+  covered: (lessonId: string) => boolean,
+): SyllabusEntry[] {
+  return lessons.map((lesson) => {
+    const own = mine.get(lesson.id);
+    return {
+      id: lesson.id,
+      title: lesson.title,
+      durationSeconds: lesson.durationSeconds,
+      watchedPercent: own?.watchedPercent ?? null,
+      locked: !(own !== undefined || lesson.isFreeSample === true || covered(lesson.id)),
+      current: lesson.id === current,
+    };
+  });
+}
+
 export function resolveLesson(lessonId: string, sources: LessonSources, now: Date): LessonResolution {
   const { courses, catalog, access } = sources;
   const accessRows: AccessEntry[] = access.ok ? access.access : [];
@@ -73,6 +114,8 @@ export function resolveLesson(lessonId: string, sources: LessonSources, now: Dat
   const fromCatalog = catalog.ok ? findLesson(catalog.catalog, lessonId) : null;
 
   let owned: {
+    subjectId: string;
+    blockId: string;
     subjectTitle: string;
     subjectSlug: string;
     blockTitle: string;
@@ -81,7 +124,7 @@ export function resolveLesson(lessonId: string, sources: LessonSources, now: Dat
     description: string;
     durationSeconds: number | null;
     endsAt: string;
-    siblings: LessonNeighbor[];
+    siblings: MyLesson[];
   } | null = null;
   if (courses.ok) {
     for (const subject of courses.courses.subjects) {
@@ -89,6 +132,8 @@ export function resolveLesson(lessonId: string, sources: LessonSources, now: Dat
         const lesson = block.lessons.find((candidate) => candidate.id === lessonId);
         if (lesson) {
           owned = {
+            subjectId: subject.id,
+            blockId: block.id,
             subjectTitle: subject.title,
             subjectSlug: subject.slug,
             blockTitle: block.title,
@@ -106,10 +151,13 @@ export function resolveLesson(lessonId: string, sources: LessonSources, now: Dat
 
   if (owned) {
     const offerSource = fromCatalog;
+    const mine = new Map(owned.siblings.map((lesson) => [lesson.id, lesson]));
+    const { subjectId, blockId } = owned;
     return {
       kind: 'ready',
       page: {
         id: lessonId,
+        blockId,
         title: owned.title,
         description: owned.description,
         durationSeconds: owned.durationSeconds,
@@ -127,6 +175,12 @@ export function resolveLesson(lessonId: string, sources: LessonSources, now: Dat
         subjectOffer: offerSource?.subject.offer ?? null,
         // La vitrina trae el bloque completo, con lo que el alumno aún no tiene. Si no está, el de Mis cursos
         ...neighbors(fromCatalog ? fromCatalog.block.lessons : owned.siblings, lessonId),
+        syllabus: buildSyllabus(
+          fromCatalog ? fromCatalog.block.lessons : owned.siblings,
+          lessonId,
+          mine,
+          (id) => coveringAccess(accessRows, { subjectId, blockId, lessonId: id }, now) !== null,
+        ),
       },
     };
   }
@@ -139,10 +193,20 @@ export function resolveLesson(lessonId: string, sources: LessonSources, now: Dat
     { subjectId: subject.id, blockId: block.id, lessonId },
     now,
   );
+  const mine = new Map<string, MyLesson>();
+  if (courses.ok) {
+    for (const mySubject of courses.courses.subjects) {
+      for (const myBlock of mySubject.blocks) {
+        if (myBlock.id !== block.id) continue;
+        for (const myLesson of myBlock.lessons) mine.set(myLesson.id, myLesson);
+      }
+    }
+  }
   return {
     kind: 'ready',
     page: {
       id: lessonId,
+      blockId: block.id,
       title: lesson.title,
       description: lesson.description,
       durationSeconds: lesson.durationSeconds,
@@ -159,6 +223,9 @@ export function resolveLesson(lessonId: string, sources: LessonSources, now: Dat
       blockOffer: block.offer,
       subjectOffer: subject.offer,
       ...neighbors(block.lessons, lessonId),
+      syllabus: buildSyllabus(block.lessons, lessonId, mine, (id) =>
+        coveringAccess(accessRows, { subjectId: subject.id, blockId: block.id, lessonId: id }, now) !== null,
+      ),
     },
   };
 }

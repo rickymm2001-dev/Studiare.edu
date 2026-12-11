@@ -16,7 +16,7 @@ import { Button } from '@/ui/components/button';
 import { ResultTable } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice, Pager, Panel } from './CourseAdminShared';
-import { showDate } from './courseAdminDates';
+import { showDate, todayInMerida } from './courseAdminDates';
 import { failureText, useActionNote, useCourseAdminLoad } from './courseAdminState';
 import { downloadTextFile } from './downloadTextFile';
 import { buildWaitlistCsv } from './waitlistCsv';
@@ -186,8 +186,7 @@ export function WaitlistAdminScreen({ api = waitlistAdminApi }: { api?: Waitlist
       setNote({ kind: 'error', text: failureText({ reason: result.reason }) });
       return;
     }
-    const today = new Date().toISOString().slice(0, 10);
-    downloadTextFile(copy.csvName(today), buildWaitlistCsv(result.value), 'text/csv');
+    downloadTextFile(copy.csvName(todayInMerida()), buildWaitlistCsv(result.value), 'text/csv');
     setNote({ kind: 'ok', text: copy.csvDone(result.value.length) });
   };
 

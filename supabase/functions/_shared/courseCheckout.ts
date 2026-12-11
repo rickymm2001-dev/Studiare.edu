@@ -91,7 +91,7 @@ export interface CourseSessionInput {
   nowMs: number;
 }
 
-const PAYMENT_METHOD_TYPE = { card: 'card', oxxo: 'oxxo', spei: 'customer_balance' } as const;
+export const PAYMENT_METHOD_TYPE = { card: 'card', oxxo: 'oxxo', spei: 'customer_balance' } as const;
 
 /** El aviso junto al botón de pagar. Sin cifras, que salen de la orden */
 export function courseNoticeText(method: CourseMethod): string {
@@ -206,7 +206,7 @@ type OpenResult =
     };
 
 /** Llama a la base sin lanzar nunca */
-async function callRpc(
+export async function callRpc(
   deps: { rpc: CourseRpc },
   name: string,
   args: Json,
@@ -248,7 +248,7 @@ function parseOpened(data: unknown): OpenResult {
 }
 
 /** Lo que dice Stripe de una sesión. null si no se pudo leer */
-async function readSession(
+export async function readSession(
   client: StripeClient,
   sessionId: string,
 ): Promise<{
@@ -273,7 +273,7 @@ async function readSession(
 }
 
 /** Cancela el cobro de una transferencia que no llegó. true solo si Stripe contesta canceled */
-async function cancelIntent(client: StripeClient, intentId: string): Promise<boolean> {
+export async function cancelIntent(client: StripeClient, intentId: string): Promise<boolean> {
   try {
     const reply = await stripeCall(
       client,
@@ -295,7 +295,7 @@ async function cancelIntent(client: StripeClient, intentId: string): Promise<boo
 }
 
 /** Pide a Stripe que venza una sesión abierta. true solo si Stripe lo confirma */
-async function expireSession(client: StripeClient, sessionId: string): Promise<boolean> {
+export async function expireSession(client: StripeClient, sessionId: string): Promise<boolean> {
   const reply = await stripeCall(
     client,
     'POST',

@@ -13,9 +13,9 @@ const css = readFileSync(resolve(import.meta.dirname, 'tokens.css'), 'utf8');
 const GLASS_FILES = [
   'app/layout/AppShell.tsx',
   'app/layout/BottomNav.tsx',
-  // La barra fija de la portada de venta, con la pizarra como superficie (D-149). Cada audiencia tiene la suya (G1)
+  // La barra fija de la portada de venta del ENARM, con la pizarra como superficie (D-149). La portada de pregrado
+  // lleva una barra clara y sólida desde el replanteo, sin cristal
   'features/landing/EnarmLandingScreen.tsx',
-  'features/landing/PregradoLanding.tsx',
   'ui/components/action-dock.tsx',
   'ui/components/save-bar.tsx',
 ];

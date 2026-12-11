@@ -5,14 +5,14 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { writeStoredFlags } from '@/config/featureFlags';
-import { MINIMUM_AGE } from '@/config/signup';
 import {
   clearReturnPath,
   forgetOriginPath,
   noteVisitedPath,
   peekReturnPath,
 } from '@/data/cloud/returnPath';
+import { writeStoredFlags } from '@/config/featureFlags';
+import { MINIMUM_AGE } from '@/config/signup';
 import { makeFakeCloud, type FakeCloud } from '@/data/testing/fakeCloud';
 import { accountsText } from '@/i18n/accounts';
 import { accessLaneText } from '@/i18n/lanes/access';

@@ -90,6 +90,9 @@ export function CourseAccessAdminScreen({ api = courseAdminApi }: { api?: Course
         </form>
         {searchFailure ? <FailureNotice failure={searchFailure} /> : null}
         {results?.length === 0 ? <p className="text-sm text-fg-muted">{copy.noResults}</p> : null}
+        <p role="status" className="sr-only">
+          {student ? copy.selected(nameOf(student)) : ''}
+        </p>
         {results && results.length > 0 ? (
           <ul aria-label={copy.resultsLabel} className="flex flex-col gap-2">
             {results.map((hit) => (

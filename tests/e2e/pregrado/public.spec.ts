@@ -3,7 +3,6 @@
 import { t } from '@/i18n/es-MX';
 import { PENDING_INVITE_KEY } from '@/data/attribution/pendingInvite';
 import { LANDING_INSTRUCTORS } from '@/features/landing/instructors';
-import { WORLD_PRICES } from './support/courseWorld';
 import { expect, test } from './support/fixtures';
 
 const landing = t.lanes.landing.pregrado;
@@ -15,7 +14,7 @@ const PUBLIC_PATHS = [
   '/devoluciones',
   '/acceso/registro',
   '/acceso/entrar',
-  '/tienda',
+  '/cursos',
 ] as const;
 
 test.describe('pregrado sin sesión', () => {
@@ -39,33 +38,10 @@ test.describe('pregrado sin sesión', () => {
     ).toBeVisible();
   });
 
-  test('la portada lista cada materia con sus bloques y el precio que dio el servidor', async ({
-    page,
-    courses,
-    isMobile,
-  }) => {
-    // Sin sesión. El catálogo sale de la vitrina simulada, que es la que decide los montos
-    expect(courses).toBeDefined();
+  test('el botón principal de la portada lleva al catálogo con precios', async ({ page }) => {
     await page.goto('/');
-    const blocks = page.getByRole('list', {
-      name: landing.catalog.blocksLabel('Materia de prueba Uno'),
-    });
-    // En el teléfono la lista nace cerrada y el renglón de conteos la abre
-    if (isMobile) {
-      await expect(blocks).toBeHidden();
-      await page.getByText(t.lanes.content.store.counts(2, 3), { exact: true }).click();
-    }
-    await expect(blocks).toBeVisible();
-    const blockA = blocks.getByRole('listitem').filter({ hasText: 'Bloque de prueba A' });
-    await expect(blockA).toContainText(t.billing.price(WORLD_PRICES.block));
-    // El bloque sin oferta no enseña ninguna cifra, y el borrador no sale
-    await expect(
-      blocks.getByRole('listitem').filter({ hasText: 'Bloque de prueba B' }),
-    ).not.toContainText('$');
-    await expect(page.getByText('Bloque borrador de prueba')).toHaveCount(0);
-    await blockA.getByRole('link', { name: 'Bloque de prueba A' }).click();
-    await expect(page).toHaveURL(/\/tienda\/materia-uno\/bloque-a$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Bloque de prueba A' })).toBeVisible();
+    await page.getByRole('link', { name: landing.catalogCta }).first().click();
+    await expect(page).toHaveURL(/\/cursos$/);
   });
 
   test('la portada dice quién da clase, con una tarjeta por instructor', async ({ page }) => {
@@ -102,8 +78,26 @@ test.describe('pregrado sin sesión', () => {
 
   test('la portada también lleva a entrar con una cuenta que ya existe', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('link', { name: landing.login }).first().click();
+    await page.getByRole('link', { name: landing.nav.login, exact: true }).first().click();
     await expect(page).toHaveURL(/\/acceso\/entrar$/);
+  });
+
+  test('la barra de la portada baja a Cómo funciona y a Preguntas', async ({ page }, testInfo) => {
+    test.skip(
+      testInfo.project.name === 'pregrado-mobile',
+      'En teléfono la portada no lleva la barra de secciones',
+    );
+    await page.goto('/');
+    for (const [label, id] of [
+      [landing.nav.method, 'metodo'],
+      [landing.nav.faq, 'preguntas'],
+    ] as const) {
+      await page
+        .getByRole('navigation', { name: landing.nav.label })
+        .getByRole('link', { name: label })
+        .click();
+      await expect(page).toHaveURL(new RegExp(`#${id}$`));
+    }
   });
 
   for (const [path, title] of [

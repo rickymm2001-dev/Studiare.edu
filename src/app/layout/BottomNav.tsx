@@ -1,13 +1,19 @@
-// Dock de abajo en el teléfono, con los mismos datos de navigation.ts. Va en pizarra con la sección
-// activa en una píldora cielo, como el diseño de D-150. Lleva las secciones marcadas para la barra y
+// Dock de abajo en el teléfono, con los mismos datos de navigation.ts. En el ENARM va en pizarra con la sección
+// activa en una píldora cielo, como el diseño de D-150. En pregrado (nav.accountMenu) va claro, con borde arriba,
+// íconos y texto en marino (--enarm-topbar-fg, que pasa 4.5 a 1 sobre la superficie, ver design.test.ts) y la misma
+// píldora en la sección activa. Lleva las secciones marcadas para la barra y
 // Más, que abre una hoja con las demás (4.28). En computadora no se ve, ahí el menú va en línea en la
 // barra superior (TopNav.tsx).
-import { Ellipsis, type LucideIcon } from 'lucide-react';
+import { CircleUserRound, Ellipsis, type LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { navAnchorOfPath } from '@/features/tour/anchors';
+import type { User } from '@/data/schemas/people';
 import { t } from '@/i18n/core';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { cn } from '@/ui/cn';
 import {
+  accountSections,
+  isAccountActive,
   isMoreActive,
   isNavItemActive,
   moreSections,
@@ -15,16 +21,19 @@ import {
   type NavItem,
   type RoleNav,
 } from '../navigation';
+import { AccountSignOutButton, AccountSummary } from './AccountMenu';
 import { MoreSheet } from './MoreSheet';
 
 /** Para que el marco diga qué controla la navegación */
 export const NAV_ID = 'menu-principal';
 
-function itemClass(active: boolean) {
+function itemClass(active: boolean, light: boolean) {
   return cn(
-    'flex min-h-nav flex-col items-center justify-center gap-1 px-1 text-xs font-semibold text-slate-muted',
-    'hover:text-slate-fg',
-    active && 'text-slate-fg',
+    'flex min-h-nav flex-col items-center justify-center gap-1 px-1 text-xs font-semibold',
+    light
+      ? 'text-topbar-fg hover:bg-muted'
+      : cn('text-slate-muted hover:text-slate-fg', active && 'text-slate-fg'),
+    light && active && 'font-bold',
   );
 }
 
@@ -42,7 +51,7 @@ function ItemIcon({ icon: Icon, active }: { icon: LucideIcon; active: boolean })
   );
 }
 
-function DockLink({ item, pathname }: { item: NavItem; pathname: string }) {
+function DockLink({ item, pathname, light }: { item: NavItem; pathname: string; light: boolean }) {
   const active = isNavItemActive(item, pathname);
   return (
     <Link
@@ -50,7 +59,7 @@ function DockLink({ item, pathname }: { item: NavItem; pathname: string }) {
       aria-current={active ? 'page' : undefined}
       // El ancla del recorrido guiado (B15, 4.3)
       data-tour={navAnchorOfPath(item.path)}
-      className={itemClass(active)}
+      className={itemClass(active, light)}
     >
       <ItemIcon icon={item.icon} active={active} />
       <span className="truncate">{item.label}</span>
@@ -58,18 +67,26 @@ function DockLink({ item, pathname }: { item: NavItem; pathname: string }) {
   );
 }
 
-export function BottomNav({ nav }: { nav: RoleNav }) {
+export function BottomNav({ nav, user = null }: { nav: RoleNav; user?: User | null }) {
   const { pathname } = useLocation();
-  const more = moreSections(nav);
+  // En pregrado el quinto lugar es Cuenta, con lo fijo y los grupos de rol, y no Más
+  const account = nav.accountMenu === true;
+  const more = account ? accountSections(nav) : moreSections(nav);
   const items = phoneBarItems(nav);
   const columns = items.length + (more.length > 0 ? 1 : 0);
-  const moreActive = isMoreActive(nav, pathname);
+  const moreActive = account ? isAccountActive(nav, pathname) : isMoreActive(nav, pathname);
+  const lastLabel = account ? shellNavText.account.title : t.navItems.more;
   return (
     <nav
       id={NAV_ID}
       aria-label={t.nav.label}
-      // El cristal toma la pizarra como superficie, igual que la barra de arriba
-      className="glass fixed inset-x-0 bottom-0 z-20 [--enarm-surface:var(--enarm-slate)] pb-[env(safe-area-inset-bottom)] text-slate-fg shadow-nav lg:hidden"
+      // El cristal toma como superficie la misma que la barra de arriba, pizarra en el ENARM y clara en pregrado
+      className={cn(
+        'glass fixed inset-x-0 bottom-0 z-20 pb-[env(safe-area-inset-bottom)] shadow-nav lg:hidden',
+        account
+          ? 'border-t border-line text-topbar-fg'
+          : '[--enarm-surface:var(--enarm-slate)] text-slate-fg',
+      )}
     >
       <ul
         className="grid px-1.5 pt-1"
@@ -77,7 +94,7 @@ export function BottomNav({ nav }: { nav: RoleNav }) {
       >
         {items.map((item) => (
           <li key={item.path}>
-            <DockLink item={item} pathname={pathname} />
+            <DockLink item={item} pathname={pathname} light={account} />
           </li>
         ))}
         {more.length > 0 ? (
@@ -86,11 +103,16 @@ export function BottomNav({ nav }: { nav: RoleNav }) {
               sections={more}
               active={moreActive}
               placement="phone"
-              triggerClassName={cn(itemClass(moreActive), 'w-full')}
+              title={account ? shellNavText.account.title : undefined}
+              header={
+                account && user ? <AccountSummary user={user} className="px-3 pb-1" /> : undefined
+              }
+              footer={account ? <AccountSignOutButton /> : undefined}
+              triggerClassName={cn(itemClass(moreActive, account), 'w-full')}
               trigger={
                 <>
-                  <ItemIcon icon={Ellipsis} active={moreActive} />
-                  <span className="truncate">{t.navItems.more}</span>
+                  <ItemIcon icon={account ? CircleUserRound : Ellipsis} active={moreActive} />
+                  <span className="truncate">{lastLabel}</span>
                 </>
               }
             />

@@ -1,14 +1,17 @@
 // Editor de clase (D1). Sus datos, el video (con la subida de C1, directo del navegador a Bunny), los archivos PDF e
 // imagen (por la función lesson-file-upload) y los cuestionarios de la clase. El navegador nunca ve el id del video
-// ni la ruta de un archivo, solo su nombre, su tipo y su parte
-import { useId, useState, type SyntheticEvent } from 'react';
+// ni la ruta de un archivo, solo su nombre, su tipo y su parte. Con la bandera lessonTranscript suma el apartado
+// Transcripción, que se carga aparte (TranscriptSection)
+import { lazy, Suspense, useId, useState, type SyntheticEvent } from 'react';
 import { Link, useParams } from 'react-router';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
 import { FILE_LIMITS, type LessonDetail } from '@/data/instructor/instructorApi';
 import { Button } from '@/ui/components/button';
 import { FileChooser } from '@/ui/components/file-chooser';
 import { TextAreaField, TextField } from '@/ui/components/field';
 import { ProgressBar } from '@/ui/components/progress-bar';
+import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, Loaded, Panel, StatusActions, StatusBadge } from './InstructorShared';
 import { QuizSection } from './QuizSection';
 import {
@@ -22,6 +25,10 @@ import {
 } from './instructorState';
 
 const copy = text.lesson;
+
+const TranscriptSection = lazy(() =>
+  import('./TranscriptSection').then((module) => ({ default: module.TranscriptSection })),
+);
 
 export function LessonEditorScreen({ api = instructorApi }: { api?: InstructorApi }) {
   const { subjectId = '', lessonId = '' } = useParams();
@@ -135,6 +142,14 @@ function LessonBody({
       </Panel>
       <VideoPanel api={api} lesson={lesson} reload={reload} />
       <FilesPanel api={api} lesson={lesson} reload={reload} />
+      {isFeatureEnabled('lessonTranscript') ? (
+        <Suspense fallback={<LoadingState label={copy.loadingLabel} />}>
+          <TranscriptSection
+            lessonId={lesson.id}
+            parts={lesson.assets.filter((asset) => asset.kind === 'video').map((asset) => asset.part)}
+          />
+        </Suspense>
+      ) : null}
       <Panel title={copy.quizzesTitle}>
         <QuizSection api={api} scope="lesson" scopeId={lesson.id} />
       </Panel>

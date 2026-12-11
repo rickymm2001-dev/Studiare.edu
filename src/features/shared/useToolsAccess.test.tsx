@@ -152,7 +152,7 @@ describe('ToolsGate', () => {
     expect(screen.getByText(contentLaneText.toolsLock.apuntes.kept)).toBeVisible();
     expect(screen.getByRole('link', { name: contentLaneText.toolsLock.goToStore })).toHaveAttribute(
       'href',
-      '/tienda',
+      '/cursos',
     );
     expect(screen.queryByText('Contenido de la herramienta')).toBeNull();
     expect(screen.getByRole('heading', { level: 1, name: 'Título' })).toBeVisible();

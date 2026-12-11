@@ -8,6 +8,8 @@ export interface RadioCardOption<T extends string> {
   label: string;
   description?: string;
   icon?: ReactNode;
+  /** La opción se ve apagada y no se puede elegir. Su descripción debe decir por qué */
+  disabled?: boolean;
 }
 
 interface RadioCardsProps<T extends string> {
@@ -58,11 +60,12 @@ export function RadioCards<T extends string>({
           <RadioGroup.Item
             key={option.value}
             value={option.value}
+            disabled={option.disabled === true}
             className={cn(
               // Tarjetas con esquinas grandes y borde de 2 px, en marino cuando están elegidas (D-150)
               'card-lift flex min-h-touch w-full items-center gap-3 rounded-lg border-2 border-line bg-surface px-4 py-3 text-left text-fg',
               layout === 'row' && 'flex-col justify-center gap-1 px-2 text-center',
-              'data-[state=checked]:border-primary',
+              'data-[state=checked]:border-primary data-[disabled]:cursor-not-allowed data-[disabled]:bg-muted',
             )}
           >
             <span

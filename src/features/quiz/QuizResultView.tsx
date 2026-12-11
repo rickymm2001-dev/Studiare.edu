@@ -8,7 +8,9 @@ import { contentLaneText } from '@/i18n/lanes/content';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
+import type { LessonContext } from '@/data/usecases/lessonStudy';
 import { optionLetter, type QuizDraft } from './quizAnswers';
+import { QuizMistakeCards } from './QuizMistakeCards';
 
 const text = contentLaneText.quiz;
 
@@ -93,6 +95,7 @@ export function QuizResultView({
   onRetry,
   onBack,
   backLabel = text.backToLesson,
+  lessonStudy,
 }: {
   questions: readonly QuizQuestion[];
   draft: QuizDraft;
@@ -100,6 +103,8 @@ export function QuizResultView({
   onRetry: () => void;
   onBack: () => void;
   backLabel?: string;
+  /** Si el cuestionario se abrió desde una clase, las fallas se vuelven tarjetas de esa clase */
+  lessonStudy?: { context: LessonContext; quiz: { id: string; title: string } };
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -144,6 +149,14 @@ export function QuizResultView({
             {text.retryQuiz}
           </Button>
         </div>
+        {lessonStudy ? (
+          <QuizMistakeCards
+            context={lessonStudy.context}
+            quiz={lessonStudy.quiz}
+            questions={questions}
+            result={result}
+          />
+        ) : null}
       </section>
       <section aria-labelledby="quiz-revision" className="flex flex-col gap-3">
         <h2 id="quiz-revision" className="text-xl font-bold text-heading">

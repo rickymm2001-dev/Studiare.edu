@@ -8,6 +8,7 @@ import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { isPregradoBuild } from '@/config/audience';
 import { t } from '@/i18n/es-MX';
 import { landingLaneText } from '@/i18n/lanes/landing';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { PREFERENCES_STORAGE_KEY, usePreferences } from '../preferences';
 
 let app: RenderedApp | undefined;
@@ -25,7 +26,14 @@ describe('marco con barra pizarra, buscador y menú en línea (D-150)', () => {
     // El menú en línea de computadora y el dock del teléfono, con el mismo nombre
     expect(screen.getAllByRole('navigation', { name: t.nav.label })).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /menú lateral/i })).toBeNull();
-    expect(await screen.findByRole('link', { name: t.headerStats.profile })).toBeVisible();
+    // En pregrado el chip del alumno es el menú de Cuenta y en el ENARM el enlace a Configuración
+    if (isPregradoBuild()) {
+      expect(
+        (await screen.findAllByRole('button', { name: shellNavText.account.title })).length,
+      ).toBeGreaterThan(0);
+    } else {
+      expect(await screen.findByRole('link', { name: t.headerStats.profile })).toBeVisible();
+    }
     expect(usePreferences.getState().navCollapsed).toBe(false);
     expect(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? '{}').not.toContain(
       '"navCollapsed":true',
@@ -45,8 +53,11 @@ describe('marco con barra pizarra, buscador y menú en línea (D-150)', () => {
       : t.progress.description;
     expect(screen.getByText(description)).toBeVisible();
     // La racha y el alumno viven en la barra de arriba, no en el encabezado de la pantalla
-    const profile = await screen.findByRole('link', { name: t.headerStats.profile });
-    expect(title.closest('header')).not.toContainElement(profile);
+    const profile = isPregradoBuild()
+      ? (await screen.findAllByRole('button', { name: shellNavText.account.title }))[0]
+      : await screen.findByRole('link', { name: t.headerStats.profile });
+    expect(profile).toBeDefined();
+    expect(title.closest('header')).not.toContainElement(profile ?? null);
   });
 
   it('el buscador de la barra lleva a Buscar tarjetas', async () => {

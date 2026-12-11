@@ -3,6 +3,7 @@ import { FlaskConical, Info, Search, WifiOff } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import logoDarkUrl from '@/assets/brand/studiare-logo-dark.png';
+import logoUrl from '@/assets/brand/studiare-logo.png';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { t } from '@/i18n/core';
@@ -14,12 +15,14 @@ import { ThemeToggle } from './ThemeToggle';
 import { useBankNotice } from '@/features/shared/bankNotice';
 import { useQuestionSourceKind } from '@/features/shared/questionSourceKind';
 import { TourLauncher } from '@/features/tour/TourLauncher';
-import { HOME_BY_ROLE, navForRole } from '../navigation';
+import { HOME_BY_ROLE, isCatalogPath, navForRole } from '../navigation';
 import { isPublicScreenPath, screenPath } from '../screens';
 import { useSession } from '../session';
 import { usePreferences } from '../preferences';
 import { AccessGate } from './AccessGate';
+import { AccountMenu } from './AccountMenu';
 import { BottomNav } from './BottomNav';
+import { CartBadgeSlot } from './CartBadgeSlot';
 import { ConfigUpdateNotice } from './ConfigUpdateNotice';
 import { NoticeUpdateNotice } from './NoticeUpdateNotice';
 import { DeviceBlockNotice } from '@/features/access/DeviceBlockNotice';
@@ -32,6 +35,7 @@ import { PwaUpdatePrompt } from './PwaUpdatePrompt';
 import { RecoveryRedirect } from './RecoveryRedirect';
 import { SyncVersionNotice } from './SyncVersionNotice';
 import { SurveyNoticeLauncher } from './SurveyNoticeLauncher';
+import { GuestNav } from './GuestNav';
 import { HeaderStats } from './HeaderStats';
 import { TopNav } from './TopNav';
 
@@ -74,10 +78,14 @@ export function AppShell() {
     ((pathname === screenPath('home') || legal || accessEntry) && session.status === 'signed-out');
   // La portada de venta ocupa todo el ancho y pone sus propios márgenes (D-149)
   const landing = pathname === screenPath('home') && session.status === 'signed-out';
+  // El catálogo público de pregrado, visto sin sesión, lleva su propia barra, sin el menú del alumno ni el dock
+  const nav = navForRole(role);
+  const light = nav.accountMenu === true;
+  const guestCatalog = light && isCatalogPath(pathname) && session.status !== 'ready';
   // Mientras el banco es de demostración, un aviso global en lugar de etiquetas por pantalla (4.1). Con
   // el banco de la nube se va solo, sin que haga falta apagar demoBank (B11, 5.1)
   const sourceKind = useQuestionSourceKind();
-  const demoBank = isFeatureEnabled('demoBank') && sourceKind === 'local';
+  const demoBank = isFeatureEnabled('demoBank') && sourceKind === 'local' && !guestCatalog;
   const bankNotice = useBankNotice((state) => state.notice !== null);
 
   return (
@@ -94,7 +102,14 @@ export function AppShell() {
           teléfono quedan el logo y los chips, y el menú va en el dock de abajo. La portada trae su
           propia barra con la marca (D-149), así que aquí no va otra */}
       {landing ? null : (
-        <header className="glass sticky top-0 z-20 [--enarm-surface:var(--enarm-slate)] text-slate-fg">
+        <header
+          className={cn(
+            'glass sticky top-0 z-20',
+            light
+              ? 'border-b border-line text-topbar-fg'
+              : '[--enarm-surface:var(--enarm-slate)] text-slate-fg',
+          )}
+        >
           <div
             className={cn(
               // A menos de 360 px (un zoom de 200%) la barra se aprieta para que quepan el botón de tema y el chip
@@ -103,24 +118,50 @@ export function AppShell() {
             )}
           >
             <Link to={HOME_BY_ROLE[role]} className="shrink-0 rounded-sm">
-              {/* Sobre la pizarra va siempre la versión con letras blancas */}
-              <img
-                src={logoDarkUrl}
-                alt={t.app.logoAlt}
-                width={148}
-                height={32}
-                className="h-6 w-auto sm:h-7"
-              />
+              {/* Sobre la pizarra va siempre la versión con letras blancas. En la barra clara de pregrado
+                  va la de letras marino y, en tema oscuro, la blanca */}
+              {light ? (
+                <>
+                  <img
+                    src={logoUrl}
+                    alt={t.app.logoAlt}
+                    width={148}
+                    height={32}
+                    className="h-6 w-auto sm:h-7 dark:hidden"
+                  />
+                  <img
+                    src={logoDarkUrl}
+                    alt={t.app.logoAlt}
+                    width={148}
+                    height={32}
+                    className="hidden h-6 w-auto sm:h-7 dark:block"
+                  />
+                </>
+              ) : (
+                <img
+                  src={logoDarkUrl}
+                  alt={t.app.logoAlt}
+                  width={148}
+                  height={32}
+                  className="h-6 w-auto sm:h-7"
+                />
+              )}
             </Link>
-            {bare ? (
+            {guestCatalog ? (
+              <GuestNav />
+            ) : bare ? (
               <div className="ml-auto flex shrink-0 items-center">
-                <ThemeToggle />
+                {/* La barra clara lleva su propio botón de tema */}
+                <ThemeToggle tone={light ? 'light' : 'slate'} />
               </div>
             ) : (
               <>
                 <form
                   role="search"
-                  className="hidden min-w-0 flex-[0_1_15rem] items-center gap-2 rounded-full bg-white/12 px-3.5 lg:flex"
+                  className={cn(
+                    'hidden min-w-0 flex-[0_1_15rem] items-center gap-2 rounded-full px-3.5 lg:flex',
+                    light ? 'bg-muted' : 'bg-white/12',
+                  )}
                   onSubmit={(event) => {
                     event.preventDefault();
                     const query = new FormData(event.currentTarget).get('q');
@@ -132,19 +173,33 @@ export function AppShell() {
                     );
                   }}
                 >
-                  <Search aria-hidden className="size-4 shrink-0 text-slate-muted" />
+                  <Search
+                    aria-hidden
+                    className={cn('size-4 shrink-0', light ? 'text-fg-muted' : 'text-slate-muted')}
+                  />
                   <input
                     type="search"
                     name="q"
                     aria-label={t.nav.search}
                     placeholder={t.nav.searchPlaceholder}
-                    className="min-h-10 min-w-0 flex-1 bg-transparent text-sm text-slate-fg outline-none placeholder:text-slate-muted"
+                    className={cn(
+                      'min-h-10 min-w-0 flex-1 bg-transparent text-sm outline-none',
+                      light
+                        ? 'text-fg placeholder:text-fg-muted'
+                        : 'text-slate-fg placeholder:text-slate-muted',
+                    )}
                   />
                 </form>
-                <TopNav nav={navForRole(role)} />
+                <TopNav nav={nav} />
                 <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
-                  <ThemeToggle />
-                  <HeaderStats />
+                  <CartBadgeSlot />
+                  <ThemeToggle tone={light ? 'light' : 'slate'} />
+                  <HeaderStats
+                    light={light}
+                    renderAccount={
+                      light ? (user) => <AccountMenu nav={nav} user={user} /> : undefined
+                    }
+                  />
                 </div>
               </>
             )}
@@ -239,10 +294,12 @@ export function AppShell() {
           className={
             landing
               ? 'flex w-full flex-col outline-none'
-              : bare
-                ? `mx-auto flex ${pathname === screenPath('onboarding') ? 'max-w-content' : 'max-w-5xl'} flex-col gap-4 px-4 pt-6 pb-10 outline-none`
-                : // Los márgenes de la portada, 1280 px de ancho con 32 px a los lados (D-150)
-                  'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+1.5rem)] outline-none lg:px-8 lg:pt-8 lg:pb-10'
+              : guestCatalog
+                ? 'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-10 outline-none lg:px-8 lg:pt-8'
+                : bare
+                  ? `mx-auto flex ${pathname === screenPath('onboarding') ? 'max-w-content' : 'max-w-5xl'} flex-col gap-4 px-4 pt-6 pb-10 outline-none`
+                  : // Los márgenes de la portada, 1280 px de ancho con 32 px a los lados (D-150)
+                    'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+1.5rem)] outline-none lg:px-8 lg:pt-8 lg:pb-10'
           }
         >
           {/* Segundo factor del equipo y registro de Google por completar (B9) */}
@@ -252,7 +309,9 @@ export function AppShell() {
         </main>
       </div>
 
-      {bare ? null : <BottomNav nav={navForRole(role)} />}
+      {bare || guestCatalog ? null : (
+        <BottomNav nav={nav} user={session.status === 'ready' ? session.user : null} />
+      )}
       <PwaUpdatePrompt />
       <SyncVersionNotice />
       {/* El recorrido guiado (B15). Solo esto va en el JavaScript inicial, el recorrido se baja al empezar */}

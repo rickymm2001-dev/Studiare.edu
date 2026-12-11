@@ -12,6 +12,7 @@ import type { Outline } from '@/data/schemas/outlines';
 import { cardCountOf, countNodes, freeSubjects, planCards } from '@/engines/outline';
 import { searchOutlines, searchTerms, type OutlineHit } from '@/engines/outlineSearch';
 import { t } from '@/i18n/es-MX';
+import { lessonStudyLaneText } from '@/i18n/lanes/lessonStudy';
 import { Card } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
 import { EmptyState } from '@/ui/states/states';
@@ -22,6 +23,14 @@ import { subjectLabel } from './subjectDraft';
 
 /** Cuánto espera sin teclear antes de medir una búsqueda, para no medir cada letra (B15, 1.5) */
 const SEARCH_MEASURE_IDLE_MS = 1500;
+
+const lessonText = lessonStudyLaneText.outlines;
+
+interface Row {
+  outline: Outline;
+  lines: number;
+  cards: number;
+}
 
 /** Lo que se tocó más reciente va primero */
 const byRecent = (a: Outline, b: Outline) =>
@@ -60,6 +69,9 @@ export function OutlinesList({
     return found;
   }, [outlines, deferred]);
   const shown = searching ? rows.filter((row) => hits.has(row.outline.id)) : rows;
+  // Los que vienen de una clase se agrupan por curso, y los demás quedan en Sueltos. El orden de adentro
+  // sigue siendo el más reciente primero, y los cursos van del que se tocó más reciente al más antiguo
+  const { groups, loose } = useMemo(() => groupByCourse(shown), [shown]);
 
   // Medición de uso (B15, 1.5). Una búsqueda cuenta cuando el alumno deja de teclear, y solo dice cuántos
   // apuntes dio en rangos, nunca lo que buscó
@@ -96,31 +108,29 @@ export function OutlinesList({
               {shown.length === 0 ? text.noMatches : text.searchResults(shown.length)}
             </p>
           ) : null}
-          {shown.length > 0 ? (
-            <ul className="mt-3 flex flex-col divide-y divide-line">
-              {shown.map(({ outline, lines, cards }) => {
-                const hit = hits.get(outline.id);
-                return (
-                  <li key={outline.id} className="flex flex-col gap-1 py-1">
-                    <Link
-                      to={outlineHref(outline.id)}
-                      aria-label={text.open(outline.title)}
-                      className="flex min-h-touch items-center gap-3 rounded-md py-2 hover:bg-muted"
-                    >
-                      <FileText aria-hidden className="size-5 shrink-0 text-fg-muted" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-semibold">{outline.title}</span>
-                        <span className="block text-sm text-fg-muted">
-                          {text.summary(lines, cards)}
-                          {outline.subject ? ` · ${subjectLabel(outline.subject)}` : ''}
-                        </span>
-                      </span>
-                    </Link>
-                    {hit ? <LineHits title={outline.title} hit={hit} /> : null}
-                  </li>
-                );
-              })}
-            </ul>
+          {groups.length > 0 ? (
+            <div className="mt-3 flex flex-col gap-4">
+              {groups.map((group) => (
+                <section
+                  key={group.key}
+                  aria-label={lessonText.courseGroupLabel(group.title)}
+                  className="flex flex-col"
+                >
+                  <h3 className="text-sm font-bold text-heading">{group.title}</h3>
+                  <OutlineRows rows={group.rows} hits={hits} />
+                </section>
+              ))}
+              {loose.length > 0 ? (
+                <section aria-label={lessonText.looseTitle} className="flex flex-col">
+                  <h3 className="text-sm font-bold text-heading">{lessonText.looseTitle}</h3>
+                  <OutlineRows rows={loose} hits={hits} />
+                </section>
+              ) : null}
+            </div>
+          ) : loose.length > 0 ? (
+            <div className="mt-3">
+              <OutlineRows rows={loose} hits={hits} />
+            </div>
           ) : null}
         </Card>
       )}
@@ -158,6 +168,56 @@ function LineHits({ title, hit }: { title: string; hit: OutlineHit }) {
           {text.moreLines(hit.lineCount - hit.lines.length)}
         </li>
       ) : null}
+    </ul>
+  );
+}
+
+function groupByCourse(rows: readonly Row[]): {
+  groups: { key: string; title: string; rows: Row[] }[];
+  loose: Row[];
+} {
+  const groups = new Map<string, { key: string; title: string; rows: Row[] }>();
+  const loose: Row[] = [];
+  for (const row of rows) {
+    const lesson = row.outline.lesson;
+    if (!lesson) {
+      loose.push(row);
+      continue;
+    }
+    const found = groups.get(lesson.blockId);
+    if (found) found.rows.push(row);
+    else groups.set(lesson.blockId, { key: lesson.blockId, title: lesson.courseTitle, rows: [row] });
+  }
+  // Las filas ya vienen de la más reciente a la más antigua, así que el primer apunte de cada grupo manda
+  return { groups: [...groups.values()], loose };
+}
+
+function OutlineRows({ rows, hits }: { rows: readonly Row[]; hits: ReadonlyMap<string, OutlineHit> }) {
+  const text = t.outlines;
+  return (
+    <ul className="flex flex-col divide-y divide-line">
+      {rows.map(({ outline, lines, cards }) => {
+        const hit = hits.get(outline.id);
+        return (
+          <li key={outline.id} className="flex flex-col gap-1 py-1">
+            <Link
+              to={outlineHref(outline.id)}
+              aria-label={text.open(outline.title)}
+              className="flex min-h-touch items-center gap-3 rounded-md py-2 hover:bg-muted"
+            >
+              <FileText aria-hidden className="size-5 shrink-0 text-fg-muted" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{outline.title}</span>
+                <span className="block text-sm text-fg-muted">
+                  {text.summary(lines, cards)}
+                  {outline.subject ? ` · ${subjectLabel(outline.subject)}` : ''}
+                </span>
+              </span>
+            </Link>
+            {hit ? <LineHits title={outline.title} hit={hit} /> : null}
+          </li>
+        );
+      })}
     </ul>
   );
 }

@@ -93,6 +93,41 @@ export const commerceLaneText = {
     title: 'Compra con un solo pago, demostración',
     courseTitle: 'Curso de demostración',
   },
+  // Mis compras. Historial de las compras del alumno. Montos y moneda tal como los da el servidor
+  myPurchases: {
+    title: 'Mis compras',
+    description: 'Tus compras de cursos, con su estado y la forma de pago.',
+    loading: 'Cargando tus compras',
+    errorTitle: 'No pudimos cargar tus compras',
+    errorBody: 'Revisa tu conexión e inténtalo de nuevo.',
+    emptyTitle: 'Todavía no tienes compras',
+    emptyBody: 'Cuando compres un curso, aparecerá aquí.',
+    goToCatalog: 'Ver cursos',
+    listLabel: 'Compras',
+    cartTitle: 'Compras con carrito',
+    cartListLabel: 'Compras con carrito',
+    cartItems: (count: number) => (count === 1 ? '1 curso' : `${count} cursos`),
+    cartDiscount: (amount: string) => `Descuento ${amount}`,
+    untitled: 'Compra',
+    boughtLabel: 'Fecha de compra',
+    paidLabel: 'Fecha de pago',
+    expiresLabel: 'Vence',
+    method: 'Forma de pago',
+    noMethod: 'Sin definir',
+    amount: 'Monto',
+    status: {
+      pending: 'Pendiente',
+      paid: 'Pagada',
+      expired: 'Vencida',
+      failed: 'Fallida',
+      canceled: 'Cancelada',
+      refunded: 'Devuelta',
+      disputed: 'En aclaración',
+    },
+    refundRequested: 'Ver mi solicitud de devolución',
+    refundAvailable: 'Pedir devolución',
+    refundsPolicy: 'Ver política de devoluciones',
+  },
   // B2. Devolución de un curso. Los plazos y porcentajes los decide el servidor y llegan ya resueltos
   refunds: {
     title: 'Devoluciones',
@@ -194,6 +229,18 @@ export const commerceLaneText = {
       noteRequired: 'Para esta solicitud el motivo escrito es obligatorio.',
       approve: 'Aprobar',
       reject: 'Rechazar',
+      approveFor: (title: string, student: string) =>
+        `Aprobar la solicitud de ${student} por ${title}`,
+      rejectFor: (title: string, student: string) =>
+        `Rechazar la solicitud de ${student} por ${title}`,
+      approveDone:
+        'Solicitud aprobada. Falta devolver el dinero, sigue en Aprobadas o en Transferencias pendientes.',
+      rejectDone: 'Solicitud rechazada. El alumno conserva su acceso.',
+      transferDone: 'Transferencia registrada. Ya se quitó el acceso del alumno.',
+      dismissDone: 'El aviso quedó descartado y con tu motivo en la bitácora.',
+      exceptionDone: 'La excepción quedó abierta. La encuentras en Solicitudes por resolver.',
+      searching: 'Buscando',
+      opening: 'Abriendo',
       sendRefund: 'Devolver el dinero en Stripe',
       confirmRefundTitle: 'Devolver el dinero',
       confirmRefundBody: (amount: string | null, student: string) =>
@@ -217,7 +264,6 @@ export const commerceLaneText = {
       dismissNote: 'Motivo para descartar',
       refundIncident: 'Devolver este cobro',
       amount: (value: string) => `Monto ${value}`,
-      done: 'Listo.',
       sendDone: {
         submitted: 'Stripe recibió la devolución. El acceso se quita cuando Stripe lo confirme.',
         already_refunded: 'Stripe dice que este cobro ya estaba devuelto.',

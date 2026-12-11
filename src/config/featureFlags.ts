@@ -43,16 +43,18 @@ export interface FlagDef {
 
 /** Las banderas que existen. Agregar una es agregar una entrada aquí y consultarla donde haga falta */
 export const FEATURE_FLAGS = {
+  // Pantalla Datos de demostración, su panel y el selector de base de demostración (5.4 del plan del cambio). En
+  // producción se esconden
   demoTools: {
-    description:
-      'Pantalla Datos de demostración, su panel y el selector de base de demostración (5.4 del plan del cambio). En producción se esconden',
+    description: 'Datos de demostración y su panel',
     defaults: { development: true, demo: true, production: false },
     // En producción no hay forma de llegar a los datos de demostración (B7). La copia solo la apaga
     remoteEnable: false,
   },
+  // Aviso global Versión de demostración mientras la app usa el banco de demostración (4.1 del plan del cambio). Se
+  // apaga cuando llega el banco real (B11)
   demoBank: {
-    description:
-      'Aviso global Versión de demostración mientras la app usa el banco de demostración (4.1 del plan del cambio). Se apaga cuando llega el banco real (B11)',
+    description: 'Aviso de versión de demostración',
     defaults: { development: true, demo: true, production: true },
     // El banco de muestra es del ENARM. En pregrado el aviso diría que las preguntas y los mazos son de muestra
     // cuando lo que se vende son clases reales (hallazgo de las pruebas e2e de H1)
@@ -65,26 +67,27 @@ export const FEATURE_FLAGS = {
   // trialAvailable de my_plan. En producción se prende desde el servidor después de la corrida real
   // en modo prueba
   freeTrial: {
-    description: 'Prueba gratis de 7 días con tarjeta (respuestas 18 y 20, B10)',
+    description: 'Prueba gratis de 7 días',
     defaults: { development: true, demo: false, production: false },
   },
   // Pases de 1 mes o 1 año con OXXO y SPEI en la forma de pago (B10, 4.4). El servidor también la
   // hace cumplir y create-checkout responde not_configured si está apagada. Se prende cuando Stripe
   // tenga los dos métodos activados y pasen la corrida real
   cashPasses: {
-    description: 'Pases de 1 mes o 1 año con OXXO y SPEI en la forma de pago (B10, 4.4)',
+    description: 'Pases con OXXO y SPEI',
     defaults: { development: true, demo: false, production: false },
   },
   // Suscripción y pago único con Mercado Pago en la forma de pago (respuesta 8, B10). El servidor
   // también la hace cumplir y create-checkout responde not_configured si está apagada. Se prende
   // con la cuenta de Mercado Pago y su función de avisos desplegada
   mercadoPago: {
-    description: 'Suscripción y pago único con Mercado Pago en la forma de pago (respuesta 8, B10)',
+    description: 'Pagos con Mercado Pago',
     defaults: { development: false, demo: false, production: false },
   },
+  // Aviso de modo prueba en la forma de pago, para usar una tarjeta de prueba de la pasarela (B10). Se apaga al
+  // pasar los pagos a modo real
   paymentsTestMode: {
-    description:
-      'Aviso de modo prueba en la forma de pago, para usar una tarjeta de prueba de la pasarela (B10). Se apaga al pasar los pagos a modo real',
+    description: 'Aviso de pagos en modo prueba',
     defaults: { development: true, demo: true, production: true },
   },
   // Botón Continuar con Google en la bienvenida del ENARM (B9, respuesta 26) y en Entrar y Crear cuenta
@@ -92,8 +95,7 @@ export const FEATURE_FLAGS = {
   // Google esté configurado en Supabase, porque sin él el botón lleva a una página de error. Se prende
   // desde platform_settings, clave feature_flags, con el SQL de docs/SUPABASE.md. Sirve a las dos audiencias
   googleSignIn: {
-    description:
-      'Botón Continuar con Google en la bienvenida del ENARM y en Entrar y Crear cuenta de pregrado (B9, respuesta 26)',
+    description: 'Continuar con Google',
     defaults: { development: false, demo: false, production: false },
   },
   // Botón Continuar con Apple en Entrar y Crear cuenta de pregrado. Apagado en los tres entornos hasta que el
@@ -101,22 +103,21 @@ export const FEATURE_FLAGS = {
   // meses), porque sin él el botón lleva a una página de error. Se prende desde platform_settings, clave
   // feature_flags, con el SQL de docs/SUPABASE.md. Es solo de cliente, el servidor no la consulta
   appleSignIn: {
-    description:
-      'Botón Continuar con Apple en Entrar y Crear cuenta de pregrado. Se prende desde el servidor cuando Apple esté configurado en Supabase',
+    description: 'Continuar con Apple',
     defaults: { development: false, demo: false, production: false },
   },
   // Segundo factor obligatorio para médicos, admins y dueño (B9, respuesta 30). El servidor lee la
   // misma bandera en feature_flags.requireMfa y sin sesión aal2 no les da su rol en los permisos
   // por fila. Apagada en todos lados, igual que en el servidor sin la clave
   requireMfa: {
-    description: 'Segundo factor obligatorio para médicos, admins y dueño (B9, respuesta 30)',
+    description: 'Segundo factor obligatorio',
     defaults: { development: false, demo: false, production: false },
   },
   // Los alumnos estudian con el banco de la nube (B11, respuestas 56 y 68). La prende Ricardo en el
   // servidor cuando haya 300 preguntas aprobadas. La base la lee también con
   // bank_open_for_students, así una copia manipulada no abre el banco antes
   cloudBank: {
-    description: 'Los alumnos estudian con el banco de la nube (B11, respuestas 56 y 68)',
+    description: 'Banco de la nube',
     defaults: { development: false, demo: false, production: false },
   },
   // Tarjeta de Inglés médico en Simular, la parte en inglés del examen completo y la tarjeta de
@@ -125,47 +126,41 @@ export const FEATURE_FLAGS = {
   // vocabulario solo diría Sin textos. Ricardo la prende desde platform_settings, clave
   // feature_flags, cuando haya casos y mazo. Apagada, el examen completo es solo en español
   medicalEnglish: {
-    description:
-      'Inglés médico en Simular y en Progreso, y la parte en inglés del examen completo (B13)',
+    description: 'Inglés médico en Simular',
     defaults: { development: true, demo: true, production: false },
   },
   // El catálogo de mazos precargados sale de Supabase Storage, por submazo y para los planes de
   // pago (B11, 4.21 y 4.25 del plan del cambio). En la demo y en desarrollo siguen los mazos
   // empacados
   deckCatalogCloud: {
-    description:
-      'El catálogo de mazos precargados sale de Supabase Storage, para los planes de pago (B11)',
+    description: 'Catálogo de mazos en la nube',
     defaults: { development: false, demo: false, production: true },
   },
   // Medición de uso con PostHog (B15, respuesta 78). Prendida en producción, pero sin la llave
   // VITE_POSTHOG_KEY y sin el permiso Medición de uso del alumno no sale ni un evento. Apagada en
   // desarrollo y en la demo, que nunca miden
   productAnalytics: {
-    description:
-      'Medición de uso con PostHog (B15). Sin llave y sin permiso del alumno no sale ni un evento',
+    description: 'Medición de uso',
     defaults: { development: false, demo: false, production: true },
   },
   // Destino Sentry del reporte de errores del navegador (B15, respuesta 79). Prendida en
   // producción, pero sin VITE_SENTRY_DSN y sin el permiso de mejora con tus datos sin nombre no
   // sale ni un reporte. El destino Supabase de siempre no depende de esta bandera
   errorMonitoring: {
-    description:
-      'Destino Sentry del reporte de errores del navegador (B15). Sin DSN y sin permiso no sale nada',
+    description: 'Reporte de errores',
     defaults: { development: false, demo: false, production: true },
   },
   // Recorrido guiado de ocho pasos al entrar por primera vez y el botón Ver el recorrido en
   // Configuración (B15, respuesta 80). No usa ningún servicio de fuera
   guidedTour: {
-    description:
-      'Recorrido guiado de ocho pasos y el botón Ver el recorrido en Configuración (B15)',
+    description: 'Recorrido guiado',
     defaults: { development: true, demo: true, production: true },
   },
   // Sección Recordatorios por correo en Ajustes del repaso (B15, respuesta 81). Prendida en
   // desarrollo para verla. En producción la prende el servidor cuando Resend y el dominio funcionen
   // y email_delivery esté prendido
   emailReminders: {
-    description:
-      'Sección Recordatorios por correo en Ajustes del repaso (B15). La prende el servidor',
+    description: 'Recordatorios por correo',
     defaults: { development: true, demo: false, production: false },
   },
   // Botones de un toque de Apple Pay y Google Pay dentro de Suscripción, con Stripe.js cargado solo ahí
@@ -180,32 +175,28 @@ export const FEATURE_FLAGS = {
   // pierde nada: el Checkout hospedado de Stripe sigue mostrando Apple Pay y Google Pay solo en los aparatos que
   // los tienen
   expressWallets: {
-    description:
-      'Botones de un toque de Apple Pay y Google Pay en Suscripción, con Stripe.js (B17). Se prende con el SQL de docs/STRIPE.md y el servidor no la consulta',
+    description: 'Apple Pay y Google Pay',
     defaults: { development: false, demo: false, production: false },
   },
   // Todo lo propio del ENARM (D-152, 4.8 del plan de pregrado). El simulador y el examen, el banco y el área
   // del médico, el tutor por sesgos, Party y sus pantallas de administración. Solo existe en la construcción
   // con VITE_AUDIENCE=enarm. En la de pregrado queda escondido y el código se conserva
   enarmArea: {
-    description:
-      'Simulador, banco, área del médico, tutor por sesgos, Party y administración del banco, solo de la construcción ENARM (D-152)',
+    description: 'Áreas del ENARM',
     defaults: { development: true, demo: true, production: true },
     audience: 'enarm',
   },
   // Tienda y Mis cursos en el menú (C2). Solo existen en la construcción de pregrado. En la del ENARM el menú
   // queda exactamente como estaba
   courseArea: {
-    description:
-      'Tienda y Mis cursos en el menú del alumno, solo de la construcción de pregrado (C2)',
+    description: 'Tienda y Mis cursos',
     defaults: { development: true, demo: true, production: true },
     audience: 'pregrado',
   },
   // Invitar en el menú del alumno (E1). Solo existe en la construcción de pregrado. Sus referidos de Party, en la del
   // ENARM, siguen como estaban
   inviteArea: {
-    description:
-      'Invitar en el menú del alumno, con su enlace personal, solo de la construcción de pregrado (E1)',
+    description: 'Invitar con enlace personal',
     defaults: { development: true, demo: true, production: true },
     audience: 'pregrado',
   },
@@ -213,26 +204,64 @@ export const FEATURE_FLAGS = {
   // los tres entornos. Apagada no se pinta nada ni se pide nada a la nube. La base la hace cumplir aparte, una reseña
   // solo la guarda quien tiene acceso vigente. Se prende desde platform_settings, clave feature_flags
   courseReviews: {
-    description:
-      'Reseñas de las materias en su ficha y su moderación en el panel del admin, solo de la construcción de pregrado (G3)',
+    description: 'Reseñas de las materias',
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
   // Botón Agendar asesoría en Mis cursos (G3). Solo pregrado. Apagada en los tres entornos y sin pedir nada a la nube.
   // Aun prendida, el botón solo sale si la base devuelve una página de citas, que solo da con acceso vigente
   courseBooking: {
-    description:
-      'Botón Agendar asesoría en Mis cursos, con la página de citas del instructor, solo de la construcción de pregrado (G3)',
+    description: 'Agendar asesoría',
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
-  // Planes Plus, Pro y Premium por suscripción (B3). Solo existen en la construcción de pregrado y nacen apagados en
+  // Planes Pro, Max y Ultra por suscripción (B3, claves internas plus, premium y pro). Solo existen en la construcción de pregrado y nacen apagados en
   // los tres entornos. Con la bandera apagada la tienda y Mis cursos no pintan ni piden nada de planes. El servidor
   // la hace cumplir con la misma clave en platform_settings, feature_flags.coursePlans, porque create-plan-checkout
   // no abre ninguna suscripción si está apagada allá. Se prende en modo prueba con el SQL de docs/SUSCRIPCIONES.md
   coursePlans: {
-    description:
-      'Planes Plus, Pro y Premium por suscripción en la tienda y Mi suscripción en Mis cursos, solo de la construcción de pregrado (B3)',
+    description: 'Planes Pro, Max y Ultra',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // Carrito con varios cursos y cupones (docs/CARRITO_Y_CUPONES.md). Solo pregrado. Apagada en los tres entornos. Apagada la ficha
+  // del curso solo ofrece la compra directa y la ruta /carrito lleva al catálogo. El servidor tiene sus funciones aparte
+  // (quote_course_cart y create-cart-checkout), que Ricardo publica con su sí. Se prende desde platform_settings, clave
+  // feature_flags, cuando las migraciones y las funciones estén aplicadas y probadas en modo prueba de Stripe
+  courseCart: {
+    description: 'Carrito y cupones',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // Perfil público del instructor (etapa 4 del replanteo). Solo pregrado. Apagada en los tres entornos. Apagada no sale la
+  // sección Instructores de la portada, ni la pestaña Instructor de la ficha, ni la página /instructores/:slug, ni las
+  // pestañas de edición y de revisión de los paneles, y no se pide nada a la nube. La base tiene sus funciones aparte
+  // (migración 20270103000005), que Ricardo aplica con su sí
+  instructorProfiles: {
+    description: 'Perfil público del instructor',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // Pestaña Transcripción de la clase y su apartado en el editor del instructor (docs/TRANSCRIPCION.md). Solo pregrado.
+  // Apagada en los tres entornos. La sirve lesson_transcript con la regla de acceso del video (migración 20270106000001)
+  lessonTranscript: {
+    description: 'Transcripción de la clase',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // Simulador de parcial cronometrado con las preguntas del instructor (docs/SIMULADOR_DE_PARCIAL.md). Solo pregrado. Apagada
+  // en los tres entornos. Apagada no sale la pestaña Simulador de Estudio ni el botón de Mis cursos, /simulador lleva a
+  // Estudio y no se pide nada a la nube. La base tiene sus funciones aparte (migración 20270104000001)
+  partialExam: {
+    description: 'Simulador de parcial',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // Blog público con su editor en el panel de cursos del admin (docs/BLOG.md). Solo pregrado. Apagada en los tres entornos.
+  // Apagada no sale Blog en el menú ni en la barra del visitante, /blog lleva a la portada, la pestaña Blog del panel no
+  // sale y no se pide nada a la nube. La base tiene sus funciones aparte (migración 20270105000001)
+  blog: {
+    description: 'Blog público y su editor',
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
@@ -242,8 +271,15 @@ export const FEATURE_FLAGS = {
   // pantalla de ajustes la conozca. No esconde ni muestra las tarjetas, que salen de lo que contesta el servidor
   // (docs/REGISTRO_ANTICIPADO.md)
   courseWaitlist: {
-    description:
-      'Registro anticipado de los cursos próximos en la portada y la tienda, solo de la construcción de pregrado',
+    description: 'Registro a cursos próximos',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // Tarjetas desde los archivos del alumno, PDF, Word, presentaciones o texto (docs/TARJETAS_DESDE_ARCHIVOS.md). Solo
+  // pregrado. Apagada en los tres entornos. Apagada no sale la pestaña de Estudio y su dirección lleva a Repasar. El
+  // archivo se lee en el navegador. Con IA solo viaja el texto de los pasajes elegidos, por el proxy de siempre
+  fileCards: {
+    description: 'Tarjetas desde tus archivos',
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
@@ -252,8 +288,7 @@ export const FEATURE_FLAGS = {
   // servidor. Para publicarla se cambia aquí el valor de producción, porque quien llega por primera vez a la portada
   // todavía no tiene la copia de banderas del servidor
   landingInstructors: {
-    description:
-      'Sección Instructores en la portada de pregrado. Apagada en producción hasta que Ricardo revise nombres, materias y fotos',
+    description: 'Instructores en la portada',
     defaults: { development: true, demo: true, production: false },
     audience: 'pregrado',
   },

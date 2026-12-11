@@ -105,7 +105,7 @@ describe('Mis cursos', () => {
       loadCourseLessons: () => Promise.resolve({ ok: true, courses: { subjects: [] } }),
     });
     expect(await screen.findByText(text.emptyTitle)).toBeVisible();
-    expect(screen.getByRole('link', { name: text.goToStore })).toHaveAttribute('href', '/tienda');
+    expect(screen.getByRole('link', { name: text.goToStore })).toHaveAttribute('href', '/cursos');
   });
 
   it('en otro dispositivo manda a Configuración, Dispositivos', async () => {
@@ -208,7 +208,7 @@ describe('Mis cursos, continuar y primer vencimiento', () => {
     expect(note).not.toHaveTextContent(/Renueva/);
     expect(within(note).getByRole('link', { name: text.seeInStore })).toHaveAttribute(
       'href',
-      '/tienda',
+      '/cursos',
     );
   });
 });

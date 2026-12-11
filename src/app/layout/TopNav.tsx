@@ -19,12 +19,21 @@ import { MoreSheet } from './MoreSheet';
 
 export const TOP_NAV_ID = 'menu-superior';
 
-const link =
+/** La barra pizarra del ENARM */
+const slateLink =
   'inline-flex min-h-touch items-center whitespace-nowrap border-b-2 border-transparent px-0.5 text-sm text-slate-fg transition-colors hover:border-indicator';
+
+/** La barra clara de pregrado, con enlaces marino y el activo subrayado */
+const lightLink =
+  'inline-flex min-h-touch items-center whitespace-nowrap border-b-2 border-transparent px-0.5 text-sm font-medium text-topbar-fg transition-colors hover:border-line-strong';
 
 export function TopNav({ nav }: { nav: RoleNav }) {
   const { pathname } = useLocation();
-  const more = topMoreSections(nav);
+  // En pregrado no hay Más. Las secciones de Cuenta viven en su menú, a la derecha de la barra
+  const light = nav.accountMenu === true;
+  const link = light ? lightLink : slateLink;
+  const activeClass = light ? 'border-topbar-fg font-semibold' : 'border-indicator font-semibold';
+  const more = light ? [] : topMoreSections(nav);
   const moreActive = isTopMoreActive(nav, pathname);
   return (
     <nav
@@ -40,7 +49,7 @@ export function TopNav({ nav }: { nav: RoleNav }) {
             to={item.path}
             aria-current={active ? 'page' : undefined}
             data-tour={navAnchorOfPath(item.path)}
-            className={cn(link, active && 'border-indicator font-semibold')}
+            className={cn(link, active && activeClass)}
           >
             {item.label}
           </Link>
@@ -51,7 +60,7 @@ export function TopNav({ nav }: { nav: RoleNav }) {
           sections={more}
           active={moreActive}
           placement="desk"
-          triggerClassName={cn(link, 'gap-1', moreActive && 'border-indicator font-semibold')}
+          triggerClassName={cn(link, 'gap-1', moreActive && activeClass)}
           trigger={
             <>
               {t.navItems.more}
