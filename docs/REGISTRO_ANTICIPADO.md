@@ -5,8 +5,8 @@ Pedido de Ricardo para el curso de Investigación. Aparece como un curso más en
 ## Qué se construyó
 
 - **Base de datos.** Migración `supabase/migrations/20270101000001_course_waitlist.sql`, sin editar ninguna anterior y repetible sin daño.
-  - `upcoming_courses` guarda los cursos anunciados. La fila de Investigación se siembra con título, descripción corta, 20 por ciento de descuento, 14 días de vigencia y un texto de condiciones (`terms`). El porcentaje, la vigencia y las condiciones viven aquí y en ningún otro lado. Ni el cliente ni los textos escriben esos números ni ninguna condición comercial.
-  - `course_waitlist` guarda cada registro (nombre, correo normalizado, interés, etapa opcional, consentimiento con su hora y la versión del aviso de privacidad, la cuenta si había sesión, el código de invitación con el que llegó y el descuento prometido). Un registro por correo y curso.
+  - `upcoming_courses` guarda los cursos anunciados. La fila de Investigación se siembra con título, descripción corta, 15 por ciento de descuento, 14 días de vigencia y un texto de condiciones (`terms`). El porcentaje, la vigencia y las condiciones viven aquí y en ningún otro lado. Ni el cliente ni los textos escriben esos números ni ninguna condición comercial.
+  - `course_waitlist` guarda cada registro (nombre, correo normalizado, interés, y como opcionales etapa, semestre, universidad y especialidad de interés, consentimiento con su hora y la versión del aviso de privacidad, la cuenta si había sesión, el código de invitación con el que llegó y el descuento prometido). Un registro por correo y curso.
   - Las dos tablas, y la de intentos del freno de abuso, están cerradas a la API. Nadie las lee ni las escribe directo. Todo pasa por funciones.
   - `public_upcoming_courses()` y `join_course_waitlist(...)` las ejecutan anónimos y cuentas. La primera lista los cursos próximos y la segunda da el alta. Con la bandera apagada la primera no devuelve nada y la segunda rechaza el alta.
   - `admin_list_waitlist`, `admin_waitlist_counts` y `admin_remove_waitlist_entry` pasan por la compuerta del admin (admin o dueño con dispositivo activo).
@@ -14,12 +14,12 @@ Pedido de Ricardo para el curso de Investigación. Aparece como un curso más en
   - Portada. Una tarjeta más debajo del catálogo.
   - Tienda. Una tarjeta más al final de las materias.
   - Página pública `/proximamente/investigacion` con el formulario y, si `terms` trae texto, un bloque de condiciones con ese texto y el porcentaje del servidor. Si `terms` viene vacío no se muestra el bloque. No pide cuenta.
-  - Panel de admin, pestaña Registro anticipado dentro de Cursos. Conteos por interés y por etapa, tabla paginada, botón Dar de baja y botón Descargar CSV.
+  - Panel de admin, pestaña Registro anticipado dentro de Cursos. Conteos por interés y por etapa, tabla paginada con todos los cursos próximos juntos (columna Curso, también semestre, universidad y especialidad), botón Dar de baja y botón Descargar CSV.
 - **Textos** en `src/i18n/lanes/waitlist.ts`.
 
 ## Cómo funciona el registro
 
-- Pide nombre, correo, para qué le interesa el curso (tesis, currículum rumbo a la residencia, publicar o presentar en un congreso, un proyecto en curso, interés personal u otro con texto corto) y, opcional, en qué etapa está.
+- Pide nombre, correo y para qué le interesa el curso, con cinco opciones en este orden, para mi tesis, para publicar y crecer mi currículum, para la residencia, por gusto y otro con texto corto. Opcionales son la etapa, el semestre (1 a 12), la universidad (texto libre hasta 120 caracteres) y la especialidad de interés (lista cerrada con Otra y texto corto de hasta 80 caracteres). Los textos libres reciben en la base la misma limpieza que el nombre, sin caracteres de control ni de formato invisibles.
 - Pide marcar que acepta recibir correos sobre el curso, con liga al aviso de privacidad. Se guarda la versión vigente del aviso, y el servidor rechaza una versión que no tenga la forma de las del repo (por ejemplo 2026-10-22b). No se tocó el texto legal.
 - Si la persona tiene sesión, nombre y correo ya van llenos.
 - Si llegó por una liga de invitación, se guarda el código con el que llegó. Solo se lee, no se cambia la atribución de nadie.
@@ -30,7 +30,7 @@ Pedido de Ricardo para el curso de Investigación. Aparece como un curso más en
 
 Son requisitos, no sugerencias.
 
-1. **Aviso de privacidad.** Hoy el aviso no describe este tratamiento. Hay que sumarle que se recogen nombre, correo, interés, etapa, código de invitación y una huella de red de personas que quizá no tienen cuenta, con la finalidad de avisarles del curso y con su plazo de conservación, y subir la versión del aviso. Lo hace Ricardo con el visto bueno del abogado, en `src/i18n/legalDocs.ts` y `PRIVACY_NOTICE_VERSION`. Esta migración y esta rama no los tocan.
+1. **Aviso de privacidad.** Hoy el aviso no describe este tratamiento. Hay que sumarle que se recogen nombre, correo, interés, etapa, semestre, universidad, especialidad de interés, código de invitación y una huella de red de personas que quizá no tienen cuenta, con la finalidad de avisarles del curso y con su plazo de conservación, y subir la versión del aviso. Lo hace Ricardo con el visto bueno del abogado, en `src/i18n/legalDocs.ts` y `PRIVACY_NOTICE_VERSION`. Esta migración y esta rama no los tocan.
 2. **Condiciones.** Ricardo decide el texto final y se escribe en `upcoming_courses.terms` (ver abajo). El texto sembrado solo dice que el registro no cuesta y no obliga a comprar, y que al abrir el curso se avisará por correo con el descuento y sus condiciones.
 3. **Correo de soporte.** Verificar que `VITE_SUPPORT_EMAIL` esté puesta al publicar. Sin ella la página de baja dice solo que se escriba a soporte, sin dirección.
 4. La migración aplicada en la base real, con el sí de Ricardo.
@@ -74,7 +74,17 @@ Mientras no exista el cobro con descuento, el texto no debe prometer una mecáni
 
 Para ocultar un curso sin borrarlo, `update public.upcoming_courses set is_listed = false where slug = '...';`.
 
-Para anunciar otro curso próximo se agrega una fila en `upcoming_courses` con su `slug`, título, descripción, porcentaje y días.
+## Cómo anunciar otro curso próximo
+
+No hace falta tocar código. La portada, la tienda, la página `/proximamente/:slug`, el alta, la lista del admin y el CSV salen de las filas de `upcoming_courses`. Se agrega una fila y con la bandera prendida aparece sola, con su tarjeta, su página y sus registros. Las tarjetas muestran hasta 20 cursos, por `sort` y luego por título. No hay un editor de cursos próximos. Se agrega desde el editor SQL.
+
+```sql
+insert into public.upcoming_courses (slug, title, blurb, sort, is_listed, discount_pct, discount_days, terms)
+values ('otro-curso', 'Título del curso', 'Descripción corta.', 200, true, 10, 14, 'Texto de condiciones.')
+on conflict (slug) do nothing;
+```
+
+El `slug` solo lleva minúsculas, números y guiones. La pestaña Registro anticipado del panel de admin lista los registros de todos los cursos juntos, con la columna Curso, y el CSV trae la misma columna.
 
 ## Cómo dar de baja a alguien
 
@@ -124,7 +134,7 @@ Es un freno y no un captcha. Quien tenga muchas redes evita el tope por huella, 
 
 ## Decisiones por confirmar con Ricardo
 
-- El porcentaje y la vigencia sembrados (20 por ciento y 14 días) son propuestas. Se cambian con el SQL de arriba.
+- El porcentaje y la vigencia sembrados (15 por ciento, pedido de Ricardo, y 14 días) son el punto de partida. Se cambian con el SQL de arriba.
 - La descripción corta del curso es sobria y sin promesas. Conviene que Ricardo la revise antes de prender la bandera.
 - Las condiciones que ve el público. Son el texto de `terms` y las decide Ricardo. Los borradores de correo de abajo suponen un solo uso, para el correo registrado, sin sumarse a otras promociones y con vigencia en días desde que abra. Nada de eso está en las pantallas ni en el código, y si se quiere decir, se escribe en `terms`.
 - La baja se pide escribiendo a soporte. Verificar `VITE_SUPPORT_EMAIL` antes de prender. Si no está puesta al publicar, la página dice solo que se escriba a soporte, sin dirección.

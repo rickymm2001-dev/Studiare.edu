@@ -5,10 +5,14 @@ import {
   WAITLIST_NAME_MAX,
   WAITLIST_OTHER_MAX,
   WAITLIST_INTERESTS,
+  WAITLIST_SPECIALTY_OTHER_MAX,
+  WAITLIST_UNIVERSITY_MAX,
   type WaitlistInterest,
+  type WaitlistSpecialty,
 } from './waitlist';
 
-export type WaitlistField = 'name' | 'email' | 'interest' | 'interestOther' | 'consent';
+export type WaitlistField =
+  'name' | 'email' | 'interest' | 'interestOther' | 'university' | 'specialtyOther' | 'consent';
 
 export type WaitlistErrorCode =
   | 'name_required'
@@ -17,6 +21,8 @@ export type WaitlistErrorCode =
   | 'email_invalid'
   | 'interest_required'
   | 'other_long'
+  | 'university_long'
+  | 'specialty_other_long'
   | 'consent_required';
 
 export interface WaitlistValues {
@@ -24,6 +30,10 @@ export interface WaitlistValues {
   email: string;
   interest: WaitlistInterest | '';
   interestOther: string;
+  /** Opcionales. Vacío es que no lo quiso decir */
+  university?: string;
+  specialty?: WaitlistSpecialty | '';
+  specialtyOther?: string;
   consent: boolean;
 }
 
@@ -35,6 +45,8 @@ export const WAITLIST_FIELD_ORDER: readonly WaitlistField[] = [
   'email',
   'interest',
   'interestOther',
+  'university',
+  'specialtyOther',
   'consent',
 ];
 
@@ -67,6 +79,15 @@ export function validateWaitlist(values: WaitlistValues): WaitlistErrors {
   }
   if (values.interest === 'other' && values.interestOther.trim().length > WAITLIST_OTHER_MAX) {
     errors.interestOther = 'other_long';
+  }
+  if (cleanName(values.university ?? '').length > WAITLIST_UNIVERSITY_MAX) {
+    errors.university = 'university_long';
+  }
+  if (
+    values.specialty === 'other' &&
+    (values.specialtyOther ?? '').trim().length > WAITLIST_SPECIALTY_OTHER_MAX
+  ) {
+    errors.specialtyOther = 'specialty_other_long';
   }
   if (!values.consent) errors.consent = 'consent_required';
   return errors;

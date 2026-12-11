@@ -110,7 +110,7 @@ select pg_temp.set_flag(false);
 
 -- La fila sembrada es el curso real anunciado, con su oferta en la tabla
 select pg_temp.expect(
-  (select count(*) = 1 and bool_and(title = 'Investigación' and discount_pct = 20 and discount_days = 14 and is_listed
+  (select count(*) = 1 and bool_and(title = 'Investigación' and discount_pct = 15 and discount_days = 14 and is_listed
      and terms <> '' and terms !~ '[0-9]')
    from public.upcoming_courses where slug = 'investigacion'),
   'W0. Falta la fila sembrada del curso Investigación');
@@ -142,7 +142,7 @@ select pg_temp.expect((select count(*) = 0 from public.course_waitlist), 'W1. Qu
 select pg_temp.set_flag(true);
 select pg_temp.as_anon();
 select pg_temp.expect(
-  (select count(*) = 1 and bool_and(slug = 'investigacion' and title = 'Investigación' and discount_pct = 20
+  (select count(*) = 1 and bool_and(slug = 'investigacion' and title = 'Investigación' and discount_pct = 15
      and discount_days = 14 and blurb <> '' and terms <> '')
    from public.public_upcoming_courses()),
   'W2. La lista de cursos próximos no trae lo esperado');
@@ -175,7 +175,7 @@ select pg_temp.expect(
       name = 'Ana María Pérez' and email_norm = 'ana.perez@ejemplo.mx' and interest = 'thesis'
       and interest_other is null and stage = 'clinical' and consent_at is not null and consent_at <= now()
       and privacy_version = '2026-10-22b' and user_id is null and referral_code = 'amigo-77'
-      and discount_pct = 20 and discount_days = 14)
+      and discount_pct = 15 and discount_days = 14)
    from public.course_waitlist),
   'W3. El alta válida no quedó como se esperaba');
 -- La respuesta es solo {ok: true}
@@ -198,9 +198,9 @@ select public.join_course_waitlist('investigacion', 'Carla', 'carla@ejemplo.mx',
 reset role;
 select pg_temp.expect(
   (select discount_pct = 30 and discount_days = 7 and referral_code is null from public.course_waitlist where email_norm = 'carla@ejemplo.mx')
-  and (select discount_pct = 20 and discount_days = 14 from public.course_waitlist where email_norm = 'ana.perez@ejemplo.mx'),
+  and (select discount_pct = 15 and discount_days = 14 from public.course_waitlist where email_norm = 'ana.perez@ejemplo.mx'),
   'W3. Cada registro debe conservar la oferta de su momento y un código raro debe descartarse');
-update public.upcoming_courses set discount_pct = 20, discount_days = 14 where slug = 'investigacion';
+update public.upcoming_courses set discount_pct = 15, discount_days = 14 where slug = 'investigacion';
 -- Con sesión se guarda la cuenta
 select pg_temp.as_user('st1');
 select public.join_course_waitlist('investigacion', 'Alumno W1', 'alumno-w1@ejemplo.mx', 'publish', null, 'internship', true, '2026-10-22b', null) as r;
@@ -208,6 +208,41 @@ reset role;
 select pg_temp.expect(
   (select user_id = pg_temp.id('st1') from public.course_waitlist where email_norm = 'alumno-w1@ejemplo.mx'),
   'W3. El alta con sesión no guardó la cuenta');
+
+-- ===================================================================== W3b. Semestre, universidad y especialidad
+select pg_temp.as_anon();
+select public.join_course_waitlist('investigacion', 'Fer', 'fer@ejemplo.mx', 'residency_cv', null, 'basic_sciences', true,
+  '2026-10-22b', null, 3, '  Universidad   Autónoma de Yucatán ', 'other', '  Medicina del deporte  ') as r;
+select public.join_course_waitlist('investigacion', 'Gil', 'gil@ejemplo.mx', 'personal', null, null, true, '2026-10-22b', null,
+  null, '   ', 'pediatrics', 'esto no se guarda') as r;
+select public.join_course_waitlist('investigacion', 'Hana', 'hana@ejemplo.mx', 'thesis', null, null, true, '2026-10-22b', null,
+  12, U&'UADY\200B\202E', 'other', U&'Cardio\2066log\00EDa') as r;
+select public.join_course_waitlist('investigacion', 'Ivo', 'ivo@ejemplo.mx', 'publish', null, null, true, '2026-10-22b', null,
+  null, null, 'other', repeat('x', 100)) as r;
+reset role;
+select pg_temp.expect(
+  (select semester = 3 and university = 'Universidad Autónoma de Yucatán' and specialty = 'other'
+     and specialty_other = 'Medicina del deporte' from public.course_waitlist where email_norm = 'fer@ejemplo.mx')
+  and (select semester is null and university is null and specialty = 'pediatrics' and specialty_other is null
+     from public.course_waitlist where email_norm = 'gil@ejemplo.mx')
+  and (select semester = 12 and university = 'UADY' and specialty_other = 'Cardiología'
+     from public.course_waitlist where email_norm = 'hana@ejemplo.mx')
+  and (select semester is null and university is null and char_length(specialty_other) = 80
+     from public.course_waitlist where email_norm = 'ivo@ejemplo.mx'),
+  'W3b. Semestre, universidad y especialidad no quedaron como se esperaba');
+select count(*) as antes_b from public.course_waitlist \gset
+select pg_temp.as_anon();
+select pg_temp.expect(
+  pg_temp.state($q$select public.join_course_waitlist('investigacion', 'X', 'sem@x.mx', 'thesis', null, null, true, '2026-10-22b', null, 13)$q$) = '22023'
+  and pg_temp.state($q$select public.join_course_waitlist('investigacion', 'X', 'sem0@x.mx', 'thesis', null, null, true, '2026-10-22b', null, 0)$q$) = '22023'
+  and pg_temp.state(format('select public.join_course_waitlist(%L, %L, %L, %L, null, null, true, %L, null, null, %L)',
+    'investigacion', 'X', 'uni@x.mx', 'thesis', '2026-10-22b', repeat('u', 121))) = '22023'
+  and pg_temp.state($q$select public.join_course_waitlist('investigacion', 'X', 'esp@x.mx', 'thesis', null, null, true, '2026-10-22b', null, null, null, 'astronauta')$q$) = '22023'
+  and pg_temp.state($q$select public.join_course_waitlist('investigacion', 'X', 'viejo@x.mx', 'ongoing_project', null, null, true, '2026-10-22b', null)$q$) = '22023',
+  'W3b. Un semestre, una universidad, una especialidad o un interés inválidos debían dar 22023');
+reset role;
+select count(*) as despues_b from public.course_waitlist \gset
+select pg_temp.expect(:antes_b = :despues_b, 'W3b. Una entrada inválida dejó un registro');
 
 -- ===================================================================== W4. El mismo correo no duplica
 select pg_temp.as_anon();
@@ -359,7 +394,7 @@ select pg_temp.expect(
   'W7. El desplazamiento de la página no se respeta');
 select pg_temp.expect(
   (select count(*) = 1 and bool_and(email = 'ana.perez@ejemplo.mx' and name = 'Ana María Pérez' and interest = 'thesis'
-     and stage = 'clinical' and referral_code = 'amigo-77' and discount_pct = 20 and discount_days = 14)
+     and stage = 'clinical' and referral_code = 'amigo-77' and discount_pct = 15 and discount_days = 14)
    from public.admin_list_waitlist('investigacion', 200, 0) where email = 'ana.perez@ejemplo.mx'),
   'W7. La lista del admin no trae lo esperado');
 select pg_temp.expect((select count(*) = 0 from public.admin_list_waitlist('no-existe', 50, 0)), 'W7. Un slug que no existe debía dar lista vacía');
@@ -496,7 +531,7 @@ declare
 begin
   foreach f in array array[
     'public.public_upcoming_courses()',
-    'public.join_course_waitlist(text, text, text, text, text, text, boolean, text, text)'
+    'public.join_course_waitlist(text, text, text, text, text, text, boolean, text, text, integer, text, text, text)'
   ] loop
     if not has_function_privilege('anon', f, 'execute') or not has_function_privilege('authenticated', f, 'execute')
        or has_function_privilege('service_role', f, 'execute') then

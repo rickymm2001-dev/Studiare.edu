@@ -99,6 +99,20 @@ function EntriesTable({
           header: copy.cols.stage,
           cell: (row) => (row.stage ? waitlistLaneText.stages[row.stage] : ''),
         },
+        { id: 'semester', header: copy.cols.semester, cell: (row) => row.semester ?? '' },
+        { id: 'university', header: copy.cols.university, cell: (row) => row.university ?? '' },
+        {
+          id: 'specialty',
+          header: copy.cols.specialty,
+          cell: (row) => (
+            <>
+              {row.specialty ? waitlistLaneText.specialties[row.specialty] : ''}
+              {row.specialtyOther ? (
+                <span className="block break-words text-fg-muted">{row.specialtyOther}</span>
+              ) : null}
+            </>
+          ),
+        },
         {
           id: 'invite',
           header: copy.cols.invite,

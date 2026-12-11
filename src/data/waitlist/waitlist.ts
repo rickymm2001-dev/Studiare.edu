@@ -6,11 +6,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 
+/** Las cinco razones que eligió Ricardo el 2026-12-11, en el orden en que se ven */
 export const WAITLIST_INTERESTS = [
   'thesis',
-  'residency_cv',
   'publish',
-  'ongoing_project',
+  'residency_cv',
   'personal',
   'other',
 ] as const;
@@ -26,10 +26,35 @@ export const WAITLIST_STAGES = [
 ] as const;
 export type WaitlistStage = (typeof WAITLIST_STAGES)[number];
 
+/** Especialidad de interés, opcional. La misma lista cerrada que la base, con Otra y su texto */
+export const WAITLIST_SPECIALTIES = [
+  'undecided',
+  'internal_medicine',
+  'general_surgery',
+  'pediatrics',
+  'gynecology_obstetrics',
+  'family_medicine',
+  'anesthesiology',
+  'emergency_medicine',
+  'radiology',
+  'psychiatry',
+  'orthopedics',
+  'ophthalmology',
+  'dermatology',
+  'urology',
+  'other',
+] as const;
+export type WaitlistSpecialty = (typeof WAITLIST_SPECIALTIES)[number];
+
+/** Semestre opcional, del 1 al 12, como lo acepta la base */
+export const WAITLIST_SEMESTER_MAX = 12;
+
 /** Los topes de la base, para validar igual en el formulario */
 export const WAITLIST_NAME_MAX = 120;
 export const WAITLIST_EMAIL_MAX = 254;
 export const WAITLIST_OTHER_MAX = 200;
+export const WAITLIST_UNIVERSITY_MAX = 120;
+export const WAITLIST_SPECIALTY_OTHER_MAX = 80;
 
 const UpcomingRowSchema = z.object({
   slug: z.string().min(1).max(63),
@@ -83,6 +108,14 @@ export interface WaitlistInput {
   interestOther: string;
   /** null si no quiso decirlo */
   stage: WaitlistStage | null;
+  /** Del 1 al 12, o null si no quiso decirlo */
+  semester: number | null;
+  /** Texto libre, vacío si no quiso decirlo */
+  university: string;
+  /** null si no quiso decirlo */
+  specialty: WaitlistSpecialty | null;
+  /** Solo se manda con la especialidad Otra */
+  specialtyOther: string;
   consent: boolean;
   /** La versión vigente del aviso de privacidad que aceptó */
   privacyVersion: string;
@@ -126,6 +159,13 @@ export async function joinWaitlist(
       p_consent: input.consent,
       p_privacy_version: input.privacyVersion,
       p_referral_code: input.referralCode,
+      p_semester: input.semester,
+      p_university: input.university.trim() === '' ? null : input.university,
+      p_specialty: input.specialty,
+      p_specialty_other:
+        input.specialty === 'other' && input.specialtyOther.trim() !== ''
+          ? input.specialtyOther
+          : null,
     });
     if (reply.error) return { ok: false, reason: classifyJoinError(reply.error) };
     return JoinReplySchema.safeParse(reply.data).success

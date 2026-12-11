@@ -21,6 +21,10 @@ const entry = (n: number, patch: Partial<WaitlistEntry> = {}): WaitlistEntry => 
   interest: 'thesis',
   interestOther: null,
   stage: 'clinical',
+  semester: null,
+  university: null,
+  specialty: null,
+  specialtyOther: null,
   referralCode: null,
   discountPct: 20,
   discountDays: 14,
@@ -33,7 +37,10 @@ function fakeApi(patch: Partial<WaitlistAdminApi> = {}): WaitlistAdminApi {
     list: () =>
       Promise.resolve({
         ok: true,
-        value: [entry(1), entry(2, { interest: 'other', interestOther: 'Congreso', stage: null })],
+        value: [
+          entry(1, { semester: 5, university: 'UADY', specialty: 'pediatrics' }),
+          entry(2, { interest: 'other', interestOther: 'Congreso', stage: null }),
+        ],
       }),
     counts: () =>
       Promise.resolve({
@@ -60,6 +67,8 @@ describe('WaitlistAdminScreen', () => {
     const list = await screen.findByRole('list', { name: copy.tableLabel });
     expect(within(list).getByText('p1@ejemplo.mx')).toBeVisible();
     expect(within(list).getByText('Congreso')).toBeVisible();
+    expect(within(list).getByText('UADY')).toBeVisible();
+    expect(within(list).getByText(waitlistLaneText.specialties.pediatrics)).toBeVisible();
   });
 
   it('sin registros lo dice', async () => {
