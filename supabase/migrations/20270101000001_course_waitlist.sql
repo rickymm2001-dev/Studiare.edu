@@ -3,7 +3,7 @@
 -- Qué agrega
 --   - upcoming_courses. Los cursos anunciados que todavía no abren. Slug, título, descripción corta, orden, si se lista,
 --     y la oferta del registro anticipado (discount_pct, discount_days). El porcentaje y la vigencia viven aquí y
---     nunca en el código del cliente ni en un texto fijo. Se siembra una fila, investigacion, con 20 por ciento y 14
+--     nunca en el código del cliente ni en un texto fijo. Se siembra una fila, investigacion, con 15 por ciento y 14
 --     días. Cerrada a la API. Por ahora la escribe el admin en el editor SQL
 --   - course_waitlist. Quién se registró. Nombre, correo normalizado, interés (lista cerrada), etapa opcional,
 --     consentimiento con su hora y la versión del aviso de privacidad, la cuenta si había sesión, el código de
@@ -63,7 +63,7 @@ insert into public.upcoming_courses (slug, title, blurb, sort, is_listed, discou
     'investigacion',
     'Investigación',
     'Metodología, protocolo y publicación, pensado para estudiantes de medicina.',
-    100, true, 20, 14)
+    100, true, 15, 14)
   on conflict (slug) do nothing;
 
 -- ===================================================================== Registros

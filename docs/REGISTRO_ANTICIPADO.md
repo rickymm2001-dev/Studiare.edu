@@ -5,7 +5,7 @@ Pedido de Ricardo para el curso de Investigación. Aparece como un curso más en
 ## Qué se construyó
 
 - **Base de datos.** Migración `supabase/migrations/20270101000001_course_waitlist.sql`, sin editar ninguna anterior y repetible sin daño.
-  - `upcoming_courses` guarda los cursos anunciados. La fila de Investigación se siembra con título, descripción corta, 20 por ciento de descuento y 14 días de vigencia. El porcentaje y la vigencia viven aquí y en ningún otro lado. Ni el cliente ni los textos escriben esos números.
+  - `upcoming_courses` guarda los cursos anunciados. La fila de Investigación se siembra con título, descripción corta, 15 por ciento de descuento y 14 días de vigencia. El porcentaje y la vigencia viven aquí y en ningún otro lado. Ni el cliente ni los textos escriben esos números.
   - `course_waitlist` guarda cada registro (nombre, correo normalizado, interés, etapa opcional, consentimiento con su hora y la versión del aviso de privacidad, la cuenta si había sesión, el código de invitación con el que llegó y el descuento prometido). Un registro por correo y curso.
   - Las dos tablas, y la de intentos del freno de abuso, están cerradas a la API. Nadie las lee ni las escribe directo. Todo pasa por funciones.
   - `public_upcoming_courses()` y `join_course_waitlist(...)` las ejecutan anónimos y cuentas. La primera lista los cursos próximos y la segunda da el alta. Con la bandera apagada la primera no devuelve nada y la segunda rechaza el alta.
@@ -98,7 +98,7 @@ Es un freno y no un captcha. Quien cambie de IP o falsee la cabecera evita el to
 
 ## Decisiones por confirmar con Ricardo
 
-- El porcentaje y la vigencia sembrados (20 por ciento y 14 días) son propuestas. Se cambian con el SQL de arriba.
+- El porcentaje y la vigencia sembrados (15 por ciento, pedido de Ricardo el 2026-12-10, y 14 días) son el punto de partida. Se cambian con el SQL de arriba.
 - La descripción corta del curso es sobria y sin promesas. Conviene que Ricardo la revise antes de prender la bandera.
 - Las condiciones que ve el público. Gratis, sin obligación de comprar, un solo uso, para el correo registrado, sin sumarse a otras promociones y con la vigencia en días desde que abra. Si alguna no es lo que quiere, se ajusta antes de prender.
 - La baja se pide escribiendo a soporte. Si la variable `VITE_SUPPORT_EMAIL` no está puesta al publicar, la página dice solo que se escriba a soporte, sin dirección.

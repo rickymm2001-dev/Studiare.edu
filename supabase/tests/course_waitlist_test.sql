@@ -95,7 +95,7 @@ select pg_temp.set_flag(false);
 
 -- La fila sembrada es el curso real anunciado, con su oferta en la tabla
 select pg_temp.expect(
-  (select count(*) = 1 and bool_and(title = 'Investigación' and discount_pct = 20 and discount_days = 14 and is_listed)
+  (select count(*) = 1 and bool_and(title = 'Investigación' and discount_pct = 15 and discount_days = 14 and is_listed)
    from public.upcoming_courses where slug = 'investigacion'),
   'W0. Falta la fila sembrada del curso Investigación');
 
@@ -115,7 +115,7 @@ select pg_temp.expect((select value ->> 'courseWaitlist' = 'false' from public.p
 select pg_temp.set_flag(true);
 select pg_temp.as_anon();
 select pg_temp.expect(
-  (select count(*) = 1 and bool_and(slug = 'investigacion' and title = 'Investigación' and discount_pct = 20
+  (select count(*) = 1 and bool_and(slug = 'investigacion' and title = 'Investigación' and discount_pct = 15
      and discount_days = 14 and blurb <> '')
    from public.public_upcoming_courses()),
   'W2. La lista de cursos próximos no trae lo esperado');
@@ -148,7 +148,7 @@ select pg_temp.expect(
       name = 'Ana María Pérez' and email_norm = 'ana.perez@ejemplo.mx' and interest = 'thesis'
       and interest_other is null and stage = 'clinical' and consent_at is not null and consent_at <= now()
       and privacy_version = 'privacidad-test' and user_id is null and referral_code = 'amigo-77'
-      and discount_pct = 20 and discount_days = 14)
+      and discount_pct = 15 and discount_days = 14)
    from public.course_waitlist),
   'W3. El alta válida no quedó como se esperaba');
 -- La respuesta es solo {ok: true}
@@ -171,9 +171,9 @@ select public.join_course_waitlist('investigacion', 'Carla', 'carla@ejemplo.mx',
 reset role;
 select pg_temp.expect(
   (select discount_pct = 30 and discount_days = 7 and referral_code is null from public.course_waitlist where email_norm = 'carla@ejemplo.mx')
-  and (select discount_pct = 20 and discount_days = 14 from public.course_waitlist where email_norm = 'ana.perez@ejemplo.mx'),
+  and (select discount_pct = 15 and discount_days = 14 from public.course_waitlist where email_norm = 'ana.perez@ejemplo.mx'),
   'W3. Cada registro debe conservar la oferta de su momento y un código raro debe descartarse');
-update public.upcoming_courses set discount_pct = 20, discount_days = 14 where slug = 'investigacion';
+update public.upcoming_courses set discount_pct = 15, discount_days = 14 where slug = 'investigacion';
 -- Con sesión se guarda la cuenta
 select pg_temp.as_user('st1');
 select public.join_course_waitlist('investigacion', 'Alumno W1', 'alumno-w1@ejemplo.mx', 'publish', null, 'internship', true, 'privacidad-test', null) as r;
@@ -308,7 +308,7 @@ select pg_temp.expect(
   'W7. El desplazamiento de la página no se respeta');
 select pg_temp.expect(
   (select count(*) = 1 and bool_and(email = 'ana.perez@ejemplo.mx' and name = 'Ana María Pérez' and interest = 'thesis'
-     and stage = 'clinical' and referral_code = 'amigo-77' and discount_pct = 20 and discount_days = 14)
+     and stage = 'clinical' and referral_code = 'amigo-77' and discount_pct = 15 and discount_days = 14)
    from public.admin_list_waitlist('investigacion', 200, 0) where email = 'ana.perez@ejemplo.mx'),
   'W7. La lista del admin no trae lo esperado');
 select pg_temp.expect((select count(*) = 0 from public.admin_list_waitlist('no-existe', 50, 0)), 'W7. Un slug que no existe debía dar lista vacía');
