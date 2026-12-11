@@ -809,6 +809,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'course_waitlist',
         'role_audit_direct',
         'my_order_access',
+        'course_payment_instructions',
       ],
       functions: [
         'lesson-playback',

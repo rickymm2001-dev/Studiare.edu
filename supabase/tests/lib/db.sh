@@ -117,7 +117,8 @@ pg_migrate() {
     20270101000001_course_waitlist \
     20270103000001_role_audit_direct \
     20270103000002_delete_my_data_waitlist \
-    20270103000003_my_order_access; do
+    20270103000003_my_order_access \
+    20270103000004_course_payment_instructions; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

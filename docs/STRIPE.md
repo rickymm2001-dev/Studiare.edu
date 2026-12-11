@@ -41,6 +41,7 @@ El endpoint va a https://bkjbcdwglyllizupokqm.supabase.co/functions/v1/payment-w
 | charge.refunded | Un reembolso completo, con la factura que pagó su PaymentIntent. Uno parcial se ignora |
 | charge.dispute.created | Se abrió un contracargo. No cambia el acceso. Queda una línea en el registro de la función, sin datos del alumno, para que alguien responda la disputa en el panel |
 | charge.dispute.closed | Solo uno perdido (lost) cuenta, como un reembolso completo del cobro. Ganado o parcial no cambian nada |
+| payment_intent.requires_action | Solo de una orden de curso suelta (metadata mode course). Guarda el enlace de la ficha de OXXO (next_action.oxxo_display_details.hosted_voucher_url) o de las instrucciones de SPEI (next_action.display_bank_transfer_instructions.hosted_instructions_url) para que el alumno los vuelva a abrir. Nunca guarda el número de la ficha ni la CLABE |
 
 ## Los ocho IDs
 
