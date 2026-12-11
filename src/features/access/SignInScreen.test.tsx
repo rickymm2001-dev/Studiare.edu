@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
 // Entrar con contraseña (A1). Un equipo registrado entra directo y uno nuevo pide el código del correo. Ya no hay
-// tope de equipos, así que full es solo una rama de respaldo. Con un cliente de Supabase mínimo, solo con lo que usa la pantalla
+// tope de equipos. Con un cliente de Supabase mínimo, solo con lo que usa la pantalla
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAccess } from '@/app/accessState';
+import {
+  clearReturnPath,
+  forgetOriginPath,
+  noteVisitedPath,
+  peekReturnPath,
+} from '@/data/cloud/returnPath';
 import { isSignInCheckActive } from '@/data/cloud/signInHold';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { SignInScreen } from './SignInScreen';
@@ -31,6 +37,7 @@ function stubCloud(status: string | null, signIn: { error: unknown } = { error: 
       signInWithPassword: vi.fn().mockResolvedValue({ data: {}, ...signIn }),
       signInWithOtp: vi.fn().mockResolvedValue({ error: null }),
       signOut: vi.fn().mockResolvedValue({ error: null }),
+      resend: vi.fn().mockResolvedValue({ error: null }),
     },
     rpc: vi.fn().mockResolvedValue({ data: status, error: null }),
   };
@@ -52,6 +59,9 @@ async function fillAndSubmit() {
 
 const recheck = vi.fn();
 beforeEach(() => {
+  localStorage.clear();
+  clearReturnPath();
+  forgetOriginPath();
   navigate.mockClear();
   recheck.mockClear();
   useAccess.getState().setRecheck(recheck);
@@ -85,15 +95,6 @@ describe('SignInScreen', () => {
       }),
     );
     expect(navigate).not.toHaveBeenCalled();
-  });
-
-  it('si el servidor contestara full (rama de respaldo) cierra la sesión y lo explica sin jerga', async () => {
-    const cloud = stubCloud('full');
-    await fillAndSubmit();
-    expect(await screen.findByText(text.newDevice.full.title)).toBeVisible();
-    expect(cloud.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
-    expect(navigate).not.toHaveBeenCalled();
-    expect(text.newDevice.full.body).not.toMatch(/DV00|dispositivo activo/);
   });
 
   it('el puente de la nube espera mientras se revisa el equipo y solo revisa de nuevo si entra', async () => {
@@ -133,5 +134,55 @@ describe('SignInScreen', () => {
     await fillAndSubmit();
     expect(await screen.findByText(text.signIn.errors.invalid_credentials)).toBeVisible();
     expect(cloud.rpc).not.toHaveBeenCalled();
+  });
+
+  it('un correo sin verificar recibe otro código de registro en vez de mandarlo a crear la cuenta', async () => {
+    const cloud = stubCloud('registered', {
+      error: { status: 400, code: 'email_not_confirmed' },
+    });
+    await fillAndSubmit();
+    expect(await screen.findByText(text.signIn.verifyTitle)).toBeVisible();
+    expect(cloud.auth.resend).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'signup', email: 'ana@x.mx' }),
+    );
+    expect(cloud.rpc).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('si el proyecto ya mandó demasiados correos en la hora lo dice y no promete minutos', async () => {
+    const cloud = stubCloud('registered', {
+      error: { status: 400, code: 'email_not_confirmed' },
+    });
+    cloud.auth.resend.mockResolvedValue({
+      error: { status: 429, code: 'over_email_send_rate_limit' },
+    });
+    await fillAndSubmit();
+    expect(await screen.findByText(text.newDevice.sendLimited)).toBeVisible();
+    expect(text.newDevice.sendLimited).toMatch(/una hora/);
+  });
+
+  it('al entrar regresa a la pantalla de donde venía', async () => {
+    noteVisitedPath('/clases/anatomia');
+    stubCloud('registered');
+    await fillAndSubmit();
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith('/clases/anatomia');
+    });
+  });
+
+  it('sin origen entra a Inicio', async () => {
+    stubCloud('registered');
+    await fillAndSubmit();
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith('/');
+    });
+  });
+
+  it('al pedir el código de un equipo nuevo deja guardada la ruta de origen para el enlace del correo', async () => {
+    noteVisitedPath('/clases/anatomia');
+    stubCloud('needs_code');
+    await fillAndSubmit();
+    expect(await screen.findByText(text.newDevice.title)).toBeVisible();
+    expect(peekReturnPath()).toBe('/clases/anatomia');
   });
 });

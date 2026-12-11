@@ -37,7 +37,7 @@ export const headerStatsText = {
 
 export const otherDeviceText = {
   title: 'Tu cuenta se abrió en otro dispositivo',
-  body: 'Solo puede estar abierta en uno a la vez, así que cerramos tu sesión aquí. Si quieres seguir en este dispositivo, vuelve a entrar. Eso cerrará la sesión del otro.',
+  body: 'Alguien entró con tu cuenta en otro dispositivo, que puedes haber sido tú. Solo puede estar abierta en uno a la vez, así que cerramos tu sesión aquí. Si quieres seguir en este dispositivo, vuelve a entrar. Eso cerrará la sesión del otro. Si no fuiste tú, cambia tu contraseña.',
   reenter: 'Volver a entrar aquí',
   dismiss: 'Entendido',
 } as const;
@@ -50,10 +50,11 @@ export const oauthErrorText = {
   cancelled: 'Cancelaste la entrada con Google. No se creó ninguna cuenta.',
   failed: 'Google o el servidor no respondieron. Intenta de nuevo o entra con tu correo.',
   link_expired:
-    'El enlace venció o ya se usó. Pide otro correo en Ya tengo cuenta y entra con su enlace o con su código.',
+    'El enlace de tu correo venció o ya se usó. Si solo querías entrar, usa tu correo y tu contraseña. Si no la recuerdas, pide una nueva.',
   link_failed:
-    'No pudimos abrir tu sesión con ese enlace. Pide otro correo en Ya tengo cuenta y entra con su enlace o con su código.',
+    'No pudimos abrir tu sesión con ese enlace. Entra con tu correo y tu contraseña. Si no la recuerdas, pide una nueva.',
   forgotLink: 'Olvidé mi contraseña',
+  signInLink: 'Entrar con mi contraseña',
   dismiss: 'Entendido',
 } as const;
 

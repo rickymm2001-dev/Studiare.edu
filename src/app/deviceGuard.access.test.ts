@@ -1,12 +1,8 @@
 // @vitest-environment jsdom
-// El vigilante del dispositivo con los rechazos de A1. Un equipo lleno o que necesita código sale de la
-// sesión con su aviso y deja de vigilar
+// El vigilante del dispositivo con el rechazo de A1 que sigue vivo. Un equipo nuevo que necesita código sale
+// de la sesión con su aviso y deja de vigilar. DV002, el tope de dispositivos, ya no existe en el servidor
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  DEVICE_FULL_ERROR_CODE,
-  DEVICE_VERIFY_ERROR_CODE,
-  forgetDeviceClaim,
-} from '@/data/cloud/device';
+import { DEVICE_VERIFY_ERROR_CODE, forgetDeviceClaim } from '@/data/cloud/device';
 import { makeFakeCloud } from '@/data/testing/fakeCloud';
 import { startDeviceGuard, type DeviceGuard } from './deviceGuard';
 
@@ -19,7 +15,6 @@ function start(code: string) {
   const callbacks = {
     onOtherDevice: vi.fn(),
     onDeviceLimit: vi.fn(),
-    onDeviceFull: vi.fn(),
     onDeviceVerify: vi.fn(),
   };
   const guard = startDeviceGuard({ cloud: fake.cloud, authId: AUTH_ID, ...callbacks });
@@ -40,18 +35,17 @@ afterEach(() => {
 });
 
 describe('vigilante con rechazos de A1', () => {
-  it('DV002 avisa que el equipo no cabe y no avisa de otro dispositivo', async () => {
-    const { guard, onDeviceFull, onDeviceVerify, onOtherDevice } = start(DEVICE_FULL_ERROR_CODE);
-    await expect(guard.first).resolves.toEqual({ status: 'full' });
-    expect(onDeviceFull).toHaveBeenCalledTimes(1);
+  it('DV002, que el servidor ya no lanza, no saca a nadie y no avisa de otro dispositivo', async () => {
+    const { guard, onDeviceVerify, onOtherDevice, onDeviceLimit } = start('DV002');
+    await expect(guard.first).resolves.toEqual({ status: 'failed' });
     expect(onDeviceVerify).not.toHaveBeenCalled();
     expect(onOtherDevice).not.toHaveBeenCalled();
+    expect(onDeviceLimit).not.toHaveBeenCalled();
   });
 
   it('DV003 pide el código del correo', async () => {
-    const { guard, onDeviceFull, onDeviceVerify } = start(DEVICE_VERIFY_ERROR_CODE);
+    const { guard, onDeviceVerify } = start(DEVICE_VERIFY_ERROR_CODE);
     await expect(guard.first).resolves.toEqual({ status: 'verify' });
     expect(onDeviceVerify).toHaveBeenCalledTimes(1);
-    expect(onDeviceFull).not.toHaveBeenCalled();
   });
 });

@@ -2,11 +2,17 @@
 // crearla. Después la cuenta entra sola y el puente de la nube pide Completa tu registro, que ya existe.
 // Mínimo 18 años, con la casilla de siempre. Sin la nube configurada no hay cuenta que crear.
 import { useState, type SyntheticEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
 import { MINIMUM_AGE } from '@/config/signup';
 import { loadCloud } from '@/data/cloud/client';
+import {
+  originPath,
+  peekReturnPath,
+  rememberReturnPath,
+  returnPathFromState,
+} from '@/data/cloud/returnPath';
 import {
   PASSWORD_MIN,
   passwordProblem,
@@ -25,6 +31,7 @@ const text = accessLaneText;
 
 export function SignUpScreen() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
@@ -66,19 +73,30 @@ export function SignUpScreen() {
         else setMessage(text.signUp.errors[result.reason]);
         return;
       }
+      // La ruta de origen se guarda ahora, porque el enlace del correo puede abrir la app en otra pestaña
+      rememberReturnPath(returnPathFromState(location.state) ?? originPath());
       // Sin confirmación de correo en el proyecto, la sesión ya abrió y el puente sigue solo
       if (result.needsCode) setStep('code');
-      else void navigate(screenPath('home'));
+      else goBack();
     } finally {
       setBusy(false);
     }
   };
 
-  const resend = async (): Promise<boolean> => {
+  /** Termina en la pantalla de donde venía el alumno, o en Inicio si no venía de ninguna */
+  const goBack = () => {
+    void navigate(peekReturnPath() ?? screenPath('home'));
+  };
+
+  const resend = async (): Promise<boolean | 'rate_limited'> => {
     const cloud = await loadCloud();
     if (!cloud) return false;
-    return (await resendSignupCode(cloud, { email: cleanEmail(email), redirectTo: redirectUrl() }))
-      .ok;
+    const result = await resendSignupCode(cloud, {
+      email: cleanEmail(email),
+      redirectTo: redirectUrl(),
+    });
+    if (result.ok) return true;
+    return result.reason === 'email_rate_limited' ? 'rate_limited' : false;
   };
 
   return (
@@ -122,9 +140,7 @@ export function SignUpScreen() {
             email={cleanEmail(email)}
             purpose="signup"
             onResend={resend}
-            onVerified={() => {
-              void navigate(screenPath('home'));
-            }}
+            onVerified={goBack}
           />
         </Card>
       ) : (

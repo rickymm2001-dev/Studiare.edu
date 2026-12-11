@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-// Los dos rechazos nuevos de claim_device (A1). DV002, la cuenta ya tiene dos dispositivos, y DV003, es un
-// dispositivo nuevo y falta el código del correo. El límite de cambios (DV001) lo cubre device.test.ts
+// El rechazo de claim_device que sigue vivo (A1). DV003, es un dispositivo nuevo y falta el código del correo.
+// DV002, el tope de dos dispositivos, ya no existe en el servidor (20261231000001) y se trata como un fallo
+// cualquiera. El límite de cambios (DV001) lo cubre device.test.ts
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeFakeCloud } from '../testing/fakeCloud';
 import {
   claimDevice,
-  DEVICE_FULL_ERROR_CODE,
   DEVICE_VERIFY_ERROR_CODE,
   forgetDeviceClaim,
+  hasClaimedDevice,
   reconcileDevice,
 } from './device';
 
@@ -18,7 +19,7 @@ beforeEach(() => {
   forgetDeviceClaim();
 });
 
-describe('claim_device con dos dispositivos y código', () => {
+describe('claim_device con el código del correo', () => {
   it('DV003 pide el código y no reporta nada', async () => {
     const fake = makeFakeCloud();
     fake.rpcReplies.claim_device = {
@@ -31,16 +32,14 @@ describe('claim_device con dos dispositivos y código', () => {
     expect(fake.rejections).toHaveLength(0);
   });
 
-  it('DV002 dice que está lleno y deja el aviso al administrador', async () => {
+  it('DV002, que el servidor ya no lanza, es un fallo cualquiera y no deja aviso', async () => {
     const fake = makeFakeCloud();
-    fake.rpcReplies.claim_device = {
-      error: { code: DEVICE_FULL_ERROR_CODE, message: 'dos dispositivos' },
-    };
+    fake.rpcReplies.claim_device = { error: { code: 'DV002', message: 'dos dispositivos' } };
     await expect(claimDevice(fake.cloud, 'tercero', 'Safari')).resolves.toEqual({
       ok: false,
-      reason: 'full',
+      reason: 'failed',
     });
-    expect(fake.rejections).toEqual([{ p_device_id: 'tercero', p_label: 'Safari' }]);
+    expect(fake.rejections).toHaveLength(0);
   });
 
   it('un error cualquiera sigue siendo failed', async () => {
@@ -52,15 +51,11 @@ describe('claim_device con dos dispositivos y código', () => {
     });
   });
 
-  it('reconcileDevice entrega full y verify como estado y no deja la marca de reclamo', async () => {
-    for (const [code, status] of [
-      [DEVICE_FULL_ERROR_CODE, 'full'],
-      [DEVICE_VERIFY_ERROR_CODE, 'verify'],
-    ] as const) {
-      const fake = makeFakeCloud();
-      fake.rpcReplies.claim_device = { error: { code, message: 'x' } };
-      const outcome = await reconcileDevice(fake.cloud, AUTH_ID);
-      expect(outcome.status).toBe(status);
-    }
+  it('reconcileDevice entrega verify como estado y no deja la marca de reclamo', async () => {
+    const fake = makeFakeCloud();
+    fake.rpcReplies.claim_device = { error: { code: DEVICE_VERIFY_ERROR_CODE, message: 'x' } };
+    const outcome = await reconcileDevice(fake.cloud, AUTH_ID);
+    expect(outcome.status).toBe('verify');
+    expect(hasClaimedDevice(AUTH_ID)).toBe(false);
   });
 });

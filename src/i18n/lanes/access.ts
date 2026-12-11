@@ -1,6 +1,10 @@
 // Textos del carril Acceso. Registro, entrada, contraseña, dispositivos (bloques A). Registrado en es-MX.ts bajo
 // t.lanes.access, para que los bloques de este carril agreguen sus textos aquí y no toquen es-MX.ts.
 // Español de México con trato de tú
+/** El tope de correos por hora. No es culpa de quien lo pide, y se arregla esperando un buen rato */
+const emailLimit =
+  'Se mandaron muchos correos de Studiare en poco tiempo y todavía no podemos enviarte otro. Espera un rato, puede ser hasta una hora, y vuelve a intentar. Si ya te llegó un código, escríbelo: sirve el más reciente.';
+
 export const accessLaneText = {
   paths: {
     signUp: '/acceso/registro',
@@ -39,7 +43,7 @@ export const accessLaneText = {
     errors: {
       invalid:
         'Ese código ya no sirve. Pudo vencer, o ya se usó, por ejemplo si abriste el enlace del mismo correo. Toca Enviar otro código y escribe solo el más reciente.',
-      rate_limited: 'No pudimos enviar otro código por ahora. Espera un rato e inténtalo de nuevo.',
+      rate_limited: emailLimit,
       failed: 'No pudimos confirmar el código. Revisa tu conexión e intenta de nuevo.',
     },
   },
@@ -84,13 +88,14 @@ export const accessLaneText = {
       `Te mandamos un código a ${email}. Escríbelo aquí para verificar tu correo.`,
     existsTitle: 'Este correo ya tiene una cuenta',
     existsBody: (email: string) =>
-      `${email} ya está registrado, así que no mandamos ningún código. Entra con tu contraseña o, si no la recuerdas, crea una nueva.`,
+      `${email} ya está registrado, así que no mandamos ningún código. Entra con tu contraseña. Si no la recuerdas, o si creaste tu cuenta con Google, toca Olvidé mi contraseña y elige una nueva.`,
     existsSignIn: 'Ya tengo cuenta',
     existsForgot: 'Olvidé mi contraseña',
     existsOther: 'Usar otro correo',
     done: 'Listo, tu correo quedó verificado. Te llevamos a terminar tu registro.',
     errors: {
       rate_limited: 'Hay demasiados intentos. Espera unos minutos y vuelve a intentar.',
+      email_rate_limited: emailLimit,
       invitation_required:
         'Por ahora el registro es solo con invitación. Escribe el correo con el que te invitaron.',
       weak_password: 'La contraseña es muy fácil de adivinar. Prueba con otra.',
@@ -101,15 +106,22 @@ export const accessLaneText = {
   },
   signIn: {
     title: 'Entra a tu cuenta',
-    description: 'Con tu correo y tu contraseña. Tu sesión se queda guardada en este equipo.',
+    description:
+      'Con tu correo y tu contraseña. Tu sesión se queda guardada en este equipo. Tu cuenta solo puede estar abierta en un equipo a la vez, así que si entras aquí se cierra la sesión del otro.',
     submit: 'Entrar',
     submitting: 'Entrando',
     forgot: 'Olvidé mi contraseña',
     create: 'Crear una cuenta',
+    verifyTitle: 'Verifica tu correo',
+    verifyBody: (email: string) =>
+      `Tu cuenta con ${email} existe, pero falta verificar el correo. Te mandamos un código. Escríbelo aquí y entras.`,
+    verifyFailed: 'No pudimos mandar el código. Intenta de nuevo en un momento.',
+    verifyBack: 'Volver a entrar',
     errors: {
-      invalid_credentials: 'El correo o la contraseña no coinciden.',
+      invalid_credentials:
+        'Ese correo y esa contraseña no coinciden. Revisa que estén bien escritos. Si no recuerdas tu contraseña, o si creaste tu cuenta con Google, toca Olvidé mi contraseña. Si todavía no tienes cuenta, crea una.',
       email_not_confirmed:
-        'Todavía no verificas tu correo. Crea tu cuenta de nuevo para recibir otro código.',
+        'Todavía no verificas tu correo, y por eso no pudimos abrir tu cuenta. Te mandamos un código para que lo verifiques.',
       rate_limited: 'Hay demasiados intentos. Espera unos minutos y vuelve a intentar.',
       failed: 'No pudimos entrar. Revisa tu conexión e intenta de nuevo.',
       no_cloud: 'La nube no está conectada en esta versión.',
@@ -118,15 +130,10 @@ export const accessLaneText = {
   newDevice: {
     title: 'Es un equipo nuevo',
     body: (email: string) =>
-      `Por seguridad confirmamos tu correo la primera vez que entras desde un equipo nuevo. Te mandamos un código a ${email}.`,
+      `Por seguridad confirmamos tu correo la primera vez que entras desde un equipo nuevo. Te mandamos un código a ${email}. Al entrar aquí, se cierra la sesión que tengas abierta en tu otro equipo.`,
     sending: 'Mandando el código',
     sendFailed: 'No pudimos mandar el código. Intenta de nuevo en un momento.',
-    // Rama de respaldo. Ya no hay tope de equipos, pero si el servidor rechazara la entrada se explica sin jerga
-    full: {
-      title: 'No pudimos abrir tu cuenta en este equipo',
-      body: 'Tu cuenta tiene una protección que no dejó abrirla aquí. Intenta de nuevo en un momento. Si sigue igual, escríbenos y la revisamos contigo.',
-      back: 'Volver a entrar',
-    },
+    sendLimited: emailLimit,
   },
   forgot: {
     title: 'Recupera tu contraseña',
@@ -147,7 +154,7 @@ export const accessLaneText = {
     saving: 'Guardando',
     done: 'Tu contraseña cambió. Ya puedes seguir.',
     errors: {
-      rate_limited: 'No pudimos enviar otro código por ahora. Espera un rato e inténtalo de nuevo.',
+      rate_limited: emailLimit,
       weak_password: 'La contraseña es muy fácil de adivinar. Prueba con otra.',
       same_password: 'Elige una contraseña distinta de la anterior.',
       needs_recent_login: 'Vuelve a pedir el código para cambiar la contraseña.',
@@ -206,10 +213,6 @@ export const accessLaneText = {
     verifyTitle: 'Confirma tu correo para abrir tu cuenta aquí',
     verifyBody:
       'Es un equipo nuevo y, para proteger tu cuenta, te pedimos un código que llega a tu correo. Entra con tu contraseña y escribe el código.',
-    // Rama de respaldo, ya no hay tope de equipos
-    fullTitle: 'No pudimos abrir tu cuenta aquí',
-    fullBody:
-      'Tu cuenta tiene una protección que no dejó abrirla en este equipo. Vuelve a entrar. Si sigue igual, escríbenos y la revisamos contigo.',
     action: 'Volver a entrar',
     dismiss: 'Entendido',
   },
