@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import type { MyCourses, MySubject } from '@/data/catalog/myCourses';
+import { TWO_SUBJECTS, OTHER } from '@/features/catalog/testCatalog';
+import { accessEntry, IDS, myCourses, NOW } from '@/features/store/testFixtures';
+import {
+  continueView,
+  expiriesOf,
+  flattenLessons,
+  homeCourses,
+  isSeen,
+  recommendedCourses,
+} from './boardModel';
+
+const subjectsOf = (courses: MyCourses): MySubject[] => courses.subjects;
+
+describe('tablero del alumno, cuentas', () => {
+  it('continúa con la primera clase sin terminar y dice a qué bloque y materia pertenece', () => {
+    const view = continueView(subjectsOf(myCourses()));
+    expect(view.kind).toBe('lesson');
+    if (view.kind !== 'lesson') return;
+    expect(view.lesson.id).toBe(IDS.lesson1);
+    expect(view.block.id).toBe(IDS.block1);
+    expect(view.subject.id).toBe(IDS.subject);
+  });
+
+  it('sin clases está vacío y con todo visto está terminado', () => {
+    expect(continueView([]).kind).toBe('empty');
+    const done = myCourses();
+    for (const lesson of done.subjects[0]?.blocks[0]?.lessons ?? []) lesson.watchedPercent = 100;
+    expect(continueView(done.subjects).kind).toBe('done');
+    const hollow = myCourses();
+    if (hollow.subjects[0]?.blocks[0]) hollow.subjects[0].blocks[0].lessons = [];
+    expect(continueView(hollow.subjects).kind).toBe('empty');
+  });
+
+  it('una clase vista es la que llega al 100 por ciento', () => {
+    const [first] = myCourses().subjects[0]?.blocks[0]?.lessons ?? [];
+    expect(first && isSeen(first)).toBe(false);
+    expect(first && isSeen({ ...first, watchedPercent: 99.6 })).toBe(true);
+    expect(first && isSeen({ ...first, watchedPercent: null })).toBe(false);
+  });
+
+  it('aplana las clases en orden con su marca de vista', () => {
+    expect(flattenLessons(subjectsOf(myCourses()))).toEqual([
+      { id: IDS.lesson1, title: 'Clase uno', blockId: IDS.block1, seen: false },
+      { id: IDS.lesson2, title: 'Clase dos', blockId: IDS.block1, seen: false },
+    ]);
+  });
+
+  it('da el vencimiento más próximo de cada materia con clases', () => {
+    const rows = expiriesOf(subjectsOf(myCourses('2027-01-25T12:00:00Z')), NOW);
+    expect(rows).toEqual([{ title: 'Materia de prueba', days: 10 }]);
+    const hollow = myCourses();
+    if (hollow.subjects[0]?.blocks[0]) hollow.subjects[0].blocks[0].lessons = [];
+    expect(expiriesOf(hollow.subjects, NOW)).toEqual([]);
+  });
+
+  it('calcula el avance de cada curso y pone el actual primero', () => {
+    const base = myCourses();
+    const subject = base.subjects[0];
+    if (!subject) throw new Error('fixture');
+    subject.blocks.push({
+      id: 'otro',
+      slug: 'otro',
+      title: 'Otro',
+      position: 1,
+      lessons: [
+        {
+          id: 'x',
+          title: 'X',
+          description: '',
+          position: 0,
+          durationSeconds: null,
+          endsAt: '2027-12-09T12:00:00Z',
+          watchedSeconds: 0,
+          watchedPercent: 100,
+        },
+      ],
+    });
+    subject.blocks.push({ id: 'vacio', slug: 'vacio', title: 'Vacío', position: 2, lessons: [] });
+    const rows = homeCourses(base.subjects, 'otro');
+    expect(rows.map((row) => row.id)).toEqual(['otro', IDS.block1]);
+    expect(rows[1]).toMatchObject({ seen: 0, total: 2, percent: 25, lessonId: IDS.lesson1 });
+    expect(rows[0]).toMatchObject({ seen: 1, total: 1, percent: 100 });
+  });
+
+  describe('recomendados', () => {
+    it('quita lo que ya tiene por clases o por acceso, y no ofrece lo que no se vende', () => {
+      const own = myCourses();
+      // Con la materia uno entera y su acceso, solo queda la otra materia
+      const rows = recommendedCourses(
+        TWO_SUBJECTS,
+        subjectsOf(own),
+        [accessEntry({ scope: 'subject' })],
+        NOW,
+      );
+      expect(rows.map((course) => course.block.id)).toEqual([OTHER.block]);
+    });
+
+    it('pone primero las materias que ya estudia y respeta el tope', () => {
+      const rows = recommendedCourses(TWO_SUBJECTS, [], [], NOW);
+      expect(rows.map((course) => course.block.id)).toEqual([IDS.block1, OTHER.block]);
+      const studying = myCourses();
+      const first = studying.subjects[0];
+      if (first) first.blocks = [];
+      // Estudia la materia uno, pero sin bloques propios: lo suyo va antes
+      expect(
+        recommendedCourses(
+          TWO_SUBJECTS,
+          [{ ...(first as MySubject), id: OTHER.subject }],
+          [],
+          NOW,
+        ).map((course) => course.block.id)[0],
+      ).toBe(OTHER.block);
+      expect(recommendedCourses(TWO_SUBJECTS, [], [], NOW, 1)).toHaveLength(1);
+    });
+  });
+});

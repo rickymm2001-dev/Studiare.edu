@@ -80,6 +80,8 @@ import { cardsByBranch, type CardGroups } from './cardsByBranch';
 import { MissionList } from './missions/MissionList';
 import { useMissions } from './missions/useMissions';
 import { ReviewLoadCard } from './sections/ReviewLoadCard';
+import { cardsForecast } from './student/cardsForecast';
+import { StudentBoard } from './student/StudentBoard';
 import { buildSnapshot, type Snapshot } from './snapshot';
 import { dailyQuestions } from '../shared/dailyLimit';
 import { BiasPatternWidget, WeakTopicsWidget } from './widgets/AnalysisWidgets';
@@ -143,6 +145,20 @@ function Dashboard({ session }: { session: ReadySession }) {
   const figures = useMemo(
     () => (events ? figuresFrom(events, user.timeZone, today) : null),
     [events, user.timeZone, today],
+  );
+  // Lo que se suma mañana, para Lo que sigue. Solo lo usa el tablero de pregrado
+  const forecast = useMemo(
+    () =>
+      pregrado && events && content
+        ? cardsForecast({
+            cards: content.cards,
+            activeCardIds: content.active,
+            events,
+            session,
+            now: new Date(),
+          })
+        : null,
+    [events, content, session],
   );
   const groups = useMemo(
     () =>
@@ -212,9 +228,11 @@ function Dashboard({ session }: { session: ReadySession }) {
         actions={
           <>
             <DatePill today={snapshot.today} />
-            <Button asChild>
-              <Link to={screenPath('review')}>{text.startReviews}</Link>
-            </Button>
+            {pregrado ? null : (
+              <Button asChild>
+                <Link to={screenPath('review')}>{text.startReviews}</Link>
+              </Button>
+            )}
             <Button asChild variant="secondary">
               <Link to={settingsPath('apariencia')}>
                 <Plus aria-hidden />
@@ -224,24 +242,45 @@ function Dashboard({ session }: { session: ReadySession }) {
           </>
         }
       />
-      {/* Doce columnas desde lg, como el canvas. En el teléfono todo va en una columna, en el orden
-          del artboard del teléfono, que es el mismo de arriba abajo */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Group title={text.reviewsTitle} className={pregrado ? 'lg:col-span-12' : 'lg:col-span-5'}>
-          <CardsStatusCard status={snapshot.cardStatus} />
-          <div className="grid grow grid-cols-1 gap-5 sm:grid-cols-2">
-            <DailyGoalCard
-              snapshot={snapshot}
-              plan={pregrado ? plan.filter((row) => row.key !== 'questions') : plan}
-              questionsCap={pregrado ? null : questionsCap}
-            />
-            <ReviewLoadCard load={load} />
-          </div>
-        </Group>
+      {pregrado ? (
+        // El tablero del alumno de pregrado (replanteo): Continuar, repaso de hoy, lo que sigue, mis cursos y
+        // recomendados. El repaso reutiliza las tarjetas de siempre en versión compacta
+        <StudentBoard
+          dueCards={snapshot.dueCards}
+          cards={forecast}
+          reviewDetails={
+            <>
+              <CardsStatusCard status={snapshot.cardStatus} compact />
+              <DailyGoalCard
+                snapshot={snapshot}
+                plan={plan.filter((row) => row.key !== 'questions')}
+                questionsCap={null}
+                compact
+              />
+              <ReviewLoadCard load={load} />
+            </>
+          }
+          heatmap={
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              <HeatmapCard
+                snapshot={snapshot}
+                since={studyDayOf(new Date(user.createdAt), user.timeZone)}
+              />
+            </div>
+          }
+        />
+      ) : null}
+      {pregrado ? null : (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <Group title={text.reviewsTitle} className="lg:col-span-5">
+            <CardsStatusCard status={snapshot.cardStatus} />
+            <div className="grid grow grid-cols-1 gap-5 sm:grid-cols-2">
+              <DailyGoalCard snapshot={snapshot} plan={plan} questionsCap={questionsCap} />
+              <ReviewLoadCard load={load} />
+            </div>
+          </Group>
 
-        {/* En pregrado no hay simuladores, ni Party, ni plan de suscripción, ni ramas del ENARM (G1). Su
-            lugar queda para Mis cursos y los cuestionarios de los bloques de tienda y de contenido */}
-        {pregrado ? null : (
+          {/* Los simuladores, el plan, las misiones y los indicadores son del ENARM. El tablero de pregrado va arriba */}
           <>
             <Group title={text.simulatorsTitle} className="lg:col-span-4">
               <PulseCard pulse={figures.pulse} />
@@ -291,13 +330,13 @@ function Dashboard({ session }: { session: ReadySession }) {
               <QuestionsCard week={figures.week} className="lg:col-span-7" />
             </section>
           </>
-        )}
 
-        <HeatmapCard
-          snapshot={snapshot}
-          since={studyDayOf(new Date(user.createdAt), user.timeZone)}
-        />
-      </div>
+          <HeatmapCard
+            snapshot={snapshot}
+            since={studyDayOf(new Date(user.createdAt), user.timeZone)}
+          />
+        </div>
+      )}
     </>
   );
 }
@@ -395,7 +434,14 @@ function IconCircle({ children }: { children: ReactNode }) {
 }
 
 /** Estado de las tarjetas activas en anillo concéntrico. Al día en cielo, vencidas en ámbar y olvidadas en rojo */
-function CardsStatusCard({ status }: { status: Snapshot['cardStatus'] }) {
+function CardsStatusCard({
+  status,
+  compact = false,
+}: {
+  status: Snapshot['cardStatus'];
+  /** En el tablero de pregrado va más chico, para que el repaso de hoy no ocupe media pantalla */
+  compact?: boolean;
+}) {
   const id = useId();
   const { active, upToDate, due, forgotten } = status;
   const rings: Ring[] = [
@@ -419,7 +465,7 @@ function CardsStatusCard({ status }: { status: Snapshot['cardStatus'] }) {
       <div className="flex flex-wrap items-center gap-6">
         <RingChart
           rings={rings}
-          size={160}
+          size={compact ? 120 : 160}
           label={text.cards.label(active, upToDate, due, forgotten)}
         />
         <div className="flex min-w-40 flex-1 flex-col gap-3">
@@ -457,10 +503,13 @@ function DailyGoalCard({
   snapshot,
   plan,
   questionsCap,
+  compact = false,
 }: {
   snapshot: Snapshot;
   plan: PlanRow[];
   questionsCap: number | null;
+  /** Sin la frase del día y con el anillo más chico, para el tablero de pregrado */
+  compact?: boolean;
 }) {
   const id = useId();
   const { goal } = snapshot;
@@ -491,7 +540,7 @@ function DailyGoalCard({
         <>
           <RingChart
             rings={rings}
-            size={140}
+            size={compact ? 110 : 140}
             thickness={12}
             className="self-center"
             label={text.goal.label(
@@ -537,10 +586,12 @@ function DailyGoalCard({
           </span>
         </p>
       )}
-      <figure className="mt-auto text-xs">
-        <blockquote>{quote.text}</blockquote>
-        <figcaption className="text-fg-muted">{quote.author}</figcaption>
-      </figure>
+      {compact ? null : (
+        <figure className="mt-auto text-xs">
+          <blockquote>{quote.text}</blockquote>
+          <figcaption className="text-fg-muted">{quote.author}</figcaption>
+        </figure>
+      )}
     </Card>
   );
 }

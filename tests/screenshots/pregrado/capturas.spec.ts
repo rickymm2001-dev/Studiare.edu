@@ -22,6 +22,7 @@ const refunds = t.lanes.commerce.refunds;
 const invite = t.lanes.referrals.invite;
 const admin = t.lanes.panels.courseAdmin;
 const people = peopleLaneText;
+const home = t.lanes.homeStudent;
 
 const DAY = 86_400_000;
 const inDays = (days: number): string => new Date(Date.now() + days * DAY).toISOString();
@@ -245,6 +246,21 @@ test.describe('capturas de la alumna', () => {
     await page.goto('/invitar');
     await expect(page.getByRole('heading', { level: 1, name: invite.title })).toBeVisible();
     await expect(page.getByTestId('invite-link')).toBeVisible();
+    await snap();
+  });
+  capture(27, 'inicio-alumno', 'Inicio del alumno', async ({ page, courses }, snap) => {
+    courses.grantAccess(STUDENT.email, {
+      scope: 'block',
+      targetId: IDS.blockA,
+      source: 'purchase',
+      endsAt: inDays(40),
+    });
+    courses.setWatched(STUDENT.email, IDS.lessonMain, 600);
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: new RegExp(home.continue.cta) })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: home.next.title })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: home.courses.title })).toBeVisible();
     await snap();
   });
 });

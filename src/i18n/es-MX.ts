@@ -30,6 +30,7 @@ import { referralsLaneText } from './lanes/referrals';
 import { migrationLaneText } from './lanes/migration';
 import { catalogLaneText } from './lanes/catalog';
 import { landingLaneText } from './lanes/landing';
+import { homeStudentLaneText } from './lanes/homeStudent';
 import { legalLaneText } from './lanes/legal';
 
 // cloud, accounts, headerStats y levelLadder de core son partes de los bloques completos, que ya traen esas
@@ -74,6 +75,7 @@ export const t = {
     referrals: referralsLaneText,
     migration: migrationLaneText,
     landing: landingLaneText,
+    homeStudent: homeStudentLaneText,
     catalog: catalogLaneText,
     legal: legalLaneText,
   },
