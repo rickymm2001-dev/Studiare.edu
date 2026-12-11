@@ -47,7 +47,10 @@ test.describe('panel de cursos', () => {
       method: 'oxxo',
     });
     await page.goto('/admin/cursos/compras');
-    const table = page.getByRole('table');
+    // Desde 40rem es una tabla y en el teléfono una lista de tarjetas, las dos con el mismo nombre
+    const table = page
+      .getByRole('table', { name: admin.orders.title })
+      .or(page.getByRole('list', { name: admin.orders.title }));
     await expect(table.getByText(admin.orders.statuses.paid)).toBeVisible();
     await expect(table.getByText(admin.orders.statuses.pending)).toBeVisible();
     await page
@@ -62,7 +65,9 @@ test.describe('panel de cursos', () => {
     courses,
   }) => {
     await page.goto('/admin/cursos/productos');
+    // Dentro de main, porque el botón de tema de la barra superior también empieza con Cambiar
     await page
+      .getByRole('main')
       .getByRole('button', { name: new RegExp(`^${admin.products.manage}`) })
       .first()
       .click();
