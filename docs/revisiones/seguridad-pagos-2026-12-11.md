@@ -2,7 +2,7 @@
 
 Rama `p-seguridad-pagos`. Revisé como atacante y como auditor lo que ya está en `main` de compra de cursos, webhook de Stripe, accesos, reembolsos y disputas, suscripciones de planes e importación de alumnos. Tomé siempre la última definición de cada función en `supabase/migrations` y `supabase/manual`.
 
-Resumen. No encontré nada grave. Un hallazgo medio (corregido) y seis menores (uno anotado para Ricardo, el resto documentado).
+Resumen. No encontré nada grave. Ningún hallazgo medio. Siete menores, uno corregido (m0) y seis documentados.
 
 ## Grave
 
@@ -10,14 +10,16 @@ Ninguno. No hallé una vía para obtener acceso sin pago, pagar o leer la orden 
 
 ## Medio
 
-### M1. `admin_grant_access` y `admin_revoke_access` se saltan la barrera del dispositivo activo
-
-- Dónde. `supabase/migrations/20261219000001_course_admin.sql`, definiciones de `admin_grant_access` y `admin_revoke_access` (las de F1, que siguen abiertas a `authenticated`).
-- Escenario. Un token de administrador robado o usado desde un segundo equipo (no el activo de la cuenta) llama por la API a `admin_grant_access(usuario, 'all_courses', null, now() + 1830 días)` y se da a sí mismo o a otro todos los cursos por cinco años. El panel (`admin_give_course_access`) sí pide `course_admin_gate()` con dispositivo activo, pero estas dos solo piden `is_admin()`. Además `admin_grant_access` no valida el alcance (acepta `ai`, que el panel no deja dar a mano) ni que el fin esté en el futuro.
-- Corrección. `20270106000001_admin_access_gate.sql` redefine las dos a partir de su última definición. `admin_grant_access` delega en `admin_give_course_access` (puerta, lista de alcances, fin en el futuro, tope de cinco años, nota y catálogo). `admin_revoke_access` llama antes a `course_admin_gate()`. Misma firma y mismos permisos. Prueba `supabase/tests/admin_access_gate_test.sql`.
-- Estado. Corregido.
+Ninguno.
 
 ## Menor
+
+### m0. `admin_grant_access` y `admin_revoke_access` no pasan por la puerta del panel
+
+- Dónde. `supabase/migrations/20261219000001_course_admin.sql`, definiciones de `admin_grant_access` y `admin_revoke_access` (las de F1, que siguen abiertas a `authenticated`).
+- Escenario. Un administrador (o su token) llama por la API a `admin_grant_access(usuario, 'ai', null, fin)` y da la inteligencia artificial a mano, cosa que el panel (`admin_give_course_access`) no deja, o un acceso con fin en el pasado. Estas dos solo piden `is_admin()`, sin la lista de alcances ni las validaciones del panel. Lo clasifiqué al principio como medio por saltarse el dispositivo activo, pero `is_active_device()` ya contesta true para todo admin, así que la barrera no cambia y queda como menor. Solo un admin con su segundo factor llega aquí.
+- Corrección. `20270106000001_admin_access_gate.sql` redefine las dos a partir de su última definición. `admin_grant_access` delega en `admin_give_course_access` (puerta, lista de alcances, fin en el futuro, tope de cinco años, nota y catálogo). `admin_revoke_access` llama antes a `course_admin_gate()`. Misma firma y mismos permisos. Prueba `supabase/tests/admin_access_gate_test.sql`.
+- Estado. Corregido.
 
 ### m1. Un pago que llega a una orden ya reembolsada o en disputa no deja incidente
 
@@ -96,4 +98,4 @@ La sesión del carrito y cupones (`origin/p-replanteo`, `20270102000002_course_c
 
 - m2. Recomiendo anotar incidente sin quitar acceso cuando una factura de plan cobre menos que su precio. Así un descuento dado a mano en Stripe queda a la vista
 - m6. Recomiendo dejarlo como está (más estricto) hasta que haya planes vendidos; un contracargo parcial de una suscripción es raro
-- M1 no pide publicar ninguna Edge Function, solo aplicar la migración nueva con el plan a2
+- m0 no pide publicar ninguna Edge Function, solo aplicar la migración nueva con el plan a2
