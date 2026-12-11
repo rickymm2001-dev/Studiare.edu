@@ -8,6 +8,8 @@ export const RUNTIME_CACHES = {
   importEngine: 'import-engine',
   pdfReader: 'pdf-reader',
   demoMedia: 'demo-media',
+  // Pantallas y fuentes que la construcción de pregrado no precarga (scripts/precache-policy.ts). Se guardan al usarse
+  onDemand: 'on-demand-assets',
 } as const;
 
 /** Los nombres, para quien necesita la lista completa */

@@ -117,8 +117,10 @@ jobs:
   # con el proxy de IA en modo simulado (14.1). Los navegadores van dentro del proyecto (D-033)
   e2e:
     runs-on: ubuntu-latest
-    # Cuatro proyectos y dos builds desde B1 (los de nube con el Supabase simulado). Con B14 tardaba 32 minutos
-    timeout-minutes: 60
+    # Cuatro proyectos y dos builds desde B1 (los de nube con el Supabase simulado). Con B14 tardaba 32 minutos.
+    # En diciembre de 2026 una corrida limpia ya tarda 54 (48 de las 716 del ENARM y 5 de las 216 de pregrado),
+    # así que con 60 un solo reintento cancelaba el trabajo entero. 80 deja margen para los reintentos
+    timeout-minutes: 80
     # Las pruebas de punta a punta siguen siendo las del ENARM. Corren con esa audiencia hasta que los bloques de
     # pregrado traigan las suyas (H1). El build de pregrado lo prueba el trabajo check
     env:

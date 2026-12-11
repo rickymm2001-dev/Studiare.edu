@@ -19,6 +19,13 @@ import {
   walletPaymentsOf,
 } from './src/config/csp.ts';
 import { loopbackUrl, testPorts } from './server/src/testPorts.ts';
+import {
+  OFF_FIRST_VISIT_FONTS,
+  precacheExclusions,
+  withoutExcluded,
+  type ChunkNode,
+  type PrecacheExclusions,
+} from './scripts/precache-policy.ts';
 import { RUNTIME_CACHES } from './scripts/runtime-caches.ts';
 import { buildIdOf, sentryUploadConfig } from './scripts/sentry-build.ts';
 import {
@@ -297,153 +304,222 @@ function movedEnv(env: Record<string, string>): Record<string, string> {
   };
 }
 
+/**
+ * Qué se queda fuera de la precarga en la construcción de pregrado (scripts/precache-policy.ts). Mira el grafo de
+ * archivos del build y deja la lista en un diccionario que el service worker consulta al armar su manifiesto
+ * (manifestTransforms). Va antes que VitePWA, que arma el service worker al terminar de escribir el build
+ */
+function precachePolicy(exclusions: { current: PrecacheExclusions }): Plugin {
+  return {
+    name: 'studiare-precache-policy',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const chunks: ChunkNode[] = [];
+        for (const output of Object.values(bundle)) {
+          if (output.type !== 'chunk') continue;
+          const meta = (output as { viteMetadata?: { importedCss?: Set<string> } }).viteMetadata;
+          chunks.push({
+            fileName: output.fileName,
+            imports: output.imports,
+            dynamicImports: output.dynamicImports,
+            facadeModuleId: output.facadeModuleId,
+            css: [...(meta?.importedCss ?? [])],
+            isEntry: output.isEntry,
+          });
+        }
+        exclusions.current = precacheExclusions(chunks);
+      },
+    },
+  };
+}
+
 const apiProxy = {
   '/api': { target: PROXY_TARGET, rewrite: (path: string) => path.replace(/^\/api/, '') },
 };
 
-export default defineConfig(({ mode }) => ({
-  base: BASE_PATH,
-  plugins: [
-    react(),
-    tailwindcss(),
-    contentSecurityPolicy(loadEnv(mode, process.cwd(), 'VITE_')),
-    withoutDemoDecks(loadEnv(mode, process.cwd(), 'VITE_')),
-    withoutDemoScreenshots(loadEnv(mode, process.cwd(), 'VITE_')),
-    siteMetadata(loadEnv(mode, process.cwd(), 'VITE_')),
-    withoutUnusedMovedNotice(loadEnv(mode, process.cwd(), 'VITE_')),
-    // Instalación opcional como PWA y modo sin conexión básico (4.11, 14.4)
-    VitePWA({
-      registerType: 'prompt',
-      // El registro lo hace src/app/layout/PwaUpdatePrompt.tsx con useRegisterSW
-      injectRegister: false,
-      includeAssets: ['favicon-32x32.png', 'favicon-64x64.png', 'apple-touch-icon-180x180.png'],
-      manifest: {
-        id: BASE_PATH,
-        name: BRAND.name,
-        short_name: BRAND.shortName,
-        description: BRAND.description,
-        lang: 'es-MX',
-        dir: 'ltr',
-        start_url: BASE_PATH,
-        scope: BASE_PATH,
-        display: 'standalone',
-        theme_color: BRAND.themeColor,
-        background_color: BRAND.backgroundColor,
-        icons: [
-          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
-          {
-            src: 'maskable-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable',
-          },
-        ],
-        ...installScreenshots(loadEnv(mode, process.cwd(), 'VITE_')),
-      },
-      workbox: {
-        // La app completa queda en caché para abrir sin conexión después de la primera carga. Las
-        // fuentes propias (woff2, unos 480 KB) entran para que el diseño no cambie sin conexión
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
-        // Las imágenes de los mazos demo (unos 47 MB) y el worker de simulación, que trae los mazos
-        // y pesa varios MB, no se precargan. Se guardan la primera vez que se usan (D-053)
-        globIgnores: [
-          'demo-media/**',
-          'assets/simulate.worker-*.js',
-          'assets/import.worker-*.js',
-          'assets/pdf-*.js',
-          // El SDK de Sentry solo se baja cuando hay un error que mandar y la red está, así que no se precarga
-          'assets/sentry-*.js',
-          // La imagen para compartir solo la leen WhatsApp, Facebook y los buscadores, no la app
-          'og-image.png',
-        ],
-        runtimeCaching: [
-          {
-            urlPattern: new RegExp(`${escapeRegExp(BASE_PATH)}assets/simulate\\.worker-.*\\.js$`),
-            handler: 'CacheFirst',
-            options: { cacheName: RUNTIME_CACHES.simulateWorker, expiration: { maxEntries: 2 } },
-          },
-          // El importador de mazos, con el motor de SQLite, tampoco se precarga. Se guarda la
-          // primera vez que alguien importa un archivo (D-093)
-          {
-            urlPattern: new RegExp(
-              `${escapeRegExp(BASE_PATH)}assets/(import\\.worker-.*\\.js|.*\\.wasm)$`,
-            ),
-            handler: 'CacheFirst',
-            options: { cacheName: RUNTIME_CACHES.importEngine, expiration: { maxEntries: 4 } },
-          },
-          // El lector de PDF (pdf.js y su worker) pesa más de 1.5 MB. Se guarda la primera vez que
-          // alguien sube un PDF a las tarjetas con IA (D-094)
-          {
-            urlPattern: new RegExp(
-              `${escapeRegExp(BASE_PATH)}assets/pdf(\\.worker\\.min)?-.*\\.(m?js)$`,
-            ),
-            handler: 'CacheFirst',
-            options: { cacheName: RUNTIME_CACHES.pdfReader, expiration: { maxEntries: 4 } },
-          },
-          {
-            urlPattern: new RegExp(`${escapeRegExp(BASE_PATH)}demo-media/`),
-            handler: 'CacheFirst',
-            options: {
-              cacheName: RUNTIME_CACHES.demoMedia,
-              expiration: { maxEntries: 400 },
+export default defineConfig(({ mode }) => {
+  const viteEnv = loadEnv(mode, process.cwd(), 'VITE_');
+  // La precarga ligera solo vale para pregrado. La construcción del ENARM conserva la suya completa
+  const lightPrecache = readAudience(viteEnv) === 'pregrado';
+  const exclusions = { current: { files: new Set<string>(), css: new Set<string>() } };
+  return {
+    base: BASE_PATH,
+    plugins: [
+      react(),
+      tailwindcss(),
+      contentSecurityPolicy(loadEnv(mode, process.cwd(), 'VITE_')),
+      withoutDemoDecks(loadEnv(mode, process.cwd(), 'VITE_')),
+      withoutDemoScreenshots(loadEnv(mode, process.cwd(), 'VITE_')),
+      siteMetadata(loadEnv(mode, process.cwd(), 'VITE_')),
+      withoutUnusedMovedNotice(loadEnv(mode, process.cwd(), 'VITE_')),
+      ...(lightPrecache ? [precachePolicy(exclusions)] : []),
+      // Instalación opcional como PWA y modo sin conexión básico (4.11, 14.4)
+      VitePWA({
+        registerType: 'prompt',
+        // El registro lo hace src/app/layout/PwaUpdatePrompt.tsx con useRegisterSW
+        injectRegister: false,
+        includeAssets: ['favicon-32x32.png', 'favicon-64x64.png', 'apple-touch-icon-180x180.png'],
+        manifest: {
+          id: BASE_PATH,
+          name: BRAND.name,
+          short_name: BRAND.shortName,
+          description: BRAND.description,
+          lang: 'es-MX',
+          dir: 'ltr',
+          start_url: BASE_PATH,
+          scope: BASE_PATH,
+          display: 'standalone',
+          theme_color: BRAND.themeColor,
+          background_color: BRAND.backgroundColor,
+          icons: [
+            { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+            { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+            {
+              src: 'maskable-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
             },
-          },
-        ],
-        navigateFallback: `${BASE_PATH}index.html`,
-        // Ni las llamadas al proxy de IA ni los archivos del sitio (robots.txt, sitemap.xml, .well-known...) se
-        // contestan con la aplicación (B17, revisión)
-        navigateFallbackDenylist: navigationDenylist(BASE_PATH),
-        cleanupOutdatedCaches: true,
-        // Sin esto, el service worker de la primera visita no controla la página que ya estaba abierta
-        // y las pantallas que no se habían visitado fallan si se pierde la red antes de recargar. Con
-        // el aviso de versión nueva (registerType prompt) no hay recarga sorpresa, porque ese aviso solo
-        // reacciona a las actualizaciones y no a la primera instalación
-        clientsClaim: true,
+          ],
+          ...installScreenshots(loadEnv(mode, process.cwd(), 'VITE_')),
+        },
+        workbox: {
+          // La app completa queda en caché para abrir sin conexión después de la primera carga. Las
+          // fuentes propias (woff2, unos 480 KB) entran para que el diseño no cambie sin conexión
+          globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
+          // Las imágenes de los mazos demo (unos 47 MB) y el worker de simulación, que trae los mazos
+          // y pesa varios MB, no se precargan. Se guardan la primera vez que se usan (D-053)
+          globIgnores: [
+            'demo-media/**',
+            'assets/simulate.worker-*.js',
+            'assets/import.worker-*.js',
+            'assets/pdf-*.js',
+            // El SDK de Sentry solo se baja cuando hay un error que mandar y la red está, así que no se precarga
+            'assets/sentry-*.js',
+            // La imagen para compartir solo la leen WhatsApp, Facebook y los buscadores, no la app
+            'og-image.png',
+            // Pregrado no baja las fuentes de otros alfabetos ni las letras extendidas. Con red el navegador las pide
+            // si un texto las usa (scripts/precache-policy.ts)
+            ...(lightPrecache ? [OFF_FIRST_VISIT_FONTS] : []),
+          ],
+          // Pregrado saca de la precarga lo que un alumno no necesita en su primera visita. Se filtra con el grafo del
+          // build, que precachePolicy deja listo antes de que se arme el service worker
+          manifestTransforms: lightPrecache
+            ? [
+                (entries) => ({
+                  manifest: withoutExcluded(entries, exclusions.current),
+                  warnings: [],
+                }),
+              ]
+            : [],
+          runtimeCaching: [
+            {
+              urlPattern: new RegExp(`${escapeRegExp(BASE_PATH)}assets/simulate\\.worker-.*\\.js$`),
+              handler: 'CacheFirst',
+              options: { cacheName: RUNTIME_CACHES.simulateWorker, expiration: { maxEntries: 2 } },
+            },
+            // El importador de mazos, con el motor de SQLite, tampoco se precarga. Se guarda la
+            // primera vez que alguien importa un archivo (D-093)
+            {
+              urlPattern: new RegExp(
+                `${escapeRegExp(BASE_PATH)}assets/(import\\.worker-.*\\.js|.*\\.wasm)$`,
+              ),
+              handler: 'CacheFirst',
+              options: { cacheName: RUNTIME_CACHES.importEngine, expiration: { maxEntries: 4 } },
+            },
+            // El lector de PDF (pdf.js y su worker) pesa más de 1.5 MB. Se guarda la primera vez que
+            // alguien sube un PDF a las tarjetas con IA (D-094)
+            {
+              urlPattern: new RegExp(
+                `${escapeRegExp(BASE_PATH)}assets/pdf(\\.worker\\.min)?-.*\\.(m?js)$`,
+              ),
+              handler: 'CacheFirst',
+              options: { cacheName: RUNTIME_CACHES.pdfReader, expiration: { maxEntries: 4 } },
+            },
+            {
+              urlPattern: new RegExp(`${escapeRegExp(BASE_PATH)}demo-media/`),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: RUNTIME_CACHES.demoMedia,
+                expiration: { maxEntries: 400 },
+              },
+            },
+            // Lo que la precarga de pregrado deja fuera (pantallas de administración, instructor y promotor, el ENARM
+            // apagado, el banco de demostración y fuentes de otros alfabetos). Va al final para que las reglas de arriba
+            // ganen en los archivos que ya tienen su propio caché. Los archivos llevan huella en el nombre, así que
+            // CacheFirst es seguro, y el tope saca primero los más viejos
+            ...(lightPrecache
+              ? [
+                  {
+                    urlPattern: new RegExp(
+                      `${escapeRegExp(BASE_PATH)}assets/.*\\.(?:js|css|woff2)$`,
+                    ),
+                    handler: 'CacheFirst' as const,
+                    options: {
+                      cacheName: RUNTIME_CACHES.onDemand,
+                      expiration: { maxEntries: 150, purgeOnQuotaError: true },
+                    },
+                  },
+                ]
+              : []),
+          ],
+          navigateFallback: `${BASE_PATH}index.html`,
+          // Ni las llamadas al proxy de IA ni los archivos del sitio (robots.txt, sitemap.xml, .well-known...) se
+          // contestan con la aplicación (B17, revisión)
+          navigateFallbackDenylist: navigationDenylist(BASE_PATH),
+          cleanupOutdatedCaches: true,
+          // Sin esto, el service worker de la primera visita no controla la página que ya estaba abierta
+          // y las pantallas que no se habían visitado fallan si se pierde la red antes de recargar. Con
+          // el aviso de versión nueva (registerType prompt) no hay recarga sorpresa, porque ese aviso solo
+          // reacciona a las actualizaciones y no a la primera instalación
+          clientsClaim: true,
+        },
+        devOptions: { enabled: false },
+      }),
+      // Al final de la lista, como pide el plugin. Sin las variables del CI no hace nada (B15, 2.3)
+      sentryUpload(),
+      withoutSourceMaps(),
+    ],
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
-      devOptions: { enabled: false },
-    }),
-    // Al final de la lista, como pide el plugin. Sin las variables del CI no hace nada (B15, 2.3)
-    sentryUpload(),
-    withoutSourceMaps(),
-  ],
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
-  },
-  // Solo variables con prefijo VITE_ llegan al cliente. La clave de IA nunca usa ese prefijo
-  envPrefix: 'VITE_',
-  // Los primeros 7 caracteres del commit, que son públicos. Van en cada reporte de error para saber
-  // qué versión de la app lo causó
-  define: {
-    'import.meta.env.VITE_BUILD_ID': JSON.stringify(buildIdOf(process.env)),
-    // El aviso de la mudanza de GitHub Pages (B17, 3.4). Siempre definidas, vacías si el build no las trae, así
-    // el bundler ve una constante y quita el aviso y su archivo de los builds que no son esa demo
-    ...movedEnv(loadEnv(mode, process.cwd(), 'VITE_')),
-  },
-  build: {
-    // Ocultos (sin el comentario sourceMappingURL) y solo cuando se suben a Sentry. Sin eso no hay mapas
-    ...(SENTRY_UPLOAD ? { sourcemap: 'hidden' as const } : {}),
-    rollupOptions: {
-      output: {
-        // El SDK de Sentry se carga aparte, solo cuando hay un error que mandar (B15, 2.1). Con nombre propio
-        // para dejarlo fuera de lo que el service worker precarga
-        manualChunks: (id: string) =>
-          id.includes('/node_modules/@sentry/') ? 'sentry' : undefined,
+    // Solo variables con prefijo VITE_ llegan al cliente. La clave de IA nunca usa ese prefijo
+    envPrefix: 'VITE_',
+    // Los primeros 7 caracteres del commit, que son públicos. Van en cada reporte de error para saber
+    // qué versión de la app lo causó
+    define: {
+      'import.meta.env.VITE_BUILD_ID': JSON.stringify(buildIdOf(process.env)),
+      // El aviso de la mudanza de GitHub Pages (B17, 3.4). Siempre definidas, vacías si el build no las trae, así
+      // el bundler ve una constante y quita el aviso y su archivo de los builds que no son esa demo
+      ...movedEnv(loadEnv(mode, process.cwd(), 'VITE_')),
+    },
+    build: {
+      // Ocultos (sin el comentario sourceMappingURL) y solo cuando se suben a Sentry. Sin eso no hay mapas
+      ...(SENTRY_UPLOAD ? { sourcemap: 'hidden' as const } : {}),
+      rollupOptions: {
+        output: {
+          // El SDK de Sentry se carga aparte, solo cuando hay un error que mandar (B15, 2.1). Con nombre propio
+          // para dejarlo fuera de lo que el service worker precarga
+          manualChunks: (id: string) =>
+            id.includes('/node_modules/@sentry/') ? 'sentry' : undefined,
+        },
       },
     },
-  },
-  server: {
-    host: '127.0.0.1',
-    port: 5173,
-    strictPort: true,
-    proxy: apiProxy,
-  },
-  preview: {
-    host: '127.0.0.1',
-    port: PORTS.preview,
-    strictPort: true,
-    proxy: apiProxy,
-  },
-}));
+    server: {
+      host: '127.0.0.1',
+      port: 5173,
+      strictPort: true,
+      proxy: apiProxy,
+    },
+    preview: {
+      host: '127.0.0.1',
+      port: PORTS.preview,
+      strictPort: true,
+      proxy: apiProxy,
+    },
+  };
+});
