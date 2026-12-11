@@ -5,6 +5,7 @@ import { redirect, type RouteObject } from 'react-router';
 import { isPregradoBuild } from '@/config/audience';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { examPaths } from '@/i18n/lanes/examPaths';
+import { fileCardsPaths } from '@/i18n/lanes/fileCardsPaths';
 
 const { paths } = contentLaneText;
 
@@ -58,19 +59,32 @@ export const examRoutes: RouteObject[] = [
   {
     path: examPaths.index,
     lazy: async () => ({
-      Component: (await import('@/features/exam/ExamIndexScreen')).ExamIndexScreen,
+      Component: (await import('@/features/partialExam/ExamIndexScreen')).ExamIndexScreen,
     }),
   },
   {
     path: examPaths.block,
     lazy: async () => ({
-      Component: (await import('@/features/exam/ExamScreen')).ExamScreen,
+      Component: (await import('@/features/partialExam/ExamScreen')).ExamScreen,
+    }),
+  },
+];
+
+// Tarjetas desde tus archivos (docs/TARJETAS_DESDE_ARCHIVOS.md). La pantalla revisa la bandera fileCards y sin ella lleva
+// a Repasar
+export const fileCardsRoutes: RouteObject[] = [
+  {
+    path: fileCardsPaths.index,
+    lazy: async () => ({
+      Component: (await import('@/features/fileCards/FileCardsScreen')).FileCardsScreen,
     }),
   },
 ];
 
 export const contentRoutes: RouteObject[] = [
-  ...(isPregradoBuild() ? [...legacyStoreRoutes, ...storeRoutes, ...examRoutes] : []),
+  ...(isPregradoBuild()
+    ? [...legacyStoreRoutes, ...storeRoutes, ...examRoutes, ...fileCardsRoutes]
+    : []),
   // C1. El reproductor con datos de demostración, para verlo en pantalla. No se publica en producción. La página de
   // clase de verdad es de C2
   ...(import.meta.env.PROD

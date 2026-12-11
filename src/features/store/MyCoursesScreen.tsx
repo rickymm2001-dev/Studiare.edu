@@ -33,7 +33,7 @@ import {
 import { daysLeft, EXPIRY_WARNING_DAYS } from './expiry';
 import { CourseRefundsSection, type CourseRefundsSectionProps } from './CourseRefundsSection';
 import { LoadFailed } from './parts';
-import { ExamBlockLink } from '@/features/exam/ExamBlockLink';
+import { ExamBlockLink } from '@/features/partialExam/ExamBlockLink';
 import { MySubscriptionSection, type MySubscriptionSectionProps } from './MySubscriptionSection';
 import { blockFirstEnd, endsVary, firstUnfinishedLesson, subjectFirstEnd } from './myCoursesView';
 import { lessonPath, storePath } from './paths';
