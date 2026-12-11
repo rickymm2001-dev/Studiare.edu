@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// La sección de capturas reales de la portada. Cada captura del manifiesto existe en public/landing/capturas y tiene
+// La sección de capturas reales de la portada. Cada captura del manifiesto existe en public/portada/capturas y tiene
 // su texto, y la sección no enseña ningún precio
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -23,7 +23,7 @@ describe('ScreensSection', () => {
       const image = within(section).getByRole('img', { name: copy.alt });
       expect(image).toHaveAttribute(
         'src',
-        expect.stringContaining(`landing/capturas/${shot.file}`),
+        expect.stringContaining(`portada/capturas/${shot.file}`),
       );
       expect(image).toHaveAttribute('width', String(shot.width));
       expect(image).toHaveAttribute('height', String(shot.height));
@@ -53,7 +53,7 @@ describe('ScreensSection', () => {
 });
 
 describe('el manifiesto de capturas reales', () => {
-  it('cada captura existe en public/landing/capturas, con medidas y texto', () => {
+  it('cada captura existe en public/portada/capturas, con medidas y texto', () => {
     expect(manifest.shots.length).toBeGreaterThan(0);
     expect(manifest.capturedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     for (const shot of manifest.shots) {
@@ -62,7 +62,7 @@ describe('el manifiesto de capturas reales', () => {
       expect(shot.width).toBeGreaterThan(0);
       expect(shot.height).toBeGreaterThan(0);
       expect(
-        existsSync(path.resolve(process.cwd(), 'public/landing/capturas', shot.file)),
+        existsSync(path.resolve(process.cwd(), 'public/portada/capturas', shot.file)),
         shot.file,
       ).toBe(true);
     }

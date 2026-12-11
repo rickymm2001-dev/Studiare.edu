@@ -1,6 +1,6 @@
 // Capturas reales para la portada de pregrado (npm run capturas:portada). Abre el sitio publicado sin cuenta, solo
 // lee, y recorta dos partes de la tienda que cualquiera puede ver. Los bloques de una materia en computadora y las
-// clases de un bloque en teléfono. Deja los .webp en public/landing/capturas y sus medidas y fecha en
+// clases de un bloque en teléfono. Deja los .webp en public/portada/capturas y sus medidas y fecha en
 // src/features/landing/realScreens.json, que es lo que lee la sección de la portada.
 //
 // Los recortes dejan fuera todo precio a propósito. Un monto dentro de una imagen se quedaría viejo cuando el admin
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from '@playwright/test';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT_DIR = path.join(ROOT, 'public', 'landing', 'capturas');
+const OUT_DIR = path.join(ROOT, 'public', 'portada', 'capturas');
 const MANIFEST = path.join(ROOT, 'src', 'features', 'landing', 'realScreens.json');
 const WEBP_QUALITY = 0.86;
 

@@ -16,8 +16,8 @@ export interface RealShot {
 
 const isKnown = (id: string): id is RealShotId => Object.hasOwn(text.shots, id);
 
-/** La captura vive en public/landing/capturas y se pide con la base de publicación de la app */
-const shotSrc = (file: string) => `${import.meta.env.BASE_URL}landing/capturas/${file}`;
+/** La captura vive en public/portada/capturas y se pide con la base de publicación de la app */
+const shotSrc = (file: string) => `${import.meta.env.BASE_URL}portada/capturas/${file}`;
 
 const longDate = (isoDay: string): string =>
   new Intl.DateTimeFormat('es-MX', { dateStyle: 'long', timeZone: 'UTC' }).format(

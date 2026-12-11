@@ -37,7 +37,7 @@ describe('InstructorsSection', () => {
     expect(within(first).queryByRole('img')).toBeNull();
     expect(within(second).getByRole('img', { name: 'Retrato de Otra Persona' })).toHaveAttribute(
       'src',
-      expect.stringContaining('landing/instructores/otra.webp'),
+      expect.stringContaining('portada/instructores/otra.webp'),
     );
   });
 

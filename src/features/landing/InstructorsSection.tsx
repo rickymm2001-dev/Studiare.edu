@@ -6,8 +6,8 @@ import { initialsOf, LANDING_INSTRUCTORS, type LandingInstructor } from './instr
 
 const text = landingLaneText.pregrado.instructors;
 
-/** La foto vive en public/landing y se pide con la base de publicación de la app */
-const photoSrc = (file: string) => `${import.meta.env.BASE_URL}landing/${file}`;
+/** La foto vive en public/portada y se pide con la base de publicación de la app */
+const photoSrc = (file: string) => `${import.meta.env.BASE_URL}portada/${file}`;
 
 export function InstructorsSection({
   instructors = LANDING_INSTRUCTORS,

@@ -7,7 +7,7 @@ export interface LandingInstructor {
   name: string;
   /** La materia o el área que imparte, como se lee en la tarjeta */
   area: string;
-  /** Archivo dentro de public/landing y su texto alternativo. Sin foto se pintan las iniciales */
+  /** Archivo dentro de public/portada y su texto alternativo. Sin foto se pintan las iniciales */
   photo?: { file: string; alt: string };
 }
 
