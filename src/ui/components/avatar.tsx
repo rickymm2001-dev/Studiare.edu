@@ -4,14 +4,7 @@
 // guarde un avatar generado se ve como iniciales.
 import type { Account } from '@/data/schemas/people';
 import { cn } from '@/ui/cn';
-
-/** Una o dos letras del alias. Dos palabras dan dos iniciales y una palabra sus dos primeras letras */
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const letters =
-    parts.length > 1 ? `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}` : name.trim().slice(0, 2);
-  return letters.toUpperCase();
-}
+import { initialsOf } from './initials';
 
 export function Avatar({
   name,
