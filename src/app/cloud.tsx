@@ -7,7 +7,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect } from 'react';
 import { isPregradoBuild } from '@/config/audience';
-import { isFeatureEnabled } from '@/config/featureFlags';
+import {
+  changedFlagNames,
+  isFeatureEnabled,
+  readStoredFlags,
+  RELOAD_FREE_FLAGS,
+} from '@/config/featureFlags';
 import { signupMethodOf } from '@/data/analytics/catalog';
 import { trackSignupCompleted } from '@/data/analytics/control';
 import {
@@ -206,8 +211,17 @@ export function CloudBridge() {
         try {
           // Las banderas de lanzamiento del servidor valen también para quien no ha entrado, porque la
           // tabla las deja leer sin sesión. Mandan sobre el entorno y se aplican al recargar (D-119)
+          const flagsBefore = readStoredFlags();
           const flags = mirrorRemoteFlags(cloud).then((result) => {
-            if (result === 'changed' && !stopped()) useConfigUpdate.getState().set(true);
+            if (result !== 'changed' || stopped()) return;
+            const update = useConfigUpdate.getState();
+            update.bumpFlags();
+            // En pregrado los botones de Google y Apple se pintan solos con la bandera nueva. Si solo
+            // cambiaron esas, no se pide recargar, para no tapar Entrar con un aviso a quien llega (D-154)
+            const changed = changedFlagNames(flagsBefore, readStoredFlags());
+            const reloadFree =
+              isPregradoBuild() && changed.every((name) => RELOAD_FREE_FLAGS.includes(name));
+            if (!reloadFree) update.set(true);
           });
           const identity = await readCloudIdentity(cloud);
           if (stopped()) return;

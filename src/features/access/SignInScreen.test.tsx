@@ -176,6 +176,9 @@ describe('SignInScreen con Google y Apple', () => {
     writeStoredFlags({ googleSignIn: true });
     show();
     expect(apple()).toBeNull();
+    // Dice que con el mismo correo es la misma cuenta. Lo de compartir el correo es solo de Apple
+    expect(screen.getByText(text.providers.sameAccount)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(text.providers.appleShareEmail))).toBeNull();
     const button = google();
     expect(button).not.toBeNull();
     await user.click(button as HTMLElement);
@@ -197,6 +200,7 @@ describe('SignInScreen con Google y Apple', () => {
     writeStoredFlags({ appleSignIn: true });
     show();
     expect(google()).toBeNull();
+    expect(screen.getByText(new RegExp(text.providers.appleShareEmail))).toBeInTheDocument();
     await user.click(apple() as HTMLElement);
     expect(cloud.auth.signInWithOAuth).toHaveBeenCalledWith({
       provider: 'apple',
@@ -213,7 +217,7 @@ describe('SignInScreen con Google y Apple', () => {
     // Lo que hace mirrorRemoteFlags al encontrar banderas nuevas
     act(() => {
       writeStoredFlags({ googleSignIn: true });
-      useConfigUpdate.getState().set(true);
+      useConfigUpdate.getState().bumpFlags();
     });
     expect(google()).not.toBeNull();
     expect(screen.getByText(text.providers.or)).toBeInTheDocument();

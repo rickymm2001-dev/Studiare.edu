@@ -3,7 +3,7 @@
 // registro que completa un perfil que nació sin formulario, la espera con salida a la mano y el aviso de
 // por qué Google o el enlace del correo no dejaron entrar.
 import 'fake-indexeddb/auto';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -18,6 +18,7 @@ import { acceptedNoticeVersion, currentConsents } from '@/data/usecases/profile'
 import { isEnarmBuild } from '@/config/audience';
 import { consentTexts } from '@/i18n/consents';
 import { t } from '@/i18n/es-MX';
+import { accessLaneText } from '@/i18n/lanes/access';
 import { useAccess, type MfaGateState } from '../accessState';
 import { useCloud } from '../cloudState';
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences';
@@ -356,6 +357,18 @@ describe('aviso de Google, de Apple y del enlace del correo', () => {
     expect(alert).toHaveTextContent('No pudiste entrar con Apple');
     expect(alert).toHaveTextContent(t.accounts.oauthError.cancelled('apple'));
     expect(alert).not.toHaveTextContent(/Google/);
+    // Tras cancelar, el aviso lleva de vuelta a Entrar, porque el proveedor regresa a la portada
+    expect(
+      within(alert).getByRole('link', { name: t.accounts.oauthError.retryLink }),
+    ).toHaveAttribute('href', accessLaneText.paths.signIn);
+  });
+
+  it('sin invitación no ofrece volver a intentar, porque daría el mismo rechazo', () => {
+    useAccess.getState().setOAuthError('invitation_required', 'google');
+    mount();
+    expect(
+      screen.queryByRole('link', { name: t.accounts.oauthError.retryLink }),
+    ).not.toBeInTheDocument();
   });
 
   it('el correo de Apple sin invitación menciona Ocultar mi correo', () => {

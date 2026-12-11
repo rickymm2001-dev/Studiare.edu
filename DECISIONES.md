@@ -1624,6 +1624,9 @@ Origen indica si respondió Ricardo en la entrevista de la Fase 0 (R) o si Claud
 - Se aplica. Una cuenta que nace con Google o con Apple pasa por Completa tu registro, que pide alias, edad mínima y aviso de privacidad. Por eso los botones no piden la casilla de edad. La atribución del alumno se reclama igual que con el correo
 - Se aplica. El aviso de que no se pudo entrar nombra al proveedor del que volvió la pestaña. La marca de salida guarda proveedor y hora en la misma clave de siempre (enarm.google-redirect.v1), que no se renombra. Una marca vieja con solo la hora cuenta como de Google
 - Se aplica. signup_completed admite method apple. Es un evento solo del navegador
+- Se aplica. Debajo de los botones se dice que con el mismo correo se entra a la misma cuenta, y con Apple se pide Compartir mi correo. Sale de la auditoría con usuarios simulados y de que Supabase une las identidades con el mismo correo verificado
+- Se aplica. En pregrado las banderas googleSignIn y appleSignIn se aplican sin recargar y sin el aviso de configuración nueva, porque la única pieza que las lee se vuelve a pintar sola. Cualquier otra bandera sigue pidiendo recargar
+- Se aplica. Tras cancelar o una falla del proveedor, el aviso ofrece Volver a intentar, que lleva a Entrar
 - Se aplica. No se tocó el servidor ni ninguna migración. Los textos legales tampoco
 - Sigue abierto, decide Ricardo. Con Google o con Apple no se pide el código del correo en un equipo nuevo, porque session_is_code_verified acepta una sesión con amr oauth. Falta confirmar con una entrada real que Supabase pone ese amr
 - Sigue abierto, decide Ricardo. Con Ocultar mi correo, Apple entrega un correo relevo. Nace una cuenta aparte de la que el alumno tenga con su correo real, sin sus compras, y mientras el registro sea por invitación ese correo se rechaza. Hay que decidir si se acepta así o si se pide compartir el correo

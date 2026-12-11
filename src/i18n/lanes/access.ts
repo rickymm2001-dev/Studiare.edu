@@ -118,6 +118,9 @@ export const accessLaneText = {
   /** Entrar o crear cuenta con Google o con Apple, debajo del formulario, solo con su bandera prendida */
   providers: {
     or: 'o',
+    // Supabase une las identidades que comparten un correo verificado, así que es la misma cuenta
+    sameAccount: 'Si ya tienes cuenta, elige el mismo correo y entras a esa misma cuenta.',
+    appleShareEmail: 'Con Apple, elige Compartir mi correo.',
     failed: {
       google: 'No pudimos abrir Google. Intenta de nuevo o usa tu correo.',
       apple: 'No pudimos abrir Apple. Intenta de nuevo o usa tu correo.',

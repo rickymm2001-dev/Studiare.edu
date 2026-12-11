@@ -3,8 +3,10 @@
 // El proveedor regresa a la app con la sesión y el puente de la nube sigue igual que con el correo, así que una
 // cuenta nueva cae en Completa tu registro, que pide el alias, la edad mínima y el aviso. Por eso aquí no se pide la
 // casilla de mayoría de edad. Las banderas se leen de la copia del navegador en cada pintada. El puente la refresca
-// desde el servidor al abrir la app y enciende useConfigUpdate si cambió, y esta pieza lo escucha para volver a
-// pintarse, así un botón recién prendido aparece sin recargar.
+// desde el servidor al abrir la app y sube flagsRevision si cambió, y esta pieza lo escucha para volver a
+// pintarse, así un botón recién prendido aparece sin recargar y sin el aviso de configuración nueva. Debajo de los
+// botones se dice que con el mismo correo se entra a la misma cuenta, porque Supabase une las identidades que
+// comparten un correo verificado. Con Apple se pide compartir el correo, porque Ocultar mi correo entrega otro.
 import { useState } from 'react';
 import { useConfigUpdate } from '@/app/configUpdate';
 import { isFeatureEnabled } from '@/config/featureFlags';
@@ -32,7 +34,7 @@ function enabledProviders(): OAuthProvider[] {
  */
 export function ProviderButtons({ onMessage }: { onMessage: (message: string | null) => void }) {
   // Solo para volver a pintar cuando el puente trae banderas nuevas del servidor
-  useConfigUpdate((store) => store.pending);
+  useConfigUpdate((store) => store.flagsRevision);
   const [opening, setOpening] = useState<OAuthProvider | null>(null);
   const providers = enabledProviders();
   if (providers.length === 0) return null;
@@ -67,6 +69,10 @@ export function ProviderButtons({ onMessage }: { onMessage: (message: string | n
           />
         );
       })}
+      <p className="m-0 text-sm text-fg-muted">
+        {text.sameAccount}
+        {providers.includes('apple') ? ` ${text.appleShareEmail}` : ''}
+      </p>
     </div>
   );
 }

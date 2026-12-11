@@ -357,6 +357,9 @@ El código ya está listo y apagado. Cada botón aparece cuando su proveedor que
 - **Decide si con Google o Apple se omite el código en un equipo nuevo.** Hoy el servidor da por verificada esa sesión y no pide el código del correo. Recomendación, dejarlo así, porque Google y Apple ya confirmaron a la persona
 - **Decide qué hacer con Ocultar mi correo de Apple.** Si el alumno esconde su correo nace una cuenta aparte, sin sus compras, y se arregla a mano desde soporte. Recomendación, aceptarlo y avisarlo en la pantalla antes de prender Apple
 - **Aviso de privacidad.** Cuando se prendan, el aviso debe nombrar a Google y a Apple. Los textos legales no los edita la sesión
+- **El resumen del aviso dice Es un borrador para revisión del abogado.** Sale en Completa tu registro, justo donde el alumno acepta. Los usuarios simulados lo marcaron como lo que más resta confianza. Es texto legal, así que lo cambias tú o tu abogado
+- **Completa tu registro todavía habla del ENARM.** En pregrado muestra los permisos de Party y de Análisis con IA y palabras como duelos, XP y puntaje oficial. Vale para toda cuenta nueva, no solo las de Google o Apple. Recomendación, que la sesión esconda en pregrado los permisos que no aplican y acorte la pantalla. Falta tu sí, porque toca qué consentimientos se piden
+- **Menores de 18.** Hoy no pueden crear cuenta y la pantalla no les dice qué hacer. Decide si se queda así o si se explica
 
 ## Esta semana
 

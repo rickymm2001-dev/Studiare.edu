@@ -2,9 +2,11 @@
 // regresa a la app con el error en la dirección, CloudBridge lo traduce y aquí se explica, con el nombre del
 // proveedor del que volvió la pestaña. Con un proveedor, el más común mientras el registro esté cerrado es un
 // correo sin invitación. Con el correo, un enlace que
-// venció o que ya se usó. El alumno lo descarta.
+// venció o que ya se usó. El alumno lo descarta. En pregrado, tras cancelar o una falla del proveedor, un
+// enlace lleva de vuelta a Entrar, porque el proveedor regresa a la portada y ahí no hay formulario.
 import { CircleAlert } from 'lucide-react';
 import { Link } from 'react-router';
+import { isPregradoBuild } from '@/config/audience';
 import { isLinkError } from '@/data/cloud/oauth';
 import { t } from '@/i18n/core';
 import { accessLaneText } from '@/i18n/lanes/access';
@@ -42,6 +44,15 @@ export function OAuthErrorNotice({ className = '' }: { className?: string }) {
             className="font-semibold underline underline-offset-2"
           >
             {text.forgotLink}
+          </Link>
+        ) : null}
+        {isPregradoBuild() && (error === 'cancelled' || error === 'failed') ? (
+          <Link
+            to={accessLaneText.paths.signIn}
+            onClick={dismiss}
+            className="font-semibold underline underline-offset-2"
+          >
+            {text.retryLink}
           </Link>
         ) : null}
       </div>

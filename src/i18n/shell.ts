@@ -59,6 +59,8 @@ export const oauthErrorText = {
     `Cancelaste la entrada con ${oauthProviderNames[provider]}. No se creó ninguna cuenta.`,
   failed: (provider: OAuthProviderKey) =>
     `${oauthProviderNames[provider]} o el servidor no respondieron. Intenta de nuevo o entra con tu correo.`,
+  // Lleva de vuelta a Entrar después de cancelar o de una falla del proveedor
+  retryLink: 'Volver a intentar',
   link_expired:
     'El enlace venció o ya se usó. Pide otro correo en Ya tengo cuenta y entra con su enlace o con su código.',
   link_failed:

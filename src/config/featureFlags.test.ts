@@ -5,7 +5,9 @@ import {
   FEATURE_FLAGS,
   FEATURE_FLAG_NAMES,
   FLAGS_KEY,
+  RELOAD_FREE_FLAGS,
   StoredFlagsSchema,
+  changedFlagNames,
   isFeatureEnabled,
   readAppEnv,
   readStoredFlags,
@@ -300,5 +302,21 @@ describe('banderas por audiencia (D-152)', () => {
 
   it('una bandera sin audiencia no cambia con ella', () => {
     expect(resolveFlag(FEATURE_FLAGS.guidedTour, 'production', undefined, 'pregrado')).toBe(true);
+  });
+});
+
+describe('banderas que cambiaron entre dos copias (D-154)', () => {
+  it('nombra solo las que difieren, y una bandera sin valor cuenta igual que una copia vacía', () => {
+    expect(changedFlagNames(null, null)).toEqual([]);
+    expect(changedFlagNames(null, {})).toEqual([]);
+    expect(changedFlagNames(null, { googleSignIn: true })).toEqual(['googleSignIn']);
+    expect(changedFlagNames({ googleSignIn: true }, { googleSignIn: true })).toEqual([]);
+    expect(
+      changedFlagNames({ googleSignIn: true, demoTools: false }, { appleSignIn: true }).sort(),
+    ).toEqual(['appleSignIn', 'demoTools', 'googleSignIn']);
+  });
+
+  it('las que se aplican sin recargar son solo las de los botones de acceso', () => {
+    expect([...RELOAD_FREE_FLAGS].sort()).toEqual(['appleSignIn', 'googleSignIn']);
   });
 });

@@ -286,6 +286,18 @@ function storage(): Storage | null {
   }
 }
 
+/**
+ * Las banderas que en pregrado se aplican sin recargar, porque la única pieza que las lee se vuelve a pintar
+ * cuando llega la copia del servidor (ProviderButtons). Si solo cambiaron estas, no se pide recargar (D-154).
+ * En la construcción del ENARM la bienvenida lee googleSignIn al abrir, así que ahí sí se pide
+ */
+export const RELOAD_FREE_FLAGS: readonly FeatureFlag[] = ['googleSignIn', 'appleSignIn'];
+
+/** Los nombres de las banderas cuyo valor guardado difiere entre dos copias */
+export function changedFlagNames(a: StoredFlags | null, b: StoredFlags | null): FeatureFlag[] {
+  return FEATURE_FLAG_NAMES.filter((name) => (a?.[name] ?? null) !== (b?.[name] ?? null));
+}
+
 /** Las banderas copiadas del servidor a este navegador. null si no hay copia o no se puede leer */
 export function readStoredFlags(): StoredFlags | null {
   try {

@@ -63,6 +63,9 @@ test.describe('Entrar con Google y con Apple', () => {
     const google = page.getByRole('button', { name: signup.google });
     await expect(google).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('button', { name: signup.apple })).toHaveCount(0);
+    // Una bandera de estos botones se aplica sola. No sale el aviso de recargar encima del formulario
+    await expect(page.getByText(t.configUpdate.title)).toHaveCount(0);
+    await expect(page.getByText(access.providers.sameAccount)).toBeVisible();
     await expectNoSeriousA11yViolations(page);
     await google.click();
     await completeSignup(page, cloud, EMAIL);
@@ -82,6 +85,8 @@ test.describe('Entrar con Google y con Apple', () => {
     await expect(page.getByRole('button', { name: signup.google })).toHaveCount(0);
     // El aviso legal sigue a la vista junto a los botones
     await expect(page.getByRole('link', { name: /Aviso de privacidad/ })).toBeVisible();
+    // Con Apple se pide compartir el correo, para que sea la misma cuenta
+    await expect(page.getByText(new RegExp(access.providers.appleShareEmail))).toBeVisible();
     await expectNoSeriousA11yViolations(page);
     await apple.click();
     await completeSignup(page, cloud, EMAIL);
@@ -104,7 +109,9 @@ test.describe('Entrar con Google y con Apple', () => {
     // La dirección ya no trae el error, así recargar no lo repite
     expect(page.url()).not.toContain('error');
     await expectNoSeriousA11yViolations(page);
-    await appleNotice.getByRole('button', { name: oauthError.dismiss }).click();
+    // El proveedor regresa a la portada. El aviso lleva de vuelta a Entrar y se quita
+    await appleNotice.getByRole('link', { name: oauthError.retryLink }).click();
+    await expect(page.getByRole('heading', { level: 1, name: access.signIn.title })).toBeVisible();
     await expect(appleNotice).toBeHidden();
 
     await page.goto(access.paths.signUp);
