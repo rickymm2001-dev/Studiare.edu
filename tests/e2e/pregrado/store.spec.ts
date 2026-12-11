@@ -231,13 +231,16 @@ test.describe('carrito de pregrado', () => {
   const cart = t.lanes.cart;
 
   test.beforeEach(async ({ page, cloud, courses }) => {
-    await signIn(page, cloud, courses, STUDENT);
+    // La bandera se prende como lo hará Ricardo, en platform_settings del servidor, y además en la copia local
+    // desde antes de abrir, para que la app no tenga que avisar de una configuración nueva
+    cloud.setFeatureFlags({ courseCart: true });
     await page.addInitScript(
       ([key]) => {
         window.localStorage.setItem(key as string, JSON.stringify({ courseCart: true }));
       },
       [FLAGS_KEY],
     );
+    await signIn(page, cloud, courses, STUDENT);
   });
 
   test('se agrega un curso desde su ficha, se aplica un cupón y se paga con el total del servidor', async ({
@@ -247,14 +250,17 @@ test.describe('carrito de pregrado', () => {
     await page.goto('/cursos/materia-uno/bloque-a');
     await page.getByRole('button', { name: cart.add.add }).click();
     await expect(page.getByRole('link', { name: cart.add.inCart })).toBeVisible();
-    await page.getByRole('link', { name: shellNavText.cart.label(1) }).first().click();
+    await page
+      .getByRole('link', { name: shellNavText.cart.label(1) })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/carrito$/);
     await expect(page.getByRole('heading', { level: 1, name: cart.screen.title })).toBeVisible();
     const summary = page.getByRole('complementary', { name: cart.screen.summaryLabel });
     await expect(summary).toContainText(price(WORLD_PRICES.block));
     await page.getByLabel(cart.coupon.label).fill('prueba10');
     await page.getByRole('button', { name: cart.coupon.apply }).click();
-    await expect(page.getByText(cart.coupon.applied('PRUEBA10'))).toBeVisible();
+    await expect(summary.getByText(cart.coupon.applied('PRUEBA10'))).toBeVisible();
     await page.getByRole('button', { name: cart.pay.submit }).click();
     await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//);
     const [call] = courses.callsTo('function', 'create-cart-checkout');
@@ -301,7 +307,9 @@ test.describe('carrito de pregrado', () => {
     const order = courses.orders.at(-1);
     if (!order) throw new Error('No se creó la orden');
     courses.setOrderStatus(order.id, 'paid');
-    await expect(page.getByRole('heading', { name: result.paidTitle })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: result.paidTitle })).toBeVisible({
+      timeout: 15_000,
+    });
     await page.goto('/carrito');
     await expect(page.getByText(cart.screen.empty.title)).toBeVisible();
   });

@@ -400,19 +400,24 @@ test.describe('capturas del panel de administración', () => {
 
 test.describe('capturas del carrito', () => {
   capture(28, 'carrito', 'Carrito con cupón', async ({ page, cloud, courses }, snap) => {
-    await signIn(page, cloud, courses, STUDENT);
+    cloud.setFeatureFlags({ courseCart: true });
     await page.addInitScript(
       ([key]) => {
         window.localStorage.setItem(key as string, JSON.stringify({ courseCart: true }));
       },
       [FLAGS_KEY],
     );
+    await signIn(page, cloud, courses, STUDENT);
     await page.goto('/cursos/materia-uno/bloque-a');
     await page.getByRole('button', { name: t.lanes.cart.add.add }).click();
     await page.goto('/carrito');
     await page.getByLabel(t.lanes.cart.coupon.label).fill('PRUEBA10');
     await page.getByRole('button', { name: t.lanes.cart.coupon.apply }).click();
-    await expect(page.getByText(t.lanes.cart.coupon.applied('PRUEBA10'))).toBeVisible();
+    await expect(
+      page
+        .getByRole('complementary', { name: t.lanes.cart.screen.summaryLabel })
+        .getByText(t.lanes.cart.coupon.applied('PRUEBA10')),
+    ).toBeVisible();
     await page.waitForLoadState('networkidle');
     await snap();
   });
