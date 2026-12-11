@@ -75,7 +75,7 @@ export function CourseOrdersAdminScreen({
           <FailureNotice failure={orders.state.failure} onRetry={orders.reload} />
         ) : null}
         {orders.state.status === 'ready' && orders.state.value.rows.length === 0 ? (
-          <p className="text-sm text-fg-muted">{copy.empty}</p>
+          <p className="text-sm text-fg-muted">{status === '' ? copy.emptyAll : copy.empty}</p>
         ) : null}
         {orders.state.status === 'ready' && orders.state.value.rows.length > 0 ? (
           <>

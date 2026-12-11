@@ -38,5 +38,15 @@ const dateOnly = new Intl.DateTimeFormat('es-MX', {
   timeZone: 'America/Merida',
 });
 
+const isoDay = new Intl.DateTimeFormat('en-CA', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  timeZone: 'America/Merida',
+});
+
+/** El día de hoy en Mérida, AAAA-MM-DD. Con toISOString, de noche en México saldría ya el día siguiente */
+export const todayInMerida = (now: Date = new Date()): string => isoDay.format(now);
+
 /** Solo el día, con año, para vencimientos */
 export const showDay = (iso: string): string => dateOnly.format(new Date(iso));

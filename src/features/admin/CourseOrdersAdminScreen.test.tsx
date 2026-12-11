@@ -118,8 +118,10 @@ describe('CourseOrdersAdminScreen', () => {
     const api = fakeApi();
     const user = userEvent.setup();
     render(<CourseOrdersAdminScreen api={api} />);
-    expect(await screen.findByText('No hay órdenes con ese estado.')).toBeInTheDocument();
+    // Sin filtro no dice «con ese estado», porque no hay estado elegido
+    expect(await screen.findByText('Todavía no hay compras.')).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Estado de la orden'), 'disputed');
+    expect(await screen.findByText('No hay órdenes con ese estado.')).toBeInTheDocument();
     await waitFor(() => {
       expect(api.listOrders).toHaveBeenLastCalledWith({ status: 'disputed', page: 0 });
     });

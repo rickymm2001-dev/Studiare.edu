@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endOfDayIso, isAllowedEnd, showDate } from './courseAdminDates';
+import { endOfDayIso, isAllowedEnd, showDate, todayInMerida } from './courseAdminDates';
 
 describe('endOfDayIso', () => {
   it('da el final del día en Mérida', () => {
@@ -30,5 +30,12 @@ describe('showDate', () => {
     const shown = showDate('2027-03-10T12:00:00.000Z');
     expect(shown).toContain('2027');
     expect(shown).toContain('06:00');
+  });
+});
+
+describe('todayInMerida', () => {
+  it('de noche en Mérida sigue siendo el mismo día aunque en UTC ya sea el siguiente', () => {
+    expect(todayInMerida(new Date('2027-03-11T03:30:00.000Z'))).toBe('2027-03-10');
+    expect(todayInMerida(new Date('2027-03-11T07:00:00.000Z'))).toBe('2027-03-11');
   });
 });
