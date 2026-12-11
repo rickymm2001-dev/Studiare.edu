@@ -18,6 +18,7 @@ export const COURSE_ADMIN_CHILDREN = [
   'comisiones',
   'avisos',
   'resenas',
+  'registro-anticipado',
 ] as const;
 
 // D2. El panel de cursos del administrador. Solo existe en la construcción de pregrado. Cada pantalla se baja
@@ -98,6 +99,13 @@ const courseAdminRoutes: RouteObject[] = [
         path: 'resenas',
         lazy: async () => ({
           Component: (await import('@/features/admin/ReviewsAdminScreen')).ReviewsAdminScreen,
+        }),
+      },
+      // Registro anticipado de los cursos próximos. Las funciones de la base piden admin o dueño y dispositivo activo
+      {
+        path: 'registro-anticipado',
+        lazy: async () => ({
+          Component: (await import('@/features/admin/WaitlistAdminScreen')).WaitlistAdminScreen,
         }),
       },
     ],

@@ -1,7 +1,8 @@
 // Tienda (C2). Lista las materias publicadas con lo que traen y su precio, o la insignia Ya es tuya si el
 // alumno ya las tiene. Sirve con y sin sesión. Los precios salen de la oferta de cada materia, nunca del código.
 // Rediseño de marca. Tres datos de la compra bajo el título y tarjetas con la inicial de la materia en la fuente de
-// títulos de la app (Plus Jakarta Sans por omisión), sus conteos y el precio grande al pie
+// títulos de la app (Plus Jakarta Sans por omisión), sus conteos y el precio grande al pie. Con la bandera courseWaitlist
+// prendida en el servidor, al final van los cursos próximos, sin precio y con su registro anticipado
 import { Layers } from 'lucide-react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -21,12 +22,17 @@ import { PlansSection, type PlansSectionProps } from './PlansSection';
 import { LoadFailed, OwnedBadge, PriceTag } from './parts';
 import { subjectPath } from './paths';
 import { useStoreData } from './useStoreData';
+import { defaultLoadUpcoming, type LoadUpcoming } from '@/features/waitlist/loaders';
+import { StoreUpcomingCourses } from '@/features/waitlist/UpcomingCourses';
+import { useUpcomingCourses } from '@/features/waitlist/useUpcomingCourses';
 
 const text = contentLaneText.store;
 
 export interface StoreScreenProps extends PlansSectionProps {
   loadCatalog?: LoadCatalog;
   loadAccess?: LoadAccess;
+  /** Los cursos próximos con registro anticipado. Llegan vacíos con la bandera apagada o sin servidor */
+  loadUpcoming?: LoadUpcoming;
   now?: () => Date;
 }
 
@@ -45,10 +51,12 @@ export function SubjectMonogram({ title }: { title: string }) {
 export function StoreScreen({
   loadCatalog = defaultLoadCatalog,
   loadAccess = defaultLoadAccess,
+  loadUpcoming = defaultLoadUpcoming,
   now = () => new Date(),
   ...plans
 }: StoreScreenProps) {
   const { state, retry } = useStoreData(loadCatalog, loadAccess);
+  const upcoming = useUpcomingCourses(loadUpcoming);
   return (
     <>
       <ScreenHeader title={text.title} description={text.description} />
@@ -126,6 +134,7 @@ export function StoreScreen({
           </ul>
         </section>
       ) : null}
+      <StoreUpcomingCourses courses={upcoming} />
       <PlansSection {...plans} />
     </>
   );

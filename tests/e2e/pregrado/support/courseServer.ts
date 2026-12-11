@@ -1033,6 +1033,8 @@ export async function installCourseServer(
     submit_quiz_attempt: student(submitQuizAttempt),
     my_referral_link: student((caller) => myReferralLink(caller)),
     claim_attribution: student(() => 'alone'),
+    // Registro anticipado de los cursos próximos. Sin la bandera courseWaitlist prendida el servidor no devuelve ninguno
+    public_upcoming_courses: () => [],
     admin_find_student: findStudent,
     admin_user_access: userAccess,
     admin_give_course_access: giveCourseAccess,

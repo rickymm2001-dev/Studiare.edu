@@ -29,6 +29,7 @@ describe('rutas del carril de paneles', () => {
       paths.courseAdminCommissions,
       paths.courseAdminAlerts,
       paths.courseAdminReviews,
+      paths.courseAdminWaitlist,
     ].map((path) => path.slice(prefix.length));
     expect(fromTexts).toEqual([...COURSE_ADMIN_CHILDREN]);
   });
@@ -42,6 +43,7 @@ describe('rutas del carril de paneles', () => {
     ['comisiones', 'CommissionsAdminScreen'],
     ['avisos', 'CourseAlertsAdminScreen'],
     ['resenas', 'ReviewsAdminScreen'],
+    ['registro-anticipado', 'WaitlistAdminScreen'],
   ])(
     '%s carga %s',
     async (path, name) => {
