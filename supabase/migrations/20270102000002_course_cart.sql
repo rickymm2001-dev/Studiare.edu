@@ -326,7 +326,8 @@ $$;
 -- Devuelve {ok true, lines, list_total_mxn, discount_total_mxn, charged_total_mxn, coupon_id, coupon_code} o
 -- {ok false, reason, ...}. Motivos invalid, too_many_items, unavailable, no_price, already_owned, cart_overlap,
 -- coupon_invalid (con coupon_reason not_found, inactive, not_started, expired, exhausted, user_limit,
--- not_applicable) y min_charge. No escribe nada. Solo del servidor
+-- not_applicable) y min_charge. No escribe nada. Solo del servidor. Al alumno le contestan quote_course_cart y
+-- open_course_checkout, que pasan la respuesta por coupon_student_answer (ver el tope de intentos más abajo)
 create or replace function public.course_cart_lines(
   p_user uuid, p_products uuid[], p_coupon text default null, p_exclude_checkout uuid default null
 ) returns jsonb
@@ -526,6 +527,48 @@ begin
 end;
 $$;
 
+-- ===================================================================== Tope a los intentos de adivinar cupones
+-- Un código corto se adivina probando. Cada cotización o compra que le contesta not_found al alumno se anota aquí, y
+-- con 10 en una hora el siguiente intento con cupón contesta too_many_attempts sin mirar el código. Además, al
+-- alumno un cupón apagado, que aún no empieza o ya vencido se le contesta not_found, igual que uno que no existe,
+-- para que probar códigos no diga cuáles existen. course_cart_lines sigue dando el motivo exacto por dentro.
+-- Las filas solo llevan la cuenta y la hora, y se borran al pasar un día
+create table if not exists public.coupon_attempts (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  attempted_at timestamptz not null default now()
+);
+create index if not exists coupon_attempts_user_idx on public.coupon_attempts (user_id, attempted_at);
+create index if not exists coupon_attempts_time_idx on public.coupon_attempts (attempted_at);
+alter table public.coupon_attempts enable row level security;
+revoke all on public.coupon_attempts from public, anon, authenticated, service_role;
+
+create or replace function public.coupon_guess_blocked(p_user uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select count(*) >= 10 from public.coupon_attempts a
+  where a.user_id = p_user and a.attempted_at > now() - interval '1 hour'
+$$;
+
+-- Lo que se le contesta al alumno a partir de lo que dijo course_cart_lines. Anota el intento fallido
+create or replace function public.coupon_student_answer(p_user uuid, p_result jsonb) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v jsonb := p_result;
+begin
+  if coalesce((v ->> 'ok')::boolean, false) or v ->> 'reason' is distinct from 'coupon_invalid' then
+    return v;
+  end if;
+  if v ->> 'coupon_reason' in ('inactive', 'not_started', 'expired') then
+    v := v || jsonb_build_object('coupon_reason', 'not_found');
+  end if;
+  if v ->> 'coupon_reason' = 'not_found' then
+    delete from public.coupon_attempts where attempted_at < now() - interval '1 day';
+    insert into public.coupon_attempts (user_id) values (p_user);
+  end if;
+  return v;
+end;
+$$;
+
 -- ===================================================================== La cotización del alumno
 -- Lo que costaría el carrito con o sin cupón, sin reservar nada. Con sesión y desde el dispositivo activo. El cupón se
 -- revisa igual que al pagar, pero el uso solo se aparta al abrir la compra
@@ -533,6 +576,7 @@ create or replace function public.quote_course_cart(p_products uuid[], p_coupon 
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_user uuid := auth.uid();
+  v_oxxo jsonb;
 begin
   if v_user is null then
     raise exception 'Hace falta iniciar sesión' using errcode = '28000';
@@ -541,8 +585,11 @@ begin
     raise exception 'Este dispositivo no es el activo de la cuenta' using errcode = '42501';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('course-order:' || v_user::text, 0));
-  return public.course_cart_lines(v_user, p_products, p_coupon, null)
-    || jsonb_build_object('oxxo_max_mxn', public.course_cart_settings() -> 'oxxoMaxMxn');
+  v_oxxo := jsonb_build_object('oxxo_max_mxn', public.course_cart_settings() -> 'oxxoMaxMxn');
+  if nullif(btrim(coalesce(p_coupon, '')), '') is not null and public.coupon_guess_blocked(v_user) then
+    return jsonb_build_object('ok', false, 'reason', 'coupon_invalid', 'coupon_reason', 'too_many_attempts') || v_oxxo;
+  end if;
+  return public.coupon_student_answer(v_user, public.course_cart_lines(v_user, p_products, p_coupon, null)) || v_oxxo;
 end;
 $$;
 
@@ -655,9 +702,13 @@ begin
     end if;
   end loop;
 
+  -- El mismo tope de intentos que la cotización, para que abrir compras no sirva para adivinar códigos
+  if v_code is not null and public.coupon_guess_blocked(p_user) then
+    return jsonb_build_object('ok', false, 'reason', 'coupon_invalid', 'coupon_reason', 'too_many_attempts');
+  end if;
   v_lines := public.course_cart_lines(p_user, p_products, v_code, null);
   if not (v_lines ->> 'ok')::boolean then
-    return v_lines;
+    return public.coupon_student_answer(p_user, v_lines);
   end if;
   if p_method = 'oxxo' and v_oxxo is not null and (v_lines ->> 'charged_total_mxn')::numeric > v_oxxo then
     return jsonb_build_object('ok', false, 'reason', 'method_limit', 'oxxo_max_mxn', v_oxxo);
@@ -883,6 +934,8 @@ $$;
 -- cambia. Con p_event_id el aviso se registra una vez. Un cobro que no es el de la compra solo deja el incidente
 -- extra_payment_reversed en la primera hija. Devuelve {status (el de la compra), revoked, orders}. Lanza 22023 si no
 -- existe. Solo el servidor. El reembolso de UNA hija no pasa por aquí. Lo atiende el aviso refund.* de esa hija
+-- Si la compra seguía pendiente (el reembolso se hizo a mano en Stripe antes de que se aplicara el aviso de pago), sus
+-- hijas quedan devueltas y la compra cancelada
 create or replace function public.reverse_course_checkout(
   p_checkout uuid, p_reason text, p_event_id text default null, p_payload jsonb default null,
   p_payment_intent text default null
@@ -921,6 +974,12 @@ begin
     v_revoked := v_revoked + coalesce((v_one ->> 'revoked')::integer, 0);
     v_n := v_n + 1;
   end loop;
+  -- El reembolso o el contracargo llegó antes que el aviso de pago y la compra seguía pendiente. Se cancela, para
+  -- que el aviso de pago que llegue después conteste closed con el incidente paid_after_close, sin dar acceso ni
+  -- gastar el uso del cupón
+  if v.status = 'pending' and public.course_cart_close(p_checkout, 'canceled') then
+    v.status := 'canceled';
+  end if;
   if p_event_id is not null then
     perform public.billing_event_done('stripe', p_event_id, v.status);
   end if;
@@ -1388,6 +1447,8 @@ revoke all on function public.course_cart_settings() from public, anon, authenti
 revoke all on function public.course_products_overlap(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function public.coupon_pending_uses(uuid, uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function public.course_cart_close(uuid, text) from public, anon, authenticated, service_role;
+revoke all on function public.coupon_guess_blocked(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.coupon_student_answer(uuid, jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.course_cart_title(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.course_cart_lines(uuid, uuid[], text, uuid) from public, anon, authenticated, service_role;
 revoke all on function public.course_checkout_json(uuid, boolean) from public, anon, authenticated, service_role;

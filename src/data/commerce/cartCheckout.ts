@@ -15,7 +15,8 @@ export type CartCouponReason =
   | 'expired'
   | 'exhausted'
   | 'user_limit'
-  | 'not_applicable';
+  | 'not_applicable'
+  | 'too_many_attempts';
 
 const COUPON_REASONS: readonly CartCouponReason[] = [
   'not_found',
@@ -25,6 +26,7 @@ const COUPON_REASONS: readonly CartCouponReason[] = [
   'exhausted',
   'user_limit',
   'not_applicable',
+  'too_many_attempts',
 ];
 
 const asCouponReason = (value: unknown): CartCouponReason | undefined =>

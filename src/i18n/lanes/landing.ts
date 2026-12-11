@@ -217,15 +217,16 @@ export const landingLaneText = {
       intro: 'Antes de comprar ves qué trae cada materia, clase por clase y con su duración.',
       shots: {
         'subject-desktop': {
-          alt: 'Dos bloques de una materia en la tienda de Studiare, cada uno con la lista de sus clases y la duración de cada una',
-          caption: 'Cada materia se divide en bloques, y cada bloque lista sus clases.',
+          alt: 'Tres cursos de una materia en el catálogo de Studiare, cada uno con su portada, su nombre y cuántas clases trae',
+          caption: 'Cada materia se divide en cursos, y cada curso dice cuántas clases trae.',
         },
         'block-phone': {
-          alt: 'Las clases de un bloque vistas en un teléfono, numeradas y con su duración',
-          caption: 'Un bloque en tu teléfono, con las clases en el orden en que se estudian.',
+          alt: 'El temario de un curso visto en un teléfono, con las clases numeradas y su duración',
+          caption:
+            'El temario de un curso en tu teléfono, con las clases en el orden en que se estudian.',
         },
       },
-      capturedNote: (date: string) => `Capturas de la tienda de Studiare, tomadas el ${date}.`,
+      capturedNote: (date: string) => `Capturas del catálogo de Studiare, tomadas el ${date}.`,
     },
     faqTitle: 'Antes de comprar',
     faqIntro: 'Lo que conviene saber antes de pagar tu primera clase.',

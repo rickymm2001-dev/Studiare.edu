@@ -1,14 +1,14 @@
 // Capturas reales para la portada de pregrado (npm run capturas:portada). Abre el sitio publicado sin cuenta, solo
-// lee, y recorta dos partes de la tienda que cualquiera puede ver. Los bloques de una materia en computadora y las
-// clases de un bloque en teléfono. Deja los .webp en public/portada/capturas y sus medidas y fecha en
+// lee, y recorta dos partes del catálogo que cualquiera puede ver. Los cursos de una materia en computadora
+// (/cursos?materia=) y el temario de un curso en teléfono (/cursos/:materia/:curso). Deja los .webp en public/portada/capturas y sus medidas y fecha en
 // src/features/landing/realScreens.json, que es lo que lee la sección de la portada.
 //
 // Los recortes dejan fuera todo precio a propósito. Un monto dentro de una imagen se quedaría viejo cuando el admin
-// lo cambie en product_prices, y los precios de la portada salen siempre del servidor. Por eso en la ficha de la
-// materia se esconde el renglón de precio de cada bloque antes de recortar. El resto se captura como está.
+// lo cambie en product_prices, y los precios de la portada salen siempre del servidor. Por eso se esconde el
+// renglón de precio de cada tarjeta y de cada clase antes de recortar. El resto se captura como está.
 //
 // Uso. node scripts/landing-captures.ts [--base https://studiare.com.mx] [--subject bioquimica] [--block <slug>]
-// Sin --block toma el primer bloque de la materia. PW_CHROMIUM_PATH sirve donde el navegador vive en otra carpeta.
+// Sin --block toma el primer curso de la materia. PW_CHROMIUM_PATH sirve donde el navegador vive en otra carpeta.
 // Las pantallas con sesión (clase, cuestionario, repaso) no entran aquí, porque piden una cuenta de prueba
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -87,7 +87,7 @@ async function openReady(page: Page, url: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
-/** Los dos primeros bloques de la materia, con sus clases y duraciones, sin el renglón de precio */
+/** La primera fila de cursos de la materia en el catálogo, con su portada y número de clases, sin el precio */
 async function captureSubject(
   browser: Browser,
   options: Options,
@@ -101,27 +101,36 @@ async function captureSubject(
   });
   try {
     const page = await context.newPage();
-    await openReady(page, `${options.base}/tienda/${options.subject}`);
-    const cards = page.locator('[aria-labelledby^="bloque-"]');
+    await openReady(page, `${options.base}/cursos?materia=${options.subject}`);
+    const cards = page.locator('[data-course-card]');
     await cards.first().waitFor({ timeout: 30_000 });
-    const firstHref = await cards.first().getByRole('link').last().getAttribute('href');
+    const firstHref = await cards.first().getByRole('link').first().getAttribute('href');
     const block = options.block ?? firstHref?.split('/').pop() ?? '';
-    if (!/^[a-z0-9-]+$/.test(block)) throw new Error('La materia no tiene un bloque que abrir');
-    // Fuera el renglón de precio y botón de cada bloque. Es el último hijo directo de la tarjeta
+    if (!/^[a-z0-9-]+$/.test(block)) throw new Error('La materia no tiene un curso que abrir');
+    // Fuera el renglón de precio de cada tarjeta. Es el último hijo del cuerpo, que es el último hijo de la tarjeta
     await page.addStyleTag({
-      content: '[aria-labelledby^="bloque-"] > :last-child { display: none !important; }',
+      content: '[data-course-card] > div:last-child > :last-child { display: none !important; }',
     });
-    const count = Math.min(2, await cards.count());
     const first = await cards.first().boundingBox();
-    const last = await cards.nth(count - 1).boundingBox();
-    if (!first || !last) throw new Error('No se pudo medir la lista de bloques');
+    if (!first) throw new Error('No se pudo medir la lista de cursos');
+    // Solo la primera fila, hasta tres tarjetas
+    let right = first.x + first.width;
+    let bottom = first.y + first.height;
+    const count = Math.min(3, await cards.count());
+    for (let index = 1; index < count; index += 1) {
+      const box = await cards.nth(index).boundingBox();
+      if (!box || Math.abs(box.y - first.y) > 4) break;
+      right = Math.max(right, box.x + box.width);
+      bottom = Math.max(bottom, box.y + box.height);
+    }
     const margin = 12;
     const png = await page.screenshot({
+      fullPage: true,
       clip: {
         x: first.x - margin,
         y: first.y - margin,
-        width: first.width + margin * 2,
-        height: last.y + last.height - first.y + margin * 2,
+        width: right - first.x + margin * 2,
+        height: bottom - first.y + margin * 2,
       },
     });
     return { png, block };
@@ -130,7 +139,7 @@ async function captureSubject(
   }
 }
 
-/** Las clases del bloque como se ven en un teléfono. Hasta cuatro, para que la imagen no salga larguísima */
+/** El temario del curso como se ve en un teléfono. Hasta cuatro clases, para que la imagen no salga larguísima */
 async function captureBlock(browser: Browser, options: Options, block: string): Promise<Buffer> {
   const context = await browser.newContext({
     viewport: { width: 390, height: 1600 },
@@ -143,29 +152,29 @@ async function captureBlock(browser: Browser, options: Options, block: string): 
   });
   try {
     const page = await context.newPage();
-    await openReady(page, `${options.base}/tienda/${options.subject}/${block}`);
-    const section = page.locator('section[aria-labelledby="clases-bloque"]');
-    await section.waitFor({ timeout: 30_000 });
-    const lessons = section.locator('ol > li');
+    await openReady(page, `${options.base}/cursos/${options.subject}/${block}`);
+    await page.getByRole('tab', { name: 'Temario', exact: true }).click();
+    const lessons = page.locator('ol > li:has(h3[id^="clase-"])');
+    await lessons.first().waitFor({ timeout: 30_000 });
     const count = Math.min(4, await lessons.count());
-    if (count === 0) throw new Error('El bloque no tiene clases publicadas');
-    // La barra de abajo del teléfono es fija y taparía el recorte
+    // Las barras fijas del teléfono taparían el recorte, y el precio y el botón de una clase suelta no van en la imagen
     await page.addStyleTag({
-      content:
-        'nav[class*="fixed"], [class*="fixed"][class*="bottom-0"] { display: none !important; }',
+      content: [
+        'nav[class*="fixed"], [class*="fixed"][class*="bottom-"] { display: none !important; }',
+        'ol > li:has(h3[id^="clase-"]) > div > div[class*="shrink-0"] { display: none !important; }',
+      ].join('\n'),
     });
-    const top = await section.boundingBox();
+    const top = await lessons.first().boundingBox();
     const last = await lessons.nth(count - 1).boundingBox();
-    if (!top || !last) throw new Error('No se pudo medir la lista de clases');
-    const margin = 12;
+    if (!top || !last) throw new Error('No se pudo medir el temario');
+    const margin = 16;
     return await page.screenshot({
       fullPage: true,
       clip: {
         x: 0,
         y: top.y - margin,
         width: 390,
-        // Abajo menos margen que el hueco entre tarjetas, para que no asome la siguiente
-        height: last.y + last.height - top.y + margin + 6,
+        height: last.y + last.height - top.y + margin,
       },
     });
   } finally {
