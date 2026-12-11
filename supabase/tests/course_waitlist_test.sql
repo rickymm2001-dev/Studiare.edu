@@ -9,8 +9,10 @@
 --   W5  entradas inválidas y sin consentimiento. Rechazo y nada guardado
 --   W6  las tablas están cerradas a la API
 --   W7  funciones de admin. Alumno, anon y sin sesión rechazados. El admin lista, cuenta y da de baja
---   W8  freno de abuso. Corta por huella y por total, sin guardar la IP en claro
+--   W8  freno de abuso. IP de cf-connecting-ip o del último salto de x-forwarded-for, agrupada por red (/24 y /48),
+--       corta por huella y por total, sin guardar la IP en claro
 --   W9  permisos de las funciones y de las tablas
+--   W10 borrar la cuenta se lleva su registro en cascada
 \set ON_ERROR_STOP on
 
 create or replace function pg_temp.id(k text) returns uuid language plpgsql immutable as $$
@@ -59,18 +61,31 @@ exception when others then
   return sqlstate;
 end $$;
 
--- La IP de quien llama, como la pone la puerta de enlace
+-- La IP de quien llama, como la pone la puerta de enlace. Solo x-forwarded-for
 create or replace function pg_temp.from_ip(ip text) returns void language plpgsql as $$
 begin
   perform set_config('request.headers', jsonb_build_object('x-forwarded-for', ip)::text, true);
 end $$;
 
+-- Con las dos cabeceras, la de Cloudflare y la de la cadena de proxies
+create or replace function pg_temp.from_cf(cf text, xff text) returns void language plpgsql as $$
+begin
+  perform set_config('request.headers',
+    jsonb_build_object('cf-connecting-ip', cf, 'x-forwarded-for', xff)::text, true);
+end $$;
+
+-- La huella esperada de una red
+create or replace function pg_temp.hash_of(net text) returns text language sql immutable as $$
+  select encode(sha256(convert_to(net, 'UTF8')), 'hex')
+$$;
+
 -- Una alta con valores por omisión. Se pasa a pg_temp.state con format
 create or replace function pg_temp.join_sql(email text, interest text default 'thesis', consent text default 'true',
-  stage text default 'null', other text default 'null', slug text default 'investigacion') returns text
+  stage text default 'null', other text default 'null', slug text default 'investigacion',
+  privacy text default '2026-10-22b') returns text
 language sql as $$
   select format('select public.join_course_waitlist(%L, %L, %L, %L, %s, %s, %s, %L, %L)',
-    slug, 'Alumno de prueba', email, interest, other, stage, consent, 'privacidad-test', 'amigo-77')
+    slug, 'Alumno de prueba', email, interest, other, stage, consent, privacy, 'amigo-77')
 $$;
 
 create or replace function pg_temp.set_flag(on_ boolean) returns void language plpgsql as $$
@@ -95,7 +110,8 @@ select pg_temp.set_flag(false);
 
 -- La fila sembrada es el curso real anunciado, con su oferta en la tabla
 select pg_temp.expect(
-  (select count(*) = 1 and bool_and(title = 'Investigación' and discount_pct = 20 and discount_days = 14 and is_listed)
+  (select count(*) = 1 and bool_and(title = 'Investigación' and discount_pct = 20 and discount_days = 14 and is_listed
+     and terms <> '' and terms !~ '[0-9]')
    from public.upcoming_courses where slug = 'investigacion'),
   'W0. Falta la fila sembrada del curso Investigación');
 
@@ -110,19 +126,30 @@ select pg_temp.expect((select count(*) = 0 from public.course_waitlist), 'W1. Qu
 -- Una bandera en falso explícito se comporta igual que la ausente
 select pg_temp.expect((select value ->> 'courseWaitlist' = 'false' from public.platform_settings where key = 'feature_flags'),
   'W1. La bandera no quedó en falso');
+-- Y una bandera AUSENTE (sin la fila feature_flags) también está apagada. Sin sesión, el disparador de la bandera lo permite
+delete from public.platform_settings where key = 'feature_flags';
+select pg_temp.expect(not exists (select 1 from public.platform_settings where key = 'feature_flags'),
+  'W1. La fila feature_flags debía haberse borrado');
+select pg_temp.as_anon();
+select pg_temp.expect((select count(*) = 0 from public.public_upcoming_courses()),
+  'W1. Con la bandera ausente la lista debía salir vacía');
+select pg_temp.expect(pg_temp.state(pg_temp.join_sql('ausente@x.mx')) = 'P0002',
+  'W1. Con la bandera ausente el alta debía rechazarse con P0002');
+reset role;
+select pg_temp.expect((select count(*) = 0 from public.course_waitlist), 'W1. Quedó un registro con la bandera ausente');
 
 -- ===================================================================== W2. Bandera prendida
 select pg_temp.set_flag(true);
 select pg_temp.as_anon();
 select pg_temp.expect(
   (select count(*) = 1 and bool_and(slug = 'investigacion' and title = 'Investigación' and discount_pct = 20
-     and discount_days = 14 and blurb <> '')
+     and discount_days = 14 and blurb <> '' and terms <> '')
    from public.public_upcoming_courses()),
   'W2. La lista de cursos próximos no trae lo esperado');
 select pg_temp.expect(
-  (select array_agg(k order by k) = array['blurb', 'discount_days', 'discount_pct', 'slug', 'title']
+  (select array_agg(k order by k) = array['blurb', 'discount_days', 'discount_pct', 'slug', 'terms', 'title']
    from public.public_upcoming_courses() p, jsonb_object_keys(to_jsonb(p)) k),
-  'W2. La lista pública debe traer solo slug, title, blurb, discount_pct y discount_days');
+  'W2. La lista pública debe traer solo slug, title, blurb, discount_pct, discount_days y terms');
 reset role;
 -- Un curso que no se lista no sale ni admite altas
 update public.upcoming_courses set is_listed = false where slug = 'investigacion';
@@ -141,32 +168,32 @@ reset role;
 select pg_temp.as_anon();
 select pg_temp.from_ip('203.0.113.7, 10.0.0.1');
 select public.join_course_waitlist('investigacion', '  Ana   María  Pérez ', '  Ana.Perez@Ejemplo.MX ', 'thesis', 'no se guarda',
-  'clinical', true, 'privacidad-test', 'amigo-77') as r;
+  'clinical', true, '2026-10-22b', 'amigo-77') as r;
 reset role;
 select pg_temp.expect(
   (select count(*) = 1 and bool_and(
       name = 'Ana María Pérez' and email_norm = 'ana.perez@ejemplo.mx' and interest = 'thesis'
       and interest_other is null and stage = 'clinical' and consent_at is not null and consent_at <= now()
-      and privacy_version = 'privacidad-test' and user_id is null and referral_code = 'amigo-77'
+      and privacy_version = '2026-10-22b' and user_id is null and referral_code = 'amigo-77'
       and discount_pct = 20 and discount_days = 14)
    from public.course_waitlist),
   'W3. El alta válida no quedó como se esperaba');
 -- La respuesta es solo {ok: true}
 select pg_temp.as_anon();
 select pg_temp.expect(
-  public.join_course_waitlist('investigacion', 'Beto', 'beto@ejemplo.mx', 'other', '  Para un congreso  ', null, true, null, null)
+  public.join_course_waitlist('investigacion', 'Beto', 'beto@ejemplo.mx', 'other', '  Para un congreso  ', null, true, '2026-10-22b', null)
     = '{"ok": true}'::jsonb,
   'W3. La respuesta del alta debía ser {ok: true}');
 reset role;
 select pg_temp.expect(
-  (select interest = 'other' and interest_other = 'Para un congreso' and stage is null and privacy_version is null
+  (select interest = 'other' and interest_other = 'Para un congreso' and stage is null and privacy_version = '2026-10-22b'
      and referral_code is null
    from public.course_waitlist where email_norm = 'beto@ejemplo.mx'),
   'W3. El interés Otro con texto no quedó como se esperaba');
 -- La oferta copiada es la del momento del registro, aunque la tabla cambie después
 update public.upcoming_courses set discount_pct = 30, discount_days = 7 where slug = 'investigacion';
 select pg_temp.as_anon();
-select public.join_course_waitlist('investigacion', 'Carla', 'carla@ejemplo.mx', 'residency_cv', null, null, true, 'privacidad-test',
+select public.join_course_waitlist('investigacion', 'Carla', 'carla@ejemplo.mx', 'residency_cv', null, null, true, '2026-10-22b',
   'código raro con espacios') as r;
 reset role;
 select pg_temp.expect(
@@ -176,7 +203,7 @@ select pg_temp.expect(
 update public.upcoming_courses set discount_pct = 20, discount_days = 14 where slug = 'investigacion';
 -- Con sesión se guarda la cuenta
 select pg_temp.as_user('st1');
-select public.join_course_waitlist('investigacion', 'Alumno W1', 'alumno-w1@ejemplo.mx', 'publish', null, 'internship', true, 'privacidad-test', null) as r;
+select public.join_course_waitlist('investigacion', 'Alumno W1', 'alumno-w1@ejemplo.mx', 'publish', null, 'internship', true, '2026-10-22b', null) as r;
 reset role;
 select pg_temp.expect(
   (select user_id = pg_temp.id('st1') from public.course_waitlist where email_norm = 'alumno-w1@ejemplo.mx'),
@@ -184,7 +211,7 @@ select pg_temp.expect(
 
 -- ===================================================================== W4. El mismo correo no duplica
 select pg_temp.as_anon();
-select public.join_course_waitlist('investigacion', 'Otro nombre', '  ANA.PEREZ@EJEMPLO.MX  ', 'personal', null, 'resident', true, 'otra-version', null) as r;
+select public.join_course_waitlist('investigacion', 'Otro nombre', '  ANA.PEREZ@EJEMPLO.MX  ', 'personal', null, 'resident', true, '2026-10-23', null) as r;
 reset role;
 select pg_temp.expect(
   (select count(*) = 1 and bool_and(name = 'Ana María Pérez' and interest = 'thesis' and stage = 'clinical')
@@ -192,8 +219,8 @@ select pg_temp.expect(
   'W4. Un correo repetido duplicó o cambió el registro');
 select pg_temp.as_anon();
 select pg_temp.expect(
-  public.join_course_waitlist('investigacion', 'Ana', 'ANA.PEREZ@ejemplo.mx', 'thesis', null, null, true, null, null)
-    = public.join_course_waitlist('investigacion', 'Alguien nuevo', 'nuevo-w4@ejemplo.mx', 'thesis', null, null, true, null, null),
+  public.join_course_waitlist('investigacion', 'Ana', 'ANA.PEREZ@ejemplo.mx', 'thesis', null, null, true, '2026-10-22b', null)
+    = public.join_course_waitlist('investigacion', 'Alguien nuevo', 'nuevo-w4@ejemplo.mx', 'thesis', null, null, true, '2026-10-22b', null),
   'W4. La respuesta de un correo repetido debía ser igual a la de uno nuevo');
 reset role;
 
@@ -216,20 +243,44 @@ select pg_temp.expect(pg_temp.state(pg_temp.join_sql('con espacio@x.mx')) = '220
 select pg_temp.expect(pg_temp.state(pg_temp.join_sql('sin-punto@x')) = '22023', 'W5. Un correo sin punto en el dominio debía dar 22023');
 select pg_temp.expect(pg_temp.state(pg_temp.join_sql(repeat('a', 250) || '@x.mx')) = '22023', 'W5. Un correo de más de 254 caracteres debía dar 22023');
 select pg_temp.expect(
-  pg_temp.state(format('select public.join_course_waitlist(%L, %L, %L, %L, null, null, true, null, null)',
+  pg_temp.state(format('select public.join_course_waitlist(%L, %L, %L, %L, null, null, true, '2026-10-22b', null)',
     'investigacion', '   ', 'nombre-vacio@x.mx', 'thesis')) = '22023',
   'W5. Un nombre vacío debía dar 22023');
 select pg_temp.expect(
-  pg_temp.state(format('select public.join_course_waitlist(%L, %L, %L, %L, null, null, true, null, null)',
+  pg_temp.state(format('select public.join_course_waitlist(%L, %L, %L, %L, null, null, true, '2026-10-22b', null)',
     'investigacion', repeat('n', 121), 'nombre-largo@x.mx', 'thesis')) = '22023',
   'W5. Un nombre de más de 120 caracteres debía dar 22023');
+-- La versión del aviso no se acepta a ciegas
+select pg_temp.expect(pg_temp.state(pg_temp.join_sql('pv1@x.mx', privacy => 'null')) = '22023', 'W5. Sin versión del aviso debía dar 22023');
+select pg_temp.expect(pg_temp.state(pg_temp.join_sql('pv2@x.mx', privacy => '')) = '22023', 'W5. Una versión vacía debía dar 22023');
+select pg_temp.expect(pg_temp.state(pg_temp.join_sql('pv3@x.mx', privacy => 'privacidad-test')) = '22023',
+  'W5. Una versión con otra forma debía dar 22023');
+select pg_temp.expect(pg_temp.state(pg_temp.join_sql('pv4@x.mx', privacy => '2026-10-22bb')) = '22023',
+  'W5. Una versión con dos letras debía dar 22023');
+select pg_temp.expect(pg_temp.state(pg_temp.join_sql('pv5@x.mx', privacy => '2026-10-22; drop table x')) = '22023',
+  'W5. Una versión con texto extra debía dar 22023');
+select pg_temp.expect(pg_temp.state(pg_temp.join_sql('pv6@x.mx', privacy => repeat('1', 21))) = '22023',
+  'W5. Una versión de más de 20 caracteres debía dar 22023');
+-- Un nombre hecho solo de caracteres de formato invisibles queda vacío
+select pg_temp.expect(
+  pg_temp.state(format('select public.join_course_waitlist(%L, %L, %L, %L, null, null, true, %L, null)',
+    'investigacion', U&'\200B\202E\2066', 'invisible@x.mx', 'thesis', '2026-10-22b')) = '22023',
+  'W5. Un nombre de solo caracteres de formato debía dar 22023');
 reset role;
 select count(*) as despues from public.course_waitlist \gset
 select pg_temp.expect(:antes = :despues, 'W5. Una entrada inválida dejó un registro');
+-- Los caracteres de formato invisibles se quitan del nombre y del texto de Otro
+select pg_temp.as_anon();
+select public.join_course_waitlist('investigacion', U&'Zo\200B\202E\2066e  Ruiz\200F', 'zoe@ejemplo.mx', 'other',
+  U&'Para\200B un \202Econgreso', null, true, '2026-10-22b', null) as r;
+reset role;
+select pg_temp.expect(
+  (select name = 'Zoe Ruiz' and interest_other = 'Para un congreso' from public.course_waitlist where email_norm = 'zoe@ejemplo.mx'),
+  'W5. Los caracteres de formato invisibles debían quitarse del nombre y del texto de Otro');
 -- El texto de Otro solo se guarda con interés Otro, y se recorta a 200
 select pg_temp.as_anon();
-select public.join_course_waitlist('investigacion', 'Dora', 'dora@ejemplo.mx', 'personal', 'esto no se guarda', null, true, null, null) as r;
-select public.join_course_waitlist('investigacion', 'Eva', 'eva@ejemplo.mx', 'other', repeat('x', 500), null, true, null, null) as r;
+select public.join_course_waitlist('investigacion', 'Dora', 'dora@ejemplo.mx', 'personal', 'esto no se guarda', null, true, '2026-10-22b', null) as r;
+select public.join_course_waitlist('investigacion', 'Eva', 'eva@ejemplo.mx', 'other', repeat('x', 500), null, true, '2026-10-22b', null) as r;
 reset role;
 select pg_temp.expect(
   (select interest_other is null from public.course_waitlist where email_norm = 'dora@ejemplo.mx')
@@ -334,66 +385,108 @@ select pg_temp.expect(not exists (select 1 from public.course_waitlist where ema
   'W7. La baja no borró el registro');
 -- Quien se dio de baja puede volver a registrarse
 select pg_temp.as_anon();
-select public.join_course_waitlist('investigacion', 'Dora', 'dora@ejemplo.mx', 'personal', null, null, true, null, null) as r;
+select public.join_course_waitlist('investigacion', 'Dora', 'dora@ejemplo.mx', 'personal', null, null, true, '2026-10-22b', null) as r;
 reset role;
 select pg_temp.expect(exists (select 1 from public.course_waitlist where email_norm = 'dora@ejemplo.mx'),
   'W7. Quien se dio de baja no pudo volver a registrarse');
 
 -- ===================================================================== W8. Freno de abuso
+-- La huella es de la RED (/24 en IPv4, /48 en IPv6), con la IP de cf-connecting-ip y, si falta, la del último salto de
+-- x-forwarded-for. El primer salto lo escribe el cliente y no cuenta
 update public.platform_settings set value = '{"perIpPerHour": 3, "globalPerHour": 100000}'::jsonb where key = 'waitlist_limits';
 select pg_temp.as_anon();
-select pg_temp.from_ip('198.51.100.9, 10.1.1.1');
-select public.join_course_waitlist('investigacion', 'F1', 'f1-w8@ejemplo.mx', 'thesis', null, null, true, null, null) as r;
-select public.join_course_waitlist('investigacion', 'F2', 'f2-w8@ejemplo.mx', 'thesis', null, null, true, null, null) as r;
-select public.join_course_waitlist('investigacion', 'F3', 'f3-w8@ejemplo.mx', 'thesis', null, null, true, null, null) as r;
+select pg_temp.from_cf('198.51.100.9', '203.0.113.50, 10.1.1.1');
+select public.join_course_waitlist('investigacion', 'F1', 'f1-w8@ejemplo.mx', 'thesis', null, null, true, '2026-10-22b', null) as r;
+-- Otra IP de la misma red /24 comparte el cupo
+select pg_temp.from_cf('198.51.100.77', '203.0.113.51, 10.1.1.1');
+select public.join_course_waitlist('investigacion', 'F2', 'f2-w8@ejemplo.mx', 'thesis', null, null, true, '2026-10-22b', null) as r;
+select pg_temp.from_cf('198.51.100.200', '203.0.113.52, 10.1.1.1');
+select public.join_course_waitlist('investigacion', 'F3', 'f3-w8@ejemplo.mx', 'thesis', null, null, true, '2026-10-22b', null) as r;
 -- Una alta inválida no gasta intentos
 select pg_temp.state(pg_temp.join_sql('invalida-w8@x.mx', consent => 'false')) as ignorar \gset
+-- Cambiar el primer salto de x-forwarded-for no da un cupo nuevo
+select pg_temp.from_cf('198.51.100.1', '8.8.8.8');
 select pg_temp.expect(pg_temp.state(pg_temp.join_sql('f4-w8@ejemplo.mx')) = '54000',
-  'W8. La cuarta alta de la misma huella debía dar 54000');
+  'W8. La cuarta alta de la misma red debía dar 54000');
 reset role;
 select pg_temp.expect(not exists (select 1 from public.course_waitlist where email_norm = 'f4-w8@ejemplo.mx'),
   'W8. El alta frenada dejó un registro');
 select pg_temp.expect(
-  (select count(*) = 3 from public.course_waitlist_attempts
-    where ip_hash = encode(sha256(convert_to('198.51.100.9', 'UTF8')), 'hex')),
-  'W8. La huella de IP debía ser el sha256 del primer valor de x-forwarded-for, con tres intentos');
+  (select count(*) = 3 from public.course_waitlist_attempts where ip_hash = pg_temp.hash_of('198.51.100.0/24')),
+  'W8. La huella debía ser el sha256 de la red /24 de cf-connecting-ip, con tres intentos');
 select pg_temp.expect(
-  not exists (select 1 from public.course_waitlist_attempts where ip_hash like '%198.51.100%' or ip_hash like '%10.1.1.1%'),
+  not exists (select 1 from public.course_waitlist_attempts
+    where ip_hash like '%198.51.100%' or ip_hash like '%10.1.1.1%' or ip_hash like '%203.0.113%'),
   'W8. Quedó una IP en claro');
--- Otra huella sigue pasando, y la repetición de un correo ya registrado también cuenta intento
+select pg_temp.expect(
+  not exists (select 1 from public.course_waitlist_attempts
+    where ip_hash in (pg_temp.hash_of('203.0.113.0/24'), pg_temp.hash_of('8.8.8.0/24'), pg_temp.hash_of('10.1.1.0/24'))),
+  'W8. Con cf-connecting-ip, x-forwarded-for no debía contar');
+-- Sin cf-connecting-ip rige el ÚLTIMO salto de x-forwarded-for, no el primero que escribe el cliente
+select pg_temp.as_anon();
+select pg_temp.from_ip('9.9.9.9, 100.64.5.20');
+select public.join_course_waitlist('investigacion', 'X1', 'x1-w8@ejemplo.mx', 'thesis', null, null, true, '2026-10-22b', null) as r;
+select pg_temp.from_ip('8.8.8.8,100.64.5.99');
+select public.join_course_waitlist('investigacion', 'X2', 'x2-w8@ejemplo.mx', 'thesis', null, null, true, '2026-10-22b', null) as r;
+reset role;
+select pg_temp.expect(
+  (select count(*) = 2 from public.course_waitlist_attempts where ip_hash = pg_temp.hash_of('100.64.5.0/24'))
+  and not exists (select 1 from public.course_waitlist_attempts
+    where ip_hash in (pg_temp.hash_of('9.9.9.0/24'), pg_temp.hash_of('8.8.8.0/24'))),
+  'W8. Sin cf-connecting-ip debía contar el último salto de x-forwarded-for');
+-- La forma de la huella, directo en la ayuda. IPv4 /24, IPv6 /48, y lo que no es una IP cae en la fija
+select pg_temp.from_cf('192.0.2.200', '');
+select pg_temp.expect(public.course_waitlist_ip_hash() = pg_temp.hash_of('192.0.2.0/24'), 'W8. IPv4 debía agruparse en /24');
+select pg_temp.from_cf('2001:db8:abcd:1234::1', '');
+select pg_temp.expect(public.course_waitlist_ip_hash() = pg_temp.hash_of('2001:db8:abcd::/48'), 'W8. IPv6 debía agruparse en /48');
+select pg_temp.from_cf('2001:db8:abcd:ffff::99', '');
+select pg_temp.expect(public.course_waitlist_ip_hash() = pg_temp.hash_of('2001:db8:abcd::/48'),
+  'W8. Dos IPv6 de la misma /48 debían compartir huella');
+select pg_temp.from_cf('no-es-una-ip', '');
+select pg_temp.expect(public.course_waitlist_ip_hash() = pg_temp.hash_of('sin-ip'), 'W8. Una IP ilegible debía caer en la huella fija');
+-- Otra red sigue pasando
 select pg_temp.as_anon();
 select pg_temp.from_ip('192.0.2.55');
-select public.join_course_waitlist('investigacion', 'G1', 'g1-w8@ejemplo.mx', 'thesis', null, null, true, null, null) as r;
+select public.join_course_waitlist('investigacion', 'G1', 'g1-w8@ejemplo.mx', 'thesis', null, null, true, '2026-10-22b', null) as r;
 reset role;
 select pg_temp.expect(exists (select 1 from public.course_waitlist where email_norm = 'g1-w8@ejemplo.mx'),
-  'W8. Otra huella debía poder registrarse');
+  'W8. Otra red debía poder registrarse');
 -- Los intentos viejos no cuentan
 update public.course_waitlist_attempts set created_at = now() - interval '61 minutes'
-  where ip_hash = encode(sha256(convert_to('198.51.100.9', 'UTF8')), 'hex');
+  where ip_hash = pg_temp.hash_of('198.51.100.0/24');
 select pg_temp.as_anon();
 select pg_temp.from_ip('198.51.100.9');
 select pg_temp.expect(pg_temp.state(pg_temp.join_sql('f5-w8@ejemplo.mx')) = 'ok',
-  'W8. Pasada una hora la huella debía poder registrarse otra vez');
+  'W8. Pasada una hora la red debía poder registrarse otra vez');
 reset role;
--- El tope total corta aunque la huella sea nueva
+-- Los intentos de más de dos días se limpian en la siguiente alta que llega al final
+insert into public.course_waitlist_attempts (ip_hash, created_at) values (pg_temp.hash_of('vieja'), now() - interval '3 days');
+select pg_temp.as_anon();
+select pg_temp.from_ip('192.0.2.56');
+select public.join_course_waitlist('investigacion', 'G2', 'g2-w8@ejemplo.mx', 'thesis', null, null, true, '2026-10-22b', null) as r;
+reset role;
+select pg_temp.expect(not exists (select 1 from public.course_waitlist_attempts where ip_hash = pg_temp.hash_of('vieja')),
+  'W8. Un intento de hace tres días debía haberse limpiado');
+-- El tope total corta aunque la red sea nueva. Con >=, llegar al tope ya corta
 select count(*) as hora from public.course_waitlist_attempts where created_at > now() - interval '1 hour' \gset
 update public.platform_settings set value = jsonb_build_object('perIpPerHour', 1000, 'globalPerHour', :hora) where key = 'waitlist_limits';
 select pg_temp.as_anon();
 select pg_temp.from_ip('203.0.113.200');
 select pg_temp.expect(pg_temp.state(pg_temp.join_sql('h1-w8@ejemplo.mx')) = '54000',
-  'W8. El tope total debía cortar aunque la huella fuera nueva');
+  'W8. El tope total debía cortar aunque la red fuera nueva');
 reset role;
 select pg_temp.expect(not exists (select 1 from public.course_waitlist where email_norm = 'h1-w8@ejemplo.mx'),
   'W8. El alta frenada por el tope total dejó un registro');
--- Sin la cabecera todos comparten una huella fija. Y sin ajuste o con uno ilegible rigen los topes de respaldo
+-- Sin ajuste o con uno ilegible rigen los topes de respaldo, 5 por huella y 5000 en total
 update public.platform_settings set value = '"texto"'::jsonb where key = 'waitlist_limits';
-select pg_temp.expect((select per_ip_max = 5 and global_max = 200 from public.course_waitlist_limits()),
+select pg_temp.expect((select per_ip_max = 5 and global_max = 5000 from public.course_waitlist_limits()),
   'W8. Un ajuste ilegible debía dar los topes de respaldo');
 delete from public.platform_settings where key = 'waitlist_limits';
-select pg_temp.expect((select per_ip_max = 5 and global_max = 200 from public.course_waitlist_limits()),
+select pg_temp.expect((select per_ip_max = 5 and global_max = 5000 from public.course_waitlist_limits()),
   'W8. Sin ajuste debían regir los topes de respaldo');
+-- Sin cabeceras todos comparten una huella fija
 select set_config('request.headers', '', true);
-select pg_temp.expect(public.course_waitlist_ip_hash() =encode(sha256(convert_to('sin-ip', 'UTF8')), 'hex'),
+select pg_temp.expect(public.course_waitlist_ip_hash() = pg_temp.hash_of('sin-ip'),
   'W8. Sin cabecera la huella debía ser la fija');
 
 -- ===================================================================== W9. Permisos y forma de las funciones
@@ -438,6 +531,24 @@ begin
     end if;
   end loop;
 end $$;
+
+-- ===================================================================== W10. Borrar la cuenta borra su registro
+select pg_temp.expect(
+  (select confdeltype = 'c' from pg_constraint where conname = 'course_waitlist_user_id_fkey'
+     and conrelid = 'public.course_waitlist'::regclass),
+  'W10. La llave foránea de user_id debía ser on delete cascade');
+select pg_temp.expect(
+  exists (select 1 from public.course_waitlist where email_norm = 'alumno-w1@ejemplo.mx' and user_id = pg_temp.id('st1')),
+  'W10. Faltaba el registro hecho con sesión');
+select count(*) as sin_cuenta from public.course_waitlist where user_id is null \gset
+select count(*) as con_otra from public.course_waitlist where user_id is not null and user_id <> pg_temp.id('st1') \gset
+delete from auth.users where id = pg_temp.id('st1');
+select pg_temp.expect(not exists (select 1 from public.course_waitlist where email_norm = 'alumno-w1@ejemplo.mx'),
+  'W10. Borrar la cuenta debía borrar su registro');
+select pg_temp.expect(
+  (select count(*) = :sin_cuenta from public.course_waitlist where user_id is null)
+  and (select count(*) = :con_otra from public.course_waitlist where user_id is not null),
+  'W10. Borrar una cuenta no debía tocar los demás registros');
 
 rollback;
 

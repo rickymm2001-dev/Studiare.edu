@@ -1,5 +1,5 @@
-// Textos del registro anticipado de los cursos próximos (docs/REGISTRO_ANTICIPADO.md). El porcentaje y la vigencia del
-// descuento llegan del servidor (upcoming_courses) y aquí solo se arman las frases, nunca se escriben números.
+// Textos del registro anticipado de los cursos próximos (docs/REGISTRO_ANTICIPADO.md). El porcentaje del descuento y
+// el texto de las condiciones llegan del servidor (upcoming_courses) y aquí no se escribe ninguna condición comercial.
 // Español de México con trato de tú
 import { plural } from '../plural';
 import type { WaitlistInterest, WaitlistStage } from '@/data/waitlist/waitlist';
@@ -29,19 +29,8 @@ export const waitlistLaneText = {
     intro:
       'Déjanos tu nombre y tu correo y te avisamos por correo cuando abra el curso. No necesitas cuenta y no pagas nada.',
     conditionsTitle: 'Condiciones del registro',
-    conditions: (pct: number, days: number) => [
-      'El registro es gratis y no te obliga a comprar.',
-      ...(pct > 0
-        ? [
-            `Cuando el curso abra, tendrás ${percent(pct)} de descuento sobre su precio.`,
-            'El descuento es para el correo con el que te registras, se usa una sola vez y no se suma a otras promociones.',
-            ...(days > 0
-              ? [`Está vigente ${plural(days, 'día', 'días')} desde que abra el curso.`]
-              : []),
-          ]
-        : []),
-      'Solo usamos tus datos para escribirte sobre este curso.',
-    ],
+    /** Va junto al texto de condiciones del servidor, con el porcentaje del servidor */
+    offerLine: (pct: number) => `Descuento de registro anticipado, ${percent(pct)}`,
     removal: 'Puedes pedir tu baja cuando quieras escribiendo a soporte.',
     removalWithEmail: 'Puedes pedir tu baja cuando quieras escribiendo a',
     removalMailSubject: 'Baja del registro anticipado',
@@ -79,8 +68,8 @@ export const waitlistLaneText = {
     },
   },
   done: {
-    title: 'Listo',
-    body: 'Listo. Te avisaremos por correo cuando abra el curso.',
+    title: 'Quedaste registrado',
+    body: 'Te avisaremos por correo cuando abra el curso.',
   },
   interests: {
     thesis: 'Para mi tesis',
@@ -95,7 +84,7 @@ export const waitlistLaneText = {
     clinical: 'Ciclos clínicos',
     internship: 'Internado',
     social_service: 'Servicio social',
-    general_physician: 'Médico general',
+    general_physician: 'Medicina general (ya con título)',
     resident: 'Residente',
   } satisfies Record<WaitlistStage, string>,
   admin: {
@@ -139,8 +128,8 @@ export const waitlistLaneText = {
     ] as const,
     remove: 'Dar de baja',
     removeTitle: 'Dar de baja este registro',
-    removeBody:
-      'Se borra el registro de esta persona y deja de recibir avisos de este curso. No se puede deshacer.',
+    removeBody: (email: string) =>
+      `Se borra el registro de ${email} y deja de recibir avisos de este curso. No se puede deshacer.`,
     removeConfirm: 'Sí, dar de baja',
     removed: 'Registro dado de baja.',
     removeUnchanged: 'Ese registro ya no existía.',

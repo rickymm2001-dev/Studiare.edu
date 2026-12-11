@@ -2,7 +2,7 @@
 // (src/data/waitlist/waitlistForm.ts), asocia cada error a su campo con aria, lleva el foco al primer error, deshabilita
 // el botón mientras envía y, al terminar, dice lo mismo exista ya el correo o no. Con sesión, nombre y correo ya
 // van llenos. El código de invitación se lee al enviar, sin cambiarlo
-import { useId, useRef, useState, type SyntheticEvent } from 'react';
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
@@ -114,12 +114,15 @@ export function WaitlistForm({
     });
     if (result.ok) {
       setStatus({ kind: 'done' });
-      // El foco pasa al mensaje de éxito, que reemplaza al formulario
-      queueMicrotask(() => doneRef.current?.focus());
       return;
     }
     setStatus({ kind: 'failed', reason: result.reason });
   };
+
+  // El foco pasa al mensaje de éxito cuando reemplaza al formulario
+  useEffect(() => {
+    if (status.kind === 'done') doneRef.current?.focus();
+  }, [status.kind]);
 
   if (status.kind === 'done') {
     return (
@@ -181,7 +184,6 @@ export function WaitlistForm({
         }}
       />
       <fieldset
-        role="radiogroup"
         className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
         aria-describedby={interestError ? `${interestId}-error` : undefined}
         aria-required
@@ -205,7 +207,7 @@ export function WaitlistForm({
           </label>
         ))}
         {interestError ? (
-          <p id={`${interestId}-error`} role="alert" className="m-0 text-sm text-danger">
+          <p id={`${interestId}-error`} className="m-0 text-sm text-danger">
             {interestError}
           </p>
         ) : null}
@@ -270,7 +272,7 @@ export function WaitlistForm({
           </div>
         </div>
         {consentError ? (
-          <p id={`${consentId}-error`} role="alert" className="m-0 text-sm text-danger">
+          <p id={`${consentId}-error`} className="m-0 text-sm text-danger">
             {consentError}
           </p>
         ) : null}

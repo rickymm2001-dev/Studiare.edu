@@ -6,6 +6,7 @@
 import { Layers } from 'lucide-react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { isPregradoBuild } from '@/config/audience';
 import { coveringAccess } from '@/data/catalog/coverage';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { Button } from '@/ui/components/button';
@@ -48,6 +49,8 @@ export function SubjectMonogram({ title }: { title: string }) {
   );
 }
 
+const loadNoUpcoming: LoadUpcoming = () => Promise.resolve([]);
+
 export function StoreScreen({
   loadCatalog = defaultLoadCatalog,
   loadAccess = defaultLoadAccess,
@@ -56,7 +59,8 @@ export function StoreScreen({
   ...plans
 }: StoreScreenProps) {
   const { state, retry } = useStoreData(loadCatalog, loadAccess);
-  const upcoming = useUpcomingCourses(loadUpcoming);
+  // Los cursos próximos son solo de la construcción de pregrado. En las demás ni se pregunta al servidor
+  const upcoming = useUpcomingCourses(isPregradoBuild() ? loadUpcoming : loadNoUpcoming);
   return (
     <>
       <ScreenHeader title={text.title} description={text.description} />

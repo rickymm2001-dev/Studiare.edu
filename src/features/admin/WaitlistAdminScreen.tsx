@@ -13,6 +13,7 @@ import {
 import { WAITLIST_INTERESTS, WAITLIST_STAGES } from '@/data/waitlist/waitlist';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { Button } from '@/ui/components/button';
+import { ResultTable } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice, Pager, Panel } from './CourseAdminShared';
 import { showDate } from './courseAdminDates';
@@ -70,77 +71,65 @@ function EntriesTable({
   onRemove: (row: WaitlistEntry) => void;
   busy: boolean;
 }) {
+  // Tabla desde 40rem y tarjetas en el teléfono, como las demás pantallas del panel
   return (
-    <div className="overflow-x-auto">
-      <table
-        aria-label={copy.tableLabel}
-        className="w-full min-w-[40rem] border-collapse text-left text-sm"
-      >
-        <thead>
-          <tr className="border-b border-line text-fg-muted">
-            <th scope="col" className="py-2 pr-3">
-              {copy.cols.date}
-            </th>
-            <th scope="col" className="py-2 pr-3">
-              {copy.cols.course}
-            </th>
-            <th scope="col" className="py-2 pr-3">
-              {copy.cols.name}
-            </th>
-            <th scope="col" className="py-2 pr-3">
-              {copy.cols.email}
-            </th>
-            <th scope="col" className="py-2 pr-3">
-              {copy.cols.interest}
-            </th>
-            <th scope="col" className="py-2 pr-3">
-              {copy.cols.stage}
-            </th>
-            <th scope="col" className="py-2 pr-3">
-              {copy.cols.invite}
-            </th>
-            <th scope="col" className="py-2 pr-3">
-              {copy.cols.offer}
-            </th>
-            <th scope="col" className="py-2">
-              <span className="sr-only">{copy.remove}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.id} className="border-b border-line align-top">
-              <td className="py-2 pr-3">{showDate(row.createdAt)}</td>
-              <td className="py-2 pr-3">{row.slug}</td>
-              <td className="py-2 pr-3 break-words">{row.name}</td>
-              <td className="py-2 pr-3 break-all">{row.email}</td>
-              <td className="py-2 pr-3">
-                {waitlistLaneText.interests[row.interest]}
-                {row.interestOther ? (
-                  <span className="block text-fg-muted break-words">{row.interestOther}</span>
-                ) : null}
-              </td>
-              <td className="py-2 pr-3">{row.stage ? waitlistLaneText.stages[row.stage] : ''}</td>
-              <td className="py-2 pr-3 break-all">{row.referralCode ?? ''}</td>
-              <td className="py-2 pr-3">{copy.offer(row.discountPct, row.discountDays)}</td>
-              <td className="py-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy}
-                  aria-label={`${copy.remove} ${row.email}`}
-                  onClick={() => {
-                    onRemove(row);
-                  }}
-                >
-                  {copy.remove}
-                </Button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <ResultTable
+      caption={copy.tableLabel}
+      rows={rows}
+      rowKey={(row) => row.id}
+      columns={[
+        { id: 'name', header: copy.cols.name, title: true, cell: (row) => row.name },
+        { id: 'email', header: copy.cols.email, className: 'break-all', cell: (row) => row.email },
+        { id: 'date', header: copy.cols.date, cell: (row) => showDate(row.createdAt) },
+        { id: 'course', header: copy.cols.course, cell: (row) => row.slug },
+        {
+          id: 'interest',
+          header: copy.cols.interest,
+          cell: (row) => (
+            <>
+              {waitlistLaneText.interests[row.interest]}
+              {row.interestOther ? (
+                <span className="block break-words text-fg-muted">{row.interestOther}</span>
+              ) : null}
+            </>
+          ),
+        },
+        {
+          id: 'stage',
+          header: copy.cols.stage,
+          cell: (row) => (row.stage ? waitlistLaneText.stages[row.stage] : ''),
+        },
+        {
+          id: 'invite',
+          header: copy.cols.invite,
+          className: 'break-all',
+          cell: (row) => row.referralCode ?? '',
+        },
+        {
+          id: 'offer',
+          header: copy.cols.offer,
+          cell: (row) => copy.offer(row.discountPct, row.discountDays),
+        },
+        {
+          id: 'remove',
+          header: copy.remove,
+          actions: true,
+          cell: (row) => (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              aria-label={`${copy.remove} ${row.email}`}
+              onClick={() => {
+                onRemove(row);
+              }}
+            >
+              {copy.remove}
+            </Button>
+          ),
+        },
+      ]}
+    />
   );
 }
 
@@ -204,7 +193,7 @@ export function WaitlistAdminScreen({ api = waitlistAdminApi }: { api?: Waitlist
       {removing ? (
         <ConfirmPanel
           title={copy.removeTitle}
-          body={copy.removeBody}
+          body={copy.removeBody(removing.email)}
           confirmLabel={copy.removeConfirm}
           busy={busy}
           error={error}

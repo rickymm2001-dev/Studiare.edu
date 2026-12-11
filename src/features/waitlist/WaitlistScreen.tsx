@@ -1,5 +1,5 @@
 // /proximamente/:slug. La página pública del registro anticipado de un curso próximo. Sin cuenta y sin pago. Muestra
-// el curso, las condiciones del descuento con los números del servidor y el formulario. Si el servidor no devuelve el
+// el curso, las condiciones tal como las fijó el servidor (el texto terms y el porcentaje) y el formulario. Si el servidor no devuelve el
 // curso (bandera apagada, curso no listado, sin servidor) dice que no está disponible. Con sesión, nombre y correo ya
 // van llenos
 import { Link, useParams } from 'react-router';
@@ -31,7 +31,10 @@ export interface WaitlistScreenProps {
   supportEmail?: string | null;
 }
 
-/** Las condiciones del descuento, sobrias y con los números del servidor, y cómo pedir la baja */
+/**
+ * Las condiciones del registro, con el texto y el porcentaje del servidor. Sin texto de condiciones no hay bloque.
+ * Debajo, siempre, cómo pedir la baja
+ */
 export function WaitlistConditions({
   course,
   supportEmail,
@@ -39,19 +42,25 @@ export function WaitlistConditions({
   course: UpcomingCourse;
   supportEmail: string | null;
 }) {
+  const terms = course.terms.trim();
   return (
-    <section
-      aria-labelledby="condiciones-registro"
-      className="flex flex-col gap-3 rounded-lg border border-line bg-panel/60 p-5"
-    >
-      <h2 id="condiciones-registro" className="m-0 text-base font-bold text-fg">
-        {text.page.conditionsTitle}
-      </h2>
-      <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5 text-sm text-fg">
-        {text.page.conditions(course.discountPct, course.discountDays).map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
+    <>
+      {terms ? (
+        <section
+          aria-labelledby="condiciones-registro"
+          className="flex flex-col gap-3 rounded-lg border border-line bg-panel/60 p-5"
+        >
+          <h2 id="condiciones-registro" className="m-0 text-base font-bold text-fg">
+            {text.page.conditionsTitle}
+          </h2>
+          {course.discountPct > 0 ? (
+            <p className="m-0 text-sm font-semibold text-fg">
+              {text.page.offerLine(course.discountPct)}
+            </p>
+          ) : null}
+          <p className="m-0 whitespace-pre-line text-sm text-fg">{terms}</p>
+        </section>
+      ) : null}
       <p className="m-0 text-sm text-fg-muted">
         {supportEmail ? (
           <>
@@ -68,7 +77,7 @@ export function WaitlistConditions({
           text.page.removal
         )}
       </p>
-    </section>
+    </>
   );
 }
 

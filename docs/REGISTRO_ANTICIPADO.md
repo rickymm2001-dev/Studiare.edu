@@ -5,7 +5,7 @@ Pedido de Ricardo para el curso de Investigación. Aparece como un curso más en
 ## Qué se construyó
 
 - **Base de datos.** Migración `supabase/migrations/20270101000001_course_waitlist.sql`, sin editar ninguna anterior y repetible sin daño.
-  - `upcoming_courses` guarda los cursos anunciados. La fila de Investigación se siembra con título, descripción corta, 20 por ciento de descuento y 14 días de vigencia. El porcentaje y la vigencia viven aquí y en ningún otro lado. Ni el cliente ni los textos escriben esos números.
+  - `upcoming_courses` guarda los cursos anunciados. La fila de Investigación se siembra con título, descripción corta, 20 por ciento de descuento, 14 días de vigencia y un texto de condiciones (`terms`). El porcentaje, la vigencia y las condiciones viven aquí y en ningún otro lado. Ni el cliente ni los textos escriben esos números ni ninguna condición comercial.
   - `course_waitlist` guarda cada registro (nombre, correo normalizado, interés, etapa opcional, consentimiento con su hora y la versión del aviso de privacidad, la cuenta si había sesión, el código de invitación con el que llegó y el descuento prometido). Un registro por correo y curso.
   - Las dos tablas, y la de intentos del freno de abuso, están cerradas a la API. Nadie las lee ni las escribe directo. Todo pasa por funciones.
   - `public_upcoming_courses()` y `join_course_waitlist(...)` las ejecutan anónimos y cuentas. La primera lista los cursos próximos y la segunda da el alta. Con la bandera apagada la primera no devuelve nada y la segunda rechaza el alta.
@@ -13,18 +13,27 @@ Pedido de Ricardo para el curso de Investigación. Aparece como un curso más en
 - **Pantallas.**
   - Portada. Una tarjeta más debajo del catálogo.
   - Tienda. Una tarjeta más al final de las materias.
-  - Página pública `/proximamente/investigacion` con las condiciones del descuento y el formulario. No pide cuenta.
+  - Página pública `/proximamente/investigacion` con el formulario y, si `terms` trae texto, un bloque de condiciones con ese texto y el porcentaje del servidor. Si `terms` viene vacío no se muestra el bloque. No pide cuenta.
   - Panel de admin, pestaña Registro anticipado dentro de Cursos. Conteos por interés y por etapa, tabla paginada, botón Dar de baja y botón Descargar CSV.
 - **Textos** en `src/i18n/lanes/waitlist.ts`.
 
 ## Cómo funciona el registro
 
 - Pide nombre, correo, para qué le interesa el curso (tesis, currículum rumbo a la residencia, publicar o presentar en un congreso, un proyecto en curso, interés personal u otro con texto corto) y, opcional, en qué etapa está.
-- Pide marcar que acepta recibir correos sobre el curso, con liga al aviso de privacidad. Se guarda la versión vigente del aviso. No se tocó el texto legal.
+- Pide marcar que acepta recibir correos sobre el curso, con liga al aviso de privacidad. Se guarda la versión vigente del aviso, y el servidor rechaza una versión que no tenga la forma de las del repo (por ejemplo 2026-10-22b). No se tocó el texto legal.
 - Si la persona tiene sesión, nombre y correo ya van llenos.
 - Si llegó por una liga de invitación, se guarda el código con el que llegó. Solo se lee, no se cambia la atribución de nadie.
-- Al terminar dice Listo y no revela si el correo ya estaba registrado. Un mismo correo no se duplica, ni con mayúsculas ni con espacios de más.
+- Al terminar dice que quedó registrado y no revela si el correo ya estaba registrado. Un mismo correo no se duplica, ni con mayúsculas ni con espacios de más.
 - Los datos de la lista no viajan al modelo de IA ni a la analítica.
+
+## Antes de prender la bandera
+
+Son requisitos, no sugerencias.
+
+1. **Aviso de privacidad.** Hoy el aviso no describe este tratamiento. Hay que sumarle que se recogen nombre, correo, interés, etapa, código de invitación y una huella de red de personas que quizá no tienen cuenta, con la finalidad de avisarles del curso y con su plazo de conservación, y subir la versión del aviso. Lo hace Ricardo con el visto bueno del abogado, en `src/i18n/legalDocs.ts` y `PRIVACY_NOTICE_VERSION`. Esta migración y esta rama no los tocan.
+2. **Condiciones.** Ricardo decide el texto final y se escribe en `upcoming_courses.terms` (ver abajo). El texto sembrado solo dice que el registro no cuesta y no obliga a comprar, y que al abrir el curso se avisará por correo con el descuento y sus condiciones.
+3. **Correo de soporte.** Verificar que `VITE_SUPPORT_EMAIL` esté puesta al publicar. Sin ella la página de baja dice solo que se escriba a soporte, sin dirección.
+4. La migración aplicada en la base real, con el sí de Ricardo.
 
 ## Cómo prender la bandera
 
@@ -51,6 +60,18 @@ update public.upcoming_courses
 
 Cada registro conserva la oferta que se le prometió al registrarse. El cambio vale para quien se registre después. Para dejar de ofrecer descuento se pone `discount_pct = 0`, y las pantallas dejan de mencionarlo.
 
+## Cómo cambiar las condiciones
+
+La página muestra exactamente el texto de `terms`, sin agregarle nada. Si queda vacío no se muestra el bloque de condiciones. Las condiciones finales las decide Ricardo.
+
+```sql
+update public.upcoming_courses
+   set terms = 'Aquí el texto de las condiciones.'
+ where slug = 'investigacion';
+```
+
+Mientras no exista el cobro con descuento, el texto no debe prometer una mecánica que todavía no existe.
+
 Para ocultar un curso sin borrarlo, `update public.upcoming_courses set is_listed = false where slug = '...';`.
 
 Para anunciar otro curso próximo se agrega una fila en `upcoming_courses` con su `slug`, título, descripción, porcentaje y días.
@@ -62,7 +83,7 @@ Cuando alguien pida su baja por correo a soporte, hay dos caminos.
 - En el panel de admin, Cursos, Registro anticipado, botón Dar de baja junto a su renglón.
 - En el editor SQL, `delete from public.course_waitlist where email_norm = lower(btrim('correo@ejemplo.mx'));`
 
-Es una lista de interés y no un libro contable, así que aquí el borrado es real. Esa persona puede volver a registrarse cuando quiera. Si alguien borra su cuenta de Studiare, su registro de la lista se queda, sin la liga a la cuenta, hasta que pida su baja.
+Es una lista de interés y no un libro contable, así que aquí el borrado es real. Esa persona puede volver a registrarse cuando quiera. Si alguien borra su cuenta de Studiare, su registro hecho con sesión se borra con ella, porque `user_id` es una llave foránea con `on delete cascade` y `delete_my_account` borra la fila de `auth.users`. `delete_my_data`, que conserva la cuenta, no toca esta tabla. Un registro hecho sin sesión solo sale con la baja que pida su titular.
 
 ## Cómo ver los registros
 
@@ -79,36 +100,41 @@ El botón Descargar CSV arma el archivo en el navegador, con acentos legibles en
 
 ## Freno de abuso y su límite
 
-La función de alta está abierta a cualquiera, así que lleva un freno propio. Guarda una huella (sha256 del primer valor de `x-forwarded-for`, nunca la IP) y rechaza con error 54000 si en la última hora hay más de 5 altas de esa huella o más de 200 en total. Los topes están en `platform_settings`, clave `waitlist_limits`, y se cambian así.
+La función de alta está abierta a cualquiera, así que lleva un freno propio.
+
+- La IP sale de `cf-connecting-ip`, que pone Cloudflare y pisa lo que mande el cliente. Si no existe, sale del último salto de `x-forwarded-for`, que agrega el proxy más cercano. El primer salto lo puede escribir el cliente y no cuenta.
+- Se agrupa por red, /24 en IPv4 y /48 en IPv6, y de eso se saca el sha256. Nunca se guarda la IP en claro, y cambiar de IP dentro de la misma red no da un cupo nuevo.
+- Se rechaza con error 54000 cuando en la última hora ya hay 5 intentos de esa huella o 5000 en total. Un lock de transacción por huella evita que dos altas simultáneas se salten el conteo.
+- Los topes están en `platform_settings`, clave `waitlist_limits`, y se cambian así.
 
 ```sql
 update public.platform_settings
-   set value = '{"perIpPerHour": 5, "globalPerHour": 200}'::jsonb
+   set value = '{"perIpPerHour": 5, "globalPerHour": 5000}'::jsonb
  where key = 'waitlist_limits';
 ```
 
-Es un freno y no un captcha. Quien cambie de IP o falsee la cabecera evita el tope por huella. El tope total acota el daño, que sería llenar la lista con correos inventados, y esos se limpian con el editor SQL. Las huellas de más de dos días se borran solas. Si llega a hacer falta más protección, va delante de la base (por ejemplo Turnstile) y no dentro.
+Es un freno y no un captcha. Quien tenga muchas redes evita el tope por huella, y el tope total de 5000 por hora no es un corte barato sino un respaldo contra una inundación. El daño sería llenar la lista con correos inventados, que se limpian con el editor SQL. Las huellas de más de dos días se borran al llegar una alta que termina bien, porque un error deshace todo lo de su transacción. Si llega a hacer falta más protección, va delante de la base (por ejemplo Turnstile) y no dentro.
 
 ## Lo que falta
 
 - **Cobro con descuento.** Hoy el descuento solo es una promesa guardada. Lo propuesto para cuando abra el curso es ligarlo al correo verificado de la cuenta, de un solo uso, sin sumarse a otras promociones, vigente los días de `discount_days` desde la apertura, y aplicado solo en el servidor al abrir la orden. Nada de eso existe todavía.
 - **Envío de correos.** No se envía ninguno ni hay proveedor conectado. Abajo van dos borradores.
 - **Verificación del correo.** El correo del registro no se verifica. Alguien podría registrar el correo de otra persona. Por eso el descuento tendría que ligarse a una cuenta con correo verificado y no al simple registro.
-- **Bitácora de bajas.** Dar de baja no deja renglón en la bitácora del panel, porque su lista de acciones es cerrada y habría que editar una migración anterior.
+- **Bitácora de bajas.** Dar de baja no deja renglón en la bitácora del panel, porque el check de `admin_course_actions` tiene una lista cerrada de acciones. Registrarlas sí es posible con una migración nueva que reemplace ese check. Queda pendiente.
 
 ## Decisiones por confirmar con Ricardo
 
 - El porcentaje y la vigencia sembrados (20 por ciento y 14 días) son propuestas. Se cambian con el SQL de arriba.
 - La descripción corta del curso es sobria y sin promesas. Conviene que Ricardo la revise antes de prender la bandera.
-- Las condiciones que ve el público. Gratis, sin obligación de comprar, un solo uso, para el correo registrado, sin sumarse a otras promociones y con la vigencia en días desde que abra. Si alguna no es lo que quiere, se ajusta antes de prender.
-- La baja se pide escribiendo a soporte. Si la variable `VITE_SUPPORT_EMAIL` no está puesta al publicar, la página dice solo que se escriba a soporte, sin dirección.
+- Las condiciones que ve el público. Son el texto de `terms` y las decide Ricardo. Los borradores de correo de abajo suponen un solo uso, para el correo registrado, sin sumarse a otras promociones y con vigencia en días desde que abra. Nada de eso está en las pantallas ni en el código, y si se quiere decir, se escribe en `terms`.
+- La baja se pide escribiendo a soporte. Verificar `VITE_SUPPORT_EMAIL` antes de prender. Si no está puesta al publicar, la página dice solo que se escriba a soporte, sin dirección.
 - Si el descuento se podrá usar en cualquier compra del curso o solo en la materia completa.
 - Cuánto tiempo se conserva la lista después de abrir el curso.
 - Si conviene pedir la etapa como obligatoria. Hoy es opcional.
 
 ## Borrador 1. Confirmación de registro
 
-No se envía desde ningún lado. Es para cuando se conecte el envío.
+No se envía desde ningún lado. Es para cuando se conecte el envío. Lo que prometen sobre uso único y vigencia tiene que coincidir con lo que Ricardo escriba en `terms`.
 
 **Asunto.** Quedaste en la lista de {{curso}}
 

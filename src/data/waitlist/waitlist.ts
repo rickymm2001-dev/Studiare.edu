@@ -37,6 +37,7 @@ const UpcomingRowSchema = z.object({
   blurb: z.string().max(400),
   discount_pct: z.int().min(0).max(100),
   discount_days: z.int().min(0).max(365),
+  terms: z.string().max(1000),
 });
 
 export interface UpcomingCourse {
@@ -46,6 +47,8 @@ export interface UpcomingCourse {
   /** La oferta del registro anticipado, tal como la fijó el servidor. 0 es sin descuento */
   discountPct: number;
   discountDays: number;
+  /** Las condiciones del registro anticipado, en el texto que fijó el servidor. Vacío si no hay */
+  terms: string;
 }
 
 export type UpcomingCoursesResult = { ok: true; courses: UpcomingCourse[] } | { ok: false };
@@ -64,6 +67,7 @@ export async function loadUpcomingCourses(cloud: SupabaseClient): Promise<Upcomi
         blurb: row.blurb,
         discountPct: row.discount_pct,
         discountDays: row.discount_days,
+        terms: row.terms,
       })),
     };
   } catch {

@@ -56,9 +56,10 @@ describe('WaitlistAdminScreen', () => {
     ).toHaveTextContent('1');
     const stage = screen.getByRole('region', { name: copy.byStage });
     expect(within(stage).getByText(copy.noStage).nextElementSibling).toHaveTextContent('1');
-    const table = await screen.findByRole('table', { name: copy.tableLabel });
-    expect(within(table).getByText('p1@ejemplo.mx')).toBeVisible();
-    expect(within(table).getByText('Congreso')).toBeVisible();
+    // Sin matchMedia (jsdom) la lista se pinta como en el teléfono, en tarjetas
+    const list = await screen.findByRole('list', { name: copy.tableLabel });
+    expect(within(list).getByText('p1@ejemplo.mx')).toBeVisible();
+    expect(within(list).getByText('Congreso')).toBeVisible();
   });
 
   it('sin registros lo dice', async () => {
@@ -88,7 +89,9 @@ describe('WaitlistAdminScreen', () => {
     const remove = vi.fn().mockResolvedValue({ ok: true, value: true });
     render(<WaitlistAdminScreen api={fakeApi({ remove })} />);
     await user.click(await screen.findByRole('button', { name: `${copy.remove} p1@ejemplo.mx` }));
-    expect(screen.getByRole('alertdialog')).toHaveTextContent(copy.removeBody);
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent(copy.removeBody('p1@ejemplo.mx'));
+    expect(dialog).toHaveTextContent('p1@ejemplo.mx');
     expect(remove).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: copy.removeConfirm }));
     await waitFor(() => {

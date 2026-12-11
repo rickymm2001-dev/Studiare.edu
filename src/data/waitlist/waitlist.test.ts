@@ -18,6 +18,7 @@ const row = (patch: object = {}) => ({
   blurb: 'Metodología.',
   discount_pct: 20,
   discount_days: 14,
+  terms: 'Condiciones de prueba.',
   ...patch,
 });
 
@@ -47,6 +48,7 @@ describe('loadUpcomingCourses', () => {
           blurb: 'Metodología.',
           discountPct: 35,
           discountDays: 7,
+          terms: 'Condiciones de prueba.',
         },
       ],
     });

@@ -20,6 +20,7 @@ const COURSE: UpcomingCourse = {
   blurb: 'Metodología de prueba.',
   discountPct: 40,
   discountDays: 14,
+  terms: 'Condiciones de prueba.',
 };
 const wrap = (node: React.ReactNode) => render(<MemoryRouter>{node}</MemoryRouter>);
 const later = () => new Promise((resolve) => setTimeout(resolve, 20));

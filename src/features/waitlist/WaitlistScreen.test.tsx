@@ -17,6 +17,7 @@ const course = (patch: Partial<UpcomingCourse> = {}): UpcomingCourse => ({
   blurb: 'Metodología de prueba.',
   discountPct: 35,
   discountDays: 9,
+  terms: 'Texto de condiciones del servidor.',
   ...patch,
 });
 
@@ -38,32 +39,42 @@ const renderAt = (path: string, courses: UpcomingCourse[], supportEmail: string 
   );
 
 describe('WaitlistScreen', () => {
-  it('muestra el curso, las condiciones con el porcentaje y los días del servidor y el formulario', async () => {
+  it('muestra el curso, el texto de condiciones y el porcentaje del servidor y el formulario', async () => {
     renderAt('/proximamente/investigacion', [course()]);
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Investigación');
     const conditions = screen.getByRole('region', { name: text.page.conditionsTitle });
-    expect(conditions).toHaveTextContent('35 % de descuento');
-    expect(conditions).toHaveTextContent('9 días');
-    expect(conditions).toHaveTextContent('no te obliga a comprar');
-    expect(conditions).toHaveTextContent('una sola vez');
-    expect(conditions).toHaveTextContent('no se suma a otras promociones');
+    expect(conditions).toHaveTextContent('Texto de condiciones del servidor.');
+    expect(conditions).toHaveTextContent('35 %');
     expect(screen.getByRole('form', { name: text.form.title })).toBeVisible();
     expect(screen.getByText(text.page.badge)).toBeVisible();
   });
 
-  it('otro porcentaje del servidor cambia la frase, así que nada está escrito en el cliente', async () => {
-    renderAt('/proximamente/investigacion', [course({ discountPct: 10, discountDays: 1 })]);
+  it('no escribe ninguna condición comercial propia, solo muestra lo que manda el servidor', async () => {
+    renderAt('/proximamente/investigacion', [
+      course({ discountPct: 10, terms: 'Otro texto del servidor.' }),
+    ]);
     const conditions = await screen.findByRole('region', { name: text.page.conditionsTitle });
-    expect(conditions).toHaveTextContent('10 % de descuento');
-    expect(conditions).toHaveTextContent('1 día desde');
+    expect(conditions).toHaveTextContent('Otro texto del servidor.');
+    expect(conditions).toHaveTextContent('10 %');
     expect(conditions).not.toHaveTextContent('35');
+    expect(document.body).not.toHaveTextContent('una sola vez');
+    expect(document.body).not.toHaveTextContent('no se suma');
+    expect(document.body).not.toHaveTextContent('vigente');
   });
 
   it('con descuento en cero no promete ninguno', async () => {
     renderAt('/proximamente/investigacion', [course({ discountPct: 0, discountDays: 0 })]);
     const conditions = await screen.findByRole('region', { name: text.page.conditionsTitle });
-    expect(conditions).not.toHaveTextContent('descuento');
-    expect(conditions).toHaveTextContent('no te obliga a comprar');
+    expect(conditions).not.toHaveTextContent('%');
+    expect(conditions).toHaveTextContent('Texto de condiciones del servidor.');
+  });
+
+  it('sin texto de condiciones no hay bloque de condiciones, pero sí la baja y el formulario', async () => {
+    renderAt('/proximamente/investigacion', [course({ terms: '   ' })]);
+    expect(await screen.findByRole('form', { name: text.form.title })).toBeVisible();
+    expect(screen.queryByRole('region', { name: text.page.conditionsTitle })).toBeNull();
+    expect(screen.queryByText(text.page.conditionsTitle)).toBeNull();
+    expect(screen.getByText(text.page.removal)).toBeVisible();
   });
 
   it('la baja lleva al correo de soporte de la app, y sin él no inventa uno', async () => {

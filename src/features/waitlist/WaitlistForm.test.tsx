@@ -80,6 +80,23 @@ describe('WaitlistForm, validación', () => {
     expect(screen.getByRole('checkbox', { name: form.consent })).toHaveFocus();
   });
 
+  it('el resumen es el aviso de alerta y los errores de interés y consentimiento van por aria-describedby', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(screen.getByRole('button', { name: form.submit }));
+    // Los errores de interés y consentimiento, que son de este formulario, no llevan role alert. El resumen sí
+    expect(screen.getByText(form.errorSummary)).toHaveAttribute('role', 'alert');
+    expect(screen.getByText(form.errors.interest_required)).not.toHaveAttribute('role');
+    expect(screen.getByText(form.errors.consent_required)).not.toHaveAttribute('role');
+    expect(screen.getByRole('checkbox', { name: form.consent })).toHaveAccessibleDescription(
+      form.errors.consent_required,
+    );
+    expect(screen.getByRole('group', { name: form.interestLegend })).toHaveAccessibleDescription(
+      form.errors.interest_required,
+    );
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+  });
+
   it('el texto de Otro solo aparece con ese interés', async () => {
     const user = userEvent.setup();
     renderForm();
@@ -161,7 +178,7 @@ describe('WaitlistForm, envío', () => {
     });
   });
 
-  it('deshabilita el botón mientras envía, no deja enviar dos veces y luego dice Listo', async () => {
+  it('deshabilita el botón mientras envía, no deja enviar dos veces y luego confirma el registro', async () => {
     const user = userEvent.setup();
     let finish: (value: JoinWaitlistResult) => void = () => undefined;
     const join = vi.fn().mockReturnValue(
@@ -187,7 +204,10 @@ describe('WaitlistForm, envío', () => {
     await fillValid(user);
     await user.click(screen.getByRole('button', { name: form.submit }));
     const done = await screen.findByRole('status');
-    expect(done).toHaveTextContent('Listo. Te avisaremos por correo cuando abra el curso');
+    expect(done).toHaveTextContent(waitlistLaneText.done.title);
+    expect(done).toHaveTextContent('Te avisaremos por correo cuando abra el curso');
+    // El foco pasa al mensaje de éxito
+    expect(done).toHaveFocus();
     expect(done.textContent).not.toMatch(/ya estab|ya te registr|repetid/i);
   });
 });
