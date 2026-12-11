@@ -659,7 +659,37 @@ insert into public.platform_settings (key, value) values ('feature_flags', '{"go
 on conflict (key) do update set value = public.platform_settings.value || '{"googleSignIn": true}', updated_at = now();
 ```
 
-8. Recarga la app. En Crear cuenta y en Ya tengo cuenta debe aparecer Continuar con Google. Si Google no está activado en Supabase, el botón lleva a una página de error, por eso la bandera va al final
+8. Recarga la app. En pregrado debe aparecer Continuar con Google debajo del formulario de Entrar (/acceso/entrar) y de Crear cuenta (/acceso/registro). En la construcción del ENARM aparece en Crear cuenta y en Ya tengo cuenta de la bienvenida. Si Google no está activado en Supabase, el botón lleva a una página de error, por eso la bandera va al final
+9. Una cuenta nueva que entra con Google pasa por Completa tu registro, que pide alias, edad mínima y aviso de privacidad. En un equipo nuevo no se pide el código del correo, porque el servidor cuenta la sesión de Google (amr oauth) como verificada. Esa es una decisión que te toca confirmar
+
+### Cómo activar Entrar con Apple
+
+Necesitas una cuenta de Apple Developer de pago (Apple Developer Program). Los pasos siguen la guía de Supabase, Sign in with Apple, en la parte del flujo OAuth para web.
+
+1. En developer.apple.com, en Certificates, Identifiers & Profiles, anota tu Team ID. Son 10 letras y números y se ve arriba a la derecha de la consola
+2. En Identifiers crea un App ID, por ejemplo mx.studiare.app, y en sus Capabilities marca Sign in with Apple. Deja vacío el endpoint de notificaciones servidor a servidor, porque Supabase no lo usa
+3. En Identifiers crea un Services ID, por ejemplo mx.studiare.web. Ese identificador es el Client ID que va en Supabase
+4. En ese Services ID activa Sign in with Apple, elige el App ID del paso 2 y en Website URLs pon el dominio bkjbcdwglyllizupokqm.supabase.co y la Return URL https://bkjbcdwglyllizupokqm.supabase.co/auth/v1/callback
+5. En Services, Sign in with Apple for Email Communication, registra el dominio o el correo desde el que Studiare manda correos. Sin eso, los correos a un correo relevo de Apple no llegan
+6. En Keys crea una clave con Sign in with Apple, ligada al App ID. Baja el archivo AuthKey_XXXXXXXXXX.p8, que solo se descarga una vez, y anota su Key ID. Guarda el archivo fuera del repo y fuera del chat. Si se pierde o se expone, revócalo y crea otra
+7. El secreto que pide Supabase no es el archivo .p8. Es un JWT que se firma con ese archivo, el Team ID, el Key ID y el Services ID. La guía de Supabase trae un generador que corre en tu navegador (no funciona en Safari). Ese JWT caduca a más tardar a los 6 meses y hay que generar otro y pegarlo antes de que venza, o nadie podrá entrar con Apple. Pon un recordatorio cada 5 meses
+8. En Supabase abre Authentication, Sign In / Providers, Apple, actívalo y pega el Services ID en Client IDs (si algún día hay app nativa, el Services ID va primero en esa lista) y el JWT en Secret Key. No los pegues en ningún otro lado
+9. En Authentication, URL Configuration revisa que la dirección pública de la app esté en Redirect URLs, igual que con Google
+10. Prende la bandera appleSignIn con esto en el SQL Editor
+
+```sql
+insert into public.platform_settings (key, value) values ('feature_flags', '{"appleSignIn": true}')
+on conflict (key) do update set value = public.platform_settings.value || '{"appleSignIn": true}', updated_at = now();
+```
+
+11. Recarga la app. En pregrado debe aparecer Continuar con Apple debajo del formulario de Entrar y de Crear cuenta. Si Apple no está activado en Supabase, el botón lleva a una página de error, por eso la bandera va al final
+
+Advertencias de Apple
+
+- Ocultar mi correo. Apple deja que el alumno esconda su correo y nos entrega un correo relevo de privaterelay.appleid.com. Ese correo no coincide con una cuenta que el alumno ya tenga con su correo real, así que nace una cuenta aparte, sin sus compras. Si pasa, se resuelve a mano desde soporte
+- Registro por invitación. Mientras el registro esté cerrado, un correo relevo nunca estará invitado y el gancho lo rechaza. El aviso de la app le explica que entre con el correo con el que lo invitaron
+- Nombre. En el flujo OAuth para web Apple no manda el nombre del alumno. No hace falta, porque Completa tu registro pide el alias
+- Equipo nuevo. Igual que con Google, una sesión de Apple no pide el código del correo en un equipo nuevo (amr oauth)
 
 ### Cómo prender el segundo factor del equipo
 

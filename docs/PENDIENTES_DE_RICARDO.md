@@ -342,6 +342,25 @@ Lo que hace la sesión, sin pedirte nada más.
 - **Token de la API de Supabase del entorno.** También lo rechaza. Con él la sesión podría aplicar cambios sin que apruebes cada consulta
 - **main.** Lo publicado esta noche vive en pregrado/integracion. Falta que digas si también lo quieres en main
 
+## Entrar con Google y con Apple (D-154, 2026-12-11)
+
+El código ya está listo y apagado. Cada botón aparece cuando su proveedor quede configurado y se prenda su bandera. Los pasos completos están en docs/SUPABASE.md, en Cómo activar Entrar con Google y Cómo activar Entrar con Apple. Ningún secreto se pega en el chat ni en el repo, solo en Supabase
+
+- **Google, lo puedes hacer hoy y es gratis.** En Google Cloud crea la pantalla de consentimiento (nombre Studiare, dominio studiare.com.mx y un correo de soporte) y un ID de cliente web con la URI de redirección `https://bkjbcdwglyllizupokqm.supabase.co/auth/v1/callback`. Pega el Client ID y el secreto en Supabase, en Authentication, Sign In / Providers, Google. Revisa que studiare.com.mx esté en Redirect URLs. Al final avisa a la sesión para prender la bandera googleSignIn
+- **Apple, pide la cuenta de Apple Developer de pago.** Si todavía no la tienes, se contrata en developer.apple.com y tarda de uno a varios días en activarse, más si es a nombre de la empresa. Con la cuenta activa hacen falta estos datos
+  - Team ID
+  - Un App ID con Sign in with Apple
+  - Un Services ID, que es el Client ID, con el dominio `bkjbcdwglyllizupokqm.supabase.co` y la misma Return URL de arriba
+  - Una clave .p8 con su Key ID. Se descarga una sola vez y se guarda fuera del repo y del chat
+  - El secreto para Supabase, que es un JWT que se genera con esa clave. Caduca a los 6 meses, así que hace falta un recordatorio cada 5 meses para renovarlo. Si vence, nadie entra con Apple
+  - Registrar el correo desde el que Studiare manda correos, para que lleguen a quien esconde su correo
+- **Decide si con Google o Apple se omite el código en un equipo nuevo.** Hoy el servidor da por verificada esa sesión y no pide el código del correo. Recomendación, dejarlo así, porque Google y Apple ya confirmaron a la persona
+- **Decide qué hacer con Ocultar mi correo de Apple.** Si el alumno esconde su correo nace una cuenta aparte, sin sus compras, y se arregla a mano desde soporte. Recomendación, aceptarlo y avisarlo en la pantalla antes de prender Apple
+- **Aviso de privacidad.** Cuando se prendan, el aviso debe nombrar a Google y a Apple. Los textos legales no los edita la sesión
+- **El resumen del aviso dice Es un borrador para revisión del abogado.** Sale en Completa tu registro, justo donde el alumno acepta. Los usuarios simulados lo marcaron como lo que más resta confianza. Es texto legal, así que lo cambias tú o tu abogado
+- **Completa tu registro todavía habla del ENARM.** En pregrado muestra los permisos de Party y de Análisis con IA y palabras como duelos, XP y puntaje oficial. Vale para toda cuenta nueva, no solo las de Google o Apple. Recomendación, que la sesión esconda en pregrado los permisos que no aplican y acorte la pantalla. Falta tu sí, porque toca qué consentimientos se piden
+- **Menores de 18.** Hoy no pueden crear cuenta y la pantalla no les dice qué hacer. Decide si se queda así o si se explica
+
 ## Esta semana
 
 5. **Borra la función vacía stripe-config-check** (respuesta 4). En Supabase, Edge Functions, stripe-config-check, Delete function. Desde la sesión no se puede borrar

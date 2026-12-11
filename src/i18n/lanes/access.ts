@@ -71,7 +71,7 @@ export const accessLaneText = {
   signUp: {
     title: 'Crea tu cuenta',
     description:
-      'Solo tu correo y una contraseña. Verificamos tu correo una vez y después entras sin códigos.',
+      'Con tu correo y una contraseña. Verificamos tu correo una vez y después entras sin códigos.',
     adultAccept: (age: number) => `Confirmo que tengo ${age} años o más.`,
     adultError: (age: number) => `Para crear una cuenta necesitas tener ${age} años o más.`,
     // Aviso neutro. La aceptación del aviso de privacidad se registra después, en Completa tu registro
@@ -107,7 +107,7 @@ export const accessLaneText = {
   signIn: {
     title: 'Entra a tu cuenta',
     description:
-      'Con tu correo y tu contraseña. Tu sesión se queda guardada en este equipo. Tu cuenta solo puede estar abierta en un equipo a la vez, así que si entras aquí se cierra la sesión del otro.',
+      'Tu sesión se queda guardada en este equipo. Tu cuenta solo puede estar abierta en un equipo a la vez, así que si entras aquí se cierra la sesión del otro.',
     submit: 'Entrar',
     submitting: 'Entrando',
     forgot: 'Olvidé mi contraseña',
@@ -125,6 +125,17 @@ export const accessLaneText = {
       rate_limited: 'Hay demasiados intentos. Espera unos minutos y vuelve a intentar.',
       failed: 'No pudimos entrar. Revisa tu conexión e intenta de nuevo.',
       no_cloud: 'La nube no está conectada en esta versión.',
+    },
+  },
+  /** Entrar o crear cuenta con Google o con Apple, debajo del formulario, solo con su bandera prendida */
+  providers: {
+    or: 'o',
+    // Supabase une las identidades que comparten un correo verificado, así que es la misma cuenta
+    sameAccount: 'Si ya tienes cuenta, elige el mismo correo y entras a esa misma cuenta.',
+    appleShareEmail: 'Con Apple, elige Compartir mi correo.',
+    failed: {
+      google: 'No pudimos abrir Google. Intenta de nuevo o usa tu correo.',
+      apple: 'No pudimos abrir Apple. Intenta de nuevo o usa tu correo.',
     },
   },
   newDevice: {
@@ -212,7 +223,7 @@ export const accessLaneText = {
   notice: {
     verifyTitle: 'Confirma tu correo para abrir tu cuenta aquí',
     verifyBody:
-      'Es un equipo nuevo y, para proteger tu cuenta, te pedimos un código que llega a tu correo. Entra con tu contraseña y escribe el código.',
+      'Es un equipo nuevo y, para proteger tu cuenta, confirmamos que eres tú. Vuelve a entrar. Con tu contraseña te pedimos un código que llega a tu correo.',
     action: 'Volver a entrar',
     dismiss: 'Entendido',
   },

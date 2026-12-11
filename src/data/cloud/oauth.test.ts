@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// Entrar con Google y leer el error con el que regresa Supabase, de Google o del enlace del correo (B9).
+// Entrar con Google o con Apple y leer el error con el que regresa Supabase, del proveedor o del enlace del
+// correo (B9 y pregrado).
 // Las direcciones tienen la forma que arman redirectErrors (internal/api/external.go) y
 // prepErrorRedirectURL (internal/api/verify.go) de supabase/auth
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -8,9 +9,12 @@ import {
   GOOGLE_REDIRECT_KEY,
   GOOGLE_REDIRECT_TTL_MS,
   isLinkError,
+  OAUTH_REDIRECT_KEY,
   readOAuthRedirectError,
   signInWithGoogle,
+  signInWithProvider,
   takeGoogleRedirect,
+  takeOAuthRedirect,
   withoutOAuthError,
 } from './oauth';
 
@@ -20,6 +24,8 @@ const invitation = encodeURIComponent(
 );
 const GOOGLE = { fromGoogle: true };
 const EMAIL = { fromGoogle: false };
+const APPLE = { provider: 'apple' } as const;
+const NO_PROVIDER = { provider: null };
 
 afterEach(() => {
   sessionStorage.clear();
@@ -83,6 +89,31 @@ describe('el error con el que regresa Google', () => {
   });
 });
 
+describe('el error con el que regresa Apple', () => {
+  it('se lee igual que el de Google y nunca como del enlace del correo', () => {
+    const invited = `${APP}?error=access_denied&error_code=&error_description=${invitation}#error=access_denied&error_description=${invitation}&sb=`;
+    expect(readOAuthRedirectError(invited, APPLE)).toBe('invitation_required');
+    // Cancelar en Apple llega como el access_denied del proveedor, sin código
+    expect(readOAuthRedirectError(`${APP}#error=access_denied&sb=`, APPLE)).toBe('cancelled');
+    expect(
+      readOAuthRedirectError(`${APP}?error=server_error&error_code=bad_oauth_state`, APPLE),
+    ).toBe('failed');
+    // Hasta un otp_expired, que no manda Apple, se lee como falla del proveedor si la pestaña salió a Apple
+    expect(
+      readOAuthRedirectError(`${APP}#error=access_denied&error_code=otp_expired&sb=`, APPLE),
+    ).toBe('failed');
+  });
+
+  it('sin la marca de ningún proveedor, el mismo error es del enlace del correo', () => {
+    expect(readOAuthRedirectError(`${APP}#error=access_denied&sb=`, NO_PROVIDER)).toBe(
+      'link_failed',
+    );
+    expect(
+      readOAuthRedirectError(`${APP}#error=access_denied&error_code=otp_expired&sb=`, NO_PROVIDER),
+    ).toBe('link_expired');
+  });
+});
+
 describe('el error del enlace del correo', () => {
   it('un enlace vencido o ya usado se avisa como del correo y nunca como cancelar en Google', () => {
     const expired = `${APP}#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&sb=`;
@@ -131,6 +162,71 @@ describe('la marca de la salida a Google', () => {
     // La página que carga al volver de Google sí la toma
     expect(takeGoogleRedirect(Date.now(), nextPage())).toBe(true);
     expect(sessionStorage.getItem(GOOGLE_REDIRECT_KEY)).toBeNull();
+  });
+});
+
+describe('la marca guarda de qué proveedor salió la pestaña', () => {
+  it('dice el proveedor una sola vez y la marca vieja, con solo la hora, cuenta como de Google', () => {
+    expect(OAUTH_REDIRECT_KEY).toBe(GOOGLE_REDIRECT_KEY);
+    expect(takeOAuthRedirect()).toBeNull();
+    sessionStorage.setItem(OAUTH_REDIRECT_KEY, `apple:${markedBeforeThisPage()}`);
+    expect(takeOAuthRedirect()).toBe('apple');
+    expect(takeOAuthRedirect()).toBeNull();
+    sessionStorage.setItem(OAUTH_REDIRECT_KEY, `google:${markedBeforeThisPage()}`);
+    expect(takeOAuthRedirect()).toBe('google');
+    sessionStorage.setItem(OAUTH_REDIRECT_KEY, markedBeforeThisPage());
+    expect(takeOAuthRedirect()).toBe('google');
+  });
+
+  it('una marca vencida, de un proveedor desconocido o rota no cuenta y se borra', () => {
+    const old = Date.now() - GOOGLE_REDIRECT_TTL_MS - 1;
+    for (const raw of [`apple:${String(old)}`, `facebook:${markedBeforeThisPage()}`, 'apple:x']) {
+      sessionStorage.setItem(OAUTH_REDIRECT_KEY, raw);
+      expect(takeOAuthRedirect(), raw).toBeNull();
+      expect(sessionStorage.getItem(OAUTH_REDIRECT_KEY), raw).toBeNull();
+    }
+  });
+
+  it('la marca de Apple que puso esta misma página se queda para su regreso', () => {
+    const marked = `apple:${String(Date.now())}`;
+    sessionStorage.setItem(OAUTH_REDIRECT_KEY, marked);
+    expect(takeOAuthRedirect()).toBeNull();
+    expect(sessionStorage.getItem(OAUTH_REDIRECT_KEY)).toBe(marked);
+    expect(takeOAuthRedirect(Date.now(), nextPage())).toBe('apple');
+  });
+
+  it('takeGoogleRedirect solo dice que sí con la marca de Google', () => {
+    sessionStorage.setItem(OAUTH_REDIRECT_KEY, `apple:${markedBeforeThisPage()}`);
+    expect(takeGoogleRedirect()).toBe(false);
+    expect(sessionStorage.getItem(OAUTH_REDIRECT_KEY)).toBeNull();
+  });
+});
+
+describe('signInWithProvider', () => {
+  it('marca la salida con el proveedor y lo pide a Supabase con la dirección de regreso', async () => {
+    const calls: unknown[] = [];
+    const cloud = {
+      auth: {
+        signInWithOAuth: (params: unknown) => {
+          calls.push(params);
+          return Promise.resolve({ data: { url: 'https://x' }, error: null });
+        },
+      },
+    } as unknown as SupabaseClient;
+    expect(await signInWithProvider(cloud, 'apple', APP)).toEqual({ ok: true });
+    expect(calls).toEqual([{ provider: 'apple', options: { redirectTo: APP } }]);
+    expect(sessionStorage.getItem(OAUTH_REDIRECT_KEY)).toMatch(/^apple:\d+$/);
+    expect(takeOAuthRedirect(Date.now(), nextPage())).toBe('apple');
+  });
+
+  it('si Supabase no puede armar la dirección, quita la marca', async () => {
+    const cloud = {
+      auth: {
+        signInWithOAuth: () => Promise.resolve({ data: null, error: { message: 'x' } }),
+      },
+    } as unknown as SupabaseClient;
+    expect(await signInWithProvider(cloud, 'apple', APP)).toEqual({ ok: false });
+    expect(sessionStorage.getItem(OAUTH_REDIRECT_KEY)).toBeNull();
   });
 });
 

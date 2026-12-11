@@ -39,6 +39,8 @@ export const accountsText = {
     or: 'o',
     google: 'Continuar con Google',
     googleOpening: 'Abriendo Google…',
+    apple: 'Continuar con Apple',
+    appleOpening: 'Abriendo Apple…',
     googleFailed: 'No pudimos abrir Google. Intenta de nuevo o usa tu correo.',
     googleCreateHint:
       'Con Google no escribes tu correo, usamos el de tu cuenta de Google. Google también nos manda tu nombre y tu foto de perfil. Se guardan junto con tu acceso, pero Studiare no los usa ni los muestra.',

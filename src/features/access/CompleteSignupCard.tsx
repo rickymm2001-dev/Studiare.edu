@@ -12,6 +12,7 @@ import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { usePreferences } from '@/app/preferences';
 import { screenPath } from '@/app/screens';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
+import { signupMethodOf } from '@/data/analytics/catalog';
 import { trackSignupCompleted } from '@/data/analytics/control';
 import { recordPrivacyAcceptance } from '@/data/cloud/account';
 import { loadCloud } from '@/data/cloud/client';
@@ -110,10 +111,9 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
       }
       // Una cuenta nueva que acaba de completar su registro (B15, 1.5 y 4.1). Sin cómo nos conoció (D-132)
       trackSignupCompleted(consents.product_analytics, {
-        method:
-          cloudState.status === 'linked' && cloudState.identity.provider === 'google'
-            ? 'google'
-            : 'email',
+        method: signupMethodOf(
+          cloudState.status === 'linked' ? cloudState.identity.provider : null,
+        ),
         target_specialty_set: Boolean(specialty),
       });
       markTourPending(user.id);

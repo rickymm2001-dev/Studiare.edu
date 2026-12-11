@@ -5,7 +5,9 @@ import {
   FEATURE_FLAGS,
   FEATURE_FLAG_NAMES,
   FLAGS_KEY,
+  RELOAD_FREE_FLAGS,
   StoredFlagsSchema,
+  changedFlagNames,
   isFeatureEnabled,
   readAppEnv,
   readStoredFlags,
@@ -93,6 +95,18 @@ describe('banderas de lanzamiento', () => {
         stored: { paymentsTestMode: false },
       }),
     ).toBe(false);
+  });
+
+  it('Apple nace apagado en los tres entornos, sirve a las dos audiencias y lo prende el servidor', () => {
+    expect(FEATURE_FLAGS.appleSignIn).not.toHaveProperty('audience');
+    expect(FEATURE_FLAGS.googleSignIn).not.toHaveProperty('audience');
+    for (const appEnv of APP_ENVS) {
+      expect(isFeatureEnabled('appleSignIn', { appEnv, stored: null }), appEnv).toBe(false);
+      expect(isFeatureEnabled('appleSignIn', { appEnv, stored: { googleSignIn: true } })).toBe(
+        false,
+      );
+      expect(isFeatureEnabled('appleSignIn', { appEnv, stored: { appleSignIn: true } })).toBe(true);
+    }
   });
 
   it('Google y el segundo factor nacen apagados en todos lados y los prende el servidor (B9)', () => {
@@ -288,5 +302,21 @@ describe('banderas por audiencia (D-152)', () => {
 
   it('una bandera sin audiencia no cambia con ella', () => {
     expect(resolveFlag(FEATURE_FLAGS.guidedTour, 'production', undefined, 'pregrado')).toBe(true);
+  });
+});
+
+describe('banderas que cambiaron entre dos copias (D-154)', () => {
+  it('nombra solo las que difieren, y una bandera sin valor cuenta igual que una copia vacía', () => {
+    expect(changedFlagNames(null, null)).toEqual([]);
+    expect(changedFlagNames(null, {})).toEqual([]);
+    expect(changedFlagNames(null, { googleSignIn: true })).toEqual(['googleSignIn']);
+    expect(changedFlagNames({ googleSignIn: true }, { googleSignIn: true })).toEqual([]);
+    expect(
+      changedFlagNames({ googleSignIn: true, demoTools: false }, { appleSignIn: true }).sort(),
+    ).toEqual(['appleSignIn', 'demoTools', 'googleSignIn']);
+  });
+
+  it('las que se aplican sin recargar son solo las de los botones de acceso', () => {
+    expect([...RELOAD_FREE_FLAGS].sort()).toEqual(['appleSignIn', 'googleSignIn']);
   });
 });

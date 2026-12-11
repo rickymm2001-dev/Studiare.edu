@@ -1,9 +1,9 @@
 // Lo que falta para entrar de lleno (B9 del plan del cambio). Lo pone CloudBridge y lo leen el marco de
 // la app y la bienvenida. El segundo factor del equipo, el registro que un perfil que nació sin
-// formulario todavía no completa y el aviso de por qué no se pudo entrar con Google o con el enlace del
-// correo. No guarda nada en el navegador.
+// formulario todavía no completa y el aviso de por qué no se pudo entrar con Google, con Apple o con el enlace
+// del correo. No guarda nada en el navegador.
 import { create } from 'zustand';
-import type { OAuthRedirectError } from '@/data/cloud/oauth';
+import type { OAuthProvider, OAuthRedirectError } from '@/data/cloud/oauth';
 
 /**
  * Segundo factor de esta sesión. not-required para el alumno o con la bandera apagada. checking
@@ -34,8 +34,10 @@ export type SignupGateState =
 interface AccessStore {
   mfa: MfaGateState;
   signup: SignupGateState;
-  /** Por qué Supabase regresó con un error de Google o del enlace del correo, para el aviso global */
+  /** Por qué Supabase regresó con un error de Google, de Apple o del enlace del correo, para el aviso global */
   oauthError: OAuthRedirectError | null;
+  /** De qué proveedor volvió la pestaña con ese error. Google si no se sabe. No cuenta con un error del enlace */
+  oauthProvider: OAuthProvider;
   /**
    * Vuelve a revisar con la nube, como al entrar. Lo pone CloudBridge mientras hay una cuenta conectada
    * y lo usan Intentar de nuevo y Completa tu registro al guardar
@@ -43,7 +45,8 @@ interface AccessStore {
   recheck: (() => void) | null;
   setMfa: (mfa: MfaGateState) => void;
   setSignup: (signup: SignupGateState) => void;
-  setOAuthError: (error: OAuthRedirectError | null) => void;
+  /** Sin proveedor, el error se avisa como de Google, como antes de Apple */
+  setOAuthError: (error: OAuthRedirectError | null, provider?: OAuthProvider) => void;
   setRecheck: (recheck: (() => void) | null) => void;
   /** Completa tu registro ya guardó. Deja entrar y pide al puente que suba la cuenta y sincronice */
   finishSignup: () => void;
@@ -57,6 +60,7 @@ export const useAccess = create<AccessStore>()((set, get) => ({
   mfa: { status: 'not-required' },
   signup: NO_SIGNUP_PENDING,
   oauthError: null,
+  oauthProvider: 'google',
   recheck: null,
   setMfa: (mfa) => {
     set({ mfa });
@@ -64,8 +68,8 @@ export const useAccess = create<AccessStore>()((set, get) => ({
   setSignup: (signup) => {
     set({ signup });
   },
-  setOAuthError: (oauthError) => {
-    set({ oauthError });
+  setOAuthError: (oauthError, oauthProvider = 'google') => {
+    set({ oauthError, oauthProvider });
   },
   setRecheck: (recheck) => {
     set({ recheck });
