@@ -273,6 +273,11 @@ describe('Ficha de curso', () => {
     ).toBeNull();
     expect(screen.queryByRole('region', { name: text.mobileBar.label })).toBeNull();
     expect(screen.getAllByText(t.lanes.catalog.card.notForSale).length).toBeGreaterThan(0);
+    expect(screen.getByText(text.sidebar.notForSaleBody)).toBeVisible();
+    // Sin precio no se listan las formas de pago ni lo que trae la compra, y nada invita a pagar o a crear cuenta
+    expect(screen.queryByRole('list', { name: t.lanes.content.store.factsLabel })).toBeNull();
+    expect(screen.queryByText(t.lanes.content.store.includesTitle)).toBeNull();
+    expect(screen.queryByRole('link', { name: text.sidebar.signUp })).toBeNull();
     expect(screen.getByText(text.aboutTitle)).toBeVisible();
   });
 

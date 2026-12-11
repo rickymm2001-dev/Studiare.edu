@@ -7,14 +7,14 @@
     {
       "id": "subject-desktop",
       "file": "materia-computadora.webp",
-      "width": 1648,
-      "height": 1198
+      "width": 1952,
+      "height": 614
     },
     {
       "id": "block-phone",
       "file": "bloque-telefono.webp",
       "width": 780,
-      "height": 1006
+      "height": 636
     }
   ]
 }

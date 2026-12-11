@@ -185,7 +185,7 @@ export function CourseDetailScreen({
               {text.partOf(subject.title)} {hasSample ? text.sampleNotice : null}
             </p>
           </section>
-          <PurchaseIncludes />
+          {owned || block.offer ? <PurchaseIncludes /> : null}
         </>
       ),
     },
@@ -308,19 +308,25 @@ export function CourseDetailScreen({
                   />
                 </div>
               ) : (
-                <CoursePrice priceMxn={null} className="text-base" />
+                // Sin precio no hay nada que comprar. Se dice claro y no se listan las formas de pago
+                <div className="flex flex-col gap-1.5" data-not-for-sale>
+                  <CoursePrice priceMxn={null} className="text-base text-fg" />
+                  <p className="m-0 text-sm text-fg-muted">{sidebar.notForSaleBody}</p>
+                </div>
               )}
-              <ul
-                aria-label={store.factsLabel}
-                className="m-0 flex list-none flex-col gap-2 p-0 text-sm text-fg"
-              >
-                {store.facts.map((fact) => (
-                  <li key={fact} className="flex items-start gap-2.5">
-                    <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-primary-ink" />
-                    {fact}
-                  </li>
-                ))}
-              </ul>
+              {owned || block.offer ? (
+                <ul
+                  aria-label={store.factsLabel}
+                  className="m-0 flex list-none flex-col gap-2 p-0 text-sm text-fg"
+                >
+                  {store.facts.map((fact) => (
+                    <li key={fact} className="flex items-start gap-2.5">
+                      <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-primary-ink" />
+                      {fact}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           </div>
           {subject.offer && !subjectOwned && !owned ? (

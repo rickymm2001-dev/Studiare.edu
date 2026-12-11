@@ -44,7 +44,14 @@ async function shot(
   const device = info.project.name === 'pregrado-mobile' ? 'telefono' : 'escritorio';
   const name = `${String(number).padStart(2, '0')}-${slug}-${device}`;
   mkdirSync(join(CAPTURAS_DIR, '.fichas'), { recursive: true });
-  await page.screenshot({ path: join(CAPTURAS_DIR, `${name}.png`), fullPage: true });
+  const file = join(CAPTURAS_DIR, `${name}.png`);
+  try {
+    await page.screenshot({ path: file, fullPage: true });
+  } catch {
+    // Una página muy larga en teléfono pasa el tamaño máximo de imagen del navegador a doble densidad. Se toma a
+    // densidad sencilla, que se ve menos nítida pero completa
+    await page.screenshot({ path: file, fullPage: true, scale: 'css' });
+  }
   writeFileSync(
     join(CAPTURAS_DIR, '.fichas', `${name}.json`),
     JSON.stringify({ number, slug, title, device, file: `${name}.png` }),
@@ -72,6 +79,23 @@ test.describe('capturas públicas', () => {
   capture(1, 'portada', 'Portada', async ({ page }, snap) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // Las imágenes de más abajo cargan al acercarse. Se recorre la página para que salgan en la captura completa
+    // Solo las visibles. En teléfono la captura de computadora está oculta y nunca carga
+    for (const image of await page.locator('img[loading="lazy"]:visible').all()) {
+      await image.scrollIntoViewIfNeeded();
+    }
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          [...document.images]
+            .filter((image) => image.offsetParent !== null)
+            .every((image) => image.complete && image.naturalWidth > 0),
+        ),
+      )
+      .toBe(true);
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
     await snap();
   });
   capture(2, 'privacidad', 'Aviso de privacidad', async ({ page }, snap) => {
@@ -128,6 +152,12 @@ test.describe('capturas de la alumna', () => {
   capture(8, 'ficha-bloque', 'Ficha de un bloque', async ({ page }, snap) => {
     await page.goto('/cursos/materia-uno/bloque-a');
     await expect(page.getByRole('heading', { level: 1, name: 'Bloque de prueba A' })).toBeVisible();
+    await snap();
+  });
+  // Un curso que todavía no tiene precio. No debe ofrecer comprar, ni en la barra lateral ni en la barra del teléfono
+  capture(38, 'ficha-sin-venta', 'Ficha de un curso sin venta', async ({ page }, snap) => {
+    await page.goto('/cursos/materia-uno/bloque-b');
+    await expect(page.getByRole('heading', { level: 1, name: 'Bloque de prueba B' })).toBeVisible();
     await snap();
   });
   capture(9, 'compra-oxxo', 'Compra con OXXO elegida', async ({ page }, snap) => {

@@ -85,6 +85,9 @@ export const catalogLaneText = {
       signInBody: 'Es gratis. Al terminar regresas a este curso para pagar.',
       signUp: 'Crear cuenta',
       signIn: 'Ya tengo cuenta',
+      /** Un curso publicado que todavía no tiene precio. No se ofrece comprar ni se promete avisar */
+      notForSaleBody:
+        'Este curso todavía no tiene precio publicado. Mientras tanto puedes revisar su temario.',
     },
     mobileBar: {
       label: 'Compra del curso',
