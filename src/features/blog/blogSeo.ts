@@ -63,8 +63,13 @@ export function articleJsonLd(input: ArticleSeoInput): Record<string, unknown> {
 export const blogPostPath = (slug: string) =>
   `${shellNavText.paths.blog}/${encodeURIComponent(slug)}`;
 
+/** La cabecera de una entrada y sus datos estructurados, que la pantalla pinta aparte */
+export interface PostHead extends HeadSpec {
+  jsonLd: Record<string, unknown>;
+}
+
 /** Lo que va en la cabecera de la entrada */
-export function headOf(post: BlogPost, origin: string, base: string): HeadSpec {
+export function headOf(post: BlogPost, origin: string, base: string): PostHead {
   const canonical = blogUrl(origin, post.slug);
   const description = post.summary.trim() || markdownPlainText(post.bodyMd, 160);
   const title = blogLaneText.post.documentTitle(post.title);

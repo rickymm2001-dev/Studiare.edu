@@ -3,9 +3,8 @@
 // Cada ruta nueva lleva su prueba
 import { redirect, type RouteObject } from 'react-router';
 import { isPregradoBuild } from '@/config/audience';
-import { blogLaneText } from '@/i18n/lanes/blog';
 import { contentLaneText } from '@/i18n/lanes/content';
-import { instructorsLaneText } from '@/i18n/lanes/instructors';
+import { blogPaths, instructorPaths, waitlistPaths } from '@/i18n/lanes/publicPaths';
 
 const { paths } = contentLaneText;
 
@@ -33,7 +32,7 @@ export const catalogRoutes: RouteObject[] = [
   // Perfil público del instructor. Se lee sin sesión y solo existe con la bandera instructorProfiles (la pantalla
   // misma lo revisa)
   {
-    path: instructorsLaneText.paths.profile,
+    path: instructorPaths.profile,
     lazy: async () => ({
       Component: (await import('@/features/instructors/InstructorProfileScreen'))
         .InstructorProfileScreen,
@@ -45,19 +44,34 @@ export const catalogRoutes: RouteObject[] = [
 // la revisa y, apagada, lleva a la portada)
 export const blogRoutes: RouteObject[] = [
   {
-    path: blogLaneText.paths.index,
+    path: blogPaths.index,
     lazy: async () => ({
       Component: (await import('@/features/blog/BlogListScreen')).BlogListScreen,
     }),
   },
   {
-    path: blogLaneText.paths.post,
+    path: blogPaths.post,
     lazy: async () => ({
       Component: (await import('@/features/blog/BlogPostScreen')).BlogPostScreen,
     }),
   },
 ];
 
+/**
+ * El registro anticipado de un curso próximo, /proximamente/:slug. Pública, sin cuenta y sin pago: está también en
+ * PUBLIC_LANE_PREFIXES (screens.ts), para que se abra sin sesión y sin la compuerta de acceso. Solo en pregrado
+ */
+export const WAITLIST_ROUTE_PATH = `${waitlistPaths.prefix}:slug`;
+
+export const waitlistRoutes: RouteObject[] = [
+  {
+    path: WAITLIST_ROUTE_PATH,
+    lazy: async () => ({
+      Component: (await import('@/features/waitlist/WaitlistScreen')).WaitlistRoute,
+    }),
+  },
+];
+
 export const landingRoutes: RouteObject[] = isPregradoBuild()
-  ? [...catalogRoutes, ...blogRoutes]
+  ? [...catalogRoutes, ...blogRoutes, ...waitlistRoutes]
   : [];

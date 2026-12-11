@@ -270,6 +270,17 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
+  // Registro anticipado de los cursos próximos (Investigación). Nace apagado en los tres entornos y solo existe en pregrado.
+  // La que manda es la del servidor, platform_settings feature_flags.courseWaitlist, porque public_upcoming_courses no devuelve
+  // cursos y join_course_waitlist rechaza el alta con ella apagada. Esta entrada solo deja que el servidor la guarde y la
+  // pantalla de ajustes la conozca. No esconde ni muestra las tarjetas, que salen de lo que contesta el servidor
+  // (docs/REGISTRO_ANTICIPADO.md)
+  courseWaitlist: {
+    description:
+      'Registro anticipado de los cursos próximos en la portada y la tienda, solo de la construcción de pregrado',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
 } as const satisfies Record<string, FlagDef>;
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;

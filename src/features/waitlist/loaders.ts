@@ -1,0 +1,56 @@
+// Cargadores por omisión del registro anticipado. Cada pantalla los recibe por props para probarse sin red. El
+// cliente de la nube se baja con import dinámico, para que ni Supabase ni la capa de datos entren al JavaScript
+// inicial de la portada. Sin servidor configurado o con cualquier fallo, no hay cursos próximos y nadie ve un error
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { JoinWaitlistResult, UpcomingCourse, WaitlistInput } from '@/data/waitlist/waitlist';
+
+export type LoadUpcoming = () => Promise<UpcomingCourse[]>;
+export type JoinWaitlist = (slug: string, input: WaitlistInput) => Promise<JoinWaitlistResult>;
+
+/** Espera a que la sesión se revise, para que un alta con sesión lleve la cuenta, y da el cliente o null */
+async function cloudWhenChecked(): Promise<SupabaseClient | null> {
+  const { whenSessionChecked } = await import('@/app/cloudState');
+  await whenSessionChecked();
+  const { getCloud, loadCloud } = await import('@/data/cloud/client');
+  return getCloud() ?? (await loadCloud());
+}
+
+export const defaultLoadUpcoming: LoadUpcoming = async () => {
+  try {
+    const cloud = await cloudWhenChecked();
+    if (!cloud) return [];
+    const { loadUpcomingCourses } = await import('@/data/waitlist/waitlist');
+    const result = await loadUpcomingCourses(cloud);
+    return result.ok ? result.courses : [];
+  } catch {
+    return [];
+  }
+};
+
+export const defaultJoinWaitlist: JoinWaitlist = async (slug, input) => {
+  try {
+    const cloud = await cloudWhenChecked();
+    if (!cloud) return { ok: false, reason: 'network' };
+    const { joinWaitlist } = await import('@/data/waitlist/waitlist');
+    return await joinWaitlist(cloud, slug, input);
+  } catch {
+    return { ok: false, reason: 'network' };
+  }
+};
+
+/**
+ * El código de invitación con el que llegó esta persona, si llegó con una liga. Primero el token del enlace
+ * /i/<token> (E1) y, si no hay, el código de referido de siempre. Solo se lee, no se cambia ni se borra nada, así la
+ * atribución sigue como estaba
+ */
+export async function readArrivalCode(): Promise<string | null> {
+  try {
+    const { readPendingInvite } = await import('@/data/attribution/pendingInvite');
+    const invite = readPendingInvite();
+    if (invite) return invite;
+    const { readPendingReferral } = await import('@/data/referrals/pendingReferral');
+    return readPendingReferral();
+  } catch {
+    return null;
+  }
+}

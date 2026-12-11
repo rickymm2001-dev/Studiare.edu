@@ -16,6 +16,8 @@ export const panelsLaneText = {
     courseAdminCoupons: '/admin/cursos/cupones',
     courseAdminProfiles: '/admin/cursos/perfiles',
     courseAdminBlog: '/admin/cursos/blog',
+    // Registro anticipado de los cursos próximos (docs/REGISTRO_ANTICIPADO.md). Su texto vive en lanes/waitlist.ts
+    courseAdminWaitlist: '/admin/cursos/registro-anticipado',
     // D1. Panel de instructor. Solo en la construcción de pregrado
     instructor: '/instructor',
     instructorSubjects: '/instructor/materias',

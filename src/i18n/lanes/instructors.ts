@@ -1,13 +1,10 @@
 // Textos del perfil público del instructor (etapa 4 del replanteo). La página pública, la sección de la portada, la
 // pestaña Instructor de la ficha, el formulario del panel del instructor y la revisión del admin. Español de México con
 // trato de tú. Todo se prende con la bandera instructorProfiles. Ningún dato de personas vive aquí
-import { shellNavText } from './shellNav';
+import { instructorPaths } from './publicPaths';
 
 export const instructorsLaneText = {
-  paths: {
-    /** /instructores no es una pantalla, la lista vive en la portada. Solo existe el perfil */
-    profile: `${shellNavText.paths.instructors}/:slug`,
-  },
+  paths: instructorPaths,
   photoAlt: (name: string) => `Foto de ${name}`,
   // Lo que se ve cuando no hay foto, las iniciales dentro de un círculo
   noPhotoLabel: 'Sin foto',

@@ -14,15 +14,22 @@ import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { Badge } from '@/ui/components/badge';
+import { defaultLoadUpcoming, type LoadUpcoming } from '@/features/waitlist/loaders';
+import { LandingUpcomingCourses } from '@/features/waitlist/UpcomingCourses';
+import { useUpcomingCourses } from '@/features/waitlist/useUpcomingCourses';
 
 const text = landingLaneText.pregrado;
 
 export function CatalogSlot({
   load = loadLandingSubjects,
+  loadUpcoming = defaultLoadUpcoming,
 }: {
   load?: () => Promise<StoreSubject[]>;
+  /** Los cursos próximos con registro anticipado. Llegan vacíos con la bandera apagada o sin servidor */
+  loadUpcoming?: LoadUpcoming;
 }) {
   const catalog = text.catalog;
+  const upcoming = useUpcomingCourses(loadUpcoming);
   const [subjects, setSubjects] = useState<StoreSubject[]>([]);
   useEffect(() => {
     let stopped = false;
@@ -63,6 +70,7 @@ export function CatalogSlot({
             </li>
           ))}
         </ul>
+        <LandingUpcomingCourses courses={upcoming} />
         <Link to={accessLaneText.paths.signUp} className="ld-btn ld-btn--navy mt-6 self-start">
           {text.cta}
         </Link>
@@ -82,6 +90,7 @@ export function CatalogSlot({
           {text.cta}
         </Link>
       </div>
+      <LandingUpcomingCourses courses={upcoming} />
     </div>
   );
 }

@@ -65,12 +65,15 @@ const PUBLIC_PATHS = [
  *   las tarjetas de un mazo con contenido, un video o un cuestionario, que construyen otros bloques
  * - El área de administración, que no es del alumno
  * - Los correos y los textos que salen del servidor
+ * - La página de registro anticipado (/proximamente), que a propósito pregunta si el curso le sirve para la
+ *   residencia y qué especialidad le interesa. Lo pidió Ricardo el 2026-12-10
  */
 export const SIN_COBERTURA = [
   'aviso de privacidad y términos (G2)',
   'pantallas con datos que no se siembran aquí, como mazos con contenido o meses de historial',
   'área de administración',
   'correos y textos del servidor',
+  'la página de registro anticipado, que por pedido de Ricardo (2026-12-10) pregunta por la residencia y la especialidad de interés',
 ] as const;
 
 function hitsIn(text: string): string[] {

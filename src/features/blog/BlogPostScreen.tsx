@@ -1,7 +1,7 @@
 // Una entrada del blog (/blog/:slug). Se lee sin sesión. Su texto es Markdown y se pinta sin HTML crudo. Al abrirla pone
 // en la cabecera el título, la descripción, el enlace canónico, Open Graph y los datos estructurados de tipo Article, y al
 // salir los quita. Solo con la bandera blog prendida, apagada lleva a la portada y no pide nada a la nube
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { isFeatureEnabled } from '@/config/featureFlags';
@@ -12,7 +12,7 @@ import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Button } from '@/ui/components/button';
 import { Skeleton } from '@/ui/components/skeleton';
 import { EmptyState } from '@/ui/states/states';
-import { headOf } from './blogSeo';
+import { headOf, serializeJsonLd } from './blogSeo';
 import { blogDate } from './dates';
 import { defaultLoadBlogPost, type LoadBlogPost } from './loaders';
 import { MarkdownView } from './MarkdownView';
@@ -42,9 +42,11 @@ function BlogPostView({ load, slug }: { load: LoadBlogPost; slug?: string }) {
   const loader = useCallback(() => load(key), [load, key]);
   const { state, retry } = useLoaded(loader);
   const post = state.status === 'ready' && state.value.ok ? state.value.post : null;
-  useDocumentHead(
-    post ? headOf(post, window.location.origin, import.meta.env.BASE_URL || '/') : null,
+  const head = useMemo(
+    () => (post ? headOf(post, window.location.origin, import.meta.env.BASE_URL || '/') : null),
+    [post],
   );
+  useDocumentHead(head);
 
   if (state.status === 'loading') {
     return (
@@ -75,6 +77,13 @@ function BlogPostView({ load, slug }: { load: LoadBlogPost; slug?: string }) {
 
   return (
     <article className="flex min-w-0 flex-col gap-6">
+      {/* Datos estructurados de la entrada. Es un bloque de datos, no código, el navegador no lo ejecuta. El JSON ya
+          va con < > & escapados y entra como texto */}
+      {head ? (
+        <script type="application/ld+json" data-blog-jsonld="true">
+          {serializeJsonLd(head.jsonLd)}
+        </script>
+      ) : null}
       <header className="flex max-w-3xl flex-col gap-2">
         <Link
           to={shellNavText.paths.blog}

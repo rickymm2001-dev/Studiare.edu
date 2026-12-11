@@ -1,8 +1,9 @@
 // Rutas del catálogo público de cursos y de la ficha de curso. Se leen sin sesión y son de la construcción de pregrado
 import { createMemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { isPublicScreenPath } from '../screens';
-import { catalogRoutes, landingRoutes } from './landing';
+import { WAITLIST_ROUTE_PATH, catalogRoutes, landingRoutes, waitlistRoutes } from './landing';
 
 describe('rutas del catálogo de cursos', () => {
   it('registra el catálogo, la redirección de la materia y la ficha de curso', () => {
@@ -47,4 +48,23 @@ describe('rutas del catálogo de cursos', () => {
       expect(loaded.Component.name).toBe(name);
     }
   }, 30_000);
+});
+
+describe('ruta del registro anticipado', () => {
+  it('registra /proximamente/:slug con carga diferida', async () => {
+    expect(waitlistRoutes.map((route) => route.path)).toEqual(['/proximamente/:slug']);
+    expect(WAITLIST_ROUTE_PATH).toBe(`${waitlistLaneText.paths.prefix}:slug`);
+    const loaded = await (
+      waitlistRoutes[0]?.lazy as () => Promise<{ Component: { name: string } }>
+    )();
+    expect(loaded.Component.name).toBe('WaitlistRoute');
+  }, 30_000);
+
+  it('la construcción de pregrado la trae', () => {
+    expect(landingRoutes.map((route) => route.path)).toContain(WAITLIST_ROUTE_PATH);
+  });
+
+  it('es pública, para abrirla sin sesión y sin la compuerta de acceso', () => {
+    expect(isPublicScreenPath('/proximamente/investigacion')).toBe(true);
+  });
 });

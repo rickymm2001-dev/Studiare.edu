@@ -16,7 +16,7 @@ import type { BlogAdminApi } from './loaders';
 
 afterEach(() => {
   cleanup();
-  document.head.querySelectorAll('[data-blog-jsonld]').forEach((node) => {
+  document.querySelectorAll('[data-blog-jsonld]').forEach((node) => {
     node.remove();
   });
 });
@@ -208,7 +208,7 @@ describe('una entrada', () => {
       'content',
       `${window.location.origin}/blog/entrada-de-prueba-1`,
     );
-    const ld = document.head.querySelector('script[type="application/ld+json"]');
+    const ld = document.querySelector('script[type="application/ld+json"]');
     expect(ld).not.toBeNull();
     // El JSON no puede cerrar la etiqueta, y al leerlo trae el texto tal cual
     expect(ld?.textContent).not.toContain('</script>');
@@ -228,7 +228,7 @@ describe('una entrada', () => {
     expect(staticDescription).toHaveAttribute('content', 'Descripción fija de prueba');
     expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
     expect(document.head.querySelector('meta[property="og:type"]')).toBeNull();
-    expect(document.head.querySelector('script[type="application/ld+json"]')).toBeNull();
+    expect(document.querySelector('script[type="application/ld+json"]')).toBeNull();
     staticDescription.remove();
     document.title = before.title;
   });
@@ -239,7 +239,7 @@ describe('una entrada', () => {
       '/blog/no-existe',
     );
     expect(await screen.findByText(blogLaneText.post.notFoundTitle)).toBeVisible();
-    expect(document.head.querySelector('script[type="application/ld+json"]')).toBeNull();
+    expect(document.querySelector('script[type="application/ld+json"]')).toBeNull();
     expect(screen.getByRole('link', { name: blogLaneText.post.backToList })).toHaveAttribute(
       'href',
       '/blog',

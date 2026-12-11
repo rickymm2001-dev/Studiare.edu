@@ -1,12 +1,10 @@
 // Textos del blog (docs/BLOG.md). La lista pública, cada entrada y el editor de la pestaña Blog del panel de cursos.
 // Español de México con trato de tú. Todo se prende con la bandera blog. Ninguna entrada ni dato de ejemplo vive aquí
+import { blogPaths } from './publicPaths';
 import { shellNavText } from './shellNav';
 
 export const blogLaneText = {
-  paths: {
-    index: shellNavText.paths.blog,
-    post: `${shellNavText.paths.blog}/:slug`,
-  },
+  paths: blogPaths,
   // Lista pública, /blog
   list: {
     title: 'Blog',

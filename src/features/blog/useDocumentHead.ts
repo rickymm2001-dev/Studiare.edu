@@ -1,9 +1,9 @@
-// Pone en el <head> lo que describe la pantalla abierta, el título, la descripción, el enlace canónico, Open Graph y,
-// si se pide, los datos estructurados JSON-LD, y al salir deja todo como estaba. Trabaja con el DOM y no con elementos de
-// React porque debe reemplazar las etiquetas fijas de index.html (descripción, og:title...) y volver a ellas después, y
-// porque cada valor entra como texto del DOM, nunca como HTML
+// Pone en el <head> lo que describe la pantalla abierta, el título, la descripción, el enlace canónico y Open Graph, y
+// al salir deja todo como estaba. Trabaja con el DOM y no con elementos de React porque debe reemplazar las etiquetas
+// fijas de index.html (descripción, og:title...) y volver a ellas después, y porque cada valor entra como texto del DOM,
+// nunca como HTML. Los datos estructurados JSON-LD no pasan por aquí, los pinta la pantalla de la entrada como un
+// elemento de React, porque en la app nadie crea etiquetas script a mano (architecture.test.ts)
 import { useEffect } from 'react';
-import { serializeJsonLd } from './blogSeo';
 
 export interface HeadSpec {
   /** Si falta no se toca el título, que ya pone la pantalla con ScreenHeader */
@@ -12,8 +12,6 @@ export interface HeadSpec {
   canonical: string;
   /** og:type, website o article */
   ogType: 'website' | 'article';
-  /** Datos estructurados, un objeto que se serializa con escape */
-  jsonLd?: Record<string, unknown>;
 }
 
 type Restore = () => void;
@@ -73,17 +71,6 @@ export function applyHead(spec: HeadSpec): Restore {
   restores.push(setMeta('property', 'og:url', spec.canonical));
   restores.push(setMeta('property', 'og:description', spec.description));
   if (spec.title !== undefined) restores.push(setMeta('property', 'og:title', spec.title));
-  if (spec.jsonLd) {
-    const script = document.createElement('script');
-    script.type = 'application/ld+json';
-    script.dataset.blogJsonld = 'true';
-    // textContent y no innerHTML. Además el JSON ya va con < > & escapados
-    script.textContent = serializeJsonLd(spec.jsonLd);
-    document.head.appendChild(script);
-    restores.push(() => {
-      script.remove();
-    });
-  }
   return () => {
     for (const restore of restores.reverse()) restore();
   };

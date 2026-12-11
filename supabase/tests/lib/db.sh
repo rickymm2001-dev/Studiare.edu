@@ -58,7 +58,7 @@ pg_migrate() {
   # bloque no saque a ninguna de la lista.
   # 20261210000001 y 20261228000001 no se vuelven a correr solas. Si se vuelven a correr, después va 20261230000001
   # (la escalera), porque la primera redefine grant_access y my_access sin ai y la segunda vuelve a sembrar a Premium
-  # con all_courses. 20261230000002_pro_ai no está en deploy/a2.json hasta que Ricardo confirme que Pro incluye la IA
+  # con all_courses. 20261230000002_pro_ai va después de la escalera, porque necesita el alcance ai
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -114,6 +114,7 @@ pg_migrate() {
     20261230000001_plan_scopes_ladder \
     20261230000002_pro_ai \
     20261231000001_device_single_session \
+    20270101000001_course_waitlist \
     20270102000001_coupons \
     20270102000002_course_cart \
     20270103000001_instructor_profiles \

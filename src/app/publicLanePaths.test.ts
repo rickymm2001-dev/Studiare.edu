@@ -33,3 +33,11 @@ describe('catálogo de cursos', () => {
     expect(isPublicScreenPath('/mis-cursos')).toBe(false);
   });
 });
+
+describe('registro anticipado de un curso próximo', () => {
+  it('/proximamente/<curso> se abre sin cuenta, y /proximamente/ solo no', () => {
+    expect(isPublicScreenPath('/proximamente/investigacion')).toBe(true);
+    expect(isPublicScreenPath('/proximamente/')).toBe(false);
+    expect(isPublicScreenPath('/proximamente')).toBe(false);
+  });
+});

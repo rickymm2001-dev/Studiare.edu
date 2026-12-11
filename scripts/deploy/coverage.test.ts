@@ -21,18 +21,17 @@ const functionSlugs = readdirSync(FUNCTIONS)
 
 /**
  * Migraciones que existen en el repo y que el CI corre, pero que NO van a ningún plan hasta que Ricardo dé su sí. Cuando
- * lo dé, se quita de esta lista y se suma al final del plan a2 (y a la lista de plans.test.ts)
+ * lo dé, se quita de esta lista y se suma al plan a2 (y a la lista de plans.test.ts). Hoy no hay ninguna
  */
-const HELD_UNTIL_CONFIRMED = ['20261230000002_pro_ai.sql'];
+const HELD_UNTIL_CONFIRMED: string[] = [];
 
 const pregradoMigrations = readdirSync(join(ROOT, 'supabase/migrations'))
-  // Las de pregrado. Las de 2027 (carrito y cupones) siguen en el mismo plan a2
-  .filter((name) => /^(202612|2027)/.test(name) && name.endsWith('.sql'))
+  .filter((name) => name >= '202612' && name.endsWith('.sql'))
   .filter((name) => !HELD_UNTIL_CONFIRMED.includes(name))
   .sort();
 
 describe('cobertura de los planes de despliegue', { timeout: 30_000 }, () => {
-  it('toda migración 202612 está en algún plan', () => {
+  it('toda migración desde 202612 está en algún plan', () => {
     const planned = new Set(plans.flatMap((plan) => plan.migrations.map((step) => step.file)));
     const missing = pregradoMigrations.filter(
       (name) => !planned.has(`supabase/migrations/${name}`),
@@ -40,7 +39,7 @@ describe('cobertura de los planes de despliegue', { timeout: 30_000 }, () => {
     expect(missing, 'Faltan en deploy/. Súmalas al plan a2 o a un plan nuevo').toEqual([]);
   });
 
-  it('el plan a2 lleva todas las migraciones 202612 y en el orden de su fecha', () => {
+  it('el plan a2 lleva todas las migraciones desde 202612 y en el orden de su fecha', () => {
     const plan = plans.find((entry) => entry.id === 'a2');
     expect(plan).toBeDefined();
     const files = (plan?.migrations ?? []).map((step) => step.file.split('/').pop());
