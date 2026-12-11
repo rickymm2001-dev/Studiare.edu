@@ -71,8 +71,22 @@ function fakeStripe(routes: Record<string, { status?: number; body: unknown }>) 
 }
 
 const lines = [
-  { order_id: O1, product_id: P1, title: 'Mediastino', list_cents: 10000, discount_cents: 1000, amount_cents: 9000 },
-  { order_id: O2, product_id: P2, title: 'Corazón', list_cents: 30000, discount_cents: 3000, amount_cents: 27000 },
+  {
+    order_id: O1,
+    product_id: P1,
+    title: 'Mediastino',
+    list_cents: 10000,
+    discount_cents: 1000,
+    amount_cents: 9000,
+  },
+  {
+    order_id: O2,
+    product_id: P2,
+    title: 'Corazón',
+    list_cents: 30000,
+    discount_cents: 3000,
+    amount_cents: 27000,
+  },
 ];
 
 const opened = (extra: Record<string, unknown> = {}) =>
@@ -182,7 +196,12 @@ describe('cartSessionParams', () => {
 describe('handleCreateCartCheckout', () => {
   const sessionCreated = {
     'POST /v1/checkout/sessions': {
-      body: { id: 'cs_test_1', url: 'https://checkout.stripe.com/c/1', amount_total: 36000, expires_at: 1797000000 },
+      body: {
+        id: 'cs_test_1',
+        url: 'https://checkout.stripe.com/c/1',
+        amount_total: 36000,
+        expires_at: 1797000000,
+      },
     },
   };
 
@@ -227,7 +246,10 @@ describe('handleCreateCartCheckout', () => {
       body({ couponCode: 7 }),
     ]) {
       const db = fakeRpc({});
-      const response = await handleCreateCartCheckout(post(bad), deps(db.rpc, fakeStripe({}).fetch));
+      const response = await handleCreateCartCheckout(
+        post(bad),
+        deps(db.rpc, fakeStripe({}).fetch),
+      );
       expect(response.status).toBe(400);
       expect(db.calls).toHaveLength(0);
     }
@@ -252,11 +274,18 @@ describe('handleCreateCartCheckout', () => {
     expect(await readJson(response)).toEqual({ error: 'price_changed', amountCents: 37000 });
 
     db = fakeRpc({
-      open_course_checkout: okData({ ok: false, reason: 'coupon_invalid', coupon_reason: 'exhausted' }),
+      open_course_checkout: okData({
+        ok: false,
+        reason: 'coupon_invalid',
+        coupon_reason: 'exhausted',
+      }),
     });
     response = await handleCreateCartCheckout(post(body()), deps(db.rpc, fakeStripe({}).fetch));
     expect(response.status).toBe(422);
-    expect(await readJson(response)).toEqual({ error: 'coupon_invalid', couponReason: 'exhausted' });
+    expect(await readJson(response)).toEqual({
+      error: 'coupon_invalid',
+      couponReason: 'exhausted',
+    });
 
     db = fakeRpc({
       open_course_checkout: okData({ ok: false, reason: 'already_owned', product_id: P2 }),
@@ -289,7 +318,9 @@ describe('handleCreateCartCheckout', () => {
   });
 
   it('una compra con sesión abierta y la misma forma de pago devuelve la misma dirección', async () => {
-    const db = fakeRpc({ open_course_checkout: opened({ existing: true, checkout_session_id: 'cs_test_1' }) });
+    const db = fakeRpc({
+      open_course_checkout: opened({ existing: true, checkout_session_id: 'cs_test_1' }),
+    });
     const stripe = fakeStripe({
       'GET /v1/checkout/sessions/cs_test_1': {
         body: { status: 'open', url: 'https://checkout.stripe.com/c/1' },
@@ -338,7 +369,11 @@ describe('handleCreateCartCheckout', () => {
 
   it('una ficha ya emitida no se cierra y responde pago pendiente', async () => {
     const db = fakeRpc({
-      open_course_checkout: opened({ existing: true, checkout_session_id: 'cs_test_1', method: 'oxxo' }),
+      open_course_checkout: opened({
+        existing: true,
+        checkout_session_id: 'cs_test_1',
+        method: 'oxxo',
+      }),
     });
     const stripe = fakeStripe({
       'GET /v1/checkout/sessions/cs_test_1': {
@@ -373,7 +408,10 @@ describe('handleCartEvent', () => {
     created: 1797000000,
     data: { object },
   });
-  const webhookDeps = (rpc: CourseCheckoutDeps['rpc'], stripe: typeof fetch = fakeStripe({}).fetch) => {
+  const webhookDeps = (
+    rpc: CourseCheckoutDeps['rpc'],
+    stripe: typeof fetch = fakeStripe({}).fetch,
+  ) => {
     const logLines: string[] = [];
     return {
       deps: { env: ENV, fetch: stripe, now: () => 0, log: (l: string) => logLines.push(l), rpc },
@@ -422,7 +460,10 @@ describe('handleCartEvent', () => {
     const { deps: d } = webhookDeps(db.rpc);
     expect(
       await handleCartEvent(
-        event('checkout.session.completed', session({ metadata: { mode: 'course', order_id: O1 } })),
+        event(
+          'checkout.session.completed',
+          session({ metadata: { mode: 'course', order_id: O1 } }),
+        ),
         d,
       ),
     ).toBeNull();
@@ -431,7 +472,10 @@ describe('handleCartEvent', () => {
   });
 
   it('la ficha emitida liga la sesión y encola un correo, y vencida cierra por su sesión', async () => {
-    let db = fakeRpc({ attach_cart_session: okData(true), enqueue_cart_pending_email: okData(true) });
+    let db = fakeRpc({
+      attach_cart_session: okData(true),
+      enqueue_cart_pending_email: okData(true),
+    });
     let response = await handleCartEvent(
       event(
         'checkout.session.completed',
@@ -444,7 +488,10 @@ describe('handleCartEvent', () => {
       webhookDeps(db.rpc).deps,
     );
     expect(response?.status).toBe(200);
-    expect(db.calls.map((c) => c.name)).toEqual(['attach_cart_session', 'enqueue_cart_pending_email']);
+    expect(db.calls.map((c) => c.name)).toEqual([
+      'attach_cart_session',
+      'enqueue_cart_pending_email',
+    ]);
     expect(db.calls[0]?.args.p_expires_at).not.toBeNull();
 
     db = fakeRpc({ close_cart_for_session: okData(true) });
@@ -484,8 +531,15 @@ describe('handleCartEvent', () => {
       webhookDeps(db.rpc).deps,
     );
     expect(response?.status).toBe(200);
-    expect(db.calls.map((c) => c.name)).toEqual(['course_checkout_of_intent', 'reverse_course_order']);
-    expect(db.calls[1]?.args).toMatchObject({ p_order: O2, p_reason: 'refund', p_payment_intent: 'pi_1' });
+    expect(db.calls.map((c) => c.name)).toEqual([
+      'course_checkout_of_intent',
+      'reverse_course_order',
+    ]);
+    expect(db.calls[1]?.args).toMatchObject({
+      p_order: O2,
+      p_reason: 'refund',
+      p_payment_intent: 'pi_1',
+    });
   });
 
   it('un reembolso de una hija por menos de su monto, o hecho a mano sin orden, solo deja un incidente', async () => {
@@ -500,15 +554,26 @@ describe('handleCartEvent', () => {
       }),
       webhookDeps(db.rpc).deps,
     );
-    expect(db.calls.map((c) => c.name)).toEqual(['course_checkout_of_intent', 'record_order_incident']);
+    expect(db.calls.map((c) => c.name)).toEqual([
+      'course_checkout_of_intent',
+      'record_order_incident',
+    ]);
     expect(db.calls[1]?.args).toMatchObject({ p_order: O2, p_kind: 'partial_refund' });
 
     db = fakeRpc({ course_checkout_of_intent: cartOfIntent });
     await handleCartEvent(
-      event('refund.created', { id: 're_2', status: 'succeeded', amount: 5000, payment_intent: 'pi_1' }),
+      event('refund.created', {
+        id: 're_2',
+        status: 'succeeded',
+        amount: 5000,
+        payment_intent: 'pi_1',
+      }),
       webhookDeps(db.rpc).deps,
     );
-    expect(db.calls.map((c) => c.name)).toEqual(['course_checkout_of_intent', 'record_order_incident']);
+    expect(db.calls.map((c) => c.name)).toEqual([
+      'course_checkout_of_intent',
+      'record_order_incident',
+    ]);
     expect(db.calls[1]?.args).toMatchObject({ p_order: O1, p_kind: 'partial_refund' });
   });
 
@@ -537,7 +602,12 @@ describe('handleCartEvent', () => {
       reverse_course_checkout: okData({ status: 'reversed', revoked: 2 }),
     });
     await handleCartEvent(
-      event('charge.refunded', { id: 'ch_1', payment_intent: 'pi_1', refunded: true, amount: 36000 }),
+      event('charge.refunded', {
+        id: 'ch_1',
+        payment_intent: 'pi_1',
+        refunded: true,
+        amount: 36000,
+      }),
       webhookDeps(db.rpc).deps,
     );
     expect(db.calls[1]?.name).toBe('reverse_course_checkout');
@@ -545,7 +615,12 @@ describe('handleCartEvent', () => {
 
     db = fakeRpc({ course_checkout_of_intent: cartOfIntent });
     const partial = await handleCartEvent(
-      event('charge.refunded', { id: 'ch_1', payment_intent: 'pi_1', refunded: false, amount_refunded: 27000 }),
+      event('charge.refunded', {
+        id: 'ch_1',
+        payment_intent: 'pi_1',
+        refunded: false,
+        amount_refunded: 27000,
+      }),
       webhookDeps(db.rpc).deps,
     );
     expect(partial?.status).toBe(200);
@@ -572,7 +647,11 @@ describe('handleCartEvent', () => {
   it('un contracargo se anota en cada hija y perdido por el total revierte la compra', async () => {
     let db = fakeRpc({ course_checkout_of_intent: cartOfIntent });
     await handleCartEvent(
-      event('charge.dispute.created', { id: 'dp_1', payment_intent: 'pi_1', status: 'needs_response' }),
+      event('charge.dispute.created', {
+        id: 'dp_1',
+        payment_intent: 'pi_1',
+        status: 'needs_response',
+      }),
       webhookDeps(db.rpc).deps,
     );
     expect(db.calls.map((c) => [c.name, c.args.p_order])).toEqual([
@@ -586,7 +665,12 @@ describe('handleCartEvent', () => {
       reverse_course_checkout: okData({ status: 'reversed' }),
     });
     await handleCartEvent(
-      event('charge.dispute.closed', { id: 'dp_1', payment_intent: 'pi_1', status: 'lost', amount: 36000 }),
+      event('charge.dispute.closed', {
+        id: 'dp_1',
+        payment_intent: 'pi_1',
+        status: 'lost',
+        amount: 36000,
+      }),
       webhookDeps(db.rpc).deps,
     );
     expect(db.calls.map((c) => c.name)).toEqual([
@@ -599,7 +683,12 @@ describe('handleCartEvent', () => {
 
     db = fakeRpc({ course_checkout_of_intent: cartOfIntent });
     await handleCartEvent(
-      event('charge.dispute.closed', { id: 'dp_1', payment_intent: 'pi_1', status: 'lost', amount: 9000 }),
+      event('charge.dispute.closed', {
+        id: 'dp_1',
+        payment_intent: 'pi_1',
+        status: 'lost',
+        amount: 9000,
+      }),
       webhookDeps(db.rpc).deps,
     );
     expect(db.calls.map((c) => c.name)).toEqual([
@@ -609,5 +698,68 @@ describe('handleCartEvent', () => {
       'record_order_incident',
     ]);
     expect(db.calls[1]?.args.p_kind).toBe('partial_lost');
+  });
+
+  it('con un curso ya devuelto, perder el contracargo por lo que quedaba revierte la compra', async () => {
+    const afterRefund = okData({
+      checkout_id: CHECKOUT,
+      status: 'paid',
+      amount_cents: 36000,
+      orders: [
+        { order_id: O1, status: 'refunded', amount_cents: 9000 },
+        { order_id: O2, status: 'paid', amount_cents: 27000 },
+      ],
+    });
+    let db = fakeRpc({
+      course_checkout_of_intent: afterRefund,
+      reverse_course_checkout: okData({ status: 'reversed' }),
+    });
+    await handleCartEvent(
+      event('charge.dispute.closed', {
+        id: 'dp_2',
+        payment_intent: 'pi_1',
+        status: 'lost',
+        amount: 27000,
+      }),
+      webhookDeps(db.rpc).deps,
+    );
+    expect(db.calls.map((c) => c.name)).toEqual([
+      'course_checkout_of_intent',
+      'record_course_dispute',
+      'record_course_dispute',
+      'reverse_course_checkout',
+    ]);
+    expect(db.calls[1]?.args.p_kind).toBe('lost');
+
+    // Menos de lo que quedaba sigue siendo parcial y no cambia el acceso
+    db = fakeRpc({ course_checkout_of_intent: afterRefund });
+    await handleCartEvent(
+      event('charge.dispute.closed', {
+        id: 'dp_3',
+        payment_intent: 'pi_1',
+        status: 'lost',
+        amount: 10000,
+      }),
+      webhookDeps(db.rpc).deps,
+    );
+    expect(db.calls.map((c) => c.name)).toEqual([
+      'course_checkout_of_intent',
+      'record_course_dispute',
+      'record_course_dispute',
+      'record_order_incident',
+    ]);
+
+    // Y devolver a mano el resto ya no deja un incidente de reembolso parcial, lo atiende charge.refunded
+    db = fakeRpc({ course_checkout_of_intent: afterRefund });
+    await handleCartEvent(
+      event('refund.created', {
+        id: 're_9',
+        payment_intent: 'pi_1',
+        status: 'succeeded',
+        amount: 27000,
+      }),
+      webhookDeps(db.rpc).deps,
+    );
+    expect(db.calls.map((c) => c.name)).toEqual(['course_checkout_of_intent']);
   });
 });

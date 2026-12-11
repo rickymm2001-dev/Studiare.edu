@@ -30,7 +30,16 @@ import {
   type CourseMethod,
   type CourseWebhookDeps,
 } from './courseCheckout.ts';
-import { asNumber, asRecord, asString, corsHeaders, json, readJsonRecord, text, type Json } from './http.ts';
+import {
+  asNumber,
+  asRecord,
+  asString,
+  corsHeaders,
+  json,
+  readJsonRecord,
+  text,
+  type Json,
+} from './http.ts';
 import {
   createStripeCustomer,
   idOf,
@@ -493,6 +502,11 @@ async function applyRpc(
 interface CartOfIntent {
   checkoutId: string;
   amountCents: number | null;
+  /**
+   * Lo que sigue cobrado, el total menos las hijas ya devueltas. Un reembolso o un contracargo que lo cubre todo
+   * acaba con la compra, aunque sea menor que el total original. null si no se conoce algún monto
+   */
+  stillChargedCents: number | null;
   orders: { orderId: string; amountCents: number | null }[];
 }
 
@@ -519,9 +533,24 @@ async function cartOfIntent(
   const orders = (Array.isArray(row.orders) ? row.orders : [])
     .map((item) => asRecord(item))
     .filter((item) => isUuid(item.order_id))
-    .map((item) => ({ orderId: item.order_id as string, amountCents: asNumber(item.amount_cents) }));
+    .map((item) => ({
+      orderId: item.order_id as string,
+      amountCents: asNumber(item.amount_cents),
+      refunded: item.status === 'refunded',
+    }));
   if (orders.length === 0) return null;
-  return { checkoutId: row.checkout_id, amountCents: asNumber(row.amount_cents), orders };
+  const amountCents = asNumber(row.amount_cents);
+  const open = orders.filter((order) => !order.refunded);
+  const stillChargedCents =
+    amountCents === null || open.some((order) => order.amountCents === null)
+      ? null
+      : open.reduce((sum, order) => sum + (order.amountCents ?? 0), 0);
+  return {
+    checkoutId: row.checkout_id,
+    amountCents,
+    stillChargedCents,
+    orders: orders.map(({ orderId, amountCents: cents }) => ({ orderId, amountCents: cents })),
+  };
 }
 
 /**
@@ -599,7 +628,9 @@ async function sessionEvent(
     });
     const status = asString(asRecord(settled?.data).status) ?? 'Sin compra';
     if (status === 'amount_mismatch' || status === 'closed' || status === 'intent_conflict') {
-      deps.log(`El pago de la compra ${checkoutId} quedó como incidente ${status}. Revísalo en Stripe`);
+      deps.log(
+        `El pago de la compra ${checkoutId} quedó como incidente ${status}. Revísalo en Stripe`,
+      );
     }
     return done(status);
   }
@@ -637,7 +668,10 @@ async function chargeRefunded(
     // Un cobro del carrito que la base no tiene (la cuenta se borró, o el pago nunca se liquidó). Si había
     // comisiones de ese cobro, el reembolso total las reversa
     if (charge.refunded === true && intent) {
-      await applyRpc(deps, 'commission_reverse_by_intent', { p_intent: intent, p_reason: 'refund' });
+      await applyRpc(deps, 'commission_reverse_by_intent', {
+        p_intent: intent,
+        p_reason: 'refund',
+      });
     }
     deps.log('Reembolso de un cobro del carrito sin compra en la base');
     return done('Sin compra');
@@ -678,9 +712,14 @@ async function refundEvent(
   if (!first) return done('Sin compra');
 
   if (!fromCart) {
-    // Un reembolso hecho a mano en el panel de Stripe, sin la orden. Si es por el total lo atiende charge.refunded.
-    // Si es parcial nadie sabe de qué curso, así que no cambia el acceso y queda para revisión
-    if (status === 'succeeded' && amount !== null && cart.amountCents !== null && amount < cart.amountCents) {
+    // Un reembolso hecho a mano en el panel de Stripe, sin la orden. Si cubre todo lo que seguía cobrado lo atiende
+    // charge.refunded. Si es parcial nadie sabe de qué curso, así que no cambia el acceso y queda para revisión
+    if (
+      status === 'succeeded' &&
+      amount !== null &&
+      cart.stillChargedCents !== null &&
+      amount < cart.stillChargedCents
+    ) {
       await applyRpc(deps, 'record_order_incident', {
         p_order: first.orderId,
         p_kind: 'partial_refund',
@@ -690,6 +729,7 @@ async function refundEvent(
           checkout_id: cart.checkoutId,
           refunded_cents: amount,
           amount_cents: cart.amountCents,
+          still_charged_cents: cart.stillChargedCents,
         },
       });
       deps.log(`Reembolso parcial sin orden de la compra ${cart.checkoutId}. No cambia el acceso`);
@@ -750,7 +790,12 @@ async function disputeEvent(
   const intent = idOf(dispute.payment_intent);
   const status = asString(dispute.status);
   if (type === 'charge.dispute.closed') {
-    if (status !== 'lost' && status !== 'won' && status !== 'warning_closed' && status !== 'prevented') {
+    if (
+      status !== 'lost' &&
+      status !== 'won' &&
+      status !== 'warning_closed' &&
+      status !== 'prevented'
+    ) {
       return null;
     }
   }
@@ -771,7 +816,9 @@ async function disputeEvent(
   };
   if (type === 'charge.dispute.created') {
     await record('opened', { reason: asString(dispute.reason), status });
-    deps.log(`Contracargo abierto ${disputeId} de la compra ${cart.checkoutId}. No cambia el acceso todavía`);
+    deps.log(
+      `Contracargo abierto ${disputeId} de la compra ${cart.checkoutId}. No cambia el acceso todavía`,
+    );
     return done('Registrado');
   }
   if (status !== 'lost') {
@@ -780,7 +827,9 @@ async function disputeEvent(
   }
   const amount = asNumber(dispute.amount);
   const first = cart.orders[0];
-  if (amount !== null && cart.amountCents !== null && amount < cart.amountCents) {
+  // Se compara con lo que sigue cobrado y no con el total original. Si ya se devolvió un curso y el alumno gana el
+  // contracargo por el resto, la compra entera queda sin pagar y se revierte
+  if (amount !== null && cart.stillChargedCents !== null && amount < cart.stillChargedCents) {
     await record('partial_lost', { status, amount });
     if (first) {
       await applyRpc(deps, 'record_order_incident', {
@@ -791,6 +840,7 @@ async function disputeEvent(
           checkout_id: cart.checkoutId,
           disputed_cents: amount,
           amount_cents: cart.amountCents,
+          still_charged_cents: cart.stillChargedCents,
         },
       });
     }

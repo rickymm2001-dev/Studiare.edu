@@ -255,7 +255,10 @@ language sql stable security definer set search_path = public, pg_temp as $$
 $$;
 
 -- Usos de un cupón que todavía no se pagan. Una compra pendiente con sesión viva, o una sin sesión de las últimas dos
--- horas (la que se está abriendo). Con p_user, solo las de ese alumno. p_exclude deja fuera la compra que se reusa
+-- horas (la que se está abriendo). Con p_user, solo las de ese alumno. p_exclude deja fuera la compra que se reusa.
+-- En SPEI el vencimiento guardado es el de la página de pago, no el de la transferencia, que puede llegar días después.
+-- Por eso una compra por SPEI con sesión sigue apartando su uso mientras esté pendiente, hasta 7 días desde que se abrió.
+-- Si no, el mismo cupón de un solo uso entraría en otra compra y al pagarse las dos el descuento saldría doble
 create or replace function public.coupon_pending_uses(p_coupon uuid, p_user uuid, p_exclude uuid) returns bigint
 language sql stable security definer set search_path = public, pg_temp as $$
   select count(*) from public.course_checkouts c
@@ -263,7 +266,10 @@ language sql stable security definer set search_path = public, pg_temp as $$
     and (p_user is null or c.user_id = p_user)
     and (p_exclude is null or c.id <> p_exclude)
     and (
-      (c.checkout_session_id is not null and (c.expires_at is null or c.expires_at > now()))
+      (c.checkout_session_id is not null and c.method <> 'spei'
+        and (c.expires_at is null or c.expires_at > now()))
+      or (c.checkout_session_id is not null and c.method = 'spei'
+        and c.created_at > now() - interval '7 days')
       or (c.checkout_session_id is null and c.created_at > now() - interval '2 hours')
     )
 $$;

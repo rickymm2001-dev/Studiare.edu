@@ -145,6 +145,9 @@ Las migraciones van en orden de fecha y cada una se aplica solo con la revisión
 20. Portada. La lista provisional de instructores (bandera `landingInstructors`, de la otra sesión) solo sale mientras los perfiles del servidor estén apagados. Cuando prendas `instructorProfiles` la reemplaza la sección con foto y semblanza. En uso, sí
 21. Portada. Las capturas de «Así se ve por dentro» son de la tienda anterior. Recomendación, volver a tomarlas con el catálogo nuevo antes de publicar
 22. El JavaScript de arranque quedó en 299.2 de 300 KB. Recomendación, sacar los textos de acceso del arranque en la siguiente tanda para recuperar margen
+23. Cupones y SPEI. Una compra por SPEI pendiente sigue apartando el uso de su cupón hasta 7 días, porque la transferencia puede llegar después de que venza la página de pago. En uso, 7 días
+24. Revisión independiente del servidor (sesión de relevo, informe `revision-servidor-replanteo-a125f55f.md` en las notas compartidas). Sin hallazgos graves. Los tres medios ya están corregidos, contracargo tras un reembolso parcial del carrito, foto de instructor que ya no se puede cambiar sin revisión y el cupón apartado por SPEI
+25. De esa revisión falta, antes de encender cupones. Poner tope a los intentos de adivinar códigos y no decir si un código está vencido o agotado, definir con Paco el cobro mínimo (`minChargeMxn`) y cubrir un reembolso hecho a mano en Stripe antes de que entre el aviso del pago. Recomendación, hacerlo en la siguiente tanda, con `courseCart` apagada no hay riesgo
 
 ### De otras personas
 

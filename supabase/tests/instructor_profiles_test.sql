@@ -424,6 +424,11 @@ select pg_temp.expect(
   and (select public.public_instructor('f4-ana-dos') ->> 'photo_path') = current_setting('f4.target'),
   'P5. La lectura pública no dio la ruta de la foto');
 reset role;
+-- Con la foto ya marcada la ruta deja de ser escribible. Si no, el instructor cambiaría su foto pública sin revisión
+select pg_temp.as_user('ins');
+select pg_temp.expect((select public.instructor_photo_target()) is null,
+  'P5. La ruta de una foto ya marcada sigue abierta para escribir');
+reset role;
 -- Quitar la foto no manda a revisión
 select pg_temp.as_user('ins');
 select pg_temp.expect((select public.set_my_instructor_photo(false)) = true, 'P5. Quitar la foto sacó el perfil de la publicación');

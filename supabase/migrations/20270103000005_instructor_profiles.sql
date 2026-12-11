@@ -79,10 +79,13 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
   on conflict (id) do update
     set public = true, file_size_limit = 400000, allowed_mime_types = array['image/jpeg'];
 
--- La única ruta donde puede escribir quien llama, o null si todavía no tiene perfil. La usan las políticas de Storage
+-- La única ruta donde puede escribir quien llama, o null si todavía no tiene perfil. La usan las políticas de Storage.
+-- Con la foto ya marcada (photo_path puesto) también es null, así nadie sobrescribe ni borra una foto que ya pasó o
+-- espera revisión. Para cambiarla hay que llamar a begin_my_instructor_photo, que gira la carpeta y despublica
 create or replace function public.instructor_photo_target() returns text
 language sql stable security definer set search_path = public, pg_temp as $$
-  select p.photo_key::text || '/photo.jpg' from public.instructor_profiles p where p.user_id = auth.uid()
+  select p.photo_key::text || '/photo.jpg' from public.instructor_profiles p
+    where p.user_id = auth.uid() and p.photo_path is null
 $$;
 
 do $$

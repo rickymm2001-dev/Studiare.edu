@@ -79,7 +79,8 @@ test.describe('transcripción del alumno', () => {
     await expect(list.getByRole('listitem')).toHaveCount(3);
 
     // Tocar el minuto salta y ofrece mandar la frase
-    await page.getByRole('button', { name: text.goTo('0:09'), exact: true }).click();
+    // Sin exact, porque si el video ya va en ese renglón el botón además dice que suena ahora
+    await page.getByRole('button', { name: text.goTo('0:09') }).click();
     await page.getByRole('button', { name: text.toNotesFor('0:09'), exact: true }).click();
     await expect(page.getByText(text.noteSaved('0:09'), { exact: true })).toBeVisible();
   });

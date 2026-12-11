@@ -648,4 +648,25 @@ begin
 end $$;
 rollback;
 
+-- ===================================================================== N13. El cupón apartado por una compra SPEI
+-- La página de pago de una compra por SPEI vence en un día, pero la transferencia puede llegar después. Con la sesión
+-- ligada y su vencimiento ya pasado, la compra sigue apartando el uso del cupón
+begin;
+do $$
+declare
+  c1 jsonb;
+  c2 jsonb;
+begin
+  perform pg_temp.as_user('adm');
+  perform public.admin_create_coupon('D5-SPEI', 'percent', 50, null, null, 1, 1);
+  perform pg_temp.owner();
+  c1 := pg_temp.open('u1', array['PL2'], 10000, 'spei', 'D5-SPEI');
+  perform pg_temp.expect(c1 ->> 'ok' = 'true', 'N13. El primero debía abrir por SPEI con el cupón');
+  perform public.attach_cart_session((c1 ->> 'checkout_id')::uuid, 'cs_test_d5_n13', now() - interval '1 hour');
+  c2 := pg_temp.open('u2', array['PL2'], 10000, 'card', 'D5-SPEI');
+  perform pg_temp.expect(c2 ->> 'reason' = 'coupon_invalid' and c2 ->> 'coupon_reason' = 'exhausted',
+    'N13. La compra SPEI pendiente debía seguir apartando el cupón aunque su página de pago ya venció');
+end $$;
+rollback;
+
 select 'TODAS LAS PRUEBAS DEL CARRITO PASARON' as resultado;
