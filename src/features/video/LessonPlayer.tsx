@@ -29,6 +29,7 @@ import { Badge } from '@/ui/components/badge';
 import { ErrorState, LoadingState } from '@/ui/states/states';
 import { connectPlayerBridge, type PlayerBridge } from './playerBridge';
 import { useFullscreen } from './useFullscreen';
+import { useLessonClockSource, type LessonMoment } from './useLessonClock';
 import { useWatermarkGuard } from './watermarkGuard';
 import { WatermarkOverlay } from './WatermarkOverlay';
 
@@ -126,6 +127,16 @@ export function LessonPlayer({
     reportRef.current = report;
   }, [report]);
   const durationRef = useRef(0);
+  const clockSource = useLessonClockSource();
+  // Salto a otra parte que espera al ready de esa parte
+  const pendingSeekRef = useRef<LessonMoment | null>(null);
+  const onPartChangeRef = useRef(onPartChange);
+  useEffect(() => {
+    onPartChangeRef.current = onPartChange;
+  }, [onPartChange]);
+  useEffect(() => {
+    pendingSeekRef.current = null;
+  }, [lessonId]);
 
   const send = useCallback(
     (result: ProgressReport | null, closing = false) => {
@@ -143,12 +154,16 @@ export function LessonPlayer({
   );
 
   useEffect(() => {
-    if (!playback?.progressTracking || demo) return;
+    // El puente se conecta con todo origen de Bunny, aun sin progreso. El respaldo de YouTube y la demostración no tienen
+    if (!playback || playback.fallback || playback.mode === 'youtube' || demo) return;
     const frame = frameRef.current;
     if (!frame) return;
+    // El progreso al servidor sigue saliendo solo con progressTracking
+    const tracking = playback.progressTracking;
     stateRef.current = initialWatchState(playback.resumeSeconds);
     durationRef.current = playback.durationSeconds ?? 0;
     const flushNow = (closing = false) => {
+      if (!tracking) return;
       const result = flush(stateRef.current);
       stateRef.current = result.state;
       send(result.report, closing);
@@ -156,9 +171,17 @@ export function LessonPlayer({
     const bridge: PlayerBridge = connectPlayerBridge(frame, (event) => {
       switch (event.type) {
         case 'ready': {
+          // Un salto pedido a esta parte gana sobre reanudar
+          const pending = pendingSeekRef.current;
+          if (pending?.part === playback.part) {
+            pendingSeekRef.current = null;
+            bridge.seek(pending.seconds);
+            break;
+          }
           // Retoma donde iba, salvo que ya casi lo hubiera terminado
           const duration = playback.durationSeconds ?? 0;
           if (
+            tracking &&
             playback.resumeSeconds > 10 &&
             (duration === 0 || playback.resumeSeconds < duration - 10)
           ) {
@@ -167,6 +190,10 @@ export function LessonPlayer({
           break;
         }
         case 'timeupdate': {
+          if (event.seconds >= 0) {
+            clockSource?.publish({ part: playback.part, seconds: event.seconds });
+          }
+          if (!tracking) break;
           if (event.duration > 0) durationRef.current = Math.floor(event.duration);
           const result = onTimeUpdate(stateRef.current, event.seconds, durationRef.current || null);
           stateRef.current = result.state;
@@ -176,12 +203,26 @@ export function LessonPlayer({
         case 'pause':
         case 'ended':
         case 'seeked':
+          if (!tracking) break;
           flushNow();
           stateRef.current = breakContinuity(stateRef.current);
           break;
         default:
           break;
       }
+    });
+    const detach = clockSource?.attach({
+      seek: (moment) => {
+        if (moment.part === playback.part) {
+          bridge.seek(moment.seconds);
+          return;
+        }
+        // Otra parte. Pide el cambio y el salto espera al ready de esa parte
+        const change = onPartChangeRef.current;
+        if (!change || !playback.parts.some((item) => item.part === moment.part)) return;
+        pendingSeekRef.current = moment;
+        change(moment.part);
+      },
     });
     // Al esconder o cerrar la pestaña el último aviso sale con keepalive, para que no se pierda
     const onHidden = () => {
@@ -190,15 +231,19 @@ export function LessonPlayer({
     const onPageHide = () => {
       flushNow(true);
     };
-    document.addEventListener('visibilitychange', onHidden);
-    window.addEventListener('pagehide', onPageHide);
+    if (tracking) {
+      document.addEventListener('visibilitychange', onHidden);
+      window.addEventListener('pagehide', onPageHide);
+    }
     return () => {
       document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('pagehide', onPageHide);
       bridge.destroy();
+      detach?.();
+      clockSource?.clear();
       flushNow(true);
     };
-  }, [playback, send, demo]);
+  }, [playback, send, demo, clockSource]);
 
   const frameCanShow = playback !== null;
 
