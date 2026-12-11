@@ -208,14 +208,14 @@ export function buildFiles(): Map<string, string> {
 export function staleFiles(): string[] {
   const expected = buildFiles();
   const stale: string[] = [];
-  let present: string[] = [];
+  let present: string[];
   try {
     present = readdirSync(PREVIEW_DIR);
   } catch {
     present = [];
   }
   for (const [name, content] of expected) {
-    let current = '';
+    let current: string;
     try {
       current = readFileSync(join(PREVIEW_DIR, name), 'utf8');
     } catch {

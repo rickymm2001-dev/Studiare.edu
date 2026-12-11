@@ -67,3 +67,37 @@ Ningún correo se ha probado contra una cuenta real. Antes del día 11, con el s
 3. Compra con SPEI de prueba, igual.
 4. Recuperar contraseña y entrar desde un equipo nuevo, que lleguen los dos códigos.
 5. Correo de migración con --send --only, a una cuenta de prueba de la lista sintética, y crear la contraseña desde el enlace. Después probar un enlace ya usado y ver que la página pida uno nuevo.
+
+## Plantillas y vistas previas
+
+Para ver cómo se ve cada correo sin mandar nada, abre con doble clic docs/correo-vistas/index.html. Cada vista trae una franja amarilla que dice que es una vista previa, y usa datos de ejemplo claramente falsos, como Alumna de ejemplo, Curso de ejemplo, el código 000000 y enlaces a example.com. Si cambias una plantilla, regenera las vistas con node scripts/email-previews.ts. Una prueba (scripts/email-previews.test.ts) falla si alguna quedó vieja.
+
+| Correo | Cuándo sale | De dónde sale su texto | Vista |
+|---|---|---|---|
+| Verificar el correo | Al crear una cuenta | supabase/templates/confirmation.html | docs/correo-vistas/confirmation.html |
+| Código de equipo nuevo | Al entrar desde un equipo no registrado | supabase/templates/magic_link.html | docs/correo-vistas/magic_link.html |
+| Recuperar contraseña | Cuando el alumno lo pide | supabase/templates/recovery.html | docs/correo-vistas/recovery.html |
+| Pago recibido y acceso activado, en un solo correo | Al nacer el acceso de una compra | course_purchase en supabase/functions/_shared/email.ts | docs/correo-vistas/course_purchase.html |
+| Ficha de OXXO pendiente | Cuando la ficha ya salió | course_payment_pending en email.ts | docs/correo-vistas/course_payment_pending_oxxo.html |
+| Datos de SPEI pendientes | Cuando los datos ya salieron | course_payment_pending en email.ts | docs/correo-vistas/course_payment_pending_spei.html |
+| Ficha de OXXO vencida | Todavía no sale, falta conectarlo | course_payment_expired en email.ts | docs/correo-vistas/course_payment_expired.html |
+| Cuenta migrada | Una sola vez por alumno, con el sí de Ricardo | migration_welcome en email.ts | docs/correo-vistas/migration_welcome.html |
+
+Notas.
+
+- Los de compra no llevan baja ni publicidad. Son correos de servicio. El correo de ayuda sale al pie solo si existe SUPPORT_EMAIL.
+- El monto, la fecha límite y el título vienen de la orden. Ningún correo trae la referencia de OXXO ni la CLABE. Si la cola deja el enlace de la ficha que aloja Stripe en el dato voucherUrl, el botón la abre directo. Si no, lleva a la pantalla de resultado de la compra.
+- El correo de ficha vencida ya tiene su texto y su prueba, pero nada lo encola. Para conectarlo hace falta una migración nueva que agregue el tipo course_payment_expired a email_kinds y un disparador, o un trabajo programado, que detecte la orden de OXXO vencida y la encole. Eso es decisión de Ricardo.
+- Los tres de cuenta no pueden leer el correo de ayuda porque Supabase no lo da como variable. Dicen que escriban desde la página de Studiare, con la variable SiteURL.
+
+### Lo que Ricardo pega en el panel de Supabase
+
+En Authentication, Emails, pega el contenido completo de cada archivo y el asunto sugerido.
+
+| Plantilla del panel | Archivo | Asunto |
+|---|---|---|
+| Confirm signup | supabase/templates/confirmation.html | Verifica tu correo en Studiare |
+| Magic Link | supabase/templates/magic_link.html | Tu código para entrar a Studiare |
+| Reset Password | supabase/templates/recovery.html | Tu código para cambiar tu contraseña de Studiare |
+
+Las variables que usan son Token (el código de seis dígitos), ConfirmationURL y SiteURL, que están en la documentación vigente de Supabase Auth. En Authentication, Emails, deja la longitud del código en 6 y sube la vigencia a 24 horas antes del correo de migración.
