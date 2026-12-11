@@ -1616,3 +1616,16 @@ Origen indica si respondió Ricardo en la entrevista de la Fase 0 (R) o si Claud
 - Se aplica. Sin ningún precio en toda la vitrina, la portada lo dice una sola vez arriba del catálogo y no en cada tarjeta. Un bloque sin precio propio dentro de una materia que sí se vende dice Con la materia completa. La materia que tiene clase de muestra lo dice en su tarjeta. En el teléfono solo se pinta la captura del teléfono. Salió de la auditoría con usuarios simulados del 2026-12-11
 - Sigue abierto. Las capturas con sesión (clase en video, cuestionario, repaso y apuntes) piden una cuenta de prueba con acceso, que no se crea en producción sin el sí de Ricardo
 - Sigue abierto. Fotos y semblanza de cada instructor, y el nombre público de Ricardo en su tarjeta
+
+### D-154. Entrar con Google y con Apple en pregrado, detrás de dos banderas apagadas
+- Fecha 2026-12-11. Origen R, encargo de Ricardo a esta sesión. Google y Apple además del correo. Facebook no
+- Se aplica. Entrar y Crear cuenta de pregrado muestran Continuar con Google y Continuar con Apple debajo del formulario, cada uno solo con su bandera prendida (googleSignIn y appleSignIn) y la nube configurada. Las dos nacen apagadas en los tres entornos, porque sin el proveedor configurado en Supabase el botón lleva a una página de error
+- Se aplica. Las banderas se prenden desde el servidor, en platform_settings.feature_flags, con el SQL de docs/SUPABASE.md. El botón aparece sin recargar cuando llega la copia del servidor
+- Se aplica. Una cuenta que nace con Google o con Apple pasa por Completa tu registro, que pide alias, edad mínima y aviso de privacidad. Por eso los botones no piden la casilla de edad. La atribución del alumno se reclama igual que con el correo
+- Se aplica. El aviso de que no se pudo entrar nombra al proveedor del que volvió la pestaña. La marca de salida guarda proveedor y hora en la misma clave de siempre (enarm.google-redirect.v1), que no se renombra. Una marca vieja con solo la hora cuenta como de Google
+- Se aplica. signup_completed admite method apple. Es un evento solo del navegador
+- Se aplica. No se tocó el servidor ni ninguna migración. Los textos legales tampoco
+- Sigue abierto, decide Ricardo. Con Google o con Apple no se pide el código del correo en un equipo nuevo, porque session_is_code_verified acepta una sesión con amr oauth. Falta confirmar con una entrada real que Supabase pone ese amr
+- Sigue abierto, decide Ricardo. Con Ocultar mi correo, Apple entrega un correo relevo. Nace una cuenta aparte de la que el alumno tenga con su correo real, sin sus compras, y mientras el registro sea por invitación ese correo se rechaza. Hay que decidir si se acepta así o si se pide compartir el correo
+- Sigue abierto. El aviso de privacidad de pregrado debería nombrar a Google y a Apple cuando se prendan
+- Sigue abierto. Diez pruebas de tests/e2e/cloud/access.spec.ts son de la bienvenida del ENARM y solo pasan con esa audiencia, que es como las corre el CI. No se apartaron
