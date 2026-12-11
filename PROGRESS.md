@@ -1091,3 +1091,14 @@ Preguntas para Ricardo que no frenan
 - El plan dice que la integración pasa a main cada noche en verde. No se ha hecho, porque subir a main publica la app
 - Prueba gratis del ENARM. Hoy comprar una clase de pregrado la gastaría, porque cuenta cualquier pago. Recomendación, que las compras de curso no la gasten
 - Recompra anticipada. Hoy no se puede volver a comprar algo cuyo acceso sigue vigente. Si se quiere permitir renovar antes de que venza, falta decidir cuántos días antes y que el acceso nuevo empiece donde termina el actual. Recomendación, permitirlo 30 días antes y sumar al final
+
+## Replanteo de estructura (rama p-replanteo, docs/REPLANTEO_ESTRUCTURA.md)
+
+- Estado al 2026-12-11. Todo vive en la rama `p-replanteo`, con `main` (908cbc26) ya unido. Nada está en `pregrado/integracion` ni publicado. Falta el sí de Ricardo
+- Etapa 2, cara nueva. Menú, tipografía Inter, portada, catálogo con buscador y portadas por materia, ficha del curso, dock claro en el teléfono y planes Pro, Max y Ultra. Hecho
+- Etapa 2, carrito y cupones. Servidor (migraciones 20270102000001 y 20270102000002, función create-cart-checkout) y pantallas (carrito, resultado, panel de cupones del admin) tras la bandera `courseCart`, apagada. Hecho en código, sin aplicar a la base real. Detalle y riesgos abiertos en docs/CARRITO_Y_CUPONES.md
+- Etapa 3, la clase como centro (docs/CLASE_COMO_CENTRO.md). Pantalla de clase con panel de Temario, Apuntes y Tarjetas, minuto guardado por línea y salto al minuto, fallas del cuestionario a tarjetas con deshacer, Estudio agrupado por curso e Inicio nuevo. Hecho
+- Decisiones técnicas. El menú de cuenta es un panel propio sin la librería de menús y el contador del carrito se carga aparte, para caber en los 300 KB del arranque. Las partes del video se numeran desde 1
+- Pendiente de la etapa 3. «Ver en la clase» desde el repaso, «Continuar» con la última clase vista, compactar las tres tarjetas de repaso del Inicio, rehacer el recorrido guiado y la sección de instructores de la portada (pide un cambio en la base)
+- Sigue. Etapa 4 (simulador de parcial, reseñas, instructores, historial), 5 (blog), 6 (transcripción e IA) y 7 (pruebas, Stripe real, importar alumnos, publicar). Al cierre de cada etapa va la auditoría con usuarios simulados
+- Preguntas abiertas para Ricardo, con el valor en uso. Un cupón por compra y sin créditos, la devolución no libera el uso del cupón, cupones solo para cursos, máximo 10 cursos por compra, las fallas del cuestionario se vuelven tarjetas solas con aviso y deshacer, y los apuntes y tarjetas se quedan con el alumno cuando vence su acceso
