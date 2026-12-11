@@ -42,13 +42,23 @@ export const otherDeviceText = {
   dismiss: 'Entendido',
 } as const;
 
+/** El nombre de cada proveedor con el que se entra sin contraseña, como lo ve el alumno */
+const oauthProviderNames = { google: 'Google', apple: 'Apple' } as const;
+type OAuthProviderKey = keyof typeof oauthProviderNames;
+
+// Los del proveedor son funciones de su clave, para decir Google o Apple según de dónde volvió la pestaña
 export const oauthErrorText = {
-  title: 'No pudiste entrar con Google',
+  providers: oauthProviderNames,
+  title: (provider: OAuthProviderKey) => `No pudiste entrar con ${oauthProviderNames[provider]}`,
   linkTitle: 'No pudiste entrar con el enlace',
-  invitation_required:
-    'Tu correo de Google no tiene invitación. Mientras preparamos el lanzamiento solo entran personas invitadas. Si te invitaron con otro correo, entra con ese.',
-  cancelled: 'Cancelaste la entrada con Google. No se creó ninguna cuenta.',
-  failed: 'Google o el servidor no respondieron. Intenta de nuevo o entra con tu correo.',
+  invitation_required: (provider: OAuthProviderKey) =>
+    provider === 'apple'
+      ? 'Tu correo de Apple no tiene invitación. Mientras preparamos el lanzamiento solo entran personas invitadas. Si elegiste Ocultar mi correo, Apple nos manda un correo distinto del tuyo. Entra con el correo con el que te invitaron.'
+      : 'Tu correo de Google no tiene invitación. Mientras preparamos el lanzamiento solo entran personas invitadas. Si te invitaron con otro correo, entra con ese.',
+  cancelled: (provider: OAuthProviderKey) =>
+    `Cancelaste la entrada con ${oauthProviderNames[provider]}. No se creó ninguna cuenta.`,
+  failed: (provider: OAuthProviderKey) =>
+    `${oauthProviderNames[provider]} o el servidor no respondieron. Intenta de nuevo o entra con tu correo.`,
   link_expired:
     'El enlace venció o ya se usó. Pide otro correo en Ya tengo cuenta y entra con su enlace o con su código.',
   link_failed:

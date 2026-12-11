@@ -82,6 +82,7 @@ const RESET = {
   mfa: { status: 'not-required' },
   signup: { status: 'none' },
   oauthError: null,
+  oauthProvider: 'google',
   recheck: null,
 } as const;
 
@@ -326,14 +327,14 @@ describe('completa tu registro', () => {
   });
 });
 
-describe('aviso de Google y del enlace del correo', () => {
+describe('aviso de Google, de Apple y del enlace del correo', () => {
   it('explica por qué no se pudo entrar y se descarta', async () => {
     const typing = userEvent.setup();
     useAccess.setState({ oauthError: 'invitation_required' });
     mount();
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent(t.accounts.oauthError.title);
-    expect(alert).toHaveTextContent(t.accounts.oauthError.invitation_required);
+    expect(alert).toHaveTextContent('No pudiste entrar con Google');
+    expect(alert).toHaveTextContent(t.accounts.oauthError.invitation_required('google'));
     await typing.click(screen.getByRole('button', { name: t.accounts.oauthError.dismiss }));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(useAccess.getState().oauthError).toBeNull();
@@ -345,6 +346,21 @@ describe('aviso de Google y del enlace del correo', () => {
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(t.accounts.oauthError.linkTitle);
     expect(alert).toHaveTextContent(t.accounts.oauthError.link_expired);
-    expect(alert).not.toHaveTextContent(t.accounts.oauthError.title);
+    expect(alert).not.toHaveTextContent(t.accounts.oauthError.title('google'));
+  });
+
+  it('con Apple el aviso nombra a Apple y no a Google', () => {
+    useAccess.getState().setOAuthError('cancelled', 'apple');
+    mount();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('No pudiste entrar con Apple');
+    expect(alert).toHaveTextContent(t.accounts.oauthError.cancelled('apple'));
+    expect(alert).not.toHaveTextContent(/Google/);
+  });
+
+  it('el correo de Apple sin invitación menciona Ocultar mi correo', () => {
+    useAccess.getState().setOAuthError('invitation_required', 'apple');
+    mount();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Ocultar mi correo/);
   });
 });

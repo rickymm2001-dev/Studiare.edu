@@ -636,6 +636,7 @@ describe('CloudBridge y el acceso (B9)', () => {
       mfa: { status: 'not-required' },
       signup: { status: 'none' },
       oauthError: null,
+      oauthProvider: 'google',
     });
     sessionStorage.clear();
     window.history.replaceState(null, '', '/');
@@ -920,9 +921,23 @@ describe('CloudBridge y el acceso (B9)', () => {
     await waitFor(() => {
       expect(useAccess.getState().oauthError).toBe('invitation_required');
     });
+    expect(useAccess.getState().oauthProvider).toBe('google');
     expect(window.location.search).toBe('');
     expect(window.location.hash).toBe('');
     expect(sessionStorage.getItem(PENDING_SIGNUP_KEY)).toBeNull();
+    expect(sessionStorage.getItem(GOOGLE_REDIRECT_KEY)).toBeNull();
+  });
+
+  it('si Apple regresó porque el alumno canceló, el aviso es de Apple y no del enlace del correo', async () => {
+    useFake(makeFakeCloud({ session: null }));
+    sessionStorage.setItem(GOOGLE_REDIRECT_KEY, `apple:${String(performance.timeOrigin - 1_000)}`);
+    window.history.replaceState(null, '', '/?error=access_denied#error=access_denied&sb=');
+    mount();
+    await waitFor(() => {
+      expect(useAccess.getState().oauthError).toBe('cancelled');
+    });
+    expect(useAccess.getState().oauthProvider).toBe('apple');
+    expect(window.location.hash).toBe('');
     expect(sessionStorage.getItem(GOOGLE_REDIRECT_KEY)).toBeNull();
   });
 

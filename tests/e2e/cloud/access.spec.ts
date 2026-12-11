@@ -148,7 +148,7 @@ test.describe('Enlace del correo', () => {
     await page.goto(cloud.expiredMagicLink());
     const notice = page.getByRole('alert').filter({ hasText: t.accounts.oauthError.linkTitle });
     await expect(notice).toContainText(t.accounts.oauthError.link_expired);
-    await expect(page.getByText(t.accounts.oauthError.title)).toHaveCount(0);
+    await expect(page.getByText(t.accounts.oauthError.title('google'))).toHaveCount(0);
     // La dirección ya no trae el error, así recargar no lo repite
     expect(page.url()).not.toContain('error');
     expect(page.url()).not.toContain('sb=');
@@ -196,8 +196,10 @@ test.describe('Continuar con Google', () => {
     await page.getByRole('tab', { name: t.onboarding.loginTab }).click();
     await page.getByRole('button', { name: t.accounts.signup.google }).click();
 
-    const notice = page.getByRole('alert').filter({ hasText: t.accounts.oauthError.title });
-    await expect(notice).toContainText(t.accounts.oauthError.invitation_required);
+    const notice = page
+      .getByRole('alert')
+      .filter({ hasText: t.accounts.oauthError.title('google') });
+    await expect(notice).toContainText(t.accounts.oauthError.invitation_required('google'));
     expect(cloud.userByEmail(STRANGER)).toBeUndefined();
     // La dirección ya no trae el error, así recargar no lo repite
     expect(page.url()).not.toContain('error');
@@ -210,8 +212,8 @@ test.describe('Continuar con Google', () => {
     await page.getByRole('tab', { name: t.onboarding.loginTab }).click();
     await page.getByRole('button', { name: t.accounts.signup.google }).click();
     await expect(
-      page.getByRole('alert').filter({ hasText: t.accounts.oauthError.title }),
-    ).toContainText(t.accounts.oauthError.cancelled);
+      page.getByRole('alert').filter({ hasText: t.accounts.oauthError.title('google') }),
+    ).toContainText(t.accounts.oauthError.cancelled('google'));
   });
 
   test('desde Ya tengo cuenta, una cuenta nueva confirma su edad y acepta el aviso antes de entrar', async ({

@@ -1,6 +1,7 @@
-// Aviso global de que Google o el enlace del correo no dejaron entrar (B9 del plan del cambio). Supabase
-// regresa a la app con el error en la dirección, CloudBridge lo traduce y aquí se explica. Con Google, el
-// más común mientras el registro esté cerrado es un correo sin invitación. Con el correo, un enlace que
+// Aviso global de que Google, Apple o el enlace del correo no dejaron entrar (B9 del plan del cambio). Supabase
+// regresa a la app con el error en la dirección, CloudBridge lo traduce y aquí se explica, con el nombre del
+// proveedor del que volvió la pestaña. Con un proveedor, el más común mientras el registro esté cerrado es un
+// correo sin invitación. Con el correo, un enlace que
 // venció o que ya se usó. El alumno lo descarta.
 import { CircleAlert } from 'lucide-react';
 import { Link } from 'react-router';
@@ -12,6 +13,7 @@ import { useAccess } from '../accessState';
 
 export function OAuthErrorNotice({ className = '' }: { className?: string }) {
   const error = useAccess((store) => store.oauthError);
+  const provider = useAccess((store) => store.oauthProvider);
   const setError = useAccess((store) => store.setOAuthError);
   if (!error) return null;
   const text = t.accounts.oauthError;
@@ -29,8 +31,10 @@ export function OAuthErrorNotice({ className = '' }: { className?: string }) {
     >
       <CircleAlert aria-hidden className="size-5 shrink-0 text-warning" />
       <div className="min-w-0 flex-1 basis-60">
-        <p className="font-semibold">{isLinkError(error) ? text.linkTitle : text.title}</p>
-        <p>{text[error]}</p>
+        <p className="font-semibold">
+          {isLinkError(error) ? text.linkTitle : text.title(provider)}
+        </p>
+        <p>{isLinkError(error) ? text[error] : text[error](provider)}</p>
         {error === 'link_expired' ? (
           <Link
             to={accessLaneText.paths.forgot}

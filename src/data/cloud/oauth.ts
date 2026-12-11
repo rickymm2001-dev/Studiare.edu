@@ -139,7 +139,9 @@ export type OAuthRedirectError =
   'invitation_required' | 'cancelled' | 'failed' | 'link_expired' | 'link_failed';
 
 /** Si el error viene del enlace del correo y no de Google ni de Apple */
-export const isLinkError = (error: OAuthRedirectError) =>
+export const isLinkError = (
+  error: OAuthRedirectError,
+): error is Extract<OAuthRedirectError, 'link_expired' | 'link_failed'> =>
   error === 'link_expired' || error === 'link_failed';
 
 /**

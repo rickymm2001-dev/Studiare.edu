@@ -19,7 +19,7 @@ import { mirrorRemoteFlags } from '@/data/cloud/featureFlags';
 import { cloudConfigured, loadCloud } from '@/data/cloud/client';
 import { forgetDeviceClaim } from '@/data/cloud/device';
 import { needsMfaRole, readMfaStatus } from '@/data/cloud/mfa';
-import { readOAuthRedirectError, takeGoogleRedirect, withoutOAuthError } from '@/data/cloud/oauth';
+import { readOAuthRedirectError, takeOAuthRedirect, withoutOAuthError } from '@/data/cloud/oauth';
 import { clearPendingSignup, readPendingSignup } from '@/data/cloud/pendingSignup';
 import { useDataApi } from '@/data/context';
 import { runSync } from '@/data/sync/runSync';
@@ -49,15 +49,16 @@ import { startSyncScheduler, type SyncScheduler } from './syncScheduler';
 import { useSyncStatus } from './syncState';
 
 /**
- * Si Supabase regresó con un error de Google o del enlace del correo, lo deja para el aviso del marco
- * de la app, olvida lo que el alumno había llenado para registrarse y quita el error de la dirección,
- * para que recargar no lo repita. Solo se lee como de Google si esta pestaña salió a Google (B9)
+ * Si Supabase regresó con un error de Google, de Apple o del enlace del correo, lo deja para el aviso del marco
+ * de la app, con el proveedor del que volvió la pestaña, olvida lo que el alumno había llenado para registrarse y
+ * quita el error de la dirección, para que recargar no lo repita. Solo se lee como del proveedor si esta pestaña
+ * salió a él (B9)
  */
 function takeOAuthRedirectError(): void {
-  const fromGoogle = takeGoogleRedirect();
-  const error = readOAuthRedirectError(window.location.href, { fromGoogle });
+  const provider = takeOAuthRedirect();
+  const error = readOAuthRedirectError(window.location.href, { provider });
   if (!error) return;
-  useAccess.getState().setOAuthError(error);
+  useAccess.getState().setOAuthError(error, provider ?? 'google');
   clearPendingSignup();
   const clean = withoutOAuthError(window.location.href);
   if (clean) window.history.replaceState(window.history.state, '', clean);
