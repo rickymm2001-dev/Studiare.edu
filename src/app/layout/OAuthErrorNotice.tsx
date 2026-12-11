@@ -31,14 +31,23 @@ export function OAuthErrorNotice({ className = '' }: { className?: string }) {
       <div className="min-w-0 flex-1 basis-60">
         <p className="font-semibold">{isLinkError(error) ? text.linkTitle : text.title}</p>
         <p>{text[error]}</p>
-        {error === 'link_expired' ? (
-          <Link
-            to={accessLaneText.paths.forgot}
-            onClick={dismiss}
-            className="font-semibold underline underline-offset-2"
-          >
-            {text.forgotLink}
-          </Link>
+        {isLinkError(error) ? (
+          <p className="flex flex-wrap gap-x-4">
+            <Link
+              to={accessLaneText.paths.signIn}
+              onClick={dismiss}
+              className="font-semibold underline underline-offset-2"
+            >
+              {text.signInLink}
+            </Link>
+            <Link
+              to={accessLaneText.paths.forgot}
+              onClick={dismiss}
+              className="font-semibold underline underline-offset-2"
+            >
+              {text.forgotLink}
+            </Link>
+          </p>
         ) : null}
       </div>
       <Button size="sm" variant="secondary" onClick={dismiss}>

@@ -5,6 +5,12 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  clearReturnPath,
+  forgetOriginPath,
+  noteVisitedPath,
+  peekReturnPath,
+} from '@/data/cloud/returnPath';
 import { makeFakeCloud, type FakeCloud } from '@/data/testing/fakeCloud';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { ForgotPasswordScreen } from './ForgotPasswordScreen';
@@ -22,6 +28,9 @@ vi.mock('@/data/cloud/client', () => ({
 
 let fake: FakeCloud;
 beforeEach(() => {
+  localStorage.clear();
+  clearReturnPath();
+  forgetOriginPath();
   fake = makeFakeCloud();
   holder.cloud = fake.cloud;
 });
@@ -89,6 +98,40 @@ describe('SignUpScreen', () => {
     const user = await fillAndSubmit('ana@x.mx');
     await user.click(await screen.findByRole('button', { name: text.signUp.existsOther }));
     expect(await screen.findByRole('button', { name: text.signUp.submit })).toBeVisible();
+  });
+});
+
+describe('SignUpScreen, errores y regreso', () => {
+  it('el tope de correos por hora se explica sin prometer minutos', async () => {
+    Object.assign(fake.cloud.auth, {
+      signUp: () =>
+        Promise.resolve({
+          data: { user: null, session: null },
+          error: { status: 429, code: 'over_email_send_rate_limit' },
+        }),
+    });
+    await fillAndSubmit('nueva@x.mx');
+    expect(await screen.findByText(text.signUp.errors.email_rate_limited)).toBeVisible();
+    expect(text.signUp.errors.email_rate_limited).toMatch(/una hora/);
+    expect(screen.queryByText(text.signUp.codeTitle)).toBeNull();
+  });
+
+  it('si la cuenta se creó con Google el aviso de que ya existe manda a Olvidé mi contraseña', () => {
+    expect(text.signUp.existsBody('a@x.mx')).toMatch(/Google/);
+    expect(text.signUp.existsBody('a@x.mx')).toMatch(/Olvidé mi contraseña/);
+  });
+
+  it('al pedir el código deja guardada la pantalla de donde venía el alumno', async () => {
+    noteVisitedPath('/clases/anatomia');
+    await fillAndSubmit('nueva@x.mx');
+    expect(await screen.findByText(text.signUp.codeTitle)).toBeVisible();
+    expect(peekReturnPath()).toBe('/clases/anatomia');
+  });
+
+  it('sin origen no deja nada guardado', async () => {
+    await fillAndSubmit('nueva@x.mx');
+    expect(await screen.findByText(text.signUp.codeTitle)).toBeVisible();
+    expect(peekReturnPath()).toBeNull();
   });
 });
 

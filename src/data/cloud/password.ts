@@ -28,6 +28,12 @@ export function passwordProblem(password: string, email = ''): PasswordProblem |
 }
 
 type Reason = 'rate_limited' | 'failed';
+/**
+ * Lo que puede salir mal al pedir que Supabase mande un correo. email_rate_limited es el tope de correos por hora
+ * del proyecto (over_email_send_rate_limit, 429), distinto de rate_limited, que son demasiados intentos seguidos.
+ * El primero se arregla esperando un buen rato, el segundo unos minutos, y la pantalla lo dice distinto
+ */
+export type SendReason = Reason | 'email_rate_limited';
 
 function statusOf(error: unknown): number | undefined {
   return typeof error === 'object' &&
@@ -45,6 +51,11 @@ function codeOf(error: unknown): string {
     : '';
 }
 
+function sendReasonOf(error: unknown): SendReason {
+  if (codeOf(error) === 'over_email_send_rate_limit') return 'email_rate_limited';
+  return statusOf(error) === 429 ? 'rate_limited' : 'failed';
+}
+
 // ===================================================================== Crear la cuenta
 export type SignUpResult =
   /** La cuenta se creó y falta el código que llegó al correo */
@@ -53,7 +64,7 @@ export type SignUpResult =
   | { ok: true; needsCode: false }
   | {
       ok: false;
-      reason: Reason | 'invitation_required' | 'weak_password' | 'already_registered';
+      reason: SendReason | 'invitation_required' | 'weak_password' | 'already_registered';
     };
 
 /**
@@ -75,7 +86,7 @@ export async function signUpWithPassword(
     if (error) {
       if (isInvitationRejection(error)) return { ok: false, reason: 'invitation_required' };
       if (codeOf(error) === 'weak_password') return { ok: false, reason: 'weak_password' };
-      return { ok: false, reason: statusOf(error) === 429 ? 'rate_limited' : 'failed' };
+      return { ok: false, reason: sendReasonOf(error) };
     }
     if (hasNoIdentities(data.user)) return { ok: false, reason: 'already_registered' };
     return { ok: true, needsCode: !data.session };
@@ -93,7 +104,7 @@ function hasNoIdentities(user: { identities?: unknown } | null | undefined): boo
 export async function resendSignupCode(
   cloud: SupabaseClient,
   input: { email: string; redirectTo: string },
-): Promise<{ ok: true } | { ok: false; reason: Reason }> {
+): Promise<{ ok: true } | { ok: false; reason: SendReason }> {
   try {
     const { error } = await cloud.auth.resend({
       type: 'signup',
@@ -101,7 +112,7 @@ export async function resendSignupCode(
       options: { emailRedirectTo: input.redirectTo },
     });
     if (!error) return { ok: true };
-    return { ok: false, reason: statusOf(error) === 429 ? 'rate_limited' : 'failed' };
+    return { ok: false, reason: sendReasonOf(error) };
   } catch {
     return { ok: false, reason: 'failed' };
   }
@@ -173,14 +184,14 @@ export async function verifyAccessCode(
 export async function requestDeviceCode(
   cloud: SupabaseClient,
   input: { email: string; redirectTo: string },
-): Promise<{ ok: true } | { ok: false; reason: Reason }> {
+): Promise<{ ok: true } | { ok: false; reason: SendReason }> {
   try {
     const { error } = await cloud.auth.signInWithOtp({
       email: input.email,
       options: { shouldCreateUser: false, emailRedirectTo: input.redirectTo },
     });
     if (!error) return { ok: true };
-    return { ok: false, reason: statusOf(error) === 429 ? 'rate_limited' : 'failed' };
+    return { ok: false, reason: sendReasonOf(error) };
   } catch {
     return { ok: false, reason: 'failed' };
   }
@@ -200,6 +211,7 @@ export async function requestPasswordReset(
       redirectTo: input.redirectTo,
     });
     if (!error) return { ok: true };
+    // Aquí los dos topes (de correos y de intentos) son rate_limited, porque la pantalla dice lo mismo para los dos
     return { ok: false, reason: statusOf(error) === 429 ? 'rate_limited' : 'failed' };
   } catch {
     return { ok: false, reason: 'failed' };
