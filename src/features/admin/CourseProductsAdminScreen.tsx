@@ -341,7 +341,7 @@ function ProductManager({
         />
         <div>
           <Button type="submit" variant="secondary" disabled={savingSettings}>
-            {copy.settingsButton}
+            {savingSettings ? copy.settingsSaving : copy.settingsButton}
           </Button>
         </div>
       </form>

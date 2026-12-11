@@ -229,6 +229,18 @@ export const commerceLaneText = {
       noteRequired: 'Para esta solicitud el motivo escrito es obligatorio.',
       approve: 'Aprobar',
       reject: 'Rechazar',
+      approveFor: (title: string, student: string) =>
+        `Aprobar la solicitud de ${student} por ${title}`,
+      rejectFor: (title: string, student: string) =>
+        `Rechazar la solicitud de ${student} por ${title}`,
+      approveDone:
+        'Solicitud aprobada. Falta devolver el dinero, sigue en Aprobadas o en Transferencias pendientes.',
+      rejectDone: 'Solicitud rechazada. El alumno conserva su acceso.',
+      transferDone: 'Transferencia registrada. Ya se quitó el acceso del alumno.',
+      dismissDone: 'El aviso quedó descartado y con tu motivo en la bitácora.',
+      exceptionDone: 'La excepción quedó abierta. La encuentras en Solicitudes por resolver.',
+      searching: 'Buscando',
+      opening: 'Abriendo',
       sendRefund: 'Devolver el dinero en Stripe',
       confirmRefundTitle: 'Devolver el dinero',
       confirmRefundBody: (amount: string | null, student: string) =>
@@ -252,7 +264,6 @@ export const commerceLaneText = {
       dismissNote: 'Motivo para descartar',
       refundIncident: 'Devolver este cobro',
       amount: (value: string) => `Monto ${value}`,
-      done: 'Listo.',
       sendDone: {
         submitted: 'Stripe recibió la devolución. El acceso se quita cuando Stripe lo confirme.',
         already_refunded: 'Stripe dice que este cobro ya estaba devuelto.',

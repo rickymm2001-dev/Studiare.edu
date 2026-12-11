@@ -21,11 +21,13 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/ca
 import { TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { ConfirmPanel } from './CourseAdminShared';
+import { showDay } from './courseAdminDates';
 import { useAdminQuery } from './useAdminQuery';
 
 const text = referralsLaneText.admin;
 
-const day = (iso: string): string => new Date(iso).toLocaleDateString('es-MX');
+// Con el mes escrito y el año, igual que las demás tablas del panel, y en la hora de Mérida
+const day = showDay;
 
 /** El texto de una tasa del formulario. Vacío es sin tasa, y lo demás debe ser un número */
 function readRate(value: string): number | null | 'bad' {

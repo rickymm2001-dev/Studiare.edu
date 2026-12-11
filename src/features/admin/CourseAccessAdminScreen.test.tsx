@@ -200,8 +200,11 @@ describe('CourseAccessAdminScreen', () => {
     render(<CourseAccessAdminScreen api={api} />);
     await findAna(user);
     await user.click(await screen.findByRole('button', { name: /^Quitar el acceso/ }));
+    expect(screen.getByText(/^Alumno elegido/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    // El foco vuelve al botón que abrió la confirmación
+    expect(screen.getByRole('button', { name: /^Quitar el acceso/ })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: /^Quitar el acceso/ }));
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();

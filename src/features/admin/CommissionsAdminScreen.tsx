@@ -2,7 +2,7 @@
 // promotor y bajar el archivo para la transferencia. Las compras sin comisión se listan con su razón. Los
 // porcentajes, los montos y los plazos viven en la base, aquí solo se muestran. Las funciones de la base piden
 // admin y dispositivo activo por dentro. Nunca se guardan cuentas bancarias, solo la referencia del pago
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCloud } from '@/app/cloudState';
 import { commissionsApi, type CommissionsApi } from '@/data/admin/commissions/api';
 import {
@@ -54,6 +54,9 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
   const [retryError, setRetryError] = useState<string | null>(null);
   const skipped = useCourseAdminLoad(() => api.listSkipped(skipPage), String(skipPage));
   const { note, setNote } = useActionNote();
+  // El aviso de un cierre o un pago vive aquí, porque al recargar los cortes el detalle se vuelve a armar, y se
+  // pinta dentro del detalle
+  const { note: cutNote, setNote: setCutNote } = useActionNote();
   const options = useMemo(() => closedMonthOptions(), []);
   const chosen = month === '' ? (options[0]?.value ?? '') : month;
 
@@ -71,6 +74,7 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
       return;
     }
     setNote({ kind: 'ok', text: copy.drafted });
+    setCutNote(null);
     setSelected(result.value.cutId);
     refresh();
   };
@@ -221,6 +225,7 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
                     size="sm"
                     aria-label={copy.openFor(monthLabel(cut.month))}
                     onClick={() => {
+                      setCutNote(null);
                       setSelected(cut.id);
                     }}
                   >
@@ -238,8 +243,9 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
           key={selectedCut.id}
           api={api}
           cut={selectedCut}
+          note={cutNote}
           onChanged={(message) => {
-            setNote({ kind: 'ok', text: message });
+            setCutNote({ kind: 'ok', text: message });
             refresh();
           }}
         />
@@ -310,10 +316,12 @@ type Pending = { kind: 'close' } | { kind: 'abandon' } | { kind: 'pay'; line: Cu
 function CutDetail({
   api,
   cut,
+  note,
   onChanged,
 }: {
   api: CommissionsApi;
   cut: CommissionCut;
+  note: { kind: 'ok' | 'error'; text: string } | null;
   onChanged: (message: string) => void;
 }) {
   const lines = useCourseAdminLoad(
@@ -324,6 +332,11 @@ function CutDetail({
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // Al elegir un corte la vista y el foco pasan al detalle, que si no queda abajo y sin avisar
+  useEffect(() => {
+    box.current?.focus();
+  }, []);
   const label = monthLabel(cut.month);
   // El servidor no deja que un admin registre su propio pago. Aquí ni se ofrece
   const cloudState = useCloud((store) => store.state);
@@ -394,173 +407,189 @@ function CutDetail({
   };
 
   return (
-    <Panel title={copy.linesTitle(label)}>
-      {lines.state.status === 'loading' ? <LoadingState /> : null}
-      {lines.state.status === 'failed' ? (
-        <FailureNotice failure={lines.state.failure} onRetry={lines.reload} />
-      ) : null}
-      {lines.state.status === 'ready' && lines.state.value.length === 0 ? (
-        <p className="text-sm text-fg-muted">{copy.linesEmpty}</p>
-      ) : null}
-      {lines.state.status === 'ready' && lines.state.value.length > 0 ? (
-        <ResultTable
-          caption={copy.linesTitle(label)}
-          rows={lines.state.value}
-          rowKey={(line) => line.promoterId}
-          columns={[
-            { id: 'promoter', header: copy.colPromoter, title: true, cell: (line) => nameOf(line) },
-            { id: 'accrued', header: copy.colAccrued, cell: (line) => formatMxn(line.accruedMxn) },
-            {
-              id: 'reversed',
-              header: copy.colReversed,
-              cell: (line) => formatMxn(line.reversedMxn),
-            },
-            {
-              id: 'previous',
-              header: copy.colPreviousPaid,
-              cell: (line) => formatMxn(line.previousPaidMxn),
-            },
-            { id: 'balance', header: copy.colBalance, cell: (line) => formatMxn(line.balanceMxn) },
-            {
-              id: 'payable',
-              header: copy.colPayable,
-              className: 'font-semibold',
-              cell: (line) =>
-                line.payableMxn > 0
-                  ? formatMxn(line.payableMxn)
-                  : line.balanceMxn < 0
-                    ? copy.carried
-                    : copy.nothingToPay,
-            },
-            {
-              id: 'actions',
-              header: copy.colActions,
-              actions: true,
-              cell: (line) =>
-                line.paidAt ? (
-                  <span className="text-fg-muted">
-                    {copy.paidOn(showDate(line.paidAt))}
-                    {line.reference ? `. ${line.reference}` : ''}
-                  </span>
-                ) : cut.status === 'closed' && line.payableMxn > 0 ? (
-                  line.promoterId === callerId ? (
-                    <span className="text-fg-muted">{copy.ownPayment}</span>
-                  ) : (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      aria-label={copy.payFor(nameOf(line))}
-                      onClick={() => {
-                        setError(null);
-                        setReference('');
-                        setPending({ kind: 'pay', line });
-                      }}
-                    >
-                      {copy.payButton}
-                    </Button>
-                  )
-                ) : null,
-            },
-          ]}
-        />
-      ) : null}
+    <div ref={box} tabIndex={-1} className="outline-none">
+      <Panel title={copy.linesTitle(label)}>
+        <ActionNote note={note} />
+        {lines.state.status === 'loading' ? <LoadingState /> : null}
+        {lines.state.status === 'failed' ? (
+          <FailureNotice failure={lines.state.failure} onRetry={lines.reload} />
+        ) : null}
+        {lines.state.status === 'ready' && lines.state.value.length === 0 ? (
+          <p className="text-sm text-fg-muted">{copy.linesEmpty}</p>
+        ) : null}
+        {lines.state.status === 'ready' && lines.state.value.length > 0 ? (
+          <ResultTable
+            caption={copy.linesTitle(label)}
+            rows={lines.state.value}
+            rowKey={(line) => line.promoterId}
+            columns={[
+              {
+                id: 'promoter',
+                header: copy.colPromoter,
+                title: true,
+                cell: (line) => nameOf(line),
+              },
+              {
+                id: 'accrued',
+                header: copy.colAccrued,
+                cell: (line) => formatMxn(line.accruedMxn),
+              },
+              {
+                id: 'reversed',
+                header: copy.colReversed,
+                cell: (line) => formatMxn(line.reversedMxn),
+              },
+              {
+                id: 'previous',
+                header: copy.colPreviousPaid,
+                cell: (line) => formatMxn(line.previousPaidMxn),
+              },
+              {
+                id: 'balance',
+                header: copy.colBalance,
+                cell: (line) => formatMxn(line.balanceMxn),
+              },
+              {
+                id: 'payable',
+                header: copy.colPayable,
+                className: 'font-semibold',
+                cell: (line) =>
+                  line.payableMxn > 0
+                    ? formatMxn(line.payableMxn)
+                    : line.balanceMxn < 0
+                      ? copy.carried
+                      : copy.nothingToPay,
+              },
+              {
+                id: 'actions',
+                header: copy.colActions,
+                actions: true,
+                cell: (line) =>
+                  line.paidAt ? (
+                    <span className="text-fg-muted">
+                      {copy.paidOn(showDate(line.paidAt))}
+                      {line.reference ? `. ${line.reference}` : ''}
+                    </span>
+                  ) : cut.status === 'closed' && line.payableMxn > 0 ? (
+                    line.promoterId === callerId ? (
+                      <span className="text-fg-muted">{copy.ownPayment}</span>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        aria-label={copy.payFor(nameOf(line))}
+                        onClick={() => {
+                          setError(null);
+                          setReference('');
+                          setPending({ kind: 'pay', line });
+                        }}
+                      >
+                        {copy.payButton}
+                      </Button>
+                    )
+                  ) : null,
+              },
+            ]}
+          />
+        ) : null}
 
-      {cut.status === 'draft' ? (
-        <div>
-          <Button
-            onClick={() => {
-              setError(null);
-              setPending({ kind: 'close' });
-            }}
-          >
-            {copy.closeButton}
-          </Button>
-        </div>
-      ) : null}
-      {cut.status === 'closed' && lines.state.status === 'ready' ? (
-        <div className="flex flex-col items-start gap-1">
-          <Button
-            variant="secondary"
-            onClick={() => {
-              download(lines.state.status === 'ready' ? lines.state.value : []);
-            }}
-          >
-            {copy.csvButton}
-          </Button>
-          <p className="text-sm text-fg-muted">{copy.csvHint}</p>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setError(null);
-              setReference('');
-              setPending({ kind: 'abandon' });
-            }}
-          >
-            {copy.abandonButton}
-          </Button>
-        </div>
-      ) : null}
+        {cut.status === 'draft' ? (
+          <div>
+            <Button
+              onClick={() => {
+                setError(null);
+                setPending({ kind: 'close' });
+              }}
+            >
+              {copy.closeButton}
+            </Button>
+          </div>
+        ) : null}
+        {cut.status === 'closed' && lines.state.status === 'ready' ? (
+          <div className="flex flex-col items-start gap-1">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                download(lines.state.status === 'ready' ? lines.state.value : []);
+              }}
+            >
+              {copy.csvButton}
+            </Button>
+            <p className="text-sm text-fg-muted">{copy.csvHint}</p>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setError(null);
+                setReference('');
+                setPending({ kind: 'abandon' });
+              }}
+            >
+              {copy.abandonButton}
+            </Button>
+          </div>
+        ) : null}
 
-      {pending?.kind === 'close' ? (
-        <ConfirmPanel
-          tone="primary"
-          title={copy.closeTitle}
-          body={copy.closeBody}
-          confirmLabel={copy.closeConfirm}
-          busy={busy}
-          error={error}
-          onConfirm={() => void close()}
-          onCancel={() => {
-            setPending(null);
-          }}
-        />
-      ) : null}
-      {pending?.kind === 'abandon' ? (
-        <ConfirmPanel
-          title={copy.abandonTitle}
-          body={copy.abandonBody}
-          confirmLabel={copy.abandonConfirm}
-          busy={busy}
-          error={error}
-          onConfirm={() => void abandon()}
-          onCancel={() => {
-            setPending(null);
-          }}
-        >
-          <TextField
-            label={copy.abandonNoteLabel}
-            value={reference}
-            maxLength={500}
-            onChange={(event) => {
-              setReference(event.target.value);
+        {pending?.kind === 'close' ? (
+          <ConfirmPanel
+            tone="primary"
+            title={copy.closeTitle}
+            body={copy.closeBody}
+            confirmLabel={copy.closeConfirm}
+            busy={busy}
+            error={error}
+            onConfirm={() => void close()}
+            onCancel={() => {
+              setPending(null);
             }}
           />
-        </ConfirmPanel>
-      ) : null}
-      {pending?.kind === 'pay' ? (
-        <ConfirmPanel
-          tone="primary"
-          title={copy.payTitle}
-          body={copy.payBody(nameOf(pending.line), formatMxn(pending.line.payableMxn))}
-          confirmLabel={copy.payConfirm}
-          busy={busy}
-          error={error}
-          onConfirm={() => void pay(pending.line)}
-          onCancel={() => {
-            setPending(null);
-          }}
-        >
-          <TextField
-            label={copy.referenceLabel}
-            hint={copy.referenceHint}
-            value={reference}
-            maxLength={120}
-            onChange={(event) => {
-              setReference(event.target.value);
+        ) : null}
+        {pending?.kind === 'abandon' ? (
+          <ConfirmPanel
+            title={copy.abandonTitle}
+            body={copy.abandonBody}
+            confirmLabel={copy.abandonConfirm}
+            busy={busy}
+            error={error}
+            onConfirm={() => void abandon()}
+            onCancel={() => {
+              setPending(null);
             }}
-          />
-        </ConfirmPanel>
-      ) : null}
-    </Panel>
+          >
+            <TextField
+              label={copy.abandonNoteLabel}
+              value={reference}
+              maxLength={500}
+              onChange={(event) => {
+                setReference(event.target.value);
+              }}
+            />
+          </ConfirmPanel>
+        ) : null}
+        {pending?.kind === 'pay' ? (
+          <ConfirmPanel
+            tone="primary"
+            title={copy.payTitle}
+            body={copy.payBody(nameOf(pending.line), formatMxn(pending.line.payableMxn))}
+            confirmLabel={copy.payConfirm}
+            busy={busy}
+            error={error}
+            onConfirm={() => void pay(pending.line)}
+            onCancel={() => {
+              setPending(null);
+            }}
+          >
+            <TextField
+              label={copy.referenceLabel}
+              hint={copy.referenceHint}
+              value={reference}
+              maxLength={120}
+              onChange={(event) => {
+                setReference(event.target.value);
+              }}
+            />
+          </ConfirmPanel>
+        ) : null}
+      </Panel>
+    </div>
   );
 }

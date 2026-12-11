@@ -104,6 +104,19 @@ describe('CourseInstructorsAdminScreen', () => {
       expect(api.setInstructorRole).toHaveBeenCalledWith(U2, true);
     });
     expect(await screen.findByText('La cuenta ya es instructor.')).toBeInTheDocument();
+    // Ya no se ofrece el botón en ese renglón, así no se da el rol dos veces
+    expect(screen.queryByRole('button', { name: 'Hacer instructor Luis' })).toBeNull();
+    expect(screen.getByText('Esa cuenta ya es instructor.')).toBeInTheDocument();
+    expect(api.setInstructorRole).toHaveBeenCalledTimes(1);
+  });
+
+  it('la búsqueda dice que se escriban al menos tres letras', async () => {
+    render(
+      <MemoryRouter>
+        <CourseInstructorsAdminScreen api={fakeApi()} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/al menos tres letras/)).toBeInTheDocument();
   });
 
   it('asigna el dueño de una materia y puede dejarla sin dueño', async () => {

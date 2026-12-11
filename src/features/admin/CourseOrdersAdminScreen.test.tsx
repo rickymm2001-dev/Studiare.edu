@@ -118,8 +118,10 @@ describe('CourseOrdersAdminScreen', () => {
     const api = fakeApi();
     const user = userEvent.setup();
     render(<CourseOrdersAdminScreen api={api} />);
-    expect(await screen.findByText('No hay órdenes con ese estado.')).toBeInTheDocument();
+    // Sin filtro no dice «con ese estado», porque no hay estado elegido
+    expect(await screen.findByText('Todavía no hay compras.')).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Estado de la orden'), 'disputed');
+    expect(await screen.findByText('No hay órdenes con ese estado.')).toBeInTheDocument();
     await waitFor(() => {
       expect(api.listOrders).toHaveBeenLastCalledWith({ status: 'disputed', page: 0 });
     });
@@ -161,6 +163,10 @@ describe('CourseOrdersAdminScreen', () => {
     render(<CourseOrdersAdminScreen api={api} />);
     const list = await screen.findByRole('list', { name: 'Incidentes de pago' });
     expect(within(list).getByText(/Segundo cobro de una orden ya pagada/)).toBeInTheDocument();
+    // El estado de la orden se lee en español, no como viene de la base, y la fecha lleva el año
+    expect(within(list).getByText(/Orden pagada/)).toBeInTheDocument();
+    expect(within(list).queryByText(/Orden paid/)).toBeNull();
+    expect(within(list).getByText(/2027/)).toBeInTheDocument();
   });
 
   it('una falla se dice y se puede reintentar', async () => {

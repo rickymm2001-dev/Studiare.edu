@@ -201,6 +201,29 @@ describe('CourseProductsAdminScreen', () => {
     });
   });
 
+  it('mientras guarda los ajustes el botón dice Guardando y no se pulsa otra vez', async () => {
+    let finish: () => void = () => undefined;
+    const api = fakeApi({
+      listProducts: () => Promise.resolve(ok([PRODUCT({ visible: false })])),
+      updateProduct: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            finish = () => {
+              resolve(ok(true));
+            };
+          }),
+      ),
+    });
+    const user = userEvent.setup();
+    render(<CourseProductsAdminScreen api={api} />);
+    await user.click(await screen.findByRole('button', { name: 'Cambiar Materia Anatomía' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    const busy = await screen.findByRole('button', { name: 'Guardando' });
+    expect(busy).toBeDisabled();
+    finish();
+    expect(await screen.findByRole('button', { name: 'Guardar cambios' })).toBeEnabled();
+  });
+
   it('muestra la historia de precios con el vigente marcado', async () => {
     const api = fakeApi({
       listProducts: () => Promise.resolve(ok([PRODUCT()])),

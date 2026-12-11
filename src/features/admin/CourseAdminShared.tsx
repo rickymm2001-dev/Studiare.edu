@@ -28,7 +28,7 @@ export function FailureNotice({
 }
 
 /**
- * Confirmación antes de una acción que no se deshace. Se queda en la página, toma el foco al abrirse y se cierra
+ * Confirmación antes de una acción que no se deshace. Se queda en la página, toma el foco al abrirse, lo devuelve al cerrarse y se cierra
  * con Cancelar o con Escape. El cuerpo puede llevar un campo, como el motivo
  */
 export function ConfirmPanel({
@@ -55,8 +55,15 @@ export function ConfirmPanel({
   const titleId = useId();
   const bodyId = useId();
   const box = useRef<HTMLDivElement>(null);
+  // Al abrirse toma el foco, y al cerrarse lo devuelve a donde estaba (casi siempre el botón que la abrió),
+  // para que quien navega con teclado o lector de pantalla no vuelva al inicio de la página
   useEffect(() => {
+    const before = document.activeElement;
     box.current?.focus();
+    return () => {
+      const lost = document.activeElement === null || document.activeElement === document.body;
+      if (lost && before instanceof HTMLElement && before.isConnected) before.focus();
+    };
   }, []);
   return (
     <div
@@ -110,7 +117,14 @@ export function Pager({
   if (pages <= 1) return null;
   return (
     <nav aria-label={text.pageOf(page + 1, pages)} className="flex items-center gap-3">
-      <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => { onPage(page - 1); }}>
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={page === 0}
+        onClick={() => {
+          onPage(page - 1);
+        }}
+      >
         {text.previous}
       </Button>
       <span className="text-sm text-fg-muted" aria-live="polite">
@@ -120,7 +134,9 @@ export function Pager({
         variant="secondary"
         size="sm"
         disabled={page + 1 >= pages}
-        onClick={() => { onPage(page + 1); }}
+        onClick={() => {
+          onPage(page + 1);
+        }}
       >
         {text.next}
       </Button>
