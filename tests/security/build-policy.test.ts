@@ -918,12 +918,14 @@ describe.skipIf(readAudience(process.env) !== 'pregrado')('precarga ligera de pr
     expect(read(withoutCloud, 'sw.js')).toContain('on-demand-assets');
   });
 
+  // Se mide la construcción de producción, que es la que llega al alumno. Las otras llevan los mazos de
+  // demostración (cerca de 1.8 MB), que producción no trae y que no cuentan para el tope
   it('pesa menos que el tope de precarga', () => {
-    const files = names();
+    const files = precacheEntriesOf(read(production, 'sw.js'));
     const rawBytes = files.reduce(
       (sum, file) =>
         sum +
-        (existsSync(join(withoutCloud, file)) ? readFileSync(join(withoutCloud, file)).length : 0),
+        (existsSync(join(production, file)) ? readFileSync(join(production, file)).length : 0),
       0,
     );
     expect(files.length, `${files.length} archivos`).toBeLessThanOrEqual(PRECACHE_BUDGET.files);
