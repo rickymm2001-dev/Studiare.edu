@@ -14,6 +14,7 @@ import { accessLaneText } from '@/i18n/lanes/access';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { TWO_SUBJECTS } from '../catalog/testCatalog';
 import { CATALOG, TEST_PRICES } from '../store/testFixtures';
+import { LANDING_INSTRUCTORS } from './instructors';
 import { LandingScreen } from './LandingScreen';
 import { PregradoLanding, type PregradoLandingProps } from './PregradoLanding';
 import { pickFeaturedCourses } from './landingData';
@@ -108,6 +109,18 @@ describe('portada pública de pregrado, texto y reglas', () => {
   it('sin promesas de lo que no existe, como testimonios o recompensas, y sin planes no habla de asesorías', () => {
     const { container } = renderLanding();
     expect(container.textContent).not.toMatch(/asesor|crédito|recompensa|testimoni/i);
+  });
+
+  it('donde la bandera está prendida dice quién da clase, con una tarjeta por instructor', () => {
+    renderLanding();
+    // En desarrollo y en las vistas previas landingInstructors nace prendida. En producción, apagada
+    const section = screen.getByRole('region', { name: text.instructors.title });
+    expect(within(section).getAllByRole('listitem')).toHaveLength(LANDING_INSTRUCTORS.length);
+    for (const instructor of LANDING_INSTRUCTORS) {
+      expect(
+        within(section).getByRole('heading', { level: 3, name: instructor.name }),
+      ).toBeVisible();
+    }
   });
 
   it('las preguntas frecuentes no prometen calificaciones', () => {

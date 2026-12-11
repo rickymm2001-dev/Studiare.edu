@@ -47,8 +47,8 @@ describe('CloudBridge durante la recuperación de la contraseña', () => {
   it('no reclama ni cierra la sesión mientras dura, y al terminar aplica la revisión normal', async () => {
     const fake = makeFakeCloud();
     fake.acceptances = [PRIVACY_NOTICE_VERSION];
-    // El servidor ya tiene dos equipos y rechazaría un tercero
-    fake.rpcReplies.claim_device = { error: { code: 'DV002', message: 'dos dispositivos' } };
+    // Este equipo es nuevo y el servidor pediría el código del correo
+    fake.rpcReplies.claim_device = { error: { code: 'DV003', message: 'falta el código' } };
     holder.cloud = fake.cloud;
     beginPasswordRecovery();
     render(
@@ -71,7 +71,7 @@ describe('CloudBridge durante la recuperación de la contraseña', () => {
     await waitFor(() => {
       expect(useCloud.getState().state).toMatchObject({
         status: 'signed-out',
-        reason: 'device_full',
+        reason: 'device_verify',
       });
     });
     expect(fake.rpcCalls).toContain('claim_device');

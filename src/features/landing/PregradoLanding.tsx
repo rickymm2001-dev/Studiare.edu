@@ -2,7 +2,8 @@
 // Lámina. Lo primero que ve quien no tiene sesión. Vende el estudio completo y sus tres herramientas (repaso
 // espaciado, notas que se vuelven tarjetas y simuladores) y muestra el catálogo con precios, que salen de la base
 // y nunca de aquí. Orden: barra clara, héroe, materias, catálogo, herramientas, cómo funciona la clase,
-// instructores (solo con la bandera instructorProfiles), planes (solo con la bandera coursePlans), preguntas, cierre y
+// instructores (los perfiles del servidor con instructorProfiles, o la lista provisional con landingInstructors),
+// capturas reales, planes (solo con la bandera coursePlans), preguntas, cierre y
 // pie. Un solo movimiento no pedido, la composición del héroe al cargar. Las lecturas se bajan
 // con import dinámico para que nada de datos entre al JavaScript inicial. El texto vive en src/i18n/lanes/landing.ts
 import { ArrowRight, Check, ChevronDown } from 'lucide-react';
@@ -19,9 +20,11 @@ import { landingLaneText } from '@/i18n/lanes/landing';
 import { legalText } from '@/i18n/legal';
 import { t } from '@/i18n/es-MX';
 import { ClassComposition } from './ClassComposition';
+import { InstructorsSection as LandingInstructors } from './InstructorsSection';
 import { LandingCatalog } from './LandingCatalog';
 import { LandingNav, type LandingNavItem } from './LandingNav';
 import { LandingPlans } from './LandingPlans';
+import { ScreensSection } from './ScreensSection';
 import { ToolsSection } from './ToolsSection';
 import {
   loadLandingCatalog,
@@ -151,11 +154,17 @@ export function PregradoLanding({
         </div>
       </section>
 
+      {/* Con los perfiles del servidor (instructorProfiles) sale esa sección. Sin ellos, la lista provisional de la
+          portada, que tiene su propia bandera (landingInstructors). Nunca las dos */}
       {showInstructors ? (
         <Suspense fallback={null}>
           <InstructorsSection {...(loadInstructors ? { load: loadInstructors } : {})} />
         </Suspense>
-      ) : null}
+      ) : (
+        <LandingInstructors />
+      )}
+
+      <ScreensSection />
 
       {showPlans ? <LandingPlans load={loadPlans} /> : null}
 

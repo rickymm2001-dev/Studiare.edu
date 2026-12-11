@@ -33,6 +33,7 @@ import {
   text,
   type Json,
 } from './http.ts';
+import { handleInstructionsEvent } from './courseInstructions.ts';
 import {
   createStripeCustomer,
   idOf,
@@ -568,6 +569,9 @@ export async function handleCourseEvent(
       case 'checkout.session.async_payment_failed':
       case 'checkout.session.expired':
         return await sessionEvent(event, eventId, type, object, deps);
+      case 'payment_intent.requires_action':
+        // La ficha de OXXO o las instrucciones de SPEI. Solo se guarda su enlace (courseInstructions.ts)
+        return await handleInstructionsEvent(event, deps);
       case 'charge.refunded':
         return await refundEvent(event, eventId, object, deps);
       case 'refund.updated':

@@ -20,7 +20,8 @@ export interface LogSentence {
 }
 
 export function describeLogEntry(entry: PersonLogEntry): LogSentence {
-  const who = entry.actorAlias ?? log.someone;
+  const direct = entry.source === 'role' && entry.detail.origin === 'direct';
+  const who = entry.actorAlias ?? (direct ? log.directChange : log.someone);
   const { detail } = entry;
   const note = entry.note !== null && entry.note.trim() !== '' ? entry.note : null;
   if (entry.source === 'role') {

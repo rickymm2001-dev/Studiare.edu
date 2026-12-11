@@ -375,6 +375,7 @@ Marca cada renglón a mano. Los renglones de la columna de compuerta solo los ha
 - [ ] **[COMPUERTA DE RICARDO]** Crear el endpoint. En modo prueba primero. En modo real es la compuerta 2
 - [ ] checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed y checkout.session.expired
 - [ ] charge.refunded, charge.dispute.created y charge.dispute.closed
+- [ ] payment_intent.requires_action (guarda el enlace de la ficha de OXXO y de las instrucciones de SPEI para que el alumno los vuelva a ver)
 - [ ] refund.updated, refund.failed y charge.refund.updated
 - [ ] Los de suscripciones, que el webhook también lee. invoice.paid, invoice.payment_failed, customer.subscription.created, customer.subscription.updated, customer.subscription.deleted y customer.subscription.trial_will_end
 - [ ] Métodos de pago prendidos. Tarjeta, OXXO y transferencia SPEI con el cliente en pesos

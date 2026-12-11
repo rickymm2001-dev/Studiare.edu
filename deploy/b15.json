@@ -15,6 +15,10 @@
     },
     {
       "file": "supabase/migrations/20261029000004_delete_my_data_v4.sql",
+      "note": "Borrar mis datos v4. Quita los recordatorios, la foto de vencidas, el ID de analítica y los recordatorios pendientes, y lleva delete, así que el conector de Supabase no la aplica sin una confirmación y la aplica esta herramienta. Es la misma de la pieza 4 de supabase/manual/ejecutar-en-sql-editor.sql, de banco-b11.sql y de ia-b12.sql, que siguen a esta migración. La comprobación del final revisa solo hechos de la estructura y no si el envío de correos o la analítica están encendidos, para que el plan se pueda repetir"
+    },
+    {
+      "file": "supabase/migrations/20270103000002_delete_my_data_waitlist.sql",
       "check": {
         "tablas_de_b15": 4,
         "tablas_con_seguridad_por_fila": true,
@@ -28,7 +32,7 @@
         "interruptores_sembrados": true,
         "borrar_mis_datos_b15": true
       },
-      "note": "Borrar mis datos v4. Quita los recordatorios, la foto de vencidas, el ID de analítica y los recordatorios pendientes, y lleva delete, así que el conector de Supabase no la aplica sin una confirmación y la aplica esta herramienta. Es la misma de la pieza 4 de supabase/manual/ejecutar-en-sql-editor.sql, de banco-b11.sql y de ia-b12.sql, que siguen a esta migración. La comprobación del final revisa solo hechos de la estructura y no si el envío de correos o la analítica están encendidos, para que el plan se pueda repetir"
+      "note": "Borrar mis datos v5. Es la v4 más el borrado del registro anticipado de los cursos próximos (course_waitlist, por la cuenta y por el correo de la cuenta), con la clave waitlist en la respuesta. Va aquí también porque la herramienta pide que cada plan que toca Borrar mis datos la deje en la última versión del repo, y los archivos manuales de b11 y b12 ya traen la v5. La comprobación del final es la misma de la v4. Lleva delete, así que la aplica esta herramienta"
     }
   ],
   "functions": [

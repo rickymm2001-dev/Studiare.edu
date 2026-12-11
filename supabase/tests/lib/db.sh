@@ -117,6 +117,10 @@ pg_migrate() {
     20270101000001_course_waitlist \
     20270102000001_coupons \
     20270102000002_course_cart \
+    20270103000001_role_audit_direct \
+    20270103000002_delete_my_data_waitlist \
+    20270103000003_my_order_access \
+    20270103000004_course_payment_instructions \
     20270103000005_instructor_profiles \
     20270104000001_partial_exam \
     20270105000001_blog \

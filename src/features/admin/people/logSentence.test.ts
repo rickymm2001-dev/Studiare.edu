@@ -19,6 +19,25 @@ describe('describeLogEntry', () => {
     ).toEqual({ sentence: 'Ricardo cambió el rol de Alumno a Instructor', reason: null });
   });
 
+  it('un cambio directo en la base sin quien lo hizo lo dice sin inventar a nadie', () => {
+    expect(
+      describeLogEntry(
+        entry({
+          actorAlias: null,
+          detail: { old_role: 'student', new_role: 'admin', origin: 'direct' },
+        }),
+      ).sentence,
+    ).toBe('Alguien con acceso directo a la base cambió el rol de Alumno a Administrador');
+    expect(
+      describeLogEntry(
+        entry({
+          actorAlias: null,
+          detail: { old_role: 'student', new_role: 'admin', origin: 'official' },
+        }),
+      ).sentence,
+    ).toBe('Alguien del equipo cambió el rol de Alumno a Administrador');
+  });
+
   it('sin rol anterior dice que le puso el rol', () => {
     expect(
       describeLogEntry(entry({ detail: { old_role: null, new_role: 'admin' } })).sentence,

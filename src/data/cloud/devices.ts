@@ -1,6 +1,7 @@
-// Dispositivos de la cuenta (A1). Hasta dos registrados. Aquí se leen para Configuración, Dispositivos, se da
-// de baja uno, y se pregunta al servidor si este dispositivo es nuevo antes de reclamarlo, para saber si hace
-// falta el código del correo. Todo lo decide el servidor (migración 20261201000001). Esto solo lo pregunta.
+// Dispositivos de la cuenta (A1). Es el historial de dónde se ha abierto, sin tope (20261231000001). Aquí se
+// leen para Configuración, Dispositivos, se da de baja uno, y se pregunta al servidor si este dispositivo es
+// nuevo antes de reclamarlo, para saber si hace falta el código del correo. Todo lo decide el servidor. Esto
+// solo lo pregunta.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 
@@ -79,10 +80,10 @@ export async function releaseMyDevice(
 }
 
 /**
- * registered, ya está registrado. ok_new, es nuevo y hay lugar. needs_code, es nuevo, hay lugar y falta probar
- * el correo con un código. full, la cuenta ya tiene el máximo
+ * registered, ya está registrado. ok_new, es nuevo y entra. needs_code, es nuevo y falta probar el correo con
+ * un código. Ya no hay un cuarto estado, porque no hay tope de dispositivos
  */
-export const DeviceStatusSchema = z.enum(['registered', 'ok_new', 'needs_code', 'full']);
+export const DeviceStatusSchema = z.enum(['registered', 'ok_new', 'needs_code']);
 export type DeviceStatus = z.infer<typeof DeviceStatusSchema>;
 
 /** Qué le pasaría a este dispositivo si reclamara la cuenta ahora. null si no se pudo saber */

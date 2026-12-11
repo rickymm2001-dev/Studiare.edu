@@ -226,15 +226,17 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
     expect(squash(block)).toBe(squash(checkQuery(reads?.sql ?? '') ?? ''));
   });
 
-  it('b15 lleva las cuatro migraciones del servidor en orden y las funciones de correos, analítica y alertas, con las de siempre envueltas', () => {
+  it('b15 lleva las cinco migraciones del servidor en orden y las funciones de correos, analítica y alertas, con las de siempre envueltas', () => {
     const plan = loadPlan(ROOT, 'b15');
     expect(plan.migrations.map((step) => step.name)).toEqual([
       'email_reminders',
       'product_analytics',
       'engagement_cron',
       'delete_my_data_v4',
+      'delete_my_data_waitlist',
     ]);
     expect(plan.migrations.map((step) => step.kind)).toEqual([
+      'migration',
       'migration',
       'migration',
       'migration',
@@ -383,12 +385,13 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
     ]) {
       expect(want?.body, table).toContain(`public.${table}`);
     }
-    // Lleva delete, así que es la única migración de B15 con uno. Las otras tres las aplica también el conector
+    // Llevan delete, así que son las únicas migraciones de B15 con uno, la v4 y la v5 del registro anticipado. Las otras
+    // tres las aplica también el conector
     const b15 = loadPlan(ROOT, 'b15').migrations;
-    for (const step of b15.slice(0, -1)) {
+    for (const step of b15.slice(0, 3)) {
       expect(step.sql, step.file).not.toMatch(/^\s*(delete|drop)\b/im);
     }
-    expect(b15.at(-1)?.sql).toMatch(/^\s*delete\b/im);
+    for (const step of b15.slice(3)) expect(step.sql, step.file).toMatch(/^\s*delete\b/im);
   });
 
   it('los secretos de b10 son los ocho IDs que crea setup-test.ts, con su prefijo', () => {
@@ -735,7 +738,13 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
     { plan: 'b14', sql: [], functions: [] },
     {
       plan: 'b15',
-      sql: ['email_reminders', 'product_analytics', 'engagement_cron', 'delete_my_data_v4'],
+      sql: [
+        'email_reminders',
+        'product_analytics',
+        'engagement_cron',
+        'delete_my_data_v4',
+        'delete_my_data_waitlist',
+      ],
       functions: [
         'send-emails',
         'email-unsubscribe',
@@ -801,6 +810,9 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'course_waitlist',
         'coupons',
         'course_cart',
+        'role_audit_direct',
+        'my_order_access',
+        'course_payment_instructions',
         'instructor_profiles',
         'partial_exam',
         'blog',
@@ -872,6 +884,7 @@ function engagementCheckRow(applied: ReadonlySet<string>): Record<string, unknow
     'product_analytics',
     'engagement_cron',
     'delete_my_data_v4',
+    'delete_my_data_waitlist',
   ].every((name) => applied.has(name));
   return Object.fromEntries(
     Object.entries(expected).map(([column, value]) => [
@@ -1329,7 +1342,13 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
       b12: ['ai_proxy_v2', 'ai_jobs', 'ai_gate', 'ai_delete_my_data', 'manual_ia_b12'],
       b13: ['english_section'],
       b14: modelo,
-      b15: ['email_reminders', 'product_analytics', 'engagement_cron', 'delete_my_data_v4'],
+      b15: [
+        'email_reminders',
+        'product_analytics',
+        'engagement_cron',
+        'delete_my_data_v4',
+        'delete_my_data_waitlist',
+      ],
       b18: ['first_week_survey', 'survey_erase'],
       f2: ['catalog_free_access_and_caps'],
     };
@@ -1454,10 +1473,11 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
       'product_analytics',
       'engagement_cron',
       'delete_my_data_v4',
+      'delete_my_data_waitlist',
     ]);
     // La comprobación de la última migración corre justo después de aplicarla, y de nuevo al final
     expect(first.text).toContain(
-      'supabase/migrations/20261029000004_delete_my_data_v4.sql comprobación en verde',
+      'supabase/migrations/20270103000002_delete_my_data_waitlist.sql comprobación en verde',
     );
     // Borrar mis datos pasó de la v3 a la v4, y claim_email_batch de B10 a su segunda versión
     expect(fake.functions.get('delete_my_data')?.body).toContain('review_reminder_prefs');
@@ -1508,6 +1528,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
       'product_analytics',
       'engagement_cron',
       'delete_my_data_v4',
+      'delete_my_data_waitlist',
     ].entries()) {
       fake.history.push({ version: `2026102900${String(index).padStart(4, '0')}`, name });
     }
@@ -1536,6 +1557,8 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
     // Ninguna otra migración del repo toca la tabla de la encuesta ni Borrar mis datos
     for (const migration of repoMigrations(ROOT)) {
       if (migration.version < '20261030000001') continue;
+      // La v5 de Borrar mis datos (registro anticipado) no toca la encuesta y va también en b15
+      if (migration.file.endsWith('20270103000002_delete_my_data_waitlist.sql')) continue;
       expect(migration.sql, migration.file).not.toMatch(
         /create or replace function public\.delete_my_data\(/,
       );
@@ -1808,7 +1831,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => 
       const run = await runReal(fake, plan);
       expect(run.code, plan).toBe(1);
       expect(run.text, plan).toContain(
-        'delete_my_data está distinta del repo en la base y ningún paso del plan la deja como supabase/migrations/20261029000004_delete_my_data_v4.sql',
+        'delete_my_data está distinta del repo en la base y ningún paso del plan la deja como supabase/migrations/20270103000002_delete_my_data_waitlist.sql',
       );
       expect(fake.writes(), plan).toEqual([]);
     }

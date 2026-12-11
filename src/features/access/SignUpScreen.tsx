@@ -8,6 +8,12 @@ import { screenPath } from '@/app/screens';
 import { MINIMUM_AGE } from '@/config/signup';
 import { loadCloud } from '@/data/cloud/client';
 import {
+  originPath,
+  peekReturnPath,
+  rememberReturnPath,
+  returnPathFromState,
+} from '@/data/cloud/returnPath';
+import {
   PASSWORD_MIN,
   passwordProblem,
   resendSignupCode,
@@ -17,7 +23,7 @@ import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { CheckboxField, TextField } from '@/ui/components/field';
-import { cleanEmail, isValidEmail, redirectUrl, returnPathFromState } from './accessHelpers';
+import { cleanEmail, isValidEmail, redirectUrl } from './accessHelpers';
 import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
 
@@ -67,19 +73,30 @@ export function SignUpScreen() {
         else setMessage(text.signUp.errors[result.reason]);
         return;
       }
+      // La ruta de origen se guarda ahora, porque el enlace del correo puede abrir la app en otra pestaña
+      rememberReturnPath(returnPathFromState(location.state) ?? originPath());
       // Sin confirmación de correo en el proyecto, la sesión ya abrió y el puente sigue solo
       if (result.needsCode) setStep('code');
-      else void navigate(returnPathFromState(location.state) ?? screenPath('home'));
+      else goBack();
     } finally {
       setBusy(false);
     }
   };
 
-  const resend = async (): Promise<boolean> => {
+  /** Termina en la pantalla de donde venía el alumno, o en Inicio si no venía de ninguna */
+  const goBack = () => {
+    void navigate(peekReturnPath() ?? screenPath('home'));
+  };
+
+  const resend = async (): Promise<boolean | 'rate_limited'> => {
     const cloud = await loadCloud();
     if (!cloud) return false;
-    return (await resendSignupCode(cloud, { email: cleanEmail(email), redirectTo: redirectUrl() }))
-      .ok;
+    const result = await resendSignupCode(cloud, {
+      email: cleanEmail(email),
+      redirectTo: redirectUrl(),
+    });
+    if (result.ok) return true;
+    return result.reason === 'email_rate_limited' ? 'rate_limited' : false;
   };
 
   return (
@@ -123,9 +140,7 @@ export function SignUpScreen() {
             email={cleanEmail(email)}
             purpose="signup"
             onResend={resend}
-            onVerified={() => {
-              void navigate(returnPathFromState(location.state) ?? screenPath('home'));
-            }}
+            onVerified={goBack}
           />
         </Card>
       ) : (

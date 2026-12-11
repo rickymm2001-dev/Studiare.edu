@@ -2,6 +2,7 @@
 // menciona el ENARM ni el aviso de versión de demostración, que es de otra audiencia
 import { t } from '@/i18n/es-MX';
 import { PENDING_INVITE_KEY } from '@/data/attribution/pendingInvite';
+import { LANDING_INSTRUCTORS } from '@/features/landing/instructors';
 import { expect, test } from './support/fixtures';
 
 const landing = t.lanes.landing.pregrado;
@@ -41,6 +42,38 @@ test.describe('pregrado sin sesión', () => {
     await page.goto('/');
     await page.getByRole('link', { name: landing.catalogCta }).first().click();
     await expect(page).toHaveURL(/\/cursos$/);
+  });
+
+  test('la portada dice quién da clase, con una tarjeta por instructor', async ({ page }) => {
+    // Este build no declara producción, así que landingInstructors está prendida como en una vista previa
+    await page.goto('/');
+    const section = page.getByRole('region', { name: landing.instructors.title });
+    await expect(section.getByRole('listitem')).toHaveCount(LANDING_INSTRUCTORS.length);
+    for (const instructor of LANDING_INSTRUCTORS) {
+      await expect(section.getByRole('heading', { level: 3, name: instructor.name })).toBeVisible();
+    }
+  });
+
+  test('la portada enseña las capturas reales de la tienda y las imágenes cargan', async ({
+    page,
+    isMobile,
+  }) => {
+    await page.goto('/');
+    const section = page.getByRole('region', { name: landing.screens.title });
+    await section.scrollIntoViewIfNeeded();
+    for (const [id, shot] of Object.entries(landing.screens.shots)) {
+      const image = section.getByRole('img', { name: shot.alt });
+      // En el teléfono la captura de computadora no se pinta, porque ahí no se alcanza a leer
+      if (isMobile && id === 'subject-desktop') {
+        await expect(image).toHaveCount(0);
+        continue;
+      }
+      await expect(image).toBeVisible();
+      // Una imagen que no llegó mide cero. Así se nota si el archivo falta en el build
+      await expect
+        .poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
+    }
   });
 
   test('la portada también lleva a entrar con una cuenta que ya existe', async ({ page }) => {

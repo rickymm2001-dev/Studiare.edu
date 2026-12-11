@@ -68,8 +68,12 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('in1'), 'e7-instructor@x.mx', '{"alias":"E7 Instructor"}'),
   (pg_temp.id('st1'), 'e7-alumno-a@x.mx', '{"alias":"E7 Alumno A"}'),
   (pg_temp.id('st2'), 'e7-alumno-b@x.mx', '{"alias":"E7 Alumno B"}');
+-- La preparación arma roles con update directo. Se marca como ya registrada para que el disparador de cambios
+-- directos (20270103000001_role_audit_direct.sql) no meta renglones ajenos a lo que esta prueba cuenta
+select set_config('app.role_change_logged', 'on', true);
 update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
 update public.user_roles set role = 'instructor' where user_id = pg_temp.id('in1');
+select set_config('app.role_change_logged', '', true);
 
 -- ===================================================================== L1. Permisos
 select pg_temp.as_user('st1');

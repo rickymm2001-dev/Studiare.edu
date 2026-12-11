@@ -332,6 +332,16 @@ Lo que hace la sesión, sin pedirte nada más.
 - **Plugins sin uso.** Ventas, finanzas, legal, recursos humanos, bio, datarobot, carta, wix y brightdata se pueden quitar de tu menú. Es limpieza tuya, no del repo
 - **Avisa a Paco cuando termine V4-B2.** Para que su revisión pantalla por pantalla sea de la apariencia final
 
+## Lo que salió de la portada pública (D-153, 2026-12-11)
+
+- **Esconder Materia de prueba Uno y Materia de prueba Dos.** Ya dijiste que sí. Falta que apruebes en pantalla la consulta del conector de Supabase cuando la sesión te la pida, o que las escondas tú desde el panel de cursos
+- **Precios.** Las siete materias reales están sin precio y la portada dice Sin venta por ahora en cada una. Paco los pone en el panel, en Productos, y la portada los enseña sola, por materia y por bloque
+- **Instructores.** La sección está lista y apagada en producción. Para publicarla hacen falta tu sí, tu nombre público como va en tu tarjeta, y de cada instructor una foto cuadrada y, si quieren, dos líneas de semblanza. Confirma también que Jos Millet y Noé Ceballos aceptan aparecer
+- **Capturas con sesión.** Las de hoy son de la tienda, sin cuenta. Para enseñar la clase en video, el cuestionario y el repaso hace falta una cuenta de prueba con acceso a una materia en producción. La sesión no crea cuentas ahí sin tu sí
+- **Token de Cloudflare del entorno.** Guárdalo otra vez en los ajustes del entorno, solo el token y sin la palabra Bearer. Hoy la API lo rechaza por formato. Se puede hacer desde tu teléfono
+- **Token de la API de Supabase del entorno.** También lo rechaza. Con él la sesión podría aplicar cambios sin que apruebes cada consulta
+- **main.** Lo publicado esta noche vive en pregrado/integracion. Falta que digas si también lo quieres en main
+
 ## Esta semana
 
 5. **Borra la función vacía stripe-config-check** (respuesta 4). En Supabase, Edge Functions, stripe-config-check, Delete function. Desde la sesión no se puede borrar

@@ -1,6 +1,6 @@
 // Entrar con correo y contraseña (A1). La sesión se recuerda. Solo en un equipo nuevo pide, además, un código
 // que llega al correo (migración 20261201000001). Ya no hay tope de equipos: quien entra aquí cierra la sesión
-// del otro (20261231000001). Mientras pide el código la sesión de contraseña no se queda abierta en este equipo.
+// del otro (20261231000001), y por eso la pantalla lo dice antes de entrar. Mientras pide el código la sesión de contraseña no se queda abierta en este equipo.
 import { useState, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -10,25 +10,25 @@ import { signOutCloud } from '@/data/cloud/account';
 import { loadCloud } from '@/data/cloud/client';
 import { getDeviceId } from '@/data/cloud/device';
 import { readDeviceStatus } from '@/data/cloud/devices';
-import { requestDeviceCode, signInWithPassword } from '@/data/cloud/password';
+import { requestDeviceCode, resendSignupCode, signInWithPassword } from '@/data/cloud/password';
+import {
+  originPath,
+  peekReturnPath,
+  rememberReturnPath,
+  returnPathFromState,
+} from '@/data/cloud/returnPath';
 import { beginSignInCheck, endSignInCheck } from '@/data/cloud/signInHold';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
-import {
-  cleanEmail,
-  emailFromState,
-  isValidEmail,
-  redirectUrl,
-  returnPathFromState,
-} from './accessHelpers';
+import { cleanEmail, emailFromState, isValidEmail, redirectUrl } from './accessHelpers';
 import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
 
 const text = accessLaneText;
 
-type Step = 'password' | 'code' | 'full';
+type Step = 'password' | 'code' | 'verify';
 
 export function SignInScreen() {
   const navigate = useNavigate();
@@ -43,11 +43,37 @@ export function SignInScreen() {
   const emailError = isValidEmail(email) ? null : text.email.invalid;
   const passwordError = password === '' ? text.password.required : null;
 
-  const sendCode = async (): Promise<boolean> => {
+  /** De dónde viene el alumno, para volver ahí al terminar. El estado de la navegación manda sobre lo que vio antes */
+  const origin = () => returnPathFromState(location.state) ?? originPath();
+
+  const sendCode = async (): Promise<boolean | 'rate_limited'> => {
     const cloud = await loadCloud();
     if (!cloud) return false;
-    return (await requestDeviceCode(cloud, { email: cleanEmail(email), redirectTo: redirectUrl() }))
-      .ok;
+    // El código puede llegar con un enlace que abra la app en otra pestaña, así que la ruta se guarda ya
+    rememberReturnPath(origin());
+    const result = await requestDeviceCode(cloud, {
+      email: cleanEmail(email),
+      redirectTo: redirectUrl(),
+    });
+    if (result.ok) return true;
+    return result.reason === 'email_rate_limited' ? 'rate_limited' : false;
+  };
+
+  /** Una cuenta que nunca verificó su correo. Se manda otro código de registro y se pide aquí mismo */
+  const sendSignupCode = async (): Promise<boolean | 'rate_limited'> => {
+    const cloud = await loadCloud();
+    if (!cloud) return false;
+    rememberReturnPath(origin());
+    const result = await resendSignupCode(cloud, {
+      email: cleanEmail(email),
+      redirectTo: redirectUrl(),
+    });
+    if (result.ok) return true;
+    return result.reason === 'email_rate_limited' ? 'rate_limited' : false;
+  };
+
+  const goBack = () => {
+    void navigate(peekReturnPath() ?? origin() ?? screenPath('home'));
   };
 
   /** Entra con la contraseña y pregunta al servidor por este equipo. Devuelve true solo si el equipo entra */
@@ -59,6 +85,18 @@ export function SignInScreen() {
     }
     const result = await signInWithPassword(cloud, { email: cleanEmail(email), password });
     if (!result.ok) {
+      if (result.reason === 'email_not_confirmed') {
+        // Sin verificar no hay sesión. En vez de mandarlo a crear la cuenta otra vez, se le manda el código
+        setPassword('');
+        const sent = await sendSignupCode();
+        setStep('verify');
+        if (sent !== true) {
+          setMessage(
+            sent === 'rate_limited' ? text.newDevice.sendLimited : text.signIn.verifyFailed,
+          );
+        }
+        return false;
+      }
       setMessage(text.signIn.errors[result.reason]);
       return false;
     }
@@ -68,13 +106,9 @@ export function SignInScreen() {
     if (status === 'needs_code') {
       await signOutCloud(cloud);
       setStep('code');
-      if (!(await sendCode())) setMessage(text.newDevice.sendFailed);
-      return false;
-    }
-    if (status === 'full') {
-      // Rama de respaldo. El servidor ya no contesta full, pero si lo hiciera no se deja pasar a medias
-      await signOutCloud(cloud);
-      setStep('full');
+      const sent = await sendCode();
+      if (sent === 'rate_limited') setMessage(text.newDevice.sendLimited);
+      else if (!sent) setMessage(text.newDevice.sendFailed);
       return false;
     }
     return true;
@@ -95,31 +129,8 @@ export function SignInScreen() {
     if (!entered) return;
     // El equipo entra. El puente, que esperaba, une la cuenta ahora
     useAccess.getState().recheck?.();
-    void navigate(returnPathFromState(location.state) ?? screenPath('home'));
+    goBack();
   };
-
-  if (step === 'full') {
-    return (
-      <>
-        <ScreenHeader title={text.signIn.title} />
-        <Card aria-labelledby="entrar-lleno">
-          <CardHeader>
-            <CardTitle id="entrar-lleno">{text.newDevice.full.title}</CardTitle>
-            <CardDescription>{text.newDevice.full.body}</CardDescription>
-          </CardHeader>
-          <Button
-            variant="secondary"
-            className="self-start"
-            onClick={() => {
-              setStep('password');
-            }}
-          >
-            {text.newDevice.full.back}
-          </Button>
-        </Card>
-      </>
-    );
-  }
 
   if (step === 'code') {
     return (
@@ -137,10 +148,41 @@ export function SignInScreen() {
             email={cleanEmail(email)}
             purpose="email"
             onResend={sendCode}
-            onVerified={() => {
-              void navigate(returnPathFromState(location.state) ?? screenPath('home'));
-            }}
+            onVerified={goBack}
           />
+        </Card>
+      </>
+    );
+  }
+
+  if (step === 'verify') {
+    return (
+      <>
+        <ScreenHeader title={text.signIn.title} />
+        <Card aria-labelledby="entrar-verificar">
+          <CardHeader>
+            <CardTitle id="entrar-verificar">{text.signIn.verifyTitle}</CardTitle>
+            <CardDescription>{text.signIn.verifyBody(cleanEmail(email))}</CardDescription>
+          </CardHeader>
+          <p role="status" className="mb-2 min-h-5 text-sm text-danger">
+            {message}
+          </p>
+          <CodeStep
+            email={cleanEmail(email)}
+            purpose="signup"
+            onResend={sendSignupCode}
+            onVerified={goBack}
+          />
+          <Button
+            variant="link"
+            className="mt-2 self-start"
+            onClick={() => {
+              setMessage(null);
+              setStep('password');
+            }}
+          >
+            {text.signIn.verifyBack}
+          </Button>
         </Card>
       </>
     );

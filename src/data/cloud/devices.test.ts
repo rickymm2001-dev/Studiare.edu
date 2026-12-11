@@ -81,14 +81,18 @@ describe('releaseMyDevice', () => {
 });
 
 describe('readDeviceStatus', () => {
-  it('solo acepta los cuatro estados', async () => {
-    for (const status of ['registered', 'ok_new', 'needs_code', 'full'] as const) {
+  it('solo acepta los tres estados que el servidor aún puede dar', async () => {
+    for (const status of ['registered', 'ok_new', 'needs_code'] as const) {
       await expect(readDeviceStatus(rpcStub({ data: status, error: null }), 'd1')).resolves.toBe(
         status,
       );
     }
     await expect(
       readDeviceStatus(rpcStub({ data: 'otro', error: null }), 'd1'),
+    ).resolves.toBeNull();
+    // full ya no existe desde 20261231000001 y un servidor viejo que lo diera no frena la entrada
+    await expect(
+      readDeviceStatus(rpcStub({ data: 'full', error: null }), 'd1'),
     ).resolves.toBeNull();
     await expect(
       readDeviceStatus(rpcStub({ data: null, error: { code: 'x' } }), 'd1'),

@@ -5,6 +5,7 @@ import {
   passwordProblem,
   requestDeviceCode,
   requestPasswordReset,
+  resendSignupCode,
   signInWithPassword,
   signUpWithPassword,
   updatePassword,
@@ -85,6 +86,16 @@ describe('signUpWithPassword', () => {
       reasons.push(result.ok ? 'ok' : result.reason);
     }
     expect(reasons).toEqual(['invitation_required', 'weak_password', 'rate_limited', 'failed']);
+  });
+  it('el tope de correos por hora (over_email_send_rate_limit) se distingue del de intentos', async () => {
+    const signUp = vi.fn().mockResolvedValue({
+      data: { session: null },
+      ...failure(429, 'over_email_send_rate_limit'),
+    });
+    await expect(signUpWithPassword(authStub({ signUp }), input)).resolves.toEqual({
+      ok: false,
+      reason: 'email_rate_limited',
+    });
   });
   it('no lanza si la red falla', async () => {
     const signUp = vi.fn().mockRejectedValue(new Error('red'));
@@ -177,6 +188,28 @@ describe('requestDeviceCode y requestPasswordReset', () => {
       email: 'a@b.mx',
       options: { shouldCreateUser: false, emailRedirectTo: 'https://x.mx/' },
     });
+  });
+  it('el código de equipo nuevo y el reenvío distinguen el tope de correos por hora', async () => {
+    const limited = vi.fn().mockResolvedValue(failure(429, 'over_email_send_rate_limit'));
+    await expect(
+      requestDeviceCode(authStub({ signInWithOtp: limited }), {
+        email: 'a@b.mx',
+        redirectTo: 'https://x.mx/',
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'email_rate_limited' });
+    await expect(
+      resendSignupCode(authStub({ resend: limited }), {
+        email: 'a@b.mx',
+        redirectTo: 'https://x.mx/',
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'email_rate_limited' });
+    const attempts = vi.fn().mockResolvedValue(failure(429, 'over_request_rate_limit'));
+    await expect(
+      resendSignupCode(authStub({ resend: attempts }), {
+        email: 'a@b.mx',
+        redirectTo: 'https://x.mx/',
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'rate_limited' });
   });
   it('recuperar contesta ok y traduce el límite', async () => {
     const ok = vi.fn().mockResolvedValue({ error: null });

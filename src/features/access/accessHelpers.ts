@@ -31,14 +31,3 @@ export function emailFromState(state: unknown): string {
   const email = (state as { email?: unknown }).email;
   return typeof email === 'string' ? email : '';
 }
-
-/**
- * A dónde volver después de entrar o crear la cuenta, si la pantalla de acceso se abrió desde la ficha de un curso
- * (state.from). Solo vale una ruta del catálogo de cursos, así el estado no puede mandar al alumno a otro lado.
- * Sin ella, o con cualquier otra cosa, es null y la pantalla va a Inicio
- */
-export function returnPathFromState(state: unknown): string | null {
-  if (typeof state !== 'object' || state === null) return null;
-  const from = (state as { from?: unknown }).from;
-  return typeof from === 'string' && /^\/cursos(?:[/?]|$)/.test(from) ? from : null;
-}
