@@ -19,7 +19,7 @@ Studiare no garantiza que apruebes tus materias ni tus exámenes.
 - Edad mínima. Debes tener 18 años o más y darnos datos verdaderos. Al crear tu cuenta lo confirmas.
 - La cuenta es personal. No la compartas, no la prestes ni la vendas.
 - Una sola sesión. Solo hay una sesión activa a la vez. Si entras en otro dispositivo, se cierra la anterior.
-- Dos dispositivos. Tu cuenta puede tener como máximo dos dispositivos registrados. Para usar uno nuevo, primero das de baja uno desde Configuración, Dispositivos. En un dispositivo nuevo te pedimos un código que mandamos a tu correo.
+- Un dispositivo a la vez. Tu cuenta puede estar abierta en un solo dispositivo a la vez. Si entras en otro, la sesión anterior se cierra. Guardamos un historial de dispositivos para proteger tu cuenta. En un dispositivo nuevo te pedimos un código que mandamos a tu correo.
 - Cuida el acceso a tu correo y a tu contraseña, porque con ellos entras a Studiare. Avísanos si crees que alguien más entró.
 
 ## Qué compras y cuánto dura tu acceso
@@ -90,7 +90,7 @@ Tu uso es personal y para estudiar. Los videos llevan tu correo y un código com
 - Compartir tu cuenta, o dejar que otra persona la use.
 - Grabar, capturar, descargar, copiar, revender, publicar o repartir los videos, los archivos, los cuestionarios o cualquier otro contenido de los cursos.
 - Quitar, tapar o alterar la marca de agua.
-- Saltarte la sesión única o el límite de dos dispositivos.
+- Saltarte la sesión única o el historial de dispositivos.
 - Usar programas para automatizar el uso o para bajar contenido en masa, o probar la seguridad sin permiso.
 - Crear cuentas falsas, o invitarte a ti mismo, para ganar créditos o comisiones.
 - Subir contenido sobre el que no tengas derechos, o que sea ilegal u ofensivo.

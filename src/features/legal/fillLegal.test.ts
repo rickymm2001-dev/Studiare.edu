@@ -253,11 +253,13 @@ describe('las reglas del negocio dichas en los textos', () => {
     expect(privacy).toMatch(/Si eres promotor\./);
   });
 
-  it('los términos dicen el acceso de 12 meses, la edad, una sesión y dos dispositivos', () => {
+  it('los términos dicen el acceso de 12 meses, la edad, una sesión y un dispositivo a la vez', () => {
     expect(terms).toMatch(/Toda compra da 12 meses de acceso/);
     expect(terms).toMatch(/Debes tener 18 años o más/);
     expect(terms).toMatch(/Solo hay una sesión activa a la vez/);
-    expect(terms).toMatch(/como máximo dos dispositivos registrados/);
+    expect(terms).toMatch(/puede estar abierta en un solo dispositivo a la vez/);
+    expect(terms).toMatch(/historial de dispositivos/);
+    expect(terms).not.toMatch(/dos dispositivos/);
     expect(terms).toMatch(/marca de agua/);
     expect(terms).toMatch(/Compartir tu cuenta/);
     expect(terms).toMatch(/Grabar, capturar, descargar/);
