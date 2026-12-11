@@ -5,8 +5,12 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeStoredFlags } from '@/config/featureFlags';
+import { MINIMUM_AGE } from '@/config/signup';
 import { makeFakeCloud, type FakeCloud } from '@/data/testing/fakeCloud';
+import { accountsText } from '@/i18n/accounts';
 import { accessLaneText } from '@/i18n/lanes/access';
+import { redirectUrl } from './accessHelpers';
 import { ForgotPasswordScreen } from './ForgotPasswordScreen';
 import { SignInScreen } from './SignInScreen';
 import { SignUpScreen } from './SignUpScreen';
@@ -28,6 +32,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   holder.cloud = null;
+  writeStoredFlags(null);
+  sessionStorage.clear();
 });
 
 async function fillAndSubmit(email: string) {
@@ -109,5 +115,46 @@ describe('SignUpScreen, textos legales', () => {
       'href',
       '/privacidad',
     );
+  });
+});
+
+describe('SignUpScreen con Google y Apple', () => {
+  const show = () =>
+    render(
+      <MemoryRouter initialEntries={[text.paths.signUp]}>
+        <Routes>
+          <Route path={text.paths.signUp} element={<SignUpScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it('sin banderas no hay botones de proveedor ni separador', () => {
+    show();
+    expect(screen.queryByRole('button', { name: accountsText.signup.google })).toBeNull();
+    expect(screen.queryByRole('button', { name: accountsText.signup.apple })).toBeNull();
+    expect(screen.queryByText(text.providers.or)).toBeNull();
+  });
+
+  it('Apple no pide la casilla de mayoría de edad y el aviso legal sigue a la vista', async () => {
+    const user = userEvent.setup();
+    writeStoredFlags({ googleSignIn: true, appleSignIn: true });
+    show();
+    expect(screen.getByRole('button', { name: accountsText.signup.google })).toBeVisible();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: accountsText.signup.apple }));
+    expect(fake.oauthRequests).toEqual([{ provider: 'apple', redirectTo: redirectUrl() }]);
+    expect(screen.queryByText(text.signUp.adultError(MINIMUM_AGE))).toBeNull();
+    expect(screen.getByRole('link', { name: /Aviso de privacidad/ })).toBeVisible();
+    // El correo y la contraseña no viajan
+    expect(fake.signUps).toEqual([]);
+  });
+
+  it('Google lleva su proveedor y la dirección de regreso de la app', async () => {
+    const user = userEvent.setup();
+    writeStoredFlags({ googleSignIn: true });
+    show();
+    expect(screen.queryByRole('button', { name: accountsText.signup.apple })).toBeNull();
+    await user.click(screen.getByRole('button', { name: accountsText.signup.google }));
+    expect(fake.oauthRequests).toEqual([{ provider: 'google', redirectTo: redirectUrl() }]);
   });
 });

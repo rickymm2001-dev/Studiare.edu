@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 // Entrar con contraseña (A1). Un equipo registrado entra directo y uno nuevo pide el código del correo. Ya no hay
 // tope de equipos, así que full es solo una rama de respaldo. Con un cliente de Supabase mínimo, solo con lo que usa la pantalla
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAccess } from '@/app/accessState';
+import { useConfigUpdate } from '@/app/configUpdate';
+import { writeStoredFlags } from '@/config/featureFlags';
+import { OAUTH_REDIRECT_KEY } from '@/data/cloud/oauth';
+import { accountsText } from '@/i18n/accounts';
 import { isSignInCheckActive } from '@/data/cloud/signInHold';
 import { accessLaneText } from '@/i18n/lanes/access';
+import { redirectUrl } from './accessHelpers';
 import { SignInScreen } from './SignInScreen';
 
 const text = accessLaneText;
@@ -31,6 +36,7 @@ function stubCloud(status: string | null, signIn: { error: unknown } = { error: 
       signInWithPassword: vi.fn().mockResolvedValue({ data: {}, ...signIn }),
       signInWithOtp: vi.fn().mockResolvedValue({ error: null }),
       signOut: vi.fn().mockResolvedValue({ error: null }),
+      signInWithOAuth: vi.fn().mockResolvedValue({ data: { url: 'https://x' }, error: null }),
     },
     rpc: vi.fn().mockResolvedValue({ data: status, error: null }),
   };
@@ -60,6 +66,9 @@ afterEach(() => {
   cleanup();
   holder.cloud = null;
   useAccess.getState().setRecheck(null);
+  writeStoredFlags(null);
+  useConfigUpdate.getState().set(false);
+  sessionStorage.clear();
 });
 
 describe('SignInScreen', () => {
@@ -133,5 +142,80 @@ describe('SignInScreen', () => {
     await fillAndSubmit();
     expect(await screen.findByText(text.signIn.errors.invalid_credentials)).toBeVisible();
     expect(cloud.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe('SignInScreen con Google y Apple', () => {
+  const show = () =>
+    render(
+      <MemoryRouter>
+        <SignInScreen />
+      </MemoryRouter>,
+    );
+  const google = () => screen.queryByRole('button', { name: accountsText.signup.google });
+  const apple = () => screen.queryByRole('button', { name: accountsText.signup.apple });
+
+  it('sin banderas la pantalla queda como siempre, sin botones ni separador', () => {
+    stubCloud('registered');
+    show();
+    expect(google()).toBeNull();
+    expect(apple()).toBeNull();
+    expect(screen.queryByText(text.providers.or)).toBeNull();
+  });
+
+  it('sin la nube configurada no hay botones aunque la bandera esté prendida', () => {
+    writeStoredFlags({ googleSignIn: true, appleSignIn: true });
+    show();
+    expect(google()).toBeNull();
+    expect(apple()).toBeNull();
+  });
+
+  it('con googleSignIn sale solo Google y el clic lo pide a Supabase con la dirección de regreso', async () => {
+    const user = userEvent.setup();
+    const cloud = stubCloud('registered');
+    writeStoredFlags({ googleSignIn: true });
+    show();
+    expect(apple()).toBeNull();
+    const button = google();
+    expect(button).not.toBeNull();
+    await user.click(button as HTMLElement);
+    expect(cloud.auth.signInWithOAuth).toHaveBeenCalledWith({
+      provider: 'google',
+      options: { redirectTo: redirectUrl() },
+    });
+    // Mientras el navegador va a Google el botón lo dice y no se puede volver a pulsar
+    expect(screen.getByRole('button', { name: accountsText.signup.googleOpening })).toBeDisabled();
+    expect(sessionStorage.getItem(OAUTH_REDIRECT_KEY)).toMatch(/^google:/);
+    // Sin pedir correo ni contraseña
+    expect(cloud.auth.signInWithPassword).not.toHaveBeenCalled();
+  });
+
+  it('si Apple no se pudo abrir lo dice en el mensaje de la pantalla y el botón vuelve', async () => {
+    const user = userEvent.setup();
+    const cloud = stubCloud('registered');
+    cloud.auth.signInWithOAuth.mockResolvedValue({ data: null, error: { message: 'x' } });
+    writeStoredFlags({ appleSignIn: true });
+    show();
+    expect(google()).toBeNull();
+    await user.click(apple() as HTMLElement);
+    expect(cloud.auth.signInWithOAuth).toHaveBeenCalledWith({
+      provider: 'apple',
+      options: { redirectTo: redirectUrl() },
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(text.providers.failed.apple);
+    expect(apple()).toBeEnabled();
+  });
+
+  it('aparece sin recargar cuando el puente trae la bandera del servidor', () => {
+    stubCloud('registered');
+    show();
+    expect(google()).toBeNull();
+    // Lo que hace mirrorRemoteFlags al encontrar banderas nuevas
+    act(() => {
+      writeStoredFlags({ googleSignIn: true });
+      useConfigUpdate.getState().set(true);
+    });
+    expect(google()).not.toBeNull();
+    expect(screen.getByText(text.providers.or)).toBeInTheDocument();
   });
 });

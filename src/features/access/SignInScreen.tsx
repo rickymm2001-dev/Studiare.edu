@@ -1,6 +1,7 @@
 // Entrar con correo y contraseña (A1). La sesión se recuerda. Solo en un equipo nuevo pide, además, un código
 // que llega al correo (migración 20261201000001). Ya no hay tope de equipos: quien entra aquí cierra la sesión
 // del otro (20261231000001). Mientras pide el código la sesión de contraseña no se queda abierta en este equipo.
+// Debajo del formulario, Continuar con Google o con Apple si su bandera está prendida (ProviderButtons).
 import { useState, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -19,6 +20,7 @@ import { TextField } from '@/ui/components/field';
 import { cleanEmail, emailFromState, isValidEmail, redirectUrl } from './accessHelpers';
 import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
+import { ProviderButtons } from './ProviderButtons';
 
 const text = accessLaneText;
 
@@ -193,6 +195,7 @@ export function SignInScreen() {
             </Button>
           </div>
         </form>
+        <ProviderButtons onMessage={setMessage} />
       </Card>
     </AuthFrame>
   );
