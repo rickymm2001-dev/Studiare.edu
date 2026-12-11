@@ -391,15 +391,20 @@ begin
   perform pg_temp.expect((select status from public.course_checkouts where id = v) = 'pending', 'N5. Se pagó con otro monto');
   -- Pagada, un segundo cobro distinto deja duplicate_payment
   perform pg_temp.settle(v, 40000, 'pi_d5_n5');
-  perform pg_temp.expect(pg_temp.settle(v, 40000, 'pi_d5_n5_otro') ->> 'status' = 'already_paid'
-      and exists (select 1 from public.order_incidents where order_id in (select id from public.orders where checkout_id = v)
-                  and kind = 'duplicate_payment'),
+  -- El estado y el incidente se revisan en sentencias aparte. Dentro de la misma sentencia la consulta no ve
+  -- todavía lo que escribió la función
+  perform pg_temp.expect(pg_temp.settle(v, 40000, 'pi_d5_n5_otro') ->> 'status' = 'already_paid',
+    'N5. Un segundo cobro debía contestar already_paid');
+  perform pg_temp.expect(exists (select 1 from public.order_incidents
+      where order_id in (select id from public.orders where checkout_id = v) and kind = 'duplicate_payment'),
     'N5. Un segundo cobro debía dejar duplicate_payment');
   -- Dinero que llega a una compra cerrada
   v2 := (pg_temp.open('u2', array['PL2'], 20000) ->> 'checkout_id')::uuid;
   perform public.close_cart_for_session(v2, null, 'expired');
-  perform pg_temp.expect(pg_temp.settle(v2, 20000, 'pi_d5_n5_tarde') ->> 'status' = 'closed'
-      and exists (select 1 from public.order_incidents where order_id = pg_temp.child(v2, 'PL2') and kind = 'paid_after_close')
+  perform pg_temp.expect(pg_temp.settle(v2, 20000, 'pi_d5_n5_tarde') ->> 'status' = 'closed',
+    'N5. El pago de una compra cerrada debía contestar closed');
+  perform pg_temp.expect(
+    exists (select 1 from public.order_incidents where order_id = pg_temp.child(v2, 'PL2') and kind = 'paid_after_close')
       and not exists (select 1 from public.access_grants where order_id = pg_temp.child(v2, 'PL2')),
     'N5. El pago de una compra cerrada debía quedar como incidente sin acceso');
   -- El cobro de una orden suelta no paga una compra
@@ -636,8 +641,9 @@ begin
   -- Otro uso pagado entra por fuera (por ejemplo una compra pendiente que ya no contaba) y llena el tope
   insert into public.coupon_redemptions (coupon_id, checkout_id, user_id, discount_mxn)
     values (v, gen_random_uuid(), pg_temp.id('u3'), 100);
-  perform pg_temp.expect(pg_temp.settle((c1 ->> 'checkout_id')::uuid, 10000, 'pi_d5_n12') ->> 'status' = 'paid'
-      and (select over_limit from public.coupon_redemptions where checkout_id = (c1 ->> 'checkout_id')::uuid),
+  perform pg_temp.expect(pg_temp.settle((c1 ->> 'checkout_id')::uuid, 10000, 'pi_d5_n12') ->> 'status' = 'paid',
+    'N12. El pago con el cupón agotado debía contestar paid');
+  perform pg_temp.expect((select over_limit from public.coupon_redemptions where checkout_id = (c1 ->> 'checkout_id')::uuid),
     'N12. El pago con el cupón agotado debía anotarse con over_limit');
 end $$;
 rollback;
