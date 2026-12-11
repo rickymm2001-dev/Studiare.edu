@@ -6,7 +6,7 @@ Pedido de Ricardo para el curso de Investigación. Aparece como un curso más en
 
 - **Base de datos.** Migración `supabase/migrations/20270101000001_course_waitlist.sql`, sin editar ninguna anterior y repetible sin daño.
   - `upcoming_courses` guarda los cursos anunciados. La fila de Investigación se siembra con título, descripción corta, 15 por ciento de descuento y 14 días de vigencia. El porcentaje y la vigencia viven aquí y en ningún otro lado. Ni el cliente ni los textos escriben esos números.
-  - `course_waitlist` guarda cada registro (nombre, correo normalizado, interés, etapa opcional, consentimiento con su hora y la versión del aviso de privacidad, la cuenta si había sesión, el código de invitación con el que llegó y el descuento prometido). Un registro por correo y curso.
+  - `course_waitlist` guarda cada registro (nombre, correo normalizado, interés, y como opcionales etapa, semestre, universidad y especialidad de interés, consentimiento con su hora y la versión del aviso de privacidad, la cuenta si había sesión, el código de invitación con el que llegó y el descuento prometido). Un registro por correo y curso.
   - Las dos tablas, y la de intentos del freno de abuso, están cerradas a la API. Nadie las lee ni las escribe directo. Todo pasa por funciones.
   - `public_upcoming_courses()` y `join_course_waitlist(...)` las ejecutan anónimos y cuentas. La primera lista los cursos próximos y la segunda da el alta. Con la bandera apagada la primera no devuelve nada y la segunda rechaza el alta.
   - `admin_list_waitlist`, `admin_waitlist_counts` y `admin_remove_waitlist_entry` pasan por la compuerta del admin (admin o dueño con dispositivo activo).
@@ -19,7 +19,7 @@ Pedido de Ricardo para el curso de Investigación. Aparece como un curso más en
 
 ## Cómo funciona el registro
 
-- Pide nombre, correo, para qué le interesa el curso (tesis, currículum rumbo a la residencia, publicar o presentar en un congreso, un proyecto en curso, interés personal u otro con texto corto) y, opcional, en qué etapa está.
+- Pide nombre, correo y para qué le interesa el curso (para mi tesis, para publicar y crecer mi currículum, para la residencia, por gusto u otro con texto corto). Opcionales son la etapa, el semestre (1 a 12), la universidad (texto libre hasta 120 caracteres) y la especialidad de interés (lista cerrada con Otra y texto corto). Las cinco opciones de interés y los tres campos opcionales los aprobó Ricardo el 2026-12-10.
 - Pide marcar que acepta recibir correos sobre el curso, con liga al aviso de privacidad. Se guarda la versión vigente del aviso. No se tocó el texto legal.
 - Si la persona tiene sesión, nombre y correo ya van llenos.
 - Si llegó por una liga de invitación, se guarda el código con el que llegó. Solo se lee, no se cambia la atribución de nadie.

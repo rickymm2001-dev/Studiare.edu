@@ -2,7 +2,7 @@
 // descuento llegan del servidor (upcoming_courses) y aquí solo se arman las frases, nunca se escriben números.
 // Español de México con trato de tú
 import { plural } from '../plural';
-import type { WaitlistInterest, WaitlistStage } from '@/data/waitlist/waitlist';
+import type { WaitlistInterest, WaitlistSpecialty, WaitlistStage } from '@/data/waitlist/waitlist';
 
 /** Un porcentaje como 20 %, con espacio, como se escribe en México */
 const percent = (pct: number) => `${pct.toLocaleString('es-MX')} %`;
@@ -54,6 +54,13 @@ export const waitlistLaneText = {
     interestOther: 'Cuéntanos para qué (opcional)',
     stage: '¿En qué etapa estás? (opcional)',
     stageEmpty: 'Prefiero no decirlo',
+    semester: '¿En qué semestre vas? (opcional)',
+    semesterEmpty: 'Prefiero no decirlo',
+    semesterOption: (n: number) => `${String(n)}.º semestre`,
+    university: 'Universidad (opcional)',
+    specialty: '¿Qué especialidad te interesa? (opcional)',
+    specialtyEmpty: 'Prefiero no decirlo',
+    specialtyOther: '¿Cuál especialidad? (opcional)',
     consent: 'Acepto recibir correos sobre este curso',
     privacyLead: 'Lee el',
     privacyLink: 'aviso de privacidad',
@@ -67,6 +74,8 @@ export const waitlistLaneText = {
       email_invalid: 'Revisa tu correo, parece que le falta algo.',
       interest_required: 'Elige para qué te interesa el curso.',
       other_long: 'Usa hasta 200 caracteres.',
+      university_long: 'Usa hasta 120 caracteres.',
+      specialty_other_long: 'Usa hasta 80 caracteres.',
       consent_required: 'Para registrarte necesitas aceptar que te escribamos sobre este curso.',
     },
     failures: {
@@ -84,10 +93,9 @@ export const waitlistLaneText = {
   },
   interests: {
     thesis: 'Para mi tesis',
-    residency_cv: 'Para fortalecer mi currículum rumbo a la residencia',
-    publish: 'Para publicar un artículo o presentar en un congreso',
-    ongoing_project: 'Para un proyecto o protocolo que ya tengo en curso',
-    personal: 'Por interés personal',
+    publish: 'Para publicar y crecer mi currículum',
+    residency_cv: 'Para la residencia',
+    personal: 'Por gusto',
     other: 'Otro',
   } satisfies Record<WaitlistInterest, string>,
   stages: {
@@ -98,6 +106,23 @@ export const waitlistLaneText = {
     general_physician: 'Médico general',
     resident: 'Residente',
   } satisfies Record<WaitlistStage, string>,
+  specialties: {
+    undecided: 'Todavía no lo sé',
+    internal_medicine: 'Medicina interna',
+    general_surgery: 'Cirugía general',
+    pediatrics: 'Pediatría',
+    gynecology_obstetrics: 'Ginecología y obstetricia',
+    family_medicine: 'Medicina familiar',
+    anesthesiology: 'Anestesiología',
+    emergency_medicine: 'Urgencias',
+    radiology: 'Imagenología',
+    psychiatry: 'Psiquiatría',
+    orthopedics: 'Ortopedia y traumatología',
+    ophthalmology: 'Oftalmología',
+    dermatology: 'Dermatología',
+    urology: 'Urología',
+    other: 'Otra',
+  } satisfies Record<WaitlistSpecialty, string>,
   admin: {
     tab: 'Registro anticipado',
     title: 'Registro anticipado',
@@ -133,6 +158,10 @@ export const waitlistLaneText = {
       'Interés',
       'Otro interés',
       'Etapa',
+      'Semestre',
+      'Universidad',
+      'Especialidad de interés',
+      'Otra especialidad',
       'Invitación',
       'Descuento (%)',
       'Vigencia (días)',

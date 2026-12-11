@@ -114,10 +114,48 @@ describe('WaitlistForm, envío', () => {
       interest: 'thesis',
       interestOther: '',
       stage: 'internship',
+      semester: null,
+      university: '',
+      specialty: null,
+      specialtyOther: '',
       consent: true,
       privacyVersion: PRIVACY_NOTICE_VERSION,
       referralCode: '0123456789abcdef0123456789abcdef',
     });
+  });
+
+  it('manda semestre, universidad y especialidad cuando se llenan', async () => {
+    const user = userEvent.setup();
+    const join = okJoin();
+    renderForm({ join });
+    await fillValid(user);
+    await user.selectOptions(screen.getByLabelText(form.semester), '3');
+    await user.type(screen.getByLabelText(form.university), '  Universidad   Autónoma ');
+    await user.selectOptions(screen.getByLabelText(form.specialty), 'other');
+    await user.type(screen.getByLabelText(form.specialtyOther), ' Genética ');
+    await user.click(screen.getByRole('button', { name: form.submit }));
+    await waitFor(() => {
+      expect(join).toHaveBeenCalled();
+    });
+    expect(join).toHaveBeenCalledWith(
+      'investigacion',
+      expect.objectContaining({
+        semester: 3,
+        university: 'Universidad Autónoma',
+        specialty: 'other',
+        specialtyOther: 'Genética',
+      }),
+    );
+  });
+
+  it('la especialidad Otra pide su texto solo cuando se elige', async () => {
+    const user = userEvent.setup();
+    renderForm({ join: okJoin() });
+    expect(screen.queryByLabelText(form.specialtyOther)).toBeNull();
+    await user.selectOptions(screen.getByLabelText(form.specialty), 'pediatrics');
+    expect(screen.queryByLabelText(form.specialtyOther)).toBeNull();
+    await user.selectOptions(screen.getByLabelText(form.specialty), 'other');
+    expect(screen.getByLabelText(form.specialtyOther)).toBeTruthy();
   });
 
   it('manda el texto de Otro y deja la etapa vacía como nula', async () => {

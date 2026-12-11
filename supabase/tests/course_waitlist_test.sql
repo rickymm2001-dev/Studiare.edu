@@ -182,6 +182,32 @@ select pg_temp.expect(
   (select user_id = pg_temp.id('st1') from public.course_waitlist where email_norm = 'alumno-w1@ejemplo.mx'),
   'W3. El alta con sesión no guardó la cuenta');
 
+-- ===================================================================== W3b. Semestre, universidad y especialidad
+select pg_temp.as_anon();
+select public.join_course_waitlist('investigacion', 'Fer', 'fer@ejemplo.mx', 'residency_cv', null, 'basic_sciences', true,
+  'privacidad-test', null, 3, '  Universidad   Autónoma de Yucatán ', 'other', '  Medicina del deporte  ') as r;
+select public.join_course_waitlist('investigacion', 'Gil', 'gil@ejemplo.mx', 'personal', null, null, true, null, null,
+  null, '   ', 'pediatrics', 'esto no se guarda') as r;
+reset role;
+select pg_temp.expect(
+  (select semester = 3 and university = 'Universidad Autónoma de Yucatán' and specialty = 'other'
+     and specialty_other = 'Medicina del deporte' from public.course_waitlist where email_norm = 'fer@ejemplo.mx')
+  and (select semester is null and university is null and specialty = 'pediatrics' and specialty_other is null
+     from public.course_waitlist where email_norm = 'gil@ejemplo.mx'),
+  'W3b. Semestre, universidad y especialidad no quedaron como se esperaba');
+select count(*) as antes_b from public.course_waitlist \gset
+select pg_temp.as_anon();
+select pg_temp.expect(
+  pg_temp.state($q$select public.join_course_waitlist('investigacion', 'X', 'sem@x.mx', 'thesis', null, null, true, null, null, 13)$q$) = '22023'
+  and pg_temp.state($q$select public.join_course_waitlist('investigacion', 'X', 'sem0@x.mx', 'thesis', null, null, true, null, null, 0)$q$) = '22023'
+  and pg_temp.state(format('select public.join_course_waitlist(%L, %L, %L, %L, null, null, true, null, null, null, %L)',
+    'investigacion', 'X', 'uni@x.mx', 'thesis', repeat('u', 121))) = '22023'
+  and pg_temp.state($q$select public.join_course_waitlist('investigacion', 'X', 'esp@x.mx', 'thesis', null, null, true, null, null, null, null, 'astronauta')$q$) = '22023',
+  'W3b. Un semestre, una universidad o una especialidad inválidos debían dar 22023');
+reset role;
+select count(*) as despues_b from public.course_waitlist \gset
+select pg_temp.expect(:antes_b = :despues_b, 'W3b. Una entrada inválida dejó un registro');
+
 -- ===================================================================== W4. El mismo correo no duplica
 select pg_temp.as_anon();
 select public.join_course_waitlist('investigacion', 'Otro nombre', '  ANA.PEREZ@EJEMPLO.MX  ', 'personal', null, 'resident', true, 'otra-version', null) as r;
@@ -403,7 +429,7 @@ declare
 begin
   foreach f in array array[
     'public.public_upcoming_courses()',
-    'public.join_course_waitlist(text, text, text, text, text, text, boolean, text, text)'
+    'public.join_course_waitlist(text, text, text, text, text, text, boolean, text, text, integer, text, text, text)'
   ] loop
     if not has_function_privilege('anon', f, 'execute') or not has_function_privilege('authenticated', f, 'execute')
        or has_function_privilege('service_role', f, 'execute') then

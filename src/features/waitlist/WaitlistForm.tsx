@@ -9,9 +9,14 @@ import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import {
   WAITLIST_INTERESTS,
   WAITLIST_OTHER_MAX,
+  WAITLIST_SEMESTER_MAX,
+  WAITLIST_SPECIALTIES,
+  WAITLIST_SPECIALTY_OTHER_MAX,
   WAITLIST_STAGES,
+  WAITLIST_UNIVERSITY_MAX,
   type JoinWaitlistFailure,
   type WaitlistInterest,
+  type WaitlistSpecialty,
   type WaitlistStage,
 } from '@/data/waitlist/waitlist';
 import {
@@ -55,6 +60,10 @@ export function WaitlistForm({
   const [interest, setInterest] = useState<WaitlistInterest | ''>('');
   const [interestOther, setInterestOther] = useState('');
   const [stage, setStage] = useState<WaitlistStage | ''>('');
+  const [semester, setSemester] = useState('');
+  const [university, setUniversity] = useState('');
+  const [specialty, setSpecialty] = useState<WaitlistSpecialty | ''>('');
+  const [specialtyOther, setSpecialtyOther] = useState('');
   const [consent, setConsent] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
@@ -65,14 +74,24 @@ export function WaitlistForm({
   const emailRef = useRef<HTMLInputElement>(null);
   const firstRadioRef = useRef<HTMLInputElement>(null);
   const otherRef = useRef<HTMLInputElement>(null);
+  const universityRef = useRef<HTMLInputElement>(null);
+  const specialtyOtherRef = useRef<HTMLInputElement>(null);
   const consentRef = useRef<HTMLInputElement>(null);
   const doneRef = useRef<HTMLDivElement>(null);
   const interestId = useId();
   const consentId = useId();
 
-  const errors = attempted
-    ? validateWaitlist({ name, email, interest, interestOther, consent })
-    : {};
+  const values = {
+    name,
+    email,
+    interest,
+    interestOther,
+    university,
+    specialty,
+    specialtyOther,
+    consent,
+  };
+  const errors = attempted ? validateWaitlist(values) : {};
   const errorText = (field: WaitlistField) => {
     const code = errors[field];
     return code === undefined ? null : form.errors[code];
@@ -84,6 +103,8 @@ export function WaitlistForm({
       email: emailRef,
       interest: firstRadioRef,
       interestOther: otherRef,
+      university: universityRef,
+      specialtyOther: specialtyOtherRef,
       consent: consentRef,
     }[field];
     target.current?.focus();
@@ -93,7 +114,7 @@ export function WaitlistForm({
     event.preventDefault();
     if (status.kind === 'sending') return;
     setAttempted(true);
-    const found = validateWaitlist({ name, email, interest, interestOther, consent });
+    const found = validateWaitlist(values);
     const first = firstInvalidField(found);
     if (first !== null) {
       focusField(first);
@@ -108,6 +129,10 @@ export function WaitlistForm({
       interest,
       interestOther: interest === 'other' ? interestOther.trim() : '',
       stage: stage === '' ? null : stage,
+      semester: semester === '' ? null : Number(semester),
+      university: cleanName(university),
+      specialty: specialty === '' ? null : specialty,
+      specialtyOther: specialty === 'other' ? specialtyOther.trim() : '',
       consent,
       privacyVersion: PRIVACY_NOTICE_VERSION,
       referralCode,
@@ -235,6 +260,58 @@ export function WaitlistForm({
           setStage(event.target.value as WaitlistStage | '');
         }}
       />
+      <SelectField
+        label={form.semester}
+        name="semester"
+        value={semester}
+        options={[
+          { value: '', label: form.semesterEmpty },
+          ...Array.from({ length: WAITLIST_SEMESTER_MAX }, (_, index) => ({
+            value: String(index + 1),
+            label: form.semesterOption(index + 1),
+          })),
+        ]}
+        onChange={(event) => {
+          setSemester(event.target.value);
+        }}
+      />
+      <TextField
+        ref={universityRef}
+        label={form.university}
+        name="university"
+        autoComplete="organization"
+        maxLength={WAITLIST_UNIVERSITY_MAX + 50}
+        value={university}
+        error={errorText('university')}
+        onChange={(event) => {
+          setUniversity(event.target.value);
+        }}
+      />
+      <SelectField
+        label={form.specialty}
+        name="specialty"
+        value={specialty}
+        options={[
+          { value: '', label: form.specialtyEmpty },
+          ...WAITLIST_SPECIALTIES.map((value) => ({ value, label: text.specialties[value] })),
+        ]}
+        onChange={(event) => {
+          setSpecialty(event.target.value as WaitlistSpecialty | '');
+        }}
+      />
+      {specialty === 'other' ? (
+        <TextField
+          ref={specialtyOtherRef}
+          label={form.specialtyOther}
+          name="specialty_other"
+          maxLength={WAITLIST_SPECIALTY_OTHER_MAX + 50}
+          value={specialtyOther}
+          error={errorText('specialtyOther')}
+          onChange={(event) => {
+            setSpecialtyOther(event.target.value);
+          }}
+        />
+      ) : null}
       <div className="flex flex-col gap-1">
         <div className="flex items-start gap-3">
           <input

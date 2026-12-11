@@ -42,6 +42,19 @@ describe('validateWaitlist', () => {
     ).toBe('other_long');
   });
 
+  it('universidad y especialidad son opcionales y tienen tope', () => {
+    expect(validateWaitlist({ ...valid, university: '', specialty: '' })).toEqual({});
+    expect(validateWaitlist({ ...valid, university: 'u'.repeat(121) })).toEqual({
+      university: 'university_long',
+    });
+    expect(
+      validateWaitlist({ ...valid, specialty: 'other', specialtyOther: 'e'.repeat(81) }),
+    ).toEqual({ specialtyOther: 'specialty_other_long' });
+    expect(
+      validateWaitlist({ ...valid, specialty: 'pediatrics', specialtyOther: 'e'.repeat(81) }),
+    ).toEqual({});
+  });
+
   it('revisa la forma del correo con las reglas de la base', () => {
     for (const bad of [
       'sin-arroba',

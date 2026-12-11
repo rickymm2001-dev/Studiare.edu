@@ -7,8 +7,10 @@ import { z } from 'zod';
 import { DbTimestampSchema } from '@/data/schemas/catalog';
 import {
   WAITLIST_INTERESTS,
+  WAITLIST_SPECIALTIES,
   WAITLIST_STAGES,
   type WaitlistInterest,
+  type WaitlistSpecialty,
   type WaitlistStage,
 } from './waitlist';
 
@@ -41,6 +43,10 @@ const RowSchema = z.object({
   interest: z.enum(WAITLIST_INTERESTS),
   interest_other: z.string().nullable(),
   stage: z.enum(WAITLIST_STAGES).nullable(),
+  semester: z.int().nullish(),
+  university: z.string().nullish(),
+  specialty: z.enum(WAITLIST_SPECIALTIES).nullish(),
+  specialty_other: z.string().nullish(),
   referral_code: z.string().nullable(),
   discount_pct: z.int(),
   discount_days: z.int(),
@@ -55,6 +61,10 @@ export interface WaitlistEntry {
   interest: WaitlistInterest;
   interestOther: string | null;
   stage: WaitlistStage | null;
+  semester: number | null;
+  university: string | null;
+  specialty: WaitlistSpecialty | null;
+  specialtyOther: string | null;
   referralCode: string | null;
   discountPct: number;
   discountDays: number;
@@ -86,6 +96,10 @@ export async function listWaitlist(
         interest: row.interest,
         interestOther: row.interest_other,
         stage: row.stage,
+        semester: row.semester ?? null,
+        university: row.university ?? null,
+        specialty: row.specialty ?? null,
+        specialtyOther: row.specialty_other ?? null,
         referralCode: row.referral_code,
         discountPct: row.discount_pct,
         discountDays: row.discount_days,

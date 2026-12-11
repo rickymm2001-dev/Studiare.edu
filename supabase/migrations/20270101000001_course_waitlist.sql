@@ -5,7 +5,8 @@
 --     y la oferta del registro anticipado (discount_pct, discount_days). El porcentaje y la vigencia viven aquí y
 --     nunca en el código del cliente ni en un texto fijo. Se siembra una fila, investigacion, con 15 por ciento y 14
 --     días. Cerrada a la API. Por ahora la escribe el admin en el editor SQL
---   - course_waitlist. Quién se registró. Nombre, correo normalizado, interés (lista cerrada), etapa opcional,
+--   - course_waitlist. Quién se registró. Nombre, correo normalizado, interés (lista cerrada), etapa, semestre,
+--     universidad y especialidad de interés opcionales,
 --     consentimiento con su hora y la versión del aviso de privacidad, la cuenta si había sesión, el código de
 --     invitación con el que llegó (solo el texto, sin resolverlo) y la oferta que se le prometió en ese momento.
 --     Un registro por correo y curso. Cerrada a la API, sin políticas
@@ -75,12 +76,20 @@ create table if not exists public.course_waitlist (
     char_length(email_norm) between 5 and 254
     and email_norm = lower(btrim(email_norm))
     and email_norm ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]{2,}$'),
-  interest text not null check (interest in (
-    'thesis', 'residency_cv', 'publish', 'ongoing_project', 'personal', 'other')),
+  interest text not null check (interest in ('thesis', 'publish', 'residency_cv', 'personal', 'other')),
   interest_other text check (
     interest_other is null or (interest = 'other' and char_length(interest_other) between 1 and 200)),
   stage text check (stage is null or stage in (
     'basic_sciences', 'clinical', 'internship', 'social_service', 'general_physician', 'resident')),
+  -- Datos opcionales para segmentar, pedido de Ricardo del 2026-12-11. Semestre, universidad y especialidad de interés
+  semester smallint check (semester is null or semester between 1 and 12),
+  university text check (university is null or char_length(university) between 1 and 120),
+  specialty text check (specialty is null or specialty in (
+    'undecided', 'internal_medicine', 'general_surgery', 'pediatrics', 'gynecology_obstetrics', 'family_medicine',
+    'anesthesiology', 'emergency_medicine', 'radiology', 'psychiatry', 'orthopedics', 'ophthalmology', 'dermatology',
+    'urology', 'other')),
+  specialty_other text check (
+    specialty_other is null or (specialty = 'other' and char_length(specialty_other) between 1 and 80)),
   consent_at timestamptz not null,
   privacy_version text check (privacy_version is null or char_length(privacy_version) <= 40),
   user_id uuid references auth.users (id) on delete set null,
@@ -194,7 +203,9 @@ $$;
 --   54000  demasiados intentos
 create or replace function public.join_course_waitlist(
   p_slug text, p_name text, p_email text, p_interest text, p_interest_other text, p_stage text,
-  p_consent boolean, p_privacy_version text, p_referral_code text
+  p_consent boolean, p_privacy_version text, p_referral_code text,
+  p_semester integer default null, p_university text default null, p_specialty text default null,
+  p_specialty_other text default null
 ) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -203,6 +214,9 @@ declare
   v_email text;
   v_other text;
   v_stage text;
+  v_university text;
+  v_specialty text;
+  v_specialty_other text;
   v_privacy text;
   v_ref text;
   v_hash text;
@@ -227,7 +241,7 @@ begin
   if char_length(v_email) > 254 or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]{2,}$' then
     raise exception 'Escribe un correo válido' using errcode = '22023';
   end if;
-  if p_interest is null or p_interest not in ('thesis', 'residency_cv', 'publish', 'ongoing_project', 'personal', 'other') then
+  if p_interest is null or p_interest not in ('thesis', 'publish', 'residency_cv', 'personal', 'other') then
     raise exception 'Elige para qué te interesa el curso' using errcode = '22023';
   end if;
   v_other := null;
@@ -238,6 +252,24 @@ begin
   if v_stage is not null
      and v_stage not in ('basic_sciences', 'clinical', 'internship', 'social_service', 'general_physician', 'resident') then
     raise exception 'Elige una etapa de la lista o déjala vacía' using errcode = '22023';
+  end if;
+  if p_semester is not null and (p_semester < 1 or p_semester > 12) then
+    raise exception 'Elige un semestre del 1 al 12 o déjalo vacío' using errcode = '22023';
+  end if;
+  v_university := nullif(btrim(regexp_replace(regexp_replace(coalesce(p_university, ''), '[[:cntrl:]]', ' ', 'g'), '\s+', ' ', 'g')), '');
+  if v_university is not null and char_length(v_university) > 120 then
+    raise exception 'Escribe tu universidad (hasta 120 caracteres)' using errcode = '22023';
+  end if;
+  v_specialty := nullif(btrim(coalesce(p_specialty, '')), '');
+  if v_specialty is not null and v_specialty not in (
+    'undecided', 'internal_medicine', 'general_surgery', 'pediatrics', 'gynecology_obstetrics', 'family_medicine',
+    'anesthesiology', 'emergency_medicine', 'radiology', 'psychiatry', 'orthopedics', 'ophthalmology', 'dermatology',
+    'urology', 'other') then
+    raise exception 'Elige una especialidad de la lista o déjala vacía' using errcode = '22023';
+  end if;
+  v_specialty_other := null;
+  if v_specialty = 'other' then
+    v_specialty_other := nullif(left(btrim(regexp_replace(coalesce(p_specialty_other, ''), '[[:cntrl:]]', ' ', 'g')), 80), '');
   end if;
   v_privacy := nullif(left(btrim(coalesce(p_privacy_version, '')), 40), '');
   -- El código de invitación solo se guarda como texto, sin resolverlo. Uno raro se descarta sin error
@@ -259,11 +291,11 @@ begin
   insert into public.course_waitlist_attempts (ip_hash) values (v_hash);
 
   insert into public.course_waitlist (
-    upcoming_course_id, name, email_norm, interest, interest_other, stage, consent_at, privacy_version,
-    user_id, referral_code, discount_pct, discount_days)
+    upcoming_course_id, name, email_norm, interest, interest_other, stage, semester, university, specialty,
+    specialty_other, consent_at, privacy_version, user_id, referral_code, discount_pct, discount_days)
     values (
-      v_course.id, v_name, v_email, p_interest, v_other, v_stage, now(), v_privacy,
-      auth.uid(), v_ref, v_course.discount_pct, v_course.discount_days)
+      v_course.id, v_name, v_email, p_interest, v_other, v_stage, p_semester, v_university, v_specialty,
+      v_specialty_other, now(), v_privacy, auth.uid(), v_ref, v_course.discount_pct, v_course.discount_days)
     on conflict (upcoming_course_id, email_norm) do nothing;
 
   return jsonb_build_object('ok', true);
@@ -274,14 +306,15 @@ $$;
 create or replace function public.admin_list_waitlist(p_slug text default null, p_limit integer default 50, p_offset integer default 0)
 returns table (
   id uuid, slug text, name text, email text, interest text, interest_other text, stage text,
-  referral_code text, discount_pct integer, discount_days integer, created_at timestamptz
+  semester smallint, university text, specialty text, specialty_other text, referral_code text, discount_pct integer, discount_days integer, created_at timestamptz
 )
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 #variable_conflict use_column
 begin
   perform public.course_admin_gate();
   return query
-    select w.id, c.slug, w.name, w.email_norm, w.interest, w.interest_other, w.stage, w.referral_code,
+    select w.id, c.slug, w.name, w.email_norm, w.interest, w.interest_other, w.stage, w.semester, w.university,
+      w.specialty, w.specialty_other, w.referral_code,
       w.discount_pct, w.discount_days, w.created_at
     from public.course_waitlist w
     join public.upcoming_courses c on c.id = w.upcoming_course_id
@@ -338,9 +371,9 @@ revoke all on function public.course_waitlist_ip_hash() from public, anon, authe
 revoke all on function public.public_upcoming_courses() from public, anon, authenticated, service_role;
 grant execute on function public.public_upcoming_courses() to anon, authenticated;
 
-revoke all on function public.join_course_waitlist(text, text, text, text, text, text, boolean, text, text)
+revoke all on function public.join_course_waitlist(text, text, text, text, text, text, boolean, text, text, integer, text, text, text)
   from public, anon, authenticated, service_role;
-grant execute on function public.join_course_waitlist(text, text, text, text, text, text, boolean, text, text)
+grant execute on function public.join_course_waitlist(text, text, text, text, text, text, boolean, text, text, integer, text, text, text)
   to anon, authenticated;
 
 revoke all on function public.admin_list_waitlist(text, integer, integer) from public, anon, authenticated, service_role;

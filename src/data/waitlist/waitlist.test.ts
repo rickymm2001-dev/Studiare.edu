@@ -27,6 +27,10 @@ const input = (patch: Partial<WaitlistInput> = {}): WaitlistInput => ({
   interest: 'thesis',
   interestOther: '',
   stage: 'clinical',
+  semester: null,
+  university: '',
+  specialty: null,
+  specialtyOther: '',
   consent: true,
   privacyVersion: '2026-10-22b',
   referralCode: null,
@@ -76,7 +80,7 @@ describe('loadUpcomingCourses', () => {
 });
 
 describe('joinWaitlist', () => {
-  it('manda los nueve parámetros de la función y el texto de Otro solo con ese interés', async () => {
+  it('manda los trece parámetros de la función y el texto de Otro solo con ese interés', async () => {
     const { cloud, rpc } = cloudWith({ data: { ok: true } });
     expect(await joinWaitlist(cloud, 'investigacion', input({ referralCode: 'abc123' }))).toEqual({
       ok: true,
@@ -91,6 +95,10 @@ describe('joinWaitlist', () => {
       p_consent: true,
       p_privacy_version: '2026-10-22b',
       p_referral_code: 'abc123',
+      p_semester: null,
+      p_university: null,
+      p_specialty: null,
+      p_specialty_other: null,
     });
     await joinWaitlist(
       cloud,
@@ -105,6 +113,33 @@ describe('joinWaitlist', () => {
     expect(rpc).toHaveBeenLastCalledWith(
       'join_course_waitlist',
       expect.objectContaining({ p_interest_other: null }),
+    );
+  });
+
+  it('manda semestre, universidad y especialidad, y el texto de Otra solo con esa especialidad', async () => {
+    const { cloud, rpc } = cloudWith({ data: { ok: true } });
+    await joinWaitlist(
+      cloud,
+      'investigacion',
+      input({ semester: 4, university: 'UADY', specialty: 'other', specialtyOther: 'Genética' }),
+    );
+    expect(rpc).toHaveBeenLastCalledWith(
+      'join_course_waitlist',
+      expect.objectContaining({
+        p_semester: 4,
+        p_university: 'UADY',
+        p_specialty: 'other',
+        p_specialty_other: 'Genética',
+      }),
+    );
+    await joinWaitlist(
+      cloud,
+      'investigacion',
+      input({ university: '   ', specialty: 'pediatrics', specialtyOther: 'no va' }),
+    );
+    expect(rpc).toHaveBeenLastCalledWith(
+      'join_course_waitlist',
+      expect.objectContaining({ p_university: null, p_specialty: 'pediatrics', p_specialty_other: null }),
     );
   });
 
