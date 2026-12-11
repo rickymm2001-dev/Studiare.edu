@@ -161,6 +161,10 @@ describe('CourseOrdersAdminScreen', () => {
     render(<CourseOrdersAdminScreen api={api} />);
     const list = await screen.findByRole('list', { name: 'Incidentes de pago' });
     expect(within(list).getByText(/Segundo cobro de una orden ya pagada/)).toBeInTheDocument();
+    // El estado de la orden se lee en español, no como viene de la base, y la fecha lleva el año
+    expect(within(list).getByText(/Orden pagada/)).toBeInTheDocument();
+    expect(within(list).queryByText(/Orden paid/)).toBeNull();
+    expect(within(list).getByText(/2027/)).toBeInTheDocument();
   });
 
   it('una falla se dice y se puede reintentar', async () => {

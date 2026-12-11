@@ -1,6 +1,4 @@
 // Fechas del panel de cursos. La zona de la app es la de Mérida, sin horario de verano desde 2022 (UTC-6)
-import { formatDateTime } from './format';
-
 const DAY_MS = 86_400_000;
 
 /**
@@ -19,8 +17,19 @@ export function isAllowedEnd(iso: string, now: Date = new Date()): boolean {
   return diff > 0 && diff <= 1830 * DAY_MS;
 }
 
-/** Fecha corta con hora para mostrar */
-export const showDate = (iso: string): string => formatDateTime(iso);
+// Con el año, porque una compra de diciembre y una de enero se confunden en una lista que cruza el año
+const dateTime = new Intl.DateTimeFormat('es-MX', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+  timeZone: 'America/Merida',
+});
+
+/** Fecha corta con año y hora, en la hora de Mérida, para mostrar */
+export const showDate = (iso: string): string => dateTime.format(new Date(iso));
 
 const dateOnly = new Intl.DateTimeFormat('es-MX', {
   day: 'numeric',

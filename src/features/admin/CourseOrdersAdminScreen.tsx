@@ -31,6 +31,10 @@ const STATUS_VARIANT: Record<OrderStatus, 'success' | 'warning' | 'danger' | 'ne
 const methodText = (method: string | null): string =>
   method ? ((copy.methods as Record<string, string>)[method] ?? method) : copy.noMethod;
 
+// El estado de la orden de un incidente, en palabras y en minúsculas para que lea «Orden pagada»
+const orderStatusText = (status: string | null): string | null =>
+  status ? ((copy.statuses as Record<string, string>)[status] ?? status).toLowerCase() : null;
+
 // El tipo va aparte como insignia, para que no salga «Bloque Bloque de prueba A»
 const kindText = (order: AdminOrder): string =>
   (copy.kinds as Record<string, string>)[order.kind] ?? order.kind;
@@ -187,7 +191,7 @@ export function CourseOrdersAdminScreen({
                   </span>
                   <span className="text-fg-muted">
                     {showDate(incident.createdAt)}. {incident.alias ?? '—'}.{' '}
-                    {copy.incidentOrder(incident.orderStatus)}
+                    {copy.incidentOrder(orderStatusText(incident.orderStatus))}
                   </span>
                 </li>
               ))}
