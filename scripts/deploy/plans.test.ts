@@ -1113,7 +1113,9 @@ function appliedSince(fake: ReturnType<typeof fakeSupabase>, from: number): stri
 
 // Cada corrida lee y parte todo el SQL del repo. Con la cobertura de npm run check, o en un equipo lento, una
 // prueba de varias corridas pasa de los 5 s de Vitest, así que esta sección pide más
-describe('B11 a B18 desde un proyecto con solo B10', { timeout: 60_000 }, () => {
+// 180 s. Aquí tarda unos 9 s, pero en GitHub corre con cobertura junto a las pruebas que construyen la app y llegó a
+// pasar de 60 s sin que nada estuviera mal
+describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () => {
   it('b13 lleva la migración de inglés y bank-sync sin verificar JWT, y sin SQL manual', () => {
     const plan = loadPlan(ROOT, 'b13');
     expect(plan.migrations.map((step) => step.name)).toEqual(['english_section']);

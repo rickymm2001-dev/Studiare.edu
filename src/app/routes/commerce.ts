@@ -2,7 +2,6 @@
 // este carril agreguen aquí sus pantallas, con carga diferida, y no toquen router.tsx. Las rutas cuelgan del
 // marco de la app (AppShell). Cada ruta nueva lleva su prueba
 import { redirect, type RouteObject } from 'react-router';
-import { cartLaneText } from '@/i18n/lanes/cart';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { shellNavText } from '@/i18n/lanes/shellNav';
@@ -19,7 +18,7 @@ export const commerceRoutes: RouteObject[] = [
   // El carrito con cupones (/carrito). Se ve sin sesión y pide entrar para pagar. Con la bandera courseCart apagada lleva al
   // catálogo. Su dirección está también en PUBLIC_LANE_PATHS (screens.ts)
   {
-    path: cartLaneText.paths.cart,
+    path: shellNavText.paths.cart,
     lazy: async () => ({
       Component: (await import('@/features/cart/CartScreen')).CartScreen,
     }),
