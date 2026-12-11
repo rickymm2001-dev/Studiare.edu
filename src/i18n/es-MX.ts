@@ -28,6 +28,7 @@ import { contentLaneText } from './lanes/content';
 import { panelsLaneText } from './lanes/panels';
 import { referralsLaneText } from './lanes/referrals';
 import { migrationLaneText } from './lanes/migration';
+import { catalogLaneText } from './lanes/catalog';
 import { landingLaneText } from './lanes/landing';
 import { legalLaneText } from './lanes/legal';
 
@@ -73,6 +74,7 @@ export const t = {
     referrals: referralsLaneText,
     migration: migrationLaneText,
     landing: landingLaneText,
+    catalog: catalogLaneText,
     legal: legalLaneText,
   },
 } as const;

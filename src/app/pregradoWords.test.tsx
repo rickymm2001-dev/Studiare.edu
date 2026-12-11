@@ -35,6 +35,7 @@ const STUDENT_PATHS = [
   '/suscripcion',
   '/encuesta',
   '/rol',
+  '/cursos',
 ] as const;
 
 /** Las que cambian con un plan de pago */
@@ -49,7 +50,13 @@ const PAID_PATHS = [
 ] as const;
 
 /** Pantallas públicas sin sesión, además de la portada */
-const PUBLIC_PATHS = ['/acceso/registro', '/acceso/entrar', '/acceso/recuperar'] as const;
+const PUBLIC_PATHS = [
+  '/acceso/registro',
+  '/acceso/entrar',
+  '/acceso/recuperar',
+  '/cursos',
+  '/cursos/materia-uno/bloque-a',
+] as const;
 
 /**
  * Lo que esta prueba no alcanza a ver. Se dice aquí para no darlo por cubierto

@@ -10,6 +10,7 @@ const ROOT = resolve(import.meta.dirname, '../..');
 // textos de todas las pantallas y se come el presupuesto de 300 KB (14.4). Ver core.ts
 const SHELL_FILES = [
   'src/app/layout/AccessGate.tsx',
+  'src/app/layout/AccountMenu.tsx',
   'src/app/layout/AppShell.tsx',
   'src/app/layout/BottomNav.tsx',
   'src/app/layout/ConfigUpdateNotice.tsx',

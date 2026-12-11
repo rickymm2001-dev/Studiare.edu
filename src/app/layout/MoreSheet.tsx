@@ -20,6 +20,9 @@ export function MoreSheet({
   placement,
   trigger,
   triggerClassName,
+  title = t.nav.more,
+  header,
+  footer,
 }: {
   sections: readonly MoreSection[];
   active: boolean;
@@ -28,6 +31,12 @@ export function MoreSheet({
   /** Lo que va dentro del botón que abre la hoja */
   trigger: ReactNode;
   triggerClassName: string;
+  /** El título de la hoja. Más por omisión, Cuenta en pregrado */
+  title?: string;
+  /** Algo bajo el título, como el nombre del alumno en Cuenta */
+  header?: ReactNode;
+  /** Algo al final de la hoja, como Cerrar sesión en Cuenta */
+  footer?: ReactNode;
 }) {
   const { pathname } = useLocation();
   // La hoja recuerda en qué pantalla se abrió. Si la pantalla cambia, por ejemplo con el botón de
@@ -100,7 +109,7 @@ export function MoreSheet({
           )}
         >
           <div className="flex items-center justify-between gap-3">
-            <Dialog.Title className="text-lg font-bold text-fg">{t.nav.more}</Dialog.Title>
+            <Dialog.Title className="text-lg font-bold text-fg">{title}</Dialog.Title>
             <Dialog.Close
               aria-label={t.nav.closeMore}
               className="flex size-touch shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-muted hover:text-fg"
@@ -108,6 +117,7 @@ export function MoreSheet({
               <X aria-hidden className="size-5" />
             </Dialog.Close>
           </div>
+          {header}
           {sections.map((section, index) => {
             const labelId = `${id}-${String(index)}`;
             return (
@@ -161,6 +171,9 @@ export function MoreSheet({
               </div>
             );
           })}
+          {footer ? (
+            <div className="flex flex-col gap-1 border-t border-line pt-3">{footer}</div>
+          ) : null}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

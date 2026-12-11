@@ -171,6 +171,9 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
       ['--enarm-heading', '--enarm-cream'],
       ['--enarm-slate-fg', '--enarm-slate'],
       ['--enarm-slate-muted', '--enarm-slate'],
+      // Barra superior clara de pregrado
+      ['--enarm-topbar-fg', '--enarm-surface'],
+      ['--enarm-topbar-fg', '--enarm-muted'],
       ['--enarm-fg', '--enarm-cream'],
       ['--enarm-fg', '--enarm-panel'],
       ['--enarm-fg', '--enarm-sage'],
@@ -194,6 +197,7 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
       ['--enarm-indicator', '--enarm-surface'],
       ['--enarm-indicator', '--enarm-cream'],
       ['--enarm-indicator', '--enarm-slate'],
+      ['--enarm-topbar-fg', '--enarm-surface'],
       ['--enarm-accent', '--enarm-surface'],
       // Barra de XP y de nivel sobre su riel y flama de la racha sobre su fondo suave
       ['--enarm-accent', '--enarm-muted'],

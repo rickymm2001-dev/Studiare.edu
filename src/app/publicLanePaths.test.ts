@@ -22,3 +22,13 @@ describe('enlace de invitación (E1)', () => {
     expect(isPublicScreenPath('/invitar')).toBe(false);
   });
 });
+
+describe('catálogo de cursos', () => {
+  it('el catálogo y la ficha de curso se leen sin cuenta, y lo demás de /cursos no existe', () => {
+    expect(PUBLIC_LANE_PATHS).toContain('/cursos');
+    expect(isPublicScreenPath('/cursos')).toBe(true);
+    expect(isPublicScreenPath('/cursos/anatomia/bloque-1')).toBe(true);
+    expect(isPublicScreenPath('/cursosx')).toBe(false);
+    expect(isPublicScreenPath('/mis-cursos')).toBe(false);
+  });
+});

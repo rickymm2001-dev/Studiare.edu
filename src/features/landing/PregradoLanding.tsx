@@ -1,5 +1,5 @@
 // Portada de venta de pregrado, dirección Lámina del rediseño de marca. Lo primero que ve quien no tiene sesión en
-// la construcción de pregrado. Todo en Plus Jakarta Sans, sin serif, marino y cielo del logo, y
+// la construcción de pregrado. Todo en Inter, sin serif, marino y cielo del logo, y
 // un solo momento de movimiento, las tres capas de la ilustración del héroe que se acomodan al cargar. Lo demás solo
 // se mueve cuando la persona lo toca. No habla del ENARM ni trae precios, que viven en product_prices y los muestra el
 // catálogo (CatalogSlot). Solo promete lo que ya existe. El texto vive en src/i18n/lanes/landing.ts

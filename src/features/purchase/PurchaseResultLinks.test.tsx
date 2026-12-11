@@ -48,6 +48,6 @@ describe('enlaces de la pantalla de resultado', () => {
   it('vencida lleva a la tienda para comprar de nuevo', async () => {
     renderResult(orderWith({ status: 'expired', hasAccess: false }));
     const link = await screen.findByRole('link', { name: t.lanes.commerce.result.tryAgain });
-    expect(link).toHaveAttribute('href', '/tienda');
+    expect(link).toHaveAttribute('href', '/cursos');
   });
 });

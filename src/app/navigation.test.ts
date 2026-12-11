@@ -8,6 +8,8 @@ import type { Audience } from '@/config/audience';
 import { RoleSchema, type Role } from '@/data/schemas/common';
 import { t } from '@/i18n/es-MX';
 import {
+  accountSections,
+  isAccountActive,
   navForRole,
   HOME_BY_ROLE,
   NAV_BY_ROLE,
@@ -21,6 +23,7 @@ import {
 import { SCREENS, screenPath } from './screens';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 
 /** El menú tal como lo ve cada construcción. Desarrollo, para que Datos de demostración también cuente */
 const flagsFor =
@@ -258,11 +261,13 @@ describe('banderas en el menú (5.4)', () => {
     expect(paths('student', true)).not.toContain(demoPath);
   });
 
-  it('sin banderas el menú no cambia', () => {
+  it('con todas las banderas prendidas el menú es el declarado, salvo lo que esconde courseArea', () => {
     for (const role of RoleSchema.options) {
       const nav = navForRole(role, () => true);
-      expect(nav.main).toEqual(NAV_BY_ROLE[role].main);
-      expect(nav.pinned).toEqual(NAV_BY_ROLE[role].pinned);
+      const shown = (items: readonly NavItem[]) =>
+        items.filter((item) => item.hiddenBy === undefined);
+      expect(nav.main).toEqual(shown(NAV_BY_ROLE[role].main));
+      expect(nav.pinned).toEqual(shown(NAV_BY_ROLE[role].pinned));
     }
   });
 });
@@ -275,57 +280,77 @@ describe('el instructor ve la app del alumno', () => {
   });
 });
 
-describe('tienda y Mis cursos en el menú (C2)', () => {
+describe('menú de pregrado, replanteo', () => {
   const nav = contentLaneText.nav;
+  const catalog = shellNavText.nav.catalog;
 
-  it('pregrado. Mis cursos en la barra del teléfono y la Tienda en Más, y Simular, Tutor y Party no están', () => {
+  it('el menú principal es Inicio, Cursos, Mis cursos y Estudio, y las cuatro van en la barra del teléfono', () => {
     const student = navFor('student', 'pregrado');
-    expect(labels(student.main)).toEqual([
-      t.navItems.home,
-      nav.myCourses,
-      t.navItems.review,
-      t.navItems.outlines,
-      t.navItems.progress,
-      t.navItems.calendar,
-      nav.store,
-      referralsLaneText.nav.invite,
-    ]);
-    expect(labels(phoneBarItems(student))).toEqual([
-      t.navItems.home,
-      nav.myCourses,
-      t.navItems.review,
-      t.navItems.progress,
-    ]);
-    expect(moreSections(student).map((section) => labels(section.items))).toEqual([
-      [t.navItems.outlines, t.navItems.calendar, nav.store, referralsLaneText.nav.invite],
-      [t.navItems.settings],
-    ]);
+    const expected = [t.navItems.home, catalog, nav.myCourses, shellNavText.nav.study];
+    expect(labels(student.main)).toEqual(expected);
+    expect(labels(phoneBarItems(student))).toEqual(expected);
+    expect(student.accountMenu).toBe(true);
   });
 
-  it.each(ROLES)('%s. En pregrado la barra cabe en cinco lugares contando Más', (role) => {
+  it('Progreso, Calendario, Invitar y Configuración pasan al menú de Cuenta, y Tienda ya no está', () => {
+    const student = navFor('student', 'pregrado');
+    expect(accountSections(student).map((section) => labels(section.items))).toEqual([
+      [t.navItems.progress, t.navItems.calendar, referralsLaneText.nav.invite, t.navItems.settings],
+    ]);
+    const everything = allItems(student);
+    expect(labels(everything)).not.toContain(nav.store);
+    expect(everything.map((entry) => entry.path)).not.toContain('/tienda');
+  });
+
+  it('Instructor y Administración viven en Cuenta como secciones con nombre', () => {
+    const instructor = accountSections(navFor('instructor', 'pregrado'));
+    expect(instructor).toHaveLength(2);
+    expect(instructor[1]?.label).toBeDefined();
+    const admin = accountSections(navFor('admin', 'pregrado'));
+    expect(admin[1]?.label).toBe(t.navItems.admin);
+    expect(accountSections(navFor('owner', 'pregrado'))).toHaveLength(2);
+  });
+
+  it('Cursos apunta a /cursos y Estudio a Repasar, activa también en mazos, buscar y apuntes', () => {
+    const student = navFor('student', 'pregrado');
+    const cursos = student.main.find((entry) => entry.label === catalog);
+    const study = student.main.find((entry) => entry.label === shellNavText.nav.study);
+    expect(cursos?.path).toBe('/cursos');
+    expect(cursos && isNavItemActive(cursos, '/cursos/anatomia/bloque-1')).toBe(true);
+    expect(study?.path).toBe(screenPath('review'));
+    for (const key of ['review', 'decks', 'explore', 'outlines'] as const) {
+      expect(study && isNavItemActive(study, screenPath(key)), key).toBe(true);
+    }
+    expect(study && isNavItemActive(study, screenPath('progress'))).toBe(false);
+  });
+
+  it('Cuenta se marca en sus pantallas', () => {
+    const student = navFor('student', 'pregrado');
+    expect(isAccountActive(student, screenPath('progress'))).toBe(true);
+    expect(isAccountActive(student, screenPath('settings'))).toBe(true);
+    expect(isAccountActive(student, screenPath('review'))).toBe(false);
+  });
+
+  it.each(ROLES)('%s. En pregrado la barra cabe en cinco lugares contando Cuenta', (role) => {
     expect(phoneBarItems(navFor(role, 'pregrado')).length + 1).toBeLessThanOrEqual(5);
   });
 
-  it.each(ROLES)('%s. En la construcción del ENARM no hay Tienda ni Mis cursos', (role) => {
-    const items = allItems(ENARM(role)).map((entry) => entry.path);
-    expect(items).not.toContain(contentLaneText.paths.store);
-    expect(items).not.toContain(contentLaneText.paths.myCourses);
-    expect(items).not.toContain(referralsLaneText.paths.invite);
-  });
+  it.each(ROLES)(
+    '%s. En la construcción del ENARM no hay Cursos, Mis cursos, Estudio ni Cuenta',
+    (role) => {
+      const enarm = ENARM(role);
+      const items = allItems(enarm).map((entry) => entry.path);
+      expect(items).not.toContain(contentLaneText.paths.store);
+      expect(items).not.toContain(contentLaneText.paths.myCourses);
+      expect(items).not.toContain(referralsLaneText.paths.invite);
+      expect(labels(allItems(enarm))).not.toContain(shellNavText.nav.study);
+      expect(enarm.accountMenu).toBe(false);
+    },
+  );
 
-  it('las rutas del menú son las de la tienda y no se repiten en pregrado', () => {
+  it('las rutas del menú de pregrado no se repiten, salvo Estudio y el resto de lo suyo', () => {
     const paths = allItems(navFor('student', 'pregrado')).map((entry) => entry.path);
-    expect(paths).toContain('/tienda');
     expect(paths).toContain('/mis-cursos');
     expect(new Set(paths).size).toBe(paths.length);
-  });
-
-  it('Mis cursos y la Tienda se marcan activos en su ruta y en las que cuelgan de ella', () => {
-    const student = navFor('student', 'pregrado');
-    const store = student.main.find((entry) => entry.path === '/tienda');
-    const mine = student.main.find((entry) => entry.path === '/mis-cursos');
-    expect(store && isNavItemActive(store, '/tienda/anatomia/bloque-1')).toBe(true);
-    expect(mine && isNavItemActive(mine, '/mis-cursos')).toBe(true);
-    expect(mine && isNavItemActive(mine, '/tienda')).toBe(false);
   });
 });

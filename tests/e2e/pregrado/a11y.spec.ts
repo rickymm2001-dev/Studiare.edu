@@ -48,9 +48,9 @@ test.describe('axe en pantallas de la alumna', () => {
   });
 
   const screens = [
-    ['/tienda', 'la tienda'],
-    ['/tienda/materia-uno', 'la ficha de la materia'],
-    ['/tienda/materia-uno/bloque-a', 'la ficha del bloque'],
+    ['/cursos', 'el catálogo de cursos'],
+    ['/cursos?materia=materia-uno', 'el catálogo con una materia elegida'],
+    ['/cursos/materia-uno/bloque-a', 'la ficha del curso'],
     ['/mis-cursos', 'Mis cursos'],
     ['/invitar', 'Invitar'],
   ] as const;
@@ -96,7 +96,7 @@ test.describe('axe en pantallas de la alumna', () => {
   });
 
   test('la compra se completa solo con el teclado', async ({ page, courses }) => {
-    await page.goto('/tienda/materia-uno/bloque-a');
+    await page.goto('/cursos/materia-uno/bloque-a');
     const panel = page.getByRole('region', { name: purchase.regionLabel });
     const oxxo = panel.getByRole('radio', { name: new RegExp(purchase.methods.oxxo.label) });
     const submit = panel.getByRole('button', { name: purchase.submit });

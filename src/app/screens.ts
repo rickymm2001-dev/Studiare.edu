@@ -134,13 +134,15 @@ export const PUBLIC_SCREEN_KEYS = ['privacyNotice', 'terms', 'unsubscribe'] as c
 export const PUBLIC_LANE_PATHS: readonly string[] = [
   '/devoluciones',
   '/bienvenida/crear-contrasena',
+  // Catálogo público de cursos (replanteo). Se ve sin registrarse, con precios
+  '/cursos',
 ];
 
 /**
  * Prefijos de rutas públicas de los carriles que llevan algo variable al final. El enlace de invitación, /i/<token>
  * (E1), lo abre quien todavía no tiene cuenta
  */
-export const PUBLIC_LANE_PREFIXES: readonly string[] = ['/i/'];
+export const PUBLIC_LANE_PREFIXES: readonly string[] = ['/i/', '/cursos/'];
 
 export function isPublicScreenPath(pathname: string): boolean {
   return (

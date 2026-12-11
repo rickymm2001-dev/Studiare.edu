@@ -1,0 +1,179 @@
+// @vitest-environment jsdom
+// Menú de Cuenta de pregrado y barra del catálogo para quien no entra (replanteo). jsdom no aplica los
+// estilos, así que lo que cambia con el ancho se revisa por sus clases.
+import 'fake-indexeddb/auto';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { afterEach, describe, expect, it } from 'vitest';
+import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
+import { DataProvider } from '@/data/DataProvider';
+import type { Role } from '@/data/schemas/common';
+import { makeUser } from '@/data/testing/fixtures';
+import { t } from '@/i18n/es-MX';
+import { accessLaneText } from '@/i18n/lanes/access';
+import { referralsLaneText } from '@/i18n/lanes/referrals';
+import { shellNavText } from '@/i18n/lanes/shellNav';
+import { isCatalogPath, navForRole } from '../navigation';
+import { usePreferences } from '../preferences';
+import { routes } from '../router';
+import { screenPath } from '../screens';
+import { AccountMenu } from './AccountMenu';
+import { BottomNav } from './BottomNav';
+import { GuestNav } from './GuestNav';
+import { TopNav } from './TopNav';
+
+const pregradoFlags = (flag: FeatureFlag): boolean =>
+  isFeatureEnabled(flag, { appEnv: 'development', stored: null, audience: 'pregrado' });
+const nav = (role: Role) => navForRole(role, pregradoFlags);
+const user = makeUser({ alias: 'Mariana Lopez' });
+
+function renderIn(element: React.ReactNode, path = '/') {
+  const router = createMemoryRouter([{ path: '*', element }], { initialEntries: [path] });
+  return render(
+    <DataProvider kind="real">
+      <RouterProvider router={router} />
+    </DataProvider>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  usePreferences.setState({ sessionUserId: null });
+});
+
+describe('barra superior de pregrado', () => {
+  it('trae Inicio, Cursos, Mis cursos y Estudio, sin botón Más, y Cursos activo en /cursos', () => {
+    renderIn(<TopNav nav={nav('student')} />, '/cursos/anatomia');
+    const bar = screen.getByRole('navigation', { name: t.nav.label });
+    expect([...bar.querySelectorAll('a')].map((link) => link.textContent)).toEqual([
+      t.navItems.home,
+      shellNavText.nav.catalog,
+      'Mis cursos',
+      shellNavText.nav.study,
+    ]);
+    expect(within(bar).queryByRole('button')).toBeNull();
+    expect(within(bar).getByRole('link', { name: shellNavText.nav.catalog })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    // Enlaces en marino sobre la superficie clara, nada de la pizarra
+    expect(bar.querySelector('a')?.className).toContain('text-topbar-fg');
+    expect(bar.innerHTML).not.toContain('slate');
+  });
+});
+
+describe('menú de Cuenta en computadora', () => {
+  it('abre con el nombre, Progreso, Calendario, Invitar, Configuración y Cerrar sesión', async () => {
+    const person = userEvent.setup();
+    renderIn(<AccountMenu nav={nav('student')} user={user} />);
+    const trigger = screen.getByRole('button', { name: shellNavText.account.title });
+    await person.click(trigger);
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByText('Mariana Lopez')).toBeVisible();
+    const items = within(menu)
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent);
+    expect(items).toEqual([
+      t.navItems.progress,
+      t.navItems.calendar,
+      referralsLaneText.nav.invite,
+      t.navItems.settings,
+      t.accounts.access.signOut,
+    ]);
+    // Escape lo cierra y el foco vuelve al botón
+    await person.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('el instructor y el admin ven sus secciones dentro del menú', async () => {
+    const person = userEvent.setup();
+    renderIn(<AccountMenu nav={nav('admin')} user={user} />);
+    await person.click(screen.getByRole('button', { name: shellNavText.account.title }));
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByText(t.navItems.admin)).toBeVisible();
+    expect(within(menu).getByRole('menuitem', { name: t.navItems.users })).toBeVisible();
+  });
+
+  it('Cerrar sesión quita el perfil abierto', async () => {
+    const person = userEvent.setup();
+    usePreferences.setState({ sessionUserId: user.id });
+    renderIn(<AccountMenu nav={nav('student')} user={user} />);
+    await person.click(screen.getByRole('button', { name: shellNavText.account.title }));
+    await person.click(await screen.findByRole('menuitem', { name: t.accounts.access.signOut }));
+    expect(usePreferences.getState().sessionUserId).toBeNull();
+  });
+});
+
+describe('Cuenta en el teléfono', () => {
+  it('el quinto lugar del dock es Cuenta y abre la hoja con el mismo contenido', async () => {
+    const person = userEvent.setup();
+    renderIn(<BottomNav nav={nav('student')} user={user} />, screenPath('progress'));
+    const dock = screen.getByRole('navigation', { name: t.nav.label });
+    const entries = [...(dock.querySelector('ul')?.children ?? [])].map((li) => li.textContent);
+    expect(entries).toEqual([
+      t.navItems.home,
+      shellNavText.nav.catalog,
+      'Mis cursos',
+      shellNavText.nav.study,
+      shellNavText.account.title,
+    ]);
+    const button = within(dock).getByRole('button', { name: shellNavText.account.title });
+    // Progreso es de Cuenta, así que queda marcada
+    expect(button).toHaveAttribute('aria-current', 'true');
+    await person.click(button);
+    const sheet = await screen.findByRole('dialog', { name: shellNavText.account.title });
+    expect(within(sheet).getByText('Mariana Lopez')).toBeVisible();
+    for (const label of [
+      t.navItems.progress,
+      t.navItems.calendar,
+      referralsLaneText.nav.invite,
+      t.navItems.settings,
+      t.accounts.access.signOut,
+    ]) {
+      expect(within(sheet).getByText(label)).toBeVisible();
+    }
+  });
+});
+
+describe('barra de quien no entra, en el catálogo público', () => {
+  it('reconoce el catálogo y lo que cuelga de él', () => {
+    expect(isCatalogPath('/cursos')).toBe(true);
+    expect(isCatalogPath('/cursos/anatomia/bloque-1')).toBe(true);
+    expect(isCatalogPath('/cursosx')).toBe(false);
+    expect(isCatalogPath('/mis-cursos')).toBe(false);
+  });
+
+  it('GuestNav trae Cursos, Entrar y Crear cuenta hacia las rutas de acceso', () => {
+    renderIn(<GuestNav />, '/cursos');
+    const bar = screen.getByRole('navigation', { name: shellNavText.guest.label });
+    expect(within(bar).getByRole('link', { name: shellNavText.nav.catalog })).toHaveAttribute(
+      'href',
+      '/cursos',
+    );
+    expect(within(bar).getByRole('link', { name: shellNavText.guest.signIn })).toHaveAttribute(
+      'href',
+      accessLaneText.paths.signIn,
+    );
+    expect(within(bar).getByRole('link', { name: shellNavText.guest.signUp })).toHaveAttribute(
+      'href',
+      accessLaneText.paths.signUp,
+    );
+  });
+
+  it('en la app, sin sesión, /cursos muestra esa barra y ni el menú del alumno ni el dock', async () => {
+    usePreferences.setState({ sessionUserId: null });
+    const router = createMemoryRouter(routes, { initialEntries: ['/cursos'] });
+    render(
+      <DataProvider kind="real">
+        <RouterProvider router={router} />
+      </DataProvider>,
+    );
+    const guest = await screen.findByRole('navigation', { name: shellNavText.guest.label });
+    expect(within(guest).getByRole('link', { name: shellNavText.guest.signUp })).toBeVisible();
+    expect(screen.queryByRole('navigation', { name: t.nav.label })).toBeNull();
+    expect(screen.queryByRole('button', { name: shellNavText.account.title })).toBeNull();
+  });
+});

@@ -7,7 +7,7 @@
 
 .auth-panel__title {
   max-width: 18ch;
-  /* La fuente de títulos que elige el alumno, Plus Jakarta Sans por omisión (D-150) */
+  /* La fuente de títulos que elige el alumno, Inter por omisión (D-150) */
   font-family: var(--font-display);
   font-size: clamp(1.625rem, 2.8vw, 2.25rem);
   font-weight: 800;

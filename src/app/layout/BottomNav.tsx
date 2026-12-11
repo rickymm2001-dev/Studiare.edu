@@ -2,12 +2,16 @@
 // activa en una píldora cielo, como el diseño de D-150. Lleva las secciones marcadas para la barra y
 // Más, que abre una hoja con las demás (4.28). En computadora no se ve, ahí el menú va en línea en la
 // barra superior (TopNav.tsx).
-import { Ellipsis, type LucideIcon } from 'lucide-react';
+import { CircleUserRound, Ellipsis, type LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { navAnchorOfPath } from '@/features/tour/anchors';
+import type { User } from '@/data/schemas/people';
 import { t } from '@/i18n/core';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { cn } from '@/ui/cn';
 import {
+  accountSections,
+  isAccountActive,
   isMoreActive,
   isNavItemActive,
   moreSections,
@@ -15,6 +19,7 @@ import {
   type NavItem,
   type RoleNav,
 } from '../navigation';
+import { AccountSignOutButton, AccountSummary } from './AccountMenu';
 import { MoreSheet } from './MoreSheet';
 
 /** Para que el marco diga qué controla la navegación */
@@ -58,12 +63,15 @@ function DockLink({ item, pathname }: { item: NavItem; pathname: string }) {
   );
 }
 
-export function BottomNav({ nav }: { nav: RoleNav }) {
+export function BottomNav({ nav, user = null }: { nav: RoleNav; user?: User | null }) {
   const { pathname } = useLocation();
-  const more = moreSections(nav);
+  // En pregrado el quinto lugar es Cuenta, con lo fijo y los grupos de rol, y no Más
+  const account = nav.accountMenu === true;
+  const more = account ? accountSections(nav) : moreSections(nav);
   const items = phoneBarItems(nav);
   const columns = items.length + (more.length > 0 ? 1 : 0);
-  const moreActive = isMoreActive(nav, pathname);
+  const moreActive = account ? isAccountActive(nav, pathname) : isMoreActive(nav, pathname);
+  const lastLabel = account ? shellNavText.account.title : t.navItems.more;
   return (
     <nav
       id={NAV_ID}
@@ -86,11 +94,16 @@ export function BottomNav({ nav }: { nav: RoleNav }) {
               sections={more}
               active={moreActive}
               placement="phone"
+              title={account ? shellNavText.account.title : undefined}
+              header={
+                account && user ? <AccountSummary user={user} className="px-3 pb-1" /> : undefined
+              }
+              footer={account ? <AccountSignOutButton /> : undefined}
               triggerClassName={cn(itemClass(moreActive), 'w-full')}
               trigger={
                 <>
-                  <ItemIcon icon={Ellipsis} active={moreActive} />
-                  <span className="truncate">{t.navItems.more}</span>
+                  <ItemIcon icon={account ? CircleUserRound : Ellipsis} active={moreActive} />
+                  <span className="truncate">{lastLabel}</span>
                 </>
               }
             />

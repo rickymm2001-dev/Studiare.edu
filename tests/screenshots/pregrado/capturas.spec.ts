@@ -13,7 +13,6 @@ import { pushAlert, type CourseServer } from '../../e2e/pregrado/support/courseS
 import { ADMIN, expect, signIn, STUDENT, test } from '../../e2e/pregrado/support/fixtures';
 import { CAPTURAS_DIR } from './indice';
 
-const store = t.lanes.content.store;
 const purchase = t.lanes.commerce.purchase;
 const result = t.lanes.commerce.result;
 const my = t.lanes.content.myCourses;
@@ -105,25 +104,27 @@ test.describe('capturas de la alumna', () => {
   });
 
   capture(6, 'tienda', 'Tienda', async ({ page }, snap) => {
-    await page.goto('/tienda');
-    await expect(page.getByRole('heading', { level: 1, name: store.title })).toBeVisible();
+    await page.goto('/cursos');
+    await expect(
+      page.getByRole('heading', { level: 1, name: t.lanes.catalog.catalog.title }),
+    ).toBeVisible();
     await expect(page.getByText('Materia de prueba Uno').first()).toBeVisible();
     await snap();
   });
   capture(7, 'ficha-materia', 'Ficha de una materia', async ({ page }, snap) => {
-    await page.goto('/tienda/materia-uno');
+    await page.goto('/cursos?materia=materia-uno');
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Materia de prueba Uno' }),
+      page.getByRole('button', { name: t.lanes.catalog.catalog.wholeSubject.buy }),
     ).toBeVisible();
     await snap();
   });
   capture(8, 'ficha-bloque', 'Ficha de un bloque', async ({ page }, snap) => {
-    await page.goto('/tienda/materia-uno/bloque-a');
+    await page.goto('/cursos/materia-uno/bloque-a');
     await expect(page.getByRole('heading', { level: 1, name: 'Bloque de prueba A' })).toBeVisible();
     await snap();
   });
   capture(9, 'compra-oxxo', 'Compra con OXXO elegida', async ({ page }, snap) => {
-    await page.goto('/tienda/materia-uno/bloque-a');
+    await page.goto('/cursos/materia-uno/bloque-a');
     const panel = page.getByRole('region', { name: purchase.regionLabel });
     await panel.getByRole('radio', { name: new RegExp(purchase.methods.oxxo.label) }).check();
     await snap();

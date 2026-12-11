@@ -6,8 +6,8 @@
 
 @layer base {
   :root {
-    --enarm-font-body: 'Plus Jakarta Sans Variable';
-    --enarm-font-heading: 'Source Serif 4 Variable';
+    --enarm-font-body: 'Inter Variable';
+    --enarm-font-heading: 'Inter Variable';
   }
 
   html {

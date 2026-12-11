@@ -6,6 +6,7 @@ import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DataProvider } from '@/data/DataProvider';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { DEFAULT_PREFERENCES, usePreferences } from './preferences';
 import { routes } from './router';
 import { LEGACY_REDIRECTS, SCREEN_KEYS, SCREENS } from './screens';
@@ -120,7 +121,7 @@ describe('rutas', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('el menú del alumno de pregrado trae sus secciones sin las del ENARM, Más para el teléfono y Configuración al final (D-152)', async () => {
+  it('el menú del alumno de pregrado trae Inicio, Cursos, Mis cursos y Estudio, sin lo del ENARM, y lo demás vive en Cuenta (replanteo)', async () => {
     renderAt(SCREENS.review.path);
     expect(
       await screen.findByRole('heading', { level: 1, name: t.screens.review.title }),
@@ -129,33 +130,29 @@ describe('rutas', () => {
     expect(top).toBeDefined();
     expect(dock).toBeDefined();
     if (!top || !dock) return;
-    expect(
-      within(top)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual([
+    const main = [
       t.navItems.home,
+      shellNavText.nav.catalog,
       t.lanes.content.nav.myCourses,
-      t.navItems.review,
-      t.navItems.outlines,
-      t.navItems.progress,
-      t.navItems.calendar,
-    ]);
-    expect(
-      within(dock)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual([
-      t.navItems.home,
-      t.lanes.content.nav.myCourses,
-      t.navItems.review,
-      t.navItems.progress,
-    ]);
+      shellNavText.nav.study,
+    ];
     for (const nav of [top, dock]) {
-      for (const hidden of [t.navItems.simulate, t.navItems.tutor, t.navItems.party]) {
+      expect(
+        within(nav)
+          .getAllByRole('link')
+          .map((link) => link.textContent),
+      ).toEqual(main);
+      for (const hidden of [
+        t.navItems.simulate,
+        t.navItems.tutor,
+        t.navItems.party,
+        t.navItems.progress,
+        t.navItems.calendar,
+      ]) {
         expect(nav).not.toHaveTextContent(hidden);
       }
     }
+    expect(within(dock).getByRole('button', { name: shellNavText.account.title })).toBeVisible();
   });
 
   it('las rutas del ENARM no existen en pregrado, ni el área del médico (D-152)', async () => {
@@ -167,43 +164,30 @@ describe('rutas', () => {
     expect(await screen.findByRole('heading', { level: 1, name: t.notFound.title })).toBeVisible();
   });
 
-  it('Repasar sigue activa cuando el alumno está en Mazos', async () => {
+  it('Estudio sigue activa cuando el alumno está en Mazos', async () => {
     renderAt(SCREENS.decks.path);
     expect(
       await screen.findByRole('heading', { level: 1, name: t.screens.decks.title }),
     ).toBeVisible();
     for (const nav of screen.getAllByRole('navigation', { name: t.nav.label })) {
-      expect(within(nav).getByRole('link', { name: t.navItems.review })).toHaveAttribute(
+      expect(within(nav).getByRole('link', { name: shellNavText.nav.study })).toHaveAttribute(
         'aria-current',
         'page',
       );
     }
   });
 
-  it('Apuntes es su propia sección, Repasar ya no queda activa ahí y en el teléfono se marca Más', async () => {
+  it('en Apuntes la sección activa del menú es Estudio (replanteo)', async () => {
     renderAt(SCREENS.outlines.path);
     expect(
       await screen.findByRole('heading', { level: 1, name: t.screens.outlines.title }),
     ).toBeVisible();
-    const [top, dock] = screen.getAllByRole('navigation', { name: t.nav.label });
-    expect(top).toBeDefined();
-    expect(dock).toBeDefined();
-    if (!top || !dock) return;
-    expect(within(top).getByRole('link', { name: t.navItems.outlines })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    for (const nav of [top, dock]) {
-      expect(within(nav).getByRole('link', { name: t.navItems.review })).not.toHaveAttribute(
+    for (const nav of screen.getAllByRole('navigation', { name: t.nav.label })) {
+      expect(within(nav).getByRole('link', { name: shellNavText.nav.study })).toHaveAttribute(
         'aria-current',
+        'page',
       );
     }
-    expect(within(dock).getByRole('button', { name: t.navItems.more })).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
-    // Apuntes dejó de ser pestaña de Repasar (comentario 12)
-    expect(screen.queryByRole('navigation', { name: t.studyTabs.label })).toBeNull();
   });
 
   it('muestra la pantalla de no encontrada en una ruta desconocida', async () => {

@@ -23,7 +23,7 @@ test.describe('Mis cursos', () => {
     await page.goto('/mis-cursos');
     await expect(page.getByText(my.emptyTitle)).toBeVisible();
     await page.getByRole('link', { name: my.goToStore }).click();
-    await expect(page).toHaveURL(/\/tienda$/);
+    await expect(page).toHaveURL(/\/cursos$/);
   });
 
   test('con un bloque muestra el avance de cada clase y hasta cuándo la tiene', async ({

@@ -1489,7 +1489,7 @@ export const featureText = {
     font: 'Fuente de lectura',
     sample: 'Así se verá tu texto',
     fonts: {
-      jakarta: ['Moderna', 'La de Studiare, clara y amable'],
+      inter: ['Moderna', 'Inter, la de Studiare: clara y amable'],
       atkinson: ['Hiperlegible', 'Diseñada para leer sin confundir letras'],
       lexend: ['Lectura fácil', 'Más espacio entre letras, cansa menos'],
       serif: ['Clásica', 'Con serifas, como un libro de texto'],

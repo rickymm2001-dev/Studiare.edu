@@ -121,10 +121,10 @@ describe('Página de clase sin acceso', () => {
     expect(within(panel).getByText(t.billing.price(TEST_PRICES.lesson))).toBeVisible();
     expect(
       screen.getByRole('link', { name: contentLaneText.lesson.buyBlock('Bloque uno') }),
-    ).toHaveAttribute('href', '/tienda/materia-de-prueba/bloque-uno');
+    ).toHaveAttribute('href', '/cursos/materia-de-prueba/bloque-uno');
     expect(
       screen.getByRole('link', { name: contentLaneText.lesson.buySubject('Materia de prueba') }),
-    ).toHaveAttribute('href', '/tienda/materia-de-prueba');
+    ).toHaveAttribute('href', '/cursos?materia=materia-de-prueba');
     expect(screen.queryByText('Guía de la clase')).toBeNull();
   });
 
@@ -160,7 +160,7 @@ describe('Página de clase, estados', () => {
     expect(await screen.findAllByText(contentLaneText.lesson.notFoundTitle)).not.toHaveLength(0);
     expect(screen.getByRole('link', { name: contentLaneText.subject.backToStore })).toHaveAttribute(
       'href',
-      '/tienda',
+      '/cursos',
     );
   });
 

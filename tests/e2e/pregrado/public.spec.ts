@@ -13,7 +13,7 @@ const PUBLIC_PATHS = [
   '/devoluciones',
   '/acceso/registro',
   '/acceso/entrar',
-  '/tienda',
+  '/cursos',
 ] as const;
 
 test.describe('pregrado sin sesión', () => {

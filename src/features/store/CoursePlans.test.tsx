@@ -165,7 +165,7 @@ describe('Mi suscripción', () => {
     expect(await screen.findByText('Terminó el 5 de enero de 2027.')).toBeVisible();
     expect(screen.getByRole('link', { name: plansLaneText.mine.resubscribe })).toHaveAttribute(
       'href',
-      '/tienda',
+      '/cursos',
     );
     expect(screen.queryByRole('button', { name: plansLaneText.mine.manage })).toBeNull();
   });

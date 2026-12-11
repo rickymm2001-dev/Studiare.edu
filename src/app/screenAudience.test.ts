@@ -43,7 +43,8 @@ describe('esqueleto por carril (F0)', () => {
 
   it('cada carril tiene su archivo de rutas y su módulo de textos registrados', () => {
     expect(Object.keys(LANE_ROUTES).sort()).toEqual([...lanes].sort());
-    expect(Object.keys(t.lanes).sort()).toEqual([...lanes].sort());
+    // El carril de textos del catálogo (catalog) no tiene archivo de rutas propio, sus rutas viven en landing
+    expect(Object.keys(t.lanes).sort()).toEqual([...lanes, 'catalog'].sort());
   });
 
   it('cada carril entrega su lista de rutas y su objeto de textos, vacíos o con lo suyo', () => {

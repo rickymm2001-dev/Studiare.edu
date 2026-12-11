@@ -21,7 +21,13 @@ import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
-import { cleanEmail, emailFromState, isValidEmail, redirectUrl } from './accessHelpers';
+import {
+  cleanEmail,
+  emailFromState,
+  isValidEmail,
+  redirectUrl,
+  returnPathFromState,
+} from './accessHelpers';
 import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
 
@@ -95,7 +101,7 @@ export function SignInScreen() {
     if (!entered) return;
     // El equipo entra. El puente, que esperaba, une la cuenta ahora
     useAccess.getState().recheck?.();
-    void navigate(screenPath('home'));
+    void navigate(returnPathFromState(location.state) ?? screenPath('home'));
   };
 
   if (step === 'full') {
@@ -138,7 +144,7 @@ export function SignInScreen() {
             purpose="email"
             onResend={sendCode}
             onVerified={() => {
-              void navigate(screenPath('home'));
+              void navigate(returnPathFromState(location.state) ?? screenPath('home'));
             }}
           />
         </Card>

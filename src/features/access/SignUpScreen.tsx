@@ -2,7 +2,7 @@
 // crearla. Después la cuenta entra sola y el puente de la nube pide Completa tu registro, que ya existe.
 // Mínimo 18 años, con la casilla de siempre. Sin la nube configurada no hay cuenta que crear.
 import { useState, type SyntheticEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
 import { MINIMUM_AGE } from '@/config/signup';
@@ -17,7 +17,7 @@ import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { CheckboxField, TextField } from '@/ui/components/field';
-import { cleanEmail, isValidEmail, redirectUrl } from './accessHelpers';
+import { cleanEmail, isValidEmail, redirectUrl, returnPathFromState } from './accessHelpers';
 import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
 
@@ -25,6 +25,7 @@ const text = accessLaneText;
 
 export function SignUpScreen() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
@@ -68,7 +69,7 @@ export function SignUpScreen() {
       }
       // Sin confirmación de correo en el proyecto, la sesión ya abrió y el puente sigue solo
       if (result.needsCode) setStep('code');
-      else void navigate(screenPath('home'));
+      else void navigate(returnPathFromState(location.state) ?? screenPath('home'));
     } finally {
       setBusy(false);
     }
@@ -123,7 +124,7 @@ export function SignUpScreen() {
             purpose="signup"
             onResend={resend}
             onVerified={() => {
-              void navigate(screenPath('home'));
+              void navigate(returnPathFromState(location.state) ?? screenPath('home'));
             }}
           />
         </Card>

@@ -1,33 +1,35 @@
 // Rutas del carril Contenido. Video, tienda, Mis cursos y cuestionarios (bloques C). F0 lo deja vacío y registrado en router.tsx, para que los bloques de
 // este carril agreguen aquí sus pantallas, con carga diferida, y no toquen router.tsx. Las rutas cuelgan del
 // marco de la app (AppShell). Cada ruta nueva lleva su prueba
-import type { RouteObject } from 'react-router';
+import { redirect, type RouteObject } from 'react-router';
 import { isPregradoBuild } from '@/config/audience';
 import { contentLaneText } from '@/i18n/lanes/content';
 
 const { paths } = contentLaneText;
 
-// C2. Tienda, fichas, página de clase y Mis cursos. Son de la construcción de pregrado: en la del ENARM no
-// tienen ruta, como las pantallas propias de esa audiencia que se esconden en la otra
+// C2. Página de clase y Mis cursos. Son de la construcción de pregrado: en la del ENARM no tienen ruta, como las
+// pantallas propias de esa audiencia que se esconden en la otra. El catálogo y la ficha de curso viven en
+// routes/landing.ts (/cursos). Las direcciones de la tienda de antes solo redirigen a las nuevas, con la materia como
+// filtro del catálogo y el bloque como ficha de curso
+export const legacyStoreRoutes: RouteObject[] = [
+  { path: paths.legacy.store, loader: () => redirect(paths.store) },
+  {
+    path: paths.legacy.subject,
+    loader: ({ params }) =>
+      redirect(`${paths.store}?materia=${encodeURIComponent(params.subjectSlug ?? '')}`),
+  },
+  {
+    path: paths.legacy.block,
+    loader: ({ params }) =>
+      redirect(
+        paths.block
+          .replace(':subjectSlug', encodeURIComponent(params.subjectSlug ?? ''))
+          .replace(':blockSlug', encodeURIComponent(params.blockSlug ?? '')),
+      ),
+  },
+];
+
 export const storeRoutes: RouteObject[] = [
-  {
-    path: paths.store,
-    lazy: async () => ({
-      Component: (await import('@/features/store/StoreScreen')).StoreScreen,
-    }),
-  },
-  {
-    path: paths.subject,
-    lazy: async () => ({
-      Component: (await import('@/features/store/SubjectScreen')).SubjectScreen,
-    }),
-  },
-  {
-    path: paths.block,
-    lazy: async () => ({
-      Component: (await import('@/features/store/BlockScreen')).BlockScreen,
-    }),
-  },
   {
     path: paths.lesson,
     lazy: async () => ({
@@ -50,7 +52,7 @@ export const storeRoutes: RouteObject[] = [
 ];
 
 export const contentRoutes: RouteObject[] = [
-  ...(isPregradoBuild() ? storeRoutes : []),
+  ...(isPregradoBuild() ? [...legacyStoreRoutes, ...storeRoutes] : []),
   // C1. El reproductor con datos de demostración, para verlo en pantalla. No se publica en producción. La página de
   // clase de verdad es de C2
   ...(import.meta.env.PROD
