@@ -307,7 +307,10 @@ describe('pagar con la billetera', () => {
     const paymentFailed = fake.authorize();
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(walletTexts.errors.declined);
-    expect(alert).toHaveFocus();
+    // El foco llega en un efecto, después de que el aviso ya está en el documento
+    await waitFor(() => {
+      expect(alert).toHaveFocus();
+    });
     // El mensaje en crudo de Stripe no se muestra
     expect(document.body).not.toHaveTextContent('Your card was declined');
     expect(paymentFailed).toHaveBeenCalledWith({ reason: 'fail' });
