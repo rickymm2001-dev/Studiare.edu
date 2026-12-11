@@ -123,10 +123,13 @@ begin
 
   -- El registro anticipado de los cursos próximos (20270101000001_course_waitlist.sql). Se quita el hecho con la
   -- cuenta y también el que se hizo sin sesión con el correo de la cuenta, porque es el mismo dato de la misma
-  -- persona. Como lo de la IA, solo si la tabla existe
+  -- persona. El correo solo cuenta si ya está confirmado, y nunca se quita el registro que hizo otra cuenta, así
+  -- nadie borra el lugar de otra persona con solo escribir su correo. Como lo de la IA, solo si la tabla existe
   if to_regclass('public.course_waitlist') is not null then
-    select lower(btrim(u.email)) into v_email from auth.users u where u.id = v_user;
-    execute 'delete from public.course_waitlist where user_id = $1 or email_norm = $2' using v_user, v_email;
+    select lower(btrim(u.email)) into v_email from auth.users u
+      where u.id = v_user and u.email_confirmed_at is not null;
+    execute 'delete from public.course_waitlist where user_id = $1 or (user_id is null and email_norm = $2)'
+      using v_user, v_email;
     get diagnostics v_waitlist = row_count;
   end if;
 

@@ -160,6 +160,22 @@ select pg_temp.expect(
    from (select distinct jsonb_object_keys(to_jsonb(a)) c from public.my_payment_instructions() a) k),
   'C4. La función trae columnas de más, por ejemplo el cobro');
 reset role;
+-- El vencimiento de la orden es el de la sesión de Checkout. Con él pasado, los datos de SPEI siguen saliendo y sin
+-- fecha, y una ficha de OXXO sin fecha propia deja de salir. Se deshace para seguir con lo demás
+savepoint sesion_vencida;
+update public.orders set expires_at = now() - interval '1 hour' where id in (pg_temp.id('O2'), pg_temp.id('O4'));
+update public.course_payment_instructions set expires_at = null where order_id = pg_temp.id('O4');
+select pg_temp.as_user('ua');
+select pg_temp.expect(
+  (select count(*) = 2 and bool_or(order_id = pg_temp.id('O2') and kind = 'spei' and expires_at is null)
+   from public.my_payment_instructions()),
+  'C4. Los datos de SPEI se escondieron al vencer la sesión de Checkout, o salieron con fecha');
+reset role;
+select pg_temp.as_user('ub');
+select pg_temp.expect((select count(*) = 0 from public.my_payment_instructions()),
+  'C4. Salió una ficha de OXXO con la orden ya vencida');
+reset role;
+rollback to savepoint sesion_vencida;
 -- Una ficha vencida y una orden que se pagó dejan de salir
 update public.course_payment_instructions set expires_at = now() - interval '1 hour' where order_id = pg_temp.id('O1');
 update public.orders set status = 'paid', paid_at = now() where id = pg_temp.id('O2');

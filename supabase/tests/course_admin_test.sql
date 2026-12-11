@@ -111,12 +111,19 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('st4'), 'd2-alumno-d@x.mx', '{"alias":"D2 Alumno D"}'),
   (pg_temp.id('own'), 'd2-dueno@x.mx', '{"alias":"D2 Dueño"}'),
   (pg_temp.id('adm2'), 'd2-admin2@x.mx', '{"alias":"D2 Admin 2"}');
+-- La preparación arma roles con update directo. Se marca como ya registrada para que el disparador de cambios
+-- directos (20270103000001_role_audit_direct.sql) no meta renglones ajenos a lo que esta prueba cuenta. Va a nivel
+-- de sesión porque esta parte corre fuera de una transacción
+select set_config('app.role_change_logged', 'on', false);
 update public.user_roles set role = 'admin' where user_id in (pg_temp.id('adm'), pg_temp.id('adm2'));
 -- Solo puede haber un dueño. Si otra prueba ya dejó uno se usa ese, si no, el de esta prueba
 update public.user_roles set role = 'owner'
   where user_id = pg_temp.id('own') and not exists (select 1 from public.user_roles where role = 'owner');
 select set_config('d2.owner', (select user_id::text from public.user_roles where role = 'owner'), false);
 update public.user_roles set role = 'instructor' where user_id in (pg_temp.id('in1'), pg_temp.id('in2'));
+select set_config('app.role_change_logged', '', false);
+-- Desde aquí cuenta la prueba D9. El dueño puede venir de otra prueba, con renglones suyos de antes
+select set_config('d2.audit_from', (select coalesce(max(id), 0)::text from public.role_audit), false);
 
 insert into public.subjects (id, slug, title, instructor_id, status, position) values
   (pg_temp.id('S1'), 'd2-anatomia', 'D2 Anatomía', pg_temp.id('in1'), 'published', 1),
@@ -769,8 +776,9 @@ select pg_temp.expect(
   (select role::text = 'owner' from public.user_roles where user_id = current_setting('d2.owner')::uuid)
   and (select role::text = 'admin' from public.user_roles where user_id = pg_temp.id('adm2'))
   and (select role::text = 'admin' from public.user_roles where user_id = pg_temp.id('adm'))
-  and (select count(*) = 0 from public.role_audit where origin = 'official'
-    and user_id in (current_setting('d2.owner')::uuid, pg_temp.id('adm2'), pg_temp.id('adm'))),
+  and (select count(*) = 0 from public.role_audit
+    where id > current_setting('d2.audit_from')::bigint
+      and user_id in (current_setting('d2.owner')::uuid, pg_temp.id('adm2'), pg_temp.id('adm'))),
   'D9. Un rol cambió o dejó renglón en role_audit sin haberse permitido');
 rollback;
 

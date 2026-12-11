@@ -13,7 +13,8 @@
 --     al llegar payment_intent.requires_action. Valida el enlace (https, dominio de Stripe), que la orden exista, siga
 --     pendiente y sea del mismo método. Guarda con upsert, así un aviso repetido no duplica. Contesta true si guardó
 --   - my_payment_instructions(). El alumno ve el enlace de sus propias órdenes pendientes, con sesión y dispositivo
---     activo. Una orden pagada, cerrada o con la ficha vencida no sale
+--     activo. Una orden pagada, cerrada o con la ficha de OXXO vencida no sale. Los datos de SPEI no vencen
+--     mientras la orden siga pendiente
 --
 -- Campos de la API de Stripe (documentación vigente, revisada el 2026-12-10)
 --   - OXXO. payment_intent.next_action.type es oxxo_display_details, con hosted_voucher_url y expires_after.
@@ -94,11 +95,17 @@ begin
     raise exception 'Este dispositivo no es el activo de la cuenta' using errcode = '42501';
   end if;
   return query
-    select i.order_id, i.kind, i.hosted_url, coalesce(i.expires_at, o.expires_at)
+    -- El vencimiento solo cuenta para OXXO. En SPEI Stripe no da fecha, y el de la orden es el de la sesión de
+    -- Checkout (un día), que no cierra la orden. Si se usara, los datos de la transferencia se esconderían con la
+    -- orden todavía pendiente
+    select i.order_id, i.kind, i.hosted_url,
+      case when i.kind = 'oxxo' then coalesce(i.expires_at, o.expires_at) end
     from public.course_payment_instructions i
     join public.orders o on o.id = i.order_id
     where o.user_id = v_user and o.status = 'pending'
-      and (coalesce(i.expires_at, o.expires_at) is null or coalesce(i.expires_at, o.expires_at) > now())
+      and (i.kind <> 'oxxo'
+        or coalesce(i.expires_at, o.expires_at) is null
+        or coalesce(i.expires_at, o.expires_at) > now())
     order by i.created_at desc, i.order_id
     limit 50;
 end;

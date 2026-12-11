@@ -40,7 +40,11 @@ begin;
 -- ===================================================================== Preparación, como dueño de la base
 insert into auth.users (id, email, raw_user_meta_data) values
   ('ee000000-0000-0000-0000-000000000001', 'Ee-Uno@X.mx', '{"alias":"EE Uno"}'),
-  ('ee000000-0000-0000-0000-000000000002', 'ee-dos@x.mx', '{"alias":"EE Dos"}');
+  ('ee000000-0000-0000-0000-000000000002', 'ee-dos@x.mx', '{"alias":"EE Dos"}'),
+  ('ee000000-0000-0000-0000-000000000003', 'ee-tres@x.mx', '{"alias":"EE Tres"}');
+-- Uno y Dos ya confirmaron su correo. Tres todavía no
+update auth.users set email_confirmed_at = now()
+  where id in ('ee000000-0000-0000-0000-000000000001', 'ee000000-0000-0000-0000-000000000002');
 
 -- Cuatro registros de la misma persona y dos de otra. El primero con su sesión y otro correo, el segundo sin sesión y con
 -- el correo de la cuenta en minúsculas (así lo guarda join_course_waitlist), el tercero en otro curso con el mismo
@@ -66,15 +70,29 @@ insert into public.course_waitlist (upcoming_course_id, name, email_norm, intere
 insert into public.course_waitlist (upcoming_course_id, name, email_norm, interest, consent_at, user_id, discount_pct, discount_days)
   select c.id, 'EE Ajeno', 'ee-ajeno@x.mx', 'thesis', now(), null, 15, 14
     from public.upcoming_courses c where c.slug = 'investigacion';
+-- Dos casos que no se deben borrar. Un registro sin sesión con el correo de Tres, que no ha confirmado su correo, y
+-- un registro que hizo Dos con su sesión escribiendo el correo de Uno, en un tercer curso
+insert into public.upcoming_courses (id, slug, title, sort)
+  values ('ee100000-0000-0000-0000-000000000002', 'ee-curso-tercero', 'EE Curso tercero', 901)
+  on conflict (slug) do nothing;
+insert into public.course_waitlist (upcoming_course_id, name, email_norm, interest, consent_at, user_id, discount_pct, discount_days)
+  select c.id, 'EE Tres sin sesión', 'ee-tres@x.mx', 'thesis', now(), null, 15, 14
+    from public.upcoming_courses c where c.slug = 'investigacion';
+insert into public.course_waitlist (upcoming_course_id, name, email_norm, interest, consent_at, user_id, discount_pct, discount_days)
+  select c.id, 'EE Dos con el correo de Uno', 'ee-uno@x.mx', 'other', now(), 'ee000000-0000-0000-0000-000000000002', 0, 0
+    from public.upcoming_courses c where c.slug = 'ee-curso-tercero';
 -- Un evento del alumno, para ver que el resto de la función sigue igual
 insert into public.events (id, user_id, type, at, tz, payload)
   values ('ee-evt-1', 'ee000000-0000-0000-0000-000000000001', 'card_reviewed', now(), 'America/Merida', '{}');
 
 select pg_temp.expect(
   (select count(*) = 4 from public.course_waitlist
-    where user_id = 'ee000000-0000-0000-0000-000000000001' or email_norm = 'ee-uno@x.mx')
+    where user_id = 'ee000000-0000-0000-0000-000000000001' or (user_id is null and email_norm = 'ee-uno@x.mx'))
   and (select count(*) = 2 from public.course_waitlist
-    where email_norm in ('ee-dos@x.mx', 'ee-ajeno@x.mx')),
+    where email_norm in ('ee-dos@x.mx', 'ee-ajeno@x.mx'))
+  and (select count(*) = 1 from public.course_waitlist
+    where email_norm = 'ee-uno@x.mx' and user_id = 'ee000000-0000-0000-0000-000000000002')
+  and (select count(*) = 1 from public.course_waitlist where email_norm = 'ee-tres@x.mx'),
   'E0. La preparación no dejó los registros esperados');
 
 -- ===================================================================== E4. Sin la tabla (va primero, se deshace)
@@ -88,7 +106,7 @@ reset role;
 rollback to savepoint sin_tabla;
 select pg_temp.expect(
   (select count(*) = 4 from public.course_waitlist
-    where user_id = 'ee000000-0000-0000-0000-000000000001' or email_norm = 'ee-uno@x.mx')
+    where user_id = 'ee000000-0000-0000-0000-000000000001' or (user_id is null and email_norm = 'ee-uno@x.mx'))
   and (select count(*) = 1 from public.events where user_id = 'ee000000-0000-0000-0000-000000000001'),
   'E4. La prueba sin la tabla dejó cambios');
 
@@ -100,8 +118,13 @@ select pg_temp.expect(
 reset role;
 select pg_temp.expect(
   (select count(*) = 0 from public.course_waitlist
-    where user_id = 'ee000000-0000-0000-0000-000000000001' or email_norm = 'ee-uno@x.mx'),
+    where user_id = 'ee000000-0000-0000-0000-000000000001' or (user_id is null and email_norm = 'ee-uno@x.mx')),
   'E1. Quedaron registros anticipados de la cuenta o de su correo');
+-- El registro que hizo otra cuenta con el correo de Uno no se toca
+select pg_temp.expect(
+  (select count(*) = 1 from public.course_waitlist
+    where email_norm = 'ee-uno@x.mx' and user_id = 'ee000000-0000-0000-0000-000000000002'),
+  'E1. Se borró el registro que hizo otra cuenta con el correo de la persona');
 
 -- ===================================================================== E2. Lo de otra persona y la cuenta siguen
 select pg_temp.expect(
@@ -118,6 +141,16 @@ select pg_temp.expect(
   (select r ->> 'waitlist' = '0' from (select public.delete_my_data() as r) d),
   'E3. Repetir Borrar mis datos debía quitar 0 registros anticipados');
 reset role;
+
+-- ===================================================================== E6. Un correo sin confirmar no borra por correo
+select pg_temp.as_user('ee000000-0000-0000-0000-000000000003');
+select pg_temp.expect(
+  (select r ->> 'waitlist' = '0' from (select public.delete_my_data() as r) d),
+  'E6. Una cuenta con el correo sin confirmar quitó registros anticipados por correo');
+reset role;
+select pg_temp.expect(
+  (select count(*) = 1 from public.course_waitlist where email_norm = 'ee-tres@x.mx'),
+  'E6. Se fue el registro anticipado de un correo que nadie ha confirmado');
 
 -- ===================================================================== E5. Solo con sesión
 select pg_temp.as_anon();
