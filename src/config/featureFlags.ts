@@ -238,15 +238,15 @@ export const FEATURE_FLAGS = {
   // Perfil público del instructor (etapa 4 del replanteo). Solo pregrado. Apagada en los tres entornos. Apagada no sale la
   // sección Instructores de la portada, ni la pestaña Instructor de la ficha, ni la página /instructores/:slug, ni las
   // pestañas de edición y de revisión de los paneles, y no se pide nada a la nube. La base tiene sus funciones aparte
-  // (migración 20270103000001), que Ricardo aplica con su sí
+  // (migración 20270103000005), que Ricardo aplica con su sí
   instructorProfiles: {
     description:
       'Perfil público del instructor, su sección en la portada y la pestaña Instructor de la ficha, solo de la construcción de pregrado',
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
-  // Cuarta pestaña del panel de la clase, la transcripción (docs/CLASE_COMO_CENTRO.md). Solo pregrado. Apagada en los
-  // tres entornos y sin construir, solo está el lugar de la pestaña. La servirá una función del servidor con has_access
+  // Pestaña Transcripción de la clase y su apartado en el editor del instructor (docs/TRANSCRIPCION.md). Solo pregrado.
+  // Apagada en los tres entornos. La sirve lesson_transcript con la regla de acceso del video (migración 20270106000001)
   lessonTranscript: {
     description: 'Pestaña Transcripción del panel de la clase, solo de la construcción de pregrado',
     defaults: { development: false, demo: false, production: false },
@@ -278,6 +278,14 @@ export const FEATURE_FLAGS = {
   courseWaitlist: {
     description:
       'Registro anticipado de los cursos próximos en la portada y la tienda, solo de la construcción de pregrado',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // Tarjetas desde los archivos del alumno, PDF, Word, presentaciones o texto (docs/TARJETAS_DESDE_ARCHIVOS.md). Solo
+  // pregrado. Apagada en los tres entornos. Apagada no sale la pestaña de Estudio y su dirección lleva a Repasar. El
+  // archivo se lee en el navegador. Con IA solo viaja el texto de los pasajes elegidos, por el proxy de siempre
+  fileCards: {
+    description: 'Tarjetas desde tus archivos en Estudio, solo de pregrado',
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },

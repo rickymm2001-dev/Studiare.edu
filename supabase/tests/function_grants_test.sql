@@ -683,4 +683,59 @@ begin
   end if;
 end $$;
 
+-- ===================================================================== G17. Transcripción de la clase
+-- Ninguna función de la transcripción queda para public, anon ni service_role. Las del alumno y del instructor las
+-- ejecuta authenticated (piden sesión, dispositivo activo y acceso o rol por dentro). La ayuda que valida los segmentos
+-- nadie de la API. Todas son security definer con search_path fijo y la tabla no tiene permisos para la API
+do $$
+declare
+  r record;
+  n integer := 0;
+  v_session constant text[] := array['lesson_transcript', 'instructor_lesson_transcript',
+    'instructor_save_lesson_transcript', 'instructor_publish_lesson_transcript'];
+  v_internal constant text[] := array['lesson_transcript_clean'];
+begin
+  for r in
+    select p.oid::regprocedure::text as f, p.proname::text as name, p.proacl, p.prosecdef
+    from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+    where ns.nspname = 'public' and p.proname = any (v_session || v_internal)
+  loop
+    n := n + 1;
+    if r.proacl is null or exists (select 1 from aclexplode(r.proacl) a where a.grantee = 0) then
+      raise exception 'FALLA G17. public puede ejecutar %', r.f;
+    end if;
+    if has_function_privilege('anon', r.f, 'execute') then
+      raise exception 'FALLA G17. anon puede ejecutar %', r.f;
+    end if;
+    if has_function_privilege('authenticated', r.f, 'execute') <> (r.name = any (v_session)) then
+      raise exception 'FALLA G17. authenticated tiene un permiso equivocado en %', r.f;
+    end if;
+    if has_function_privilege('service_role', r.f, 'execute') then
+      raise exception 'FALLA G17. service_role puede ejecutar %', r.f;
+    end if;
+    if not r.prosecdef then
+      raise exception 'FALLA G17. % no es security definer', r.f;
+    end if;
+    if not exists (
+      select 1 from pg_proc q, unnest(q.proconfig) c where q.oid = r.f::regprocedure and c like 'search_path=%') then
+      raise exception 'FALLA G17. % no fija search_path', r.f;
+    end if;
+  end loop;
+  if n <> cardinality(v_session || v_internal) then
+    raise exception 'FALLA G17. Se esperaban % funciones y hay %', cardinality(v_session || v_internal), n;
+  end if;
+  if exists (
+    select 1 from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+    where ns.nspname = 'public' and p.proname ~ 'lesson_transcript' and not p.proname = any (v_session || v_internal)
+  ) then
+    raise exception 'FALLA G17. Hay una función de la transcripción que esta prueba no conoce';
+  end if;
+  if has_table_privilege('anon', 'public.lesson_transcripts', 'select,insert,update,delete')
+     or has_table_privilege('authenticated', 'public.lesson_transcripts', 'select,insert,update,delete')
+     or has_table_privilege('service_role', 'public.lesson_transcripts', 'select,insert,update,delete')
+     or not (select relrowsecurity from pg_class where oid = 'public.lesson_transcripts'::regclass) then
+    raise exception 'FALLA G17. lesson_transcripts tiene permisos de tabla para la API o no tiene RLS';
+  end if;
+end $$;
+
 select 'TODAS LAS PRUEBAS DE PERMISOS DE FUNCIONES PASARON' as resultado;

@@ -149,6 +149,10 @@
     {
       "file": "supabase/migrations/20270105000001_blog.sql",
       "note": "Blog público con editor en el panel del admin. Tabla blog_posts sin permisos para la API, lectura pública solo por public_blog_posts y public_blog_post (solo publicadas, sin id ni correo), edición solo del admin o dueño con admin_save_blog_post, admin_set_blog_post_status y admin_list_blog_posts, y bitácora en admin_course_actions. No redefine funciones anteriores. La bandera blog sigue apagada"
+    },
+    {
+      "file": "supabase/migrations/20270106000001_lesson_transcripts.sql",
+      "note": "Transcripción de la clase. Tabla lesson_transcripts sin permisos para la API, lectura del alumno solo por lesson_transcript (publicada, dispositivo activo y la regla de lesson_playback_grant, sin texto sin acceso), edición del instructor dueño o del admin con instructor_lesson_transcript, instructor_save_lesson_transcript (valida en el servidor con lesson_transcript_clean) e instructor_publish_lesson_transcript, y bitácora del admin con instr_audit. No redefine funciones anteriores. La bandera lessonTranscript sigue apagada"
     }
   ],
   "functions": [

@@ -30,10 +30,18 @@ const EXAM_TAB = {
   label: t.lanes.exam.tab,
 } as const;
 
+// Tarjetas desde tus archivos, solo con la bandera fileCards (docs/TARJETAS_DESDE_ARCHIVOS.md)
+const FILE_CARDS_TAB = {
+  key: 'fileCards',
+  path: t.lanes.fileCards.paths.index,
+  label: t.lanes.fileCards.tab,
+} as const;
+
 export function StudyTabs() {
   const { pathname } = useLocation();
   const base = isFeatureEnabled('courseArea') ? [...TABS, OUTLINES_TAB] : TABS;
-  const tabs = isFeatureEnabled('partialExam') ? [...base, EXAM_TAB] : base;
+  const withExam = isFeatureEnabled('partialExam') ? [...base, EXAM_TAB] : base;
+  const tabs = isFeatureEnabled('fileCards') ? [...withExam, FILE_CARDS_TAB] : withExam;
   return (
     <nav aria-label={t.studyTabs.label} className={cn(segmentedList, 'w-fit')}>
       {tabs.map((tab) => {

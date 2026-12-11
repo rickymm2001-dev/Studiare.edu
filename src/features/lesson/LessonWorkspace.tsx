@@ -6,7 +6,8 @@
 // desplazamiento, con las pestañas Temario, Apuntes y Tarjetas.
 //
 // Teléfono y tableta vertical. El video queda fijo arriba y debajo va una barra de pestañas que se recorre de lado,
-// Clase, Apuntes, Tarjetas, Cuestionario y Temario.
+// Clase, Apuntes, Tarjetas, Cuestionario y Temario. Con la bandera lessonTranscript las dos maquetas suman la pestaña
+// Transcripción, que se carga aparte (LessonTranscriptPanel).
 //
 // Solo se monta una de las dos maquetas, así nada existe dos veces. El reproductor queda siempre en el mismo lugar del
 // árbol y va memoizado, de modo que cambiar de pestaña no lo recarga. El tiempo del video nunca pasa por el estado
@@ -14,7 +15,18 @@
 //
 // Sin acceso a la clase no se monta el reproductor. Se conserva lo que ya había (comprar la clase, el bloque o la
 // materia) y el panel muestra solo el temario con candados
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
@@ -46,6 +58,11 @@ import { LessonCrumbs, LessonNav, NoAccess } from './LessonPieces';
 import { LessonSyllabusPanel } from './LessonSyllabusPanel';
 import { useDesktopLayout } from './useDesktopLayout';
 
+// La transcripción, tras la bandera lessonTranscript, se pide solo al abrir su pestaña
+const LessonTranscriptPanel = lazy(() =>
+  import('./LessonTranscriptPanel').then((module) => ({ default: module.LessonTranscriptPanel })),
+);
+
 const text = contentLaneText.lesson;
 const store = contentLaneText.store;
 const lane = lessonLaneText;
@@ -66,7 +83,7 @@ export interface LessonWorkspaceProps {
 }
 
 type PanelTab = 'syllabus' | 'notes' | 'cards' | 'transcript';
-type SectionTab = 'lesson' | 'notes' | 'cards' | 'quiz' | 'syllabus';
+type SectionTab = 'lesson' | 'notes' | 'cards' | 'quiz' | 'syllabus' | 'transcript';
 
 /** Donde queda pegado lo fijo del panel de apuntes. Cero en el panel de computadora, que tiene su propio desplazamiento */
 const DESKTOP_STICKY = '0px';
@@ -226,6 +243,22 @@ export function LessonWorkspace({
     </WithSession>
   );
 
+  // Para todos los alumnos con acceso a la clase. El servidor vuelve a revisar el acceso antes de dar el texto
+  const transcript = (
+    <WithSession>
+      {(ready) => (
+        <Suspense fallback={<LoadingState label={lane.transcript.loading} />}>
+          <LessonTranscriptPanel
+            session={ready}
+            context={context}
+            part={part}
+            {...(toolsOptions ? { toolsOptions } : {})}
+          />
+        </Suspense>
+      )}
+    </WithSession>
+  );
+
   const header = (withDescription: boolean) => (
     <>
       <ScreenHeader
@@ -240,6 +273,8 @@ export function LessonWorkspace({
   const player = watching ? (
     <div
       ref={videoRef}
+      // La transcripción mide dónde termina el video fijo para saber qué renglón queda a la vista
+      data-lesson-video=""
       // En el teléfono el video queda fijo debajo de la barra de arriba, y en computadora corre con la página
       className="sticky top-[calc(3rem+1px)] z-20 -mx-5 bg-canvas px-5 py-1 lg:static lg:z-auto lg:mx-0 lg:px-0 lg:py-0"
     >
@@ -258,7 +293,7 @@ export function LessonWorkspace({
       { id: 'notes', label: lane.tabs.notes, panel: notes(DESKTOP_STICKY) },
       { id: 'cards', label: lane.tabs.cards, panel: cards },
       ...(transcriptOn
-        ? [{ id: 'transcript' as const, label: lane.tabs.transcript, panel: <p>{lane.transcript.unavailable}</p> }]
+        ? [{ id: 'transcript' as const, label: lane.tabs.transcript, panel: transcript }]
         : []),
     ];
     return (
@@ -321,6 +356,9 @@ export function LessonWorkspace({
     { id: 'cards', label: lane.tabs.cards, panel: cards },
     { id: 'quiz', label: lane.tabs.quiz, panel: <LessonQuizSlot {...quizProps} /> },
     { id: 'syllabus', label: lane.tabs.syllabus, panel: syllabus },
+    ...(transcriptOn
+      ? [{ id: 'transcript' as const, label: lane.tabs.transcript, panel: transcript }]
+      : []),
   ];
   return (
     <div ref={rootRef} className="flex w-full min-w-0 flex-col gap-4">

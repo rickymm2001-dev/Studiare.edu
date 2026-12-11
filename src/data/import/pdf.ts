@@ -80,7 +80,13 @@ export async function extractPdfText(
   bytes: Uint8Array,
   deps: PdfDeps = { loadPdfjs: loadPdfjsInBrowser },
   limits: PdfLimits = PDF_LIMITS,
-): Promise<{ text: string; pages: number; truncated: boolean }> {
+): Promise<{
+  text: string;
+  pages: number;
+  truncated: boolean;
+  /** El texto de cada página con texto, con su número, para citar de dónde sale (tarjetas desde tus archivos) */
+  pageTexts: { page: number; text: string }[];
+}> {
   if (bytes.length > limits.maxBytes) throw new ImportError('too_large');
   const pdfjs = await deps.loadPdfjs();
   const task = pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false });
@@ -95,6 +101,7 @@ export async function extractPdfText(
   try {
     if (document.numPages > limits.maxPages) throw new ImportError('too_large');
     const pages: string[] = [];
+    const pageTexts: { page: number; text: string }[] = [];
     let chars = 0;
     let truncated = false;
     for (let number = 1; number <= document.numPages; number += 1) {
@@ -104,6 +111,7 @@ export async function extractPdfText(
       const text = pageText(content.items.filter(isTextItem));
       if (text === '') continue;
       pages.push(text);
+      pageTexts.push({ page: number, text });
       chars += text.length;
       if (chars > limits.maxChars) {
         truncated = true;
@@ -112,7 +120,7 @@ export async function extractPdfText(
     }
     const joined = pages.join('\n\n').slice(0, limits.maxChars);
     if (joined.replace(/\s+/g, '').length < 20) throw new ImportError('no_text');
-    return { text: joined, pages: document.numPages, truncated };
+    return { text: joined, pages: document.numPages, truncated, pageTexts };
   } catch (error) {
     throw error instanceof ImportError ? error : new ImportError('corrupt');
   } finally {

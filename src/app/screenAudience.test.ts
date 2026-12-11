@@ -54,6 +54,8 @@ describe('esqueleto por carril (F0)', () => {
       'instructors',
       'exam',
       'blog',
+      'fileCards',
+      'transcriptEditor',
     ];
     expect(Object.keys(t.lanes).sort()).toEqual([...lanes, ...textOnlyLanes].sort());
   });

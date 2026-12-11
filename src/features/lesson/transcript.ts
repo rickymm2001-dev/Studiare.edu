@@ -1,22 +1,18 @@
-// El hueco de la transcripción (docs/CLASE_COMO_CENTRO.md, «Hueco para la transcripción»). Solo los tipos. La
-// cuarta pestaña del panel vive tras la bandera lessonTranscript, apagada, y todavía no se construye. La servirá una
-// función del servidor que revise has_access, así que el navegador nunca recibe texto de una clase sin acceso vigente.
-// Seleccionar texto emite onExtract, que llamará a las acciones de lessonStudyActions.ts
-export interface TranscriptSegment {
-  id: string;
-  /** Segundos dentro de la parte */
-  start: number;
-  end: number;
-  text: string;
-}
+// Los contratos de la transcripción (docs/CLASE_COMO_CENTRO.md, «Hueco para la transcripción», y docs/TRANSCRIPCION.md).
+// La cuarta pestaña del panel vive tras la bandera lessonTranscript. La sirve la función del servidor lesson_transcript,
+// que revisa has_access, así que el navegador nunca recibe texto de una clase sin acceso vigente. Seleccionar texto, o
+// el botón de un segmento, emite onExtract, que llama a las acciones de lessonStudyActions.ts
+import {
+  loadLessonTranscript,
+  type LessonTranscriptResult,
+  type LessonTranscriptSegment,
+} from '@/data/catalog/lessonTranscript';
+import { cloudOrLoad } from '@/features/store/loaders';
 
-export type LoadTranscript = (
-  lessonId: string,
-  part: number,
-) => Promise<
-  | { ok: true; segments: TranscriptSegment[]; corrected: boolean }
-  | { ok: false; reason: 'none' | 'no_access' | 'failed' }
->;
+export type TranscriptSegment = LessonTranscriptSegment;
+
+/** device se suma al contrato original para decir que la cuenta está abierta en otro dispositivo */
+export type LoadTranscript = (lessonId: string, part: number) => Promise<LessonTranscriptResult>;
 
 export interface TranscriptExtract {
   lessonId: string;
@@ -29,3 +25,9 @@ export interface TranscriptExtract {
 }
 
 export type OnExtract = (extract: TranscriptExtract) => void;
+
+/** El cargador de siempre. Sin servidor configurado es un fallo con reintento */
+export const defaultLoadTranscript: LoadTranscript = async (lessonId, part) => {
+  const cloud = await cloudOrLoad();
+  return cloud ? loadLessonTranscript(cloud, lessonId, part) : { ok: false, reason: 'failed' };
+};

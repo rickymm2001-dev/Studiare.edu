@@ -132,6 +132,10 @@ psql_run -f "$here/partial_exam_test.sql"
 # Blog (20270105000001_blog.sql). La tabla no se lee directo, la lectura pública solo de entradas publicadas y sin id ni correo, las
 # validaciones, el orden y las páginas, publicar y despublicar con bitácora. Usa usuarios propios (prefijo b5) y se deshace entera
 psql_run -f "$here/blog_test.sql"
+# Transcripción de la clase (20270106000001_lesson_transcripts.sql). La tabla no se lee directo, guardar, publicar y corregir
+# como el instructor dueño, la lectura del alumno solo publicada y con acceso vigente, otro dispositivo, el admin con bitácora y
+# las validaciones con su hint. Usa usuarios y catálogo propios (prefijo lt) y se deshace entera
+psql_run -f "$here/lesson_transcripts_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
