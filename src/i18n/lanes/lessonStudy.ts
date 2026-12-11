@@ -23,4 +23,8 @@ export const lessonStudyLaneText = {
     momentLink: (clock: string, line: string) => `Ir al minuto ${clock}${line ? `, ${line}` : ''}`,
     momentLineMissing: 'Línea sin texto',
   },
+  // En el repaso, la tarjeta que nació en una clase lleva de vuelta a su minuto
+  review: {
+    seeInLesson: (clock: string) => `Ver en la clase, minuto ${clock}`,
+  },
 } as const;

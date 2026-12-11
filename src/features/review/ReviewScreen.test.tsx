@@ -177,6 +177,26 @@ describe('pantalla de Repasar', () => {
     );
   });
 
+  it('la tarjeta que nació en una clase lleva de vuelta a su minuto', async () => {
+    const typing = userEvent.setup();
+    const lessonId = '0b9b3d1e-6a53-4c0e-9d0a-3f6f6a3f1c11';
+    app = await renderApp(SCREENS.review.path, {
+      seed: async (api, user) => {
+        await seedDeck(false)(api, user);
+        const [note] = await api.repos.notes.list();
+        if (!note) throw new Error('falta la nota de prueba');
+        await api.repos.notes.put({ ...note, lessonAt: { lessonId, part: 2, seconds: 307 } });
+      },
+    });
+    await typing.click(
+      await screen.findByRole('button', { name: t.reviewSetup.start(1) }, { timeout: 10_000 }),
+    );
+    const link = await screen.findByRole('link', {
+      name: t.lanes.lessonStudy.review.seeInLesson('5:07'),
+    });
+    expect(link).toHaveAttribute('href', `/clase/${lessonId}?t=307&parte=2`);
+  });
+
   it('ofrece repasar lo que toca y registra la calificación con su XP', async () => {
     const typing = userEvent.setup();
     app = await renderApp(SCREENS.review.path, { seed: seedDeck(false) });

@@ -4,7 +4,7 @@
 // su estado FSRS antes y después. La sesión sigue el diseño de la portada por dentro (D-150). Arriba
 // las pestañas con el avance, la tarjeta en crema con su rama y a un lado Esta sesión, el Pomodoro y
 // las acciones sobre la tarjeta.
-import { BookOpen, CheckCircle2, Pencil, Plus, Shuffle } from 'lucide-react';
+import { BookOpen, CheckCircle2, CirclePlay, Pencil, Plus, Shuffle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useFocusMode } from '@/app/focusMode';
@@ -39,6 +39,7 @@ import {
   type SchedulerConfig,
 } from '@/engines/fsrs';
 import { leechHit, leechSuggestions } from '@/engines/leech';
+import { formatLessonClock, lessonPath } from '@/engines/lessonMoments';
 import { studyDayOf } from '@/engines/studyDay';
 import { suspendedCardIds } from '@/engines/suspension';
 import { awardXp } from '@/engines/xp';
@@ -891,6 +892,8 @@ function ReviewSession({
   const canEditCard =
     editableDeck !== undefined && note.origin !== 'preloaded' && !isFromOutline(note);
   const outlineId = isFromOutline(note) ? note.outlineId : (note.sourceOutlineId ?? null);
+  // La tarjeta que nació en una clase de pregrado lleva de vuelta a su minuto. La clase revisa el acceso por su cuenta
+  const lessonAt = isPregradoBuild() ? (note.lessonAt ?? null) : null;
   const actionClass =
     'flex min-h-touch items-center gap-2.5 rounded-md text-sm font-semibold text-fg hover:text-primary-ink';
   const actionIconClass =
@@ -1151,7 +1154,7 @@ function ReviewSession({
             xpText={lastXp > 0 && !focus ? t.review.xpGained(lastXp) : ''}
           />
           <PomodoroCard session={session} onOpenSettings={onOpenSettings} />
-          {canEditCard || outlineId ? (
+          {canEditCard || outlineId || lessonAt ? (
             <Card aria-labelledby="acciones-tarjeta" className="flex flex-col gap-1">
               <CardTitle id="acciones-tarjeta">{t.review.actions.title}</CardTitle>
               {canEditCard ? (
@@ -1177,6 +1180,14 @@ function ReviewSession({
                     <BookOpen />
                   </span>
                   {t.review.actions.outline}
+                </Link>
+              ) : null}
+              {lessonAt ? (
+                <Link to={lessonPath(lessonAt.lessonId, lessonAt)} className={actionClass}>
+                  <span aria-hidden className={actionIconClass}>
+                    <CirclePlay />
+                  </span>
+                  {t.lanes.lessonStudy.review.seeInLesson(formatLessonClock(lessonAt.seconds))}
                 </Link>
               ) : null}
             </Card>

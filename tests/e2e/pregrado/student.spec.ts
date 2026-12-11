@@ -127,7 +127,7 @@ test.describe('Inicio del alumno', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expect(page.getByText(home.continue.emptyTitle)).toBeVisible();
     await expect(page.getByRole('link', { name: home.review.startEmpty })).toBeVisible();
-    await page.getByRole('link', { name: home.continue.emptyCta }).click();
+    await page.getByRole('link', { name: home.continue.emptyCta }).first().click();
     await expect(page).toHaveURL(/\/cursos$/);
   });
 
