@@ -1,8 +1,7 @@
 -- Pro incluye la inteligencia artificial de Premium (docs/SUSCRIPCIONES.md, sección Qué da cada plan).
 --
--- Esta migración se aplica SOLO cuando Ricardo confirme que Pro incluye la IA. Mientras no lo confirme no se suma al plan
--- de despliegue (deploy/a2.json), aunque el CI sí la corre (supabase/tests/lib/db.sh) para comprobar que el resto sigue
--- valiendo con la fila presente. Si Ricardo dice que no, esta migración se borra y no se aplica nunca
+-- Ricardo confirmó el 2026-12-10 que el plan más alto incluye la IA, y ese día se aplicó a la base real. Va en el plan
+-- de despliegue (deploy/a2.json) justo después de la escalera
 --
 -- Agrega la fila (pro, ai) a plan_scopes. Desde el siguiente pago de Pro, la suscripción da también el acceso ai. Las
 -- suscripciones de Pro que ya existan no lo reciben retroactivamente, solo en su próxima renovación
