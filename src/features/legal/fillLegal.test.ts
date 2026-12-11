@@ -191,11 +191,22 @@ describe('textos legales de pregrado (G2)', () => {
   });
 
   it('no menciona el ENARM, la residencia ni la especialidad en lo que lee el alumno', () => {
+    // La sección del registro anticipado sí nombra la especialidad que le interesa a quien se registra
+    // (es un dato que se guarda y el aviso tiene que decirlo). En todo lo demás no se nombra
+    const withoutWaitlist = (key: (typeof SHOWN)[number]): LegalDoc => ({
+      ...legalDocs[key],
+      sections: legalDocs[key].sections.filter((item) => item.id !== 'registro-anticipado'),
+    });
     const shown = [
-      ...SHOWN.map((key) => studentText(legalDocs[key], FULL)),
+      ...SHOWN.map((key) => studentText(withoutWaitlist(key), FULL)),
       ...Object.values(legalText.onboarding),
     ].join('\n');
     expect(shown).not.toMatch(/ENARM|residencia|especialidad|Party|Anthropic|PostHog|Sentry/i);
+    const waitlist = studentText(
+      { ...legalDocs.privacy, sections: [section(legalDocs.privacy, 'registro-anticipado')] },
+      FULL,
+    );
+    expect(waitlist).not.toMatch(/ENARM|residencia|Party|Anthropic|PostHog|Sentry/i);
   });
 
   it('los textos que lee el alumno no usan el signo de dos puntos', () => {
@@ -251,6 +262,27 @@ describe('las reglas del negocio dichas en los textos', () => {
     expect(privacy).toMatch(/Si ya eras alumno de studiare\.mx/);
     expect(privacy).toMatch(/no se mandan a ningún otro servicio/i);
     expect(privacy).toMatch(/Si eres promotor\./);
+  });
+
+  it('el aviso describe el registro anticipado con lo que se guarda, para qué, quién lo ve y cómo se da de baja', () => {
+    const waitlist = studentText(
+      { ...legalDocs.privacy, sections: [section(legalDocs.privacy, 'registro-anticipado')] },
+      FULL,
+    );
+    expect(waitlist).toMatch(/No necesitas tener cuenta/);
+    expect(waitlist).toMatch(/no cuesta nada y no te obliga a comprar/);
+    expect(waitlist).toMatch(/Tu nombre, tu correo y para qué te interesa el curso/);
+    expect(waitlist).toMatch(/tu semestre, tu universidad y la especialidad/);
+    expect(waitlist).toMatch(/código de ese enlace/);
+    expect(waitlist).toMatch(/huella de la red/);
+    expect(waitlist).toMatch(/No guardamos tu dirección IP completa/);
+    expect(waitlist).toMatch(/Solo el equipo administrador/);
+    expect(waitlist).toMatch(/No los compartimos con otras empresas ni los vendemos/);
+    expect(waitlist).toMatch(/privacidad@studiare\.example/);
+    expect(waitlist).toMatch(/Borrar mis datos/);
+    expect(waitlist).toMatch(/No se borra solo después de un plazo/);
+    // El porcentaje y la vigencia del descuento viven en la base y no se escriben en el texto
+    expect(waitlist).not.toMatch(/\d\s*%|\d+ días/);
   });
 
   it('los términos dicen el acceso de 12 meses, la edad, una sesión y un dispositivo a la vez', () => {

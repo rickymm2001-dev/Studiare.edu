@@ -43,6 +43,18 @@ Estos datos solo pasan por Supabase y por Resend, que envía el correo. No se ma
 
 Antes de que uses la plataforma por primera vez te pedimos que leas y aceptes este aviso.
 
+## Si te registras para un curso que todavía no abre
+
+En la página de un curso próximo puedes dejar tus datos para que te avisemos cuando abra. No necesitas tener cuenta en Studiare. Registrarte no cuesta nada y no te obliga a comprar. Para registrarte aceptas recibir correos sobre ese curso.
+
+- Qué guardamos. Tu nombre, tu correo y para qué te interesa el curso. Si quieres, también tu etapa de la carrera, tu semestre, tu universidad y la especialidad que te interesa. Esos datos opcionales los puedes dejar vacíos.
+- Otros datos del registro. La fecha y la hora en que aceptaste recibir correos, la versión de este aviso que estaba vigente y el descuento de registro anticipado que se te ofreció. Si llegaste con un enlace de invitación, guardamos el código de ese enlace. Si tenías tu sesión abierta, el registro queda ligado a tu cuenta.
+- Para frenar abusos. Cada registro deja una huella de la red desde la que se hizo, que se guarda convertida en un código y agrupada con otras direcciones de la misma red. No guardamos tu dirección IP completa, y la huella no lleva tu nombre ni tu correo. Sirve solo para limitar cuántos registros salen de una misma red en una hora. Se descarta a los dos días, la próxima vez que alguien se registra.
+- Para qué los usamos. Para avisarte por correo cuando abra el curso, para saber qué descuento de registro anticipado se te ofreció y poder respetarlo, y para entender quién se interesa en el curso. Las condiciones del descuento se explican en la página del curso. No los usamos para publicidad de otras empresas.
+- Quién los ve. Solo el equipo administrador de Studiare, con su sesión de administrador. No los compartimos con otras empresas ni los vendemos. Se guardan en Supabase, y no van a herramientas de analítica ni a inteligencia artificial.
+- Cómo darte de baja o pedir que los borremos. Escribe a [Pendiente de Ricardo. Correo de privacidad] desde el correo con el que te registraste y quitamos tu registro. Si tienes cuenta, en Configuración, sección Privacidad, Borrar mis datos también lo quita, y al eliminar tu cuenta se quita solo.
+- Cuánto tiempo los conservamos. Tu registro se queda hasta que pidas tu baja, borres tus datos o elimines tu cuenta. No se borra solo después de un plazo.
+
 ## Para qué los usamos
 
 Para lo que necesitamos hacer para darte el servicio.
