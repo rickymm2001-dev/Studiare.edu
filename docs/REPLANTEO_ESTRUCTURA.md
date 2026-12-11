@@ -74,6 +74,18 @@ Ricardo aprobó el orden y quitó las fechas. Se construye lo antes posible. El 
 
 Si algo externo se atrasa se corta de abajo hacia arriba y el cobro y el acceso nunca se cortan.
 
+## Cierre de cada etapa, auditoría con usuarios simulados
+
+Ricardo lo pidió el 10 de diciembre de 2026. Cada etapa de la 2 a la 7 se cierra con una auditoría antes de pedirle que la una.
+
+- Qué se usa. La skill `ui-test` para pruebas adversarias en el navegador (flujos, accesibilidad, teléfono), la skill `om-synthetic-users` como método para recorrer la app con un panel de personas, y las guías de texto de `impeccable` para lo estético
+- Panel. Unas 12 personas en 2 corridas, no más. Alumnos de primero y segundo año de medicina, uno que viene del sitio viejo, uno que compra con OXXO desde el teléfono, un instructor y un visitante que no conoce Studiare
+- Qué cuenta. Solo lo que se repite entre corridas y entre personas. Lo que aparece una sola vez se anota y no se corrige
+- Cómo se reporta. Todo hallazgo lleva la marca de sintético. Son hipótesis, no evidencia de alumnos reales
+- Contra qué se corre. La app local con nube simulada o una base local con datos de prueba. Nunca contra la base real y nunca creando cuentas en producción
+- Los datos de alumnos migrados no entran al panel ni a ninguna persona simulada
+- La herramienta `browse` de `ui-test` se instala cuando toque la primera auditoría, con aviso a Ricardo
+
 ## Qué pasa con lo construido
 
 - Se reutiliza. Cobro, accesos, permisos, comisiones, invitaciones, paneles, Personas, catálogo en la base, cuestionarios, video protegido, repaso espaciado, importación de Anki, apuntes que crean tarjetas, mazo de errores, conector de IA, reseñas
