@@ -30,6 +30,7 @@ export const adminEngagementText = {
     daily_review_reminder: 'Recordatorio diario de repaso',
     course_purchase: 'Compra confirmada y acceso activado',
     course_payment_pending: 'Ficha de OXXO o SPEI pendiente',
+    course_payment_expired: 'Ficha de OXXO vencida',
     migration_welcome: 'Migración, crear contraseña',
   } as Record<string, string>,
   counts: {

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es-MX">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Vistas previas de los correos de Studiare</title></head>
+<body style="font-family: Arial, Helvetica, sans-serif; margin: 0; color: #1f2937;">
+<div style="margin: 0; padding: 10px 16px; background-color: #fef3c7; color: #78350f; border-bottom: 2px solid #b45309; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 20px; text-align: center;">Vista previa con datos de ejemplo. No es un correo real y no se mandó a nadie.</div>
+<main style="max-width: 900px; margin: 24px auto; padding: 0 16px;">
+<h1>Vistas previas de los correos de Studiare</h1>
+<p>Cada archivo es un correo con datos de ejemplo. Se abren con doble clic y no mandan nada. Este índice y las vistas se regeneran con node scripts/email-previews.ts.</p>
+<table style="border-collapse: collapse; width: 100%;" border="1" cellpadding="8">
+<tr><th align="left">Correo</th><th align="left">Asunto</th><th align="left">Cuándo sale</th></tr>
+<tr><td><a href="confirmation.html">Verificar el correo al crear la cuenta</a></td><td>Verifica tu correo en Studiare</td><td>Al crear una cuenta nueva</td></tr>
+<tr><td><a href="magic_link.html">Código de equipo nuevo</a></td><td>Tu código para entrar a Studiare</td><td>Al entrar desde un equipo que no es de los dos registrados</td></tr>
+<tr><td><a href="recovery.html">Recuperar contraseña</a></td><td>Tu código para cambiar tu contraseña de Studiare</td><td>Cuando el alumno pide recuperar su contraseña</td></tr>
+<tr><td><a href="course_purchase.html">Pago recibido y acceso activado</a></td><td>Tu compra en Studiare está lista</td><td>Al nacer el acceso de una compra, con tarjeta, OXXO o SPEI</td></tr>
+<tr><td><a href="course_payment_pending_oxxo.html">Ficha de OXXO pendiente de pago</a></td><td>Tu ficha de OXXO para pagar en Studiare</td><td>Cuando Stripe avisa que la ficha ya salió</td></tr>
+<tr><td><a href="course_payment_pending_spei.html">Datos de SPEI pendientes de pago</a></td><td>Tu transferencia SPEI en Studiare está pendiente</td><td>Cuando Stripe avisa que los datos de la transferencia ya salieron</td></tr>
+<tr><td><a href="course_payment_expired.html">Ficha de OXXO vencida</a></td><td>Tu ficha de OXXO en Studiare venció</td><td>Todavía no sale. Falta el disparador que detecte la ficha vencida</td></tr>
+<tr><td><a href="migration_welcome.html">Cuenta migrada, crear contraseña</a></td><td>Tu cuenta ya está en la nueva Studiare</td><td>Una sola vez por alumno migrado, con el sí de Ricardo</td></tr>
+</table>
+</main>
+</body>
+</html>
