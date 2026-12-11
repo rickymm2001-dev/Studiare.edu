@@ -1,5 +1,5 @@
 -- Pruebas de 20270106000001_admin_access_gate.sql (revisión de seguridad de pagos, hallazgo m0). Usa usuarios propios
--- (prefijo f1) y una sola transacción que se deshace al final. Prueba
+-- (prefijo 5a7e, que ninguna otra prueba usa) y una sola transacción que se deshace al final. Prueba
 --   G1  admin_grant_access rechaza el alcance ai con 22023, sigue con 23514 en un alcance inventado, un fin en el pasado
 --       y más de cinco años, y da un acceso válido con su renglón en la bitácora del panel
 --   G2  un alumno no da ni quita accesos (42501)
@@ -10,7 +10,7 @@
 create or replace function pg_temp.id(k text) returns uuid language plpgsql immutable as $$
 declare
   v text := '{
-    "adm": "f1000000-0000-0000-0000-0000000000a1", "st": "f1000000-0000-0000-0000-0000000000b1"
+    "adm": "5a7e0000-0000-0000-0000-0000000000a1", "st": "5a7e0000-0000-0000-0000-0000000000b1"
   }';
 begin
   if v::jsonb ->> k is null then raise exception 'Llave de prueba desconocida %', k; end if;
@@ -42,8 +42,8 @@ begin;
 
 -- ===================================================================== Preparación, como dueño de la base
 insert into auth.users (id, email, raw_user_meta_data) values
-  (pg_temp.id('adm'), 'f1-admin@x.mx', '{"alias":"F1 Admin"}'),
-  (pg_temp.id('st'), 'f1-alumno@x.mx', '{"alias":"F1 Alumno"}');
+  (pg_temp.id('adm'), 'sg-admin@x.mx', '{"alias":"SG Admin"}'),
+  (pg_temp.id('st'), 'sg-alumno@x.mx', '{"alias":"SG Alumno"}');
 select set_config('app.role_change_logged', 'on', true);
 update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
 select set_config('app.role_change_logged', '', true);
