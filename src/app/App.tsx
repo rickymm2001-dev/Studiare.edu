@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { RouterProvider } from 'react-router/dom';
 import { analyticsPossible } from '@/data/analytics/control';
 import { cloudConfigured } from '@/data/cloud/client';
@@ -7,6 +7,7 @@ import { useCloud } from './cloudState';
 import { ErrorReportingGate } from './ErrorReportingGate';
 import { usePreferences } from './preferences';
 import { createAppRouter } from './router';
+import { startReturnToOrigin } from './returnToOrigin';
 
 // La conexión con la nube trae el SDK de Supabase y la sincronización. Solo hace falta con la nube
 // configurada, así que va en su propio archivo y no cuenta en el JavaScript inicial (14.4)
@@ -36,6 +37,8 @@ const router = createAppRouter();
 export function App() {
   // Mi cuenta usa enarm_real y Demostración usa enarm_demo (D-024)
   const database = usePreferences((state) => state.database);
+  // Anota de dónde viene el alumno y lo regresa ahí al terminar de entrar por el correo o por Google
+  useEffect(() => startReturnToOrigin(router), []);
   return (
     <DataProvider kind={database}>
       <ErrorReportingGate />
