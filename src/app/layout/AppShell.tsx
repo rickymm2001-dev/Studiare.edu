@@ -32,6 +32,7 @@ import { OAuthErrorNotice } from './OAuthErrorNotice';
 import { OrganizationSync } from './OrganizationSync';
 import { OtherDeviceNotice } from './OtherDeviceNotice';
 import { PwaUpdatePrompt } from './PwaUpdatePrompt';
+import { RecoveryRedirect } from './RecoveryRedirect';
 import { SyncVersionNotice } from './SyncVersionNotice';
 import { SurveyNoticeLauncher } from './SurveyNoticeLauncher';
 import { GuestNav } from './GuestNav';
@@ -111,7 +112,8 @@ export function AppShell() {
         >
           <div
             className={cn(
-              'mx-auto flex min-h-14 w-full max-w-content items-center gap-3 px-5 py-1.5 lg:gap-4 lg:px-8',
+              // A menos de 360 px (un zoom de 200%) la barra se aprieta para que quepan el botón de tema y el chip
+              'mx-auto flex min-h-14 w-full max-w-content items-center gap-3 px-5 py-1.5 max-[359px]:gap-2 max-[359px]:px-3 lg:gap-4 lg:px-8',
               !bare && 'lg:min-h-topbar',
             )}
           >
@@ -272,6 +274,7 @@ export function AppShell() {
           </Suspense>
         ) : null}
       </div>
+      <RecoveryRedirect />
       <OtherDeviceNotice />
       <DeviceLimitNotice />
       <DeviceBlockNotice />

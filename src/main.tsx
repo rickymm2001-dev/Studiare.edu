@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { installErrorReporter } from './app/errorReporter';
+import { noteRecoveryLinkInUrl } from './data/cloud/recovery';
 // Fuentes servidas desde la app para que funcionen sin conexión (D-061)
 import '@fontsource-variable/inter';
 import '@fontsource/atkinson-hyperlegible/400.css';
@@ -14,6 +15,10 @@ const container = document.getElementById('root');
 if (!container) {
   throw new Error('No existe el elemento raíz #root en index.html');
 }
+
+// El enlace de recuperación del correo trae el token en la dirección. Se anota antes de que el router o el SDK la
+// toquen, y antes de pintar nada
+noteRecoveryLinkInUrl(window.location.href);
 
 // Escucha los errores desde el principio. Los manda solo con el permiso del alumno (D-107)
 installErrorReporter();

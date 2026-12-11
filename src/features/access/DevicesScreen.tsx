@@ -1,5 +1,6 @@
-// Configuración, Dispositivos (A1). Muestra los equipos registrados en la cuenta, hasta dos, y deja dar de baja
-// uno que ya no uses. Este equipo no se da de baja desde aquí, para salir de él se cierra la sesión.
+// Configuración, Dispositivos. Es el historial de dónde se ha abierto la cuenta. Ya no hay tope ni que registrar
+// equipos, porque la cuenta solo puede estar abierta en uno a la vez y el último en entrar gana. Sirve para
+// reconocer los equipos propios y quitar de la lista uno que ya no uses (volverá a pedir código).
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useCloud } from '@/app/cloudState';
@@ -13,8 +14,6 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/ca
 import { shortDate } from './accessHelpers';
 
 const text = accessLaneText.devices;
-/** Máximo de dispositivos por cuenta. Solo para el contador, el límite real lo pone el servidor */
-export const DEVICES_SHOWN_MAX = 2;
 
 type Load =
   { status: 'loading' } | { status: 'failed' } | { status: 'ready'; devices: RegisteredDevice[] };
@@ -30,10 +29,10 @@ export function DevicesScreen() {
   const cloud = useCloud((store) => store.state);
   const linked = cloud.status === 'linked';
   const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const [busy, setBusy] = useState<number | null>(null);
+  // El equipo que se está por quitar. Pide confirmar antes
   const [confirming, setConfirming] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-
   // Cada baja suma uno para volver a leer la lista
   const [reloads, setReloads] = useState(0);
 
@@ -48,17 +47,17 @@ export function DevicesScreen() {
     };
   }, [linked, reloads]);
 
-  const release = async (id: number) => {
-    setBusy(true);
+  const remove = async (id: number) => {
+    setBusy(id);
+    setConfirming(null);
     setMessage(null);
     try {
       const client = await loadCloud();
       const result = client ? await releaseMyDevice(client, id) : { ok: false as const };
-      setConfirming(null);
-      setMessage(result.ok ? text.released : text.releaseFailed);
+      setMessage(result.ok ? text.removed : text.removeFailed);
       if (result.ok) setReloads((count) => count + 1);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -79,9 +78,7 @@ export function DevicesScreen() {
           <CardHeader>
             <CardTitle id="dispositivos-lista">{text.title}</CardTitle>
             {load.status === 'ready' ? (
-              <CardDescription>
-                {text.count(load.devices.length, DEVICES_SHOWN_MAX)}
-              </CardDescription>
+              <CardDescription>{text.count(load.devices.length)}</CardDescription>
             ) : null}
           </CardHeader>
           {load.status === 'loading' ? <p role="status">{text.loading}</p> : null}
@@ -93,77 +90,70 @@ export function DevicesScreen() {
           {load.status === 'ready' && load.devices.length === 0 ? <p>{text.empty}</p> : null}
           {load.status === 'ready' ? (
             <ul className="flex flex-col gap-3">
-              {load.devices.map((device) => {
-                const isHere = device.isCurrent;
-                const label = device.label || text.unknownLabel;
-                return (
-                  <li
-                    key={device.id}
-                    className="flex flex-col gap-2 rounded-md border border-line p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="font-semibold">
-                          {label}
-                          {isHere ? ` (${text.current})` : ''}
-                        </p>
-                        <p className="text-sm text-fg-muted">
-                          {text.added(shortDate(device.createdAt))}
-                          {device.lastSeenAt > 0
-                            ? `. ${text.lastSeen(shortDate(device.lastSeenAt))}`
-                            : ''}
-                        </p>
-                      </div>
-                      {isHere ? (
-                        <p className="text-sm text-fg-muted">{text.currentHint}</p>
-                      ) : confirming === device.id ? null : (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            setConfirming(device.id);
-                            setMessage(null);
-                          }}
-                        >
-                          {text.release}
-                        </Button>
-                      )}
-                    </div>
-                    {confirming === device.id ? (
-                      <div className="flex flex-col gap-2">
-                        <p className="text-sm">{text.releaseConfirm(label)}</p>
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            disabled={busy}
-                            onClick={() => {
-                              void release(device.id);
-                            }}
-                          >
-                            {busy ? text.releasing : text.releaseYes}
-                          </Button>
+              {[...load.devices]
+                .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
+                .map((device) => (
+                  <li key={device.id} className="rounded-md border border-line p-4">
+                    <p className="font-semibold">
+                      {device.label || text.unknownLabel}
+                      {device.isCurrent ? ` (${text.current})` : ''}
+                    </p>
+                    <p className="text-sm text-fg-muted">
+                      {text.added(shortDate(device.createdAt))}
+                      {device.lastSeenAt > 0
+                        ? `. ${text.lastSeen(shortDate(device.lastSeenAt))}`
+                        : ''}
+                    </p>
+                    {device.isCurrent ? (
+                      <p className="text-sm text-fg-muted">{text.currentHint}</p>
+                    ) : (
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        {confirming === device.id ? (
+                          <>
+                            <p className="w-full text-sm font-medium">{text.removeConfirm}</p>
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              disabled={busy !== null}
+                              onClick={() => {
+                                void remove(device.id);
+                              }}
+                            >
+                              {text.removeYes}
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                setConfirming(null);
+                              }}
+                            >
+                              {text.removeNo}
+                            </Button>
+                          </>
+                        ) : (
                           <Button
                             variant="secondary"
                             size="sm"
-                            disabled={busy}
+                            disabled={busy !== null}
                             onClick={() => {
-                              setConfirming(null);
+                              setConfirming(device.id);
                             }}
                           >
-                            {text.releaseNo}
+                            {busy === device.id ? text.removing : text.remove}
                           </Button>
-                        </div>
+                        )}
                       </div>
-                    ) : null}
+                    )}
                   </li>
-                );
-              })}
+                ))}
             </ul>
           ) : null}
+          <p className="text-sm text-fg-muted">{text.removeHint}</p>
           <p role="status" className="min-h-5 text-sm text-fg-muted">
             {message}
           </p>
+          <p className="text-sm text-fg-muted">{text.notYours}</p>
           <Button asChild variant="link" className="self-start">
             <Link to={accessLaneText.paths.changePassword}>{text.changePassword}</Link>
           </Button>

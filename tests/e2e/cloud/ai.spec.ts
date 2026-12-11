@@ -14,7 +14,7 @@ import { t } from '@/i18n/es-MX';
 import { enterTeam } from '../support/bankTeam';
 import { enterWithLink, expect, openSecondDevice, test } from '../support/cloudFixtures';
 import { attachAi, type FakeSupabaseServer } from '../support/fakeSupabase';
-import { expectNoSeriousA11yViolations } from '../support/fixtures';
+import { expectNoSeriousA11yViolations, followSystemTheme } from '../support/fixtures';
 import { seedTutorHistory } from '../support/tutorHistory';
 
 const ANA = 'ana.ia@ejemplo.mx';
@@ -98,6 +98,7 @@ const envelope = (engine: string, input: unknown) => ({
 
 /** axe en claro y en oscuro, que el tema del sistema decide */
 async function expectAccessibleInBothThemes(page: Page) {
+  await followSystemTheme(page);
   await page.emulateMedia({ colorScheme: 'light' });
   await expectNoSeriousA11yViolations(page);
   await page.emulateMedia({ colorScheme: 'dark' });

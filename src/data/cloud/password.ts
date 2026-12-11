@@ -208,7 +208,10 @@ export async function requestPasswordReset(
 
 export type UpdatePasswordResult =
   | { ok: true }
-  | { ok: false; reason: Reason | 'weak_password' | 'same_password' | 'needs_recent_login' };
+  | {
+      ok: false;
+      reason: Reason | 'weak_password' | 'same_password' | 'needs_recent_login' | 'needs_mfa';
+    };
 
 /** Pone la contraseña nueva a la sesión abierta. Sirve al recuperar y en Cambiar contraseña */
 export async function updatePassword(
@@ -221,6 +224,8 @@ export async function updatePassword(
     const code = codeOf(error);
     if (code === 'weak_password') return { ok: false, reason: 'weak_password' };
     if (code === 'same_password') return { ok: false, reason: 'same_password' };
+    // Cuenta con segundo factor. Auth pide una sesión aal2 para cambiar la contraseña
+    if (code === 'insufficient_aal') return { ok: false, reason: 'needs_mfa' };
     if (code === 'reauthentication_needed') return { ok: false, reason: 'needs_recent_login' };
     return { ok: false, reason: statusOf(error) === 429 ? 'rate_limited' : 'failed' };
   } catch {

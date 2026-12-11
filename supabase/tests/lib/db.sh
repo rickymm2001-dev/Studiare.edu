@@ -113,6 +113,7 @@ pg_migrate() {
     20261229000002_person_log \
     20261230000001_plan_scopes_ladder \
     20261230000002_pro_ai \
+    20261231000001_device_single_session \
     20270102000001_coupons \
     20270102000002_course_cart; do
     psql_run -f "$here/../migrations/$name.sql"

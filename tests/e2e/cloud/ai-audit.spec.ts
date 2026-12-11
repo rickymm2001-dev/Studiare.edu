@@ -18,7 +18,7 @@ import {
   type SecondDevice,
 } from '../support/cloudFixtures';
 import { attachAi, type FakeSupabaseServer } from '../support/fakeSupabase';
-import { expectNoSeriousA11yViolations } from '../support/fixtures';
+import { expectNoSeriousA11yViolations, followSystemTheme } from '../support/fixtures';
 import { DEFAULT_MIN_ITEMS } from '@/data/testing/fakeAiGateServer';
 import { seedTutorHistory } from '../support/tutorHistory';
 
@@ -337,6 +337,7 @@ test.describe('Auditoría de la IA', () => {
     await ai.setSpentToday(0.4);
 
     const both = async (target: Page) => {
+      await followSystemTheme(target);
       await target.emulateMedia({ colorScheme: 'light' });
       await expectNoSeriousA11yViolations(target);
       await target.emulateMedia({ colorScheme: 'dark' });

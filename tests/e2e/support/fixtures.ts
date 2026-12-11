@@ -143,6 +143,21 @@ export async function presetPreferences(
 }
 
 /**
+ * Deja el tema en Igual que el sistema en una app ya abierta, como si el alumno lo hubiera elegido en Apariencia.
+ * La app empieza en claro, así que emulateMedia solo decide el tema con esta opción. Usa el mismo camino que
+ * lleva el tema de una pestaña a otra
+ */
+export async function followSystemTheme(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const key = 'enarm.preferences.v1';
+    const stored = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, unknown>;
+    const next = JSON.stringify({ ...stored, theme: 'system', themeChosen: true });
+    localStorage.setItem(key, next);
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: next }));
+  });
+}
+
+/**
  * Crea una cuenta local por la bienvenida y deja la sesión abierta en Inicio (flujo 1). Sin
  * Supabase configurado la cuenta vive solo en este navegador, así que no hay correo que confirmar.
  * El recorrido guiado aparece solo al terminar el registro (B15, 4.1), y aquí se apaga antes de empezar,

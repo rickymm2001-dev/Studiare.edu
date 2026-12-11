@@ -410,7 +410,8 @@ export const panelsLaneText = {
       kinds: {
         device_switching: 'Cambia de dispositivo muy seguido',
         device_releases: 'Libera su dispositivo muy seguido',
-        device_cap_reached: 'Llegó al tope de dispositivos',
+        device_cap_reached: 'Llegó al tope de dispositivos (aviso anterior)',
+        device_many_devices: 'Abre su cuenta en muchos equipos distintos',
         device_session_churn: 'Abre y cierra sesiones sin parar',
         commission_skipped: 'Compra sin comisión por una coincidencia sospechosa',
         commission_failed: 'No se pudo calcular una comisión, revísala',

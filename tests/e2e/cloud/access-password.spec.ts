@@ -1,5 +1,5 @@
 // Acceso con correo y contraseña, y dispositivos (A1). Crear la cuenta y verificar el correo una sola vez,
-// volver a entrar sin código, pedir el código en un equipo nuevo, rechazar el tercer equipo y que entrar en
+// volver a entrar sin código, pedir el código en un equipo nuevo, dejar entrar un tercer equipo y que entrar en
 // otro equipo cierre la sesión del anterior, contra el Supabase simulado (tests/e2e/support/fakeSupabase.ts).
 // El servidor real lo prueba supabase/tests/access_devices_test.sql
 import type { Page } from '@playwright/test';
@@ -59,7 +59,7 @@ test.describe('Acceso con contraseña', () => {
     expect(cloud.deviceSessionOf(EMAIL)).toBeNull();
   });
 
-  test('un equipo nuevo pide el código del correo y el tercero se rechaza', async ({
+  test('un equipo nuevo pide el código del correo y un tercero entra y deja fuera al anterior', async ({
     page,
     browser,
     cloud,
@@ -87,13 +87,19 @@ test.describe('Acceso con contraseña', () => {
     await expect.poll(() => cloud.deviceSessionOf(EMAIL)?.sessionId).toBeTruthy();
     const holder = cloud.deviceSessionOf(EMAIL)?.deviceId;
 
-    // Tercer equipo, el servidor lo rechaza porque ya hay dos
+    // Tercer equipo. Ya no hay tope de equipos: pide el código como cualquier equipo nuevo, entra y le quita la
+    // sesión al segundo, que es el último que entró
     const third = await openSecondDevice(browser, cloud, consoleErrors);
     await signInWithPassword(third.page);
-    await expect(third.page.getByText(text.newDevice.full.title).first()).toBeVisible();
-    expect(cloud.userDevicesOf(EMAIL).length).toBe(2);
-    expect(cloud.deviceSessionOf(EMAIL)?.deviceId).toBe(holder);
-    expect(cloud.adminAlerts.some((alert) => alert.kind === 'device_cap_reached')).toBe(true);
+    await expect(third.page.getByText(text.newDevice.title).first()).toBeVisible();
+    await expect.poll(() => cloud.lastEmail(EMAIL)?.code).toBeTruthy();
+    await third.page
+      .getByLabel(text.code.label, { exact: true })
+      .fill(cloud.lastEmail(EMAIL)?.code ?? '');
+    await third.page.getByRole('button', { name: text.code.submit }).click();
+    await expect.poll(() => cloud.userDevicesOf(EMAIL).length).toBe(3);
+    await expect.poll(() => cloud.deviceSessionOf(EMAIL)?.deviceId).not.toBe(holder);
+    expect(cloud.adminAlerts.some((alert) => alert.kind === 'device_cap_reached')).toBe(false);
 
     await third.context.close();
     await second.context.close();

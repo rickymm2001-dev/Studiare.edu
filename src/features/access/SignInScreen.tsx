@@ -1,6 +1,6 @@
 // Entrar con correo y contraseña (A1). La sesión se recuerda. Solo en un equipo nuevo pide, además, un código
-// que llega al correo, y con dos equipos ya registrados rechaza un tercero (migración 20261201000001). Mientras
-// pide el código la sesión de contraseña no se queda abierta en este equipo.
+// que llega al correo (migración 20261201000001). Ya no hay tope de equipos: quien entra aquí cierra la sesión
+// del otro (20261231000001). Mientras pide el código la sesión de contraseña no se queda abierta en este equipo.
 import { useState, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -8,12 +8,7 @@ import { useAccess } from '@/app/accessState';
 import { screenPath } from '@/app/screens';
 import { signOutCloud } from '@/data/cloud/account';
 import { loadCloud } from '@/data/cloud/client';
-import {
-  DEVICE_TEXT_MAX,
-  deviceLabel,
-  getDeviceId,
-  reportRejectedClaim,
-} from '@/data/cloud/device';
+import { getDeviceId } from '@/data/cloud/device';
 import { readDeviceStatus } from '@/data/cloud/devices';
 import { requestDeviceCode, signInWithPassword } from '@/data/cloud/password';
 import { beginSignInCheck, endSignInCheck } from '@/data/cloud/signInHold';
@@ -77,8 +72,7 @@ export function SignInScreen() {
       return false;
     }
     if (status === 'full') {
-      // Con la sesión todavía abierta, el servidor deja el aviso del tercer equipo para el administrador
-      await reportRejectedClaim(cloud, getDeviceId(), deviceLabel().slice(0, DEVICE_TEXT_MAX));
+      // Rama de respaldo. El servidor ya no contesta full, pero si lo hiciera no se deja pasar a medias
       await signOutCloud(cloud);
       setStep('full');
       return false;
