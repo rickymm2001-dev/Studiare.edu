@@ -4,7 +4,7 @@ Cuando alguien abre Studiare por primera vez, el service worker baja de golpe to
 
 ## Resultado
 
-Medido en producción (commit 963fff9b, el mismo de ad41a6e1 en lo que toca a la precarga) y estimado para la rama con la política aplicada al grafo real de ese build. El número real de la vista previa de la rama va en la sección «Medición del después».
+Medido en producción (commit 963fff9b, el mismo de ad41a6e1 en lo que toca a la precarga) y estimado para la rama con la política aplicada al grafo real de ese build. La medición real de la vista previa de la rama está en la sección «Medición del después» y confirma la estimación.
 
 | Grupo | Antes archivos | Antes MB | Después archivos | Después MB |
 | --- | --- | --- | --- | --- |
@@ -52,7 +52,19 @@ Después estimado. El mismo script aplica la política al grafo de ese build (`-
 
 ## Medición del después
 
-Pendiente. La consulta a la API de GitHub para ubicar la vista previa de Cloudflare Pages de la rama fue bloqueada en la sesión que hizo este cambio, así que el después de la tabla es la estimación con la política aplicada al grafo real de producción. Para completarlo, se corre `node scripts/precache-report.ts https://<vista previa>.pages.dev` y se reemplazan las cifras de la tabla.
+Medido en la vista previa de Cloudflare Pages de la rama (commit fe2e50ec, `https://p-precarga-ligera.enarm-prototipo.pages.dev`) con el mismo script, archivo por archivo.
+
+| Medición | Archivos | MB sin comprimir | MB comprimido |
+| --- | --- | --- | --- |
+| Antes, producción | 498 | 5.60 | 2.23 |
+| Después, vista previa tal cual | 383 | 5.46 | 1.72 |
+| Después, sin los mazos de demostración | 380 | 3.63 | 1.38 |
+
+La vista previa se compila en modo demo (`VITE_APP_ENV: demo` en `.github/workflows/cloudflare.yml`) y por eso trae tres mazos de demostración (`paco-mi`, `paco-gyo` y `paco-urgencias`, 1.83 MB sin comprimir) que producción no lleva. Quitándolos, que es lo comparable con producción, quedan 380 archivos, 3.63 MB y 1.38 MB comprimidos, prácticamente lo estimado (378 y 3.62). La diferencia de dos archivos son dos trozos pequeños propios del modo demo.
+
+Comparando nombre por nombre, de la precarga salieron 113 archivos (1.32 MB, 0.69 MB comprimidos). 44 de administración, 29 del ENARM en pausa, 15 fuentes, 11 del médico revisor, 10 del instructor, 1 del promotor y 3 compartidos que solo usaban el instructor y el admin. Ninguna pantalla del alumno salió.
+
+Los mazos de demostración siguen en la precarga de las compilaciones en modo demo. No afecta a los alumnos, porque producción no los lleva.
 
 ## Cómo repetir la medición
 

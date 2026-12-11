@@ -276,7 +276,7 @@ async function main() {
   const target = args.find(
     (arg) => !arg.startsWith('--') && args[args.indexOf(arg) - 1] !== '--json',
   );
-  const jsonPath = args[args.indexOf('--json') + 1];
+  const jsonPath = args.includes('--json') ? args[args.indexOf('--json') + 1] : undefined;
   const simulate = args.includes('--simulate');
   if (!target)
     throw new Error(
