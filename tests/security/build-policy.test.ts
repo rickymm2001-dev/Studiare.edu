@@ -18,6 +18,9 @@ import {
   initialScripts,
   measureInitialBundle,
 } from '../../scripts/bundle-budget.ts';
+import { PRECACHE_BUDGET } from '../../scripts/precache-policy.ts';
+import { precacheEntriesOf } from '../../scripts/precache-report.ts';
+import { readAudience } from '../../src/config/audience.ts';
 import { parseHeadersFile, startPagesServer } from '../../scripts/smoke/local-pages.ts';
 import { parseSmokeArgs, runSmoke } from '../../scripts/smoke/post-deploy.ts';
 import { sitemapLocations } from '../../scripts/site-files.ts';
@@ -855,5 +858,77 @@ describe('la prueba de humo contra un build real (B17, 2.8)', () => {
   it('un build sin dirección pública NO pasa en modo production, que es lo correcto', async () => {
     const report = await run(withoutCloud, ['LOCAL']);
     expect(failures(report).length).toBeGreaterThan(0);
+  });
+});
+
+// La precarga ligera solo vale para la construcción de pregrado (scripts/precache-policy.ts, docs/PRECARGA.md). En el
+// trabajo del ENARM, que fija otra audiencia, la precarga completa es la que se queda y esto no aplica
+describe.skipIf(readAudience(process.env) !== 'pregrado')('precarga ligera de pregrado', () => {
+  const names = () => precacheEntriesOf(read(withoutCloud, 'sw.js'));
+
+  it('no lista pantallas de administración, instructor, promotor, médico ni del ENARM en pausa', () => {
+    const apart = [
+      'AdminUsersScreen',
+      'AdminSettingsScreen',
+      'BillingAdminScreen',
+      'InstructorArea',
+      'LessonEditorScreen',
+      'InviteScreen',
+      'QuestionBankScreen',
+      'BankImportScreen',
+      'AiAuditScreen',
+      'SimulatorSetupScreen',
+      'TutorScreen',
+      'PartyScreen',
+    ];
+    const found = names().filter((file) =>
+      apart.some((screen) => file.startsWith(`assets/${screen}-`)),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it('sigue listando las pantallas que un alumno abre', () => {
+    const screens = [
+      'HomeScreen',
+      'ProgressScreen',
+      'ReviewScreen',
+      'DecksScreen',
+      'LessonScreen',
+      'MyCoursesScreen',
+      'OutlinesScreen',
+      'SettingsScreen',
+      'CalendarScreen',
+    ];
+    for (const screen of screens)
+      expect(
+        names().some((file) => file.startsWith(`assets/${screen}-`) && file.endsWith('.js')),
+        screen,
+      ).toBe(true);
+    for (const file of ['index.html', 'manifest.webmanifest', 'pwa-192x192.png'])
+      expect(names(), file).toContain(file);
+  });
+
+  it('solo precarga las fuentes latin, que cubren el español', () => {
+    const fonts = names().filter((file) => file.endsWith('.woff2'));
+    expect(fonts.length).toBeGreaterThan(0);
+    for (const font of fonts) expect(font).not.toMatch(/-(?:cyrillic|greek|vietnamese|latin-ext)/);
+  });
+
+  it('lo apartado se guarda al usarse, con su propio caché', () => {
+    expect(read(withoutCloud, 'sw.js')).toContain('on-demand-assets');
+  });
+
+  it('pesa menos que el tope de precarga', () => {
+    const files = names();
+    const rawBytes = files.reduce(
+      (sum, file) =>
+        sum +
+        (existsSync(join(withoutCloud, file)) ? readFileSync(join(withoutCloud, file)).length : 0),
+      0,
+    );
+    expect(files.length, `${files.length} archivos`).toBeLessThanOrEqual(PRECACHE_BUDGET.files);
+    expect(rawBytes, `${(rawBytes / 1e6).toFixed(2)} MB sin comprimir`).toBeLessThanOrEqual(
+      PRECACHE_BUDGET.rawBytes,
+    );
   });
 });
