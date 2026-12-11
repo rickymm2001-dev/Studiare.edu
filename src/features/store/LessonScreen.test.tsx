@@ -705,8 +705,10 @@ describe('Saltar al minuto de la dirección', () => {
     renderLesson(IDS.lesson2, owned, { url: `/clase/${IDS.lesson2}?t=90` });
     await screen.findByTestId('player');
     expect(player.seek).not.toHaveBeenCalled();
-    tick({ part: 1, seconds: 0 });
+    // El reloj se enciende dentro de la espera. Si el reproductor se vuelve a montar con la máquina cargada, un
+    // aviso suelto se perdería, y el de verdad avisa varias veces por segundo
     await waitFor(() => {
+      tick({ part: 1, seconds: 0 });
       expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 90 });
     });
     tick({ part: 1, seconds: 5 });
@@ -720,8 +722,8 @@ describe('Saltar al minuto de la dirección', () => {
   it('con ?parte= pide esa parte', async () => {
     renderLesson(IDS.lesson2, owned, { url: `/clase/${IDS.lesson2}?t=30&parte=2` });
     await screen.findByTestId('player');
-    tick({ part: 1, seconds: 0 });
     await waitFor(() => {
+      tick({ part: 1, seconds: 0 });
       expect(player.seek).toHaveBeenCalledWith({ part: 2, seconds: 30 });
     });
   });
