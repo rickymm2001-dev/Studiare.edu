@@ -21,12 +21,14 @@ import { parsePublicEmail, readSupportEmail } from './support.ts';
  * permiso Medición de uso, a PostHog, a Sentry y a los recordatorios por correo, y 2026-10-22, el de B17, que
  * nombra a Cloudflare, a GitHub como quien aloja la página y al componente de Stripe de Apple Pay y Google Pay, y
  * 2026-10-22b, el de B18, segunda versión del mismo día, que suma la encuesta de los primeros días.
- * G2 reescribió el aviso para pregrado y para una persona física con fecha del 8 de diciembre de 2026, y
- * dejó este valor como está, porque el plan pide que este archivo solo cambie en comentarios. Subirlo a
- * 2026-12-08 (queda después de todas las anteriores) es el cambio de una línea que hace que cada alumno
- * acepte el texto nuevo. Falta que Ricardo lo decida (docs/legal/CAMBIOS-G2.md)
+ * G2 reescribió el aviso para pregrado y para una persona física con fecha del 8 de diciembre de 2026, pero
+ * dejó este valor en 2026-10-22b. Por eso 2026-12-11 es la versión que sigue, y la primera que cambia desde
+ * 2026-10-22b. Suma el registro anticipado de los cursos próximos (nombre, correo, interés, datos opcionales
+ * y huella de red de personas que quizá no tienen cuenta) y dice que la cuenta está abierta en un solo
+ * dispositivo a la vez, sin tope de dispositivos registrados. Queda después de todas las anteriores al
+ * ordenarlas como texto. Cada alumno con cuenta ve el aviso de que el texto cambió y lo acepta de nuevo
  */
-export const PRIVACY_NOTICE_VERSION = '2026-10-22b';
+export const PRIVACY_NOTICE_VERSION = '2026-12-11';
 
 export interface LegalIdentity {
   /** Razón social del responsable */

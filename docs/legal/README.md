@@ -15,6 +15,7 @@ Borradores del aviso de privacidad, los términos y condiciones, la política de
 - CAMBIOS-B15.md es la lista de lo que cambió en B15 (Medición de uso, PostHog, Sentry y recordatorios por correo), con sus preguntas
 - CAMBIOS-B17.md es la lista de lo que cambió en B17 (Cloudflare, GitHub como quien aloja la página y el componente de Stripe de Apple Pay y Google Pay), con la decisión sobre la versión del aviso y sus preguntas
 - CAMBIOS-B18.md es la lista de lo que cambió en B18 (la encuesta de los primeros días, con lo que se guarda, quién la ve y cómo se borra), con la decisión sobre la versión del aviso y sus preguntas
+- CAMBIOS-2026-12-11.md es la lista de lo que cambió el 11 de diciembre de 2026 (dispositivos, una sola sesión a la vez, y el registro anticipado de cursos próximos en el aviso), con la decisión sobre la versión del aviso y sus preguntas
 
 Los de arriba (aviso, términos, devoluciones y promotores) son el mismo texto que muestra la app. Las CAMBIOS de B15 a B18 hablan del texto del ENARM de antes. Se generan con npm run legal:export a partir de src/i18n/legalDocs.ts, y una prueba falla si estos archivos se quedan atrás del texto de la app.
 

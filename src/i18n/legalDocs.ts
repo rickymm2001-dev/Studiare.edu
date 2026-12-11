@@ -45,7 +45,7 @@ export interface LegalDoc {
 const privacy: LegalDoc = {
   title: 'Aviso de privacidad',
   version: PRIVACY_NOTICE_VERSION,
-  updated: '8 de diciembre de 2026',
+  updated: '11 de diciembre de 2026',
   intro: [
     'En Studiare cuidamos tus datos. Este aviso explica quién los trata, cuáles son, para qué los usamos, con quién se comparten y cómo ejerces tus derechos. Si algo no queda claro, escríbenos.',
     'Studiare vende cursos en línea de ciencias básicas para estudiantes de medicina de pregrado y te da herramientas para estudiarlos.',

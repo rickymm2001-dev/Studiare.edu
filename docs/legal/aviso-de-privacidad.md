@@ -1,6 +1,6 @@
 # Aviso de privacidad
 
-Versión 2026-10-22b. Última actualización, 8 de diciembre de 2026
+Versión 2026-12-11. Última actualización, 11 de diciembre de 2026
 
 > Borrador para revisión del abogado. Todavía no es el texto legal definitivo.
 

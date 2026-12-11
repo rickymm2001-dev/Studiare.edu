@@ -217,23 +217,36 @@ describe('textos legales de pregrado (G2)', () => {
     expect(legalDocs.privacy.version).toBe(PRIVACY_NOTICE_VERSION);
     expect(PRIVACY_NOTICE_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}[a-z]?$/);
     // Se comparan como texto (src/data/usecases/profile.ts). Las del ENARM y la de G2, en orden
-    const known = ['2026-10-22b', '2026-10-22', '2026-10-21', '2026-10-15b', '2026-12-08'];
+    const known = [
+      '2026-12-11',
+      '2026-10-22b',
+      '2026-10-22',
+      '2026-10-21',
+      '2026-10-15b',
+      '2026-12-08',
+    ];
     expect([...known].sort()).toEqual([
       '2026-10-15b',
       '2026-10-21',
       '2026-10-22',
       '2026-10-22b',
       '2026-12-08',
+      '2026-12-11',
     ]);
     // La vigente no puede quedar antes de la última del ENARM
-    expect([PRIVACY_NOTICE_VERSION, '2026-10-22b'].sort().at(-1)).toBe(PRIVACY_NOTICE_VERSION);
+    expect([PRIVACY_NOTICE_VERSION, '2026-12-08'].sort().at(-1)).toBe(PRIVACY_NOTICE_VERSION);
+    expect(PRIVACY_NOTICE_VERSION).toBe('2026-12-11');
   });
 
   it('los cuatro documentos llevan la fecha y la versión de G2', () => {
     expect(legalDocs.terms.version).toBe('2026-12-08');
     expect(legalDocs.refunds.version).toBe('2026-12-08');
     expect(legalDocs.promoters.version).toBe('2026-12-08');
-    for (const key of ALL) expect(legalDocs[key].updated).toBe('8 de diciembre de 2026');
+    for (const key of ['terms', 'refunds', 'promoters'] as const) {
+      expect(legalDocs[key].updated).toBe('8 de diciembre de 2026');
+    }
+    // El aviso cambió el 11 de diciembre, con el registro anticipado y los dispositivos
+    expect(legalDocs.privacy.updated).toBe('11 de diciembre de 2026');
   });
 });
 
