@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 // El catálogo de la portada. Con materias reales las muestra, y si no hay o falla conserva Próximamente
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { landingLaneText } from '@/i18n/lanes/landing';
+import { blockPath, subjectPath } from '../store/paths';
 import { CATALOG, TEST_PRICES } from '../store/testFixtures';
 import { CatalogSlot } from './CatalogSlot';
 
@@ -53,5 +54,40 @@ describe('CatalogSlot, precio con su etiqueta', () => {
     expect(await screen.findByText('Otra materia')).toBeVisible();
     expect(screen.getByText(contentLaneText.store.wholeSubjectLabel)).toBeVisible();
     expect(screen.getByText(contentLaneText.store.notForSale)).toBeVisible();
+  });
+});
+
+describe('CatalogSlot, bloques de cada materia', () => {
+  it('lista los bloques con sus clases, su precio cuando hay oferta y el enlace a su ficha', async () => {
+    renderSlot(() => Promise.resolve(CATALOG.subjects));
+    const blocks = await screen.findByRole('list', {
+      name: text.catalog.blocksLabel('Materia de prueba'),
+    });
+    const [first, second] = within(blocks).getAllByRole('listitem');
+    if (!first || !second) throw new Error('faltan bloques en la lista');
+    expect(within(first).getByRole('link', { name: 'Bloque uno' })).toHaveAttribute(
+      'href',
+      blockPath('materia-de-prueba', 'bloque-uno'),
+    );
+    expect(within(first).getByText(text.catalog.blockLessons(3))).toBeVisible();
+    expect(within(first).getByText(t.billing.price(TEST_PRICES.block))).toBeVisible();
+    // Un bloque sin oferta no enseña ninguna cifra ni la inventa
+    expect(within(second).getByRole('link', { name: 'Bloque dos' })).toBeVisible();
+    expect(second.textContent).not.toMatch(/\$/);
+  });
+
+  it('cada materia lleva a su ficha de la tienda, con su nombre en el enlace', async () => {
+    renderSlot(() => Promise.resolve(CATALOG.subjects));
+    expect(
+      await screen.findByRole('link', { name: text.catalog.seeSubjectFor('Materia de prueba') }),
+    ).toHaveAttribute('href', subjectPath('materia-de-prueba'));
+  });
+
+  it('una materia sin bloques no deja una lista vacía', async () => {
+    const [first] = CATALOG.subjects;
+    if (!first) throw new Error('fixture sin materias');
+    renderSlot(() => Promise.resolve([{ ...first, blocks: [] }]));
+    expect(await screen.findByText('Materia de prueba')).toBeVisible();
+    expect(screen.queryByRole('list', { name: text.catalog.blocksLabel(first.title) })).toBeNull();
   });
 });

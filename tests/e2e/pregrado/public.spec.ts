@@ -2,6 +2,7 @@
 // menciona el ENARM ni el aviso de versión de demostración, que es de otra audiencia
 import { t } from '@/i18n/es-MX';
 import { PENDING_INVITE_KEY } from '@/data/attribution/pendingInvite';
+import { WORLD_PRICES } from './support/courseWorld';
 import { expect, test } from './support/fixtures';
 
 const landing = t.lanes.landing.pregrado;
@@ -35,6 +36,29 @@ test.describe('pregrado sin sesión', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: t.lanes.access.signUp.title }),
     ).toBeVisible();
+  });
+
+  test('la portada lista cada materia con sus bloques y el precio que dio el servidor', async ({
+    page,
+    courses,
+  }) => {
+    // Sin sesión. El catálogo sale de la vitrina simulada, que es la que decide los montos
+    expect(courses).toBeDefined();
+    await page.goto('/');
+    const blocks = page.getByRole('list', {
+      name: landing.catalog.blocksLabel('Materia de prueba Uno'),
+    });
+    await expect(blocks).toBeVisible();
+    const blockA = blocks.getByRole('listitem').filter({ hasText: 'Bloque de prueba A' });
+    await expect(blockA).toContainText(t.billing.price(WORLD_PRICES.block));
+    // El bloque sin oferta no enseña ninguna cifra, y el borrador no sale
+    await expect(
+      blocks.getByRole('listitem').filter({ hasText: 'Bloque de prueba B' }),
+    ).not.toContainText('$');
+    await expect(page.getByText('Bloque borrador de prueba')).toHaveCount(0);
+    await blockA.getByRole('link', { name: 'Bloque de prueba A' }).click();
+    await expect(page).toHaveURL(/\/tienda\/materia-uno\/bloque-a$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Bloque de prueba A' })).toBeVisible();
   });
 
   test('la portada también lleva a entrar con una cuenta que ya existe', async ({ page }) => {

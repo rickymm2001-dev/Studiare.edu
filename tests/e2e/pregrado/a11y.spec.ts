@@ -42,6 +42,22 @@ test.describe('axe en pantallas públicas', () => {
   }
 });
 
+test.describe('axe en la portada con catálogo', () => {
+  test('la portada con materias, bloques y precios no tiene violaciones serias', async ({
+    page,
+    courses,
+  }) => {
+    expect(courses).toBeDefined();
+    await page.goto('/');
+    await expect(
+      page.getByRole('list', {
+        name: t.lanes.landing.pregrado.catalog.blocksLabel('Materia de prueba Uno'),
+      }),
+    ).toBeVisible();
+    await expectNoSeriousViolations(page, 'la portada con catálogo');
+  });
+});
+
 test.describe('axe en pantallas de la alumna', () => {
   test.beforeEach(async ({ page, cloud, courses }) => {
     await signIn(page, cloud, courses, STUDENT);

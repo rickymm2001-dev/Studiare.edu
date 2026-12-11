@@ -55,6 +55,10 @@ export const landingLaneText = {
         ['Materia completa', 'Todas las clases y cuestionarios de la materia, de principio a fin.'],
       ],
       subjectsLabel: 'Materias disponibles',
+      /** Nombre de la lista de bloques de una materia, para quien navega con lector de pantalla */
+      blocksLabel: (subject: string) => `Bloques de ${subject}`,
+      blockLessons: (lessons: number) => (lessons === 1 ? '1 clase' : `${lessons} clases`),
+      seeSubjectFor: (subject: string) => `Ver la materia, ${subject}`,
       placeholderBadge: 'Próximamente',
       placeholderTitle: 'El catálogo se abre pronto',
       placeholderText: 'Crea tu cuenta hoy y entra a ver las clases en cuanto abramos la tienda.',
