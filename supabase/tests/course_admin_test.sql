@@ -769,7 +769,8 @@ select pg_temp.expect(
   (select role::text = 'owner' from public.user_roles where user_id = current_setting('d2.owner')::uuid)
   and (select role::text = 'admin' from public.user_roles where user_id = pg_temp.id('adm2'))
   and (select role::text = 'admin' from public.user_roles where user_id = pg_temp.id('adm'))
-  and (select count(*) = 0 from public.role_audit where user_id in (current_setting('d2.owner')::uuid, pg_temp.id('adm2'), pg_temp.id('adm'))),
+  and (select count(*) = 0 from public.role_audit where origin = 'official'
+    and user_id in (current_setting('d2.owner')::uuid, pg_temp.id('adm2'), pg_temp.id('adm'))),
   'D9. Un rol cambió o dejó renglón en role_audit sin haberse permitido');
 rollback;
 

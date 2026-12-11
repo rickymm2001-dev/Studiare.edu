@@ -15,7 +15,7 @@ Son cuatro, y no tres, porque el dueño y el admin son niveles distintos.
 
 - En Supabase, en la tabla user_roles, una fila por cuenta. Es la única fuente de verdad
 - Al registrarse alguien, una regla de la base le crea el rol alumno. No hay forma de registrarse con otro rol
-- Cambiarlo solo se puede con la función set_user_role, que revisa estas reglas en el servidor. Solo admins y el dueño la usan. Nadie cambia su propio rol. El rol de dueño no se asigna desde la app. Nadie puede quitar al dueño. Solo el dueño nombra o quita admins. Cada cambio queda en la bitácora role_audit
+- Cambiarlo solo se puede con la función set_user_role, que revisa estas reglas en el servidor. Solo admins y el dueño la usan. Nadie cambia su propio rol. El rol de dueño no se asigna desde la app. Nadie puede quitar al dueño. Solo el dueño nombra o quita admins. Cada cambio queda en la bitácora role_audit. Un cambio hecho directo en la base (editor SQL o llave de servicio) también queda ahí, con origin direct y sin autor si no hubo sesión (20270103000001_role_audit_direct.sql).
 - Tu cuenta de dueño se marca una sola vez a mano, con el SQL del paso 3 de docs/SUPABASE.md, porque la app no puede asignar ese rol
 
 ## Cómo se aplica
