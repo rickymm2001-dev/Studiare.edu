@@ -93,7 +93,7 @@ Cuando alguien pida su baja por correo a soporte, hay dos caminos.
 - En el panel de admin, Cursos, Registro anticipado, botón Dar de baja junto a su renglón.
 - En el editor SQL, `delete from public.course_waitlist where email_norm = lower(btrim('correo@ejemplo.mx'));`
 
-Es una lista de interés y no un libro contable, así que aquí el borrado es real. Esa persona puede volver a registrarse cuando quiera. Si alguien borra su cuenta de Studiare, su registro hecho con sesión se borra con ella, porque `user_id` es una llave foránea con `on delete cascade` y `delete_my_account` borra la fila de `auth.users`. `delete_my_data`, que conserva la cuenta, no toca esta tabla. Un registro hecho sin sesión solo sale con la baja que pida su titular.
+Es una lista de interés y no un libro contable, así que aquí el borrado es real. Esa persona puede volver a registrarse cuando quiera. Si alguien borra su cuenta de Studiare, su registro hecho con sesión se borra con ella, porque `user_id` es una llave foránea con `on delete cascade` y `delete_my_account` borra la fila de `auth.users`. `delete_my_data`, que conserva la cuenta, quita desde la v5 (20270103000002_delete_my_data_waitlist.sql) los registros de esa cuenta, los hechos con su sesión y los hechos sin sesión con el correo de la cuenta. Un registro hecho sin sesión con otro correo solo sale con la baja que pida su titular.
 
 ## Cómo ver los registros
 

@@ -156,6 +156,7 @@ export const peopleLaneText = {
     unavailable: 'La bitácora estará disponible cuando se aplique la actualización del servidor.',
     failed: (why: string) => `No pudimos cargar la bitácora. ${why}`,
     someone: 'Alguien del equipo',
+    directChange: 'Alguien con acceso directo a la base',
     byWho: 'Quién',
     when: 'Cuándo',
     reasonQuote: (note: string) => `“${note}”`,

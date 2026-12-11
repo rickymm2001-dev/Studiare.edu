@@ -76,8 +76,8 @@ rollback;
 
 -- 5. Cada cambio de rol queda en la bitácora de auditoría
 do $$ begin
-  if (select count(*) from public.role_audit) <> 2 then
-    raise exception 'FALLA 5. La auditoría no tiene los 2 cambios de rol';
+  if (select count(*) from public.role_audit where origin = 'official') <> 2 then
+    raise exception 'FALLA 5. La auditoría no tiene los 2 cambios de rol hechos con set_user_role';
   end if;
 end $$;
 
