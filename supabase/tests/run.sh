@@ -116,6 +116,9 @@ psql_run -f "$here/plan_scopes_ladder_test.sql"
 # Registro anticipado de cursos próximos. La bandera courseWaitlist, el alta abierta a anon con su freno de abuso, las tablas
 # cerradas a la API y las funciones de admin. Usa usuarios propios (prefijo a1000000) y se deshace entera
 psql_run -f "$here/course_waitlist_test.sql"
+# Comisiones y créditos sobre suscripciones. Promotor al 20 en toda su red, crédito al 10 para quien invitó, reversas total y
+# parcial, idempotencia y banderas apagadas. Usa usuarios propios (prefijo 5c) y se deshace entera
+psql_run -f "$here/subscription_commissions_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
