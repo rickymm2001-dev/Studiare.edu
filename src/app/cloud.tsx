@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect } from 'react';
 import { isPregradoBuild } from '@/config/audience';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import { signupMethodOf } from '@/data/analytics/catalog';
 import { trackSignupCompleted } from '@/data/analytics/control';
 import {
   readCloudIdentity,
@@ -244,11 +245,11 @@ export function CloudBridge() {
           clearPendingSignup();
           if (stopped() || isLeaving() || signedOutMeanwhile()) return;
           const { userId } = linked;
-          // Una cuenta nueva que entró con Google y trae el registro que llenó antes (B15, 1.5 y 4.1). Las
+          // Una cuenta nueva que entró con Google o con Apple y trae el registro que llenó antes (B15, 1.5 y 4.1). Las
           // que llegan sin formulario terminan en Completa tu registro, que lo mide al guardar
           if (linked.created && identity.provider && identity.provider !== 'email' && pending) {
             trackSignupCompleted(pending.consents.product_analytics === true, {
-              method: 'google',
+              method: signupMethodOf(identity.provider),
               target_specialty_set: Boolean(pending.details.targetSpecialty),
             });
             markTourPending(userId);

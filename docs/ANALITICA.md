@@ -28,7 +28,7 @@ La lista cerrada vive en src/data/analytics/catalog.ts. Una prueba compara la de
 
 | Evento | Cuándo sale | Propiedades |
 |---|---|---|
-| signup_completed | Se crea una cuenta con el permiso prendido | method (email o google), target_specialty_set (sí o no, nunca cuál) |
+| signup_completed | Se crea una cuenta con el permiso prendido | method (email, google o apple), target_specialty_set (sí o no, nunca cuál) |
 | review_session_completed | Termina un repaso con al menos una tarjeta | items (1-9, 10-49, 50-199, 200+), minutes (1-4, 5-14, 15-29, 30-59, 60+) |
 | practice_session_completed | Termina una práctica con al menos una pregunta | section (es o en), items, feedback (each o end), targeted |
 | exam_started | Empieza un examen | size (20, 50, 100 o 280), english_included |

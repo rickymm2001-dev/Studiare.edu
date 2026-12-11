@@ -89,12 +89,24 @@ export type AnalyticsValue = string | number | boolean;
 /** Los valores que admite cada propiedad de un evento. Una propiedad que no esté aquí no sale */
 type EventShape = Readonly<Record<string, readonly AnalyticsValue[]>>;
 
+/** Con qué se creó una cuenta, para signup_completed */
+export const SIGNUP_METHODS = ['email', 'google', 'apple'] as const;
+export type SignupMethod = (typeof SIGNUP_METHODS)[number];
+
+/**
+ * El método de signup_completed según app_metadata.provider de la cuenta. Un proveedor que no está en la lista, o
+ * ninguno, cuenta como correo, que es como nace toda cuenta que no entra con Google ni con Apple
+ */
+export function signupMethodOf(provider: string | null | undefined): SignupMethod {
+  return provider === 'google' || provider === 'apple' ? provider : 'email';
+}
+
 // ===================================================================== Eventos de la app
 
 /** Los eventos que mide la app (1.5), con los valores que admite cada propiedad */
 export const ANALYTICS_EVENTS = {
-  // Cuenta nueva con el permiso prendido. Sin heard_from ni has_code (D-132)
-  signup_completed: { method: ['email', 'google'], target_specialty_set: FLAG },
+  // Cuenta nueva con el permiso prendido. Sin heard_from ni has_code (D-132). apple desde el acceso de pregrado
+  signup_completed: { method: SIGNUP_METHODS, target_specialty_set: FLAG },
   review_session_completed: { items: ITEM_BANDS, minutes: MINUTE_BANDS },
   practice_session_completed: {
     section: ['es', 'en'],
