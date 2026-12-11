@@ -110,6 +110,12 @@ Lista viva de la noche del 10 al 11 de diciembre de 2026. Cada punto trae la rec
 2. Desplegar la función `create-cart-checkout`, volver a desplegar `payment-webhook-stripe`, `course-refund` y `send-emails`, y suscribir el webhook de Stripe a `refund.created` y `refund.updated`. Recomendación, sí, en modo de prueba de Stripe primero
 3. Encender la bandera `courseCart` en `platform_settings`. Recomendación, solo después de los puntos 1 y 2 y de una compra de prueba completa
 4. Unir la rama `p-replanteo` a `pregrado/integracion`, que publica en studiare.com.mx. Recomendación, sí cuando veas las capturas y las revisiones estén en verde. A `main` la avanza la sesión principal
+5. Aplicar a la base real la migración del perfil de instructor (`20270103000001_instructor_profiles.sql`) y encender la bandera `instructorProfiles`. Crea una tabla, un depósito público de fotos y nueve funciones. Recomendación, sí, es de bajo riesgo porque no toca cobros. Detalle en `docs/INSTRUCTORES_RESENAS_COMPRAS.md`
+6. Aplicar a la base real la migración del simulador de parcial (`20270104000001_partial_exam.sql`) y encender la bandera `partialExam`. Recomendación, sí, después de que un instructor tenga al menos un bloque con cuestionarios publicados. Detalle en `docs/SIMULADOR_DE_PARCIAL.md`
+7. Aplicar a la base real la migración del blog (`20270105000001_blog.sql`) y encender la bandera `blog`. Recomendación, sí cuando tengas las primeras entradas escritas. Detalle en `docs/BLOG.md`
+8. Encender la bandera `courseReviews` para que se vean las reseñas en la ficha. No necesita migración nueva. Recomendación, sí cuando haya alumnos con cursos terminados
+
+Las migraciones van en orden de fecha y cada una se aplica solo con la revisión `sql` de GitHub en verde. «Mis compras» ya funciona sin ninguna migración nueva.
 
 ### Decisiones tuyas, con el valor que dejé en uso
 
@@ -122,6 +128,13 @@ Lista viva de la noche del 10 al 11 de diciembre de 2026. Cada punto trae la rec
 7. Los apuntes y las tarjetas se quedan con el alumno cuando vence su acceso al curso. En uso, sí
 8. El pronóstico de «tarjetas de mañana» aparece cuando el alumno ya tiene 10 tarjetas programadas. En uso, 10
 9. «Continuar» abre la última clase que el alumno abrió en ese dispositivo. Para que lo recuerde entre dispositivos hace falta que el servidor guarde la fecha, o sea un cambio en la base. Recomendación, dejarlo local por ahora
+10. Simulador de parcial. 75 segundos por pregunta, tope de 60 preguntas, 30 segundos de tolerancia al entregar y hasta 40 simuladores al día por alumno. En uso, esos valores, y se cambian desde `platform_settings` sin tocar código
+11. Simulador de parcial. Las preguntas salen de los cuestionarios que el instructor ya publicó en las clases del bloque, sin IA. El resultado dice solo lo que pasó en ese intento, sin pronóstico de calificación. En uso, sí
+12. Perfil de instructor. Cualquier cambio de texto o de foto regresa el perfil a revisión y solo el admin lo publica. En uso, sí
+13. Perfil de instructor. Se muestra un instructor por materia, el dueño de la materia. En uso, sí
+14. Blog. En el teléfono, Blog vive dentro de Cuenta y no en la barra de abajo, para dejarla en cinco lugares. En uso, sí
+15. Blog. Despublicar y volver a publicar una entrada le pone fecha nueva. En uso, sí
+16. Blog. Para que Google lea bien cada entrada sin ejecutar la página hace falta una pieza en Cloudflare (una función que arme la cabecera) y un mapa del sitio con las entradas. Recomendación, hacerlo antes del lanzamiento, pide tu sí porque toca la publicación
 
 ### De otras personas
 
