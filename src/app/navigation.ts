@@ -35,6 +35,7 @@ import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
 import type { Role } from '@/data/schemas/common';
 import { t } from '@/i18n/core';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { examPaths } from '@/i18n/lanes/examPaths';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { panelsLaneText } from '@/i18n/lanes/panels';
@@ -179,7 +180,13 @@ const studentMain: readonly MainNavItem[] = [
     label: shellNavText.nav.study,
     icon: BookOpenCheck,
     bar: true,
-    alsoActive: [screenPath('decks'), screenPath('explore'), screenPath('outlines')],
+    // El simulador de parcial es una pestaña más de Estudio
+    alsoActive: [
+      screenPath('decks'),
+      screenPath('explore'),
+      screenPath('outlines'),
+      examPaths.index,
+    ],
     flag: 'courseArea',
   },
   // Blog, la lista y sus entradas. Solo con la bandera blog (el acuerdo del replanteo, Inicio, Cursos, Mis cursos, Estudio y Blog)

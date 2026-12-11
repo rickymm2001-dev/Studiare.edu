@@ -9,9 +9,14 @@ import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { PENDING_INVITE_KEY } from '@/data/attribution/pendingInvite';
+import { installBlogServer, seedPost } from '../../e2e/pregrado/support/blogServer';
 import { IDS } from '../../e2e/pregrado/support/courseWorld';
 import { pushAlert, type CourseServer } from '../../e2e/pregrado/support/courseServer';
 import { ADMIN, expect, signIn, STUDENT, test } from '../../e2e/pregrado/support/fixtures';
+import {
+  installInstructorServer,
+  TEST_INSTRUCTOR,
+} from '../../e2e/pregrado/support/instructorServer';
 import { CAPTURAS_DIR } from './indice';
 
 const purchase = t.lanes.commerce.purchase;
@@ -421,4 +426,172 @@ test.describe('capturas del carrito', () => {
     await page.waitForLoadState('networkidle');
     await snap();
   });
+});
+
+// Lo nuevo del replanteo que vive tras una bandera. Cada captura prende la suya como lo hará Ricardo, en el servidor,
+// y además en la copia local desde antes de abrir
+const withFlags = async (
+  page: Page,
+  cloud: FakeSupabaseServer,
+  flags: Record<string, boolean>,
+): Promise<void> => {
+  cloud.setFeatureFlags(flags);
+  await page.addInitScript(
+    ([key, value]) => {
+      window.localStorage.setItem(key as string, value as string);
+    },
+    [FLAGS_KEY, JSON.stringify(flags)],
+  );
+};
+
+test.describe('capturas del simulador de parcial', () => {
+  const exam = t.lanes.exam;
+  test.beforeEach(async ({ page, cloud, courses }) => {
+    await withFlags(page, cloud, { partialExam: true });
+    await signIn(page, cloud, courses, STUDENT);
+    courses.grantAccess(STUDENT.email, {
+      scope: 'block',
+      targetId: IDS.blockA,
+      source: 'purchase',
+    });
+  });
+
+  capture(
+    29,
+    'simulador-armar',
+    'Simulador de parcial, antes de empezar',
+    async ({ page }, snap) => {
+      await page.goto(`/simulador/${IDS.blockA}`);
+      await expect(page.getByRole('button', { name: exam.setup.start })).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await snap();
+    },
+  );
+
+  capture(30, 'simulador-en-curso', 'Simulador de parcial, contestando', async ({ page }, snap) => {
+    await page.goto(`/simulador/${IDS.blockA}`);
+    await page.getByRole('button', { name: exam.setup.start }).click();
+    await expect(page.getByRole('timer')).toBeVisible();
+    await page.getByRole('radio', { name: /Opción de prueba dos/ }).click();
+    await snap();
+  });
+
+  capture(31, 'simulador-resultado', 'Simulador de parcial, resultado', async ({ page }, snap) => {
+    await page.goto(`/simulador/${IDS.blockA}`);
+    await page.getByRole('button', { name: exam.setup.start }).click();
+    await expect(page.getByRole('timer')).toBeVisible();
+    await page.getByRole('radio', { name: /Opción de prueba dos/ }).click();
+    await page.getByRole('button', { name: exam.player.submit }).click();
+    await page.getByRole('button', { name: exam.player.confirm }).click();
+    await expect(page.getByRole('heading', { name: exam.result.title })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await snap();
+  });
+});
+
+test.describe('capturas de instructores y compras', () => {
+  capture(
+    32,
+    'instructor-perfil',
+    'Perfil público de instructor',
+    async ({ page, cloud }, snap) => {
+      await withFlags(page, cloud, { instructorProfiles: true });
+      await installInstructorServer(page.context());
+      await page.goto(`/instructores/${TEST_INSTRUCTOR.slug}`);
+      await expect(
+        page.getByRole('heading', { level: 1, name: TEST_INSTRUCTOR.display_name }),
+      ).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await snap();
+    },
+  );
+
+  capture(
+    33,
+    'portada-instructores',
+    'Portada con la sección de instructores',
+    async ({ page, cloud }, snap) => {
+      await withFlags(page, cloud, { instructorProfiles: true });
+      await installInstructorServer(page.context());
+      await page.goto('/');
+      await expect(
+        page.getByRole('heading', { name: t.lanes.instructors.landing.title }),
+      ).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await snap();
+    },
+  );
+
+  capture(34, 'mis-compras', 'Mis compras', async ({ page, cloud, courses }, snap) => {
+    await signIn(page, cloud, courses, STUDENT);
+    courses.createOrder(STUDENT.email, {
+      productId: IDS.productBlockA,
+      status: 'paid',
+      method: 'card',
+    });
+    courses.createOrder(STUDENT.email, {
+      productId: IDS.productSubjectOne,
+      status: 'pending',
+      method: 'oxxo',
+    });
+    await page.goto('/cuenta/compras');
+    await expect(
+      page.getByRole('list', { name: t.lanes.commerce.myPurchases.listLabel }),
+    ).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await snap();
+  });
+});
+
+test.describe('capturas del blog', () => {
+  const posts = () => [
+    seedPost(1),
+    seedPost(2),
+    seedPost(3, { status: 'draft', published_at: null }),
+  ];
+
+  capture(35, 'blog-lista', 'Blog, lista de entradas', async ({ page, cloud }, snap) => {
+    await withFlags(page, cloud, { blog: true });
+    await installBlogServer(page.context(), posts());
+    await page.goto('/blog');
+    await expect(page.getByText('Entrada de prueba 1').first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await snap();
+  });
+
+  capture(36, 'blog-entrada', 'Blog, una entrada', async ({ page, cloud }, snap) => {
+    await withFlags(page, cloud, { blog: true });
+    await installBlogServer(page.context(), posts());
+    await page.goto('/blog/entrada-de-prueba-2');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Entrada de prueba 2' }),
+    ).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await snap();
+  });
+
+  capture(
+    37,
+    'blog-editor',
+    'Editor del blog en el panel',
+    async ({ page, cloud, courses }, snap) => {
+      await withFlags(page, cloud, { blog: true });
+      await signIn(page, cloud, courses, ADMIN, 'admin');
+      await installBlogServer(page.context(), posts());
+      await page.goto('/admin/cursos/blog');
+      await page.getByRole('button', { name: t.lanes.blog.admin.newPost }).click();
+      await page
+        .getByRole('textbox', { name: t.lanes.blog.admin.form.title, exact: true })
+        .fill('Entrada nueva de prueba');
+      await page
+        .getByLabel(t.lanes.blog.admin.form.body)
+        .fill('## Subtítulo de prueba\n\nTexto de relleno, solo de **prueba**.');
+      await page.waitForLoadState('networkidle');
+      // La captura de página completa se toma desde arriba, para que el encabezado fijo no salga a media página
+      await page.evaluate(() => {
+        window.scrollTo(0, 0);
+      });
+      await snap();
+    },
+  );
 });

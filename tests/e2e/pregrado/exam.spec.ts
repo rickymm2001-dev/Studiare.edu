@@ -20,12 +20,13 @@ test.describe('simulador de parcial con la bandera prendida', () => {
       },
       [FLAGS_KEY],
     );
+    // La cuenta nace al entrar, y el acceso se da después
+    await signIn(page, cloud, courses, STUDENT);
     courses.grantAccess(STUDENT.email, {
       scope: 'block',
       targetId: IDS.blockA,
       source: 'purchase',
     });
-    await signIn(page, cloud, courses, STUDENT);
   });
 
   test('arma, contesta y entrega, y ve solo lo que pasó en el intento', async ({

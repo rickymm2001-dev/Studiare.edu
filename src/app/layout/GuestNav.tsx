@@ -17,7 +17,7 @@ export function GuestNav() {
   const active = 'border-b-2 border-topbar-fg font-semibold';
   const idle = 'border-b-2 border-transparent font-medium hover:border-line-strong';
   return (
-    <nav aria-label={text.label} className="ml-1 flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+    <nav aria-label={text.label} className="ml-1 flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
       <Link
         to={shellNavText.paths.catalog}
         aria-current={inBlog ? undefined : 'page'}
@@ -34,20 +34,20 @@ export function GuestNav() {
           {shellNavText.nav.blog}
         </Link>
       ) : null}
-      <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+      <div className="ml-auto flex items-center gap-0.5 sm:gap-2">
         <CartBadgeSlot />
         <span className="max-sm:hidden">
           <ThemeToggle tone="light" />
         </span>
         <Link
           to={accessLaneText.paths.signIn}
-          className="inline-flex min-h-touch items-center rounded-full px-3 text-sm font-semibold text-topbar-fg hover:bg-muted"
+          className="inline-flex min-h-touch items-center rounded-full px-2 text-sm font-semibold whitespace-nowrap text-topbar-fg hover:bg-muted sm:px-3"
         >
           {text.signIn}
         </Link>
         <Link
           to={accessLaneText.paths.signUp}
-          className="inline-flex min-h-touch items-center rounded-full bg-primary px-4 text-sm font-semibold whitespace-nowrap text-primary-fg hover:bg-primary-hover"
+          className="inline-flex min-h-touch items-center rounded-full bg-primary px-3 text-sm font-semibold whitespace-nowrap text-primary-fg hover:bg-primary-hover sm:px-4"
         >
           {text.signUp}
         </Link>

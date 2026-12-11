@@ -9,7 +9,9 @@ import { ADMIN, expect, signIn, STUDENT, test as base } from './support/fixtures
 
 const test = base.extend<{ blog: BlogServer }>({
   blog: [
-    async ({ context }, use) => {
+    // Pide courses para instalarse después del servidor de cursos. Playwright atiende primero la última ruta
+    // registrada, y así las funciones del blog llegan aquí antes que al servidor de cursos
+    async ({ context, courses: _installedFirst }, use) => {
       await use(
         await installBlogServer(context, [
           seedPost(1),
@@ -60,6 +62,28 @@ test.describe('blog público', () => {
     await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1);
   });
 
+  test('el menú del visitante cabe en la pantalla con Blog y el carrito prendidos', async ({
+    page,
+    cloud,
+  }) => {
+    cloud.setFeatureFlags({ blog: true, courseCart: true });
+    await page.addInitScript(
+      ([key]) => {
+        window.localStorage.setItem(
+          key as string,
+          JSON.stringify({ blog: true, courseCart: true }),
+        );
+      },
+      [FLAGS_KEY],
+    );
+    await page.goto('/blog');
+    await expect(page.getByText('Entrada de prueba 1').first()).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
   test('una entrada que no existe lo dice', async ({ page, cloud }) => {
     await enableFlag(page, cloud);
     await page.goto('/blog/no-existe');
@@ -89,7 +113,9 @@ test.describe('editor del blog', () => {
   test('el admin crea un borrador, lo publica y se ve en el blog', async ({ page, blog }) => {
     await page.goto('/admin/cursos/blog');
     await page.getByRole('button', { name: blogLaneText.admin.newPost }).click();
-    await page.getByLabel(blogLaneText.admin.form.title).fill('Entrada nueva de prueba');
+    await page
+      .getByRole('textbox', { name: blogLaneText.admin.form.title, exact: true })
+      .fill('Entrada nueva de prueba');
     await expect(page.getByLabel(blogLaneText.admin.form.slug)).toHaveValue(
       'entrada-nueva-de-prueba',
     );
