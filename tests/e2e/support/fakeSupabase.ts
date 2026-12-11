@@ -153,14 +153,17 @@ export type PaidPlan = Exclude<PlanKey, 'free'>;
 export type Provider = 'stripe' | 'mercadopago';
 type Json = Record<string, unknown>;
 
+/** Con qué nace una cuenta en el Supabase simulado. google y apple vuelven del proveedor simulado */
+export type FakeAuthProvider = 'email' | 'google' | 'apple';
+
 export interface FakeUser {
   id: string;
   email: string;
   alias: string;
   role: Role;
   createdAt: string;
-  /** Con qué se creó la cuenta, como app_metadata.provider (B9) */
-  provider: 'email' | 'google';
+  /** Con qué se creó la cuenta, como app_metadata.provider (B9). apple desde el acceso de pregrado */
+  provider: FakeAuthProvider;
   /**
    * Cuándo confirmó su correo, como auth.users.email_confirmed_at. Pedir el código crea la cuenta sin
    * confirmar. Se confirma al usar el código o al abrir el enlace, y con Google desde el inicio (B9)
@@ -181,9 +184,9 @@ interface Session {
   aal: 'aal1' | 'aal2';
   /**
    * Cómo abrió la sesión, que es el claim amr del token (A1). password es solo contraseña. otp es haber
-   * probado el correo con un código o un enlace
+   * probado el correo con un código o un enlace. oauth es haber vuelto de Google o de Apple
    */
-  method: 'password' | 'otp';
+  method: 'password' | 'otp' | 'oauth';
 }
 
 /** Lo que "llegó" a un correo. El enlace abre sesión en el navegador que lo abre y el código en cualquiera */
@@ -267,7 +270,7 @@ export interface FakeSupabaseServer {
     email: string;
     alias?: string;
     role?: Role;
-    provider?: 'email' | 'google';
+    provider?: FakeAuthProvider;
     registered?: boolean;
     /** La versión del aviso que aceptó al registrarse. La de la app por omisión */
     noticeVersion?: string;
@@ -361,6 +364,11 @@ export interface FakeSupabaseServer {
    * canceló en Google
    */
   googleAccount: string | null;
+  /**
+   * La cuenta de Apple con la que el Apple simulado regresa a la app, igual que googleAccount. Con Ocultar mi
+   * correo sería un correo relevo de privaterelay.appleid.com. null simula que el alumno canceló en Apple
+   */
+  appleAccount: string | null;
   /** El código que acepta el segundo factor simulado, como si saliera de la app de autenticación */
   readonly totpCode: string;
   factorsOf(email: string): { id: string; status: 'verified' | 'unverified' }[];
@@ -537,7 +545,7 @@ function accessTokenFor(
         role: 'authenticated',
         aal,
         amr: [
-          { method: user.provider === 'google' ? 'oauth' : method, timestamp: issuedAt },
+          { method: user.provider !== 'email' ? 'oauth' : method, timestamp: issuedAt },
           ...(aal === 'aal2' ? [{ method: 'totp', timestamp: issuedAt }] : []),
         ],
         session_id: sessionId,
@@ -885,6 +893,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     checkoutError: options.checkoutError ?? null,
     portalError: null as PortalFailure | null,
     googleAccount: null as string | null,
+    appleAccount: null as string | null,
     bank: null as FakeBankStore | null,
     model: null as FakeModelStore | null,
     ai: null as FakeAi | null,
@@ -918,7 +927,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     email: string;
     alias?: string;
     role?: Role;
-    provider?: 'email' | 'google';
+    provider?: FakeAuthProvider;
     registered?: boolean;
     noticeVersion?: string;
     password?: string;
@@ -937,7 +946,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
       role: input.role ?? 'student',
       createdAt,
       provider,
-      emailConfirmedAt: (input.registered ?? true) || provider === 'google' ? createdAt : null,
+      emailConfirmedAt: (input.registered ?? true) || provider !== 'email' ? createdAt : null,
     };
     users.set(user.id, user);
     // Lo mismo que hace el trigger handle_new_user
@@ -1194,7 +1203,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     const mine = userDevices.filter((row) => row.userId === user.id);
     if (mine.some((row) => row.deviceId === deviceId && row.removedAt === null))
       return 'registered';
-    const verified = session.method !== 'password' || user.provider === 'google';
+    const verified = session.method !== 'password' || user.provider !== 'email';
     if (mine.length > 0 && !verified) return 'needs_code';
     return 'ok_new';
   }
@@ -1328,7 +1337,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     if (id === null) return pgError('22023', 'Falta el dispositivo que se da de baja');
     const held = deviceSessions.get(user.id);
     const callerIsActive = held?.sessionId !== undefined && held.sessionId === session.id;
-    if (!callerIsActive && session.method === 'password' && user.provider !== 'google') {
+    if (!callerIsActive && session.method === 'password' && user.provider === 'email') {
       return pgError(
         '42501',
         'Para dar de baja un dispositivo hace falta la sesión activa o confirmar tu correo con un código',
@@ -2517,8 +2526,9 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
   }
 
   /**
-   * El Google simulado (B9). Supabase lleva al navegador a /authorize, Google regresa a la app con la
-   * sesión en el fragmento, o con el error en la consulta y el fragmento. El error tiene la forma que
+   * El Google simulado (B9) y el Apple simulado (pregrado), con el mismo trato. Supabase lleva al navegador a
+   * /authorize, el proveedor regresa a la app con la sesión en el fragmento, o con el error en la consulta y el
+   * fragmento. La sesión lleva amr oauth, que el servidor cuenta como equipo verificado. El error tiene la forma que
    * arma redirectErrors de supabase/auth (internal/api/external.go). La consulta lleva error,
    * error_description y, si el error es de Supabase, error_code aunque vaya vacío. El fragmento repite
    * los que no van vacíos y agrega sb. El código de estado del error se vuelve error con oauthErrorMap,
@@ -2536,11 +2546,13 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
       hash.set('sb', '');
       return redirect(`${back}?${query.toString()}#${hash.toString()}`);
     };
-    if (url.searchParams.get('provider') !== 'google') {
+    const provider = url.searchParams.get('provider');
+    if (provider !== 'google' && provider !== 'apple') {
       return authError(400, 'validation_failed', 'Unsupported provider: provider is not enabled');
     }
-    if (server.googleAccount === null) return fail('access_denied', '', null);
-    const email = normalizeEmail(server.googleAccount);
+    const account = provider === 'google' ? server.googleAccount : server.appleAccount;
+    if (account === null) return fail('access_denied', '', null);
+    const email = normalizeEmail(account);
     if (!email) {
       return fail('server_error', 'Error getting user email from external provider', '');
     }
@@ -2548,14 +2560,14 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     if (!user) {
       // El gancho Before User Created rechaza con 403 y sin código de error
       if (!signupAllowed(email)) return fail('access_denied', INVITATION_REQUIRED, '');
-      user = createUser({ email, provider: 'google', registered: false });
+      user = createUser({ email, provider, registered: false });
     }
-    const session = createSession(user);
+    const session = createSession(user, 'oauth');
     const params = new URLSearchParams({
       access_token: session.accessToken,
       expires_at: String(Math.floor(session.expiresAt / 1000)),
       expires_in: String(SESSION_SECONDS),
-      provider_token: 'token-de-google-simulado',
+      provider_token: `token-de-${provider}-simulado`,
       refresh_token: session.refreshToken,
       token_type: 'bearer',
     });
@@ -3127,6 +3139,12 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     },
     set googleAccount(value) {
       server.googleAccount = value;
+    },
+    get appleAccount() {
+      return server.appleAccount;
+    },
+    set appleAccount(value) {
+      server.appleAccount = value;
     },
     totpCode: TOTP_CODE,
     factorsOf(email) {
