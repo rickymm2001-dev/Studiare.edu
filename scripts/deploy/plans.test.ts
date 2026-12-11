@@ -270,6 +270,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
     // nacieron después de B15 y las publica el plan de pregrado (bloque A2), no este
     const afterB15 = new Set([
       'course-refund',
+      'create-cart-checkout',
       'create-course-checkout',
       'create-plan-checkout',
       'lesson-file',
@@ -795,6 +796,8 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'permissions_hardening',
         'person_log',
         'plan_scopes_ladder',
+        'coupons',
+        'course_cart',
       ],
       functions: [
         'lesson-playback',
@@ -817,6 +820,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'ai-proxy',
         'ai-batch',
         'create-plan-checkout',
+        'create-cart-checkout',
       ],
     },
   ];

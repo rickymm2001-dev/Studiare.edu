@@ -308,8 +308,18 @@ function titleOf(kind: EmailKind, data: Record<string, unknown>): string {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** La pantalla de resultado de la compra, con su orden en la consulta */
+/**
+ * La pantalla de resultado de la compra, con su orden en la consulta. Una compra del carrito (checkoutId) lleva
+ * a la misma pantalla con carrito en lugar de orden
+ */
 function orderResultUrl(kind: EmailKind, data: Record<string, unknown>, appUrl: string): string {
+  const checkout = data.checkoutId;
+  if (checkout !== undefined && checkout !== null) {
+    if (typeof checkout !== 'string' || !UUID.test(checkout)) {
+      throw new MissingEmailData(kind, 'checkoutId');
+    }
+    return appLink(appUrl, '/compra/resultado', { carrito: checkout.toLowerCase() });
+  }
   const order = data.orderId;
   if (typeof order !== 'string' || !UUID.test(order)) throw new MissingEmailData(kind, 'orderId');
   return appLink(appUrl, '/compra/resultado', { orden: order.toLowerCase() });
@@ -333,7 +343,10 @@ function coursePurchaseTemplate(
     paragraphs: [
       greeting(ctx.alias),
       `Recibimos tu pago de ${pesos(amount)} y ya activamos tu acceso a ${title}.`,
-      `Tu acceso dura hasta el ${until}.`,
+      // Una compra de varios cursos dice cuándo vence el primero de sus accesos
+      typeof data.itemCount === 'number' && data.itemCount > 1
+        ? `El primero de tus accesos en vencer dura hasta el ${until}.`
+        : `Tu acceso dura hasta el ${until}.`,
       'Entra a Mis cursos para empezar. Si algo no se ve como esperas, escríbenos y lo revisamos.',
     ],
     link: { label: 'Ir a Mis cursos', url: appPage(ctx.appUrl, '/mis-cursos') },

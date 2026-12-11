@@ -26,7 +26,8 @@ const functionSlugs = readdirSync(FUNCTIONS)
 const HELD_UNTIL_CONFIRMED = ['20261230000002_pro_ai.sql'];
 
 const pregradoMigrations = readdirSync(join(ROOT, 'supabase/migrations'))
-  .filter((name) => name.startsWith('202612') && name.endsWith('.sql'))
+  // Las de pregrado. Las de 2027 (carrito y cupones) siguen en el mismo plan a2
+  .filter((name) => /^(202612|2027)/.test(name) && name.endsWith('.sql'))
   .filter((name) => !HELD_UNTIL_CONFIRMED.includes(name))
   .sort();
 

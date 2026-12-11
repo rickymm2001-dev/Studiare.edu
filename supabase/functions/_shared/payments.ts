@@ -45,6 +45,7 @@ import {
   text,
   type Json,
 } from './http.ts';
+import { handleCartEvent } from './courseCart.ts';
 import { handleCourseEvent, type CourseRpc } from './courseCheckout.ts';
 import { handleCoursePlanEvent, openCoursePlanPortal } from './coursePlans.ts';
 import { createMercadoPagoCheckout } from './mercadopago.ts';
@@ -408,10 +409,19 @@ export async function handleStripeWebhook(
   } catch {
     return text('Cuerpo inválido', 400);
   }
-  // Los avisos de una orden de curso (metadata mode course, o el cobro de una orden) los atiende
-  // courseCheckout.ts. Lo demás sigue por el camino de siempre
+  // Los avisos de una compra del carrito (metadata mode course_cart, o su cobro) los atiende courseCart.ts, y los
+  // de una orden de curso suelta (metadata mode course, o el cobro de una orden) courseCheckout.ts. Lo demás sigue
+  // por el camino de siempre
   if (deps.courseRpc) {
     try {
+      const cart = await handleCartEvent(asRecord(event), {
+        env: deps.env,
+        fetch: deps.fetch,
+        now: deps.now,
+        log: deps.log,
+        rpc: deps.courseRpc,
+      });
+      if (cart) return cart;
       const course = await handleCourseEvent(asRecord(event), {
         env: deps.env,
         fetch: deps.fetch,

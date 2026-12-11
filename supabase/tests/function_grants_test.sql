@@ -440,4 +440,73 @@ begin
   end if;
 end $$;
 
+-- ===================================================================== G13. Carrito y cupones
+-- Ninguna función del carrito ni de los cupones queda para public ni para anon. Las del alumno y del admin las ejecuta
+-- authenticated (piden sesión y dispositivo activo, o course_admin_gate, por dentro). Las del servidor solo
+-- service_role. Las ayudas y los disparadores nadie de la API. Las tablas nuevas tienen RLS y la API solo lee con las
+-- políticas del admin
+do $$
+declare
+  r record;
+  n integer := 0;
+  v_session constant text[] := array[
+    'quote_course_cart', 'my_checkout_status', 'my_checkouts', 'admin_create_coupon', 'admin_update_coupon',
+    'admin_list_coupons'];
+  v_service constant text[] := array[
+    'open_course_checkout', 'attach_cart_session', 'close_cart_for_session', 'settle_course_checkout',
+    'reverse_course_checkout', 'course_checkout_of_intent', 'enqueue_cart_pending_email'];
+  v_internal constant text[] := array[
+    'coupons_guard', 'coupon_targets_guard', 'coupon_redemptions_append_only', 'coupon_pending_uses',
+    'course_checkouts_guard', 'course_cart_settings', 'course_products_overlap', 'course_cart_close',
+    'course_cart_title', 'course_cart_lines', 'course_checkout_json', 'enqueue_cart_purchase_email'];
+  v_table text;
+begin
+  for r in
+    select p.oid::regprocedure::text as f, p.proname::text as name, p.proacl, p.prosecdef
+    from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+    where ns.nspname = 'public' and p.proname = any (v_session || v_service || v_internal)
+  loop
+    n := n + 1;
+    if r.proacl is null or exists (select 1 from aclexplode(r.proacl) a where a.grantee = 0) then
+      raise exception 'FALLA G13. public puede ejecutar %', r.f;
+    end if;
+    if has_function_privilege('anon', r.f, 'execute') then
+      raise exception 'FALLA G13. anon puede ejecutar %', r.f;
+    end if;
+    if has_function_privilege('authenticated', r.f, 'execute') <> (r.name = any (v_session)) then
+      raise exception 'FALLA G13. authenticated tiene un permiso equivocado en %', r.f;
+    end if;
+    if has_function_privilege('service_role', r.f, 'execute') <> (r.name = any (v_service)) then
+      raise exception 'FALLA G13. service_role tiene un permiso equivocado en %', r.f;
+    end if;
+    if not r.prosecdef then
+      raise exception 'FALLA G13. % no es security definer', r.f;
+    end if;
+    if not exists (
+      select 1 from pg_proc q, unnest(q.proconfig) c where q.oid = r.f::regprocedure and c like 'search_path=%') then
+      raise exception 'FALLA G13. % no fija search_path', r.f;
+    end if;
+  end loop;
+  if n <> cardinality(v_session || v_service || v_internal) then
+    raise exception 'FALLA G13. Se esperaban % funciones y hay %', cardinality(v_session || v_service || v_internal), n;
+  end if;
+  -- Ninguna función con un nombre de esta parte queda fuera de las listas
+  if exists (
+    select 1 from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+    where ns.nspname = 'public'
+      and p.proname ~ '(coupon|course_cart|cart_session|course_checkout(s|_)|my_checkout)'
+      and not p.proname = any (v_session || v_service || v_internal)
+  ) then
+    raise exception 'FALLA G13. Hay una función que esta prueba no conoce';
+  end if;
+  foreach v_table in array array['coupons', 'coupon_targets', 'coupon_redemptions', 'course_checkouts'] loop
+    if has_table_privilege('anon', 'public.' || v_table, 'select,insert,update,delete')
+       or has_table_privilege('authenticated', 'public.' || v_table, 'insert,update,delete,truncate')
+       or has_table_privilege('service_role', 'public.' || v_table, 'select,insert,update,delete')
+       or not (select relrowsecurity from pg_class where oid = ('public.' || v_table)::regclass) then
+      raise exception 'FALLA G13. % tiene permisos de tabla para la API o no tiene RLS', v_table;
+    end if;
+  end loop;
+end $$;
+
 select 'TODAS LAS PRUEBAS DE PERMISOS DE FUNCIONES PASARON' as resultado;

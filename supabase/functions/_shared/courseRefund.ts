@@ -14,8 +14,16 @@
 //     red usa la misma, y Stripe contesta el mismo reembolso en lugar de crear otro. Si el cobro ya estaba
 //     devuelto, Stripe lo rechaza y se toma como ya devuelto
 //   - El registro lleva ids y estados, nunca correos, nombres ni llaves
-import type { AuthenticatedUser, FunctionEnv } from './billingTypes.ts';
-import { asRecord, asString, corsHeaders, json, readJsonRecord, type Json } from './http.ts';
+import { isUuid, type AuthenticatedUser, type FunctionEnv } from './billingTypes.ts';
+import {
+  asNumber,
+  asRecord,
+  asString,
+  corsHeaders,
+  json,
+  readJsonRecord,
+  type Json,
+} from './http.ts';
 import { stripeCall, stripeFailureLine, type StripeClient } from './stripe.ts';
 import type { RpcResult } from './video.ts';
 
@@ -94,12 +102,30 @@ export function isRetryable(reply: { ok: boolean; status: number; body: Json }):
 }
 
 /** Pide el reembolso total del cobro. Lanza solo si no hay red */
+/** La parte de un carrito que se devuelve. Sale de admin_begin_course_refund con partial true */
+interface CartPart {
+  checkoutId: string;
+  amountCents: number;
+}
+
+/** partial true pide checkout_id y un monto positivo. Si falta algo no se devuelve nada (undefined) */
+function cartPartOf(start: Json): CartPart | null | undefined {
+  if (start.partial !== true) return null;
+  const checkoutId = asString(start.checkout_id);
+  const amount = asNumber(start.amount_cents);
+  if (!checkoutId || !isUuid(checkoutId) || amount === null || !Number.isInteger(amount) || amount <= 0) {
+    return undefined;
+  }
+  return { checkoutId, amountCents: amount };
+}
+
 async function requestRefund(
   client: StripeClient,
   paymentIntent: string,
   orderId: string | null,
   kind: 'request' | 'incident',
   idempotencyKey: string,
+  cart: CartPart | null = null,
 ): Promise<{ outcome: Outcome; refundId: string | null; detail: Json }> {
   const params = new URLSearchParams({
     payment_intent: paymentIntent,
@@ -107,6 +133,13 @@ async function requestRefund(
     'metadata[kind]': `course_${kind}`,
   });
   if (orderId) params.set('metadata[order_id]', orderId);
+  if (cart) {
+    // Una orden de un carrito comparte el cobro con las demás. Solo se devuelve lo que cobró esa orden, y la
+    // metadata dice de qué compra es para que el aviso del reembolso revierta solo a esa hija
+    params.set('amount', String(cart.amountCents));
+    params.set('metadata[mode]', 'course_cart');
+    params.set('metadata[checkout_id]', cart.checkoutId);
+  }
   const reply = await stripeCall(client, 'POST', '/v1/refunds', params, { idempotencyKey });
   if (reply.ok) {
     const status = asString(reply.body.status);
@@ -187,11 +220,17 @@ export async function handleCourseRefund(
     return fail('provider');
   }
   const kind = start.kind === 'incident' ? 'incident' : 'request';
+  const cart = kind === 'request' ? cartPartOf(start) : null;
+  if (cart === undefined) {
+    // Sin el monto de la hija se devolvería el cobro entero del carrito. Mejor no pedir nada
+    deps.log(`La base marcó la orden ${orderId ?? '?'} como parte de un carrito sin compra o sin monto válidos`);
+    return fail('provider');
+  }
 
   // 2. Stripe. Sin red no se sabe si recibió el pedido: no se registra nada y se reintenta con la misma llave
   let result: Awaited<ReturnType<typeof requestRefund>>;
   try {
-    result = await requestRefund(client, paymentIntent, orderId, kind, idempotencyKey);
+    result = await requestRefund(client, paymentIntent, orderId, kind, idempotencyKey, cart);
   } catch (error) {
     deps.log(`No se pudo hablar con Stripe para devolver. ${error instanceof Error ? error.name : 'error'}`);
     return fail('provider');

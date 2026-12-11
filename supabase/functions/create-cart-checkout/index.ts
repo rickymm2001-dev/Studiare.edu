@@ -1,0 +1,14 @@
+// Abre la compra de varios cursos del carrito, con el cupón que aplica la base, en una sola sesión de Stripe.
+// Verifica el token por su cuenta, igual que create-course-checkout, y responde dónde pagar:
+//   supabase functions deploy create-cart-checkout
+import { handleCreateCartCheckout } from '../_shared/courseCart.ts';
+import { withMonitoring } from '../_shared/monitoring.ts';
+import { courseCheckoutDeps, monitoringDeps } from '../_shared/runtime.ts';
+
+Deno.serve(
+  withMonitoring(
+    'create-cart-checkout',
+    (request) => handleCreateCartCheckout(request, courseCheckoutDeps()),
+    monitoringDeps,
+  ),
+);

@@ -117,6 +117,14 @@
     {
       "file": "supabase/migrations/20261230000001_plan_scopes_ladder.sql",
       "note": "La escalera de planes. Alcance nuevo ai en access_grants y plan_scopes, Premium deja de abrir todos los cursos y abre la IA, has_ai_access para el servidor y las redefiniciones de grant_access y my_access"
+    },
+    {
+      "file": "supabase/migrations/20270102000001_coupons.sql",
+      "note": "Cupones. Tablas coupons, coupon_targets y coupon_redemptions (solo se agrega), alta y cambios del admin con bitácora y el ajuste course_cart con los mínimos en null hasta confirmarlos con Stripe"
+    },
+    {
+      "file": "supabase/migrations/20270102000002_course_cart.sql",
+      "note": "Carrito con una sola orden de pago. course_checkouts agrupa órdenes hijas, columnas nuevas en orders, el reparto del cupón, el pago, la reversa y las lecturas del alumno. Redefine orders_guard, open_course_order, course_order_of_intent, admin_begin_course_refund y access_grant_purchase_email. Va antes de publicar create-cart-checkout y el webhook nuevo"
     }
   ],
   "functions": [
@@ -219,6 +227,11 @@
       "slug": "create-plan-checkout",
       "verifyJwt": true,
       "note": "B3. Abre la suscripción Plus, Pro o Premium en Stripe con el Price guardado en product_prices, solo tarjeta, y comprueba contra Stripe que ese Price cobra lo que dice la base. Detrás de la bandera coursePlans"
+    },
+    {
+      "slug": "create-cart-checkout",
+      "verifyJwt": true,
+      "note": "Carrito. Abre una sola sesión de Stripe para varios cursos con el cupón ya aplicado por la base, un renglón por curso con su monto descontado y sin códigos de promoción de Stripe"
     }
   ],
   "secrets": {

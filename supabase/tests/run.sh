@@ -113,6 +113,12 @@ psql_run -f "$here/person_log_test.sql"
 # B3. La escalera de planes. Premium da herramientas e IA y ningún curso, Pro los cursos con asesorías, Plus solo herramientas, has_ai_access y
 # la forma del alcance ai. Usa usuarios y catálogo propios (prefijo b4) y se deshace entera
 psql_run -f "$here/plan_scopes_ladder_test.sql"
+# Cupones (20270102000001_coupons.sql). Alta y cambios del admin, reparto al centavo, mínimos, alcance, vigencia y topes.
+# Usa usuarios y catálogo propios (prefijo d4) y cada sección se deshace
+psql_run -f "$here/coupons_test.sql"
+# Carrito con una sola orden de pago (20270102000002_course_cart.sql). Hijas, pago, devolución de una hija, contracargo de
+# todo, comisión por hija, un solo correo y que la orden suelta no cambie. Usa usuarios y catálogo propios (prefijo d5)
+psql_run -f "$here/course_cart_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # el tope de dos, que device_policy_setup.sql afloja para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

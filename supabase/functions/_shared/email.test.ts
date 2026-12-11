@@ -452,6 +452,29 @@ describe('correos de pregrado, compra y migración', () => {
     );
   });
 
+  it('una compra del carrito lleva a la pantalla con carrito y dice cuándo vence el primer acceso', () => {
+    const checkout = '1c8f5f8e-1d6a-4c55-9e8e-7f3c2a1b0c9e';
+    const { orderId: _order, ...withoutOrder } = samples.course_payment_pending;
+    const pending = renderEmail(
+      'course_payment_pending',
+      { ...withoutOrder, checkoutId: checkout.toUpperCase(), title: 'Mediastino y 2 cursos más' },
+      ctx,
+    );
+    expect(pending.text).toContain(
+      `Ver cómo pagar en https://app.ejemplo.mx/Studiare-ENARM/compra/resultado?carrito=${checkout}`,
+    );
+    expect(pending.text).not.toContain('orden=');
+    expect(() =>
+      renderEmail('course_payment_pending', { ...withoutOrder, checkoutId: 'x' }, ctx),
+    ).toThrow('Falta checkoutId');
+    const paid = renderEmail(
+      'course_purchase',
+      { ...samples.course_purchase, checkoutId: checkout, itemCount: 3 },
+      ctx,
+    );
+    expect(paid.text).toContain('El primero de tus accesos en vencer dura hasta el 12 de enero de 2027.');
+  });
+
   it('la migración lleva el enlace de crear contraseña y exige una dirección segura', () => {
     const email = renderEmail('migration_welcome', {}, { ...ctx, actionUrl: WELCOME_LINK });
     expect(email.subject).toBe('Tu cuenta ya está en la nueva Studiare');
