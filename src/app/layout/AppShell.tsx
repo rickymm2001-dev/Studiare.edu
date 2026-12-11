@@ -97,7 +97,8 @@ export function AppShell() {
         <header className="glass sticky top-0 z-20 [--enarm-surface:var(--enarm-slate)] text-slate-fg">
           <div
             className={cn(
-              'mx-auto flex min-h-14 w-full max-w-content items-center gap-3 px-5 py-1.5 lg:gap-4 lg:px-8',
+              // A menos de 360 px (un zoom de 200%) la barra se aprieta para que quepan el botón de tema y el chip
+              'mx-auto flex min-h-14 w-full max-w-content items-center gap-3 px-5 py-1.5 max-[359px]:gap-2 max-[359px]:px-3 lg:gap-4 lg:px-8',
               !bare && 'lg:min-h-topbar',
             )}
           >
