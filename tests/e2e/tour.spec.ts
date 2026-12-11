@@ -12,7 +12,13 @@ import { TOUR_STEPS, TOUR_STORAGE_KEY, type TourStep } from '@/features/tour/ste
 import { screenOf } from '@/features/tour/tourMachine';
 import { t } from '@/i18n/es-MX';
 import { tourTexts } from '@/i18n/tour';
-import { expect, expectNoHorizontalOverflow, signUp, test } from './support/fixtures';
+import {
+  expect,
+  expectNoHorizontalOverflow,
+  followSystemTheme,
+  signUp,
+  test,
+} from './support/fixtures';
 import { isPhone, mainNav } from './support/navigation';
 
 test.use({ tourAutoOffer: true });
@@ -427,6 +433,7 @@ test.describe('accesibilidad del globo con axe', () => {
     test.setTimeout(180_000);
     await page.emulateMedia({ colorScheme: 'dark' });
     await register(page);
+    await followSystemTheme(page);
     await expect(page.locator('html')).toHaveClass(/dark/);
     for (let index = 0; index < TOTAL; index += 1) {
       await expect(stepDialog(page, index)).toBeVisible();
