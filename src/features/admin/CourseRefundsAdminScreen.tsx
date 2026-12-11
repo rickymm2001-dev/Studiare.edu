@@ -167,7 +167,7 @@ function RequestFacts({ row }: { row: RefundQueueRow }) {
         {row.studentEmail ? `, ${row.studentEmail}` : ''}
       </p>
       <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm text-fg-muted">
-        <li>{row.daysSincePaid === null ? '' : text.days(row.daysSincePaid)}</li>
+        {row.daysSincePaid === null ? null : <li>{text.days(row.daysSincePaid)}</li>}
         <li>
           {row.watchedPercentAtRequest === null
             ? text.watchedUnknown
@@ -206,9 +206,13 @@ function PendingRequest({
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [isError, setIsError] = useState(false);
   const needsNote = row.isException || row.manualReview;
+  const title = row.title ?? commerceLaneText.refunds.untitled;
+  const student = text.student(row.studentAlias);
   const decide = async (decision: 'approve' | 'reject') => {
     if ((decision === 'reject' || needsNote) && note.trim().length < 3) {
+      setIsError(true);
       setMessage(text.noteRequired);
       return;
     }
@@ -216,8 +220,10 @@ function PendingRequest({
     const result = await api.resolve(row.requestId, decision, note.trim());
     setBusy(false);
     const error = actionError(result);
-    setMessage(error ?? text.done);
-    if (!error) onChanged(text.done);
+    const done = decision === 'approve' ? text.approveDone : text.rejectDone;
+    setIsError(error !== null);
+    setMessage(error ?? done);
+    if (!error) onChanged(done);
   };
   return (
     <li>
@@ -232,14 +238,23 @@ function PendingRequest({
           hint={needsNote ? text.noteRequired : undefined}
         />
         <div className="flex flex-wrap gap-2">
-          <Button disabled={busy} onClick={() => void decide('approve')}>
+          <Button
+            disabled={busy}
+            aria-label={text.approveFor(title, student)}
+            onClick={() => void decide('approve')}
+          >
             {text.approve}
           </Button>
-          <Button variant="danger" disabled={busy} onClick={() => void decide('reject')}>
+          <Button
+            variant="danger"
+            disabled={busy}
+            aria-label={text.rejectFor(title, student)}
+            onClick={() => void decide('reject')}
+          >
             {text.reject}
           </Button>
         </div>
-        <Notice message={message} error={message !== null && message !== text.done} />
+        <Notice message={message} error={isError} />
       </Card>
     </li>
   );
@@ -267,7 +282,7 @@ function ApprovedRequest({
     setBusy(false);
     const error = actionError(result);
     setIsError(error !== null);
-    setMessage(error ?? text.done);
+    setMessage(error ?? text.divertDone);
     if (!error) onChanged(text.divertDone);
   };
   const send = async () => {
@@ -353,8 +368,8 @@ function TransferRequest({
     const result = await api.completeTransfer(row.requestId, reference.trim());
     setBusy(false);
     const error = actionError(result);
-    setMessage(error ?? text.done);
-    if (!error) onChanged(text.done);
+    setMessage(error ?? text.transferDone);
+    if (!error) onChanged(text.transferDone);
   };
   return (
     <li>
@@ -374,7 +389,7 @@ function TransferRequest({
         >
           {text.registerTransfer}
         </Button>
-        <Notice message={message} error={message !== null && message !== text.done} />
+        <Notice message={message} error={message !== null && message !== text.transferDone} />
       </Card>
     </li>
   );
@@ -397,7 +412,7 @@ function RejectedRequest({
     const result = await api.reopen(row.requestId, note.trim());
     setBusy(false);
     const error = actionError(result);
-    setMessage(error ?? text.done);
+    setMessage(error ?? text.reopenDone);
     if (!error) onChanged(text.reopenDone);
   };
   return (
@@ -421,7 +436,7 @@ function RejectedRequest({
         >
           {text.reopen}
         </Button>
-        <Notice message={message} error={message !== null && message !== text.done} />
+        <Notice message={message} error={message !== null && message !== text.reopenDone} />
       </Card>
     </li>
   );
@@ -456,8 +471,8 @@ function IncidentRow({
     setBusy(false);
     const error = actionError(result);
     setIsError(error !== null);
-    setMessage(error ?? text.done);
-    if (!error) onChanged(text.done);
+    setMessage(error ?? text.dismissDone);
+    if (!error) onChanged(text.dismissDone);
   };
   return (
     <li>
@@ -530,8 +545,11 @@ function ExceptionSearch({
   const [note, setNote] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
+  const [busy, setBusy] = useState<'search' | 'open' | null>(null);
   const search = async () => {
+    setBusy('search');
     const result = await api.find(email.trim());
+    setBusy(null);
     if (!result.ok) {
       setIsError(true);
       setMessage(failureText(result.reason));
@@ -541,13 +559,15 @@ function ExceptionSearch({
     setOrders(result.value);
   };
   const open = async (orderId: string) => {
+    setBusy('open');
     const result = await api.openException(orderId, note.trim());
+    setBusy(null);
     const error = actionError(result);
     setIsError(error !== null);
-    setMessage(error ?? text.done);
+    setMessage(error ?? text.exceptionDone);
     if (!error) {
       setOrders(null);
-      onChanged(text.done);
+      onChanged(text.exceptionDone);
     }
   };
   return (
@@ -565,10 +585,10 @@ function ExceptionSearch({
       <Button
         variant="secondary"
         className="self-start"
-        disabled={email.trim().length < 3}
+        disabled={email.trim().length < 3 || busy !== null}
         onClick={() => void search()}
       >
-        {text.exceptionSearch}
+        {busy === 'search' ? text.searching : text.exceptionSearch}
       </Button>
       {orders !== null && orders.length === 0 ? (
         <p className="text-sm text-fg-muted">{text.exceptionNoResults}</p>
@@ -594,10 +614,10 @@ function ExceptionSearch({
                 ) : (
                   <Button
                     variant="secondary"
-                    disabled={note.trim().length < 3}
+                    disabled={note.trim().length < 3 || busy !== null}
                     onClick={() => void open(order.orderId)}
                   >
-                    {text.exceptionOpen}
+                    {busy === 'open' ? text.opening : text.exceptionOpen}
                   </Button>
                 )}
               </li>

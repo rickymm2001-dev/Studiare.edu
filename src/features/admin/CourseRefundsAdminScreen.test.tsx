@@ -97,21 +97,36 @@ describe('Admin, devoluciones de cursos', () => {
   it('aprueba una solicitud normal sin pedir nota', async () => {
     const fake = api([request()]);
     show(fake);
-    fireEvent.click(await screen.findByRole('button', { name: text.approve }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Aprobar/ }));
     await waitFor(() => {
       expect(fake.resolve).toHaveBeenCalledWith(U, 'approve', '');
     });
+    // Dice qué pasó y qué sigue, no solo «Listo»
+    expect(await screen.findByText(text.approveDone)).toBeInTheDocument();
+  });
+
+  it('los botones de cada solicitud dicen de quién y de qué curso son', async () => {
+    const fake = api([request()]);
+    show(fake);
+    expect(
+      await screen.findByRole('button', { name: 'Aprobar la solicitud de Ana por Mediastino' }),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(text.noteLabel), { target: { value: 'No cumple' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Rechazar la solicitud de Ana por Mediastino' }),
+    );
+    expect(await screen.findByText(text.rejectDone)).toBeInTheDocument();
   });
 
   it('rechazar y aprobar una revisión manual piden motivo escrito', async () => {
     const fake = api([request({ manualReview: true })]);
     show(fake);
-    fireEvent.click(await screen.findByRole('button', { name: text.reject }));
-    fireEvent.click(screen.getByRole('button', { name: text.approve }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Rechazar/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
     expect(fake.resolve).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent(text.noteRequired);
     fireEvent.change(screen.getByLabelText(text.noteLabel), { target: { value: 'Revisado' } });
-    fireEvent.click(screen.getByRole('button', { name: text.approve }));
+    fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
     await waitFor(() => {
       expect(fake.resolve).toHaveBeenCalledWith(U, 'approve', 'Revisado');
     });
@@ -140,6 +155,7 @@ describe('Admin, devoluciones de cursos', () => {
     await waitFor(() => {
       expect(fake.completeTransfer).toHaveBeenCalledWith(U, 'SPEI-123');
     });
+    expect(await screen.findByText(text.transferDone)).toBeInTheDocument();
   });
 
   it('resalta una solicitud atorada en refunding', async () => {
@@ -210,6 +226,7 @@ describe('Admin, devoluciones de cursos', () => {
     await waitFor(() => {
       expect(fake.dismiss).toHaveBeenCalledWith(7, 'Ya se devolvió en Stripe');
     });
+    expect(await screen.findByText(text.dismissDone)).toBeInTheDocument();
   });
 
   it('abre una excepción con motivo escrito', async () => {
@@ -243,6 +260,7 @@ describe('Admin, devoluciones de cursos', () => {
     await waitFor(() => {
       expect(fake.openException).toHaveBeenCalledWith(U, 'Cobro doble');
     });
+    expect(await screen.findByText(text.exceptionDone)).toBeInTheDocument();
   });
 
   it('un fallo o un permiso negado se dice y deja reintentar', async () => {
