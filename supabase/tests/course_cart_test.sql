@@ -438,7 +438,7 @@ begin
   perform pg_temp.expect(rq ->> 'ok' = 'true', 'N6. La solicitud de una hija debía aceptarse');
   perform pg_temp.owner();
   perform pg_temp.as_user('adm');
-  perform public.admin_resolve_course_refund((rq ->> 'request_id')::uuid, 'approve', null);
+  perform public.admin_resolve_course_refund((rq ->> 'request_id')::uuid, 'approve', 'Aprobada tras revisar a mano');
   b := public.admin_begin_course_refund((rq ->> 'request_id')::uuid, null);
   perform pg_temp.owner();
   -- Stripe recibe el monto exacto de la hija, no el cobro entero
