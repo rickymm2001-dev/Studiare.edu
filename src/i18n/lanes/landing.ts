@@ -24,6 +24,7 @@ export const landingLaneText = {
       label: 'Secciones de la portada',
       catalog: 'Cursos',
       method: 'Cómo funciona',
+      team: 'Quiénes somos',
       plans: 'Planes',
       faq: 'Preguntas',
       login: 'Entrar',

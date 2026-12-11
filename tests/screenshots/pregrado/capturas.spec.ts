@@ -3,7 +3,7 @@
 // index.html que las muestra en orden (ver indice.ts). Uso, npm run capturas:pregrado
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page, TestInfo } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import type { FakeSupabaseServer } from '../../e2e/support/fakeSupabase';
 import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
@@ -16,6 +16,7 @@ import { ADMIN, expect, signIn, STUDENT, test } from '../../e2e/pregrado/support
 import {
   installInstructorServer,
   TEST_INSTRUCTOR,
+  TEST_TEAM,
 } from '../../e2e/pregrado/support/instructorServer';
 import { CAPTURAS_DIR } from './indice';
 
@@ -40,17 +41,23 @@ async function shot(
   number: number,
   slug: string,
   title: string,
+  target?: Locator,
 ): Promise<void> {
   const device = info.project.name === 'pregrado-mobile' ? 'telefono' : 'escritorio';
   const name = `${String(number).padStart(2, '0')}-${slug}-${device}`;
   mkdirSync(join(CAPTURAS_DIR, '.fichas'), { recursive: true });
   const file = join(CAPTURAS_DIR, `${name}.png`);
-  try {
-    await page.screenshot({ path: file, fullPage: true });
-  } catch {
-    // Una página muy larga en teléfono pasa el tamaño máximo de imagen del navegador a doble densidad. Se toma a
-    // densidad sencilla, que se ve menos nítida pero completa
-    await page.screenshot({ path: file, fullPage: true, scale: 'css' });
+  if (target) {
+    // Solo una parte de la página, por ejemplo una sección de la portada
+    await target.screenshot({ path: file });
+  } else {
+    try {
+      await page.screenshot({ path: file, fullPage: true });
+    } catch {
+      // Una página muy larga en teléfono pasa el tamaño máximo de imagen del navegador a doble densidad. Se toma a
+      // densidad sencilla, que se ve menos nítida pero completa
+      await page.screenshot({ path: file, fullPage: true, scale: 'css' });
+    }
   }
   writeFileSync(
     join(CAPTURAS_DIR, '.fichas', `${name}.json`),
@@ -68,10 +75,10 @@ const capture = (
   number: number,
   slug: string,
   title: string,
-  run: (args: Args, snap: () => Promise<void>) => Promise<void>,
+  run: (args: Args, snap: (target?: Locator) => Promise<void>) => Promise<void>,
 ): void => {
   test(`${String(number).padStart(2, '0')} ${title}`, async ({ page, cloud, courses }, info) => {
-    await run({ page, cloud, courses }, () => shot(page, info, number, slug, title));
+    await run({ page, cloud, courses }, (target) => shot(page, info, number, slug, title, target));
   });
 };
 
@@ -538,15 +545,61 @@ test.describe('capturas de instructores y compras', () => {
 
   capture(
     33,
-    'portada-instructores',
-    'Portada con la sección de instructores',
+    'portada-quienes-somos',
+    'Portada con la sección Quiénes somos',
     async ({ page, cloud }, snap) => {
       await withFlags(page, cloud, { instructorProfiles: true });
-      await installInstructorServer(page.context());
+      await installInstructorServer(page.context(), TEST_TEAM);
       await page.goto('/');
       await expect(
         page.getByRole('heading', { name: t.lanes.instructors.landing.title }),
       ).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await snap();
+    },
+  );
+
+  // Solo la sección, con dos personas con foto y dos con iniciales (todas de prueba)
+  capture(
+    39,
+    'quienes-somos-seccion',
+    'Sección Quiénes somos, con perfiles de prueba',
+    async ({ page, cloud }, snap) => {
+      await withFlags(page, cloud, { instructorProfiles: true });
+      await installInstructorServer(page.context(), TEST_TEAM);
+      await page.goto('/');
+      const section = page.getByRole('region', { name: t.lanes.instructors.landing.title });
+      await section.scrollIntoViewIfNeeded();
+      const photos = section.locator('img[data-team-photo]');
+      await expect
+        .poll(() =>
+          photos.evaluateAll((all) =>
+            (all as HTMLImageElement[]).every((img) => img.complete && img.naturalWidth > 0),
+          ),
+        )
+        .toBe(true);
+      // La barra fija de arriba taparía el título en el recorte de la sección
+      await page.addStyleTag({ content: '.lm-topbar { visibility: hidden !important; }' });
+      await snap(section);
+    },
+  );
+
+  // Con cero perfiles publicados la portada no trae la sección ni su enlace en la barra
+  capture(
+    40,
+    'portada-sin-perfiles',
+    'Portada con cero perfiles publicados',
+    async ({ page, cloud }, snap) => {
+      await withFlags(page, cloud, { instructorProfiles: true });
+      await installInstructorServer(page.context(), []);
+      const answered = page.waitForResponse((response) =>
+        response.url().endsWith('/rpc/public_instructors'),
+      );
+      await page.goto('/');
+      await answered;
+      await expect(page.getByRole('link', { name: t.lanes.landing.pregrado.nav.team })).toHaveCount(
+        0,
+      );
       await page.waitForLoadState('networkidle');
       await snap();
     },

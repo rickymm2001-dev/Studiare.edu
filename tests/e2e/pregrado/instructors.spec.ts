@@ -6,10 +6,11 @@ import type { Page } from '@playwright/test';
 import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
+import { landingLaneText } from '@/i18n/lanes/landing';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { IDS } from './support/courseWorld';
 import { expect, signIn, STUDENT, test as base } from './support/fixtures';
-import { installInstructorServer, TEST_INSTRUCTOR } from './support/instructorServer';
+import { installInstructorServer, TEST_INSTRUCTOR, TEST_TEAM } from './support/instructorServer';
 
 const test = base.extend<{ instructors: undefined }>({
   instructors: [
@@ -37,6 +38,65 @@ const enableFlag = async (
     [FLAGS_KEY],
   );
 };
+
+const nav = landingLaneText.pregrado.nav;
+
+test.describe('portada, sección Quiénes somos', () => {
+  test('con perfiles publicados muestra las fotos y el enlace baja a la sección', async ({
+    page,
+    cloud,
+    context,
+  }, info) => {
+    await enableFlag(page, cloud);
+    await installInstructorServer(context, TEST_TEAM);
+    await page.goto('/');
+    const section = page.getByRole('region', { name: text.landing.title });
+    await expect(section).toBeVisible();
+    await expect(section.getByRole('listitem')).toHaveCount(TEST_TEAM.length);
+    // Dos con foto y dos con iniciales. La foto sí carga
+    await expect(section.locator('img[data-team-photo]')).toHaveCount(2);
+    await expect(section.locator('[data-team-initials]')).toHaveCount(2);
+    const photo = section.locator('img[data-team-photo]').first();
+    await photo.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+      .toBe(true);
+
+    // En escritorio el enlace va en la barra. En teléfono la barra no trae enlaces de sección y va en el pie
+    const desktop = info.project.name === 'pregrado-desktop';
+    const link = desktop
+      ? page.getByRole('navigation', { name: nav.label }).getByRole('link', { name: nav.team })
+      : page.locator('footer').getByRole('link', { name: nav.team });
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(/#quienes-somos$/);
+    await expect(section.getByRole('heading', { level: 2 })).toBeInViewport();
+
+    // Cada tarjeta lleva al perfil
+    await section
+      .getByRole('link', { name: text.landing.openProfile(TEST_TEAM[0]?.display_name ?? '') })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/instructores/${TEST_TEAM[0]?.slug ?? ''}$`));
+  });
+
+  test('con cero perfiles publicados no deja sección ni enlace', async ({
+    page,
+    cloud,
+    context,
+  }) => {
+    await enableFlag(page, cloud);
+    await installInstructorServer(context, []);
+    const answered = page.waitForResponse((response) =>
+      response.url().endsWith('/rpc/public_instructors'),
+    );
+    await page.goto('/');
+    await answered;
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('region', { name: text.landing.title })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: nav.team })).toHaveCount(0);
+    await expect(page.locator('#quienes-somos')).toHaveCount(0);
+  });
+});
 
 test.describe('perfil público de instructor', () => {
   test('un visitante sin sesión abre el perfil y llega a la ficha del curso', async ({

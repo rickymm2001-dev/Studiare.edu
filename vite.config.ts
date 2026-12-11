@@ -77,6 +77,8 @@ function contentSecurityPolicy(env: Record<string, string>): Plugin {
     // trae además el nombre de CDN de la biblioteca (VITE_BUNNY_CDN_HOST, público por diseño)
     video: readAudience(env) === 'pregrado' && supabaseOrigin !== undefined,
     bunnyThumbnailOrigin: bunnyThumbnailOriginOf(env.VITE_BUNNY_CDN_HOST),
+    // Fotos del perfil público de instructor. Solo en pregrado y con servidor, que es donde existen esos perfiles
+    instructorPhotos: readAudience(env) === 'pregrado' && supabaseOrigin !== undefined,
   };
   let publicDir = '';
   return {

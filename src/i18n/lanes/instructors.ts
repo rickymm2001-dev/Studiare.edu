@@ -26,10 +26,11 @@ export const instructorsLaneText = {
     documentTitle: (name: string) => `${name}, instructor`,
     role: 'Instructor',
   },
-  // Sección de la portada
+  // Sección «Quiénes somos» de la portada
   landing: {
-    title: 'Quién te da las clases',
-    intro: 'Cada curso lo prepara y lo publica su instructor. Conócelos antes de empezar.',
+    title: 'Quiénes somos',
+    intro:
+      'Somos quienes preparan y dan las clases de Studiare. Elige a alguien para conocer su perfil y sus cursos.',
     listLabel: 'Instructores de Studiare',
     openProfile: (name: string) => `Ver el perfil de ${name}`,
   },

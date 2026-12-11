@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Perfil público, sección de la portada y pestaña de la ficha. Con bandera apagada no piden nada
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
@@ -70,23 +70,61 @@ describe('perfil público', () => {
   });
 });
 
-describe('sección Instructores de la portada', () => {
-  it('lista foto o iniciales, nombre y enlace al perfil', async () => {
+describe('sección «Quiénes somos» de la portada', () => {
+  it('se llama Quiénes somos y lista nombre, línea y enlace al perfil', async () => {
+    const onShown = vi.fn();
     render(
       <MemoryRouter>
-        <InstructorsSection load={() => Promise.resolve({ ok: true, instructors: [card] })} />
+        <InstructorsSection
+          onShown={onShown}
+          load={() => Promise.resolve({ ok: true, instructors: [card] })}
+        />
       </MemoryRouter>,
     );
-    const link = await screen.findByRole('link', {
+    const section = await screen.findByRole('region', { name: 'Quiénes somos' });
+    expect(section).toHaveAttribute('id', 'quienes-somos');
+    const link = within(section).getByRole('link', {
       name: instructorsLaneText.landing.openProfile('Ana Pérez'),
     });
     expect(link).toHaveAttribute('href', '/instructores/ana-perez');
+    expect(within(link).getByText('Fisiología sin miedo')).toBeVisible();
+    expect(onShown).toHaveBeenCalledTimes(1);
   });
 
-  it('sin instructores publicados o con un fallo no pinta nada', async () => {
+  it('con foto la pinta grande y sin foto pinta las iniciales', async () => {
+    const withPhoto = {
+      ...card,
+      slug: 'luis-gomez',
+      displayName: 'Luis Gómez',
+      photoPath: 'u/foto.jpg',
+      photoUrl: 'https://fotos.invalid/u/foto.jpg',
+    };
+    const { container } = render(
+      <MemoryRouter>
+        <InstructorsSection
+          load={() => Promise.resolve({ ok: true, instructors: [card, withPhoto] })}
+        />
+      </MemoryRouter>,
+    );
+    await screen.findByRole('region', { name: 'Quiénes somos' });
+    const photos = container.querySelectorAll('img[data-team-photo]');
+    expect(photos).toHaveLength(1);
+    expect(photos[0]).toHaveAttribute('src', 'https://fotos.invalid/u/foto.jpg');
+    // La foto es decorativa, el nombre ya va en el texto del enlace
+    expect(photos[0]).toHaveAttribute('alt', '');
+    const initials = container.querySelectorAll('[data-team-initials]');
+    expect(initials).toHaveLength(1);
+    expect(initials[0]).toHaveTextContent('AP');
+  });
+
+  it('sin instructores publicados o con un fallo no pinta nada ni avisa a la portada', async () => {
+    const onShown = vi.fn();
     const empty = render(
       <MemoryRouter>
-        <InstructorsSection load={() => Promise.resolve({ ok: true, instructors: [] })} />
+        <InstructorsSection
+          onShown={onShown}
+          load={() => Promise.resolve({ ok: true, instructors: [] })}
+        />
       </MemoryRouter>,
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -94,11 +132,15 @@ describe('sección Instructores de la portada', () => {
     empty.unmount();
     const failed = render(
       <MemoryRouter>
-        <InstructorsSection load={() => Promise.resolve({ ok: false, reason: 'failed' })} />
+        <InstructorsSection
+          onShown={onShown}
+          load={() => Promise.resolve({ ok: false, reason: 'failed' })}
+        />
       </MemoryRouter>,
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(failed.container).toBeEmptyDOMElement();
+    expect(onShown).not.toHaveBeenCalled();
   });
 });
 

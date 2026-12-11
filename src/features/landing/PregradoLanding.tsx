@@ -7,7 +7,7 @@
 // pie. Un solo movimiento no pedido, la composición del héroe al cargar. Las lecturas se bajan
 // con import dinámico para que nada de datos entre al JavaScript inicial. El texto vive en src/i18n/lanes/landing.ts
 import { ArrowRight, Check, ChevronDown } from 'lucide-react';
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
@@ -34,10 +34,11 @@ import {
 } from './landingData';
 import { useActiveSection } from './useReveal';
 import type { LoadInstructors } from '@/features/instructors/loaders';
+import { TEAM_SECTION_ID } from '@/features/instructors/paths';
 import './landing.css';
 import './lamina.css';
 
-// La sección Instructores se baja aparte y solo con la bandera instructorProfiles prendida (replanteo, etapa 4)
+// La sección «Quiénes somos» (los instructores con perfil publicado) se baja aparte y solo con la bandera instructorProfiles prendida (replanteo, etapa 4)
 const InstructorsSection = lazy(() =>
   import('@/features/instructors/InstructorsSection').then((module) => ({
     default: module.InstructorsSection,
@@ -66,14 +67,22 @@ export function PregradoLanding({
 }: PregradoLandingProps) {
   const showPlans = plansEnabled();
   const showInstructors = instructorsEnabled();
+  // «Quiénes somos» solo entra a la barra y al pie cuando la sección sí se pintó (hay al menos un perfil publicado).
+  // Con cero perfiles, con un fallo o con la bandera apagada no queda un enlace que no lleva a nada
+  const [teamShown, setTeamShown] = useState(false);
+  const onTeamShown = useCallback(() => {
+    setTeamShown(true);
+  }, []);
+  const showTeamLink = showInstructors && teamShown;
   const navItems = useMemo<LandingNavItem[]>(
     () => [
       { id: 'catalogo', label: text.nav.catalog, to: catalogPath },
       { id: 'metodo', label: text.nav.method },
+      ...(showTeamLink ? [{ id: TEAM_SECTION_ID, label: text.nav.team }] : []),
       ...(showPlans ? [{ id: 'planes', label: text.nav.plans }] : []),
       { id: 'preguntas', label: text.nav.faq },
     ],
-    [showPlans],
+    [showPlans, showTeamLink],
   );
   const sectionIds = useMemo(
     () => navItems.filter((item) => !item.to).map((item) => item.id),
@@ -158,7 +167,10 @@ export function PregradoLanding({
           portada, que tiene su propia bandera (landingInstructors). Nunca las dos */}
       {showInstructors ? (
         <Suspense fallback={null}>
-          <InstructorsSection {...(loadInstructors ? { load: loadInstructors } : {})} />
+          <InstructorsSection
+            onShown={onTeamShown}
+            {...(loadInstructors ? { load: loadInstructors } : {})}
+          />
         </Suspense>
       ) : (
         <LandingInstructors />

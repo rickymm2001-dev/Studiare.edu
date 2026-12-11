@@ -34,6 +34,33 @@ export const TEST_INSTRUCTOR: FakeInstructor = {
   ],
 };
 
+/**
+ * Cuatro personas de relleno para la sección «Quiénes somos» de la portada. Dos con foto (la sirve este servidor,
+ * un dibujo que dice «Foto de prueba») y dos sin foto, que salen con sus iniciales. Nadie es real
+ */
+const person = (n: number, name: string, withPhoto: boolean): FakeInstructor => ({
+  slug: `persona-de-prueba-${String(n)}`,
+  display_name: name,
+  tagline: `Línea de prueba ${String(n)} (dato de prueba)`,
+  bio: 'Semblanza de relleno, solo de prueba.',
+  photo_path: withPhoto ? `d5d5d5d5-0000-4000-8000-00000000000${String(n)}/photo.jpg` : null,
+  courses: [],
+});
+export const TEST_TEAM: FakeInstructor[] = [
+  person(1, 'Persona de prueba Uno', true),
+  person(2, 'Persona de prueba Dos', false),
+  person(3, 'Persona de prueba Tres', true),
+  person(4, 'Persona de prueba Cuatro', false),
+];
+
+/** La foto de relleno. Un dibujo neutro, marcado como de prueba, para no usar la cara de nadie */
+const TEST_PHOTO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+<rect width="600" height="600" fill="#dbe4ee"/>
+<circle cx="300" cy="235" r="105" fill="#9fb2c8"/>
+<path d="M95 600c0-125 92-215 205-215s205 90 205 215z" fill="#9fb2c8"/>
+<text x="300" y="565" text-anchor="middle" font-family="sans-serif" font-size="30" fill="#33475b">Foto de prueba</text>
+</svg>`;
+
 const NAMES = new Set(['public_instructors', 'public_instructor', 'public_subject_instructor']);
 
 const cors = (request: Request): Record<string, string> => ({
@@ -53,6 +80,16 @@ export async function installInstructorServer(
     tagline: one.tagline,
     photo_path: one.photo_path,
   });
+  await context.route(
+    `${FAKE_SUPABASE_URL}/storage/v1/object/public/instructor-photos/**`,
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { ...cors(route.request()), 'content-type': 'image/svg+xml' },
+        body: TEST_PHOTO,
+      });
+    },
+  );
   await context.route(`${FAKE_SUPABASE_URL}/rest/v1/rpc/*`, async (route) => {
     const request = route.request();
     const name = new URL(request.url()).pathname.split('/').pop() ?? '';

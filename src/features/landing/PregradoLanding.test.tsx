@@ -292,6 +292,69 @@ describe('portada pública de pregrado, herramientas y cómo funciona', () => {
   });
 });
 
+describe('portada pública de pregrado, Quiénes somos', () => {
+  const person = {
+    slug: 'persona-de-prueba',
+    displayName: 'Persona de prueba',
+    tagline: 'Línea de prueba',
+    photoPath: null,
+    photoUrl: null,
+  };
+  const teamLinks = () => screen.queryAllByRole('link', { name: text.nav.team });
+
+  it('con perfiles publicados pinta la sección y su enlace en la barra y en el pie', async () => {
+    renderLanding({
+      instructorsEnabled: () => true,
+      loadInstructors: () => Promise.resolve({ ok: true, instructors: [person] }),
+    });
+    const section = await screen.findByRole('region', { name: text.nav.team });
+    expect(within(section).getByText('Persona de prueba')).toBeVisible();
+    await waitFor(() => {
+      expect(teamLinks()).toHaveLength(2);
+    });
+    for (const link of teamLinks()) {
+      expect(link).toHaveAttribute('href', `#${section.id}`);
+    }
+    // Entre Cómo funciona y Preguntas, en el orden en que salen las secciones
+    const nav = screen.getByRole('navigation', { name: text.nav.label });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual([text.nav.catalog, text.nav.method, text.nav.team, text.nav.faq]);
+  });
+
+  it('con cero perfiles o con un fallo no deja sección ni enlace', async () => {
+    const none = vi.fn(() => Promise.resolve({ ok: true as const, instructors: [] }));
+    const empty = renderLanding({ instructorsEnabled: () => true, loadInstructors: none });
+    await waitFor(() => {
+      expect(none).toHaveBeenCalled();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByRole('region', { name: text.nav.team })).toBeNull();
+    expect(teamLinks()).toHaveLength(0);
+    empty.unmount();
+    const broken = vi.fn(() => Promise.resolve({ ok: false as const, reason: 'failed' as const }));
+    renderLanding({ instructorsEnabled: () => true, loadInstructors: broken });
+    await waitFor(() => {
+      expect(broken).toHaveBeenCalled();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByRole('region', { name: text.nav.team })).toBeNull();
+    expect(teamLinks()).toHaveLength(0);
+  });
+
+  it('con la bandera apagada no pide los perfiles ni deja enlace', async () => {
+    const loadInstructors = vi.fn(() =>
+      Promise.resolve({ ok: true as const, instructors: [person] }),
+    );
+    renderLanding({ instructorsEnabled: () => false, loadInstructors });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(loadInstructors).not.toHaveBeenCalled();
+    expect(teamLinks()).toHaveLength(0);
+  });
+});
+
 describe('portada pública de pregrado, planes', () => {
   const offers: PlanOffer[] = [
     {

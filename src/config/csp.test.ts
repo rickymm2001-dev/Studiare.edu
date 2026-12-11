@@ -3,6 +3,7 @@ import {
   APPLE_DOMAIN_FILE_PATH,
   HEADERS_FILE_LIMITS,
   IMMUTABLE_CACHE_CONTROL,
+  INSTRUCTOR_PHOTOS_PATH,
   BUNNY_PLAYER_ORIGIN,
   BUNNY_UPLOAD_ORIGIN,
   STRIPE_CONNECT_ORIGINS,
@@ -24,6 +25,7 @@ import {
   YOUTUBE_PLAYER_ORIGIN,
   type CspOptions,
 } from './csp';
+import { INSTRUCTOR_PHOTO_BUCKET } from '@/data/instructor/profiles';
 
 const directive = (policy: string, name: string) =>
   policy
@@ -496,6 +498,36 @@ describe('límites de Cloudflare para _headers (B17, 2.1 y H4)', () => {
       longestLine: 6,
     });
     expect(headersFileStats('')).toEqual({ rules: 0, longestLine: 0 });
+  });
+});
+
+describe('fotos del perfil público de instructor', () => {
+  const base: CspOptions = { supabaseOrigin: 'https://abcd1234.supabase.co' };
+  const folder = 'https://abcd1234.supabase.co/storage/v1/object/public/instructor-photos/';
+
+  it('sin la opción, apagada o sin Supabase, la política queda exactamente como estaba', () => {
+    expect(buildMetaCsp({ ...base, instructorPhotos: false })).toBe(buildMetaCsp(base));
+    expect(buildMetaCsp({ ...base, instructorPhotos: undefined })).toBe(buildMetaCsp(base));
+    expect(buildMetaCsp({ instructorPhotos: true })).toBe(buildMetaCsp());
+    expect(directive(buildMetaCsp(base), 'img-src')).toBe("'self' data: blob:");
+  });
+
+  it('prendida suma a img-src solo la carpeta pública de las fotos, y a ninguna otra directiva', () => {
+    const options: CspOptions = { ...base, instructorPhotos: true };
+    for (const policy of [buildMetaCsp(options), buildHeaderCsp(options)]) {
+      expect(directive(policy, 'img-src')).toBe(`'self' data: blob: ${folder}`);
+      // No abre el proyecto entero a las imágenes, ni otra carpeta del almacenamiento
+      expect(directive(policy, 'img-src')).not.toMatch(/supabase\.co(\s|$)/);
+      expect(policy.split(folder)).toHaveLength(2);
+    }
+    const without = buildMetaCsp(base);
+    const withPhotos = buildMetaCsp(options);
+    expect(withPhotos.replace(` ${folder}`, '')).toBe(without);
+    expect(buildHeadersFile(options)).toContain(folder);
+  });
+
+  it('la carpeta es la del depósito de fotos y termina en diagonal', () => {
+    expect(INSTRUCTOR_PHOTOS_PATH).toBe(`/storage/v1/object/public/${INSTRUCTOR_PHOTO_BUCKET}/`);
   });
 });
 

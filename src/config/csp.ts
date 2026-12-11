@@ -32,7 +32,20 @@ export interface CspOptions {
    * video, así que solo se usan después de que lesson-playback concedió la clase, nunca en la vitrina
    */
   bunnyThumbnailOrigin?: string | undefined;
+  /**
+   * Fotos del perfil público de instructor (sección «Quiénes somos», perfil y pestaña Instructor). Prendida y con
+   * supabaseOrigin suma a img-src solo la carpeta pública de esas fotos en el almacenamiento de Supabase, con su ruta
+   * completa, y nada más del proyecto. Apagada o ausente, img-src queda como estaba
+   */
+  instructorPhotos?: boolean | undefined;
 }
+
+/**
+ * La carpeta pública de las fotos de instructor dentro del origen de Supabase. Termina en diagonal para que la
+ * política acepte cualquier archivo de esa carpeta y ninguna otra ruta. El nombre del depósito es el de
+ * INSTRUCTOR_PHOTO_BUCKET (src/data/instructor/profiles.ts). Una prueba cuida que no se separen
+ */
+export const INSTRUCTOR_PHOTOS_PATH = '/storage/v1/object/public/instructor-photos/';
 
 /**
  * Lo que sabe agregar buildHeadersFile además de la política (B17, 2.1). Son datos del build y no de la
@@ -155,6 +168,7 @@ function sharedDirectives({
   walletPayments,
   video,
   bunnyThumbnailOrigin,
+  instructorPhotos,
 }: CspOptions): [string, string][] {
   const stripe = walletPayments === true;
   const withVideo = video === true;
@@ -174,6 +188,10 @@ function sharedDirectives({
       [
         "'self' data: blob:",
         ...(withVideo && bunnyThumbnailOrigin ? [bunnyThumbnailOrigin] : []),
+        // Las fotos de instructor son archivos públicos del almacenamiento. Solo su carpeta, no todo el proyecto
+        ...(instructorPhotos === true && supabaseOrigin
+          ? [`${supabaseOrigin}${INSTRUCTOR_PHOTOS_PATH}`]
+          : []),
       ].join(' '),
     ],
     // Vite incrusta como data: las fuentes más chicas de 4 KB, y la política las bloquearía sin esto
