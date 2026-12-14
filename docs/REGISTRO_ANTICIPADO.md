@@ -81,9 +81,10 @@ Ricardo dio su sí para activarlo todo y eligió el código INVESTIGA15. Lo que 
 
 Lo que falta.
 
-1. El primer registro real, para ver llegar el correo con el código. Hasta entonces el envío por Resend solo está probado con servicios simulados.
-2. Al abrir el curso, crear el cupón `INVESTIGA15` con `admin_create_coupon`.
-3. El aviso de apertura que promete el correo todavía no existe.
+1. Al abrir el curso, crear el cupón `INVESTIGA15` con `admin_create_coupon`.
+2. El aviso de apertura que promete el correo todavía no existe.
+
+**Probado de punta a punta.** Ricardo hizo el primer registro el mismo 14 de diciembre. El correo salió a los 13 segundos, al primer intento, y él confirmó que le llegó con el código. Ese registro ocupa 1 de los 50 lugares.
 
 ### Riesgos que quedan
 
