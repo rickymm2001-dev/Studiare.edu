@@ -223,22 +223,13 @@ export const landingLaneText = {
         },
       },
     },
-    /** Sección Así se ve por dentro. Capturas reales del sitio, sin cuenta y sin precios (scripts/landing-captures.ts) */
+    /** Sección Todo tu estudio en una sola pantalla (lámina 12 del rediseño). Una imagen de la pantalla de la clase */
     screens: {
-      title: 'Así se ve por dentro',
-      intro: 'Antes de comprar ves qué trae cada materia, clase por clase y con su duración.',
-      shots: {
-        'subject-desktop': {
-          alt: 'Tres cursos de una materia en el catálogo de Studiare, cada uno con su portada, su nombre y cuántas clases trae',
-          caption: 'Cada materia se divide en cursos, y cada curso dice cuántas clases trae.',
-        },
-        'block-phone': {
-          alt: 'El temario de un curso visto en un teléfono, con las clases numeradas y su duración',
-          caption:
-            'El temario de un curso en tu teléfono, con las clases en el orden en que se estudian.',
-        },
-      },
-      capturedNote: (date: string) => `Capturas del catálogo de Studiare, tomadas el ${date}.`,
+      title: 'Todo tu estudio en una sola pantalla',
+      intro:
+        'Un espacio limpio y sin distracciones donde ves tu clase en video, ubicas cada tema con su duración exacta y avanzas a tu propio ritmo.',
+      alt: 'La pantalla de una clase de Studiare. A la izquierda el video de Glucólisis y a la derecha tus apuntes, con las pestañas de tarjetas y transcripción, y arriba los botones para ir a la clase anterior y a la siguiente',
+      note: 'Imagen de muestra de una clase de Bioquímica.',
     },
     faqTitle: 'Antes de comprar',
     faqIntro: 'Lo que conviene saber antes de pagar tu primera clase.',

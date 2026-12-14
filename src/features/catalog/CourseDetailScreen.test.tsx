@@ -300,4 +300,27 @@ describe('Ficha de curso', () => {
     fireEvent.click(within(alert).getByRole('button'));
     expect(await screen.findByRole('heading', { level: 1, name: 'Bloque uno' })).toBeVisible();
   });
+
+  // Con el carrito prendido (bandera courseCart) el curso es la materia completa y esta dirección lleva a su ficha
+  it('con el carrito prendido lleva a la ficha nueva del curso con la unidad desplegada, sin cargar nada', () => {
+    const load = vi.fn(loadCatalog);
+    open({ cartEnabled: true, loadCatalog: load });
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      '/cursos/materia-de-prueba?unidad=bloque-uno',
+    );
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('con el carrito prendido conserva la pestaña de Instructor o de Reseñas y suelta las que ya no existen', () => {
+    open({ cartEnabled: true }, '/cursos/materia-de-prueba/bloque-uno?tab=reviews');
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      '/cursos/materia-de-prueba?unidad=bloque-uno&tab=reviews',
+    );
+    cleanup();
+    open({ cartEnabled: true }, '/cursos/materia-de-prueba/bloque-uno?tab=syllabus');
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      '/cursos/materia-de-prueba?unidad=bloque-uno',
+    );
+    expect(screen.getByTestId('where')).not.toHaveTextContent('tab=');
+  });
 });

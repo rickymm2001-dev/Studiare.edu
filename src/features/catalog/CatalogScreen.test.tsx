@@ -11,6 +11,7 @@ import { accessEntry, IDS, NOW, TEST_PRICES } from '@/features/store/testFixture
 import { t } from '@/i18n/es-MX';
 import { CatalogScreen } from './CatalogScreen';
 import { CourseCover } from './CourseCover';
+import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { OTHER, OTHER_PRICES, TWO_SUBJECTS } from './testCatalog';
 
 afterEach(() => {
@@ -271,5 +272,35 @@ describe('Catálogo de cursos', () => {
     fireEvent.click(within(alert).getByRole('button'));
     expect(await screen.findByRole('list', { name: text.regionLabel })).toBeVisible();
     expect(loadCatalog).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Catálogo de cursos, desvío al catálogo nuevo con el carrito', () => {
+  const next = {
+    loadUpcoming: () => Promise.resolve([]),
+    loadQuizScopes: () => Promise.resolve(null),
+  };
+
+  it('con el carrito prendido muestra el catálogo nuevo, una tarjeta por materia y el temario en árbol', async () => {
+    open({ cartEnabled: true, next });
+    await screen.findByRole('list', { name: text.regionLabel });
+    expect(titles()).toEqual(['Materia de prueba', 'Anatomía de prueba']);
+    expect(screen.getByRole('navigation', { name: courseCatalogLaneText.treeTitle })).toBeVisible();
+    expect(screen.queryByRole('navigation', { name: text.subjectsLabel })).toBeNull();
+    expect(screen.getByText(t.billing.price(TEST_PRICES.subject))).toBeVisible();
+    expect(document.querySelector('[data-course-catalog]')).not.toBeNull();
+  });
+
+  it('con el carrito apagado, que es como está la bandera hoy, queda el catálogo de siempre', async () => {
+    open({ cartEnabled: false });
+    await screen.findByRole('list', { name: text.regionLabel });
+    expect(titles()).toEqual(['Bloque uno', 'Bloque dos', 'Alfa del corazón']);
+    expect(screen.getByRole('navigation', { name: text.subjectsLabel })).toBeVisible();
+    expect(document.querySelector('[data-course-catalog]')).toBeNull();
+    // Sin inyectar nada manda la bandera, apagada en los tres entornos
+    cleanup();
+    open();
+    await screen.findByRole('list', { name: text.regionLabel });
+    expect(document.querySelector('[data-course-catalog]')).toBeNull();
   });
 });

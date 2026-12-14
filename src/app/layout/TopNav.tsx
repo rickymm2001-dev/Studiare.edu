@@ -39,7 +39,12 @@ export function TopNav({ nav }: { nav: RoleNav }) {
     <nav
       id={TOP_NAV_ID}
       aria-label={t.nav.label}
-      className="ml-auto hidden items-center gap-5 lg:flex xl:gap-6"
+      className={cn(
+        'hidden items-center lg:flex',
+        // En pregrado los enlaces se reparten parejo entre el buscador y los botones de la derecha, como en la barra
+        // de las láminas del rediseño (14 de diciembre de 2026). En el ENARM van juntos a la derecha
+        light ? 'min-w-0 flex-1 justify-evenly lg:-mx-4' : 'ml-auto gap-5 xl:gap-6',
+      )}
     >
       {topBarItems(nav).map((item) => {
         const active = isNavItemActive(item, pathname);

@@ -12,6 +12,8 @@ export const lessonLaneText = {
     quiz: 'Cuestionario',
     syllabus: 'Temario',
     transcript: 'Transcripción',
+    /** En el teléfono los materiales de la clase son una pestaña más */
+    materials: 'Materiales',
   },
   panelLoading: 'Cargando',
   syllabus: {
@@ -30,7 +32,9 @@ export const lessonLaneText = {
       title: 'Lo que ya tenías de esta clase',
       notes: 'Tus apuntes de esta clase',
       cards: (count: number) =>
-        count === 1 ? 'Tu tarjeta de esta clase' : `Tus ${count.toLocaleString('es-MX')} tarjetas de esta clase`,
+        count === 1
+          ? 'Tu tarjeta de esta clase'
+          : `Tus ${count.toLocaleString('es-MX')} tarjetas de esta clase`,
       hint: 'Se abren en Estudio, aunque ya no tengas la clase activa.',
     },
   },
@@ -67,7 +71,9 @@ export const lessonLaneText = {
     savedAt: (clock: string) => `Tarjeta guardada en el minuto ${clock}`,
     saveFailed: 'No pudimos guardar la tarjeta. Intenta de nuevo.',
     listTitle: (count: number) =>
-      count === 1 ? '1 tarjeta de esta clase' : `${count.toLocaleString('es-MX')} tarjetas de esta clase`,
+      count === 1
+        ? '1 tarjeta de esta clase'
+        : `${count.toLocaleString('es-MX')} tarjetas de esta clase`,
     empty: 'Todavía no tienes tarjetas de esta clase. Crea la primera arriba.',
     loading: 'Cargando tus tarjetas',
     goToMoment: (clock: string, preview: string) => `Ir al minuto ${clock}, ${preview}`,

@@ -12,16 +12,19 @@ import type { CourseMethod } from '@/data/commerce/courseCheckout';
 import { useSignedOut } from '@/features/catalog/useSignedOut';
 import { defaultLoadCatalog, type LoadCatalog } from '@/features/store/loaders';
 import { t } from '@/i18n/es-MX';
+import { cn } from '@/ui/cn';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { EmptyState, ErrorState, LoadingState } from '@/ui/states/states';
+import { quoteWithCloud, startWithCloud, type QuoteCartFn, type StartCartFn } from './cartLoaders';
 import {
-  quoteWithCloud,
-  startWithCloud,
-  type QuoteCartFn,
-  type StartCartFn,
-} from './cartLoaders';
-import { CartLineItem, CouponBox, MethodPicker, RefundNote, SummaryBlock, type LineView } from './CartParts';
+  CartLineItem,
+  CouponBox,
+  MethodPicker,
+  RefundNote,
+  SummaryBlock,
+  type LineView,
+} from './CartParts';
 import { useCartIds } from './useCart';
 import { useCartQuote } from './useCartQuote';
 
@@ -42,7 +45,14 @@ export interface CartScreenProps {
   signedOut?: boolean;
 }
 
-export function CartScreen({ enabled = () => isFeatureEnabled('courseCart'), ...rest }: CartScreenProps) {
+/** Cada tarjeta de la columna derecha del carrito */
+const summaryCard =
+  'flex flex-col gap-4 rounded-[10px] border border-line bg-surface p-5 shadow-card';
+
+export function CartScreen({
+  enabled = () => isFeatureEnabled('courseCart'),
+  ...rest
+}: CartScreenProps) {
   if (!enabled()) return <Navigate to={catalogPath} replace />;
   return <CartBody {...rest} />;
 }
@@ -109,7 +119,8 @@ function CartBody({
         const offer = offers.get(productId);
         return {
           productId,
-          title: line?.title ?? q.titles.get(productId) ?? offer?.title ?? text.screen.unknownCourse,
+          title:
+            line?.title ?? q.titles.get(productId) ?? offer?.title ?? text.screen.unknownCourse,
           quoted: line,
           flag,
           listMxn: guest ? (offer?.priceMxn ?? null) : null,
@@ -178,9 +189,7 @@ function CartBody({
     }
   };
 
-  const header = (
-    <ScreenHeader title={text.screen.title} description={text.screen.description} />
-  );
+  const header = <ScreenHeader title={text.screen.title} description={text.screen.description} />;
 
   if (ids.length === 0) {
     return (
@@ -244,10 +253,7 @@ function CartBody({
             </p>
           ) : null}
           {guest || view?.status === 'ready' || view?.status === 'error' ? (
-            <ul
-              aria-busy={q.refreshing}
-              className="m-0 flex list-none flex-col gap-3 p-0"
-            >
+            <ul aria-busy={q.refreshing} className="m-0 flex list-none flex-col gap-3 p-0">
               {lines.map((line) => (
                 <CartLineItem key={line.productId} line={line} onRemove={remove} />
               ))}
@@ -255,12 +261,14 @@ function CartBody({
           ) : null}
         </section>
 
+        {/* Dos tarjetas, como en la lámina 27 del rediseño. Arriba el cupón, el total y la forma de pago, y abajo el
+            botón de pagar con la nota de devolución */}
         <aside
           aria-label={text.screen.summaryLabel}
-          className="flex flex-col gap-4 rounded-[10px] border border-line bg-surface p-5 shadow-card lg:sticky lg:top-24"
+          className="flex flex-col gap-4 lg:sticky lg:top-24"
         >
           {guest ? (
-            <div className="flex flex-col gap-3">
+            <div className={cn(summaryCard, 'gap-3')}>
               <h2 className="m-0 text-lg font-bold text-fg">{text.guest.title}</h2>
               <p className="m-0 text-sm text-fg-muted">{text.guest.body}</p>
               <Button asChild>
@@ -276,48 +284,59 @@ function CartBody({
             </div>
           ) : ready ? (
             <>
-              <CouponBox
-                appliedCode={couponCode}
-                problem={ready.couponProblem}
-                busy={q.refreshing}
-                onApply={(code) => {
-                  setRequested(code.toUpperCase());
-                  setAnnounce('');
-                  setFailure(null);
-                }}
-                onRemove={() => {
-                  setRequested(null);
-                  setAnnounce(text.coupon.removed);
-                }}
-              />
-              {quoted ? <SummaryBlock quote={quoted} changed={changed} /> : null}
-              {blockText ? (
-                <p role="status" className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
-                  {blockText}
-                </p>
-              ) : null}
-              {quoted ? (
-                <MethodPicker
-                  value={effectiveMethod}
-                  onChange={setMethod}
-                  oxxoMaxMxn={oxxoMax}
-                  oxxoOver={oxxoOver}
+              <div className={summaryCard}>
+                <CouponBox
+                  appliedCode={couponCode}
+                  problem={ready.couponProblem}
+                  busy={q.refreshing}
+                  onApply={(code) => {
+                    setRequested(code.toUpperCase());
+                    setAnnounce('');
+                    setFailure(null);
+                  }}
+                  onRemove={() => {
+                    setRequested(null);
+                    setAnnounce(text.coupon.removed);
+                  }}
                 />
-              ) : null}
-              <p role="alert" aria-live="assertive" className="m-0 min-h-5 text-sm text-danger">
-                {failure}
-              </p>
-              <Button type="button" size="lg" onClick={() => void pay()} disabled={!canPay}>
-                {busy ? text.pay.submitting : text.pay.submit}
-              </Button>
-              {quoted === null && blocking === null ? (
-                <p className="m-0 text-sm text-fg-muted">{text.pay.blocked}</p>
-              ) : null}
-              <RefundNote />
+                {quoted ? <SummaryBlock quote={quoted} changed={changed} /> : null}
+                {blockText ? (
+                  <p
+                    role="status"
+                    className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning"
+                  >
+                    {blockText}
+                  </p>
+                ) : null}
+                {quoted ? (
+                  <MethodPicker
+                    value={effectiveMethod}
+                    onChange={setMethod}
+                    oxxoMaxMxn={oxxoMax}
+                    oxxoOver={oxxoOver}
+                  />
+                ) : null}
+              </div>
+              <div className={summaryCard}>
+                <p
+                  role="alert"
+                  aria-live="assertive"
+                  className="m-0 text-sm text-danger empty:hidden"
+                >
+                  {failure}
+                </p>
+                <Button type="button" size="lg" onClick={() => void pay()} disabled={!canPay}>
+                  {busy ? text.pay.submitting : text.pay.submit}
+                </Button>
+                {quoted === null && blocking === null ? (
+                  <p className="m-0 text-sm text-fg-muted">{text.pay.blocked}</p>
+                ) : null}
+                <RefundNote />
+              </div>
             </>
           ) : (
             // El aviso de que se está calculando ya lo da la lista. Aquí solo se aparta el lugar
-            <div aria-hidden>
+            <div aria-hidden className={summaryCard}>
               <LoadingState />
             </div>
           )}

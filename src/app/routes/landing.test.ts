@@ -1,20 +1,20 @@
 // Rutas del catálogo público de cursos y de la ficha de curso. Se leen sin sesión y son de la construcción de pregrado
-import { createMemoryRouter } from 'react-router';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { isPublicScreenPath } from '../screens';
 import { WAITLIST_ROUTE_PATH, catalogRoutes, landingRoutes, waitlistRoutes } from './landing';
 
 describe('rutas del catálogo de cursos', () => {
-  it('registra el catálogo, la redirección de la materia y la ficha de curso', () => {
+  it('registra el catálogo, la ficha del curso (la materia) y la ficha por bloque', () => {
     expect(catalogRoutes.map((route) => route.path)).toEqual([
       '/cursos',
       '/cursos/:subjectSlug',
       '/cursos/:subjectSlug/:blockSlug',
       '/instructores/:slug',
     ]);
-    expect(typeof catalogRoutes[0]?.lazy).toBe('function');
-    expect(typeof catalogRoutes[2]?.lazy).toBe('function');
+    for (const index of [0, 1, 2]) expect(typeof catalogRoutes[index]?.lazy).toBe('function');
   });
 
   it('la construcción de pregrado las incluye', () => {
@@ -29,17 +29,26 @@ describe('rutas del catálogo de cursos', () => {
     expect(isPublicScreenPath('/cursos/')).toBe(false);
   });
 
-  it('/cursos/:materia redirige a /cursos?materia=', async () => {
-    const router = createMemoryRouter(catalogRoutes, { initialEntries: ['/cursos'] });
-    await router.navigate('/cursos/anatomia');
-    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(
-      '/cursos?materia=anatomia',
+  // /cursos/:materia depende de la bandera courseCart. Apagada lleva a /cursos?materia= y prendida pinta la ficha
+  // nueva. Eso lo decide y lo prueba su pantalla (CourseScreenRoute.test.tsx), no un loader de este archivo
+  it('/cursos/:materia no decide aquí, deja la bandera a su pantalla', () => {
+    expect(catalogRoutes[1]?.loader).toBeUndefined();
+  });
+
+  it('el archivo de rutas solo importa direcciones, las pantallas van con carga diferida', () => {
+    const code = readFileSync(join(import.meta.dirname, 'landing.ts'), 'utf8');
+    const statics = [...code.matchAll(/^import\s+(?!type\b)[^;]*?from\s+['"]([^'"]+)['"]/gm)].map(
+      (match) => match[1],
     );
+    expect(statics.length).toBeGreaterThan(0);
+    expect(statics.filter((source) => /\/(features|data)\//.test(source ?? ''))).toEqual([]);
+    expect(code).toContain("import('@/features/catalog/next/CourseScreenRoute')");
   });
 
   it('cargan su pantalla', async () => {
     for (const [index, name] of [
       [0, 'CatalogScreen'],
+      [1, 'CourseScreenRoute'],
       [2, 'CourseDetailScreen'],
     ] as const) {
       const loaded = await (

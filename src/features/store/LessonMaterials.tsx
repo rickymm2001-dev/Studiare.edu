@@ -112,7 +112,7 @@ export function LessonMaterials({
   }
 
   return (
-    <section aria-labelledby="materiales-clase" className="flex flex-col gap-2">
+    <section aria-labelledby="materiales-clase" className="flex flex-col gap-2.5">
       <h2 id="materiales-clase" className="text-lg font-bold text-fg">
         {text.materialsTitle}
       </h2>

@@ -7,7 +7,6 @@ import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import type { CartCouponReason, CartQuote, QuoteLine } from '@/data/commerce/cartCheckout';
 import type { CourseMethod } from '@/data/commerce/courseCheckout';
 import { t } from '@/i18n/es-MX';
-import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
 import { RadioCards } from '@/ui/components/radio-cards';
@@ -35,7 +34,6 @@ export function CartLineItem({
 }) {
   const { quoted, flag } = line;
   const discounted = quoted !== null && quoted.discountMxn > 0;
-  const kind = quoted?.kind ? text.screen.kinds[quoted.kind] : null;
   return (
     <li
       data-cart-line={line.productId}
@@ -43,7 +41,6 @@ export function CartLineItem({
     >
       <div className="flex items-start gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {kind ? <Badge className="self-start">{kind}</Badge> : null}
           <p className="m-0 font-bold break-words text-fg">{line.title}</p>
         </div>
         {flag === null && quoted ? (
@@ -139,7 +136,12 @@ export function CouponBox({
           spellCheck={false}
           maxLength={40}
         />
-        <Button type="submit" variant="secondary" className="mb-0.5" disabled={busy || value.trim() === ''}>
+        <Button
+          type="submit"
+          variant="secondary"
+          className="mb-0.5"
+          disabled={busy || value.trim() === ''}
+        >
           {busy ? copy.applying : copy.apply}
         </Button>
       </div>

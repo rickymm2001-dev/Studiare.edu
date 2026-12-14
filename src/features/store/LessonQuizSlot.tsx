@@ -1,6 +1,7 @@
 // Los cuestionarios de la clase (C3). Se monta solo cuando el alumno tiene acceso a la clase. Pide la lista a
 // lesson_quizzes, que revisa sesión, dispositivo y acceso, y lleva cada uno al reproductor. Sin cuestionarios, o si
-// la lista no se puede leer por falta de acceso, no pinta nada. Un fallo de red avisa y deja reintentar
+// la lista no se puede leer por falta de acceso, no pinta nada. Un fallo de red avisa y deja reintentar. Las medidas
+// de la tarjeta son las de la lámina 49 del rediseño de Ricardo
 import { useCallback } from 'react';
 import { Link } from 'react-router';
 import type { QuizListItem } from '@/data/catalog/quizzes';
@@ -24,7 +25,7 @@ function Meta({ item }: { item: QuizListItem }) {
   }
   if (item.scope === 'block') parts.push(text.scopeBlock);
   if (item.scope === 'subject') parts.push(text.scopeSubject);
-  return <span className="text-sm text-fg-muted">{parts.join('. ')}</span>;
+  return <span className="text-sm leading-tight text-fg-muted">{parts.join('. ')}</span>;
 }
 
 export function LessonQuizSlot({
@@ -56,7 +57,7 @@ export function LessonQuizSlot({
   // Sin acceso, en otro dispositivo o sin sesión la página de clase ya lo dice. Aquí no se repite
   if (!state.value.ok || state.value.items.length === 0) return null;
   return (
-    <section aria-labelledby="clase-cuestionarios" className="flex flex-col gap-3">
+    <section aria-labelledby="clase-cuestionarios" className="flex flex-col gap-3.5">
       <h2 id="clase-cuestionarios" className="text-lg font-bold text-fg">
         {text.sectionTitle}
       </h2>
@@ -64,10 +65,10 @@ export function LessonQuizSlot({
         {state.value.items.map((item) => (
           <li
             key={item.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface p-3"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-3.5"
           >
-            <div className="flex min-w-0 flex-col gap-1">
-              <span className="flex flex-wrap items-center gap-2 font-semibold text-fg">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <span className="flex flex-wrap items-center gap-2 text-xl leading-tight font-semibold text-fg">
                 {item.title}
                 {item.status === 'draft' ? (
                   <Badge variant="warning">{text.draftBadge}</Badge>
@@ -80,7 +81,8 @@ export function LessonQuizSlot({
               <Link
                 to={quizPath(item.id, lessonId)}
                 {...(lessonContext ? { state: lessonContextState(lessonContext) } : {})}
-                aria-label={text.startFor(item.title)}>
+                aria-label={text.startFor(item.title)}
+              >
                 {text.start}
               </Link>
             </Button>

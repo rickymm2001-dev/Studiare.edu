@@ -1,0 +1,295 @@
+// Ficha nueva de un curso (/cursos/:materia), rediseño de Ricardo del 14 de diciembre de 2026, láminas 20 y 23. Un curso
+// es la materia completa. Migas, título con su descripción y sus dos precios, las pestañas Temario e Instructor (y
+// Reseñas, cada una con su bandera) y a la derecha la caja Tu carrito. Ya no hay compra directa con forma de pago,
+// todo pasa por el carrito y se paga en /carrito. Se ve sin sesión y con sesión. En el teléfono va en una columna, con
+// la caja debajo del temario y una barra fija con el total. Solo existe con la bandera courseCart (CourseScreenRoute).
+// Las medidas en px son las de la lámina a 1280 px de ancho, y los precios salen todos del catálogo
+import { ChevronRight } from 'lucide-react';
+import { useMemo } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
+import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { isFeatureEnabled } from '@/config/featureFlags';
+import { findSubject } from '@/data/catalog/storeCatalog';
+import { useCartIds } from '@/features/cart/useCart';
+import { InstructorTab } from '@/features/instructors/InstructorTab';
+import type { LoadSubjectInstructorView } from '@/features/instructors/loaders';
+import { subjectPrices } from '@/features/landing/landingData';
+import {
+  defaultLoadAccess,
+  defaultLoadCatalog,
+  type LoadAccess,
+  type LoadCatalog,
+} from '@/features/store/loaders';
+import { LoadFailed } from '@/features/store/parts';
+import { catalogPath } from '@/features/store/paths';
+import { SubjectReviews, type SubjectReviewsProps } from '@/features/store/SubjectReviews';
+import { useStoreData } from '@/features/store/useStoreData';
+import { t } from '@/i18n/es-MX';
+import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
+import { instructorsLaneText } from '@/i18n/lanes/instructors';
+import { cn } from '@/ui/cn';
+import { Button } from '@/ui/components/button';
+import { Skeleton } from '@/ui/components/skeleton';
+import { EmptyState } from '@/ui/states/states';
+import { Tabs, type TabItem } from '../Tabs';
+import { useSignedOut } from '../useSignedOut';
+import { CourseCartBar, CourseCartBox } from './CourseCartBox';
+import {
+  indexProducts,
+  parseCourseTab,
+  type CatalogProduct,
+  type CourseScreenTab,
+  type ProductIndex,
+} from './CourseScreenModel';
+import { CourseUnits } from './CourseUnits';
+
+const text = courseDetailLaneText;
+const catalogText = t.lanes.catalog;
+
+/** Dos columnas con las proporciones de la lámina, 744.6 px y 449.2 px separadas por 21.5 px */
+const columns =
+  'grid min-w-0 gap-y-8 lg:grid-cols-[minmax(0,744.6fr)_minmax(0,449.2fr)] lg:items-start lg:gap-x-[21.5px]';
+
+export interface CourseScreenProps {
+  loadCatalog?: LoadCatalog;
+  loadAccess?: LoadAccess;
+  now?: () => Date;
+  subjectSlug?: string;
+  /** La pestaña Reseñas. Por omisión la manda la bandera courseReviews, apagada no se pide nada */
+  reviewsEnabled?: boolean;
+  reviewLoaders?: Omit<SubjectReviewsProps, 'subjectId'>;
+  /** La pestaña Instructor. Por omisión la manda la bandera instructorProfiles, apagada no se pide nada */
+  instructorEnabled?: boolean;
+  loadInstructor?: LoadSubjectInstructorView;
+}
+
+interface PriceTag {
+  key: string;
+  priceMxn: number;
+  label: string;
+}
+
+export function CourseScreen({
+  loadCatalog = defaultLoadCatalog,
+  loadAccess = defaultLoadAccess,
+  now = () => new Date(),
+  subjectSlug,
+  reviewsEnabled = isFeatureEnabled('courseReviews'),
+  reviewLoaders,
+  instructorEnabled = isFeatureEnabled('instructorProfiles'),
+  loadInstructor,
+}: CourseScreenProps) {
+  const params = useParams();
+  const subjectKey = subjectSlug ?? params.subjectSlug ?? '';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { state, retry } = useStoreData(loadCatalog, loadAccess);
+  const signedOut = useSignedOut();
+  const cartCount = useCartIds().length;
+
+  const catalog = state.status === 'ready' ? state.value.catalog : null;
+  const index = useMemo<ProductIndex>(
+    () => (catalog ? indexProducts(catalog) : new Map<string, CatalogProduct>()),
+    [catalog],
+  );
+  const subject = catalog ? findSubject(catalog, subjectKey) : null;
+
+  if (state.status === 'loading') {
+    return (
+      <div role="status" aria-live="polite" className={columns}>
+        <span className="sr-only">{text.loading}</span>
+        <div className="flex min-w-0 flex-col gap-6">
+          <Skeleton className="h-4 w-1/3" />
+          <Skeleton className="h-7 w-2/3" />
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+        <Skeleton className="h-96 w-full rounded-b-[45px]" />
+      </div>
+    );
+  }
+  if (state.status === 'error') {
+    return (
+      <>
+        <ScreenHeader title={catalogText.catalog.title} />
+        <LoadFailed
+          title={catalogText.catalog.errorTitle}
+          body={catalogText.catalog.errorBody}
+          onRetry={retry}
+        />
+      </>
+    );
+  }
+  if (!subject) {
+    return (
+      <>
+        <ScreenHeader title={catalogText.detail.notFoundTitle} />
+        <EmptyState
+          title={catalogText.detail.notFoundTitle}
+          description={catalogText.detail.notFoundBody}
+          action={
+            <Button asChild variant="secondary">
+              <Link to={catalogPath}>{catalogText.detail.backToCatalog}</Link>
+            </Button>
+          }
+        />
+      </>
+    );
+  }
+
+  const prices = subjectPrices(subject);
+  // Como en la lámina, por clase y por curso. Si las clases no se venden sueltas va el precio por unidad
+  const priceTags: PriceTag[] = [
+    ...(prices.lesson
+      ? [
+          {
+            key: 'lesson',
+            priceMxn: prices.lesson.priceMxn,
+            label: prices.lesson.from ? text.prices.perLessonFrom : text.prices.perLesson,
+          },
+        ]
+      : prices.block
+        ? [
+            {
+              key: 'unit',
+              priceMxn: prices.block.priceMxn,
+              label: prices.block.from ? text.prices.perUnitFrom : text.prices.perUnit,
+            },
+          ]
+        : []),
+    ...(prices.full
+      ? [{ key: 'course', priceMxn: prices.full.priceMxn, label: text.prices.perCourse }]
+      : []),
+  ];
+
+  const available: CourseScreenTab[] = [
+    'syllabus',
+    ...(instructorEnabled ? (['instructor'] as const) : []),
+    ...(reviewsEnabled ? (['reviews'] as const) : []),
+  ];
+  const active = parseCourseTab(searchParams.get('tab'), available);
+  const tabs: TabItem<CourseScreenTab>[] = [
+    {
+      id: 'syllabus',
+      label: text.tabs.syllabus,
+      panel: (
+        <CourseUnits
+          subject={subject}
+          access={state.value.access}
+          now={now()}
+          index={index}
+          unitSlug={searchParams.get('unidad')}
+        />
+      ),
+    },
+    ...(instructorEnabled
+      ? [
+          {
+            id: 'instructor' as const,
+            label: instructorsLaneText.tab.label,
+            panel: (
+              <InstructorTab
+                subjectId={subject.id}
+                {...(loadInstructor ? { load: loadInstructor } : {})}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...(reviewsEnabled
+      ? [
+          {
+            id: 'reviews' as const,
+            label: text.tabs.reviews,
+            panel: <SubjectReviews subjectId={subject.id} showEmpty {...reviewLoaders} />,
+          },
+        ]
+      : []),
+  ];
+
+  const description = subject.description.trim();
+  return (
+    // La barra de arriba mide 65 px y el contenido empieza 32 px abajo. La lámina pone las migas y la banda a 26.4 px
+    <div
+      data-course-screen=""
+      className={cn(columns, 'lg:-mt-[5.6px]', cartCount > 0 && 'max-lg:pb-20')}
+    >
+      <title>{t.app.documentTitle(subject.title)}</title>
+      <div className="flex min-w-0 flex-col">
+        <nav aria-label={text.breadcrumbLabel}>
+          <ol className="m-0 flex list-none flex-wrap items-center p-0 text-sm leading-[0.9375rem] text-fg-muted">
+            <li>
+              <Link
+                to={catalogPath}
+                className="inline-flex min-h-11 items-center rounded-sm underline decoration-1 underline-offset-2 hover:decoration-2 lg:min-h-0"
+              >
+                {text.crumbCatalog}
+              </Link>
+            </li>
+            <li aria-hidden className="ms-[4px] me-[6.8px] flex">
+              <ChevronRight className="size-4" />
+            </li>
+            <li aria-current="page" className="min-w-0 font-semibold break-words text-fg">
+              {subject.title}
+            </li>
+          </ol>
+        </nav>
+
+        <div className="mt-2 flex flex-col gap-4 lg:mt-[25.3px] lg:flex-row lg:items-start lg:justify-between lg:gap-8">
+          <div className="flex min-w-0 flex-col gap-[6.7px]">
+            <h1
+              tabIndex={-1}
+              className="m-0 text-[1.375rem] leading-[1.625rem] font-extrabold tracking-[-0.44px] break-words text-heading outline-none"
+            >
+              {subject.title}
+            </h1>
+            {description ? (
+              <p className="m-0 max-w-prose text-base whitespace-pre-line text-fg">{description}</p>
+            ) : null}
+          </div>
+          {priceTags.length > 0 ? (
+            <ul
+              aria-label={text.prices.label}
+              className="m-0 flex shrink-0 list-none gap-8 p-0 lg:gap-[45.1px] lg:pt-[3.2px] lg:text-right"
+            >
+              {priceTags.map((tag) => (
+                <li key={tag.key} data-price={tag.key} className="flex flex-col lg:min-w-[103.4px]">
+                  <span className="text-[1.25rem] leading-6 font-extrabold tracking-[-0.49px] whitespace-nowrap text-heading">
+                    {t.billing.price(tag.priceMxn)}
+                  </span>
+                  <span className="text-lg leading-[1.0625rem] tracking-[-0.49px] text-heading">
+                    {tag.label}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+
+        <div className="mt-6 lg:mt-5">
+          <Tabs
+            label={text.tabsLabel}
+            idPrefix="curso"
+            tabs={tabs}
+            active={active}
+            onChange={(id) => {
+              const next = new URLSearchParams(searchParams);
+              if (id === 'syllabus') next.delete('tab');
+              else next.set('tab', id);
+              setSearchParams(next, { replace: true });
+            }}
+            classNames={{
+              root: 'gap-[24.5px]',
+              list: '[&>button]:min-w-[97.9px] [&>button]:justify-center',
+            }}
+          />
+        </div>
+      </div>
+
+      <CourseCartBox
+        index={index}
+        className="lg:[@media(min-height:700px)]:sticky lg:[@media(min-height:700px)]:top-[calc(var(--spacing-topbar)+1.65rem)]"
+      />
+      <CourseCartBar index={index} aboveNav={!signedOut} />
+    </div>
+  );
+}

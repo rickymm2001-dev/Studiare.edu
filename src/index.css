@@ -161,11 +161,10 @@
   color: var(--color-fg);
 }
 
-/* Subtítulo en cursiva bajo el título de la pantalla, como el héroe de la portada (D-150) */
+/* Subtítulo bajo el título de la pantalla. Sin cursiva desde el rediseño de Ricardo del 14 de diciembre de 2026 */
 @utility screen-lead {
   font-size: var(--text-base);
   line-height: 1.4;
-  font-style: italic;
   color: var(--color-fg);
 }
 

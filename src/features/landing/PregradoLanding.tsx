@@ -2,13 +2,13 @@
 // Lámina. Lo primero que ve quien no tiene sesión. Vende el estudio completo y sus tres herramientas (repaso
 // espaciado, notas que se vuelven tarjetas y simuladores) y muestra el catálogo con precios, que salen de la base
 // y nunca de aquí. El encabezado, el héroe, la franja de materias, el catálogo y las herramientas siguen el rediseño
-// de Ricardo del 13 de diciembre de 2026. Orden: barra clara, héroe, materias, catálogo, herramientas, cómo funciona la clase,
-// instructores (los perfiles del servidor con instructorProfiles, o la lista provisional con landingInstructors),
-// capturas reales, planes (solo con la bandera coursePlans), preguntas, cierre y
-// pie. Un solo movimiento no pedido, la composición del héroe al cargar. Las lecturas se bajan
+// de Ricardo del 13 de diciembre de 2026. Orden: barra clara, héroe, materias, catálogo, herramientas, la pantalla de
+// la clase, cómo funciona la clase, planes (solo con la bandera coursePlans), preguntas, cierre y pie. La sección
+// ¿Quiénes somos? salió de la portada el 14 de diciembre de 2026, Ricardo la tachó en su lámina 14. Sus componentes
+// siguen en el repo y el perfil público del instructor no cambia. Un solo movimiento no pedido, la composición del héroe al cargar. Las lecturas se bajan
 // con import dinámico para que nada de datos entre al JavaScript inicial. El texto vive en src/i18n/lanes/landing.ts
 import { ArrowRight, Check, ChevronDown } from 'lucide-react';
-import { lazy, Suspense, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
@@ -22,7 +22,6 @@ import { blogPaths } from '@/i18n/lanes/publicPaths';
 import { legalText } from '@/i18n/legal';
 import { t } from '@/i18n/es-MX';
 import { ClassComposition } from './ClassComposition';
-import { InstructorsSection as LandingInstructors } from './InstructorsSection';
 import { LandingCatalog } from './LandingCatalog';
 import { LandingNav, type LandingNavItem } from './LandingNav';
 import { LandingPlans } from './LandingPlans';
@@ -35,17 +34,9 @@ import {
   type LoadLandingPlans,
 } from './landingData';
 import { useActiveSection } from './useReveal';
-import type { LoadInstructors } from '@/features/instructors/loaders';
 import type { LoadUpcoming } from '@/features/waitlist/loaders';
 import './landing.css';
 import './lamina.css';
-
-// La sección Instructores se baja aparte y solo con la bandera instructorProfiles prendida (replanteo, etapa 4)
-const InstructorsSection = lazy(() =>
-  import('@/features/instructors/InstructorsSection').then((module) => ({
-    default: module.InstructorsSection,
-  })),
-);
 
 const text = landingLaneText.pregrado;
 const paths = accessLaneText.paths;
@@ -55,13 +46,8 @@ export interface PregradoLandingProps {
   loadPlans?: LoadLandingPlans;
   /** Se pasa en pruebas. Por omisión lee la bandera coursePlans */
   plansEnabled?: () => boolean;
-  /** Se pasa en pruebas. Por omisión lee la bandera instructorProfiles */
-  instructorsEnabled?: () => boolean;
-  loadInstructors?: LoadInstructors;
   /** Se pasa en pruebas. Por omisión lee la bandera blog */
   blogEnabled?: () => boolean;
-  /** Se pasa en pruebas. Por omisión lee la bandera landingInstructors, la de la lista provisional */
-  staffEnabled?: () => boolean;
   /** Se pasa en pruebas. Por omisión lee los cursos próximos del servidor */
   loadUpcoming?: LoadUpcoming;
 }
@@ -70,17 +56,11 @@ export function PregradoLanding({
   loadCatalog = loadLandingCatalog,
   loadPlans = loadLandingPlans,
   plansEnabled = () => isFeatureEnabled('coursePlans'),
-  instructorsEnabled = () => isFeatureEnabled('instructorProfiles'),
-  loadInstructors,
   blogEnabled = () => isFeatureEnabled('blog'),
-  staffEnabled = () => isFeatureEnabled('landingInstructors'),
   loadUpcoming,
 }: PregradoLandingProps) {
   const showPlans = plansEnabled();
-  const showInstructors = instructorsEnabled();
   const showBlog = blogEnabled();
-  // El enlace a la sección de quiénes somos solo sale si alguna de las dos listas de instructores se pinta
-  const showAbout = showInstructors || staffEnabled();
   const navItems = useMemo<LandingNavItem[]>(
     () => [
       { id: 'catalogo', label: text.nav.catalog, to: catalogPath },
@@ -88,9 +68,8 @@ export function PregradoLanding({
       ...(showPlans ? [{ id: 'planes', label: text.nav.plans }] : []),
       { id: 'preguntas', label: text.nav.faq },
       ...(showBlog ? [{ id: 'blog', label: text.nav.blog, to: blogPaths.index }] : []),
-      ...(showAbout ? [{ id: 'instructores', label: text.nav.about }] : []),
     ],
-    [showPlans, showBlog, showAbout],
+    [showPlans, showBlog],
   );
   const sectionIds = useMemo(
     () => navItems.filter((item) => !item.to).map((item) => item.id),
@@ -155,6 +134,8 @@ export function PregradoLanding({
 
       <ToolsSection />
 
+      <ScreensSection />
+
       <section id="metodo" aria-labelledby="metodo-titulo" className="lm-section">
         <div className="ld-container">
           <h2 id="metodo-titulo" className="lm-title">
@@ -174,18 +155,6 @@ export function PregradoLanding({
           </ol>
         </div>
       </section>
-
-      {/* Con los perfiles del servidor (instructorProfiles) sale esa sección. Sin ellos, la lista provisional de la
-          portada, que tiene su propia bandera (landingInstructors). Nunca las dos */}
-      {showInstructors ? (
-        <Suspense fallback={null}>
-          <InstructorsSection {...(loadInstructors ? { load: loadInstructors } : {})} />
-        </Suspense>
-      ) : (
-        <LandingInstructors />
-      )}
-
-      <ScreensSection />
 
       {showPlans ? <LandingPlans load={loadPlans} /> : null}
 

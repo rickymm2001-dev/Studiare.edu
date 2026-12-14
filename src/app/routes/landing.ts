@@ -1,7 +1,7 @@
 // Rutas del carril Interfaz. Portada de venta, marca y textos de pregrado (bloques G1). Los bloques de este carril agregan
 // aquí sus pantallas, con carga diferida, y no tocan router.tsx. Las rutas cuelgan del marco de la app (AppShell).
 // Cada ruta nueva lleva su prueba
-import { redirect, type RouteObject } from 'react-router';
+import type { RouteObject } from 'react-router';
 import { isPregradoBuild } from '@/config/audience';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { blogPaths, instructorPaths, waitlistPaths } from '@/i18n/lanes/publicPaths';
@@ -9,8 +9,10 @@ import { blogPaths, instructorPaths, waitlistPaths } from '@/i18n/lanes/publicPa
 const { paths } = contentLaneText;
 
 // Catálogo público de cursos y ficha de curso (replanteo). Se leen sin sesión, y son de la construcción de pregrado
-// como la tienda de antes, así que en la del ENARM no tienen ruta. /cursos/:materia no es una pantalla, la materia es
-// un filtro del catálogo
+// como la tienda de antes, así que en la del ENARM no tienen ruta. /cursos/:materia depende de la bandera courseCart,
+// que lee su pantalla al pintarse y no este archivo. Apagada, la materia es un filtro del catálogo y la dirección lleva
+// a /cursos?materia=. Prendida, es la ficha nueva del curso (la materia completa) y /cursos/:materia/:bloque lleva a
+// ella con esa unidad desplegada
 export const catalogRoutes: RouteObject[] = [
   {
     path: paths.store,
@@ -20,8 +22,9 @@ export const catalogRoutes: RouteObject[] = [
   },
   {
     path: paths.subject,
-    loader: ({ params }) =>
-      redirect(`${paths.store}?materia=${encodeURIComponent(params.subjectSlug ?? '')}`),
+    lazy: async () => ({
+      Component: (await import('@/features/catalog/next/CourseScreenRoute')).CourseScreenRoute,
+    }),
   },
   {
     path: paths.block,

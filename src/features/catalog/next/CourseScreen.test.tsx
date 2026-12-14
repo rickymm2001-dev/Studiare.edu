@@ -1,0 +1,574 @@
+// @vitest-environment jsdom
+// Ficha nueva de un curso (la materia completa), con cargadores inyectados y sin red. El carrito es el de este
+// dispositivo, así que cada prueba lo deja vacío
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useCloud } from '@/app/cloudState';
+import type { AccessEntry, MyAccessResult } from '@/data/catalog/myCourses';
+import type { PublicReviewsResult } from '@/data/catalog/reviews';
+import { addToCart, CART_MAX_LINES, readCart, resetCartMemory } from '@/data/commerce/cartStore';
+import { t } from '@/i18n/es-MX';
+import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
+import { CourseScreen, type CourseScreenProps } from './CourseScreen';
+import { BIO, CHEM, COURSES, KIT_PRICES, UNKNOWN_PRODUCT } from './CourseScreenTestKit';
+
+beforeEach(() => {
+  localStorage.clear();
+  resetCartMemory();
+});
+afterEach(() => {
+  cleanup();
+  useCloud.setState({ state: { status: 'off' } });
+});
+
+const text = courseDetailLaneText;
+const cartText = t.lanes.cart;
+const NOW = new Date('2027-01-15T12:00:00Z');
+const price = (mxn: number) => t.billing.price(mxn);
+const loadCatalog = () => Promise.resolve({ ok: true as const, catalog: COURSES });
+const noAccess = (): Promise<MyAccessResult> => Promise.resolve({ ok: true, access: [] });
+const grant = (patch: Partial<AccessEntry>): AccessEntry => ({
+  scope: 'subject',
+  subjectId: BIO.subject,
+  blockId: null,
+  lessonId: null,
+  title: null,
+  subjectTitle: null,
+  startsAt: '2027-01-01T00:00:00Z',
+  endsAt: '2027-12-01T00:00:00Z',
+  source: 'purchase',
+  ...patch,
+});
+const withAccess =
+  (...rows: AccessEntry[]) =>
+  (): Promise<MyAccessResult> =>
+    Promise.resolve({ ok: true, access: rows });
+
+function Where() {
+  const location = useLocation();
+  return <span data-testid="where">{`${location.pathname}${location.search}`}</span>;
+}
+
+function open(props: Partial<CourseScreenProps> = {}, entry = '/cursos/biologia-de-prueba') {
+  return render(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route
+          path="/cursos/:subjectSlug"
+          element={
+            <CourseScreen
+              loadCatalog={loadCatalog}
+              loadAccess={noAccess}
+              now={() => NOW}
+              reviewsEnabled={false}
+              instructorEnabled={false}
+              {...props}
+            />
+          }
+        />
+      </Routes>
+      <Where />
+    </MemoryRouter>,
+  );
+}
+
+const ready = () => screen.findByRole('heading', { level: 1, name: 'Biología de prueba' });
+const unitToggle = (name: string) => screen.getByRole('button', { name });
+const unit = (slug: string) =>
+  document.querySelector<HTMLElement>(`[data-unit="${slug}"]`) as HTMLElement;
+const lessonRow = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-lesson="${id}"]`) as HTMLElement;
+const cartBox = () => screen.getByRole('complementary', { name: text.cart.title });
+const addLesson = (title: string) =>
+  screen.getByRole('button', { name: text.units.addLessonLabel(title) });
+const addUnit = (title: string) =>
+  screen.getByRole('button', { name: text.units.addUnitLabel(title) });
+const buyCourse = () =>
+  screen.getByRole('button', { name: text.units.buyCourseLabel('Biología de prueba') });
+
+describe('Ficha nueva de un curso, cabecera y pestañas', () => {
+  it('muestra las migas Cursos y el curso, el título, la descripción y los dos precios del catálogo', async () => {
+    open();
+    expect(await ready()).toBeVisible();
+    const crumbs = screen.getByRole('navigation', { name: text.breadcrumbLabel });
+    expect(within(crumbs).getByRole('link', { name: text.crumbCatalog })).toHaveAttribute(
+      'href',
+      '/cursos',
+    );
+    expect(within(crumbs).getByText('Biología de prueba')).toHaveAttribute('aria-current', 'page');
+    expect(within(crumbs).getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByText('Descripción del curso de prueba.')).toBeVisible();
+    const prices = screen.getByRole('list', { name: text.prices.label });
+    expect(
+      within(prices)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      `${price(KIT_PRICES.lesson)}${text.prices.perLesson}`,
+      `${price(KIT_PRICES.course)}${text.prices.perCourse}`,
+    ]);
+    expect(document.title).toContain('Biología de prueba');
+  });
+
+  it('con clases de distinto precio dice desde, y sin precio por clase muestra el de la unidad', async () => {
+    open({}, '/cursos/quimica-de-prueba');
+    await screen.findByRole('heading', { level: 1, name: 'Química de prueba' });
+    const chem = screen.getByRole('list', { name: text.prices.label });
+    expect(
+      within(chem)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      `${price(KIT_PRICES.chemLesson)}${text.prices.perLesson}`,
+      `${price(KIT_PRICES.chemCourse)}${text.prices.perCourse}`,
+    ]);
+    cleanup();
+    const bio = COURSES.subjects[0];
+    if (!bio) throw new Error('sin curso de prueba');
+    const onlyUnits = {
+      subjects: [
+        {
+          ...bio,
+          offer: null,
+          blocks: bio.blocks.map((block) => ({
+            ...block,
+            lessons: block.lessons.map((lesson) => ({ ...lesson, offer: null })),
+          })),
+        },
+      ],
+    };
+    open({ loadCatalog: () => Promise.resolve({ ok: true as const, catalog: onlyUnits }) });
+    await ready();
+    const prices = screen.getByRole('list', { name: text.prices.label });
+    expect(
+      within(prices)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([`${price(KIT_PRICES.unitA)}${text.prices.perUnitFrom}`]);
+    // Sin producto del curso no hay enlace para comprarlo completo
+    expect(
+      screen.queryByRole('button', { name: text.units.buyCourseLabel('Biología de prueba') }),
+    ).toBeNull();
+  });
+
+  it('solo trae la pestaña Temario con las banderas apagadas, y ya no existe Contenido', async () => {
+    open();
+    await ready();
+    expect(screen.getAllByRole('tab').map((node) => node.textContent)).toEqual([
+      text.tabs.syllabus,
+    ]);
+    expect(screen.queryByRole('tab', { name: t.lanes.catalog.detail.tabs.content })).toBeNull();
+    expect(screen.getByRole('tabpanel', { name: text.tabs.syllabus })).toBeVisible();
+  });
+
+  it('con sus banderas trae Instructor y, al final, Reseñas, y la pestaña activa queda en la dirección', async () => {
+    const loadInstructor = vi.fn().mockResolvedValue({ ok: true, instructor: null });
+    const loadReviews = vi
+      .fn<() => Promise<PublicReviewsResult>>()
+      .mockResolvedValue({ ok: true, reviews: null });
+    open(
+      {
+        instructorEnabled: true,
+        loadInstructor,
+        reviewsEnabled: true,
+        reviewLoaders: { loadReviews },
+      },
+      '/cursos/biologia-de-prueba?unidad=unidad-b',
+    );
+    await ready();
+    expect(screen.getAllByRole('tab').map((node) => node.textContent)).toEqual([
+      text.tabs.syllabus,
+      t.lanes.instructors.tab.label,
+      text.tabs.reviews,
+    ]);
+    fireEvent.click(screen.getByRole('tab', { name: t.lanes.instructors.tab.label }));
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      '/cursos/biologia-de-prueba?unidad=unidad-b&tab=instructor',
+    );
+    expect(loadInstructor).toHaveBeenCalledWith(BIO.subject);
+    expect(await screen.findByText(t.lanes.instructors.tab.empty)).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: text.tabs.syllabus }));
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      '/cursos/biologia-de-prueba?unidad=unidad-b',
+    );
+    expect(screen.getByTestId('where')).not.toHaveTextContent('tab=');
+  });
+
+  it('?tab= abre esa pestaña, y una desconocida abre Temario', async () => {
+    const loadInstructor = vi.fn().mockResolvedValue({ ok: true, instructor: null });
+    open({ instructorEnabled: true, loadInstructor }, '/cursos/biologia-de-prueba?tab=instructor');
+    await ready();
+    expect(screen.getByRole('tab', { name: t.lanes.instructors.tab.label })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    cleanup();
+    open({}, '/cursos/biologia-de-prueba?tab=content');
+    await ready();
+    expect(screen.getByRole('tab', { name: text.tabs.syllabus })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
+});
+
+describe('Ficha nueva de un curso, unidades y clases', () => {
+  it('lista las unidades con su título real, la primera desplegada y las demás plegadas', async () => {
+    open();
+    await ready();
+    expect(screen.getByRole('heading', { level: 2, name: text.units.title })).toBeVisible();
+    expect(screen.getAllByRole('heading', { level: 3 }).map((node) => node.textContent)).toEqual([
+      'La célula',
+      'El núcleo',
+      'El tejido',
+    ]);
+    expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'true');
+    expect(unitToggle('El núcleo')).toHaveAttribute('aria-expanded', 'false');
+    const panel = document.getElementById(
+      unitToggle('La célula').getAttribute('aria-controls') ?? '',
+    );
+    expect(panel).toBeVisible();
+    expect(
+      within(panel as HTMLElement)
+        .getAllByRole('listitem')
+        .map((item) => item.dataset.lesson),
+    ).toEqual([BIO.lesson1, BIO.lesson2, BIO.lesson3, BIO.lesson4]);
+    const closed = document.getElementById(
+      unitToggle('El núcleo').getAttribute('aria-controls') ?? '',
+    );
+    expect(closed).not.toBeVisible();
+  });
+
+  it('?unidad= abre esa unidad, y se pliega y despliega con su botón', async () => {
+    open({}, '/cursos/biologia-de-prueba?unidad=unidad-b');
+    await ready();
+    expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'false');
+    expect(unitToggle('El núcleo')).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(unitToggle('La célula'));
+    expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'true');
+    // Abrir una no cierra la otra
+    expect(unitToggle('El núcleo')).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(unitToggle('El núcleo'));
+    expect(unitToggle('El núcleo')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('una unidad que no existe en ?unidad= abre la primera', async () => {
+    open({}, '/cursos/biologia-de-prueba?unidad=no-existe');
+    await ready();
+    expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('agregar una clase la guarda en el carrito, lo anuncia y el renglón dice En tu carrito con el foco', async () => {
+    open();
+    await ready();
+    fireEvent.click(addLesson('Clase dos'));
+    expect(readCart()).toEqual([BIO.lesson2Product]);
+    const row = lessonRow(BIO.lesson2);
+    const status = row.querySelector<HTMLElement>('[data-in-cart]');
+    expect(status).toHaveTextContent(text.units.inCart);
+    expect(status).toHaveFocus();
+    expect(within(row).queryByRole('button')).toBeNull();
+    expect(
+      screen
+        .getAllByRole('status')
+        .some((node) => node.textContent === cartText.add.added('Clase dos')),
+    ).toBe(true);
+    // La otra clase sigue ofreciendo agregarse
+    expect(addLesson('Clase tres')).toBeVisible();
+  });
+
+  it('una clase que ya estaba en el carrito sale así desde el principio, sin robar el foco', async () => {
+    addToCart(BIO.lesson3Product);
+    open();
+    await ready();
+    const status = lessonRow(BIO.lesson3).querySelector<HTMLElement>('[data-in-cart]');
+    expect(status).toHaveTextContent(text.units.inCart);
+    expect(status).not.toHaveFocus();
+  });
+
+  it('agregar la unidad saca del carrito sus clases, lo anuncia y las marca como incluidas', async () => {
+    addToCart(BIO.lesson2Product);
+    addToCart(BIO.lesson3Product);
+    addToCart(BIO.lesson5Product);
+    open();
+    await ready();
+    fireEvent.click(addUnit('La célula'));
+    expect(readCart()).toEqual([BIO.lesson5Product, BIO.unitAProduct]);
+    expect(
+      screen
+        .getAllByRole('status')
+        .some((node) => node.textContent === text.units.addedReplacing('La célula', 2)),
+    ).toBe(true);
+    expect(unit('unidad-a').querySelector('[data-in-cart]')).toHaveTextContent(text.units.inCart);
+    expect(lessonRow(BIO.lesson2)).toHaveTextContent(text.units.inUnit);
+    expect(lessonRow(BIO.lesson3)).toHaveTextContent(text.units.inUnit);
+    expect(within(lessonRow(BIO.lesson2)).queryByRole('button')).toBeNull();
+  });
+
+  it('comprar el curso completo saca sus unidades y clases y deja lo de otros cursos', async () => {
+    addToCart(BIO.lesson2Product);
+    addToCart(CHEM.lessonProduct);
+    addToCart(BIO.unitBProduct);
+    open();
+    await ready();
+    fireEvent.click(buyCourse());
+    expect(readCart()).toEqual([CHEM.lessonProduct, BIO.courseProduct]);
+    expect(
+      screen.queryByRole('button', { name: text.units.buyCourseLabel('Biología de prueba') }),
+    ).toBeNull();
+    for (const slug of ['unidad-a', 'unidad-b']) {
+      expect(within(unit(slug)).queryByRole('button', { name: /Agregar/ })).toBeNull();
+    }
+    expect(unit('unidad-b')).toHaveTextContent(text.units.inCourse);
+    expect(lessonRow(BIO.lesson2)).toHaveTextContent(text.units.inCourse);
+  });
+
+  it('la clase de muestra lleva a verla y la que no se vende suelta dice con qué sí', async () => {
+    open();
+    await ready();
+    expect(
+      within(lessonRow(BIO.lesson1)).getByRole('link', {
+        name: text.units.sampleLabel('Clase uno'),
+      }),
+    ).toHaveAttribute('href', `/clase/${BIO.lesson1}`);
+    expect(lessonRow(BIO.lesson1)).toHaveTextContent(text.units.sample);
+    expect(lessonRow(BIO.lesson4)).toHaveTextContent(text.units.onlyWithUnit);
+    expect(within(lessonRow(BIO.lesson4)).queryByRole('button')).toBeNull();
+    expect(unit('unidad-c')).toHaveTextContent(text.units.onlyWithCourse);
+    fireEvent.click(unitToggle('El tejido'));
+    expect(unit('unidad-c')).toHaveTextContent(text.units.unitEmpty);
+  });
+
+  it('con el curso ya comprado no ofrece agregar nada, y cada clase lleva a abrirla', async () => {
+    open({ loadAccess: withAccess(grant({})) });
+    await ready();
+    expect(screen.queryByRole('button', { name: /Agregar|Comprar/ })).toBeNull();
+    expect(screen.getByText(text.units.ownedCourse)).toBeVisible();
+    expect(unit('unidad-a')).toHaveTextContent(text.units.ownedUnit);
+    expect(
+      within(lessonRow(BIO.lesson2)).getByRole('link', {
+        name: text.units.openLessonLabel('Clase dos'),
+      }),
+    ).toHaveAttribute('href', `/clase/${BIO.lesson2}`);
+  });
+
+  it('con una unidad o una clase compradas, solo eso sale como ya tuyo', async () => {
+    open({
+      loadAccess: withAccess(
+        grant({ scope: 'block', blockId: BIO.unitB }),
+        grant({ scope: 'lesson', lessonId: BIO.lesson2 }),
+      ),
+    });
+    await ready();
+    expect(buyCourse()).toBeVisible();
+    expect(addUnit('La célula')).toBeVisible();
+    expect(unit('unidad-b')).toHaveTextContent(text.units.ownedUnit);
+    expect(within(lessonRow(BIO.lesson2)).getByRole('link')).toHaveAttribute(
+      'href',
+      `/clase/${BIO.lesson2}`,
+    );
+    expect(addLesson('Clase tres')).toBeVisible();
+  });
+
+  it('con el carrito lleno avisa junto al renglón y no agrega', async () => {
+    for (let n = 0; n < CART_MAX_LINES; n += 1) {
+      addToCart(`d4444444-4444-4444-8444-44444444440${String(n)}`);
+    }
+    open();
+    await ready();
+    fireEvent.click(addLesson('Clase dos'));
+    expect(readCart()).toHaveLength(CART_MAX_LINES);
+    expect(within(lessonRow(BIO.lesson2)).getByRole('alert')).toHaveTextContent(
+      cartText.add.full(CART_MAX_LINES),
+    );
+    expect(addLesson('Clase dos')).toBeVisible();
+    expect(within(cartBox()).getByText(cartText.add.full(CART_MAX_LINES))).toBeVisible();
+  });
+
+  it('con el carrito lleno de clases del curso, comprar el curso completo sí cabe porque las reemplaza', async () => {
+    addToCart(BIO.lesson2Product);
+    for (let n = 1; n < CART_MAX_LINES; n += 1) {
+      addToCart(`d4444444-4444-4444-8444-44444444440${String(n)}`);
+    }
+    open();
+    await ready();
+    fireEvent.click(buyCourse());
+    expect(readCart()).toHaveLength(CART_MAX_LINES);
+    expect(readCart()).toContain(BIO.courseProduct);
+    expect(readCart()).not.toContain(BIO.lesson2Product);
+  });
+});
+
+describe('Ficha nueva de un curso, la caja Tu carrito', () => {
+  it('con el carrito vacío lo dice, deja Ir a pagar deshabilitado y no pone la barra del teléfono', async () => {
+    open();
+    await ready();
+    const box = cartBox();
+    expect(within(box).getByText(text.cart.banner)).toBeVisible();
+    expect(within(box).getByRole('heading', { level: 2, name: text.cart.title })).toBeVisible();
+    expect(within(box).getByText(text.cart.empty)).toBeVisible();
+    expect(within(box).queryByRole('table')).toBeNull();
+    expect(within(box).getByRole('button', { name: text.cart.pay })).toBeDisabled();
+    expect(within(box).queryByRole('link', { name: text.cart.pay })).toBeNull();
+    expect(screen.queryByRole('region', { name: text.cart.mobileBarLabel })).toBeNull();
+  });
+
+  it('agrupa lo del carrito por curso y tipo con cantidad e importe, suma el total y lleva a /carrito', async () => {
+    addToCart(BIO.lesson2Product);
+    addToCart(BIO.lesson3Product);
+    addToCart(CHEM.courseProduct);
+    open();
+    await ready();
+    const box = cartBox();
+    const table = within(box).getByRole('table');
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((node) => node.textContent),
+    ).toEqual([text.cart.columns.item, text.cart.columns.quantity, text.cart.columns.amount]);
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(
+      rows.map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .map((cell) => cell.textContent),
+      ),
+    ).toEqual([
+      ['2', price(KIT_PRICES.lesson * 2)],
+      ['1', price(KIT_PRICES.chemCourse)],
+    ]);
+    expect(
+      within(table)
+        .getAllByRole('rowheader')
+        .map((node) => node.textContent),
+    ).toEqual([
+      text.cart.row('Biología de prueba', text.cart.kinds.lesson),
+      text.cart.row('Química de prueba', text.cart.kinds.course),
+    ]);
+    const total = box.querySelector('[data-cart-total]');
+    expect(total).toHaveTextContent(text.cart.total);
+    expect(total).toHaveTextContent(price(KIT_PRICES.lesson * 2 + KIT_PRICES.chemCourse));
+    expect(within(box).getByText(text.cart.taxes)).toBeVisible();
+    expect(within(box).getByRole('link', { name: text.cart.pay })).toHaveAttribute(
+      'href',
+      cartText.paths.cart,
+    );
+  });
+
+  it('se actualiza al agregar desde el temario, con un renglón por tipo', async () => {
+    open();
+    await ready();
+    fireEvent.click(addLesson('Clase dos'));
+    fireEvent.click(addUnit('El núcleo'));
+    const table = within(cartBox()).getByRole('table');
+    expect(
+      within(table)
+        .getAllByRole('rowheader')
+        .map((node) => node.textContent),
+    ).toEqual([
+      text.cart.row('Biología de prueba', text.cart.kinds.lesson),
+      text.cart.row('Biología de prueba', text.cart.kinds.unit),
+    ]);
+    expect(cartBox().querySelector('[data-cart-total]')).toHaveTextContent(
+      price(KIT_PRICES.lesson + KIT_PRICES.unitB),
+    );
+  });
+
+  it('se actualiza si el carrito cambia desde otra parte', async () => {
+    open();
+    await ready();
+    act(() => {
+      addToCart(CHEM.lessonProduct);
+    });
+    expect(within(cartBox()).getByRole('table')).toHaveTextContent(
+      text.cart.row('Química de prueba', text.cart.kinds.lesson),
+    );
+  });
+
+  it('un producto que el catálogo ya no trae sale sin importe y no entra en el total', async () => {
+    addToCart(UNKNOWN_PRODUCT);
+    addToCart(BIO.lesson2Product);
+    open();
+    await ready();
+    const table = within(cartBox()).getByRole('table');
+    expect(within(table).getByRole('rowheader', { name: text.cart.unknownRow })).toBeVisible();
+    expect(within(table).getByText(text.cart.unknownAmount)).toBeInTheDocument();
+    expect(cartBox().querySelector('[data-cart-total]')).toHaveTextContent(
+      price(KIT_PRICES.lesson),
+    );
+  });
+
+  it('trae los cuatro beneficios y la nota de devolución con el enlace a la política', async () => {
+    open();
+    await ready();
+    const box = cartBox();
+    const benefits = within(box).getByRole('list', { name: text.cart.benefitsLabel });
+    expect(
+      within(benefits)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([...t.lanes.content.store.includes]);
+    expect(within(box).getByText(cartText.pay.refundNote, { exact: false })).toBeVisible();
+    expect(within(box).getByRole('link', { name: cartText.pay.refundLink })).toHaveAttribute(
+      'href',
+      '/devoluciones',
+    );
+  });
+
+  it('con algo en el carrito pone la barra del teléfono con el total y el botón', async () => {
+    addToCart(BIO.unitAProduct);
+    open();
+    await ready();
+    const bar = screen.getByRole('region', { name: text.cart.mobileBarLabel });
+    expect(bar).toHaveTextContent(price(KIT_PRICES.unitA));
+    expect(within(bar).getByRole('link', { name: text.cart.pay })).toHaveAttribute(
+      'href',
+      cartText.paths.cart,
+    );
+    expect(bar.className).toContain('lg:hidden');
+  });
+
+  it('no pinta ninguna forma de pago ni compra directa', async () => {
+    open();
+    await ready();
+    expect(
+      screen.queryByRole('region', { name: t.lanes.commerce.purchase.regionLabel }),
+    ).toBeNull();
+    expect(screen.queryByText(cartText.pay.methodsLabel)).toBeNull();
+  });
+});
+
+describe('Ficha nueva de un curso, carga, error y curso inexistente', () => {
+  it('avisa que está cargando', () => {
+    open({ loadCatalog: () => new Promise(() => undefined) });
+    expect(screen.getByRole('status')).toHaveTextContent(text.loading);
+  });
+
+  it('un curso desconocido muestra no encontrado con el enlace al catálogo', async () => {
+    open({}, '/cursos/no-existe');
+    expect(
+      (await screen.findAllByText(t.lanes.catalog.detail.notFoundTitle)).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByRole('link', { name: t.lanes.catalog.detail.backToCatalog }),
+    ).toHaveAttribute('href', '/cursos');
+  });
+
+  it('muestra el error de carga con reintento', async () => {
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, reason: 'failed' })
+      .mockResolvedValueOnce({ ok: true, catalog: COURSES });
+    open({ loadCatalog: load });
+    const alert = await screen.findByRole('alert');
+    fireEvent.click(within(alert).getByRole('button'));
+    expect(await ready()).toBeVisible();
+  });
+
+  it('si no se pudo leer el acceso, la ficha se ve igual con todo por agregar', async () => {
+    open({ loadAccess: () => Promise.reject(new Error('sin red')) });
+    await ready();
+    expect(buyCourse()).toBeVisible();
+  });
+});

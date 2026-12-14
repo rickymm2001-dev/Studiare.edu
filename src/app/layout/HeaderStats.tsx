@@ -42,7 +42,9 @@ export function HeaderStats({ light = false, renderAccount }: HeaderStatsProps) 
   ) : (
     <ProfileChip user={session.user} />
   );
-  if (focus) return account;
+  // En la barra clara de pregrado solo queda el menú de Cuenta. La racha y el nivel salieron de la barra con el
+  // rediseño de Ricardo del 14 de diciembre de 2026 y se siguen viendo en Progreso
+  if (focus || light) return account;
   return <Stats user={session.user} settings={session.settings} light={light} account={account} />;
 }
 

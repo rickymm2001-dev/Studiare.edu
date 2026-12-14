@@ -54,6 +54,10 @@ const ENTRY_PATHS: readonly string[] = [
   accessLaneText.paths.signIn,
   accessLaneText.paths.forgot,
 ];
+// En el teléfono la barra del visitante lleva Blog, Cursos, el carrito, Entrar y Crear cuenta. Para que quepan sin
+// encimarse, ahí el logotipo se recorta a su isotipo, que es el primer cuadro de la imagen
+const guestLogoMark = 'max-sm:w-[1.55rem] max-sm:object-cover max-sm:object-left';
+
 export function AppShell() {
   const theme = usePreferences((state) => state.theme);
   const role = usePreferences((state) => state.role);
@@ -130,14 +134,17 @@ export function AppShell() {
                     alt={t.app.logoAlt}
                     width={148}
                     height={32}
-                    className="h-6 w-auto sm:h-7 dark:hidden"
+                    className={cn('h-6 w-auto sm:h-7 dark:hidden', guestCatalog && guestLogoMark)}
                   />
                   <img
                     src={logoDarkUrl}
                     alt={t.app.logoAlt}
                     width={148}
                     height={32}
-                    className="hidden h-6 w-auto sm:h-7 dark:block"
+                    className={cn(
+                      'hidden h-6 w-auto sm:h-7 dark:block',
+                      guestCatalog && guestLogoMark,
+                    )}
                   />
                 </>
               ) : (

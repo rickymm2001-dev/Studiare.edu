@@ -628,14 +628,9 @@ export const featureText = {
     founderNoteNoTrial: (seats: number) =>
       `Precio Fundador para los primeros ${seats}. No sube mientras conserves tu suscripción. Tu lugar se confirma al pagar.`,
     taxIncluded: 'IVA incluido.',
+    // Como en el rediseño de Ricardo (14 de diciembre de 2026), sin signo de pesos ni separador de miles, 2500 MXN.
     // Con centavos solo cuando los hay, como un cobro con código de descuento
-    price: (mxn: number) =>
-      mxn === 0
-        ? '$0'
-        : `$${mxn.toLocaleString('es-MX', {
-            minimumFractionDigits: Number.isInteger(mxn) ? 0 : 2,
-            maximumFractionDigits: 2,
-          })} MXN`,
+    price: (mxn: number) => `${Number.isInteger(mxn) ? String(mxn) : mxn.toFixed(2)} MXN`,
     access: {
       dailyQuestions: (n: number | null) =>
         n === null ? 'Preguntas sin límite' : `${n} preguntas al día`,

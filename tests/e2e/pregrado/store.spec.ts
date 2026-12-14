@@ -3,6 +3,7 @@
 // Ninguna prueba escribe un monto. Lo comparan con el que dio el servidor, ya con el formato de la app
 import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
+import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { IDS, WORLD_PRICES } from './support/courseWorld';
 import { expect, signIn, STUDENT, test } from './support/fixtures';
@@ -229,6 +230,7 @@ test.describe('resultado de la compra', () => {
 // El carrito con cupones, detrás de la bandera courseCart. El servidor simulado decide precios y descuentos
 test.describe('carrito de pregrado', () => {
   const cart = t.lanes.cart;
+  const detail = courseDetailLaneText;
 
   test.beforeEach(async ({ page, cloud, courses }) => {
     // La bandera se prende como lo hará Ricardo, en platform_settings del servidor, y además en la copia local
@@ -247,9 +249,14 @@ test.describe('carrito de pregrado', () => {
     page,
     courses,
   }) => {
+    // Con el carrito prendido la ficha del bloque lleva a la ficha nueva del curso con esa unidad abierta
+    // (láminas 20 y 23 del rediseño de Ricardo), y ahí la unidad se agrega con su propio botón
     await page.goto('/cursos/materia-uno/bloque-a');
-    await page.getByRole('button', { name: cart.add.add }).click();
-    await expect(page.getByRole('link', { name: cart.add.inCart })).toBeVisible();
+    await expect(page).toHaveURL(/\/cursos\/materia-uno\?unidad=bloque-a$/);
+    await page
+      .getByRole('button', { name: detail.units.addUnitLabel('Bloque de prueba A') })
+      .click();
+    await expect(page.getByText(detail.units.inCart).first()).toBeVisible();
     await page
       .getByRole('link', { name: shellNavText.cart.label(1) })
       .first()
@@ -275,7 +282,10 @@ test.describe('carrito de pregrado', () => {
 
   test('un código que el servidor rechaza se dice y el carrito sigue en pie', async ({ page }) => {
     await page.goto('/cursos/materia-uno/bloque-a');
-    await page.getByRole('button', { name: cart.add.add }).click();
+    await page
+      .getByRole('button', { name: detail.units.addUnitLabel('Bloque de prueba A') })
+      .click();
+    await expect(page.getByText(detail.units.inCart).first()).toBeVisible();
     await page.goto('/carrito');
     await page.getByLabel(cart.coupon.label).fill('AGOTADO');
     await page.getByRole('button', { name: cart.coupon.apply }).click();
@@ -286,7 +296,10 @@ test.describe('carrito de pregrado', () => {
   test('OXXO se apaga cuando el total pasa del tope del servidor', async ({ page, courses }) => {
     courses.setOxxoMax(1);
     await page.goto('/cursos/materia-uno/bloque-a');
-    await page.getByRole('button', { name: cart.add.add }).click();
+    await page
+      .getByRole('button', { name: detail.units.addUnitLabel('Bloque de prueba A') })
+      .click();
+    await expect(page.getByText(detail.units.inCart).first()).toBeVisible();
     await page.goto('/carrito');
     await expect(
       page.getByRole('radio', { name: new RegExp(purchase.methods.oxxo.label) }),
@@ -298,7 +311,10 @@ test.describe('carrito de pregrado', () => {
     courses,
   }) => {
     await page.goto('/cursos/materia-uno/bloque-a');
-    await page.getByRole('button', { name: cart.add.add }).click();
+    await page
+      .getByRole('button', { name: detail.units.addUnitLabel('Bloque de prueba A') })
+      .click();
+    await expect(page.getByText(detail.units.inCart).first()).toBeVisible();
     await page.goto('/carrito');
     await page.getByRole('radio', { name: new RegExp(purchase.methods.spei.label) }).check();
     await page.getByRole('button', { name: cart.pay.submit }).click();

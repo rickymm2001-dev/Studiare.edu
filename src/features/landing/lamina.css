@@ -448,60 +448,34 @@
   line-height: 1.5;
 }
 
-/* Capturas reales. La de computadora ancha y la de teléfono angosta, las dos con marco y sombra */
-.lm-shots {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2rem;
-  align-items: start;
-  margin: 2.5rem 0 0;
-  padding: 0;
-  list-style: none;
+/* Todo tu estudio en una sola pantalla (lámina 12). La sección va más ceñida que las demás, con una sola imagen a
+   todo lo ancho, de esquinas muy redondas y sombra pareja alrededor */
+.lm-section.lm-view {
+  padding-block: 2.5rem 2.75rem;
 }
 
-@media (width >= 56rem) {
-  .lm-shots {
-    grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
-    gap: 2.5rem;
-  }
+.lm-view__lead {
+  max-width: 42.5rem;
+  margin-top: 0.8rem;
+  line-height: 1.375;
 }
 
-/* En el teléfono la captura de computadora se encoge hasta no leerse. Ahí queda solo la del teléfono */
-@media (width < 40rem) {
-  .lm-shot--subject-desktop {
-    display: none;
-  }
+.lm-view__figure {
+  margin: 1.9rem 0 0;
 }
 
-.lm-shot figure {
-  margin: 0;
-}
-
-.lm-shot img {
+.lm-view__figure img {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid var(--lm-line);
-  border-radius: 1.25rem;
+  border-radius: clamp(1.25rem, 4.1vw, 3.05rem);
   background: #fff;
-  box-shadow: var(--lm-shadow);
+  box-shadow: 0 0 1.4rem 0.6rem rgb(0 0 0 / 0.2);
 }
 
-.lm-shot--block-phone img {
-  max-width: 22rem;
-  margin-inline: auto;
-}
-
-.lm-shot figcaption {
-  margin-top: 1rem;
-  color: var(--lm-text);
-  line-height: 1.5;
-}
-
-.lm-shots-note {
-  margin: 1.5rem 0 0;
-  font-size: 0.875rem;
-  color: var(--lm-muted);
+.lm-view__figure .lm-note {
+  margin-top: 1.5rem;
+  text-align: center;
 }
 
 /* Preguntas */

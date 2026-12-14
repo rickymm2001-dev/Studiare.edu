@@ -1,11 +1,14 @@
 // Catálogo público de cursos (/cursos). Se ve sin registrarse, con precios. Cada bloque es un curso y la materia es
 // su categoría. Buscador, filtro por materia (columna con conteos en computadora, chips que se desplazan en teléfono,
 // también como ?materia=), orden y rejilla de tarjetas de 3, 2 y 1 columnas. El estado vive en la dirección
-// (?materia=, ?orden=, ?q=) para poder enlazar. Los precios salen de la vitrina, nunca del código
+// (?materia=, ?orden=, ?q=) para poder enlazar. Los precios salen de la vitrina, nunca del código.
+// Con el carrito prendido (bandera courseCart) se muestra el catálogo nuevo de la lámina 18, que vive en
+// next/CourseCatalogScreen. Apagado, esta pantalla queda como estaba
 import { Search } from 'lucide-react';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { coveringAccess } from '@/data/catalog/coverage';
 import {
   defaultLoadAccess,
@@ -32,6 +35,7 @@ import {
   subjectCounts,
 } from './model';
 import type { PurchaseOverrides } from './BuyPanel';
+import { CourseCatalogScreen, type CourseCatalogScreenProps } from './next/CourseCatalogScreen';
 import { SubjectOffer } from './SubjectOffer';
 
 const text = t.lanes.catalog.catalog;
@@ -42,6 +46,10 @@ export interface CatalogScreenProps {
   now?: () => Date;
   /** Para probar la compra sin red */
   purchase?: PurchaseOverrides;
+  /** Si el carrito está prendido (bandera courseCart), que es cuando se muestra el catálogo nuevo. Se inyecta en pruebas */
+  cartEnabled?: boolean;
+  /** Lo que solo lee el catálogo nuevo, para probarlo sin red */
+  next?: Pick<CourseCatalogScreenProps, 'loadUpcoming' | 'loadQuizScopes'>;
 }
 
 const pillClasses = (active: boolean) =>
@@ -53,11 +61,29 @@ const pillClasses = (active: boolean) =>
   );
 
 export function CatalogScreen({
+  cartEnabled = isFeatureEnabled('courseCart'),
+  next,
+  ...props
+}: CatalogScreenProps) {
+  if (!cartEnabled) return <CurrentCatalogScreen {...props} />;
+  const { loadCatalog, loadAccess, now } = props;
+  return (
+    <CourseCatalogScreen
+      {...(loadCatalog ? { loadCatalog } : {})}
+      {...(loadAccess ? { loadAccess } : {})}
+      {...(now ? { now } : {})}
+      {...next}
+    />
+  );
+}
+
+/** El catálogo de hoy, un curso por bloque. Es el que se ve con el carrito apagado */
+function CurrentCatalogScreen({
   loadCatalog = defaultLoadCatalog,
   loadAccess = defaultLoadAccess,
   now = () => new Date(),
   purchase,
-}: CatalogScreenProps) {
+}: Omit<CatalogScreenProps, 'cartEnabled' | 'next'>) {
   const [params, setParams] = useSearchParams();
   const { state, retry } = useStoreData(loadCatalog, loadAccess);
   const query = params.get('q') ?? '';

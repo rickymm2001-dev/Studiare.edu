@@ -19,3 +19,8 @@ export const blockPath = (subjectSlug: string, blockSlug: string, tab?: string) 
 };
 export const lessonPath = (lessonId: string) =>
   paths.lesson.replace(':lessonId', encodeURIComponent(lessonId));
+/** La ficha nueva de un curso, que es la materia completa con sus unidades y clases. Con unitSlug abre esa unidad */
+export const coursePath = (subjectSlug: string, unitSlug?: string) => {
+  const base = paths.subject.replace(':subjectSlug', encodeURIComponent(subjectSlug));
+  return unitSlug ? `${base}?unidad=${encodeURIComponent(unitSlug)}` : base;
+};

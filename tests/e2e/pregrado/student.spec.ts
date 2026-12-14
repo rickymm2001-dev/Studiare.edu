@@ -180,31 +180,30 @@ test.describe('clase de pregrado', () => {
     await expect(player.frameLocator('iframe').getByText('Reproductor simulado')).toBeVisible();
     await expect(player.getByText(new RegExp(STUDENT.email)).first()).toBeVisible();
     if (testInfo.project.name === 'pregrado-mobile') {
-      // En teléfono el video va arriba y todo lo demás en pestañas debajo
+      // En teléfono el video va arriba y todo lo demás en pestañas debajo, y abre en Apuntes (lámina 48 del rediseño)
       const sections = page.getByRole('tablist', { name: t.lanes.lesson.sectionsLabel });
       await expect(sections.getByRole('tab')).toHaveText([
-        t.lanes.lesson.tabs.lesson,
         t.lanes.lesson.tabs.notes,
         t.lanes.lesson.tabs.cards,
         t.lanes.lesson.tabs.quiz,
-        t.lanes.lesson.tabs.syllabus,
+        t.lanes.lesson.tabs.materials,
       ]);
-      await sections.getByRole('tab', { name: t.lanes.lesson.tabs.syllabus }).click();
-      await expect(
-        page.getByRole('list', { name: t.lanes.lesson.syllabus.listLabel('Bloque de prueba A') }),
-      ).toBeVisible();
+      await expect(sections.getByRole('tab', { name: t.lanes.lesson.tabs.notes })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
     } else {
-      // En computadora el video es el centro y a su derecha va el panel con Temario, Apuntes y Tarjetas
+      // En computadora el video es el centro y a su derecha va el panel con Apuntes y Tarjetas (lámina 48)
       const panel = page.getByRole('complementary', { name: t.lanes.lesson.panelLabel });
       await expect(panel.getByRole('tab')).toHaveText([
-        t.lanes.lesson.tabs.syllabus,
         t.lanes.lesson.tabs.notes,
         t.lanes.lesson.tabs.cards,
       ]);
-      await expect(
-        panel.getByRole('list', { name: t.lanes.lesson.syllabus.listLabel('Bloque de prueba A') }),
-      ).toBeVisible();
     }
+    // Ya no hay temario dentro de la clase. Se llega a otra clase por la anterior, la siguiente o la materia
+    await expect(
+      page.getByRole('list', { name: t.lanes.lesson.syllabus.listLabel('Bloque de prueba A') }),
+    ).toHaveCount(0);
     // El reproductor simulado reproduce unos segundos y el progreso se manda al servidor, que lo topa
     await expect.poll(() => courses.progressCalls().length, { timeout: 15_000 }).toBeGreaterThan(0);
     const first = courses.progressCalls()[0]?.body as { lessonId: string; delta: number };
@@ -215,13 +214,20 @@ test.describe('clase de pregrado', () => {
   test('baja el archivo de la clase con la dirección firmada del servidor', async ({
     page,
     courses,
-  }) => {
+  }, testInfo) => {
     courses.grantAccess(STUDENT.email, {
       scope: 'lesson',
       targetId: IDS.lessonMain,
       source: 'purchase',
     });
     await page.goto(`/clase/${IDS.lessonMain}`);
+    if (testInfo.project.name === 'pregrado-mobile') {
+      // En teléfono los materiales viven en su propia pestaña
+      await page
+        .getByRole('tablist', { name: t.lanes.lesson.sectionsLabel })
+        .getByRole('tab', { name: t.lanes.lesson.tabs.materials })
+        .click();
+    }
     const materials = page.getByRole('heading', { name: lesson.materialsTitle });
     await expect(materials).toBeVisible();
     const download = page.waitForEvent('download');
@@ -233,9 +239,13 @@ test.describe('clase de pregrado', () => {
   test('sin acceso lo dice y no pide el video ni el archivo', async ({ page, courses }) => {
     await page.goto(`/clase/${IDS.lessonMain}`);
     await expect(page.getByText(lesson.noAccessTitle).first()).toBeVisible();
+    // Sin acceso quedan la compra de la clase y los enlaces de regreso a la materia y al bloque (lámina 52)
     await expect(
-      page.getByRole('link', { name: lesson.buyBlock('Bloque de prueba A') }),
+      page.getByRole('link', {
+        name: t.lanes.content.block.backToSubject('Materia de prueba Uno'),
+      }),
     ).toBeVisible();
+    await expect(page.getByRole('link', { name: lesson.backToBlock })).toBeVisible();
     expect(courses.callsTo('function', 'lesson-playback')).toHaveLength(0);
     expect(courses.callsTo('function', 'lesson-file')).toHaveLength(0);
   });

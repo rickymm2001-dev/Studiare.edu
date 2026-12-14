@@ -4,7 +4,7 @@
 // va en ?tab=. La compra es PurchasePanel sin cambios, y sin sesión lleva a crear la cuenta y regresa aquí
 import { Check } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { coveringAccess } from '@/data/catalog/coverage';
@@ -21,7 +21,13 @@ import {
 import { InstructorTab } from '@/features/instructors/InstructorTab';
 import type { LoadSubjectInstructorView } from '@/features/instructors/loaders';
 import { LoadFailed, OwnedBadge, PurchaseIncludes } from '@/features/store/parts';
-import { blockPath, catalogPath, lessonPath, subjectPath } from '@/features/store/paths';
+import {
+  blockPath,
+  catalogPath,
+  coursePath,
+  lessonPath,
+  subjectPath,
+} from '@/features/store/paths';
 import { SubjectReviews, type SubjectReviewsProps } from '@/features/store/SubjectReviews';
 import { useLoaded } from '@/features/store/useLoaded';
 import { useStoreData } from '@/features/store/useStoreData';
@@ -57,6 +63,8 @@ export interface CourseDetailScreenProps {
   instructorEnabled?: boolean;
   loadInstructor?: LoadSubjectInstructorView;
   purchase?: PurchaseOverrides;
+  /** Si el carrito está prendido (bandera courseCart). Se inyecta en pruebas */
+  cartEnabled?: boolean;
 }
 
 /** La calificación del curso, con la de su materia. Solo existe con la bandera de reseñas prendida */
@@ -80,7 +88,33 @@ function scrollToPurchase() {
   target?.focus({ preventScroll: true });
 }
 
+/**
+ * Con el carrito prendido (bandera courseCart) el curso es la materia completa y su ficha es la nueva, así que esta
+ * dirección lleva allá con la unidad desplegada (?unidad=) y conserva la pestaña de Instructor o de Reseñas. Con la
+ * bandera apagada la ficha por bloque sigue como estaba
+ */
 export function CourseDetailScreen({
+  cartEnabled = isFeatureEnabled('courseCart'),
+  ...props
+}: CourseDetailScreenProps) {
+  const params = useParams();
+  const [searchParams] = useSearchParams();
+  if (cartEnabled) {
+    const target = coursePath(
+      props.subjectSlug ?? params.subjectSlug ?? '',
+      props.blockSlug ?? params.blockSlug ?? '',
+    );
+    const tab = searchParams.get('tab');
+    const keepTab =
+      tab === 'instructor' || tab === 'reviews'
+        ? `${target.includes('?') ? '&' : '?'}tab=${tab}`
+        : '';
+    return <Navigate to={`${target}${keepTab}`} replace />;
+  }
+  return <CourseDetailBody {...props} />;
+}
+
+function CourseDetailBody({
   loadCatalog = defaultLoadCatalog,
   loadAccess = defaultLoadAccess,
   now = () => new Date(),
@@ -91,7 +125,7 @@ export function CourseDetailScreen({
   instructorEnabled = isFeatureEnabled('instructorProfiles'),
   loadInstructor,
   purchase,
-}: CourseDetailScreenProps) {
+}: Omit<CourseDetailScreenProps, 'cartEnabled'>) {
   const params = useParams();
   const subjectKey = subjectSlug ?? params.subjectSlug ?? '';
   const blockKey = blockSlug ?? params.blockSlug ?? '';

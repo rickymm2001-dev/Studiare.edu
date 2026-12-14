@@ -127,20 +127,36 @@ export function MyPurchasesScreen({
       : [],
   );
 
+  const refundsPolicy = (
+    <Link
+      to={LEGAL_REFUNDS_PATH}
+      className="inline-flex min-h-11 items-center text-sm underline underline-offset-4"
+    >
+      {text.refundsPolicy}
+    </Link>
+  );
+
   let body;
+  let empty = false;
   if (orders.state.status === 'loading') {
     body = <LoadingState label={text.loading} />;
   } else if (orders.state.status === 'error' || !orders.state.value.ok) {
     body = <LoadFailed title={text.errorTitle} body={text.errorBody} onRetry={orders.retry} />;
   } else if (orders.state.value.orders.length === 0) {
+    // Sin compras, el aviso va al centro de la pantalla con su botón y la política debajo (lámina 47 del rediseño)
+    empty = true;
     body = (
       <EmptyState
         title={text.emptyTitle}
         description={text.emptyBody}
+        className="items-center gap-6 pt-32 pb-10 text-center"
         action={
-          <Button asChild variant="secondary">
-            <Link to={catalogPath}>{text.goToCatalog}</Link>
-          </Button>
+          <>
+            <Button asChild variant="secondary">
+              <Link to={catalogPath}>{text.goToCatalog}</Link>
+            </Button>
+            <div className="-mt-3">{refundsPolicy}</div>
+          </>
         }
       />
     );
@@ -192,12 +208,7 @@ export function MyPurchasesScreen({
         </section>
       ) : null}
       <CourseRefundsSection loadRefunds={loadRefunds} requestRefund={requestRefund} />
-      <Link
-        to={LEGAL_REFUNDS_PATH}
-        className="inline-flex min-h-11 items-center self-start text-sm underline underline-offset-4"
-      >
-        {text.refundsPolicy}
-      </Link>
+      {empty ? null : <div className="self-start">{refundsPolicy}</div>}
     </div>
   );
 }

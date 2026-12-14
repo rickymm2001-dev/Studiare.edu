@@ -15,7 +15,6 @@ import { landingLaneText } from '@/i18n/lanes/landing';
 import type { UpcomingCourse } from '@/data/waitlist/waitlist';
 import { TWO_SUBJECTS } from '../catalog/testCatalog';
 import { CATALOG, TEST_PRICES } from '../store/testFixtures';
-import { LANDING_INSTRUCTORS } from './instructors';
 import { LandingScreen } from './LandingScreen';
 import { PregradoLanding, type PregradoLandingProps } from './PregradoLanding';
 import {
@@ -115,18 +114,6 @@ describe('portada pública de pregrado, texto y reglas', () => {
     expect(container.textContent).not.toMatch(/asesor|crédito|recompensa|testimoni/i);
   });
 
-  it('donde la bandera está prendida dice quién da clase, con una tarjeta por instructor', () => {
-    renderLanding();
-    // En desarrollo y en las vistas previas landingInstructors nace prendida. En producción, apagada
-    const section = screen.getByRole('region', { name: text.instructors.title });
-    expect(within(section).getAllByRole('listitem')).toHaveLength(LANDING_INSTRUCTORS.length);
-    for (const instructor of LANDING_INSTRUCTORS) {
-      expect(
-        within(section).getByRole('heading', { level: 3, name: instructor.name }),
-      ).toBeVisible();
-    }
-  });
-
   it('las preguntas frecuentes no prometen calificaciones', () => {
     renderLanding();
     const grade = text.faq.find(([question]) => question.includes('calificación'));
@@ -176,21 +163,23 @@ describe('portada pública de pregrado, barra y héroe', () => {
     ).toHaveAttribute('href', '/blog');
   });
 
-  it('Quiénes somos sale en la barra solo si la sección existe, y lleva a ella', () => {
-    renderLanding({ staffEnabled: () => true, instructorsEnabled: () => false });
+  it('Quiénes somos ya no sale en la barra ni como sección (lámina 14 tachada)', () => {
+    renderLanding();
     const nav = screen.getByRole('navigation', { name: text.nav.label });
-    expect(within(nav).getByRole('link', { name: text.nav.about })).toHaveAttribute(
-      'href',
-      '#instructores',
-    );
-    expect(document.getElementById('instructores')).not.toBeNull();
-    cleanup();
-    renderLanding({ staffEnabled: () => false, instructorsEnabled: () => false });
-    expect(
-      within(screen.getByRole('navigation', { name: text.nav.label })).queryByRole('link', {
-        name: text.nav.about,
-      }),
-    ).toBeNull();
+    expect(within(nav).queryByRole('link', { name: text.nav.about })).toBeNull();
+    expect(document.getElementById('instructores')).toBeNull();
+    expect(screen.queryByRole('heading', { name: text.instructors.title })).toBeNull();
+  });
+
+  it('la pantalla de la clase va después de las herramientas y antes de los cuatro pasos', () => {
+    renderLanding();
+    const view = screen.getByRole('region', { name: text.screens.title });
+    const tools = document.getElementById('herramientas');
+    const method = document.getElementById('metodo') as HTMLElement;
+    expect(view.compareDocumentPosition(method) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    if (tools) {
+      expect(tools.compareDocumentPosition(view) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
   it('el héroe ya no lleva antetítulo y deja tres datos', () => {
