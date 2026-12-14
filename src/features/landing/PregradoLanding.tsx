@@ -1,7 +1,8 @@
 // Portada pública de pregrado, replanteo del 10 de diciembre de 2026 (docs/REPLANTEO_ESTRUCTURA.md), dirección
 // Lámina. Lo primero que ve quien no tiene sesión. Vende el estudio completo y sus tres herramientas (repaso
 // espaciado, notas que se vuelven tarjetas y simuladores) y muestra el catálogo con precios, que salen de la base
-// y nunca de aquí. Orden: barra clara, héroe, materias, catálogo, herramientas, cómo funciona la clase,
+// y nunca de aquí. El encabezado, el héroe, la franja de materias, el catálogo y las herramientas siguen el rediseño
+// de Ricardo del 13 de diciembre de 2026. Orden: barra clara, héroe, materias, catálogo, herramientas, cómo funciona la clase,
 // instructores (los perfiles del servidor con instructorProfiles, o la lista provisional con landingInstructors),
 // capturas reales, planes (solo con la bandera coursePlans), preguntas, cierre y
 // pie. Un solo movimiento no pedido, la composición del héroe al cargar. Las lecturas se bajan
@@ -17,6 +18,7 @@ import { isFeatureEnabled } from '@/config/featureFlags';
 import { catalogPath } from '@/features/store/paths';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { landingLaneText } from '@/i18n/lanes/landing';
+import { blogPaths } from '@/i18n/lanes/publicPaths';
 import { legalText } from '@/i18n/legal';
 import { t } from '@/i18n/es-MX';
 import { ClassComposition } from './ClassComposition';
@@ -34,6 +36,7 @@ import {
 } from './landingData';
 import { useActiveSection } from './useReveal';
 import type { LoadInstructors } from '@/features/instructors/loaders';
+import type { LoadUpcoming } from '@/features/waitlist/loaders';
 import './landing.css';
 import './lamina.css';
 
@@ -55,6 +58,12 @@ export interface PregradoLandingProps {
   /** Se pasa en pruebas. Por omisión lee la bandera instructorProfiles */
   instructorsEnabled?: () => boolean;
   loadInstructors?: LoadInstructors;
+  /** Se pasa en pruebas. Por omisión lee la bandera blog */
+  blogEnabled?: () => boolean;
+  /** Se pasa en pruebas. Por omisión lee la bandera landingInstructors, la de la lista provisional */
+  staffEnabled?: () => boolean;
+  /** Se pasa en pruebas. Por omisión lee los cursos próximos del servidor */
+  loadUpcoming?: LoadUpcoming;
 }
 
 export function PregradoLanding({
@@ -63,17 +72,25 @@ export function PregradoLanding({
   plansEnabled = () => isFeatureEnabled('coursePlans'),
   instructorsEnabled = () => isFeatureEnabled('instructorProfiles'),
   loadInstructors,
+  blogEnabled = () => isFeatureEnabled('blog'),
+  staffEnabled = () => isFeatureEnabled('landingInstructors'),
+  loadUpcoming,
 }: PregradoLandingProps) {
   const showPlans = plansEnabled();
   const showInstructors = instructorsEnabled();
+  const showBlog = blogEnabled();
+  // El enlace a la sección de quiénes somos solo sale si alguna de las dos listas de instructores se pinta
+  const showAbout = showInstructors || staffEnabled();
   const navItems = useMemo<LandingNavItem[]>(
     () => [
       { id: 'catalogo', label: text.nav.catalog, to: catalogPath },
       { id: 'metodo', label: text.nav.method },
       ...(showPlans ? [{ id: 'planes', label: text.nav.plans }] : []),
       { id: 'preguntas', label: text.nav.faq },
+      ...(showBlog ? [{ id: 'blog', label: text.nav.blog, to: blogPaths.index }] : []),
+      ...(showAbout ? [{ id: 'instructores', label: text.nav.about }] : []),
     ],
-    [showPlans],
+    [showPlans, showBlog, showAbout],
   );
   const sectionIds = useMemo(
     () => navItems.filter((item) => !item.to).map((item) => item.id),
@@ -88,32 +105,33 @@ export function PregradoLanding({
       <LandingNav items={navItems} activeSection={activeSection} />
 
       <section id="inicio" aria-labelledby="hero-title" className="lm-hero">
-        <div className="ld-container lm-hero__grid">
-          <div className="lm-hero__copy">
-            <p className="lm-hero__eyebrow">{text.eyebrow}</p>
-            <h1 id="hero-title" tabIndex={-1} className="lm-hero__title outline-none">
-              {text.title}
-            </h1>
-            <p className="lm-hero__lead">{text.subtitle}</p>
-            <div className="lm-hero__actions">
-              <Link to={catalogPath} className="ld-btn ld-btn--navy ld-btn--lg lm-btn-main">
-                {text.catalogCta}
-                <ArrowRight aria-hidden className="lm-btn-main__arrow size-5" />
-              </Link>
-              <Link to={paths.signUp} className="ld-btn ld-btn--outline ld-btn--lg">
-                {text.cta}
-              </Link>
+        <div className="ld-container lm-hero__wrap">
+          <h1 id="hero-title" tabIndex={-1} className="lm-hero__title outline-none">
+            {text.title}
+          </h1>
+          <div className="lm-hero__grid">
+            <div className="lm-hero__copy">
+              <p className="lm-hero__lead">{text.subtitle}</p>
+              <div className="lm-hero__actions">
+                <Link to={catalogPath} className="ld-btn ld-btn--navy ld-btn--lg lm-btn-main">
+                  {text.catalogCta}
+                  <ArrowRight aria-hidden className="lm-btn-main__arrow size-5" />
+                </Link>
+                <Link to={paths.signUp} className="ld-btn ld-btn--outline ld-btn--lg">
+                  {text.cta}
+                </Link>
+              </div>
+              <ul className="lm-facts" aria-label={text.factsLabel}>
+                {text.facts.map((fact) => (
+                  <li key={fact}>
+                    <Check aria-hidden className="size-4" />
+                    {fact}
+                  </li>
+                ))}
+              </ul>
             </div>
-            <ul className="lm-facts" aria-label={text.factsLabel}>
-              {text.facts.map((fact) => (
-                <li key={fact}>
-                  <Check aria-hidden className="size-4" />
-                  {fact}
-                </li>
-              ))}
-            </ul>
+            <ClassComposition />
           </div>
-          <ClassComposition />
         </div>
       </section>
 
@@ -123,14 +141,17 @@ export function PregradoLanding({
             {text.subjectsLabel}
           </h2>
           <ul className="lm-band__list">
-            {text.subjects.map((subject) => (
-              <li key={subject}>{subject}</li>
+            {text.subjects.map(([subject, soon]) => (
+              <li key={subject}>
+                {subject}
+                {soon ? <span className="lm-band__soon"> {text.subjectSoon}</span> : null}
+              </li>
             ))}
           </ul>
         </div>
       </section>
 
-      <LandingCatalog load={loadCatalog} />
+      <LandingCatalog load={loadCatalog} {...(loadUpcoming ? { loadUpcoming } : {})} />
 
       <ToolsSection />
 

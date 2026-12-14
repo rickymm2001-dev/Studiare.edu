@@ -28,7 +28,7 @@ export const instructorsLaneText = {
   },
   // Sección de la portada
   landing: {
-    title: 'Quién te da las clases',
+    title: '¿Quiénes somos?',
     intro: 'Cada curso lo prepara y lo publica su instructor. Conócelos antes de empezar.',
     listLabel: 'Instructores de Studiare',
     openProfile: (name: string) => `Ver el perfil de ${name}`,

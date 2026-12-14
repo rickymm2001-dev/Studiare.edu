@@ -7,49 +7,40 @@ export const landingLaneText = {
    *  existe, y lo que no (simulador con IA) va marcado como próximamente */
   pregrado: {
     documentTitle: 'Ciencias básicas de medicina, con clases, cuestionarios y repaso',
-    eyebrow: 'Ciencias básicas para medicina de pregrado',
-    title: 'Estudia ciencias básicas con repaso espaciado, notas y simuladores.',
+    title: 'Estudia ciencias básicas con repetición espaciada, apuntes y simuladores.',
     subtitle:
-      'Ves la clase, tomas notas que se vuelven tarjetas y repasas justo cuando toca. Después practicas con simuladores de parcial.',
+      'Estudiar más horas no siempre significa aprender mejor. Domina las ciencias básicas con un método diseñado para que entiendas de verdad, no para que memorices a la fuerza.',
     catalogCta: 'Ver cursos y precios',
     cta: 'Crear cuenta gratis',
-    facts: [
-      'Pago único por curso',
-      'Tarjeta, OXXO o SPEI',
-      'Acceso por 12 meses que se activa solo',
-      'En tu teléfono y en tu computadora',
-    ],
+    facts: ['Pago único por curso', 'En tu teléfono y en tu computadora', 'Acceso por 12 meses'],
     factsLabel: 'Lo básico de tu compra',
     nav: {
       label: 'Secciones de la portada',
       catalog: 'Cursos',
-      method: 'Cómo funciona',
+      method: 'Nuestro método',
       plans: 'Planes',
       faq: 'Preguntas',
+      blog: 'Blog',
+      about: '¿Quiénes somos?',
       login: 'Entrar',
       signUp: 'Crear cuenta',
     },
     /** La composición del héroe, hecha en HTML. Todo es ilustrativo y va marcado. Se sustituye por capturas reales */
     classArt: {
-      label: 'Cómo se ve una clase, con su video, su temario, una tarjeta de repaso y una nota',
+      label: 'Cómo se ve una clase, con su video, una nota y una tarjeta de repaso',
       note: 'Ilustración con datos de ejemplo.',
       lessonTitle: 'Glucólisis, paso a paso',
       lessonTime: '12:40',
       lessonLength: '24:10',
-      syllabusTitle: 'Temario',
-      syllabus: [
-        ['Qué es la glucólisis', 'done'],
-        ['Fase de inversión de energía', 'done'],
-        ['Glucólisis, paso a paso', 'current'],
-        ['Cuestionario de la clase', 'todo'],
-      ],
-      syllabusStates: { done: 'Vista', current: 'Estás aquí', todo: 'Pendiente' },
       card: {
-        label: 'Tarjeta de repaso',
-        due: 'Toca hoy',
         question: '¿En qué parte de la célula ocurre la glucólisis?',
-        answer: 'En el citosol.',
-        actions: ['Otra vez', 'Bien'],
+        /** Los cuatro botones del repaso. El tono decide el color de cada uno */
+        actions: [
+          ['Otra vez', 'plain'],
+          ['Difícil', 'ink'],
+          ['Bien', 'sky'],
+          ['Fácil', 'sky'],
+        ],
       },
       noteBox: {
         label: 'Tu nota',
@@ -59,20 +50,37 @@ export const landingLaneText = {
       },
     },
     subjectsLabel: 'Materias',
+    /** El segundo valor marca la materia que todavía no abre */
     subjects: [
-      'Anatomía',
-      'Bioquímica',
-      'Biología celular y molecular',
-      'Fisiología',
-      'Inmunología',
+      ['Anatomía', false],
+      ['Bioquímica', false],
+      ['Biología celular y molecular', false],
+      ['Fisiología', false],
+      ['Investigación', true],
     ],
+    subjectSoon: '(próximamente)',
     catalog: {
-      title: 'Elige tu curso y ve su precio',
-      intro:
-        'Cada curso trae sus clases en video y su cuestionario. Ves el precio antes de crear tu cuenta y pagas solo lo que eliges.',
+      title: 'Estudia a tu ritmo, según tus necesidades.',
+      intro: 'Cada curso incluye clases en video y cuestionario para dominar el tema',
+      perks: '🔒 Pago seguro · ⚡ Acceso inmediato',
+      /** Renglón de la tarjeta. Las clases se cuentan del catálogo y los meses salen de la oferta de la base */
+      cardLessons: (lessons: number) =>
+        lessons === 1 ? '1 clase en video' : `${String(lessons)} clases en video`,
+      cardQuiz: 'Cuestionario',
+      cardAccess: (months: number) =>
+        months === 1 ? 'Acceso 1 mes' : `Acceso ${String(months)} meses`,
+      perLesson: 'Por clase',
+      perLessonFrom: 'Por clase, desde',
+      fullCourse: 'Curso completo',
+      notForSale: 'Sin venta por ahora',
+      /** Tarjeta de un curso próximo. El porcentaje llega del servidor, nunca de aquí */
+      soon: 'Próximamente…',
+      earlyLead: 'Regístrate anticipadamente',
+      earlyJoin: 'y obtén',
+      earlyDiscount: (pct: number) => `${pct.toLocaleString('es-MX')}% de descuento`,
+      more: '+ Ver más cursos',
       /** Los textos de CatalogSlot, que se conserva sin usarse en la portada */
       subjectsLabel: 'Materias disponibles',
-      chipsLabel: 'Ver los cursos de una materia',
       regionLabel: 'Cursos destacados',
       loading: 'Cargando los cursos',
       errorTitle: 'No pudimos cargar los cursos',
@@ -97,54 +105,56 @@ export const landingLaneText = {
     },
     /** Sección Instructores. Solo dice quién da cada materia, sin semblanzas que nadie ha escrito */
     instructors: {
-      title: 'Quién te da clase',
+      title: '¿Quiénes somos?',
       intro: 'Cada materia la prepara y la explica su instructor, de principio a fin.',
     },
-    toolsTitle: 'Tres herramientas para que lo estudiado se quede',
-    toolsIntro:
-      'No es solo ver videos. En la misma clase tienes con qué repasar, apuntar y practicar.',
-    mockNote: 'Ilustración con datos de ejemplo.',
+    /** Dos renglones, partidos como en el diseño */
+    toolsTitle: ['Todo para dominar el tema,', 'sin cambiar de pestaña'],
+    /** Dos renglones. El segundo cierra con la frase resaltada y el punto */
+    toolsIntro: [
+      'Olvídate de saltar entre cuadernos, documentos y aplicaciones.',
+      'Entiende el tema, guarda tus apuntes, repasa y practica',
+    ],
+    toolsIntroStrong: 'en un solo lugar',
+    mocksNote: 'Ilustraciones con datos de ejemplo.',
     soonBadge: 'Próximamente',
     tools: {
       spaced: {
-        title: 'Repaso espaciado',
-        lead: 'La app decide qué repasar hoy para que no se te olvide.',
-        body: 'Cada tarjeta vuelve justo antes de que la olvides. Abres, contestas unos minutos y listo, sin armar tu propio calendario.',
+        title: 'Repetición espaciada',
+        lead: 'Tu repaso diario, resuelto en minutos.',
+        body: 'El sistema te muestra qué necesitas reforzar para que retengas lo estudiado sin saturarte.',
         mock: {
           label: 'Ejemplo de repaso de hoy',
-          heading: 'Tu repaso de hoy',
+          heading: 'Tu repaso',
           rows: [
             ['Glucólisis', 'Toca hoy'],
             ['Ciclo de Krebs', 'Toca mañana'],
             ['Cadena respiratoria', 'Toca en unos días'],
           ],
-          question: '¿Qué molécula entra al ciclo de Krebs?',
-          reveal: 'Mostrar respuesta',
         },
       },
       notes: {
-        title: 'Notas que se vuelven tarjetas',
-        lead: 'Tomas apuntes junto al video y una marca los convierte en tarjetas.',
-        body: 'Escribes mientras ves la clase, con el minuto guardado. Marcas la idea importante y ya está en tu repaso, sin copiarla dos veces.',
+        title: 'Toma notas, haz tarjetas',
+        lead: 'Tomas apuntes junto al video',
+        body: 'Escribes mientras ves la clase. Marcas la idea y ya está en tu repaso, sin copiarla dos veces.',
         mock: {
           label: 'Ejemplo de notas junto al video',
           heading: 'Notas de la clase',
           lines: [
-            ['2:10', 'La glucosa entra a la célula y se fosforila.', false],
-            ['12:40', 'Al inicio se gastan 2 ATP y al final se obtienen 4.', true],
-            ['18:05', 'El piruvato sigue a la mitocondria si hay oxígeno.', false],
+            ['2:10', 'La hexoquinasa fosforila la glucosa\ny la atrapa en la célula.', false],
+            ['5:40', 'La PFK-1 controla la velocidad de la vía.', false],
+            ['9:10', 'Resultado neto por glucosa:\n2 piruvatos, 2 ATP y 2 NADH.', true],
           ],
           made: 'Tarjeta creada',
         },
       },
       simulators: {
         title: 'Simuladores de parcial',
-        lead: 'Practica con un examen cronometrado antes de tu parcial.',
-        body: 'Contestas con el tiempo corriendo, con preguntas de tu instructor, y al final revisas qué fallaste y por qué.',
-        ai: 'Con el plan Max, un simulador con inteligencia artificial te pone preguntas por nivel de dificultad.',
+        lead: 'Examen cronometrado antes del parcial.',
+        body: 'El sistema te muestra qué necesitas reforzar para que retengas lo estudiado sin saturarte.',
         mock: {
           label: 'Ejemplo de un simulador de parcial',
-          heading: 'Simulador de parcial',
+          heading: 'Simulador de Bioquímica',
           timeLeft: 'Tiempo restante',
           time: '38:12',
           question: '¿Dónde se lleva a cabo la glucólisis?',

@@ -8,8 +8,8 @@ import { listCourses, type Course } from '@/features/catalog/model';
 export type LoadLandingCatalog = () => Promise<StoreCatalog>;
 export type LoadLandingPlans = () => Promise<PlanOffer[]>;
 
-/** Cuántas tarjetas de curso muestra la portada */
-export const FEATURED_COURSES = 6;
+/** Cuántas tarjetas muestra la portada, una fila. La última se cede al curso próximo si hay uno */
+export const FEATURED_COURSES = 3;
 
 export const loadLandingCatalog: LoadLandingCatalog = async () => {
   const { loadCloud } = await import('@/data/cloud/client');
@@ -37,4 +37,14 @@ export function pickFeaturedCourses(catalog: StoreCatalog, max = FEATURED_COURSE
   const forSale = courses.filter((course) => course.block.offer !== null);
   const rest = courses.filter((course) => course.block.offer === null);
   return [...forSale, ...rest].slice(0, max);
+}
+
+/** El precio por clase de un curso. El menor de sus clases en venta, y si no todas cuestan igual se dice desde */
+export function lessonPriceOf(course: Course): { priceMxn: number; from: boolean } | null {
+  const prices = course.block.lessons.flatMap((lesson) =>
+    lesson.offer ? [lesson.offer.priceMxn] : [],
+  );
+  if (prices.length === 0) return null;
+  const lowest = Math.min(...prices);
+  return { priceMxn: lowest, from: prices.some((price) => price !== lowest) };
 }

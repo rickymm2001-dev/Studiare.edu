@@ -23,8 +23,7 @@ test.describe('pregrado sin sesión', () => {
   }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(landing.title);
-    await expect(page.getByText(landing.eyebrow)).toBeVisible();
-    // Los datos de la compra bajo el botón (pago único, formas de pago, 12 meses y dos dispositivos)
+    // Los datos de la compra bajo el botón (pago único, dos dispositivos y 12 meses)
     for (const fact of landing.facts) {
       await expect(page.getByText(fact, { exact: true }).first()).toBeVisible();
     }

@@ -1,6 +1,7 @@
-// Las tres herramientas de estudio, en bloques amplios que se alternan. Cada uno lleva su texto y una mini maqueta
-// hecha en HTML y CSS, con datos de ejemplo y la leyenda de ilustración visible. No promete calificaciones. El
-// simulador con IA de Max va marcado como próximamente. El texto vive en src/i18n/lanes/landing.ts
+// Las tres herramientas de estudio, en tres columnas (rediseño de Ricardo del 13 de diciembre de 2026). Cada una lleva
+// su texto y, debajo, una mini maqueta hecha en HTML y CSS con datos de ejemplo. La leyenda de ilustración va una
+// sola vez, visible, bajo las tres. No promete calificaciones. El nivel de dificultad con IA va marcado como
+// próximamente. El texto vive en src/i18n/lanes/landing.ts
 import { Check, Sparkles, Timer } from 'lucide-react';
 import { landingLaneText } from '@/i18n/lanes/landing';
 
@@ -13,7 +14,6 @@ function Mock({ label, children }: { label: string; children: React.ReactNode })
       <div className="lm-mock__body" aria-hidden>
         {children}
       </div>
-      <figcaption className="lm-note">{text.mockNote}</figcaption>
     </figure>
   );
 }
@@ -31,10 +31,6 @@ function SpacedMock() {
           </li>
         ))}
       </ul>
-      <div className="lm-mock__flash">
-        <p>{mock.question}</p>
-        <span className="lm-stage__pill">{mock.reveal}</span>
-      </div>
     </Mock>
   );
 }
@@ -48,7 +44,7 @@ function NotesMock() {
         {mock.lines.map(([minute, line, marked]) => (
           <li key={minute} data-marked={marked ? '' : undefined}>
             <span className="lm-mock__minute">{minute}</span>
-            <span>{line}</span>
+            <span className="lm-mock__line">{line}</span>
             {marked ? (
               <span className="lm-mock__made">
                 <Check />
@@ -91,48 +87,43 @@ function SimulatorMock() {
   );
 }
 
+const TOOLS = [
+  { id: 'tool-spaced', copy: tools.spaced, Mock: SpacedMock },
+  { id: 'tool-notes', copy: tools.notes, Mock: NotesMock },
+  { id: 'tool-simulators', copy: tools.simulators, Mock: SimulatorMock },
+] as const;
+
 export function ToolsSection() {
+  const [titleFirst, titleSecond] = text.toolsTitle;
+  const [introFirst, introSecond] = text.toolsIntro;
   return (
     <section
       id="herramientas"
       aria-labelledby="herramientas-titulo"
-      className="lm-section lm-section--paper"
+      className="lm-section lm-section--paper lm-section--tools"
     >
       <div className="ld-container">
-        <h2 id="herramientas-titulo" className="lm-title">
-          {text.toolsTitle}
+        <h2 id="herramientas-titulo" className="lm-title lm-title--center">
+          {titleFirst} <br className="lm-br" />
+          {titleSecond}
         </h2>
-        <p className="lm-lead">{text.toolsIntro}</p>
+        <p className="lm-lead lm-lead--center">
+          {introFirst} <br className="lm-br" />
+          {introSecond} <strong>{text.toolsIntroStrong}</strong>.
+        </p>
         <div className="lm-tools">
-          <article className="lm-tool" aria-labelledby="tool-spaced">
-            <div className="lm-tool__copy">
-              <h3 id="tool-spaced">{tools.spaced.title}</h3>
-              <p className="lm-tool__lead">{tools.spaced.lead}</p>
-              <p>{tools.spaced.body}</p>
-            </div>
-            <SpacedMock />
-          </article>
-          <article className="lm-tool" aria-labelledby="tool-notes">
-            <div className="lm-tool__copy">
-              <h3 id="tool-notes">{tools.notes.title}</h3>
-              <p className="lm-tool__lead">{tools.notes.lead}</p>
-              <p>{tools.notes.body}</p>
-            </div>
-            <NotesMock />
-          </article>
-          <article className="lm-tool" aria-labelledby="tool-simulators">
-            <div className="lm-tool__copy">
-              <h3 id="tool-simulators">{tools.simulators.title}</h3>
-              <p className="lm-tool__lead">{tools.simulators.lead}</p>
-              <p>{tools.simulators.body}</p>
-              <p className="lm-tool__ai">
-                <span className="lm-soon">{text.soonBadge}</span>
-                {tools.simulators.ai}
-              </p>
-            </div>
-            <SimulatorMock />
-          </article>
+          {TOOLS.map(({ id, copy, Mock: ToolMock }) => (
+            <article key={id} className="lm-tool" aria-labelledby={id}>
+              <div className="lm-tool__copy">
+                <h3 id={id}>{copy.title}</h3>
+                <p className="lm-tool__lead">{copy.lead}</p>
+                <p>{copy.body}</p>
+              </div>
+              <ToolMock />
+            </article>
+          ))}
         </div>
+        <p className="lm-note lm-note--tools">{text.mocksNote}</p>
       </div>
     </section>
   );

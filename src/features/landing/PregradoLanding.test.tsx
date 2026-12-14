@@ -12,17 +12,31 @@ import type { PlanOffer } from '@/data/commerce/coursePlans';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { landingLaneText } from '@/i18n/lanes/landing';
+import type { UpcomingCourse } from '@/data/waitlist/waitlist';
 import { TWO_SUBJECTS } from '../catalog/testCatalog';
 import { CATALOG, TEST_PRICES } from '../store/testFixtures';
 import { LANDING_INSTRUCTORS } from './instructors';
 import { LandingScreen } from './LandingScreen';
 import { PregradoLanding, type PregradoLandingProps } from './PregradoLanding';
-import { pickFeaturedCourses } from './landingData';
+import { listCourses } from '../catalog/model';
+import { lessonPriceOf, pickFeaturedCourses } from './landingData';
 
 afterEach(cleanup);
 
 const text = landingLaneText.pregrado;
 const PRICE_PATTERN = /\$\s?\d|\d\s?(MXN|pesos)/i;
+
+const TOOLS_TITLE = text.toolsTitle.join(' ');
+
+/** Un curso próximo de prueba, con el descuento que fijaría el servidor */
+const UPCOMING: UpcomingCourse = {
+  slug: 'curso-proximo',
+  title: 'Curso próximo de prueba',
+  blurb: '',
+  discountPct: 37,
+  discountDays: 30,
+  terms: '',
+};
 
 const renderLanding = (props: PregradoLandingProps = {}) =>
   render(
@@ -31,6 +45,7 @@ const renderLanding = (props: PregradoLandingProps = {}) =>
         loadCatalog={() => Promise.resolve(TWO_SUBJECTS)}
         loadPlans={() => Promise.resolve([])}
         plansEnabled={() => false}
+        loadUpcoming={() => Promise.resolve([])}
         {...props}
       />
     </MemoryRouter>,
@@ -64,8 +79,8 @@ describe('portada pública de pregrado, texto y reglas', () => {
   });
 
   it('el titular nombra las tres herramientas', () => {
-    expect(text.title).toMatch(/repaso espaciado/i);
-    expect(text.title).toMatch(/notas/i);
+    expect(text.title).toMatch(/repetición espaciada/i);
+    expect(text.title).toMatch(/apuntes/i);
     expect(text.title).toMatch(/simuladores/i);
   });
 
@@ -132,9 +147,13 @@ describe('portada pública de pregrado, texto y reglas', () => {
 });
 
 describe('portada pública de pregrado, barra y héroe', () => {
-  it('la barra lleva a Cursos, Cómo funciona y Preguntas, y a la derecha Entrar y Crear cuenta', () => {
+  it('la barra lleva a Cursos, Nuestro método y Preguntas, y a la derecha Entrar y Crear cuenta', () => {
     renderLanding();
     const nav = screen.getByRole('navigation', { name: text.nav.label });
+    expect(within(nav).getByRole('link', { name: text.nav.method })).toHaveAttribute(
+      'href',
+      '#metodo',
+    );
     expect(within(nav).getByRole('link', { name: text.nav.catalog })).toHaveAttribute(
       'href',
       '/cursos',
@@ -153,6 +172,51 @@ describe('portada pública de pregrado, barra y héroe', () => {
       'href',
       accessLaneText.paths.signUp,
     );
+  });
+
+  it('Blog sale en la barra solo con su bandera', () => {
+    renderLanding({ blogEnabled: () => false });
+    const nav = screen.getByRole('navigation', { name: text.nav.label });
+    expect(within(nav).queryByRole('link', { name: text.nav.blog })).toBeNull();
+    cleanup();
+    renderLanding({ blogEnabled: () => true });
+    expect(
+      within(screen.getByRole('navigation', { name: text.nav.label })).getByRole('link', {
+        name: text.nav.blog,
+      }),
+    ).toHaveAttribute('href', '/blog');
+  });
+
+  it('Quiénes somos sale en la barra solo si la sección existe, y lleva a ella', () => {
+    renderLanding({ staffEnabled: () => true, instructorsEnabled: () => false });
+    const nav = screen.getByRole('navigation', { name: text.nav.label });
+    expect(within(nav).getByRole('link', { name: text.nav.about })).toHaveAttribute(
+      'href',
+      '#instructores',
+    );
+    expect(document.getElementById('instructores')).not.toBeNull();
+    cleanup();
+    renderLanding({ staffEnabled: () => false, instructorsEnabled: () => false });
+    expect(
+      within(screen.getByRole('navigation', { name: text.nav.label })).queryByRole('link', {
+        name: text.nav.about,
+      }),
+    ).toBeNull();
+  });
+
+  it('el héroe ya no lleva antetítulo y deja tres datos', () => {
+    renderLanding();
+    const hero = document.getElementById('inicio') as HTMLElement;
+    expect(text.facts).toHaveLength(3);
+    for (const fact of text.facts) expect(within(hero).getByText(fact)).toBeVisible();
+    expect(hero.querySelector('.lm-hero__eyebrow')).toBeNull();
+  });
+
+  it('la franja de materias marca la que todavía no abre', () => {
+    renderLanding();
+    const band = screen.getByRole('region', { name: text.subjectsLabel });
+    expect(within(band).getAllByRole('listitem')).toHaveLength(text.subjects.length);
+    expect(within(band).getAllByText(text.subjectSoon)).toHaveLength(1);
   });
 
   it('el botón principal lleva al catálogo y el secundario a crear la cuenta', () => {
@@ -184,48 +248,90 @@ describe('portada pública de pregrado, barra y héroe', () => {
 });
 
 describe('portada pública de pregrado, catálogo con precios', () => {
-  it('muestra tarjetas de curso reales con su precio, chips de materia y el botón de ver todos', async () => {
+  it('muestra tres tarjetas de curso reales, cada una con su precio por clase y por curso completo', async () => {
     renderLanding();
     const section = screen.getByRole('region', { name: text.catalog.title });
     expect(section.querySelector('[data-catalog-slot]')).not.toBeNull();
     const list = await within(section).findByRole('list', { name: text.catalog.regionLabel });
-    expect(within(list).getAllByRole('article')).toHaveLength(3);
-    expect(within(list).getByText('Bloque uno')).toBeVisible();
-    const chips = within(section).getByRole('list', { name: text.catalog.chipsLabel });
-    expect(within(chips).getByRole('link', { name: 'Materia de prueba' })).toHaveAttribute(
+    const cards = within(list).getAllByRole('listitem');
+    expect(cards).toHaveLength(3);
+    const first = cards[0] as HTMLElement;
+    expect(within(first).getByRole('link', { name: 'Bloque uno' })).toHaveAttribute(
       'href',
-      '/cursos?materia=materia-de-prueba',
+      '/cursos/materia-de-prueba/bloque-uno',
     );
-    expect(within(chips).getByRole('link', { name: 'Anatomía de prueba' })).toHaveAttribute(
-      'href',
-      '/cursos?materia=otra-materia',
-    );
+    expect(within(first).getByText(text.catalog.fullCourse)).toBeVisible();
+    expect(within(first).getByText(t.billing.price(TEST_PRICES.block))).toBeVisible();
+    expect(within(first).getByText(t.billing.price(TEST_PRICES.lesson))).toBeVisible();
     expect(within(section).getByRole('link', { name: text.catalog.all })).toHaveAttribute(
+      'href',
+      '/cursos',
+    );
+    expect(within(section).getByRole('link', { name: text.catalog.more })).toHaveAttribute(
       'href',
       '/cursos',
     );
   });
 
-  it('muestra como máximo seis tarjetas y pone primero lo que se vende', async () => {
+  it('el precio por clase es el menor de las clases en venta y avisa si no todas cuestan igual', () => {
+    const [course] = listCourses(CATALOG);
+    const template = course?.block.lessons.find((lesson) => lesson.offer !== null);
+    if (!course || !template?.offer) throw new Error('fixture sin clase en venta');
+    const withLessons = (prices: (number | null)[]) => ({
+      ...course,
+      block: {
+        ...course.block,
+        lessons: prices.map((priceMxn, n) => ({
+          ...template,
+          id: `${template.id.slice(0, -2)}${String(n).padStart(2, '0')}`,
+          offer: priceMxn === null || !template.offer ? null : { ...template.offer, priceMxn },
+        })),
+      },
+    });
+    expect(lessonPriceOf(withLessons([1003, 1003, null]))).toEqual({ priceMxn: 1003, from: false });
+    expect(lessonPriceOf(withLessons([1500, 1003]))).toEqual({ priceMxn: 1003, from: true });
+    expect(lessonPriceOf(withLessons([null, null]))).toBeNull();
+  });
+
+  it('muestra como máximo tres tarjetas y pone primero lo que se vende', async () => {
     const catalog = bigCatalog(9);
-    expect(pickFeaturedCourses(catalog).map((course) => course.block.title)).toEqual([
+    expect(pickFeaturedCourses(catalog, 3).map((course) => course.block.title)).toEqual([
       'Curso 1',
       'Curso 2',
       'Curso 3',
-      'Curso 4',
-      'Curso 5',
-      'Curso 6',
     ]);
     renderLanding({ loadCatalog: () => Promise.resolve(catalog) });
     const list = await screen.findByRole('list', { name: text.catalog.regionLabel });
-    expect(within(list).getAllByRole('article')).toHaveLength(6);
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('el curso próximo ocupa la última tarjeta, con el descuento que manda el servidor', async () => {
+    renderLanding({
+      loadCatalog: () => Promise.resolve(bigCatalog(9)),
+      loadUpcoming: () => Promise.resolve([UPCOMING]),
+    });
+    const link = await screen.findByRole('link', { name: UPCOMING.title });
+    expect(link).toHaveAttribute('href', `/proximamente/${UPCOMING.slug}`);
+    const list = screen.getByRole('list', { name: text.catalog.regionLabel });
+    const cards = within(list).getAllByRole('listitem');
+    expect(cards).toHaveLength(3);
+    const last = cards[2] as HTMLElement;
+    expect(within(last).getByText(text.catalog.soon)).toBeVisible();
+    expect(within(last).getByText(text.catalog.earlyDiscount(UPCOMING.discountPct))).toBeVisible();
+  });
+
+  it('un curso próximo sin descuento no promete ninguno', async () => {
+    renderLanding({ loadUpcoming: () => Promise.resolve([{ ...UPCOMING, discountPct: 0 }]) });
+    const link = await screen.findByRole('link', { name: UPCOMING.title });
+    const card = link.closest('li') as HTMLElement;
+    expect(card.textContent).not.toMatch(/descuento/i);
   });
 
   it('mientras carga muestra esqueletos y lo avisa', () => {
     renderLanding({ loadCatalog: () => new Promise(() => undefined) });
     const section = screen.getByRole('region', { name: text.catalog.title });
     expect(within(section).getByText(text.catalog.loading)).toBeInTheDocument();
-    expect(within(section).queryByRole('article')).toBeNull();
+    expect(section.querySelector('[data-course-card]')).toBeNull();
   });
 
   it('sin cursos publicados dice Próximamente y ofrece crear la cuenta', async () => {
@@ -260,22 +366,23 @@ describe('portada pública de pregrado, catálogo con precios', () => {
 });
 
 describe('portada pública de pregrado, herramientas y cómo funciona', () => {
-  it('presenta las tres herramientas, cada una con su maqueta marcada como ilustración', () => {
+  it('presenta las tres herramientas, cada una con su maqueta, y las marca como ilustración', () => {
     renderLanding();
-    const section = screen.getByRole('region', { name: text.toolsTitle });
+    const section = screen.getByRole('region', { name: TOOLS_TITLE });
     for (const tool of [text.tools.spaced, text.tools.notes, text.tools.simulators]) {
       const article = within(section).getByRole('article', { name: tool.title });
       expect(within(article).getByText(tool.lead)).toBeVisible();
       expect(within(article).getByRole('figure', { name: tool.mock.label })).toBeVisible();
-      expect(within(article).getByText(text.mockNote)).toBeVisible();
     }
+    expect(within(section).getByText(text.mocksNote)).toBeVisible();
+    expect(within(section).getByText(text.toolsIntroStrong)).toBeVisible();
   });
 
-  it('el simulador con IA de Max va marcado como próximamente y sin prometer calificaciones', () => {
+  it('el nivel de dificultad con IA va marcado como próximamente y sin prometer calificaciones', () => {
     renderLanding();
     const article = screen.getByRole('article', { name: text.tools.simulators.title });
-    const ai = within(article).getByText(text.tools.simulators.ai);
-    expect(within(ai).getByText(text.soonBadge)).toBeVisible();
+    expect(article.textContent).toContain(text.tools.simulators.mock.level);
+    expect(article.textContent).toContain(text.soonBadge);
     expect(article.textContent).not.toMatch(/calificaci|aprobar|garant/i);
   });
 
