@@ -88,6 +88,7 @@ function App({ start }: { start: string }) {
 }
 
 const passwordField = () => screen.getByLabelText(text.forgot.newPassword, { selector: 'input' });
+const repeatField = () => screen.getByLabelText(text.forgot.repeatPassword, { selector: 'input' });
 
 afterEach(async () => {
   cleanup();
@@ -132,6 +133,7 @@ describe('enlace de recuperación del correo', () => {
     expect(screen.queryByLabelText(text.email.label, { selector: 'input' })).toBeNull();
     const user = userEvent.setup();
     await user.type(passwordField(), 'clave-nueva-larga-1');
+    await user.type(repeatField(), 'clave-nueva-larga-1');
     await user.click(screen.getByRole('button', { name: text.forgot.submit }));
     await waitFor(() => {
       expect(cloud.auth.updateUser).toHaveBeenCalledWith({ password: 'clave-nueva-larga-1' });
@@ -235,6 +237,7 @@ describe('enlace de recuperación del correo', () => {
     });
     const user = userEvent.setup();
     await user.type(passwordField(), 'clave-nueva-larga-1');
+    await user.type(repeatField(), 'clave-nueva-larga-1');
     await user.click(screen.getByRole('button', { name: text.forgot.submit }));
     expect(await screen.findByText(text.forgot.linkExpired)).toBeVisible();
     expect(cloud.auth.updateUser).not.toHaveBeenCalled();
@@ -263,6 +266,7 @@ describe('enlace de recuperación del correo', () => {
     await screen.findByText(text.forgot.fromLink);
     const user = userEvent.setup();
     await user.type(passwordField(), 'clave-nueva-larga-1');
+    await user.type(repeatField(), 'clave-nueva-larga-1');
     await user.click(screen.getByRole('button', { name: text.forgot.submit }));
     expect(await screen.findByText(text.forgot.errors.needs_mfa)).toBeVisible();
   });
@@ -294,6 +298,24 @@ describe('código de recuperación', () => {
     expect(await screen.findByText(text.code.resent)).toBeVisible();
   });
 
+  it('si la contraseña repetida no coincide, no guarda y lo dice', async () => {
+    const cloud = stubCloud(null);
+    cloud.auth.verifyOtp.mockResolvedValue({ data: { session: {} }, error: null });
+    render(<App start={text.paths.forgot} />);
+    const user = await askForCode();
+    await user.type(
+      await screen.findByLabelText(text.code.label, { selector: 'input' }),
+      '12345678',
+    );
+    await user.click(screen.getByRole('button', { name: text.code.submit }));
+    await screen.findByLabelText(text.forgot.newPassword, { selector: 'input' });
+    await user.type(passwordField(), 'clave-nueva-larga-1');
+    await user.type(repeatField(), 'clave-nueva-larga-2');
+    await user.click(screen.getByRole('button', { name: text.forgot.submit }));
+    expect(await screen.findByText(text.password.mismatch)).toBeVisible();
+    expect(cloud.auth.updateUser).not.toHaveBeenCalled();
+  });
+
   it('con un código bueno, al guardar la contraseña termina en inicio, sin regresar', async () => {
     const cloud = stubCloud(null);
     cloud.auth.verifyOtp.mockResolvedValue({ data: { session: {} }, error: null });
@@ -306,6 +328,7 @@ describe('código de recuperación', () => {
     await user.click(screen.getByRole('button', { name: text.code.submit }));
     await screen.findByLabelText(text.forgot.newPassword, { selector: 'input' });
     await user.type(passwordField(), 'clave-nueva-larga-1');
+    await user.type(repeatField(), 'clave-nueva-larga-1');
     await user.click(screen.getByRole('button', { name: text.forgot.submit }));
     await waitFor(() => {
       expect(screen.getByTestId('donde')).toHaveTextContent(HOME);

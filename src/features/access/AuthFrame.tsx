@@ -1,53 +1,85 @@
-// Marco de crear cuenta y entrar (rediseño de marca). A la izquierda, en escritorio, un panel marino con la fuente
-// de títulos de la app y tres datos de lo que ya existe. A la derecha, el formulario de siempre. En el teléfono el formulario va
-// primero y el panel queda abajo, así quien llega a entrar no tiene que bajar. Solo es presentación
-import { Check } from 'lucide-react';
-import type { ReactNode } from 'react';
+// Marco de las pantallas de entrada (rediseño de Ricardo del 14 de diciembre de 2026, láminas 32 a 36). Sin barra
+// superior. Arriba el isotipo, el título y una explicación. En crear cuenta y entrar (split) eso va a la izquierda
+// con las dos pestañas, una raya marino en medio y el formulario a la derecha. En recuperar y en los pasos del
+// código (single) todo va en una columna al centro. Abajo, Volver a la portada y el botón de modo oscuro con su
+// texto. En el teléfono todo baja a una columna. Solo es presentación, la compuerta de acceso no se toca
+import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router';
+import { ThemeToggle } from '@/app/layout/ThemeToggle';
 import { screenPath } from '@/app/screens';
+import logoDarkUrl from '@/assets/brand/studiare-logo-dark.png';
+import logoUrl from '@/assets/brand/studiare-logo.png';
+import { t } from '@/i18n/core';
 import { accessLaneText } from '@/i18n/lanes/access';
 import './authFrame.css';
 
 const frame = accessLaneText.frame;
+const mark = { backgroundImage: `url(${logoUrl})` } as CSSProperties;
+const markDark = { backgroundImage: `url(${logoDarkUrl})` } as CSSProperties;
 
 export function AuthFrame({
-  variant,
+  layout,
+  title,
+  documentTitle,
+  lead,
+  tab,
+  note,
   children,
 }: {
-  variant: 'signUp' | 'signIn';
+  layout: 'split' | 'single';
+  /** El h1 de la pantalla. Recibe el foco al navegar */
+  title: string;
+  /** El título de la pestaña del navegador, si es distinto del h1 */
+  documentTitle?: string;
+  /** La explicación bajo el título. Respeta sus saltos de línea */
+  lead?: string;
+  /** La pestaña activa. Sin ella no se pintan las pestañas */
+  tab?: 'signUp' | 'signIn';
+  /** Una nota chica bajo las pestañas */
+  note?: ReactNode;
   children: ReactNode;
 }) {
-  const copy = frame[variant];
+  const tabs = [
+    { id: 'signUp', to: accessLaneText.paths.signUp, label: frame.signUpTab },
+    { id: 'signIn', to: accessLaneText.paths.signIn, label: frame.signInTab },
+  ] as const;
   return (
-    <div className="grid w-full gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-stretch lg:gap-10">
-      <div className="flex min-w-0 flex-col gap-4 lg:order-2 lg:py-4">{children}</div>
-      <aside
-        aria-label={frame.pointsLabel}
-        className="auth-panel relative isolate flex flex-col justify-between gap-8 overflow-hidden rounded-xl p-7 text-white sm:p-9 lg:order-1"
-      >
-        <div className="flex flex-col gap-6">
-          <p className="auth-panel__title m-0">{copy.title}</p>
-          <ul className="m-0 flex list-none flex-col gap-3 p-0">
-            {copy.points.map((point) => (
-              <li key={point} className="flex items-start gap-3 text-[0.9875rem] leading-snug">
-                <span
-                  aria-hidden
-                  className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-[#0f96e3]"
+    <div className="ax" data-layout={layout}>
+      <title>{t.app.documentTitle(documentTitle ?? title)}</title>
+      <div className="ax__stage">
+        <header className="ax__brand">
+          {/* En tema oscuro va el isotipo de la versión clara del logo, que sí se distingue del fondo */}
+          <span className="ax__mark" style={mark} aria-hidden />
+          <span className="ax__mark ax__mark--dark" style={markDark} aria-hidden />
+          <h1 tabIndex={-1} className="ax__title">
+            {title}
+          </h1>
+          {lead ? <p className="ax__lead">{lead}</p> : null}
+          {tab ? (
+            <nav aria-label={frame.tabsLabel} className="ax__tabs">
+              {tabs.map((item) => (
+                <Link
+                  key={item.id}
+                  to={item.to}
+                  aria-current={item.id === tab ? 'page' : undefined}
+                  className="ax__tab"
                 >
-                  <Check className="size-3.5" />
-                </span>
-                <span className="text-[#dbe8f6]">{point}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <Link
-          to={screenPath('home')}
-          className="inline-flex min-h-11 items-center self-start rounded-sm font-semibold text-white underline decoration-white/40 underline-offset-4 transition-colors hover:decoration-white"
-        >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          ) : null}
+          {note ? <p className="ax__note">{note}</p> : null}
+        </header>
+        {layout === 'split' ? <span className="ax__rule" aria-hidden /> : null}
+        <div className="ax__form">{children}</div>
+      </div>
+      <footer className="ax__foot">
+        <Link to={screenPath('home')} className="ax__home">
           {frame.backHome}
         </Link>
-      </aside>
+        <ThemeToggle tone="light" caption={{ toDark: frame.darkOn, toLight: frame.darkOff }} />
+      </footer>
     </div>
   );
 }

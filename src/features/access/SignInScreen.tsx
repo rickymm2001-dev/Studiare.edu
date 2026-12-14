@@ -2,9 +2,10 @@
 // que llega al correo (migración 20261201000001). Ya no hay tope de equipos: quien entra aquí cierra la sesión
 // del otro (20261231000001), y por eso la pantalla lo dice antes de entrar. Mientras pide el código la sesión de contraseña no se queda abierta en este equipo.
 // Debajo del formulario, Continuar con Google o con Apple si su bandera está prendida (ProviderButtons).
+// El diseño es el de la lámina 33 (AuthFrame). La lámina no dibuja el botón Entrar ni Olvidé mi contraseña, y aquí
+// se conservan porque sin ellos no se puede entrar ni llegar a recuperar la contraseña.
 import { useState, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { useAccess } from '@/app/accessState';
 import { screenPath } from '@/app/screens';
 import { signOutCloud } from '@/data/cloud/account';
@@ -21,12 +22,12 @@ import {
 import { beginSignInCheck, endSignInCheck } from '@/data/cloud/signInHold';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
 import { cleanEmail, emailFromState, isValidEmail, redirectUrl } from './accessHelpers';
 import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
-import { ProviderButtons } from './ProviderButtons';
+import { LegalLine } from './LegalLine';
+import { ProviderButtons, ProviderNote } from './ProviderButtons';
 
 const text = accessLaneText;
 
@@ -136,79 +137,77 @@ export function SignInScreen() {
 
   if (step === 'code') {
     return (
-      <>
-        <ScreenHeader title={text.signIn.title} />
-        <Card aria-labelledby="entrar-codigo">
-          <CardHeader>
-            <CardTitle id="entrar-codigo">{text.newDevice.title}</CardTitle>
-            <CardDescription>{text.newDevice.body(cleanEmail(email))}</CardDescription>
-          </CardHeader>
-          <p role="status" className="mb-2 min-h-5 text-sm text-danger">
-            {message}
-          </p>
-          <CodeStep
-            email={cleanEmail(email)}
-            purpose="email"
-            onResend={sendCode}
-            onVerified={goBack}
-          />
-        </Card>
-      </>
+      <AuthFrame
+        layout="single"
+        title={text.newDevice.title}
+        documentTitle={text.signIn.documentTitle}
+        lead={text.newDevice.body(cleanEmail(email))}
+      >
+        <p role="status" className="ax-status">
+          {message}
+        </p>
+        <CodeStep
+          email={cleanEmail(email)}
+          purpose="email"
+          onResend={sendCode}
+          onVerified={goBack}
+        />
+      </AuthFrame>
     );
   }
 
   if (step === 'verify') {
     return (
-      <>
-        <ScreenHeader title={text.signIn.title} />
-        <Card aria-labelledby="entrar-verificar">
-          <CardHeader>
-            <CardTitle id="entrar-verificar">{text.signIn.verifyTitle}</CardTitle>
-            <CardDescription>{text.signIn.verifyBody(cleanEmail(email))}</CardDescription>
-          </CardHeader>
-          <p role="status" className="mb-2 min-h-5 text-sm text-danger">
-            {message}
-          </p>
-          <CodeStep
-            email={cleanEmail(email)}
-            purpose="signup"
-            onResend={sendSignupCode}
-            onVerified={goBack}
-          />
-          <Button
-            variant="link"
-            className="mt-2 self-start"
-            onClick={() => {
-              setMessage(null);
-              setStep('password');
-            }}
-          >
-            {text.signIn.verifyBack}
-          </Button>
-        </Card>
-      </>
+      <AuthFrame
+        layout="single"
+        title={text.signIn.verifyTitle}
+        documentTitle={text.signIn.documentTitle}
+        lead={text.signIn.verifyBody(cleanEmail(email))}
+      >
+        <p role="status" className="ax-status">
+          {message}
+        </p>
+        <CodeStep
+          email={cleanEmail(email)}
+          purpose="signup"
+          onResend={sendSignupCode}
+          onVerified={goBack}
+          aside={
+            <button
+              type="button"
+              className="ax-link"
+              onClick={() => {
+                setMessage(null);
+                setStep('password');
+              }}
+            >
+              {text.signIn.verifyBack}
+            </button>
+          }
+        />
+      </AuthFrame>
     );
   }
 
   return (
-    <AuthFrame variant="signIn">
-      <ScreenHeader title={text.signIn.title} description={text.signIn.description} />
-      <Card aria-labelledby="entrar-titulo" lift={false}>
-        <CardHeader className="mb-0">
-          {/* El h1 de arriba ya lo dice. Este título solo nombra el formulario para el lector de pantalla */}
-          <CardTitle id="entrar-titulo" className="sr-only">
-            {text.signIn.title}
-          </CardTitle>
-        </CardHeader>
-        <form
-          className="flex flex-col gap-4"
-          noValidate
-          aria-labelledby="entrar-titulo"
-          onSubmit={(event) => {
-            void submit(event);
-          }}
-        >
+    <AuthFrame
+      layout="split"
+      title={text.signIn.title}
+      documentTitle={text.signIn.documentTitle}
+      lead={text.signIn.description}
+      tab="signIn"
+      note={<ProviderNote />}
+    >
+      <form
+        noValidate
+        aria-label={text.signIn.documentTitle}
+        onSubmit={(event) => {
+          void submit(event);
+        }}
+      >
+        <div className="ax-fields">
           <TextField
+            className="ax-field"
             label={text.email.label}
             type="email"
             autoComplete="email"
@@ -219,6 +218,7 @@ export function SignInScreen() {
             }}
           />
           <TextField
+            className="ax-field"
             label={text.password.label}
             type="password"
             autoComplete="current-password"
@@ -228,23 +228,19 @@ export function SignInScreen() {
               setPassword(event.target.value);
             }}
           />
-          <p role="status" className="min-h-5 text-sm text-danger">
-            {message}
-          </p>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" disabled={busy}>
-              {busy ? text.signIn.submitting : text.signIn.submit}
-            </Button>
-            <Button asChild variant="link">
-              <Link to={text.paths.forgot}>{text.signIn.forgot}</Link>
-            </Button>
-            <Button asChild variant="link">
-              <Link to={text.paths.signUp}>{text.signIn.create}</Link>
-            </Button>
-          </div>
-        </form>
-        <ProviderButtons onMessage={setMessage} />
-      </Card>
+        </div>
+        <p className="ax-under">
+          <Link to={text.paths.forgot}>{text.signIn.forgot}</Link>
+        </p>
+        <p role="status" className="ax-status">
+          {message}
+        </p>
+        <Button type="submit" className="ax-submit" disabled={busy}>
+          {busy ? text.signIn.submitting : text.signIn.submit}
+        </Button>
+      </form>
+      <ProviderButtons onMessage={setMessage} />
+      <LegalLine />
     </AuthFrame>
   );
 }

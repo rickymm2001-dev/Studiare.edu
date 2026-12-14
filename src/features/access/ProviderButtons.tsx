@@ -4,9 +4,10 @@
 // cuenta nueva cae en Completa tu registro, que pide el alias, la edad mínima y el aviso. Por eso aquí no se pide la
 // casilla de mayoría de edad. Las banderas se leen de la copia del navegador en cada pintada. El puente la refresca
 // desde el servidor al abrir la app y sube flagsRevision si cambió, y esta pieza lo escucha para volver a
-// pintarse, así un botón recién prendido aparece sin recargar y sin el aviso de configuración nueva. Debajo de los
-// botones se dice que con el mismo correo se entra a la misma cuenta, porque Supabase une las identidades que
-// comparten un correo verificado. Con Apple se pide compartir el correo, porque Ocultar mi correo entrega otro.
+// pintarse, así un botón recién prendido aparece sin recargar y sin el aviso de configuración nueva. La nota de
+// que con el mismo correo se entra a la misma cuenta (ProviderNote) va aparte, bajo las pestañas del marco, porque
+// Supabase une las identidades que comparten un correo verificado. Con Apple se pide compartir el correo, porque
+// Ocultar mi correo entrega otro. Los botones van lado a lado, bajo la raya con la letra o (lámina 32)
 import { useState } from 'react';
 import { useLocation } from 'react-router';
 import { useConfigUpdate } from '@/app/configUpdate';
@@ -30,16 +31,37 @@ function enabledProviders(): OAuthProvider[] {
   return providers;
 }
 
+/** Los proveedores prendidos. Se vuelve a pintar cuando el puente trae banderas nuevas del servidor */
+function useProviders(): OAuthProvider[] {
+  useConfigUpdate((store) => store.flagsRevision);
+  return enabledProviders();
+}
+
+/** La nota de que es la misma cuenta. Sin proveedores prendidos no pinta nada */
+export function ProviderNote() {
+  const providers = useProviders();
+  if (providers.length === 0) return null;
+  return (
+    <>
+      <span>{text.sameAccount}</span>
+      {providers.includes('apple') ? (
+        <>
+          {'\n'}
+          <span>{text.appleShareEmail}</span>
+        </>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * El separador y los botones de los proveedores. onMessage escribe en el mensaje de la pantalla: null al empezar y
  * el aviso si el proveedor no se pudo abrir
  */
 export function ProviderButtons({ onMessage }: { onMessage: (message: string | null) => void }) {
-  // Solo para volver a pintar cuando el puente trae banderas nuevas del servidor
-  useConfigUpdate((store) => store.flagsRevision);
   const location = useLocation();
   const [opening, setOpening] = useState<OAuthProvider | null>(null);
-  const providers = enabledProviders();
+  const providers = useProviders();
   if (providers.length === 0) return null;
 
   const open = async (provider: OAuthProvider) => {
@@ -57,27 +79,22 @@ export function ProviderButtons({ onMessage }: { onMessage: (message: string | n
   };
 
   return (
-    <div className="mt-5 flex flex-col gap-3">
-      <p className="m-0 flex items-center gap-3 text-sm text-fg-muted" aria-hidden>
-        <span className="h-px flex-1 bg-line" />
+    <>
+      <p className="ax-or" aria-hidden>
         {text.or}
-        <span className="h-px flex-1 bg-line" />
       </p>
-      {providers.map((provider) => {
-        const Provider = provider === 'google' ? GoogleSignInButton : AppleSignInButton;
-        return (
-          <Provider
-            key={provider}
-            className="w-full"
-            busy={opening === provider}
-            onClick={() => void open(provider)}
-          />
-        );
-      })}
-      <p className="m-0 text-sm text-fg-muted">
-        {text.sameAccount}
-        {providers.includes('apple') ? ` ${text.appleShareEmail}` : ''}
-      </p>
-    </div>
+      <div className="ax-providers">
+        {providers.map((provider) => {
+          const Provider = provider === 'google' ? GoogleSignInButton : AppleSignInButton;
+          return (
+            <Provider
+              key={provider}
+              busy={opening === provider}
+              onClick={() => void open(provider)}
+            />
+          );
+        })}
+      </div>
+    </>
   );
 }

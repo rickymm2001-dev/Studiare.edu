@@ -148,7 +148,7 @@ describe('PurchaseResultView', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2100);
     });
-    expect(screen.getByText('Listo, tu pago llegó')).toBeTruthy();
+    expect(screen.getByText('¡Gracias por tu pago!')).toBeTruthy();
     expect(load).toHaveBeenCalledTimes(3);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
@@ -208,7 +208,7 @@ describe('PurchaseResultView', () => {
       </MemoryRouter>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Volver a revisar' }));
-    expect(await screen.findByText('Listo, tu pago llegó')).toBeTruthy();
+    expect(await screen.findByText('¡Gracias por tu pago!')).toBeTruthy();
   });
 
   it('si el alumno canceló en Stripe, una orden pendiente lo dice', async () => {

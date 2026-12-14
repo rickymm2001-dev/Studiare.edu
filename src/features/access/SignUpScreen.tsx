@@ -2,10 +2,11 @@
 // crearla. Después la cuenta entra sola y el puente de la nube pide Completa tu registro, que ya existe.
 // Mínimo 18 años, con la casilla de siempre. Sin la nube configurada no hay cuenta que crear. Debajo del formulario,
 // Continuar con Google o con Apple si su bandera está prendida (ProviderButtons). Esos no piden la casilla, porque la
-// cuenta que nace así pasa por Completa tu registro, que confirma la edad.
+// cuenta que nace así pasa por Completa tu registro, que confirma la edad. El diseño es el de la lámina 32
+// (AuthFrame). La lámina no dibuja el botón de crear la cuenta ni la casilla de edad, y aquí se conservan porque
+// sin ellos la cuenta no se puede crear.
 import { useState, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
 import { MINIMUM_AGE } from '@/config/signup';
 import { loadCloud } from '@/data/cloud/client';
@@ -23,12 +24,12 @@ import {
 } from '@/data/cloud/password';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { CheckboxField, TextField } from '@/ui/components/field';
 import { cleanEmail, isValidEmail, redirectUrl } from './accessHelpers';
 import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
-import { ProviderButtons } from './ProviderButtons';
+import { LegalLine } from './LegalLine';
+import { ProviderButtons, ProviderNote } from './ProviderButtons';
 
 const text = accessLaneText;
 
@@ -102,147 +103,131 @@ export function SignUpScreen() {
     return result.reason === 'email_rate_limited' ? 'rate_limited' : false;
   };
 
-  return (
-    <AuthFrame variant="signUp">
-      <ScreenHeader title={text.signUp.title} description={text.signUp.description} />
-      {step === 'exists' ? (
-        <Card aria-labelledby="registro-existe">
-          <CardHeader>
-            <CardTitle id="registro-existe">{text.signUp.existsTitle}</CardTitle>
-            <CardDescription>{text.signUp.existsBody(cleanEmail(email))}</CardDescription>
-          </CardHeader>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button asChild>
-              <Link to={text.paths.signIn} state={{ email: cleanEmail(email) }}>
-                {text.signUp.existsSignIn}
-              </Link>
-            </Button>
-            <Button asChild variant="secondary">
-              <Link to={text.paths.forgot} state={{ email: cleanEmail(email) }}>
-                {text.signUp.existsForgot}
-              </Link>
-            </Button>
-            <Button
-              type="button"
-              variant="link"
-              onClick={() => {
-                setStep('form');
-              }}
-            >
-              {text.signUp.existsOther}
-            </Button>
-          </div>
-        </Card>
-      ) : step === 'code' ? (
-        <Card aria-labelledby="registro-codigo">
-          <CardHeader>
-            <CardTitle id="registro-codigo">{text.signUp.codeTitle}</CardTitle>
-            <CardDescription>{text.signUp.codeBody(cleanEmail(email))}</CardDescription>
-          </CardHeader>
-          <CodeStep
-            email={cleanEmail(email)}
-            purpose="signup"
-            onResend={resend}
-            onVerified={goBack}
-          />
-        </Card>
-      ) : (
-        <Card aria-labelledby="registro-titulo" lift={false}>
-          <CardHeader className="mb-0">
-            {/* El h1 de arriba ya lo dice. Este título solo nombra el formulario para el lector de pantalla */}
-            <CardTitle id="registro-titulo" className="sr-only">
-              {text.signUp.title}
-            </CardTitle>
-          </CardHeader>
-          <form
-            className="flex flex-col gap-4"
-            noValidate
-            aria-labelledby="registro-titulo"
-            onSubmit={(event) => {
-              void submit(event);
+  if (step === 'exists') {
+    return (
+      <AuthFrame
+        layout="single"
+        title={text.signUp.existsTitle}
+        documentTitle={text.signUp.documentTitle}
+        lead={text.signUp.existsBody(cleanEmail(email))}
+      >
+        <div className="ax-actions" data-tight>
+          <Button asChild>
+            <Link to={text.paths.signIn} state={{ email: cleanEmail(email) }}>
+              {text.signUp.existsSignIn}
+            </Link>
+          </Button>
+          <Link to={text.paths.forgot} state={{ email: cleanEmail(email) }} className="ax-link">
+            {text.signUp.existsForgot}
+          </Link>
+        </div>
+        <div className="ax-below">
+          <button
+            type="button"
+            className="ax-link"
+            onClick={() => {
+              setStep('form');
             }}
           >
-            <TextField
-              label={text.email.label}
-              type="email"
-              autoComplete="email"
-              value={email}
-              error={submitted ? emailError : null}
-              onChange={(event) => {
-                setEmail(event.target.value);
-              }}
-            />
-            <TextField
-              label={text.password.label}
-              hint={text.password.hint(PASSWORD_MIN)}
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              error={submitted ? passwordError : null}
-              onChange={(event) => {
-                setPassword(event.target.value);
-              }}
-            />
-            <TextField
-              label={text.password.confirmLabel}
-              type="password"
-              autoComplete="new-password"
-              value={repeat}
-              error={submitted ? repeatError : null}
-              onChange={(event) => {
-                setRepeat(event.target.value);
-              }}
-            />
-            <CheckboxField
-              label={text.signUp.adultAccept(MINIMUM_AGE)}
-              checked={adult}
-              onChange={(event) => {
-                setAdult(event.target.checked);
-              }}
-            />
-            {submitted && !adult ? (
-              <p className="text-sm text-danger" role="alert">
-                {text.signUp.adultError(MINIMUM_AGE)}
-              </p>
-            ) : null}
-            <p role="status" className="min-h-5 text-sm text-danger">
-              {message}
-            </p>
-            <p className="m-0 text-sm text-fg-muted">
-              {text.signUp.legalLead}{' '}
-              <Link
-                to={screenPath('terms')}
-                target="_blank"
-                rel="noopener"
-                className="font-semibold underline underline-offset-4"
-              >
-                {text.signUp.legalTerms}
-                <span className="sr-only"> ({text.signUp.legalNewTab})</span>
-              </Link>{' '}
-              {text.signUp.legalAnd}{' '}
-              <Link
-                to={screenPath('privacyNotice')}
-                target="_blank"
-                rel="noopener"
-                className="font-semibold underline underline-offset-4"
-              >
-                {text.signUp.legalPrivacy}
-                <span className="sr-only"> ({text.signUp.legalNewTab})</span>
-              </Link>
-              .
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" disabled={busy}>
-                {busy ? text.signUp.submitting : text.signUp.submit}
-              </Button>
-              <Button asChild variant="link">
-                <Link to={text.paths.signIn}>{text.signUp.haveAccount}</Link>
-              </Button>
-            </div>
-          </form>
-          <ProviderButtons onMessage={setMessage} />
-        </Card>
-      )}
+            {text.signUp.existsOther}
+          </button>
+        </div>
+      </AuthFrame>
+    );
+  }
+
+  if (step === 'code') {
+    return (
+      <AuthFrame
+        layout="single"
+        title={text.signUp.codeTitle}
+        documentTitle={text.signUp.documentTitle}
+        lead={text.signUp.codeBody(cleanEmail(email))}
+      >
+        <CodeStep
+          email={cleanEmail(email)}
+          purpose="signup"
+          onResend={resend}
+          onVerified={goBack}
+        />
+      </AuthFrame>
+    );
+  }
+
+  return (
+    <AuthFrame
+      layout="split"
+      title={text.signUp.title}
+      documentTitle={text.signUp.documentTitle}
+      lead={text.signUp.description}
+      tab="signUp"
+      note={<ProviderNote />}
+    >
+      <form
+        noValidate
+        aria-label={text.signUp.documentTitle}
+        onSubmit={(event) => {
+          void submit(event);
+        }}
+      >
+        <div className="ax-fields">
+          <TextField
+            className="ax-field"
+            label={text.email.label}
+            type="email"
+            autoComplete="email"
+            value={email}
+            error={submitted ? emailError : null}
+            onChange={(event) => {
+              setEmail(event.target.value);
+            }}
+          />
+          <TextField
+            className="ax-field"
+            label={text.password.label}
+            hint={text.password.hint(PASSWORD_MIN)}
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            error={submitted ? passwordError : null}
+            onChange={(event) => {
+              setPassword(event.target.value);
+            }}
+          />
+          <TextField
+            className="ax-field"
+            label={text.password.confirmLabel}
+            type="password"
+            autoComplete="new-password"
+            value={repeat}
+            error={submitted ? repeatError : null}
+            onChange={(event) => {
+              setRepeat(event.target.value);
+            }}
+          />
+        </div>
+        <CheckboxField
+          className="ax-check"
+          label={text.signUp.adultAccept(MINIMUM_AGE)}
+          checked={adult}
+          onChange={(event) => {
+            setAdult(event.target.checked);
+          }}
+        />
+        {submitted && !adult ? (
+          <p className="ax-status" role="alert">
+            {text.signUp.adultError(MINIMUM_AGE)}
+          </p>
+        ) : null}
+        <p role="status" className="ax-status">
+          {message}
+        </p>
+        <Button type="submit" className="ax-submit" disabled={busy}>
+          {busy ? text.signUp.submitting : text.signUp.submit}
+        </Button>
+      </form>
+      <ProviderButtons onMessage={setMessage} />
+      <LegalLine />
     </AuthFrame>
   );
 }

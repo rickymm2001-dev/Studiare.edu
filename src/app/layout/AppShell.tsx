@@ -78,6 +78,9 @@ export function AppShell() {
     ((pathname === screenPath('home') || legal || accessEntry) && session.status === 'signed-out');
   // La portada de venta ocupa todo el ancho y pone sus propios márgenes (D-149)
   const landing = pathname === screenPath('home') && session.status === 'signed-out';
+  // Las pantallas de entrada tampoco llevan barra. Traen su propio marco, con Volver a la portada y el botón de
+  // modo oscuro abajo (rediseño de Ricardo del 14 de diciembre de 2026, láminas 32 a 36)
+  const entry = accessEntry && session.status === 'signed-out';
   // El catálogo público de pregrado, visto sin sesión, lleva su propia barra, sin el menú del alumno ni el dock
   const nav = navForRole(role);
   const light = nav.accountMenu === true;
@@ -101,7 +104,7 @@ export function AppShell() {
           Buscar tarjetas, las secciones en línea con Más, la racha y el chip del alumno. En el
           teléfono quedan el logo y los chips, y el menú va en el dock de abajo. La portada trae su
           propia barra con la marca (D-149), así que aquí no va otra */}
-      {landing ? null : (
+      {landing || entry ? null : (
         <header
           className={cn(
             'glass sticky top-0 z-20',
@@ -292,7 +295,7 @@ export function AppShell() {
           id="contenido"
           tabIndex={-1}
           className={
-            landing
+            landing || entry
               ? 'flex w-full flex-col outline-none'
               : guestCatalog
                 ? 'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-10 outline-none lg:px-8 lg:pt-8'

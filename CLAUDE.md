@@ -39,7 +39,7 @@ En desarrollo, un servidor local pequeño en la carpeta server hace de proxy hac
 - La atribución de cada alumno (user_attribution) se escribe una vez al crear la cuenta y no cambia. El alumno no ve su promotor
 - Los datos de los alumnos migrados viven fuera del repo y nunca viajan al modelo de IA ni al chat
 - Una construcción sirve a una audiencia. Las pruebas que solo son del ENARM y se rompan se apartan a tests/enarm-en-pausa, nunca se borran. Los identificadores guardados con enarm no se renombran
-- Cuatro acciones piden el sí expreso de Ricardo en ese momento. Cambiar la base de datos real, Stripe en modo real, publicar la app y enviar correos a alumnos
+- Cuatro acciones piden el sí expreso de Ricardo en ese momento. Cambiar la base de datos real, Stripe en modo real, publicar la app y enviar correos a alumnos. La única excepción es publicar un cambio que el propio Ricardo pidió, que ya trae su sí (ver Flujo)
 
 # Filosofía del producto (V2, D-080)
 - En pregrado el objetivo es entender y retener ciencias básicas para aprobar, con clases, cuestionarios, apuntes y repaso espaciado en un mismo lugar, y que la compra y el acceso funcionen solos
@@ -55,8 +55,9 @@ En desarrollo, un servidor local pequeño en la carpeta server hace de proxy hac
 # Flujo
 - Trabaja por fases. Al cerrar cada fase sigue la sección 15.1 de la especificación y detente a esperar aprobación, salvo durante el plan del cambio V3, que sigue 0.1 y 0.3 de docs/PLAN_DEL_CAMBIO.md y no se detiene entre bloques
 - En fases grandes haz commit y actualiza PROGRESS.md al terminar cada bloque, para poder seguir después de un /clear, de una compactación o de un límite de uso
-- Lo nuevo se trabaja en una rama aparte y Ricardo ve su vista previa antes de unirlo. Sin su sí no se une a pregrado/integracion, no se publica y no se aplica ninguna migración a la base real
-- El dominio studiare.com.mx se publica solo desde la rama pregrado/integracion. La rama main ya es la de pregrado y la versión del ENARM quedó en enarm/main-antes-de-pregrado. Después de publicar algo en pregrado/integracion, pregunta a Ricardo si también lo quiere en main. No lo subas por tu cuenta
+- Lo nuevo se trabaja en una rama aparte y Ricardo ve su vista previa antes de unirlo. Sin su sí no se une a pregrado/integracion, no se publica y no se aplica ninguna migración a la base real. La excepción es la regla de abajo sobre los cambios que él pide
+- El dominio studiare.com.mx se publica solo desde la rama pregrado/integracion. La rama main ya es la de pregrado y la versión del ENARM quedó en enarm/main-antes-de-pregrado. Lo que se publica en pregrado/integracion se sube también a main, sin preguntar
+- Cuando Ricardo pide un cambio en la página (por ejemplo, replicar las láminas de su PowerPoint de rediseño), no se le pregunta por el commit ni por publicar. Al terminar, con las pruebas en verde, se hace commit en la rama de trabajo y se publica en pregrado/integracion y en main, y después se le avisa qué quedó publicado. Lo pidió el 14 de diciembre de 2026. No cubre migraciones a la base real, Stripe en modo real ni correos a alumnos, que siguen pidiendo su sí
 - Al cierre de cada tanda, después de check, sql y e2e y antes de publicar, corre una auditoría con usuarios simulados (skills ui-test, om-synthetic-users e impeccable). Siempre contra la app local con la nube simulada o una base local con datos de prueba, nunca contra la base real ni creando cuentas en producción. Unas 12 personas en 2 corridas. Todo hallazgo se marca como sintético, se corrige lo que se repite y se anota en PROGRESS.md
 - Si fallas dos veces en corregir lo mismo, detente, documenta en PROGRESS.md y pregunta
 - Ideas fuera del alcance van a IDEAS.md, no al código

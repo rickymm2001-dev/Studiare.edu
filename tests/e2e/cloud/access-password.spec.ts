@@ -37,7 +37,7 @@ test.describe('Acceso con contraseña', () => {
     await expect.poll(() => cloud.lastEmail(EMAIL)?.code).toBeTruthy();
     const code = cloud.lastEmail(EMAIL)?.code ?? '';
     await page.getByLabel(text.code.label, { exact: true }).fill(code);
-    await page.getByRole('button', { name: text.code.submit }).click();
+    await page.getByRole('button', { name: text.code.submit, exact: true }).click();
     await expect.poll(() => cloud.deviceSessionOf(EMAIL)?.deviceId).toBeTruthy();
     await expect.poll(() => cloud.userDevicesOf(EMAIL).length).toBe(1);
     const emailsBefore = cloud.emails.length;
@@ -80,7 +80,7 @@ test.describe('Acceso con contraseña', () => {
     await second.page
       .getByLabel(text.code.label, { exact: true })
       .fill(cloud.lastEmail(EMAIL)?.code ?? '');
-    await second.page.getByRole('button', { name: text.code.submit }).click();
+    await second.page.getByRole('button', { name: text.code.submit, exact: true }).click();
     await expect.poll(() => cloud.userDevicesOf(EMAIL).length).toBe(2);
 
     // Entrar en el segundo equipo cierra la sesión del primero
@@ -96,7 +96,7 @@ test.describe('Acceso con contraseña', () => {
     await third.page
       .getByLabel(text.code.label, { exact: true })
       .fill(cloud.lastEmail(EMAIL)?.code ?? '');
-    await third.page.getByRole('button', { name: text.code.submit }).click();
+    await third.page.getByRole('button', { name: text.code.submit, exact: true }).click();
     await expect.poll(() => cloud.userDevicesOf(EMAIL).length).toBe(3);
     await expect.poll(() => cloud.deviceSessionOf(EMAIL)?.deviceId).not.toBe(holder);
     expect(cloud.adminAlerts.some((alert) => alert.kind === 'device_cap_reached')).toBe(false);

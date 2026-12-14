@@ -43,7 +43,10 @@ export interface CartResultViewProps {
   intervalMs?: number;
 }
 
-function itemLabel(item: CheckoutStatus['items'][number], checkoutStatus: CheckoutStatus['status']) {
+function itemLabel(
+  item: CheckoutStatus['items'][number],
+  checkoutStatus: CheckoutStatus['status'],
+) {
   if (item.hasAccess) return copy.itemActive;
   if (item.status === 'refunded') return copy.itemRefunded;
   if (item.status === 'pending' || (checkoutStatus === 'paid' && item.status === 'paid')) {
@@ -155,9 +158,14 @@ export function CartResultView({
   const waiting =
     checkout !== null && checkout.status === 'pending' && !canceled && checkout.method !== 'card';
 
+  // El bloque va al centro de la pantalla, a lo ancho y a lo alto, y cada renglón centrado (láminas 29 a 31 del
+  // rediseño de Ricardo). Un texto de dos renglones conserva su margen izquierdo dentro del bloque
   return (
-    <section aria-label={text.regionLabel} className="mx-auto flex max-w-xl flex-col gap-3 p-4">
-      <div role="status" aria-live="polite" className="flex flex-col gap-2">
+    <section
+      aria-label={text.regionLabel}
+      className="mx-auto flex min-h-[calc(100dvh-15.625rem)] max-w-xl flex-col justify-center gap-3 p-4"
+    >
+      <div role="status" aria-live="polite" className="flex flex-col items-center gap-2">
         <h1 tabIndex={-1} className="text-xl font-bold text-fg outline-none">
           {title}
         </h1>
@@ -211,7 +219,7 @@ export function CartResultView({
         </Button>
       ) : null}
       {action === null && view.kind !== 'loading' && checkout?.status !== 'paid' ? (
-        <Button asChild variant="secondary" className="self-start">
+        <Button asChild variant="secondary" className="self-center">
           <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
         </Button>
       ) : null}

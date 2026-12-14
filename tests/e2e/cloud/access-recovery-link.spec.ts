@@ -35,6 +35,7 @@ test.describe('Enlace de recuperación del correo', () => {
       .getByLabel(text.forgot.newPassword, { exact: true })
       .and(page.locator('input'))
       .fill(NEW_PASSWORD);
+    await page.getByLabel(text.forgot.repeatPassword, { exact: true }).fill(NEW_PASSWORD);
     await page.getByRole('button', { name: text.forgot.submit }).click();
     await expectHome(page);
     // No regresa a Olvidé mi contraseña

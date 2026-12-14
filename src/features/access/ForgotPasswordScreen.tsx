@@ -1,11 +1,12 @@
 // Olvidé mi contraseña (A1). Pide el correo, manda un código, y con el código abre una sesión de recuperación
 // donde se elige la contraseña nueva. Quien abre el ENLACE del mismo correo llega directo al paso de la contraseña
 // nueva (RecoveryRedirect), porque el enlace ya abrió la sesión y gastó el código. Es una de las dos veces que se pide código por correo, junto con el
-// equipo nuevo. Responde igual exista o no la cuenta, para no revelar quién la tiene.
+// equipo nuevo. Responde igual exista o no la cuenta, para no revelar quién la tiene. El diseño es el de las láminas
+// 34 a 36 (AuthFrame, una columna). La contraseña nueva se escribe dos veces. Cancelar se conserva, discreto, porque
+// cierra la sesión de recuperación.
 import { useEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAccess } from '@/app/accessState';
-import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
 import { loadCloud } from '@/data/cloud/client';
 import { signOutCloud } from '@/data/cloud/account';
@@ -26,9 +27,9 @@ import {
 } from '@/data/cloud/password';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
 import { cleanEmail, emailFromState, isValidEmail, redirectUrl } from './accessHelpers';
+import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
 
 const text = accessLaneText;
@@ -49,6 +50,7 @@ export function ForgotPasswordScreen() {
   const [step, setStep] = useState<Step>(fromLink ? 'checking' : 'email');
   const [email, setEmail] = useState(() => emailFromState(location.state));
   const [password, setPassword] = useState('');
+  const [repeat, setRepeat] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(() =>
@@ -137,6 +139,7 @@ export function ForgotPasswordScreen() {
       ? text.password.problems.short(PASSWORD_MIN)
       : text.password.problems[problem]
     : null;
+  const repeatError = repeat === password ? null : text.password.mismatch;
 
   const send = async (): Promise<boolean> => {
     const cloud = await loadCloud();
@@ -173,7 +176,7 @@ export function ForgotPasswordScreen() {
   const save = async (event: SyntheticEvent) => {
     event.preventDefault();
     setSubmitted(true);
-    if (passwordError) return;
+    if (passwordError || repeatError) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -208,84 +211,64 @@ export function ForgotPasswordScreen() {
     }
   };
 
-  return (
-    <>
-      <ScreenHeader title={text.forgot.title} description={text.forgot.description} />
-      {step === 'email' ? (
-        <Card aria-labelledby="recuperar-titulo">
-          <CardHeader>
-            <CardTitle id="recuperar-titulo">{text.forgot.title}</CardTitle>
-          </CardHeader>
-          <form
-            className="flex flex-col gap-4"
-            noValidate
-            aria-labelledby="recuperar-titulo"
-            onSubmit={(event) => {
-              void sendFirst(event);
-            }}
-          >
-            <TextField
-              label={text.email.label}
-              type="email"
-              autoComplete="email"
-              value={email}
-              error={submitted ? emailError : null}
-              onChange={(event) => {
-                setEmail(event.target.value);
-              }}
-            />
-            <p role="status" className="min-h-5 text-sm text-danger">
-              {message}
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" disabled={busy}>
-                {busy ? text.forgot.sending : text.forgot.sendSubmit}
-              </Button>
-              <Button asChild variant="link">
-                <Link to={text.paths.signIn}>{text.forgot.back}</Link>
-              </Button>
-            </div>
-          </form>
-        </Card>
-      ) : null}
-      {step === 'code' ? (
-        <Card aria-labelledby="recuperar-codigo">
-          <CardHeader>
-            <CardTitle id="recuperar-codigo">{text.code.label}</CardTitle>
-            <CardDescription>{text.forgot.sent(cleanEmail(email))}</CardDescription>
-          </CardHeader>
-          <CodeStep
-            email={cleanEmail(email)}
-            purpose="recovery"
-            onResend={send}
-            onVerified={() => {
-              setStep('password');
-            }}
-          />
-        </Card>
-      ) : null}
-      {step === 'checking' ? (
-        <p role="status" className="text-fg-muted">
+  const backLink = (
+    <Link to={text.paths.signIn} className="ax-link">
+      {text.forgot.back}
+    </Link>
+  );
+
+  if (step === 'code') {
+    return (
+      <AuthFrame
+        layout="single"
+        title={text.forgot.codeTitle}
+        documentTitle={text.forgot.title}
+        lead={text.forgot.codeBody}
+      >
+        <CodeStep
+          email={cleanEmail(email)}
+          purpose="recovery"
+          onResend={send}
+          onVerified={() => {
+            setSubmitted(false);
+            setStep('password');
+          }}
+          aside={backLink}
+        />
+      </AuthFrame>
+    );
+  }
+
+  if (step === 'checking') {
+    return (
+      <AuthFrame layout="single" title={text.forgot.title}>
+        <p role="status" className="ax-status" data-tone="muted">
           {text.forgot.checking}
         </p>
-      ) : null}
-      {step === 'password' ? (
-        <Card aria-labelledby="recuperar-nueva">
-          <CardHeader>
-            <CardTitle id="recuperar-nueva">{text.forgot.newPassword}</CardTitle>
-            {fromLink ? <CardDescription>{text.forgot.fromLink}</CardDescription> : null}
-          </CardHeader>
-          <form
-            className="flex flex-col gap-4"
-            noValidate
-            aria-labelledby="recuperar-nueva"
-            onSubmit={(event) => {
-              void save(event);
-            }}
-          >
+      </AuthFrame>
+    );
+  }
+
+  if (step === 'password') {
+    return (
+      <AuthFrame
+        layout="single"
+        title={text.forgot.newTitle}
+        documentTitle={text.forgot.title}
+        lead={fromLink ? text.forgot.fromLink : text.password.hint(PASSWORD_MIN)}
+      >
+        <form
+          noValidate
+          aria-label={text.forgot.newTitle}
+          onSubmit={(event) => {
+            void save(event);
+          }}
+        >
+          <div className="ax-fields">
             <TextField
+              className="ax-field"
               label={text.forgot.newPassword}
-              hint={text.password.hint(PASSWORD_MIN)}
+              hint={fromLink ? text.password.hint(PASSWORD_MIN) : undefined}
               type="password"
               autoComplete="new-password"
               value={password}
@@ -294,27 +277,75 @@ export function ForgotPasswordScreen() {
                 setPassword(event.target.value);
               }}
             />
-            <p role="status" className="min-h-5 text-sm text-danger">
-              {message}
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" disabled={busy}>
-                {busy ? text.forgot.saving : text.forgot.submit}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={busy}
-                onClick={() => {
-                  void cancel();
-                }}
-              >
-                {text.forgot.cancel}
-              </Button>
-            </div>
-          </form>
-        </Card>
-      ) : null}
-    </>
+            <TextField
+              className="ax-field"
+              label={text.forgot.repeatPassword}
+              type="password"
+              autoComplete="new-password"
+              value={repeat}
+              error={submitted ? repeatError : null}
+              onChange={(event) => {
+                setRepeat(event.target.value);
+              }}
+            />
+          </div>
+          <p role="status" className="ax-status">
+            {message}
+          </p>
+          <div className="ax-actions" data-tight>
+            <Button type="submit" disabled={busy}>
+              {busy ? text.forgot.saving : text.forgot.submit}
+            </Button>
+          </div>
+          <div className="ax-below">
+            <button
+              type="button"
+              className="ax-link"
+              disabled={busy}
+              onClick={() => {
+                void cancel();
+              }}
+            >
+              {text.forgot.cancel}
+            </button>
+          </div>
+        </form>
+      </AuthFrame>
+    );
+  }
+
+  return (
+    <AuthFrame layout="single" title={text.forgot.title} lead={text.forgot.description}>
+      <form
+        noValidate
+        aria-label={text.forgot.title}
+        onSubmit={(event) => {
+          void sendFirst(event);
+        }}
+      >
+        <div className="ax-fields">
+          <TextField
+            className="ax-field"
+            label={text.email.label}
+            type="email"
+            autoComplete="email"
+            value={email}
+            error={submitted ? emailError : null}
+            onChange={(event) => {
+              setEmail(event.target.value);
+            }}
+          />
+        </div>
+        <p role="status" className="ax-status">
+          {message}
+        </p>
+        <div className="ax-actions">
+          <Button type="submit" disabled={busy}>
+            {busy ? text.forgot.sending : text.forgot.sendSubmit}
+          </Button>
+          {backLink}
+        </div>
+      </form>
+    </AuthFrame>
   );
 }

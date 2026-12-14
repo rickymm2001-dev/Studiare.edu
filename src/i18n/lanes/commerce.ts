@@ -64,7 +64,7 @@ export const commerceLaneText = {
     errorTitle: 'No pudimos revisar tu compra',
     errorBody: 'Tu pago no se pierde. Vuelve a intentarlo en un momento.',
     retry: 'Volver a revisar',
-    paidTitle: 'Listo, tu pago llegó',
+    paidTitle: '¡Gracias por tu pago!',
     paidBody: 'Tu acceso ya está activo.',
     paidWaitingAccess: 'Estamos activando tu acceso. Esto tarda unos segundos.',
     pendingTitle: 'Estamos esperando tu pago',

@@ -145,10 +145,15 @@ export function PurchaseResultView({
   const waiting =
     order !== null && order.status === 'pending' && !canceled && order.method !== 'card';
 
+  // El bloque va al centro de la pantalla, a lo ancho y a lo alto, y cada renglón centrado (láminas 29 a 31 del
+  // rediseño de Ricardo). Un texto de dos renglones conserva su margen izquierdo dentro del bloque
   return (
-    <section aria-label={text.regionLabel} className="mx-auto flex max-w-xl flex-col gap-3 p-4">
+    <section
+      aria-label={text.regionLabel}
+      className="mx-auto flex min-h-[calc(100dvh-15.625rem)] max-w-xl flex-col justify-center gap-3 p-4"
+    >
       {demo ? <p className="text-sm font-semibold text-fg-muted">{text.demoLabel}</p> : null}
-      <div role="status" aria-live="polite" className="flex flex-col gap-2">
+      <div role="status" aria-live="polite" className="flex flex-col items-center gap-2">
         <h1 className="text-xl font-bold text-fg">{title}</h1>
         {order?.title ? <p className="font-semibold">{order.title}</p> : null}
         {body ? <p>{body}</p> : null}
@@ -170,7 +175,7 @@ export function PurchaseResultView({
       {action === null &&
       view.kind !== 'loading' &&
       !(order !== null && order.status === 'paid') ? (
-        <Button asChild variant="secondary" className="self-start">
+        <Button asChild variant="secondary" className="self-center">
           <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
         </Button>
       ) : null}

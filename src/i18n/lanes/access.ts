@@ -33,9 +33,9 @@ export const accessLaneText = {
     invalid: 'Escribe un correo válido.',
   },
   code: {
-    label: 'Código del correo',
+    label: 'Código',
     hint: 'Son de 6 a 10 números. Puedes pegarlos con espacios.',
-    submit: 'Confirmar código',
+    submit: 'Enviar',
     verifying: 'Confirmando',
     resend: 'Enviar otro código',
     resent: 'Te mandamos otro código. Puede tardar un minuto. Usa solo el más reciente.',
@@ -47,31 +47,22 @@ export const accessLaneText = {
       failed: 'No pudimos confirmar el código. Revisa tu conexión e intenta de nuevo.',
     },
   },
-  /** El panel de marca junto a crear cuenta y entrar (rediseño de marca). Solo dice lo que ya existe */
+  /** El marco de las pantallas de entrada (rediseño de Ricardo del 14 de diciembre de 2026) */
   frame: {
-    signUp: {
-      title: 'Tu cuenta es gratis. Pagas solo lo que eliges.',
-      points: [
-        'Compra una clase suelta, un bloque o la materia completa',
-        'Pago único con tarjeta, OXXO o SPEI',
-        'Tu acceso se activa solo y dura 12 meses',
-      ],
-    },
-    signIn: {
-      title: 'Qué bueno verte de nuevo. Tus clases y tu repaso del día te esperan.',
-      points: [
-        'Tus clases, cuestionarios y apuntes en un solo lugar',
-        'Repasos cortos para que no se te olvide',
-        'En tu teléfono y en tu computadora',
-      ],
-    },
-    pointsLabel: 'Lo que tienes con Studiare',
+    /** Las dos pestañas que cambian entre crear cuenta y entrar */
+    tabsLabel: 'Crear cuenta o entrar',
+    signUpTab: 'Regístrate',
+    signInTab: 'Inicia sesión',
     backHome: 'Volver a la portada',
+    darkOn: 'Activar modo oscuro',
+    darkOff: 'Activar modo claro',
   },
   signUp: {
-    title: 'Crea tu cuenta',
+    /** El título de la pestaña del navegador */
+    documentTitle: 'Crea tu cuenta',
+    title: 'Empezar a estudiar',
     description:
-      'Con tu correo y una contraseña. Verificamos tu correo una vez y después entras sin códigos.',
+      'Regístrate para estudiar tus materias, a tu ritmo, en un espacio diseñado para ti,\ny para que lo que estudias hoy se quede contigo.',
     adultAccept: (age: number) => `Confirmo que tengo ${age} años o más.`,
     adultError: (age: number) => `Para crear una cuenta necesitas tener ${age} años o más.`,
     // Aviso neutro. La aceptación del aviso de privacidad se registra después, en Completa tu registro
@@ -105,9 +96,11 @@ export const accessLaneText = {
     },
   },
   signIn: {
-    title: 'Entra a tu cuenta',
+    /** El título de la pestaña del navegador */
+    documentTitle: 'Entra a tu cuenta',
+    title: '¡Qué bueno verte de nuevo!',
     description:
-      'Tu sesión se queda guardada en este equipo. Tu cuenta solo puede estar abierta en un equipo a la vez, así que si entras aquí se cierra la sesión del otro.',
+      'Tu sesión se queda guardada en este equipo.\nTu cuenta solo puede estar abierta en un equipo a la vez.',
     submit: 'Entrar',
     submitting: 'Entrando',
     forgot: 'Olvidé mi contraseña',
@@ -148,12 +141,14 @@ export const accessLaneText = {
   },
   forgot: {
     title: 'Recupera tu contraseña',
-    description: 'Te mandamos un código a tu correo para que elijas una contraseña nueva.',
-    sendSubmit: 'Mandar código',
+    description: 'Te enviaremos un código a tu correo para que elijas una contraseña nueva.',
+    sendSubmit: 'Enviar código',
     sending: 'Mandando el código',
-    sent: (email: string) =>
-      `Si ${email} tiene una cuenta, te mandamos un código. Escríbelo abajo y elige tu contraseña nueva.`,
+    codeTitle: 'Ingresa tu código de recuperación',
+    codeBody: 'Revisa tu bandeja de entrada e ingresa el código que te enviamos.',
+    newTitle: 'Elige tu contraseña nueva',
     newPassword: 'Contraseña nueva',
+    repeatPassword: 'Repetir contraseña nueva',
     checking: 'Comprobando tu enlace',
     cancel: 'Cancelar',
     // Llegó por el enlace del correo. El código de ese mismo correo ya no sirve, y no hace falta
@@ -161,7 +156,7 @@ export const accessLaneText = {
       'Abriste el enlace de tu correo. Elige tu contraseña nueva y listo, no necesitas el código.',
     linkExpired:
       'Ese enlace ya no sirve. Venció o ya se usó. Escribe tu correo y te mandamos uno nuevo.',
-    submit: 'Guardar contraseña nueva',
+    submit: 'Guardar e iniciar sesión',
     saving: 'Guardando',
     done: 'Tu contraseña cambió. Ya puedes seguir.',
     errors: {
