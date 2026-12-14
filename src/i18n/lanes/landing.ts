@@ -9,7 +9,7 @@ export const landingLaneText = {
     documentTitle: 'Ciencias básicas de medicina, con clases, cuestionarios y repaso',
     title: 'Estudia ciencias básicas con repetición espaciada, apuntes y simuladores.',
     subtitle:
-      'Estudiar más horas no siempre significa aprender mejor. Domina las ciencias básicas con un método diseñado para que entiendas de verdad, no para que memorices a la fuerza.',
+      'Aprende mejor en menos tiempo.\nDomina las ciencias básicas con un método diseñado para que comprendas a fondo y el conocimiento se quede contigo.',
     catalogCta: 'Ver cursos y precios',
     cta: 'Crear cuenta gratis',
     facts: ['Pago único por curso', 'En tu teléfono y en tu computadora', 'Acceso por 12 meses'],
@@ -71,10 +71,12 @@ export const landingLaneText = {
         months === 1 ? 'Acceso 1 mes' : `Acceso ${String(months)} meses`,
       perLesson: 'Por clase',
       perLessonFrom: 'Por clase, desde',
+      perBlockFrom: 'Por bloque, desde',
       fullCourse: 'Curso completo',
       notForSale: 'Sin venta por ahora',
       /** Tarjeta de un curso próximo. El porcentaje llega del servidor, nunca de aquí */
       soon: 'Próximamente…',
+      soonSubject: 'Investigación',
       earlyLead: 'Regístrate anticipadamente',
       earlyJoin: 'y obtén',
       earlyDiscount: (pct: number) => `${pct.toLocaleString('es-MX')}% de descuento`,

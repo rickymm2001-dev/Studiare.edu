@@ -75,6 +75,8 @@
 
 .lm-hero__lead {
   margin: 0;
+  /* El texto trae su salto de línea */
+  white-space: pre-line;
   font-size: clamp(1.0625rem, 1.45vw, 1.25rem);
   line-height: 1.6;
   color: var(--lm-muted);

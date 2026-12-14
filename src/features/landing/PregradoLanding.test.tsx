@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { StoreBlock, StoreCatalog } from '@/data/catalog/storeCatalog';
+import type { StoreCatalog, StoreSubject } from '@/data/catalog/storeCatalog';
 import type { PlanOffer } from '@/data/commerce/coursePlans';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
@@ -18,8 +18,12 @@ import { CATALOG, TEST_PRICES } from '../store/testFixtures';
 import { LANDING_INSTRUCTORS } from './instructors';
 import { LandingScreen } from './LandingScreen';
 import { PregradoLanding, type PregradoLandingProps } from './PregradoLanding';
-import { listCourses } from '../catalog/model';
-import { lessonPriceOf, pickFeaturedCourses } from './landingData';
+import {
+  FEATURED_SUBJECT_SLUGS,
+  lowestPrice,
+  pickFeaturedSubjects,
+  subjectPrices,
+} from './landingData';
 
 afterEach(cleanup);
 
@@ -50,21 +54,6 @@ const renderLanding = (props: PregradoLandingProps = {}) =>
       />
     </MemoryRouter>,
   );
-
-/** Un catálogo con más bloques de los que caben en la portada, uno de ellos sin venderse y primero en el orden */
-function bigCatalog(blocks: number): StoreCatalog {
-  const [subject] = CATALOG.subjects;
-  const [template] = subject?.blocks ?? [];
-  if (!subject || !template) throw new Error('fixture sin materias');
-  const many: StoreBlock[] = Array.from({ length: blocks }, (_, n) => ({
-    ...template,
-    id: `22222222-2222-4222-8222-2222222223${String(n).padStart(2, '0')}`,
-    slug: `curso-${String(n)}`,
-    title: `Curso ${String(n)}`,
-    offer: n === 0 ? null : template.offer,
-  }));
-  return { subjects: [{ ...subject, blocks: many }] };
-}
 
 describe('portada pública de pregrado, texto y reglas', () => {
   it('con la audiencia de hoy pinta la portada de pregrado, con un solo h1', () => {
@@ -118,7 +107,7 @@ describe('portada pública de pregrado, texto y reglas', () => {
   it('los precios que se ven son los que traen los datos', async () => {
     renderLanding();
     await screen.findByRole('list', { name: text.catalog.regionLabel });
-    expect(screen.getAllByText(t.billing.price(TEST_PRICES.block)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(t.billing.price(TEST_PRICES.subject)).length).toBeGreaterThan(0);
   });
 
   it('sin promesas de lo que no existe, como testimonios o recompensas, y sin planes no habla de asesorías', () => {
@@ -248,7 +237,7 @@ describe('portada pública de pregrado, barra y héroe', () => {
 });
 
 describe('portada pública de pregrado, catálogo con precios', () => {
-  it('muestra tres tarjetas de curso reales, cada una con su precio por clase y por curso completo', async () => {
+  it('muestra tres tarjetas por materia, dos reales con su precio por clase y por curso completo y la próxima', async () => {
     renderLanding();
     const section = screen.getByRole('region', { name: text.catalog.title });
     expect(section.querySelector('[data-catalog-slot]')).not.toBeNull();
@@ -256,13 +245,18 @@ describe('portada pública de pregrado, catálogo con precios', () => {
     const cards = within(list).getAllByRole('listitem');
     expect(cards).toHaveLength(3);
     const first = cards[0] as HTMLElement;
-    expect(within(first).getByRole('link', { name: 'Bloque uno' })).toHaveAttribute(
+    expect(within(first).getByRole('link', { name: 'Materia de prueba' })).toHaveAttribute(
       'href',
-      '/cursos/materia-de-prueba/bloque-uno',
+      '/cursos?materia=materia-de-prueba',
     );
     expect(within(first).getByText(text.catalog.fullCourse)).toBeVisible();
-    expect(within(first).getByText(t.billing.price(TEST_PRICES.block))).toBeVisible();
+    expect(within(first).getByText(t.billing.price(TEST_PRICES.subject))).toBeVisible();
     expect(within(first).getByText(t.billing.price(TEST_PRICES.lesson))).toBeVisible();
+    const last = cards[2] as HTMLElement;
+    expect(within(last).getByText(text.catalog.soonSubject)).toBeVisible();
+    expect(within(last).getByText(text.catalog.soon)).toBeVisible();
+    expect(within(last).queryByRole('link')).toBeNull();
+    expect(last.textContent).not.toMatch(/descuento/i);
     expect(within(section).getByRole('link', { name: text.catalog.all })).toHaveAttribute(
       'href',
       '/cursos',
@@ -273,43 +267,90 @@ describe('portada pública de pregrado, catálogo con precios', () => {
     );
   });
 
-  it('el precio por clase es el menor de las clases en venta y avisa si no todas cuestan igual', () => {
-    const [course] = listCourses(CATALOG);
-    const template = course?.block.lessons.find((lesson) => lesson.offer !== null);
-    if (!course || !template?.offer) throw new Error('fixture sin clase en venta');
-    const withLessons = (prices: (number | null)[]) => ({
-      ...course,
-      block: {
-        ...course.block,
-        lessons: prices.map((priceMxn, n) => ({
-          ...template,
-          id: `${template.id.slice(0, -2)}${String(n).padStart(2, '0')}`,
-          offer: priceMxn === null || !template.offer ? null : { ...template.offer, priceMxn },
-        })),
-      },
-    });
-    expect(lessonPriceOf(withLessons([1003, 1003, null]))).toEqual({ priceMxn: 1003, from: false });
-    expect(lessonPriceOf(withLessons([1500, 1003]))).toEqual({ priceMxn: 1003, from: true });
-    expect(lessonPriceOf(withLessons([null, null]))).toBeNull();
+  it('el menor precio de una lista de ofertas avisa si no todas cuestan igual', () => {
+    const offer = (priceMxn: number) => ({ productId: 'p', priceMxn, accessMonths: 12 });
+    expect(lowestPrice([offer(1003), offer(1003), null])).toEqual({ priceMxn: 1003, from: false });
+    expect(lowestPrice([offer(1500), offer(1003)])).toEqual({ priceMxn: 1003, from: true });
+    expect(lowestPrice([null, null])).toBeNull();
   });
 
-  it('muestra como máximo tres tarjetas y pone primero lo que se vende', async () => {
-    const catalog = bigCatalog(9);
-    expect(pickFeaturedCourses(catalog, 3).map((course) => course.block.title)).toEqual([
-      'Curso 1',
-      'Curso 2',
-      'Curso 3',
-    ]);
-    renderLanding({ loadCatalog: () => Promise.resolve(catalog) });
+  it('una materia que solo vende bloques lo dice, y una que no vende nada también', async () => {
+    const [subject] = CATALOG.subjects;
+    if (!subject) throw new Error('fixture sin materias');
+    const blocks = subject.blocks.map((block) => ({
+      ...block,
+      lessons: block.lessons.map((lesson) => ({ ...lesson, offer: null })),
+    }));
+    const onlyBlocks: StoreSubject = { ...subject, offer: null, blocks };
+    expect(subjectPrices(onlyBlocks)).toMatchObject({ lesson: null, full: null, any: true });
+    const nothing: StoreSubject = {
+      ...onlyBlocks,
+      id: `${subject.id.slice(0, -2)}99`,
+      slug: 'sin-venta',
+      title: 'Materia sin venta',
+      blocks: blocks.map((block) => ({ ...block, offer: null })),
+    };
+    expect(subjectPrices(nothing).any).toBe(false);
+    renderLanding({ loadCatalog: () => Promise.resolve({ subjects: [onlyBlocks, nothing] }) });
+    const list = await screen.findByRole('list', { name: text.catalog.regionLabel });
+    const [first, second] = within(list).getAllByRole('listitem');
+    if (!first || !second) throw new Error('faltan tarjetas');
+    expect(within(first).getByText(text.catalog.perBlockFrom)).toBeVisible();
+    expect(within(first).getByText(t.billing.price(TEST_PRICES.block))).toBeVisible();
+    expect(within(second).getByText(text.catalog.notForSale)).toBeVisible();
+  });
+
+  it('las materias pedidas van primero y en su orden, y después las que se venden', () => {
+    const [template] = CATALOG.subjects;
+    if (!template) throw new Error('fixture sin materias');
+    const named = (slug: string, sold = true): StoreSubject => ({
+      ...template,
+      id: `id-${slug}`,
+      slug,
+      title: slug,
+      ...(sold
+        ? {}
+        : {
+            offer: null,
+            blocks: template.blocks.map((block) => ({
+              ...block,
+              offer: null,
+              lessons: block.lessons.map((lesson) => ({ ...lesson, offer: null })),
+            })),
+          }),
+    });
+    const [biology, biochemistry] = FEATURED_SUBJECT_SLUGS;
+    if (!biology || !biochemistry) throw new Error('faltan las materias pedidas');
+    const catalog: StoreCatalog = {
+      subjects: [
+        named('anatomia', false),
+        named(biochemistry),
+        named('fisiologia'),
+        { ...named('vacia'), blocks: [] },
+        named(biology, false),
+      ],
+    };
+    const slugs = (max: number) => pickFeaturedSubjects(catalog, max).map((item) => item.slug);
+    expect(slugs(2)).toEqual([biology, biochemistry]);
+    expect(slugs(9)).toEqual([biology, biochemistry, 'fisiologia', 'anatomia']);
+  });
+
+  it('muestra como máximo tres tarjetas', async () => {
+    const [subject] = CATALOG.subjects;
+    if (!subject) throw new Error('fixture sin materias');
+    const many: StoreSubject[] = Array.from({ length: 9 }, (_, n) => ({
+      ...subject,
+      id: `${subject.id.slice(0, -2)}${String(n).padStart(2, '0')}`,
+      slug: `materia-${String(n)}`,
+      title: `Materia ${String(n)}`,
+    }));
+    renderLanding({ loadCatalog: () => Promise.resolve({ subjects: many }) });
     const list = await screen.findByRole('list', { name: text.catalog.regionLabel });
     expect(within(list).getAllByRole('listitem')).toHaveLength(3);
   });
 
   it('el curso próximo ocupa la última tarjeta, con el descuento que manda el servidor', async () => {
-    renderLanding({
-      loadCatalog: () => Promise.resolve(bigCatalog(9)),
-      loadUpcoming: () => Promise.resolve([UPCOMING]),
-    });
+    renderLanding({ loadUpcoming: () => Promise.resolve([UPCOMING]) });
     const link = await screen.findByRole('link', { name: UPCOMING.title });
     expect(link).toHaveAttribute('href', `/proximamente/${UPCOMING.slug}`);
     const list = screen.getByRole('list', { name: text.catalog.regionLabel });
@@ -331,7 +372,7 @@ describe('portada pública de pregrado, catálogo con precios', () => {
     renderLanding({ loadCatalog: () => new Promise(() => undefined) });
     const section = screen.getByRole('region', { name: text.catalog.title });
     expect(within(section).getByText(text.catalog.loading)).toBeInTheDocument();
-    expect(section.querySelector('[data-course-card]')).toBeNull();
+    expect(section.querySelector('[data-subject-card]')).toBeNull();
   });
 
   it('sin cursos publicados dice Próximamente y ofrece crear la cuenta', async () => {
