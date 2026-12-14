@@ -77,11 +77,13 @@ Ricardo dio su sí para activarlo todo y eligió el código INVESTIGA15. Lo que 
 - **`project_url` en Vault.** Faltaba, y sin ella el reloj de correos no podía llamar a la función. Se guardó con la sentencia de docs/SUPABASE.md.
 - **Comprobado.** La función contesta 401 sin la ficha y 503 con ella, con el mensaje de que falta configuración. No se mandó ningún correo y la cola sigue vacía.
 
-Lo que falta para que salgan correos.
+**Prendido el mismo día.** Ricardo puso los secretos de Resend en Supabase, la función pasó a contestar 202 y se prendió la bandera `courseWaitlist` (sumada a las demás, sin reemplazarlas). La portada publicada ya lleva al formulario de `/proximamente/investigacion`, con el 15 % y las condiciones nuevas. `email_delivery` está prendido con los demás tipos de correo en pausa, y `waitlist_early_code` no está en pausa.
 
-1. Ricardo pone en Supabase, Edge Functions, Secrets, los tres valores `RESEND_API_KEY`, `EMAIL_FROM` y `APP_URL` (los que falten). Mientras falten, la función contesta 503 y no manda nada.
-2. Con eso puesto, se prende la bandera `courseWaitlist` (abajo). No se prendió todavía, porque la página promete el código en unos minutos y hoy no saldría.
-3. `email_delivery` ya está prendido con los demás tipos de correo en pausa. `waitlist_early_code` no está en pausa.
+Lo que falta.
+
+1. El primer registro real, para ver llegar el correo con el código. Hasta entonces el envío por Resend solo está probado con servicios simulados.
+2. Al abrir el curso, crear el cupón `INVESTIGA15` con `admin_create_coupon`.
+3. El aviso de apertura que promete el correo todavía no existe.
 
 ### Riesgos que quedan
 
