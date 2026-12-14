@@ -67,11 +67,27 @@ Para ver cuántos lugares quedan.
 select slug, early_code, early_code_limit, early_codes_sent from public.upcoming_courses;
 ```
 
+### Estado en la base real (14 de diciembre de 2026)
+
+Ricardo dio su sí para activarlo todo y eligió el código INVESTIGA15. Lo que ya quedó hecho con el conector.
+
+- **Ensayo.** La migración y su prueba completa (C1 a C10) corrieron en la base real dentro de un solo bloque que se deshace al final, sin fallas y sin dejar nada.
+- **Migración aplicada.** `waitlist_early_code` quedó registrada. Investigación tiene tope 50, contador en 0, el código `INVESTIGA15` y las condiciones nuevas.
+- **Función `send-emails` publicada** (versión 1, sin verificar JWT, como pide la guía). Se subió con el conector como un solo archivo, empaquetado con rolldown desde el commit 207695dd, porque aquí no hay token para la herramienta de despliegue. La próxima publicación con `npm run deploy:supabase` la reemplaza por los archivos de siempre.
+- **`project_url` en Vault.** Faltaba, y sin ella el reloj de correos no podía llamar a la función. Se guardó con la sentencia de docs/SUPABASE.md.
+- **Comprobado.** La función contesta 401 sin la ficha y 503 con ella, con el mensaje de que falta configuración. No se mandó ningún correo y la cola sigue vacía.
+
+Lo que falta para que salgan correos.
+
+1. Ricardo pone en Supabase, Edge Functions, Secrets, los tres valores `RESEND_API_KEY`, `EMAIL_FROM` y `APP_URL` (los que falten). Mientras falten, la función contesta 503 y no manda nada.
+2. Con eso puesto, se prende la bandera `courseWaitlist` (abajo). No se prendió todavía, porque la página promete el código en unos minutos y hoy no saldría.
+3. `email_delivery` ya está prendido con los demás tipos de correo en pausa. `waitlist_early_code` no está en pausa.
+
 ### Riesgos que quedan
 
 - El correo del registro no se verifica. Alguien puede registrar direcciones inventadas y gastar los 50 lugares. El freno de abuso deja 5 intentos por red por hora. Si pasa, se borran esos registros y se sube `early_code_limit`.
 - Como el código se puede compartir, puede llegar a gente que no se registró. Es lo que Ricardo pidió, y el tope de 50 usos del cupón lo acota.
-- La migración no se pudo correr en esta computadora (no hay Postgres local). Su prueba es `supabase/tests/waitlist_early_code_test.sql` y corre en GitHub con las demás.
+- La migración no se puede correr en esta computadora (no hay Postgres local). Su prueba es `supabase/tests/waitlist_early_code_test.sql`, corre en GitHub con las demás y ya pasó completa en el ensayo sobre la base real.
 
 ## Antes de prender la bandera
 
