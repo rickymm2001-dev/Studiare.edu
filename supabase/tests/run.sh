@@ -129,6 +129,9 @@ psql_run -f "$here/plan_scopes_ladder_test.sql"
 # Registro anticipado de cursos próximos. La bandera courseWaitlist, el alta abierta a anon con su freno de abuso, las tablas
 # cerradas a la API y las funciones de admin. Usa usuarios propios (prefijo a1000000) y se deshace entera
 psql_run -f "$here/course_waitlist_test.sql"
+# El código de descuento del registro anticipado (20270108000001_waitlist_early_code.sql). Lugares con tope, el correo encolado
+# al registro sin dirección en la cola, la baja y a quién va cada correo. Usa un curso propio (prueba-codigo-c1) y se deshace entera
+psql_run -f "$here/waitlist_early_code_test.sql"
 # Cupones (20270102000001_coupons.sql). Alta y cambios del admin, reparto al centavo, mínimos, alcance, vigencia y topes.
 # Usa usuarios y catálogo propios (prefijo d4) y cada sección se deshace
 psql_run -f "$here/coupons_test.sql"

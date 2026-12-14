@@ -545,6 +545,33 @@ export async function emailRecipientsViaRest(
   return recipients;
 }
 
+/**
+ * A quién va cada correo de un registro anticipado, con waitlist_email_recipients (20270108000001). Sin alias ni
+ * ficha de baja. Un registro que ya se dio de baja no aparece. Lanza si la base falla
+ */
+export async function waitlistEmailRecipientsViaRest(
+  env: SupabaseEnv,
+  ids: readonly string[],
+  fetchImpl: typeof fetch = fetch,
+): Promise<Map<string, EmailRecipient>> {
+  const rows = await callRpc(env, 'waitlist_email_recipients', { p_ids: ids }, fetchImpl);
+  if (!Array.isArray(rows)) throw new Error('waitlist_email_recipients no devolvió una lista');
+  const recipients = new Map<string, EmailRecipient>();
+  for (const value of asArray(rows)) {
+    const row = asRecord(value);
+    const id = asString(row.id);
+    if (!id) continue;
+    recipients.set(id, {
+      emails: asArray(row.emails).filter(
+        (item): item is string => typeof item === 'string' && item !== '',
+      ),
+      alias: null,
+      unsubscribeToken: null,
+    });
+  }
+  return recipients;
+}
+
 /** Cierra un correo con finish_email. error nunca lleva datos del correo ni del alumno */
 export async function finishEmailViaRest(
   env: SupabaseEnv,

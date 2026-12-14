@@ -27,6 +27,7 @@ import {
   claimBillingActionsViaRest,
   claimEmailBatchViaRest,
   emailRecipientsViaRest,
+  waitlistEmailRecipientsViaRest,
   emailTickOkViaRest,
   emailUnsubscribeViaRest,
   finishAnalyticsBatchViaRest,
@@ -327,6 +328,7 @@ export function sendEmailsDeps(): SendEmailsDeps {
     tickOk: (token) => emailTickOkViaRest(supabase, token),
     claim: (limit) => claimEmailBatchViaRest(supabase, limit),
     recipients: (ids) => emailRecipientsViaRest(supabase, ids),
+    waitlistRecipients: (ids) => waitlistEmailRecipientsViaRest(supabase, ids),
     finish: (result) => finishEmailViaRest(supabase, result),
     release: (id) => releaseEmailViaRest(supabase, id),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -508,7 +510,11 @@ export function lessonFileUploadDeps(): LessonFileUploadDeps {
       try {
         const reply = await fetch(objectUrl(path), {
           method: 'POST',
-          headers: { ...serviceHeaders(supabase.serviceKey), 'content-type': contentType, 'x-upsert': 'false' },
+          headers: {
+            ...serviceHeaders(supabase.serviceKey),
+            'content-type': contentType,
+            'x-upsert': 'false',
+          },
           body: bytes as unknown as BodyInit,
         });
         return reply.ok;

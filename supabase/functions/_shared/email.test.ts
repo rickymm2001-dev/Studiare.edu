@@ -53,6 +53,13 @@ const samples: Record<EmailKind, Record<string, unknown>> = {
     expiredAt: '2026-12-14T05:59:59+00:00',
   },
   migration_welcome: {},
+  waitlist_early_code: {
+    title: 'Investigación',
+    slug: 'investigacion',
+    code: 'CODIGO-DE-PRUEBA',
+    discountPct: 15,
+    codeLimit: 50,
+  },
 };
 
 /** El contexto de cada tipo: el recordatorio necesita su enlace de baja y los demás no */
@@ -343,7 +350,10 @@ describe('recordatorio diario de repaso', () => {
       const email = renderEmail(kind, samples[kind], { ...reminderCtx, actionUrl: WELCOME_LINK });
       expect(email.headers, kind).toBeUndefined();
       expect(email.text, kind).not.toMatch(/Darme de baja|baja\?t=/);
-      expect(email.text, kind).toContain('Recibes este correo por tu cuenta de Studiare.');
+      // El código del registro anticipado va a alguien que quizá no tiene cuenta, y su pie lo dice
+      if (kind !== 'waitlist_early_code') {
+        expect(email.text, kind).toContain('Recibes este correo por tu cuenta de Studiare.');
+      }
     }
   });
 
@@ -481,7 +491,9 @@ describe('correos de pregrado, compra y migración', () => {
       { ...samples.course_purchase, checkoutId: checkout, itemCount: 3 },
       ctx,
     );
-    expect(paid.text).toContain('El primero de tus accesos en vencer dura hasta el 12 de enero de 2027.');
+    expect(paid.text).toContain(
+      'El primero de tus accesos en vencer dura hasta el 12 de enero de 2027.',
+    );
   });
 
   it('la migración lleva el enlace de crear contraseña y exige una dirección segura', () => {
@@ -506,6 +518,40 @@ describe('correos de pregrado, compra y migración', () => {
         /enarm|residencia|especialidad/i,
       );
     }
+  });
+
+  it('el código del registro anticipado dice dónde vale, un uso por cuenta y el tope, sin saludar por nombre', () => {
+    const data = samples.waitlist_early_code;
+    const email = renderEmail('waitlist_early_code', data, { ...ctx, alias: 'Nombre ajeno' });
+    expect(email.subject).toBe('Tu código de descuento para Investigación');
+    expect(email.subject.length).toBeLessThan(60);
+    expect(email.text).toContain('\n\nCODIGO-DE-PRUEBA\n\n');
+    expect(email.text).toContain('Te da 15 % de descuento en el curso de Investigación.');
+    expect(email.text).toContain('Cada cuenta lo puede usar una sola vez.');
+    expect(email.text).toContain('deja de servir cuando se haya usado 50 veces');
+    expect(email.text).toContain(
+      'Ver el curso en https://app.ejemplo.mx/Studiare-ENARM/proximamente/investigacion',
+    );
+    // La dirección no está verificada y el nombre lo escribió quien llenó el formulario. No viaja al correo
+    expect(email.text).not.toContain('Nombre ajeno');
+    expect(email.text).toContain('Si no fuiste tú o quieres darte de baja');
+    expect(email.text).not.toContain('por tu cuenta de Studiare');
+    expect(email.html).toContain('max-width: 600px');
+    expect(withoutUrls(email.text)).not.toContain(':');
+    for (const bad of [
+      { ...data, code: 'con espacios' },
+      { ...data, code: undefined },
+      { ...data, discountPct: 0 },
+      { ...data, discountPct: '15' },
+      { ...data, codeLimit: 0 },
+      { ...data, title: '' },
+    ]) {
+      expect(() => renderEmail('waitlist_early_code', bad, ctx)).toThrow(/^Falta /);
+    }
+    // Sin la dirección del curso lleva al catálogo
+    expect(renderEmail('waitlist_early_code', { ...data, slug: '../x' }, ctx).text).toContain(
+      'Ver el curso en https://app.ejemplo.mx/Studiare-ENARM/cursos',
+    );
   });
 
   it('la ficha vencida dice que no se cobró nada y lleva a la tienda, sin referencia', () => {

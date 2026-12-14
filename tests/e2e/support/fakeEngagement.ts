@@ -63,6 +63,7 @@ export const FAKE_EMAIL_KINDS = [
   'course_payment_pending',
   'course_payment_expired',
   'migration_welcome',
+  'waitlist_early_code',
 ] as const;
 
 // ===================================================================== Estado

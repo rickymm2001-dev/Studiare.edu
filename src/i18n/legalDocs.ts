@@ -45,7 +45,7 @@ export interface LegalDoc {
 const privacy: LegalDoc = {
   title: 'Aviso de privacidad',
   version: PRIVACY_NOTICE_VERSION,
-  updated: '8 de diciembre de 2026',
+  updated: '14 de diciembre de 2026',
   intro: [
     'En Studiare cuidamos tus datos. Este aviso explica quién los trata, cuáles son, para qué los usamos, con quién se comparten y cómo ejerces tus derechos. Si algo no queda claro, escríbenos.',
     'Studiare vende cursos en línea de ciencias básicas para estudiantes de medicina de pregrado y te da herramientas para estudiarlos.',
@@ -81,6 +81,7 @@ const privacy: LegalDoc = {
         'Soporte. Lo que nos escribes por correo o por WhatsApp, y tu número de WhatsApp si nos escribes por ahí.',
         'Datos técnicos. La zona horaria, los avisos de seguridad de tu sesión y el registro de acceso del proveedor de autenticación, con la dirección IP desde la que entras.',
         'Si eres promotor. Además de lo anterior, tu nombre completo y los datos fiscales y bancarios que se necesiten para pagarte tus comisiones, y el registro de esas comisiones. Las condiciones están en el acuerdo de promotores que firmas aparte.',
+        'Registro anticipado de un curso. Si te registras para saber cuándo abre un curso, tu nombre, tu correo y para qué te interesa el curso. Guardamos además el código de invitación con el que llegaste, si lo hubo, y una huella de la red desde la que te registraste, que no es tu dirección IP y sirve para frenar abusos. No necesitas cuenta para registrarte.',
       ],
     },
     {
@@ -106,6 +107,7 @@ const privacy: LegalDoc = {
         'Mandarte los correos que necesita tu cuenta, como la confirmación de compra, el acceso activado, la ficha de OXXO o los datos de SPEI, recuperar tu contraseña y el código de un dispositivo nuevo.',
         'Atender tus mensajes de soporte, devoluciones y aclaraciones, y emitir tu factura si la pides.',
         'Cuidar la seguridad de la plataforma y prevenir abusos, como el fraude o compartir cuentas.',
+        'Si te registraste anticipadamente a un curso, mandarte por correo tu código de descuento, si alcanzaste uno, y avisarte cuando el curso abra.',
         'Responder a tus solicitudes y cumplir obligaciones legales y fiscales.',
       ],
     },
@@ -152,6 +154,7 @@ const privacy: LegalDoc = {
       title: 'Cuánto tiempo los conservamos',
       paragraphs: [
         'Conservamos tus datos mientras tengas cuenta. Si eliminas tu cuenta, quitamos de nuestra base los datos que se explican arriba, salvo los que la ley nos obliga a conservar. Los registros de tus pagos, de tus créditos y de las comisiones de quien te invitó solo se agregan y no se editan, y se conservan el tiempo que exige la ley fiscal. Los cobros que ya procesó Stripe se conservan allá, y las facturas ya emitidas, el tiempo que exige la ley fiscal.',
+        'Los datos del registro anticipado de un curso se conservan hasta que pidas tu baja. Puedes pedirla cuando quieras escribiendo {contactoPrivacidad}, y entonces borramos tu registro.',
       ],
     },
     {

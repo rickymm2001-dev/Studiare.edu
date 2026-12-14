@@ -19,18 +19,65 @@ Pedido de Ricardo para el curso de Investigación. Aparece como un curso más en
 
 ## Cómo funciona el registro
 
-- Pide nombre, correo y para qué le interesa el curso, con cinco opciones en este orden, para mi tesis, para publicar y crecer mi currículum, para la residencia, por gusto y otro con texto corto. Opcionales son la etapa, el semestre (1 a 12), la universidad (texto libre hasta 120 caracteres) y la especialidad de interés (lista cerrada con Otra y texto corto de hasta 80 caracteres). Los textos libres reciben en la base la misma limpieza que el nombre, sin caracteres de control ni de formato invisibles.
+- Pide nombre, correo y para qué le interesa el curso, con cinco opciones en este orden, para mi tesis, para publicar y crecer mi currículum, para la residencia, por gusto y otro con texto corto. Desde el 14 de diciembre de 2026 ya no pide la etapa, el semestre, la universidad ni la especialidad de interés. La base las sigue aceptando (semestre de 1 a 12, universidad hasta 120 caracteres, especialidad de lista cerrada con Otra y texto de hasta 80 caracteres) por si se vuelven a pedir. Los textos libres reciben en la base la misma limpieza que el nombre, sin caracteres de control ni de formato invisibles.
 - Pide marcar que acepta recibir correos sobre el curso, con liga al aviso de privacidad. Se guarda la versión vigente del aviso, y el servidor rechaza una versión que no tenga la forma de las del repo (por ejemplo 2026-10-22b). No se tocó el texto legal.
 - Si la persona tiene sesión, nombre y correo ya van llenos.
 - Si llegó por una liga de invitación, se guarda el código con el que llegó. Solo se lee, no se cambia la atribución de nadie.
 - Al terminar dice que quedó registrado y no revela si el correo ya estaba registrado. Un mismo correo no se duplica, ni con mayúsculas ni con espacios de más.
 - Los datos de la lista no viajan al modelo de IA ni a la analítica.
 
+## Código de descuento por correo (14 de diciembre de 2026)
+
+Pedido de Ricardo. Quien se registra recibe por correo un código de descuento, mientras queden lugares. Sus tres decisiones fueron que el tope de 50 vale para las dos cosas (el correo sale solo a los primeros 50 registros y el código se acaba a los 50 usos), que el código vale solo para Investigación, y que se active todo de una vez.
+
+- **Migración** `supabase/migrations/20270108000001_waitlist_early_code.sql`, repetible y sin editar las anteriores.
+  - `upcoming_courses.early_code` es el código que se manda. Nace vacío. Sin código no sale ningún correo y todo sigue como antes.
+  - `upcoming_courses.early_code_limit` es a cuántos registros se les manda (50 en Investigación) y `early_codes_sent` cuántos lugares ya se apartaron. El contador solo sube. Una baja no devuelve el lugar.
+  - `course_waitlist.early_code_at` guarda cuándo se le apartó el código a cada registro.
+  - El alta aparta el lugar y deja el correo en la cola (`email_outbox`, tipo `waitlist_early_code`). La cola no guarda la dirección ni el nombre, solo a qué registro va. Un correo repetido no gasta lugar.
+  - Al llenarse el tope, el alta sigue funcionando pero ya no manda código, ese registro guarda oferta en cero y la portada, la tienda y la página dejan de anunciar el descuento.
+- **Correo.** Plantilla en `supabase/functions/_shared/email.ts`, con vista previa en `docs/correo-vistas/waitlist_early_code.html`. Dice el código, el porcentaje, que cada cuenta lo usa una vez, que se puede compartir, que deja de servir al llegar al tope de usos y que se podrá usar cuando el curso abra. No lleva el nombre de quien se registró, porque la dirección no está verificada y el correo no debe repetir un texto escrito por un extraño.
+- **Envío.** `send-emails` toma el destinatario de estos correos de `waitlist_email_recipients`, una función solo del servidor. `email_recipients` no cambió.
+- **Formulario.** Ahora pide solo nombre, correo y motivo de interés, más la casilla de consentimiento. La etapa, el semestre, la universidad y la especialidad ya no se piden (las columnas siguen en la tabla y quedan vacías). Al terminar, si el curso todavía anuncia descuento, avisa que el código llega por correo y que se revise el correo no deseado. No dice si a esa persona le tocó, porque el alta contesta igual siempre.
+- **Aviso de privacidad.** Ya describe el registro anticipado (nombre, correo, motivo, código de invitación, huella de red, el correo con el código y la baja) y subió a la versión 2026-12-14. Quien ya había aceptado una versión anterior ve el aviso de que cambió.
+- **Lo que el código todavía no hace.** El cupón que le da valor al código se crea cuando Investigación abra, con `admin_create_coupon` (mismo código, el porcentaje del curso, 50 usos en total, uno por cuenta, alcance solo la materia de Investigación). Antes no se puede, porque lo que cubre un cupón se fija al crearlo y la materia todavía no está en el catálogo. Mientras tanto el código no descuenta nada en ninguna compra.
+
+### Cómo se activa, en este orden
+
+Los pasos 2 a 5 cambian la base real o mandan correos, y los coordina la sesión que lleva correo y Supabase.
+
+1. Publicar la app (ya queda hecho con el cambio).
+2. Volver a publicar la función `send-emails`, para que conozca la plantilla nueva. Va antes de la migración. Una función vieja se saltaría el correo sin mandarlo.
+3. Aplicar la migración `20270108000001_waitlist_early_code.sql`.
+4. Poner el código y las condiciones. El código lleva de 4 a 32 caracteres, solo mayúsculas, números y guiones.
+
+```sql
+update public.upcoming_courses
+   set early_code = 'EL-CODIGO',
+       terms = 'Registrarte no cuesta nada y no te obliga a comprar. A los primeros 50 registros les mandamos por correo un código de descuento para el curso de Investigación. Cada cuenta lo puede usar una sola vez, lo puedes compartir con tus amigos y deja de servir cuando se haya usado 50 veces. Se podrá usar cuando el curso abra, y ese día te avisamos por correo.'
+ where slug = 'investigacion';
+```
+
+5. Prender la bandera `courseWaitlist` (abajo) y tener prendido el envío de correos (`email_delivery`). Con el envío apagado los correos se quedan en la cola y salen cuando se prenda.
+6. Al abrir el curso, crear el cupón con ese mismo código.
+
+Para ver cuántos lugares quedan.
+
+```sql
+select slug, early_code, early_code_limit, early_codes_sent from public.upcoming_courses;
+```
+
+### Riesgos que quedan
+
+- El correo del registro no se verifica. Alguien puede registrar direcciones inventadas y gastar los 50 lugares. El freno de abuso deja 5 intentos por red por hora. Si pasa, se borran esos registros y se sube `early_code_limit`.
+- Como el código se puede compartir, puede llegar a gente que no se registró. Es lo que Ricardo pidió, y el tope de 50 usos del cupón lo acota.
+- La migración no se pudo correr en esta computadora (no hay Postgres local). Su prueba es `supabase/tests/waitlist_early_code_test.sql` y corre en GitHub con las demás.
+
 ## Antes de prender la bandera
 
 Son requisitos, no sugerencias.
 
-1. **Aviso de privacidad.** Hoy el aviso no describe este tratamiento. Hay que sumarle que se recogen nombre, correo, interés, etapa, semestre, universidad, especialidad de interés, código de invitación y una huella de red de personas que quizá no tienen cuenta, con la finalidad de avisarles del curso y con su plazo de conservación, y subir la versión del aviso. Lo hace Ricardo con el visto bueno del abogado, en `src/i18n/legalDocs.ts` y `PRIVACY_NOTICE_VERSION`. Esta migración y esta rama no los tocan.
+1. **Aviso de privacidad.** Hecho el 14 de diciembre de 2026, versión 2026-12-14 (ver arriba). Falta el visto bueno del abogado, como en el resto del aviso. Lo que decía este punto antes era lo siguiente. Hoy el aviso no describe este tratamiento. Hay que sumarle que se recogen nombre, correo, interés, etapa, semestre, universidad, especialidad de interés, código de invitación y una huella de red de personas que quizá no tienen cuenta, con la finalidad de avisarles del curso y con su plazo de conservación, y subir la versión del aviso. Lo hace Ricardo con el visto bueno del abogado, en `src/i18n/legalDocs.ts` y `PRIVACY_NOTICE_VERSION`. Esta migración y esta rama no los tocan.
 2. **Condiciones.** Ricardo decide el texto final y se escribe en `upcoming_courses.terms` (ver abajo). El texto sembrado solo dice que el registro no cuesta y no obliga a comprar, y que al abrir el curso se avisará por correo con el descuento y sus condiciones.
 3. **Correo de soporte.** Verificar que `VITE_SUPPORT_EMAIL` esté puesta al publicar. Sin ella la página de baja dice solo que se escriba a soporte, sin dirección.
 4. La migración aplicada en la base real, con el sí de Ricardo.
@@ -127,8 +174,8 @@ Es un freno y no un captcha. Quien tenga muchas redes evita el tope por huella, 
 
 ## Lo que falta
 
-- **Cobro con descuento.** Hoy el descuento solo es una promesa guardada. Lo propuesto para cuando abra el curso es ligarlo al correo verificado de la cuenta, de un solo uso, sin sumarse a otras promociones, vigente los días de `discount_days` desde la apertura, y aplicado solo en el servidor al abrir la orden. Nada de eso existe todavía.
-- **Envío de correos.** No se envía ninguno ni hay proveedor conectado. Abajo van dos borradores.
+- **Cobro con descuento.** Desde el 14 de diciembre de 2026 el descuento es un código compartido que se vuelve cupón al abrir el curso (ver arriba), y lo que sigue en este punto quedó como historia. Hoy el descuento solo es una promesa guardada. Lo propuesto para cuando abra el curso es ligarlo al correo verificado de la cuenta, de un solo uso, sin sumarse a otras promociones, vigente los días de `discount_days` desde la apertura, y aplicado solo en el servidor al abrir la orden. Nada de eso existe todavía.
+- **Envío de correos.** Desde el 14 de diciembre de 2026 existe el correo con el código de descuento (ver arriba). El aviso de apertura todavía no existe. Abajo van dos borradores anteriores, que ya no describen la mecánica del código.
 - **Verificación del correo.** El correo del registro no se verifica. Alguien podría registrar el correo de otra persona. Por eso el descuento tendría que ligarse a una cuenta con correo verificado y no al simple registro.
 - **Bitácora de bajas.** Dar de baja no deja renglón en la bitácora del panel, porque el check de `admin_course_actions` tiene una lista cerrada de acciones. Registrarlas sí es posible con una migración nueva que reemplace ese check. Queda pendiente.
 

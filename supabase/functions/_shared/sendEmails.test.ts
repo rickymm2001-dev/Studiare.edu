@@ -52,6 +52,8 @@ interface Harness {
   sleeps: number[];
   claims: number[];
   work: Promise<unknown>[];
+  /** Los ids que se pidieron a waitlist_email_recipients, por llamada */
+  waitlistAsked: string[][];
 }
 
 function harness(
@@ -63,6 +65,8 @@ function harness(
     appUrl?: string | undefined;
     background?: boolean;
     finishFails?: boolean;
+    /** Lo que contesta waitlist_email_recipients, por id del correo */
+    waitlist?: Record<string, EmailRecipient>;
   } = {},
 ): Harness {
   const clock = { now: 1_000_000 };
@@ -74,6 +78,8 @@ function harness(
   const sleeps: number[] = [];
   const claims: number[] = [];
   const work: Promise<unknown>[] = [];
+  const waitlistAsked: string[][] = [];
+  const waitlist = options.waitlist ?? {};
   let finishCalls = 0;
   const deps: SendEmailsDeps = {
     env: {
@@ -99,6 +105,12 @@ function harness(
       Promise.resolve(
         new Map(ids.flatMap((id) => (recipients[id] ? [[id, recipients[id]] as const] : []))),
       ),
+    waitlistRecipients: (ids) => {
+      waitlistAsked.push([...ids]);
+      return Promise.resolve(
+        new Map(ids.flatMap((id) => (waitlist[id] ? [[id, waitlist[id]] as const] : []))),
+      );
+    },
     finish: (result) => {
       finishCalls += 1;
       if (options.finishFails && finishCalls === 1)
@@ -125,7 +137,19 @@ function harness(
         }
       : {}),
   };
-  return { deps, fake, finished, released, logs, errors, clock, sleeps, claims, work };
+  return {
+    deps,
+    fake,
+    finished,
+    released,
+    logs,
+    errors,
+    clock,
+    sleeps,
+    claims,
+    work,
+    waitlistAsked,
+  };
 }
 
 const call = (
@@ -292,6 +316,62 @@ describe('send-emails, de la cola al envío', () => {
     expect(h.fake.accepted).toHaveLength(1);
     // Solo salió una petición, así que no hubo ninguna espera
     expect(h.sleeps).toEqual([]);
+  });
+
+  it('el código del registro anticipado va solo a quien se registró, sin alias, y nunca al equipo', async () => {
+    const early = (id: string): QueuedEmail => ({
+      id,
+      kind: 'waitlist_early_code',
+      data: {
+        title: 'Investigación',
+        slug: 'investigacion',
+        code: 'CODIGO-DE-PRUEBA',
+        discountPct: 15,
+        codeLimit: 50,
+      },
+      dedupeKey: `waitlist_early_code:${id}`,
+      attempts: 1,
+    });
+    const team: EmailRecipient = {
+      emails: ['equipo@ejemplo.mx'],
+      alias: 'Equipo',
+      unsubscribeToken: null,
+    };
+    const h = harness(
+      [early('conRegistro'), early('dadoDeBaja'), service('deCuenta')],
+      // email_recipients no conoce estos correos y contestaría con el equipo. Eso nunca debe usarse
+      { conRegistro: team, dadoDeBaja: team, deCuenta: student('luna@ejemplo.mx') },
+      {
+        waitlist: {
+          conRegistro: {
+            emails: ['nueva@ejemplo.mx'],
+            alias: 'Nombre ajeno',
+            unsubscribeToken: null,
+          },
+        },
+      },
+    );
+    const summary = await runEmailBatch(h.deps);
+    expect(h.waitlistAsked).toEqual([['conRegistro', 'dadoDeBaja']]);
+    expect(h.finished).toEqual([
+      { id: 'conRegistro', status: 'sent', error: null },
+      { id: 'dadoDeBaja', status: 'skipped', error: 'no_recipient' },
+      { id: 'deCuenta', status: 'sent', error: null },
+    ]);
+    expect(summary).toMatchObject({ claimed: 3, sent: 2, skipped: 1, failed: 0 });
+    const sent = h.fake.accepted.map((item) => JSON.stringify(item));
+    expect(sent).toHaveLength(2);
+    expect(sent.join(' ')).not.toContain('equipo@ejemplo.mx');
+    expect(sent[0]).toContain('nueva@ejemplo.mx');
+    expect(sent[0]).toContain('CODIGO-DE-PRUEBA');
+    expect(sent[0]).not.toContain('Nombre ajeno');
+    expect(sent[0]).not.toContain('Equipo');
+  });
+
+  it('sin correos de registro anticipado no se consulta waitlist_email_recipients', async () => {
+    const h = harness([service('a')], { a: student('luna@ejemplo.mx') });
+    await runEmailBatch(h.deps);
+    expect(h.waitlistAsked).toEqual([]);
   });
 
   it('un correo al que le falta un dato queda failed con el campo que falta y sin datos de nadie', async () => {

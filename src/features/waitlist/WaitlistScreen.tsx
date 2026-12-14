@@ -118,7 +118,13 @@ export function WaitlistScreen({
       />
       <p className="m-0 text-fg">{text.page.intro}</p>
       <WaitlistConditions course={course} supportEmail={supportEmail} />
-      <WaitlistForm slug={course.slug} join={join} readCode={readCode} prefill={prefill} />
+      <WaitlistForm
+        slug={course.slug}
+        join={join}
+        readCode={readCode}
+        prefill={prefill}
+        codeByEmail={course.discountPct > 0}
+      />
     </div>
   );
 }

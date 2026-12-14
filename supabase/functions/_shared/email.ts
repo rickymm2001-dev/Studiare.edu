@@ -20,6 +20,10 @@
 // disparador que detecte la orden vencida (docs/CORREO.md, Plantillas y vistas previas). migration_welcome es el de la migración de alumnos. Ese no pasa
 // por la cola, porque su enlace es un secreto de un solo uso: lo manda el script
 // scripts/migration/send-migration-email.ts con el mismo envío de Resend
+//
+// waitlist_early_code lleva el código de descuento del registro anticipado de un curso próximo (migración
+// 20270108000001). Va a quien se registró, que quizá no tiene cuenta, así que no saluda por nombre: el nombre lo
+// escribió quien llenó el formulario y la dirección no está verificada
 import { PLAN_PRICES_MXN, isPaidPlan, type PaidPlan } from './billingTypes.ts';
 import { subscriptionUrl } from './http.ts';
 import { GUARANTEE_DAYS } from './stripe.ts';
@@ -34,7 +38,8 @@ export type EmailKind =
   | 'course_purchase'
   | 'course_payment_pending'
   | 'course_payment_expired'
-  | 'migration_welcome';
+  | 'migration_welcome'
+  | 'waitlist_early_code';
 
 export const EMAIL_KINDS: readonly EmailKind[] = [
   'trial_ending',
@@ -47,10 +52,17 @@ export const EMAIL_KINDS: readonly EmailKind[] = [
   'course_payment_pending',
   'course_payment_expired',
   'migration_welcome',
+  'waitlist_early_code',
 ];
 
 /** La marca en el HTML de los correos de pregrado. El color es el de src/config/brand.ts, que vigila una prueba */
 export const EMAIL_BRAND = { name: 'Studiare', color: '#01337a' } as const;
+
+/**
+ * Los correos que van a un registro anticipado y no a una cuenta. Su destinatario sale de
+ * waitlist_email_recipients, nunca de email_recipients, que los tomaría por correos del equipo
+ */
+export const WAITLIST_EMAIL_KINDS: readonly EmailKind[] = ['waitlist_early_code'];
 
 export const isEmailKind = (value: unknown): value is EmailKind =>
   typeof value === 'string' && (EMAIL_KINDS as readonly string[]).includes(value);
@@ -474,6 +486,61 @@ function migrationTemplate(kind: EmailKind, ctx: EmailContext): Template {
   };
 }
 
+const EARLY_CODE = /^[A-Z0-9-]{4,32}$/;
+const COURSE_SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+/** Un entero de la base dentro de un rango, como el porcentaje o el tope de usos */
+function intOf(
+  kind: EmailKind,
+  data: Record<string, unknown>,
+  field: string,
+  min: number,
+  max: number,
+): number {
+  const value = data[field];
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new MissingEmailData(kind, field);
+  }
+  return value;
+}
+
+/**
+ * El código de descuento del registro anticipado. El código, el porcentaje, el tope de usos y el título del curso
+ * salen de la base (upcoming_courses), nunca del código. Dice dónde vale, que cada cuenta lo usa una vez, que se
+ * puede compartir y cuándo deja de servir. No saluda por nombre y explica qué hacer si la persona no se registró
+ */
+function waitlistCodeTemplate(
+  kind: EmailKind,
+  data: Record<string, unknown>,
+  ctx: EmailContext,
+): Template {
+  const title = titleOf(kind, data);
+  const code = typeof data.code === 'string' ? data.code : '';
+  if (!EARLY_CODE.test(code)) throw new MissingEmailData(kind, 'code');
+  const pct = intOf(kind, data, 'discountPct', 1, 99);
+  const limit = intOf(kind, data, 'codeLimit', 1, 100000);
+  const slug = typeof data.slug === 'string' && COURSE_SLUG.test(data.slug) ? data.slug : null;
+  return {
+    subject: `Tu código de descuento para ${title}`,
+    paragraphs: [
+      greeting(null),
+      `Gracias por registrarte al curso de ${title} de Studiare. Alcanzaste uno de los lugares con descuento y este es tu código.`,
+      code,
+      `Te da ${pct} % de descuento en el curso de ${title}. Lo podrás usar cuando el curso abra, y ese día te avisamos por correo.`,
+      `Cada cuenta lo puede usar una sola vez. Puedes compartirlo con tus amigos, pero deja de servir cuando se haya usado ${limit} veces.`,
+      'Registrarte no te obliga a comprar nada.',
+    ],
+    link: {
+      label: 'Ver el curso',
+      url: appPage(ctx.appUrl, slug === null ? '/cursos' : `/proximamente/${slug}`),
+    },
+    footer:
+      'Recibes este correo porque esta dirección se registró en el registro anticipado de Studiare. Si no fuiste tú o quieres darte de baja, escríbenos y borramos tu registro.',
+    branded: true,
+    preheader: `Tu código de ${pct} % de descuento para ${title}.`,
+  };
+}
+
 function template(kind: EmailKind, data: Record<string, unknown>, ctx: EmailContext): Template {
   switch (kind) {
     case 'trial_ending': {
@@ -558,6 +625,8 @@ function template(kind: EmailKind, data: Record<string, unknown>, ctx: EmailCont
       return courseExpiredTemplate(kind, data, ctx);
     case 'migration_welcome':
       return migrationTemplate(kind, ctx);
+    case 'waitlist_early_code':
+      return waitlistCodeTemplate(kind, data, ctx);
   }
 }
 

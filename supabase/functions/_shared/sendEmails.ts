@@ -16,10 +16,19 @@
 // correos por minuto por llamada y una llamada por minuto. Si muchos alumnos eligen la misma hora, el último
 // sale a los pocos minutos
 //
+// Los correos de un registro anticipado (waitlist_early_code) van a alguien que quizá no tiene cuenta. Su
+// dirección sale de waitlist_email_recipients y nunca llevan alias.
+//
 // Sin la llave de Resend o sin el remitente responde 503 y no manda ni reclama nada. Sin la ficha de Cron
 // responde 401 antes de tocar nada. Nunca registra el contenido de un correo, una dirección, una ficha ni
 // una llave: solo conteos y códigos. No depende de Deno, así se prueba con Vitest (D-096).
-import { isEmailKind, renderEmail, type EmailContext, type EmailKind } from './email.ts';
+import {
+  WAITLIST_EMAIL_KINDS,
+  isEmailKind,
+  renderEmail,
+  type EmailContext,
+  type EmailKind,
+} from './email.ts';
 import type { EmailSender } from './email.ts';
 import { json, readJsonRecord } from './http.ts';
 import { RESEND_PACE_MS, ResendError } from './resend.ts';
@@ -50,6 +59,8 @@ export interface SendEmailsDeps {
   tickOk: (token: string) => Promise<boolean>;
   claim: (limit: number) => Promise<QueuedEmail[]>;
   recipients: (ids: readonly string[]) => Promise<Map<string, EmailRecipient>>;
+  /** waitlist_email_recipients, a quién va cada correo de un registro anticipado. Sin alias */
+  waitlistRecipients: (ids: readonly string[]) => Promise<Map<string, EmailRecipient>>;
   finish: (result: {
     id: string;
     status: 'sent' | 'skipped' | 'failed';
@@ -175,6 +186,20 @@ export async function runEmailBatch(deps: SendEmailsDeps): Promise<BatchSummary>
   const summary: BatchSummary = { ...EMPTY_SUMMARY, claimed: emails.length };
   if (emails.length === 0) return summary;
   const recipients = await deps.recipients(emails.map((email) => email.id));
+  // Los correos de un registro anticipado van a quien se registró, que quizá no tiene cuenta. email_recipients no
+  // los conoce y los tomaría por correos del equipo, así que su destinatario sale solo de waitlist_email_recipients.
+  // Si el registro ya no existe se queda sin destinatario y el correo se salta
+  const waitlistIds = emails
+    .filter((email) => (WAITLIST_EMAIL_KINDS as readonly string[]).includes(email.kind))
+    .map((email) => email.id);
+  if (waitlistIds.length > 0) {
+    const registered = await deps.waitlistRecipients(waitlistIds);
+    for (const id of waitlistIds) {
+      const found = registered.get(id);
+      if (found) recipients.set(id, { ...found, alias: null, unsubscribeToken: null });
+      else recipients.delete(id);
+    }
+  }
 
   // Una petición cada 550 ms. Se espera antes de cada petición menos de la primera, y solo cuando de verdad
   // va a salir una: un correo que se salta no gasta el ritmo

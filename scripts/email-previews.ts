@@ -162,6 +162,19 @@ export function buildPreviews(): Preview[] {
       {},
       { actionUrl: 'https://example.com/enlace-de-ejemplo' },
     ),
+    fromApp(
+      'waitlist_early_code.html',
+      'Registro anticipado, código de descuento',
+      'Al registrarse a un curso próximo, mientras queden lugares con código',
+      'waitlist_early_code',
+      {
+        title: 'Curso de ejemplo',
+        slug: 'curso-de-ejemplo',
+        code: 'CODIGO-DE-EJEMPLO',
+        discountPct: 10,
+        codeLimit: 20,
+      },
+    ),
   ];
 }
 

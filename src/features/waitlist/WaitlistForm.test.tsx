@@ -120,7 +120,6 @@ describe('WaitlistForm, envío', () => {
     const join = okJoin();
     renderForm({ join, readCode: () => Promise.resolve('0123456789abcdef0123456789abcdef') });
     await fillValid(user);
-    await user.selectOptions(screen.getByLabelText(form.stage), 'internship');
     await user.click(screen.getByRole('button', { name: form.submit }));
     await waitFor(() => {
       expect(join).toHaveBeenCalledTimes(1);
@@ -130,7 +129,7 @@ describe('WaitlistForm, envío', () => {
       email: 'ana@ejemplo.mx',
       interest: 'thesis',
       interestOther: '',
-      stage: 'internship',
+      stage: null,
       semester: null,
       university: '',
       specialty: null,
@@ -141,38 +140,13 @@ describe('WaitlistForm, envío', () => {
     });
   });
 
-  it('manda semestre, universidad y especialidad cuando se llenan', async () => {
-    const user = userEvent.setup();
-    const join = okJoin();
-    renderForm({ join });
-    await fillValid(user);
-    await user.selectOptions(screen.getByLabelText(form.semester), '3');
-    await user.type(screen.getByLabelText(form.university), '  Universidad   Autónoma ');
-    await user.selectOptions(screen.getByLabelText(form.specialty), 'other');
-    await user.type(screen.getByLabelText(form.specialtyOther), ' Genética ');
-    await user.click(screen.getByRole('button', { name: form.submit }));
-    await waitFor(() => {
-      expect(join).toHaveBeenCalled();
-    });
-    expect(join).toHaveBeenCalledWith(
-      'investigacion',
-      expect.objectContaining({
-        semester: 3,
-        university: 'Universidad Autónoma',
-        specialty: 'other',
-        specialtyOther: 'Genética',
-      }),
-    );
-  });
-
-  it('la especialidad Otra pide su texto solo cuando se elige', async () => {
-    const user = userEvent.setup();
+  it('solo pide nombre, correo y motivo. No hay etapa, semestre, universidad ni especialidad', () => {
     renderForm({ join: okJoin() });
-    expect(screen.queryByLabelText(form.specialtyOther)).toBeNull();
-    await user.selectOptions(screen.getByLabelText(form.specialty), 'pediatrics');
-    expect(screen.queryByLabelText(form.specialtyOther)).toBeNull();
-    await user.selectOptions(screen.getByLabelText(form.specialty), 'other');
-    expect(screen.getByLabelText(form.specialtyOther)).toBeTruthy();
+    expect(screen.getAllByRole('textbox')).toHaveLength(2);
+    expect(screen.queryByRole('combobox')).toBeNull();
+    for (const label of [form.stage, form.semester, form.university, form.specialty]) {
+      expect(screen.queryByLabelText(label)).toBeNull();
+    }
   });
 
   it('manda el texto de Otro y deja la etapa vacía como nula', async () => {
@@ -266,6 +240,21 @@ describe('WaitlistForm, errores del servidor', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(form.failures[reason]);
     expect(screen.getByRole('button', { name: form.submit })).toBeEnabled();
     expect(screen.getByLabelText(form.name)).toHaveValue('  Ana   Pérez ');
+  });
+
+  it('solo con descuento anunciado avisa que el código llega por correo, sin decir si le tocó', async () => {
+    const send = async (codeByEmail: boolean) => {
+      const user = userEvent.setup();
+      const view = renderForm({ codeByEmail });
+      await fillValid(user);
+      await user.click(screen.getByRole('button', { name: form.submit }));
+      await screen.findByText(waitlistLaneText.done.title);
+      const shown = screen.queryByText(waitlistLaneText.done.codeNote) !== null;
+      view.unmount();
+      return shown;
+    };
+    expect(await send(true)).toBe(true);
+    expect(await send(false)).toBe(false);
   });
 
   it('el aviso de demasiados intentos habla de esperar', () => {

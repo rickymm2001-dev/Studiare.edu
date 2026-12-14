@@ -1,7 +1,8 @@
 // El formulario del registro anticipado. Sin cuenta y sin pago. Valida en el navegador con las mismas reglas de la base
 // (src/data/waitlist/waitlistForm.ts), asocia cada error a su campo con aria, lleva el foco al primer error, deshabilita
 // el botón mientras envía y, al terminar, dice lo mismo exista ya el correo o no. Con sesión, nombre y correo ya
-// van llenos. El código de invitación se lee al enviar, sin cambiarlo
+// van llenos. El código de invitación se lee al enviar, sin cambiarlo. Pide solo nombre, correo y motivo de interés.
+// La etapa, el semestre, la universidad y la especialidad ya no se piden y viajan vacíos
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
@@ -9,15 +10,8 @@ import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import {
   WAITLIST_INTERESTS,
   WAITLIST_OTHER_MAX,
-  WAITLIST_SEMESTER_MAX,
-  WAITLIST_SPECIALTIES,
-  WAITLIST_SPECIALTY_OTHER_MAX,
-  WAITLIST_STAGES,
-  WAITLIST_UNIVERSITY_MAX,
   type JoinWaitlistFailure,
   type WaitlistInterest,
-  type WaitlistSpecialty,
-  type WaitlistStage,
 } from '@/data/waitlist/waitlist';
 import {
   cleanName,
@@ -28,7 +22,7 @@ import {
 } from '@/data/waitlist/waitlistForm';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { Button } from '@/ui/components/button';
-import { SelectField, TextField } from '@/ui/components/field';
+import { TextField } from '@/ui/components/field';
 import { defaultJoinWaitlist, readArrivalCode, type JoinWaitlist } from './loaders';
 
 const text = waitlistLaneText;
@@ -40,6 +34,8 @@ export interface WaitlistFormProps {
   readCode?: () => Promise<string | null>;
   /** Nombre y correo de la cuenta con sesión, para dejarlos llenos */
   prefill?: { name: string; email: string };
+  /** El curso todavía anuncia descuento. Al terminar se avisa que el código llega por correo */
+  codeByEmail?: boolean;
 }
 
 type Status =
@@ -53,17 +49,13 @@ export function WaitlistForm({
   join = defaultJoinWaitlist,
   readCode = readArrivalCode,
   prefill = { name: '', email: '' },
+  codeByEmail = false,
 }: WaitlistFormProps) {
   // null es que la persona no ha escrito nada, y entonces se ve lo que llegó de la cuenta
   const [editedName, setEditedName] = useState<string | null>(null);
   const [editedEmail, setEditedEmail] = useState<string | null>(null);
   const [interest, setInterest] = useState<WaitlistInterest | ''>('');
   const [interestOther, setInterestOther] = useState('');
-  const [stage, setStage] = useState<WaitlistStage | ''>('');
-  const [semester, setSemester] = useState('');
-  const [university, setUniversity] = useState('');
-  const [specialty, setSpecialty] = useState<WaitlistSpecialty | ''>('');
-  const [specialtyOther, setSpecialtyOther] = useState('');
   const [consent, setConsent] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
@@ -74,8 +66,6 @@ export function WaitlistForm({
   const emailRef = useRef<HTMLInputElement>(null);
   const firstRadioRef = useRef<HTMLInputElement>(null);
   const otherRef = useRef<HTMLInputElement>(null);
-  const universityRef = useRef<HTMLInputElement>(null);
-  const specialtyOtherRef = useRef<HTMLInputElement>(null);
   const consentRef = useRef<HTMLInputElement>(null);
   const doneRef = useRef<HTMLDivElement>(null);
   const interestId = useId();
@@ -86,9 +76,6 @@ export function WaitlistForm({
     email,
     interest,
     interestOther,
-    university,
-    specialty,
-    specialtyOther,
     consent,
   };
   const errors = attempted ? validateWaitlist(values) : {};
@@ -103,8 +90,9 @@ export function WaitlistForm({
       email: emailRef,
       interest: firstRadioRef,
       interestOther: otherRef,
-      university: universityRef,
-      specialtyOther: specialtyOtherRef,
+      // El formulario ya no pide universidad ni especialidad, así que estos errores no ocurren
+      university: nameRef,
+      specialtyOther: nameRef,
       consent: consentRef,
     }[field];
     target.current?.focus();
@@ -128,11 +116,12 @@ export function WaitlistForm({
       email: cleanWaitlistEmail(email),
       interest,
       interestOther: interest === 'other' ? interestOther.trim() : '',
-      stage: stage === '' ? null : stage,
-      semester: semester === '' ? null : Number(semester),
-      university: cleanName(university),
-      specialty: specialty === '' ? null : specialty,
-      specialtyOther: specialty === 'other' ? specialtyOther.trim() : '',
+      // Desde el registro con código (2026-12-14) el formulario solo pide nombre, correo y motivo
+      stage: null,
+      semester: null,
+      university: '',
+      specialty: null,
+      specialtyOther: '',
       consent,
       privacyVersion: PRIVACY_NOTICE_VERSION,
       referralCode,
@@ -159,6 +148,7 @@ export function WaitlistForm({
       >
         <h2 className="m-0 text-lg font-bold text-fg">{text.done.title}</h2>
         <p className="m-0 text-fg">{text.done.body}</p>
+        {codeByEmail ? <p className="m-0 text-fg">{text.done.codeNote}</p> : null}
       </div>
     );
   }
@@ -247,70 +237,6 @@ export function WaitlistForm({
           error={errorText('interestOther')}
           onChange={(event) => {
             setInterestOther(event.target.value);
-          }}
-        />
-      ) : null}
-      <SelectField
-        label={form.stage}
-        name="stage"
-        value={stage}
-        options={[
-          { value: '', label: form.stageEmpty },
-          ...WAITLIST_STAGES.map((value) => ({ value, label: text.stages[value] })),
-        ]}
-        onChange={(event) => {
-          setStage(event.target.value as WaitlistStage | '');
-        }}
-      />
-      <SelectField
-        label={form.semester}
-        name="semester"
-        value={semester}
-        options={[
-          { value: '', label: form.semesterEmpty },
-          ...Array.from({ length: WAITLIST_SEMESTER_MAX }, (_, index) => ({
-            value: String(index + 1),
-            label: form.semesterOption(index + 1),
-          })),
-        ]}
-        onChange={(event) => {
-          setSemester(event.target.value);
-        }}
-      />
-      <TextField
-        ref={universityRef}
-        label={form.university}
-        name="university"
-        autoComplete="organization"
-        maxLength={WAITLIST_UNIVERSITY_MAX + 50}
-        value={university}
-        error={errorText('university')}
-        onChange={(event) => {
-          setUniversity(event.target.value);
-        }}
-      />
-      <SelectField
-        label={form.specialty}
-        name="specialty"
-        value={specialty}
-        options={[
-          { value: '', label: form.specialtyEmpty },
-          ...WAITLIST_SPECIALTIES.map((value) => ({ value, label: text.specialties[value] })),
-        ]}
-        onChange={(event) => {
-          setSpecialty(event.target.value as WaitlistSpecialty | '');
-        }}
-      />
-      {specialty === 'other' ? (
-        <TextField
-          ref={specialtyOtherRef}
-          label={form.specialtyOther}
-          name="specialty_other"
-          maxLength={WAITLIST_SPECIALTY_OTHER_MAX + 50}
-          value={specialtyOther}
-          error={errorText('specialtyOther')}
-          onChange={(event) => {
-            setSpecialtyOther(event.target.value);
           }}
         />
       ) : null}

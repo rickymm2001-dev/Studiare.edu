@@ -24,9 +24,12 @@ import { parsePublicEmail, readSupportEmail } from './support.ts';
  * G2 reescribió el aviso para pregrado y para una persona física con fecha del 8 de diciembre de 2026, y
  * dejó este valor como está, porque el plan pide que este archivo solo cambie en comentarios. Subirlo a
  * 2026-12-08 (queda después de todas las anteriores) es el cambio de una línea que hace que cada alumno
- * acepte el texto nuevo. Falta que Ricardo lo decida (docs/legal/CAMBIOS-G2.md)
+ * acepte el texto nuevo. Falta que Ricardo lo decida (docs/legal/CAMBIOS-G2.md).
+ * 2026-12-14 suma el registro anticipado de un curso (nombre, correo, motivo, el correo con el código de
+ * descuento y la baja). Ricardo pidió actualizar el aviso ese día junto con el registro, y con eso quien ya
+ * aceptó una versión anterior ve el aviso de que cambió y acepta también el texto de G2
  */
-export const PRIVACY_NOTICE_VERSION = '2026-10-22b';
+export const PRIVACY_NOTICE_VERSION = '2026-12-14';
 
 export interface LegalIdentity {
   /** Razón social del responsable */
