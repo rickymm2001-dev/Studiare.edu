@@ -1196,3 +1196,12 @@ Preguntas para Ricardo que no frenan
 - Pruebas al cierre de la convergencia. Punta a punta en local, 208 pasan y 2 se saltan a propósito, en computadora y teléfono. La captura de la portada en teléfono no se pudo tomar completa porque la página ya es muy larga para la herramienta
 - Sigue. Etapa 7 (pruebas, Stripe real, importar alumnos, publicar), la auditoría con usuarios simulados de esta tanda, retomar las capturas de «Así se ve por dentro» con el catálogo nuevo y la fecha de fin de acceso en Mis compras
 - Preguntas abiertas para Ricardo, con el valor en uso. Un cupón por compra y sin créditos, la devolución no libera el uso del cupón, cupones solo para cursos, máximo 10 cursos por compra, las fallas del cuestionario se vuelven tarjetas solas con aviso y deshacer, y los apuntes y tarjetas se quedan con el alumno cuando vence su acceso
+
+## Rediseño de la portada por Ricardo (rama p-rediseno-portada)
+
+- Estado al 2026-12-14, publicado en pregrado/integracion por pedido de Ricardo. Punta a punta de pregrado en local, 216 pasan y 2 se saltan a propósito. Ricardo editó las láminas 9, 10 y 11 de `docs/rediseno/Studiare-pantallas.pptx` (el archivo vive fuera del repo, en la carpeta de trabajo) y pidió replicarlas tal cual y publicarlas. Commit 57c99b16
+- Qué cambió en la portada. Barra con Nuestro método, Blog (solo con la bandera `blog`) y ¿Quiénes somos? (solo si hay sección de instructores). Héroe sin antetítulo, con el título a todo lo ancho y tres datos. Franja de materias con Investigación como próximamente. Catálogo con tres tarjetas propias y herramientas en tres columnas
+- En la portada este rediseño manda sobre docs/REPLANTEO_ESTRUCTURA.md donde no coincidan, porque es posterior y lo dibujó Ricardo
+- Decisiones. Las tarjetas de curso de la portada ya no usan `CourseCard` del catálogo. El precio por clase y por curso completo salen del catálogo público y el descuento del curso próximo sale de `public_upcoming_courses`, nada va en el código. «Acceso ilimitado» del dibujo se cambió por los meses reales de la oferta. El azul claro `#19A3F1` del dibujo se cambió por `--lm-sky-ink` donde lleva texto, con el sí de Ricardo, para pasar el contraste de axe
+- Pendiente de Ricardo. El texto de la tercera columna de herramientas repite el de la primera. Blog sigue apagado, así que su enlace no sale en la barra
+- Ojo para otras sesiones. El `node_modules` compartido por junction (Studiare-p-a1) no trae `@fontsource-variable/inter`, y ahí fallan `tsc -b`, `vite build` y las pruebas de seguridad que construyen
