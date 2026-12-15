@@ -27,7 +27,7 @@ Ricardo eligió Mercado Pago para cobrar clases, unidades y cursos de pregrado. 
 
 Activación en producción
 1. Aplicación de Checkout Pro creada en Mercado Pago Developers con producción activa (2026-12-14, `App-Checkout-Pro-20261214`)
-2. Webhook de producción con el evento Pagos hacia `https://bkjbcdwglyllizupokqm.supabase.co/functions/v1/payment-webhook-mercadopago` (2026-12-14)
+2. Webhook de producción con los eventos Pagos (legacy) y Planes y suscripciones hacia `https://bkjbcdwglyllizupokqm.supabase.co/functions/v1/payment-webhook-mercadopago` (2026-12-14). Planes y suscripciones es una sola casilla en el panel. Trae subscription_preapproval y subscription_authorized_payment, y el tema de planes llega y se contesta Ignorado
 3. Ricardo pone `MERCADOPAGO_ACCESS_TOKEN` (Access Token de producción) y `MERCADOPAGO_WEBHOOK_SECRET` (Firma secreta del webhook) en los secretos de las Edge Functions
 4. Con el sí de Ricardo, aplicar la migración, publicar `create-cart-checkout` (verifica la sesión) y `payment-webhook-mercadopago` (con `--no-verify-jwt`, se identifica por su firma) y prender `courseMercadoPago` en `platform_settings`
 5. Ricardo pone un precio en Productos y precios y hace una compra de prueba barata, que después devuelve desde Mercado Pago
