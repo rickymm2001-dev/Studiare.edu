@@ -1,18 +1,26 @@
-// Mi perfil público (instructor). Dirección, nombre, una línea, semblanza y foto. Un administrador lo revisa antes de
-// publicarlo, y cada cambio de texto, de dirección o de foto lo regresa a revisión. La foto se recorta con el mismo
+// Mi perfil público (instructor). Dirección, nombre, una línea, semblanza, formación, fecha de nacimiento y foto. Un
+// administrador revisa la semblanza con sus datos y la foto por separado. Cada cambio espera revisión y la página sigue
+// con lo último autorizado. Si un administrador le pidió una parte nueva, sale arriba hasta que la guarda. La fecha de
+// nacimiento no es pública y no pasa por revisión. La foto se recorta con el mismo
 // recortador de la foto de perfil, se sube a su carpeta y no admite direcciones de otros sitios. Solo con la bandera
 // instructorProfiles prendida. Sin ella el panel no sale en Instructor
-import { ImagePlus } from 'lucide-react';
-import { lazy, Suspense, useCallback, useRef, useState, type SyntheticEvent } from 'react';
+import { ImagePlus, MessageSquareWarning } from 'lucide-react';
+import { lazy, Suspense, use, useCallback, useRef, useState, type SyntheticEvent } from 'react';
 import { isFeatureEnabled } from '@/config/featureFlags';
-import type { ProfileWriteFailure, SaveProfileResult } from '@/data/instructor/profiles';
-import { PROFILE_LIMITS, SLUG_PATTERN } from '@/data/instructor/profiles';
+import type {
+  ProfileRequests,
+  ProfileReviewState,
+  ProfileWriteFailure,
+  SaveProfileResult,
+} from '@/data/instructor/profiles';
+import { LICENSE_PATTERN, PROFILE_LIMITS, SLUG_PATTERN } from '@/data/instructor/profiles';
 import {
   defaultProfilePanelApi,
   type MyProfileView,
   type ProfilePanelApi,
 } from '@/features/instructors/loaders';
 import { instructorPath } from '@/features/instructors/paths';
+import { RecountContext } from '@/features/shared/panels/panelStatus';
 import { useLoaded } from '@/features/store/useLoaded';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { t } from '@/i18n/es-MX';
@@ -34,47 +42,112 @@ type Profile = MyProfileView['profile'];
 
 const failureText = (reason: ProfileWriteFailure) => copy.failures[reason];
 
+const STATE_VARIANT = { review: 'warning', approved: 'success', hidden: 'neutral' } as const;
+
+function PartState({ label, state }: { label: string; state: ProfileReviewState }) {
+  return (
+    <li className="flex items-center gap-2">
+      <span>{label}</span>
+      <Badge variant={STATE_VARIANT[state]}>{copy.states[state]}</Badge>
+    </li>
+  );
+}
+
+/** Cómo va la página y cada parte. La foto solo si hay una */
+function ProfileStates({ profile }: { profile: Profile | null }) {
+  if (profile === null) {
+    return (
+      <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-fg-muted">
+        <span className="font-semibold text-fg">{copy.statusLabel}</span>
+        <Badge variant="neutral">{copy.statusNew}</Badge>
+      </p>
+    );
+  }
+  return (
+    <ul
+      aria-label={copy.statusLabel}
+      className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-sm text-fg"
+    >
+      <li className="flex items-center gap-2">
+        <span>{copy.statusPage}</span>
+        <Badge variant={profile.published ? 'success' : 'neutral'}>
+          {profile.published ? copy.statusPublished : copy.statusUnpublished}
+        </Badge>
+      </li>
+      <PartState label={copy.statusBio} state={profile.bioState} />
+      {profile.photoPath ? <PartState label={copy.statusPhoto} state={profile.photoState} /> : null}
+    </ul>
+  );
+}
+
+/** Lo que un administrador le pidió. Cada línea se quita cuando guarda esa parte */
+function RequestNotice({ requests }: { requests: ProfileRequests }) {
+  if (!requests.bio && !requests.photo) return null;
+  return (
+    <section
+      aria-label={copy.requestLabel}
+      className="flex items-start gap-3 rounded-lg bg-warning-soft p-3 text-sm text-fg"
+    >
+      <MessageSquareWarning aria-hidden className="mt-0.5 size-5 shrink-0 text-warning" />
+      <div className="flex flex-col gap-1">
+        {requests.bio ? <p className="m-0">{copy.requestBio}</p> : null}
+        {requests.photo ? <p className="m-0">{copy.requestPhoto}</p> : null}
+      </div>
+    </section>
+  );
+}
+
 function ProfileForm({
   api,
   initial,
+  setNote,
   reload,
 }: {
   api: ProfilePanelApi;
   initial: Profile | null;
+  /** El aviso vive en la pantalla, porque al guardar el formulario se vuelve a armar */
+  setNote: ReturnType<typeof useActionNote>['setNote'];
   reload: () => void;
 }) {
   const [slug, setSlug] = useState(initial?.slug ?? '');
   const [name, setName] = useState(initial?.displayName ?? '');
   const [tagline, setTagline] = useState(initial?.tagline ?? '');
   const [bio, setBio] = useState(initial?.bio ?? '');
+  const [discipline, setDiscipline] = useState(initial?.discipline ?? '');
+  const [license, setLicense] = useState(initial?.license ?? '');
+  const [university, setUniversity] = useState(initial?.university ?? '');
+  const [birthDate, setBirthDate] = useState(initial?.birthDate ?? '');
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ field: 'slug' | 'license'; text: string } | null>(null);
   const [pending, setPending] = useState<{ id: number; file: File } | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const { note, setNote } = useActionNote();
 
-  const published = initial?.published ?? false;
   const slugClean = slug.trim().toLowerCase();
   const slugOk =
     slugClean.length >= PROFILE_LIMITS.slugMin &&
     slugClean.length <= PROFILE_LIMITS.slugMax &&
     SLUG_PATTERN.test(slugClean);
 
-  const finish = (result: SaveProfileResult, done: (published: boolean) => string) => {
+  const finish = (result: SaveProfileResult, done: (approved: boolean) => string) => {
     if (!result.ok) {
       setNote({ kind: 'error', text: failureText(result.reason) });
-      return false;
+      return;
     }
-    setNote({ kind: 'ok', text: done(result.published) });
+    setNote({ kind: 'ok', text: done(result.approved) });
     reload();
-    return true;
   };
 
   const save = async (event: SyntheticEvent) => {
     event.preventDefault();
     if (!slugOk) {
-      setError(copy.failures.invalid_slug);
+      setError({ field: 'slug', text: copy.failures.invalid_slug });
+      return;
+    }
+    // La cédula se puede pegar con espacios, puntos o guiones. La base los quita igual
+    const licenseClean = license.replace(/[\s.-]/g, '');
+    if (licenseClean !== '' && !LICENSE_PATTERN.test(licenseClean)) {
+      setError({ field: 'license', text: copy.failures.invalid_license });
       return;
     }
     setError(null);
@@ -84,9 +157,13 @@ function ProfileForm({
       displayName: name.trim(),
       tagline: tagline.trim(),
       bio: bio.trim(),
+      discipline: discipline.trim(),
+      license: licenseClean,
+      university: university.trim(),
+      birthDate,
     });
     setBusy(false);
-    finish(result, (stillPublished) => (stillPublished ? copy.savedPublished : copy.savedReview));
+    finish(result, (approved) => (approved ? copy.savedPublished : copy.savedReview));
   };
 
   const upload = async (dataUrl: string) => {
@@ -94,7 +171,7 @@ function ProfileForm({
     setPhotoBusy(true);
     const result = await api.uploadPhoto(dataUrl);
     setPhotoBusy(false);
-    finish(result, () => copy.photoSavedReview);
+    finish(result, (approved) => (approved ? copy.photoSaved : copy.photoSavedReview));
   };
 
   const remove = async () => {
@@ -106,17 +183,7 @@ function ProfileForm({
 
   return (
     <div className="flex flex-col gap-6">
-      <ActionNote note={note} />
-      <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-fg-muted">
-        <span className="font-semibold text-fg">{copy.statusLabel}</span>
-        {initial === null ? (
-          <Badge variant="neutral">{copy.statusNew}</Badge>
-        ) : published ? (
-          <Badge variant="success">{copy.statusPublished}</Badge>
-        ) : (
-          <Badge variant="warning">{copy.statusReview}</Badge>
-        )}
-      </p>
+      <ProfileStates profile={initial} />
       <p className="m-0 text-sm text-fg-muted">{copy.reviewNote}</p>
 
       <form className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
@@ -127,7 +194,7 @@ function ProfileForm({
           maxLength={PROFILE_LIMITS.slugMax}
           autoCapitalize="none"
           spellCheck={false}
-          error={error}
+          error={error?.field === 'slug' ? error.text : null}
           onChange={(event) => {
             setSlug(event.target.value);
           }}
@@ -165,6 +232,49 @@ function ProfileForm({
             setBio(event.target.value);
           }}
         />
+        <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+          <legend className="mb-1 p-0 text-base font-bold text-fg">{copy.factsTitle}</legend>
+          <p className="m-0 text-sm text-fg-muted">{copy.factsNote}</p>
+          <TextField
+            label={copy.disciplineLabel}
+            hint={copy.disciplineHint}
+            value={discipline}
+            maxLength={PROFILE_LIMITS.discipline}
+            onChange={(event) => {
+              setDiscipline(event.target.value);
+            }}
+          />
+          <TextField
+            label={copy.licenseLabel}
+            hint={copy.licenseHint}
+            value={license}
+            inputMode="numeric"
+            maxLength={20}
+            error={error?.field === 'license' ? error.text : null}
+            onChange={(event) => {
+              setLicense(event.target.value);
+            }}
+          />
+          <TextField
+            label={copy.universityLabel}
+            hint={copy.universityHint}
+            value={university}
+            maxLength={PROFILE_LIMITS.university}
+            onChange={(event) => {
+              setUniversity(event.target.value);
+            }}
+          />
+          <TextField
+            label={copy.birthDateLabel}
+            hint={copy.birthDateHint}
+            type="date"
+            autoComplete="bday"
+            value={birthDate}
+            onChange={(event) => {
+              setBirthDate(event.target.value);
+            }}
+          />
+        </fieldset>
         <div>
           <Button type="submit" disabled={busy || name.trim().length < 2}>
             {busy ? copy.saving : copy.save}
@@ -264,9 +374,15 @@ export function InstructorProfileScreen({
 }) {
   const load = useCallback(() => (enabled ? api.load() : Promise.resolve(null)), [api, enabled]);
   const { state, retry } = useLoaded(load);
+  const { note, setNote } = useActionNote();
+  const recount = use(RecountContext);
   if (!enabled) return null;
   return (
     <Panel title={copy.title} description={copy.description}>
+      {state.status === 'ready' && state.value?.ok ? (
+        <RequestNotice requests={state.value.requests} />
+      ) : null}
+      <ActionNote note={note} />
       {state.status === 'loading' ? <LoadingState label={copy.loading} /> : null}
       {state.status === 'error' || (state.status === 'ready' && state.value?.ok === false) ? (
         <div className="flex flex-col items-start gap-2">
@@ -290,7 +406,11 @@ export function InstructorProfileScreen({
           key={`${state.value.profile?.slug ?? 'nuevo'}-${state.value.profile?.published ? 'p' : 'r'}-${state.value.profile?.photoPath ?? 'sin'}`}
           api={api}
           initial={state.value.profile}
-          reload={retry}
+          setNote={setNote}
+          reload={() => {
+            retry();
+            recount();
+          }}
         />
       ) : null}
     </Panel>

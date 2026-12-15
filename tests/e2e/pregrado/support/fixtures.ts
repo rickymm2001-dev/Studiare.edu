@@ -4,15 +4,40 @@
 import type { Page } from '@playwright/test';
 import { installFakeSupabase, type FakeSupabaseServer } from '../../support/fakeSupabase';
 import { expect, openEmailLink, test as base } from '../../support/cloudFixtures';
+import { installApprovalServer, type ApprovalServer } from './approvalServer';
 import { PREGRADO_PREVIEW_URL } from './config';
 import { installCourseServer, type CourseServer } from './courseServer';
+import { installMoneyServer, type MoneyServer } from './moneyServer';
+import { installPeopleServer, type PeopleServer } from './peopleServer';
 
-export const test = base.extend<{ cloud: FakeSupabaseServer; courses: CourseServer }>({
+/** Lo que leen los paneles del administrador, encima del servidor de cursos */
+export interface AdminServers {
+  approval: ApprovalServer;
+  people: PeopleServer;
+  money: MoneyServer;
+}
+
+export const test = base.extend<{
+  cloud: FakeSupabaseServer;
+  courses: CourseServer;
+  /** Solo se instala en la prueba que lo pide. Las cuentas propias de la prueba se agregan con people.know */
+  adminServers: AdminServers;
+}>({
   cloud: async ({ context }, use) => {
     await use(await installFakeSupabase(context, { appUrl: PREGRADO_PREVIEW_URL }));
   },
   courses: async ({ context, cloud }, use) => {
     await use(await installCourseServer(context, cloud));
+  },
+  adminServers: async ({ context, cloud, courses }, use) => {
+    const people = await installPeopleServer(context, cloud);
+    // Se empieza sin nada por atender. La prueba que revisa una semblanza la pone en revisión
+    for (const file of people.files.values()) file.bio_state = 'approved';
+    await use({
+      approval: await installApprovalServer(context, cloud, courses),
+      people,
+      money: await installMoneyServer(context),
+    });
   },
 });
 

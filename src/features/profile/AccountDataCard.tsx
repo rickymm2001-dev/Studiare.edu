@@ -25,6 +25,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/ca
 import { TextField } from '@/ui/components/field';
 import type { ReadySession } from '../shared/RequireSession';
 import { TargetSpecialtyField } from '../shared/SignupFields';
+import { cleanIdentity } from '../shared/signupDraft';
 import { UnsavedChangesGuard } from '../shared/UnsavedChangesGuard';
 import { AccountDetailsFields } from './AccountDetailsFields';
 import { isPregradoBuild } from '@/config/audience';
@@ -94,9 +95,10 @@ export function AccountDataCard({
       return;
     }
     const email = normalizeEmail(draft.email);
+    const details = cleanIdentity(draft.details);
     // Sin cuenta, la foto y los datos solo se guardan creándola con un correo
     if (!account && !session.isDemo) {
-      if (email === '' && !sameDetails(draft.details, EMPTY_DETAILS)) {
+      if (email === '' && !sameDetails(details, EMPTY_DETAILS)) {
         setError({ field: 'email', text: text.emailNeeded });
         return;
       }
@@ -113,12 +115,12 @@ export function AccountDataCard({
       }
       if (alias !== user.alias) await updateProfile(api, user, { alias });
       if (account) {
-        if (!sameDetails(draft.details, detailsOf(account))) {
-          await updateAccount(api, account, draft.details);
+        if (!sameDetails(details, detailsOf(account))) {
+          await updateAccount(api, account, details);
         }
       } else if (!session.isDemo && email !== '') {
         // La fecha de la elección de foto la pone el caso de uso, solo si eligió foto (B2)
-        await addAccountToProfile(api, { userId: user.id, email, details: draft.details });
+        await addAccountToProfile(api, { userId: user.id, email, details });
       }
       void pushAccountIfLinked(api, user.id);
       leaveEditing(text.saved);

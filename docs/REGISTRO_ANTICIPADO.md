@@ -19,7 +19,7 @@ Pedido de Ricardo para el curso de Investigación. Aparece como un curso más en
 
 ## Cómo funciona el registro
 
-- Pide nombre, correo y para qué le interesa el curso, con cinco opciones en este orden, para mi tesis, para publicar y crecer mi currículum, para la residencia, por gusto y otro con texto corto. Desde el 14 de diciembre de 2026 ya no pide la etapa, el semestre, la universidad ni la especialidad de interés. La base las sigue aceptando (semestre de 1 a 12, universidad hasta 120 caracteres, especialidad de lista cerrada con Otra y texto de hasta 80 caracteres) por si se vuelven a pedir. Los textos libres reciben en la base la misma limpieza que el nombre, sin caracteres de control ni de formato invisibles.
+- Pide nombre, correo y para qué le interesa el curso, con cinco opciones en este orden, para mi tesis, para publicar y crecer mi currículum, para la residencia, por gusto y otro con texto corto. Desde el 15 de diciembre de 2026 pide también la etapa, opcional. El semestre, la universidad y la especialidad de interés no se piden desde el 14 de diciembre. La base las sigue aceptando (semestre de 1 a 12, universidad hasta 120 caracteres, especialidad de lista cerrada con Otra y texto de hasta 80 caracteres) por si se vuelven a pedir. Los textos libres reciben en la base la misma limpieza que el nombre, sin caracteres de control ni de formato invisibles.
 - Pide marcar que acepta recibir correos sobre el curso, con liga al aviso de privacidad. Se guarda la versión vigente del aviso, y el servidor rechaza una versión que no tenga la forma de las del repo (por ejemplo 2026-10-22b). No se tocó el texto legal.
 - Si la persona tiene sesión, nombre y correo ya van llenos.
 - Si llegó por una liga de invitación, se guarda el código con el que llegó. Solo se lee, no se cambia la atribución de nadie.
@@ -92,6 +92,22 @@ Lo que falta.
 - Como el código se puede compartir, puede llegar a gente que no se registró. Es lo que Ricardo pidió, y el tope de 50 usos del cupón lo acota.
 - La migración no se puede correr en esta computadora (no hay Postgres local). Su prueba es `supabase/tests/waitlist_early_code_test.sql`, corre en GitHub con las demás y ya pasó completa en el ensayo sobre la base real.
 
+## El panel de los próximos cursos (15 de diciembre de 2026)
+
+Migración `supabase/migrations/20270111000004_upcoming_admin.sql`, prueba `supabase/tests/upcoming_admin_test.sql`, cliente en `src/data/admin/upcoming`. Todavía sin aplicar en la base real. Los próximos cursos ya no se agregan ni se cambian en el editor SQL. Los comandos de abajo quedan como respaldo.
+
+- `admin_list_upcoming`, `admin_create_upcoming`, `admin_update_upcoming`, `admin_set_upcoming_active` y `admin_remove_upcoming`. Todas pasan por la compuerta del admin y las escrituras dejan renglón en la bitácora.
+- **Crear.** El curso nace apagado y al final de la lista. Su slug sale del título, sin acentos, y no cambia aunque el título cambie, porque es la dirección de su página y va en los correos. Si ya existe, aunque sea de un curso eliminado, lleva un número al final.
+- **Activar y apagar.** Apagado no sale en la página ni recibe registros. Los que ya tiene se quedan.
+- **Eliminar.** Solo lo esconde (`removed_at`). Sus registros se conservan y siguen en la lista del admin.
+- **Conteos.** Cada curso trae los suyos por interés y por etapa, con `none` para quien no dijo su etapa. La lista de registros ya se podía pedir de un solo curso con su slug.
+- **Código de descuento.** Uno nuevo lleva de 4 a 15 letras o números, sin guiones. Uno que ya estaba guardado se puede dejar como está. Con un código, el descuento va de 1 a 99 por ciento.
+- **Tope vacío.** Un código sin tope se le manda a todos los que se registren, y el correo lo dice sin hablar de usos. Antes, sin tope no se mandaba nada. Investigación tiene su tope, así que no cambia.
+
+**La etapa se pregunta otra vez.** El formulario la pide como opcional, con las mismas seis opciones que la base acepta. El aviso de privacidad la menciona entre los datos del registro anticipado desde la versión 2026-12-15.
+
+Para aplicarla, primero se publica `send-emails`, porque la plantilla vieja rechaza un código sin tope, y después la migración, con el sí de Ricardo.
+
 ## Antes de prender la bandera
 
 Son requisitos, no sugerencias.
@@ -142,7 +158,7 @@ Para ocultar un curso sin borrarlo, `update public.upcoming_courses set is_liste
 
 ## Cómo anunciar otro curso próximo
 
-No hace falta tocar código. La portada, la tienda, la página `/proximamente/:slug`, el alta, la lista del admin y el CSV salen de las filas de `upcoming_courses`. Se agrega una fila y con la bandera prendida aparece sola, con su tarjeta, su página y sus registros. Las tarjetas muestran hasta 20 cursos, por `sort` y luego por título. No hay un editor de cursos próximos. Se agrega desde el editor SQL.
+No hace falta tocar código. La portada, la tienda, la página `/proximamente/:slug`, el alta, la lista del admin y el CSV salen de las filas de `upcoming_courses`. Se agrega una fila y con la bandera prendida aparece sola, con su tarjeta, su página y sus registros. Las tarjetas muestran hasta 20 cursos, por `sort` y luego por título. Se agregan desde el panel (ver arriba). Este comando queda como respaldo.
 
 ```sql
 insert into public.upcoming_courses (slug, title, blurb, sort, is_listed, discount_pct, discount_days, terms)

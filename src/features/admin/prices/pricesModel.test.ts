@@ -2,19 +2,25 @@
 import { describe, expect, it } from 'vitest';
 import type { AdminProduct } from '@/data/admin/courses/courseAdminApi';
 import {
-  applyToLessons,
   buildSheet,
+  courseMonths,
   courseStatuses,
   defaultMonths,
-  emptyLessons,
   goesOnSale,
+  hasPending,
   initialEdits,
+  lessonPrice,
   needsReview,
   overallStatus,
+  parseMonths,
+  pendingLessons,
   pricedLessons,
   reviewSheet,
   rowKey,
   rowWarnings,
+  sameMonthsChanges,
+  samePriceChanges,
+  sampleState,
   searchPrices,
   sumSuggestion,
 } from './pricesModel';
@@ -116,22 +122,81 @@ describe('sumas y cambios', () => {
     expect(reviewSheet(sheet, initialEdits(sheet)).changes).toHaveLength(0);
   });
 
-  it('pone el mismo monto en todas las clases sin tocar unidades ni curso', () => {
-    const next = applyToLessons(sheet, initialEdits(sheet), ' 4 ');
-    expect(next['lesson:l1']).toBe('4');
-    expect(next['lesson:l3']).toBe('4');
-    expect(next['block:b1']).toBe('');
-    expect(next['subject:s1']).toBe('');
+  it('el mismo precio va en todas las clases sin tocar unidades ni curso, y no repite la que ya lo tiene', () => {
+    const keys = (amount: number) => samePriceChanges(sheet, amount).map(({ row }) => row.key);
+    expect(keys(4)).toEqual(['lesson:l1', 'lesson:l2', 'lesson:l3']);
+    expect(keys(1.5)).toEqual(['lesson:l2', 'lesson:l3']);
   });
 
-  it('con onlyEmpty llena solo las clases vacías y no pisa el precio que ya estaba', () => {
+  it('los meses de lo que se vende son un cambio, y los de lo demás van con su precio', () => {
     const edits = initialEdits(sheet);
-    expect(emptyLessons(sheet, edits)).toBe(2);
-    const next = applyToLessons(sheet, edits, '4', true);
-    expect(next['lesson:l1']).toBe(edits['lesson:l1']);
-    expect(next['lesson:l2']).toBe('4');
-    expect(next['lesson:l3']).toBe('4');
-    expect(emptyLessons(sheet, next)).toBe(0);
+    const months = { 'lesson:l1': '9', 'lesson:l2': '9' };
+    expect(reviewSheet(sheet, edits, months).changes).toMatchObject([
+      { row: { key: 'lesson:l1' }, amountMxn: null, months: 9 },
+    ]);
+    expect(reviewSheet(sheet, { ...edits, 'lesson:l2': '2' }, months).changes).toMatchObject([
+      { row: { key: 'lesson:l1' }, amountMxn: null, months: 9 },
+      { row: { key: 'lesson:l2' }, amountMxn: 2, months: 9 },
+    ]);
+    // Los que ya tenía no son un cambio, y lo ilegible se marca
+    expect(reviewSheet(sheet, edits, { 'lesson:l1': '6' }).changes).toHaveLength(0);
+    expect([...reviewSheet(sheet, edits, { 'lesson:l1': '40' }).invalid]).toEqual(['lesson:l1']);
+    expect(['1', ' 36 ', '0', '37', '', 'x', '2.5'].map(parseMonths)).toEqual([
+      1,
+      36,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(sameMonthsChanges(sheet, 9).map(({ row }) => row.key)).toEqual(['lesson:l1']);
+    expect(sameMonthsChanges(sheet, 6)).toEqual([]);
+  });
+
+  it('lo que comparten las clases sale arriba, y con varios lo dice', () => {
+    expect(lessonPrice(sheet)).toBe(1.5);
+    expect(courseMonths(sheet)).toBe(6);
+    const none = buildSheet(SUBJECT, BLOCKS, LESSONS, []);
+    expect([lessonPrice(none), courseMonths(none)]).toEqual([null, null]);
+    const many = buildSheet(SUBJECT, BLOCKS, LESSONS, [
+      product({ productId: 'a', targetId: 'l1', prices: priced(1) }),
+      product({ productId: 'b', targetId: 'l2', prices: priced(2), accessMonths: 3 }),
+    ]);
+    expect([lessonPrice(many), courseMonths(many)]).toEqual(['mixed', 'mixed']);
+  });
+});
+
+describe('lo que espera aprobación', () => {
+  const waiting = new Map([
+    [
+      'b1',
+      [
+        { id: 'l1', title: 'Hombro', status: 'pending' as const },
+        { id: 'l2', title: 'Codo' },
+      ],
+    ],
+  ]);
+  const sheet = buildSheet(SUBJECT, [{ id: 'b1', title: 'Miembro superior' }], waiting, []);
+
+  it('se cuenta aparte, no como precio faltante, y entra en la suma', () => {
+    expect(pendingLessons(sheet)).toBe(1);
+    expect(hasPending(sheet)).toBe(true);
+    expect(courseStatuses([sheet])[0]).toMatchObject({ pending: 1, missing: 3, total: 3 });
+    const unit = sheet.rows[1];
+    if (!unit) throw new Error('falta la unidad');
+    expect(sumSuggestion(sheet, unit, { 'lesson:l2': '2' })).toBeNull();
+    expect(sumSuggestion(sheet, unit, { 'lesson:l1': '1', 'lesson:l2': '2' })).toBe(3);
+  });
+
+  it('una unidad que espera, sin clases por aprobar, también cuenta', () => {
+    const unit = buildSheet(
+      SUBJECT,
+      [{ id: 'b1', title: 'Miembro superior', status: 'pending' }],
+      new Map(),
+      [],
+    );
+    expect([pendingLessons(unit), hasPending(unit)]).toEqual([0, true]);
   });
 });
 
@@ -158,15 +223,20 @@ describe('clases de muestra', () => {
     expect(sheet.rows.filter((row) => row.free).map((row) => row.key)).toEqual(['lesson:l1']);
     expect(sheet.lessons).toBe(3);
     expect(pricedLessons(sheet)).toBe(2);
-    expect(emptyLessons(sheet, initialEdits(sheet))).toBe(2);
+  });
+
+  it('una unidad o un curso es de muestra si lo son todas sus clases, y a medias si solo algunas', () => {
+    expect(sampleState(sheet, at('lesson:l1'))).toBe(true);
+    expect(sampleState(sheet, at('block:b1'))).toBe('mixed');
+    expect(sampleState(sheet, at('block:b2'))).toBe(false);
+    expect(sampleState(sheet, at('subject:s1'))).toBe('mixed');
   });
 
   it('el mismo precio para todas no las toca', () => {
-    const next = applyToLessons(sheet, initialEdits(sheet), '4');
-    expect(next['lesson:l1']).toBe('');
-    expect(next['lesson:l2']).toBe('4');
-    expect(next['lesson:l3']).toBe('4');
-    expect(emptyLessons(sheet, next)).toBe(0);
+    expect(samePriceChanges(sheet, 4).map(({ row }) => row.key)).toEqual([
+      'lesson:l2',
+      'lesson:l3',
+    ]);
   });
 
   it('la suma que se propone no las espera ni las suma', () => {
@@ -189,7 +259,7 @@ describe('clases de muestra', () => {
   it('sin precio no cuentan como pendientes de su curso', () => {
     // Curso completo, dos unidades, Codo y Corazón
     expect(courseStatuses([sheet])).toEqual([
-      { subjectId: 's1', title: 'Anatomía', total: 5, missing: 5 },
+      { subjectId: 's1', title: 'Anatomía', total: 5, missing: 5, pending: 0, published: true },
     ]);
   });
 });
@@ -253,9 +323,9 @@ describe('overallStatus', () => {
   it('suma lo que falta en todos los cursos', () => {
     expect(
       overallStatus([
-        { subjectId: 'a', title: 'A', missing: 3, total: 5 },
-        { subjectId: 'b', title: 'B', missing: 0, total: 4 },
-        { subjectId: 'c', title: 'C', missing: 1, total: 2 },
+        { subjectId: 'a', title: 'A', missing: 3, total: 5, pending: 0, published: true },
+        { subjectId: 'b', title: 'B', missing: 0, total: 4, pending: 0, published: true },
+        { subjectId: 'c', title: 'C', missing: 1, total: 2, pending: 0, published: true },
       ]),
     ).toEqual({ missing: 4, courses: 2, total: 3 });
   });
@@ -299,8 +369,8 @@ describe('courseStatuses', () => {
       buildSheet({ id: 's2', title: 'Fisiología', status: 'draft' }, [], new Map(), []),
     ];
     expect(courseStatuses(sheets)).toEqual([
-      { subjectId: 's1', title: 'Anatomía', total: 3, missing: 2 },
-      { subjectId: 's2', title: 'Fisiología', total: 0, missing: 0 },
+      { subjectId: 's1', title: 'Anatomía', total: 3, missing: 2, pending: 0, published: true },
+      { subjectId: 's2', title: 'Fisiología', total: 0, missing: 0, pending: 0, published: false },
     ]);
   });
 

@@ -4,10 +4,9 @@
 import { courseAdminApi } from '@/data/admin/courses/api';
 import { formatMxn } from '@/data/admin/courses/money';
 import { commissionsApi } from '@/data/admin/commissions/api';
+import { directoryApi } from '@/data/admin/people/api';
 import { loadStoreCatalog } from '@/data/catalog/storeCatalog';
-import { readEmailDelivery } from '@/data/cloud/adminEngagement';
 import { loadCloud } from '@/data/cloud/client';
-import { readRegistrationOpen } from '@/data/cloud/invitations';
 import { waitlistAdminApi } from '@/data/waitlist/api';
 import type { PanelStatus, StatusReaders } from '@/features/shared/panels/panelStatus';
 import { boardsText } from '@/i18n/lanes/boards';
@@ -44,8 +43,9 @@ async function promoters(): Promise<PanelStatus | null> {
   const list = await commissionsApi.listBalances();
   if (!list.ok) return null;
   if (list.value.length === 0) return { status: text.noPromoters };
-  const due = list.value.filter((row) => row.availableMxn > 0);
-  const total = due.reduce((sum, row) => sum + row.availableMxn, 0);
+  // El saldo ya resta lo pagado y las reversas. Lo disponible es todo lo ganado, aunque ya se le haya pagado
+  const due = list.value.filter((row) => row.balanceMxn > 0);
+  const total = due.reduce((sum, row) => sum + row.balanceMxn, 0);
   return {
     status: due.length > 0 ? text.toPay(formatMxn(total), due.length) : text.nothingToPay,
   };
@@ -56,20 +56,16 @@ async function waitlist(): Promise<PanelStatus | null> {
   return counts.ok ? { status: text.registered(counts.value.total) } : null;
 }
 
-async function settings(): Promise<PanelStatus | null> {
-  const cloud = await loadCloud();
-  if (!cloud) return null;
-  const [open, delivery] = await Promise.all([
-    readRegistrationOpen(cloud),
-    readEmailDelivery(cloud),
-  ]);
-  if (open === null || delivery === null) return null;
-  return { status: text.settings(open, delivery.enabled) };
+async function people(): Promise<PanelStatus | null> {
+  const counts = await directoryApi.counts();
+  return counts.ok
+    ? { status: text.people(counts.value.activeStudents, counts.value.activeInstructors) }
+    : null;
 }
 
 export const adminStatus: StatusReaders = {
   [ids.courses]: prices,
   [ids.commissions]: promoters,
   [ids.waitlist]: waitlist,
-  [ids.settings]: settings,
+  [ids.people]: people,
 };

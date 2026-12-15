@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // El formulario del registro anticipado. Validación con errores asociados y foco, envío con lo que manda a la base,
 // botón deshabilitado mientras envía, éxito que no revela si ya estaba registrado y errores del servidor
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
-import type { JoinWaitlistResult } from '@/data/waitlist/waitlist';
+import { WAITLIST_STAGES, type JoinWaitlistResult } from '@/data/waitlist/waitlist';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { WaitlistForm, type WaitlistFormProps } from './WaitlistForm';
 
@@ -140,13 +140,50 @@ describe('WaitlistForm, envío', () => {
     });
   });
 
-  it('solo pide nombre, correo y motivo. No hay etapa, semestre, universidad ni especialidad', () => {
+  it('pide nombre, correo, motivo y una etapa opcional. No hay semestre, universidad ni especialidad', () => {
     renderForm({ join: okJoin() });
     expect(screen.getAllByRole('textbox')).toHaveLength(2);
-    expect(screen.queryByRole('combobox')).toBeNull();
-    for (const label of [form.stage, form.semester, form.university, form.specialty]) {
+    expect(screen.getAllByRole('combobox')).toEqual([screen.getByLabelText(form.stage)]);
+    for (const label of [form.semester, form.university, form.specialty]) {
       expect(screen.queryByLabelText(label)).toBeNull();
     }
+  });
+
+  it('la etapa ofrece las opciones de la base, nace sin decir y viaja la que se elija', async () => {
+    const user = userEvent.setup();
+    const join = okJoin();
+    renderForm({ join });
+    const stage = screen.getByLabelText(form.stage);
+    expect(stage).toHaveDisplayValue(form.stageEmpty);
+    expect(stage).not.toHaveAttribute('aria-required');
+    expect(
+      within(stage)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual([form.stageEmpty, ...WAITLIST_STAGES.map((value) => waitlistLaneText.stages[value])]);
+    await fillValid(user);
+    await user.selectOptions(stage, waitlistLaneText.stages.internship);
+    await user.click(screen.getByRole('button', { name: form.submit }));
+    await waitFor(() => {
+      expect(join).toHaveBeenCalledWith(
+        'investigacion',
+        expect.objectContaining({ stage: 'internship', semester: null, specialty: null }),
+      );
+    });
+  });
+
+  it('quien elige una etapa y se arrepiente la manda vacía', async () => {
+    const user = userEvent.setup();
+    const join = okJoin();
+    renderForm({ join });
+    await fillValid(user);
+    const stage = screen.getByLabelText(form.stage);
+    await user.selectOptions(stage, waitlistLaneText.stages.resident);
+    await user.selectOptions(stage, form.stageEmpty);
+    await user.click(screen.getByRole('button', { name: form.submit }));
+    await waitFor(() => {
+      expect(join).toHaveBeenCalledWith('investigacion', expect.objectContaining({ stage: null }));
+    });
   });
 
   it('manda el texto de Otro y deja la etapa vacía como nula', async () => {

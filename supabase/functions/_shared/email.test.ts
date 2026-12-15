@@ -60,6 +60,7 @@ const samples: Record<EmailKind, Record<string, unknown>> = {
     discountPct: 15,
     codeLimit: 50,
   },
+  instructor_profile_request: { part: 'bio' },
 };
 
 /** El contexto de cada tipo: el recordatorio necesita su enlace de baja y los demás no */
@@ -512,6 +513,7 @@ describe('correos de pregrado, compra y migración', () => {
       'course_payment_pending',
       'course_payment_expired',
       'migration_welcome',
+      'instructor_profile_request',
     ] as const) {
       const email = renderEmail(kind, samples[kind], ctxOf(kind));
       expect(withoutUrls(`${email.subject} ${email.text}`)).not.toMatch(
@@ -552,6 +554,36 @@ describe('correos de pregrado, compra y migración', () => {
     expect(renderEmail('waitlist_early_code', { ...data, slug: '../x' }, ctx).text).toContain(
       'Ver el curso en https://app.ejemplo.mx/Studiare-ENARM/cursos',
     );
+  });
+
+  it('el código del registro anticipado sin tope no menciona lugares ni veces', () => {
+    const data = { ...samples.waitlist_early_code, codeLimit: null };
+    const email = renderEmail('waitlist_early_code', data, ctx);
+    expect(email.text).toContain('Este es tu código de descuento.');
+    expect(email.text).toContain(
+      'Cada cuenta lo puede usar una sola vez. Puedes compartirlo con tus amigos.',
+    );
+    expect(email.text).not.toMatch(/lugares|veces|null/);
+    // Que falte el dato no es lo mismo que no tener tope
+    expect(() =>
+      renderEmail('waitlist_early_code', { ...data, codeLimit: undefined }, ctx),
+    ).toThrow('Falta codeLimit');
+  });
+
+  it('la solicitud al instructor dice qué parte falta y dónde cambiarla, sin nada de su ficha', () => {
+    const bio = renderEmail('instructor_profile_request', { part: 'bio' }, ctx);
+    expect(bio.subject).toBe('Te pedimos una semblanza nueva para tu perfil de Studiare');
+    expect(bio.subject.length).toBeLessThan(60);
+    expect(bio.text).toContain(
+      'Abrir mi perfil en https://app.ejemplo.mx/Studiare-ENARM/instructor/perfil',
+    );
+    expect(bio.text).not.toContain('Luna');
+    const photo = renderEmail('instructor_profile_request', { part: 'photo' }, ctx);
+    expect(photo.text).toContain('te pide una foto nueva para tu perfil de instructor');
+    expect(photo.text).not.toContain('semblanza');
+    for (const bad of [{}, { part: 'birth_date' }, { part: null }]) {
+      expect(() => renderEmail('instructor_profile_request', bad, ctx)).toThrow('Falta part');
+    }
   });
 
   it('la ficha vencida dice que no se cobró nada y lleva a la tienda, sin referencia', () => {
@@ -597,6 +629,7 @@ describe('correos de pregrado, compra y migración', () => {
       'course_payment_pending',
       'course_payment_expired',
       'migration_welcome',
+      'instructor_profile_request',
     ] as const) {
       const email = renderEmail(kind, samples[kind], ctxOf(kind));
       expect(email.html, kind).toContain('role="presentation"');

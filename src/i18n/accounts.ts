@@ -8,6 +8,14 @@ const date = (iso: string) =>
   new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export const accountsText = {
+  // Nombre completo y universidad, en Completa tu registro y en Tus datos
+  identity: {
+    fullName: 'Nombre completo',
+    fullNameHint:
+      'Opcional. Solo lo ven tú y el equipo que administra Studiare. En tus cursos se ve tu alias.',
+    university: 'Universidad',
+    universityHint: 'Opcional. La escuela donde estudias o estudiaste.',
+  },
   signup: {
     specialtyHint:
       'La usamos para compararte con quienes buscan la misma especialidad. La cambias cuando quieras en Configuración.',
@@ -54,7 +62,7 @@ export const accountsText = {
   completeSignup: {
     title: 'Completa tu registro',
     description:
-      'Te falta un paso para empezar. Elige tu alias, confirma tu edad y acepta el aviso de privacidad.',
+      'Te falta un paso para empezar. Elige tu alias, confirma tu edad y acepta el aviso de privacidad. Tu nombre completo y tu universidad son opcionales.',
     save: 'Guardar y empezar',
     saving: 'Guardando…',
     failed: 'No se pudo guardar. Intenta de nuevo.',

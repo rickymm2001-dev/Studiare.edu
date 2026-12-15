@@ -4,6 +4,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import type { AdminOrder } from '@/data/admin/courses/courseAdminApi';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 
@@ -86,6 +87,30 @@ describe('OrdersSection', () => {
     expect(within(table).getAllByText(/2\.50/)).not.toHaveLength(0);
     // Las devoluciones y las comisiones se atienden en otro lado. Aquí solo se lee
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('desde un aviso sale solo esa compra, con el camino para ver todas', async () => {
+    const api = fakeApi({
+      listOrders: () => Promise.resolve(ok({ rows: [ORDER(), ORDER({ id: 'x' })], total: 2 })),
+    });
+    const loadOrder = vi.fn(() => Promise.resolve(ok(ORDER() as AdminOrder)));
+    const user = userEvent.setup();
+    render(<OrdersSection api={api} orderId={O1} loadOrder={loadOrder} />);
+    const one = await screen.findByRole('table', { name: copy.oneTitle });
+    expect(within(one).getByText('Anatomía')).toBeInTheDocument();
+    expect(loadOrder).toHaveBeenCalledWith(O1);
+    expect(api.listOrders).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: copy.showAll }));
+    const all = await screen.findByRole('table', { name: copy.title });
+    expect(within(all).getAllByText('Anatomía')).toHaveLength(2);
+  });
+
+  it('si la compra del aviso ya no existe lo dice', async () => {
+    render(
+      <OrdersSection api={fakeApi()} orderId={O1} loadOrder={() => Promise.resolve(ok(null))} />,
+    );
+    expect(await screen.findByText(copy.oneMissing)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: copy.showAll })).toBeInTheDocument();
   });
 
   it('una compra de Mercado Pago dice Mercado Pago como método', async () => {

@@ -1,137 +1,139 @@
-// Formulario para crear un cupón. A la vista el código, el tipo y el valor. Vigencia, topes, alcance y nota van plegados en
-// Más opciones, que se abre solo si algo de ahí está mal.
-// Los montos y porcentajes los teclea el admin, aquí no hay ninguno. La validación de aquí solo ahorra un viaje, la que
-// cuenta es la de admin_create_coupon, y su mensaje en español se muestra tal cual
+// El cupón en un solo renglón (lámina 7 de Ricardo). Sirve para crearlo y, sin el código, para editarlo. Los montos y los
+// porcentajes los teclea el admin, aquí no hay ninguno. La validación de aquí solo ahorra un viaje, la que cuenta es la de la
+// base (admin_create_coupon y admin_update_coupon), y su mensaje en español se muestra tal cual
 import { useState, type SyntheticEvent } from 'react';
-import type { Coupon, CouponsApi, NewCoupon } from '@/data/commerce/couponsAdmin';
+import {
+  COUPON_CODE,
+  type Coupon,
+  type CouponPatch,
+  type CouponsApi,
+} from '@/data/commerce/couponsAdmin';
 import { t } from '@/i18n/es-MX';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { Disclosure } from '@/ui/components/disclosure';
-import { CheckboxField, SelectField, TextAreaField, TextField } from '@/ui/components/field';
-import { endOfDayIso } from './courseAdminDates';
-import { Panel } from './CourseAdminShared';
+import { SelectField, TextField } from '@/ui/components/field';
+import { endOfDayIso, todayInMerida } from './courseAdminDates';
+import { CouponTargetsField } from './CouponTargetsField';
+import { NO_CHOICE, type LoadTargets, type TargetChoice } from './couponTargets';
 
 const copy = t.lanes.cart.admin.form;
 
-export interface CouponTargets {
-  products: { id: string; title: string }[];
-  subjects: { id: string; title: string }[];
-}
+/** Las letras de un código nuevo */
+const CODE_MAX = 15;
 
-export type LoadTargets = () => Promise<{ ok: true; targets: CouponTargets } | { ok: false }>;
-
-type Scope = 'all' | 'products' | 'subjects';
 type Kind = 'percent' | 'fixed';
 type Errors = Partial<
-  Record<'code' | 'value' | 'dates' | 'maxRedemptions' | 'maxPerUser' | 'targets' | 'form', string>
+  Record<'code' | 'kind' | 'value' | 'uses' | 'until' | 'targets' | 'form', string>
 >;
-
-const CODE = /^[A-Za-z0-9-]{4,32}$/;
-
-/** El inicio de un día elegido, a las 00:00 en Mérida (UTC-6, sin horario de verano) */
-function startOfDayIso(date: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  const moment = new Date(`${date}T00:00:00-06:00`);
-  return Number.isNaN(moment.getTime()) ? null : moment.toISOString();
-}
 
 /** Un número tecleado, con punto o coma. NaN si no lo es */
 const readNumber = (raw: string): number => Number(raw.trim().replace(',', '.'));
 const decimals = (value: number): number => (String(value).split('.')[1] ?? '').length;
+const dayOf = (iso: string | null): string => (iso === null ? '' : todayInMerida(new Date(iso)));
+
+const choiceOf = (coupon: Coupon): TargetChoice => ({
+  scope: coupon.scope,
+  ids: new Set(
+    coupon.scope === 'products'
+      ? coupon.productIds
+      : coupon.scope === 'subjects'
+        ? coupon.subjectIds
+        : [],
+  ),
+});
+
+const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
+  a.size === b.size && [...a].every((id) => b.has(id));
 
 export function CouponForm({
   api,
   loadTargets,
-  onCreated,
+  coupon,
+  onDone,
+  onCancel,
 }: {
   api: CouponsApi;
   loadTargets: LoadTargets;
-  onCreated: (coupon: Pick<Coupon, 'code'>) => void;
+  /** El cupón que se edita. Sin él, el formulario crea uno */
+  coupon?: Coupon;
+  onDone: (code: string) => void;
+  onCancel?: () => void;
 }) {
   const [code, setCode] = useState('');
-  const [kind, setKind] = useState<Kind>('percent');
-  const [value, setValue] = useState('');
-  const [validFrom, setValidFrom] = useState('');
-  const [validUntil, setValidUntil] = useState('');
-  const [maxRedemptions, setMaxRedemptions] = useState('');
-  const [maxPerUser, setMaxPerUser] = useState('1');
-  const [scope, setScope] = useState<Scope>('all');
-  const [note, setNote] = useState('');
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [targets, setTargets] = useState<
-    | { status: 'idle' }
-    | { status: 'loading' }
-    | { status: 'failed' }
-    | { status: 'ready'; value: CouponTargets }
-  >({ status: 'idle' });
+  const [kind, setKind] = useState<Kind | ''>(coupon?.kind ?? '');
+  const [value, setValue] = useState(coupon ? String(coupon.value) : '');
+  const [uses, setUses] = useState(coupon?.maxRedemptions ? String(coupon.maxRedemptions) : '');
+  const [until, setUntil] = useState(dayOf(coupon?.validUntil ?? null));
+  const [choice, setChoice] = useState<TargetChoice>(coupon ? choiceOf(coupon) : NO_CHOICE);
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
-  // Cambia cada vez que un error cae dentro de Más opciones, para volver a armarla abierta
-  const [openMore, setOpenMore] = useState(0);
-
-  const chooseScope = (next: Scope) => {
-    setScope(next);
-    setPicked(new Set());
-    if (next !== 'all' && targets.status === 'idle') {
-      setTargets({ status: 'loading' });
-      void loadTargets().then((result) => {
-        setTargets(result.ok ? { status: 'ready', value: result.targets } : { status: 'failed' });
-      });
-    }
-  };
 
   const submit = async (event: SyntheticEvent) => {
     event.preventDefault();
     if (busy) return;
     const found: Errors = {};
-    const cleanCode = code.trim();
-    if (!CODE.test(cleanCode)) found.code = copy.errors.code;
+    const cleanCode = coupon ? coupon.code : code.trim().toUpperCase();
+    if (!coupon && !COUPON_CODE.test(cleanCode)) found.code = copy.errors.code;
+    if (kind === '') found.kind = copy.errors.kind;
     const amount = readNumber(value);
     if (value.trim() === '' || !Number.isFinite(amount) || amount <= 0)
       found.value = copy.errors.value;
-    else if (kind === 'percent' && amount >= 100) found.value = copy.errors.valuePercent;
-    else if (decimals(amount) > 2)
-      found.value = kind === 'percent' ? copy.errors.valuePercent : copy.errors.valueFixed;
-    const from = validFrom === '' ? null : startOfDayIso(validFrom);
-    const until = validUntil === '' ? null : endOfDayIso(validUntil);
-    if (
-      (validFrom !== '' && from === null) ||
-      (validUntil !== '' && until === null) ||
-      (from !== null && until !== null && until <= from)
-    ) {
-      found.dates = copy.errors.dates;
-    }
+    else if (kind === 'percent' && (amount >= 100 || decimals(amount) > 2))
+      found.value = copy.errors.valuePercent;
+    else if (decimals(amount) > 2) found.value = copy.errors.valueFixed;
     let max: number | null = null;
-    if (maxRedemptions.trim() !== '') {
-      max = Number(maxRedemptions);
-      if (!Number.isInteger(max) || max <= 0) found.maxRedemptions = copy.errors.maxRedemptions;
+    if (uses.trim() !== '') {
+      max = Number(uses);
+      if (!Number.isInteger(max) || max <= 0) found.uses = copy.errors.uses;
     }
-    const perUser = Number(maxPerUser);
-    if (maxPerUser.trim() === '' || !Number.isInteger(perUser) || perUser <= 0) {
-      found.maxPerUser = copy.errors.maxPerUser;
+    // Una fecha que ya estaba y no se tocó no estorba para cambiar lo demás
+    const untilChanged = until !== dayOf(coupon?.validUntil ?? null);
+    const untilIso = until === '' ? null : endOfDayIso(until);
+    if (untilChanged && until !== '' && (untilIso === null || until < todayInMerida())) {
+      found.until = copy.errors.until;
     }
-    if (scope !== 'all' && picked.size === 0) found.targets = copy.errors.targets;
+    if (choice.scope === null) found.targets = copy.errors.targets;
     setErrors(found);
-    if (found.dates || found.maxRedemptions || found.maxPerUser || found.targets) {
-      setOpenMore((times) => times + 1);
-    }
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0 || kind === '' || choice.scope === null) return;
 
-    const input: NewCoupon = {
-      code: cleanCode.toUpperCase(),
-      kind,
-      value: amount,
-      validFrom: from,
-      validUntil: until,
-      maxRedemptions: max,
-      maxPerUser: perUser,
-      scope,
-      productIds: scope === 'products' ? [...picked] : [],
-      subjectIds: scope === 'subjects' ? [...picked] : [],
-      note: note.trim() === '' ? null : note.trim(),
-    };
+    const scope = choice.scope;
+    const productIds = scope === 'products' ? [...choice.ids] : [];
+    const subjectIds = scope === 'subjects' ? [...choice.ids] : [];
+    const patch: CouponPatch = {};
+    if (coupon) {
+      if (kind !== coupon.kind || amount !== coupon.value) {
+        patch.kind = kind;
+        patch.value = amount;
+      }
+      if (max !== coupon.maxRedemptions) patch.maxRedemptions = max;
+      if (untilChanged) patch.validUntil = untilIso;
+      const before = choiceOf(coupon);
+      if (scope !== before.scope || !sameIds(choice.ids, before.ids)) {
+        patch.scope = scope;
+        patch.productIds = productIds;
+        patch.subjectIds = subjectIds;
+      }
+      if (Object.keys(patch).length === 0) {
+        onCancel?.();
+        return;
+      }
+    }
     setBusy(true);
-    const result = await api.create(input);
+    const result = coupon
+      ? await api.update(coupon.id, patch)
+      : await api.create({
+          code: cleanCode,
+          kind,
+          value: amount,
+          validFrom: null,
+          validUntil: untilIso,
+          maxRedemptions: max,
+          maxPerUser: 1,
+          scope,
+          productIds,
+          subjectIds,
+          note: null,
+        });
     setBusy(false);
     if (!result.ok) {
       setErrors({
@@ -146,174 +148,120 @@ export function CouponForm({
       });
       return;
     }
-    setCode('');
-    setValue('');
-    setValidFrom('');
-    setValidUntil('');
-    setMaxRedemptions('');
-    setMaxPerUser('1');
-    setNote('');
-    setPicked(new Set());
-    setScope('all');
-    onCreated({ code: input.code });
+    if (!coupon) {
+      setCode('');
+      setKind('');
+      setValue('');
+      setUses('');
+      setUntil('');
+      setChoice(NO_CHOICE);
+    }
+    onDone(cleanCode);
   };
 
-  const list =
-    targets.status === 'ready'
-      ? scope === 'products'
-        ? targets.value.products
-        : targets.value.subjects
-      : [];
-
   return (
-    <Panel title={copy.title}>
-      <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-3">
+    <form
+      aria-label={coupon ? copy.editTitle(coupon.code) : copy.title}
+      onSubmit={(event) => void submit(event)}
+      noValidate
+      className="flex flex-col gap-3"
+    >
+      <div
+        className={cn(
+          'grid grid-cols-2 items-start gap-x-5 gap-y-4',
+          coupon
+            ? 'lg:grid-cols-[9.5rem_8rem_5.5rem_10rem_minmax(0,1fr)_auto]'
+            : 'lg:grid-cols-[11rem_9.5rem_7rem_5.5rem_10rem_minmax(0,1fr)_auto]',
+        )}
+      >
+        {coupon ? null : (
           <TextField
+            className="col-span-2 lg:col-span-1"
             label={copy.code}
             hint={copy.codeHint}
             error={errors.code ?? null}
             value={code}
-            onChange={(event) => {
-              setCode(event.target.value);
-            }}
+            placeholder={'0'.repeat(CODE_MAX)}
+            maxLength={CODE_MAX}
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}
-            maxLength={32}
-          />
-          <SelectField
-            label={copy.kind}
-            value={kind}
-            options={[
-              { value: 'percent', label: copy.percent },
-              { value: 'fixed', label: copy.fixed },
-            ]}
             onChange={(event) => {
-              setKind(event.target.value === 'fixed' ? 'fixed' : 'percent');
+              setCode(event.target.value.toUpperCase());
             }}
           />
-          <TextField
-            label={copy.value}
-            hint={kind === 'percent' ? copy.valuePercentHint : copy.valueFixedHint}
-            error={errors.value ?? null}
-            value={value}
-            onChange={(event) => {
-              setValue(event.target.value);
-            }}
-            inputMode="decimal"
-            autoComplete="off"
-          />
-        </div>
-        <Disclosure
-          key={openMore}
-          title={copy.moreTitle}
-          summary={copy.moreHint}
-          defaultOpen={openMore > 0}
-        >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TextField
-              label={copy.maxPerUser}
-              error={errors.maxPerUser ?? null}
-              value={maxPerUser}
-              onChange={(event) => {
-                setMaxPerUser(event.target.value);
-              }}
-              inputMode="numeric"
-            />
-            <TextField
-              label={copy.validFrom}
-              hint={copy.validFromHint}
-              type="date"
-              value={validFrom}
-              onChange={(event) => {
-                setValidFrom(event.target.value);
-              }}
-            />
-            <TextField
-              label={copy.validUntil}
-              hint={copy.validUntilHint}
-              error={errors.dates ?? null}
-              type="date"
-              value={validUntil}
-              onChange={(event) => {
-                setValidUntil(event.target.value);
-              }}
-            />
-            <TextField
-              label={copy.maxRedemptions}
-              hint={copy.maxRedemptionsHint}
-              error={errors.maxRedemptions ?? null}
-              value={maxRedemptions}
-              onChange={(event) => {
-                setMaxRedemptions(event.target.value);
-              }}
-              inputMode="numeric"
-            />
-            <SelectField
-              label={copy.scope}
-              value={scope}
-              options={[
-                { value: 'all', label: copy.scopeAll },
-                { value: 'products', label: copy.scopeProducts },
-                { value: 'subjects', label: copy.scopeSubjects },
-              ]}
-              onChange={(event) => {
-                const next = event.target.value;
-                chooseScope(next === 'products' || next === 'subjects' ? next : 'all');
-              }}
-            />
-          </div>
-          {scope !== 'all' ? (
-            <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-              <legend className="font-semibold text-fg">{copy.targetsLabel}</legend>
-              {targets.status === 'loading' ? (
-                <p role="status" className="m-0 text-sm text-fg-muted">
-                  {copy.targetsLoading}
-                </p>
-              ) : null}
-              {targets.status === 'failed' || (targets.status === 'ready' && list.length === 0) ? (
-                <p className="m-0 text-sm text-fg-muted">{copy.targetsEmpty}</p>
-              ) : null}
-              {list.map((item) => (
-                <CheckboxField
-                  key={item.id}
-                  label={item.title}
-                  checked={picked.has(item.id)}
-                  onChange={(event) => {
-                    setPicked((current) => {
-                      const next = new Set(current);
-                      if (event.target.checked) next.add(item.id);
-                      else next.delete(item.id);
-                      return next;
-                    });
-                  }}
-                />
-              ))}
-              {errors.targets ? (
-                <p role="alert" className="m-0 text-sm text-danger">
-                  {errors.targets}
-                </p>
-              ) : null}
-            </fieldset>
+        )}
+        <SelectField
+          label={copy.kind}
+          error={errors.kind ?? null}
+          value={kind}
+          options={[
+            { value: '', label: copy.kindPlaceholder },
+            { value: 'percent', label: copy.percent },
+            { value: 'fixed', label: copy.fixed },
+          ]}
+          onChange={(event) => {
+            const next = event.target.value;
+            setKind(next === 'percent' || next === 'fixed' ? next : '');
+          }}
+        />
+        <TextField
+          label={copy.value}
+          {...(kind === ''
+            ? {}
+            : { hint: kind === 'percent' ? copy.valuePercent : copy.valueFixed })}
+          error={errors.value ?? null}
+          value={value}
+          inputMode="decimal"
+          autoComplete="off"
+          onChange={(event) => {
+            setValue(event.target.value);
+          }}
+        />
+        <TextField
+          label={copy.uses}
+          error={errors.uses ?? null}
+          value={uses}
+          inputMode="numeric"
+          autoComplete="off"
+          title={copy.usesHint}
+          onChange={(event) => {
+            setUses(event.target.value);
+          }}
+        />
+        <TextField
+          label={copy.until}
+          error={errors.until ?? null}
+          type="date"
+          value={until}
+          title={copy.untilHint}
+          onChange={(event) => {
+            setUntil(event.target.value);
+          }}
+        />
+        <CouponTargetsField
+          className="col-span-2 lg:col-span-1"
+          panelClassName="col-span-full max-lg:order-none lg:order-last"
+          choice={choice}
+          onChange={setChoice}
+          loadTargets={loadTargets}
+          error={errors.targets ?? null}
+        />
+        <div className="col-span-2 flex flex-wrap gap-2 lg:col-span-1 lg:pt-7">
+          <Button type="submit" disabled={busy}>
+            {busy ? copy.submitting : coupon ? copy.save : copy.submit}
+          </Button>
+          {onCancel ? (
+            <Button variant="ghost" disabled={busy} onClick={onCancel} type="button">
+              {copy.cancel}
+            </Button>
           ) : null}
-          <TextAreaField
-            label={copy.note}
-            hint={copy.noteHint}
-            value={note}
-            maxLength={500}
-            onChange={(event) => {
-              setNote(event.target.value);
-            }}
-          />
-        </Disclosure>
-        <p role="alert" className="m-0 text-sm text-danger empty:hidden">
-          {errors.form}
-        </p>
-        <Button type="submit" className="self-start" disabled={busy}>
-          {busy ? copy.submitting : copy.submit}
-        </Button>
-      </form>
-    </Panel>
+        </div>
+      </div>
+      <p className="m-0 text-sm text-fg-muted">{coupon ? copy.editHint : copy.emptyHint}</p>
+      <p role="alert" className="m-0 text-sm text-danger empty:hidden">
+        {errors.form}
+      </p>
+    </form>
   );
 }

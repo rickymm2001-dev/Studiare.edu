@@ -147,13 +147,21 @@ test.describe('axe en pantallas de la alumna', () => {
 });
 
 test.describe('axe en los tableros', () => {
-  for (const id of Object.values(panelsNav.adminPanels)) {
-    test(`/admin#${id} no tiene violaciones serias`, async ({ page, cloud, courses }) => {
+  const { adminPanels, adminDrawers } = panelsNav;
+  for (const id of [...Object.values(adminPanels), ...Object.values(adminDrawers)]) {
+    test(`/admin#${id} no tiene violaciones serias`, async ({
+      page,
+      cloud,
+      courses,
+      adminServers,
+    }) => {
       await signIn(page, cloud, courses, ADMIN, 'admin');
       await page.goto(`${panelsNav.paths.admin}#${id}`);
-      await expect(
-        page.getByRole('heading', { level: 1, name: boardsText.admin.title }),
-      ).toBeVisible();
+      // Con un cajón abierto lo de atrás no existe para el lector de pantalla, por eso se busca por su texto
+      await expect(page.locator('h1').filter({ hasText: boardsText.admin.title })).toBeVisible();
+      await expect
+        .poll(() => adminServers.money.callsTo('admin_sales_series').length)
+        .toBeGreaterThan(0);
       await page.waitForLoadState('networkidle');
       await expectNoSeriousViolations(page, `/admin#${id}`);
     });

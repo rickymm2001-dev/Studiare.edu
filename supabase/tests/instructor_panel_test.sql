@@ -372,6 +372,15 @@ select pg_temp.expect(
 select public.instr_set_status('block', current_setting('d1.b')::uuid, 'published');
 select public.instr_set_status('subject', current_setting('d1.s')::uuid, 'published');
 reset role;
+-- Queda esperando aprobación (20270110000001). Aquí lo publica la base, aprobar se prueba en course_approval_test.sql
+select pg_temp.expect(
+  (select s.status = 'pending' from public.subjects s where s.id = current_setting('d1.s')::uuid)
+  and (select b.status = 'pending' from public.blocks b where b.id = current_setting('d1.b')::uuid)
+  and (select l.status = 'pending' from public.lessons l where l.id = current_setting('d1.l')::uuid),
+  'P3. Lo que pidió publicar el instructor no quedó pendiente de aprobación');
+update public.lessons set status = 'published' where id = current_setting('d1.l')::uuid;
+update public.blocks set status = 'published' where id = current_setting('d1.b')::uuid;
+update public.subjects set status = 'published' where id = current_setting('d1.s')::uuid;
 select pg_temp.expect(
   (select s.status = 'published' from public.subjects s where s.id = current_setting('d1.s')::uuid)
   and (select b.status = 'published' from public.blocks b where b.id = current_setting('d1.b')::uuid)
@@ -880,9 +889,10 @@ select pg_temp.expect(
   'P11. Se publicó una clase con solo un cuestionario en borrador');
 select public.instr_set_quiz_status(current_setting('d1.q11')::uuid, 'published');
 select pg_temp.expect(
-  public.instr_set_status('lesson', current_setting('d1.l11')::uuid, 'published') = 'published',
-  'P11. No se publicó una clase con un cuestionario publicado y con preguntas');
+  public.instr_set_status('lesson', current_setting('d1.l11')::uuid, 'published') = 'pending',
+  'P11. No se envió a aprobación una clase con un cuestionario publicado y con preguntas');
 reset role;
+update public.lessons set status = 'published' where id = current_setting('d1.l11')::uuid;
 
 -- Partes. Se ocupa el primer número libre y el tope cuenta lo que existe
 insert into public.lessons (id, block_id, title, status, position) values
@@ -995,6 +1005,13 @@ select pg_temp.expect(
   'P12. En una clase en borrador se debía poder esconder el cuestionario');
 select public.instr_set_quiz_status(current_setting('d1.q13')::uuid, 'published');
 select public.instr_set_status('lesson', current_setting('d1.l12')::uuid, 'published');
+-- Una clase que espera aprobación tampoco se queda sin contenido. Aprobada por la base, ya se puede esconder
+select pg_temp.expect(
+  pg_temp.hint(format($q$select public.instr_set_quiz_status(%L, 'hidden')$q$, current_setting('d1.q13'))) = 'last_content',
+  'P12. Se escondió el último contenido de una clase que espera aprobación');
+reset role;
+update public.lessons set status = 'published' where id = current_setting('d1.l12')::uuid;
+select pg_temp.as_user('in1');
 select public.instr_set_status('lesson', current_setting('d1.l12')::uuid, 'hidden');
 select pg_temp.expect(
   pg_temp.hint(format($q$select public.instr_set_quiz_status(%L, 'hidden')$q$, current_setting('d1.q13'))) = 'last_content',

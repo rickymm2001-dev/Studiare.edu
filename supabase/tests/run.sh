@@ -144,6 +144,13 @@ psql_run -f "$here/course_cart_mercadopago_test.sql"
 # el guardado con sus validaciones, la revisión al cambiar algo, la foto en dos pasos y la publicación del admin con bitácora.
 # Usa usuarios y catálogo propios (prefijo f4) y se deshace entera
 psql_run -f "$here/instructor_profiles_test.sql"
+# Ficha del instructor (20270110000003_instructor_file.sql). Los datos nuevos con sus validaciones, la fecha de nacimiento fuera de
+# lo público, la revisión por partes, lo que escribe el admin, la foto con sus políticas y la solicitud con su correo.
+# Usa usuarios y catálogo propios (prefijo if) y se deshace entera
+psql_run -f "$here/instructor_file_test.sql"
+# Tabla de personas (20270110000002_people_directory.sql). Nombre completo y universidad, búsqueda, filtros, cursos vigentes,
+# conteos, la baja de un solo dispositivo y el borrado de mis datos. Usa usuarios y catálogo propios (prefijo pd) y se deshace entera
+psql_run -f "$here/people_directory_test.sql"
 # Simulador de parcial (20270104000001_partial_exam.sql). Sin la correcta antes de entregar, acceso por bloque, reparto entre
 # clases, entregar una sola vez, tolerancia y vencidos, solo se agrega y el tope por día. Usa usuarios y catálogo propios (prefijo px)
 psql_run -f "$here/partial_exam_test.sql"
@@ -154,6 +161,21 @@ psql_run -f "$here/blog_test.sql"
 # como el instructor dueño, la lectura del alumno solo publicada y con acceso vigente, otro dispositivo, el admin con bitácora y
 # las validaciones con su hint. Usa usuarios y catálogo propios (prefijo lt) y se deshace entera
 psql_run -f "$here/lesson_transcripts_test.sql"
+# Aprobación de cursos, clases de muestra y precios en borrador (20270110000001_course_approval.sql). Se deshace al final.
+# Su primera aserción recorre el catálogo que sembraron las demás, por eso va después de todas las de cursos
+psql_run -f "$here/course_approval_test.sql"
+# Ventas del tablero del admin y la regalía de la plataforma (20270111000001_sales_insights.sql). Cada rango de la gráfica, ingresos,
+# ventas por instructor, una compra por su id, términos por fecha y reparto al centavo. Prefijo b7 y se deshace entera
+psql_run -f "$here/sales_insights_test.sql"
+# Editar y eliminar cupones (20270111000002_coupon_edit.sql). Solo afecta compras nuevas, códigos de 4 a 15 sin guion. Prefijo b8
+psql_run -f "$here/coupon_edit_test.sql"
+# Comisión a dos niveles, corte automático y pago del saldo completo (20270111000003_commission_balance_payout.sql). Prefijo b9.
+# La segunda simula pg_cron con stub_cron_vault.sql para ver la tarea del día 1 de cada mes
+psql_run -f "$here/commission_balance_payout_test.sql"
+psql_run -f "$here/commission_cron_test.sql"
+# Próximos cursos desde el panel (20270111000004_upcoming_admin.sql). Crear, editar, activar, eliminar sin borrar registros, conteos
+# y el código sin tope. Prefijo ba y se deshace entera
+psql_run -f "$here/upcoming_admin_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

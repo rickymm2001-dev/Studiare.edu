@@ -153,7 +153,13 @@ export function SelectField({
       {...(labelHidden === undefined ? {} : { labelHidden })}
     >
       {(describedBy) => (
-        <select id={id} className={control} aria-describedby={describedBy} {...props}>
+        <select
+          id={id}
+          className={control}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          {...props}
+        >
           {groupOptions(options).map((block, index) =>
             block.group === undefined ? (
               <Fragment key={`sueltas-${String(index)}`}>{block.options.map(optionOf)}</Fragment>

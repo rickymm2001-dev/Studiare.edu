@@ -134,6 +134,17 @@ export const AVATAR_DATA_URL_MAX = 400_000;
  * Party. Solo el correo es obligatorio. El resto es opcional y sirve para conocer el mercado y
  * ajustar el plan
  */
+/** Tope del nombre completo y de la universidad, el mismo de private_accounts */
+export const ACCOUNT_TEXT_MAX = 120;
+
+/** Un renglón de texto que la persona escribe sobre sí misma, sin saltos de línea ni caracteres raros */
+const AccountTextSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(ACCOUNT_TEXT_MAX)
+  .regex(/^\P{Cc}*$/u);
+
 export const AccountSchema = z.strictObject({
   userId: IdSchema,
   email: z.email().max(254),
@@ -152,6 +163,13 @@ export const AccountSchema = z.strictObject({
     .string()
     .regex(/^[a-z_]{2,48}$/)
     .nullable(),
+  /**
+   * Nombre completo y universidad, opcionales. Solo los ven la propia persona y el admin. El instructor y
+   * los demás alumnos ven el alias. Nunca viajan a la IA ni a la analítica. Faltan en las cuentas que este
+   * navegador guardó antes de que existieran
+   */
+  fullName: AccountTextSchema.nullable().optional(),
+  university: AccountTextSchema.nullable().optional(),
   /**
    * Foto de perfil. initials o una foto propia recortada en círculo y comprimida. generated son los
    * avatares médicos de D-068, que B2 quitó. Se sigue aceptando para leer cuentas viejas y se ve
@@ -172,8 +190,8 @@ export const AccountSchema = z.strictObject({
    */
   avatarChangedAt: UtcDateTimeSchema.optional(),
   /**
-   * Cuándo guardó el alumno sus datos opcionales (año de nacimiento, sexo, estado, situación, intento
-   * y especialidad). Entre dispositivos gana la versión más reciente, y una cuenta sin fecha nunca
+   * Cuándo guardó el alumno sus datos opcionales (año de nacimiento, sexo, estado, situación, intento,
+   * especialidad, nombre completo y universidad). Entre dispositivos gana la versión más reciente, y una cuenta sin fecha nunca
    * borra en la nube lo que otro dispositivo ya guardó (H29, B9). Falta si nunca los guardó aquí
    */
   detailsChangedAt: UtcDateTimeSchema.optional(),
@@ -210,6 +228,8 @@ export const ACCOUNT_DETAIL_KEYS = [
   'situation',
   'attempt',
   'targetSpecialty',
+  'fullName',
+  'university',
 ] as const satisfies readonly (keyof Account)[];
 export type AccountDetailKey = (typeof ACCOUNT_DETAIL_KEYS)[number];
 

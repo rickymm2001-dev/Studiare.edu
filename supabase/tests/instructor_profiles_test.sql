@@ -2,11 +2,13 @@
 -- las demás, con usuarios y catálogo propios (prefijo f4) y dentro de una sola transacción que se deshace al final. Una
 -- consulta no ve lo que escribe una función volátil llamada en esa misma sentencia, así que cada escritura va en una
 -- sentencia y cada lectura de su efecto en otra
+-- Desde 20270110000003_instructor_file.sql la página solo lee lo autorizado, editar no despublica y la foto vigente se
+-- queda hasta que llega la nueva. Lo de la ficha, los estados y el admin va en instructor_file_test.sql
 -- Prueba
 --   P1  la tabla no se lee ni se escribe directo, y el bucket de fotos es público, de JPEG y de 400 KB
 --   P2  guardar el perfil. Quién puede, validaciones con su hint, dirección única, crear y editar
 --   P3  lectura pública. Sin publicar no sale, publicado sí, sin id ni correo, cursos publicados, rol perdido
---   P4  moderación. Editar un perfil publicado lo manda a revisión, y sin cambios no
+--   P4  moderación. Editar un perfil publicado manda esa parte a revisión y la página sigue con lo autorizado
 --   P5  la foto en dos pasos y las políticas de Storage
 --   P6  el admin. Lista, publica y despublica con bitácora, y nadie más puede
 --   P7  el instructor de la ficha de un curso
@@ -246,8 +248,11 @@ select pg_temp.expect(
   and (select count(*) = 0 from public.public_subject_instructor(pg_temp.id('SA'))),
   'P3. Un perfil sin publicar salió en la lectura pública');
 reset role;
--- La publica el admin
+-- La autoriza y la publica el admin
 select pg_temp.as_user('adm');
+select pg_temp.expect(
+  (select public.admin_review_instructor_part(pg_temp.id('ins'), 'bio', 'approved')) = true,
+  'P3. El admin no pudo autorizar la semblanza');
 select pg_temp.expect(
   (select public.admin_publish_instructor_profile(pg_temp.id('ins'), true)) = true,
   'P3. El admin no pudo publicar el perfil');
@@ -270,7 +275,8 @@ select pg_temp.expect(
   (select public.public_instructor('F4-ANA-UNO ') is not null)
   and (select not exists (
          select 1 from jsonb_object_keys(public.public_instructor('f4-ana-uno')) k
-         where k not in ('slug', 'display_name', 'tagline', 'bio', 'photo_path', 'courses')))
+         where k not in ('slug', 'display_name', 'tagline', 'bio', 'discipline', 'license', 'university', 'photo_path',
+           'courses')))
   and (select not exists (
          select 1 from jsonb_array_elements(public.public_instructor('f4-ana-uno') -> 'courses') c, jsonb_object_keys(c) k
          where k not in ('subject_slug', 'subject_title', 'block_slug', 'block_title'))),
@@ -317,36 +323,48 @@ reset role;
 select pg_temp.expect(
   (select published and published_at is not null from public.instructor_profiles where user_id = pg_temp.id('ins')),
   'P4. Guardar sin cambios dejó el perfil sin publicar');
--- Un cambio de texto lo manda a revisión y deja de verse
+-- Un cambio de texto manda la semblanza a revisión. El perfil sigue publicado con lo que estaba autorizado
 select pg_temp.as_user('ins');
 select pg_temp.expect(
   (select public.save_my_instructor_profile('f4-ana-uno', 'F4 Ana Uno', 'Fisióloga y docente', 'Semblanza de Ana')) = false,
-  'P4. Un cambio de la línea no mandó el perfil a revisión');
+  'P4. Un cambio de la línea no mandó la semblanza a revisión');
 reset role;
 select pg_temp.expect(
-  (select not published and published_at is null and tagline = 'Fisióloga y docente'
+  (select published and published_at is not null and bio_state = 'review' and tagline = 'Fisióloga y docente'
    from public.instructor_profiles where user_id = pg_temp.id('ins')),
-  'P4. El perfil editado no quedó en revisión con su texto nuevo');
+  'P4. El perfil editado no quedó publicado, en revisión y con su texto nuevo');
 select pg_temp.as_anon();
-select pg_temp.expect((select count(*) = 0 from public.public_instructors() where slug = 'f4-ana-uno'),
-  'P4. Un perfil en revisión siguió en la lista pública');
+select pg_temp.expect(
+  (select tagline = 'Fisióloga' from public.public_instructors() where slug = 'f4-ana-uno')
+  and (public.public_instructor('f4-ana-uno') ->> 'tagline') = 'Fisióloga',
+  'P4. La página no siguió con la línea autorizada');
 reset role;
--- Un cambio solo de dirección también
-select pg_temp.as_user('adm');
-select pg_temp.expect((select public.admin_publish_instructor_profile(pg_temp.id('ins'), true)) = true,
-  'P4. El admin no pudo volver a publicar');
-reset role;
+-- Un cambio solo de dirección también. La dirección autorizada sigue sirviendo y la nueva todavía no
 select pg_temp.as_user('ins');
 select pg_temp.expect(
   (select public.save_my_instructor_profile('f4-ana-dos', 'F4 Ana Uno', 'Fisióloga y docente', 'Semblanza de Ana')) = false,
-  'P4. Un cambio de dirección no mandó el perfil a revisión');
+  'P4. Un cambio de dirección no mandó la semblanza a revisión');
 reset role;
+select pg_temp.as_anon();
 select pg_temp.expect(
-  (select slug = 'f4-ana-dos' and not published from public.instructor_profiles where user_id = pg_temp.id('ins')),
-  'P4. El perfil con dirección nueva no quedó en revisión');
+  public.public_instructor('f4-ana-uno') is not null and public.public_instructor('f4-ana-dos') is null,
+  'P4. La dirección nueva se vio sin autorizarse, o la autorizada dejó de servir');
+reset role;
+-- Nadie más toma la dirección que todavía se ve
+select pg_temp.as_user('in2');
+select pg_temp.expect(
+  pg_temp.hint($q$select public.save_my_instructor_profile('f4-ana-uno', 'F4 Beto Dos', '', '')$q$) = 'slug_taken',
+  'P4. Otro instructor tomó una dirección que todavía se ve');
+reset role;
 select pg_temp.as_user('adm');
-select pg_temp.expect((select public.admin_publish_instructor_profile(pg_temp.id('ins'), true)) = true,
-  'P4. El admin no pudo publicar con la dirección nueva');
+select pg_temp.expect((select public.admin_review_instructor_part(pg_temp.id('ins'), 'bio', 'approved')) = true,
+  'P4. El admin no pudo autorizar la dirección nueva');
+reset role;
+select pg_temp.as_anon();
+select pg_temp.expect(
+  public.public_instructor('f4-ana-uno') is null
+  and (public.public_instructor('f4-ana-dos') ->> 'tagline') = 'Fisióloga y docente',
+  'P4. Autorizar no pasó a la página la dirección y la línea nuevas');
 reset role;
 
 -- ===================================================================== P5. La foto en dos pasos
@@ -370,7 +388,7 @@ select pg_temp.as_user('ins');
 select pg_temp.expect(pg_temp.hint($q$select public.set_my_instructor_photo(true)$q$) = 'photo_missing',
   'P5. Marcar una foto que no se subió no dio photo_missing');
 reset role;
--- Empezar manda el perfil a revisión y da la ruta nueva, con una carpeta que no es el id de la cuenta
+-- Empezar da la ruta nueva, con una carpeta que no es el id de la cuenta, y no toca nada más
 select pg_temp.as_user('ins');
 select set_config('f4.key0', (select photo_target from public.my_instructor_profile()), true);
 select set_config('f4.target', public.begin_my_instructor_photo(), true);
@@ -379,9 +397,9 @@ select pg_temp.expect(
   current_setting('f4.target') ~ '^[0-9a-f-]{36}/photo\.jpg$'
   and current_setting('f4.target') <> current_setting('f4.key0')
   and current_setting('f4.target') not like pg_temp.id('ins')::text || '%'
-  and (select not published and photo_path is null and photo_key::text || '/photo.jpg' = current_setting('f4.target')
+  and (select published and photo_path is null and photo_key::text || '/photo.jpg' = current_setting('f4.target')
        from public.instructor_profiles where user_id = pg_temp.id('ins')),
-  'P5. Empezar la foto no giró la carpeta, usó el id de la cuenta o dejó el perfil publicado');
+  'P5. Empezar la foto no giró la carpeta, usó el id de la cuenta o despublicó el perfil');
 -- Las políticas de Storage. Solo la ruta propia, desde su sesión
 select pg_temp.as_anon();
 select pg_temp.expect(
@@ -406,17 +424,22 @@ reset role;
 select pg_temp.expect(
   (select count(*) = 1 from storage.objects where bucket_id = 'instructor-photos' and name = current_setting('f4.target')),
   'P5. La foto no quedó en el bucket');
--- Ahora sí se puede marcar. Sigue en revisión
+-- Ahora sí se puede marcar. La foto queda en revisión y la página todavía no la trae
 select pg_temp.as_user('ins');
-select pg_temp.expect((select public.set_my_instructor_photo(true)) = false, 'P5. Marcar la foto no contestó que sigue en revisión');
+select pg_temp.expect((select public.set_my_instructor_photo(true)) = false, 'P5. Marcar la foto no contestó que espera revisión');
 reset role;
 select pg_temp.expect(
-  (select photo_path = current_setting('f4.target') and not published from public.instructor_profiles where user_id = pg_temp.id('ins')),
-  'P5. La foto marcada no quedó como la ruta o el perfil quedó publicado');
--- Publicada, la lectura pública da la ruta de la foto
+  (select photo_path = current_setting('f4.target') and photo_state = 'review' and published
+   from public.instructor_profiles where user_id = pg_temp.id('ins')),
+  'P5. La foto marcada no quedó como la ruta, en revisión y con el perfil publicado');
+select pg_temp.as_anon();
+select pg_temp.expect((public.public_instructor('f4-ana-dos') -> 'photo_path') = 'null'::jsonb,
+  'P5. La página trajo una foto sin autorizar');
+reset role;
+-- Autorizada, la lectura pública da la ruta de la foto
 select pg_temp.as_user('adm');
-select pg_temp.expect((select public.admin_publish_instructor_profile(pg_temp.id('ins'), true)) = true,
-  'P5. El admin no pudo publicar con foto');
+select pg_temp.expect((select public.admin_review_instructor_part(pg_temp.id('ins'), 'photo', 'approved')) = true,
+  'P5. El admin no pudo autorizar la foto');
 reset role;
 select pg_temp.as_anon();
 select pg_temp.expect(
@@ -442,8 +465,8 @@ select set_config('f4.target2', public.begin_my_instructor_photo(), true);
 reset role;
 select pg_temp.expect(
   current_setting('f4.target2') <> current_setting('f4.target')
-  and (select not published from public.instructor_profiles where user_id = pg_temp.id('ins')),
-  'P5. Cambiar la foto no giró la carpeta o no mandó a revisión');
+  and (select published from public.instructor_profiles where user_id = pg_temp.id('ins')),
+  'P5. Cambiar la foto no giró la carpeta o despublicó el perfil');
 select pg_temp.as_user('ins');
 select pg_temp.expect(
   pg_temp.state(format($q$update storage.objects set name = name where bucket_id = 'instructor-photos' and name = %L$q$, current_setting('f4.target'))) = 'ok'
@@ -481,18 +504,15 @@ select pg_temp.as_user('adm');
 -- La lista trae los dos, el que espera revisión (in2) primero
 select pg_temp.expect(
   (select count(*) = 2 from public.admin_list_instructor_profiles() where slug in ('f4-beto-dos', 'f4-ana-dos'))
-  and (select count(*) = 2 from public.admin_list_instructor_profiles() where not published and bio is not null),
-  'P6. La lista del admin no trae los dos perfiles en revisión');
+  and (select user_id = pg_temp.id('in2') from public.admin_list_instructor_profiles() limit 1),
+  'P6. La lista del admin no trae los dos perfiles, con el que espera revisión primero');
 select pg_temp.expect(
   pg_temp.hint(format($q$select public.admin_publish_instructor_profile(%L, true)$q$, pg_temp.id('ZZ'))) = 'no_profile',
   'P6. Publicar un perfil que no existe no dio no_profile');
 -- Publicar dos veces: la segunda no cambia nada
 select pg_temp.expect((select public.admin_publish_instructor_profile(pg_temp.id('in2'), true)) = true, 'P6. No se publicó el perfil de in2');
 reset role;
--- Los que esperan revisión van primero
 select pg_temp.as_user('adm');
-select pg_temp.expect((select user_id = pg_temp.id('ins') from public.admin_list_instructor_profiles() limit 1),
-  'P6. La lista del admin no puso primero al perfil que espera revisión');
 select pg_temp.expect((select public.admin_publish_instructor_profile(pg_temp.id('in2'), true)) = false,
   'P6. Publicar un perfil ya publicado contestó que cambió');
 reset role;
@@ -533,10 +553,6 @@ select pg_temp.expect((select count(*) = 0 from public.admin_course_actions), 'P
 reset role;
 
 -- ===================================================================== P7. El instructor de la ficha de un curso
-select pg_temp.as_user('adm');
-select pg_temp.expect((select public.admin_publish_instructor_profile(pg_temp.id('ins'), true)) = true,
-  'P7. El admin no pudo volver a publicar el perfil de ins');
-reset role;
 select pg_temp.as_anon();
 select pg_temp.expect(
   (select count(*) = 1 from public.public_subject_instructor(pg_temp.id('SA')))

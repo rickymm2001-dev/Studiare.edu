@@ -170,8 +170,8 @@ do $$
 declare
   v uuid;
 begin
-  v := pg_temp.coupon('  bienvenida-10 ', 'percent', 10);
-  perform pg_temp.expect((select code = 'BIENVENIDA-10' and kind = 'percent' and percent_off = 10
+  v := pg_temp.coupon('  bienvenida10 ', 'percent', 10);
+  perform pg_temp.expect((select code = 'BIENVENIDA10' and kind = 'percent' and percent_off = 10
       and amount_off_mxn is null and scope = 'all' and active and max_per_user = 1 and max_redemptions is null
       and created_by = pg_temp.id('adm') from public.coupons where id = v),
     'Q2. El cupón debía quedar en mayúsculas, de porcentaje y para todo');
@@ -179,7 +179,7 @@ begin
       where a.action = 'coupon_created' and a.target_id = v::text and a.actor_id = pg_temp.id('adm')),
     'Q2. El alta debía quedar en la bitácora del admin');
   perform pg_temp.as_user('adm');
-  perform pg_temp.expect(pg_temp.state($q$select public.admin_create_coupon('BIENVENIDA-10', 'fixed', 50)$q$) = '23505',
+  perform pg_temp.expect(pg_temp.state($q$select public.admin_create_coupon('BIENVENIDA10', 'fixed', 50)$q$) = '23505',
     'Q2. Un código repetido debía rechazarse');
   perform pg_temp.expect(pg_temp.state($q$select public.admin_create_coupon('ab', 'fixed', 50)$q$) = '22023',
     'Q2. Un código corto debía rechazarse');
@@ -213,7 +213,7 @@ rollback;
 begin;
 do $$
 declare
-  v uuid := pg_temp.coupon('FIJO-Q3', 'fixed', 50, 'products', array['PL1']);
+  v uuid := pg_temp.coupon('FIJOQ3', 'fixed', 50, 'products', array['PL1']);
 begin
   perform pg_temp.expect(pg_temp.state(format('update public.coupons set code = %L where id = %L', 'OTRO-Q3', v)) = '42501',
     'Q3. Se pudo cambiar el código de un cupón');
@@ -242,7 +242,7 @@ rollback;
 begin;
 do $$
 declare
-  v uuid := pg_temp.coupon('CAMBIA-Q4', 'percent', 20);
+  v uuid := pg_temp.coupon('CAMBIAQ4', 'percent', 20);
 begin
   perform pg_temp.as_user('adm');
   perform pg_temp.expect(public.admin_update_coupon(v, '{"active": false, "maxRedemptions": 5, "note": "temporada"}'),
@@ -337,16 +337,16 @@ do $$
 declare
   r jsonb;
 begin
-  perform pg_temp.coupon('SOLO-PL2', 'percent', 50, 'products', array['PL2']);
-  perform pg_temp.coupon('MATERIA-S2', 'percent', 10, 'subjects', null, array['S2']);
-  r := pg_temp.lines('u1', array['PL1', 'PL2'], 'SOLO-PL2');
+  perform pg_temp.coupon('SOLOPL2', 'percent', 50, 'products', array['PL2']);
+  perform pg_temp.coupon('MATERIAS2', 'percent', 10, 'subjects', null, array['S2']);
+  r := pg_temp.lines('u1', array['PL1', 'PL2'], 'SOLOPL2');
   perform pg_temp.expect(pg_temp.disc(r, 'PL1') = 0 and pg_temp.disc(r, 'PL2') = 100.00,
     'Q7. El cupón por producto debía aplicar solo a su producto');
-  r := pg_temp.lines('u1', array['PL1'], 'SOLO-PL2');
+  r := pg_temp.lines('u1', array['PL1'], 'SOLOPL2');
   perform pg_temp.expect(r ->> 'reason' = 'coupon_invalid' and r ->> 'coupon_reason' = 'not_applicable',
     'Q7. Un cupón que no cubre nada del carrito debía rechazarse');
   -- Una materia cubre sus bloques
-  r := pg_temp.lines('u1', array['PL1', 'PB2'], 'MATERIA-S2');
+  r := pg_temp.lines('u1', array['PL1', 'PB2'], 'MATERIAS2');
   perform pg_temp.expect(pg_temp.disc(r, 'PL1') = 0 and pg_temp.disc(r, 'PB2') = 33.33,
     'Q7. El cupón por materia debía cubrir el bloque de esa materia y nada más');
 end $$;
@@ -378,30 +378,30 @@ rollback;
 begin;
 do $$
 declare
-  v_user uuid := pg_temp.coupon('UNO-POR-ALUMNO', 'percent', 10);
-  v_total uuid := pg_temp.coupon('SOLO-DOS', 'percent', 10, 'all', null, null, 2, 5);
+  v_user uuid := pg_temp.coupon('UNOPORALUMNO', 'percent', 10);
+  v_total uuid := pg_temp.coupon('SOLODOS', 'percent', 10, 'all', null, null, 2, 5);
   c jsonb;
 begin
   -- Por alumno. Un uso pagado de u1 agota el cupón para u1 y no para u2
   insert into public.coupon_redemptions (coupon_id, checkout_id, user_id, discount_mxn)
     values (v_user, gen_random_uuid(), pg_temp.id('u1'), 10);
-  perform pg_temp.expect(pg_temp.lines('u1', array['PL1'], 'UNO-POR-ALUMNO') ->> 'coupon_reason' = 'user_limit',
+  perform pg_temp.expect(pg_temp.lines('u1', array['PL1'], 'UNOPORALUMNO') ->> 'coupon_reason' = 'user_limit',
     'Q9. El alumno que ya lo usó debía tener user_limit');
-  perform pg_temp.expect(pg_temp.lines('u2', array['PL1'], 'UNO-POR-ALUMNO') ->> 'ok' = 'true',
+  perform pg_temp.expect(pg_temp.lines('u2', array['PL1'], 'UNOPORALUMNO') ->> 'ok' = 'true',
     'Q9. Otro alumno debía poder usarlo');
   -- Total. Un uso pagado y una compra pendiente de otro alumno llenan el tope de dos
   insert into public.coupon_redemptions (coupon_id, checkout_id, user_id, discount_mxn)
     values (v_total, gen_random_uuid(), pg_temp.id('u1'), 10);
-  c := public.open_course_checkout(pg_temp.id('u2'), array[pg_temp.id('PL2')], 'card', 'SOLO-DOS', 18000);
+  c := public.open_course_checkout(pg_temp.id('u2'), array[pg_temp.id('PL2')], 'card', 'SOLODOS', 18000);
   perform pg_temp.expect(c ->> 'ok' = 'true', 'Q9. La compra pendiente con el cupón debía abrirse');
-  perform pg_temp.expect(pg_temp.lines('u3', array['PL1'], 'SOLO-DOS') ->> 'coupon_reason' = 'exhausted',
+  perform pg_temp.expect(pg_temp.lines('u3', array['PL1'], 'SOLODOS') ->> 'coupon_reason' = 'exhausted',
     'Q9. Con un uso pagado y uno pendiente el cupón debía estar agotado');
   -- La compra pendiente que se reusa no se cuenta a sí misma
-  perform pg_temp.expect(public.course_cart_lines(pg_temp.id('u2'), array[pg_temp.id('PL2')], 'SOLO-DOS',
+  perform pg_temp.expect(public.course_cart_lines(pg_temp.id('u2'), array[pg_temp.id('PL2')], 'SOLODOS',
       (c ->> 'checkout_id')::uuid) ->> 'ok' = 'true', 'Q9. La compra que se reusa no debía contarse');
   -- Si la compra pendiente se cierra, el uso apartado se libera
   perform public.close_cart_for_session((c ->> 'checkout_id')::uuid, null, 'canceled');
-  perform pg_temp.expect(pg_temp.lines('u3', array['PL1'], 'SOLO-DOS') ->> 'ok' = 'true',
+  perform pg_temp.expect(pg_temp.lines('u3', array['PL1'], 'SOLODOS') ->> 'ok' = 'true',
     'Q9. Al cerrar la compra pendiente el cupón debía volver a estar disponible');
 end $$;
 rollback;
@@ -440,13 +440,13 @@ rollback;
 begin;
 do $$
 declare
-  v uuid := pg_temp.coupon('LISTA-Q11', 'fixed', 20, 'products', array['PL1', 'PL2'], null, 10, 3);
+  v uuid := pg_temp.coupon('LISTAQ11', 'fixed', 20, 'products', array['PL1', 'PL2'], null, 10, 3);
   c jsonb;
   q jsonb;
 begin
   insert into public.coupon_redemptions (coupon_id, checkout_id, user_id, discount_mxn, over_limit)
     values (v, gen_random_uuid(), pg_temp.id('u1'), 20, true);
-  c := public.open_course_checkout(pg_temp.id('u2'), array[pg_temp.id('PL1')], 'card', 'LISTA-Q11', 8000);
+  c := public.open_course_checkout(pg_temp.id('u2'), array[pg_temp.id('PL1')], 'card', 'LISTAQ11', 8000);
   perform pg_temp.expect(c ->> 'ok' = 'true', 'Q11. La compra pendiente debía abrirse');
   perform pg_temp.as_user('adm');
   perform pg_temp.expect((select paid_uses = 1 and pending_uses = 1 and over_limit_uses = 1 and discount_given_mxn = 20
@@ -459,7 +459,7 @@ begin
   perform pg_temp.expect((select count(*) from public.coupons) = 0 and (select count(*) from public.coupon_redemptions) = 0,
     'Q11. Un alumno leyó cupones o usos');
   -- La cotización es del alumno con sesión. No aparta nada
-  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'lista-q11');
+  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'listaq11');
   perform pg_temp.expect(q ->> 'ok' = 'true' and (q ->> 'charged_total_mxn')::numeric = 180.00,
     'Q11. La cotización debía aplicar el cupón');
   execute 'reset role';
@@ -480,26 +480,26 @@ declare
   i integer;
 begin
   perform pg_temp.as_user('adm');
-  perform public.admin_create_coupon('Q12-BUENO', 'percent', 10);
-  perform public.admin_update_coupon(public.admin_create_coupon('Q12-APAGADO', 'percent', 10), '{"active": false}'::jsonb);
+  perform public.admin_create_coupon('Q12BUENO', 'percent', 10);
+  perform public.admin_update_coupon(public.admin_create_coupon('Q12APAGADO', 'percent', 10), '{"active": false}'::jsonb);
   execute 'reset role';
   delete from public.coupon_attempts;
   perform pg_temp.as_user('u2');
-  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12-APAGADO');
+  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12APAGADO');
   perform pg_temp.expect(q ->> 'reason' = 'coupon_invalid' and q ->> 'coupon_reason' = 'not_found',
     'Q12. Un cupón apagado debía contestar not_found al alumno');
   for i in 1 .. 9 loop
     q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12-NO-' || i::text);
     perform pg_temp.expect(q ->> 'coupon_reason' = 'not_found', 'Q12. Un código inventado debía contestar not_found');
   end loop;
-  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12-BUENO');
+  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12BUENO');
   perform pg_temp.expect(q ->> 'reason' = 'coupon_invalid' and q ->> 'coupon_reason' = 'too_many_attempts',
     'Q12. Después de 10 intentos fallidos debía contestar too_many_attempts');
   q := public.quote_course_cart(array[pg_temp.id('PL2')]);
   perform pg_temp.expect(q ->> 'ok' = 'true', 'Q12. Sin cupón se debía seguir cotizando');
   -- El tope es por alumno. Otro alumno usa el cupón bueno sin problema
   perform pg_temp.as_user('u1');
-  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12-BUENO');
+  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12BUENO');
   perform pg_temp.expect(q ->> 'ok' = 'true', 'Q12. El tope de un alumno no debía frenar a otro');
   -- Nadie de la API lee ni escribe la tabla de intentos
   perform pg_temp.expect(pg_temp.state('select count(*) from public.coupon_attempts') = '42501',
@@ -510,7 +510,7 @@ begin
   -- Pasada la hora el alumno vuelve a poder usar un cupón
   update public.coupon_attempts set attempted_at = now() - interval '61 minutes' where user_id = pg_temp.id('u2');
   perform pg_temp.as_user('u2');
-  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12-BUENO');
+  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'Q12BUENO');
   perform pg_temp.expect(q ->> 'ok' = 'true', 'Q12. Pasada la hora el cupón bueno debía aplicar');
   execute 'reset role';
 end $$;

@@ -24,7 +24,9 @@ describe('errores', () => {
   });
 
   it('deja pasar el texto de un dato inválido para decirle qué corregir', async () => {
-    const { cloud } = rpcCloud({ error: { code: '22023', message: 'Ese pago ya está registrado' } });
+    const { cloud } = rpcCloud({
+      error: { code: '22023', message: 'Ese pago ya está registrado' },
+    });
     expect(await api.recordPayout(cloud, U1, U2, 'SPEI-1')).toEqual({
       ok: false,
       reason: 'invalid',
@@ -43,8 +45,16 @@ describe('lecturas', () => {
     const { cloud, rpc } = rpcCloud({
       data: [
         {
-          promoter_id: U1, alias: 'Ana', email: 'ana@x.mx', active: true, direct_pct: '20.00', second_pct: '10.00',
-          available_mxn: '60.00', pending_mxn: '0', paid_mxn: '-10.00', balance_mxn: '50.00',
+          promoter_id: U1,
+          alias: 'Ana',
+          email: 'ana@x.mx',
+          active: true,
+          direct_pct: '20.00',
+          second_pct: '10.00',
+          available_mxn: '60.00',
+          pending_mxn: '0',
+          paid_mxn: '-10.00',
+          balance_mxn: '50.00',
         },
       ],
     });
@@ -54,8 +64,16 @@ describe('lecturas', () => {
       ok: true,
       value: [
         {
-          promoterId: U1, alias: 'Ana', email: 'ana@x.mx', active: true, directPct: 20, secondPct: 10,
-          availableMxn: 60, pendingMxn: 0, paidMxn: -10, balanceMxn: 50,
+          promoterId: U1,
+          alias: 'Ana',
+          email: 'ana@x.mx',
+          active: true,
+          directPct: 20,
+          secondPct: 10,
+          availableMxn: 60,
+          pendingMxn: 0,
+          paidMxn: -10,
+          balanceMxn: 50,
         },
       ],
     });
@@ -69,13 +87,38 @@ describe('lecturas', () => {
   it('lista los cortes y sus renglones', async () => {
     const cuts = rpcCloud({
       data: [
-        { id: U1, month: '2027-02-01', cutoff_at: AT, status: 'closed', promoters: 1, payable_mxn: '60', paid_mxn: '0', created_at: AT, closed_at: AT },
+        {
+          id: U1,
+          month: '2027-02-01',
+          cutoff_at: AT,
+          status: 'closed',
+          promoters: 1,
+          payable_mxn: '60',
+          paid_mxn: '0',
+          created_at: AT,
+          closed_at: AT,
+        },
       ],
     });
-    expect(await api.listCuts(cuts.cloud)).toMatchObject({ ok: true, value: [{ month: '2027-02-01', status: 'closed', payableMxn: 60 }] });
+    expect(await api.listCuts(cuts.cloud)).toMatchObject({
+      ok: true,
+      value: [{ month: '2027-02-01', status: 'closed', payableMxn: 60 }],
+    });
     const lines = rpcCloud({
       data: [
-        { promoter_id: U2, alias: null, email: 'a@x.mx', accrued_mxn: 50, reversed_mxn: -50, previous_paid_mxn: -50, balance_mxn: -50, payable_mxn: 0, paid_mxn: 0, reference: null, paid_at: null },
+        {
+          promoter_id: U2,
+          alias: null,
+          email: 'a@x.mx',
+          accrued_mxn: 50,
+          reversed_mxn: -50,
+          previous_paid_mxn: -50,
+          balance_mxn: -50,
+          payable_mxn: 0,
+          paid_mxn: 0,
+          reference: null,
+          paid_at: null,
+        },
       ],
     });
     const result = await api.listCutLines(lines.cloud, U1);
@@ -85,24 +128,42 @@ describe('lecturas', () => {
 
   it('pagina las comisiones omitidas', async () => {
     const { cloud, rpc } = rpcCloud({
-      data: [{ order_id: U1, promoter_id: U2, alias: 'Ana', reason: 'inactive', created_at: AT, total: 30 }],
+      data: [
+        {
+          order_id: U1,
+          promoter_id: U2,
+          alias: 'Ana',
+          reason: 'inactive',
+          created_at: AT,
+          total: 30,
+        },
+      ],
     });
     const result = await api.listSkipped(cloud, 1);
     expect(rpc).toHaveBeenCalledWith('admin_list_commission_skips', {
       p_limit: api.COMMISSIONS_PAGE_SIZE,
       p_offset: api.COMMISSIONS_PAGE_SIZE,
     });
-    expect(result).toMatchObject({ ok: true, value: { total: 30, rows: [{ reason: 'inactive' }] } });
+    expect(result).toMatchObject({
+      ok: true,
+      value: { total: 30, rows: [{ reason: 'inactive' }] },
+    });
   });
 });
 
 describe('escrituras', () => {
   it('arma el borrador, cierra y registra el pago con los parámetros de la base', async () => {
     const draft = rpcCloud({ data: { cut_id: U1, status: 'draft', month: '2027-02-01' } });
-    expect(await api.draftCut(draft.cloud, '2027-02-01')).toEqual({ ok: true, value: { cutId: U1, status: 'draft' } });
+    expect(await api.draftCut(draft.cloud, '2027-02-01')).toEqual({
+      ok: true,
+      value: { cutId: U1, status: 'draft' },
+    });
     expect(draft.rpc).toHaveBeenCalledWith('admin_commission_cut_draft', { p_month: '2027-02-01' });
     const close = rpcCloud({ data: { cut_id: U1, status: 'closed' } });
-    expect(await api.closeCut(close.cloud, U1)).toEqual({ ok: true, value: { cutId: U1, status: 'closed' } });
+    expect(await api.closeCut(close.cloud, U1)).toEqual({
+      ok: true,
+      value: { cutId: U1, status: 'closed' },
+    });
     expect(close.rpc).toHaveBeenCalledWith('admin_close_commission_cut', { p_cut: U1 });
     const pay = rpcCloud({ data: 12 });
     expect(await api.recordPayout(pay.cloud, U1, U2, 'SPEI-1')).toEqual({ ok: true, value: 12 });
@@ -116,9 +177,17 @@ describe('escrituras', () => {
 
 describe('terminar un corte y reintentar', () => {
   it('manda la nota y lee lo no pagado', async () => {
-    const { cloud, rpc } = rpcCloud({ data: { cut_id: U1, status: 'abandoned', unpaid_mxn: '40.00' } });
-    expect(await api.abandonCut(cloud, U1, 'Sin cuenta')).toEqual({ ok: true, value: { unpaidMxn: 40 } });
-    expect(rpc).toHaveBeenCalledWith('admin_abandon_commission_cut', { p_cut: U1, p_note: 'Sin cuenta' });
+    const { cloud, rpc } = rpcCloud({
+      data: { cut_id: U1, status: 'abandoned', unpaid_mxn: '40.00' },
+    });
+    expect(await api.abandonCut(cloud, U1, 'Sin cuenta')).toEqual({
+      ok: true,
+      value: { unpaidMxn: 40 },
+    });
+    expect(rpc).toHaveBeenCalledWith('admin_abandon_commission_cut', {
+      p_cut: U1,
+      p_note: 'Sin cuenta',
+    });
   });
   it('repite la comisión de una orden', async () => {
     const { cloud, rpc } = rpcCloud({ data: { order_id: U1, rows_added: 1, reversed: false } });
@@ -127,10 +196,60 @@ describe('terminar un corte y reintentar', () => {
   });
 });
 
+describe('pagar el saldo completo y los cortes automáticos', () => {
+  it('manda la referencia y devuelve el monto que quedó registrado', async () => {
+    const { cloud, rpc } = rpcCloud({ data: '180.00' });
+    expect(await api.payBalance(cloud, U2, 'SPEI-1')).toEqual({ ok: true, value: 180 });
+    expect(rpc).toHaveBeenCalledWith('admin_pay_promoter', {
+      p_promoter: U2,
+      p_reference: 'SPEI-1',
+    });
+  });
+  it('con el monto que vio el admin, la base puede negarse si el saldo cambió', async () => {
+    const message =
+      'El saldo cambió y ahora es de 200.00 pesos. Revísalo antes de registrar el pago';
+    const { cloud, rpc } = rpcCloud({ error: { code: '22023', message } });
+    expect(await api.payBalance(cloud, U2, 'SPEI-1', 180)).toEqual({
+      ok: false,
+      reason: 'invalid',
+      message,
+    });
+    expect(rpc).toHaveBeenCalledWith('admin_pay_promoter', {
+      p_promoter: U2,
+      p_reference: 'SPEI-1',
+      p_expected_mxn: 180,
+    });
+  });
+  it.each([null, 0, -5, '', 'nada', {}])(
+    'una respuesta rara del pago (%j) no pasa por un monto',
+    async (data) => {
+      expect(await api.payBalance(rpcCloud({ data }).cloud, U2, 'SPEI-1')).toEqual({
+        ok: false,
+        reason: 'unknown',
+      });
+    },
+  );
+  it('dice cuántos cortes armó', async () => {
+    const { cloud, rpc } = rpcCloud({ data: 0 });
+    expect(await api.refreshCuts(cloud)).toEqual({ ok: true, value: 0 });
+    expect(rpc).toHaveBeenCalledWith('admin_refresh_commission_cuts', undefined);
+    expect(await api.refreshCuts(rpcCloud({ data: null }).cloud)).toEqual({
+      ok: false,
+      reason: 'unknown',
+    });
+    expect(await api.refreshCuts(rpcCloud({ error: { code: '42501' } }).cloud)).toEqual({
+      ok: false,
+      reason: 'not_admin',
+    });
+  });
+});
+
 describe('createCommissionsApi', () => {
   it('sin la nube configurada cada llamada regresa network', async () => {
     const commissions = createCommissionsApi(() => Promise.resolve(null));
     expect(await commissions.listCuts()).toEqual({ ok: false, reason: 'network' });
     expect(await commissions.closeCut(U1)).toEqual({ ok: false, reason: 'network' });
+    expect(await commissions.payBalance(U2, 'SPEI-1')).toEqual({ ok: false, reason: 'network' });
+    expect(await commissions.refreshCuts()).toEqual({ ok: false, reason: 'network' });
   });
 });

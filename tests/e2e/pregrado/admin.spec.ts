@@ -1,39 +1,66 @@
-// Pregrado, Administración en una sola pantalla. Se abre cada panel y se hace ahí lo suyo, contra el servidor simulado,
-// que revisa el rol en cada llamada como el real. Las direcciones que había antes llevan a su panel. Una alumna que
-// entra a esas direcciones no ve el tablero y no se le hace ninguna llamada de administración
+// Pregrado, Administración en una sola pantalla, como en las láminas de Ricardo. Se abre cada panel y se hace ahí lo suyo,
+// contra el servidor simulado, que revisa el rol en cada llamada como el real. Las direcciones que había antes llevan a
+// su panel. Una alumna que entra a esas direcciones no ve el tablero y no se le hace ninguna llamada de administración
 import type { Page } from '@playwright/test';
+import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
+import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { boardsText } from '@/i18n/lanes/boards';
+import { cartLaneText } from '@/i18n/lanes/cart';
 import { MOVED_PANELS, panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText as people } from '@/i18n/lanes/people';
+import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
 import { pushAlert } from './support/courseServer';
 import { ADMIN, expect, signIn, STUDENT, test } from './support/fixtures';
+import { TEST_PEOPLE } from './support/peopleServer';
 
 const admin = t.lanes.panels.courseAdmin;
 const refunds = t.lanes.commerce.refunds.admin;
 const board = boardsText.admin;
-const { paths } = panelsNav;
+const { sales, byInstructor, royalty, settings, alerts } = adminBoardText;
+const { prices, commissions } = admin;
+const coupons = cartLaneText.admin;
+const surveys = waitlistLaneText.admin;
+const { paths, adminPanels } = panelsNav;
+
+function at<T>(list: readonly T[], index: number): T {
+  const item = list[index];
+  if (item === undefined) throw new Error('Falta un dato de prueba');
+  return item;
+}
+const TEACHER = at(TEST_PEOPLE, 0);
+const PUPIL = at(TEST_PEOPLE, 1);
+const nameOf = (person: { full_name: string | null; alias: string | null }) =>
+  person.full_name ?? person.alias ?? '';
 
 /** El botón que abre y cierra un panel */
 const panelButton = (page: Page, title: string) =>
   page.getByRole('heading', { level: 2 }).getByRole('button', { name: new RegExp(`^${title}`) });
 
-/** El renglón de una sección plegable, que es un summary y no un botón */
-const fold = (page: Page, title: string) => page.locator('summary').filter({ hasText: title });
-
-const openPerson = async (page: Page) => {
+/** Busca a alguien por su correo y abre su ficha desde la tabla */
+const openPerson = async (page: Page, email: string, name: string) => {
   await page.goto(paths.adminPeople);
-  await page.getByRole('textbox', { name: people.search.label }).fill(STUDENT.email);
+  await page.getByRole('textbox', { name: people.search.label }).fill(email);
   await page.getByRole('button', { name: people.search.button, exact: true }).click();
-  await page.getByRole('button', { name: people.search.openLabel(STUDENT.alias) }).click();
+  await page.getByRole('button', { name: people.table.open(name) }).click();
+  await expect(page.getByRole('heading', { level: 3, name })).toBeFocused();
 };
 
 test.describe('tablero de administración', () => {
-  test.beforeEach(async ({ page, cloud, courses }) => {
+  test.beforeEach(async ({ page, cloud, courses, adminServers }) => {
+    // Los cupones van con la bandera del carrito
+    cloud.setFeatureFlags({ courseCart: true });
+    await page.addInitScript(
+      ([key]) => {
+        window.localStorage.setItem(key as string, JSON.stringify({ courseCart: true }));
+      },
+      [FLAGS_KEY],
+    );
     cloud.createUser({ email: STUDENT.email, alias: STUDENT.alias, role: 'student' });
     courses.know(STUDENT.email);
+    adminServers.people.know(STUDENT.email);
     await signIn(page, cloud, courses, ADMIN, 'admin');
   });
 
@@ -46,13 +73,14 @@ test.describe('tablero de administración', () => {
       board.panels.courses,
       board.panels.people,
       board.panels.sales,
+      board.panels.coupons,
       board.panels.commissions,
-      board.panels.alerts,
-      board.panels.settings,
+      board.panels.waitlist,
     ]) {
       await expect(panelButton(page, panel.title)).toHaveAttribute('aria-expanded', 'false');
     }
     await expect(page.getByText(board.nothing)).toBeVisible();
+    await expect(page.getByText(alerts.none)).toBeVisible();
     // Cada uno dice cómo va sin abrirse
     await expect(panelButton(page, board.panels.sales.title)).toHaveAccessibleDescription(
       board.status.nothingToSolve,
@@ -62,14 +90,55 @@ test.describe('tablero de administración', () => {
     );
   });
 
+  test('la gráfica y la tabla de instructores cambian juntas de periodo', async ({
+    page,
+    adminServers: { money },
+  }) => {
+    await page.goto(paths.admin);
+    const ranges = page.getByRole('group', { name: sales.ranges });
+    const month = ranges.getByRole('button', {
+      name: new RegExp(`^1M, ${sales.rangeNames['1M']}`),
+    });
+    await expect(page.getByRole('img', { name: new RegExp(`^${sales.income}`) })).toBeVisible();
+    await month.click();
+    await expect(month).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => money.callsTo('admin_sales_series').at(-1)?.args.p_range).toBe('1M');
+    await expect
+      .poll(() => money.callsTo('admin_sales_by_instructor').at(-1)?.args.p_range)
+      .toBe('1M');
+    const table = page.getByRole('group', { name: byInstructor.title }).getByRole('table');
+    await expect(table.getByRole('rowheader', { name: /^Instructora de prueba/ })).toBeVisible();
+    await page.getByRole('button', { name: byInstructor.close }).click();
+    await expect(table).toBeHidden();
+  });
+
+  test('configuración sale de la derecha y guarda la regalía al final', async ({
+    page,
+    adminServers: { money },
+  }) => {
+    await page.goto(paths.admin);
+    await page.getByRole('button', { name: settings.open, exact: true }).click();
+    await expect(page).toHaveURL(/\/admin#ajustes$/);
+    const drawer = page.getByRole('dialog', { name: settings.title });
+    await drawer.getByRole('textbox', { name: royalty.pctOf(1) }).fill('7');
+    await expect(drawer.getByText(settings.pending(1))).toBeVisible();
+    // Antes de guardar no cambia nada
+    expect(money.callsTo('admin_set_royalty')).toHaveLength(0);
+    await drawer.getByRole('button', { name: settings.save }).click();
+    await expect(drawer.getByText(settings.saved)).toBeVisible();
+    expect(money.state.royalty.at(-1)?.shares.map((share) => share.pct)).toEqual([7, 4]);
+    await drawer.getByRole('button', { name: settings.close }).click();
+    await expect(drawer).toBeHidden();
+  });
+
   test('personas, quita un acceso dado a mano con su motivo', async ({ page, courses }) => {
     const grant = courses.grantAccess(STUDENT.email, {
       scope: 'block',
       targetId: IDS.blockA,
       source: 'manual',
     });
-    await openPerson(page);
-    await fold(page, people.card.access).click();
+    // La ficha de una alumna ya trae sus cursos abiertos
+    await openPerson(page, STUDENT.email, STUDENT.alias);
     await page.getByRole('button', { name: new RegExp(`^${admin.access.revoke} `) }).click();
     await page
       .getByRole('textbox', { name: admin.access.revokeReasonLabel })
@@ -79,31 +148,84 @@ test.describe('tablero de administración', () => {
     expect(courses.grants.find((row) => row.id === grant.id)?.revokedAt).not.toBeNull();
   });
 
-  test('personas, le da el rol de instructor a una alumna', async ({ page, courses }) => {
-    await openPerson(page);
-    await fold(page, people.role.legend).click();
-    await page.getByRole('radio', { name: people.roleName('instructor') }).check();
-    await page.getByRole('button', { name: people.role.saveLabel(STUDENT.alias) }).click();
+  test('personas, le da el rol de instructor a una alumna desde la tabla', async ({
+    page,
+    courses,
+  }) => {
+    await page.goto(paths.adminPeople);
+    const role = page.getByRole('combobox', { name: people.table.roleOf(STUDENT.alias) });
+    await role.selectOption({ label: people.roleName('instructor') });
     await page.getByRole('button', { name: people.role.confirm }).click();
     await expect(
       page.getByText(people.role.changed(STUDENT.alias, people.roleName('instructor'))),
     ).toBeVisible();
     expect(courses.callsTo('rpc', 'admin_set_instructor_role')).toHaveLength(1);
+    await expect(role.locator('option:checked')).toHaveText(people.roleName('instructor'));
+    // Ya se le puede dar un curso desde Cursos y precios
+    const course = 'Materia de prueba Uno';
+    await page.goto('/');
+    await page.goto(paths.adminCourses);
+    await page
+      .getByRole('combobox', { name: admin.instructors.ownerLabelFor(course) })
+      .selectOption({ label: STUDENT.alias });
+    await page.getByRole('button', { name: admin.instructors.assignFor(course) }).click();
+    await expect(page.getByText(admin.instructors.assigned)).toBeVisible();
+    expect(courses.callsTo('rpc', 'admin_assign_subject_instructor')).toHaveLength(1);
   });
 
-  test('cursos, el botón de nombrar instructor lleva a la persona con su rol ya elegido', async ({
+  test('personas, marcar la casilla la nombra promotora con la comisión normal', async ({
+    page,
+    courses,
+  }) => {
+    await page.goto(paths.adminPeople);
+    await page.getByRole('checkbox', { name: people.table.promoterOf(STUDENT.alias) }).click();
+    await page.getByRole('button', { name: people.promoter.addConfirm }).click();
+    await expect(page.getByText(people.promoter.added(STUDENT.alias))).toBeVisible();
+    expect(courses.callsTo('rpc', 'admin_set_promoter')).toHaveLength(1);
+  });
+
+  test('personas, libera un solo dispositivo', async ({ page, adminServers }) => {
+    await openPerson(page, PUPIL.email ?? '', nameOf(PUPIL));
+    const [first, second] = adminServers.people.devices.get(PUPIL.user_id) ?? [];
+    await page
+      .getByRole('button', { name: people.device.releaseFor(first?.label ?? ''), exact: true })
+      .click();
+    await page.getByRole('button', { name: people.device.confirm }).click();
+    await expect(page.getByText(people.device.released(first?.label ?? ''))).toBeVisible();
+    expect(first?.removed_at).not.toBeNull();
+    expect(second?.removed_at).toBeNull();
+  });
+
+  test('personas, la semblanza de un instructor se anuncia arriba, se autoriza y se pide otra foto', async ({
+    page,
+    adminServers,
+  }) => {
+    const file = adminServers.people.files.get(TEACHER.user_id);
+    if (!file) throw new Error('Falta la ficha de prueba');
+    file.bio_state = 'review';
+    await page.goto(paths.admin);
+    await page.getByRole('link', { name: board.profiles(1) }).click();
+    await page.getByRole('button', { name: people.table.open(nameOf(TEACHER)) }).click();
+    await page.getByRole('button', { name: people.file.bio.approve }).click();
+    await expect(page.getByText(people.file.bio.approvedNote)).toBeVisible();
+    expect(file.bio_state).toBe('approved');
+    await expect(page.getByText(board.nothing)).toBeVisible();
+    await page.getByRole('button', { name: people.file.photo.request }).click();
+    await expect(page.getByText(people.file.photo.requestedNote)).toBeVisible();
+    expect(adminServers.people.requests).toEqual([{ userId: TEACHER.user_id, part: 'photo' }]);
+  });
+
+  test('cursos, el enlace para dar el rol de instructor lleva a Personas y de regreso', async ({
     page,
     courses,
   }) => {
     await page.goto(paths.adminCourses);
-    await page.getByRole('link', { name: admin.instructors.name }).click();
+    await page.getByRole('link', { name: prices.newCourseLink }).click();
     await expect(page).toHaveURL(/\/admin#personas$/);
     await expect(page.getByText(people.naming.hint.instructor)).toBeVisible();
-    await page.getByRole('textbox', { name: people.search.label }).fill(STUDENT.email);
-    await page.getByRole('button', { name: people.search.button, exact: true }).click();
-    await page.getByRole('button', { name: people.search.openLabel(STUDENT.alias) }).click();
-    await expect(page.getByRole('radio', { name: people.roleName('instructor') })).toBeChecked();
-    await page.getByRole('button', { name: people.role.saveLabel(STUDENT.alias) }).click();
+    await page
+      .getByRole('combobox', { name: people.table.roleOf(STUDENT.alias) })
+      .selectOption({ label: people.roleName('instructor') });
     await page.getByRole('button', { name: people.role.confirm }).click();
     await expect(
       page.getByText(people.role.changed(STUDENT.alias, people.roleName('instructor'))),
@@ -111,6 +233,88 @@ test.describe('tablero de administración', () => {
     expect(courses.callsTo('rpc', 'admin_set_instructor_role')).toHaveLength(1);
     await page.getByRole('link', { name: people.naming.back.instructor }).click();
     await expect(page).toHaveURL(/\/admin#cursos$/);
+  });
+
+  test('cursos, escribe el precio del curso completo y queda como el vigente de la tienda', async ({
+    page,
+    courses,
+  }) => {
+    await page.goto(paths.adminCourses);
+    await page.getByRole('textbox', { name: prices.priceFor(prices.wholeCourse) }).fill('1234.5');
+    await page.getByRole('button', { name: prices.save(1) }).click();
+    await page.getByRole('button', { name: prices.confirm }).click();
+    await expect(page.getByText(prices.saved(1))).toBeVisible();
+    expect(courses.callsTo('rpc', 'admin_set_product_price')).toHaveLength(1);
+  });
+
+  test('cursos, un borrador de precios se guarda sin cambiar lo que se cobra', async ({
+    page,
+    courses,
+    adminServers: { approval },
+  }) => {
+    await page.goto(paths.adminCourses);
+    const price = page.getByRole('textbox', { name: prices.priceFor(prices.wholeCourse) });
+    await price.fill('1234.5');
+    await page.getByRole('button', { name: prices.draft.save }).click();
+    await expect(page.getByText(prices.draft.saved)).toBeVisible();
+    expect(courses.callsTo('rpc', 'admin_set_product_price')).toHaveLength(0);
+    expect(approval.drafts.get(IDS.subjectOne)?.rows).toHaveLength(1);
+    await page.reload();
+    await expect(price).toHaveValue('1234.50');
+    await page.getByRole('button', { name: prices.draft.discard }).click();
+    await expect(price).not.toHaveValue('1234.50');
+    expect(approval.drafts.size).toBe(0);
+  });
+
+  test('cursos, una clase nueva se anuncia arriba y se aprueba con un clic', async ({
+    page,
+    adminServers: { approval },
+  }) => {
+    const title = 'Clase principal de prueba';
+    approval.submit('lesson', IDS.lessonMain);
+    await page.goto(paths.admin);
+    await page.getByRole('link', { name: board.approvals(1) }).click();
+    await page.getByRole('button', { name: prices.approveFor(title) }).click();
+    await expect(page.getByText(prices.approved(title, 1))).toBeVisible();
+    expect(approval.statusOf('lesson', IDS.lessonMain)).toBe('published');
+    await expect(page.getByText(board.nothing)).toBeVisible();
+  });
+
+  test('cursos, una clase sin precio no se aprueba y dice cuál falta, salvo que sea de muestra', async ({
+    page,
+    adminServers: { approval },
+  }) => {
+    const title = 'Clase del bloque B de prueba';
+    approval.submit('lesson', IDS.lessonB);
+    await page.goto(paths.adminCourses);
+    const approve = page.getByRole('button', { name: prices.approveFor(title) });
+    await approve.click();
+    await expect(page.getByText(prices.approveMissing([title]))).toBeVisible();
+    expect(approval.statusOf('lesson', IDS.lessonB)).toBe('pending');
+    await page.getByRole('checkbox', { name: prices.sampleFor(title) }).click();
+    await expect(page.getByText(prices.sampleOn(title))).toBeVisible();
+    await approve.click();
+    await expect(page.getByText(prices.approved(title, 1))).toBeVisible();
+    expect(approval.statusOf('lesson', IDS.lessonB)).toBe('published');
+  });
+
+  test('cursos, el nombre de una clase abre su contenido y se regresa al panel', async ({
+    page,
+    context,
+    courses,
+  }) => {
+    await installContentServer(context, courses);
+    await page.goto(paths.adminCourses);
+    await page
+      .getByRole('link', { name: prices.openContentFor('Clase principal de prueba') })
+      .click();
+    await expect(page).toHaveURL(/\/instructor\/materias\//);
+    await page.getByRole('link', { name: t.lanes.panels.instructor.subject.backToAdmin }).click();
+    await expect(page).toHaveURL(/\/admin#cursos$/);
+    await expect(panelButton(page, board.panels.courses.title)).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
   });
 
   test('ventas, lista la compra de la alumna y filtra por estado', async ({ page, courses }) => {
@@ -138,68 +342,6 @@ test.describe('tablero de administración', () => {
     await expect(table.getByText(admin.orders.statuses.pending)).toBeVisible();
   });
 
-  test('cursos, escribe el precio del curso completo y queda como el vigente de la tienda', async ({
-    page,
-    courses,
-  }) => {
-    await page.goto(paths.adminCourses);
-    const prices = admin.prices;
-    await page.getByRole('textbox', { name: prices.priceFor(prices.wholeCourse) }).fill('1234.5');
-    await page.getByRole('button', { name: prices.save(1) }).click();
-    await page.getByRole('button', { name: prices.confirm }).click();
-    await expect(page.getByText(prices.saved(1))).toBeVisible();
-    expect(courses.callsTo('rpc', 'admin_set_product_price')).toHaveLength(1);
-  });
-
-  test('cursos, de la hoja del curso pasa a su contenido y regresa', async ({
-    page,
-    context,
-    courses,
-  }) => {
-    await installContentServer(context, courses);
-    await page.goto(paths.adminCourses);
-    await page
-      .getByRole('link', {
-        name: /^Editar el contenido de/,
-      })
-      .first()
-      .click();
-    await expect(page).toHaveURL(/\/instructor\/materias\//);
-    await page.getByRole('link', { name: t.lanes.panels.instructor.subject.backToAdmin }).click();
-    await expect(page).toHaveURL(/\/admin#cursos$/);
-    await expect(panelButton(page, board.panels.courses.title)).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-  });
-
-  test('promotores, muestra la lista y las comisiones', async ({ page, courses }) => {
-    await page.goto('/admin#comisiones');
-    await expect(panelButton(page, board.panels.commissions.title)).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-    // El panel pinta su título antes de pedir la lista, así que la llamada se espera
-    await expect
-      .poll(() => courses.callsTo('rpc', 'admin_list_promoters').length)
-      .toBeGreaterThan(0);
-  });
-
-  test('avisos, se anuncia arriba y al atenderlo deja de contar', async ({ page, courses }) => {
-    const alert = pushAlert(courses, 'device_switching');
-    await page.goto(paths.admin);
-    // Con uno solo el enlace ya dice de qué es
-    await page.getByRole('link', { name: admin.alerts.kinds.device_switching ?? '' }).click();
-    await page
-      .getByRole('button', {
-        name: admin.alerts.attendFor(admin.alerts.kinds.device_switching ?? ''),
-      })
-      .click();
-    await expect(page.getByText(admin.alerts.attended)).toBeVisible();
-    expect(courses.alerts.find((row) => row.id === alert.id)?.resolvedAt).not.toBeNull();
-    await expect(page.getByText(board.nothing)).toBeVisible();
-  });
-
   test('ventas, aprueba una devolución pendiente', async ({ page, cloud, courses }) => {
     const order = courses.createOrder(STUDENT.email, {
       productId: IDS.productBlockA,
@@ -223,24 +365,107 @@ test.describe('tablero de administración', () => {
     await expect.poll(() => courses.refunds[0]?.status).toBe('approved');
   });
 
+  test('cupones, edita los usos de un cupón y después lo elimina', async ({
+    page,
+    adminServers: { money },
+  }) => {
+    await page.goto(`${paths.admin}#${adminPanels.coupons}`);
+    await page.getByRole('button', { name: coupons.editLabel('PRUEBA10') }).click();
+    const form = page.getByRole('form', { name: coupons.form.editTitle('PRUEBA10') });
+    await form.getByRole('textbox', { name: coupons.form.uses }).fill('250');
+    await form.getByRole('button', { name: coupons.form.save }).click();
+    await expect(page.getByText(coupons.updated('PRUEBA10'))).toBeVisible();
+    expect(money.state.coupons[0]?.maxRedemptions).toBe(250);
+    await page.getByRole('button', { name: coupons.removeLabel('PRUEBA10') }).click();
+    await page.getByRole('button', { name: coupons.removeConfirm }).click();
+    await expect(page.getByText(coupons.removed('PRUEBA10'))).toBeVisible();
+    await expect(page.getByText(coupons.empty)).toBeVisible();
+  });
+
+  test('promotores, registra el pago de todo el saldo con su referencia', async ({
+    page,
+    adminServers: { money },
+  }) => {
+    const name = at(money.state.promoters, 0).alias;
+    await page.goto(paths.adminCommissions);
+    await page.getByRole('button', { name: commissions.payFor(name) }).click();
+    await page.getByRole('button', { name: commissions.payConfirm }).click();
+    await expect(page.getByText(commissions.referenceRequired)).toBeVisible();
+    expect(money.callsTo('admin_pay_promoter')).toHaveLength(0);
+    await page.getByRole('textbox', { name: commissions.referenceLabel }).fill('PRUEBA-001');
+    await page.getByRole('button', { name: commissions.payConfirm }).click();
+    await expect(page.getByText(commissions.paid)).toBeVisible();
+    expect(money.callsTo('admin_pay_promoter')).toHaveLength(1);
+    await expect(panelButton(page, board.panels.commissions.title)).toHaveAccessibleDescription(
+      board.status.nothingToPay,
+    );
+  });
+
+  test('encuestas, abre la lista de registros y apaga la encuesta', async ({
+    page,
+    adminServers: { money },
+  }) => {
+    const title = 'Próximo curso de prueba';
+    await page.goto(`${paths.admin}#${adminPanels.waitlist}`);
+    await page.getByRole('button', { name: surveys.openEntries(2, title) }).click();
+    const entries = page.getByRole('region', { name: surveys.entriesTitle(title) });
+    await expect(entries.getByText('registro1@prueba.invalid')).toBeVisible();
+    const download = page.waitForEvent('download');
+    await entries.getByRole('button', { name: surveys.csv }).click();
+    expect((await download).suggestedFilename()).toMatch(/\.csv$/);
+    await entries.getByRole('button', { name: surveys.closeEntries }).click();
+    await page.getByRole('button', { name: surveys.deactivateLabel(title) }).click();
+    await expect(page.getByText(surveys.deactivated(title))).toBeVisible();
+    expect(money.state.upcoming[0]?.active).toBe(false);
+  });
+
+  test('encuestas, una nueva nace apagada', async ({ page, adminServers: { money } }) => {
+    const title = 'Otro curso de prueba';
+    await page.goto(`${paths.admin}#${adminPanels.waitlist}`);
+    await page.getByRole('button', { name: surveys.newSurvey }).click();
+    const form = page.getByRole('form', { name: surveys.surveyForm.newTitle });
+    await form.getByRole('textbox', { name: surveys.surveyForm.title }).fill(title);
+    await form.getByRole('button', { name: surveys.surveyForm.save }).click();
+    await expect(page.getByText(surveys.created(title))).toBeVisible();
+    expect(money.state.upcoming.find((row) => row.title === title)?.active).toBe(false);
+  });
+
+  test('avisos, se anuncia arriba y al atenderlo deja de contar', async ({ page, courses }) => {
+    const kind = admin.alerts.kinds.device_switching ?? '';
+    const alert = pushAlert(courses, 'device_switching');
+    await page.goto(paths.admin);
+    // Con uno solo el enlace ya dice de qué es. Abre la pestaña de la derecha
+    await page.getByRole('link', { name: kind }).click();
+    const drawer = page.getByRole('dialog', { name: alerts.title });
+    await expect(drawer.getByRole('link', { name: alerts.fix.person })).toBeVisible();
+    await drawer.getByRole('button', { name: admin.alerts.attendFor(kind) }).click();
+    await expect(drawer.getByText(admin.alerts.attended)).toBeVisible();
+    expect(courses.alerts.find((row) => row.id === alert.id)?.resolvedAt).not.toBeNull();
+    await drawer.getByRole('button', { name: alerts.close }).click();
+    await expect(page.getByText(board.nothing)).toBeVisible();
+  });
+
   test('las direcciones que había antes llevan a su panel', async ({ page }) => {
     for (const [old, now] of Object.entries(MOVED_PANELS)) {
       if (!old.startsWith('/admin')) continue;
       await page.goto(old);
       await expect(page).toHaveURL(new RegExp(`${now}$`));
-      await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
+      // Con un cajón abierto lo de atrás no existe para el lector de pantalla, por eso se busca por su texto
+      await expect(page.locator('h1').filter({ hasText: board.title })).toBeVisible();
     }
   });
 });
 
 test.describe('una alumna en las direcciones de administración', () => {
   for (const path of ['/admin', '/admin/cursos/accesos', '/admin/cursos/devoluciones']) {
-    test(`no ve el tablero en ${path}`, async ({ page, cloud, courses }) => {
+    test(`no ve el tablero en ${path}`, async ({ page, cloud, courses, adminServers }) => {
       await signIn(page, cloud, courses, STUDENT);
       await page.goto(path);
       await expect(page.getByRole('heading', { name: t.access.adminTitle })).toBeVisible();
       await expect(page.getByRole('heading', { level: 1, name: board.title })).toHaveCount(0);
-      expect(courses.calls.filter((call) => call.name.startsWith('admin_'))).toEqual([]);
+      const { approval, people: directory, money } = adminServers;
+      const calls = [...courses.calls, ...approval.calls, ...directory.calls, ...money.calls];
+      expect(calls.filter((call) => call.name.startsWith('admin_'))).toEqual([]);
     });
   }
 });

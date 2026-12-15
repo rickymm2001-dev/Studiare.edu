@@ -70,7 +70,15 @@ export function describeLogEntry(entry: PersonLogEntry): LogSentence {
   if (entry.action === 'review_shown') return { sentence: log.reviewShown(who), reason: note };
   if (entry.action === 'instructor_panel_write')
     return { sentence: log.panelWrite(who), reason: note };
-  return { sentence: log.otherCourse(who), reason: note };
+  const onPart = log.part[entry.action];
+  if (onPart) {
+    const part = text(detail.part);
+    return {
+      sentence: onPart(who, (part === null ? undefined : log.parts[part]) ?? log.anyPart),
+      reason: note,
+    };
+  }
+  return { sentence: (log.course[entry.action] ?? log.otherCourse)(who), reason: note };
 }
 
 /** La fecha y la hora en español de México, por ejemplo 10 dic 2026, 14:30 */

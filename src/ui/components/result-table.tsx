@@ -1,7 +1,7 @@
 // Una lista de renglones con columnas. Desde sm (40rem) se pinta como tabla. En el teléfono cada renglón es una
 // tarjeta con pares etiqueta y valor, y sus acciones a la vista debajo, para no obligar a deslizar de lado.
 // Sin matchMedia, como en jsdom, se pinta como en el teléfono
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { cn } from '@/ui/cn';
 import { useMediaQuery } from '@/ui/hooks/use-media-query';
 
@@ -20,22 +20,40 @@ export interface ResultColumn<T> {
   className?: string;
 }
 
+interface ResultTableProps<T> {
+  caption: string;
+  rows: readonly T[];
+  rowKey: (row: T, index: number) => string;
+  columns: readonly ResultColumn<T>[];
+  /** Lo que se abre debajo de un renglón, como su formulario de edición. null si ese renglón no tiene nada abierto */
+  detail?: (row: T) => ReactNode;
+  /** Una línea marina bajo el encabezado y al final, como en las láminas con pocos renglones altos */
+  framed?: boolean;
+}
+
 export function ResultTable<T>({
   caption,
   rows,
   rowKey,
   columns,
-}: {
-  caption: string;
-  rows: readonly T[];
-  rowKey: (row: T, index: number) => string;
-  columns: readonly ResultColumn<T>[];
-}) {
+  detail,
+  framed = false,
+}: ResultTableProps<T>) {
   const wide = useMediaQuery(TABLE_QUERY);
-  if (!wide) return <ResultCards caption={caption} rows={rows} rowKey={rowKey} columns={columns} />;
+  if (!wide) {
+    return (
+      <ResultCards
+        caption={caption}
+        rows={rows}
+        rowKey={rowKey}
+        columns={columns}
+        {...(detail ? { detail } : {})}
+      />
+    );
+  }
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className={cn('w-full text-sm', framed && 'border-b border-primary')}>
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="text-left text-fg-muted">
@@ -51,40 +69,47 @@ export function ResultTable<T>({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, index) => (
-            <tr key={rowKey(row, index)} className="border-t border-line align-top">
-              {columns.map((column) => (
-                <td
-                  key={column.id}
+          {rows.map((row, index) => {
+            const below = detail?.(row) ?? null;
+            return (
+              <Fragment key={rowKey(row, index)}>
+                <tr
                   className={cn(
-                    'py-2 pr-3',
-                    column.title && 'font-semibold',
-                    column.align === 'right' && 'text-right',
-                    column.className,
+                    'border-t border-line align-top',
+                    framed && index === 0 && 'border-primary',
                   )}
                 >
-                  {column.cell(row)}
-                </td>
-              ))}
-            </tr>
-          ))}
+                  {columns.map((column) => (
+                    <td
+                      key={column.id}
+                      className={cn(
+                        'py-2 pr-3',
+                        column.title && 'font-semibold',
+                        column.align === 'right' && 'text-right',
+                        column.className,
+                      )}
+                    >
+                      {column.cell(row)}
+                    </td>
+                  ))}
+                </tr>
+                {below === null ? null : (
+                  <tr>
+                    <td colSpan={columns.length} className="pt-1 pb-4">
+                      {below}
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
     </div>
   );
 }
 
-function ResultCards<T>({
-  caption,
-  rows,
-  rowKey,
-  columns,
-}: {
-  caption: string;
-  rows: readonly T[];
-  rowKey: (row: T, index: number) => string;
-  columns: readonly ResultColumn<T>[];
-}) {
+function ResultCards<T>({ caption, rows, rowKey, columns, detail }: ResultTableProps<T>) {
   const title = columns.find((column) => column.title);
   const actions = columns.filter((column) => column.actions);
   const pairs = columns.filter((column) => column !== title && !column.actions);
@@ -112,6 +137,7 @@ function ResultCards<T>({
               </div>
             );
           })}
+          {detail?.(row) ?? null}
         </li>
       ))}
     </ul>

@@ -1,252 +1,293 @@
-// Registro anticipado, en el panel de cursos del admin. Conteos por interés y por etapa, la tabla paginada, dar de baja
-// un registro a petición de su titular y bajar todo en un CSV que se arma en el navegador con lo que devuelven las
-// funciones de la base. Siempre disponible para el admin, con la bandera courseWaitlist prendida o no, porque ver
-// quién se registró y dar de baja a alguien no deben depender de que la página pública esté abierta. Los datos son
-// personales y no se mandan a ninguna parte
+// Encuestas sobre próximos cursos, un panel de Administración (lámina 9 de Ricardo). Un renglón por curso con sus
+// registros, los conteos por interés y por etapa, el cupón, la oferta y su vigencia. El número de registros abre la lista de
+// personas. Siempre disponible para el admin, con la bandera courseWaitlist prendida o no, porque ver quién se registró y dar
+// de baja a alguien no deben depender de que la página pública esté abierta
 import { useState } from 'react';
+import { upcomingAdminApi } from '@/data/admin/upcoming/api';
+import type { UpcomingAdminApi, UpcomingSurvey } from '@/data/admin/upcoming/types';
 import { waitlistAdminApi, type WaitlistAdminApi } from '@/data/waitlist/api';
-import {
-  WAITLIST_ADMIN_PAGE_SIZE,
-  type WaitlistCounts,
-  type WaitlistEntry,
-} from '@/data/waitlist/waitlistAdmin';
 import { WAITLIST_INTERESTS, WAITLIST_STAGES } from '@/data/waitlist/waitlist';
 import { useRecount } from '@/features/shared/panels/panelStatus';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { Button } from '@/ui/components/button';
 import { ResultTable } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
-import { ActionNote, ConfirmPanel, FailureNotice, Pager, Panel } from './CourseAdminShared';
-import { showDate, todayInMerida } from './courseAdminDates';
-import { failureText, useActionNote, useCourseAdminLoad } from './courseAdminState';
-import { downloadTextFile } from './downloadTextFile';
-import { buildWaitlistCsv } from './waitlistCsv';
+import { ActionNote, ConfirmPanel, FailureNotice } from './CourseAdminShared';
+import { failureOf, failureText, useActionNote, useCourseAdminLoad } from './courseAdminState';
+import { RowAction, RowActions } from './RowAction';
+import { SurveyEntries } from './surveys/SurveyEntries';
+import { SurveyForm } from './surveys/SurveyForm';
 
 const copy = waitlistLaneText.admin;
 
+interface CountRow {
+  key: string;
+  label: string;
+  n: number;
+}
+
 /** Solo las respuestas que alguien dio. Una lista de ceros no dice nada */
-function Counts({ counts }: { counts: WaitlistCounts }) {
-  const interests = WAITLIST_INTERESTS.map((key) => ({
+const interestRows = (survey: UpcomingSurvey): CountRow[] =>
+  WAITLIST_INTERESTS.map((key) => ({
     key,
     label: waitlistLaneText.interests[key],
-    n: counts.byInterest[key] ?? 0,
-  }));
-  const stages = [
+    n: survey.interests[key] ?? 0,
+  })).filter((row) => row.n > 0);
+
+const stageRows = (survey: UpcomingSurvey): CountRow[] =>
+  [
     ...WAITLIST_STAGES.map((key) => ({
       key,
       label: waitlistLaneText.stages[key],
-      n: counts.byStage[key] ?? 0,
+      n: survey.stages[key] ?? 0,
     })),
-    { key: 'none', label: copy.noStage, n: counts.byStage.none ?? 0 },
-  ];
+    { key: 'none', label: copy.noStage, n: survey.stages.none ?? 0 },
+  ].filter((row) => row.n > 0);
+
+function Counts({ rows }: { rows: readonly CountRow[] }) {
+  if (rows.length === 0) return <span className="text-fg-muted">{copy.noAnswers}</span>;
   return (
-    <div aria-label={copy.countsLabel} role="group" className="flex flex-col gap-3">
-      <p className="m-0 text-base font-semibold text-fg">{copy.total(counts.total)}</p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {[
-          { title: copy.byInterest, rows: interests.filter((row) => row.n > 0) },
-          { title: copy.byStage, rows: stages.filter((row) => row.n > 0) },
-        ].map((group) => (
-          <section key={group.title} aria-label={group.title} className="flex flex-col gap-1">
-            <h3 className="m-0 text-sm font-bold text-fg">{group.title}</h3>
-            <dl className="m-0 flex flex-col gap-1 text-sm">
-              {group.rows.map((row) => (
-                <div key={row.key} className="flex justify-between gap-3">
-                  <dt className="text-fg-muted">{row.label}</dt>
-                  <dd className="m-0 font-semibold text-fg">{row.n}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        ))}
-      </div>
-    </div>
+    <dl className="m-0 flex w-full flex-col gap-1 sm:max-w-60 sm:min-w-40">
+      {rows.map((row) => (
+        <div key={row.key} className="flex justify-between gap-4">
+          <dt className="text-fg-muted">{row.label}</dt>
+          <dd className="m-0 font-semibold text-fg">{row.n}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
-function EntriesTable({
-  rows,
-  onRemove,
-  busy,
+type Open = { id: string; kind: 'entries' | 'edit' | 'remove' } | { id: null; kind: 'new' };
+
+export function WaitlistAdminScreen({
+  surveys = upcomingAdminApi,
+  entries = waitlistAdminApi,
 }: {
-  rows: readonly WaitlistEntry[];
-  onRemove: (row: WaitlistEntry) => void;
-  busy: boolean;
+  surveys?: UpcomingAdminApi;
+  entries?: Pick<WaitlistAdminApi, 'list' | 'listAll' | 'remove'>;
 }) {
-  // Tabla desde 40rem y tarjetas en el teléfono, como las demás pantallas del panel
-  return (
-    <ResultTable
-      caption={copy.tableLabel}
-      rows={rows}
-      rowKey={(row) => row.id}
-      columns={[
-        { id: 'name', header: copy.cols.name, title: true, cell: (row) => row.name },
-        { id: 'email', header: copy.cols.email, className: 'break-all', cell: (row) => row.email },
-        { id: 'date', header: copy.cols.date, cell: (row) => showDate(row.createdAt) },
-        { id: 'course', header: copy.cols.course, cell: (row) => row.slug },
-        {
-          id: 'interest',
-          header: copy.cols.interest,
-          cell: (row) => (
-            <>
-              {waitlistLaneText.interests[row.interest]}
-              {row.interestOther ? (
-                <span className="block break-words text-fg-muted">{row.interestOther}</span>
-              ) : null}
-            </>
-          ),
-        },
-        {
-          id: 'stage',
-          header: copy.cols.stage,
-          cell: (row) => (row.stage ? waitlistLaneText.stages[row.stage] : ''),
-        },
-        { id: 'semester', header: copy.cols.semester, cell: (row) => row.semester ?? '' },
-        { id: 'university', header: copy.cols.university, cell: (row) => row.university ?? '' },
-        {
-          id: 'specialty',
-          header: copy.cols.specialty,
-          cell: (row) => (
-            <>
-              {row.specialty ? waitlistLaneText.specialties[row.specialty] : ''}
-              {row.specialtyOther ? (
-                <span className="block break-words text-fg-muted">{row.specialtyOther}</span>
-              ) : null}
-            </>
-          ),
-        },
-        {
-          id: 'invite',
-          header: copy.cols.invite,
-          className: 'break-all',
-          cell: (row) => row.referralCode ?? '',
-        },
-        {
-          id: 'offer',
-          header: copy.cols.offer,
-          cell: (row) => copy.offer(row.discountPct, row.discountDays),
-        },
-        {
-          id: 'remove',
-          header: copy.remove,
-          actions: true,
-          cell: (row) => (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              aria-label={`${copy.remove} ${row.email}`}
-              onClick={() => {
-                onRemove(row);
-              }}
-            >
-              {copy.remove}
-            </Button>
-          ),
-        },
-      ]}
-    />
-  );
-}
-
-export function WaitlistAdminScreen({ api = waitlistAdminApi }: { api?: WaitlistAdminApi }) {
-  const [page, setPage] = useState(0);
-  const [version, setVersion] = useState(0);
-  const key = `${String(page)}-${String(version)}`;
-  const counts = useCourseAdminLoad(() => api.counts(null), key);
-  const rows = useCourseAdminLoad(() => api.list(null, page), key);
-  const [removing, setRemoving] = useState<WaitlistEntry | null>(null);
+  const list = useCourseAdminLoad(() => surveys.list(), 'encuestas');
+  const [open, setOpen] = useState<Open | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
   const { note, setNote } = useActionNote();
   const recount = useRecount();
 
-  const remove = async () => {
-    if (!removing) return;
-    setBusy(true);
+  const show = (next: Open) => {
+    setNote(null);
     setError(null);
-    const result = await api.remove(removing.id);
-    setBusy(false);
-    if (!result.ok) {
-      setError(failureText({ reason: result.reason }));
-      return;
-    }
-    setRemoving(null);
-    setNote({ kind: 'ok', text: result.value ? copy.removed : copy.removeUnchanged });
-    // Si se vació la última página, regresa a la anterior
-    if (rows.state.status === 'ready' && rows.state.value.length === 1 && page > 0)
-      setPage(page - 1);
-    setVersion((value) => value + 1);
+    setOpen(open?.id === next.id && open.kind === next.kind ? null : next);
+  };
+  const close = () => {
+    setOpen(null);
+    setError(null);
+  };
+  const done = (message: string) => {
+    close();
+    setNote({ kind: 'ok', text: message });
+    list.refresh();
     recount();
   };
 
-  const exportCsv = async () => {
-    setExporting(true);
+  const toggle = async (survey: UpcomingSurvey) => {
+    setBusy(true);
     setNote(null);
-    const result = await api.listAll(null);
-    setExporting(false);
-    if (!result.ok) {
-      setNote({ kind: 'error', text: failureText({ reason: result.reason }) });
-      return;
-    }
-    downloadTextFile(copy.csvName(todayInMerida()), buildWaitlistCsv(result.value), 'text/csv');
-    setNote({ kind: 'ok', text: copy.csvDone(result.value.length) });
+    const result = await surveys.setActive(survey.id, !survey.active);
+    setBusy(false);
+    if (result.ok)
+      done(survey.active ? copy.deactivated(survey.title) : copy.activated(survey.title));
+    else setNote({ kind: 'error', text: failureText(failureOf(result)) });
   };
 
-  const total = counts.state.status === 'ready' ? counts.state.value.total : 0;
+  const remove = async (survey: UpcomingSurvey) => {
+    setBusy(true);
+    setError(null);
+    const result = await surveys.remove(survey.id);
+    setBusy(false);
+    if (result.ok) done(copy.surveyRemoved(survey.title));
+    else setError(failureText(failureOf(result)));
+  };
+
+  const detail = (survey: UpcomingSurvey) => {
+    if (open?.id !== survey.id) return null;
+    if (open.kind === 'entries') {
+      return (
+        <SurveyEntries
+          api={entries}
+          slug={survey.slug}
+          title={survey.title}
+          total={survey.registered}
+          onRemoved={() => {
+            list.refresh();
+            recount();
+          }}
+          onClose={close}
+        />
+      );
+    }
+    if (open.kind === 'edit') {
+      return (
+        <SurveyForm
+          survey={survey}
+          save={(input) => surveys.update(survey.id, input)}
+          onDone={(title) => {
+            done(copy.saved(title));
+          }}
+          onCancel={close}
+        />
+      );
+    }
+    return (
+      <ConfirmPanel
+        title={copy.removeSurveyTitle(survey.title)}
+        body={copy.removeSurveyBody}
+        confirmLabel={copy.removeSurveyConfirm}
+        busy={busy}
+        error={error}
+        onConfirm={() => void remove(survey)}
+        onCancel={close}
+      />
+    );
+  };
+
   return (
-    <Panel title={copy.title} {...(total > 0 ? { description: copy.description } : {})}>
-      {total > 0 ? (
+    <div className="flex flex-col gap-4">
+      <ActionNote note={note} />
+      {list.state.status === 'loading' ? <LoadingState /> : null}
+      {list.state.status === 'failed' ? (
+        <FailureNotice failure={list.state.failure} onRetry={list.reload} />
+      ) : null}
+      {list.state.status === 'ready' && list.state.value.length === 0 ? (
+        <p className="m-0 text-sm text-fg-muted">{copy.surveysEmpty}</p>
+      ) : null}
+      {list.state.status === 'ready' && list.state.value.length > 0 ? (
+        <ResultTable
+          framed
+          caption={copy.surveysLabel}
+          rows={list.state.value}
+          rowKey={(survey) => survey.id}
+          detail={detail}
+          columns={[
+            {
+              id: 'course',
+              header: copy.surveyCols.course,
+              title: true,
+              cell: (survey) => (
+                <>
+                  {survey.title}
+                  {survey.active ? null : (
+                    <span className="block text-xs font-normal text-fg-muted">{copy.hidden}</span>
+                  )}
+                </>
+              ),
+            },
+            {
+              id: 'registered',
+              header: copy.surveyCols.registered,
+              cell: (survey) => (
+                <RowAction
+                  aria-label={copy.openEntries(survey.registered, survey.title)}
+                  aria-expanded={open?.id === survey.id && open.kind === 'entries'}
+                  className="underline decoration-dotted underline-offset-4"
+                  onClick={() => {
+                    show({ id: survey.id, kind: 'entries' });
+                  }}
+                >
+                  {survey.registered.toLocaleString('es-MX')}
+                </RowAction>
+              ),
+            },
+            {
+              id: 'interest',
+              header: copy.surveyCols.interest,
+              className: 'sm:pr-8',
+              cell: (survey) => <Counts rows={interestRows(survey)} />,
+            },
+            {
+              id: 'stage',
+              header: copy.surveyCols.stage,
+              className: 'sm:pr-8',
+              cell: (survey) => <Counts rows={stageRows(survey)} />,
+            },
+            {
+              id: 'coupon',
+              header: copy.surveyCols.coupon,
+              className: 'break-all',
+              cell: (survey) => survey.couponCode ?? copy.noCoupon,
+            },
+            {
+              id: 'offer',
+              header: copy.surveyCols.offer,
+              cell: (survey) =>
+                survey.discountPct > 0 ? copy.discount(survey.discountPct) : copy.noDiscount,
+            },
+            {
+              id: 'validity',
+              header: copy.surveyCols.validity,
+              cell: (survey) => (survey.discountPct > 0 ? copy.days(survey.discountDays) : ''),
+            },
+            {
+              id: 'actions',
+              header: copy.surveyCols.actions,
+              actions: true,
+              cell: (survey) => (
+                <RowActions stacked>
+                  <RowAction
+                    disabled={busy}
+                    aria-label={
+                      survey.active
+                        ? copy.deactivateLabel(survey.title)
+                        : copy.activateLabel(survey.title)
+                    }
+                    onClick={() => void toggle(survey)}
+                  >
+                    {survey.active ? copy.deactivate : copy.activate}
+                  </RowAction>
+                  <RowAction
+                    disabled={busy}
+                    aria-label={copy.editLabel(survey.title)}
+                    onClick={() => {
+                      show({ id: survey.id, kind: 'edit' });
+                    }}
+                  >
+                    {copy.edit}
+                  </RowAction>
+                  <RowAction
+                    disabled={busy}
+                    aria-label={copy.removeSurveyLabel(survey.title)}
+                    onClick={() => {
+                      show({ id: survey.id, kind: 'remove' });
+                    }}
+                  >
+                    {copy.removeSurvey}
+                  </RowAction>
+                </RowActions>
+              ),
+            },
+          ]}
+        />
+      ) : null}
+      {open?.kind === 'new' ? (
+        <SurveyForm
+          save={(input) => surveys.create(input)}
+          onDone={(title) => {
+            done(copy.created(title));
+          }}
+          onCancel={close}
+        />
+      ) : (
         <Button
           variant="secondary"
           size="sm"
           className="self-start"
-          disabled={exporting}
-          onClick={() => void exportCsv()}
-        >
-          {exporting ? copy.csvBusy : copy.csv}
-        </Button>
-      ) : null}
-      <ActionNote note={note} />
-      {counts.state.status === 'failed' ? (
-        <FailureNotice failure={counts.state.failure} onRetry={counts.reload} />
-      ) : null}
-      {counts.state.status === 'ready' && total > 0 ? <Counts counts={counts.state.value} /> : null}
-      {removing ? (
-        <ConfirmPanel
-          title={copy.removeTitle}
-          body={copy.removeBody(removing.email)}
-          confirmLabel={copy.removeConfirm}
-          busy={busy}
-          error={error}
-          onConfirm={() => void remove()}
-          onCancel={() => {
-            setRemoving(null);
-            setError(null);
+          onClick={() => {
+            show({ id: null, kind: 'new' });
           }}
-        />
-      ) : null}
-      {rows.state.status === 'loading' ? <LoadingState /> : null}
-      {rows.state.status === 'failed' ? (
-        <FailureNotice failure={rows.state.failure} onRetry={rows.reload} />
-      ) : null}
-      {rows.state.status === 'ready' && rows.state.value.length === 0 ? (
-        <p className="text-sm text-fg-muted">{copy.empty}</p>
-      ) : null}
-      {rows.state.status === 'ready' && rows.state.value.length > 0 ? (
-        <>
-          <EntriesTable
-            rows={rows.state.value}
-            busy={busy}
-            onRemove={(row) => {
-              setRemoving(row);
-              setError(null);
-            }}
-          />
-          <Pager page={page} total={total} pageSize={WAITLIST_ADMIN_PAGE_SIZE} onPage={setPage} />
-        </>
-      ) : null}
-    </Panel>
+        >
+          {copy.newSurvey}
+        </Button>
+      )}
+    </div>
   );
 }

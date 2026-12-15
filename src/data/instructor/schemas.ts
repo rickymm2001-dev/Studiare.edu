@@ -6,9 +6,13 @@ import { z } from 'zod';
 const Count = z.coerce.number().int().nonnegative();
 const Stamp = z.string().min(10);
 
-export const STATUSES = ['draft', 'published', 'hidden'] as const;
+// pending es lo que espera la aprobación del administrador (20270110000001_course_approval.sql). Solo lo llevan cursos,
+// unidades y clases. Un cuestionario se publica sin revisión
+export const STATUSES = ['draft', 'pending', 'published', 'hidden'] as const;
 export const StatusSchema = z.enum(STATUSES);
 export type ContentStatus = z.infer<typeof StatusSchema>;
+export const QuizStatusSchema = StatusSchema.exclude(['pending']);
+export type QuizStatus = z.infer<typeof QuizStatusSchema>;
 
 export const QUESTION_KINDS = ['single', 'multiple', 'true_false', 'fill_blank'] as const;
 export const QuestionKindSchema = z.enum(QUESTION_KINDS);
@@ -76,7 +80,7 @@ export const LessonDetailSchema = z.object({
 export const QuizRowSchema = z.object({
   id: z.uuid(),
   title: z.string(),
-  status: StatusSchema,
+  status: QuizStatusSchema,
   time_limit_seconds: z.number().int().nullable(),
   question_count: Count,
   position: Count,
@@ -99,7 +103,7 @@ export const QuestionSchema = z.object({
 export const QuizDetailSchema = z.object({
   id: z.uuid(),
   title: z.string(),
-  status: StatusSchema,
+  status: QuizStatusSchema,
   time_limit_seconds: z.number().int().nullable(),
   question_count: Count,
   scope: z.enum(['lesson', 'block', 'subject']),
@@ -131,4 +135,7 @@ export const MonthRowSchema = z.object({
 });
 
 export const ProfileSchema = z.object({ booking_url: z.string().nullable() });
-export const UploadReplySchema = z.object({ assetId: z.string().nullable().optional(), kind: z.string() });
+export const UploadReplySchema = z.object({
+  assetId: z.string().nullable().optional(),
+  kind: z.string(),
+});

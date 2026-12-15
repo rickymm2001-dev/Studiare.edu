@@ -12,6 +12,7 @@ import { isValidBlogSlug, suggestBlogSlug } from '@/engines/blogSlug';
 import { useLoaded } from '@/features/store/useLoaded';
 import { blogLaneText } from '@/i18n/lanes/blog';
 import { shellNavText } from '@/i18n/lanes/shellNav';
+import { statusTone } from '@/features/admin/tableStyles';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { TextAreaField, TextField } from '@/ui/components/field';
@@ -111,9 +112,9 @@ function BlogAdmin({ api }: { api: BlogAdminApi }) {
                 id: 'status',
                 header: copy.columns.status,
                 cell: (post) => (
-                  <Badge variant={post.status === 'published' ? 'success' : 'neutral'}>
+                  <span className={post.status === 'published' ? statusTone.ok : statusTone.off}>
                     {copy.status[post.status]}
-                  </Badge>
+                  </span>
                 ),
               },
               {

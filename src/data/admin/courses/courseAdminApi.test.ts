@@ -310,13 +310,13 @@ describe('catálogo para elegir destinos', () => {
 
   it('lista columnas, nunca select *', async () => {
     const { cloud, from, chain } = fromCloud({
-      data: [{ id: U1, title: 'Tórax', status: 'published' }],
+      data: [{ id: U1, title: 'Tórax', status: 'pending' }],
     });
     const result = await api.listBlocks(cloud, U2);
     expect(from).toHaveBeenCalledWith('blocks');
     expect(chain.select).toHaveBeenCalledWith('id, title, status');
     expect(chain.eq).toHaveBeenCalledWith('subject_id', U2);
-    expect(result).toEqual({ ok: true, value: [{ id: U1, title: 'Tórax', status: 'published' }] });
+    expect(result).toEqual({ ok: true, value: [{ id: U1, title: 'Tórax', status: 'pending' }] });
   });
 
   it('las clases se piden por bloque y un error se traduce', async () => {

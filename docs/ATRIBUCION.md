@@ -16,7 +16,7 @@ Contrato para E2 (comisiones), E3 (créditos), D2 (panel del admin) y M2 (migrac
 
 ## Para E2 (comisiones)
 
-`order_attribution(p_user uuid)`, solo `service_role`. Siempre devuelve una fila con `source`, `inviter_id`, `root_promoter_id`, `root_active`, `level` (`direct` si el invitador es el promotor raíz, `second` si está más arriba, `none` sin promotor), `direct_pct` y `second_pct` (de la fila del promotor raíz). La comisión es `direct_pct` si `level = 'direct'` y `second_pct` si `level = 'second'`. Decidir si un promotor dado de baja sigue cobrando lo ya atribuido es de E2. `root_active` da el dato.
+`order_attribution(p_user uuid)`, solo `service_role`. Siempre devuelve una fila con `source`, `inviter_id`, `root_promoter_id`, `root_active`, `level` (`direct` si el invitador es el promotor raíz, `second` si el promotor raíz trajo directamente a quien invita, `none` más abajo o sin promotor. Hasta la migración 20270111000003 `second` valía a cualquier profundidad), `direct_pct` y `second_pct` (de la fila del promotor raíz). La comisión es `direct_pct` si `level = 'direct'` y `second_pct` si `level = 'second'`. Decidir si un promotor dado de baja sigue cobrando lo ya atribuido es de E2. `root_active` da el dato.
 
 Antes de pagar una comisión, E2 debe negarla cuando la huella de la tarjeta o el correo de facturación de la compra coincidan con los de quien invita. `same_device` solo ve dispositivos, y una cuenta alterna puede pagar desde otro equipo.
 

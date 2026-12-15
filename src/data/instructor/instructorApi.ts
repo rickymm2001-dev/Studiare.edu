@@ -19,6 +19,7 @@ import {
   SubjectTreeSchema,
   UploadReplySchema,
   type ContentStatus,
+  type QuizStatus,
   type QuestionKind,
 } from './schemas';
 
@@ -46,7 +47,11 @@ function failureOf(error: RpcError): InstructorResult<never> {
   };
   if (error.code === '42501') {
     // Lo ajeno y lo que no existe contestan igual, con el hint not_found
-    return { ok: false, reason: error.hint === 'not_found' ? 'not_found' : 'not_instructor', ...extra };
+    return {
+      ok: false,
+      reason: error.hint === 'not_found' ? 'not_found' : 'not_instructor',
+      ...extra,
+    };
   }
   if (error.code === '28000') return { ok: false, reason: 'no_session' };
   if (error.code === '22023') return { ok: false, reason: 'invalid', ...extra };
@@ -78,7 +83,8 @@ const parseWith =
     return parsed.success ? parsed.data : null;
   };
 const listOf = <S extends z.ZodType>(schema: S) => parseWith(z.array(schema));
-const asId = (data: unknown): string | null => (typeof data === 'string' && data !== '' ? data : null);
+const asId = (data: unknown): string | null =>
+  typeof data === 'string' && data !== '' ? data : null;
 const done = (): true => true;
 
 // ---------------------------------------------------------------------------------------------------
@@ -144,7 +150,7 @@ export interface LessonDetail {
 export interface QuizSummary {
   id: string;
   title: string;
-  status: ContentStatus;
+  status: QuizStatus;
   timeLimitSeconds: number | null;
   questionCount: number;
 }
@@ -163,7 +169,7 @@ export interface QuizQuestion {
 export interface QuizDetail {
   id: string;
   title: string;
-  status: ContentStatus;
+  status: QuizStatus;
   timeLimitSeconds: number | null;
   questionCount: number;
   scope: 'lesson' | 'block' | 'subject';
@@ -257,7 +263,12 @@ export const updateSubject = (
   title: string,
   description: string,
 ) =>
-  call(cloud, 'instr_update_subject', { p_subject: subjectId, p_title: title, p_description: description }, done);
+  call(
+    cloud,
+    'instr_update_subject',
+    { p_subject: subjectId, p_title: title, p_description: description },
+    done,
+  );
 
 export const createBlock = (
   cloud: InstructorCloud,
@@ -265,14 +276,25 @@ export const createBlock = (
   title: string,
   description: string,
 ) =>
-  call(cloud, 'instr_create_block', { p_subject: subjectId, p_title: title, p_description: description }, asId);
+  call(
+    cloud,
+    'instr_create_block',
+    { p_subject: subjectId, p_title: title, p_description: description },
+    asId,
+  );
 
 export const updateBlock = (
   cloud: InstructorCloud,
   blockId: string,
   title: string,
   description: string,
-) => call(cloud, 'instr_update_block', { p_block: blockId, p_title: title, p_description: description }, done);
+) =>
+  call(
+    cloud,
+    'instr_update_block',
+    { p_block: blockId, p_title: title, p_description: description },
+    done,
+  );
 
 export const createLesson = (
   cloud: InstructorCloud,
@@ -284,7 +306,12 @@ export const createLesson = (
   call(
     cloud,
     'instr_create_lesson',
-    { p_block: blockId, p_title: title, p_description: description, p_duration_seconds: durationSeconds },
+    {
+      p_block: blockId,
+      p_title: title,
+      p_description: description,
+      p_duration_seconds: durationSeconds,
+    },
     asId,
   );
 
@@ -298,7 +325,12 @@ export const updateLesson = (
   call(
     cloud,
     'instr_update_lesson',
-    { p_lesson: lessonId, p_title: title, p_description: description, p_duration_seconds: durationSeconds },
+    {
+      p_lesson: lessonId,
+      p_title: title,
+      p_description: description,
+      p_duration_seconds: durationSeconds,
+    },
     done,
   );
 
@@ -328,7 +360,10 @@ export function getLesson(cloud: InstructorCloud, lessonId: string) {
   });
 }
 
-/** Publica o esconde. Lo que ya salió de borrador no vuelve. Devuelve el estado que quedó */
+/**
+ * Publica o esconde. Lo que ya se publicó no vuelve a borrador. Devuelve el estado que quedó, y lo que nunca se ha aprobado
+ * queda en pending aunque se haya pedido published
+ */
 export const setStatus = (
   cloud: InstructorCloud,
   kind: ContentKind,
@@ -336,7 +371,7 @@ export const setStatus = (
   status: 'published' | 'hidden',
 ) =>
   call(cloud, 'instr_set_status', { p_kind: kind, p_id: id, p_status: status }, (data) =>
-    data === 'published' || data === 'hidden' ? data : null,
+    data === 'published' || data === 'hidden' || data === 'pending' ? data : null,
   );
 
 export const deleteItem = (cloud: InstructorCloud, kind: ContentKind, id: string) =>
@@ -355,18 +390,23 @@ export const reorder = (
 // ---------------------------------------------------------------------------------------------------
 
 export function listQuizzes(cloud: InstructorCloud, scope: QuizScope, scopeId: string) {
-  return call<QuizSummary[]>(cloud, 'instr_list_quizzes', { p_scope: scope, p_id: scopeId }, (data) => {
-    const rows = listOf(QuizRowSchema)(data ?? []);
-    return rows === null
-      ? null
-      : rows.map((q) => ({
-          id: q.id,
-          title: q.title,
-          status: q.status,
-          timeLimitSeconds: q.time_limit_seconds,
-          questionCount: q.question_count,
-        }));
-  });
+  return call<QuizSummary[]>(
+    cloud,
+    'instr_list_quizzes',
+    { p_scope: scope, p_id: scopeId },
+    (data) => {
+      const rows = listOf(QuizRowSchema)(data ?? []);
+      return rows === null
+        ? null
+        : rows.map((q) => ({
+            id: q.id,
+            title: q.title,
+            status: q.status,
+            timeLimitSeconds: q.time_limit_seconds,
+            questionCount: q.question_count,
+          }));
+    },
+  );
 }
 
 export function getQuiz(cloud: InstructorCloud, quizId: string) {
@@ -415,9 +455,18 @@ export const updateQuiz = (
   title: string,
   timeLimitSeconds: number | null,
 ) =>
-  call(cloud, 'instr_update_quiz', { p_quiz: quizId, p_title: title, p_time_limit_seconds: timeLimitSeconds }, done);
+  call(
+    cloud,
+    'instr_update_quiz',
+    { p_quiz: quizId, p_title: title, p_time_limit_seconds: timeLimitSeconds },
+    done,
+  );
 
-export const setQuizStatus = (cloud: InstructorCloud, quizId: string, status: 'published' | 'hidden') =>
+export const setQuizStatus = (
+  cloud: InstructorCloud,
+  quizId: string,
+  status: 'published' | 'hidden',
+) =>
   call(cloud, 'instr_set_quiz_status', { p_quiz: quizId, p_status: status }, (data) =>
     data === 'published' || data === 'hidden' ? data : null,
   );
@@ -461,7 +510,11 @@ export function listStudents(
   return call<StudentRow[]>(
     cloud,
     'instr_students',
-    { p_subject: options.subjectId ?? null, p_limit: INSTRUCTOR_PAGE_SIZE, p_offset: page * INSTRUCTOR_PAGE_SIZE },
+    {
+      p_subject: options.subjectId ?? null,
+      p_limit: INSTRUCTOR_PAGE_SIZE,
+      p_offset: page * INSTRUCTOR_PAGE_SIZE,
+    },
     (data) => {
       const rows = listOf(StudentRowSchema)(data ?? []);
       return rows === null
@@ -510,7 +563,9 @@ export function listSales(
 export function salesByMonth(cloud: InstructorCloud, months = 12) {
   return call<MonthTotal[]>(cloud, 'instr_sales_by_month', { p_months: months }, (data) => {
     const rows = listOf(MonthRowSchema)(data ?? []);
-    return rows === null ? null : rows.map((r) => ({ month: r.month, orders: r.orders, totalMxn: r.total_mxn }));
+    return rows === null
+      ? null
+      : rows.map((r) => ({ month: r.month, orders: r.orders, totalMxn: r.total_mxn }));
   });
 }
 
@@ -531,7 +586,8 @@ export const setBookingUrl = (cloud: InstructorCloud, url: string) =>
 // Archivos y video
 // ---------------------------------------------------------------------------------------------------
 
-export type FileFailure = 'forbidden' | 'too_large' | 'type' | 'rejected' | 'unauthorized' | 'unavailable' | 'failed';
+export type FileFailure =
+  'forbidden' | 'too_large' | 'type' | 'rejected' | 'unauthorized' | 'unavailable' | 'failed';
 export type FileResult = { ok: true } | { ok: false; reason: FileFailure };
 
 /** Tamaños que acepta lesson-file-upload. Los vuelve a revisar el servidor */
@@ -566,13 +622,18 @@ export async function uploadLessonFile(
     body.set('file', file);
     const reply = await cloud.functions.invoke<unknown>('lesson-file-upload', { body });
     if (reply.error) return { ok: false, reason: await fileErrorOf(reply.error) };
-    return UploadReplySchema.safeParse(reply.data).success ? { ok: true } : { ok: false, reason: 'failed' };
+    return UploadReplySchema.safeParse(reply.data).success
+      ? { ok: true }
+      : { ok: false, reason: 'failed' };
   } catch {
     return { ok: false, reason: 'failed' };
   }
 }
 
-export async function removeLessonFile(cloud: InstructorCloud, assetId: string): Promise<FileResult> {
+export async function removeLessonFile(
+  cloud: InstructorCloud,
+  assetId: string,
+): Promise<FileResult> {
   try {
     const reply = await cloud.functions.invoke<unknown>('lesson-file-upload', {
       body: { action: 'delete', assetId },
@@ -587,7 +648,9 @@ export async function removeLessonFile(cloud: InstructorCloud, assetId: string):
 /** Pide al servidor vaciar del cubo los archivos de lo que se borró. No importa si falla, queda pendiente */
 export async function sweepLessonFiles(cloud: InstructorCloud): Promise<FileResult> {
   try {
-    const reply = await cloud.functions.invoke<unknown>('lesson-file-upload', { body: { action: 'sweep' } });
+    const reply = await cloud.functions.invoke<unknown>('lesson-file-upload', {
+      body: { action: 'sweep' },
+    });
     if (reply.error) return { ok: false, reason: await fileErrorOf(reply.error) };
     return { ok: true };
   } catch {
@@ -595,7 +658,8 @@ export async function sweepLessonFiles(cloud: InstructorCloud): Promise<FileResu
   }
 }
 
-export type VideoFailure = 'forbidden' | 'not_configured' | 'unauthorized' | 'provider' | 'failed' | 'aborted';
+export type VideoFailure =
+  'forbidden' | 'not_configured' | 'unauthorized' | 'provider' | 'failed' | 'aborted';
 export type VideoResult = { ok: true } | { ok: false; reason: VideoFailure };
 
 /**
@@ -604,7 +668,13 @@ export type VideoResult = { ok: true } | { ok: false; reason: VideoFailure };
  */
 export async function uploadLessonVideo(
   cloud: InstructorCloud,
-  input: { lessonId: string; part: number; title: string; file: File; onProgress?: (sent: number, total: number) => void },
+  input: {
+    lessonId: string;
+    part: number;
+    title: string;
+    file: File;
+    onProgress?: (sent: number, total: number) => void;
+  },
 ): Promise<VideoResult> {
   // requestVideoUpload solo usa cloud.functions, que InstructorCloud ya trae
   const target = await requestVideoUpload(cloud as SupabaseClient, {

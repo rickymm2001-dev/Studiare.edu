@@ -1,18 +1,19 @@
 // @vitest-environment jsdom
-// Cursos y precios (D2), un panel de Administración. Elegir un curso, quién lo da, el enlace a su contenido, escribir
-// precios de clases, unidades y curso completo, la suma sugerida, el mismo precio para todas las clases, guardar todo con
-// una confirmación, poner a la venta lo que aún no se vende y las clases de muestra, que no llevan precio. Los montos de
-// estas pruebas son valores de prueba
+// Cursos y precios (lámina 3), un panel de Administración. Elegir un curso, aprobarlo, quién lo da, un precio y unos meses
+// para todas sus clases, la tabla con cada renglón, guardar con una confirmación, el borrador que solo ve el admin, las
+// clases de muestra y el buscador. Los montos de estas pruebas son valores de prueba
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ApprovalApi } from '@/data/admin/approval/types';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type { AdminProduct } from '@/data/admin/courses/courseAdminApi';
+import { RecountContext } from '@/features/shared/panels/panelStatus';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { CardNestingContext } from '@/ui/components/cardNesting';
 import { stubViewport } from '@/ui/hooks/stubViewport';
-
 import { CoursesPanel } from './CoursesPanel';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
 
@@ -26,14 +27,42 @@ afterEach(() => {
 });
 
 const AT = '2027-03-10T12:00:00.000Z';
-const copy = panelsLaneText.courseAdmin.prices;
-const owners = panelsLaneText.courseAdmin.instructors;
-const show = (api: CourseAdminApi) =>
+const admin = panelsLaneText.courseAdmin;
+const copy = admin.prices;
+const owners = admin.instructors;
+const INSTRUCTOR = {
+  userId: '11111111-1111-4111-8111-111111111111',
+  alias: 'Dra. Pérez',
+  email: 'perez@ejemplo.mx',
+  subjectCount: 1,
+};
+
+function fakeApproval() {
+  return {
+    approve: vi.fn<ApprovalApi['approve']>(() =>
+      Promise.resolve(ok({ approved: 1, missingPrice: [] })),
+    ),
+    pendingCount: vi.fn<ApprovalApi['pendingCount']>(() =>
+      Promise.resolve(ok({ lessons: 0, subjects: 0 })),
+    ),
+    setSample: vi.fn<ApprovalApi['setSample']>(() => Promise.resolve(ok(1))),
+    readDraft: vi.fn<ApprovalApi['readDraft']>(() => Promise.resolve(ok(null))),
+    saveDraft: vi.fn<ApprovalApi['saveDraft']>(() => Promise.resolve(ok(true as const))),
+    clearDraft: vi.fn<ApprovalApi['clearDraft']>(() => Promise.resolve(ok(true as const))),
+  };
+}
+
+const show = (api: CourseAdminApi, approval = fakeApproval(), recount = vi.fn<() => void>()) => {
   render(
     <MemoryRouter>
-      <CoursesPanel api={api} />
+      <RecountContext value={recount}>
+        <CoursesPanel api={api} approval={approval} />
+      </RecountContext>
     </MemoryRouter>,
   );
+  return { approval, recount, user: userEvent.setup() };
+};
+
 const subject = (id: string, title: string, patch: object = {}) => ({
   id,
   title,
@@ -42,13 +71,13 @@ const subject = (id: string, title: string, patch: object = {}) => ({
   instructorAlias: null,
   ...patch,
 });
-const INSTRUCTOR = {
-  userId: '11111111-1111-4111-8111-111111111111',
-  alias: 'Dra. Pérez',
-  email: 'perez@ejemplo.mx',
-  subjectCount: 1,
-};
-
+const lesson = (id: string, title: string, patch: object = {}) => ({
+  id,
+  title,
+  status: 'published',
+  isFreeSample: false,
+  ...patch,
+});
 const product = (patch: Partial<AdminProduct>): AdminProduct => ({
   productId: 'p-l1',
   kind: 'lesson',
@@ -62,7 +91,6 @@ const product = (patch: Partial<AdminProduct>): AdminProduct => ({
   prices: [],
   ...patch,
 });
-
 const price = (amountMxn: number) => [
   {
     id: `pr-${String(amountMxn)}`,
@@ -72,6 +100,7 @@ const price = (amountMxn: number) => [
     stripePriceId: null,
   },
 ];
+const CODO = { productId: 'p-l2', targetId: 'l2', title: 'Codo' };
 
 function anatomyApi(products: AdminProduct[], overrides: Record<string, unknown> = {}) {
   return fakeApi({
@@ -82,332 +111,435 @@ function anatomyApi(products: AdminProduct[], overrides: Record<string, unknown>
       Promise.resolve(
         ok(id === 's1' ? [{ id: 'b1', title: 'Miembro superior', status: 'published' }] : []),
       ),
-    listLessons: () =>
-      Promise.resolve(
-        ok([
-          { id: 'l1', title: 'Hombro', status: 'published' },
-          { id: 'l2', title: 'Codo', status: 'published' },
-        ]),
-      ),
+    listLessons: () => Promise.resolve(ok([lesson('l1', 'Hombro'), lesson('l2', 'Codo')])),
     ...overrides,
   });
 }
 
-const priceBox = (name: string) =>
-  screen.findByRole('textbox', { name: `Precio de ${name}, en pesos con IVA` });
+const priceBox = (name: string) => screen.findByRole('textbox', { name: copy.priceFor(name) });
+const monthsBox = (name: string) => screen.getByRole('textbox', { name: copy.monthsFor(name) });
+const sampleBox = (name: string) => screen.getByRole('checkbox', { name: copy.sampleFor(name) });
+const rowOf = (name: string) =>
+  within(
+    screen.getByRole('link', { name: copy.openContentFor(name) }).closest('tr') as HTMLElement,
+  );
+const quickPrice = () => screen.findByRole('textbox', { name: copy.quick.priceLabel('Anatomía') });
+const quickMonths = () =>
+  screen.findByRole('textbox', { name: copy.quick.monthsLabel('Anatomía') });
+const button = (name: string) => screen.getByRole('button', { name });
+const ask = () => within(screen.getByRole('alertdialog'));
 
-describe('CoursesPanel', () => {
-  it('abre el curso al que le faltan precios y lo muestra con curso completo, unidad y clases', async () => {
-    const api = anatomyApi([
-      product({ prices: price(1.5) }),
-      product({ productId: 'p-l2', targetId: 'l2', title: 'Codo' }),
-    ]);
-    show(api);
-    const courses = await screen.findByRole('navigation', { name: 'Cursos' });
+describe('CoursesPanel. La hoja del curso', () => {
+  it('abre el curso al que le faltan precios, con su tabla y sin nada por guardar', async () => {
+    show(anatomyApi([product({ prices: price(1.5) }), product(CODO)]));
+    const courses = within(await screen.findByRole('navigation', { name: copy.coursesTitle }));
     // Anatomía cuenta curso completo, unidad y Codo. Fisiología no tiene unidades, solo le falta el curso completo
-    expect(within(courses).getByText('Faltan 3 precios')).toBeInTheDocument();
-    expect(within(courses).getByText('Falta 1 precio')).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Anatomía', level: 2 })).toBeInTheDocument();
-    expect(screen.getByText('1 unidad · 2 clases')).toBeInTheDocument();
+    expect(courses.getByText(copy.status.missing(3))).toBeInTheDocument();
+    expect(courses.getByText(copy.status.missing(1))).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Anatomía', level: 2 })).toBeInTheDocument();
+    expect(screen.getByText(copy.counts(1, 2))).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: copy.tableCaption('Anatomía') })).toBeInTheDocument();
     expect(await priceBox('Hombro')).toHaveValue('1.50');
     expect(await priceBox('Codo')).toHaveValue('');
-    expect(await priceBox('Curso completo')).toHaveValue('');
-    expect(screen.getAllByText('Todavía no se vende')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Sin cambios por guardar' })).toBeDisabled();
+    expect(await priceBox(copy.wholeCourse)).toHaveValue('');
+    expect(monthsBox('Hombro')).toHaveValue('6');
+    expect(rowOf('Hombro').getByText(copy.statusNames.published)).toBeInTheDocument();
+    expect(screen.getByText(copy.courseApproved)).toBeInTheDocument();
+    expect(button(copy.nothing)).toBeDisabled();
+    expect(button(copy.draft.save)).toBeDisabled();
   });
 
-  it('el mismo precio para cada clase, la suma para la unidad y el curso, y una sola confirmación', async () => {
-    const api = anatomyApi([
-      product({ prices: price(1.5) }),
-      product({ productId: 'p-l2', targetId: 'l2', title: 'Codo' }),
-    ]);
-    const user = userEvent.setup();
-    show(api);
-    await user.type(
-      await screen.findByRole('textbox', { name: 'Precio de cada clase, con IVA' }),
-      '2',
-    );
-    // Primero solo llena la clase vacía, sin pisar el precio que ya tenía Hombro
-    await user.click(screen.getByRole('button', { name: 'Poner en la clase sin precio' }));
-    expect(await priceBox('Codo')).toHaveValue('2');
-    expect(await priceBox('Hombro')).not.toHaveValue('2');
-    await user.click(screen.getByRole('button', { name: 'Cambiar el precio de las 2 clases' }));
-    expect(await priceBox('Hombro')).toHaveValue('2');
-    expect(screen.getByText('Antes 1.50 MXN')).toBeInTheDocument();
-    expect(screen.getAllByText('Suma de sus clases 4 MXN')).toHaveLength(2);
-    await user.click(
-      screen.getByRole('button', { name: 'Usar la suma de las clases en Miembro superior' }),
-    );
-    expect(await priceBox('Miembro superior')).toHaveValue('4');
-    await user.type(await priceBox('Curso completo'), '3.5');
-
-    await user.click(screen.getByRole('button', { name: 'Guardar 4 precios' }));
-    const confirm = await screen.findByRole('alertdialog', { name: 'Guardar precios' });
-    expect(within(confirm).getByText(/Vas a guardar 4 precios de Anatomía/)).toBeInTheDocument();
-    expect(within(confirm).getByText('1.50 MXN → 2 MXN')).toBeInTheDocument();
-    expect(within(confirm).getByText('Nuevo, 3.50 MXN')).toBeInTheDocument();
-    // Avisa lo incoherente y lo que se pone a la venta por primera vez
-    expect(
-      within(confirm).getByText('Cuesta menos que Miembro superior, que vale 4 MXN'),
-    ).toBeInTheDocument();
-    expect(within(confirm).getAllByText('Se pone a la venta')).toHaveLength(2);
-    expect(
-      within(confirm).getByText(/2 renglones se ponen a la venta por primera vez/),
-    ).toBeInTheDocument();
-    expect(api.setProductPrice).not.toHaveBeenCalled();
-    await user.click(within(confirm).getByRole('button', { name: 'Sí, guardar' }));
-
-    expect(await screen.findByText('Quedaron guardados 4 precios.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver la tienda como alumno' })).toHaveAttribute(
+  it('el nombre de cada renglón abre su contenido, y dice cómo nace un curso nuevo', async () => {
+    show(anatomyApi([]));
+    await priceBox('Hombro');
+    const link = (name: string) => screen.getByRole('link', { name: copy.openContentFor(name) });
+    expect(link('Hombro')).toHaveAttribute(
       'href',
-      '/cursos',
+      panelsLaneText.instructor.lessonPath('s1', 'l1'),
     );
-    expect(api.setProductPrice).toHaveBeenCalledTimes(4);
+    expect(link(copy.wholeCourse)).toHaveAttribute(
+      'href',
+      panelsLaneText.instructor.subjectPath('s1'),
+    );
+    expect(screen.getByRole('link', { name: copy.newCourseLink })).toHaveAttribute(
+      'href',
+      panelsNav.paths.adminPeople,
+    );
+  });
+
+  it('sin cursos lo dice, y una falla de la lista se reintenta', async () => {
+    show(fakeApi());
+    expect(await screen.findByText(copy.coursesEmpty)).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    cleanup();
+    const listProducts = vi.fn().mockResolvedValueOnce(fail('network')).mockResolvedValue(ok([]));
+    const { user } = show(anatomyApi([], { listProducts }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await user.click(button(admin.retry));
+    expect(await screen.findByRole('heading', { name: 'Anatomía' })).toBeInTheDocument();
+  });
+});
+
+describe('CoursesPanel. Un valor para todo el curso', () => {
+  it('Guardar pone el precio en todas las clases de una vez, y avisa si alguna costaba otra cosa', async () => {
+    const api = anatomyApi([product({ prices: price(1.5) }), product(CODO)]);
+    const { user, recount } = show(api);
+    await user.clear(await quickPrice());
+    await user.type(await quickPrice(), '2');
+    await user.click(button(copy.quick.savePrice('Anatomía')));
+    expect(ask().getByText(copy.quick.confirmTitle('2 MXN'))).toBeInTheDocument();
+    expect(ask().getByText(copy.quick.confirmBody(1, 2, '2 MXN'))).toBeInTheDocument();
+    expect(api.setProductPrice).not.toHaveBeenCalled();
+    await user.click(ask().getByRole('button', { name: copy.quick.confirm }));
+    expect(await screen.findByText(copy.saved(2))).toBeInTheDocument();
+    expect(api.setProductPrice).toHaveBeenCalledTimes(2);
     expect(api.setProductPrice).toHaveBeenCalledWith({
       productId: 'p-l1',
       amountMxn: 2,
       billing: 'one_time',
       stripePriceId: null,
     });
-    // La unidad y el curso aún no se vendían. Se ponen a la venta con los meses de las clases y se muestran
+    // Ni la unidad ni el curso completo cambian
+    expect(api.createProduct).not.toHaveBeenCalled();
+    expect(recount).toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: copy.viewStore })).toHaveAttribute('href', '/cursos');
+  });
+
+  it('sin precios anteriores se guarda sin preguntar, y un monto ilegible no', async () => {
+    const api = anatomyApi([]);
+    const { user } = show(api);
+    await user.type(await quickPrice(), 'diez');
+    await user.click(button(copy.quick.savePrice('Anatomía')));
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.invalid);
+    expect(api.createProduct).not.toHaveBeenCalled();
+    await user.clear(await quickPrice());
+    await user.type(await quickPrice(), '3');
+    await user.click(button(copy.quick.savePrice('Anatomía')));
+    expect(await screen.findByText(copy.saved(2))).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(api.createProduct).toHaveBeenCalledWith({
-      kind: 'block',
-      targetId: 'b1',
-      accessMonths: 6,
+      kind: 'lesson',
+      targetId: 'l1',
+      accessMonths: 12,
     });
-    expect(api.createProduct).toHaveBeenCalledWith({
-      kind: 'subject',
-      targetId: 's1',
-      accessMonths: 6,
+  });
+
+  it('los meses cambian todo lo que ya se vende, y lo demás los toma al ponerle precio', async () => {
+    const api = anatomyApi([product({ prices: price(1.5) })]);
+    const { user } = show(api);
+    await user.clear(await quickMonths());
+    await user.type(await quickMonths(), '40');
+    await user.click(button(copy.quick.saveMonths('Anatomía')));
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.monthsInvalid);
+    await user.clear(await quickMonths());
+    await user.type(await quickMonths(), '9');
+    await user.click(button(copy.quick.saveMonths('Anatomía')));
+    await waitFor(() => {
+      expect(api.updateProduct).toHaveBeenCalledWith({
+        productId: 'p-l1',
+        accessMonths: 9,
+        visible: true,
+      });
     });
+    expect(api.updateProduct).toHaveBeenCalledTimes(1);
+    expect(monthsBox('Codo')).toHaveValue('9');
+  });
+
+  it('Editar lleva a la casilla', async () => {
+    const { user } = show(anatomyApi([]));
+    await quickPrice();
+    await user.click(button(copy.quick.editPrice('Anatomía')));
+    expect(await quickPrice()).toHaveFocus();
+  });
+});
+
+describe('CoursesPanel. La tabla', () => {
+  it('la suma, el precio de cada renglón y una sola confirmación con lo que cambia', async () => {
+    const api = anatomyApi([
+      product({ prices: price(1.5) }),
+      product({ ...CODO, prices: price(2.5) }),
+    ]);
+    const { user } = show(api);
+    await priceBox('Hombro');
+    await user.click(button(copy.useSumFor('Miembro superior')));
+    expect(await priceBox('Miembro superior')).toHaveValue('4');
+    await user.type(await priceBox(copy.wholeCourse), '3.5');
+    await user.clear(await priceBox('Hombro'));
+    await user.type(await priceBox('Hombro'), '2');
+    await user.click(button(copy.save(3)));
+    const confirm = ask();
+    expect(confirm.getByText(copy.confirmBody(3, 'Anatomía'))).toBeInTheDocument();
+    expect(confirm.getByText(copy.changeFromTo('1.50 MXN', '2 MXN'))).toBeInTheDocument();
+    expect(confirm.getByText(copy.changeNew('3.50 MXN'))).toBeInTheDocument();
+    // Avisa lo incoherente y lo que se pone a la venta por primera vez
+    expect(
+      confirm.getByText(copy.warn.cheaperThanUnit('Miembro superior', '4 MXN')),
+    ).toBeInTheDocument();
+    expect(confirm.getAllByText(copy.tags.newSale)).toHaveLength(2);
+    expect(api.setProductPrice).not.toHaveBeenCalled();
+    await user.click(confirm.getByRole('button', { name: copy.confirm }));
+    expect(await screen.findByText(copy.saved(3))).toBeInTheDocument();
+    expect(api.setProductPrice).toHaveBeenCalledTimes(3);
+    // La unidad y el curso aún no se vendían. Salen a la venta con los meses de las clases
+    for (const [kind, targetId] of [
+      ['block', 'b1'],
+      ['subject', 's1'],
+    ]) {
+      expect(api.createProduct).toHaveBeenCalledWith({ kind, targetId, accessMonths: 6 });
+    }
     expect(api.updateProduct).toHaveBeenCalledTimes(2);
     expect(api.updateProduct).toHaveBeenCalledWith(
       expect.objectContaining({ accessMonths: 6, visible: true }),
     );
   });
 
-  it('un monto ilegible no se guarda y se marca', async () => {
-    const api = anatomyApi([product({})]);
-    const user = userEvent.setup();
-    show(api);
-    await user.type(await priceBox('Hombro'), 'diez');
-    await user.click(screen.getByRole('button', { name: 'Deshacer cambios' }));
-    expect(await priceBox('Hombro')).toHaveValue('');
-    await user.type(await priceBox('Codo'), '0');
-    await user.type(await priceBox('Hombro'), '3');
-    await user.click(screen.getByRole('button', { name: 'Guardar 1 precio' }));
-    expect(await screen.findByText(/Corrige los montos marcados/)).toBeInTheDocument();
-    expect(screen.queryByRole('alertdialog')).toBeNull();
+  it('sin todas las clases con precio no propone una suma', async () => {
+    show(anatomyApi([product({ prices: price(1.5) })]));
+    await priceBox('Hombro');
+    expect(button(copy.useSumFor('Miembro superior'))).toBeDisabled();
+  });
+
+  it('los meses de un renglón se guardan sin tocar su precio', async () => {
+    const api = anatomyApi([product({ prices: price(1.5) })]);
+    const { user } = show(api);
+    await priceBox('Hombro');
+    await user.clear(monthsBox('Hombro'));
+    await user.type(monthsBox('Hombro'), '3');
+    await user.click(button(copy.save(1)));
+    expect(ask().getByText(copy.changeMonths(3))).toBeInTheDocument();
+    await user.click(ask().getByRole('button', { name: copy.confirm }));
+    await waitFor(() => {
+      expect(api.updateProduct).toHaveBeenCalledWith({
+        productId: 'p-l1',
+        accessMonths: 3,
+        visible: true,
+      });
+    });
     expect(api.setProductPrice).not.toHaveBeenCalled();
   });
 
-  it('si el servidor falla a la mitad dice cuántos quedaron', async () => {
-    let calls = 0;
-    const api = anatomyApi(
-      [product({}), product({ productId: 'p-l2', targetId: 'l2', title: 'Codo' })],
-      {
-        setProductPrice: () => {
-          calls += 1;
-          return Promise.resolve(calls === 1 ? ok('x') : fail('network'));
-        },
-      },
-    );
-    const user = userEvent.setup();
-    show(api);
+  it('un monto ilegible no se guarda y se marca, y Deshacer lo quita', async () => {
+    const api = anatomyApi([product({})]);
+    const { user } = show(api);
+    await user.type(await priceBox('Codo'), '0');
     await user.type(await priceBox('Hombro'), '3');
-    await user.type(await priceBox('Codo'), '4');
-    await user.click(screen.getByRole('button', { name: 'Guardar 2 precios' }));
-    await user.click(await screen.findByRole('button', { name: 'Sí, guardar' }));
-    expect(await screen.findByText(/Se guardaron 1 de 2/)).toBeInTheDocument();
+    await user.click(button(copy.save(1)));
+    expect(await screen.findByText(copy.fixInvalid)).toBeInTheDocument();
+    expect(await priceBox('Codo')).toBeInvalid();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(api.setProductPrice).not.toHaveBeenCalled();
+    await user.click(button(copy.undo));
+    expect(await priceBox('Codo')).toHaveValue('');
+    expect(button(copy.nothing)).toBeDisabled();
   });
 
-  it('lo escondido sin precio se pone a la venta con sus meses, lo escondido con precio sigue escondido', async () => {
-    // Así nacía todo lo creado con la pantalla anterior, escondido y sin precio
+  it('si el servidor falla a la mitad dice cuántos quedaron y lo que falta sigue en su casilla', async () => {
+    const setProductPrice = vi
+      .fn()
+      .mockResolvedValueOnce(ok('x'))
+      .mockResolvedValue(fail('network'));
+    const api = anatomyApi([product({}), product(CODO)], { setProductPrice });
+    const { user } = show(api);
+    await user.type(await priceBox('Hombro'), '3');
+    await user.type(await priceBox('Codo'), '4');
+    await user.click(button(copy.save(2)));
+    await user.click(ask().getByRole('button', { name: copy.confirm }));
+    expect((await screen.findAllByText(copy.partial(1, 2))).length).toBeGreaterThan(0);
+    expect(await priceBox('Codo')).toHaveValue('4');
+  });
+
+  it('lo escondido sin precio sale a la venta, lo escondido con precio sigue así hasta que se pida', async () => {
     const api = anatomyApi([
       product({ visible: false, accessMonths: 3 }),
-      product({
-        productId: 'p-l2',
-        targetId: 'l2',
-        title: 'Codo',
-        visible: false,
-        prices: price(5),
-      }),
+      product({ ...CODO, visible: false, prices: price(5) }),
     ]);
-    const user = userEvent.setup();
-    show(api);
+    const { user } = show(api);
     await user.type(await priceBox('Hombro'), '2');
     await user.clear(await priceBox('Codo'));
     await user.type(await priceBox('Codo'), '6');
-    await user.click(screen.getByRole('button', { name: 'Guardar 2 precios' }));
-    const confirm = await screen.findByRole('alertdialog', { name: 'Guardar precios' });
-    expect(within(confirm).getByText('Se pone a la venta')).toBeInTheDocument();
-    expect(within(confirm).getByText(/Sigue escondido de la tienda/)).toBeInTheDocument();
-    await user.click(within(confirm).getByRole('button', { name: 'Sí, guardar' }));
-    expect(await screen.findByText('Quedaron guardados 2 precios.')).toBeInTheDocument();
-    expect(api.createProduct).not.toHaveBeenCalled();
+    await user.click(button(copy.save(2)));
+    expect(ask().getByText(copy.tags.newSale)).toBeInTheDocument();
+    expect(ask().getByText(copy.tags.stillHidden)).toBeInTheDocument();
+    await user.click(ask().getByRole('button', { name: copy.confirm }));
+    expect(await screen.findByText(copy.saved(2))).toBeInTheDocument();
     expect(api.updateProduct).toHaveBeenCalledTimes(1);
     expect(api.updateProduct).toHaveBeenCalledWith({
       productId: 'p-l1',
       accessMonths: 3,
       visible: true,
     });
+    // Su estatus lo dice y con un clic vuelve a la tienda
+    await user.click(button(copy.showFor('Codo')));
+    expect(await screen.findByText(copy.shown('Codo'))).toBeInTheDocument();
+    expect(api.updateProduct).toHaveBeenLastCalledWith({
+      productId: 'p-l2',
+      accessMonths: 6,
+      visible: true,
+    });
+  });
+});
+
+describe('CoursesPanel. El borrador', () => {
+  it('guarda lo tecleado sin cambiar lo que se cobra', async () => {
+    const api = anatomyApi([product({ prices: price(1.5) })]);
+    const { user, approval } = show(api);
+    await user.type(await priceBox('Codo'), '4');
+    await user.click(button(copy.draft.save));
+    expect(await screen.findByText(copy.draft.saved)).toBeInTheDocument();
+    expect(approval.saveDraft).toHaveBeenCalledWith('s1', [
+      { key: 'lesson:l2', amountMxn: 4, months: null },
+    ]);
+    expect(api.setProductPrice).not.toHaveBeenCalled();
+    expect(await priceBox('Codo')).toHaveValue('4');
   });
 
-  it('el buscador sugiere mientras se escribe y lleva a la clase de otro curso', async () => {
-    const api = anatomyApi(
-      [
-        product({ prices: price(1.5) }),
-        product({
-          productId: 'p-f',
-          targetId: 'f1',
-          title: 'Potencial de acción',
-          contextTitle: 'Fisiología',
-          prices: price(2),
-        }),
-      ],
-      {
-        listBlocks: (id: string) =>
-          Promise.resolve(
-            ok(
-              id === 's2'
-                ? [{ id: 'fb', title: 'Neurofisiología', status: 'published' }]
-                : [{ id: 'b1', title: 'Miembro superior', status: 'published' }],
-            ),
-          ),
-        listLessons: (id: string) =>
-          Promise.resolve(
-            ok(
-              id === 'fb'
-                ? [{ id: 'f1', title: 'Potencial de acción', status: 'published' }]
-                : [{ id: 'l1', title: 'Hombro', status: 'published' }],
-            ),
-          ),
-      },
+  it('al volver el borrador sale en sus casillas, y descartarlo lo borra', async () => {
+    const approval = fakeApproval();
+    approval.readDraft.mockResolvedValue(
+      ok({ rows: [{ key: 'lesson:l2', amountMxn: 4.5, months: 3 }], savedAt: AT }),
     );
-    const user = userEvent.setup();
-    show(api);
-    expect(await screen.findByRole('heading', { name: 'Anatomía', level: 2 })).toBeInTheDocument();
-    const search = await screen.findByRole('combobox', { name: 'Buscar un curso, unidad o clase' });
-    await user.type(search, 'potenc');
-    const options = await screen.findAllByRole('option');
-    expect(options[0]).toHaveTextContent('Potencial de acción');
-    expect(options[0]).toHaveTextContent('Clase de Fisiología');
-    await user.keyboard('{Enter}');
-    expect(
-      await screen.findByRole('heading', { name: 'Fisiología', level: 2 }),
-    ).toBeInTheDocument();
+    const { user } = show(anatomyApi([]), approval);
     await waitFor(async () => {
-      expect(await priceBox('Potencial de acción')).toHaveFocus();
+      expect(await priceBox('Codo')).toHaveValue('4.50');
     });
+    expect(monthsBox('Codo')).toHaveValue('3');
+    expect(screen.getByText(/^Borrador del .+ Solo tú lo ves\.$/)).toBeInTheDocument();
+    await user.click(button(copy.draft.discard));
+    expect(approval.clearDraft).toHaveBeenCalledWith('s1');
+    expect(await priceBox('Codo')).toHaveValue('');
   });
 
-  it('Meses y visibilidad guarda meses y visibilidad, rechaza meses fuera de rango y muestra la historia', async () => {
-    const api = anatomyApi([product({ prices: price(1.5), visible: false })], {
-      listPriceHistory: () =>
-        Promise.resolve(
-          ok([
-            {
-              id: 'a',
-              amountMxn: 1.5,
-              billing: 'one_time',
-              stripePriceId: null,
-              validFrom: AT,
-              createdBy: null,
-              isCurrent: true,
-            },
-          ]),
-        ),
+  it('guardar los precios del borrador lo cierra', async () => {
+    const approval = fakeApproval();
+    approval.readDraft.mockResolvedValue(
+      ok({ rows: [{ key: 'lesson:l2', amountMxn: 4, months: null }], savedAt: AT }),
+    );
+    const { user } = show(anatomyApi([]), approval);
+    await user.click(await screen.findByRole('button', { name: copy.save(1) }));
+    await user.click(ask().getByRole('button', { name: copy.confirm }));
+    expect(await screen.findByText(copy.saved(1))).toBeInTheDocument();
+    expect(approval.clearDraft).toHaveBeenCalledWith('s1');
+  });
+});
+
+describe('CoursesPanel. Aprobar', () => {
+  const waiting = () =>
+    anatomyApi([product({ prices: price(1.5) })], {
+      listLessons: () =>
+        Promise.resolve(ok([lesson('l1', 'Hombro'), lesson('l2', 'Codo', { status: 'pending' })])),
     });
-    const user = userEvent.setup();
-    show(api);
-    expect(await screen.findByText('Escondido de la tienda')).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: copy.settingsFor('Hombro') }));
-    const settings = await screen.findByRole('region', { name: copy.settingsFor('Hombro') });
-    const months = within(settings).getByLabelText('Meses de acceso');
-    await user.clear(months);
-    await user.type(months, '40');
-    await user.click(within(settings).getByRole('button', { name: 'Guardar ajustes' }));
-    expect(await within(settings).findByText('Escribe un número de 1 a 36.')).toBeInTheDocument();
-    expect(api.updateProduct).not.toHaveBeenCalled();
-    await user.clear(months);
-    await user.type(months, '12');
-    await user.click(within(settings).getByLabelText('Mostrar en la tienda'));
-    await user.click(within(settings).getByRole('button', { name: 'Guardar ajustes' }));
+
+  it('lo pendiente se ve en la lista y en su renglón, y un clic lo aprueba', async () => {
+    const api = waiting();
+    const { user, approval, recount } = show(api);
+    const courses = within(await screen.findByRole('navigation', { name: copy.coursesTitle }));
+    expect(courses.getByText(/1 por aprobar/)).toBeInTheDocument();
+    expect(screen.getByText(copy.pendingHint)).toBeInTheDocument();
+    await user.click(button(copy.approveFor('Codo')));
+    expect(await screen.findByText(copy.approved('Codo', 1))).toBeInTheDocument();
+    expect(approval.approve).toHaveBeenCalledWith('lesson', 'l2');
+    expect(recount).toHaveBeenCalled();
     await waitFor(() => {
-      expect(api.updateProduct).toHaveBeenCalledWith({
-        productId: 'p-l1',
-        accessMonths: 12,
-        visible: true,
-      });
+      expect(api.listSubjects).toHaveBeenCalledTimes(2);
     });
-    const history = within(settings).getByRole('region', { name: 'Historia de precios' });
-    expect(await within(history).findByText('Vigente')).toBeInTheDocument();
-    expect(within(history).getByText(/1.50 MXN/)).toBeInTheDocument();
-    await user.click(within(settings).getByRole('button', { name: copy.closeSettings }));
-    expect(screen.queryByRole('region', { name: copy.settingsFor('Hombro') })).toBeNull();
   });
 
-  it('dice la falla de la lista y la reintenta', async () => {
-    let calls = 0;
-    const api = anatomyApi([], {
-      listProducts: () => {
-        calls += 1;
-        return Promise.resolve(calls === 1 ? fail('network') : ok([]));
-      },
+  it('Aprobar curso aprueba todo y dice qué se quedó esperando su precio', async () => {
+    const approval = fakeApproval();
+    approval.approve.mockResolvedValue(
+      ok({ approved: 2, missingPrice: [{ lessonId: 'l2', title: 'Codo' }] }),
+    );
+    const { user } = show(waiting(), approval);
+    await user.click(await screen.findByRole('button', { name: copy.approveCourse }));
+    const note = await screen.findByText(new RegExp(copy.approveMissing(['Codo']).slice(0, 40)));
+    expect(note).toHaveTextContent(copy.approved(copy.wholeCourse, 2));
+    expect(approval.approve).toHaveBeenCalledWith('subject', 's1');
+    expect(screen.queryByText(copy.courseApproved)).not.toBeInTheDocument();
+  });
+});
+
+describe('CoursesPanel. Las clases de muestra', () => {
+  const sampled = () =>
+    anatomyApi([], {
+      listLessons: () =>
+        Promise.resolve(ok([lesson('l1', 'Hombro', { isFreeSample: true }), lesson('l2', 'Codo')])),
     });
-    const user = userEvent.setup();
-    show(api);
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
-    expect(await screen.findByRole('heading', { name: 'Anatomía', level: 2 })).toBeInTheDocument();
+
+  it('se ven gratis, no cuentan como precio faltante y el precio para todas no las toca', async () => {
+    const api = sampled();
+    const { user } = show(api);
+    const courses = within(await screen.findByRole('navigation', { name: copy.coursesTitle }));
+    // Curso completo, unidad y Codo
+    expect(courses.getByText(copy.status.missing(3))).toBeInTheDocument();
+    expect(sampleBox('Hombro')).toBeChecked();
+    expect(sampleBox('Miembro superior')).toBePartiallyChecked();
+    expect(await priceBox('Hombro')).toHaveAttribute('placeholder', copy.samplePrice);
+    await user.type(await quickPrice(), '2');
+    await user.click(button(copy.quick.savePrice('Anatomía')));
+    expect(await screen.findByText(copy.saved(1))).toBeInTheDocument();
+    expect(api.createProduct).toHaveBeenCalledTimes(1);
+    expect(api.createProduct).toHaveBeenCalledWith(expect.objectContaining({ targetId: 'l2' }));
   });
 
-  it('el curso enlaza a su contenido y dice cómo nace un curso nuevo', async () => {
-    show(anatomyApi([]));
-    expect(
-      await screen.findByRole('link', {
-        name: panelsLaneText.courseAdmin.editContentFor('Anatomía'),
-      }),
-    ).toHaveAttribute('href', panelsLaneText.instructor.subjectPath('s1'));
-    expect(screen.getByText(copy.newCourse)).toBeInTheDocument();
+  it('una clase y una unidad cambian de una vez, y el curso completo pide confirmación', async () => {
+    const { user, approval } = show(sampled());
+    await priceBox('Hombro');
+    await user.click(sampleBox('Hombro'));
+    expect(approval.setSample).toHaveBeenLastCalledWith('lesson', 'l1', false);
+    expect(await screen.findByText(copy.sampleOff('Hombro'))).toBeInTheDocument();
+    await user.click(sampleBox('Miembro superior'));
+    await waitFor(() => {
+      expect(approval.setSample).toHaveBeenLastCalledWith('block', 'b1', true);
+    });
+    await waitFor(() => {
+      expect(sampleBox(copy.wholeCourse)).toBeEnabled();
+    });
+    await user.click(sampleBox(copy.wholeCourse));
+    expect(ask().getByText(copy.sampleCourse.onBody('Anatomía'))).toBeInTheDocument();
+    expect(approval.setSample).toHaveBeenCalledTimes(2);
+    await user.click(ask().getByRole('button', { name: copy.sampleCourse.on }));
+    await waitFor(() => {
+      expect(approval.setSample).toHaveBeenLastCalledWith('subject', 's1', true);
+    });
   });
+});
 
-  it('sin cursos lo dice, sin hoja de precios', async () => {
-    show(fakeApi());
-    expect(await screen.findByText(copy.coursesEmpty)).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-  });
-
-  it('asigna al instructor en la hoja del curso sin volver a leer el catálogo ni borrar lo tecleado', async () => {
+describe('CoursesPanel. El instructor y el buscador', () => {
+  it('asigna al instructor sin borrar lo tecleado, y al volver al curso sigue ahí', async () => {
+    let owner: object = {};
     const api = anatomyApi([product({})], {
       listInstructors: () => Promise.resolve(ok([INSTRUCTOR])),
+      listSubjects: () =>
+        Promise.resolve(ok([subject('s1', 'Anatomía', owner), subject('s2', 'Fisiología')])),
+      assignSubjectInstructor: () => {
+        owner = { instructorId: INSTRUCTOR.userId, instructorAlias: INSTRUCTOR.alias };
+        return Promise.resolve(ok(true as const));
+      },
     });
-    const user = userEvent.setup();
-    show(api);
+    const { user } = show(api);
     await user.type(await priceBox('Hombro'), '3');
     await user.selectOptions(
       screen.getByLabelText(owners.ownerLabelFor('Anatomía')),
       INSTRUCTOR.userId,
     );
-    await user.click(screen.getByRole('button', { name: owners.assignFor('Anatomía') }));
+    await user.click(button(owners.assignFor('Anatomía')));
     expect(await screen.findByText(owners.assigned)).toBeInTheDocument();
     expect(api.assignSubjectInstructor).toHaveBeenCalledWith('s1', INSTRUCTOR.userId);
     expect(await priceBox('Hombro')).toHaveValue('3');
-    expect(api.listSubjects).toHaveBeenCalledTimes(1);
-    // Al ir a otro curso y volver sigue el instructor recién asignado
-    const courses = screen.getByRole('navigation', { name: copy.coursesTitle });
-    await user.click(within(courses).getByRole('button', { name: /Fisiología/ }));
+    const courses = within(screen.getByRole('navigation', { name: copy.coursesTitle }));
+    await user.click(courses.getByRole('button', { name: /Fisiología/ }));
     expect(screen.getByLabelText(owners.ownerLabelFor('Fisiología'))).toHaveValue('');
-    await user.click(within(courses).getByRole('button', { name: /Anatomía/ }));
+    await user.click(courses.getByRole('button', { name: /Anatomía/ }));
     expect(screen.getByLabelText(owners.ownerLabelFor('Anatomía'))).toHaveValue(INSTRUCTOR.userId);
   });
 
   it('al regresar al panel vuelve a leer los instructores, por si en Personas se nombró a alguien', async () => {
     const api = anatomyApi([product({})]);
+    const approval = fakeApproval();
     const board = (visit: number) => (
       <MemoryRouter>
         <CardNestingContext value={{ title: 'Cursos y precios', visit }}>
-          <CoursesPanel api={api} />
+          <CoursesPanel api={api} approval={approval} />
         </CardNestingContext>
       </MemoryRouter>
     );
@@ -442,40 +574,43 @@ describe('CoursesPanel', () => {
         .mockResolvedValueOnce(fail('network'))
         .mockResolvedValue(ok([INSTRUCTOR])),
     });
-    const user = userEvent.setup();
-    show(api);
+    const { user } = show(api);
     expect(await screen.findByText(owners.current('Dra. Pérez'))).toBeInTheDocument();
     expect(screen.queryByText(owners.listEmpty)).not.toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: panelsLaneText.courseAdmin.retry }));
+    await user.click(await screen.findByRole('button', { name: admin.retry }));
     expect(
       await screen.findByRole('combobox', { name: owners.ownerLabelFor('Anatomía') }),
     ).toHaveValue(INSTRUCTOR.userId);
   });
 
-  it('una clase de muestra lo dice, no cuenta como precio faltante y el mismo precio no la toca', async () => {
-    const api = anatomyApi([], {
-      listLessons: () =>
+  it('el buscador sugiere mientras se escribe y lleva a la clase de otro curso', async () => {
+    const other = (id: string) => id === 's2' || id === 'fb';
+    const api = anatomyApi([product({ prices: price(1.5) })], {
+      listBlocks: (id: string) =>
         Promise.resolve(
           ok([
-            { id: 'l1', title: 'Hombro', status: 'published', isFreeSample: true },
-            { id: 'l2', title: 'Codo', status: 'published', isFreeSample: false },
+            other(id)
+              ? { id: 'fb', title: 'Neurofisiología', status: 'published' }
+              : { id: 'b1', title: 'Miembro superior', status: 'published' },
           ]),
         ),
+      listLessons: (id: string) =>
+        Promise.resolve(
+          ok([other(id) ? lesson('f1', 'Potencial de acción') : lesson('l1', 'Hombro')]),
+        ),
     });
-    const user = userEvent.setup();
-    show(api);
-    const courses = await screen.findByRole('navigation', { name: copy.coursesTitle });
-    // Curso completo, unidad y Codo. Hombro es de muestra
-    expect(within(courses).getByText(copy.status.missing(3))).toBeInTheDocument();
-    expect(screen.getByText(copy.counts(1, 2))).toBeInTheDocument();
-    const sample = screen.getByRole('rowheader', { name: /Hombro/ });
-    expect(sample).toHaveTextContent(copy.freeSample);
-    expect(sample).not.toHaveTextContent(copy.notSold);
-    await user.type(screen.getByRole('textbox', { name: copy.sameLabel }), '2');
-    await user.click(screen.getByRole('button', { name: copy.sameApply(1) }));
-    expect(await priceBox('Codo')).toHaveValue('2');
-    expect(await priceBox('Hombro')).toHaveValue('');
-    // La suma que se propone es solo la de las clases que se venden
-    expect(screen.getAllByText(/^Suma de sus clases 2 MXN/)).toHaveLength(2);
+    const { user } = show(api);
+    expect(await screen.findByRole('heading', { name: 'Anatomía' })).toBeInTheDocument();
+    await user.type(screen.getByRole('combobox', { name: copy.searchLabel }), 'potenc');
+    const options = await within(
+      screen.getByRole('listbox', { name: copy.searchLabel }),
+    ).findAllByRole('option');
+    expect(options[0]).toHaveTextContent('Potencial de acción');
+    expect(options[0]).toHaveTextContent('Clase de Fisiología');
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('heading', { name: 'Fisiología' })).toBeInTheDocument();
+    await waitFor(async () => {
+      expect(await priceBox('Potencial de acción')).toHaveFocus();
+    });
   });
 });

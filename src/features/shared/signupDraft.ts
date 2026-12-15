@@ -51,3 +51,21 @@ export function heardFromOf(
   }
   return { channel: draft.channel, influencerCode: code };
 }
+
+/** Un texto corto opcional listo para guardar, sin espacios de más. Vacío es null */
+export function lineOrNull(value: string | null | undefined): string | null {
+  const line = (value ?? '').replace(/\s+/g, ' ').trim();
+  return line === '' ? null : line;
+}
+
+interface Identity {
+  fullName?: string | null | undefined;
+  university?: string | null | undefined;
+}
+
+/** Lo mismo que llega, con el nombre completo y la universidad listos para guardar */
+export const cleanIdentity = <T extends Identity>(value: T) => ({
+  ...value,
+  fullName: lineOrNull(value.fullName),
+  university: lineOrNull(value.university),
+});

@@ -5,7 +5,7 @@ Migración `supabase/migrations/20261223000001_commissions.sql`, pruebas `supaba
 ## Cómo se calcula
 
 - Se calcula al pagarse una orden. `order_paid_effects` (el enganche de B1) llama a `commission_accrue_for_order`, que lee `order_attribution(comprador)` de E1.
-- Invitado directo de un promotor, gana el `direct_pct` de la fila del promotor. Invitado por un alumno de su cadena, gana el `second_pct`. Sin promotor o llegó solo, nada. Ningún porcentaje vive en el código, salen de `promoters` y se congelan en el renglón del libro.
+- Invitado directo de un promotor, gana el `direct_pct` de la fila del promotor. Invitado por alguien que el promotor trajo directamente, gana el `second_pct`. Más abajo, sin promotor o llegó solo, nada. Ningún porcentaje vive en el código, salen de `promoters` y se congelan en el renglón del libro.
 - La base es el monto cobrado en dinero de la orden, con IVA (`orders.charged_mxn`), sin los créditos. Los créditos al alumno que invitó son de E3 y aquí no se tocan.
 - Queda disponible a los `availableAfterDays` días del pago (8, en `platform_settings`, clave `commissions`).
 - Un promotor dado de baja no gana comisión nueva. Lo que ya ganó se conserva y se paga.
@@ -44,7 +44,7 @@ La migración da su comisión a las órdenes pagadas que no tienen comisión ni 
 
 - `accrual`. La ganancia, con nivel, porcentaje, base y `available_at`.
 - `reversal`. La anulación, con `reverses_id` y la razón.
-- `payout`. El pago de un corte, con la referencia de la transferencia y nunca una cuenta bancaria.
+- `payout`. Un pago, con la referencia de la transferencia y nunca una cuenta bancaria. Lleva el corte que liquida (`cut_id`) o va sin corte si en ese momento no había uno por pagar. `cut_mxn` dice qué parte del pago es de ese corte, cuando el pago incluyó algo más. Vacío es que todo es del corte.
 
 ## Lo que ve el promotor
 
@@ -54,7 +54,45 @@ La migración da su comisión a las órdenes pagadas que no tienen comisión ni 
 
 `admin_retry_commission` ya existía. Ahora tiene botón en Avisos (el aviso commission_failed trae la orden) y un campo por id de orden en la pantalla de Comisiones. Es repetible, no duplica nada.
 
+## Cambios del 15 de diciembre de 2026
+
+Migración `supabase/migrations/20270111000003_commission_balance_payout.sql`, pruebas `commission_balance_payout_test.sql` y `commission_cron_test.sql`. Todavía sin aplicar en la base real. Lo ya ganado, reversado y pagado no cambia.
+
+### Solo dos niveles
+
+Antes el `second_pct` se pagaba a cualquier profundidad. Ahora `order_attribution` contesta `direct` si el promotor trajo al comprador, `second` si lo trajo alguien que el promotor trajo directamente, y `none` de ahí para abajo. Vale para las compras que se paguen después de aplicar la migración. Los créditos del alumno que invitó salen de `inviter_id`, que no cambió, e Invitar y Mis comisiones leen el libro, así que tampoco cambian.
+
+### El corte se hace solo
+
+- `refresh_commission_cuts()` arma y cierra los cortes de los meses que ya terminaron, del más viejo al más nuevo, y devuelve cuántos. La corre Cron el día 1 de cada mes a las 12 y 17 UTC (trabajo `comisiones-corte`), y el panel la pide al abrirse con `admin_refresh_commission_cuts()`. Repetirla no hace nada. Sin pg_cron la migración no programa nada y basta con abrir el panel.
+- El corte anterior que quedó cerrado sin pagarse completo pasa a `abandoned`, con la nota de que fue automático, y lo que no se pagó entra al nuevo, porque cada corte suma todo el libro.
+- Un mes sin nada que pagar queda pagado de una vez.
+- Si hay una comisión de una orden devuelta sin su reversa, el corte se queda en borrador, sale el aviso `commission_cut_blocked` (uno por corte mientras siga abierto, con la primera orden en el detalle) y ahí se detiene. Se arregla con Repetir la comisión de esa orden, y la corrida siguiente lo cierra.
+- Lo que hizo Cron no lleva autor. Si lo pidió el admin, la bitácora lo dice con `automatic`.
+
+### Pagar el saldo completo
+
+`admin_pay_promoter(promotor, referencia, esperado)` registra un solo renglón por todo lo que se le debe hoy (lo disponible, más sus reversas, menos lo pagado) y devuelve el monto.
+
+- Si el último corte está cerrado y ese promotor no tiene su pago, el renglón lo liquida, con `cut_mxn` en la parte que es del corte. Cuando todos los promotores con algo que pagar ya tienen su pago, el corte pasa a pagado.
+- Nunca paga más que el saldo. Si una reversa lo bajó después del cierre, se paga menos y el renglón del corte queda liquidado con menos. Un segundo clic contesta que ese promotor no tiene saldo.
+- `esperado` es opcional y es lo que la pantalla mostraba. Si el saldo cambió mientras el admin hacía la transferencia, no registra nada y dice el monto de hoy.
+- No deja pagarse a uno mismo, ni a un promotor con una comisión de una orden devuelta sin su reversa.
+- `admin_record_commission_payout` (pagar el renglón de un corte) sigue igual.
+
+### Lo que cobra el instructor y la regalía de la plataforma
+
+Migración `supabase/migrations/20270111000001_sales_insights.sql`, prueba `sales_insights_test.sql`, cliente en `src/data/admin/sales`. Es lo que ve la tabla de ventas por instructor del tablero.
+
+- La base de cada instructor es lo vendido de sus cursos, menos lo devuelto, menos las comisiones de promotores de esas ventas. La regalía es la suma de las partes sobre esa base, y el balance es lo que queda para el instructor. Una base negativa no genera regalía. Los cursos sin instructor no llevan.
+- Quiénes reciben la regalía y cuánto le toca a cada parte lo captura el admin en Configuración y vive solo en la base, en `platform_royalty_terms`. El repositorio es público, así que esos nombres y porcentajes no van en el código, en las pruebas ni en los documentos.
+- La tabla solo se agrega. Cada venta usa el término vigente el día de su pago, así cambiar un porcentaje no mueve lo ya vendido. El primero que se guarda vale desde siempre y los demás desde que se guardan.
+- `admin_royalty()` da las partes vigentes, `admin_set_royalty(partes)` las reemplaza (hasta 6, con suma menor a 100, y vacío es dejar de retener) y `admin_royalty_split(rango)` dice cuánto le toca a cada parte. La suma da exacto la regalía de la tabla. El centavo que sobra va a la última parte.
+- Es un cálculo para el tablero. Todavía no hay un libro de pagos a instructores ni de la regalía.
+
 ## El corte mensual
+
+Es el camino a mano, que sigue funcionando. Desde el 15 de diciembre de 2026 los pasos 1 y 2 se hacen solos.
 
 1. El día 1 el admin arma el borrador del mes que cerró. `admin_commission_cut_draft(mes)` junta lo disponible al primer instante del mes siguiente (zona de `platform_settings`) y guarda un renglón por promotor con lo ganado, las reversas, lo pagado antes, el saldo y lo que se paga. Se puede volver a armar mientras es borrador.
 2. `admin_close_commission_cut` lo cierra. Si el libro cambió después de armar el borrador no deja cerrar, hay que rearmarlo. Desde el cierre nada del corte cambia.

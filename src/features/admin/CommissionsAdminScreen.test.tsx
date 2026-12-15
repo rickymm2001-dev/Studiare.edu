@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// Promotores y comisiones (E2), un panel de Administración. Saldos con la comisión y los alumnos de cada promotor, borrador
-// del mes, cierre, pago por promotor, el archivo para la transferencia y, plegado, de dónde llegó cada alumno y las compras
-// sin comisión. Con una API falsa, sin tocar la nube. Los montos y los porcentajes son datos de prueba
+// Promotores y comisiones (lámina 8), un panel de Administración. Los promotores con sus dos comisiones editables, su saldo y
+// su pago, los cortes de cada mes, el archivo para la transferencia y, plegado, de dónde llegó cada alumno y las compras sin
+// comisión. Con una API falsa, sin tocar la nube. Los montos y los porcentajes son datos de prueba
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -16,10 +16,14 @@ import type {
   SkippedCommission,
 } from '@/data/admin/commissions/commissionsApi';
 import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
+import { formatMxn } from '@/data/admin/courses/money';
+import type { PeopleApi } from '@/data/admin/people/peopleApi';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { peopleLaneText } from '@/i18n/lanes/people';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
-import { closedMonthOptions, monthLabel } from './commissionMonths';
+import { monthLabel } from './commissionMonths';
 import { CommissionsAdminScreen } from './CommissionsAdminScreen';
+import { todayInMerida } from './courseAdminDates';
 
 // Los promotores y la atribución se leen directo de la nube. Sin respuesta puesta, la nube no está
 const holder = vi.hoisted((): { cloud: unknown } => ({ cloud: null }));
@@ -67,12 +71,12 @@ const cut = (patch: Partial<CommissionCut> = {}): CommissionCut => ({
   id: CUT,
   month: '2027-02-01',
   cutoffAt: AT,
-  status: 'draft',
+  status: 'closed',
   promoters: 1,
   payableMxn: 60,
   paidMxn: 0,
   createdAt: AT,
-  closedAt: null,
+  closedAt: AT,
   ...patch,
 });
 const line = (patch: Partial<CutLine> = {}): CutLine => ({
@@ -101,6 +105,8 @@ function fakeApi(over: Partial<Record<keyof CommissionsApi, unknown>> = {}) {
     recordPayout: vi.fn(() => Promise.resolve(ok(7))),
     abandonCut: vi.fn(() => Promise.resolve(ok({ unpaidMxn: 60 }))),
     retryCommission: vi.fn(() => Promise.resolve(ok({ rowsAdded: 1 }))),
+    payBalance: vi.fn(() => Promise.resolve(ok(100))),
+    refreshCuts: vi.fn(() => Promise.resolve(ok(0))),
   };
   const wrapped: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(over)) {
@@ -112,35 +118,83 @@ function fakeApi(over: Partial<Record<keyof CommissionsApi, unknown>> = {}) {
   };
 }
 
-describe('meses del corte', () => {
-  it('ofrece los doce meses ya cerrados, del más reciente al más viejo', () => {
-    const options = closedMonthOptions(new Date(2027, 2, 15));
-    expect(options).toHaveLength(12);
-    expect(options[0]?.value).toBe('2027-02-01');
-    expect(options[11]?.value).toBe('2026-03-01');
-    expect(monthLabel('2027-02-01')).toBe('febrero de 2027');
-  });
-});
+const savePromoter = () =>
+  vi.fn<PeopleApi['savePromoter']>(() => Promise.resolve({ ok: true, value: undefined } as never));
+
+const mount = (
+  api: CommissionsApi = fakeApi(),
+  people: Pick<PeopleApi, 'savePromoter'> = { savePromoter: savePromoter() },
+) => render(<CommissionsAdminScreen api={api} people={people} />, { wrapper: MemoryRouter });
+
+const promoters = async () =>
+  within(await screen.findByRole('table', { name: copy.balancesTitle }));
 
 describe('CommissionsAdminScreen', () => {
-  it('muestra los saldos y avisa del saldo negativo que se arrastra', async () => {
-    const api = fakeApi({
-      listBalances: () =>
-        Promise.resolve(
-          ok([
-            balance(),
-            balance({ promoterId: P2, alias: 'Beto', email: null, balanceMxn: -50, active: false }),
-          ]),
-        ),
-    });
-    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
-    expect(await screen.findByText('Ana Promotora')).toBeInTheDocument();
-    expect(screen.getByText('Beto')).toBeInTheDocument();
-    expect(screen.getByText(copy.carried)).toBeInTheDocument();
-    expect(screen.getByText(copy.inactive)).toBeInTheDocument();
+  it('el mes de un corte va con letra', () => {
+    expect(monthLabel('2027-02-01')).toBe('febrero de 2027');
   });
 
-  it('junto al saldo dice la comisión y los alumnos de cada promotor', async () => {
+  it('pone los cortes al corriente una vez antes de leer', async () => {
+    const order: string[] = [];
+    const api = fakeApi({
+      refreshCuts: () => {
+        order.push('corte');
+        return Promise.resolve(ok(1));
+      },
+      listBalances: () => {
+        order.push('saldos');
+        return Promise.resolve(ok([balance()]));
+      },
+      listCuts: () => {
+        order.push('cortes');
+        return Promise.resolve(ok([cut()]));
+      },
+    });
+    mount(api);
+    await promoters();
+    expect(await screen.findByRole('table', { name: copy.cutsTitle })).toBeVisible();
+    expect(order[0]).toBe('corte');
+    expect(api.refreshCuts).toHaveBeenCalledTimes(1);
+  });
+
+  it('si el corte no se pudo poner al corriente, lo demás sale igual', async () => {
+    mount(fakeApi({ refreshCuts: () => Promise.resolve(fail('invalid', 'No se pudo')) }));
+    expect((await promoters()).getByText('Ana Promotora')).toBeVisible();
+  });
+
+  it('muestra a cada promotor con su estado, sus dos comisiones y su saldo', async () => {
+    mount(
+      fakeApi({
+        listBalances: () =>
+          Promise.resolve(
+            ok([
+              balance({ availableMxn: 70, pendingMxn: 12, paidMxn: 30 }),
+              balance({
+                promoterId: P2,
+                alias: 'Beto',
+                email: null,
+                balanceMxn: -50,
+                active: false,
+              }),
+            ]),
+          ),
+      }),
+    );
+    const table = await promoters();
+    expect(table.getByRole('columnheader', { name: copy.colDirect })).toBeVisible();
+    expect(table.getByRole('columnheader', { name: copy.colSecond })).toBeVisible();
+    expect(table.getByText(copy.active)).toBeVisible();
+    expect(table.getByText(copy.inactive)).toBeVisible();
+    for (const amount of [70, 12, 30, -50]) {
+      expect(table.getAllByText(formatMxn(amount)).length).toBeGreaterThan(0);
+    }
+    // De baja solo se lee, sus comisiones no son botón
+    expect(
+      table.queryByRole('button', { name: copy.changeRate.direct('Beto', attribution.pct(20)) }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('dice los alumnos que trajo cada promotor', async () => {
     holder.cloud = {
       rpc: (name: string) =>
         Promise.resolve({
@@ -162,12 +216,40 @@ describe('CommissionsAdminScreen', () => {
           error: null,
         }),
     };
-    render(<CommissionsAdminScreen api={fakeApi()} />, { wrapper: MemoryRouter });
-    const table = await screen.findByRole('table', { name: copy.balancesTitle });
-    expect(
-      await within(table).findByText(copy.rates(attribution.pct(7.5), attribution.pct(2))),
-    ).toBeInTheDocument();
-    expect(within(table).getByRole('cell', { name: '3' })).toBeInTheDocument();
+    mount();
+    expect(await (await promoters()).findByRole('cell', { name: '3' })).toBeInTheDocument();
+  });
+
+  it('un clic en una comisión la edita y guarda las dos', async () => {
+    const people = { savePromoter: savePromoter() };
+    const api = fakeApi();
+    const user = userEvent.setup();
+    mount(api, people);
+    const table = await promoters();
+    await user.click(
+      table.getByRole('button', {
+        name: copy.changeRate.second('Ana Promotora', attribution.pct(10)),
+      }),
+    );
+    const second = screen.getByLabelText(copy.colSecond);
+    expect(second).toHaveValue('10');
+    await user.clear(second);
+    await user.type(second, '25');
+    await user.click(screen.getByRole('button', { name: copy.ratesSave }));
+    expect(await screen.findByText(peopleLaneText.promoter.secondRange)).toBeVisible();
+    expect(people.savePromoter).not.toHaveBeenCalled();
+    await user.clear(second);
+    await user.type(second, '2,5');
+    await user.click(screen.getByRole('button', { name: copy.ratesSave }));
+    await waitFor(() => {
+      expect(people.savePromoter).toHaveBeenCalledWith(P1, {
+        directPct: 20,
+        secondPct: 2.5,
+        note: null,
+      });
+    });
+    expect(await screen.findByText(copy.ratesSaved('Ana Promotora'))).toBeVisible();
+    expect(api.listBalances).toHaveBeenCalledTimes(2);
   });
 
   it('de dónde llegó cada alumno se lee hasta que se abre', async () => {
@@ -195,7 +277,7 @@ describe('CommissionsAdminScreen', () => {
     );
     holder.cloud = { rpc };
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={fakeApi()} />, { wrapper: MemoryRouter });
+    mount();
     await screen.findByText('Ana Promotora');
     expect(rpc.mock.calls.map(([name]) => name)).not.toContain('admin_list_attribution');
     await user.click(screen.getByText(attribution.attributionTitle, { selector: 'summary span' }));
@@ -204,182 +286,128 @@ describe('CommissionsAdminScreen', () => {
     expect(within(list).getByText(attribution.sourceLink)).toBeInTheDocument();
   });
 
-  it('arma el borrador del mes elegido y abre su corte', async () => {
+  it('registra el pago de todo el saldo con su referencia, y no sin ella', async () => {
     const api = fakeApi();
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
-    await screen.findByText('Ana Promotora');
-    await user.click(screen.getByRole('button', { name: copy.draftButton }));
-    await waitFor(() => {
-      expect(api.draftCut).toHaveBeenCalledTimes(1);
-    });
-    expect(api.draftCut.mock.calls[0]?.[0]).toMatch(/^\d{4}-\d{2}-01$/);
-    expect(await screen.findByText(copy.drafted)).toBeInTheDocument();
-    expect(
-      await screen.findByRole('heading', { name: copy.linesTitle('febrero de 2027') }),
-    ).toBeInTheDocument();
-  });
-
-  it('un error de la base al armar el borrador se dice en español', async () => {
-    const api = fakeApi({
-      draftCut: () => Promise.resolve(fail('invalid', 'Primero termina el corte anterior')),
-    });
-    const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
-    await screen.findByText('Ana Promotora');
-    await user.click(screen.getByRole('button', { name: copy.draftButton }));
-    expect(await screen.findByText('Primero termina el corte anterior')).toBeInTheDocument();
-  });
-
-  it('cierra el borrador solo después de confirmar', async () => {
-    const api = fakeApi();
-    const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
-    await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
-    // Al abrir un corte el foco pasa a su detalle, que queda abajo de la lista
-    const detail = (
-      await screen.findByRole('heading', { name: copy.linesTitle('febrero de 2027') })
-    ).closest<HTMLElement>('[tabindex="-1"]');
-    expect(detail).toHaveFocus();
-    await user.click(await screen.findByRole('button', { name: copy.closeButton }));
-    expect(api.closeCut).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: copy.closeConfirm }));
-    await waitFor(() => {
-      expect(api.closeCut).toHaveBeenCalledWith(CUT);
-    });
-    // El aviso sale dentro del corte, junto a lo que se hizo, y no lejos arriba
-    const done = await screen.findByText(copy.closed);
-    const heading = await screen.findByRole('heading', {
-      name: copy.linesTitle('febrero de 2027'),
-    });
-    expect(heading.closest('[tabindex="-1"]')?.contains(done)).toBe(true);
-  });
-
-  it('si el libro cambió, el cierre rechazado muestra el texto del servidor', async () => {
-    const api = fakeApi({
-      closeCut: () =>
-        Promise.resolve(fail('invalid', 'El libro cambió después de armar el borrador')),
-    });
-    const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
-    await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
-    await user.click(await screen.findByRole('button', { name: copy.closeButton }));
-    await user.click(screen.getByRole('button', { name: copy.closeConfirm }));
-    expect(
-      await screen.findByText('El libro cambió después de armar el borrador'),
-    ).toBeInTheDocument();
-  });
-
-  it('registra el pago con su referencia y no sin ella', async () => {
-    const api = fakeApi({
-      listCuts: () => Promise.resolve(ok([cut({ status: 'closed', closedAt: AT })])),
-    });
-    const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
-    await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
-    await user.click(await screen.findByRole('button', { name: copy.payFor('Ana Promotora') }));
+    mount(api);
+    await user.click(
+      (await promoters()).getByRole('button', { name: copy.payFor('Ana Promotora') }),
+    );
+    expect(screen.getByText(copy.payBody('Ana Promotora', formatMxn(100)))).toBeVisible();
     await user.click(screen.getByRole('button', { name: copy.payConfirm }));
-    expect(await screen.findByText(copy.referenceRequired)).toBeInTheDocument();
-    expect(api.recordPayout).not.toHaveBeenCalled();
-    await user.type(screen.getByLabelText(copy.referenceLabel), 'SPEI-123');
+    expect(await screen.findByText(copy.referenceRequired)).toBeVisible();
+    expect(api.payBalance).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText(copy.referenceLabel), ' SPEI 123 ');
     await user.click(screen.getByRole('button', { name: copy.payConfirm }));
     await waitFor(() => {
-      expect(api.recordPayout).toHaveBeenCalledWith(CUT, P1, 'SPEI-123');
+      expect(api.payBalance).toHaveBeenCalledWith(P1, 'SPEI 123', 100);
     });
-    expect(await screen.findByText(copy.paid)).toBeInTheDocument();
+    expect(await screen.findByText(copy.paid)).toBeVisible();
+    expect(api.listBalances).toHaveBeenCalledTimes(2);
   });
 
-  it('al admin no se le ofrece registrar su propio pago y se le dice quién lo hace', async () => {
-    useCloud.setState({ state: { status: 'linked', identity: { authId: P1 } } as never });
+  it('si el saldo cambió mientras se hacía la transferencia, lo dice y no cierra', async () => {
     const api = fakeApi({
-      listCuts: () => Promise.resolve(ok([cut({ status: 'closed', closedAt: AT })])),
+      payBalance: () => Promise.resolve(fail('invalid', 'El saldo cambió')),
     });
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
-    await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
-    expect(await screen.findByText(copy.ownPayment)).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: copy.payFor('Ana Promotora') }),
-    ).not.toBeInTheDocument();
-    useCloud.setState({ state: { status: 'signed-out' } as never });
+    mount(api);
+    await user.click(
+      (await promoters()).getByRole('button', { name: copy.payFor('Ana Promotora') }),
+    );
+    await user.type(screen.getByLabelText(copy.referenceLabel), 'SPEI');
+    await user.click(screen.getByRole('button', { name: copy.payConfirm }));
+    expect(await screen.findByText('El saldo cambió')).toBeVisible();
+    expect(screen.getByLabelText(copy.referenceLabel)).toHaveValue('SPEI');
   });
 
-  it('en el teléfono los saldos son tarjetas', async () => {
-    stubViewport('narrow');
-    render(<CommissionsAdminScreen api={fakeApi()} />, { wrapper: MemoryRouter });
-    expect(await screen.findByRole('list', { name: copy.balancesTitle })).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-  });
-
-  it('da por terminado un corte cerrado, con su nota', async () => {
+  it('el admin no registra su propio pago, y sin saldo lo dice', async () => {
+    useCloud.setState({
+      state: {
+        status: 'linked',
+        identity: { authId: P1, alias: 'Ana', role: 'admin', plan: 'gratis', localId: 'u1' },
+      },
+    } as never);
     const api = fakeApi({
-      listCuts: () => Promise.resolve(ok([cut({ status: 'closed', closedAt: AT })])),
-    });
-    const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
-    await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
-    await user.click(await screen.findByRole('button', { name: copy.abandonButton }));
-    await user.click(screen.getByRole('button', { name: copy.abandonConfirm }));
-    expect(await screen.findByText(copy.abandonNoteRequired)).toBeInTheDocument();
-    expect(api.abandonCut).not.toHaveBeenCalled();
-    await user.type(screen.getByLabelText(copy.abandonNoteLabel), 'Sin cuenta bancaria');
-    await user.click(screen.getByRole('button', { name: copy.abandonConfirm }));
-    await waitFor(() => {
-      expect(api.abandonCut).toHaveBeenCalledWith(CUT, 'Sin cuenta bancaria');
-    });
-    expect(await screen.findByText(copy.abandoned)).toBeInTheDocument();
-  });
-
-  it('un renglón ya pagado muestra su referencia y no ofrece pagar otra vez', async () => {
-    const api = fakeApi({
-      listCuts: () => Promise.resolve(ok([cut({ status: 'paid', closedAt: AT })])),
-      listCutLines: () =>
-        Promise.resolve(ok([line({ paidMxn: 60, reference: 'SPEI-9', paidAt: AT })])),
-    });
-    const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
-    await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
-    expect(await screen.findByText(/SPEI-9/)).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: copy.payFor('Ana Promotora') }),
-    ).not.toBeInTheDocument();
-  });
-
-  it('un saldo negativo no se paga y se dice que se arrastra', async () => {
-    const api = fakeApi({
-      listCuts: () => Promise.resolve(ok([cut({ status: 'closed', closedAt: AT })])),
-      listCutLines: () =>
+      listBalances: () =>
         Promise.resolve(
-          ok([
-            line({
-              balanceMxn: -50,
-              payableMxn: 0,
-              accruedMxn: 50,
-              reversedMxn: -50,
-              previousPaidMxn: -50,
-            }),
-          ]),
+          ok([balance(), balance({ promoterId: P2, alias: 'Beto', balanceMxn: -50 })]),
         ),
     });
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
-    await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
-    const table = await screen.findByRole('table', { name: copy.linesTitle('febrero de 2027') });
-    expect(within(table).getByText(copy.carried)).toBeInTheDocument();
+    mount(api);
+    const table = await promoters();
+    await user.click(table.getByRole('button', { name: copy.payFor('Ana Promotora') }));
+    expect(await screen.findByText(copy.ownPayment)).toBeVisible();
+    // Tampoco cambia sus propias comisiones
     expect(
-      screen.queryByRole('button', { name: copy.payFor('Ana Promotora') }),
+      table.queryByRole('button', {
+        name: copy.changeRate.direct('Ana Promotora', attribution.pct(20)),
+      }),
     ).not.toBeInTheDocument();
+    await user.click(table.getByRole('button', { name: copy.payFor('Beto') }));
+    expect(await screen.findByText(copy.nothingOwed('Beto'))).toBeVisible();
+    expect(screen.queryByLabelText(copy.referenceLabel)).not.toBeInTheDocument();
+    useCloud.setState({ state: { status: 'disconnected' } } as never);
   });
 
-  it('baja el archivo de la transferencia con nombre y monto, sin cuentas bancarias', async () => {
+  it('en el teléfono los promotores son tarjetas', async () => {
+    stubViewport('narrow');
+    mount();
+    expect(await screen.findByRole('list', { name: copy.balancesTitle })).toBeVisible();
+    expect(screen.queryByRole('table', { name: copy.balancesTitle })).not.toBeInTheDocument();
+  });
+
+  it('abre el último corte desde el promotor, con lo que ya se pagó y lo que pasó al siguiente', async () => {
     const api = fakeApi({
-      listCuts: () => Promise.resolve(ok([cut({ status: 'closed', closedAt: AT })])),
+      listCuts: () =>
+        Promise.resolve(
+          ok([cut({ status: 'abandoned' }), cut({ id: P2, month: '2027-01-01', status: 'paid' })]),
+        ),
       listCutLines: () =>
         Promise.resolve(
           ok([
             line(),
-            line({ promoterId: P2, alias: '=Cuenta', payableMxn: 0, balanceMxn: -5 }),
-            line({ promoterId: P2, alias: 'Paga, S.A.', payableMxn: 10.5 }),
+            line({ promoterId: P2, alias: 'Beto', paidMxn: 60, paidAt: AT, reference: 'SPEI 9' }),
+            line({ promoterId: CUT, alias: 'Caro', payableMxn: 0, balanceMxn: -5 }),
+          ]),
+        ),
+    });
+    const user = userEvent.setup();
+    mount(api);
+    await user.click(
+      (await promoters()).getByRole('button', { name: copy.openCutOf('Ana Promotora') }),
+    );
+    const title = copy.linesTitle('febrero de 2027');
+    const lines = within(await screen.findByRole('table', { name: title }));
+    expect(api.listCutLines).toHaveBeenCalledWith(CUT);
+    expect(lines.getByText(copy.movedOn)).toBeVisible();
+    expect(lines.getByText('SPEI 9')).toBeVisible();
+    expect(lines.getByText(copy.carried)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: copy.openFor('enero de 2027') }));
+    expect(
+      await screen.findByRole('heading', { name: copy.linesTitle('enero de 2027') }),
+    ).toBeVisible();
+  });
+
+  it('sin ningún corte todavía lo dice', async () => {
+    const user = userEvent.setup();
+    mount(fakeApi({ listCuts: () => Promise.resolve(ok([])) }));
+    expect(await screen.findByText(copy.cutsEmpty)).toBeVisible();
+    await user.click(
+      (await promoters()).getByRole('button', { name: copy.openCutOf('Ana Promotora') }),
+    );
+    expect(await screen.findByText(copy.noCutYet)).toBeVisible();
+  });
+
+  it('baja el archivo de la transferencia con el saldo de hoy, sin cuentas bancarias', async () => {
+    const api = fakeApi({
+      listBalances: () =>
+        Promise.resolve(
+          ok([
+            balance(),
+            balance({ promoterId: P2, alias: '=Cuenta', balanceMxn: -5 }),
+            balance({ promoterId: P2, alias: 'Paga, S.A.', balanceMxn: 10.5 }),
           ]),
         ),
     });
@@ -407,16 +435,17 @@ describe('CommissionsAdminScreen', () => {
       savedName = this.download;
     });
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
+    mount(api);
     await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
     await user.click(await screen.findByRole('button', { name: copy.csvButton }));
     await waitFor(() => {
       expect(saved).not.toBe('');
     });
-    expect(savedName).toBe(copy.csvFile('2027-02'));
+    const today = todayInMerida();
+    expect(savedName).toBe(copy.csvFile(today));
     expect(saved).toContain('Promotor,Id,Correo,Monto,Concepto');
-    expect(saved).toContain('Ana Promotora,11111111,ana@x.mx,60.00,Comisiones 2027-02');
-    expect(saved).toContain('"Paga, S.A.",22222222,ana@x.mx,10.50,Comisiones 2027-02');
+    expect(saved).toContain(`Ana Promotora,11111111,ana@ejemplo.mx,100.00,Comisiones ${today}`);
+    expect(saved).toContain(`"Paga, S.A.",22222222,ana@ejemplo.mx,10.50,Comisiones ${today}`);
     expect(saved).not.toContain('=Cuenta');
     expect(saved.toLowerCase()).not.toContain('clabe');
     Reflect.deleteProperty(URL, 'createObjectURL');
@@ -442,7 +471,7 @@ describe('CommissionsAdminScreen', () => {
         ),
     });
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
+    mount(api);
     const reason = await screen.findByText(copy.skippedReasons.same_email ?? '');
     // Va plegada, porque no pide una decisión
     expect(reason).not.toBeVisible();
@@ -452,7 +481,7 @@ describe('CommissionsAdminScreen', () => {
 
   it('sin permiso de admin lo dice y deja reintentar', async () => {
     const api = fakeApi({ listBalances: () => Promise.resolve(fail('not_admin')) });
-    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
+    mount(api);
     expect(
       await screen.findByText(panelsLaneText.courseAdmin.failed.not_admin),
     ).toBeInTheDocument();

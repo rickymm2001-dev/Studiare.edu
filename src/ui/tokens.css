@@ -70,6 +70,9 @@
   --enarm-chart-scheduled: #0f96e3;
   --enarm-chart-done: #01337a;
   --enarm-chart-compare: #b7791f;
+  /* Ventas del tablero del admin. Verde para el dinero y azul para los alumnos, como en la lámina de Ricardo */
+  --enarm-chart-income: #00994d;
+  --enarm-chart-people: #0a68a6;
   --enarm-heatmap-0: #edf1f5;
   --enarm-heatmap-1: #c6e3f7;
   --enarm-heatmap-2: #8cc8f0;
@@ -81,6 +84,8 @@
   --enarm-success-soft: #e3f3ea;
   --enarm-warning: #7a5200;
   --enarm-warning-soft: #fbf0d6;
+  /* Fondo de un panel cerrado que tiene algo pendiente */
+  --enarm-pending: #fffaeb;
   --enarm-danger: #bf2a24;
   /* Al pasar el puntero se oscurece y no se aclara con opacidad */
   --enarm-danger-hover: #a3241f;
@@ -167,6 +172,8 @@
     --enarm-chart-scheduled: #7cc2ee;
     --enarm-chart-done: #a8cdf5;
     --enarm-chart-compare: #e0a84f;
+    --enarm-chart-income: #2fb573;
+    --enarm-chart-people: #4a9fdc;
     --enarm-heatmap-0: #202831;
     --enarm-heatmap-1: #1b4257;
     --enarm-heatmap-2: #255973;
@@ -176,6 +183,7 @@
     --enarm-success-soft: #123224;
     --enarm-warning: #f0c060;
     --enarm-warning-soft: #352a12;
+    --enarm-pending: #262014;
     --enarm-danger: #ff8d85;
     --enarm-danger-hover: #ffa8a1;
     --enarm-danger-soft: #3d1b18;
@@ -248,6 +256,8 @@
   --enarm-chart-scheduled: #7cc2ee;
   --enarm-chart-done: #a8cdf5;
   --enarm-chart-compare: #e0a84f;
+  --enarm-chart-income: #2fb573;
+  --enarm-chart-people: #4a9fdc;
   --enarm-heatmap-0: #202831;
   --enarm-heatmap-1: #1b4257;
   --enarm-heatmap-2: #255973;
@@ -257,6 +267,7 @@
   --enarm-success-soft: #123224;
   --enarm-warning: #f0c060;
   --enarm-warning-soft: #352a12;
+  --enarm-pending: #262014;
   --enarm-danger: #ff8d85;
   --enarm-danger-hover: #ffa8a1;
   --enarm-danger-soft: #3d1b18;
@@ -331,6 +342,7 @@
   --color-success-soft: var(--enarm-success-soft);
   --color-warning: var(--enarm-warning);
   --color-warning-soft: var(--enarm-warning-soft);
+  --color-pending: var(--enarm-pending);
   --color-danger: var(--enarm-danger);
   --color-danger-hover: var(--enarm-danger-hover);
   --color-danger-soft: var(--enarm-danger-soft);
@@ -352,6 +364,8 @@
   --color-chart-scheduled: var(--enarm-chart-scheduled);
   --color-chart-done: var(--enarm-chart-done);
   --color-chart-compare: var(--enarm-chart-compare);
+  --color-chart-income: var(--enarm-chart-income);
+  --color-chart-people: var(--enarm-chart-people);
   --color-heatmap-0: var(--enarm-heatmap-0);
   --color-heatmap-1: var(--enarm-heatmap-1);
   --color-heatmap-2: var(--enarm-heatmap-2);

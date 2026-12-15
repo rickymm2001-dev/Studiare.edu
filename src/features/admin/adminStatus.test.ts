@@ -4,8 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { commissionsApi } from '@/data/admin/commissions/api';
 import { courseAdminApi } from '@/data/admin/courses/api';
 import { loadStoreCatalog } from '@/data/catalog/storeCatalog';
-import { readEmailDelivery } from '@/data/cloud/adminEngagement';
-import { readRegistrationOpen } from '@/data/cloud/invitations';
+import { directoryApi } from '@/data/admin/people/api';
 import { waitlistAdminApi } from '@/data/waitlist/api';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -17,8 +16,6 @@ vi.mock('@/data/cloud/client', async (importOriginal) => {
   return { ...actual, loadCloud: () => Promise.resolve(holder.cloud) };
 });
 vi.mock('@/data/catalog/storeCatalog', () => ({ loadStoreCatalog: vi.fn() }));
-vi.mock('@/data/cloud/adminEngagement', () => ({ readEmailDelivery: vi.fn() }));
-vi.mock('@/data/cloud/invitations', () => ({ readRegistrationOpen: vi.fn() }));
 
 const text = boardsText.admin.status;
 const ids = panelsNav.adminPanels;
@@ -64,7 +61,8 @@ const products = (...list: ReturnType<typeof product>[]) =>
 const balances = (...amounts: number[]) =>
   vi.spyOn(commissionsApi, 'listBalances').mockResolvedValue({
     ok: true,
-    value: amounts.map((availableMxn) => ({ availableMxn })),
+    // Lo ganado es más que el saldo, para ver que cuenta el saldo
+    value: amounts.map((balanceMxn) => ({ balanceMxn, availableMxn: balanceMxn + 100 })),
   } as unknown as Awaited<ReturnType<typeof commissionsApi.listBalances>>);
 
 beforeEach(() => {
@@ -114,7 +112,7 @@ describe('Promotores', () => {
   });
 });
 
-describe('Cursos próximos y Ajustes', () => {
+describe('Encuestas y Personas', () => {
   it('dice cuántas personas se registraron', async () => {
     const counts = vi.spyOn(waitlistAdminApi, 'counts');
     counts.mockResolvedValue({ ok: true, value: { total: 3, byInterest: {}, byStage: {} } });
@@ -123,12 +121,17 @@ describe('Cursos próximos y Ajustes', () => {
     expect(await read(ids.waitlist)).toBeNull();
   });
 
-  it('dice si el registro está abierto y si los correos salen, solo si sabe las dos', async () => {
-    vi.mocked(readRegistrationOpen).mockResolvedValue(true);
-    vi.mocked(readEmailDelivery).mockResolvedValue({ enabled: false, paused: [] });
-    expect((await read(ids.settings))?.status).toBe('Registro abierto y correos apagados');
-    vi.mocked(readEmailDelivery).mockResolvedValue(null);
-    expect(await read(ids.settings)).toBeNull();
+  it('dice cuántos alumnos activos e instructores con cursos hay', async () => {
+    const counts = vi.spyOn(directoryApi, 'counts');
+    counts.mockResolvedValue({
+      ok: true,
+      value: { activeStudents: 20, activeInstructors: 1, profilesToReview: 0 },
+    });
+    expect((await read(ids.people))?.status).toBe(
+      '20 alumnos activos • 1 instructor con cursos activos',
+    );
+    counts.mockResolvedValue({ ok: false, reason: 'network' });
+    expect(await read(ids.people)).toBeNull();
   });
 });
 

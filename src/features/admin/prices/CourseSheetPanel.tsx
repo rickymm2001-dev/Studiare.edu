@@ -1,0 +1,591 @@
+// La hoja de un curso, a la derecha de Cursos y precios. Aprobar el curso, quién lo da, el precio de todas sus clases y sus
+// meses de una vez, y la tabla para cambiar cada renglón. Lo de la tabla se guarda junto, con una confirmación que enseña
+// qué cambia, o se deja como borrador que solo ve el admin. El cobro siempre lee el precio vigente de la base
+import { Check } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ApprovalApi, DraftRow } from '@/data/admin/approval/types';
+import type { CourseAdminApi } from '@/data/admin/courses/api';
+import type {
+  AdminInstructor,
+  AdminSubject,
+  CourseAdminResult,
+} from '@/data/admin/courses/courseAdminApi';
+import { parseMoneyInput } from '@/data/admin/courses/money';
+import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
+import { cn } from '@/ui/cn';
+import { Button } from '@/ui/components/button';
+import { CardTitle } from '@/ui/components/card';
+import { showDate } from '../courseAdminDates';
+import { ActionNote, ConfirmPanel, FailureNotice } from '../CourseAdminShared';
+import { failureOf, failureText, text, useActionNote, type LoadState } from '../courseAdminState';
+import { SubjectOwner } from '../SubjectOwner';
+import { PriceTable } from './PriceTable';
+import {
+  courseMonths,
+  goesOnSale,
+  hasPending,
+  initialEdits,
+  lessonPrice,
+  moneyText,
+  parseMonths,
+  pricedLessons,
+  reviewSheet,
+  sameMonthsChanges,
+  samePriceChanges,
+  type CourseSheet,
+  type CourseStatus,
+  type PriceChange,
+  type PriceRow,
+} from './pricesModel';
+import { rowName } from './priceText';
+import { QuickSetting } from './QuickSetting';
+import { ReviewChanges } from './ReviewChanges';
+
+const copy = text.prices;
+const owners = text.instructors;
+const mxn = (value: number) => t.billing.price(value);
+const NOTHING: ReadonlySet<string> = new Set();
+
+type Edits = Record<string, string>;
+
+/** Lo que pide confirmación antes de hacerse */
+type Ask =
+  | { kind: 'table' }
+  | { kind: 'price'; amountMxn: number; changes: PriceChange[]; others: number }
+  | { kind: 'sample'; row: PriceRow; on: boolean };
+
+async function saveOne(
+  api: CourseAdminApi,
+  change: PriceChange,
+  usualMonths: number,
+): Promise<CourseAdminResult<true>> {
+  const existing = change.row.product;
+  const months = change.months ?? existing?.accessMonths ?? usualMonths;
+  let productId = existing?.productId ?? null;
+  if (productId === null) {
+    const made = await api.createProduct({
+      kind: change.row.kind,
+      targetId: change.row.targetId,
+      accessMonths: months,
+    });
+    if (!made.ok) return made;
+    productId = made.value;
+  }
+  if (change.amountMxn !== null) {
+    const priced = await api.setProductPrice({
+      productId,
+      amountMxn: change.amountMxn,
+      billing: 'one_time',
+      stripePriceId: null,
+    });
+    if (!priced.ok) return priced;
+  }
+  // Lo nuevo nace escondido. Con su precio ya puesto se muestra en la tienda, que es lo que pidió el admin. Lo que se
+  // escondió a propósito teniendo precio sigue escondido
+  const onSale = change.amountMxn !== null && goesOnSale(change.row);
+  if (onSale || (existing !== null && change.months !== null)) {
+    const shown = await api.updateProduct({
+      productId,
+      accessMonths: months,
+      visible: onSale || (existing?.visible ?? false),
+    });
+    if (!shown.ok) return shown;
+  }
+  return { ok: true, value: true };
+}
+
+export function CourseSheetPanel({
+  api,
+  approval,
+  sheet,
+  subject,
+  instructors,
+  onRetryInstructors,
+  usualMonths,
+  onSaved,
+  onCatalogChanged,
+  focusKey,
+  onFocused,
+  next,
+  onNext,
+}: {
+  api: CourseAdminApi;
+  approval: ApprovalApi;
+  sheet: CourseSheet;
+  subject: AdminSubject | undefined;
+  instructors: LoadState<readonly AdminInstructor[]>;
+  onRetryInstructors: () => void;
+  /** Los meses con los que sale a la venta algo nuevo */
+  usualMonths: number;
+  /** Cambió un precio o unos meses */
+  onSaved: () => void;
+  /** Cambió el contenido, como una aprobación, una muestra o quién lo da */
+  onCatalogChanged: () => void;
+  focusKey: string | null;
+  onFocused: () => void;
+  /** El siguiente curso con precios pendientes, si hay */
+  next: CourseStatus | null;
+  onNext: () => void;
+}) {
+  // Solo lo tecleado. Lo demás sale de la hoja, así una lectura nueva no borra ni pisa un cambio a medias
+  const [typed, setTyped] = useState<Edits>({});
+  const [typedMonths, setTypedMonths] = useState<Edits>({});
+  const [draftAt, setDraftAt] = useState<string | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [askError, setAskError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [working, setWorking] = useState(false);
+  const [showInvalid, setShowInvalid] = useState(false);
+  const [saved, setSaved] = useState<number | null>(null);
+  const { note, setNote } = useActionNote();
+  const box = useRef<HTMLDivElement>(null);
+
+  const original = useMemo(() => initialEdits(sheet), [sheet]);
+  const prices = useMemo(() => ({ ...original, ...typed }), [original, typed]);
+  const months = useMemo(() => {
+    const base: Edits = {};
+    for (const row of sheet.rows) base[row.key] = String(row.product?.accessMonths ?? usualMonths);
+    return { ...base, ...typedMonths };
+  }, [sheet, usualMonths, typedMonths]);
+  const review = useMemo(
+    () => reviewSheet(sheet, prices, typedMonths),
+    [sheet, prices, typedMonths],
+  );
+  const changed = useMemo(
+    () => new Set(review.changes.map((change) => change.row.key)),
+    [review.changes],
+  );
+  const busy = progress !== null || working;
+  const commonPrice = lessonPrice(sheet);
+  const commonMonths = courseMonths(sheet);
+  const pending = hasPending(sheet);
+  const subjectRow = sheet.rows.find((row) => row.kind === 'subject');
+  const count = review.changes.length;
+  const nothing = count === 0 && review.invalid.size === 0;
+
+  // El borrador guardado se pone en sus casillas al abrir el curso, sin pisar lo que ya se tecleó
+  useEffect(() => {
+    let stopped = false;
+    void approval.readDraft(sheet.subjectId).then((result) => {
+      if (stopped || !result.ok || !result.value) return;
+      const draft = result.value;
+      const amounts: Edits = {};
+      const spans: Edits = {};
+      for (const row of draft.rows) {
+        if (row.amountMxn !== null) amounts[row.key] = moneyText(row.amountMxn);
+        if (row.months !== null) spans[row.key] = String(row.months);
+      }
+      setTyped((before) => ({ ...amounts, ...before }));
+      setTypedMonths((before) => ({ ...spans, ...before }));
+      setDraftAt(draft.savedAt);
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [approval, sheet.subjectId]);
+
+  // Lo elegido en el buscador. Se lleva a la vista y toma el foco su casilla
+  useEffect(() => {
+    if (!focusKey) return;
+    const input = box.current?.querySelector<HTMLInputElement>(`[data-price-key="${focusKey}"]`);
+    if (input) {
+      if (typeof input.scrollIntoView === 'function') input.scrollIntoView({ block: 'center' });
+      input.focus();
+    }
+    onFocused();
+  }, [focusKey, onFocused]);
+
+  const touch = () => {
+    setAsk(null);
+    setSaved(null);
+    setNote(null);
+  };
+  const closeAsk = () => {
+    setAsk(null);
+  };
+  const clearDraft = () => {
+    setDraftAt(null);
+    void approval.clearDraft(sheet.subjectId);
+  };
+  /** Corre una acción que va de una vez. Si falla lo dice y devuelve null */
+  const run = async <T,>(action: () => Promise<CourseAdminResult<T>>): Promise<T | null> => {
+    touch();
+    setWorking(true);
+    const result = await action();
+    setWorking(false);
+    if (result.ok) return result.value;
+    setNote({ kind: 'error', text: failureText(failureOf(result)) });
+    return null;
+  };
+
+  /** Guarda uno por uno. Si algo falla a la mitad dice cuántos quedaron, y lo que falta sigue en sus casillas */
+  const saveAll = async (changes: readonly PriceChange[]): Promise<boolean> => {
+    let failed: string | null = null;
+    let done = 0;
+    setAskError(null);
+    setSaved(null);
+    setNote(null);
+    setProgress({ done, total: changes.length });
+    for (const change of changes) {
+      const result = await saveOne(api, change, usualMonths);
+      if (!result.ok) {
+        failed = done > 0 ? copy.partial(done, changes.length) : failureText(failureOf(result));
+        break;
+      }
+      done += 1;
+      setProgress({ done, total: changes.length });
+    }
+    setProgress(null);
+    if (done > 0) onSaved();
+    if (failed !== null) {
+      setAskError(failed);
+      setNote({ kind: 'error', text: failed });
+      return false;
+    }
+    setAsk(null);
+    setSaved(done);
+    return true;
+  };
+
+  const askSave = () => {
+    if (review.invalid.size > 0) {
+      setShowInvalid(true);
+      return;
+    }
+    setAskError(null);
+    setAsk({ kind: 'table' });
+  };
+
+  const saveTable = async () => {
+    if ((await saveAll(review.changes)) && draftAt !== null) clearDraft();
+  };
+
+  /** El precio se pone en las casillas y se guarda, así lo que falte por guardar no se pierde si algo falla */
+  const putPrice = (changes: readonly PriceChange[], amountMxn: number) => {
+    setTyped((before) => ({
+      ...before,
+      ...Object.fromEntries(changes.map(({ row }) => [row.key, moneyText(amountMxn)])),
+    }));
+    void saveAll(changes);
+  };
+
+  const applyPrice = (amountMxn: number) => {
+    touch();
+    const changes = samePriceChanges(sheet, amountMxn);
+    if (changes.length === 0) {
+      setNote({ kind: 'ok', text: copy.quick.samePrice });
+      return;
+    }
+    // Las que ya costaban otra cosa, o tienen otra cifra tecleada que se perdería
+    const others = changes.filter(({ row }) => {
+      const value = parseMoneyInput(typed[row.key] ?? '');
+      return row.currentMxn !== null || (value !== null && value !== amountMxn);
+    }).length;
+    if (others > 0) {
+      setAskError(null);
+      setAsk({ kind: 'price', amountMxn, changes, others });
+    } else putPrice(changes, amountMxn);
+  };
+
+  const applyMonths = (value: number) => {
+    touch();
+    const changes = sameMonthsChanges(sheet, value);
+    // Lo que todavía no se vende no tiene dónde guardar sus meses. Quedan en la tabla y se guardan con su precio
+    const unsold = sheet.rows.some((row) => row.product === null);
+    setTypedMonths(
+      Object.fromEntries(
+        sheet.rows.filter((row) => row.product === null).map((row) => [row.key, String(value)]),
+      ),
+    );
+    if (changes.length > 0) void saveAll(changes);
+    else {
+      setNote({
+        kind: 'ok',
+        text: unsold ? copy.quick.monthsWithPrice : copy.quick.sameMonths,
+      });
+    }
+  };
+
+  const saveDraft = async () => {
+    if (review.invalid.size > 0) {
+      setShowInvalid(true);
+      return;
+    }
+    const rows: DraftRow[] = review.changes.map((change) => ({
+      key: change.row.key,
+      amountMxn: change.amountMxn,
+      months: change.months,
+    }));
+    if ((await run(() => approval.saveDraft(sheet.subjectId, rows))) === null) return;
+    setDraftAt(new Date().toISOString());
+    setNote({ kind: 'ok', text: copy.draft.saved });
+  };
+
+  const undo = () => {
+    touch();
+    setTyped({});
+    setTypedMonths({});
+    setShowInvalid(false);
+    if (draftAt !== null) clearDraft();
+  };
+
+  const approve = async (row: PriceRow) => {
+    const reply = await run(() => approval.approve(row.kind, row.targetId));
+    if (!reply) return;
+    const missing = reply.missingPrice.map((lesson) => lesson.title);
+    const done = reply.approved > 0 || missing.length === 0;
+    setNote({
+      kind: missing.length > 0 ? 'error' : 'ok',
+      text: [
+        done ? copy.approved(rowName(row), reply.approved) : null,
+        missing.length > 0 ? copy.approveMissing(missing) : null,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    });
+    onCatalogChanged();
+  };
+
+  const setSample = async (row: PriceRow, on: boolean) => {
+    if ((await run(() => approval.setSample(row.kind, row.targetId, on))) === null) return;
+    setNote({ kind: 'ok', text: on ? copy.sampleOn(rowName(row)) : copy.sampleOff(rowName(row)) });
+    onCatalogChanged();
+  };
+
+  const showInStore = async (row: PriceRow) => {
+    const { product } = row;
+    if (!product) return;
+    const reply = await run(() =>
+      api.updateProduct({
+        productId: product.productId,
+        accessMonths: product.accessMonths ?? usualMonths,
+        visible: true,
+      }),
+    );
+    if (reply === null) return;
+    setNote({ kind: 'ok', text: copy.shown(rowName(row)) });
+    onSaved();
+  };
+
+  return (
+    <div className="min-w-0 lg:border-l lg:border-line lg:pl-5" ref={box}>
+      <section aria-labelledby="curso-abierto" className="flex min-w-0 flex-col gap-5">
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <CardTitle
+              id="curso-abierto"
+              className="text-2xl font-extrabold tracking-tight text-heading"
+            >
+              {sheet.title}
+            </CardTitle>
+            <p className="text-sm text-fg-muted">{copy.counts(sheet.units, sheet.lessons)}</p>
+          </div>
+          {pending && subjectRow ? (
+            <Button
+              className="bg-success text-surface hover:bg-success"
+              disabled={busy}
+              onClick={() => void approve(subjectRow)}
+            >
+              {copy.approveCourse}
+            </Button>
+          ) : subjectRow?.status === 'published' ? (
+            <span className="inline-flex min-h-touch items-center gap-2 rounded-full bg-success px-5 font-bold text-surface [&_svg]:size-5">
+              <Check aria-hidden />
+              {copy.courseApproved}
+            </span>
+          ) : null}
+        </header>
+
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)] xl:gap-0">
+          {subject ? (
+            instructors.status === 'ready' ? (
+              <SubjectOwner
+                className="sm:col-span-2 xl:col-span-1 xl:pr-6"
+                api={api}
+                subject={subject}
+                instructors={instructors.value}
+                onAssigned={onCatalogChanged}
+              />
+            ) : (
+              // Sin la lista no se puede cambiar, pero se dice quién lo da hoy
+              <div className="flex flex-col gap-2 sm:col-span-2 xl:col-span-1 xl:pr-6">
+                <p className="text-xl font-semibold tracking-tight">{owners.ownerLabel}</p>
+                <p className="text-sm">
+                  {subject.instructorId === null
+                    ? owners.noOwner
+                    : owners.current(subject.instructorAlias ?? owners.unknownOwner)}
+                </p>
+                {instructors.status === 'failed' ? (
+                  <FailureNotice failure={instructors.failure} onRetry={onRetryInstructors} />
+                ) : null}
+              </div>
+            )
+          ) : null}
+          <QuickSetting
+            className="xl:border-l xl:border-line xl:px-6"
+            title={copy.quick.priceTitle}
+            label={copy.quick.priceLabel(sheet.title)}
+            unit={copy.currency}
+            value={typeof commonPrice === 'number' ? moneyText(commonPrice) : ''}
+            placeholder={commonPrice === 'mixed' ? copy.quick.mixed : copy.noPrice}
+            inputMode="decimal"
+            parse={parseMoneyInput}
+            invalid={copy.invalid}
+            busy={busy || pricedLessons(sheet) === 0}
+            saveLabel={copy.quick.savePrice(sheet.title)}
+            editLabel={copy.quick.editPrice(sheet.title)}
+            onSave={applyPrice}
+          />
+          <QuickSetting
+            className="xl:border-l xl:border-line xl:pl-6"
+            title={copy.quick.monthsTitle}
+            label={copy.quick.monthsLabel(sheet.title)}
+            unit={copy.quick.monthsUnit}
+            value={commonMonths === 'mixed' ? '' : String(commonMonths ?? usualMonths)}
+            placeholder={copy.quick.mixed}
+            inputMode="numeric"
+            parse={parseMonths}
+            invalid={copy.monthsInvalid}
+            busy={busy}
+            saveLabel={copy.quick.saveMonths(sheet.title)}
+            editLabel={copy.quick.editMonths(sheet.title)}
+            onSave={applyMonths}
+          />
+        </div>
+
+        <ActionNote note={note} />
+        {ask?.kind === 'price' ? (
+          <ConfirmPanel
+            title={copy.quick.confirmTitle(mxn(ask.amountMxn))}
+            body={copy.quick.confirmBody(ask.others, pricedLessons(sheet), mxn(ask.amountMxn))}
+            confirmLabel={copy.quick.confirm}
+            tone="primary"
+            busy={busy}
+            error={askError}
+            onConfirm={() => {
+              putPrice(ask.changes, ask.amountMxn);
+            }}
+            onCancel={closeAsk}
+          />
+        ) : null}
+        {ask?.kind === 'sample' ? (
+          <ConfirmPanel
+            title={ask.on ? copy.sampleCourse.onTitle : copy.sampleCourse.offTitle}
+            body={
+              ask.on
+                ? copy.sampleCourse.onBody(sheet.title)
+                : copy.sampleCourse.offBody(sheet.title)
+            }
+            confirmLabel={ask.on ? copy.sampleCourse.on : copy.sampleCourse.off}
+            tone="primary"
+            busy={busy}
+            onConfirm={() => void setSample(ask.row, ask.on)}
+            onCancel={closeAsk}
+          />
+        ) : null}
+
+        <div className="flex flex-col gap-2">
+          {pending ? <p className="text-sm text-fg-muted">{copy.pendingHint}</p> : null}
+          <PriceTable
+            sheet={sheet}
+            prices={prices}
+            months={months}
+            changed={changed}
+            invalid={showInvalid ? review.invalid : NOTHING}
+            busy={busy}
+            onPrice={(key, value) => {
+              setTyped((before) => ({ ...before, [key]: value }));
+              touch();
+            }}
+            onMonths={(key, value) => {
+              setTypedMonths((before) => ({ ...before, [key]: value }));
+              touch();
+            }}
+            onSample={(row, on) => {
+              if (row.kind === 'subject') {
+                touch();
+                setAsk({ kind: 'sample', row, on });
+              } else void setSample(row, on);
+            }}
+            onApprove={(row) => void approve(row)}
+            onShow={(row) => void showInStore(row)}
+          />
+          {showInvalid && review.invalid.size > 0 ? (
+            <p role="alert" className="text-sm text-danger">
+              {copy.fixInvalid}
+            </p>
+          ) : null}
+        </div>
+
+        {/* Con cambios por guardar la barra se queda a la vista al bajar por un curso largo */}
+        <div
+          className={cn(
+            'flex flex-col gap-3 bg-surface',
+            count > 0 && 'sticky bottom-0 z-10 border-t border-line pt-3 pb-3',
+          )}
+        >
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <p className="min-w-0 flex-1 basis-40 text-sm text-fg-muted">
+              {progress
+                ? copy.saving(progress.done, progress.total)
+                : draftAt !== null
+                  ? copy.draft.since(showDate(draftAt))
+                  : null}
+            </p>
+            {!nothing || draftAt !== null ? (
+              <Button variant="ghost" disabled={busy} onClick={undo}>
+                {draftAt !== null ? copy.draft.discard : copy.undo}
+              </Button>
+            ) : null}
+            <Button disabled={busy || nothing} onClick={askSave}>
+              {count === 0 ? copy.nothing : copy.save(count)}
+            </Button>
+            <Button variant="secondary" disabled={busy || nothing} onClick={() => void saveDraft()}>
+              {copy.draft.save}
+            </Button>
+          </div>
+          <div role="status" className={saved === null ? 'sr-only' : 'flex flex-col gap-2'}>
+            {saved !== null ? (
+              <>
+                <p className="rounded-lg bg-success-soft p-3 text-sm text-success">
+                  {copy.saved(saved)}
+                </p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <a
+                    href={shellNavText.paths.catalog}
+                    target="_blank"
+                    rel="noopener"
+                    className="text-sm font-semibold text-primary-ink underline underline-offset-4"
+                  >
+                    {copy.viewStore}
+                  </a>
+                  {next ? (
+                    <Button variant="secondary" size="sm" onClick={onNext}>
+                      {copy.nextCourse(next.title)}
+                    </Button>
+                  ) : null}
+                </div>
+              </>
+            ) : null}
+          </div>
+        </div>
+
+        {ask?.kind === 'table' && count > 0 ? (
+          <ConfirmPanel
+            title={copy.confirmTitle}
+            body={copy.confirmBody(count, sheet.title)}
+            confirmLabel={copy.confirm}
+            tone="primary"
+            busy={busy}
+            error={askError}
+            onConfirm={() => void saveTable()}
+            onCancel={closeAsk}
+          >
+            <ReviewChanges sheet={sheet} changes={review.changes} prices={prices} />
+          </ConfirmPanel>
+        ) : null}
+      </section>
+    </div>
+  );
+}

@@ -213,6 +213,7 @@ describe('textos legales de pregrado (G2)', () => {
       '2026-10-15b',
       '2026-12-08',
       '2026-12-14',
+      '2026-12-15',
     ];
     expect([...known].sort()).toEqual([
       '2026-10-15b',
@@ -221,6 +222,7 @@ describe('textos legales de pregrado (G2)', () => {
       '2026-10-22b',
       '2026-12-08',
       '2026-12-14',
+      '2026-12-15',
     ]);
     // La vigente no puede quedar antes de la última del ENARM
     expect([PRIVACY_NOTICE_VERSION, '2026-10-22b'].sort().at(-1)).toBe(PRIVACY_NOTICE_VERSION);
@@ -230,9 +232,10 @@ describe('textos legales de pregrado (G2)', () => {
     expect(legalDocs.terms.version).toBe('2026-12-08');
     expect(legalDocs.refunds.version).toBe('2026-12-08');
     expect(legalDocs.promoters.version).toBe('2026-12-08');
-    // El aviso cambió el 14 de diciembre de 2026, con el registro anticipado. Los otros tres siguen en G2
-    expect(legalDocs.privacy.version).toBe('2026-12-14');
-    expect(legalDocs.privacy.updated).toBe('14 de diciembre de 2026');
+    // El aviso cambió el 14 de diciembre de 2026, con el registro anticipado, y el 15, con el nombre completo, la
+    // universidad y el perfil del instructor. Los otros tres siguen en G2
+    expect(legalDocs.privacy.version).toBe('2026-12-15');
+    expect(legalDocs.privacy.updated).toBe('15 de diciembre de 2026');
     for (const key of ALL.filter((name) => name !== 'privacy'))
       expect(legalDocs[key].updated).toBe('8 de diciembre de 2026');
   });
@@ -257,6 +260,13 @@ describe('las reglas del negocio dichas en los textos', () => {
     expect(privacy).toMatch(/18 años o más/);
     expect(privacy).toMatch(/Las facturas se hacen a mano y a solicitud/);
     expect(privacy).toContain('privacidad@studiare.example');
+  });
+
+  it('el aviso dice quién ve el nombre completo, la universidad y la fecha de nacimiento del instructor', () => {
+    expect(privacy).toMatch(/Nombre completo y universidad\. Son opcionales/);
+    expect(privacy).toMatch(/Tus instructores y los demás alumnos ven tu alias/);
+    expect(privacy).toMatch(/tu disciplina, tu cédula profesional, tu universidad/);
+    expect(privacy).toMatch(/menos tu fecha de nacimiento, que no se publica/);
   });
 
   it('el aviso cubre a los alumnos migrados y a los promotores', () => {

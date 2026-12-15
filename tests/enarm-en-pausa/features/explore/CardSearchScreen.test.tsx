@@ -269,9 +269,10 @@ describe('Buscar tarjetas', () => {
     expect(
       within(filters).getByRole('button', { name: new RegExp(`^${text.leech}\\s*1$`) }),
     ).toBeVisible();
+    // Sin tarjetas marcadas el chip no estorba
     expect(
-      within(filters).getByRole('button', { name: new RegExp(`^${text.flagged}\\s*0$`) }),
-    ).toBeVisible();
+      within(filters).queryByRole('button', { name: new RegExp(`^${text.flagged}`) }),
+    ).not.toBeInTheDocument();
 
     // Mazo, con los mazos y su conteo
     await typing.click(within(filters).getByRole('button', { name: text.deck }));

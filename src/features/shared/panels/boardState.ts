@@ -29,3 +29,9 @@ export function initialBoard(
 ): BoardState {
   return openPanel({ open: null, visits: {} }, panelFromHash(hash, ids) ?? defaultOpen);
 }
+
+/** Al cerrar un cajón la dirección regresa a su panel, y ahí nadie pidió que la pantalla se moviera */
+export const QUIET_STATE = { quietPanel: true } as const;
+
+export const isQuiet = (state: unknown): boolean =>
+  typeof state === 'object' && state !== null && 'quietPanel' in state;

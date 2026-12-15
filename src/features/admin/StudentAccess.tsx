@@ -1,14 +1,12 @@
-// Accesos a mano (D2), dentro de la tarjeta de una persona. Muestra sus accesos con su origen y su estado, da un acceso a
-// una clase, una unidad, un curso, las herramientas o todos los cursos con fecha de fin, y lo quita con motivo. Quitar es
-// marcar, nunca borrar. Cada acción queda en la bitácora con quién y cuándo. Los datos del alumno solo los ve el admin
+// Accesos a mano (D2), dentro de la ficha de una persona, como en la lámina 4 de Ricardo. Muestra sus accesos con su origen y
+// su estado, da un acceso a un curso, una unidad, una clase, las herramientas o todos los cursos con fecha de fin, y lo quita
+// con motivo. Quitar es marcar, nunca borrar. Cada acción queda en la bitácora con quién y cuándo. Solo lo ve el admin
 import { useState, type SyntheticEvent } from 'react';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type { AdminAccess, StudentHit } from '@/data/admin/courses/courseAdminApi';
-import { ACCESS_SCOPES, type AccessScope } from '@/data/admin/courses/schemas';
-import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { ResultTable } from '@/ui/components/result-table';
-import { SelectField, TextAreaField, TextField } from '@/ui/components/field';
+import { SelectField, TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice } from './CourseAdminShared';
 import {
@@ -19,16 +17,21 @@ import {
   useCourseAdminLoad,
 } from './courseAdminState';
 import { endOfDayIso, isAllowedEnd, showDay, usualEnd } from './courseAdminDates';
-import { CourseTargetPicker, type TargetKind } from './CourseTargetPicker';
+import { CourseTargetPicker, type CourseTarget } from './CourseTargetPicker';
+import { statusTone } from './tableStyles';
 
 const copy = text.access;
 
-const STATE_VARIANT = {
-  active: 'success',
-  upcoming: 'info',
-  expired: 'neutral',
-  revoked: 'danger',
+const STATE_TONE = {
+  active: statusTone.ok,
+  upcoming: statusTone.warn,
+  expired: statusTone.off,
+  revoked: statusTone.bad,
 } as const;
+
+/** Lo primero que se elige. Con el curso se decide después si es entero, una unidad o una clase */
+const SCOPES = ['course', 'tools', 'all_courses'] as const;
+type Scope = (typeof SCOPES)[number];
 
 /** De la persona solo hace falta su cuenta y cómo se llama */
 type Student = Pick<StudentHit, 'userId' | 'alias'>;
@@ -112,9 +115,9 @@ export function StudentAccess({
                 header: copy.colState,
                 cell: (grant) => (
                   <>
-                    <Badge variant={STATE_VARIANT[grant.state]}>
+                    <span className={STATE_TONE[grant.state]}>
                       {text.accessStates[grant.state]}
-                    </Badge>
+                    </span>
                     {grant.revokedAt ? (
                       <p className="mt-1 text-xs text-fg-muted">
                         {copy.revokedOn(showDay(grant.revokedAt), null)}
@@ -195,19 +198,17 @@ function GiveAccess({
   onGiven: () => void;
   setNote: (note: { kind: 'ok' | 'error'; text: string }) => void;
 }) {
-  const [scope, setScope] = useState<AccessScope>('subject');
-  const [targetId, setTargetId] = useState<string | null>(null);
+  const [scope, setScope] = useState<Scope>('course');
+  const [target, setTarget] = useState<CourseTarget | null>(null);
   const [date, setDate] = useState(usualEnd);
   const [note, setNoteText] = useState('');
   const [errors, setErrors] = useState<{ target?: string; date?: string }>({});
   const [busy, setBusy] = useState(false);
-  const kind: TargetKind | null =
-    scope === 'lesson' || scope === 'block' || scope === 'subject' ? scope : null;
 
   const submit = async (event: SyntheticEvent) => {
     event.preventDefault();
     const nextErrors: { target?: string; date?: string } = {};
-    if (kind && !targetId) nextErrors.target = copy.targetNeeded;
+    if (scope === 'course' && !target) nextErrors.target = copy.targetNeeded;
     const endsAt = endOfDayIso(date);
     if (!endsAt || !isAllowedEnd(endsAt)) nextErrors.date = copy.endsNeeded;
     setErrors(nextErrors);
@@ -215,8 +216,8 @@ function GiveAccess({
     setBusy(true);
     const result = await api.giveAccess({
       userId: student.userId,
-      scope,
-      targetId: kind ? targetId : null,
+      scope: scope === 'course' ? (target?.kind ?? 'subject') : scope,
+      targetId: scope === 'course' ? (target?.id ?? null) : null,
       endsAt,
       note,
     });
@@ -232,28 +233,31 @@ function GiveAccess({
   };
 
   return (
-    <section aria-label={copy.giveTitle} className="flex flex-col gap-3 border-t border-line pt-4">
-      <p className="font-semibold">{copy.giveTitle}</p>
-      <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
+    <section aria-label={copy.giveTitle} className="flex flex-col gap-3 pt-2">
+      <h5 className="text-xl font-semibold text-fg">{copy.giveTitle}</h5>
+      {/* Dos renglones en la computadora, como en la lámina. Qué se abre, el curso y la fecha, y abajo la nota y el botón */}
+      <form
+        noValidate
+        onSubmit={(event) => void submit(event)}
+        className="grid items-start gap-x-5 gap-y-4 lg:grid-cols-[12.75rem_minmax(0,1fr)_12.75rem]"
+      >
         <SelectField
           label={copy.scopeLabel}
           value={scope}
-          options={ACCESS_SCOPES.map((value) => ({ value, label: text.scopes[value] }))}
+          options={SCOPES.map((value) => ({ value, label: copy.scopeOptions[value] }))}
           onChange={(event) => {
-            setScope(event.target.value as AccessScope);
-            setTargetId(null);
+            setScope(SCOPES.find((value) => value === event.target.value) ?? 'course');
+            setTarget(null);
           }}
         />
-        <CourseTargetPicker
-          key={kind ?? 'none'}
-          api={api}
-          kind={kind}
-          onChange={setTargetId}
-          error={errors.target ?? null}
-        />
+        {scope === 'course' ? (
+          <CourseTargetPicker api={api} onChange={setTarget} error={errors.target ?? null} />
+        ) : (
+          <span className="hidden lg:block" />
+        )}
         <TextField
           label={copy.endsLabel}
-          hint={copy.endsHint}
+          hint={date === usualEnd() ? copy.endsUsual : copy.endsHint}
           type="date"
           value={date}
           error={errors.date ?? null}
@@ -261,20 +265,20 @@ function GiveAccess({
             setDate(event.target.value);
           }}
         />
-        <TextAreaField
+        <TextField
+          className="lg:col-span-2"
           label={copy.noteLabel}
-          hint={copy.noteHint}
+          placeholder={copy.noteHint}
           maxLength={500}
+          autoComplete="off"
           value={note}
           onChange={(event) => {
             setNoteText(event.target.value);
           }}
         />
-        <div>
-          <Button type="submit" disabled={busy}>
-            {busy ? copy.giving : copy.giveButton}
-          </Button>
-        </div>
+        <Button type="submit" disabled={busy} className="lg:mt-6">
+          {busy ? copy.giving : copy.giveButton}
+        </Button>
       </form>
     </section>
   );

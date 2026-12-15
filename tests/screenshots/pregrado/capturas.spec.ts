@@ -7,6 +7,7 @@ import type { Page, TestInfo } from '@playwright/test';
 import type { FakeSupabaseServer } from '../../e2e/support/fakeSupabase';
 import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
+import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
@@ -339,9 +340,12 @@ test.describe('capturas del alumno migrado', () => {
 });
 
 test.describe('capturas del panel de administración', () => {
-  test.beforeEach(async ({ page, cloud, courses }) => {
+  test.beforeEach(async ({ page, cloud, courses, adminServers }) => {
     const other = cloud.createUser({ email: STUDENT.email, alias: STUDENT.alias, role: 'student' });
     courses.know(STUDENT.email);
+    adminServers.people.know(STUDENT.email);
+    // Una clase nueva que espera aprobación, para ver el panel en amarillo
+    adminServers.approval.submit('lesson', IDS.lessonMain);
     const paid = courses.createOrder(STUDENT.email, {
       productId: IDS.productBlockA,
       status: 'paid',
@@ -373,19 +377,21 @@ test.describe('capturas del panel de administración', () => {
     [22, 'admin-cursos', panelsNav.adminPanels.courses, board.panels.courses.title],
     [23, 'admin-cupones', panelsNav.adminPanels.coupons, board.panels.coupons.title],
     [24, 'admin-comisiones', panelsNav.adminPanels.commissions, board.panels.commissions.title],
-    [25, 'admin-avisos', panelsNav.adminPanels.alerts, board.panels.alerts.title],
-    [26, 'admin-ajustes', panelsNav.adminPanels.settings, board.panels.settings.title],
+    [25, 'admin-avisos', panelsNav.adminDrawers.alerts, adminBoardText.alerts.title],
+    [26, 'admin-ajustes', panelsNav.adminDrawers.settings, adminBoardText.settings.title],
+    [44, 'admin-encuestas', panelsNav.adminPanels.waitlist, board.panels.waitlist.title],
   ] as const;
   for (const [number, slug, panel, label] of sections) {
     capture(number, slug, `Administración, ${label}`, async ({ page }, snap) => {
       await page.goto(panel === '' ? panelsNav.paths.admin : `${panelsNav.paths.admin}#${panel}`);
-      await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
+      // Con un cajón abierto lo de atrás no existe para el lector de pantalla, por eso se busca por su texto
+      await expect(page.locator('h1').filter({ hasText: board.title })).toBeVisible();
       await page.waitForLoadState('networkidle');
       await snap();
     });
   }
 
-  // Personas. Busca a la alumna por su correo y abre su tarjeta con el rol, el alta de promotor y la bitácora
+  // Personas. Busca a la alumna por su correo y abre su ficha con sus cursos, sus dispositivos y su bitácora
   capture(
     27,
     'admin-personas',
@@ -423,8 +429,7 @@ test.describe('capturas del panel de administración', () => {
       await page.goto(panelsNav.paths.adminPeople);
       await page.getByRole('textbox', { name: people.search.label }).fill(STUDENT.email);
       await page.getByRole('button', { name: people.search.button, exact: true }).click();
-      await page.getByRole('button', { name: people.search.openLabel(STUDENT.alias) }).click();
-      await page.locator('summary').filter({ hasText: people.log.title }).click();
+      await page.getByRole('button', { name: people.table.open(STUDENT.alias) }).click();
       await expect(page.getByText(people.log.promoterAdd(ADMIN.alias, 20, 10))).toBeVisible();
       await page.waitForLoadState('networkidle');
       await snap();

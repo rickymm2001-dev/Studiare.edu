@@ -58,6 +58,7 @@ import {
 import {
   EMPTY_HEARD_FROM,
   NO_CONSENTS,
+  cleanIdentity,
   heardFromOf,
   type HeardFromDraft,
 } from '../shared/signupDraft';
@@ -399,7 +400,7 @@ function CreateAccountForm({
         alias: alias.trim(),
         email,
         dailyGoal,
-        details,
+        details: cleanIdentity(details),
         signup: signupExtras(),
       });
       if (!result.ok) {
@@ -439,6 +440,7 @@ function CreateAccountForm({
         situation: details.situation,
         attempt: details.attempt,
         targetSpecialty: details.targetSpecialty,
+        ...cleanIdentity({ fullName: details.fullName, university: details.university }),
         avatar: details.avatar,
       },
       ...signupExtras(),

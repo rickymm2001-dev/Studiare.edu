@@ -39,6 +39,8 @@ describe('planDetailsSync', () => {
       situation: null,
       attempt: null,
       target_specialty: null,
+      full_name: null,
+      university: null,
       details_changed_at: LATE,
     });
     expect(planDetailsSync(side(filled, EARLY), side({ sex: 'male' }, LATE))).toEqual({
@@ -98,6 +100,14 @@ describe('la fila de la nube', () => {
       changedAt: LATE,
     });
     expect(parseRemoteDetails(null)).toEqual({ values: EMPTY_DETAIL_VALUES, changedAt: null });
+    // El nombre completo y la universidad, con su tope y sin saltos de línea
+    expect(
+      parseRemoteDetails({ full_name: 'Persona de Prueba', university: 'Universidad de Prueba' })
+        .values,
+    ).toMatchObject({ fullName: 'Persona de Prueba', university: 'Universidad de Prueba' });
+    expect(
+      parseRemoteDetails({ full_name: 'n'.repeat(121), university: 'Dos\nrenglones' }).values,
+    ).toMatchObject({ fullName: null, university: null });
     expect(detailColumns({ targetSpecialty: 'pediatrics', attempt: null })).toEqual({
       target_specialty: 'pediatrics',
       attempt: null,

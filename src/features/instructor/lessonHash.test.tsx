@@ -168,7 +168,7 @@ describe('la clase abierta desde la dirección', () => {
     const { api } = open(text.lessonPath(S1, L1));
     const field = await screen.findByLabelText(text.lesson.fileNameLabel);
     await user.type(field, 'Apuntes a medias');
-    await user.click(screen.getByRole('button', { name: text.publishFor('Pulmón') }));
+    await user.click(screen.getByRole('button', { name: text.submitFor('Pulmón') }));
     expect(await screen.findByText(text.published)).toBeVisible();
     await waitFor(() => {
       expect(api.getSubject).toHaveBeenCalledTimes(2);
@@ -188,7 +188,7 @@ describe('la clase abierta desde la dirección', () => {
     open(text.lessonPath(S1, L1), { getSubject });
     const field = await screen.findByLabelText(text.lesson.fileNameLabel);
     await user.type(field, 'Apuntes a medias');
-    await user.click(screen.getByRole('button', { name: text.publishFor('Pulmón') }));
+    await user.click(screen.getByRole('button', { name: text.submitFor('Pulmón') }));
     expect(await screen.findByText(text.stale)).toBeVisible();
     expect(screen.getByText(text.published)).toBeVisible();
     expect(field).toBeVisible();

@@ -1,12 +1,18 @@
-// Lo que espera a alguien en Administración. Devoluciones, cobros que no cuadran, facturas y avisos, contados al entrar y
-// otra vez cuando algo se resuelve. Una lectura que falla no se lleva a las demás, y el encabezado dice que falta revisar
+// Lo que espera a alguien en Administración. Clases por aprobar, perfiles por revisar, devoluciones, cobros que no cuadran,
+// facturas y avisos, contados al entrar y otra vez cuando algo se resuelve. Una lectura que falla no se lleva a las demás, y el encabezado dice que falta revisar
 import { useCallback, useEffect, useState } from 'react';
+import { approvalApi } from '@/data/admin/approval/api';
 import { courseAdminApi } from '@/data/admin/courses/api';
+import { directoryApi } from '@/data/admin/people/api';
 import { loadMoneyIncidents, loadRefundQueue } from '@/data/admin/courseRefundsAdmin';
 import { listInvoiceRequests } from '@/data/cloud/adminBilling';
 import { loadCloud } from '@/data/cloud/client';
 
 export interface Attention {
+  /** Clases de instructores que esperan aprobación */
+  approvals: number;
+  /** Instructores con su semblanza o su foto en revisión */
+  profiles: number;
   refunds: number;
   charges: number;
   invoices: number;
@@ -17,7 +23,14 @@ export interface Attention {
   incomplete?: true;
 }
 
-export const NO_ATTENTION: Attention = { refunds: 0, charges: 0, invoices: 0, alerts: 0 };
+export const NO_ATTENTION: Attention = {
+  approvals: 0,
+  profiles: 0,
+  refunds: 0,
+  charges: 0,
+  invoices: 0,
+  alerts: 0,
+};
 
 const OPEN_REFUND = new Set(['requested', 'approved', 'refunding']);
 
@@ -26,7 +39,9 @@ export async function loadAttention(): Promise<Attention> {
   const cloud = await loadCloud();
   if (!cloud) return NO_ATTENTION;
   const count = <T>(reading: Promise<T | null>): Promise<T | null> => reading.catch(() => null);
-  const [refunds, charges, invoices, alerts] = await Promise.all([
+  const [approvals, profiles, refunds, charges, invoices, alerts] = await Promise.all([
+    count(approvalApi.pendingCount().then((list) => (list.ok ? list.value.lessons : null))),
+    count(directoryApi.counts().then((list) => (list.ok ? list.value.profilesToReview : null))),
     count(
       loadRefundQueue(cloud).then((queue) =>
         queue.ok ? queue.value.filter((row) => OPEN_REFUND.has(row.status)).length : null,
@@ -45,15 +60,16 @@ export async function loadAttention(): Promise<Attention> {
         .then((list) => (list.ok ? list.value : null)),
     ),
   ]);
+  const readings = [approvals, profiles, refunds, charges, invoices, alerts];
   return {
+    approvals: approvals ?? 0,
+    profiles: profiles ?? 0,
     refunds: refunds ?? 0,
     charges: charges ?? 0,
     invoices: invoices ?? 0,
     alerts: alerts?.total ?? 0,
     ...(alerts?.total === 1 && alerts.rows[0] ? { alertKind: alerts.rows[0].kind } : {}),
-    ...(refunds === null || charges === null || invoices === null || alerts === null
-      ? { incomplete: true }
-      : {}),
+    ...(readings.includes(null) ? { incomplete: true } : {}),
   };
 }
 

@@ -88,6 +88,7 @@ describe('las direcciones de antes', () => {
     const known: string[] = [
       paths.admin,
       ...Object.values(panelsNav.adminPanels).map((id) => `${paths.admin}#${id}`),
+      ...Object.values(panelsNav.adminDrawers).map((id) => `${paths.admin}#${id}`),
       ...Object.values(panelsNav.instructorPanels).map((id) => `${paths.instructor}#${id}`),
     ];
     for (const [from, to] of Object.entries(MOVED_PANELS)) {

@@ -39,6 +39,8 @@ export const EMPTY_DETAILS: AccountDetails = {
   situation: null,
   attempt: null,
   targetSpecialty: null,
+  fullName: null,
+  university: null,
   avatar: { kind: 'initials' },
 };
 
@@ -199,7 +201,7 @@ export async function updateAccount(
   const avatarChanged =
     patch.avatar !== undefined && !sameAvatarChoice(account.avatar, patch.avatar);
   const detailsChanged = ACCOUNT_DETAIL_KEYS.some(
-    (key) => patch[key] !== undefined && patch[key] !== account[key],
+    (key) => patch[key] !== undefined && patch[key] !== (account[key] ?? null),
   );
   const next: Account = {
     ...account,
@@ -213,26 +215,29 @@ export async function updateAccount(
   return api.repos.accounts.put(next);
 }
 
+/** Los datos opcionales que pide Completa tu registro */
+const SIGNUP_DETAIL_KEYS = ['targetSpecialty', 'fullName', 'university'] as const;
+
 /**
  * Lo que guarda Completa tu registro. Confirma la mayoría de edad y, si la dio, la respuesta de cómo
- * nos conoció. La especialidad que eligió entra como la del registro, sin fecha, salvo que la cuenta ya
- * tenga sus datos con fecha (B9)
+ * nos conoció. La especialidad que eligió, su nombre completo y su universidad entran como los datos del
+ * registro, sin fecha, salvo que la cuenta ya tenga sus datos con fecha (B9)
  */
 export async function completeSignup(
   api: Pick<DataApi, 'repos'>,
   account: Account,
-  input: SignupExtras & { targetSpecialty?: string | null },
+  input: SignupExtras & Partial<Pick<AccountDetails, (typeof SIGNUP_DETAIL_KEYS)[number]>>,
 ): Promise<Account> {
   const now = new Date().toISOString();
-  const specialty = input.targetSpecialty;
+  const given: Partial<AccountDetails> = {};
+  for (const key of SIGNUP_DETAIL_KEYS) {
+    const value = input[key];
+    if (value !== undefined && value !== (account[key] ?? null)) given[key] = value;
+  }
+  const changed = Object.keys(given).length > 0;
   const base =
-    specialty !== undefined && specialty !== account.targetSpecialty && account.detailsChangedAt
-      ? await updateAccount(api, account, { targetSpecialty: specialty })
-      : account;
-  const fromSignup =
-    specialty !== undefined && specialty !== base.targetSpecialty
-      ? { targetSpecialty: specialty, ...signupDetailsMark({ targetSpecialty: specialty }) }
-      : {};
+    changed && account.detailsChangedAt ? await updateAccount(api, account, given) : account;
+  const fromSignup = changed && base === account ? { ...given, ...signupDetailsMark(given) } : {};
   return api.repos.accounts.put({
     ...base,
     ...fromSignup,

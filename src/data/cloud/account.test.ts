@@ -162,6 +162,8 @@ describe('leer la cuenta de la nube con sus datos y fechas (B9, H29)', () => {
       situation: 'graduated',
       attempt: 2,
       target_specialty: 'pediatrics',
+      full_name: 'Persona de Prueba',
+      university: 'Universidad de Prueba',
       details_changed_at: '2026-10-13T10:00:00.12+00:00',
       adult_confirmed_at: '2026-10-13T10:00:00.12+00:00',
     };
@@ -176,6 +178,8 @@ describe('leer la cuenta de la nube con sus datos y fechas (B9, H29)', () => {
           situation: 'graduated',
           attempt: 2,
           targetSpecialty: 'pediatrics',
+          fullName: 'Persona de Prueba',
+          university: 'Universidad de Prueba',
         },
         changedAt: CHOSEN,
       },
@@ -200,6 +204,8 @@ describe('leer la cuenta de la nube con sus datos y fechas (B9, H29)', () => {
         situation: null,
         attempt: null,
         targetSpecialty: null,
+        fullName: null,
+        university: null,
       },
       changedAt: null,
     });
@@ -207,6 +213,56 @@ describe('leer la cuenta de la nube con sus datos y fechas (B9, H29)', () => {
     expect(await readCloudAccount(fake.cloud, AUTH_ID)).toEqual({ status: 'failed' });
     fake.failAccountRead = 'throw';
     expect(await readCloudAccount(fake.cloud, AUTH_ID)).toEqual({ status: 'failed' });
+  });
+});
+
+describe('una base que todavía no tiene nombre completo ni universidad', () => {
+  const missing = { code: '42703', message: 'column private_accounts.full_name does not exist' };
+
+  it('lee la cuenta otra vez sin las columnas nuevas', async () => {
+    const asked: string[] = [];
+    const cloud = {
+      from: () => ({
+        select: (columns: string) => {
+          asked.push(columns);
+          const reply = columns.includes('full_name')
+            ? { data: null, error: missing }
+            : { data: { birth_year: 1998 }, error: null };
+          return { eq: () => ({ maybeSingle: () => Promise.resolve(reply) }) };
+        },
+      }),
+    } as unknown as SupabaseClient;
+    const read = await readCloudAccount(cloud, AUTH_ID);
+    expect(read.status === 'ok' && read.details.values).toMatchObject({
+      birthYear: 1998,
+      fullName: null,
+      university: null,
+    });
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toContain('target_specialty');
+    expect(asked[1]).not.toContain('university');
+  });
+
+  it('guarda lo demás sin las columnas nuevas', async () => {
+    const saved: Record<string, unknown>[] = [];
+    const cloud = {
+      from: () => ({
+        update: (columns: Record<string, unknown>) => {
+          if (!('alias' in columns)) saved.push(columns);
+          const error = 'full_name' in columns ? { code: 'PGRST204' } : null;
+          return { eq: () => Promise.resolve({ data: null, error }) };
+        },
+      }),
+    } as unknown as SupabaseClient;
+    const columns = toCloudAccount({
+      avatar: null,
+      details: { birth_year: 1998, full_name: 'Persona de Prueba', university: null },
+    });
+    expect(await saveCloudAccount(cloud, AUTH_ID, 'Alias', columns)).toBe(true);
+    expect(saved).toHaveLength(2);
+    expect(saved[1]).toMatchObject({ birth_year: 1998 });
+    expect(saved[1]).not.toHaveProperty('full_name');
+    expect(saved[1]).not.toHaveProperty('university');
   });
 });
 

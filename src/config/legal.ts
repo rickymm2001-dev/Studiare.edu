@@ -27,9 +27,11 @@ import { parsePublicEmail, readSupportEmail } from './support.ts';
  * acepte el texto nuevo. Falta que Ricardo lo decida (docs/legal/CAMBIOS-G2.md).
  * 2026-12-14 suma el registro anticipado de un curso (nombre, correo, motivo, el correo con el código de
  * descuento y la baja). Ricardo pidió actualizar el aviso ese día junto con el registro, y con eso quien ya
- * aceptó una versión anterior ve el aviso de que cambió y acepta también el texto de G2
+ * aceptó una versión anterior ve el aviso de que cambió y acepta también el texto de G2. 2026-12-15 suma el nombre
+ * completo y la universidad de la cuenta, opcionales, y lo que un instructor pone en su perfil, con su disciplina, su
+ * cédula profesional y su fecha de nacimiento, que no se publica
  */
-export const PRIVACY_NOTICE_VERSION = '2026-12-14';
+export const PRIVACY_NOTICE_VERSION = '2026-12-15';
 
 export interface LegalIdentity {
   /** Razón social del responsable */

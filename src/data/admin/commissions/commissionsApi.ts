@@ -1,9 +1,14 @@
 // Capa de datos del corte de comisiones del admin (E2). Cada llamada es una función de la base que pide sesión,
-// rol admin y dispositivo activo por dentro (migración 20261223000001_commissions.sql). Aquí solo se llaman, se
+// rol admin y dispositivo activo por dentro (migraciones 20261223000001_commissions.sql y
+// 20270111000003_commission_balance_payout.sql). Aquí solo se llaman, se
 // validan con zod y se traducen sus errores. Nada lanza. Nunca viaja ni se guarda una cuenta bancaria, solo la
 // referencia que da el banco al hacer la transferencia
 import { z } from 'zod';
-import type { CourseAdminCloud, CourseAdminResult, Page } from '@/data/admin/courses/courseAdminApi';
+import type {
+  CourseAdminCloud,
+  CourseAdminResult,
+  Page,
+} from '@/data/admin/courses/courseAdminApi';
 import {
   BalanceRowSchema,
   CloseReplySchema,
@@ -109,20 +114,18 @@ export function listBalances(cloud: CourseAdminCloud) {
   return call(cloud, 'admin_list_commission_balances', undefined, (data) => {
     const rows = listOf(BalanceRowSchema)(data);
     return rows
-      ? rows.map(
-          (row): PromoterBalance => ({
-            promoterId: row.promoter_id,
-            alias: row.alias,
-            email: row.email,
-            active: row.active,
-            directPct: row.direct_pct,
-            secondPct: row.second_pct,
-            availableMxn: row.available_mxn,
-            pendingMxn: row.pending_mxn,
-            paidMxn: row.paid_mxn,
-            balanceMxn: row.balance_mxn,
-          }),
-        )
+      ? rows.map((row): PromoterBalance => ({
+          promoterId: row.promoter_id,
+          alias: row.alias,
+          email: row.email,
+          active: row.active,
+          directPct: row.direct_pct,
+          secondPct: row.second_pct,
+          availableMxn: row.available_mxn,
+          pendingMxn: row.pending_mxn,
+          paidMxn: row.paid_mxn,
+          balanceMxn: row.balance_mxn,
+        }))
       : null;
   });
 }
@@ -131,19 +134,17 @@ export function listCuts(cloud: CourseAdminCloud) {
   return call(cloud, 'admin_list_commission_cuts', undefined, (data) => {
     const rows = listOf(CutRowSchema)(data);
     return rows
-      ? rows.map(
-          (row): CommissionCut => ({
-            id: row.id,
-            month: row.month.slice(0, 10),
-            cutoffAt: row.cutoff_at,
-            status: row.status,
-            promoters: row.promoters,
-            payableMxn: row.payable_mxn,
-            paidMxn: row.paid_mxn,
-            createdAt: row.created_at,
-            closedAt: row.closed_at,
-          }),
-        )
+      ? rows.map((row): CommissionCut => ({
+          id: row.id,
+          month: row.month.slice(0, 10),
+          cutoffAt: row.cutoff_at,
+          status: row.status,
+          promoters: row.promoters,
+          payableMxn: row.payable_mxn,
+          paidMxn: row.paid_mxn,
+          createdAt: row.created_at,
+          closedAt: row.closed_at,
+        }))
       : null;
   });
 }
@@ -152,21 +153,19 @@ export function listCutLines(cloud: CourseAdminCloud, cutId: string) {
   return call(cloud, 'admin_commission_cut_lines', { p_cut: cutId }, (data) => {
     const rows = listOf(CutLineRowSchema)(data);
     return rows
-      ? rows.map(
-          (row): CutLine => ({
-            promoterId: row.promoter_id,
-            alias: row.alias,
-            email: row.email,
-            accruedMxn: row.accrued_mxn,
-            reversedMxn: row.reversed_mxn,
-            previousPaidMxn: row.previous_paid_mxn,
-            balanceMxn: row.balance_mxn,
-            payableMxn: row.payable_mxn,
-            paidMxn: row.paid_mxn,
-            reference: row.reference,
-            paidAt: row.paid_at,
-          }),
-        )
+      ? rows.map((row): CutLine => ({
+          promoterId: row.promoter_id,
+          alias: row.alias,
+          email: row.email,
+          accruedMxn: row.accrued_mxn,
+          reversedMxn: row.reversed_mxn,
+          previousPaidMxn: row.previous_paid_mxn,
+          balanceMxn: row.balance_mxn,
+          payableMxn: row.payable_mxn,
+          paidMxn: row.paid_mxn,
+          reference: row.reference,
+          paidAt: row.paid_at,
+        }))
       : null;
   });
 }
@@ -239,5 +238,42 @@ export function retryCommission(cloud: CourseAdminCloud, orderId: string) {
   return call(cloud, 'admin_retry_commission', { p_order: orderId }, (data) => {
     const parsed = z.object({ rows_added: z.coerce.number().int() }).safeParse(data);
     return parsed.success ? { rowsAdded: parsed.data.rows_added } : null;
+  });
+}
+
+/**
+ * Registra la transferencia por todo el saldo de hoy de un promotor. Devuelve el monto que quedó registrado. expectedMxn es
+ * lo que la pantalla le mostró al admin. Si el saldo cambió en lo que hacía la transferencia, no registra nada y lo dice
+ */
+export function payBalance(
+  cloud: CourseAdminCloud,
+  promoterId: string,
+  reference: string,
+  expectedMxn?: number,
+) {
+  return call(
+    cloud,
+    'admin_pay_promoter',
+    {
+      p_promoter: promoterId,
+      p_reference: reference,
+      ...(expectedMxn === undefined ? {} : { p_expected_mxn: expectedMxn }),
+    },
+    (data) => {
+      const parsed = z
+        .union([z.number(), z.string().min(1)])
+        .transform(Number)
+        .pipe(z.number().positive())
+        .safeParse(data);
+      return parsed.success ? parsed.data : null;
+    },
+  );
+}
+
+/** Arma y cierra los cortes de los meses que ya terminaron. Devuelve cuántos. Repetirla no hace nada */
+export function refreshCuts(cloud: CourseAdminCloud) {
+  return call(cloud, 'admin_refresh_commission_cuts', undefined, (data) => {
+    const parsed = z.number().int().min(0).safeParse(data);
+    return parsed.success ? parsed.data : null;
   });
 }

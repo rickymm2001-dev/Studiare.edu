@@ -15,6 +15,11 @@ const buttonVariants = cva(
           'bg-primary text-primary-fg hover:-translate-y-px hover:bg-primary-hover active:translate-y-0 active:bg-primary-active',
         secondary:
           'border-[1.5px] border-indicator bg-surface text-primary-ink hover:-translate-y-px hover:bg-primary-soft active:translate-y-0',
+        // Los dos llenos de la ficha del instructor, azul para dar por bueno y pizarra para guardar de la vista. El texto va
+        // del color de la superficie, porque en oscuro los dos fondos son claros
+        approve:
+          'bg-primary-ink text-surface hover:-translate-y-px hover:bg-primary active:translate-y-0',
+        quiet: 'bg-fg-muted text-surface hover:-translate-y-px hover:bg-fg active:translate-y-0',
         ghost: 'font-semibold text-fg hover:bg-muted',
         // Acciones que borran o cierran. Es un color de estado permitido por 4.7. Al pasar el
         // puntero cambia de tono y no de opacidad, que dejaba el texto abajo del 4.5 a 1

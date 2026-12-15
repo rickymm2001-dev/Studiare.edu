@@ -6,7 +6,9 @@ Estado al 10 de diciembre de 2026. Todo es del servidor. Nada se ha aplicado a l
 
 - Cupones (migración 20270102000001_coupons.sql)
   - Tablas coupons, coupon_targets y coupon_redemptions. La de usos solo se agrega, nunca se edita ni se borra
-  - El admin crea un cupón con admin_create_coupon y lo ajusta con admin_update_coupon (activo, vigencia final, tope total y nota). El código, el tipo y el valor no cambian después de creado, para que nadie vea un descuento distinto al que se anunció
+  - El admin crea un cupón con admin_create_coupon y lo edita con admin_update_coupon (todo menos el código, desde la migración 20270111000002). Un cambio solo vale para compras nuevas. Lo pagado y las compras abiertas conservan su descuento
+  - admin_remove_coupon lo quita de la lista y deja de aceptarse. Conserva sus usos y su código queda ocupado
+  - Un código nuevo lleva de 4 a 15 letras o números, sin guiones. Los que ya existen con guion o más largos siguen sirviendo
   - Cada alta y cada cambio queda en la bitácora del admin
   - Tipos de cupón por porcentaje o por monto fijo, con vigencia, tope total, tope por alumno y alcance (todo, ciertos productos o ciertas materias)
   - El ajuste course_cart guarda el tope de cursos por compra (10) y los mínimos, que nacen vacíos hasta que los confirmes

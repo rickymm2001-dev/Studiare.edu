@@ -1,7 +1,7 @@
 // Cupones del carrito para el administrador (docs/CARRITO_Y_CUPONES.md). Cada llamada es una función de la base que pide
-// rol admin o dueño por dentro (admin_list_coupons, admin_create_coupon, admin_update_coupon). Aquí solo se llaman, se
-// validan con zod y se traducen sus errores, igual que el resto del panel de cursos. Ningún monto ni porcentaje vive en el
-// código, los teclea el admin. Nada lanza
+// rol admin o dueño por dentro (admin_list_coupons, admin_create_coupon, admin_update_coupon, admin_remove_coupon). Aquí solo
+// se llaman, se validan con zod y se traducen sus errores, igual que el resto del panel de cursos. Ningún monto ni
+// porcentaje vive en el código, los teclea el admin. Nada lanza
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
@@ -11,6 +11,9 @@ export type CouponCloud = Pick<SupabaseClient, 'rpc'>;
 export type CouponResult<T> = CourseAdminResult<T>;
 /** Crear un cupón puede chocar con un código que ya existe */
 export type CreateCouponResult = CouponResult<string> | { ok: false; reason: 'duplicate' };
+
+/** El código de un cupón nuevo. Los que ya existen con guion o más largos siguen sirviendo */
+export const COUPON_CODE = /^[A-Z0-9]{4,15}$/;
 
 const Count = z.coerce.number().int();
 const Money = z.coerce.number();
@@ -58,6 +61,9 @@ export interface Coupon {
   overLimitUses: number;
   discountGivenMxn: number;
   targetCount: number;
+  /** Lo que cubre. Vacías si el alcance es todo */
+  productIds: string[];
+  subjectIds: string[];
 }
 
 export interface NewCoupon {
@@ -74,10 +80,21 @@ export interface NewCoupon {
   note: string | null;
 }
 
+/** Solo lo que cambia. El código nunca. Lo ya pagado y las compras abiertas conservan su descuento */
 export interface CouponPatch {
   active?: boolean;
+  /** Si cambia el tipo tiene que venir value */
+  kind?: 'percent' | 'fixed';
+  value?: number;
+  /** null es que empiece ahora */
+  validFrom?: string | null;
   validUntil?: string | null;
   maxRedemptions?: number | null;
+  maxPerUser?: number;
+  scope?: 'all' | 'products' | 'subjects';
+  /** La lista completa de lo que cubre, no lo que se agrega */
+  productIds?: string[];
+  subjectIds?: string[];
   note?: string | null;
 }
 
@@ -125,6 +142,8 @@ export async function listCoupons(cloud: CouponCloud): Promise<CouponResult<Coup
         overLimitUses: row.over_limit_uses,
         discountGivenMxn: row.discount_given_mxn,
         targetCount: row.targets.length,
+        productIds: row.targets.flatMap((target) => target.product_id ?? []),
+        subjectIds: row.targets.flatMap((target) => target.subject_id ?? []),
       })),
     };
   } catch {
@@ -162,13 +181,43 @@ export async function createCoupon(
   }
 }
 
+/** Con un alcance nuevo solo viaja su lista, así un formulario puede mandar las dos sin que la base lo rechace */
+function wirePatch(patch: CouponPatch): CouponPatch {
+  if (patch.scope === undefined) return patch;
+  const { productIds, subjectIds, ...rest } = patch;
+  return {
+    ...rest,
+    ...(patch.scope === 'products' && productIds ? { productIds } : {}),
+    ...(patch.scope === 'subjects' && subjectIds ? { subjectIds } : {}),
+  };
+}
+
 export async function updateCoupon(
   cloud: CouponCloud,
   couponId: string,
   patch: CouponPatch,
 ): Promise<CouponResult<boolean>> {
   try {
-    const reply = await cloud.rpc('admin_update_coupon', { p_coupon: couponId, p_patch: patch });
+    const reply = await cloud.rpc('admin_update_coupon', {
+      p_coupon: couponId,
+      p_patch: wirePatch(patch),
+    });
+    if (reply.error) return failureOf(reply.error);
+    return typeof reply.data === 'boolean'
+      ? { ok: true, value: reply.data }
+      : { ok: false, reason: 'unknown' };
+  } catch {
+    return { ok: false, reason: 'network' };
+  }
+}
+
+/** Lo quita de la lista y deja de aceptarse. Conserva sus usos y su código queda ocupado. false si ya estaba eliminado */
+export async function removeCoupon(
+  cloud: CouponCloud,
+  couponId: string,
+): Promise<CouponResult<boolean>> {
+  try {
+    const reply = await cloud.rpc('admin_remove_coupon', { p_coupon: couponId });
     if (reply.error) return failureOf(reply.error);
     return typeof reply.data === 'boolean'
       ? { ok: true, value: reply.data }
@@ -182,6 +231,7 @@ export interface CouponsApi {
   list: () => Promise<CouponResult<Coupon[]>>;
   create: (input: NewCoupon) => Promise<CreateCouponResult>;
   update: (couponId: string, patch: CouponPatch) => Promise<CouponResult<boolean>>;
+  remove: (couponId: string) => Promise<CouponResult<boolean>>;
 }
 
 /** Arma el objeto con una función que da el cliente de la nube. null es que la nube no está configurada */
@@ -197,5 +247,6 @@ export function createCouponsApi(getCloud: () => Promise<SupabaseClient | null>)
     list: withCloud(listCoupons, offline),
     create: withCloud(createCoupon, offline),
     update: withCloud(updateCoupon, offline),
+    remove: withCloud(removeCoupon, offline),
   };
 }

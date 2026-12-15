@@ -347,6 +347,39 @@ describe('fecha de los datos opcionales y lo que pide el registro (H29, B9)', ()
     expect(changed.detailsChangedAt).toBeDefined();
   });
 
+  it('el nombre completo y la universidad entran con el registro, y sin ellos nada cambia', async () => {
+    const { api } = setup();
+    const profile = await createProfile(api, {
+      alias: 'Prueba',
+      dailyGoal: { metric: 'cards', value: 20 },
+      noticeSeen: false,
+    });
+    const account = await addAccountToProfile(api, {
+      userId: profile.id,
+      email: 'prueba@studiare.test',
+      details: EMPTY_DETAILS,
+    });
+    const skipped = await completeSignup(api, account, { fullName: null, university: null });
+    expect(skipped.detailsFromSignup).toBeUndefined();
+    expect(skipped.detailsChangedAt).toBeUndefined();
+    const given = await completeSignup(api, skipped, {
+      fullName: 'Persona de Prueba',
+      university: 'Universidad de Prueba',
+    });
+    expect(given).toMatchObject({
+      fullName: 'Persona de Prueba',
+      university: 'Universidad de Prueba',
+      detailsFromSignup: true,
+    });
+    expect(given.detailsChangedAt).toBeUndefined();
+    // En Tus datos llevan fecha. Guardar los mismos no la mueve, y más de 120 letras no entra
+    const edited = await updateAccount(api, given, { fullName: 'Otro Nombre de Prueba' });
+    expect(edited.detailsChangedAt).toBeDefined();
+    const same = await updateAccount(api, edited, { fullName: 'Otro Nombre de Prueba' });
+    expect(same.detailsChangedAt).toBe(edited.detailsChangedAt);
+    await expect(updateAccount(api, edited, { university: 'u'.repeat(121) })).rejects.toThrow();
+  });
+
   it('un perfil que nace sin ver el aviso no guarda decisiones bajo ninguna versión', async () => {
     const { api } = setup();
     const profile = await createProfile(api, {

@@ -129,8 +129,8 @@ insert into public.product_prices (id, product_id, amount_mxn, billing) values
 -- Un cupón de prueba, creado como lo hace el admin
 begin;
 select pg_temp.as_user('adm');
-select public.admin_create_coupon('D5-DIEZ', 'percent', 10);
-select public.admin_create_coupon('D5-FIJO', 'fixed', 30);
+select public.admin_create_coupon('D5DIEZ', 'percent', 10);
+select public.admin_create_coupon('D5FIJO', 'fixed', 30);
 select public.admin_set_promoter(pg_temp.id('p'), 20, 10, 'prueba D5');
 commit;
 -- u4 llegó con el enlace del promotor
@@ -186,7 +186,7 @@ begin
   perform pg_temp.expect((select count(*) from public.course_checkouts where user_id = pg_temp.id('u1')) = 1,
     'N1. Repetir abrió otra compra');
   -- Con otro cupón ya no es la misma compra. La anterior sin sesión se cancela porque se traslapa
-  c2 := pg_temp.open('u1', array['PL1', 'PB2'], 36000, 'card', 'd5-diez');
+  c2 := pg_temp.open('u1', array['PL1', 'PB2'], 36000, 'card', 'd5diez');
   perform pg_temp.expect(c2 ->> 'ok' = 'true' and (c2 ->> 'checkout_id')::uuid <> v_id
       and (select status from public.course_checkouts where id = v_id) = 'canceled'
       and (select bool_and(status = 'canceled') from public.orders where checkout_id = v_id),
@@ -201,10 +201,10 @@ begin
     'N1. El descuento no quedó en la compra y en las hijas');
   -- Si el admin cambia un precio, la compra sin sesión se cancela y se abre otra con el vigente
   insert into public.product_prices (product_id, amount_mxn, billing) values (pg_temp.id('PL1'), 110.00, 'one_time');
-  c := pg_temp.open('u1', array['PL1', 'PB2'], 36000, 'card', 'D5-DIEZ');
+  c := pg_temp.open('u1', array['PL1', 'PB2'], 36000, 'card', 'D5DIEZ');
   perform pg_temp.expect(c ->> 'reason' = 'price_changed' and (c ->> 'amount_cents')::bigint = 36900,
     'N1. Con otro precio debía contestar el total nuevo');
-  c := pg_temp.open('u1', array['PL1', 'PB2'], 36900, 'card', 'D5-DIEZ');
+  c := pg_temp.open('u1', array['PL1', 'PB2'], 36900, 'card', 'D5DIEZ');
   perform pg_temp.expect(c ->> 'ok' = 'true' and (c ->> 'checkout_id')::uuid <> v_id
       and (select status from public.course_checkouts where id = v_id) = 'canceled',
     'N1. Con otro precio la compra vieja debía cancelarse y abrirse otra');
@@ -334,7 +334,7 @@ begin;
 update public.platform_settings set value = '{"enabled":true,"paused":[]}'::jsonb where key = 'email_delivery';
 do $$
 declare
-  c jsonb := pg_temp.open('u1', array['PL1', 'PB2'], 36000, 'card', 'D5-DIEZ');
+  c jsonb := pg_temp.open('u1', array['PL1', 'PB2'], 36000, 'card', 'D5DIEZ');
   v uuid := (c ->> 'checkout_id')::uuid;
   r jsonb;
 begin
@@ -424,7 +424,7 @@ rollback;
 begin;
 do $$
 declare
-  v uuid := (pg_temp.open('u1', array['PL1', 'PB2'], 36000, 'card', 'D5-DIEZ') ->> 'checkout_id')::uuid;
+  v uuid := (pg_temp.open('u1', array['PL1', 'PB2'], 36000, 'card', 'D5DIEZ') ->> 'checkout_id')::uuid;
   o1 uuid;
   o2 uuid;
   rq jsonb;
@@ -504,7 +504,7 @@ rollback;
 begin;
 do $$
 declare
-  v uuid := (pg_temp.open('u4', array['PL1', 'PB2'], 37000, 'card', 'D5-FIJO') ->> 'checkout_id')::uuid;
+  v uuid := (pg_temp.open('u4', array['PL1', 'PB2'], 37000, 'card', 'D5FIJO') ->> 'checkout_id')::uuid;
   o1 uuid := pg_temp.child(v, 'PL1');
   o2 uuid := pg_temp.child(v, 'PB2');
 begin
@@ -547,11 +547,11 @@ rollback;
 begin;
 do $$
 declare
-  v uuid := (pg_temp.open('u1', array['PL1', 'PB2'], 36000, 'oxxo', 'D5-DIEZ') ->> 'checkout_id')::uuid;
+  v uuid := (pg_temp.open('u1', array['PL1', 'PB2'], 36000, 'oxxo', 'D5DIEZ') ->> 'checkout_id')::uuid;
 begin
   perform pg_temp.as_user('u1');
   perform pg_temp.expect((select status = 'pending' and method = 'oxxo' and charged_total_mxn = 360 and discount_total_mxn = 40
-      and coupon_code = 'D5-DIEZ' and jsonb_array_length(items) = 2 and items -> 0 ->> 'has_access' = 'false'
+      and coupon_code = 'D5DIEZ' and jsonb_array_length(items) = 2 and items -> 0 ->> 'has_access' = 'false'
       from public.my_checkout_status(v)), 'N10. El alumno debía ver su compra pendiente');
   perform pg_temp.expect((select count(*) = 1 and bool_and(item_count = 2) from public.my_checkouts()),
     'N10. El alumno debía ver su compra en la lista');
@@ -633,11 +633,11 @@ declare
   c2 jsonb;
 begin
   perform pg_temp.as_user('adm');
-  v := public.admin_create_coupon('D5-UNICO', 'percent', 50, null, null, 1, 1);
+  v := public.admin_create_coupon('D5UNICO', 'percent', 50, null, null, 1, 1);
   perform pg_temp.owner();
-  c1 := pg_temp.open('u1', array['PL2'], 10000, 'card', 'D5-UNICO');
+  c1 := pg_temp.open('u1', array['PL2'], 10000, 'card', 'D5UNICO');
   perform pg_temp.expect(c1 ->> 'ok' = 'true', 'N12. El primero debía abrir con el cupón');
-  c2 := pg_temp.open('u2', array['PL2'], 10000, 'card', 'D5-UNICO');
+  c2 := pg_temp.open('u2', array['PL2'], 10000, 'card', 'D5UNICO');
   perform pg_temp.expect(c2 ->> 'reason' = 'coupon_invalid' and c2 ->> 'coupon_reason' = 'exhausted',
     'N12. El segundo debía ver el cupón agotado');
   -- Otro uso pagado entra por fuera (por ejemplo una compra pendiente que ya no contaba) y llena el tope
@@ -660,12 +660,12 @@ declare
   c2 jsonb;
 begin
   perform pg_temp.as_user('adm');
-  perform public.admin_create_coupon('D5-SPEI', 'percent', 50, null, null, 1, 1);
+  perform public.admin_create_coupon('D5SPEI', 'percent', 50, null, null, 1, 1);
   perform pg_temp.owner();
-  c1 := pg_temp.open('u1', array['PL2'], 10000, 'spei', 'D5-SPEI');
+  c1 := pg_temp.open('u1', array['PL2'], 10000, 'spei', 'D5SPEI');
   perform pg_temp.expect(c1 ->> 'ok' = 'true', 'N13. El primero debía abrir por SPEI con el cupón');
   perform public.attach_cart_session((c1 ->> 'checkout_id')::uuid, 'cs_test_d5_n13', now() - interval '1 hour');
-  c2 := pg_temp.open('u2', array['PL2'], 10000, 'card', 'D5-SPEI');
+  c2 := pg_temp.open('u2', array['PL2'], 10000, 'card', 'D5SPEI');
   perform pg_temp.expect(c2 ->> 'reason' = 'coupon_invalid' and c2 ->> 'coupon_reason' = 'exhausted',
     'N13. La compra SPEI pendiente debía seguir apartando el cupón aunque su página de pago ya venció');
 end $$;
@@ -683,9 +683,9 @@ declare
   r jsonb;
 begin
   perform pg_temp.as_user('adm');
-  perform public.admin_create_coupon('D5-N14', 'percent', 50, null, null, 1, 1);
+  perform public.admin_create_coupon('D5N14', 'percent', 50, null, null, 1, 1);
   perform pg_temp.owner();
-  c := pg_temp.open('u1', array['PL2'], 10000, 'card', 'D5-N14');
+  c := pg_temp.open('u1', array['PL2'], 10000, 'card', 'D5N14');
   perform pg_temp.expect(c ->> 'ok' = 'true', 'N14. La compra debía abrir');
   v := (c ->> 'checkout_id')::uuid;
   perform public.attach_cart_session(v, 'cs_test_d5_n14', null);
@@ -706,7 +706,7 @@ begin
                   where i.order_id in (select id from public.orders where checkout_id = v) and i.kind = 'paid_after_close'),
     'N14. El pago tardío no debía dar acceso ni gastar el cupón, y debía dejar el incidente');
   -- Con el uso ya libre, otro alumno puede usar el cupón
-  c := pg_temp.open('u2', array['PL2'], 10000, 'card', 'D5-N14');
+  c := pg_temp.open('u2', array['PL2'], 10000, 'card', 'D5N14');
   perform pg_temp.expect(c ->> 'ok' = 'true', 'N14. El cupón debía quedar libre tras el reembolso');
 end $$;
 rollback;

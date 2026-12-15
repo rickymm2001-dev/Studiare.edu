@@ -6,10 +6,23 @@ import { loadCloud } from '@/data/cloud/client';
 import type { CourseAdminCloud, CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
 import * as calls from './commissionsApi';
 
-type Tail<F> = F extends (cloud: CourseAdminCloud, ...rest: infer R) => infer O ? (...rest: R) => O : never;
+type Tail<F> = F extends (cloud: CourseAdminCloud, ...rest: infer R) => infer O
+  ? (...rest: R) => O
+  : never;
 
 type Calls = typeof calls;
-type ApiKey = 'listBalances' | 'listCuts' | 'listCutLines' | 'listSkipped' | 'draftCut' | 'closeCut' | 'recordPayout' | 'abandonCut' | 'retryCommission';
+type ApiKey =
+  | 'listBalances'
+  | 'listCuts'
+  | 'listCutLines'
+  | 'listSkipped'
+  | 'draftCut'
+  | 'closeCut'
+  | 'recordPayout'
+  | 'abandonCut'
+  | 'retryCommission'
+  | 'payBalance'
+  | 'refreshCuts';
 
 export type CommissionsApi = { [K in ApiKey]: Tail<Calls[K]> };
 
@@ -23,9 +36,13 @@ const KEYS: readonly ApiKey[] = [
   'recordPayout',
   'abandonCut',
   'retryCommission',
+  'payBalance',
+  'refreshCuts',
 ];
 
-export function createCommissionsApi(getCloud: () => Promise<SupabaseClient | null>): CommissionsApi {
+export function createCommissionsApi(
+  getCloud: () => Promise<SupabaseClient | null>,
+): CommissionsApi {
   const api: Record<string, unknown> = {};
   for (const key of KEYS) {
     api[key] = async (...args: unknown[]): Promise<CourseAdminResult<never>> => {

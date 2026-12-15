@@ -41,6 +41,7 @@ export const adminEngagementText = {
     course_payment_expired: 'Ficha de OXXO vencida',
     migration_welcome: 'Migración, crear contraseña',
     waitlist_early_code: 'Registro anticipado, código de descuento',
+    instructor_profile_request: 'Semblanza o foto nueva, al instructor',
   } as Record<string, string>,
   counts: {
     caption: (days: number) =>

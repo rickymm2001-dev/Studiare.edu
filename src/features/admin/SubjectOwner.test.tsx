@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-// Quién da un curso (D2), en la hoja del curso. Asignarlo, dejarlo con la administración y cambiarlo con confirmación
+// Quién da un curso (D2), en la hoja del curso. Asignarlo, dejarlo con la administración, cambiarlo con confirmación y
+// abrir la ficha de esa persona para crear su perfil
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type { AdminInstructor } from '@/data/admin/courses/courseAdminApi';
@@ -11,6 +12,7 @@ import { panelsNav } from '@/i18n/lanes/panelsNav';
 
 import { SubjectOwner } from './SubjectOwner';
 import { fail, fakeApi } from './courseAdminFakeApi';
+import { targetState } from './panelTarget';
 
 vi.setConfig({ testTimeout: 30_000 });
 afterEach(cleanup);
@@ -42,38 +44,62 @@ function show(
 ) {
   const onAssigned = vi.fn();
   render(
-    <SubjectOwner api={api} subject={subject} instructors={instructors} onAssigned={onAssigned} />,
-    { wrapper: MemoryRouter },
+    <MemoryRouter>
+      <SubjectOwner api={api} subject={subject} instructors={instructors} onAssigned={onAssigned} />
+      <Where />
+    </MemoryRouter>,
   );
   return onAssigned;
+}
+
+/** A dónde mandó la pantalla, con lo que lleva consigo */
+function Where() {
+  const { pathname, hash, state } = useLocation() as {
+    pathname: string;
+    hash: string;
+    state: unknown;
+  };
+  return <p data-testid="where">{JSON.stringify({ to: `${pathname}${hash}`, state })}</p>;
 }
 
 const select = () => screen.getByLabelText(copy.ownerLabelFor('Anatomía'));
 const save = () => screen.getByRole('button', { name: copy.assignFor('Anatomía') });
 
 describe('SubjectOwner', () => {
-  it('ofrece a quienes tienen el rol, con el actual elegido, y sin cambios no hay nada que guardar', () => {
-    show(fakeApi(), OWNED);
+  it('ofrece a quienes tienen el rol, con el actual elegido, y sin cambios pide elegir a otra persona', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    show(api, OWNED);
     expect(select()).toHaveValue(I1);
     expect(
       within(select())
         .getAllByRole('option')
         .map((option) => option.textContent),
-    ).toEqual([copy.noOwner, 'Dra. Pérez', 'Dr. Luna']);
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    ).toEqual([copy.choose, 'Dra. Pérez', 'Dr. Luna']);
+    await user.click(save());
+    expect(await screen.findByText(copy.pickFirst)).toBeInTheDocument();
+    expect(api.assignSubjectInstructor).not.toHaveBeenCalled();
   });
 
-  it('sin instructores lo dice, y el botón lleva a nombrar uno. Con un cambio a medias manda Guardar', async () => {
+  it('Crear perfil abre la ficha de quien está elegido. Sin nadie elegido lo pide, y sin instructores lo dice', async () => {
     const user = userEvent.setup();
-    const toPeople = () => screen.queryByRole('link', { name: copy.name });
+    const create = () => user.click(screen.getByRole('button', { name: copy.createProfile }));
     show(fakeApi(), SUBJECT, []);
     expect(select()).toHaveAccessibleDescription(copy.listEmpty);
-    expect(toPeople()).toHaveAttribute('href', panelsNav.paths.adminPeople);
+    await create();
+    expect(await screen.findByText(copy.profileNeedsOwner)).toBeInTheDocument();
     cleanup();
     show(fakeApi());
-    expect(toPeople()).toBeInTheDocument();
-    await user.selectOptions(select(), I1);
-    expect(toPeople()).not.toBeInTheDocument();
+    await user.selectOptions(select(), U2);
+    await create();
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      JSON.stringify({
+        to: panelsNav.paths.adminPeople,
+        state: targetState({
+          person: { userId: U2, email: 'luna@ejemplo.mx', alias: 'Dr. Luna' },
+        }),
+      }),
+    );
   });
 
   it('asigna a un curso sin instructor de una vez y avisa quién quedó', async () => {
@@ -87,7 +113,7 @@ describe('SubjectOwner', () => {
     });
     expect(await screen.findByText(copy.assigned)).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(onAssigned).toHaveBeenCalledWith({ id: I1, alias: 'Dra. Pérez' });
+    expect(onAssigned).toHaveBeenCalledTimes(1);
   });
 
   it('cambiar de instructor pide confirmación y el aviso sale en el mismo curso', async () => {
@@ -105,7 +131,7 @@ describe('SubjectOwner', () => {
     });
     expect(await screen.findByText(copy.assigned)).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(onAssigned).toHaveBeenCalledWith({ id: U2, alias: 'Dr. Luna' });
+    expect(onAssigned).toHaveBeenCalledTimes(1);
   });
 
   it('el curso se puede dejar con la administración, también con confirmación', async () => {
@@ -122,7 +148,7 @@ describe('SubjectOwner', () => {
     await waitFor(() => {
       expect(api.assignSubjectInstructor).toHaveBeenCalledWith(S1, null);
     });
-    expect(onAssigned).toHaveBeenCalledWith(null);
+    expect(onAssigned).toHaveBeenCalledTimes(1);
   });
 
   it('Cancelar no cambia nada y deja elegir otra vez', async () => {

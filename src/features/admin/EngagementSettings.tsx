@@ -47,7 +47,20 @@ interface Loaded {
   overview: EmailOverview;
 }
 
-export function EngagementSettings({ sendBrowserTest }: { sendBrowserTest?: BrowserAlertTest }) {
+/** Los interruptores en borrador, para el cajón de Configuración, donde nada cambia hasta Guardar cambios */
+export interface DeliveryDraft {
+  value: EmailDelivery;
+  disabled: boolean;
+  onChange: (value: EmailDelivery) => void;
+}
+
+export function EngagementSettings({
+  sendBrowserTest,
+  draft,
+}: {
+  sendBrowserTest?: BrowserAlertTest;
+  draft?: DeliveryDraft;
+}) {
   const linked = useCloud((store) => store.state.status === 'linked');
   return (
     <Card aria-labelledby="correos-alertas-titulo" className="flex flex-col gap-4">
@@ -56,7 +69,7 @@ export function EngagementSettings({ sendBrowserTest }: { sendBrowserTest?: Brow
         <CardDescription>{text.description}</CardDescription>
       </CardHeader>
       {linked ? (
-        <EngagementFields sendBrowserTest={sendBrowserTest} />
+        <EngagementFields sendBrowserTest={sendBrowserTest} draft={draft} />
       ) : (
         <p className="text-sm text-fg-muted">{text.needsCloud}</p>
       )}
@@ -64,7 +77,13 @@ export function EngagementSettings({ sendBrowserTest }: { sendBrowserTest?: Brow
   );
 }
 
-function EngagementFields({ sendBrowserTest }: { sendBrowserTest: BrowserAlertTest | undefined }) {
+function EngagementFields({
+  sendBrowserTest,
+  draft,
+}: {
+  sendBrowserTest: BrowserAlertTest | undefined;
+  draft: DeliveryDraft | undefined;
+}) {
   const { state, reload } = useBankAdminQuery<Loaded>(async (cloud, onForbidden) => {
     const [delivery, analytics, overview] = await Promise.all([
       readEmailDelivery(cloud),
@@ -80,25 +99,31 @@ function EngagementFields({ sendBrowserTest }: { sendBrowserTest: BrowserAlertTe
   if (state.status === 'failed') {
     return <ErrorState description={bankCodeText(state.code)} onRetry={reload} />;
   }
-  return <Panel loaded={state.value} reload={reload} sendBrowserTest={sendBrowserTest} />;
+  return (
+    <Panel loaded={state.value} reload={reload} sendBrowserTest={sendBrowserTest} draft={draft} />
+  );
 }
 
 function Panel({
   loaded,
   reload,
   sendBrowserTest,
+  draft,
 }: {
   loaded: Loaded;
   reload: () => void;
   sendBrowserTest: BrowserAlertTest | undefined;
+  draft: DeliveryDraft | undefined;
 }) {
-  const { delivery, analytics, overview } = loaded;
+  const { analytics, overview } = loaded;
+  const delivery = draft?.value ?? loaded.delivery;
   const kinds = isPregradoBuild()
     ? overview.kinds.filter((row) => !ENARM_KINDS.has(row.kind))
     : overview.kinds;
   const total = (status: 'sent' | 'failed') => kinds.reduce((sum, row) => sum + row[status], 0);
   const recount = useRecount();
-  const [busy, setBusy] = useState(false);
+  const [writing, setBusy] = useState(false);
+  const busy = writing || draft?.disabled === true;
   const [saved, setSaved] = useState<'saved' | 'failed' | null>(null);
 
   /** Guarda en el servidor y vuelve a leer. Si no se pudo, puede faltar el código del segundo factor */
@@ -122,17 +147,16 @@ function Panel({
     }
   };
 
-  const setEnabled = (enabled: boolean) =>
-    commit((cloud) => saveEmailDelivery(cloud, { ...delivery, enabled }));
+  const change = async (next: EmailDelivery) => {
+    if (draft) draft.onChange(next);
+    else await commit((cloud) => saveEmailDelivery(cloud, next));
+  };
+  const setEnabled = (enabled: boolean) => change({ ...delivery, enabled });
   const setPaused = (kind: string, paused: boolean) =>
-    commit((cloud) =>
-      saveEmailDelivery(cloud, {
-        ...delivery,
-        paused: paused
-          ? [...delivery.paused, kind]
-          : delivery.paused.filter((item) => item !== kind),
-      }),
-    );
+    change({
+      ...delivery,
+      paused: paused ? [...delivery.paused, kind] : delivery.paused.filter((item) => item !== kind),
+    });
 
   return (
     <div className="flex flex-col gap-5">

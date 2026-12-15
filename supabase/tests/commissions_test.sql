@@ -1066,8 +1066,10 @@ select pg_temp.expect(
    where l.order_id = :'obb' and l.kind = 'accrual'),
   'C10. El relleno debía dar la comisión con el porcentaje de hoy y la disponibilidad desde el pago');
 \ir ../migrations/20261223000001_commissions.sql
--- El endurecimiento de permisos (20261229000001) redefine admin_record_commission_payout, así que se vuelve a correr
+-- El endurecimiento de permisos (20261229000001) redefine admin_record_commission_payout, y 20270111000003 las lecturas de
+-- los cortes, así que se vuelven a correr
 \ir ../migrations/20261229000001_permissions_hardening.sql
+\ir ../migrations/20270111000003_commission_balance_payout.sql
 select pg_temp.expect((select count(*) = :n_ledger + 1 from public.commission_ledger),
   'C10. Una segunda repetición no debía agregar nada más');
 select pg_temp.expect(pg_temp.state('update public.commission_ledger set amount_mxn = 1') = '42501',

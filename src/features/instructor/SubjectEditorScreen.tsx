@@ -55,15 +55,33 @@ export function SubjectEditorScreen({ api = instructorApi }: { api?: InstructorA
       />
       <Loaded state={tree.state} reload={tree.reload} label={copy.loadingLabel}>
         {(value) => (
-          <SubjectBody key={value.id} api={api} tree={value} home={home} reload={tree.reload} />
+          <SubjectBody
+            key={value.id}
+            api={api}
+            tree={value}
+            home={home}
+            needsApproval={!admin}
+            reload={tree.reload}
+          />
         )}
       </Loaded>
     </>
   );
 }
 
-type Act = (run: () => Promise<InstructorResult<unknown>>, okText: string) => Promise<boolean>;
-type DeleteKind = (kind: 'subject' | 'block' | 'lesson', id: string) => Promise<string | null>;
+type Act = <T>(
+  run: () => Promise<InstructorResult<T>>,
+  okText: string | ((value: T) => string),
+) => Promise<boolean>;
+type Kind = 'subject' | 'block' | 'lesson';
+type DeleteKind = (kind: Kind, id: string) => Promise<string | null>;
+type SetStatus = (kind: Kind, id: string, status: 'published' | 'hidden') => void;
+
+/** Lo que conserva el foco cuando se va el botón que lo tenía */
+function focusOf(kind: Kind, id: string): HTMLElement | null {
+  if (kind === 'lesson') return document.querySelector(`button[aria-controls="clase-${id}"]`);
+  return document.getElementById(kind === 'block' ? `unidad-${id}` : 'curso-contenido');
+}
 
 /** La clase abierta, según la dirección. Las que ya se abrieron se quedan puestas, para no cortar un video que sube */
 function useOpenLesson() {
@@ -85,12 +103,15 @@ function SubjectBody({
   api,
   tree,
   home,
+  needsApproval,
   reload,
 }: {
   api: InstructorApi;
   tree: SubjectTree;
   /** A dónde regresar si se borra el curso */
   home: string;
+  /** Lo que publica un instructor y nunca se ha aprobado espera al administrador */
+  needsApproval: boolean;
   reload: () => void;
 }) {
   const { note, setNote } = useActionNote();
@@ -130,9 +151,24 @@ function SubjectBody({
     setBusy(true);
     const result = await run();
     setBusy(false);
-    const good = report(setNote, result, okText);
+    const said = typeof okText === 'string' ? okText : result.ok ? okText(result.value) : '';
+    const good = report(setNote, result, said);
     if (good) reload();
     return good;
+  };
+
+  const setStatus: SetStatus = (kind, id, status) => {
+    void act(
+      async () => {
+        const result = await api.setStatus(kind, id, status);
+        // Lo que espera aprobación ya no tiene botón de publicar, y el foco se quedaría en nada
+        if (needsApproval && result.ok && result.value === 'pending')
+          focusOf(kind, id)?.focus({ preventScroll: true });
+        return result;
+      },
+      (now) =>
+        now === 'pending' ? text.submitted : now === 'hidden' ? text.hidden : text.published,
+    );
   };
 
   const deleteKind: DeleteKind = async (kind, id) => {
@@ -165,11 +201,9 @@ function SubjectBody({
           what={tree.title}
           status={tree.status}
           busy={busy}
+          needsApproval={needsApproval}
           onSetStatus={(status) => {
-            void act(
-              () => api.setStatus('subject', tree.id, status),
-              status === 'published' ? text.published : text.hidden,
-            );
+            setStatus('subject', tree.id, status);
           }}
         />
       </div>
@@ -195,7 +229,9 @@ function SubjectBody({
               index={index}
               count={tree.blocks.length}
               busy={busy}
+              needsApproval={needsApproval}
               act={act}
+              setStatus={setStatus}
               deleteKind={deleteKind}
               lessons={lessons}
               reload={reload}
@@ -286,7 +322,9 @@ function BlockItem({
   index,
   count,
   busy,
+  needsApproval,
   act,
+  setStatus,
   deleteKind,
   lessons,
   reload,
@@ -297,7 +335,9 @@ function BlockItem({
   index: number;
   count: number;
   busy: boolean;
+  needsApproval: boolean;
   act: Act;
+  setStatus: SetStatus;
   deleteKind: DeleteKind;
   lessons: ReturnType<typeof useOpenLesson>;
   reload: () => void;
@@ -334,11 +374,9 @@ function BlockItem({
             what={block.title}
             status={block.status}
             busy={busy}
+            needsApproval={needsApproval}
             onSetStatus={(status) => {
-              void act(
-                () => api.setStatus('block', block.id, status),
-                status === 'published' ? text.published : text.hidden,
-              );
+              setStatus('block', block.id, status);
             }}
           />
           {/* Juntos, para que en el teléfono las flechas no bajen solas a otro renglón */}
@@ -406,6 +444,7 @@ function BlockItem({
               index={lessonIndex}
               count={block.lessons.length}
               busy={busy}
+              needsApproval={needsApproval}
               open={lessons.open === lesson.id}
               visited={lessons.visited.includes(lesson.id)}
               onToggle={() => {
@@ -416,10 +455,7 @@ function BlockItem({
                 if (next) void act(() => api.reorder('lesson', block.id, next), text.moved);
               }}
               onSetStatus={(status) => {
-                void act(
-                  () => api.setStatus('lesson', lesson.id, status),
-                  status === 'published' ? text.published : text.hidden,
-                );
+                setStatus('lesson', lesson.id, status);
               }}
               onDelete={() => deleteKind('lesson', lesson.id)}
               onChanged={reload}
@@ -467,6 +503,7 @@ function LessonRow({
   index,
   count,
   busy,
+  needsApproval,
   open,
   visited,
   onToggle,
@@ -480,6 +517,7 @@ function LessonRow({
   index: number;
   count: number;
   busy: boolean;
+  needsApproval: boolean;
   open: boolean;
   visited: boolean;
   onToggle: () => void;
@@ -520,6 +558,7 @@ function LessonRow({
             what={lesson.title}
             status={lesson.status}
             busy={busy}
+            needsApproval={needsApproval}
             onSetStatus={onSetStatus}
           />
           <MoveButtons

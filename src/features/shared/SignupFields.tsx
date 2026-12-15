@@ -6,6 +6,7 @@ import { isPregradoBuild } from '@/config/audience';
 import { HEARD_FROM_CHANNELS, MINIMUM_AGE, type HeardFromChannel } from '@/config/signup';
 import { SPECIALTIES } from '@/config/specialties';
 import type { ConsentPurposeSchema } from '@/data/schemas/common';
+import { ACCOUNT_TEXT_MAX } from '@/data/schemas/people';
 import { consentTexts } from '@/i18n/consents';
 import { t } from '@/i18n/es-MX';
 import { CheckboxField, SelectField, TextField } from '@/ui/components/field';
@@ -41,6 +42,44 @@ export function TargetSpecialtyField({
         onChange(event.target.value || null);
       }}
     />
+  );
+}
+
+/**
+ * Nombre completo y universidad, opcionales. Solo los ven la propia persona y el admin. El texto llega como
+ * se escribe, y quien guarda lo limpia con cleanIdentity
+ */
+export function IdentityFields({
+  value,
+  onChange,
+}: {
+  value: { fullName: string | null; university: string | null };
+  onChange: (next: { fullName: string | null; university: string | null }) => void;
+}) {
+  const text = t.accounts.identity;
+  return (
+    <>
+      <TextField
+        label={text.fullName}
+        hint={text.fullNameHint}
+        value={value.fullName ?? ''}
+        maxLength={ACCOUNT_TEXT_MAX}
+        autoComplete="name"
+        onChange={(event) => {
+          onChange({ ...value, fullName: event.target.value });
+        }}
+      />
+      <TextField
+        label={text.university}
+        hint={text.universityHint}
+        value={value.university ?? ''}
+        maxLength={ACCOUNT_TEXT_MAX}
+        autoComplete="organization"
+        onChange={(event) => {
+          onChange({ ...value, university: event.target.value });
+        }}
+      />
+    </>
   );
 }
 

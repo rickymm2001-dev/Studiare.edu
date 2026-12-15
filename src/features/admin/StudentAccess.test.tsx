@@ -220,7 +220,7 @@ describe('StudentAccess', () => {
     expect(screen.getByLabelText(copy.endsLabel)).toHaveValue(usualEnd());
   });
 
-  it('para una clase pide curso, unidad y clase en cascada', async () => {
+  it('el curso se acorta a una unidad y a una clase, y solo con el curso lo abre completo', async () => {
     const api = fakeApi({
       listSubjects: () =>
         Promise.resolve(
@@ -251,8 +251,14 @@ describe('StudentAccess', () => {
     });
     const user = userEvent.setup();
     show(api);
-    await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'lesson');
     await user.selectOptions(await screen.findByLabelText(copy.subjectLabel), S1);
+    await screen.findByLabelText(copy.blockLabel);
+    await user.click(screen.getByRole('button', { name: copy.giveButton }));
+    await waitFor(() => {
+      expect(api.giveAccess).toHaveBeenLastCalledWith(
+        expect.objectContaining({ scope: 'subject', targetId: S1 }),
+      );
+    });
     await user.selectOptions(
       await screen.findByLabelText(copy.blockLabel),
       'b0000000-0000-4000-8000-000000000001',
@@ -263,9 +269,9 @@ describe('StudentAccess', () => {
     );
     await user.click(screen.getByRole('button', { name: copy.giveButton }));
     await waitFor(() => {
-      expect(api.giveAccess).toHaveBeenCalledTimes(1);
+      expect(api.giveAccess).toHaveBeenCalledTimes(2);
     });
-    expect(api.giveAccess).toHaveBeenCalledWith(
+    expect(api.giveAccess).toHaveBeenLastCalledWith(
       expect.objectContaining({
         scope: 'lesson',
         targetId: 'c0000000-0000-4000-8000-000000000001',
@@ -274,7 +280,7 @@ describe('StudentAccess', () => {
     );
   });
 
-  it('una clase sin elegir no se da', async () => {
+  it('sin elegir el curso no se da', async () => {
     const api = fakeApi();
     const user = userEvent.setup();
     show(api);

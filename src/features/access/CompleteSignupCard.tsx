@@ -1,7 +1,7 @@
 // Completa tu registro (B9 del plan del cambio). Un perfil que nació sin formulario, por ejemplo al entrar
 // por primera vez desde Ya tengo cuenta con el correo o con Google, todavía no confirmó su edad ni aceptó
-// el aviso. Antes de seguir lo hace aquí, con su alias, la especialidad que busca, cómo nos conoció y los
-// permisos opcionales, igual que en el registro. Hasta guardar no se sube nada a la nube. Si no quiere,
+// el aviso. Antes de seguir lo hace aquí, con su alias, su nombre completo y su universidad si los quiere dar,
+// la especialidad que busca, cómo nos conoció y los permisos opcionales, igual que en el registro. Hasta guardar no se sube nada a la nube. Si no quiere,
 // sale.
 import { LogOut, UserCheck } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
@@ -32,12 +32,14 @@ import { LoadingState } from '@/ui/states/states';
 import {
   AdultConfirmField,
   HeardFromFields,
+  IdentityFields,
   OptionalConsentsFields,
   TargetSpecialtyField,
 } from '../shared/SignupFields';
 import {
   EMPTY_HEARD_FROM,
   NO_CONSENTS,
+  cleanIdentity,
   heardFromOf,
   type HeardFromDraft,
 } from '../shared/signupDraft';
@@ -66,6 +68,10 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
   const finishSignup = useAccess((store) => store.finishSignup);
   const cloudState = useCloud((store) => store.state);
   const [alias, setAlias] = useState(user.alias === PLACEHOLDER_ALIAS ? '' : user.alias);
+  const [identity, setIdentity] = useState({
+    fullName: account.fullName ?? null,
+    university: account.university ?? null,
+  });
   const [specialty, setSpecialty] = useState(account.targetSpecialty);
   const [heardFrom, setHeardFrom] = useState<HeardFromDraft>(EMPTY_HEARD_FROM);
   const [consents, setConsents] = useState(NO_CONSENTS);
@@ -85,11 +91,13 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
     setStatus('saving');
     try {
       if (alias.trim() !== user.alias) await updateProfile(api, user, { alias: alias.trim() });
-      // La especialidad entra como la del registro, sin fecha, y no pisa la de la nube (H29)
+      // La especialidad, el nombre y la universidad entran como los del registro, sin fecha, y no pisan los de
+      // la nube (H29)
       await completeSignup(api, account, {
         adultConfirmedAt: new Date().toISOString(),
         heardFrom: answer,
         targetSpecialty: specialty,
+        ...cleanIdentity(identity),
       });
       // Aquí acepta el aviso. Cada finalidad queda bajo esta versión, prendida solo si la marcó (4.27)
       await decideAllConsents(api, user, consents);
@@ -141,6 +149,7 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
               setAlias(event.target.value);
             }}
           />
+          <IdentityFields value={identity} onChange={setIdentity} />
           <TargetSpecialtyField value={specialty} onChange={setSpecialty} />
           <HeardFromFields value={heardFrom} onChange={setHeardFrom} showErrors={submitted} />
           <OptionalConsentsFields value={consents} onChange={setConsents} />

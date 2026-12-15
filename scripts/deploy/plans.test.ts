@@ -820,6 +820,13 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'admin_access_gate',
         'waitlist_early_code',
         'course_cart_mercadopago',
+        'course_approval',
+        'people_directory',
+        'instructor_file',
+        'sales_insights',
+        'coupon_edit',
+        'commission_balance_payout',
+        'upcoming_admin',
       ],
       functions: [
         'lesson-playback',

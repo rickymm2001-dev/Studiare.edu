@@ -175,6 +175,13 @@ export function buildPreviews(): Preview[] {
         codeLimit: 20,
       },
     ),
+    fromApp(
+      'instructor_profile_request.html',
+      'Semblanza o foto nueva para el perfil del instructor',
+      'Cuando un administrador se la pide desde su ficha',
+      'instructor_profile_request',
+      { part: 'bio' },
+    ),
   ];
 }
 

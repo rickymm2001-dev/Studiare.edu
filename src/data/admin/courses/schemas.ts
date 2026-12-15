@@ -120,7 +120,7 @@ export const InstructorRowSchema = z.object({
 export const SubjectRowSchema = z.object({
   id: z.uuid(),
   title: z.string(),
-  status: z.enum(['draft', 'published', 'hidden']),
+  status: z.enum(['draft', 'pending', 'published', 'hidden']),
   instructor_id: z.uuid().nullable(),
   instructor_alias: z.string().nullable(),
 });
@@ -156,7 +156,7 @@ export const ReviewRowSchema = z.object({
 export const CatalogOptionSchema = z.object({
   id: z.uuid(),
   title: z.string(),
-  status: z.enum(['draft', 'published', 'hidden']),
+  status: z.enum(['draft', 'pending', 'published', 'hidden']),
   // Solo lo traen las clases
   is_free_sample: z.boolean().optional(),
 });

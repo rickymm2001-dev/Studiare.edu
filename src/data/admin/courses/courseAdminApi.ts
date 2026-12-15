@@ -173,7 +173,7 @@ export interface AdminInstructor {
 export interface AdminSubject {
   id: string;
   title: string;
-  status: 'draft' | 'published' | 'hidden';
+  status: 'draft' | 'pending' | 'published' | 'hidden';
   instructorId: string | null;
   instructorAlias: string | null;
 }
@@ -192,7 +192,7 @@ export interface AdminAlert {
 export interface CatalogOption {
   id: string;
   title: string;
-  status: 'draft' | 'published' | 'hidden';
+  status: 'draft' | 'pending' | 'published' | 'hidden';
   /** Solo en las clases. La de muestra se ve sin pagar */
   isFreeSample?: boolean;
 }

@@ -451,7 +451,7 @@ declare
   n integer := 0;
   v_session constant text[] := array[
     'quote_course_cart', 'my_checkout_status', 'my_checkouts', 'admin_create_coupon', 'admin_update_coupon',
-    'admin_list_coupons'];
+    'admin_list_coupons', 'admin_remove_coupon'];
   v_service constant text[] := array[
     'open_course_checkout', 'attach_cart_session', 'close_cart_for_session', 'settle_course_checkout',
     'reverse_course_checkout', 'course_checkout_of_intent', 'enqueue_cart_pending_email',
@@ -460,7 +460,7 @@ declare
     'coupons_guard', 'coupon_targets_guard', 'coupon_redemptions_append_only', 'coupon_pending_uses',
     'course_checkouts_guard', 'course_cart_settings', 'course_products_overlap', 'course_cart_close',
     'course_cart_title', 'course_cart_lines', 'course_checkout_json', 'enqueue_cart_purchase_email',
-    'coupon_guess_blocked', 'coupon_student_answer'];
+    'coupon_guess_blocked', 'coupon_student_answer', 'coupon_check'];
   v_table text;
 begin
   for r in
@@ -514,8 +514,8 @@ end $$;
 
 -- ===================================================================== G14. Perfil público del instructor
 -- Ninguna función del perfil queda para public ni para service_role. anon ejecuta solo la lectura pública. Las demás las
--- ejecuta authenticated (piden instr_gate o course_admin_gate por dentro). Todas son security definer con search_path fijo
--- y la tabla no tiene permisos para la API
+-- ejecuta authenticated (piden instr_gate o course_admin_gate por dentro). Las ayudas de la ficha, nadie de la API. Todas
+-- son security definer con search_path fijo y las dos tablas no tienen permisos para la API
 do $$
 declare
   r record;
@@ -523,12 +523,18 @@ declare
   v_public constant text[] := array['public_instructors', 'public_instructor', 'public_subject_instructor'];
   v_session constant text[] := array[
     'my_instructor_profile', 'save_my_instructor_profile', 'begin_my_instructor_photo', 'set_my_instructor_photo',
-    'admin_list_instructor_profiles', 'admin_publish_instructor_profile', 'instructor_photo_target'];
+    'admin_list_instructor_profiles', 'admin_publish_instructor_profile', 'instructor_photo_target',
+    'my_instructor_file', 'save_my_instructor_file', 'admin_instructor_file', 'admin_save_instructor_file',
+    'admin_begin_instructor_photo', 'admin_set_instructor_photo', 'admin_review_instructor_part',
+    'admin_request_instructor_part', 'instructor_photo_admin_ok'];
+  v_internal constant text[] := array[
+    'instructor_file_line', 'instructor_file_slug', 'instructor_file_approve_bio', 'instructor_file_write',
+    'instructor_photo_start', 'instructor_photo_finish', 'instructor_file_json', 'instructor_file_gate'];
 begin
   for r in
     select p.oid::regprocedure::text as f, p.proname::text as name, p.proacl, p.prosecdef
     from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
-    where ns.nspname = 'public' and p.proname = any (v_public || v_session)
+    where ns.nspname = 'public' and p.proname = any (v_public || v_session || v_internal)
   loop
     n := n + 1;
     if r.proacl is null or exists (select 1 from aclexplode(r.proacl) a where a.grantee = 0) then
@@ -537,8 +543,8 @@ begin
     if has_function_privilege('anon', r.f, 'execute') <> (r.name = any (v_public)) then
       raise exception 'FALLA G14. anon tiene un permiso equivocado en %', r.f;
     end if;
-    if not has_function_privilege('authenticated', r.f, 'execute') then
-      raise exception 'FALLA G14. authenticated no ejecuta %', r.f;
+    if has_function_privilege('authenticated', r.f, 'execute') = (r.name = any (v_internal)) then
+      raise exception 'FALLA G14. authenticated tiene un permiso equivocado en %', r.f;
     end if;
     if has_function_privilege('service_role', r.f, 'execute') then
       raise exception 'FALLA G14. service_role puede ejecutar %', r.f;
@@ -551,14 +557,14 @@ begin
       raise exception 'FALLA G14. % no fija search_path', r.f;
     end if;
   end loop;
-  if n <> cardinality(v_public || v_session) then
-    raise exception 'FALLA G14. Se esperaban % funciones y hay %', cardinality(v_public || v_session), n;
+  if n <> cardinality(v_public || v_session || v_internal) then
+    raise exception 'FALLA G14. Se esperaban % funciones y hay %', cardinality(v_public || v_session || v_internal), n;
   end if;
   if exists (
     select 1 from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
     where ns.nspname = 'public'
-      and p.proname ~ '(instructor_profile|instructor_photo|public_instructor|public_subject_instructor)'
-      and not p.proname = any (v_public || v_session)
+      and p.proname ~ '(instructor_profile|instructor_photo|instructor_file|instructor_part|public_instructor|public_subject_instructor)'
+      and not p.proname = any (v_public || v_session || v_internal)
   ) then
     raise exception 'FALLA G14. Hay una función del perfil que esta prueba no conoce';
   end if;
@@ -567,6 +573,12 @@ begin
      or has_table_privilege('service_role', 'public.instructor_profiles', 'select,insert,update,delete')
      or not (select relrowsecurity from pg_class where oid = 'public.instructor_profiles'::regclass) then
     raise exception 'FALLA G14. instructor_profiles tiene permisos de tabla para la API o no tiene RLS';
+  end if;
+  if has_table_privilege('anon', 'public.instructor_profile_requests', 'select,insert,update,delete')
+     or has_table_privilege('authenticated', 'public.instructor_profile_requests', 'select,insert,update,delete')
+     or has_table_privilege('service_role', 'public.instructor_profile_requests', 'select,insert,update,delete')
+     or not (select relrowsecurity from pg_class where oid = 'public.instructor_profile_requests'::regclass) then
+    raise exception 'FALLA G14. instructor_profile_requests tiene permisos de tabla para la API o no tiene RLS';
   end if;
 end $$;
 
@@ -739,6 +751,34 @@ begin
      or not (select relrowsecurity from pg_class where oid = 'public.lesson_transcripts'::regclass) then
     raise exception 'FALLA G17. lesson_transcripts tiene permisos de tabla para la API o no tiene RLS';
   end if;
+end $$;
+
+-- ===================================================================== Tabla de personas
+-- Las tres del panel las ejecuta solo authenticated (piden course_admin_gate por dentro) y son security definer con
+-- search_path fijo. admin_release_device tiene dos firmas, la que libera todos y la que libera uno. Las dos ayudas nadie
+do $$
+declare
+  v_f text;
+  v_session constant text[] := array['public.admin_list_people(text, text, integer, integer)',
+    'public.admin_people_counts()', 'public.admin_release_device(uuid)', 'public.admin_release_device(uuid, bigint)'];
+  v_internal constant text[] := array['public.people_fold(text)', 'public.people_clear_names_on_erase()'];
+begin
+  foreach v_f in array v_session || v_internal loop
+    if exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+               where p.oid = v_f::regprocedure and a.grantee = 0)
+       or has_function_privilege('anon', v_f, 'execute')
+       or has_function_privilege('service_role', v_f, 'execute')
+       or has_function_privilege('authenticated', v_f, 'execute') <> (v_f = any (v_session)) then
+      raise exception 'FALLA Personas. % tiene un permiso equivocado', v_f;
+    end if;
+    if v_f <> 'public.people_fold(text)' and not (select p.prosecdef from pg_proc p where p.oid = v_f::regprocedure) then
+      raise exception 'FALLA Personas. % no es security definer', v_f;
+    end if;
+    if not exists (
+      select 1 from pg_proc q, unnest(q.proconfig) c where q.oid = v_f::regprocedure and c like 'search_path=%') then
+      raise exception 'FALLA Personas. % no fija search_path', v_f;
+    end if;
+  end loop;
 end $$;
 
 select 'TODAS LAS PRUEBAS DE PERMISOS DE FUNCIONES PASARON' as resultado;

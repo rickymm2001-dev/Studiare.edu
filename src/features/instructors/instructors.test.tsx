@@ -20,6 +20,9 @@ const card = {
 const profile = {
   ...card,
   bio: 'Semblanza de prueba',
+  discipline: 'Fisiología de prueba',
+  license: '12345678',
+  university: null,
   courses: [
     { subjectSlug: 'fisio', subjectTitle: 'Fisiología', blockSlug: 'b1', blockTitle: 'Bloque 1' },
   ],
@@ -47,6 +50,10 @@ describe('perfil público', () => {
       'href',
       '/cursos/fisio/b1',
     );
+    // La formación que dio y se autorizó. Lo que no dio no sale
+    expect(screen.getByText('Fisiología de prueba')).toBeVisible();
+    expect(screen.getByText('12345678')).toBeVisible();
+    expect(screen.queryByText(instructorsLaneText.page.university)).toBeNull();
   });
 
   it('un perfil que no existe dice que no lo encontró', async () => {

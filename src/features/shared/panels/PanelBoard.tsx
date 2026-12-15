@@ -7,7 +7,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { cn } from '@/ui/cn';
 import { CardNestingContext } from '@/ui/components/cardNesting';
 import { LoadingState } from '@/ui/states/states';
-import { initialBoard, openPanel, panelFromHash } from './boardState';
+import { initialBoard, isQuiet, openPanel, panelFromHash } from './boardState';
 
 export interface BoardPanel {
   /** Lo que va en la dirección después de #. No cambia, porque los enlaces viejos apuntan aquí */
@@ -23,6 +23,13 @@ export interface BoardPanel {
   Content: ComponentType;
 }
 
+interface Where {
+  hash: string;
+  key: string;
+  search: string;
+  state: unknown;
+}
+
 export function PanelBoard({
   label,
   panels,
@@ -33,7 +40,7 @@ export function PanelBoard({
   /** El panel que se ve abierto al llegar sin ninguno en la dirección */
   defaultOpen?: string | null;
 }) {
-  const { hash, key, search } = useLocation();
+  const { hash, key, search, state } = useLocation() as Where;
   const navigate = useNavigate();
   const ids = useMemo(() => panels.map((panel) => panel.id), [panels]);
   const [board, setBoard] = useState(() => initialBoard(hash, ids, defaultOpen));
@@ -48,8 +55,9 @@ export function PanelBoard({
   // deja pasar antes el foco que el marco de la app le da al título de la pantalla
   const list = useRef<HTMLDivElement>(null);
   const named = panelFromHash(hash, ids);
+  const quiet = isQuiet(state);
   useEffect(() => {
-    if (!named) return;
+    if (!named || quiet) return;
     const frame = requestAnimationFrame(() => {
       const header = list.current?.querySelector<HTMLElement>(`[data-panel-header="${named}"]`);
       if (!header) return;
@@ -62,7 +70,7 @@ export function PanelBoard({
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [named, key]);
+  }, [named, key, quiet]);
 
   return (
     <div ref={list} role="group" aria-label={label} className="flex flex-col gap-3">
@@ -103,7 +111,9 @@ function PanelRow({
     <section
       data-panel={panel.id}
       className={cn(
-        'scroll-mt-20 border bg-surface lg:scroll-mt-24',
+        'scroll-mt-20 border lg:scroll-mt-24',
+        // Cerrado y con algo pendiente va en amarillo, para verlo de un vistazo
+        panel.alert && !open ? 'bg-pending' : 'bg-surface',
         open
           ? // La franja azul de arriba y las esquinas rectas son las de las tarjetas del rediseño
             "relative rounded-b-[1.3rem] border-line-strong before:absolute before:-inset-x-px before:-top-px before:h-1.5 before:bg-primary before:content-['']"
@@ -121,7 +131,8 @@ function PanelRow({
           onClick={onToggle}
           className={cn(
             'flex w-full items-center gap-3 px-4 py-4 text-left sm:gap-4 sm:px-5',
-            open ? 'pt-6' : 'rounded-[1.1rem] hover:bg-muted',
+            open ? 'pt-6' : 'rounded-[1.1rem]',
+            !open && (panel.alert ? 'hover:bg-warning-soft' : 'hover:bg-muted'),
           )}
         >
           <span

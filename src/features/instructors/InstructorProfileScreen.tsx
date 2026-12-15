@@ -1,6 +1,7 @@
-// Perfil público de un instructor (/instructores/:slug). Foto, nombre, una línea, semblanza y sus cursos publicados, con
-// enlace a cada ficha. Se lee sin sesión. Solo con la bandera instructorProfiles prendida. Apagada dice que no
-// encontró al instructor y no pide nada a la nube
+// Perfil público de un instructor (/instructores/:slug). Foto, nombre, una línea, semblanza, disciplina, cédula,
+// universidad y sus cursos publicados, con enlace a cada ficha. Solo trae lo que el administrador autorizó. Se lee sin
+// sesión. Solo con la bandera instructorProfiles prendida. Apagada dice que no encontró al instructor y no pide nada a la
+// nube
 import { useCallback } from 'react';
 import { Link, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -74,6 +75,15 @@ export function InstructorProfileScreen({
     );
   }
 
+  // Solo lo que dio y el administrador autorizó
+  const facts = (
+    [
+      [text.discipline, instructor.discipline],
+      [text.license, instructor.license],
+      [text.university, instructor.university],
+    ] as const
+  ).filter(([, value]) => value !== null);
+
   return (
     <>
       <div className="flex min-w-0 flex-col gap-5 rounded-[10px] border border-line bg-cream p-5 sm:flex-row sm:items-center lg:p-8">
@@ -98,34 +108,51 @@ export function InstructorProfileScreen({
             {instructor.bio.trim() || text.aboutEmpty}
           </p>
         </section>
-        <section aria-labelledby="cursos-instructor" className="flex flex-col gap-3">
-          <h2 id="cursos-instructor" className="m-0 text-xl font-extrabold text-heading">
-            {text.coursesTitle}
-          </h2>
-          {instructor.courses.length === 0 ? (
-            <p className="m-0 text-sm text-fg-muted">{text.coursesEmpty}</p>
-          ) : (
-            <ul className="m-0 flex list-none flex-col gap-3 p-0">
-              {instructor.courses.map((course) => (
-                <li key={`${course.subjectSlug}/${course.blockSlug}`}>
-                  <Card lift={false} className="p-0">
-                    <Link
-                      to={blockPath(course.subjectSlug, course.blockSlug)}
-                      className="flex min-h-11 flex-col gap-1 rounded-[inherit] p-4 hover:bg-muted"
-                    >
-                      <span className="font-semibold text-primary-ink underline underline-offset-4">
-                        {course.blockTitle}
-                      </span>
-                      <span className="text-sm text-fg-muted">
-                        {text.courseOf(course.subjectTitle)}
-                      </span>
-                    </Link>
-                  </Card>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <div className="flex min-w-0 flex-col gap-8">
+          {facts.length > 0 ? (
+            <section aria-labelledby="formacion-instructor" className="flex flex-col gap-3">
+              <h2 id="formacion-instructor" className="m-0 text-xl font-extrabold text-heading">
+                {text.factsTitle}
+              </h2>
+              <dl className="m-0 flex flex-col gap-3">
+                {facts.map(([label, value]) => (
+                  <div key={label} className="flex min-w-0 flex-col">
+                    <dt className="text-sm text-fg-muted">{label}</dt>
+                    <dd className="m-0 font-semibold break-words text-fg">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ) : null}
+          <section aria-labelledby="cursos-instructor" className="flex flex-col gap-3">
+            <h2 id="cursos-instructor" className="m-0 text-xl font-extrabold text-heading">
+              {text.coursesTitle}
+            </h2>
+            {instructor.courses.length === 0 ? (
+              <p className="m-0 text-sm text-fg-muted">{text.coursesEmpty}</p>
+            ) : (
+              <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                {instructor.courses.map((course) => (
+                  <li key={`${course.subjectSlug}/${course.blockSlug}`}>
+                    <Card lift={false} className="p-0">
+                      <Link
+                        to={blockPath(course.subjectSlug, course.blockSlug)}
+                        className="flex min-h-11 flex-col gap-1 rounded-[inherit] p-4 hover:bg-muted"
+                      >
+                        <span className="font-semibold text-primary-ink underline underline-offset-4">
+                          {course.blockTitle}
+                        </span>
+                        <span className="text-sm text-fg-muted">
+                          {text.courseOf(course.subjectTitle)}
+                        </span>
+                      </Link>
+                    </Card>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
       </div>
     </>
   );

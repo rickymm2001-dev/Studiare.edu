@@ -608,11 +608,15 @@ select pg_temp.expect(
   and pg_temp.rows_changed($q$update public.blocks set status = 'published' where id = pg_temp.h('BA1')$q$) = 1
   and pg_temp.rows_changed($q$update public.lessons set status = 'published' where id = pg_temp.h('LA1')$q$) = 1,
   'H4. El instructor no pudo volver a publicar lo escondido');
--- Lo que sigue en borrador sí se puede mover y editar
+-- Lo que sigue en borrador sí se puede mover y editar. Desde 20270110000001 lo que publica el instructor espera
+-- aprobación, y mientras espera sí puede volver a borrador
 select pg_temp.expect(
-  pg_temp.rows_changed($q$update public.lessons set status = 'published' where id = pg_temp.h('LA2')$q$) = 1
-  and pg_temp.st($q$update public.lessons set status = 'draft' where id = pg_temp.h('LA2')$q$) = '42501',
-  'H4. Una clase recién publicada volvió a borrador');
+  pg_temp.rows_changed($q$update public.lessons set status = 'published' where id = pg_temp.h('LA2')$q$) = 1,
+  'H4. El instructor no pudo enviar su clase a aprobación');
+select pg_temp.expect(
+  (select status = 'pending' from public.lessons where id = pg_temp.h('LA2'))
+  and pg_temp.rows_changed($q$update public.lessons set status = 'draft' where id = pg_temp.h('LA2')$q$) = 1,
+  'H4. Una clase se publicó sin aprobación, o no se pudo retirar antes de aprobarla');
 -- Cambiarlo de padre es otra forma de retirarlo. Lo que está en borrador sí se mueve
 select pg_temp.expect(
   pg_temp.st($q$update public.lessons set block_id = pg_temp.h('BA3') where id = pg_temp.h('LA1')$q$) = '42501'
@@ -649,9 +653,12 @@ select pg_temp.expect(
   and pg_temp.st($q$insert into public.lessons (block_id, title, status, position)
     values ((select id from public.blocks where slug = 'f1b-be2'), 'F1B Clase viva', 'draft', 1)$q$) = 'ok',
   'H4. El instructor no pudo crear un bloque y una clase en borrador');
+-- La aprueba la base, aprobar se prueba en course_approval_test.sql
+reset role;
+update public.lessons set status = 'published' where title = 'F1B Clase viva';
+select pg_temp.as_h('i1');
 select pg_temp.expect(
-  pg_temp.rows_changed($q$update public.lessons set status = 'published' where title = 'F1B Clase viva'$q$) = 1
-  and pg_temp.st($q$delete from public.blocks where slug = 'f1b-be2'$q$) = '42501',
+  pg_temp.st($q$delete from public.blocks where slug = 'f1b-be2'$q$) = '42501',
   'H4. El instructor borró un bloque en borrador con una clase publicada debajo');
 reset role;
 select pg_temp.expect(

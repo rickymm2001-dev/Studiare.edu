@@ -1,16 +1,17 @@
 // Quién da un curso (D2), dentro de la hoja del curso. Se elige entre quienes ya tienen el rol de instructor, que se da en
 // Personas. Cambiar de instructor le quita al anterior el permiso de editarlo, así que se confirma. Cada asignación queda
-// en la bitácora del panel
+// en la bitácora del panel. Crear perfil lleva a la ficha de esa persona para escribir su semblanza y subir su foto
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type { AdminInstructor, AdminSubject } from '@/data/admin/courses/courseAdminApi';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { SelectField } from '@/ui/components/field';
 import { ActionNote, ConfirmPanel } from './CourseAdminShared';
 import { failureOf, failureText, text, useActionNote } from './courseAdminState';
-import { namingState } from './people/naming';
+import { targetState } from './panelTarget';
 
 const copy = text.instructors;
 
@@ -22,15 +23,18 @@ export function SubjectOwner({
   subject,
   instructors,
   onAssigned,
+  className,
 }: {
   api: CourseAdminApi;
   subject: Pick<AdminSubject, 'id' | 'title' | 'instructorId' | 'instructorAlias'>;
   instructors: readonly AdminInstructor[];
-  /** El nuevo instructor, o null si el curso se queda con la administración */
-  onAssigned: (owner: { id: string; alias: string } | null) => void;
+  onAssigned: () => void;
+  className?: string;
 }) {
+  const navigate = useNavigate();
   const { note, setNote } = useActionNote();
-  const [owner, setOwner] = useState(subject.instructorId ?? '');
+  const [picked, setPicked] = useState<string | null>(null);
+  const owner = picked ?? subject.instructorId ?? '';
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,11 +60,16 @@ export function SubjectOwner({
     setConfirming(false);
     setError(null);
     setNote({ kind: 'ok', text: copy.assigned });
-    onAssigned(owner === '' ? null : { id: owner, alias: nextName });
+    onAssigned();
   };
 
-  // Quitarle la materia a quien ya la tiene le quita el permiso de editarla, por eso se confirma
-  const ask = () => {
+  const name = () => {
+    if (owner === (subject.instructorId ?? '')) {
+      setNote({ kind: 'error', text: copy.pickFirst });
+      return;
+    }
+    setNote(null);
+    // Quitarle el curso a quien ya lo tiene le quita el permiso de editarlo, por eso se confirma
     if (subject.instructorId !== null) {
       setConfirming(true);
       setError(null);
@@ -69,39 +78,44 @@ export function SubjectOwner({
     }
   };
 
+  const openProfile = () => {
+    if (owner === '') {
+      setNote({ kind: 'error', text: copy.profileNeedsOwner });
+      return;
+    }
+    const person = instructors.find((item) => item.userId === owner);
+    void navigate(panelsNav.paths.adminPeople, {
+      state: targetState({
+        person: {
+          userId: owner,
+          email: person?.email ?? null,
+          alias: person?.alias ?? subject.instructorAlias,
+        },
+      }),
+    });
+  };
+
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <SelectField
-          className="min-w-0 flex-1 basis-56 sm:max-w-sm"
-          label={copy.ownerLabel}
-          aria-label={copy.ownerLabelFor(subject.title)}
-          hint={instructors.length === 0 ? copy.listEmpty : undefined}
-          value={owner}
-          disabled={confirming}
-          options={[
-            { value: '', label: copy.noOwner },
-            ...instructors.map((instructor) => ({
-              value: instructor.userId,
-              label: nameOf(instructor),
-            })),
-          ]}
-          onChange={(event) => {
-            setOwner(event.target.value);
-          }}
-        />
-        {owner !== (subject.instructorId ?? '') && !confirming ? (
-          <Button disabled={busy} aria-label={copy.assignFor(subject.title)} onClick={ask}>
-            {copy.assignButton}
-          </Button>
-        ) : confirming ? null : (
-          <Button asChild variant="secondary">
-            <Link to={panelsNav.paths.adminPeople} state={namingState('instructor')}>
-              {copy.name}
-            </Link>
-          </Button>
-        )}
-      </div>
+    <div className={cn('flex min-w-0 flex-col gap-3.5', className)}>
+      <SelectField
+        className="gap-2 [&_label]:text-xl [&_label]:tracking-tight"
+        label={copy.ownerLabel}
+        aria-label={copy.ownerLabelFor(subject.title)}
+        hint={instructors.length === 0 ? copy.listEmpty : undefined}
+        value={owner}
+        disabled={confirming || busy}
+        options={[
+          { value: '', label: copy.choose },
+          ...instructors.map((instructor) => ({
+            value: instructor.userId,
+            label: nameOf(instructor),
+          })),
+        ]}
+        onChange={(event) => {
+          setPicked(event.target.value);
+          setNote(null);
+        }}
+      />
       {confirming ? (
         <ConfirmPanel
           title={copy.reassignTitle}
@@ -116,7 +130,16 @@ export function SubjectOwner({
             setError(null);
           }}
         />
-      ) : null}
+      ) : (
+        <div className="flex flex-wrap gap-3">
+          <Button disabled={busy} aria-label={copy.assignFor(subject.title)} onClick={name}>
+            {copy.name}
+          </Button>
+          <Button variant="secondary" onClick={openProfile}>
+            {copy.createProfile}
+          </Button>
+        </div>
+      )}
       <ActionNote note={note} />
     </div>
   );

@@ -107,8 +107,20 @@ describe('describeLogEntry', () => {
     ['review_hidden', 'Ricardo ocultó una reseña'],
     ['review_shown', 'Ricardo volvió a mostrar una reseña'],
     ['instructor_panel_write', 'Ricardo editó contenido de un curso'],
+    ['instructor_profile_saved', 'Ricardo editó su semblanza'],
+    ['instructor_photo_saved', 'Ricardo cambió su foto'],
+    ['instructor_profile_published', 'Ricardo publicó su página de instructor'],
   ])('%s tiene su propia frase', (action, sentence) => {
     expect(describeLogEntry(entry({ source: 'course', action })).sentence).toBe(sentence);
+  });
+
+  it('lo que se hace con una parte de la ficha dice cuál', () => {
+    const said = (action: string, part?: string) =>
+      describeLogEntry(entry({ source: 'course', action, detail: part ? { part } : {} })).sentence;
+    expect(said('instructor_part_approved', 'bio')).toBe('Ricardo autorizó su semblanza');
+    expect(said('instructor_part_hidden', 'photo')).toBe('Ricardo ocultó su foto');
+    expect(said('instructor_part_requested', 'photo')).toBe('Ricardo le pidió cambiar su foto');
+    expect(said('instructor_part_requested')).toBe('Ricardo le pidió cambiar su ficha');
   });
 
   it('la fecha sale en español', () => {

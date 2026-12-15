@@ -42,6 +42,7 @@ export function ConfirmPanel({
   onCancel,
   children,
   tone = 'danger',
+  cancelLabel = text.cancel,
 }: {
   title: string;
   body: string;
@@ -52,6 +53,7 @@ export function ConfirmPanel({
   onCancel: () => void;
   children?: ReactNode;
   tone?: 'danger' | 'primary';
+  cancelLabel?: string;
 }) {
   const titleId = useId();
   const bodyId = useId();
@@ -95,7 +97,7 @@ export function ConfirmPanel({
           {confirmLabel}
         </Button>
         <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
-          {text.cancel}
+          {cancelLabel}
         </Button>
       </div>
     </div>

@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
-// Administración, una sola pantalla. Lo que espera a alguien con sus enlaces, los avisos junto a cada panel, los paneles
-// que dependen de una bandera y la guarda de rol. La nube es un objeto falso con datos de prueba
+// Administración, una sola pantalla (láminas 2 y 11). Lo que espera a alguien con sus enlaces, la gráfica y las ventas por
+// instructor, cómo va cada panel, los dos cajones de la derecha y la guarda de rol. La nube es un objeto falso con datos de
+// prueba
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePreferences } from '@/app/preferences';
 import type { FeatureFlag } from '@/config/featureFlags';
+import { formatMxn } from '@/data/admin/courses/money';
+import type { SalesInsightsApi } from '@/data/admin/sales/types';
 import { t } from '@/i18n/es-MX';
 import { invoicesText } from '@/i18n/invoices';
+import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -45,24 +49,82 @@ afterEach(() => {
 });
 
 const text = boardsText.admin;
-const { adminSales, adminAlerts } = panelsNav.paths;
-const FLAGGED = [text.panels.coupons, text.panels.reviews, text.panels.profiles, text.panels.blog];
+const top = adminBoardText;
+const { adminSales, adminAlerts, adminCourses, adminPeople } = panelsNav.paths;
+const FLAGGED = [text.panels.coupons, text.panels.reviews, text.panels.blog];
 
 // Sin lecturas, para probar lo demás. Lo que dice cada una se prueba en adminStatus.test.ts
 const NO_STATUS: StatusReaders = {};
+
+const fakeSales = () => ({
+  series: vi.fn<SalesInsightsApi['series']>(() =>
+    Promise.resolve({
+      ok: true,
+      value: {
+        bucket: 'month',
+        points: [
+          { start: '2027-01-01T06:00:00Z', incomeMxn: 100, students: 2 },
+          { start: '2027-02-01T06:00:00Z', incomeMxn: 250, students: 3 },
+        ],
+        totalMxn: 350,
+        previousMxn: null,
+      },
+    }),
+  ),
+  byInstructor: vi.fn<SalesInsightsApi['byInstructor']>(() =>
+    Promise.resolve({
+      ok: true,
+      value: [
+        {
+          instructorId: 'i1',
+          name: 'Instructora de prueba',
+          students: 12,
+          promoterPct: 20,
+          refundPct: 2,
+          royaltyMxn: 30,
+          balanceMxn: 270,
+        },
+        {
+          instructorId: null,
+          name: null,
+          students: 1,
+          promoterPct: 0,
+          refundPct: 100,
+          royaltyMxn: 0,
+          balanceMxn: -4,
+        },
+      ],
+    }),
+  ),
+  royalty: vi.fn<SalesInsightsApi['royalty']>(() => Promise.resolve({ ok: true, value: [] })),
+  saveRoyalty: vi.fn<SalesInsightsApi['saveRoyalty']>(() =>
+    Promise.resolve({ ok: true, value: true }),
+  ),
+  royaltySplit: vi.fn<SalesInsightsApi['royaltySplit']>(() =>
+    Promise.resolve({
+      ok: true,
+      value: [
+        { label: 'Parte A', amountMxn: 18 },
+        { label: 'Parte B', amountMxn: 12 },
+      ],
+    }),
+  ),
+  order: vi.fn<SalesInsightsApi['order']>(() => Promise.resolve({ ok: true, value: null })),
+});
 
 const show = (
   attention: Partial<Attention> | null = {},
   path: string = panelsNav.paths.admin,
   status: StatusReaders = NO_STATUS,
+  sales: SalesInsightsApi = fakeSales(),
 ) => {
   const load = vi.fn(() => Promise.resolve({ ...NO_ATTENTION, ...attention }));
   render(
     <MemoryRouter initialEntries={[path]}>
       {attention === null ? (
-        <AdminBoardScreen status={status} />
+        <AdminBoardScreen status={status} sales={sales} />
       ) : (
-        <AdminBoardScreen load={load} status={status} />
+        <AdminBoardScreen load={load} status={status} sales={sales} />
       )}
     </MemoryRouter>,
   );
@@ -83,8 +145,6 @@ describe('AdminBoardScreen', () => {
       'ventas',
       'comisiones',
       'proximos',
-      'avisos',
-      'ajustes',
     ]);
     for (const header of headers) expect(header).toHaveAttribute('aria-expanded', 'false');
     expect(
@@ -93,14 +153,14 @@ describe('AdminBoardScreen', () => {
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
   });
 
-  it('cupones, reseñas, perfiles y blog salen solo con su bandera prendida', async () => {
+  it('cupones, reseñas y blog salen solo con su bandera prendida', async () => {
     show();
     await screen.findByText(text.nothing);
     for (const panel of FLAGGED) {
       expect(within(board()).queryByRole('button', { name: panel.title })).not.toBeInTheDocument();
     }
     cleanup();
-    holder.flags = new Set(['courseCart', 'courseReviews', 'instructorProfiles', 'blog']);
+    holder.flags = new Set(['courseCart', 'courseReviews', 'blog']);
     show();
     await screen.findByText(text.nothing);
     for (const panel of FLAGGED) {
@@ -109,19 +169,24 @@ describe('AdminBoardScreen', () => {
   });
 
   it('lo que espera a alguien sale en una línea, y cada cosa lleva a su panel', async () => {
-    show({ refunds: 2, charges: 1, invoices: 3, alerts: 1 });
+    show({ approvals: 4, profiles: 1, refunds: 2, charges: 1, invoices: 3, alerts: 1 });
     expect(await screen.findByText(text.attentionLabel)).toBeInTheDocument();
     const links = within(line()).getAllByRole('link');
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      [text.approvals(4), adminCourses],
+      [text.profiles(1), adminPeople],
       [text.refunds(2), adminSales],
       [text.charges(1), adminSales],
       [text.invoices(3), adminSales],
       [text.alerts(1), adminAlerts],
     ]);
     expect(screen.queryByText(text.nothing)).not.toBeInTheDocument();
-    // El encabezado de Ventas junta las tres cosas de dinero y el de Avisos lleva las suyas
+    // Cada panel dice lo suyo. Ventas junta las tres cosas de dinero
+    expect(panel(text.panels.courses.title)).toHaveAccessibleDescription(text.approvals(4));
+    expect(panel(text.panels.people.title)).toHaveAccessibleDescription(text.profiles(1));
     expect(panel(text.panels.sales.title)).toHaveAccessibleDescription(text.status.toSolve(6));
-    expect(panel(text.panels.alerts.title)).toHaveAccessibleDescription(text.status.toCheck(1));
+    const card = within(screen.getByRole('region', { name: top.alerts.title }));
+    expect(card.getByText(top.alerts.toReview(1))).toBeInTheDocument();
   });
 
   it('un solo aviso dice cuál es, y con varios o uno que no conoce da la cuenta', async () => {
@@ -140,7 +205,7 @@ describe('AdminBoardScreen', () => {
     const status: StatusReaders = {
       [panelsNav.adminPanels.courses]: () =>
         Promise.resolve({ status: 'Faltan 5 precios en 2 cursos', alert: true }),
-      [panelsNav.adminPanels.settings]: () => Promise.resolve(null),
+      [panelsNav.adminPanels.commissions]: () => Promise.resolve(null),
       [panelsNav.adminPanels.waitlist]: () => Promise.reject(new Error('sin red')),
     };
     show({}, panelsNav.paths.admin, status);
@@ -149,8 +214,8 @@ describe('AdminBoardScreen', () => {
         'Faltan 5 precios en 2 cursos',
       );
     });
-    expect(panel(text.panels.settings.title)).toHaveAccessibleDescription(
-      text.panels.settings.hint,
+    expect(panel(text.panels.commissions.title)).toHaveAccessibleDescription(
+      text.panels.commissions.hint,
     );
     expect(panel(text.panels.waitlist.title)).toHaveAccessibleDescription(
       text.panels.waitlist.hint,
@@ -161,7 +226,7 @@ describe('AdminBoardScreen', () => {
     show({ invoices: 1 });
     expect(await screen.findByRole('link', { name: text.invoices(1) })).toBeInTheDocument();
     expect(within(line()).getAllByRole('link')).toHaveLength(1);
-    expect(panel(text.panels.alerts.title)).toHaveAccessibleDescription(text.status.nothingToCheck);
+    expect(screen.getByText(top.alerts.none)).toBeInTheDocument();
     cleanup();
     show();
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
@@ -172,14 +237,13 @@ describe('AdminBoardScreen', () => {
 
   it('si algo no se pudo revisar no dice que no hay nada, y se puede revisar otra vez', async () => {
     const user = userEvent.setup();
-    const nada = { refunds: 0, charges: 0, invoices: 0, alerts: 0 };
     const load = vi
       .fn()
-      .mockResolvedValueOnce({ ...nada, incomplete: true })
-      .mockResolvedValue(nada);
+      .mockResolvedValueOnce({ ...NO_ATTENTION, incomplete: true })
+      .mockResolvedValue(NO_ATTENTION);
     render(
       <MemoryRouter>
-        <AdminBoardScreen load={load} status={NO_STATUS} />
+        <AdminBoardScreen load={load} status={NO_STATUS} sales={fakeSales()} />
       </MemoryRouter>,
     );
     expect(await screen.findByText(text.incomplete)).toBeInTheDocument();
@@ -193,20 +257,67 @@ describe('AdminBoardScreen', () => {
   it('mientras cuenta no dice que no hay nada', () => {
     render(
       <MemoryRouter>
-        <AdminBoardScreen load={() => new Promise(() => undefined)} status={NO_STATUS} />
+        <AdminBoardScreen
+          load={() => new Promise(() => undefined)}
+          status={NO_STATUS}
+          sales={fakeSales()}
+        />
       </MemoryRouter>,
     );
     expect(line()).toBeEmptyDOMElement();
   });
 
-  it('el enlace de los avisos abre ese panel ahí mismo', async () => {
+  it('el enlace de los avisos y Abrir pestaña abren el cajón de la derecha, y al cerrarlo el panel sigue abierto', async () => {
     const user = userEvent.setup();
-    show({ alerts: 2 });
+    show({ alerts: 2 }, adminSales);
     await user.click(await screen.findByRole('link', { name: text.alerts(2) }));
-    expect(panel(text.panels.alerts.title)).toHaveAttribute('aria-expanded', 'true');
+    const drawer = await screen.findByRole('dialog', { name: top.alerts.title });
     expect(
-      await screen.findByLabelText(panelsLaneText.courseAdmin.alerts.showResolved),
+      within(drawer).getByLabelText(panelsLaneText.courseAdmin.alerts.showResolved),
     ).toBeVisible();
+    await user.click(within(drawer).getByRole('button', { name: top.alerts.close }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(panel(text.panels.sales.title)).toHaveAttribute('aria-expanded', 'true');
+    await user.click(screen.getByRole('button', { name: top.alerts.openTab }));
+    expect(await screen.findByRole('dialog', { name: top.alerts.title })).toBeVisible();
+  });
+
+  it('las ventas por instructor dicen la regalía, a quién le toca y lo que cobra cada quien', async () => {
+    const user = userEvent.setup();
+    const sales = fakeSales();
+    show({}, panelsNav.paths.admin, NO_STATUS, sales);
+    const card = within(screen.getByRole('region', { name: top.byInstructor.title }));
+    const line = within(
+      (await card.findByText('Instructora de prueba')).closest('tr') as HTMLElement,
+    );
+    expect(line.getByText('12')).toBeVisible();
+    expect(line.getByText(formatMxn(30))).toBeVisible();
+    expect(card.getByText(top.byInstructor.noInstructor)).toBeVisible();
+    expect(
+      await card.findByText(
+        top.byInstructor.split([`Parte A ${formatMxn(18)}`, `Parte B ${formatMxn(12)}`]),
+      ),
+    ).toBeVisible();
+    expect(card.getByText(top.byInstructor.period(top.sales.rangeNames.MAX))).toBeVisible();
+    // Un botón de periodo mueve la gráfica y la tabla a la vez
+    await user.click(screen.getByRole('button', { name: `1M, ${top.sales.rangeNames['1M']}` }));
+    await waitFor(() => {
+      expect(sales.byInstructor).toHaveBeenLastCalledWith('1M');
+    });
+    expect(card.getByText(top.byInstructor.period(top.sales.rangeNames['1M']))).toBeVisible();
+    expect(sales.series).toHaveBeenLastCalledWith('1M');
+    expect(sales.royaltySplit).toHaveBeenLastCalledWith('1M');
+    await user.click(card.getByRole('button', { name: top.byInstructor.close }));
+    expect(card.queryByText('Instructora de prueba')).not.toBeVisible();
+  });
+
+  it('sin regalía capturada dice dónde se pone', async () => {
+    const sales = fakeSales();
+    sales.royaltySplit.mockResolvedValue({ ok: true, value: [] });
+    show({}, panelsNav.paths.admin, NO_STATUS, sales);
+    expect(await screen.findByText(top.byInstructor.noRoyalty)).toBeVisible();
   });
 
   it('marcar una factura en Ventas vuelve a contar lo que espera', async () => {
@@ -236,8 +347,12 @@ describe('AdminBoardScreen', () => {
     holder.cloud = {
       rpc: vi.fn((name: string) => {
         if (name === 'admin_set_invoice_status') issued = true;
-        const data = name === 'admin_invoice_requests' && !issued ? [row] : [];
-        return Promise.resolve({ data, error: null });
+        const replies: Record<string, unknown> = {
+          admin_invoice_requests: issued ? [] : [row],
+          admin_pending_counts: { lessons: 0, subjects: 0 },
+          admin_people_counts: { active_students: 0, active_instructors: 0, profiles_to_review: 0 },
+        };
+        return Promise.resolve({ data: replies[name] ?? [], error: null });
       }),
     };
     const user = userEvent.setup();

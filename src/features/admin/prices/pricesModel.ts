@@ -7,7 +7,8 @@ import { parseMoneyInput } from '@/data/admin/courses/money';
 
 export type SellKind = 'subject' | 'block' | 'lesson';
 
-export type ContentStatus = 'draft' | 'published' | 'hidden';
+/** Pendiente es lo que el instructor mandó y todavía no apruebas. El alumno no lo ve */
+export type ContentStatus = 'draft' | 'pending' | 'published' | 'hidden';
 
 export interface CatalogItem {
   id: string;
@@ -105,6 +106,9 @@ export function moneyText(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(2);
 }
 
+/** Lo publicado y lo que espera aprobación. Un borrador del instructor o algo oculto no */
+const willSell = (row: PriceRow) => row.status === 'published' || row.status === 'pending';
+
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** El precio que valdría el renglón con lo que dice su casilla, que nace con el vigente. Null si está vacía o mal escrita */
@@ -115,8 +119,9 @@ function effective(row: PriceRow, edits: Readonly<Record<string, string>>): numb
 }
 
 /**
- * La suma de las clases publicadas de una unidad o de todo el curso, con lo tecleado. Solo si todas tienen precio,
- * para que nunca proponga una suma incompleta. Null para una clase o si falta alguna
+ * La suma de las clases de una unidad o de todo el curso, con lo tecleado. Cuenta las publicadas y las que esperan
+ * aprobación, que son las que el alumno podrá comprar una por una. Solo si todas tienen precio, para que nunca proponga
+ * una suma incompleta. Null para una clase o si falta alguna
  */
 export function sumSuggestion(
   sheet: CourseSheet,
@@ -124,11 +129,10 @@ export function sumSuggestion(
   edits: Readonly<Record<string, string>>,
 ): number | null {
   if (row.kind === 'lesson') return null;
-  // Solo las publicadas, que son las que el alumno podría comprar una por una
   const lessons = sheet.rows.filter(
     (item) =>
       item.kind === 'lesson' &&
-      item.status === 'published' &&
+      willSell(item) &&
       !item.free &&
       (row.kind === 'subject' || item.blockKey === row.key),
   );
@@ -144,7 +148,10 @@ export function sumSuggestion(
 
 export interface PriceChange {
   row: PriceRow;
-  amountMxn: number;
+  /** El precio nuevo, o null si solo cambian los meses */
+  amountMxn: number | null;
+  /** Los meses con los que queda, o null si siguen los que tenía */
+  months: number | null;
 }
 
 export interface SheetReview {
@@ -153,46 +160,102 @@ export interface SheetReview {
   invalid: Set<string>;
 }
 
-/** Lo que cambia contra el precio vigente. Una casilla vacía no borra ningún precio, solo no cambia nada */
+/** Los meses de acceso que se teclean, de 1 a 36. Null si no se pueden leer */
+export function parseMonths(value: string): number | null {
+  if (!/^\d{1,2}$/.test(value.trim())) return null;
+  const months = Number(value);
+  return months >= 1 && months <= 36 ? months : null;
+}
+
+/**
+ * Lo que cambia contra lo vigente, en precio y en meses. Una casilla vacía no borra ningún precio, solo no cambia nada.
+ * Los meses de algo que todavía no se vende van con su precio, y sin precio no se guardan
+ */
 export function reviewSheet(
   sheet: CourseSheet,
   edits: Readonly<Record<string, string>>,
+  monthEdits: Readonly<Record<string, string>> = {},
 ): SheetReview {
   const changes: PriceChange[] = [];
   const invalid = new Set<string>();
   for (const row of sheet.rows) {
     const typed = (edits[row.key] ?? '').trim();
-    if (typed === '') continue;
-    const value = parseMoneyInput(typed);
-    if (value === null) {
+    const value = typed === '' ? null : parseMoneyInput(typed);
+    const typedMonths = monthEdits[row.key];
+    const months = typedMonths === undefined ? null : parseMonths(typedMonths);
+    if ((typed !== '' && value === null) || (typedMonths !== undefined && months === null)) {
       invalid.add(row.key);
       continue;
     }
-    if (row.currentMxn === null || round2(value) !== round2(row.currentMxn)) {
-      changes.push({ row, amountMxn: round2(value) });
-    }
+    const amountMxn =
+      value !== null && (row.currentMxn === null || round2(value) !== round2(row.currentMxn))
+        ? round2(value)
+        : null;
+    const newMonths =
+      months !== null && months !== row.product?.accessMonths && (row.product || amountMxn !== null)
+        ? months
+        : null;
+    if (amountMxn !== null || newMonths !== null)
+      changes.push({ row, amountMxn, months: newMonths });
   }
   return { changes, invalid };
 }
 
-/**
- * Pone el mismo monto en las clases del curso, tal como lo tecleó el admin. Con onlyEmpty solo en las que tienen la
- * casilla vacía, para no pisar un precio que ya estaba
- */
-export function applyToLessons(
-  sheet: CourseSheet,
-  edits: Readonly<Record<string, string>>,
-  amount: string,
-  onlyEmpty = false,
-): Record<string, string> {
-  const next = { ...edits };
-  for (const row of sheet.rows) {
-    if (row.kind !== 'lesson' || row.free) continue;
-    if (onlyEmpty && (edits[row.key] ?? '').trim() !== '') continue;
-    next[row.key] = amount.trim();
-  }
-  return next;
+/** El mismo precio en todas las clases que se venden. Solo las que hoy tienen otro, o ninguno */
+export function samePriceChanges(sheet: CourseSheet, amountMxn: number): PriceChange[] {
+  return sheet.rows
+    .filter(
+      (row) =>
+        row.kind === 'lesson' &&
+        !row.free &&
+        (row.currentMxn === null || round2(row.currentMxn) !== round2(amountMxn)),
+    )
+    .map((row) => ({ row, amountMxn: round2(amountMxn), months: null }));
 }
+
+/** Los mismos meses en todo lo que ya se vende del curso */
+export function sameMonthsChanges(sheet: CourseSheet, months: number): PriceChange[] {
+  return sheet.rows
+    .filter((row) => row.product !== null && row.product.accessMonths !== months)
+    .map((row) => ({ row, amountMxn: null, months }));
+}
+
+/** El valor que comparten todos, 'mixed' si hay varios, o null si ninguno tiene */
+function shared(values: readonly (number | null | undefined)[]): number | 'mixed' | null {
+  const known = new Set(values.filter((value): value is number => typeof value === 'number'));
+  if (known.size === 0) return null;
+  const [only] = known;
+  return known.size > 1 || only === undefined ? 'mixed' : only;
+}
+
+/** El precio que tienen hoy las clases del curso */
+export const lessonPrice = (sheet: CourseSheet) =>
+  shared(
+    sheet.rows.filter((row) => row.kind === 'lesson' && !row.free).map((row) => row.currentMxn),
+  );
+
+/** Los meses de acceso que tiene hoy lo que se vende del curso */
+export const courseMonths = (sheet: CourseSheet) =>
+  shared(sheet.rows.map((row) => row.product?.accessMonths));
+
+/** Si todas las clases de un renglón son de muestra, ninguna o algunas */
+export function sampleState(sheet: CourseSheet, row: PriceRow): boolean | 'mixed' {
+  if (row.kind === 'lesson') return row.free;
+  const lessons = sheet.rows.filter(
+    (item) => item.kind === 'lesson' && (row.kind === 'subject' || item.blockKey === row.key),
+  );
+  const free = lessons.filter((item) => item.free).length;
+  if (free === 0) return false;
+  return free === lessons.length ? true : 'mixed';
+}
+
+/** Las clases que el instructor mandó y esperan tu sí */
+export const pendingLessons = (sheet: CourseSheet): number =>
+  sheet.rows.filter((row) => row.kind === 'lesson' && row.status === 'pending').length;
+
+/** Si hay algo por aprobar en el curso, aunque sea solo el curso o una unidad */
+export const hasPending = (sheet: CourseSheet): boolean =>
+  sheet.rows.some((row) => row.status === 'pending');
 
 /**
  * Si guardar su precio lo pone a la venta. Lo que no se vende todavía y lo que está escondido sin precio, que es como
@@ -204,13 +267,6 @@ export const goesOnSale = (row: PriceRow): boolean =>
 /** Las clases que se venden. Las de muestra se ven sin pagar */
 export const pricedLessons = (sheet: CourseSheet): number =>
   sheet.rows.filter((row) => row.kind === 'lesson' && !row.free).length;
-
-/** Cuántas clases del curso tienen la casilla vacía, sin contar las de muestra */
-export function emptyLessons(sheet: CourseSheet, edits: Readonly<Record<string, string>>): number {
-  return sheet.rows.filter(
-    (row) => row.kind === 'lesson' && !row.free && (edits[row.key] ?? '').trim() === '',
-  ).length;
-}
 
 export type PriceWarning =
   | { kind: 'bigChange'; before: number }
@@ -244,11 +300,7 @@ export function rowWarnings(
   if (row.kind === 'lesson') {
     const others = sheet.rows
       .filter(
-        (item) =>
-          item.kind === 'lesson' &&
-          !item.free &&
-          item.key !== row.key &&
-          item.status === 'published',
+        (item) => item.kind === 'lesson' && !item.free && item.key !== row.key && willSell(item),
       )
       .map((item) => effective(item, edits))
       .filter((amount): amount is number => amount !== null);
@@ -265,7 +317,7 @@ export function rowWarnings(
   }
   if (row.kind === 'subject') {
     for (const unit of sheet.rows) {
-      if (unit.kind !== 'block' || unit.status !== 'published') continue;
+      if (unit.kind !== 'block' || !willSell(unit)) continue;
       const amount = effective(unit, edits);
       if (amount !== null && amount > value) {
         out.push({ kind: 'cheaperThanUnit', name: unit.title, amount });
@@ -284,8 +336,7 @@ const FALLBACK_MONTHS = 12;
 
 /**
  * Los meses de acceso con los que se pone a la venta lo que todavía no se vende. Los más comunes entre lo que ya se
- * vende de este curso, si no los de toda la tienda. El admin los cambia después en Meses y
- * visibilidad
+ * vende de este curso, si no los de toda la tienda. El admin los cambia en la columna Visibilidad
  */
 export function defaultMonths(
   products: readonly AdminProduct[],
@@ -322,6 +373,10 @@ export interface CourseStatus {
   missing: number;
   /** Lo publicado de este curso, con el curso completo */
   total: number;
+  /** Clases que esperan aprobación */
+  pending: number;
+  /** Si el alumno ve el curso */
+  published: boolean;
 }
 
 /** Cuánto falta en toda la tienda, para la línea de resumen */
@@ -357,6 +412,8 @@ export function courseStatuses(sheets: readonly CourseSheet[]): CourseStatus[] {
       title: sheet.title,
       total: shown.length,
       missing: shown.filter((row) => row.currentMxn === null).length,
+      pending: pendingLessons(sheet),
+      published: sheet.rows.some((row) => row.kind === 'subject' && row.status === 'published'),
     };
   });
 }

@@ -1,13 +1,16 @@
 // Las compras, dentro del panel Ventas. Cada una con su alumno, su monto, su método y su estado, con filtro, y aparte el
 // historial de avisos de pago, que solo se lee. Lo que pide una decisión sale arriba, en lo que falta por resolver
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
 import { COURSE_ADMIN_PAGE_SIZE, type AdminOrder } from '@/data/admin/courses/courseAdminApi';
 import { formatMxn } from '@/data/admin/courses/money';
 import { ORDER_STATUSES, type OrderStatus } from '@/data/admin/courses/schemas';
+import { salesInsightsApi } from '@/data/admin/sales/api';
+import type { SalesInsightsApi } from '@/data/admin/sales/types';
 import { Badge } from '@/ui/components/badge';
+import { Button } from '@/ui/components/button';
 import { Disclosure } from '@/ui/components/disclosure';
-import { ResultTable } from '@/ui/components/result-table';
+import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
 import { SelectField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { FailureNotice, Pager, Panel } from './CourseAdminShared';
@@ -37,7 +40,138 @@ const orderStatusText = (status: string | null): string | null =>
 const kindText = (order: AdminOrder): string =>
   (copy.kinds as Record<string, string>)[order.kind] ?? order.kind;
 
-export function OrdersSection({ api = courseAdminApi }: { api?: CourseAdminApi }) {
+const COLUMNS: readonly ResultColumn<AdminOrder>[] = [
+  {
+    id: 'product',
+    header: copy.colProduct,
+    title: true,
+    cell: (order) => (
+      <span className="flex flex-wrap items-center gap-2">
+        <span>{order.title ?? ''}</span>
+        <Badge>{kindText(order)}</Badge>
+      </span>
+    ),
+  },
+  {
+    id: 'date',
+    header: copy.colDate,
+    className: 'whitespace-nowrap',
+    cell: (order) => showDate(order.createdAt),
+  },
+  {
+    id: 'student',
+    header: copy.colStudent,
+    cell: (order) => (
+      <>
+        <span className="font-semibold">{order.alias ?? '—'}</span>
+        <br />
+        <span className="text-fg-muted">{order.email}</span>
+      </>
+    ),
+  },
+  {
+    id: 'amount',
+    header: copy.colAmount,
+    cell: (order) => (
+      <>
+        <span className="font-semibold">
+          {order.status === 'pending'
+            ? copy.toCharge(formatMxn(order.listPriceMxn))
+            : formatMxn(order.chargedMxn)}
+        </span>
+        {order.creditsAppliedMxn > 0 ? (
+          <span className="block text-xs text-fg-muted">
+            {copy.listPrice(formatMxn(order.listPriceMxn))}.{' '}
+            {copy.credits(formatMxn(order.creditsAppliedMxn))}
+          </span>
+        ) : null}
+      </>
+    ),
+  },
+  { id: 'method', header: copy.colMethod, cell: (order) => methodText(order.method) },
+  {
+    id: 'status',
+    header: copy.colStatus,
+    cell: (order) => (
+      <span className="flex flex-wrap gap-1">
+        <Badge variant={STATUS_VARIANT[order.status]}>{copy.statuses[order.status]}</Badge>
+        {order.incidentCount > 0 ? (
+          <Badge variant="warning">{copy.incidents(order.incidentCount)}</Badge>
+        ) : null}
+      </span>
+    ),
+  },
+];
+
+/** La compra de un aviso, sola, con la salida para ver todas */
+function OneOrder({
+  orderId,
+  load,
+  onShowAll,
+}: {
+  orderId: string;
+  load: SalesInsightsApi['order'];
+  onShowAll: () => void;
+}) {
+  const order = useCourseAdminLoad(() => load(orderId), orderId);
+  const box = useRef<HTMLDivElement>(null);
+  // Se llega desde un aviso, y la lista de compras queda abajo en el panel
+  useEffect(() => {
+    box.current?.focus();
+  }, []);
+  return (
+    <div ref={box} tabIndex={-1} className="outline-none">
+      <Panel title={copy.oneTitle}>
+        {order.state.status === 'loading' ? <LoadingState /> : null}
+        {order.state.status === 'failed' ? (
+          <FailureNotice failure={order.state.failure} onRetry={order.reload} />
+        ) : null}
+        {order.state.status === 'ready' && order.state.value === null ? (
+          <p className="text-sm text-fg-muted">{copy.oneMissing}</p>
+        ) : null}
+        {order.state.status === 'ready' && order.state.value !== null ? (
+          <ResultTable
+            caption={copy.oneTitle}
+            rows={[order.state.value]}
+            rowKey={(row) => row.id}
+            columns={COLUMNS}
+          />
+        ) : null}
+        <Button variant="secondary" size="sm" className="self-start" onClick={onShowAll}>
+          {copy.showAll}
+        </Button>
+      </Panel>
+    </div>
+  );
+}
+
+const orderFromBase: SalesInsightsApi['order'] = (id) => salesInsightsApi.order(id);
+
+export function OrdersSection({
+  api = courseAdminApi,
+  orderId,
+  loadOrder = orderFromBase,
+}: {
+  api?: CourseAdminApi;
+  /** La compra a la que lleva un aviso. Sin ella salen todas */
+  orderId?: string | undefined;
+  loadOrder?: SalesInsightsApi['order'];
+}) {
+  const [showAll, setShowAll] = useState(orderId === undefined);
+  return showAll || orderId === undefined ? (
+    <AllOrders api={api} />
+  ) : (
+    <OneOrder
+      orderId={orderId}
+      load={loadOrder}
+      onShowAll={() => {
+        setShowAll(true);
+      }}
+    />
+  );
+}
+
+function AllOrders({ api }: { api: CourseAdminApi }) {
   const [status, setStatus] = useState<OrderStatus | ''>('');
   const [page, setPage] = useState(0);
   const orders = useCourseAdminLoad(
@@ -73,70 +207,7 @@ export function OrdersSection({ api = courseAdminApi }: { api?: CourseAdminApi }
             caption={copy.title}
             rows={orders.state.value.rows}
             rowKey={(order) => order.id}
-            columns={[
-              {
-                id: 'product',
-                header: copy.colProduct,
-                title: true,
-                cell: (order) => (
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span>{order.title ?? ''}</span>
-                    <Badge>{kindText(order)}</Badge>
-                  </span>
-                ),
-              },
-              {
-                id: 'date',
-                header: copy.colDate,
-                className: 'whitespace-nowrap',
-                cell: (order) => showDate(order.createdAt),
-              },
-              {
-                id: 'student',
-                header: copy.colStudent,
-                cell: (order) => (
-                  <>
-                    <span className="font-semibold">{order.alias ?? '—'}</span>
-                    <br />
-                    <span className="text-fg-muted">{order.email}</span>
-                  </>
-                ),
-              },
-              {
-                id: 'amount',
-                header: copy.colAmount,
-                cell: (order) => (
-                  <>
-                    <span className="font-semibold">
-                      {order.status === 'pending'
-                        ? copy.toCharge(formatMxn(order.listPriceMxn))
-                        : formatMxn(order.chargedMxn)}
-                    </span>
-                    {order.creditsAppliedMxn > 0 ? (
-                      <span className="block text-xs text-fg-muted">
-                        {copy.listPrice(formatMxn(order.listPriceMxn))}.{' '}
-                        {copy.credits(formatMxn(order.creditsAppliedMxn))}
-                      </span>
-                    ) : null}
-                  </>
-                ),
-              },
-              { id: 'method', header: copy.colMethod, cell: (order) => methodText(order.method) },
-              {
-                id: 'status',
-                header: copy.colStatus,
-                cell: (order) => (
-                  <span className="flex flex-wrap gap-1">
-                    <Badge variant={STATUS_VARIANT[order.status]}>
-                      {copy.statuses[order.status]}
-                    </Badge>
-                    {order.incidentCount > 0 ? (
-                      <Badge variant="warning">{copy.incidents(order.incidentCount)}</Badge>
-                    ) : null}
-                  </span>
-                ),
-              },
-            ]}
+            columns={COLUMNS}
           />
           <Pager
             page={page}

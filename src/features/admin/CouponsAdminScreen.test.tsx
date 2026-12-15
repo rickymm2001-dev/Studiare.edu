@@ -1,28 +1,39 @@
 // @vitest-environment jsdom
-// El panel de cupones del admin. Los montos y porcentajes los teclea la prueba, como los teclearía el admin. La base se
-// simula con un objeto en memoria
+// El panel de cupones del admin (lámina 7). Los montos y porcentajes los teclea la prueba, como los teclearía el admin. La
+// base se simula con un objeto en memoria. Las fechas van muy adelante para que no dependan del día en que se corre
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatMxn } from '@/data/admin/courses/money';
-import type { Coupon, CouponsApi, NewCoupon } from '@/data/commerce/couponsAdmin';
+import type { Coupon, CouponPatch, CouponsApi, NewCoupon } from '@/data/commerce/couponsAdmin';
 import { t } from '@/i18n/es-MX';
+import { stubViewport } from '@/ui/hooks/stubViewport';
 import { CouponsAdminScreen } from './CouponsAdminScreen';
-import type { LoadTargets } from './CouponForm';
+import type { LoadTargets } from './couponTargets';
 
-afterEach(cleanup);
+beforeEach(() => {
+  stubViewport('wide');
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const copy = t.lanes.cart.admin;
 const P1 = '4f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e51';
+const WHOLE = '4f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e52';
 const S1 = '4f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e91';
+const C1 = '8f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e01';
+const C2 = '8f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e02';
 const NOW = Date.parse('2027-01-10T12:00:00Z');
+const endOf = (day: string) => new Date(`${day}T23:59:59-06:00`).toISOString();
 
 const coupon = (patch: Partial<Coupon> = {}): Coupon => ({
-  id: '8f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e01',
+  id: C1,
   code: 'ENERO',
   kind: 'percent',
   value: 15,
   validFrom: '2027-01-01T06:00:00Z',
-  validUntil: '2027-02-01T06:00:00Z',
+  validUntil: endOf('2099-02-01'),
   maxRedemptions: 50,
   maxPerUser: 1,
   scope: 'all',
@@ -34,17 +45,21 @@ const coupon = (patch: Partial<Coupon> = {}): Coupon => ({
   overLimitUses: 1,
   discountGivenMxn: 345.5,
   targetCount: 0,
+  productIds: [],
+  subjectIds: [],
   ...patch,
 });
 
 function fakeApi(rows: Coupon[] = [coupon()]) {
   const state = { rows: [...rows] };
-  const api: CouponsApi = {
-    list: vi.fn(() => Promise.resolve({ ok: true as const, value: [...state.rows] })),
-    create: vi.fn((input: NewCoupon) => {
+  return {
+    list: vi.fn<CouponsApi['list']>(() =>
+      Promise.resolve({ ok: true as const, value: [...state.rows] }),
+    ),
+    create: vi.fn<CouponsApi['create']>((input: NewCoupon) => {
       state.rows.push(
         coupon({
-          id: '8f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e02',
+          id: C2,
           code: input.code,
           kind: input.kind,
           value: input.value,
@@ -55,52 +70,75 @@ function fakeApi(rows: Coupon[] = [coupon()]) {
           discountGivenMxn: 0,
         }),
       );
-      return Promise.resolve({ ok: true as const, value: '8f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e02' });
+      return Promise.resolve({ ok: true as const, value: C2 });
     }),
-    update: vi.fn((id: string, patch: Partial<Coupon>) => {
-      state.rows = state.rows.map((row) => (row.id === id ? { ...row, ...patch } : row));
+    update: vi.fn<CouponsApi['update']>((id: string, patch: CouponPatch) => {
+      state.rows = state.rows.map((row) =>
+        row.id === id ? { ...row, ...patch, validFrom: patch.validFrom ?? row.validFrom } : row,
+      );
+      return Promise.resolve({ ok: true as const, value: true });
+    }),
+    remove: vi.fn<CouponsApi['remove']>((id: string) => {
+      state.rows = state.rows.filter((row) => row.id !== id);
       return Promise.resolve({ ok: true as const, value: true });
     }),
   };
-  return api;
 }
 
 const targets: LoadTargets = () =>
   Promise.resolve({
     ok: true,
     targets: {
-      products: [{ id: P1, title: 'Materia Uno, Curso de prueba' }],
-      subjects: [{ id: S1, title: 'Materia Uno' }],
+      products: [
+        { id: P1, title: 'Curso Uno, Unidad de prueba' },
+        { id: WHOLE, title: 'Curso Uno completo', wholeCourse: true },
+      ],
+      subjects: [{ id: S1, title: 'Curso Uno' }],
     },
   });
 
-const mount = (api: CouponsApi) =>
-  render(<CouponsAdminScreen api={api} loadTargets={targets} now={() => NOW} />);
+const mount = (api: CouponsApi, loadTargets: LoadTargets = targets) =>
+  render(<CouponsAdminScreen api={api} loadTargets={loadTargets} now={() => NOW} />);
 
-const typeInto = (label: string, value: string) => {
-  fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
+const newForm = () => within(screen.getByRole('form', { name: copy.form.title }));
+const editForm = (code: string) =>
+  within(screen.getByRole('form', { name: copy.form.editTitle(code) }));
+type Scope = ReturnType<typeof newForm>;
+
+const typeInto = (scope: Scope, label: string, value: string) => {
+  fireEvent.change(scope.getByLabelText(label), { target: { value } });
+};
+const openTargets = (scope: Scope) => {
+  fireEvent.click(scope.getByRole('button', { name: new RegExp(`^${copy.form.targets}`) }));
+};
+const pickAll = (scope: Scope) => {
+  openTargets(scope);
+  fireEvent.click(scope.getByRole('checkbox', { name: copy.form.scopeAll }));
+};
+const send = () => {
+  fireEvent.click(newForm().getByRole('button', { name: copy.form.submit }));
+};
+const row = async (code: string) => {
+  const cell = await screen.findByText(code);
+  return within(cell.closest('tr') as HTMLElement);
 };
 
-describe('lista de cupones', () => {
-  it('muestra el código, el descuento, los usos pagados, en espera y fuera del tope, y lo descontado', async () => {
+describe('catálogo de códigos', () => {
+  it('muestra el descuento, los usos pagados, en espera y fuera del tope, y lo descontado', async () => {
     mount(fakeApi());
-    expect(await screen.findByText('ENERO')).toBeVisible();
-    expect(screen.getByText(copy.percentOf('15'))).toBeVisible();
-    expect(screen.getByText(copy.uses.paid(12, 50))).toBeVisible();
-    expect(screen.getByText(copy.uses.pending(2))).toBeVisible();
-    expect(screen.getByText(copy.uses.overLimit(1))).toBeVisible();
-    expect(screen.getByText(copy.uses.given(formatMxn(345.5)))).toBeVisible();
-    expect(screen.getByText(copy.status.active)).toBeVisible();
+    const line = await row('ENERO');
+    expect(line.getByText(copy.percentOf('15'))).toBeVisible();
+    expect(line.getByText(copy.scopes.all)).toBeVisible();
+    expect(line.getByText(copy.uses.paid(12, 50))).toBeVisible();
+    expect(line.getByText(copy.uses.pending(2))).toBeVisible();
+    expect(line.getByText(copy.uses.overLimit(1))).toBeVisible();
+    expect(line.getByText(copy.uses.given(formatMxn(345.5)))).toBeVisible();
+    expect(line.getByText(copy.status.active)).toBeVisible();
   });
 
-  it('un cupón de monto fijo muestra pesos, y uno con fecha pasada sale vencido', async () => {
-    mount(
-      fakeApi([
-        coupon({ kind: 'fixed', value: 80, validUntil: '2027-01-05T06:00:00Z', code: 'FIJO80' }),
-      ]),
-    );
-    expect(await screen.findByText(formatMxn(80))).toBeVisible();
-    expect(screen.getByText(copy.status.ended)).toBeVisible();
+  it('un cupón de monto fijo muestra pesos', async () => {
+    mount(fakeApi([coupon({ kind: 'fixed', value: 80, code: 'FIJO80' })]));
+    expect((await row('FIJO80')).getByText(formatMxn(80))).toBeVisible();
   });
 
   it('sin cupones lo dice', async () => {
@@ -110,7 +148,7 @@ describe('lista de cupones', () => {
 
   it('un fallo de la lectura se dice y se puede reintentar', async () => {
     const api = fakeApi();
-    (api.list as ReturnType<typeof vi.fn>)
+    api.list
       .mockResolvedValueOnce({ ok: false, reason: 'network' })
       .mockResolvedValue({ ok: true, value: [coupon()] });
     mount(api);
@@ -124,19 +162,19 @@ describe('lista de cupones', () => {
     mount(api);
     fireEvent.click(await screen.findByRole('button', { name: copy.deactivateLabel('ENERO') }));
     await waitFor(() => {
-      expect(api.update).toHaveBeenCalledWith(coupon().id, { active: false });
+      expect(api.update).toHaveBeenCalledWith(C1, { active: false });
     });
     expect(await screen.findByText(copy.updated('ENERO'))).toBeVisible();
     expect(await screen.findByText(copy.status.inactive)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: copy.activateLabel('ENERO') }));
     await waitFor(() => {
-      expect(api.update).toHaveBeenLastCalledWith(coupon().id, { active: true });
+      expect(api.update).toHaveBeenLastCalledWith(C1, { active: true });
     });
   });
 
   it('si el servidor rechaza el cambio muestra su mensaje', async () => {
     const api = fakeApi();
-    (api.update as ReturnType<typeof vi.fn>).mockResolvedValue({
+    api.update.mockResolvedValue({
       ok: false,
       reason: 'invalid',
       message: 'El cambio no es válido',
@@ -145,67 +183,186 @@ describe('lista de cupones', () => {
     fireEvent.click(await screen.findByRole('button', { name: copy.deactivateLabel('ENERO') }));
     expect(await screen.findByText('El cambio no es válido')).toBeVisible();
   });
+
+  it('un cupón vencido se renueva con un día de hoy en adelante', async () => {
+    const api = fakeApi([coupon({ validUntil: '2027-01-05T06:00:00Z' })]);
+    mount(api);
+    expect((await row('ENERO')).getByText(copy.status.ended)).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: copy.deactivateLabel('ENERO') }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: copy.renewLabel('ENERO') }));
+    const day = screen.getByLabelText(copy.renewUntil, { selector: 'td input' });
+    const confirm = () => {
+      fireEvent.click(screen.getByRole('button', { name: copy.renew }));
+    };
+    confirm();
+    expect(await screen.findByText(copy.renewNeeded)).toBeVisible();
+    fireEvent.change(day, { target: { value: '2020-01-01' } });
+    confirm();
+    expect(api.update).not.toHaveBeenCalled();
+    fireEvent.change(day, { target: { value: '2099-03-01' } });
+    confirm();
+    await waitFor(() => {
+      expect(api.update).toHaveBeenCalledWith(C1, { validUntil: endOf('2099-03-01') });
+    });
+    expect(await screen.findByText(copy.status.active)).toBeVisible();
+  });
+
+  it('eliminar pide confirmar, y el cupón sale del catálogo', async () => {
+    const api = fakeApi();
+    mount(api);
+    fireEvent.click(await screen.findByRole('button', { name: copy.removeLabel('ENERO') }));
+    expect(screen.getByText(copy.removeBody)).toBeVisible();
+    expect(api.remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: copy.removeConfirm }));
+    await waitFor(() => {
+      expect(api.remove).toHaveBeenCalledWith(C1);
+    });
+    expect(await screen.findByText(copy.removed('ENERO'))).toBeVisible();
+    expect(await screen.findByText(copy.empty)).toBeVisible();
+  });
+});
+
+describe('editar un cupón', () => {
+  it('manda solo lo que cambió y no deja tocar el código', async () => {
+    const api = fakeApi([
+      coupon({ scope: 'products', targetCount: 1, productIds: [P1], maxRedemptions: null }),
+    ]);
+    mount(api);
+    fireEvent.click(await screen.findByRole('button', { name: copy.editLabel('ENERO') }));
+    const form = editForm('ENERO');
+    expect(form.queryByLabelText(copy.form.code)).not.toBeInTheDocument();
+    expect(form.getByLabelText(copy.form.value)).toHaveValue('15');
+    expect(form.getByLabelText(copy.form.until)).toHaveValue('2099-02-01');
+    typeInto(form, copy.form.value, '20');
+    typeInto(form, copy.form.uses, '30');
+    fireEvent.click(form.getByRole('button', { name: copy.form.save }));
+    await waitFor(() => {
+      expect(api.update).toHaveBeenCalledWith(C1, {
+        kind: 'percent',
+        value: 20,
+        maxRedemptions: 30,
+      });
+    });
+    expect(await screen.findByText(copy.updated('ENERO'))).toBeVisible();
+  });
+
+  it('cambiar a qué aplica manda la lista completa', async () => {
+    const api = fakeApi([coupon({ scope: 'products', targetCount: 1, productIds: [P1] })]);
+    mount(api);
+    fireEvent.click(await screen.findByRole('button', { name: copy.editLabel('ENERO') }));
+    const form = editForm('ENERO');
+    openTargets(form);
+    fireEvent.click(await form.findByRole('checkbox', { name: 'Curso Uno, Unidad de prueba' }));
+    fireEvent.click(form.getByRole('checkbox', { name: 'Curso Uno' }));
+    fireEvent.click(form.getByRole('button', { name: copy.form.save }));
+    await waitFor(() => {
+      expect(api.update).toHaveBeenCalledWith(C1, {
+        scope: 'subjects',
+        productIds: [],
+        subjectIds: [S1],
+      });
+    });
+  });
+
+  it('una fecha que ya pasó no estorba para cambiar lo demás, y sin cambios no llama a nadie', async () => {
+    const api = fakeApi([coupon({ validUntil: '2020-01-05T06:00:00Z' })]);
+    mount(api);
+    const open = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: copy.editLabel('ENERO') }));
+    };
+    await open();
+    fireEvent.click(editForm('ENERO').getByRole('button', { name: copy.form.save }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('form', { name: copy.form.editTitle('ENERO') }),
+      ).not.toBeInTheDocument();
+    });
+    expect(api.update).not.toHaveBeenCalled();
+    await open();
+    typeInto(editForm('ENERO'), copy.form.value, '30');
+    fireEvent.click(editForm('ENERO').getByRole('button', { name: copy.form.save }));
+    await waitFor(() => {
+      expect(api.update).toHaveBeenCalledWith(C1, { kind: 'percent', value: 30 });
+    });
+  });
 });
 
 describe('crear un cupón', () => {
-  it('manda lo que tecleó el admin y deja la lista al día', async () => {
+  const mountEmpty = async () => {
     const api = fakeApi([]);
     mount(api);
     await screen.findByText(copy.empty);
-    typeInto(copy.form.code, 'verano-20');
-    typeInto(copy.form.value, '20');
-    typeInto(copy.form.maxRedemptions, '100');
-    typeInto(copy.form.maxPerUser, '2');
-    typeInto(copy.form.validUntil, '2027-03-01');
-    typeInto(copy.form.note, 'Para la campaña');
-    fireEvent.click(screen.getByRole('button', { name: copy.form.submit }));
+    return api;
+  };
+
+  it('manda lo que tecleó el admin, limpia el renglón y deja el catálogo al día', async () => {
+    const api = await mountEmpty();
+    const form = newForm();
+    typeInto(form, copy.form.code, 'verano20');
+    typeInto(form, copy.form.kind, 'percent');
+    typeInto(form, copy.form.value, '20');
+    typeInto(form, copy.form.uses, '100');
+    typeInto(form, copy.form.until, '2099-03-01');
+    pickAll(form);
+    send();
     await waitFor(() => {
-      expect(api.create).toHaveBeenCalled();
+      expect(api.create).toHaveBeenCalledWith({
+        code: 'VERANO20',
+        kind: 'percent',
+        value: 20,
+        validFrom: null,
+        validUntil: endOf('2099-03-01'),
+        maxRedemptions: 100,
+        maxPerUser: 1,
+        scope: 'all',
+        productIds: [],
+        subjectIds: [],
+        note: null,
+      });
     });
-    expect(api.create).toHaveBeenCalledWith({
-      code: 'VERANO-20',
-      kind: 'percent',
-      value: 20,
-      validFrom: null,
-      validUntil: new Date('2027-03-01T23:59:59-06:00').toISOString(),
-      maxRedemptions: 100,
-      maxPerUser: 2,
-      scope: 'all',
-      productIds: [],
-      subjectIds: [],
-      note: 'Para la campaña',
-    });
-    expect(await screen.findByText(copy.form.created('VERANO-20'))).toBeVisible();
-    expect(await screen.findByText('VERANO-20')).toBeVisible();
+    expect(await screen.findByText(copy.form.created('VERANO20'))).toBeVisible();
+    expect(await screen.findByText('VERANO20')).toBeVisible();
+    expect(newForm().getByLabelText(copy.form.code)).toHaveValue('');
   });
 
-  it('con monto fijo acepta centavos con coma', async () => {
-    const api = fakeApi([]);
-    mount(api);
-    await screen.findByText(copy.empty);
-    fireEvent.change(screen.getByLabelText(copy.form.kind), { target: { value: 'fixed' } });
-    typeInto(copy.form.code, 'MONTO');
-    typeInto(copy.form.value, '49,50');
-    fireEvent.click(screen.getByRole('button', { name: copy.form.submit }));
+  it('usos y vigencia vacíos son sin tope y sin fecha final, y el monto fijo acepta coma', async () => {
+    const api = await mountEmpty();
+    const form = newForm();
+    typeInto(form, copy.form.code, 'MONTO');
+    typeInto(form, copy.form.kind, 'fixed');
+    typeInto(form, copy.form.value, '49,50');
+    pickAll(form);
+    send();
     await waitFor(() => {
       expect(api.create).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'fixed', value: 49.5 }),
+        expect.objectContaining({
+          kind: 'fixed',
+          value: 49.5,
+          validUntil: null,
+          maxRedemptions: null,
+        }),
       );
     });
   });
 
-  it('con alcance de productos pide elegir y manda los elegidos', async () => {
-    const api = fakeApi([]);
-    mount(api);
-    await screen.findByText(copy.empty);
-    typeInto(copy.form.code, 'SOLOUNO');
-    typeInto(copy.form.value, '10');
-    fireEvent.change(screen.getByLabelText(copy.form.scope), { target: { value: 'products' } });
-    fireEvent.click(screen.getByRole('button', { name: copy.form.submit }));
+  it('aplica a lo marcado, y al marcar de un grupo los otros esperan', async () => {
+    const api = await mountEmpty();
+    const form = newForm();
+    typeInto(form, copy.form.code, 'SOLOUNO');
+    typeInto(form, copy.form.kind, 'percent');
+    typeInto(form, copy.form.value, '10');
+    send();
     expect(await screen.findByText(copy.form.errors.targets)).toBeVisible();
     expect(api.create).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Materia Uno, Curso de prueba' }));
-    fireEvent.click(screen.getByRole('button', { name: copy.form.submit }));
+    openTargets(form);
+    const loose = await form.findByRole('checkbox', { name: 'Curso Uno, Unidad de prueba' });
+    expect(form.queryByRole('checkbox', { name: 'Curso Uno completo' })).not.toBeInTheDocument();
+    fireEvent.click(loose);
+    expect(form.getByRole('checkbox', { name: 'Curso Uno' })).toBeDisabled();
+    expect(form.getByRole('checkbox', { name: copy.form.scopeAll })).toBeDisabled();
+    send();
     await waitFor(() => {
       expect(api.create).toHaveBeenCalledWith(
         expect.objectContaining({ scope: 'products', productIds: [P1], subjectIds: [] }),
@@ -213,15 +370,15 @@ describe('crear un cupón', () => {
     });
   });
 
-  it('con alcance de materias manda las materias', async () => {
-    const api = fakeApi([]);
-    mount(api);
-    await screen.findByText(copy.empty);
-    typeInto(copy.form.code, 'MATERIAS');
-    typeInto(copy.form.value, '10');
-    fireEvent.change(screen.getByLabelText(copy.form.scope), { target: { value: 'subjects' } });
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Materia Uno' }));
-    fireEvent.click(screen.getByRole('button', { name: copy.form.submit }));
+  it('un curso entero va por el curso', async () => {
+    const api = await mountEmpty();
+    const form = newForm();
+    typeInto(form, copy.form.code, 'CURSOS');
+    typeInto(form, copy.form.kind, 'percent');
+    typeInto(form, copy.form.value, '10');
+    openTargets(form);
+    fireEvent.click(await form.findByRole('checkbox', { name: 'Curso Uno' }));
+    send();
     await waitFor(() => {
       expect(api.create).toHaveBeenCalledWith(
         expect.objectContaining({ scope: 'subjects', subjectIds: [S1], productIds: [] }),
@@ -229,108 +386,57 @@ describe('crear un cupón', () => {
     });
   });
 
-  it('vigencia, topes y alcance van plegados, y se abren solos si algo de ahí está mal', async () => {
+  it('si la lista de cursos no llega lo dice', async () => {
     const api = fakeApi([]);
-    mount(api);
+    mount(api, () => Promise.resolve({ ok: false }));
     await screen.findByText(copy.empty);
-    const options = () =>
-      screen.getByText(copy.form.moreTitle, { selector: 'summary span' }).closest('details');
-    expect(options()).not.toHaveAttribute('open');
-    expect(screen.getByLabelText(copy.form.maxPerUser)).not.toBeVisible();
-    // Un error de lo que ya está a la vista no abre nada
-    typeInto(copy.form.code, 'VALIDO');
-    fireEvent.click(screen.getByRole('button', { name: copy.form.submit }));
-    expect(await screen.findByText(copy.form.errors.value)).toBeVisible();
-    expect(options()).not.toHaveAttribute('open');
-    typeInto(copy.form.value, '10');
-    typeInto(copy.form.maxPerUser, '0');
-    fireEvent.click(screen.getByRole('button', { name: copy.form.submit }));
-    expect(await screen.findByText(copy.form.errors.maxPerUser)).toBeVisible();
-    expect(options()).toHaveAttribute('open');
-    expect(screen.getByLabelText(copy.form.maxPerUser)).toHaveValue('0');
-    expect(api.create).not.toHaveBeenCalled();
+    openTargets(newForm());
+    expect(await screen.findByText(copy.form.targetsFailed)).toBeVisible();
   });
 
   it.each([
-    [
-      'código corto',
-      () => {
-        typeInto(copy.form.code, 'AB');
-        typeInto(copy.form.value, '10');
-      },
-      copy.form.errors.code,
-    ],
-    [
-      'sin valor',
-      () => {
-        typeInto(copy.form.code, 'VALIDO');
-      },
-      copy.form.errors.value,
-    ],
-    [
-      'porcentaje de 100',
-      () => {
-        typeInto(copy.form.code, 'VALIDO');
-        typeInto(copy.form.value, '100');
-      },
-      copy.form.errors.valuePercent,
-    ],
-    [
-      'fecha final antes de la inicial',
-      () => {
-        typeInto(copy.form.code, 'VALIDO');
-        typeInto(copy.form.value, '10');
-        typeInto(copy.form.validFrom, '2027-03-01');
-        typeInto(copy.form.validUntil, '2027-02-01');
-      },
-      copy.form.errors.dates,
-    ],
-    [
-      'tope total en cero',
-      () => {
-        typeInto(copy.form.code, 'VALIDO');
-        typeInto(copy.form.value, '10');
-        typeInto(copy.form.maxRedemptions, '0');
-      },
-      copy.form.errors.maxRedemptions,
-    ],
-  ])('no manda nada con %s y lo explica', async (_name, fillIn, message) => {
-    const api = fakeApi([]);
-    mount(api);
-    await screen.findByText(copy.empty);
-    fillIn();
-    fireEvent.click(screen.getByRole('button', { name: copy.form.submit }));
+    ['código corto', { code: 'AB' }, copy.form.errors.code],
+    ['sin tipo', { kind: '' }, copy.form.errors.kind],
+    ['sin valor', { value: '' }, copy.form.errors.value],
+    ['porcentaje de 100', { value: '100' }, copy.form.errors.valuePercent],
+    ['usos en cero', { uses: '0' }, copy.form.errors.uses],
+    ['una vigencia que ya pasó', { until: '2020-01-01' }, copy.form.errors.until],
+  ])('no manda nada con %s y lo explica', async (_name, wrong, message) => {
+    const api = await mountEmpty();
+    const form = newForm();
+    const values = { code: 'VALIDO', kind: 'percent', value: '10', uses: '', until: '', ...wrong };
+    typeInto(form, copy.form.code, values.code);
+    typeInto(form, copy.form.kind, values.kind);
+    typeInto(form, copy.form.value, values.value);
+    typeInto(form, copy.form.uses, values.uses);
+    typeInto(form, copy.form.until, values.until);
+    pickAll(form);
+    send();
     expect(await screen.findByText(message)).toBeVisible();
     expect(api.create).not.toHaveBeenCalled();
   });
 
   it('un código repetido o un mensaje de la base se dicen al admin', async () => {
-    const api = fakeApi([]);
-    (api.create as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce({ ok: false, reason: 'duplicate' })
-      .mockResolvedValueOnce({
-        ok: false,
-        reason: 'invalid',
-        message: 'El descuento no es válido',
-      });
-    mount(api);
-    await screen.findByText(copy.empty);
-    typeInto(copy.form.code, 'REPETIDO');
-    typeInto(copy.form.value, '10');
-    fireEvent.click(screen.getByRole('button', { name: copy.form.submit }));
-    expect(await screen.findByRole('alert', { name: '' })).toBeDefined();
+    const api = await mountEmpty();
+    api.create.mockResolvedValueOnce({ ok: false, reason: 'duplicate' }).mockResolvedValueOnce({
+      ok: false,
+      reason: 'invalid',
+      message: 'El descuento no es válido',
+    });
+    const form = newForm();
+    typeInto(form, copy.form.code, 'REPETIDO');
+    typeInto(form, copy.form.kind, 'percent');
+    typeInto(form, copy.form.value, '10');
+    pickAll(form);
+    send();
     expect(await screen.findByText(copy.form.errors.duplicate)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: copy.form.submit }));
+    send();
     expect(await screen.findByText('El descuento no es válido')).toBeVisible();
   });
 
-  it('el panel no trae ningún monto ni porcentaje de cupón en su estado inicial', async () => {
-    mount(fakeApi([]));
-    await screen.findByText(copy.empty);
-    const form = screen.getByRole('heading', { name: copy.form.title }).closest('section');
-    expect(form).not.toBeNull();
-    expect(
-      within(form as HTMLElement).getByLabelText(new RegExp(`^${copy.form.value}`)),
-    ).toHaveValue('');
+  it('el renglón no trae ningún monto ni porcentaje al abrir', async () => {
+    await mountEmpty();
+    expect(newForm().getByLabelText(copy.form.value)).toHaveValue('');
+    expect(newForm().getByLabelText(copy.form.kind)).toHaveValue('');
   });
 });

@@ -8,6 +8,9 @@ import { RoleSchema, type Role } from '@/data/schemas/common';
 import { ConsentSchema } from '@/data/schemas/people';
 import {
   DETAIL_SELECT,
+  DETAIL_SELECT_BEFORE_NAMES,
+  NEW_DETAIL_COLUMNS,
+  isMissingColumn,
   parseRemoteDetails,
   utcOrNull,
   type DetailColumns,
@@ -213,12 +216,15 @@ export async function readCloudAccount(
   cloud: Pick<SupabaseClient, 'from'>,
   authId: string,
 ): Promise<CloudAccountRead> {
-  try {
-    const { data, error } = await cloud
+  const ask = (details: string) =>
+    cloud
       .from('private_accounts')
-      .select(`avatar, avatar_changed_at, ${DETAIL_SELECT}, adult_confirmed_at`)
+      .select(`avatar, avatar_changed_at, ${details}, adult_confirmed_at`)
       .eq('user_id', authId)
       .maybeSingle();
+  try {
+    let { data, error } = await ask(DETAIL_SELECT);
+    if (isMissingColumn(error)) ({ data, error } = await ask(DETAIL_SELECT_BEFORE_NAMES));
     if (error) return { status: 'failed' };
     const row = data as Record<string, unknown> | null;
     return {
@@ -245,8 +251,18 @@ export async function saveCloudAccount(
   alias: string,
   columns: ReturnType<typeof toCloudAccount>,
 ): Promise<boolean> {
+  const saveRow = async () => {
+    const result = await cloud.from('private_accounts').update(columns).eq('user_id', authId);
+    if (!isMissingColumn(result.error)) return result;
+    const known = Object.fromEntries(
+      Object.entries(columns).filter(
+        ([column]) => !NEW_DETAIL_COLUMNS.some((added) => added === column),
+      ),
+    );
+    return cloud.from('private_accounts').update(known).eq('user_id', authId);
+  };
   const [accountResult, profileResult] = await Promise.all([
-    cloud.from('private_accounts').update(columns).eq('user_id', authId),
+    saveRow(),
     cloud.from('profiles').update({ alias }).eq('id', authId),
   ]);
   return !accountResult.error && !profileResult.error;

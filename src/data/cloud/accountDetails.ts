@@ -1,6 +1,6 @@
 // Datos opcionales de la cuenta entre dispositivos (hallazgo H29, B9 del plan del cambio). Año de
-// nacimiento, sexo, estado, situación, intento y especialidad viajan juntos con la fecha en que el
-// alumno los guardó en Tus datos (details_changed_at), igual que la foto con avatar_changed_at (B2).
+// nacimiento, sexo, estado, situación, intento, especialidad, nombre completo y universidad viajan juntos
+// con la fecha en que el alumno los guardó en Tus datos (details_changed_at), igual que la foto con avatar_changed_at (B2).
 // Gana la versión más reciente. Un dispositivo que nunca los guardó no tiene fecha y nunca manda
 // vacíos, así que no puede borrar en la nube lo que el alumno guardó en otro dispositivo. Lo que llenó
 // en el registro tampoco lleva fecha y entra campo por campo. Funciones puras, sin red.
@@ -11,7 +11,10 @@ import {
   type AccountDetailKey,
 } from '../schemas/people';
 
-export type DetailValues = Pick<Account, AccountDetailKey>;
+/** Los datos con su valor, null es sin dato. En la cuenta local pueden faltar los más nuevos */
+export type DetailValues = {
+  [Key in AccountDetailKey]: Exclude<Account[Key], undefined>;
+};
 
 /** Columna de private_accounts de cada dato */
 export const DETAIL_COLUMNS = {
@@ -21,10 +24,27 @@ export const DETAIL_COLUMNS = {
   situation: 'situation',
   attempt: 'attempt',
   targetSpecialty: 'target_specialty',
+  fullName: 'full_name',
+  university: 'university',
 } as const satisfies Record<AccountDetailKey, string>;
 
 /** Lo que se pide a private_accounts para decidir */
 export const DETAIL_SELECT = [...Object.values(DETAIL_COLUMNS), 'details_changed_at'].join(', ');
+
+/**
+ * Columnas de la migración 20270110000002. La app puede publicarse antes de que esa migración se aplique,
+ * así que la lectura y el guardado se repiten sin ellas cuando la base dice que no existen
+ */
+export const NEW_DETAIL_COLUMNS = [DETAIL_COLUMNS.fullName, DETAIL_COLUMNS.university] as const;
+
+/** Lo mismo que DETAIL_SELECT en una base que todavía no tiene las columnas nuevas */
+export const DETAIL_SELECT_BEFORE_NAMES = DETAIL_SELECT.split(', ')
+  .filter((column) => !NEW_DETAIL_COLUMNS.some((added) => added === column))
+  .join(', ');
+
+/** 42703 lo dice Postgres al leer una columna que no existe. PGRST204 lo dice PostgREST al escribirla */
+export const isMissingColumn = (error: { code?: string | undefined } | null): boolean =>
+  error?.code === '42703' || error?.code === 'PGRST204';
 
 /** Los datos de un lado y cuándo se guardaron. changedAt es null si no se sabe */
 export interface DetailsSide {
@@ -49,6 +69,8 @@ export const EMPTY_DETAIL_VALUES: DetailValues = {
   situation: null,
   attempt: null,
   targetSpecialty: null,
+  fullName: null,
+  university: null,
 };
 
 export const detailValuesOf = (account: Account): DetailValues => ({
@@ -58,6 +80,8 @@ export const detailValuesOf = (account: Account): DetailValues => ({
   situation: account.situation,
   attempt: account.attempt,
   targetSpecialty: account.targetSpecialty,
+  fullName: account.fullName ?? null,
+  university: account.university ?? null,
 });
 
 /** Fecha válida en el formato de la cuenta local, o null */

@@ -1,8 +1,8 @@
 // El formulario del registro anticipado. Sin cuenta y sin pago. Valida en el navegador con las mismas reglas de la base
 // (src/data/waitlist/waitlistForm.ts), asocia cada error a su campo con aria, lleva el foco al primer error, deshabilita
 // el botón mientras envía y, al terminar, dice lo mismo exista ya el correo o no. Con sesión, nombre y correo ya
-// van llenos. El código de invitación se lee al enviar, sin cambiarlo. Pide solo nombre, correo y motivo de interés.
-// La etapa, el semestre, la universidad y la especialidad ya no se piden y viajan vacíos
+// van llenos. El código de invitación se lee al enviar, sin cambiarlo. Pide nombre, correo, motivo de interés y,
+// si la persona quiere, su etapa. El semestre, la universidad y la especialidad no se piden y viajan vacíos
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
@@ -10,8 +10,10 @@ import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import {
   WAITLIST_INTERESTS,
   WAITLIST_OTHER_MAX,
+  WAITLIST_STAGES,
   type JoinWaitlistFailure,
   type WaitlistInterest,
+  type WaitlistStage,
 } from '@/data/waitlist/waitlist';
 import {
   cleanName,
@@ -22,7 +24,7 @@ import {
 } from '@/data/waitlist/waitlistForm';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { Button } from '@/ui/components/button';
-import { TextField } from '@/ui/components/field';
+import { SelectField, TextField } from '@/ui/components/field';
 import { defaultJoinWaitlist, readArrivalCode, type JoinWaitlist } from './loaders';
 
 const text = waitlistLaneText;
@@ -56,6 +58,7 @@ export function WaitlistForm({
   const [editedEmail, setEditedEmail] = useState<string | null>(null);
   const [interest, setInterest] = useState<WaitlistInterest | ''>('');
   const [interestOther, setInterestOther] = useState('');
+  const [stage, setStage] = useState<WaitlistStage | ''>('');
   const [consent, setConsent] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
@@ -116,8 +119,8 @@ export function WaitlistForm({
       email: cleanWaitlistEmail(email),
       interest,
       interestOther: interest === 'other' ? interestOther.trim() : '',
-      // Desde el registro con código (2026-12-14) el formulario solo pide nombre, correo y motivo
-      stage: null,
+      stage: stage === '' ? null : stage,
+      // El semestre, la universidad y la especialidad ya no se piden
       semester: null,
       university: '',
       specialty: null,
@@ -240,6 +243,18 @@ export function WaitlistForm({
           }}
         />
       ) : null}
+      <SelectField
+        label={form.stage}
+        name="stage"
+        value={stage}
+        options={[
+          { value: '', label: form.stageEmpty },
+          ...WAITLIST_STAGES.map((value) => ({ value, label: text.stages[value] })),
+        ]}
+        onChange={(event) => {
+          setStage(WAITLIST_STAGES.find((value) => value === event.target.value) ?? '');
+        }}
+      />
       <div className="flex flex-col gap-1">
         <div className="flex items-start gap-3">
           <input

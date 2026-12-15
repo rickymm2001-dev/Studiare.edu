@@ -187,6 +187,8 @@ select encode(key, 'hex') as k0 from public.attribution_secret \gset
 -- Repetir la migración vuelve a dejar las funciones del admin como las definió la de atribución. El endurecimiento de
 -- permisos (20261229000001) las redefine, así que se vuelve a correr para que las pruebas siguientes las vean como llegan
 \ir ../migrations/20261229000001_permissions_hardening.sql
+-- Y order_attribution con sus dos niveles la define 20270111000003
+\ir ../migrations/20270111000003_commission_balance_payout.sql
 select pg_temp.expect((select count(*) = 1 and encode(min(key), 'hex') = :'k0' from public.attribution_secret),
   'E1. Repetir la migración regeneró la llave');
 
@@ -258,7 +260,7 @@ select pg_temp.expect(
    from public.user_attribution where user_id = pg_temp.id('c')),
   'E2. C debía venir de B con P de raíz heredada en el tercer nivel');
 
--- Lo que ve E2. Invitado directo, de segundo nivel, sin atribución
+-- Lo que ve E2. Invitado directo, de segundo nivel, más abajo (sin comisión desde 20270111000003) y sin atribución
 begin;
 select pg_temp.as_service();
 select pg_temp.expect(
@@ -271,9 +273,9 @@ select pg_temp.expect(
    from public.order_attribution(pg_temp.id('b'))),
   'E2. B debía ser de segundo nivel');
 select pg_temp.expect(
-  (select level = 'second' and root_promoter_id = pg_temp.id('p')
+  (select level = 'none' and root_promoter_id = pg_temp.id('p') and inviter_id = pg_temp.id('b')
    from public.order_attribution(pg_temp.id('c'))),
-  'E2. C debía ser de segundo nivel');
+  'E2. C está más abajo del segundo nivel y no debía dar comisión, aunque conserva su promotor raíz');
 select pg_temp.expect(
   (select count(*) = 1 and bool_and(source = 'alone' and level = 'none' and root_promoter_id is null
      and inviter_id is null and not root_active)

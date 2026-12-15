@@ -12,9 +12,7 @@ export interface Failure {
 }
 
 export type LoadState<T> =
-  | { status: 'loading' }
-  | { status: 'failed'; failure: Failure }
-  | { status: 'ready'; value: T };
+  { status: 'loading' } | { status: 'failed'; failure: Failure } | { status: 'ready'; value: T };
 
 /** El texto de una falla. Un dato inválido trae el de la base, que ya viene en español */
 export function failureText(failure: Failure): string {
@@ -28,22 +26,26 @@ export function failureOf(result: Extract<CourseAdminResult<unknown>, { ok: fals
 
 /**
  * Lee con load cada vez que cambia key o se pide recargar. reload deja la lectura en Cargando. Si algo nuevo
- * llega antes de que termine la lectura anterior, la anterior se descarta
+ * llega antes de que termine la lectura anterior, la anterior se descarta. refresh lee otra vez sin quitar de la pantalla
+ * lo que ya estaba, para después de guardar, y si falla deja lo anterior
  */
 export function useCourseAdminLoad<T>(
   load: () => Promise<CourseAdminResult<T>>,
   key: string,
-): { state: LoadState<T>; reload: () => void } {
+): { state: LoadState<T>; reload: () => void; refresh: () => void } {
   const [state, setState] = useState<LoadState<T>>({ status: 'loading' });
   const [tick, setTick] = useState(0);
   const loadRef = useRef(load);
+  const quiet = useRef(false);
   useEffect(() => {
     loadRef.current = load;
   });
   useEffect(() => {
     let stopped = false;
+    const keep = quiet.current;
+    quiet.current = false;
     void loadRef.current().then((result) => {
-      if (stopped) return;
+      if (stopped || (keep && !result.ok)) return;
       setState(
         result.ok
           ? { status: 'ready', value: result.value }
@@ -60,6 +62,10 @@ export function useCourseAdminLoad<T>(
       setState({ status: 'loading' });
       setTick((value) => value + 1);
     },
+    refresh: () => {
+      quiet.current = true;
+      setTick((value) => value + 1);
+    },
   };
 }
 
@@ -68,4 +74,3 @@ export function useActionNote() {
   const [note, setNote] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   return { note, setNote };
 }
-

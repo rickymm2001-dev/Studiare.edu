@@ -15,10 +15,17 @@ export async function releaseDeviceOf(user: CloudUser): Promise<string> {
 }
 
 /** Solo el dueño, y el servidor lo vuelve a revisar con su propio segundo factor (B9) */
-export async function resetMfaOf(user: CloudUser): Promise<string> {
+export async function resetMfaNote(
+  user: Pick<CloudUser, 'id' | 'alias'>,
+): Promise<{ kind: 'ok' | 'error'; text: string }> {
   const cloud = await loadCloud();
   const text = t.accounts.admin.mfaReset;
-  if (!cloud) return text.errors.failed;
+  if (!cloud) return { kind: 'error', text: text.errors.failed };
   const result = await resetUserMfa(cloud, user.id);
-  return result.ok ? text.done(user.alias) : text.errors[result.reason];
+  return result.ok
+    ? { kind: 'ok', text: text.done(user.alias) }
+    : { kind: 'error', text: text.errors[result.reason] };
 }
+
+export const resetMfaOf = async (user: CloudUser): Promise<string> =>
+  (await resetMfaNote(user)).text;

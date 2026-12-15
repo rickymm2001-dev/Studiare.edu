@@ -1,5 +1,7 @@
 // Perfil público del instructor (etapa 4 del replanteo). Lee y escribe solo con las funciones de la migración
-// 20270103000005_instructor_profiles.sql, nunca la tabla. La lectura pública (portada, perfil y ficha de curso)
+// 20270103000005_instructor_profiles.sql y de la ficha (20270110000003_instructor_file.sql), nunca la tabla. Lo público es
+// solo lo que el administrador autorizó, por partes, la semblanza con sus datos y la foto. La fecha de nacimiento solo le
+// llega al propio instructor aquí, y al admin en instructorFileApi.ts. La lectura pública (portada, perfil y ficha de curso)
 // sirve con y sin sesión y no trae correo ni id de cuenta. Lo del instructor y lo del admin piden sesión y su rol
 // por dentro. La foto vive en el bucket público instructor-photos, en una carpeta al azar que da la base. Aquí
 // solo se acepta esa forma de ruta, nunca una dirección externa. Nada lanza
@@ -19,7 +21,11 @@ export const PROFILE_LIMITS = {
   name: 80,
   tagline: 140,
   bio: 2000,
+  discipline: 80,
+  license: 10,
+  university: 120,
 } as const;
+export const LICENSE_PATTERN = /^[0-9]{5,10}$/;
 export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -77,6 +83,10 @@ const PublicProfileSchema = z.object({
   tagline: z.string().max(PROFILE_LIMITS.tagline),
   bio: z.string().max(PROFILE_LIMITS.bio),
   photo_path: PhotoPathSchema,
+  // Faltan en la versión anterior de la función
+  discipline: z.string().max(PROFILE_LIMITS.discipline).nullable().optional(),
+  license: z.string().regex(LICENSE_PATTERN).nullable().optional(),
+  university: z.string().max(PROFILE_LIMITS.university).nullable().optional(),
   courses: z.array(
     z.object({
       subject_slug: z.string().min(1),
@@ -96,6 +106,9 @@ export interface InstructorCourse {
 
 export interface PublicInstructor extends InstructorCard {
   bio: string;
+  discipline: string | null;
+  license: string | null;
+  university: string | null;
   courses: InstructorCourse[];
 }
 
@@ -119,6 +132,9 @@ export async function loadPublicInstructor(
       instructor: {
         ...toCard(row),
         bio: row.bio,
+        discipline: row.discipline ?? null,
+        license: row.license ?? null,
+        university: row.university ?? null,
         courses: row.courses.map((course) => ({
           subjectSlug: course.subject_slug,
           subjectTitle: course.subject_title,
@@ -173,15 +189,26 @@ export function instructorPhotoUrl(
 // Lo del instructor
 // ---------------------------------------------------------------------------------------------------
 
-const MyProfileRowSchema = z.object({
-  slug: SlugSchema,
+const ReviewStateSchema = z.enum(['review', 'approved', 'hidden']);
+/** En revisión, autorizada u oculta. Lo mismo para la semblanza con sus datos y para la foto */
+export type ProfileReviewState = z.infer<typeof ReviewStateSchema>;
+
+const MyFileSchema = z.object({
+  // null si todavía no arma su perfil y solo tiene algo pedido
+  slug: SlugSchema.nullable(),
   display_name: z.string(),
   tagline: z.string(),
   bio: z.string(),
-  photo_target: z.string().regex(INSTRUCTOR_PHOTO_PATH),
   photo_path: PhotoPathSchema,
+  discipline: z.string().nullable(),
+  license: z.string().nullable(),
+  university: z.string().nullable(),
+  birth_date: z.iso.date().nullable(),
+  bio_state: ReviewStateSchema,
+  photo_state: ReviewStateSchema,
+  bio_requested_at: DbTimestampSchema.nullable(),
+  photo_requested_at: DbTimestampSchema.nullable(),
   published: z.boolean(),
-  updated_at: DbTimestampSchema,
 });
 
 export interface MyInstructorProfile {
@@ -190,29 +217,54 @@ export interface MyInstructorProfile {
   tagline: string;
   bio: string;
   photoPath: string | null;
+  discipline: string | null;
+  license: string | null;
+  university: string | null;
+  /** AAAA-MM-DD. Nunca sale en la página pública */
+  birthDate: string | null;
+  bioState: ProfileReviewState;
+  photoState: ProfileReviewState;
   published: boolean;
 }
 
-/** profile es null si todavía no arma su perfil */
+/** Lo que un administrador le pidió y todavía no guarda */
+export interface ProfileRequests {
+  bio: boolean;
+  photo: boolean;
+}
+
+/** profile es null si todavía no arma su perfil. Aun así le pueden haber pedido algo */
 export type MyProfileResult =
-  { ok: true; profile: MyInstructorProfile | null } | { ok: false; reason: SessionFailure };
+  | { ok: true; profile: MyInstructorProfile | null; requests: ProfileRequests }
+  | { ok: false; reason: SessionFailure };
 
 export async function loadMyInstructorProfile(cloud: SupabaseClient): Promise<MyProfileResult> {
   try {
-    const reply = await cloud.rpc('my_instructor_profile');
+    const reply = await cloud.rpc('my_instructor_file');
     if (reply.error) return { ok: false, reason: classifySessionError(reply.error) };
-    const parsed = z.array(MyProfileRowSchema).safeParse(reply.data ?? []);
+    const parsed = MyFileSchema.nullable().safeParse(reply.data ?? null);
     if (!parsed.success) return { ok: false, reason: 'failed' };
-    const row = parsed.data[0];
-    if (!row) return { ok: true, profile: null };
+    const row = parsed.data;
+    const requests = {
+      bio: typeof row?.bio_requested_at === 'string',
+      photo: typeof row?.photo_requested_at === 'string',
+    };
+    if (row?.slug == null) return { ok: true, profile: null, requests };
     return {
       ok: true,
+      requests,
       profile: {
         slug: row.slug,
         displayName: row.display_name,
         tagline: row.tagline,
         bio: row.bio,
         photoPath: row.photo_path,
+        discipline: row.discipline,
+        license: row.license,
+        university: row.university,
+        birthDate: row.birth_date,
+        bioState: row.bio_state,
+        photoState: row.photo_state,
         published: row.published,
       },
     };
@@ -227,6 +279,10 @@ export const PROFILE_HINTS = [
   'invalid_name',
   'invalid_tagline',
   'invalid_bio',
+  'invalid_discipline',
+  'invalid_license',
+  'invalid_university',
+  'invalid_birth_date',
   'no_profile',
   'photo_missing',
 ] as const;
@@ -247,25 +303,35 @@ export interface ProfileInput {
   displayName: string;
   tagline: string;
   bio: string;
+  /** Los cuatro son opcionales. Vacío es sin dato */
+  discipline: string;
+  license: string;
+  university: string;
+  /** AAAA-MM-DD */
+  birthDate: string;
 }
 
-/** published dice si el perfil sigue publicado. Un cambio de texto o de dirección lo manda a revisión */
+/** approved dice si lo que se guardó ya está autorizado. Si no, espera revisión y la página sigue con lo anterior */
 export type SaveProfileResult =
-  { ok: true; published: boolean } | { ok: false; reason: ProfileWriteFailure };
+  { ok: true; approved: boolean } | { ok: false; reason: ProfileWriteFailure };
 
 export async function saveMyInstructorProfile(
   cloud: SupabaseClient,
   input: ProfileInput,
 ): Promise<SaveProfileResult> {
   try {
-    const reply = await cloud.rpc('save_my_instructor_profile', {
+    const reply = await cloud.rpc('save_my_instructor_file', {
       p_slug: input.slug,
       p_display_name: input.displayName,
       p_tagline: input.tagline,
       p_bio: input.bio,
+      p_discipline: input.discipline,
+      p_license: input.license,
+      p_university: input.university,
+      p_birth_date: input.birthDate === '' ? null : input.birthDate,
     });
     if (reply.error) return { ok: false, reason: classifyWriteError(reply.error) };
-    return { ok: true, published: reply.data === true };
+    return { ok: true, approved: reply.data === 'approved' };
   } catch {
     return { ok: false, reason: 'failed' };
   }
@@ -273,7 +339,7 @@ export async function saveMyInstructorProfile(
 
 /**
  * Cambia la foto en tres pasos. La base gira la carpeta y da la ruta (begin), se sube el JPEG a esa ruta y la base
- * comprueba que está (set). El JPEG sale del recortador de la foto de perfil. Más de 400 KB ni se intenta
+ * comprueba que está (set). La foto anterior se queda hasta ese último paso. El JPEG sale del recortador de la foto de perfil. Más de 400 KB ni se intenta
  */
 export async function uploadMyInstructorPhoto(
   cloud: SupabaseClient,
@@ -297,7 +363,7 @@ export async function uploadMyInstructorPhoto(
     if (stored.error) return { ok: false, reason: 'photo_upload' };
     const marked = await cloud.rpc('set_my_instructor_photo', { p_present: true });
     if (marked.error) return { ok: false, reason: classifyWriteError(marked.error) };
-    return { ok: true, published: marked.data === true };
+    return { ok: true, approved: marked.data === true };
   } catch {
     return { ok: false, reason: 'failed' };
   }
@@ -308,7 +374,7 @@ export async function removeMyInstructorPhoto(cloud: SupabaseClient): Promise<Sa
   try {
     const reply = await cloud.rpc('set_my_instructor_photo', { p_present: false });
     if (reply.error) return { ok: false, reason: classifyWriteError(reply.error) };
-    return { ok: true, published: reply.data === true };
+    return { ok: true, approved: reply.data === true };
   } catch {
     return { ok: false, reason: 'failed' };
   }

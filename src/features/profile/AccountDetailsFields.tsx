@@ -1,4 +1,4 @@
-// Datos opcionales de la cuenta (D-068). Se usan al registrarse y en Perfil. La especialidad que busca
+// Datos opcionales de la cuenta (D-068), con el nombre completo y la universidad. Se usan al registrarse y en Perfil. La especialidad que busca
 // va aparte y a la vista en los dos lugares (B9), así que aquí se puede omitir con withSpecialty.
 import { isPregradoBuild } from '@/config/audience';
 import type { AccountDetails } from '@/data/usecases/account';
@@ -6,6 +6,7 @@ import { MEXICAN_STATES } from '@/config/mexico';
 import { SPECIALTIES } from '@/config/specialties';
 import { t } from '@/i18n/es-MX';
 import { SelectField } from '@/ui/components/field';
+import { IdentityFields } from '../shared/SignupFields';
 
 const YEARS = Array.from({ length: 2004 - 1960 + 1 }, (_, index) => 2004 - index);
 const NONE = '';
@@ -32,6 +33,10 @@ export function AccountDetailsFields({
   ];
   return (
     <div className="grid gap-3 sm:grid-cols-2">
+      <IdentityFields
+        value={{ fullName: value.fullName ?? null, university: value.university ?? null }}
+        onChange={set}
+      />
       <SelectField
         label={text.birthYear}
         value={value.birthYear === null ? NONE : String(value.birthYear)}

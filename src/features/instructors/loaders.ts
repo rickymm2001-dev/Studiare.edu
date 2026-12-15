@@ -16,6 +16,7 @@ import {
   type AdminProfilesResult,
   type InstructorCard,
   type MyProfileResult,
+  type ProfileRequests,
   type ProfileInput,
   type PublicInstructor,
   type PublishProfileResult,
@@ -85,7 +86,8 @@ export interface MyProfileView {
   };
 }
 export type MyProfileLoaded =
-  { ok: true; profile: MyProfileView['profile'] | null } | Extract<MyProfileResult, { ok: false }>;
+  | { ok: true; profile: MyProfileView['profile'] | null; requests: ProfileRequests }
+  | Extract<MyProfileResult, { ok: false }>;
 
 export interface ProfilePanelApi {
   load: () => Promise<MyProfileLoaded>;
@@ -104,6 +106,7 @@ export const defaultProfilePanelApi: ProfilePanelApi = {
     if (!result.ok) return result;
     return {
       ok: true,
+      requests: result.requests,
       profile: result.profile
         ? { ...result.profile, photoUrl: instructorPhotoUrl(cloud, result.profile.photoPath) }
         : null,

@@ -1,131 +1,253 @@
 // @vitest-environment jsdom
-// Registro anticipado del admin. Conteos, tabla, baja con confirmación y descarga del CSV
+// Encuestas sobre próximos cursos (lámina 9). Los conteos en el renglón de cada curso, la lista de registros que abre su
+// número, la baja con confirmación, la descarga del CSV, y crear, editar, apagar y eliminar una encuesta
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WaitlistAdminApi } from '@/data/waitlist/api';
-import type { WaitlistEntry } from '@/data/waitlist/waitlistAdmin';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
+import { stubViewport } from '@/ui/hooks/stubViewport';
+import { entry, fakeSurveys, survey } from './surveys/surveyFakeApi';
 import { WaitlistAdminScreen } from './WaitlistAdminScreen';
 
 vi.mock('./downloadTextFile', () => ({ downloadTextFile: vi.fn() }));
 vi.setConfig({ testTimeout: 30_000 });
-afterEach(cleanup);
-
-const copy = waitlistLaneText.admin;
-const entry = (n: number, patch: Partial<WaitlistEntry> = {}): WaitlistEntry => ({
-  id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
-  slug: 'investigacion',
-  name: `Persona ${String(n)}`,
-  email: `p${String(n)}@ejemplo.mx`,
-  interest: 'thesis',
-  interestOther: null,
-  stage: 'clinical',
-  semester: null,
-  university: null,
-  specialty: null,
-  specialtyOther: null,
-  referralCode: null,
-  discountPct: 20,
-  discountDays: 14,
-  createdAt: '2027-01-10T12:00:00.000Z',
-  ...patch,
+beforeEach(() => {
+  stubViewport('wide');
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
 });
 
-function fakeApi(patch: Partial<WaitlistAdminApi> = {}): WaitlistAdminApi {
-  return {
-    list: () =>
-      Promise.resolve({
-        ok: true,
-        value: [
-          entry(1, { semester: 5, university: 'UADY', specialty: 'pediatrics' }),
-          entry(2, { interest: 'other', interestOther: 'Congreso', stage: null }),
-        ],
-      }),
-    counts: () =>
-      Promise.resolve({
-        ok: true,
-        value: { total: 2, byInterest: { thesis: 1, other: 1 }, byStage: { clinical: 1, none: 1 } },
-      }),
-    remove: () => Promise.resolve({ ok: true, value: true }),
-    listAll: () => Promise.resolve({ ok: true, value: [entry(1)] }),
-    ...patch,
-  };
-}
+const copy = waitlistLaneText.admin;
+const form = copy.surveyForm;
 
-describe('WaitlistAdminScreen', () => {
-  it('muestra los conteos por interés y por etapa y la tabla', async () => {
-    render(<WaitlistAdminScreen api={fakeApi()} />);
-    expect(await screen.findByText(copy.total(2))).toBeVisible();
-    const interest = screen.getByRole('region', { name: copy.byInterest });
+const fakeEntries = () => ({
+  list: vi.fn<WaitlistAdminApi['list']>(() =>
+    Promise.resolve({
+      ok: true,
+      value: [
+        entry(1, { semester: 5, university: 'UADY', specialty: 'pediatrics' }),
+        entry(2, { interest: 'other', interestOther: 'Congreso', stage: null }),
+      ],
+    }),
+  ),
+  listAll: vi.fn<WaitlistAdminApi['listAll']>(() =>
+    Promise.resolve({ ok: true, value: [entry(1)] }),
+  ),
+  remove: vi.fn<WaitlistAdminApi['remove']>(() => Promise.resolve({ ok: true, value: true })),
+});
+
+const mount = (surveys = fakeSurveys(), entries = fakeEntries()) => {
+  render(<WaitlistAdminScreen surveys={surveys} entries={entries} />);
+  return { surveys, entries, user: userEvent.setup() };
+};
+const table = async () => within(await screen.findByRole('table', { name: copy.surveysLabel }));
+
+describe('la tabla de encuestas', () => {
+  it('dice los registros, los conteos por interés y por etapa, y la oferta', async () => {
+    mount();
+    const rows = await table();
+    expect(rows.getByText('Investigación')).toBeVisible();
     expect(
-      within(interest).getByText(waitlistLaneText.interests.thesis).nextElementSibling,
-    ).toHaveTextContent('1');
+      rows.getByRole('button', { name: copy.openEntries(2, 'Investigación') }),
+    ).toHaveTextContent('2');
+    expect(rows.getByText(waitlistLaneText.interests.thesis).nextElementSibling).toHaveTextContent(
+      '1',
+    );
     // Lo que nadie contestó no se lista
-    expect(within(interest).queryByText(waitlistLaneText.interests.residency_cv)).toBeNull();
-    const stage = screen.getByRole('region', { name: copy.byStage });
-    expect(within(stage).getByText(copy.noStage).nextElementSibling).toHaveTextContent('1');
-    // Sin matchMedia (jsdom) la lista se pinta como en el teléfono, en tarjetas
-    const list = await screen.findByRole('list', { name: copy.tableLabel });
-    expect(within(list).getByText('p1@ejemplo.mx')).toBeVisible();
-    expect(within(list).getByText('Congreso')).toBeVisible();
-    expect(within(list).getByText('UADY')).toBeVisible();
-    expect(within(list).getByText(waitlistLaneText.specialties.pediatrics)).toBeVisible();
+    expect(rows.queryByText(waitlistLaneText.interests.residency_cv)).toBeNull();
+    expect(rows.getByText(copy.noStage).nextElementSibling).toHaveTextContent('1');
+    expect(rows.getByText('PRUEBA20')).toBeVisible();
+    expect(rows.getByText(copy.discount(20))).toBeVisible();
+    expect(rows.getByText(copy.days(14))).toBeVisible();
+    expect(rows.queryByText(copy.hidden)).toBeNull();
   });
 
-  it('sin registros lo dice', async () => {
-    render(
-      <WaitlistAdminScreen
-        api={fakeApi({
-          list: () => Promise.resolve({ ok: true, value: [] }),
-          counts: () =>
-            Promise.resolve({ ok: true, value: { total: 0, byInterest: {}, byStage: {} } }),
-        })}
-      />,
+  it('sin cupón, sin descuento y apagada lo dice', async () => {
+    mount(
+      fakeSurveys([
+        survey({
+          active: false,
+          couponCode: null,
+          discountPct: 0,
+          registered: 0,
+          interests: {},
+          stages: {},
+        }),
+      ]),
     );
-    expect(await screen.findByText(copy.empty)).toBeVisible();
-    expect(screen.queryByRole('group', { name: copy.countsLabel })).toBeNull();
-    expect(screen.queryByRole('button', { name: copy.csv })).toBeNull();
-    expect(screen.queryByText(copy.description)).toBeNull();
+    const rows = await table();
+    expect(rows.getByText(copy.hidden)).toBeVisible();
+    expect(rows.getByText(copy.noCoupon)).toBeVisible();
+    expect(rows.getByText(copy.noDiscount)).toBeVisible();
+    expect(rows.getAllByText(copy.noAnswers)).toHaveLength(2);
+    expect(rows.queryByText(copy.days(14))).toBeNull();
   });
 
-  it('un fallo se avisa con su reintento', async () => {
-    render(
-      <WaitlistAdminScreen
-        api={fakeApi({ list: () => Promise.resolve({ ok: false, reason: 'not_admin' }) })}
-      />,
-    );
+  it('sin encuestas lo dice y deja crear una', async () => {
+    mount(fakeSurveys([]));
+    expect(await screen.findByText(copy.surveysEmpty)).toBeVisible();
+    expect(screen.getByRole('button', { name: copy.newSurvey })).toBeVisible();
+  });
+
+  it('un fallo se avisa', async () => {
+    const surveys = fakeSurveys();
+    surveys.list.mockResolvedValue({ ok: false, reason: 'not_admin' });
+    mount(surveys);
     expect(await screen.findByText(/no tiene permiso de administrador/i)).toBeVisible();
   });
 
-  it('dar de baja pide confirmación, borra y recarga', async () => {
-    const user = userEvent.setup();
-    const remove = vi.fn().mockResolvedValue({ ok: true, value: true });
-    render(<WaitlistAdminScreen api={fakeApi({ remove })} />);
-    await user.click(await screen.findByRole('button', { name: `${copy.remove} p1@ejemplo.mx` }));
-    const dialog = screen.getByRole('alertdialog');
-    expect(dialog).toHaveTextContent(copy.removeBody('p1@ejemplo.mx'));
-    expect(dialog).toHaveTextContent('p1@ejemplo.mx');
-    expect(remove).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: copy.removeConfirm }));
-    await waitFor(() => {
-      expect(remove).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000001');
-    });
-    expect(await screen.findByText(copy.removed)).toBeVisible();
+  it('apaga y vuelve a activar', async () => {
+    const { surveys, user } = mount();
+    await user.click(
+      (await table()).getByRole('button', { name: copy.deactivateLabel('Investigación') }),
+    );
+    expect(await screen.findByText(copy.deactivated('Investigación'))).toBeVisible();
+    expect(surveys.setActive).toHaveBeenCalledWith(survey().id, false);
+    expect(await screen.findByText(copy.hidden)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: copy.activateLabel('Investigación') }));
+    expect(await screen.findByText(copy.activated('Investigación'))).toBeVisible();
   });
 
-  it('Descargar CSV arma el archivo con todos los registros y lo baja', async () => {
-    const user = userEvent.setup();
+  it('eliminar pide confirmar y la quita de la tabla', async () => {
+    const { surveys, user } = mount();
+    await user.click(
+      (await table()).getByRole('button', { name: copy.removeSurveyLabel('Investigación') }),
+    );
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(copy.removeSurveyBody);
+    expect(surveys.remove).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: copy.removeSurveyConfirm }));
+    expect(await screen.findByText(copy.surveyRemoved('Investigación'))).toBeVisible();
+    expect(await screen.findByText(copy.surveysEmpty)).toBeVisible();
+  });
+});
+
+describe('los registros de una encuesta', () => {
+  const openEntries = async () => {
+    const view = mount();
+    await view.user.click(
+      (await table()).getByRole('button', { name: copy.openEntries(2, 'Investigación') }),
+    );
+    return {
+      ...view,
+      box: within(await screen.findByRole('region', { name: copy.entriesTitle('Investigación') })),
+    };
+  };
+
+  it('el número abre la lista de ese curso y se puede cerrar', async () => {
+    const { entries, box, user } = await openEntries();
+    expect(await box.findByText('p1@ejemplo.mx')).toBeVisible();
+    expect(entries.list).toHaveBeenCalledWith('investigacion', 0);
+    expect(box.getByText('Congreso')).toBeVisible();
+    expect(box.getByText('UADY')).toBeVisible();
+    expect(box.getByText(waitlistLaneText.specialties.pediatrics)).toBeVisible();
+    expect(box.getByText(copy.description)).toBeVisible();
+    await user.click(box.getByRole('button', { name: copy.closeEntries }));
+    expect(
+      screen.queryByRole('region', { name: copy.entriesTitle('Investigación') }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('dar de baja pide confirmación, borra y pone al día el conteo', async () => {
+    const { surveys, entries, box, user } = await openEntries();
+    await user.click(await box.findByRole('button', { name: `${copy.remove} p1@ejemplo.mx` }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(copy.removeBody('p1@ejemplo.mx'));
+    expect(entries.remove).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: copy.removeConfirm }));
+    await waitFor(() => {
+      expect(entries.remove).toHaveBeenCalledWith(entry(1).id);
+    });
+    expect(await screen.findByText(copy.removed)).toBeVisible();
+    expect(surveys.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('Descargar CSV arma el archivo con todos los registros de ese curso', async () => {
     const { downloadTextFile } = await import('./downloadTextFile');
-    render(<WaitlistAdminScreen api={fakeApi()} />);
-    await user.click(await screen.findByRole('button', { name: copy.csv }));
+    const { entries, box, user } = await openEntries();
+    await user.click(box.getByRole('button', { name: copy.csv }));
     await waitFor(() => {
       expect(downloadTextFile).toHaveBeenCalledTimes(1);
     });
+    expect(entries.listAll).toHaveBeenCalledWith('investigacion');
     const [name, content, type] = vi.mocked(downloadTextFile).mock.calls[0] ?? [];
-    expect(name).toMatch(/^registro-anticipado-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(name).toMatch(/^registro-anticipado-investigacion-\d{4}-\d{2}-\d{2}\.csv$/);
     expect(type).toBe('text/csv');
     expect(content).toContain('p1@ejemplo.mx');
     expect(await screen.findByText(copy.csvDone(1))).toBeVisible();
+  });
+});
+
+describe('crear y editar una encuesta', () => {
+  it('crea una, que nace apagada', async () => {
+    const { surveys, user } = mount(fakeSurveys([]));
+    await user.click(await screen.findByRole('button', { name: copy.newSurvey }));
+    const box = within(screen.getByRole('form', { name: form.newTitle }));
+    await user.click(box.getByRole('button', { name: form.save }));
+    expect(await box.findByText(form.errors.title)).toBeVisible();
+    expect(surveys.create).not.toHaveBeenCalled();
+    await user.type(box.getByLabelText(form.title), 'Ultrasonido');
+    await user.type(box.getByLabelText(form.code), 'eco25');
+    await user.type(box.getByLabelText(form.pct), '25');
+    await user.type(box.getByLabelText(form.days), '30');
+    await user.click(box.getByRole('button', { name: form.save }));
+    await waitFor(() => {
+      expect(surveys.create).toHaveBeenCalledWith({
+        title: 'Ultrasonido',
+        blurb: '',
+        terms: '',
+        couponCode: 'ECO25',
+        discountPct: 25,
+        discountDays: 30,
+        codeLimit: null,
+      });
+    });
+    expect(await screen.findByText(copy.created('Ultrasonido'))).toBeVisible();
+    expect(await screen.findByText(copy.hidden)).toBeVisible();
+  });
+
+  it('con cupón pide un descuento, y revisa los topes', async () => {
+    const { surveys, user } = mount(fakeSurveys([]));
+    await user.click(await screen.findByRole('button', { name: copy.newSurvey }));
+    const box = within(screen.getByRole('form', { name: form.newTitle }));
+    await user.type(box.getByLabelText(form.title), 'Ultrasonido');
+    await user.type(box.getByLabelText(form.code), 'ECO25');
+    await user.type(box.getByLabelText(form.days), '400');
+    await user.type(box.getByLabelText(form.limit), '0');
+    await user.click(box.getByRole('button', { name: form.save }));
+    expect(await box.findByText(form.errors.pctWithCode)).toBeVisible();
+    expect(box.getByText(form.errors.days)).toBeVisible();
+    expect(box.getByText(form.errors.limit)).toBeVisible();
+    expect(surveys.create).not.toHaveBeenCalled();
+  });
+
+  it('edita con lo que ya tenía, y un rechazo de la base se dice ahí mismo', async () => {
+    const { surveys, user } = mount();
+    surveys.update.mockResolvedValueOnce({
+      ok: false,
+      reason: 'invalid',
+      message: 'Ese código ya es de otra encuesta',
+    });
+    await user.click(
+      (await table()).getByRole('button', { name: copy.editLabel('Investigación') }),
+    );
+    const box = within(screen.getByRole('form', { name: form.editTitle('Investigación') }));
+    expect(box.getByLabelText(form.code)).toHaveValue('PRUEBA20');
+    expect(box.getByLabelText(form.limit)).toHaveValue('100');
+    await user.clear(box.getByLabelText(form.pct));
+    await user.type(box.getByLabelText(form.pct), '30');
+    await user.click(box.getByRole('button', { name: form.save }));
+    expect(await box.findByText('Ese código ya es de otra encuesta')).toBeVisible();
+    await user.click(box.getByRole('button', { name: form.save }));
+    await waitFor(() => {
+      expect(surveys.update).toHaveBeenLastCalledWith(
+        survey().id,
+        expect.objectContaining({ discountPct: 30, couponCode: 'PRUEBA20', codeLimit: 100 }),
+      );
+    });
+    expect(await screen.findByText(copy.saved('Investigación'))).toBeVisible();
+    expect(await screen.findByText(copy.discount(30))).toBeVisible();
   });
 });

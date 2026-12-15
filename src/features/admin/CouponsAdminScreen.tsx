@@ -1,6 +1,6 @@
-// Cupones del carrito, un panel de Administración. La lista con sus usos pagados, en espera y fuera del tope, lo
-// descontado, y los botones para apagar y activar. Arriba, el formulario para crear uno. Después de creado, el
-// código, el tipo y el valor no cambian (lo hace cumplir la base). Los montos los teclea el admin, aquí no hay ninguno
+// Cupones del carrito, un panel de Administración (lámina 7 de Ricardo). Arriba el renglón para crear uno y abajo el catálogo,
+// con lo que lleva usado cada código y sus acciones. El código no cambia después de creado, lo demás sí y solo cuenta para
+// compras nuevas. Eliminar lo quita del catálogo y conserva sus compras (lo hace cumplir la base)
 import { useState } from 'react';
 import { loadCloud } from '@/data/cloud/client';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
@@ -8,18 +8,23 @@ import { formatMxn } from '@/data/admin/courses/money';
 import {
   createCouponsApi,
   type Coupon,
+  type CouponPatch,
   type CouponResult,
   type CouponsApi,
 } from '@/data/commerce/couponsAdmin';
 import { t } from '@/i18n/es-MX';
-import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
+import { Disclosure } from '@/ui/components/disclosure';
+import { TextField } from '@/ui/components/field';
 import { ResultTable } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
-import { CouponForm, type LoadTargets } from './CouponForm';
-import { ActionNote, Panel } from './CourseAdminShared';
-import { showDate } from './courseAdminDates';
+import { CouponForm } from './CouponForm';
+import type { LoadTargets } from './couponTargets';
+import { ActionNote, ConfirmPanel } from './CourseAdminShared';
+import { endOfDayIso, showDate, todayInMerida } from './courseAdminDates';
 import { useCourseAdminLoad } from './courseAdminState';
+import { RowAction, RowActions } from './RowAction';
+import { statusTone } from './tableStyles';
 
 const copy = t.lanes.cart.admin;
 
@@ -38,6 +43,7 @@ function targetsFrom(api: CourseAdminApi): LoadTargets {
           .map((product) => ({
             id: product.productId,
             title: [product.contextTitle, product.title].filter(Boolean).join(', '),
+            wholeCourse: product.kind === 'subject',
           })),
         subjects: subjects.value.map((subject) => ({ id: subject.id, title: subject.title })),
       },
@@ -60,7 +66,16 @@ const statusOf = (coupon: Coupon, now: number): 'active' | 'inactive' | 'ended' 
       ? 'ended'
       : 'active';
 
-const STATUS_VARIANT = { active: 'success', inactive: 'neutral', ended: 'warning' } as const;
+const STATUS_TONE = {
+  active: statusTone.ok,
+  inactive: statusTone.off,
+  ended: statusTone.warn,
+} as const;
+
+interface Open {
+  id: string;
+  kind: 'edit' | 'renew' | 'remove';
+}
 
 export function CouponsAdminScreen({
   api = defaultApi,
@@ -73,37 +88,97 @@ export function CouponsAdminScreen({
   loadTargets?: LoadTargets;
   now?: () => number;
 }) {
-  const [reloadKey, setReloadKey] = useState(0);
   const [note, setNote] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const list = useCourseAdminLoad(() => api.list(), String(reloadKey));
+  const [open, setOpen] = useState<Open | null>(null);
+  const list = useCourseAdminLoad(() => api.list(), 'cupones');
 
-  const toggle = async (coupon: Coupon) => {
+  const done = (text: string) => {
+    setOpen(null);
+    setNote({ kind: 'ok', text });
+    list.refresh();
+  };
+
+  const change = async (coupon: Coupon, patch: CouponPatch) => {
     if (busyId !== null) return;
     setBusyId(coupon.id);
     setNote(null);
-    const result = await api.update(coupon.id, { active: !coupon.active });
+    const result = await api.update(coupon.id, patch);
     setBusyId(null);
-    if (!result.ok) {
-      setNote({ kind: 'error', text: failureMessage(result) });
-      return;
+    if (result.ok) done(copy.updated(coupon.code));
+    else setNote({ kind: 'error', text: failureMessage(result) });
+  };
+
+  const openPanel = (coupon: Coupon, kind: Open['kind']) => {
+    setNote(null);
+    setOpen(open?.id === coupon.id && open.kind === kind ? null : { id: coupon.id, kind });
+  };
+
+  const detail = (coupon: Coupon) => {
+    if (open?.id !== coupon.id) return null;
+    const close = () => {
+      setOpen(null);
+    };
+    if (open.kind === 'edit') {
+      return (
+        <div className="rounded-lg border-[1.5px] border-line-strong bg-panel p-4">
+          <CouponForm
+            api={api}
+            loadTargets={loadTargets}
+            coupon={coupon}
+            onDone={(code) => {
+              done(copy.updated(code));
+            }}
+            onCancel={close}
+          />
+        </div>
+      );
     }
-    setNote({ kind: 'ok', text: copy.updated(coupon.code) });
-    setReloadKey((value) => value + 1);
+    if (open.kind === 'renew') {
+      return (
+        <RenewPanel
+          api={api}
+          coupon={coupon}
+          onDone={() => {
+            done(copy.updated(coupon.code));
+          }}
+          onCancel={close}
+        />
+      );
+    }
+    return (
+      <RemovePanel
+        api={api}
+        coupon={coupon}
+        onDone={() => {
+          done(copy.removed(coupon.code));
+        }}
+        onCancel={close}
+      />
+    );
   };
 
   return (
     <div className="flex flex-col gap-5">
-      <CouponForm
-        api={api}
-        loadTargets={loadTargets}
-        onCreated={({ code }) => {
-          setNote({ kind: 'ok', text: copy.form.created(code) });
-          setReloadKey((value) => value + 1);
-        }}
-      />
-      <Panel title={copy.title}>
-        <ActionNote note={note} />
+      <section aria-labelledby="cupon-nuevo" className="flex flex-col gap-3">
+        <h3 id="cupon-nuevo" className="text-base font-bold">
+          {copy.form.title}
+        </h3>
+        <CouponForm
+          api={api}
+          loadTargets={loadTargets}
+          onDone={(code) => {
+            done(copy.form.created(code));
+          }}
+        />
+      </section>
+      <ActionNote note={note} />
+      <Disclosure
+        defaultOpen
+        title={<span className="text-base font-bold">{copy.listLabel}</span>}
+        className="border-0 [&>summary]:px-0 [&>summary]:hover:bg-transparent"
+        bodyClassName="border-0 px-0"
+      >
         {list.state.status === 'loading' ? <LoadingState /> : null}
         {list.state.status === 'failed' ? (
           <div className="flex flex-col items-start gap-2">
@@ -127,6 +202,7 @@ export function CouponsAdminScreen({
             caption={copy.listLabel}
             rows={list.state.value}
             rowKey={(coupon) => coupon.id}
+            detail={detail}
             columns={[
               {
                 id: 'code',
@@ -208,35 +284,139 @@ export function CouponsAdminScreen({
                 header: copy.columns.status,
                 cell: (coupon) => {
                   const status = statusOf(coupon, now());
-                  return <Badge variant={STATUS_VARIANT[status]}>{copy.status[status]}</Badge>;
+                  return <span className={STATUS_TONE[status]}>{copy.status[status]}</span>;
                 },
               },
               {
                 id: 'actions',
                 header: copy.columns.actions,
                 actions: true,
-                cell: (coupon) => (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="min-h-touch"
-                    disabled={busyId !== null}
-                    aria-label={
-                      coupon.active
-                        ? copy.deactivateLabel(coupon.code)
-                        : copy.activateLabel(coupon.code)
-                    }
-                    onClick={() => void toggle(coupon)}
-                  >
-                    {coupon.active ? copy.deactivate : copy.activate}
-                  </Button>
-                ),
+                cell: (coupon) => {
+                  const status = statusOf(coupon, now());
+                  const busy = busyId !== null;
+                  return (
+                    <RowActions>
+                      {status === 'ended' ? (
+                        <RowAction
+                          disabled={busy}
+                          aria-label={copy.renewLabel(coupon.code)}
+                          onClick={() => {
+                            openPanel(coupon, 'renew');
+                          }}
+                        >
+                          {copy.renew}
+                        </RowAction>
+                      ) : (
+                        <RowAction
+                          disabled={busy}
+                          aria-label={
+                            coupon.active
+                              ? copy.deactivateLabel(coupon.code)
+                              : copy.activateLabel(coupon.code)
+                          }
+                          onClick={() => void change(coupon, { active: !coupon.active })}
+                        >
+                          {coupon.active ? copy.deactivate : copy.activate}
+                        </RowAction>
+                      )}
+                      <RowAction
+                        disabled={busy}
+                        aria-label={copy.editLabel(coupon.code)}
+                        aria-expanded={open?.id === coupon.id && open.kind === 'edit'}
+                        onClick={() => {
+                          openPanel(coupon, 'edit');
+                        }}
+                      >
+                        {copy.edit}
+                      </RowAction>
+                      <RowAction
+                        disabled={busy}
+                        aria-label={copy.removeLabel(coupon.code)}
+                        onClick={() => {
+                          openPanel(coupon, 'remove');
+                        }}
+                      >
+                        {copy.remove}
+                      </RowAction>
+                    </RowActions>
+                  );
+                },
               },
             ]}
           />
         ) : null}
-      </Panel>
+      </Disclosure>
     </div>
+  );
+}
+
+interface CouponPanelProps {
+  api: CouponsApi;
+  coupon: Coupon;
+  onDone: () => void;
+  onCancel: () => void;
+}
+
+/** Otra fecha final para un cupón que ya venció */
+function RenewPanel({ api, coupon, onDone, onCancel }: CouponPanelProps) {
+  const [day, setDay] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const renew = async () => {
+    const until = day < todayInMerida() ? null : endOfDayIso(day);
+    if (until === null) {
+      setError(copy.renewNeeded);
+      return;
+    }
+    setBusy(true);
+    const result = await api.update(coupon.id, { validUntil: until });
+    setBusy(false);
+    if (result.ok) onDone();
+    else setError(failureMessage(result));
+  };
+  return (
+    <ConfirmPanel
+      tone="primary"
+      title={copy.renewTitle(coupon.code)}
+      body={copy.renewBody}
+      confirmLabel={copy.renew}
+      busy={busy}
+      error={error}
+      onConfirm={() => void renew()}
+      onCancel={onCancel}
+    >
+      <TextField
+        label={copy.renewUntil}
+        type="date"
+        className="max-w-48"
+        value={day}
+        onChange={(event) => {
+          setDay(event.target.value);
+        }}
+      />
+    </ConfirmPanel>
+  );
+}
+
+function RemovePanel({ api, coupon, onDone, onCancel }: CouponPanelProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const remove = async () => {
+    setBusy(true);
+    const result = await api.remove(coupon.id);
+    setBusy(false);
+    if (result.ok) onDone();
+    else setError(failureMessage(result));
+  };
+  return (
+    <ConfirmPanel
+      title={copy.removeTitle(coupon.code)}
+      body={copy.removeBody}
+      confirmLabel={copy.removeConfirm}
+      busy={busy}
+      error={error}
+      onConfirm={() => void remove()}
+      onCancel={onCancel}
+    />
   );
 }

@@ -34,10 +34,22 @@ type Message = { kind: 'ok' | 'error'; text: string } | null;
 
 const invitationText = surveyAdminTexts.invitation;
 
-export function InvitationsCard() {
+/** El registro en borrador, para el cajón de Configuración, donde nada cambia hasta Guardar cambios */
+export interface RegistrationDraft {
+  /** Lo que está guardado hoy */
+  saved: boolean;
+  open: boolean;
+  /** Lo que pasará al guardar, si el borrador es distinto de lo que hay */
+  note: string | null;
+  disabled: boolean;
+  onChange: (open: boolean) => void;
+}
+
+export function InvitationsCard({ draft: registrationDraft }: { draft?: RegistrationDraft }) {
   const text = t.accounts.admin.invitations;
   const [list, setList] = useState<ListState>({ status: 'loading' });
-  const [open, setOpen] = useState<boolean | null>(null);
+  const [readOpen, setOpen] = useState<boolean | null>(null);
+  const open = registrationDraft ? registrationDraft.saved : readOpen;
   const [reload, setReload] = useState(0);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -251,7 +263,28 @@ export function InvitationsCard() {
                 ? text.registration.open
                 : text.registration.closed}
           </p>
-          {confirmOpen ? (
+          {registrationDraft ? (
+            <>
+              {registrationDraft.note ? (
+                <p role="status" className="text-sm font-semibold text-warning">
+                  {registrationDraft.note}
+                </p>
+              ) : null}
+              <Button
+                size="sm"
+                variant="secondary"
+                className="self-start"
+                disabled={registrationDraft.disabled}
+                onClick={() => {
+                  registrationDraft.onChange(!registrationDraft.open);
+                }}
+              >
+                {registrationDraft.open
+                  ? text.registration.closeAction
+                  : text.registration.openAction}
+              </Button>
+            </>
+          ) : confirmOpen ? (
             <div
               role="group"
               aria-label={text.registration.confirmOpen}

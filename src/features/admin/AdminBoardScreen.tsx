@@ -1,40 +1,52 @@
-// Administración, una sola pantalla. Arriba lo que espera a alguien y abajo los paneles, cerrados, que se abren en su
-// lugar. Reúne lo que antes eran trece pestañas, Personas, Usuarios, Pagos y Configuración. La base vuelve a pedir el rol
-// y el dispositivo activo en cada función
+// Administración, una sola pantalla, como la lámina 2 de Ricardo. Arriba lo que espera a alguien, la gráfica de ventas, las
+// ventas por instructor y los avisos. Abajo los paneles, cerrados, que se abren en su lugar. Avisos y Configuración salen
+// de la derecha. La base vuelve a pedir el rol y el dispositivo activo en cada función
 import {
   BadgePercent,
   Bell,
   BookOpen,
   CalendarClock,
+  DollarSign,
   HandCoins,
-  IdCard,
   MessageSquareText,
   Newspaper,
-  Receipt,
   SlidersHorizontal,
   Users,
 } from 'lucide-react';
-import { lazy, useCallback } from 'react';
-import { Link } from 'react-router';
+import { lazy, useCallback, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { RoleGuard } from '@/app/layout/RoleGuard';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
+import { salesInsightsApi } from '@/data/admin/sales/api';
+import type { SalesInsightsApi, SalesRange } from '@/data/admin/sales/types';
+import { panelFromHash } from '@/features/shared/panels/boardState';
 import { PanelBoard, type BoardPanel } from '@/features/shared/panels/PanelBoard';
+import { QUIET_STATE } from '@/features/shared/panels/boardState';
 import {
   RecountContext,
   usePanelStatus,
   type PanelStatus,
   type StatusReaders,
 } from '@/features/shared/panels/panelStatus';
+import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { Button } from '@/ui/components/button';
+import { SideDrawer } from '@/ui/components/side-drawer';
 import { adminStatus } from './adminStatus';
 import { loadAttention, NO_ATTENTION, useAttention, type Attention } from './attention';
+import { BoardCard } from './board/BoardCard';
+import { InstructorSalesCard } from './board/InstructorSalesCard';
+import { SalesChartCard } from './board/SalesChartCard';
+import { SettingsDrawer } from './board/SettingsDrawer';
+import { CourseAlertsAdminScreen } from './CourseAlertsAdminScreen';
 
 const text = boardsText.admin;
+const boardText = adminBoardText;
 const ids = panelsNav.adminPanels;
+const drawers = panelsNav.adminDrawers;
 const alertKinds = panelsLaneText.courseAdmin.alerts.kinds;
 
 const CoursesPanel = lazy(async () => ({ default: (await import('./CoursesPanel')).CoursesPanel }));
@@ -54,24 +66,15 @@ const WaitlistAdminScreen = lazy(async () => ({
 const ReviewsAdminScreen = lazy(async () => ({
   default: (await import('./ReviewsAdminScreen')).ReviewsAdminScreen,
 }));
-const InstructorProfilesAdminScreen = lazy(async () => ({
-  default: (await import('./InstructorProfilesAdminScreen')).InstructorProfilesAdminScreen,
-}));
 const BlogAdminScreen = lazy(async () => ({
   default: (await import('@/features/blog/BlogAdminScreen')).BlogAdminScreen,
-}));
-const CourseAlertsAdminScreen = lazy(async () => ({
-  default: (await import('./CourseAlertsAdminScreen')).CourseAlertsAdminScreen,
-}));
-const SettingsPanel = lazy(async () => ({
-  default: (await import('./SettingsPanel')).SettingsPanel,
 }));
 
 // Del que más se usa al que menos. Lo que está apagado con su bandera no sale
 const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
   { id: ids.courses, ...text.panels.courses, icon: BookOpen, Content: CoursesPanel },
   { id: ids.people, ...text.panels.people, icon: Users, Content: PeoplePanel },
-  { id: ids.sales, ...text.panels.sales, icon: Receipt, Content: SalesPanel },
+  { id: ids.sales, ...text.panels.sales, icon: DollarSign, Content: SalesPanel },
   {
     id: ids.coupons,
     ...text.panels.coupons,
@@ -93,28 +96,25 @@ const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
     Content: ReviewsAdminScreen,
     flag: 'courseReviews',
   },
-  {
-    id: ids.profiles,
-    ...text.panels.profiles,
-    icon: IdCard,
-    Content: InstructorProfilesAdminScreen,
-    flag: 'instructorProfiles',
-  },
   { id: ids.blog, ...text.panels.blog, icon: Newspaper, Content: BlogAdminScreen, flag: 'blog' },
-  { id: ids.alerts, ...text.panels.alerts, icon: Bell, Content: CourseAlertsAdminScreen },
-  { id: ids.settings, ...text.panels.settings, icon: SlidersHorizontal, Content: SettingsPanel },
 ];
+const PANEL_IDS = PANELS.map((panel) => panel.id);
+
+/** Cuántos avisos caben en la tarjeta. Los demás están en la pestaña */
+const ALERTS_ON_CARD = 2;
 
 export function AdminBoardScreen({
   load = loadAttention,
   status = adminStatus,
+  sales = salesInsightsApi,
 }: {
   load?: () => Promise<Attention>;
   status?: StatusReaders;
+  sales?: SalesInsightsApi;
 }) {
   return (
     <RoleGuard allow={['admin', 'owner']} area="admin">
-      <AdminBoard load={load} status={status} />
+      <AdminBoard load={load} status={status} sales={sales} />
     </RoleGuard>
   );
 }
@@ -131,35 +131,159 @@ function waiting(
   return attention.incomplete ? null : { status: none };
 }
 
-function AdminBoard({ load, status }: { load: () => Promise<Attention>; status: StatusReaders }) {
+/** Qué cajón está abierto. Manda la dirección, así un enlace lo abre. Al cerrarlo la dirección vuelve a su panel */
+function useDrawer() {
+  const { hash, search } = useLocation();
+  const navigate = useNavigate();
+  const wanted = hash.replace(/^#/, '');
+  const open = wanted === drawers.alerts || wanted === drawers.settings ? wanted : null;
+  const [panelHash, setPanelHash] = useState('');
+  // El panel que estaba abierto antes del cajón, para dejarlo como estaba
+  if (open === null && hash !== panelHash && panelFromHash(hash, PANEL_IDS) !== undefined) {
+    setPanelHash(hash);
+  }
+  return {
+    open,
+    show: (id: string) => {
+      void navigate({ hash: id, search });
+    },
+    close: () => {
+      void navigate({ hash: panelHash, search }, { replace: true, state: QUIET_STATE });
+    },
+  };
+}
+
+function AdminBoard({
+  load,
+  status,
+  sales,
+}: {
+  load: () => Promise<Attention>;
+  status: StatusReaders;
+  sales: SalesInsightsApi;
+}) {
   const { attention, recount: recountAttention } = useAttention(load);
   const { lines, recount: recountStatus } = usePanelStatus(status);
+  const [version, setVersion] = useState(0);
   const recount = useCallback(() => {
     recountAttention();
     recountStatus();
+    setVersion((value) => value + 1);
   }, [recountAttention, recountStatus]);
-  const { refunds, charges, invoices, alerts } = attention ?? NO_ATTENTION;
+  const [range, setRange] = useState<SalesRange>('MAX');
+  const drawer = useDrawer();
+  const { refunds, charges, invoices, alerts, approvals, profiles } = attention ?? NO_ATTENTION;
+  const courses = lines[ids.courses];
+  const people = lines[ids.people];
   const all: Readonly<Record<string, PanelStatus | null>> = {
     ...lines,
+    // Lo que espera un sí va antes que los precios que faltan
+    ...(approvals > 0
+      ? {
+          [ids.courses]: {
+            status: [text.approvals(approvals), courses?.alert ? courses.status : null]
+              .filter(Boolean)
+              .join(' • '),
+            alert: true,
+          },
+        }
+      : {}),
+    ...(profiles > 0
+      ? {
+          [ids.people]: {
+            status: [text.profiles(profiles), people?.status].filter(Boolean).join(' • '),
+            alert: true,
+          },
+        }
+      : {}),
     [ids.sales]: waiting(
       attention,
       refunds + charges + invoices,
       text.status.toSolve,
       text.status.nothingToSolve,
     ),
-    [ids.alerts]: waiting(attention, alerts, text.status.toCheck, text.status.nothingToCheck),
   };
   const panels = PANELS.filter(
     (panel) => panel.flag === undefined || isFeatureEnabled(panel.flag),
   ).map((panel) => ({ ...panel, ...all[panel.id] }));
+  const alertsLine =
+    attention === null
+      ? null
+      : alerts > 0
+        ? boardText.alerts.toReview(alerts)
+        : attention.incomplete
+          ? null
+          : boardText.alerts.none;
   return (
-    <>
-      <ScreenHeader title={text.title} />
-      <AttentionLine attention={attention} onRetry={recount} />
-      <RecountContext value={recount}>
-        <PanelBoard label={text.panelsLabel} panels={panels} />
-      </RecountContext>
-    </>
+    <RecountContext value={recount}>
+      <div className="flex flex-col">
+        <ScreenHeader
+          title={text.title}
+          actions={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                drawer.show(drawers.settings);
+              }}
+            >
+              <SlidersHorizontal aria-hidden />
+              {boardText.settings.open}
+            </Button>
+          }
+        />
+        <AttentionLine attention={attention} onRetry={recount} />
+      </div>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,638fr)_minmax(0,556fr)]">
+        <SalesChartCard range={range} onRange={setRange} load={(wanted) => sales.series(wanted)} />
+        <div className="flex min-w-0 flex-col gap-5">
+          <InstructorSalesCard
+            range={range}
+            pending={approvals}
+            load={(wanted) => sales.byInstructor(wanted)}
+            loadSplit={(wanted) => sales.royaltySplit(wanted)}
+          />
+          <BoardCard
+            id="tablero-avisos"
+            title={boardText.alerts.title}
+            icon={<Bell strokeWidth={2} />}
+            line={alertsLine}
+            lineTone={alerts > 0 ? 'warning' : 'muted'}
+            className="flex-1"
+            actions={
+              <Button
+                size="sm"
+                className="bg-primary-ink hover:bg-primary"
+                onClick={() => {
+                  drawer.show(drawers.alerts);
+                }}
+              >
+                {boardText.alerts.openTab}
+              </Button>
+            }
+          >
+            <div className="-mx-4 mt-4 border-t border-line px-4 pt-4 sm:-mx-5 sm:px-5">
+              <CourseAlertsAdminScreen limit={ALERTS_ON_CARD} version={version} />
+            </div>
+          </BoardCard>
+        </div>
+      </div>
+      <PanelBoard label={text.panelsLabel} panels={panels} />
+      <SideDrawer
+        open={drawer.open === drawers.alerts}
+        onClose={drawer.close}
+        title={boardText.alerts.title}
+        hint={alertsLine}
+        icon={Bell}
+        closeLabel={boardText.alerts.close}
+      >
+        <CourseAlertsAdminScreen version={version} />
+      </SideDrawer>
+      <SettingsDrawer
+        open={drawer.open === drawers.settings}
+        onClose={drawer.close}
+        sales={sales}
+      />
+    </RecountContext>
   );
 }
 
@@ -171,9 +295,11 @@ function AttentionLine({
   attention: Attention | null;
   onRetry: () => void;
 }) {
-  const { adminSales, adminAlerts } = panelsNav.paths;
+  const { adminSales, adminAlerts, adminCourses, adminPeople } = panelsNav.paths;
   const items = attention
     ? [
+        { n: attention.approvals, label: text.approvals, to: adminCourses },
+        { n: attention.profiles, label: text.profiles, to: adminPeople },
         { n: attention.refunds, label: text.refunds, to: adminSales },
         { n: attention.charges, label: text.charges, to: adminSales },
         { n: attention.invoices, label: text.invoices, to: adminSales },

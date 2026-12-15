@@ -1,22 +1,35 @@
 // @vitest-environment jsdom
-// Avisos (D2). Lista de avisos del servidor y marcar como atendido
+// Avisos (D2). Lista de avisos del servidor, marcar como atendido y el camino a donde se arregla cada uno
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CommissionsApi } from '@/data/admin/commissions/api';
+import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { RecountContext } from '@/features/shared/panels/panelStatus';
 import { CourseAlertsAdminScreen } from './CourseAlertsAdminScreen';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
 import { text } from './courseAdminState';
-import { KNOWN_ALERT_KINDS } from './courseAlertKinds';
+import { KNOWN_ALERT_KINDS, alertPlace } from './courseAlertKinds';
 
 vi.setConfig({ testTimeout: 30_000 });
 afterEach(cleanup);
 
 const AT = '2027-03-10T12:00:00.000Z';
+const ORDER = '44444444-4444-4444-8444-444444444444';
+const board = adminBoardText.alerts;
+
+/** Deja ver a dónde llegó un enlace y qué llevaba */
+function Where() {
+  const { pathname, hash, state } = useLocation() as {
+    pathname: string;
+    hash: string;
+    state: unknown;
+  };
+  return <p data-testid="donde">{`${pathname}${hash} ${JSON.stringify(state)}`}</p>;
+}
 const ALERT = (patch: object = {}) => ({
   id: 7,
   kind: 'device_switching',
@@ -41,36 +54,79 @@ describe('CourseAlertsAdminScreen', () => {
     expect(screen.getByText(/Ana, ana@ejemplo.mx/)).toBeInTheDocument();
   });
 
-  it('todo tipo de aviso que escribe el servidor tiene su texto', () => {
+  it('todo tipo de aviso que escribe el servidor tiene su texto y dónde se arregla', () => {
     for (const kind of KNOWN_ALERT_KINDS) {
       expect(text.alerts.kinds[kind], kind).toBeTruthy();
+      expect(alertPlace(kind), kind).not.toBeNull();
     }
+    expect(alertPlace('otro_aviso')).toBeNull();
   });
 
-  it('un aviso de devolución trae el enlace a Ventas, donde se resuelve', async () => {
-    const api = fakeApi({
-      listAlerts: () =>
-        Promise.resolve(ok({ rows: [ALERT({ kind: 'course_refund_requested' })], total: 1 })),
-    });
-    render(
-      <MemoryRouter>
-        <CourseAlertsAdminScreen api={api} />
-      </MemoryRouter>,
-    );
-    expect(
-      await screen.findByText(text.alerts.kinds.course_refund_requested ?? ''),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: text.alerts.goRefunds })).toHaveAttribute(
-      'href',
-      panelsNav.paths.adminSales,
-    );
-  });
-
-  it('un tipo de aviso que no conoce dice que no tiene descripción y deja el código en letra chica', async () => {
+  it('un aviso de una compra lleva a esa compra, y la orden no queda en la dirección', async () => {
     const api = fakeApi({
       listAlerts: () =>
         Promise.resolve(
-          ok({ rows: [ALERT({ kind: 'otro_aviso', userId: null, alias: null })], total: 1 }),
+          ok({
+            rows: [ALERT({ kind: 'course_refund_requested', detail: { order_id: ORDER } })],
+            total: 1,
+          }),
+        ),
+    });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+        <Where />
+      </MemoryRouter>,
+    );
+    const link = await screen.findByRole('link', { name: board.fix.sales });
+    expect(link).toHaveAttribute('href', panelsNav.paths.adminSales);
+    await user.click(link);
+    expect(screen.getByTestId('donde')).toHaveTextContent(
+      `${panelsNav.paths.adminSales} {"panelTarget":{"orderId":"${ORDER}"}}`,
+    );
+  });
+
+  it('un aviso de dispositivos lleva a la cuenta de esa persona', async () => {
+    const api = fakeApi({ listAlerts: () => Promise.resolve(ok({ rows: [ALERT()], total: 1 })) });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+        <Where />
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('link', { name: board.fix.person }));
+    const where = screen.getByTestId('donde');
+    expect(where).toHaveTextContent(panelsNav.paths.adminPeople);
+    expect(where).toHaveTextContent('"email":"ana@ejemplo.mx"');
+  });
+
+  it('en la tarjeta solo salen los primeros, cada uno con su camino, y un enlace a los demás', async () => {
+    const rows = [1, 2, 3].map((id) => ALERT({ id, alias: `Alumno ${String(id)}` }));
+    const api = fakeApi({ listAlerts: () => Promise.resolve(ok({ rows, total: 8 })) });
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} limit={2} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/Alumno 2/)).toBeInTheDocument();
+    expect(screen.queryByText(/Alumno 3/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: board.fix.person })).toHaveLength(2);
+    expect(screen.getByRole('link', { name: board.more(6) })).toHaveAttribute(
+      'href',
+      panelsNav.paths.adminAlerts,
+    );
+  });
+
+  it('un tipo de aviso que no conoce dice que no tiene descripción y deja el código en letra chica, y sin alumno solo va la fecha', async () => {
+    const api = fakeApi({
+      listAlerts: () =>
+        Promise.resolve(
+          ok({
+            rows: [ALERT({ kind: 'otro_aviso', userId: null, alias: null, email: null })],
+            total: 1,
+          }),
         ),
     });
     render(
@@ -80,7 +136,7 @@ describe('CourseAlertsAdminScreen', () => {
     );
     expect(await screen.findByText('Aviso sin descripción')).toBeInTheDocument();
     expect(screen.getByText('otro_aviso')).toBeInTheDocument();
-    expect(screen.getByText(/Sin alumno/)).toBeInTheDocument();
+    expect(screen.getByText(/^10 mar 2027, \d\d:\d\d$/)).toBeInTheDocument();
   });
 
   it('marca un aviso como atendido y recarga', async () => {
@@ -156,41 +212,43 @@ describe('CourseAlertsAdminScreen', () => {
     expect(screen.queryByRole('button', { name: /Marcar como atendido/ })).not.toBeInTheDocument();
   });
 
-  it('un aviso de comisión con orden deja repetir la comisión', async () => {
-    const ORDER = '44444444-4444-4444-8444-444444444444';
-    const api = fakeApi({
-      listAlerts: () =>
-        Promise.resolve(
-          ok({
-            rows: [
-              ALERT({
-                kind: 'commission_failed',
-                userId: null,
-                alias: null,
-                email: null,
-                detail: { order_id: ORDER },
-              }),
-            ],
-            total: 1,
-          }),
-        ),
-    });
-    const retryCommission = vi.fn(() => Promise.resolve(ok({ rowsAdded: 2 })));
-    const user = userEvent.setup();
-    render(
-      <MemoryRouter>
-        <CourseAlertsAdminScreen
-          api={api}
-          commissions={{ retryCommission } as unknown as CommissionsApi}
-        />
-      </MemoryRouter>,
-    );
-    await user.click(await screen.findByRole('button', { name: /Repetir la comisión/ }));
-    await waitFor(() => {
-      expect(retryCommission).toHaveBeenCalledWith(ORDER);
-    });
-    expect(await screen.findByText(/quedaron 2 renglones nuevos/)).toBeInTheDocument();
-  });
+  it.each(['commission_failed', 'commission_cut_blocked'])(
+    'el aviso %s con orden deja repetir la comisión',
+    async (kind) => {
+      const api = fakeApi({
+        listAlerts: () =>
+          Promise.resolve(
+            ok({
+              rows: [
+                ALERT({
+                  kind,
+                  userId: null,
+                  alias: null,
+                  email: null,
+                  detail: { order_id: ORDER },
+                }),
+              ],
+              total: 1,
+            }),
+          ),
+      });
+      const retryCommission = vi.fn(() => Promise.resolve(ok({ rowsAdded: 2 })));
+      const user = userEvent.setup();
+      render(
+        <MemoryRouter>
+          <CourseAlertsAdminScreen
+            api={api}
+            commissions={{ retryCommission } as unknown as CommissionsApi}
+          />
+        </MemoryRouter>,
+      );
+      await user.click(await screen.findByRole('button', { name: /Repetir la comisión/ }));
+      await waitFor(() => {
+        expect(retryCommission).toHaveBeenCalledWith(ORDER);
+      });
+      expect(await screen.findByText(/quedaron 2 renglones nuevos/)).toBeInTheDocument();
+    },
+  );
 
   it('un aviso de comisión sin id de orden no ofrece repetirla', async () => {
     const api = fakeApi({

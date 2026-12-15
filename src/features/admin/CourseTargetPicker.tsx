@@ -1,6 +1,5 @@
-// Elige una clase, un bloque o una materia con selectores en cascada, para dar un acceso o crear un producto.
-// Las materias salen de admin_list_subjects y los bloques y clases se piden al elegir su padre. Con las
-// herramientas o todos los cursos no pide nada
+// Elige un curso, una de sus unidades o una de sus clases con selectores en cascada, para dar un acceso. Con solo el curso
+// abre todo, y cada selector que sigue lo acorta. Las unidades y las clases se piden al elegir lo de antes
 import { useState } from 'react';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type { CatalogOption, CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
@@ -9,114 +8,121 @@ import { LoadingState } from '@/ui/states/states';
 import { FailureNotice } from './CourseAdminShared';
 import { text, useCourseAdminLoad } from './courseAdminState';
 
-export type TargetKind = 'lesson' | 'block' | 'subject';
+export interface CourseTarget {
+  kind: 'subject' | 'block' | 'lesson';
+  id: string;
+}
 
 const copy = text.access;
 
+const optionsOf = (first: string, rows: readonly { id: string; title: string }[]) => [
+  { value: '', label: first },
+  ...rows.map((row) => ({ value: row.id, label: row.title })),
+];
+
+const nothing = (): Promise<CourseAdminResult<CatalogOption[]>> =>
+  Promise.resolve({ ok: true, value: [] });
+
 export function CourseTargetPicker({
   api,
-  kind,
   onChange,
   error,
 }: {
   api: CourseAdminApi;
-  /** Qué se elige. null en herramientas y todos los cursos, que no piden destino */
-  kind: TargetKind | null;
-  /** El id elegido, o null mientras falte alguno de los pasos. Quien lo usa lo pone en null al cambiar kind y le da key={kind} */
-  onChange: (id: string | null) => void;
+  /** Lo elegido, o null mientras no se elija un curso */
+  onChange: (target: CourseTarget | null) => void;
   error?: string | null;
 }) {
   const [subjectId, setSubjectId] = useState('');
   const [blockId, setBlockId] = useState('');
   const [lessonId, setLessonId] = useState('');
-  const subjects = useCourseAdminLoad(
-    () => (kind ? api.listSubjects() : Promise.resolve({ ok: true as const, value: [] })),
-    kind ? 'on' : 'off',
-  );
-  const needsBlock = kind === 'block' || kind === 'lesson';
-  const none = (): Promise<CourseAdminResult<CatalogOption[]>> =>
-    Promise.resolve({ ok: true, value: [] });
+  const subjects = useCourseAdminLoad(() => api.listSubjects(), 'cursos');
   const blocks = useCourseAdminLoad(
-    () => (needsBlock && subjectId ? api.listBlocks(subjectId) : none()),
-    `b-${subjectId}-${needsBlock ? '1' : '0'}`,
+    () => (subjectId ? api.listBlocks(subjectId) : nothing()),
+    `b-${subjectId}`,
   );
   const lessons = useCourseAdminLoad(
-    () => (kind === 'lesson' && blockId ? api.listLessons(blockId) : none()),
+    () => (blockId ? api.listLessons(blockId) : nothing()),
     `l-${blockId}`,
   );
 
-  if (kind === null) return null;
   if (subjects.state.status === 'loading') return <LoadingState label={copy.loadingOptions} />;
   if (subjects.state.status === 'failed') {
     return <FailureNotice failure={subjects.state.failure} onRetry={subjects.reload} />;
   }
 
-  const pick = (rows: CatalogOption[]) => [
-    { value: '', label: copy.choosePlaceholder },
-    ...rows.map((row) => ({ value: row.id, label: row.title })),
-  ];
-  const subjectOptions = pick(subjects.state.value.map((s) => ({ id: s.id, title: s.title, status: s.status })));
-
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-wrap gap-x-3 gap-y-4">
       <SelectField
+        className="min-w-0 flex-1 basis-56"
         label={copy.subjectLabel}
         value={subjectId}
-        options={subjectOptions}
-        error={kind === 'subject' ? (error ?? null) : null}
+        options={optionsOf(copy.choosePlaceholder, subjects.state.value)}
+        error={error ?? null}
         onChange={(event) => {
-          const next = event.target.value;
-          setSubjectId(next);
+          const id = event.target.value;
+          setSubjectId(id);
           setBlockId('');
           setLessonId('');
-          onChange(kind === 'subject' && next ? next : null);
+          onChange(id ? { kind: 'subject', id } : null);
         }}
       />
-      {needsBlock && subjectId ? (
-        blocks.state.status === 'ready' ? (
-          <SelectField
-            label={copy.blockLabel}
-            value={blockId}
-            options={pick(blocks.state.value)}
-            hint={blocks.state.value.length === 0 ? copy.noOptions : undefined}
-            error={kind === 'block' ? (error ?? null) : null}
-            onChange={(event) => {
-              const next = event.target.value;
-              setBlockId(next);
-              setLessonId('');
-              onChange(kind === 'block' && next ? next : null);
-            }}
-          />
-        ) : blocks.state.status === 'failed' ? (
-          <p role="alert" className="text-sm text-danger">
-            {text.failed.unknown}
-          </p>
-        ) : (
-          <LoadingState label={copy.loadingOptions} />
-        )
+      {subjectId ? (
+        <NextStep
+          load={blocks}
+          label={copy.blockLabel}
+          whole={copy.wholeSubject}
+          value={blockId}
+          onPick={(id) => {
+            setBlockId(id);
+            setLessonId('');
+            onChange(id ? { kind: 'block', id } : { kind: 'subject', id: subjectId });
+          }}
+        />
       ) : null}
-      {kind === 'lesson' && blockId ? (
-        lessons.state.status === 'ready' ? (
-          <SelectField
-            label={copy.lessonLabel}
-            value={lessonId}
-            options={pick(lessons.state.value)}
-            hint={lessons.state.value.length === 0 ? copy.noOptions : undefined}
-            error={error ?? null}
-            onChange={(event) => {
-              const next = event.target.value;
-              setLessonId(next);
-              onChange(next || null);
-            }}
-          />
-        ) : lessons.state.status === 'failed' ? (
-          <p role="alert" className="text-sm text-danger">
-            {text.failed.unknown}
-          </p>
-        ) : (
-          <LoadingState label={copy.loadingOptions} />
-        )
+      {blockId ? (
+        <NextStep
+          load={lessons}
+          label={copy.lessonLabel}
+          whole={copy.wholeBlock}
+          value={lessonId}
+          onPick={(id) => {
+            setLessonId(id);
+            onChange(id ? { kind: 'lesson', id } : { kind: 'block', id: blockId });
+          }}
+        />
       ) : null}
     </div>
+  );
+}
+
+/** Las unidades de un curso o las clases de una unidad. La primera opción es no acortar */
+function NextStep({
+  load,
+  label,
+  whole,
+  value,
+  onPick,
+}: {
+  load: ReturnType<typeof useCourseAdminLoad<CatalogOption[]>>;
+  label: string;
+  whole: string;
+  value: string;
+  onPick: (id: string) => void;
+}) {
+  if (load.state.status === 'loading') return <LoadingState label={copy.loadingOptions} />;
+  if (load.state.status === 'failed') {
+    return <FailureNotice failure={load.state.failure} onRetry={load.reload} />;
+  }
+  return (
+    <SelectField
+      className="min-w-0 flex-1 basis-48"
+      label={label}
+      value={value}
+      options={optionsOf(whole, load.state.value)}
+      onChange={(event) => {
+        onPick(event.target.value);
+      }}
+    />
   );
 }

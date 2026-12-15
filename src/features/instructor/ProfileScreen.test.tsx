@@ -1,0 +1,109 @@
+// @vitest-environment jsdom
+// Mi perfil del instructor. Los datos nuevos, cómo va cada parte y lo que le pidió un administrador
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { MyProfileLoaded, ProfilePanelApi } from '@/features/instructors/loaders';
+import { instructorsLaneText } from '@/i18n/lanes/instructors';
+import { InstructorProfileScreen } from './ProfileScreen';
+
+afterEach(cleanup);
+
+const copy = instructorsLaneText.panel;
+
+const profile = {
+  slug: 'ana-de-prueba',
+  displayName: 'Ana de Prueba',
+  tagline: 'Fisióloga',
+  bio: 'Semblanza de prueba',
+  photoPath: '11111111-1111-4111-8111-111111111111/photo.jpg',
+  photoUrl: null,
+  discipline: 'Fisiología',
+  license: '12345678',
+  university: null,
+  birthDate: '1980-05-04',
+  bioState: 'review' as const,
+  photoState: 'approved' as const,
+  published: true,
+};
+
+const loaded = (over: Partial<Extract<MyProfileLoaded, { ok: true }>> = {}): MyProfileLoaded => ({
+  ok: true,
+  profile,
+  requests: { bio: false, photo: false },
+  ...over,
+});
+
+const makeApi = (over: Partial<ProfilePanelApi> = {}) => ({
+  load: vi.fn(() => Promise.resolve(loaded())),
+  save: vi.fn<ProfilePanelApi['save']>(() => Promise.resolve({ ok: true, approved: false })),
+  uploadPhoto: vi.fn<ProfilePanelApi['uploadPhoto']>(() =>
+    Promise.resolve({ ok: true, approved: false }),
+  ),
+  removePhoto: vi.fn<ProfilePanelApi['removePhoto']>(() =>
+    Promise.resolve({ ok: true, approved: true }),
+  ),
+  ...over,
+});
+
+describe('Mi perfil', () => {
+  it('dice cómo va la página y cada parte', async () => {
+    render(<InstructorProfileScreen enabled api={makeApi()} />);
+    const states = within(await screen.findByRole('list', { name: copy.statusLabel }));
+    const [page, bio, photo] = states.getAllByRole('listitem');
+    expect(page).toHaveTextContent(copy.statusPublished);
+    expect(bio).toHaveTextContent(copy.states.review);
+    expect(photo).toHaveTextContent(copy.states.approved);
+    expect(screen.queryByRole('region', { name: copy.requestLabel })).toBeNull();
+  });
+
+  it('guarda los datos nuevos y el aviso se queda después de volver a leer', async () => {
+    const typing = userEvent.setup();
+    const api = makeApi();
+    render(<InstructorProfileScreen enabled api={api} />);
+    const license = await screen.findByLabelText(copy.licenseLabel);
+    expect(screen.getByLabelText(copy.birthDateLabel)).toHaveValue('1980-05-04');
+    await typing.clear(license);
+    await typing.type(license, '12 AB');
+    await typing.click(screen.getByRole('button', { name: copy.save }));
+    expect(await screen.findByText(copy.failures.invalid_license)).toBeVisible();
+    expect(api.save).not.toHaveBeenCalled();
+
+    await typing.clear(license);
+    await typing.type(license, '876 543-21');
+    await typing.type(screen.getByLabelText(copy.universityLabel), 'Universidad de Prueba');
+    await typing.click(screen.getByRole('button', { name: copy.save }));
+    expect(api.save).toHaveBeenCalledWith({
+      slug: 'ana-de-prueba',
+      displayName: 'Ana de Prueba',
+      tagline: 'Fisióloga',
+      bio: 'Semblanza de prueba',
+      discipline: 'Fisiología',
+      license: '87654321',
+      university: 'Universidad de Prueba',
+      birthDate: '1980-05-04',
+    });
+    expect(await screen.findByText(copy.savedReview)).toBeVisible();
+    expect(await screen.findByLabelText(copy.licenseLabel)).toBeVisible();
+    expect(screen.getByText(copy.savedReview)).toBeVisible();
+    expect(api.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('muestra arriba lo que le pidieron, aunque todavía no tenga perfil', async () => {
+    const api = makeApi({
+      load: () => Promise.resolve(loaded({ profile: null, requests: { bio: true, photo: true } })),
+    });
+    render(<InstructorProfileScreen enabled api={api} />);
+    const notice = within(await screen.findByRole('region', { name: copy.requestLabel }));
+    expect(notice.getByText(copy.requestBio)).toBeVisible();
+    expect(notice.getByText(copy.requestPhoto)).toBeVisible();
+    expect(screen.getByText(copy.statusNew)).toBeVisible();
+  });
+
+  it('con la bandera apagada no pide nada', () => {
+    const api = makeApi();
+    const { container } = render(<InstructorProfileScreen enabled={false} api={api} />);
+    expect(container).toBeEmptyDOMElement();
+    expect(api.load).not.toHaveBeenCalled();
+  });
+});

@@ -45,7 +45,7 @@ export interface LegalDoc {
 const privacy: LegalDoc = {
   title: 'Aviso de privacidad',
   version: PRIVACY_NOTICE_VERSION,
-  updated: '14 de diciembre de 2026',
+  updated: '15 de diciembre de 2026',
   intro: [
     'En Studiare cuidamos tus datos. Este aviso explica quién los trata, cuáles son, para qué los usamos, con quién se comparten y cómo ejerces tus derechos. Si algo no queda claro, escríbenos.',
     'Studiare vende cursos en línea de ciencias básicas para estudiantes de medicina de pregrado y te da herramientas para estudiarlos.',
@@ -68,6 +68,7 @@ const privacy: LegalDoc = {
       ],
       bullets: [
         'Cuenta. Tu correo y tu contraseña. La contraseña la guarda de forma protegida el proveedor de autenticación, y Studiare nunca la ve.',
+        'Nombre completo y universidad. Son opcionales. Los puedes dar al completar tu registro o en tu Perfil, y los cambias o los quitas cuando quieras. Solo los ven tú y el equipo que administra Studiare. Tus instructores y los demás alumnos ven tu alias.',
         'Edad mínima. Al crear tu cuenta confirmas que tienes 18 años o más. Guardamos solo la fecha y la hora en que lo confirmaste, no tu fecha de nacimiento.',
         'Dispositivos. Tu cuenta puede estar en dos dispositivos y con una sesión activa a la vez. Guardamos un identificador de cada dispositivo, cuándo lo registraste, la última vez que lo usaste y cuándo lo diste de baja. Si entras desde un dispositivo nuevo, te mandamos un código a tu correo.',
         'Avance en las clases. Cuánto ves de cada clase y hasta dónde llegaste, para mostrarte tu avance en Mis cursos y para saber qué parte de lo que compraste viste, que es lo que decide la devolución.',
@@ -81,7 +82,8 @@ const privacy: LegalDoc = {
         'Soporte. Lo que nos escribes por correo o por WhatsApp, y tu número de WhatsApp si nos escribes por ahí.',
         'Datos técnicos. La zona horaria, los avisos de seguridad de tu sesión y el registro de acceso del proveedor de autenticación, con la dirección IP desde la que entras.',
         'Si eres promotor. Además de lo anterior, tu nombre completo y los datos fiscales y bancarios que se necesiten para pagarte tus comisiones, y el registro de esas comisiones. Las condiciones están en el acuerdo de promotores que firmas aparte.',
-        'Registro anticipado de un curso. Si te registras para saber cuándo abre un curso, tu nombre, tu correo y para qué te interesa el curso. Guardamos además el código de invitación con el que llegaste, si lo hubo, y una huella de la red desde la que te registraste, que no es tu dirección IP y sirve para frenar abusos. No necesitas cuenta para registrarte.',
+        'Si eres instructor. Además de lo anterior, tu perfil de instructor, con el nombre que quieres mostrar, tu semblanza, tu foto y, si los das, tu disciplina, tu cédula profesional, tu universidad y tu fecha de nacimiento. Todo eso sale en tu página pública, que cualquiera puede ver, cuando un administrador lo autoriza, menos tu fecha de nacimiento, que no se publica y solo la ven tú y el equipo que administra Studiare.',
+        'Registro anticipado de un curso. Si te registras para saber cuándo abre un curso, tu nombre, tu correo, para qué te interesa el curso y, si quieres decirla, tu etapa de formación, que es opcional. Guardamos además el código de invitación con el que llegaste, si lo hubo, y una huella de la red desde la que te registraste, que no es tu dirección IP y sirve para frenar abusos. No necesitas cuenta para registrarte.',
       ],
     },
     {
@@ -99,6 +101,7 @@ const privacy: LegalDoc = {
       paragraphs: ['Para lo que necesitamos hacer para darte el servicio.'],
       bullets: [
         'Crear y mantener tu cuenta, confirmar que tienes la edad mínima y que solo tú entres a ella.',
+        'Reconocer tu cuenta cuando nos escribes o la revisamos, y saber en qué universidades estudian nuestros alumnos, si nos diste tu nombre completo y tu universidad.',
         'Cobrar tus compras, activar tu acceso por 12 meses y mostrarte tus cursos, videos, archivos y cuestionarios.',
         'Cuidar que la cuenta no se comparta, con la sesión única, el límite de dos dispositivos, el código para dispositivos nuevos y la marca de agua de los videos.',
         'Calcular qué parte de lo que compraste has visto, para aplicar la regla de devolución.',
@@ -108,6 +111,7 @@ const privacy: LegalDoc = {
         'Atender tus mensajes de soporte, devoluciones y aclaraciones, y emitir tu factura si la pides.',
         'Cuidar la seguridad de la plataforma y prevenir abusos, como el fraude o compartir cuentas.',
         'Si te registraste anticipadamente a un curso, mandarte por correo tu código de descuento, si alcanzaste uno, y avisarte cuando el curso abra.',
+        'Si eres instructor, presentarte a los alumnos en tu página pública con tu formación y tus cursos, y pedirte que actualices tu semblanza o tu foto. Tu fecha de nacimiento la usamos solo en nuestro registro interno de instructores.',
         'Responder a tus solicitudes y cumplir obligaciones legales y fiscales.',
       ],
     },

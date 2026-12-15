@@ -59,6 +59,8 @@ pg_migrate() {
   # 20261210000001 y 20261228000001 no se vuelven a correr solas. Si se vuelven a correr, después va 20261230000001
   # (la escalera), porque la primera redefine grant_access y my_access sin ai y la segunda vuelve a sembrar a Premium
   # con all_courses. 20261230000002_pro_ai va después de la escalera, porque necesita el alcance ai
+  # 20270110000001_course_approval va después de todas las que definen has_access, los cuestionarios, el simulador de
+  # parcial y el panel del instructor, porque redefine sus funciones con el estado pending
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -127,7 +129,14 @@ pg_migrate() {
     20270106000001_lesson_transcripts \
     20270107000001_admin_access_gate \
     20270108000001_waitlist_early_code \
-    20270109000001_course_cart_mercadopago; do
+    20270109000001_course_cart_mercadopago \
+    20270110000001_course_approval \
+    20270110000002_people_directory \
+    20270110000003_instructor_file \
+    20270111000001_sales_insights \
+    20270111000002_coupon_edit \
+    20270111000003_commission_balance_payout \
+    20270111000004_upcoming_admin; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

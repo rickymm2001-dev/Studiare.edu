@@ -22,6 +22,8 @@ export const PendingSignupSchema = z.strictObject({
     situation: true,
     attempt: true,
     targetSpecialty: true,
+    fullName: true,
+    university: true,
     avatar: true,
   }),
   adultConfirmedAt: UtcDateTimeSchema,

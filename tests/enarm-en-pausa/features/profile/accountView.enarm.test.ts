@@ -14,6 +14,8 @@ describe('datos de Perfil del ENARM', () => {
       targetSpecialty: 'anesthesiology',
     });
     expect(rows.map((row) => [row.label, row.value])).toEqual([
+      [t.accounts.identity.fullName, null],
+      [t.accounts.identity.university, null],
       [t.account.sex, t.account.sexes.male],
       [t.account.birthYear, null],
       [t.account.state, 'Ciudad de México'],

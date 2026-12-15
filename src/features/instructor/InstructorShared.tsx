@@ -59,6 +59,13 @@ export function Loaded<T>({
   );
 }
 
+const BADGES = {
+  draft: 'neutral',
+  pending: 'info',
+  published: 'success',
+  hidden: 'warning',
+} as const satisfies Record<ContentStatus, string>;
+
 export function StatusBadge({
   status,
   masculine = false,
@@ -68,18 +75,13 @@ export function StatusBadge({
   masculine?: boolean;
 }) {
   const names = masculine ? text.statusesMasculine : text.statuses;
-  return (
-    <Badge
-      variant={status === 'published' ? 'success' : status === 'hidden' ? 'warning' : 'neutral'}
-    >
-      {names[status]}
-    </Badge>
-  );
+  return <Badge variant={BADGES[status]}>{names[status]}</Badge>;
 }
 
 /**
- * Publicar o esconder, y borrar un borrador con confirmación. El estado nuevo y el borrado los hace quien lo usa. only
- * deja uno de los dos, para que en un renglón quede a la vista publicar y borrar viva adentro
+ * Publicar o esconder, y borrar con confirmación lo que nunca se ha publicado. El estado nuevo y el borrado los hace quien
+ * lo usa. only deja uno de los dos, para que en un renglón quede a la vista publicar y borrar viva adentro. Con
+ * needsApproval un borrador se envía a aprobación en lugar de publicarse, y lo que ya se envió solo espera
  */
 export function StatusActions({
   what,
@@ -87,6 +89,7 @@ export function StatusActions({
   status,
   busy,
   only,
+  needsApproval = false,
   onSetStatus,
   onDelete,
 }: {
@@ -96,6 +99,8 @@ export function StatusActions({
   status: ContentStatus;
   busy: boolean;
   only?: 'status' | 'delete';
+  /** Cursos, unidades y clases de un instructor. Los cuestionarios y lo que publica el admin no esperan a nadie */
+  needsApproval?: boolean;
   onSetStatus?: (status: 'published' | 'hidden') => void;
   onDelete?: () => Promise<string | null>;
 }) {
@@ -103,13 +108,15 @@ export function StatusActions({
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = (action: string) => (noun === '' ? action : `${action} ${noun}`);
-  const canDelete = only !== 'status' && status === 'draft';
-  // Lo que ya se publicó no se borra, así que ahí no hay nada que mostrar
-  if (only === 'delete' && !canDelete) return null;
+  const submits = needsApproval && status === 'draft';
+  const waits = needsApproval && status === 'pending';
+  const canDelete = only !== 'status' && (status === 'draft' || status === 'pending');
+  // Lo que ya se publicó no se borra y lo que espera aprobación no se vuelve a enviar, así que no hay nada que mostrar
+  if (!canDelete && (only === 'delete' || waits)) return null;
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        {only === 'delete' ? null : status === 'published' ? (
+        {only === 'delete' || waits ? null : status === 'published' ? (
           <Button
             variant="secondary"
             size="sm"
@@ -126,12 +133,12 @@ export function StatusActions({
             variant="secondary"
             size="sm"
             disabled={busy}
-            aria-label={text.publishFor(what)}
+            aria-label={submits ? text.submitFor(what) : text.publishFor(what)}
             onClick={() => {
               onSetStatus?.('published');
             }}
           >
-            {label(text.publish)}
+            {!submits ? label(text.publish) : noun === '' ? text.submit : text.submitNoun(noun)}
           </Button>
         )}
         {canDelete ? (
@@ -151,7 +158,7 @@ export function StatusActions({
       </div>
       {confirming && onDelete ? (
         <ConfirmPanel
-          title={text.deleteConfirmTitle}
+          title={status === 'pending' ? text.deletePendingTitle : text.deleteConfirmTitle}
           body={text.deleteConfirmBody(what)}
           confirmLabel={text.deleteConfirm}
           busy={working}

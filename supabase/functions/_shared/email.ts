@@ -24,6 +24,9 @@
 // waitlist_early_code lleva el código de descuento del registro anticipado de un curso próximo (migración
 // 20270108000001). Va a quien se registró, que quizá no tiene cuenta, así que no saluda por nombre: el nombre lo
 // escribió quien llenó el formulario y la dirección no está verificada
+//
+// instructor_profile_request le pide al instructor una semblanza o una foto nueva para su página (20270110000003). La
+// cola solo lleva cuál de las dos es
 import { PLAN_PRICES_MXN, isPaidPlan, type PaidPlan } from './billingTypes.ts';
 import { subscriptionUrl } from './http.ts';
 import { GUARANTEE_DAYS } from './stripe.ts';
@@ -39,7 +42,8 @@ export type EmailKind =
   | 'course_payment_pending'
   | 'course_payment_expired'
   | 'migration_welcome'
-  | 'waitlist_early_code';
+  | 'waitlist_early_code'
+  | 'instructor_profile_request';
 
 export const EMAIL_KINDS: readonly EmailKind[] = [
   'trial_ending',
@@ -53,6 +57,7 @@ export const EMAIL_KINDS: readonly EmailKind[] = [
   'course_payment_expired',
   'migration_welcome',
   'waitlist_early_code',
+  'instructor_profile_request',
 ];
 
 /** La marca en el HTML de los correos de pregrado. El color es el de src/config/brand.ts, que vigila una prueba */
@@ -507,7 +512,8 @@ function intOf(
 /**
  * El código de descuento del registro anticipado. El código, el porcentaje, el tope de usos y el título del curso
  * salen de la base (upcoming_courses), nunca del código. Dice dónde vale, que cada cuenta lo usa una vez, que se
- * puede compartir y cuándo deja de servir. No saluda por nombre y explica qué hacer si la persona no se registró
+ * puede compartir y cuándo deja de servir. Con codeLimit en null el curso no tiene tope y el correo no menciona
+ * ninguno. No saluda por nombre y explica qué hacer si la persona no se registró
  */
 function waitlistCodeTemplate(
   kind: EmailKind,
@@ -518,16 +524,20 @@ function waitlistCodeTemplate(
   const code = typeof data.code === 'string' ? data.code : '';
   if (!EARLY_CODE.test(code)) throw new MissingEmailData(kind, 'code');
   const pct = intOf(kind, data, 'discountPct', 1, 99);
-  const limit = intOf(kind, data, 'codeLimit', 1, 100000);
+  const limit = data.codeLimit === null ? null : intOf(kind, data, 'codeLimit', 1, 100000);
   const slug = typeof data.slug === 'string' && COURSE_SLUG.test(data.slug) ? data.slug : null;
   return {
     subject: `Tu código de descuento para ${title}`,
     paragraphs: [
       greeting(null),
-      `Gracias por registrarte al curso de ${title} de Studiare. Alcanzaste uno de los lugares con descuento y este es tu código.`,
+      limit === null
+        ? `Gracias por registrarte al curso de ${title} de Studiare. Este es tu código de descuento.`
+        : `Gracias por registrarte al curso de ${title} de Studiare. Alcanzaste uno de los lugares con descuento y este es tu código.`,
       code,
       `Te da ${pct} % de descuento en el curso de ${title}. Lo podrás usar cuando el curso abra, y ese día te avisamos por correo.`,
-      `Cada cuenta lo puede usar una sola vez. Puedes compartirlo con tus amigos, pero deja de servir cuando se haya usado ${limit} veces.`,
+      limit === null
+        ? 'Cada cuenta lo puede usar una sola vez. Puedes compartirlo con tus amigos.'
+        : `Cada cuenta lo puede usar una sola vez. Puedes compartirlo con tus amigos, pero deja de servir cuando se haya usado ${limit} veces.`,
       'Registrarte no te obliga a comprar nada.',
     ],
     link: {
@@ -538,6 +548,30 @@ function waitlistCodeTemplate(
       'Recibes este correo porque esta dirección se registró en el registro anticipado de Studiare. Si no fuiste tú o quieres darte de baja, escríbenos y borramos tu registro.',
     branded: true,
     preheader: `Tu código de ${pct} % de descuento para ${title}.`,
+  };
+}
+
+/**
+ * Un administrador le pide al instructor una semblanza o una foto nueva (20270110000003). No saluda por nombre ni dice
+ * nada de su ficha, solo qué parte falta y dónde se cambia
+ */
+function profileRequestTemplate(
+  kind: EmailKind,
+  data: Record<string, unknown>,
+  ctx: EmailContext,
+): Template {
+  if (data.part !== 'bio' && data.part !== 'photo') throw new MissingEmailData(kind, 'part');
+  const what = data.part === 'bio' ? 'una semblanza nueva' : 'una foto nueva';
+  return {
+    subject: `Te pedimos ${what} para tu perfil de Studiare`,
+    paragraphs: [
+      greeting(null),
+      `Un administrador de Studiare te pide ${what} para tu perfil de instructor.`,
+      'La puedes cambiar en Panel del instructor, Mi perfil. Cuando la guardes la revisamos, y mientras tanto tu página sigue como está.',
+    ],
+    link: { label: 'Abrir mi perfil', url: appPage(ctx.appUrl, '/instructor/perfil') },
+    branded: true,
+    preheader: `Necesitamos ${what} para tu página de instructor.`,
   };
 }
 
@@ -627,6 +661,8 @@ function template(kind: EmailKind, data: Record<string, unknown>, ctx: EmailCont
       return migrationTemplate(kind, ctx);
     case 'waitlist_early_code':
       return waitlistCodeTemplate(kind, data, ctx);
+    case 'instructor_profile_request':
+      return profileRequestTemplate(kind, data, ctx);
   }
 }
 

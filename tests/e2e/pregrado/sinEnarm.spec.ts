@@ -176,9 +176,11 @@ test.describe('nada de la página habla del ENARM', () => {
     await walk(page, PATHS.instructor);
   });
 
-  test('administración', async ({ page, context, cloud, courses }) => {
+  test('administración', async ({ page, context, cloud, courses, adminServers }) => {
     await installContentServer(context, courses);
     await signIn(page, cloud, courses, ADMIN, 'admin');
     await walk(page, PATHS.admin);
+    // Los paneles sí leyeron del servidor, así que lo revisado no son pantallas de error
+    expect(adminServers.money.calls.length).toBeGreaterThan(0);
   });
 });

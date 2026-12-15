@@ -18,6 +18,8 @@ export function detailsOf(account: Account | null): AccountDetails {
     situation: account.situation,
     attempt: account.attempt,
     targetSpecialty: account.targetSpecialty,
+    fullName: account.fullName ?? null,
+    university: account.university ?? null,
     avatar: account.avatar,
   };
 }
@@ -44,6 +46,11 @@ export function accountRows(
   options: { withSpecialty?: boolean } = {},
 ): { label: string; value: string | null }[] {
   const text = t.account;
+  // El nombre completo y la universidad van primero y están en las dos audiencias
+  const identity = [
+    { label: t.accounts.identity.fullName, value: details.fullName ?? null },
+    { label: t.accounts.identity.university, value: details.university ?? null },
+  ];
   const rows = [
     { label: text.sex, value: details.sex === null ? null : text.sexes[details.sex] },
     {
@@ -63,10 +70,13 @@ export function accountRows(
   ];
   // En pregrado no hay situación, intento ni especialidad (G1, D-152)
   if (isPregradoBuild())
-    return rows.filter(
-      (row) => row.label === text.sex || row.label === text.birthYear || row.label === text.state,
-    );
-  return options.withSpecialty === false ? rows.slice(0, -1) : rows;
+    return [
+      ...identity,
+      ...rows.filter(
+        (row) => row.label === text.sex || row.label === text.birthYear || row.label === text.state,
+      ),
+    ];
+  return [...identity, ...(options.withSpecialty === false ? rows.slice(0, -1) : rows)];
 }
 
 /**

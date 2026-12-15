@@ -6,7 +6,7 @@ const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1
 
 export const boardsText = {
   admin: {
-    title: panelsNav.admin.nav,
+    title: 'Panel de Administración',
     panelsLabel: 'Paneles de administración',
     attentionLabel: 'Por atender',
     nothing: 'No hay nada pendiente por atender.',
@@ -16,6 +16,8 @@ export const boardsText = {
     charges: (n: number) => plural(n, 'cobro por revisar', 'cobros por revisar'),
     invoices: (n: number) => plural(n, 'factura', 'facturas'),
     alerts: (n: number) => plural(n, 'aviso', 'avisos'),
+    approvals: (n: number) => plural(n, 'clase por aprobar', 'clases por aprobar'),
+    profiles: (n: number) => plural(n, 'perfil por revisar', 'perfiles por revisar'),
     // Cómo va cada panel, en lugar de su pista
     status: {
       noCourses: 'Todavía no hay cursos publicados',
@@ -24,8 +26,8 @@ export const boardsText = {
       allPriced: 'Todo lo publicado tiene precio',
       toSolve: (n: number) => `${String(n)} por resolver`,
       nothingToSolve: 'Nada por resolver',
-      toCheck: (n: number) => `${String(n)} por revisar`,
-      nothingToCheck: 'Ningún aviso abierto',
+      people: (students: number, instructors: number) =>
+        `${plural(students, 'alumno activo', 'alumnos activos')} • ${plural(instructors, 'instructor con cursos activos', 'instructores con cursos activos')}`,
       noPromoters: 'Todavía no hay promotores',
       toPay: (amount: string, n: number) =>
         `${amount} por pagar a ${plural(n, 'promotor', 'promotores')}`,
@@ -46,12 +48,12 @@ export const boardsText = {
         title: 'Promotores y comisiones',
         hint: 'Lo que ganó cada promotor y el pago de cada mes',
       },
-      waitlist: { title: 'Cursos próximos', hint: 'Quién se registró para los que vienen' },
+      waitlist: {
+        title: 'Encuestas sobre próximos cursos',
+        hint: 'Quién se registró para los que vienen',
+      },
       reviews: { title: 'Reseñas', hint: 'Lo que escriben los alumnos de cada curso' },
-      profiles: { title: 'Perfiles de instructores', hint: 'Cuáles se ven en la página' },
       blog: { title: 'Blog', hint: 'Escribe y publica artículos' },
-      alerts: { title: 'Avisos', hint: 'Lo que la página detectó y conviene revisar' },
-      settings: { title: 'Ajustes', hint: 'Quién puede crear cuenta y qué correos se mandan' },
     },
   },
   instructor: {

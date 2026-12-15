@@ -242,6 +242,9 @@ describe('completa tu registro', () => {
     expect(recheck).not.toHaveBeenCalled();
 
     await typing.type(alias, 'Gugle MD');
+    // Opcionales. La universidad se queda vacía y los espacios de más se quitan
+    await typing.type(screen.getByLabelText(t.accounts.identity.fullName), ' Persona  de Prueba ');
+    expect(screen.getByLabelText(t.accounts.identity.university)).toHaveValue('');
     // La especialidad que busca solo se pide en la construcción del ENARM. En pregrado el campo no sale (G1)
     const specialty = screen.queryByLabelText(t.account.targetSpecialty);
     expect(specialty !== null).toBe(isEnarmBuild());
@@ -260,12 +263,14 @@ describe('completa tu registro', () => {
     const account = await findAccountByEmail(api, 'gugle@example.com');
     expect(account).toMatchObject({
       ...(isEnarmBuild() ? { targetSpecialty: 'geriatrics' } : {}),
+      fullName: 'Persona de Prueba',
       heardFrom: { channel: 'google', influencerCode: null },
     });
-    // La especialidad entra como la del registro, sin fecha (H29)
+    expect(account?.university ?? null).toBeNull();
+    // La especialidad y el nombre entran como los del registro, sin fecha (H29)
     expect(account?.detailsChangedAt).toBeUndefined();
-    // La marca solo nace cuando el registro trajo la especialidad
-    expect(account?.detailsFromSignup).toBe(isEnarmBuild() ? true : undefined);
+    // La marca nace cuando el registro trajo algún dato
+    expect(account?.detailsFromSignup).toBe(true);
     expect(account?.adultConfirmedAt).toBeDefined();
     expect((await api.repos.users.get(created.user.id))?.alias).toBe('Gugle MD');
     // Aquí sí acepta el aviso. Cada finalidad bajo esta versión

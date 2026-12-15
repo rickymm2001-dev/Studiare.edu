@@ -54,6 +54,20 @@ describe('listWaitlist', () => {
     });
   });
 
+  it('con un curso pide solo los suyos, en la lista, en los conteos y en el CSV', async () => {
+    const { cloud, rpc } = cloudWith({ data: [row(1)] });
+    await listWaitlist(cloud, 'investigacion', 0);
+    await listAllWaitlist(cloud, 'investigacion');
+    await loadWaitlistCounts(cloud, 'investigacion');
+    const calls = rpc.mock.calls as [string, { p_slug: string }][];
+    const asked = calls.map(([name, args]) => [name, args.p_slug]);
+    expect(asked).toEqual([
+      ['admin_list_waitlist', 'investigacion'],
+      ['admin_list_waitlist', 'investigacion'],
+      ['admin_waitlist_counts', 'investigacion'],
+    ]);
+  });
+
   it('traduce quién no puede, la sesión caída, la red y un dato raro', async () => {
     expect(await listWaitlist(cloudWith({ error: { code: '42501' } }).cloud, null, 0)).toEqual({
       ok: false,

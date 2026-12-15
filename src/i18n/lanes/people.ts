@@ -1,6 +1,6 @@
-// Textos del panel Personas de Administración. Una sola lista para encontrar a alguien y, en su tarjeta, su rol, los
-// cursos que puede ver, su alta de promotor, su dispositivo y su bitácora. Español de México con trato de tú. Nada de
-// códigos de error ni de identificadores en los avisos
+// Textos del panel Personas de Administración. Una tabla con el rol y la comisión a la mano y, al abrir a alguien, su ficha
+// con los cursos que puede ver, su semblanza y su foto si es instructor, sus dispositivos y su bitácora. Español de México
+// con trato de tú. Nada de códigos de error ni de identificadores en los avisos
 import type { RoleChangeDenied } from '@/engines/roles';
 
 type RoleKey = 'student' | 'instructor' | 'admin' | 'owner' | 'physician';
@@ -13,42 +13,54 @@ const roleNames: Record<RoleKey, string> = {
   physician: 'Médico',
 };
 
-const rolePlurals: Partial<Record<RoleKey, string>> = {
-  student: 'Alumnos',
-  instructor: 'Instructores',
-  admin: 'Administradores',
-  owner: 'Dueño',
-};
-
 const pct = (value: number): string => `${value.toLocaleString('es-MX')} %`;
 
 export const peopleLaneText = {
   roleName: (role: string): string =>
     (roleNames as Record<string, string>)[role] ?? 'Sin rol conocido',
-  rolePlural: (role: string): string =>
-    (rolePlurals as Record<string, string>)[role] ?? 'Sin rol conocido',
   search: {
     label: 'Correo o nombre',
-    roleLabel: 'Ver',
-    allRoles: 'Todas las personas',
+    placeholder: 'Buscar',
+    filterLabel: 'Filtrar',
+    filters: {
+      all: 'Todas las personas',
+      student: 'Alumnos',
+      instructor: 'Instructores',
+      admin: 'Administradores',
+      promoter: 'Promotores',
+    },
     button: 'Buscar',
     searching: 'Buscando',
-    tooShort: 'Escribe al menos tres letras del correo o del nombre.',
     none: 'No encontramos a nadie. Revisa el correo y que ya haya creado su cuenta.',
-    resultsLabel: 'Personas',
     count: (total: number) =>
       total === 1 ? '1 persona' : `${total.toLocaleString('es-MX')} personas`,
-    open: 'Abrir',
-    openLabel: (alias: string) => `Abrir a ${alias}`,
-    noEmail: 'Sin correo',
     failed: 'No pudimos buscar.',
+  },
+  table: {
+    caption: 'Personas',
+    columns: {
+      name: 'Nombre',
+      email: 'Correo',
+      university: 'Universidad',
+      role: 'Rol',
+      promoter: 'Promotor',
+      courses: 'Cursos que puede ver',
+      since: 'Miembro desde',
+    },
+    open: (name: string) => `Abrir a ${name}`,
+    roleOf: (name: string) => `Rol de ${name}`,
+    promoterOf: (name: string) => `${name} es promotor`,
+    allCourses: 'Todos',
+    coursesShort: (courses: string) => `${courses} ${courses === '1' ? 'curso' : 'cursos'}`,
+    noData: 'Sin dato',
+    noName: 'Sin nombre',
+    noEmail: 'Sin correo',
   },
   // Se llega desde otro panel para nombrar a alguien
   naming: {
     hint: {
-      instructor:
-        'Busca a quien vas a nombrar instructor y ábrelo. Su rol ya sale elegido, solo falta guardarlo.',
-      promoter: 'Busca a quien vas a nombrar promotor y ábrelo. Ahí le pones su comisión.',
+      instructor: 'Busca a quien vas a nombrar y elige Instructor en su columna Rol.',
+      promoter: 'Busca a quien vas a nombrar y marca su casilla Promotor.',
     },
     back: {
       instructor: 'Volver a Cursos y precios',
@@ -59,29 +71,104 @@ export const peopleLaneText = {
   loading: 'Cargando',
   card: {
     close: 'Cerrar',
-    closeLabel: (alias: string) => `Cerrar la tarjeta de ${alias}`,
+    closeLabel: (alias: string) => `Cerrar la ficha de ${alias}`,
     since: (date: string) => `Cuenta desde el ${date}`,
     you: 'Es tu cuenta',
     access: 'Cursos que puede ver',
     accessHint: 'Dale o quítale un curso',
-    device: 'Dispositivo',
-    deviceHint: 'Para cuando no puede entrar',
-    failedTitle: 'No pudimos abrir a esta persona.',
+  },
+  device: {
+    title: 'Dispositivo',
+    unnamed: 'Dispositivo sin nombre',
+    none: 'No tiene dispositivos activos.',
+    lastSeen: (date: string) => `Última vez el ${date}`,
+    release: 'Liberar',
+    releaseFor: (device: string) => `Liberar ${device}`,
+    confirmTitle: (device: string) => `Liberar ${device}`,
+    confirmBody: 'Si está abierto ahí, se cierra. Deja libre su lugar para entrar desde otro.',
+    confirm: 'Sí, liberar',
+    released: (device: string) => `Listo. ${device} quedó liberado.`,
+    resetMfa: 'Restablecer verificación en dos pasos',
+    resetMfaBody: 'Al entrar tendrá que volver a activar la verificación en dos pasos.',
+    resetMfaConfirm: 'Sí, restablecer',
+  },
+  file: {
+    bio: {
+      title: 'Semblanza',
+      request: 'Solicitar semblanza',
+      approve: 'Autorizar semblanza',
+      hide: 'Ocultar semblanza',
+      nothingYet: 'Todavía no hay semblanza que autorizar.',
+      alreadyApproved: 'Ya está autorizada.',
+      requested: (date: string) => `La pediste el ${date}.`,
+      requestedNote: 'Listo. Ya le salió el aviso en su panel.',
+      approvedNote: 'Listo. La semblanza quedó autorizada.',
+      hiddenNote: 'Listo. La semblanza ya no sale en la página.',
+      none: 'Todavía no tiene semblanza.',
+      write: 'Escribir semblanza',
+      edit: 'Editar',
+    },
+    photo: {
+      title: 'Foto de perfil',
+      request: 'Solicitar nueva foto',
+      approve: 'Autorizar foto',
+      hide: 'Ocultar foto',
+      nothingYet: 'Todavía no hay foto que autorizar.',
+      alreadyApproved: 'Ya está autorizada.',
+      requested: (date: string) => `La pediste el ${date}.`,
+      requestedNote: 'Listo. Ya le salió el aviso en su panel.',
+      approvedNote: 'Listo. La foto quedó autorizada.',
+      hiddenNote: 'Listo. La foto ya no sale en la página.',
+      upload: 'Subir foto',
+      change: 'Cambiar foto',
+      needsBio: 'Primero escribe su semblanza.',
+      saving: 'Guardando la foto',
+      savedNote: 'Listo. La foto quedó guardada y autorizada.',
+      notImage: 'Ese archivo no es una foto. Elige una en JPG, PNG o WebP.',
+    },
+    states: { review: 'En revisión', approved: 'Autorizada', hidden: 'Oculta' },
+    noBio: 'Sin semblanza',
+    noPhoto: 'Sin foto',
+    facts: {
+      name: 'Nombre.',
+      birthDate: 'Fecha de nacimiento.',
+      age: 'Edad.',
+      discipline: 'Disciplina.',
+      license: 'Cédula profesional.',
+      university: 'Universidad.',
+      courses: 'Cursos afiliados.',
+      years: (years: number) => `${String(years)} años.`,
+      noCourses: 'Ninguno',
+      noData: 'Sin dato',
+      since: (date: string) => `Miembro desde el ${date}`,
+    },
+    form: {
+      name: 'Nombre',
+      tagline: 'Una línea que lo presenta',
+      discipline: 'Disciplina',
+      license: 'Cédula profesional',
+      university: 'Universidad',
+      birthDate: 'Fecha de nacimiento',
+      birthDateHint: 'Solo la ves tú. No sale en la página.',
+      bio: 'Semblanza',
+      bioHint: 'Hasta 2000 letras. Lo que escribes queda autorizado.',
+      save: 'Guardar semblanza',
+      saving: 'Guardando',
+      cancel: 'Cancelar',
+      saved: 'Listo. La semblanza quedó guardada y autorizada.',
+      nameNeeded: 'Escribe su nombre, de 2 a 80 letras.',
+      licenseWrong: 'La cédula lleva de 5 a 10 números.',
+    },
+    publish: 'Publicar perfil de instructor',
+    unpublish: 'Ocultar perfil de instructor',
+    published: 'Listo. Su perfil ya sale en la página.',
+    unpublished: 'Listo. Su perfil ya no sale en la página.',
+    see: 'Ver su perfil en la página',
+    failedTitle: 'No pudimos abrir su ficha.',
   },
   role: {
-    legend: 'Rol',
-    hint: 'Una cuenta tiene un solo rol.',
-    descriptions: {
-      student: 'Estudia con sus accesos y compras. No ve nada de administración.',
-      instructor: 'Crea y edita sus cursos y ve a sus alumnos y sus ventas.',
-      admin: 'Ve compras, precios y datos de todos los alumnos y cambia permisos.',
-    },
-    subjects: (count: number) =>
-      count === 1 ? 'Tiene 1 curso.' : `Tiene ${String(count)} cursos.`,
     ownerNote: 'Es el dueño de la plataforma. Su rol no se cambia desde aquí.',
     physicianNote: 'Su rol es de otra versión de Studiare y no se cambia desde aquí.',
-    save: 'Guardar rol',
-    saveLabel: (alias: string) => `Guardar el rol de ${alias}`,
     twoStep: 'Al entrar le pediremos activar la verificación en dos pasos.',
     denied: {
       not_admin: 'Solo un administrador puede cambiar roles.',
@@ -106,56 +193,26 @@ export const peopleLaneText = {
     changed: (alias: string, to: string) => `Listo. ${alias} ahora es ${to}.`,
   },
   promoter: {
-    legend: 'Promotor',
-    switchLabel: 'Es promotor',
-    on: 'Sí',
-    off: 'No',
-    explain:
-      'Un promotor gana comisión por las compras de quienes invita. Es independiente del rol.',
-    rates: (direct: number, second: number) =>
-      `${pct(direct)} directo y ${pct(second)} segundo nivel`,
-    students: (count: number) =>
-      count === 1 ? '1 alumno invitado.' : `${String(count)} alumnos invitados.`,
-    since: (date: string) => `Promotor desde el ${date}.`,
-    wasPromoter: 'Fue promotor y está dado de baja.',
-    editRates: 'Editar tasas',
-    directLabel: 'Tasa directa, de 0 a 30 %',
-    secondLabel: 'Tasa de segundo nivel, de 0 a 20 %',
-    ratesHint:
-      'Si las dejas vacías, el servidor usa las tasas que ya tiene definidas. El segundo nivel no puede ser mayor que el directo.',
     rateNumber: 'Escribe un número, por ejemplo 20.',
-    directRange: 'La tasa directa va de 0 a 30.',
-    secondRange: 'La tasa de segundo nivel va de 0 a 20.',
-    secondAboveDirect: 'El segundo nivel no puede ser mayor que el directo.',
-    self: 'No puedes darte de alta como promotor a tu propia cuenta.',
-    bothOrNone: 'Escribe las dos tasas o deja las dos vacías.',
+    directRange: 'La comisión de primer nivel va de 0 a 30.',
+    secondRange: 'La comisión de segundo nivel va de 0 a 20.',
+    secondAboveDirect: 'El segundo nivel no puede ser mayor que el primero.',
+    self: 'No puedes nombrarte promotor en tu propia cuenta.',
+    bothOrNone: 'Escribe las dos comisiones o deja las dos vacías.',
     directBelowSecond: (second: number) =>
-      `El directo no puede quedar abajo del segundo nivel vigente, ${second.toLocaleString('es-MX')} %.`,
-    badRates:
-      'Revisa las tasas. El directo va de 0 a 30, el segundo nivel de 0 a 20 y el segundo no puede superar al directo.',
+      `El primer nivel no puede quedar abajo del segundo, ${second.toLocaleString('es-MX')} %.`,
     reasonNeeded: 'Escribe el motivo, de 3 a 300 letras.',
-    revokeReasonHint: 'Obligatorio, de 3 a 300 letras. Queda en la bitácora de esta persona.',
-    add: 'Dar de alta',
-    addLabel: (alias: string) => `Dar de alta como promotor a ${alias}`,
-    saveRates: 'Guardar tasas',
-    cancel: 'Cancelar',
-    addTitle: 'Confirma el alta de promotor',
-    addBody: (alias: string, direct: number | null, second: number | null) =>
-      direct === null && second === null
-        ? `${alias} podrá ganar comisión por las compras nuevas de quienes invite, con las tasas que el servidor tiene definidas.`
-        : `${alias} podrá ganar comisión por las compras nuevas de quienes invite. ${direct === null ? '' : `${pct(direct)} directo`}${direct !== null && second !== null ? ' y ' : ''}${second === null ? '' : `${pct(second)} segundo nivel`}.`,
-    addConfirm: 'Sí, dar de alta',
-    ratesTitle: 'Confirma el cambio de tasas',
-    ratesBody: (alias: string, direct: number | null, second: number | null) =>
-      `${alias} pasa a ${direct === null ? 'su tasa directa actual' : `${pct(direct)} directo`} y ${second === null ? 'su tasa actual de segundo nivel' : `${pct(second)} segundo nivel`}. Cuenta para las compras nuevas.`,
-    ratesConfirm: 'Sí, guardar tasas',
-    revokeTitle: 'Confirma la baja de promotor',
-    revokeBody: 'Deja de ganar comisión por compras nuevas. Lo ya ganado se le sigue pagando.',
-    revokeConfirm: 'Sí, dar de baja',
     reasonLabel: 'Motivo',
-    reasonHint: 'Opcional. Queda en la bitácora de esta persona.',
+    revokeReasonHint: 'Obligatorio, de 3 a 300 letras. Queda en el historial de esta persona.',
+    addTitle: 'Confirma el alta de promotor',
+    addBody: (alias: string) =>
+      `${alias} ganará comisión por las compras nuevas de quienes invite. Empieza con la comisión normal y la cambias en Promotores y comisiones.`,
+    addConfirm: 'Sí, hacerlo promotor',
+    revokeTitle: 'Confirma la baja de promotor',
+    revokeBody: (alias: string) =>
+      `${alias} deja de ganar comisión por compras nuevas. Lo ya ganado se le sigue pagando.`,
+    revokeConfirm: 'Sí, dar de baja',
     added: (alias: string) => `Listo. ${alias} ya es promotor.`,
-    updated: (alias: string) => `Listo. Cambiaron las tasas de ${alias}.`,
     revoked: (alias: string) => `Listo. ${alias} ya no es promotor.`,
     alreadyRevoked: (alias: string) => `${alias} ya no era promotor.`,
   },
@@ -187,6 +244,21 @@ export const peopleLaneText = {
     reviewHidden: (who: string) => `${who} ocultó una reseña`,
     reviewShown: (who: string) => `${who} volvió a mostrar una reseña`,
     panelWrite: (who: string) => `${who} editó contenido de un curso`,
+    course: {
+      instructor_profile_saved: (who: string) => `${who} editó su semblanza`,
+      instructor_photo_saved: (who: string) => `${who} cambió su foto`,
+      instructor_photo_removed: (who: string) => `${who} quitó su foto`,
+      instructor_profile_published: (who: string) => `${who} publicó su página de instructor`,
+      instructor_profile_unpublished: (who: string) => `${who} ocultó su página de instructor`,
+    } as Readonly<Record<string, (who: string) => string>>,
+    /** Las acciones sobre una parte de la ficha, la semblanza o la foto */
+    part: {
+      instructor_part_approved: (who: string, part: string) => `${who} autorizó ${part}`,
+      instructor_part_hidden: (who: string, part: string) => `${who} ocultó ${part}`,
+      instructor_part_requested: (who: string, part: string) => `${who} le pidió cambiar ${part}`,
+    } as Readonly<Record<string, (who: string, part: string) => string>>,
+    parts: { bio: 'su semblanza', photo: 'su foto' } as Readonly<Record<string, string>>,
+    anyPart: 'su ficha',
     otherCourse: (who: string) => `${who} hizo un cambio en sus cursos`,
     otherPromoter: (who: string) => `${who} cambió algo de su alta como promotor`,
     scopes: {
@@ -207,6 +279,12 @@ export const peopleLaneText = {
     instructorOtherRole: 'Solo un alumno puede pasar a instructor. Primero déjalo como alumno.',
     instructorHasSubjects: 'Primero pasa sus cursos a otro instructor en Cursos y precios.',
     accountMissing: 'Esa cuenta ya no existe.',
+  },
+  // Número de registros y números de página de una tabla
+  pages: {
+    size: 'Número de registros',
+    label: 'Páginas',
+    go: (page: number) => `Página ${String(page)}`,
   },
 } as const;
 

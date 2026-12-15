@@ -82,6 +82,7 @@ Para ver cómo se ve cada correo sin mandar nada, abre con doble clic docs/corre
 | Datos de SPEI pendientes | Cuando los datos ya salieron | course_payment_pending en email.ts | docs/correo-vistas/course_payment_pending_spei.html |
 | Ficha de OXXO vencida | Todavía no sale, falta conectarlo | course_payment_expired en email.ts | docs/correo-vistas/course_payment_expired.html |
 | Cuenta migrada | Una sola vez por alumno, con el sí de Ricardo | migration_welcome en email.ts | docs/correo-vistas/migration_welcome.html |
+| Semblanza o foto nueva, al instructor | Cuando un administrador se la pide desde su ficha. Una por parte y por día | instructor_profile_request en email.ts | docs/correo-vistas/instructor_profile_request.html |
 
 Notas.
 

@@ -1,8 +1,10 @@
 // Lo que espera a alguien en Administración. Las cuentas salen de lo mismo que leen los paneles, y una lectura caída no se
 // lleva a las demás. Todos los datos son de prueba
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { approvalApi } from '@/data/admin/approval/api';
 import { courseAdminApi } from '@/data/admin/courses/api';
 import { loadMoneyIncidents, loadRefundQueue } from '@/data/admin/courseRefundsAdmin';
+import { directoryApi } from '@/data/admin/people/api';
 import { listInvoiceRequests } from '@/data/cloud/adminBilling';
 import { loadAttention, NO_ATTENTION } from './attention';
 
@@ -21,6 +23,13 @@ const refunds = vi.mocked(loadRefundQueue);
 const incidents = vi.mocked(loadMoneyIncidents);
 const invoices = vi.mocked(listInvoiceRequests);
 const alerts = () => vi.spyOn(courseAdminApi, 'listAlerts');
+// Los espías se quitan solos entre prueba y prueba, así que cada una pone los suyos
+const approvals = () => vi.spyOn(approvalApi, 'pendingCount');
+const people = () => vi.spyOn(directoryApi, 'counts');
+const toReview = (profilesToReview: number) => ({
+  ok: true as const,
+  value: { activeStudents: 20, activeInstructors: 2, profilesToReview },
+});
 
 /** Un renglón de prueba por cada estado de devolución */
 const queue = (...statuses: string[]) =>
@@ -42,10 +51,14 @@ beforeEach(() => {
   refunds.mockResolvedValue(queue());
   incidents.mockResolvedValue(charges(0));
   invoices.mockResolvedValue(pendingInvoices(0));
+  approvals().mockResolvedValue({ ok: true, value: { lessons: 0, subjects: 0 } });
+  people().mockResolvedValue(toReview(0));
 });
 
 describe('loadAttention', () => {
-  it('cuenta las devoluciones sin terminar, los cobros por revisar, las facturas pendientes y los avisos abiertos', async () => {
+  it('cuenta las clases y los perfiles por aprobar, las devoluciones sin terminar, los cobros por revisar, las facturas pendientes y los avisos abiertos', async () => {
+    approvals().mockResolvedValue({ ok: true, value: { lessons: 5, subjects: 2 } });
+    people().mockResolvedValue(toReview(1));
     refunds.mockResolvedValue(
       queue('requested', 'approved', 'refunding', 'refunded', 'rejected', 'canceled'),
     );
@@ -53,7 +66,14 @@ describe('loadAttention', () => {
     invoices.mockResolvedValue(pendingInvoices(1));
     // El total de los avisos, no los que caben en la primera página
     const list = alerts().mockResolvedValue({ ok: true, value: { rows: [], total: 40 } });
-    expect(await loadAttention()).toEqual({ refunds: 3, charges: 2, invoices: 1, alerts: 40 });
+    expect(await loadAttention()).toEqual({
+      approvals: 5,
+      profiles: 1,
+      refunds: 3,
+      charges: 2,
+      invoices: 1,
+      alerts: 40,
+    });
     expect(invoices).toHaveBeenCalledWith(holder.cloud, { status: 'pending' });
     expect(list).toHaveBeenCalledWith({ includeResolved: false, page: 0 });
   });
@@ -75,10 +95,10 @@ describe('loadAttention', () => {
     incidents.mockResolvedValue({ ok: false, reason: 'forbidden' });
     invoices.mockResolvedValue({ ok: false, reason: 'network' });
     alerts().mockResolvedValue({ ok: true, value: { rows: [], total: 4 } });
+    approvals().mockResolvedValue({ ok: false, reason: 'network' });
+    people().mockResolvedValue({ ok: false, reason: 'network' });
     expect(await loadAttention()).toEqual({
-      refunds: 0,
-      charges: 0,
-      invoices: 0,
+      ...NO_ATTENTION,
       alerts: 4,
       incomplete: true,
     });
