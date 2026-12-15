@@ -454,7 +454,8 @@ declare
     'admin_list_coupons'];
   v_service constant text[] := array[
     'open_course_checkout', 'attach_cart_session', 'close_cart_for_session', 'settle_course_checkout',
-    'reverse_course_checkout', 'course_checkout_of_intent', 'enqueue_cart_pending_email'];
+    'reverse_course_checkout', 'course_checkout_of_intent', 'enqueue_cart_pending_email',
+    'note_mercadopago_cart_pending', 'close_mercadopago_cart', 'course_checkout_summary'];
   v_internal constant text[] := array[
     'coupons_guard', 'coupon_targets_guard', 'coupon_redemptions_append_only', 'coupon_pending_uses',
     'course_checkouts_guard', 'course_cart_settings', 'course_products_overlap', 'course_cart_close',

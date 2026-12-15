@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrderStatusResult } from '@/data/commerce/courseCheckout';
+import { t } from '@/i18n/es-MX';
 import { PurchasePanel } from './PurchasePanel';
 import { PurchaseResultView } from './PurchaseResultScreen';
 
@@ -110,6 +111,115 @@ describe('PurchasePanel', () => {
     expect(screen.getByRole('button', { name: 'Ir a pagar' })).toHaveProperty('disabled', true);
     expect(screen.getByText(/Demostración/)).toBeTruthy();
   });
+
+  it('con la bandera de Mercado Pago apagada sigue con Stripe y no toca el carrito', async () => {
+    const start = vi.fn(() => Promise.resolve({ ok: false as const, reason: 'failed' as const }));
+    const startCart = vi.fn();
+    renderPanel({ start, startCart, mercadoPago: false });
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.queryByRole('radio', { name: /Mercado Pago/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledWith('p1', 'card');
+    });
+    expect(startCart).not.toHaveBeenCalled();
+  });
+});
+
+describe('PurchasePanel con Mercado Pago (bandera courseMercadoPago)', () => {
+  const methods = t.lanes.commerce.purchase.methods;
+  const CHECKOUT = '6f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';
+  const MP_URL = 'https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=1-abc';
+
+  it('ofrece solo Mercado Pago, ya elegido, con su explicación', () => {
+    renderPanel({ mercadoPago: true });
+    expect(screen.getAllByRole('radio')).toHaveLength(1);
+    expect(screen.getByRole('radio', { name: /Mercado Pago/ })).toBeChecked();
+    expect(screen.getByText(methods.mercadopago.hint)).toBeTruthy();
+    expect(screen.queryByText(methods.oxxo.hint)).toBeNull();
+    expect(screen.queryByText(methods.spei.hint)).toBeNull();
+  });
+
+  it('compra el curso como un carrito de un solo curso, con el precio que ya muestra, y sale a Mercado Pago', async () => {
+    const start = vi.fn();
+    const startCart = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        kind: 'open' as const,
+        checkoutId: CHECKOUT,
+        url: MP_URL,
+      }),
+    );
+    const redirect = vi.fn();
+    renderPanel({ start, startCart, redirect, mercadoPago: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => {
+      expect(redirect).toHaveBeenCalledWith(MP_URL);
+    });
+    // 120 es el precio de prueba que recibe el panel, como si lo hubiera leído de product_prices
+    expect(startCart).toHaveBeenCalledWith({
+      productIds: ['p1'],
+      method: 'mercadopago',
+      couponCode: null,
+      expectedTotalCents: 12000,
+    });
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('el total esperado sale del precio con centavos sin errores de redondeo', async () => {
+    const startCart = vi.fn(() =>
+      Promise.resolve({ ok: false as const, reason: 'failed' as const }),
+    );
+    renderPanel({ startCart, mercadoPago: true, priceMxn: 199.9 });
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => {
+      expect(startCart).toHaveBeenCalledWith(
+        expect.objectContaining({ expectedTotalCents: 19990 }),
+      );
+    });
+  });
+
+  it('un pago de Mercado Pago en espera lleva al resultado de esa compra', async () => {
+    const startCart = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        kind: 'pending_payment' as const,
+        checkoutId: CHECKOUT,
+        method: 'mercadopago' as const,
+      }),
+    );
+    renderPanel({ startCart, mercadoPago: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('where').textContent).toBe(`/compra/resultado?carrito=${CHECKOUT}`);
+    });
+  });
+
+  it.each([
+    ['already_owned', t.lanes.commerce.purchase.failures.already_owned],
+    ['not_configured', t.lanes.commerce.purchase.failures.not_configured],
+    ['price_changed', t.lanes.commerce.purchase.failures.price_changed],
+    ['min_charge', t.lanes.commerce.purchase.failures.min_charge],
+    ['provider', t.lanes.commerce.purchase.failures.failed],
+    ['cart_overlap', t.lanes.commerce.purchase.failures.failed],
+  ] as const)('el fallo %s se dice con su texto', async (reason, message) => {
+    const startCart = vi.fn(() => Promise.resolve({ ok: false as const, reason }));
+    renderPanel({ startCart, mercadoPago: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toBe(message);
+    });
+    expect(screen.getByRole('button', { name: 'Ir a pagar' })).toHaveProperty('disabled', false);
+  });
+
+  it('sin precio no deja pagar ni pide nada', () => {
+    const startCart = vi.fn();
+    renderPanel({ startCart, mercadoPago: true, priceMxn: null });
+    const button = screen.getByRole('button', { name: 'Ir a pagar' });
+    expect(button).toHaveProperty('disabled', true);
+    fireEvent.click(button);
+    expect(startCart).not.toHaveBeenCalled();
+  });
 });
 
 const order = (status: string, extra: Record<string, unknown> = {}): OrderStatusResult => ({
@@ -209,6 +319,22 @@ describe('PurchaseResultView', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Volver a revisar' }));
     expect(await screen.findByText('¡Gracias por tu pago!')).toBeTruthy();
+  });
+
+  it('una orden hija de Mercado Pago en espera dice que el pago está pendiente allá, sin fecha de ficha', async () => {
+    const load = vi
+      .fn()
+      .mockResolvedValue(
+        order('pending', { method: 'mercadopago', expiresAt: '2027-02-01T10:00:00Z' }),
+      );
+    render(
+      <MemoryRouter>
+        <PurchaseResultView orderId={ORDER} load={load} intervalMs={100000} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(t.lanes.commerce.result.pendingMercadoPago)).toBeTruthy();
+    expect(screen.queryByText(/La ficha vale hasta/)).toBeNull();
+    expect(screen.queryByText(t.lanes.commerce.result.pendingOxxo)).toBeNull();
   });
 
   it('si el alumno canceló en Stripe, una orden pendiente lo dice', async () => {

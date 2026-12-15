@@ -6,7 +6,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { isAllowedCheckoutUrl } from '@/data/payments/checkout';
 import { functionErrorBody } from '@/data/payments/functionError';
-import type { CourseMethod } from './courseCheckout';
+import { CART_METHODS, type CartMethod } from './courseCheckout';
+
+export { CART_METHODS, type CartMethod };
 
 export type CartCouponReason =
   | 'not_found'
@@ -227,7 +229,7 @@ const KNOWN: readonly CartCheckoutFailureReason[] = [
 
 export type CartCheckoutResult =
   | { ok: true; kind: 'open'; checkoutId: string; url: string }
-  | { ok: true; kind: 'pending_payment'; checkoutId: string; method: CourseMethod }
+  | { ok: true; kind: 'pending_payment'; checkoutId: string; method: CartMethod }
   | {
       ok: false;
       reason: CartCheckoutFailureReason;
@@ -241,12 +243,13 @@ const OpenSchema = z.object({ status: z.literal('open'), checkoutId: z.uuid(), u
 const PendingSchema = z.object({
   status: z.literal('pending_payment'),
   checkoutId: z.uuid(),
-  method: z.enum(['card', 'oxxo', 'spei']),
+  method: z.enum(CART_METHODS),
 });
 
 export interface CartCheckoutInput {
   productIds: readonly string[];
-  method: CourseMethod;
+  /** mercadopago solo con la bandera courseMercadoPago. Las demás son de Stripe */
+  method: CartMethod;
   couponCode: string | null;
   /** El total que el alumno vio, en centavos. Si la base calcula otro no abre nada y contesta el nuevo */
   expectedTotalCents: number;
@@ -285,7 +288,9 @@ export async function startCartCheckout(
     }
     const open = OpenSchema.safeParse(reply.data);
     if (open.success) {
-      if (!isAllowedCheckoutUrl(open.data.url, 'stripe'))
+      // Con Mercado Pago la dirección es la de Checkout Pro (init_point). Con lo demás, la de Stripe
+      const provider = input.method === 'mercadopago' ? 'mercadopago' : 'stripe';
+      if (!isAllowedCheckoutUrl(open.data.url, provider))
         return { ok: false, reason: 'unsafe_url' };
       return { ok: true, kind: 'open', checkoutId: open.data.checkoutId, url: open.data.url };
     }
@@ -322,7 +327,7 @@ const ItemSchema = z.object({
 const CheckoutRowSchema = z.object({
   id: z.uuid(),
   status: z.enum(['pending', 'paid', 'expired', 'failed', 'canceled']),
-  method: z.enum(['card', 'oxxo', 'spei']).nullable(),
+  method: z.enum(CART_METHODS).nullable(),
   list_total_mxn: Num,
   discount_total_mxn: Num,
   charged_total_mxn: Num,
@@ -345,7 +350,7 @@ export interface CheckoutItem {
 export interface CheckoutStatus {
   id: string;
   status: CheckoutState;
-  method: CourseMethod | null;
+  method: CartMethod | null;
   listMxn: number;
   discountMxn: number;
   chargedMxn: number;

@@ -47,7 +47,9 @@ const rpcCloud = (reply: { data?: unknown; error?: unknown } | Error) =>
   ({
     rpc: vi.fn(() => (reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply))),
     functions: {
-      invoke: vi.fn(() => (reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply))),
+      invoke: vi.fn(() =>
+        reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply),
+      ),
     },
   }) as unknown as SupabaseClient;
 
@@ -79,7 +81,10 @@ describe('quoteCart', () => {
   it('sin código manda null, y un tope de OXXO vacío queda en null', async () => {
     const cloud = rpcCloud({ data: { ...okReply, coupon_code: null, oxxo_max_mxn: null } });
     const result = await quoteCart(cloud, [A], '  ');
-    expect(cloud.rpc).toHaveBeenCalledWith('quote_course_cart', { p_products: [A], p_coupon: null });
+    expect(cloud.rpc).toHaveBeenCalledWith('quote_course_cart', {
+      p_products: [A],
+      p_coupon: null,
+    });
     expect(result.ok && result.quote.oxxoMaxMxn).toBeNull();
     expect(result.ok && result.quote.couponCode).toBeNull();
   });
@@ -220,7 +225,10 @@ describe('startCartCheckout', () => {
       ),
     ).toEqual({ ok: false, reason: 'coupon_invalid', couponReason: 'exhausted' });
     expect(
-      await startCartCheckout(rpcCloud(failure(409, { error: 'already_owned', productId: A })), input),
+      await startCartCheckout(
+        rpcCloud(failure(409, { error: 'already_owned', productId: A })),
+        input,
+      ),
     ).toEqual({ ok: false, reason: 'already_owned', productId: A });
   });
 
@@ -240,6 +248,74 @@ describe('startCartCheckout', () => {
     expect(await startCartCheckout(rpcCloud(failure(status, { error: code })), input)).toEqual({
       ok: false,
       reason: code,
+    });
+  });
+
+  describe('con Mercado Pago', () => {
+    const mp = {
+      productIds: [A],
+      method: 'mercadopago' as const,
+      couponCode: null,
+      expectedTotalCents: 9000,
+    };
+    const MP_URL = 'https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=123456789-abc';
+
+    it('manda el método mercadopago y abre la dirección de Checkout Pro', async () => {
+      const cloud = rpcCloud({ data: { status: 'open', checkoutId: CHECKOUT, url: MP_URL } });
+      expect(await startCartCheckout(cloud, mp)).toEqual({
+        ok: true,
+        kind: 'open',
+        checkoutId: CHECKOUT,
+        url: MP_URL,
+      });
+      expect(cloud.functions.invoke).toHaveBeenCalledWith('create-cart-checkout', {
+        body: {
+          productIds: [A],
+          method: 'mercadopago',
+          couponCode: null,
+          expectedTotalCents: 9000,
+        },
+      });
+    });
+
+    it('acepta la dirección de pruebas de Mercado Pago', async () => {
+      const url = 'https://sandbox.mercadopago.com.mx/checkout/v1/redirect?pref_id=1-a';
+      const cloud = rpcCloud({ data: { status: 'open', checkoutId: CHECKOUT, url } });
+      expect(await startCartCheckout(cloud, mp)).toMatchObject({ ok: true, url });
+    });
+
+    it('rechaza una dirección de Stripe o de otro dominio cuando el método es Mercado Pago', async () => {
+      for (const url of [
+        'https://checkout.stripe.com/c/pay/cs_1',
+        'https://notmercadopago.com/x',
+      ]) {
+        const cloud = rpcCloud({ data: { status: 'open', checkoutId: CHECKOUT, url } });
+        expect(await startCartCheckout(cloud, mp), url).toEqual({
+          ok: false,
+          reason: 'unsafe_url',
+        });
+      }
+      // Y una de Mercado Pago no se abre si el método es de Stripe
+      const cloud = rpcCloud({ data: { status: 'open', checkoutId: CHECKOUT, url: MP_URL } });
+      expect(await startCartCheckout(cloud, input)).toEqual({ ok: false, reason: 'unsafe_url' });
+    });
+
+    it('entiende un pago de Mercado Pago que ya está en espera', async () => {
+      const cloud = rpcCloud({
+        data: { status: 'pending_payment', checkoutId: CHECKOUT, method: 'mercadopago' },
+      });
+      expect(await startCartCheckout(cloud, mp)).toEqual({
+        ok: true,
+        kind: 'pending_payment',
+        checkoutId: CHECKOUT,
+        method: 'mercadopago',
+      });
+    });
+
+    it('con la bandera apagada en el servidor contesta not_configured', async () => {
+      expect(
+        await startCartCheckout(rpcCloud(failure(503, { error: 'not_configured' })), mp),
+      ).toEqual({ ok: false, reason: 'not_configured' });
     });
   });
 
@@ -290,6 +366,16 @@ describe('fetchCheckoutStatus', () => {
     expect(result.ok && result.checkout.chargedMxn).toBe(140);
     expect(result.ok && result.checkout.items[0]?.hasAccess).toBe(true);
     expect(result.ok && result.checkout.couponCode).toBe('PRUEBA10');
+  });
+
+  it('lee una compra de Mercado Pago en espera y rechaza un método desconocido', async () => {
+    const pending = { ...row, status: 'pending', method: 'mercadopago', paid_at: null };
+    const result = await fetchCheckoutStatus(rpcCloud({ data: [pending] }), CHECKOUT);
+    expect(result.ok && result.checkout.method).toBe('mercadopago');
+    expect(result.ok && result.checkout.status).toBe('pending');
+    expect(
+      await fetchCheckoutStatus(rpcCloud({ data: [{ ...row, method: 'paypal' }] }), CHECKOUT),
+    ).toEqual({ ok: false, reason: 'failed' });
   });
 
   it('una compra ajena o que no existe es not_found', async () => {

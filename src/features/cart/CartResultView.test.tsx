@@ -48,7 +48,11 @@ const checkout = (patch: Partial<CheckoutStatus> = {}): CheckoutStatus => ({
 
 const loader = (value: CheckoutStatusResult | CheckoutStatusResult[]) => {
   const list = Array.isArray(value) ? [...value] : [value];
-  return vi.fn(() => Promise.resolve(list.length > 1 ? (list.shift() as CheckoutStatusResult) : list[0] as CheckoutStatusResult));
+  return vi.fn(() =>
+    Promise.resolve(
+      list.length > 1 ? (list.shift() as CheckoutStatusResult) : (list[0] as CheckoutStatusResult),
+    ),
+  );
 };
 const view = (props: Partial<React.ComponentProps<typeof CartResultView>> = {}) =>
   render(
@@ -108,12 +112,63 @@ describe('compra con carrito en espera', () => {
     });
   });
 
+  it('con Mercado Pago dice que el pago está pendiente allá y que la ficha o los datos llegan por correo', async () => {
+    view({
+      load: loader({
+        ok: true,
+        checkout: checkout({
+          status: 'pending',
+          method: 'mercadopago',
+          paidAt: null,
+          expiresAt: '2027-02-01T10:00:00Z',
+          items: [item(A, 'Anatomía del tórax', false, 'pending')],
+        }),
+      }),
+    });
+    expect(await screen.findByText(result.pendingTitle)).toBeVisible();
+    expect(screen.getByText(result.pendingMercadoPago)).toBeVisible();
+    expect(screen.getByText(result.pendingKeep)).toBeVisible();
+    // Nada de las instrucciones de OXXO o SPEI de Stripe, ni la fecha de una ficha que la app no conoce
+    for (const stripe of [result.pendingOxxo, result.pendingSpei, result.pendingCard]) {
+      expect(screen.queryByText(stripe)).toBeNull();
+    }
+    expect(screen.queryByText(/La ficha vale hasta/)).toBeNull();
+    expect(screen.getByText(copy.itemWaiting)).toBeVisible();
+    await waitFor(() => {
+      expect(readCart()).toEqual([]);
+    });
+  });
+
+  it('con Mercado Pago, al llegar el pago dice que los cursos están activos', async () => {
+    const pending = checkout({
+      status: 'pending',
+      method: 'mercadopago',
+      paidAt: null,
+      items: [item(A, 'Anatomía del tórax', false, 'pending')],
+    });
+    const load = loader([
+      { ok: true, checkout: pending },
+      {
+        ok: true,
+        checkout: checkout({ method: 'mercadopago', items: [item(A, 'Anatomía del tórax', true)] }),
+      },
+    ]);
+    view({ load });
+    expect(await screen.findByText(result.pendingMercadoPago)).toBeVisible();
+    expect(await screen.findByText(copy.paidBody)).toBeVisible();
+    expect(screen.getByRole('link', { name: result.goToCourses })).toBeVisible();
+  });
+
   it('si Stripe regresó con el pago cancelado el carrito se queda y se ofrece volver a él', async () => {
     view({
       canceled: true,
       load: loader({
         ok: true,
-        checkout: checkout({ status: 'pending', paidAt: null, items: [item(A, 'Anatomía del tórax', false, 'pending')] }),
+        checkout: checkout({
+          status: 'pending',
+          paidAt: null,
+          items: [item(A, 'Anatomía del tórax', false, 'pending')],
+        }),
       }),
     });
     expect(await screen.findByText(result.canceledTitle)).toBeVisible();
@@ -134,12 +189,36 @@ describe('compra con carrito que no se pagó', () => {
     view({
       load: loader({
         ok: true,
-        checkout: checkout({ status, paidAt: null, items: [item(A, 'Anatomía del tórax', false, status)] }),
+        checkout: checkout({
+          status,
+          paidAt: null,
+          items: [item(A, 'Anatomía del tórax', false, status)],
+        }),
       }),
     });
     expect(await screen.findByText(title)).toBeVisible();
     expect(screen.getByRole('link', { name: copy.backToCart })).toBeVisible();
     expect(readCart()).toEqual([A, B]);
+  });
+
+  it.each([
+    ['expired', result.expiredTitle],
+    ['canceled', result.canceledTitle],
+  ] as const)('con Mercado Pago, %s se ve igual que con Stripe', async (status, title) => {
+    view({
+      load: loader({
+        ok: true,
+        checkout: checkout({
+          status,
+          method: 'mercadopago',
+          paidAt: null,
+          items: [item(A, 'Anatomía del tórax', false, status)],
+        }),
+      }),
+    });
+    expect(await screen.findByText(title)).toBeVisible();
+    expect(screen.queryByText(result.pendingMercadoPago)).toBeNull();
+    expect(screen.getByRole('link', { name: copy.backToCart })).toBeVisible();
   });
 
   it('un curso devuelto se marca como devuelto', async () => {
@@ -172,7 +251,12 @@ describe('errores de la lectura', () => {
   });
 
   it('un fallo ofrece volver a revisar', async () => {
-    view({ load: loader([{ ok: false, reason: 'failed' }, { ok: true, checkout: checkout() }]) });
+    view({
+      load: loader([
+        { ok: false, reason: 'failed' },
+        { ok: true, checkout: checkout() },
+      ]),
+    });
     expect(await screen.findByText(result.errorTitle)).toBeVisible();
     screen.getByRole('button', { name: result.retry }).click();
     expect(await screen.findByText(result.paidTitle)).toBeVisible();

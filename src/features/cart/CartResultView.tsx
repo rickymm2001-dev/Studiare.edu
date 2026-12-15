@@ -1,8 +1,9 @@
 // El resultado de una compra con carrito (/compra/resultado?carrito=). Pregunta el estado de la compra con
 // my_checkout_status cada pocos segundos hasta que se cierra, porque OXXO y SPEI pueden tardar días. Nunca decide por su
 // cuenta si se pagó, solo muestra lo que dice la base. Al quedar pagada o en espera de pago vacía el carrito de este
-// dispositivo. Con un pago cancelado el carrito se queda como estaba. La compra de un solo curso sigue en
-// PurchaseResultScreen
+// dispositivo. Con un pago cancelado el carrito se queda como estaba. Una compra con Mercado Pago en espera explica que
+// la ficha o los datos de la transferencia los manda Mercado Pago por correo. La compra de un solo curso con Stripe sigue
+// en PurchaseResultScreen. Con Mercado Pago también llega aquí, porque se cobra como un carrito de un solo curso
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { clearCart } from '@/data/commerce/cartStore';
@@ -129,11 +130,13 @@ export function CartResultView({
         title = canceled ? text.canceledTitle : text.pendingTitle;
         body = canceled
           ? text.canceledBody
-          : checkout.method === 'oxxo'
-            ? text.pendingOxxo
-            : checkout.method === 'spei'
-              ? text.pendingSpei
-              : text.pendingCard;
+          : checkout.method === 'mercadopago'
+            ? text.pendingMercadoPago
+            : checkout.method === 'oxxo'
+              ? text.pendingOxxo
+              : checkout.method === 'spei'
+                ? text.pendingSpei
+                : text.pendingCard;
         action = canceled ? 'cart' : null;
         break;
       case 'canceled':
@@ -157,6 +160,8 @@ export function CartResultView({
   const checkout = view.kind === 'checkout' ? view.checkout : null;
   const waiting =
     checkout !== null && checkout.status === 'pending' && !canceled && checkout.method !== 'card';
+  // Con Mercado Pago la fecha de la compra no es la de la ficha, que Mercado Pago manda por correo. No se pinta
+  const showExpiry = waiting && checkout.expiresAt !== null && checkout.method !== 'mercadopago';
 
   // El bloque va al centro de la pantalla, a lo ancho y a lo alto, y cada renglón centrado (láminas 29 a 31 del
   // rediseño de Ricardo). Un texto de dos renglones conserva su margen izquierdo dentro del bloque
@@ -170,7 +175,7 @@ export function CartResultView({
           {title}
         </h1>
         {body ? <p>{body}</p> : null}
-        {waiting && checkout.expiresAt ? (
+        {showExpiry && checkout.expiresAt ? (
           <p className="text-sm text-fg-muted">{text.expiresAt(longDate(checkout.expiresAt))}</p>
         ) : null}
         {waiting ? <p className="text-sm text-fg-muted">{text.pendingKeep}</p> : null}

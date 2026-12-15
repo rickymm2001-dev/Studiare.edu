@@ -233,6 +233,17 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
+  // Cobro de cursos con Mercado Pago (Checkout Pro). Solo pregrado. Apagada en los tres entornos. Prendida, el carrito y la
+  // compra de un solo curso ofrecen solo Mercado Pago, y ahí el alumno elige tarjeta, OXXO, SPEI o saldo. La compra de un
+  // solo curso pasa entonces por create-cart-checkout con ese único curso. Apagada todo sigue con Stripe como antes. El
+  // servidor la hace cumplir con la misma clave (billing_flag('courseMercadoPago')) y create-cart-checkout responde
+  // not_configured si allá está apagada. Se prende desde platform_settings, clave feature_flags, cuando la cuenta de Mercado
+  // Pago, su función de avisos y las migraciones estén aplicadas y probadas en modo prueba
+  courseMercadoPago: {
+    description: 'Cobro de cursos con Mercado Pago',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
   // Perfil público del instructor (etapa 4 del replanteo). Solo pregrado. Apagada en los tres entornos. Apagada no sale la
   // sección Instructores de la portada, ni la pestaña Instructor de la ficha, ni la página /instructores/:slug, ni las
   // pestañas de edición y de revisión de los paneles, y no se pide nada a la nube. La base tiene sus funciones aparte

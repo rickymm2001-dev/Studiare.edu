@@ -99,7 +99,9 @@ describe('el carrito con cursos', () => {
     );
     mount({ quote });
     await screen.findByRole('list');
-    fireEvent.click(screen.getByRole('button', { name: copy.screen.removeLabel('Anatomía del tórax') }));
+    fireEvent.click(
+      screen.getByRole('button', { name: copy.screen.removeLabel('Anatomía del tórax') }),
+    );
     await waitFor(() => {
       expect(quote).toHaveBeenLastCalledWith([B], null);
     });
@@ -111,7 +113,9 @@ describe('el carrito con cursos', () => {
     fill(A);
     mount({ quote: () => Promise.resolve(accepted([line(A, 40)])) });
     await screen.findByRole('list');
-    fireEvent.click(screen.getByRole('button', { name: copy.screen.removeLabel('Anatomía del tórax') }));
+    fireEvent.click(
+      screen.getByRole('button', { name: copy.screen.removeLabel('Anatomía del tórax') }),
+    );
     expect(await screen.findByText(copy.screen.empty.title)).toBeVisible();
   });
 
@@ -163,9 +167,7 @@ describe('cupones', () => {
     async (reason, message) => {
       fill(A, B);
       const quote = vi.fn((_ids: readonly string[], code: string | null) =>
-        Promise.resolve(
-          code ? rejected('coupon_invalid', { couponReason: reason }) : two(),
-        ),
+        Promise.resolve(code ? rejected('coupon_invalid', { couponReason: reason }) : two()),
       );
       mount({ quote });
       await screen.findByRole('list');
@@ -194,7 +196,9 @@ describe('pagar', () => {
     const redirect = vi.fn();
     mount({ quote: () => Promise.resolve(two('PRUEBA', 10)), start, redirect });
     await screen.findByRole('list');
-    fireEvent.click(screen.getByRole('radio', { name: new RegExp(t.lanes.commerce.purchase.methods.spei.label) }));
+    fireEvent.click(
+      screen.getByRole('radio', { name: new RegExp(t.lanes.commerce.purchase.methods.spei.label) }),
+    );
     fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
     await waitFor(() => {
       expect(redirect).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_1');
@@ -249,7 +253,9 @@ describe('pagar', () => {
     fill(A, B);
     mount({ quote: () => Promise.resolve(two(null, 0, 100)) });
     await screen.findByRole('list');
-    const oxxo = screen.getByRole('radio', { name: new RegExp(t.lanes.commerce.purchase.methods.oxxo.label) });
+    const oxxo = screen.getByRole('radio', {
+      name: new RegExp(t.lanes.commerce.purchase.methods.oxxo.label),
+    });
     expect(oxxo).toBeDisabled();
     expect(screen.getByText(copy.pay.oxxoOver(price(100)))).toBeVisible();
   });
@@ -295,6 +301,99 @@ describe('pagar', () => {
   });
 });
 
+describe('pagar con Mercado Pago (bandera courseMercadoPago)', () => {
+  const methods = t.lanes.commerce.purchase.methods;
+  const MP_URL = 'https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=1-abc';
+
+  it('prendida, la única forma de pago es Mercado Pago, ya elegida, con su explicación', async () => {
+    fill(A, B);
+    mount({ quote: () => Promise.resolve(two(null, 0, 100)), mercadoPago: () => true });
+    await screen.findByRole('list');
+    const radios = screen.getAllByRole('radio');
+    expect(radios).toHaveLength(1);
+    const mp = screen.getByRole('radio', { name: new RegExp(methods.mercadopago.label) });
+    expect(mp).toBeChecked();
+    expect(screen.getByText(methods.mercadopago.hint)).toBeVisible();
+    // Las de Stripe no salen, ni el aviso del tope de OXXO de Stripe
+    for (const method of ['card', 'oxxo', 'spei'] as const) {
+      expect(screen.queryByText(methods[method].hint)).toBeNull();
+    }
+    expect(screen.queryByText(copy.pay.oxxoOver(price(100)))).toBeNull();
+  });
+
+  it('prendida, manda el método mercadopago con el cupón y el total que se vio, y sale a Mercado Pago', async () => {
+    fill(A, B);
+    const start = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        kind: 'open' as const,
+        checkoutId: CHECKOUT,
+        url: MP_URL,
+      }),
+    );
+    const redirect = vi.fn();
+    mount({
+      quote: () => Promise.resolve(two('PRUEBA', 10)),
+      start,
+      redirect,
+      mercadoPago: () => true,
+    });
+    await screen.findByRole('list');
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    await waitFor(() => {
+      expect(redirect).toHaveBeenCalledWith(MP_URL);
+    });
+    expect(start).toHaveBeenCalledWith({
+      productIds: [A, B],
+      method: 'mercadopago',
+      couponCode: 'PRUEBA',
+      expectedTotalCents: 15000,
+    });
+    expect(readCart()).toEqual([A, B]);
+  });
+
+  it('prendida, un pago de Mercado Pago en espera lleva a la pantalla de resultado', async () => {
+    fill(A);
+    const start = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        kind: 'pending_payment' as const,
+        checkoutId: CHECKOUT,
+        method: 'mercadopago' as const,
+      }),
+    );
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      start,
+      mercadoPago: () => true,
+    });
+    await screen.findByRole('list');
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    expect((await screen.findByTestId('where')).textContent).toBe(
+      `${t.lanes.commerce.paths.purchaseResult}?carrito=${CHECKOUT}`,
+    );
+  });
+
+  it('apagada, todo queda como antes con tarjeta, OXXO y SPEI, sin Mercado Pago', async () => {
+    fill(A);
+    const start = vi.fn(() => Promise.resolve({ ok: false as const, reason: 'failed' as const }));
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      start,
+      mercadoPago: () => false,
+    });
+    await screen.findByRole('list');
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getByRole('radio', { name: new RegExp(methods.card.label) })).toBeChecked();
+    expect(screen.queryByRole('radio', { name: new RegExp(methods.mercadopago.label) })).toBeNull();
+    expect(screen.queryByText(methods.mercadopago.hint)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledWith(expect.objectContaining({ method: 'card' }));
+    });
+  });
+});
+
 describe('cursos que no se pueden cobrar', () => {
   it('uno que ya tienes se señala y no bloquea al resto, que se paga solo', async () => {
     fill(A, B);
@@ -319,19 +418,22 @@ describe('cursos que no se pueden cobrar', () => {
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ productIds: [B] }));
   });
 
-  it.each(['unavailable', 'no_price'] as const)('uno que %s se señala con su texto', async (reason) => {
-    fill(A, B);
-    mount({
-      quote: (ids) =>
-        Promise.resolve(
-          ids.includes(B)
-            ? rejected(reason, { productId: B })
-            : accepted(ids.map((id) => line(id, 60))),
-        ),
-    });
-    expect(await screen.findByText(copy.screen.flags[reason])).toBeVisible();
-    expect(screen.getByRole('button', { name: copy.pay.submit })).toBeEnabled();
-  });
+  it.each(['unavailable', 'no_price'] as const)(
+    'uno que %s se señala con su texto',
+    async (reason) => {
+      fill(A, B);
+      mount({
+        quote: (ids) =>
+          Promise.resolve(
+            ids.includes(B)
+              ? rejected(reason, { productId: B })
+              : accepted(ids.map((id) => line(id, 60))),
+          ),
+      });
+      expect(await screen.findByText(copy.screen.flags[reason])).toBeVisible();
+      expect(screen.getByRole('button', { name: copy.pay.submit })).toBeEnabled();
+    },
+  );
 
   it('dos cursos que se traslapan: el segundo se señala y el primero se cobra', async () => {
     fill(A, B);
@@ -373,7 +475,11 @@ describe('sin sesión', () => {
   it('muestra los cursos con el precio de lista del catálogo, no cotiza y pide entrar', async () => {
     fill(A, C);
     const quote = vi.fn();
-    const offer = (productId: string, priceMxn: number) => ({ productId, priceMxn, accessMonths: 12 });
+    const offer = (productId: string, priceMxn: number) => ({
+      productId,
+      priceMxn,
+      accessMonths: 12,
+    });
     const loadCatalog = vi.fn(() =>
       Promise.resolve({
         ok: true as const,

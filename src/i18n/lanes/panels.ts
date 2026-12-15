@@ -177,7 +177,12 @@ export const panelsLaneText = {
         refunded: 'Reembolsada',
         disputed: 'En disputa',
       },
-      methods: { card: 'Tarjeta', oxxo: 'OXXO', spei: 'Transferencia SPEI' },
+      methods: {
+        card: 'Tarjeta',
+        oxxo: 'OXXO',
+        spei: 'Transferencia SPEI',
+        mercadopago: 'Mercado Pago',
+      },
       kinds: { lesson: 'Clase', block: 'Bloque', subject: 'Materia', plan: 'Plan' },
       incidentsTitle: 'Incidentes de pago',
       incidentsHint: 'Dinero o avisos que no cuadran con una orden y que alguien debe revisar.',

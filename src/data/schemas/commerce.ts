@@ -117,9 +117,18 @@ export const ORDER_STATUSES = [
 export const OrderStatusSchema = z.enum(ORDER_STATUSES);
 export type OrderStatus = z.infer<typeof OrderStatusSchema>;
 
-export const ORDER_METHODS = ['card', 'oxxo', 'spei'] as const;
+/**
+ * mercadopago es de las órdenes hijas de una compra con carrito cobrada con Mercado Pago (bandera courseMercadoPago). La
+ * migración del catálogo solo acepta las tres de Stripe y la del cobro con Mercado Pago amplía la lista
+ */
+export const ORDER_METHODS = ['card', 'oxxo', 'spei', 'mercadopago'] as const;
 export const OrderMethodSchema = z.enum(ORDER_METHODS);
 export type OrderMethod = z.infer<typeof OrderMethodSchema>;
+
+/** La pasarela de la orden. Siempre mercadopago si y solo si el método es mercadopago */
+export const ORDER_PROVIDERS = ['stripe', 'mercadopago'] as const;
+export const OrderProviderSchema = z.enum(ORDER_PROVIDERS);
+export type OrderProvider = z.infer<typeof OrderProviderSchema>;
 
 /** Las reglas de montos de la orden. Lo cobrado es la lista menos créditos, que cubren a lo más la mitad */
 function amountsAreConsistent(row: {
@@ -146,7 +155,7 @@ export const OrderRowSchema = z
     charged_mxn: MoneyMxnSchema,
     method: OrderMethodSchema.nullable(),
     status: OrderStatusSchema,
-    provider: z.literal('stripe'),
+    provider: OrderProviderSchema,
     checkout_session_id: z.string().min(1).max(255).nullable(),
     payment_intent_id: z.string().min(1).max(255).nullable(),
     /** Meses de acceso que da la compra. Los copia la base del producto al crear la orden y no cambian. null en un plan */
@@ -157,9 +166,11 @@ export const OrderRowSchema = z
     expires_at: DbTimestampSchema.nullable(),
   })
   .refine(amountsAreConsistent, 'Los montos de la orden no cuadran')
+  .refine((row) => row.status !== 'paid' || row.paid_at !== null, 'Una orden pagada lleva su fecha')
   .refine(
-    (row) => row.status !== 'paid' || row.paid_at !== null,
-    'Una orden pagada lleva su fecha',
+    (row) =>
+      row.method === null || (row.provider === 'mercadopago') === (row.method === 'mercadopago'),
+    'Una orden de Mercado Pago lleva el método mercadopago y ninguna otra lo lleva',
   );
 export type OrderRow = z.infer<typeof OrderRowSchema>;
 

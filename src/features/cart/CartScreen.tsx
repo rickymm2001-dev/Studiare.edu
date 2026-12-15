@@ -2,13 +2,14 @@
 // una sola compra. Se ve sin sesión, con lo que el catálogo público dice de cada curso, y para ver el total y pagar pide
 // entrar. Con sesión, el total, el descuento y la validez de cada curso salen siempre de la cotización del servidor
 // (quote_course_cart). Aquí no se calcula ni se escribe ningún precio. Con la bandera courseCart apagada la ruta lleva
-// al catálogo y todo sigue como antes, con la compra directa de un curso
+// al catálogo y todo sigue como antes, con la compra directa de un curso. Con la bandera courseMercadoPago la única forma
+// de pago es Mercado Pago, y ahí el alumno elige tarjeta, OXXO, SPEI o saldo
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import type { CartMethod } from '@/data/commerce/cartCheckout';
 import { CART_MAX_LINES, removeFromCart } from '@/data/commerce/cartStore';
-import type { CourseMethod } from '@/data/commerce/courseCheckout';
 import { useSignedOut } from '@/features/catalog/useSignedOut';
 import { defaultLoadCatalog, type LoadCatalog } from '@/features/store/loaders';
 import { t } from '@/i18n/es-MX';
@@ -36,6 +37,8 @@ const resultPath = t.lanes.commerce.paths.purchaseResult;
 export interface CartScreenProps {
   /** Si la bandera courseCart está prendida. Se inyecta en pruebas */
   enabled?: () => boolean;
+  /** Si la bandera courseMercadoPago está prendida. Se inyecta en pruebas */
+  mercadoPago?: () => boolean;
   quote?: QuoteCartFn;
   start?: StartCartFn;
   /** Cómo se sale a la página de pago. Por omisión cambia la dirección del navegador */
@@ -58,6 +61,7 @@ export function CartScreen({
 }
 
 function CartBody({
+  mercadoPago = () => isFeatureEnabled('courseMercadoPago'),
   quote = quoteWithCloud,
   start = startWithCloud,
   redirect = (url) => {
@@ -69,8 +73,9 @@ function CartBody({
   const navigate = useNavigate();
   const ids = useCartIds();
   const cloudSignedOut = useSignedOut();
+  const withMercadoPago = mercadoPago();
   const [requested, setRequested] = useState<string | null>(null);
-  const [method, setMethod] = useState<CourseMethod>('card');
+  const [method, setMethod] = useState<CartMethod>('card');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
@@ -133,8 +138,13 @@ function CartBody({
 
   const oxxoMax = quoted?.oxxoMaxMxn ?? ready?.oxxoMaxMxn ?? null;
   const oxxoOver = quoted !== null && oxxoMax !== null && quoted.chargedMxn > oxxoMax;
-  // Si el total pasa del tope de OXXO, la forma de pago elegida cae a tarjeta sin tocar lo que el alumno había escogido
-  const effectiveMethod: CourseMethod = oxxoOver && method === 'oxxo' ? 'card' : method;
+  // Con Mercado Pago no hay más que elegir. Si no, y el total pasa del tope de OXXO, la forma de pago elegida cae a tarjeta
+  // sin tocar lo que el alumno había escogido
+  const effectiveMethod: CartMethod = withMercadoPago
+    ? 'mercadopago'
+    : oxxoOver && method === 'oxxo'
+      ? 'card'
+      : method;
 
   const remove = (productId: string, title: string) => {
     removeFromCart(productId);
@@ -314,6 +324,7 @@ function CartBody({
                     onChange={setMethod}
                     oxxoMaxMxn={oxxoMax}
                     oxxoOver={oxxoOver}
+                    mercadoPago={withMercadoPago}
                   />
                 ) : null}
               </div>

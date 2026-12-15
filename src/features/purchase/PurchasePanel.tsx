@@ -1,9 +1,17 @@
 // Panel para comprar un curso con un solo pago (B1). Reutilizable: lo recibe cualquier página que venda una clase,
-// un bloque o una materia. No sabe de precios, los recibe ya leídos de product_prices. El servidor decide el cobro
+// un bloque o una materia. No sabe de precios, los recibe ya leídos de product_prices. El servidor decide el cobro.
+// Con la bandera courseMercadoPago la única forma de pago es Mercado Pago, y la compra va por create-cart-checkout como
+// un carrito de ese solo curso, sin cupón y con el precio que el panel ya muestra como total esperado
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
+import { isFeatureEnabled } from '@/config/featureFlags';
+import type { CartCheckoutFailureReason } from '@/data/commerce/cartCheckout';
 import type { CourseCheckoutResult, CourseMethod } from '@/data/commerce/courseCheckout';
+import {
+  startWithCloud as startCartWithCloud,
+  type StartCartFn,
+} from '@/features/cart/cartLoaders';
 import { startWithCloud } from './cloudLoaders';
 import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
@@ -23,9 +31,33 @@ export interface PurchasePanelProps {
   priceMxn: number | null;
   /** Abre la página de pago. Se inyecta en pruebas y en la demostración */
   start?: StartCheckout;
+  /** Abre la página de Mercado Pago por create-cart-checkout. Se inyecta en pruebas */
+  startCart?: StartCartFn;
+  /** Si la bandera courseMercadoPago está prendida. Se inyecta en pruebas */
+  mercadoPago?: boolean;
   /** Cómo se sale a la página de pago. Por omisión cambia la dirección del navegador */
   redirect?: (url: string) => void;
   demo?: boolean;
+}
+
+/** El texto de un fallo del cobro con Mercado Pago. Los que solo pasan con varios cursos o con cupón caen al genérico */
+function cartFailureText(reason: CartCheckoutFailureReason): string {
+  switch (reason) {
+    case 'invalid':
+    case 'unauthorized':
+    case 'unavailable':
+    case 'no_price':
+    case 'already_owned':
+    case 'pending_overlap':
+    case 'not_configured':
+    case 'unsafe_url':
+    case 'price_changed':
+    case 'min_charge':
+    case 'failed':
+      return text.failures[reason];
+    default:
+      return text.failures.failed;
+  }
 }
 
 export function PurchasePanel({
@@ -33,6 +65,8 @@ export function PurchasePanel({
   title,
   priceMxn,
   start = startWithCloud,
+  startCart = startCartWithCloud,
+  mercadoPago = isFeatureEnabled('courseMercadoPago'),
   redirect = (url) => {
     window.location.assign(url);
   },
@@ -43,10 +77,7 @@ export function PurchasePanel({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const submit = async () => {
-    if (busy) return;
-    setBusy(true);
-    setFailure(null);
+  const submitStripe = async () => {
     const result = await start(productId, method);
     if (!result.ok) {
       setFailure(text.failures[result.reason]);
@@ -59,6 +90,42 @@ export function PurchasePanel({
     }
     // Ya había un pago en espera. Se sigue en la pantalla de resultado
     void navigate(`${t.lanes.commerce.paths.purchaseResult}?orden=${result.orderId}`);
+  };
+
+  // Un carrito de este solo curso. El total esperado es el precio que el panel muestra, leído de la base. Si la base
+  // calcula otro no abre nada y contesta price_changed
+  const submitMercadoPago = async (amountMxn: number) => {
+    const result = await startCart({
+      productIds: [productId],
+      method: 'mercadopago',
+      couponCode: null,
+      expectedTotalCents: Math.round(amountMxn * 100),
+    });
+    if (!result.ok) {
+      setFailure(cartFailureText(result.reason));
+      setBusy(false);
+      return;
+    }
+    if (result.kind === 'open') {
+      redirect(result.url);
+      return;
+    }
+    void navigate(`${t.lanes.commerce.paths.purchaseResult}?carrito=${result.checkoutId}`);
+  };
+
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true);
+    setFailure(null);
+    if (mercadoPago) {
+      if (priceMxn === null) {
+        setBusy(false);
+        return;
+      }
+      await submitMercadoPago(priceMxn);
+      return;
+    }
+    await submitStripe();
   };
 
   return (
@@ -77,16 +144,32 @@ export function PurchasePanel({
           {priceMxn === null ? text.priceMissing : t.billing.price(priceMxn)}
         </span>
       </p>
-      <RadioCards<CourseMethod>
-        legend={text.methodsLabel}
-        value={method}
-        onValueChange={setMethod}
-        options={(['card', 'oxxo', 'spei'] as const).map((value) => ({
-          value,
-          label: text.methods[value].label,
-          description: text.methods[value].hint,
-        }))}
-      />
+      {mercadoPago ? (
+        // Con Mercado Pago no hay más que elegir. Ahí el alumno escoge tarjeta, OXXO, SPEI o saldo
+        <RadioCards<'mercadopago'>
+          legend={text.methodsLabel}
+          value="mercadopago"
+          onValueChange={() => undefined}
+          options={[
+            {
+              value: 'mercadopago',
+              label: text.methods.mercadopago.label,
+              description: text.methods.mercadopago.hint,
+            },
+          ]}
+        />
+      ) : (
+        <RadioCards<CourseMethod>
+          legend={text.methodsLabel}
+          value={method}
+          onValueChange={setMethod}
+          options={(['card', 'oxxo', 'spei'] as const).map((value) => ({
+            value,
+            label: text.methods[value].label,
+            description: text.methods[value].hint,
+          }))}
+        />
+      )}
       <p role="alert" aria-live="assertive" className="min-h-5 text-sm text-danger">
         {failure}
       </p>

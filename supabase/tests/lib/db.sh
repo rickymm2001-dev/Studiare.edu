@@ -126,7 +126,8 @@ pg_migrate() {
     20270105000001_blog \
     20270106000001_lesson_transcripts \
     20270107000001_admin_access_gate \
-    20270108000001_waitlist_early_code; do
+    20270108000001_waitlist_early_code \
+    20270109000001_course_cart_mercadopago; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

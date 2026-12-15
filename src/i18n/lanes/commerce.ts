@@ -28,6 +28,11 @@ export const commerceLaneText = {
         label: 'Transferencia SPEI',
         hint: 'Te damos los datos para transferir. Tu acceso se activa cuando llega el pago.',
       },
+      // Con la bandera courseMercadoPago es la única forma de pago, en el carrito y en la compra de un solo curso
+      mercadopago: {
+        label: 'Mercado Pago',
+        hint: 'Tarjeta de crédito o débito, OXXO, transferencia SPEI o saldo de Mercado Pago. Te llevamos a Mercado Pago para pagar y tu acceso se activa solo al confirmarse el pago.',
+      },
     },
     priceLabel: 'Precio',
     priceMissing: 'Este curso todavía no tiene precio.',
@@ -47,6 +52,10 @@ export const commerceLaneText = {
       not_configured: 'El pago todavía no está disponible. Intenta más tarde.',
       unsafe_url: 'No pudimos abrir la página de pago. Intenta de nuevo.',
       failed: 'No pudimos preparar tu pago. Intenta de nuevo en un momento.',
+      // Solo con Mercado Pago, que cobra un solo curso como una compra con carrito y revisa el precio que viste
+      price_changed:
+        'El precio de este curso cambió. Recarga la página para ver el precio vigente y vuelve a intentarlo.',
+      min_charge: 'Este curso no llega al monto mínimo de una compra en línea.',
     },
     demoLabel: 'Demostración. Aquí no se cobra nada.',
   },
@@ -73,6 +82,8 @@ export const commerceLaneText = {
       'Paga la ficha en cualquier OXXO. Cuando llegue el pago, tu acceso se activa solo y esta pantalla se actualiza.',
     pendingSpei:
       'Haz la transferencia con los datos que te dimos. Cuando llegue el pago, tu acceso se activa solo y esta pantalla se actualiza.',
+    pendingMercadoPago:
+      'Tu pago está pendiente en Mercado Pago. Si elegiste OXXO o transferencia, Mercado Pago te mandó la ficha o los datos por correo. Tu acceso se activa solo cuando se confirme el pago y esta pantalla se actualiza.',
     pendingKeep:
       'Puedes cerrar esta pantalla. Te avisamos con tu acceso activo cuando el pago llegue.',
     expiresAt: (date: string) => `La ficha vale hasta ${date}.`,
@@ -189,7 +200,7 @@ export const commerceLaneText = {
       transferTitle: 'Transferencias pendientes',
       transferEmpty: 'No hay transferencias por registrar.',
       transferHint:
-        'Stripe no devuelve estos pagos. Haz la transferencia por tu cuenta, anota su referencia y recién entonces se quita el acceso.',
+        'Estos pagos no se devuelven solos. Haz la transferencia por tu cuenta, o la devolución desde tu panel de Mercado Pago si se pagó ahí, anota su referencia y recién entonces se quita el acceso.',
       incidentsTitle: 'Dinero fuera de lugar',
       incidentsEmpty: 'No hay dinero fuera de lugar.',
       incidentKinds: {

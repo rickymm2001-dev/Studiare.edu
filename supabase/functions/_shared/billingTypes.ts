@@ -6,6 +6,7 @@
 // reciben y devuelven las funciones de la base (apply_charge, apply_subscription_state y
 // checkout_context, migración 20261022000002), con los nombres en camelCase. Un cambio aquí se acuerda
 // entre los dueños de los módulos. No depende de Deno, así se prueba con Vitest (D-096).
+import type { CourseRpc } from './courseCheckout.ts';
 
 /** Versión fija de la API de Stripe. Toda llamada la manda y el endpoint del webhook usa la misma (8.1) */
 export const STRIPE_API_VERSION = '2026-09-30.endive';
@@ -240,6 +241,11 @@ export interface MercadoPagoWebhookDeps {
     ok: boolean;
     error: string | null;
   }) => Promise<void>;
+  /**
+   * Funciones de la base del carrito de cursos con la llave de servicio (settle_course_checkout y las demás). Sin
+   * ella un pago del carrito contesta 503 y Mercado Pago lo reintenta
+   */
+  courseRpc?: CourseRpc;
 }
 
 /** Dependencias de cancel-subscription, la cancelación de una suscripción de Mercado Pago (paquete C) */

@@ -14,6 +14,24 @@ La documentación web de Mercado Pago no abre desde el entorno de la sesión. Lo
 - **Reembolsos.** Se hacen desde el panel de Mercado Pago. Un reembolso completo o un contracargo (charged_back) quitan el pase o el plan, igual que en Stripe un reembolso completo o un contracargo perdido
 - **Apagado.** La bandera `mercadoPago` está apagada en todos los entornos y la app no muestra la opción hasta que exista la cuenta y el aviso esté desplegado. El servidor cumple la misma bandera. Sin `mercadoPago` en true en platform_settings, clave feature_flags, `create-checkout` contesta 503 not_configured a todo pago con Mercado Pago. Cancelar desde la app y los avisos de pagos que ya empezaron siguen funcionando
 
+## Carrito de cursos con Mercado Pago (2026-12-14)
+
+Ricardo eligió Mercado Pago para cobrar clases, unidades y cursos de pregrado. Es Checkout Pro, la página de Mercado Pago, donde el alumno paga con tarjeta, OXXO, SPEI o saldo. El acceso se activa solo cuando llega el aviso del pago aprobado.
+
+- **Bandera.** `courseMercadoPago`, aparte de la `mercadoPago` del ENARM. Apagada por omisión en la app y en el servidor. Con ella prendida el carrito y el panel de compra de un curso muestran solo la opción Mercado Pago, y el panel compra como un carrito de un solo curso
+- **Base.** `20270109000001_course_cart_mercadopago.sql`. `course_checkouts` y `orders` aceptan el método y el proveedor `mercadopago` (siempre juntos). La compra guarda el id de la preferencia como su sesión y el id del pago como su cobro. Funciones nuevas `note_mercadopago_cart_pending`, `close_mercadopago_cart` y `course_checkout_summary`. Las de liquidar y revertir usan el proveedor de la compra
+- **Abrir la compra.** `create-cart-checkout` abre la compra en la base y crea una preferencia con un renglón por curso, la referencia `cart:<compra>`, 60 minutos para empezar el pago y los días de la ficha de `checkout_context`. No lleva `notification_url`, los avisos llegan por la dirección del panel. Si la preferencia no queda ligada a la compra se vence en Mercado Pago
+- **Avisos.** El mismo `payment-webhook-mercadopago`. Un pago con referencia `cart:` va al carrito. Aprobado da el acceso con `settle_course_checkout` (revisa monto y moneda). Ficha de OXXO o transferencia pendiente alarga el vencimiento. Cancelado cierra la compra si no queda otro pago vivo. Reembolso completo o contracargo quitan el acceso de toda la compra
+- **Devoluciones.** Una orden de Mercado Pago se aprueba en Studiare con forma de pago transferencia. Ricardo devuelve el dinero desde el panel de Mercado Pago y anota la referencia en Studiare. Si el reembolso es completo, el aviso de Mercado Pago también quita el acceso. Las dos vías juntas no devuelven ni quitan dos veces
+- **Una preferencia vencida sin pago** no manda aviso. La compra se cierra sola cuando el alumno vuelve a pagar, o una hora después de vencer si intenta comprar otra cosa que se traslapa
+
+Activación en producción
+1. Aplicación de Checkout Pro creada en Mercado Pago Developers con producción activa (2026-12-14, `App-Checkout-Pro-20261214`)
+2. Webhook de producción con el evento Pagos hacia `https://bkjbcdwglyllizupokqm.supabase.co/functions/v1/payment-webhook-mercadopago` (2026-12-14)
+3. Ricardo pone `MERCADOPAGO_ACCESS_TOKEN` (Access Token de producción) y `MERCADOPAGO_WEBHOOK_SECRET` (Firma secreta del webhook) en los secretos de las Edge Functions
+4. Con el sí de Ricardo, aplicar la migración, publicar `create-cart-checkout` (verifica la sesión) y `payment-webhook-mercadopago` (con `--no-verify-jwt`, se identifica por su firma) y prender `courseMercadoPago` en `platform_settings`
+5. Ricardo pone un precio en Productos y precios y hace una compra de prueba barata, que después devuelve desde Mercado Pago
+
 ## Cómo funciona por dentro
 
 | Paso | Qué pasa | Qué recibe la base |

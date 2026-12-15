@@ -94,6 +94,11 @@ describe('Admin, devoluciones de cursos', () => {
     expect(screen.getByText(text.badgeManual)).toBeInTheDocument();
   });
 
+  it('una compra pagada con Mercado Pago dice Pagó con Mercado Pago', async () => {
+    show(api([request({ method: 'mercadopago' })]));
+    expect(await screen.findByText(text.method('Mercado Pago'))).toBeInTheDocument();
+  });
+
   it('aprueba una solicitud normal sin pedir nota', async () => {
     const fake = api([request()]);
     show(fake);

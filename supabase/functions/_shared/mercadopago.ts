@@ -20,6 +20,8 @@
 //   - Un aviso que no entendemos se contesta con 200 para que no insista. Si Mercado Pago no contesta la
 //     consulta se responde 502, y si la base falla 500, para que lo reintente. Reintentar es seguro
 //   - Lo que se guarda del recurso en payment_webhook_events va sin los datos del pagador
+//   - Un pago del carrito de cursos (referencia cart:<compra> o metadata mode course_cart) no va a
+//     apply_charge. Se lee una sola vez y lo atiende handleMercadoPagoCartPayment (courseCartMercadoPago.ts)
 //
 // Los campos que se leen salen de los tipos del SDK oficial (npm mercadopago 3.6.1) y de su guía de
 // webhooks, consultados el 2026-10-14 porque la documentación web no abre desde este entorno. Falta
@@ -58,8 +60,11 @@ import {
   text,
   type Json,
 } from './http.ts';
+import { handleMercadoPagoCartPayment, isCartPayment } from './courseCartMercadoPago.ts';
 
 const API = 'https://api.mercadopago.com';
+/** La API de Mercado Pago, para el carrito de cursos (courseCartMercadoPago.ts) */
+export const MERCADOPAGO_API = API;
 
 /** Una notificación firmada hace más de esto se rechaza, para que no sirva repetirla (8.14) */
 export const MERCADOPAGO_TOLERANCE_MS = 300_000;
@@ -82,7 +87,7 @@ const PERIOD_MONTHS: Record<PaidPlan, number> = {
 };
 
 /** Medios de Mercado Pago que dan una ficha o datos para transferir y quedan pendientes hasta pagarse */
-const VOUCHER_TYPES = new Set(['ticket', 'atm', 'bank_transfer']);
+export const VOUCHER_TYPES: ReadonlySet<string> = new Set(['ticket', 'atm', 'bank_transfer']);
 
 /** La app solo abre direcciones de pago https en estos dominios (src/data/payments/checkout.ts) */
 const CHECKOUT_HOST = /(^|\.)mercadopago\.com(\.mx)?$/;
@@ -204,14 +209,14 @@ export function referenceOf(resource: unknown): ParsedReference | null {
 }
 
 /** Un id de Mercado Pago, que llega como número o como texto */
-function idOf(value: unknown): string | null {
+export function idOf(value: unknown): string | null {
   if (typeof value === 'number')
     return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
   return asString(value);
 }
 
 /** Una fecha de Mercado Pago (ISO 8601 con su zona) en ISO UTC. null si no llegó o no se lee */
-function isoOf(value: unknown): string | null {
+export function isoOf(value: unknown): string | null {
   if (typeof value !== 'string' || value === '') return null;
   const time = Date.parse(value);
   return Number.isNaN(time) ? null : new Date(time).toISOString();
@@ -247,7 +252,7 @@ const PAYER_FIELDS = new Set([
 ]);
 
 /** El recurso sin los datos del pagador (correo, nombre, identificación, tarjeta y cuenta de banco) */
-function withoutPayerData(resource: Json): Json {
+export function withoutPayerData(resource: Json): Json {
   const kept = Object.fromEntries(
     Object.entries(resource).filter(([key]) => !PAYER_FIELDS.has(key)),
   );
@@ -448,17 +453,17 @@ class MercadoPagoReplyError extends Error {
 }
 
 /** El tipo de un error, que no lleva llaves ni datos del alumno */
-const errorKind = (error: unknown): string =>
+export const errorKind = (error: unknown): string =>
   error instanceof MercadoPagoReplyError
     ? error.message
     : error instanceof Error
       ? error.name
       : typeof error;
 
-const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+export const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
 /** Lee un recurso con el token del servidor. Lanza si Mercado Pago no contesta bien */
-async function getFromMercadoPago(
+export async function getFromMercadoPago(
   path: string,
   token: string,
   fetchImpl: typeof fetch,
@@ -469,7 +474,7 @@ async function getFromMercadoPago(
 }
 
 /** Por qué Mercado Pago rechazó una petición, en una línea, solo con el estado y sus códigos */
-async function mercadoPagoFailure(reply: Response): Promise<string> {
+export async function mercadoPagoFailure(reply: Response): Promise<string> {
   const body = asRecord(await reply.json().catch(() => ({})));
   const parts = [`estado ${String(reply.status)}`];
   const code = asString(body.error);
@@ -514,7 +519,8 @@ export async function cancelMercadoPagoSubscription(
 // ---------------------------------------------------------------------------------------------
 // Crear el pago
 
-function isMercadoPagoCheckoutUrl(raw: string): boolean {
+/** Una dirección de pago https de Mercado Pago, sin usuario ni contraseña */
+export function isMercadoPagoCheckoutUrl(raw: string): boolean {
   try {
     const url = new URL(raw);
     return (
@@ -678,21 +684,25 @@ async function referenceOfSubscription(
   return reference ? { ...reference, purpose: 'subscription' } : null;
 }
 
-/** Consulta el recurso del aviso y lo convierte en lo que recibe la base. Lanza si Mercado Pago falla */
+/**
+ * Consulta el recurso del aviso y lo convierte en lo que recibe la base. Lanza si Mercado Pago falla. known es el
+ * pago que el aviso ya leyó, para no pedirlo dos veces
+ */
 async function readNotice(
   topic: Topic,
   id: string,
   token: string,
   deps: MercadoPagoWebhookDeps,
+  known: Json | null = null,
 ): Promise<Notice | null> {
   const read = (path: string) => getFromMercadoPago(path, token, deps.fetch);
   if (topic === 'preapproval') {
     const notice = subscriptionNoticeFromPreapproval(await read(`/preapproval/${id}`), deps.now());
     return notice ? { kind: 'state', notice } : null;
   }
-  const resource = await read(
-    topic === 'payment' ? `/v1/payments/${id}` : `/authorized_payments/${id}`,
-  );
+  const resource =
+    known ??
+    (await read(topic === 'payment' ? `/v1/payments/${id}` : `/authorized_payments/${id}`));
   const build = topic === 'payment' ? chargeNoticeFromPayment : chargeNoticeFromAuthorizedPayment;
   let notice = build(resource);
   // Un cobro de una suscripción puede llegar sin la referencia. Entonces se lee la de su suscripción
@@ -741,7 +751,8 @@ async function runPendingActions(
 /**
  * Aviso de Mercado Pago. Verifica la firma, consulta el recurso con el token del servidor y lo aplica en
  * la base una sola vez. payment y subscription_authorized_payment van a apply_charge y
- * subscription_preapproval a apply_subscription_state
+ * subscription_preapproval a apply_subscription_state. Un pago del carrito de cursos va a
+ * handleMercadoPagoCartPayment con courseRpc, y sin courseRpc contesta 503 para que Mercado Pago lo reintente
  */
 export async function handleMercadoPagoWebhook(
   request: Request,
@@ -766,12 +777,37 @@ export async function handleMercadoPagoWebhook(
   if (!topic || !dataId || !(topic === 'payment' ? PAYMENT_ID : RESOURCE_ID).test(dataId)) {
     return text('Ignorado', 200);
   }
-  let notice: Notice | null;
-  try {
-    notice = await readNotice(topic, dataId, token, deps);
-  } catch (error) {
+  const unreachable = (error: unknown) => {
     deps.log(`Mercado Pago no respondió la consulta del aviso ${topic}. ${errorKind(error)}`);
     return text('No se pudo consultar Mercado Pago', 502);
+  };
+  // El pago se lee una sola vez. Si es del carrito de cursos lo atiende su manejador y no apply_charge
+  let payment: Json | null = null;
+  if (topic === 'payment') {
+    try {
+      payment = await getFromMercadoPago(`/v1/payments/${dataId}`, token, deps.fetch);
+    } catch (error) {
+      return unreachable(error);
+    }
+    if (isCartPayment(payment)) {
+      if (!deps.courseRpc) {
+        deps.log('Llegó un pago del carrito de cursos y el aviso no tiene courseRpc');
+        return text('El carrito no está configurado', 503);
+      }
+      return handleMercadoPagoCartPayment(payment, {
+        fetch: deps.fetch,
+        now: deps.now,
+        log: deps.log,
+        rpc: deps.courseRpc,
+        token,
+      });
+    }
+  }
+  let notice: Notice | null;
+  try {
+    notice = await readNotice(topic, dataId, token, deps, payment);
+  } catch (error) {
+    return unreachable(error);
   }
   if (!notice) return text('Ignorado', 200);
   let result: string;

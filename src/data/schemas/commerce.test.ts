@@ -11,6 +11,7 @@ import {
   MyAccessRowSchema,
   MyOrderRowSchema,
   ORDER_METHODS,
+  ORDER_PROVIDERS,
   ORDER_STATUSES,
   OrderRowSchema,
   PLAN_TIERS,
@@ -127,8 +128,13 @@ describe('listas cerradas iguales a la base', () => {
 
   it('órdenes', () => {
     expect(checkedValues('orders', 'status')).toEqual([...ORDER_STATUSES]);
-    expect(checkedValues('orders', 'method')).toEqual([...ORDER_METHODS]);
-    expect(checkedValues('orders', 'provider')).toEqual(['stripe']);
+    // La tabla original solo acepta Stripe. Mercado Pago lo suma la migración de su cobro, del otro frente
+    expect(checkedValues('orders', 'method')).toEqual(
+      ORDER_METHODS.filter((method) => method !== 'mercadopago'),
+    );
+    expect(checkedValues('orders', 'provider')).toEqual(
+      ORDER_PROVIDERS.filter((provider) => provider !== 'mercadopago'),
+    );
   });
 
   it('accesos', () => {
@@ -216,6 +222,20 @@ describe('órdenes', () => {
     expect(OrderRowSchema.safeParse({ ...order, status: 'paid', paid_at: at }).success).toBe(true);
   });
 
+  it('una orden de Mercado Pago lleva su método y su pasarela juntos', () => {
+    const mp = {
+      ...order,
+      method: 'mercadopago',
+      provider: 'mercadopago',
+      checkout_session_id: '123456789-0a1b2c3d-4e5f-6789-abcd-ef0123456789',
+      payment_intent_id: '987654321',
+    };
+    expect(OrderRowSchema.safeParse(mp).success).toBe(true);
+    expect(OrderRowSchema.safeParse({ ...mp, provider: 'stripe' }).success).toBe(false);
+    expect(OrderRowSchema.safeParse({ ...mp, method: 'oxxo' }).success).toBe(false);
+    expect(OrderRowSchema.safeParse({ ...mp, provider: 'paypal' }).success).toBe(false);
+  });
+
   it('my_orders no trae los ids de la pasarela ni la cuenta', () => {
     const mine = {
       id: order.id,
@@ -232,6 +252,9 @@ describe('órdenes', () => {
       expires_at: later,
     };
     expect(MyOrderRowSchema.safeParse(mine).success).toBe(true);
+    // La hija de una compra con carrito cobrada con Mercado Pago
+    expect(MyOrderRowSchema.safeParse({ ...mine, method: 'mercadopago' }).success).toBe(true);
+    expect(MyOrderRowSchema.safeParse({ ...mine, method: 'paypal' }).success).toBe(false);
     expect(MyOrderRowSchema.safeParse({ ...mine, payment_intent_id: 'pi_1' }).success).toBe(false);
     expect(MyOrderRowSchema.safeParse({ ...mine, user_id: order.user_id }).success).toBe(false);
   });

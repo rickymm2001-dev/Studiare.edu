@@ -1,12 +1,16 @@
 // Carrito de cursos con una sola orden de pago y cupones (migraciones 20270102000001_coupons.sql y
 // 20270102000002_course_cart.sql, docs/CARRITO_Y_CUPONES.md). Dos manejadores sin Deno, probados con Vitest
-//   handleCreateCartCheckout  create-cart-checkout. Abre la compra en la base y una sola sesión de Stripe
+//   handleCreateCartCheckout  create-cart-checkout. Abre la compra en la base y una sola sesión de Stripe, o una
+//                             preferencia de Mercado Pago con method mercadopago (courseCartMercadoPago.ts)
 //   handleCartEvent           los avisos de Stripe de una compra del carrito. payment-webhook-stripe lo llama antes
 //                             que handleCourseEvent, y lo que no es de un carrito sigue su camino de siempre
 //
 // Reglas que se cumplen aquí
 //   - Quién compra sale del token. Los precios y el descuento salen de la base (open_course_checkout), nunca del
 //     navegador. El navegador solo dice qué productos, con qué forma de pago, qué código escribió y qué total vio
+//   - card, oxxo y spei van con Stripe y piden STRIPE_SECRET_KEY. mercadopago pide MERCADOPAGO_ACCESS_TOKEN y la
+//     bandera courseMercadoPago, que revisa la base (not_configured). Una compra con sesión de la otra pasarela
+//     contesta pending_overlap
 //   - Stripe recibe un renglón por curso con su monto ya descontado. Nunca allow_promotion_codes ni descuentos de
 //     Stripe, porque cambiarían el monto y la base rechazaría el pago. La suma de los renglones es el total de la base
 //   - Una compra pendiente solo se cierra por lo que dice Stripe de su sesión, igual que la orden suelta (B1)
@@ -30,6 +34,7 @@ import {
   type CourseMethod,
   type CourseWebhookDeps,
 } from './courseCheckout.ts';
+import { mercadoPagoCartTurn } from './courseCartMercadoPago.ts';
 import {
   asNumber,
   asRecord,
@@ -54,6 +59,14 @@ import {
 
 /** El tope de productos que acepta la función. La base aplica el suyo (maxItems del ajuste course_cart) */
 export const CART_MAX_PRODUCTS = 50;
+
+/**
+ * Cómo se paga el carrito. Las tres de Stripe (CourseMethod) y Mercado Pago, donde el alumno elige tarjeta, OXXO,
+ * SPEI o saldo. Es un tipo aparte para que lo de Stripe, con registros por CourseMethod, no cambie
+ */
+export type CartMethod = CourseMethod | 'mercadopago';
+export const isCartMethod = (value: unknown): value is CartMethod =>
+  value === 'mercadopago' || isCourseMethod(value);
 /** Un código de cupón como lo guarda la base. La base lo pasa a mayúsculas */
 const COUPON_CODE = /^[A-Za-z0-9-]{1,40}$/;
 
@@ -196,12 +209,16 @@ const COUPON_REASONS = new Set([
 
 interface OpenedCart {
   checkoutId: string;
-  method: CourseMethod;
+  method: CartMethod;
   amountCents: number;
+  /** La sesión de Stripe o el id de la preferencia de Mercado Pago */
   sessionId: string | null;
   couponCode: string | null;
   lines: CartLine[];
 }
+
+/** Una compra que se cobra con Stripe */
+type StripeCart = OpenedCart & { method: CourseMethod };
 
 type OpenResult = { ok: true; cart: OpenedCart } | { ok: false; error: CartError; extra: Json };
 
@@ -248,7 +265,8 @@ function parseOpened(data: unknown): OpenResult {
       const why = asString(row.coupon_reason);
       extra.couponReason = why && COUPON_REASONS.has(why) ? why : 'not_found';
     }
-    if (reason && reason !== 'provider' && reason !== 'not_configured' && reason in ERROR_STATUS) {
+    // not_configured es la bandera courseMercadoPago apagada. Se contesta 503 como sin llaves
+    if (reason && reason !== 'provider' && reason in ERROR_STATUS) {
       return { ok: false, error: reason as CartError, extra };
     }
     return { ok: false, error: 'provider', extra: {} };
@@ -258,7 +276,7 @@ function parseOpened(data: unknown): OpenResult {
   const lines = parseLines(row.lines);
   if (
     !isUuid(checkoutId) ||
-    !isCourseMethod(row.method) ||
+    !isCartMethod(row.method) ||
     amount === null ||
     amount <= 0 ||
     lines?.reduce((sum, line) => sum + line.amountCents, 0) !== amount
@@ -280,7 +298,7 @@ function parseOpened(data: unknown): OpenResult {
 
 interface CartRequest {
   productIds: string[];
-  method: CourseMethod;
+  method: CartMethod;
   couponCode: string | null;
   expectedCents: number;
 }
@@ -291,7 +309,7 @@ function readCartRequest(body: Json): CartRequest | null {
   if (!ids.every((id) => isUuid(id))) return null;
   const productIds = ids.map((id) => id.toLowerCase());
   if (new Set(productIds).size !== productIds.length) return null;
-  if (!isCourseMethod(body.method)) return null;
+  if (!isCartMethod(body.method)) return null;
   const rawCode = body.couponCode;
   let couponCode: string | null = null;
   if (typeof rawCode === 'string' && rawCode.trim() !== '') {
@@ -322,9 +340,13 @@ export async function handleCreateCartCheckout(
 
   const input = readCartRequest(await readJsonRecord(request));
   if (!input) return fail('invalid');
+  const viaMercadoPago = input.method === 'mercadopago';
   const appUrl = deps.env.APP_URL ?? '';
   const key = deps.env.STRIPE_SECRET_KEY ?? '';
-  if (appUrl === '' || key === '') return fail('not_configured');
+  const mercadoPagoToken = deps.env.MERCADOPAGO_ACCESS_TOKEN ?? '';
+  if (appUrl === '' || (viaMercadoPago ? mercadoPagoToken : key) === '') {
+    return fail('not_configured');
+  }
   const client: StripeClient = { key, fetch: deps.fetch };
   const pending = (cart: OpenedCart) =>
     reply({ status: 'pending_payment', checkoutId: cart.checkoutId, method: cart.method }, 200);
@@ -344,7 +366,21 @@ export async function handleCreateCartCheckout(
       }
       const result = parseOpened(opened.data);
       if (!result.ok) return fail(result.error, result.extra);
-      const cart = result.cart;
+      const openedCart = result.cart;
+
+      if ((openedCart.method === 'mercadopago') !== viaMercadoPago) {
+        // La compra es de la otra pasarela. La base ya contesta pending_overlap si tiene sesión, y si no la tiene la
+        // cancela y abre otra. Esto es la red por si no lo hiciera
+        if (openedCart.sessionId !== null) return fail('pending_overlap');
+        deps.log(`La base abrió la compra ${openedCart.checkoutId} con la otra pasarela`);
+        return fail('provider');
+      }
+      if (openedCart.method === 'mercadopago') {
+        const step = await mercadoPagoCartTurn(openedCart, user, mercadoPagoToken, deps);
+        if (step === 'retry') continue;
+        return typeof step === 'string' ? fail(step) : reply(step, 200);
+      }
+      const cart: StripeCart = { ...openedCart, method: openedCart.method };
 
       if (cart.sessionId === null) {
         const created = await createSession(cart, user, client, deps);
@@ -412,7 +448,7 @@ export async function handleCreateCartCheckout(
 }
 
 async function createSession(
-  cart: OpenedCart,
+  cart: StripeCart,
   user: AuthenticatedUser,
   client: StripeClient,
   deps: CourseCheckoutDeps,

@@ -202,7 +202,7 @@ export function portalDeps(): PortalDeps {
   };
 }
 
-/** Aviso de Mercado Pago (payment-webhook-mercadopago, paquete C) */
+/** Aviso de Mercado Pago (payment-webhook-mercadopago, paquete C, y los pagos del carrito de cursos) */
 export function mercadoPagoWebhookDeps(): MercadoPagoWebhookDeps {
   const { env, supabase } = readEnv();
   return {
@@ -215,6 +215,7 @@ export function mercadoPagoWebhookDeps(): MercadoPagoWebhookDeps {
     claimBillingActions: (limit) =>
       claimBillingActionsViaRest(supabase, { limit, provider: 'mercadopago' }),
     finishBillingAction: (result) => finishBillingActionViaRest(supabase, result),
+    courseRpc: (name, args) => rpcAsService(supabase, name, args),
   };
 }
 

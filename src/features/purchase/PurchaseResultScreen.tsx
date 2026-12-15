@@ -107,13 +107,16 @@ export function PurchaseResultView({
         break;
       case 'pending':
         title = canceled ? text.canceledTitle : text.pendingTitle;
+        // Una orden hija de una compra con Mercado Pago también se puede abrir por aquí desde Mis cursos
         body = canceled
           ? text.canceledBody
-          : order.method === 'oxxo'
-            ? text.pendingOxxo
-            : order.method === 'spei'
-              ? text.pendingSpei
-              : text.pendingCard;
+          : order.method === 'mercadopago'
+            ? text.pendingMercadoPago
+            : order.method === 'oxxo'
+              ? text.pendingOxxo
+              : order.method === 'spei'
+                ? text.pendingSpei
+                : text.pendingCard;
         break;
       case 'canceled':
         title = text.canceledTitle;
@@ -157,7 +160,7 @@ export function PurchaseResultView({
         <h1 className="text-xl font-bold text-fg">{title}</h1>
         {order?.title ? <p className="font-semibold">{order.title}</p> : null}
         {body ? <p>{body}</p> : null}
-        {waiting && order.expiresAt ? (
+        {waiting && order.expiresAt && order.method !== 'mercadopago' ? (
           <p className="text-sm text-fg-muted">{text.expiresAt(longDate(order.expiresAt))}</p>
         ) : null}
         {waiting ? <p className="text-sm text-fg-muted">{text.pendingKeep}</p> : null}

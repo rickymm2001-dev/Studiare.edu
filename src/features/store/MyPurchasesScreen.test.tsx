@@ -127,6 +127,34 @@ describe('Mis compras', () => {
     expect(screen.getByText(/2 cursos/)).toBeVisible();
   });
 
+  it('una compra con Mercado Pago dice Mercado Pago como forma de pago, en la lista y en el carrito', async () => {
+    renderScreen({
+      loadOrders: orders([order({ method: 'mercadopago' })]),
+      cartEnabled: true,
+      loadCheckouts: () =>
+        Promise.resolve({
+          ok: true as const,
+          checkouts: [
+            {
+              id: IDS.subject,
+              status: 'pending' as const,
+              method: 'mercadopago' as const,
+              chargedMxn: 5,
+              discountMxn: 0,
+              itemCount: 1,
+              createdAt: '2027-01-14T12:00:00Z',
+              paidAt: null,
+            },
+          ],
+        }),
+    });
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    expect(within(list).getByText('Mercado Pago')).toBeVisible();
+    const carts = await screen.findByRole('list', { name: text.cartListLabel });
+    expect(within(carts).getByText(/Mercado Pago/)).toBeVisible();
+    expect(screen.queryByText(text.noMethod)).toBeNull();
+  });
+
   it('si la función del carrito falla no se avisa nada', async () => {
     renderScreen({
       cartEnabled: true,

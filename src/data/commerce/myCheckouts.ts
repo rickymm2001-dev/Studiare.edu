@@ -3,11 +3,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { classifySessionError } from '@/data/catalog/rpcError';
+import { CART_METHODS, type CartMethod } from './courseCheckout';
 
 const RowSchema = z.object({
   id: z.uuid(),
   status: z.enum(['pending', 'paid', 'expired', 'failed', 'canceled']),
-  method: z.enum(['card', 'oxxo', 'spei']).nullable(),
+  method: z.enum(CART_METHODS).nullable(),
   charged_total_mxn: z.coerce.number(),
   discount_total_mxn: z.coerce.number(),
   item_count: z.coerce.number(),
@@ -18,7 +19,7 @@ const RowSchema = z.object({
 export interface MyCheckout {
   id: string;
   status: 'pending' | 'paid' | 'expired' | 'failed' | 'canceled';
-  method: 'card' | 'oxxo' | 'spei' | null;
+  method: CartMethod | null;
   chargedMxn: number;
   discountMxn: number;
   itemCount: number;

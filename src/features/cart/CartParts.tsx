@@ -4,8 +4,12 @@ import { Trash2 } from 'lucide-react';
 import { useId, useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
-import type { CartCouponReason, CartQuote, QuoteLine } from '@/data/commerce/cartCheckout';
-import type { CourseMethod } from '@/data/commerce/courseCheckout';
+import type {
+  CartCouponReason,
+  CartMethod,
+  CartQuote,
+  QuoteLine,
+} from '@/data/commerce/cartCheckout';
 import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
@@ -192,15 +196,34 @@ export function MethodPicker({
   onChange,
   oxxoMaxMxn,
   oxxoOver,
+  mercadoPago = false,
 }: {
-  value: CourseMethod;
-  onChange: (method: CourseMethod) => void;
+  value: CartMethod;
+  onChange: (method: CartMethod) => void;
   oxxoMaxMxn: number | null;
   oxxoOver: boolean;
+  /** Con la bandera courseMercadoPago la única opción es Mercado Pago, ya elegida, y las de Stripe no salen */
+  mercadoPago?: boolean;
 }) {
   const methods = t.lanes.commerce.purchase.methods;
+  if (mercadoPago) {
+    return (
+      <RadioCards<CartMethod>
+        legend={text.pay.methodsLabel}
+        value="mercadopago"
+        onValueChange={onChange}
+        options={[
+          {
+            value: 'mercadopago',
+            label: methods.mercadopago.label,
+            description: methods.mercadopago.hint,
+          },
+        ]}
+      />
+    );
+  }
   return (
-    <RadioCards<CourseMethod>
+    <RadioCards<CartMethod>
       legend={text.pay.methodsLabel}
       value={value}
       onValueChange={onChange}

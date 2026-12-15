@@ -107,6 +107,20 @@ describe('fetchOrderStatus', () => {
     });
   });
 
+  it('lee la orden hija de una compra con Mercado Pago', async () => {
+    const pending = {
+      ...row,
+      status: 'pending',
+      method: 'mercadopago',
+      paid_at: null,
+      has_access: false,
+    };
+    expect(await fetchOrderStatus(cloudWith({ data: [pending] }), ORDER)).toMatchObject({
+      ok: true,
+      order: { status: 'pending', method: 'mercadopago' },
+    });
+  });
+
   it('un dispositivo que no es el activo da device, no un error genérico', async () => {
     expect(
       await fetchOrderStatus(cloudWith({ error: { code: '42501', message: 'x' } }), ORDER),

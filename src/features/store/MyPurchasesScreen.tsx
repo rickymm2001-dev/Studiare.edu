@@ -35,7 +35,7 @@ const methods = commerceLaneText.purchase.methods;
 const statusLabel = (status: string): string =>
   (text.status as Record<string, string>)[status] ?? status;
 const methodLabel = (method: string | null): string =>
-  method === 'card' || method === 'oxxo' || method === 'spei'
+  method === 'card' || method === 'oxxo' || method === 'spei' || method === 'mercadopago'
     ? methods[method].label
     : text.noMethod;
 const statusVariant = (status: string) =>

@@ -6,7 +6,20 @@ import { z } from 'zod';
 import { isAllowedCheckoutUrl } from '@/data/payments/checkout';
 import { functionErrorCode } from '@/data/payments/functionError';
 
+/** Las formas de pago de la compra directa con Stripe (create-course-checkout) */
 export type CourseMethod = 'card' | 'oxxo' | 'spei';
+
+/**
+ * Las formas de pago del carrito (create-cart-checkout). Mercado Pago solo entra por el carrito, también cuando se compra un
+ * solo curso con la bandera courseMercadoPago. Una orden hija de una compra con Mercado Pago lleva ese método
+ */
+export type CartMethod = CourseMethod | 'mercadopago';
+export const CART_METHODS = [
+  'card',
+  'oxxo',
+  'spei',
+  'mercadopago',
+] as const satisfies readonly CartMethod[];
 
 export type CourseCheckoutFailure =
   | 'invalid'
@@ -85,7 +98,8 @@ export type OrderState =
 const OrderRowSchema = z.object({
   id: z.uuid(),
   status: z.enum(['pending', 'paid', 'expired', 'failed', 'canceled', 'refunded', 'disputed']),
-  method: z.enum(['card', 'oxxo', 'spei']).nullable(),
+  // Una orden hija de una compra con carrito puede ser de Mercado Pago
+  method: z.enum(CART_METHODS).nullable(),
   title: z.string().nullable(),
   charged_mxn: z.coerce.number(),
   paid_at: z.string().nullable(),
@@ -96,7 +110,7 @@ const OrderRowSchema = z.object({
 export interface OrderStatus {
   id: string;
   status: OrderState;
-  method: CourseMethod | null;
+  method: CartMethod | null;
   title: string | null;
   chargedMxn: number;
   paidAt: string | null;

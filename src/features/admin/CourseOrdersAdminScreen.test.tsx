@@ -114,6 +114,16 @@ describe('CourseOrdersAdminScreen', () => {
     expect(screen.getByText(/Las devoluciones se hacen en su propia sección/)).toBeInTheDocument();
   });
 
+  it('una orden de Mercado Pago dice Mercado Pago como método', async () => {
+    const api = fakeApi({
+      listOrders: () => Promise.resolve(ok({ rows: [ORDER({ method: 'mercadopago' })], total: 1 })),
+    });
+    render(<CourseOrdersAdminScreen api={api} />);
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('Mercado Pago')).toBeInTheDocument();
+    expect(within(table).queryByText('mercadopago')).not.toBeInTheDocument();
+  });
+
   it('el filtro pide solo ese estado y vuelve a la primera página', async () => {
     const api = fakeApi();
     const user = userEvent.setup();
