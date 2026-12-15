@@ -9,6 +9,7 @@ import { boardsText } from '@/i18n/lanes/boards';
 import { cartLaneText } from '@/i18n/lanes/cart';
 import { MOVED_PANELS, panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText as people } from '@/i18n/lanes/people';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
@@ -296,6 +297,40 @@ test.describe('tablero de administración', () => {
     await approve.click();
     await expect(page.getByText(prices.approved(title, 1))).toBeVisible();
     expect(approval.statusOf('lesson', IDS.lessonB)).toBe('published');
+  });
+
+  test('cursos, ocultar un curso lo quita de la tienda y ponerlo público lo regresa', async ({
+    page,
+    context,
+    courses,
+  }) => {
+    await installContentServer(context, courses);
+    const course = courses.world.subjects.find((row) => row.id === IDS.subjectOne);
+    if (!course) throw new Error('Falta el curso de prueba');
+    const inStore = page.getByRole('link', { name: new RegExp(course.title) });
+    await page.goto(paths.adminCourses);
+    const shown = page.getByRole('button', { name: prices.visibility.public });
+    const hidden = page.getByRole('button', { name: prices.visibility.hidden });
+    await expect(shown).toHaveAttribute('aria-pressed', 'true');
+    await hidden.click();
+    await page.getByRole('button', { name: prices.visibility.hide }).click();
+    await expect(page.getByText(prices.visibility.nowHidden(course.title))).toBeVisible();
+    await expect(hidden).toHaveAttribute('aria-pressed', 'true');
+    expect(course.status).toBe('hidden');
+    await page.goto(shellNavText.paths.catalog);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(inStore).toHaveCount(0);
+
+    await page.goto(paths.adminCourses);
+    await page
+      .getByRole('navigation', { name: prices.coursesTitle })
+      .getByRole('button', { name: new RegExp(course.title) })
+      .click();
+    await shown.click();
+    await expect(page.getByText(prices.visibility.nowPublic(course.title))).toBeVisible();
+    expect(course.status).toBe('published');
+    await page.goto(shellNavText.paths.catalog);
+    await expect(inStore.first()).toBeVisible();
   });
 
   test('cursos, el nombre de una clase abre su contenido y se regresa al panel', async ({

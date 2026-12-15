@@ -42,6 +42,8 @@ export interface ApprovalApi {
   /** Aprueba una clase, una unidad o el curso con todo lo pendiente que tenga dentro, y publica a sus padres */
   approve(kind: NodeKind, id: string): Promise<CourseAdminResult<ApprovalReply>>;
   pendingCount(): Promise<CourseAdminResult<PendingCount>>;
+  /** Pone público u oculto un curso ya aprobado. Oculto sale de la tienda y quien ya lo compró lo sigue viendo */
+  setCourseVisible(subjectId: string, visible: boolean): Promise<CourseAdminResult<true>>;
   /** Marca o desmarca como muestra una clase, o todas las de una unidad o un curso. Devuelve cuántas cambiaron */
   setSample(kind: NodeKind, id: string, on: boolean): Promise<CourseAdminResult<number>>;
   readDraft(subjectId: string): Promise<CourseAdminResult<PriceDraft | null>>;

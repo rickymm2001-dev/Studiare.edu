@@ -166,6 +166,7 @@ export const panelsLaneText = {
       newCourseLink: 'Dale ese rol en Personas.',
       status: {
         unpublished: 'Sin publicar',
+        hidden: 'Oculto',
         pending: (n: number) => `${String(n)} por aprobar`,
         missing: (n: number) => (n === 1 ? 'Falta 1 precio' : `Faltan ${String(n)} precios`),
         done: 'Con todos sus precios',
@@ -204,7 +205,20 @@ export const panelsLaneText = {
       useSumFor: (name: string) => `Poner en ${name} la suma de sus clases`,
       sumMissing: 'Falta el precio de alguna de sus clases',
       approveCourse: 'Aprobar curso',
-      courseApproved: 'Curso aprobado',
+      // El interruptor del curso. Público es aprobado y a la venta, oculto es fuera de la tienda
+      visibility: {
+        label: (course: string) => `Quién ve ${course}`,
+        public: 'Curso público',
+        hidden: 'Curso oculto',
+        hiddenHint:
+          'Está fuera de la tienda y nadie nuevo lo puede comprar. Quien ya lo compró lo sigue viendo.',
+        hideTitle: 'Ocultar el curso',
+        hideBody: (course: string) =>
+          `${course} sale de la tienda, con sus unidades y sus clases, y nadie nuevo lo podrá comprar. Quien ya lo compró lo sigue viendo. Lo puedes volver a poner público cuando quieras.`,
+        hide: 'Sí, ocultar',
+        nowHidden: (course: string) => `Listo, ${course} quedó oculto.`,
+        nowPublic: (course: string) => `Listo, ${course} ya está público.`,
+      },
       approveFor: (name: string) => `${name} está pendiente. Aprobar`,
       approveHint: 'Haz clic para aprobar',
       pendingHint:

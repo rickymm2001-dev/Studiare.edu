@@ -528,3 +528,100 @@ describe('sin sesión', () => {
     expect(await screen.findByText(copy.guest.title)).toBeVisible();
   });
 });
+
+describe('cuánto se ahorra', () => {
+  const save = copy.savings;
+  const note = () => screen.queryByRole('region', { name: save.label });
+  const sells = (productId: string, priceMxn: number) => ({ productId, priceMxn, accessMonths: 6 });
+  /** Una unidad (A) con dos clases de pago y una de muestra, en un curso que no se vende completo */
+  const unitAt = (unitMxn: number, lessonMxn: number) => () =>
+    Promise.resolve({
+      ok: true as const,
+      catalog: {
+        subjects: [
+          {
+            id: 's1',
+            slug: 'materia',
+            title: 'Materia',
+            description: '',
+            position: 0,
+            offer: null,
+            blocks: [
+              {
+                id: 'b1',
+                subjectId: 's1',
+                slug: 'a',
+                title: 'Anatomía del tórax',
+                description: '',
+                position: 0,
+                offer: sells(A, unitMxn),
+                lessons: [B, C, CHECKOUT].map((productId, position) => ({
+                  id: `l${String(position)}`,
+                  blockId: 'b1',
+                  title: `Clase ${String(position)}`,
+                  description: '',
+                  durationSeconds: null,
+                  position,
+                  isFreeSample: position === 2,
+                  offer: sells(productId, lessonMxn),
+                })),
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+  it('debajo del total dice cuánto, por qué y a cuántas clases equivale, con el cupón incluido', async () => {
+    fill(A);
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 450, 50)], { code: 'PRUEBA' })),
+      loadCatalog: unitAt(450, 500),
+    });
+    expect(await screen.findByText(save.total(price(600)))).toBeVisible();
+    const region = note();
+    expect(region).not.toBeNull();
+    const inside = within(region as HTMLElement);
+    expect(inside.getByText(save.both(price(550), price(50)))).toBeVisible();
+    // Cada clase suelta vale 500, así que 600 son más de una
+    expect(inside.getByText(save.equalsMore(1))).toBeVisible();
+    expect(inside.getByText(save.basis(price(500)))).toBeVisible();
+    expect(screen.getByRole('complementary', { name: copy.screen.summaryLabel })).toContainElement(
+      region,
+    );
+    // El total sigue siendo el del servidor
+    expect(screen.getAllByText(price(400)).length).toBeGreaterThan(0);
+  });
+
+  it('con solo el cupón y sin catálogo también lo dice', async () => {
+    fill(A, B);
+    mount({
+      quote: () => Promise.resolve(two('PRUEBA', 10)),
+      loadCatalog: () => Promise.resolve({ ok: false, reason: 'failed' }),
+    });
+    expect(await screen.findByText(save.total(price(10)))).toBeVisible();
+    expect(screen.getByText(save.coupon)).toBeVisible();
+    // Sin catálogo no se sabe cuánto vale una clase, así que no inventa una equivalencia
+    expect(screen.queryByText(/Equivale/)).toBeNull();
+  });
+
+  it('sin ahorro no sale nada', async () => {
+    fill(A);
+    const loadCatalog = vi.fn(unitAt(1000, 500));
+    mount({ quote: () => Promise.resolve(accepted([line(A, 1000)])), loadCatalog });
+    await screen.findByRole('list');
+    await waitFor(() => {
+      expect(loadCatalog).toHaveBeenCalled();
+    });
+    expect(note()).toBeNull();
+  });
+
+  it('quien no ha entrado lo ve con los precios del catálogo', async () => {
+    fill(A);
+    mount({ signedOut: true, loadCatalog: unitAt(500, 500) });
+    expect(await screen.findByText(save.total(price(500)))).toBeVisible();
+    expect(screen.getByText(save.bundle)).toBeVisible();
+    expect(screen.getByText(save.equals(1))).toBeVisible();
+    expect(screen.getByText(save.basis(price(500)))).toBeVisible();
+  });
+});

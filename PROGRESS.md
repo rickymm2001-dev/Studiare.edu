@@ -1293,3 +1293,7 @@ Preguntas para Ricardo que no frenan
     - «Pendiente» y «Fuera de la tienda» van subrayados porque se tocan, y la explicación va antes de la tabla. En el teléfono Σ dice «Sumar»
     - Bajo los promotores se lee cómo sale el saldo, y en la ficha del instructor un botón apagado dice por qué
     - No se tocó lo que Ricardo dibujó así (formatos de dinero de la tabla, columnas). Una columna «Vendido» quedó en IDEAS.md. Eran solo del dato de ejemplo el total que no cuadra con las compras, «Alumnos» vacío en promotores y «Todavía no hay instructores»
+- Curso público u oculto, y el ahorro en el carrito (2026-12-15, pedidos por Ricardo)
+  - En Cursos y precios, donde decía «Curso aprobado» ahora hay un botón de dos posiciones, «Curso público» y «Curso oculto». Ocultar pide confirmación, saca el curso de la tienda y quien ya lo compró lo sigue viendo. Usa la función que ya existía, `instr_set_status`, así que no pidió cambio de base
+  - En el carrito, debajo del total, sale cuánto se ahorra el alumno (el cupón más la diferencia contra comprar las clases por separado) y a cuántas clases equivale. La cuenta usa el precio normal promedio de las clases que lleva y redondea hacia abajo. Si el ahorro no alcanza para una clase solo sale el monto, y sin ahorro no sale nada. Nunca cambia lo que se cobra
+  - La diferencia contra las clases sueltas solo se calcula si todas las clases de paga del curso tienen precio

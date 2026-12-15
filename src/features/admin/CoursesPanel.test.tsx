@@ -45,6 +45,9 @@ function fakeApproval() {
     pendingCount: vi.fn<ApprovalApi['pendingCount']>(() =>
       Promise.resolve(ok({ lessons: 0, subjects: 0 })),
     ),
+    setCourseVisible: vi.fn<ApprovalApi['setCourseVisible']>(() =>
+      Promise.resolve(ok(true as const)),
+    ),
     setSample: vi.fn<ApprovalApi['setSample']>(() => Promise.resolve(ok(1))),
     readDraft: vi.fn<ApprovalApi['readDraft']>(() => Promise.resolve(ok(null))),
     saveDraft: vi.fn<ApprovalApi['saveDraft']>(() => Promise.resolve(ok(true as const))),
@@ -144,7 +147,8 @@ describe('CoursesPanel. La hoja del curso', () => {
     expect(await priceBox(copy.wholeCourse)).toHaveValue('');
     expect(monthsBox('Hombro')).toHaveValue('6');
     expect(rowOf('Hombro').getByText(copy.statusNames.published)).toBeInTheDocument();
-    expect(screen.getByText(copy.courseApproved)).toBeInTheDocument();
+    expect(button(copy.visibility.public)).toHaveAttribute('aria-pressed', 'true');
+    expect(button(copy.visibility.hidden)).toHaveAttribute('aria-pressed', 'false');
     expect(button(copy.nothing)).toBeDisabled();
     expect(button(copy.draft.save)).toBeDisabled();
   });
@@ -454,8 +458,78 @@ describe('CoursesPanel. Aprobar', () => {
     const note = await screen.findByText(new RegExp(copy.approveMissing(['Codo']).slice(0, 40)));
     expect(note).toHaveTextContent(copy.approved(copy.wholeCourse, 2));
     expect(approval.approve).toHaveBeenCalledWith('subject', 's1');
-    expect(screen.queryByText(copy.courseApproved)).not.toBeInTheDocument();
+    // Ya está publicado, así que también se puede ocultar mientras algo espera
+    expect(button(copy.visibility.public)).toHaveAttribute('aria-pressed', 'true');
   });
+});
+
+describe('CoursesPanel. Curso público y curso oculto', () => {
+  /** Anatomía con el estado que le va dejando la base */
+  const world = (first: string) => {
+    let status = first;
+    const approval = fakeApproval();
+    approval.setCourseVisible.mockImplementation((_id, visible) => {
+      status = visible ? 'published' : 'hidden';
+      return Promise.resolve(ok(true as const));
+    });
+    const api = anatomyApi([], {
+      listSubjects: () => Promise.resolve(ok([subject('s1', 'Anatomía', { status })])),
+    });
+    return { approval, api };
+  };
+
+  it('ocultar pregunta antes, lo dice en la hoja y en la lista, y vuelve a público de un clic', async () => {
+    const { approval, api } = world('published');
+    const { user, recount } = show(api, approval);
+    await user.click(await screen.findByRole('button', { name: copy.visibility.hidden }));
+    expect(ask().getByText(copy.visibility.hideBody('Anatomía'))).toBeInTheDocument();
+    expect(approval.setCourseVisible).not.toHaveBeenCalled();
+    await user.click(ask().getByRole('button', { name: copy.visibility.hide }));
+    expect(await screen.findByText(copy.visibility.nowHidden('Anatomía'))).toBeInTheDocument();
+    expect(approval.setCourseVisible).toHaveBeenLastCalledWith('s1', false);
+    expect(await screen.findByText(copy.visibility.hiddenHint)).toBeInTheDocument();
+    expect(button(copy.visibility.hidden)).toHaveAttribute('aria-pressed', 'true');
+    const courses = within(screen.getByRole('navigation', { name: copy.coursesTitle }));
+    expect(courses.getByText(copy.status.hidden)).toBeInTheDocument();
+    expect(recount).toHaveBeenCalled();
+
+    await user.click(button(copy.visibility.public));
+    expect(await screen.findByText(copy.visibility.nowPublic('Anatomía'))).toBeInTheDocument();
+    expect(approval.setCourseVisible).toHaveBeenLastCalledWith('s1', true);
+    await waitFor(() => {
+      expect(screen.queryByText(copy.visibility.hiddenHint)).not.toBeInTheDocument();
+    });
+  });
+
+  it('cancelar lo deja público, y el que ya está marcado no hace nada', async () => {
+    const { approval, api } = world('published');
+    const { user } = show(api, approval);
+    await user.click(await screen.findByRole('button', { name: copy.visibility.public }));
+    await user.click(button(copy.visibility.hidden));
+    await user.click(ask().getByRole('button', { name: admin.cancel }));
+    expect(approval.setCourseVisible).not.toHaveBeenCalled();
+    expect(button(copy.visibility.public)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('si la base no lo deja publicar dice por qué y sigue oculto', async () => {
+    const { approval, api } = world('hidden');
+    approval.setCourseVisible.mockResolvedValue(fail('invalid', 'Publica al menos un bloque'));
+    const { user } = show(api, approval);
+    await user.click(await screen.findByRole('button', { name: copy.visibility.public }));
+    expect(await screen.findByText('Publica al menos un bloque')).toBeInTheDocument();
+    expect(button(copy.visibility.hidden)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it.each(['draft', 'pending'])(
+    'un curso en %s todavía no tiene el interruptor',
+    async (status) => {
+      show(world(status).api);
+      await screen.findByRole('heading', { name: 'Anatomía', level: 2 });
+      expect(
+        screen.queryByRole('button', { name: copy.visibility.hidden }),
+      ).not.toBeInTheDocument();
+    },
+  );
 });
 
 describe('CoursesPanel. Las clases de muestra', () => {

@@ -1,9 +1,10 @@
 // El carrito de cursos (/carrito). Lista lo que el alumno juntó en este dispositivo, deja aplicar un cupón y paga todo en
 // una sola compra. Se ve sin sesión, con lo que el catálogo público dice de cada curso, y para ver el total y pagar pide
 // entrar. Con sesión, el total, el descuento y la validez de cada curso salen siempre de la cotización del servidor
-// (quote_course_cart). Aquí no se calcula ni se escribe ningún precio. Con la bandera courseCart apagada la ruta lleva
-// al catálogo y todo sigue como antes, con la compra directa de un curso. Con la bandera courseMercadoPago la única forma
-// de pago es Mercado Pago, y ahí el alumno elige tarjeta, OXXO, SPEI o saldo
+// (quote_course_cart). Aquí no se calcula ni se escribe ningún precio. Debajo del total se dice cuánto se ahorra y a qué
+// equivale, que es informativo (savings.ts). Con la bandera courseCart apagada la ruta lleva al catálogo y todo sigue
+// como antes, con la compra directa de un curso. Con la bandera courseMercadoPago la única forma de pago es Mercado
+// Pago, y ahí el alumno elige tarjeta, OXXO, SPEI o saldo
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -26,6 +27,8 @@ import {
   SummaryBlock,
   type LineView,
 } from './CartParts';
+import { cartSavings, indexCatalog, type CatalogEntry } from './savings';
+import { SavingsNote } from './SavingsNote';
 import { useCartIds } from './useCart';
 import { useCartQuote } from './useCartQuote';
 
@@ -85,30 +88,20 @@ function CartBody({
   const view = q.view;
   const guest = guestByCloud || view?.status === 'unauthorized';
 
-  // Para quien no ha entrado, lo que el catálogo público dice de cada curso
-  const [offers, setOffers] = useState<Map<string, { title: string; priceMxn: number }>>(new Map());
+  // Lo que el catálogo público dice de cada curso. Da los títulos y precios a quien no ha entrado, y a todos lo que
+  // costaría comprar lo mismo por separado. Si no carga, el carrito sigue igual y solo falta el ahorro
+  const [offers, setOffers] = useState<Map<string, CatalogEntry>>(new Map());
+  const hasItems = ids.length > 0;
   useEffect(() => {
-    if (!guest || ids.length === 0) return;
+    if (!hasItems) return;
     let stopped = false;
     void loadCatalog().then((result) => {
-      if (stopped || !result.ok) return;
-      const map = new Map<string, { title: string; priceMxn: number }>();
-      for (const subject of result.catalog.subjects) {
-        const add = (offer: { productId: string; priceMxn: number } | null, title: string) => {
-          if (offer) map.set(offer.productId, { title, priceMxn: offer.priceMxn });
-        };
-        add(subject.offer, subject.title);
-        for (const block of subject.blocks) {
-          add(block.offer, block.title);
-          for (const lesson of block.lessons) add(lesson.offer, lesson.title);
-        }
-      }
-      setOffers(map);
+      if (!stopped && result.ok) setOffers(indexCatalog(result.catalog));
     });
     return () => {
       stopped = true;
     };
-  }, [guest, ids.length, loadCatalog]);
+  }, [hasItems, loadCatalog]);
 
   const ready = view?.status === 'ready' ? view : null;
   const quoted = ready?.quote ?? null;
@@ -135,6 +128,17 @@ function CartBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- los títulos viven en un Map estable
     [ids, ready, quoted, offers, guest, view],
   );
+
+  // Con sesión cuenta solo lo que entra en el total. Sin sesión, lo que el catálogo dice de cada curso
+  const savings = useMemo(() => {
+    if (quoted) return cartSavings(quoted.lines, offers, quoted.discountMxn);
+    if (!guest) return null;
+    const known = ids.flatMap((productId) => {
+      const entry = offers.get(productId);
+      return entry ? [{ productId, listMxn: entry.priceMxn }] : [];
+    });
+    return cartSavings(known, offers, 0);
+  }, [quoted, guest, ids, offers]);
 
   const oxxoMax = quoted?.oxxoMaxMxn ?? ready?.oxxoMaxMxn ?? null;
   const oxxoOver = quoted !== null && oxxoMax !== null && quoted.chargedMxn > oxxoMax;
@@ -278,20 +282,23 @@ function CartBody({
           className="flex flex-col gap-4 lg:sticky lg:top-24"
         >
           {guest ? (
-            <div className={cn(summaryCard, 'gap-3')}>
-              <h2 className="m-0 text-lg font-bold text-fg">{text.guest.title}</h2>
-              <p className="m-0 text-sm text-fg-muted">{text.guest.body}</p>
-              <Button asChild>
-                <Link to={accessLaneText.paths.signIn} state={{ from: text.paths.cart }}>
-                  {text.guest.signIn}
-                </Link>
-              </Button>
-              <Button asChild variant="secondary">
-                <Link to={accessLaneText.paths.signUp} state={{ from: text.paths.cart }}>
-                  {text.guest.signUp}
-                </Link>
-              </Button>
-            </div>
+            <>
+              <div className={cn(summaryCard, 'gap-3')}>
+                <h2 className="m-0 text-lg font-bold text-fg">{text.guest.title}</h2>
+                <p className="m-0 text-sm text-fg-muted">{text.guest.body}</p>
+                <Button asChild>
+                  <Link to={accessLaneText.paths.signIn} state={{ from: text.paths.cart }}>
+                    {text.guest.signIn}
+                  </Link>
+                </Button>
+                <Button asChild variant="secondary">
+                  <Link to={accessLaneText.paths.signUp} state={{ from: text.paths.cart }}>
+                    {text.guest.signUp}
+                  </Link>
+                </Button>
+              </div>
+              {savings ? <SavingsNote savings={savings} /> : null}
+            </>
           ) : ready ? (
             <>
               <div className={summaryCard}>
@@ -310,6 +317,7 @@ function CartBody({
                   }}
                 />
                 {quoted ? <SummaryBlock quote={quoted} changed={changed} /> : null}
+                {savings ? <SavingsNote savings={savings} /> : null}
                 {blockText ? (
                   <p
                     role="status"

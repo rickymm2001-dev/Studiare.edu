@@ -259,7 +259,15 @@ describe('clases de muestra', () => {
   it('sin precio no cuentan como pendientes de su curso', () => {
     // Curso completo, dos unidades, Codo y Corazón
     expect(courseStatuses([sheet])).toEqual([
-      { subjectId: 's1', title: 'Anatomía', total: 5, missing: 5, pending: 0, published: true },
+      {
+        subjectId: 's1',
+        title: 'Anatomía',
+        total: 5,
+        missing: 5,
+        pending: 0,
+        published: true,
+        hidden: false,
+      },
     ]);
   });
 });
@@ -323,9 +331,33 @@ describe('overallStatus', () => {
   it('suma lo que falta en todos los cursos', () => {
     expect(
       overallStatus([
-        { subjectId: 'a', title: 'A', missing: 3, total: 5, pending: 0, published: true },
-        { subjectId: 'b', title: 'B', missing: 0, total: 4, pending: 0, published: true },
-        { subjectId: 'c', title: 'C', missing: 1, total: 2, pending: 0, published: true },
+        {
+          subjectId: 'a',
+          title: 'A',
+          missing: 3,
+          total: 5,
+          pending: 0,
+          published: true,
+          hidden: false,
+        },
+        {
+          subjectId: 'b',
+          title: 'B',
+          missing: 0,
+          total: 4,
+          pending: 0,
+          published: true,
+          hidden: false,
+        },
+        {
+          subjectId: 'c',
+          title: 'C',
+          missing: 1,
+          total: 2,
+          pending: 0,
+          published: true,
+          hidden: false,
+        },
       ]),
     ).toEqual({ missing: 4, courses: 2, total: 3 });
   });
@@ -352,6 +384,20 @@ describe('defaultMonths', () => {
 });
 
 describe('courseStatuses', () => {
+  it('un curso oculto lo dice, y sin verse no le falta ningún precio', () => {
+    const sheet = buildSheet(
+      { ...SUBJECT, status: 'hidden' },
+      [{ id: 'b1', title: 'Miembro superior' }],
+      new Map([['b1', [{ id: 'l1', title: 'Hombro' }]]]),
+      [],
+    );
+    expect(courseStatuses([sheet])[0]).toMatchObject({
+      published: false,
+      hidden: true,
+      missing: 0,
+    });
+  });
+
   it('cuenta lo publicado de cada curso y lo que no tiene precio, sin borradores', () => {
     const lessons = new Map([
       [
@@ -369,8 +415,24 @@ describe('courseStatuses', () => {
       buildSheet({ id: 's2', title: 'Fisiología', status: 'draft' }, [], new Map(), []),
     ];
     expect(courseStatuses(sheets)).toEqual([
-      { subjectId: 's1', title: 'Anatomía', total: 3, missing: 2, pending: 0, published: true },
-      { subjectId: 's2', title: 'Fisiología', total: 0, missing: 0, pending: 0, published: false },
+      {
+        subjectId: 's1',
+        title: 'Anatomía',
+        total: 3,
+        missing: 2,
+        pending: 0,
+        published: true,
+        hidden: false,
+      },
+      {
+        subjectId: 's2',
+        title: 'Fisiología',
+        total: 0,
+        missing: 0,
+        pending: 0,
+        published: false,
+        hidden: false,
+      },
     ]);
   });
 

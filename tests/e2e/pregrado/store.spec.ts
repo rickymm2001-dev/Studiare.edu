@@ -280,6 +280,41 @@ test.describe('carrito de pregrado', () => {
     expect(quote?.body).toMatchObject({ p_products: [IDS.productBlockA], p_coupon: 'PRUEBA10' });
   });
 
+  test('debajo del total dice cuánto se ahorra por el paquete y el cupón, y a cuántas clases equivale', async ({
+    page,
+    courses,
+  }) => {
+    // La unidad queda con dos clases de pago que sueltas cuestan, cada una, lo mismo que la unidad
+    const { lessons, products, prices } = courses.world;
+    const sample = lessons.find((row) => row.id === IDS.lessonSample);
+    const product = products.find((row) => row.id === IDS.productLessonMain);
+    const loose = prices.find((row) => row.productId === IDS.productLessonMain);
+    if (!sample || !product || !loose) throw new Error('Falta la clase de prueba');
+    const saved = WORLD_PRICES.block;
+    const twin = '00000009-0000-4000-8000-000000000099';
+    sample.isFreeSample = false;
+    loose.amountMxn = saved;
+    products.push({ ...product, id: twin, targetId: IDS.lessonSample });
+    prices.push({ ...loose, id: '00000009-0000-4000-8000-000000000098', productId: twin });
+    await page.goto('/cursos/materia-uno/bloque-a');
+    await page
+      .getByRole('button', { name: detail.units.addUnitLabel('Bloque de prueba A') })
+      .click();
+    await expect(page.getByText(detail.units.inCart).first()).toBeVisible();
+    await page.goto('/carrito');
+    const note = page.getByRole('region', { name: cart.savings.label });
+    await expect(note.getByText(cart.savings.total(price(saved)))).toBeVisible();
+    await expect(note.getByText(cart.savings.bundle)).toBeVisible();
+    await expect(note.getByText(cart.savings.equals(1), { exact: true })).toBeVisible();
+    await page.getByLabel(cart.coupon.label).fill('PRUEBA10');
+    await page.getByRole('button', { name: cart.coupon.apply }).click();
+    // El servidor de prueba redondea el descuento a pesos
+    const coupon = Math.round(WORLD_PRICES.block * 0.1);
+    await expect(note.getByText(cart.savings.total(price(saved + coupon)))).toBeVisible();
+    await expect(note.getByText(cart.savings.both(price(saved), price(coupon)))).toBeVisible();
+    await expect(note.getByText(cart.savings.equalsMore(1), { exact: true })).toBeVisible();
+  });
+
   test('un código que el servidor rechaza se dice y el carrito sigue en pie', async ({ page }) => {
     await page.goto('/cursos/materia-uno/bloque-a');
     await page

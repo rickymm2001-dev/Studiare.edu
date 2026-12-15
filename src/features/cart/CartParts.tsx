@@ -1,5 +1,6 @@
 // Las piezas de la pantalla del carrito. Una línea del carrito, el cupón, el resumen con el total y la forma de pago.
-// Todo monto que se pinta aquí ya viene del servidor (quote_course_cart). Nada se suma ni se descuenta en el cliente
+// Todo monto que se pinta aquí ya viene del servidor (quote_course_cart). Nada se suma ni se descuenta en el cliente.
+// El ahorro, que es informativo, vive aparte en savings.ts y SavingsNote.tsx
 import { Trash2 } from 'lucide-react';
 import { useId, useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';

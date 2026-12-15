@@ -1,7 +1,7 @@
-// La hoja de un curso, a la derecha de Cursos y precios. Aprobar el curso, quién lo da, el precio de todas sus clases y sus
-// meses de una vez, y la tabla para cambiar cada renglón. Lo de la tabla se guarda junto, con una confirmación que enseña
-// qué cambia, o se deja como borrador que solo ve el admin. El cobro siempre lee el precio vigente de la base
-import { Check } from 'lucide-react';
+// La hoja de un curso, a la derecha de Cursos y precios. Aprobar el curso, ponerlo público u oculto, quién lo da, el precio
+// de todas sus clases y sus meses de una vez, y la tabla para cambiar cada renglón. Lo de la tabla se guarda junto, con una
+// confirmación que enseña qué cambia, o se deja como borrador que solo ve el admin. El cobro siempre lee el precio vigente
+// de la base
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApprovalApi, DraftRow } from '@/data/admin/approval/types';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
@@ -20,6 +20,7 @@ import { showDate } from '../courseAdminDates';
 import { ActionNote, ConfirmPanel, FailureNotice } from '../CourseAdminShared';
 import { failureOf, failureText, text, useActionNote, type LoadState } from '../courseAdminState';
 import { SubjectOwner } from '../SubjectOwner';
+import { CourseVisibility } from './CourseVisibility';
 import { PriceTable } from './PriceTable';
 import {
   courseMonths,
@@ -53,7 +54,8 @@ type Edits = Record<string, string>;
 type Ask =
   | { kind: 'table' }
   | { kind: 'price'; amountMxn: number; changes: PriceChange[]; others: number }
-  | { kind: 'sample'; row: PriceRow; on: boolean };
+  | { kind: 'sample'; row: PriceRow; on: boolean }
+  | { kind: 'hide' };
 
 async function saveOne(
   api: CourseAdminApi,
@@ -353,6 +355,17 @@ export function CourseSheetPanel({
     onCatalogChanged();
   };
 
+  const setVisible = async (visible: boolean) => {
+    if ((await run(() => approval.setCourseVisible(sheet.subjectId, visible))) === null) return;
+    setNote({
+      kind: 'ok',
+      text: visible
+        ? copy.visibility.nowPublic(sheet.title)
+        : copy.visibility.nowHidden(sheet.title),
+    });
+    onCatalogChanged();
+  };
+
   const showInStore = async (row: PriceRow) => {
     const { product } = row;
     if (!product) return;
@@ -381,21 +394,49 @@ export function CourseSheetPanel({
             </CardTitle>
             <p className="text-sm text-fg-muted">{copy.counts(sheet.units, sheet.lessons)}</p>
           </div>
-          {pending && subjectRow ? (
-            <Button
-              className="bg-success text-surface hover:bg-success"
-              disabled={busy}
-              onClick={() => void approve(subjectRow)}
-            >
-              {copy.approveCourse}
-            </Button>
-          ) : subjectRow?.status === 'published' ? (
-            <span className="inline-flex min-h-touch items-center gap-2 rounded-full bg-success px-5 font-bold text-surface [&_svg]:size-5">
-              <Check aria-hidden />
-              {copy.courseApproved}
-            </span>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-3">
+            {pending && subjectRow ? (
+              <Button
+                className="bg-success text-surface hover:bg-success"
+                disabled={busy}
+                onClick={() => void approve(subjectRow)}
+              >
+                {copy.approveCourse}
+              </Button>
+            ) : null}
+            {/* Un borrador y lo que espera su primera aprobación no se esconden, todavía nadie los ve */}
+            {subjectRow?.status === 'published' || subjectRow?.status === 'hidden' ? (
+              <CourseVisibility
+                course={sheet.title}
+                visible={subjectRow.status === 'published'}
+                busy={busy}
+                onChange={(visible) => {
+                  // Ponerlo público va de una vez. Ocultarlo lo quita de la venta, así que se pregunta
+                  if (visible) void setVisible(true);
+                  else {
+                    touch();
+                    setAsk({ kind: 'hide' });
+                  }
+                }}
+              />
+            ) : null}
+          </div>
         </header>
+
+        {subjectRow?.status === 'hidden' ? (
+          <p className="rounded-lg bg-muted px-4 py-3 text-sm">{copy.visibility.hiddenHint}</p>
+        ) : null}
+        {ask?.kind === 'hide' ? (
+          <ConfirmPanel
+            title={copy.visibility.hideTitle}
+            body={copy.visibility.hideBody(sheet.title)}
+            confirmLabel={copy.visibility.hide}
+            tone="primary"
+            busy={busy}
+            onConfirm={() => void setVisible(false)}
+            onCancel={closeAsk}
+          />
+        ) : null}
 
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)] xl:gap-0">
           {subject ? (

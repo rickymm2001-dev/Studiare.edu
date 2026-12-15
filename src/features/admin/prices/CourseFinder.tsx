@@ -118,6 +118,7 @@ function statusText(status: CourseStatus): { text: string; tone: string } {
   if (waiting.length > 0) {
     return { text: waiting.join(' • '), tone: 'font-semibold text-warning' };
   }
+  if (status.hidden) return { text: copy.status.hidden, tone: 'font-semibold text-fg-muted' };
   if (!status.published) return { text: copy.status.unpublished, tone: 'text-fg-muted' };
   return { text: copy.status.done, tone: 'font-semibold text-success' };
 }

@@ -377,6 +377,8 @@ export interface CourseStatus {
   pending: number;
   /** Si el alumno ve el curso */
   published: boolean;
+  /** Aprobado y fuera de la tienda */
+  hidden: boolean;
 }
 
 /** Cuánto falta en toda la tienda, para la línea de resumen */
@@ -407,13 +409,15 @@ export function rowsOnSale(sheet: CourseSheet): PriceRow[] {
 export function courseStatuses(sheets: readonly CourseSheet[]): CourseStatus[] {
   return sheets.map((sheet) => {
     const shown = rowsOnSale(sheet);
+    const status = sheet.rows.find((row) => row.kind === 'subject')?.status;
     return {
       subjectId: sheet.subjectId,
       title: sheet.title,
       total: shown.length,
       missing: shown.filter((row) => row.currentMxn === null).length,
       pending: pendingLessons(sheet),
-      published: sheet.rows.some((row) => row.kind === 'subject' && row.status === 'published'),
+      published: status === 'published',
+      hidden: status === 'hidden',
     };
   });
 }

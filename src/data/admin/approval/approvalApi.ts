@@ -97,6 +97,20 @@ export function pendingCount(cloud: CourseAdminCloud) {
   });
 }
 
+/**
+ * Pone público u oculto un curso ya aprobado, con la misma función del panel del instructor (instr_set_status). La base
+ * contesta invalid, con su texto, si el curso no tiene ninguna unidad publicada que enseñar
+ */
+export function setCourseVisible(cloud: CourseAdminCloud, subjectId: string, visible: boolean) {
+  const status = visible ? 'published' : 'hidden';
+  return call<true>(
+    cloud,
+    'instr_set_status',
+    { p_kind: 'subject', p_id: subjectId, p_status: status },
+    (data) => (data === status ? { value: true } : null),
+  );
+}
+
 /** Marca o desmarca como muestra una clase, o todas las de una unidad o un curso. Devuelve cuántas cambiaron */
 export function setSample(cloud: CourseAdminCloud, kind: NodeKind, id: string, on: boolean) {
   return call<number>(

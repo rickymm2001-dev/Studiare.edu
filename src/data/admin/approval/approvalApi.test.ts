@@ -70,6 +70,25 @@ describe('aprobar', () => {
   });
 });
 
+describe('curso público u oculto', () => {
+  it('manda el estado que pide y lo da por hecho solo si la base contesta ese mismo', async () => {
+    const hidden = rpcCloud({ data: 'hidden' });
+    expect(await api.setCourseVisible(hidden.cloud, S1, false)).toEqual({ ok: true, value: true });
+    expect(hidden.rpc).toHaveBeenCalledWith('instr_set_status', {
+      p_kind: 'subject',
+      p_id: S1,
+      p_status: 'hidden',
+    });
+    const shown = rpcCloud({ data: 'published' });
+    expect(await api.setCourseVisible(shown.cloud, S1, true)).toEqual({ ok: true, value: true });
+    const waiting = rpcCloud({ data: 'pending' });
+    expect(await api.setCourseVisible(waiting.cloud, S1, true)).toEqual({
+      ok: false,
+      reason: 'unknown',
+    });
+  });
+});
+
 describe('clases de muestra', () => {
   it('regresa cuántas cambiaron, también si fue ninguna', async () => {
     const { cloud, rpc } = rpcCloud({ data: 4 });
@@ -122,6 +141,7 @@ describe('el objeto de las pantallas', () => {
     const down = { ok: false, reason: 'network' };
     expect(await none.approve('lesson', L1)).toEqual(down);
     expect(await none.pendingCount()).toEqual(down);
+    expect(await none.setCourseVisible(S1, false)).toEqual(down);
     expect(await none.setSample('lesson', L1, true)).toEqual(down);
     expect(await none.readDraft(S1)).toEqual(down);
     expect(await none.saveDraft(S1, [])).toEqual(down);

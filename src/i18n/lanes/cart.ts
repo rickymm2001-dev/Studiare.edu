@@ -78,6 +78,21 @@ export const cartLaneText = {
     courses: (count: number) => (count === 1 ? '1 curso' : `${String(count)} cursos`),
     noDiscountChange: 'El descuento ya viene en el precio de cada curso.',
   },
+  // Cuánto se ahorra y a cuántas clases equivale. La cuenta vive en src/features/cart/savings.ts
+  savings: {
+    label: 'Lo que te ahorras',
+    total: (amount: string) => `Te ahorras ${amount}`,
+    bundle: 'Frente a comprar lo mismo por separado.',
+    coupon: 'Con tu cupón.',
+    both: (bundle: string, coupon: string) =>
+      `${bundle} frente a comprar lo mismo por separado y ${coupon} con tu cupón.`,
+    equals: (count: number) =>
+      count === 1 ? 'Equivale a 1 clase' : `Equivale a ${String(count)} clases`,
+    equalsMore: (count: number) =>
+      count === 1 ? 'Equivale a más de 1 clase' : `Equivale a más de ${String(count)} clases`,
+    basis: (amount: string) =>
+      `Calculado con el precio normal de las clases que llevas, ${amount} en promedio.`,
+  },
   pay: {
     methodsLabel: 'Cómo quieres pagar',
     oxxoOver: (max: string) => `OXXO acepta hasta ${max} por compra y tu total lo pasa.`,
