@@ -819,6 +819,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'lesson_transcripts',
         'admin_access_gate',
         'waitlist_early_code',
+        'course_cart_mercadopago',
       ],
       functions: [
         'lesson-playback',
