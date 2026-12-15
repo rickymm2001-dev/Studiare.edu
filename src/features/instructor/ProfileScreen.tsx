@@ -1,10 +1,9 @@
 // Mi perfil público (instructor). Dirección, nombre, una línea, semblanza y foto. Un administrador lo revisa antes de
 // publicarlo, y cada cambio de texto, de dirección o de foto lo regresa a revisión. La foto se recorta con el mismo
 // recortador de la foto de perfil, se sube a su carpeta y no admite direcciones de otros sitios. Solo con la bandera
-// instructorProfiles prendida. Sin ella lleva a Mis materias y no pide nada a la nube
+// instructorProfiles prendida. Sin ella el panel no sale en Instructor
 import { ImagePlus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useRef, useState, type SyntheticEvent } from 'react';
-import { Navigate } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { ProfileWriteFailure, SaveProfileResult } from '@/data/instructor/profiles';
 import { PROFILE_LIMITS, SLUG_PATTERN } from '@/data/instructor/profiles';
@@ -16,7 +15,6 @@ import {
 import { instructorPath } from '@/features/instructors/paths';
 import { useLoaded } from '@/features/store/useLoaded';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
-import { panelsLaneText } from '@/i18n/lanes/panels';
 import { t } from '@/i18n/es-MX';
 import { Avatar } from '@/ui/components/avatar';
 import { Badge } from '@/ui/components/badge';
@@ -266,7 +264,7 @@ export function InstructorProfileScreen({
 }) {
   const load = useCallback(() => (enabled ? api.load() : Promise.resolve(null)), [api, enabled]);
   const { state, retry } = useLoaded(load);
-  if (!enabled) return <Navigate to={panelsLaneText.paths.instructorSubjects} replace />;
+  if (!enabled) return null;
   return (
     <Panel title={copy.title} description={copy.description}>
       {state.status === 'loading' ? <LoadingState label={copy.loading} /> : null}

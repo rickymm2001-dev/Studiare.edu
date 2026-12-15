@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+// Mazos en pregrado. Solo los mazos del alumno, que crea, sube y exporta. Los precargados son del ENARM, por
+// especialidad, y no salen ni los empacados en la app ni los de la nube. Se prueban en tests/enarm-en-pausa
+import 'fake-indexeddb/auto';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useCloud } from '@/app/cloudState';
+import { SCREENS } from '@/app/screens';
+import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
+import { isPregradoBuild } from '@/config/audience';
+import { writeStoredFlags } from '@/config/featureFlags';
+import { fakeRpc } from '@/data/testing/bankCloud';
+import { subscribe } from '@/data/testing/fixtures';
+import { createManualDeck, saveManualNote } from '@/data/usecases/manualDecks';
+import { topicTaxonomy } from '@/demo/content';
+import { deckCatalogText } from '@/i18n/cloudDecks';
+import { deckStatsText } from '@/i18n/deckStats';
+import { t } from '@/i18n/es-MX';
+
+vi.setConfig({ testTimeout: 60_000 });
+const WAIT = { timeout: 30_000 };
+
+const holder = vi.hoisted((): { cloud: unknown } => ({ cloud: null }));
+vi.mock('@/data/cloud/client', () => ({
+  getCloud: () => holder.cloud,
+  cloudConfigured: () => holder.cloud !== null,
+  loadCloud: () => Promise.resolve(holder.cloud),
+}));
+
+let app: RenderedApp | undefined;
+afterEach(async () => {
+  cleanup();
+  await resetApp(app?.api);
+  app = undefined;
+  holder.cloud = null;
+  localStorage.clear();
+  useCloud.setState({ state: { status: 'off' } });
+});
+
+/** Las especialidades del ENARM, que son las ramas de los mazos precargados */
+const SPECIALTIES = topicTaxonomy.branches.map((branch) => branch.name);
+
+function expectNoCatalog() {
+  expect(screen.queryByRole('region', { name: t.decks.preloadedTitle })).toBeNull();
+  expect(screen.queryByRole('region', { name: deckCatalogText.title })).toBeNull();
+  expect(screen.queryByText(t.freePlan.catalog.notice)).toBeNull();
+  expect(screen.queryByRole('button', { name: t.decks.follow })).toBeNull();
+  const visible = document.body.textContent;
+  // Ni la lista ni un texto que la mencione, como la descripción de la pantalla
+  expect(visible).not.toMatch(/precargad/i);
+  expect(SPECIALTIES.filter((name) => visible.includes(name))).toEqual([]);
+}
+
+describe.runIf(isPregradoBuild())('Mazos en pregrado', () => {
+  it('muestra los mazos del alumno, crear, subir y exportar, sin los precargados', async () => {
+    const user = userEvent.setup();
+    app = await renderApp(SCREENS.decks.path, {
+      seed: async (api, student) => {
+        await subscribe(api, student);
+        const deck = await createManualDeck(api, student, { name: 'Mi mazo de histología' });
+        await saveManualNote(api, student, {
+          deckId: deck.id,
+          draft: { kind: 'basic', front: 'Frente', back: 'Reverso' },
+        });
+      },
+    });
+    const own = within(await screen.findByRole('region', { name: t.decks.yoursTitle }, WAIT));
+    expect(
+      await own.findByRole(
+        'button',
+        { name: t.decks.organizeLabel('Mi mazo de histología') },
+        WAIT,
+      ),
+    ).toBeVisible();
+    // Sus cifras y sus botones van en su misma fila, y el mazo no se repite en otra tarjeta
+    expect(
+      within(
+        own.getByRole('group', { name: deckStatsText.actions.label('Mi mazo de histología') }),
+      ).getByRole('button', { name: deckStatsText.actions.review }),
+    ).toBeVisible();
+    expect(screen.queryByRole('region', { name: deckStatsText.list.title })).toBeNull();
+    expect(await screen.findByLabelText(t.importer.fileLabel, undefined, WAIT)).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: t.exporter.title }, WAIT)).toBeVisible();
+    expectNoCatalog();
+
+    await user.type(own.getByLabelText(t.decks.nameLabel), 'Mi mazo de embriología');
+    await user.click(own.getByRole('button', { name: t.decks.createButton }));
+    // Al crearlo se abre su editor, para escribir la primera tarjeta de una vez
+    const editor = await screen.findByRole(
+      'dialog',
+      { name: t.decks.editor.title('Mi mazo de embriología') },
+      WAIT,
+    );
+    await user.click(within(editor).getByRole('button', { name: t.decks.editor.close }));
+    expect(
+      await own.findByRole(
+        'button',
+        { name: t.decks.organizeLabel('Mi mazo de embriología') },
+        WAIT,
+      ),
+    ).toBeVisible();
+    expectNoCatalog();
+  });
+
+  it('con la cuenta conectada y el catálogo de la nube prendido tampoco sale ni se le pide al servidor', async () => {
+    const list = vi.fn(() => ({ canDownload: true, decks: [] }));
+    holder.cloud = fakeRpc({ deck_catalog_list: list });
+    writeStoredFlags({ deckCatalogCloud: true });
+    useCloud.setState({
+      state: {
+        status: 'linked',
+        identity: { authId: 'cuenta', email: 'ana@ejemplo.mx', role: 'student', alias: 'Ana' },
+      },
+    });
+    app = await renderApp(SCREENS.decks.path);
+    await screen.findByRole('region', { name: t.decks.yoursTitle }, WAIT);
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: t.decks.summary.label })).toBeVisible();
+    }, WAIT);
+    expectNoCatalog();
+    expect(list).not.toHaveBeenCalled();
+  });
+});

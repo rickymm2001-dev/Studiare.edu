@@ -1,0 +1,281 @@
+// @vitest-environment jsdom
+// Accesos a mano (D2), dentro de la tarjeta de una persona. Ver sus accesos, dar y quitar con confirmación y motivo, con
+// datos inyectados
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import type { CourseAdminApi } from '@/data/admin/courses/api';
+import { panelsLaneText } from '@/i18n/lanes/panels';
+import { stubViewport } from '@/ui/hooks/stubViewport';
+
+import { StudentAccess } from './StudentAccess';
+import { fail, fakeApi, ok } from './courseAdminFakeApi';
+
+vi.setConfig({ testTimeout: 30_000 });
+beforeEach(() => {
+  stubViewport('wide');
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const U1 = '11111111-1111-4111-8111-111111111111';
+const G1 = '22222222-2222-4222-8222-222222222222';
+const S1 = '33333333-3333-4333-8333-333333333333';
+const AT = '2027-03-10T12:00:00.000Z';
+
+const admin = panelsLaneText.courseAdmin;
+const copy = admin.access;
+const STUDENT = { userId: U1, alias: 'Ana' };
+const GRANT = (patch: object = {}) => ({
+  id: G1,
+  scope: 'subject',
+  title: 'Anatomía',
+  source: 'manual',
+  state: 'active',
+  startsAt: AT,
+  endsAt: AT,
+  createdAt: AT,
+  note: 'prueba',
+  revokedAt: null,
+  revokeReason: null,
+  ...patch,
+});
+
+/** Los accesos de Ana, como salen en su tarjeta de Personas */
+const show = (api: CourseAdminApi) => render(<StudentAccess api={api} student={STUDENT} />);
+const revokeButton = (what: string) =>
+  screen.findByRole('button', { name: copy.revokeFor(`${admin.scopes.subject} ${what}`) });
+
+describe('StudentAccess', () => {
+  it('lee los accesos de esa persona, y una falla se dice y se reintenta', async () => {
+    let calls = 0;
+    const api = fakeApi({
+      listUserAccess: () => {
+        calls += 1;
+        return Promise.resolve(calls === 1 ? fail('not_admin') : ok([GRANT()]));
+      },
+    });
+    const user = userEvent.setup();
+    show(api);
+    expect(await screen.findByRole('alert')).toHaveTextContent(admin.failed.not_admin);
+    await user.click(screen.getByRole('button', { name: admin.retry }));
+    expect(await revokeButton('Anatomía')).toBeInTheDocument();
+    expect(api.listUserAccess).toHaveBeenCalledTimes(2);
+    expect(api.listUserAccess).toHaveBeenLastCalledWith(U1);
+  });
+
+  it('muestra los accesos con origen y estado, y vacío cuando no hay', async () => {
+    const api = fakeApi({
+      listUserAccess: () =>
+        Promise.resolve(
+          ok([
+            GRANT(),
+            GRANT({ id: S1, scope: 'tools', title: null, source: 'purchase', state: 'expired' }),
+            GRANT({
+              id: 'x',
+              title: 'Bioquímica',
+              state: 'revoked',
+              revokedAt: AT,
+              source: 'migration',
+            }),
+          ]),
+        ),
+    });
+    show(api);
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText(`${admin.scopes.subject} Anatomía`)).toBeInTheDocument();
+    expect(within(table).getByText(copy.allTools)).toBeInTheDocument();
+    expect(within(table).getByText(admin.sources.manual)).toBeInTheDocument();
+    expect(within(table).getByText(admin.sources.purchase)).toBeInTheDocument();
+    expect(within(table).getByText(admin.accessStates.active)).toBeInTheDocument();
+    expect(within(table).getByText(admin.accessStates.expired)).toBeInTheDocument();
+    // Solo lo vigente o por empezar se puede quitar
+    expect(within(table).getAllByRole('button', { name: /^Quitar el acceso/ })).toHaveLength(1);
+  });
+
+  it('en el teléfono los accesos son tarjetas con el botón de quitar a la vista', async () => {
+    stubViewport('narrow');
+    const api = fakeApi({
+      listUserAccess: () => Promise.resolve(ok([GRANT()])),
+    });
+    show(api);
+    const list = await screen.findByRole('list', { name: copy.grantsTitle });
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: /^Quitar el acceso/ })).toBeInTheDocument();
+  });
+
+  it('un acceso de compra no se quita, dice que se quita con una devolución', async () => {
+    const api = fakeApi({
+      listUserAccess: () =>
+        Promise.resolve(
+          ok([
+            GRANT({ id: S1, source: 'purchase', title: 'Fisiología' }),
+            GRANT({ title: 'Anatomía' }),
+          ]),
+        ),
+    });
+    show(api);
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText(admin.sources.purchase)).toBeInTheDocument();
+    expect(within(table).getByText(copy.revokeByRefund)).toBeInTheDocument();
+    expect(
+      within(table).queryByRole('button', {
+        name: copy.revokeFor(`${admin.scopes.subject} Fisiología`),
+      }),
+    ).toBeNull();
+    // El acceso a mano sí se puede quitar
+    expect(within(table).getAllByRole('button', { name: /^Quitar el acceso/ })).toHaveLength(1);
+  });
+
+  it('el campo del motivo avisa que no se escriban nombres ni correos', async () => {
+    const api = fakeApi({
+      listUserAccess: () => Promise.resolve(ok([GRANT()])),
+    });
+    const user = userEvent.setup();
+    show(api);
+    await user.click(await screen.findByRole('button', { name: /^Quitar el acceso/ }));
+    expect(screen.getByText(/No escribas nombres ni correos/)).toBeInTheDocument();
+  });
+
+  it('una persona sin accesos dice que no tiene', async () => {
+    const api = fakeApi();
+    show(api);
+    expect(await screen.findByText(copy.grantsEmpty)).toBeInTheDocument();
+  });
+
+  it('quitar pide confirmación y motivo, y no llama hasta confirmar', async () => {
+    const api = fakeApi({
+      listUserAccess: () => Promise.resolve(ok([GRANT()])),
+    });
+    const user = userEvent.setup();
+    show(api);
+    await user.click(await revokeButton('Anatomía'));
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveFocus();
+    // Dice a quién se le quita y qué deja de ver
+    expect(dialog).toHaveTextContent(
+      copy.revokeConfirmBody(`${admin.scopes.subject} Anatomía`, 'Ana'),
+    );
+    expect(api.revokeAccess).not.toHaveBeenCalled();
+    // Sin motivo no se quita
+    await user.click(within(dialog).getByRole('button', { name: copy.revokeConfirm }));
+    expect(await within(dialog).findByText(copy.revokeReasonNeeded)).toBeInTheDocument();
+    expect(api.revokeAccess).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByLabelText(copy.revokeReasonLabel), 'Pidió la baja');
+    await user.click(within(dialog).getByRole('button', { name: copy.revokeConfirm }));
+    await waitFor(() => {
+      expect(api.revokeAccess).toHaveBeenCalledWith(G1, 'Pidió la baja');
+    });
+    expect(await screen.findByText(copy.revoked)).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('Cancelar y Escape cierran la confirmación sin quitar', async () => {
+    const api = fakeApi({
+      listUserAccess: () => Promise.resolve(ok([GRANT()])),
+    });
+    const user = userEvent.setup();
+    show(api);
+    await user.click(await screen.findByRole('button', { name: /^Quitar el acceso/ }));
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    // El foco vuelve al botón que abrió la confirmación
+    expect(screen.getByRole('button', { name: /^Quitar el acceso/ })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: /^Quitar el acceso/ }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(api.revokeAccess).not.toHaveBeenCalled();
+  });
+
+  it('da acceso a las herramientas con fecha futura y nota', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    show(api);
+    await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'tools');
+    // Sin fecha no se da
+    await user.click(screen.getByRole('button', { name: copy.giveButton }));
+    expect(await screen.findByText(copy.endsNeeded)).toBeInTheDocument();
+    expect(api.giveAccess).not.toHaveBeenCalled();
+    const year = new Date().getFullYear() + 1;
+    await user.type(screen.getByLabelText(copy.endsLabel), `${String(year)}-06-15`);
+    await user.type(screen.getByLabelText(copy.noteLabel), 'cortesía');
+    await user.click(screen.getByRole('button', { name: copy.giveButton }));
+    await waitFor(() => {
+      expect(api.giveAccess).toHaveBeenCalledTimes(1);
+    });
+    expect(api.giveAccess).toHaveBeenCalledWith({
+      userId: U1,
+      scope: 'tools',
+      targetId: null,
+      endsAt: `${String(year)}-06-16T05:59:59.000Z`,
+      note: 'cortesía',
+    });
+    expect(await screen.findByText(copy.given)).toBeInTheDocument();
+  });
+
+  it('para una clase pide curso, unidad y clase en cascada', async () => {
+    const api = fakeApi({
+      listSubjects: () =>
+        Promise.resolve(
+          ok([
+            {
+              id: S1,
+              title: 'Anatomía',
+              status: 'published',
+              instructorId: null,
+              instructorAlias: null,
+            },
+          ]),
+        ),
+      listBlocks: () =>
+        Promise.resolve(
+          ok([{ id: 'b0000000-0000-4000-8000-000000000001', title: 'Tórax', status: 'published' }]),
+        ),
+      listLessons: () =>
+        Promise.resolve(
+          ok([
+            {
+              id: 'c0000000-0000-4000-8000-000000000001',
+              title: 'Mediastino',
+              status: 'published',
+            },
+          ]),
+        ),
+    });
+    const user = userEvent.setup();
+    show(api);
+    await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'lesson');
+    await user.selectOptions(await screen.findByLabelText(copy.subjectLabel), S1);
+    await user.selectOptions(
+      await screen.findByLabelText(copy.blockLabel),
+      'b0000000-0000-4000-8000-000000000001',
+    );
+    await user.selectOptions(
+      await screen.findByLabelText(copy.lessonLabel),
+      'c0000000-0000-4000-8000-000000000001',
+    );
+    const year = new Date().getFullYear() + 1;
+    await user.type(screen.getByLabelText(copy.endsLabel), `${String(year)}-01-10`);
+    await user.click(screen.getByRole('button', { name: copy.giveButton }));
+    await waitFor(() => {
+      expect(api.giveAccess).toHaveBeenCalledTimes(1);
+    });
+    expect(api.giveAccess).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope: 'lesson',
+        targetId: 'c0000000-0000-4000-8000-000000000001',
+      }),
+    );
+  });
+
+  it('una clase sin elegir no se da', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    show(api);
+    await user.click(await screen.findByRole('button', { name: copy.giveButton }));
+    expect(await screen.findAllByText(copy.targetNeeded)).not.toHaveLength(0);
+    expect(api.giveAccess).not.toHaveBeenCalled();
+  });
+});

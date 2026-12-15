@@ -17,15 +17,25 @@ import {
 } from '@/data/cloud/adminEngagement';
 import type { EmailDelivery, EmailOverview } from '@/data/cloud/engagementContracts';
 import { EditorialError } from '@/data/editorial/editorialRepo';
+import { isPregradoBuild } from '@/config/audience';
 import { adminEngagementText as text } from '@/i18n/adminEngagement';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
+import { Disclosure } from '@/ui/components/disclosure';
 import { CheckboxField } from '@/ui/components/field';
 import { ErrorState, LoadingState } from '@/ui/states/states';
 import { askSecondFactor } from '../physician/secondFactor';
 import { bankCodeText } from './bankErrors';
 import { requireCloud, useBankAdminQuery } from './useBankAdminQuery';
+
+/** Correos de la suscripción y de la revisión médica del ENARM. En pregrado no existen y no se listan */
+const ENARM_KINDS = new Set([
+  'trial_ending',
+  'pass_expiring',
+  'content_report',
+  'distractor_flags',
+]);
 
 /** Lo que manda el error de prueba del navegador. Lo da el destino de errores a Sentry (B15, paquete B) */
 export type BrowserAlertTest = () => Promise<'sent' | 'blocked'>;
@@ -81,6 +91,10 @@ function Panel({
   sendBrowserTest: BrowserAlertTest | undefined;
 }) {
   const { delivery, analytics, overview } = loaded;
+  const kinds = isPregradoBuild()
+    ? overview.kinds.filter((row) => !ENARM_KINDS.has(row.kind))
+    : overview.kinds;
+  const total = (status: 'sent' | 'failed') => kinds.reduce((sum, row) => sum + row[status], 0);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<'saved' | 'failed' | null>(null);
 
@@ -117,7 +131,7 @@ function Panel({
   return (
     <div className="flex flex-col gap-5">
       <section aria-labelledby="correos-envio-titulo" className="flex flex-col gap-3">
-        <h3 id="correos-envio-titulo" className="font-semibold">
+        <h3 id="correos-envio-titulo" className={isPregradoBuild() ? 'sr-only' : 'font-semibold'}>
           {text.delivery.title}
         </h3>
         <CheckboxField
@@ -129,15 +143,24 @@ function Panel({
             void setEnabled(event.target.checked);
           }}
         />
+        <p role="status" aria-live="polite" className="text-sm text-fg-muted empty:hidden">
+          {saved === 'saved' ? text.saved : saved === 'failed' ? text.saveFailed : ''}
+        </p>
+      </section>
+
+      <Disclosure
+        title={text.delivery.byKind}
+        summary={text.delivery.byKindSummary(total('sent'), total('failed'), overview.days)}
+      >
         <p className="text-sm text-fg-muted">{text.counts.caption(overview.days)}</p>
-        <ul className="flex flex-col gap-2">
-          {overview.kinds.map((row) => {
+        <ul className="flex flex-col divide-y divide-line">
+          {kinds.map((row) => {
             const label = text.kinds[row.kind] ?? row.kind;
             const paused = delivery.paused.includes(row.kind);
             return (
               <li
                 key={row.kind}
-                className="flex flex-col gap-2 rounded-md border border-line p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-2 py-3 text-sm first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="flex flex-col gap-1">
                   <p className="flex flex-wrap items-center gap-2 font-medium">
@@ -168,30 +191,31 @@ function Panel({
             );
           })}
         </ul>
-      </section>
+      </Disclosure>
 
-      <section aria-labelledby="correos-analitica-titulo" className="flex flex-col gap-3">
-        <h3 id="correos-analitica-titulo" className="font-semibold">
-          {text.analytics.title}
-        </h3>
-        <CheckboxField
-          label={text.analytics.switchLabel}
-          hint={text.analytics.switchHint}
-          checked={analytics}
-          disabled={busy}
-          onChange={(event) => {
-            // El valor se lee ahora, porque cuando termine de guardar la casilla ya volvió a la de la base
-            const enabled = event.target.checked;
-            void commit((cloud) => saveAnalyticsSwitch(cloud, { enabled }));
-          }}
-        />
-      </section>
-
-      <p role="status" aria-live="polite" className="text-sm text-fg-muted">
-        {saved === 'saved' ? text.saved : saved === 'failed' ? text.saveFailed : ''}
-      </p>
-
-      <AlertTest sendBrowserTest={sendBrowserTest} />
+      <Disclosure
+        title={text.technical.title}
+        summary={text.technical.summary}
+        bodyClassName="gap-5"
+      >
+        <section aria-labelledby="correos-analitica-titulo" className="flex flex-col gap-3">
+          <h3 id="correos-analitica-titulo" className="font-semibold">
+            {text.analytics.title}
+          </h3>
+          <CheckboxField
+            label={text.analytics.switchLabel}
+            hint={text.analytics.switchHint}
+            checked={analytics}
+            disabled={busy}
+            onChange={(event) => {
+              // El valor se lee ahora, porque cuando termine de guardar la casilla ya volvió a la de la base
+              const enabled = event.target.checked;
+              void commit((cloud) => saveAnalyticsSwitch(cloud, { enabled }));
+            }}
+          />
+        </section>
+        <AlertTest sendBrowserTest={sendBrowserTest} />
+      </Disclosure>
     </div>
   );
 }

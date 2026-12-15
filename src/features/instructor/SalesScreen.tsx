@@ -4,6 +4,7 @@ import { useState, type SyntheticEvent } from 'react';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
 import { INSTRUCTOR_PAGE_SIZE } from '@/data/instructor/instructorApi';
 import { formatMxn } from '@/data/admin/courses/money';
+import { monthLabel } from '../admin/commissionMonths';
 import { formatDateTime } from '../admin/format';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
@@ -54,15 +55,23 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
               <table aria-label={copy.monthsTitle} className="w-full text-left text-sm">
                 <thead>
                   <tr className="text-fg-muted">
-                    <th scope="col" className="py-2 pr-3">{copy.colMonth}</th>
-                    <th scope="col" className="py-2 pr-3">{copy.colOrders}</th>
-                    <th scope="col" className="py-2">{copy.colTotal}</th>
+                    <th scope="col" className="py-2 pr-3">
+                      {copy.colMonth}
+                    </th>
+                    <th scope="col" className="py-2 pr-3">
+                      {copy.colOrders}
+                    </th>
+                    <th scope="col" className="py-2">
+                      {copy.colTotal}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.map((row) => (
                     <tr key={row.month} className="border-t border-line">
-                      <th scope="row" className="py-2 pr-3 font-semibold">{row.month}</th>
+                      <th scope="row" className="py-2 pr-3 font-semibold">
+                        {monthLabel(row.month)}
+                      </th>
                       <td className="py-2 pr-3">{row.orders}</td>
                       <td className="py-2">{formatMxn(row.totalMxn)}</td>
                     </tr>
@@ -108,10 +117,18 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
                 <table aria-label={copy.listLabel} className="w-full text-left text-sm">
                   <thead>
                     <tr className="text-fg-muted">
-                      <th scope="col" className="py-2 pr-3">{copy.colDate}</th>
-                      <th scope="col" className="py-2 pr-3">{copy.colWhat}</th>
-                      <th scope="col" className="py-2 pr-3">{copy.colSubject}</th>
-                      <th scope="col" className="py-2">{copy.colAmount}</th>
+                      <th scope="col" className="py-2 pr-3">
+                        {copy.colDate}
+                      </th>
+                      <th scope="col" className="py-2 pr-3">
+                        {copy.colWhat}
+                      </th>
+                      <th scope="col" className="py-2 pr-3">
+                        {copy.colSubject}
+                      </th>
+                      <th scope="col" className="py-2">
+                        {copy.colAmount}
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -128,7 +145,11 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
                     ))}
                   </tbody>
                 </table>
-                <PageButtons page={page} full={list.length === INSTRUCTOR_PAGE_SIZE} onPage={setPage} />
+                <PageButtons
+                  page={page}
+                  full={list.length === INSTRUCTOR_PAGE_SIZE}
+                  onPage={setPage}
+                />
               </>
             )
           }

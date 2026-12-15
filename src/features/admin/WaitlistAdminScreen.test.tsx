@@ -61,6 +61,8 @@ describe('WaitlistAdminScreen', () => {
     expect(
       within(interest).getByText(waitlistLaneText.interests.thesis).nextElementSibling,
     ).toHaveTextContent('1');
+    // Lo que nadie contestó no se lista
+    expect(within(interest).queryByText(waitlistLaneText.interests.residency_cv)).toBeNull();
     const stage = screen.getByRole('region', { name: copy.byStage });
     expect(within(stage).getByText(copy.noStage).nextElementSibling).toHaveTextContent('1');
     // Sin matchMedia (jsdom) la lista se pinta como en el teléfono, en tarjetas
@@ -82,6 +84,8 @@ describe('WaitlistAdminScreen', () => {
       />,
     );
     expect(await screen.findByText(copy.empty)).toBeVisible();
+    expect(screen.queryByRole('group', { name: copy.countsLabel })).toBeNull();
+    expect(screen.queryByRole('button', { name: copy.csv })).toBeNull();
   });
 
   it('un fallo se avisa con su reintento', async () => {

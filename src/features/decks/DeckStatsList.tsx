@@ -13,6 +13,44 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/ca
 import { DeckInsights } from './DeckInsights';
 import { CONTAINER_DECKS } from './topicPaths';
 
+/** Las acciones y las cifras de un solo mazo propio, dentro de su fila de Tus mazos. Nada si está vacío o cuelga de otro */
+export function OwnDeckInsights({
+  deck,
+  decks,
+  cardsByDeck,
+  states,
+  suspended,
+  timeZone,
+  leechLapses,
+}: {
+  deck: Deck;
+  decks: readonly Deck[];
+  cardsByDeck: ReadonlyMap<string, readonly string[]>;
+  states: ReadonlyMap<string, FsrsCardState>;
+  suspended: ReadonlySet<string>;
+  timeZone: string;
+  leechLapses: number;
+}) {
+  const cardIds = useMemo(
+    () =>
+      selectionUnitId(decks, deck.id, CONTAINER_DECKS) === deck.id
+        ? [...descendantIds(decks, deck.id)].flatMap((deckId) => cardsByDeck.get(deckId) ?? [])
+        : [],
+    [deck.id, decks, cardsByDeck],
+  );
+  if (cardIds.length === 0) return null;
+  return (
+    <DeckInsights
+      unitId={deck.id}
+      name={deck.name}
+      states={activeDeckStates(cardIds, states, suspended)}
+      suspendedStates={suspendedDeckStates(cardIds, states, suspended)}
+      timeZone={timeZone}
+      leechLapses={leechLapses}
+    />
+  );
+}
+
 export function DeckStatsList({
   decks,
   cardsByDeck,

@@ -3,9 +3,8 @@
 // borrador. Todo lo decide la base (solo admin y dueño), aquí solo se llama y se explican sus errores. Si el servidor
 // todavía no tiene las funciones, lo dice con calma y no rompe la pantalla
 import { useCallback, useState } from 'react';
-import { Link, Navigate } from 'react-router';
+import { Link } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
-import { panelsLaneText } from '@/i18n/lanes/panels';
 import { ActionNote, Panel } from '@/features/admin/CourseAdminShared';
 import { showDate } from '@/features/admin/courseAdminDates';
 import { BLOG_LIMITS, type AdminBlogPost, type BlogPostInput } from '@/data/blog/blogApi';
@@ -38,7 +37,7 @@ export function BlogAdminScreen({
   /** Se pasa en pruebas. Por omisión lee la bandera blog */
   enabled?: boolean;
 }) {
-  if (!enabled) return <Navigate to={panelsLaneText.paths.courseAdmin} replace />;
+  if (!enabled) return null;
   return <BlogAdmin api={api} />;
 }
 

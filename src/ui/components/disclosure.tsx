@@ -11,6 +11,7 @@ export function Disclosure({
   summary,
   children,
   defaultOpen = false,
+  lazy = false,
   className,
   bodyClassName,
 }: {
@@ -19,15 +20,21 @@ export function Disclosure({
   summary?: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
+  /** true arma el contenido hasta que se abre por primera vez, para no leer del servidor lo que nadie ha pedido */
+  lazy?: boolean;
   className?: string;
   bodyClassName?: string;
 }) {
   // Solo cuenta al montar. Después el alumno abre y cierra, y React no vuelve a tocar el atributo
   const [initialOpen] = useState(defaultOpen);
+  const [opened, setOpened] = useState(defaultOpen);
   return (
     <details
       className={cn('group rounded-lg border border-line bg-surface', className)}
       open={initialOpen}
+      onToggle={(event) => {
+        if (event.currentTarget.open) setOpened(true);
+      }}
     >
       <summary className="flex min-h-touch cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 hover:bg-muted [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-2">
@@ -42,7 +49,7 @@ export function Disclosure({
         />
       </summary>
       <div className={cn('flex flex-col gap-3 border-t border-line p-3', bodyClassName)}>
-        {children}
+        {lazy && !opened ? null : children}
       </div>
     </details>
   );

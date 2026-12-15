@@ -32,7 +32,7 @@ export function FailureNotice({
   );
 }
 
-/** Carga, falla o contenido */
+/** Carga, falla o contenido. Si al volver a leer falló, lo dice arriba y deja lo que ya estaba */
 export function Loaded<T>({
   state,
   reload,
@@ -46,48 +46,80 @@ export function Loaded<T>({
 }) {
   if (state.status === 'loading') return <LoadingState label={label} />;
   if (state.status === 'failed') return <FailureNotice failure={state.failure} onRetry={reload} />;
-  return <>{children(state.value)}</>;
+  return (
+    <>
+      {state.stale ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-semibold">{text.stale}</p>
+          <FailureNotice failure={state.stale} onRetry={reload} />
+        </div>
+      ) : null}
+      {children(state.value)}
+    </>
+  );
 }
 
-export function StatusBadge({ status }: { status: ContentStatus }) {
+export function StatusBadge({
+  status,
+  masculine = false,
+}: {
+  status: ContentStatus;
+  /** Un curso o un cuestionario. Sin esto concuerda con una unidad o una clase */
+  masculine?: boolean;
+}) {
+  const names = masculine ? text.statusesMasculine : text.statuses;
   return (
-    <Badge variant={status === 'published' ? 'success' : status === 'hidden' ? 'warning' : 'neutral'}>
-      {text.statuses[status]}
+    <Badge
+      variant={status === 'published' ? 'success' : status === 'hidden' ? 'warning' : 'neutral'}
+    >
+      {names[status]}
     </Badge>
   );
 }
 
-/** Publicar o esconder y borrar un borrador con confirmación. El estado nuevo y el borrado los hace quien lo usa */
+/**
+ * Publicar o esconder, y borrar un borrador con confirmación. El estado nuevo y el borrado los hace quien lo usa. only
+ * deja uno de los dos, para que en un renglón quede a la vista publicar y borrar viva adentro
+ */
 export function StatusActions({
   what,
+  noun = '',
   status,
   busy,
+  only,
   onSetStatus,
   onDelete,
 }: {
   what: string;
+  /** Qué es, con su artículo, para que el botón diga «Publicar el cuestionario» y no solo «Publicar» */
+  noun?: string;
   status: ContentStatus;
   busy: boolean;
-  onSetStatus: (status: 'published' | 'hidden') => void;
-  onDelete: () => Promise<string | null>;
+  only?: 'status' | 'delete';
+  onSetStatus?: (status: 'published' | 'hidden') => void;
+  onDelete?: () => Promise<string | null>;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const label = (action: string) => (noun === '' ? action : `${action} ${noun}`);
+  const canDelete = only !== 'status' && status === 'draft';
+  // Lo que ya se publicó no se borra, así que ahí no hay nada que mostrar
+  if (only === 'delete' && !canDelete) return null;
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        {status === 'published' ? (
+        {only === 'delete' ? null : status === 'published' ? (
           <Button
             variant="secondary"
             size="sm"
             disabled={busy}
             aria-label={text.hideFor(what)}
             onClick={() => {
-              onSetStatus('hidden');
+              onSetStatus?.('hidden');
             }}
           >
-            {text.hide}
+            {label(text.hide)}
           </Button>
         ) : (
           <Button
@@ -96,13 +128,13 @@ export function StatusActions({
             disabled={busy}
             aria-label={text.publishFor(what)}
             onClick={() => {
-              onSetStatus('published');
+              onSetStatus?.('published');
             }}
           >
-            {text.publish}
+            {label(text.publish)}
           </Button>
         )}
-        {status === 'draft' ? (
+        {canDelete ? (
           <Button
             variant="ghost"
             size="sm"
@@ -113,11 +145,11 @@ export function StatusActions({
               setConfirming(true);
             }}
           >
-            {text.delete}
+            {label(text.delete)}
           </Button>
         ) : null}
       </div>
-      {confirming ? (
+      {confirming && onDelete ? (
         <ConfirmPanel
           title={text.deleteConfirmTitle}
           body={text.deleteConfirmBody(what)}

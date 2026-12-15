@@ -115,15 +115,15 @@ export const waitlistLaneText = {
   } satisfies Record<WaitlistSpecialty, string>,
   admin: {
     tab: 'Registro anticipado',
-    title: 'Registro anticipado',
+    title: 'Cursos próximos',
     description:
-      'Quién se registró para los cursos próximos y para qué le interesan. Los datos son personales, no los compartas ni los pegues en ninguna herramienta de IA.',
+      'Son datos personales. No los compartas ni los pegues en ninguna herramienta de IA.',
     total: (n: number) => `${plural(n, 'registro', 'registros')} en total`,
     byInterest: 'Por interés',
     byStage: 'Por etapa',
     noStage: 'Sin etapa',
     countsLabel: 'Conteos',
-    empty: 'Todavía no hay registros para este curso.',
+    empty: 'Todavía nadie se ha registrado.',
     tableLabel: 'Registros',
     cols: {
       date: 'Fecha',

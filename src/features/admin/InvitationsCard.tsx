@@ -19,6 +19,7 @@ import { surveyAdminTexts } from '@/i18n/survey';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
+import { Disclosure } from '@/ui/components/disclosure';
 import { TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { appAddress } from './appAddress';
@@ -131,6 +132,107 @@ export function InvitationsCard() {
     refresh();
   };
 
+  const invitations = (
+    <>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        noValidate
+        onSubmit={(event) => void invite(event)}
+      >
+        <TextField
+          label={text.email}
+          type="email"
+          className="min-w-56 flex-1"
+          value={draft}
+          autoComplete="off"
+          inputMode="email"
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setMessage(null);
+          }}
+        />
+        <Button type="submit" disabled={busy}>
+          <MailPlus aria-hidden />
+          {busy ? text.inviting : text.invite}
+        </Button>
+      </form>
+      <p className="text-sm text-fg-muted">{invitationText.sameEmail}</p>
+      {message ? (
+        <p
+          role={message.kind === 'error' ? 'alert' : 'status'}
+          className={
+            message.kind === 'error'
+              ? 'rounded-md bg-danger-soft p-3 text-sm break-words text-danger'
+              : 'rounded-md bg-muted p-3 text-sm break-words'
+          }
+        >
+          {message.text}
+        </p>
+      ) : null}
+
+      {manualCopy ? (
+        <textarea
+          readOnly
+          rows={10}
+          aria-label={invitationText.copy}
+          value={manualCopy}
+          className="w-full rounded-md border border-line-strong bg-surface p-3 text-sm"
+          onFocus={(event) => {
+            event.target.select();
+          }}
+        />
+      ) : null}
+
+      {list.status === 'failed' ? (
+        <p role="alert" className="rounded-md bg-danger-soft p-3 text-sm text-danger">
+          {text.errors[list.reason]}
+        </p>
+      ) : null}
+      {list.status === 'ready' ? (
+        list.invitations.length === 0 ? (
+          <p className="text-sm text-fg-muted">{text.empty}</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-line">
+            {list.invitations.map((invitation) => (
+              <li
+                key={invitation.email}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{invitation.email}</p>
+                  <p className="text-xs text-fg-muted">{text.invitedOn(invitation.invitedAt)}</p>
+                </div>
+                <Badge variant="neutral">
+                  {invitation.registered ? text.registered : text.pending}
+                </Badge>
+                {invitation.registered ? null : (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    aria-label={invitationText.copyLabel(invitation.email)}
+                    onClick={() => void copyInvitation(invitation.email)}
+                  >
+                    <ClipboardCopy aria-hidden />
+                    {invitationText.copy}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={text.revokeLabel(invitation.email)}
+                  onClick={() => void revoke(invitation.email)}
+                >
+                  <Trash2 aria-hidden />
+                  {text.revoke}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : null}
+    </>
+  );
+
   return (
     <Card aria-labelledby="invitaciones-titulo">
       <CardHeader>
@@ -146,7 +248,6 @@ export function InvitationsCard() {
                 ? text.registration.open
                 : text.registration.closed}
           </p>
-          <p className="text-sm text-fg-muted">{text.registration.hint}</p>
           {confirmOpen ? (
             <div
               role="group"
@@ -184,103 +285,21 @@ export function InvitationsCard() {
           )}
         </section>
 
-        <form
-          className="flex flex-wrap items-end gap-3 border-t border-line pt-4"
-          noValidate
-          onSubmit={(event) => void invite(event)}
-        >
-          <TextField
-            label={text.email}
-            type="email"
-            className="min-w-56 flex-1"
-            value={draft}
-            autoComplete="off"
-            inputMode="email"
-            onChange={(event) => {
-              setDraft(event.target.value);
-              setMessage(null);
-            }}
-          />
-          <Button type="submit" disabled={busy}>
-            <MailPlus aria-hidden />
-            {busy ? text.inviting : text.invite}
-          </Button>
-        </form>
-        <p className="text-sm text-fg-muted">{invitationText.sameEmail}</p>
-        {message ? (
-          <p
-            role={message.kind === 'error' ? 'alert' : 'status'}
-            className={
-              message.kind === 'error'
-                ? 'rounded-md bg-danger-soft p-3 text-sm break-words text-danger'
-                : 'rounded-md bg-muted p-3 text-sm break-words'
-            }
+        {/* Con el registro abierto nadie necesita invitación, así que se guarda */}
+        {list.status === 'loading' ? (
+          <LoadingState label={text.loading} />
+        ) : open === true ? (
+          <Disclosure title={text.listTitle} summary={text.listSummary}>
+            {invitations}
+          </Disclosure>
+        ) : (
+          <section
+            aria-label={text.listTitle}
+            className="flex flex-col gap-4 border-t border-line pt-4"
           >
-            {message.text}
-          </p>
-        ) : null}
-
-        {manualCopy ? (
-          <textarea
-            readOnly
-            rows={10}
-            aria-label={invitationText.copy}
-            value={manualCopy}
-            className="w-full rounded-md border border-line-strong bg-surface p-3 text-sm"
-            onFocus={(event) => {
-              event.target.select();
-            }}
-          />
-        ) : null}
-
-        {list.status === 'loading' ? <LoadingState label={text.loading} /> : null}
-        {list.status === 'failed' ? (
-          <p role="alert" className="rounded-md bg-danger-soft p-3 text-sm text-danger">
-            {text.errors[list.reason]}
-          </p>
-        ) : null}
-        {list.status === 'ready' ? (
-          list.invitations.length === 0 ? (
-            <p className="text-sm text-fg-muted">{text.empty}</p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-line">
-              {list.invitations.map((invitation) => (
-                <li
-                  key={invitation.email}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{invitation.email}</p>
-                    <p className="text-xs text-fg-muted">{text.invitedOn(invitation.invitedAt)}</p>
-                  </div>
-                  <Badge variant="neutral">
-                    {invitation.registered ? text.registered : text.pending}
-                  </Badge>
-                  {invitation.registered ? null : (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      aria-label={invitationText.copyLabel(invitation.email)}
-                      onClick={() => void copyInvitation(invitation.email)}
-                    >
-                      <ClipboardCopy aria-hidden />
-                      {invitationText.copy}
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={text.revokeLabel(invitation.email)}
-                    onClick={() => void revoke(invitation.email)}
-                  >
-                    <Trash2 aria-hidden />
-                    {text.revoke}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )
-        ) : null}
+            {invitations}
+          </section>
+        )}
       </div>
     </Card>
   );

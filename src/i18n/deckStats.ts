@@ -2,6 +2,8 @@
 // se estudió el mazo, los botones de qué hacer con él y la tarjeta que lista los mazos que el alumno
 // sigue con sus cifras. Van aparte de t para que solo los cargue la pantalla Mazos y no el JavaScript
 // inicial. Español de México con trato de tú.
+import { isPregradoBuild } from '@/config/audience';
+
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const deckStatsText = {
@@ -24,13 +26,14 @@ export const deckStatsText = {
   actions: {
     label: (deckName: string) => `Qué hacer con ${deckName}`,
     review: 'Repasar este mazo',
-    topic: 'Estudiar un tema',
+    topic: isPregradoBuild() ? 'Estudiarlo completo' : 'Estudiar un tema',
     search: 'Buscar tarjetas de este mazo',
   },
   list: {
     title: 'Cifras por mazo',
-    description:
-      'Cuántas tarjetas tocan hoy, qué tan bien las recuerdas y cuáles se te olvidan una y otra vez en cada mazo que sigues o creaste.',
+    description: isPregradoBuild()
+      ? 'Cuántas tarjetas tocan hoy, qué tan bien las recuerdas y cuáles se te olvidan una y otra vez en cada uno de tus mazos.'
+      : 'Cuántas tarjetas tocan hoy, qué tan bien las recuerdas y cuáles se te olvidan una y otra vez en cada mazo que sigues o creaste.',
     cards: (n: number) => `${n.toLocaleString('es-MX')} ${plural(n, 'tarjeta', 'tarjetas')}`,
   },
 } as const;

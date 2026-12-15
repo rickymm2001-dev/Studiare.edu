@@ -3,6 +3,7 @@
 // para Party y marino para la destacada, que lleva texto blanco.
 import type { ComponentProps } from 'react';
 import { cn } from '@/ui/cn';
+import { useCardNesting } from './cardNesting';
 
 export type CardTone = 'surface' | 'cream' | 'panel' | 'sage' | 'navy';
 
@@ -18,12 +19,25 @@ export function Card({
   className,
   tone = 'surface',
   lift = true,
+  framed = false,
   ...props
 }: ComponentProps<'section'> & {
   tone?: CardTone;
   /** false deja la tarjeta quieta al pasar el puntero, para formularios y tablas largas */
   lift?: boolean;
+  /** true conserva el marco dentro de un panel de un tablero, para los renglones de una lista */
+  framed?: boolean;
 }) {
+  const nesting = useCardNesting();
+  // Dentro de un panel el marco ya está puesto. Una tarjeta dentro de otra solo agrega ruido
+  if (nesting && !framed && tone === 'surface') {
+    return (
+      <section
+        className={cn('border-t border-line pt-5 first:border-t-0 first:pt-0', className)}
+        {...props}
+      />
+    );
+  }
   return (
     <section
       className={cn(
@@ -43,13 +57,15 @@ export function CardHeader({ className, ...props }: ComponentProps<'div'>) {
 
 /**
  * Título de la tarjeta. Es h2, salvo dentro de una sección de página que ya tiene su h2, como las de
- * Configuración, donde va como h3 para que los títulos sigan su orden
+ * Configuración o un panel de un tablero, donde va como h3 para que los títulos sigan su orden
  */
 export function CardTitle({
   className,
-  as: Heading = 'h2',
+  as,
   ...props
 }: ComponentProps<'h2'> & { as?: 'h2' | 'h3' }) {
+  const nesting = useCardNesting();
+  const Heading = as ?? (nesting ? 'h3' : 'h2');
   return <Heading className={cn('text-lg font-bold text-fg', className)} {...props} />;
 }
 

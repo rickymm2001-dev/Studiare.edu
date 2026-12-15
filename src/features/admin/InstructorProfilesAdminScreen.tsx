@@ -1,8 +1,8 @@
 // Perfiles públicos de instructores (revisión del admin). Lista el nombre, la línea, la semblanza y la foto de cada
 // perfil, con los que esperan revisión primero, para publicarlos o despublicarlos. Cada cambio queda en la bitácora
-// del panel de cursos. Solo con la bandera instructorProfiles prendida. Sin ella lleva a Accesos y no pide nada a la nube
+// del panel de cursos. Solo con la bandera instructorProfiles prendida. Sin ella el panel no sale en Administración
 import { useCallback, useState } from 'react';
-import { Link, Navigate } from 'react-router';
+import { Link } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import {
   defaultProfileAdminApi,
@@ -12,7 +12,6 @@ import {
 import { instructorPath } from '@/features/instructors/paths';
 import { useLoaded } from '@/features/store/useLoaded';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
-import { panelsLaneText } from '@/i18n/lanes/panels';
 import { Avatar } from '@/ui/components/avatar';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -155,6 +154,6 @@ export function InstructorProfilesAdminScreen({
   /** Se pasa en pruebas. Por omisión lee la bandera instructorProfiles */
   enabled?: boolean;
 }) {
-  if (!enabled) return <Navigate to={panelsLaneText.paths.courseAdminAccess} replace />;
+  if (!enabled) return null;
   return <ProfilesList api={api} />;
 }

@@ -14,6 +14,8 @@ export interface CatalogItem {
   title: string;
   /** Si el alumno lo ve. Lo que no está publicado no cuenta como precio faltante */
   status?: ContentStatus;
+  /** Una clase de muestra se ve sin pagar, así que no necesita precio */
+  isFreeSample?: boolean;
 }
 
 export interface PriceRow {
@@ -29,6 +31,8 @@ export interface PriceRow {
   currentMxn: number | null;
   /** Para una clase, la unidad a la que pertenece */
   blockKey: string | null;
+  /** Clase de muestra, que se ve sin pagar */
+  free: boolean;
 }
 
 export interface CourseSheet {
@@ -72,6 +76,7 @@ export function buildSheet(
       product,
       currentMxn: oneTime(product),
       blockKey,
+      free: item.isFreeSample === true,
     };
   };
   const rows: PriceRow[] = [row('subject', subject, null)];
@@ -124,6 +129,7 @@ export function sumSuggestion(
     (item) =>
       item.kind === 'lesson' &&
       item.status === 'published' &&
+      !item.free &&
       (row.kind === 'subject' || item.blockKey === row.key),
   );
   if (lessons.length === 0) return null;
@@ -181,7 +187,7 @@ export function applyToLessons(
 ): Record<string, string> {
   const next = { ...edits };
   for (const row of sheet.rows) {
-    if (row.kind !== 'lesson') continue;
+    if (row.kind !== 'lesson' || row.free) continue;
     if (onlyEmpty && (edits[row.key] ?? '').trim() !== '') continue;
     next[row.key] = amount.trim();
   }
@@ -195,10 +201,15 @@ export function applyToLessons(
 export const goesOnSale = (row: PriceRow): boolean =>
   row.product === null || (!row.product.visible && row.currentMxn === null);
 
-/** Cuántas clases del curso tienen la casilla vacía */
+/** Las clases que se venden. Las de muestra se ven sin pagar */
+export const pricedLessons = (sheet: CourseSheet): number =>
+  sheet.rows.filter((row) => row.kind === 'lesson' && !row.free).length;
+
+/** Cuántas clases del curso tienen la casilla vacía, sin contar las de muestra */
 export function emptyLessons(sheet: CourseSheet, edits: Readonly<Record<string, string>>): number {
-  return sheet.rows.filter((row) => row.kind === 'lesson' && (edits[row.key] ?? '').trim() === '')
-    .length;
+  return sheet.rows.filter(
+    (row) => row.kind === 'lesson' && !row.free && (edits[row.key] ?? '').trim() === '',
+  ).length;
 }
 
 export type PriceWarning =
@@ -233,7 +244,11 @@ export function rowWarnings(
   if (row.kind === 'lesson') {
     const others = sheet.rows
       .filter(
-        (item) => item.kind === 'lesson' && item.key !== row.key && item.status === 'published',
+        (item) =>
+          item.kind === 'lesson' &&
+          !item.free &&
+          item.key !== row.key &&
+          item.status === 'published',
       )
       .map((item) => effective(item, edits))
       .filter((amount): amount is number => amount !== null);
@@ -321,7 +336,7 @@ export function overallStatus(statuses: readonly CourseStatus[]) {
 /** Cuánto le falta a cada curso, contando curso completo, unidades y clases publicados */
 export function courseStatuses(sheets: readonly CourseSheet[]): CourseStatus[] {
   return sheets.map((sheet) => {
-    const shown = sheet.rows.filter((row) => row.status === 'published');
+    const shown = sheet.rows.filter((row) => row.status === 'published' && !row.free);
     return {
       subjectId: sheet.subjectId,
       title: sheet.title,

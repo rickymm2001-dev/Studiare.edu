@@ -113,7 +113,7 @@ function statusText(request: AdminInvoiceRequest): string {
   return name;
 }
 
-export function InvoiceRequestsCard() {
+export function InvoiceRequestsCard({ onChanged }: { onChanged?: () => void } = {}) {
   const [filter, setFilter] = useState<Filter>('pending');
   const { state, reload } = useAdminQuery(
     (cloud) => listInvoiceRequests(cloud, { status: filter === 'all' ? null : filter }),
@@ -154,6 +154,7 @@ export function InvoiceRequestsCard() {
         : text.markedRejected(aliasOf(request)),
     );
     reload();
+    onChanged?.();
   };
 
   const actionsFor = (request: AdminInvoiceRequest) => (

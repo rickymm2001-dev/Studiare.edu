@@ -25,6 +25,7 @@ import { scrollToElement } from '@/ui/scroll';
 import { LoadingState } from '@/ui/states/states';
 import { ReferralCard } from '../party/ReferralCard';
 import { AccountDataCard } from '../profile/AccountDataCard';
+import { isPregradoBuild } from '@/config/audience';
 import { InvoiceRequestCard } from '../profile/InvoiceRequestCard';
 import { PlanCard } from '../profile/PlanCard';
 import { SessionCard } from '../profile/SessionCard';
@@ -131,13 +132,14 @@ function ReadySettings({
       <div className="flex min-w-0 flex-[999_1_32rem] flex-col gap-6">
         {/* Primero el plan, después tus datos y al final tu sesión (comentarios 5 y 6) */}
         <SettingsSectionBlock id="perfil" title={text.profile} columns>
-          <PlanCard subscription={subscription} />
+          {/* La suscripción del ENARM y su mes gratis por invitar no existen en pregrado. Ahí los planes y los créditos viven en Mis compras y en Invitar */}
+          {isPregradoBuild() ? null : <PlanCard subscription={subscription} />}
+          {isPregradoBuild() ? null : <ReferralCard headingAs="h3" />}
+          <AccountDataCard session={session} account={account} />
+          <AccessSettingsCard />
           {authId ? (
             <InvoiceRequestCard authId={authId} accountEmail={account?.email ?? null} />
           ) : null}
-          <ReferralCard headingAs="h3" />
-          <AccountDataCard session={session} account={account} />
-          <AccessSettingsCard />
           <SessionCard session={session} />
         </SettingsSectionBlock>
         <SettingsSectionBlock id="carga" title={t.dailyLoad.title}>
@@ -210,7 +212,9 @@ function SectionIndex() {
 function DailyLoadCard({ session }: { session: ReadySession }) {
   const { settings } = session;
   const text = t.settings.dailyLoadCard;
-  const freeLimit = PLANS.free.access.dailyQuestions;
+  // Las preguntas al día y su tope son del simulador del ENARM. En pregrado solo cuentan las tarjetas
+  const pregrado = isPregradoBuild();
+  const freeLimit = pregrado ? null : PLANS.free.access.dailyQuestions;
   const rows = [
     { label: text.reviews, value: settings.reviewsPerDay.toLocaleString('es-MX') },
     {
@@ -219,13 +223,15 @@ function DailyLoadCard({ session }: { session: ReadySession }) {
         ? text.unlimited
         : settings.newCardsPerDay.toLocaleString('es-MX'),
     },
-    { label: text.questions, value: settings.questionsPerDay.toLocaleString('es-MX') },
+    ...(pregrado
+      ? []
+      : [{ label: text.questions, value: settings.questionsPerDay.toLocaleString('es-MX') }]),
   ];
   return (
     // Sin etiqueta propia. La sección Carga diaria ya es la región que la nombra
     <Card tone="cream" lift={false}>
       <div className="flex flex-col gap-4">
-        <dl className="grid gap-3 sm:grid-cols-3">
+        <dl className={cn('grid gap-3', pregrado ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}>
           {rows.map((row) => (
             <div
               key={row.label}
@@ -273,7 +279,10 @@ function SettingsSectionBlock({
         {title}
       </h2>
       {columns ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">{children}</div>
+        // Columnas y no una cuadrícula, porque las tarjetas miden muy distinto y la cuadrícula deja huecos
+        <div className="gap-4 lg:columns-2 [&>*]:break-inside-avoid [&>*:not(:last-child)]:mb-4">
+          {children}
+        </div>
       ) : (
         children
       )}

@@ -1,11 +1,15 @@
 // Textos de la sección Correos y alertas de Plataforma (pantalla 25, B15). Suelto, como los otros textos que
 // cada pantalla diferida importa, para no sumar al JavaScript inicial. Trato de tú y sin dos puntos en la prosa.
+import { isPregradoBuild } from '@/config/audience';
 import { plural } from './features';
 
+const pregrado = isPregradoBuild();
+
 export const adminEngagementText = {
-  title: 'Correos y alertas',
-  description:
-    'Prende o pausa el envío de correos, mira cuántos salieron en los últimos 7 días y manda un error de prueba para comprobar que las alertas te llegan. Todo está apagado de fábrica y se prende cuando pones las llaves de Resend, PostHog y Sentry.',
+  title: pregrado ? 'Correos automáticos' : 'Correos y alertas',
+  description: pregrado
+    ? 'Los que la página manda sola, como la compra confirmada, la ficha de OXXO y el recordatorio de repaso.'
+    : 'Prende o pausa el envío de correos, mira cuántos salieron en los últimos 7 días y manda un error de prueba para comprobar que las alertas te llegan. Todo está apagado de fábrica y se prende cuando pones las llaves de Resend, PostHog y Sentry.',
   needsCloud:
     'Los interruptores viven en el servidor. Conecta la cuenta de la nube de un admin para verlos y cambiarlos.',
   loading: 'Cargando los correos…',
@@ -14,12 +18,16 @@ export const adminEngagementText = {
     'No se pudo guardar. Revisa tu conexión y que tu cuenta sea admin con su segundo factor, y vuelve a intentar.',
   delivery: {
     title: 'Envío de correos',
-    switchLabel: 'Mandar los correos de la cola',
-    switchHint:
-      'Apagado, no sale ningún correo (recordatorios, fin de la prueba, pase por vencer, facturas ni reportes) y los recordatorios ni se encolan. Al prenderlo no se manda lo viejo, un recordatorio de más de 6 horas o una prueba que ya terminó se descarta.',
+    switchLabel: pregrado ? 'Mandar los correos automáticos' : 'Mandar los correos de la cola',
+    switchHint: pregrado
+      ? 'Apagado, no sale ninguno. Los de compras y recordatorios de ese tiempo tampoco se mandan después.'
+      : 'Apagado, no sale ningún correo (recordatorios, fin de la prueba, pase por vencer, facturas ni reportes) y los recordatorios ni se encolan. Al prenderlo no se manda lo viejo, un recordatorio de más de 6 horas o una prueba que ya terminó se descarta.',
     on: 'Prendido',
     off: 'Apagado',
     paused: 'En pausa',
+    byKind: 'Pausar un tipo de correo',
+    byKindSummary: (sent: number, failed: number, days: number) =>
+      `${plural(sent, 'mandado', 'mandados')} y ${plural(failed, 'fallido', 'fallidos')} en ${plural(days, 'día', 'días')}`,
   },
   kinds: {
     trial_ending: 'Fin de la prueba gratis',
@@ -46,6 +54,7 @@ export const adminEngagementText = {
   resume: 'Reanudar',
   pauseLabel: (kind: string) => `Pausar ${kind}`,
   resumeLabel: (kind: string) => `Reanudar ${kind}`,
+  technical: { title: 'Pruebas técnicas', summary: 'PostHog y Sentry' },
   analytics: {
     title: 'Eventos de dinero a PostHog',
     switchLabel: 'Encolar y mandar los eventos de cobros y suscripciones',

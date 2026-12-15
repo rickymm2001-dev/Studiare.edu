@@ -22,6 +22,8 @@ import {
 } from './navigation';
 import { SCREENS, screenPath } from './screens';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { panelsLaneText } from '@/i18n/lanes/panels';
+import { MOVED_PANELS, panelsNav } from '@/i18n/lanes/panelsNav';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 
@@ -31,6 +33,11 @@ const flagsFor =
   (flag: FeatureFlag): boolean =>
     isFeatureEnabled(flag, { appEnv: 'development', stored: null, audience });
 const navFor = (role: Role, audience: Audience): RoleNav => navForRole(role, flagsFor(audience));
+/** El menú de pregrado como sale publicado, sin las herramientas de desarrollo */
+const published = (role: Role): RoleNav =>
+  navForRole(role, (flag) =>
+    isFeatureEnabled(flag, { appEnv: 'production', stored: null, audience: 'pregrado' }),
+  );
 /** La construcción del ENARM, que no debe cambiar con la tienda */
 const ENARM = (role: Role): RoleNav => navFor(role, 'enarm');
 
@@ -308,13 +315,46 @@ describe('menú de pregrado, replanteo', () => {
     expect(everything.map((entry) => entry.path)).not.toContain('/tienda');
   });
 
-  it('Instructor y Administración viven en Cuenta como secciones con nombre', () => {
-    const instructor = accountSections(navFor('instructor', 'pregrado'));
-    expect(instructor).toHaveLength(2);
-    expect(instructor[1]?.label).toBeDefined();
-    const admin = accountSections(navFor('admin', 'pregrado'));
-    expect(admin[1]?.label).toBe(t.navItems.admin);
-    expect(accountSections(navFor('owner', 'pregrado'))).toHaveLength(2);
+  it('el Panel del instructor vive en Cuenta, en una sola entrada y sin decir dos veces su nombre', () => {
+    const sections = accountSections(navFor('instructor', 'pregrado'));
+    expect(sections).toHaveLength(2);
+    expect(sections[1]?.label).toBeUndefined();
+    expect(sections[1]?.items.map(({ label, path }) => [label, path])).toEqual([
+      [panelsNav.instructor.nav, panelsNav.paths.instructor],
+    ]);
+  });
+
+  it.each(['admin', 'owner'] as const)(
+    '%s. Toda la administración es una sola entrada en Cuenta, sin decir dos veces su nombre',
+    (role) => {
+      const sections = accountSections(published(role));
+      expect(sections).toHaveLength(2);
+      expect(sections[1]?.label).toBeUndefined();
+      expect(sections[1]?.items.map(({ label, path }) => [label, path])).toEqual([
+        [panelsNav.admin.nav, panelsNav.paths.admin],
+      ]);
+    },
+  );
+
+  it('con Datos de demostración, que no existe en producción, el grupo sí lleva su nombre', () => {
+    const [, admin] = accountSections(navFor('admin', 'pregrado'));
+    expect(admin?.label).toBe(t.navItems.admin);
+    expect(labels(admin?.items ?? [])).toEqual([panelsNav.admin.nav, t.screens.demoData.title]);
+  });
+
+  it.each(ROLES)('%s. Ninguna entrada lleva a una dirección que ya se movió a un panel', (role) => {
+    const paths = allItems(navFor(role, 'pregrado')).map((entry) => entry.path);
+    expect(paths.filter((path) => path in MOVED_PANELS)).toEqual([]);
+  });
+
+  it('el Panel del instructor sigue activo en la página de un curso, y Administración solo en la suya', () => {
+    const course = panelsLaneText.instructor.subjectPath('curso-uno');
+    const instructor = navFor('instructor', 'pregrado');
+    expect(isAccountActive(instructor, panelsNav.paths.instructor)).toBe(true);
+    expect(isAccountActive(instructor, course)).toBe(true);
+    const admin = published('admin');
+    expect(isAccountActive(admin, panelsNav.paths.admin)).toBe(true);
+    expect(isAccountActive(admin, screenPath('demoData'))).toBe(false);
   });
 
   it('Cursos apunta a /cursos y Estudio a Repasar, activa también en mazos, buscar y apuntes', () => {

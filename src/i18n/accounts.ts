@@ -94,9 +94,10 @@ export const accountsText = {
   },
   admin: {
     invitations: {
-      title: 'Invitaciones',
-      description:
-        'Mientras el registro esté cerrado, solo crean cuenta los correos invitados, con el correo o con Google. Las cuentas que ya existen no cambian.',
+      title: 'Quién puede crear cuenta',
+      description: 'Las cuentas que ya existen no cambian.',
+      listTitle: 'Invitar por correo',
+      listSummary: 'Solo hace falta con el registro cerrado',
       email: 'Correo para invitar',
       invite: 'Invitar',
       inviting: 'Invitando…',
@@ -120,9 +121,8 @@ export const accountsText = {
       },
       registration: {
         label: 'Registro abierto para todos',
-        hint: 'Apagado, solo entran los correos invitados. Préndelo el día del lanzamiento.',
         open: 'El registro está abierto. Cualquiera puede crear su cuenta.',
-        closed: 'El registro está cerrado. Solo entran los correos invitados.',
+        closed: 'El registro está cerrado. Solo crean cuenta los correos que invites.',
         unknown: 'No se pudo leer si el registro está abierto.',
         failed: 'No se pudo cambiar el registro. Intenta de nuevo.',
         openAction: 'Abrir el registro',

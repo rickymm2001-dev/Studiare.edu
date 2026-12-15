@@ -3,6 +3,7 @@
 // repaso. Si su archivo no llega, como sin red antes de que el service worker lo guarde, no se ve, pero la app sigue
 import { lazy, Suspense } from 'react';
 import { useLocation } from 'react-router';
+import { isPregradoBuild } from '@/config/audience';
 import { useCloud } from '../cloudState';
 import { screenPath } from '../screens';
 
@@ -27,7 +28,13 @@ export function SurveyNoticeLauncher({ className = '' }: { className?: string })
   const cloud = useCloud((store) => store.state);
   const { pathname } = useLocation();
   const path = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
-  if (cloud.status !== 'linked' || cloud.identity.role !== 'student' || QUIET.includes(path)) {
+  // La encuesta es del ENARM. En pregrado no tiene pantalla
+  if (
+    isPregradoBuild() ||
+    cloud.status !== 'linked' ||
+    cloud.identity.role !== 'student' ||
+    QUIET.includes(path)
+  ) {
     return null;
   }
   return (

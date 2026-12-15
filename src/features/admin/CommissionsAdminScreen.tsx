@@ -1,9 +1,11 @@
-// Comisiones (E2). Saldos por promotor, el borrador del corte de un mes, cerrarlo, registrar el pago de cada
+// Promotores y comisiones (E2), un panel de Administración. Cada promotor con su comisión, sus alumnos y su saldo, el
+// borrador del corte de un mes, cerrarlo, registrar el pago de cada
 // promotor y bajar el archivo para la transferencia. Las compras sin comisión se listan con su razón. Los
 // porcentajes, los montos y los plazos viven en la base, aquí solo se muestran. Las funciones de la base piden
 // admin y dispositivo activo por dentro. Nunca se guardan cuentas bancarias, solo la referencia del pago
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCloud } from '@/app/cloudState';
+import { listPromoters } from '@/data/attribution/attribution';
 import { commissionsApi, type CommissionsApi } from '@/data/admin/commissions/api';
 import {
   COMMISSIONS_PAGE_SIZE,
@@ -12,8 +14,10 @@ import {
 } from '@/data/admin/commissions/commissionsApi';
 import { buildTransferCsv } from '@/data/admin/commissions/transferCsv';
 import { formatMxn } from '@/data/admin/courses/money';
+import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
+import { Disclosure } from '@/ui/components/disclosure';
 import { ResultTable } from '@/ui/components/result-table';
 import { TextField, SelectField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
@@ -27,9 +31,12 @@ import {
   useCourseAdminLoad,
 } from './courseAdminState';
 import { closedMonthOptions, monthLabel } from './commissionMonths';
+import { AttributionList } from './AttributionList';
 import { downloadTextFile } from './downloadTextFile';
+import { useAdminQuery } from './useAdminQuery';
 
 const copy = text.commissions;
+const attribution = referralsLaneText.admin;
 
 const STATUS_VARIANT = {
   draft: 'warning',
@@ -38,20 +45,20 @@ const STATUS_VARIANT = {
   abandoned: 'warning',
 } as const;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 const nameOf = (line: { alias: string | null }): string => line.alias ?? copy.noAlias;
 
 export function CommissionsAdminScreen({ api = commissionsApi }: { api?: CommissionsApi }) {
   const balances = useCourseAdminLoad(() => api.listBalances(), 'balances');
+  // Los porcentajes y cuántos alumnos trajo cada uno. Si esta lectura falla la tabla sale igual, sin esos dos datos
+  const people = useAdminQuery(listPromoters, 'promoters');
+  const promoters = new Map(
+    people.state.status === 'ready' ? people.state.value.map((row) => [row.userId, row]) : [],
+  );
   const cuts = useCourseAdminLoad(() => api.listCuts(), 'cuts');
   const [selected, setSelected] = useState<string | null>(null);
   const [month, setMonth] = useState('');
   const [drafting, setDrafting] = useState(false);
   const [skipPage, setSkipPage] = useState(0);
-  const [retryOrder, setRetryOrder] = useState('');
-  const [retrying, setRetrying] = useState(false);
-  const [retryError, setRetryError] = useState<string | null>(null);
   const skipped = useCourseAdminLoad(() => api.listSkipped(skipPage), String(skipPage));
   const { note, setNote } = useActionNote();
   // El aviso de un cierre o un pago vive aquí, porque al recargar los cortes el detalle se vuelve a armar, y se
@@ -79,33 +86,13 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
     refresh();
   };
 
-  const retry = async () => {
-    const orderId = retryOrder.trim();
-    if (!UUID.test(orderId)) {
-      setRetryError(copy.retryInvalid);
-      return;
-    }
-    setRetryError(null);
-    setRetrying(true);
-    const result = await api.retryCommission(orderId);
-    setRetrying(false);
-    if (!result.ok) {
-      setRetryError(failureText(failureOf(result)));
-      return;
-    }
-    setRetryOrder('');
-    setNote({ kind: 'ok', text: copy.retried(result.value.rowsAdded) });
-    refresh();
-    skipped.reload();
-  };
-
   const selectedCut =
     cuts.state.status === 'ready'
       ? (cuts.state.value.find((cut) => cut.id === selected) ?? null)
       : null;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <Panel title={copy.balancesTitle} description={copy.balancesHint}>
         {balances.state.status === 'loading' ? <LoadingState /> : null}
         {balances.state.status === 'failed' ? (
@@ -140,6 +127,25 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
                     {row.active ? copy.active : copy.inactive}
                   </Badge>
                 ),
+              },
+              {
+                id: 'rates',
+                header: copy.colRates,
+                cell: (row) => {
+                  const promoter = promoters.get(row.promoterId);
+                  return promoter
+                    ? copy.rates(
+                        attribution.pct(promoter.directPct),
+                        attribution.pct(promoter.secondPct),
+                      )
+                    : '';
+                },
+              },
+              {
+                id: 'students',
+                header: attribution.columns.students,
+                cell: (row) =>
+                  promoters.get(row.promoterId)?.students.toLocaleString('es-MX') ?? '',
               },
               {
                 id: 'available',
@@ -251,29 +257,10 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
         />
       ) : null}
 
-      <details className="rounded-lg border border-line p-3">
-        <summary className="cursor-pointer font-semibold">{copy.advancedTitle}</summary>
-        <div className="mt-3">
-          <Panel title={copy.retryTitle} description={copy.retryHint}>
-            <TextField
-              label={copy.retryLabel}
-              value={retryOrder}
-              error={retryError}
-              maxLength={40}
-              onChange={(event) => {
-                setRetryOrder(event.target.value);
-              }}
-            />
-            <div>
-              <Button disabled={retrying || retryOrder.trim() === ''} onClick={() => void retry()}>
-                {retrying ? copy.retrying : copy.retryButton}
-              </Button>
-            </div>
-          </Panel>
-        </div>
-      </details>
-
-      <Panel title={copy.skippedTitle} description={copy.skippedHint}>
+      <Disclosure lazy title={attribution.attributionTitle} summary={copy.attributionHint}>
+        <AttributionList />
+      </Disclosure>
+      <Disclosure title={copy.skippedTitle} summary={copy.skippedHint}>
         {skipped.state.status === 'loading' ? <LoadingState /> : null}
         {skipped.state.status === 'failed' ? (
           <FailureNotice failure={skipped.state.failure} onRetry={skipped.reload} />
@@ -306,7 +293,7 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
             />
           </>
         ) : null}
-      </Panel>
+      </Disclosure>
     </div>
   );
 }

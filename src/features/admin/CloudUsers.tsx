@@ -6,31 +6,19 @@
 // restablecer el segundo factor de alguien del equipo. Desde 64rem las cuentas van en una tabla con sus
 // acciones por fila y en el teléfono en una lista compacta (H15 de la revisión de diseño de B2). Desde
 // B11 cada médico lleva su clave corta para las columnas Autor y Revisor del Google Sheet.
-import {
-  Crown,
-  GraduationCap,
-  KeyRound,
-  MonitorSmartphone,
-  ShieldCheck,
-  Stethoscope,
-} from 'lucide-react';
+import { Crown, GraduationCap, ShieldCheck, Stethoscope } from 'lucide-react';
 import { useEffect, useState, type SyntheticEvent } from 'react';
-import { Link } from 'react-router';
-import { isPregradoBuild } from '@/config/audience';
-import { peopleLaneText } from '@/i18n/lanes/people';
 import { useCloud } from '@/app/cloudState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { loadCloud } from '@/data/cloud/client';
 import {
   USERS_PAGE_SIZE,
   listCloudUsers,
-  releaseUserDevice,
   setCloudUserRole,
   type CloudUser,
   type UsersFailure,
 } from '@/data/cloud/adminUsers';
 import { readBankTeam } from '@/data/cloud/bankAdmin';
-import { needsMfaRole, resetUserMfa } from '@/data/cloud/mfa';
 import type { Role } from '@/data/schemas/common';
 import { AUDIENCE } from '@/config/audience';
 import { assignableRoles, filterableRoles } from '@/engines/roles';
@@ -41,6 +29,8 @@ import { Button } from '@/ui/components/button';
 import { SelectField, TextField } from '@/ui/components/field';
 import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
 import { LoadingState } from '@/ui/states/states';
+import { AccountActions } from './AccountActions';
+import { releaseDeviceOf, resetMfaOf } from './accountCalls';
 import { FirstWeekSurveyCard } from './FirstWeekSurveyCard';
 import { InvitationsCard } from './InvitationsCard';
 import { PhysicianCodeForm } from './PhysicianCodeForm';
@@ -142,30 +132,11 @@ export function CloudUsers() {
     return { ok: true, message: t.admin.roleChanged(user.alias, t.roles.names[next]) };
   };
 
-  // Libera el dispositivo de una cuenta, por ejemplo de quien llegó al límite de cambios (H17)
   const releaseDevice = async (user: CloudUser) => {
-    const cloud = await loadCloud();
-    const result = cloud
-      ? await releaseUserDevice(cloud, user.id)
-      : ({ ok: false, reason: 'network' } as const);
-    const device = t.accounts.admin.device;
-    setMessage(
-      result.ok
-        ? result.hadDevice
-          ? device.released(user.alias)
-          : device.noDevice(user.alias)
-        : device.failed,
-    );
+    setMessage(await releaseDeviceOf(user));
   };
-
-  // Solo el dueño, y el servidor lo vuelve a revisar con su propio segundo factor (B9)
   const resetMfa = async (user: CloudUser) => {
-    const cloud = await loadCloud();
-    const result = cloud
-      ? await resetUserMfa(cloud, user.id)
-      : ({ ok: false, reason: 'failed' } as const);
-    const reset = t.accounts.admin.mfaReset;
-    setMessage(result.ok ? reset.done(user.alias) : reset.errors[result.reason]);
+    setMessage(await resetMfaOf(user));
   };
 
   const pages =
@@ -175,14 +146,6 @@ export function CloudUsers() {
     <>
       {header}
       <p className="text-sm text-fg-muted">{text.notice}</p>
-      {isPregradoBuild() ? (
-        <Link
-          to={peopleLaneText.path}
-          className="w-fit text-sm font-semibold text-primary-ink underline underline-offset-4"
-        >
-          {peopleLaneText.promoter.viewIn}
-        </Link>
-      ) : null}
       <InvitationsCard />
       <form className="flex flex-wrap items-end gap-3" onSubmit={search} role="search">
         <TextField
@@ -457,100 +420,6 @@ function RoleControl({
         {t.roles.names[user.role]}
       </span>
       {note}
-    </div>
-  );
-}
-
-/**
- * Liberar el dispositivo y, para el dueño, restablecer el segundo factor de alguien del equipo. Cada
- * acción cierra sesiones, así que pide confirmarla en el mismo lugar. Nadie las usa consigo mismo
- */
-function AccountActions({
-  user,
-  isSelf,
-  callerRole,
-  onReleaseDevice,
-  onResetMfa,
-}: Omit<RowProps, 'onRole'>) {
-  const access = t.accounts.admin;
-  const [confirming, setConfirming] = useState<'device' | 'mfa' | null>(null);
-  const [busy, setBusy] = useState(false);
-  if (isSelf) return null;
-  const run = async (action: (user: CloudUser) => Promise<void>) => {
-    setBusy(true);
-    try {
-      await action(user);
-    } finally {
-      setBusy(false);
-      setConfirming(null);
-    }
-  };
-  const canResetMfa = callerRole === 'owner' && needsMfaRole(user.role);
-  if (confirming) {
-    return (
-      <div
-        role="group"
-        aria-label={
-          confirming === 'device'
-            ? access.device.releaseLabel(user.alias)
-            : access.mfaReset.label(user.alias)
-        }
-        className="flex flex-col gap-2 rounded-md bg-muted p-3"
-      >
-        <p className="text-sm">
-          {confirming === 'device'
-            ? access.device.confirm(user.alias)
-            : access.mfaReset.confirm(user.alias)}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="danger"
-            disabled={busy}
-            onClick={() => void run(confirming === 'device' ? onReleaseDevice : onResetMfa)}
-          >
-            {access.confirm}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => {
-              setConfirming(null);
-            }}
-          >
-            {access.cancel}
-          </Button>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="flex flex-wrap gap-2">
-      <Button
-        size="sm"
-        variant="secondary"
-        aria-label={access.device.releaseLabel(user.alias)}
-        onClick={() => {
-          setConfirming('device');
-        }}
-      >
-        <MonitorSmartphone aria-hidden />
-        {access.device.release}
-      </Button>
-      {canResetMfa ? (
-        <Button
-          size="sm"
-          variant="secondary"
-          aria-label={access.mfaReset.label(user.alias)}
-          onClick={() => {
-            setConfirming('mfa');
-          }}
-        >
-          <KeyRound aria-hidden />
-          {access.mfaReset.action}
-        </Button>
-      ) : null}
     </div>
   );
 }

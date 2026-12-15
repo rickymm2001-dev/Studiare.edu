@@ -51,6 +51,7 @@ describe('la franja de la encuesta no pesa en el JavaScript inicial (B18)', () =
     expect(staticImports(code).sort()).toEqual([
       '../cloudState',
       '../screens',
+      '@/config/audience',
       'react',
       'react-router',
     ]);

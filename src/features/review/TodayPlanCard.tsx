@@ -6,6 +6,7 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
+import { isPregradoBuild } from '@/config/audience';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
 import type { AppEvent } from '@/data/schemas/events';
 import { estimateCardTimes, MIN_NEW_SAMPLES_TO_MEASURE } from '@/engines/dailyLoad';
@@ -24,6 +25,7 @@ import { dailyQuestions } from '../shared/dailyLimit';
 import { timeSamplesOf } from './dailyLoadData';
 
 const RULES = DEFAULT_THRESHOLDS.daily;
+const pregrado = isPregradoBuild();
 
 export function TodayPlanCard({
   session,
@@ -69,7 +71,8 @@ export function TodayPlanCard({
     reviewsPerDay: settings.reviewsPerDay,
     newCardsPerDay: settings.newCardsPerDay,
     unlimitedNewCards: settings.unlimitedNewCards,
-    questionsPerDay: settings.questionsPerDay,
+    // Las preguntas al día son del simulador del ENARM. En pregrado el plan es solo de tarjetas
+    questionsPerDay: pregrado ? 0 : settings.questionsPerDay,
   };
   const rows = dailyPlan({
     limits,
@@ -133,7 +136,10 @@ export function TodayPlanCard({
           ) : null}
         </div>
       ) : null}
-      {feasibility.status === 'calibrating' && feasibility.reason === 'needs_minutes' ? (
+      {/* Los minutos al día se ponen en el plan por semanas del ENARM, que en pregrado no existe */}
+      {!pregrado &&
+      feasibility.status === 'calibrating' &&
+      feasibility.reason === 'needs_minutes' ? (
         <div role="status" className="flex flex-col items-start gap-1.5 rounded-md bg-muted p-2.5">
           <p className="text-sm">{reviewPlanText.needsMinutes}</p>
           <Button asChild variant="secondary" size="sm">

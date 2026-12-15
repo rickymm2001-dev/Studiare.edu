@@ -3,8 +3,11 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { t } from '@/i18n/es-MX';
+import { boardsText } from '@/i18n/lanes/boards';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
-import { ADMIN, expect, signIn, STUDENT, test } from './support/fixtures';
+import { ADMIN, expect, INSTRUCTOR, signIn, STUDENT, test } from './support/fixtures';
 
 const purchase = t.lanes.commerce.purchase;
 const result = t.lanes.commerce.result;
@@ -143,31 +146,29 @@ test.describe('axe en pantallas de la alumna', () => {
   });
 });
 
-test.describe('axe en el panel del admin', () => {
-  test.beforeEach(async ({ page, cloud, courses }) => {
-    await signIn(page, cloud, courses, ADMIN, 'admin');
-  });
-  for (const path of [
-    'accesos',
-    'compras',
-    'productos',
-    'instructores',
-    'invitaciones',
-    'avisos',
-  ]) {
-    test(`/admin/cursos/${path} no tiene violaciones serias`, async ({ page }) => {
-      await page.goto(`/admin/cursos/${path}`);
+test.describe('axe en los tableros', () => {
+  for (const id of Object.values(panelsNav.adminPanels)) {
+    test(`/admin#${id} no tiene violaciones serias`, async ({ page, cloud, courses }) => {
+      await signIn(page, cloud, courses, ADMIN, 'admin');
+      await page.goto(`${panelsNav.paths.admin}#${id}`);
       await expect(
-        page.getByRole('heading', { level: 1, name: t.lanes.panels.courseAdmin.title }),
+        page.getByRole('heading', { level: 1, name: boardsText.admin.title }),
       ).toBeVisible();
       await page.waitForLoadState('networkidle');
-      await expectNoSeriousViolations(page, `/admin/cursos/${path}`);
+      await expectNoSeriousViolations(page, `/admin#${id}`);
     });
   }
-  test('/admin/cursos/devoluciones no tiene violaciones serias', async ({ page }) => {
-    await page.goto('/admin/cursos/devoluciones');
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await page.waitForLoadState('networkidle');
-    await expectNoSeriousViolations(page, '/admin/cursos/devoluciones');
-  });
+  for (const path of [
+    ...Object.values(panelsNav.instructorPanels).map((id) => `${panelsNav.paths.instructor}#${id}`),
+    `${panelsNav.paths.instructor}/materias/${IDS.subjectOne}#clase-${IDS.lessonMain}`,
+  ]) {
+    test(`${path} no tiene violaciones serias`, async ({ page, context, cloud, courses }) => {
+      await installContentServer(context, courses);
+      await signIn(page, cloud, courses, INSTRUCTOR, 'instructor');
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await expectNoSeriousViolations(page, path);
+    });
+  }
 });

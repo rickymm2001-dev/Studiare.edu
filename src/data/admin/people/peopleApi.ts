@@ -13,6 +13,7 @@ import {
 } from '@/data/attribution/attribution';
 import { listInstructors, setInstructorRole } from '@/data/admin/courses/courseAdminApi';
 import { listCloudUsers, setCloudUserRole, type CloudUser } from '@/data/cloud/adminUsers';
+import type { Role } from '@/data/schemas/common';
 import type { RoleChangeDenied } from '@/engines/roles';
 
 export type PeopleFailure =
@@ -59,7 +60,8 @@ export const PERSON_LOG_MAX = 200;
 export const SEARCH_MIN_LENGTH = 3;
 
 export interface PeopleApi {
-  search(query: string): Promise<PeopleResult<PersonSearch>>;
+  /** Una página de cuentas. Sin texto son todas y role las filtra */
+  search(query: string, role?: Role | null, page?: number): Promise<PeopleResult<PersonSearch>>;
   standing(userId: string): Promise<PeopleResult<PersonStanding>>;
   log(userId: string, limit: number): Promise<PeopleResult<PersonLogEntry[]>>;
   /** set_user_role. Administrador y Alumno, y el paso entre Instructor y Administrador */
@@ -141,9 +143,9 @@ export function createPeopleApi(getCloud: () => Promise<SupabaseClient | null>):
     return cloud ? run(cloud) : fail('network');
   };
   return {
-    search: (query) =>
+    search: (query, role = null, page = 0) =>
       withCloud(async (cloud) => {
-        const result = await listCloudUsers(cloud, { query, role: null, page: 0 });
+        const result = await listCloudUsers(cloud, { query, role, page });
         return result.ok
           ? { ok: true, value: { people: result.users, total: result.total } }
           : fail(result.reason);

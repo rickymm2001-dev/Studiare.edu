@@ -1,0 +1,49 @@
+// Panel del instructor, una sola pantalla. Sus cursos abiertos al llegar y abajo, cerrados, sus alumnos, sus ventas y su
+// página de citas. Antes eran cinco pestañas. Solo el contenido de un curso tiene página propia
+import { BookOpen, CalendarClock, IdCard, Receipt, Users } from 'lucide-react';
+import { lazy } from 'react';
+import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
+import { PanelBoard, type BoardPanel } from '@/features/shared/panels/PanelBoard';
+import { boardsText } from '@/i18n/lanes/boards';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { CoursesListPanel } from './CoursesListPanel';
+
+const text = boardsText.instructor;
+const ids = panelsNav.instructorPanels;
+
+const StudentsScreen = lazy(async () => ({
+  default: (await import('./StudentsScreen')).StudentsScreen,
+}));
+const SalesScreen = lazy(async () => ({ default: (await import('./SalesScreen')).SalesScreen }));
+const BookingScreen = lazy(async () => ({
+  default: (await import('./BookingScreen')).BookingScreen,
+}));
+const InstructorProfileScreen = lazy(async () => ({
+  default: (await import('./ProfileScreen')).InstructorProfileScreen,
+}));
+
+const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
+  { id: ids.courses, ...text.panels.courses, icon: BookOpen, Content: CoursesListPanel },
+  { id: ids.students, ...text.panels.students, icon: Users, Content: StudentsScreen },
+  { id: ids.sales, ...text.panels.sales, icon: Receipt, Content: SalesScreen },
+  { id: ids.booking, ...text.panels.booking, icon: CalendarClock, Content: BookingScreen },
+  // El perfil público depende de la migración de instructores. Sin la bandera el panel no sale
+  {
+    id: ids.profile,
+    ...text.panels.profile,
+    icon: IdCard,
+    Content: InstructorProfileScreen,
+    flag: 'instructorProfiles',
+  },
+];
+
+export function InstructorBoardScreen() {
+  const panels = PANELS.filter((panel) => panel.flag === undefined || isFeatureEnabled(panel.flag));
+  return (
+    <>
+      <ScreenHeader title={text.title} description={text.description} />
+      <PanelBoard label={text.panelsLabel} panels={panels} defaultOpen={ids.courses} />
+    </>
+  );
+}

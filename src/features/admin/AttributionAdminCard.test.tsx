@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// Tarjeta de atribución del admin (E1). Promotores con sus tasas, atribución con promotor raíz, alta y baja
+// Tarjeta de atribución del admin (E1), solo en la construcción del ENARM. Promotores con sus tasas, atribución con
+// promotor raíz, alta y baja. En pregrado el alta y la baja se prueban en people/PeoplePanel.test.tsx
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
@@ -92,11 +92,7 @@ async function findAndPick(email: string, name: string) {
 describe('AttributionAdminCard', () => {
   it('muestra las tasas de la fila y el promotor raíz de cada alumno', async () => {
     answer();
-    render(
-      <MemoryRouter>
-        <AttributionAdminCard />
-      </MemoryRouter>,
-    );
+    render(<AttributionAdminCard />);
     expect(await screen.findByText(text.pct(20))).toBeInTheDocument();
     expect(screen.getByText(text.pct(10))).toBeInTheDocument();
     expect(await screen.findByText('Alumna')).toBeInTheDocument();
@@ -105,11 +101,7 @@ describe('AttributionAdminCard', () => {
 
   it('busca por correo, muestra alias y correo sin el identificador y da de alta sin mandar tasas', async () => {
     answer([], []);
-    render(
-      <MemoryRouter>
-        <AttributionAdminCard />
-      </MemoryRouter>,
-    );
+    render(<AttributionAdminCard />);
     await findAndPick('lucia@', 'Lucía');
     expect(rpc).toHaveBeenCalledWith('admin_list_users', {
       p_query: 'lucia@',
@@ -134,11 +126,7 @@ describe('AttributionAdminCard', () => {
 
   it('sin cuentas con ese correo lo dice, y sin elegir cuenta no deja dar de alta', async () => {
     answer([], [], []);
-    render(
-      <MemoryRouter>
-        <AttributionAdminCard />
-      </MemoryRouter>,
-    );
+    render(<AttributionAdminCard />);
     expect(await screen.findByText(text.form.submit)).toBeDisabled();
     fireEvent.change(screen.getByLabelText(text.form.emailLabel), {
       target: { value: 'nadie@ejemplo.mx' },
@@ -150,11 +138,7 @@ describe('AttributionAdminCard', () => {
 
   it('no busca con el correo vacío', async () => {
     answer([], []);
-    render(
-      <MemoryRouter>
-        <AttributionAdminCard />
-      </MemoryRouter>,
-    );
+    render(<AttributionAdminCard />);
     fireEvent.click(await screen.findByText(text.form.search));
     expect(await screen.findByText(text.form.emptyEmail)).toBeInTheDocument();
     expect(rpc).not.toHaveBeenCalledWith('admin_list_users', expect.anything());
@@ -162,11 +146,7 @@ describe('AttributionAdminCard', () => {
 
   it('avisa si la cuenta elegida es la del propio admin y no deja darla de alta', async () => {
     answer([], [], [userRow({ user_id: ME, alias: 'Yo', email: 'yo@ejemplo.mx' })]);
-    render(
-      <MemoryRouter>
-        <AttributionAdminCard />
-      </MemoryRouter>,
-    );
+    render(<AttributionAdminCard />);
     await findAndPick('yo@', 'Yo');
     expect(await screen.findByText(text.form.self)).toBeInTheDocument();
     expect(screen.getByText(text.form.submit)).toBeDisabled();
@@ -175,11 +155,7 @@ describe('AttributionAdminCard', () => {
 
   it('valida las tasas como el servidor, junto al campo y con el botón apagado', async () => {
     answer([], []);
-    render(
-      <MemoryRouter>
-        <AttributionAdminCard />
-      </MemoryRouter>,
-    );
+    render(<AttributionAdminCard />);
     await findAndPick('lucia@', 'Lucía');
     const submit = screen.getByText(text.form.submit);
     expect(submit).toBeEnabled();
@@ -223,11 +199,7 @@ describe('AttributionAdminCard', () => {
       ],
       [],
     );
-    render(
-      <MemoryRouter>
-        <AttributionAdminCard />
-      </MemoryRouter>,
-    );
+    render(<AttributionAdminCard />);
     fireEvent.click(await screen.findByRole('button', { name: text.revokeLabel('Promotora') }));
     // Pide confirmar y un motivo antes de llamar
     expect(rpc).not.toHaveBeenCalledWith('admin_revoke_promoter', expect.anything());
@@ -245,15 +217,17 @@ describe('AttributionAdminCard', () => {
       });
     });
     expect(screen.queryByRole('button', { name: text.revokeLabel('Baja') })).toBeNull();
+    // Con cada alta o baja se vuelven a leer las dos listas
+    const reads = (name: string) => rpc.mock.calls.filter(([called]) => called === name).length;
+    await waitFor(() => {
+      expect(reads('admin_list_attribution')).toBe(2);
+    });
+    expect(reads('admin_list_promoters')).toBe(2);
   });
 
   it('un error de permisos se dice y deja reintentar', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: '42501' } });
-    render(
-      <MemoryRouter>
-        <AttributionAdminCard />
-      </MemoryRouter>,
-    );
+    render(<AttributionAdminCard />);
     expect((await screen.findAllByText(text.failed.not_admin)).length).toBeGreaterThan(0);
   });
 });

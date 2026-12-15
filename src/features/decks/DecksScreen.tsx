@@ -15,6 +15,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
+import { isPregradoBuild } from '@/config/audience';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
@@ -45,7 +46,7 @@ import { suspendedCardIds } from '@/engines/suspension';
 import { followedDeckIds } from './followed';
 import { AiCardsCard } from './AiCardsCard';
 import { DeckInsights } from './DeckInsights';
-import { DeckStatsList } from './DeckStatsList';
+import { DeckStatsList, OwnDeckInsights } from './DeckStatsList';
 import { DeckTopics } from './DeckTopics';
 import { ExportDecksCard } from './ExportDecksCard';
 import { ImportDeckCard } from './ImportDeckCard';
@@ -179,7 +180,8 @@ function Decks({ session }: { session: ReadySession }) {
           />
         </StatPanel>
       ) : null}
-      {cloudCatalog ? (
+      {/* Los mazos precargados son los del ENARM, por especialidad. En pregrado solo hay mazos del alumno */}
+      {isPregradoBuild() ? null : cloudCatalog ? (
         <CloudDeckCatalog session={session} />
       ) : (
         <Card aria-labelledby="precargados-titulo">
@@ -319,7 +321,8 @@ function Decks({ session }: { session: ReadySession }) {
           )}
         </Card>
       )}
-      {stored !== undefined ? (
+      {/* En pregrado todos los mazos son propios y llevan sus cifras en su fila de Tus mazos */}
+      {stored !== undefined && !isPregradoBuild() ? (
         <DeckStatsList
           decks={stored.decks}
           cardsByDeck={stored.cardsByDeck}
@@ -340,6 +343,21 @@ function Decks({ session }: { session: ReadySession }) {
             cardsByDeck={stored?.cardsByDeck ?? new Map()}
             topics={stored?.ownTopics ?? new Map()}
             states={states}
+            insights={
+              stored !== undefined && isPregradoBuild()
+                ? (deck) => (
+                    <OwnDeckInsights
+                      deck={deck}
+                      decks={stored.decks}
+                      cardsByDeck={stored.cardsByDeck}
+                      states={states}
+                      suspended={suspended}
+                      timeZone={session.user.timeZone}
+                      leechLapses={leechLapses}
+                    />
+                  )
+                : undefined
+            }
           />
           <ExportDecksCard session={session} decks={ownDecks} />
         </div>

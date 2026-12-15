@@ -45,16 +45,26 @@ export function StudentsScreen({ api = instructorApi }: { api?: InstructorApi })
               <table aria-label={copy.listLabel} className="w-full text-left text-sm">
                 <thead>
                   <tr className="text-fg-muted">
-                    <th scope="col" className="py-2 pr-3">{copy.colStudent}</th>
-                    <th scope="col" className="py-2 pr-3">{copy.colSubject}</th>
-                    <th scope="col" className="py-2 pr-3">{copy.colProgress}</th>
-                    <th scope="col" className="py-2">{copy.colUntil}</th>
+                    <th scope="col" className="py-2 pr-3">
+                      {copy.colStudent}
+                    </th>
+                    <th scope="col" className="py-2 pr-3">
+                      {copy.colSubject}
+                    </th>
+                    <th scope="col" className="py-2 pr-3">
+                      {copy.colProgress}
+                    </th>
+                    <th scope="col" className="py-2">
+                      {copy.colUntil}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.map((row) => (
                     <tr key={`${row.alias}-${row.subjectId}`} className="border-t border-line">
-                      <th scope="row" className="py-2 pr-3 font-semibold">{row.alias}</th>
+                      <th scope="row" className="py-2 pr-3 font-semibold">
+                        {row.alias}
+                      </th>
                       <td className="py-2 pr-3">{row.subjectTitle}</td>
                       <td className="py-2 pr-3">
                         <div className="flex min-w-32 flex-col gap-1">

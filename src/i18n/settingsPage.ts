@@ -1,6 +1,7 @@
 // Textos de Configuración en una sola página, de Editar perfil y de Ajustes del repaso (B3 del plan
 // del cambio, comentarios 4, 5, 6 y 16). Español de México con trato de tú. Se integran en
 // t.settingsPage desde es-MX.ts.
+import { isPregradoBuild } from '@/config/audience';
 
 export const settingsPageText = {
   // Las tres secciones de la página, cada una con su subtítulo y su línea divisoria
@@ -45,8 +46,9 @@ export const settingsPageText = {
   },
   profile: {
     title: 'Tus datos',
-    description:
-      'Tu alias y tu foto se ven en Party. Lo demás es opcional y solo nos ayuda a ajustar tu plan.',
+    description: isPregradoBuild()
+      ? 'Solo los ves tú y el equipo de Studiare. Todo es opcional, menos tu alias.'
+      : 'Tu alias y tu foto se ven en Party. Lo demás es opcional y solo nos ayuda a ajustar tu plan.',
     edit: 'Editar perfil',
     save: 'Guardar',
     saving: 'Guardando…',

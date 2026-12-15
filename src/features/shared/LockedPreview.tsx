@@ -7,13 +7,15 @@
 // planes (lockedCta.ts, B10). Son avisos fijos, así que no se anuncian como un cambio en cada visita. LockedLoading ocupa su
 // lugar mientras se sabe el plan.
 import { Check, Lock } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, type ComponentProps, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { isPregradoBuild } from '@/config/audience';
 import { track, type PAYWALL_FEATURES } from '@/data/analytics/catalog';
 import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { SkeletonRows } from '@/ui/components/skeleton';
+import { pregradoPlansPath } from './lockedCta';
 import { useLockedCta } from './useLockedCta';
 
 /** Cuál candado de Gratis se ve, para medirlo (B15, 1.5). Los de la lista cerrada de la analítica */
@@ -27,6 +29,20 @@ function usePaywallViewed(feature: PaywallFeature | undefined): void {
   useEffect(() => {
     if (feature !== undefined) track('paywall_viewed', { feature });
   }, [feature]);
+}
+
+/** El botón de un candado. En pregrado, sin planes a la venta, una frase en su lugar */
+function LockedButton(
+  props: Pick<ComponentProps<typeof Button>, 'size' | 'variant' | 'className'>,
+) {
+  const cta = useLockedCta();
+  const path = isPregradoBuild() ? pregradoPlansPath() : cta.path;
+  if (path === null) return <p className="text-sm font-medium">{t.freePlan.soon}</p>;
+  return (
+    <Button asChild {...props}>
+      <Link to={path}>{isPregradoBuild() ? t.billing.featureSeePlans : cta.label}</Link>
+    </Button>
+  );
 }
 
 export function LockedPreview({
@@ -51,7 +67,6 @@ export function LockedPreview({
   /** Lo que el alumno todavía puede hacer con lo suyo, como salir de sus grupos */
   children?: ReactNode;
 }) {
-  const cta = useLockedCta();
   usePaywallViewed(feature);
   return (
     <Card aria-labelledby={id} className="flex flex-col gap-3">
@@ -70,9 +85,7 @@ export function LockedPreview({
           </li>
         ))}
       </ul>
-      <Button asChild className="self-start">
-        <Link to={cta.path}>{cta.label}</Link>
-      </Button>
+      <LockedButton className="self-start" />
       {kept.map((line) => (
         <p key={line} className="text-sm text-fg-muted">
           {line}
@@ -92,15 +105,12 @@ export function LockedNote({
   /** Qué candado es, para medir cuándo se ve (B15, 1.5) */
   feature?: PaywallFeature;
 }) {
-  const cta = useLockedCta();
   usePaywallViewed(feature);
   return (
     <div role="note" className="flex flex-wrap items-center gap-3 rounded-lg bg-muted p-3 text-sm">
       <Lock aria-hidden className="size-4 shrink-0 text-fg-muted" />
       <p className="min-w-0 flex-1">{children}</p>
-      <Button asChild size="sm" variant="secondary">
-        <Link to={cta.path}>{cta.label}</Link>
-      </Button>
+      <LockedButton size="sm" variant="secondary" />
     </div>
   );
 }

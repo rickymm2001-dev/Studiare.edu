@@ -10,6 +10,7 @@ import { screenPath } from '@/app/screens';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { cloudConfigured } from '@/data/cloud/client';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 
 /** El valor de ?plan= que abre en Suscripción la forma de pago del plan Mensual */
 export const TRIAL_PLAN_PARAM = 'mensual';
@@ -32,6 +33,16 @@ export function lockedCtaOffersTrial(
   cloud: boolean = cloudConfigured(),
 ): boolean {
   return trialAvailable && trialAdvertised(freeTrial, cloud);
+}
+
+/**
+ * Dónde se ven los planes de pregrado, que es el catálogo. null mientras no están a la venta (coursePlans), y entonces
+ * el candado lo dice en lugar de ofrecer un botón que no lleva a ningún lado. La Suscripción del ENARM no existe aquí
+ */
+export function pregradoPlansPath(
+  onSale: boolean = isFeatureEnabled('coursePlans'),
+): string | null {
+  return onSale ? shellNavText.paths.catalog : null;
 }
 
 /** El texto del botón */

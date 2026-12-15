@@ -4,6 +4,7 @@
 // Todo lo que esté en el JavaScript inicial importa de aquí y nunca de es-MX.ts, para que los textos de las
 // pantallas no pesen en el presupuesto de 300 KB (14.4). Una prueba (core.test.ts) lo vigila
 
+import { isPregradoBuild } from '@/config/audience';
 import { BRAND } from '@/config/brand';
 import type { Phase, ScreenKey } from '@/app/screens';
 import { bankAdminNavText } from './bankAdminNav';
@@ -78,7 +79,9 @@ const screens: Record<ScreenKey, ScreenText> = {
   },
   decks: {
     title: 'Mazos',
-    description: 'Mazos precargados que sigues o dejas, los que importas y los que creas a mano.',
+    description: isPregradoBuild()
+      ? 'Los mazos que importas y los que creas a mano.'
+      : 'Mazos precargados que sigues o dejas, los que importas y los que creas a mano.',
   },
   explore: {
     title: 'Buscar tarjetas',

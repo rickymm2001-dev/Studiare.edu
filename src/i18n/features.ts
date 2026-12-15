@@ -1,5 +1,6 @@
 // Textos de las pantallas del alumno de la Fase C, en español de México con trato de tú (4.9).
 // Se integran en t desde es-MX.ts.
+import { isPregradoBuild } from '@/config/audience';
 import { deviceLimitText } from './device';
 import { plural } from './plural';
 import { headerStatsText, levelLadderText, otherDeviceText } from './shell';
@@ -19,6 +20,11 @@ export const branchNames: Record<string, string> = {
 };
 
 export { plural };
+
+/** En pregrado no hay mazos que seguir, solo las tarjetas del alumno */
+const noDecksToProject = isPregradoBuild()
+  ? 'Todavía no tienes tarjetas, así que no hay carga que proyectar.'
+  : 'Todavía no sigues ningún mazo, así que no hay carga que proyectar.';
 
 /** Un nombre a media frase. Baja solo la primera letra y respeta siglas como IA (H18 de B2) */
 const midSentence = (name: string) =>
@@ -53,7 +59,9 @@ export const featureText = {
     createDescription:
       'Tu alias y tus datos los cambias después en Configuración, y tu meta diaria en Ajustes del repaso, en Repasar.',
     alias: 'Alias',
-    aliasHint: 'Así te verán en Party. No uses tu nombre completo.',
+    aliasHint: isPregradoBuild()
+      ? 'Así te saludamos en la app. Puedes usar un apodo.'
+      : 'Así te verán en Party. No uses tu nombre completo.',
     aliasError: 'Escribe un alias de 1 a 40 caracteres.',
     examDate: 'Fecha del ENARM',
     examDateHint: 'Si todavía no la sabes, déjala vacía.',
@@ -368,7 +376,7 @@ export const featureText = {
       seeAll: 'Ver tu perfil completo',
     },
     futureLoad: {
-      empty: 'Todavía no sigues ningún mazo, así que no hay carga que proyectar.',
+      empty: noDecksToProject,
       goToDecks: 'Ir a Mazos',
       summary: (average: number, peak: string) =>
         `${plural(average, 'repaso', 'repasos')} por día en promedio. Día más cargado ${peak}.`,
@@ -468,8 +476,9 @@ export const featureText = {
     questionsPerDay: 'Preguntas por día (0 la apaga)',
     // Las cifras de la guía en un toque (V4-B4)
     guidePlanTitle: 'Plan de la guía',
-    guidePlanBody:
-      '300 tarjetas al día con 50 nuevas entre ellas, y 50 preguntas. Son 250 repasos, 50 nuevas y 50 preguntas. Se aplican al guardar.',
+    guidePlanBody: isPregradoBuild()
+      ? '300 tarjetas al día, 250 repasos y 50 nuevas. Se aplican al guardar.'
+      : '300 tarjetas al día con 50 nuevas entre ellas, y 50 preguntas. Son 250 repasos, 50 nuevas y 50 preguntas. Se aplican al guardar.',
     guidePlanApply: 'Usar el plan de la guía',
     guidePlanActive: 'Ya usas el plan de la guía.',
     unlimitedNewCards: 'Sin límite de tarjetas nuevas',
@@ -544,8 +553,9 @@ export const featureText = {
       },
     },
     exportTitle: 'Exportar mis datos',
-    exportDescription:
-      'Descarga tu perfil, consentimientos, bitácora y tablero en un archivo JSON. Con tu cuenta en la nube incluye también lo tuyo de Party, tus grupos, tu XP publicado, tus aportes a los retos y tus duelos.',
+    exportDescription: isPregradoBuild()
+      ? 'Descarga tu perfil, tus permisos, tu bitácora y la distribución de tu Inicio en un archivo JSON.'
+      : 'Descarga tu perfil, consentimientos, bitácora y tablero en un archivo JSON. Con tu cuenta en la nube incluye también lo tuyo de Party, tus grupos, tu XP publicado, tus aportes a los retos y tus duelos.',
     export: 'Descargar mis datos',
     deleteTitle: 'Borrar mis datos',
     deleteDescription:
@@ -555,8 +565,9 @@ export const featureText = {
     deleteConfirmText:
       'Se borran todos los perfiles y su historial de Mi cuenta. La demostración no se toca.',
     // Con la cuenta en la nube conectada. Borrar los datos también quita la copia de allá (D-101)
-    deleteCloudNote:
-      'Como tienes tu cuenta en la nube conectada, también se borra tu copia allá, con tu bitácora, tarjetas, apuntes y grupos. Tu correo y tu plan se quedan.',
+    deleteCloudNote: isPregradoBuild()
+      ? 'Como tienes tu cuenta en la nube conectada, también se borra tu copia allá, con tu bitácora, tus tarjetas y tus apuntes. Tu correo y tus cursos se quedan.'
+      : 'Como tienes tu cuenta en la nube conectada, también se borra tu copia allá, con tu bitácora, tarjetas, apuntes y grupos. Tu correo y tu plan se quedan.',
     deleteCloudChecking:
       'Estamos comprobando tu cuenta en la nube. Espera unos segundos para borrar, así se borra también tu copia allá.',
     deleteSignedOutNote:
@@ -572,8 +583,9 @@ export const featureText = {
       not_active_device:
         'Este no es el dispositivo activo de tu cuenta. Abre Studiare en el dispositivo donde usaste tu cuenta por última vez, o entra aquí de nuevo para tomarla.',
       owner: 'La cuenta del dueño de la plataforma no se puede borrar desde aquí.',
-      active_subscription:
-        'Tienes una suscripción con tarjeta activa. Cancélala primero en Suscripción, Administrar suscripción, porque eliminar la cuenta no detiene los cobros. No se borró nada.',
+      active_subscription: isPregradoBuild()
+        ? 'Tienes un plan con tarjeta activo. Cancélalo primero en Mis compras, porque eliminar la cuenta no detiene los cobros. No se borró nada.'
+        : 'Tienes una suscripción con tarjeta activa. Cancélala primero en Suscripción, Administrar suscripción, porque eliminar la cuenta no detiene los cobros. No se borró nada.',
       physician_reviews:
         'Tu cuenta tiene revisiones registradas para pagos. Pide a Ricardo que la cierre. No se borró nada.',
       no_session: 'Tu sesión en la nube venció. Entra otra vez con tu correo.',
@@ -583,8 +595,9 @@ export const featureText = {
     accountDeleteTitle: 'Eliminar mi cuenta',
     accountDeleteDescription:
       'Quita tu cuenta en la nube con tu correo, tu bitácora, tu plan, tus pagos en Studiare y tus referidos, y borra los datos de este dispositivo. Tu correo queda libre para registrarte otra vez. No se puede deshacer.',
-    accountDeletePayments:
-      'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si pagas una suscripción con tarjeta, cancélala antes en Suscripción, Administrar suscripción, porque eliminar la cuenta no detiene los cobros.',
+    accountDeletePayments: isPregradoBuild()
+      ? 'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si pagas un plan con tarjeta, cancélalo antes en Mis compras, porque eliminar la cuenta no detiene los cobros.'
+      : 'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si pagas una suscripción con tarjeta, cancélala antes en Suscripción, Administrar suscripción, porque eliminar la cuenta no detiene los cobros.',
     accountDeleteExportHint:
       'Antes de eliminar, descarga tus datos con el botón de arriba. Después de eliminar no se pueden recuperar.',
     accountDeleteConfirmLabel: 'Para confirmar, escribe ELIMINAR',
@@ -1011,7 +1024,8 @@ export const featureText = {
     summary: {
       label: 'Tus mazos en cifras',
       followed: 'Mazos',
-      followedCaption: 'que sigues',
+      // En pregrado no hay mazos precargados, así que todos son suyos
+      followedCaption: isPregradoBuild() ? 'tuyos' : 'que sigues',
       seen: 'Vistas',
       seenCaption: 'tarjetas',
       total: 'Tarjetas',
@@ -1277,7 +1291,9 @@ export const featureText = {
   // etiquetas que lo acompañan
   errorCards: {
     deckName: 'Mis errores',
-    deckDescription: 'Las preguntas que fallaste en práctica y en examen, listas para repasar.',
+    deckDescription: isPregradoBuild()
+      ? 'Las preguntas que fallaste en tus cuestionarios y simuladores, listas para repasar.'
+      : 'Las preguntas que fallaste en práctica y en examen, listas para repasar.',
     correctAnswer: 'Respuesta correcta',
     yourChoice: 'Elegiste',
     leftBlank: 'La dejaste en blanco.',
@@ -1601,8 +1617,9 @@ export const featureText = {
     avatarPhoto: 'Mi foto',
     uploadPhoto: 'Subir foto',
     avatarChangePhoto: 'Cambiar foto',
-    avatarNote:
-      'La foto se recorta en círculo y se guarda en un espacio privado de tu cuenta en la nube. La ves tú y, mientras compartan un grupo activo de Party, tus compañeros. Se borra al eliminar tu cuenta.',
+    avatarNote: isPregradoBuild()
+      ? 'La foto se recorta en círculo y se guarda en un espacio privado de tu cuenta en la nube. Se borra al eliminar tu cuenta.'
+      : 'La foto se recorta en círculo y se guarda en un espacio privado de tu cuenta en la nube. La ves tú y, mientras compartan un grupo activo de Party, tus compañeros. Se borra al eliminar tu cuenta.',
     avatarLoading: 'Abriendo la foto…',
     avatarOpenError: 'No pudimos abrir esa imagen. Prueba con una foto JPG o PNG.',
     avatarTooBig: 'No pudimos reducir la foto lo suficiente. Prueba con otra más sencilla.',
@@ -1689,7 +1706,7 @@ export const featureText = {
       fresh: 'Nuevas',
       weeks: 'Ver por semana',
       week: (start: string) => `Semana del ${start}`,
-      empty: 'Todavía no sigues ningún mazo, así que no hay carga que proyectar.',
+      empty: noDecksToProject,
       goToDecks: 'Ir a Mazos',
     },
     // La pantalla rediseñada (D-150). El título va en el contenido con su kicker
@@ -1973,8 +1990,9 @@ export const featureText = {
   dailyLoad: {
     title: 'Carga diaria',
     guideTitle: 'Perfil guía',
-    guideBody:
-      'Con un toque dejas tu repaso como lo recomienda la guía de Anki. Retención de 90% y repasos que nunca pasan de tu examen.',
+    guideBody: isPregradoBuild()
+      ? 'Con un toque dejas tu repaso como lo recomienda la guía de Anki. Retención de 90% y repasos que nunca se van a más de un año.'
+      : 'Con un toque dejas tu repaso como lo recomienda la guía de Anki. Retención de 90% y repasos que nunca pasan de tu examen.',
     guideAlready: 'Ya usas el perfil guía.',
     guideFields: {
       desiredRetention: 'Retención',
@@ -2016,23 +2034,28 @@ export const featureText = {
       today: 'Lo que toca hoy',
       due: 'Solo vencidas',
       new: 'Solo nuevas',
-      topic: 'Estudiar un tema',
+      // En pregrado las tarjetas no llevan tema, así que este modo estudia los mazos que elijas
+      topic: isPregradoBuild() ? 'Estudiar un mazo' : 'Estudiar un tema',
     },
     // Estudiar un tema es aparte de lo que toca hoy (V4-B3)
     topicHint:
       'Estudias todas las tarjetas que elegiste, también las que no te tocan hoy y las nuevas, hasta 200 por sesión. Es adicional a tu repaso del día y no gasta tus tarjetas nuevas ni tus repasos de hoy. Lo que califiques sí cuenta para tu memoria.',
     decks: 'Mazos',
     cards: (n: number) => `${n.toLocaleString('es-MX')} en total`,
-    filters: 'Mazos y temas',
+    filters: isPregradoBuild() ? 'Tus mazos' : 'Mazos y temas',
     filtersSummary: (decks: number, topics: number, of: number) =>
-      `${plural(decks, 'mazo', 'mazos')} · ${topics} de ${of} temas`,
+      isPregradoBuild()
+        ? plural(decks, 'mazo', 'mazos')
+        : `${plural(decks, 'mazo', 'mazos')} · ${topics} de ${of} temas`,
     untagged: 'Incluir tarjetas sin subespecialidad',
     untaggedHint: 'Algunas notas no traen su subespecialidad. Entran con su mazo si lo marcaste.',
     start: (n: number) =>
       n === 0 ? 'Nada por repasar' : `Repasar ${plural(n, 'tarjeta', 'tarjetas')}`,
-    nothing: 'Con esta selección no hay tarjetas para hoy. Prueba otro modo o más temas.',
-    change: 'Cambiar mazo o tema',
-    other: 'Repasar otros temas',
+    nothing: isPregradoBuild()
+      ? 'Con esta selección no hay tarjetas para hoy. Prueba otro modo o más mazos.'
+      : 'Con esta selección no hay tarjetas para hoy. Prueba otro modo o más temas.',
+    change: isPregradoBuild() ? 'Cambiar de mazo' : 'Cambiar mazo o tema',
+    other: isPregradoBuild() ? 'Repasar otros mazos' : 'Repasar otros temas',
     addDeck: 'Agregar mazo',
     countersLabel: 'Lo que toca con esta selección',
     leeches: (n: number) =>
@@ -2176,11 +2199,13 @@ export const featureText = {
     // Sincronización entre dispositivos (D-095). Se muestra con la cuenta en la nube conectada
     sync: {
       title: 'Sincronización entre dispositivos',
-      scope:
-        'Se sincronizan tus mazos propios, notas, tarjetas, apuntes, la distribución de tu Inicio y tu historial de repaso. Lo precargado viene con la app y tu apariencia es de cada dispositivo.',
+      scope: isPregradoBuild()
+        ? 'Se sincronizan tus mazos, notas, tarjetas, apuntes, la distribución de tu Inicio y tu historial de repaso. Tu apariencia es de cada dispositivo.'
+        : 'Se sincronizan tus mazos propios, notas, tarjetas, apuntes, la distribución de tu Inicio y tu historial de repaso. Lo precargado viene con la app y tu apariencia es de cada dispositivo.',
       never: 'Todavía no se ha sincronizado en este navegador.',
       running: 'Sincronizando…',
-      ok: (when: string) => `Todo al día. Última sincronización ${when}.`,
+      // La hora ya termina en punto, como 11:52 p.m.
+      ok: (when: string) => `Todo al día. Última sincronización ${when.replace(/\.$/, '')}.`,
       okChanges: (pulled: number, pushed: number) =>
         `Se bajaron ${String(pulled)} y se subieron ${String(pushed)} cambios.`,
       rejected: (count: number) =>

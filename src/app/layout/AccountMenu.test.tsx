@@ -13,6 +13,7 @@ import type { Role } from '@/data/schemas/common';
 import { makeUser } from '@/data/testing/fixtures';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { isCatalogPath, navForRole } from '../navigation';
@@ -27,6 +28,9 @@ import { TopNav } from './TopNav';
 const pregradoFlags = (flag: FeatureFlag): boolean =>
   isFeatureEnabled(flag, { appEnv: 'development', stored: null, audience: 'pregrado' });
 const nav = (role: Role) => navForRole(role, pregradoFlags);
+/** Las banderas como salen publicadas, sin las herramientas de desarrollo */
+const publishedFlags = (flag: FeatureFlag): boolean =>
+  isFeatureEnabled(flag, { appEnv: 'production', stored: null, audience: 'pregrado' });
 const user = makeUser({ alias: 'Mariana Lopez' });
 
 function renderIn(element: React.ReactNode, path = '/') {
@@ -92,13 +96,29 @@ describe('menú de Cuenta en computadora', () => {
     expect(trigger).toHaveFocus();
   });
 
-  it('el instructor y el admin ven sus secciones dentro del menú', async () => {
+  it.each([
+    ['instructor', panelsNav.instructor.nav, panelsNav.paths.instructor],
+    ['admin', panelsNav.admin.nav, panelsNav.paths.admin],
+    ['owner', panelsNav.admin.nav, panelsNav.paths.admin],
+  ] as const)('%s ve una sola entrada a su tablero, dicha una vez', async (role, label, path) => {
+    const person = userEvent.setup();
+    renderIn(<AccountMenu nav={navForRole(role, publishedFlags)} user={user} />);
+    await person.click(screen.getByRole('button', { name: shellNavText.account.title }));
+    const menu = await screen.findByRole('navigation', { name: shellNavText.account.title });
+    const link = within(menu).getByRole('link', { name: label });
+    expect(link).toBeVisible();
+    expect(link).toHaveAttribute('href', path);
+    expect(within(menu).getAllByText(label)).toHaveLength(1);
+  });
+
+  it('con más de una entrada el grupo de administración lleva su nombre', async () => {
     const person = userEvent.setup();
     renderIn(<AccountMenu nav={nav('admin')} user={user} />);
     await person.click(screen.getByRole('button', { name: shellNavText.account.title }));
     const menu = await screen.findByRole('navigation', { name: shellNavText.account.title });
-    expect(within(menu).getByText(t.navItems.admin)).toBeVisible();
-    expect(within(menu).getByRole('link', { name: t.navItems.users })).toBeVisible();
+    // El nombre del grupo y la entrada al tablero, que se llaman igual
+    expect(within(menu).getAllByText(t.navItems.admin)).toHaveLength(2);
+    expect(within(menu).getByRole('link', { name: t.screens.demoData.title })).toBeVisible();
   });
 
   it('Cerrar sesión quita el perfil abierto', async () => {

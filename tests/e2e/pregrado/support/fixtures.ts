@@ -26,6 +26,10 @@ export interface TestAccount {
 /** Cuentas inventadas, en un dominio que no existe */
 export const STUDENT: TestAccount = { email: 'alumna@prueba.invalid', alias: 'Alumna Prueba' };
 export const ADMIN: TestAccount = { email: 'admin@prueba.invalid', alias: 'Admin Prueba' };
+export const INSTRUCTOR: TestAccount = {
+  email: 'instructor@prueba.invalid',
+  alias: 'Instructor Prueba',
+};
 
 /** Crea la cuenta y abre el enlace del correo, como quien lo abre en este mismo navegador */
 export async function signIn(
@@ -33,7 +37,7 @@ export async function signIn(
   cloud: FakeSupabaseServer,
   courses: CourseServer,
   account: TestAccount,
-  role: 'student' | 'admin' = 'student',
+  role: 'student' | 'instructor' | 'admin' = 'student',
 ): Promise<void> {
   cloud.createUser({ email: account.email, alias: account.alias, role });
   courses.know(account.email);

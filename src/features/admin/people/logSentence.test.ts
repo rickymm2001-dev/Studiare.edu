@@ -90,7 +90,7 @@ describe('describeLogEntry', () => {
           detail: { subject_title: 'Fisiología' },
         }),
       ).sentence,
-    ).toBe('Ricardo asignó la materia Fisiología');
+    ).toBe('Ricardo asignó el curso Fisiología');
     expect(
       describeLogEntry(
         entry({ source: 'course', action: 'access_revoked', detail: { reason: 'duplicado' } }),
@@ -106,7 +106,7 @@ describe('describeLogEntry', () => {
     ['booking_url_set', 'Ricardo cambió la liga de asesorías'],
     ['review_hidden', 'Ricardo ocultó una reseña'],
     ['review_shown', 'Ricardo volvió a mostrar una reseña'],
-    ['instructor_panel_write', 'Ricardo editó contenido de una materia'],
+    ['instructor_panel_write', 'Ricardo editó contenido de un curso'],
   ])('%s tiene su propia frase', (action, sentence) => {
     expect(describeLogEntry(entry({ source: 'course', action })).sentence).toBe(sentence);
   });

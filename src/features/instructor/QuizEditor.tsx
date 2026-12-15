@@ -5,8 +5,9 @@ import { useState, type SyntheticEvent } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
 import type { QuizDetail, QuizQuestion } from '@/data/instructor/instructorApi';
 import { Button } from '@/ui/components/button';
+import { Disclosure } from '@/ui/components/disclosure';
 import { TextField } from '@/ui/components/field';
-import { ActionNote, ConfirmPanel, Loaded, MoveButtons, StatusActions, StatusBadge } from './InstructorShared';
+import { ActionNote, ConfirmPanel, Loaded, MoveButtons, StatusActions } from './InstructorShared';
 import { QuestionForm } from './QuestionForm';
 import {
   failureText,
@@ -41,7 +42,7 @@ export function QuizEditor({
           api={api}
           quiz={value}
           reload={() => {
-            quiz.refresh();
+            quiz.reload();
             onChanged();
           }}
           onGone={onGone}
@@ -104,55 +105,10 @@ function QuizBody({
     <div className="flex flex-col gap-3 rounded-lg bg-muted p-3">
       <ActionNote note={note} />
       {quiz.hasAttempts ? <p className="text-sm text-fg-muted">{copy.attemptsNote}</p> : null}
-      <form className="flex flex-col gap-3" onSubmit={saveData}>
-        <h3 className="text-base font-bold">{copy.dataTitle}</h3>
-        <div>
-          <StatusBadge status={quiz.status} />
-        </div>
-        <TextField
-          label={copy.titleLabel}
-          value={title}
-          maxLength={120}
-          onChange={(event) => {
-            setTitle(event.target.value);
-          }}
-        />
-        <TextField
-          label={copy.timeLabel}
-          hint={copy.limitHint}
-          inputMode="numeric"
-          value={limit}
-          error={limitError ?? undefined}
-          onChange={(event) => {
-            setLimit(event.target.value);
-          }}
-        />
-        <div>
-          <Button type="submit" size="sm" disabled={busy || title.trim() === ''}>
-            {text.save}
-          </Button>
-        </div>
-      </form>
-      <p className="text-sm text-fg-muted">{copy.publishNote}</p>
-      <StatusActions
-        what={quiz.title}
-        status={quiz.status}
-        busy={busy}
-        onSetStatus={(status) => {
-          void act(
-            () => api.setQuizStatus(quiz.id, status),
-            status === 'published' ? text.published : text.hidden,
-          );
-        }}
-        onDelete={async () => {
-          const result = await api.deleteQuiz(quiz.id);
-          if (!result.ok) return failureText({ reason: result.reason, hint: result.hint });
-          onGone();
-          return null;
-        }}
-      />
-      <h3 className="text-base font-bold">{copy.questionsTitle}</h3>
-      {quiz.questions.length === 0 ? <p className="text-sm text-fg-muted">{copy.questionsEmpty}</p> : null}
+      <p className="text-base font-bold">{copy.questionsTitle}</p>
+      {quiz.questions.length === 0 ? (
+        <p className="text-sm text-fg-muted">{copy.questionsEmpty}</p>
+      ) : null}
       <ol aria-label={copy.questionsLabel} className="flex flex-col gap-2">
         {quiz.questions.map((question, index) => (
           <li key={question.id} className="flex flex-col gap-2 rounded-lg bg-surface p-3">
@@ -279,6 +235,54 @@ function QuizBody({
           </Button>
         </div>
       )}
+      <div className="flex flex-col gap-2 border-t border-line pt-3">
+        <p className="text-sm text-fg-muted">{copy.publishNote}</p>
+        <StatusActions
+          noun={copy.noun}
+          what={quiz.title}
+          status={quiz.status}
+          busy={busy}
+          onSetStatus={(status) => {
+            void act(
+              () => api.setQuizStatus(quiz.id, status),
+              status === 'published' ? text.published : text.hidden,
+            );
+          }}
+          onDelete={async () => {
+            const result = await api.deleteQuiz(quiz.id);
+            if (!result.ok) return failureText({ reason: result.reason, hint: result.hint });
+            onGone();
+            return null;
+          }}
+        />
+      </div>
+      <Disclosure title={copy.dataTitle} summary={copy.dataHint}>
+        <form className="flex flex-col gap-3" onSubmit={saveData}>
+          <TextField
+            label={copy.titleLabel}
+            value={title}
+            maxLength={120}
+            onChange={(event) => {
+              setTitle(event.target.value);
+            }}
+          />
+          <TextField
+            label={copy.timeLabel}
+            hint={copy.limitHint}
+            inputMode="numeric"
+            value={limit}
+            error={limitError ?? undefined}
+            onChange={(event) => {
+              setLimit(event.target.value);
+            }}
+          />
+          <div>
+            <Button type="submit" size="sm" disabled={busy || title.trim() === ''}>
+              {text.save}
+            </Button>
+          </div>
+        </form>
+      </Disclosure>
     </div>
   );
 }

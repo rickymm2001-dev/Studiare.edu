@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isEnarmBuild, isPregradoBuild } from '@/config/audience';
 import { ConsentPurposeSchema } from '@/data/schemas/common';
 import { consentTexts, privacyHint } from './consents';
 import { studentSyncTexts } from './studentSync';
@@ -34,15 +35,10 @@ describe('textos de los permisos (B14, 6.2)', () => {
     expect(improvement).toMatch(/Lo puedes retirar cuando quieras/);
   });
 
-  it('la mejora dice que los datos son seudónimos, sin nombre ni correo, y todo lo que cubre', () => {
+  it('la mejora dice que los datos son seudónimos, sin nombre ni correo, y que cubre los reportes de fallas', () => {
     expect(improvement).toMatch(/identificador seudónimo/);
     expect(improvement).toMatch(/sin tu nombre ni tu correo/);
-    // Calibración de la dificultad, aviso a los médicos, comparación, fallas de la app y puntaje oficial
-    expect(improvement).toMatch(/cada noche la dificultad real de las preguntas/);
-    expect(improvement).toMatch(/avisar a los médicos de opciones que casi nadie elige/);
-    expect(improvement).toMatch(/comparar a los alumnos por percentiles/);
     expect(improvement).toMatch(/reportes de fallas de la app/);
-    expect(improvement).toMatch(/puntaje oficial/);
     // Seudónimos, no anónimos. No promete lo que no es
     expect(improvement).not.toMatch(/anónim/i);
   });
@@ -50,7 +46,6 @@ describe('textos de los permisos (B14, 6.2)', () => {
   it('en Privacidad la mejora suma qué pasa al retirarla y las demás no cambian', () => {
     expect(privacyHint('anonymized_improvement')).toBe(`${improvement} ${consentTexts.withdrawal}`);
     expect(consentTexts.withdrawal).toMatch(/desde la noche siguiente/);
-    expect(consentTexts.withdrawal).toMatch(/tu puntaje oficial se borra/);
     expect(privacyHint('party')).toBe(consentTexts.purposes.party[1]);
     expect(privacyHint('ai_analysis')).toBe(consentTexts.purposes.ai_analysis[1]);
   });
@@ -65,5 +60,33 @@ describe('textos de los permisos (B14, 6.2)', () => {
   it('nunca hablan de puntaje estimado, probabilidad de plaza ni ranking', () => {
     for (const text of all)
       expect(text).not.toMatch(/puntaje estimado|probabilidad|ranking|lugar n[uú]mero/i);
+  });
+});
+
+describe.runIf(isPregradoBuild())('la mejora en pregrado', () => {
+  it('dice para qué sirve aquí, las preguntas que cuestan más, los cuestionarios y el repaso', () => {
+    expect(improvement).toMatch(/qué preguntas cuestan más/);
+    expect(improvement).toMatch(/mejorar los cuestionarios y el repaso/);
+  });
+
+  it('no promete nada de lo que solo tiene el ENARM, tampoco al retirarla', () => {
+    for (const text of [improvement, consentTexts.withdrawal]) {
+      expect(text).not.toMatch(/ENARM|puntaje|percentil|médicos|opciones que casi nadie elige/i);
+    }
+    expect(consentTexts.withdrawal).toMatch(/tus datos dejan de usarse\.$/);
+  });
+});
+
+describe.runIf(isEnarmBuild())('la mejora en el ENARM', () => {
+  it('dice todo lo que cubre', () => {
+    // Calibración de la dificultad, aviso a los médicos, comparación y puntaje oficial
+    expect(improvement).toMatch(/cada noche la dificultad real de las preguntas/);
+    expect(improvement).toMatch(/avisar a los médicos de opciones que casi nadie elige/);
+    expect(improvement).toMatch(/comparar a los alumnos por percentiles/);
+    expect(improvement).toMatch(/puntaje oficial/);
+  });
+
+  it('al retirarla avisa que el puntaje oficial se borra', () => {
+    expect(consentTexts.withdrawal).toMatch(/tu puntaje oficial se borra/);
   });
 });

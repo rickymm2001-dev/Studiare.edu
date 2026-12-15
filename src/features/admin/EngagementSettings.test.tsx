@@ -17,14 +17,15 @@ vi.mock('@/data/cloud/client', () => ({
   loadCloud: () => Promise.resolve(holder.cloud),
 }));
 
-const KINDS = [
-  'content_report',
+const COURSE_KINDS = [
+  'course_payment_pending',
+  'course_purchase',
   'daily_review_reminder',
-  'distractor_flags',
   'invoice_requested',
-  'pass_expiring',
-  'trial_ending',
 ];
+// De la suscripción y de la revisión médica del ENARM. La base los sigue contando
+const ENARM_KINDS = ['content_report', 'distractor_flags', 'pass_expiring', 'trial_ending'];
+const KINDS = [...COURSE_KINDS, ...ENARM_KINDS];
 
 interface Options {
   settings?: Record<string, unknown>;
@@ -118,6 +119,17 @@ afterEach(() => {
   useCloud.setState({ state: { status: 'off' } });
 });
 
+const open = (title: string) => {
+  const summary = screen.getByText(title).closest('summary') as HTMLElement;
+  return userEvent.click(summary);
+};
+const openKinds = () => open(text.delivery.byKind);
+/** El botón del error de prueba, que está guardado en Pruebas técnicas */
+const alertButton = async () => {
+  await screen.findByRole('checkbox', { name: text.delivery.switchLabel });
+  await open(text.technical.title);
+  return screen.getByRole('button', { name: text.alerts.button });
+};
 const row = (label: string) => screen.getByText(label).closest('li') as HTMLElement;
 
 describe('Correos y alertas, sin la nube', () => {
@@ -140,7 +152,10 @@ describe('Correos y alertas, envío de correos', () => {
     expect(
       await screen.findByRole('checkbox', { name: text.delivery.switchLabel }),
     ).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: text.analytics.switchLabel })).not.toBeChecked();
+    // Lo que se usa poco está guardado, con lo que salió y lo que falló a la vista
+    expect(screen.getByText(text.delivery.byKindSummary(40, 2, 7))).toBeVisible();
+    expect(screen.getByText(text.counts.caption(7))).not.toBeVisible();
+    await openKinds();
     expect(screen.getByText(text.counts.caption(7))).toBeVisible();
     const reminder = within(row(text.kinds.daily_review_reminder as string));
     expect(reminder.getByText(text.counts.queued).nextSibling).toHaveTextContent('3');
@@ -148,7 +163,13 @@ describe('Correos y alertas, envío de correos', () => {
     expect(reminder.getByText(text.counts.skipped).nextSibling).toHaveTextContent('5');
     expect(reminder.getByText(text.counts.failed).nextSibling).toHaveTextContent('2');
     // Todos los tipos, también los que están en cero, y ninguno con un destinatario
-    for (const kind of KINDS) expect(screen.getByText(text.kinds[kind] as string)).toBeVisible();
+    for (const kind of COURSE_KINDS) {
+      expect(screen.getByText(text.kinds[kind] as string)).toBeVisible();
+    }
+    for (const kind of ENARM_KINDS)
+      expect(screen.queryByText(text.kinds[kind] as string)).toBeNull();
+    await open(text.technical.title);
+    expect(screen.getByRole('checkbox', { name: text.analytics.switchLabel })).not.toBeChecked();
     expect(document.body).not.toHaveTextContent('@');
     expect(state.rpc).toEqual([['admin_email_overview', { p_days: 7 }]]);
   });
@@ -170,13 +191,14 @@ describe('Correos y alertas, envío de correos', () => {
 
   it('pausa y reanuda un tipo sin tocar el interruptor ni los demás tipos', async () => {
     const state = fakeCloud({
-      settings: { email_delivery: { enabled: true, paused: ['trial_ending'] } },
+      settings: { email_delivery: { enabled: true, paused: ['invoice_requested'] } },
     });
     const typing = userEvent.setup();
     render(<EngagementSettings />);
     await screen.findByRole('checkbox', { name: text.delivery.switchLabel });
+    await openKinds();
     expect(
-      within(row(text.kinds.trial_ending as string)).getByText(text.delivery.paused),
+      within(row(text.kinds.invoice_requested as string)).getByText(text.delivery.paused),
     ).toBeVisible();
     expect(
       within(row(text.kinds.daily_review_reminder as string)).queryByText(text.delivery.paused),
@@ -189,11 +211,11 @@ describe('Correos y alertas, envío de correos', () => {
     await screen.findByText(text.saved);
     expect(state.upserts.at(-1)).toEqual({
       key: 'email_delivery',
-      value: { enabled: true, paused: ['trial_ending', 'daily_review_reminder'] },
+      value: { enabled: true, paused: ['invoice_requested', 'daily_review_reminder'] },
     });
     await typing.click(
       await screen.findByRole('button', {
-        name: text.resumeLabel(text.kinds.trial_ending as string),
+        name: text.resumeLabel(text.kinds.invoice_requested as string),
       }),
     );
     await waitFor(() => {
@@ -208,7 +230,9 @@ describe('Correos y alertas, envío de correos', () => {
     const state = fakeCloud();
     const typing = userEvent.setup();
     render(<EngagementSettings />);
-    await typing.click(await screen.findByRole('checkbox', { name: text.analytics.switchLabel }));
+    await screen.findByRole('checkbox', { name: text.delivery.switchLabel });
+    await open(text.technical.title);
+    await typing.click(screen.getByRole('checkbox', { name: text.analytics.switchLabel }));
     expect(await screen.findByText(text.saved)).toBeVisible();
     expect(state.upserts).toEqual([{ key: 'analytics', value: { enabled: true } }]);
   });
@@ -245,7 +269,7 @@ describe('Correos y alertas, error de prueba', () => {
     const sendBrowserTest = vi.fn(() => Promise.resolve('sent' as const));
     const typing = userEvent.setup();
     render(<EngagementSettings sendBrowserTest={sendBrowserTest} />);
-    await typing.click(await screen.findByRole('button', { name: text.alerts.button }));
+    await typing.click(await alertButton());
     expect(await screen.findByText(text.alerts.browser.sent)).toBeVisible();
     expect(screen.getByText(text.alerts.server.sent)).toBeVisible();
     expect(sendBrowserTest).toHaveBeenCalledTimes(1);
@@ -256,7 +280,7 @@ describe('Correos y alertas, error de prueba', () => {
     fakeCloud({ invoke: () => Promise.resolve({ data: { result: 'missing_dsn' }, error: null }) });
     const typing = userEvent.setup();
     render(<EngagementSettings />);
-    await typing.click(await screen.findByRole('button', { name: text.alerts.button }));
+    await typing.click(await alertButton());
     expect(await screen.findByText(text.alerts.server.missing_dsn)).toBeVisible();
     expect(screen.getByText(text.alerts.browser.unavailable)).toBeVisible();
   });
@@ -265,7 +289,7 @@ describe('Correos y alertas, error de prueba', () => {
     const state = fakeCloud();
     const typing = userEvent.setup();
     render(<EngagementSettings sendBrowserTest={() => Promise.reject(new Error('sin red'))} />);
-    await typing.click(await screen.findByRole('button', { name: text.alerts.button }));
+    await typing.click(await alertButton());
     expect(await screen.findByText(text.alerts.browser.blocked)).toBeVisible();
     expect(screen.getByText(text.alerts.server.sent)).toBeVisible();
     expect(state.invoked).toEqual(['monitoring-test']);
@@ -278,7 +302,7 @@ describe('Correos y alertas, error de prueba', () => {
     });
     const typing = userEvent.setup();
     render(<EngagementSettings sendBrowserTest={() => Promise.resolve('sent')} />);
-    await typing.click(await screen.findByRole('button', { name: text.alerts.button }));
+    await typing.click(await alertButton());
     expect(await screen.findByText(text.alerts.server.forbidden)).toBeVisible();
   });
 
@@ -286,14 +310,14 @@ describe('Correos y alertas, error de prueba', () => {
     fakeCloud({ invoke: () => Promise.reject(new Error('sin red')) });
     const typing = userEvent.setup();
     render(<EngagementSettings sendBrowserTest={() => Promise.resolve('sent')} />);
-    await typing.click(await screen.findByRole('button', { name: text.alerts.button }));
+    await typing.click(await alertButton());
     expect(await screen.findByText(text.alerts.server.failed)).toBeVisible();
   });
 
   it('el mensaje de la prueba no lleva datos de nadie, solo el botón y los avisos', async () => {
     fakeCloud();
     render(<EngagementSettings sendBrowserTest={() => Promise.resolve('sent')} />);
-    await screen.findByRole('button', { name: text.alerts.button });
+    await alertButton();
     expect(document.body).not.toHaveTextContent(/yo@ejemplo\.mx|authId/);
   });
 });

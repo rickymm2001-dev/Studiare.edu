@@ -1,11 +1,11 @@
-// Avisos (D2). Los avisos del servidor para el admin, como cuentas que cambian de dispositivo demasiado, con
+// Avisos (D2), un panel de Administración. Los avisos del servidor para el admin, como cuentas que cambian de dispositivo demasiado, con
 // marcar como atendido. Quien lo atiende y cuándo queda en el aviso mismo y en la bitácora del panel
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { commissionsApi, type CommissionsApi } from '@/data/admin/commissions/api';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
 import { COURSE_ADMIN_PAGE_SIZE } from '@/data/admin/courses/courseAdminApi';
-import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { Button } from '@/ui/components/button';
 import { CheckboxField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
@@ -18,10 +18,11 @@ import {
   useCourseAdminLoad,
 } from './courseAdminState';
 import { showDate } from './courseAdminDates';
+import { useRecount } from './attention';
 import { REFUND_ALERT_KINDS } from './courseAlertKinds';
 
 const copy = text.alerts;
-const refundsPath = panelsLaneText.paths.courseAdminRefunds;
+const refundsPath = panelsNav.paths.adminSales;
 
 /** El id de la orden que trae el detalle de un aviso de comisión, si es un uuid */
 function orderIdOf(detail: Record<string, unknown>): string | null {
@@ -47,6 +48,7 @@ export function CourseAlertsAdminScreen({
   );
   const [busyId, setBusyId] = useState<number | null>(null);
   const { note, setNote } = useActionNote();
+  const recount = useRecount();
 
   const attend = async (id: number) => {
     setBusyId(id);
@@ -58,6 +60,7 @@ export function CourseAlertsAdminScreen({
     }
     setNote({ kind: 'ok', text: result.value ? copy.attended : copy.alreadyAttended });
     alerts.reload();
+    recount();
   };
 
   const retry = async (id: number, orderId: string) => {
@@ -72,7 +75,7 @@ export function CourseAlertsAdminScreen({
   };
 
   return (
-    <Panel title={copy.title} description={copy.description}>
+    <Panel title={copy.title}>
       <CheckboxField
         label={copy.showResolved}
         checked={includeResolved}

@@ -50,7 +50,7 @@ describe('roleChoices', () => {
       subjectCount: 2,
     });
     expect(result.choices.filter((c) => c.allowed).map((c) => c.value)).toEqual(['instructor']);
-    expect(result.choices.find((c) => c.value === 'student')?.reason).toContain('2 materias');
+    expect(result.choices.find((c) => c.value === 'student')?.reason).toContain('2 cursos');
   });
 
   it('de admin a instructor no se ofrece, porque el servidor solo pasa alumnos a instructor', () => {

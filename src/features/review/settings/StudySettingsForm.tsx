@@ -4,6 +4,7 @@
 // settings_changed. Una sola barra de guardar que aparece al haber cambios (D-078). Retención, tope
 // e intervalos por botón quedan plegados porque casi nadie los cambia.
 import { useEffect, useState } from 'react';
+import { isPregradoBuild } from '@/config/audience';
 import { GUIDE_PLAN, matchesGuidePlan } from '@/engines/dailyPlan';
 import { WEEKDAY_KEYS } from '@/engines/easyDays';
 import type { UserSettings } from '@/data/schemas/people';
@@ -25,6 +26,15 @@ import {
   STUDY_KEYS,
   type StudyDraft,
 } from './studyDraft';
+
+/**
+ * Las preguntas al día, la meta de la racha, las opciones por pregunta, la retroalimentación y las negaciones son
+ * del simulador del ENARM. En pregrado no mueven nada, así que no se piden. Lo guardado no cambia
+ */
+const pregrado = isPregradoBuild();
+const SHOWN_KEYS: readonly (typeof STUDY_KEYS)[number][] = pregrado
+  ? ['cardConfidenceStep', 'errorsToReview']
+  : STUDY_KEYS;
 
 export function StudySettingsForm({
   userId,
@@ -99,39 +109,43 @@ export function StudySettingsForm({
               change({ reviews: event.target.value });
             }}
           />
-          <TextField
-            label={t.settings.questionsPerDay}
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={1000}
-            value={draft.questions}
-            onChange={(event) => {
-              change({ questions: event.target.value });
-            }}
-          />
-          <SelectField
-            label={t.onboarding.goalMetric}
-            value={draft.metric}
-            options={(['cards', 'questions', 'focusMinutes'] as const).map((value) => ({
-              value,
-              label: t.onboarding.goalMetrics[value],
-            }))}
-            onChange={(event) => {
-              change({ metric: event.target.value as UserSettings['dailyGoal']['metric'] });
-            }}
-          />
-          <TextField
-            label={t.onboarding.goalValue}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={1000}
-            value={draft.goal}
-            onChange={(event) => {
-              change({ goal: event.target.value });
-            }}
-          />
+          {pregrado ? null : (
+            <>
+              <TextField
+                label={t.settings.questionsPerDay}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={1000}
+                value={draft.questions}
+                onChange={(event) => {
+                  change({ questions: event.target.value });
+                }}
+              />
+              <SelectField
+                label={t.onboarding.goalMetric}
+                value={draft.metric}
+                options={(['cards', 'questions', 'focusMinutes'] as const).map((value) => ({
+                  value,
+                  label: t.onboarding.goalMetrics[value],
+                }))}
+                onChange={(event) => {
+                  change({ metric: event.target.value as UserSettings['dailyGoal']['metric'] });
+                }}
+              />
+              <TextField
+                label={t.onboarding.goalValue}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={1000}
+                value={draft.goal}
+                onChange={(event) => {
+                  change({ goal: event.target.value });
+                }}
+              />
+            </>
+          )}
         </div>
         {/* Las cifras de la guía en un toque. Cambian el borrador y se guardan con Guardar */}
         <div className="mt-3 flex flex-col gap-1 rounded-lg border border-line p-3">
@@ -141,7 +155,8 @@ export function StudySettingsForm({
             reviewsPerDay: Number(draft.reviews),
             newCardsPerDay: Number(draft.newCards),
             unlimitedNewCards: draft.unlimitedNewCards,
-            questionsPerDay: Number(draft.questions),
+            // En pregrado las preguntas no se ven ni cuentan para decir si ya usas el plan
+            questionsPerDay: pregrado ? GUIDE_PLAN.questionsPerDay : Number(draft.questions),
           }) ? (
             <p role="status" className="text-sm font-medium">
               {t.settings.guidePlanActive}
@@ -156,7 +171,7 @@ export function StudySettingsForm({
                 change({
                   reviews: String(GUIDE_PLAN.reviewsPerDay),
                   newCards: String(GUIDE_PLAN.newCardsPerDay),
-                  questions: String(GUIDE_PLAN.questionsPerDay),
+                  ...(pregrado ? {} : { questions: String(GUIDE_PLAN.questionsPerDay) }),
                   unlimitedNewCards: false,
                 });
               }}
@@ -178,7 +193,7 @@ export function StudySettingsForm({
 
       <fieldset className="flex flex-col gap-2">
         <legend className="eyebrow mb-1 text-fg-muted">{t.settings.studyOptionsTitle}</legend>
-        {STUDY_KEYS.map((key) => (
+        {SHOWN_KEYS.map((key) => (
           <CheckboxField
             key={key}
             label={t.settings[key]}
@@ -189,27 +204,33 @@ export function StudySettingsForm({
             }}
           />
         ))}
-        <SelectField
-          className="max-w-72"
-          label={t.settings.practiceFeedback}
-          value={draft.practiceFeedback}
-          options={(['end', 'each'] as const).map((value) => ({
-            value,
-            label: t.settings.practiceFeedbackOptions[value],
-          }))}
-          onChange={(event) => {
-            change({ practiceFeedback: event.target.value as UserSettings['practiceFeedback'] });
-          }}
-        />
-        <SelectField
-          className="max-w-56"
-          label={t.settings.optionsShown}
-          value={String(draft.optionsShown)}
-          options={[4, 5, 6].map((n) => ({ value: String(n), label: String(n) }))}
-          onChange={(event) => {
-            change({ optionsShown: Number(event.target.value) });
-          }}
-        />
+        {pregrado ? null : (
+          <>
+            <SelectField
+              className="max-w-72"
+              label={t.settings.practiceFeedback}
+              value={draft.practiceFeedback}
+              options={(['end', 'each'] as const).map((value) => ({
+                value,
+                label: t.settings.practiceFeedbackOptions[value],
+              }))}
+              onChange={(event) => {
+                change({
+                  practiceFeedback: event.target.value as UserSettings['practiceFeedback'],
+                });
+              }}
+            />
+            <SelectField
+              className="max-w-56"
+              label={t.settings.optionsShown}
+              value={String(draft.optionsShown)}
+              options={[4, 5, 6].map((n) => ({ value: String(n), label: String(n) }))}
+              onChange={(event) => {
+                change({ optionsShown: Number(event.target.value) });
+              }}
+            />
+          </>
+        )}
       </fieldset>
 
       <FeatureGate userId={userId} feature="cardTimer">

@@ -1,8 +1,8 @@
-// La tarjeta de una persona en Personas. Sus datos, su rol (Alumno, Instructor o Administrador), su alta de promotor con
-// las tasas y su bitácora. Cada cambio pide confirmación con una frase que dice el efecto, y al terminar se refresca la
+// La tarjeta de una persona en Personas. Su rol (Alumno, Instructor o Administrador), los cursos que puede ver, su alta de
+// promotor con las tasas, su dispositivo y su bitácora, cada cosa en su renglón que se abre, con lo que vale hoy a la vista. Cada cambio pide confirmación con una frase que dice el efecto, y al terminar se refresca la
 // tarjeta y la bitácora y el aviso sale aquí mismo. Lo que el motor de roles no permite se ve apagado, con la razón
-import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { CourseAdminApi } from '@/data/admin/courses/api';
 import { needsMfaRole } from '@/data/cloud/mfa';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type {
@@ -14,12 +14,15 @@ import type {
 import type { AppRole } from '@/engines/roles';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { Avatar } from '@/ui/components/avatar';
-import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
-import { Card } from '@/ui/components/card';
+import { Card, CardTitle } from '@/ui/components/card';
+import { Disclosure } from '@/ui/components/disclosure';
 import { TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
+import { AccountActions } from '../AccountActions';
+import { releaseDeviceOf, resetMfaOf } from '../accountCalls';
 import { ActionNote, ConfirmPanel } from '../CourseAdminShared';
+import { StudentAccess } from '../StudentAccess';
 import { failureText } from './failureText';
 import { PersonLog } from './PersonLog';
 import { RetryNotice } from './RetryNotice';
@@ -46,6 +49,7 @@ const isOffered = (role: string): role is OfferedRole =>
 
 export function PersonCard({
   api,
+  courses,
   person,
   callerRole,
   callerId,
@@ -53,6 +57,7 @@ export function PersonCard({
   onClose,
 }: {
   api: PeopleApi;
+  courses: CourseAdminApi;
   person: Person;
   callerRole: AppRole;
   callerId: string | null;
@@ -68,6 +73,7 @@ export function PersonCard({
   const [standingTick, setStandingTick] = useState(0);
   const [logKey, setLogKey] = useState(0);
   const [note, setNote] = useState<Note>(null);
+  const [deviceNote, setDeviceNote] = useState('');
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [busy, setBusy] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -252,40 +258,34 @@ export function PersonCard({
   };
 
   return (
-    <Card aria-labelledby="persona-titulo" className="flex flex-col gap-5" lift={false}>
+    <Card framed aria-labelledby="persona-titulo" className="flex flex-col gap-3" lift={false}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <Avatar name={person.alias} className="size-12 shrink-0" />
           <div className="min-w-0">
-            <h2
+            <CardTitle
               id="persona-titulo"
               ref={heading}
               tabIndex={-1}
-              className="break-words text-xl font-bold outline-none"
+              className="text-xl break-words outline-none"
             >
               {person.alias}
-            </h2>
-            <p className="break-all text-sm text-fg-muted">{person.email ?? text.search.noEmail}</p>
+            </CardTitle>
+            <p className="text-sm break-all text-fg-muted">{person.email ?? text.search.noEmail}</p>
+            <p className="text-sm text-fg-muted">
+              {text.card.since(day(person.createdAt))}
+              {isSelf ? `. ${text.card.you}` : ''}
+            </p>
           </div>
         </div>
-        <Button variant="ghost" aria-label={text.card.closeLabel(person.alias)} onClick={onClose}>
+        <Button
+          variant="secondary"
+          aria-label={text.card.closeLabel(person.alias)}
+          onClick={onClose}
+        >
           {text.card.close}
         </Button>
       </div>
-
-      <dl className="grid gap-2 text-sm sm:grid-cols-3">
-        <div>
-          <dt className="text-fg-muted">{text.card.role}</dt>
-          <dd>
-            <Badge>{text.roleName(role)}</Badge>
-          </dd>
-        </div>
-        <div>
-          <dt className="text-fg-muted">{text.card.since}</dt>
-          <dd>{day(person.createdAt)}</dd>
-        </div>
-      </dl>
-      {isSelf ? <p className="text-sm font-semibold">{text.card.you}</p> : null}
 
       <ActionNote note={note} />
 
@@ -303,224 +303,257 @@ export function PersonCard({
 
       {standing.status === 'ready' ? (
         <>
-          <fieldset className="flex flex-col gap-3">
-            <legend className="text-lg font-bold">{roleText.legend}</legend>
-            <p className="text-sm text-fg-muted">{roleText.hint}</p>
-            {choices.note ? <p className="text-sm">{choices.note}</p> : null}
-            {choices.choices.map((choice) => {
-              const descId = `rol-${choice.value}-ayuda`;
-              const hasSubjects = choice.value === 'instructor' && subjectCount > 0;
-              return (
-                <label
-                  key={choice.value}
-                  className="flex min-h-touch cursor-pointer items-start gap-3 rounded-md border-[1.5px] border-line p-3 has-[:checked]:border-primary has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-70"
-                >
-                  <input
-                    type="radio"
-                    name="rol-de-la-persona"
-                    value={choice.value}
-                    className="mt-1 size-5 shrink-0 accent-[var(--color-indicator)]"
-                    checked={draft === choice.value}
-                    disabled={!choice.allowed || busy || confirm === 'role'}
-                    aria-describedby={descId}
-                    onChange={() => {
-                      setDraft(choice.value);
+          <Disclosure title={roleText.legend} summary={text.roleName(role)}>
+            <fieldset className="flex flex-col gap-3">
+              <legend className="sr-only">{roleText.legend}</legend>
+              <p className="text-sm text-fg-muted">{roleText.hint}</p>
+              {choices.note ? <p className="text-sm">{choices.note}</p> : null}
+              {choices.choices.map((choice) => {
+                const descId = `rol-${choice.value}-ayuda`;
+                const hasSubjects = choice.value === 'instructor' && subjectCount > 0;
+                return (
+                  <label
+                    key={choice.value}
+                    className="flex min-h-touch cursor-pointer items-start gap-3 rounded-md border-[1.5px] border-line p-3 has-[:checked]:border-primary has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-70"
+                  >
+                    <input
+                      type="radio"
+                      name="rol-de-la-persona"
+                      value={choice.value}
+                      className="mt-1 size-5 shrink-0 accent-[var(--color-indicator)]"
+                      checked={draft === choice.value}
+                      disabled={!choice.allowed || busy || confirm === 'role'}
+                      aria-describedby={descId}
+                      onChange={() => {
+                        setDraft(choice.value);
+                        setNote(null);
+                      }}
+                    />
+                    <span className="flex flex-col">
+                      <span className="font-semibold">{text.roleName(choice.value)}</span>
+                      <span id={descId} className="text-sm text-fg-muted">
+                        {roleText.descriptions[choice.value]}
+                        {hasSubjects ? ` ${roleText.subjects(subjectCount)}` : ''}
+                        {choice.reason ? ` ${choice.reason}` : ''}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+              {isFeatureEnabled('requireMfa') && roleChanged && needsMfaRole(draft) ? (
+                <p className="rounded-lg bg-muted p-3 text-sm">{roleText.twoStep}</p>
+              ) : null}
+              {roleChanged && confirm !== 'role' ? (
+                <div>
+                  <Button
+                    ref={roleSave}
+                    aria-label={roleText.saveLabel(person.alias)}
+                    onClick={() => {
+                      setConfirm('role');
                       setNote(null);
                     }}
-                  />
-                  <span className="flex flex-col">
-                    <span className="font-semibold">{text.roleName(choice.value)}</span>
-                    <span id={descId} className="text-sm text-fg-muted">
-                      {roleText.descriptions[choice.value]}
-                      {hasSubjects ? ` ${roleText.subjects(subjectCount)}` : ''}
-                      {choice.reason ? ` ${choice.reason}` : ''}
-                    </span>
-                  </span>
-                </label>
-              );
-            })}
-            {isFeatureEnabled('requireMfa') && roleChanged && needsMfaRole(draft) ? (
-              <p className="rounded-lg bg-muted p-3 text-sm">{roleText.twoStep}</p>
-            ) : null}
-            {roleChanged && confirm !== 'role' ? (
-              <div>
-                <Button
-                  ref={roleSave}
-                  aria-label={roleText.saveLabel(person.alias)}
-                  onClick={() => {
-                    setConfirm('role');
-                    setNote(null);
-                  }}
-                >
-                  {roleText.save}
-                </Button>
-              </div>
-            ) : null}
-            {confirm === 'role' && draft !== null ? (
-              <ConfirmPanel
-                tone="primary"
-                title={roleText.confirmTitle}
-                body={roleText.confirmBody(
-                  person.alias,
-                  text.roleName(role),
-                  text.roleName(draft),
-                  roleText.effects[draft],
-                )}
-                confirmLabel={roleText.confirm}
-                busy={busy}
-                error={confirmError}
-                onConfirm={() => void applyRole()}
-                onCancel={() => {
-                  closeConfirm('role');
-                }}
-              />
-            ) : null}
-          </fieldset>
-
-          <fieldset className="flex flex-col gap-3">
-            <legend className="text-lg font-bold">{promoterText.legend}</legend>
-            <p className="text-sm text-fg-muted">{promoterText.explain}</p>
-            <button
-              ref={promoterSwitch}
-              type="button"
-              role="switch"
-              aria-checked={promoterActive}
-              disabled={busy || (!promoterActive && isSelf) || confirm !== null}
-              onClick={openSwitch}
-              className="flex min-h-touch items-center justify-between gap-3 rounded-md border-[1.5px] border-line-strong bg-surface px-4 text-left font-semibold disabled:opacity-60"
-            >
-              <span>{promoterText.switchLabel}</span>
-              <span className={promoterActive ? 'text-success' : 'text-fg-muted'}>
-                {promoterActive ? promoterText.on : promoterText.off}
-              </span>
-            </button>
-            {!promoterActive && isSelf ? (
-              <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
-                {promoterText.self}
-              </p>
-            ) : null}
-            {promoterActive ? (
-              <div className="flex flex-col gap-1 text-sm">
-                <p className="font-semibold">
-                  {promoterText.rates(promoter.directPct, promoter.secondPct)}
-                </p>
-                <p className="text-fg-muted">{promoterText.since(day(promoter.since))}</p>
-                <p className="text-fg-muted">{promoterText.students(promoter.students)}</p>
-              </div>
-            ) : null}
-            {!promoterActive && promoter ? (
-              <p className="text-sm text-fg-muted">{promoterText.wasPromoter}</p>
-            ) : null}
-            {promoterActive && ratesOpen === null && confirm === null ? (
-              <div>
-                <Button ref={editRates} variant="secondary" onClick={openRates}>
-                  {promoterText.editRates}
-                </Button>
-              </div>
-            ) : null}
-
-            {ratesOpen !== null && confirm === null ? (
-              <div className="flex flex-col gap-3">
-                <TextField
-                  label={promoterText.directLabel}
-                  hint={promoterText.ratesHint}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  error={rates.directError}
-                  value={direct}
-                  onChange={(event) => {
-                    setDirect(event.target.value);
-                  }}
-                />
-                <TextField
-                  label={promoterText.secondLabel}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  error={rates.secondError}
-                  value={second}
-                  onChange={(event) => {
-                    setSecond(event.target.value);
-                  }}
-                />
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    disabled={!ratesValid}
-                    aria-label={
-                      ratesOpen === 'add'
-                        ? promoterText.addLabel(person.alias)
-                        : promoterText.saveRates
-                    }
-                    onClick={() => {
-                      setConfirm(ratesOpen === 'add' ? 'promoter-add' : 'promoter-rates');
-                    }}
                   >
-                    {ratesOpen === 'add' ? promoterText.add : promoterText.saveRates}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setRatesOpen(null);
-                      focusLater(ratesOpen === 'add' ? 'promoter' : 'rates');
-                    }}
-                  >
-                    {promoterText.cancel}
+                    {roleText.save}
                   </Button>
                 </div>
-              </div>
-            ) : null}
+              ) : null}
+              {confirm === 'role' && draft !== null ? (
+                <ConfirmPanel
+                  tone="primary"
+                  title={roleText.confirmTitle}
+                  body={roleText.confirmBody(
+                    person.alias,
+                    text.roleName(role),
+                    text.roleName(draft),
+                    roleText.effects[draft],
+                  )}
+                  confirmLabel={roleText.confirm}
+                  busy={busy}
+                  error={confirmError}
+                  onConfirm={() => void applyRole()}
+                  onCancel={() => {
+                    closeConfirm('role');
+                  }}
+                />
+              ) : null}
+            </fieldset>
+          </Disclosure>
 
-            {confirm === 'promoter-add' ? (
-              <ConfirmPanel
-                tone="primary"
-                title={promoterText.addTitle}
-                body={promoterText.addBody(person.alias, rates.direct, rates.second)}
-                confirmLabel={promoterText.addConfirm}
-                busy={busy}
-                error={confirmError}
-                onConfirm={() => void applyPromoter()}
-                onCancel={() => {
-                  closeConfirm('heading');
-                }}
+          <Disclosure lazy title={text.card.access} summary={text.card.accessHint}>
+            <StudentAccess api={courses} student={{ userId: person.id, alias: person.alias }} />
+          </Disclosure>
+
+          <Disclosure
+            title={promoterText.legend}
+            summary={promoterActive ? promoterText.on : promoterText.off}
+          >
+            <fieldset className="flex flex-col gap-3">
+              <legend className="sr-only">{promoterText.legend}</legend>
+              <p className="text-sm text-fg-muted">{promoterText.explain}</p>
+              <button
+                ref={promoterSwitch}
+                type="button"
+                role="switch"
+                aria-checked={promoterActive}
+                disabled={busy || (!promoterActive && isSelf) || confirm !== null}
+                onClick={openSwitch}
+                className="flex min-h-touch items-center justify-between gap-3 rounded-md border-[1.5px] border-line-strong bg-surface px-4 text-left font-semibold disabled:opacity-60"
               >
-                {motive(false)}
-              </ConfirmPanel>
-            ) : null}
-            {confirm === 'promoter-rates' ? (
-              <ConfirmPanel
-                tone="primary"
-                title={promoterText.ratesTitle}
-                body={promoterText.ratesBody(person.alias, rates.direct, rates.second)}
-                confirmLabel={promoterText.ratesConfirm}
-                busy={busy}
-                error={confirmError}
-                onConfirm={() => void applyPromoter()}
-                onCancel={() => {
-                  closeConfirm('heading');
+                <span>{promoterText.switchLabel}</span>
+                <span className={promoterActive ? 'text-success' : 'text-fg-muted'}>
+                  {promoterActive ? promoterText.on : promoterText.off}
+                </span>
+              </button>
+              {!promoterActive && isSelf ? (
+                <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
+                  {promoterText.self}
+                </p>
+              ) : null}
+              {promoterActive ? (
+                <div className="flex flex-col gap-1 text-sm">
+                  <p className="font-semibold">
+                    {promoterText.rates(promoter.directPct, promoter.secondPct)}
+                  </p>
+                  <p className="text-fg-muted">{promoterText.since(day(promoter.since))}</p>
+                  <p className="text-fg-muted">{promoterText.students(promoter.students)}</p>
+                </div>
+              ) : null}
+              {!promoterActive && promoter ? (
+                <p className="text-sm text-fg-muted">{promoterText.wasPromoter}</p>
+              ) : null}
+              {promoterActive && ratesOpen === null && confirm === null ? (
+                <div>
+                  <Button ref={editRates} variant="secondary" onClick={openRates}>
+                    {promoterText.editRates}
+                  </Button>
+                </div>
+              ) : null}
+
+              {ratesOpen !== null && confirm === null ? (
+                <div className="flex flex-col gap-3">
+                  <TextField
+                    label={promoterText.directLabel}
+                    hint={promoterText.ratesHint}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    error={rates.directError}
+                    value={direct}
+                    onChange={(event) => {
+                      setDirect(event.target.value);
+                    }}
+                  />
+                  <TextField
+                    label={promoterText.secondLabel}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    error={rates.secondError}
+                    value={second}
+                    onChange={(event) => {
+                      setSecond(event.target.value);
+                    }}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      disabled={!ratesValid}
+                      aria-label={
+                        ratesOpen === 'add'
+                          ? promoterText.addLabel(person.alias)
+                          : promoterText.saveRates
+                      }
+                      onClick={() => {
+                        setConfirm(ratesOpen === 'add' ? 'promoter-add' : 'promoter-rates');
+                      }}
+                    >
+                      {ratesOpen === 'add' ? promoterText.add : promoterText.saveRates}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setRatesOpen(null);
+                        focusLater(ratesOpen === 'add' ? 'promoter' : 'rates');
+                      }}
+                    >
+                      {promoterText.cancel}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              {confirm === 'promoter-add' ? (
+                <ConfirmPanel
+                  tone="primary"
+                  title={promoterText.addTitle}
+                  body={promoterText.addBody(person.alias, rates.direct, rates.second)}
+                  confirmLabel={promoterText.addConfirm}
+                  busy={busy}
+                  error={confirmError}
+                  onConfirm={() => void applyPromoter()}
+                  onCancel={() => {
+                    closeConfirm('heading');
+                  }}
+                >
+                  {motive(false)}
+                </ConfirmPanel>
+              ) : null}
+              {confirm === 'promoter-rates' ? (
+                <ConfirmPanel
+                  tone="primary"
+                  title={promoterText.ratesTitle}
+                  body={promoterText.ratesBody(person.alias, rates.direct, rates.second)}
+                  confirmLabel={promoterText.ratesConfirm}
+                  busy={busy}
+                  error={confirmError}
+                  onConfirm={() => void applyPromoter()}
+                  onCancel={() => {
+                    closeConfirm('heading');
+                  }}
+                >
+                  {motive(false)}
+                </ConfirmPanel>
+              ) : null}
+              {confirm === 'promoter-revoke' ? (
+                <ConfirmPanel
+                  title={promoterText.revokeTitle}
+                  body={promoterText.revokeBody}
+                  confirmLabel={promoterText.revokeConfirm}
+                  busy={busy}
+                  error={confirmError}
+                  onConfirm={() => void applyPromoter()}
+                  onCancel={() => {
+                    closeConfirm('promoter');
+                  }}
+                >
+                  {motive(true)}
+                </ConfirmPanel>
+              ) : null}
+            </fieldset>
+          </Disclosure>
+
+          {isSelf ? null : (
+            <Disclosure title={text.card.device} summary={text.card.deviceHint}>
+              <AccountActions
+                user={{ ...person, role }}
+                isSelf={isSelf}
+                callerRole={callerRole}
+                onReleaseDevice={async (user) => {
+                  setDeviceNote(await releaseDeviceOf(user));
+                  setLogKey((value) => value + 1);
                 }}
-              >
-                {motive(false)}
-              </ConfirmPanel>
-            ) : null}
-            {confirm === 'promoter-revoke' ? (
-              <ConfirmPanel
-                title={promoterText.revokeTitle}
-                body={promoterText.revokeBody}
-                confirmLabel={promoterText.revokeConfirm}
-                busy={busy}
-                error={confirmError}
-                onConfirm={() => void applyPromoter()}
-                onCancel={() => {
-                  closeConfirm('promoter');
+                onResetMfa={async (user) => {
+                  setDeviceNote(await resetMfaOf(user));
                 }}
-              >
-                {motive(true)}
-              </ConfirmPanel>
-            ) : null}
-          </fieldset>
+              />
+              <p role="status" className="text-sm">
+                {deviceNote}
+              </p>
+            </Disclosure>
+          )}
         </>
       ) : null}
 
-      <PersonLog api={api} userId={person.id} refreshKey={logKey} />
+      <Disclosure title={text.log.title}>
+        <PersonLog api={api} userId={person.id} refreshKey={logKey} />
+      </Disclosure>
     </Card>
   );
 }

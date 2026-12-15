@@ -129,6 +129,10 @@ describe('invitaciones', () => {
     expect(server.calls.some((call) => call[1] === 'upsert')).toBe(false);
     await typing.click(screen.getByRole('button', { name: text.registration.confirm }));
     expect(await screen.findByText(text.registration.open)).toBeVisible();
+    // Abierto nadie necesita invitación, así que el formulario y la lista se guardan
+    expect(screen.getByLabelText(text.email)).not.toBeVisible();
+    await typing.click(screen.getByText(text.listTitle));
+    expect(screen.getByLabelText(text.email)).toBeVisible();
     expect(server.calls).toContainEqual([
       'platform_settings',
       'upsert',
@@ -178,7 +182,7 @@ describe('el mensaje de invitación (B18, 4 del diseño)', () => {
     const typing = userEvent.setup();
     fakeServer();
     render(<InvitationsCard />);
-    await typing.type(screen.getByLabelText(text.email), '  Nuevo@X.MX ');
+    await typing.type(await screen.findByLabelText(text.email), '  Nuevo@X.MX ');
     await typing.click(screen.getByRole('button', { name: text.invite }));
     await typing.click(
       await screen.findByRole('button', { name: invitation.copyLabel('nuevo@x.mx') }),

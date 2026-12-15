@@ -6,6 +6,8 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CommissionsApi } from '@/data/admin/commissions/api';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { RecountContext } from './attention';
 import { CourseAlertsAdminScreen } from './CourseAlertsAdminScreen';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
 import { text } from './courseAdminState';
@@ -45,7 +47,7 @@ describe('CourseAlertsAdminScreen', () => {
     }
   });
 
-  it('un aviso de devolución trae el enlace a Devoluciones', async () => {
+  it('un aviso de devolución trae el enlace a Ventas, donde se resuelve', async () => {
     const api = fakeApi({
       listAlerts: () =>
         Promise.resolve(ok({ rows: [ALERT({ kind: 'course_refund_requested' })], total: 1 })),
@@ -55,10 +57,12 @@ describe('CourseAlertsAdminScreen', () => {
         <CourseAlertsAdminScreen api={api} />
       </MemoryRouter>,
     );
-    expect(await screen.findByText('Un alumno pidió una devolución')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ir a Devoluciones' })).toHaveAttribute(
+    expect(
+      await screen.findByText(text.alerts.kinds.course_refund_requested ?? ''),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: text.alerts.goRefunds })).toHaveAttribute(
       'href',
-      '/admin/cursos/devoluciones',
+      panelsNav.paths.adminSales,
     );
   });
 
@@ -105,6 +109,33 @@ describe('CourseAlertsAdminScreen', () => {
     });
     expect(await screen.findByText('El aviso quedó atendido.')).toBeInTheDocument();
     expect(await screen.findByText('No hay avisos abiertos.')).toBeInTheDocument();
+  });
+
+  it('al atender uno le pide al tablero que cuente de nuevo, y si falla no', async () => {
+    const recount = vi.fn();
+    let calls = 0;
+    const api = fakeApi({
+      listAlerts: () => Promise.resolve(ok({ rows: [ALERT()], total: 1 })),
+      attendAlert: () => {
+        calls += 1;
+        return Promise.resolve(calls === 1 ? fail('network') : ok(true));
+      },
+    });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <RecountContext value={recount}>
+          <CourseAlertsAdminScreen api={api} />
+        </RecountContext>
+      </MemoryRouter>,
+    );
+    const attend = { name: text.alerts.attendFor(text.alerts.kinds.device_switching ?? '') };
+    await user.click(await screen.findByRole('button', attend));
+    expect(await screen.findByRole('alert')).toHaveTextContent(text.failed.network);
+    expect(recount).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', attend));
+    expect(await screen.findByText(text.alerts.attended)).toBeInTheDocument();
+    expect(recount).toHaveBeenCalledTimes(1);
   });
 
   it('con los atendidos, no ofrece atenderlos otra vez', async () => {

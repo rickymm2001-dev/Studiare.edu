@@ -19,25 +19,20 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/ca
 import { CheckboxField } from '@/ui/components/field';
 import { afterPartyConsentChange } from '../party/cloudConsent';
 import type { ReadySession } from '../shared/RequireSession';
+import { CONSENT_PURPOSES } from '../shared/signupDraft';
 import { SurveyPrivacyLine } from '../survey/SurveyPrivacyLine';
 import { DataSection } from './DataSection';
 import type { z } from 'zod';
 
 type Purpose = z.infer<typeof ConsentPurposeSchema>;
-const PURPOSES: readonly Purpose[] = [
-  'party',
-  'ai_analysis',
-  'anonymized_improvement',
-  'product_analytics',
-];
 
 export function PrivacySection({ session }: { session: ReadySession }) {
   return (
-    <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
+    <div className="gap-3 lg:columns-2 [&>*]:break-inside-avoid [&>*:not(:last-child)]:mb-3">
       <ConsentsCard session={session} />
       <DataSection session={session} />
       {/* La encuesta de los primeros días (B18). Sin la línea si está apagada o no le toca */}
-      {session.isDemo ? null : <SurveyPrivacyLine />}
+      {session.isDemo || isPregradoBuild() ? null : <SurveyPrivacyLine />}
     </div>
   );
 }
@@ -66,7 +61,7 @@ function ConsentsCard({ session }: { session: ReadySession }) {
       </CardHeader>
       <fieldset className="flex flex-col gap-3">
         <legend className="sr-only">{t.settings.privacy.consentsTitle}</legend>
-        {PURPOSES.map((purpose) => {
+        {CONSENT_PURPOSES.map((purpose) => {
           const [label] = consentTexts.purposes[purpose];
           return (
             <CheckboxField

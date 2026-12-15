@@ -54,7 +54,10 @@ function BookingForm({ api, initial }: { api: InstructorApi; initial: string }) 
         <p className="text-sm text-fg-muted">{copy.none}</p>
       ) : (
         <p className="text-sm text-fg-muted">
-          {copy.current} <a className="underline" href={saved} target="_blank" rel="noopener noreferrer">{saved}</a>
+          {copy.current}{' '}
+          <a className="underline" href={saved} target="_blank" rel="noopener noreferrer">
+            {saved}
+          </a>
         </p>
       )}
       <div>

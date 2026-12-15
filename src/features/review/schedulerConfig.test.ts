@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { ENARM_EXAM } from '@/config/exam';
 import { NO_EASY_DAYS } from '@/engines/easyDays';
+import { retentionFor } from '@/engines/fsrs';
 import { UserSettingsSchema } from '@/data/schemas/people';
 import { makeUser } from '@/data/testing/fixtures';
 import type { ReadySession } from '../shared/RequireSession';
@@ -14,6 +16,18 @@ describe('configuración del programador', () => {
   it('pasa los días fáciles del alumno al programador', () => {
     const config = schedulerConfig(sessionWith({ easyDays: { ...NO_EASY_DAYS, sun: 'minimum' } }));
     expect(config.easyDays).toMatchObject({ sun: 'minimum', mon: 'normal' });
+  });
+
+  it('en pregrado no hay fecha de examen, así que ningún repaso se adelanta al día del ENARM', () => {
+    const config = schedulerConfig(sessionWith({}));
+    expect(config.examDate).toBeNull();
+    // Ni siquiera ese día. La retención sigue siendo la del alumno
+    const near = retentionFor(config, new Date(`${ENARM_EXAM.date}T12:00:00Z`));
+    expect(near).toEqual({
+      retention: config.desiredRetention,
+      examWindow: false,
+      daysToExam: null,
+    });
   });
 
   it('con límite usa el número de nuevas del alumno', () => {

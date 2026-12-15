@@ -3,6 +3,7 @@
 // Gratis en lugar de seguir un mazo del catálogo. El botón de todos los candados es el de
 // src/features/shared/lockedCta.ts. Español de México con trato de tú. Se integran en t.freePlan desde
 // es-MX.ts.
+import { isPregradoBuild } from '@/config/audience';
 import type { AccessFlag } from '@/config/billing';
 
 export const freePlanText = {
@@ -23,6 +24,8 @@ export const freePlanText = {
   },
   // Mientras llega el plan de la nube, en lugar de un candado
   checking: 'Revisando tu plan…',
+  // Pregrado mientras los planes no están a la venta
+  soon: 'Los planes llegan pronto.',
   // El reto de Party en Inicio
   widget: 'Grupos, retos y duelos con tus amigos vienen con los planes de pago.',
 
@@ -51,14 +54,16 @@ export const freePlanText = {
     freeDeckNote: 'Urgencias va abierto en Gratis.',
     rowLocked: 'Plan de pago',
     // Repasar sin mazos en Gratis. Sin el catálogo, el repaso sale de los mazos propios y de los errores
-    reviewEmpty:
-      'Crea un mazo propio en Mazos para empezar a repasar. Las preguntas que falles en Simular pasan a tu repaso en Mis errores.',
+    reviewEmpty: isPregradoBuild()
+      ? 'Crea un mazo propio en Mazos, o tarjetas desde tus apuntes, para empezar a repasar.'
+      : 'Crea un mazo propio en Mazos para empezar a repasar. Las preguntas que falles en Simular pasan a tu repaso en Mis errores.',
     // La semana en Progreso sin mazos
     plannerEmpty:
       'Sin mazos el plan solo trae práctica de preguntas. Crea un mazo propio en Mazos para sumar repasos, y las preguntas que falles pasan a Mis errores.',
     // Buscar tarjetas sin tarjetas
-    exploreEmpty:
-      'Todavía no tienes tarjetas. Crea un mazo propio en Mazos y aparecerán aquí, junto con las de Mis errores cuando falles preguntas en Simular.',
+    exploreEmpty: isPregradoBuild()
+      ? 'Todavía no tienes tarjetas. Crea un mazo propio en Mazos, o tarjetas desde tus apuntes, y aparecerán aquí.'
+      : 'Todavía no tienes tarjetas. Crea un mazo propio en Mazos y aparecerán aquí, junto con las de Mis errores cuando falles preguntas en Simular.',
     // Crear tarjeta con una pregunta, sin mazos precargados que sigas
     createCardNoPreloaded:
       'Guárdala en uno de tus mazos o en uno nuevo. Seguir mazos nuevos del catálogo es parte de los planes de pago.',

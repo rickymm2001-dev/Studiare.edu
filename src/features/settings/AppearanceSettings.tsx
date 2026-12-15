@@ -8,6 +8,7 @@
 import { Monitor, Moon, PartyPopper, Sun } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { usePreferences } from '@/app/preferences';
+import { isPregradoBuild } from '@/config/audience';
 import { t } from '@/i18n/es-MX';
 import {
   applyAppearance,
@@ -277,15 +278,18 @@ export function AppearanceSettings() {
         </fieldset>
 
         {/* Modo enfoque (respuesta 82 del plan del cambio). Un interruptor que oculta tablas, XP,
-            nivel, racha y retos en toda la app. Se guarda con la barra, como lo demás */}
-        <SwitchField
-          label={t.b7.focusMode.label}
-          hint={t.b7.focusMode.hint}
-          checked={draft.focusMode}
-          onChange={(focusMode) => {
-            change({ focusMode });
-          }}
-        />
+            nivel, racha y retos en toda la app. Se guarda con la barra, como lo demás. En pregrado no
+            hay nada de eso que ocultar */}
+        {isPregradoBuild() ? null : (
+          <SwitchField
+            label={t.b7.focusMode.label}
+            hint={t.b7.focusMode.hint}
+            checked={draft.focusMode}
+            onChange={(focusMode) => {
+              change({ focusMode });
+            }}
+          />
+        )}
 
         <SaveBar dirty={dirty} status={status} onSave={save} onDiscard={discard} />
       </div>

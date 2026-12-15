@@ -1,6 +1,7 @@
 // Textos de Buscar tarjetas, que antes era Explorar (B4 del plan del cambio, comentario 11), y de los
 // temas de cada mazo en Repasar y en Mazos (comentario 8), en español de México con trato de tú
 // (4.9). Se integran en t desde es-MX.ts.
+import { isPregradoBuild } from '@/config/audience';
 import { plural } from './features';
 
 /** Una lista en español, como Ginecología y Obstetricia o A, B y C */
@@ -18,7 +19,9 @@ const statusNames = {
 export const cardSearchText = {
   cardSearch: {
     loading: 'Cargando tus tarjetas…',
-    empty: 'Todavía no tienes tarjetas. Sigue un mazo o crea uno propio y aparecerán aquí.',
+    empty: isPregradoBuild()
+      ? 'Todavía no tienes tarjetas. Crea un mazo propio en Mazos, o tarjetas desde tus apuntes, y aparecerán aquí.'
+      : 'Todavía no tienes tarjetas. Sigue un mazo o crea uno propio y aparecerán aquí.',
     searchLabel: 'Buscar en tus tarjetas',
     searchPlaceholder: 'Escribe para buscar',
     searchHint: 'Busca palabras, una "frase exacta" o -palabra para excluir.',
@@ -35,9 +38,12 @@ export const cardSearchText = {
           meaning: 'Solo las nuevas. También aprendizaje, repaso, reaprendizaje y suspendida',
         },
         { text: 'vence:hoy', meaning: 'Las que ya tocan. Con vence:7, las de los próximos 7 días' },
-        { text: 'mazo:gineco', meaning: 'Las de un mazo, aunque escribas solo parte del nombre' },
         {
-          text: 'tema:"cáncer de mama"',
+          text: isPregradoBuild() ? 'mazo:anato' : 'mazo:gineco',
+          meaning: 'Las de un mazo, aunque escribas solo parte del nombre',
+        },
+        {
+          text: isPregradoBuild() ? 'tema:"ciclo de Krebs"' : 'tema:"cáncer de mama"',
           meaning: 'Las de un tema. Con comillas si lleva espacios',
         },
         {

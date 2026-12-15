@@ -1,4 +1,5 @@
 // Mazos que sigue el alumno.
+import { isPregradoBuild } from '@/config/audience';
 import type { Deck } from '@/data/schemas/decks';
 import { deckIds } from '@/demo/content/deckEntities';
 import { descendantIds } from '@/engines/deckTree';
@@ -21,7 +22,11 @@ export function followedDeckIds(
   const add = (id: string) => {
     for (const member of descendantIds(stored, id)) followed.add(member);
   };
-  for (const key of session.settings.followedDecks) add(deckIds.deck(key));
+  // Los precargados son los mazos del ENARM. Una cuenta que los seguía los conserva guardados, pero en
+  // pregrado no entran a su repaso ni a sus cifras
+  if (!isPregradoBuild()) {
+    for (const key of session.settings.followedDecks) add(deckIds.deck(key));
+  }
   for (const deck of stored) if (deck.ownerId === session.user.id) add(deck.id);
   return followed;
 }

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// Comisiones (E2). Saldos, borrador del mes, cierre, pago por promotor y el archivo para la transferencia. Con una API
-// falsa, sin tocar la nube. Los montos son datos de prueba
+// Promotores y comisiones (E2), un panel de Administración. Saldos con la comisión y los alumnos de cada promotor, borrador
+// del mes, cierre, pago por promotor, el archivo para la transferencia y, plegado, de dónde llegó cada alumno y las compras
+// sin comisión. Con una API falsa, sin tocar la nube. Los montos y los porcentajes son datos de prueba
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,12 +16,21 @@ import type {
 } from '@/data/admin/commissions/commissionsApi';
 import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { closedMonthOptions, monthLabel } from './commissionMonths';
 import { CommissionsAdminScreen } from './CommissionsAdminScreen';
+
+// Los promotores y la atribución se leen directo de la nube. Sin respuesta puesta, la nube no está
+const holder = vi.hoisted((): { cloud: unknown } => ({ cloud: null }));
+vi.mock('@/data/cloud/client', async (importOriginal) => {
+  const actual: Record<string, unknown> = await importOriginal();
+  return { ...actual, loadCloud: () => Promise.resolve(holder.cloud) };
+});
 
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
   stubViewport('wide');
+  holder.cloud = null;
 });
 afterEach(() => {
   cleanup();
@@ -29,10 +39,10 @@ afterEach(() => {
 });
 
 const copy = panelsLaneText.courseAdmin.commissions;
+const attribution = referralsLaneText.admin;
 const P1 = '11111111-1111-4111-8111-111111111111';
 const P2 = '22222222-2222-4222-8222-222222222222';
 const CUT = '33333333-3333-4333-8333-333333333333';
-const ORDER = '44444444-4444-4444-8444-444444444444';
 const AT = '2027-03-02T12:00:00.000Z';
 
 const ok = <T,>(value: T): CourseAdminResult<T> => ({ ok: true, value });
@@ -127,6 +137,70 @@ describe('CommissionsAdminScreen', () => {
     expect(screen.getByText('Beto')).toBeInTheDocument();
     expect(screen.getByText(copy.carried)).toBeInTheDocument();
     expect(screen.getByText(copy.inactive)).toBeInTheDocument();
+  });
+
+  it('junto al saldo dice la comisión y los alumnos de cada promotor', async () => {
+    holder.cloud = {
+      rpc: (name: string) =>
+        Promise.resolve({
+          data:
+            name === 'admin_list_promoters'
+              ? [
+                  {
+                    user_id: P1,
+                    alias: 'Ana Promotora',
+                    email: null,
+                    direct_pct: '7.50',
+                    second_pct: '2.00',
+                    since: AT,
+                    revoked_at: null,
+                    students: 3,
+                  },
+                ]
+              : [],
+          error: null,
+        }),
+    };
+    render(<CommissionsAdminScreen api={fakeApi()} />);
+    const table = await screen.findByRole('table', { name: copy.balancesTitle });
+    expect(
+      await within(table).findByText(copy.rates(attribution.pct(7.5), attribution.pct(2))),
+    ).toBeInTheDocument();
+    expect(within(table).getByRole('cell', { name: '3' })).toBeInTheDocument();
+  });
+
+  it('de dónde llegó cada alumno se lee hasta que se abre', async () => {
+    const rpc = vi.fn((name: string) =>
+      Promise.resolve({
+        data:
+          name === 'admin_list_attribution'
+            ? [
+                {
+                  user_id: 'u1',
+                  alias: 'Alumna de prueba',
+                  email: null,
+                  source: 'link',
+                  reason: null,
+                  inviter_id: P1,
+                  inviter_alias: 'Ana Promotora',
+                  root_promoter_id: P1,
+                  root_alias: 'Ana Promotora',
+                  created_at: AT,
+                },
+              ]
+            : [],
+        error: null,
+      }),
+    );
+    holder.cloud = { rpc };
+    const user = userEvent.setup();
+    render(<CommissionsAdminScreen api={fakeApi()} />);
+    await screen.findByText('Ana Promotora');
+    expect(rpc.mock.calls.map(([name]) => name)).not.toContain('admin_list_attribution');
+    await user.click(screen.getByText(attribution.attributionTitle, { selector: 'summary span' }));
+    const list = await screen.findByRole('table', { name: attribution.attributionTitle });
+    expect(within(list).getByText('Alumna de prueba')).toBeInTheDocument();
+    expect(within(list).getByText(attribution.sourceLink)).toBeInTheDocument();
   });
 
   it('arma el borrador del mes elegido y abre su corte', async () => {
@@ -366,44 +440,13 @@ describe('CommissionsAdminScreen', () => {
           }),
         ),
     });
-    render(<CommissionsAdminScreen api={api} />);
-    expect(await screen.findByText(copy.skippedReasons.same_email ?? '')).toBeInTheDocument();
-  });
-
-  it('repite la comisión de una orden y dice cuántos renglones quedaron', async () => {
-    const api = fakeApi();
     const user = userEvent.setup();
     render(<CommissionsAdminScreen api={api} />);
-    await screen.findByText('Ana Promotora');
-    await user.type(screen.getByLabelText(copy.retryLabel), ORDER);
-    await user.click(screen.getByRole('button', { name: copy.retryButton }));
-    await waitFor(() => {
-      expect(api.retryCommission).toHaveBeenCalledWith(ORDER);
-    });
-    expect(await screen.findByText(copy.retried(1))).toBeInTheDocument();
-  });
-
-  it('no manda un id de orden mal escrito', async () => {
-    const api = fakeApi();
-    const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />);
-    await screen.findByText('Ana Promotora');
-    await user.type(screen.getByLabelText(copy.retryLabel), 'no-es-un-id');
-    await user.click(screen.getByRole('button', { name: copy.retryButton }));
-    expect(await screen.findByText(copy.retryInvalid)).toBeInTheDocument();
-    expect(api.retryCommission).not.toHaveBeenCalled();
-  });
-
-  it('una orden que no existe se dice con el texto de la base', async () => {
-    const api = fakeApi({
-      retryCommission: () => Promise.resolve(fail('invalid', 'Esa orden no existe')),
-    });
-    const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />);
-    await screen.findByText('Ana Promotora');
-    await user.type(screen.getByLabelText(copy.retryLabel), ORDER);
-    await user.click(screen.getByRole('button', { name: copy.retryButton }));
-    expect(await screen.findByText(/Esa orden no existe/)).toBeInTheDocument();
+    const reason = await screen.findByText(copy.skippedReasons.same_email ?? '');
+    // Va plegada, porque no pide una decisión
+    expect(reason).not.toBeVisible();
+    await user.click(screen.getByText(copy.skippedTitle, { selector: 'summary span' }));
+    expect(reason).toBeVisible();
   });
 
   it('sin permiso de admin lo dice y deja reintentar', async () => {

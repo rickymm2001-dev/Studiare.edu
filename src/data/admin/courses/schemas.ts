@@ -157,4 +157,6 @@ export const CatalogOptionSchema = z.object({
   id: z.uuid(),
   title: z.string(),
   status: z.enum(['draft', 'published', 'hidden']),
+  // Solo lo traen las clases
+  is_free_sample: z.boolean().optional(),
 });

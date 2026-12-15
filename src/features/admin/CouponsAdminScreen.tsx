@@ -1,5 +1,5 @@
-// Cupones del carrito (panel de cursos, pestaña Cupones). La lista con sus usos pagados, en espera y fuera del tope, lo
-// descontado, y los botones para apagar y activar. Arriba o abajo, el formulario para crear uno. Después de creado, el
+// Cupones del carrito, un panel de Administración. La lista con sus usos pagados, en espera y fuera del tope, lo
+// descontado, y los botones para apagar y activar. Arriba, el formulario para crear uno. Después de creado, el
 // código, el tipo y el valor no cambian (lo hace cumplir la base). Los montos los teclea el admin, aquí no hay ninguno
 import { useState } from 'react';
 import { loadCloud } from '@/data/cloud/client';
@@ -93,8 +93,16 @@ export function CouponsAdminScreen({
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <Panel title={copy.title} description={copy.description}>
+    <div className="flex flex-col gap-5">
+      <CouponForm
+        api={api}
+        loadTargets={loadTargets}
+        onCreated={({ code }) => {
+          setNote({ kind: 'ok', text: copy.form.created(code) });
+          setReloadKey((value) => value + 1);
+        }}
+      />
+      <Panel title={copy.title}>
         <ActionNote note={note} />
         {list.state.status === 'loading' ? <LoadingState /> : null}
         {list.state.status === 'failed' ? (
@@ -189,7 +197,9 @@ export function CouponsAdminScreen({
                     <span className="block text-fg-muted">
                       {copy.uses.given(formatMxn(coupon.discountGivenMxn))}
                     </span>
-                    <span className="block text-fg-muted">{copy.uses.perUser(coupon.maxPerUser)}</span>
+                    <span className="block text-fg-muted">
+                      {copy.uses.perUser(coupon.maxPerUser)}
+                    </span>
                   </>
                 ),
               },
@@ -227,14 +237,6 @@ export function CouponsAdminScreen({
           />
         ) : null}
       </Panel>
-      <CouponForm
-        api={api}
-        loadTargets={loadTargets}
-        onCreated={({ code }) => {
-          setNote({ kind: 'ok', text: copy.form.created(code) });
-          setReloadKey((value) => value + 1);
-        }}
-      />
     </div>
   );
 }

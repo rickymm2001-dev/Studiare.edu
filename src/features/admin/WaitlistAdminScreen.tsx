@@ -23,6 +23,7 @@ import { buildWaitlistCsv } from './waitlistCsv';
 
 const copy = waitlistLaneText.admin;
 
+/** Solo las respuestas que alguien dio. Una lista de ceros no dice nada */
 function Counts({ counts }: { counts: WaitlistCounts }) {
   const interests = WAITLIST_INTERESTS.map((key) => ({
     key,
@@ -42,8 +43,8 @@ function Counts({ counts }: { counts: WaitlistCounts }) {
       <p className="m-0 text-base font-semibold text-fg">{copy.total(counts.total)}</p>
       <div className="grid gap-4 sm:grid-cols-2">
         {[
-          { title: copy.byInterest, rows: interests },
-          { title: copy.byStage, rows: stages },
+          { title: copy.byInterest, rows: interests.filter((row) => row.n > 0) },
+          { title: copy.byStage, rows: stages.filter((row) => row.n > 0) },
         ].map((group) => (
           <section key={group.title} aria-label={group.title} className="flex flex-col gap-1">
             <h3 className="m-0 text-sm font-bold text-fg">{group.title}</h3>
@@ -193,16 +194,22 @@ export function WaitlistAdminScreen({ api = waitlistAdminApi }: { api?: Waitlist
   const total = counts.state.status === 'ready' ? counts.state.value.total : 0;
   return (
     <Panel title={copy.title} description={copy.description}>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="secondary" size="sm" disabled={exporting} onClick={() => void exportCsv()}>
+      {total > 0 ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          className="self-start"
+          disabled={exporting}
+          onClick={() => void exportCsv()}
+        >
           {exporting ? copy.csvBusy : copy.csv}
         </Button>
-      </div>
+      ) : null}
       <ActionNote note={note} />
       {counts.state.status === 'failed' ? (
         <FailureNotice failure={counts.state.failure} onRetry={counts.reload} />
       ) : null}
-      {counts.state.status === 'ready' ? <Counts counts={counts.state.value} /> : null}
+      {counts.state.status === 'ready' && total > 0 ? <Counts counts={counts.state.value} /> : null}
       {removing ? (
         <ConfirmPanel
           title={copy.removeTitle}

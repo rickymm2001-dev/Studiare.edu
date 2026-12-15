@@ -88,7 +88,7 @@ const withLimits = (reviewsPerDay: number, newCardsPerDay: number) =>
   UserSettingsSchema.parse({ reviewsPerDay, newCardsPerDay });
 
 describe('plan de hoy en Repasar', () => {
-  it('muestra las tres cifras y sin minutos declarados dice calibrando y manda a ponerlos', async () => {
+  it('en pregrado muestra las cifras de tarjetas, sin preguntas y sin mandar a poner minutos', async () => {
     app = await renderApp(SCREENS.review.path, {
       user: { dailyMinutes: null },
       // Sin mazos Repasar muestra su estado vacío, y el plan va con la pantalla de empezar
@@ -97,14 +97,12 @@ describe('plan de hoy en Repasar', () => {
       },
     });
     const card = await planCard();
-    for (const name of Object.values(t.widgets.plan.rows)) {
+    const { questions, ...cardRows } = t.widgets.plan.rows;
+    for (const name of Object.values(cardRows)) {
       expect(within(card).getByText(name)).toBeInTheDocument();
     }
-    expect(within(card).getByText(reviewPlanText.needsMinutes)).toBeInTheDocument();
-    expect(within(card).getByRole('link', { name: reviewPlanText.goToMinutes })).toHaveAttribute(
-      'href',
-      SCREENS.progress.path,
-    );
+    expect(within(card).queryByText(questions)).toBeNull();
+    expect(within(card).queryByRole('link')).toBeNull();
     expect(within(card).queryByText(OVER)).toBeNull();
   });
 

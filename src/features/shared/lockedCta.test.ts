@@ -4,9 +4,17 @@
 // cuenta en la nube (B10), y entonces abre la forma de pago del Mensual. La portada la anuncia con la
 // bandera y la nube, porque quien todavía no tiene cuenta puede tenerla.
 import { afterEach, describe, expect, it } from 'vitest';
+import { isPregradoBuild } from '@/config/audience';
 import { writeStoredFlags } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
-import { lockedCtaLabel, lockedCtaOffersTrial, lockedCtaPath, trialAdvertised } from './lockedCta';
+import { shellNavText } from '@/i18n/lanes/shellNav';
+import {
+  lockedCtaLabel,
+  lockedCtaOffersTrial,
+  lockedCtaPath,
+  pregradoPlansPath,
+  trialAdvertised,
+} from './lockedCta';
 
 afterEach(() => {
   localStorage.clear();
@@ -40,6 +48,17 @@ describe('botón de los candados de Gratis', () => {
     writeStoredFlags({ freeTrial: true });
     expect(lockedCtaLabel(true, undefined, true)).toBe(t.billing.freeTrialCta);
     expect(lockedCtaPath(true, undefined, true)).toBe('/suscripcion?plan=mensual');
+  });
+
+  it('en pregrado lleva al catálogo solo con los planes a la venta, y si no a ningún lado', () => {
+    expect(pregradoPlansPath(true)).toBe(shellNavText.paths.catalog);
+    expect(pregradoPlansPath(false)).toBeNull();
+  });
+
+  it.runIf(isPregradoBuild())('si están a la venta lo dice la bandera, que nace apagada', () => {
+    expect(pregradoPlansPath()).toBeNull();
+    writeStoredFlags({ coursePlans: true });
+    expect(pregradoPlansPath()).toBe(shellNavText.paths.catalog);
   });
 
   it('la portada anuncia la prueba con la bandera y la nube, sin cuenta que revisar', () => {

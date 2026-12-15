@@ -1,0 +1,82 @@
+// Lo que espera a alguien en Administración. Las cuentas salen de lo mismo que leen los paneles, y una lectura caída no se
+// lleva a las demás. Todos los datos son de prueba
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { courseAdminApi } from '@/data/admin/courses/api';
+import { loadMoneyIncidents, loadRefundQueue } from '@/data/admin/courseRefundsAdmin';
+import { listInvoiceRequests } from '@/data/cloud/adminBilling';
+import { loadAttention, NO_ATTENTION } from './attention';
+
+const holder = vi.hoisted((): { cloud: unknown } => ({ cloud: null }));
+vi.mock('@/data/cloud/client', async (importOriginal) => {
+  const actual: Record<string, unknown> = await importOriginal();
+  return { ...actual, loadCloud: () => Promise.resolve(holder.cloud) };
+});
+vi.mock('@/data/admin/courseRefundsAdmin', () => ({
+  loadRefundQueue: vi.fn(),
+  loadMoneyIncidents: vi.fn(),
+}));
+vi.mock('@/data/cloud/adminBilling', () => ({ listInvoiceRequests: vi.fn() }));
+
+const refunds = vi.mocked(loadRefundQueue);
+const incidents = vi.mocked(loadMoneyIncidents);
+const invoices = vi.mocked(listInvoiceRequests);
+const alerts = () => vi.spyOn(courseAdminApi, 'listAlerts');
+
+/** Un renglón de prueba por cada estado de devolución */
+const queue = (...statuses: string[]) =>
+  ({ ok: true, value: statuses.map((status) => ({ status })) }) as unknown as Awaited<
+    ReturnType<typeof loadRefundQueue>
+  >;
+const charges = (n: number) =>
+  ({ ok: true, value: Array.from({ length: n }, () => ({})) }) as unknown as Awaited<
+    ReturnType<typeof loadMoneyIncidents>
+  >;
+const pendingInvoices = (n: number) =>
+  ({
+    ok: true,
+    value: { requests: Array.from({ length: n }, () => ({})), total: n },
+  }) as unknown as Awaited<ReturnType<typeof listInvoiceRequests>>;
+
+beforeEach(() => {
+  holder.cloud = { rpc: vi.fn() };
+  refunds.mockResolvedValue(queue());
+  incidents.mockResolvedValue(charges(0));
+  invoices.mockResolvedValue(pendingInvoices(0));
+});
+
+describe('loadAttention', () => {
+  it('cuenta las devoluciones sin terminar, los cobros por revisar, las facturas pendientes y los avisos abiertos', async () => {
+    refunds.mockResolvedValue(
+      queue('requested', 'approved', 'refunding', 'refunded', 'rejected', 'canceled'),
+    );
+    incidents.mockResolvedValue(charges(2));
+    invoices.mockResolvedValue(pendingInvoices(1));
+    // El total de los avisos, no los que caben en la primera página
+    const list = alerts().mockResolvedValue({ ok: true, value: { rows: [], total: 40 } });
+    expect(await loadAttention()).toEqual({ refunds: 3, charges: 2, invoices: 1, alerts: 40 });
+    expect(invoices).toHaveBeenCalledWith(holder.cloud, { status: 'pending' });
+    expect(list).toHaveBeenCalledWith({ includeResolved: false, page: 0 });
+  });
+
+  it('una lectura que responde con falla o que se cae cuenta cero y no estorba a las demás', async () => {
+    refunds.mockRejectedValue(new Error('sin red'));
+    incidents.mockResolvedValue({ ok: false, reason: 'forbidden' });
+    invoices.mockResolvedValue({ ok: false, reason: 'network' });
+    alerts().mockResolvedValue({ ok: true, value: { rows: [], total: 4 } });
+    expect(await loadAttention()).toEqual({
+      refunds: 0,
+      charges: 0,
+      invoices: 0,
+      alerts: 4,
+      incomplete: true,
+    });
+  });
+
+  it('sin la nube no pide nada', async () => {
+    holder.cloud = null;
+    const list = alerts();
+    expect(await loadAttention()).toEqual(NO_ATTENTION);
+    expect(refunds).not.toHaveBeenCalled();
+    expect(list).not.toHaveBeenCalled();
+  });
+});

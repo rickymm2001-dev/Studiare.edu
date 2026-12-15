@@ -1,7 +1,7 @@
 // Configuración del programador de repasos de un alumno. La comparten Repasar, la semana y la carga
 // futura de Progreso, para que todos proyecten con las mismas reglas (7.1, D-064, D-067). La semana
 // vivía en el planificador, que se quitó en B3 del plan del cambio (comentario 13).
-import { examDateFor } from '@/config/exam';
+import { studyDeadlineFor } from '@/config/exam';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
 import type { SchedulerConfig } from '@/engines/fsrs';
 import type { ReadySession } from '../shared/RequireSession';
@@ -19,7 +19,7 @@ export function schedulerConfig(session: Pick<ReadySession, 'user' | 'settings'>
     maxIntervalDays: settings.maxIntervalDays,
     spacing: settings.spacing,
     easyDays: settings.easyDays,
-    examDate: examDateFor(user),
+    examDate: studyDeadlineFor(user),
     timeZone: user.timeZone,
     thresholds: {
       ...DEFAULT_THRESHOLDS.fsrs,

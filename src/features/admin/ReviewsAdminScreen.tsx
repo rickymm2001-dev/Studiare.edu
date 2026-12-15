@@ -1,8 +1,7 @@
 // Reseñas (G3). Lista sencilla de las reseñas de los alumnos para esconderlas con motivo o mostrarlas otra vez. Cada
-// cambio queda en la bitácora del panel. Solo con la bandera courseReviews prendida. Sin ella lleva a Accesos y no
-// pide nada a la nube
+// cambio queda en la bitácora del panel. Solo con la bandera courseReviews prendida. Sin ella el panel no sale
+// en Administración
 import { useState } from 'react';
-import { Navigate } from 'react-router';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
 import {
   COURSE_ADMIN_PAGE_SIZE,
@@ -10,7 +9,6 @@ import {
   type ReviewFilter,
 } from '@/data/admin/courses/courseAdminApi';
 import { isFeatureEnabled } from '@/config/featureFlags';
-import { panelsLaneText } from '@/i18n/lanes/panels';
 import { Button } from '@/ui/components/button';
 import { SelectField, TextAreaField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
@@ -194,6 +192,6 @@ export function ReviewsAdminScreen({
   api?: CourseAdminApi;
   enabled?: boolean;
 }) {
-  if (!enabled) return <Navigate to={panelsLaneText.paths.courseAdminAccess} replace />;
+  if (!enabled) return null;
   return <ReviewsList api={api} />;
 }

@@ -1,0 +1,120 @@
+// @vitest-environment jsdom
+// El tablero del instructor. Una sola pantalla con sus paneles, los cursos abiertos al llegar y lo demás cerrado y sin
+// pedirle nada al servidor hasta que se abre. El perfil solo sale con su bandera. La API es de mentira
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
+import { writeStoredFlags } from '@/config/featureFlags';
+import { instructorApi } from '@/data/instructor/api';
+import { boardsText } from '@/i18n/lanes/boards';
+import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { InstructorBoardScreen } from './InstructorBoardScreen';
+
+vi.setConfig({ testTimeout: 60_000 });
+const WAIT = { timeout: 30_000 };
+
+vi.mock('@/data/instructor/api', async () => {
+  const { fakeApi } = await import('@/data/instructor/fakeApi');
+  return { instructorApi: fakeApi() };
+});
+
+const board = boardsText.instructor;
+const copy = panelsLaneText.instructor;
+const ids = panelsNav.instructorPanels;
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  usePreferences.setState({ role: 'instructor' });
+});
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  usePreferences.setState(DEFAULT_PREFERENCES);
+});
+
+function Here() {
+  const { pathname, hash } = useLocation();
+  return <output data-testid="aqui">{`${pathname}${hash}`}</output>;
+}
+
+const open = (at: string = panelsNav.paths.instructor) =>
+  render(
+    <MemoryRouter initialEntries={[at]}>
+      <InstructorBoardScreen />
+      <Here />
+    </MemoryRouter>,
+  );
+
+const panels = () => screen.getByRole('group', { name: board.panelsLabel });
+const header = (title: string) => within(panels()).getByRole('button', { name: title });
+
+describe('tablero del instructor', () => {
+  it('trae sus cuatro paneles en orden, con su pista, los cursos abiertos y lo demás cerrado', async () => {
+    open();
+    expect(screen.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
+    const { courses, students, sales, booking } = board.panels;
+    const expected = [courses, students, sales, booking];
+    const buttons = within(panels())
+      .getAllByRole('heading', { level: 2 })
+      .map((title) => within(title).getByRole('button'));
+    expect(buttons).toEqual(expected.map(({ title }) => header(title)));
+    for (const { title, hint } of expected) {
+      expect(header(title)).toHaveAccessibleDescription(hint);
+      expect(header(title)).toHaveAttribute('aria-expanded', String(title === courses.title));
+    }
+    expect(await screen.findByText(copy.subjects.empty)).toBeVisible();
+    // Lo cerrado no se baja ni le pide nada al servidor
+    expect(instructorApi.listSubjects).toHaveBeenCalledTimes(1);
+    expect(instructorApi.listStudents).not.toHaveBeenCalled();
+    expect(instructorApi.salesByMonth).not.toHaveBeenCalled();
+    expect(instructorApi.getBookingUrl).not.toHaveBeenCalled();
+  });
+
+  it('abrir un panel cierra el otro, pide lo suyo y queda en la dirección', async () => {
+    const user = userEvent.setup();
+    open();
+    const { courses, students } = board.panels;
+    await user.click(header(students.title));
+    expect(header(students.title)).toHaveAttribute('aria-expanded', 'true');
+    expect(header(courses.title)).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('aqui')).toHaveTextContent(
+      `${panelsNav.paths.instructor}#${ids.students}`,
+    );
+    expect(await screen.findByText(copy.students.empty, {}, WAIT)).toBeVisible();
+    expect(instructorApi.listStudents).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [ids.sales, board.panels.sales.title, copy.sales.monthsEmpty],
+    [ids.booking, board.panels.booking.title, copy.booking.none],
+  ])('llegar a #%s abre su panel y lleva ahí el foco', async (id, title, inside) => {
+    open(`${panelsNav.paths.instructor}#${id}`);
+    expect(await screen.findByText(inside, {}, WAIT)).toBeVisible();
+    expect(header(title)).toHaveAttribute('aria-expanded', 'true');
+    expect(header(board.panels.courses.title)).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => {
+      expect(header(title)).toHaveFocus();
+    });
+  });
+
+  it('Mi perfil no sale sin la bandera instructorProfiles, ni con su dirección', async () => {
+    writeStoredFlags({ instructorProfiles: false });
+    open(`${panelsNav.paths.instructor}#${ids.profile}`);
+    // Sin ese panel la dirección no dice nada y quedan abiertos los cursos
+    expect(await screen.findByText(copy.subjects.empty)).toBeVisible();
+    expect(within(panels()).queryByRole('button', { name: board.panels.profile.title })).toBeNull();
+  });
+
+  it('con la bandera prendida Mi perfil es el último panel', () => {
+    writeStoredFlags({ instructorProfiles: true });
+    open();
+    const titles = within(panels()).getAllByRole('heading', { level: 2 });
+    expect(titles).toHaveLength(5);
+    expect(titles.at(-1)).toContainElement(header(board.panels.profile.title));
+  });
+});

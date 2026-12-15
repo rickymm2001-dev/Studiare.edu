@@ -14,7 +14,8 @@ export interface Failure {
 export type LoadState<T> =
   | { status: 'loading' }
   | { status: 'failed'; failure: Failure }
-  | { status: 'ready'; value: T };
+  /** stale es que se volvió a leer y falló. Se queda lo último que se leyó */
+  | { status: 'ready'; value: T; stale?: Failure };
 
 /** El texto de una falla. Un dato inválido usa el texto de su hint, y si no lo conoce, el general */
 export function failureText(failure: Failure): string {
@@ -26,14 +27,18 @@ export function failureOf(result: Extract<InstructorResult<unknown>, { ok: false
   return { reason: result.reason, hint: result.hint };
 }
 
-/** Lee con load cada vez que cambia key o se pide recargar. Lo que llega tarde de una lectura vieja se descarta */
+/**
+ * Lee con load cada vez que cambia key o se pide recargar. Lo que llega tarde de una lectura vieja se descarta. Volver a
+ * leer no suelta la pantalla, y si falla tampoco, para no perder lo tecleado ni cortar un video que sube
+ */
 export function useInstructorLoad<T>(
   load: () => Promise<InstructorResult<T>>,
   key: string,
-): { state: LoadState<T>; reload: () => void; refresh: () => void } {
+): { state: LoadState<T>; reload: () => void } {
   const [state, setState] = useState<LoadState<T>>({ status: 'loading' });
   const [tick, setTick] = useState(0);
   const loadRef = useRef(load);
+  const shownKey = useRef<string | null>(null);
   useEffect(() => {
     loadRef.current = load;
   });
@@ -41,10 +46,17 @@ export function useInstructorLoad<T>(
     let stopped = false;
     void loadRef.current().then((result) => {
       if (stopped) return;
-      setState(
-        result.ok
-          ? { status: 'ready', value: result.value }
-          : { status: 'failed', failure: failureOf(result) },
+      if (result.ok) {
+        shownKey.current = key;
+        setState({ status: 'ready', value: result.value });
+        return;
+      }
+      const failure = failureOf(result);
+      const same = shownKey.current === key;
+      setState((before) =>
+        same && before.status === 'ready'
+          ? { ...before, stale: failure }
+          : { status: 'failed', failure },
       );
     });
     return () => {
@@ -53,12 +65,8 @@ export function useInstructorLoad<T>(
   }, [key, tick]);
   return {
     state,
-    // Vuelve a leer sin soltar la pantalla, para que una nota de éxito no desaparezca
-    refresh: () => {
-      setTick((value) => value + 1);
-    },
     reload: () => {
-      setState({ status: 'loading' });
+      setState((before) => (before.status === 'ready' ? before : { status: 'loading' }));
       setTick((value) => value + 1);
     },
   };

@@ -193,6 +193,8 @@ export interface CatalogOption {
   id: string;
   title: string;
   status: 'draft' | 'published' | 'hidden';
+  /** Solo en las clases. La de muestra se ve sin pagar */
+  isFreeSample?: boolean;
 }
 
 export interface GiveAccessInput {
@@ -589,13 +591,19 @@ async function listCatalog(
   try {
     const reply = await cloud
       .from(table)
-      .select('id, title, status')
+      .select(table === 'lessons' ? 'id, title, status, is_free_sample' : 'id, title, status')
       .eq(parentColumn, parentId)
       .order('position', { ascending: true })
       .limit(500);
     if (reply.error) return failureOf(reply.error);
     const rows = listOf(CatalogOptionSchema)(reply.data);
-    return rows ? { ok: true, value: rows } : { ok: false, reason: 'unknown' };
+    if (!rows) return { ok: false, reason: 'unknown' };
+    return {
+      ok: true,
+      value: rows.map(({ is_free_sample: isFreeSample, ...row }) =>
+        isFreeSample === undefined ? row : { ...row, isFreeSample },
+      ),
+    };
   } catch {
     return { ok: false, reason: 'network' };
   }

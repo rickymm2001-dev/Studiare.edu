@@ -74,7 +74,8 @@ const targets: LoadTargets = () =>
     },
   });
 
-const mount = (api: CouponsApi) => render(<CouponsAdminScreen api={api} loadTargets={targets} now={() => NOW} />);
+const mount = (api: CouponsApi) =>
+  render(<CouponsAdminScreen api={api} loadTargets={targets} now={() => NOW} />);
 
 const typeInto = (label: string, value: string) => {
   fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
@@ -187,7 +188,9 @@ describe('crear un cupón', () => {
     typeInto(copy.form.value, '49,50');
     fireEvent.click(screen.getByRole('button', { name: copy.form.submit }));
     await waitFor(() => {
-      expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ kind: 'fixed', value: 49.5 }));
+      expect(api.create).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'fixed', value: 49.5 }),
+      );
     });
   });
 
@@ -226,21 +229,71 @@ describe('crear un cupón', () => {
     });
   });
 
+  it('vigencia, topes y alcance van plegados, y se abren solos si algo de ahí está mal', async () => {
+    const api = fakeApi([]);
+    mount(api);
+    await screen.findByText(copy.empty);
+    const options = () =>
+      screen.getByText(copy.form.moreTitle, { selector: 'summary span' }).closest('details');
+    expect(options()).not.toHaveAttribute('open');
+    expect(screen.getByLabelText(copy.form.maxPerUser)).not.toBeVisible();
+    // Un error de lo que ya está a la vista no abre nada
+    typeInto(copy.form.code, 'VALIDO');
+    fireEvent.click(screen.getByRole('button', { name: copy.form.submit }));
+    expect(await screen.findByText(copy.form.errors.value)).toBeVisible();
+    expect(options()).not.toHaveAttribute('open');
+    typeInto(copy.form.value, '10');
+    typeInto(copy.form.maxPerUser, '0');
+    fireEvent.click(screen.getByRole('button', { name: copy.form.submit }));
+    expect(await screen.findByText(copy.form.errors.maxPerUser)).toBeVisible();
+    expect(options()).toHaveAttribute('open');
+    expect(screen.getByLabelText(copy.form.maxPerUser)).toHaveValue('0');
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ['código corto', () => { typeInto(copy.form.code, 'AB'); typeInto(copy.form.value, '10'); }, copy.form.errors.code],
-    ['sin valor', () => { typeInto(copy.form.code, 'VALIDO'); }, copy.form.errors.value],
-    ['porcentaje de 100', () => { typeInto(copy.form.code, 'VALIDO'); typeInto(copy.form.value, '100'); }, copy.form.errors.valuePercent],
-    ['fecha final antes de la inicial', () => {
-      typeInto(copy.form.code, 'VALIDO');
-      typeInto(copy.form.value, '10');
-      typeInto(copy.form.validFrom, '2027-03-01');
-      typeInto(copy.form.validUntil, '2027-02-01');
-    }, copy.form.errors.dates],
-    ['tope total en cero', () => {
-      typeInto(copy.form.code, 'VALIDO');
-      typeInto(copy.form.value, '10');
-      typeInto(copy.form.maxRedemptions, '0');
-    }, copy.form.errors.maxRedemptions],
+    [
+      'código corto',
+      () => {
+        typeInto(copy.form.code, 'AB');
+        typeInto(copy.form.value, '10');
+      },
+      copy.form.errors.code,
+    ],
+    [
+      'sin valor',
+      () => {
+        typeInto(copy.form.code, 'VALIDO');
+      },
+      copy.form.errors.value,
+    ],
+    [
+      'porcentaje de 100',
+      () => {
+        typeInto(copy.form.code, 'VALIDO');
+        typeInto(copy.form.value, '100');
+      },
+      copy.form.errors.valuePercent,
+    ],
+    [
+      'fecha final antes de la inicial',
+      () => {
+        typeInto(copy.form.code, 'VALIDO');
+        typeInto(copy.form.value, '10');
+        typeInto(copy.form.validFrom, '2027-03-01');
+        typeInto(copy.form.validUntil, '2027-02-01');
+      },
+      copy.form.errors.dates,
+    ],
+    [
+      'tope total en cero',
+      () => {
+        typeInto(copy.form.code, 'VALIDO');
+        typeInto(copy.form.value, '10');
+        typeInto(copy.form.maxRedemptions, '0');
+      },
+      copy.form.errors.maxRedemptions,
+    ],
   ])('no manda nada con %s y lo explica', async (_name, fillIn, message) => {
     const api = fakeApi([]);
     mount(api);
@@ -255,7 +308,11 @@ describe('crear un cupón', () => {
     const api = fakeApi([]);
     (api.create as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce({ ok: false, reason: 'duplicate' })
-      .mockResolvedValueOnce({ ok: false, reason: 'invalid', message: 'El descuento no es válido' });
+      .mockResolvedValueOnce({
+        ok: false,
+        reason: 'invalid',
+        message: 'El descuento no es válido',
+      });
     mount(api);
     await screen.findByText(copy.empty);
     typeInto(copy.form.code, 'REPETIDO');
@@ -272,6 +329,8 @@ describe('crear un cupón', () => {
     await screen.findByText(copy.empty);
     const form = screen.getByRole('heading', { name: copy.form.title }).closest('section');
     expect(form).not.toBeNull();
-    expect(within(form as HTMLElement).getByLabelText(new RegExp(`^${copy.form.value}`))).toHaveValue('');
+    expect(
+      within(form as HTMLElement).getByLabelText(new RegExp(`^${copy.form.value}`)),
+    ).toHaveValue('');
   });
 });

@@ -59,10 +59,7 @@ export function PersonLog({
     state.status === 'ready' && state.entries.length >= limit && limit < PERSON_LOG_MAX;
 
   return (
-    <section aria-labelledby="personas-bitacora" className="flex flex-col gap-3">
-      <h3 id="personas-bitacora" className="text-lg font-bold">
-        {text.title}
-      </h3>
+    <section aria-label={text.title} className="flex flex-col gap-3">
       {state.status === 'loading' ? <LoadingState label={peopleLaneText.loading} /> : null}
       {state.status === 'failed' && state.reason === 'log_missing' ? (
         <p role="status" className="rounded-lg bg-muted p-3 text-sm">

@@ -1,3 +1,5 @@
+import { isPregradoBuild } from './audience';
+
 // Fecha del ENARM. La fija la CIFRHS y es la misma para todos los alumnos, así que vive en la
 // plataforma y no en el perfil (D-059). Provisional hasta que se publique la convocatoria. Cuando
 // exista el panel de administración, el administrador la cambia ahí.
@@ -10,6 +12,14 @@ export const ENARM_EXAM = {
 /** Fecha que usan el planificador, FSRS y la cuenta regresiva. La del perfil solo en la demo */
 export function examDateFor(user: { examDate: string | null }): string {
   return user.examDate ?? ENARM_EXAM.date;
+}
+
+/**
+ * El día que ningún repaso puede pasar y al que apunta el plan. En pregrado no hay, porque el alumno no presenta el
+ * ENARM. Con fecha, sus repasos se amontonarían antes de ese día y subirían de exigencia el mes previo
+ */
+export function studyDeadlineFor(user: { examDate: string | null }): string | null {
+  return isPregradoBuild() ? null : examDateFor(user);
 }
 
 /**

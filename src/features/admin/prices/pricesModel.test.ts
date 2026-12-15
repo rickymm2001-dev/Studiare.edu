@@ -11,6 +11,7 @@ import {
   initialEdits,
   needsReview,
   overallStatus,
+  pricedLessons,
   reviewSheet,
   rowKey,
   rowWarnings,
@@ -131,6 +132,65 @@ describe('sumas y cambios', () => {
     expect(next['lesson:l2']).toBe('4');
     expect(next['lesson:l3']).toBe('4');
     expect(emptyLessons(sheet, next)).toBe(0);
+  });
+});
+
+describe('clases de muestra', () => {
+  // Hombro se ve sin pagar, Codo y Corazón se venden
+  const withSample = new Map([
+    [
+      'b1',
+      [
+        { id: 'l1', title: 'Hombro', isFreeSample: true },
+        { id: 'l2', title: 'Codo', isFreeSample: false },
+      ],
+    ],
+    ['b2', [{ id: 'l3', title: 'Corazón' }]],
+  ]);
+  const sheet = buildSheet(SUBJECT, BLOCKS, withSample, []);
+  const at = (key: string) => {
+    const row = sheet.rows.find((item) => item.key === key);
+    if (!row) throw new Error(`falta ${key}`);
+    return row;
+  };
+
+  it('salen en la hoja marcadas como de muestra, pero no cuentan como clases que se venden', () => {
+    expect(sheet.rows.filter((row) => row.free).map((row) => row.key)).toEqual(['lesson:l1']);
+    expect(sheet.lessons).toBe(3);
+    expect(pricedLessons(sheet)).toBe(2);
+    expect(emptyLessons(sheet, initialEdits(sheet))).toBe(2);
+  });
+
+  it('el mismo precio para todas no las toca', () => {
+    const next = applyToLessons(sheet, initialEdits(sheet), '4');
+    expect(next['lesson:l1']).toBe('');
+    expect(next['lesson:l2']).toBe('4');
+    expect(next['lesson:l3']).toBe('4');
+    expect(emptyLessons(sheet, next)).toBe(0);
+  });
+
+  it('la suma que se propone no las espera ni las suma', () => {
+    const edits = { ...initialEdits(sheet), 'lesson:l2': '2', 'lesson:l3': '3' };
+    expect(sumSuggestion(sheet, at('block:b1'), edits)).toBe(2);
+    expect(sumSuggestion(sheet, at('subject:s1'), edits)).toBe(5);
+    expect(sumSuggestion(sheet, at('block:b1'), { ...edits, 'lesson:l1': '9' })).toBe(2);
+    // Una unidad donde todo es de muestra no propone nada
+    const onlySample = buildSheet(
+      SUBJECT,
+      [{ id: 'b1', title: 'Miembro superior' }],
+      new Map([['b1', [{ id: 'l1', title: 'Hombro', isFreeSample: true }]]]),
+      [],
+    );
+    const unit = onlySample.rows[1];
+    if (!unit) throw new Error('falta la unidad');
+    expect(sumSuggestion(onlySample, unit, initialEdits(onlySample))).toBeNull();
+  });
+
+  it('sin precio no cuentan como pendientes de su curso', () => {
+    // Curso completo, dos unidades, Codo y Corazón
+    expect(courseStatuses([sheet])).toEqual([
+      { subjectId: 's1', title: 'Anatomía', total: 5, missing: 5 },
+    ]);
   });
 });
 

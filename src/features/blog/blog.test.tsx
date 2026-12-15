@@ -305,22 +305,16 @@ describe('editor del admin', () => {
   }
   const renderAdmin = (api: BlogAdminApi, enabled = true) =>
     render(
-      <MemoryRouter initialEntries={['/admin/cursos/blog']}>
-        <Routes>
-          <Route
-            path="/admin/cursos/blog"
-            element={<BlogAdminScreen api={api} enabled={enabled} />}
-          />
-          <Route path="/admin/cursos" element={<Where />} />
-        </Routes>
+      <MemoryRouter>
+        <BlogAdminScreen api={api} enabled={enabled} />
       </MemoryRouter>,
     );
   const field = (name: string | RegExp) => screen.getByLabelText(name);
 
-  it('con la bandera apagada regresa al panel', async () => {
+  it('con la bandera apagada no pinta ni pide nada', () => {
     const api = fakeApi();
-    renderAdmin(api, false);
-    expect(await screen.findByTestId('where')).toHaveTextContent('/admin/cursos');
+    const { container } = renderAdmin(api, false);
+    expect(container).toBeEmptyDOMElement();
     expect(api.list).not.toHaveBeenCalled();
   });
 

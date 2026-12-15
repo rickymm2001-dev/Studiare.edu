@@ -11,6 +11,7 @@
 // no anónimos, y el texto lo dice así. Por eso la etiqueta es Mejora con tus datos sin nombre (10.6). Si
 // el abogado prefiere conservar Mejora anónima, solo cambia esa etiqueta y las menciones del permiso en
 // los textos de la app y del aviso, que el commit del nombre deja juntas para revertirlas.
+import { isPregradoBuild } from '@/config/audience';
 import type { ConsentPurposeSchema } from '@/data/schemas/common';
 import type { z } from 'zod';
 
@@ -29,7 +30,9 @@ export const consentTexts = {
     ],
     anonymized_improvement: [
       'Mejora con tus datos sin nombre',
-      'Usamos tus respuestas y repasos con un identificador seudónimo, sin tu nombre ni tu correo, para calcular cada noche la dificultad real de las preguntas, avisar a los médicos de opciones que casi nadie elige y comparar a los alumnos por percentiles. También sirve para mandar los reportes de fallas de la app y para guardar tu puntaje oficial si lo capturas. Lo puedes retirar cuando quieras.',
+      isPregradoBuild()
+        ? 'Usamos tus respuestas y repasos con un identificador seudónimo, sin tu nombre ni tu correo, para saber qué preguntas cuestan más y mejorar los cuestionarios y el repaso. También sirve para mandar los reportes de fallas de la app. Lo puedes retirar cuando quieras.'
+        : 'Usamos tus respuestas y repasos con un identificador seudónimo, sin tu nombre ni tu correo, para calcular cada noche la dificultad real de las preguntas, avisar a los médicos de opciones que casi nadie elige y comparar a los alumnos por percentiles. También sirve para mandar los reportes de fallas de la app y para guardar tu puntaje oficial si lo capturas. Lo puedes retirar cuando quieras.',
     ],
     // B15, 1.2. El responsable no se nombra aquí. Su nombre legal sale solo en el aviso de privacidad
     product_analytics: [
@@ -38,8 +41,9 @@ export const consentTexts = {
     ],
   },
   /** Se suma a la pista de la mejora en Configuración, Privacidad */
-  withdrawal:
-    'Si lo retiras, desde la noche siguiente tus datos dejan de usarse y tu puntaje oficial se borra.',
+  withdrawal: isPregradoBuild()
+    ? 'Si lo retiras, desde la noche siguiente tus datos dejan de usarse.'
+    : 'Si lo retiras, desde la noche siguiente tus datos dejan de usarse y tu puntaje oficial se borra.',
 } as const satisfies {
   purposes: Record<ConsentPurpose, readonly [string, string]>;
   withdrawal: string;

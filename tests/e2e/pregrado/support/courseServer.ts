@@ -1408,6 +1408,36 @@ export async function installCourseServer(
     admin_list_promoters: (caller) => adminPromoters(requireAdmin(caller)),
     admin_set_promoter: setPromoter,
     admin_revoke_promoter: revokePromoter,
+    // Todavía nadie ha vendido, así que cada promotor sale en ceros y no hay pagos del mes
+    admin_list_commission_balances: (caller) =>
+      adminPromoters(requireAdmin(caller)).map((row) => ({
+        promoter_id: row.user_id,
+        alias: row.alias,
+        email: row.email,
+        active: row.revoked_at === null,
+        direct_pct: row.direct_pct,
+        second_pct: row.second_pct,
+        available_mxn: 0,
+        pending_mxn: 0,
+        paid_mxn: 0,
+        balance_mxn: 0,
+      })),
+    admin_list_commission_cuts: (caller) => {
+      requireAdmin(caller);
+      return [];
+    },
+    admin_list_commission_skips: (caller) => {
+      requireAdmin(caller);
+      return [];
+    },
+    admin_list_waitlist: (caller) => {
+      requireAdmin(caller);
+      return [];
+    },
+    admin_waitlist_counts: (caller) => {
+      requireAdmin(caller);
+      return { total: 0, byInterest: {}, byStage: {} };
+    },
     admin_person_log: adminPersonLog,
     admin_course_refund_queue: (caller) => refundQueue(requireAdmin(caller)),
     admin_resolve_course_refund: resolveRefund,

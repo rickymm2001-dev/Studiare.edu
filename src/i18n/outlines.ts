@@ -50,7 +50,7 @@ export const outlineText = {
       purpose: 'Para qué es',
       purposes: { enarm: 'ENARM', class: 'Modo clase' },
       classHint: isPregradoBuild()
-        ? 'Para tomar apuntes rápido en clase, con una plantilla y la materia que estás cursando. Sus tarjetas cuentan en tu tiempo de estudio, tu racha y tu meta del día.'
+        ? 'Para tomar apuntes rápido en clase, con una plantilla y la materia que estás cursando. Sus tarjetas cuentan en tu tiempo de estudio y en tu meta del día.'
         : 'Para tomar apuntes rápido en clase, con una plantilla y una materia libre de la carrera. Las tarjetas de una materia libre no cuentan en tus estadísticas del ENARM por tema ni en Conócete. Sí cuentan en tu tiempo de estudio, tu racha y tu meta del día.',
       classTitleHint: 'Si lo dejas vacío, se llama como la materia y la fecha.',
       classTitle: (subject: string, date: string) => `${subject}, ${date}`,
@@ -113,7 +113,7 @@ export const outlineText = {
       enarmHint:
         'Sus tarjetas cuentan en tus estadísticas de ese tema y se pueden filtrar por tema en Repasar.',
       freeHint: isPregradoBuild()
-        ? 'Sus tarjetas cuentan en tu tiempo de estudio, tu racha y tu meta del día.'
+        ? 'Sus tarjetas cuentan en tu tiempo de estudio y en tu meta del día.'
         : 'Sus tarjetas no cuentan en tus estadísticas del ENARM por tema ni en Conócete. Sí cuentan en tu tiempo de estudio, tu racha y tu meta del día.',
       enarmRequired: 'Elige la rama y el tema, o cambia a Sin tema.',
       freeRequired: 'Escribe el nombre de la materia.',

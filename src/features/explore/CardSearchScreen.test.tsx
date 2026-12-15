@@ -30,8 +30,8 @@ afterEach(async () => {
 const WAIT = { timeout: 15_000 };
 const NOW = '2026-10-01T15:00:00.000Z';
 // Un mazo precargado que el alumno sigue, con el ID estable que le da su clave
-const FOLLOWED_KEY = 'mazo-precargado-de-prueba';
-const PRELOADED_DECK = deckIds.deck(FOLLOWED_KEY);
+/** Un mazo del ENARM que la cuenta seguía de antes. En pregrado no entra a la búsqueda */
+const FOLLOWED_KEY = 'paco-otro';
 const text = t.cardSearch;
 
 /** La pantalla como en la computadora, con la tabla y el panel al lado */
@@ -62,31 +62,23 @@ const fsrs = (overrides: Partial<FsrsCardState> = {}): FsrsCardState => ({
 });
 
 interface Seeded {
-  cards: Record<'hyper' | 'nephrotic' | 'heart' | 'preloaded', string>;
+  cards: Record<'hyper' | 'nephrotic' | 'heart' | 'diuretics', string>;
   decks: Record<'nephro' | 'cardio', string>;
 }
 
-/** Dos mazos propios con tres notas y un mazo precargado con una más, y algunos repasos */
+/** Tres mazos propios con cuatro notas, y algunos repasos */
 async function seed(api: DataApi, user: User): Promise<Seeded> {
   const own = { ownerId: user.id, origin: 'manual' as const, visibility: 'private' as const };
   const nephro = newId();
   const cardio = newId();
+  const pharma = newId();
   for (const [id, name] of [
     [nephro, 'Nefrología'],
     [cardio, 'Cardiología'],
+    [pharma, 'Farmacología'],
   ] as const) {
     await api.repos.decks.put({ id, name, description: '', isDemo: false, createdAt: NOW, ...own });
   }
-  await api.repos.decks.put({
-    id: PRELOADED_DECK,
-    name: 'Mazo de Paco',
-    description: '',
-    ownerId: null,
-    origin: 'preloaded',
-    visibility: 'public',
-    isDemo: true,
-    createdAt: NOW,
-  });
   const notes = [
     {
       key: 'hyper',
@@ -113,13 +105,13 @@ async function seed(api: DataApi, user: User): Promise<Seeded> {
       origin: 'manual' as const,
     },
     {
-      key: 'preloaded',
-      deckId: PRELOADED_DECK,
-      front: 'Precargada sobre diuréticos',
+      key: 'diuretics',
+      deckId: pharma,
+      front: 'Preguntas sobre diuréticos',
       back: 'Furosemida',
-      // Cuatro niveles, como muchas notas de Paco. El tema que se ve llega hasta el tercero
-      tags: ['Medicina-Interna::Nefrología::Sx-Nefrótico::Cambios_Mínimos'],
-      origin: 'preloaded' as const,
+      // Cuatro niveles, como los de un mazo importado. El tema que se ve llega hasta el tercero
+      tags: ['Medicina_interna::Nefrología::Síndrome_nefrótico::Cambios_Mínimos'],
+      origin: 'manual' as const,
     },
   ];
   const cards = {} as Seeded['cards'];
@@ -134,7 +126,7 @@ async function seed(api: DataApi, user: User): Promise<Seeded> {
       editorialStatus: 'draft',
       sourceQuote: null,
       sourceQuestionVersionId: null,
-      isDemo: note.origin === 'preloaded',
+      isDemo: false,
       createdAt: NOW,
       kind: 'basic',
       front: note.front,
@@ -214,7 +206,7 @@ describe('Buscar tarjetas', () => {
   it('en Gratis, sin tarjetas, sugiere crear un mazo propio y no seguir uno del catálogo', async () => {
     app = await renderApp(SCREENS.explore.path);
     expect(await screen.findByText(t.freePlan.catalog.exploreEmpty, undefined, WAIT)).toBeVisible();
-    expect(screen.queryByText(text.empty)).toBeNull();
+    expect(screen.queryByText(/Sigue un mazo/)).toBeNull();
   });
 
   it('es la tercera pestaña de Repasar, se llama Buscar tarjetas y lista todas las tarjetas', async () => {
@@ -242,11 +234,11 @@ describe('Buscar tarjetas', () => {
       expect(listRows()).toHaveLength(1);
     });
     await typing.clear(search);
-    await typing.type(search, '-precargada');
+    await typing.type(search, '-diuréticos');
     await waitFor(() => {
       expect(listRows()).toHaveLength(3);
     });
-    // Sx-Nefrótico se lee Síndrome nefrótico con la tabla de nombres
+    // El guion bajo de la etiqueta se lee como espacio
     await typing.clear(search);
     await typing.type(search, 'sindrome nefrotico');
     await waitFor(() => {
@@ -310,7 +302,7 @@ describe('Buscar tarjetas', () => {
       }),
     );
     await waitFor(() => {
-      expect(tableFronts()).toEqual(['Precargada sobre diuréticos']);
+      expect(tableFronts()).toEqual(['Preguntas sobre diuréticos']);
     });
     await typing.click(within(filters).getByRole('button', { name: text.clear }));
 
@@ -340,7 +332,7 @@ describe('Buscar tarjetas', () => {
     await waitFor(() => {
       expect(tableFronts()).toEqual([
         'Causa de síndrome nefrótico en niños',
-        'Precargada sobre diuréticos',
+        'Preguntas sobre diuréticos',
         'Primera línea en insuficiencia cardiaca',
         'Tratamiento de la hiperpotasemia',
       ]);
@@ -417,16 +409,12 @@ describe('Buscar tarjetas', () => {
     expect(sortButton('lapses')).toBeVisible();
   });
 
-  it('una precargada se ve en el panel pero no se edita, solo se suspende o se reinicia', async () => {
+  it('el tema de una nota sale de su etiqueta, hasta el tercer nivel, y se suspende desde el panel', async () => {
     asDesktop();
     const typing = userEvent.setup();
     await openSearch();
-    await typing.click(
-      within(table()).getByRole('button', { name: 'Precargada sobre diuréticos' }),
-    );
+    await typing.click(within(table()).getByRole('button', { name: 'Preguntas sobre diuréticos' }));
     const panel = await screen.findByRole('region', { name: text.panel.label });
-    expect(within(panel).getByText(text.panel.preloaded)).toBeVisible();
-    expect(within(panel).queryByRole('button', { name: text.panel.edit })).toBeNull();
     // Su tema sale de la etiqueta con nombres legibles, hasta el tercer nivel como en Repasar, en el
     // panel y en la columna de tema
     expect(
@@ -435,7 +423,7 @@ describe('Buscar tarjetas', () => {
     const row = within(table())
       .getAllByRole('row')
       .find((candidate) =>
-        within(candidate).queryByRole('button', { name: 'Precargada sobre diuréticos' }),
+        within(candidate).queryByRole('button', { name: 'Preguntas sobre diuréticos' }),
       );
     expect(row && within(row).getByText('Síndrome nefrótico')).toBeVisible();
     expect(screen.queryByText(/Cambios Mínimos/)).toBeNull();
@@ -482,7 +470,7 @@ describe('Buscar tarjetas', () => {
       screen.getByRole('checkbox', { name: text.selectRow('Tratamiento de la hiperpotasemia') }),
     );
     await typing.click(
-      screen.getByRole('checkbox', { name: text.selectRow('Precargada sobre diuréticos') }),
+      screen.getByRole('checkbox', { name: text.selectRow('Preguntas sobre diuréticos') }),
     );
     const actions = screen.getByRole('region', { name: text.actions.title });
     expect(within(actions).getByText(text.selected(2))).toBeVisible();
@@ -493,7 +481,7 @@ describe('Buscar tarjetas', () => {
     expect(suspended).toHaveLength(1);
     expect(
       suspended?.[0]?.type === 'cards_suspended' ? [...suspended[0].payload.cardIds].sort() : [],
-    ).toEqual([cards.hyper, cards.preloaded].sort());
+    ).toEqual([cards.hyper, cards.diuretics].sort());
 
     // El chip de estado las cuenta y reanudarlas las regresa
     const filters = screen.getByRole('group', { name: text.filtersLabel });
@@ -541,7 +529,7 @@ describe('Buscar tarjetas', () => {
     });
   });
 
-  it('mueve notas a otro mazo propio y etiqueta por lote sin tocar las precargadas', async () => {
+  it('mueve notas a otro mazo propio y etiqueta por lote', async () => {
     const typing = userEvent.setup();
     await openSearch();
     await typing.click(screen.getByRole('button', { name: text.selectAll(4) }));
@@ -549,18 +537,14 @@ describe('Buscar tarjetas', () => {
     await typing.click(within(actions).getByRole('button', { name: text.actions.tag }));
     await typing.type(within(actions).getByLabelText(text.actions.tagLabel), 'Repaso rápido');
     await typing.click(within(actions).getByRole('button', { name: text.actions.addTag }));
-    expect(
-      await screen.findByText(`${text.actions.tagged(3)} ${text.actions.skipped(1)}`),
-    ).toBeVisible();
+    expect(await screen.findByText(text.actions.tagged(4))).toBeVisible();
 
     await typing.click(within(actions).getByRole('button', { name: text.actions.move }));
     await typing.selectOptions(within(actions).getByLabelText(text.actions.moveLabel), [
       within(actions).getByRole('option', { name: 'Cardiología' }),
     ]);
     await typing.click(within(actions).getByRole('button', { name: text.actions.moveHere }));
-    expect(
-      await screen.findByText(`${text.actions.moved(2)} ${text.actions.skipped(1)}`),
-    ).toBeVisible();
+    expect(await screen.findByText(text.actions.moved(3))).toBeVisible();
   });
 
   it('llega con el chip de sanguijuelas puesto desde el enlace de Repasar', async () => {
@@ -595,11 +579,11 @@ describe('Buscar tarjetas', () => {
     await typing.keyboard('{ArrowDown}');
     expect(document.activeElement).toHaveTextContent('Causa de síndrome nefrótico en niños');
     await typing.keyboard('{ArrowDown}');
-    expect(document.activeElement).toHaveTextContent('Precargada sobre diuréticos');
+    expect(document.activeElement).toHaveTextContent('Preguntas sobre diuréticos');
     await typing.keyboard('{Enter}');
     const panel = await screen.findByRole('region', { name: text.panel.label });
     expect(
-      within(panel).getByRole('heading', { name: 'Precargada sobre diuréticos' }),
+      within(panel).getByRole('heading', { name: 'Preguntas sobre diuréticos' }),
     ).toBeVisible();
     await typing.keyboard('{ArrowDown}');
     expect(
@@ -625,7 +609,7 @@ describe('Buscar tarjetas', () => {
     expect(document.activeElement).toHaveTextContent('Primera línea en insuficiencia cardiaca');
   });
 
-  it('no muestra lo de otro perfil ni lo de mazos precargados que no sigues', async () => {
+  it('no muestra lo de otro perfil ni un mazo del ENARM que la cuenta seguía', async () => {
     app = await renderApp(SCREENS.explore.path, {
       user: { settings: UserSettingsSchema.parse({ followedDecks: [FOLLOWED_KEY] }) },
       seed: async (api, user) => {
@@ -633,10 +617,10 @@ describe('Buscar tarjetas', () => {
         const strangers = [
           { id: newId(), ownerId: newId(), origin: 'manual' as const, name: 'Mazo ajeno' },
           {
-            id: deckIds.deck('paco-otro'),
+            id: deckIds.deck(FOLLOWED_KEY),
             ownerId: null,
             origin: 'preloaded' as const,
-            name: 'Sin seguir',
+            name: 'Mazo del ENARM',
           },
         ];
         for (const stranger of strangers) {
@@ -674,6 +658,6 @@ describe('Buscar tarjetas', () => {
     });
     expect(await screen.findByText(text.results(4, 4), undefined, WAIT)).toBeVisible();
     expect(screen.queryByText(/Tarjeta de Mazo ajeno/)).toBeNull();
-    expect(screen.queryByText(/Tarjeta de Sin seguir/)).toBeNull();
+    expect(screen.queryByText(/Tarjeta de Mazo del ENARM/)).toBeNull();
   });
 });

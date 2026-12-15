@@ -1,6 +1,6 @@
 // Proveedor de instantáneas de los widgets (9.1). Lee la bitácora del alumno y arma lo que cada
 // widget muestra, con los motores reales. Agregar un widget nuevo no toca los motores.
-import { examDateFor } from '@/config/exam';
+import { studyDeadlineFor } from '@/config/exam';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
 import type { AppEvent } from '@/data/schemas/events';
 import type { FsrsCardState } from '@/data/schemas/common';
@@ -105,6 +105,7 @@ export function buildSnapshot(input: {
   for (const [day, entry] of Object.entries(activity)) {
     entry.focusMinutes = Math.round(Math.max(sessions.get(day) ?? 0, pomodoro.get(day) ?? 0));
   }
+  const deadline = studyDeadlineFor(user);
   const endOfToday = studyDayEnd(today, tz).getTime();
   // Una tarjeta suspendida no toca hoy, y tampoco la borrada o la de un mazo que ya no se sigue
   const suspended = suspendedCardIds(events);
@@ -152,7 +153,7 @@ export function buildSnapshot(input: {
     dueCards,
     cardStatus,
     errorsToday,
-    daysToExam: daysBetween(today, examDateFor(user)),
+    daysToExam: deadline === null ? null : daysBetween(today, deadline),
     weeklyXp,
   };
 }

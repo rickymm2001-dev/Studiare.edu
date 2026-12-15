@@ -1,42 +1,69 @@
-// Las direcciones y las etiquetas del menú de los paneles de administrador y de instructor. Viven aparte de los textos
-// (panels.ts) porque el menú y las rutas van en el JavaScript inicial y los textos de las pantallas no
+// Las direcciones y las etiquetas del menú de los dos tableros, el de administración y el del instructor. Viven aparte
+// de los textos (boards.ts y panels.ts) porque el menú y las rutas van en el JavaScript inicial y los textos no.
+// Cada tablero es una sola pantalla. Sus paneles se nombran en la dirección después de #
+const admin = '/admin';
+const instructor = '/instructor';
+
 export const panelsNav = {
   paths: {
-    // D2. Panel de administrador de cursos. Solo en la construcción de pregrado
-    courseAdmin: '/admin/cursos',
-    courseAdminAccess: '/admin/cursos/accesos',
-    courseAdminOrders: '/admin/cursos/compras',
-    courseAdminRefunds: '/admin/cursos/devoluciones',
-    courseAdminProducts: '/admin/cursos/productos',
-    courseAdminInstructors: '/admin/cursos/instructores',
-    courseAdminInvites: '/admin/cursos/invitaciones',
-    courseAdminCommissions: '/admin/cursos/comisiones',
-    courseAdminAlerts: '/admin/cursos/avisos',
-    courseAdminReviews: '/admin/cursos/resenas',
-    courseAdminCoupons: '/admin/cursos/cupones',
-    courseAdminProfiles: '/admin/cursos/perfiles',
-    courseAdminBlog: '/admin/cursos/blog',
-    // Registro anticipado de los cursos próximos (docs/REGISTRO_ANTICIPADO.md). Su texto vive en lanes/waitlist.ts
-    courseAdminWaitlist: '/admin/cursos/registro-anticipado',
-    // D1. Panel de instructor. Solo en la construcción de pregrado
-    instructor: '/instructor',
-    instructorSubjects: '/instructor/materias',
-    instructorStudents: '/instructor/alumnos',
-    instructorSales: '/instructor/ventas',
-    instructorBooking: '/instructor/citas',
-    instructorProfile: '/instructor/perfil',
+    admin,
+    adminCourses: `${admin}#cursos`,
+    adminPeople: `${admin}#personas`,
+    adminSales: `${admin}#ventas`,
+    adminAlerts: `${admin}#avisos`,
+    instructor,
+    instructorCourses: `${instructor}#cursos`,
   },
-  courseAdmin: {
-    nav: 'Cursos',
-    contentNav: 'Contenido',
+  /** El nombre de cada panel en la dirección. No cambian, porque los enlaces guardados apuntan ahí */
+  adminPanels: {
+    courses: 'cursos',
+    people: 'personas',
+    sales: 'ventas',
+    coupons: 'cupones',
+    commissions: 'comisiones',
+    waitlist: 'proximos',
+    reviews: 'resenas',
+    profiles: 'perfiles',
+    blog: 'blog',
+    settings: 'ajustes',
+    alerts: 'avisos',
   },
-  instructor: {
-    nav: 'Panel del instructor',
-    tabs: {
-      subjects: 'Mis materias',
-      students: 'Mis alumnos',
-      sales: 'Mis ventas',
-      booking: 'Mi página de citas',
-    },
+  instructorPanels: {
+    courses: 'cursos',
+    students: 'alumnos',
+    sales: 'ventas',
+    booking: 'citas',
+    profile: 'perfil',
   },
+  admin: { nav: 'Administración' },
+  instructor: { nav: 'Panel del instructor' },
+} as const;
+
+/** Las pantallas que había antes, cada una con el panel donde quedó lo suyo. Los enlaces guardados siguen sirviendo */
+export const MOVED_PANELS: Readonly<Record<string, string>> = {
+  '/admin/cursos': `${admin}#cursos`,
+  '/admin/cursos/productos': `${admin}#cursos`,
+  '/admin/cursos/instructores': `${admin}#cursos`,
+  '/admin/cursos/accesos': `${admin}#personas`,
+  '/admin/cursos/compras': `${admin}#ventas`,
+  '/admin/cursos/devoluciones': `${admin}#ventas`,
+  '/admin/cursos/invitaciones': `${admin}#comisiones`,
+  '/admin/cursos/comisiones': `${admin}#comisiones`,
+  '/admin/cursos/avisos': `${admin}#avisos`,
+  '/admin/cursos/resenas': `${admin}#resenas`,
+  '/admin/cursos/cupones': `${admin}#cupones`,
+  '/admin/cursos/perfiles': `${admin}#perfiles`,
+  '/admin/cursos/blog': `${admin}#blog`,
+  '/admin/cursos/registro-anticipado': `${admin}#proximos`,
+  '/admin/personas': `${admin}#personas`,
+  '/admin/usuarios': `${admin}#personas`,
+  '/admin/pagos': `${admin}#ventas`,
+  '/admin/configuracion': `${admin}#ajustes`,
+  '/admin/costos': admin,
+  '/admin/mazos': admin,
+  '/instructor/materias': `${instructor}#cursos`,
+  '/instructor/alumnos': `${instructor}#alumnos`,
+  '/instructor/ventas': `${instructor}#ventas`,
+  '/instructor/citas': `${instructor}#citas`,
+  '/instructor/perfil': `${instructor}#perfil`,
 };

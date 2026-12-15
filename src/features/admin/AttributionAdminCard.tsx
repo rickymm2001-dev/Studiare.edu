@@ -1,18 +1,10 @@
-// Atribución y promotores en Admin (E1). Lista de promotores con sus tasas, la atribución de cada alumno con su promotor
+// Atribución y promotores en Admin, Pagos (E1), en la construcción del ENARM. En pregrado el alta y la baja se hacen en
+// Personas y los saldos viven en Promotores y comisiones. Lista de promotores con sus tasas, la atribución de cada alumno con su promotor
 // raíz, y el alta y la baja de promotores. Todo sale de funciones de la base que revisan is_admin. Las tasas viven en la
 // fila del promotor: aquí solo se muestran, y si el admin no escribe ninguna la base usa las suyas. Dar de baja es marcar
 import { useState, type SyntheticEvent } from 'react';
-import { Link } from 'react-router';
-import { isPregradoBuild } from '@/config/audience';
-import { peopleLaneText } from '@/i18n/lanes/people';
 import { useCloud } from '@/app/cloudState';
-import {
-  listAttribution,
-  listPromoters,
-  revokePromoter,
-  setPromoter,
-  type AttributionFailure,
-} from '@/data/attribution/attribution';
+import { listPromoters, revokePromoter, setPromoter } from '@/data/attribution/attribution';
 import { listCloudUsers, type CloudUser } from '@/data/cloud/adminUsers';
 import { loadCloud } from '@/data/cloud/client';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
@@ -20,6 +12,7 @@ import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
+import { AttributionFailed, AttributionList } from './AttributionList';
 import { ConfirmPanel } from './CourseAdminShared';
 import { showDay } from './courseAdminDates';
 import { useAdminQuery } from './useAdminQuery';
@@ -80,22 +73,10 @@ function checkRates(direct: string, second: string): RateCheck {
 const whoIs = (user: CloudUser): string =>
   user.email ? `${user.alias} (${user.email})` : user.alias;
 
-function Failure({ reason, onRetry }: { reason: AttributionFailure; onRetry: () => void }) {
-  return (
-    <div className="flex flex-col items-start gap-2">
-      <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
-        {text.failed[reason]}
-      </p>
-      <Button variant="secondary" size="sm" onClick={onRetry}>
-        {text.retry}
-      </Button>
-    </div>
-  );
-}
-
 export function AttributionAdminCard() {
   const promoters = useAdminQuery(listPromoters, 'promoters');
-  const attribution = useAdminQuery((cloud) => listAttribution(cloud), 'attribution');
+  // Cambia con cada alta o baja, para volver a leer la atribución
+  const [changes, setChanges] = useState(0);
   const cloudState = useCloud((store) => store.state);
   const callerId = cloudState.status === 'linked' ? cloudState.identity.authId : null;
   const [email, setEmail] = useState('');
@@ -116,7 +97,7 @@ export function AttributionAdminCard() {
 
   const refresh = () => {
     promoters.reload();
-    attribution.reload();
+    setChanges((value) => value + 1);
   };
 
   const search = async (event: SyntheticEvent) => {
@@ -212,14 +193,6 @@ export function AttributionAdminCard() {
       <CardHeader>
         <CardTitle id="atribucion-titulo">{text.title}</CardTitle>
         <CardDescription>{text.description}</CardDescription>
-        {isPregradoBuild() ? (
-          <Link
-            to={peopleLaneText.path}
-            className="w-fit text-sm font-semibold text-primary-ink underline underline-offset-4"
-          >
-            {peopleLaneText.promoter.editIn}
-          </Link>
-        ) : null}
       </CardHeader>
 
       <section aria-labelledby="promotores-titulo" className="flex flex-col gap-2">
@@ -228,7 +201,7 @@ export function AttributionAdminCard() {
         </h3>
         {promoters.state.status === 'loading' ? <LoadingState label={text.loading} /> : null}
         {promoters.state.status === 'failed' ? (
-          <Failure reason={promoters.state.reason} onRetry={promoters.reload} />
+          <AttributionFailed reason={promoters.state.reason} onRetry={promoters.reload} />
         ) : null}
         {promoters.state.status === 'ready' && promoters.state.value.length === 0 ? (
           <p className="text-sm text-fg-muted">{text.promotersEmpty}</p>
@@ -435,56 +408,7 @@ export function AttributionAdminCard() {
         <h3 id="atribucion-lista" className="font-semibold">
           {text.attributionTitle}
         </h3>
-        {attribution.state.status === 'loading' ? <LoadingState label={text.loading} /> : null}
-        {attribution.state.status === 'failed' ? (
-          <Failure reason={attribution.state.reason} onRetry={attribution.reload} />
-        ) : null}
-        {attribution.state.status === 'ready' && attribution.state.value.length === 0 ? (
-          <p className="text-sm text-fg-muted">{text.attributionEmpty}</p>
-        ) : null}
-        {attribution.state.status === 'ready' && attribution.state.value.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <caption className="sr-only">{text.attributionTitle}</caption>
-              <thead>
-                <tr className="border-b border-line-strong text-xs text-fg-muted">
-                  <th scope="col" className="py-2 pr-3 font-semibold">
-                    {text.columns.student}
-                  </th>
-                  <th scope="col" className="py-2 pr-3 font-semibold">
-                    {text.columns.source}
-                  </th>
-                  <th scope="col" className="py-2 pr-3 font-semibold">
-                    {text.columns.inviter}
-                  </th>
-                  <th scope="col" className="py-2 pr-3 font-semibold">
-                    {text.columns.root}
-                  </th>
-                  <th scope="col" className="py-2 font-semibold">
-                    {text.columns.date}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {attribution.state.value.map((row) => (
-                  <tr key={row.userId}>
-                    <th scope="row" className="py-1.5 pr-3 font-semibold">
-                      {row.alias ?? row.email ?? text.noName}
-                    </th>
-                    <td className="py-1.5 pr-3">
-                      {row.source === 'link'
-                        ? text.sourceLink
-                        : `${text.sourceAlone}${row.reason ? `, ${text.reasons[row.reason] ?? row.reason}` : ''}`}
-                    </td>
-                    <td className="py-1.5 pr-3">{row.inviterAlias ?? text.nobody}</td>
-                    <td className="py-1.5 pr-3">{row.rootAlias ?? text.none}</td>
-                    <td className="py-1.5">{day(row.createdAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
+        <AttributionList reloadKey={String(changes)} />
       </section>
     </Card>
   );

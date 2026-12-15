@@ -1,57 +1,132 @@
-// Editor de materia (D1). Los datos de la materia, sus bloques y clases con publicar, esconder, borrar un borrador y
-// cambiar el orden, y los cuestionarios de toda la materia. Una materia ajena o que no existe contesta como no
-// encontrada. El precio no se toca aquí, lo pone el admin
-import { useState, type SyntheticEvent } from 'react';
-import { Link, useParams } from 'react-router';
+// La página de un curso (D1). Primero su contenido, las unidades con sus clases, y cada clase se abre ahí mismo con su
+// video, sus archivos y su cuestionario, sin otra pantalla. Al final, plegados, los datos del curso y los cuestionarios
+// de todo el curso. La clase abierta queda en la dirección después de #, para poder guardarla y volver a ella. Un curso
+// ajeno o que no existe contesta como no encontrado. El precio no se toca aquí, lo pone el admin
+import { ChevronDown } from 'lucide-react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { usePreferences } from '@/app/preferences';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
-import type { InstructorResult, SubjectTree, TreeBlock } from '@/data/instructor/instructorApi';
+import type {
+  InstructorResult,
+  SubjectTree,
+  TreeBlock,
+  TreeLesson,
+} from '@/data/instructor/instructorApi';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
+import { Disclosure } from '@/ui/components/disclosure';
 import { TextAreaField, TextField } from '@/ui/components/field';
-import {
-  ActionNote,
-  Loaded,
-  MoveButtons,
-  Panel,
-  StatusActions,
-  StatusBadge,
-} from './InstructorShared';
+import { ActionNote, Loaded, MoveButtons, StatusActions, StatusBadge } from './InstructorShared';
+import { LessonEditor } from './LessonEditor';
 import { QuizSection } from './QuizSection';
-import { failureText, moved, report, text, useActionNote, useInstructorLoad, type Failure } from './instructorState';
+import {
+  failureText,
+  moved,
+  report,
+  text,
+  useActionNote,
+  useInstructorLoad,
+  type Failure,
+} from './instructorState';
 
 const copy = text.subject;
+const LESSON_HASH = /^#clase-(.+)$/;
+const NOTE_MS = 8000;
 
 export function SubjectEditorScreen({ api = instructorApi }: { api?: InstructorApi }) {
   const { subjectId = '' } = useParams();
   const tree = useInstructorLoad(() => api.getSubject(subjectId), `subject-${subjectId}`);
+  // El admin llega desde su panel de cursos y regresa ahí. El instructor, a sus cursos
+  const role = usePreferences((state) => state.role);
+  const admin = role === 'admin' || role === 'owner';
+  const home = admin ? panelsNav.paths.adminCourses : panelsNav.paths.instructorCourses;
+  const ready = tree.state.status === 'ready' ? tree.state.value : null;
   return (
-    <div className="flex flex-col gap-4">
-      <Button asChild variant="link" size="sm" className="self-start">
-        <Link to={text.subjectsPath}>{text.back}</Link>
+    <>
+      <Button asChild variant="link" size="sm" className="self-start px-0">
+        <Link to={home}>{admin ? copy.backToAdmin : copy.back}</Link>
       </Button>
+      <ScreenHeader
+        title={ready?.title ?? copy.loadingTitle}
+        badges={ready ? <StatusBadge status={ready.status} masculine /> : undefined}
+      />
       <Loaded state={tree.state} reload={tree.reload} label={copy.loadingLabel}>
-        {(value) => <SubjectBody api={api} tree={value} reload={tree.refresh} />}
+        {(value) => (
+          <SubjectBody key={value.id} api={api} tree={value} home={home} reload={tree.reload} />
+        )}
       </Loaded>
-    </div>
+    </>
   );
+}
+
+type Act = (run: () => Promise<InstructorResult<unknown>>, okText: string) => Promise<boolean>;
+type DeleteKind = (kind: 'subject' | 'block' | 'lesson', id: string) => Promise<string | null>;
+
+/** La clase abierta, según la dirección. Las que ya se abrieron se quedan puestas, para no cortar un video que sube */
+function useOpenLesson() {
+  const { hash, search } = useLocation();
+  const navigate = useNavigate();
+  const open = LESSON_HASH.exec(hash)?.[1] ?? null;
+  const [visited, setVisited] = useState<readonly string[]>(open ? [open] : []);
+  if (open && !visited.includes(open)) setVisited([...visited, open]);
+  const toggle = (id: string) => {
+    void navigate(
+      { hash: open === id ? '' : `#clase-${id}`, search },
+      { replace: true, preventScrollReset: true },
+    );
+  };
+  return { open, visited, toggle };
 }
 
 function SubjectBody({
   api,
   tree,
+  home,
   reload,
 }: {
   api: InstructorApi;
   tree: SubjectTree;
+  /** A dónde regresar si se borra el curso */
+  home: string;
   reload: () => void;
 }) {
   const { note, setNote } = useActionNote();
+  // El aviso va pegado arriba, así que lo que salió bien se quita solo para no tapar. Una falla se queda
+  useEffect(() => {
+    if (note?.kind !== 'ok') return;
+    const timer = setTimeout(() => {
+      setNote(null);
+    }, NOTE_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [note, setNote]);
   const [busy, setBusy] = useState(false);
+  const lessons = useOpenLesson();
+  const navigate = useNavigate();
+
+  // Al llegar por el enlace de una clase, su renglón sube a la vista. Solo al llegar, no en cada clic
+  const list = useRef<HTMLUListElement>(null);
+  const [arrival] = useState(lessons.open);
+  useEffect(() => {
+    if (!arrival) return;
+    const frame = requestAnimationFrame(() => {
+      const row = list.current?.querySelector<HTMLElement>(
+        `[data-lesson="${CSS.escape(arrival)}"]`,
+      );
+      row?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+      if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'start' });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [arrival]);
 
   /** Corre una acción con la nota, y recarga si salió bien */
-  const act = async (
-    run: () => Promise<InstructorResult<unknown>>,
-    okText: string,
-  ): Promise<boolean> => {
+  const act: Act = async (run, okText) => {
     setBusy(true);
     const result = await run();
     setBusy(false);
@@ -60,12 +135,21 @@ function SubjectBody({
     return good;
   };
 
-  const deleteKind = async (kind: 'subject' | 'block' | 'lesson', id: string): Promise<string | null> => {
+  const deleteKind: DeleteKind = async (kind, id) => {
     const result = await api.deleteItem(kind, id);
-    if (!result.ok) return failureText({ reason: result.reason, hint: result.hint } satisfies Failure);
-    setNote({ kind: 'ok', text: text.deleted });
+    if (!result.ok)
+      return failureText({ reason: result.reason, hint: result.hint } satisfies Failure);
     // Los archivos de lo borrado salen del cubo. Si falla, quedan pendientes y salen en el próximo
     void api.sweepLessonFiles();
+    if (kind === 'subject') {
+      void navigate(home);
+      return null;
+    }
+    setNote({ kind: 'ok', text: text.deleted });
+    if (lessons.open === id) lessons.toggle(id);
+    // Lo borrado se lleva el foco, así que pasa al título de su unidad o al del contenido
+    const unit = kind === 'lesson' && tree.blocks.find((b) => b.lessons.some((l) => l.id === id));
+    document.getElementById(unit ? `unidad-${unit.id}` : 'curso-contenido')?.focus();
     reload();
     return null;
   };
@@ -73,23 +157,48 @@ function SubjectBody({
   const blockIds = tree.blocks.map((b) => b.id);
 
   return (
-    <>
-      <SubjectData api={api} tree={tree} busy={busy} act={act} deleteKind={deleteKind} />
-      <ActionNote note={note} />
-      <Panel title={copy.structureTitle}>
-        {tree.blocks.length === 0 ? <p className="text-sm text-fg-muted">{copy.structureEmpty}</p> : null}
-        <ul className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <StatusActions
+          only="status"
+          noun={copy.noun}
+          what={tree.title}
+          status={tree.status}
+          busy={busy}
+          onSetStatus={(status) => {
+            void act(
+              () => api.setStatus('subject', tree.id, status),
+              status === 'published' ? text.published : text.hidden,
+            );
+          }}
+        />
+      </div>
+      {/* Pegado arriba, porque lo que se publica o se mueve puede estar muy abajo */}
+      <div className={note ? 'sticky top-20 z-10 self-start shadow-md lg:top-28' : 'contents'}>
+        <ActionNote note={note} />
+      </div>
+      <section aria-labelledby="curso-contenido" className="flex flex-col gap-4">
+        <h2
+          id="curso-contenido"
+          tabIndex={-1}
+          className="scroll-mt-24 outline-none text-2xl font-extrabold tracking-tight text-heading"
+        >
+          {copy.structureTitle}
+        </h2>
+        {tree.blocks.length === 0 ? <p className="text-fg-muted">{copy.structureEmpty}</p> : null}
+        <ul ref={list} className="m-0 flex list-none flex-col gap-5 p-0">
           {tree.blocks.map((block, index) => (
             <BlockItem
               key={block.id}
               api={api}
-              subjectId={tree.id}
               block={block}
               index={index}
               count={tree.blocks.length}
               busy={busy}
               act={act}
               deleteKind={deleteKind}
+              lessons={lessons}
+              reload={reload}
               onMove={(by) => {
                 const next = moved(blockIds, index, by);
                 if (next) void act(() => api.reorder('block', tree.id, next), text.moved);
@@ -97,17 +206,22 @@ function SubjectBody({
             />
           ))}
         </ul>
-        <NewBlock api={api} subjectId={tree.id} act={act} busy={busy} />
-      </Panel>
-      <Panel title={copy.quizzesTitle}>
+        <AddForm
+          label={copy.newBlockTitle}
+          button={copy.newBlockButton}
+          busy={busy}
+          onAdd={(title) => act(() => api.createBlock(tree.id, title, ''), copy.blockAdded)}
+        />
+      </section>
+      <Disclosure title={copy.dataTitle} summary={copy.dataHint}>
+        <SubjectData api={api} tree={tree} busy={busy} act={act} deleteKind={deleteKind} />
+      </Disclosure>
+      <Disclosure lazy title={copy.quizzesTitle} summary={copy.quizzesHint}>
         <QuizSection api={api} scope="subject" scopeId={tree.id} />
-      </Panel>
-    </>
+      </Disclosure>
+    </div>
   );
 }
-
-type Act = (run: () => Promise<InstructorResult<unknown>>, okText: string) => Promise<boolean>;
-type DeleteKind = (kind: 'subject' | 'block' | 'lesson', id: string) => Promise<string | null>;
 
 function SubjectData({
   api,
@@ -129,13 +243,10 @@ function SubjectData({
     void act(() => api.updateSubject(tree.id, title.trim(), description.trim()), text.saved);
   };
   return (
-    <Panel title={copy.dataTitle}>
-      <div className="flex items-center gap-2">
-        <StatusBadge status={tree.status} />
-      </div>
+    <>
       <form className="flex flex-col gap-3" onSubmit={save}>
         <TextField
-          label={text.titleLabel}
+          label={copy.titleLabel}
           value={title}
           maxLength={120}
           onChange={(event) => {
@@ -157,155 +268,151 @@ function SubjectData({
         </div>
       </form>
       <StatusActions
+        only="delete"
+        noun={copy.noun}
         what={tree.title}
         status={tree.status}
         busy={busy}
-        onSetStatus={(status) => {
-          void act(
-            () => api.setStatus('subject', tree.id, status),
-            status === 'published' ? text.published : text.hidden,
-          );
-        }}
         onDelete={() => deleteKind('subject', tree.id)}
       />
-    </Panel>
+    </>
   );
 }
 
 function BlockItem({
   api,
-  subjectId,
   block,
   index,
   count,
   busy,
   act,
   deleteKind,
+  lessons,
+  reload,
   onMove,
 }: {
   api: InstructorApi;
-  subjectId: string;
   block: TreeBlock;
   index: number;
   count: number;
   busy: boolean;
   act: Act;
   deleteKind: DeleteKind;
+  lessons: ReturnType<typeof useOpenLesson>;
+  reload: () => void;
   onMove: (by: -1 | 1) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(block.title);
-  const [lessonTitle, setLessonTitle] = useState('');
   const lessonIds = block.lessons.map((l) => l.id);
 
   const saveBlock = (event: SyntheticEvent) => {
     event.preventDefault();
-    void act(() => api.updateBlock(block.id, title.trim(), block.description), text.saved).then((good) => {
-      if (good) setEditing(false);
-    });
-  };
-  const addLesson = (event: SyntheticEvent) => {
-    event.preventDefault();
-    void act(() => api.createLesson(block.id, lessonTitle.trim(), '', null), copy.lessonAdded).then((good) => {
-      if (good) setLessonTitle('');
-    });
+    void act(() => api.updateBlock(block.id, title.trim(), block.description), text.saved).then(
+      (good) => {
+        if (good) setEditing(false);
+      },
+    );
   };
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border-[1.5px] border-line-strong p-3">
+    <li className="relative flex flex-col gap-3 rounded-b-[1.3rem] border border-line bg-surface px-4 pt-6 pb-4 before:absolute before:-inset-x-px before:-top-px before:h-1.5 before:bg-primary before:content-[''] sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-bold">{copy.blockHeading(block.title)}</h3>
-        <div className="flex items-center gap-2">
+        <h3
+          id={`unidad-${block.id}`}
+          tabIndex={-1}
+          className="min-w-0 scroll-mt-24 outline-none text-xl font-extrabold tracking-tight text-heading"
+        >
+          {block.title}
+        </h3>
+        <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={block.status} />
-          <MoveButtons what={block.title} index={index} count={count} busy={busy} onMove={onMove} />
+          <StatusActions
+            only="status"
+            what={block.title}
+            status={block.status}
+            busy={busy}
+            onSetStatus={(status) => {
+              void act(
+                () => api.setStatus('block', block.id, status),
+                status === 'published' ? text.published : text.hidden,
+              );
+            }}
+          />
+          {/* Juntos, para que en el teléfono las flechas no bajen solas a otro renglón */}
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={editing}
+              aria-label={copy.blockEdit(block.title)}
+              onClick={() => {
+                setEditing(!editing);
+                setTitle(block.title);
+              }}
+            >
+              {editing ? text.cancel : text.edit}
+            </Button>
+            <MoveButtons
+              what={block.title}
+              index={index}
+              count={count}
+              busy={busy}
+              onMove={onMove}
+            />
+          </div>
         </div>
       </div>
       {editing ? (
-        <form className="flex flex-wrap items-end gap-2" onSubmit={saveBlock}>
-          <TextField
-            label={copy.blockTitle}
-            value={title}
-            maxLength={120}
-            onChange={(event) => {
-              setTitle(event.target.value);
-            }}
+        <div className="flex flex-col gap-3 rounded-lg bg-muted p-3">
+          <form className="flex flex-wrap items-end gap-2" onSubmit={saveBlock}>
+            <TextField
+              className="min-w-0 flex-1 basis-56"
+              label={copy.blockTitle}
+              value={title}
+              maxLength={120}
+              onChange={(event) => {
+                setTitle(event.target.value);
+              }}
+            />
+            <Button type="submit" size="sm" disabled={busy || title.trim() === ''}>
+              {text.save}
+            </Button>
+          </form>
+          <StatusActions
+            only="delete"
+            noun={copy.blockNoun}
+            what={block.title}
+            status={block.status}
+            busy={busy}
+            onDelete={() => deleteKind('block', block.id)}
           />
-          <Button type="submit" size="sm" disabled={busy || title.trim() === ''}>
-            {text.save}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setEditing(false);
-              setTitle(block.title);
-            }}
-          >
-            {text.cancel}
-          </Button>
-        </form>
-      ) : (
-        <div>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={copy.blockEdit(block.title)}
-            onClick={() => {
-              setEditing(true);
-            }}
-          >
-            {text.edit}
-          </Button>
         </div>
-      )}
-      <StatusActions
-        what={block.title}
-        status={block.status}
-        busy={busy}
-        onSetStatus={(status) => {
-          void act(
-            () => api.setStatus('block', block.id, status),
-            status === 'published' ? text.published : text.hidden,
-          );
-        }}
-        onDelete={() => deleteKind('block', block.id)}
-      />
-      {block.lessons.length === 0 ? <p className="text-sm text-fg-muted">{copy.lessonsEmpty}</p> : null}
-      <ul aria-label={copy.lessonsLabel(block.title)} className="flex flex-col gap-2">
-        {block.lessons.map((lesson, lessonIndex) => (
-          <li key={lesson.id} className="flex flex-col gap-2 rounded-lg bg-muted p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-col">
-                <Link
-                  className="font-semibold underline"
-                  to={text.lessonPath(subjectId, lesson.id)}
-                  aria-label={copy.openLesson(lesson.title)}
-                >
-                  {lesson.title}
-                </Link>
-                <span className="text-sm text-fg-muted">
-                  {copy.lessonMeta(lesson.assetCount, lesson.quizCount)}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <StatusBadge status={lesson.status} />
-                <MoveButtons
-                  what={lesson.title}
-                  index={lessonIndex}
-                  count={block.lessons.length}
-                  busy={busy}
-                  onMove={(by) => {
-                    const next = moved(lessonIds, lessonIndex, by);
-                    if (next) void act(() => api.reorder('lesson', block.id, next), text.moved);
-                  }}
-                />
-              </div>
-            </div>
-            <StatusActions
-              what={lesson.title}
-              status={lesson.status}
+      ) : null}
+      {block.lessons.length === 0 ? (
+        <p className="text-sm text-fg-muted">{copy.lessonsEmpty}</p>
+      ) : (
+        <ul
+          aria-label={copy.lessonsLabel(block.title)}
+          className="m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0"
+        >
+          {block.lessons.map((lesson, lessonIndex) => (
+            <LessonRow
+              key={lesson.id}
+              api={api}
+              lesson={lesson}
+              index={lessonIndex}
+              count={block.lessons.length}
               busy={busy}
+              open={lessons.open === lesson.id}
+              visited={lessons.visited.includes(lesson.id)}
+              onToggle={() => {
+                lessons.toggle(lesson.id);
+              }}
+              onMove={(by) => {
+                const next = moved(lessonIds, lessonIndex, by);
+                if (next) void act(() => api.reorder('lesson', block.id, next), text.moved);
+              }}
               onSetStatus={(status) => {
                 void act(
                   () => api.setStatus('lesson', lesson.id, status),
@@ -313,63 +420,146 @@ function BlockItem({
                 );
               }}
               onDelete={() => deleteKind('lesson', lesson.id)}
+              onChanged={reload}
             />
-          </li>
-        ))}
-      </ul>
-      <form className="flex flex-wrap items-end gap-2" onSubmit={addLesson}>
-        <TextField
-          label={copy.newLessonLabel(block.title)}
-          value={lessonTitle}
-          maxLength={120}
-          onChange={(event) => {
-            setLessonTitle(event.target.value);
-          }}
-        />
-        <Button type="submit" variant="secondary" size="sm" disabled={busy || lessonTitle.trim() === ''}>
-          {copy.newLessonButton}
-        </Button>
-      </form>
-      <details>
-        <summary className="cursor-pointer font-semibold">{copy.blockQuizzes(block.title)}</summary>
-        <div className="mt-2">
-          <QuizSection api={api} scope="block" scopeId={block.id} />
-        </div>
-      </details>
+          ))}
+        </ul>
+      )}
+      <AddForm
+        label={copy.newLessonTitle}
+        accessibleLabel={copy.newLessonLabel(block.title)}
+        button={copy.newLessonButton}
+        busy={busy}
+        onAdd={(value) => act(() => api.createLesson(block.id, value, '', null), copy.lessonAdded)}
+      />
+      <Disclosure lazy title={copy.blockQuizzes}>
+        <QuizSection api={api} scope="block" scopeId={block.id} />
+      </Disclosure>
     </li>
   );
 }
 
-function NewBlock({
+function LessonRow({
   api,
-  subjectId,
-  act,
+  lesson,
+  index,
+  count,
   busy,
+  open,
+  visited,
+  onToggle,
+  onMove,
+  onSetStatus,
+  onDelete,
+  onChanged,
 }: {
   api: InstructorApi;
-  subjectId: string;
-  act: Act;
+  lesson: TreeLesson;
+  index: number;
+  count: number;
   busy: boolean;
+  open: boolean;
+  visited: boolean;
+  onToggle: () => void;
+  onMove: (by: -1 | 1) => void;
+  onSetStatus: (status: 'published' | 'hidden') => void;
+  onDelete: () => Promise<string | null>;
+  onChanged: () => void;
+}) {
+  const bodyId = `clase-${lesson.id}`;
+  return (
+    <li data-lesson={lesson.id} className="flex scroll-mt-20 flex-col gap-3 py-3 lg:scroll-mt-24">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={onToggle}
+          className="flex min-h-touch min-w-0 flex-1 basis-56 items-center gap-3 rounded-lg text-left hover:bg-muted"
+        >
+          <ChevronDown
+            aria-hidden
+            className={cn(
+              'size-5 shrink-0 text-fg-muted transition-transform',
+              open ? 'rotate-180' : '',
+            )}
+          />
+          <span className="flex min-w-0 flex-col">
+            <span className="font-bold text-fg">{lesson.title}</span>
+            <span className="text-sm text-fg-muted">
+              {copy.lessonMeta(lesson.assetCount, lesson.quizCount)}
+            </span>
+          </span>
+        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge status={lesson.status} />
+          <StatusActions
+            only="status"
+            what={lesson.title}
+            status={lesson.status}
+            busy={busy}
+            onSetStatus={onSetStatus}
+          />
+          <MoveButtons
+            what={lesson.title}
+            index={index}
+            count={count}
+            busy={busy}
+            onMove={onMove}
+          />
+        </div>
+      </div>
+      <div id={bodyId} hidden={!open}>
+        {visited ? (
+          <LessonEditor
+            api={api}
+            lessonId={lesson.id}
+            status={lesson.status}
+            onChanged={onChanged}
+            onDelete={onDelete}
+          />
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+/** Un nombre y un botón. Lo usan las unidades y las clases nuevas */
+function AddForm({
+  label,
+  accessibleLabel,
+  button,
+  busy,
+  onAdd,
+}: {
+  label: string;
+  accessibleLabel?: string;
+  button: string;
+  busy: boolean;
+  onAdd: (title: string) => Promise<boolean>;
 }) {
   const [title, setTitle] = useState('');
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
-    void act(() => api.createBlock(subjectId, title.trim(), ''), copy.blockAdded).then((good) => {
+    if (title.trim() === '') return;
+    void onAdd(title.trim()).then((good) => {
       if (good) setTitle('');
     });
   };
   return (
     <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
       <TextField
-        label={copy.newBlockTitle}
+        className="min-w-0 flex-1 basis-56 sm:max-w-md"
+        label={label}
+        aria-label={accessibleLabel}
         value={title}
         maxLength={120}
         onChange={(event) => {
           setTitle(event.target.value);
         }}
       />
-      <Button type="submit" disabled={busy || title.trim() === ''}>
-        {copy.newBlockButton}
+      <Button type="submit" variant="secondary" disabled={busy || title.trim() === ''}>
+        {button}
       </Button>
     </form>
   );

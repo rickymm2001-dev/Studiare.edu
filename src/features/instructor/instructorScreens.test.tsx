@@ -1,29 +1,43 @@
 // @vitest-environment jsdom
-// Panel del instructor (D1). Las pantallas con una API falsa: materias, editor de materia, clase, cuestionario,
-// alumnos, ventas y página de citas
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { usePreferences } from '@/app/preferences';
+// Panel del instructor (D1). Los paneles y la página de un curso con una API falsa: la lista de cursos, el contenido de
+// un curso, alumnos, ventas y página de citas. Lo de adentro de una clase se prueba en LessonEditor.test.tsx y abrirla
+// desde la dirección en lessonHash.test.tsx
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
 import type { InstructorApi } from '@/data/instructor/api';
+import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { CardNestingContext } from '@/ui/components/cardNesting';
 import { BookingScreen } from './BookingScreen';
-import { LessonEditorScreen } from './LessonEditorScreen';
+import { CoursesListPanel } from './CoursesListPanel';
 import { SalesScreen } from './SalesScreen';
 import { StudentsScreen } from './StudentsScreen';
 import { SubjectEditorScreen } from './SubjectEditorScreen';
-import { SubjectsScreen } from './SubjectsScreen';
 
 vi.setConfig({ testTimeout: 30_000 });
-afterEach(cleanup);
+
+const text = panelsLaneText.instructor;
+
+beforeEach(() => {
+  usePreferences.setState({ role: 'instructor' });
+});
+
+afterEach(() => {
+  cleanup();
+  usePreferences.setState(DEFAULT_PREFERENCES);
+});
 
 const S1 = '11111111-1111-4111-8111-111111111111';
 const B1 = '22222222-2222-4222-8222-222222222222';
+const B2 = '77777777-7777-4777-8777-777777777777';
 const L1 = '33333333-3333-4333-8333-333333333333';
 const L2 = '44444444-4444-4444-8444-444444444444';
-const Q1 = '55555555-5555-4555-8555-555555555555';
-const A1 = '66666666-6666-4666-8666-666666666666';
+/** El id que devuelve la API falsa al crear algo */
+const CREATED = '00000000-0000-4000-8000-000000000001';
 const AT = '2027-03-10T12:00:00.000Z';
 
 const TREE = {
@@ -35,7 +49,7 @@ const TREE = {
     {
       id: B1,
       title: 'Tórax',
-      description: '',
+      description: 'Corazón y pulmones',
       status: 'draft',
       lessons: [
         {
@@ -56,287 +70,372 @@ const TREE = {
         },
       ],
     },
+    { id: B2, title: 'Abdomen', description: '', status: 'published', lessons: [] },
   ],
 };
 
-function inRoutes(ui: React.ReactElement, path: string, at: string) {
-  return render(
-    <MemoryRouter initialEntries={[at]}>
-      <Routes>
-        <Route path={path} element={ui} />
-      </Routes>
-    </MemoryRouter>,
-  );
+/** A dónde llegó la navegación */
+function Here() {
+  const { pathname, hash } = useLocation();
+  return <output data-testid="aqui">{`${pathname}${hash}`}</output>;
 }
 
-describe('SubjectsScreen', () => {
-  it('lista las materias y crea una nueva', async () => {
-    const api = fakeApi({
-      listSubjects: () =>
-        Promise.resolve(
-          ok([
-            {
-              id: S1,
-              slug: 'anatomia',
-              title: 'Anatomía',
-              description: '',
-              status: 'draft',
-              blockCount: 1,
-              lessonCount: 2,
-            },
-          ]),
-        ),
-    });
-    const user = userEvent.setup();
+const here = () => screen.getByTestId('aqui').textContent;
+
+/** Abre un apartado plegado por su título, como lo hace quien usa la página */
+async function unfold(user: UserEvent, title: string, inside: HTMLElement = document.body) {
+  await user.click(await within(inside).findByText(title));
+}
+
+describe('CoursesListPanel', () => {
+  const COURSE = {
+    id: S1,
+    slug: 'anatomia',
+    title: 'Anatomía',
+    description: '',
+    status: 'published',
+    blockCount: 1,
+    lessonCount: 2,
+  };
+  const open = (api: InstructorApi) =>
     render(
-      <MemoryRouter>
-        <SubjectsScreen api={api} />
+      <MemoryRouter initialEntries={[panelsNav.paths.instructor]}>
+        <Routes>
+          <Route path={panelsNav.paths.instructor} element={<CoursesListPanel api={api} />} />
+          <Route path="*" element={null} />
+        </Routes>
+        <Here />
       </MemoryRouter>,
     );
-    expect(await screen.findByText('1 bloque y 2 clases')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Título'), 'Fisiología');
-    await user.click(screen.getByRole('button', { name: 'Crear materia' }));
-    await waitFor(() => {
-      expect(api.createSubject).toHaveBeenCalledWith('Fisiología', '');
-    });
-    expect(await screen.findByText('La materia quedó creada.')).toBeInTheDocument();
+
+  it('lista los cursos con lo que tienen y cada uno abre su página', async () => {
+    open(fakeApi({ listSubjects: () => Promise.resolve(ok([COURSE])) }));
+    const list = await screen.findByRole('list', { name: text.subjects.listLabel });
+    const row = within(within(list).getByRole('listitem'));
+    expect(row.getByText(text.subjects.counts(1, 2))).toBeVisible();
+    // Un curso concuerda en masculino
+    expect(row.getByText(text.statusesMasculine.published)).toBeVisible();
+    expect(row.getByRole('link', { name: 'Anatomía' })).toHaveAttribute(
+      'href',
+      text.subjectPath(S1),
+    );
   });
 
-  it('a un admin no se le ofrece crear y se le dice quién crea las materias', async () => {
-    usePreferences.setState({ role: 'admin' });
+  it('crear un curso pide solo el nombre y lleva a su página', async () => {
     const api = fakeApi();
-    render(
-      <MemoryRouter>
-        <SubjectsScreen api={api} />
-      </MemoryRouter>,
-    );
-    expect(
-      await screen.findByText(
-        'Las materias las crea un instructor. Dale el rol en Cursos › Instructores.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Crear materia' })).not.toBeInTheDocument();
-    usePreferences.setState({ role: 'student' });
+    const user = userEvent.setup();
+    open(api);
+    expect(await screen.findByText(text.subjects.empty)).toBeVisible();
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    const create = screen.getByRole('button', { name: text.subjects.createButton });
+    expect(create).toBeDisabled();
+    await user.type(screen.getByLabelText(text.subjects.createTitle), '  Fisiología ');
+    await user.click(create);
+    await waitFor(() => {
+      expect(here()).toBe(text.subjectPath(CREATED));
+    });
+    expect(api.createSubject).toHaveBeenCalledExactlyOnceWith('Fisiología', '');
   });
 
-  it('si el servidor no deja crear, dice por qué', async () => {
+  it.each(['admin', 'owner'] as const)(
+    'a %s no se le ofrece crear y se le dice quién crea los cursos',
+    async (role) => {
+      usePreferences.setState({ role });
+      open(fakeApi());
+      expect(await screen.findByText(text.subjects.emptyAll)).toBeVisible();
+      expect(screen.getByText(text.subjects.createByInstructor)).toBeVisible();
+      expect(screen.queryByRole('button', { name: text.subjects.createButton })).toBeNull();
+    },
+  );
+
+  it('si el servidor no deja crear, dice por qué, se queda en la lista y conserva el nombre', async () => {
     const api = fakeApi({
       createSubject: () => Promise.resolve(fail('invalid', 'not_instructor')),
     });
     const user = userEvent.setup();
-    render(
+    open(api);
+    await user.type(await screen.findByLabelText(text.subjects.createTitle), 'X');
+    await user.click(screen.getByRole('button', { name: text.subjects.createButton }));
+    expect(await screen.findByText(text.hints.not_instructor as string)).toBeVisible();
+    expect(here()).toBe(panelsNav.paths.instructor);
+    expect(screen.getByLabelText(text.subjects.createTitle)).toHaveValue('X');
+  });
+
+  it('al volver a abrir el panel lee otra vez la lista sin perder el nombre a medias', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    const at = (visit: number) => (
       <MemoryRouter>
-        <SubjectsScreen api={api} />
-      </MemoryRouter>,
+        <CardNestingContext value={{ title: 'Mis cursos', visit }}>
+          <CoursesListPanel api={api} />
+        </CardNestingContext>
+      </MemoryRouter>
     );
-    await user.type(await screen.findByLabelText('Título'), 'X');
-    await user.click(screen.getByRole('button', { name: 'Crear materia' }));
-    expect(
-      await screen.findByText('Pídele al admin que cree la materia y te la asigne.'),
-    ).toBeInTheDocument();
+    const { rerender } = render(at(1));
+    await user.type(await screen.findByLabelText(text.subjects.createTitle), 'Fisio');
+    expect(api.listSubjects).toHaveBeenCalledTimes(1);
+    rerender(at(2));
+    await waitFor(() => {
+      expect(api.listSubjects).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByLabelText(text.subjects.createTitle)).toHaveValue('Fisio');
   });
 });
 
 describe('SubjectEditorScreen', () => {
+  const PATH = `${panelsNav.paths.instructor}/materias/:subjectId`;
   const open = (api: InstructorApi) =>
-    inRoutes(
-      <SubjectEditorScreen api={api} />,
-      '/instructor/materias/:subjectId',
-      `/instructor/materias/${S1}`,
+    render(
+      <MemoryRouter initialEntries={[text.subjectPath(S1)]}>
+        <Routes>
+          <Route path={PATH} element={<SubjectEditorScreen api={api} />} />
+          <Route path="*" element={null} />
+        </Routes>
+        <Here />
+      </MemoryRouter>,
     );
+  const withTree = (overrides: Parameters<typeof fakeApi>[0] = {}) =>
+    fakeApi({
+      getSubject: () => Promise.resolve(ok(TREE)),
+      getLesson: (id: string) =>
+        Promise.resolve(
+          ok({
+            id,
+            blockId: B1,
+            subjectId: S1,
+            title: id === L1 ? 'Corazón' : 'Pulmón',
+            description: '',
+            durationSeconds: null,
+            status: id === L1 ? 'draft' : 'published',
+            isFreeSample: false,
+            assets: [],
+          }),
+        ),
+      ...overrides,
+    });
+  /** El renglón que abre una clase. Su nombre junta el título con lo que trae adentro */
+  const lessonRow = (title: string) =>
+    screen.findByRole('button', { name: new RegExp(`^${title}`) });
 
-  it('una materia ajena o inexistente sale como no encontrada', async () => {
-    const api = fakeApi({ getSubject: () => Promise.resolve(fail('not_found', 'not_found')) });
-    open(api);
-    expect(await screen.findByText(/No encontramos eso/)).toBeInTheDocument();
+  it('un curso ajeno o inexistente sale como no encontrado', async () => {
+    open(fakeApi({ getSubject: () => Promise.resolve(fail('not_found', 'not_found')) }));
+    expect(await screen.findByText(text.failed.not_found)).toBeVisible();
+    expect(screen.getByRole('button', { name: text.retry })).toBeVisible();
   });
 
-  it('muestra bloques y clases y publica una clase', async () => {
-    const api = fakeApi({ getSubject: () => Promise.resolve(ok(TREE)) });
+  it('muestra el curso con sus unidades y sus clases, todo en una página', async () => {
+    open(withTree());
+    expect(await screen.findByRole('heading', { level: 1, name: 'Anatomía' })).toBeVisible();
+    expect(
+      screen.getByRole('heading', { level: 2, name: text.subject.structureTitle }),
+    ).toBeVisible();
+    expect(screen.getByRole('heading', { level: 3, name: 'Tórax' })).toBeVisible();
+    const lessons = screen.getByRole('list', { name: text.subject.lessonsLabel('Tórax') });
+    expect(within(lessons).getByText(text.subject.lessonMeta(1, 0))).toBeVisible();
+    expect(within(lessons).getByText(text.subject.lessonMeta(0, 1))).toBeVisible();
+    // La unidad sin clases lo dice
+    expect(screen.getByText(text.subject.lessonsEmpty)).toBeVisible();
+  });
+
+  it.each([
+    ['instructor', text.subject.back, panelsNav.paths.instructorCourses],
+    ['admin', text.subject.backToAdmin, panelsNav.paths.adminCourses],
+    ['owner', text.subject.backToAdmin, panelsNav.paths.adminCourses],
+  ] as const)('%s regresa a su propio panel', async (role, label, to) => {
+    usePreferences.setState({ role });
+    open(withTree());
+    expect(await screen.findByRole('link', { name: label })).toHaveAttribute('href', to);
+  });
+
+  it('publica una clase desde su renglón', async () => {
+    const api = withTree();
     const user = userEvent.setup();
     open(api);
-    expect(await screen.findByText('Bloque Tórax')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Publicar Corazón' }));
+    await user.click(await screen.findByRole('button', { name: text.publishFor('Corazón') }));
     await waitFor(() => {
       expect(api.setStatus).toHaveBeenCalledWith('lesson', L1, 'published');
     });
-    expect(await screen.findByText('Quedó publicado.')).toBeInTheDocument();
+    expect(await screen.findByText(text.published)).toBeVisible();
+  });
+
+  it('publica el curso, y el botón dice que es el curso', async () => {
+    const api = withTree();
+    const user = userEvent.setup();
+    open(api);
+    const button = await screen.findByRole('button', { name: text.publishFor('Anatomía') });
+    expect(button).toHaveTextContent(`${text.publish} ${text.subject.noun}`);
+    await user.click(button);
+    await waitFor(() => {
+      expect(api.setStatus).toHaveBeenCalledWith('subject', S1, 'published');
+    });
   });
 
   it('traduce el hint de la base cuando falta contenido', async () => {
-    const api = fakeApi({
-      getSubject: () => Promise.resolve(ok(TREE)),
+    const api = withTree({
       setStatus: () => Promise.resolve(fail('invalid', 'needs_content')),
     });
     const user = userEvent.setup();
     open(api);
-    await user.click(await screen.findByRole('button', { name: 'Publicar Corazón' }));
-    expect(await screen.findByText(/Sube un video o un archivo/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: text.publishFor('Corazón') }));
+    expect(await screen.findByText(text.hints.needs_content as string)).toBeVisible();
   });
 
-  it('borra un borrador solo después de confirmar', async () => {
-    const api = fakeApi({ getSubject: () => Promise.resolve(ok(TREE)) });
+  it('borra una clase en borrador desde adentro y solo después de confirmar', async () => {
+    const api = withTree();
     const user = userEvent.setup();
     open(api);
-    await user.click(await screen.findByRole('button', { name: 'Borrar Corazón' }));
+    // En el renglón no hay borrar, vive con los datos de la clase
+    const row = await lessonRow('Corazón');
+    expect(screen.queryByRole('button', { name: text.deleteFor('Corazón') })).toBeNull();
+    await user.click(row);
+    await unfold(user, text.lesson.dataTitle);
+    const remove = screen.getByRole('button', { name: text.deleteFor('Corazón') });
+    expect(remove).toHaveTextContent(`${text.delete} ${text.lesson.noun}`);
+    await user.click(remove);
     expect(api.deleteItem).not.toHaveBeenCalled();
     await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sí, borrar' }),
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: text.deleteConfirm }),
     );
     await waitFor(() => {
       expect(api.deleteItem).toHaveBeenCalledWith('lesson', L1);
     });
+    expect(await screen.findByText(text.deleted)).toBeVisible();
+    // Sus archivos salen del cubo y la dirección ya no apunta a una clase que no existe
+    expect(api.sweepLessonFiles).toHaveBeenCalled();
+    expect(here()).toBe(text.subjectPath(S1));
+  });
+
+  it('si la base no deja borrar, lo dice en la confirmación', async () => {
+    const api = withTree({ deleteItem: () => Promise.resolve(fail('invalid', 'has_access')) });
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await lessonRow('Corazón'));
+    await unfold(user, text.lesson.dataTitle);
+    await user.click(screen.getByRole('button', { name: text.deleteFor('Corazón') }));
+    const dialog = screen.getByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: text.deleteConfirm }));
+    expect(await within(dialog).findByText(text.hints.has_access as string)).toBeVisible();
   });
 
   it('lo publicado no ofrece borrar y sí esconder', async () => {
-    const api = fakeApi({ getSubject: () => Promise.resolve(ok(TREE)) });
-    open(api);
-    expect(await screen.findByRole('button', { name: 'Esconder Pulmón' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Borrar Pulmón' })).toBeNull();
+    const user = userEvent.setup();
+    open(withTree());
+    expect(await screen.findByRole('button', { name: text.hideFor('Pulmón') })).toBeVisible();
+    await user.click(await lessonRow('Pulmón'));
+    await unfold(user, text.lesson.dataTitle);
+    expect(screen.getByLabelText(text.lesson.titleLabel)).toBeVisible();
+    expect(screen.queryByRole('button', { name: text.deleteFor('Pulmón') })).toBeNull();
   });
 
   it('baja una clase y manda el orden nuevo', async () => {
-    const api = fakeApi({ getSubject: () => Promise.resolve(ok(TREE)) });
+    const api = withTree();
     const user = userEvent.setup();
     open(api);
-    await user.click(await screen.findByRole('button', { name: 'Bajar Corazón' }));
+    await user.click(await screen.findByRole('button', { name: text.moveDown('Corazón') }));
     await waitFor(() => {
       expect(api.reorder).toHaveBeenCalledWith('lesson', B1, [L2, L1]);
     });
+    expect(await screen.findByText(text.moved)).toBeVisible();
   });
 
-  it('agrega un bloque', async () => {
-    const api = fakeApi({ getSubject: () => Promise.resolve(ok(TREE)) });
+  it('sube una unidad y manda el orden nuevo', async () => {
+    const api = withTree();
     const user = userEvent.setup();
     open(api);
-    await user.type(await screen.findByLabelText('Agregar un bloque'), 'Abdomen');
-    await user.click(screen.getByRole('button', { name: 'Agregar bloque' }));
+    await user.click(await screen.findByRole('button', { name: text.moveUp('Abdomen') }));
     await waitFor(() => {
-      expect(api.createBlock).toHaveBeenCalledWith(S1, 'Abdomen', '');
+      expect(api.reorder).toHaveBeenCalledWith('block', S1, [B2, B1]);
     });
   });
-});
 
-describe('LessonEditorScreen', () => {
-  const LESSON = {
-    id: L1,
-    blockId: B1,
-    subjectId: S1,
-    title: 'Corazón',
-    description: '',
-    durationSeconds: 600,
-    status: 'draft',
-    isFreeSample: false,
-    assets: [
-      { id: A1, kind: 'pdf', part: 1, title: 'Apuntes', durationSeconds: null, source: 'storage' },
-    ],
-  };
-  const open = (api: InstructorApi) =>
-    inRoutes(
-      <LessonEditorScreen api={api} />,
-      '/instructor/materias/:subjectId/clases/:lessonId',
-      `/instructor/materias/${S1}/clases/${L1}`,
-    );
-
-  it('guarda los datos con la duración en segundos', async () => {
-    const api = fakeApi({ getLesson: () => Promise.resolve(ok(LESSON)) });
+  it('agrega una unidad y deja el campo listo para la siguiente', async () => {
+    const api = withTree();
     const user = userEvent.setup();
     open(api);
-    const minutes = await screen.findByLabelText('Duración en minutos');
-    await user.clear(minutes);
-    await user.type(minutes, '12');
-    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+    const field = await screen.findByLabelText(text.subject.newBlockTitle);
+    await user.type(field, 'Pelvis');
+    await user.click(screen.getByRole('button', { name: text.subject.newBlockButton }));
     await waitFor(() => {
-      expect(api.updateLesson).toHaveBeenCalledWith(L1, 'Corazón', '', 720);
+      expect(api.createBlock).toHaveBeenCalledWith(S1, 'Pelvis', '');
+    });
+    expect(await screen.findByText(text.subject.blockAdded)).toBeVisible();
+    expect(field).toHaveValue('');
+  });
+
+  it('agrega una clase a su unidad, con un campo que dice a cuál', async () => {
+    const api = withTree();
+    const user = userEvent.setup();
+    open(api);
+    const field = await screen.findByLabelText(text.subject.newLessonLabel('Abdomen'));
+    await user.type(field, 'Hígado{Enter}');
+    await waitFor(() => {
+      expect(api.createLesson).toHaveBeenCalledWith(B2, 'Hígado', '', null);
+    });
+    expect(await screen.findByText(text.subject.lessonAdded)).toBeVisible();
+  });
+
+  it('cambia el nombre de una unidad sin tocar su descripción', async () => {
+    const api = withTree();
+    const user = userEvent.setup();
+    open(api);
+    const edit = await screen.findByRole('button', { name: text.subject.blockEdit('Tórax') });
+    expect(edit).toHaveAttribute('aria-expanded', 'false');
+    await user.click(edit);
+    expect(edit).toHaveAttribute('aria-expanded', 'true');
+    const field = screen.getByLabelText(text.subject.blockTitle);
+    await user.clear(field);
+    await user.type(field, 'Tórax y mediastino{Enter}');
+    await waitFor(() => {
+      expect(api.updateBlock).toHaveBeenCalledWith(B1, 'Tórax y mediastino', 'Corazón y pulmones');
+    });
+    expect(await screen.findByText(text.saved)).toBeVisible();
+  });
+
+  it('guarda el nombre y la descripción del curso, que van plegados', async () => {
+    const api = withTree();
+    const user = userEvent.setup();
+    open(api);
+    const field = await screen.findByLabelText(text.subject.titleLabel);
+    expect(field).not.toBeVisible();
+    await unfold(user, text.subject.dataTitle);
+    expect(field).toBeVisible();
+    await user.clear(field);
+    await user.type(field, 'Anatomía humana');
+    await user.click(screen.getByRole('button', { name: text.save }));
+    await waitFor(() => {
+      expect(api.updateSubject).toHaveBeenCalledWith(S1, 'Anatomía humana', 'Todo el cuerpo');
     });
   });
 
-  it('rechaza una duración que no es número', async () => {
-    const api = fakeApi({ getLesson: () => Promise.resolve(ok(LESSON)) });
+  it('borrar el curso regresa a la lista de cursos', async () => {
+    const api = withTree();
     const user = userEvent.setup();
     open(api);
-    const minutes = await screen.findByLabelText('Duración en minutos');
-    await user.clear(minutes);
-    await user.type(minutes, 'abc');
-    await user.click(screen.getByRole('button', { name: 'Guardar' }));
-    expect(await screen.findByText('La duración no es válida.')).toBeInTheDocument();
-    expect(api.updateLesson).not.toHaveBeenCalled();
-  });
-
-  it('sube un archivo y avisa cuando el servidor lo rechaza por tipo', async () => {
-    const api = fakeApi({
-      getLesson: () => Promise.resolve(ok(LESSON)),
-      uploadLessonFile: () => Promise.resolve({ ok: false, reason: 'type' }),
-    });
-    const user = userEvent.setup();
-    open(api);
-    await screen.findByText('Apuntes');
-    const input = screen.getByLabelText(/^Archivo Elegir archivo/);
-    fireEvent.change(input, { target: { files: [new File(['x'], 'raro.bin')] } });
-    await user.click(screen.getByRole('button', { name: 'Subir archivo' }));
-    expect(await screen.findByText(/Solo se aceptan PDF e imágenes/)).toBeInTheDocument();
-  });
-
-  it('quitar un archivo pide confirmación', async () => {
-    const api = fakeApi({ getLesson: () => Promise.resolve(ok(LESSON)) });
-    const user = userEvent.setup();
-    open(api);
-    await user.click(await screen.findByRole('button', { name: 'Quitar el archivo Apuntes' }));
-    expect(api.removeLessonFile).not.toHaveBeenCalled();
+    await unfold(user, text.subject.dataTitle);
+    await user.click(screen.getByRole('button', { name: text.deleteFor('Anatomía') }));
     await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sí, quitar archivo' }),
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: text.deleteConfirm }),
     );
     await waitFor(() => {
-      expect(api.removeLessonFile).toHaveBeenCalledWith(A1);
+      expect(here()).toBe(panelsNav.paths.instructorCourses);
     });
+    expect(api.deleteItem).toHaveBeenCalledWith('subject', S1);
   });
 
-  it('crea una pregunta de una correcta en un cuestionario de la clase', async () => {
-    const api = fakeApi({
-      getLesson: () => Promise.resolve(ok(LESSON)),
-      listQuizzes: () =>
-        Promise.resolve(
-          ok([
-            { id: Q1, title: 'Repaso', status: 'draft', timeLimitSeconds: null, questionCount: 0 },
-          ]),
-        ),
-      getQuiz: () =>
-        Promise.resolve(
-          ok({
-            id: Q1,
-            title: 'Repaso',
-            status: 'draft',
-            timeLimitSeconds: null,
-            questionCount: 0,
-            scope: 'lesson',
-            hasAttempts: false,
-            questions: [],
-          }),
-        ),
-    });
+  it('los cuestionarios del curso y de una unidad se piden hasta que se abren', async () => {
+    const api = withTree();
     const user = userEvent.setup();
     open(api);
-    await user.click(await screen.findByRole('button', { name: 'Abrir el cuestionario Repaso' }));
-    await user.click(await screen.findByRole('button', { name: 'Agregar una pregunta' }));
-    await user.type(screen.getByLabelText('Enunciado'), '¿Cuántas cámaras tiene el corazón?');
-    await user.type(screen.getByLabelText('Texto de la opción 1'), 'Cuatro');
-    await user.type(screen.getByLabelText('Texto de la opción 2'), 'Dos');
-    await user.click(screen.getByRole('button', { name: 'Guardar pregunta' }));
-    expect(await screen.findByText('Marca al menos una respuesta correcta.')).toBeInTheDocument();
-    await user.click(screen.getByLabelText('La opción 1 es correcta'));
-    await user.click(screen.getByRole('button', { name: 'Guardar pregunta' }));
+    await screen.findByText(text.subject.quizzesTitle);
+    expect(api.listQuizzes).not.toHaveBeenCalled();
+    await unfold(user, text.subject.quizzesTitle);
     await waitFor(() => {
-      expect(api.saveQuestion).toHaveBeenCalled();
+      expect(api.listQuizzes).toHaveBeenCalledWith('subject', S1);
     });
-    const [quizId, input] = api.saveQuestion.mock.calls[0] as [string, Record<string, unknown>];
-    expect(quizId).toBe(Q1);
-    expect(input).toMatchObject({
-      kind: 'single',
-      correct: ['o1'],
-      options: [
-        { id: 'o1', text: 'Cuatro' },
-        { id: 'o2', text: 'Dos' },
-      ],
+    const unit = screen.getByRole('heading', { level: 3, name: 'Tórax' }).closest('li');
+    await unfold(user, text.subject.blockQuizzes, unit as HTMLElement);
+    await waitFor(() => {
+      expect(api.listQuizzes).toHaveBeenCalledWith('block', B1);
     });
   });
 });
@@ -359,11 +458,12 @@ describe('StudentsScreen, SalesScreen y BookingScreen', () => {
         ),
     });
     render(<StudentsScreen api={api} />);
-    expect(await screen.findByText('Luna')).toBeInTheDocument();
-    expect(screen.getByText('2 de 5 clases')).toBeInTheDocument();
+    expect(await screen.findByText('Luna')).toBeVisible();
+    expect(screen.getByText(text.students.progress(2, 5))).toBeVisible();
+    expect(document.body.textContent).not.toContain('@');
   });
 
-  it('ventas muestra totales por mes y filas con montos de la base', async () => {
+  it('ventas muestra totales por mes, con el mes en letra, y filas con montos de la base', async () => {
     const api = fakeApi({
       salesByMonth: () => Promise.resolve(ok([{ month: '2027-03', orders: 3, totalMxn: 1500 }])),
       listSales: () =>
@@ -380,8 +480,8 @@ describe('StudentsScreen, SalesScreen y BookingScreen', () => {
         ),
     });
     render(<SalesScreen api={api} />);
-    expect(await screen.findByText('2027-03')).toBeInTheDocument();
-    expect(await screen.findByText('$500.00')).toBeInTheDocument();
+    expect(await screen.findByRole('rowheader', { name: 'marzo de 2027' })).toBeVisible();
+    expect(await screen.findByText('$500.00')).toBeVisible();
   });
 
   it('citas guarda la dirección y avisa si no es válida', async () => {
@@ -391,13 +491,14 @@ describe('StudentsScreen, SalesScreen y BookingScreen', () => {
     });
     const user = userEvent.setup();
     render(<BookingScreen api={api} />);
-    const field = await screen.findByLabelText('Dirección de la página de citas');
+    const field = await screen.findByLabelText(text.booking.urlLabel);
+    const save = screen.getByRole('button', { name: text.booking.saveButton });
     await user.type(field, 'http://x.mx');
-    await user.click(screen.getByRole('button', { name: 'Guardar dirección' }));
-    expect(await screen.findByText(/debe empezar con https/)).toBeInTheDocument();
+    await user.click(save);
+    expect(await screen.findByText(text.hints.invalid_url as string)).toBeVisible();
     await user.clear(field);
     await user.type(field, 'https://cal.ejemplo.mx/dra');
-    await user.click(screen.getByRole('button', { name: 'Guardar dirección' }));
-    expect(await screen.findByText('La dirección quedó guardada.')).toBeInTheDocument();
+    await user.click(save);
+    expect(await screen.findByText(text.booking.saved)).toBeVisible();
   });
 });

@@ -7,6 +7,7 @@
 import { Play } from 'lucide-react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
+import { isPregradoBuild } from '@/config/audience';
 import type { DailyCounters } from '@/engines/counters';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Card as CardEntity } from '@/data/schemas/decks';
@@ -25,6 +26,15 @@ import { loadSelection, saveSelection, type ReviewMode, type ReviewSelection } f
 import { CreamStat } from './SessionStatsCard';
 
 const MODES: readonly ReviewMode[] = ['today', 'due', 'new', 'topic'];
+
+/** Las ramas y subespecialidades son del ENARM. En pregrado se elige solo por mazo */
+const pregrado = isPregradoBuild();
+
+/** Sin la lista de temas a la vista, una selección guardada con menos temas escondería tarjetas sin decirlo */
+function initialSelection(deckIds: readonly string[]): ReviewSelection {
+  const saved = loadSelection(deckIds, ALL_TOPICS);
+  return pregrado ? { ...saved, topics: new Set(ALL_TOPICS), includeUntagged: true } : saved;
+}
 
 export function ReviewSetup({
   addDeck,
@@ -66,9 +76,7 @@ export function ReviewSetup({
   onStart: (selection: ReviewSelection) => void;
 }) {
   const deckIds = useMemo(() => [...new Set(cards.map((card) => card.deckId))], [cards]);
-  const [selection, setSelection] = useState<ReviewSelection>(() =>
-    loadSelection(deckIds, ALL_TOPICS),
-  );
+  const [selection, setSelection] = useState<ReviewSelection>(() => initialSelection(deckIds));
   const counts = useMemo(() => {
     const map = new Map<string, number>();
     for (const card of cards) {
@@ -88,7 +96,9 @@ export function ReviewSetup({
   const filtersBody = (
     <>
       <fieldset>
-        <legend className="eyebrow mb-1 text-fg-muted">{text.decks}</legend>
+        <legend className={pregrado ? 'sr-only' : 'eyebrow mb-1 text-fg-muted'}>
+          {text.decks}
+        </legend>
         <ul className="flex flex-col divide-y divide-line">
           {deckIds.map((deckId) => (
             <li key={deckId} className="flex flex-col gap-1 py-2 first:pt-0 last:pb-0">
@@ -113,24 +123,28 @@ export function ReviewSetup({
         </ul>
       </fieldset>
       {/* Repasar sí muestra Inglés médico, porque ahí vive el mazo de vocabulario (B13, 2.8) */}
-      <BranchTopicPicker
-        selected={selection.topics}
-        counts={counts}
-        countLabel={text.cards}
-        showCount={false}
-        scope="all"
-        onChange={(topics) => {
-          setSelection({ ...selection, topics });
-        }}
-      />
-      <CheckboxField
-        label={text.untagged}
-        hint={text.untaggedHint}
-        checked={selection.includeUntagged}
-        onChange={(event) => {
-          setSelection({ ...selection, includeUntagged: event.target.checked });
-        }}
-      />
+      {pregrado ? null : (
+        <>
+          <BranchTopicPicker
+            selected={selection.topics}
+            counts={counts}
+            countLabel={text.cards}
+            showCount={false}
+            scope="all"
+            onChange={(topics) => {
+              setSelection({ ...selection, topics });
+            }}
+          />
+          <CheckboxField
+            label={text.untagged}
+            hint={text.untaggedHint}
+            checked={selection.includeUntagged}
+            onChange={(event) => {
+              setSelection({ ...selection, includeUntagged: event.target.checked });
+            }}
+          />
+        </>
+      )}
     </>
   );
   const filtersSummary = text.filtersSummary(

@@ -1,6 +1,22 @@
-// Cómo nos conociste antes de guardarlo (B9, respuesta 22)
+// Cómo nos conociste antes de guardarlo (B9, respuesta 22) y los permisos que se piden en cada audiencia
 import { describe, expect, it } from 'vitest';
-import { heardFromOf } from './signupDraft';
+import { AUDIENCE } from '@/config/audience';
+import { ConsentPurposeSchema } from '@/data/schemas/common';
+import { CONSENT_PURPOSES, consentPurposes, heardFromOf } from './signupDraft';
+
+describe('los permisos que se piden', () => {
+  it('en el ENARM son todos los que guarda la app', () => {
+    expect([...consentPurposes('enarm')].sort()).toEqual([...ConsentPurposeSchema.options].sort());
+  });
+
+  it('en pregrado no se pide permiso para Party ni para el tutor con IA, que aquí no existen', () => {
+    expect(consentPurposes('pregrado')).toEqual(['anonymized_improvement', 'product_analytics']);
+  });
+
+  it('las pantallas usan los de la audiencia de la construcción', () => {
+    expect(CONSENT_PURPOSES).toEqual(consentPurposes(AUDIENCE));
+  });
+});
 
 describe('la respuesta de cómo nos conociste', () => {
   it('sin canal ni código no contestó, y con canal guarda el código limpio', () => {

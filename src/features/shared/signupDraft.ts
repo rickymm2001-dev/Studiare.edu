@@ -1,19 +1,29 @@
 // Lo que llena el alumno en el registro antes de guardarlo (B9 del plan del cambio). Los permisos
 // opcionales, que empiezan apagados (4.27), y la respuesta de cómo nos conoció con su código de
 // influencer (respuesta 22). Lo usan Crear cuenta y Completa tu registro.
+import { AUDIENCE, type Audience } from '@/config/audience';
 import { INFLUENCER_CODE, normalizeInfluencerCode, type HeardFromChannel } from '@/config/signup';
 import type { ConsentPurposeSchema } from '@/data/schemas/common';
 import type { z } from 'zod';
 
 type ConsentPurpose = z.infer<typeof ConsentPurposeSchema>;
 
-export const CONSENT_PURPOSES: readonly ConsentPurpose[] = [
+const ALL_PURPOSES: readonly ConsentPurpose[] = [
   'party',
   'ai_analysis',
   'anonymized_improvement',
   // B15, 1.2. Cuarto permiso, apagado como los demás. El aviso de privacidad ya lo presenta (5.5)
   'product_analytics',
 ];
+
+/** Los permisos que se piden. Party y el tutor con IA son del ENARM, así que en pregrado no se pregunta por ellos */
+export function consentPurposes(audience: Audience = AUDIENCE): readonly ConsentPurpose[] {
+  return audience === 'enarm'
+    ? ALL_PURPOSES
+    : ALL_PURPOSES.filter((purpose) => purpose !== 'party' && purpose !== 'ai_analysis');
+}
+
+export const CONSENT_PURPOSES: readonly ConsentPurpose[] = consentPurposes();
 export const NO_CONSENTS: Record<ConsentPurpose, boolean> = {
   party: false,
   ai_analysis: false,

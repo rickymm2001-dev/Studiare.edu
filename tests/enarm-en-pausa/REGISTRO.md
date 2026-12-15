@@ -12,7 +12,7 @@ Registro de lo que se apartó de `npm run check` en el bloque F0 (D-152, 4.8 del
 
 `npm run test:enarm` corre esta carpeta con `VITE_AUDIENCE=enarm` (archivo `vitest.enarm.config.ts`). No forman parte de `npm run check`. Vitest las excluye en `vitest.config.ts`
 
-## Archivos (44)
+## Archivos (64)
 
 | Archivo | Qué cubre |
 |---|---|
@@ -61,3 +61,22 @@ Registro de lo que se apartó de `npm run check` en el bloque F0 (D-152, 4.8 del
 | `features/billing/SubscriptionScreen.portada.test.tsx` | Planes y prueba gratis en la portada del ENARM (extraído de src/features/billing/SubscriptionScreen.test.tsx) |
 | `features/legal/legalDocs.enarm.test.ts` | Textos legales del ENARM (aviso, términos, precios, Fundador y encuesta), apartados en G2. Leen la copia src/i18n/legalDocs.enarm.ts y docs/legal/enarm-en-pausa. La parte de mecanismo (fillLegal) sigue en src/features/legal/fillLegal.test.ts |
 | `features/shared/LockedPreview.apuntes.test.tsx` | Candado de Apuntes por plan Gratis y su medición paywall_viewed. En pregrado Apuntes abre con un curso activo (C2, ToolsGate), así que esto es de la construcción ENARM (archivo entero, apartado al integrar C2) |
+| `features/survey/SurveyScreen.test.tsx` | Pantalla de la encuesta de los primeros días, que es del ENARM. En pregrado su dirección lleva a Inicio (archivo entero, apartado al juntar los paneles) |
+| `features/survey/SurveyPrivacyLine.test.tsx` | Línea de la encuesta en Configuración, Privacidad, que en pregrado no se muestra (archivo entero, apartado al juntar los paneles) |
+| `app/layout/SurveyNoticeLauncher.test.tsx` | Lanzador de la franja de la encuesta, que en pregrado nunca sale. Lo de pregrado está en src/features/survey/pregradoSurvey.test.tsx (archivo entero, apartado al juntar los paneles) |
+| `features/decks/ImportExport.enarm.test.tsx` | Candado de Subir mazos, que lleva a la suscripción y a la prueba gratis (extraído de src/features/decks/ImportExport.test.tsx) |
+| `features/decks/DecksScreen.test.tsx` | Mazos precargados por especialidad y su candado según el plan. En pregrado la lista no sale (archivo entero, apartado al juntar los paneles) |
+| `features/decks/DecksScreen.cloud.test.tsx` | Catálogo de mazos de la nube, que en pregrado no sale (archivo entero, apartado al juntar los paneles) |
+| `features/decks/DecksScreen.vocabulary.test.tsx` | Vocabulario de MedlinePlus en la lista de mazos precargados (archivo entero, apartado al juntar los paneles) |
+| `features/decks/DecksScreen.vocabulary.cloud.test.tsx` | Vocabulario de MedlinePlus en el catálogo de la nube (archivo entero, apartado al juntar los paneles) |
+| `features/admin/AdminSettingsScreen.test.tsx` | Configuración de plataforma del ENARM, umbrales, pesos y modelos (archivo entero, apartado al juntar los paneles) |
+| `features/admin/AiCostsCloud.test.tsx` | Costos de IA con la nube (archivo entero, apartado al juntar los paneles) |
+| `features/admin/AiCostsScreen.test.tsx` | Costos de IA (archivo entero, apartado al juntar los paneles) |
+| `features/admin/BillingAdminScreen.test.tsx` | Pagos de las suscripciones del ENARM. En pregrado las facturas viven en Ventas (archivo entero, apartado al juntar los paneles) |
+| `features/review/ReviewScreen.load.enarm.test.tsx` | Aviso de una función cerrada en el plan, con su enlace a la suscripción (extraído de src/features/review/ReviewScreen.load.test.tsx) |
+| `features/billing/CloudBilling.enarm.test.tsx` | Pantalla Suscripción con la cuenta en la nube. En pregrado /suscripcion lleva a Mis compras (extraído de src/features/billing/CloudBilling.test.tsx, donde se quedan las tarjetas sueltas) |
+| `features/billing/SubscriptionScreen.test.tsx` | Tabla de planes de Suscripción (archivo entero, apartado al juntar los paneles) |
+| `features/explore/CardSearchScreen.test.tsx` | Buscar tarjetas con un mazo precargado que se sigue. En pregrado solo hay mazos propios y su prueba está en src |
+| `features/review/TodayPlanCard.enarm.test.tsx` | Plan de hoy con las preguntas del simulador y los minutos del plan por semanas (extraído de src/features/review/TodayPlanCard.test.tsx) |
+| `features/review/ReviewSetup.topics.test.tsx` | Ramas y temas de cada mazo precargado en Repasar |
+| `features/party/AchievementShare.test.tsx` | Comparte tu semana, que vive en Party y lleva la racha (archivo entero, apartado al juntar los paneles) |

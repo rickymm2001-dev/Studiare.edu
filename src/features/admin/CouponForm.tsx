@@ -1,10 +1,12 @@
-// Formulario para crear un cupón (panel de cursos, pestaña Cupones). Código, tipo, valor, vigencia, topes, alcance y nota.
+// Formulario para crear un cupón. A la vista el código, el tipo y el valor. Vigencia, topes, alcance y nota van plegados en
+// Más opciones, que se abre solo si algo de ahí está mal.
 // Los montos y porcentajes los teclea el admin, aquí no hay ninguno. La validación de aquí solo ahorra un viaje, la que
 // cuenta es la de admin_create_coupon, y su mensaje en español se muestra tal cual
 import { useState, type SyntheticEvent } from 'react';
 import type { Coupon, CouponsApi, NewCoupon } from '@/data/commerce/couponsAdmin';
 import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
+import { Disclosure } from '@/ui/components/disclosure';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '@/ui/components/field';
 import { endOfDayIso } from './courseAdminDates';
 import { Panel } from './CourseAdminShared';
@@ -16,9 +18,7 @@ export interface CouponTargets {
   subjects: { id: string; title: string }[];
 }
 
-export type LoadTargets = () => Promise<
-  { ok: true; targets: CouponTargets } | { ok: false }
->;
+export type LoadTargets = () => Promise<{ ok: true; targets: CouponTargets } | { ok: false }>;
 
 type Scope = 'all' | 'products' | 'subjects';
 type Kind = 'percent' | 'fixed';
@@ -59,10 +59,15 @@ export function CouponForm({
   const [note, setNote] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [targets, setTargets] = useState<
-    { status: 'idle' } | { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: CouponTargets }
+    | { status: 'idle' }
+    | { status: 'loading' }
+    | { status: 'failed' }
+    | { status: 'ready'; value: CouponTargets }
   >({ status: 'idle' });
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
+  // Cambia cada vez que un error cae dentro de Más opciones, para volver a armarla abierta
+  const [openMore, setOpenMore] = useState(0);
 
   const chooseScope = (next: Scope) => {
     setScope(next);
@@ -82,9 +87,11 @@ export function CouponForm({
     const cleanCode = code.trim();
     if (!CODE.test(cleanCode)) found.code = copy.errors.code;
     const amount = readNumber(value);
-    if (value.trim() === '' || !Number.isFinite(amount) || amount <= 0) found.value = copy.errors.value;
+    if (value.trim() === '' || !Number.isFinite(amount) || amount <= 0)
+      found.value = copy.errors.value;
     else if (kind === 'percent' && amount >= 100) found.value = copy.errors.valuePercent;
-    else if (decimals(amount) > 2) found.value = kind === 'percent' ? copy.errors.valuePercent : copy.errors.valueFixed;
+    else if (decimals(amount) > 2)
+      found.value = kind === 'percent' ? copy.errors.valuePercent : copy.errors.valueFixed;
     const from = validFrom === '' ? null : startOfDayIso(validFrom);
     const until = validUntil === '' ? null : endOfDayIso(validUntil);
     if (
@@ -105,6 +112,9 @@ export function CouponForm({
     }
     if (scope !== 'all' && picked.size === 0) found.targets = copy.errors.targets;
     setErrors(found);
+    if (found.dates || found.maxRedemptions || found.maxPerUser || found.targets) {
+      setOpenMore((times) => times + 1);
+    }
     if (Object.keys(found).length > 0) return;
 
     const input: NewCoupon = {
@@ -158,7 +168,7 @@ export function CouponForm({
   return (
     <Panel title={copy.title}>
       <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           <TextField
             label={copy.code}
             hint={copy.codeHint}
@@ -194,101 +204,110 @@ export function CouponForm({
             inputMode="decimal"
             autoComplete="off"
           />
-          <TextField
-            label={copy.maxPerUser}
-            error={errors.maxPerUser ?? null}
-            value={maxPerUser}
-            onChange={(event) => {
-              setMaxPerUser(event.target.value);
-            }}
-            inputMode="numeric"
-          />
-          <TextField
-            label={copy.validFrom}
-            hint={copy.validFromHint}
-            type="date"
-            value={validFrom}
-            onChange={(event) => {
-              setValidFrom(event.target.value);
-            }}
-          />
-          <TextField
-            label={copy.validUntil}
-            hint={copy.validUntilHint}
-            error={errors.dates ?? null}
-            type="date"
-            value={validUntil}
-            onChange={(event) => {
-              setValidUntil(event.target.value);
-            }}
-          />
-          <TextField
-            label={copy.maxRedemptions}
-            hint={copy.maxRedemptionsHint}
-            error={errors.maxRedemptions ?? null}
-            value={maxRedemptions}
-            onChange={(event) => {
-              setMaxRedemptions(event.target.value);
-            }}
-            inputMode="numeric"
-          />
-          <SelectField
-            label={copy.scope}
-            value={scope}
-            options={[
-              { value: 'all', label: copy.scopeAll },
-              { value: 'products', label: copy.scopeProducts },
-              { value: 'subjects', label: copy.scopeSubjects },
-            ]}
-            onChange={(event) => {
-              const next = event.target.value;
-              chooseScope(next === 'products' || next === 'subjects' ? next : 'all');
-            }}
-          />
         </div>
-        {scope !== 'all' ? (
-          <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-            <legend className="font-semibold text-fg">{copy.targetsLabel}</legend>
-            {targets.status === 'loading' ? (
-              <p role="status" className="m-0 text-sm text-fg-muted">
-                {copy.targetsLoading}
-              </p>
-            ) : null}
-            {targets.status === 'failed' || (targets.status === 'ready' && list.length === 0) ? (
-              <p className="m-0 text-sm text-fg-muted">{copy.targetsEmpty}</p>
-            ) : null}
-            {list.map((item) => (
-              <CheckboxField
-                key={item.id}
-                label={item.title}
-                checked={picked.has(item.id)}
-                onChange={(event) => {
-                  setPicked((current) => {
-                    const next = new Set(current);
-                    if (event.target.checked) next.add(item.id);
-                    else next.delete(item.id);
-                    return next;
-                  });
-                }}
-              />
-            ))}
-            {errors.targets ? (
-              <p role="alert" className="m-0 text-sm text-danger">
-                {errors.targets}
-              </p>
-            ) : null}
-          </fieldset>
-        ) : null}
-        <TextAreaField
-          label={copy.note}
-          hint={copy.noteHint}
-          value={note}
-          maxLength={500}
-          onChange={(event) => {
-            setNote(event.target.value);
-          }}
-        />
-        <p role="alert" className="m-0 min-h-5 text-sm text-danger">
+        <Disclosure
+          key={openMore}
+          title={copy.moreTitle}
+          summary={copy.moreHint}
+          defaultOpen={openMore > 0}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label={copy.maxPerUser}
+              error={errors.maxPerUser ?? null}
+              value={maxPerUser}
+              onChange={(event) => {
+                setMaxPerUser(event.target.value);
+              }}
+              inputMode="numeric"
+            />
+            <TextField
+              label={copy.validFrom}
+              hint={copy.validFromHint}
+              type="date"
+              value={validFrom}
+              onChange={(event) => {
+                setValidFrom(event.target.value);
+              }}
+            />
+            <TextField
+              label={copy.validUntil}
+              hint={copy.validUntilHint}
+              error={errors.dates ?? null}
+              type="date"
+              value={validUntil}
+              onChange={(event) => {
+                setValidUntil(event.target.value);
+              }}
+            />
+            <TextField
+              label={copy.maxRedemptions}
+              hint={copy.maxRedemptionsHint}
+              error={errors.maxRedemptions ?? null}
+              value={maxRedemptions}
+              onChange={(event) => {
+                setMaxRedemptions(event.target.value);
+              }}
+              inputMode="numeric"
+            />
+            <SelectField
+              label={copy.scope}
+              value={scope}
+              options={[
+                { value: 'all', label: copy.scopeAll },
+                { value: 'products', label: copy.scopeProducts },
+                { value: 'subjects', label: copy.scopeSubjects },
+              ]}
+              onChange={(event) => {
+                const next = event.target.value;
+                chooseScope(next === 'products' || next === 'subjects' ? next : 'all');
+              }}
+            />
+          </div>
+          {scope !== 'all' ? (
+            <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+              <legend className="font-semibold text-fg">{copy.targetsLabel}</legend>
+              {targets.status === 'loading' ? (
+                <p role="status" className="m-0 text-sm text-fg-muted">
+                  {copy.targetsLoading}
+                </p>
+              ) : null}
+              {targets.status === 'failed' || (targets.status === 'ready' && list.length === 0) ? (
+                <p className="m-0 text-sm text-fg-muted">{copy.targetsEmpty}</p>
+              ) : null}
+              {list.map((item) => (
+                <CheckboxField
+                  key={item.id}
+                  label={item.title}
+                  checked={picked.has(item.id)}
+                  onChange={(event) => {
+                    setPicked((current) => {
+                      const next = new Set(current);
+                      if (event.target.checked) next.add(item.id);
+                      else next.delete(item.id);
+                      return next;
+                    });
+                  }}
+                />
+              ))}
+              {errors.targets ? (
+                <p role="alert" className="m-0 text-sm text-danger">
+                  {errors.targets}
+                </p>
+              ) : null}
+            </fieldset>
+          ) : null}
+          <TextAreaField
+            label={copy.note}
+            hint={copy.noteHint}
+            value={note}
+            maxLength={500}
+            onChange={(event) => {
+              setNote(event.target.value);
+            }}
+          />
+        </Disclosure>
+        <p role="alert" className="m-0 text-sm text-danger empty:hidden">
           {errors.form}
         </p>
         <Button type="submit" className="self-start" disabled={busy}>

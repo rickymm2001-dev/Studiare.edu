@@ -7,12 +7,22 @@ import type { Page, TestInfo } from '@playwright/test';
 import type { FakeSupabaseServer } from '../../e2e/support/fakeSupabase';
 import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
+import { boardsText } from '@/i18n/lanes/boards';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { PENDING_INVITE_KEY } from '@/data/attribution/pendingInvite';
 import { installBlogServer, seedPost } from '../../e2e/pregrado/support/blogServer';
 import { IDS } from '../../e2e/pregrado/support/courseWorld';
+import { installContentServer } from '../../e2e/pregrado/support/contentServer';
 import { pushAlert, type CourseServer } from '../../e2e/pregrado/support/courseServer';
-import { ADMIN, expect, signIn, STUDENT, test } from '../../e2e/pregrado/support/fixtures';
+import {
+  ADMIN,
+  expect,
+  INSTRUCTOR,
+  signIn,
+  STUDENT,
+  test,
+} from '../../e2e/pregrado/support/fixtures';
 import {
   installInstructorServer,
   TEST_INSTRUCTOR,
@@ -26,7 +36,7 @@ const lesson = t.lanes.content.lesson;
 const quiz = t.lanes.content.quiz;
 const refunds = t.lanes.commerce.refunds;
 const invite = t.lanes.referrals.invite;
-const admin = t.lanes.panels.courseAdmin;
+const board = boardsText.admin;
 const people = peopleLaneText;
 const home = t.lanes.homeStudent;
 
@@ -356,37 +366,24 @@ test.describe('capturas del panel de administración', () => {
     await signIn(page, cloud, courses, ADMIN, 'admin');
   });
 
+  // Un solo tablero. Se retrata cerrado y después con cada panel abierto
   const sections = [
-    [20, 'admin-accesos', 'accesos', admin.tabs.access],
-    [21, 'admin-compras', 'compras', admin.tabs.orders],
-    [22, 'admin-productos', 'productos', admin.tabs.products],
-    [23, 'admin-instructores', 'instructores', admin.tabs.instructors],
-    [24, 'admin-invitaciones', 'invitaciones', admin.tabs.invites],
-    [25, 'admin-avisos', 'avisos', admin.tabs.alerts],
+    [20, 'admin-tablero', '', 'cerrado'],
+    [21, 'admin-ventas', panelsNav.adminPanels.sales, board.panels.sales.title],
+    [22, 'admin-cursos', panelsNav.adminPanels.courses, board.panels.courses.title],
+    [23, 'admin-cupones', panelsNav.adminPanels.coupons, board.panels.coupons.title],
+    [24, 'admin-comisiones', panelsNav.adminPanels.commissions, board.panels.commissions.title],
+    [25, 'admin-avisos', panelsNav.adminPanels.alerts, board.panels.alerts.title],
+    [26, 'admin-ajustes', panelsNav.adminPanels.settings, board.panels.settings.title],
   ] as const;
-  for (const [number, slug, path, label] of sections) {
-    capture(number, slug, `Panel de cursos, ${label}`, async ({ page }, snap) => {
-      await page.goto(`/admin/cursos/${path}`);
-      await expect(page.getByRole('heading', { level: 1, name: admin.title })).toBeVisible();
-      if (path === 'accesos') {
-        await page.getByRole('textbox', { name: admin.access.searchLabel }).fill(STUDENT.email);
-        await page.getByRole('button', { name: admin.access.searchButton }).click();
-        await page.getByRole('button', { name: admin.access.choose }).first().click();
-        await expect(page.getByText(admin.access.grantsTitle).first()).toBeVisible();
-      }
-      if (path === 'productos') {
-        await expect(page.getByRole('columnheader', { name: admin.prices.colPrice })).toBeVisible();
-      }
+  for (const [number, slug, panel, label] of sections) {
+    capture(number, slug, `Administración, ${label}`, async ({ page }, snap) => {
+      await page.goto(panel === '' ? panelsNav.paths.admin : `${panelsNav.paths.admin}#${panel}`);
+      await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
       await page.waitForLoadState('networkidle');
       await snap();
     });
   }
-  capture(26, 'admin-devoluciones', 'Devoluciones del panel', async ({ page }, snap) => {
-    await page.goto('/admin/cursos/devoluciones');
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await page.waitForLoadState('networkidle');
-    await snap();
-  });
 
   // Personas. Busca a la alumna por su correo y abre su tarjeta con el rol, el alta de promotor y la bitácora
   capture(
@@ -423,12 +420,11 @@ test.describe('capturas del panel de administración', () => {
           note: null,
         },
       );
-      await page.goto(people.path);
-      await expect(page.getByRole('heading', { level: 1, name: people.title })).toBeVisible();
+      await page.goto(panelsNav.paths.adminPeople);
       await page.getByRole('textbox', { name: people.search.label }).fill(STUDENT.email);
       await page.getByRole('button', { name: people.search.button, exact: true }).click();
       await page.getByRole('button', { name: people.search.openLabel(STUDENT.alias) }).click();
-      await expect(page.getByRole('heading', { level: 3, name: people.log.title })).toBeVisible();
+      await page.locator('summary').filter({ hasText: people.log.title }).click();
       await expect(page.getByText(people.log.promoterAdd(ADMIN.alias, 20, 10))).toBeVisible();
       await page.waitForLoadState('networkidle');
       await snap();
@@ -627,4 +623,31 @@ test.describe('capturas del blog', () => {
       await snap();
     },
   );
+});
+
+test.describe('capturas del panel del instructor', () => {
+  test.beforeEach(async ({ page, context, cloud, courses }) => {
+    await installContentServer(context, courses);
+    await signIn(page, cloud, courses, INSTRUCTOR, 'instructor');
+  });
+
+  capture(41, 'instructor-panel', 'Panel del instructor, mis cursos', async ({ page }, snap) => {
+    await page.goto(panelsNav.paths.instructor);
+    await expect(
+      page.getByRole('heading', { level: 1, name: boardsText.instructor.title }),
+    ).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await snap();
+  });
+
+  capture(42, 'instructor-curso', 'Un curso, con una clase abierta', async ({ page }, snap) => {
+    await page.goto(
+      `${t.lanes.panels.instructor.subjectPath(IDS.subjectOne)}#clase-${IDS.lessonMain}`,
+    );
+    await expect(
+      page.getByRole('list', { name: t.lanes.panels.instructor.lesson.filesListLabel }),
+    ).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await snap();
+  });
 });

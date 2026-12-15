@@ -140,8 +140,6 @@ export const cartLaneText = {
   admin: {
     tab: 'Cupones',
     title: 'Cupones',
-    description:
-      'Crea códigos de descuento para el carrito. El código, el tipo y el valor no cambian después de crear el cupón, para que nadie vea un descuento distinto al que se anunció.',
     listLabel: 'Cupones',
     empty: 'Todavía no hay cupones.',
     retry: 'Intentar de nuevo',
@@ -158,8 +156,8 @@ export const cartLaneText = {
     percentOf: (value: string) => `${value} %`,
     scopes: {
       all: 'Todo el catálogo',
-      products: 'Productos elegidos',
-      subjects: 'Materias elegidas',
+      products: 'Lo que elegiste',
+      subjects: 'Cursos elegidos',
     },
     scopeCount: (kind: 'products' | 'subjects', count: number) =>
       kind === 'products'
@@ -167,8 +165,8 @@ export const cartLaneText = {
           ? '1 producto'
           : `${String(count)} productos`
         : count === 1
-          ? '1 materia'
-          : `${String(count)} materias`,
+          ? '1 curso'
+          : `${String(count)} cursos`,
     validity: {
       from: (date: string) => `Desde ${date}`,
       until: (date: string) => `hasta ${date}`,
@@ -190,8 +188,10 @@ export const cartLaneText = {
     updated: (code: string) => `Listo, cambió el cupón ${code}.`,
     form: {
       title: 'Crear un cupón',
+      moreTitle: 'Más opciones',
+      moreHint: 'Vigencia, topes y a qué aplica',
       code: 'Código',
-      codeHint: 'De 4 a 32 letras, números o guiones. Se guarda en mayúsculas.',
+      codeHint: 'De 4 a 32 letras, números o guiones. Ya creado, no cambia.',
       kind: 'Tipo de descuento',
       percent: 'Porcentaje',
       fixed: 'Monto fijo en pesos',
@@ -202,16 +202,16 @@ export const cartLaneText = {
       validFromHint: 'Si lo dejas vacío, empieza al crearlo.',
       validUntil: 'Termina',
       validUntilHint: 'Si lo dejas vacío, no termina.',
-      maxRedemptions: 'Tope total de usos',
+      maxRedemptions: 'Cuántas veces se puede usar en total',
       maxRedemptionsHint: 'Si lo dejas vacío, no hay tope.',
-      maxPerUser: 'Usos por alumno',
+      maxPerUser: 'Cuántas veces por alumno',
       scope: 'Qué cubre',
       scopeAll: 'Todo el catálogo',
-      scopeProducts: 'Productos elegidos',
-      scopeSubjects: 'Materias elegidas',
+      scopeProducts: 'Clases, unidades o cursos elegidos',
+      scopeSubjects: 'Cursos elegidos',
       targetsLabel: 'Elige a qué aplica',
       targetsEmpty: 'No hay nada para elegir todavía.',
-      targetsLoading: 'Cargando productos y materias',
+      targetsLoading: 'Cargando los cursos',
       note: 'Nota interna',
       noteHint: 'Solo la ve el equipo. Hasta 500 letras.',
       submit: 'Crear cupón',

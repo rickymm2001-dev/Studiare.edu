@@ -154,7 +154,7 @@ describe('carga diaria en Ajustes del repaso', () => {
     expect(within(dialog).queryByRole('button', { name: t.settings.saveChanges })).toBeNull();
   });
 
-  it('sin minutos de estudio pide ponerlos en Progreso, donde quedó lo que servía de Plan', async () => {
+  it('sin minutos de estudio no ofrece la sugerencia, porque en pregrado no hay dónde ponerlos', async () => {
     const typing = userEvent.setup();
     app = await renderApp(SCREENS.review.path, {
       user: { dailyMinutes: null },
@@ -163,15 +163,11 @@ describe('carga diaria en Ajustes del repaso', () => {
       },
     });
     const dialog = await openSettings(typing);
-    const section = await within(dialog).findByRole('region', {
-      name: t.dailyLoad.suggestionTitle,
-    });
-    await typing.click(within(section).getByRole('button', { name: t.dailyLoad.calculate }));
-    expect(await within(section).findByText(t.dailyLoad.needsMinutes)).toBeInTheDocument();
-    expect(within(section).getByRole('link', { name: t.dailyLoad.goToPlan })).toHaveAttribute(
-      'href',
-      SCREENS.progress.path,
-    );
+    expect(await within(dialog).findByText(t.dailyLoad.guideTitle)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('region', { name: t.dailyLoad.suggestionTitle })).toBeNull();
+    // Las preguntas al día y la meta de la racha son del simulador del ENARM
+    expect(within(dialog).queryByLabelText(t.settings.questionsPerDay)).toBeNull();
+    expect(within(dialog).queryByLabelText(t.onboarding.goalMetric)).toBeNull();
   });
 
   it('sin límite apaga el campo de nuevas, avisa y la cola deja de recortar', async () => {
@@ -215,7 +211,7 @@ describe('carga diaria en Ajustes del repaso', () => {
 });
 
 describe('banderas de acceso por función', () => {
-  it('una función cerrada en el plan muestra el aviso con el enlace a los planes', async () => {
+  it('una función cerrada en el plan muestra el aviso y dice que los planes llegan pronto', async () => {
     const { FeatureGate } = await import('../shared/FeatureGate');
     const { MemoryRouter } = await import('react-router');
     const { DataProvider } = await import('@/data/DataProvider');
@@ -241,10 +237,9 @@ describe('banderas de acceso por función', () => {
     expect(screen.queryByText('Herramientas')).not.toBeInTheDocument();
     // Cada FeatureGate lee el plan por su cuenta, así que la segunda puede tardar un poco más
     expect(await screen.findByText('Explorar abierto')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: t.billing.featureSeePlans })).toHaveAttribute(
-      'href',
-      SCREENS.subscription.path,
-    );
+    // Sin planes a la venta no hay un enlace que no lleve a ningún lado. El del ENARM va en tests/enarm-en-pausa
+    expect(screen.getByText(t.freePlan.soon)).toBeVisible();
+    expect(screen.queryByRole('link')).toBeNull();
     await resetApp();
   });
 });

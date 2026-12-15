@@ -6,6 +6,7 @@ import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { transcriptEditorLaneText } from '@/i18n/lanes/transcriptEditor';
+import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
 import { ADMIN, expect, signIn, STUDENT, test as base } from './support/fixtures';
 import {
@@ -130,6 +131,7 @@ test.describe('transcripción del alumno', () => {
 test.describe('transcripción en el editor de clase', () => {
   test('el admin sube un VTT, lo guarda como borrador y lo publica', async ({
     page,
+    context,
     cloud,
     courses,
     transcripts,
@@ -137,7 +139,10 @@ test.describe('transcripción en el editor de clase', () => {
     transcripts.transcripts = [];
     await enableFlag(page, cloud);
     await signIn(page, cloud, courses, ADMIN, 'admin');
+    // La dirección que tenía antes la clase lleva a su renglón en la página del curso, ya abierto
+    await installContentServer(context, courses);
     await page.goto(`/instructor/materias/${IDS.subjectOne}/clases/${IDS.lessonMain}`);
+    await expect(page).toHaveURL(new RegExp(`#clase-${IDS.lessonMain}$`));
     await expect(page.getByRole('heading', { name: editor.title, exact: true })).toBeVisible({
       timeout: 20_000,
     });

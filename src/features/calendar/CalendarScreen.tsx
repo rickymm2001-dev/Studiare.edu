@@ -15,7 +15,7 @@ import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
 import { isPregradoBuild } from '@/config/audience';
-import { ENARM_EXAM, examDateFor } from '@/config/exam';
+import { ENARM_EXAM, studyDeadlineFor } from '@/config/exam';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
@@ -157,7 +157,7 @@ function Calendar({ session }: { session: ReadySession }) {
     );
   }, [api.repos, user.id]);
   // La fecha del ENARM es de la plataforma y la del perfil solo la sustituye en la demo (D-059)
-  const examDate = pregrado ? null : examDateFor(user);
+  const examDate = studyDeadlineFor(user);
   const provisionalDate = !pregrado && !user.examDate && ENARM_EXAM.provisional;
   const weeks = useMemo(
     () => (examDate === null ? [] : studyWeeks({ today, examDate, branches: settings.branches })),

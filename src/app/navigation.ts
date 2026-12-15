@@ -26,7 +26,6 @@ import {
   Scale,
   Settings,
   SlidersHorizontal,
-  UserCog,
   UserPlus,
   Users,
   type LucideIcon,
@@ -39,7 +38,6 @@ import { examPaths } from '@/i18n/lanes/examPaths';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
-import { peopleLaneText } from '@/i18n/lanes/people';
 import { screenPath } from './screens';
 
 const courseNav = contentLaneText.nav;
@@ -235,26 +233,33 @@ const studentMain: readonly MainNavItem[] = [
 const adminGroup: NavGroup = {
   label: t.navItems.admin,
   items: [
-    { path: screenPath('adminUsers'), label: t.navItems.users, icon: Users },
-    // Personas. Una sola pantalla para darle o quitarle permisos a alguien por su correo. Solo pregrado
-    { path: peopleLaneText.path, label: peopleLaneText.nav, icon: UserCog, flag: 'courseArea' },
+    // En pregrado toda la administración es una sola pantalla con paneles. Las entradas sueltas son las del ENARM
+    {
+      path: panelsNav.paths.admin,
+      label: panelsNav.admin.nav,
+      icon: SlidersHorizontal,
+      flag: 'courseArea',
+      end: true,
+    },
+    {
+      path: screenPath('adminUsers'),
+      label: t.navItems.users,
+      icon: Users,
+      hiddenBy: 'courseArea',
+    },
     // Pagos, facturas y códigos de influencer (B10)
-    { path: screenPath('adminBilling'), label: t.navItems.billing, icon: Receipt },
-    // Panel de cursos (D2). Accesos a mano, compras, productos y precios, instructores y avisos. Solo pregrado
     {
-      path: panelsNav.paths.courseAdmin,
-      label: panelsNav.courseAdmin.nav,
-      icon: GraduationCap,
-      flag: 'courseArea',
+      path: screenPath('adminBilling'),
+      label: t.navItems.billing,
+      icon: Receipt,
+      hiddenBy: 'courseArea',
     },
-    // El admin llega a editar el contenido de las materias por el panel del instructor
     {
-      path: panelsNav.paths.instructorSubjects,
-      label: panelsNav.courseAdmin.contentNav,
-      icon: BookOpenCheck,
-      flag: 'courseArea',
+      path: screenPath('aiCosts'),
+      label: t.navItems.costs,
+      icon: Coins,
+      hiddenBy: 'courseArea',
     },
-    { path: screenPath('aiCosts'), label: t.navItems.costs, icon: Coins },
     // Auditoría de la IA (B12), la compuerta 1 de los motores de IA
     {
       path: screenPath('aiAudit'),
@@ -270,7 +275,12 @@ const adminGroup: NavGroup = {
       flag: 'enarmArea',
     },
     // Sin engrane, que es solo de Configuración (comentario 3)
-    { path: screenPath('adminSettings'), label: t.navItems.platform, icon: SlidersHorizontal },
+    {
+      path: screenPath('adminSettings'),
+      label: t.navItems.platform,
+      icon: SlidersHorizontal,
+      hiddenBy: 'courseArea',
+    },
     bank,
     // Banco en la nube (B11). Con íconos que ya carga la app, por el presupuesto del JavaScript inicial.
     // Database ya es del Banco del médico y los mazos comparten el de Repasar y Mazos
@@ -290,6 +300,7 @@ const adminGroup: NavGroup = {
       path: screenPath('deckCatalogAdmin'),
       label: t.screens.deckCatalogAdmin.title,
       icon: BookOpenCheck,
+      hiddenBy: 'courseArea',
     },
     // Único lugar para cambiar de base y generar alumnos simulados. En producción se esconde (5.4)
     {
@@ -301,32 +312,14 @@ const adminGroup: NavGroup = {
   ],
 };
 
-// Panel del instructor (D1). Solo en pregrado, porque courseArea está apagada en la otra construcción
+// Panel del instructor. Una sola pantalla con paneles. Solo en pregrado
 const instructorGroup: NavGroup = {
   label: panelsNav.instructor.nav,
   items: [
     {
-      path: panelsNav.paths.instructorSubjects,
-      label: panelsNav.instructor.tabs.subjects,
+      path: panelsNav.paths.instructor,
+      label: panelsNav.instructor.nav,
       icon: GraduationCap,
-      flag: 'courseArea',
-    },
-    {
-      path: panelsNav.paths.instructorStudents,
-      label: panelsNav.instructor.tabs.students,
-      icon: Users,
-      flag: 'courseArea',
-    },
-    {
-      path: panelsNav.paths.instructorSales,
-      label: panelsNav.instructor.tabs.sales,
-      icon: Receipt,
-      flag: 'courseArea',
-    },
-    {
-      path: panelsNav.paths.instructorBooking,
-      label: panelsNav.instructor.tabs.booking,
-      icon: CalendarDays,
       flag: 'courseArea',
     },
   ],
@@ -447,7 +440,11 @@ export function moreSections(nav: RoleNav): MoreSection[] {
  * grupo de rol, Instructor y Administración, con su nombre. Sin bloques vacíos
  */
 export function accountSections(nav: RoleNav): MoreSection[] {
-  return [{ items: nav.pinned }, ...nav.groups].filter((section) => section.items.length > 0);
+  // Un grupo con una sola entrada que se llama igual va sin su nombre, para no decir dos veces Administración
+  const groups = nav.groups.map(({ label, items }): MoreSection =>
+    items.length === 1 && items[0]?.label === label ? { items } : { label, items },
+  );
+  return [{ items: nav.pinned }, ...groups].filter((section) => section.items.length > 0);
 }
 
 /** Cuenta queda activa cuando la pantalla abierta es una de las suyas */

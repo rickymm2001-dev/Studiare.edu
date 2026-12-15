@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Button } from '@/ui/components/button';
 import { Card, CardTitle } from '@/ui/components/card';
+import { useCardNesting } from '@/ui/components/cardNesting';
 import { failureText, text, type Failure } from './courseAdminState';
 
 /** El aviso de una falla con Intentar de nuevo. Lo lee el lector de pantalla al aparecer */
@@ -144,7 +145,10 @@ export function Pager({
   );
 }
 
-/** Una tarjeta con título y un id para etiquetarla */
+/**
+ * Una tarjeta con título y un id para etiquetarla. Dentro de un panel que ya lleva ese título no lo repite, y el
+ * nombre queda para el lector de pantalla
+ */
 export function Panel({
   title,
   description,
@@ -155,12 +159,19 @@ export function Panel({
   children: ReactNode;
 }) {
   const id = useId();
+  const repeated = useCardNesting()?.title === title;
   return (
-    <Card aria-labelledby={id} className="flex flex-col gap-3" lift={false}>
-      <div className="flex flex-col gap-1">
-        <CardTitle id={id}>{title}</CardTitle>
-        {description ? <p className="text-sm text-fg-muted">{description}</p> : null}
-      </div>
+    <Card
+      {...(repeated ? { 'aria-label': title } : { 'aria-labelledby': id })}
+      className="flex flex-col gap-3"
+      lift={false}
+    >
+      {repeated && !description ? null : (
+        <div className="flex flex-col gap-1">
+          {repeated ? null : <CardTitle id={id}>{title}</CardTitle>}
+          {description ? <p className="text-sm text-fg-muted">{description}</p> : null}
+        </div>
+      )}
       {children}
     </Card>
   );

@@ -168,17 +168,15 @@ describe('exportar desde Mazos', () => {
 // Subir mazos en el plan Gratis (respuesta 20, B8). Se ve su vista previa con el candado y exportar
 // los mazos propios sigue abierto, porque son datos del alumno
 describe('subir mazos en el plan Gratis', () => {
-  it('muestra la vista previa con su candado y Ver planes, sin elegir archivo', async () => {
+  it('muestra la vista previa con su candado, que dice que los planes llegan pronto, sin elegir archivo', async () => {
     app = await renderApp(SCREENS.decks.path);
     const preview = await screen.findByRole('region', { name: t.freePlan.importDecks.title }, WAIT);
     for (const point of t.freePlan.importDecks.points) {
       expect(within(preview).getByText(point)).toBeVisible();
     }
     expect(within(preview).getByText(t.freePlan.importDecks.kept)).toBeVisible();
-    expect(within(preview).getByRole('link', { name: t.billing.featureSeePlans })).toHaveAttribute(
-      'href',
-      SCREENS.subscription.path,
-    );
+    expect(within(preview).getByText(t.freePlan.soon)).toBeVisible();
+    expect(within(preview).queryByRole('link', { name: t.billing.featureSeePlans })).toBeNull();
     expect(screen.queryByLabelText(t.importer.fileLabel)).toBeNull();
     expect(screen.queryByRole('heading', { name: t.importer.title })).toBeNull();
   });

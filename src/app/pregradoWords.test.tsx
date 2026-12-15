@@ -32,10 +32,15 @@ const STUDENT_PATHS = [
   '/apuntes',
   '/calendario',
   '/configuracion',
-  '/suscripcion',
-  '/encuesta',
+  '/cuenta/compras',
   '/rol',
   '/cursos',
+] as const;
+
+/** Las pantallas del ENARM que un alumno pudo guardar. En pregrado llevan a otra, que tampoco habla de él */
+const REDIRECTED_PATHS = [
+  ['/suscripcion', '/cuenta/compras'],
+  ['/encuesta', '/'],
 ] as const;
 
 /** Las que cambian con un plan de pago */
@@ -146,6 +151,15 @@ describe.runIf(isPregradoBuild())('pregrado no habla del ENARM en lo visible (G1
     it(`${path} con sesión`, async () => {
       app = await renderApp(path);
       await settled();
+      expect(hitsIn(visibleText()).join(' | ')).toBe('');
+    }, 60_000);
+  }
+
+  for (const [from, to] of REDIRECTED_PATHS) {
+    it(`${from} con sesión lleva a ${to}`, async () => {
+      app = await renderApp(from);
+      await settled();
+      expect(app.router.state.location.pathname).toBe(to);
       expect(hitsIn(visibleText()).join(' | ')).toBe('');
     }, 60_000);
   }

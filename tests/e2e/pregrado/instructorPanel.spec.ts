@@ -1,0 +1,90 @@
+// Pregrado, el panel del instructor en una sola pantalla y la página de un curso, con la clase que se abre ahí mismo.
+// El servidor simulado guarda lo que se crea, así que cada paso se comprueba en pantalla y en lo que recibió
+import { t } from '@/i18n/es-MX';
+import { boardsText } from '@/i18n/lanes/boards';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { installContentServer, type ContentServer } from './support/contentServer';
+import { IDS } from './support/courseWorld';
+import { expect, INSTRUCTOR, signIn, test as base } from './support/fixtures';
+
+const test = base.extend<{ content: ContentServer }>({
+  content: [
+    // Pide courses para instalarse después del servidor de cursos y atender antes que él
+    async ({ context, courses }, use) => {
+      await use(await installContentServer(context, courses));
+    },
+    { auto: true },
+  ],
+});
+
+const text = t.lanes.panels.instructor;
+const board = boardsText.instructor;
+const coursePath = text.subjectPath(IDS.subjectOne);
+
+test.describe('panel del instructor', () => {
+  test.beforeEach(async ({ page, cloud, courses }) => {
+    await signIn(page, cloud, courses, INSTRUCTOR, 'instructor');
+  });
+
+  test('abre en sus cursos, y alumnos y ventas se abren sin salir de la pantalla', async ({
+    page,
+  }) => {
+    await page.goto(panelsNav.paths.instructor);
+    await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Materia de prueba Uno' })).toBeVisible();
+    await page.getByRole('button', { name: board.panels.students.title }).click();
+    await expect(page).toHaveURL(/#alumnos$/);
+    await expect(page.getByText('Alumna Prueba').first()).toBeVisible();
+    await page.getByRole('button', { name: board.panels.sales.title }).click();
+    await expect(page).toHaveURL(/#ventas$/);
+    await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
+  });
+
+  test('de cero a un curso con su unidad, su clase y su cuestionario', async ({
+    page,
+    content,
+  }) => {
+    await page.goto(panelsNav.paths.instructor);
+    await page.getByRole('textbox', { name: text.subjects.createTitle }).fill('Curso de prueba');
+    await page.getByRole('button', { name: text.subjects.createButton }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Curso de prueba' })).toBeVisible();
+
+    await page.getByRole('textbox', { name: text.subject.newBlockTitle }).fill('Unidad de prueba');
+    await page.getByRole('button', { name: text.subject.newBlockButton }).click();
+    await expect(page.getByRole('heading', { level: 3, name: 'Unidad de prueba' })).toBeVisible();
+
+    await page
+      .getByRole('textbox', { name: text.subject.newLessonLabel('Unidad de prueba') })
+      .fill('Clase de prueba');
+    await page.getByRole('button', { name: text.subject.newLessonButton }).click();
+    const lesson = page.getByRole('button', { name: /^Clase de prueba/ });
+    await expect(lesson).toHaveAttribute('aria-expanded', 'false');
+
+    await lesson.click();
+    await expect(lesson).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByText(text.lesson.videoEmpty)).toBeVisible();
+    const quizzes = page.getByRole('region', { name: text.lesson.quizzesTitle });
+    await quizzes
+      .getByRole('textbox', { name: text.quizzes.createTitle })
+      .fill('Cuestionario nuevo de prueba');
+    await quizzes.getByRole('button', { name: text.quizzes.createButton }).click();
+    await expect(quizzes.getByText(text.quizzes.created)).toBeVisible();
+    expect(content.callsTo('instr_create_quiz')[0]?.args).toMatchObject({ p_scope: 'lesson' });
+  });
+
+  test('la clase se abre por su dirección, también por la que tenía antes', async ({ page }) => {
+    await page.goto(`${coursePath}/clases/${IDS.lessonMain}`);
+    await expect(page).toHaveURL(new RegExp(`${coursePath}#clase-${IDS.lessonMain}$`));
+    const lesson = page.getByRole('button', { name: /^Clase principal de prueba/ });
+    await expect(lesson).toHaveAttribute('aria-expanded', 'true');
+    await expect(lesson).toBeInViewport();
+    await expect(page.getByRole('list', { name: text.lesson.filesListLabel })).toBeVisible();
+  });
+
+  test('esconde una clase desde su renglón', async ({ page, courses }) => {
+    await page.goto(coursePath);
+    await page.getByRole('button', { name: text.hideFor('Clase principal de prueba') }).click();
+    await expect(page.getByText(text.hidden)).toBeVisible();
+    expect(courses.world.lessons.find((row) => row.id === IDS.lessonMain)?.status).toBe('hidden');
+  });
+});

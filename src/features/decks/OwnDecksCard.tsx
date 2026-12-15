@@ -2,7 +2,7 @@
 // falladas y los que crea a mano, que se pueden llenar de tarjetas y borrar. Cada mazo de primer
 // nivel dice sus temas, que salen de sus submazos o etiquetas (B4 del plan del cambio).
 import { Layers, PencilLine } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { useDataApi } from '@/data/context';
@@ -20,6 +20,7 @@ import {
   flattenDeckTree,
 } from '@/engines/deckTree';
 import { t } from '@/i18n/es-MX';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Card, CardHeader, CardTitle } from '@/ui/components/card';
 import { SelectField, TextField } from '@/ui/components/field';
@@ -34,6 +35,7 @@ export function OwnDecksCard({
   cardsByDeck,
   topics,
   states,
+  insights,
 }: {
   session: ReadySession;
   /** Los mazos del alumno, de Mis errores y a mano */
@@ -42,6 +44,8 @@ export function OwnDecksCard({
   /** Los temas de cada mazo de primer nivel, por su ID */
   topics: ReadonlyMap<string, TopicOutline>;
   states: ReadonlyMap<string, FsrsCardState>;
+  /** Las acciones y las cifras de cada mazo dentro de su fila, para no repetir la lista en otra tarjeta */
+  insights?: (deck: Deck) => ReactNode;
 }) {
   const api = useDataApi();
   const [editing, setEditing] = useState<Deck | null>(null);
@@ -111,7 +115,13 @@ export function OwnDecksCard({
       <CardHeader>
         <CardTitle id="tus-mazos-titulo">{t.decks.yoursTitle}</CardTitle>
       </CardHeader>
-      <ul className="grid gap-3 md:grid-cols-2">
+      <ul
+        className={cn(
+          insights
+            ? 'flex flex-col divide-y divide-line [&>li]:py-4 [&>li]:first:pt-0 [&>li]:last:pb-0'
+            : 'grid gap-3 md:grid-cols-2',
+        )}
+      >
         {ordered.map(({ deck }) => {
           const cardIds = cardsByDeck.get(deck.id) ?? [];
           const studied = cardIds.filter((cardId) => states.has(cardId)).length;
@@ -132,6 +142,7 @@ export function OwnDecksCard({
                     : t.decks.progress(studied, cardIds.length)}
                 </span>
                 <DeckTopics deckName={deck.name} outline={topics.get(deck.id)} className="w-full" />
+                {insights ? <div className="my-1 w-full empty:hidden">{insights(deck)}</div> : null}
                 {confirmingId === deck.id ? (
                   <div className="flex flex-col gap-2">
                     <p className="text-sm font-medium">{t.decks.confirmDelete(deck.name)}</p>
@@ -163,9 +174,11 @@ export function OwnDecksCard({
                   </div>
                 ) : (
                   <div className="flex flex-wrap gap-1">
-                    <Button asChild size="sm" variant="ghost">
-                      <Link to={screenPath('review')}>{t.widgets.today.review}</Link>
-                    </Button>
+                    {insights ? null : (
+                      <Button asChild size="sm" variant="ghost">
+                        <Link to={screenPath('review')}>{t.widgets.today.review}</Link>
+                      </Button>
+                    )}
                     {manual ? (
                       <>
                         <Button

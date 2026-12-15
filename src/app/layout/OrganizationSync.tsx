@@ -3,6 +3,7 @@
 // pinta nada y no hace nada si no hay mazos que reacomodar. El caso de uso, con los mazos y la tabla
 // de nombres, se baja aparte solo cuando hay mazos seguidos, así no pesa en el JavaScript inicial.
 import { useEffect } from 'react';
+import { isPregradoBuild } from '@/config/audience';
 import { useDataApi } from '@/data/context';
 import { loadCatalog } from '@/features/decks/useDeckCatalog';
 import { useSession } from '../session';
@@ -13,7 +14,8 @@ export function OrganizationSync() {
   const userId = session.status === 'ready' && !session.isDemo ? session.user.id : null;
   const followed = session.status === 'ready' ? session.settings.followedDecks.join('|') : '';
   useEffect(() => {
-    if (!userId || followed === '') return;
+    // Los mazos precargados son del ENARM y en pregrado no se ven, así que no hay qué reacomodar
+    if (!userId || followed === '' || isPregradoBuild()) return;
     // Un fallo aquí no debe tumbar la app. Se reintenta al abrirla otra vez
     void import('@/data/usecases/decks')
       .then(({ ensurePreloadedTree }) => ensurePreloadedTree(api, followed.split('|'), loadCatalog))

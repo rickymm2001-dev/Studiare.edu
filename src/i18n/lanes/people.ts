@@ -1,6 +1,6 @@
-// Textos de la pantalla Personas del administrador (/admin/personas). Una sola pantalla para buscar a alguien por su
-// correo y darle o quitarle Administrador, Instructor o Promotor, con su bitácora a la vista. Español de México con
-// trato de tú. Nada de códigos de error ni de identificadores en los avisos
+// Textos del panel Personas de Administración. Una sola lista para encontrar a alguien y, en su tarjeta, su rol, los
+// cursos que puede ver, su alta de promotor, su dispositivo y su bitácora. Español de México con trato de tú. Nada de
+// códigos de error ni de identificadores en los avisos
 import type { RoleChangeDenied } from '@/engines/roles';
 
 type RoleKey = 'student' | 'instructor' | 'admin' | 'owner' | 'physician';
@@ -13,33 +13,31 @@ const roleNames: Record<RoleKey, string> = {
   physician: 'Médico',
 };
 
+const rolePlurals: Partial<Record<RoleKey, string>> = {
+  student: 'Alumnos',
+  instructor: 'Instructores',
+  admin: 'Administradores',
+  owner: 'Dueño',
+};
+
 const pct = (value: number): string => `${value.toLocaleString('es-MX')} %`;
 
 export const peopleLaneText = {
-  path: '/admin/personas',
-  nav: 'Personas',
-  title: 'Personas',
-  description:
-    'Busca a alguien por su correo y dale o quítale permisos. Cada cambio queda en su bitácora.',
-  roleNames,
   roleName: (role: string): string =>
     (roleNames as Record<string, string>)[role] ?? 'Sin rol conocido',
+  rolePlural: (role: string): string =>
+    (rolePlurals as Record<string, string>)[role] ?? 'Sin rol conocido',
   search: {
     label: 'Correo o nombre',
-    hint: 'Escribe al menos tres letras.',
+    roleLabel: 'Ver',
+    allRoles: 'Todas las personas',
     button: 'Buscar',
     searching: 'Buscando',
     tooShort: 'Escribe al menos tres letras del correo o del nombre.',
-    guide:
-      'Empieza buscando a una persona por su correo. Aquí verás su rol, si es promotor y todo lo que se le ha cambiado.',
-    none: 'No encontramos a nadie con ese correo o nombre. Revisa que ya haya creado su cuenta.',
-    resultsLabel: 'Resultados de la búsqueda',
-    count: (shown: number, total: number) =>
-      total > shown
-        ? `Mostrando ${String(shown)} de ${String(total)} personas. Escribe más del correo para acotar.`
-        : shown === 1
-          ? '1 persona encontrada.'
-          : `${String(shown)} personas encontradas.`,
+    none: 'No encontramos a nadie. Revisa el correo y que ya haya creado su cuenta.',
+    resultsLabel: 'Personas',
+    count: (total: number) =>
+      total === 1 ? '1 persona' : `${total.toLocaleString('es-MX')} personas`,
     open: 'Abrir',
     openLabel: (alias: string) => `Abrir a ${alias}`,
     noEmail: 'Sin correo',
@@ -50,10 +48,12 @@ export const peopleLaneText = {
   card: {
     close: 'Cerrar',
     closeLabel: (alias: string) => `Cerrar la tarjeta de ${alias}`,
-    email: 'Correo',
-    since: 'Cuenta desde',
-    role: 'Rol actual',
+    since: (date: string) => `Cuenta desde el ${date}`,
     you: 'Es tu cuenta',
+    access: 'Cursos que puede ver',
+    accessHint: 'Dale o quítale un curso',
+    device: 'Dispositivo',
+    deviceHint: 'Para cuando no puede entrar',
     failedTitle: 'No pudimos abrir a esta persona.',
   },
   role: {
@@ -61,13 +61,13 @@ export const peopleLaneText = {
     hint: 'Una cuenta tiene un solo rol.',
     descriptions: {
       student: 'Estudia con sus accesos y compras. No ve nada de administración.',
-      instructor: 'Crea y edita sus materias y ve a sus alumnos y sus ventas.',
+      instructor: 'Crea y edita sus cursos y ve a sus alumnos y sus ventas.',
       admin: 'Ve compras, precios y datos de todos los alumnos y cambia permisos.',
     },
     subjects: (count: number) =>
-      count === 1 ? 'Tiene 1 materia.' : `Tiene ${String(count)} materias.`,
+      count === 1 ? 'Tiene 1 curso.' : `Tiene ${String(count)} cursos.`,
     ownerNote: 'Es el dueño de la plataforma. Su rol no se cambia desde aquí.',
-    physicianNote: 'Tiene un rol del ENARM que no se maneja en esta versión.',
+    physicianNote: 'Su rol es de otra versión de Studiare y no se cambia desde aquí.',
     save: 'Guardar rol',
     saveLabel: (alias: string) => `Guardar el rol de ${alias}`,
     twoStep: 'Al entrar le pediremos activar la verificación en dos pasos.',
@@ -80,13 +80,13 @@ export const peopleLaneText = {
     } satisfies Record<RoleChangeDenied, string>,
     keepSubjects: (count: number) =>
       count === 1
-        ? 'Primero reasigna su materia en Cursos, Instructores.'
-        : `Primero reasigna sus ${String(count)} materias en Cursos, Instructores.`,
+        ? 'Primero pasa su curso a otro instructor en Cursos y precios.'
+        : `Primero pasa sus ${String(count)} cursos a otro instructor en Cursos y precios.`,
     confirmTitle: 'Confirma el cambio de rol',
     confirmBody: (alias: string, from: string, to: string, effect: string) =>
       `${alias} pasa de ${from} a ${to}. ${effect}`,
     effects: {
-      instructor: 'Podrá crear y editar sus materias.',
+      instructor: 'Podrá crear y editar sus cursos.',
       admin: 'Un administrador ve compras, precios y datos de todos los alumnos.',
       student: 'Ya no tendrá permisos de equipo y estudiará como cualquier alumno.',
     },
@@ -123,8 +123,6 @@ export const peopleLaneText = {
       'Revisa las tasas. El directo va de 0 a 30, el segundo nivel de 0 a 20 y el segundo no puede superar al directo.',
     reasonNeeded: 'Escribe el motivo, de 3 a 300 letras.',
     revokeReasonHint: 'Obligatorio, de 3 a 300 letras. Queda en la bitácora de esta persona.',
-    viewIn: 'Ver en Personas',
-    editIn: 'Editar en Personas',
     add: 'Dar de alta',
     addLabel: (alias: string) => `Dar de alta como promotor a ${alias}`,
     saveRates: 'Guardar tasas',
@@ -150,7 +148,7 @@ export const peopleLaneText = {
     alreadyRevoked: (alias: string) => `${alias} ya no era promotor.`,
   },
   log: {
-    title: 'Bitácora de esta persona',
+    title: 'Historial de cambios',
     empty: 'Todavía no hay cambios registrados para esta persona.',
     more: 'Ver más',
     unavailable: 'La bitácora estará disponible cuando se aplique la actualización del servidor.',
@@ -171,18 +169,18 @@ export const peopleLaneText = {
     accessGranted: (who: string, scope: string) => `${who} dio acceso a ${scope}`,
     accessRevoked: (who: string) => `${who} quitó un acceso`,
     subjectAssigned: (who: string, title: string | null) =>
-      title === null ? `${who} asignó una materia` : `${who} asignó la materia ${title}`,
+      title === null ? `${who} asignó un curso` : `${who} asignó el curso ${title}`,
     payout: (who: string) => `${who} registró un pago de comisiones`,
     bookingUrl: (who: string) => `${who} cambió la liga de asesorías`,
     reviewHidden: (who: string) => `${who} ocultó una reseña`,
     reviewShown: (who: string) => `${who} volvió a mostrar una reseña`,
-    panelWrite: (who: string) => `${who} editó contenido de una materia`,
+    panelWrite: (who: string) => `${who} editó contenido de un curso`,
     otherCourse: (who: string) => `${who} hizo un cambio en sus cursos`,
     otherPromoter: (who: string) => `${who} cambió algo de su alta como promotor`,
     scopes: {
       lesson: 'una clase',
-      block: 'un bloque',
-      subject: 'una materia',
+      block: 'una unidad',
+      subject: 'un curso',
       tools: 'las herramientas de estudio',
       all_courses: 'todos los cursos',
     } as Record<string, string>,
@@ -195,7 +193,7 @@ export const peopleLaneText = {
     unknown: 'No se pudo completar. Inténtalo de nuevo.',
     log_missing: 'La bitácora aún no está disponible en el servidor.',
     instructorOtherRole: 'Solo un alumno puede pasar a instructor. Primero déjalo como alumno.',
-    instructorHasSubjects: 'Primero reasigna sus materias en Cursos, Instructores.',
+    instructorHasSubjects: 'Primero pasa sus cursos a otro instructor en Cursos y precios.',
     accountMissing: 'Esa cuenta ya no existe.',
   },
 } as const;

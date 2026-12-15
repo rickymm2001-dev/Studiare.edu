@@ -50,10 +50,14 @@ export function QuestionForm({
         ],
   );
   const [correct, setCorrect] = useState<string[]>(
-    question && (question.kind === 'single' || question.kind === 'multiple') ? (question.correct ?? []) : [],
+    question && (question.kind === 'single' || question.kind === 'multiple')
+      ? (question.correct ?? [])
+      : [],
   );
   const [truth, setTruth] = useState<'true' | 'false' | ''>(
-    question?.kind === 'true_false' && question.correct?.[0] ? (question.correct[0] as 'true' | 'false') : '',
+    question?.kind === 'true_false' && question.correct?.[0]
+      ? (question.correct[0] as 'true' | 'false')
+      : '',
   );
   const [accepted, setAccepted] = useState(
     question?.kind === 'fill_blank' ? (question.correct ?? []).join('\n') : '',
@@ -67,7 +71,9 @@ export function QuestionForm({
 
   const build = (): QuestionInput | string => {
     if (prompt.trim() === '') return copy.needPrompt;
-    const biasTags = tags.filter((t) => t.tag.trim() !== '').map((t) => ({ tag: t.tag.trim(), aiGenerated: t.aiGenerated }));
+    const biasTags = tags
+      .filter((t) => t.tag.trim() !== '')
+      .map((t) => ({ tag: t.tag.trim(), aiGenerated: t.aiGenerated }));
     const base = { kind, prompt: prompt.trim(), explanation: explanation.trim(), biasTags };
     if (choice) {
       const filled = options.filter((o) => o.text.trim() !== '');
@@ -108,8 +114,12 @@ export function QuestionForm({
   };
 
   return (
-    <form className="flex flex-col gap-3 rounded-lg border-[1.5px] border-line-strong p-3" onSubmit={submit}>
-      <h4 className="text-base font-bold">{heading}</h4>
+    <form
+      aria-label={heading}
+      className="flex flex-col gap-3 rounded-lg border-[1.5px] border-line-strong p-3"
+      onSubmit={submit}
+    >
+      <p className="text-base font-bold">{heading}</p>
       <SelectField
         label={copy.kindLabel}
         value={kind}
@@ -137,7 +147,11 @@ export function QuestionForm({
                 value={option.text}
                 maxLength={500}
                 onChange={(event) => {
-                  setOptions(options.map((o) => (o.id === option.id ? { ...o, text: event.target.value } : o)));
+                  setOptions(
+                    options.map((o) =>
+                      o.id === option.id ? { ...o, text: event.target.value } : o,
+                    ),
+                  );
                 }}
               />
               <CheckboxField
@@ -221,59 +235,52 @@ export function QuestionForm({
           setExplanation(event.target.value);
         }}
       />
-      <fieldset className="flex flex-col gap-2">
-        <legend className="font-semibold">{copy.biasLabel}</legend>
-        <p className="text-sm text-fg-muted">{copy.biasHint}</p>
-        {tags.map((tag, index) => (
-          <div key={index} className="flex flex-wrap items-end gap-2">
-            <TextField
-              label={copy.biasTagLabel(index + 1)}
-              value={tag.tag}
-              maxLength={80}
-              onChange={(event) => {
-                setTags(tags.map((t, i) => (i === index ? { ...t, tag: event.target.value } : t)));
-              }}
-            />
-            {tag.aiGenerated ? (
-              <>
-                <span className="rounded-full bg-sim px-2 py-1 text-xs font-semibold text-sim-fg">{copy.biasAi}</span>
-                <CheckboxField
-                  label={copy.biasReviewed(index + 1)}
-                  checked={false}
-                  onChange={() => {
-                    setTags(tags.map((t, i) => (i === index ? { ...t, aiGenerated: false } : t)));
-                  }}
-                />
-              </>
-            ) : null}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-label={copy.biasRemove(index + 1)}
-              onClick={() => {
-                setTags(tags.filter((_, i) => i !== index));
-              }}
-            >
-              {text.delete}
-            </Button>
-          </div>
-        ))}
-        {tags.length < 5 ? (
-          <div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setTags([...tags, { tag: '', aiGenerated: false }]);
-              }}
-            >
-              {copy.biasAdd}
-            </Button>
-          </div>
-        ) : null}
-      </fieldset>
+      {/* Solo cuando la IA ya propuso una etiqueta, para que el instructor la corrija */}
+      {tags.length > 0 ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="font-semibold">{copy.biasLabel}</legend>
+          <p className="text-sm text-fg-muted">{copy.biasHint}</p>
+          {tags.map((tag, index) => (
+            <div key={index} className="flex flex-wrap items-end gap-2">
+              <TextField
+                label={copy.biasTagLabel(index + 1)}
+                value={tag.tag}
+                maxLength={80}
+                onChange={(event) => {
+                  setTags(
+                    tags.map((t, i) => (i === index ? { ...t, tag: event.target.value } : t)),
+                  );
+                }}
+              />
+              {tag.aiGenerated ? (
+                <>
+                  <span className="rounded-full bg-sim px-2 py-1 text-xs font-semibold text-sim-fg">
+                    {copy.biasAi}
+                  </span>
+                  <CheckboxField
+                    label={copy.biasReviewed(index + 1)}
+                    checked={false}
+                    onChange={() => {
+                      setTags(tags.map((t, i) => (i === index ? { ...t, aiGenerated: false } : t)));
+                    }}
+                  />
+                </>
+              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={copy.biasRemove(index + 1)}
+                onClick={() => {
+                  setTags(tags.filter((_, i) => i !== index));
+                }}
+              >
+                {text.delete}
+              </Button>
+            </div>
+          ))}
+        </fieldset>
+      ) : null}
       {problem ? (
         <p role="alert" className="text-sm text-danger">
           {problem}

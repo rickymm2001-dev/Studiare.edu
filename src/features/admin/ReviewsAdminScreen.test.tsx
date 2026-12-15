@@ -106,12 +106,10 @@ describe('ReviewsAdminScreen', () => {
     });
   });
 
-  it('con la bandera apagada no pide nada y lleva a Accesos', () => {
+  it('con la bandera apagada no pinta ni pide nada', () => {
     const api = fakeApi();
-    renderScreen(api, false);
+    const { container } = renderScreen(api, false);
+    expect(container).toBeEmptyDOMElement();
     expect(api.listReviews).not.toHaveBeenCalled();
-    expect(
-      screen.queryByText('Las reseñas que dejan los alumnos con acceso', { exact: false }),
-    ).toBeNull();
   });
 });

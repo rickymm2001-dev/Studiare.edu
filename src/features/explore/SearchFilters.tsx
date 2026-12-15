@@ -15,6 +15,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
+import { isPregradoBuild } from '@/config/audience';
 import {
   CARD_STATES,
   type CardSearchFacets,
@@ -293,17 +294,20 @@ function MoreChoices({
             onChange({ kind: event.target.value });
           }}
         />
-        <SelectField
-          label={text.origin}
-          value={view.origin}
-          options={(['all', 'preloaded', 'own'] as const).map((value) => ({
-            value,
-            label: text.origins[value],
-          }))}
-          onChange={(event) => {
-            onChange({ origin: event.target.value as SearchView['origin'] });
-          }}
-        />
+        {/* Los mazos precargados son del ENARM. En pregrado todas las tarjetas son del alumno */}
+        {isPregradoBuild() ? null : (
+          <SelectField
+            label={text.origin}
+            value={view.origin}
+            options={(['all', 'preloaded', 'own'] as const).map((value) => ({
+              value,
+              label: text.origins[value],
+            }))}
+            onChange={(event) => {
+              onChange({ origin: event.target.value as SearchView['origin'] });
+            }}
+          />
+        )}
         <SelectField
           label={text.sort}
           value={view.sort.key}

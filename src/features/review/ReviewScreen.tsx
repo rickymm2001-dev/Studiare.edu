@@ -294,7 +294,10 @@ function ReviewLoader({ session }: { session: ReadySession }) {
       const topic = topicOfCard.get(card.id) ?? null;
       return [
         card.id,
-        noteBranch.get(card.noteId) ?? (topic ? (BRANCH_OF_TOPIC.get(topic) ?? null) : null),
+        // Las ramas son del ENARM, en pregrado ninguna tarjeta las lleva
+        isPregradoBuild()
+          ? null
+          : (noteBranch.get(card.noteId) ?? (topic ? (BRANCH_OF_TOPIC.get(topic) ?? null) : null)),
       ];
     }),
   );

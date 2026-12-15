@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+// Cuentas de la nube en Admin, Usuarios, solo en la construcción del ENARM. En pregrado la lista y los roles viven en
+// Personas y se prueban en people/PeoplePanel.test.tsx
 import 'fake-indexeddb/auto';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

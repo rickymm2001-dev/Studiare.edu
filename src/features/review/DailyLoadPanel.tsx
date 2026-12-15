@@ -6,7 +6,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
-import { examDateFor } from '@/config/exam';
+import { isPregradoBuild } from '@/config/audience';
+import { studyDeadlineFor } from '@/config/exam';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
 import { useDataApi } from '@/data/context';
 import type { Card } from '@/data/schemas/decks';
@@ -27,6 +28,7 @@ import { schedulerConfig } from './schedulerConfig';
 import { latestCardStates } from './study';
 
 const RULES = DEFAULT_THRESHOLDS.daily;
+const pregrado = isPregradoBuild();
 
 export function DailyLoadPanel({
   session,
@@ -44,7 +46,11 @@ export function DailyLoadPanel({
       <FeatureGate userId={user.id} feature="guideProfile">
         <GuideProfile session={session} />
       </FeatureGate>
-      <NewPerDay session={session} cards={cards} events={events} />
+      {/* La sugerencia parte de los minutos al día, que se ponen en el plan por semanas del ENARM. En pregrado no
+          hay dónde ponerlos, así que sin ellos no se ofrece */}
+      {pregrado && user.dailyMinutes === null ? null : (
+        <NewPerDay session={session} cards={cards} events={events} />
+      )}
     </div>
   );
 }
@@ -57,7 +63,11 @@ function GuideProfile({ session }: { session: ReadySession }) {
   const [applied, setApplied] = useState(false);
   const proposed = useMemo(
     () =>
-      guideProfile({ today: studyDayOf(new Date(), user.timeZone), examDate: examDateFor(user) }),
+      guideProfile({
+        today: studyDayOf(new Date(), user.timeZone),
+        // En pregrado no hay fecha y el tope es de un año
+        examDate: studyDeadlineFor(user),
+      }),
     [user],
   );
   const changes = guideProfileChanges(settings, proposed);

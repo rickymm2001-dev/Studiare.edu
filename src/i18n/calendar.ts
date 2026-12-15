@@ -1,4 +1,7 @@
 // Textos de Calendario (V4-B6), en español de México con trato de tú. Se integran en t desde es-MX.ts.
+import { isPregradoBuild } from '@/config/audience';
+import { plural } from './plural';
+
 export const calendarText = {
   calendar: {
     prev: 'Mes anterior',
@@ -34,7 +37,9 @@ export const calendarText = {
     detailNothingPast: 'No registraste actividad este día.',
     detailNothingToday: 'Todavía no registras actividad hoy.',
     detailNoLoad: 'No hay carga proyectada este día.',
-    detailNoDecks: 'Todavía no sigues mazos, así que no hay carga proyectada.',
+    detailNoDecks: isPregradoBuild()
+      ? 'Todavía no tienes tarjetas, así que no hay carga proyectada.'
+      : 'Todavía no sigues mazos, así que no hay carga proyectada.',
     detailBeyond: (days: number) =>
       `La proyección de repasos llega a ${days.toLocaleString('es-MX')} días, así que este día todavía no tiene carga.`,
     detailWeek: (branch: string) => `Esta semana te enfocas en ${branch}.`,
@@ -121,7 +126,7 @@ export const calendarText = {
       today: 'Hoy',
       emptyTitle: 'Nada programado',
       pending: (reviews: number, news: number) =>
-        `Te quedan ${reviews.toLocaleString('es-MX')} repasos y ${news.toLocaleString('es-MX')} tarjetas nuevas hoy.`,
+        `Para hoy, ${plural(reviews, 'repaso', 'repasos')} y ${plural(news, 'tarjeta nueva', 'tarjetas nuevas')}.`,
       start: 'Empezar ahora',
     },
     nextBusy: {

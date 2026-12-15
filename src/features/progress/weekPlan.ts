@@ -2,7 +2,7 @@
 // plan de los próximos 7 días y lo que el alumno ya hizo en cada uno, sin React ni Dexie, para
 // probarlo con datos armados a mano. El plan lo arma buildPlannerView con el motor planner, con las
 // mismas entradas que usaba la pantalla del planificador.
-import { examDateFor } from '@/config/exam';
+import { studyDeadlineFor } from '@/config/exam';
 import type { Card, Deck } from '@/data/schemas/decks';
 import type { AppEvent } from '@/data/schemas/events';
 import type { Subscription } from '@/data/schemas/people';
@@ -89,7 +89,7 @@ export function buildWeekPlan(input: {
     reviewedToday: reviewedToday(events, today, noteOfCard),
     activity,
     declaredMinutes: user.dailyMinutes,
-    examDate: examDateFor(user),
+    examDate: studyDeadlineFor(user),
     questionLimit: { today: daily.left, perDay: daily.limit },
     // Sin límite de nuevas, bajar parte de lo que el alumno tenía guardado y no del tope enorme
     ...(settings.unlimitedNewCards

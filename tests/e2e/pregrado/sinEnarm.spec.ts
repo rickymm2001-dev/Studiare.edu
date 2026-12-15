@@ -1,0 +1,184 @@
+// Nada de la página de pregrado habla del ENARM (pedido de Ricardo del 14 de diciembre de 2026). Recorre la construcción
+// real como visitante, alumna con todo abierto, instructor y administrador, abre cada panel y cada apartado plegado, y
+// falla si alguna palabra del ENARM se ve o se lee con un lector de pantalla. La página de registro anticipado queda
+// fuera, porque Ricardo pidió que pregunte por la residencia. Todas las cuentas son inventadas
+import type { Page } from '@playwright/test';
+import { t } from '@/i18n/es-MX';
+import { installContentServer } from './support/contentServer';
+import { IDS } from './support/courseWorld';
+import { ADMIN, expect, INSTRUCTOR, signIn, STUDENT, test } from './support/fixtures';
+
+const BANNED = /enarm|residen|especialidad|sustentante|cifrhs|ramas? troncal|plan maestro/i;
+/** Lo que solo existía para el ENARM, aunque no lo nombre. Grupos, duelos, puntos y niveles */
+const ENARM_ONLY =
+  /\bparty\b|\bduelos?\b|\bXP\b|\bracha\b|preguntas al día|sigue un mazo|sigues ningún mazo|fin de la prueba gratis|pase por vencer|, al médico/i;
+const COURSE = `/instructor/materias/${IDS.subjectOne}`;
+
+const PATHS = {
+  visitor: [
+    '/',
+    '/cursos',
+    '/cursos/materia-uno',
+    '/acceso/entrar',
+    '/acceso/registro',
+    '/acceso/recuperar',
+    '/privacidad',
+    '/terminos',
+    '/devoluciones',
+    '/no-existe',
+  ],
+  student: [
+    '/',
+    '/cursos',
+    '/mis-cursos',
+    '/repasar',
+    '/mazos',
+    '/mazos/explorar',
+    '/apuntes',
+    `/clase/${IDS.lessonMain}`,
+    `/cuestionario/${IDS.quiz}`,
+    '/simulador',
+    '/progreso',
+    '/calendario',
+    '/configuracion',
+    '/cuenta/compras',
+    '/invitar',
+    // Direcciones del ENARM que alguien pudo guardar. Llevan a otra pantalla o dicen que no existen
+    '/simular',
+    '/simular/examen',
+    '/party',
+    '/tutor',
+    '/suscripcion',
+    '/encuesta',
+    '/medico/banco',
+  ],
+  instructor: ['/instructor', COURSE, '/configuracion'],
+  admin: [
+    '/admin',
+    COURSE,
+    '/admin/banco',
+    '/admin/calibracion',
+    '/admin/costos',
+    '/admin/mazos',
+    '/admin/configuracion',
+  ],
+} as const;
+
+/** Lo que se ve y lo que lee un lector de pantalla, esté abierto o no */
+const wordsOf = (page: Page) =>
+  page.evaluate(() => {
+    const parts = [document.title];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const tag = walker.currentNode.parentElement?.tagName;
+      if (tag !== 'SCRIPT' && tag !== 'STYLE') parts.push(walker.currentNode.nodeValue ?? '');
+    }
+    for (const element of document.body.querySelectorAll('*')) {
+      for (const name of ['aria-label', 'title', 'placeholder', 'alt']) {
+        parts.push(element.getAttribute(name) ?? '');
+      }
+    }
+    return parts.map((part) => part.trim()).filter((part) => part !== '');
+  });
+
+/** Abre lo plegado, una vez cada cosa. Los paneles traen su contenido hasta que se abren */
+async function openAll(page: Page): Promise<void> {
+  for (let round = 0; round < 40; round += 1) {
+    const opened = await page.evaluate(() => {
+      const next = document.querySelector<HTMLElement>(
+        'main [aria-expanded="false"]:not([data-abierto]), main summary:not([data-abierto])',
+      );
+      next?.setAttribute('data-abierto', '');
+      next?.click();
+      return next !== null;
+    });
+    if (!opened) return;
+    await page.waitForTimeout(120);
+  }
+}
+
+async function walk(page: Page, paths: readonly string[]): Promise<void> {
+  for (const path of paths) {
+    await page.goto(path);
+    await expect(page.locator('h1').first()).toBeVisible({ timeout: 20_000 });
+    const found = new Set(await wordsOf(page));
+    await openAll(page);
+    for (const part of await wordsOf(page)) found.add(part);
+    expectClean(found, path);
+  }
+}
+
+function expectClean(found: Iterable<string>, where: string): void {
+  expect(
+    [...found].filter((part) => BANNED.test(part) || ENARM_ONLY.test(part)),
+    where,
+  ).toEqual([]);
+}
+
+/** Un mazo propio con una tarjeta, escrito como lo hace la alumna. El texto es inventado */
+async function writeCard(page: Page): Promise<void> {
+  const text = t.decks.editor;
+  await page.goto('/mazos');
+  await page.getByLabel(t.decks.nameLabel).fill('Mazo de prueba');
+  await page.getByRole('button', { name: t.decks.createButton }).click();
+  const editor = page.getByRole('dialog', { name: text.title('Mazo de prueba') });
+  await editor.getByLabel(text.front, { exact: true }).fill('Pregunta de prueba');
+  await editor.getByLabel(text.back, { exact: true }).fill('Respuesta de prueba');
+  await editor.getByRole('button', { name: text.save, exact: true }).click();
+  await expect(editor.getByText(text.saved)).toBeVisible();
+  await editor.getByRole('button', { name: text.close, exact: true }).click();
+}
+
+test.describe('nada de la página habla del ENARM', () => {
+  test.setTimeout(240_000);
+
+  test('visitante', async ({ page, courses }) => {
+    courses.know(STUDENT.email);
+    await walk(page, PATHS.visitor);
+  });
+
+  test('alumna con todo abierto', async ({ page, cloud, courses }) => {
+    await signIn(page, cloud, courses, STUDENT);
+    for (const scope of ['tools', 'all_courses', 'ai'] as const) {
+      courses.grantAccess(STUDENT.email, { scope });
+    }
+    await walk(page, PATHS.student);
+  });
+
+  test('alumna con tarjetas, en su repaso', async ({ page, cloud, courses }) => {
+    await signIn(page, cloud, courses, STUDENT);
+    for (const scope of ['tools', 'all_courses', 'ai'] as const) {
+      courses.grantAccess(STUDENT.email, { scope });
+    }
+    await writeCard(page);
+    await walk(page, [
+      '/mazos',
+      '/mazos/explorar',
+      '/repasar?ajustes',
+      '/repasar',
+      '/progreso',
+      '/calendario',
+      '/',
+    ]);
+    // La sesión completa, con la respuesta, la calificación y el final
+    await page.goto('/repasar');
+    await page.getByRole('button', { name: t.reviewSetup.start(1) }).click();
+    await page.getByRole('button', { name: t.review.show }).click();
+    expectClean(await wordsOf(page), 'la respuesta');
+    await page.getByRole('button', { name: new RegExp(`^${t.review.ratings.easy}`) }).click();
+    await expect(page.getByText(t.review.doneTitle)).toBeVisible();
+    expectClean(await wordsOf(page), 'el final del repaso');
+  });
+
+  test('instructor', async ({ page, context, cloud, courses }) => {
+    await installContentServer(context, courses);
+    await signIn(page, cloud, courses, INSTRUCTOR, 'instructor');
+    await walk(page, PATHS.instructor);
+  });
+
+  test('administración', async ({ page, context, cloud, courses }) => {
+    await installContentServer(context, courses);
+    await signIn(page, cloud, courses, ADMIN, 'admin');
+    await walk(page, PATHS.admin);
+  });
+});
