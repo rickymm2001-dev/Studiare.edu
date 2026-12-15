@@ -4,7 +4,7 @@
 // lleva simulado (playwright.config.ts). fakeTelemetry.ts atiende ese origen dentro del navegador y guarda
 // los sobres que llegan, así que ningún reporte sale a Sentry de verdad. Lo que se prueba es que sin permiso
 // no sale nada y que lo que sale no lleva a nadie
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { SCREENS } from '@/app/screens';
 import { BROWSER_TEST_MESSAGE } from '@/app/sentrySink';
 import { adminEngagementText } from '@/i18n/adminEngagement';
@@ -191,6 +191,10 @@ test.describe('Reporte de errores con permiso', () => {
 
 const ADMIN: TeamMember = { email: 'admin.alertas@ejemplo.mx', alias: 'Admin', role: 'admin' };
 
+/** La medición y el error de prueba van plegados, porque casi nunca se usan */
+const openTechnical = (section: Locator) =>
+  section.getByText(adminEngagementText.technical.title, { exact: true }).click();
+
 test.describe('Error de prueba del admin', () => {
   test('el botón manda el error de prueba del navegador, sin el permiso del admin, y llama a monitoring-test', async ({
     page,
@@ -206,6 +210,7 @@ test.describe('Error de prueba del admin', () => {
     await expectNoSeriousA11yViolations(page);
 
     // El admin no dio el permiso de mejora, y aun así la prueba que pide a propósito sale
+    await openTechnical(section);
     await section.getByRole('button', { name: adminEngagementText.alerts.button }).click();
     await expect(section.getByText(adminEngagementText.alerts.browser.sent)).toBeVisible({
       timeout: 30_000,
@@ -235,6 +240,7 @@ test.describe('Error de prueba del admin', () => {
     await enterTeam(page, cloud, ADMIN.email);
     await page.goto(SCREENS.adminSettings.path);
     const section = page.getByRole('region', { name: adminEngagementText.title });
+    await openTechnical(section);
     await section.getByRole('button', { name: adminEngagementText.alerts.button }).click();
     await expect(section.getByText(adminEngagementText.alerts.server.missing_dsn)).toBeVisible({
       timeout: 30_000,

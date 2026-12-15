@@ -75,6 +75,12 @@ const header = (name: string) => screen.getByRole('button', { name });
 const courses = () => header('Cursos');
 const sales = () => header('Ventas');
 
+/**
+ * El encabezado toma el foco un cuadro después de abrir. Se espera ese cuadro antes de escribir, porque en una
+ * computadora lenta el foco llega a media palabra y lo tecleado se pierde
+ */
+const headerFocused = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
 describe('PanelBoard', () => {
   it('llega con todo cerrado y sin bajar nada, cada encabezado con su título y su pista o cómo va', () => {
     show();
@@ -133,6 +139,7 @@ describe('PanelBoard', () => {
     const user = userEvent.setup();
     show();
     await user.click(courses());
+    await headerFocused();
     await user.type(screen.getByLabelText('Nota de Cursos'), 'a medias');
     await user.click(sales());
     expect(courses()).toHaveAttribute('aria-expanded', 'false');

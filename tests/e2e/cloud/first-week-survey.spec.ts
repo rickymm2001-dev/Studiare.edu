@@ -7,7 +7,7 @@
 // cuentas de la prueba, así una cuenta recién creada cumple 7 días sin esperar de verdad
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { SCREENS } from '@/app/screens';
 import { consentTexts } from '@/i18n/consents';
 import { t } from '@/i18n/es-MX';
@@ -626,6 +626,10 @@ test.describe('La tarjeta del equipo', () => {
   });
 });
 
+/** Con el registro abierto nadie necesita invitación, así que el formulario y la lista van plegados */
+const openInvitationList = (card: Locator) =>
+  card.getByText(t.accounts.admin.invitations.listTitle, { exact: true }).click();
+
 test.describe('Invitar a los primeros alumnos', () => {
   test.describe.configure({ timeout: 90_000 });
 
@@ -639,6 +643,7 @@ test.describe('Invitar a los primeros alumnos', () => {
     await page.goto(SCREENS.adminUsers.path);
     const invitations = page.getByRole('region', { name: t.accounts.admin.invitations.title });
     await expect(invitations).toBeVisible({ timeout: 20_000 });
+    await openInvitationList(invitations);
     // El aviso fijo de entrar con el mismo correo
     await expect(invitations.getByText(surveyAdminTexts.invitation.sameEmail)).toBeVisible();
 
@@ -944,6 +949,7 @@ test.describe('A 320 píxeles', () => {
     await expect(surveyCard(page).getByText(/^R00000[123]$/)).toHaveCount(3);
     await expectNoSeriousA11yViolations(page);
     const invitations = page.getByRole('region', { name: t.accounts.admin.invitations.title });
+    await openInvitationList(invitations);
     await invitations
       .getByLabel(t.accounts.admin.invitations.email)
       .fill('persona.con.un.correo.bastante.largo@ejemplo.mx');
