@@ -3,7 +3,7 @@
 // marco de la app (AppShell). Cada ruta nueva lleva su prueba
 import { redirect, type RouteObject } from 'react-router';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
-import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 
 const { paths } = commerceLaneText;
@@ -13,7 +13,7 @@ export const commerceRoutes: RouteObject[] = [
   // del área). La ruta vieja redirige para que los enlaces guardados sigan sirviendo
   {
     path: paths.adminRefunds,
-    loader: () => redirect(panelsLaneText.paths.courseAdminRefunds),
+    loader: () => redirect(panelsNav.paths.courseAdminRefunds),
   },
   // El carrito con cupones (/carrito). Se ve sin sesión y pide entrar para pagar. Con la bandera courseCart apagada lleva al
   // catálogo. Su dirección está también en PUBLIC_LANE_PATHS (screens.ts)

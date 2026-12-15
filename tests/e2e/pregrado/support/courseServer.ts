@@ -952,7 +952,8 @@ export async function installCourseServer(
         title: productTitle(product),
         context_title:
           product.kind === 'lesson' && product.targetId
-            ? (blockOf(lessonOf(product.targetId)?.blockId ?? '')?.title ?? null)
+            ? (subjectOf(blockOf(lessonOf(product.targetId)?.blockId ?? '')?.subjectId ?? '')
+                ?.title ?? null)
             : product.kind === 'block' && product.targetId
               ? (subjectOf(blockOf(product.targetId)?.subjectId ?? '')?.title ?? null)
               : null,

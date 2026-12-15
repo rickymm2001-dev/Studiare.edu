@@ -4,9 +4,9 @@
 import type { ComponentType } from 'react';
 import type { RouteObject } from 'react-router';
 import { isPregradoBuild } from '@/config/audience';
-import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 
-const { paths } = panelsLaneText;
+const { paths } = panelsNav;
 
 export const COURSE_ADMIN_CHILDREN = [
   'accesos',

@@ -374,6 +374,9 @@ test.describe('capturas del panel de administración', () => {
         await page.getByRole('button', { name: admin.access.choose }).first().click();
         await expect(page.getByText(admin.access.grantsTitle).first()).toBeVisible();
       }
+      if (path === 'productos') {
+        await expect(page.getByRole('columnheader', { name: admin.prices.colPrice })).toBeVisible();
+      }
       await page.waitForLoadState('networkidle');
       await snap();
     });

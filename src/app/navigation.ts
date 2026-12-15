@@ -38,7 +38,7 @@ import { contentLaneText } from '@/i18n/lanes/content';
 import { examPaths } from '@/i18n/lanes/examPaths';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { shellNavText } from '@/i18n/lanes/shellNav';
-import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { screenPath } from './screens';
 
@@ -242,15 +242,15 @@ const adminGroup: NavGroup = {
     { path: screenPath('adminBilling'), label: t.navItems.billing, icon: Receipt },
     // Panel de cursos (D2). Accesos a mano, compras, productos y precios, instructores y avisos. Solo pregrado
     {
-      path: panelsLaneText.paths.courseAdmin,
-      label: panelsLaneText.courseAdmin.nav,
+      path: panelsNav.paths.courseAdmin,
+      label: panelsNav.courseAdmin.nav,
       icon: GraduationCap,
       flag: 'courseArea',
     },
     // El admin llega a editar el contenido de las materias por el panel del instructor
     {
-      path: panelsLaneText.paths.instructorSubjects,
-      label: panelsLaneText.courseAdmin.contentNav,
+      path: panelsNav.paths.instructorSubjects,
+      label: panelsNav.courseAdmin.contentNav,
       icon: BookOpenCheck,
       flag: 'courseArea',
     },
@@ -303,29 +303,29 @@ const adminGroup: NavGroup = {
 
 // Panel del instructor (D1). Solo en pregrado, porque courseArea está apagada en la otra construcción
 const instructorGroup: NavGroup = {
-  label: panelsLaneText.instructor.nav,
+  label: panelsNav.instructor.nav,
   items: [
     {
-      path: panelsLaneText.paths.instructorSubjects,
-      label: panelsLaneText.instructor.tabs.subjects,
+      path: panelsNav.paths.instructorSubjects,
+      label: panelsNav.instructor.tabs.subjects,
       icon: GraduationCap,
       flag: 'courseArea',
     },
     {
-      path: panelsLaneText.paths.instructorStudents,
-      label: panelsLaneText.instructor.tabs.students,
+      path: panelsNav.paths.instructorStudents,
+      label: panelsNav.instructor.tabs.students,
       icon: Users,
       flag: 'courseArea',
     },
     {
-      path: panelsLaneText.paths.instructorSales,
-      label: panelsLaneText.instructor.tabs.sales,
+      path: panelsNav.paths.instructorSales,
+      label: panelsNav.instructor.tabs.sales,
       icon: Receipt,
       flag: 'courseArea',
     },
     {
-      path: panelsLaneText.paths.instructorBooking,
-      label: panelsLaneText.instructor.tabs.booking,
+      path: panelsNav.paths.instructorBooking,
+      label: panelsNav.instructor.tabs.booking,
       icon: CalendarDays,
       flag: 'courseArea',
     },

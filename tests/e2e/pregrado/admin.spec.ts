@@ -60,21 +60,16 @@ test.describe('panel de cursos', () => {
     await expect(table.getByText(admin.orders.statuses.pending)).toBeVisible();
   });
 
-  test('productos, agrega un precio nuevo y queda como el vigente de la tienda', async ({
+  test('precios, escribe el precio del curso completo y queda como el vigente de la tienda', async ({
     page,
     courses,
   }) => {
     await page.goto('/admin/cursos/productos');
-    // Dentro del contenido, porque el botón de tema de la barra también empieza con Cambiar
-    await page
-      .getByRole('main')
-      .getByRole('button', { name: new RegExp(`^${admin.products.manage}`) })
-      .first()
-      .click();
-    await page.getByRole('textbox', { name: admin.products.priceAmountLabel }).fill('1234.5');
-    await page.getByRole('button', { name: admin.products.priceButton }).click();
-    await page.getByRole('button', { name: admin.products.priceConfirm }).click();
-    await expect(page.getByText(admin.products.priceSaved)).toBeVisible();
+    const prices = admin.prices;
+    await page.getByRole('textbox', { name: prices.priceFor(prices.wholeCourse) }).fill('1234.5');
+    await page.getByRole('button', { name: prices.save(1) }).click();
+    await page.getByRole('button', { name: prices.confirm }).click();
+    await expect(page.getByText(prices.saved(1))).toBeVisible();
     expect(courses.callsTo('rpc', 'admin_set_product_price')).toHaveLength(1);
   });
 

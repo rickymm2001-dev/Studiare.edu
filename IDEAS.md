@@ -155,3 +155,4 @@ Ideas que surgieron durante el trabajo y que no entran al prototipo. Cada una di
 
 - **Reporte PDF exportable.** Informe semanal o de simulacro en PDF con la estructura del folleto tríptico revisado, para compartir con tutor o grupo. Surgió en la revisión de plantillas del 2026-10-23 (D-148)
 - **Buscador global con atajo Ctrl+K.** Como el de la plantilla Carpenter. Tiene sentido cuando el banco real y los mazos crezcan (D-148)
+- **Pegar una lista de precios en Precios.** Pegar de una hoja de cálculo el nombre y el monto de muchas clases a la vez, con la misma confirmación de antes y después. Surgió en la auditoría simulada de Precios del 14 de diciembre de 2026

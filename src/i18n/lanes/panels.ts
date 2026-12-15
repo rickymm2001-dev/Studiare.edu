@@ -1,33 +1,11 @@
 // Textos del carril Paneles de instructor y de administrador (bloques D). Registrado en es-MX.ts bajo t.lanes.panels, para que
 // los bloques de este carril agreguen sus textos aquí y no toquen es-MX.ts. Español de México con trato de tú
+import { panelsNav } from './panelsNav';
+
 export const panelsLaneText = {
-  paths: {
-    // D2. Panel de administrador de cursos. Solo en la construcción de pregrado
-    courseAdmin: '/admin/cursos',
-    courseAdminAccess: '/admin/cursos/accesos',
-    courseAdminOrders: '/admin/cursos/compras',
-    courseAdminRefunds: '/admin/cursos/devoluciones',
-    courseAdminProducts: '/admin/cursos/productos',
-    courseAdminInstructors: '/admin/cursos/instructores',
-    courseAdminInvites: '/admin/cursos/invitaciones',
-    courseAdminCommissions: '/admin/cursos/comisiones',
-    courseAdminAlerts: '/admin/cursos/avisos',
-    courseAdminReviews: '/admin/cursos/resenas',
-    courseAdminCoupons: '/admin/cursos/cupones',
-    courseAdminProfiles: '/admin/cursos/perfiles',
-    courseAdminBlog: '/admin/cursos/blog',
-    // Registro anticipado de los cursos próximos (docs/REGISTRO_ANTICIPADO.md). Su texto vive en lanes/waitlist.ts
-    courseAdminWaitlist: '/admin/cursos/registro-anticipado',
-    // D1. Panel de instructor. Solo en la construcción de pregrado
-    instructor: '/instructor',
-    instructorSubjects: '/instructor/materias',
-    instructorStudents: '/instructor/alumnos',
-    instructorSales: '/instructor/ventas',
-    instructorBooking: '/instructor/citas',
-    instructorProfile: '/instructor/perfil',
-  },
+  paths: panelsNav.paths,
   courseAdmin: {
-    nav: 'Cursos',
+    nav: panelsNav.courseAdmin.nav,
     title: 'Cursos',
     description:
       'Accesos, compras, devoluciones, precios, instructores, promotores y avisos. Cada cambio queda con quién lo hizo y cuándo.',
@@ -35,7 +13,7 @@ export const panelsLaneText = {
     tabs: {
       access: 'Accesos',
       orders: 'Compras',
-      products: 'Productos y precios',
+      products: 'Precios',
       instructors: 'Instructores',
       invites: 'Promotores',
       refunds: 'Devoluciones',
@@ -47,7 +25,7 @@ export const panelsLaneText = {
     retry: 'Intentar de nuevo',
     edit: 'Editar',
     subjectsPath: '/instructor/materias',
-    contentNav: 'Contenido',
+    contentNav: panelsNav.courseAdmin.contentNav,
     editContent: 'Editar contenido',
     editContentFor: (title: string) => `Editar el contenido de ${title}`,
     loading: 'Cargando',
@@ -198,6 +176,99 @@ export const panelsLaneText = {
         extra_payment_reversed: 'Se revirtió un cobro que no es el que pagó la orden',
       } as Record<string, string>,
     },
+    // Precios, la pantalla sencilla. Un curso a la vez, con el curso completo, sus unidades y sus clases
+    prices: {
+      title: 'Precios',
+      intro:
+        'Elige un curso y escribe el precio de cada clase, de cada unidad y del curso completo. Se cobra así desde la siguiente compra.',
+      searchLabel: 'Buscar un curso, unidad o clase',
+      searchPlaceholder: 'Escribe parte del nombre',
+      searchEmpty: 'No hay coincidencias.',
+      searchKinds: { subject: 'Curso', block: 'Unidad', lesson: 'Clase' },
+      coursesTitle: 'Cursos',
+      coursesEmpty: 'Todavía no hay cursos.',
+      status: {
+        none: 'Nada publicado',
+        missing: (n: number) => (n === 1 ? 'Falta 1 precio' : `Faltan ${n} precios`),
+        done: 'Todo lo publicado tiene precio',
+      },
+      overall: (missing: number, courses: number, total: number) =>
+        missing === 0
+          ? `Los ${total} cursos tienen precio en todo lo publicado.`
+          : `${missing === 1 ? 'Falta 1 precio' : `Faltan ${missing} precios`} en ${courses === 1 ? '1 curso' : `${courses} cursos`} de ${total}.`,
+      counts: (units: number, lessons: number) =>
+        `${units === 1 ? '1 unidad' : `${units} unidades`} · ${lessons === 1 ? '1 clase' : `${lessons} clases`}`,
+      loadingCourse: 'Cargando el curso',
+      colName: 'Curso, unidad o clase',
+      colPrice: 'Precio (MXN)',
+      wholeCourse: 'Curso completo',
+      unitPrefix: 'Unidad',
+      noPrice: 'Sin precio',
+      hidden: 'Escondido de la tienda',
+      notSold: 'Todavía no se vende',
+      contentStatus: {
+        draft: 'Borrador, el alumno no lo ve. No necesita precio todavía',
+        hidden: 'Oculto, el alumno no lo ve. No necesita precio todavía',
+      },
+      priceFor: (name: string) => `Precio de ${name}, en pesos con IVA`,
+      sameTitle: 'Mismo precio para cada clase',
+      sameLabel: 'Precio de cada clase, con IVA',
+      sameApply: (n: number) => (n === 1 ? 'Poner en la clase' : `Poner en las ${n} clases`),
+      sameApplyEmpty: (n: number) =>
+        n === 1 ? 'Poner en la clase sin precio' : `Poner en las ${n} clases sin precio`,
+      sameApplyAll: (priced: number) =>
+        priced === 1
+          ? 'Cambiar también la que ya tiene precio'
+          : `Cambiar también las ${priced} que ya tienen precio`,
+      sameChangeAll: (n: number) =>
+        n === 1 ? 'Cambiar el precio de la clase' : `Cambiar el precio de las ${n} clases`,
+      currency: 'MXN',
+      undoRow: 'Deshacer',
+      undoRowFor: (name: string) => `Deshacer el cambio en ${name}`,
+      warn: {
+        bigChange: (before: string) => `Revisa el monto. Antes costaba ${before}`,
+        moreThanLessons: (sum: string) => `Cuesta más que sus clases sueltas, que suman ${sum}`,
+        saving: (amount: string) => `El alumno ahorra ${amount} contra comprar las clases sueltas`,
+        cheaperThanUnit: (name: string, amount: string) =>
+          `Cuesta menos que ${name}, que vale ${amount}`,
+        farFromLessons: (typical: string) =>
+          `Revisa el monto. Las demás clases de este curso cuestan cerca de ${typical}`,
+      },
+      tags: {
+        newSale: 'Se pone a la venta',
+        stillHidden: 'Sigue escondido de la tienda. Para venderlo, márcalo en Ajustes',
+        draft: 'Es borrador. Se vende cuando lo publiques',
+      },
+      viewStore: 'Ver la tienda como alumno',
+      nextCourse: (course: string) => `Seguir con ${course}`,
+      sumHint: (amount: string) => `Suma de sus clases ${amount}`,
+      useSum: 'Usar la suma',
+      useSumFor: (name: string) => `Usar la suma de las clases en ${name}`,
+      before: (amount: string) => `Antes ${amount}`,
+      firstPrice: 'Precio nuevo',
+      invalid: 'Escribe un monto mayor a cero, con hasta dos decimales.',
+      fixInvalid: 'Corrige los montos marcados en rojo para poder guardar.',
+      save: (n: number) => (n === 1 ? 'Guardar 1 precio' : `Guardar ${n} precios`),
+      nothing: 'Sin cambios por guardar',
+      undo: 'Deshacer cambios',
+      confirmTitle: 'Guardar precios',
+      confirmBody: (n: number, course: string) =>
+        `Vas a guardar ${n === 1 ? '1 precio' : `${n} precios`} de ${course}. Se cobran así desde la siguiente compra.`,
+      confirm: 'Sí, guardar',
+      changeNew: (amount: string) => `Nuevo, ${amount}`,
+      changeFromTo: (before: string, after: string) => `${before} → ${after}`,
+      saving: (done: number, total: number) => `Guardando ${done} de ${total}`,
+      saved: (n: number) =>
+        n === 1 ? 'Quedó guardado 1 precio.' : `Quedaron guardados ${n} precios.`,
+      partial: (done: number, total: number) =>
+        `Se guardaron ${done} de ${total}. Revisa tu conexión y vuelve a guardar los que faltan.`,
+      newSaleNote: (n: number, months: number) =>
+        `${n === 1 ? '1 renglón se pone' : `${n} renglones se ponen`} a la venta por primera vez. Lo nuevo lleva ${months} ${months === 1 ? 'mes' : 'meses'} de acceso, que se cambian en Ajustes.`,
+      settings: 'Ajustes',
+      settingsFor: (name: string) => `Ajustes de ${name}`,
+      closeSettings: 'Cerrar ajustes',
+      plansNote: 'Los planes Pro, Max y Ultra se cobran aparte y su precio se configura después.',
+    },
     products: {
       title: 'Productos y precios',
       priceNote:
@@ -252,7 +323,7 @@ export const panelsLaneText = {
       settingsTitle: 'Meses de acceso y visibilidad',
       visibleLabel: 'Mostrar en la tienda',
       visibleHint: 'Para mostrarlo hace falta un precio vigente de un solo pago.',
-      settingsButton: 'Guardar cambios',
+      settingsButton: 'Guardar ajustes',
       settingsSaving: 'Guardando',
       settingsSaved: 'Los cambios quedaron guardados.',
       settingsNote: 'Los meses nuevos valen para las compras que sigan. Lo ya vendido no cambia.',
@@ -472,17 +543,12 @@ export const panelsLaneText = {
     },
   },
   instructor: {
-    nav: 'Panel del instructor',
+    nav: panelsNav.instructor.nav,
     title: 'Panel del instructor',
     description:
       'Crea y edita tus materias, bloques, clases y cuestionarios, mira a tus alumnos y tus ventas. Los precios los pone el admin.',
     tabsLabel: 'Secciones del panel del instructor',
-    tabs: {
-      subjects: 'Mis materias',
-      students: 'Mis alumnos',
-      sales: 'Mis ventas',
-      booking: 'Mi página de citas',
-    },
+    tabs: panelsNav.instructor.tabs,
     noAccessTitle: 'Este panel es para instructores',
     noAccessBody:
       'Si das clases en Studiare y no lo ves, pídele al admin que te dé el rol de instructor.',
