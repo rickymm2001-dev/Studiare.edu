@@ -4,6 +4,7 @@
 // porcentajes, los montos y los plazos viven en la base, aquí solo se muestran. Las funciones de la base piden
 // admin y dispositivo activo por dentro. Nunca se guardan cuentas bancarias, solo la referencia del pago
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { useCloud } from '@/app/cloudState';
 import { listPromoters } from '@/data/attribution/attribution';
 import { commissionsApi, type CommissionsApi } from '@/data/admin/commissions/api';
@@ -14,6 +15,8 @@ import {
 } from '@/data/admin/commissions/commissionsApi';
 import { buildTransferCsv } from '@/data/admin/commissions/transferCsv';
 import { formatMxn } from '@/data/admin/courses/money';
+import { useRecount } from '@/features/shared/panels/panelStatus';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -32,6 +35,7 @@ import {
 } from './courseAdminState';
 import { closedMonthOptions, monthLabel } from './commissionMonths';
 import { AttributionList } from './AttributionList';
+import { namingState } from './people/naming';
 import { downloadTextFile } from './downloadTextFile';
 import { useAdminQuery } from './useAdminQuery';
 
@@ -67,9 +71,11 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
   const options = useMemo(() => closedMonthOptions(), []);
   const chosen = month === '' ? (options[0]?.value ?? '') : month;
 
+  const recount = useRecount();
   const refresh = () => {
     balances.reload();
     cuts.reload();
+    recount();
   };
 
   const draft = async () => {
@@ -101,6 +107,13 @@ export function CommissionsAdminScreen({ api = commissionsApi }: { api?: Commiss
         {balances.state.status === 'ready' && balances.state.value.length === 0 ? (
           <p className="text-sm text-fg-muted">{copy.balancesEmpty}</p>
         ) : null}
+        <div>
+          <Button asChild variant="secondary">
+            <Link to={panelsNav.paths.adminPeople} state={namingState('promoter')}>
+              {copy.name}
+            </Link>
+          </Button>
+        </div>
         {balances.state.status === 'ready' && balances.state.value.length > 0 ? (
           <ResultTable
             caption={copy.balancesTitle}

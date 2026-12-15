@@ -2,6 +2,7 @@
 // perfil de instructor. Vacía la quita
 import { useState, type SyntheticEvent } from 'react';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
+import { useRecount } from '@/features/shared/panels/panelStatus';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
 import { ActionNote, Loaded, Panel } from './InstructorShared';
@@ -25,6 +26,7 @@ function BookingForm({ api, initial }: { api: InstructorApi; initial: string }) 
   const [value, setValue] = useState(initial);
   const [busy, setBusy] = useState(false);
   const { note, setNote } = useActionNote();
+  const recount = useRecount();
 
   const save = async (event: SyntheticEvent) => {
     event.preventDefault();
@@ -34,6 +36,7 @@ function BookingForm({ api, initial }: { api: InstructorApi; initial: string }) 
     if (report(setNote, result, value.trim() === '' ? copy.removed : copy.saved) && result.ok) {
       setSaved(result.value);
       setValue(result.value);
+      recount();
     }
   };
 

@@ -48,5 +48,17 @@ const isoDay = new Intl.DateTimeFormat('en-CA', {
 /** El día de hoy en Mérida, AAAA-MM-DD. Con toISOString, de noche en México saldría ya el día siguiente */
 export const todayInMerida = (now: Date = new Date()): string => isoDay.format(now);
 
+/** Los meses con los que sale puesta la fecha de un acceso a mano. Se cambia antes de darlo */
+const USUAL_MONTHS = 6;
+
+/** El día en que termina un acceso de seis meses desde hoy, AAAA-MM-DD. Si ese mes es más corto, su último día */
+export function usualEnd(now: Date = new Date()): string {
+  const [year = 0, month = 1, day = 1] = todayInMerida(now).split('-').map(Number);
+  const last = new Date(Date.UTC(year, month - 1 + USUAL_MONTHS + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 + USUAL_MONTHS, Math.min(day, last)))
+    .toISOString()
+    .slice(0, 10);
+}
+
 /** Solo el día, con año, para vencimientos */
 export const showDay = (iso: string): string => dateOnly.format(new Date(iso));

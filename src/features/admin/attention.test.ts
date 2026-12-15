@@ -58,6 +58,18 @@ describe('loadAttention', () => {
     expect(list).toHaveBeenCalledWith({ includeResolved: false, page: 0 });
   });
 
+  it('con un solo aviso dice de qué es', async () => {
+    const one = { rows: [{ kind: 'checkout_failed' }], total: 1 };
+    alerts().mockResolvedValue({ ok: true, value: one } as unknown as Awaited<
+      ReturnType<typeof courseAdminApi.listAlerts>
+    >);
+    expect(await loadAttention()).toEqual({
+      ...NO_ATTENTION,
+      alerts: 1,
+      alertKind: 'checkout_failed',
+    });
+  });
+
   it('una lectura que responde con falla o que se cae cuenta cero y no estorba a las demás', async () => {
     refunds.mockRejectedValue(new Error('sin red'));
     incidents.mockResolvedValue({ ok: false, reason: 'forbidden' });

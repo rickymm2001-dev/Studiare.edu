@@ -7,17 +7,36 @@ const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1
 export const boardsText = {
   admin: {
     title: panelsNav.admin.nav,
-    description: 'Todo lo de la página en un solo lugar. Abre el panel que necesites.',
     panelsLabel: 'Paneles de administración',
     attentionLabel: 'Por atender',
     nothing: 'No hay nada pendiente por atender.',
     incomplete: 'No pudimos revisar todo lo pendiente.',
     checkAgain: 'Revisar otra vez',
-    toSolve: (n: number) => `${String(n)} por resolver`,
     refunds: (n: number) => plural(n, 'devolución', 'devoluciones'),
     charges: (n: number) => plural(n, 'cobro por revisar', 'cobros por revisar'),
     invoices: (n: number) => plural(n, 'factura', 'facturas'),
     alerts: (n: number) => plural(n, 'aviso', 'avisos'),
+    // Cómo va cada panel, en lugar de su pista
+    status: {
+      noCourses: 'Todavía no hay cursos publicados',
+      missingPrices: (n: number, courses: number) =>
+        `${n === 1 ? 'Falta 1 precio' : `Faltan ${String(n)} precios`} en ${plural(courses, 'curso', 'cursos')}`,
+      allPriced: 'Todo lo publicado tiene precio',
+      toSolve: (n: number) => `${String(n)} por resolver`,
+      nothingToSolve: 'Nada por resolver',
+      toCheck: (n: number) => `${String(n)} por revisar`,
+      nothingToCheck: 'Ningún aviso abierto',
+      noPromoters: 'Todavía no hay promotores',
+      toPay: (amount: string, n: number) =>
+        `${amount} por pagar a ${plural(n, 'promotor', 'promotores')}`,
+      nothingToPay: 'Nada por pagar',
+      registered: (n: number) =>
+        n === 0
+          ? 'Todavía nadie se ha registrado'
+          : plural(n, 'persona registrada', 'personas registradas'),
+      settings: (open: boolean, emails: boolean) =>
+        `Registro ${open ? 'abierto' : 'cerrado'} y correos ${emails ? 'prendidos' : 'apagados'}`,
+    },
     panels: {
       courses: { title: 'Cursos y precios', hint: 'Precio, instructor y contenido de cada curso' },
       people: { title: 'Personas', hint: 'Busca a alguien, cambia su rol o dale un curso' },
@@ -37,8 +56,21 @@ export const boardsText = {
   },
   instructor: {
     title: panelsNav.instructor.nav,
-    description: 'Tus cursos, tus alumnos y tus ventas en un solo lugar.',
     panelsLabel: 'Paneles del instructor',
+    status: {
+      students: (n: number, courses: number, more: boolean) =>
+        n === 0
+          ? 'Todavía no hay alumnos con acceso'
+          : more
+            ? `Más de ${String(n - 1)} accesos a tus cursos`
+            : courses > 1
+              ? `${String(n)} accesos a tus cursos`
+              : plural(n, 'alumno con acceso', 'alumnos con acceso'),
+      sales: (n: number, total: string) => `${plural(n, 'compra', 'compras')} este mes, ${total}`,
+      noSales: 'Sin compras este mes',
+      booking: 'Tus alumnos ya ven tu enlace',
+      noBooking: 'Todavía no pones tu enlace',
+    },
     panels: {
       courses: { title: 'Mis cursos', hint: 'Sube clases, videos, archivos y cuestionarios' },
       students: { title: 'Mis alumnos', hint: 'Quién tiene acceso y cuánto ha avanzado' },

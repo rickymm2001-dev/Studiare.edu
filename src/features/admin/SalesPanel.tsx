@@ -3,17 +3,15 @@
 import { InvoiceRequestsCard } from './InvoiceRequestsCard';
 import { OrdersSection, PaymentLog } from './OrdersSection';
 import { RefundsSection } from './RefundsSection';
-import { useRecount } from './attention';
+import { useRecount } from '@/features/shared/panels/panelStatus';
 
 export function SalesPanel() {
   const recount = useRecount();
   return (
-    <div className="flex flex-col gap-5">
-      <RefundsSection onChanged={recount}>
-        <OrdersSection />
-        <InvoiceRequestsCard onChanged={recount} />
-      </RefundsSection>
+    <RefundsSection onChanged={recount}>
+      <OrdersSection />
+      <InvoiceRequestsCard onChanged={recount} />
       <PaymentLog />
-    </div>
+    </RefundsSection>
   );
 }

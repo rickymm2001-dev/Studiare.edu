@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CommissionsApi } from '@/data/admin/commissions/api';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
-import { RecountContext } from './attention';
+import { RecountContext } from '@/features/shared/panels/panelStatus';
 import { CourseAlertsAdminScreen } from './CourseAlertsAdminScreen';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
 import { text } from './courseAdminState';

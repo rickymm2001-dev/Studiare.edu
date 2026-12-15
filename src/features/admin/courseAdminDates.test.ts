@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endOfDayIso, isAllowedEnd, showDate, todayInMerida } from './courseAdminDates';
+import { endOfDayIso, isAllowedEnd, showDate, todayInMerida, usualEnd } from './courseAdminDates';
 
 describe('endOfDayIso', () => {
   it('da el final del día en Mérida', () => {
@@ -22,6 +22,17 @@ describe('isAllowedEnd', () => {
   it('rechaza el pasado y más de cinco años', () => {
     expect(isAllowedEnd('2026-12-31T00:00:00.000Z', now)).toBe(false);
     expect(isAllowedEnd('2032-06-01T00:00:00.000Z', now)).toBe(false);
+  });
+});
+
+describe('usualEnd', () => {
+  it('son seis meses desde hoy en Mérida, también al cambiar de año', () => {
+    expect(usualEnd(new Date('2027-03-10T12:00:00.000Z'))).toBe('2027-09-10');
+    expect(usualEnd(new Date('2027-10-15T12:00:00.000Z'))).toBe('2028-04-15');
+  });
+  it('si ese mes es más corto, da su último día', () => {
+    expect(usualEnd(new Date('2027-08-31T12:00:00.000Z'))).toBe('2028-02-29');
+    expect(usualEnd(new Date('2026-08-30T12:00:00.000Z'))).toBe('2027-02-28');
   });
 });
 

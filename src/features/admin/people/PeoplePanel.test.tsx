@@ -4,6 +4,7 @@
 // dispositivo, bitácora y errores en palabras
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
 import type {
@@ -17,9 +18,11 @@ import type { PromoterView } from '@/data/attribution/attribution';
 import { USERS_PAGE_SIZE } from '@/data/cloud/adminUsers';
 import { t } from '@/i18n/es-MX';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { fakeApi, ok as coursesOk } from '../courseAdminFakeApi';
+import { namingState, type Naming } from './naming';
 import { PeoplePanel } from './PeoplePanel';
 
 const flags = vi.hoisted(() => ({ mfa: true }));
@@ -119,7 +122,7 @@ const openButton = () =>
 
 async function open(api: PeopleApi, courses = fakeApi()) {
   const user = userEvent.setup();
-  render(<PeoplePanel api={api} courses={courses} />);
+  render(<PeoplePanel api={api} courses={courses} />, { wrapper: MemoryRouter });
   await user.click(await openButton());
   await screen.findByRole('heading', { name: 'Alumna Prueba' });
   // La tarjeta lee su estado antes de ofrecer el rol y el alta
@@ -142,10 +145,59 @@ async function unfold(user: ReturnType<typeof userEvent.setup>, title: string) {
   return details;
 }
 
+describe('PeoplePanel. Nombrar a alguien desde otro panel', () => {
+  const arrive = (naming: Naming, api: PeopleApi) =>
+    render(
+      <MemoryRouter
+        initialEntries={[{ pathname: '/admin', hash: '#personas', state: namingState(naming) }]}
+      >
+        <PeoplePanel api={api} courses={fakeApi()} />
+      </MemoryRouter>,
+    );
+
+  it('para un instructor dice qué sigue, y la persona abre con ese rol ya elegido', async () => {
+    const api = makeApi();
+    const user = userEvent.setup();
+    arrive('instructor', api);
+    expect(screen.getByText(text.naming.hint.instructor)).toBeVisible();
+    expect(screen.getByRole('link', { name: text.naming.back.instructor })).toHaveAttribute(
+      'href',
+      panelsNav.paths.adminCourses,
+    );
+    await user.click(await openButton());
+    await screen.findByText(text.role.legend, { selector: 'summary span' });
+    expect(fold(text.role.legend)).toHaveAttribute('open');
+    expect(fold(text.promoter.legend)).not.toHaveAttribute('open');
+    expect(screen.getByRole('radio', { name: /Instructor/ })).toBeChecked();
+    // Elegido no es guardado
+    expect(api.setInstructor).not.toHaveBeenCalled();
+  });
+
+  it('para un promotor abre esa parte y deja el rol como estaba', async () => {
+    const user = userEvent.setup();
+    arrive('promoter', makeApi());
+    expect(screen.getByRole('link', { name: text.naming.back.promoter })).toHaveAttribute(
+      'href',
+      panelsNav.paths.adminCommissions,
+    );
+    await user.click(await openButton());
+    await screen.findByText(text.promoter.legend, { selector: 'summary span' });
+    expect(fold(text.promoter.legend)).toHaveAttribute('open');
+    expect(fold(text.role.legend)).not.toHaveAttribute('open');
+  });
+
+  it('sin venir de ahí no sale nada de eso', async () => {
+    render(<PeoplePanel api={makeApi()} courses={fakeApi()} />, { wrapper: MemoryRouter });
+    await openButton();
+    expect(screen.queryByText(text.naming.hint.instructor)).not.toBeInTheDocument();
+    expect(screen.queryByText(text.naming.hint.promoter)).not.toBeInTheDocument();
+  });
+});
+
 describe('PeoplePanel. La lista', () => {
   it('al llegar ya trae a todas las personas, sin ids y sin un título propio', async () => {
     const api = makeApi();
-    render(<PeoplePanel api={api} courses={fakeApi()} />);
+    render(<PeoplePanel api={api} courses={fakeApi()} />, { wrapper: MemoryRouter });
     const list = await screen.findByRole('list', { name: text.search.resultsLabel });
     expect(api.search).toHaveBeenCalledTimes(1);
     expect(api.search).toHaveBeenCalledWith('', null, 0);
@@ -161,7 +213,7 @@ describe('PeoplePanel. La lista', () => {
   it('busca con Enter, y con la caja vacía vuelve a la lista completa', async () => {
     const api = makeApi();
     const user = userEvent.setup();
-    render(<PeoplePanel api={api} courses={fakeApi()} />);
+    render(<PeoplePanel api={api} courses={fakeApi()} />, { wrapper: MemoryRouter });
     await openButton();
     const box = screen.getByLabelText(text.search.label);
     await user.type(box, 'alumna@{Enter}');
@@ -176,7 +228,7 @@ describe('PeoplePanel. La lista', () => {
   it('pide al menos tres letras antes de buscar', async () => {
     const api = makeApi();
     const user = userEvent.setup();
-    render(<PeoplePanel api={api} courses={fakeApi()} />);
+    render(<PeoplePanel api={api} courses={fakeApi()} />, { wrapper: MemoryRouter });
     await openButton();
     await user.type(screen.getByLabelText(text.search.label), 'al');
     await user.click(screen.getByRole('button', { name: text.search.button }));
@@ -189,7 +241,7 @@ describe('PeoplePanel. La lista', () => {
   it('el filtro de rol pide solo ese rol con lo que ya se buscó, y en pregrado no ofrece Médico', async () => {
     const api = makeApi();
     const user = userEvent.setup();
-    render(<PeoplePanel api={api} courses={fakeApi()} />);
+    render(<PeoplePanel api={api} courses={fakeApi()} />, { wrapper: MemoryRouter });
     await openButton();
     const filter = screen.getByLabelText(text.search.roleLabel);
     expect(
@@ -216,7 +268,7 @@ describe('PeoplePanel. La lista', () => {
     const pager = panelsLaneText.courseAdmin;
     const api = makeApi({ total: USERS_PAGE_SIZE * 2 });
     const user = userEvent.setup();
-    render(<PeoplePanel api={api} courses={fakeApi()} />);
+    render(<PeoplePanel api={api} courses={fakeApi()} />, { wrapper: MemoryRouter });
     expect(await screen.findByText(text.search.count(USERS_PAGE_SIZE * 2))).toBeInTheDocument();
     expect(screen.getByText(pager.pageOf(1, 2))).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: pager.next }));
@@ -230,7 +282,7 @@ describe('PeoplePanel. La lista', () => {
   it('sin resultados lo dice, y un error trae Reintentar', async () => {
     const api = makeApi({ people: [] });
     const user = userEvent.setup();
-    render(<PeoplePanel api={api} courses={fakeApi()} />);
+    render(<PeoplePanel api={api} courses={fakeApi()} />, { wrapper: MemoryRouter });
     expect(await screen.findByText(text.search.none)).toBeInTheDocument();
 
     api.search.mockResolvedValueOnce({ ok: false, reason: 'network' });
@@ -692,7 +744,7 @@ describe('PeoplePanel. Errores en palabras', () => {
   it('un permiso o una sesión que falló no se disfraza de problema de conexión', async () => {
     const api = makeApi();
     api.search.mockResolvedValueOnce({ ok: false, reason: 'not_admin' });
-    render(<PeoplePanel api={api} courses={fakeApi()} />);
+    render(<PeoplePanel api={api} courses={fakeApi()} />, { wrapper: MemoryRouter });
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(text.failures.not_admin);
     expect(alert).not.toHaveTextContent('conexión');
@@ -702,7 +754,7 @@ describe('PeoplePanel. Errores en palabras', () => {
     const api = makeApi({ log: { ok: false, reason: 'no_session' } });
     api.standing.mockResolvedValueOnce({ ok: false, reason: 'not_admin' });
     const user = userEvent.setup();
-    render(<PeoplePanel api={api} courses={fakeApi()} />);
+    render(<PeoplePanel api={api} courses={fakeApi()} />, { wrapper: MemoryRouter });
     await user.click(await openButton());
     const failed = (await screen.findByText(text.card.failedTitle)).closest<HTMLElement>(
       '[role="alert"]',

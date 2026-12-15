@@ -1,4 +1,4 @@
-// Ajustes de lo que se vende (D2), detrás del botón Ajustes de la pantalla Precios. Meses de acceso, si se ve en la
+// Ajustes de lo que se vende (D2), detrás del botón Meses y visibilidad de Cursos y precios. Meses de acceso, si se ve en la
 // tienda y la historia de precios. El precio se cambia en la tabla del curso, no aquí. Un precio nunca se edita, se
 // agrega uno nuevo y el anterior queda en la historia. Ninguna cifra vive en este código
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';

@@ -16,8 +16,10 @@ export interface BoardPanel {
   /** Una línea con lo que se hace adentro */
   hint: string;
   icon: LucideIcon;
-  /** Lo que espera atención, por ejemplo «2 por resolver» */
-  badge?: string | null;
+  /** Cómo va hoy, por ejemplo «2 por resolver». Toma el lugar de la pista en cuanto se sabe */
+  status?: string | null;
+  /** Lo de hoy espera a alguien, así que se nota */
+  alert?: boolean;
   Content: ComponentType;
 }
 
@@ -94,7 +96,6 @@ function PanelRow({
   const base = useId();
   const titleId = `${base}-titulo`;
   const hintId = `${base}-pista`;
-  const badgeId = `${base}-aviso`;
   const bodyId = `${base}-panel`;
   const nesting = useMemo(() => ({ title: panel.title, visit }), [panel.title, visit]);
   const Icon = panel.icon;
@@ -115,7 +116,7 @@ function PanelRow({
           data-panel-header={panel.id}
           aria-expanded={open}
           aria-controls={bodyId}
-          aria-labelledby={panel.badge ? `${titleId} ${badgeId}` : titleId}
+          aria-labelledby={titleId}
           aria-describedby={hintId}
           onClick={onToggle}
           className={cn(
@@ -136,18 +137,18 @@ function PanelRow({
             <span id={titleId} className="text-xl font-extrabold tracking-tight text-heading">
               {panel.title}
             </span>
-            <span id={hintId} className="text-sm font-normal text-fg-muted">
-              {panel.hint}
+            <span
+              id={hintId}
+              className={cn(
+                'text-sm',
+                panel.status && panel.alert
+                  ? 'font-semibold text-warning'
+                  : 'font-normal text-fg-muted',
+              )}
+            >
+              {panel.status ?? panel.hint}
             </span>
           </span>
-          {panel.badge ? (
-            <span
-              id={badgeId}
-              className="shrink-0 rounded-full bg-warning-soft px-3 py-1 text-sm font-semibold text-warning"
-            >
-              {panel.badge}
-            </span>
-          ) : null}
           <ChevronDown
             aria-hidden
             className={cn(

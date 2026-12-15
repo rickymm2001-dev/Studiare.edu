@@ -12,6 +12,7 @@ import type {
   PersonStanding,
 } from '@/data/admin/people/peopleApi';
 import type { AppRole } from '@/engines/roles';
+import { useRecount } from '@/features/shared/panels/panelStatus';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
@@ -24,6 +25,7 @@ import { releaseDeviceOf, resetMfaOf } from '../accountCalls';
 import { ActionNote, ConfirmPanel } from '../CourseAdminShared';
 import { StudentAccess } from '../StudentAccess';
 import { failureText } from './failureText';
+import type { Naming } from './naming';
 import { PersonLog } from './PersonLog';
 import { RetryNotice } from './RetryNotice';
 import { checkRates } from './promoterRates';
@@ -53,6 +55,7 @@ export function PersonCard({
   person,
   callerRole,
   callerId,
+  naming = null,
   onRoleChanged,
   onClose,
 }: {
@@ -61,13 +64,19 @@ export function PersonCard({
   person: Person;
   callerRole: AppRole;
   callerId: string | null;
+  /** Se viene a nombrarlo instructor o promotor, así que esa parte ya sale abierta */
+  naming?: Naming | null;
   onRoleChanged: (person: Person) => void;
   onClose: () => void;
 }) {
   const isSelf = person.id === callerId;
   const [role, setRole] = useState<AppRole>(person.role);
   const [draft, setDraft] = useState<OfferedRole | null>(
-    isOffered(person.role) ? person.role : null,
+    naming === 'instructor' && person.role === 'student'
+      ? 'instructor'
+      : isOffered(person.role)
+        ? person.role
+        : null,
   );
   const [standing, setStanding] = useState<Standing>({ status: 'loading' });
   const [standingTick, setStandingTick] = useState(0);
@@ -138,7 +147,9 @@ export function PersonCard({
   const ratesValid = rates.directError === null && rates.secondError === null;
   const roleChanged = draft !== null && draft !== role;
 
+  const recount = useRecount();
   const refresh = () => {
+    recount();
     setStandingTick((value) => value + 1);
     setLogKey((value) => value + 1);
   };
@@ -303,7 +314,11 @@ export function PersonCard({
 
       {standing.status === 'ready' ? (
         <>
-          <Disclosure title={roleText.legend} summary={text.roleName(role)}>
+          <Disclosure
+            title={roleText.legend}
+            summary={text.roleName(role)}
+            defaultOpen={naming === 'instructor'}
+          >
             <fieldset className="flex flex-col gap-3">
               <legend className="sr-only">{roleText.legend}</legend>
               <p className="text-sm text-fg-muted">{roleText.hint}</p>
@@ -380,12 +395,19 @@ export function PersonCard({
           </Disclosure>
 
           <Disclosure lazy title={text.card.access} summary={text.card.accessHint}>
-            <StudentAccess api={courses} student={{ userId: person.id, alias: person.alias }} />
+            <StudentAccess
+              api={courses}
+              student={{ userId: person.id, alias: person.alias }}
+              onChanged={() => {
+                setLogKey((value) => value + 1);
+              }}
+            />
           </Disclosure>
 
           <Disclosure
             title={promoterText.legend}
             summary={promoterActive ? promoterText.on : promoterText.off}
+            defaultOpen={naming === 'promoter'}
           >
             <fieldset className="flex flex-col gap-3">
               <legend className="sr-only">{promoterText.legend}</legend>

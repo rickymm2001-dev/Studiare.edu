@@ -5,9 +5,11 @@ import { lazy } from 'react';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
 import { PanelBoard, type BoardPanel } from '@/features/shared/panels/PanelBoard';
+import { RecountContext, usePanelStatus } from '@/features/shared/panels/panelStatus';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { CoursesListPanel } from './CoursesListPanel';
+import { instructorStatus } from './instructorStatus';
 
 const text = boardsText.instructor;
 const ids = panelsNav.instructorPanels;
@@ -39,11 +41,16 @@ const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
 ];
 
 export function InstructorBoardScreen() {
-  const panels = PANELS.filter((panel) => panel.flag === undefined || isFeatureEnabled(panel.flag));
+  const { lines, recount } = usePanelStatus(instructorStatus);
+  const panels = PANELS.filter(
+    (panel) => panel.flag === undefined || isFeatureEnabled(panel.flag),
+  ).map((panel) => ({ ...panel, ...lines[panel.id] }));
   return (
     <>
-      <ScreenHeader title={text.title} description={text.description} />
-      <PanelBoard label={text.panelsLabel} panels={panels} defaultOpen={ids.courses} />
+      <ScreenHeader title={text.title} />
+      <RecountContext value={recount}>
+        <PanelBoard label={text.panelsLabel} panels={panels} defaultOpen={ids.courses} />
+      </RecountContext>
     </>
   );
 }

@@ -18,6 +18,7 @@ import {
 import type { EmailDelivery, EmailOverview } from '@/data/cloud/engagementContracts';
 import { EditorialError } from '@/data/editorial/editorialRepo';
 import { isPregradoBuild } from '@/config/audience';
+import { useRecount } from '@/features/shared/panels/panelStatus';
 import { adminEngagementText as text } from '@/i18n/adminEngagement';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -67,7 +68,8 @@ function EngagementFields({ sendBrowserTest }: { sendBrowserTest: BrowserAlertTe
   const { state, reload } = useBankAdminQuery<Loaded>(async (cloud, onForbidden) => {
     const [delivery, analytics, overview] = await Promise.all([
       readEmailDelivery(cloud),
-      readAnalyticsSwitch(cloud),
+      // En pregrado ese interruptor no se muestra, así que no se lee
+      isPregradoBuild() ? { enabled: false } : readAnalyticsSwitch(cloud),
       readEmailOverview(cloud, onForbidden),
     ]);
     // Un interruptor que no se pudo leer no se muestra apagado, que sería decir algo que no se sabe
@@ -95,6 +97,7 @@ function Panel({
     ? overview.kinds.filter((row) => !ENARM_KINDS.has(row.kind))
     : overview.kinds;
   const total = (status: 'sent' | 'failed') => kinds.reduce((sum, row) => sum + row[status], 0);
+  const recount = useRecount();
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<'saved' | 'failed' | null>(null);
 
@@ -108,7 +111,10 @@ function Panel({
       const ok = await write(await requireCloud());
       if (!ok) askSecondFactor();
       setSaved(ok ? 'saved' : 'failed');
-      if (ok) reload();
+      if (ok) {
+        reload();
+        recount();
+      }
     } catch {
       setSaved('failed');
     } finally {
@@ -193,29 +199,32 @@ function Panel({
         </ul>
       </Disclosure>
 
-      <Disclosure
-        title={text.technical.title}
-        summary={text.technical.summary}
-        bodyClassName="gap-5"
-      >
-        <section aria-labelledby="correos-analitica-titulo" className="flex flex-col gap-3">
-          <h3 id="correos-analitica-titulo" className="font-semibold">
-            {text.analytics.title}
-          </h3>
-          <CheckboxField
-            label={text.analytics.switchLabel}
-            hint={text.analytics.switchHint}
-            checked={analytics}
-            disabled={busy}
-            onChange={(event) => {
-              // El valor se lee ahora, porque cuando termine de guardar la casilla ya volvió a la de la base
-              const enabled = event.target.checked;
-              void commit((cloud) => saveAnalyticsSwitch(cloud, { enabled }));
-            }}
-          />
-        </section>
-        <AlertTest sendBrowserTest={sendBrowserTest} />
-      </Disclosure>
+      {/* La medición y las alertas de prueba son de quien programa. En pregrado estorban y no salen */}
+      {isPregradoBuild() ? null : (
+        <Disclosure
+          title={text.technical.title}
+          summary={text.technical.summary}
+          bodyClassName="gap-5"
+        >
+          <section aria-labelledby="correos-analitica-titulo" className="flex flex-col gap-3">
+            <h3 id="correos-analitica-titulo" className="font-semibold">
+              {text.analytics.title}
+            </h3>
+            <CheckboxField
+              label={text.analytics.switchLabel}
+              hint={text.analytics.switchHint}
+              checked={analytics}
+              disabled={busy}
+              onChange={(event) => {
+                // El valor se lee ahora, porque cuando termine de guardar la casilla ya volvió a la de la base
+                const enabled = event.target.checked;
+                void commit((cloud) => saveAnalyticsSwitch(cloud, { enabled }));
+              }}
+            />
+          </section>
+          <AlertTest sendBrowserTest={sendBrowserTest} />
+        </Disclosure>
+      )}
     </div>
   );
 }

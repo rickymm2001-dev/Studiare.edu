@@ -150,53 +150,41 @@ export function OrdersSection({ api = courseAdminApi }: { api?: CourseAdminApi }
   );
 }
 
-/** Todo lo que alguna vez no cuadró con una compra. Se lee al abrirlo */
+/** Lo que alguna vez no cuadró con una compra. Solo sale si hay algo, o si no se pudo saber */
 export function PaymentLog({ api = courseAdminApi }: { api?: CourseAdminApi }) {
+  const [page, setPage] = useState(0);
+  const incidents = useCourseAdminLoad(() => api.listIncidents(page), String(page));
+  const [total, setTotal] = useState(0);
+  if (incidents.state.status === 'ready' && incidents.state.value.total !== total) {
+    setTotal(incidents.state.value.total);
+  }
+  if (incidents.state.status === 'failed') {
+    return <FailureNotice failure={incidents.state.failure} onRetry={incidents.reload} />;
+  }
+  if (total === 0) return null;
   return (
-    <Disclosure lazy title={copy.incidentsTitle} summary={copy.incidentsHint}>
-      <PaymentLogList api={api} />
+    <Disclosure title={copy.incidentsTitle} summary={copy.incidents(total)}>
+      {incidents.state.status === 'loading' ? (
+        <LoadingState />
+      ) : (
+        <ul aria-label={copy.incidentsTitle} className="flex flex-col gap-2">
+          {incidents.state.value.rows.map((incident) => (
+            <li
+              key={incident.id}
+              className="flex flex-col gap-1 rounded-md border border-line p-3 text-sm"
+            >
+              <span className="font-semibold">
+                {copy.incidentKinds[incident.kind] ?? incident.kind}
+              </span>
+              <span className="text-fg-muted">
+                {showDate(incident.createdAt)}. {incident.alias ?? '—'}.{' '}
+                {copy.incidentOrder(orderStatusText(incident.orderStatus))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Pager page={page} total={total} pageSize={COURSE_ADMIN_PAGE_SIZE} onPage={setPage} />
     </Disclosure>
-  );
-}
-
-function PaymentLogList({ api }: { api: CourseAdminApi }) {
-  const [incidentPage, setIncidentPage] = useState(0);
-  const incidents = useCourseAdminLoad(() => api.listIncidents(incidentPage), String(incidentPage));
-  return (
-    <>
-      {incidents.state.status === 'loading' ? <LoadingState /> : null}
-      {incidents.state.status === 'failed' ? (
-        <FailureNotice failure={incidents.state.failure} onRetry={incidents.reload} />
-      ) : null}
-      {incidents.state.status === 'ready' && incidents.state.value.rows.length === 0 ? (
-        <p className="text-sm text-fg-muted">{copy.incidentsEmpty}</p>
-      ) : null}
-      {incidents.state.status === 'ready' && incidents.state.value.rows.length > 0 ? (
-        <>
-          <ul aria-label={copy.incidentsTitle} className="flex flex-col gap-2">
-            {incidents.state.value.rows.map((incident) => (
-              <li
-                key={incident.id}
-                className="flex flex-col gap-1 rounded-md border border-line p-3 text-sm"
-              >
-                <span className="font-semibold">
-                  {copy.incidentKinds[incident.kind] ?? incident.kind}
-                </span>
-                <span className="text-fg-muted">
-                  {showDate(incident.createdAt)}. {incident.alias ?? '—'}.{' '}
-                  {copy.incidentOrder(orderStatusText(incident.orderStatus))}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <Pager
-            page={incidentPage}
-            total={incidents.state.value.total}
-            pageSize={COURSE_ADMIN_PAGE_SIZE}
-            onPage={setIncidentPage}
-          />
-        </>
-      ) : null}
-    </>
   );
 }

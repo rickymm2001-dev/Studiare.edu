@@ -83,7 +83,7 @@ export const panelsLaneText = {
       loadingOptions: 'Cargando opciones',
       noOptions: 'No hay opciones.',
       endsLabel: 'Fecha en que termina',
-      endsHint: 'Debe ser futura y a lo más a cinco años.',
+      endsHint: 'Ya sale a seis meses. Puedes poner otra, hasta cinco años.',
       endsNeeded: 'Elige una fecha futura.',
       targetNeeded: 'Elige qué se abre.',
       noteLabel: 'Nota',
@@ -126,8 +126,6 @@ export const panelsLaneText = {
       },
       kinds: { lesson: 'Clase', block: 'Unidad', subject: 'Curso', plan: 'Plan' },
       incidentsTitle: 'Historial de avisos de pago',
-      incidentsHint: 'Cobros repetidos, montos que no cuadran y reembolsos parciales',
-      incidentsEmpty: 'No hay avisos de pago.',
       incidentOrder: (status: string | null) => (status ? `Compra ${status}` : 'Compra'),
       incidentKinds: {
         amount_mismatch: 'El monto o la moneda no coinciden, no se pagó',
@@ -223,10 +221,10 @@ export const panelsLaneText = {
       partial: (done: number, total: number) =>
         `Se guardaron ${done} de ${total}. Revisa tu conexión y vuelve a guardar los que faltan.`,
       newSaleNote: (n: number, months: number) =>
-        `${n === 1 ? '1 renglón se pone' : `${n} renglones se ponen`} a la venta por primera vez. Lo nuevo lleva ${months} ${months === 1 ? 'mes' : 'meses'} de acceso, que se cambian en Ajustes.`,
-      settings: 'Ajustes',
-      settingsFor: (name: string) => `Ajustes de ${name}`,
-      closeSettings: 'Cerrar ajustes',
+        `${n === 1 ? '1 renglón se pone' : `${n} renglones se ponen`} a la venta por primera vez. Lo nuevo lleva ${months} ${months === 1 ? 'mes' : 'meses'} de acceso, que se cambian en Meses y visibilidad.`,
+      settings: 'Meses y visibilidad',
+      settingsFor: (name: string) => `Meses y visibilidad de ${name}`,
+      closeSettings: 'Cerrar',
     },
     products: {
       billings: { one_time: 'Un pago', month: 'Mensual', year: 'Anual' },
@@ -245,7 +243,8 @@ export const panelsLaneText = {
       settingsNote: 'Los meses nuevos valen para las compras que sigan. Lo ya vendido no cambia.',
     },
     instructors: {
-      listEmpty: 'Todavía no hay instructores. El rol se da en Personas.',
+      listEmpty: 'Todavía no hay instructores.',
+      name: 'Nombrar instructor',
       ownerLabel: 'Instructor',
       ownerLabelFor: (title: string) => `Instructor de ${title}`,
       noOwner: 'Sin instructor, lo maneja la administración',
@@ -263,8 +262,9 @@ export const panelsLaneText = {
     commissions: {
       balancesTitle: 'Promotores',
       balancesHint:
-        'Disponible ya pasó el plazo de devolución y por llegar todavía no. Para nombrar a uno nuevo, cambiar su comisión o darlo de baja, búscalo en Personas.',
-      balancesEmpty: 'Todavía no hay promotores. Se nombran en Personas.',
+        'Disponible ya pasó el plazo de devolución y por llegar todavía no. Para cambiar una comisión o dar a alguien de baja, búscalo en Personas.',
+      balancesEmpty: 'Todavía no hay promotores.',
+      name: 'Nombrar promotor',
       colRates: 'Comisión',
       rates: (direct: string, second: string) => `${direct} directa y ${second} de segundo nivel`,
       attributionHint: 'Con qué enlace llegó cada uno',
@@ -504,6 +504,7 @@ export const panelsLaneText = {
       createByInstructor:
         'Un curso nuevo lo crea su instructor desde su cuenta. Dale ese rol en Personas.',
       createButton: 'Crear curso',
+      newButton: 'Crear otro curso',
       creating: 'Creando',
     },
     subject: {
@@ -528,6 +529,7 @@ export const panelsLaneText = {
       newLessonTitle: 'Nombre de la clase nueva',
       newLessonLabel: (title: string) => `Nombre de la clase nueva en ${title}`,
       newLessonButton: 'Agregar clase',
+      newLessonFor: (title: string) => `Agregar clase en ${title}`,
       lessonAdded: 'La clase quedó agregada. Ábrela para subir su video.',
       lessonMeta: (assets: number, quizzes: number) =>
         assets + quizzes === 0
@@ -536,6 +538,7 @@ export const panelsLaneText = {
       quizzesTitle: 'Cuestionarios de todo el curso',
       quizzesHint: 'Para un examen final o de práctica',
       blockQuizzes: 'Cuestionarios de la unidad',
+      blockQuizzesFor: (title: string) => `Cuestionarios de la unidad ${title}`,
     },
     lesson: {
       loadingLabel: 'Cargando la clase',

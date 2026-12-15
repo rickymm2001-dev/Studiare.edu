@@ -11,6 +11,7 @@ import {
   type WaitlistEntry,
 } from '@/data/waitlist/waitlistAdmin';
 import { WAITLIST_INTERESTS, WAITLIST_STAGES } from '@/data/waitlist/waitlist';
+import { useRecount } from '@/features/shared/panels/panelStatus';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { Button } from '@/ui/components/button';
 import { ResultTable } from '@/ui/components/result-table';
@@ -159,6 +160,7 @@ export function WaitlistAdminScreen({ api = waitlistAdminApi }: { api?: Waitlist
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const { note, setNote } = useActionNote();
+  const recount = useRecount();
 
   const remove = async () => {
     if (!removing) return;
@@ -176,6 +178,7 @@ export function WaitlistAdminScreen({ api = waitlistAdminApi }: { api?: Waitlist
     if (rows.state.status === 'ready' && rows.state.value.length === 1 && page > 0)
       setPage(page - 1);
     setVersion((value) => value + 1);
+    recount();
   };
 
   const exportCsv = async () => {
@@ -193,7 +196,7 @@ export function WaitlistAdminScreen({ api = waitlistAdminApi }: { api?: Waitlist
 
   const total = counts.state.status === 'ready' ? counts.state.value.total : 0;
   return (
-    <Panel title={copy.title} description={copy.description}>
+    <Panel title={copy.title} {...(total > 0 ? { description: copy.description } : {})}>
       {total > 0 ? (
         <Button
           variant="secondary"

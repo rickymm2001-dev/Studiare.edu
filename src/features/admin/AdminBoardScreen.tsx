@@ -14,19 +14,28 @@ import {
   SlidersHorizontal,
   Users,
 } from 'lucide-react';
-import { lazy } from 'react';
+import { lazy, useCallback } from 'react';
 import { Link } from 'react-router';
 import { RoleGuard } from '@/app/layout/RoleGuard';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
 import { PanelBoard, type BoardPanel } from '@/features/shared/panels/PanelBoard';
+import {
+  RecountContext,
+  usePanelStatus,
+  type PanelStatus,
+  type StatusReaders,
+} from '@/features/shared/panels/panelStatus';
 import { boardsText } from '@/i18n/lanes/boards';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { Button } from '@/ui/components/button';
-import { loadAttention, RecountContext, useAttention, type Attention } from './attention';
+import { adminStatus } from './adminStatus';
+import { loadAttention, NO_ATTENTION, useAttention, type Attention } from './attention';
 
 const text = boardsText.admin;
 const ids = panelsNav.adminPanels;
+const alertKinds = panelsLaneText.courseAdmin.alerts.kinds;
 
 const CoursesPanel = lazy(async () => ({ default: (await import('./CoursesPanel')).CoursesPanel }));
 const PeoplePanel = lazy(async () => ({
@@ -96,27 +105,56 @@ const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
   { id: ids.settings, ...text.panels.settings, icon: SlidersHorizontal, Content: SettingsPanel },
 ];
 
-export function AdminBoardScreen({ load = loadAttention }: { load?: () => Promise<Attention> }) {
+export function AdminBoardScreen({
+  load = loadAttention,
+  status = adminStatus,
+}: {
+  load?: () => Promise<Attention>;
+  status?: StatusReaders;
+}) {
   return (
     <RoleGuard allow={['admin', 'owner']} area="admin">
-      <AdminBoard load={load} />
+      <AdminBoard load={load} status={status} />
     </RoleGuard>
   );
 }
 
-function AdminBoard({ load }: { load: () => Promise<Attention> }) {
-  const { attention, recount } = useAttention(load);
-  const sales = attention ? attention.refunds + attention.charges + attention.invoices : 0;
-  const badges: Record<string, string | null> = {
-    [ids.sales]: sales > 0 ? text.toSolve(sales) : null,
-    [ids.alerts]: attention && attention.alerts > 0 ? text.alerts(attention.alerts) : null,
+/** Cuánto espera en un panel. Si algo no se pudo revisar no dice que no hay nada */
+function waiting(
+  attention: Attention | null,
+  n: number,
+  some: (n: number) => string,
+  none: string,
+): PanelStatus | null {
+  if (attention === null) return null;
+  if (n > 0) return { status: some(n), alert: true };
+  return attention.incomplete ? null : { status: none };
+}
+
+function AdminBoard({ load, status }: { load: () => Promise<Attention>; status: StatusReaders }) {
+  const { attention, recount: recountAttention } = useAttention(load);
+  const { lines, recount: recountStatus } = usePanelStatus(status);
+  const recount = useCallback(() => {
+    recountAttention();
+    recountStatus();
+  }, [recountAttention, recountStatus]);
+  const { refunds, charges, invoices, alerts } = attention ?? NO_ATTENTION;
+  const all: Readonly<Record<string, PanelStatus | null>> = {
+    ...lines,
+    [ids.sales]: waiting(
+      attention,
+      refunds + charges + invoices,
+      text.status.toSolve,
+      text.status.nothingToSolve,
+    ),
+    [ids.alerts]: waiting(attention, alerts, text.status.toCheck, text.status.nothingToCheck),
   };
   const panels = PANELS.filter(
     (panel) => panel.flag === undefined || isFeatureEnabled(panel.flag),
-  ).map((panel) => ({ ...panel, badge: badges[panel.id] ?? null }));
+  ).map((panel) => ({ ...panel, ...all[panel.id] }));
   return (
     <>
-      <ScreenHeader title={text.title} description={text.description} />
+      <ScreenHeader title={text.title} />
       <AttentionLine attention={attention} onRetry={recount} />
       <RecountContext value={recount}>
         <PanelBoard label={text.panelsLabel} panels={panels} />
@@ -139,7 +177,12 @@ function AttentionLine({
         { n: attention.refunds, label: text.refunds, to: adminSales },
         { n: attention.charges, label: text.charges, to: adminSales },
         { n: attention.invoices, label: text.invoices, to: adminSales },
-        { n: attention.alerts, label: text.alerts, to: adminAlerts },
+        {
+          n: attention.alerts,
+          // Con uno solo dice cuál es, para saber si corre prisa sin abrirlo
+          label: (n: number) => alertKinds[attention.alertKind ?? ''] ?? text.alerts(n),
+          to: adminAlerts,
+        },
       ].filter((item) => item.n > 0)
     : [];
   return (

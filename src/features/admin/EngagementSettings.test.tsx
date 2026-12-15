@@ -17,6 +17,13 @@ vi.mock('@/data/cloud/client', () => ({
   loadCloud: () => Promise.resolve(holder.cloud),
 }));
 
+// Las pruebas técnicas solo salen en la construcción del ENARM
+const audience = vi.hoisted(() => ({ pregrado: true }));
+vi.mock('@/config/audience', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  isPregradoBuild: () => audience.pregrado,
+}));
+
 const COURSE_KINDS = [
   'course_payment_pending',
   'course_purchase',
@@ -115,6 +122,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  audience.pregrado = true;
   holder.cloud = null;
   useCloud.setState({ state: { status: 'off' } });
 });
@@ -144,7 +152,7 @@ describe('Correos y alertas, sin la nube', () => {
 });
 
 describe('Correos y alertas, envío de correos', () => {
-  it('muestra los dos interruptores apagados de fábrica y los conteos por tipo y estado', async () => {
+  it('muestra el interruptor apagado de fábrica y los conteos por tipo y estado', async () => {
     const state = fakeCloud({
       overview: { daily_review_reminder: { queued: 3, sent: 40, skipped: 5, failed: 2 } },
     });
@@ -168,8 +176,9 @@ describe('Correos y alertas, envío de correos', () => {
     }
     for (const kind of ENARM_KINDS)
       expect(screen.queryByText(text.kinds[kind] as string)).toBeNull();
-    await open(text.technical.title);
-    expect(screen.getByRole('checkbox', { name: text.analytics.switchLabel })).not.toBeChecked();
+    // Lo de quien programa no sale en pregrado
+    expect(screen.queryByText(text.technical.title)).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: text.analytics.switchLabel })).toBeNull();
     expect(document.body).not.toHaveTextContent('@');
     expect(state.rpc).toEqual([['admin_email_overview', { p_days: 7 }]]);
   });
@@ -226,7 +235,8 @@ describe('Correos y alertas, envío de correos', () => {
     });
   });
 
-  it('prende los eventos de dinero de la analítica', async () => {
+  it('en el ENARM prende los eventos de dinero de la analítica, apagados de fábrica', async () => {
+    audience.pregrado = false;
     const state = fakeCloud();
     const typing = userEvent.setup();
     render(<EngagementSettings />);
@@ -264,6 +274,10 @@ describe('Correos y alertas, envío de correos', () => {
 });
 
 describe('Correos y alertas, error de prueba', () => {
+  beforeEach(() => {
+    audience.pregrado = false;
+  });
+
   it('manda el del navegador y llama a monitoring-test, y dice cómo le fue a cada uno', async () => {
     const state = fakeCloud();
     const sendBrowserTest = vi.fn(() => Promise.resolve('sent' as const));

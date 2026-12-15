@@ -86,6 +86,7 @@ describe('WaitlistAdminScreen', () => {
     expect(await screen.findByText(copy.empty)).toBeVisible();
     expect(screen.queryByRole('group', { name: copy.countsLabel })).toBeNull();
     expect(screen.queryByRole('button', { name: copy.csv })).toBeNull();
+    expect(screen.queryByText(copy.description)).toBeNull();
   });
 
   it('un fallo se avisa con su reintento', async () => {

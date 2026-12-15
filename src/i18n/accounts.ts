@@ -98,6 +98,7 @@ export const accountsText = {
       description: 'Las cuentas que ya existen no cambian.',
       listTitle: 'Invitar por correo',
       listSummary: 'Solo hace falta con el registro cerrado',
+      listCount: (n: number) => (n === 1 ? '1 correo invitado' : `${String(n)} correos invitados`),
       email: 'Correo para invitar',
       invite: 'Invitar',
       inviting: 'Invitando…',

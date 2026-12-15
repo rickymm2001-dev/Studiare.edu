@@ -181,16 +181,16 @@ describe('PaymentLog', () => {
     await user.click(screen.getByText(copy.incidentsTitle, { selector: 'summary span' }));
   };
 
-  it('no lee nada hasta que se abre, y entonces muestra cada aviso con su explicación', async () => {
+  it('sale cerrado con su cuenta, y al abrirlo muestra cada aviso con su explicación', async () => {
     const api = fakeApi({
       listIncidents: () => Promise.resolve(ok({ rows: [INCIDENT()], total: 1 })),
     });
     const user = userEvent.setup();
     render(<PaymentLog api={api} />);
-    expect(api.listIncidents).not.toHaveBeenCalled();
-    await openLog(user);
-    const list = await screen.findByRole('list', { name: copy.incidentsTitle });
+    expect(await screen.findByText(copy.incidents(1))).toBeVisible();
     expect(api.listIncidents).toHaveBeenCalledWith(0);
+    await openLog(user);
+    const list = screen.getByRole('list', { name: copy.incidentsTitle });
     expect(within(list).getByText(copy.incidentKinds.duplicate_payment ?? '')).toBeInTheDocument();
     // El estado de la compra se lee en español, no como viene de la base, y la fecha lleva el año
     expect(within(list).getByText(/Compra pagada/)).toBeInTheDocument();
@@ -198,7 +198,7 @@ describe('PaymentLog', () => {
     expect(within(list).getByText(/2027/)).toBeInTheDocument();
   });
 
-  it('sin avisos lo dice, y una falla se puede reintentar', async () => {
+  it('sin avisos no sale nada, y una falla sí se dice y se puede reintentar', async () => {
     let calls = 0;
     const api = fakeApi({
       listIncidents: () => {
@@ -207,11 +207,13 @@ describe('PaymentLog', () => {
       },
     });
     const user = userEvent.setup();
-    render(<PaymentLog api={api} />);
-    await openLog(user);
+    const { container } = render(<PaymentLog api={api} />);
     expect(await screen.findByRole('alert')).toHaveTextContent(admin.failed.network);
     await user.click(screen.getByRole('button', { name: admin.retry }));
-    expect(await screen.findByText(copy.incidentsEmpty)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(container).toBeEmptyDOMElement();
+    });
+    expect(api.listIncidents).toHaveBeenCalledTimes(2);
   });
 
   it('con más de una página pide la siguiente', async () => {
@@ -220,6 +222,7 @@ describe('PaymentLog', () => {
     });
     const user = userEvent.setup();
     render(<PaymentLog api={api} />);
+    await screen.findByText(copy.incidents(60));
     await openLog(user);
     await user.click(await screen.findByRole('button', { name: admin.next }));
     await waitFor(() => {

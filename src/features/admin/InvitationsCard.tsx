@@ -14,6 +14,7 @@ import {
   type Invitation,
   type InvitationsFailure,
 } from '@/data/cloud/invitations';
+import { useRecount } from '@/features/shared/panels/panelStatus';
 import { t } from '@/i18n/es-MX';
 import { surveyAdminTexts } from '@/i18n/survey';
 import { Badge } from '@/ui/components/badge';
@@ -69,6 +70,7 @@ export function InvitationsCard() {
     };
   }, [reload]);
 
+  const recount = useRecount();
   const refresh = () => {
     setReload((value) => value + 1);
   };
@@ -128,7 +130,8 @@ export function InvitationsCard() {
     setMessage(null);
     const cloud = await loadCloud();
     const saved = cloud ? await setRegistrationOpen(cloud, next) : false;
-    if (!saved) setMessage({ kind: 'error', text: text.registration.failed });
+    if (saved) recount();
+    else setMessage({ kind: 'error', text: text.registration.failed });
     refresh();
   };
 
@@ -289,7 +292,14 @@ export function InvitationsCard() {
         {list.status === 'loading' ? (
           <LoadingState label={text.loading} />
         ) : open === true ? (
-          <Disclosure title={text.listTitle} summary={text.listSummary}>
+          <Disclosure
+            title={text.listTitle}
+            summary={
+              list.status === 'ready' && list.invitations.length > 0
+                ? text.listCount(list.invitations.length)
+                : text.listSummary
+            }
+          >
             {invitations}
           </Disclosure>
         ) : (

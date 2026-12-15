@@ -20,6 +20,7 @@ export function CoursesListPanel({ api = instructorApi }: { api?: InstructorApi 
   const { note, setNote } = useActionNote();
   const navigate = useNavigate();
   const [title, setTitle] = useState('');
+  const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const role = usePreferences((state) => state.role);
   const adminOnly = role === 'admin' || role === 'owner';
@@ -34,6 +35,9 @@ export function CoursesListPanel({ api = instructorApi }: { api?: InstructorApi 
     if (result.ok) void navigate(text.subjectPath(result.value));
     else setNote({ kind: 'error', text: failureText(failureOf(result)) });
   };
+
+  // Con cursos ya hechos el formulario espera detrás de su botón. Sin ninguno es lo primero que hace falta
+  const hasCourses = list.state.status === 'ready' && list.state.value.length > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -73,6 +77,16 @@ export function CoursesListPanel({ api = instructorApi }: { api?: InstructorApi 
       </Loaded>
       {adminOnly ? (
         <p className="text-sm text-fg-muted">{copy.createByInstructor}</p>
+      ) : list.state.status === 'loading' ? null : hasCourses && !creating ? (
+        <Button
+          variant="secondary"
+          className="self-start"
+          onClick={() => {
+            setCreating(true);
+          }}
+        >
+          {copy.newButton}
+        </Button>
       ) : (
         <form
           className="flex flex-wrap items-end gap-3 border-t border-line pt-4"
@@ -81,6 +95,7 @@ export function CoursesListPanel({ api = instructorApi }: { api?: InstructorApi 
           <TextField
             className="min-w-0 flex-1 basis-64 sm:max-w-md"
             label={copy.createTitle}
+            autoFocus={creating}
             value={title}
             maxLength={120}
             onChange={(event) => {

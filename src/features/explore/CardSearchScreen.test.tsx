@@ -261,9 +261,10 @@ describe('Buscar tarjetas', () => {
     expect(
       within(filters).getByRole('button', { name: new RegExp(`^${text.leech}\\s*1$`) }),
     ).toBeVisible();
+    // La IA no marcó ninguna, así que su chip no sale
     expect(
-      within(filters).getByRole('button', { name: new RegExp(`^${text.flagged}\\s*0$`) }),
-    ).toBeVisible();
+      within(filters).queryByRole('button', { name: new RegExp(`^${text.flagged}`) }),
+    ).toBeNull();
 
     // Mazo, con los mazos y su conteo
     await typing.click(within(filters).getByRole('button', { name: text.deck }));

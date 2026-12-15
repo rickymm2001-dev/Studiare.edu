@@ -301,7 +301,7 @@ describe('CoursesPanel', () => {
     });
   });
 
-  it('Ajustes guarda meses y visibilidad, rechaza meses fuera de rango y muestra la historia', async () => {
+  it('Meses y visibilidad guarda meses y visibilidad, rechaza meses fuera de rango y muestra la historia', async () => {
     const api = anatomyApi([product({ prices: price(1.5), visible: false })], {
       listPriceHistory: () =>
         Promise.resolve(
@@ -321,8 +321,8 @@ describe('CoursesPanel', () => {
     const user = userEvent.setup();
     show(api);
     expect(await screen.findByText('Escondido de la tienda')).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: 'Ajustes de Hombro' }));
-    const settings = await screen.findByRole('region', { name: 'Ajustes de Hombro' });
+    await user.click(await screen.findByRole('button', { name: copy.settingsFor('Hombro') }));
+    const settings = await screen.findByRole('region', { name: copy.settingsFor('Hombro') });
     const months = within(settings).getByLabelText('Meses de acceso');
     await user.clear(months);
     await user.type(months, '40');
@@ -343,8 +343,8 @@ describe('CoursesPanel', () => {
     const history = within(settings).getByRole('region', { name: 'Historia de precios' });
     expect(await within(history).findByText('Vigente')).toBeInTheDocument();
     expect(within(history).getByText(/1.50 MXN/)).toBeInTheDocument();
-    await user.click(within(settings).getByRole('button', { name: 'Cerrar ajustes' }));
-    expect(screen.queryByRole('region', { name: 'Ajustes de Hombro' })).toBeNull();
+    await user.click(within(settings).getByRole('button', { name: copy.closeSettings }));
+    expect(screen.queryByRole('region', { name: copy.settingsFor('Hombro') })).toBeNull();
   });
 
   it('dice la falla de la lista y la reintenta', async () => {

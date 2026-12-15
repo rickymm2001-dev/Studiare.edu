@@ -11,6 +11,7 @@ export const panelsNav = {
     adminPeople: `${admin}#personas`,
     adminSales: `${admin}#ventas`,
     adminAlerts: `${admin}#avisos`,
+    adminCommissions: `${admin}#comisiones`,
     instructor,
     instructorCourses: `${instructor}#cursos`,
   },

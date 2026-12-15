@@ -18,7 +18,7 @@ import {
   useCourseAdminLoad,
 } from './courseAdminState';
 import { showDate } from './courseAdminDates';
-import { useRecount } from './attention';
+import { useRecount } from '@/features/shared/panels/panelStatus';
 import { REFUND_ALERT_KINDS } from './courseAlertKinds';
 
 const copy = text.alerts;

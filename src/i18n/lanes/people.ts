@@ -43,6 +43,18 @@ export const peopleLaneText = {
     noEmail: 'Sin correo',
     failed: 'No pudimos buscar.',
   },
+  // Se llega desde otro panel para nombrar a alguien
+  naming: {
+    hint: {
+      instructor:
+        'Busca a quien vas a nombrar instructor y ábrelo. Su rol ya sale elegido, solo falta guardarlo.',
+      promoter: 'Busca a quien vas a nombrar promotor y ábrelo. Ahí le pones su comisión.',
+    },
+    back: {
+      instructor: 'Volver a Cursos y precios',
+      promoter: 'Volver a Promotores y comisiones',
+    },
+  },
   retry: 'Reintentar',
   loading: 'Cargando',
   card: {

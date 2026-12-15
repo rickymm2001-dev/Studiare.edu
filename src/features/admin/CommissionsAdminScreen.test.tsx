@@ -4,6 +4,7 @@
 // sin comisión. Con una API falsa, sin tocar la nube. Los montos y los porcentajes son datos de prueba
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
 import { stubViewport } from '@/ui/hooks/stubViewport';
@@ -132,7 +133,7 @@ describe('CommissionsAdminScreen', () => {
           ]),
         ),
     });
-    render(<CommissionsAdminScreen api={api} />);
+    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
     expect(await screen.findByText('Ana Promotora')).toBeInTheDocument();
     expect(screen.getByText('Beto')).toBeInTheDocument();
     expect(screen.getByText(copy.carried)).toBeInTheDocument();
@@ -161,7 +162,7 @@ describe('CommissionsAdminScreen', () => {
           error: null,
         }),
     };
-    render(<CommissionsAdminScreen api={fakeApi()} />);
+    render(<CommissionsAdminScreen api={fakeApi()} />, { wrapper: MemoryRouter });
     const table = await screen.findByRole('table', { name: copy.balancesTitle });
     expect(
       await within(table).findByText(copy.rates(attribution.pct(7.5), attribution.pct(2))),
@@ -194,7 +195,7 @@ describe('CommissionsAdminScreen', () => {
     );
     holder.cloud = { rpc };
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={fakeApi()} />);
+    render(<CommissionsAdminScreen api={fakeApi()} />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Promotora');
     expect(rpc.mock.calls.map(([name]) => name)).not.toContain('admin_list_attribution');
     await user.click(screen.getByText(attribution.attributionTitle, { selector: 'summary span' }));
@@ -206,7 +207,7 @@ describe('CommissionsAdminScreen', () => {
   it('arma el borrador del mes elegido y abre su corte', async () => {
     const api = fakeApi();
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />);
+    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Promotora');
     await user.click(screen.getByRole('button', { name: copy.draftButton }));
     await waitFor(() => {
@@ -224,7 +225,7 @@ describe('CommissionsAdminScreen', () => {
       draftCut: () => Promise.resolve(fail('invalid', 'Primero termina el corte anterior')),
     });
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />);
+    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Promotora');
     await user.click(screen.getByRole('button', { name: copy.draftButton }));
     expect(await screen.findByText('Primero termina el corte anterior')).toBeInTheDocument();
@@ -233,7 +234,7 @@ describe('CommissionsAdminScreen', () => {
   it('cierra el borrador solo después de confirmar', async () => {
     const api = fakeApi();
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />);
+    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
     await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
     // Al abrir un corte el foco pasa a su detalle, que queda abajo de la lista
     const detail = (
@@ -260,7 +261,7 @@ describe('CommissionsAdminScreen', () => {
         Promise.resolve(fail('invalid', 'El libro cambió después de armar el borrador')),
     });
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />);
+    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
     await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
     await user.click(await screen.findByRole('button', { name: copy.closeButton }));
     await user.click(screen.getByRole('button', { name: copy.closeConfirm }));
@@ -274,7 +275,7 @@ describe('CommissionsAdminScreen', () => {
       listCuts: () => Promise.resolve(ok([cut({ status: 'closed', closedAt: AT })])),
     });
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />);
+    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
     await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
     await user.click(await screen.findByRole('button', { name: copy.payFor('Ana Promotora') }));
     await user.click(screen.getByRole('button', { name: copy.payConfirm }));
@@ -294,7 +295,7 @@ describe('CommissionsAdminScreen', () => {
       listCuts: () => Promise.resolve(ok([cut({ status: 'closed', closedAt: AT })])),
     });
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />);
+    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
     await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
     expect(await screen.findByText(copy.ownPayment)).toBeInTheDocument();
     expect(
@@ -305,7 +306,7 @@ describe('CommissionsAdminScreen', () => {
 
   it('en el teléfono los saldos son tarjetas', async () => {
     stubViewport('narrow');
-    render(<CommissionsAdminScreen api={fakeApi()} />);
+    render(<CommissionsAdminScreen api={fakeApi()} />, { wrapper: MemoryRouter });
     expect(await screen.findByRole('list', { name: copy.balancesTitle })).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
@@ -315,7 +316,7 @@ describe('CommissionsAdminScreen', () => {
       listCuts: () => Promise.resolve(ok([cut({ status: 'closed', closedAt: AT })])),
     });
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />);
+    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
     await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
     await user.click(await screen.findByRole('button', { name: copy.abandonButton }));
     await user.click(screen.getByRole('button', { name: copy.abandonConfirm }));
@@ -336,7 +337,7 @@ describe('CommissionsAdminScreen', () => {
         Promise.resolve(ok([line({ paidMxn: 60, reference: 'SPEI-9', paidAt: AT })])),
     });
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />);
+    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
     await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
     expect(await screen.findByText(/SPEI-9/)).toBeInTheDocument();
     expect(
@@ -361,7 +362,7 @@ describe('CommissionsAdminScreen', () => {
         ),
     });
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />);
+    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
     await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
     const table = await screen.findByRole('table', { name: copy.linesTitle('febrero de 2027') });
     expect(within(table).getByText(copy.carried)).toBeInTheDocument();
@@ -406,7 +407,7 @@ describe('CommissionsAdminScreen', () => {
       savedName = this.download;
     });
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />);
+    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
     await user.click(await screen.findByRole('button', { name: copy.openFor('febrero de 2027') }));
     await user.click(await screen.findByRole('button', { name: copy.csvButton }));
     await waitFor(() => {
@@ -441,7 +442,7 @@ describe('CommissionsAdminScreen', () => {
         ),
     });
     const user = userEvent.setup();
-    render(<CommissionsAdminScreen api={api} />);
+    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
     const reason = await screen.findByText(copy.skippedReasons.same_email ?? '');
     // Va plegada, porque no pide una decisión
     expect(reason).not.toBeVisible();
@@ -451,7 +452,7 @@ describe('CommissionsAdminScreen', () => {
 
   it('sin permiso de admin lo dice y deja reintentar', async () => {
     const api = fakeApi({ listBalances: () => Promise.resolve(fail('not_admin')) });
-    render(<CommissionsAdminScreen api={api} />);
+    render(<CommissionsAdminScreen api={api} />, { wrapper: MemoryRouter });
     expect(
       await screen.findByText(panelsLaneText.courseAdmin.failed.not_admin),
     ).toBeInTheDocument();

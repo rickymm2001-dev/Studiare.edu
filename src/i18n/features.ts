@@ -476,9 +476,8 @@ export const featureText = {
     questionsPerDay: 'Preguntas por día (0 la apaga)',
     // Las cifras de la guía en un toque (V4-B4)
     guidePlanTitle: 'Plan de la guía',
-    guidePlanBody: isPregradoBuild()
-      ? '300 tarjetas al día, 250 repasos y 50 nuevas. Se aplican al guardar.'
-      : '300 tarjetas al día con 50 nuevas entre ellas, y 50 preguntas. Son 250 repasos, 50 nuevas y 50 preguntas. Se aplican al guardar.',
+    guidePlanBody:
+      '300 tarjetas al día con 50 nuevas entre ellas, y 50 preguntas. Son 250 repasos, 50 nuevas y 50 preguntas. Se aplican al guardar.',
     guidePlanApply: 'Usar el plan de la guía',
     guidePlanActive: 'Ya usas el plan de la guía.',
     unlimitedNewCards: 'Sin límite de tarjetas nuevas',

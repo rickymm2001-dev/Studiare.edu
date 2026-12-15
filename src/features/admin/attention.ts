@@ -1,6 +1,6 @@
 // Lo que espera a alguien en Administración. Devoluciones, cobros que no cuadran, facturas y avisos, contados al entrar y
 // otra vez cuando algo se resuelve. Una lectura que falla no se lleva a las demás, y el encabezado dice que falta revisar
-import { createContext, use, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { courseAdminApi } from '@/data/admin/courses/api';
 import { loadMoneyIncidents, loadRefundQueue } from '@/data/admin/courseRefundsAdmin';
 import { listInvoiceRequests } from '@/data/cloud/adminBilling';
@@ -11,6 +11,8 @@ export interface Attention {
   charges: number;
   invoices: number;
   alerts: number;
+  /** Qué dice el aviso, cuando solo hay uno */
+  alertKind?: string;
   /** Alguna lectura falló, así que un cero puede no serlo */
   incomplete?: true;
 }
@@ -23,8 +25,7 @@ const OPEN_REFUND = new Set(['requested', 'approved', 'refunding']);
 export async function loadAttention(): Promise<Attention> {
   const cloud = await loadCloud();
   if (!cloud) return NO_ATTENTION;
-  const count = (reading: Promise<number | null>): Promise<number | null> =>
-    reading.catch(() => null);
+  const count = <T>(reading: Promise<T | null>): Promise<T | null> => reading.catch(() => null);
   const [refunds, charges, invoices, alerts] = await Promise.all([
     count(
       loadRefundQueue(cloud).then((queue) =>
@@ -41,22 +42,20 @@ export async function loadAttention(): Promise<Attention> {
     count(
       courseAdminApi
         .listAlerts({ includeResolved: false, page: 0 })
-        .then((list) => (list.ok ? list.value.total : null)),
+        .then((list) => (list.ok ? list.value : null)),
     ),
   ]);
   return {
     refunds: refunds ?? 0,
     charges: charges ?? 0,
     invoices: invoices ?? 0,
-    alerts: alerts ?? 0,
-    ...([refunds, charges, invoices, alerts].includes(null) ? { incomplete: true } : {}),
+    alerts: alerts?.total ?? 0,
+    ...(alerts?.total === 1 && alerts.rows[0] ? { alertKind: alerts.rows[0].kind } : {}),
+    ...(refunds === null || charges === null || invoices === null || alerts === null
+      ? { incomplete: true }
+      : {}),
   };
 }
-
-/** Lo llama un panel cuando algo se resolvió, para que el encabezado cuente de nuevo */
-export const RecountContext = createContext<() => void>(() => undefined);
-
-export const useRecount = (): (() => void) => use(RecountContext);
 
 export function useAttention(load: () => Promise<Attention>) {
   const [attention, setAttention] = useState<Attention | null>(null);

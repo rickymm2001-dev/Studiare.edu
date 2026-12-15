@@ -49,7 +49,8 @@ const panels: BoardPanel[] = [
     title: 'Ventas',
     hint: 'Compras y devoluciones',
     icon: Receipt,
-    badge: '2 por resolver',
+    status: '2 por resolver',
+    alert: true,
     Content: contentOf('Ventas'),
   },
 ];
@@ -72,18 +73,19 @@ function show(path = '/admin', props: { defaultOpen?: string; panels?: BoardPane
 
 const header = (name: string) => screen.getByRole('button', { name });
 const courses = () => header('Cursos');
-const sales = () => header('Ventas 2 por resolver');
+const sales = () => header('Ventas');
 
 describe('PanelBoard', () => {
-  it('llega con todo cerrado y sin bajar nada, cada encabezado con su título, su pista y su aviso', () => {
+  it('llega con todo cerrado y sin bajar nada, cada encabezado con su título y su pista o cómo va', () => {
     show();
     expect(screen.getByRole('group', { name: 'Paneles de prueba' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(2);
     expect(courses()).toHaveAttribute('aria-expanded', 'false');
     expect(courses()).toHaveAccessibleDescription('Precio de cada curso');
-    // El aviso se lee con el nombre del panel
+    // Cómo va toma el lugar de la pista
     expect(sales()).toHaveAttribute('aria-expanded', 'false');
-    expect(sales()).toHaveAccessibleDescription('Compras y devoluciones');
+    expect(sales()).toHaveAccessibleDescription('2 por resolver');
+    expect(screen.queryByText('Compras y devoluciones')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^Nota de/)).not.toBeInTheDocument();
   });
 

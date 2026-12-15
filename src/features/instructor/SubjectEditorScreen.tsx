@@ -3,7 +3,7 @@
 // de todo el curso. La clase abierta queda en la dirección después de #, para poder guardarla y volver a ella. Un curso
 // ajeno o que no existe contesta como no encontrado. El precio no se toca aquí, lo pone el admin
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { usePreferences } from '@/app/preferences';
@@ -209,6 +209,7 @@ function SubjectBody({
         <AddForm
           label={copy.newBlockTitle}
           button={copy.newBlockButton}
+          startOpen={tree.blocks.length === 0}
           busy={busy}
           onAdd={(title) => act(() => api.createBlock(tree.id, title, ''), copy.blockAdded)}
         />
@@ -304,6 +305,7 @@ function BlockItem({
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(block.title);
+  const [quizzes, setQuizzes] = useState<'unseen' | 'open' | 'closed'>('unseen');
   const lessonIds = block.lessons.map((l) => l.id);
 
   const saveBlock = (event: SyntheticEvent) => {
@@ -429,12 +431,32 @@ function BlockItem({
         label={copy.newLessonTitle}
         accessibleLabel={copy.newLessonLabel(block.title)}
         button={copy.newLessonButton}
+        accessibleButton={copy.newLessonFor(block.title)}
+        startOpen={block.lessons.length === 0}
         busy={busy}
         onAdd={(value) => act(() => api.createLesson(block.id, value, '', null), copy.lessonAdded)}
-      />
-      <Disclosure lazy title={copy.blockQuizzes}>
-        <QuizSection api={api} scope="block" scopeId={block.id} />
-      </Disclosure>
+      >
+        <Button
+          variant="ghost"
+          aria-expanded={quizzes === 'open'}
+          aria-label={copy.blockQuizzesFor(block.title)}
+          onClick={() => {
+            setQuizzes(quizzes === 'open' ? 'closed' : 'open');
+          }}
+        >
+          {copy.blockQuizzes}
+        </Button>
+      </AddForm>
+      {/* Ya abiertos se quedan puestos, para no perder una pregunta a medias */}
+      {quizzes === 'unseen' ? null : (
+        <div
+          role="group"
+          aria-label={copy.blockQuizzesFor(block.title)}
+          hidden={quizzes === 'closed'}
+        >
+          <QuizSection api={api} scope="block" scopeId={block.id} />
+        </div>
+      )}
     </li>
   );
 }
@@ -524,21 +546,33 @@ function LessonRow({
   );
 }
 
-/** Un nombre y un botón. Lo usan las unidades y las clases nuevas */
+/**
+ * Un botón que al tocarlo pide el nombre. Lo usan las unidades y las clases nuevas. Donde todavía no hay ninguna el nombre
+ * ya sale pedido. Después de agregar se queda abierto, para seguir con la siguiente
+ */
 function AddForm({
   label,
   accessibleLabel,
   button,
+  accessibleButton,
+  startOpen,
   busy,
   onAdd,
+  children,
 }: {
   label: string;
   accessibleLabel?: string;
   button: string;
+  accessibleButton?: string;
+  startOpen: boolean;
   busy: boolean;
   onAdd: (title: string) => Promise<boolean>;
+  /** Lo que va junto al botón */
+  children?: ReactNode;
 }) {
   const [title, setTitle] = useState('');
+  const [open, setOpen] = useState(startOpen);
+  const [asked, setAsked] = useState(false);
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     if (title.trim() === '') return;
@@ -546,12 +580,30 @@ function AddForm({
       if (good) setTitle('');
     });
   };
+  if (!open) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="secondary"
+          aria-label={accessibleButton}
+          onClick={() => {
+            setOpen(true);
+            setAsked(true);
+          }}
+        >
+          {button}
+        </Button>
+        {children}
+      </div>
+    );
+  }
   return (
     <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
       <TextField
         className="min-w-0 flex-1 basis-56 sm:max-w-md"
         label={label}
         aria-label={accessibleLabel}
+        autoFocus={asked}
         value={title}
         maxLength={120}
         onChange={(event) => {
@@ -561,6 +613,7 @@ function AddForm({
       <Button type="submit" variant="secondary" disabled={busy || title.trim() === ''}>
         {button}
       </Button>
+      {children}
     </form>
   );
 }

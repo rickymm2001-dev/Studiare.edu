@@ -284,7 +284,8 @@ const FALLBACK_MONTHS = 12;
 
 /**
  * Los meses de acceso con los que se pone a la venta lo que todavía no se vende. Los más comunes entre lo que ya se
- * vende de este curso, si no los de toda la tienda. El admin los cambia después en Ajustes
+ * vende de este curso, si no los de toda la tienda. El admin los cambia después en Meses y
+ * visibilidad
  */
 export function defaultMonths(
   products: readonly AdminProduct[],
@@ -333,10 +334,24 @@ export function overallStatus(statuses: readonly CourseStatus[]) {
   };
 }
 
-/** Cuánto le falta a cada curso, contando curso completo, unidades y clases publicados */
+/**
+ * Lo que el alumno ve y puede comprar, que es lo que necesita precio. Una clase publicada dentro de una unidad o de un
+ * curso escondidos no se ve, así que no cuenta
+ */
+export function rowsOnSale(sheet: CourseSheet): PriceRow[] {
+  const shown = new Set(
+    sheet.rows.filter((row) => row.status === 'published').map((row) => row.key),
+  );
+  if (!shown.has(rowKey('subject', sheet.subjectId))) return [];
+  return sheet.rows.filter(
+    (row) => shown.has(row.key) && !row.free && (row.blockKey === null || shown.has(row.blockKey)),
+  );
+}
+
+/** Cuánto le falta a cada curso, contando curso completo, unidades y clases que el alumno ve */
 export function courseStatuses(sheets: readonly CourseSheet[]): CourseStatus[] {
   return sheets.map((sheet) => {
-    const shown = sheet.rows.filter((row) => row.status === 'published' && !row.free);
+    const shown = rowsOnSale(sheet);
     return {
       subjectId: sheet.subjectId,
       title: sheet.title,

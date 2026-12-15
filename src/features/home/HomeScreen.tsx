@@ -573,7 +573,13 @@ function ReviewFigures({
         {load.hasData ? null : (
           <p className="sr-only text-xs text-fg-muted sm:not-sr-only">{loadText.empty}</p>
         )}
-        <Button asChild variant="link" size="sm" className="self-start px-0">
+        {/* En el teléfono la columna es angosta y el enlace se parte en renglones */}
+        <Button
+          asChild
+          variant="link"
+          size="sm"
+          className="self-start px-0 text-left whitespace-normal"
+        >
           <Link to={screenPath('progress')}>{loadText.seeAll}</Link>
         </Button>
       </div>

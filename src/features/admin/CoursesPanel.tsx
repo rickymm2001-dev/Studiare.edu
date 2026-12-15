@@ -2,7 +2,7 @@
 // les falta y la hoja de un curso, con quién lo da, el enlace a su contenido y el precio del curso completo, de sus
 // unidades y de sus clases, cada uno con su casilla. Propone la suma de las clases para la unidad y el curso, pone el
 // mismo precio a todas las clases y guarda todo junto con una sola confirmación. Lo que todavía no se vende se pone a la
-// venta al guardar su precio. Meses de acceso, visibilidad e historia quedan en Ajustes. El precio lo teclea el admin y
+// venta al guardar su precio. Meses de acceso, visibilidad e historia quedan en Meses y visibilidad. El precio lo teclea el admin y
 // es el que cobra la siguiente compra, porque el cobro lee el precio vigente de la base. Ninguna cifra vive en este código
 import { Pencil } from 'lucide-react';
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -16,6 +16,7 @@ import type {
   CourseAdminResult,
 } from '@/data/admin/courses/courseAdminApi';
 import { parseMoneyInput } from '@/data/admin/courses/money';
+import { useRecount } from '@/features/shared/panels/panelStatus';
 import { t } from '@/i18n/es-MX';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { shellNavText } from '@/i18n/lanes/shellNav';
@@ -49,6 +50,7 @@ import {
   overallStatus,
   pricedLessons,
   reviewSheet,
+  rowsOnSale,
   rowWarnings,
   searchPrices,
   sumSuggestion,
@@ -115,7 +117,9 @@ export function CoursesPanel({ api = courseAdminApi }: { api?: CourseAdminApi })
   // Después de guardar se vuelve a leer sin pasar por Cargando, para no borrar la tarjeta ni lo tecleado
   const [fresh, setFresh] = useState<AdminProduct[] | null>(null);
   const productList = fresh ?? (products.state.status === 'ready' ? products.state.value : null);
+  const recount = useRecount();
   const refreshProducts = () => {
+    recount();
     void api.listProducts().then((result) => {
       if (result.ok) setFresh(result.value);
     });
@@ -223,11 +227,8 @@ export function CoursesPanel({ api = courseAdminApi }: { api?: CourseAdminApi })
             onNext={() => {
               if (!next) return;
               // Se lleva a la primera casilla publicada que no tiene precio
-              const target = sheets
-                .find((item) => item.subjectId === next.subjectId)
-                ?.rows.find(
-                  (row) => row.status === 'published' && !row.free && row.currentMxn === null,
-                );
+              const pending = sheets.find((item) => item.subjectId === next.subjectId);
+              const target = pending && rowsOnSale(pending).find((row) => row.currentMxn === null);
               setChosen(next.subjectId);
               setFocusKey(target?.key ?? null);
             }}

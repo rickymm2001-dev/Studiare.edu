@@ -8,6 +8,7 @@ import type { CourseAdminApi } from '@/data/admin/courses/api';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 
+import { endOfDayIso, usualEnd } from './courseAdminDates';
 import { StudentAccess } from './StudentAccess';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
 
@@ -194,7 +195,9 @@ describe('StudentAccess', () => {
     const user = userEvent.setup();
     show(api);
     await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'tools');
-    // Sin fecha no se da
+    // Ya sale puesta a seis meses, y sin fecha no se da
+    expect(screen.getByLabelText(copy.endsLabel)).toHaveValue(usualEnd());
+    await user.clear(screen.getByLabelText(copy.endsLabel));
     await user.click(screen.getByRole('button', { name: copy.giveButton }));
     expect(await screen.findByText(copy.endsNeeded)).toBeInTheDocument();
     expect(api.giveAccess).not.toHaveBeenCalled();
@@ -213,6 +216,8 @@ describe('StudentAccess', () => {
       note: 'cortesía',
     });
     expect(await screen.findByText(copy.given)).toBeInTheDocument();
+    // Lista para el siguiente, con la fecha de siempre
+    expect(screen.getByLabelText(copy.endsLabel)).toHaveValue(usualEnd());
   });
 
   it('para una clase pide curso, unidad y clase en cascada', async () => {
@@ -256,8 +261,6 @@ describe('StudentAccess', () => {
       await screen.findByLabelText(copy.lessonLabel),
       'c0000000-0000-4000-8000-000000000001',
     );
-    const year = new Date().getFullYear() + 1;
-    await user.type(screen.getByLabelText(copy.endsLabel), `${String(year)}-01-10`);
     await user.click(screen.getByRole('button', { name: copy.giveButton }));
     await waitFor(() => {
       expect(api.giveAccess).toHaveBeenCalledTimes(1);
@@ -266,6 +269,7 @@ describe('StudentAccess', () => {
       expect.objectContaining({
         scope: 'lesson',
         targetId: 'c0000000-0000-4000-8000-000000000001',
+        endsAt: endOfDayIso(usualEnd()),
       }),
     );
   });

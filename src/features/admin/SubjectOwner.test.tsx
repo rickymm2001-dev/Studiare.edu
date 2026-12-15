@@ -2,10 +2,12 @@
 // Quién da un curso (D2), en la hoja del curso. Asignarlo, dejarlo con la administración y cambiarlo con confirmación
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type { AdminInstructor } from '@/data/admin/courses/courseAdminApi';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 
 import { SubjectOwner } from './SubjectOwner';
 import { fail, fakeApi } from './courseAdminFakeApi';
@@ -41,6 +43,7 @@ function show(
   const onAssigned = vi.fn();
   render(
     <SubjectOwner api={api} subject={subject} instructors={instructors} onAssigned={onAssigned} />,
+    { wrapper: MemoryRouter },
   );
   return onAssigned;
 }
@@ -60,9 +63,17 @@ describe('SubjectOwner', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('sin instructores dice dónde se da el rol', () => {
+  it('sin instructores lo dice, y el botón lleva a nombrar uno. Con un cambio a medias manda Guardar', async () => {
+    const user = userEvent.setup();
+    const toPeople = () => screen.queryByRole('link', { name: copy.name });
     show(fakeApi(), SUBJECT, []);
     expect(select()).toHaveAccessibleDescription(copy.listEmpty);
+    expect(toPeople()).toHaveAttribute('href', panelsNav.paths.adminPeople);
+    cleanup();
+    show(fakeApi());
+    expect(toPeople()).toBeInTheDocument();
+    await user.selectOptions(select(), I1);
+    expect(toPeople()).not.toBeInTheDocument();
   });
 
   it('asigna a un curso sin instructor de una vez y avisa quién quedó', async () => {

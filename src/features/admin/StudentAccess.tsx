@@ -18,7 +18,7 @@ import {
   useActionNote,
   useCourseAdminLoad,
 } from './courseAdminState';
-import { endOfDayIso, isAllowedEnd, showDay } from './courseAdminDates';
+import { endOfDayIso, isAllowedEnd, showDay, usualEnd } from './courseAdminDates';
 import { CourseTargetPicker, type TargetKind } from './CourseTargetPicker';
 
 const copy = text.access;
@@ -43,11 +43,24 @@ function whatOf(grant: AdminAccess): string {
 }
 
 /** Los accesos de una persona, con su origen y su estado, y el formulario para darle uno */
-export function StudentAccess({ api, student }: { api: CourseAdminApi; student: Student }) {
-  const { state, reload } = useCourseAdminLoad(
+export function StudentAccess({
+  api,
+  student,
+  onChanged,
+}: {
+  api: CourseAdminApi;
+  student: Student;
+  /** Se dio o se quitó un acceso, para que la bitácora de la persona se vuelva a leer */
+  onChanged?: () => void;
+}) {
+  const { state, reload: reloadList } = useCourseAdminLoad(
     () => api.listUserAccess(student.userId),
     student.userId,
   );
+  const reload = () => {
+    reloadList();
+    onChanged?.();
+  };
   const [revoking, setRevoking] = useState<AdminAccess | null>(null);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
@@ -81,7 +94,7 @@ export function StudentAccess({ api, student }: { api: CourseAdminApi; student: 
         <ActionNote note={note} />
         {state.status === 'loading' ? <LoadingState /> : null}
         {state.status === 'failed' ? (
-          <FailureNotice failure={state.failure} onRetry={reload} />
+          <FailureNotice failure={state.failure} onRetry={reloadList} />
         ) : null}
         {state.status === 'ready' && state.value.length === 0 ? (
           <p className="text-sm text-fg-muted">{copy.grantsEmpty}</p>
@@ -184,7 +197,7 @@ function GiveAccess({
 }) {
   const [scope, setScope] = useState<AccessScope>('subject');
   const [targetId, setTargetId] = useState<string | null>(null);
-  const [date, setDate] = useState('');
+  const [date, setDate] = useState(usualEnd);
   const [note, setNoteText] = useState('');
   const [errors, setErrors] = useState<{ target?: string; date?: string }>({});
   const [busy, setBusy] = useState(false);
@@ -214,7 +227,7 @@ function GiveAccess({
     }
     setNote({ kind: 'ok', text: copy.given });
     setNoteText('');
-    setDate('');
+    setDate(usualEnd());
     onGiven();
   };
 

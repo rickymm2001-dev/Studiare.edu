@@ -12,6 +12,7 @@ import { invoicesText } from '@/i18n/invoices';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import type { StatusReaders } from '@/features/shared/panels/panelStatus';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { AdminBoardScreen } from './AdminBoardScreen';
 import { NO_ATTENTION, type Attention } from './attention';
@@ -47,16 +48,28 @@ const text = boardsText.admin;
 const { adminSales, adminAlerts } = panelsNav.paths;
 const FLAGGED = [text.panels.coupons, text.panels.reviews, text.panels.profiles, text.panels.blog];
 
-const show = (attention: Partial<Attention> | null = {}, path: string = panelsNav.paths.admin) => {
+// Sin lecturas, para probar lo demás. Lo que dice cada una se prueba en adminStatus.test.ts
+const NO_STATUS: StatusReaders = {};
+
+const show = (
+  attention: Partial<Attention> | null = {},
+  path: string = panelsNav.paths.admin,
+  status: StatusReaders = NO_STATUS,
+) => {
   const load = vi.fn(() => Promise.resolve({ ...NO_ATTENTION, ...attention }));
   render(
     <MemoryRouter initialEntries={[path]}>
-      {attention === null ? <AdminBoardScreen /> : <AdminBoardScreen load={load} />}
+      {attention === null ? (
+        <AdminBoardScreen status={status} />
+      ) : (
+        <AdminBoardScreen load={load} status={status} />
+      )}
     </MemoryRouter>,
   );
   return load;
 };
 const board = () => screen.getByRole('group', { name: text.panelsLabel });
+const panel = (title: string) => within(board()).getByRole('button', { name: title });
 const line = () => screen.getAllByRole('status')[0] as HTMLElement;
 
 describe('AdminBoardScreen', () => {
@@ -107,33 +120,54 @@ describe('AdminBoardScreen', () => {
     ]);
     expect(screen.queryByText(text.nothing)).not.toBeInTheDocument();
     // El encabezado de Ventas junta las tres cosas de dinero y el de Avisos lleva las suyas
-    expect(
-      within(board()).getByRole('button', {
-        name: `${text.panels.sales.title} ${text.toSolve(6)}`,
-      }),
-    ).toBeInTheDocument();
-    expect(
-      within(board()).getByRole('button', {
-        name: `${text.panels.alerts.title} ${text.alerts(1)}`,
-      }),
-    ).toBeInTheDocument();
+    expect(panel(text.panels.sales.title)).toHaveAccessibleDescription(text.status.toSolve(6));
+    expect(panel(text.panels.alerts.title)).toHaveAccessibleDescription(text.status.toCheck(1));
   });
 
-  it('solo nombra lo que tiene algo, y sin nada lo dice, sin enlaces ni avisos en los paneles', async () => {
+  it('un solo aviso dice cuál es, y con varios o uno que no conoce da la cuenta', async () => {
+    show({ alerts: 1, alertKind: 'checkout_failed' });
+    expect(
+      await screen.findByRole('link', {
+        name: panelsLaneText.courseAdmin.alerts.kinds.checkout_failed ?? '',
+      }),
+    ).toHaveAttribute('href', adminAlerts);
+    cleanup();
+    show({ alerts: 1, alertKind: 'algo_nuevo' });
+    expect(await screen.findByRole('link', { name: text.alerts(1) })).toBeInTheDocument();
+  });
+
+  it('cada panel dice cómo va en lugar de su pista, y lo que no se pudo saber la deja', async () => {
+    const status: StatusReaders = {
+      [panelsNav.adminPanels.courses]: () =>
+        Promise.resolve({ status: 'Faltan 5 precios en 2 cursos', alert: true }),
+      [panelsNav.adminPanels.settings]: () => Promise.resolve(null),
+      [panelsNav.adminPanels.waitlist]: () => Promise.reject(new Error('sin red')),
+    };
+    show({}, panelsNav.paths.admin, status);
+    await waitFor(() => {
+      expect(panel(text.panels.courses.title)).toHaveAccessibleDescription(
+        'Faltan 5 precios en 2 cursos',
+      );
+    });
+    expect(panel(text.panels.settings.title)).toHaveAccessibleDescription(
+      text.panels.settings.hint,
+    );
+    expect(panel(text.panels.waitlist.title)).toHaveAccessibleDescription(
+      text.panels.waitlist.hint,
+    );
+  });
+
+  it('solo nombra lo que tiene algo, y sin nada lo dice, sin enlaces, también en los paneles', async () => {
     show({ invoices: 1 });
     expect(await screen.findByRole('link', { name: text.invoices(1) })).toBeInTheDocument();
     expect(within(line()).getAllByRole('link')).toHaveLength(1);
-    expect(
-      within(board()).getByRole('button', { name: text.panels.alerts.title }),
-    ).toBeInTheDocument();
+    expect(panel(text.panels.alerts.title)).toHaveAccessibleDescription(text.status.nothingToCheck);
     cleanup();
     show();
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
     expect(screen.queryByText(text.attentionLabel)).not.toBeInTheDocument();
     expect(within(line()).queryByRole('link')).not.toBeInTheDocument();
-    expect(
-      within(board()).getByRole('button', { name: text.panels.sales.title }),
-    ).toBeInTheDocument();
+    expect(panel(text.panels.sales.title)).toHaveAccessibleDescription(text.status.nothingToSolve);
   });
 
   it('si algo no se pudo revisar no dice que no hay nada, y se puede revisar otra vez', async () => {
@@ -145,10 +179,11 @@ describe('AdminBoardScreen', () => {
       .mockResolvedValue(nada);
     render(
       <MemoryRouter>
-        <AdminBoardScreen load={load} />
+        <AdminBoardScreen load={load} status={NO_STATUS} />
       </MemoryRouter>,
     );
     expect(await screen.findByText(text.incomplete)).toBeInTheDocument();
+    expect(panel(text.panels.sales.title)).toHaveAccessibleDescription(text.panels.sales.hint);
     expect(screen.queryByText(text.nothing)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: text.checkAgain }));
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
@@ -158,7 +193,7 @@ describe('AdminBoardScreen', () => {
   it('mientras cuenta no dice que no hay nada', () => {
     render(
       <MemoryRouter>
-        <AdminBoardScreen load={() => new Promise(() => undefined)} />
+        <AdminBoardScreen load={() => new Promise(() => undefined)} status={NO_STATUS} />
       </MemoryRouter>,
     );
     expect(line()).toBeEmptyDOMElement();
@@ -168,10 +203,7 @@ describe('AdminBoardScreen', () => {
     const user = userEvent.setup();
     show({ alerts: 2 });
     await user.click(await screen.findByRole('link', { name: text.alerts(2) }));
-    const header = within(board()).getByRole('button', {
-      name: `${text.panels.alerts.title} ${text.alerts(2)}`,
-    });
-    expect(header).toHaveAttribute('aria-expanded', 'true');
+    expect(panel(text.panels.alerts.title)).toHaveAttribute('aria-expanded', 'true');
     expect(
       await screen.findByLabelText(panelsLaneText.courseAdmin.alerts.showResolved),
     ).toBeVisible();

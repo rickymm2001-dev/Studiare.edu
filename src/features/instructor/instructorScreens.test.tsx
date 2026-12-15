@@ -121,6 +121,16 @@ describe('CoursesListPanel', () => {
     );
   });
 
+  it('con cursos ya hechos el formulario espera detrás de su botón', async () => {
+    const user = userEvent.setup();
+    open(fakeApi({ listSubjects: () => Promise.resolve(ok([COURSE])) }));
+    const button = await screen.findByRole('button', { name: text.subjects.newButton });
+    expect(screen.queryByLabelText(text.subjects.createTitle)).toBeNull();
+    await user.click(button);
+    expect(screen.getByLabelText(text.subjects.createTitle)).toHaveFocus();
+    expect(screen.queryByRole('button', { name: text.subjects.newButton })).toBeNull();
+  });
+
   it('crear un curso pide solo el nombre y lleva a su página', async () => {
     const api = fakeApi();
     const user = userEvent.setup();
@@ -352,7 +362,11 @@ describe('SubjectEditorScreen', () => {
     const api = withTree();
     const user = userEvent.setup();
     open(api);
-    const field = await screen.findByLabelText(text.subject.newBlockTitle);
+    const button = await screen.findByRole('button', { name: text.subject.newBlockButton });
+    expect(screen.queryByLabelText(text.subject.newBlockTitle)).toBeNull();
+    await user.click(button);
+    const field = screen.getByLabelText(text.subject.newBlockTitle);
+    expect(field).toHaveFocus();
     await user.type(field, 'Pelvis');
     await user.click(screen.getByRole('button', { name: text.subject.newBlockButton }));
     await waitFor(() => {
@@ -362,7 +376,7 @@ describe('SubjectEditorScreen', () => {
     expect(field).toHaveValue('');
   });
 
-  it('agrega una clase a su unidad, con un campo que dice a cuál', async () => {
+  it('una unidad sin clases ya pide la primera, con un campo que dice a cuál va', async () => {
     const api = withTree();
     const user = userEvent.setup();
     open(api);
@@ -372,6 +386,24 @@ describe('SubjectEditorScreen', () => {
       expect(api.createLesson).toHaveBeenCalledWith(B2, 'Hígado', '', null);
     });
     expect(await screen.findByText(text.subject.lessonAdded)).toBeVisible();
+  });
+
+  it('una unidad con clases pide la siguiente detrás de su botón', async () => {
+    const api = withTree();
+    const user = userEvent.setup();
+    open(api);
+    const button = await screen.findByRole('button', { name: text.subject.newLessonFor('Tórax') });
+    expect(screen.queryByLabelText(text.subject.newLessonLabel('Tórax'))).toBeNull();
+    await user.click(button);
+    const field = screen.getByLabelText(text.subject.newLessonLabel('Tórax'));
+    expect(field).toHaveFocus();
+    await user.type(field, 'Pleura{Enter}');
+    await waitFor(() => {
+      expect(api.createLesson).toHaveBeenCalledWith(B1, 'Pleura', '', null);
+    });
+    await waitFor(() => {
+      expect(field).toHaveValue('');
+    });
   });
 
   it('cambia el nombre de una unidad sin tocar su descripción', async () => {
@@ -432,11 +464,18 @@ describe('SubjectEditorScreen', () => {
     await waitFor(() => {
       expect(api.listQuizzes).toHaveBeenCalledWith('subject', S1);
     });
-    const unit = screen.getByRole('heading', { level: 3, name: 'Tórax' }).closest('li');
-    await unfold(user, text.subject.blockQuizzes, unit as HTMLElement);
+    const label = text.subject.blockQuizzesFor('Tórax');
+    const button = screen.getByRole('button', { name: label });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('group', { name: label })).toBeVisible();
     await waitFor(() => {
       expect(api.listQuizzes).toHaveBeenCalledWith('block', B1);
     });
+    // Cerrado se esconde, sin volver a pedirse al abrir
+    await user.click(button);
+    expect(screen.queryByRole('group', { name: label })).toBeNull();
   });
 });
 

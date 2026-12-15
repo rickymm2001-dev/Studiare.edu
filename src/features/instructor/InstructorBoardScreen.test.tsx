@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// El tablero del instructor. Una sola pantalla con sus paneles, los cursos abiertos al llegar y lo demás cerrado y sin
-// pedirle nada al servidor hasta que se abre. El perfil solo sale con su bandera. La API es de mentira
+// El tablero del instructor. Una sola pantalla con sus paneles, los cursos abiertos al llegar y lo demás cerrado,
+// diciendo cómo va sin abrirse. El perfil solo sale con su bandera. La API es de mentira
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -54,7 +54,7 @@ const panels = () => screen.getByRole('group', { name: board.panelsLabel });
 const header = (title: string) => within(panels()).getByRole('button', { name: title });
 
 describe('tablero del instructor', () => {
-  it('trae sus cuatro paneles en orden, con su pista, los cursos abiertos y lo demás cerrado', async () => {
+  it('trae sus cuatro paneles en orden, con su pista o cómo va, los cursos abiertos y lo demás cerrado', async () => {
     open();
     expect(screen.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
     const { courses, students, sales, booking } = board.panels;
@@ -63,16 +63,20 @@ describe('tablero del instructor', () => {
       .getAllByRole('heading', { level: 2 })
       .map((title) => within(title).getByRole('button'));
     expect(buttons).toEqual(expected.map(({ title }) => header(title)));
-    for (const { title, hint } of expected) {
-      expect(header(title)).toHaveAccessibleDescription(hint);
+    expect(header(courses.title)).toHaveAccessibleDescription(courses.hint);
+    for (const { title } of expected) {
       expect(header(title)).toHaveAttribute('aria-expanded', String(title === courses.title));
     }
     expect(await screen.findByText(copy.subjects.empty)).toBeVisible();
-    // Lo cerrado no se baja ni le pide nada al servidor
+    expect(header(students.title)).toHaveAccessibleDescription(board.status.students(0, 0, false));
+    expect(header(sales.title)).toHaveAccessibleDescription(board.status.noSales);
+    expect(header(booking.title)).toHaveAccessibleDescription(board.status.noBooking);
+    // De lo cerrado solo se pide cómo va
     expect(instructorApi.listSubjects).toHaveBeenCalledTimes(1);
-    expect(instructorApi.listStudents).not.toHaveBeenCalled();
-    expect(instructorApi.salesByMonth).not.toHaveBeenCalled();
-    expect(instructorApi.getBookingUrl).not.toHaveBeenCalled();
+    expect(instructorApi.listStudents).toHaveBeenCalledTimes(1);
+    expect(instructorApi.salesByMonth).toHaveBeenCalledTimes(1);
+    expect(instructorApi.salesByMonth).toHaveBeenCalledWith(1);
+    expect(instructorApi.getBookingUrl).toHaveBeenCalledTimes(1);
   });
 
   it('abrir un panel cierra el otro, pide lo suyo y queda en la dirección', async () => {
@@ -86,7 +90,7 @@ describe('tablero del instructor', () => {
       `${panelsNav.paths.instructor}#${ids.students}`,
     );
     expect(await screen.findByText(copy.students.empty, {}, WAIT)).toBeVisible();
-    expect(instructorApi.listStudents).toHaveBeenCalledTimes(1);
+    expect(instructorApi.listStudents).toHaveBeenCalledTimes(2);
   });
 
   it.each([

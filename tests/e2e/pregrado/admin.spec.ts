@@ -53,6 +53,13 @@ test.describe('tablero de administración', () => {
       await expect(panelButton(page, panel.title)).toHaveAttribute('aria-expanded', 'false');
     }
     await expect(page.getByText(board.nothing)).toBeVisible();
+    // Cada uno dice cómo va sin abrirse
+    await expect(panelButton(page, board.panels.sales.title)).toHaveAccessibleDescription(
+      board.status.nothingToSolve,
+    );
+    await expect(panelButton(page, board.panels.courses.title)).not.toHaveAccessibleDescription(
+      board.panels.courses.hint,
+    );
   });
 
   test('personas, quita un acceso dado a mano con su motivo', async ({ page, courses }) => {
@@ -82,6 +89,28 @@ test.describe('tablero de administración', () => {
       page.getByText(people.role.changed(STUDENT.alias, people.roleName('instructor'))),
     ).toBeVisible();
     expect(courses.callsTo('rpc', 'admin_set_instructor_role')).toHaveLength(1);
+  });
+
+  test('cursos, el botón de nombrar instructor lleva a la persona con su rol ya elegido', async ({
+    page,
+    courses,
+  }) => {
+    await page.goto(paths.adminCourses);
+    await page.getByRole('link', { name: admin.instructors.name }).click();
+    await expect(page).toHaveURL(/\/admin#personas$/);
+    await expect(page.getByText(people.naming.hint.instructor)).toBeVisible();
+    await page.getByRole('textbox', { name: people.search.label }).fill(STUDENT.email);
+    await page.getByRole('button', { name: people.search.button, exact: true }).click();
+    await page.getByRole('button', { name: people.search.openLabel(STUDENT.alias) }).click();
+    await expect(page.getByRole('radio', { name: people.roleName('instructor') })).toBeChecked();
+    await page.getByRole('button', { name: people.role.saveLabel(STUDENT.alias) }).click();
+    await page.getByRole('button', { name: people.role.confirm }).click();
+    await expect(
+      page.getByText(people.role.changed(STUDENT.alias, people.roleName('instructor'))),
+    ).toBeVisible();
+    expect(courses.callsTo('rpc', 'admin_set_instructor_role')).toHaveLength(1);
+    await page.getByRole('link', { name: people.naming.back.instructor }).click();
+    await expect(page).toHaveURL(/\/admin#cursos$/);
   });
 
   test('ventas, lista la compra de la alumna y filtra por estado', async ({ page, courses }) => {
@@ -159,7 +188,8 @@ test.describe('tablero de administración', () => {
   test('avisos, se anuncia arriba y al atenderlo deja de contar', async ({ page, courses }) => {
     const alert = pushAlert(courses, 'device_switching');
     await page.goto(paths.admin);
-    await page.getByRole('link', { name: board.alerts(1) }).click();
+    // Con uno solo el enlace ya dice de qué es
+    await page.getByRole('link', { name: admin.alerts.kinds.device_switching ?? '' }).click();
     await page
       .getByRole('button', {
         name: admin.alerts.attendFor(admin.alerts.kinds.device_switching ?? ''),

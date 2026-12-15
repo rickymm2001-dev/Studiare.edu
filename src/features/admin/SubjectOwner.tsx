@@ -2,12 +2,15 @@
 // Personas. Cambiar de instructor le quita al anterior el permiso de editarlo, así que se confirma. Cada asignación queda
 // en la bitácora del panel
 import { useState } from 'react';
+import { Link } from 'react-router';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type { AdminInstructor, AdminSubject } from '@/data/admin/courses/courseAdminApi';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { Button } from '@/ui/components/button';
 import { SelectField } from '@/ui/components/field';
 import { ActionNote, ConfirmPanel } from './CourseAdminShared';
 import { failureOf, failureText, text, useActionNote } from './courseAdminState';
+import { namingState } from './people/naming';
 
 const copy = text.instructors;
 
@@ -91,7 +94,13 @@ export function SubjectOwner({
           <Button disabled={busy} aria-label={copy.assignFor(subject.title)} onClick={ask}>
             {copy.assignButton}
           </Button>
-        ) : null}
+        ) : confirming ? null : (
+          <Button asChild variant="secondary">
+            <Link to={panelsNav.paths.adminPeople} state={namingState('instructor')}>
+              {copy.name}
+            </Link>
+          </Button>
+        )}
       </div>
       {confirming ? (
         <ConfirmPanel

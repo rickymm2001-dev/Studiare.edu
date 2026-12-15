@@ -258,15 +258,18 @@ function ToggleChips({
       >
         {text.leech}
       </FilterChip>
-      <FilterChip
-        pressed={view.flagged}
-        count={count(facets.flagged)}
-        onPressedChange={(flagged) => {
-          onChange({ flagged });
-        }}
-      >
-        {text.flagged}
-      </FilterChip>
+      {/* Solo sale cuando la IA marcó alguna. La mayoría nunca tiene */}
+      {facets.flagged > 0 || view.flagged ? (
+        <FilterChip
+          pressed={view.flagged}
+          count={count(facets.flagged)}
+          onPressedChange={(flagged) => {
+            onChange({ flagged });
+          }}
+        >
+          {text.flagged}
+        </FilterChip>
+      ) : null}
     </>
   );
 }

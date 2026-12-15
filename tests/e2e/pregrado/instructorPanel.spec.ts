@@ -45,6 +45,8 @@ test.describe('panel del instructor', () => {
     content,
   }) => {
     await page.goto(panelsNav.paths.instructor);
+    // Ya tiene cursos, así que el formulario espera detrás de su botón
+    await page.getByRole('button', { name: text.subjects.newButton }).click();
     await page.getByRole('textbox', { name: text.subjects.createTitle }).fill('Curso de prueba');
     await page.getByRole('button', { name: text.subjects.createButton }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Curso de prueba' })).toBeVisible();
