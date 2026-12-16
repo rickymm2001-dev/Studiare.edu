@@ -134,10 +134,10 @@ describe('portada pública de pregrado, texto y reglas', () => {
     );
   });
 
-  it('en producción la sección de créditos nace apagada, porque los créditos todavía no existen', () => {
-    const on = { stored: null, audience: 'pregrado' } as const;
-    expect(isFeatureEnabled('referralRewards', { ...on, appEnv: 'production' })).toBe(false);
-    expect(isFeatureEnabled('referralRewards', { ...on, appEnv: 'demo' })).toBe(true);
+  it('la sección de créditos está publicada en pregrado y no existe en la versión del ENARM', () => {
+    const on = { stored: null, appEnv: 'production' } as const;
+    expect(isFeatureEnabled('referralRewards', { ...on, audience: 'pregrado' })).toBe(true);
+    expect(isFeatureEnabled('referralRewards', { ...on, audience: 'enarm' })).toBe(false);
   });
 
   it('las preguntas frecuentes no prometen calificaciones', () => {
