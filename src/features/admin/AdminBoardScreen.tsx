@@ -7,6 +7,7 @@ import {
   BookOpen,
   CalendarClock,
   DollarSign,
+  GraduationCap,
   HandCoins,
   MessageSquareText,
   Newspaper,
@@ -66,6 +67,9 @@ const WaitlistAdminScreen = lazy(async () => ({
 const ReviewsAdminScreen = lazy(async () => ({
   default: (await import('./ReviewsAdminScreen')).ReviewsAdminScreen,
 }));
+const AlumniReviewsAdmin = lazy(async () => ({
+  default: (await import('@/features/alumniReviews/AlumniReviewsAdmin')).AlumniReviewsAdmin,
+}));
 const BlogAdminScreen = lazy(async () => ({
   default: (await import('@/features/blog/BlogAdminScreen')).BlogAdminScreen,
 }));
@@ -95,6 +99,13 @@ const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
     icon: MessageSquareText,
     Content: ReviewsAdminScreen,
     flag: 'courseReviews',
+  },
+  {
+    id: ids.alumni,
+    ...text.panels.alumni,
+    icon: GraduationCap,
+    Content: AlumniReviewsAdmin,
+    flag: 'alumniReviews',
   },
   { id: ids.blog, ...text.panels.blog, icon: Newspaper, Content: BlogAdminScreen, flag: 'blog' },
 ];

@@ -286,6 +286,15 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
+  // Encuesta de exalumnos (/resena), su panel en Administración y la sección en la ficha de cada curso
+  // (docs/RESENAS_EXALUMNOS.md). Solo pregrado. Apagada en los tres entornos. La que manda es la del servidor, porque
+  // alumni_survey_options, submit_alumni_review y public_alumni_reviews no dan nada con ella apagada (migración
+  // 20270113000001). El prototipo de las vistas previas no la necesita
+  alumniReviews: {
+    description: 'Encuesta y reseñas de exalumnos',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
   // Tarjetas desde los archivos del alumno, PDF, Word, presentaciones o texto (docs/TARJETAS_DESDE_ARCHIVOS.md). Solo
   // pregrado. Apagada en los tres entornos. Apagada no sale la pestaña de Estudio y su dirección lleva a Repasar. El
   // archivo se lee en el navegador. Con IA solo viaja el texto de los pasajes elegidos, por el proxy de siempre

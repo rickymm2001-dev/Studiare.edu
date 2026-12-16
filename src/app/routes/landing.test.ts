@@ -4,7 +4,13 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { isPublicScreenPath } from '../screens';
-import { WAITLIST_ROUTE_PATH, catalogRoutes, landingRoutes, waitlistRoutes } from './landing';
+import {
+  WAITLIST_ROUTE_PATH,
+  alumniRoutes,
+  catalogRoutes,
+  landingRoutes,
+  waitlistRoutes,
+} from './landing';
 
 describe('rutas del catálogo de cursos', () => {
   it('registra el catálogo, la ficha del curso (la materia) y la ficha por bloque', () => {
@@ -76,4 +82,17 @@ describe('ruta del registro anticipado', () => {
   it('es pública, para abrirla sin sesión y sin la compuerta de acceso', () => {
     expect(isPublicScreenPath('/proximamente/investigacion')).toBe(true);
   });
+});
+
+describe('rutas de la encuesta de exalumnos', () => {
+  it('registra /resena y su recorrido, públicas y con carga diferida', async () => {
+    expect(alumniRoutes.map((route) => route.path)).toEqual(['/resena', '/resena/prototipo']);
+    const names = ['AlumniSurveyRoute', 'AlumniPrototypeRoute'];
+    for (const [index, route] of alumniRoutes.entries()) {
+      expect(landingRoutes).toContain(route);
+      expect(isPublicScreenPath(route.path ?? '')).toBe(true);
+      const loaded = await (route.lazy as () => Promise<{ Component: { name: string } }>)();
+      expect(loaded.Component.name).toBe(names[index]);
+    }
+  }, 30_000);
 });

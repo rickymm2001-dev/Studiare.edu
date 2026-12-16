@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
+import type { AlumniReviewsApi } from '@/data/alumniReviews/alumniReviews';
 import type { AccessEntry, MyAccessResult } from '@/data/catalog/myCourses';
 import type { PublicReviewsResult } from '@/data/catalog/reviews';
 import { addToCart, CART_MAX_LINES, readCart, resetCartMemory } from '@/data/commerce/cartStore';
@@ -193,6 +194,23 @@ describe('Ficha nueva de un curso, cabecera y pestañas', () => {
       '/cursos/biologia-de-prueba?unidad=unidad-b',
     );
     expect(screen.getByTestId('where')).not.toHaveTextContent('tab=');
+  });
+
+  it('con la bandera de exalumnos la pestaña Reseñas trae sus reseñas, aunque las del curso estén apagadas', async () => {
+    const loadAlumni = vi.fn<AlumniReviewsApi['forSubject']>().mockResolvedValue([
+      {
+        name: 'Ana de prueba',
+        teachers: ['joss_millet'],
+        rating: 5,
+        body: 'Muy claro todo',
+        createdAt: '2026-12-16T18:00:00Z',
+      },
+    ]);
+    open({ alumniEnabled: true, loadAlumni });
+    await ready();
+    fireEvent.click(screen.getByRole('tab', { name: text.tabs.reviews }));
+    expect(await screen.findByText('Ana de prueba')).toBeVisible();
+    expect(loadAlumni).toHaveBeenCalledWith(BIO.subject);
   });
 
   it('?tab= abre esa pestaña, y una desconocida abre Temario', async () => {

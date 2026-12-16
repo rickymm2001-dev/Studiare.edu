@@ -53,6 +53,7 @@ export const boardsText = {
         hint: 'Quién se registró para los que vienen',
       },
       reviews: { title: 'Reseñas', hint: 'Lo que escriben los alumnos de cada curso' },
+      alumni: { title: 'Reseñas de exalumnos', hint: 'Lo que contestan en la encuesta' },
       blog: { title: 'Blog', hint: 'Escribe y publica artículos' },
     },
   },

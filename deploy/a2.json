@@ -226,6 +226,10 @@
     {
       "file": "supabase/migrations/20270112000001_admin_as_instructor.sql",
       "note": "Un administrador o el dueño también pueden ser instructores de un curso, tener su ficha y crear cursos a su nombre, sin cambiar de rol. Solo redefine funciones con la misma firma y agrega la ayuda interna can_be_instructor"
+    },
+    {
+      "file": "supabase/migrations/20270113000001_alumni_reviews.sql",
+      "note": "Encuesta y reseñas de exalumnos. Tres tablas nuevas y seis funciones, sin redefinir nada. Nace apagada, porque pide la bandera alumniReviews en platform_settings. Ver docs/RESENAS_EXALUMNOS.md"
     }
   ],
   "functions": [

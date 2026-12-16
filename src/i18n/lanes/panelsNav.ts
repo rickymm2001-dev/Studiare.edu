@@ -25,6 +25,7 @@ export const panelsNav = {
     commissions: 'comisiones',
     waitlist: 'proximos',
     reviews: 'resenas',
+    alumni: 'exalumnos',
     blog: 'blog',
   },
   /** Lo que se abre desde la derecha, sobre los paneles */

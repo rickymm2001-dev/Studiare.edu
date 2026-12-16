@@ -51,7 +51,7 @@ afterEach(() => {
 const text = boardsText.admin;
 const top = adminBoardText;
 const { adminSales, adminAlerts, adminCourses, adminPeople } = panelsNav.paths;
-const FLAGGED = [text.panels.coupons, text.panels.reviews, text.panels.blog];
+const FLAGGED = [text.panels.coupons, text.panels.reviews, text.panels.alumni, text.panels.blog];
 
 // Sin lecturas, para probar lo demás. Lo que dice cada una se prueba en adminStatus.test.ts
 const NO_STATUS: StatusReaders = {};
@@ -153,14 +153,14 @@ describe('AdminBoardScreen', () => {
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
   });
 
-  it('cupones, reseñas y blog salen solo con su bandera prendida', async () => {
+  it('cupones, reseñas, exalumnos y blog salen solo con su bandera prendida', async () => {
     show();
     await screen.findByText(text.nothing);
     for (const panel of FLAGGED) {
       expect(within(board()).queryByRole('button', { name: panel.title })).not.toBeInTheDocument();
     }
     cleanup();
-    holder.flags = new Set(['courseCart', 'courseReviews', 'blog']);
+    holder.flags = new Set(['courseCart', 'courseReviews', 'alumniReviews', 'blog']);
     show();
     await screen.findByText(text.nothing);
     for (const panel of FLAGGED) {

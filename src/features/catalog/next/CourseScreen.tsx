@@ -9,7 +9,9 @@ import { useMemo } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import type { AlumniReviewsApi } from '@/data/alumniReviews/alumniReviews';
 import { findSubject } from '@/data/catalog/storeCatalog';
+import { AlumniReviews } from '@/features/alumniReviews/AlumniReviews';
 import { useCartIds } from '@/features/cart/useCart';
 import { InstructorTab } from '@/features/instructors/InstructorTab';
 import type { LoadSubjectInstructorView } from '@/features/instructors/loaders';
@@ -58,6 +60,9 @@ export interface CourseScreenProps {
   /** La pestaña Reseñas. Por omisión la manda la bandera courseReviews, apagada no se pide nada */
   reviewsEnabled?: boolean;
   reviewLoaders?: Omit<SubjectReviewsProps, 'subjectId'>;
+  /** Las reseñas de exalumnos, en la misma pestaña. Por omisión las manda la bandera alumniReviews */
+  alumniEnabled?: boolean;
+  loadAlumni?: AlumniReviewsApi['forSubject'];
   /** La pestaña Instructor. Por omisión la manda la bandera instructorProfiles, apagada no se pide nada */
   instructorEnabled?: boolean;
   loadInstructor?: LoadSubjectInstructorView;
@@ -76,6 +81,8 @@ export function CourseScreen({
   subjectSlug,
   reviewsEnabled = isFeatureEnabled('courseReviews'),
   reviewLoaders,
+  alumniEnabled = isFeatureEnabled('alumniReviews'),
+  loadAlumni,
   instructorEnabled = isFeatureEnabled('instructorProfiles'),
   loadInstructor,
 }: CourseScreenProps) {
@@ -164,7 +171,7 @@ export function CourseScreen({
   const available: CourseScreenTab[] = [
     'syllabus',
     ...(instructorEnabled ? (['instructor'] as const) : []),
-    ...(reviewsEnabled ? (['reviews'] as const) : []),
+    ...(reviewsEnabled || alumniEnabled ? (['reviews'] as const) : []),
   ];
   const active = parseCourseTab(searchParams.get('tab'), available);
   const tabs: TabItem<CourseScreenTab>[] = [
@@ -195,12 +202,26 @@ export function CourseScreen({
           },
         ]
       : []),
-    ...(reviewsEnabled
+    ...(reviewsEnabled || alumniEnabled
       ? [
           {
             id: 'reviews' as const,
             label: text.tabs.reviews,
-            panel: <SubjectReviews subjectId={subject.id} showEmpty {...reviewLoaders} />,
+            panel: (
+              <div className="flex flex-col gap-8">
+                {reviewsEnabled ? (
+                  <SubjectReviews subjectId={subject.id} showEmpty {...reviewLoaders} />
+                ) : null}
+                {alumniEnabled ? (
+                  <AlumniReviews
+                    key={subject.id}
+                    subjectId={subject.id}
+                    showEmpty={!reviewsEnabled}
+                    {...(loadAlumni ? { load: loadAlumni } : {})}
+                  />
+                ) : null}
+              </div>
+            ),
           },
         ]
       : []),

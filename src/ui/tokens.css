@@ -82,6 +82,8 @@
   /* Estados. Solo para correcto e incorrecto, avisos y errores (4.7), siempre con ícono y texto */
   --enarm-success: #1b7a4a;
   --enarm-success-soft: #e3f3ea;
+  /* El relleno de las estrellas. Su contorno va en warning, que es el que da el contraste sobre blanco */
+  --enarm-star: #f5b82e;
   --enarm-warning: #7a5200;
   --enarm-warning-soft: #fbf0d6;
   /* Fondo de un panel cerrado que tiene algo pendiente */
@@ -181,6 +183,7 @@
     --enarm-heatmap-4: #7fc1de;
     --enarm-success: #6fd39b;
     --enarm-success-soft: #123224;
+    --enarm-star: #f0c060;
     --enarm-warning: #f0c060;
     --enarm-warning-soft: #352a12;
     --enarm-pending: #262014;
@@ -265,6 +268,7 @@
   --enarm-heatmap-4: #7fc1de;
   --enarm-success: #6fd39b;
   --enarm-success-soft: #123224;
+  --enarm-star: #f0c060;
   --enarm-warning: #f0c060;
   --enarm-warning-soft: #352a12;
   --enarm-pending: #262014;
@@ -340,6 +344,7 @@
   --color-sage: var(--enarm-sage);
   --color-success: var(--enarm-success);
   --color-success-soft: var(--enarm-success-soft);
+  --color-star: var(--enarm-star);
   --color-warning: var(--enarm-warning);
   --color-warning-soft: var(--enarm-warning-soft);
   --color-pending: var(--enarm-pending);

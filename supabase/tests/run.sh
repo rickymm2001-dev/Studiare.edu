@@ -178,6 +178,8 @@ psql_run -f "$here/commission_cron_test.sql"
 psql_run -f "$here/upcoming_admin_test.sql"
 # Un administrador también puede ser instructor (20270112000001_admin_as_instructor.sql). Prefijo ad y se deshace entera
 psql_run -f "$here/admin_as_instructor_test.sql"
+# Encuesta y reseñas de exalumnos (20270113000001_alumni_reviews.sql). Prefijo ar y se deshace entera
+psql_run -f "$here/alumni_reviews_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

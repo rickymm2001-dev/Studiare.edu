@@ -312,6 +312,7 @@ Pruebas que lo cuidan (scripts/deploy)
   - 20270111000003_commission_balance_payout. El corte del mes se prepara solo el día 1 y el pago salda todo lo que se debe. Programa el trabajo comisiones-corte en pg_cron
   - 20270111000004_upcoming_admin. Crear, editar, apagar y eliminar encuestas. Antes de aplicarla se publica send-emails, y se revisa si alguna encuesta real tiene código sin tope, porque desde aquí sin tope quiere decir para todos
 - **20270112000001_admin_as_instructor.sql.** Un administrador o el dueño también pueden ser instructores de un curso, tener su ficha y crear cursos a su nombre, sin cambiar de rol. Solo redefine funciones con la misma firma. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final. Se aplica antes de publicar la página que la usa y solo con el sí de Ricardo
+- **20270113000001_alumni_reviews.sql.** Encuesta y reseñas de exalumnos. Solo agrega tablas y funciones, y nace apagada porque pide la bandera alumniReviews. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final. Los pasos para abrirla están en docs/RESENAS_EXALUMNOS.md y piden el sí de Ricardo
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
 

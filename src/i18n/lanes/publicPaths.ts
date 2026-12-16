@@ -12,6 +12,13 @@ export const waitlistPaths = {
   prefix: '/proximamente/',
 } as const;
 
+/** La encuesta de exalumnos. Corta, porque se manda por WhatsApp. Las dos están en PUBLIC_LANE_PATHS (screens.ts) */
+export const alumniPaths = {
+  survey: '/resena',
+  /** El recorrido del prototipo. Con la base de verdad lleva a la encuesta */
+  prototype: '/resena/prototipo',
+} as const;
+
 export const instructorPaths = {
   /** /instructores no es una pantalla, la lista vive en la portada. Solo existe el perfil */
   profile: `${shellNavText.paths.instructors}/:slug`,

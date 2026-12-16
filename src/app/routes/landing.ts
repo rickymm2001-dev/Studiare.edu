@@ -4,7 +4,7 @@
 import type { RouteObject } from 'react-router';
 import { isPregradoBuild } from '@/config/audience';
 import { contentLaneText } from '@/i18n/lanes/content';
-import { blogPaths, instructorPaths, waitlistPaths } from '@/i18n/lanes/publicPaths';
+import { alumniPaths, blogPaths, instructorPaths, waitlistPaths } from '@/i18n/lanes/publicPaths';
 
 const { paths } = contentLaneText;
 
@@ -75,6 +75,24 @@ export const waitlistRoutes: RouteObject[] = [
   },
 ];
 
+// La encuesta de exalumnos (docs/RESENAS_EXALUMNOS.md). Pública, sin cuenta. La abre el servidor con la bandera
+// alumniReviews, y cerrada lo dice. El recorrido del prototipo solo se pinta sin nube y fuera de producción
+export const alumniRoutes: RouteObject[] = [
+  {
+    path: alumniPaths.survey,
+    lazy: async () => ({
+      Component: (await import('@/features/alumniReviews/AlumniSurveyScreen')).AlumniSurveyRoute,
+    }),
+  },
+  {
+    path: alumniPaths.prototype,
+    lazy: async () => ({
+      Component: (await import('@/features/alumniReviews/AlumniPrototypeScreen'))
+        .AlumniPrototypeRoute,
+    }),
+  },
+];
+
 export const landingRoutes: RouteObject[] = isPregradoBuild()
-  ? [...catalogRoutes, ...blogRoutes, ...waitlistRoutes]
+  ? [...catalogRoutes, ...blogRoutes, ...waitlistRoutes, ...alumniRoutes]
   : [];

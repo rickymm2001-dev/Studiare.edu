@@ -140,6 +140,9 @@ export const PUBLIC_LANE_PATHS: readonly string[] = [
   '/carrito',
   // El blog (replanteo). La lista se lee sin cuenta, con la bandera blog
   '/blog',
+  // La encuesta de exalumnos y el recorrido de su prototipo. Quien la contesta no tiene cuenta
+  '/resena',
+  '/resena/prototipo',
 ];
 
 /**

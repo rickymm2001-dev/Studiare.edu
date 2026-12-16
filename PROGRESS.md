@@ -1301,3 +1301,7 @@ Preguntas para Ricardo que no frenan
   - Cada cuenta sigue con un solo rol. Quien es administrador o dueño sale en la lista «Instructor» de Cursos y precios, tiene su ficha de instructor en Personas y crea cursos a su nombre en el panel del instructor, sin dejar de administrar
   - Un instructor con cursos ya puede pasar a administrador y los conserva. Para quedar como alumno, cualquiera de los dos primero pasa sus cursos a otra persona
   - Base. Migración 20270112000001_admin_as_instructor, que solo redefine funciones con la misma firma. Aplicada a la base real el 2026-12-15 con el sí de Ricardo, y las diez funciones quedaron idénticas a las del repo
+- Encuesta de exalumnos, prototipo (2026-12-15, pedido por Ricardo, en la rama p-testimonios)
+  - `/resena` avisa de la página nueva, pide nombre, correo opcional, tutor (Joss Millet, Paco Avilés o los dos), materias, estrellas y reseña, y antes de enviar pregunta Sí o No por Investigación. `/resena/prototipo` enseña la aprobación y cómo sale en el curso. Detalle en docs/RESENAS_EXALUMNOS.md
+  - Base. Migración 20270113000001_alumni_reviews, sin aplicar a la base real. Pasa su prueba en PGlite con todas las migraciones, dos veces
+  - Falta el sí de Ricardo para aplicar la migración, publicar y prender alumniReviews, sumar la encuesta al aviso de privacidad, y decidir cuántos códigos de Investigación se dan (el tope es de 50)
