@@ -60,12 +60,12 @@ function LessonDoubtBody({
       aria-label={text.title}
       data-lesson-doubt=""
       className={cn(
-        'flex flex-col gap-3 rounded-xl border border-line bg-success-soft p-4 sm:flex-row sm:items-center sm:justify-between',
+        'flex flex-col gap-3 rounded-[1.1rem] border border-line bg-primary-soft p-4 sm:flex-row sm:items-center sm:justify-between',
         className,
       )}
     >
       <div className="flex items-start gap-3">
-        <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-success">
+        <span className="grid size-11 shrink-0 place-items-center rounded-[0.875rem] bg-surface text-primary-ink">
           <MessageCircle aria-hidden className="size-5" />
         </span>
         <div className="flex flex-col">

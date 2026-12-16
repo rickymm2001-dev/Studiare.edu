@@ -326,11 +326,11 @@ const settings: StaffSupportSettings = {
 };
 
 describe('el panel del staff', () => {
-  it('guarda el seguimiento de un curso y muestra el error de la base', async () => {
+  it('el instructor prende y apaga con un clic, y la base pide antes el WhatsApp', async () => {
     const saveStaff = vi
       .fn<CourseSupportApi['saveStaff']>()
       .mockResolvedValueOnce({ ok: false, reason: 'needs_whatsapp' })
-      .mockResolvedValueOnce({ ok: true });
+      .mockResolvedValue({ ok: true });
     render(
       <SupportStaffScreen
         loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
@@ -341,24 +341,55 @@ describe('el panel del staff', () => {
         })}
       />,
     );
-    fireEvent.click(await screen.findByLabelText(text.staff.active));
-    fireEvent.click(screen.getByRole('button', { name: text.staff.save }));
+    const on = await screen.findByRole('button', { name: text.staff.on });
+    expect(screen.getByRole('button', { name: text.staff.off })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText(text.staff.offHint)).toBeVisible();
+    // Prender sin WhatsApp lo rechaza la base y lo dice
+    fireEvent.click(on);
     expect(await screen.findByText(text.staff.errors.needs_whatsapp)).toBeVisible();
+    // Se escribe el WhatsApp, se guarda y ya se puede prender
     fireEvent.change(screen.getByLabelText(text.staff.whatsapp), {
       target: { value: '+52 55 1234 5678' },
     });
     fireEvent.change(screen.getByLabelText(text.staff.liveDay), { target: { value: '4' } });
     fireEvent.change(screen.getByLabelText(text.staff.liveTime), { target: { value: '20:00' } });
+    expect(screen.getByText(text.staff.unsaved)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: text.staff.save }));
     expect(await screen.findByText(text.staff.saved)).toBeVisible();
     expect(saveStaff).toHaveBeenLastCalledWith(
       BIO.subject,
       expect.objectContaining({
-        active: true,
+        active: false,
         whatsapp: '+52 55 1234 5678',
         liveWeekday: 4,
         liveTime: '20:00',
       }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: text.staff.on }));
+    expect(await screen.findByText(text.staff.turnedOn)).toBeVisible();
+    expect(saveStaff).toHaveBeenLastCalledWith(
+      BIO.subject,
+      expect.objectContaining({ active: true, whatsapp: '+52 55 1234 5678' }),
+    );
+    expect(screen.getByRole('button', { name: text.staff.on })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // La lista de cursos dice el estado nuevo
+    expect(
+      within(screen.getByRole('navigation', { name: text.staff.coursesLabel })).getByText(
+        text.staff.status.on,
+      ),
+    ).toBeVisible();
+    // Apagar también es un clic
+    fireEvent.click(screen.getByRole('button', { name: text.staff.off }));
+    expect(await screen.findByText(text.staff.turnedOff)).toBeVisible();
+    expect(saveStaff).toHaveBeenLastCalledWith(
+      BIO.subject,
+      expect.objectContaining({ active: false }),
     );
     expect(await screen.findByText(text.staff.groups.empty)).toBeVisible();
   });

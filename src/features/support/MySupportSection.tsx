@@ -61,7 +61,7 @@ export function MySupportSection({
   return (
     <section aria-labelledby="tu-instructor" data-my-support="" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 id="tu-instructor" className="m-0 text-lg font-extrabold text-heading">
+        <h2 id="tu-instructor" className="m-0 text-xl font-extrabold tracking-tight text-heading">
           {text.title}
         </h2>
         <p className="m-0 text-sm text-fg-muted">{text.intro}</p>
@@ -104,7 +104,7 @@ function SubjectSupportCard({
   return (
     <article
       aria-labelledby={`seguimiento-${support.subjectId}`}
-      className="flex h-full flex-col gap-4 rounded-xl border border-line bg-surface p-4 shadow-card lg:p-5"
+      className="flex h-full flex-col gap-4 rounded-[1.1rem] border border-line bg-surface p-4 shadow-card lg:p-5"
     >
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -125,7 +125,7 @@ function SubjectSupportCard({
         />
       </header>
 
-      <div className="flex flex-col gap-2 rounded-lg bg-success-soft p-3">
+      <div className="flex flex-col gap-2 rounded-[0.875rem] bg-primary-soft p-3">
         <div className="flex flex-wrap items-center gap-3">
           {chat ? (
             <Button asChild>

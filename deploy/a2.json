@@ -240,13 +240,12 @@
       "note": "E3. Créditos por invitar. El libro credit_ledger, que solo se agrega, quién gana, apartar, usar y regresar en el carrito, my_credits y admin_list_credit_balances. Cambia la firma de quote_course_cart y de open_course_checkout con un dato opcional al final, así que la página y create-cart-checkout anteriores siguen sirviendo. Rellena hacia atrás las compras ya pagadas. Nace apagada, porque pide la bandera referralRewards en platform_settings. Después hay que volver a publicar create-cart-checkout. Ver docs/CREDITOS.md"
     },
     {
-<<<<<<< HEAD
       "file": "supabase/migrations/20270116000001_course_support.sql",
       "note": "Seguimiento por WhatsApp y sesión semanal en Google Meet para Bioquímica y Biología celular. Tres tablas nuevas (subject_support, study_groups, study_group_members) y sus funciones, sin redefinir nada. El número y los enlaces solo salen a quien tiene acceso. Nace apagada, porque pide la bandera courseSupport en platform_settings. Después el instructor captura WhatsApp, enlace de Meet y horario en su panel"
-=======
+    },
+    {
       "file": "supabase/migrations/20270116000901_audit_hardening.sql",
       "note": "Auditoría del 16 de diciembre. El alumno ya no puede cambiar el correo guardado en private_accounts, que ahora se copia solo de auth.users. Las constancias del aviso de privacidad solo se leen y se agregan. report_client_error corta el texto antes de limpiarlo. No cambia datos ni funciones que use la página"
->>>>>>> origin/pregrado/integracion
     }
   ],
   "functions": [
