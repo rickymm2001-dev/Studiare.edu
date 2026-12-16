@@ -27,11 +27,13 @@ import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Badge } from '@/ui/components/badge';
 import { ErrorState, LoadingState } from '@/ui/states/states';
+import { recordLocalWatch, readLocalWatch } from './localWatch';
 import { connectPlayerBridge, type PlayerBridge } from './playerBridge';
 import { useFullscreen } from './useFullscreen';
 import { useLessonClockSource, type LessonMoment } from './useLessonClock';
 import { useWatermarkGuard } from './watermarkGuard';
 import { WatermarkOverlay } from './WatermarkOverlay';
+import { connectYoutubeBridge, withYoutubeApi } from './youtubeBridge';
 
 const text = t.lanes.content.video;
 
@@ -45,6 +47,8 @@ export interface LessonPlayerProps {
   report?: (input: ProgressInput) => Promise<boolean>;
   /** Demostración. En lugar del marco se pinta un cuadro con su etiqueta, para ver la marca y la pantalla completa */
   demo?: boolean;
+  /** Quien ve la clase. Con YouTube, dónde iba se guarda en este dispositivo con este id. Vacío no guarda nada */
+  viewerId?: string;
   className?: string;
 }
 
@@ -77,6 +81,7 @@ export function LessonPlayer({
   load = defaultLoad,
   report = defaultReport,
   demo = false,
+  viewerId = '',
   className,
 }: LessonPlayerProps) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -153,11 +158,102 @@ export function LessonPlayer({
     [lessonId, part, demo],
   );
 
+  // Con YouTube lo visto se guarda solo en este dispositivo. viewerId va en una referencia para no reconectar
+  const viewerRef = useRef(viewerId);
   useEffect(() => {
-    // El puente se conecta con todo origen de Bunny, aun sin progreso. El respaldo de YouTube y la demostración no tienen
-    if (!playback || playback.fallback || playback.mode === 'youtube' || demo) return;
+    viewerRef.current = viewerId;
+  }, [viewerId]);
+
+  /**
+   * YouTube. Enciende el reloj de la clase con sus avisos, recuerda en este dispositivo dónde iba el alumno y, al
+   * darle play desde el principio, lo lleva a ese minuto. No manda progreso al servidor, que no lo cuenta
+   */
+  const connectYoutube = useCallback(
+    (frame: HTMLIFrameElement, current: Playback): (() => void) => {
+      let lastSaved = 0;
+      let resumed = false;
+      let lastSeconds = 0;
+      let duration = current.durationSeconds ?? 0;
+      const save = (force = false) => {
+        const at = Date.now();
+        if (!force && at - lastSaved < 5000) return;
+        lastSaved = at;
+        recordLocalWatch(viewerRef.current, lessonId, current.part, lastSeconds, duration);
+      };
+      const bridge: PlayerBridge = connectYoutubeBridge(frame, (event) => {
+        switch (event.type) {
+          case 'ready': {
+            const pending = pendingSeekRef.current;
+            if (pending?.part === current.part) {
+              pendingSeekRef.current = null;
+              resumed = true;
+              bridge.seek(pending.seconds);
+            }
+            break;
+          }
+          case 'play': {
+            if (resumed) break;
+            resumed = true;
+            const saved = readLocalWatch(viewerRef.current, lessonId, current.part);
+            const end = saved?.duration ?? duration;
+            if (
+              saved &&
+              lastSeconds < 5 &&
+              saved.position > 10 &&
+              (end === 0 || saved.position < end - 10)
+            ) {
+              bridge.seek(saved.position);
+            }
+            break;
+          }
+          case 'timeupdate': {
+            if (event.duration > 0) duration = Math.floor(event.duration);
+            lastSeconds = event.seconds;
+            clockSource?.publish({ part: current.part, seconds: event.seconds });
+            if (event.seconds > 0) save();
+            break;
+          }
+          case 'pause':
+          case 'ended':
+            if (lastSeconds > 0) save(true);
+            break;
+          default:
+            break;
+        }
+      });
+      const detach = clockSource?.attach({
+        seek: (moment) => {
+          if (moment.part === current.part) {
+            // Un salto pedido gana sobre retomar donde iba
+            resumed = true;
+            bridge.seek(moment.seconds);
+            return;
+          }
+          const change = onPartChangeRef.current;
+          if (!change || !current.parts.some((item) => item.part === moment.part)) return;
+          pendingSeekRef.current = moment;
+          change(moment.part);
+        },
+      });
+      return () => {
+        if (lastSeconds > 0) save(true);
+        bridge.destroy();
+        detach?.();
+        clockSource?.clear();
+      };
+    },
+    [lessonId, clockSource],
+  );
+
+  useEffect(() => {
+    // El puente se conecta con todo origen de Bunny, aun sin progreso, y con YouTube para el reloj de la clase. La
+    // demostración no tiene
+    if (!playback || demo) return;
     const frame = frameRef.current;
     if (!frame) return;
+    if (playback.mode === 'youtube' || playback.fallback) {
+      return connectYoutube(frame, playback);
+    }
     // El progreso al servidor sigue saliendo solo con progressTracking
     const tracking = playback.progressTracking;
     stateRef.current = initialWatchState(playback.resumeSeconds);
@@ -243,7 +339,7 @@ export function LessonPlayer({
       clockSource?.clear();
       flushNow(true);
     };
-  }, [playback, send, demo, clockSource]);
+  }, [playback, send, demo, clockSource, connectYoutube]);
 
   const frameCanShow = playback !== null;
 
@@ -305,7 +401,11 @@ export function LessonPlayer({
               <iframe
                 ref={frameRef}
                 key={playback.embedUrl}
-                src={playback.embedUrl}
+                src={
+                  playback.mode === 'youtube' || playback.fallback
+                    ? withYoutubeApi(playback.embedUrl, window.location.origin)
+                    : playback.embedUrl
+                }
                 title={text.frameTitle}
                 // Sin permiso de pantalla completa a propósito. La pantalla completa es la del contenedor
                 allow="autoplay; encrypted-media"

@@ -1328,6 +1328,19 @@ Preguntas para Ricardo que no frenan
   - Pantallas. Mis créditos en Invitar, los créditos en el resultado de la compra y Créditos de los alumnos en el panel de comisiones
   - Se corrigió de paso C1 de waitlist_early_code_test.sql, que fallaba al repetir las migraciones, y G12 de function_grants_test.sql, que ya fallaba en pregrado/integracion desde la encuesta de exalumnos
   - Falta el sí de Ricardo para la migración, la función, la bandera referralRewards y la página, y aprobar cuatro frases de los términos
+- Auditoría completa del código (2026-12-16, pedida por Ricardo). Informe en Claude Docs, «Auditoría del código de Studiare, 16 de diciembre de 2026». Sin fallas críticas ni altas en cobros, accesos ni datos
+  - Base. Migración 20270116000901_audit_hardening, en el plan a2 y sin aplicar a la base real. El alumno ya no puede cambiar private_accounts.email (lo copia un disparador desde auth.users), las constancias de privacy_acceptances solo se leen y agregan, y report_client_error recorta antes de limpiar. Prueba en supabase/tests/audit_hardening_test.sql
+  - Página. El botón de pagar se libera al volver con atrás desde el pago (usePageRestored), la pantalla de resultado espacia las preguntas hasta un minuto y no pregunta con la pestaña oculta (pollSchedule), actualizar a la versión nueva funciona sin red y no se atora, el carrito sigue en memoria con el almacenamiento lleno, las lecturas del panel de admin e instructor no se quedan en Cargando y las descargas CSV no se cancelan en Safari
+  - hono de 4.13.12 a 4.13.27 en el proxy y en las funciones de IA. attribution_test.sql ya no usa min(bytea), que solo existe en PostgreSQL 18
+  - Visto en la base real, sin tocarla. La bandera referralRewards está en true y requireMfa no existe. Ver el informe para lo que pide el sí de Ricardo
+- Visor de clases más práctico (2026-12-16, pedido de Ricardo de pulir el visor para el alumno), rama claude/project-thread-giojri
+  - Guardar minuto, los saltos desde apuntes y tarjetas y la transcripción ya sirven con los videos de respaldo en YouTube, que hoy son todos. Se habla con el marco de YouTube por mensajes (enablejsapi), sin cargar su script, en `youtubeBridge.ts`. Si YouTube deja de contestar, el reloj queda apagado como antes
+  - Con YouTube la clase recuerda en este dispositivo dónde ibas y al darle play te regresa ahí (`localWatch.ts`). El servidor sigue sin contar progreso de YouTube, porque record_lesson_progress pide video de Bunny. No hubo cambio en la base
+  - Ruta de la clase debajo del encabezado. Ve la clase, Apunta lo clave, Crea tus tarjetas y Ponte a prueba, cada paso con lo que ya llevas y un anillo de avance. Lo hecho sale de lo que el alumno tiene, nunca se marca a mano
+  - Pomodoro en una píldora dentro de la clase, con el mismo reloj de Repasar, y botón Video amplio en computadora que esconde el panel sin desmontar apuntes ni reproductor
+  - El temario regresa a la clase con acceso, con cuántas clases llevas vistas y la tarjeta Sigue con la siguiente clase. En computadora va a la derecha de los cuestionarios y en el teléfono es la pestaña Temario. Arriba del título dice Clase N de M y el curso
+  - Los cuestionarios muestran tu último resultado en este dispositivo y el botón cambia a Mejorar (`localQuizScores.ts`)
+  - Auditoría sintética del visor (12 perfiles en 2 corridas, hallazgos marcados como sintéticos). Se corrigió lo que se repitió. Textos cortados en los pasos, temario largo que alargaba la página y siguiente clase sin decir que no la tienes
 - Inicio del alumno compacto, con indicadores y herramientas a la vista (2026-12-16, pedido de Ricardo)
   - Mismo estilo de la portada y de Administración. Esquinas de 1.6 rem, círculos marinos y títulos en 800
   - Arriba cuatro indicadores, Días de estudio de la semana, Estudio esta semana en minutos, Clases vistas y Tarjetas al día. No se usa racha, que en pregrado está prohibida por sinEnarm.spec.ts

@@ -187,6 +187,7 @@ test.describe('clase de pregrado', () => {
         t.lanes.lesson.tabs.cards,
         t.lanes.lesson.tabs.quiz,
         t.lanes.lesson.tabs.materials,
+        t.lanes.lesson.tabs.syllabus,
       ]);
       await expect(sections.getByRole('tab', { name: t.lanes.lesson.tabs.notes })).toHaveAttribute(
         'aria-selected',
@@ -200,15 +201,45 @@ test.describe('clase de pregrado', () => {
         t.lanes.lesson.tabs.cards,
       ]);
     }
-    // Ya no hay temario dentro de la clase. Se llega a otra clase por la anterior, la siguiente o la materia
-    await expect(
-      page.getByRole('list', { name: t.lanes.lesson.syllabus.listLabel('Bloque de prueba A') }),
-    ).toHaveCount(0);
+    // La ruta de la clase dice qué falta para dominarla
+    await expect(page.getByRole('region', { name: t.lanes.lesson.route.title })).toBeVisible();
+    if (testInfo.project.name !== 'pregrado-mobile') {
+      // En computadora el temario va debajo, a la derecha de los cuestionarios
+      await expect(
+        page.getByRole('list', { name: t.lanes.lesson.syllabus.listLabel('Bloque de prueba A') }),
+      ).toBeVisible();
+    }
     // El reproductor simulado reproduce unos segundos y el progreso se manda al servidor, que lo topa
     await expect.poll(() => courses.progressCalls().length, { timeout: 15_000 }).toBeGreaterThan(0);
     const first = courses.progressCalls()[0]?.body as { lessonId: string; delta: number };
     expect(first.lessonId).toBe(IDS.lessonMain);
     expect(first.delta).toBeGreaterThan(0);
+  });
+
+  test('con el video de respaldo en YouTube guarda el minuto del apunte y retoma donde ibas', async ({
+    page,
+    courses,
+  }) => {
+    courses.grantAccess(STUDENT.email, {
+      scope: 'block',
+      targetId: IDS.blockA,
+      source: 'purchase',
+    });
+    courses.useYoutube(IDS.lessonMain);
+    await page.goto(`/clase/${IDS.lessonMain}`);
+    const player = page.getByRole('region', { name: t.lanes.content.video.regionLabel });
+    await expect(player.frameLocator('iframe').getByText('YouTube simulado')).toBeVisible();
+    await expect(player.locator('iframe')).toHaveAttribute('src', /enablejsapi=1/);
+    // El reloj de la clase se enciende con los avisos de YouTube, así Guardar minuto ya sirve
+    const editor = page.getByRole('textbox', { name: t.outlines.editor.label });
+    await editor.click();
+    await page.keyboard.type('Glucólisis en el citosol');
+    await page.getByRole('button', { name: t.lanes.lesson.notes.saveMoment }).click();
+    await expect(page.getByText(t.lanes.lesson.notes.momentSaved('0:12'))).toBeVisible();
+    // Lo visto queda en este dispositivo y la ruta lo cuenta
+    await expect(
+      page.getByRole('region', { name: t.lanes.lesson.route.title }).getByText('% visto'),
+    ).toBeVisible();
   });
 
   test('baja el archivo de la clase con la dirección firmada del servidor', async ({

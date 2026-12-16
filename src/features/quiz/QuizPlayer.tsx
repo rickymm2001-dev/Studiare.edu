@@ -9,6 +9,7 @@ import { Button } from '@/ui/components/button';
 import { ProgressBar } from '@/ui/components/progress-bar';
 import { buildAnswers, countAnswered, formatClock, type QuizDraft } from './quizAnswers';
 import { QuizQuestionCard } from './QuizQuestionCard';
+import { recordQuizScore } from './localQuizScores';
 import { QuizResultView } from './QuizResultView';
 import type { SubmitQuizFn } from './loaders';
 
@@ -77,6 +78,7 @@ export function QuizPlayer({
     );
     sendingRef.current = false;
     if (reply.ok) {
+      recordQuizScore(quiz.id, reply.result.score);
       setResult(reply.result);
       setPhase('done');
       return;

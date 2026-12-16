@@ -16,6 +16,66 @@ export const lessonLaneText = {
     materials: 'Materiales',
   },
   panelLoading: 'Cargando',
+  /** Arriba del título. En qué clase del curso vas */
+  eyebrow: (position: number, total: number, course: string) =>
+    `Clase ${position.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} · ${course}`,
+  // La ruta de la clase. Cuatro pasos que dicen qué te falta para dominarla, con lo que ya hiciste
+  route: {
+    title: 'Tu ruta para dominar esta clase',
+    progress: (done: number, total: number) => `${done}/${total}`,
+    progressLabel: (done: number, total: number) =>
+      `Llevas ${done} de ${total} pasos de esta clase`,
+    allDone: 'Clase dominada. Tus tarjetas ya te esperan en Repasar.',
+    steps: {
+      video: 'Ve la clase',
+      notes: 'Apunta lo clave',
+      cards: 'Crea tus tarjetas',
+      quiz: 'Ponte a prueba',
+    },
+    pending: 'Pendiente',
+    /** Lo que se ve en cada paso mientras está pendiente. Dice qué hacer */
+    hints: {
+      video: 'Dale play',
+      notes: 'Mientras ves',
+      cards: 'Para tu repaso',
+      quiz: (questions: number) =>
+        questions === 1 ? '1 pregunta' : `${questions.toLocaleString('es-MX')} preguntas`,
+    },
+    watched: (percent: number) => `${percent.toLocaleString('es-MX')} % visto`,
+    lines: (count: number) => (count === 1 ? '1 línea' : `${count.toLocaleString('es-MX')} líneas`),
+    cards: (count: number) =>
+      count === 1 ? '1 tarjeta' : `${count.toLocaleString('es-MX')} tarjetas`,
+    score: (score: number) => `${score.toLocaleString('es-MX')} %`,
+    answered: 'Contestado',
+    stepLabel: (step: string, state: string, done: boolean) =>
+      `${step}, ${done ? 'hecho' : 'pendiente'}, ${state}`,
+    listLabel: 'Pasos de esta clase',
+  },
+  focus: {
+    wide: 'Video amplio',
+    narrow: 'Ver panel',
+    wideLabel: 'Agrandar el video y esconder el panel de apuntes',
+    narrowLabel: 'Mostrar el panel de apuntes junto al video',
+  },
+  pomodoroChip: {
+    label: (time: string, phase: string, running: boolean) =>
+      running
+        ? `Pausar Pomodoro, ${time} restantes de ${phase}`
+        : `Iniciar Pomodoro de ${phase}, ${time}`,
+    reset: 'Reiniciar Pomodoro',
+  },
+  nextUp: {
+    title: 'Sigue con',
+    action: 'Ir a la siguiente clase',
+    locked: 'Todavía no la tienes. Ahí puedes comprarla',
+    lastTitle: 'Llegaste a la última clase de este curso',
+    lastBody: 'Repasa tus tarjetas unos minutos al día para que lo aprendido se quede contigo.',
+    review: 'Repasar mis tarjetas',
+  },
+  syllabusSummary: (watched: number, total: number) =>
+    `${watched.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} clases vistas`,
+  syllabusSummaryLabel: (watched: number, total: number) =>
+    `Avance del curso, ${watched.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} clases vistas`,
   syllabus: {
     title: 'Temario del curso',
     listLabel: (course: string) => `Clases de ${course}`,
