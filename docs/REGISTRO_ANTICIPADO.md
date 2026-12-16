@@ -86,11 +86,11 @@ Lo que falta.
 
 **Probado de punta a punta.** Ricardo hizo el primer registro el mismo 14 de diciembre. El correo salió a los 13 segundos, al primer intento, y él confirmó que le llegó con el código. Ese registro ocupa 1 de los 50 lugares.
 
-**Con la encuesta de exalumnos (15 de diciembre de 2026).** El freno pasó de 5 a 60 registros por red y por hora. El tope estuvo unas horas en 500 y Ricardo pidió regresarlo a 50. Hoy `early_code_limit` es a la vez cuántos códigos se mandan y cuántos usos anuncia el correo, así que los dos números no se pueden separar sin una migración.
+**Con la encuesta de exalumnos (15 de diciembre de 2026).** El freno pasó de 5 a 60 registros por red y por hora. Ricardo decidió que el código se mande sin límite y que solo sirva 50 veces, así que los dos números quedaron aparte (20270114000001_waitlist_code_uses). `early_code_limit` es a cuántas personas se les manda, hoy vacío, y `early_code_max_uses` cuántos usos anuncia el correo, hoy 50. Lo que arriba dice que el tope de 50 vale para las dos cosas es lo de antes. El panel no edita `early_code_max_uses`, y si cambia el código o el número de usos hay que cambiarlo también en la base. Quien cuenta los usos es el cupón.
 
 ### Riesgos que quedan
 
-- El correo del registro no se verifica. Alguien puede registrar direcciones inventadas y gastar los 50 lugares. El freno de abuso deja 5 intentos por red por hora. Si pasa, se borran esos registros y se sube `early_code_limit`.
+- El correo del registro no se verifica. Alguien puede registrar direcciones inventadas y gastar los 50 lugares. El freno de abuso deja 5 intentos por red por hora. Desde el 15 de diciembre ya no hay tope de envíos en Investigación, así que eso solo gasta correos.
 - Como el código se puede compartir, puede llegar a gente que no se registró. Es lo que Ricardo pidió, y el tope de 50 usos del cupón lo acota.
 - La migración no se puede correr en esta computadora (no hay Postgres local). Su prueba es `supabase/tests/waitlist_early_code_test.sql`, corre en GitHub con las demás y ya pasó completa en el ensayo sobre la base real.
 

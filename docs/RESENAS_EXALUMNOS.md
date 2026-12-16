@@ -32,7 +32,7 @@ Ricardo dio su sí para activarla completa.
 - El aviso de privacidad la menciona desde la versión 2026-12-15b
 - Migración `alumni_reviews` aplicada con el conector. Las nueve funciones quedaron idénticas a las del repo
 - `waitlist_limits` pasó de 5 a 60 registros por hora y por red
-- Investigación queda con 50 códigos y 50 usos. Unas horas estuvo en 500 y Ricardo pidió regresarlo a 50
+- El código de Investigación se manda sin límite a quien diga Sí y sirve 50 veces. Lo decidió Ricardo, después de unas horas con 500
 - Ensayo en la base real dentro de una transacción que se deshizo. Ofreció las siete materias, guardó la reseña y dejó en cola el correo con el código
 
 Para cerrarla, apagar `alumniReviews` en `feature_flags`.

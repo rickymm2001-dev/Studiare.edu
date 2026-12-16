@@ -570,6 +570,17 @@ describe('correos de pregrado, compra y migración', () => {
     ).toThrow('Falta codeLimit');
   });
 
+  it('el código sin tope de envíos pero con tope de usos dice cuántas veces sirve y no habla de lugares', () => {
+    const data = { ...samples.waitlist_early_code, codeLimit: null, maxUses: 30 };
+    const email = renderEmail('waitlist_early_code', data, ctx);
+    expect(email.text).toContain('Este es tu código de descuento.');
+    expect(email.text).toContain('deja de servir cuando se haya usado 30 veces');
+    expect(email.text).not.toMatch(/lugares|null/);
+    expect(() => renderEmail('waitlist_early_code', { ...data, maxUses: 0 }, ctx)).toThrow(
+      'Falta maxUses',
+    );
+  });
+
   it('la solicitud al instructor dice qué parte falta y dónde cambiarla, sin nada de su ficha', () => {
     const bio = renderEmail('instructor_profile_request', { part: 'bio' }, ctx);
     expect(bio.subject).toBe('Te pedimos una semblanza nueva para tu perfil de Studiare');

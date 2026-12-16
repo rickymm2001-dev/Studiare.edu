@@ -48,7 +48,7 @@ export const alumniLaneText = {
     bodyPlaceholder: 'Qué te gustó y en qué te ayudó',
     researchTitle: 'Pronto abrimos un curso de Investigación',
     researchOffer: (pct: number) =>
-      `Si te interesa, te mandamos a tu correo un código con ${percent(pct)} de descuento para ese curso. Los códigos son limitados.`,
+      `Si te interesa, te mandamos a tu correo un código con ${percent(pct)} de descuento para ese curso. Solo sirve para las primeras personas que lo usen.`,
     researchNoOffer: 'Si te interesa, te avisamos por correo cuando abra.',
     research: '¿Te interesa?',
     researchYes: 'Sí',
@@ -85,10 +85,10 @@ export const alumniLaneText = {
   },
   done: {
     title: (name: string) => `Gracias, ${name}`,
-    body: 'Recibimos tu reseña. La leemos antes de publicarla en tus materias.',
-    /** No asegura que le tocó código, porque la base contesta igual a todos */
+    body: '¡Qué gusto saber de ti! Tu experiencia le ayuda a quienes apenas van empezando la carrera.',
+    /** Contempla a quien ya estaba registrado, porque la base contesta igual y a esa persona no le manda otro */
     researchOffer:
-      'Si alcanzaste uno de los códigos de Investigación, te llega por correo en unos minutos. Revisa también tu correo no deseado.',
+      'Tu código de Investigación te llega por correo en unos minutos. Revisa también tu correo no deseado. Si ya te habías registrado, usa el que te mandamos antes.',
     researchNoOffer: 'Te avisamos por correo cuando abra el curso de Investigación.',
     researchFailed: 'Tu registro a Investigación no se completó. Puedes hacerlo aquí.',
     researchLink: 'Registrarme a Investigación',

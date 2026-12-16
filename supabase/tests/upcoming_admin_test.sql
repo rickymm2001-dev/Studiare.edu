@@ -287,12 +287,21 @@ select pg_temp.expect(pg_temp.queued((select id from u where k = 'a')) = 4
   and (select o.data -> 'codeLimit' = 'null'::jsonb and o.data ->> 'code' = 'OTRA20' from public.email_outbox o
     join public.course_waitlist w on w.id = o.recipient_waitlist where w.email_norm = 'ba-cinco@ejemplo.mx'),
   'U7. Sin tope el código debía mandarse a todos');
+-- Los usos que anuncia el correo van aparte del tope de envíos, y guardar desde el panel no los borra (20270114000001)
+update public.upcoming_courses set early_code_max_uses = 7 where id = (select id from u where k = 'a');
+select pg_temp.as_user('adm');
+select public.admin_update_upcoming((select id from u where k = 'a'), 'BA Otro título', 'Otra descripción nueva.', '', 'OTRA20', 20, 7, null);
+reset role;
+select pg_temp.expect(pg_temp.joins('ba-curso-de-anatomia-clinica-nandu', 'ba-usos@ejemplo.mx', 'thesis', null) = 'ok', 'U7. Alta con usos');
+select pg_temp.expect((select o.data -> 'codeLimit' = 'null'::jsonb and o.data -> 'maxUses' = '7'::jsonb from public.email_outbox o
+    join public.course_waitlist w on w.id = o.recipient_waitlist where w.email_norm = 'ba-usos@ejemplo.mx'),
+  'U7. El correo debía llevar los usos aparte del tope de envíos');
 -- Sin código no se manda nada
 select pg_temp.as_user('adm');
 select public.admin_update_upcoming((select id from u where k = 'a'), 'BA Otro título', 'Otra descripción.', '', '', 20, 7, null);
 reset role;
 select pg_temp.expect(pg_temp.joins('ba-curso-de-anatomia-clinica-nandu', 'ba-seis@ejemplo.mx', 'thesis', null) = 'ok', 'U7. Alta seis');
-select pg_temp.expect(pg_temp.queued((select id from u where k = 'a')) = 4, 'U7. Sin código no debía salir correo');
+select pg_temp.expect(pg_temp.queued((select id from u where k = 'a')) = 5, 'U7. Sin código no debía salir correo');
 
 -- ===================================================================== U8. Eliminar
 select pg_temp.as_user('adm');
@@ -303,10 +312,10 @@ select pg_temp.expect(pg_temp.seen((select id from u where k = 'a')) is null
   and pg_temp.public_row('ba-curso-de-anatomia-clinica-nandu') is null, 'U8. El curso eliminado sigue saliendo');
 select pg_temp.expect(pg_temp.joins('ba-curso-de-anatomia-clinica-nandu', 'ba-siete@ejemplo.mx', 'thesis', null) = 'P0002',
   'U8. Un curso eliminado no debía recibir registros');
-select pg_temp.expect((select count(*) = 6 from public.course_waitlist where upcoming_course_id = (select id from u where k = 'a'))
-  and pg_temp.queued((select id from u where k = 'a')) = 4, 'U8. Eliminar borró registros o correos');
+select pg_temp.expect((select count(*) = 7 from public.course_waitlist where upcoming_course_id = (select id from u where k = 'a'))
+  and pg_temp.queued((select id from u where k = 'a')) = 5, 'U8. Eliminar borró registros o correos');
 select pg_temp.as_user('adm');
-select pg_temp.expect((select count(*) = 6 from public.admin_list_waitlist('ba-curso-de-anatomia-clinica-nandu', 50, 0)),
+select pg_temp.expect((select count(*) = 7 from public.admin_list_waitlist('ba-curso-de-anatomia-clinica-nandu', 50, 0)),
   'U8. Los registros de un curso eliminado debían seguir a la vista del admin');
 select pg_temp.expect(pg_temp.state(format($q$select public.admin_update_upcoming(%L, 'BA Revive', '', '', '', 0, 0, null)$q$,
     (select id from u where k = 'a'))) = '22023'
@@ -320,12 +329,12 @@ select pg_temp.expect(pg_temp.state(format('update public.upcoming_courses set i
   (select id from u where k = 'a'))) = '23514', 'U8. Un curso eliminado no puede quedar a la vista');
 
 -- ===================================================================== U9. La bitácora
-select pg_temp.expect((select jsonb_object_agg(x.action, x.n) = '{"upcoming_created": 1, "upcoming_updated": 3,
+select pg_temp.expect((select jsonb_object_agg(x.action, x.n) = '{"upcoming_created": 1, "upcoming_updated": 4,
     "upcoming_listed": 1, "upcoming_removed": 1}'::jsonb from (
   select a.action, count(*) as n from public.admin_course_actions a
     where a.target_id = (select id::text from u where k = 'a') and a.actor_id = pg_temp.id('adm') group by a.action) x),
   'U9. La bitácora no quedó como debía');
-select pg_temp.expect((select (a.detail ->> 'registered')::integer = 6 and a.detail::text not like '%@%'
+select pg_temp.expect((select (a.detail ->> 'registered')::integer = 7 and a.detail::text not like '%@%'
   from public.admin_course_actions a where a.target_id = (select id::text from u where k = 'a') and a.action = 'upcoming_removed'),
   'U9. La bitácora de eliminar debía decir cuántos registros se quedaron, sin correos');
 

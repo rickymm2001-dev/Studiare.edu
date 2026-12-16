@@ -79,7 +79,7 @@ export const waitlistLaneText = {
     body: 'Te avisaremos por correo cuando abra el curso.',
     /** Solo cuando el curso todavía anuncia descuento. No dice si a esta persona le tocó, porque el alta contesta igual */
     codeNote:
-      'Si alcanzaste uno de los lugares con descuento, en unos minutos te llega un correo con tu código. Revisa también tu correo no deseado.',
+      'Tu código de descuento te llega por correo en unos minutos. Revisa también tu correo no deseado. Si ya te habías registrado, usa el que te mandamos antes.',
   },
   interests: {
     thesis: 'Para mi tesis',
