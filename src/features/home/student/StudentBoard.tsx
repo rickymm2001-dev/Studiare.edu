@@ -1,12 +1,31 @@
-// El tablero del Inicio del alumno de pregrado (replanteo del 10 de diciembre de 2026). Se adelanta a lo que sigue,
-// en este orden: Continuar, Tu repaso de hoy, Lo que sigue, Mis cursos, Recomendados para ti y el mapa de actividad.
-// Cada bloque carga, se vacía y falla por su cuenta, así que un fallo de la nube no tumba la pantalla. Sin nube o
-// sin sesión de la nube, los bloques de cursos invitan al catálogo y el repaso sigue funcionando con los datos locales.
-// Nada aquí pronostica calificaciones ni resultados de examen
-import { CalendarClock, CalendarDays, Layers, ListChecks, type LucideIcon } from 'lucide-react';
-import { useId, useMemo, type ReactNode } from 'react';
+// El Inicio del alumno de pregrado con los patrones de Administración y del Panel del instructor (pedido de Ricardo del
+// 16 de diciembre de 2026). Arriba una franja con cuatro cifras, luego tres tarjetas como las de Administración
+// (Continuar, Tu repaso de hoy y Modo enfoque), las herramientas en una fila de accesos y abajo los paneles que se
+// abren en su lugar (Lo que sigue, Mis cursos, Recomendados y Tu año de estudio). Cada bloque carga, se vacía y falla
+// por su cuenta, así que un fallo de la nube no tumba la pantalla. Nada aquí pronostica calificaciones
+import {
+  ArrowRight,
+  BookOpenCheck,
+  CalendarClock,
+  CalendarDays,
+  ChartLine,
+  ClipboardList,
+  FileUp,
+  CalendarCheck,
+  Check,
+  Layers,
+  LibraryBig,
+  ListChecks,
+  NotebookPen,
+  Play,
+  Sparkles,
+  Timer,
+  type LucideIcon,
+} from 'lucide-react';
+import { createContext, use, useId, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
+import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
 import type { MyCourseLessonsResult } from '@/data/catalog/myCourses';
 import { nextUp, type NextUpCards, type NextUpRow } from '@/engines/nextUp';
 import { CourseCard, CourseCardSkeleton } from '@/features/catalog/CourseCard';
@@ -23,9 +42,11 @@ import { catalogPath, lessonPath, myCoursesPath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
 import { useStoreData } from '@/features/store/useStoreData';
 import { t } from '@/i18n/es-MX';
+import { landingLaneText } from '@/i18n/lanes/landing';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { Card } from '@/ui/components/card';
+import { BoardCard } from '@/features/admin/board/BoardCard';
+import { PanelBoard, type BoardPanel } from '@/features/shared/panels/PanelBoard';
 import { ProgressBar } from '@/ui/components/progress-bar';
 import { Skeleton } from '@/ui/components/skeleton';
 import { CalibratingNote, EmptyState, ErrorState } from '@/ui/states/states';
@@ -41,14 +62,29 @@ import {
 const text = t.lanes.homeStudent;
 const accessPaths = t.lanes.access.paths;
 
+/** Las cifras de estudio que el Inicio saca de la bitácora, para los indicadores de arriba */
+export interface StudyStats {
+  /** Días de esta semana, desde el lunes, con algo de estudio */
+  activeDays: number;
+  /** Hoy ya hay estudio registrado */
+  studiedToday: boolean;
+  /** Minutos de estudio desde el lunes */
+  weekMinutes: number;
+  cardsActive: number;
+  cardsUpToDate: number;
+  cardsDue: number;
+}
+
 export interface StudentBoardProps {
   /** Las tarjetas que tocan hoy, del Inicio */
   dueCards: number;
   /** null si todavía no se puede pronosticar */
   cards: NextUpCards | null;
-  /** Las tarjetas de estado, meta y carga, ya armadas por el Inicio */
-  reviewDetails: ReactNode;
-  /** El mapa de actividad, al final */
+  /** Días de estudio, minutos y tarjetas al día. Las clases vistas salen de los cursos */
+  stats: StudyStats;
+  /** El Pomodoro compacto, ya armado por el Inicio con la sesión */
+  focusTimer?: ReactNode;
+  /** El mapa de actividad, plegado al final */
   heatmap: ReactNode;
   loadCourseLessons?: LoadCourseLessons;
   loadCatalog?: LoadCatalog;
@@ -69,7 +105,8 @@ type CoursesView =
 export function StudentBoard({
   dueCards,
   cards,
-  reviewDetails,
+  stats,
+  focusTimer = null,
   heatmap,
   loadCourseLessons = defaultLoadCourseLessons,
   loadCatalog = defaultLoadCatalog,
@@ -109,47 +146,277 @@ export function StudentBoard({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- el reloj cambia en cada pintura y no debe recalcular
     [subjects, where, cards],
   );
+  const picks = useMemo(
+    () =>
+      store.status === 'ready'
+        ? recommendedCourses(store.value.catalog, subjects, store.value.access, current)
+        : [],
+    // El reloj cambia en cada render y no debe recalcular las recomendaciones
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- el reloj cambia en cada pintura y no debe recalcular
+    [store, subjects],
+  );
+  const lessonTotals = useMemo(() => {
+    let seen = 0;
+    let total = 0;
+    for (const course of homeCourses(subjects, null)) {
+      seen += course.seen;
+      total += course.total;
+    }
+    return { seen, total };
+  }, [subjects]);
+
+  const data: BoardData = {
+    view,
+    rows,
+    courses,
+    retryCourses,
+    store,
+    picks,
+    retryStore,
+    heatmap,
+  };
+  const panelText = text.panels;
+  const nextLesson = rows.find((row) => row.kind === 'nextLesson');
+  const expiring = rows.find((row) => row.kind === 'expiring');
+  const panels: BoardPanel[] = [
+    {
+      id: PANEL_IDS.next,
+      title: panelText.next.title,
+      hint: panelText.next.hint,
+      icon: ListChecks,
+      status:
+        expiring?.kind === 'expiring'
+          ? text.next.expiring(expiring.title, expiring.days)
+          : nextLesson?.kind === 'nextLesson'
+            ? panelText.next.status(nextLesson.title)
+            : null,
+      alert: expiring !== undefined,
+      Content: NextUpPanel,
+    },
+    {
+      id: PANEL_IDS.courses,
+      title: panelText.courses.title,
+      hint: panelText.courses.hint,
+      icon: BookOpenCheck,
+      status:
+        view.status === 'ok' && courses.length > 0
+          ? panelText.courses.status(courses.length, lessonTotals.seen, lessonTotals.total)
+          : null,
+      Content: CoursesPanel,
+    },
+  ];
+  // Sin cuenta de la nube no hay catálogo que ofrecer, y el panel no aparece
+  if (!(view.status === 'signedOut' && store.status !== 'loading')) {
+    panels.push({
+      id: PANEL_IDS.recommended,
+      title: panelText.recommended.title,
+      hint: panelText.recommended.hint,
+      icon: Sparkles,
+      status: picks.length > 0 ? panelText.recommended.status(picks.length) : null,
+      Content: RecommendedPanel,
+    });
+  }
+  panels.push({
+    id: PANEL_IDS.year,
+    title: panelText.year.title,
+    hint: panelText.year.hint,
+    icon: CalendarDays,
+    Content: YearPanel,
+  });
 
   return (
-    <div className="flex min-w-0 flex-col gap-8">
-      <ContinueBlock view={view} where={where} retry={retryCourses} />
-      <TodayReview dueCards={dueCards}>{reviewDetails}</TodayReview>
-      <NextUpBlock view={view} rows={rows} retry={retryCourses} />
-      <CoursesBlock view={view} courses={courses} retry={retryCourses} />
-      <RecommendedBlock
-        view={view}
-        store={store}
-        subjects={subjects}
-        now={current}
-        retry={retryStore}
-      />
-      {heatmap}
-    </div>
+    <BoardContext value={data}>
+      <div className="flex min-w-0 flex-col gap-4">
+        <Indicators stats={stats} lessons={view.status === 'ok' ? lessonTotals : null} />
+        <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-12">
+          <ContinueBlock
+            view={view}
+            where={where}
+            retry={retryCourses}
+            after={nextLesson ?? null}
+            blockRow={rows.find((row) => row.kind === 'blockProgress') ?? null}
+            className="lg:col-span-6"
+          />
+          <TodayReview dueCards={dueCards} className="lg:col-span-3" />
+          {focusTimer ? <div className="flex min-w-0 lg:col-span-3">{focusTimer}</div> : null}
+        </div>
+        <ToolKit />
+        <PanelBoard label={panelText.label} panels={panels} />
+      </div>
+    </BoardContext>
   );
 }
 
-/** Un grupo del tablero con su h2 y, a la derecha, un enlace a la sección completa */
-function BoardGroup({
-  title,
-  action,
-  children,
-  className,
+/** Las direcciones de los paneles, después de #. No cambian, porque los enlaces apuntan aquí */
+const PANEL_IDS = {
+  next: 'lo-que-sigue',
+  courses: 'mis-cursos',
+  recommended: 'recomendados',
+  year: 'tu-ano',
+} as const;
+
+/** Lo que los paneles leen. Los paneles no reciben props, así que lo toman de aquí */
+interface BoardData {
+  view: CoursesView;
+  rows: NextUpRow[];
+  courses: ReturnType<typeof homeCourses>;
+  retryCourses: () => void;
+  store: ReturnType<typeof useStoreData>['state'];
+  picks: ReturnType<typeof recommendedCourses>;
+  retryStore: () => void;
+  heatmap: ReactNode;
+}
+
+const BoardContext = createContext<BoardData | null>(null);
+
+function useBoard(): BoardData {
+  const data = use(BoardContext);
+  if (!data) throw new Error('El panel va dentro del tablero del alumno');
+  return data;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Las cuatro cifras, en una franja
+// ---------------------------------------------------------------------------------------------------
+
+function Indicators({
+  stats,
+  lessons,
 }: {
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-  className?: string;
+  stats: StudyStats;
+  /** null mientras cargan los cursos o si no hay nube */
+  lessons: { seen: number; total: number } | null;
 }) {
   const id = useId();
+  const copy = text.indicators;
+  const lessonsReady = lessons !== null && lessons.total > 0;
   return (
-    <section aria-labelledby={id} className={cn('flex min-w-0 flex-col gap-4', className)}>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 id={id} className="group-title">
-          {title}
-        </h2>
-        {action}
-      </div>
-      {children}
+    <section aria-labelledby={id}>
+      <h2 id={id} className="sr-only">
+        {copy.title}
+      </h2>
+      <ul className="m-0 grid list-none grid-cols-2 overflow-hidden rounded-[1.1rem] border border-line bg-surface p-0 lg:grid-cols-4">
+        <Figure
+          icon={CalendarCheck}
+          label={copy.days}
+          value={copy.daysValue(stats.activeDays)}
+          hint={stats.studiedToday ? copy.daysToday : copy.daysPending}
+        />
+        <Figure
+          icon={Timer}
+          label={copy.focus}
+          value={copy.focusValue(stats.weekMinutes)}
+          hint={copy.focusHint}
+        />
+        <Figure
+          icon={BookOpenCheck}
+          label={copy.lessons}
+          value={lessonsReady ? copy.lessonsValue(lessons.seen, lessons.total) : '0'}
+          hint={
+            lessonsReady
+              ? copy.lessonsHint(Math.round((lessons.seen / lessons.total) * 100))
+              : copy.lessonsEmpty
+          }
+        />
+        <Figure
+          icon={Layers}
+          label={copy.cards}
+          value={copy.cardsValue(stats.cardsUpToDate, stats.cardsActive)}
+          hint={stats.cardsActive === 0 ? copy.cardsEmpty : copy.cardsHint(stats.cardsDue)}
+        />
+      </ul>
+    </section>
+  );
+}
+
+function Figure({
+  icon: Icon,
+  label,
+  value,
+  hint,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  hint: string;
+}) {
+  return (
+    <li className="flex min-w-0 items-center gap-3 border-line px-4 py-3 not-last:border-b max-lg:nth-[odd]:border-r lg:not-last:border-r lg:not-last:border-b-0 max-lg:nth-[n+3]:border-b-0">
+      <span
+        aria-hidden
+        className="hidden size-10 shrink-0 place-items-center rounded-full bg-primary-soft text-primary-ink sm:grid [&_svg]:size-5"
+      >
+        <Icon />
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="text-xs font-semibold text-fg-muted">{label}</span>
+        <span className="font-display text-xl leading-tight font-extrabold tracking-tight text-heading tabular-nums">
+          {value}
+        </span>
+        <span className="truncate text-xs text-fg-muted" title={hint}>
+          {hint}
+        </span>
+      </span>
+    </li>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Herramientas, en una fila de accesos
+// ---------------------------------------------------------------------------------------------------
+
+interface Tool {
+  key: Exclude<keyof typeof text.tools, 'title' | 'lead'>;
+  path: string;
+  icon: LucideIcon;
+  flag?: FeatureFlag;
+}
+
+const TOOLS: readonly Tool[] = [
+  { key: 'review', path: screenPath('review'), icon: Layers },
+  { key: 'outlines', path: screenPath('outlines'), icon: NotebookPen, flag: 'courseArea' },
+  { key: 'exam', path: t.lanes.exam.paths.index, icon: ClipboardList, flag: 'partialExam' },
+  { key: 'fileCards', path: t.lanes.fileCards.paths.index, icon: FileUp, flag: 'fileCards' },
+  { key: 'decks', path: screenPath('decks'), icon: LibraryBig },
+  { key: 'calendar', path: screenPath('calendar'), icon: CalendarDays },
+  { key: 'progress', path: screenPath('progress'), icon: ChartLine },
+];
+
+function ToolKit() {
+  const copy = text.tools;
+  const id = useId();
+  const tools = TOOLS.filter((tool) => !tool.flag || isFeatureEnabled(tool.flag));
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
+      <h2 id={id} className="sr-only">
+        {copy.title}
+      </h2>
+      <ul
+        aria-label={copy.title}
+        className="-mx-4 m-0 flex list-none gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+      >
+        {tools.map((tool) => {
+          const entry = copy[tool.key];
+          const Icon = tool.icon;
+          return (
+            <li key={tool.key} className="shrink-0">
+              <Link
+                to={tool.path}
+                title={entry.body}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface py-1.5 pr-4 pl-1.5 text-sm font-bold text-heading outline-none hover:border-primary-ink/40 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
+                <span
+                  aria-hidden
+                  className="grid size-8 place-items-center rounded-full bg-primary-soft text-primary-ink [&_svg]:size-4"
+                >
+                  <Icon />
+                </span>
+                {entry.name}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -158,35 +425,37 @@ function BoardGroup({
 // 1. Continuar
 // ---------------------------------------------------------------------------------------------------
 
-const onNavy = 'bg-white text-primary hover:bg-white/90 active:bg-white/80';
-
 function ContinueBlock({
   view,
   where,
   retry,
+  after = null,
+  blockRow = null,
+  className,
 }: {
   view: CoursesView;
   where: ReturnType<typeof continueView>;
   retry: () => void;
+  /** La clase que sigue, para decirla debajo */
+  after?: NextUpRow | null;
+  /** Cuánto falta del bloque */
+  blockRow?: NextUpRow | null;
+  className?: string;
 }) {
   const id = useId();
   const copy = text.continue;
+  const card = cn('h-full gap-3', className);
 
   if (view.status === 'loading') {
-    // Misma altura que el bloque ya cargado, para que la pantalla no salte
     return (
-      <Card tone="navy" aria-labelledby={id} lift={false} className="flex min-h-56 flex-col gap-4">
-        <h2 id={id} className="text-sm font-bold text-primary-fg/80">
-          {copy.title}
-        </h2>
-        <div role="status" aria-live="polite" className="flex flex-col gap-4">
+      <BoardCard id={id} title={copy.title} icon={<Play />} className={card}>
+        <div role="status" aria-live="polite" className="mt-3 flex flex-col gap-3">
           <span className="sr-only">{text.loading}</span>
-          <Skeleton className="h-4 w-1/3 bg-primary-fg/20" />
-          <Skeleton className="h-8 w-4/5 bg-primary-fg/20" />
-          <Skeleton className="h-2.5 w-full bg-primary-fg/20" />
-          <Skeleton className="h-11 w-44 rounded-full bg-primary-fg/20" />
+          <Skeleton className="h-6 w-4/5" />
+          <Skeleton className="h-2.5 w-full" />
+          <Skeleton className="h-10 w-40 rounded-full" />
         </div>
-      </Card>
+      </BoardCard>
     );
   }
 
@@ -194,48 +463,65 @@ function ContinueBlock({
     const { lesson, block, subject } = where;
     const percent = lesson.watchedPercent === null ? null : Math.round(lesson.watchedPercent);
     return (
-      <Card tone="navy" aria-labelledby={id} lift={false} className="flex min-h-56 flex-col gap-4">
-        <h2 id={id} className="text-sm font-bold text-primary-fg/80">
-          {copy.title}
-        </h2>
-        <div className="flex min-w-0 flex-col gap-1">
-          <p className="text-sm text-primary-fg/80">
-            {subject.title}, {block.title}
-          </p>
-          <h3 className="font-display text-2xl leading-tight font-extrabold text-balance sm:text-3xl">
-            {lesson.title}
-          </h3>
+      <BoardCard
+        id={id}
+        title={copy.title}
+        icon={<Play />}
+        line={`${subject.title}, ${block.title}`}
+        className={card}
+      >
+        <h3 className="m-0 mt-3 text-2xl leading-tight font-extrabold tracking-tight text-balance text-heading">
+          {lesson.title}
+        </h3>
+        {after?.kind === 'nextLesson' || blockRow?.kind === 'blockProgress' ? (
+          <ul className="m-0 mt-2 flex list-none flex-wrap gap-2 p-0 text-sm">
+            {blockRow?.kind === 'blockProgress' ? (
+              <li className="rounded-full bg-primary-soft px-3 py-1 font-semibold text-primary-ink">
+                {copy.blockChip(blockRow.seen, blockRow.total)}
+              </li>
+            ) : null}
+            {after?.kind === 'nextLesson' && after.lessonId !== lesson.id ? (
+              <li className="min-w-0">
+                <Link
+                  to={lessonPath(after.lessonId)}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-primary-soft px-3 py-1 font-semibold text-primary-ink outline-none hover:bg-primary-soft/70 focus-visible:outline-2 focus-visible:outline-focus"
+                >
+                  <span className="truncate">
+                    {copy.after} {after.title}
+                  </span>
+                  <ArrowRight aria-hidden className="size-4 shrink-0" />
+                </Link>
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-4">
+          <div className="flex min-w-40 flex-1 flex-col gap-1">
+            <ProgressBar
+              value={percent ?? 0}
+              max={100}
+              label={copy.progressLabel(lesson.title, percent ?? 0)}
+              className="max-w-sm"
+            />
+            <p className="m-0 text-xs text-fg-muted">
+              {percent === null ? copy.notStarted : copy.progress(percent)}
+            </p>
+          </div>
+          <Button asChild size="sm" className="shrink-0">
+            <Link to={lessonPath(lesson.id)}>
+              {copy.cta}
+              <span className="sr-only"> {lesson.title}</span>
+              <ArrowRight aria-hidden />
+            </Link>
+          </Button>
         </div>
-        <div className="flex max-w-xl flex-col gap-1.5">
-          <ProgressBar
-            value={percent ?? 0}
-            max={100}
-            label={copy.progressLabel(lesson.title, percent ?? 0)}
-            // Sobre el marino el riel claro de siempre se lee como barra llena
-            className="bg-white/25"
-          />
-          <p className="text-sm text-primary-fg/80">
-            {percent === null ? copy.notStarted : copy.progress(percent)}
-          </p>
-        </div>
-        <Button asChild className={cn('mt-auto self-start', onNavy)}>
-          <Link to={lessonPath(lesson.id)}>
-            {copy.cta}
-            <span className="sr-only"> {lesson.title}</span>
-          </Link>
-        </Button>
-      </Card>
+      </BoardCard>
     );
   }
 
   // Sin clases, con todo visto, sin sesión de la nube, en otro dispositivo o con error
   const states = {
-    empty: {
-      title: copy.emptyTitle,
-      body: copy.emptyBody,
-      cta: copy.emptyCta,
-      to: catalogPath,
-    },
+    empty: { title: copy.emptyTitle, body: copy.emptyBody, cta: copy.emptyCta, to: catalogPath },
     done: { title: copy.doneTitle, body: copy.doneBody, cta: copy.doneCta, to: catalogPath },
     signedOut: {
       title: copy.emptyTitle,
@@ -263,32 +549,46 @@ function ContinueBlock({
   const shown = key === null ? null : states[key];
 
   return (
-    <Card tone="navy" aria-labelledby={id} lift={false} className="flex min-h-56 flex-col gap-3">
-      <h2 id={id} className="text-sm font-bold text-primary-fg/80">
-        {copy.title}
-      </h2>
+    <BoardCard id={id} title={copy.title} icon={<Play />} className={card}>
       {shown ? (
         <>
-          <p className="font-display text-2xl leading-tight font-extrabold text-balance sm:text-3xl">
+          <p className="m-0 mt-3 text-xl leading-tight font-extrabold text-balance text-heading">
             {shown.title}
           </p>
-          <p className="max-w-prose text-primary-fg/80">{shown.body}</p>
-          <Button asChild className={cn('mt-auto self-start', onNavy)}>
-            <Link to={shown.to}>{shown.cta}</Link>
+          <p className="m-0 mt-1 max-w-prose text-sm text-fg-muted">{shown.body}</p>
+          {key === 'empty' || key === 'signedOut' ? (
+            // Lo mismo que promete la portada, para que el primer Inicio también venda
+            <ul className="m-0 mt-3 flex list-none flex-wrap gap-2 p-0 text-sm">
+              {landingLaneText.pregrado.facts.map((fact) => (
+                <li
+                  key={fact}
+                  className="flex items-center gap-1.5 rounded-full bg-primary-soft px-3 py-1 font-semibold text-primary-ink"
+                >
+                  <Check aria-hidden className="size-4" />
+                  {fact}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <Button asChild size="sm" className="mt-auto self-start">
+            <Link to={shown.to} className="mt-4">
+              {shown.cta}
+              <ArrowRight aria-hidden />
+            </Link>
           </Button>
         </>
       ) : (
         <>
-          <p role="alert" className="font-display text-2xl leading-tight font-extrabold">
+          <p role="alert" className="m-0 mt-3 text-xl leading-tight font-extrabold text-heading">
             {copy.errorTitle}
           </p>
-          <p className="max-w-prose text-primary-fg/80">{copy.errorBody}</p>
-          <Button className={cn('mt-auto self-start', onNavy)} onClick={retry}>
+          <p className="m-0 mt-1 max-w-prose text-sm text-fg-muted">{copy.errorBody}</p>
+          <Button size="sm" className="mt-4 self-start" onClick={retry}>
             {text.retry}
           </Button>
         </>
       )}
-    </Card>
+    </BoardCard>
   );
 }
 
@@ -296,31 +596,41 @@ function ContinueBlock({
 // 2. Tu repaso de hoy
 // ---------------------------------------------------------------------------------------------------
 
-function TodayReview({ dueCards, children }: { dueCards: number; children: ReactNode }) {
+function TodayReview({ dueCards, className }: { dueCards: number; className?: string }) {
   const copy = text.review;
+  const id = useId();
   return (
-    <BoardGroup title={copy.title}>
-      <Card tone="cream" lift={false} role="group" aria-label={copy.dueLabel}>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          {dueCards === 0 ? (
-            <p className="m-0 text-lg font-bold text-heading">{copy.none}</p>
-          ) : (
-            <p className="m-0 flex min-w-0 items-baseline gap-3">
-              <span className="font-display text-5xl leading-none font-extrabold tracking-tight text-heading tabular-nums">
+    <BoardCard
+      id={id}
+      title={copy.title}
+      icon={<Layers />}
+      line={dueCards === 0 ? copy.none : null}
+      className={cn('h-full', className)}
+    >
+      <div role="group" aria-label={copy.dueLabel} className="mt-3 flex h-full flex-col gap-3">
+        {dueCards === 0 ? (
+          <p className="m-0 text-sm text-fg-muted">{copy.noneBody}</p>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <p className="m-0 flex min-w-0 items-baseline gap-2">
+              <span className="font-display text-4xl leading-none font-extrabold tracking-tight text-heading tabular-nums">
                 {dueCards.toLocaleString('es-MX')}
               </span>
-              <span className="text-base font-semibold text-fg">{copy.dueWord(dueCards)}</span>
+              <span className="text-sm font-semibold text-fg">{copy.dueWord(dueCards)}</span>
             </p>
-          )}
-          <Button asChild variant={dueCards === 0 ? 'secondary' : 'primary'}>
-            <Link to={screenPath('review')}>{dueCards === 0 ? copy.startEmpty : copy.start}</Link>
-          </Button>
-        </div>
-        <div className="mt-4 grid grid-cols-3 gap-3 border-t border-line pt-4 sm:gap-6">
-          {children}
-        </div>
-      </Card>
-    </BoardGroup>
+            <p className="m-0 text-sm text-fg-muted">{copy.dueBody}</p>
+          </div>
+        )}
+        <Button
+          asChild
+          size="sm"
+          variant={dueCards === 0 ? 'secondary' : 'primary'}
+          className="mt-auto self-start"
+        >
+          <Link to={screenPath('review')}>{dueCards === 0 ? copy.startEmpty : copy.start}</Link>
+        </Button>
+      </div>
+    </BoardCard>
   );
 }
 
@@ -335,43 +645,32 @@ const ROW_ICONS: Record<NextUpRow['kind'], LucideIcon> = {
   expiring: CalendarClock,
 };
 
-function NextUpBlock({
-  view,
-  rows,
-  retry,
-}: {
-  view: CoursesView;
-  rows: NextUpRow[];
-  retry: () => void;
-}) {
+function NextUpPanel() {
+  const { view, rows, retryCourses } = useBoard();
   const copy = text.next;
+  if (view.status === 'loading') {
+    return (
+      <div role="status" aria-live="polite" className="flex flex-col gap-3">
+        <span className="sr-only">{text.loading}</span>
+        {[0, 1, 2].map((row) => (
+          <Skeleton key={row} className="h-11 w-full" />
+        ))}
+      </div>
+    );
+  }
+  if (rows.length === 0) {
+    return view.status === 'error' ? (
+      <ErrorState title={copy.errorTitle} description={copy.errorBody} onRetry={retryCourses} />
+    ) : (
+      <EmptyState title={copy.empty} description="" />
+    );
+  }
   return (
-    <BoardGroup title={copy.title}>
-      {view.status === 'loading' ? (
-        <Card lift={false} className="flex flex-col gap-3">
-          <div role="status" aria-live="polite" className="flex flex-col gap-3">
-            <span className="sr-only">{text.loading}</span>
-            {[0, 1, 2].map((row) => (
-              <Skeleton key={row} className="h-11 w-full" />
-            ))}
-          </div>
-        </Card>
-      ) : rows.length === 0 ? (
-        view.status === 'error' ? (
-          <ErrorState title={copy.errorTitle} description={copy.errorBody} onRetry={retry} />
-        ) : (
-          <EmptyState title={copy.empty} description="" />
-        )
-      ) : (
-        <Card lift={false} className="p-2 sm:p-3">
-          <ul className="m-0 flex list-none flex-col p-0">
-            {rows.map((row, index) => (
-              <NextUpItem key={`${row.kind}-${String(index)}`} row={row} />
-            ))}
-          </ul>
-        </Card>
-      )}
-    </BoardGroup>
+    <ul aria-label={copy.title} className="m-0 flex list-none flex-col divide-y divide-line p-0">
+      {rows.map((row, index) => (
+        <NextUpItem key={`${row.kind}-${String(index)}`} row={row} />
+      ))}
+    </ul>
   );
 }
 
@@ -434,10 +733,10 @@ function NextUpItem({ row }: { row: NextUpRow }) {
   }
 
   return (
-    <li className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-2.5 sm:px-3">
+    <li className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-2 py-2.5 sm:px-3">
       <span
         aria-hidden
-        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-ink [&_svg]:size-5"
+        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-ink [&_svg]:size-5"
       >
         <Icon />
       </span>
@@ -448,94 +747,86 @@ function NextUpItem({ row }: { row: NextUpRow }) {
 }
 
 // ---------------------------------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------------------------------
 // 4. Mis cursos
 // ---------------------------------------------------------------------------------------------------
 
-function CoursesBlock({
-  view,
-  courses,
-  retry,
-}: {
-  view: CoursesView;
-  courses: ReturnType<typeof homeCourses>;
-  retry: () => void;
-}) {
+function CoursesPanel() {
+  const { view, courses, retryCourses } = useBoard();
   const copy = text.courses;
   const shown = courses.slice(0, HOME_COURSES_LIMIT);
   const extra = courses.length - shown.length;
-  return (
-    <BoardGroup
-      title={copy.title}
-      action={
-        view.status === 'ok' && courses.length > 0 ? (
-          <Button asChild variant="link" size="sm" className="px-0">
-            <Link to={myCoursesPath}>{copy.seeAll}</Link>
+  if (view.status === 'loading') {
+    return (
+      <div role="status" aria-live="polite" className="flex flex-col gap-3">
+        <span className="sr-only">{text.loading}</span>
+        {[0, 1].map((row) => (
+          <Skeleton key={row} className="h-14 w-full" />
+        ))}
+      </div>
+    );
+  }
+  if (view.status === 'error') {
+    return (
+      <ErrorState title={copy.errorTitle} description={copy.errorBody} onRetry={retryCourses} />
+    );
+  }
+  if (view.status !== 'ok' || courses.length === 0) {
+    return (
+      <EmptyState
+        title={copy.emptyTitle}
+        description={copy.emptyBody}
+        action={
+          <Button asChild>
+            <Link to={catalogPath}>{copy.emptyCta}</Link>
           </Button>
-        ) : null
-      }
-    >
-      {view.status === 'loading' ? (
-        <div role="status" aria-live="polite" className="grid gap-4 sm:grid-cols-2">
-          <span className="sr-only">{text.loading}</span>
-          {[0, 1].map((card) => (
-            <Card key={card} lift={false} className="flex flex-col gap-3">
-              <Skeleton className="h-4 w-1/3" />
-              <Skeleton className="h-6 w-4/5" />
-              <Skeleton className="h-2.5 w-full" />
-              <Skeleton className="h-4 w-1/2" />
-            </Card>
-          ))}
-        </div>
-      ) : view.status === 'error' ? (
-        <ErrorState title={copy.errorTitle} description={copy.errorBody} onRetry={retry} />
-      ) : view.status !== 'ok' || courses.length === 0 ? (
-        <EmptyState
-          title={copy.emptyTitle}
-          description={copy.emptyBody}
-          action={
-            <Button asChild>
-              <Link to={catalogPath}>{copy.emptyCta}</Link>
-            </Button>
-          }
-        />
-      ) : (
-        <>
-          <ul
-            aria-label={copy.listLabel}
-            className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2"
+        }
+      />
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <ul
+        aria-label={copy.listLabel}
+        className="m-0 flex list-none flex-col divide-y divide-line p-0"
+      >
+        {shown.map((course) => (
+          <li
+            key={course.id}
+            className="relative grid min-w-0 grid-cols-1 items-center gap-x-6 gap-y-1.5 py-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus sm:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)_auto]"
           >
-            {shown.map((course) => (
-              <li key={course.id} className="flex min-w-0">
-                <Card
-                  lift={false}
-                  className="relative flex w-full min-w-0 flex-col gap-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus"
+            <div className="flex min-w-0 flex-col">
+              <h3 className="m-0 text-base leading-snug font-bold text-heading">
+                <Link
+                  to={lessonPath(course.lessonId)}
+                  className="outline-none after:absolute after:inset-0 after:content-['']"
                 >
-                  <p className="m-0 text-sm text-fg-muted">{course.subjectTitle}</p>
-                  <h3 className="m-0 text-lg leading-snug font-bold text-fg">
-                    <Link
-                      to={lessonPath(course.lessonId)}
-                      className="inline-flex min-h-11 items-center outline-none after:absolute after:inset-0 after:content-['']"
-                    >
-                      {course.title}
-                    </Link>
-                  </h3>
-                  <ProgressBar
-                    value={course.percent}
-                    max={100}
-                    label={copy.progressLabel(course.title, course.percent)}
-                  />
-                  <p className="m-0 flex flex-wrap justify-between gap-x-3 text-sm text-fg-muted">
-                    <span>{copy.progress(course.percent)}</span>
-                    <span>{copy.lessons(course.seen, course.total)}</span>
-                  </p>
-                </Card>
-              </li>
-            ))}
-          </ul>
-          {extra > 0 ? <p className="text-sm text-fg-muted">{copy.more(extra)}</p> : null}
-        </>
-      )}
-    </BoardGroup>
+                  {course.title}
+                </Link>
+              </h3>
+              <span className="text-sm text-fg-muted">
+                {course.subjectTitle}, {copy.lessons(course.seen, course.total)}
+              </span>
+            </div>
+            <ProgressBar
+              value={course.percent}
+              max={100}
+              label={copy.progressLabel(course.title, course.percent)}
+            />
+            <span className="text-sm font-bold text-primary-ink tabular-nums">
+              {copy.progress(course.percent)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="m-0 flex flex-wrap items-center justify-between gap-2 text-sm text-fg-muted">
+        <span>{extra > 0 ? copy.more(extra) : null}</span>
+        <Button asChild variant="link" size="sm" className="px-0">
+          <Link to={myCoursesPath}>{copy.seeAll}</Link>
+        </Button>
+      </p>
+    </div>
   );
 }
 
@@ -543,40 +834,11 @@ function CoursesBlock({
 // 5. Recomendados para ti
 // ---------------------------------------------------------------------------------------------------
 
-function RecommendedBlock({
-  view,
-  store,
-  subjects,
-  now,
-  retry,
-}: {
-  view: CoursesView;
-  store: ReturnType<typeof useStoreData>['state'];
-  subjects: Parameters<typeof recommendedCourses>[1];
-  now: Date;
-  retry: () => void;
-}) {
+function RecommendedPanel() {
+  const { store, picks, retryStore } = useBoard();
   const copy = text.recommended;
-  const picks = useMemo(
-    () =>
-      store.status === 'ready'
-        ? recommendedCourses(store.value.catalog, subjects, store.value.access, now)
-        : [],
-    // El reloj cambia en cada render y no debe recalcular las recomendaciones
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- el reloj cambia en cada pintura y no debe recalcular
-    [store, subjects],
-  );
-  // Sin cuenta de la nube no hay catálogo que ofrecer, y el bloque no aparece
-  if (view.status === 'signedOut' && store.status !== 'loading') return null;
   return (
-    <BoardGroup
-      title={copy.title}
-      action={
-        <Button asChild variant="link" size="sm" className="px-0">
-          <Link to={catalogPath}>{copy.seeAll}</Link>
-        </Button>
-      }
-    >
+    <div className="flex flex-col gap-3">
       {store.status === 'loading' ? (
         <div role="status" aria-live="polite">
           <span className="sr-only">{text.loading}</span>
@@ -587,9 +849,11 @@ function RecommendedBlock({
           </ul>
         </div>
       ) : store.status === 'error' ? (
-        <ErrorState title={copy.errorTitle} description={copy.errorBody} onRetry={retry} />
+        <ErrorState title={copy.errorTitle} description={copy.errorBody} onRetry={retryStore} />
       ) : picks.length === 0 ? (
-        <EmptyState title={copy.emptyTitle} description={copy.emptyBody} />
+        <p className="m-0 text-sm text-fg-muted">
+          {copy.emptyTitle}. {copy.emptyBody}
+        </p>
       ) : (
         <ul
           aria-label={copy.listLabel}
@@ -600,6 +864,18 @@ function RecommendedBlock({
           ))}
         </ul>
       )}
-    </BoardGroup>
+      <Button asChild variant="link" size="sm" className="self-end px-0">
+        <Link to={catalogPath}>{copy.seeAll}</Link>
+      </Button>
+    </div>
   );
+}
+
+// ---------------------------------------------------------------------------------------------------
+// 6. Tu año de estudio
+// ---------------------------------------------------------------------------------------------------
+
+function YearPanel() {
+  const { heatmap } = useBoard();
+  return <>{heatmap}</>;
 }

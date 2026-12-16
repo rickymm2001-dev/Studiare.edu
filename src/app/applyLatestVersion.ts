@@ -60,14 +60,29 @@ export async function applyLatestVersion(
       reload();
       return;
     }
-    // Busca la versión nueva. Si ya había una esperando, sigue sin esperar nada más
-    await registration.update();
+    // Busca la versión nueva solo si no había una esperando. Sin red update() falla, y la que ya se bajó sirve igual
+    if (!registration.waiting) {
+      try {
+        await registration.update();
+      } catch {
+        // Se sigue con la que esté instalándose, si hay
+      }
+    }
     const waiting = await waitingWorker(registration, env.waitMs ?? UPDATE_WAIT_MS);
     if (!waiting) {
       reload();
       return;
     }
-    serviceWorker.addEventListener('controllerchange', reload, { once: true });
+    // Si la versión nueva no toma el control a tiempo se recarga igual, para que el aviso no se quede atorado
+    let reloaded = false;
+    const reloadOnce = () => {
+      if (reloaded) return;
+      reloaded = true;
+      clearTimeout(fallback);
+      reload();
+    };
+    const fallback = setTimeout(reloadOnce, env.waitMs ?? UPDATE_WAIT_MS);
+    serviceWorker.addEventListener('controllerchange', reloadOnce, { once: true });
     waiting.postMessage({ type: 'SKIP_WAITING' });
   } catch {
     reload();

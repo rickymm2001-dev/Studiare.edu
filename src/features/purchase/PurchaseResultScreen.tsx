@@ -10,6 +10,7 @@ import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { Button } from '@/ui/components/button';
 import { longDate } from '@/features/billing/planState';
+import { pollDelay, schedulePoll } from './pollSchedule';
 
 const text = t.lanes.commerce.result;
 
@@ -53,7 +54,8 @@ export function PurchaseResultView({
   useEffect(() => {
     if (!valid) return;
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelPoll: (() => void) | undefined;
+    let round = 0;
     const run = async () => {
       const result = await load(orderId);
       if (cancelled) return;
@@ -69,12 +71,15 @@ export function PurchaseResultView({
         return;
       }
       setView({ kind: 'order', order: result.order });
-      if (isSettling(result.order)) timer = setTimeout(() => void run(), intervalMs);
+      if (isSettling(result.order)) {
+        cancelPoll = schedulePoll(() => void run(), pollDelay(intervalMs, round));
+        round += 1;
+      }
     };
     void run();
     return () => {
       cancelled = true;
-      if (timer) clearTimeout(timer);
+      cancelPoll?.();
     };
   }, [valid, orderId, load, intervalMs, attempt]);
 

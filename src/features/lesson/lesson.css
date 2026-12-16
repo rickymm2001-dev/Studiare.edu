@@ -7,8 +7,19 @@
    recorte de la franja, porque un recorte o un contexto de apilamiento en un ancestro del reproductor taparía su
    pantalla completa con estilos (iPhone). La sombra pinta hacia los lados sin crear desplazamiento horizontal */
 .lesson-band {
-  --lesson-band-bg: color-mix(in srgb, var(--enarm-muted) 87%, var(--enarm-primary));
+  /* El visor va sobre el azul oscuro de Studiare (pedido de Ricardo del 16 de diciembre de 2026). En modo oscuro,
+     un marino más apagado para no deslumbrar */
+  --lesson-band-bg: var(--enarm-primary);
   position: relative;
+}
+
+:root.dark .lesson-band {
+  --lesson-band-bg: #0c1c33;
+}
+
+/* Lo que el reproductor escribe fuera del video (avisos, cargando, error) queda sobre el azul, así que va en claro */
+.lesson-band [data-lesson-video] :is(.text-fg, .text-fg-muted, .text-heading) {
+  color: rgb(255 255 255 / 0.88);
 }
 
 .lesson-band__bg {

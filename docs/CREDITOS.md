@@ -2,7 +2,7 @@
 
 Migración `supabase/migrations/20270115000001_referral_credits.sql`, pruebas `supabase/tests/referral_credits_test.sql`. El alumno los ve en `/invitar` y los usa en `/carrito`. El admin ve los saldos en `/admin/cursos/comisiones`, en Créditos de los alumnos.
 
-Abiertos el 2026-12-16 con el sí de Ricardo. La migración está aplicada en la base real, `create-cart-checkout` está publicada en su versión 2 y la bandera está prendida.
+Desde el 2026-12-16 la migración está aplicada en la base real y `create-cart-checkout` está publicada en su versión 2, con el sí de Ricardo. La bandera se prendió y se apagó ese mismo día, también con su sí. Hoy está apagada y la portada no muestra la sección.
 
 ## Reglas
 
@@ -48,9 +48,9 @@ Abiertos el 2026-12-16 con el sí de Ricardo. La migración está aplicada en la
 - En `platform_settings` apagada (o sin poner), la cotización no habla de créditos, la compra no los usa y `/invitar` no los muestra. Los créditos sí se registran, así nadie pierde lo que ganó antes de abrir.
 - En `src/config/featureFlags.ts`, el valor de producción decide si la portada muestra la sección Invita y gana créditos a quien llega por primera vez.
 
-## Cómo se abrieron
+## Cómo se abren
 
-Los cuatro pasos se hicieron el 2026-12-16, en este orden.
+Los pasos 1 y 2 ya están hechos. Los pasos 3 y 4 piden el sí de Ricardo.
 
 1. Aplicar la migración a la base real. La página y la función publicadas hoy siguen sirviendo igual
 2. Publicar otra vez la función `create-cart-checkout`

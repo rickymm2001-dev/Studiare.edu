@@ -17,12 +17,14 @@ const EMPTY: readonly string[] = Object.freeze([]);
 
 // Cuando el navegador niega localStorage (ventana privada de algunos navegadores) el carrito dura lo que dure la página
 let memoryRaw: string | null = null;
+// Si el navegador deja leer pero no escribir (almacenamiento lleno, algunas ventanas privadas), manda la memoria
+let storageBroken = false;
 let cache: { raw: string | null; ids: readonly string[] } = { raw: null, ids: EMPTY };
 const listeners = new Set<() => void>();
 
 function readRaw(): string | null {
   try {
-    if (typeof localStorage === 'undefined') return memoryRaw;
+    if (storageBroken || typeof localStorage === 'undefined') return memoryRaw;
     return localStorage.getItem(CART_KEY);
   } catch {
     return memoryRaw;
@@ -35,8 +37,10 @@ function writeRaw(raw: string | null): void {
     if (typeof localStorage === 'undefined') return;
     if (raw === null) localStorage.removeItem(CART_KEY);
     else localStorage.setItem(CART_KEY, raw);
+    storageBroken = false;
   } catch {
-    // Se queda en memoria
+    // Se queda en memoria y se lee de ahí
+    storageBroken = true;
   }
 }
 
@@ -45,8 +49,7 @@ function parse(raw: string | null): readonly string[] {
   if (raw === null) return EMPTY;
   try {
     const data: unknown = JSON.parse(raw);
-    const list =
-      data !== null && typeof data === 'object' && 'ids' in data ? data.ids : null;
+    const list = data !== null && typeof data === 'object' && 'ids' in data ? data.ids : null;
     if (!Array.isArray(list)) return EMPTY;
     const seen = new Set<string>();
     for (const item of list) {

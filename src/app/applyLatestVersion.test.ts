@@ -60,7 +60,8 @@ describe('actualizar a la versión nueva (D-146)', () => {
     const update = vi.fn(() => Promise.resolve());
     const { env, reload, takeControl } = setup({ update, waiting, installing: null });
     await applyLatestVersion(env);
-    expect(update).toHaveBeenCalled();
+    // Con una versión ya bajada no hace falta buscar otra, que sin red fallaría
+    expect(update).not.toHaveBeenCalled();
     expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
     expect(reload).not.toHaveBeenCalled();
     takeControl();
@@ -115,5 +116,34 @@ describe('actualizar a la versión nueva (D-146)', () => {
     });
     await applyLatestVersion(env);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin red y con la versión nueva ya bajada la activa igual', async () => {
+    const waiting = fakeWorker('installed');
+    const { env, reload, takeControl } = setup({
+      update: () => Promise.reject(new Error('sin red')),
+      waiting,
+      installing: null,
+    });
+    await applyLatestVersion(env);
+    expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    takeControl();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('si la versión nueva no toma el control a tiempo recarga una sola vez', async () => {
+    vi.useFakeTimers();
+    const waiting = fakeWorker('installed');
+    const { env, reload, takeControl } = setup(
+      { update: () => Promise.resolve(), waiting, installing: null },
+      { waitMs: 1000 },
+    );
+    await applyLatestVersion(env);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    takeControl();
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });

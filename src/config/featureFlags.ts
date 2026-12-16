@@ -193,7 +193,7 @@ export const FEATURE_FLAGS = {
     defaults: { development: true, demo: true, production: true },
     audience: 'pregrado',
   },
-  // Invita y gana créditos en la portada. Solo pregrado. Publicada el 2026-12-16 con el sí de Ricardo (E3,
+  // Invita y gana créditos en la portada. Solo pregrado. Se publica cuando Ricardo abra los créditos (E3,
   // docs/CREDITOS.md). La misma llave en platform_settings es la que abre el saldo y el pago
   referralRewards: {
     description: 'Créditos por invitar, en la portada',

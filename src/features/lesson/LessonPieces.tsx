@@ -10,6 +10,7 @@ import { tourScreenOfPath } from '@/features/tour/anchors';
 import { t } from '@/i18n/core';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -59,6 +60,7 @@ function factsOf(page: LessonPage): string {
  */
 export function LessonHeader({ page, className }: { page: LessonPage; className?: string }) {
   const facts = factsOf(page);
+  const position = page.syllabus.findIndex((entry) => entry.current) + 1;
   const screenKey = tourScreenOfPath(useLocation().pathname);
   return (
     <header
@@ -74,6 +76,11 @@ export function LessonHeader({ page, className }: { page: LessonPage; className?
           <Badge variant="info" className="mb-0.5 self-start">
             {store.sample}
           </Badge>
+        ) : null}
+        {position > 0 && page.syllabus.length > 1 ? (
+          <p className="text-xs font-semibold tracking-wide text-primary-ink uppercase">
+            {lessonLaneText.eyebrow(position, page.syllabus.length, page.blockTitle)}
+          </p>
         ) : null}
         <h1 tabIndex={-1} className="screen-title outline-none">
           {page.title}

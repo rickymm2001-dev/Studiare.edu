@@ -228,7 +228,7 @@ export const landingLaneText = {
       title: 'Todo tu estudio en una sola pantalla',
       intro:
         'Un espacio limpio y sin distracciones donde ves tu clase en video, ubicas cada tema con su duración exacta y avanzas a tu propio ritmo.',
-      alt: 'La pantalla de una clase de Studiare. A la izquierda el video de Glucólisis y a la derecha tus apuntes, con las pestañas de tarjetas y transcripción, y arriba los botones para ir a la clase anterior y a la siguiente',
+      alt: 'La pantalla de una clase de Studiare. Arriba tu ruta para dominar la clase con el temporizador de enfoque, a la izquierda el video de Glucólisis y a la derecha tus apuntes con el minuto guardado y la pestaña de tarjetas',
       note: 'Imagen de muestra de una clase de Bioquímica.',
     },
     /** Invita y gana créditos. Apagada hasta que existan los créditos (E3). Las reglas son las de docs/PLAN_PREGRADO.md */
@@ -304,10 +304,10 @@ export const landingLaneText = {
   home: {
     lead: (due: number) =>
       due === 0
-        ? 'Hoy no tienes repasos pendientes. Puedes aprender tarjetas nuevas o avanzar con tus clases.'
+        ? 'Vas al día con tus repasos. Hoy es buen momento para avanzar con tu siguiente clase.'
         : due === 1
-          ? 'Hoy toca 1 repaso. Vamos con calma.'
-          : `Hoy toca ${due.toLocaleString('es-MX')} repasos. Vamos con calma.`,
+          ? 'Hoy te toca 1 repaso. Unos minutos y sigues con tu clase.'
+          : `Hoy te tocan ${due.toLocaleString('es-MX')} repasos. Unos minutos y sigues con tu clase.`,
   },
   /** Calendario del alumno en pregrado, sin examen, plan por semanas ni simuladores */
   calendar: {

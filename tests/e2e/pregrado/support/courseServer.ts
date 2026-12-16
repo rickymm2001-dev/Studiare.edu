@@ -153,6 +153,8 @@ export interface CourseServer {
   ): Order;
   /** Cambia el estado de una orden, como lo haría el aviso de Stripe. Pagada da su acceso */
   setOrderStatus(orderId: string, status: OrderState): void;
+  /** La clase se sirve con el video de respaldo en YouTube */
+  useYoutube(lessonId: string): void;
   /** Los segundos vistos de una clase por una cuenta */
   setWatched(email: string, lessonId: string, seconds: number): void;
   /** Cambia el precio vigente de un producto, como el admin */
@@ -229,6 +231,7 @@ export async function installCourseServer(
   const personLog: PersonLogRow[] = [];
   const calls: ServerCall[] = [];
   const watched = new Map<string, number>();
+  const youtubeLessons = new Set<string>();
   const failures = new Map<string, InjectedFailure>();
   let checkoutOverride: CourseServer['checkoutOverride'] = null;
 
@@ -1641,6 +1644,22 @@ export async function installCourseServer(
     const lesson = lessonOf(String(body.lessonId));
     if (!lesson || !hasAccess(user.userId, lesson))
       throw new RpcFailure(403, { error: 'no_access' });
+    if (youtubeLessons.has(lesson.id)) {
+      return {
+        mode: 'youtube',
+        embedUrl:
+          'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1&iv_load_policy=3',
+        expiresAt: null,
+        part: 1,
+        parts: [{ part: 1, title: lesson.title, durationSeconds: lesson.durationSeconds }],
+        durationSeconds: lesson.durationSeconds,
+        watermark: { email: user.email, code: 'PRUEBA' },
+        resumeSeconds: 0,
+        progressTracking: false,
+        fallback: true,
+        staff: false,
+      };
+    }
     return {
       mode: 'bunny',
       embedUrl: `https://player.mediadelivery.net/embed/000000/${lesson.id}`,
@@ -1866,6 +1885,19 @@ export async function installCourseServer(
     await route.fallback();
   });
 
+  // El reproductor de YouTube, simulado. Al recibir listening contesta con el minuto 12 de 1200, como su widget
+  await context.route('https://www.youtube-nocookie.com/**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body:
+        '<!doctype html><html lang="es"><body><p>YouTube simulado</p><script>' +
+        "window.addEventListener('message',function(e){var d;try{d=JSON.parse(e.data)}catch(_){return}" +
+        "if(d&&d.event==='listening'){parent.postMessage(JSON.stringify({event:'infoDelivery',id:d.id,channel:'widget'," +
+        "info:{currentTime:12,duration:1200,playerState:1}}),'*')}});" +
+        '</script></body></html>',
+    });
+  });
   // El reproductor de Bunny, simulado. Una página mínima que avisa que está lista, como player.js
   await context.route('https://player.mediadelivery.net/**', async (route) => {
     calls.push({ kind: 'function', name: 'player', body: route.request().url() });
@@ -1923,6 +1955,9 @@ export async function installCourseServer(
       if (!order) throw new Error(`No hay una orden ${orderId}`);
       if (status === 'paid') payOrder(order);
       else order.status = status;
+    },
+    useYoutube(lessonId) {
+      youtubeLessons.add(lessonId);
     },
     setWatched(email, lessonId, seconds) {
       watched.set(`${userIdOf(email)}:${lessonId}`, seconds);
