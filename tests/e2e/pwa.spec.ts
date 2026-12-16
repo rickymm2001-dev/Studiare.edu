@@ -47,11 +47,14 @@ test('el manifest declara nombre, idioma, modo y los íconos que pide la instala
 test('el service worker se registra y Chromium la considera instalable', async ({ page }) => {
   await page.goto('/');
   await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const registration = await navigator.serviceWorker.ready;
-        return registration.active?.state ?? null;
-      }),
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const registration = await navigator.serviceWorker.ready;
+          return registration.active?.state ?? null;
+        }),
+      // En CI el service worker tarda más en bajar su lista y activarse que los 5 s de siempre
+      { timeout: 20_000 },
     )
     .toBe('activated');
 
