@@ -228,7 +228,7 @@ export const landingLaneText = {
       title: 'Todo tu estudio en una sola pantalla',
       intro:
         'Un espacio limpio y sin distracciones donde ves tu clase en video, ubicas cada tema con su duración exacta y avanzas a tu propio ritmo.',
-      alt: 'La pantalla de una clase de Studiare. A la izquierda el video de Glucólisis y a la derecha tus apuntes, con las pestañas de tarjetas y transcripción, y arriba los botones para ir a la clase anterior y a la siguiente',
+      alt: 'La pantalla de una clase de Studiare. Arriba tu ruta para dominar la clase con el temporizador de enfoque, a la izquierda el video de Glucólisis y a la derecha tus apuntes con el minuto guardado y la pestaña de tarjetas',
       note: 'Imagen de muestra de una clase de Bioquímica.',
     },
     /** Invita y gana créditos. Apagada hasta que existan los créditos (E3). Las reglas son las de docs/PLAN_PREGRADO.md */

@@ -50,24 +50,24 @@ export function NextUp({ page, className }: { page: LessonPage; className?: stri
       to={lessonPath(next.id)}
       rel="next"
       className={cn(
-        'group flex flex-col gap-1 rounded-xl bg-primary p-4 text-primary-fg shadow-navy transition-transform hover:-translate-y-0.5 focus-visible:outline-offset-4',
+        'group flex flex-col gap-1 rounded-xl border border-line border-l-4 border-l-indicator bg-surface p-4 transition-[transform,border-color] hover:-translate-y-0.5 hover:border-indicator focus-visible:outline-offset-4',
         className,
       )}
     >
-      <span className="text-xs font-semibold tracking-wide uppercase">
+      <span className="text-xs font-semibold tracking-wide text-primary-ink uppercase">
         {text.nextUp.title}
       </span>
-      <span className="text-lg leading-snug font-bold">{next.title}</span>
+      <span className="text-base leading-snug font-bold text-heading">{next.title}</span>
       {nextEntry?.durationSeconds != null ? (
-        <span className="text-sm opacity-80">{store.duration(nextEntry.durationSeconds)}</span>
+        <span className="text-sm text-fg-muted">{store.duration(nextEntry.durationSeconds)}</span>
       ) : null}
       {nextEntry?.locked ? (
-        <span className="inline-flex items-center gap-1.5 text-sm opacity-90">
+        <span className="inline-flex items-center gap-1.5 text-sm text-fg-muted">
           <Lock aria-hidden className="size-3.5" />
           {text.nextUp.locked}
         </span>
       ) : null}
-      <span className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold">
+      <span className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-semibold text-primary-ink">
         {text.nextUp.action}
         <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-1" />
       </span>

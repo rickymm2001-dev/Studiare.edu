@@ -256,10 +256,31 @@ export function LessonWorkspace({
     setPart(next);
   }, []);
 
-  // Lo que el alumno ya hizo de esta clase, para la ruta. Se lee en vivo, así cambia mientras escribe
-  const study = useLiveData(async () => {
-    if (!watching || userId === null) return null;
-    return findLessonStudy({ repos }, { id: userId }, context);
+  // Lo que el alumno ya hizo de esta clase, para la ruta. Se vuelve a leer cada pocos segundos, así refleja lo que
+  // guardan el editor de apuntes y las tarjetas sin depender de qué tablas toca cada uno
+  const [study, setStudy] = useState<Awaited<ReturnType<typeof findLessonStudy>> | null>(null);
+  useEffect(() => {
+    if (!watching || userId === null) return;
+    let alive = true;
+    const read = () => {
+      void findLessonStudy({ repos }, { id: userId }, context).then(
+        (next) => {
+          if (!alive) return;
+          setStudy((before) =>
+            before?.noteLines === next.noteLines && before.cardCount === next.cardCount
+              ? before
+              : next,
+          );
+        },
+        () => undefined,
+      );
+    };
+    read();
+    const timer = window.setInterval(read, 2500);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
   }, [watching, userId, repos, context]);
 
   // Lo visto en este dispositivo completa lo que sabe el servidor, que no cuenta los videos de YouTube
@@ -281,7 +302,7 @@ export function LessonWorkspace({
     return (
       <div ref={rootRef} className="flex w-full min-w-0 flex-col">
         <LessonCrumbs page={page} />
-        <LessonHeader page={page} className="mt-1 lg:mt-3" />
+        <LessonHeader page={page} className="mt-1 lg:mt-2" />
         {page.deviceBlocked ? null : <NoAccessIntro className="mt-6 lg:mt-9" />}
         <div className="mt-6 grid gap-6 lg:mt-9 lg:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="min-w-0 lg:self-start">
@@ -449,9 +470,9 @@ export function LessonWorkspace({
   return (
     <div ref={rootRef} className="flex w-full min-w-0 flex-col">
       <LessonCrumbs page={page} />
-      <LessonHeader page={page} className="mt-1 lg:mt-3" />
+      <LessonHeader page={page} className="mt-1 lg:mt-2" />
       <LessonRoute
-        className="mt-4 lg:mt-5"
+        className="mt-3 lg:mt-4"
         steps={steps}
         onStep={onStep}
         wide={desktop ? wide : null}
@@ -467,7 +488,7 @@ export function LessonWorkspace({
           <PomodoroNotice session={session} />
         </div>
       ) : null}
-      <div ref={bandRef} className="lesson-band mt-4 scroll-mt-16 lg:mt-5 lg:py-[2.125rem]">
+      <div ref={bandRef} className="lesson-band mt-3 scroll-mt-16 lg:mt-4 lg:py-6">
         <div aria-hidden className="lesson-band__bg hidden lg:block" />
         {/* El video y el panel, uno junto al otro en computadora. El panel mide 420 px, como en la lámina. Con video
             amplio el panel se esconde sin desmontarse, así los apuntes y el reproductor no se pierden */}
@@ -484,7 +505,7 @@ export function LessonWorkspace({
             // En el teléfono el video queda fijo debajo de la barra de arriba, y en computadora corre con la página
             // Con video amplio el video crece hasta casi el alto de la pantalla, centrado, y no más
             className={cn(
-              'sticky top-[calc(3rem+1px)] z-20 -mx-5 scroll-mt-16 bg-canvas px-5 py-1 lg:static lg:z-auto lg:mx-0 lg:min-w-0 lg:bg-surface lg:px-0 lg:py-0',
+              'sticky top-[calc(3rem+1px)] z-20 -mx-5 scroll-mt-16 bg-(--lesson-band-bg) px-5 py-2 lg:static lg:z-auto lg:mx-0 lg:min-w-0 lg:bg-transparent lg:px-0 lg:py-0',
               wide && desktop ? 'lg:mx-auto lg:w-full lg:max-w-[calc(78dvh*16/9)]' : null,
             )}
           >
@@ -517,7 +538,7 @@ export function LessonWorkspace({
         </div>
       </div>
       {desktop ? (
-        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
           <div className="flex min-w-0 flex-col gap-[1.125rem]">
             {quiz}
             {files}

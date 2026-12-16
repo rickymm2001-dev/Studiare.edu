@@ -35,8 +35,8 @@ export function PomodoroChip({
           'relative inline-flex min-h-10 items-center gap-2 overflow-hidden rounded-full border px-3.5 text-sm font-semibold tabular-nums transition-colors focus-visible:outline-offset-2',
           running
             ? isBreak
-              ? 'border-line-strong bg-muted text-fg'
-              : 'border-primary bg-primary text-primary-fg'
+              ? 'border-line-strong bg-surface text-fg'
+              : 'border-indicator bg-surface text-primary-ink'
             : 'border-line bg-surface text-primary-ink hover:bg-primary-soft',
         )}
       >

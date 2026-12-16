@@ -77,7 +77,7 @@ export function LessonRoute({
     <section
       aria-labelledby="clase-ruta"
       className={cn(
-        'flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface p-3 shadow-card lg:flex-nowrap lg:gap-4 lg:px-4',
+        'flex flex-wrap items-center gap-2.5 rounded-xl border border-line bg-surface p-2.5 lg:flex-nowrap lg:gap-3 lg:px-3',
         className,
       )}
     >
@@ -110,9 +110,9 @@ export function LessonRoute({
               }}
               aria-label={text.stepLabel(text.steps[step.id], step.state, step.done)}
               className={cn(
-                'flex min-h-11 w-full items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-left transition-colors focus-visible:outline-offset-2',
+                'flex min-h-11 w-full items-center gap-2 rounded-lg border px-2 py-1 text-left transition-colors focus-visible:outline-offset-2',
                 step.done
-                  ? 'border-success/40 bg-success-soft hover:border-success'
+                  ? 'border-success/50 bg-surface hover:border-success'
                   : 'border-line bg-surface hover:border-indicator hover:bg-primary-soft',
               )}
             >
