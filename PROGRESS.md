@@ -1301,3 +1301,7 @@ Preguntas para Ricardo que no frenan
   - Cada cuenta sigue con un solo rol. Quien es administrador o dueño sale en la lista «Instructor» de Cursos y precios, tiene su ficha de instructor en Personas y crea cursos a su nombre en el panel del instructor, sin dejar de administrar
   - Un instructor con cursos ya puede pasar a administrador y los conserva. Para quedar como alumno, cualquiera de los dos primero pasa sus cursos a otra persona
   - Base. Migración 20270112000001_admin_as_instructor, que solo redefine funciones con la misma firma. Aplicada a la base real el 2026-12-15 con el sí de Ricardo, y las diez funciones quedaron idénticas a las del repo
+- La suma de precios dice qué cuenta (2026-12-15, Ricardo reportó que no salía bien en Bioquímica)
+  - La suma ya dejaba fuera las clases de muestra y las ocultas, pero la tabla les enseñaba precio y no lo decía. Ahora cada unidad y el curso dicen debajo de su nombre cuántas clases suman y cuáles no, y una clase de muestra sale como Gratis aunque conserve su precio
+  - Dos errores de cálculo corregidos. El curso ya no suma clases de una unidad oculta o en borrador, y el precio para todas las clases quita lo que se había tecleado a medias en alguna, que la suma seguía usando
+  - Las ocultas no se suman porque el alumno no las ve en la tienda. Vienen así de la importación del 10 de diciembre

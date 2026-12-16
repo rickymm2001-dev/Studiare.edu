@@ -7,8 +7,8 @@ import { panelsLaneText } from '@/i18n/lanes/panels';
 import { cn } from '@/ui/cn';
 import { text } from '../courseAdminState';
 import { statusTone, tableStyle } from '../tableStyles';
-import { sampleState, sumSuggestion, type CourseSheet, type PriceRow } from './pricesModel';
-import { rowName } from './priceText';
+import { moneyText, sampleState, sumDetail, type CourseSheet, type PriceRow } from './pricesModel';
+import { rowName, sumHint, sumNote } from './priceText';
 
 const copy = text.prices;
 const cols = copy.columns;
@@ -87,9 +87,13 @@ function Row({
 }: PriceTableProps & { row: PriceRow }) {
   const name = rowName(row);
   const sample = sampleState(sheet, row);
-  const sum = sumSuggestion(sheet, row, prices);
+  const detail = sumDetail(sheet, row, prices);
+  const sum = detail?.amountMxn ?? null;
+  const note = detail ? sumNote(detail) : null;
   const wrong = invalid.has(row.key);
   const touched = changed.has(row.key);
+  // Una clase de muestra no se cobra aunque conserve un precio. Al quitarle la muestra lo recupera
+  const gratis = row.free && !touched && !wrong;
   const td = 'block px-0 py-0 sm:table-cell sm:px-2 sm:py-0.5 sm:align-middle';
   return (
     <tr
@@ -118,6 +122,7 @@ function Row({
         >
           {name}
         </Link>
+        {note ? <span className="block text-xs font-normal text-fg-muted">{note}</span> : null}
       </th>
       {/* En el teléfono el estatus va junto al nombre y lo demás baja a la segunda línea */}
       <td className={cn(td, 'order-2 basis-auto text-center sm:order-none')}>
@@ -163,9 +168,9 @@ function Row({
             type="button"
             disabled={busy || sum === null}
             aria-label={copy.useSumFor(name)}
-            title={sum === null ? copy.sumMissing : copy.useSum}
+            title={detail ? sumHint(detail) : undefined}
             onClick={() => {
-              if (sum !== null) onPrice(row.key, String(sum));
+              if (sum !== null) onPrice(row.key, moneyText(sum));
             }}
             className="flex h-touch items-center justify-center gap-1 rounded-full px-2 text-sm text-fg hover:bg-primary-soft disabled:opacity-40 sm:mx-auto sm:size-6 sm:px-0"
           >
@@ -184,7 +189,9 @@ function Row({
           autoComplete="off"
           disabled={busy}
           placeholder={row.free ? copy.samplePrice : copy.noPrice}
-          value={prices[row.key] ?? ''}
+          value={gratis ? '' : (prices[row.key] ?? '')}
+          readOnly={gratis}
+          title={gratis ? copy.sampleNoPrice : undefined}
           aria-invalid={wrong ? true : undefined}
           onChange={(event) => {
             onPrice(row.key, event.target.value);

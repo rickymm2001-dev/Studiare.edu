@@ -1,13 +1,36 @@
 // Cómo se escribe cada renglón y cada cambio de la tabla de precios
 import { t } from '@/i18n/es-MX';
 import { text } from '../courseAdminState';
-import { goesOnSale, type PriceChange, type PriceRow, type PriceWarning } from './pricesModel';
+import {
+  goesOnSale,
+  type PriceChange,
+  type PriceRow,
+  type PriceWarning,
+  type SumDetail,
+} from './pricesModel';
 
 const copy = text.prices;
 const mxn = (value: number) => t.billing.price(value);
 
 export const rowName = (row: PriceRow): string =>
   row.kind === 'subject' ? copy.wholeCourse : row.title;
+
+/** Qué clases dejó fuera la suma, o null si entran todas */
+export function sumNote({ total, counted, samples, hidden, drafts }: SumDetail): string | null {
+  if (total === counted) return null;
+  const out = [
+    samples > 0 ? copy.sum.samples(samples) : null,
+    hidden > 0 ? copy.sum.hidden(hidden) : null,
+    drafts > 0 ? copy.sum.drafts(drafts) : null,
+  ].filter((part): part is string => part !== null);
+  return copy.sum.note(counted, total, out);
+}
+
+/** Lo que hace el botón de sumar, o por qué no puede */
+export function sumHint({ amountMxn, counted, missing }: SumDetail): string {
+  if (amountMxn !== null) return copy.sum.use(mxn(amountMxn));
+  return counted === 0 ? copy.sum.none : copy.sum.missing(missing);
+}
 
 /** Lo que cambia, de cuánto a cuánto y con cuántos meses queda */
 export function changeText({ row, amountMxn, months }: PriceChange): string {

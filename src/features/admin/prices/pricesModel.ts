@@ -118,33 +118,72 @@ function effective(row: PriceRow, edits: Readonly<Record<string, string>>): numb
   return parseMoneyInput(typed);
 }
 
+/** Qué entra en la suma de una unidad o de un curso y qué se queda fuera, para poder decirlo en la pantalla */
+export interface SumDetail {
+  /** La suma, o null si falta el precio de alguna o no hay ninguna que sumar */
+  amountMxn: number | null;
+  /** Todas sus clases */
+  total: number;
+  /** Las que entran en la suma */
+  counted: number;
+  /** De las que entran, las que todavía no tienen precio */
+  missing: number;
+  /** Las que se ven sin pagar */
+  samples: number;
+  /** Las que el alumno no ve en la tienda, por ellas mismas o porque su unidad está oculta */
+  hidden: number;
+  drafts: number;
+}
+
 /**
  * La suma de las clases de una unidad o de todo el curso, con lo tecleado. Cuenta las publicadas y las que esperan
- * aprobación, que son las que el alumno podrá comprar una por una. Solo si todas tienen precio, para que nunca proponga
- * una suma incompleta. Null para una clase o si falta alguna
+ * aprobación, que son las que el alumno podrá comprar una por una. En el curso tampoco cuenta las de una unidad que no se
+ * vende. Solo da una cifra si todas tienen precio, para que nunca proponga una suma incompleta. Null para una clase
  */
-export function sumSuggestion(
+export function sumDetail(
   sheet: CourseSheet,
   row: PriceRow,
   edits: Readonly<Record<string, string>>,
-): number | null {
+): SumDetail | null {
   if (row.kind === 'lesson') return null;
-  const lessons = sheet.rows.filter(
-    (item) =>
-      item.kind === 'lesson' &&
-      willSell(item) &&
-      !item.free &&
-      (row.kind === 'subject' || item.blockKey === row.key),
+  const units = new Map(
+    sheet.rows.filter((item) => item.kind === 'block').map((item) => [item.key, item]),
   );
-  if (lessons.length === 0) return null;
-  let total = 0;
-  for (const lesson of lessons) {
-    const value = effective(lesson, edits);
-    if (value === null) return null;
-    total += value;
+  const out: SumDetail = {
+    amountMxn: null,
+    total: 0,
+    counted: 0,
+    missing: 0,
+    samples: 0,
+    hidden: 0,
+    drafts: 0,
+  };
+  let sum = 0;
+  for (const item of sheet.rows) {
+    if (item.kind !== 'lesson' || (row.kind === 'block' && item.blockKey !== row.key)) continue;
+    out.total += 1;
+    const unit = row.kind === 'subject' ? units.get(item.blockKey ?? '') : undefined;
+    const status = unit && !willSell(unit) ? unit.status : item.status;
+    if (status === 'hidden') out.hidden += 1;
+    else if (status === 'draft') out.drafts += 1;
+    else if (item.free) out.samples += 1;
+    else {
+      out.counted += 1;
+      const value = effective(item, edits);
+      if (value === null) out.missing += 1;
+      else sum += value;
+    }
   }
-  return round2(total);
+  if (out.counted > 0 && out.missing === 0) out.amountMxn = round2(sum);
+  return out;
 }
+
+/** Solo la cifra de la suma, o null si no hay */
+export const sumSuggestion = (
+  sheet: CourseSheet,
+  row: PriceRow,
+  edits: Readonly<Record<string, string>>,
+): number | null => sumDetail(sheet, row, edits)?.amountMxn ?? null;
 
 export interface PriceChange {
   row: PriceRow;

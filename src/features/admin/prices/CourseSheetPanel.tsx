@@ -263,8 +263,19 @@ export function CourseSheetPanel({
     if ((await saveAll(review.changes)) && draftAt !== null) clearDraft();
   };
 
+  /** Una clase que ya costaba eso no se guarda, pero lo tecleado encima se quita. Si no, la suma usaría esa otra cifra */
+  const dropTypedLessons = () => {
+    const lessons = new Set(
+      sheet.rows.filter((row) => row.kind === 'lesson').map((row) => row.key),
+    );
+    setTyped((before) =>
+      Object.fromEntries(Object.entries(before).filter(([key]) => !lessons.has(key))),
+    );
+  };
+
   /** El precio se pone en las casillas y se guarda, así lo que falte por guardar no se pierde si algo falla */
   const putPrice = (changes: readonly PriceChange[], amountMxn: number) => {
+    dropTypedLessons();
     setTyped((before) => ({
       ...before,
       ...Object.fromEntries(changes.map(({ row }) => [row.key, moneyText(amountMxn)])),
@@ -276,6 +287,7 @@ export function CourseSheetPanel({
     touch();
     const changes = samePriceChanges(sheet, amountMxn);
     if (changes.length === 0) {
+      dropTypedLessons();
       setNote({ kind: 'ok', text: copy.quick.samePrice });
       return;
     }

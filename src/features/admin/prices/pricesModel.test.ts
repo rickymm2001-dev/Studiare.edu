@@ -22,6 +22,7 @@ import {
   samePriceChanges,
   sampleState,
   searchPrices,
+  sumDetail,
   sumSuggestion,
 } from './pricesModel';
 
@@ -164,6 +165,90 @@ describe('sumas y cambios', () => {
       product({ productId: 'b', targetId: 'l2', prices: priced(2), accessMonths: 3 }),
     ]);
     expect([lessonPrice(many), courseMonths(many)]).toEqual(['mixed', 'mixed']);
+  });
+});
+
+describe('qué cuenta la suma', () => {
+  // Como Bioquímica el día que Ricardo lo reportó. Todas las clases enseñan su precio, pero hay dos de muestra y una oculta
+  const lessons = new Map([
+    [
+      'b1',
+      [
+        { id: 'a1', title: 'Muestra 1', isFreeSample: true },
+        { id: 'a2', title: 'Muestra 2', isFreeSample: true },
+        { id: 'a3', title: 'De paga 1' },
+        { id: 'a4', title: 'De paga 2' },
+        { id: 'a5', title: 'De paga 3' },
+        { id: 'a6', title: 'Escondida', status: 'hidden' as const },
+      ],
+    ],
+    [
+      'b2',
+      [
+        { id: 'a7', title: 'De unidad oculta' },
+        { id: 'a8', title: 'Borrador', status: 'draft' as const },
+      ],
+    ],
+  ]);
+  const sheet = buildSheet(
+    SUBJECT,
+    [
+      { id: 'b1', title: 'Visible' },
+      { id: 'b2', title: 'Oculta', status: 'hidden' },
+    ],
+    lessons,
+    [],
+  );
+  const edits = Object.fromEntries(
+    sheet.rows.filter((row) => row.kind === 'lesson').map((row) => [row.key, '2.5']),
+  );
+  const at = (key: string) => {
+    const row = sheet.rows.find((item) => item.key === key);
+    if (!row) throw new Error(`falta ${key}`);
+    return row;
+  };
+
+  it('suma lo que el alumno puede comprar y dice qué dejó fuera', () => {
+    expect(sumDetail(sheet, at('block:b1'), edits)).toEqual({
+      amountMxn: 7.5,
+      total: 6,
+      counted: 3,
+      missing: 0,
+      samples: 2,
+      hidden: 1,
+      drafts: 0,
+    });
+    expect(sumDetail(sheet, at('lesson:a3'), edits)).toBeNull();
+  });
+
+  it('el curso no suma las clases de una unidad que no se vende', () => {
+    expect(sumDetail(sheet, at('subject:s1'), edits)).toMatchObject({
+      amountMxn: 7.5,
+      total: 8,
+      counted: 3,
+      samples: 2,
+      hidden: 3,
+    });
+  });
+
+  it('sin precio en alguna no da cifra y dice cuántas faltan', () => {
+    const some = { ...edits, 'lesson:a3': '', 'lesson:a4': 'abc' };
+    expect(sumDetail(sheet, at('block:b1'), some)).toMatchObject({
+      amountMxn: null,
+      counted: 3,
+      missing: 2,
+    });
+    // El precio de una que no cuenta no estorba
+    expect(sumSuggestion(sheet, at('block:b1'), { ...edits, 'lesson:a6': '' })).toBe(7.5);
+  });
+
+  it('sin clases a la venta no hay nada que sumar', () => {
+    const empty = buildSheet(SUBJECT, [{ id: 'b1', title: 'Vacía' }], new Map(), []);
+    expect(sumDetail(empty, empty.rows[1] ?? at('block:b1'), {})).toMatchObject({
+      amountMxn: null,
+      total: 0,
+      counted: 0,
+    });
   });
 });
 

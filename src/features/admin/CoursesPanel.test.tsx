@@ -302,10 +302,26 @@ describe('CoursesPanel. La tabla', () => {
     );
   });
 
-  it('sin todas las clases con precio no propone una suma', async () => {
+  it('sin todas las clases con precio no propone una suma, y dice cuántas faltan', async () => {
     show(anatomyApi([product({ prices: price(1.5) })]));
     await priceBox('Hombro');
     expect(button(copy.useSumFor('Miembro superior'))).toBeDisabled();
+    expect(button(copy.useSumFor('Miembro superior'))).toHaveAttribute(
+      'title',
+      copy.sum.missing(1),
+    );
+  });
+
+  it('el precio para todas quita lo tecleado a medias, para que la suma no use otra cifra', async () => {
+    const api = anatomyApi([product({ prices: price(2) }), product({ ...CODO, prices: price(2) })]);
+    const { user } = show(api);
+    await user.clear(await priceBox('Codo'));
+    await user.type(await priceBox('Codo'), '9');
+    await user.click(button(copy.quick.savePrice('Anatomía')));
+    expect(await screen.findByText(copy.quick.samePrice)).toBeInTheDocument();
+    expect(await priceBox('Codo')).toHaveValue('2');
+    await user.click(button(copy.useSumFor('Miembro superior')));
+    expect(await priceBox('Miembro superior')).toHaveValue('4');
   });
 
   it('los meses de un renglón se guardan sin tocar su precio', async () => {
@@ -558,6 +574,37 @@ describe('CoursesPanel. Las clases de muestra', () => {
     expect(await screen.findByText(copy.saved(1))).toBeInTheDocument();
     expect(api.createProduct).toHaveBeenCalledTimes(1);
     expect(api.createProduct).toHaveBeenCalledWith(expect.objectContaining({ targetId: 'l2' }));
+  });
+
+  it('la suma dice qué clases deja fuera, y una de muestra sale gratis aunque conserve su precio', async () => {
+    const api = anatomyApi(
+      [
+        product({ prices: price(2.5) }),
+        product({ ...CODO, prices: price(2.5) }),
+        product({ ...CODO, productId: 'p9', targetId: 'l9', title: 'Muñeca', prices: price(2.5) }),
+      ],
+      {
+        listLessons: () =>
+          Promise.resolve(
+            ok([
+              lesson('l1', 'Hombro', { isFreeSample: true }),
+              lesson('l2', 'Codo'),
+              lesson('l9', 'Muñeca', { status: 'hidden' }),
+            ]),
+          ),
+      },
+    );
+    const { user } = show(api);
+    expect(await priceBox('Hombro')).toHaveValue('');
+    expect(await priceBox('Hombro')).toHaveAttribute('readonly');
+    expect(await priceBox('Codo')).toHaveValue('2.50');
+    const left = copy.sum.note(1, 3, [copy.sum.samples(1), copy.sum.hidden(1)]);
+    expect(rowOf('Miembro superior').getByText(left)).toBeInTheDocument();
+    expect(rowOf(copy.wholeCourse).getByText(left)).toBeInTheDocument();
+    const sum = button(copy.useSumFor('Miembro superior'));
+    expect(sum).toHaveAttribute('title', copy.sum.use('2.50 MXN'));
+    await user.click(sum);
+    expect(await priceBox('Miembro superior')).toHaveValue('2.50');
   });
 
   it('una clase y una unidad cambian de una vez, y el curso completo pide confirmación', async () => {
