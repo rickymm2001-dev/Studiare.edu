@@ -34,9 +34,9 @@ import {
   type IndicatorVerdict,
   ENARM_PACE_SECONDS,
 } from '@/engines/keyIndicators';
-import { monthlyReviewLoad, type MonthlyLoad } from '@/engines/monthlyLoad';
+import { monthlyReviewLoad } from '@/engines/monthlyLoad';
 import { questionsByWeekday, type WeekComparison } from '@/engines/questionsByDay';
-import { studyDayOf } from '@/engines/studyDay';
+import { addDays, studyDayOf } from '@/engines/studyDay';
 import {
   PULSE_THRESHOLDS,
   pulseInputFromEvents,
@@ -82,7 +82,10 @@ import { useMissions } from './missions/useMissions';
 import { ReviewLoadCard } from './sections/ReviewLoadCard';
 import { cardsForecast } from './student/cardsForecast';
 import { readLastLesson } from './student/lastLesson';
-import { StudentBoard } from './student/StudentBoard';
+import { StudentBoard, type StudyStats } from './student/StudentBoard';
+import { PomodoroFocusCard, PomodoroNotice } from '../pomodoro/Pomodoro';
+import { reviewSettingsPath } from '../review/settings/panelParam';
+import { homeStudentLaneText as homeStudentText } from '@/i18n/lanes/homeStudent';
 import { buildSnapshot, type Snapshot } from './snapshot';
 import { dailyQuestions } from '../shared/dailyLimit';
 import { BiasPatternWidget, WeakTopicsWidget } from './widgets/AnalysisWidgets';
@@ -233,13 +236,16 @@ function Dashboard({ session }: { session: ReadySession }) {
         }
         actions={
           <>
-            <DatePill today={snapshot.today} />
+            {/* En el teléfono la fecha y Personalizar no caben arriba del tablero y se quedan en la computadora */}
+            <span className={pregrado ? 'hidden sm:contents' : 'contents'}>
+              <DatePill today={snapshot.today} />
+            </span>
             {pregrado ? null : (
               <Button asChild>
                 <Link to={screenPath('review')}>{text.startReviews}</Link>
               </Button>
             )}
-            <Button asChild variant="secondary">
+            <Button asChild variant="secondary" className={pregrado ? 'max-sm:hidden' : undefined}>
               <Link to={settingsPath('apariencia')}>
                 <Plus aria-hidden />
                 {text.customize}
@@ -251,26 +257,29 @@ function Dashboard({ session }: { session: ReadySession }) {
       {pregrado ? (
         // El tablero del alumno de pregrado (replanteo): Continuar, repaso de hoy, lo que sigue, mis cursos y
         // recomendados. El repaso reutiliza las tarjetas de siempre en versión compacta
-        <StudentBoard
-          dueCards={snapshot.dueCards}
-          cards={forecast}
-          lastLessonId={lastLessonId}
-          reviewDetails={
-            <ReviewFigures
-              snapshot={snapshot}
-              plan={plan.filter((row) => row.key !== 'questions')}
-              load={load}
-            />
-          }
-          heatmap={
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <>
+          <PomodoroNotice session={session} />
+          <StudentBoard
+            dueCards={snapshot.dueCards}
+            cards={forecast}
+            lastLessonId={lastLessonId}
+            stats={studyStats(snapshot)}
+            focusTimer={
+              <PomodoroFocusCard
+                session={session}
+                title={homeStudentText.focus.title}
+                lead={homeStudentText.focus.lead}
+                settingsHref={reviewSettingsPath('pomodoro')}
+              />
+            }
+            heatmap={
               <HeatmapCard
                 snapshot={snapshot}
                 since={studyDayOf(new Date(user.createdAt), user.timeZone)}
               />
-            </div>
-          }
-        />
+            }
+          />
+        </>
       ) : null}
       {pregrado ? null : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -364,6 +373,31 @@ function figuresFrom(events: readonly AppEvent[], timeZone: string, today: strin
 }
 
 /** La fecha de hoy en píldora, con el número del día en un círculo crema */
+const studied = (day: Snapshot['activity'][string] | undefined): boolean =>
+  day !== undefined && day.cards + day.questions + day.focusMinutes > 0;
+
+/** Las cifras de los indicadores del Inicio de pregrado. Los minutos cuentan desde el lunes del día de estudio */
+function studyStats(snapshot: Snapshot): StudyStats {
+  const weekday = new Date(`${snapshot.today}T12:00:00Z`).getUTCDay();
+  const monday = addDays(snapshot.today, -((weekday + 6) % 7));
+  let weekMinutes = 0;
+  let activeDays = 0;
+  for (let day = monday; day <= snapshot.today; day = addDays(day, 1)) {
+    const entry = snapshot.activity[day];
+    weekMinutes += entry?.focusMinutes ?? 0;
+    if (studied(entry)) activeDays += 1;
+  }
+  const { active, upToDate, due, forgotten } = snapshot.cardStatus;
+  return {
+    activeDays,
+    studiedToday: studied(snapshot.activity[snapshot.today]),
+    weekMinutes,
+    cardsActive: active,
+    cardsUpToDate: upToDate,
+    cardsDue: due + forgotten,
+  };
+}
+
 function DatePill({ today }: { today: string }) {
   const date = new Date(`${today}T12:00:00Z`);
   const weekday = new Intl.DateTimeFormat('es-MX', { weekday: 'long', timeZone: 'UTC' }).format(
@@ -501,90 +535,6 @@ function goalPercent(snapshot: Snapshot, plan: PlanRow[]): number {
   return plan.length > 0
     ? Math.round((plan.reduce((sum, row) => sum + row.fraction, 0) / plan.length) * 100)
     : Math.round((Math.min(done, goal.value) / goal.value) * 100);
-}
-
-/**
- * Las tres cifras del repaso de hoy en una fila, dentro de la tarjeta única del tablero de pregrado. Sin anillos
- * ni gráfica, con lo mismo dicho en cifras y un enlace a la carga completa en Progreso
- */
-function ReviewFigures({
-  snapshot,
-  plan,
-  load,
-}: {
-  snapshot: Snapshot;
-  plan: PlanRow[];
-  load: MonthlyLoad;
-}) {
-  const cardsId = useId();
-  const goalId = useId();
-  const loadId = useId();
-  const { active, upToDate, due, forgotten } = snapshot.cardStatus;
-  const percent = goalPercent(snapshot, plan);
-  const loadText = t.home.load;
-  const figure = 'flex min-w-0 flex-col gap-1';
-  const title = 'text-xs font-bold text-fg-muted sm:text-sm';
-  const value = 'font-display text-2xl leading-none font-extrabold tracking-tight tabular-nums';
-  const detail =
-    'sr-only m-0 list-none p-0 sm:not-sr-only sm:flex sm:flex-col sm:gap-0.5 sm:text-xs';
-  return (
-    <>
-      <div role="group" aria-labelledby={cardsId} className={figure}>
-        <h3 id={cardsId} className={title}>
-          {text.cards.title}
-        </h3>
-        <p className={value}>{active.toLocaleString('es-MX')}</p>
-        <p className="text-xs text-fg-muted">{text.cards.active}</p>
-        <ul className={detail}>
-          {(
-            [
-              [text.cards.upToDate, upToDate],
-              [text.cards.due, due],
-              [text.cards.forgotten, forgotten],
-            ] as const
-          ).map(([name, count]) => (
-            <li key={name} className="flex gap-1.5">
-              <span className="text-fg-muted">{name}</span>
-              <strong className="tabular-nums">{count.toLocaleString('es-MX')}</strong>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div role="group" aria-labelledby={goalId} className={figure}>
-        <h3 id={goalId} className={title}>
-          {text.goal.title}
-        </h3>
-        <p className={value}>{text.goal.percent(percent)}</p>
-        <p className="text-xs text-fg-muted">{text.goal.ofDay}</p>
-        <ul className={detail}>
-          {plan.map((row) => (
-            <li key={row.key}>
-              {text.goal.row(t.widgets.plan.rows[row.key], row.done, row.target)}
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div role="group" aria-labelledby={loadId} className={figure}>
-        <h3 id={loadId} className={title}>
-          {loadText.title}
-        </h3>
-        <p className={value}>{load.averagePerDayThisMonth.toLocaleString('es-MX')}</p>
-        <p className="text-xs text-fg-muted">{loadText.averageCaption}</p>
-        {load.hasData ? null : (
-          <p className="sr-only text-xs text-fg-muted sm:not-sr-only">{loadText.empty}</p>
-        )}
-        {/* En el teléfono la columna es angosta y el enlace se parte en renglones */}
-        <Button
-          asChild
-          variant="link"
-          size="sm"
-          className="self-start px-0 text-left whitespace-normal"
-        >
-          <Link to={screenPath('progress')}>{loadText.seeAll}</Link>
-        </Button>
-      </div>
-    </>
-  );
 }
 
 function DailyGoalCard({

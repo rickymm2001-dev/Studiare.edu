@@ -24,6 +24,14 @@ const access =
     Promise.resolve({ ok: true as const, access: rows });
 
 const cardsReady = { scheduled: 40, dueToday: 12, dueTomorrow: 20 };
+const STATS = {
+  activeDays: 4,
+  studiedToday: false,
+  weekMinutes: 95,
+  cardsActive: 40,
+  cardsUpToDate: 28,
+  cardsDue: 12,
+};
 
 function board(props: Partial<StudentBoardProps> = {}) {
   return render(
@@ -31,7 +39,7 @@ function board(props: Partial<StudentBoardProps> = {}) {
       <StudentBoard
         dueCards={12}
         cards={cardsReady}
-        reviewDetails={<p>Detalles del repaso</p>}
+        stats={STATS}
         heatmap={<p>Mapa de actividad</p>}
         loadCourseLessons={ok('2027-01-25T12:00:00Z')}
         loadCatalog={catalog}
@@ -46,19 +54,45 @@ function board(props: Partial<StudentBoardProps> = {}) {
 const group = (name: string) => screen.getByRole('region', { name });
 
 describe('Inicio del alumno, tablero', () => {
-  it('muestra los cinco bloques en orden y el mapa al final, sin h1', async () => {
+  it('muestra los bloques en orden y el mapa plegado al final, sin h1', async () => {
     board();
     await screen.findByRole('link', { name: /Continuar clase/ });
     const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
     expect(titles).toEqual([
+      text.indicators.title,
       text.continue.title,
       text.review.title,
+      text.tools.title,
       text.next.title,
       text.courses.title,
       text.recommended.title,
     ]);
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
-    expect(screen.getByText('Mapa de actividad')).toBeVisible();
+    expect(screen.getByText('Mapa de actividad')).toBeInTheDocument();
+    expect(screen.getByText(text.year.summary)).toBeVisible();
+  });
+
+  it('los indicadores dicen días de estudio, estudio de la semana, clases vistas y tarjetas al día', async () => {
+    board();
+    const region = group(text.indicators.title);
+    expect(within(region).getByText('4 de 7')).toBeVisible();
+    expect(within(region).getByText(text.indicators.daysPending)).toBeVisible();
+    expect(within(region).getByText('1 h 35 min')).toBeVisible();
+    expect(await within(region).findByText('0 de 2')).toBeVisible();
+    expect(within(region).getByText('28 de 40')).toBeVisible();
+    expect(within(region).getByText(text.indicators.cardsHint(12))).toBeVisible();
+  });
+
+  it('el kit de estudio enlaza al repaso, los mazos, el calendario y el progreso', async () => {
+    board();
+    const region = group(text.tools.title);
+    expect(
+      within(region).getByRole('link', { name: new RegExp(text.tools.review.name) }),
+    ).toHaveAttribute('href', '/repasar');
+    expect(
+      within(region).getByRole('link', { name: new RegExp(text.tools.progress.name) }),
+    ).toHaveAttribute('href', '/progreso');
+    await screen.findByRole('link', { name: /Continuar clase/ });
   });
 
   it('Continuar lleva a la clase en que va, con su avance', async () => {
@@ -82,36 +116,17 @@ describe('Inicio del alumno, tablero', () => {
     expect(screen.getByText(text.continue.notStarted)).toBeVisible();
   });
 
-  it('Tu repaso de hoy trae el número, el botón y las tarjetas compactas', async () => {
+  it('Tu repaso de hoy trae el número y el botón al repaso', async () => {
     board();
-    const region = group(text.review.title);
-    expect(within(region).getByText('12')).toBeVisible();
-    expect(within(region).getByText('tarjetas tocan hoy')).toBeVisible();
-    expect(within(region).getByRole('link', { name: text.review.start })).toHaveAttribute(
-      'href',
-      '/repasar',
-    );
-    expect(within(region).getByText('Detalles del repaso')).toBeVisible();
-    await screen.findByRole('link', { name: /Continuar clase/ });
-  });
-
-  it('el repaso es una sola tarjeta con el botón y las cifras juntas, y una sola h2', async () => {
-    board({
-      reviewDetails: (
-        <>
-          <div role="group" aria-label="Cifra uno" />
-          <div role="group" aria-label="Cifra dos" />
-          <div role="group" aria-label="Cifra tres" />
-        </>
-      ),
-    });
     const region = group(text.review.title);
     expect(within(region).getAllByRole('heading', { level: 2 })).toHaveLength(1);
     const card = within(region).getByRole('group', { name: text.review.dueLabel });
-    expect(within(card).getByRole('link', { name: text.review.start })).toBeVisible();
-    for (const name of ['Cifra uno', 'Cifra dos', 'Cifra tres']) {
-      expect(within(card).getByRole('group', { name })).toBeVisible();
-    }
+    expect(within(card).getByText('12')).toBeVisible();
+    expect(within(card).getByText('tarjetas tocan hoy')).toBeVisible();
+    expect(within(card).getByRole('link', { name: text.review.start })).toHaveAttribute(
+      'href',
+      '/repasar',
+    );
     await screen.findByRole('link', { name: /Continuar clase/ });
   });
 
@@ -227,7 +242,7 @@ describe('Inicio del alumno, tablero', () => {
     board({
       loadAccess: access([accessEntry({ scope: 'all_courses' })]),
     });
-    expect(await screen.findByText(text.recommended.emptyTitle)).toBeVisible();
+    expect(await screen.findByText(new RegExp(text.recommended.emptyTitle))).toBeVisible();
   });
 
   it('sin cursos, Continuar y Mis cursos invitan al catálogo', async () => {
@@ -262,7 +277,9 @@ describe('Inicio del alumno, tablero', () => {
     expect(await screen.findByText(text.continue.emptyTitle)).toBeVisible();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('heading', { name: text.recommended.title })).toBeNull();
-    expect(within(group(text.review.title)).getByText('Detalles del repaso')).toBeVisible();
+    expect(
+      within(group(text.review.title)).getByRole('link', { name: text.review.start }),
+    ).toBeVisible();
     // Lo que sigue conserva las tarjetas de mañana
     expect(within(group(text.next.title)).getByText(text.next.tomorrow(8))).toBeVisible();
   });
@@ -283,7 +300,9 @@ describe('Inicio del alumno, tablero', () => {
     const region = group(text.continue.title);
     expect(await within(region).findByText(text.continue.errorTitle)).toBeVisible();
     expect(within(group(text.courses.title)).getByText(text.courses.errorTitle)).toBeVisible();
-    expect(within(group(text.review.title)).getByText('Detalles del repaso')).toBeVisible();
+    expect(
+      within(group(text.review.title)).getByRole('link', { name: text.review.start }),
+    ).toBeVisible();
     fireEvent.click(within(region).getByRole('button', { name: text.retry }));
     expect(await screen.findByRole('link', { name: /Continuar clase/ })).toBeVisible();
     expect(load).toHaveBeenCalledTimes(2);

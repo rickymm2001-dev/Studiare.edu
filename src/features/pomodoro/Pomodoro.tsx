@@ -3,7 +3,8 @@
 // abre Ajustes del repaso en la parte del Pomodoro, el único lugar donde se guardan sus ajustes (B3
 // del plan del cambio). Al terminar una fase aparece un aviso con el botón para empezar la siguiente.
 import { Maximize2, Pause, Play, RotateCcw, Settings2, SkipForward, Timer, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { Link } from 'react-router';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
@@ -104,6 +105,97 @@ export function PomodoroCard({
         </Button>
       </div>
     </Card>
+  );
+}
+
+/**
+ * El Pomodoro compacto del Inicio de pregrado (16 de diciembre de 2026). Mismo reloj que el de Repasar, así lo que
+ * arranca aquí sigue corriendo al abrir una clase o el repaso. Configurar lleva a sus ajustes en Ajustes del repaso
+ */
+export function PomodoroFocusCard({
+  session,
+  title,
+  lead,
+  settingsHref,
+}: {
+  session: ReadySession;
+  title: string;
+  lead: string;
+  settingsHref: string;
+}) {
+  const { state, config, left, start, pause, resume, stop } = usePomodoro(session);
+  const id = useId();
+  const isBreak = state.phase !== 'focus';
+  const phaseName = t.pomodoro.phases[state.phase];
+  const running = state.status === 'running';
+  const idle = state.status === 'idle';
+  const minutes = phaseMinutes(state.phase, config);
+  const following = phaseMinutes(nextPhase(state, config).phase, config);
+  return (
+    <section
+      aria-labelledby={id}
+      className="flex min-w-0 flex-col gap-3 rounded-[1.6rem] border border-line bg-surface p-5"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h2 id={id} className="m-0 flex items-center gap-2 text-base font-extrabold text-heading">
+            <Timer aria-hidden className="size-4 text-primary-ink" />
+            {title}
+          </h2>
+          <p className="m-0 text-sm text-fg-muted">{lead}</p>
+        </div>
+        <Link
+          to={settingsHref}
+          aria-label={t.pomodoro.settings}
+          className="grid size-10 shrink-0 place-items-center rounded-full text-fg-muted outline-none hover:bg-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          <Settings2 aria-hidden className="size-5" />
+        </Link>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-col">
+          <span
+            aria-hidden
+            className="font-display text-4xl leading-none font-extrabold tracking-tight text-heading tabular-nums"
+          >
+            {formatClock(left)}
+          </span>
+          <span className="sr-only">{t.pomodoro.remaining(formatClock(left), phaseName)}</span>
+          <span className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-fg-muted">
+            <span
+              aria-hidden
+              className={cn(
+                'size-2 rounded-full',
+                isBreak ? 'bg-line-strong' : 'bg-indicator',
+                running && 'animate-pulse',
+              )}
+            />
+            {phaseName},{' '}
+            {isBreak
+              ? t.pomodoro.ofBreak(minutes, following)
+              : t.pomodoro.ofFocus(minutes, following)}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          {idle ? null : (
+            <Button
+              size="icon"
+              variant="secondary"
+              aria-label={t.pomodoro.reset}
+              onClick={() => {
+                stop(false);
+              }}
+            >
+              <RotateCcw aria-hidden />
+            </Button>
+          )}
+          <Button size="sm" onClick={idle ? start : running ? pause : resume}>
+            {running ? <Pause aria-hidden /> : <Play aria-hidden />}
+            {idle ? t.pomodoro.start : running ? t.pomodoro.pause : t.pomodoro.resume}
+          </Button>
+        </div>
+      </div>
+    </section>
   );
 }
 

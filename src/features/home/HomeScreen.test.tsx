@@ -41,9 +41,12 @@ describe.runIf(isPregradoBuild())('Inicio del alumno de pregrado', () => {
     const titles = screen
       .getAllByRole('heading', { level: 2 })
       .map((heading) => heading.textContent);
-    expect(titles.slice(0, 4)).toEqual([
+    expect(titles.slice(0, 7)).toEqual([
+      text.indicators.title,
       text.continue.title,
       text.review.title,
+      text.focus.title,
+      text.tools.title,
       text.next.title,
       text.courses.title,
     ]);

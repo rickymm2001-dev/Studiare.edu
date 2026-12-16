@@ -1341,5 +1341,15 @@ Preguntas para Ricardo que no frenan
   - El temario regresa a la clase con acceso, con cuántas clases llevas vistas y la tarjeta Sigue con la siguiente clase. En computadora va a la derecha de los cuestionarios y en el teléfono es la pestaña Temario. Arriba del título dice Clase N de M y el curso
   - Los cuestionarios muestran tu último resultado en este dispositivo y el botón cambia a Mejorar (`localQuizScores.ts`)
   - Auditoría sintética del visor (12 perfiles en 2 corridas, hallazgos marcados como sintéticos). Se corrigió lo que se repitió. Textos cortados en los pasos, temario largo que alargaba la página y siguiente clase sin decir que no la tienes
+- Inicio del alumno compacto, con indicadores y herramientas a la vista (2026-12-16, pedido de Ricardo)
+  - Mismo estilo de la portada y de Administración. Esquinas de 1.6 rem, círculos marinos y títulos en 800
+  - Arriba cuatro indicadores, Días de estudio de la semana, Estudio esta semana en minutos, Clases vistas y Tarjetas al día. No se usa racha, que en pregrado está prohibida por sinEnarm.spec.ts
+  - Continuar va junto a Tu repaso de hoy y el Modo enfoque (Pomodoro compacto en `PomodoroFocusCard`). Continuar dice cuánto va del bloque y qué clase sigue. Sin cursos enseña lo que promete la portada
+  - Tu kit de estudio enlaza Repaso, Apuntes, Simulador, Tarjetas desde archivos, Mazos, Calendario y Progreso según sus banderas. En el teléfono es una fila que se desliza
+  - Lo que sigue y Mis cursos en dos columnas, y el año de estudio plegado al final. La página bajó de 1,776 a cerca de 1,430 px en computadora
+  - Mientras corre el Pomodoro, la barra de arriba muestra el tiempo en todas las pantallas y lleva al Inicio (`PomodoroPill`)
+  - Revisión con personas simuladas, hallazgos sintéticos. Sin cursos el bloque marino quedaba vacío (se le agregaron los tres datos de compra) y la barra decía 00:00 al terminar la fase fuera del Inicio (ahora dice que terminó)
+  - La prueba a11y «la compra se completa solo con el teclado» en teléfono ya fallaba antes de este cambio, en pregrado/integracion. Queda anotada
+  - Mismo día, con el criterio que Ricardo dio en el hilo de seguimiento (compactar y no usar recuadros de color sólido). Continuar dejó el marino por blanco con el círculo de cielo suave, el repaso dejó el crema y los íconos de los indicadores van en cielo claro
   - Con el sí de Ricardo se apagó referralRewards en la base real. La migración de la auditoría quedó sin aplicar, porque la confirmación de Supabase se aprueba frente a la computadora
   - El panel del instructor pregunta antes de cerrar la página a media subida de un video (useLeaveGuard)
