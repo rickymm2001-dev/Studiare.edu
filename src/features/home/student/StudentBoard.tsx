@@ -353,7 +353,7 @@ function Figure({
         <span className="font-display text-xl leading-tight font-extrabold tracking-tight text-heading tabular-nums">
           {value}
         </span>
-        <span className="truncate text-xs text-fg-muted" title={hint}>
+        <span className="line-clamp-2 text-xs text-fg-muted" title={hint}>
           {hint}
         </span>
       </span>

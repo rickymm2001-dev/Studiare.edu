@@ -1376,3 +1376,9 @@ Preguntas para Ricardo que no frenan
   - Pruebas. npm run check en verde (dos pruebas del plan de despliegue se corrigieron sumando la migración al plan a2), 8 de punta a punta en computadora y teléfono. La auditoría con usuarios simulados queda para antes de publicar
   - Mismo día, pedido de Ricardo. El instructor prende o apaga el seguimiento de cada curso con un interruptor Prendido o Apagado, como Curso público u oculto, que se guarda con un clic. La pantalla Seguimiento tomó la forma de Cursos y precios (lista de cursos con su estado a la izquierda, hoja con tres columnas y tabla de grupos). La banda de la ficha, Mis cursos y la tarjeta de la clase pasaron a los azules y tarjetas de la portada, sin crema, verde ni amarillo
   - Publicado el 16 de diciembre en pregrado/integracion y main, con su sí. Migración course_support aplicada a la base real (las 16 funciones idénticas a la copia local) y bandera courseSupport prendida. Cada curso nace apagado hasta que su instructor lo prende
+
+### Inicio del alumno, segunda vuelta de revisión (16 dic 2026)
+- Revisión sintética a mano en modo oscuro y claro, teléfono y computadora, con acceso por vencer, sin cursos y con paneles abiertos
+- Los textos de los indicadores ya no se cortan con puntos suspensivos. Son más cortos y bajan a dos líneas si no caben
+- Tu año de estudio ya no repite el título dentro del panel (queda solo para el lector de pantalla)
+- La píldora del Pomodoro en la barra solo aparece en pregrado, porque en el ENARM sacaba la barra del teléfono de la pantalla

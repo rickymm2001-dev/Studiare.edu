@@ -276,6 +276,7 @@ function Dashboard({ session }: { session: ReadySession }) {
               <HeatmapCard
                 snapshot={snapshot}
                 since={studyDayOf(new Date(user.createdAt), user.timeZone)}
+                inPanel
               />
             }
           />
@@ -1124,7 +1125,16 @@ function QuestionsCard({ week, className }: { week: WeekComparison; className?: 
 }
 
 /** El heatmap del año con su título y la escala de Menos a Más en la misma fila */
-function HeatmapCard({ snapshot, since }: { snapshot: Snapshot; since: string }) {
+/** inPanel va dentro del panel Tu año de estudio, que ya lleva el título a la vista. Ahí el título solo lo lee el lector de pantalla */
+function HeatmapCard({
+  snapshot,
+  since,
+  inPanel = false,
+}: {
+  snapshot: Snapshot;
+  since: string;
+  inPanel?: boolean;
+}) {
   const id = useId();
   return (
     <Card aria-labelledby={id} className="lg:col-span-12">
@@ -1135,7 +1145,7 @@ function HeatmapCard({ snapshot, since }: { snapshot: Snapshot; since: string })
         summaryAtEnd
         fluid
         header={
-          <h2 id={id} className="group-title">
+          <h2 id={id} className={inPanel ? 'sr-only' : 'group-title'}>
             {text.yearTitle}
           </h2>
         }

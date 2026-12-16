@@ -41,12 +41,12 @@ export const homeStudentLaneText = {
       minutes < 60
         ? `${minutes.toLocaleString('es-MX')} min`
         : `${Math.floor(minutes / 60).toLocaleString('es-MX')} h ${String(minutes % 60).padStart(2, '0')} min`,
-    focusHint: 'Desde el lunes, con tus repasos y el Pomodoro',
+    focusHint: 'Repasos y Pomodoro desde el lunes',
     lessons: 'Clases vistas',
     lessonsValue: (seen: number, total: number) =>
       `${seen.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')}`,
     lessonsHint: (percent: number) => `${percent} % de tus cursos`,
-    lessonsEmpty: 'Cuando tengas un curso, aquí ves tu avance',
+    lessonsEmpty: 'Aquí verás tu avance',
     lessonsLabel: (seen: number, total: number) =>
       `${seen.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} clases vistas`,
     cards: 'Tarjetas al día',
@@ -60,7 +60,7 @@ export const homeStudentLaneText = {
         : due === 1
           ? '1 vencida, repásala hoy'
           : `${due.toLocaleString('es-MX')} vencidas, repásalas hoy`,
-    cardsEmpty: 'Haz tu primera tarjeta desde una clase',
+    cardsEmpty: 'Crea tu primera tarjeta en clase',
   },
   focus: {
     title: 'Modo enfoque',
