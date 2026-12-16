@@ -348,10 +348,26 @@ describe('lessonStudy', () => {
       outlineId: null,
       deckId: null,
       cardCount: 0,
+      noteLines: 0,
     });
     expect(await api.repos.decks.listAll()).toHaveLength(0);
     await ensureLessonOutline(api, user, ctx, NOW);
-    expect(await findLessonStudy(api, user, ctx)).toMatchObject({ cardCount: 0 });
+    // Un apunte recién abierto no cuenta como escrito
+    expect(await findLessonStudy(api, user, ctx)).toMatchObject({ cardCount: 0, noteLines: 0 });
+    const outline = await api.repos.outlines.get(lessonStudyIds(user.id, ctx).outlineId);
+    if (!outline) throw new Error('falta el apunte');
+    await api.repos.outlines.put({
+      ...outline,
+      nodes: [
+        {
+          id: '01J0000000000000000000000A',
+          text: 'Glucólisis',
+          children: [{ id: '01J0000000000000000000000B', text: 'Citosol', children: [] }],
+        },
+        { id: '01J0000000000000000000000C', text: '  ', children: [] },
+      ],
+    });
+    expect(await findLessonStudy(api, user, ctx)).toMatchObject({ noteLines: 2 });
     await queueQuizMistakes(api, user, ctx, quiz, [mistake('p1')], NOW);
     await saveLessonCard(api, user, ctx, { kind: 'basic', front: 'a', back: 'b' }, null, NOW);
     const found = await findLessonStudy(api, user, ctx);

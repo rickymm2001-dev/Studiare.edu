@@ -4,7 +4,8 @@
 // de la tarjeta son las de la lámina 49 del rediseño de Ricardo
 import { useCallback } from 'react';
 import { Link } from 'react-router';
-import type { QuizListItem } from '@/data/catalog/quizzes';
+import type { LessonQuizzesResult, QuizListItem } from '@/data/catalog/quizzes';
+import { useQuizScores } from '@/features/quiz/localQuizScores';
 import { defaultLoadLessonQuizzes, type LoadLessonQuizzes } from '@/features/quiz/loaders';
 import { lessonContextState } from '@/features/quiz/lessonContext';
 import { quizPath } from '@/features/quiz/paths';
@@ -13,7 +14,7 @@ import { contentLaneText } from '@/i18n/lanes/content';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { LoadingState } from '@/ui/states/states';
-import { useLoaded } from './useLoaded';
+import { useLoaded, type Loaded } from './useLoaded';
 
 const text = contentLaneText.quiz;
 const lesson = contentLaneText.lesson;
@@ -28,6 +29,23 @@ function Meta({ item }: { item: QuizListItem }) {
   return <span className="text-sm leading-tight text-fg-muted">{parts.join('. ')}</span>;
 }
 
+/** Tu último resultado en este dispositivo, con el color de qué tan bien te fue */
+function LastScore({ score }: { score: number | null }) {
+  const tone =
+    score === null
+      ? 'text-fg-muted'
+      : score >= 80
+        ? 'text-success'
+        : score >= 60
+          ? 'text-warning'
+          : 'text-danger';
+  return (
+    <span className={`text-sm font-semibold ${tone}`}>
+      {score === null ? text.lastDone : text.lastScore(score)}
+    </span>
+  );
+}
+
 export function LessonQuizSlot({
   lessonId,
   loadQuizzes = defaultLoadLessonQuizzes,
@@ -40,7 +58,31 @@ export function LessonQuizSlot({
 }) {
   const load = useCallback(() => loadQuizzes(lessonId), [loadQuizzes, lessonId]);
   const { state, retry } = useLoaded(load);
+  return (
+    <LessonQuizList
+      lessonId={lessonId}
+      state={state}
+      retry={retry}
+      {...(lessonContext ? { lessonContext } : {})}
+    />
+  );
+}
 
+/** La lista ya cargada. La clase la carga una vez arriba, para saber también qué cuestionarios ya contestaste */
+export function LessonQuizList({
+  lessonId,
+  state,
+  retry,
+  lessonContext,
+}: {
+  lessonId: string;
+  state: Loaded<LessonQuizzesResult>;
+  retry: () => void;
+  lessonContext?: LessonContext;
+}) {
+  const ids =
+    state.status === 'ready' && state.value.ok ? state.value.items.map((item) => item.id) : [];
+  const scores = useQuizScores(ids);
   if (state.status === 'loading') return <LoadingState label={text.slotLoading} />;
   if (state.status === 'error' || (!state.value.ok && state.value.reason === 'failed')) {
     return (
@@ -76,14 +118,19 @@ export function LessonQuizSlot({
                 {item.status === 'hidden' ? <Badge variant="info">{text.hiddenBadge}</Badge> : null}
               </span>
               <Meta item={item} />
+              {scores.get(item.id) ? (
+                <LastScore score={scores.get(item.id)?.score ?? null} />
+              ) : null}
             </div>
             <Button asChild variant="secondary" size="sm">
               <Link
                 to={quizPath(item.id, lessonId)}
                 {...(lessonContext ? { state: lessonContextState(lessonContext) } : {})}
-                aria-label={text.startFor(item.title)}
+                aria-label={
+                  scores.has(item.id) ? text.retryFor(item.title) : text.startFor(item.title)
+                }
               >
-                {text.start}
+                {scores.has(item.id) ? text.retryShort : text.start}
               </Link>
             </Button>
           </li>

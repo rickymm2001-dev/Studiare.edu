@@ -1333,6 +1333,36 @@ Preguntas para Ricardo que no frenan
   - Página. El botón de pagar se libera al volver con atrás desde el pago (usePageRestored), la pantalla de resultado espacia las preguntas hasta un minuto y no pregunta con la pestaña oculta (pollSchedule), actualizar a la versión nueva funciona sin red y no se atora, el carrito sigue en memoria con el almacenamiento lleno, las lecturas del panel de admin e instructor no se quedan en Cargando y las descargas CSV no se cancelan en Safari
   - hono de 4.13.12 a 4.13.27 en el proxy y en las funciones de IA. attribution_test.sql ya no usa min(bytea), que solo existe en PostgreSQL 18
   - Visto en la base real, sin tocarla. La bandera referralRewards está en true y requireMfa no existe. Ver el informe para lo que pide el sí de Ricardo
+- Visor de clases más práctico (2026-12-16, pedido de Ricardo de pulir el visor para el alumno), rama claude/project-thread-giojri
+  - Guardar minuto, los saltos desde apuntes y tarjetas y la transcripción ya sirven con los videos de respaldo en YouTube, que hoy son todos. Se habla con el marco de YouTube por mensajes (enablejsapi), sin cargar su script, en `youtubeBridge.ts`. Si YouTube deja de contestar, el reloj queda apagado como antes
+  - Con YouTube la clase recuerda en este dispositivo dónde ibas y al darle play te regresa ahí (`localWatch.ts`). El servidor sigue sin contar progreso de YouTube, porque record_lesson_progress pide video de Bunny. No hubo cambio en la base
+  - Ruta de la clase debajo del encabezado. Ve la clase, Apunta lo clave, Crea tus tarjetas y Ponte a prueba, cada paso con lo que ya llevas y un anillo de avance. Lo hecho sale de lo que el alumno tiene, nunca se marca a mano
+  - Pomodoro en una píldora dentro de la clase, con el mismo reloj de Repasar, y botón Video amplio en computadora que esconde el panel sin desmontar apuntes ni reproductor
+  - El temario regresa a la clase con acceso, con cuántas clases llevas vistas y la tarjeta Sigue con la siguiente clase. En computadora va a la derecha de los cuestionarios y en el teléfono es la pestaña Temario. Arriba del título dice Clase N de M y el curso
+  - Los cuestionarios muestran tu último resultado en este dispositivo y el botón cambia a Mejorar (`localQuizScores.ts`)
+  - Auditoría sintética del visor (12 perfiles en 2 corridas, hallazgos marcados como sintéticos). Se corrigió lo que se repitió. Textos cortados en los pasos, temario largo que alargaba la página y siguiente clase sin decir que no la tienes
+- Visor de clases, segunda vuelta (2026-12-16, pedido de Ricardo de compactar, quitar recuadros sólidos y poner el visor en azul oscuro)
+  - La franja del video usa el azul oscuro de Studiare (`--lesson-band-bg`, #01337a, y #0c1c33 en modo oscuro)
+  - Menos aire entre encabezado, ruta, video y lo de abajo. La ruta, el Pomodoro, Sigue con y la última clase pasan a fondo claro con borde, sin bloques de color sólido
+  - La ruta no contaba apuntes ni tarjetas cuando la llave del dueño cambiaba después de sincronizar. findLessonStudy busca con las dos llaves de errorOwnerKeys y la clase revisa cada 2.5 s
+  - La imagen de Todo tu estudio en una sola pantalla de la portada es ahora una captura real del visor nuevo (1600 x 929), con nombres de muestra y la nota visible de imagen de muestra
+  - Revisión visual sintética de la clase en computadora y teléfono y de la portada. No se repitió la corrida de 12 perfiles porque solo cambió el estilo de las mismas pantallas
+- Inicio del alumno compacto, con indicadores y herramientas a la vista (2026-12-16, pedido de Ricardo)
+  - Mismo estilo de la portada y de Administración. Esquinas de 1.6 rem, círculos marinos y títulos en 800
+  - Arriba cuatro indicadores, Días de estudio de la semana, Estudio esta semana en minutos, Clases vistas y Tarjetas al día. No se usa racha, que en pregrado está prohibida por sinEnarm.spec.ts
+  - Continuar va junto a Tu repaso de hoy y el Modo enfoque (Pomodoro compacto en `PomodoroFocusCard`). Continuar dice cuánto va del bloque y qué clase sigue. Sin cursos enseña lo que promete la portada
+  - Tu kit de estudio enlaza Repaso, Apuntes, Simulador, Tarjetas desde archivos, Mazos, Calendario y Progreso según sus banderas. En el teléfono es una fila que se desliza
+  - Lo que sigue y Mis cursos en dos columnas, y el año de estudio plegado al final. La página bajó de 1,776 a cerca de 1,430 px en computadora
+  - Mientras corre el Pomodoro, la barra de arriba muestra el tiempo en todas las pantallas y lleva al Inicio (`PomodoroPill`)
+  - Revisión con personas simuladas, hallazgos sintéticos. Sin cursos el bloque marino quedaba vacío (se le agregaron los tres datos de compra) y la barra decía 00:00 al terminar la fase fuera del Inicio (ahora dice que terminó)
+  - La prueba a11y «la compra se completa solo con el teclado» en teléfono ya fallaba antes de este cambio, en pregrado/integracion. Queda anotada
+  - Mismo día, con el criterio que Ricardo dio en el hilo de seguimiento (compactar y no usar recuadros de color sólido). Continuar dejó el marino por blanco con el círculo de cielo suave, el repaso dejó el crema y los íconos de los indicadores van en cielo claro
+  - Con el sí de Ricardo se apagó referralRewards en la base real. La migración 20270116000901_audit_hardening se aplicó a la base real el mismo día con su sí, y se verificó
+  - El panel del instructor pregunta antes de cerrar la página a media subida de un video (useLeaveGuard)
+- Inicio del alumno con los patrones de Administración y del Panel del instructor (2026-12-16, pedido de Ricardo)
+  - Arriba una franja con las cuatro cifras, luego tres tarjetas como las de Administración (Continuar, Tu repaso de hoy y Modo enfoque, con BoardCard) y una fila de accesos a las herramientas
+  - Abajo los paneles plegables de PanelBoard, igual que Administración. Lo que sigue (se pone en amarillo si un acceso vence pronto), Mis cursos, Recomendados y Tu año de estudio, con su línea de estado. Cada uno tiene su ancla, #lo-que-sigue, #mis-cursos, #recomendados y #tu-ano
+  - La página pasó de 1,776 px a cerca de 980 px en computadora
 - Seguimiento por WhatsApp y sesión semanal en Google Meet (2026-12-16, pedido por Ricardo, rama claude/project-thread-o0iwj0, sin publicar y apagado)
   - Ricardo eligió WhatsApp directo desde la página, sin API de Meta, y luego cambió Zoom por Google Meet con la cuenta de Workspace del instructor
   - Reglas. Desde una clase el alumno tiene WhatsApp con respuesta de 4 a 6 horas. Desde 50 % del curso (clases publicadas cubiertas, o curso completo) suma la sesión semanal y su grupo de estudio. Umbral, horas, WhatsApp, enlace y horario viven en la base y se cambian desde el panel

@@ -13,7 +13,7 @@ import type { DataApi } from '../context';
 import { isLive, type Card, type Deck, type Note } from '../schemas/decks';
 import type { Outline } from '../schemas/outlines';
 import type { User } from '../schemas/people';
-import { errorOwnerKey } from './errorCards';
+import { errorOwnerKey, errorOwnerKeys } from './errorCards';
 import {
   cardOrdinals,
   FIELD_MAX,
@@ -359,18 +359,35 @@ export async function undoQuizMistakes(
   }
 }
 
-/** Lo que el alumno ya tiene de esa clase, sin crear nada. Sirve para la vista sin acceso */
-export async function findLessonStudy(
+/** Las líneas con texto de un apunte, contando las que cuelgan de otras */
+function writtenLines(nodes: readonly { text: string; children: readonly unknown[] }[]): number {
+  let count = 0;
+  const pending = [...nodes];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    if (node.text.trim() !== '') count += 1;
+    pending.push(...(node.children as typeof nodes));
+  }
+  return count;
+}
+
+/** Lo que el alumno ya tiene de esa clase con una clave de dueño */
+async function studyWithKey(
   api: Api,
-  user: Actor,
+  ownerKey: string,
   ctx: Pick<LessonContext, 'blockId' | 'lessonId'>,
-): Promise<{ outlineId: string | null; deckId: string | null; cardCount: number }> {
-  const ids = lessonStudyIds(await errorOwnerKey(api, user.id), ctx);
+): Promise<{
+  outlineId: string | null;
+  deckId: string | null;
+  cardCount: number;
+  noteLines: number;
+}> {
+  const ids = lessonStudyIds(ownerKey, ctx);
   const [outline, deck] = await Promise.all([
     api.repos.outlines.get(ids.outlineId),
     api.repos.decks.get(ids.lessonDeckId),
   ]);
-  if (!deck) return { outlineId: outline?.id ?? null, deckId: null, cardCount: 0 };
+  const noteLines = outline && !outline.deletedAt ? writtenLines(outline.nodes) : 0;
+  if (!deck) return { outlineId: outline?.id ?? null, deckId: null, cardCount: 0, noteLines };
   const notes = (await api.repos.notes.listAllByDeck(deck.id)).filter(isLive);
   const cards =
     notes.length === 0 ? [] : await api.repos.cards.listAllForNotes(notes.map((note) => note.id));
@@ -378,5 +395,39 @@ export async function findLessonStudy(
     outlineId: outline?.id ?? null,
     deckId: deck.id,
     cardCount: cards.filter(isLive).length,
+    noteLines,
   };
+}
+
+/**
+ * Lo que el alumno ya tiene de esa clase, sin crear nada. Sirve para la vista sin acceso y para la ruta de la clase.
+ * Se buscan las dos claves con las que este dispositivo pudo armar el apunte y el mazo, la de la cuenta y la local,
+ * porque la de la cuenta llega con la primera sincronización y el panel pudo crearlos antes con la local
+ */
+export async function findLessonStudy(
+  api: Api,
+  user: Actor,
+  ctx: Pick<LessonContext, 'blockId' | 'lessonId'>,
+): Promise<{
+  outlineId: string | null;
+  deckId: string | null;
+  cardCount: number;
+  noteLines: number;
+}> {
+  const ownerKey = await errorOwnerKey(api, user.id);
+  const found = await Promise.all(
+    errorOwnerKeys(user.id, ownerKey).map((key) => studyWithKey(api, key, ctx)),
+  );
+  const [first, ...rest] = found;
+  if (!first) return { outlineId: null, deckId: null, cardCount: 0, noteLines: 0 };
+  // La primera clave manda en los ids. Lo que se cuenta suma lo de las dos
+  return rest.reduce(
+    (all, other) => ({
+      outlineId: all.outlineId ?? other.outlineId,
+      deckId: all.deckId ?? other.deckId,
+      cardCount: all.cardCount + other.cardCount,
+      noteLines: Math.max(all.noteLines, other.noteLines),
+    }),
+    first,
+  );
 }

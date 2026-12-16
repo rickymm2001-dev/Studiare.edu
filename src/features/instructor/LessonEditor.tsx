@@ -23,6 +23,7 @@ import {
   useActionNote,
   useInstructorLoad,
 } from './instructorState';
+import { useLeaveGuard } from '@/features/shared/useLeaveGuard';
 
 const copy = text.lesson;
 
@@ -225,6 +226,8 @@ function VideoPanel({
   const [sent, setSent] = useState<{ sent: number; total: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const { note, setNote } = useActionNote();
+  // Cerrar o recargar la página a media subida perdería el video. El navegador pregunta antes
+  useLeaveGuard(busy);
 
   const upload = async () => {
     const partNumber = replaces === '' ? nextPart : Number(replaces);

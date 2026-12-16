@@ -41,14 +41,16 @@ describe.runIf(isPregradoBuild())('Inicio del alumno de pregrado', () => {
     const titles = screen
       .getAllByRole('heading', { level: 2 })
       .map((heading) => heading.textContent);
-    expect(titles.slice(0, 4)).toEqual([
+    expect(titles.slice(0, 5)).toEqual([
+      text.indicators.title,
       text.continue.title,
       text.review.title,
-      text.next.title,
-      text.courses.title,
+      text.focus.title,
+      text.tools.title,
     ]);
+    expect(screen.getByRole('button', { name: text.panels.courses.title })).toBeVisible();
     // Sin sesión de la nube no hay catálogo que ofrecer ni error que mostrar
-    expect(screen.queryByRole('heading', { name: text.recommended.title })).toBeNull();
+    expect(screen.queryByRole('button', { name: text.recommended.title })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     const review = screen.getByRole('region', { name: text.review.title });
     expect(within(review).getByRole('link', { name: /repaso|tarjetas/i })).toHaveAttribute(

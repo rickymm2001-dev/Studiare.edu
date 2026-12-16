@@ -366,6 +366,21 @@ function post(frame: HTMLIFrameElement, event: string, value?: unknown) {
     }),
   );
 }
+const YOUTUBE: Partial<Playback> = {
+  mode: 'youtube',
+  embedUrl: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0',
+  progressTracking: false,
+  fallback: true,
+};
+function youtube(frame: HTMLIFrameElement, data: unknown) {
+  window.dispatchEvent(
+    new MessageEvent('message', {
+      origin: 'https://www.youtube-nocookie.com',
+      source: frame.contentWindow as MessageEventSource,
+      data: JSON.stringify(data),
+    }),
+  );
+}
 const tick = (frame: HTMLIFrameElement, seconds: number) => {
   post(frame, 'timeupdate', { seconds, duration: 600 });
 };
@@ -538,28 +553,79 @@ describe('reloj de la clase', () => {
     expect(clockOf(clockOut).now()).toEqual({ part: 2, seconds: 46 });
   });
 
-  it('con el respaldo de YouTube el reloj queda apagado', async () => {
+  it('con el respaldo de YouTube el reloj se enciende con los avisos de YouTube y salta con su comando', async () => {
+    localStorage.clear();
     const { clockOut } = setup(
       <LessonPlayer
         lessonId="L1"
+        viewerId="U1"
         report={() => Promise.resolve(true)}
-        load={() =>
-          ok({
-            mode: 'youtube',
-            embedUrl: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0',
-            progressTracking: false,
-            fallback: true,
-          })
-        }
+        load={() => ok(YOUTUBE)}
+      />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    // La dirección pide la API del marco
+    expect(new URL(frame.src).searchParams.get('enablejsapi')).toBe('1');
+    const sent = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+    await act(() => Promise.resolve());
+    // Los avisos de Bunny no cuentan en un video de YouTube
+    act(() => {
+      tick(frame, 5);
+    });
+    expect(clockOf(clockOut).available).toBe(false);
+    act(() => {
+      youtube(frame, { event: 'infoDelivery', info: { currentTime: 42.5, duration: 600 } });
+    });
+    expect(clockOf(clockOut).available).toBe(true);
+    expect(clockOf(clockOut).now()).toEqual({ part: 1, seconds: 42.5 });
+    act(() => {
+      clockOf(clockOut).seek({ part: 1, seconds: 90 });
+    });
+    const commands = sent.mock.calls.map(
+      (call) => JSON.parse(String(call[0])) as { func?: string; args?: unknown[] },
+    );
+    expect(commands).toContainEqual(expect.objectContaining({ func: 'seekTo', args: [90, true] }));
+  });
+
+  it('con YouTube recuerda dónde ibas en este dispositivo y al darle play te regresa ahí', async () => {
+    localStorage.clear();
+    const first = setup(
+      <LessonPlayer
+        lessonId="L1"
+        viewerId="U1"
+        report={() => Promise.resolve(true)}
+        load={() => ok(YOUTUBE)}
       />,
     );
     const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
     await act(() => Promise.resolve());
     act(() => {
-      tick(frame, 5);
+      youtube(frame, {
+        event: 'infoDelivery',
+        info: { currentTime: 125, duration: 600, playerState: 2 },
+      });
     });
-    expect(clockOf(clockOut).available).toBe(false);
-    expect(clockOf(clockOut).now()).toBeNull();
+    first.unmount();
+    const { readLocalWatch } = await import('./localWatch');
+    expect(readLocalWatch('U1', 'L1', 1)?.position).toBe(125);
+    setup(
+      <LessonPlayer
+        lessonId="L1"
+        viewerId="U1"
+        report={() => Promise.resolve(true)}
+        load={() => ok(YOUTUBE)}
+      />,
+    );
+    const again = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    const sent = vi.spyOn(again.contentWindow as Window, 'postMessage');
+    await act(() => Promise.resolve());
+    act(() => {
+      youtube(again, { event: 'onStateChange', info: 1 });
+    });
+    const commands = sent.mock.calls.map(
+      (call) => JSON.parse(String(call[0])) as { func?: string; args?: unknown[] },
+    );
+    expect(commands).toContainEqual(expect.objectContaining({ func: 'seekTo', args: [125, true] }));
   });
 
   it('en demostración el reloj queda apagado', async () => {
