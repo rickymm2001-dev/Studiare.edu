@@ -4,7 +4,7 @@
 -- escribe una función volátil llamada en esa misma sentencia, así que cada envío va en una y su comprobación en otra
 -- Prueba
 --   R1  apagada. La encuesta dice que está cerrada, rechaza el envío y no da reseñas
---   R2  prendida. Ofrece las materias publicadas, sin las de prueba ni los borradores
+--   R2  prendida. Ofrece las materias publicadas y las ocultas, sin las de prueba ni los borradores
 --   R3  un envío completo queda por revisar, con sus materias, y no sale en lo público
 --   R4  al publicarla sale en cada materia marcada y en ninguna otra, sin correo
 --   R5  lo que se rechaza con 22023. Nada de eso deja fila
@@ -18,7 +18,7 @@
 
 create or replace function pg_temp.id(k text) returns uuid language sql immutable as $$
   select ('98' || lpad(case k when 'adm' then 'a1' when 'stu' then 'b1' when 'SA' then 'c1' when 'SB' then 'c2'
-    when 'SC' then 'c3' when 'SP' then 'c4' when 'SD' then 'c5' end, 30, '0'))::uuid
+    when 'SC' then 'c3' when 'SP' then 'c4' when 'SD' then 'c5' when 'SH' then 'c6' end, 30, '0'))::uuid
 $$;
 
 create or replace function pg_temp.as_anon() returns void language plpgsql as $$
@@ -78,7 +78,8 @@ insert into public.subjects (id, slug, title, status) values
   (pg_temp.id('SB'), 'ar-materia-b', 'Materia B', 'published'),
   (pg_temp.id('SC'), 'ar-materia-c', 'Materia C', 'published'),
   (pg_temp.id('SP'), 'prueba-ar', 'Materia de prueba', 'published'),
-  (pg_temp.id('SD'), 'ar-borrador', 'Materia en borrador', 'draft');
+  (pg_temp.id('SD'), 'ar-borrador', 'Materia en borrador', 'draft'),
+  (pg_temp.id('SH'), 'ar-oculta', 'Materia oculta', 'hidden');
 delete from public.alumni_review_attempts;
 delete from public.course_waitlist_attempts;
 update public.upcoming_courses
@@ -101,6 +102,7 @@ select pg_temp.as_anon();
 select pg_temp.expect(
   (select o ->> 'open' = 'true' and o ->> 'researchOpen' = 'true' and o ->> 'researchDiscountPct' = '15'
      and o -> 'subjects' @> jsonb_build_array(jsonb_build_object('title', 'Materia A'))
+     and o -> 'subjects' @> jsonb_build_array(jsonb_build_object('title', 'Materia oculta'))
      and not o -> 'subjects' @> jsonb_build_array(jsonb_build_object('title', 'Materia de prueba'))
      and not o -> 'subjects' @> jsonb_build_array(jsonb_build_object('title', 'Materia en borrador'))
    from public.alumni_survey_options() as o),
@@ -173,6 +175,24 @@ select pg_temp.expect(pg_temp.state(pg_temp.send(p_privacy => 'x')) = '22023', '
 reset role;
 select pg_temp.expect((select count(*) = 1 from public.alumni_reviews where name in ('Ana Pérez', 'Persona Uno')),
   'R5. Un rechazo dejó fila');
+
+-- ===================================================================== R4. Una materia oculta
+-- Se puede marcar, y su reseña publicada espera a que la materia vuelva a la tienda
+select pg_temp.as_anon();
+select pg_temp.expect(
+  pg_temp.state(pg_temp.send(p_name => 'Persona Oculta', p_subjects => array[pg_temp.id('SH')])) = 'ok',
+  'R4. No dejó marcar una materia oculta');
+reset role;
+update public.alumni_reviews set status = 'published' where name = 'Persona Oculta';
+select pg_temp.as_anon();
+select pg_temp.expect((select count(*) = 0 from public.public_alumni_reviews(pg_temp.id('SH'))),
+  'R4. Salió en una materia oculta');
+reset role;
+update public.subjects set status = 'published' where id = pg_temp.id('SH');
+select pg_temp.as_anon();
+select pg_temp.expect((select count(*) = 1 from public.public_alumni_reviews(pg_temp.id('SH'))),
+  'R4. No salió al publicar la materia');
+reset role;
 
 -- ===================================================================== R6. Dos veces lo mismo
 select pg_temp.as_anon();

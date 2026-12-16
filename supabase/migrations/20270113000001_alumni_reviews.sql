@@ -110,12 +110,13 @@ begin
 end;
 $$;
 
--- Las materias que se pueden marcar. Las publicadas, sin las de prueba del equipo (slug prueba-...)
+-- Las materias que se pueden marcar. Las publicadas y las ocultas, porque un exalumno pudo tomar una que hoy no está en la
+-- tienda. Sin los borradores ni las de prueba del equipo (slug prueba-...). La reseña sale cuando la materia se publica
 create or replace function public.alumni_survey_subject(p_subject uuid) returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
   select exists (
     select 1 from public.subjects s
-    where s.id = p_subject and s.status = 'published' and s.slug not like 'prueba-%')
+    where s.id = p_subject and s.status in ('published', 'hidden') and s.slug not like 'prueba-%')
 $$;
 
 -- ===================================================================== Lo público
