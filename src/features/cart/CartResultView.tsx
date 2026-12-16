@@ -158,6 +158,13 @@ export function CartResultView({
   }
 
   const checkout = view.kind === 'checkout' ? view.checkout : null;
+  const creditsMxn = checkout?.items.reduce((sum, item) => sum + item.creditsMxn, 0) ?? 0;
+  // La compra ya no se puede pagar y la base regresó los créditos que había apartado
+  const creditsBack =
+    creditsMxn > 0 &&
+    (checkout?.status === 'expired' ||
+      checkout?.status === 'failed' ||
+      checkout?.status === 'canceled');
   const waiting =
     checkout !== null && checkout.status === 'pending' && !canceled && checkout.method !== 'card';
   // Con Mercado Pago la fecha de la compra no es la de la ficha, que Mercado Pago manda por correo. No se pinta
@@ -179,6 +186,7 @@ export function CartResultView({
           <p className="text-sm text-fg-muted">{text.expiresAt(longDate(checkout.expiresAt))}</p>
         ) : null}
         {waiting ? <p className="text-sm text-fg-muted">{text.pendingKeep}</p> : null}
+        {creditsBack ? <p className="text-sm text-fg-muted">{copy.creditsBack}</p> : null}
       </div>
       {checkout !== null && checkout.items.length > 0 ? (
         <section
@@ -200,6 +208,12 @@ export function CartResultView({
             <p className="m-0 flex justify-between gap-3 text-sm text-success">
               <span>{copy.couponLine(checkout.couponCode)}</span>
               <span className="tabular-nums">−{price(checkout.discountMxn)}</span>
+            </p>
+          ) : null}
+          {creditsMxn > 0 ? (
+            <p className="m-0 flex justify-between gap-3 text-sm text-success">
+              <span>{copy.creditsLine}</span>
+              <span className="tabular-nums">−{price(creditsMxn)}</span>
             </p>
           ) : null}
           <p className="m-0 flex items-baseline justify-between gap-3 border-t border-line pt-3 font-bold">

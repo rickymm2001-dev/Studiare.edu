@@ -89,6 +89,8 @@ export interface CartLine {
   /** Lo que cobra el renglón, ya con su parte del descuento, en centavos */
   amountCents: number;
   discountCents: number;
+  /** Los créditos por invitar que cubren parte del renglón, en centavos. Ya vienen restados de amountCents */
+  creditsCents: number;
 }
 
 export interface CartSessionInput {
@@ -140,6 +142,11 @@ export function cartSessionParams(input: CartSessionInput): URLSearchParams {
       params.set(
         `${prefix}[price_data][product_data][description]`,
         `Incluye el descuento del cupón ${input.couponCode}`,
+      );
+    } else if (line.creditsCents > 0) {
+      params.set(
+        `${prefix}[price_data][product_data][description]`,
+        `Ya descontamos ${String(line.creditsCents / 100)} de tus créditos`,
       );
     }
     params.set(`${prefix}[quantity]`, '1');
@@ -246,6 +253,7 @@ function parseLines(value: unknown): CartLine[] | null {
       title,
       amountCents: amount,
       discountCents: Math.max(0, Math.round(discount)),
+      creditsCents: Math.max(0, Math.round(asNumber(row.credits_cents) ?? 0)),
     });
   }
   return lines;
@@ -300,6 +308,8 @@ interface CartRequest {
   productIds: string[];
   method: CartMethod;
   couponCode: string | null;
+  /** El alumno vio su total con créditos. Cuántos se usan lo decide la base */
+  useCredits: boolean;
   expectedCents: number;
 }
 
@@ -318,9 +328,11 @@ function readCartRequest(body: Json): CartRequest | null {
   } else if (rawCode !== undefined && rawCode !== null && rawCode !== '') {
     return null;
   }
+  const useCredits = body.useCredits ?? false;
+  if (typeof useCredits !== 'boolean') return null;
   const expected = body.expectedTotalCents;
   if (typeof expected !== 'number' || !Number.isInteger(expected) || expected <= 0) return null;
-  return { productIds, method: body.method, couponCode, expectedCents: expected };
+  return { productIds, method: body.method, couponCode, useCredits, expectedCents: expected };
 }
 
 /** Crea la compra del carrito y devuelve dónde pagar. Con el token de quien compra */
@@ -359,6 +371,8 @@ export async function handleCreateCartCheckout(
         p_method: input.method,
         p_coupon: input.couponCode,
         p_expected_cents: input.expectedCents,
+        // Solo viaja cuando se usan, para que la función sirva igual en una base sin los créditos (20270115000001)
+        ...(input.useCredits ? { p_use_credits: true } : {}),
       });
       if (!opened.ok) {
         deps.log(`open_course_checkout falló ${String(opened.status)} ${opened.code}`);

@@ -78,6 +78,40 @@ describe('quoteCart', () => {
     });
   });
 
+  it('lee los créditos, y manda la elección del alumno solo cuando la hizo', async () => {
+    const cloud = rpcCloud({
+      data: {
+        ...okReply,
+        coupon_code: null,
+        credits_total_mxn: '30.00',
+        credits: { available_mxn: '120.50', usable_mxn: 30, max_share_percent: 50 },
+      },
+    });
+    const result = await quoteCart(cloud, [A], null, true);
+    expect(cloud.rpc).toHaveBeenLastCalledWith('quote_course_cart', {
+      p_products: [A],
+      p_coupon: null,
+      p_use_credits: true,
+    });
+    expect(result.ok && result.quote.creditsMxn).toBe(30);
+    expect(result.ok && result.quote.credits).toEqual({
+      availableMxn: 120.5,
+      usableMxn: 30,
+      maxSharePercent: 50,
+    });
+    await quoteCart(cloud, [A], null, false);
+    expect(cloud.rpc).toHaveBeenLastCalledWith(
+      'quote_course_cart',
+      expect.objectContaining({ p_use_credits: false }),
+    );
+  });
+
+  it('con los créditos apagados en el servidor quedan en null', async () => {
+    const result = await quoteCart(rpcCloud({ data: okReply }), [A], null);
+    expect(result.ok && result.quote.credits).toBeNull();
+    expect(result.ok && result.quote.creditsMxn).toBe(0);
+  });
+
   it('sin código manda null, y un tope de OXXO vacío queda en null', async () => {
     const cloud = rpcCloud({ data: { ...okReply, coupon_code: null, oxxo_max_mxn: null } });
     const result = await quoteCart(cloud, [A], '  ');

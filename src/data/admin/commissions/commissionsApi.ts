@@ -12,6 +12,7 @@ import type {
 import {
   BalanceRowSchema,
   CloseReplySchema,
+  CreditBalanceRowSchema,
   CutLineRowSchema,
   CutRowSchema,
   DraftReplySchema,
@@ -44,10 +45,16 @@ async function call<T>(
   fn: string,
   args: Record<string, unknown> | undefined,
   read: (data: unknown) => T | null,
+  /** Lo que vale cuando la base todavía no tiene la función (PGRST202) */
+  whenMissing?: T,
 ): Promise<CourseAdminResult<T>> {
   try {
     const reply = await cloud.rpc(fn, args);
-    if (reply.error) return failureOf(reply.error);
+    if (reply.error) {
+      return whenMissing !== undefined && reply.error.code === 'PGRST202'
+        ? { ok: true, value: whenMissing }
+        : failureOf(reply.error);
+    }
     const value = read(reply.data);
     return value === null ? { ok: false, reason: 'unknown' } : { ok: true, value };
   } catch {
@@ -190,6 +197,43 @@ export function listSkipped(cloud: CourseAdminCloud, page: number) {
           }
         : null;
     },
+  );
+}
+
+export interface CreditBalance {
+  userId: string;
+  alias: string | null;
+  email: string | null;
+  availableMxn: number;
+  pendingMxn: number;
+  reservedMxn: number;
+  usedMxn: number;
+  /** En negativo es lo que se descontará de sus siguientes créditos */
+  netMxn: number;
+}
+
+/** Los créditos por invitar de cada alumno (E3), de mayor a menor saldo */
+export function listCreditBalances(cloud: CourseAdminCloud) {
+  return call<CreditBalance[]>(
+    cloud,
+    'admin_list_credit_balances',
+    undefined,
+    (data) => {
+      const rows = listOf(CreditBalanceRowSchema)(data);
+      return rows
+        ? rows.map((row): CreditBalance => ({
+            userId: row.user_id,
+            alias: row.alias,
+            email: row.email,
+            availableMxn: row.available_mxn,
+            pendingMxn: row.pending_mxn,
+            reservedMxn: row.reserved_mxn,
+            usedMxn: row.used_mxn,
+            netMxn: row.net_mxn,
+          }))
+        : null;
+    },
+    [],
   );
 }
 

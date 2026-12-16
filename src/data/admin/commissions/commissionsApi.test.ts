@@ -151,6 +151,50 @@ describe('lecturas', () => {
   });
 });
 
+describe('créditos de los alumnos', () => {
+  it('lee el saldo de cada alumno', async () => {
+    const { cloud, rpc } = rpcCloud({
+      data: [
+        {
+          user_id: U1,
+          alias: 'Ana',
+          email: null,
+          earned_mxn: '120.00',
+          available_mxn: '80.00',
+          pending_mxn: 0,
+          reserved_mxn: 0,
+          used_mxn: '40.00',
+          expired_mxn: 0,
+          net_mxn: '80.00',
+        },
+      ],
+    });
+    expect(await api.listCreditBalances(cloud)).toEqual({
+      ok: true,
+      value: [
+        {
+          userId: U1,
+          alias: 'Ana',
+          email: null,
+          availableMxn: 80,
+          pendingMxn: 0,
+          reservedMxn: 0,
+          usedMxn: 40,
+          netMxn: 80,
+        },
+      ],
+    });
+    expect(rpc).toHaveBeenCalledWith('admin_list_credit_balances', undefined);
+  });
+
+  it('en una base que todavía no tiene la función, nadie tiene créditos', async () => {
+    const { cloud } = rpcCloud({ error: { code: 'PGRST202' } });
+    expect(await api.listCreditBalances(cloud)).toEqual({ ok: true, value: [] });
+    const denied = rpcCloud({ error: { code: '42501' } });
+    expect((await api.listCreditBalances(denied.cloud)).ok).toBe(false);
+  });
+});
+
 describe('escrituras', () => {
   it('arma el borrador, cierra y registra el pago con los parámetros de la base', async () => {
     const draft = rpcCloud({ data: { cut_id: U1, status: 'draft', month: '2027-02-01' } });

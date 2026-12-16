@@ -45,6 +45,8 @@ export interface Order {
   productId: string;
   listPriceMxn: number;
   chargedMxn: number;
+  /** Los créditos que cubrieron parte del precio */
+  creditsMxn?: number;
   method: OrderMethod | null;
   status: OrderState;
   createdAt: string;
@@ -119,6 +121,8 @@ export interface CourseServer {
   checkouts: CartCheckout[];
   /** El tope de OXXO en pesos que dice el servidor. null es sin tope */
   setOxxoMax(mxn: number | null): void;
+  /** El saldo de créditos por invitar. null los apaga, como la bandera del servidor */
+  setCredits(mxn: number | null): void;
   refunds: RefundRequest[];
   alerts: AlertRow[];
   promoters: Promoter[];
@@ -217,6 +221,8 @@ export async function installCourseServer(
   const orders: Order[] = [];
   const checkouts: CartCheckout[] = [];
   let cartOxxoMaxMxn: number | null = null;
+  // Los créditos por invitar del alumno. null es la bandera apagada en el servidor
+  let creditsMxn: number | null = null;
   const refunds: RefundRequest[] = [];
   const alerts: AlertRow[] = [];
   const promoters: Promoter[] = [];
@@ -1257,7 +1263,7 @@ export async function installCourseServer(
         grant.scope === product.kind &&
         grant.targetId === product.targetId,
     );
-  const cartQuote = (userId: string, ids: string[], code: string | null) => {
+  const cartQuote = (userId: string, ids: string[], code: string | null, useCredits = false) => {
     const oxxo = cartOxxoMaxMxn;
     const reject = (extra: Record<string, unknown>) => ({
       ok: false,
@@ -1295,6 +1301,7 @@ export async function installCourseServer(
         list_mxn: list,
         discount_mxn: discount,
         charged_mxn: list - discount,
+        credits_mxn: 0,
         list_cents: list * 100,
         discount_cents: discount * 100,
         amount_cents: (list - discount) * 100,
@@ -1302,9 +1309,36 @@ export async function installCourseServer(
     });
     const sum = (pick: (line: (typeof lines)[number]) => number) =>
       lines.reduce((total, line) => total + pick(line), 0);
+    // Hasta la mitad de cada curso, nunca con un cupón
+    const balance = creditsMxn ?? 0;
+    let left = coupon ? 0 : balance;
+    const uses = lines.map((line) => {
+      const use = Math.min(left, Math.floor(line.charged_mxn / 2));
+      left -= use;
+      return use;
+    });
+    const usable = uses.reduce((total, use) => total + use, 0);
+    const applied = useCredits ? usable : 0;
+    if (applied > 0) {
+      lines.forEach((line, index) => {
+        line.credits_mxn = uses[index] ?? 0;
+        line.charged_mxn -= line.credits_mxn;
+        line.amount_cents = line.charged_mxn * 100;
+      });
+    }
     return {
       ok: true,
       lines,
+      credits_total_mxn: applied,
+      ...(creditsMxn === null
+        ? {}
+        : {
+            credits: {
+              available_mxn: balance,
+              usable_mxn: usable,
+              max_share_percent: 50,
+            },
+          }),
       list_total_mxn: sum((l) => l.list_mxn),
       discount_total_mxn: sum((l) => l.discount_mxn),
       charged_total_mxn: sum((l) => l.charged_mxn),
@@ -1319,6 +1353,7 @@ export async function installCourseServer(
       caller.userId,
       Array.isArray(args.p_products) ? args.p_products.map(String) : [],
       typeof args.p_coupon === 'string' ? args.p_coupon : null,
+      args.p_use_credits === true,
     );
   const checkoutStatusOf = (checkout: CartCheckout): 'pending' | 'paid' | 'failed' => {
     const mine = orders.filter((order) => checkout.orderIds.includes(order.id));
@@ -1339,7 +1374,7 @@ export async function installCourseServer(
         method: checkout.method,
         list_total_mxn: mine.reduce((total, order) => total + order.listPriceMxn, 0),
         discount_total_mxn: mine.reduce(
-          (total, order) => total + order.listPriceMxn - order.chargedMxn,
+          (total, order) => total + order.listPriceMxn - order.chargedMxn - (order.creditsMxn ?? 0),
           0,
         ),
         charged_total_mxn: mine.reduce((total, order) => total + order.chargedMxn, 0),
@@ -1352,7 +1387,8 @@ export async function installCourseServer(
           title: orderTitle(order),
           status: order.status,
           charged_mxn: order.chargedMxn,
-          discount_mxn: order.listPriceMxn - order.chargedMxn,
+          discount_mxn: order.listPriceMxn - order.chargedMxn - (order.creditsMxn ?? 0),
+          credits_mxn: order.creditsMxn ?? 0,
           has_access: orderAccess(order),
         })),
       },
@@ -1372,6 +1408,44 @@ export async function installCourseServer(
     my_order_status: student(myOrderStatus),
     quote_course_cart: student(quoteCourseCart),
     my_checkout_status: student(myCheckoutStatus),
+    my_credits: student(() =>
+      creditsMxn === null
+        ? { enabled: false }
+        : {
+            enabled: true,
+            rules: {
+              percent: 10,
+              available_after_days: 7,
+              expires_months: 12,
+              max_share_percent: 50,
+            },
+            summary: {
+              available_mxn: creditsMxn,
+              pending_mxn: 25,
+              next_expiry_on: creditsMxn > 0 ? '2027-12-20' : null,
+              next_expiry_mxn: creditsMxn > 0 ? creditsMxn : null,
+            },
+            total: 2,
+            rows: [
+              {
+                kind: 'earn',
+                amount_mxn: 25,
+                status: 'pending',
+                created_on: '2027-01-18',
+                available_on: '2027-01-25',
+                expires_on: '2028-01-25',
+              },
+              {
+                kind: 'earn',
+                amount_mxn: creditsMxn,
+                status: 'available',
+                created_on: '2026-12-13',
+                available_on: '2026-12-20',
+                expires_on: '2027-12-20',
+              },
+            ],
+          },
+    ),
     my_course_refunds: student((caller) => myCourseRefunds(caller)),
     request_course_refund: student(requestCourseRefund),
     lesson_materials: student(lessonMaterials),
@@ -1428,6 +1502,10 @@ export async function installCourseServer(
         balance_mxn: 0,
       })),
     admin_list_commission_cuts: (caller) => {
+      requireAdmin(caller);
+      return [];
+    },
+    admin_list_credit_balances: (caller) => {
       requireAdmin(caller);
       return [];
     },
@@ -1499,6 +1577,7 @@ export async function installCourseServer(
       user.userId,
       ids,
       typeof body.couponCode === 'string' ? body.couponCode : null,
+      body.useCredits === true,
     ) as Record<string, unknown> & { ok: boolean };
     if (!quote.ok) {
       const reason = String(quote.reason);
@@ -1527,13 +1606,16 @@ export async function installCourseServer(
       throw new RpcFailure(409, { error: 'method_limit' });
     }
     const checkoutId = randomUUID();
-    const orderIds = (quote.lines as { product_id: string; charged_mxn: number }[]).map((line) => {
+    const orderIds = (
+      quote.lines as { product_id: string; charged_mxn: number; credits_mxn: number }[]
+    ).map((line) => {
       const order = addOrder(user.userId, {
         productId: line.product_id,
         status: 'pending',
         method,
       });
       order.chargedMxn = line.charged_mxn;
+      order.creditsMxn = line.credits_mxn;
       order.createdAt = iso(now());
       return order.id;
     });
@@ -1818,6 +1900,9 @@ export async function installCourseServer(
     checkouts,
     setOxxoMax: (mxn) => {
       cartOxxoMaxMxn = mxn;
+    },
+    setCredits: (mxn) => {
+      creditsMxn = mxn;
     },
     refunds,
     alerts,

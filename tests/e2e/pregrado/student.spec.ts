@@ -9,7 +9,7 @@ const my = t.lanes.content.myCourses;
 const lesson = t.lanes.content.lesson;
 const quiz = t.lanes.content.quiz;
 const refunds = t.lanes.commerce.refunds;
-const invite = t.lanes.referrals.invite;
+const { invite, credits } = t.lanes.referrals;
 const home = t.lanes.homeStudent;
 
 const DAY = 86_400_000;
@@ -349,5 +349,20 @@ test.describe('Invitar', () => {
     await expect(page.getByText(invite.copied)).toBeVisible();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toBe(await link.innerText());
+  });
+
+  test('con los créditos prendidos muestra el saldo, lo que está por llegar y los movimientos', async ({
+    page,
+    cloud,
+    courses,
+  }) => {
+    courses.setCredits(80);
+    await signIn(page, cloud, courses, STUDENT);
+    await page.goto('/invitar');
+    await expect(page.getByTestId('credits-available')).toHaveText(
+      credits.available('80 créditos'),
+    );
+    await expect(page.getByText(credits.pending('25 créditos'))).toBeVisible();
+    await expect(page.getByText(credits.concept.earn).filter({ visible: true })).toHaveCount(2);
   });
 });

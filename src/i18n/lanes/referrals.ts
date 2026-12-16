@@ -1,6 +1,13 @@
 // Textos del carril Referidos. Enlaces, comisiones y créditos (bloques E). Registrado en es-MX.ts bajo t.lanes.referrals,
 // para que los bloques de este carril agreguen sus textos aquí y no toquen es-MX.ts. Español de México con trato de tú.
-// Sin promesas de dinero ni de créditos: los créditos abren después y aquí no van cifras
+// Las cifras de los créditos (porcentaje, días, meses y tope) las manda el servidor, aquí no van escritas
+
+const creditNumber = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 });
+
+/** 1 crédito vale 1 peso. Puede llevar centavos */
+export const formatCredits = (amount: number): string =>
+  amount === 1 ? '1 crédito' : `${creditNumber.format(amount)} créditos`;
+
 export const referralsLaneText = {
   paths: {
     // E1. La pantalla Invitar del alumno y el enlace que se comparte. El token es aleatorio y no es dato personal
@@ -77,6 +84,41 @@ export const referralsLaneText = {
     more: 'Ver más',
     loadingMore: 'Cargando',
     moreFailed: 'No pudimos cargar más movimientos. Intenta de nuevo.',
+  },
+  // E3. Mis créditos. Las cifras vienen del servidor
+  credits: {
+    title: 'Mis créditos',
+    description: (percent: number, days: number) =>
+      `Cuando alguien que llegó con tu enlace compra un curso, recibes en créditos el ${String(percent)} % de lo que pagó, ${String(days)} días después de su compra.`,
+    available: (amount: string) => `Tienes ${amount} para usar`,
+    pending: (amount: string) => `${amount} por llegar.`,
+    nextExpiry: (amount: string, date: string) => `${amount} vencen el ${date}.`,
+    rules: (share: number, months: number) =>
+      `1 crédito vale 1 peso. Los usas en tu carrito para cubrir hasta el ${String(share)} % de un curso y duran ${String(months)} meses.`,
+    historyTitle: 'Movimientos de créditos',
+    empty: 'Todavía no tienes créditos. Comparte tu enlace para empezar.',
+    colDate: 'Fecha',
+    colConcept: 'Concepto',
+    colStatus: 'Estado',
+    colAmount: 'Créditos',
+    concept: { earn: 'Compra de alguien que invitaste', use: 'Usados en una compra' },
+    amount: (value: number) =>
+      value < 0 ? `−${creditNumber.format(-value)}` : `+${creditNumber.format(value)}`,
+    availableOn: (date: string) => `Llegan el ${date}`,
+    expiresOn: (date: string) => `Vencen el ${date}`,
+    status: {
+      pending: 'Por llegar',
+      available: 'Disponibles',
+      expired: 'Vencidos',
+      reversed: 'Anulados',
+      used: 'Usados',
+      reserved: 'Apartados',
+    },
+    more: 'Ver más',
+    loadingMore: 'Cargando',
+    moreFailed: 'No pudimos cargar más movimientos. Intenta de nuevo.',
+    loadFailedTitle: 'No pudimos cargar tus créditos',
+    loadFailedBody: 'Revisa tu conexión e inténtalo de nuevo.',
   },
   // E1. Quien abre el enlace de un compañero
   landing: {

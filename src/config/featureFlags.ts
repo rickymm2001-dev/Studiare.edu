@@ -193,9 +193,9 @@ export const FEATURE_FLAGS = {
     defaults: { development: true, demo: true, production: true },
     audience: 'pregrado',
   },
-  // Invita y gana créditos en la portada. Solo pregrado. Prendida en desarrollo y en las vistas previas para revisarla, y
-  // apagada en producción porque los créditos (E3) no existen todavía. Para publicarla se cambia aquí el valor de
-  // producción, como landingInstructors, cuando el servidor ya los entregue
+  // Invita y gana créditos en la portada. Solo pregrado. Prendida en desarrollo y en las vistas previas, y apagada en
+  // producción hasta que Ricardo abra los créditos (E3, docs/CREDITOS.md). Se publica cambiando aquí el valor de producción,
+  // como landingInstructors, y con la misma llave prendida en platform_settings, que es la que abre el saldo y el pago
   referralRewards: {
     description: 'Créditos por invitar, en la portada',
     defaults: { development: true, demo: true, production: false },

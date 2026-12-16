@@ -29,6 +29,7 @@ const item = (productId: string, title: string, hasAccess: boolean, status = 'pa
   status,
   chargedMxn: 50,
   discountMxn: 0,
+  creditsMxn: 0,
   hasAccess,
 });
 
@@ -72,6 +73,25 @@ describe('compra con carrito pagada', () => {
     expect(screen.getByText(price(100))).toBeVisible();
     expect(screen.getByRole('link', { name: result.goToCourses })).toBeVisible();
     expect(readCart()).toEqual([]);
+  });
+
+  it('dice cuántos créditos se usaron', async () => {
+    const used = { ...item(A, 'Anatomía del tórax', true), creditsMxn: 20 };
+    view({ load: loader({ ok: true, checkout: checkout({ items: [used] }) }) });
+    expect(await screen.findByText(copy.creditsLine)).toBeVisible();
+    expect(screen.getByText(`−${price(20)}`)).toBeVisible();
+    expect(screen.queryByText(copy.creditsBack)).toBeNull();
+  });
+
+  it('si la compra venció dice que los créditos regresaron', async () => {
+    const used = { ...item(A, 'Anatomía del tórax', false, 'expired'), creditsMxn: 20 };
+    view({
+      load: loader({
+        ok: true,
+        checkout: checkout({ status: 'expired', paidAt: null, items: [used] }),
+      }),
+    });
+    expect(await screen.findByText(copy.creditsBack)).toBeVisible();
   });
 
   it('si falta activar algún curso sigue preguntando hasta que el acceso llega', async () => {

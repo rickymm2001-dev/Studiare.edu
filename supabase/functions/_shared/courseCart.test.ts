@@ -146,8 +146,22 @@ describe('cartSessionParams', () => {
     customerId: 'cus_1',
     checkoutId: CHECKOUT,
     lines: [
-      { orderId: O1, productId: P1, title: 'Mediastino', amountCents: 9000, discountCents: 1000 },
-      { orderId: O2, productId: P2, title: 'Corazón', amountCents: 27000, discountCents: 3000 },
+      {
+        orderId: O1,
+        productId: P1,
+        title: 'Mediastino',
+        amountCents: 9000,
+        discountCents: 1000,
+        creditsCents: 0,
+      },
+      {
+        orderId: O2,
+        productId: P2,
+        title: 'Corazón',
+        amountCents: 27000,
+        discountCents: 3000,
+        creditsCents: 0,
+      },
     ],
     couponCode: 'BIENVENIDA',
     oxxoExpiresDays: 3,
@@ -185,6 +199,16 @@ describe('cartSessionParams', () => {
     expect(oxxo.get('expires_at')).toBeNull();
     expect(oxxo.get('line_items[0][price_data][product_data][description]')).toBeNull();
     expect(oxxo.get('metadata[coupon]')).toBeNull();
+    const credits = cartSessionParams({
+      ...base,
+      method: 'card',
+      couponCode: null,
+      lines: [{ ...base.lines[0], discountCents: 0, creditsCents: 2550 }],
+    });
+    expect(credits.get('line_items[0][price_data][unit_amount]')).toBe('9000');
+    expect(credits.get('line_items[0][price_data][product_data][description]')).toBe(
+      'Ya descontamos 25.5 de tus créditos',
+    );
     const spei = cartSessionParams({ ...base, method: 'spei' });
     expect(spei.get('allowed_payment_method_types[0]')).toBe('customer_balance');
     expect(spei.get('payment_method_options[customer_balance][bank_transfer][type]')).toBe(
@@ -233,6 +257,36 @@ describe('handleCreateCartCheckout', () => {
     expect(db.calls[1]?.args).toMatchObject({ p_checkout: CHECKOUT, p_session: 'cs_test_1' });
   });
 
+  it('useCredits llega a la base solo cuando el alumno los usó, y el renglón lo dice en Stripe', async () => {
+    const base = opened() as {
+      ok: true;
+      data: Record<string, unknown> & { lines: Record<string, unknown>[] };
+    };
+    const credited = {
+      ...base.data,
+      coupon_code: null,
+      credits_total_mxn: 10,
+      lines: base.data.lines.map((line) => ({ ...line, discount_cents: 0, credits_cents: 500 })),
+    };
+    const db = fakeRpc({
+      open_course_checkout: { ...base, data: credited },
+      attach_cart_session: okData(true),
+    });
+    const stripe = fakeStripe(sessionCreated);
+    const response = await handleCreateCartCheckout(
+      post(body({ couponCode: null, useCredits: true })),
+      deps(db.rpc, stripe.fetch),
+    );
+    expect(response.status).toBe(200);
+    expect(db.calls[0]?.args).toMatchObject({ p_coupon: null, p_use_credits: true });
+    const sent = new URLSearchParams(stripe.calls[0]?.body);
+    expect(sent.get('line_items[0][price_data][product_data][description]')).toBe(
+      'Ya descontamos 5 de tus créditos',
+    );
+    // El total sigue siendo el de la base, sin descuentos de Stripe
+    expect(sent.get('line_items[0][price_data][unit_amount]')).toBe('9000');
+  });
+
   it('rechaza cuerpos inválidos sin llamar a la base', async () => {
     for (const bad of [
       body({ productIds: [] }),
@@ -244,6 +298,7 @@ describe('handleCreateCartCheckout', () => {
       body({ expectedTotalCents: undefined }),
       body({ couponCode: 'no válido!' }),
       body({ couponCode: 7 }),
+      body({ useCredits: 'sí' }),
     ]) {
       const db = fakeRpc({});
       const response = await handleCreateCartCheckout(

@@ -9,6 +9,7 @@ export const KNOWN_ALERT_KINDS = [
   'commission_skipped',
   'commission_failed',
   'commission_cut_blocked',
+  'credit_skipped',
   'checkout_failed',
   'course_refund_requested',
   'course_refund_failed',
@@ -33,7 +34,7 @@ export type AlertPlace = 'sales' | 'person' | 'commissions';
 
 export function alertPlace(kind: string): AlertPlace | null {
   if (kind.startsWith('device_')) return 'person';
-  if (kind.startsWith('commission_')) return 'commissions';
+  if (kind.startsWith('commission_') || kind.startsWith('credit_')) return 'commissions';
   if (
     kind.startsWith('course_') ||
     kind.startsWith('subscription_') ||

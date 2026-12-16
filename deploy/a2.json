@@ -234,6 +234,10 @@
     {
       "file": "supabase/migrations/20270114000001_waitlist_code_uses.sql",
       "note": "Separa a cuántas personas se les manda el código del registro anticipado y cuántas veces sirve. Una columna nueva y join_course_waitlist con la misma firma. Investigación queda sin límite de envíos y con 50 usos"
+    },
+    {
+      "file": "supabase/migrations/20270115000001_referral_credits.sql",
+      "note": "E3. Créditos por invitar. El libro credit_ledger, que solo se agrega, quién gana, apartar, usar y regresar en el carrito, my_credits y admin_list_credit_balances. Cambia la firma de quote_course_cart y de open_course_checkout con un dato opcional al final, así que la página y create-cart-checkout anteriores siguen sirviendo. Rellena hacia atrás las compras ya pagadas. Nace apagada, porque pide la bandera referralRewards en platform_settings. Después hay que volver a publicar create-cart-checkout. Ver docs/CREDITOS.md"
     }
   ],
   "functions": [

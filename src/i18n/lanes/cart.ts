@@ -71,8 +71,20 @@ export const cartLaneText = {
     removed: 'Quitaste el cupón.',
     reasons: couponReasons,
   },
+  // Usar los créditos por invitar. Las cantidades las manda el servidor
+  credits: {
+    label: 'Usar mis créditos',
+    balance: (available: string) => `Tienes ${available}.`,
+    usable: (usable: string, share: number) =>
+      `En esta compra puedes usar ${usable}. Cubren hasta el ${String(share)} % del precio de cada curso y no se juntan con un cupón.`,
+    withCoupon: 'No se juntan con un cupón. Quita el cupón si prefieres usarlos.',
+    notHere: 'En esta compra no se pueden usar, porque el total quedaría debajo del mínimo.',
+    added: 'Tus créditos ya están en el total.',
+    removed: 'Quitaste tus créditos del total.',
+  },
   summary: {
     subtotal: 'Subtotal',
+    credits: 'Tus créditos',
     discount: (code: string | null) => (code ? `Descuento, cupón ${code}` : 'Descuento'),
     total: 'Total',
     courses: (count: number) => (count === 1 ? '1 curso' : `${String(count)} cursos`),
@@ -148,6 +160,8 @@ export const cartLaneText = {
     backToCart: 'Volver al carrito',
     totalLabel: 'Total de la compra',
     couponLine: (code: string) => `Cupón ${code}`,
+    creditsLine: 'Tus créditos',
+    creditsBack: 'Los créditos que ibas a usar ya están de vuelta en tu saldo.',
     paidBody: 'Tus cursos ya están activos.',
     paidWaitingAccess: 'Estamos activando tus cursos. Esto tarda unos segundos.',
   },

@@ -19,6 +19,7 @@ import { ResultTable } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { AttributionList } from './AttributionList';
 import { monthLabel } from './commissionMonths';
+import { CreditBalances } from './commissions/CreditBalances';
 import { CutDetail } from './commissions/CutDetail';
 import { nameOf } from './commissions/promoterName';
 import { PromotersTable } from './commissions/PromotersTable';
@@ -182,6 +183,9 @@ export function CommissionsAdminScreen({
 
       <Disclosure lazy title={attribution.attributionTitle} summary={copy.attributionHint}>
         <AttributionList />
+      </Disclosure>
+      <Disclosure lazy title={copy.credits.title} summary={copy.credits.hint}>
+        <CreditBalances api={api} />
       </Disclosure>
       <Disclosure title={copy.skippedTitle} summary={copy.skippedHint}>
         {skipped.state.status === 'loading' ? <LoadingState /> : null}

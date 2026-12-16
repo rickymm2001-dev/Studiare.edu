@@ -437,6 +437,19 @@ export const panelsLaneText = {
       unpaid: 'Sin pagar',
       movedOn: 'Pasó al corte siguiente',
       nothingToPay: 'Nada que pagar',
+      // Los créditos por invitar de cada alumno (E3)
+      credits: {
+        title: 'Créditos de los alumnos',
+        hint: 'Lo que cada quien ganó por invitar',
+        empty: 'Todavía nadie tiene créditos.',
+        colStudent: 'Alumno',
+        colAvailable: 'Disponibles',
+        colPending: 'Por llegar',
+        colReserved: 'Apartados',
+        colUsed: 'Usados',
+        debt: (amount: string) => `Debe ${amount}`,
+        note: '1 crédito vale 1 peso. Se ganan y se usan solos. Quien debe créditos los gastó antes de que se devolviera la compra que se los dio, y se descuentan de los siguientes.',
+      },
       skippedTitle: 'Compras sin comisión',
       skippedHint: 'Con la razón de cada una',
       skippedEmpty: 'Ninguna compra se quedó sin comisión.',
@@ -470,9 +483,11 @@ export const panelsLaneText = {
         device_many_devices: 'Abre su cuenta en muchos equipos distintos',
         device_session_churn: 'Abre y cierra sesiones sin parar',
         commission_skipped: 'Compra sin comisión por una coincidencia sospechosa',
-        commission_failed: 'No se pudo calcular una comisión, revísala',
+        commission_failed:
+          'No se pudo calcular una comisión o los créditos de una compra, revísalo',
         commission_cut_blocked:
           'El corte del mes está detenido por una compra devuelta, repite su comisión',
+        credit_skipped: 'Compra sin créditos para quien invitó, parece la misma persona',
         checkout_failed: 'No se pudo iniciar un pago',
         course_refund_requested: 'Un alumno pidió una devolución',
         course_refund_failed: 'No se pudo devolver el dinero de una compra, revísalo',

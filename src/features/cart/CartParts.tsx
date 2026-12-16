@@ -12,6 +12,7 @@ import type {
   QuoteLine,
 } from '@/data/commerce/cartCheckout';
 import { t } from '@/i18n/es-MX';
+import { formatCredits } from '@/i18n/lanes/referrals';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
 import { RadioCards } from '@/ui/components/radio-cards';
@@ -38,7 +39,8 @@ export function CartLineItem({
   onRemove: (productId: string, title: string) => void;
 }) {
   const { quoted, flag } = line;
-  const discounted = quoted !== null && quoted.discountMxn > 0;
+  // Con un cupón o con créditos el renglón cobra menos que su precio de lista
+  const discounted = quoted !== null && quoted.chargedMxn < quoted.listMxn;
   return (
     <li
       data-cart-line={line.productId}
@@ -154,6 +156,56 @@ export function CouponBox({
   );
 }
 
+/**
+ * Usar los créditos por invitar. Solo sale si la base dice que el alumno tiene. Cuántos caben lo dice la base, aquí solo se
+ * prende o se apaga
+ */
+export function CreditsBox({
+  quote,
+  busy,
+  onChange,
+}: {
+  quote: CartQuote;
+  busy: boolean;
+  onChange: (use: boolean) => void;
+}) {
+  const copy = text.credits;
+  const id = useId();
+  const { credits } = quote;
+  if (credits === null || (credits.availableMxn <= 0 && quote.creditsMxn <= 0)) return null;
+  const applied = quote.creditsMxn > 0;
+  const blocked = credits.usableMxn <= 0 && !applied;
+  const hint =
+    quote.couponCode !== null
+      ? copy.withCoupon
+      : blocked
+        ? copy.notHere
+        : copy.usable(formatCredits(credits.usableMxn), credits.maxSharePercent);
+  return (
+    <div className="flex items-start gap-3 border-t border-line pt-4">
+      <input
+        type="checkbox"
+        id={id}
+        checked={applied}
+        disabled={busy || blocked}
+        aria-describedby={`${id}-nota`}
+        onChange={(event) => {
+          onChange(event.target.checked);
+        }}
+        className="mt-0.5 size-5 shrink-0 accent-primary-ink"
+      />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <label htmlFor={id} className="font-semibold text-fg">
+          {copy.label}
+        </label>
+        <p id={`${id}-nota`} className="m-0 text-sm text-fg-muted">
+          {copy.balance(formatCredits(credits.availableMxn))} {hint}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function SummaryBlock({ quote, changed }: { quote: CartQuote; changed: boolean }) {
   const copy = text.summary;
   const id = useId();
@@ -176,6 +228,14 @@ export function SummaryBlock({ quote, changed }: { quote: CartQuote; changed: bo
             <dt className="text-success">{copy.discount(quote.couponCode)}</dt>
             <dd className="m-0 font-semibold text-success tabular-nums">
               −{price(quote.discountMxn)}
+            </dd>
+          </div>
+        ) : null}
+        {quote.creditsMxn > 0 ? (
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <dt className="text-success">{copy.credits}</dt>
+            <dd className="m-0 font-semibold text-success tabular-nums">
+              −{price(quote.creditsMxn)}
             </dd>
           </div>
         ) : null}

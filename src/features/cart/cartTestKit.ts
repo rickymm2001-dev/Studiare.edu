@@ -26,17 +26,25 @@ export function line(productId: string, listMxn: number, discountMxn = 0): Quote
 /** Una cotización aceptada. Los totales los arma la prueba, como si los diera el servidor */
 export function accepted(
   lines: QuoteLine[],
-  options: { code?: string | null; oxxoMaxMxn?: number | null } = {},
+  options: {
+    code?: string | null;
+    oxxoMaxMxn?: number | null;
+    credits?: CartQuote['credits'];
+    creditsMxn?: number;
+  } = {},
 ): QuoteResult {
   const listMxn = lines.reduce((sum, item) => sum + item.listMxn, 0);
   const discountMxn = lines.reduce((sum, item) => sum + item.discountMxn, 0);
+  const creditsMxn = options.creditsMxn ?? 0;
   const quote: CartQuote = {
     lines,
     listMxn,
     discountMxn,
-    chargedMxn: listMxn - discountMxn,
-    amountCents: Math.round((listMxn - discountMxn) * 100),
+    chargedMxn: listMxn - discountMxn - creditsMxn,
+    amountCents: Math.round((listMxn - discountMxn - creditsMxn) * 100),
     couponCode: options.code ?? null,
+    creditsMxn,
+    credits: options.credits ?? null,
     oxxoMaxMxn: options.oxxoMaxMxn ?? null,
   };
   return { ok: true, quote };

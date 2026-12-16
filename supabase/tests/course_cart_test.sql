@@ -579,7 +579,7 @@ declare
   f text;
 begin
   foreach f in array array[
-    'public.open_course_checkout(uuid, uuid[], text, text, bigint)',
+    'public.open_course_checkout(uuid, uuid[], text, text, bigint, boolean)',
     'public.attach_cart_session(uuid, text, timestamptz)',
     'public.close_cart_for_session(uuid, text, text)',
     'public.settle_course_checkout(uuid, timestamptz, text, bigint, text, text, jsonb)',
@@ -591,7 +591,7 @@ begin
       raise exception 'FALLA N11. % debía ser solo de la llave de servicio', f;
     end if;
   end loop;
-  foreach f in array array['public.my_checkout_status(uuid)', 'public.my_checkouts()', 'public.quote_course_cart(uuid[], text)'] loop
+  foreach f in array array['public.my_checkout_status(uuid)', 'public.my_checkouts()', 'public.quote_course_cart(uuid[], text, boolean)'] loop
     if has_function_privilege('anon', f, 'execute') or not has_function_privilege('authenticated', f, 'execute')
        or has_function_privilege('service_role', f, 'execute') then
       raise exception 'FALLA N11. % debía ser solo del alumno con sesión', f;

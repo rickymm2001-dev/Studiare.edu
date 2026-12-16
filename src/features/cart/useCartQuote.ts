@@ -38,6 +38,7 @@ async function resolveQuote(
   quoteFn: QuoteCartFn,
   ids: readonly string[],
   coupon: string | null,
+  useCredits: boolean | null,
   titles: Map<string, string>,
 ): Promise<QuoteView> {
   const flagged: FlaggedLine[] = [];
@@ -50,7 +51,7 @@ async function resolveQuote(
     if (active.length === 0) {
       return { status: 'ready', quote: null, flagged, blocking: null, couponProblem, oxxoMaxMxn };
     }
-    const result = await quoteFn(active, code);
+    const result = await quoteFn(active, code, useCredits);
     if (result.ok) {
       for (const line of result.quote.lines) titles.set(line.productId, line.title);
       return {
@@ -83,7 +84,11 @@ async function resolveQuote(
       active = active.filter((id) => id !== rejected.productId);
       continue;
     }
-    if (rejected.reason === 'cart_overlap' && rejected.productIds && rejected.productIds.length > 1) {
+    if (
+      rejected.reason === 'cart_overlap' &&
+      rejected.productIds &&
+      rejected.productIds.length > 1
+    ) {
       // De dos cursos que se traslapan se señala el segundo. El primero se queda en el total
       const second = rejected.productIds[1];
       if (second !== undefined && active.includes(second)) {
@@ -116,12 +121,13 @@ export function useCartQuote(
   quoteFn: QuoteCartFn,
   ids: readonly string[],
   coupon: string | null,
+  useCredits: boolean | null,
   enabled: boolean,
 ): UseCartQuote {
   const [state, setState] = useState<{ key: string; view: QuoteView } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [titles] = useState(() => new Map<string, string>());
-  const key = `${ids.join(',')}|${coupon ?? ''}|${String(attempt)}`;
+  const key = `${ids.join(',')}|${coupon ?? ''}|${String(useCredits)}|${String(attempt)}`;
   const fnRef = useRef(quoteFn);
   useEffect(() => {
     fnRef.current = quoteFn;
@@ -130,14 +136,13 @@ export function useCartQuote(
   useEffect(() => {
     if (!enabled || ids.length === 0) return;
     let stopped = false;
-    void resolveQuote(fnRef.current, ids, coupon, titles).then((view) => {
+    void resolveQuote(fnRef.current, ids, coupon, useCredits, titles).then((view) => {
       if (!stopped) setState({ key, view });
     });
     return () => {
       stopped = true;
     };
-    // key ya resume ids, coupon y attempt
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- key ya resume ids, coupon y attempt
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- key ya resume ids, coupon, useCredits y attempt
   }, [key, enabled]);
 
   return {

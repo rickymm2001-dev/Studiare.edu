@@ -728,6 +728,7 @@ function handlersFor(state: MoneyState): Record<string, Handler> {
         };
       }),
     admin_list_commission_skips: () => [],
+    admin_list_credit_balances: () => [],
     admin_refresh_commission_cuts: () => {
       const months = state.monthsToCut.splice(0);
       for (const month of months) {

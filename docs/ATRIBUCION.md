@@ -22,7 +22,7 @@ Antes de pagar una comisión, E2 debe negarla cuando la huella de la tarjeta o e
 
 ## Para E3 (créditos)
 
-Quien recibe créditos es `inviter_id` (sea o no promotor, según la tabla 4.5 del plan). Sale de `order_attribution(...).inviter_id`.
+Quien recibe créditos es `inviter_id` (sea o no promotor, según la tabla 4.5 del plan). Sale de `order_attribution(...).inviter_id`. Ya está construido y apagado, ver docs/CREDITOS.md. Si quien invita directo es el promotor gana comisión y no créditos.
 
 ## Para D2 (panel)
 

@@ -14,13 +14,17 @@ import { cloudOrLoad } from '@/features/store/loaders';
 export type QuoteCartFn = (
   productIds: readonly string[],
   couponCode: string | null,
+  /** Si el alumno quiere usar sus créditos. null si no ha dicho nada */
+  useCredits: boolean | null,
 ) => Promise<QuoteResult>;
 export type StartCartFn = (input: CartCheckoutInput) => Promise<CartCheckoutResult>;
 export type LoadCheckoutFn = (checkoutId: string) => Promise<CheckoutStatusResult>;
 
-export const quoteWithCloud: QuoteCartFn = async (productIds, couponCode) => {
+export const quoteWithCloud: QuoteCartFn = async (productIds, couponCode, useCredits) => {
   const cloud = await cloudOrLoad();
-  return cloud ? quoteCart(cloud, productIds, couponCode) : { ok: false, reason: 'unauthorized' };
+  return cloud
+    ? quoteCart(cloud, productIds, couponCode, useCredits)
+    : { ok: false, reason: 'unauthorized' };
 };
 
 export const startWithCloud: StartCartFn = async (input) => {

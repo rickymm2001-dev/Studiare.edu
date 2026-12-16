@@ -1,5 +1,5 @@
 // Invitar (E1). El enlace personal del alumno con botones de copiar y compartir, y cuántas personas se registraron con
-// él. Solo el número, sin nombres ni correos. Sin promesas de dinero ni de créditos. El enlace y el número salen de
+// él. Solo el número, sin nombres ni correos. Debajo van sus créditos, si ya están prendidos. El enlace y el número salen de
 // my_referral_link, que crea el enlace la primera vez. Solo existe en la construcción de pregrado
 import { Copy, Share2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -14,6 +14,7 @@ import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { ErrorState, LoadingState } from '@/ui/states/states';
 import { MyCommissionsCard, type LoadMyCommissions } from './MyCommissionsCard';
+import { MyCreditsCard, type LoadMyCredits } from './MyCreditsCard';
 
 const text = referralsLaneText.invite;
 
@@ -26,6 +27,8 @@ export interface InviteScreenProps {
   shareDeps?: LinkShareDeps;
   /** Para las pruebas. Mis comisiones, que solo se muestra si la cuenta es promotor. Por omisión lee la nube */
   loadCommissions?: LoadMyCommissions;
+  /** Para las pruebas. Mis créditos, que solo se muestra si el servidor los tiene prendidos. Por omisión lee la nube */
+  loadCredits?: LoadMyCredits;
 }
 
 const defaultLoad = async (): Promise<MyReferralLink | null> => {
@@ -37,6 +40,7 @@ export function InviteScreen({
   load = defaultLoad,
   shareDeps,
   loadCommissions,
+  loadCredits,
 }: InviteScreenProps) {
   const linked = useCloud((store) => store.state.status === 'linked');
   const [state, setState] = useState<Loaded>({ status: 'loading' });
@@ -129,6 +133,7 @@ export function InviteScreen({
         </Card>
         {/* Para quien es promotor, sus comisiones van antes que las personas registradas */}
         <MyCommissionsCard {...(loadCommissions ? { load: loadCommissions } : {})} />
+        <MyCreditsCard {...(loadCredits ? { load: loadCredits } : {})} />
         <Card aria-labelledby="invitar-registrados">
           <CardHeader>
             <CardTitle as="h2" id="invitar-registrados">

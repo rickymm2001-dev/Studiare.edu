@@ -46,6 +46,15 @@ export interface QuoteLine {
   chargedMxn: number;
 }
 
+/** Los créditos por invitar que la base deja usar en este carrito. 1 crédito vale 1 peso */
+export interface QuoteCredits {
+  availableMxn: number;
+  /** Los que caben en esta compra, con sus topes. Cero con un cupón */
+  usableMxn: number;
+  /** Qué parte del precio se puede cubrir, en por ciento */
+  maxSharePercent: number;
+}
+
 export interface CartQuote {
   lines: QuoteLine[];
   listMxn: number;
@@ -54,6 +63,10 @@ export interface CartQuote {
   /** El total en centavos, el que se manda de vuelta como expectedTotalCents */
   amountCents: number;
   couponCode: string | null;
+  /** Los créditos que ya están restados del total. Cero si no se usan */
+  creditsMxn: number;
+  /** null cuando los créditos están apagados */
+  credits: QuoteCredits | null;
   /** El monto más alto que se paga en OXXO, o null si el servidor no puso tope */
   oxxoMaxMxn: number | null;
 }
@@ -103,6 +116,11 @@ const QuoteOkSchema = z.object({
   charged_total_mxn: Num,
   amount_cents: z.coerce.number().int().positive(),
   coupon_code: z.string().nullable().optional(),
+  credits_total_mxn: Num.optional(),
+  credits: z
+    .object({ available_mxn: Num, usable_mxn: Num, max_share_percent: Num })
+    .nullable()
+    .optional(),
   oxxo_max_mxn: NullableNum,
 });
 
@@ -128,16 +146,22 @@ const QuoteRejectedSchema = z.object({
   oxxo_max_mxn: NullableNum,
 });
 
-/** Cotiza el carrito con la función del servidor. No reserva nada. Pide sesión desde el dispositivo activo */
+/**
+ * Cotiza el carrito con la función del servidor. No reserva nada. Pide sesión desde el dispositivo activo. useCredits en
+ * null es que el alumno no ha dicho nada, y no viaja. Entonces la base solo los aplica si ya hay una compra en espera de
+ * estos mismos cursos que los usa
+ */
 export async function quoteCart(
   cloud: SupabaseClient,
   productIds: readonly string[],
   couponCode: string | null,
+  useCredits: boolean | null = null,
 ): Promise<QuoteResult> {
   try {
     const reply = await cloud.rpc('quote_course_cart', {
       p_products: [...productIds],
       p_coupon: couponCode !== null && couponCode.trim() !== '' ? couponCode.trim() : null,
+      ...(useCredits === null ? {} : { p_use_credits: useCredits }),
     });
     if (reply.error) {
       // 28000 es no hay sesión y 42501 es que este dispositivo no es el activo de la cuenta
@@ -164,6 +188,14 @@ export async function quoteCart(
           chargedMxn: data.charged_total_mxn,
           amountCents: data.amount_cents,
           couponCode: data.coupon_code ?? null,
+          creditsMxn: data.credits_total_mxn ?? 0,
+          credits: data.credits
+            ? {
+                availableMxn: data.credits.available_mxn,
+                usableMxn: data.credits.usable_mxn,
+                maxSharePercent: data.credits.max_share_percent,
+              }
+            : null,
           oxxoMaxMxn: data.oxxo_max_mxn ?? null,
         },
       };
@@ -253,6 +285,8 @@ export interface CartCheckoutInput {
   couponCode: string | null;
   /** El total que el alumno vio, en centavos. Si la base calcula otro no abre nada y contesta el nuevo */
   expectedTotalCents: number;
+  /** true cuando el total que vio ya trae créditos restados */
+  useCredits?: boolean;
 }
 
 /** Pide la compra a create-cart-checkout. Ningún monto viaja desde aquí salvo el total que el alumno vio */
@@ -267,6 +301,7 @@ export async function startCartCheckout(
         method: input.method,
         couponCode: input.couponCode,
         expectedTotalCents: input.expectedTotalCents,
+        ...(input.useCredits ? { useCredits: true } : {}),
       },
     });
     if (reply.error) {
@@ -321,6 +356,7 @@ const ItemSchema = z.object({
   status: z.string(),
   charged_mxn: Num,
   discount_mxn: Num,
+  credits_mxn: Num.optional(),
   has_access: z.boolean(),
 });
 
@@ -344,6 +380,8 @@ export interface CheckoutItem {
   status: string;
   chargedMxn: number;
   discountMxn: number;
+  /** Los créditos que cubrieron parte de este curso */
+  creditsMxn: number;
   hasAccess: boolean;
 }
 
@@ -398,6 +436,7 @@ export async function fetchCheckoutStatus(
           status: item.status,
           chargedMxn: item.charged_mxn,
           discountMxn: item.discount_mxn,
+          creditsMxn: item.credits_mxn ?? 0,
           hasAccess: item.has_access,
         })),
       },

@@ -280,6 +280,35 @@ test.describe('carrito de pregrado', () => {
     expect(quote?.body).toMatchObject({ p_products: [IDS.productBlockA], p_coupon: 'PRUEBA10' });
   });
 
+  test('usa sus créditos por invitar, baja el total y la compra los lleva', async ({
+    page,
+    courses,
+  }) => {
+    courses.setCredits(30);
+    await page.goto('/cursos/materia-uno/bloque-a');
+    await page
+      .getByRole('button', { name: detail.units.addUnitLabel('Bloque de prueba A') })
+      .click();
+    await page
+      .getByRole('link', { name: shellNavText.cart.label(1) })
+      .first()
+      .click();
+    const summary = page.getByRole('complementary', { name: cart.screen.summaryLabel });
+    const use = summary.getByLabel(cart.credits.label);
+    await expect(use).not.toBeChecked();
+    await expect(summary).toContainText(price(WORLD_PRICES.block));
+    await use.check();
+    await expect(summary.getByText(cart.summary.credits, { exact: true })).toBeVisible();
+    await expect(summary).toContainText(price(WORLD_PRICES.block - 30));
+    await page.getByRole('button', { name: cart.pay.submit }).click();
+    await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//);
+    const [call] = courses.callsTo('function', 'create-cart-checkout');
+    expect(call?.body).toMatchObject({
+      useCredits: true,
+      expectedTotalCents: (WORLD_PRICES.block - 30) * 100,
+    });
+  });
+
   test('debajo del total dice cuánto se ahorra por el paquete y el cupón, y a cuántas clases equivale', async ({
     page,
     courses,

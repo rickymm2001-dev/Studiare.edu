@@ -22,6 +22,7 @@ import { quoteWithCloud, startWithCloud, type QuoteCartFn, type StartCartFn } fr
 import {
   CartLineItem,
   CouponBox,
+  CreditsBox,
   MethodPicker,
   RefundNote,
   SummaryBlock,
@@ -78,13 +79,15 @@ function CartBody({
   const cloudSignedOut = useSignedOut();
   const withMercadoPago = mercadoPago();
   const [requested, setRequested] = useState<string | null>(null);
+  // null es que no ha dicho nada. Los créditos nunca se usan sin que el alumno lo pida
+  const [useCredits, setUseCredits] = useState<boolean | null>(null);
   const [method, setMethod] = useState<CartMethod>('card');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
   const [announce, setAnnounce] = useState('');
   const guestByCloud = signedOut ?? cloudSignedOut;
-  const q = useCartQuote(quote, ids, requested, !guestByCloud);
+  const q = useCartQuote(quote, ids, requested, useCredits, !guestByCloud);
   const view = q.view;
   const guest = guestByCloud || view?.status === 'unauthorized';
 
@@ -168,6 +171,7 @@ function CartBody({
       method: effectiveMethod,
       couponCode: quoted.couponCode,
       expectedTotalCents: quoted.amountCents,
+      ...(quoted.creditsMxn > 0 ? { useCredits: true } : {}),
     });
     if (result.ok) {
       if (result.kind === 'open') {
@@ -316,6 +320,18 @@ function CartBody({
                     setAnnounce(text.coupon.removed);
                   }}
                 />
+                {quoted ? (
+                  <CreditsBox
+                    quote={quoted}
+                    busy={q.refreshing}
+                    onChange={(on) => {
+                      setUseCredits(on);
+                      setFailure(null);
+                      setChanged(false);
+                      setAnnounce(on ? text.credits.added : text.credits.removed);
+                    }}
+                  />
+                ) : null}
                 {quoted ? <SummaryBlock quote={quoted} changed={changed} /> : null}
                 {savings ? <SavingsNote savings={savings} /> : null}
                 {blockText ? (

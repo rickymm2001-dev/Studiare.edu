@@ -427,6 +427,8 @@ begin
     select 1 from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
     where ns.nspname = 'public'
       and p.proname ~ '(^survey_|_survey_|_survey$|^forbid_survey)'
+      -- Las de la encuesta de exalumnos (20270113000001) tienen su propia prueba, alumni_reviews_test.sql
+      and p.proname !~ '^(alumni|submit_alumni|public_alumni|admin_.*alumni)_'
       and not p.proname = any (v_session || v_internal)
   ) then
     raise exception 'FALLA G12. Hay una función que esta prueba no conoce';
@@ -451,7 +453,7 @@ declare
   n integer := 0;
   v_session constant text[] := array[
     'quote_course_cart', 'my_checkout_status', 'my_checkouts', 'admin_create_coupon', 'admin_update_coupon',
-    'admin_list_coupons', 'admin_remove_coupon'];
+    'admin_list_coupons', 'admin_remove_coupon', 'my_credits', 'admin_list_credit_balances'];
   v_service constant text[] := array[
     'open_course_checkout', 'attach_cart_session', 'close_cart_for_session', 'settle_course_checkout',
     'reverse_course_checkout', 'course_checkout_of_intent', 'enqueue_cart_pending_email',
@@ -460,7 +462,9 @@ declare
     'coupons_guard', 'coupon_targets_guard', 'coupon_redemptions_append_only', 'coupon_pending_uses',
     'course_checkouts_guard', 'course_cart_settings', 'course_products_overlap', 'course_cart_close',
     'course_cart_title', 'course_cart_lines', 'course_checkout_json', 'enqueue_cart_purchase_email',
-    'coupon_guess_blocked', 'coupon_student_answer', 'coupon_check'];
+    'coupon_guess_blocked', 'coupon_student_answer', 'coupon_check', 'credit_settings', 'credit_append_only',
+    'credit_lots', 'credit_available', 'credit_accrue_for_order', 'credit_reverse_for_order', 'credit_apply_to_lines',
+    'credit_reserve_for_checkout', 'course_checkouts_credits'];
   v_table text;
 begin
   for r in

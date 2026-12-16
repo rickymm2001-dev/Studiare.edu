@@ -23,6 +23,18 @@ export const BalanceRowSchema = z.object({
   balance_mxn: Money,
 });
 
+/** El saldo de créditos de un alumno (admin_list_credit_balances). net en negativo es una deuda */
+export const CreditBalanceRowSchema = z.object({
+  user_id: z.uuid(),
+  alias: z.string().nullable(),
+  email: z.string().nullable(),
+  available_mxn: Money,
+  pending_mxn: Money,
+  reserved_mxn: Money,
+  used_mxn: Money,
+  net_mxn: Money,
+});
+
 export const CutRowSchema = z.object({
   id: z.uuid(),
   month: z.string().min(10),

@@ -683,7 +683,7 @@ begin
     'public.note_mercadopago_cart_pending(uuid, timestamptz)',
     'public.close_mercadopago_cart(uuid, text)',
     'public.course_checkout_summary(uuid)',
-    'public.open_course_checkout(uuid, uuid[], text, text, bigint)',
+    'public.open_course_checkout(uuid, uuid[], text, text, bigint, boolean)',
     'public.attach_cart_session(uuid, text, timestamptz)',
     'public.settle_course_checkout(uuid, timestamptz, text, bigint, text, text, jsonb)',
     'public.reverse_course_checkout(uuid, text, text, jsonb, text)',

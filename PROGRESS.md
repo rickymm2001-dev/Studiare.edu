@@ -1321,3 +1321,10 @@ Preguntas para Ricardo que no frenan
 - Borrador de Invita y gana créditos en la portada, pedido de Ricardo del 2026-12-15, en la rama p-referidos-portada, sin publicar (`ReferralSection.tsx`, bandera `referralRewards`)
   - Sale en las vistas previas y no en producción, porque los créditos (E3) no están programados. Hoy el enlace de Invitar registra quién invitó a quién, pero no da nada al alumno
   - Las reglas del texto son las acordadas en docs/PLAN_PREGRADO.md. 10 % en créditos, 1 a 1 en pesos, a los 7 días, por 12 meses y hasta la mitad de la compra. Ricardo pidió que la tercera columna no diga lo de la mitad. Faltan los términos legales y que Ricardo apruebe el texto
+
+- Créditos por invitar (E3), pedido de Ricardo del 2026-12-15 ("Programa los créditos"), en la misma rama p-referidos-portada, sin publicar y apagados. Todo en docs/CREDITOS.md
+  - Base. Migración 20270115000001_referral_credits con el libro credit_ledger, que solo se agrega. No está aplicada a la base real
+  - Pago. El carrito deja usar créditos, hasta la mitad de cada curso y sin cupón. create-cart-checkout acepta useCredits y no está publicada
+  - Pantallas. Mis créditos en Invitar, los créditos en el resultado de la compra y Créditos de los alumnos en el panel de comisiones
+  - Se corrigió de paso G12 de function_grants_test.sql, que ya fallaba en pregrado/integracion desde la encuesta de exalumnos
+  - Falta el sí de Ricardo para la migración, la función, la bandera referralRewards y la página, y aprobar cuatro frases de los términos

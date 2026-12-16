@@ -100,6 +100,7 @@ function fakeApi(over: Partial<Record<keyof CommissionsApi, unknown>> = {}) {
     listCuts: vi.fn(() => Promise.resolve(ok([cut()]))),
     listCutLines: vi.fn(() => Promise.resolve(ok([line()]))),
     listSkipped: vi.fn(() => Promise.resolve(ok({ rows: [] as SkippedCommission[], total: 0 }))),
+    listCreditBalances: vi.fn(() => Promise.resolve(ok([]))),
     draftCut: vi.fn(() => Promise.resolve(ok({ cutId: CUT, status: 'draft' as const }))),
     closeCut: vi.fn(() => Promise.resolve(ok({ cutId: CUT, status: 'closed' as const }))),
     recordPayout: vi.fn(() => Promise.resolve(ok(7))),
@@ -450,6 +451,34 @@ describe('CommissionsAdminScreen', () => {
     expect(saved.toLowerCase()).not.toContain('clabe');
     Reflect.deleteProperty(URL, 'createObjectURL');
     Reflect.deleteProperty(URL, 'revokeObjectURL');
+  });
+
+  it('los créditos de los alumnos se piden al abrir, con su saldo y lo que debe cada quien', async () => {
+    const api = fakeApi({
+      listCreditBalances: () =>
+        Promise.resolve(
+          ok([
+            {
+              userId: P1,
+              alias: 'Alumna de prueba',
+              email: 'alumna@x.mx',
+              availableMxn: 0,
+              pendingMxn: 33.5,
+              reservedMxn: 0,
+              usedMxn: 100,
+              netMxn: -20,
+            },
+          ]),
+        ),
+    });
+    const user = userEvent.setup();
+    mount(api);
+    const title = await screen.findByText(copy.credits.title, { selector: 'summary span' });
+    expect(api.listCreditBalances).not.toHaveBeenCalled();
+    await user.click(title);
+    expect((await screen.findAllByText('Alumna de prueba'))[0]).toBeVisible();
+    expect(screen.getAllByText('33.5 créditos')[0]).toBeVisible();
+    expect(screen.getAllByText(copy.credits.debt('20 créditos'))[0]).toBeVisible();
   });
 
   it('lista las compras sin comisión con su razón', async () => {

@@ -6,7 +6,7 @@ Migración `supabase/migrations/20261223000001_commissions.sql`, pruebas `supaba
 
 - Se calcula al pagarse una orden. `order_paid_effects` (el enganche de B1) llama a `commission_accrue_for_order`, que lee `order_attribution(comprador)` de E1.
 - Invitado directo de un promotor, gana el `direct_pct` de la fila del promotor. Invitado por alguien que el promotor trajo directamente, gana el `second_pct`. Más abajo, sin promotor o llegó solo, nada. Ningún porcentaje vive en el código, salen de `promoters` y se congelan en el renglón del libro.
-- La base es el monto cobrado en dinero de la orden, con IVA (`orders.charged_mxn`), sin los créditos. Los créditos al alumno que invitó son de E3 y aquí no se tocan.
+- La base es el monto cobrado en dinero de la orden, con IVA (`orders.charged_mxn`), sin los créditos. Los créditos al alumno que invitó son de E3 y viven en docs/CREDITOS.md.
 - Queda disponible a los `availableAfterDays` días del pago (8, en `platform_settings`, clave `commissions`).
 - Un promotor dado de baja no gana comisión nueva. Lo que ya ganó se conserva y se paga.
 - Una orden deja a lo más un renglón de comisión o una marca en `commission_skips`. Repetir el aviso de pago no duplica nada.

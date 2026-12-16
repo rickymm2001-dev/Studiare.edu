@@ -1070,6 +1070,8 @@ select pg_temp.expect(
 -- los cortes, así que se vuelven a correr
 \ir ../migrations/20261229000001_permissions_hardening.sql
 \ir ../migrations/20270111000003_commission_balance_payout.sql
+-- Repetir la de comisiones deja los enganches sin créditos. La de créditos los regresa a como están en el proyecto real
+\ir ../migrations/20270115000001_referral_credits.sql
 select pg_temp.expect((select count(*) = :n_ledger + 1 from public.commission_ledger),
   'C10. Una segunda repetición no debía agregar nada más');
 select pg_temp.expect(pg_temp.state('update public.commission_ledger set amount_mxn = 1') = '42501',

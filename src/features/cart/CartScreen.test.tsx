@@ -84,7 +84,7 @@ describe('el carrito con cursos', () => {
     const list = await screen.findByRole('list');
     expect(within(list).getByText('Anatomía del tórax')).toBeVisible();
     expect(within(list).getByText('Fisiología renal')).toBeVisible();
-    expect(quote).toHaveBeenCalledWith([A, B], null);
+    expect(quote).toHaveBeenCalledWith([A, B], null, null);
     const summary = screen.getByRole('complementary', { name: copy.screen.summaryLabel });
     expect(within(summary).getAllByText(price(160)).length).toBeGreaterThan(0);
     expect(within(summary).getByText(`−${price(10)}`)).toBeVisible();
@@ -103,7 +103,7 @@ describe('el carrito con cursos', () => {
       screen.getByRole('button', { name: copy.screen.removeLabel('Anatomía del tórax') }),
     );
     await waitFor(() => {
-      expect(quote).toHaveBeenLastCalledWith([B], null);
+      expect(quote).toHaveBeenLastCalledWith([B], null, null);
     });
     expect(readCart()).toEqual([B]);
     expect(await screen.findByText(copy.screen.removed('Anatomía del tórax'))).toBeInTheDocument();
@@ -152,11 +152,11 @@ describe('cupones', () => {
     fireEvent.click(screen.getByRole('button', { name: copy.coupon.apply }));
     // El texto sale en el cuadro del cupón y en el aviso para lectores de pantalla
     expect((await screen.findAllByText(copy.coupon.applied('AHORRO5'))).length).toBeGreaterThan(0);
-    expect(quote).toHaveBeenLastCalledWith([A, B], 'AHORRO5');
+    expect(quote).toHaveBeenLastCalledWith([A, B], 'AHORRO5', null);
     expect(screen.getByText(`−${price(12)}`)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: copy.coupon.remove }));
     await waitFor(() => {
-      expect(quote).toHaveBeenLastCalledWith([A, B], null);
+      expect(quote).toHaveBeenLastCalledWith([A, B], null, null);
     });
     expect(await screen.findByLabelText(copy.coupon.label)).toBeVisible();
     expect(screen.queryByText(`−${price(12)}`)).toBeNull();
@@ -247,6 +247,93 @@ describe('pagar', () => {
     expect(quote).toHaveBeenCalledTimes(2);
     // Nada se cobró y se puede pagar con el total nuevo
     expect(screen.getByRole('button', { name: copy.pay.submit })).toBeEnabled();
+  });
+
+  describe('con créditos por invitar', () => {
+    const credits = { availableMxn: 120, usableMxn: 30, maxSharePercent: 50 };
+    const withCredits = (applied: number, code: string | null = null) =>
+      accepted([{ ...line(A, 60), chargedMxn: 60 - applied }], {
+        code,
+        credits: code ? { ...credits, usableMxn: 0 } : credits,
+        creditsMxn: applied,
+      });
+
+    it('no se usan solos. Al marcarlos baja el total, y la compra dice que se usaron', async () => {
+      fill(A);
+      const quote = vi.fn((_ids: readonly string[], _code: string | null, use: boolean | null) =>
+        Promise.resolve(withCredits(use === true ? 30 : 0)),
+      );
+      const start = vi.fn(() =>
+        Promise.resolve({ ok: false as const, reason: 'provider' as const }),
+      );
+      mount({ quote, start });
+      const box = await screen.findByRole('checkbox', { name: copy.credits.label });
+      expect(box).not.toBeChecked();
+      expect(
+        screen.getByText(/Tienes 120 créditos\. En esta compra puedes usar 30 créditos/),
+      ).toBeVisible();
+      expect(quote).toHaveBeenLastCalledWith([A], null, null);
+      fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+      await waitFor(() => {
+        expect(start).toHaveBeenLastCalledWith({
+          productIds: [A],
+          method: 'card',
+          couponCode: null,
+          expectedTotalCents: 6000,
+        });
+      });
+
+      fireEvent.click(box);
+      expect(await screen.findByText(copy.summary.credits)).toBeVisible();
+      expect(quote).toHaveBeenLastCalledWith([A], null, true);
+      expect(box).toBeChecked();
+      expect(screen.getByText(`−${price(30)}`)).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+      await waitFor(() => {
+        expect(start).toHaveBeenLastCalledWith({
+          productIds: [A],
+          method: 'card',
+          couponCode: null,
+          expectedTotalCents: 3000,
+          useCredits: true,
+        });
+      });
+
+      fireEvent.click(box);
+      await waitFor(() => {
+        expect(quote).toHaveBeenLastCalledWith([A], null, false);
+      });
+      await waitFor(() => {
+        expect(box).not.toBeChecked();
+      });
+    });
+
+    it('si regresa a una compra en espera que los usa, ya salen marcados', async () => {
+      fill(A);
+      mount({ quote: () => Promise.resolve(withCredits(30)) });
+      expect(await screen.findByRole('checkbox', { name: copy.credits.label })).toBeChecked();
+    });
+
+    it('con un cupón no se pueden usar y dice por qué', async () => {
+      fill(A);
+      mount({ quote: () => Promise.resolve(withCredits(0, 'PRUEBA')) });
+      expect(await screen.findByRole('checkbox', { name: copy.credits.label })).toBeDisabled();
+      expect(screen.getByText(new RegExp(copy.credits.withCoupon))).toBeVisible();
+    });
+
+    it('sin saldo, o con los créditos apagados, no aparece nada', async () => {
+      fill(A);
+      mount({
+        quote: () =>
+          Promise.resolve(
+            accepted([line(A, 60)], {
+              credits: { availableMxn: 0, usableMxn: 0, maxSharePercent: 50 },
+            }),
+          ),
+      });
+      await screen.findByRole('list');
+      expect(screen.queryByRole('checkbox')).toBeNull();
+    });
   });
 
   it('OXXO se desactiva con su explicación cuando el total pasa del tope del servidor', async () => {

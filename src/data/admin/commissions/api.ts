@@ -16,6 +16,7 @@ type ApiKey =
   | 'listCuts'
   | 'listCutLines'
   | 'listSkipped'
+  | 'listCreditBalances'
   | 'draftCut'
   | 'closeCut'
   | 'recordPayout'
@@ -31,6 +32,7 @@ const KEYS: readonly ApiKey[] = [
   'listCuts',
   'listCutLines',
   'listSkipped',
+  'listCreditBalances',
   'draftCut',
   'closeCut',
   'recordPayout',
