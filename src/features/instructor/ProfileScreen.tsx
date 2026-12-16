@@ -22,6 +22,8 @@ import {
 import { instructorPath } from '@/features/instructors/paths';
 import { RecountContext } from '@/features/shared/panels/panelStatus';
 import { useLoaded } from '@/features/store/useLoaded';
+import { sameExtras, type InstructorExtras } from '@/data/instructor/extras';
+import { ExtrasFields } from '@/features/instructors/ExtrasFields';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { t } from '@/i18n/es-MX';
 import { Avatar } from '@/ui/components/avatar';
@@ -117,6 +119,7 @@ function ProfileForm({
   const [license, setLicense] = useState(initial?.license ?? '');
   const [university, setUniversity] = useState(initial?.university ?? '');
   const [birthDate, setBirthDate] = useState(initial?.birthDate ?? '');
+  const [extras, setExtras] = useState<InstructorExtras>(initial?.extras ?? {});
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState<{ field: 'slug' | 'license'; text: string } | null>(null);
@@ -161,6 +164,8 @@ function ProfileForm({
       license: licenseClean,
       university: university.trim(),
       birthDate,
+      // Solo viajan si cambiaron, para no mandar a revisión una semblanza que quedó igual
+      ...(sameExtras(extras, initial?.extras ?? {}) ? {} : { extras }),
     });
     setBusy(false);
     finish(result, (approved) => (approved ? copy.savedPublished : copy.savedReview));
@@ -274,6 +279,11 @@ function ProfileForm({
               setBirthDate(event.target.value);
             }}
           />
+        </fieldset>
+        <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+          <legend className="mb-1 p-0 text-base font-bold text-fg">{copy.extrasTitle}</legend>
+          <p className="m-0 text-sm text-fg-muted">{copy.extrasNote}</p>
+          <ExtrasFields value={extras} onChange={setExtras} />
         </fieldset>
         <div>
           <Button type="submit" disabled={busy || name.trim().length < 2}>

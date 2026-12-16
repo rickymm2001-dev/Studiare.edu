@@ -12,8 +12,11 @@ import type {
   ReviewState,
 } from '@/data/admin/people/instructorFileTypes';
 import type { PeopleResult } from '@/data/admin/people/peopleApi';
+import { EXTRA_KEYS, sameExtras, type ExtraKey } from '@/data/instructor/extras';
+import { ExtrasFields } from '@/features/instructors/ExtrasFields';
 import { instructorPath } from '@/features/instructors/paths';
 import { t } from '@/i18n/es-MX';
+import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { Avatar } from '@/ui/components/avatar';
 import { Badge } from '@/ui/components/badge';
@@ -33,6 +36,8 @@ const AvatarCropper = lazy(() =>
 );
 
 const copy = peopleLaneText.file;
+// El mismo formato de los demás datos de la ficha, con punto al final
+const extraLabel = (key: ExtraKey) => `${instructorsLaneText.page.extras[key]}.`;
 
 const STATE_BADGE = { review: 'warning', approved: 'success', hidden: 'neutral' } as const;
 
@@ -310,6 +315,16 @@ function Facts({ file }: { file: InstructorFile }) {
         <Fact name={facts.discipline}>{orNone(file.discipline)}</Fact>
         <Fact name={facts.license}>{orNone(file.license)}</Fact>
         <Fact name={facts.university}>{orNone(file.university)}</Fact>
+        {EXTRA_KEYS.flatMap((key) => {
+          const value = file.extras[key];
+          return value === undefined
+            ? []
+            : [
+                <Fact key={key} name={extraLabel(key)}>
+                  {value}
+                </Fact>,
+              ];
+        })}
         <Fact name={facts.courses}>
           {file.courses.length > 0 ? file.courses.join(', ') : facts.noCourses}
         </Fact>
@@ -333,6 +348,7 @@ const startingInput = (file: InstructorFile | null, person: DirectoryRow): Instr
   license: file?.license ?? '',
   university: file?.university ?? person.university ?? '',
   birthDate: file?.birthDate ?? null,
+  extras: file?.extras ?? {},
 });
 
 function FileForm({
@@ -371,6 +387,10 @@ function FileForm({
       license,
       university: input.university.trim(),
       birthDate: input.birthDate,
+      // Solo viajan si cambiaron
+      ...(sameExtras(input.extras ?? {}, initial.extras ?? {})
+        ? {}
+        : { extras: input.extras ?? {} }),
     });
   };
 
@@ -443,6 +463,13 @@ function FileForm({
         value={input.bio}
         onChange={(event) => {
           set({ bio: event.target.value });
+        }}
+      />
+      <ExtrasFields
+        className="sm:col-span-2"
+        value={input.extras ?? {}}
+        onChange={(extras) => {
+          set({ extras });
         }}
       />
       <div className="flex flex-wrap gap-2 sm:col-span-2">

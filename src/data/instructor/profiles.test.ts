@@ -164,6 +164,7 @@ describe('lo del instructor', () => {
         discipline: null,
         license: '12345678',
         university: null,
+        extras: {},
         birthDate: '1980-05-04',
         bioState: 'review',
         photoState: 'approved',

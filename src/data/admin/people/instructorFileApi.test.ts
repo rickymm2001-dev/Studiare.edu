@@ -66,6 +66,7 @@ describe('ficha del instructor', () => {
         discipline: 'Fisiología',
         license: '12345678',
         university: 'Universidad de Prueba',
+        extras: {},
         birthDate: '1980-05-04',
         courses: ['Fisiología de prueba'],
         memberSince: '2026-11-01T10:00:00+00:00',
@@ -116,6 +117,31 @@ describe('ficha del instructor', () => {
       p_license: 'abc',
       p_university: '',
       p_birth_date: null,
+    });
+  });
+
+  it('los seis datos del perfil van en su función, limpios, solo si vienen', async () => {
+    const input = {
+      displayName: 'Ana de Prueba',
+      tagline: '',
+      bio: '',
+      discipline: '',
+      license: '',
+      university: '',
+      birthDate: '',
+    };
+    const { api, rpc } = apiWith({
+      admin_save_instructor_file: { data: 'approved' },
+      admin_save_instructor_extras: { data: 'approved' },
+    });
+    expect(await api.save(USER, input)).toEqual({ ok: true, value: true });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(
+      await api.save(USER, { ...input, extras: { education: ' UNAM ', teaching: '' } }),
+    ).toEqual({ ok: true, value: true });
+    expect(rpc).toHaveBeenLastCalledWith('admin_save_instructor_extras', {
+      p_user: USER,
+      p_extras: { education: 'UNAM' },
     });
   });
 

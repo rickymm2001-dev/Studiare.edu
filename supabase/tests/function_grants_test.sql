@@ -530,11 +530,12 @@ declare
     'admin_list_instructor_profiles', 'admin_publish_instructor_profile', 'instructor_photo_target',
     'my_instructor_file', 'save_my_instructor_file', 'admin_instructor_file', 'admin_save_instructor_file',
     'admin_begin_instructor_photo', 'admin_set_instructor_photo', 'admin_review_instructor_part',
-    'admin_request_instructor_part', 'instructor_photo_admin_ok'];
+    'admin_request_instructor_part', 'instructor_photo_admin_ok', 'save_my_instructor_extras',
+    'admin_save_instructor_extras'];
   v_internal constant text[] := array[
     'instructor_file_line', 'instructor_file_slug', 'instructor_file_approve_bio', 'instructor_file_write',
     'instructor_photo_start', 'instructor_photo_finish', 'instructor_file_json', 'instructor_file_gate',
-    'can_be_instructor'];
+    'can_be_instructor', 'instructor_extras_clean', 'instructor_extras_write'];
 begin
   for r in
     select p.oid::regprocedure::text as f, p.proname::text as name, p.proacl, p.prosecdef

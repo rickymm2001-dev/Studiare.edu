@@ -37,6 +37,8 @@ export interface FakeInstructorFile {
   discipline: string | null;
   license: string | null;
   university: string | null;
+  /** Los seis datos opcionales del perfil. Falta en lo sembrado antes de la lámina 7 */
+  extras?: Record<string, string>;
   birth_date: string | null;
   courses: string[];
   bio_state: FakeReviewState;
@@ -132,6 +134,7 @@ const ADMIN_NAMES = new Set([
   'admin_release_device',
   'admin_instructor_file',
   'admin_save_instructor_file',
+  'admin_save_instructor_extras',
   'admin_begin_instructor_photo',
   'admin_set_instructor_photo',
   'admin_review_instructor_part',
@@ -141,6 +144,7 @@ const ADMIN_NAMES = new Set([
 const OWN_NAMES = new Set([
   'my_instructor_file',
   'save_my_instructor_file',
+  'save_my_instructor_extras',
   'begin_my_instructor_photo',
   'set_my_instructor_photo',
 ]);
@@ -320,6 +324,17 @@ export async function installPeopleServer(
     return bioState;
   };
 
+  // Los seis datos del perfil. Como en la base, cambiarlos manda la semblanza a revisión y el admin los autoriza
+  const writeExtras = (userId: string, extras: unknown, approve: boolean) => {
+    const before = files.get(userId);
+    if (before?.slug == null)
+      throw new Refusal('Guarda primero los datos de tu perfil', 'no_profile');
+    const next = typeof extras === 'object' && extras !== null ? extras : {};
+    const bioState = approve ? 'approved' : 'review';
+    files.set(userId, { ...before, extras: next as Record<string, string>, bio_state: bioState });
+    return bioState;
+  };
+
   const profileOf = (userId: string) => {
     const file = files.get(userId);
     if (file?.slug == null) throw new Refusal('Ese perfil no existe', 'no_profile');
@@ -412,6 +427,8 @@ export async function installPeopleServer(
       return fileJson(row.user_id, row.alias, row.created_at);
     },
     admin_save_instructor_file: (args) => write(instructorOf(args.p_user).user_id, args, true),
+    admin_save_instructor_extras: (args) =>
+      writeExtras(instructorOf(args.p_user).user_id, args.p_extras, true),
     admin_begin_instructor_photo: (args) => beginPhoto(instructorOf(args.p_user).user_id),
     admin_set_instructor_photo: (args) =>
       setPhoto(instructorOf(args.p_user).user_id, args.p_present === true, true),
@@ -448,6 +465,7 @@ export async function installPeopleServer(
   > = {
     my_instructor_file: (_args, me) => fileJson(me.id, me.alias, me.createdAt),
     save_my_instructor_file: (args, me) => write(me.id, args, false),
+    save_my_instructor_extras: (args, me) => writeExtras(me.id, args.p_extras, false),
     begin_my_instructor_photo: (_args, me) => beginPhoto(me.id),
     set_my_instructor_photo: (args, me) => {
       const state = setPhoto(me.id, args.p_present === true, false);

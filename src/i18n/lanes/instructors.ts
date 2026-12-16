@@ -27,6 +27,15 @@ export const instructorsLaneText = {
     /** Lámina 7 del 16 de diciembre de 2026 */
     meet: 'Conoce a',
     factLabel: (label: string) => `${label}.`,
+    /** Los seis datos opcionales, con los nombres de la lámina 7 */
+    extras: {
+      education: 'Formación académica',
+      specialty: 'Especialidad',
+      teaching: 'Experiencia docente',
+      achievements: 'Logros destacados o publicaciones',
+      motivation: 'Motivación para enseñar',
+      availability: 'Disponibilidad y estilo para resolver dudas',
+    },
     reviewsTitle: 'Sus reseñas',
     reviewsEmpty: 'Todavía no tiene reseñas.',
     reviewsError: 'No pudimos cargar sus reseñas. Inténtalo de nuevo más tarde.',
@@ -98,6 +107,17 @@ export const instructorsLaneText = {
     universityHint: 'Donde estudiaste o donde das clases.',
     birthDateLabel: 'Fecha de nacimiento',
     birthDateHint: 'No sale en tu página. Solo la ven tú y el equipo que administra Studiare.',
+    extrasTitle: 'Para que tus alumnos te conozcan',
+    extrasNote:
+      'Todo es opcional y sale en tu página cuando se autoriza. Una o dos frases por dato, hasta 300 letras.',
+    extrasHints: {
+      education: 'Dónde estudiaste y qué grados tienes.',
+      specialty: 'El área que más dominas.',
+      teaching: 'Cuánto llevas dando clase y a quién.',
+      achievements: 'Premios, publicaciones o proyectos de los que estás orgulloso.',
+      motivation: 'Por qué te gusta enseñar.',
+      availability: 'Cuándo contestas y cómo resuelves dudas.',
+    },
     save: 'Guardar perfil',
     saving: 'Guardando',
     savedReview: 'Listo. Guardamos tu perfil. Los cambios esperan revisión.',
@@ -126,6 +146,7 @@ export const instructorsLaneText = {
       invalid_license: 'La cédula lleva solo números, de 5 a 10.',
       invalid_university: 'La universidad lleva de 2 a 120 letras, sin arroba.',
       invalid_birth_date: 'Revisa la fecha de nacimiento. Tienes que tener 18 años o más.',
+      invalid_extras: 'Cada dato lleva de 2 a 300 letras.',
       no_profile: 'Guarda primero los datos de tu perfil.',
       photo_missing: 'La foto no llegó al servidor. Inténtalo de nuevo.',
       photo_too_big: 'La foto pesa demasiado. Elige una más ligera.',

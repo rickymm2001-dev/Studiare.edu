@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import { EXTRA_KEYS } from '@/data/instructor/extras';
 import { LoadFailed } from '@/features/store/parts';
 import { blockPath, catalogPath, coursePath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
@@ -96,6 +97,7 @@ export function InstructorProfileScreen({
   // Solo lo que dio y el administrador autorizó
   const facts = (
     [
+      ...EXTRA_KEYS.map((key) => [text.extras[key], instructor.extras[key] ?? null]),
       [text.discipline, instructor.discipline],
       [text.license, instructor.license],
       [text.university, instructor.university],
@@ -108,7 +110,12 @@ export function InstructorProfileScreen({
         ...new Map(
           instructor.courses.map((course) => [
             course.subjectSlug,
-            { key: course.subjectSlug, title: course.subjectTitle, to: coursePath(course.subjectSlug), note: null },
+            {
+              key: course.subjectSlug,
+              title: course.subjectTitle,
+              to: coursePath(course.subjectSlug),
+              note: null,
+            },
           ]),
         ).values(),
       ]
@@ -253,16 +260,17 @@ function InstructorRating({ reviews }: { reviews: ReviewsState }) {
   const filled = Math.round(reviews.average);
   return (
     <p className="m-0 flex items-center gap-1.5">
-      <span role="img" aria-label={text.ratingLabel(reviews.average, reviews.count)} className="flex">
+      <span
+        role="img"
+        aria-label={text.ratingLabel(reviews.average, reviews.count)}
+        className="flex"
+      >
         {[1, 2, 3, 4, 5].map((star) => (
           <Star
             key={star}
             aria-hidden
             strokeWidth={1.5}
-            className={cn(
-              'size-7',
-              star <= filled ? 'fill-[#ffc000] text-[#ffc000]' : 'text-line',
-            )}
+            className={cn('size-7', star <= filled ? 'fill-[#ffc000] text-[#ffc000]' : 'text-line')}
           />
         ))}
       </span>
@@ -276,13 +284,17 @@ function InstructorRating({ reviews }: { reviews: ReviewsState }) {
 function InstructorReviewList({ reviews }: { reviews: ReviewsState }) {
   const box = 'min-h-20 rounded-[10px] border border-line bg-surface';
   if (reviews === null) return <Skeleton className="h-20 w-full" />;
-  if (!reviews.ok) return <p className={cn(box, 'm-0 p-4 text-sm text-fg-muted')}>{text.reviewsError}</p>;
+  if (!reviews.ok)
+    return <p className={cn(box, 'm-0 p-4 text-sm text-fg-muted')}>{text.reviewsError}</p>;
   if (reviews.reviews.length === 0)
     return <p className={cn(box, 'm-0 p-4 text-sm text-fg-muted')}>{text.reviewsEmpty}</p>;
   return (
     <ul className={cn(box, 'm-0 flex list-none flex-col divide-y divide-line p-0')}>
       {reviews.reviews.map((review, position) => (
-        <li key={`${review.updatedAt}-${String(position)}`} className="flex flex-col gap-1 px-4 py-3">
+        <li
+          key={`${review.updatedAt}-${String(position)}`}
+          className="flex flex-col gap-1 px-4 py-3"
+        >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <span role="img" aria-label={text.starsLabel(review.rating)} className="text-[#d49b00]">
               {'★'.repeat(review.rating)}

@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { dataUrlToBlob } from '@/data/cloud/avatars';
 import { DbTimestampSchema } from '@/data/schemas/catalog';
 import { classifySessionError, type SessionFailure } from '@/data/catalog/rpcError';
+import { cleanExtras, ExtrasSchema, type InstructorExtras } from './extras';
 
 export const INSTRUCTOR_PHOTO_BUCKET = 'instructor-photos';
 /** El mismo tope del bucket, en bytes */
@@ -87,6 +88,8 @@ const PublicProfileSchema = z.object({
   discipline: z.string().max(PROFILE_LIMITS.discipline).nullable().optional(),
   license: z.string().regex(LICENSE_PATTERN).nullable().optional(),
   university: z.string().max(PROFILE_LIMITS.university).nullable().optional(),
+  // Falta en una base sin la migración de los seis datos
+  extras: ExtrasSchema,
   courses: z.array(
     z.object({
       subject_slug: z.string().min(1),
@@ -109,6 +112,8 @@ export interface PublicInstructor extends InstructorCard {
   discipline: string | null;
   license: string | null;
   university: string | null;
+  /** Formación, especialidad, experiencia, logros, motivación y disponibilidad. Solo los que llenó */
+  extras: InstructorExtras;
   courses: InstructorCourse[];
 }
 
@@ -135,6 +140,7 @@ export async function loadPublicInstructor(
         discipline: row.discipline ?? null,
         license: row.license ?? null,
         university: row.university ?? null,
+        extras: row.extras,
         courses: row.courses.map((course) => ({
           subjectSlug: course.subject_slug,
           subjectTitle: course.subject_title,
@@ -203,6 +209,7 @@ const MyFileSchema = z.object({
   discipline: z.string().nullable(),
   license: z.string().nullable(),
   university: z.string().nullable(),
+  extras: ExtrasSchema,
   birth_date: z.iso.date().nullable(),
   bio_state: ReviewStateSchema,
   photo_state: ReviewStateSchema,
@@ -220,6 +227,7 @@ export interface MyInstructorProfile {
   discipline: string | null;
   license: string | null;
   university: string | null;
+  extras: InstructorExtras;
   /** AAAA-MM-DD. Nunca sale en la página pública */
   birthDate: string | null;
   bioState: ProfileReviewState;
@@ -262,6 +270,7 @@ export async function loadMyInstructorProfile(cloud: SupabaseClient): Promise<My
         discipline: row.discipline,
         license: row.license,
         university: row.university,
+        extras: row.extras,
         birthDate: row.birth_date,
         bioState: row.bio_state,
         photoState: row.photo_state,
@@ -283,6 +292,7 @@ export const PROFILE_HINTS = [
   'invalid_license',
   'invalid_university',
   'invalid_birth_date',
+  'invalid_extras',
   'no_profile',
   'photo_missing',
 ] as const;
@@ -309,6 +319,8 @@ export interface ProfileInput {
   university: string;
   /** AAAA-MM-DD */
   birthDate: string;
+  /** Los seis datos opcionales. Si no viene, no se tocan */
+  extras?: InstructorExtras;
 }
 
 /** approved dice si lo que se guardó ya está autorizado. Si no, espera revisión y la página sigue con lo anterior */
@@ -331,7 +343,13 @@ export async function saveMyInstructorProfile(
       p_birth_date: input.birthDate === '' ? null : input.birthDate,
     });
     if (reply.error) return { ok: false, reason: classifyWriteError(reply.error) };
-    return { ok: true, approved: reply.data === 'approved' };
+    if (input.extras === undefined) return { ok: true, approved: reply.data === 'approved' };
+    // Los seis datos van en su propia función. La base dice cómo quedó la semblanza después de los dos pasos
+    const extras = await cloud.rpc('save_my_instructor_extras', {
+      p_extras: cleanExtras(input.extras),
+    });
+    if (extras.error) return { ok: false, reason: classifyWriteError(extras.error) };
+    return { ok: true, approved: extras.data === 'approved' };
   } catch {
     return { ok: false, reason: 'failed' };
   }

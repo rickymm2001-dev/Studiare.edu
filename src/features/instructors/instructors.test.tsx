@@ -23,6 +23,7 @@ const profile = {
   discipline: 'Fisiología de prueba',
   license: '12345678',
   university: null,
+  extras: {},
   courses: [
     { subjectSlug: 'fisio', subjectTitle: 'Fisiología', blockSlug: 'b1', blockTitle: 'Bloque 1' },
   ],
@@ -58,6 +59,29 @@ describe('perfil público', () => {
     expect(screen.getByText('Fisiología de prueba')).toBeVisible();
     expect(screen.getByText('12345678')).toBeVisible();
     expect(screen.queryByText(instructorsLaneText.page.university)).toBeNull();
+  });
+
+  it('muestra los datos del perfil que llenó, con el nombre de la lámina 7, y no los vacíos', async () => {
+    renderProfile({
+      enabled: true,
+      reviewsEnabled: false,
+      courseCart: false,
+      load: () =>
+        Promise.resolve({
+          ok: true,
+          instructor: {
+            ...profile,
+            extras: { education: 'Medicina, UNAM', availability: 'Contesto de lunes a viernes' },
+          },
+        }),
+    });
+    const labels = instructorsLaneText.page.extras;
+    expect(
+      await screen.findByText(instructorsLaneText.page.factLabel(labels.education)),
+    ).toBeVisible();
+    expect(screen.getByText('Medicina, UNAM')).toBeVisible();
+    expect(screen.getByText('Contesto de lunes a viernes')).toBeVisible();
+    expect(screen.queryByText(instructorsLaneText.page.factLabel(labels.motivation))).toBeNull();
   });
 
   it('con el carrito por curso lista las materias y suma las reseñas de sus cursos', async () => {

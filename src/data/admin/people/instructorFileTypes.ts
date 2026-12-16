@@ -1,4 +1,5 @@
 // Contrato de la ficha del instructor en Personas. El admin la escribe, la revisa por partes y la publica
+import type { InstructorExtras } from '@/data/instructor/extras';
 import type { PeopleResult } from './peopleApi';
 
 /** En revisión hasta que el admin la autoriza. Oculta no sale en la página aunque el perfil esté publicado */
@@ -16,6 +17,8 @@ export interface InstructorFile {
   discipline: string | null;
   license: string | null;
   university: string | null;
+  /** Los seis datos opcionales del perfil. Solo los que tienen texto */
+  extras: InstructorExtras;
   /** AAAA-MM-DD. Nunca sale en la página pública */
   birthDate: string | null;
   courses: string[];
@@ -35,6 +38,8 @@ export interface InstructorFileInput {
   license: string;
   university: string;
   birthDate: string | null;
+  /** Si no viene, los seis datos no se tocan */
+  extras?: InstructorExtras;
 }
 
 export interface InstructorFileApi {

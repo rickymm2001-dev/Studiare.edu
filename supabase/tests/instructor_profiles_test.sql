@@ -276,7 +276,7 @@ select pg_temp.expect(
   and (select not exists (
          select 1 from jsonb_object_keys(public.public_instructor('f4-ana-uno')) k
          where k not in ('slug', 'display_name', 'tagline', 'bio', 'discipline', 'license', 'university', 'photo_path',
-           'courses')))
+           'courses', 'extras')))
   and (select not exists (
          select 1 from jsonb_array_elements(public.public_instructor('f4-ana-uno') -> 'courses') c, jsonb_object_keys(c) k
          where k not in ('subject_slug', 'subject_title', 'block_slug', 'block_title'))),

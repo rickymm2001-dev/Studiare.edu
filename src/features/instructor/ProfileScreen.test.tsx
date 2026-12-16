@@ -21,6 +21,7 @@ const profile = {
   discipline: 'Fisiología',
   license: '12345678',
   university: null,
+  extras: {},
   birthDate: '1980-05-04',
   bioState: 'review' as const,
   photoState: 'approved' as const,
@@ -87,6 +88,25 @@ describe('Mi perfil', () => {
     expect(await screen.findByLabelText(copy.licenseLabel)).toBeVisible();
     expect(screen.getByText(copy.savedReview)).toBeVisible();
     expect(api.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('los seis datos del perfil viajan solo si cambian, limpios al guardarse (lámina 7)', async () => {
+    const typing = userEvent.setup();
+    const api = makeApi();
+    render(<InstructorProfileScreen enabled api={api} />);
+    const labels = instructorsLaneText.page.extras;
+    const education = await screen.findByLabelText(labels.education);
+    expect(screen.getByLabelText(labels.availability)).toHaveValue('');
+    // Sin tocarlos, guardar no los manda
+    await typing.click(screen.getByRole('button', { name: copy.save }));
+    const first = vi.mocked(api.save).mock.calls.at(-1)?.[0];
+    expect(first && 'extras' in first).toBe(false);
+    await typing.type(await screen.findByLabelText(labels.education), 'Medicina, UNAM');
+    await typing.click(screen.getByRole('button', { name: copy.save }));
+    expect(api.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ extras: { education: 'Medicina, UNAM' } }),
+    );
+    expect(education).toBeDefined();
   });
 
   it('muestra arriba lo que le pidieron, aunque todavía no tenga perfil', async () => {

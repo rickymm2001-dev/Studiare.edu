@@ -31,6 +31,7 @@ export const file = (patch: Partial<InstructorFile> = {}): InstructorFile => ({
   discipline: 'Fisiología',
   license: '12345678',
   university: 'Universidad de Prueba',
+  extras: {},
   birthDate: '2001-02-13',
   courses: ['Curso de prueba'],
   memberSince: '2026-12-10T18:00:00Z',

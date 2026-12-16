@@ -5,6 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { dataUrlToBlob } from '@/data/cloud/avatars';
+import { cleanExtras, ExtrasSchema } from '@/data/instructor/extras';
 import {
   INSTRUCTOR_PHOTO_BUCKET,
   INSTRUCTOR_PHOTO_MAX_BYTES,
@@ -28,6 +29,7 @@ const FileSchema = z.object({
   discipline: z.string().nullable(),
   license: z.string().nullable(),
   university: z.string().nullable(),
+  extras: ExtrasSchema,
   birth_date: z.iso.date().nullable(),
   courses: z.array(z.string()),
   member_since: DbTimestampSchema,
@@ -53,6 +55,7 @@ function readFile(cloud: SupabaseClient, data: unknown): InstructorFile | null |
     discipline: row.discipline,
     license: row.license,
     university: row.university,
+    extras: row.extras,
     birthDate: row.birth_date,
     courses: row.courses,
     memberSince: row.member_since,
@@ -117,8 +120,8 @@ export function createInstructorFileApi(
         ),
       ),
     save: (userId, input) =>
-      withPeopleCloud(getCloud, (cloud) =>
-        callPeople(
+      withPeopleCloud(getCloud, async (cloud) => {
+        const saved = await callPeople(
           cloud,
           'admin_save_instructor_file',
           {
@@ -132,8 +135,16 @@ export function createInstructorFileApi(
             p_birth_date: input.birthDate === '' ? null : input.birthDate,
           },
           done,
-        ),
-      ),
+        );
+        if (!saved.ok || input.extras === undefined) return saved;
+        // Los seis datos van en su propia función y también quedan autorizados
+        return callPeople(
+          cloud,
+          'admin_save_instructor_extras',
+          { p_user: userId, p_extras: cleanExtras(input.extras) },
+          done,
+        );
+      }),
     savePhoto: (userId, dataUrl) =>
       withPeopleCloud(getCloud, (cloud) => savePhoto(cloud, userId, dataUrl)),
     review: (userId, part, state) =>

@@ -148,6 +148,8 @@ psql_run -f "$here/instructor_profiles_test.sql"
 # lo público, la revisión por partes, lo que escribe el admin, la foto con sus políticas y la solicitud con su correo.
 # Usa usuarios y catálogo propios (prefijo if) y se deshace entera
 psql_run -f "$here/instructor_file_test.sql"
+# Los seis datos del perfil del instructor (20270117000001_instructor_extras.sql, lámina 7). Prefijo ix y se deshace entera
+psql_run -f "$here/instructor_extras_test.sql"
 # Tabla de personas (20270110000002_people_directory.sql). Nombre completo y universidad, búsqueda, filtros, cursos vigentes,
 # conteos, la baja de un solo dispositivo y el borrado de mis datos. Usa usuarios y catálogo propios (prefijo pd) y se deshace entera
 psql_run -f "$here/people_directory_test.sql"
