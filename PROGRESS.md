@@ -1341,3 +1341,5 @@ Preguntas para Ricardo que no frenan
   - El temario regresa a la clase con acceso, con cuántas clases llevas vistas y la tarjeta Sigue con la siguiente clase. En computadora va a la derecha de los cuestionarios y en el teléfono es la pestaña Temario. Arriba del título dice Clase N de M y el curso
   - Los cuestionarios muestran tu último resultado en este dispositivo y el botón cambia a Mejorar (`localQuizScores.ts`)
   - Auditoría sintética del visor (12 perfiles en 2 corridas, hallazgos marcados como sintéticos). Se corrigió lo que se repitió. Textos cortados en los pasos, temario largo que alargaba la página y siguiente clase sin decir que no la tienes
+  - Con el sí de Ricardo se apagó referralRewards en la base real. La migración de la auditoría quedó sin aplicar, porque la confirmación de Supabase se aprueba frente a la computadora
+  - El panel del instructor pregunta antes de cerrar la página a media subida de un video (useLeaveGuard)
