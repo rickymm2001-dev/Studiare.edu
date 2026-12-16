@@ -5,6 +5,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import logoDarkUrl from '@/assets/brand/studiare-logo-dark.png';
 import logoUrl from '@/assets/brand/studiare-logo.png';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import { isPregradoBuild } from '@/config/audience';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { t } from '@/i18n/core';
 import { cn } from '@/ui/cn';
@@ -41,7 +42,9 @@ import { TopNav } from './TopNav';
 
 // El aviso de una sesión con menos preguntas se carga solo cuando hay aviso (B11, 5.4). Si su archivo
 // no llega, como sin red antes de que el service worker lo guarde, no se ve, pero la pantalla sigue
-// El reloj del Pomodoro en la barra, aparte para no sumar al JavaScript inicial
+// El reloj del Pomodoro en la barra, aparte para no sumar al JavaScript inicial. Solo en pregrado, donde la barra tiene
+// lugar. En el ENARM el Pomodoro vive en Repasar y la barra del teléfono ya va llena con la racha y el nivel
+const pregradoBuild = isPregradoBuild();
 const PomodoroPill = lazy(async () => ({
   default: (await import('@/features/pomodoro/PomodoroPill')).PomodoroPill,
 }));
@@ -207,7 +210,7 @@ export function AppShell() {
                 <TopNav nav={nav} />
                 <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
                   <CartBadgeSlot />
-                  {session.status === 'ready' ? (
+                  {session.status === 'ready' && pregradoBuild ? (
                     <Suspense fallback={null}>
                       <PomodoroPill userId={session.user.id} light={light} />
                     </Suspense>
