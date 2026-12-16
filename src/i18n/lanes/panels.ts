@@ -688,6 +688,7 @@ export const panelsLaneText = {
       videoNone: 'Ningún video elegido',
       videoUpload: 'Subir video',
       videoUploading: 'Subiendo el video',
+      videoCancel: 'Cancelar la subida',
       videoProgress: (percent: number) => `Subiendo el video, ${percent} por ciento`,
       videoDone: 'El video se subió. Puede tardar unos minutos en poder verse.',
       videoFailed: {

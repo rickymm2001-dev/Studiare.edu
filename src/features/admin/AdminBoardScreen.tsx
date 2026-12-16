@@ -9,6 +9,7 @@ import {
   DollarSign,
   GraduationCap,
   HandCoins,
+  MessageCircle,
   MessageSquareText,
   Newspaper,
   SlidersHorizontal,
@@ -70,6 +71,9 @@ const ReviewsAdminScreen = lazy(async () => ({
 const AlumniReviewsAdmin = lazy(async () => ({
   default: (await import('@/features/alumniReviews/AlumniReviewsAdmin')).AlumniReviewsAdmin,
 }));
+const AdminSupportPanel = lazy(async () => ({
+  default: (await import('@/features/support/StaffPanels')).AdminSupportPanel,
+}));
 const BlogAdminScreen = lazy(async () => ({
   default: (await import('@/features/blog/BlogAdminScreen')).BlogAdminScreen,
 }));
@@ -106,6 +110,13 @@ const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
     icon: GraduationCap,
     Content: AlumniReviewsAdmin,
     flag: 'alumniReviews',
+  },
+  {
+    id: ids.support,
+    ...text.panels.support,
+    icon: MessageCircle,
+    Content: AdminSupportPanel,
+    flag: 'courseSupport',
   },
   { id: ids.blog, ...text.panels.blog, icon: Newspaper, Content: BlogAdminScreen, flag: 'blog' },
 ];

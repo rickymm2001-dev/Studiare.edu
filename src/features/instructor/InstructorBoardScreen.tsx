@@ -1,6 +1,6 @@
 // Panel del instructor, una sola pantalla. Sus cursos abiertos al llegar y abajo, cerrados, sus alumnos, sus ventas y su
 // página de citas. Antes eran cinco pestañas. Solo el contenido de un curso tiene página propia
-import { BookOpen, CalendarClock, IdCard, Receipt, Users } from 'lucide-react';
+import { BookOpen, CalendarClock, IdCard, MessageCircle, Receipt, Users } from 'lucide-react';
 import { lazy } from 'react';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
@@ -21,6 +21,9 @@ const SalesScreen = lazy(async () => ({ default: (await import('./SalesScreen'))
 const BookingScreen = lazy(async () => ({
   default: (await import('./BookingScreen')).BookingScreen,
 }));
+const InstructorSupportPanel = lazy(async () => ({
+  default: (await import('@/features/support/StaffPanels')).InstructorSupportPanel,
+}));
 const InstructorProfileScreen = lazy(async () => ({
   default: (await import('./ProfileScreen')).InstructorProfileScreen,
 }));
@@ -30,6 +33,14 @@ const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
   { id: ids.students, ...text.panels.students, icon: Users, Content: StudentsScreen },
   { id: ids.sales, ...text.panels.sales, icon: Receipt, Content: SalesScreen },
   { id: ids.booking, ...text.panels.booking, icon: CalendarClock, Content: BookingScreen },
+  // WhatsApp de dudas y sesión semanal en Meet. Depende de la migración del seguimiento
+  {
+    id: ids.support,
+    ...text.panels.support,
+    icon: MessageCircle,
+    Content: InstructorSupportPanel,
+    flag: 'courseSupport',
+  },
   // El perfil público depende de la migración de instructores. Sin la bandera el panel no sale
   {
     id: ids.profile,

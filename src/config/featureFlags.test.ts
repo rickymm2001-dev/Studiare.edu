@@ -320,3 +320,30 @@ describe('banderas que cambiaron entre dos copias (D-154)', () => {
     expect([...RELOAD_FREE_FLAGS].sort()).toEqual(['appleSignIn', 'googleSignIn']);
   });
 });
+
+describe('bandera del seguimiento por WhatsApp y Meet', () => {
+  it('apagada en producción y prendida en desarrollo y demostración, solo en pregrado', () => {
+    expect(FEATURE_FLAGS.courseSupport.defaults).toEqual({
+      development: true,
+      demo: true,
+      production: false,
+    });
+    expect(
+      isFeatureEnabled('courseSupport', {
+        appEnv: 'production',
+        stored: null,
+        audience: 'pregrado',
+      }),
+    ).toBe(false);
+    expect(
+      isFeatureEnabled('courseSupport', {
+        appEnv: 'production',
+        stored: { courseSupport: true },
+        audience: 'pregrado',
+      }),
+    ).toBe(true);
+    expect(
+      isFeatureEnabled('courseSupport', { appEnv: 'development', stored: null, audience: 'enarm' }),
+    ).toBe(false);
+  });
+});
