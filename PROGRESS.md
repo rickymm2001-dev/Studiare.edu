@@ -1364,5 +1364,5 @@ Preguntas para Ricardo que no frenan
   - Abajo los paneles plegables de PanelBoard, igual que Administración. Lo que sigue (se pone en amarillo si un acceso vence pronto), Mis cursos, Recomendados y Tu año de estudio, con su línea de estado. Cada uno tiene su ancla, #lo-que-sigue, #mis-cursos, #recomendados y #tu-ano
   - La página pasó de 1,776 px a cerca de 980 px en computadora
 - Segunda tanda de la auditoría (2026-12-16, Ricardo pidió continuar sin detenerse)
-  - Migración 20270116000902_rls_initplan. Las reglas por fila calculan auth.uid() e is_active_device() una vez por consulta, leyendo cada política de pg_policies. Quita el índice repetido questions_case_id_idx. Prueba en supabase/tests/rls_initplan_test.sql
+  - Migración 20270116000902_rls_initplan. Las reglas por fila calculan auth.uid() e is_active_device() una vez por consulta, leyendo cada política de pg_policies. Quita el índice repetido questions_case_id_idx. Prueba en supabase/tests/rls_initplan_test.sql. Aplicada a la base real el mismo día con el sí de Ricardo. Supabase ya no marca reglas lentas ni el índice repetido
   - El instructor puede cancelar la subida de un video, y salir de la pantalla también la cancela
