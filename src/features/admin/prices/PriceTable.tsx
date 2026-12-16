@@ -1,13 +1,20 @@
 // La tabla de un curso. Curso completo, unidades y clases con su muestra, su estatus, sus meses, la suma y su precio. Las
 // cifras se cambian ahí mismo y se guardan juntas. En el teléfono cada renglón se parte en dos líneas
-import { Sigma } from 'lucide-react';
+import { Eye, EyeOff, Sigma } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { cn } from '@/ui/cn';
 import { text } from '../courseAdminState';
 import { statusTone, tableStyle } from '../tableStyles';
-import { moneyText, sampleState, sumDetail, type CourseSheet, type PriceRow } from './pricesModel';
+import {
+  hiddenBy,
+  moneyText,
+  sampleState,
+  sumDetail,
+  type CourseSheet,
+  type PriceRow,
+} from './pricesModel';
 import { rowName, sumHint, sumNote } from './priceText';
 
 const copy = text.prices;
@@ -29,6 +36,8 @@ export interface PriceTableProps {
   onSample: (row: PriceRow, on: boolean) => void;
   onApprove: (row: PriceRow) => void;
   onShow: (row: PriceRow) => void;
+  /** Ocultar o mostrar una clase o una unidad */
+  onVisible: (row: PriceRow, visible: boolean) => void;
 }
 
 export function PriceTable(props: PriceTableProps) {
@@ -84,12 +93,14 @@ function Row({
   onSample,
   onApprove,
   onShow,
+  onVisible,
 }: PriceTableProps & { row: PriceRow }) {
   const name = rowName(row);
   const sample = sampleState(sheet, row);
   const detail = sumDetail(sheet, row, prices);
   const sum = detail?.amountMxn ?? null;
   const note = detail ? sumNote(detail) : null;
+  const hidden = row.kind === 'subject' ? null : hiddenBy(sheet, row);
   const wrong = invalid.has(row.key);
   const touched = changed.has(row.key);
   // Una clase de muestra no se cobra aunque conserve un precio. Al quitarle la muestra lo recupera
@@ -100,6 +111,7 @@ function Row({
       className={cn(
         'flex flex-wrap items-center gap-x-4 gap-y-1 px-1 py-2 sm:table-row',
         row.status === 'pending' && 'bg-danger-soft/50',
+        hidden !== null && 'bg-warning-soft',
         touched && 'bg-primary-soft',
       )}
     >
@@ -141,7 +153,17 @@ function Row({
         </label>
       </td>
       <td className={cn(td, 'order-1 text-center whitespace-nowrap sm:order-none')}>
-        <Status row={row} name={name} busy={busy} onApprove={onApprove} onShow={onShow} />
+        <span className="inline-flex items-center gap-3 sm:flex sm:justify-between">
+          {hidden === null ? (
+            <Status row={row} name={name} busy={busy} onApprove={onApprove} onShow={onShow} />
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full bg-warning px-2 py-0.5 text-xs font-bold text-surface">
+              <EyeOff aria-hidden className="size-3.5 shrink-0" />
+              {hidden === 'unit' ? copy.hiding.withUnit : copy.hiding.badge}
+            </span>
+          )}
+          <HideButton row={row} name={name} hidden={hidden} busy={busy} onVisible={onVisible} />
+        </span>
       </td>
       <td className={cn(td, 'order-3 text-center sm:order-none')}>
         <span className="inline-flex items-center gap-1">
@@ -245,6 +267,48 @@ function SampleBox({
       }}
       className="size-5 accent-primary-ink sm:size-3.5"
     />
+  );
+}
+
+/**
+ * Ocultar o mostrar, de un clic. El curso completo tiene su interruptor arriba, y una clase de una unidad oculta se
+ * muestra desde su unidad. Lo que todavía no se aprueba nadie lo ve, así que no se oculta
+ */
+function HideButton({
+  row,
+  name,
+  hidden,
+  busy,
+  onVisible,
+}: {
+  row: PriceRow;
+  name: string;
+  hidden: 'self' | 'unit' | null;
+  busy: boolean;
+  onVisible: (row: PriceRow, visible: boolean) => void;
+}) {
+  if (row.kind === 'subject' || hidden === 'unit') return null;
+  if (row.status !== 'published' && row.status !== 'hidden') return null;
+  const show = hidden !== null;
+  const Icon = show ? Eye : EyeOff;
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      aria-label={show ? copy.hiding.showFor(name) : copy.hiding.hideFor(name)}
+      onClick={() => {
+        onVisible(row, show);
+      }}
+      className={cn(
+        'inline-flex min-h-touch cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs font-semibold disabled:opacity-60 sm:min-h-6',
+        show
+          ? 'border-warning bg-surface text-fg hover:bg-muted'
+          : 'border-line-strong text-fg-muted hover:bg-muted hover:text-fg',
+      )}
+    >
+      <Icon aria-hidden className="size-3.5 shrink-0" />
+      {show ? copy.hiding.show : copy.hiding.hide}
+    </button>
   );
 }
 

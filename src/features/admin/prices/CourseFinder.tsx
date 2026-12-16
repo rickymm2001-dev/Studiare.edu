@@ -1,5 +1,6 @@
 // La columna de la izquierda de Cursos y precios. El buscador, que sugiere mientras se escribe cursos, unidades y clases,
 // y la lista de cursos con lo que le falta a cada uno
+import { EyeOff } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -162,6 +163,12 @@ export function CourseList({
                   {status.title}
                 </span>
                 <span className={cn('text-sm', shown.tone)}>{shown.text}</span>
+                {status.hiddenLessons > 0 && !status.hidden ? (
+                  <span className="inline-flex items-center gap-1 text-sm font-semibold text-warning">
+                    <EyeOff aria-hidden className="size-4 shrink-0" />
+                    {copy.status.hiddenLessons(status.hiddenLessons)}
+                  </span>
+                ) : null}
               </button>
             </li>
           );

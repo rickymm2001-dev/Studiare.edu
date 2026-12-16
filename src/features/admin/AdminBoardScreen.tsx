@@ -252,7 +252,7 @@ function AdminBoard({
             actions={
               <Button
                 size="sm"
-                className="bg-primary-ink hover:bg-primary"
+                className="bg-primary-ink text-surface hover:bg-primary hover:text-primary-fg"
                 onClick={() => {
                   drawer.show(drawers.alerts);
                 }}

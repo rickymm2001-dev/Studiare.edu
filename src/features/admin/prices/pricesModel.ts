@@ -109,6 +109,17 @@ export function moneyText(value: number): string {
 /** Lo publicado y lo que espera aprobación. Un borrador del instructor o algo oculto no */
 const willSell = (row: PriceRow) => row.status === 'published' || row.status === 'pending';
 
+/** Por qué no la ve el alumno en la tienda. self es que está oculta, unit es que lo está la unidad que la contiene */
+export function hiddenBy(sheet: CourseSheet, row: PriceRow): 'self' | 'unit' | null {
+  if (row.status === 'hidden') return 'self';
+  const unit = row.blockKey === null ? null : sheet.rows.find((item) => item.key === row.blockKey);
+  return unit?.status === 'hidden' ? 'unit' : null;
+}
+
+/** Cuántas clases del curso están ocultas, solas o con su unidad */
+export const hiddenLessons = (sheet: CourseSheet): number =>
+  sheet.rows.filter((row) => row.kind === 'lesson' && hiddenBy(sheet, row) !== null).length;
+
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** El precio que valdría el renglón con lo que dice su casilla, que nace con el vigente. Null si está vacía o mal escrita */
@@ -418,6 +429,8 @@ export interface CourseStatus {
   published: boolean;
   /** Aprobado y fuera de la tienda */
   hidden: boolean;
+  /** Clases ocultas, solas o con su unidad */
+  hiddenLessons: number;
 }
 
 /** Cuánto falta en toda la tienda, para la línea de resumen */
@@ -457,6 +470,7 @@ export function courseStatuses(sheets: readonly CourseSheet[]): CourseStatus[] {
       pending: pendingLessons(sheet),
       published: status === 'published',
       hidden: status === 'hidden',
+      hiddenLessons: hiddenLessons(sheet),
     };
   });
 }

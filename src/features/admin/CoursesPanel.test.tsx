@@ -45,9 +45,7 @@ function fakeApproval() {
     pendingCount: vi.fn<ApprovalApi['pendingCount']>(() =>
       Promise.resolve(ok({ lessons: 0, subjects: 0 })),
     ),
-    setCourseVisible: vi.fn<ApprovalApi['setCourseVisible']>(() =>
-      Promise.resolve(ok(true as const)),
-    ),
+    setVisible: vi.fn<ApprovalApi['setVisible']>(() => Promise.resolve(ok(true as const))),
     setSample: vi.fn<ApprovalApi['setSample']>(() => Promise.resolve(ok(1))),
     readDraft: vi.fn<ApprovalApi['readDraft']>(() => Promise.resolve(ok(null))),
     saveDraft: vi.fn<ApprovalApi['saveDraft']>(() => Promise.resolve(ok(true as const))),
@@ -489,7 +487,7 @@ describe('CoursesPanel. Curso público y curso oculto', () => {
   const world = (first: string) => {
     let status = first;
     const approval = fakeApproval();
-    approval.setCourseVisible.mockImplementation((_id, visible) => {
+    approval.setVisible.mockImplementation((_kind, _id, visible) => {
       status = visible ? 'published' : 'hidden';
       return Promise.resolve(ok(true as const));
     });
@@ -504,10 +502,10 @@ describe('CoursesPanel. Curso público y curso oculto', () => {
     const { user, recount } = show(api, approval);
     await user.click(await screen.findByRole('button', { name: copy.visibility.hidden }));
     expect(ask().getByText(copy.visibility.hideBody('Anatomía'))).toBeInTheDocument();
-    expect(approval.setCourseVisible).not.toHaveBeenCalled();
+    expect(approval.setVisible).not.toHaveBeenCalled();
     await user.click(ask().getByRole('button', { name: copy.visibility.hide }));
     expect(await screen.findByText(copy.visibility.nowHidden('Anatomía'))).toBeInTheDocument();
-    expect(approval.setCourseVisible).toHaveBeenLastCalledWith('s1', false);
+    expect(approval.setVisible).toHaveBeenLastCalledWith('subject', 's1', false);
     expect(await screen.findByText(copy.visibility.hiddenHint)).toBeInTheDocument();
     expect(button(copy.visibility.hidden)).toHaveAttribute('aria-pressed', 'true');
     const courses = within(screen.getByRole('navigation', { name: copy.coursesTitle }));
@@ -516,7 +514,7 @@ describe('CoursesPanel. Curso público y curso oculto', () => {
 
     await user.click(button(copy.visibility.public));
     expect(await screen.findByText(copy.visibility.nowPublic('Anatomía'))).toBeInTheDocument();
-    expect(approval.setCourseVisible).toHaveBeenLastCalledWith('s1', true);
+    expect(approval.setVisible).toHaveBeenLastCalledWith('subject', 's1', true);
     await waitFor(() => {
       expect(screen.queryByText(copy.visibility.hiddenHint)).not.toBeInTheDocument();
     });
@@ -528,13 +526,13 @@ describe('CoursesPanel. Curso público y curso oculto', () => {
     await user.click(await screen.findByRole('button', { name: copy.visibility.public }));
     await user.click(button(copy.visibility.hidden));
     await user.click(ask().getByRole('button', { name: admin.cancel }));
-    expect(approval.setCourseVisible).not.toHaveBeenCalled();
+    expect(approval.setVisible).not.toHaveBeenCalled();
     expect(button(copy.visibility.public)).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('si la base no lo deja publicar dice por qué y sigue oculto', async () => {
     const { approval, api } = world('hidden');
-    approval.setCourseVisible.mockResolvedValue(fail('invalid', 'Publica al menos un bloque'));
+    approval.setVisible.mockResolvedValue(fail('invalid', 'Publica al menos un bloque'));
     const { user } = show(api, approval);
     await user.click(await screen.findByRole('button', { name: copy.visibility.public }));
     expect(await screen.findByText('Publica al menos un bloque')).toBeInTheDocument();
@@ -627,6 +625,84 @@ describe('CoursesPanel. Las clases de muestra', () => {
     await waitFor(() => {
       expect(approval.setSample).toHaveBeenLastCalledWith('subject', 's1', true);
     });
+  });
+});
+
+describe('CoursesPanel. Clases ocultas', () => {
+  /** Anatomía con Hombro y Codo, en el estado que le va dejando la base */
+  const world = (status: Record<string, string> = {}, unit = 'published') => {
+    const now: Record<string, string> = { l1: 'published', l2: 'published', b1: unit, ...status };
+    const approval = fakeApproval();
+    approval.setVisible.mockImplementation((_kind, id, visible) => {
+      now[id] = visible ? 'published' : 'hidden';
+      return Promise.resolve(ok(true as const));
+    });
+    const api = anatomyApi([], {
+      listBlocks: (id: string) =>
+        Promise.resolve(
+          ok(id === 's1' ? [{ id: 'b1', title: 'Miembro superior', status: now.b1 }] : []),
+        ),
+      listLessons: () =>
+        Promise.resolve(
+          ok([
+            lesson('l1', 'Hombro', { status: now.l1 }),
+            lesson('l2', 'Codo', { status: now.l2 }),
+          ]),
+        ),
+    });
+    return { approval, api };
+  };
+  const hiding = copy.hiding;
+
+  it('se oculta de un clic, queda marcada en la tabla y en la lista, y se regresa igual', async () => {
+    const { approval, api } = world();
+    const { user } = show(api, approval);
+    await user.click(await screen.findByRole('button', { name: hiding.hideFor('Codo') }));
+    expect(approval.setVisible).toHaveBeenLastCalledWith('lesson', 'l2', false);
+    expect(await screen.findByText(hiding.hidden('Codo'))).toBeInTheDocument();
+    expect(await rowOf('Codo').findByText(hiding.badge)).toBeInTheDocument();
+    expect(rowOf('Hombro').queryByText(hiding.badge)).not.toBeInTheDocument();
+    expect(screen.getByText(hiding.alert(1))).toBeInTheDocument();
+    const courses = within(screen.getByRole('navigation', { name: copy.coursesTitle }));
+    expect(courses.getByText(copy.status.hiddenLessons(1))).toBeInTheDocument();
+
+    await user.click(button(hiding.showFor('Codo')));
+    expect(approval.setVisible).toHaveBeenLastCalledWith('lesson', 'l2', true);
+    expect(await screen.findByText(hiding.shown('Codo'))).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText(hiding.badge)).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText(hiding.alert(1))).not.toBeInTheDocument();
+  });
+
+  it('las clases de una unidad oculta lo dicen y se muestran desde su unidad', async () => {
+    const { approval, api } = world({}, 'hidden');
+    const { user } = show(api, approval);
+    await priceBox('Hombro');
+    expect(rowOf('Hombro').getByText(hiding.withUnit)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: hiding.hideFor('Hombro') })).toBeNull();
+    expect(screen.getByText(hiding.alert(2))).toBeInTheDocument();
+    await user.click(button(hiding.showFor('Miembro superior')));
+    expect(approval.setVisible).toHaveBeenLastCalledWith('block', 'b1', true);
+    expect(await screen.findByText(hiding.shown('Miembro superior'))).toBeInTheDocument();
+  });
+
+  it('una clase vacía no se puede mostrar y la base dice por qué', async () => {
+    const { approval, api } = world({ l2: 'hidden' });
+    approval.setVisible.mockResolvedValue(fail('invalid', 'Sube un video o un archivo'));
+    const { user } = show(api, approval);
+    await user.click(await screen.findByRole('button', { name: hiding.showFor('Codo') }));
+    expect(await screen.findByText('Sube un video o un archivo')).toBeInTheDocument();
+    expect(rowOf('Codo').getByText(hiding.badge)).toBeInTheDocument();
+  });
+
+  it('lo pendiente y el curso completo no llevan el botón', async () => {
+    const { approval, api } = world({ l1: 'pending' });
+    show(api, approval);
+    await priceBox('Hombro');
+    expect(screen.queryByRole('button', { name: hiding.hideFor('Hombro') })).toBeNull();
+    expect(screen.queryByRole('button', { name: hiding.hideFor(copy.wholeCourse) })).toBeNull();
+    expect(button(hiding.hideFor('Codo'))).toBeInTheDocument();
   });
 });
 

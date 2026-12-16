@@ -1305,3 +1305,8 @@ Preguntas para Ricardo que no frenan
   - La suma ya dejaba fuera las clases de muestra y las ocultas, pero la tabla les enseñaba precio y no lo decía. Ahora cada unidad y el curso dicen debajo de su nombre cuántas clases suman y cuáles no, y una clase de muestra sale como Gratis aunque conserve su precio
   - Dos errores de cálculo corregidos. El curso ya no suma clases de una unidad oculta o en borrador, y el precio para todas las clases quita lo que se había tecleado a medias en alguna, que la suma seguía usando
   - Las ocultas no se suman porque el alumno no las ve en la tienda. Vienen así de la importación del 10 de diciembre
+- Ocultar y mostrar clases desde el panel (2026-12-15, lo pidió Ricardo)
+  - Cada clase y cada unidad de la tabla de precios lleva su botón Ocultar o Mostrar, de un clic. Usa instr_set_status, la misma función del panel del instructor, así que no hubo cambio en la base. setCourseVisible pasó a ser setVisible y sirve para curso, unidad y clase
+  - Lo oculto sale en un renglón amarillo con la marca Oculta, hay un aviso arriba de la tabla con cuántas son, y la lista de cursos también lo dice. Una clase de una unidad oculta dice Oculta con su unidad y se muestra desde la unidad
+  - Con su sí se publicaron en la base real cuatro clases de Bioquímica que tenían video y estaban ocultas desde la importación. Siguen ocultas dos que no tienen ningún archivo
+  - Corregido el contraste del botón Abrir de los avisos en modo oscuro

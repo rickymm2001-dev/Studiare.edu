@@ -411,6 +411,33 @@ test.describe('tablero de administración', () => {
     await expect(inStore.first()).toBeVisible();
   });
 
+  test('cursos, una clase se oculta de un clic, queda marcada y se vuelve a mostrar igual', async ({
+    page,
+    context,
+    courses,
+  }) => {
+    await installContentServer(context, courses);
+    const title = 'Clase principal de prueba';
+    const lesson = courses.world.lessons.find((row) => row.id === IDS.lessonMain);
+    if (!lesson) throw new Error('Falta la clase de prueba');
+    await page.goto(paths.adminCourses);
+    await page.getByRole('button', { name: prices.hiding.hideFor(title) }).click();
+    await expect(page.getByText(prices.hiding.hidden(title))).toBeVisible();
+    await expect(page.getByText(prices.hiding.badge, { exact: true })).toBeVisible();
+    await expect(page.getByText(prices.hiding.alert(1))).toBeVisible();
+    await expect(
+      page
+        .getByRole('navigation', { name: prices.coursesTitle })
+        .getByText(prices.status.hiddenLessons(1)),
+    ).toBeVisible();
+    expect(lesson.status).toBe('hidden');
+
+    await page.getByRole('button', { name: prices.hiding.showFor(title) }).click();
+    await expect(page.getByText(prices.hiding.shown(title))).toBeVisible();
+    await expect(page.getByText(prices.hiding.badge, { exact: true })).toHaveCount(0);
+    expect(lesson.status).toBe('published');
+  });
+
   test('cursos, el nombre de una clase abre su contenido y se regresa al panel', async ({
     page,
     context,

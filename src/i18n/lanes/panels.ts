@@ -172,6 +172,7 @@ export const panelsLaneText = {
         pending: (n: number) => `${String(n)} por aprobar`,
         missing: (n: number) => (n === 1 ? 'Falta 1 precio' : `Faltan ${String(n)} precios`),
         done: 'Con todos sus precios',
+        hiddenLessons: (n: number) => (n === 1 ? '1 clase oculta' : `${String(n)} clases ocultas`),
       },
       counts: (units: number, lessons: number) =>
         `${units === 1 ? '1 unidad' : `${String(units)} unidades`} · ${lessons === 1 ? '1 clase' : `${String(lessons)} clases`}`,
@@ -231,6 +232,22 @@ export const panelsLaneText = {
         hide: 'Sí, ocultar',
         nowHidden: (course: string) => `Listo, ${course} quedó oculto.`,
         nowPublic: (course: string) => `Listo, ${course} ya está público.`,
+      },
+      // Ocultar o mostrar una clase o una unidad desde su renglón
+      hiding: {
+        badge: 'Oculta',
+        withUnit: 'Oculta con su unidad',
+        hide: 'Ocultar',
+        show: 'Mostrar',
+        hideFor: (name: string) => `Ocultar ${name}`,
+        showFor: (name: string) => `Mostrar ${name}`,
+        hidden: (name: string) =>
+          `Listo, ${name} quedó oculta. Ya no sale en la tienda y quien ya la compró la sigue viendo.`,
+        shown: (name: string) => `Listo, ${name} ya no está oculta.`,
+        alert: (n: number) =>
+          n === 1
+            ? 'No sale en la tienda. Es la del renglón amarillo.'
+            : 'No salen en la tienda. Son las de los renglones amarillos.',
       },
       approveFor: (name: string) => `${name} está pendiente. Aprobar`,
       approveHint: 'Haz clic para aprobar',
