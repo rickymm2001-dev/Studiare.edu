@@ -845,7 +845,7 @@ rollback;
 do $$
 declare
   open_on_purpose text[] := array[
-    'roles_select', 'privacy_own', 'payments_select', 'device_sessions_select',
+    'roles_select', 'privacy_own', 'privacy_select', 'privacy_insert', 'payments_select', 'device_sessions_select',
     'assignments_select', 'decisions_insert', 'decisions_select', 'questions_select',
     -- Desde B11 los casos los ve solo el equipo asignado, como las preguntas, y la API no tiene permisos
     -- de tabla sobre ninguna de las dos. El alumno las lee con fetch_questions, que exige el dispositivo

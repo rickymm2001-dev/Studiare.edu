@@ -34,6 +34,10 @@ export function useAdminQuery<T>(
             ? { status: 'ready', value: result.value }
             : { status: 'failed', reason: result.reason },
         );
+      })
+      .catch(() => {
+        // Una lectura que lanza no deja la tarjeta en Cargando para siempre
+        if (!stopped) setState({ status: 'failed', reason: 'network' });
       });
     return () => {
       stopped = true;

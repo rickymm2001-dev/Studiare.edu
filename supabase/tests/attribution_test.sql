@@ -189,7 +189,7 @@ select encode(key, 'hex') as k0 from public.attribution_secret \gset
 \ir ../migrations/20261229000001_permissions_hardening.sql
 -- Y order_attribution con sus dos niveles la define 20270111000003
 \ir ../migrations/20270111000003_commission_balance_payout.sql
-select pg_temp.expect((select count(*) = 1 and encode(min(key), 'hex') = :'k0' from public.attribution_secret),
+select pg_temp.expect((select count(*) = 1 and bool_and(encode(key, 'hex') = :'k0') from public.attribution_secret),
   'E1. Repetir la migración regeneró la llave');
 
 -- ===================================================================== E2. Herencia en tres niveles

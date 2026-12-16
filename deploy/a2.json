@@ -238,6 +238,10 @@
     {
       "file": "supabase/migrations/20270115000001_referral_credits.sql",
       "note": "E3. Créditos por invitar. El libro credit_ledger, que solo se agrega, quién gana, apartar, usar y regresar en el carrito, my_credits y admin_list_credit_balances. Cambia la firma de quote_course_cart y de open_course_checkout con un dato opcional al final, así que la página y create-cart-checkout anteriores siguen sirviendo. Rellena hacia atrás las compras ya pagadas. Nace apagada, porque pide la bandera referralRewards en platform_settings. Después hay que volver a publicar create-cart-checkout. Ver docs/CREDITOS.md"
+    },
+    {
+      "file": "supabase/migrations/20270116000901_audit_hardening.sql",
+      "note": "Auditoría del 16 de diciembre. El alumno ya no puede cambiar el correo guardado en private_accounts, que ahora se copia solo de auth.users. Las constancias del aviso de privacidad solo se leen y se agregan. report_client_error corta el texto antes de limpiarlo. No cambia datos ni funciones que use la página"
     }
   ],
   "functions": [
