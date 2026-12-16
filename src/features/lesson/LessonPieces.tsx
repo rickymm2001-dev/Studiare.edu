@@ -78,7 +78,7 @@ export function LessonHeader({ page, className }: { page: LessonPage; className?
           </Badge>
         ) : null}
         {position > 0 && page.syllabus.length > 1 ? (
-          <p className="text-xs font-semibold tracking-wide text-indicator uppercase">
+          <p className="text-xs font-semibold tracking-wide text-primary-ink uppercase">
             {lessonLaneText.eyebrow(position, page.syllabus.length, page.blockTitle)}
           </p>
         ) : null}

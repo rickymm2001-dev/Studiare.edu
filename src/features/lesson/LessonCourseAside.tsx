@@ -54,7 +54,7 @@ export function NextUp({ page, className }: { page: LessonPage; className?: stri
         className,
       )}
     >
-      <span className="text-xs font-semibold tracking-wide uppercase opacity-80">
+      <span className="text-xs font-semibold tracking-wide uppercase">
         {text.nextUp.title}
       </span>
       <span className="text-lg leading-snug font-bold">{next.title}</span>
