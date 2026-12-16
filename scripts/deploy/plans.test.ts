@@ -827,6 +827,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'coupon_edit',
         'commission_balance_payout',
         'upcoming_admin',
+        'admin_as_instructor',
       ],
       functions: [
         'lesson-playback',

@@ -236,6 +236,55 @@ test.describe('tablero de administración', () => {
     await expect(page).toHaveURL(/\/admin#cursos$/);
   });
 
+  test('cursos, un administrador queda como instructor sin dejar de administrar, y Crear perfil abre su ficha', async ({
+    page,
+    cloud,
+    courses,
+    adminServers,
+  }) => {
+    const owners = admin.instructors;
+    const me = adminServers.people.know(ADMIN.email);
+    const title = at(
+      courses.world.subjects.filter((row) => row.id === IDS.subjectOne),
+      0,
+    ).title;
+    await page.goto(paths.adminCourses);
+    await page
+      .getByRole('combobox', { name: owners.ownerLabelFor(title) })
+      .selectOption({ label: ADMIN.alias });
+    await page.getByRole('button', { name: owners.assignFor(title) }).click();
+    await expect(page.getByText(owners.assigned)).toBeVisible();
+    expect(courses.world.subjects.find((row) => row.id === IDS.subjectOne)?.instructorId).toBe(
+      me.user_id,
+    );
+    expect(cloud.userByEmail(ADMIN.email)?.role).toBe('admin');
+    await page.getByRole('button', { name: owners.createProfile }).click();
+    await expect(page).toHaveURL(/\/admin#personas$/);
+    await expect(page.getByRole('heading', { level: 3, name: ADMIN.alias })).toBeVisible();
+    await expect(page.getByText(people.card.staffFile, { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: people.file.bio.title })).toBeVisible();
+  });
+
+  test('cursos, un administrador crea un curso a su nombre desde el panel del instructor', async ({
+    page,
+    context,
+    courses,
+  }) => {
+    const copy = t.lanes.panels.instructor.subjects;
+    await installContentServer(context, courses);
+    await page.goto(paths.adminCourses);
+    await page.getByRole('link', { name: prices.newCourseOwnLink }).click();
+    await expect(page).toHaveURL(/\/instructor#cursos$/);
+    const name = page.getByLabel(copy.createTitle);
+    await expect(name.or(page.getByRole('button', { name: copy.newButton }))).toBeVisible();
+    if (!(await name.isVisible())) await page.getByRole('button', { name: copy.newButton }).click();
+    await name.fill('Curso de prueba del administrador');
+    await page.getByRole('button', { name: copy.createButton }).click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Curso de prueba del administrador' }),
+    ).toBeVisible();
+  });
+
   test('cursos, escribe el precio del curso completo y queda como el vigente de la tienda', async ({
     page,
     courses,

@@ -1,5 +1,5 @@
-// Quién da un curso (D2), dentro de la hoja del curso. Se elige entre quienes ya tienen el rol de instructor, que se da en
-// Personas. Cambiar de instructor le quita al anterior el permiso de editarlo, así que se confirma. Cada asignación queda
+// Quién da un curso (D2), dentro de la hoja del curso. Se elige entre los instructores, que se nombran en Personas, y los
+// administradores, que pueden dar cursos sin dejar de administrar. Cambiar de instructor le quita al anterior el permiso de editarlo, así que se confirma. Cada asignación queda
 // en la bitácora del panel. Crear perfil lleva a la ficha de esa persona para escribir su semblanza y subir su foto
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -91,6 +91,7 @@ export function SubjectOwner({
           email: person?.email ?? null,
           alias: person?.alias ?? subject.instructorAlias,
         },
+        instructorFile: true,
       }),
     });
   };

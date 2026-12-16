@@ -175,6 +175,13 @@ export function CourseList({
           className="font-semibold text-primary-ink underline underline-offset-2"
         >
           {copy.newCourseLink}
+        </Link>{' '}
+        {copy.newCourseOwn}{' '}
+        <Link
+          to={panelsNav.paths.instructorCourses}
+          className="font-semibold text-primary-ink underline underline-offset-2"
+        >
+          {copy.newCourseOwnLink}
         </Link>
       </p>
     </nav>

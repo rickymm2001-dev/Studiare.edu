@@ -222,6 +222,10 @@
     {
       "file": "supabase/migrations/20270111000004_upcoming_admin.sql",
       "note": "Encuestas sobre próximos cursos desde el panel. admin_list_upcoming, admin_create_upcoming, admin_update_upcoming, admin_set_upcoming_active y admin_remove_upcoming. Redefine join_course_waitlist con la misma firma, y un código sin tope ahora se manda a todos. Por eso va después de publicar send-emails y de revisar si algún curso próximo tiene código sin tope"
+    },
+    {
+      "file": "supabase/migrations/20270112000001_admin_as_instructor.sql",
+      "note": "Un administrador o el dueño también pueden ser instructores de un curso, tener su ficha y crear cursos a su nombre, sin cambiar de rol. Solo redefine funciones con la misma firma y agrega la ayuda interna can_be_instructor"
     }
   ],
   "functions": [

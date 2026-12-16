@@ -176,6 +176,8 @@ psql_run -f "$here/commission_cron_test.sql"
 # Próximos cursos desde el panel (20270111000004_upcoming_admin.sql). Crear, editar, activar, eliminar sin borrar registros, conteos
 # y el código sin tope. Prefijo ba y se deshace entera
 psql_run -f "$here/upcoming_admin_test.sql"
+# Un administrador también puede ser instructor (20270112000001_admin_as_instructor.sql). Prefijo ad y se deshace entera
+psql_run -f "$here/admin_as_instructor_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

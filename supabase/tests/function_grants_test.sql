@@ -529,7 +529,8 @@ declare
     'admin_request_instructor_part', 'instructor_photo_admin_ok'];
   v_internal constant text[] := array[
     'instructor_file_line', 'instructor_file_slug', 'instructor_file_approve_bio', 'instructor_file_write',
-    'instructor_photo_start', 'instructor_photo_finish', 'instructor_file_json', 'instructor_file_gate'];
+    'instructor_photo_start', 'instructor_photo_finish', 'instructor_file_json', 'instructor_file_gate',
+    'can_be_instructor'];
 begin
   for r in
     select p.oid::regprocedure::text as f, p.proname::text as name, p.proacl, p.prosecdef

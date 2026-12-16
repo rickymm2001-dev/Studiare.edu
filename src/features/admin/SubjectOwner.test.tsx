@@ -97,6 +97,7 @@ describe('SubjectOwner', () => {
         to: panelsNav.paths.adminPeople,
         state: targetState({
           person: { userId: U2, email: 'luna@ejemplo.mx', alias: 'Dr. Luna' },
+          instructorFile: true,
         }),
       }),
     );

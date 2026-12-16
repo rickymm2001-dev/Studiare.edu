@@ -6,6 +6,8 @@ export interface PanelTarget {
   orderId?: string;
   person?: { userId: string; email: string | null; alias: string | null };
   subjectId?: string;
+  /** Se va a escribir su ficha de instructor, que en un administrador está en un apartado cerrado */
+  instructorFile?: boolean;
 }
 
 export interface PanelTargetState {

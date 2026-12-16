@@ -1028,7 +1028,12 @@ export async function installCourseServer(
   const instructorIds = new Set<string>();
   const adminInstructors = (caller: Caller) => {
     requireAdmin(caller);
-    return [...instructorIds].map((userId) => ({
+    // Los administradores también pueden dar cursos, sin cambiar de rol
+    const staff = [...knownEmails].flatMap((email) => {
+      const user = cloud.userByEmail(email);
+      return user && (user.role === 'admin' || user.role === 'owner') ? [user.id] : [];
+    });
+    return [...new Set([...instructorIds, ...staff])].map((userId) => ({
       user_id: userId,
       alias: aliasOf(userId),
       email: emailOfId(userId),

@@ -147,16 +147,19 @@ describe('CoursesListPanel', () => {
     expect(api.createSubject).toHaveBeenCalledExactlyOnceWith('Fisiología', '');
   });
 
-  it.each(['admin', 'owner'] as const)(
-    'a %s no se le ofrece crear y se le dice quién crea los cursos',
-    async (role) => {
-      usePreferences.setState({ role });
-      open(fakeApi());
-      expect(await screen.findByText(text.subjects.emptyAll)).toBeVisible();
-      expect(screen.getByText(text.subjects.createByInstructor)).toBeVisible();
-      expect(screen.queryByRole('button', { name: text.subjects.createButton })).toBeNull();
-    },
-  );
+  it.each(['admin', 'owner'] as const)('un %s también crea cursos a su nombre', async (role) => {
+    usePreferences.setState({ role });
+    const api = fakeApi();
+    const user = userEvent.setup();
+    open(api);
+    expect(await screen.findByText(text.subjects.empty)).toBeVisible();
+    await user.type(screen.getByLabelText(text.subjects.createTitle), 'Fisiología');
+    await user.click(screen.getByRole('button', { name: text.subjects.createButton }));
+    await waitFor(() => {
+      expect(here()).toBe(text.subjectPath(CREATED));
+    });
+    expect(api.createSubject).toHaveBeenCalledExactlyOnceWith('Fisiología', '');
+  });
 
   it('si el servidor no deja crear, dice por qué, se queda en la lista y conserva el nombre', async () => {
     const api = fakeApi({

@@ -394,6 +394,31 @@ describe('PeoplePanel. La ficha de un instructor', () => {
     expect(w.api.log).not.toHaveBeenCalled();
   });
 
+  it('la de un administrador va en un apartado cerrado, que llega abierto desde Crear perfil', async () => {
+    const staff = () =>
+      fakeWorld({ rows: [person({ role: 'admin', email: 'admin@ejemplo.mx' })], file: null });
+    const first = staff();
+    const user = await open(first);
+    const toggle = await screen.findByText(text.card.staffFile);
+    expect(toggle.closest('details')).not.toHaveAttribute('open');
+    expect(first.files.read).not.toHaveBeenCalled();
+    await user.click(toggle);
+    await part(text.file.bio.title);
+    expect(first.files.read).toHaveBeenCalledWith(ANA);
+    cleanup();
+    const second = staff();
+    show(
+      second,
+      targetState({
+        person: { userId: ANA, email: 'admin@ejemplo.mx', alias: 'alu' },
+        instructorFile: true,
+      }),
+    );
+    await part(text.file.bio.title);
+    expect(screen.getByText(text.card.staffFile).closest('details')).toHaveAttribute('open');
+    expect(second.files.read).toHaveBeenCalledWith(ANA);
+  });
+
   it('cada parte se pide, se autoriza y se oculta por su lado', async () => {
     const w = instructor();
     const user = await open(w);

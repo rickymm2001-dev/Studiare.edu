@@ -1297,3 +1297,7 @@ Preguntas para Ricardo que no frenan
   - En Cursos y precios, donde decía «Curso aprobado» ahora hay un botón de dos posiciones, «Curso público» y «Curso oculto». Ocultar pide confirmación, saca el curso de la tienda y quien ya lo compró lo sigue viendo. Usa la función que ya existía, `instr_set_status`, así que no pidió cambio de base
   - En el carrito, debajo del total, sale cuánto se ahorra el alumno (el cupón más la diferencia contra comprar las clases por separado) y a cuántas clases equivale. La cuenta usa el precio normal promedio de las clases que lleva y redondea hacia abajo. Si el ahorro no alcanza para una clase solo sale el monto, y sin ahorro no sale nada. Nunca cambia lo que se cobra
   - La diferencia contra las clases sueltas solo se calcula si todas las clases de paga del curso tienen precio
+- Un administrador también puede ser instructor (2026-12-15, pedido por Ricardo)
+  - Cada cuenta sigue con un solo rol. Quien es administrador o dueño sale en la lista «Instructor» de Cursos y precios, tiene su ficha de instructor en Personas y crea cursos a su nombre en el panel del instructor, sin dejar de administrar
+  - Un instructor con cursos ya puede pasar a administrador y los conserva. Para quedar como alumno, cualquiera de los dos primero pasa sus cursos a otra persona
+  - Base. Migración 20270112000001_admin_as_instructor, que solo redefine funciones con la misma firma. Se aplica antes de publicar la página y con el sí de Ricardo

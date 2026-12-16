@@ -164,6 +164,8 @@ export const panelsLaneText = {
       coursesEmpty: 'Todavía no hay cursos. Los crea su instructor en su panel.',
       newCourse: 'Un curso nuevo lo crea su instructor en su panel.',
       newCourseLink: 'Dale ese rol en Personas.',
+      newCourseOwn: 'También puedes',
+      newCourseOwnLink: 'crear uno a tu nombre.',
       status: {
         unpublished: 'Sin publicar',
         hidden: 'Oculto',
@@ -314,7 +316,7 @@ export const panelsLaneText = {
       createProfile: 'Crear perfil',
       choose: 'Seleccionar instructor',
       pickFirst:
-        'Elige primero a otra persona en la lista. Si no aparece, dale el rol de instructor en Personas.',
+        'Elige primero a otra persona en la lista. Ahí salen los instructores y los administradores. Si no aparece, dale el rol de instructor en Personas.',
       profileNeedsOwner: 'Elige primero a un instructor en la lista.',
       ownerLabel: 'Instructor',
       ownerLabelFor: (title: string) => `Instructor de ${title}`,
@@ -538,7 +540,7 @@ export const panelsLaneText = {
         'Una clase publicada o enviada a aprobación conserva al menos un archivo, un video o un cuestionario.',
       too_many_files: 'Ya hay demasiados archivos de ese tipo en la clase.',
       bad_order: 'No se pudo guardar el orden. Recarga la página.',
-      not_instructor: 'Solo un instructor puede crear un curso.',
+      not_instructor: 'Solo un instructor o un administrador puede crear un curso.',
     } as Record<string, string>,
     statuses: {
       draft: 'Borrador',
@@ -578,14 +580,11 @@ export const panelsLaneText = {
     subjects: {
       loadingLabel: 'Cargando los cursos',
       empty: 'Todavía no tienes cursos. Escribe el nombre del primero y créalo.',
-      emptyAll: 'Todavía no hay cursos.',
       listLabel: 'Cursos',
       counts: (units: number, lessons: number) =>
         `${units} ${units === 1 ? 'unidad' : 'unidades'} y ${lessons} ${lessons === 1 ? 'clase' : 'clases'}`,
       createTitle: 'Nombre del curso nuevo',
       createHint: 'Nace como borrador. Cuando tenga contenido, lo envías a aprobación.',
-      createByInstructor:
-        'Un curso nuevo lo crea su instructor desde su cuenta. Dale ese rol en Personas.',
       createButton: 'Crear curso',
       newButton: 'Crear otro curso',
       creating: 'Creando',

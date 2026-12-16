@@ -1,10 +1,8 @@
 // Mis cursos (D1), el primer panel del instructor. Cada renglón entero abre su curso. Crear uno pide solo el nombre y
-// lleva a su página, donde se llena. Quien no es instructor (el admin) los ve todos y se le explica que los crea un
-// instructor, porque la base solo deja crear a ese rol
+// lleva a su página, donde se llena. Un administrador ve aquí los que da él, y los que crea quedan a su nombre
 import { ChevronRight } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { usePreferences } from '@/app/preferences';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
 import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
@@ -22,8 +20,6 @@ export function CoursesListPanel({ api = instructorApi }: { api?: InstructorApi 
   const [title, setTitle] = useState('');
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
-  const role = usePreferences((state) => state.role);
-  const adminOnly = role === 'admin' || role === 'owner';
 
   const create = async (event: SyntheticEvent) => {
     event.preventDefault();
@@ -45,7 +41,7 @@ export function CoursesListPanel({ api = instructorApi }: { api?: InstructorApi 
       <Loaded state={list.state} reload={list.reload} label={copy.loadingLabel}>
         {(subjects) =>
           subjects.length === 0 ? (
-            <p className="text-sm text-fg-muted">{adminOnly ? copy.emptyAll : copy.empty}</p>
+            <p className="text-sm text-fg-muted">{copy.empty}</p>
           ) : (
             <ul
               aria-label={copy.listLabel}
@@ -75,9 +71,7 @@ export function CoursesListPanel({ api = instructorApi }: { api?: InstructorApi 
           )
         }
       </Loaded>
-      {adminOnly ? (
-        <p className="text-sm text-fg-muted">{copy.createByInstructor}</p>
-      ) : list.state.status === 'loading' ? null : hasCourses && !creating ? (
+      {list.state.status === 'loading' ? null : hasCourses && !creating ? (
         <Button
           variant="secondary"
           className="self-start"

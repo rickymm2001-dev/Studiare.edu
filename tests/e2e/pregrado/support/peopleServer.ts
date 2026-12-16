@@ -148,6 +148,8 @@ const OWN_NAMES = new Set([
 const PHOTO_OBJECT =
   /^\/storage\/v1\/object\/(public\/)?instructor-photos\/([0-9a-f-]{36}\/photo\.jpg)$/;
 const ROLE_ORDER = ['owner', 'admin', 'physician', 'instructor', 'student'];
+/** Quienes administran también pueden dar cursos, sin cambiar de rol */
+const TEACHES: ReadonlySet<string> = new Set(['instructor', 'admin', 'owner']);
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const cors = (request: Request): Record<string, string> => ({
@@ -342,10 +344,10 @@ export async function installPeopleServer(
     return file.photo_state;
   };
 
-  /** La ficha solo es de cuentas con rol instructor */
+  /** La ficha es de cuentas que pueden dar cursos, que son los instructores y quienes administran */
   const instructorOf = (userId: unknown): FakePerson => {
     const row = personOf(userId);
-    if (row?.role !== 'instructor') {
+    if (!row || !TEACHES.has(row.role)) {
       throw new Refusal('Esa cuenta no es de un instructor', 'not_instructor');
     }
     return row;
@@ -361,6 +363,7 @@ export async function installPeopleServer(
             filter === 'all' ||
             (filter === 'promoter' && row.promoter) ||
             (filter === 'admin' && (row.role === 'admin' || row.role === 'owner')) ||
+            (filter === 'instructor' && TEACHES.has(row.role) && files.has(row.user_id)) ||
             row.role === filter,
         )
         .filter((row) =>
@@ -379,12 +382,12 @@ export async function installPeopleServer(
     admin_people_counts: () => ({
       active_students: people.filter((row) => row.role === 'student' && row.courses > 0).length,
       active_instructors: people.filter(
-        (row) => row.role === 'instructor' && (files.get(row.user_id)?.courses.length ?? 0) > 0,
+        (row) => TEACHES.has(row.role) && (files.get(row.user_id)?.courses.length ?? 0) > 0,
       ).length,
       profiles_to_review: people.filter((row) => {
         const file = files.get(row.user_id);
         return (
-          row.role === 'instructor' &&
+          TEACHES.has(row.role) &&
           file !== undefined &&
           file.slug !== null &&
           (file.bio_state === 'review' ||

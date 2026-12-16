@@ -738,13 +738,13 @@ select pg_temp.expect(
   not exists (select 1 from public.subjects where id = current_setting('d1.s3')::uuid)
   and not exists (select 1 from public.blocks where id = current_setting('d1.b4')::uuid),
   'P9. La materia en borrador vacía no se borró con su bloque');
--- El admin sí entra al panel y maneja lo de cualquiera, pero no crea materias
+-- El admin entra al panel, maneja lo de cualquiera y desde 20270112000001 también crea materias a su nombre
 select pg_temp.as_user('adm');
 select pg_temp.expect(
   pg_temp.state(format($q$select public.instr_get_subject(%L)$q$, pg_temp.id('SB'))) = 'ok'
-  and pg_temp.hint($q$select public.instr_create_subject('x', '')$q$) = 'not_instructor'
-  and (select count(*) = 0 from public.instr_list_subjects()),
-  'P9. El admin no pudo ver una materia ajena o pudo crear una a su nombre');
+  and (select count(*) = 0 from public.instr_list_subjects())
+  and pg_temp.hint($q$select public.instr_create_subject('x', '')$q$) = 'ok',
+  'P9. El admin no pudo ver una materia ajena o crear una a su nombre');
 reset role;
 
 -- ===================================================================== P10. Página de citas

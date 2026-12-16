@@ -1,6 +1,7 @@
 // Qué roles ofrece la pantalla Personas para una cuenta y por qué no ofrece los demás. Las reglas son las de
 // engines/roles, las mismas que aplica set_user_role. Se suman las del servidor para el instructor. Solo un alumno pasa
-// a instructor con admin_set_instructor_role, y quien todavía es dueño de materias no deja de serlo hasta reasignarlas
+// a instructor con admin_set_instructor_role. Un administrador ya puede dar cursos, así que no cambia de rol para eso. Y
+// quien tiene cursos a su nombre no queda como alumno hasta reasignarlos
 import { assignableRoles, checkRoleChange, type AppRole } from '@/engines/roles';
 import { peopleLaneText } from '@/i18n/lanes/people';
 
@@ -46,9 +47,8 @@ export function roleChoices(input: {
     note: null,
     choices: ROLE_ORDER.map((value): RoleChoice => {
       if (value === target) return { value, allowed: true, reason: null };
-      // admin_set_instructor_role solo acepta a un alumno, y de un admin a instructor no deja renglón de instructor
-      if (value === 'instructor' && target !== 'student') {
-        return { value, allowed: false, reason: peopleLaneText.failures.instructorOtherRole };
+      if (value === 'instructor' && target === 'admin') {
+        return { value, allowed: false, reason: text.adminTeaches };
       }
       const check = checkRoleChange({ caller, target, next: value, isSelf });
       if (!check.ok) return { value, allowed: false, reason: text.denied[check.reason] };
@@ -56,7 +56,7 @@ export function roleChoices(input: {
       if (!fromEngine.has(value) && value !== 'instructor') {
         return { value, allowed: false, reason: text.denied.not_admin };
       }
-      if (target === 'instructor' && subjectCount > 0) {
+      if (value === 'student' && subjectCount > 0) {
         return { value, allowed: false, reason: text.keepSubjects(subjectCount) };
       }
       return { value, allowed: true, reason: null };

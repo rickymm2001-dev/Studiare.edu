@@ -76,6 +76,8 @@ export const peopleLaneText = {
     you: 'Es tu cuenta',
     access: 'Cursos que puede ver',
     accessHint: 'Dale o quítale un curso',
+    staffFile: 'Ficha de instructor',
+    staffFileHint: 'Su semblanza y su foto, si da cursos',
   },
   device: {
     title: 'Dispositivo',
@@ -177,6 +179,8 @@ export const peopleLaneText = {
       cannot_remove_owner: 'Nadie puede quitar al dueño.',
       only_owner_manages_admins: 'Solo el dueño puede nombrar o quitar administradores.',
     } satisfies Record<RoleChangeDenied, string>,
+    adminTeaches:
+      'Un administrador ya puede dar cursos sin cambiar de rol. Elígelo como instructor en Cursos y precios.',
     keepSubjects: (count: number) =>
       count === 1
         ? 'Primero pasa su curso a otro instructor en Cursos y precios.'
@@ -276,7 +280,8 @@ export const peopleLaneText = {
     invalid: 'Revisa los datos e inténtalo de nuevo.',
     unknown: 'No se pudo completar. Inténtalo de nuevo.',
     log_missing: 'La bitácora aún no está disponible en el servidor.',
-    instructorOtherRole: 'Solo un alumno puede pasar a instructor. Primero déjalo como alumno.',
+    instructorOtherRole:
+      'Esa cuenta no puede pasar a instructor. Si es administrador, ya puede dar cursos sin cambiar de rol.',
     instructorHasSubjects: 'Primero pasa sus cursos a otro instructor en Cursos y precios.',
     accountMissing: 'Esa cuenta ya no existe.',
   },

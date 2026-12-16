@@ -239,6 +239,7 @@ export function PeoplePanel({
           person={open}
           callerRole={caller?.role ?? 'student'}
           isSelf={open.userId === (caller?.authId ?? null)}
+          fileFirst={target?.instructorFile === true && open.userId === wanted?.userId}
           onChanged={() => {
             refresh();
             recount();

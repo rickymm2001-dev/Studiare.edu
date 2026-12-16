@@ -1,5 +1,6 @@
 // La ficha de una persona en Personas, debajo de la tabla. La de un alumno lleva sus cursos abiertos, sus dispositivos y su
-// historial (lámina 4). La de un instructor empieza con su semblanza y su foto, y lo demás queda cerrado abajo (lámina 5)
+// historial (lámina 4). La de un instructor empieza con su semblanza y su foto, y lo demás queda cerrado abajo (lámina 5).
+// Un administrador también puede dar cursos, así que la suya lleva esa misma ficha de instructor en un apartado cerrado
 import { useEffect, useRef, useState } from 'react';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type { DirectoryApi, DirectoryRow } from '@/data/admin/people/directoryTypes';
@@ -26,6 +27,7 @@ export function PersonCard({
   person,
   callerRole,
   isSelf,
+  fileFirst = false,
   onChanged,
   onClose,
 }: {
@@ -36,12 +38,15 @@ export function PersonCard({
   person: DirectoryRow;
   callerRole: AppRole;
   isSelf: boolean;
+  /** Se llegó con Crear perfil, así que la ficha de instructor de un administrador empieza abierta */
+  fileFirst?: boolean;
   /** Cambió algo que la tabla o los conteos muestran */
   onChanged: () => void;
   onClose: () => void;
 }) {
   const name = personName(person);
   const instructor = person.role === 'instructor';
+  const staff = person.role === 'admin' || person.role === 'owner';
   const [logKey, setLogKey] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -94,6 +99,16 @@ export function PersonCard({
       </div>
 
       {instructor ? <InstructorFilePanel api={files} person={person} onChanged={changed} /> : null}
+      {staff ? (
+        <Disclosure
+          lazy
+          defaultOpen={fileFirst}
+          title={bigTitle(text.card.staffFile)}
+          summary={text.card.staffFileHint}
+        >
+          <InstructorFilePanel api={files} person={person} onChanged={changed} />
+        </Disclosure>
+      ) : null}
 
       <Disclosure
         lazy

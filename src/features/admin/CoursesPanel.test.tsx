@@ -169,6 +169,11 @@ describe('CoursesPanel. La hoja del curso', () => {
       'href',
       panelsNav.paths.adminPeople,
     );
+    // Un administrador también da cursos, así que puede crear uno a su nombre
+    expect(screen.getByRole('link', { name: copy.newCourseOwnLink })).toHaveAttribute(
+      'href',
+      panelsNav.paths.instructorCourses,
+    );
   });
 
   it('sin cursos lo dice, y una falla de la lista se reintenta', async () => {

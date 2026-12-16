@@ -42,18 +42,32 @@ describe('roleChoices', () => {
     );
   });
 
-  it('un instructor con materias no se mueve hasta reasignarlas', () => {
+  it('un instructor con cursos no queda como alumno hasta reasignarlos, pero sí puede ser administrador', () => {
     const result = roleChoices({
       caller: 'owner',
       target: 'instructor',
       isSelf: false,
       subjectCount: 2,
     });
-    expect(result.choices.filter((c) => c.allowed).map((c) => c.value)).toEqual(['instructor']);
+    expect(result.choices.filter((c) => c.allowed).map((c) => c.value)).toEqual([
+      'instructor',
+      'admin',
+    ]);
     expect(result.choices.find((c) => c.value === 'student')?.reason).toContain('2 cursos');
   });
 
-  it('de admin a instructor no se ofrece, porque el servidor solo pasa alumnos a instructor', () => {
+  it('un administrador que da cursos tampoco queda como alumno hasta reasignarlos', () => {
+    const result = roleChoices({
+      caller: 'owner',
+      target: 'admin',
+      isSelf: false,
+      subjectCount: 1,
+    });
+    expect(result.choices.filter((c) => c.allowed).map((c) => c.value)).toEqual(['admin']);
+    expect(result.choices.find((c) => c.value === 'student')?.reason).toContain('su curso');
+  });
+
+  it('de admin a instructor no se ofrece, porque ya puede dar cursos sin cambiar de rol', () => {
     const result = roleChoices({
       caller: 'owner',
       target: 'admin',
@@ -62,9 +76,7 @@ describe('roleChoices', () => {
     });
     const instructor = result.choices.find((c) => c.value === 'instructor');
     expect(instructor?.allowed).toBe(false);
-    expect(instructor?.reason).toBe(
-      'Solo un alumno puede pasar a instructor. Primero déjalo como alumno.',
-    );
+    expect(instructor?.reason).toContain('ya puede dar cursos sin cambiar de rol');
     expect(result.choices.find((c) => c.value === 'student')?.allowed).toBe(true);
   });
 
