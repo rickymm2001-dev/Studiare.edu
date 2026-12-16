@@ -1,4 +1,4 @@
-// Los nombres de quienes dieron la clase, en una frase (Joss Millet y Paco Avilés)
+// Los nombres de quienes dieron la clase, en una frase (Joss Millet y Paco Murguía)
 import type { AlumniTeacher } from '@/data/alumniReviews/alumniReviews';
 import { alumniLaneText } from '@/i18n/lanes/alumniReviews';
 

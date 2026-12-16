@@ -13,7 +13,8 @@ const percent = (pct: number) => `${pct.toLocaleString('es-MX')} %`;
 export const alumniLaneText = {
   teachers: {
     joss_millet: 'Joss Millet',
-    paco_aviles: 'Paco Avilés',
+    // La clave interna se queda como nació, porque la base solo acepta esa. Lo que se lee es el nombre
+    paco_aviles: 'Paco Murguía',
   } satisfies Record<AlumniTeacher, string>,
   rating: (rating: number) => (rating === 1 ? '1 estrella' : `${String(rating)} estrellas`),
   page: {

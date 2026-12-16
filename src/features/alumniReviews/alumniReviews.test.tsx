@@ -35,7 +35,7 @@ async function openSurvey(
 
 async function fill(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(form.name), '  Ana   Pérez ');
-  await user.click(screen.getByRole('checkbox', { name: 'Paco Avilés' }));
+  await user.click(screen.getByRole('checkbox', { name: 'Paco Murguía' }));
   await user.click(screen.getByRole('checkbox', { name: 'Joss Millet' }));
   await user.click(screen.getByRole('checkbox', { name: 'Fisiología' }));
   await user.click(screen.getByRole('checkbox', { name: 'Bioquímica' }));
@@ -220,7 +220,7 @@ describe('la sección del curso', () => {
     );
     expect(await screen.findByText(text.course.note)).toBeVisible();
     expect(screen.getByRole('img', { name: '5 estrellas' })).toBeVisible();
-    expect(screen.getByText('Clases con Joss Millet y Paco Avilés')).toBeVisible();
+    expect(screen.getByText('Clases con Joss Millet y Paco Murguía')).toBeVisible();
     rerender(<AlumniReviews key="b" subjectId="b" load={() => Promise.resolve(null)} />);
     await waitFor(() => {
       expect(screen.queryByText(text.course.title)).toBeNull();

@@ -6,7 +6,7 @@ Pedido de Ricardo del 15 de diciembre de 2026. Una encuesta pública y corta par
 
 - `/resena` es la encuesta. No pide cuenta y está pensada para abrirse desde WhatsApp
 - Primero avisa que la página nueva es www.studiare.com.mx
-- Pide nombre, correo (opcional), quién dio clase (Joss Millet, Paco Avilés o los dos), todas las materias que tomó, estrellas, reseña y permiso para publicarla
+- Pide nombre, correo (opcional), quién dio clase (Joss Millet, Paco Murguía o los dos), todas las materias que tomó, estrellas, reseña y permiso para publicarla
 - Antes de enviar pregunta si le interesa Investigación, solo Sí o No. Con Sí el correo se vuelve necesario, y la persona entra al registro anticipado que ya existe (docs/REGISTRO_ANTICIPADO.md), que es el que manda el código
 - Se pueden marcar también las materias ocultas (hoy Fisiología, Inmunología y Estudios de laboratorio), porque un exalumno pudo tomarlas. Su reseña sale cuando la materia se publique
 - El porcentaje sale de la base (el de la encuesta de Investigación). Cuando se acaban los códigos, el texto cambia solo a avisar cuando abra
