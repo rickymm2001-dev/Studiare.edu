@@ -89,16 +89,11 @@ const buyCourse = () =>
   screen.getByRole('button', { name: text.units.buyCourseLabel('Biología de prueba') });
 
 describe('Ficha nueva de un curso, cabecera y pestañas', () => {
-  it('muestra las migas Cursos y el curso, el título, la descripción y los dos precios del catálogo', async () => {
+  it('muestra Volver a la tienda, el título, la descripción y los dos precios del catálogo', async () => {
     open();
     expect(await ready()).toBeVisible();
-    const crumbs = screen.getByRole('navigation', { name: text.breadcrumbLabel });
-    expect(within(crumbs).getByRole('link', { name: text.crumbCatalog })).toHaveAttribute(
-      'href',
-      '/cursos',
-    );
-    expect(within(crumbs).getByText('Biología de prueba')).toHaveAttribute('aria-current', 'page');
-    expect(within(crumbs).getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: text.backToStore })).toHaveAttribute('href', '/cursos');
+    expect(screen.queryByRole('navigation', { name: text.breadcrumbLabel })).toBeNull();
     expect(screen.getByText('Descripción del curso de prueba.')).toBeVisible();
     const prices = screen.getByRole('list', { name: text.prices.label });
     expect(

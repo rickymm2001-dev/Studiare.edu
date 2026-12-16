@@ -22,7 +22,11 @@ import {
   type PublishProfileResult,
   type SaveProfileResult,
 } from '@/data/instructor/profiles';
-import { cloudOrLoad } from '@/features/store/loaders';
+import {
+  cloudOrLoad,
+  defaultLoadCatalog,
+  defaultLoadPublicReviews,
+} from '@/features/store/loaders';
 
 export interface InstructorCardView extends InstructorCard {
   photoUrl: string | null;
@@ -168,4 +172,42 @@ export const defaultProfileAdminApi: ProfileAdminApi = {
     const cloud = await cloudOrLoad();
     return cloud ? publishInstructorProfile(cloud, userId, publish) : noCloudSession;
   },
+};
+
+// Las reseñas de los cursos de un instructor, para su perfil público (lámina 7 del 16 de diciembre de 2026). Salen de
+// las reseñas visibles de cada materia que da, con la misma función pública de la ficha. El promedio se pondera por
+// el número de reseñas de cada materia. Un fallo en una materia la deja fuera, y si fallan todas es failed
+export interface InstructorReviewView {
+  rating: number;
+  body: string;
+  updatedAt: string;
+  displayName: string;
+  courseTitle: string;
+}
+export type InstructorReviewsResult =
+  | { ok: true; average: number; count: number; reviews: InstructorReviewView[] }
+  | { ok: false; reason: 'failed' };
+export type LoadInstructorReviews = (subjectSlugs: readonly string[]) => Promise<InstructorReviewsResult>;
+
+export const defaultLoadInstructorReviews: LoadInstructorReviews = async (subjectSlugs) => {
+  if (subjectSlugs.length === 0) return { ok: true, average: 0, count: 0, reviews: [] };
+  const catalog = await defaultLoadCatalog();
+  if (!catalog.ok) return failed;
+  const subjects = catalog.catalog.subjects.filter((subject) => subjectSlugs.includes(subject.slug));
+  const results = await Promise.all(
+    subjects.map(async (subject) => ({ subject, result: await defaultLoadPublicReviews(subject.id) })),
+  );
+  if (subjects.length > 0 && results.every(({ result }) => !result.ok)) return failed;
+  let count = 0;
+  let weighted = 0;
+  const reviews: InstructorReviewView[] = [];
+  for (const { subject, result } of results) {
+    if (!result.ok || !result.reviews) continue;
+    count += result.reviews.count;
+    weighted += result.reviews.average * result.reviews.count;
+    for (const review of result.reviews.reviews)
+      reviews.push({ ...review, courseTitle: subject.title });
+  }
+  reviews.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return { ok: true, average: count > 0 ? weighted / count : 0, count, reviews };
 };

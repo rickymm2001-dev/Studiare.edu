@@ -42,22 +42,18 @@ export const supportLaneText = {
   // ------------------------------------------------------------------------------- Ficha del curso
   perks: {
     regionLabel: 'Seguimiento de tu instructor',
-    kicker: 'Incluido con tu compra',
     title: 'No estudias solo. Tu instructor te acompaña',
     titleLead: 'No estudias solo.',
     titleAccent: 'Tu instructor te acompaña.',
-    intro: (instructor: string) =>
-      `Las dudas no esperan al siguiente parcial. Con este curso tienes línea directa con ${instructor}.`,
-    credential: (credential: string) => credential,
     tiers: {
       whatsapp: {
         badge: 'Desde una clase',
         title: 'Dudas por WhatsApp',
         body: (min: number, max: number) =>
-          `Escríbele directo y recibe respuesta en ${replyWindow(min, max)}. Tu mensaje sale con la clase y el minuto exactos, para que no tengas que explicar dónde te perdiste.`,
+          `Recibe respuesta en ${replyWindow(min, max)}. Tu mensaje sale con la clase y el minuto exactos, para que no tengas que explicar dónde te perdiste.`,
       },
       group: {
-        badge: (pct: number) => `Desde ${pct} % del curso`,
+        badge: (pct: number) => `A partir de la compra del ${pct}% del curso`,
         ribbon: 'El más completo',
         title: 'WhatsApp y sesión en vivo cada semana',
         body: 'Arma tu grupo con tus amigos y resuelvan dudas en vivo con tu instructor por Google Meet. Es opcional, entras las semanas que lo necesites.',
@@ -65,7 +61,9 @@ export const supportLaneText = {
     },
     slot: (day: number, time: string) =>
       `Sesión en vivo cada ${weekday(day)} a las ${hourLabel(time)}`,
-    hours: (hours: string) => `Contesta ${hours}`,
+    // El horario se guarda como «de 8 a 22 h». En la ficha se lee completo, como en la lámina 3
+    hours: (hours: string) =>
+      `Tu instructor responde en un horario ${hours.trim().replace(/ h\.?$/, ' horas')}`,
     groupSize: (max: number) => `Grupos de hasta ${max} personas`,
     status: {
       group: 'Ya tienes WhatsApp y la sesión semanal. Encuéntralos en Mis cursos.',
@@ -75,8 +73,9 @@ export const supportLaneText = {
     cart: {
       unlocks: (pct: number) =>
         `Con lo que llevas en tu carrito tendrías ${pct} % del curso y desbloqueas la sesión semanal en vivo.`,
+      /** missing son clases, no puntos de porcentaje */
       whatsapp: (pct: number, missing: number) =>
-        `Con tu carrito tendrías ${pct} % del curso y WhatsApp con tu instructor. Agrega ${missing} % más para la sesión semanal.`,
+        `Con tu carrito tendrías ${pct} % del curso y WhatsApp con tu instructor. Agrega ${missing === 1 ? '1 clase' : `${missing} clases`} más para acceder a la sesión semanal.`,
     },
     fine: 'El seguimiento dura lo mismo que tu acceso al curso. La sesión en vivo es en grupo.',
   },
@@ -92,7 +91,9 @@ export const supportLaneText = {
     whatsappLabel: (instructor: string, subject: string) =>
       `Escribir por WhatsApp a ${instructor}, dudas de ${subject}`,
     reply: (min: number, max: number) => `Respuesta en ${replyWindow(min, max)}`,
-    hours: (hours: string) => `Contesta ${hours}`,
+    // El horario se guarda como «de 8 a 22 h». En la ficha se lee completo, como en la lámina 3
+    hours: (hours: string) =>
+      `Tu instructor responde en un horario ${hours.trim().replace(/ h\.?$/, ' horas')}`,
     upsell: (missing: number) =>
       `Te faltan ${missing} % del curso para entrar a la sesión semanal en vivo con tu grupo.`,
     upsellLink: 'Completar mi curso',

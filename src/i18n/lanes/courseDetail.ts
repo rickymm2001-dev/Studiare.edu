@@ -4,7 +4,8 @@
 // carril: los beneficios (content.store.includes), la nota de devolución y los avisos del carrito (cart)
 export const courseDetailLaneText = {
   breadcrumbLabel: 'Ruta de navegación',
-  crumbCatalog: 'Cursos',
+  /** El enlace de arriba de la ficha, en lugar de las migas */
+  backToStore: 'Volver a la tienda',
   loading: 'Cargando el curso',
   prices: {
     label: 'Precios del curso',
@@ -60,6 +61,28 @@ export const courseDetailLaneText = {
     taxes: 'Impuestos incluidos',
     empty: 'Tu carrito está vacío. Agrega una clase, una unidad o el curso completo.',
     benefitsLabel: 'Con tu compra',
+    /** El título de los beneficios, como en la lámina 3 del 16 de diciembre de 2026 */
+    includesTitle: 'Incluye:',
+    /** Los renglones del seguimiento que entran sin costo con lo que lleva (láminas 5, 6 y 8) */
+    perks: {
+      whatsapp: 'Asesoría por WhatsApp',
+      live: 'Sesiones semanales en vivo',
+      /** Con dos cursos o más en el carrito se dice de cuál es cada renglón */
+      of: (perk: string, course: string) => `${perk} (${course})`,
+      quantity: '-',
+      free: 'Gratis',
+    },
+    /** El mensaje del seguimiento según cuánto del curso tendría con su carrito */
+    support: {
+      full: '¡Excelente elección! Desbloqueaste el 100% del curso. Tienes acceso a todas las clases y a las sesiones semanales en vivo.',
+      group: (saved: number) =>
+        saved > 0
+          ? `¡Sesiones semanales incluidas! Estás a un paso de llevarte el 100% del curso. Agrega el curso hoy y ahorra el equivalente a ${saved === 1 ? '1 clase' : `${String(saved)} clases`}.`
+          : '¡Sesiones semanales incluidas! Estás a un paso de llevarte el 100% del curso.',
+      whatsapp: (missing: number) =>
+        `Agrega ${missing === 1 ? '1 clase' : `${String(missing)} clases`} o accede al curso completo para desbloquear las sesiones en vivo, y ahorra mientras dominas el temario.`,
+      of: (course: string, message: string) => `${course}. ${message}`,
+    },
     pay: 'Ir a pagar',
     mobileBarLabel: 'Total de tu carrito',
   },

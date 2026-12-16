@@ -224,7 +224,7 @@ export function CourseCatalogScreen({
                     data-tree-panel
                     className={cn(!treeOpen && 'max-lg:hidden', 'max-lg:mt-3')}
                   >
-                    <CourseCatalogTree courses={shown} upcoming={upcoming} query={query} />
+                    <CourseCatalogTree courses={shown} upcoming={upcoming} />
                   </div>
                 </>
               ) : null}

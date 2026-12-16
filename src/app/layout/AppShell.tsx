@@ -7,6 +7,7 @@ import logoUrl from '@/assets/brand/studiare-logo.png';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { isPregradoBuild } from '@/config/audience';
 import { accessLaneText } from '@/i18n/lanes/access';
+import { migrationLaneText } from '@/i18n/lanes/migration';
 import { t } from '@/i18n/core';
 import { cn } from '@/ui/cn';
 import { useOnlineStatus } from '@/ui/hooks/use-online-status';
@@ -60,6 +61,8 @@ const ENTRY_PATHS: readonly string[] = [
   accessLaneText.paths.signUp,
   accessLaneText.paths.signIn,
   accessLaneText.paths.forgot,
+  // Crear contraseña del alumno migrado usa el mismo marco que Recuperar (lámina 1 del 16 de diciembre de 2026)
+  migrationLaneText.paths.createPassword,
 ];
 // En el teléfono la barra del visitante lleva Blog, Cursos, el carrito, Entrar y Crear cuenta. Para que quepan sin
 // encimarse, ahí el logotipo se recorta a su isotipo, que es el primer cuadro de la imagen

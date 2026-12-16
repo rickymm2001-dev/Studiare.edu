@@ -4,6 +4,7 @@ import {
   googleCalendarLink,
   nextSlotLocal,
   coveragePct,
+  lessonsToLive,
   normalizeGroupCode,
   pointsToLive,
   supportTier,
@@ -47,6 +48,21 @@ describe('porcentaje de la materia', () => {
     };
     expect(coveragePct(three, [{ scope: 'lesson', lessonId: 'a' }])).toBe(33);
     expect(coveragePct({ id: 'S0', blocks: [] }, [{ scope: 'subject', subjectId: 'S0' }])).toBe(0);
+  });
+});
+
+describe('clases que faltan para la sesión en vivo', () => {
+  it('cuenta las clases con la misma regla del porcentaje', () => {
+    expect(lessonsToLive(subject, [], 50)).toBe(2);
+    expect(lessonsToLive(subject, [{ scope: 'lesson', lessonId: 'L4' }], 50)).toBe(1);
+    expect(lessonsToLive(subject, [{ scope: 'block', blockId: 'B1' }], 50)).toBe(0);
+    const three = {
+      id: 'S3',
+      blocks: [{ id: 'B', lessons: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] }],
+    };
+    // Con una de tres va en 33 %. Con dos llega a 66 %
+    expect(lessonsToLive(three, [{ scope: 'lesson', lessonId: 'a' }], 50)).toBe(1);
+    expect(lessonsToLive({ id: 'S0', blocks: [] }, [], 50)).toBe(0);
   });
 });
 

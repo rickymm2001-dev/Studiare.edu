@@ -84,13 +84,14 @@ function perks(access: AccessEntry[] = [], api = fakeApi()) {
 }
 
 describe('la franja del seguimiento en la ficha', () => {
-  it('vende los dos niveles con la ventana de respuesta, la formación y la sesión semanal', async () => {
+  it('vende los dos niveles con la ventana de respuesta, el horario y la sesión semanal', async () => {
     perks();
     const region = await screen.findByRole('region', { name: text.perks.title });
     expect(within(region).getByText(text.perks.tiers.whatsapp.title)).toBeVisible();
     expect(within(region).getByText(text.perks.tiers.group.title)).toBeVisible();
     expect(within(region).getByText(text.perks.tiers.group.badge(50))).toBeVisible();
-    expect(within(region).getByText(publicSupport.instructorCredential ?? '')).toBeVisible();
+    // Desde la lámina 3 del 16 de diciembre de 2026 la ficha ya no muestra la formación del instructor
+    expect(within(region).queryByText(publicSupport.instructorCredential ?? '')).toBeNull();
     expect(within(region).getByText(text.perks.slot(4, '20:00'))).toBeVisible();
     expect(
       within(region).getByText(text.perks.tiers.whatsapp.body(4, 6), { exact: false }),

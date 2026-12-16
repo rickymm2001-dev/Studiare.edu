@@ -215,8 +215,8 @@ describe('Catálogo de cursos nuevo, encabezado y tarjetas', () => {
   });
 });
 
-describe('Catálogo de cursos nuevo, temario en árbol', () => {
-  it('cada curso lleva su título y Ver todas las unidades con su número, y el primero nace abierto', async () => {
+describe('Catálogo de cursos nuevo, lista de cursos de la izquierda', () => {
+  it('cada curso lleva solo su título, que abre su ficha, y debajo la nota para conocer su temario', async () => {
     open();
     await list();
     const nav = within(tree());
@@ -224,47 +224,13 @@ describe('Catálogo de cursos nuevo, temario en árbol', () => {
       'href',
       '/cursos/materia-de-prueba',
     );
-    const first = nav.getByRole('button', { name: text.tree.unitsOf('Materia de prueba', 2) });
-    expect(first).toHaveAttribute('aria-expanded', 'true');
-    expect(first).toHaveTextContent(`${text.tree.seeUnits} (2)`);
-    const second = nav.getByRole('button', { name: text.tree.unitsOf('Anatomía de prueba', 1) });
-    expect(second).toHaveAttribute('aria-expanded', 'false');
-    expect(document.getElementById(second.getAttribute('aria-controls') ?? '')).not.toBeVisible();
-    expect(nav.queryByRole('link', { name: /Alfa del corazón/ })).toBeNull();
-  });
-
-  it('las unidades abren y cierran con su botón, y la unidad y sus clases llevan a la ficha en esa unidad', async () => {
-    const user = userEvent.setup();
-    open();
-    await list();
-    const nav = within(tree());
-    const unit = nav.getByRole('link', { name: 'Bloque uno (3 clases)' });
-    expect(unit).toHaveAttribute('href', '/cursos/materia-de-prueba?unidad=bloque-uno');
-    expect(nav.queryByRole('link', { name: 'Clase dos' })).toBeNull();
-    const toggle = nav.getByRole('button', { name: text.tree.lessonsOf('Bloque uno') });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    const lessons = nav.getByRole('list', { name: text.tree.lessonsListOf('Bloque uno') });
-    expect(
-      within(lessons)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual(['Clase uno', 'Clase dos', 'Clase tres']);
-    expect(nav.getByRole('link', { name: 'Clase dos' })).toHaveAttribute(
-      'href',
-      '/cursos/materia-de-prueba?unidad=bloque-uno',
-    );
-    await user.click(toggle);
-    expect(nav.queryByRole('link', { name: 'Clase dos' })).toBeNull();
-    // Una unidad sin clases no tiene nada que abrir
-    expect(nav.getByRole('link', { name: 'Bloque dos (0 clases)' })).toBeVisible();
-    expect(nav.queryByRole('button', { name: text.tree.lessonsOf('Bloque dos') })).toBeNull();
-    // Y Ver todas las unidades se cierra
-    const units = nav.getByRole('button', { name: text.tree.unitsOf('Materia de prueba', 2) });
-    await user.click(units);
-    expect(units).toHaveAttribute('aria-expanded', 'false');
+    expect(nav.getByRole('link', { name: 'Anatomía de prueba' })).toBeVisible();
+    // Sin árbol de unidades ni de clases (lámina 2 del 16 de diciembre de 2026)
+    expect(nav.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      text.treeToggle,
+    ]);
     expect(nav.queryByRole('link', { name: /Bloque uno/ })).toBeNull();
+    expect(nav.getByText(text.tree.hint)).toBeVisible();
   });
 
   it('en el teléfono el temario va plegado bajo un botón que lo abre', async () => {
@@ -331,7 +297,7 @@ describe('Catálogo de cursos nuevo, curso próximo', () => {
 });
 
 describe('Catálogo de cursos nuevo, búsqueda, orden y estados', () => {
-  it('busca por título de materia, de unidad o de clase, y abre en el árbol la rama donde está', async () => {
+  it('busca por título de materia, de unidad o de clase, y la lista de la izquierda sigue a la búsqueda', async () => {
     const user = userEvent.setup();
     open({ loadUpcoming: upcomingOf(UPCOMING) });
     await list();
@@ -340,12 +306,12 @@ describe('Catálogo de cursos nuevo, búsqueda, orden y estados', () => {
     expect(await cardTitles()).toEqual(['Anatomía de prueba']);
     expect(screen.getByRole('status')).toHaveTextContent(shared.resultCount(1));
     expect(screen.getByTestId('where')).toHaveTextContent('/cursos?q=CORAZON');
-    expect(within(tree()).getByRole('link', { name: /Alfa del corazón/ })).toBeVisible();
+    expect(within(tree()).getByRole('link', { name: 'Anatomía de prueba' })).toBeVisible();
     expect(within(tree()).queryByRole('link', { name: 'Materia de prueba' })).toBeNull();
     await user.clear(search);
     await user.type(search, 'clase tres');
     expect(await cardTitles()).toEqual(['Materia de prueba']);
-    expect(within(tree()).getByRole('link', { name: 'Clase tres' })).toBeVisible();
+    expect(within(tree()).getByRole('link', { name: 'Materia de prueba' })).toBeVisible();
     await user.clear(search);
     await user.type(search, 'proximo');
     expect(await cardTitles()).toEqual(['Curso próximo de prueba']);

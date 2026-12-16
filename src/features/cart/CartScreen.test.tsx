@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuoteResult } from '@/data/commerce/cartCheckout';
 import { addToCart, readCart, resetCartMemory } from '@/data/commerce/cartStore';
 import { t } from '@/i18n/es-MX';
+import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { CartScreen, type CartScreenProps } from './CartScreen';
 import { A, accepted, B, C, CHECKOUT, line, rejected } from './cartTestKit';
 
@@ -17,6 +18,7 @@ beforeEach(() => {
 });
 
 const copy = t.lanes.cart;
+const detail = courseDetailLaneText.cart;
 const price = (mxn: number): string => t.billing.price(mxn);
 
 function Where() {
@@ -37,6 +39,10 @@ function mount(props: CartScreenProps = {}) {
     </MemoryRouter>,
   );
 }
+
+/** La lista de cursos de la izquierda. La caja Tu carrito trae otra lista, la de lo que incluye */
+const findLines = async () =>
+  within(await screen.findByRole('region', { name: copy.screen.linesLabel })).findByRole('list');
 
 const fill = (...ids: string[]) => {
   for (const id of ids) addToCart(id);
@@ -81,7 +87,7 @@ describe('el carrito con cursos', () => {
     const quote = vi.fn(() => Promise.resolve(two('PRUEBA', 10)));
     mount({ quote });
     expect(screen.getByText(copy.screen.loading)).toBeInTheDocument();
-    const list = await screen.findByRole('list');
+    const list = await findLines();
     expect(within(list).getByText('Anatomía del tórax')).toBeVisible();
     expect(within(list).getByText('Fisiología renal')).toBeVisible();
     expect(quote).toHaveBeenCalledWith([A, B], null, null);
@@ -98,7 +104,7 @@ describe('el carrito con cursos', () => {
       Promise.resolve(accepted(ids.map((id) => line(id, 40)))),
     );
     mount({ quote });
-    await screen.findByRole('list');
+    await findLines();
     fireEvent.click(
       screen.getByRole('button', { name: copy.screen.removeLabel('Anatomía del tórax') }),
     );
@@ -112,7 +118,7 @@ describe('el carrito con cursos', () => {
   it('al quitar el último curso queda el estado vacío', async () => {
     fill(A);
     mount({ quote: () => Promise.resolve(accepted([line(A, 40)])) });
-    await screen.findByRole('list');
+    await findLines();
     fireEvent.click(
       screen.getByRole('button', { name: copy.screen.removeLabel('Anatomía del tórax') }),
     );
@@ -128,7 +134,7 @@ describe('el carrito con cursos', () => {
     mount({ quote });
     expect(await screen.findByText(copy.screen.error.title)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: t.states.error.retry }));
-    expect(await screen.findByRole('list')).toBeVisible();
+    expect(await findLines()).toBeVisible();
     expect(quote).toHaveBeenCalledTimes(2);
   });
 
@@ -147,7 +153,7 @@ describe('cupones', () => {
       Promise.resolve(code ? two(code, 12) : two()),
     );
     mount({ quote });
-    await screen.findByRole('list');
+    await findLines();
     fireEvent.change(screen.getByLabelText(copy.coupon.label), { target: { value: ' ahorro5 ' } });
     fireEvent.click(screen.getByRole('button', { name: copy.coupon.apply }));
     // El texto sale en el cuadro del cupón y en el aviso para lectores de pantalla
@@ -170,7 +176,7 @@ describe('cupones', () => {
         Promise.resolve(code ? rejected('coupon_invalid', { couponReason: reason }) : two()),
       );
       mount({ quote });
-      await screen.findByRole('list');
+      await findLines();
       fireEvent.change(screen.getByLabelText(copy.coupon.label), { target: { value: 'MALO1' } });
       fireEvent.click(screen.getByRole('button', { name: copy.coupon.apply }));
       expect(await screen.findByText(message)).toBeVisible();
@@ -195,7 +201,7 @@ describe('pagar', () => {
     );
     const redirect = vi.fn();
     mount({ quote: () => Promise.resolve(two('PRUEBA', 10)), start, redirect });
-    await screen.findByRole('list');
+    await findLines();
     fireEvent.click(
       screen.getByRole('radio', { name: new RegExp(t.lanes.commerce.purchase.methods.spei.label) }),
     );
@@ -224,7 +230,7 @@ describe('pagar', () => {
       }),
     );
     mount({ quote: () => Promise.resolve(accepted([line(A, 40)])), start });
-    await screen.findByRole('list');
+    await findLines();
     fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
     expect((await screen.findByTestId('where')).textContent).toBe(
       `${t.lanes.commerce.paths.purchaseResult}?carrito=${CHECKOUT}`,
@@ -241,7 +247,7 @@ describe('pagar', () => {
       Promise.resolve({ ok: false as const, reason: 'price_changed' as const, amountCents: 15000 }),
     );
     mount({ quote, start });
-    await screen.findByRole('list');
+    await findLines();
     fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
     expect(await screen.findByText(copy.pay.totalChanged(price(150)))).toBeVisible();
     expect(quote).toHaveBeenCalledTimes(2);
@@ -334,7 +340,7 @@ describe('pagar', () => {
             }),
           ),
       });
-      await screen.findByRole('list');
+      await findLines();
       expect(screen.queryByRole('checkbox')).toBeNull();
     });
   });
@@ -342,7 +348,7 @@ describe('pagar', () => {
   it('OXXO se desactiva con su explicación cuando el total pasa del tope del servidor', async () => {
     fill(A, B);
     mount({ quote: () => Promise.resolve(two(null, 0, 100)) });
-    await screen.findByRole('list');
+    await findLines();
     const oxxo = screen.getByRole('radio', {
       name: new RegExp(t.lanes.commerce.purchase.methods.oxxo.label),
     });
@@ -353,7 +359,7 @@ describe('pagar', () => {
   it('OXXO sigue disponible si el total no pasa del tope', async () => {
     fill(A, B);
     mount({ quote: () => Promise.resolve(two(null, 0, 5000)) });
-    await screen.findByRole('list');
+    await findLines();
     expect(
       screen.getByRole('radio', { name: new RegExp(t.lanes.commerce.purchase.methods.oxxo.label) }),
     ).toBeEnabled();
@@ -366,7 +372,7 @@ describe('pagar', () => {
       Promise.resolve({ ok: false as const, reason: 'method_limit' as const }),
     );
     mount({ quote, start });
-    await screen.findByRole('list');
+    await findLines();
     fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
     expect(await screen.findByRole('alert')).toHaveTextContent(copy.pay.failures.method_limit);
     await waitFor(() => {
@@ -385,7 +391,7 @@ describe('pagar', () => {
     fill(A);
     const start = vi.fn(() => Promise.resolve({ ok: false as const, reason }));
     mount({ quote: () => Promise.resolve(accepted([line(A, 40)])), start });
-    await screen.findByRole('list');
+    await findLines();
     fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
     expect(await screen.findByRole('alert')).toHaveTextContent(copy.pay.failures[reason]);
   });
@@ -398,7 +404,7 @@ describe('pagar con Mercado Pago (bandera courseMercadoPago)', () => {
   it('prendida, la única forma de pago es Mercado Pago, ya elegida, con su explicación', async () => {
     fill(A, B);
     mount({ quote: () => Promise.resolve(two(null, 0, 100)), mercadoPago: () => true });
-    await screen.findByRole('list');
+    await findLines();
     const radios = screen.getAllByRole('radio');
     expect(radios).toHaveLength(1);
     const mp = screen.getByRole('radio', { name: new RegExp(methods.mercadopago.label) });
@@ -428,7 +434,7 @@ describe('pagar con Mercado Pago (bandera courseMercadoPago)', () => {
       redirect,
       mercadoPago: () => true,
     });
-    await screen.findByRole('list');
+    await findLines();
     fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
     await waitFor(() => {
       expect(redirect).toHaveBeenCalledWith(MP_URL);
@@ -457,7 +463,7 @@ describe('pagar con Mercado Pago (bandera courseMercadoPago)', () => {
       start,
       mercadoPago: () => true,
     });
-    await screen.findByRole('list');
+    await findLines();
     fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
     expect((await screen.findByTestId('where')).textContent).toBe(
       `${t.lanes.commerce.paths.purchaseResult}?carrito=${CHECKOUT}`,
@@ -472,7 +478,7 @@ describe('pagar con Mercado Pago (bandera courseMercadoPago)', () => {
       start,
       mercadoPago: () => false,
     });
-    await screen.findByRole('list');
+    await findLines();
     expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(screen.getByRole('radio', { name: new RegExp(methods.card.label) })).toBeChecked();
     expect(screen.queryByRole('radio', { name: new RegExp(methods.mercadopago.label) })).toBeNull();
@@ -662,44 +668,30 @@ describe('cuánto se ahorra', () => {
       },
     });
 
-  it('debajo del total dice cuánto, por qué y a cuántas clases equivale, con el cupón incluido', async () => {
+  it('con sesión el resumen es la caja Tu carrito, sin la nota de ahorro (lámina 8)', async () => {
     fill(A);
     mount({
       quote: () => Promise.resolve(accepted([line(A, 450, 50)], { code: 'PRUEBA' })),
       loadCatalog: unitAt(450, 500),
     });
-    expect(await screen.findByText(save.total(price(600)))).toBeVisible();
-    const region = note();
-    expect(region).not.toBeNull();
-    const inside = within(region as HTMLElement);
-    expect(inside.getByText(save.both(price(550), price(50)))).toBeVisible();
-    // Cada clase suelta vale 500, así que 600 son más de una
-    expect(inside.getByText(save.equalsMore(1))).toBeVisible();
-    expect(inside.getByText(save.basis(price(500)))).toBeVisible();
-    expect(screen.getByRole('complementary', { name: copy.screen.summaryLabel })).toContainElement(
-      region,
-    );
+    const summary = await screen.findByRole('complementary', { name: copy.screen.summaryLabel });
+    expect(await within(summary).findByText(copy.coupon.applied('PRUEBA'))).toBeVisible();
+    expect(within(summary).getByText(t.lanes.cart.pay.submit)).toBeVisible();
+    expect(within(summary).getByText(detail.banner)).toBeVisible();
+    expect(within(summary).getByRole('heading', { name: detail.title })).toBeVisible();
+    expect(within(summary).getByText(detail.includesTitle)).toBeVisible();
+    expect(within(summary).getByText(detail.taxes)).toBeVisible();
     // El total sigue siendo el del servidor
-    expect(screen.getAllByText(price(400)).length).toBeGreaterThan(0);
-  });
-
-  it('con solo el cupón y sin catálogo también lo dice', async () => {
-    fill(A, B);
-    mount({
-      quote: () => Promise.resolve(two('PRUEBA', 10)),
-      loadCatalog: () => Promise.resolve({ ok: false, reason: 'failed' }),
-    });
-    expect(await screen.findByText(save.total(price(10)))).toBeVisible();
-    expect(screen.getByText(save.coupon)).toBeVisible();
-    // Sin catálogo no se sabe cuánto vale una clase, así que no inventa una equivalencia
-    expect(screen.queryByText(/Equivale/)).toBeNull();
+    expect(within(summary).getAllByText(price(400)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(save.total(price(600)))).toBeNull();
+    expect(note()).toBeNull();
   });
 
   it('sin ahorro no sale nada', async () => {
     fill(A);
     const loadCatalog = vi.fn(unitAt(1000, 500));
     mount({ quote: () => Promise.resolve(accepted([line(A, 1000)])), loadCatalog });
-    await screen.findByRole('list');
+    await findLines();
     await waitFor(() => {
       expect(loadCatalog).toHaveBeenCalled();
     });

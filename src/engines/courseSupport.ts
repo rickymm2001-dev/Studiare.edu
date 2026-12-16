@@ -18,12 +18,11 @@ export type SupportCover =
 
 export type SupportTier = 'none' | 'whatsapp' | 'group';
 
-/** Porcentaje de 0 a 100, redondeado hacia abajo para que 49.9 no cuente como 50. Sin clases da 0 */
-export function coveragePct(subject: SupportSubjectShape, covers: readonly SupportCover[]): number {
+/** Cuántas clases publicadas de la materia cubre un acceso */
+function coveredLessons(subject: SupportSubjectShape, covers: readonly SupportCover[]): number {
   const lessons = subject.blocks.flatMap((block) =>
     block.lessons.map((lesson) => ({ id: lesson.id, blockId: block.id })),
   );
-  if (lessons.length === 0) return 0;
   if (
     covers.some(
       (cover) =>
@@ -31,7 +30,7 @@ export function coveragePct(subject: SupportSubjectShape, covers: readonly Suppo
         (cover.scope === 'subject' && cover.subjectId === subject.id),
     )
   ) {
-    return 100;
+    return lessons.length;
   }
   const blocks = new Set(
     covers.flatMap((cover) => (cover.scope === 'block' ? [cover.blockId] : [])),
@@ -39,10 +38,33 @@ export function coveragePct(subject: SupportSubjectShape, covers: readonly Suppo
   const single = new Set(
     covers.flatMap((cover) => (cover.scope === 'lesson' ? [cover.lessonId] : [])),
   );
-  const covered = lessons.filter(
-    (lesson) => blocks.has(lesson.blockId) || single.has(lesson.id),
-  ).length;
-  return Math.floor((100 * covered) / lessons.length);
+  return lessons.filter((lesson) => blocks.has(lesson.blockId) || single.has(lesson.id)).length;
+}
+
+/** Cuántas clases publicadas tiene la materia */
+export function lessonTotal(subject: SupportSubjectShape): number {
+  return subject.blocks.reduce((sum, block) => sum + block.lessons.length, 0);
+}
+
+/** Porcentaje de 0 a 100, redondeado hacia abajo para que 49.9 no cuente como 50. Sin clases da 0 */
+export function coveragePct(subject: SupportSubjectShape, covers: readonly SupportCover[]): number {
+  const total = lessonTotal(subject);
+  if (total === 0) return 0;
+  return Math.floor((100 * coveredLessons(subject, covers)) / total);
+}
+
+/**
+ * Cuántas clases más hacen falta para llegar al porcentaje de la sesión en vivo, con la misma regla que coveragePct.
+ * 0 si ya llegó o si la materia no tiene clases
+ */
+export function lessonsToLive(
+  subject: SupportSubjectShape,
+  covers: readonly SupportCover[],
+  liveThresholdPct: number,
+): number {
+  const total = lessonTotal(subject);
+  if (total === 0) return 0;
+  return Math.max(0, Math.ceil((liveThresholdPct * total) / 100) - coveredLessons(subject, covers));
 }
 
 export function supportTier(pct: number, liveThresholdPct: number): SupportTier {

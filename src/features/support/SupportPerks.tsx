@@ -1,12 +1,18 @@
 // La franja del seguimiento en la ficha de un curso. Vende los dos niveles (WhatsApp desde una clase, y WhatsApp más
 // la sesión semanal en Google Meet desde el porcentaje), dice dónde está el alumno si ya compró y cuánto subiría con lo
 // que lleva en el carrito. Solo sale si la materia tiene el seguimiento prendido. Lo público no trae número ni enlaces
-import { CalendarCheck, MessageCircle, Sparkles, Stethoscope, Users } from 'lucide-react';
+import { CalendarCheck, MessageCircle, Phone, Sparkles, Users } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import type { CourseSupportApi } from '@/data/catalog/courseSupport';
 import type { AccessEntry } from '@/data/catalog/myCourses';
 import type { StoreSubject } from '@/data/catalog/storeCatalog';
-import { coveragePct, pointsToLive, supportTier, type SupportCover } from '@/engines/courseSupport';
+import {
+  coveragePct,
+  lessonsToLive,
+  pointsToLive,
+  supportTier,
+  type SupportCover,
+} from '@/engines/courseSupport';
 import { useCartIds } from '@/features/cart/useCart';
 import type { ProductIndex } from '@/features/catalog/next/CourseScreenModel';
 import { useLoaded } from '@/features/store/useLoaded';
@@ -48,8 +54,9 @@ export function SupportPerks({
       const cover = coverFromProduct(product);
       if (cover) extra.push(cover);
     }
-    return extra.length > 0 ? coveragePct(subject, [...owned, ...extra]) : null;
+    return extra.length > 0 ? [...owned, ...extra] : null;
   }, [cartIds, index, owned, subject]);
+  const withCartPct = withCart ? coveragePct(subject, withCart) : null;
 
   if (state.status !== 'ready' || !state.value.ok || state.value.support === null) return null;
   const support = state.value.support;
@@ -58,11 +65,12 @@ export function SupportPerks({
 
   let status: string | null = null;
   if (tier === 'group') status = text.status.group;
-  else if (withCart !== null && withCart > ownedPct) {
+  else if (withCart !== null && withCartPct !== null && withCartPct > ownedPct) {
+    // Lo que falta se dice en clases, que es lo que el alumno agrega (lámina 5 del 16 de diciembre de 2026)
     status =
-      supportTier(withCart, threshold) === 'group'
-        ? text.cart.unlocks(withCart)
-        : text.cart.whatsapp(withCart, pointsToLive(withCart, threshold));
+      supportTier(withCartPct, threshold) === 'group'
+        ? text.cart.unlocks(withCartPct)
+        : text.cart.whatsapp(withCartPct, lessonsToLive(subject, withCart, threshold));
   } else if (tier === 'whatsapp') status = text.status.whatsapp(pointsToLive(ownedPct, threshold));
 
   return (
@@ -71,25 +79,18 @@ export function SupportPerks({
       data-support-perks=""
       className={cn('flex flex-col gap-3 border-t border-line pt-5', className)}
     >
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="m-0 text-sm font-bold text-primary-ink">{text.kicker}</p>
-          <h2
-            id="seguimiento-instructor"
-            aria-label={text.title}
-            className="m-0 text-xl leading-tight font-extrabold tracking-tight text-heading"
-          >
-            {text.titleLead} <span className="text-primary-ink">{text.titleAccent}</span>
-          </h2>
-        </div>
-        {support.instructorCredential ? (
-          <p className="m-0 inline-flex items-center gap-1.5 text-sm font-semibold text-heading">
-            <Stethoscope aria-hidden className="size-4 shrink-0 text-primary-ink" />
-            {text.credential(support.instructorCredential)}
-          </p>
-        ) : null}
+      {/* Lámina 3 del 16 de diciembre de 2026. Sin la línea de arriba, sin la credencial ni la presentación del
+          instructor. La nota del seguimiento sube bajo el título */}
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2
+          id="seguimiento-instructor"
+          aria-label={text.title}
+          className="m-0 text-xl leading-tight font-extrabold tracking-tight text-heading"
+        >
+          {text.titleLead} <span className="text-primary-ink">{text.titleAccent}</span>
+        </h2>
+        <p className="m-0 text-xs text-fg-muted">{text.fine}</p>
       </div>
-      <p className="m-0 text-sm text-fg-muted">{text.intro(support.instructorName)}</p>
 
       <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2">
         <li
@@ -101,10 +102,14 @@ export function SupportPerks({
         >
           <div className="flex items-center gap-2.5">
             <span className="grid size-9 shrink-0 place-items-center rounded-[0.75rem] bg-primary-soft text-primary-ink">
-              <MessageCircle aria-hidden className="size-[1.1rem]" />
+              {/* El globo con el teléfono, como el de WhatsApp, con el trazo de los demás iconos */}
+              <span aria-hidden className="relative grid size-[1.2rem] place-items-center">
+                <MessageCircle className="size-[1.2rem]" />
+                <Phone className="absolute size-[0.55rem]" strokeWidth={2.5} />
+              </span>
             </span>
             <div className="flex min-w-0 flex-col">
-              <h3 className="m-0 text-base leading-tight font-bold text-heading">
+              <h3 className="m-0 text-base leading-tight font-medium text-heading">
                 {text.tiers.whatsapp.title}
               </h3>
               <span className="text-xs font-semibold text-fg-muted">
@@ -128,8 +133,8 @@ export function SupportPerks({
             tier === 'group' && 'shadow-[inset_0_3px_0_var(--color-primary)]',
           )}
         >
-          <span className="absolute -top-2.5 right-4 inline-flex items-center gap-1 rounded-full border border-primary bg-surface px-2 py-0.5 text-xs font-bold text-heading">
-            <Sparkles aria-hidden className="size-3 text-primary-ink" />
+          <span className="absolute -top-2.5 right-4 inline-flex items-center gap-1 rounded-full border border-primary bg-primary px-2.5 py-0.5 text-xs font-bold text-primary-fg">
+            <Sparkles aria-hidden className="size-3" />
             {text.tiers.group.ribbon}
           </span>
           <div className="flex items-center gap-2.5">
@@ -137,7 +142,7 @@ export function SupportPerks({
               <Users aria-hidden className="size-[1.1rem]" />
             </span>
             <div className="flex min-w-0 flex-col">
-              <h3 className="m-0 text-base leading-tight font-bold text-heading">
+              <h3 className="m-0 text-base leading-tight font-medium text-heading">
                 {text.tiers.group.title}
               </h3>
               <span className="text-xs font-semibold text-fg-muted">
@@ -165,7 +170,6 @@ export function SupportPerks({
       >
         {status}
       </p>
-      <p className="m-0 text-xs text-fg-muted">{text.fine}</p>
     </section>
   );
 }

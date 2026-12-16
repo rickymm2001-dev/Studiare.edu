@@ -13,7 +13,20 @@ import type { CartMethod } from '@/data/commerce/cartCheckout';
 import { CART_MAX_LINES, removeFromCart } from '@/data/commerce/cartStore';
 import { useSignedOut } from '@/features/catalog/useSignedOut';
 import { usePageRestored } from '@/features/shared/usePageRestored';
-import { defaultLoadCatalog, type LoadCatalog } from '@/features/store/loaders';
+import type { AccessEntry } from '@/data/catalog/myCourses';
+import type { CourseSupportApi } from '@/data/catalog/courseSupport';
+import {
+  indexProducts,
+  summarizeCart,
+  type ProductIndex,
+} from '@/features/catalog/next/CourseScreenModel';
+import {
+  defaultLoadAccess,
+  defaultLoadCatalog,
+  type LoadAccess,
+  type LoadCatalog,
+} from '@/features/store/loaders';
+import { useCartSupport } from '@/features/support/useCartSupport';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
 import { accessLaneText } from '@/i18n/lanes/access';
@@ -29,6 +42,7 @@ import {
   SummaryBlock,
   type LineView,
 } from './CartParts';
+import { CartIncludes, CartPanel, CartSupportMessages, CartTable } from './CartPanel';
 import { cartSavings, indexCatalog, type CatalogEntry } from './savings';
 import { SavingsNote } from './SavingsNote';
 import { useCartIds } from './useCart';
@@ -38,6 +52,7 @@ const text = t.lanes.cart;
 const price = (mxn: number): string => t.billing.price(mxn);
 const catalogPath = t.lanes.content.paths.store;
 const resultPath = t.lanes.commerce.paths.purchaseResult;
+const NO_ACCESS: readonly AccessEntry[] = [];
 
 export interface CartScreenProps {
   /** Si la bandera courseCart está prendida. Se inyecta en pruebas */
@@ -51,6 +66,11 @@ export interface CartScreenProps {
   loadCatalog?: LoadCatalog;
   /** Fuerza la vista sin sesión o con sesión. Por omisión sale del estado de la nube */
   signedOut?: boolean;
+  /** Lo que el alumno ya tiene, para el mensaje del seguimiento. Solo se pide con sesión */
+  loadAccess?: LoadAccess;
+  /** El seguimiento por WhatsApp y Meet. Por omisión lo manda la bandera courseSupport */
+  supportEnabled?: boolean;
+  supportApi?: Pick<CourseSupportApi, 'loadPublic'>;
 }
 
 /** Cada tarjeta de la columna derecha del carrito */
@@ -74,6 +94,9 @@ function CartBody({
   },
   loadCatalog = defaultLoadCatalog,
   signedOut,
+  loadAccess = defaultLoadAccess,
+  supportEnabled = isFeatureEnabled('courseSupport'),
+  supportApi,
 }: Omit<CartScreenProps, 'enabled'>) {
   const navigate = useNavigate();
   const ids = useCartIds();
@@ -99,17 +122,42 @@ function CartBody({
   // Lo que el catálogo público dice de cada curso. Da los títulos y precios a quien no ha entrado, y a todos lo que
   // costaría comprar lo mismo por separado. Si no carga, el carrito sigue igual y solo falta el ahorro
   const [offers, setOffers] = useState<Map<string, CatalogEntry>>(new Map());
+  // El mismo catálogo da la tabla de la caja Tu carrito, agrupada por curso y tipo como en la ficha (lámina 8)
+  const [products, setProducts] = useState<ProductIndex>(new Map());
   const hasItems = ids.length > 0;
   useEffect(() => {
     if (!hasItems) return;
     let stopped = false;
     void loadCatalog().then((result) => {
-      if (!stopped && result.ok) setOffers(indexCatalog(result.catalog));
+      if (stopped || !result.ok) return;
+      setOffers(indexCatalog(result.catalog));
+      setProducts(indexProducts(result.catalog));
     });
     return () => {
       stopped = true;
     };
   }, [hasItems, loadCatalog]);
+  // Lo que ya tiene cuenta para el porcentaje del seguimiento. Sin sesión no se pide
+  const [access, setAccess] = useState<readonly AccessEntry[]>(NO_ACCESS);
+  useEffect(() => {
+    if (!hasItems || guestByCloud || !supportEnabled) return;
+    let stopped = false;
+    void loadAccess().then((result) => {
+      if (!stopped && result.ok) setAccess(result.access);
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [hasItems, guestByCloud, supportEnabled, loadAccess]);
+  const [now] = useState(() => new Date());
+  const notes = useCartSupport({
+    ids,
+    index: products,
+    access,
+    now,
+    enabled: supportEnabled,
+    ...(supportApi ? { api: supportApi } : {}),
+  });
 
   const ready = view?.status === 'ready' ? view : null;
   const quoted = ready?.quote ?? null;
@@ -253,7 +301,8 @@ function CartBody({
       <p role="status" className="sr-only">
         {spoken}
       </p>
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+      {/* Las dos columnas de la ficha del curso, para que la caja Tu carrito mida lo mismo en las dos (lámina 8) */}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,744.6fr)_minmax(0,449.2fr)] lg:items-start lg:gap-x-[21.5px]">
         <section aria-label={text.screen.linesLabel} className="flex min-w-0 flex-col gap-3">
           {view === null && !guest ? <LoadingState label={text.screen.loading} /> : null}
           {view?.status === 'error' ? (
@@ -310,54 +359,63 @@ function CartBody({
             </>
           ) : ready ? (
             <>
-              <div className={summaryCard}>
-                <CouponBox
-                  appliedCode={couponCode}
-                  problem={ready.couponProblem}
-                  busy={q.refreshing}
-                  onApply={(code) => {
-                    setRequested(code.toUpperCase());
-                    setAnnounce('');
-                    setFailure(null);
-                  }}
-                  onRemove={() => {
-                    setRequested(null);
-                    setAnnounce(text.coupon.removed);
-                  }}
+              {/* La caja Tu carrito de la ficha, con el cupón, el total y la forma de pago dentro (lámina 8) */}
+              <CartPanel headingId="carrito-resumen">
+                <CartTable
+                  headingId="carrito-resumen"
+                  rows={summarizeCart(ids, products).rows}
+                  notes={notes}
                 />
-                {quoted ? (
-                  <CreditsBox
-                    quote={quoted}
-                    asked={q.refreshing ? useCredits : null}
+                <CartSupportMessages notes={notes} />
+                <div className="mt-[18px] flex flex-col gap-4">
+                  <CouponBox
+                    appliedCode={couponCode}
+                    problem={ready.couponProblem}
                     busy={q.refreshing}
-                    onChange={(on) => {
-                      setUseCredits(on);
+                    onApply={(code) => {
+                      setRequested(code.toUpperCase());
+                      setAnnounce('');
                       setFailure(null);
-                      setChanged(false);
-                      setAnnounce(on ? text.credits.added : text.credits.removed);
+                    }}
+                    onRemove={() => {
+                      setRequested(null);
+                      setAnnounce(text.coupon.removed);
                     }}
                   />
-                ) : null}
-                {quoted ? <SummaryBlock quote={quoted} changed={changed} /> : null}
-                {savings ? <SavingsNote savings={savings} /> : null}
-                {blockText ? (
-                  <p
-                    role="status"
-                    className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning"
-                  >
-                    {blockText}
-                  </p>
-                ) : null}
-                {quoted ? (
-                  <MethodPicker
-                    value={effectiveMethod}
-                    onChange={setMethod}
-                    oxxoMaxMxn={oxxoMax}
-                    oxxoOver={oxxoOver}
-                    mercadoPago={withMercadoPago}
-                  />
-                ) : null}
-              </div>
+                  {quoted ? (
+                    <CreditsBox
+                      quote={quoted}
+                      asked={q.refreshing ? useCredits : null}
+                      busy={q.refreshing}
+                      onChange={(on) => {
+                        setUseCredits(on);
+                        setFailure(null);
+                        setChanged(false);
+                        setAnnounce(on ? text.credits.added : text.credits.removed);
+                      }}
+                    />
+                  ) : null}
+                  {quoted ? <SummaryBlock quote={quoted} changed={changed} /> : null}
+                  {blockText ? (
+                    <p
+                      role="status"
+                      className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning"
+                    >
+                      {blockText}
+                    </p>
+                  ) : null}
+                  <CartIncludes />
+                  {quoted ? (
+                    <MethodPicker
+                      value={effectiveMethod}
+                      onChange={setMethod}
+                      oxxoMaxMxn={oxxoMax}
+                      oxxoOver={oxxoOver}
+                      mercadoPago={withMercadoPago}
+                    />
+                  ) : null}
+                </div>
+              </CartPanel>
               <div className={summaryCard}>
                 <p
                   role="alert"

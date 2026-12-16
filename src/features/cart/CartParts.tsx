@@ -12,6 +12,7 @@ import type {
   QuoteLine,
 } from '@/data/commerce/cartCheckout';
 import { t } from '@/i18n/es-MX';
+import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { formatCredits } from '@/i18n/lanes/referrals';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
@@ -115,7 +116,7 @@ export function CouponBox({
           type="button"
           variant="ghost"
           size="sm"
-          className="min-h-touch"
+          className="-me-3 min-h-touch text-xs"
           onClick={() => {
             setValue('');
             onRemove();
@@ -242,14 +243,20 @@ export function SummaryBlock({ quote, changed }: { quote: CartQuote; changed: bo
             </dd>
           </div>
         ) : null}
-        <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
-          <dt id={id} className="font-bold">
-            {copy.total}
-          </dt>
-          <dd className="m-0 font-display text-3xl font-extrabold tracking-tight text-heading tabular-nums">
-            {price(quote.chargedMxn)}
-          </dd>
+        {/* El total con puntos guía, como en la caja Tu carrito (lámina 8 del 16 de diciembre de 2026) */}
+        <div className="mt-1 flex items-baseline text-[1rem] leading-[1.0625rem] font-extrabold tracking-[-0.44px] text-heading">
+          <dt id={id}>{copy.total}</dt>
+          <span
+            aria-hidden
+            className="mx-[0.28em] min-w-3 flex-1 overflow-hidden whitespace-nowrap select-none"
+          >
+            {'…'.repeat(80)}
+          </span>
+          <dd className="m-0 whitespace-nowrap tabular-nums">{price(quote.chargedMxn)}</dd>
         </div>
+        <p className="m-0 -mt-1.5 text-right text-xs leading-[1.0625rem] text-fg-muted">
+          {courseDetailLaneText.cart.taxes}
+        </p>
       </dl>
     </div>
   );

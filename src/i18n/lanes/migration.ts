@@ -8,11 +8,12 @@ export const migrationLaneText = {
   },
   createPassword: {
     title: 'Crea tu contraseña',
+    // El salto de línea parte la explicación en dos renglones, como en la lámina
     description:
-      'Tu cuenta ya está en la nueva Studiare, con tus cursos y tu acceso. Elige una contraseña y entra.',
+      'Tu cuenta ya está en la nueva Studiare, con tus cursos y tu acceso.\nElige una contraseña y entra.',
     forEmail: (email: string) => `Para ${email}`,
-    password: 'Contraseña',
-    confirm: 'Repite la contraseña',
+    password: 'Contraseña nueva',
+    confirm: 'Repetir contraseña',
     submit: 'Guardar y entrar',
     saving: 'Guardando',
     errors: {

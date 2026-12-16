@@ -4,7 +4,6 @@
 // todo pasa por el carrito y se paga en /carrito. Se ve sin sesión y con sesión. En el teléfono va en una columna, con
 // la caja debajo del temario y una barra fija con el total. Solo existe con la bandera courseCart (CourseScreenRoute).
 // Las medidas en px son las de la lámina a 1280 px de ancho, y los precios salen todos del catálogo
-import { ChevronRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -28,6 +27,8 @@ import { SubjectReviews, type SubjectReviewsProps } from '@/features/store/Subje
 import { useStoreData } from '@/features/store/useStoreData';
 import type { CourseSupportApi } from '@/data/catalog/courseSupport';
 import { SupportPerks } from '@/features/support/SupportPerks';
+import { useCartSupport } from '@/features/support/useCartSupport';
+import type { AccessEntry } from '@/data/catalog/myCourses';
 import { t } from '@/i18n/es-MX';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
@@ -48,6 +49,7 @@ import {
 import { CourseUnits } from './CourseUnits';
 
 const text = courseDetailLaneText;
+const NO_ACCESS: readonly AccessEntry[] = [];
 const catalogText = t.lanes.catalog;
 
 /** Dos columnas con las proporciones de la lámina, 744.6 px y 449.2 px separadas por 21.5 px */
@@ -98,7 +100,6 @@ export function CourseScreen({
   const [searchParams, setSearchParams] = useSearchParams();
   const { state, retry } = useStoreData(loadCatalog, loadAccess);
   const signedOut = useSignedOut();
-  const cartCount = useCartIds().length;
 
   const catalog = state.status === 'ready' ? state.value.catalog : null;
   const index = useMemo<ProductIndex>(
@@ -106,6 +107,15 @@ export function CourseScreen({
     [catalog],
   );
   const subject = catalog ? findSubject(catalog, subjectKey) : null;
+  const cartIds = useCartIds();
+  const supportNotes = useCartSupport({
+    ids: cartIds,
+    index,
+    access: state.status === 'ready' ? state.value.access : NO_ACCESS,
+    now: now(),
+    enabled: supportEnabled,
+    ...(supportApi ? { api: supportApi } : {}),
+  });
 
   if (state.status === 'loading') {
     return (
@@ -239,28 +249,19 @@ export function CourseScreen({
     // La barra de arriba mide 65 px y el contenido empieza 32 px abajo. La lámina pone las migas y la banda a 26.4 px
     <div
       data-course-screen=""
-      className={cn(columns, 'lg:-mt-[5.6px]', cartCount > 0 && 'max-lg:pb-20')}
+      className={cn(columns, 'lg:-mt-[5.6px]', cartIds.length > 0 && 'max-lg:pb-20')}
     >
       <title>{t.app.documentTitle(subject.title)}</title>
       <div className="flex min-w-0 flex-col">
-        <nav aria-label={text.breadcrumbLabel}>
-          <ol className="m-0 flex list-none flex-wrap items-center p-0 text-sm leading-[0.9375rem] text-fg-muted">
-            <li>
-              <Link
-                to={catalogPath}
-                className="inline-flex min-h-11 items-center rounded-sm underline decoration-1 underline-offset-2 hover:decoration-2 lg:min-h-0"
-              >
-                {text.crumbCatalog}
-              </Link>
-            </li>
-            <li aria-hidden className="ms-[4px] me-[6.8px] flex">
-              <ChevronRight className="size-4" />
-            </li>
-            <li aria-current="page" className="min-w-0 font-semibold break-words text-fg">
-              {subject.title}
-            </li>
-          </ol>
-        </nav>
+        {/* Arriba, Volver a la tienda en lugar de las migas (lámina 3 del 16 de diciembre de 2026) */}
+        <p className="m-0">
+          <Link
+            to={catalogPath}
+            className="inline-flex min-h-11 items-center rounded-sm text-[1.0625rem] leading-5 font-medium text-heading underline decoration-1 underline-offset-2 hover:decoration-2 lg:min-h-0"
+          >
+            {text.backToStore}
+          </Link>
+        </p>
 
         <div className="mt-2 flex flex-col gap-4 lg:mt-[25.3px] lg:flex-row lg:items-start lg:justify-between lg:gap-8">
           <div className="flex min-w-0 flex-col gap-[6.7px]">
@@ -327,6 +328,7 @@ export function CourseScreen({
 
       <CourseCartBox
         index={index}
+        notes={supportNotes}
         className="lg:[@media(min-height:700px)]:sticky lg:[@media(min-height:700px)]:top-[calc(var(--spacing-topbar)+1.65rem)]"
       />
       <CourseCartBar index={index} aboveNav={!signedOut} />

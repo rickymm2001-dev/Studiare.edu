@@ -6,7 +6,6 @@
 import { useEffect, useState, type SyntheticEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useAccess } from '@/app/accessState';
-import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { loadCloud } from '@/data/cloud/client';
 import {
   PASSWORD_MIN,
@@ -20,9 +19,9 @@ import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { migrationLaneText } from '@/i18n/lanes/migration';
 import { Button } from '@/ui/components/button';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
 import { cleanEmail, isValidEmail, redirectUrl } from '@/features/access/accessHelpers';
+import { AuthFrame } from '@/features/access/AuthFrame';
 import { CodeStep } from '@/features/access/CodeStep';
 
 const text = migrationLaneText;
@@ -147,28 +146,21 @@ export function CreatePasswordScreen() {
     }
   };
 
-  return (
-    <>
-      <ScreenHeader
-        title={step === 'email' ? text.expired.title : text.createPassword.title}
-        description={step === 'email' ? text.expired.description : text.createPassword.description}
-      />
-      {step === 'email' ? (
-        <Card aria-labelledby="migrado-correo">
-          <CardHeader className="mb-0">
-            <CardTitle id="migrado-correo" className="sr-only">
-              {text.expired.title}
-            </CardTitle>
-          </CardHeader>
-          <form
-            className="flex flex-col gap-4"
-            noValidate
-            aria-labelledby="migrado-correo"
-            onSubmit={(event) => {
-              void requestNew(event);
-            }}
-          >
+  // Mismo marco que Recuperar contraseña (lámina 1 del PPT de vistas editado el 16 de diciembre de 2026). Logo al
+  // centro, título, explicación y una sola columna, con Volver a la portada y el modo oscuro abajo
+  if (step === 'email') {
+    return (
+      <AuthFrame layout="single" title={text.expired.title} lead={text.expired.description}>
+        <form
+          noValidate
+          aria-label={text.expired.title}
+          onSubmit={(event) => {
+            void requestNew(event);
+          }}
+        >
+          <div className="ax-fields">
             <TextField
+              className="ax-field"
               label={text.expired.email}
               type="email"
               autoComplete="email"
@@ -178,81 +170,88 @@ export function CreatePasswordScreen() {
                 setEmail(event.target.value);
               }}
             />
-            <p role="status" className="min-h-5 text-sm text-danger">
-              {message}
-            </p>
-            <Button type="submit" disabled={busy} className="self-start">
+          </div>
+          <p role="status" className="ax-status">
+            {message}
+          </p>
+          <div className="ax-actions" data-tight>
+            <Button type="submit" disabled={busy}>
               {busy ? text.expired.sending : text.expired.submit}
             </Button>
-          </form>
-        </Card>
-      ) : null}
-      {step === 'code' ? (
-        <Card aria-labelledby="migrado-codigo">
-          <CardHeader>
-            <CardTitle id="migrado-codigo">{access.code.label}</CardTitle>
-            <CardDescription>{text.expired.sent(cleanEmail(email))}</CardDescription>
-          </CardHeader>
-          <CodeStep
-            email={cleanEmail(email)}
-            purpose="recovery"
-            onResend={sendCode}
-            onVerified={() => {
-              setVerified(true);
-              setStep('password');
+          </div>
+        </form>
+      </AuthFrame>
+    );
+  }
+
+  if (step === 'code') {
+    return (
+      <AuthFrame
+        layout="single"
+        title={access.code.label}
+        documentTitle={text.createPassword.title}
+        lead={text.expired.sent(cleanEmail(email))}
+      >
+        <CodeStep
+          email={cleanEmail(email)}
+          purpose="recovery"
+          onResend={sendCode}
+          onVerified={() => {
+            setVerified(true);
+            setStep('password');
+          }}
+        />
+      </AuthFrame>
+    );
+  }
+
+  // Solo si la persona pasó por el código, que es cuando la pantalla conoce su correo
+  const lead =
+    verified && email !== ''
+      ? `${text.createPassword.description}\n${text.createPassword.forEmail(cleanEmail(email))}`
+      : text.createPassword.description;
+  return (
+    <AuthFrame layout="single" title={text.createPassword.title} lead={lead}>
+      <form
+        noValidate
+        aria-label={text.createPassword.title}
+        onSubmit={(event) => {
+          void save(event);
+        }}
+      >
+        <div className="ax-fields">
+          <TextField
+            className="ax-field"
+            label={text.createPassword.password}
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            error={submitted ? passwordError : null}
+            onChange={(event) => {
+              setPassword(event.target.value);
             }}
           />
-        </Card>
-      ) : null}
-      {step === 'password' ? (
-        <Card aria-labelledby="migrado-contrasena">
-          <CardHeader>
-            <CardTitle id="migrado-contrasena" className="sr-only">
-              {text.createPassword.title}
-            </CardTitle>
-            {/* Solo si la persona pasó por el código, que es cuando la pantalla conoce su correo */}
-            {verified && email !== '' ? (
-              <CardDescription>{text.createPassword.forEmail(cleanEmail(email))}</CardDescription>
-            ) : null}
-          </CardHeader>
-          <form
-            className="flex flex-col gap-4"
-            noValidate
-            aria-labelledby="migrado-contrasena"
-            onSubmit={(event) => {
-              void save(event);
+          <TextField
+            className="ax-field"
+            label={text.createPassword.confirm}
+            type="password"
+            autoComplete="new-password"
+            value={confirm}
+            error={submitted ? confirmError : null}
+            onChange={(event) => {
+              setConfirm(event.target.value);
             }}
-          >
-            <TextField
-              label={text.createPassword.password}
-              hint={access.password.hint(PASSWORD_MIN)}
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              error={submitted ? passwordError : null}
-              onChange={(event) => {
-                setPassword(event.target.value);
-              }}
-            />
-            <TextField
-              label={text.createPassword.confirm}
-              type="password"
-              autoComplete="new-password"
-              value={confirm}
-              error={submitted ? confirmError : null}
-              onChange={(event) => {
-                setConfirm(event.target.value);
-              }}
-            />
-            <p role="status" className="min-h-5 text-sm text-danger">
-              {message}
-            </p>
-            <Button type="submit" disabled={busy} className="self-start">
-              {busy ? text.createPassword.saving : text.createPassword.submit}
-            </Button>
-          </form>
-        </Card>
-      ) : null}
-    </>
+          />
+        </div>
+        <p role="status" className="ax-status">
+          {message}
+        </p>
+        <div className="ax-actions" data-tight>
+          <Button type="submit" disabled={busy}>
+            {busy ? text.createPassword.saving : text.createPassword.submit}
+          </Button>
+        </div>
+      </form>
+    </AuthFrame>
   );
 }
