@@ -32,6 +32,7 @@ import {
 } from './loaders';
 import { daysLeft, EXPIRY_WARNING_DAYS } from './expiry';
 import { CourseRefundsSection, type CourseRefundsSectionProps } from './CourseRefundsSection';
+import { MySupportSection } from '@/features/support/MySupportSection';
 import { LoadFailed } from './parts';
 import { ExamBlockLink } from '@/features/partialExam/ExamBlockLink';
 import { MySubscriptionSection, type MySubscriptionSectionProps } from './MySubscriptionSection';
@@ -185,6 +186,8 @@ export interface MyCoursesScreenProps
   /** Por omisión manda la bandera courseBooking. Apagada no se pide nada */
   bookingEnabled?: boolean;
   loadBookingLinks?: LoadBookingLinks;
+  /** El seguimiento por WhatsApp y Meet. Por omisión manda la bandera courseSupport. Apagada no se pide nada */
+  supportEnabled?: boolean;
   now?: () => Date;
 }
 
@@ -193,6 +196,7 @@ export function MyCoursesScreen({
   loadOrders = defaultLoadOrders,
   bookingEnabled = isFeatureEnabled('courseBooking'),
   loadBookingLinks = defaultLoadBookingLinks,
+  supportEnabled = isFeatureEnabled('courseSupport'),
   loadRefunds,
   requestRefund,
   now = () => new Date(),
@@ -238,6 +242,7 @@ export function MyCoursesScreen({
           </Button>
         ) : null}
         {pending.length > 0 ? <PendingOrders orders={pending} /> : null}
+        {supportEnabled ? <MySupportSection /> : null}
         {subjects.length === 0 ? (
           <EmptyState
             title={text.emptyTitle}

@@ -8,10 +8,11 @@ import { contentRoutes, legacyStoreRoutes, storeRoutes } from './content';
 const { paths } = contentLaneText;
 
 describe('rutas del carril de contenido', () => {
-  it('registra la clase, Mis cursos y el cuestionario, cada una con carga diferida', () => {
+  it('registra la clase, Mis cursos, la invitación a un grupo y el cuestionario, cada una con carga diferida', () => {
     expect(storeRoutes.map((route) => route.path)).toEqual([
       '/clase/:lessonId',
       '/mis-cursos',
+      '/grupo/:code',
       '/cuestionario/:quizId',
     ]);
     for (const route of storeRoutes) {
@@ -23,6 +24,7 @@ describe('rutas del carril de contenido', () => {
     [paths.lesson, 'LessonScreen'],
     [paths.myCourses, 'MyCoursesScreen'],
     [paths.quiz, 'QuizScreen'],
+    ['/grupo/:code', 'JoinGroupScreen'],
   ])(
     '%s carga su componente',
     async (path, name) => {

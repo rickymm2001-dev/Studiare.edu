@@ -54,11 +54,12 @@ const panels = () => screen.getByRole('group', { name: board.panelsLabel });
 const header = (title: string) => within(panels()).getByRole('button', { name: title });
 
 describe('tablero del instructor', () => {
-  it('trae sus cuatro paneles en orden, con su pista o cómo va, los cursos abiertos y lo demás cerrado', async () => {
+  it('trae sus cinco paneles en orden, con su pista o cómo va, los cursos abiertos y lo demás cerrado', async () => {
     open();
     expect(screen.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
-    const { courses, students, sales, booking } = board.panels;
-    const expected = [courses, students, sales, booking];
+    const { courses, students, sales, booking, support } = board.panels;
+    // El seguimiento por WhatsApp y Meet sale con su bandera, que en desarrollo nace prendida
+    const expected = [courses, students, sales, booking, support];
     const buttons = within(panels())
       .getAllByRole('heading', { level: 2 })
       .map((title) => within(title).getByRole('button'));
@@ -118,7 +119,13 @@ describe('tablero del instructor', () => {
     writeStoredFlags({ instructorProfiles: true });
     open();
     const titles = within(panels()).getAllByRole('heading', { level: 2 });
-    expect(titles).toHaveLength(5);
+    expect(titles).toHaveLength(6);
     expect(titles.at(-1)).toContainElement(header(board.panels.profile.title));
+  });
+
+  it('sin la bandera courseSupport no sale el panel del seguimiento', () => {
+    writeStoredFlags({ courseSupport: false });
+    open();
+    expect(within(panels()).queryByRole('button', { name: board.panels.support.title })).toBeNull();
   });
 });

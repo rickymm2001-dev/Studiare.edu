@@ -17,7 +17,11 @@ describe('courseCart', () => {
   });
 
   it('el servidor la prende y la apaga con la copia de banderas', () => {
-    const on = { appEnv: 'production', audience: 'pregrado', stored: { courseCart: true } } as const;
+    const on = {
+      appEnv: 'production',
+      audience: 'pregrado',
+      stored: { courseCart: true },
+    } as const;
     expect(isFeatureEnabled('courseCart', on)).toBe(true);
     expect(isFeatureEnabled('courseCart', { ...on, stored: { courseCart: false } })).toBe(false);
   });

@@ -1,0 +1,650 @@
+// Seguimiento por WhatsApp y Meet, del lado del instructor y del admin, con la forma de Cursos y precios. A la izquierda los
+// cursos con su estado, y a la derecha la hoja del curso elegido. Arriba el interruptor Prendido o Apagado, que el
+// instructor cambia con un clic y se guarda solo. Abajo sus datos en tres columnas (WhatsApp, sesión en Meet y grupos) y la
+// tabla de los grupos que arman los alumnos. La base decide quién puede cambiar qué (el admin o el instructor del curso)
+import { Check, MessageCircle, Power, Users, Video } from 'lucide-react';
+import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
+import type {
+  CourseSupportApi,
+  SaveSupportFailure,
+  StaffStudyGroup,
+  StaffSupportSettings,
+} from '@/data/catalog/courseSupport';
+import { Panel } from '@/features/admin/CourseAdminShared';
+import { statusTone, tableStyle } from '@/features/admin/tableStyles';
+import { useLoaded } from '@/features/store/useLoaded';
+import { supportLaneText } from '@/i18n/lanes/support';
+import { cn } from '@/ui/cn';
+import { Button } from '@/ui/components/button';
+import { SelectField, TextField } from '@/ui/components/field';
+import { segmentedItem, segmentedList } from '@/ui/components/segmented-classes';
+import { LoadingState } from '@/ui/states/states';
+import { defaultCourseSupportApi } from './api';
+
+const text = supportLaneText.staff;
+
+export interface StaffSubject {
+  id: string;
+  title: string;
+}
+
+export interface SupportStaffScreenProps {
+  loadSubjects: () => Promise<StaffSubject[] | null>;
+  api?: CourseSupportApi;
+}
+
+interface SubjectRow extends StaffSubject {
+  /** null si no se pudo leer su seguimiento */
+  settings: StaffSupportSettings | null;
+}
+
+function Retry({ onRetry }: { onRetry: () => void }) {
+  return (
+    <p role="alert" className="m-0 flex flex-wrap items-center gap-3 text-sm text-danger">
+      {text.errors.loadFailed}
+      <Button type="button" size="sm" variant="secondary" onClick={onRetry}>
+        {supportLaneText.mine.errors.retry}
+      </Button>
+    </p>
+  );
+}
+
+export function SupportStaffScreen({
+  loadSubjects,
+  api = defaultCourseSupportApi,
+}: SupportStaffScreenProps) {
+  const loadAll = useCallback(async (): Promise<SubjectRow[] | null> => {
+    const subjects = await loadSubjects();
+    if (subjects === null) return null;
+    return Promise.all(
+      subjects.map(async (subject) => {
+        const result = await api.loadStaff(subject.id);
+        return { ...subject, settings: result.ok ? result.settings : null };
+      }),
+    );
+  }, [api, loadSubjects]);
+  const { state, retry } = useLoaded(loadAll);
+  const [chosen, setChosen] = useState<string | null>(null);
+  // Lo guardado en esta visita, para que la lista de la izquierda diga el estado nuevo sin volver a cargar
+  const [saved, setSaved] = useState<Record<string, StaffSupportSettings>>({});
+
+  let body: ReactNode;
+  if (state.status === 'loading') body = <LoadingState label={text.loading} />;
+  else if (state.status === 'error' || state.value === null) body = <Retry onRetry={retry} />;
+  else if (state.value.length === 0) {
+    body = <p className="m-0 text-sm text-fg-muted">{text.noSubjects}</p>;
+  } else {
+    const rows = state.value.map((row) => ({ ...row, settings: saved[row.id] ?? row.settings }));
+    const current = rows.find((row) => row.id === chosen) ?? rows[0];
+    body = current ? (
+      <div className="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <SupportCourseList
+          rows={rows}
+          current={current.id}
+          onPick={(id) => {
+            setChosen(id);
+          }}
+        />
+        {current.settings ? (
+          <SubjectSheet
+            key={current.id}
+            subject={current}
+            initial={current.settings}
+            api={api}
+            onSaved={(settings) => {
+              setSaved((previous) => ({ ...previous, [current.id]: settings }));
+            }}
+          />
+        ) : (
+          <Retry onRetry={retry} />
+        )}
+      </div>
+    ) : null;
+  }
+  return (
+    <Panel title={text.title} description={text.description}>
+      {body}
+    </Panel>
+  );
+}
+
+function statusOf(settings: StaffSupportSettings | null): { text: string; tone: string } {
+  if (settings === null) return { text: text.errors.loadFailed, tone: statusTone.bad };
+  if (!settings.active) return { text: text.status.off, tone: statusTone.off };
+  return { text: text.status.on, tone: statusTone.ok };
+}
+
+function SupportCourseList({
+  rows,
+  current,
+  onPick,
+}: {
+  rows: readonly SubjectRow[];
+  current: string;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <nav aria-label={text.coursesLabel} className="flex min-w-0 flex-col gap-3">
+      <p className="m-0 text-xl font-semibold tracking-tight">{text.coursesLabel}</p>
+      <ul className="m-0 flex list-none gap-3 overflow-x-auto p-0 pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+        {rows.map((row) => {
+          const shown = statusOf(row.settings);
+          const selected = row.id === current;
+          return (
+            <li key={row.id} className="max-w-64 shrink-0 lg:max-w-none">
+              <button
+                type="button"
+                aria-current={selected ? 'true' : undefined}
+                onClick={() => {
+                  onPick(row.id);
+                }}
+                className={cn(
+                  'flex min-h-20 w-full flex-col items-start justify-center gap-0.5 rounded-r-[1.1rem] border border-line-strong bg-surface py-3 pr-4 pl-5 text-left hover:bg-muted',
+                  selected && 'shadow-[inset_7px_0_0_var(--color-primary)]',
+                )}
+              >
+                <span
+                  className={cn(
+                    'text-xl font-bold tracking-tight',
+                    row.settings?.active ? 'text-heading' : 'text-fg-muted',
+                  )}
+                >
+                  {row.title}
+                </span>
+                <span className={cn('text-sm', shown.tone)}>{shown.text}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/** Prendido o Apagado, como Curso público o Curso oculto en Cursos y precios. Un clic en el otro lo cambia */
+function SupportSwitch({
+  course,
+  active,
+  busy,
+  onChange,
+}: {
+  course: string;
+  active: boolean;
+  busy: boolean;
+  onChange: (active: boolean) => void;
+}) {
+  const options = [
+    { value: true, label: text.on, Icon: Check, on: 'bg-success text-surface' },
+    { value: false, label: text.off, Icon: Power, on: 'bg-fg-muted text-surface' },
+  ] as const;
+  return (
+    <fieldset className="m-0 min-w-0 border-0 p-0" disabled={busy}>
+      <legend className="sr-only">{text.switchLabel(course)}</legend>
+      <div className={segmentedList}>
+        {options.map((option) => {
+          const on = option.value === active;
+          return (
+            <button
+              key={option.label}
+              type="button"
+              aria-pressed={on}
+              onClick={() => {
+                if (!on) onChange(option.value);
+              }}
+              className={cn(
+                segmentedItem(on, 'min-h-touch gap-2 text-base font-bold [&_svg]:size-5'),
+                on ? option.on : 'text-fg-muted hover:text-fg',
+              )}
+            >
+              {on ? <option.Icon aria-hidden /> : null}
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+const numberOr = (raw: string, fallback: number): number => {
+  const value = Number.parseInt(raw, 10);
+  return Number.isFinite(value) ? value : fallback;
+};
+
+const trimmed = (form: StaffSupportSettings): StaffSupportSettings => ({
+  ...form,
+  whatsapp: form.whatsapp.trim(),
+  serviceHours: form.serviceHours.trim(),
+  liveUrl: form.liveUrl.trim(),
+  liveTime: form.liveTime.trim(),
+  instructorCredential: form.instructorCredential.trim(),
+});
+
+const sameSettings = (a: StaffSupportSettings, b: StaffSupportSettings) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+type Note = { ok: boolean; message: string } | null;
+
+function ColumnTitle({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <h4 className="m-0 inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-fg [&_svg]:size-5 [&_svg]:text-primary-ink">
+      {icon}
+      {children}
+    </h4>
+  );
+}
+
+function SubjectSheet({
+  subject,
+  initial,
+  api,
+  onSaved,
+}: {
+  subject: StaffSubject;
+  initial: StaffSupportSettings;
+  api: CourseSupportApi;
+  onSaved: (settings: StaffSupportSettings) => void;
+}) {
+  // stored es lo que tiene la base; form, lo que el instructor está tecleando
+  const [stored, setStored] = useState(initial);
+  const [form, setForm] = useState(initial);
+  const [busy, setBusy] = useState<'switch' | 'save' | null>(null);
+  const [switchNote, setSwitchNote] = useState<Note>(null);
+  const [note, setNote] = useState<Note>(null);
+  const titleId = `seguimiento-${subject.id}`;
+  const dirty = !sameSettings(trimmed({ ...form, active: stored.active }), stored);
+
+  const set = <K extends keyof StaffSupportSettings>(key: K, value: StaffSupportSettings[K]) => {
+    setForm((previous) => ({ ...previous, [key]: value }));
+    setNote(null);
+  };
+
+  const errorOf = (reason: SaveSupportFailure) => text.errors[reason];
+
+  // El interruptor guarda lo que ya está en la base con el estado nuevo, sin llevarse lo que se esté tecleando
+  const flip = async (active: boolean) => {
+    setBusy('switch');
+    setSwitchNote(null);
+    const next = { ...stored, active };
+    const result = await api.saveStaff(subject.id, next);
+    setBusy(null);
+    if (result.ok) {
+      setStored(next);
+      setForm((previous) => ({ ...previous, active }));
+      onSaved(next);
+      setSwitchNote({ ok: true, message: active ? text.turnedOn : text.turnedOff });
+    } else {
+      setSwitchNote({ ok: false, message: errorOf(result.reason) });
+    }
+  };
+
+  const save = async (event: SyntheticEvent) => {
+    event.preventDefault();
+    setBusy('save');
+    const next = trimmed({ ...form, active: stored.active });
+    const result = await api.saveStaff(subject.id, next);
+    setBusy(null);
+    if (result.ok) {
+      setStored(next);
+      onSaved(next);
+      setNote({ ok: true, message: text.saved });
+    } else {
+      setNote({ ok: false, message: errorOf(result.reason) });
+    }
+  };
+
+  const dayOptions = [
+    { value: '', label: text.liveDayNone },
+    ...supportLaneText.weekdays.map((day, index) => ({
+      value: String(index),
+      label: day.charAt(0).toUpperCase() + day.slice(1),
+    })),
+  ];
+
+  return (
+    <div className="min-w-0 lg:border-l lg:border-line lg:pl-5">
+      <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-4">
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h3 id={titleId} className="m-0 text-2xl font-extrabold tracking-tight text-heading">
+              {subject.title}
+            </h3>
+            <p className={cn('m-0 text-sm', statusOf(stored).tone)}>{statusOf(stored).text}</p>
+          </div>
+          <SupportSwitch
+            course={subject.title}
+            active={stored.active}
+            busy={busy !== null}
+            onChange={(active) => void flip(active)}
+          />
+        </header>
+        <div role="status" className={switchNote?.ok ? '' : 'sr-only'}>
+          {switchNote?.ok ? (
+            <p className="m-0 text-sm font-semibold text-success">{switchNote.message}</p>
+          ) : null}
+        </div>
+        {switchNote && !switchNote.ok ? (
+          <p role="alert" className="m-0 text-sm font-semibold text-danger">
+            {switchNote.message}
+          </p>
+        ) : null}
+        {!stored.active && switchNote === null ? (
+          <p className="m-0 text-sm text-fg-muted">{text.offHint}</p>
+        ) : null}
+
+        <form className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
+          <div className="grid gap-5 xl:grid-cols-3 xl:gap-0">
+            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 xl:pr-6">
+              <legend className="sr-only">{text.sections.whatsapp}</legend>
+              <ColumnTitle icon={<MessageCircle aria-hidden />}>
+                {text.sections.whatsapp}
+              </ColumnTitle>
+              <TextField
+                label={text.whatsapp}
+                hint={text.whatsappHint}
+                type="tel"
+                inputMode="tel"
+                autoComplete="off"
+                placeholder="+52"
+                value={form.whatsapp}
+                maxLength={20}
+                onChange={(event) => {
+                  set('whatsapp', event.target.value);
+                }}
+              />
+              <TextField
+                label={text.credential}
+                hint={text.credentialHint}
+                value={form.instructorCredential}
+                maxLength={120}
+                onChange={(event) => {
+                  set('instructorCredential', event.target.value);
+                }}
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <TextField
+                  label={text.replyMin}
+                  type="number"
+                  min={1}
+                  max={72}
+                  value={String(form.replyHoursMin)}
+                  onChange={(event) => {
+                    set('replyHoursMin', numberOr(event.target.value, form.replyHoursMin));
+                  }}
+                />
+                <TextField
+                  label={text.replyMax}
+                  type="number"
+                  min={1}
+                  max={72}
+                  value={String(form.replyHoursMax)}
+                  onChange={(event) => {
+                    set('replyHoursMax', numberOr(event.target.value, form.replyHoursMax));
+                  }}
+                />
+              </div>
+              <TextField
+                label={text.serviceHours}
+                hint={text.serviceHoursHint}
+                value={form.serviceHours}
+                maxLength={60}
+                onChange={(event) => {
+                  set('serviceHours', event.target.value);
+                }}
+              />
+            </fieldset>
+
+            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 xl:border-l xl:border-line xl:px-6">
+              <legend className="sr-only">{text.sections.live}</legend>
+              <ColumnTitle icon={<Video aria-hidden />}>{text.sections.live}</ColumnTitle>
+              <TextField
+                label={text.liveUrl}
+                hint={text.liveUrlHint}
+                type="url"
+                placeholder="https://meet.google.com/abc-defg-hij"
+                value={form.liveUrl}
+                maxLength={300}
+                onChange={(event) => {
+                  set('liveUrl', event.target.value);
+                }}
+              />
+              <SelectField
+                label={text.liveDay}
+                value={form.liveWeekday === null ? '' : String(form.liveWeekday)}
+                options={dayOptions}
+                onChange={(event) => {
+                  set('liveWeekday', event.target.value === '' ? null : Number(event.target.value));
+                }}
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <TextField
+                  label={text.liveTime}
+                  hint={text.liveTimeHint}
+                  inputMode="numeric"
+                  placeholder="20:00"
+                  value={form.liveTime}
+                  maxLength={5}
+                  onChange={(event) => {
+                    set('liveTime', event.target.value);
+                  }}
+                />
+                <TextField
+                  label={text.liveMinutes}
+                  type="number"
+                  min={15}
+                  max={240}
+                  value={String(form.liveMinutes)}
+                  onChange={(event) => {
+                    set('liveMinutes', numberOr(event.target.value, form.liveMinutes));
+                  }}
+                />
+              </div>
+            </fieldset>
+
+            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 xl:border-l xl:border-line xl:pl-6">
+              <legend className="sr-only">{text.sections.groups}</legend>
+              <ColumnTitle icon={<Users aria-hidden />}>{text.sections.groups}</ColumnTitle>
+              <TextField
+                label={text.threshold}
+                hint={text.thresholdHint}
+                type="number"
+                min={1}
+                max={100}
+                value={String(form.liveThresholdPct)}
+                onChange={(event) => {
+                  set('liveThresholdPct', numberOr(event.target.value, form.liveThresholdPct));
+                }}
+              />
+              <TextField
+                label={text.groupMax}
+                type="number"
+                min={2}
+                max={30}
+                value={String(form.groupMax)}
+                onChange={(event) => {
+                  set('groupMax', numberOr(event.target.value, form.groupMax));
+                }}
+              />
+            </fieldset>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
+            {note ? (
+              <p
+                role={note.ok ? 'status' : 'alert'}
+                className={cn(
+                  'm-0 min-w-0 flex-1 basis-40 text-sm',
+                  note.ok ? 'text-success' : 'text-danger',
+                )}
+              >
+                {note.message}
+              </p>
+            ) : dirty ? (
+              <p className="m-0 min-w-0 flex-1 basis-40 text-sm text-fg-muted">{text.unsaved}</p>
+            ) : null}
+            <Button type="submit" disabled={busy !== null || !dirty}>
+              {busy === 'save' ? text.saving : text.save}
+            </Button>
+          </div>
+        </form>
+
+        <SubjectGroups subject={subject} api={api} />
+      </section>
+    </div>
+  );
+}
+
+function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSupportApi }) {
+  const load = useCallback(() => api.loadGroups(subject.id), [api, subject.id]);
+  const { state } = useLoaded(load);
+  return (
+    <section aria-labelledby={`grupos-${subject.id}`} className="flex flex-col gap-3">
+      <h4
+        id={`grupos-${subject.id}`}
+        className="m-0 inline-flex items-center gap-2 text-lg font-semibold tracking-tight [&_svg]:size-5 [&_svg]:text-primary-ink"
+      >
+        <Users aria-hidden />
+        {text.groups.title}
+      </h4>
+      {state.status === 'loading' ? (
+        <LoadingState label={text.loading} />
+      ) : state.status === 'error' || !state.value.ok ? (
+        <p role="alert" className="m-0 text-sm text-danger">
+          {text.errors.loadFailed}
+        </p>
+      ) : state.value.groups.length === 0 ? (
+        <p className="m-0 text-sm text-fg-muted">{text.groups.empty}</p>
+      ) : (
+        <div className={tableStyle.wrap}>
+          <table className={tableStyle.table}>
+            <caption className="sr-only">{text.groups.caption(subject.title)}</caption>
+            <thead className={tableStyle.head}>
+              <tr>
+                <th scope="col" className={tableStyle.th}>
+                  {text.groups.columns.group}
+                </th>
+                <th scope="col" className={tableStyle.th}>
+                  {text.groups.columns.meet}
+                </th>
+                <th scope="col" className={tableStyle.th}>
+                  {text.groups.columns.day}
+                </th>
+                <th scope="col" className={tableStyle.th}>
+                  {text.groups.columns.time}
+                </th>
+                <th scope="col" className={tableStyle.th}>
+                  <span className="sr-only">{text.groups.save}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className={tableStyle.body}>
+              {state.value.groups.map((group) => (
+                <GroupRow key={group.id} group={group} api={api} />
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2 mb-0 text-sm text-fg-muted">{text.groups.ownLiveHint}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function GroupRow({ group, api }: { group: StaffStudyGroup; api: CourseSupportApi }) {
+  const [url, setUrl] = useState(group.liveUrl);
+  const [weekday, setWeekday] = useState<number | null>(group.liveWeekday);
+  const [time, setTime] = useState(group.liveTime);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<Note>(null);
+  const formId = `grupo-${group.id}`;
+
+  const save = async (event: SyntheticEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    const result = await api.saveGroupLive(group.id, url.trim(), weekday, time.trim());
+    setBusy(false);
+    setNote(
+      result.ok
+        ? { ok: true, message: text.groups.saved }
+        : { ok: false, message: text.errors[result.reason] },
+    );
+  };
+
+  return (
+    <tr className="align-top">
+      <th scope="row" className={cn(tableStyle.td, 'min-w-40 text-left font-normal')}>
+        <form id={formId} aria-label={group.name} onSubmit={(event) => void save(event)} />
+        <span className="block font-bold text-fg">{group.name}</span>
+        <span className="block text-fg-muted">{text.groups.members(group.members)}</span>
+        <span className="block font-mono text-xs text-fg-muted">
+          {text.groups.code(group.code)}
+        </span>
+      </th>
+      <td className={cn(tableStyle.td, 'min-w-56')}>
+        <TextField
+          form={formId}
+          label={text.groups.ownLive}
+          labelHidden
+          type="url"
+          placeholder="https://meet.google.com/…"
+          value={url}
+          maxLength={300}
+          onChange={(event) => {
+            setUrl(event.target.value);
+            setNote(null);
+          }}
+        />
+      </td>
+      <td className={cn(tableStyle.td, 'min-w-36')}>
+        <SelectField
+          form={formId}
+          label={text.liveDay}
+          labelHidden
+          value={weekday === null ? '' : String(weekday)}
+          options={[
+            { value: '', label: text.liveDayNone },
+            ...supportLaneText.weekdays.map((day, index) => ({ value: String(index), label: day })),
+          ]}
+          onChange={(event) => {
+            setWeekday(event.target.value === '' ? null : Number(event.target.value));
+            setNote(null);
+          }}
+        />
+      </td>
+      <td className={cn(tableStyle.td, 'min-w-24')}>
+        <TextField
+          form={formId}
+          label={text.liveTime}
+          labelHidden
+          placeholder="20:00"
+          value={time}
+          maxLength={5}
+          onChange={(event) => {
+            setTime(event.target.value);
+            setNote(null);
+          }}
+        />
+      </td>
+      <td className={cn(tableStyle.td, 'whitespace-nowrap')}>
+        <Button
+          type="submit"
+          form={formId}
+          size="sm"
+          variant="secondary"
+          disabled={busy}
+          aria-label={text.groups.saveFor(group.name)}
+        >
+          {text.groups.save}
+        </Button>
+        {note ? (
+          <p
+            role={note.ok ? 'status' : 'alert'}
+            className={cn('m-0 pt-1 text-sm', note.ok ? 'text-success' : 'text-danger')}
+          >
+            {note.message}
+          </p>
+        ) : null}
+      </td>
+    </tr>
+  );
+}

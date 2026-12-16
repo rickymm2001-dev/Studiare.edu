@@ -159,6 +159,26 @@ describe('el video de la clase', () => {
     );
   };
 
+  it('una subida en curso se puede cancelar', async () => {
+    const api = withLesson({
+      uploadLessonVideo: (input: { signal?: AbortSignal }) =>
+        new Promise((resolve) => {
+          input.signal?.addEventListener('abort', () => {
+            resolve({ ok: false, reason: 'aborted' });
+          });
+        }),
+    });
+    const user = userEvent.setup();
+    open(api);
+    await screen.findByText(text.lesson.videoEmpty);
+    expect(screen.queryByRole('button', { name: text.lesson.videoCancel })).toBeNull();
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    await user.click(await screen.findByRole('button', { name: text.lesson.videoCancel }));
+    expect(await screen.findByText(text.lesson.videoFailed.aborted)).toBeVisible();
+    expect(screen.queryByRole('button', { name: text.lesson.videoCancel })).toBeNull();
+  });
+
   it('el primero se sube sin preguntar qué número de video es', async () => {
     const api = withLesson();
     const user = userEvent.setup();

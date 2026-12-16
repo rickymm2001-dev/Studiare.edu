@@ -27,6 +27,7 @@ export const panelsNav = {
     reviews: 'resenas',
     alumni: 'exalumnos',
     blog: 'blog',
+    support: 'seguimiento',
   },
   /** Lo que se abre desde la derecha, sobre los paneles */
   adminDrawers: { alerts: 'avisos', settings: 'ajustes' },
@@ -35,6 +36,7 @@ export const panelsNav = {
     students: 'alumnos',
     sales: 'ventas',
     booking: 'citas',
+    support: 'seguimiento',
     profile: 'perfil',
   },
   admin: { nav: 'Administración' },
