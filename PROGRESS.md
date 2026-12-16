@@ -1328,3 +1328,10 @@ Preguntas para Ricardo que no frenan
   - Pantallas. Mis créditos en Invitar, los créditos en el resultado de la compra y Créditos de los alumnos en el panel de comisiones
   - Se corrigió de paso C1 de waitlist_early_code_test.sql, que fallaba al repetir las migraciones, y G12 de function_grants_test.sql, que ya fallaba en pregrado/integracion desde la encuesta de exalumnos
   - Falta el sí de Ricardo para la migración, la función, la bandera referralRewards y la página, y aprobar cuatro frases de los términos
+- Seguimiento por WhatsApp y sesión semanal en Google Meet (2026-12-16, pedido por Ricardo, rama claude/project-thread-o0iwj0, sin publicar y apagado)
+  - Ricardo eligió WhatsApp directo desde la página, sin API de Meta, y luego cambió Zoom por Google Meet con la cuenta de Workspace del instructor
+  - Reglas. Desde una clase el alumno tiene WhatsApp con respuesta de 4 a 6 horas. Desde 50 % del curso (clases publicadas cubiertas, o curso completo) suma la sesión semanal y su grupo de estudio. Umbral, horas, WhatsApp, enlace y horario viven en la base y se cambian desde el panel
+  - Base. Migración 20270116000001_course_support (subject_support, study_groups, study_group_members y sus funciones) y pruebas supabase/tests/course_support_test.sql. Va al final del plan a2. No está aplicada a la base real
+  - Pantallas. Banda de venta en la ficha del curso, sección Tu instructor a un mensaje en Mis cursos, tarjeta ¿Te atoraste en esta clase? con el minuto exacto, invitación al grupo en /grupo/:code, y panel Seguimiento en instructor y admin. Bandera courseSupport, apagada en producción
+  - La palabra residente no puede ir fija en la interfaz por la regla de palabras de pregrado. Por eso el instructor escribe su credencial en el panel
+  - Pruebas. npm run check en verde (dos pruebas del plan de despliegue se corrigieron sumando la migración al plan a2), 8 de punta a punta en computadora y teléfono. La auditoría con usuarios simulados queda para antes de publicar

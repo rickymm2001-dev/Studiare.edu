@@ -183,6 +183,8 @@ psql_run -f "$here/alumni_reviews_test.sql"
 # Créditos por invitar (20270115000001_referral_credits.sql). Quién gana y quién no, reparto con topes, apartar, usar y regresar,
 # devolución, contracargo, deuda, vencimiento, lo que ve el alumno y permisos. Prefijo cd y cada sección se deshace
 psql_run -f "$here/referral_credits_test.sql"
+# Seguimiento por WhatsApp y Meet (20270116000001_course_support.sql). Prefijo ws y se deshace entera
+psql_run -f "$here/course_support_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

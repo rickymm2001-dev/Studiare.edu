@@ -1,0 +1,365 @@
+// @vitest-environment jsdom
+// Seguimiento por WhatsApp y Meet, del lado del alumno y del staff, con la API inyectada y sin red
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  CourseSupportApi,
+  MySubjectSupport,
+  PublicSupport,
+  StaffSupportSettings,
+} from '@/data/catalog/courseSupport';
+import type { AccessEntry } from '@/data/catalog/myCourses';
+import { addToCart, resetCartMemory } from '@/data/commerce/cartStore';
+import { indexProducts } from '@/features/catalog/next/CourseScreenModel';
+import { BIO, COURSES } from '@/features/catalog/next/CourseScreenTestKit';
+import { supportLaneText } from '@/i18n/lanes/support';
+import { JoinGroupScreen } from './JoinGroupScreen';
+import { MySupportSection } from './MySupportSection';
+import { SupportPerks } from './SupportPerks';
+import { SupportStaffScreen } from './SupportStaffScreen';
+
+const text = supportLaneText;
+const NOW = new Date('2026-12-16T00:00:00Z');
+const first = COURSES.subjects[0];
+if (!first) throw new Error('sin curso de prueba');
+const subject = first;
+const index = indexProducts(COURSES);
+
+beforeEach(() => {
+  localStorage.clear();
+  resetCartMemory();
+});
+afterEach(() => {
+  cleanup();
+});
+
+const publicSupport: PublicSupport = {
+  replyHoursMin: 4,
+  replyHoursMax: 6,
+  serviceHours: 'de 8 a 22 h',
+  liveThresholdPct: 50,
+  groupMax: 8,
+  instructorName: 'Dra. Prueba',
+  instructorCredential: 'Médica de prueba en Medicina Interna',
+  liveSlot: { weekday: 4, time: '20:00', minutes: 60 },
+};
+
+function fakeApi(overrides: Partial<CourseSupportApi> = {}): CourseSupportApi {
+  const no = () => Promise.resolve({ ok: false as const, reason: 'failed' as const });
+  return {
+    loadPublic: () => Promise.resolve({ ok: true, support: publicSupport }),
+    loadMine: () => Promise.resolve({ ok: true, subjects: [] }),
+    createGroup: no,
+    previewGroup: no,
+    joinGroup: no,
+    leaveGroup: no,
+    loadStaff: no,
+    saveStaff: no,
+    loadGroups: no,
+    saveGroupLive: no,
+    ...overrides,
+  };
+}
+
+const grant = (patch: Partial<AccessEntry>): AccessEntry => ({
+  scope: 'lesson',
+  subjectId: null,
+  blockId: null,
+  lessonId: BIO.lesson5,
+  title: null,
+  subjectTitle: null,
+  startsAt: '2026-12-01T00:00:00Z',
+  endsAt: '2027-12-01T00:00:00Z',
+  source: 'purchase',
+  ...patch,
+});
+
+function perks(access: AccessEntry[] = [], api = fakeApi()) {
+  return render(
+    <MemoryRouter>
+      <SupportPerks subject={subject} access={access} now={NOW} index={index} api={api} />
+    </MemoryRouter>,
+  );
+}
+
+describe('la franja del seguimiento en la ficha', () => {
+  it('vende los dos niveles con la ventana de respuesta, la formación y la sesión semanal', async () => {
+    perks();
+    const region = await screen.findByRole('region', { name: text.perks.title });
+    expect(within(region).getByText(text.perks.tiers.whatsapp.title)).toBeVisible();
+    expect(within(region).getByText(text.perks.tiers.group.title)).toBeVisible();
+    expect(within(region).getByText(text.perks.tiers.group.badge(50))).toBeVisible();
+    expect(within(region).getByText(publicSupport.instructorCredential ?? '')).toBeVisible();
+    expect(within(region).getByText(text.perks.slot(4, '20:00'))).toBeVisible();
+    expect(
+      within(region).getByText(text.perks.tiers.whatsapp.body(4, 6), { exact: false }),
+    ).toBeVisible();
+    // Nunca un número de teléfono en lo público
+    expect(region.textContent).not.toMatch(/\+52|wa\.me/);
+  });
+
+  it('sin seguimiento prendido no pinta nada', async () => {
+    const api = fakeApi({ loadPublic: () => Promise.resolve({ ok: true, support: null }) });
+    const { container } = perks([], api);
+    await waitFor(() => {
+      expect(container.querySelector('[data-support-perks]')).toBeNull();
+    });
+  });
+
+  it('con una clase dice cuánto falta y con el carrito dice qué desbloquea', async () => {
+    perks([grant({})]);
+    expect(await screen.findByText(text.perks.status.whatsapp(30))).toBeVisible();
+    cleanup();
+    addToCart(BIO.unitAProduct);
+    perks([grant({})]);
+    expect(await screen.findByText(text.perks.cart.unlocks(100))).toBeVisible();
+  });
+
+  it('con la materia completa dice que ya tiene todo', async () => {
+    perks([grant({ scope: 'subject', subjectId: BIO.subject, lessonId: null })]);
+    expect(await screen.findByText(text.perks.status.group)).toBeVisible();
+  });
+});
+
+const mine = (patch: Partial<MySubjectSupport> = {}): MySubjectSupport => ({
+  subjectId: BIO.subject,
+  subjectSlug: 'biologia-de-prueba',
+  subjectTitle: 'Biología de prueba',
+  instructorName: 'Dra. Prueba',
+  instructorCredential: null,
+  coveragePct: 20,
+  liveThresholdPct: 50,
+  tier: 'whatsapp',
+  whatsapp: '+525512345678',
+  replyHoursMin: 4,
+  replyHoursMax: 6,
+  serviceHours: null,
+  liveUrl: null,
+  liveSlot: { weekday: 4, time: '20:00', minutes: 60 },
+  groupMax: 3,
+  group: null,
+  ...patch,
+});
+
+function mySection(api: CourseSupportApi) {
+  return render(
+    <MemoryRouter>
+      <MySupportSection api={api} now={() => NOW} origin="https://studiare.test" />
+    </MemoryRouter>,
+  );
+}
+
+describe('Tu instructor en Mis cursos', () => {
+  it('con WhatsApp abre el chat con el mensaje escrito e invita a completar el curso', async () => {
+    mySection(fakeApi({ loadMine: () => Promise.resolve({ ok: true, subjects: [mine()] }) }));
+    const chat = await screen.findByRole('link', {
+      name: text.mine.whatsappLabel('Dra. Prueba', 'Biología de prueba'),
+    });
+    expect(chat.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/525512345678\?text=/);
+    expect(screen.getByText(text.mine.upsell(30))).toBeVisible();
+    expect(screen.getByRole('link', { name: text.mine.upsellLink })).toHaveAttribute(
+      'href',
+      '/cursos/biologia-de-prueba',
+    );
+    expect(screen.queryByText(text.mine.live.title)).toBeNull();
+  });
+
+  it('con la sesión en vivo da Meet y Google Calendar, y arma un grupo', async () => {
+    const createGroup = vi.fn(() => Promise.resolve({ ok: true as const, code: 'ABCD2345' }));
+    const loadMine = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        subjects: [
+          mine({
+            coveragePct: 80,
+            tier: 'group',
+            liveUrl: 'https://meet.google.com/abc-defg-hij',
+          }),
+        ],
+      }),
+    );
+    mySection(fakeApi({ loadMine, createGroup }));
+    expect(
+      await screen.findByRole('link', { name: text.mine.live.joinLabel('Biología de prueba') }),
+    ).toHaveAttribute('href', 'https://meet.google.com/abc-defg-hij');
+    const calendar = screen.getByRole('link', {
+      name: text.mine.live.calendarLabel('Biología de prueba'),
+    });
+    expect(calendar.getAttribute('href')).toContain('calendar.google.com');
+    expect(
+      screen.getByText(text.mine.live.next('17 de diciembre'), { exact: false }),
+    ).toBeVisible();
+
+    fireEvent.change(screen.getByLabelText(text.mine.group.nameLabel), {
+      target: { value: 'ab' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: text.mine.group.create }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(text.mine.errors.invalid_name);
+    fireEvent.change(screen.getByLabelText(text.mine.group.nameLabel), {
+      target: { value: 'Los Mitocondrios' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: text.mine.group.create }));
+    await waitFor(() => {
+      expect(createGroup).toHaveBeenCalledWith(BIO.subject, 'Los Mitocondrios');
+    });
+    await waitFor(() => {
+      expect(loadMine).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('en su grupo invita por WhatsApp con el enlace y puede salir', async () => {
+    const leaveGroup = vi.fn(() => Promise.resolve({ ok: true as const }));
+    mySection(
+      fakeApi({
+        leaveGroup,
+        loadMine: () =>
+          Promise.resolve({
+            ok: true,
+            subjects: [
+              mine({
+                coveragePct: 100,
+                tier: 'group',
+                group: {
+                  id: 'g1',
+                  name: 'Los Mitocondrios',
+                  code: 'ABCD2345',
+                  members: ['Ana', 'Alumno'],
+                  isMine: true,
+                  liveUrl: null,
+                  liveSlot: null,
+                },
+              }),
+            ],
+          }),
+      }),
+    );
+    const invite = await screen.findByRole('link', { name: text.mine.group.invite });
+    expect(decodeURIComponent(invite.getAttribute('href') ?? '')).toContain(
+      'https://studiare.test/grupo/ABCD2345',
+    );
+    expect(screen.getByText(text.mine.group.members(2, 3))).toBeVisible();
+    expect(screen.getByText(text.mine.live.pending)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: text.mine.group.leave }));
+    fireEvent.click(screen.getByRole('button', { name: text.mine.group.leaveYes }));
+    await waitFor(() => {
+      expect(leaveGroup).toHaveBeenCalledWith(BIO.subject);
+    });
+  });
+
+  it('sin cursos con seguimiento no pinta nada', async () => {
+    const { container } = mySection(fakeApi());
+    await waitFor(() => {
+      expect(container.querySelector('[data-my-support]')).toBeNull();
+    });
+  });
+});
+
+function joinAt(api: CourseSupportApi, code = 'abcd2345') {
+  return render(
+    <MemoryRouter initialEntries={[`/grupo/${code}`]}>
+      <Routes>
+        <Route path="/grupo/:code" element={<JoinGroupScreen api={api} enabled />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+const preview = {
+  groupName: 'Los Mitocondrios',
+  subjectId: BIO.subject,
+  subjectSlug: 'biologia-de-prueba',
+  subjectTitle: 'Biología de prueba',
+  members: 2,
+  groupMax: 8,
+  liveThresholdPct: 50,
+  myCoveragePct: 80,
+  alreadyMember: false,
+  full: false,
+};
+
+describe('invitación a un grupo', () => {
+  it('con el porcentaje entra con un toque', async () => {
+    const joinGroup = vi.fn(() => Promise.resolve({ ok: true as const, subjectId: BIO.subject }));
+    const previewGroup = vi.fn(() => Promise.resolve({ ok: true as const, preview }));
+    joinAt(fakeApi({ previewGroup, joinGroup }));
+    fireEvent.click(await screen.findByRole('button', { name: text.join.joinButton }));
+    expect(await screen.findByText(text.join.joined)).toBeVisible();
+    expect(previewGroup).toHaveBeenCalledWith('ABCD2345');
+    expect(joinGroup).toHaveBeenCalledWith('ABCD2345');
+  });
+
+  it('sin el porcentaje invita a completar el curso', async () => {
+    joinAt(
+      fakeApi({
+        previewGroup: () =>
+          Promise.resolve({ ok: true, preview: { ...preview, myCoveragePct: 20 } }),
+      }),
+    );
+    expect(await screen.findByText(text.join.needsMore(50, 20))).toBeVisible();
+    expect(screen.getByRole('link', { name: text.join.goToCourse })).toHaveAttribute(
+      'href',
+      '/cursos/biologia-de-prueba',
+    );
+    expect(screen.queryByRole('button', { name: text.join.joinButton })).toBeNull();
+  });
+
+  it('un código que no existe lo dice', async () => {
+    joinAt(fakeApi({ previewGroup: () => Promise.resolve({ ok: true, preview: null }) }));
+    expect(await screen.findByText(text.join.notFound)).toBeVisible();
+  });
+});
+
+const settings: StaffSupportSettings = {
+  active: false,
+  whatsapp: '',
+  replyHoursMin: 4,
+  replyHoursMax: 6,
+  serviceHours: '',
+  liveThresholdPct: 50,
+  liveUrl: '',
+  liveWeekday: null,
+  liveTime: '',
+  liveMinutes: 60,
+  groupMax: 8,
+  instructorCredential: '',
+};
+
+describe('el panel del staff', () => {
+  it('guarda el seguimiento de un curso y muestra el error de la base', async () => {
+    const saveStaff = vi
+      .fn<CourseSupportApi['saveStaff']>()
+      .mockResolvedValueOnce({ ok: false, reason: 'needs_whatsapp' })
+      .mockResolvedValueOnce({ ok: true });
+    render(
+      <SupportStaffScreen
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+          saveStaff,
+        })}
+      />,
+    );
+    fireEvent.click(await screen.findByLabelText(text.staff.active));
+    fireEvent.click(screen.getByRole('button', { name: text.staff.save }));
+    expect(await screen.findByText(text.staff.errors.needs_whatsapp)).toBeVisible();
+    fireEvent.change(screen.getByLabelText(text.staff.whatsapp), {
+      target: { value: '+52 55 1234 5678' },
+    });
+    fireEvent.change(screen.getByLabelText(text.staff.liveDay), { target: { value: '4' } });
+    fireEvent.change(screen.getByLabelText(text.staff.liveTime), { target: { value: '20:00' } });
+    fireEvent.click(screen.getByRole('button', { name: text.staff.save }));
+    expect(await screen.findByText(text.staff.saved)).toBeVisible();
+    expect(saveStaff).toHaveBeenLastCalledWith(
+      BIO.subject,
+      expect.objectContaining({
+        active: true,
+        whatsapp: '+52 55 1234 5678',
+        liveWeekday: 4,
+        liveTime: '20:00',
+      }),
+    );
+    expect(await screen.findByText(text.staff.groups.empty)).toBeVisible();
+  });
+});

@@ -1,0 +1,252 @@
+// Textos del seguimiento del instructor por WhatsApp y sesión semanal en Google Meet (pedido de Ricardo del 16 de
+// diciembre de 2026). Se importa directo, sin pasar por es-MX.ts. Español de México con trato de tú y sin dos puntos.
+// Ningún precio va aquí. El número de WhatsApp, los enlaces y la formación del instructor salen de la base
+
+const WEEKDAYS = [
+  'domingo',
+  'lunes',
+  'martes',
+  'miércoles',
+  'jueves',
+  'viernes',
+  'sábado',
+] as const;
+const MONTHS = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+] as const;
+
+const weekday = (day: number): string => WEEKDAYS[day] ?? '';
+const replyWindow = (min: number, max: number): string =>
+  min === max ? `${min} horas` : `${min} a ${max} horas`;
+/** 20:00 se lee 20:00 h. Ya es como se escribe la hora en México en un horario */
+const hourLabel = (time: string): string => `${time} h`;
+
+export const supportLaneText = {
+  weekdays: WEEKDAYS,
+  weekday,
+  slot: (day: number, time: string) => `Cada ${weekday(day)} a las ${hourLabel(time)}`,
+  nextDate: (day: number, month: number) => `${day} de ${MONTHS[month - 1] ?? ''}`,
+  replyWindow,
+
+  // ------------------------------------------------------------------------------- Ficha del curso
+  perks: {
+    regionLabel: 'Seguimiento de tu instructor',
+    kicker: 'Incluido con tu compra',
+    title: 'No estudias solo. Tu instructor te acompaña',
+    intro: (instructor: string) =>
+      `Las dudas no esperan al siguiente parcial. Con este curso tienes línea directa con ${instructor}.`,
+    credential: (credential: string) => credential,
+    tiers: {
+      whatsapp: {
+        badge: 'Desde una clase',
+        title: 'Dudas por WhatsApp',
+        body: (min: number, max: number) =>
+          `Escríbele directo y recibe respuesta en ${replyWindow(min, max)}. Tu mensaje sale con la clase y el minuto exactos, para que no tengas que explicar dónde te perdiste.`,
+      },
+      group: {
+        badge: (pct: number) => `Desde ${pct} % del curso`,
+        ribbon: 'El más completo',
+        title: 'WhatsApp y sesión en vivo cada semana',
+        body: 'Arma tu grupo con tus amigos y resuelvan dudas en vivo con tu instructor por Google Meet. Es opcional, entras las semanas que lo necesites.',
+      },
+    },
+    slot: (day: number, time: string) =>
+      `Sesión en vivo cada ${weekday(day)} a las ${hourLabel(time)}`,
+    hours: (hours: string) => `Contesta ${hours}`,
+    groupSize: (max: number) => `Grupos de hasta ${max} personas`,
+    status: {
+      group: 'Ya tienes WhatsApp y la sesión semanal. Encuéntralos en Mis cursos.',
+      whatsapp: (missing: number) =>
+        `Ya tienes WhatsApp con tu instructor. Te faltan ${missing} % del curso para la sesión semanal en vivo.`,
+    },
+    cart: {
+      unlocks: (pct: number) =>
+        `Con lo que llevas en tu carrito tendrías ${pct} % del curso y desbloqueas la sesión semanal en vivo.`,
+      whatsapp: (pct: number, missing: number) =>
+        `Con tu carrito tendrías ${pct} % del curso y WhatsApp con tu instructor. Agrega ${missing} % más para la sesión semanal.`,
+    },
+    fine: 'El seguimiento dura lo mismo que tu acceso al curso. La sesión en vivo es en grupo.',
+  },
+
+  // ------------------------------------------------------------------------------- Mis cursos
+  mine: {
+    regionLabel: 'Tu instructor',
+    title: 'Tu instructor, a un mensaje',
+    intro: 'Pregunta lo que no te quedó claro. Mientras más pronto, menos se te acumula.',
+    loading: 'Cargando tu seguimiento',
+    coverage: (pct: number) => `Tienes ${pct} % del curso`,
+    whatsapp: 'Escribir por WhatsApp',
+    whatsappLabel: (instructor: string, subject: string) =>
+      `Escribir por WhatsApp a ${instructor}, dudas de ${subject}`,
+    reply: (min: number, max: number) => `Respuesta en ${replyWindow(min, max)}`,
+    hours: (hours: string) => `Contesta ${hours}`,
+    upsell: (missing: number) =>
+      `Te faltan ${missing} % del curso para entrar a la sesión semanal en vivo con tu grupo.`,
+    upsellLink: 'Completar mi curso',
+    live: {
+      title: 'Sesión semanal en vivo',
+      join: 'Entrar a Google Meet',
+      joinLabel: (subject: string) => `Entrar a Google Meet, sesión de ${subject}`,
+      calendar: 'Agregar a mi Google Calendar',
+      calendarLabel: (subject: string) =>
+        `Agregar la sesión semanal de ${subject} a Google Calendar`,
+      next: (date: string) => `La próxima es el ${date}`,
+      pending: 'Tu instructor está por confirmar el enlace. Te aparece aquí en cuanto lo ponga.',
+      eventTitle: (subject: string) => `${subject} en vivo con tu instructor`,
+      eventDetails: (subject: string, group: string | null) =>
+        group
+          ? `Sesión semanal de dudas de ${subject} con tu grupo ${group}. Lleva tus preguntas apuntadas.`
+          : `Sesión semanal de dudas de ${subject}. Lleva tus preguntas apuntadas.`,
+    },
+    group: {
+      title: 'Tu grupo de estudio',
+      none: 'Arma tu grupo con tus amigos y entren juntos a la sesión de cada semana.',
+      nameLabel: 'Nombre del grupo',
+      namePlaceholder: 'Por ejemplo, Los de la 3B',
+      nameHint: 'De 3 a 40 letras. Lo ven tus compañeros y tu instructor.',
+      create: 'Crear grupo',
+      creating: 'Creando',
+      joinTitle: '¿Te invitaron a un grupo?',
+      codeLabel: 'Código del grupo',
+      join: 'Entrar',
+      members: (count: number, max: number) => `${count} de ${max} lugares`,
+      membersLabel: 'Integrantes',
+      you: 'Tú armaste este grupo',
+      invite: 'Invitar por WhatsApp',
+      copy: 'Copiar enlace',
+      copied: 'Enlace copiado',
+      code: (code: string) => `Código ${code}`,
+      leave: 'Salir del grupo',
+      leaveConfirm:
+        '¿Seguro que quieres salir? Puedes volver a entrar con el código mientras haya lugar.',
+      leaveYes: 'Sí, salir',
+      leaveNo: 'Quedarme',
+      invitation: (group: string, subject: string, link: string) =>
+        `Armé el grupo «${group}» de ${subject} en Studiare para la sesión en vivo de cada semana con el instructor. Únete aquí ${link}`,
+    },
+    errors: {
+      unauthorized: 'Tu sesión terminó. Entra de nuevo para ver tu seguimiento.',
+      device: 'Tu seguimiento se ve en el dispositivo activo de tu cuenta.',
+      failed: 'No pudimos cargar tu seguimiento. Inténtalo de nuevo en un momento.',
+      retry: 'Reintentar',
+      not_available: 'Este curso todavía no tiene sesiones en grupo.',
+      needs_more: (pct: number) =>
+        `Para armar o entrar a un grupo necesitas ${pct} % del curso o más.`,
+      already_in_group: 'Ya estás en un grupo de este curso. Sal de él para entrar a otro.',
+      invalid_name: 'El nombre lleva de 3 a 40 letras.',
+      not_found: 'Ese código no es de ningún grupo. Revisa que esté bien escrito.',
+      group_full: 'Ese grupo ya está completo. Pide a tus amigos que armen otro o crea el tuyo.',
+      invalid_code: 'El código tiene ocho letras y números.',
+    },
+  },
+
+  // ------------------------------------------------------------------------------- Clase
+  lesson: {
+    title: '¿Te atoraste en esta clase?',
+    body: (min: number, max: number) =>
+      `Pregúntale a tu instructor por WhatsApp. Te responde en ${replyWindow(min, max)}.`,
+    button: 'Preguntar por WhatsApp',
+    buttonLabel: (lesson: string) => `Preguntar por WhatsApp una duda de la clase ${lesson}`,
+    message: (args: {
+      instructor: string;
+      subject: string;
+      lesson: string;
+      clock: string | null;
+    }) =>
+      `Hola ${args.instructor}, soy alumno de ${args.subject} en Studiare. Tengo una duda de la clase «${args.lesson}»${args.clock ? `, en el minuto ${args.clock}` : ''}.\n\nMi duda es `,
+  },
+  general: {
+    message: (instructor: string, subject: string) =>
+      `Hola ${instructor}, soy alumno de ${subject} en Studiare. Tengo una duda.\n\n`,
+  },
+
+  // ------------------------------------------------------------------------------- Invitación a un grupo
+  join: {
+    path: '/grupo/:code',
+    title: 'Te invitaron a un grupo de estudio',
+    loading: 'Buscando el grupo',
+    signIn: 'Entra o crea tu cuenta para unirte',
+    signInBody: 'Con tu cuenta ves el grupo, quién está y cuándo es la sesión en vivo.',
+    signInButton: 'Entrar',
+    signUpButton: 'Crear mi cuenta',
+    group: (name: string, subject: string) => `${name}, de ${subject}`,
+    places: (count: number, max: number) => `${count} de ${max} lugares ocupados`,
+    joinButton: 'Unirme al grupo',
+    joining: 'Uniéndote',
+    joined: 'Ya estás en el grupo. Tu sesión semanal y el enlace de Meet están en Mis cursos.',
+    already: 'Ya eres parte de este grupo.',
+    goToMyCourses: 'Ir a Mis cursos',
+    needsMore: (pct: number, mine: number) =>
+      `La sesión en vivo es para quien tiene ${pct} % del curso o más. Hoy tienes ${mine} %. Completa tu curso y entra con tus amigos.`,
+    goToCourse: 'Ver el curso',
+    full: 'Este grupo ya está completo. Puedes armar el tuyo desde Mis cursos.',
+    notFound: 'No encontramos ese grupo. Pide a quien te invitó que te mande el enlace de nuevo.',
+  },
+
+  // ------------------------------------------------------------------------------- Instructor y admin
+  staff: {
+    title: 'Seguimiento por WhatsApp y Meet',
+    description:
+      'Prende el seguimiento por curso, pon tu WhatsApp y la sesión semanal en Google Meet. El alumno ve el número solo si compró, y la sesión solo si llega al porcentaje.',
+    subjectLabel: 'Curso',
+    noSubjects: 'Todavía no tienes cursos.',
+    loading: 'Cargando el seguimiento',
+    active: 'Seguimiento prendido',
+    activeHint: 'Apagado, nadie ve nada de esto en la ficha ni en Mis cursos.',
+    whatsapp: 'WhatsApp para dudas',
+    whatsappHint: 'Con + y lada, por ejemplo +52 y los diez dígitos.',
+    credential: 'Quién contesta',
+    credentialHint: 'Se ve en la ficha del curso. Por ejemplo tu formación. Máximo 120 letras.',
+    replyMin: 'Respuesta desde (horas)',
+    replyMax: 'Respuesta hasta (horas)',
+    serviceHours: 'Horario en que contestas',
+    serviceHoursHint: 'Por ejemplo, de 8 a 22 h.',
+    threshold: 'Porcentaje para la sesión en vivo',
+    thresholdHint:
+      'Quien tiene este porcentaje del curso o más entra a la sesión y puede armar grupo.',
+    liveUrl: 'Enlace de Google Meet de la sesión general',
+    liveUrlHint:
+      'Crea en tu Google Calendar una reunión que se repita cada semana, con Meet, y pega aquí su enlace.',
+    liveDay: 'Día',
+    liveDayNone: 'Sin día fijo',
+    liveTime: 'Hora (Ciudad de México)',
+    liveTimeHint: 'Como 20:00.',
+    liveMinutes: 'Duración (minutos)',
+    groupMax: 'Lugares por grupo',
+    save: 'Guardar',
+    saving: 'Guardando',
+    saved: 'Guardado. Así lo ven tus alumnos desde ahora.',
+    errors: {
+      invalid_whatsapp: 'Escribe el WhatsApp con + y lada, por ejemplo +52 y los diez dígitos.',
+      needs_whatsapp: 'Para prender el seguimiento falta el WhatsApp.',
+      invalid_url: 'El enlace debe empezar con https.',
+      invalid_time: 'La hora va como 20:00.',
+      invalid: 'Revisa los números. Algo quedó fuera de rango.',
+      unauthorized: 'Tu sesión terminó. Entra de nuevo.',
+      device: 'Esto se cambia desde el dispositivo activo de tu cuenta.',
+      failed: 'No se pudo guardar. Inténtalo de nuevo.',
+      loadFailed: 'No se pudo cargar. Inténtalo de nuevo.',
+    },
+    groups: {
+      title: 'Grupos de estudio',
+      empty: 'Todavía nadie arma un grupo en este curso.',
+      members: (names: string[]) => names.join(', '),
+      code: (code: string) => `Código ${code}`,
+      ownLive: 'Enlace de Meet propio del grupo',
+      ownLiveHint: 'Vacío usa la sesión general del curso.',
+      save: 'Guardar enlace',
+      saved: 'Listo',
+    },
+  },
+} as const;

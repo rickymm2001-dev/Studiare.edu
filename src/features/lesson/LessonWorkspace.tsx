@@ -53,6 +53,7 @@ import { LessonMaterials, type LessonMaterialsProps } from '../store/LessonMater
 import { LessonQuizSlot } from '../store/LessonQuizSlot';
 import type { LessonPage } from '../store/lessonView';
 import { LessonPlayer } from '../video/LessonPlayer';
+import { LessonDoubtCard } from '../support/LessonDoubtCard';
 import { useLessonClock } from '../video/useLessonClock';
 import { LessonCardsPanel } from './LessonCardsPanel';
 import { LessonNotesPanel } from './LessonNotesPanel';
@@ -367,6 +368,13 @@ export function LessonWorkspace({
           </aside>
         </div>
       </div>
+      {page.hasAccess ? (
+        <LessonDoubtCard
+          subjectSlug={page.subjectSlug}
+          lessonTitle={page.title}
+          className="mt-6 lg:max-w-[50.5rem]"
+        />
+      ) : null}
       {desktop ? (
         <div className="mt-6 flex max-w-[50.5rem] flex-col gap-[1.125rem]">
           {quiz}

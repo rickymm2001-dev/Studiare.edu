@@ -831,6 +831,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'alumni_reviews',
         'waitlist_code_uses',
         'referral_credits',
+        'course_support',
       ],
       functions: [
         'lesson-playback',
