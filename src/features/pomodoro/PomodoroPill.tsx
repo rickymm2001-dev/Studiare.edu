@@ -33,15 +33,26 @@ export function PomodoroPill({ userId, light }: { userId: string; light: boolean
       to={screenPath('home')}
       aria-label={done ? t.pomodoro.finished(phase) : t.pomodoro.remaining(clock, phase)}
       className={cn(
-        'inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-bold tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-focus',
+        // En el teléfono va sin ícono y con menos aire, para que la barra quepa sin hacer scroll de lado
+        'inline-flex min-h-10 items-center gap-1.5 rounded-full px-2.5 text-sm font-bold tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-focus sm:px-3',
         light ? 'bg-primary-soft text-primary-ink' : 'bg-white/12 text-slate-fg',
       )}
     >
       <Timer
         aria-hidden
-        className={cn('size-4', timer.status === 'running' && 'motion-safe:animate-pulse')}
+        className={cn(
+          'hidden size-4 sm:block',
+          timer.status === 'running' && 'motion-safe:animate-pulse',
+        )}
       />
-      {done ? t.pomodoro.finished(phase) : clock}
+      {done ? (
+        <>
+          <span className="sm:hidden">{clock}</span>
+          <span className="hidden sm:inline">{t.pomodoro.finished(phase)}</span>
+        </>
+      ) : (
+        clock
+      )}
     </Link>
   );
 }

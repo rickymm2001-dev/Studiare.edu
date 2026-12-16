@@ -1347,6 +1347,7 @@ Preguntas para Ricardo que no frenan
   - La ruta no contaba apuntes ni tarjetas cuando la llave del dueño cambiaba después de sincronizar. findLessonStudy busca con las dos llaves de errorOwnerKeys y la clase revisa cada 2.5 s
   - La imagen de Todo tu estudio en una sola pantalla de la portada es ahora una captura real del visor nuevo (1600 x 929), con nombres de muestra y la nota visible de imagen de muestra
   - Revisión visual sintética de la clase en computadora y teléfono y de la portada. No se repitió la corrida de 12 perfiles porque solo cambió el estilo de las mismas pantallas
+- El e2e de CI fallaba tras publicar (2026-12-16). El reloj del Pomodoro en la barra (`PomodoroPill`) hacía que la barra del teléfono midiera 411 px en 390, la página se encogía y el clic de Pausar caía en otro lado. En el teléfono el reloj va sin ícono y con menos aire, y al terminar la fase muestra el reloj en vez de la frase larga. La prueba de instalación como PWA espera hasta 20 s a que el service worker se active, porque en CI tardaba más de 5 s
 - Inicio del alumno compacto, con indicadores y herramientas a la vista (2026-12-16, pedido de Ricardo)
   - Mismo estilo de la portada y de Administración. Esquinas de 1.6 rem, círculos marinos y títulos en 800
   - Arriba cuatro indicadores, Días de estudio de la semana, Estudio esta semana en minutos, Clases vistas y Tarjetas al día. No se usa racha, que en pregrado está prohibida por sinEnarm.spec.ts
