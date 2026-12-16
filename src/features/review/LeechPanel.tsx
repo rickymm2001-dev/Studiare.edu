@@ -1,7 +1,7 @@
 // Panel de sanguijuela (D-085, fila 8). Aparece justo después de olvidar una tarjeta que ya se olvidó
 // muchas veces. Explica por qué conviene cambiarla, sugiere cómo según lo que revela su calidad y
 // ofrece suspenderla o editarla. Nunca cambia el texto por su cuenta y seguir con ella siempre se puede.
-import { BookOpen, Pencil, Pause, Play } from 'lucide-react';
+import { BookOpen, Pencil, Pause } from 'lucide-react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import type { LeechSuggestion } from '@/engines/leech';
@@ -9,6 +9,7 @@ import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { Kbd, KeyHint } from '@/ui/components/key-hint';
+import { PlayMark } from '@/ui/components/play-mark';
 
 export function LeechPanel({
   lapses,
@@ -72,7 +73,7 @@ export function LeechPanel({
             </Button>
           ) : null}
           <Button aria-keyshortcuts="Space Enter" disabled={busy} onClick={onKeep}>
-            <Play aria-hidden />
+            <PlayMark />
             {text.keep}
           </Button>
         </div>

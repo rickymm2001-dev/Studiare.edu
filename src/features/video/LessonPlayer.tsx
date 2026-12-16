@@ -26,9 +26,10 @@ import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Badge } from '@/ui/components/badge';
+import { PlayMark } from '@/ui/components/play-mark';
 import { ErrorState, LoadingState } from '@/ui/states/states';
 import { recordLocalWatch, readLocalWatch } from './localWatch';
-import { connectPlayerBridge, type PlayerBridge } from './playerBridge';
+import { connectPlayerBridge, type BridgeEvent, type PlayerBridge } from './playerBridge';
 import { useFullscreen } from './useFullscreen';
 import { useLessonClockSource, type LessonMoment } from './useLessonClock';
 import { useWatermarkGuard } from './watermarkGuard';
@@ -119,6 +120,32 @@ export function LessonPlayer({
 
   const playback = view.status === 'ready' ? view.playback : null;
 
+  // El botón de play de Studiare, encima del marco. Tapa el triángulo del reproductor antes de empezar y en pausa.
+  // Al tocarlo se esconde de inmediato y pide play al reproductor. Si el reproductor no obedece (por ejemplo, un
+  // navegador que no deja arrancar desde fuera del marco), queda su propio botón debajo y el siguiente pause lo
+  // vuelve a mostrar. Cada video nuevo empieza con él
+  const bridgeRef = useRef<PlayerBridge | null>(null);
+  const [coverState, setCoverState] = useState<{ key: string; shown: 'start' | 'paused' | null }>({
+    key: '',
+    shown: 'start',
+  });
+  const videoKey = playback ? `${requestKey}|${playback.embedUrl}` : '';
+  const cover = coverState.key === videoKey ? coverState.shown : 'start';
+  const showCover = useCallback(
+    (shown: 'start' | 'paused' | null) => {
+      setCoverState({ key: videoKey, shown });
+    },
+    [videoKey],
+  );
+  const showCoverRef = useRef(showCover);
+  useEffect(() => {
+    showCoverRef.current = showCover;
+  }, [showCover]);
+  const onCoverPlay = () => {
+    showCover(null);
+    bridgeRef.current?.play();
+  };
+
   // La marca de agua vigilada. Si falta o está escondida, el video se desmonta y queda el aviso
   const onTamper = useCallback(() => {
     setTamperedKey(requestKey);
@@ -164,6 +191,12 @@ export function LessonPlayer({
     viewerRef.current = viewerId;
   }, [viewerId]);
 
+  /** El botón de play sigue al reproductor. Se va al arrancar y vuelve en pausa o al terminar */
+  const followCover = useCallback((type: BridgeEvent['type']) => {
+    if (type === 'play') showCoverRef.current(null);
+    else if (type === 'pause' || type === 'ended') showCoverRef.current('paused');
+  }, []);
+
   /**
    * YouTube. Enciende el reloj de la clase con sus avisos, recuerda en este dispositivo dónde iba el alumno y, al
    * darle play desde el principio, lo lleva a ese minuto. No manda progreso al servidor, que no lo cuenta
@@ -181,6 +214,7 @@ export function LessonPlayer({
         recordLocalWatch(viewerRef.current, lessonId, current.part, lastSeconds, duration);
       };
       const bridge: PlayerBridge = connectYoutubeBridge(frame, (event) => {
+        followCover(event.type);
         switch (event.type) {
           case 'ready': {
             const pending = pendingSeekRef.current;
@@ -235,14 +269,16 @@ export function LessonPlayer({
           change(moment.part);
         },
       });
+      bridgeRef.current = bridge;
       return () => {
         if (lastSeconds > 0) save(true);
+        bridgeRef.current = null;
         bridge.destroy();
         detach?.();
         clockSource?.clear();
       };
     },
-    [lessonId, clockSource],
+    [lessonId, clockSource, followCover],
   );
 
   useEffect(() => {
@@ -265,6 +301,7 @@ export function LessonPlayer({
       send(result.report, closing);
     };
     const bridge: PlayerBridge = connectPlayerBridge(frame, (event) => {
+      followCover(event.type);
       switch (event.type) {
         case 'ready': {
           // Un salto pedido a esta parte gana sobre reanudar
@@ -331,15 +368,17 @@ export function LessonPlayer({
       document.addEventListener('visibilitychange', onHidden);
       window.addEventListener('pagehide', onPageHide);
     }
+    bridgeRef.current = bridge;
     return () => {
       document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('pagehide', onPageHide);
+      bridgeRef.current = null;
       bridge.destroy();
       detach?.();
       clockSource?.clear();
       flushNow(true);
     };
-  }, [playback, send, demo, clockSource, connectYoutube]);
+  }, [playback, send, demo, clockSource, connectYoutube, followCover]);
 
   const frameCanShow = playback !== null;
 
@@ -413,6 +452,25 @@ export function LessonPlayer({
                 className="absolute inset-0 h-full w-full border-0"
               />
             )}
+            {cover ? (
+              <button
+                type="button"
+                data-play-cover={cover}
+                onClick={onCoverPlay}
+                aria-label={text.play}
+                className={cn(
+                  'group absolute inset-0 z-[5] flex items-center justify-center focus-visible:outline-none',
+                  cover === 'start' ? 'bg-[#011a3d]/55' : 'bg-black/25',
+                )}
+              >
+                <span className="flex size-18 items-center justify-center rounded-full bg-white shadow-lg ring-white/60 transition-transform duration-150 group-hover:scale-105 group-focus-visible:ring-4 sm:size-22">
+                  <PlayMark
+                    tone="brand"
+                    className="size-11 translate-x-[6%] text-[#01337a] sm:size-14"
+                  />
+                </span>
+              </button>
+            ) : null}
             <WatermarkOverlay email={playback.watermark.email} code={playback.watermark.code} />
             <button
               type="button"

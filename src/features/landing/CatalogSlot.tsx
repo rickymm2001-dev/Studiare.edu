@@ -4,7 +4,7 @@
 // (todos salen de product_prices). Cada bloque y cada materia llevan a su ficha de la tienda. Si falla, no hay
 // servidor o viene vacía, conserva el aviso de Próximamente. La vitrina se baja con import dinámico, para que
 // ni Supabase ni la capa de datos entren al JavaScript inicial de la portada. No inventa materias ni cifras
-import { ArrowRight, CalendarClock, ChevronDown, PlayCircle } from 'lucide-react';
+import { ArrowRight, CalendarClock, ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { loadLandingSubjects } from './loadSubjects';
@@ -19,6 +19,7 @@ import { Badge } from '@/ui/components/badge';
 import { defaultLoadUpcoming, type LoadUpcoming } from '@/features/waitlist/loaders';
 import { LandingUpcomingCourses } from '@/features/waitlist/UpcomingCourses';
 import { useUpcomingCourses } from '@/features/waitlist/useUpcomingCourses';
+import { PlayMark } from '@/ui/components/play-mark';
 
 const text = landingLaneText.pregrado;
 
@@ -54,7 +55,7 @@ function SubjectCard({ subject, quiet }: { subject: StoreSubject; quiet: boolean
       {subject.description ? <p>{subject.description}</p> : null}
       {hasSample ? (
         <p className="lm-subject-sample">
-          <PlayCircle aria-hidden className="size-4" />
+          <PlayMark tone="brand" className="size-4" />
           {contentLaneText.subject.sampleAvailable}
         </p>
       ) : null}

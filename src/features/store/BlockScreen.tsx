@@ -2,7 +2,7 @@
 // de compra del bloque (con oferta y sin estar cubierto) y la nota de que también se compra la materia
 // completa o una sola clase. Rediseño de marca. En escritorio la compra queda fija a la derecha y las clases van
 // numeradas, porque son una secuencia
-import { PlayCircle } from 'lucide-react';
+
 import { Link, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { coveringAccess } from '@/data/catalog/coverage';
@@ -18,6 +18,7 @@ import { BackToStore, LoadFailed, OwnedBadge, PriceLine, PurchaseIncludes } from
 import { lessonPath, subjectPath } from './paths';
 import type { StoreScreenProps } from './StoreScreen';
 import { useStoreData } from './useStoreData';
+import { PlayMark } from '@/ui/components/play-mark';
 
 const store = contentLaneText.store;
 const subjectText = contentLaneText.subject;
@@ -155,7 +156,7 @@ export function BlockScreen({
                     <p className="m-0 flex flex-wrap items-center gap-3 text-sm text-fg-muted">
                       {lesson.durationSeconds !== null ? (
                         <span className="inline-flex items-center gap-1.5 tabular-nums">
-                          <PlayCircle aria-hidden className="size-4 text-primary-ink" />
+                          <PlayMark tone="brand" className="size-4" />
                           {store.duration(lesson.durationSeconds)}
                         </span>
                       ) : null}

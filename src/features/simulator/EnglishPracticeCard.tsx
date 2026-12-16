@@ -5,7 +5,7 @@
 // Lista, con reactivos suficientes. Se elige cuántos textos (1, 3, 5 o 10) y si se dirigen las opciones a las
 // trampas del alumno, igual que en español. Con el plan Gratis cada reactivo cuenta en sus preguntas del
 // día y un texto se abre completo o no se abre.
-import { Play } from 'lucide-react';
+
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { screenPath } from '@/app/screens';
@@ -31,6 +31,7 @@ import {
   startEnglishPractice,
 } from './englishPractice';
 import { TargetedSamplingField } from './TargetedSamplingField';
+import { PlayMark } from '@/ui/components/play-mark';
 
 export function EnglishPracticeCard({
   session,
@@ -171,7 +172,7 @@ export function EnglishPracticeCard({
                   });
               }}
             >
-              <Play aria-hidden />
+              <PlayMark />
               {copy.start}
             </Button>
           )}

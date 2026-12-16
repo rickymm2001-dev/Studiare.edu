@@ -2,7 +2,7 @@
 // de repaso (D-150) con el reloj grande en marino, quieto hasta que el alumno lo arranca. Configurar
 // abre Ajustes del repaso en la parte del Pomodoro, el único lugar donde se guardan sus ajustes (B3
 // del plan del cambio). Al terminar una fase aparece un aviso con el botón para empezar la siguiente.
-import { Maximize2, Pause, Play, RotateCcw, Settings2, SkipForward, Timer, X } from 'lucide-react';
+import { Maximize2, Pause, RotateCcw, Settings2, SkipForward, Timer, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router';
 import { BoardCard } from '@/features/admin/board/BoardCard';
@@ -15,6 +15,7 @@ import { SaveBar } from '@/ui/components/save-bar';
 import type { ReadySession } from '../shared/RequireSession';
 import { formatClock, nextPhase, phaseMinutes } from './timer';
 import { usePomodoro, usePomodoroUi } from './usePomodoro';
+import { PlayMark } from '@/ui/components/play-mark';
 
 export function PomodoroCard({
   session,
@@ -69,7 +70,7 @@ export function PomodoroCard({
       </p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={idle ? start : running ? pause : resume}>
-          {running ? <Pause aria-hidden /> : <Play aria-hidden />}
+          {running ? <Pause aria-hidden /> : <PlayMark />}
           {idle ? t.pomodoro.start : running ? t.pomodoro.pause : t.pomodoro.resume}
         </Button>
         {/* Cielo tinta con el texto del lienzo, que es blanco en claro y oscuro en oscuro, así el
@@ -175,7 +176,7 @@ export function PomodoroFocusCard({
         </div>
         <div className="mt-auto flex items-center gap-2">
           <Button size="sm" onClick={idle ? start : running ? pause : resume}>
-            {running ? <Pause aria-hidden /> : <Play aria-hidden />}
+            {running ? <Pause aria-hidden /> : <PlayMark />}
             {idle ? t.pomodoro.start : running ? t.pomodoro.pause : t.pomodoro.resume}
           </Button>
           {idle ? null : (
@@ -223,7 +224,7 @@ export function PomodoroNotice({ session }: { session: ReadySession }) {
           start();
         }}
       >
-        {isBreak ? <Maximize2 aria-hidden /> : <Play aria-hidden />}
+        {isBreak ? <Maximize2 aria-hidden /> : <PlayMark />}
         {isBreak ? t.pomodoro.startBreak : t.pomodoro.startFocus}
       </Button>
       <Button

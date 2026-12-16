@@ -2,7 +2,7 @@
 // insignia de clase de muestra. El panel de compra de la materia aparece si tiene oferta y el alumno no la
 // tiene cubierta. Un slug desconocido muestra no encontrado con la vuelta a la tienda. Rediseño de marca. En
 // escritorio el panel de compra queda fijo a la derecha con lo que trae la compra, y los bloques van numerados
-import { PlayCircle } from 'lucide-react';
+
 import { Link, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
@@ -28,6 +28,7 @@ import { blockPath, lessonPath } from './paths';
 import type { StoreScreenProps } from './StoreScreen';
 import { SubjectReviews, type SubjectReviewsProps } from './SubjectReviews';
 import { useStoreData } from './useStoreData';
+import { PlayMark } from '@/ui/components/play-mark';
 
 const store = contentLaneText.store;
 const text = contentLaneText.subject;
@@ -37,7 +38,7 @@ export function LessonTitles({ lessons }: { lessons: readonly StoreLesson[] }) {
     <ol className="m-0 flex list-none flex-col divide-y divide-line p-0">
       {lessons.map((lesson) => (
         <li key={lesson.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-          <PlayCircle aria-hidden className="size-4 shrink-0 text-primary-ink" />
+          <PlayMark tone="brand" className="size-4" />
           <span className="min-w-0 flex-1 font-medium text-fg">{lesson.title}</span>
           {lesson.isFreeSample ? <Badge variant="info">{store.sample}</Badge> : null}
           {lesson.isFreeSample ? (

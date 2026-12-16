@@ -1,6 +1,6 @@
 // Secciones del tutor que no son hipótesis. Posibles patrones que todavía calibran, informe semanal
 // con plantilla, consejos por sesgo y el espacio de las tarjetas en borrador que llena la Fase D.
-import { Lightbulb, Play, Target } from 'lucide-react';
+import { Lightbulb, Target } from 'lucide-react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import type { StudentModel } from '@/data/model/contracts';
@@ -23,6 +23,7 @@ import { AiWritten } from './AiWritten';
 import type { BiasTip } from './tutorView';
 import type { Hypothesis } from './tutorModel';
 import type { ReportLine, WeeklyReport } from './weeklyReport';
+import { PlayMark } from '@/ui/components/play-mark';
 
 const FINDINGS_FOR_PATTERN = 5;
 
@@ -62,7 +63,7 @@ function LineLink({ line, label }: { line: ReportLine; label: string }) {
   return (
     <Button asChild size="sm" variant="secondary" className="shrink-0">
       <Link to={line.to}>
-        <Play aria-hidden />
+        <PlayMark />
         {label}
         <span className="sr-only">. {line.title}</span>
       </Link>

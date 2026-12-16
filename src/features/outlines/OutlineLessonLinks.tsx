@@ -1,6 +1,6 @@
 // De un apunte de clase a la clase. «Ir a la clase» y los minutos de sus líneas como enlaces a
 // /clase/:id?t=&parte= (Clase como centro). Los minutos salen de Outline.moments, ordenados por parte y segundo
-import { ExternalLink, PlayCircle } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import type { Outline } from '@/data/schemas/outlines';
@@ -8,6 +8,7 @@ import { formatMoment, lessonPath, sortedMoments } from '@/engines/lessonMoments
 import type { OutlineNode } from '@/engines/outline';
 import { lessonStudyLaneText } from '@/i18n/lanes/lessonStudy';
 import { Button } from '@/ui/components/button';
+import { PlayMark } from '@/ui/components/play-mark';
 
 const text = lessonStudyLaneText.outlines;
 const LINE_CLIP = 80;
@@ -35,13 +36,9 @@ export function OutlineLessonLinks({
   const parts = entries.reduce((most, entry) => Math.max(most, entry.moment.part), 1);
   return (
     <div className="flex flex-col gap-2">
-      <Button
-        asChild
-        variant="secondary"
-        className="self-start"
-      >
+      <Button asChild variant="secondary" className="self-start">
         <Link to={lessonPath(lesson.lessonId)} aria-label={text.goToLessonFor(lesson.lessonTitle)}>
-          <PlayCircle aria-hidden />
+          <PlayMark />
           {text.goToLesson}
         </Link>
       </Button>

@@ -4,7 +4,7 @@
 // comentario 8). La última selección se recuerda en este dispositivo. Aquí solo se elige lo de esta
 // sesión. Los límites de cada día se leen aquí y se cambian en Ajustes del repaso, el único lugar de
 // cada ajuste (B3 del plan).
-import { Play } from 'lucide-react';
+
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { isPregradoBuild } from '@/config/audience';
@@ -24,6 +24,7 @@ import { BranchTopicPicker } from '../shared/BranchTopicPicker';
 import { ALL_TOPICS } from '../shared/topics';
 import { loadSelection, saveSelection, type ReviewMode, type ReviewSelection } from './selection';
 import { CreamStat } from './SessionStatsCard';
+import { PlayMark } from '@/ui/components/play-mark';
 
 const MODES: readonly ReviewMode[] = ['today', 'due', 'new', 'topic'];
 
@@ -201,7 +202,7 @@ export function ReviewSetup({
                   onStart(selection);
                 }}
               >
-                <Play aria-hidden />
+                <PlayMark />
                 {text.start(total)}
               </Button>
               {total === 0 ? <p className="text-sm text-fg-muted">{text.nothing}</p> : null}

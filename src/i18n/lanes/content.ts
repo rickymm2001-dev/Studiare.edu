@@ -282,6 +282,7 @@ export const contentLaneText = {
       exit: 'Salir de pantalla completa',
     },
     frameTitle: 'Video de la clase',
+    play: 'Reproducir la clase',
     parts: {
       label: 'Partes de la clase',
       part: (number: number) => `Parte ${number}`,
