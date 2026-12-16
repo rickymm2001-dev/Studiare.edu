@@ -12,6 +12,10 @@ describe('withYoutubeApi', () => {
     expect(url.searchParams.get('enablejsapi')).toBe('1');
     expect(url.searchParams.get('origin')).toBe('https://studiare.com.mx');
     expect(url.searchParams.get('rel')).toBe('0');
+    // Sin la barra ni el teclado de YouTube
+    expect(url.searchParams.get('controls')).toBe('0');
+    expect(url.searchParams.get('disablekb')).toBe('1');
+    expect(url.searchParams.get('fs')).toBe('0');
     const bunny = 'https://player.mediadelivery.net/embed/1/2?token=x';
     expect(withYoutubeApi(bunny, 'https://studiare.com.mx')).toBe(bunny);
     expect(withYoutubeApi('no es dirección', 'https://studiare.com.mx')).toBe('no es dirección');

@@ -24,6 +24,13 @@ export function withYoutubeApi(embedUrl: string, pageOrigin: string): string {
     const url = new URL(embedUrl);
     if (url.origin !== YOUTUBE_PLAYER_ORIGIN) return embedUrl;
     url.searchParams.set('enablejsapi', '1');
+    // Sin la barra ni el teclado de YouTube. Los controles son los de Studiare, que tapan el marco para que no se
+    // pueda abrir el video en YouTube ni copiar su dirección desde la página
+    url.searchParams.set('controls', '0');
+    url.searchParams.set('disablekb', '1');
+    url.searchParams.set('fs', '0');
+    url.searchParams.set('rel', '0');
+    url.searchParams.set('iv_load_policy', '3');
     if (pageOrigin.startsWith('http')) url.searchParams.set('origin', pageOrigin);
     return url.toString();
   } catch {
@@ -126,6 +133,12 @@ export function connectYoutubeBridge(
     },
     pause: () => {
       send({ event: 'command', func: 'pauseVideo', args: [] });
+    },
+    setRate: (rate) => {
+      send({ event: 'command', func: 'setPlaybackRate', args: [rate] });
+    },
+    setMuted: (muted) => {
+      send({ event: 'command', func: muted ? 'mute' : 'unMute', args: [] });
     },
     destroy: () => {
       win.clearInterval(retry);

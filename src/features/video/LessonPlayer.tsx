@@ -35,6 +35,7 @@ import { useLessonClockSource, type LessonMoment } from './useLessonClock';
 import { useWatermarkGuard } from './watermarkGuard';
 import { WatermarkOverlay } from './WatermarkOverlay';
 import { connectYoutubeBridge, withYoutubeApi } from './youtubeBridge';
+import { YoutubeControls } from './YoutubeControls';
 
 const text = t.lanes.content.video;
 
@@ -141,6 +142,8 @@ export function LessonPlayer({
   useEffect(() => {
     showCoverRef.current = showCover;
   }, [showCover]);
+  // El tiempo del video de YouTube para la barra de Studiare. Cambia una vez por segundo
+  const [youtubeClock, setYoutubeClock] = useState({ seconds: 0, duration: 0 });
   const onCoverPlay = () => {
     showCover(null);
     bridgeRef.current?.play();
@@ -194,7 +197,9 @@ export function LessonPlayer({
   /** El botón de play sigue al reproductor. Se va al arrancar y vuelve en pausa o al terminar */
   const followCover = useCallback((type: BridgeEvent['type']) => {
     if (type === 'play') showCoverRef.current(null);
-    else if (type === 'pause' || type === 'ended') showCoverRef.current('paused');
+    else if (type === 'pause') showCoverRef.current('paused');
+    // Al terminar vuelve el botón completo, que tapa la pantalla final del reproductor
+    else if (type === 'ended') showCoverRef.current('start');
   }, []);
 
   /**
@@ -207,6 +212,8 @@ export function LessonPlayer({
       let resumed = false;
       let lastSeconds = 0;
       let duration = current.durationSeconds ?? 0;
+      let shownSecond = -1;
+      setYoutubeClock({ seconds: 0, duration });
       const save = (force = false) => {
         const at = Date.now();
         if (!force && at - lastSaved < 5000) return;
@@ -244,6 +251,10 @@ export function LessonPlayer({
             if (event.duration > 0) duration = Math.floor(event.duration);
             lastSeconds = event.seconds;
             clockSource?.publish({ part: current.part, seconds: event.seconds });
+            if (Math.floor(event.seconds) !== shownSecond) {
+              shownSecond = Math.floor(event.seconds);
+              setYoutubeClock({ seconds: event.seconds, duration });
+            }
             if (event.seconds > 0) save();
             break;
           }
@@ -381,6 +392,9 @@ export function LessonPlayer({
   }, [playback, send, demo, clockSource, connectYoutube, followCover]);
 
   const frameCanShow = playback !== null;
+  // Con YouTube el botón de Studiare tapa por completo el marco antes de empezar y al terminar, y en pausa tapa
+  // arriba el título y abajo los botones, para que no se vea Mirar en YouTube ni lleve a su sitio
+  const youtubeFrame = playback !== null && (playback.mode === 'youtube' || playback.fallback);
 
   return (
     <section aria-label={text.regionLabel} className={cn('flex flex-col gap-3', className)}>
@@ -419,8 +433,15 @@ export function LessonPlayer({
         <>
           <div
             ref={containerRef}
+            onContextMenu={
+              youtubeFrame
+                ? (event) => {
+                    event.preventDefault();
+                  }
+                : undefined
+            }
             className={cn(
-              'relative w-full overflow-hidden bg-black',
+              'group/player relative w-full overflow-hidden bg-black',
               fullscreen.active
                 ? fullscreen.simulated
                   ? 'fixed inset-0 z-50 h-dvh w-screen'
@@ -449,7 +470,12 @@ export function LessonPlayer({
                 // Sin permiso de pantalla completa a propósito. La pantalla completa es la del contenedor
                 allow="autoplay; encrypted-media"
                 referrerPolicy="strict-origin-when-cross-origin"
-                className="absolute inset-0 h-full w-full border-0"
+                // Con YouTube el marco no recibe el mouse ni el teclado. Se maneja con los controles de Studiare
+                tabIndex={youtubeFrame ? -1 : undefined}
+                className={cn(
+                  'absolute inset-0 h-full w-full border-0',
+                  youtubeFrame && 'pointer-events-none',
+                )}
               />
             )}
             {cover ? (
@@ -460,16 +486,50 @@ export function LessonPlayer({
                 aria-label={text.play}
                 className={cn(
                   'group absolute inset-0 z-[5] flex items-center justify-center focus-visible:outline-none',
-                  cover === 'start' ? 'bg-[#011a3d]/55' : 'bg-black/25',
+                  cover === 'start'
+                    ? youtubeFrame
+                      ? 'bg-[#011a3d]'
+                      : 'bg-[#011a3d]/55'
+                    : 'bg-black/25',
                 )}
               >
-                <span className="flex size-18 items-center justify-center rounded-full bg-white shadow-lg ring-white/60 transition-transform duration-150 group-hover:scale-105 group-focus-visible:ring-4 sm:size-22">
+                {youtubeFrame && cover === 'paused' ? (
+                  <>
+                    <span
+                      aria-hidden
+                      data-cover-band="top"
+                      className="absolute inset-x-0 top-0 h-[max(4.5rem,18%)] bg-linear-to-b from-[#011a3d] from-75% to-transparent"
+                    />
+                    <span
+                      aria-hidden
+                      data-cover-band="bottom"
+                      className="absolute inset-x-0 bottom-0 h-[max(4.5rem,18%)] bg-linear-to-t from-[#011a3d] from-75% to-transparent"
+                    />
+                  </>
+                ) : null}
+                <span className="relative flex size-18 items-center justify-center rounded-full bg-white shadow-lg ring-white/60 transition-transform duration-150 group-hover:scale-105 group-focus-visible:ring-4 sm:size-22">
                   <PlayMark
                     tone="brand"
                     className="size-11 translate-x-[6%] text-[#01337a] sm:size-14"
                   />
                 </span>
               </button>
+            ) : null}
+            {youtubeFrame && !demo ? (
+              <YoutubeControls
+                playing={cover === null}
+                started={cover !== 'start'}
+                seconds={youtubeClock.seconds}
+                duration={youtubeClock.duration}
+                onPlay={onCoverPlay}
+                onPause={() => bridgeRef.current?.pause()}
+                onSeek={(seconds) => {
+                  setYoutubeClock((before) => ({ ...before, seconds }));
+                  bridgeRef.current?.seek(seconds);
+                }}
+                onRate={(rate) => bridgeRef.current?.setRate?.(rate)}
+                onMuted={(muted) => bridgeRef.current?.setMuted?.(muted)}
+              />
             ) : null}
             <WatermarkOverlay email={playback.watermark.email} code={playback.watermark.code} />
             <button

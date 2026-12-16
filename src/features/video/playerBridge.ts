@@ -26,6 +26,9 @@ export interface PlayerBridge {
   /** Arranca el video. Lo usa el botón de play de Studiare que va encima del marco */
   play: () => void;
   pause: () => void;
+  /** Velocidad y sonido. Solo los tiene YouTube, que usa los controles de Studiare */
+  setRate?: (rate: number) => void;
+  setMuted?: (muted: boolean) => void;
   destroy: () => void;
 }
 

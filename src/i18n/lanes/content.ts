@@ -283,6 +283,17 @@ export const contentLaneText = {
     },
     frameTitle: 'Video de la clase',
     play: 'Reproducir la clase',
+    controls: {
+      label: 'Controles del video',
+      play: 'Reproducir',
+      pause: 'Pausar',
+      pauseLesson: 'Pausar la clase',
+      seek: 'Avance del video',
+      speed: 'Velocidad',
+      speedOption: (rate: number) => `${rate.toLocaleString('es-MX')}x`,
+      mute: 'Silenciar',
+      unmute: 'Activar el sonido',
+    },
     parts: {
       label: 'Partes de la clase',
       part: (number: number) => `Parte ${number}`,

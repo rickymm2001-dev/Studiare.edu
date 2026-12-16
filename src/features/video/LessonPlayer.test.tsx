@@ -724,4 +724,83 @@ describe('botón de play de Studiare', () => {
     );
     expect(calls).toContainEqual(expect.objectContaining({ func: 'playVideo' }));
   });
+
+  it('con YouTube tapa todo antes de empezar y al terminar, y en pausa tapa el título y los botones', async () => {
+    render(
+      <LessonPlayer lessonId="L1" load={() => ok(YOUTUBE)} report={() => Promise.resolve(true)} />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    const cover = () => screen.getByRole('button', { name: 'Reproducir la clase' });
+    expect(cover()).toHaveClass('bg-[#011a3d]');
+    act(() => {
+      youtube(frame, { event: 'onStateChange', info: 1 });
+    });
+    expect(screen.queryByRole('button', { name: 'Reproducir la clase' })).toBeNull();
+    act(() => {
+      youtube(frame, { event: 'onStateChange', info: 2 });
+    });
+    expect(cover()).toHaveAttribute('data-play-cover', 'paused');
+    expect(cover().querySelector('[data-cover-band="top"]')).not.toBeNull();
+    expect(cover().querySelector('[data-cover-band="bottom"]')).not.toBeNull();
+    act(() => {
+      youtube(frame, { event: 'onStateChange', info: 0 });
+    });
+    expect(cover()).toHaveAttribute('data-play-cover', 'start');
+    expect(cover()).toHaveClass('bg-[#011a3d]');
+  });
+
+  it('con YouTube el marco no recibe el mouse y los controles de Studiare mandan pausa, avance y velocidad', async () => {
+    render(
+      <LessonPlayer lessonId="L1" load={() => ok(YOUTUBE)} report={() => Promise.resolve(true)} />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    expect(frame).toHaveClass('pointer-events-none');
+    expect(frame).toHaveAttribute('tabindex', '-1');
+    // El clic derecho no abre el menú con la dirección del video
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    frame.parentElement?.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+    // Antes de empezar solo está el botón grande
+    expect(screen.queryByRole('group', { name: 'Controles del video' })).toBeNull();
+    act(() => {
+      youtube(frame, { event: 'onStateChange', info: 1 });
+      youtube(frame, { event: 'infoDelivery', info: { currentTime: 30, duration: 600 } });
+    });
+    const controls = screen.getByRole('group', { name: 'Controles del video' });
+    expect(controls).toHaveTextContent('0:30 / 10:00');
+    const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+    const sent = () =>
+      spy.mock.calls.map((call) => JSON.parse(String(call[0])) as Record<string, unknown>);
+    fireEvent.change(screen.getByRole('slider', { name: 'Avance del video' }), {
+      target: { value: '120' },
+    });
+    expect(sent()).toContainEqual(expect.objectContaining({ func: 'seekTo', args: [120, true] }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Velocidad' }), {
+      target: { value: '1.5' },
+    });
+    expect(sent()).toContainEqual(
+      expect.objectContaining({ func: 'setPlaybackRate', args: [1.5] }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Silenciar' }));
+    expect(sent()).toContainEqual(expect.objectContaining({ func: 'mute' }));
+    // El escudo tapa el marco mientras corre y al tocarlo pausa
+    fireEvent.click(screen.getByRole('button', { name: 'Pausar la clase' }));
+    expect(sent()).toContainEqual(expect.objectContaining({ func: 'pauseVideo' }));
+  });
+
+  it('con Bunny la pausa deja ver el video completo, sin franjas', async () => {
+    render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    act(() => {
+      post(frame, 'pause');
+    });
+    expect(
+      screen
+        .getByRole('button', { name: 'Reproducir la clase' })
+        .querySelector('[data-cover-band]'),
+    ).toBeNull();
+  });
 });
