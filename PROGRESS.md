@@ -1328,6 +1328,7 @@ Preguntas para Ricardo que no frenan
   - Pantallas. Mis créditos en Invitar, los créditos en el resultado de la compra y Créditos de los alumnos en el panel de comisiones
   - Se corrigió de paso C1 de waitlist_early_code_test.sql, que fallaba al repetir las migraciones, y G12 de function_grants_test.sql, que ya fallaba en pregrado/integracion desde la encuesta de exalumnos
   - Falta el sí de Ricardo para la migración, la función, la bandera referralRewards y la página, y aprobar cuatro frases de los términos
+<<<<<<< HEAD
 - Seguimiento por WhatsApp y sesión semanal en Google Meet (2026-12-16, pedido por Ricardo, rama claude/project-thread-o0iwj0, sin publicar y apagado)
   - Ricardo eligió WhatsApp directo desde la página, sin API de Meta, y luego cambió Zoom por Google Meet con la cuenta de Workspace del instructor
   - Reglas. Desde una clase el alumno tiene WhatsApp con respuesta de 4 a 6 horas. Desde 50 % del curso (clases publicadas cubiertas, o curso completo) suma la sesión semanal y su grupo de estudio. Umbral, horas, WhatsApp, enlace y horario viven en la base y se cambian desde el panel
@@ -1335,3 +1336,10 @@ Preguntas para Ricardo que no frenan
   - Pantallas. Banda de venta en la ficha del curso, sección Tu instructor a un mensaje en Mis cursos, tarjeta ¿Te atoraste en esta clase? con el minuto exacto, invitación al grupo en /grupo/:code, y panel Seguimiento en instructor y admin. Bandera courseSupport, apagada en producción
   - La palabra residente no puede ir fija en la interfaz por la regla de palabras de pregrado. Por eso el instructor escribe su credencial en el panel
   - Pruebas. npm run check en verde (dos pruebas del plan de despliegue se corrigieron sumando la migración al plan a2), 8 de punta a punta en computadora y teléfono. La auditoría con usuarios simulados queda para antes de publicar
+=======
+- Auditoría completa del código (2026-12-16, pedida por Ricardo). Informe en Claude Docs, «Auditoría del código de Studiare, 16 de diciembre de 2026». Sin fallas críticas ni altas en cobros, accesos ni datos
+  - Base. Migración 20270116000901_audit_hardening, en el plan a2 y sin aplicar a la base real. El alumno ya no puede cambiar private_accounts.email (lo copia un disparador desde auth.users), las constancias de privacy_acceptances solo se leen y agregan, y report_client_error recorta antes de limpiar. Prueba en supabase/tests/audit_hardening_test.sql
+  - Página. El botón de pagar se libera al volver con atrás desde el pago (usePageRestored), la pantalla de resultado espacia las preguntas hasta un minuto y no pregunta con la pestaña oculta (pollSchedule), actualizar a la versión nueva funciona sin red y no se atora, el carrito sigue en memoria con el almacenamiento lleno, las lecturas del panel de admin e instructor no se quedan en Cargando y las descargas CSV no se cancelan en Safari
+  - hono de 4.13.12 a 4.13.27 en el proxy y en las funciones de IA. attribution_test.sql ya no usa min(bytea), que solo existe en PostgreSQL 18
+  - Visto en la base real, sin tocarla. La bandera referralRewards está en true y requireMfa no existe. Ver el informe para lo que pide el sí de Ricardo
+>>>>>>> origin/pregrado/integracion

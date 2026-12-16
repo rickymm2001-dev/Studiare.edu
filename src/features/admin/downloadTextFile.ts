@@ -8,5 +8,12 @@ export function downloadTextFile(filename: string, content: string, type: string
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  // Safari empieza la descarga después del clic. Soltar el archivo al momento la cancela
+  setTimeout(() => {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // Sin revokeObjectURL el archivo se suelta al cerrar la página
+    }
+  }, 1000);
 }

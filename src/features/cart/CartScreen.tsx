@@ -12,6 +12,7 @@ import { isFeatureEnabled } from '@/config/featureFlags';
 import type { CartMethod } from '@/data/commerce/cartCheckout';
 import { CART_MAX_LINES, removeFromCart } from '@/data/commerce/cartStore';
 import { useSignedOut } from '@/features/catalog/useSignedOut';
+import { usePageRestored } from '@/features/shared/usePageRestored';
 import { defaultLoadCatalog, type LoadCatalog } from '@/features/store/loaders';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
@@ -83,6 +84,10 @@ function CartBody({
   const [useCredits, setUseCredits] = useState<boolean | null>(null);
   const [method, setMethod] = useState<CartMethod>('card');
   const [busy, setBusy] = useState(false);
+  // Al volver de la página de pago con atrás, el botón deja de decir «Procesando…»
+  usePageRestored(() => {
+    setBusy(false);
+  });
   const [failure, setFailure] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
   const [announce, setAnnounce] = useState('');
