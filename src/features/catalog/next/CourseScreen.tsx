@@ -26,6 +26,8 @@ import { LoadFailed } from '@/features/store/parts';
 import { catalogPath } from '@/features/store/paths';
 import { SubjectReviews, type SubjectReviewsProps } from '@/features/store/SubjectReviews';
 import { useStoreData } from '@/features/store/useStoreData';
+import type { CourseSupportApi } from '@/data/catalog/courseSupport';
+import { SupportPerks } from '@/features/support/SupportPerks';
 import { t } from '@/i18n/es-MX';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
@@ -66,6 +68,9 @@ export interface CourseScreenProps {
   /** La pestaña Instructor. Por omisión la manda la bandera instructorProfiles, apagada no se pide nada */
   instructorEnabled?: boolean;
   loadInstructor?: LoadSubjectInstructorView;
+  /** El seguimiento por WhatsApp y Meet. Por omisión lo manda la bandera courseSupport, apagada no se pide nada */
+  supportEnabled?: boolean;
+  supportApi?: Pick<CourseSupportApi, 'loadPublic'>;
 }
 
 interface PriceTag {
@@ -85,6 +90,8 @@ export function CourseScreen({
   loadAlumni,
   instructorEnabled = isFeatureEnabled('instructorProfiles'),
   loadInstructor,
+  supportEnabled = isFeatureEnabled('courseSupport'),
+  supportApi,
 }: CourseScreenProps) {
   const params = useParams();
   const subjectKey = subjectSlug ?? params.subjectSlug ?? '';
@@ -285,6 +292,18 @@ export function CourseScreen({
             </ul>
           ) : null}
         </div>
+
+        {supportEnabled ? (
+          <SupportPerks
+            key={subject.id}
+            subject={subject}
+            access={state.value.access}
+            now={now()}
+            index={index}
+            className="mt-6 lg:mt-5"
+            {...(supportApi ? { api: supportApi } : {})}
+          />
+        ) : null}
 
         <div className="mt-6 lg:mt-5">
           <Tabs

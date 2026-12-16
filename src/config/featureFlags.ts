@@ -223,6 +223,15 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
+  // Seguimiento del instructor por WhatsApp y sesión semanal en Google Meet, con grupos de estudio (migración
+  // 20270116000001_course_support.sql). Solo pregrado. Apagada en producción hasta que Ricardo aplique la migración con su
+  // sí. Aun prendida, nada se ve en un curso hasta que el instructor o el admin prenden su seguimiento, y el número y los
+  // enlaces solo los da la base a quien compró. Se prende desde platform_settings, clave feature_flags
+  courseSupport: {
+    description: 'Seguimiento por WhatsApp y Meet',
+    defaults: { development: true, demo: true, production: false },
+    audience: 'pregrado',
+  },
   // Planes Pro, Max y Ultra por suscripción (B3, claves internas plus, premium y pro). Solo existen en la construcción de pregrado y nacen apagados en
   // los tres entornos. Con la bandera apagada la tienda y Mis cursos no pintan ni piden nada de planes. El servidor
   // la hace cumplir con la misma clave en platform_settings, feature_flags.coursePlans, porque create-plan-checkout

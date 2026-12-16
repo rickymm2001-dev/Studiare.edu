@@ -183,6 +183,8 @@ psql_run -f "$here/alumni_reviews_test.sql"
 # Créditos por invitar (20270115000001_referral_credits.sql). Quién gana y quién no, reparto con topes, apartar, usar y regresar,
 # devolución, contracargo, deuda, vencimiento, lo que ve el alumno y permisos. Prefijo cd y cada sección se deshace
 psql_run -f "$here/referral_credits_test.sql"
+# Seguimiento por WhatsApp y Meet (20270116000001_course_support.sql). Prefijo ws y se deshace entera
+psql_run -f "$here/course_support_test.sql"
 # Endurecimiento de la auditoría del 16 de diciembre (20270116000901_audit_hardening.sql). Prefijo ah y se deshace entera
 psql_run -f "$here/audit_hardening_test.sql"
 # Reglas por fila que calculan la sesión una vez por consulta (20270116000902_rls_initplan.sql)

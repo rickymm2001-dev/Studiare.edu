@@ -59,6 +59,7 @@ import type { LessonPage, SyllabusEntry } from '../store/lessonView';
 import { useLoaded } from '../store/useLoaded';
 import { useLocalWatched } from '../video/localWatch';
 import { LessonPlayer } from '../video/LessonPlayer';
+import { LessonDoubtCard } from '../support/LessonDoubtCard';
 import { useLessonClock } from '../video/useLessonClock';
 import { LessonCardsPanel } from './LessonCardsPanel';
 import { LessonCourseAside, WATCHED_AT } from './LessonCourseAside';
@@ -537,6 +538,13 @@ export function LessonWorkspace({
           </aside>
         </div>
       </div>
+      {page.hasAccess ? (
+        <LessonDoubtCard
+          subjectSlug={page.subjectSlug}
+          lessonTitle={page.title}
+          className="mt-6 lg:max-w-[50.5rem]"
+        />
+      ) : null}
       {desktop ? (
         <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
           <div className="flex min-w-0 flex-col gap-[1.125rem]">

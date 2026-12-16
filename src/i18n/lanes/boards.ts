@@ -55,6 +55,10 @@ export const boardsText = {
       reviews: { title: 'Reseñas', hint: 'Lo que escriben los alumnos de cada curso' },
       alumni: { title: 'Reseñas de exalumnos', hint: 'Lo que contestan en la encuesta' },
       blog: { title: 'Blog', hint: 'Escribe y publica artículos' },
+      support: {
+        title: 'Seguimiento por WhatsApp y Meet',
+        hint: 'WhatsApp de dudas, sesión semanal y grupos de cada curso',
+      },
     },
   },
   instructor: {
@@ -81,6 +85,10 @@ export const boardsText = {
       booking: {
         title: 'Mi página de citas',
         hint: 'El enlace para que tus alumnos agenden contigo',
+      },
+      support: {
+        title: 'WhatsApp y sesión en vivo',
+        hint: 'Tu WhatsApp de dudas, tu sesión semanal en Meet y los grupos',
       },
       profile: { title: 'Mi perfil', hint: 'Lo que ven los alumnos de ti' },
     },
