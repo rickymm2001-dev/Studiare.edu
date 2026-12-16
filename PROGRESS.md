@@ -1350,3 +1350,4 @@ Preguntas para Ricardo que no frenan
   - Mientras corre el Pomodoro, la barra de arriba muestra el tiempo en todas las pantallas y lleva al Inicio (`PomodoroPill`)
   - Revisión con personas simuladas, hallazgos sintéticos. Sin cursos el bloque marino quedaba vacío (se le agregaron los tres datos de compra) y la barra decía 00:00 al terminar la fase fuera del Inicio (ahora dice que terminó)
   - La prueba a11y «la compra se completa solo con el teclado» en teléfono ya fallaba antes de este cambio, en pregrado/integracion. Queda anotada
+  - Mismo día, con el criterio que Ricardo dio en el hilo de seguimiento (compactar y no usar recuadros de color sólido). Continuar dejó el marino por blanco con el círculo de cielo suave, el repaso dejó el crema y los íconos de los indicadores van en cielo claro
