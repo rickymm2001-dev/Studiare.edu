@@ -59,7 +59,8 @@ export const peopleLaneText = {
   // Se llega desde otro panel para nombrar a alguien
   naming: {
     hint: {
-      instructor: 'Busca a quien vas a nombrar y elige Instructor en su columna Rol.',
+      instructor:
+        'Busca a quien vas a nombrar y elige Instructor en su columna Rol. A un administrador solo nómbralo en su curso.',
       promoter: 'Busca a quien vas a nombrar y marca su casilla Promotor.',
     },
     back: {
@@ -179,6 +180,8 @@ export const peopleLaneText = {
       cannot_remove_owner: 'Nadie puede quitar al dueño.',
       only_owner_manages_admins: 'Solo el dueño puede nombrar o quitar administradores.',
     } satisfies Record<RoleChangeDenied, string>,
+    teach: 'Nombrar instructor',
+    teachFor: (alias: string) => `Nombrar instructor a ${alias} en un curso`,
     adminTeaches:
       'Un administrador ya puede dar cursos sin cambiar de rol. Elígelo como instructor en Cursos y precios.',
     keepSubjects: (count: number) =>

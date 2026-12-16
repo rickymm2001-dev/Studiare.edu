@@ -1310,3 +1310,6 @@ Preguntas para Ricardo que no frenan
   - Lo oculto sale en un renglón amarillo con la marca Oculta, hay un aviso arriba de la tabla con cuántas son, y la lista de cursos también lo dice. Una clase de una unidad oculta dice Oculta con su unidad y se muestra desde la unidad
   - Con su sí se publicaron en la base real cuatro clases de Bioquímica que tenían video y estaban ocultas desde la importación. Siguen ocultas dos que no tienen ningún archivo
   - Corregido el contraste del botón Abrir de los avisos en modo oscuro
+- El administrador ve el panel del instructor (2026-12-15, Ricardo reportó que no le salía)
+  - Ya podía entrar por la dirección y quedar como instructor de un curso, pero su menú de Cuenta no traía la entrada y en Personas la opción Instructor sale apagada en su renglón. Ahora Cuenta lleva Administración y Panel del instructor, también para el dueño
+  - En Personas, el renglón de un administrador lleva «Nombrar instructor», que abre Cursos y precios, donde se elige en la lista Instructor del curso. Sigue con un solo rol. Sin cambios en la base

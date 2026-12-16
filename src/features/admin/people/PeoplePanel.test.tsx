@@ -214,6 +214,17 @@ describe('PeoplePanel. El rol desde su renglón', () => {
     expect(w.api.setInstructor).not.toHaveBeenCalled();
   });
 
+  it('a un administrador se le nombra instructor en su curso, sin cambiarle el rol', async () => {
+    const w = fakeWorld({ rows: [person({ role: 'admin' })] });
+    show(w);
+    const link = await screen.findByRole('link', { name: text.role.teachFor(NAME) });
+    expect(link).toHaveAttribute('href', panelsNav.paths.adminCourses);
+    cleanup();
+    show(fakeWorld());
+    await nameButton();
+    expect(screen.queryByRole('link', { name: text.role.teachFor(NAME) })).toBeNull();
+  });
+
   it('un admin no puede elegir Administrador, y el dueño sí', async () => {
     const w = fakeWorld();
     show(w);

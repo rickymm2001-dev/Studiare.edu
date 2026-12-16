@@ -325,14 +325,17 @@ describe('menú de pregrado, replanteo', () => {
   });
 
   it.each(['admin', 'owner'] as const)(
-    '%s. Toda la administración es una sola entrada en Cuenta, sin decir dos veces su nombre',
+    '%s. En Cuenta van Administración y el Panel del instructor, cada uno en una sola entrada',
     (role) => {
       const sections = accountSections(published(role));
-      expect(sections).toHaveLength(2);
-      expect(sections[1]?.label).toBeUndefined();
-      expect(sections[1]?.items.map(({ label, path }) => [label, path])).toEqual([
-        [panelsNav.admin.nav, panelsNav.paths.admin],
+      expect(sections.slice(1).map((section) => section.label)).toEqual([undefined, undefined]);
+      expect(
+        sections.slice(1).map((section) => section.items.map(({ label, path }) => [label, path])),
+      ).toEqual([
+        [[panelsNav.admin.nav, panelsNav.paths.admin]],
+        [[panelsNav.instructor.nav, panelsNav.paths.instructor]],
       ]);
+      expect(isAccountActive(published(role), panelsNav.paths.instructor)).toBe(true);
     },
   );
 
