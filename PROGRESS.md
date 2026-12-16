@@ -1328,3 +1328,12 @@ Preguntas para Ricardo que no frenan
   - Pantallas. Mis créditos en Invitar, los créditos en el resultado de la compra y Créditos de los alumnos en el panel de comisiones
   - Se corrigió de paso C1 de waitlist_early_code_test.sql, que fallaba al repetir las migraciones, y G12 de function_grants_test.sql, que ya fallaba en pregrado/integracion desde la encuesta de exalumnos
   - Falta el sí de Ricardo para la migración, la función, la bandera referralRewards y la página, y aprobar cuatro frases de los términos
+- Inicio del alumno compacto, con indicadores y herramientas a la vista (2026-12-16, pedido de Ricardo)
+  - Mismo estilo de la portada y de Administración. Esquinas de 1.6 rem, círculos marinos y títulos en 800
+  - Arriba cuatro indicadores, Días de estudio de la semana, Estudio esta semana en minutos, Clases vistas y Tarjetas al día. No se usa racha, que en pregrado está prohibida por sinEnarm.spec.ts
+  - Continuar va junto a Tu repaso de hoy y el Modo enfoque (Pomodoro compacto en `PomodoroFocusCard`). Continuar dice cuánto va del bloque y qué clase sigue. Sin cursos enseña lo que promete la portada
+  - Tu kit de estudio enlaza Repaso, Apuntes, Simulador, Tarjetas desde archivos, Mazos, Calendario y Progreso según sus banderas. En el teléfono es una fila que se desliza
+  - Lo que sigue y Mis cursos en dos columnas, y el año de estudio plegado al final. La página bajó de 1,776 a cerca de 1,430 px en computadora
+  - Mientras corre el Pomodoro, la barra de arriba muestra el tiempo en todas las pantallas y lleva al Inicio (`PomodoroPill`)
+  - Revisión con personas simuladas, hallazgos sintéticos. Sin cursos el bloque marino quedaba vacío (se le agregaron los tres datos de compra) y la barra decía 00:00 al terminar la fase fuera del Inicio (ahora dice que terminó)
+  - La prueba a11y «la compra se completa solo con el teclado» en teléfono ya fallaba antes de este cambio, en pregrado/integracion. Queda anotada

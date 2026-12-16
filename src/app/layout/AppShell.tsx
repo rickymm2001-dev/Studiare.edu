@@ -41,6 +41,10 @@ import { TopNav } from './TopNav';
 
 // El aviso de una sesión con menos preguntas se carga solo cuando hay aviso (B11, 5.4). Si su archivo
 // no llega, como sin red antes de que el service worker lo guarde, no se ve, pero la pantalla sigue
+// El reloj del Pomodoro en la barra, aparte para no sumar al JavaScript inicial
+const PomodoroPill = lazy(async () => ({
+  default: (await import('@/features/pomodoro/PomodoroPill')).PomodoroPill,
+}));
 const BankNoticeBanner = lazy(() =>
   import('@/features/shared/BankNoticeBanner').then(
     (module) => ({ default: module.BankNoticeBanner }),
@@ -203,6 +207,11 @@ export function AppShell() {
                 <TopNav nav={nav} />
                 <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
                   <CartBadgeSlot />
+                  {session.status === 'ready' ? (
+                    <Suspense fallback={null}>
+                      <PomodoroPill userId={session.user.id} light={light} />
+                    </Suspense>
+                  ) : null}
                   <ThemeToggle tone={light ? 'light' : 'slate'} />
                   <HeaderStats
                     light={light}

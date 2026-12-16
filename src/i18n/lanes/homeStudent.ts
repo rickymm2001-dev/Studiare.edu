@@ -10,6 +10,9 @@ export const homeStudentLaneText = {
     title: 'Continuar',
     heading: 'Sigue donde te quedaste',
     cta: 'Continuar clase',
+    after: 'Después sigue',
+    blockChip: (seen: number, total: number) =>
+      `${seen.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} clases del bloque`,
     ctaFor: (title: string) => `Continuar la clase ${title}`,
     progress: (percent: number) => `Visto ${percent} %`,
     progressLabel: (title: string, percent: number) => `${title}, visto ${percent} %`,
@@ -27,14 +30,66 @@ export const homeStudentLaneText = {
       'Para ver tus clases aquí, cambia la cuenta a este dispositivo desde Configuración.',
     deviceCta: 'Ir a Dispositivos',
   },
+  indicators: {
+    title: 'Tu semana de un vistazo',
+    days: 'Días de estudio',
+    daysValue: (n: number) => `${n.toLocaleString('es-MX')} de 7`,
+    daysToday: 'Hoy ya estudiaste. Así se fija',
+    daysPending: 'Unos minutos hoy cuentan',
+    focus: 'Estudio esta semana',
+    focusValue: (minutes: number) =>
+      minutes < 60
+        ? `${minutes.toLocaleString('es-MX')} min`
+        : `${Math.floor(minutes / 60).toLocaleString('es-MX')} h ${String(minutes % 60).padStart(2, '0')} min`,
+    focusHint: 'Desde el lunes, con tus repasos y el Pomodoro',
+    lessons: 'Clases vistas',
+    lessonsValue: (seen: number, total: number) =>
+      `${seen.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')}`,
+    lessonsHint: (percent: number) => `${percent} % de tus cursos`,
+    lessonsEmpty: 'Cuando tengas un curso, aquí ves tu avance',
+    lessonsLabel: (seen: number, total: number) =>
+      `${seen.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} clases vistas`,
+    cards: 'Tarjetas al día',
+    cardsValue: (upToDate: number, active: number) =>
+      active === 0
+        ? '0'
+        : `${upToDate.toLocaleString('es-MX')} de ${active.toLocaleString('es-MX')}`,
+    cardsHint: (due: number) =>
+      due === 0
+        ? 'Nada vencido, así se retiene'
+        : due === 1
+          ? '1 vencida, repásala hoy'
+          : `${due.toLocaleString('es-MX')} vencidas, repásalas hoy`,
+    cardsEmpty: 'Haz tu primera tarjeta desde una clase',
+  },
+  focus: {
+    title: 'Modo enfoque',
+    lead: 'Estudia en bloques con descanso. Cada minuto suma.',
+  },
+  tools: {
+    title: 'Tu kit de estudio',
+    lead: 'Entiende en la clase, fija con el repaso y llega listo al parcial.',
+    review: { name: 'Repaso espaciado', body: 'Tus tarjetas del día, en minutos' },
+    outlines: { name: 'Apuntes', body: 'Todo lo que anotaste en clase, en un lugar' },
+    exam: { name: 'Simulador de parcial', body: 'Examen cronometrado antes del real' },
+    fileCards: { name: 'Tarjetas desde tus archivos', body: 'Sube tu PDF y sal con tarjetas' },
+    decks: { name: 'Mis mazos', body: 'Organiza y busca tus tarjetas' },
+    calendar: { name: 'Calendario', body: 'Tu constancia, día por día' },
+    progress: { name: 'Progreso', body: 'Tu avance y tu carga de repaso' },
+  },
   review: {
     title: 'Tu repaso de hoy',
     none: 'Hoy no tienes repasos pendientes',
+    noneBody: 'Vas al día. Aprovecha para avanzar con tu siguiente clase.',
     dueWord: (n: number) => (n === 1 ? 'tarjeta toca hoy' : 'tarjetas tocan hoy'),
+    dueBody: 'Unos minutos hoy y lo que aprendiste se queda contigo.',
     dueLabel: 'Tarjetas por repasar hoy',
     start: 'Empezar repaso',
     startEmpty: 'Ver mis tarjetas',
     empty: 'Cuando repases o crees tarjetas, aquí verás las que te tocan.',
+  },
+  year: {
+    summary: 'Ver tu año de estudio',
   },
   next: {
     title: 'Lo que sigue',
