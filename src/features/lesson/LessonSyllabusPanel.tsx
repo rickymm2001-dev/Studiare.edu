@@ -74,7 +74,7 @@ function SyllabusRow({ entry, position }: { entry: SyllabusEntry; position: numb
   return (
     <li
       className={cn(
-        'relative flex min-h-14 items-center gap-3 rounded-lg border px-3 py-2 transition-colors',
+        'relative flex min-h-12 items-center gap-3 rounded-lg border px-3 py-1.5 transition-colors',
         entry.current ? 'border-indicator bg-primary-soft' : 'border-line hover:bg-panel',
       )}
     >

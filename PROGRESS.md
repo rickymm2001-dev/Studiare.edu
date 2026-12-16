@@ -1341,6 +1341,12 @@ Preguntas para Ricardo que no frenan
   - El temario regresa a la clase con acceso, con cuántas clases llevas vistas y la tarjeta Sigue con la siguiente clase. En computadora va a la derecha de los cuestionarios y en el teléfono es la pestaña Temario. Arriba del título dice Clase N de M y el curso
   - Los cuestionarios muestran tu último resultado en este dispositivo y el botón cambia a Mejorar (`localQuizScores.ts`)
   - Auditoría sintética del visor (12 perfiles en 2 corridas, hallazgos marcados como sintéticos). Se corrigió lo que se repitió. Textos cortados en los pasos, temario largo que alargaba la página y siguiente clase sin decir que no la tienes
+- Visor de clases, segunda vuelta (2026-12-16, pedido de Ricardo de compactar, quitar recuadros sólidos y poner el visor en azul oscuro)
+  - La franja del video usa el azul oscuro de Studiare (`--lesson-band-bg`, #01337a, y #0c1c33 en modo oscuro)
+  - Menos aire entre encabezado, ruta, video y lo de abajo. La ruta, el Pomodoro, Sigue con y la última clase pasan a fondo claro con borde, sin bloques de color sólido
+  - La ruta no contaba apuntes ni tarjetas cuando la llave del dueño cambiaba después de sincronizar. findLessonStudy busca con las dos llaves de errorOwnerKeys y la clase revisa cada 2.5 s
+  - La imagen de Todo tu estudio en una sola pantalla de la portada es ahora una captura real del visor nuevo (1600 x 929), con nombres de muestra y la nota visible de imagen de muestra
+  - Revisión visual sintética de la clase en computadora y teléfono y de la portada. No se repitió la corrida de 12 perfiles porque solo cambió el estilo de las mismas pantallas
 - Inicio del alumno compacto, con indicadores y herramientas a la vista (2026-12-16, pedido de Ricardo)
   - Mismo estilo de la portada y de Administración. Esquinas de 1.6 rem, círculos marinos y títulos en 800
   - Arriba cuatro indicadores, Días de estudio de la semana, Estudio esta semana en minutos, Clases vistas y Tarjetas al día. No se usa racha, que en pregrado está prohibida por sinEnarm.spec.ts
