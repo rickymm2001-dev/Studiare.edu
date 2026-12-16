@@ -73,6 +73,8 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('ins'), 'ad-instructor@x.mx', '{"alias":"AD Instructor"}'),
   (pg_temp.id('in2'), 'ad-instructor2@x.mx', '{"alias":"AD Instructor 2"}'),
   (pg_temp.id('s1'), 'ad-alumno@x.mx', '{"alias":"AD Alumno"}');
+-- Solo puede haber un dueño y otras pruebas ya dejaron el suyo. Se aparta dentro de esta transacción
+update public.user_roles set role = 'admin' where role = 'owner';
 update public.user_roles set role = 'owner' where user_id = pg_temp.id('own');
 update public.user_roles set role = 'admin' where user_id in (pg_temp.id('adm'), pg_temp.id('ad2'));
 update public.user_roles set role = 'instructor' where user_id in (pg_temp.id('ins'), pg_temp.id('in2'));

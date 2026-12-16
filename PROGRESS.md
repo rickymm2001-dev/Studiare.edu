@@ -1300,4 +1300,4 @@ Preguntas para Ricardo que no frenan
 - Un administrador también puede ser instructor (2026-12-15, pedido por Ricardo)
   - Cada cuenta sigue con un solo rol. Quien es administrador o dueño sale en la lista «Instructor» de Cursos y precios, tiene su ficha de instructor en Personas y crea cursos a su nombre en el panel del instructor, sin dejar de administrar
   - Un instructor con cursos ya puede pasar a administrador y los conserva. Para quedar como alumno, cualquiera de los dos primero pasa sus cursos a otra persona
-  - Base. Migración 20270112000001_admin_as_instructor, que solo redefine funciones con la misma firma. Se aplica antes de publicar la página y con el sí de Ricardo
+  - Base. Migración 20270112000001_admin_as_instructor, que solo redefine funciones con la misma firma. Aplicada a la base real el 2026-12-15 con el sí de Ricardo, y las diez funciones quedaron idénticas a las del repo
