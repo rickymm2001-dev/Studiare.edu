@@ -239,7 +239,13 @@ test.describe('capturas de la alumna', () => {
     await page.goto(`/clase/${IDS.lessonMain}`);
     const player = page.getByRole('region', { name: t.lanes.content.video.regionLabel });
     await expect(player.frameLocator('iframe').getByText('Reproductor simulado')).toBeVisible();
-    await expect(page.getByRole('heading', { name: lesson.materialsTitle })).toBeVisible();
+    // En el teléfono los materiales viven en su pestaña y no hay título a la vista
+    await expect(
+      page
+        .getByRole('heading', { name: lesson.materialsTitle })
+        .or(page.getByRole('tab', { name: /Materiales/ }))
+        .first(),
+    ).toBeVisible();
     await snap();
   });
   capture(
@@ -653,6 +659,68 @@ test.describe('capturas del panel del instructor', () => {
       page.getByRole('list', { name: t.lanes.panels.instructor.lesson.filesListLabel }),
     ).toBeVisible();
     await page.waitForLoadState('networkidle');
+    await snap();
+  });
+});
+
+// Lo que faltaba del alumno para el PPT de vistas. Estudio con sus pestañas, Progreso, Calendario, Configuración,
+// el menú de Cuenta y las pantallas de acceso. Esperan el título de la página y que la red se calme
+const settle = async (page: Page): Promise<void> => {
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  await page.waitForLoadState('networkidle');
+};
+
+test.describe('capturas de acceso', () => {
+  capture(50, 'acceso-entrar', 'Entrar', async ({ page }, snap) => {
+    await page.goto('/acceso/entrar');
+    await settle(page);
+    await snap();
+  });
+  capture(51, 'acceso-registro', 'Crear cuenta', async ({ page }, snap) => {
+    await page.goto('/acceso/registro');
+    await settle(page);
+    await snap();
+  });
+  capture(52, 'acceso-recuperar', 'Recuperar contraseña', async ({ page }, snap) => {
+    await page.goto('/acceso/recuperar');
+    await settle(page);
+    await snap();
+  });
+});
+
+test.describe('capturas de Estudio y cuenta', () => {
+  test.beforeEach(async ({ page, cloud, courses }) => {
+    await withFlags(page, cloud, { partialExam: true });
+    await signIn(page, cloud, courses, STUDENT);
+    courses.grantAccess(STUDENT.email, {
+      scope: 'block',
+      targetId: IDS.blockA,
+      source: 'purchase',
+      endsAt: inDays(40),
+    });
+  });
+  const views: readonly [number, string, string, string][] = [
+    [53, 'estudio-repasar', 'Estudio, Repasar', '/repasar'],
+    [54, 'estudio-mazos', 'Estudio, Mazos', '/mazos'],
+    [55, 'estudio-buscar', 'Estudio, Buscar', '/mazos/explorar'],
+    [56, 'estudio-apuntes', 'Estudio, Apuntes', '/apuntes'],
+    [57, 'estudio-simulador', 'Estudio, Simulador de parcial', '/simulador'],
+    [58, 'progreso', 'Progreso', '/progreso'],
+    [59, 'calendario', 'Calendario', '/calendario'],
+    [60, 'configuracion', 'Configuración', '/configuracion'],
+  ];
+  for (const [number, slug, title, path] of views) {
+    capture(number, slug, title, async ({ page }, snap) => {
+      await page.goto(path);
+      await settle(page);
+      await snap();
+    });
+  }
+  capture(61, 'menu-cuenta', 'Menú de Cuenta abierto', async ({ page }, snap) => {
+    await page.goto('/');
+    await settle(page);
+    await page.getByRole('button', { name: /Cuenta|Abrir tu menú de cuenta/ }).first().click();
+    await page.waitForTimeout(400);
     await snap();
   });
 });
