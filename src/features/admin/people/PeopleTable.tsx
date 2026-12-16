@@ -1,9 +1,11 @@
 // La tabla de personas. El rol se cambia en su lista y la comisión en su casilla, cada cosa con su confirmación debajo del
 // renglón. El nombre abre la ficha. Qué rol se puede dar lo dice el motor de roles y lo vuelve a revisar el servidor
 import { useState } from 'react';
+import { Link } from 'react-router';
 import type { DirectoryRow } from '@/data/admin/people/directoryTypes';
 import type { PeopleApi, PeopleFailure } from '@/data/admin/people/peopleApi';
 import type { AppRole } from '@/engines/roles';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { cn } from '@/ui/cn';
 import { TextField } from '@/ui/components/field';
@@ -157,6 +159,16 @@ function PersonRow({
               onChange(to === person.role ? null : { kind: 'role', userId: person.userId, to });
             }}
           />
+          {/* Un administrador no cambia de rol para dar cursos. Se le nombra en la lista Instructor del curso */}
+          {team ? (
+            <Link
+              to={panelsNav.paths.adminCourses}
+              aria-label={text.role.teachFor(name)}
+              className="flex min-h-touch items-center text-sm font-semibold text-primary-ink underline underline-offset-2 sm:min-h-6 sm:justify-center"
+            >
+              {text.role.teach}
+            </Link>
+          ) : null}
         </td>
         <td className={td}>
           <label className="inline-flex min-h-touch items-center gap-2 sm:min-h-6">

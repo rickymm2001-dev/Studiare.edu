@@ -84,6 +84,7 @@ const privacy: LegalDoc = {
         'Si eres promotor. Además de lo anterior, tu nombre completo y los datos fiscales y bancarios que se necesiten para pagarte tus comisiones, y el registro de esas comisiones. Las condiciones están en el acuerdo de promotores que firmas aparte.',
         'Si eres instructor. Además de lo anterior, tu perfil de instructor, con el nombre que quieres mostrar, tu semblanza, tu foto y, si los das, tu disciplina, tu cédula profesional, tu universidad y tu fecha de nacimiento. Todo eso sale en tu página pública, que cualquiera puede ver, cuando un administrador lo autoriza, menos tu fecha de nacimiento, que no se publica y solo la ven tú y el equipo que administra Studiare.',
         'Registro anticipado de un curso. Si te registras para saber cuándo abre un curso, tu nombre, tu correo, para qué te interesa el curso y, si quieres decirla, tu etapa de formación, que es opcional. Guardamos además el código de invitación con el que llegaste, si lo hubo, y una huella de la red desde la que te registraste, que no es tu dirección IP y sirve para frenar abusos. No necesitas cuenta para registrarte.',
+        'Encuesta de exalumnos. Si la contestas, tu nombre, quién te dio clase, las materias que tomaste, tus estrellas, tu reseña, si te interesa el curso de Investigación y, si quieres darlo, tu correo. Guardamos además una huella de la red desde la que contestaste, que no es tu dirección IP y sirve para frenar abusos. Si dices que te interesa Investigación, tu nombre y tu correo pasan también al registro anticipado de ese curso. No necesitas cuenta para contestar.',
       ],
     },
     {
@@ -111,6 +112,7 @@ const privacy: LegalDoc = {
         'Atender tus mensajes de soporte, devoluciones y aclaraciones, y emitir tu factura si la pides.',
         'Cuidar la seguridad de la plataforma y prevenir abusos, como el fraude o compartir cuentas.',
         'Si te registraste anticipadamente a un curso, mandarte por correo tu código de descuento, si alcanzaste uno, y avisarte cuando el curso abra.',
+        'Si contestaste la encuesta de exalumnos y lo aceptaste, publicar en la página de cada materia que marcaste tu nombre, quién te dio clase, tus estrellas, tu reseña y la fecha, después de que el equipo la revise. Tu correo no se publica.',
         'Si eres instructor, presentarte a los alumnos en tu página pública con tu formación y tus cursos, y pedirte que actualices tu semblanza o tu foto. Tu fecha de nacimiento la usamos solo en nuestro registro interno de instructores.',
         'Responder a tus solicitudes y cumplir obligaciones legales y fiscales.',
       ],
@@ -159,6 +161,7 @@ const privacy: LegalDoc = {
       paragraphs: [
         'Conservamos tus datos mientras tengas cuenta. Si eliminas tu cuenta, quitamos de nuestra base los datos que se explican arriba, salvo los que la ley nos obliga a conservar. Los registros de tus pagos, de tus créditos y de las comisiones de quien te invitó solo se agregan y no se editan, y se conservan el tiempo que exige la ley fiscal. Los cobros que ya procesó Stripe se conservan allá, y las facturas ya emitidas, el tiempo que exige la ley fiscal.',
         'Los datos del registro anticipado de un curso se conservan hasta que pidas tu baja. Puedes pedirla cuando quieras escribiendo {contactoPrivacidad}, y entonces borramos tu registro.',
+        'Tu respuesta a la encuesta de exalumnos se conserva hasta que pidas que la borremos, escribiendo {contactoPrivacidad}. Entonces quitamos tu reseña de la página y borramos también tu correo de la encuesta.',
       ],
     },
     {

@@ -213,6 +213,7 @@ describe('textos legales de pregrado (G2)', () => {
       '2026-10-15b',
       '2026-12-08',
       '2026-12-14',
+      '2026-12-15b',
       '2026-12-15',
     ];
     expect([...known].sort()).toEqual([
@@ -223,6 +224,7 @@ describe('textos legales de pregrado (G2)', () => {
       '2026-12-08',
       '2026-12-14',
       '2026-12-15',
+      '2026-12-15b',
     ]);
     // La vigente no puede quedar antes de la última del ENARM
     expect([PRIVACY_NOTICE_VERSION, '2026-10-22b'].sort().at(-1)).toBe(PRIVACY_NOTICE_VERSION);
@@ -233,8 +235,8 @@ describe('textos legales de pregrado (G2)', () => {
     expect(legalDocs.refunds.version).toBe('2026-12-08');
     expect(legalDocs.promoters.version).toBe('2026-12-08');
     // El aviso cambió el 14 de diciembre de 2026, con el registro anticipado, y el 15, con el nombre completo, la
-    // universidad y el perfil del instructor. Los otros tres siguen en G2
-    expect(legalDocs.privacy.version).toBe('2026-12-15');
+    // universidad, el perfil del instructor y la encuesta de exalumnos. Los otros tres siguen en G2
+    expect(legalDocs.privacy.version).toBe('2026-12-15b');
     expect(legalDocs.privacy.updated).toBe('15 de diciembre de 2026');
     for (const key of ALL.filter((name) => name !== 'privacy'))
       expect(legalDocs[key].updated).toBe('8 de diciembre de 2026');

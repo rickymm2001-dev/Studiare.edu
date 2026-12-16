@@ -1310,7 +1310,9 @@ Preguntas para Ricardo que no frenan
   - Lo oculto sale en un renglón amarillo con la marca Oculta, hay un aviso arriba de la tabla con cuántas son, y la lista de cursos también lo dice. Una clase de una unidad oculta dice Oculta con su unidad y se muestra desde la unidad
   - Con su sí se publicaron en la base real cuatro clases de Bioquímica que tenían video y estaban ocultas desde la importación. Siguen ocultas dos que no tienen ningún archivo
   - Corregido el contraste del botón Abrir de los avisos en modo oscuro
-- Encuesta de exalumnos, prototipo (2026-12-15, pedido por Ricardo, en la rama p-testimonios)
+- El administrador ve el panel del instructor (2026-12-15, Ricardo reportó que no le salía)
+  - Ya podía entrar por la dirección y quedar como instructor de un curso, pero su menú de Cuenta no traía la entrada y en Personas la opción Instructor sale apagada en su renglón. Ahora Cuenta lleva Administración y Panel del instructor, también para el dueño
+  - En Personas, el renglón de un administrador lleva «Nombrar instructor», que abre Cursos y precios, donde se elige en la lista Instructor del curso. Sigue con un solo rol. Sin cambios en la base
+- Encuesta de exalumnos (2026-12-15, pedido por Ricardo)
   - `/resena` avisa de la página nueva, pide nombre, correo opcional, tutor (Joss Millet, Paco Avilés o los dos), materias, estrellas y reseña, y antes de enviar pregunta Sí o No por Investigación. `/resena/prototipo` enseña la aprobación y cómo sale en el curso. Detalle en docs/RESENAS_EXALUMNOS.md
-  - Base. Migración 20270113000001_alumni_reviews, sin aplicar a la base real. Pasa su prueba en PGlite con todas las migraciones, dos veces
-  - Falta el sí de Ricardo para aplicar la migración, publicar y prender alumniReviews, sumar la encuesta al aviso de privacidad, y decidir cuántos códigos de Investigación se dan (el tope es de 50)
+  - Activada el mismo día con el sí de Ricardo. Migración 20270113000001_alumni_reviews aplicada, aviso de privacidad 2026-12-15b, 500 códigos de Investigación y 60 registros por red y por hora. Detalle en docs/RESENAS_EXALUMNOS.md

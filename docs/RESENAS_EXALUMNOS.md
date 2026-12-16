@@ -25,18 +25,19 @@ Pedido de Ricardo del 15 de diciembre de 2026. Una encuesta pública y corta par
 - Se guarda cuándo aceptó la persona y con qué versión del aviso de privacidad
 - Borrar una reseña borra también su correo de aquí. Si entró a Investigación, se da de baja allá aparte
 
-## Para abrirla
+## Estado en la base real (15 de diciembre de 2026)
 
-Cada paso pide el sí de Ricardo.
+Ricardo dio su sí para activarla completa.
 
-1. Sumar esta encuesta al aviso de privacidad, que hoy no la menciona
-2. Aplicar la migración `20270113000001_alumni_reviews.sql` a la base real
-3. Subir a 60 por hora el tope por red del registro de Investigación (`platform_settings`, llave `waitlist_limits`, campo `perIpPerHour`). Hoy es de 5, y muchos exalumnos contestan desde la misma red de celular. Sin esto la reseña se guarda, pero la persona tiene que registrarse a Investigación en otro paso
-4. Decidir cuántos códigos de Investigación se dan. El tope está en Administración, en los próximos cursos
-5. Publicar la página
-6. Prender `alumniReviews` en `feature_flags`
+- El aviso de privacidad la menciona desde la versión 2026-12-15b
+- Migración `alumni_reviews` aplicada con el conector. Las nueve funciones quedaron idénticas a las del repo
+- `waitlist_limits` pasó de 5 a 60 registros por hora y por red
+- Investigación pasó de 50 a 500 códigos, también en sus condiciones públicas
+- Ensayo en la base real dentro de una transacción que se deshizo. Ofreció las siete materias, guardó la reseña y dejó en cola el correo con el código
 
-El descuento solo se puede usar cuando exista el cupón con ese código, al abrir el curso de Investigación.
+Para cerrarla, apagar `alumniReviews` en `feature_flags`.
+
+El código se manda solo, por correo, al registrarse. El descuento se puede usar cuando exista el cupón `INVESTIGA15`, al abrir el curso, y ese cupón se crea con tope de 500 usos.
 
 ## Pruebas
 

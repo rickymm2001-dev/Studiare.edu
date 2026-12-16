@@ -29,9 +29,10 @@ import { parsePublicEmail, readSupportEmail } from './support.ts';
  * descuento y la baja). Ricardo pidió actualizar el aviso ese día junto con el registro, y con eso quien ya
  * aceptó una versión anterior ve el aviso de que cambió y acepta también el texto de G2. 2026-12-15 suma el nombre
  * completo y la universidad de la cuenta, opcionales, y lo que un instructor pone en su perfil, con su disciplina, su
- * cédula profesional y su fecha de nacimiento, que no se publica
+ * cédula profesional y su fecha de nacimiento, que no se publica. 2026-12-15b, segunda versión del mismo día, suma la
+ * encuesta de exalumnos y la publicación de sus reseñas (docs/RESENAS_EXALUMNOS.md)
  */
-export const PRIVACY_NOTICE_VERSION = '2026-12-15';
+export const PRIVACY_NOTICE_VERSION = '2026-12-15b';
 
 export interface LegalIdentity {
   /** Razón social del responsable */

@@ -265,6 +265,32 @@ test.describe('tablero de administración', () => {
     await expect(page.getByRole('region', { name: people.file.bio.title })).toBeVisible();
   });
 
+  test('personas, desde su propio renglón un administrador va a nombrarse instructor en un curso', async ({
+    page,
+    adminServers,
+  }) => {
+    adminServers.people.know(ADMIN.email);
+    await page.goto(paths.adminPeople);
+    await page.getByRole('link', { name: people.role.teachFor(ADMIN.alias) }).click();
+    await expect(page).toHaveURL(/\/admin#cursos$/);
+    await expect(page.getByRole('combobox', { name: /Instructor/ }).first()).toBeVisible();
+  });
+
+  test('cuenta, el menú de un administrador lleva al panel del instructor', async ({
+    page,
+    context,
+    courses,
+  }) => {
+    await installContentServer(context, courses);
+    await page.goto(paths.admin);
+    await page.getByRole('button', { name: shellNavText.account.title, exact: true }).click();
+    await page.getByRole('link', { name: panelsNav.instructor.nav }).click();
+    await expect(page).toHaveURL(/\/instructor$/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: boardsText.instructor.title }),
+    ).toBeVisible();
+  });
+
   test('cursos, un administrador crea un curso a su nombre desde el panel del instructor', async ({
     page,
     context,

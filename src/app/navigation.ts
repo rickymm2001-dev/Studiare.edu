@@ -333,7 +333,8 @@ const instructorNav: RoleNav = {
 };
 const adminNav: RoleNav = {
   main: studentMain,
-  groups: [adminGroup],
+  // Un administrador y el dueño también dan cursos, sin cambiar de rol (20270112000001_admin_as_instructor.sql)
+  groups: [adminGroup, instructorGroup],
   pinned: [...accountItems, settings],
 };
 
