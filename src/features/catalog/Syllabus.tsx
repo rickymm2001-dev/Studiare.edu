@@ -1,6 +1,6 @@
 // Temario de un curso. Las clases en orden, con duración, candado si el alumno no tiene acceso y enlace a la clase
 // cuando sí lo tiene o es de muestra. Si la clase se vende suelta, su precio y un botón que abre el panel de compra
-import { Lock, PlayCircle } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { coveringAccess } from '@/data/catalog/coverage';
@@ -12,6 +12,7 @@ import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { BuyPanel, type PurchaseOverrides } from './BuyPanel';
 import { CoursePrice } from './CourseCard';
+import { PlayMark } from '@/ui/components/play-mark';
 
 const text = t.lanes.catalog.detail;
 const store = t.lanes.content.store;
@@ -74,7 +75,7 @@ export function Syllabus({
                 <p className="m-0 flex flex-wrap items-center gap-3 text-sm text-fg-muted">
                   {lesson.durationSeconds !== null ? (
                     <span className="inline-flex items-center gap-1.5 tabular-nums">
-                      <PlayCircle aria-hidden className="size-4" />
+                      <PlayMark tone="brand" className="size-4" />
                       {store.duration(lesson.durationSeconds)}
                     </span>
                   ) : null}

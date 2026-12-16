@@ -17,7 +17,6 @@ import {
   LibraryBig,
   ListChecks,
   NotebookPen,
-  Play,
   Sparkles,
   Timer,
   type LucideIcon,
@@ -58,6 +57,7 @@ import {
   homeCourses,
   recommendedCourses,
 } from './boardModel';
+import { PlayMark } from '@/ui/components/play-mark';
 
 const text = t.lanes.homeStudent;
 const accessPaths = t.lanes.access.paths;
@@ -448,7 +448,7 @@ function ContinueBlock({
 
   if (view.status === 'loading') {
     return (
-      <BoardCard id={id} title={copy.title} icon={<Play />} className={card}>
+      <BoardCard id={id} title={copy.title} icon={<PlayMark />} className={card}>
         <div role="status" aria-live="polite" className="mt-3 flex flex-col gap-3">
           <span className="sr-only">{text.loading}</span>
           <Skeleton className="h-6 w-4/5" />
@@ -466,7 +466,7 @@ function ContinueBlock({
       <BoardCard
         id={id}
         title={copy.title}
-        icon={<Play />}
+        icon={<PlayMark />}
         line={`${subject.title}, ${block.title}`}
         className={card}
       >
@@ -549,7 +549,7 @@ function ContinueBlock({
   const shown = key === null ? null : states[key];
 
   return (
-    <BoardCard id={id} title={copy.title} icon={<Play />} className={card}>
+    <BoardCard id={id} title={copy.title} icon={<PlayMark />} className={card}>
       {shown ? (
         <>
           <p className="m-0 mt-3 text-xl leading-tight font-extrabold text-balance text-heading">

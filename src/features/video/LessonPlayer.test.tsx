@@ -682,3 +682,46 @@ describe('reloj de la clase', () => {
     expect(clockOf(clockOut).now()).toBeNull();
   });
 });
+
+describe('botón de play de Studiare', () => {
+  it('tapa el marco con el logo, pide play a Bunny y vuelve en pausa', async () => {
+    render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    const cover = screen.getByRole('button', { name: 'Reproducir la clase' });
+    expect(cover).toHaveAttribute('data-play-cover', 'start');
+    expect(cover.querySelector('[data-play-mark]')).not.toBeNull();
+    // La marca de agua sigue intacta con el botón encima
+    expect(watermarkIntact(frame.parentElement as HTMLElement)).toBe(true);
+    const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+    fireEvent.click(cover);
+    expect(screen.queryByRole('button', { name: 'Reproducir la clase' })).toBeNull();
+    const sent = JSON.parse(String(spy.mock.calls[0]?.[0])) as Record<string, unknown>;
+    expect(sent).toMatchObject({ context: 'player.js', method: 'play' });
+    act(() => {
+      post(frame, 'pause');
+    });
+    expect(screen.getByRole('button', { name: 'Reproducir la clase' })).toHaveAttribute(
+      'data-play-cover',
+      'paused',
+    );
+    act(() => {
+      post(frame, 'play');
+    });
+    expect(screen.queryByRole('button', { name: 'Reproducir la clase' })).toBeNull();
+  });
+
+  it('con YouTube pide playVideo', async () => {
+    render(
+      <LessonPlayer lessonId="L1" load={() => ok(YOUTUBE)} report={() => Promise.resolve(true)} />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+    fireEvent.click(screen.getByRole('button', { name: 'Reproducir la clase' }));
+    const calls = spy.mock.calls.map(
+      (call) => JSON.parse(String(call[0])) as Record<string, unknown>,
+    );
+    expect(calls).toContainEqual(expect.objectContaining({ func: 'playVideo' }));
+  });
+});

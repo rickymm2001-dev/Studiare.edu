@@ -23,6 +23,8 @@ export type BridgeEvent =
 export interface PlayerBridge {
   /** Salta a un segundo del video */
   seek: (seconds: number) => void;
+  /** Arranca el video. Lo usa el botón de play de Studiare que va encima del marco */
+  play: () => void;
   pause: () => void;
   destroy: () => void;
 }
@@ -92,6 +94,9 @@ export function connectPlayerBridge(
   return {
     seek: (seconds) => {
       send({ method: 'setCurrentTime', value: Math.max(0, seconds) });
+    },
+    play: () => {
+      send({ method: 'play' });
     },
     pause: () => {
       send({ method: 'pause' });

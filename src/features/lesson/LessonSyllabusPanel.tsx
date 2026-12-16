@@ -2,7 +2,7 @@
 // cuánto llevas visto de cada una y pone candado a las que no tienes. Una clase con candado sigue siendo un enlace,
 // porque lleva a su página donde se compra. Sin acceso a la clase actual este es el único contenido del panel, y si
 // ya había apuntes o tarjetas de ella, ofrece abrirlos en Estudio
-import { Check, ChevronRight, Lock, Play } from 'lucide-react';
+import { Check, ChevronRight, Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
@@ -12,6 +12,7 @@ import { cn } from '@/ui/cn';
 import { ProgressBar } from '@/ui/components/progress-bar';
 import { lessonPath } from '../store/paths';
 import type { SyllabusEntry } from '../store/lessonView';
+import { PlayMark } from '@/ui/components/play-mark';
 
 const text = lessonLaneText.syllabus;
 const myCourses = contentLaneText.myCourses;
@@ -46,7 +47,7 @@ function RowMark({
   if (entry.current) {
     return (
       <span aria-hidden className={cn(base, 'bg-primary text-primary-fg')}>
-        <Play className="size-3.5 translate-x-px" fill="currentColor" />
+        <PlayMark className="size-4" />
       </span>
     );
   }

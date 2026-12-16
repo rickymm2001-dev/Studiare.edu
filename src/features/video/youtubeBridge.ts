@@ -121,6 +121,9 @@ export function connectYoutubeBridge(
     seek: (seconds) => {
       send({ event: 'command', func: 'seekTo', args: [Math.max(0, seconds), true] });
     },
+    play: () => {
+      send({ event: 'command', func: 'playVideo', args: [] });
+    },
     pause: () => {
       send({ event: 'command', func: 'pauseVideo', args: [] });
     },

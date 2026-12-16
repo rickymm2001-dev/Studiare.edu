@@ -4,7 +4,7 @@
 // su estado FSRS antes y después. La sesión sigue el diseño de la portada por dentro (D-150). Arriba
 // las pestañas con el avance, la tarjeta en crema con su rama y a un lado Esta sesión, el Pomodoro y
 // las acciones sobre la tarjeta.
-import { BookOpen, CheckCircle2, CirclePlay, Pencil, Plus, Shuffle } from 'lucide-react';
+import { BookOpen, CheckCircle2, Pencil, Plus, Shuffle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useFocusMode } from '@/app/focusMode';
@@ -100,6 +100,7 @@ import {
   topicFromTags,
   volumeXpToday,
 } from './study';
+import { PlayMark } from '@/ui/components/play-mark';
 
 type Confidence = 'dont_know' | 'unsure' | 'sure';
 /** Tope del tiempo que se registra por tarjeta. Una pausa larga no distorsiona los análisis */
@@ -1188,7 +1189,7 @@ function ReviewSession({
               {lessonAt ? (
                 <Link to={lessonPath(lessonAt.lessonId, lessonAt)} className={actionClass}>
                   <span aria-hidden className={actionIconClass}>
-                    <CirclePlay />
+                    <PlayMark />
                   </span>
                   {t.lanes.lessonStudy.review.seeInLesson(formatLessonClock(lessonAt.seconds))}
                 </Link>
