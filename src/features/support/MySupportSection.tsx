@@ -104,9 +104,9 @@ function SubjectSupportCard({
   return (
     <article
       aria-labelledby={`seguimiento-${support.subjectId}`}
-      className="flex h-full flex-col gap-4 rounded-[1.1rem] border border-line bg-surface p-4 shadow-card lg:p-5"
+      className="flex h-full flex-col gap-3 rounded-[0.875rem] border border-line bg-surface p-4"
     >
-      <header className="flex flex-col gap-2">
+      <header className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3
             id={`seguimiento-${support.subjectId}`}
@@ -125,10 +125,10 @@ function SubjectSupportCard({
         />
       </header>
 
-      <div className="flex flex-col gap-2 rounded-[0.875rem] bg-primary-soft p-3">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-col">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {chat ? (
-            <Button asChild>
+            <Button asChild size="sm">
               <a
                 href={chat}
                 target="_blank"
@@ -152,7 +152,7 @@ function SubjectSupportCard({
       </div>
 
       {support.tier === 'whatsapp' ? (
-        <div className="flex flex-col gap-2 rounded-lg border border-dashed border-indicator p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
           <p className="m-0 text-sm text-fg">{text.upsell(missing)}</p>
           <Button asChild variant="secondary" size="sm" className="self-start">
             <Link to={coursePath(support.subjectSlug)}>{text.upsellLink}</Link>
@@ -181,7 +181,7 @@ function LiveBlock({ support, now }: { support: MySubjectSupport; now: Date }) {
         })
       : null;
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5 border-t border-line pt-3">
       <h4 className="m-0 inline-flex items-center gap-2 text-sm font-bold text-heading">
         <Video aria-hidden className="size-4 text-primary-ink" />
         {text.live.title}
@@ -427,55 +427,56 @@ function NoGroup({
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="m-0 text-sm text-fg">{text.group.none}</p>
-      <form
-        aria-labelledby={`${formId}-crear`}
-        onSubmit={(event) => void create(event)}
-        className="flex flex-col gap-2 sm:flex-row sm:items-end"
-      >
-        <span id={`${formId}-crear`} className="sr-only">
-          {text.group.create}
-        </span>
-        <TextField
-          label={text.group.nameLabel}
-          placeholder={text.group.namePlaceholder}
-          hint={text.group.nameHint}
-          value={name}
-          maxLength={40}
-          onChange={(event) => {
-            setName(event.target.value);
-          }}
-          className="flex-1"
-        />
-        <Button type="submit" disabled={busy !== null} className="sm:mb-6">
-          {busy === 'create' ? text.group.creating : text.group.create}
-        </Button>
-      </form>
-      <form
-        aria-labelledby={`${formId}-entrar`}
-        onSubmit={(event) => void join(event)}
-        className="flex flex-col gap-2 sm:flex-row sm:items-end"
-      >
-        <span id={`${formId}-entrar`} className="sr-only">
-          {text.group.joinTitle}
-        </span>
-        <TextField
-          label={text.group.joinTitle}
-          placeholder="ABCD2345"
-          value={code}
-          maxLength={12}
-          autoCapitalize="characters"
-          autoComplete="off"
-          onChange={(event) => {
-            setCode(event.target.value);
-          }}
-          className={cn('flex-1')}
-        />
-        <Button type="submit" variant="secondary" disabled={busy !== null}>
-          {text.group.join}
-        </Button>
-      </form>
+    <div className="flex flex-col gap-2">
+      <p className="m-0 text-sm text-fg-muted">{text.group.none}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <form
+          aria-labelledby={`${formId}-crear`}
+          onSubmit={(event) => void create(event)}
+          className="flex flex-col items-start gap-2 [&>div]:w-full"
+        >
+          <span id={`${formId}-crear`} className="sr-only">
+            {text.group.create}
+          </span>
+          <TextField
+            label={text.group.nameLabel}
+            placeholder={text.group.namePlaceholder}
+            value={name}
+            maxLength={40}
+            onChange={(event) => {
+              setName(event.target.value);
+            }}
+            className="flex-1"
+          />
+          <Button type="submit" size="sm" disabled={busy !== null}>
+            {busy === 'create' ? text.group.creating : text.group.create}
+          </Button>
+        </form>
+        <form
+          aria-labelledby={`${formId}-entrar`}
+          onSubmit={(event) => void join(event)}
+          className="flex flex-col items-start gap-2 [&>div]:w-full"
+        >
+          <span id={`${formId}-entrar`} className="sr-only">
+            {text.group.joinTitle}
+          </span>
+          <TextField
+            label={text.group.joinTitle}
+            placeholder="ABCD2345"
+            value={code}
+            maxLength={12}
+            autoCapitalize="characters"
+            autoComplete="off"
+            onChange={(event) => {
+              setCode(event.target.value);
+            }}
+            className={cn('flex-1')}
+          />
+          <Button type="submit" size="sm" variant="secondary" disabled={busy !== null}>
+            {text.group.join}
+          </Button>
+        </form>
+      </div>
       {error ? (
         <p role="alert" className="m-0 text-sm text-danger">
           {error}

@@ -227,7 +227,7 @@ type Note = { ok: boolean; message: string } | null;
 
 function ColumnTitle({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <h4 className="m-0 inline-flex items-center gap-2 text-xl font-semibold tracking-tight text-fg [&_svg]:size-5 [&_svg]:text-primary-ink">
+    <h4 className="m-0 inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-fg [&_svg]:size-5 [&_svg]:text-primary-ink">
       {icon}
       {children}
     </h4>
@@ -303,7 +303,7 @@ function SubjectSheet({
 
   return (
     <div className="min-w-0 lg:border-l lg:border-line lg:pl-5">
-      <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-5">
+      <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-4">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
             <h3 id={titleId} className="m-0 text-2xl font-extrabold tracking-tight text-heading">
@@ -320,23 +320,21 @@ function SubjectSheet({
         </header>
         <div role="status" className={switchNote?.ok ? '' : 'sr-only'}>
           {switchNote?.ok ? (
-            <p className="m-0 rounded-lg bg-success-soft px-4 py-3 text-sm text-success">
-              {switchNote.message}
-            </p>
+            <p className="m-0 text-sm font-semibold text-success">{switchNote.message}</p>
           ) : null}
         </div>
         {switchNote && !switchNote.ok ? (
-          <p role="alert" className="m-0 rounded-lg bg-danger-soft px-4 py-3 text-sm text-danger">
+          <p role="alert" className="m-0 text-sm font-semibold text-danger">
             {switchNote.message}
           </p>
         ) : null}
         {!stored.active && switchNote === null ? (
-          <p className="m-0 rounded-lg bg-muted px-4 py-3 text-sm">{text.offHint}</p>
+          <p className="m-0 text-sm text-fg-muted">{text.offHint}</p>
         ) : null}
 
-        <form className="flex flex-col gap-5" onSubmit={(event) => void save(event)}>
-          <div className="grid gap-6 xl:grid-cols-3 xl:gap-0">
-            <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0 xl:pr-6">
+        <form className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
+          <div className="grid gap-5 xl:grid-cols-3 xl:gap-0">
+            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 xl:pr-6">
               <legend className="sr-only">{text.sections.whatsapp}</legend>
               <ColumnTitle icon={<MessageCircle aria-hidden />}>
                 {text.sections.whatsapp}
@@ -396,7 +394,7 @@ function SubjectSheet({
               />
             </fieldset>
 
-            <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0 xl:border-l xl:border-line xl:px-6">
+            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 xl:border-l xl:border-line xl:px-6">
               <legend className="sr-only">{text.sections.live}</legend>
               <ColumnTitle icon={<Video aria-hidden />}>{text.sections.live}</ColumnTitle>
               <TextField
@@ -443,7 +441,7 @@ function SubjectSheet({
               </div>
             </fieldset>
 
-            <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0 xl:border-l xl:border-line xl:pl-6">
+            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 xl:border-l xl:border-line xl:pl-6">
               <legend className="sr-only">{text.sections.groups}</legend>
               <ColumnTitle icon={<Users aria-hidden />}>{text.sections.groups}</ColumnTitle>
               <TextField
@@ -503,7 +501,7 @@ function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSup
     <section aria-labelledby={`grupos-${subject.id}`} className="flex flex-col gap-3">
       <h4
         id={`grupos-${subject.id}`}
-        className="m-0 inline-flex items-center gap-2 text-xl font-semibold tracking-tight [&_svg]:size-5 [&_svg]:text-primary-ink"
+        className="m-0 inline-flex items-center gap-2 text-lg font-semibold tracking-tight [&_svg]:size-5 [&_svg]:text-primary-ink"
       >
         <Users aria-hidden />
         {text.groups.title}
@@ -515,9 +513,7 @@ function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSup
           {text.errors.loadFailed}
         </p>
       ) : state.value.groups.length === 0 ? (
-        <p className="m-0 rounded-lg bg-muted px-4 py-3 text-sm text-fg-muted">
-          {text.groups.empty}
-        </p>
+        <p className="m-0 text-sm text-fg-muted">{text.groups.empty}</p>
       ) : (
         <div className={tableStyle.wrap}>
           <table className={tableStyle.table}>

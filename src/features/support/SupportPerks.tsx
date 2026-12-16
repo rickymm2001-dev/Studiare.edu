@@ -69,46 +69,54 @@ export function SupportPerks({
     <section
       aria-labelledby="seguimiento-instructor"
       data-support-perks=""
-      className={cn('flex flex-col gap-5 border-t border-line pt-6', className)}
+      className={cn('flex flex-col gap-3 border-t border-line pt-5', className)}
     >
-      <div className="flex flex-col gap-2">
-        <p className="m-0 text-sm font-bold text-primary-ink">{text.kicker}</p>
-        <h2
-          id="seguimiento-instructor"
-          aria-label={text.title}
-          className="m-0 max-w-[22ch] text-[1.75rem] leading-[1.1] font-extrabold tracking-tight text-heading"
-        >
-          {text.titleLead} <span className="text-primary-ink">{text.titleAccent}</span>
-        </h2>
-        <p className="m-0 max-w-prose text-fg-muted">{text.intro(support.instructorName)}</p>
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="m-0 text-sm font-bold text-primary-ink">{text.kicker}</p>
+          <h2
+            id="seguimiento-instructor"
+            aria-label={text.title}
+            className="m-0 text-xl leading-tight font-extrabold tracking-tight text-heading"
+          >
+            {text.titleLead} <span className="text-primary-ink">{text.titleAccent}</span>
+          </h2>
+        </div>
         {support.instructorCredential ? (
-          <p className="m-0 inline-flex items-center gap-1.5 self-start rounded-full bg-primary-soft px-3 py-1 text-sm font-semibold text-heading">
+          <p className="m-0 inline-flex items-center gap-1.5 text-sm font-semibold text-heading">
             <Stethoscope aria-hidden className="size-4 shrink-0 text-primary-ink" />
             {text.credential(support.instructorCredential)}
           </p>
         ) : null}
       </div>
+      <p className="m-0 text-sm text-fg-muted">{text.intro(support.instructorName)}</p>
 
-      <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2">
+      <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2">
         <li
           data-tier="whatsapp"
           className={cn(
-            'flex flex-col gap-2 rounded-[1.1rem] border border-line bg-surface p-5',
-            tier !== 'none' && 'border-primary-ink shadow-[inset_0_4px_0_var(--color-primary-ink)]',
+            'flex flex-col gap-1.5 rounded-[0.875rem] border border-line bg-surface p-4',
+            tier !== 'none' && 'border-primary-ink',
           )}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="grid size-11 place-items-center rounded-[0.875rem] bg-primary-soft text-primary-ink">
-              <MessageCircle aria-hidden className="size-5" />
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-[0.75rem] bg-primary-soft text-primary-ink">
+              <MessageCircle aria-hidden className="size-[1.1rem]" />
             </span>
-            <span className="text-sm font-semibold text-fg-muted">{text.tiers.whatsapp.badge}</span>
+            <div className="flex min-w-0 flex-col">
+              <h3 className="m-0 text-base leading-tight font-bold text-heading">
+                {text.tiers.whatsapp.title}
+              </h3>
+              <span className="text-xs font-semibold text-fg-muted">
+                {text.tiers.whatsapp.badge}
+              </span>
+            </div>
           </div>
-          <h3 className="m-0 mt-2 text-lg font-bold text-heading">{text.tiers.whatsapp.title}</h3>
-          <p className="m-0 text-sm leading-relaxed text-fg-muted">
+          <p className="m-0 text-sm leading-snug text-fg-muted">
             {text.tiers.whatsapp.body(support.replyHoursMin, support.replyHoursMax)}
           </p>
           {support.serviceHours ? (
-            <p className="m-0 mt-auto pt-1 text-sm font-semibold text-heading">
+            <p className="m-0 mt-auto text-sm font-semibold text-heading">
               {text.hours(support.serviceHours)}
             </p>
           ) : null}
@@ -116,44 +124,48 @@ export function SupportPerks({
         <li
           data-tier="group"
           className={cn(
-            'relative flex flex-col gap-2 rounded-[1.1rem] bg-primary p-5 text-primary-fg shadow-navy',
-            tier === 'group' && 'ring-2 ring-primary-ink ring-offset-2 ring-offset-surface',
+            'relative flex flex-col gap-1.5 rounded-[0.875rem] border-2 border-primary bg-surface p-4',
+            tier === 'group' && 'shadow-[inset_0_3px_0_var(--color-primary)]',
           )}
         >
-          <span className="absolute -top-3 right-5 inline-flex items-center gap-1 rounded-full bg-surface px-3 py-1 text-xs font-bold text-heading shadow-card">
-            <Sparkles aria-hidden className="size-3.5 text-primary-ink" />
+          <span className="absolute -top-2.5 right-4 inline-flex items-center gap-1 rounded-full border border-primary bg-surface px-2 py-0.5 text-xs font-bold text-heading">
+            <Sparkles aria-hidden className="size-3 text-primary-ink" />
             {text.tiers.group.ribbon}
           </span>
-          <div className="flex items-center justify-between gap-2">
-            <span className="grid size-11 place-items-center rounded-[0.875rem] bg-white/15">
-              <Users aria-hidden className="size-5" />
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-[0.75rem] bg-primary-soft text-primary-ink">
+              <Users aria-hidden className="size-[1.1rem]" />
             </span>
-            <span className="text-sm font-semibold text-primary-fg/85">
-              {text.tiers.group.badge(threshold)}
-            </span>
+            <div className="flex min-w-0 flex-col">
+              <h3 className="m-0 text-base leading-tight font-bold text-heading">
+                {text.tiers.group.title}
+              </h3>
+              <span className="text-xs font-semibold text-fg-muted">
+                {text.tiers.group.badge(threshold)}
+              </span>
+            </div>
           </div>
-          <h3 className="m-0 mt-2 text-lg font-bold">{text.tiers.group.title}</h3>
-          <p className="m-0 text-sm leading-relaxed text-primary-fg/85">{text.tiers.group.body}</p>
-          <ul className="m-0 mt-auto flex list-none flex-col gap-1 p-0 pt-1 text-sm font-semibold">
+          <p className="m-0 text-sm leading-snug text-fg-muted">{text.tiers.group.body}</p>
+          <p className="m-0 mt-auto flex flex-wrap items-center gap-x-1.5 text-sm">
             {support.liveSlot ? (
-              <li className="inline-flex items-center gap-1.5">
-                <CalendarCheck aria-hidden className="size-4 shrink-0" />
+              <span className="inline-flex items-center gap-1.5 font-semibold text-heading">
+                <CalendarCheck aria-hidden className="size-4 shrink-0 text-primary-ink" />
                 {text.slot(support.liveSlot.weekday, support.liveSlot.time)}
-              </li>
+              </span>
             ) : null}
-            <li className="font-normal text-primary-fg/85">{text.groupSize(support.groupMax)}</li>
-          </ul>
+            <span className="text-fg-muted">{text.groupSize(support.groupMax)}</span>
+          </p>
         </li>
       </ul>
 
       <p
         role="status"
         aria-live="polite"
-        className="m-0 rounded-lg bg-primary-soft px-4 py-3 text-sm font-semibold text-heading empty:hidden"
+        className="m-0 text-sm font-semibold text-primary-ink empty:hidden"
       >
         {status}
       </p>
-      <p className="m-0 text-sm text-fg-muted">{text.fine}</p>
+      <p className="m-0 text-xs text-fg-muted">{text.fine}</p>
     </section>
   );
 }

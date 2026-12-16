@@ -226,7 +226,7 @@ export const supportLaneText = {
     whatsappHint: 'Con + y lada, por ejemplo +52 y los diez dígitos.',
     credential: 'Quién contesta',
     credentialHint: 'Se ve en la ficha del curso. Por ejemplo tu formación. Máximo 120 letras.',
-    replyMin: 'Contestas desde (h)',
+    replyMin: 'Desde (h)',
     replyMax: 'Hasta (h)',
     serviceHours: 'Horario en que contestas',
     serviceHoursHint: 'Por ejemplo, de 8 a 22 h.',

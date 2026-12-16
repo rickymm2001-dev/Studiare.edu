@@ -60,23 +60,25 @@ function LessonDoubtBody({
       aria-label={text.title}
       data-lesson-doubt=""
       className={cn(
-        'flex flex-col gap-3 rounded-[1.1rem] border border-line bg-primary-soft p-4 sm:flex-row sm:items-center sm:justify-between',
+        'flex flex-col gap-2 rounded-[0.875rem] border border-line bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between',
         className,
       )}
     >
-      <div className="flex items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-[0.875rem] bg-surface text-primary-ink">
-          <MessageCircle aria-hidden className="size-5" />
+      <div className="flex items-center gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-[0.75rem] bg-primary-soft text-primary-ink">
+          <MessageCircle aria-hidden className="size-[1.1rem]" />
         </span>
         <div className="flex flex-col">
           <p className="m-0 font-bold text-heading">{text.title}</p>
-          <p className="m-0 text-sm text-fg">
+          <p className="m-0 text-sm text-fg-muted">
             {text.body(support.replyHoursMin, support.replyHoursMax)}
           </p>
         </div>
       </div>
       <Button
         type="button"
+        size="sm"
+        variant="secondary"
         onClick={open}
         aria-label={text.buttonLabel(lessonTitle)}
         className="shrink-0"
