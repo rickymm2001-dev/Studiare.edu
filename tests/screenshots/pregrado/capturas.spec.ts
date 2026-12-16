@@ -30,8 +30,8 @@ import {
 } from '../../e2e/pregrado/support/instructorServer';
 import { CAPTURAS_DIR } from './indice';
 import { extractPieces } from './piezas';
+import { routeSupport } from '../../e2e/pregrado/support/supportServer';
 
-const purchase = t.lanes.commerce.purchase;
 const result = t.lanes.commerce.result;
 const my = t.lanes.content.myCourses;
 const lesson = t.lanes.content.lesson;
@@ -89,6 +89,33 @@ const capture = (
     await run({ page, cloud, courses }, () => shot(page, info, number, slug, title));
   });
 };
+
+// Las banderas como están prendidas en studiare.com.mx (platform_settings, feature_flags, leídas el 16 de diciembre de
+// 2026), para que cada captura enseñe lo mismo que ve un alumno. Las de cada grupo se suman encima
+const LIVE_FLAGS: Record<string, boolean> = {
+  blog: true,
+  courseCart: true,
+  partialExam: true,
+  googleSignIn: true,
+  alumniReviews: true,
+  courseSupport: true,
+  courseWaitlist: true,
+  referralRewards: false,
+  lessonTranscript: true,
+  courseMercadoPago: true,
+  instructorProfiles: true,
+};
+
+test.beforeEach(async ({ page, cloud }) => {
+  cloud.setFeatureFlags(LIVE_FLAGS);
+  await page.addInitScript(
+    ([key, value]) => {
+      window.localStorage.setItem(key as string, value as string);
+    },
+    [FLAGS_KEY, JSON.stringify(LIVE_FLAGS)],
+  );
+  await routeSupport(page, { group: true });
+});
 
 test.describe('capturas públicas', () => {
   capture(1, 'portada', 'Portada', async ({ page }, snap) => {
@@ -157,30 +184,49 @@ test.describe('capturas de la alumna', () => {
     await expect(page.getByText('Materia de prueba Uno').first()).toBeVisible();
     await snap();
   });
-  capture(7, 'ficha-materia', 'Ficha de una materia', async ({ page }, snap) => {
-    await page.goto('/cursos?materia=materia-uno');
+  // Con el carrito prendido (como en studiare.com.mx) la materia es el curso y sus bloques son unidades
+  capture(7, 'ficha-curso', 'Ficha de un curso, Temario', async ({ page }, snap) => {
+    await page.goto('/cursos/materia-uno');
     await expect(
-      page.getByRole('button', { name: t.lanes.catalog.catalog.wholeSubject.buy }),
+      page.getByRole('heading', { level: 1, name: 'Materia de prueba Uno' }),
     ).toBeVisible();
+    await page.waitForLoadState('networkidle');
     await snap();
   });
-  capture(8, 'ficha-bloque', 'Ficha de un bloque', async ({ page }, snap) => {
-    await page.goto('/cursos/materia-uno/bloque-a');
-    await expect(page.getByRole('heading', { level: 1, name: 'Bloque de prueba A' })).toBeVisible();
+  capture(8, 'ficha-curso-instructor', 'Ficha de un curso, Instructor', async ({ page }, snap) => {
+    await page.goto('/cursos/materia-uno');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Materia de prueba Uno' }),
+    ).toBeVisible();
+    await page.getByRole('tab', { name: /Instructor/ }).click();
+    await page.waitForLoadState('networkidle');
     await snap();
   });
-  // Un curso que todavía no tiene precio. No debe ofrecer comprar, ni en la barra lateral ni en la barra del teléfono
   capture(38, 'ficha-sin-venta', 'Ficha de un curso sin venta', async ({ page }, snap) => {
-    await page.goto('/cursos/materia-uno/bloque-b');
-    await expect(page.getByRole('heading', { level: 1, name: 'Bloque de prueba B' })).toBeVisible();
+    await page.goto('/cursos/materia-dos');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Materia de prueba Dos' }),
+    ).toBeVisible();
+    await page.waitForLoadState('networkidle');
     await snap();
   });
-  capture(9, 'compra-oxxo', 'Compra con OXXO elegida', async ({ page }, snap) => {
-    await page.goto('/cursos/materia-uno/bloque-a');
-    const panel = page.getByRole('region', { name: purchase.regionLabel });
-    await panel.getByRole('radio', { name: new RegExp(purchase.methods.oxxo.label) }).check();
-    await snap();
-  });
+  capture(
+    9,
+    'ficha-con-carrito',
+    'Ficha de un curso con una clase en el carrito',
+    async ({ page }, snap) => {
+      await page.goto('/cursos/materia-uno');
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Materia de prueba Uno' }),
+      ).toBeVisible();
+      await page
+        .getByRole('button', { name: /Agregar clase/ })
+        .first()
+        .click();
+      await page.waitForLoadState('networkidle');
+      await snap();
+    },
+  );
   capture(10, 'resultado-pagada', 'Resultado, pagada', async ({ page, courses }, snap) => {
     const order = courses.createOrder(STUDENT.email, {
       productId: IDS.productBlockA,
@@ -449,13 +495,7 @@ test.describe('capturas del panel de administración', () => {
 
 test.describe('capturas del carrito', () => {
   capture(28, 'carrito', 'Carrito con cupón', async ({ page, cloud, courses }, snap) => {
-    cloud.setFeatureFlags({ courseCart: true });
-    await page.addInitScript(
-      ([key]) => {
-        window.localStorage.setItem(key as string, JSON.stringify({ courseCart: true }));
-      },
-      [FLAGS_KEY],
-    );
+    await withFlags(page, cloud, { courseCart: true });
     await signIn(page, cloud, courses, STUDENT);
     await page.goto('/cursos/materia-uno/bloque-a');
     await page.getByRole('button', { name: t.lanes.cart.add.add }).click();
@@ -477,8 +517,9 @@ test.describe('capturas del carrito', () => {
 const withFlags = async (
   page: Page,
   cloud: FakeSupabaseServer,
-  flags: Record<string, boolean>,
+  extra: Record<string, boolean>,
 ): Promise<void> => {
+  const flags = { ...LIVE_FLAGS, ...extra };
   cloud.setFeatureFlags(flags);
   await page.addInitScript(
     ([key, value]) => {

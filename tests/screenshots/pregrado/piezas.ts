@@ -286,6 +286,39 @@ export async function extractPieces(page: Page, dir: string, name: string): Prom
                 });
             });
         }
+        // Las franjas de color que dibuja ::before o ::after con posición absoluta (la barra de arriba de una tarjeta)
+        for (const which of ['::before', '::after']) {
+          const ps = getComputedStyle(el, which);
+          const pbg = col(ps.backgroundColor);
+          if (
+            ps.content === 'none' ||
+            ps.content === 'normal' ||
+            !pbg ||
+            ps.position !== 'absolute'
+          )
+            continue;
+          const pw = parseFloat(ps.width);
+          const ph = parseFloat(ps.height);
+          const left = parseFloat(ps.left);
+          const top = parseFloat(ps.top);
+          if (!(pw > 0 && ph > 0) || Number.isNaN(left) || Number.isNaN(top)) continue;
+          const pbox = {
+            x: box.x + (parseFloat(cs.borderLeftWidth) || 0) + left,
+            y: box.y + (parseFloat(cs.borderTopWidth) || 0) + top,
+            w: pw,
+            h: ph,
+          };
+          const m = meet(pbox, clip);
+          if (m)
+            g.push({
+              kind: 'box',
+              ...m,
+              fill: pbg.hex,
+              fillAlpha: pbg.a * o,
+              radius: parseFloat(ps.borderTopLeftRadius) || 0,
+              label: `franja ${label}`,
+            });
+        }
         if (cs.backgroundImage !== 'none')
           g.push({ kind: 'img', ...shown, radius, label: `fondo ${label}` });
         if (tag === 'input' || tag === 'textarea') {
