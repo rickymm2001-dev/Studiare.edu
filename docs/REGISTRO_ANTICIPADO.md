@@ -86,7 +86,7 @@ Lo que falta.
 
 **Probado de punta a punta.** Ricardo hizo el primer registro el mismo 14 de diciembre. El correo salió a los 13 segundos, al primer intento, y él confirmó que le llegó con el código. Ese registro ocupa 1 de los 50 lugares.
 
-**Tope en 500 (15 de diciembre de 2026).** Con la encuesta de exalumnos, Ricardo subió de 50 a 500 los códigos y los usos, también en las condiciones, y el freno pasó de 5 a 60 registros por red y por hora. El cupón se crea con tope de 500 usos. Los números 50 y 5 de esta guía son los de antes.
+**Con la encuesta de exalumnos (15 de diciembre de 2026).** El freno pasó de 5 a 60 registros por red y por hora. El tope estuvo unas horas en 500 y Ricardo pidió regresarlo a 50. Hoy `early_code_limit` es a la vez cuántos códigos se mandan y cuántos usos anuncia el correo, así que los dos números no se pueden separar sin una migración.
 
 ### Riesgos que quedan
 

@@ -32,12 +32,12 @@ Ricardo dio su sí para activarla completa.
 - El aviso de privacidad la menciona desde la versión 2026-12-15b
 - Migración `alumni_reviews` aplicada con el conector. Las nueve funciones quedaron idénticas a las del repo
 - `waitlist_limits` pasó de 5 a 60 registros por hora y por red
-- Investigación pasó de 50 a 500 códigos, también en sus condiciones públicas
+- Investigación queda con 50 códigos y 50 usos. Unas horas estuvo en 500 y Ricardo pidió regresarlo a 50
 - Ensayo en la base real dentro de una transacción que se deshizo. Ofreció las siete materias, guardó la reseña y dejó en cola el correo con el código
 
 Para cerrarla, apagar `alumniReviews` en `feature_flags`.
 
-El código se manda solo, por correo, al registrarse. El descuento se puede usar cuando exista el cupón `INVESTIGA15`, al abrir el curso, y ese cupón se crea con tope de 500 usos.
+El código se manda solo, por correo, al registrarse. El descuento se puede usar cuando exista el cupón `INVESTIGA15`, al abrir el curso, y ese cupón se crea con tope de 50 usos.
 
 ## Pruebas
 

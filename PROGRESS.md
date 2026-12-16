@@ -1315,4 +1315,4 @@ Preguntas para Ricardo que no frenan
   - En Personas, el renglón de un administrador lleva «Nombrar instructor», que abre Cursos y precios, donde se elige en la lista Instructor del curso. Sigue con un solo rol. Sin cambios en la base
 - Encuesta de exalumnos (2026-12-15, pedido por Ricardo)
   - `/resena` avisa de la página nueva, pide nombre, correo opcional, tutor (Joss Millet, Paco Murguía o los dos), materias, estrellas y reseña, y antes de enviar pregunta Sí o No por Investigación. `/resena/prototipo` enseña la aprobación y cómo sale en el curso. Detalle en docs/RESENAS_EXALUMNOS.md
-  - Activada el mismo día con el sí de Ricardo. Migración 20270113000001_alumni_reviews aplicada, aviso de privacidad 2026-12-15b, 500 códigos de Investigación y 60 registros por red y por hora. Detalle en docs/RESENAS_EXALUMNOS.md
+  - Activada el mismo día con el sí de Ricardo. Migración 20270113000001_alumni_reviews aplicada, aviso de privacidad 2026-12-15b, 50 códigos de Investigación (estuvo unas horas en 500 y Ricardo lo regresó) y 60 registros por red y por hora. Detalle en docs/RESENAS_EXALUMNOS.md
