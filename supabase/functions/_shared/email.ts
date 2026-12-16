@@ -512,8 +512,8 @@ function intOf(
 /**
  * El código de descuento del registro anticipado. El código, el porcentaje, el tope de usos y el título del curso
  * salen de la base (upcoming_courses), nunca del código. Dice dónde vale, que cada cuenta lo usa una vez, que se
- * puede compartir y cuándo deja de servir. Con codeLimit en null el curso no tiene tope y el correo no menciona
- * ninguno. No saluda por nombre y explica qué hacer si la persona no se registró
+ * puede compartir y cuándo deja de servir. codeLimit es a cuántas personas se les manda y maxUses cuántas veces sirve.
+ * Sin maxUses vale codeLimit para las dos cosas, y con los dos vacíos el correo no menciona ningún tope. No saluda por nombre y explica qué hacer si la persona no se registró
  */
 function waitlistCodeTemplate(
   kind: EmailKind,
@@ -525,6 +525,10 @@ function waitlistCodeTemplate(
   if (!EARLY_CODE.test(code)) throw new MissingEmailData(kind, 'code');
   const pct = intOf(kind, data, 'discountPct', 1, 99);
   const limit = data.codeLimit === null ? null : intOf(kind, data, 'codeLimit', 1, 100000);
+  const maxUses =
+    data.maxUses === null || data.maxUses === undefined
+      ? limit
+      : intOf(kind, data, 'maxUses', 1, 100000);
   const slug = typeof data.slug === 'string' && COURSE_SLUG.test(data.slug) ? data.slug : null;
   return {
     subject: `Tu código de descuento para ${title}`,
@@ -535,9 +539,9 @@ function waitlistCodeTemplate(
         : `Gracias por registrarte al curso de ${title} de Studiare. Alcanzaste uno de los lugares con descuento y este es tu código.`,
       code,
       `Te da ${pct} % de descuento en el curso de ${title}. Lo podrás usar cuando el curso abra, y ese día te avisamos por correo.`,
-      limit === null
+      maxUses === null
         ? 'Cada cuenta lo puede usar una sola vez. Puedes compartirlo con tus amigos.'
-        : `Cada cuenta lo puede usar una sola vez. Puedes compartirlo con tus amigos, pero deja de servir cuando se haya usado ${limit} veces.`,
+        : `Cada cuenta lo puede usar una sola vez. Puedes compartirlo con tus amigos, pero deja de servir cuando se haya usado ${maxUses} veces.`,
       'Registrarte no te obliga a comprar nada.',
     ],
     link: {

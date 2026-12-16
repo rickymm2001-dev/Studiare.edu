@@ -230,6 +230,10 @@
     {
       "file": "supabase/migrations/20270113000001_alumni_reviews.sql",
       "note": "Encuesta y reseñas de exalumnos. Tres tablas nuevas y seis funciones, sin redefinir nada. Nace apagada, porque pide la bandera alumniReviews en platform_settings. Ver docs/RESENAS_EXALUMNOS.md"
+    },
+    {
+      "file": "supabase/migrations/20270114000001_waitlist_code_uses.sql",
+      "note": "Separa a cuántas personas se les manda el código del registro anticipado y cuántas veces sirve. Una columna nueva y join_course_waitlist con la misma firma. Investigación queda sin límite de envíos y con 50 usos"
     }
   ],
   "functions": [

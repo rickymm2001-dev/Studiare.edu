@@ -64,9 +64,9 @@ select pg_temp.expect(
     where table_schema = 'public' and table_name = 'email_outbox' and column_name = 'recipient_waitlist'),
   'C1. Faltan columnas de la migración');
 select pg_temp.expect(
-  (select early_code is null and early_code_limit = 50 and early_codes_sent = 0
+  (select early_code is null and early_code_limit is null and early_code_max_uses = 50 and early_codes_sent = 0
      from public.upcoming_courses where slug = 'investigacion'),
-  'C1. Investigación debía quedar con tope 50, sin código y con el contador en cero');
+  'C1. Investigación debía quedar sin tope de envíos, con 50 usos (20270114000001), sin código y con el contador en cero');
 select pg_temp.expect(exists (select 1 from public.email_kinds where kind = 'waitlist_early_code'),
   'C1. Falta el tipo de correo waitlist_early_code');
 select pg_temp.expect(
@@ -129,7 +129,7 @@ select pg_temp.expect(
       o.recipient_user is null and o.recipient_role is null and o.status = 'queued'
       and o.dedupe_key = 'waitlist_early_code:' || w.id::text
       and o.data = jsonb_build_object('title', 'Curso de prueba', 'slug', 'prueba-codigo-c1', 'code', 'PRUEBA-15',
-        'discountPct', 15, 'codeLimit', 2)
+        'discountPct', 15, 'codeLimit', 2, 'maxUses', null)
       and strpos(o.data::text, '@') = 0 and strpos(o.data::text, 'Persona de prueba') = 0)
      from public.email_outbox o join public.course_waitlist w on w.id = o.recipient_waitlist
     where w.email_norm in ('uno@ejemplo.mx', 'dos@ejemplo.mx')),
