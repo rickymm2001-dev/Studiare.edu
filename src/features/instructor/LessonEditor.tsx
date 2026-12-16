@@ -2,7 +2,16 @@
 // imagen (por la función lesson-file-upload) y los cuestionarios de la clase. El navegador nunca ve el id del video
 // ni la ruta de un archivo, solo su nombre, su tipo y su parte. Con la bandera lessonTranscript suma el apartado
 // Transcripción, que se carga aparte (TranscriptSection)
-import { lazy, Suspense, useId, useState, type ReactNode, type SyntheticEvent } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from 'react';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { InstructorApi } from '@/data/instructor/api';
 import { FILE_LIMITS, type LessonDetail } from '@/data/instructor/instructorApi';
@@ -228,6 +237,14 @@ function VideoPanel({
   const { note, setNote } = useActionNote();
   // Cerrar o recargar la página a media subida perdería el video. El navegador pregunta antes
   useLeaveGuard(busy);
+  // La subida en curso, para poder cancelarla. Salir de la pantalla también la cancela
+  const uploadAbort = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      uploadAbort.current?.abort();
+    },
+    [],
+  );
 
   const upload = async () => {
     const partNumber = replaces === '' ? nextPart : Number(replaces);
@@ -235,7 +252,10 @@ function VideoPanel({
     setBusy(true);
     setNote(null);
     setSent({ sent: 0, total: file.size });
+    const controller = new AbortController();
+    uploadAbort.current = controller;
     const result = await api.uploadLessonVideo({
+      signal: controller.signal,
       lessonId: lesson.id,
       part: partNumber,
       title: lesson.title,
@@ -244,6 +264,7 @@ function VideoPanel({
         setSent({ sent: done, total });
       },
     });
+    uploadAbort.current = null;
     setBusy(false);
     setSent(null);
     if (result.ok) {
@@ -252,7 +273,11 @@ function VideoPanel({
       setReplaces('');
       reload();
     } else {
-      setNote({ kind: 'error', text: copy.videoFailed[result.reason] });
+      // Si se canceló, la falla puede llegar por otro lado. Para el instructor fue una cancelación
+      setNote({
+        kind: 'error',
+        text: copy.videoFailed[controller.signal.aborted ? 'aborted' : result.reason],
+      });
     }
   };
 
@@ -315,6 +340,17 @@ function VideoPanel({
         <Button disabled={busy || !file} onClick={() => void upload()}>
           {busy ? copy.videoUploading : copy.videoUpload}
         </Button>
+        {busy ? (
+          <Button
+            variant="ghost"
+            className="ml-2"
+            onClick={() => {
+              uploadAbort.current?.abort();
+            }}
+          >
+            {copy.videoCancel}
+          </Button>
+        ) : null}
       </div>
     </Section>
   );
