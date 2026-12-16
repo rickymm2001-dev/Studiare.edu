@@ -323,6 +323,7 @@ function CartBody({
                 {quoted ? (
                   <CreditsBox
                     quote={quoted}
+                    asked={q.refreshing ? useCredits : null}
                     busy={q.refreshing}
                     onChange={(on) => {
                       setUseCredits(on);

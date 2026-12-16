@@ -162,10 +162,13 @@ export function CouponBox({
  */
 export function CreditsBox({
   quote,
+  asked,
   busy,
   onChange,
 }: {
   quote: CartQuote;
+  /** Lo que el alumno acaba de marcar mientras el servidor contesta, o null cuando ya contestó */
+  asked: boolean | null;
   busy: boolean;
   onChange: (use: boolean) => void;
 }) {
@@ -186,7 +189,7 @@ export function CreditsBox({
       <input
         type="checkbox"
         id={id}
-        checked={applied}
+        checked={asked ?? applied}
         disabled={busy || blocked}
         aria-describedby={`${id}-nota`}
         onChange={(event) => {

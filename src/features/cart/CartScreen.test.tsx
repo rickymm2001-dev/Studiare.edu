@@ -284,6 +284,9 @@ describe('pagar', () => {
       });
 
       fireEvent.click(box);
+      // Se marca al instante, sin esperar al servidor, y mientras tanto no se puede pagar el total viejo
+      expect(box).toBeChecked();
+      expect(screen.getByRole('button', { name: copy.pay.submit })).toBeDisabled();
       expect(await screen.findByText(copy.summary.credits)).toBeVisible();
       expect(quote).toHaveBeenLastCalledWith([A], null, true);
       expect(box).toBeChecked();
