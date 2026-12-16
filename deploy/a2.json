@@ -246,6 +246,10 @@
     {
       "file": "supabase/migrations/20270116000901_audit_hardening.sql",
       "note": "Auditoría del 16 de diciembre. El alumno ya no puede cambiar el correo guardado en private_accounts, que ahora se copia solo de auth.users. Las constancias del aviso de privacidad solo se leen y se agregan. report_client_error corta el texto antes de limpiarlo. No cambia datos ni funciones que use la página"
+    },
+    {
+      "file": "supabase/migrations/20270116000902_rls_initplan.sql",
+      "note": "Auditoría del 16 de diciembre. Las reglas por fila calculan auth.uid() e is_active_device() una vez por consulta y no en cada fila. No cambia quién ve qué. Quita el índice repetido questions_case_id_idx"
     }
   ],
   "functions": [

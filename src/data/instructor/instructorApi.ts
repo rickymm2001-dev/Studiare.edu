@@ -674,6 +674,8 @@ export async function uploadLessonVideo(
     title: string;
     file: File;
     onProgress?: (sent: number, total: number) => void;
+    /** Cancela la subida. Responde aborted */
+    signal?: AbortSignal;
   },
 ): Promise<VideoResult> {
   // requestVideoUpload solo usa cloud.functions, que InstructorCloud ya trae
@@ -685,6 +687,7 @@ export async function uploadLessonVideo(
   if (!target.ok) return { ok: false, reason: target.reason };
   const sent = await uploadVideoDirect(target.target, input.file, {
     ...(input.onProgress ? { onProgress: input.onProgress } : {}),
+    ...(input.signal ? { signal: input.signal } : {}),
   });
   if (sent.ok) return { ok: true };
   return { ok: false, reason: sent.reason === 'aborted' ? 'aborted' : 'failed' };

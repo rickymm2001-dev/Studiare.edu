@@ -187,6 +187,8 @@ psql_run -f "$here/referral_credits_test.sql"
 psql_run -f "$here/course_support_test.sql"
 # Endurecimiento de la auditoría del 16 de diciembre (20270116000901_audit_hardening.sql). Prefijo ah y se deshace entera
 psql_run -f "$here/audit_hardening_test.sql"
+# Reglas por fila que calculan la sesión una vez por consulta (20270116000902_rls_initplan.sql)
+psql_run -f "$here/rls_initplan_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
