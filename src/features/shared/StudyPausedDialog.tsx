@@ -1,10 +1,9 @@
 // Aviso de estudio en pausa (D-063). Sale tras 2.5 minutos sin actividad. El tiempo en pausa no
 // cuenta como estudio.
-import { Coffee, Square } from 'lucide-react';
+import { Coffee, Play, Square } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
-import { PlayMark } from '@/ui/components/play-mark';
 
 export function StudyPausedDialog({
   minutes,
@@ -40,7 +39,7 @@ export function StudyPausedDialog({
         </p>
         <div className="flex w-full flex-col gap-2">
           <Button ref={resumeRef} onClick={onResume}>
-            <PlayMark />
+            <Play aria-hidden />
             {t.studyPause.resume}
           </Button>
           <Button variant="secondary" onClick={onFinish}>

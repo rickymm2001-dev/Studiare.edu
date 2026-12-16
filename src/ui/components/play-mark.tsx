@@ -1,5 +1,6 @@
-// El botón de play de Studiare. En todos los lugares donde antes iba el triángulo de play va el isotipo de la
-// marca, que ya tiene forma de play (lo pidió Ricardo el 16 de diciembre de 2026). El trazo sale del logotipo
+// El botón de play de Studiare. Donde se reproduce o se abre una clase en video, en lugar del triángulo va el isotipo de la
+// marca, que ya tiene forma de play (Ricardo, 16 de diciembre de 2026). Repaso, Pomodoro, simuladores y tarjetas
+// conservan el triángulo, que ahí no es video. El trazo sale del logotipo
 // de src/assets/brand, vectorizado para que se vea nítido a cualquier tamaño.
 // La pieza grande toma el color del texto (currentColor) y la pequeña va siempre en cielo. Así, sobre un botón
 // marino con texto blanco queda igual que el logotipo para fondo oscuro, y sobre texto marino igual que el

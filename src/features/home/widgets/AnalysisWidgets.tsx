@@ -2,7 +2,7 @@
 // lo mismo que Progreso pero en chico, porque salen del mismo modelo del alumno (B14), y muestra calibrando,
 // con cuánto falta, hasta tener datos suficientes (4.3). Los temas van del que más urge reforzar al que
 // menos, con el peso de las tarjetas que se olvidan, y dicen cuándo le cuestan a la mayoría de los alumnos.
-import { BookOpenCheck } from 'lucide-react';
+import { BookOpenCheck, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
@@ -26,7 +26,6 @@ import { masteryDot } from '../../progress/masteryChip';
 import { useAnalysis } from '../../progress/useAnalysis';
 import type { ReadySession } from '../../shared/RequireSession';
 import { ALL_BRANCHES, readWeakTopicsSettings } from './analysisSettings';
-import { PlayMark } from '@/ui/components/play-mark';
 
 interface AnalysisWidgetProps {
   session: ReadySession;
@@ -114,7 +113,7 @@ export function WeakTopicRow({
           to={`${screenPath('simulatorSetup')}?topic=${encodeURIComponent(topic.key)}`}
           aria-label={text.practice(topic.name)}
         >
-          <PlayMark />
+          <Play aria-hidden />
         </Link>
       </Button>
     </li>

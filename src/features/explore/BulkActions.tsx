@@ -3,7 +3,7 @@
 // evento a la bitácora. Etiquetar y mover cambian la nota, así que solo aplican a las del alumno y
 // el resultado dice cuántas precargadas se quedaron sin cambio. Etiquetar, mover y reiniciar abren
 // su parte debajo de la barra, y reiniciar pide confirmar antes.
-import { Layers, Pause, RotateCcw, Tag, Tags, X } from 'lucide-react';
+import { Layers, Pause, Play, RotateCcw, Tag, Tags, X } from 'lucide-react';
 import { useState } from 'react';
 import { useDataApi } from '@/data/context';
 import type { Deck } from '@/data/schemas/decks';
@@ -15,7 +15,6 @@ import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
 import { SelectField, TextField } from '@/ui/components/field';
 import type { ReadySession } from '../shared/RequireSession';
-import { PlayMark } from '@/ui/components/play-mark';
 
 export interface Notice {
   text: string;
@@ -104,7 +103,7 @@ export function BulkActions({
             void run(async () => text.unsuspended(await setSuspended(api, actor, toResume, false)));
           }}
         >
-          <PlayMark />
+          <Play aria-hidden />
           {text.unsuspend}
         </Button>
         <Button

@@ -8,6 +8,7 @@ import {
   Hourglass,
   Lightbulb,
   ListOrdered,
+  Play,
   Target,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -35,7 +36,6 @@ import {
   type BiasProfileRow as BiasProfileRowData,
   type WeakTopic,
 } from './focusItems';
-import { PlayMark } from '@/ui/components/play-mark';
 
 const text = t.insights;
 // El color del nivel queda solo en el ícono de cada fila y la palabra va en una etiqueta neutra
@@ -95,7 +95,7 @@ export function WeeklyFocus({
                   </div>
                   <Button asChild size="sm" variant="secondary" className="shrink-0">
                     <Link to={item.to}>
-                      <PlayMark />
+                      <Play aria-hidden />
                       {item.review ? t.progress.reviewNow : t.progress.practice}
                       <span className="sr-only">. {item.title}</span>
                     </Link>
