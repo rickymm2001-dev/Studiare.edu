@@ -38,13 +38,17 @@ describe('perfil público', () => {
       </MemoryRouter>,
     );
 
-  it('muestra nombre, línea, semblanza y cursos con enlace a la ficha', async () => {
+  it('muestra Conoce a, nombre, semblanza y cursos con enlace a la ficha', async () => {
     renderProfile({
       enabled: true,
+      reviewsEnabled: false,
+      courseCart: false,
       load: () => Promise.resolve({ ok: true, instructor: profile }),
     });
     expect(await screen.findByRole('heading', { name: 'Ana Pérez' })).toBeVisible();
-    expect(screen.getByText('Fisiología sin miedo')).toBeVisible();
+    expect(screen.getByText(instructorsLaneText.page.meet)).toBeVisible();
+    // La lámina 7 ya no lleva la línea bajo el nombre
+    expect(screen.queryByText('Fisiología sin miedo')).toBeNull();
     expect(screen.getByText('Semblanza de prueba')).toBeVisible();
     expect(screen.getByRole('link', { name: /Bloque 1/ })).toHaveAttribute(
       'href',
@@ -54,6 +58,41 @@ describe('perfil público', () => {
     expect(screen.getByText('Fisiología de prueba')).toBeVisible();
     expect(screen.getByText('12345678')).toBeVisible();
     expect(screen.queryByText(instructorsLaneText.page.university)).toBeNull();
+  });
+
+  it('con el carrito por curso lista las materias y suma las reseñas de sus cursos', async () => {
+    const loadReviews = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        average: 4.6,
+        count: 5,
+        reviews: [
+          {
+            rating: 5,
+            body: 'Muy clara',
+            updatedAt: '2026-12-01T00:00:00Z',
+            displayName: 'Alumna de prueba',
+            courseTitle: 'Fisiología',
+          },
+        ],
+      }),
+    );
+    renderProfile({
+      enabled: true,
+      reviewsEnabled: true,
+      courseCart: true,
+      loadReviews,
+      load: () => Promise.resolve({ ok: true, instructor: profile }),
+    });
+    expect(await screen.findByRole('link', { name: 'Fisiología' })).toHaveAttribute(
+      'href',
+      '/cursos/fisio',
+    );
+    expect(
+      await screen.findByRole('img', { name: instructorsLaneText.page.ratingLabel(4.6, 5) }),
+    ).toBeVisible();
+    expect(screen.getByText('Muy clara')).toBeVisible();
+    expect(loadReviews).toHaveBeenCalledWith(['fisio']);
   });
 
   it('un perfil que no existe dice que no lo encontró', async () => {

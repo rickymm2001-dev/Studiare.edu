@@ -24,6 +24,16 @@ export const instructorsLaneText = {
     discipline: 'Disciplina',
     license: 'Cédula profesional',
     university: 'Universidad',
+    /** Lámina 7 del 16 de diciembre de 2026 */
+    meet: 'Conoce a',
+    factLabel: (label: string) => `${label}.`,
+    reviewsTitle: 'Sus reseñas',
+    reviewsEmpty: 'Todavía no tiene reseñas.',
+    reviewsError: 'No pudimos cargar sus reseñas. Inténtalo de nuevo más tarde.',
+    reviewOf: (course: string) => `En ${course}`,
+    ratingLabel: (average: number, count: number) =>
+      `${average.toFixed(1).replace('.', ',')} de 5, ${count === 1 ? '1 reseña' : `${String(count)} reseñas`}`,
+    starsLabel: (rating: number) => `${String(rating)} de 5`,
     coursesTitle: 'Sus cursos',
     coursesEmpty: 'Todavía no tiene cursos publicados.',
     courseOf: (subject: string) => `De ${subject}`,
