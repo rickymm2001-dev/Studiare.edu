@@ -40,9 +40,13 @@ import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
 import { findLessonStudy, type LessonContext } from '@/data/usecases/lessonStudy';
 import type { LessonMoment } from '@/engines/lessonMoments';
-import type { LoadLessonQuizzes } from '@/features/quiz/loaders';
+import { defaultLoadLessonQuizzes, type LoadLessonQuizzes } from '@/features/quiz/loaders';
+import { useQuizScores } from '@/features/quiz/localQuizScores';
+import { PomodoroChip } from '@/features/pomodoro/PomodoroChip';
+import { PomodoroNotice } from '@/features/pomodoro/Pomodoro';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { LoadingState } from '@/ui/states/states';
 import { Tabs, type TabItem } from '../catalog/Tabs';
@@ -50,11 +54,14 @@ import type { ReadySession } from '../shared/RequireSession';
 import { ToolsGate } from '../shared/ToolsGate';
 import type { UseToolsAccessOptions } from '../shared/useToolsAccess';
 import { LessonMaterials, type LessonMaterialsProps } from '../store/LessonMaterials';
-import { LessonQuizSlot } from '../store/LessonQuizSlot';
-import type { LessonPage } from '../store/lessonView';
+import { LessonQuizList } from '../store/LessonQuizSlot';
+import type { LessonPage, SyllabusEntry } from '../store/lessonView';
+import { useLoaded } from '../store/useLoaded';
+import { useLocalWatched } from '../video/localWatch';
 import { LessonPlayer } from '../video/LessonPlayer';
 import { useLessonClock } from '../video/useLessonClock';
 import { LessonCardsPanel } from './LessonCardsPanel';
+import { LessonCourseAside, WATCHED_AT } from './LessonCourseAside';
 import { LessonNotesPanel } from './LessonNotesPanel';
 import {
   DeviceBlocked,
@@ -64,6 +71,7 @@ import {
   LessonPurchase,
   NoAccessIntro,
 } from './LessonPieces';
+import { LessonRoute, type RouteStep, type RouteStepId } from './LessonRoute';
 import { LessonSyllabusPanel } from './LessonSyllabusPanel';
 import { useDesktopLayout } from './useDesktopLayout';
 import './lesson.css';
@@ -92,7 +100,7 @@ export interface LessonWorkspaceProps {
 }
 
 /** Las pestañas del panel. En computadora el cuestionario y los materiales van debajo de la franja, no en pestañas */
-type StudyTab = 'notes' | 'cards' | 'transcript' | 'quiz' | 'materials';
+type StudyTab = 'notes' | 'cards' | 'transcript' | 'quiz' | 'materials' | 'syllabus';
 
 /** Las clases del panel en computadora (lámina 48). En el teléfono las pestañas quedan como en el catálogo */
 const PANEL_TABS = {
@@ -140,10 +148,12 @@ const PlayerRegion = memo(function PlayerRegion({
   lessonId,
   part,
   onPartChange,
+  viewerId,
 }: {
   lessonId: string;
   part: number;
   onPartChange: (part: number) => void;
+  viewerId: string;
 }) {
   return (
     <section aria-label={text.regionPlayer} className="flex flex-col gap-3">
@@ -151,6 +161,7 @@ const PlayerRegion = memo(function PlayerRegion({
         lessonId={lessonId}
         part={part}
         onPartChange={onPartChange}
+        viewerId={viewerId}
         // En computadora el video va a escuadra, pegado al panel. Lo que el reproductor pinta además del video
         // (avisos, partes, carga o error) lleva margen para no quedar al ras de la tarjeta
         className="sm:mx-auto sm:w-full sm:max-w-[calc(40dvh*16/9)] lg:max-w-none lg:[&>.bg-black]:rounded-none lg:[&>:not(.bg-black)]:mx-4 lg:[&>:not(.bg-black):first-child]:mt-4 lg:[&>:not(.bg-black):last-child]:mb-3"
@@ -182,7 +193,7 @@ function WithSession({ children }: { children: (session: ReadySession) => ReactN
 export function LessonWorkspace({
   page,
   materials,
-  loadQuizzes,
+  loadQuizzes = defaultLoadLessonQuizzes,
   moment = null,
   toolsOptions,
 }: LessonWorkspaceProps) {
@@ -190,6 +201,7 @@ export function LessonWorkspace({
   const clock = useLessonClock();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLDivElement | null>(null);
+  const bandRef = useRef<HTMLDivElement | null>(null);
   const [part, setPart] = useState(1);
   const [tab, setTab] = useState<StudyTab>('notes');
   const watching = page.canWatch;
@@ -205,11 +217,20 @@ export function LessonWorkspace({
     }),
     [page.id, page.blockId, page.blockTitle, page.title, page.subjectTitle],
   );
-  const quizProps = {
-    lessonId: page.id,
-    lessonContext: context,
-    ...(loadQuizzes ? { loadQuizzes } : {}),
-  };
+  // Los cuestionarios se piden una vez aquí y no en su pestaña, para que la ruta de la clase sepa si hay y cuáles ya
+  // contestaste. Sin acceso no se piden
+  const loadQuizList = useCallback(
+    () =>
+      watching
+        ? loadQuizzes(page.id)
+        : Promise.resolve({ ok: false as const, reason: 'no_access' as const }),
+    [watching, loadQuizzes, page.id],
+  );
+  const quizzes = useLoaded(loadQuizList);
+  const quizItems =
+    quizzes.state.status === 'ready' && quizzes.state.value.ok ? quizzes.state.value.items : [];
+  const quizScores = useQuizScores(quizItems.map((item) => item.id));
+  const [wide, setWide] = useState(false);
 
   // Saltar al minuto de la dirección, una sola vez, en cuanto el reproductor informa el tiempo. Un enlace sin parte
   // quiere decir la primera, que en el reproductor es la 1
@@ -234,6 +255,27 @@ export function LessonWorkspace({
   const onPartChange = useCallback((next: number) => {
     setPart(next);
   }, []);
+
+  // Lo que el alumno ya hizo de esta clase, para la ruta. Se lee en vivo, así cambia mientras escribe
+  const study = useLiveData(async () => {
+    if (!watching || userId === null) return null;
+    return findLessonStudy({ repos }, { id: userId }, context);
+  }, [watching, userId, repos, context]);
+
+  // Lo visto en este dispositivo completa lo que sabe el servidor, que no cuenta los videos de YouTube
+  const localWatched = useLocalWatched(
+    userId ?? '',
+    page.syllabus.map((entry) => entry.id),
+  );
+  const syllabus = useMemo<SyllabusEntry[]>(
+    () =>
+      page.syllabus.map((entry) => {
+        const local = entry.locked ? undefined : localWatched.get(entry.id);
+        if (local === undefined) return entry;
+        return { ...entry, watchedPercent: Math.max(entry.watchedPercent ?? 0, local) };
+      }),
+    [page.syllabus, localWatched],
+  );
 
   if (!watching) {
     return (
@@ -311,7 +353,78 @@ export function LessonWorkspace({
     </WithSession>
   );
 
-  const quiz = <LessonQuizSlot {...quizProps} />;
+  const quiz = (
+    <LessonQuizList
+      lessonId={page.id}
+      state={quizzes.state}
+      retry={quizzes.retry}
+      lessonContext={context}
+    />
+  );
+  const courseAside = <LessonCourseAside page={page} syllabus={syllabus} />;
+
+  // La ruta de la clase. El paso del cuestionario sale solo si la clase tiene alguno
+  const current = syllabus.find((entry) => entry.current);
+  const watchedPercent = Math.round(current?.watchedPercent ?? 0);
+  const answered = quizItems
+    .map((item) => quizScores.get(item.id))
+    .filter((score) => score !== undefined);
+  const best = answered.reduce<number | null>(
+    (top, score) => (score.score === null ? top : Math.max(top ?? 0, score.score)),
+    null,
+  );
+  const route = lane.route;
+  const steps: RouteStep[] = [
+    {
+      id: 'video',
+      done: watchedPercent >= WATCHED_AT,
+      state: watchedPercent > 0 ? route.watched(watchedPercent) : route.hints.video,
+    },
+    {
+      id: 'notes',
+      done: (study?.noteLines ?? 0) > 0,
+      state: (study?.noteLines ?? 0) > 0 ? route.lines(study?.noteLines ?? 0) : route.hints.notes,
+    },
+    {
+      id: 'cards',
+      done: (study?.cardCount ?? 0) > 0,
+      state: (study?.cardCount ?? 0) > 0 ? route.cards(study?.cardCount ?? 0) : route.hints.cards,
+    },
+    ...(quizItems.length > 0
+      ? [
+          {
+            id: 'quiz' as const,
+            done: answered.length > 0,
+            state:
+              answered.length === 0
+                ? route.hints.quiz(quizItems.reduce((sum, item) => sum + item.questionCount, 0))
+                : best === null
+                  ? route.answered
+                  : route.score(best),
+          },
+        ]
+      : []),
+  ];
+
+  // jsdom no implementa scrollIntoView, por eso se revisa que exista
+  const scrollTo = (element: HTMLElement | null) => {
+    if (element && typeof element.scrollIntoView === 'function') {
+      element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+  const onStep = (id: RouteStepId) => {
+    if (id === 'video') {
+      scrollTo(videoRef.current);
+      return;
+    }
+    if (id === 'quiz' && desktop) {
+      scrollTo(document.getElementById('clase-cuestionarios'));
+      return;
+    }
+    setTab(id);
+    setWide(false);
+    scrollTo(bandRef.current);
+  };
   // Una clase de muestra se ve sin comprarla, pero sus materiales son de quien la tiene
   const files = page.hasAccess ? <LessonMaterials lessonId={page.id} {...materials} /> : null;
 
@@ -329,6 +442,7 @@ export function LessonWorkspace({
           ...(files
             ? [{ id: 'materials' as const, label: lane.tabs.materials, panel: files }]
             : []),
+          { id: 'syllabus' as const, label: lane.tabs.syllabus, panel: courseAside },
         ]),
   ];
 
@@ -336,23 +450,58 @@ export function LessonWorkspace({
     <div ref={rootRef} className="flex w-full min-w-0 flex-col">
       <LessonCrumbs page={page} />
       <LessonHeader page={page} className="mt-1 lg:mt-3" />
-      <div className="lesson-band mt-4 lg:mt-[1.625rem] lg:py-[2.125rem]">
+      <LessonRoute
+        className="mt-4 lg:mt-5"
+        steps={steps}
+        onStep={onStep}
+        wide={desktop ? wide : null}
+        onToggleWide={() => {
+          // Al agrandar, el video queda a la vista
+          if (!wide) scrollTo(bandRef.current);
+          setWide(!wide);
+        }}
+        tools={session.status === 'ready' ? <PomodoroChip session={session} /> : undefined}
+      />
+      {session.status === 'ready' ? (
+        <div className="mt-3 empty:hidden">
+          <PomodoroNotice session={session} />
+        </div>
+      ) : null}
+      <div ref={bandRef} className="lesson-band mt-4 scroll-mt-16 lg:mt-5 lg:py-[2.125rem]">
         <div aria-hidden className="lesson-band__bg hidden lg:block" />
-        {/* El video y el panel, uno junto al otro en computadora. El panel mide 420 px, como en la lámina */}
-        <div className="relative flex flex-col gap-3 lg:-mx-1 lg:grid lg:grid-cols-[minmax(0,1fr)_26.25rem] lg:gap-0">
+        {/* El video y el panel, uno junto al otro en computadora. El panel mide 420 px, como en la lámina. Con video
+            amplio el panel se esconde sin desmontarse, así los apuntes y el reproductor no se pierden */}
+        <div
+          className={cn(
+            'relative flex flex-col gap-3 lg:-mx-1 lg:grid lg:gap-0',
+            wide && desktop ? 'lg:grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_26.25rem]',
+          )}
+        >
           <div
             ref={videoRef}
             // La transcripción mide dónde termina el video fijo para saber qué renglón queda a la vista
             data-lesson-video=""
             // En el teléfono el video queda fijo debajo de la barra de arriba, y en computadora corre con la página
-            className="sticky top-[calc(3rem+1px)] z-20 -mx-5 bg-canvas px-5 py-1 lg:static lg:z-auto lg:mx-0 lg:min-w-0 lg:bg-surface lg:px-0 lg:py-0"
+            // Con video amplio el video crece hasta casi el alto de la pantalla, centrado, y no más
+            className={cn(
+              'sticky top-[calc(3rem+1px)] z-20 -mx-5 scroll-mt-16 bg-canvas px-5 py-1 lg:static lg:z-auto lg:mx-0 lg:min-w-0 lg:bg-surface lg:px-0 lg:py-0',
+              wide && desktop ? 'lg:mx-auto lg:w-full lg:max-w-[calc(78dvh*16/9)]' : null,
+            )}
           >
-            <PlayerRegion lessonId={page.id} part={part} onPartChange={onPartChange} />
+            <PlayerRegion
+              lessonId={page.id}
+              part={part}
+              onPartChange={onPartChange}
+              viewerId={userId ?? ''}
+            />
           </div>
           <aside
             aria-label={lane.panelLabel}
             // En computadora mide lo que el video, y nunca menos de lo que ocupan los apuntes sin desplazarse
-            className="min-w-0 lg:relative lg:min-h-[28rem] lg:overflow-hidden lg:rounded-r-lg lg:border lg:border-primary lg:bg-surface"
+            className={cn(
+              'min-w-0 lg:relative lg:min-h-[28rem] lg:overflow-hidden lg:rounded-r-lg lg:border lg:border-primary lg:bg-surface',
+              wide && desktop ? 'lg:hidden' : null,
+            )}
           >
             <div className="lg:absolute lg:inset-0 lg:flex lg:flex-col">
               <Tabs
@@ -368,9 +517,12 @@ export function LessonWorkspace({
         </div>
       </div>
       {desktop ? (
-        <div className="mt-6 flex max-w-[50.5rem] flex-col gap-[1.125rem]">
-          {quiz}
-          {files}
+        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+          <div className="flex min-w-0 flex-col gap-[1.125rem]">
+            {quiz}
+            {files}
+          </div>
+          {courseAside}
         </div>
       ) : null}
     </div>

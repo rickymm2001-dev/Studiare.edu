@@ -501,6 +501,100 @@ describe('Página de clase, estados', () => {
   });
 });
 
+describe('Página de clase, ruta de la clase', () => {
+  const quizId = '99999999-9999-4999-8999-999999999991';
+  const withQuiz = () =>
+    Promise.resolve({
+      ok: true as const,
+      items: [
+        {
+          id: quizId,
+          title: 'Repaso de la clase',
+          scope: 'lesson' as const,
+          timeLimitSeconds: null,
+          questionCount: 4,
+          status: 'published' as const,
+        },
+      ],
+    });
+
+  it('muestra los cuatro pasos pendientes y el temario con la siguiente clase', async () => {
+    localStorage.clear();
+    setDesktop(true);
+    renderLesson(IDS.lesson2, { ...owned, loadQuizzes: withQuiz });
+    const route = await screen.findByRole('region', { name: lessonLaneText.route.title });
+    await screen.findByText('Repaso de la clase');
+    const steps = within(route).getAllByRole('button', { name: /pendiente/ });
+    expect(steps).toHaveLength(4);
+    expect(
+      within(route).getByRole('img', { name: lessonLaneText.route.progressLabel(0, 4) }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('complementary', { name: lessonLaneText.syllabus.title }),
+    ).toBeVisible();
+  });
+
+  it('un cuestionario contestado y lo visto en este dispositivo marcan sus pasos', async () => {
+    localStorage.clear();
+    setDesktop(true);
+    const { recordQuizScore } = await import('@/features/quiz/localQuizScores');
+    const { recordLocalWatch } = await import('@/features/video/localWatch');
+    recordQuizScore(quizId, 75);
+    recordLocalWatch(USER.id, IDS.lesson2, 1, 595, 600);
+    renderLesson(IDS.lesson2, { ...owned, loadQuizzes: withQuiz });
+    const route = await screen.findByRole('region', { name: lessonLaneText.route.title });
+    await screen.findByText('Repaso de la clase');
+    expect(
+      await within(route).findByRole('button', {
+        name: lessonLaneText.route.stepLabel(
+          lessonLaneText.route.steps.quiz,
+          lessonLaneText.route.score(75),
+          true,
+        ),
+      }),
+    ).toBeVisible();
+    expect(
+      await within(route).findByRole('button', {
+        name: lessonLaneText.route.stepLabel(
+          lessonLaneText.route.steps.video,
+          lessonLaneText.route.watched(99),
+          true,
+        ),
+      }),
+    ).toBeVisible();
+    expect(await screen.findByText(contentLaneText.quiz.lastScore(75))).toBeVisible();
+  });
+
+  it('video amplio esconde el panel sin desmontar el reproductor', async () => {
+    localStorage.clear();
+    setDesktop(true);
+    renderLesson(IDS.lesson2, owned);
+    const player = await screen.findByTestId('player');
+    const toggle = screen.getByRole('button', { name: lessonLaneText.focus.wideLabel });
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: lessonLaneText.focus.narrowLabel })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByTestId('player')).toBe(player);
+    // Un paso del panel lo vuelve a mostrar en la pestaña que toca
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: lessonLaneText.route.stepLabel(
+          lessonLaneText.route.steps.cards,
+          lessonLaneText.route.hints.cards,
+          false,
+        ),
+      }),
+    );
+    expect(screen.getByRole('button', { name: lessonLaneText.focus.wideLabel })).toBeVisible();
+    expect(screen.getByRole('tab', { name: lessonLaneText.tabs.cards })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
+});
+
 describe('Página de clase, cuestionarios', () => {
   it('lista los cuestionarios de la clase con su enlace al reproductor', async () => {
     setDesktop(true);
@@ -566,14 +660,14 @@ describe('Página de clase, cuestionarios', () => {
 });
 
 describe('Pestañas de la clase', () => {
-  it('en el teléfono van Apuntes, Tarjetas, Cuestionario y Materiales con las flechas del teclado', async () => {
+  it('en el teléfono van Apuntes, Tarjetas, Cuestionario, Materiales y Temario con las flechas del teclado', async () => {
     renderLesson(IDS.lesson2, owned);
     await screen.findByTestId('player');
     const list = screen.getByRole('tablist', { name: lessonLaneText.sectionsLabel });
     const names = within(list)
       .getAllByRole('tab')
       .map((tab) => tab.textContent);
-    expect(names).toEqual(['Apuntes', 'Tarjetas', 'Cuestionario', 'Materiales']);
+    expect(names).toEqual(['Apuntes', 'Tarjetas', 'Cuestionario', 'Materiales', 'Temario']);
     const first = tabNamed('Apuntes');
     expect(first).toHaveAttribute('aria-selected', 'true');
     expect(first).toHaveAttribute('tabindex', '0');
@@ -584,11 +678,13 @@ describe('Pestañas de la clase', () => {
     expect(tabNamed('Tarjetas')).toHaveAttribute('aria-selected', 'true');
     expect(tabNamed('Tarjetas')).toHaveFocus();
     fireEvent.keyDown(tabNamed('Tarjetas'), { key: 'End' });
-    expect(tabNamed('Materiales')).toHaveAttribute('aria-selected', 'true');
-    fireEvent.keyDown(tabNamed('Materiales'), { key: 'ArrowRight' });
+    expect(tabNamed('Temario')).toHaveAttribute('aria-selected', 'true');
+    // El temario trae la siguiente clase y el avance del curso
+    expect(screen.getByRole('tabpanel', { name: 'Temario' })).toHaveTextContent(
+      lessonLaneText.nextUp.title,
+    );
+    fireEvent.keyDown(tabNamed('Temario'), { key: 'ArrowRight' });
     expect(tabNamed('Apuntes')).toHaveAttribute('aria-selected', 'true');
-    // Con acceso el temario ya no es una pestaña
-    expect(screen.queryByRole('tab', { name: lessonLaneText.tabs.syllabus })).toBeNull();
     expect(screen.queryByRole('tab', { name: lessonLaneText.tabs.lesson })).toBeNull();
   });
 
@@ -599,6 +695,7 @@ describe('Pestañas de la clase', () => {
       'Apuntes',
       'Tarjetas',
       'Cuestionario',
+      'Temario',
     ]);
   });
 

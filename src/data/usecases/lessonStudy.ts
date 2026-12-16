@@ -359,18 +359,35 @@ export async function undoQuizMistakes(
   }
 }
 
-/** Lo que el alumno ya tiene de esa clase, sin crear nada. Sirve para la vista sin acceso */
+/** Las líneas con texto de un apunte, contando las que cuelgan de otras */
+function writtenLines(nodes: readonly { text: string; children: readonly unknown[] }[]): number {
+  let count = 0;
+  const pending = [...nodes];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    if (node.text.trim() !== '') count += 1;
+    pending.push(...(node.children as typeof nodes));
+  }
+  return count;
+}
+
+/** Lo que el alumno ya tiene de esa clase, sin crear nada. Sirve para la vista sin acceso y para la ruta de la clase */
 export async function findLessonStudy(
   api: Api,
   user: Actor,
   ctx: Pick<LessonContext, 'blockId' | 'lessonId'>,
-): Promise<{ outlineId: string | null; deckId: string | null; cardCount: number }> {
+): Promise<{
+  outlineId: string | null;
+  deckId: string | null;
+  cardCount: number;
+  noteLines: number;
+}> {
   const ids = lessonStudyIds(await errorOwnerKey(api, user.id), ctx);
   const [outline, deck] = await Promise.all([
     api.repos.outlines.get(ids.outlineId),
     api.repos.decks.get(ids.lessonDeckId),
   ]);
-  if (!deck) return { outlineId: outline?.id ?? null, deckId: null, cardCount: 0 };
+  const noteLines = outline && !outline.deletedAt ? writtenLines(outline.nodes) : 0;
+  if (!deck) return { outlineId: outline?.id ?? null, deckId: null, cardCount: 0, noteLines };
   const notes = (await api.repos.notes.listAllByDeck(deck.id)).filter(isLive);
   const cards =
     notes.length === 0 ? [] : await api.repos.cards.listAllForNotes(notes.map((note) => note.id));
@@ -378,5 +395,6 @@ export async function findLessonStudy(
     outlineId: outline?.id ?? null,
     deckId: deck.id,
     cardCount: cards.filter(isLive).length,
+    noteLines,
   };
 }
