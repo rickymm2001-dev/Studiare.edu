@@ -3,7 +3,7 @@
 // espaciado, notas que se vuelven tarjetas y simuladores) y muestra el catálogo con precios, que salen de la base
 // y nunca de aquí. El encabezado, el héroe, la franja de materias, el catálogo y las herramientas siguen el rediseño
 // de Ricardo del 13 de diciembre de 2026. Orden: barra clara, héroe, materias, catálogo, herramientas, la pantalla de
-// la clase, cómo funciona la clase, planes (solo con la bandera coursePlans), preguntas, cierre y pie. La sección
+// la clase, cómo funciona la clase, planes (solo con la bandera coursePlans), invita y gana (solo con referralRewards), preguntas, cierre y pie. La sección
 // ¿Quiénes somos? salió de la portada el 14 de diciembre de 2026, Ricardo la tachó en su lámina 14. Sus componentes
 // siguen en el repo y el perfil público del instructor no cambia. Un solo movimiento no pedido, la composición del héroe al cargar. Las lecturas se bajan
 // con import dinámico para que nada de datos entre al JavaScript inicial. El texto vive en src/i18n/lanes/landing.ts
@@ -25,6 +25,7 @@ import { ClassComposition } from './ClassComposition';
 import { LandingCatalog } from './LandingCatalog';
 import { LandingNav, type LandingNavItem } from './LandingNav';
 import { LandingPlans } from './LandingPlans';
+import { ReferralSection } from './ReferralSection';
 import { ScreensSection } from './ScreensSection';
 import { ToolsSection } from './ToolsSection';
 import {
@@ -46,6 +47,8 @@ export interface PregradoLandingProps {
   loadPlans?: LoadLandingPlans;
   /** Se pasa en pruebas. Por omisión lee la bandera coursePlans */
   plansEnabled?: () => boolean;
+  /** Se pasa en pruebas. Por omisión lee la bandera referralRewards */
+  referralEnabled?: () => boolean;
   /** Se pasa en pruebas. Por omisión lee la bandera blog */
   blogEnabled?: () => boolean;
   /** Se pasa en pruebas. Por omisión lee los cursos próximos del servidor */
@@ -56,10 +59,12 @@ export function PregradoLanding({
   loadCatalog = loadLandingCatalog,
   loadPlans = loadLandingPlans,
   plansEnabled = () => isFeatureEnabled('coursePlans'),
+  referralEnabled = () => isFeatureEnabled('referralRewards'),
   blogEnabled = () => isFeatureEnabled('blog'),
   loadUpcoming,
 }: PregradoLandingProps) {
   const showPlans = plansEnabled();
+  const showReferral = referralEnabled();
   const showBlog = blogEnabled();
   const navItems = useMemo<LandingNavItem[]>(
     () => [
@@ -158,10 +163,13 @@ export function PregradoLanding({
 
       {showPlans ? <LandingPlans load={loadPlans} /> : null}
 
+      {/* El fondo gris se alterna con el de las secciones vecinas */}
+      {showReferral ? <ReferralSection paper={!showPlans} /> : null}
+
       <section
         id="preguntas"
         aria-labelledby="preguntas-titulo"
-        className={`lm-section ${showPlans ? '' : 'lm-section--paper'}`}
+        className={`lm-section ${showPlans === showReferral ? 'lm-section--paper' : ''}`}
       >
         <div className="ld-container lm-split lm-split--faq">
           <div>

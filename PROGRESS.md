@@ -1316,3 +1316,6 @@ Preguntas para Ricardo que no frenan
 - Encuesta de exalumnos (2026-12-15, pedido por Ricardo)
   - `/resena` avisa de la página nueva, pide nombre, correo opcional, tutor (Joss Millet, Paco Murguía o los dos), materias, estrellas y reseña, y antes de enviar pregunta Sí o No por Investigación. `/resena/prototipo` enseña la aprobación y cómo sale en el curso. Detalle en docs/RESENAS_EXALUMNOS.md
   - Activada el mismo día con el sí de Ricardo. Migración 20270113000001_alumni_reviews aplicada, aviso de privacidad 2026-12-15b, 50 códigos de Investigación (estuvo unas horas en 500 y Ricardo lo regresó) y 60 registros por red y por hora. Detalle en docs/RESENAS_EXALUMNOS.md
+- Borrador de Invita y gana créditos en la portada, pedido de Ricardo del 2026-12-15, en la rama p-referidos-portada, sin publicar (`ReferralSection.tsx`, bandera `referralRewards`)
+  - Sale en las vistas previas y no en producción, porque los créditos (E3) no están programados. Hoy el enlace de Invitar registra quién invitó a quién, pero no da nada al alumno
+  - Las reglas del texto son las acordadas en docs/PLAN_PREGRADO.md. 10 % en créditos, 1 a 1 en pesos, a los 7 días, por 12 meses y hasta la mitad de la compra. Ricardo pidió que la tercera columna no diga lo de la mitad. Faltan los términos legales y que Ricardo apruebe el texto

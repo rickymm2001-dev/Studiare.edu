@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import type { StoreCatalog, StoreSubject } from '@/data/catalog/storeCatalog';
 import type { PlanOffer } from '@/data/commerce/coursePlans';
 import { t } from '@/i18n/es-MX';
@@ -48,6 +49,7 @@ const renderLanding = (props: PregradoLandingProps = {}) =>
         loadCatalog={() => Promise.resolve(TWO_SUBJECTS)}
         loadPlans={() => Promise.resolve([])}
         plansEnabled={() => false}
+        referralEnabled={() => false}
         loadUpcoming={() => Promise.resolve([])}
         {...props}
       />
@@ -85,6 +87,7 @@ describe('portada pública de pregrado, texto y reglas', () => {
       'LandingCatalog.tsx',
       'LandingPlans.tsx',
       'ToolsSection.tsx',
+      'ReferralSection.tsx',
       'ClassComposition.tsx',
       'landingData.ts',
       '../../i18n/lanes/landing.ts',
@@ -112,6 +115,29 @@ describe('portada pública de pregrado, texto y reglas', () => {
   it('sin promesas de lo que no existe, como testimonios o recompensas, y sin planes no habla de asesorías', () => {
     const { container } = renderLanding();
     expect(container.textContent).not.toMatch(/asesor|crédito|recompensa|testimoni/i);
+  });
+
+  it('invita y gana créditos solo sale con su bandera, con sus tres pasos, sus condiciones y el ejemplo marcado', () => {
+    renderLanding();
+    expect(screen.queryByRole('heading', { name: text.referral.title })).toBeNull();
+    cleanup();
+    renderLanding({ referralEnabled: () => true });
+    const section = screen.getByRole('region', { name: text.referral.title });
+    for (const [title] of text.referral.steps) {
+      expect(within(section).getByRole('heading', { level: 3, name: title })).toBeInTheDocument();
+    }
+    expect(within(section).getByText(text.referral.rules)).toBeVisible();
+    expect(within(section).getByText(text.referral.mock.note)).toBeVisible();
+    expect(within(section).getByRole('link', { name: text.referral.cta })).toHaveAttribute(
+      'href',
+      accessLaneText.paths.signUp,
+    );
+  });
+
+  it('en producción la sección de créditos nace apagada, porque los créditos todavía no existen', () => {
+    const on = { stored: null, audience: 'pregrado' } as const;
+    expect(isFeatureEnabled('referralRewards', { ...on, appEnv: 'production' })).toBe(false);
+    expect(isFeatureEnabled('referralRewards', { ...on, appEnv: 'demo' })).toBe(true);
   });
 
   it('las preguntas frecuentes no prometen calificaciones', () => {

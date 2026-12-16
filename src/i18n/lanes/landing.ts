@@ -231,6 +231,36 @@ export const landingLaneText = {
       alt: 'La pantalla de una clase de Studiare. A la izquierda el video de Glucólisis y a la derecha tus apuntes, con las pestañas de tarjetas y transcripción, y arriba los botones para ir a la clase anterior y a la siguiente',
       note: 'Imagen de muestra de una clase de Bioquímica.',
     },
+    /** Invita y gana créditos. Apagada hasta que existan los créditos (E3). Las reglas son las de docs/PLAN_PREGRADO.md */
+    referral: {
+      title: 'Estudia con tus amigos y gana créditos',
+      intro:
+        'Cuando alguien compra con tu enlace, tú recibes en créditos el 10 % de lo que pagó. Los usas para pagar menos en tu siguiente curso.',
+      cta: 'Crear cuenta e invitar',
+      mock: {
+        label: 'Ejemplo del saldo de créditos por invitar',
+        heading: 'Tus créditos',
+        balance: '120 disponibles',
+        rows: [
+          ['Un amigo compró un curso', '+120', 'Disponible'],
+          ['Una amiga compró un bloque', '+45', 'Llega en 4 días'],
+        ],
+        note: 'Ilustración con datos de ejemplo.',
+      },
+      steps: [
+        [
+          'Comparte tu enlace',
+          'Lo encuentras en tu cuenta, en Invitar. Mándalo al grupo de tu generación o a quien quieras.',
+        ],
+        [
+          'Tu amigo se registra y compra',
+          'Crea su cuenta desde tu enlace y elige la clase, el bloque o el curso que necesita.',
+        ],
+        ['Tú recibes créditos', 'Llegan 7 días después de su compra. Cada uno vale 1 peso.'],
+      ],
+      rules:
+        'Los créditos duran 12 meses, sirven para clases y cursos, y no se cambian por dinero. Si tu amigo pide su devolución, esos créditos no se entregan.',
+    },
     faqTitle: 'Antes de comprar',
     faqIntro: 'Lo que conviene saber antes de pagar tu primera clase.',
     faq: [

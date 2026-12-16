@@ -262,6 +262,47 @@
   }
 }
 
+/* Invita y gana créditos. El saldo de ejemplo va centrado junto al texto */
+@media (width >= 64rem) {
+  .lm-split--referral {
+    align-items: center;
+  }
+}
+
+.lm-referral__cta {
+  margin-top: 2rem;
+}
+
+.lm-mock__body.lm-referral__card {
+  min-height: 0;
+  padding: 1.5rem;
+}
+
+.lm-referral__card .lm-mock__head {
+  margin-bottom: 0.25rem;
+}
+
+.lm-referral__balance {
+  margin: 0 0 1.25rem;
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: var(--lm-ink);
+}
+
+.lm .lm-referral__rules {
+  text-align: left;
+}
+
+.lm-referral__card .lm-mock__rows li {
+  padding-block: 0.6rem;
+}
+
+.lm-referral__card .lm-mock__when {
+  flex: none;
+}
+
 /* Cuatro pasos de verdad en orden, unidos por una línea */
 .lm-method {
   display: grid;

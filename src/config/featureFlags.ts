@@ -193,6 +193,14 @@ export const FEATURE_FLAGS = {
     defaults: { development: true, demo: true, production: true },
     audience: 'pregrado',
   },
+  // Invita y gana créditos en la portada. Solo pregrado. Prendida en desarrollo y en las vistas previas para revisarla, y
+  // apagada en producción porque los créditos (E3) no existen todavía. Para publicarla se cambia aquí el valor de
+  // producción, como landingInstructors, cuando el servidor ya los entregue
+  referralRewards: {
+    description: 'Créditos por invitar, en la portada',
+    defaults: { development: true, demo: true, production: false },
+    audience: 'pregrado',
+  },
   // Invitar en el menú del alumno (E1). Solo existe en la construcción de pregrado. Sus referidos de Party, en la del
   // ENARM, siguen como estaban
   inviteArea: {
