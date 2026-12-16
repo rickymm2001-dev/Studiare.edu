@@ -29,6 +29,7 @@ import {
   TEST_INSTRUCTOR,
 } from '../../e2e/pregrado/support/instructorServer';
 import { CAPTURAS_DIR } from './indice';
+import { extractPieces } from './piezas';
 
 const purchase = t.lanes.commerce.purchase;
 const result = t.lanes.commerce.result;
@@ -63,6 +64,9 @@ async function shot(
     // densidad sencilla, que se ve menos nítida pero completa
     await page.screenshot({ path: file, fullPage: true, scale: 'css' });
   }
+  // Con CAPTURA_PIEZAS=1 también guarda la pantalla en piezas sueltas, para el PowerPoint editable de computadora
+  if (process.env.CAPTURA_PIEZAS === '1' && device === 'escritorio')
+    await extractPieces(page, join(CAPTURAS_DIR, 'piezas'), name);
   writeFileSync(
     join(CAPTURAS_DIR, '.fichas', `${name}.json`),
     JSON.stringify({ number, slug, title, device, file: `${name}.png` }),
@@ -719,7 +723,10 @@ test.describe('capturas de Estudio y cuenta', () => {
   capture(61, 'menu-cuenta', 'Menú de Cuenta abierto', async ({ page }, snap) => {
     await page.goto('/');
     await settle(page);
-    await page.getByRole('button', { name: /Cuenta|Abrir tu menú de cuenta/ }).first().click();
+    await page
+      .getByRole('button', { name: /Cuenta|Abrir tu menú de cuenta/ })
+      .first()
+      .click();
     await page.waitForTimeout(400);
     await snap();
   });
