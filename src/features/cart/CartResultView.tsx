@@ -13,6 +13,7 @@ import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { Button } from '@/ui/components/button';
 import { loadCheckoutWithCloud, type LoadCheckoutFn } from './cartLoaders';
+import { pollDelay, schedulePoll } from '@/features/purchase/pollSchedule';
 
 const text = t.lanes.commerce.result;
 const copy = t.lanes.cart.result;
@@ -69,7 +70,8 @@ export function CartResultView({
   useEffect(() => {
     if (!valid) return;
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelPoll: (() => void) | undefined;
+    let round = 0;
     const run = async () => {
       const result: CheckoutStatusResult = await load(checkoutId);
       if (cancelled) return;
@@ -88,12 +90,15 @@ export function CartResultView({
       setView({ kind: 'checkout', checkout });
       // Pagada o en espera de pago. Con el pago cancelado el carrito se queda como estaba
       if (checkout.status === 'paid' || (checkout.status === 'pending' && !canceled)) clearCart();
-      if (isSettling(checkout)) timer = setTimeout(() => void run(), intervalMs);
+      if (isSettling(checkout)) {
+        cancelPoll = schedulePoll(() => void run(), pollDelay(intervalMs, round));
+        round += 1;
+      }
     };
     void run();
     return () => {
       cancelled = true;
-      if (timer) clearTimeout(timer);
+      cancelPoll?.();
     };
   }, [valid, checkoutId, load, intervalMs, attempt, canceled]);
 

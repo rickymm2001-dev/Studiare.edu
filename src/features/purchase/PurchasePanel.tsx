@@ -13,6 +13,7 @@ import {
   type StartCartFn,
 } from '@/features/cart/cartLoaders';
 import { startWithCloud } from './cloudLoaders';
+import { usePageRestored } from '@/features/shared/usePageRestored';
 import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
 import { RadioCards } from '@/ui/components/radio-cards';
@@ -75,6 +76,10 @@ export function PurchasePanel({
   const navigate = useNavigate();
   const [method, setMethod] = useState<CourseMethod>('card');
   const [busy, setBusy] = useState(false);
+  // Al volver de la página de pago con atrás, el botón deja de decir «Procesando…»
+  usePageRestored(() => {
+    setBusy(false);
+  });
   const [failure, setFailure] = useState<string | null>(null);
 
   const submitStripe = async () => {

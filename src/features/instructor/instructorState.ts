@@ -44,21 +44,31 @@ export function useInstructorLoad<T>(
   });
   useEffect(() => {
     let stopped = false;
-    void loadRef.current().then((result) => {
-      if (stopped) return;
-      if (result.ok) {
-        shownKey.current = key;
-        setState({ status: 'ready', value: result.value });
-        return;
-      }
-      const failure = failureOf(result);
-      const same = shownKey.current === key;
-      setState((before) =>
-        same && before.status === 'ready'
-          ? { ...before, stale: failure }
-          : { status: 'failed', failure },
-      );
-    });
+    void loadRef
+      .current()
+      .then((result) => {
+        if (stopped) return;
+        if (result.ok) {
+          shownKey.current = key;
+          setState({ status: 'ready', value: result.value });
+          return;
+        }
+        const failure = failureOf(result);
+        const same = shownKey.current === key;
+        setState((before) =>
+          same && before.status === 'ready'
+            ? { ...before, stale: failure }
+            : { status: 'failed', failure },
+        );
+      })
+      .catch(() => {
+        // Una lectura que lanza no deja la pantalla en Cargando para siempre. Lo ya mostrado se queda
+        if (stopped) return;
+        const failure: Failure = { reason: 'network' };
+        setState((before) =>
+          before.status === 'ready' ? { ...before, stale: failure } : { status: 'failed', failure },
+        );
+      });
     return () => {
       stopped = true;
     };
