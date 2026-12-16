@@ -17,7 +17,7 @@
 // respuestas de otros alumnos y, si no hay, la del médico. La casilla Adaptativo (B14, 4.5) elige
 // preguntas cerca del nivel del alumno cuando lo que eligió tiene suficientes preguntas calibradas, y no
 // cambia el tope de preguntas que da el plan.
-import { Activity, Clock, RefreshCw } from 'lucide-react';
+import { Activity, Clock, Play, RefreshCw } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -71,7 +71,6 @@ import { pickAdaptiveQuestions, pickQuestions } from './pickQuestions';
 import { RecentSessionsCard, TrainingCard } from './SimulatorAside';
 import { TargetedSamplingField } from './TargetedSamplingField';
 import { targetedViewOf } from './targetedView';
-import { PlayMark } from '@/ui/components/play-mark';
 
 type Difficulty = 'all' | 'easy' | 'medium' | 'hard';
 type Structure = 'all' | 'negative' | 'affirmative';
@@ -408,7 +407,7 @@ function Setup({ session }: { session: ReadySession }) {
                   : t.simulator.mode.practiceEnd,
                 icon: (
                   <ModeIcon>
-                    <PlayMark />
+                    <Play />
                   </ModeIcon>
                 ),
               },
@@ -538,7 +537,7 @@ function Setup({ session }: { session: ReadySession }) {
                         });
                     }}
                   >
-                    <PlayMark />
+                    <Play aria-hidden />
                     {t.simulator.start}
                   </Button>
                 )}

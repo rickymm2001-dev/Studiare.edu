@@ -14,7 +14,7 @@
 // Incluir la parte en inglés aparece con la bandera medicalEnglish. Con menos reactivos de inglés de los
 // que pide el umbral lleva la marca Calibrando y dice cuántos hay, y si no hay ninguno el examen es solo
 // en español y lo avisa. El español no rellena lo que falte de inglés.
-
+import { Play } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { screenPath } from '@/app/screens';
@@ -61,7 +61,6 @@ import {
   type ExamState,
 } from './examState';
 import { loadExamState, saveExamState } from './examStorage';
-import { PlayMark } from '@/ui/components/play-mark';
 
 /** Lo que el examen armado le dice a la pantalla, para el lateral de con qué entrena */
 export interface ExamPreviewInfo {
@@ -196,7 +195,7 @@ export function ExamSetupCard({
           {timeIsUp ? null : (
             <Button asChild>
               <Link to={screenPath('exam')}>
-                <PlayMark />
+                <Play aria-hidden />
                 {text.resume}
               </Link>
             </Button>
@@ -359,7 +358,7 @@ export function ExamSetupCard({
               void start();
             }}
           >
-            <PlayMark />
+            <Play aria-hidden />
             {busy ? text.starting : text.start}
           </Button>
         )}

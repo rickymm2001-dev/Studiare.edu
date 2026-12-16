@@ -4,7 +4,7 @@
 // reanudarla, reiniciarla y editarla. Editar usa el mismo caso de uso que el editor de mazos, así
 // que solo se editan las tarjetas del alumno. Las precargadas y las que arma la app solo se
 // suspenden o se reinician, que son eventos que se suman a la bitácora sin tocar el contenido.
-import { Pause, Pencil, RotateCcw, X } from 'lucide-react';
+import { Pause, Pencil, Play, RotateCcw, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
@@ -34,7 +34,6 @@ import type { ReadySession } from '../shared/RequireSession';
 import type { CardFaces } from '../review/study';
 import { DueText, IntervalText, StatusBadges } from './cardLabels';
 import { frontOf } from './rowText';
-import { PlayMark } from '@/ui/components/play-mark';
 
 const KINDS: readonly NoteKind[] = ['basic', 'basic_reverse', 'cloze'];
 
@@ -354,7 +353,7 @@ export function CardPanel({
                 });
               }}
             >
-              {row.suspended ? <PlayMark /> : <Pause aria-hidden />}
+              {row.suspended ? <Play aria-hidden /> : <Pause aria-hidden />}
               {row.suspended ? text.resume : text.suspend}
             </Button>
             <Button
