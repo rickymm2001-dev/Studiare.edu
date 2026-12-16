@@ -321,7 +321,7 @@ function IndicatorTile({
       <div className="flex items-center gap-2.5">
         <span
           aria-hidden
-          className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-fg [&_svg]:size-[1.1rem]"
+          className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-soft text-primary-ink [&_svg]:size-[1.1rem]"
         >
           <Icon />
         </span>
@@ -436,17 +436,16 @@ function BoardGroup({
 // 1. Continuar
 // ---------------------------------------------------------------------------------------------------
 
-const onNavy = 'bg-white text-primary hover:bg-white/90 active:bg-white/80';
-/** Marino de la portada, con el círculo de cielo detrás. Misma altura cargando y cargado */
+/** Blanco con el círculo de cielo suave detrás, sin recuadro de color sólido (criterio de Ricardo del 16 de diciembre). Misma altura cargando y cargado */
 const continueCard =
-  'relative isolate flex min-h-52 flex-col gap-4 overflow-hidden rounded-[1.6rem] p-5 sm:p-7';
+  'relative isolate flex min-h-44 flex-col gap-3 overflow-hidden rounded-[1.6rem] border-line bg-surface p-5 sm:p-6';
 
 /** El círculo de cielo que decora la esquina del bloque Continuar, como el héroe de la portada */
 function ContinueGlow() {
   return (
     <span
       aria-hidden
-      className="pointer-events-none absolute -top-24 -right-20 -z-10 size-72 rounded-full bg-white/[0.07]"
+      className="pointer-events-none absolute -top-24 -right-20 -z-10 size-72 rounded-full bg-primary-soft/70"
     />
   );
 }
@@ -474,20 +473,25 @@ function ContinueBlock({
   if (view.status === 'loading') {
     // Misma altura que el bloque ya cargado, para que la pantalla no salte
     return (
-      <Card tone="navy" aria-labelledby={id} lift={false} className={cn(continueCard, className)}>
+      <Card
+        tone="surface"
+        aria-labelledby={id}
+        lift={false}
+        className={cn(continueCard, className)}
+      >
         <h2
           id={id}
-          className="m-0 flex items-center gap-2 text-xs font-bold tracking-[0.12em] text-primary-fg/75 uppercase"
+          className="m-0 flex items-center gap-2 text-xs font-bold tracking-[0.12em] text-primary-ink uppercase"
         >
           <Play aria-hidden className="size-3.5 fill-current" />
           {copy.title}
         </h2>
         <div role="status" aria-live="polite" className="flex flex-col gap-4">
           <span className="sr-only">{text.loading}</span>
-          <Skeleton className="h-4 w-1/3 bg-primary-fg/20" />
-          <Skeleton className="h-8 w-4/5 bg-primary-fg/20" />
-          <Skeleton className="h-2.5 w-full bg-primary-fg/20" />
-          <Skeleton className="h-11 w-44 rounded-full bg-primary-fg/20" />
+          <Skeleton className="h-4 w-1/3" />
+          <Skeleton className="h-8 w-4/5" />
+          <Skeleton className="h-2.5 w-full" />
+          <Skeleton className="h-11 w-44 rounded-full" />
         </div>
       </Card>
     );
@@ -497,27 +501,32 @@ function ContinueBlock({
     const { lesson, block, subject } = where;
     const percent = lesson.watchedPercent === null ? null : Math.round(lesson.watchedPercent);
     return (
-      <Card tone="navy" aria-labelledby={id} lift={false} className={cn(continueCard, className)}>
+      <Card
+        tone="surface"
+        aria-labelledby={id}
+        lift={false}
+        className={cn(continueCard, className)}
+      >
         <ContinueGlow />
         <h2
           id={id}
-          className="m-0 flex items-center gap-2 text-xs font-bold tracking-[0.12em] text-primary-fg/75 uppercase"
+          className="m-0 flex items-center gap-2 text-xs font-bold tracking-[0.12em] text-primary-ink uppercase"
         >
           <Play aria-hidden className="size-3.5 fill-current" />
           {copy.title}
         </h2>
         <div className="flex min-w-0 flex-col gap-1">
-          <p className="m-0 text-sm text-primary-fg/80">
+          <p className="m-0 text-sm text-fg-muted">
             {subject.title}, {block.title}
           </p>
-          <h3 className="m-0 font-display text-2xl leading-tight font-extrabold text-balance sm:text-[2rem]">
+          <h3 className="m-0 font-display text-2xl leading-tight font-extrabold text-balance text-heading sm:text-[2rem]">
             {lesson.title}
           </h3>
         </div>
         {after?.kind === 'nextLesson' || blockRow?.kind === 'blockProgress' ? (
           <ul className="m-0 flex list-none flex-wrap gap-2 p-0 text-sm">
             {blockRow?.kind === 'blockProgress' ? (
-              <li className="rounded-full bg-white/12 px-3 py-1.5 text-primary-fg/90">
+              <li className="rounded-full bg-primary-soft px-3 py-1.5 font-semibold text-primary-ink">
                 {text.continue.blockChip(blockRow.seen, blockRow.total)}
               </li>
             ) : null}
@@ -525,7 +534,7 @@ function ContinueBlock({
               <li className="min-w-0">
                 <Link
                   to={lessonPath(after.lessonId)}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/12 px-3 py-1.5 text-primary-fg/90 outline-none hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white"
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-primary-soft px-3 py-1.5 font-semibold text-primary-ink outline-none hover:bg-primary-soft/70 focus-visible:outline-2 focus-visible:outline-focus"
                 >
                   <span className="truncate">
                     {text.continue.after} {after.title}
@@ -542,14 +551,13 @@ function ContinueBlock({
               value={percent ?? 0}
               max={100}
               label={copy.progressLabel(lesson.title, percent ?? 0)}
-              // Sobre el marino el riel claro de siempre se lee como barra llena
-              className="max-w-md bg-white/25"
+              className="max-w-md"
             />
-            <p className="m-0 text-sm text-primary-fg/80">
+            <p className="m-0 text-sm text-fg-muted">
               {percent === null ? copy.notStarted : copy.progress(percent)}
             </p>
           </div>
-          <Button asChild className={cn('shrink-0', onNavy)}>
+          <Button asChild className="shrink-0">
             <Link to={lessonPath(lesson.id)}>
               {copy.cta}
               <span className="sr-only"> {lesson.title}</span>
@@ -597,7 +605,7 @@ function ContinueBlock({
 
   return (
     <Card
-      tone="navy"
+      tone="surface"
       aria-labelledby={id}
       lift={false}
       className={cn(continueCard, 'gap-3', className)}
@@ -605,24 +613,24 @@ function ContinueBlock({
       <ContinueGlow />
       <h2
         id={id}
-        className="m-0 flex items-center gap-2 text-xs font-bold tracking-[0.12em] text-primary-fg/75 uppercase"
+        className="m-0 flex items-center gap-2 text-xs font-bold tracking-[0.12em] text-primary-ink uppercase"
       >
         <Play aria-hidden className="size-3.5 fill-current" />
         {copy.title}
       </h2>
       {shown ? (
         <>
-          <p className="font-display text-2xl leading-tight font-extrabold text-balance sm:text-3xl">
+          <p className="font-display text-2xl leading-tight font-extrabold text-balance text-heading sm:text-3xl">
             {shown.title}
           </p>
-          <p className="max-w-prose text-primary-fg/80">{shown.body}</p>
+          <p className="max-w-prose text-fg-muted">{shown.body}</p>
           {key === 'empty' || key === 'signedOut' ? (
             // Lo mismo que promete la portada, para que el primer Inicio también venda
             <ul className="m-0 flex list-none flex-wrap gap-2 p-0 text-sm">
               {landingLaneText.pregrado.facts.map((fact) => (
                 <li
                   key={fact}
-                  className="flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1.5 text-primary-fg/90"
+                  className="flex items-center gap-1.5 rounded-full bg-primary-soft px-3 py-1.5 font-semibold text-primary-ink"
                 >
                   <Check aria-hidden className="size-4" />
                   {fact}
@@ -630,7 +638,7 @@ function ContinueBlock({
               ))}
             </ul>
           ) : null}
-          <Button asChild className={cn('mt-auto self-start', onNavy)}>
+          <Button asChild className="mt-auto self-start">
             <Link to={shown.to}>
               {shown.cta}
               <ArrowRight aria-hidden />
@@ -639,11 +647,14 @@ function ContinueBlock({
         </>
       ) : (
         <>
-          <p role="alert" className="font-display text-2xl leading-tight font-extrabold">
+          <p
+            role="alert"
+            className="font-display text-2xl leading-tight font-extrabold text-heading"
+          >
             {copy.errorTitle}
           </p>
-          <p className="max-w-prose text-primary-fg/80">{copy.errorBody}</p>
-          <Button className={cn('mt-auto self-start', onNavy)} onClick={retry}>
+          <p className="max-w-prose text-fg-muted">{copy.errorBody}</p>
+          <Button className="mt-auto self-start" onClick={retry}>
             {text.retry}
           </Button>
         </>
@@ -662,7 +673,7 @@ function TodayReview({ dueCards }: { dueCards: number }) {
   return (
     <section
       aria-labelledby={id}
-      className="flex min-w-0 flex-col gap-2 rounded-[1.6rem] border border-line bg-cream p-5"
+      className="flex min-w-0 flex-col gap-2 rounded-[1.6rem] border border-line bg-surface p-5"
     >
       <h2 id={id} className="m-0 flex items-center gap-2 text-base font-extrabold text-heading">
         <Layers aria-hidden className="size-4 text-primary-ink" />
