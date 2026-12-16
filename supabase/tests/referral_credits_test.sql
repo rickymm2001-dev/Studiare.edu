@@ -1,5 +1,5 @@
 -- Pruebas de los créditos por invitar (migración 20270115000001_referral_credits.sql). Corre sobre la misma base que las
--- demás, con usuarios y catálogo propios (prefijo c7). Los montos son datos de prueba, no precios reales. Cada sección va en
+-- demás, con usuarios y catálogo propios (prefijo cd). Los montos son datos de prueba, no precios reales. Cada sección va en
 -- su propia transacción y la deshace
 --   R1  quién gana y quién no, una sola vez por orden, y el pago sigue aunque falte el ajuste
 --   R2  con la bandera apagada nadie ve ni usa créditos
@@ -16,16 +16,16 @@
 create or replace function pg_temp.id(k text) returns uuid language plpgsql immutable as $$
 declare
   v text := '{
-    "adm": "c7000000-0000-0000-0000-0000000000a1", "in1": "c7000000-0000-0000-0000-0000000000b1",
-    "pro": "c7000000-0000-0000-0000-0000000000b2", "ana": "c7000000-0000-0000-0000-0000000000c1",
-    "dir": "c7000000-0000-0000-0000-0000000000c2", "f1": "c7000000-0000-0000-0000-0000000000c3",
-    "f2": "c7000000-0000-0000-0000-0000000000c4", "f3": "c7000000-0000-0000-0000-0000000000c5",
-    "dup": "c7000000-0000-0000-0000-0000000000c6", "f4": "c7000000-0000-0000-0000-0000000000c7",
-    "S1": "c7100000-0000-0000-0000-000000000001", "B1": "c7200000-0000-0000-0000-000000000001",
-    "L1": "c7300000-0000-0000-0000-000000000001", "L2": "c7300000-0000-0000-0000-000000000002",
-    "L3": "c7300000-0000-0000-0000-000000000003",
-    "A": "c7400000-0000-0000-0000-000000000001", "B": "c7400000-0000-0000-0000-000000000002",
-    "C": "c7400000-0000-0000-0000-000000000003"
+    "adm": "cd000000-0000-0000-0000-0000000000a1", "in1": "cd000000-0000-0000-0000-0000000000b1",
+    "pro": "cd000000-0000-0000-0000-0000000000b2", "ana": "cd000000-0000-0000-0000-0000000000c1",
+    "dir": "cd000000-0000-0000-0000-0000000000c2", "f1": "cd000000-0000-0000-0000-0000000000c3",
+    "f2": "cd000000-0000-0000-0000-0000000000c4", "f3": "cd000000-0000-0000-0000-0000000000c5",
+    "dup": "cd000000-0000-0000-0000-0000000000c6", "f4": "cd000000-0000-0000-0000-0000000000cd",
+    "S1": "cd100000-0000-0000-0000-000000000001", "B1": "cd200000-0000-0000-0000-000000000001",
+    "L1": "cd300000-0000-0000-0000-000000000001", "L2": "cd300000-0000-0000-0000-000000000002",
+    "L3": "cd300000-0000-0000-0000-000000000003",
+    "A": "cd400000-0000-0000-0000-000000000001", "B": "cd400000-0000-0000-0000-000000000002",
+    "C": "cd400000-0000-0000-0000-000000000003"
   }';
 begin
   if v::jsonb ->> k is null then raise exception 'Llave de prueba desconocida %', k; end if;
@@ -100,16 +100,16 @@ $$;
 
 -- ===================================================================== Preparación, como dueño de la base
 insert into auth.users (id, email, raw_user_meta_data) values
-  (pg_temp.id('adm'), 'c7-admin@x.mx', '{"alias":"C7 Admin"}'),
-  (pg_temp.id('in1'), 'c7-instructor@x.mx', '{"alias":"C7 Instructor"}'),
-  (pg_temp.id('pro'), 'c7-promotor@x.mx', '{"alias":"C7 Promotor"}'),
-  (pg_temp.id('ana'), 'c7.ana@gmail.com', '{"alias":"C7 Ana"}'),
-  (pg_temp.id('dir'), 'c7-directo@x.mx', '{"alias":"C7 Directo"}'),
-  (pg_temp.id('f1'), 'c7-f1@x.mx', '{"alias":"C7 Amigo 1"}'),
-  (pg_temp.id('f2'), 'c7-f2@x.mx', '{"alias":"C7 Amigo 2"}'),
-  (pg_temp.id('f3'), 'c7-f3@x.mx', '{"alias":"C7 Amigo 3"}'),
-  (pg_temp.id('f4'), 'c7-f4@x.mx', '{"alias":"C7 Amigo 4"}'),
-  (pg_temp.id('dup'), 'c7ana+otra@gmail.com', '{"alias":"C7 Repetida"}');
+  (pg_temp.id('adm'), 'cd-admin@x.mx', '{"alias":"CD Admin"}'),
+  (pg_temp.id('in1'), 'cd-instructor@x.mx', '{"alias":"CD Instructor"}'),
+  (pg_temp.id('pro'), 'cd-promotor@x.mx', '{"alias":"CD Promotor"}'),
+  (pg_temp.id('ana'), 'cd.ana@gmail.com', '{"alias":"CD Ana"}'),
+  (pg_temp.id('dir'), 'cd-directo@x.mx', '{"alias":"CD Directo"}'),
+  (pg_temp.id('f1'), 'cd-f1@x.mx', '{"alias":"CD Amigo 1"}'),
+  (pg_temp.id('f2'), 'cd-f2@x.mx', '{"alias":"CD Amigo 2"}'),
+  (pg_temp.id('f3'), 'cd-f3@x.mx', '{"alias":"CD Amigo 3"}'),
+  (pg_temp.id('f4'), 'cd-f4@x.mx', '{"alias":"CD Amigo 4"}'),
+  (pg_temp.id('dup'), 'cdana+otra@gmail.com', '{"alias":"CD Repetida"}');
 update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
 update public.user_roles set role = 'instructor' where user_id = pg_temp.id('in1');
 insert into public.promoters (user_id, direct_pct, second_pct) values (pg_temp.id('pro'), 20, 10);
@@ -121,13 +121,13 @@ insert into public.user_attribution (user_id, source, inviter_id, root_promoter_
   (pg_temp.id('f4'), 'link', pg_temp.id('ana'), null),
   (pg_temp.id('dup'), 'link', pg_temp.id('ana'), null);
 insert into public.subjects (id, slug, title, instructor_id, status, position) values
-  (pg_temp.id('S1'), 'c7-materia', 'C7 Materia', pg_temp.id('in1'), 'published', 1);
+  (pg_temp.id('S1'), 'cd-materia', 'CD Materia', pg_temp.id('in1'), 'published', 1);
 insert into public.blocks (id, subject_id, slug, title, status, position) values
-  (pg_temp.id('B1'), pg_temp.id('S1'), 'c7-bloque', 'C7 Bloque', 'published', 1);
+  (pg_temp.id('B1'), pg_temp.id('S1'), 'cd-bloque', 'CD Bloque', 'published', 1);
 insert into public.lessons (id, block_id, title, status, position) values
-  (pg_temp.id('L1'), pg_temp.id('B1'), 'C7 Clase Uno', 'published', 1),
-  (pg_temp.id('L2'), pg_temp.id('B1'), 'C7 Clase Dos', 'published', 2),
-  (pg_temp.id('L3'), pg_temp.id('B1'), 'C7 Clase Tres', 'published', 3);
+  (pg_temp.id('L1'), pg_temp.id('B1'), 'CD Clase Uno', 'published', 1),
+  (pg_temp.id('L2'), pg_temp.id('B1'), 'CD Clase Dos', 'published', 2),
+  (pg_temp.id('L3'), pg_temp.id('B1'), 'CD Clase Tres', 'published', 3);
 insert into public.products (id, kind, lesson_id, access_months, visible) values
   (pg_temp.id('A'), 'lesson', pg_temp.id('L1'), 12, true),
   (pg_temp.id('B'), 'lesson', pg_temp.id('L2'), 12, true),
@@ -135,7 +135,7 @@ insert into public.products (id, kind, lesson_id, access_months, visible) values
 insert into public.product_prices (product_id, amount_mxn, billing) values
   (pg_temp.id('A'), 1000, 'one_time'), (pg_temp.id('B'), 333.33, 'one_time'), (pg_temp.id('C'), 40, 'one_time');
 insert into public.coupons (code, kind, percent_off, scope, max_per_user, created_by)
-  values ('C7DIEZ', 'percent', 10, 'all', 5, pg_temp.id('adm'));
+  values ('CDDIEZ', 'percent', 10, 'all', 5, pg_temp.id('adm'));
 
 -- ===================================================================== R1. Quién gana
 begin;
@@ -146,7 +146,7 @@ declare
 begin
   -- Los créditos se ganan aunque la bandera siga apagada, para no perder lo que se compre antes de prenderla
   perform pg_temp.flag(false);
-  c := pg_temp.buy('f1', array['A'], 10, 'pi_c7_1');
+  c := pg_temp.buy('f1', array['A'], 10, 'pi_cd_1');
   o := pg_temp.child(c, 'A');
   perform pg_temp.expect((select count(*) = 1 and bool_and(kind = 'earn' and user_id = pg_temp.id('ana')
       and amount_mxn = 100 and pct = 10 and base_mxn = 1000 and available_at = now() - interval '3 days'
@@ -159,30 +159,30 @@ begin
     'R1. Sin promotor no hay comisión');
 
   -- Cuando invita directo un promotor, le toca dinero y no créditos
-  c := pg_temp.buy('dir', array['A'], 0, 'pi_c7_2');
+  c := pg_temp.buy('dir', array['A'], 0, 'pi_cd_2');
   o := pg_temp.child(c, 'A');
   perform pg_temp.expect(not exists (select 1 from public.credit_ledger where order_id = o)
       and exists (select 1 from public.commission_ledger where order_id = o and promoter_id = pg_temp.id('pro')),
     'R1. Un promotor que invita directo gana comisión y no créditos');
   -- En el segundo nivel, el alumno que invitó gana créditos y el promotor su comisión
-  c := pg_temp.buy('f2', array['A'], 0, 'pi_c7_3');
+  c := pg_temp.buy('f2', array['A'], 0, 'pi_cd_3');
   o := pg_temp.child(c, 'A');
   perform pg_temp.expect((select user_id = pg_temp.id('dir') and amount_mxn = 100 from public.credit_ledger where order_id = o)
       and exists (select 1 from public.commission_ledger where order_id = o and level = 'second'),
     'R1. En el segundo nivel debían salir créditos al alumno y comisión al promotor');
   -- Quien llegó solo no le da nada a nadie
-  c := pg_temp.buy('ana', array['C'], 0, 'pi_c7_4');
+  c := pg_temp.buy('ana', array['C'], 0, 'pi_cd_4');
   perform pg_temp.expect(not exists (select 1 from public.credit_ledger where order_id = pg_temp.child(c, 'C')),
     'R1. Quien llegó solo no genera créditos');
   -- Una segunda cuenta con el mismo correo
-  c := pg_temp.buy('dup', array['A'], 0, 'pi_c7_5');
+  c := pg_temp.buy('dup', array['A'], 0, 'pi_cd_5');
   perform pg_temp.expect(not exists (select 1 from public.credit_ledger where order_id = pg_temp.child(c, 'A'))
       and exists (select 1 from public.admin_alerts where kind = 'credit_skipped' and user_id = pg_temp.id('dup')
         and detail ->> 'reason' = 'same_email'),
     'R1. Invitarse con otra forma del mismo correo no da créditos y deja un aviso');
   -- Con el ajuste mal escrito nadie gana y el pago sigue
   update public.platform_settings set value = '{"percent": 90}' where key = 'credits';
-  c := pg_temp.buy('f3', array['A'], 0, 'pi_c7_6');
+  c := pg_temp.buy('f3', array['A'], 0, 'pi_cd_6');
   perform pg_temp.expect(not exists (select 1 from public.credit_ledger where order_id = pg_temp.child(c, 'A')),
     'R1. Sin un ajuste válido no se gana');
 end $$;
@@ -194,7 +194,7 @@ do $$
 declare
   q jsonb;
 begin
-  perform pg_temp.buy('f1', array['A'], 10, 'pi_c7_r2');
+  perform pg_temp.buy('f1', array['A'], 10, 'pi_cd_r2');
   perform pg_temp.flag(false);
   q := pg_temp.quote('ana', array['A'], true);
   perform pg_temp.expect((q ->> 'ok')::boolean and not q ? 'credits' and (q ->> 'amount_cents')::bigint = 100000,
@@ -217,7 +217,7 @@ begin
   insert into public.platform_settings (key, value) values ('course_cart', '{"maxItems": 10, "minChargeMxn": 10}')
     on conflict (key) do update set value = excluded.value;
   perform pg_temp.flag(true);
-  perform pg_temp.buy('f1', array['A'], 10, 'pi_c7_r3');
+  perform pg_temp.buy('f1', array['A'], 10, 'pi_cd_r3');
   q := pg_temp.quote('ana', array['A', 'B']);
   perform pg_temp.expect((q ->> 'amount_cents')::bigint = 133333
       and q -> 'credits' = '{"available_mxn": 100, "usable_mxn": 100, "max_share_percent": 50}'::jsonb,
@@ -237,10 +237,10 @@ begin
   q := pg_temp.quote('ana', array['C'], true);
   perform pg_temp.expect((q ->> 'credits_total_mxn')::numeric = 5, 'R3. Los créditos no bajan la compra del mínimo');
   -- Con un cupón no se usan
-  q := pg_temp.quote('ana', array['A'], true, 'C7DIEZ');
+  q := pg_temp.quote('ana', array['A'], true, 'CDDIEZ');
   perform pg_temp.expect((q ->> 'amount_cents')::bigint = 90000 and (q -> 'credits' ->> 'usable_mxn')::numeric = 0
       and (q -> 'credits' ->> 'available_mxn')::numeric = 100, 'R3. Un cupón y los créditos no se juntan');
-  q := pg_temp.open('ana', array['A'], true, 'C7DIEZ');
+  q := pg_temp.open('ana', array['A'], true, 'CDDIEZ');
   perform pg_temp.expect((q ->> 'amount_cents')::bigint = 90000 and pg_temp.avail('ana') = 100,
     'R3. La compra con cupón no debía apartar créditos');
   -- Un total distinto del que el alumno vio no abre nada
@@ -260,7 +260,7 @@ declare
   ab uuid[] := array[pg_temp.id('A'), pg_temp.id('B')];
 begin
   perform pg_temp.flag(true);
-  perform pg_temp.buy('f1', array['A'], 10, 'pi_c7_r4');
+  perform pg_temp.buy('f1', array['A'], 10, 'pi_cd_r4');
   v := pg_temp.open('ana', array['A', 'B'], true);
   c := (v ->> 'checkout_id')::uuid;
   perform pg_temp.expect((v ->> 'amount_cents')::bigint = 123333 and (v ->> 'credits_total_mxn')::numeric = 100
@@ -273,8 +273,8 @@ begin
       and (pg_temp.quote('ana', array['C'], true) -> 'credits' ->> 'available_mxn')::numeric = 0,
     'R4. Lo apartado no se puede usar en otra compra');
   -- Sale de la página de pago y regresa al carrito. Sin decir nada se cotiza igual y abre la misma compra
-  perform public.attach_cart_session(c, 'cs_test_c7r4', now() + interval '30 minutes');
-  perform pg_temp.buy('f3', array['A'], 10, 'pi_c7_r4b');
+  perform public.attach_cart_session(c, 'cs_test_cdr4', now() + interval '30 minutes');
+  perform pg_temp.buy('f3', array['A'], 10, 'pi_cd_r4b');
   q := pg_temp.quote('ana', array['B', 'A']);
   perform pg_temp.expect((q ->> 'amount_cents')::bigint = 123333 and (q -> 'credits' ->> 'available_mxn')::numeric = 200,
     'R4. Al regresar debía salir el mismo total aunque ya tenga más créditos ' || q::text);
@@ -284,8 +284,8 @@ begin
   perform pg_temp.expect(v ->> 'reason' = 'pending_overlap',
     'R4. Sin créditos es otra compra y la primera sigue en espera');
   -- Vence. Los créditos regresan una sola vez
-  perform public.close_cart_for_session(c, 'cs_test_c7r4', 'expired');
-  perform public.close_cart_for_session(c, 'cs_test_c7r4', 'expired');
+  perform public.close_cart_for_session(c, 'cs_test_cdr4', 'expired');
+  perform public.close_cart_for_session(c, 'cs_test_cdr4', 'expired');
   perform pg_temp.expect(pg_temp.avail('ana') = 200
       and (select sum(amount_mxn) = 0 from public.credit_ledger where checkout_id = c),
     'R4. Al vencer la compra los créditos debían regresar');
@@ -316,12 +316,12 @@ declare
   b uuid;
 begin
   perform pg_temp.flag(true);
-  perform pg_temp.buy('f1', array['A'], 10, 'pi_c7_r5');
+  perform pg_temp.buy('f1', array['A'], 10, 'pi_cd_r5');
   c := (pg_temp.open('ana', array['A', 'B'], true) ->> 'checkout_id')::uuid;
   a := pg_temp.child(c, 'A');
   b := pg_temp.child(c, 'B');
-  perform pg_temp.expect(pg_temp.pay(c, 'pi_c7_r5p') = 'paid', 'R5. Debía pagarse');
-  perform pg_temp.expect(pg_temp.pay(c, 'pi_c7_r5p') = 'already_paid', 'R5. El aviso repetido no paga otra vez');
+  perform pg_temp.expect(pg_temp.pay(c, 'pi_cd_r5p') = 'paid', 'R5. Debía pagarse');
+  perform pg_temp.expect(pg_temp.pay(c, 'pi_cd_r5p') = 'already_paid', 'R5. El aviso repetido no paga otra vez');
   perform pg_temp.expect((select count(*) = 2 from public.credit_ledger where checkout_id = c and kind = 'redeem')
       and not exists (select 1 from public.credit_ledger where checkout_id = c and kind = 'release')
       and pg_temp.avail('ana') = 0
@@ -329,11 +329,11 @@ begin
       and (select sum(amount_mxn) = 1233.33 from public.payments where order_id in (a, b)),
     'R5. Pagada la compra los créditos quedan usados, hay acceso y el cobro es solo el dinero');
   -- La devolución de un curso regresa los créditos de ese curso, una vez
-  perform public.reverse_course_order(a, 'refund', 'evt_c7_r5', '{}'::jsonb, 'pi_c7_r5p');
-  perform public.reverse_course_order(a, 'refund', 'evt_c7_r5b', '{}'::jsonb, 'pi_c7_r5p');
+  perform public.reverse_course_order(a, 'refund', 'evt_cd_r5', '{}'::jsonb, 'pi_cd_r5p');
+  perform public.reverse_course_order(a, 'refund', 'evt_cd_r5b', '{}'::jsonb, 'pi_cd_r5p');
   perform pg_temp.expect(pg_temp.avail('ana') = 75.01, 'R5. Debían regresar los créditos del curso devuelto');
   -- Un contracargo no los regresa
-  perform public.reverse_course_order(b, 'chargeback', 'evt_c7_r5c', '{}'::jsonb, 'pi_c7_r5p');
+  perform public.reverse_course_order(b, 'chargeback', 'evt_cd_r5c', '{}'::jsonb, 'pi_cd_r5p');
   perform pg_temp.expect(pg_temp.avail('ana') = 75.01, 'R5. Con un contracargo no regresan');
 end $$;
 rollback;
@@ -347,26 +347,26 @@ declare
 begin
   perform pg_temp.flag(true);
   -- Dentro de los 7 días. Nunca llegaron a estar disponibles
-  c := pg_temp.buy('f1', array['B'], 2, 'pi_c7_r6a');
+  c := pg_temp.buy('f1', array['B'], 2, 'pi_cd_r6a');
   perform pg_temp.expect(pg_temp.avail('ana') = 0
       and (select l.state = 'pending' and l.remaining = 33.33 from public.credit_lots(pg_temp.id('ana')) l),
     'R6. Antes de 7 días están por llegar');
-  perform public.reverse_course_order(pg_temp.child(c, 'B'), 'refund', 'evt_c7_r6a', '{}'::jsonb, 'pi_c7_r6a');
+  perform public.reverse_course_order(pg_temp.child(c, 'B'), 'refund', 'evt_cd_r6a', '{}'::jsonb, 'pi_cd_r6a');
   perform pg_temp.expect((select l.remaining = 0 from public.credit_lots(pg_temp.id('ana')) l),
     'R6. La devolución debía anularlos');
   -- Con una disputa abierta no se pueden usar, y ganada regresan
-  c := pg_temp.buy('f3', array['A'], 10, 'pi_c7_r6b');
+  c := pg_temp.buy('f3', array['A'], 10, 'pi_cd_r6b');
   o := pg_temp.child(c, 'A');
-  perform public.record_course_dispute(o, 'dp_c7', 'opened', 'pi_c7_r6b', '{"status": "needs_response"}');
+  perform public.record_course_dispute(o, 'dp_cd', 'opened', 'pi_cd_r6b', '{"status": "needs_response"}');
   perform pg_temp.expect(pg_temp.avail('ana') = 0, 'R6. Con la disputa abierta no se usan');
-  perform public.record_course_dispute(o, 'dp_c7', 'won', 'pi_c7_r6b', '{"status": "won"}');
+  perform public.record_course_dispute(o, 'dp_cd', 'won', 'pi_cd_r6b', '{"status": "won"}');
   perform pg_temp.expect(pg_temp.avail('ana') = 100, 'R6. Ganada la disputa vuelven a estar disponibles');
   -- Ya gastados y luego un contracargo. Queda una deuda que se descuenta de los siguientes
-  perform pg_temp.expect(pg_temp.pay((pg_temp.open('ana', array['A'], true) ->> 'checkout_id')::uuid, 'pi_c7_r6c') = 'paid',
+  perform pg_temp.expect(pg_temp.pay((pg_temp.open('ana', array['A'], true) ->> 'checkout_id')::uuid, 'pi_cd_r6c') = 'paid',
     'R6. Debía pagarse con créditos');
-  perform public.reverse_course_order(o, 'chargeback', 'evt_c7_r6b', '{}'::jsonb, 'pi_c7_r6b');
+  perform public.reverse_course_order(o, 'chargeback', 'evt_cd_r6b', '{}'::jsonb, 'pi_cd_r6b');
   perform pg_temp.expect(pg_temp.avail('ana') = 0, 'R6. El saldo nunca se muestra en negativo');
-  perform pg_temp.buy('f4', array['A', 'B'], 10, 'pi_c7_r6d');
+  perform pg_temp.buy('f4', array['A', 'B'], 10, 'pi_cd_r6d');
   perform pg_temp.expect(pg_temp.avail('ana') = 33.33, 'R6. La deuda debía descontarse de lo siguiente');
   perform pg_temp.expect((pg_temp.open('ana', array['B'], true) ->> 'credits_total_mxn')::numeric = 33.33,
     'R6. Con deuda solo se usa lo que queda');
@@ -382,11 +382,11 @@ declare
   v_old bigint;
 begin
   perform pg_temp.flag(true);
-  perform pg_temp.buy('f1', array['B'], 400, 'pi_c7_r7a');
+  perform pg_temp.buy('f1', array['B'], 400, 'pi_cd_r7a');
   perform pg_temp.expect(pg_temp.avail('ana') = 0
       and (select l.state = 'expired' from public.credit_lots(pg_temp.id('ana')) l), 'R7. A los 12 meses vencen');
-  perform pg_temp.buy('f3', array['A'], 10, 'pi_c7_r7b');
-  c := pg_temp.buy('f4', array['A'], 300, 'pi_c7_r7c');
+  perform pg_temp.buy('f3', array['A'], 10, 'pi_cd_r7b');
+  c := pg_temp.buy('f4', array['A'], 300, 'pi_cd_r7c');
   select id into v_old from public.credit_ledger where kind = 'earn' and order_id = pg_temp.child(c, 'A');
   c := (pg_temp.open('ana', array['A'], true) ->> 'checkout_id')::uuid;
   perform pg_temp.expect((select sum(amount_mxn) = -200 from public.credit_ledger where checkout_id = c),
@@ -409,8 +409,8 @@ declare
   r record;
 begin
   perform pg_temp.flag(true);
-  perform pg_temp.buy('f1', array['A'], 10, 'pi_c7_r8a');
-  perform pg_temp.buy('f3', array['B'], 1, 'pi_c7_r8b');
+  perform pg_temp.buy('f1', array['A'], 10, 'pi_cd_r8a');
+  perform pg_temp.buy('f3', array['B'], 1, 'pi_cd_r8b');
   c := (pg_temp.open('ana', array['C'], true) ->> 'checkout_id')::uuid;
   perform pg_temp.as_user('ana');
   m := public.my_credits();
@@ -421,7 +421,7 @@ begin
       and exists (select 1 from jsonb_array_elements(m -> 'rows') x where x ->> 'kind' = 'use'
         and x ->> 'status' = 'reserved' and (x ->> 'amount_mxn')::numeric = -20),
     'R8. Mis créditos debía traer saldo, por llegar y movimientos ' || m::text);
-  perform pg_temp.expect(position('c7-f1' in m::text) = 0 and position(pg_temp.id('f1')::text in m::text) = 0
+  perform pg_temp.expect(position('cd-f1' in m::text) = 0 and position(pg_temp.id('f1')::text in m::text) = 0
       and not exists (select 1 from jsonb_array_elements(m -> 'rows') x, jsonb_object_keys(x) k
         where k not in ('kind', 'amount_mxn', 'status', 'created_on', 'available_on', 'expires_on')),
     'R8. No debía salir nada de quien compró');
@@ -430,7 +430,7 @@ begin
   perform pg_temp.expect(pg_temp.state('select * from public.admin_list_credit_balances()') = '42501',
     'R8. Un alumno no ve los saldos de los demás');
   perform pg_temp.owner();
-  perform pg_temp.expect(pg_temp.pay(c, 'pi_c7_r8c') = 'paid', 'R8. Debía pagarse');
+  perform pg_temp.expect(pg_temp.pay(c, 'pi_cd_r8c') = 'paid', 'R8. Debía pagarse');
   perform pg_temp.as_user('ana');
   perform pg_temp.expect(exists (select 1 from jsonb_array_elements(public.my_credits() -> 'rows') x
     where x ->> 'status' = 'used'), 'R8. Pagada debía decir usado');
@@ -440,7 +440,7 @@ begin
   perform pg_temp.expect((public.my_credits() ->> 'total')::int = 0, 'R8. Quien no ha invitado no tiene nada');
   perform pg_temp.as_user('adm');
   select b.* into r from public.admin_list_credit_balances() b where b.user_id = pg_temp.id('ana');
-  perform pg_temp.expect(r.alias = 'C7 Ana' and r.earned_mxn = 133.33 and r.available_mxn = 80 and r.pending_mxn = 33.33
+  perform pg_temp.expect(r.alias = 'CD Ana' and r.earned_mxn = 133.33 and r.available_mxn = 80 and r.pending_mxn = 33.33
       and r.reserved_mxn = 0 and r.used_mxn = 20 and r.expired_mxn = 0 and r.net_mxn = 80,
     'R8. El admin debía ver el saldo ' || r::text);
 end $$;
@@ -449,25 +449,25 @@ rollback;
 -- ===================================================================== R9. Una falla no detiene el cobro
 begin;
 alter table public.credit_ledger
-  add constraint c7_falla check (user_id <> 'c7000000-0000-0000-0000-0000000000c1') not valid;
+  add constraint cd_falla check (user_id <> 'cd000000-0000-0000-0000-0000000000c1') not valid;
 do $$
 declare
   c uuid;
   o uuid;
 begin
-  c := pg_temp.buy('f1', array['A'], 0, 'pi_c7_r9');
+  c := pg_temp.buy('f1', array['A'], 0, 'pi_cd_r9');
   o := pg_temp.child(c, 'A');
   perform pg_temp.expect(exists (select 1 from public.access_grants where order_id = o and revoked_at is null)
       and not exists (select 1 from public.credit_ledger where order_id = o)
       and exists (select 1 from public.admin_alerts where kind = 'commission_failed' and detail ->> 'step' = 'credits'
         and detail ->> 'order_id' = o::text),
     'R9. El pago debía dar acceso y dejar un aviso');
-  perform set_config('c7.o', o::text, true);
+  perform set_config('cd.o', o::text, true);
 end $$;
-alter table public.credit_ledger drop constraint c7_falla;
+alter table public.credit_ledger drop constraint cd_falla;
 do $$
 declare
-  o uuid := current_setting('c7.o')::uuid;
+  o uuid := current_setting('cd.o')::uuid;
 begin
   perform pg_temp.as_user('adm');
   perform pg_temp.expect((public.admin_retry_commission(o) ->> 'rows_added')::int = 1,
@@ -484,7 +484,7 @@ declare
   t text;
   k text;
 begin
-  perform pg_temp.buy('f1', array['A'], 10, 'pi_c7_r10');
+  perform pg_temp.buy('f1', array['A'], 10, 'pi_cd_r10');
   foreach t in array array['update public.credit_ledger set amount_mxn = 5', 'delete from public.credit_ledger',
     'truncate public.credit_ledger cascade'] loop
     perform pg_temp.expect(pg_temp.state(t) = '42501', 'R10. Ni el dueño cambia el libro con ' || t);
