@@ -144,10 +144,17 @@ test.describe('Inicio del alumno', () => {
     courses.setWatched(STUDENT.email, IDS.lessonMain, 600);
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-    const next = page.getByRole('region', { name: home.next.title });
-    await expect(next).toBeVisible();
-    await expect(next.getByText(/Tu acceso a .* vence en \d+ días?/)).toBeVisible();
-    const mine = page.getByRole('region', { name: home.courses.title });
+    // Lo que sigue y Mis cursos son paneles que se abren en su lugar, como en Administración. El vencimiento se nota
+    // con el panel cerrado
+    const nextButton = page.getByRole('button', { name: home.panels.next.title });
+    await expect(nextButton).toContainText(/Tu acceso a .* vence en \d+ días?/);
+    await nextButton.click();
+    const next = page.locator('[data-panel="lo-que-sigue"]');
+    await expect(
+      next.getByRole('list').getByText(/Tu acceso a .* vence en \d+ días?/),
+    ).toBeVisible();
+    await page.getByRole('button', { name: home.panels.courses.title }).click();
+    const mine = page.locator('[data-panel="mis-cursos"]');
     await expect(mine.getByText('Bloque de prueba A').first()).toBeVisible();
     await page.getByRole('link', { name: new RegExp(home.continue.cta) }).click();
     await expect(page).toHaveURL(/\/clase\//);

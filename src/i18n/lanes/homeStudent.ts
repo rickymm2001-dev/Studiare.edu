@@ -64,7 +64,7 @@ export const homeStudentLaneText = {
   },
   focus: {
     title: 'Modo enfoque',
-    lead: 'Estudia en bloques con descanso. Cada minuto suma.',
+    lead: 'Bloques de estudio con descanso',
   },
   tools: {
     title: 'Tu kit de estudio',
@@ -91,6 +91,33 @@ export const homeStudentLaneText = {
   year: {
     summary: 'Ver tu año de estudio',
   },
+  panels: {
+    label: 'Tu estudio',
+    next: {
+      title: 'Lo que sigue',
+      hint: 'Tu siguiente clase, lo que falta del bloque y tus vencimientos',
+      status: (title: string) => `Sigue ${title}`,
+    },
+    courses: {
+      title: 'Mis cursos',
+      hint: 'Tu avance en cada curso',
+      status: (courses: number, seen: number, total: number) =>
+        `${plural(courses, 'curso', 'cursos')}, ${seen.toLocaleString('es-MX')} de ${plural(total, 'clase vista', 'clases vistas')}`,
+    },
+    recommended: {
+      title: 'Recomendados para ti',
+      hint: 'Cursos que completan lo que ya estudias',
+      status: (n: number) =>
+        n === 1
+          ? '1 curso que te puede servir'
+          : `${n.toLocaleString('es-MX')} cursos que te pueden servir`,
+    },
+    year: {
+      title: 'Tu año de estudio',
+      hint: 'Tu constancia, día por día',
+    },
+  },
+  toolsLabel: 'Herramientas',
   next: {
     title: 'Lo que sigue',
     nextLesson: (title: string) => `Tu siguiente clase es ${title}`,

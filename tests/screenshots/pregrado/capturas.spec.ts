@@ -324,8 +324,8 @@ test.describe('capturas de la alumna', () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByRole('link', { name: new RegExp(home.continue.cta) })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 2, name: home.next.title })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 2, name: home.courses.title })).toBeVisible();
+    await expect(page.getByRole('button', { name: home.panels.next.title })).toBeVisible();
+    await expect(page.getByRole('button', { name: home.panels.courses.title })).toBeVisible();
     await snap();
   });
 });

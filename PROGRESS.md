@@ -1351,3 +1351,7 @@ Preguntas para Ricardo que no frenan
   - Revisión con personas simuladas, hallazgos sintéticos. Sin cursos el bloque marino quedaba vacío (se le agregaron los tres datos de compra) y la barra decía 00:00 al terminar la fase fuera del Inicio (ahora dice que terminó)
   - La prueba a11y «la compra se completa solo con el teclado» en teléfono ya fallaba antes de este cambio, en pregrado/integracion. Queda anotada
   - Mismo día, con el criterio que Ricardo dio en el hilo de seguimiento (compactar y no usar recuadros de color sólido). Continuar dejó el marino por blanco con el círculo de cielo suave, el repaso dejó el crema y los íconos de los indicadores van en cielo claro
+- Inicio del alumno con los patrones de Administración y del Panel del instructor (2026-12-16, pedido de Ricardo)
+  - Arriba una franja con las cuatro cifras, luego tres tarjetas como las de Administración (Continuar, Tu repaso de hoy y Modo enfoque, con BoardCard) y una fila de accesos a las herramientas
+  - Abajo los paneles plegables de PanelBoard, igual que Administración. Lo que sigue (se pone en amarillo si un acceso vence pronto), Mis cursos, Recomendados y Tu año de estudio, con su línea de estado. Cada uno tiene su ancla, #lo-que-sigue, #mis-cursos, #recomendados y #tu-ano
+  - La página pasó de 1,776 px a cerca de 980 px en computadora

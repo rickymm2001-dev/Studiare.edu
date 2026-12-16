@@ -5,6 +5,7 @@
 import { Maximize2, Pause, Play, RotateCcw, Settings2, SkipForward, Timer, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router';
+import { BoardCard } from '@/features/admin/board/BoardCard';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
@@ -132,18 +133,13 @@ export function PomodoroFocusCard({
   const minutes = phaseMinutes(state.phase, config);
   const following = phaseMinutes(nextPhase(state, config).phase, config);
   return (
-    <section
-      aria-labelledby={id}
-      className="flex min-w-0 flex-col gap-3 rounded-[1.6rem] border border-line bg-surface p-5"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 id={id} className="m-0 flex items-center gap-2 text-base font-extrabold text-heading">
-            <Timer aria-hidden className="size-4 text-primary-ink" />
-            {title}
-          </h2>
-          <p className="m-0 text-sm text-fg-muted">{lead}</p>
-        </div>
+    <BoardCard
+      id={id}
+      title={title}
+      icon={<Timer />}
+      line={lead}
+      className="h-full w-full"
+      actions={
         <Link
           to={settingsHref}
           aria-label={t.pomodoro.settings}
@@ -151,8 +147,9 @@ export function PomodoroFocusCard({
         >
           <Settings2 aria-hidden className="size-5" />
         </Link>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      }
+    >
+      <div className="mt-3 flex h-full flex-col gap-3">
         <div className="flex min-w-0 flex-col">
           <span
             aria-hidden
@@ -165,7 +162,7 @@ export function PomodoroFocusCard({
             <span
               aria-hidden
               className={cn(
-                'size-2 rounded-full',
+                'size-2 shrink-0 rounded-full',
                 isBreak ? 'bg-line-strong' : 'bg-indicator',
                 running && 'animate-pulse',
               )}
@@ -176,7 +173,11 @@ export function PomodoroFocusCard({
               : t.pomodoro.ofFocus(minutes, following)}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="mt-auto flex items-center gap-2">
+          <Button size="sm" onClick={idle ? start : running ? pause : resume}>
+            {running ? <Pause aria-hidden /> : <Play aria-hidden />}
+            {idle ? t.pomodoro.start : running ? t.pomodoro.pause : t.pomodoro.resume}
+          </Button>
           {idle ? null : (
             <Button
               size="icon"
@@ -189,13 +190,9 @@ export function PomodoroFocusCard({
               <RotateCcw aria-hidden />
             </Button>
           )}
-          <Button size="sm" onClick={idle ? start : running ? pause : resume}>
-            {running ? <Pause aria-hidden /> : <Play aria-hidden />}
-            {idle ? t.pomodoro.start : running ? t.pomodoro.pause : t.pomodoro.resume}
-          </Button>
         </div>
       </div>
-    </section>
+    </BoardCard>
   );
 }
 
