@@ -1357,7 +1357,7 @@ Preguntas para Ricardo que no frenan
   - Revisión con personas simuladas, hallazgos sintéticos. Sin cursos el bloque marino quedaba vacío (se le agregaron los tres datos de compra) y la barra decía 00:00 al terminar la fase fuera del Inicio (ahora dice que terminó)
   - La prueba a11y «la compra se completa solo con el teclado» en teléfono ya fallaba antes de este cambio, en pregrado/integracion. Queda anotada
   - Mismo día, con el criterio que Ricardo dio en el hilo de seguimiento (compactar y no usar recuadros de color sólido). Continuar dejó el marino por blanco con el círculo de cielo suave, el repaso dejó el crema y los íconos de los indicadores van en cielo claro
-  - Con el sí de Ricardo se apagó referralRewards en la base real. La migración de la auditoría quedó sin aplicar, porque la confirmación de Supabase se aprueba frente a la computadora
+  - Con el sí de Ricardo se apagó referralRewards en la base real. La migración 20270116000901_audit_hardening se aplicó a la base real el mismo día con su sí, y se verificó
   - El panel del instructor pregunta antes de cerrar la página a media subida de un video (useLeaveGuard)
 - Inicio del alumno con los patrones de Administración y del Panel del instructor (2026-12-16, pedido de Ricardo)
   - Arriba una franja con las cuatro cifras, luego tres tarjetas como las de Administración (Continuar, Tu repaso de hoy y Modo enfoque, con BoardCard) y una fila de accesos a las herramientas
