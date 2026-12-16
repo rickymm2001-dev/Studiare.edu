@@ -63,6 +63,10 @@ select pg_temp.expect(
   and exists (select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'email_outbox' and column_name = 'recipient_waitlist'),
   'C1. Faltan columnas de la migración');
+-- db.sh repite las migraciones, y repetir 20270108000001 regresa el tope de 50 que 20270114000001 ya había quitado. Aquí se
+-- parte de lo que dejó la primera y se corre la segunda, como pasó en la base real
+update public.upcoming_courses set early_code_limit = 50, early_code_max_uses = null where slug = 'investigacion';
+\ir ../migrations/20270114000001_waitlist_code_uses.sql
 select pg_temp.expect(
   (select early_code is null and early_code_limit is null and early_code_max_uses = 50 and early_codes_sent = 0
      from public.upcoming_courses where slug = 'investigacion'),

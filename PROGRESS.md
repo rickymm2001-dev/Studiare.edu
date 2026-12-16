@@ -1326,5 +1326,5 @@ Preguntas para Ricardo que no frenan
   - Base. Migración 20270115000001_referral_credits con el libro credit_ledger, que solo se agrega. No está aplicada a la base real
   - Pago. El carrito deja usar créditos, hasta la mitad de cada curso y sin cupón. create-cart-checkout acepta useCredits y no está publicada
   - Pantallas. Mis créditos en Invitar, los créditos en el resultado de la compra y Créditos de los alumnos en el panel de comisiones
-  - Se corrigió de paso G12 de function_grants_test.sql, que ya fallaba en pregrado/integracion desde la encuesta de exalumnos
+  - Se corrigió de paso C1 de waitlist_early_code_test.sql, que fallaba al repetir las migraciones, y G12 de function_grants_test.sql, que ya fallaba en pregrado/integracion desde la encuesta de exalumnos
   - Falta el sí de Ricardo para la migración, la función, la bandera referralRewards y la página, y aprobar cuatro frases de los términos
