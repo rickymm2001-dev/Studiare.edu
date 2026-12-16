@@ -18,8 +18,8 @@ export function createApprovalApi(getCloud: () => Promise<SupabaseClient | null>
   return {
     approve: (kind, id) => withCloud((cloud) => calls.approve(cloud, kind, id)),
     pendingCount: () => withCloud((cloud) => calls.pendingCount(cloud)),
-    setCourseVisible: (subjectId, visible) =>
-      withCloud((cloud) => calls.setCourseVisible(cloud, subjectId, visible)),
+    setVisible: (kind, id, visible) =>
+      withCloud((cloud) => calls.setVisible(cloud, kind, id, visible)),
     setSample: (kind, id, on) => withCloud((cloud) => calls.setSample(cloud, kind, id, on)),
     readDraft: (subjectId) => withCloud((cloud) => calls.readDraft(cloud, subjectId)),
     saveDraft: (subjectId, rows) => withCloud((cloud) => calls.saveDraft(cloud, subjectId, rows)),

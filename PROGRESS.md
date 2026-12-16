@@ -1301,6 +1301,15 @@ Preguntas para Ricardo que no frenan
   - Cada cuenta sigue con un solo rol. Quien es administrador o dueño sale en la lista «Instructor» de Cursos y precios, tiene su ficha de instructor en Personas y crea cursos a su nombre en el panel del instructor, sin dejar de administrar
   - Un instructor con cursos ya puede pasar a administrador y los conserva. Para quedar como alumno, cualquiera de los dos primero pasa sus cursos a otra persona
   - Base. Migración 20270112000001_admin_as_instructor, que solo redefine funciones con la misma firma. Aplicada a la base real el 2026-12-15 con el sí de Ricardo, y las diez funciones quedaron idénticas a las del repo
+- La suma de precios dice qué cuenta (2026-12-15, Ricardo reportó que no salía bien en Bioquímica)
+  - La suma ya dejaba fuera las clases de muestra y las ocultas, pero la tabla les enseñaba precio y no lo decía. Ahora cada unidad y el curso dicen debajo de su nombre cuántas clases suman y cuáles no, y una clase de muestra sale como Gratis aunque conserve su precio
+  - Dos errores de cálculo corregidos. El curso ya no suma clases de una unidad oculta o en borrador, y el precio para todas las clases quita lo que se había tecleado a medias en alguna, que la suma seguía usando
+  - Las ocultas no se suman porque el alumno no las ve en la tienda. Vienen así de la importación del 10 de diciembre
+- Ocultar y mostrar clases desde el panel (2026-12-15, lo pidió Ricardo)
+  - Cada clase y cada unidad de la tabla de precios lleva su botón Ocultar o Mostrar, de un clic. Usa instr_set_status, la misma función del panel del instructor, así que no hubo cambio en la base. setCourseVisible pasó a ser setVisible y sirve para curso, unidad y clase
+  - Lo oculto sale en un renglón amarillo con la marca Oculta, hay un aviso arriba de la tabla con cuántas son, y la lista de cursos también lo dice. Una clase de una unidad oculta dice Oculta con su unidad y se muestra desde la unidad
+  - Con su sí se publicaron en la base real cuatro clases de Bioquímica que tenían video y estaban ocultas desde la importación. Siguen ocultas dos que no tienen ningún archivo
+  - Corregido el contraste del botón Abrir de los avisos en modo oscuro
 - Encuesta de exalumnos, prototipo (2026-12-15, pedido por Ricardo, en la rama p-testimonios)
   - `/resena` avisa de la página nueva, pide nombre, correo opcional, tutor (Joss Millet, Paco Avilés o los dos), materias, estrellas y reseña, y antes de enviar pregunta Sí o No por Investigación. `/resena/prototipo` enseña la aprobación y cómo sale en el curso. Detalle en docs/RESENAS_EXALUMNOS.md
   - Base. Migración 20270113000001_alumni_reviews, sin aplicar a la base real. Pasa su prueba en PGlite con todas las migraciones, dos veces

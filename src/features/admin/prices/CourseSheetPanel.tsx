@@ -2,6 +2,7 @@
 // de todas sus clases y sus meses de una vez, y la tabla para cambiar cada renglón. Lo de la tabla se guarda junto, con una
 // confirmación que enseña qué cambia, o se deja como borrador que solo ve el admin. El cobro siempre lee el precio vigente
 // de la base
+import { EyeOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApprovalApi, DraftRow } from '@/data/admin/approval/types';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
@@ -26,6 +27,7 @@ import {
   courseMonths,
   goesOnSale,
   hasPending,
+  hiddenLessons,
   initialEdits,
   lessonPrice,
   moneyText,
@@ -162,6 +164,7 @@ export function CourseSheetPanel({
   const commonPrice = lessonPrice(sheet);
   const commonMonths = courseMonths(sheet);
   const pending = hasPending(sheet);
+  const outOfSight = hiddenLessons(sheet);
   const subjectRow = sheet.rows.find((row) => row.kind === 'subject');
   const count = review.changes.length;
   const nothing = count === 0 && review.invalid.size === 0;
@@ -263,8 +266,19 @@ export function CourseSheetPanel({
     if ((await saveAll(review.changes)) && draftAt !== null) clearDraft();
   };
 
+  /** Una clase que ya costaba eso no se guarda, pero lo tecleado encima se quita. Si no, la suma usaría esa otra cifra */
+  const dropTypedLessons = () => {
+    const lessons = new Set(
+      sheet.rows.filter((row) => row.kind === 'lesson').map((row) => row.key),
+    );
+    setTyped((before) =>
+      Object.fromEntries(Object.entries(before).filter(([key]) => !lessons.has(key))),
+    );
+  };
+
   /** El precio se pone en las casillas y se guarda, así lo que falte por guardar no se pierde si algo falla */
   const putPrice = (changes: readonly PriceChange[], amountMxn: number) => {
+    dropTypedLessons();
     setTyped((before) => ({
       ...before,
       ...Object.fromEntries(changes.map(({ row }) => [row.key, moneyText(amountMxn)])),
@@ -276,6 +290,7 @@ export function CourseSheetPanel({
     touch();
     const changes = samePriceChanges(sheet, amountMxn);
     if (changes.length === 0) {
+      dropTypedLessons();
       setNote({ kind: 'ok', text: copy.quick.samePrice });
       return;
     }
@@ -356,12 +371,22 @@ export function CourseSheetPanel({
   };
 
   const setVisible = async (visible: boolean) => {
-    if ((await run(() => approval.setCourseVisible(sheet.subjectId, visible))) === null) return;
+    if ((await run(() => approval.setVisible('subject', sheet.subjectId, visible))) === null)
+      return;
     setNote({
       kind: 'ok',
       text: visible
         ? copy.visibility.nowPublic(sheet.title)
         : copy.visibility.nowHidden(sheet.title),
+    });
+    onCatalogChanged();
+  };
+
+  const setRowVisible = async (row: PriceRow, visible: boolean) => {
+    if ((await run(() => approval.setVisible(row.kind, row.targetId, visible))) === null) return;
+    setNote({
+      kind: 'ok',
+      text: visible ? copy.hiding.shown(rowName(row)) : copy.hiding.hidden(rowName(row)),
     });
     onCatalogChanged();
   };
@@ -528,6 +553,15 @@ export function CourseSheetPanel({
 
         <div className="flex flex-col gap-2">
           {pending ? <p className="text-sm text-fg-muted">{copy.pendingHint}</p> : null}
+          {outOfSight > 0 ? (
+            <p className="flex items-start gap-2 rounded-lg bg-warning-soft px-4 py-3 text-sm">
+              <EyeOff aria-hidden className="mt-px size-5 shrink-0 text-warning" />
+              <span>
+                <strong className="font-bold">{copy.status.hiddenLessons(outOfSight)}.</strong>{' '}
+                {copy.hiding.alert(outOfSight)}
+              </span>
+            </p>
+          ) : null}
           <PriceTable
             sheet={sheet}
             prices={prices}
@@ -551,6 +585,7 @@ export function CourseSheetPanel({
             }}
             onApprove={(row) => void approve(row)}
             onShow={(row) => void showInStore(row)}
+            onVisible={(row, visible) => void setRowVisible(row, visible)}
           />
           {showInvalid && review.invalid.size > 0 ? (
             <p role="alert" className="text-sm text-danger">

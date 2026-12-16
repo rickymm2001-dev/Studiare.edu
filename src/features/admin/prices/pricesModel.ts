@@ -109,6 +109,17 @@ export function moneyText(value: number): string {
 /** Lo publicado y lo que espera aprobación. Un borrador del instructor o algo oculto no */
 const willSell = (row: PriceRow) => row.status === 'published' || row.status === 'pending';
 
+/** Por qué no la ve el alumno en la tienda. self es que está oculta, unit es que lo está la unidad que la contiene */
+export function hiddenBy(sheet: CourseSheet, row: PriceRow): 'self' | 'unit' | null {
+  if (row.status === 'hidden') return 'self';
+  const unit = row.blockKey === null ? null : sheet.rows.find((item) => item.key === row.blockKey);
+  return unit?.status === 'hidden' ? 'unit' : null;
+}
+
+/** Cuántas clases del curso están ocultas, solas o con su unidad */
+export const hiddenLessons = (sheet: CourseSheet): number =>
+  sheet.rows.filter((row) => row.kind === 'lesson' && hiddenBy(sheet, row) !== null).length;
+
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** El precio que valdría el renglón con lo que dice su casilla, que nace con el vigente. Null si está vacía o mal escrita */
@@ -118,33 +129,72 @@ function effective(row: PriceRow, edits: Readonly<Record<string, string>>): numb
   return parseMoneyInput(typed);
 }
 
+/** Qué entra en la suma de una unidad o de un curso y qué se queda fuera, para poder decirlo en la pantalla */
+export interface SumDetail {
+  /** La suma, o null si falta el precio de alguna o no hay ninguna que sumar */
+  amountMxn: number | null;
+  /** Todas sus clases */
+  total: number;
+  /** Las que entran en la suma */
+  counted: number;
+  /** De las que entran, las que todavía no tienen precio */
+  missing: number;
+  /** Las que se ven sin pagar */
+  samples: number;
+  /** Las que el alumno no ve en la tienda, por ellas mismas o porque su unidad está oculta */
+  hidden: number;
+  drafts: number;
+}
+
 /**
  * La suma de las clases de una unidad o de todo el curso, con lo tecleado. Cuenta las publicadas y las que esperan
- * aprobación, que son las que el alumno podrá comprar una por una. Solo si todas tienen precio, para que nunca proponga
- * una suma incompleta. Null para una clase o si falta alguna
+ * aprobación, que son las que el alumno podrá comprar una por una. En el curso tampoco cuenta las de una unidad que no se
+ * vende. Solo da una cifra si todas tienen precio, para que nunca proponga una suma incompleta. Null para una clase
  */
-export function sumSuggestion(
+export function sumDetail(
   sheet: CourseSheet,
   row: PriceRow,
   edits: Readonly<Record<string, string>>,
-): number | null {
+): SumDetail | null {
   if (row.kind === 'lesson') return null;
-  const lessons = sheet.rows.filter(
-    (item) =>
-      item.kind === 'lesson' &&
-      willSell(item) &&
-      !item.free &&
-      (row.kind === 'subject' || item.blockKey === row.key),
+  const units = new Map(
+    sheet.rows.filter((item) => item.kind === 'block').map((item) => [item.key, item]),
   );
-  if (lessons.length === 0) return null;
-  let total = 0;
-  for (const lesson of lessons) {
-    const value = effective(lesson, edits);
-    if (value === null) return null;
-    total += value;
+  const out: SumDetail = {
+    amountMxn: null,
+    total: 0,
+    counted: 0,
+    missing: 0,
+    samples: 0,
+    hidden: 0,
+    drafts: 0,
+  };
+  let sum = 0;
+  for (const item of sheet.rows) {
+    if (item.kind !== 'lesson' || (row.kind === 'block' && item.blockKey !== row.key)) continue;
+    out.total += 1;
+    const unit = row.kind === 'subject' ? units.get(item.blockKey ?? '') : undefined;
+    const status = unit && !willSell(unit) ? unit.status : item.status;
+    if (status === 'hidden') out.hidden += 1;
+    else if (status === 'draft') out.drafts += 1;
+    else if (item.free) out.samples += 1;
+    else {
+      out.counted += 1;
+      const value = effective(item, edits);
+      if (value === null) out.missing += 1;
+      else sum += value;
+    }
   }
-  return round2(total);
+  if (out.counted > 0 && out.missing === 0) out.amountMxn = round2(sum);
+  return out;
 }
+
+/** Solo la cifra de la suma, o null si no hay */
+export const sumSuggestion = (
+  sheet: CourseSheet,
+  row: PriceRow,
+  edits: Readonly<Record<string, string>>,
+): number | null => sumDetail(sheet, row, edits)?.amountMxn ?? null;
 
 export interface PriceChange {
   row: PriceRow;
@@ -379,6 +429,8 @@ export interface CourseStatus {
   published: boolean;
   /** Aprobado y fuera de la tienda */
   hidden: boolean;
+  /** Clases ocultas, solas o con su unidad */
+  hiddenLessons: number;
 }
 
 /** Cuánto falta en toda la tienda, para la línea de resumen */
@@ -418,6 +470,7 @@ export function courseStatuses(sheets: readonly CourseSheet[]): CourseStatus[] {
       pending: pendingLessons(sheet),
       published: status === 'published',
       hidden: status === 'hidden',
+      hiddenLessons: hiddenLessons(sheet),
     };
   });
 }

@@ -172,6 +172,7 @@ export const panelsLaneText = {
         pending: (n: number) => `${String(n)} por aprobar`,
         missing: (n: number) => (n === 1 ? 'Falta 1 precio' : `Faltan ${String(n)} precios`),
         done: 'Con todos sus precios',
+        hiddenLessons: (n: number) => (n === 1 ? '1 clase oculta' : `${String(n)} clases ocultas`),
       },
       counts: (units: number, lessons: number) =>
         `${units === 1 ? '1 unidad' : `${String(units)} unidades`} · ${lessons === 1 ? '1 clase' : `${String(lessons)} clases`}`,
@@ -197,15 +198,26 @@ export const panelsLaneText = {
       wholeCourse: 'Curso completo',
       noPrice: 'Sin precio',
       samplePrice: 'Gratis',
+      sampleNoPrice: 'Es de muestra, se ve sin pagar. Quítale la marca para ponerle precio',
       currency: 'MXN',
       openContentFor: (name: string) => `${name}, abrir su contenido`,
       sampleFor: (name: string) => `${name} es de muestra, se ve sin pagar`,
       monthsFor: (name: string) => `Meses de acceso de ${name}`,
       monthsInvalid: 'Escribe un número de 1 a 36.',
       priceFor: (name: string) => `Precio de ${name}, en pesos con IVA`,
-      useSum: 'Poner la suma de sus clases',
       useSumFor: (name: string) => `Poner en ${name} la suma de sus clases`,
-      sumMissing: 'Falta el precio de alguna de sus clases',
+      // La suma cuenta solo lo que el alumno puede comprar. Lo que deja fuera se dice debajo del nombre
+      sum: {
+        use: (amount: string) => `Poner la suma de sus clases, ${amount}`,
+        missing: (n: number) =>
+          n === 1 ? 'Falta el precio de 1 clase' : `Falta el precio de ${String(n)} clases`,
+        none: 'No tiene clases a la venta que sumar',
+        samples: (n: number) => `${String(n)} de muestra`,
+        hidden: (n: number) => (n === 1 ? '1 oculta' : `${String(n)} ocultas`),
+        drafts: (n: number) => `${String(n)} en borrador`,
+        note: (counted: number, total: number, out: readonly string[]) =>
+          `${counted === 0 ? 'No hay clases que sumar' : `Suma ${String(counted)} de ${String(total)} clases`}. No cuenta ${out.join(' ni ')}.`,
+      },
       approveCourse: 'Aprobar curso',
       // El interruptor del curso. Público es aprobado y a la venta, oculto es fuera de la tienda
       visibility: {
@@ -220,6 +232,22 @@ export const panelsLaneText = {
         hide: 'Sí, ocultar',
         nowHidden: (course: string) => `Listo, ${course} quedó oculto.`,
         nowPublic: (course: string) => `Listo, ${course} ya está público.`,
+      },
+      // Ocultar o mostrar una clase o una unidad desde su renglón
+      hiding: {
+        badge: 'Oculta',
+        withUnit: 'Oculta con su unidad',
+        hide: 'Ocultar',
+        show: 'Mostrar',
+        hideFor: (name: string) => `Ocultar ${name}`,
+        showFor: (name: string) => `Mostrar ${name}`,
+        hidden: (name: string) =>
+          `Listo, ${name} quedó oculta. Ya no sale en la tienda y quien ya la compró la sigue viendo.`,
+        shown: (name: string) => `Listo, ${name} ya no está oculta.`,
+        alert: (n: number) =>
+          n === 1
+            ? 'No sale en la tienda. Es la del renglón amarillo.'
+            : 'No salen en la tienda. Son las de los renglones amarillos.',
       },
       approveFor: (name: string) => `${name} está pendiente. Aprobar`,
       approveHint: 'Haz clic para aprobar',

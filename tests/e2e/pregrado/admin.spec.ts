@@ -297,6 +297,35 @@ test.describe('tablero de administración', () => {
     expect(courses.callsTo('rpc', 'admin_set_product_price')).toHaveLength(1);
   });
 
+  test('cursos, la suma cuenta solo lo que se vende y dice qué clases deja fuera', async ({
+    page,
+    courses,
+  }) => {
+    // Una clase oculta que conserva su precio, junto a una de muestra y otra de paga
+    const { lessons, products, prices: amounts, blocks } = courses.world;
+    const main = lessons.find((row) => row.id === IDS.lessonMain);
+    const unit = blocks.find((row) => row.id === main?.blockId);
+    const sold = products.find((row) => row.id === IDS.productLessonMain);
+    const amount = amounts.find((row) => row.productId === IDS.productLessonMain);
+    if (!main || !unit || !sold || !amount) throw new Error('falta el catálogo de prueba');
+    const hidden = '00000009-0000-4000-8000-000000000097';
+    const product = '00000009-0000-4000-8000-000000000096';
+    lessons.push({ ...main, id: hidden, title: 'Clase oculta de prueba', status: 'hidden' });
+    products.push({ ...sold, id: product, targetId: hidden });
+    amounts.push({ ...amount, id: '00000009-0000-4000-8000-000000000095', productId: product });
+
+    await page.goto(paths.adminCourses);
+    const left = prices.sum.note(1, 3, [prices.sum.samples(1), prices.sum.hidden(1)]);
+    await expect(page.getByText(left)).toBeVisible();
+    await page.getByRole('button', { name: prices.useSumFor(unit.title) }).click();
+    await expect(page.getByRole('textbox', { name: prices.priceFor(unit.title) })).toHaveValue(
+      String(amount.amountMxn),
+    );
+    await expect(
+      page.getByRole('textbox', { name: prices.priceFor('Clase de muestra de prueba') }),
+    ).toHaveAttribute('placeholder', prices.samplePrice);
+  });
+
   test('cursos, un borrador de precios se guarda sin cambiar lo que se cobra', async ({
     page,
     courses,
@@ -380,6 +409,33 @@ test.describe('tablero de administración', () => {
     expect(course.status).toBe('published');
     await page.goto(shellNavText.paths.catalog);
     await expect(inStore.first()).toBeVisible();
+  });
+
+  test('cursos, una clase se oculta de un clic, queda marcada y se vuelve a mostrar igual', async ({
+    page,
+    context,
+    courses,
+  }) => {
+    await installContentServer(context, courses);
+    const title = 'Clase principal de prueba';
+    const lesson = courses.world.lessons.find((row) => row.id === IDS.lessonMain);
+    if (!lesson) throw new Error('Falta la clase de prueba');
+    await page.goto(paths.adminCourses);
+    await page.getByRole('button', { name: prices.hiding.hideFor(title) }).click();
+    await expect(page.getByText(prices.hiding.hidden(title))).toBeVisible();
+    await expect(page.getByText(prices.hiding.badge, { exact: true })).toBeVisible();
+    await expect(page.getByText(prices.hiding.alert(1))).toBeVisible();
+    await expect(
+      page
+        .getByRole('navigation', { name: prices.coursesTitle })
+        .getByText(prices.status.hiddenLessons(1)),
+    ).toBeVisible();
+    expect(lesson.status).toBe('hidden');
+
+    await page.getByRole('button', { name: prices.hiding.showFor(title) }).click();
+    await expect(page.getByText(prices.hiding.shown(title))).toBeVisible();
+    await expect(page.getByText(prices.hiding.badge, { exact: true })).toHaveCount(0);
+    expect(lesson.status).toBe('published');
   });
 
   test('cursos, el nombre de una clase abre su contenido y se regresa al panel', async ({
