@@ -1,11 +1,18 @@
 // Avisos (D2) de Administración. Los avisos del servidor para el admin, como cuentas que cambian de dispositivo demasiado,
 // con marcar como atendido y el camino a donde se arregla cada uno. Quien lo atiende y cuándo queda en el aviso mismo y en
-// la bitácora. Sale completo en el cajón de la derecha, y con limit, los más recientes en la tarjeta del tablero
+// la bitácora. Sale completo en el cajón de la derecha, y con limit, los más recientes en la tarjeta del tablero.
+// El aviso de consumo raro (playback_binge) dice además cuántas clases de qué curso y en cuántas horas. Su detalle trae
+// solo el id del curso, y el título sale de la lista de cursos del panel, que se lee solo si hay un aviso de esos
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { commissionsApi, type CommissionsApi } from '@/data/admin/commissions/api';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
-import { COURSE_ADMIN_PAGE_SIZE, type AdminAlert } from '@/data/admin/courses/courseAdminApi';
+import {
+  COURSE_ADMIN_PAGE_SIZE,
+  type AdminAlert,
+  type AdminSubject,
+  type CourseAdminResult,
+} from '@/data/admin/courses/courseAdminApi';
 import { useRecount } from '@/features/shared/panels/panelStatus';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -21,7 +28,13 @@ import {
   useCourseAdminLoad,
 } from './courseAdminState';
 import { showDate } from './courseAdminDates';
-import { RETRY_KINDS, alertPlace, type AlertPlace } from './courseAlertKinds';
+import {
+  PLAYBACK_BINGE_KIND,
+  RETRY_KINDS,
+  alertPlace,
+  playbackBingeOf,
+  type AlertPlace,
+} from './courseAlertKinds';
 import { targetState, type PanelTarget } from './panelTarget';
 
 const copy = text.alerts;
@@ -41,6 +54,8 @@ function orderIdOf(detail: Record<string, unknown>): string | null {
     ? value
     : null;
 }
+
+const NO_SUBJECTS: CourseAdminResult<AdminSubject[]> = { ok: true, value: [] };
 
 function targetOf(alert: AdminAlert, place: AlertPlace): PanelTarget {
   const orderId = orderIdOf(alert.detail);
@@ -101,6 +116,17 @@ export function CourseAlertsAdminScreen({
   const ready = alerts.state.status === 'ready' ? alerts.state.value : null;
   const rows = limit === undefined ? (ready?.rows ?? []) : (ready?.rows ?? []).slice(0, limit);
   const hidden = (ready?.total ?? 0) - rows.length;
+  // Los títulos de los cursos, solo si algún aviso de la lista habla de un curso. Si la lectura falla, el aviso dice un curso
+  const needsSubjects = rows.some((alert) => alert.kind === PLAYBACK_BINGE_KIND);
+  const subjects = useCourseAdminLoad(
+    () => (needsSubjects ? api.listSubjects() : Promise.resolve(NO_SUBJECTS)),
+    String(needsSubjects),
+  );
+  const titles = new Map<string, string>(
+    subjects.state.status === 'ready'
+      ? subjects.state.value.map((subject): [string, string] => [subject.id, subject.title])
+      : [],
+  );
 
   return (
     <div className="flex flex-col gap-3">
@@ -125,6 +151,7 @@ export function CourseAlertsAdminScreen({
             const label = known ?? copy.unknownKind;
             const place = alertPlace(alert.kind);
             const orderId = orderIdOf(alert.detail);
+            const binge = playbackBingeOf(alert.kind, alert.detail);
             return (
               <li
                 key={alert.id}
@@ -133,6 +160,16 @@ export function CourseAlertsAdminScreen({
                 <span className="flex min-w-0 flex-1 basis-52 flex-col text-sm">
                   <span className="font-semibold text-fg">{label}</span>
                   {known ? null : <span className="text-xs text-fg-muted">{alert.kind}</span>}
+                  {binge ? (
+                    <span className="text-fg">
+                      {copy.binge(
+                        binge.lessonsSeen,
+                        binge.lessonsTotal,
+                        binge.windowHours,
+                        (binge.subjectId ? titles.get(binge.subjectId) : null) ?? null,
+                      )}
+                    </span>
+                  ) : null}
                   <span className="break-words text-fg-muted">
                     {[showDate(alert.createdAt), alert.alias, alert.email]
                       .filter((part) => part !== null && part !== '')

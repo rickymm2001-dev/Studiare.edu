@@ -12,13 +12,22 @@ import { RecountContext } from '@/features/shared/panels/panelStatus';
 import { CourseAlertsAdminScreen } from './CourseAlertsAdminScreen';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
 import { text } from './courseAdminState';
-import { KNOWN_ALERT_KINDS, alertPlace } from './courseAlertKinds';
+import { KNOWN_ALERT_KINDS, alertPlace, playbackBingeOf } from './courseAlertKinds';
 
 vi.setConfig({ testTimeout: 30_000 });
 afterEach(cleanup);
 
 const AT = '2027-03-10T12:00:00.000Z';
 const ORDER = '44444444-4444-4444-8444-444444444444';
+const SUBJECT = '55555555-5555-4555-8555-555555555555';
+/** El detalle que deja detect_playback_binges. Solo ids y números */
+const BINGE = {
+  subject_id: SUBJECT,
+  lessons_seen: 14,
+  lessons_total: 20,
+  window_hours: 24,
+  rule: 'ratio',
+};
 const board = adminBoardText.alerts;
 
 /** Deja ver a dónde llegó un enlace y qué llevaba */
@@ -60,6 +69,97 @@ describe('CourseAlertsAdminScreen', () => {
       expect(alertPlace(kind), kind).not.toBeNull();
     }
     expect(alertPlace('otro_aviso')).toBeNull();
+  });
+
+  it('el aviso de consumo raro dice cuántas clases de qué curso y en cuántas horas, y lleva a la cuenta', async () => {
+    const api = fakeApi({
+      listAlerts: () =>
+        Promise.resolve(ok({ rows: [ALERT({ kind: 'playback_binge', detail: BINGE })], total: 1 })),
+      listSubjects: () =>
+        Promise.resolve(
+          ok([
+            {
+              id: SUBJECT,
+              title: 'Fisiología',
+              status: 'published',
+              instructorId: null,
+              instructorAlias: null,
+            },
+          ]),
+        ),
+    });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+        <Where />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(text.alerts.kinds.playback_binge ?? '')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Vio 14 de 20 clases de Fisiología en 24 horas'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Ana, ana@ejemplo.mx/)).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: board.fix.person }));
+    expect(screen.getByTestId('donde')).toHaveTextContent(panelsNav.paths.adminPeople);
+    expect(screen.getByTestId('donde')).toHaveTextContent('"email":"ana@ejemplo.mx"');
+  });
+
+  it('si el curso no sale en la lista o la lista falla, el aviso de consumo raro dice un curso', async () => {
+    const api = fakeApi({
+      listAlerts: () =>
+        Promise.resolve(
+          ok({
+            rows: [ALERT({ id: 1, kind: 'playback_binge', detail: { ...BINGE, window_hours: 1 } })],
+            total: 1,
+          }),
+        ),
+      listSubjects: () => Promise.resolve(fail('network')),
+    });
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByText('Vio 14 de 20 clases de un curso en 1 hora'),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(api.listSubjects).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByText(SUBJECT)).not.toBeInTheDocument();
+  });
+
+  it('otro tipo de aviso no lleva ese renglón aunque su detalle traiga los números, sin avisos de consumo raro no se leen los cursos, y un detalle incompleto no da renglón', async () => {
+    const api = fakeApi({
+      listAlerts: () =>
+        Promise.resolve(
+          ok({
+            rows: [
+              ALERT({ id: 1 }),
+              ALERT({ id: 2, kind: 'course_refund_requested', detail: BINGE }),
+            ],
+            total: 2,
+          }),
+        ),
+    });
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+      </MemoryRouter>,
+    );
+    await screen.findByText('Cambia de dispositivo muy seguido');
+    expect(screen.queryByText(/^Vio \d+ de \d+ clases/)).not.toBeInTheDocument();
+    expect(api.listSubjects).not.toHaveBeenCalled();
+    expect(playbackBingeOf('playback_binge', { subject_id: SUBJECT, lessons_seen: 14 })).toBeNull();
+    expect(playbackBingeOf('playback_binge', { ...BINGE, lessons_total: '20' })).toBeNull();
+    expect(playbackBingeOf('device_switching', BINGE)).toBeNull();
+    expect(playbackBingeOf('playback_binge', { ...BINGE, subject_id: 7 })).toEqual({
+      subjectId: null,
+      lessonsSeen: 14,
+      lessonsTotal: 20,
+      windowHours: 24,
+    });
   });
 
   it('un aviso de una compra lleva a esa compra, y la orden no queda en la dirección', async () => {

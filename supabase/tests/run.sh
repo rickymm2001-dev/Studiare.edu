@@ -201,6 +201,10 @@ psql_run -f "$here/outlines_course_access_test.sql"
 # Eliminar una clase (se archiva y conserva su historia) y eliminar una cuenta desde Personas
 # (20270118000003_admin_people_and_lesson_delete.sql). Prefijo ap y se deshace entera
 psql_run -f "$here/admin_people_and_lesson_delete_test.sql"
+# Alerta por consumo raro (20270120000001_playback_binge_alert.sql). Quién dispara y quién no, sin duplicar, los umbrales de
+# platform_settings y el trabajo de cada media hora con la imitación de pg_cron. Va después de las pruebas de cursos, porque
+# antes de sus casos atiende lo que ellas dejaron en la bitácora de entregas. Prefijo bb y se deshace entera
+psql_run -f "$here/playback_binge_alert_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

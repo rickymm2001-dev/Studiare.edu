@@ -338,6 +338,30 @@ Pruebas que lo cuidan (scripts/deploy)
   order by created_at;
   ```
 
+- **20270120000001_playback_binge_alert.sql.** Alerta por consumo raro. Avisa al administrador, en Avisos, cuando una cuenta que no es del equipo pide en 24 horas el video de 60 por ciento o más de las clases de un mismo curso de 8 clases o más, o 25 clases distintas de un curso. Solo avisa, no suspende ni bloquea. Agrega el ajuste playback_binge_policy en platform_settings, las funciones internas playback_binge_rules y detect_playback_binges, el índice lesson_playback_log_delivered_at y el trabajo consumo-raro en pg_cron, a los minutos 7 y 37 de cada hora. No redefine nada del camino del video. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, con comprobación al final (en el plan y en PREGRADO_CHECKS). No pide volver a publicar ninguna Edge Function. Conviene publicar antes la página, que trae el texto del aviso nuevo. Escrita y sin aplicar. Pide el sí de Ricardo
+  - Los umbrales se cambian sin otra migración, desde el editor SQL, con los campos que se quieran
+
+  ```sql
+  update public.platform_settings
+    set value = value || '{"ratioPercent": 70, "absoluteLessons": 30}'::jsonb, updated_at = now()
+    where key = 'playback_binge_policy';
+  ```
+
+  - Los campos son enabled (true), windowHours (24), minCourseLessons (8), ratioPercent (60), absoluteLessons (25) y cooldownDays (7). Con enabled en false deja de avisar sin quitar el trabajo programado. Un valor fuera de rango se ignora y queda el de fábrica
+  - Una cuenta no genera otro aviso del mismo curso mientras tenga uno abierto, ni en los 7 días que siguen a uno atendido
+  - Esta consulta de solo lectura da las cuentas que más clases de un mismo curso pidieron en las últimas 24 horas, sin escribir nada. Sirve para ver cuánto ruido habría antes de aplicarla y para afinar los umbrales
+
+  ```sql
+  select l.user_id, b.subject_id, count(distinct l.lesson_id) as clases_pedidas
+  from public.lesson_playback_log l
+  join public.lessons ls on ls.id = l.lesson_id
+  join public.blocks b on b.id = ls.block_id
+  where l.delivered_at > now() - interval '24 hours' and not l.staff
+  group by l.user_id, b.subject_id
+  order by clases_pedidas desc
+  limit 20;
+  ```
+
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
 

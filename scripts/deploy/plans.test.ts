@@ -842,6 +842,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'stale_checkouts',
         'admin_people_and_lesson_delete',
         'mercadopago_orders',
+        'playback_binge_alert',
       ],
       functions: [
         'lesson-playback',
@@ -970,7 +971,7 @@ const checkRows = (applied: ReadonlySet<string>, query = '') => ({
 });
 
 /**
- * Las comprobaciones de las seis migraciones de pregrado de a2. Cada consulta se reconoce por una de sus columnas
+ * Las comprobaciones de las siete migraciones de pregrado de a2. Cada consulta se reconoce por una de sus columnas
  * (varias se llaman igual, como tablas_nuevas y funciones_nuevas) y da lo que pide el plan cuando su migración está
  * aplicada, y lo contrario (ceros y falsos) cuando falta
  */
@@ -982,6 +983,7 @@ const PREGRADO_CHECKS: readonly { column: string; migration: string }[] = [
   { column: 'el_servidor_encola', migration: 'course_emails' },
   // La aplica b11 antes, porque redefine sync_push_records. En a2 ya está registrada y solo corre su comprobación
   { column: 'apuntes_con_curso', migration: 'outlines_course_access' },
+  { column: 'la_api_detecta', migration: 'playback_binge_alert' },
 ];
 function pregradoCheckRow(applied: ReadonlySet<string>, query: string): Record<string, unknown> {
   const hit = PREGRADO_CHECKS.find((entry) => query.includes(entry.column));
