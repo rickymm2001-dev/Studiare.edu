@@ -11,7 +11,11 @@ import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { readWalletSetup } from '@/features/billing/wallet/walletSetup';
 import type { CartCheckoutFailureReason } from '@/data/commerce/cartCheckout';
-import type { CourseCheckoutResult, CourseMethod } from '@/data/commerce/courseCheckout';
+import type {
+  CartMethod,
+  CourseCheckoutResult,
+  CourseMethod,
+} from '@/data/commerce/courseCheckout';
 import {
   startWithCloud as startCartWithCloud,
   type StartCartFn,
@@ -89,18 +93,27 @@ export function PurchasePanel({
 }: PurchasePanelProps) {
   const navigate = useNavigate();
   const [method, setMethod] = useState<CourseMethod>('card');
-  // El alumno eligió a propósito Apple Pay, Google Pay o tarjeta con Stripe. Solo entonces se montan los botones
-  // directos, porque Stripe no los pinta sin una sesión de pago y pedirla crea una compra pendiente. Si el aparato no
-  // muestra ninguno, el botón Ir a pagar lleva a la página de Stripe con esa misma opción
+  // El alumno eligió a propósito Apple Pay, Google Pay o tarjeta con Stripe, o pulsó Mostrar Apple Pay y Google Pay
+  // cuando la tarjeta ya venía elegida. Solo entonces se montan los botones directos, porque Stripe no los pinta sin
+  // una sesión de pago y pedirla crea una compra pendiente. Si el aparato no muestra ninguno, el botón Ir a pagar lleva
+  // a la página de Stripe con esa misma opción
   const [viaWallet, setViaWallet] = useState(false);
   // Con la llave, Apple Pay y Google Pay salen además como dos botones directos, sin salir de la página
   const directKey = wallets ? walletKey : null;
+  const walletShown = directKey !== null && viaWallet && priceMxn !== null && !demo;
+  // Los botones ya se montaron alguna vez aquí, así que puede haber una compra abierta por create-cart-checkout. Desde
+  // entonces Ir a pagar va por ese mismo camino, que sí cambia la sesión. Por create-course-checkout chocaría con ella
+  // y contestaría pending_overlap hasta que venza
+  const [walletOpened, setWalletOpened] = useState(false);
+  if (walletShown && !walletOpened) setWalletOpened(true);
   const [busy, setBusy] = useState(false);
   // Al volver de la página de pago con atrás, el botón deja de decir «Procesando…»
   usePageRestored(() => {
     setBusy(false);
   });
   const [failure, setFailure] = useState<string | null>(null);
+  const walletsHint =
+    directKey !== null ? text.methods.wallets.hintDirect : text.methods.wallets.hint;
 
   const submitStripe = async () => {
     const result = await start(productId, method);
@@ -120,7 +133,7 @@ export function PurchasePanel({
   // Un carrito de este solo curso. El total esperado es el precio que el panel muestra, leído de la base. Si la base
   // calcula otro no abre nada y contesta price_changed
   // Con courseWallets la tarjeta de Stripe va por el mismo carrito, para que la base cuide los pagos en espera de las dos
-  const submitCart = async (amountMxn: number, cartMethod: 'mercadopago' | 'card') => {
+  const submitCart = async (amountMxn: number, cartMethod: CartMethod) => {
     const result = await startCart({
       productIds: [productId],
       method: cartMethod,
@@ -149,6 +162,10 @@ export function PurchasePanel({
         return;
       }
       await submitCart(priceMxn, wallets && viaWallet ? 'card' : 'mercadopago');
+      return;
+    }
+    if (walletOpened && priceMxn !== null) {
+      await submitCart(priceMxn, method);
       return;
     }
     await submitStripe();
@@ -191,7 +208,7 @@ export function PurchasePanel({
                   {
                     value: 'card' as const,
                     label: text.methods.wallets.label,
-                    description: text.methods.wallets.hint,
+                    description: walletsHint,
                     icon: <WalletMarks />,
                   },
                 ]
@@ -207,12 +224,36 @@ export function PurchasePanel({
             setViaWallet(value === 'card');
           }}
           options={(['card', 'oxxo', 'spei'] as const).map((value) => {
-            const shown = wallets && value === 'card' ? text.methods.wallets : text.methods[value];
-            return { value, label: shown.label, description: shown.hint };
+            const viaWallets = wallets && value === 'card';
+            const shown = viaWallets ? text.methods.wallets : text.methods[value];
+            return {
+              value,
+              label: shown.label,
+              description: viaWallets ? walletsHint : shown.hint,
+            };
           })}
         />
       )}
-      {directKey && viaWallet && priceMxn !== null && !demo ? (
+      {/* Sin Mercado Pago la tarjeta ya viene elegida y elegirla otra vez no avisa. Este botón pide los botones */}
+      {directKey !== null &&
+      !mercadoPago &&
+      method === 'card' &&
+      !viaWallet &&
+      priceMxn !== null &&
+      !demo ? (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="self-start"
+          onClick={() => {
+            setViaWallet(true);
+          }}
+        >
+          {text.showWallets}
+        </Button>
+      ) : null}
+      {directKey !== null && viaWallet && priceMxn !== null && !demo ? (
         <Suspense fallback={null}>
           <CourseWalletPay
             publishableKey={directKey}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // La pantalla de resultado de una compra con carrito (?carrito=), con my_checkout_status simulado
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckoutStatus, CheckoutStatusResult } from '@/data/commerce/cartCheckout';
@@ -134,20 +134,59 @@ describe('compra con carrito en espera', () => {
     });
   });
 
-  it('con tarjeta sin terminar el carrito se queda y se ofrece volver a elegir otra forma de pago', async () => {
-    const load = loader({
-      ok: true,
-      checkout: checkout({
-        status: 'pending',
-        method: 'card',
-        paidAt: null,
-        // La sesión de tarjeta vence a los 31 minutos
-        expiresAt: '2027-01-30T10:31:00Z',
-        items: [item(A, 'Anatomía del tórax', false, 'pending')],
-      }),
-    });
+  /** Un lector que contesta cuando la prueba lo decide, vuelta por vuelta */
+  const stepped = () => {
+    const waiting: ((value: CheckoutStatusResult) => void)[] = [];
+    const load = vi.fn(
+      () =>
+        new Promise<CheckoutStatusResult>((resolve) => {
+          waiting.push(resolve);
+        }),
+    );
+    /** Contesta la vuelta round, contando desde 0, y deja que la pantalla se pinte */
+    const answer = async (round: number, value: CheckoutStatusResult) => {
+      await waitFor(() => {
+        expect(waiting).toHaveLength(round + 1);
+      });
+      await act(async () => {
+        waiting[round]?.(value);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    };
+    return { load, answer };
+  };
+  const unpaidCard: CheckoutStatusResult = {
+    ok: true,
+    checkout: checkout({
+      status: 'pending',
+      method: 'card',
+      paidAt: null,
+      // La sesión de tarjeta vence a los 31 minutos
+      expiresAt: '2027-01-30T10:31:00Z',
+      items: [item(A, 'Anatomía del tórax', false, 'pending')],
+    }),
+  };
+
+  it('con tarjeta, las primeras vueltas solo dicen que se está confirmando y no invitan a pagar otra vez', async () => {
+    const { load, answer } = stepped();
     view({ load });
-    expect(await screen.findByText(result.pendingTitle)).toBeVisible();
+    // Las tres primeras respuestas, unos 12 segundos al ritmo normal. El aviso del pago puede venir en camino
+    for (const round of [0, 1, 2]) {
+      await answer(round, unpaidCard);
+      expect(screen.getByText(result.pendingTitle)).toBeVisible();
+      expect(screen.getByText(result.pendingCard)).toBeVisible();
+      expect(screen.queryByText(copy.unfinished)).toBeNull();
+      expect(screen.queryByRole('link', { name: copy.backToCart })).toBeNull();
+    }
+    expect(readCart()).toEqual([A, B]);
+  });
+
+  it('con tarjeta, si a la tercera vuelta sigue pendiente el carrito se queda y se ofrece volver a él', async () => {
+    const { load, answer } = stepped();
+    view({ load });
+    for (const round of [0, 1, 2]) await answer(round, unpaidCard);
+    expect(screen.queryByText(copy.unfinished)).toBeNull();
+    await answer(3, unpaidCard);
     expect(screen.getByText(result.pendingCard)).toBeVisible();
     expect(screen.getByText(copy.unfinished)).toBeVisible();
     expect(screen.getByRole('link', { name: copy.backToCart })).toHaveAttribute(
@@ -155,10 +194,23 @@ describe('compra con carrito en espera', () => {
       t.lanes.cart.paths.cart,
     );
     // Sigue preguntando por si el pago sí se hizo, y el carrito no se toca
-    await waitFor(() => {
-      expect(load.mock.calls.length).toBeGreaterThan(1);
-    });
+    await answer(4, unpaidCard);
     expect(readCart()).toEqual([A, B]);
+  });
+
+  it('con tarjeta, si el aviso del pago llega en las primeras vueltas nunca se sugiere pagar de otra forma', async () => {
+    const { load, answer } = stepped();
+    view({ load });
+    await answer(0, unpaidCard);
+    expect(screen.queryByText(copy.unfinished)).toBeNull();
+    await answer(1, {
+      ok: true,
+      checkout: checkout({ items: [item(A, 'Anatomía del tórax', true)] }),
+    });
+    expect(screen.getByText(result.paidTitle)).toBeVisible();
+    expect(screen.queryByText(copy.unfinished)).toBeNull();
+    expect(screen.queryByRole('link', { name: copy.backToCart })).toBeNull();
+    expect(readCart()).toEqual([]);
   });
 
   it('con Mercado Pago sin ficha el carrito se queda, y se vacía cuando llega la ficha', async () => {
@@ -170,23 +222,18 @@ describe('compra con carrito en espera', () => {
       expiresAt: '2027-01-30T10:40:00Z',
       items: [item(A, 'Anatomía del tórax', false, 'pending')],
     });
-    let slip = false;
-    const load = vi.fn(() =>
-      Promise.resolve<CheckoutStatusResult>({
-        ok: true,
-        checkout: slip ? { ...open, expiresAt: '2027-02-02T10:00:00Z' } : open,
-      }),
-    );
+    const { load, answer } = stepped();
     view({ load });
-    expect(await screen.findByText(result.pendingMercadoPago)).toBeVisible();
+    await answer(0, { ok: true, checkout: open });
+    expect(screen.getByText(result.pendingMercadoPago)).toBeVisible();
+    expect(screen.queryByText(copy.unfinished)).toBeNull();
+    for (const round of [1, 2, 3]) await answer(round, { ok: true, checkout: open });
     expect(screen.getByText(copy.unfinished)).toBeVisible();
     expect(screen.getByRole('link', { name: copy.backToCart })).toBeVisible();
     expect(readCart()).toEqual([A, B]);
     // El aviso de Mercado Pago alarga el vencimiento cuando el alumno saca su ficha
-    slip = true;
-    await waitFor(() => {
-      expect(readCart()).toEqual([]);
-    });
+    await answer(4, { ok: true, checkout: { ...open, expiresAt: '2027-02-02T10:00:00Z' } });
+    expect(readCart()).toEqual([]);
     expect(screen.queryByText(copy.unfinished)).toBeNull();
     expect(screen.queryByRole('link', { name: copy.backToCart })).toBeNull();
   });

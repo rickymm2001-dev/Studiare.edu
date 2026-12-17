@@ -145,9 +145,11 @@ describe('Mis compras', () => {
         order({ id: IDS.lesson1, title: 'Cancelada', status: 'canceled' }),
         order({ id: IDS.lesson2, title: 'Vencida', status: 'expired' }),
         order({ id: IDS.subject, title: 'Fallida', status: 'failed', method: 'card' }),
+        // En Mercado Pago nadie cierra la compra cuando la ficha vence, así que la fecha manda
         order({
           id: IDS.subjectProduct,
           title: 'Ficha vencida',
+          method: 'mercadopago',
           expiresAt: '2027-01-15T12:00:00Z',
         }),
         order({ id: IDS.order, title: 'Ficha de OXXO' }),
@@ -172,6 +174,36 @@ describe('Mis compras', () => {
     expect(screen.queryByText(text.status.canceled)).toBeNull();
     expect(screen.queryByText(text.status.expired)).toBeNull();
     expect(screen.queryByText(text.status.failed)).toBeNull();
+  });
+
+  it('una transferencia SPEI de Stripe sigue a la vista después de su fecha guardada, sin decir una fecha pasada', async () => {
+    renderScreen({
+      // La transferencia guarda el fin de la sesión, un día después de abrirla, pero su CLABE no vence
+      loadOrders: orders([order({ method: 'spei', expiresAt: '2027-01-15T12:00:00Z' })]),
+      cartEnabled: true,
+      loadCheckouts: () =>
+        Promise.resolve({
+          ok: true as const,
+          checkouts: [
+            {
+              id: IDS.subject,
+              status: 'pending' as const,
+              method: 'spei' as const,
+              chargedMxn: 1,
+              discountMxn: 0,
+              itemCount: 1,
+              createdAt: '2027-01-14T12:00:00Z',
+              paidAt: null,
+            },
+          ],
+        }),
+    });
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    expect(within(list).getByText(text.status.pending)).toBeVisible();
+    expect(within(list).getByText('Transferencia SPEI')).toBeVisible();
+    expect(within(list).queryByText(/15 de enero/)).toBeNull();
+    const carts = await screen.findByRole('list', { name: text.cartListLabel });
+    expect(within(carts).getAllByRole('listitem')).toHaveLength(1);
   });
 
   it('si solo hay intentos sin terminar, dice que todavía no tienes compras', async () => {

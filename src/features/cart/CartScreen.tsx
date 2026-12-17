@@ -118,9 +118,10 @@ function CartBody({
   const withWallets = wallets();
   // Con la llave, Apple Pay y Google Pay salen además como dos botones directos, sin salir de la página
   const directKey = withWallets ? walletKey() : null;
-  // El alumno eligió a propósito «Apple Pay, Google Pay o tarjeta». Solo entonces se montan los botones directos, porque
-  // Stripe no los pinta sin una sesión de pago y pedirla crea una compra pendiente. Si el aparato no muestra ninguno, el
-  // botón Ir a pagar lleva a la página de Stripe con esa misma opción
+  // El alumno eligió a propósito «Apple Pay, Google Pay o tarjeta», o pulsó Mostrar Apple Pay y Google Pay cuando la
+  // tarjeta ya venía elegida. Solo entonces se montan los botones directos, porque Stripe no los pinta sin una sesión de
+  // pago y pedirla crea una compra pendiente. Si el aparato no muestra ninguno, el botón Ir a pagar lleva a la página de
+  // Stripe con esa misma opción
   const [walletAsked, setWalletAsked] = useState(false);
   const [requested, setRequested] = useState<string | null>(null);
   // null es que no ha dicho nada. Los créditos nunca se usan sin que el alumno lo pida
@@ -442,11 +443,30 @@ function CartBody({
                       oxxoOver={oxxoOver}
                       mercadoPago={withMercadoPago}
                       wallets={withWallets}
+                      walletsDirect={directKey !== null}
                     />
                   ) : null}
                 </div>
               </CartPanel>
               <div className={summaryCard}>
+                {/* Sin Mercado Pago la tarjeta ya viene elegida y elegirla otra vez no avisa. Este botón pide los botones */}
+                {directKey &&
+                effectiveMethod === 'card' &&
+                !walletAsked &&
+                quoted &&
+                blocking === null ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="self-start"
+                    onClick={() => {
+                      setWalletAsked(true);
+                    }}
+                  >
+                    {t.lanes.commerce.purchase.showWallets}
+                  </Button>
+                ) : null}
                 {directKey && walletAsked && quoted && blocking === null && !q.refreshing ? (
                   <Suspense fallback={null}>
                     <CourseWalletPay

@@ -3,8 +3,8 @@
 // cada compra con solicitud o con devolución posible lleva un enlace hacia ella. Todo viene del servidor y nada se calcula aquí.
 //
 // Solo salen las compras que cuentan. Las pagadas, las devueltas, las que están en aclaración y las que de verdad esperan
-// un pago (una ficha de OXXO o una transferencia sin vencer). Un intento que el alumno dejó a medias, canceló o dejó vencer
-// no sale, para que cambiar de forma de pago no le llene el historial de «Pendiente» y «Cancelada»
+// un pago (una ficha de OXXO o una transferencia). Un intento que el alumno dejó a medias, canceló o dejó vencer no sale,
+// para que cambiar de forma de pago no le llene el historial de «Pendiente» y «Cancelada»
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -68,10 +68,17 @@ function Detail({ label, value }: { label: string; value: string }) {
 function OrderRow({
   order,
   refund,
+  now,
 }: {
   order: MyOrder;
   refund: Extract<MyCourseRefundsResult, { ok: true }>['refunds'][number] | undefined;
+  now: Date;
 }) {
+  // Una transferencia SPEI sigue en espera después de su fecha guardada. Una fecha pasada no se dice
+  const due =
+    order.expiresAt !== null && Date.parse(order.expiresAt) > now.getTime()
+      ? order.expiresAt
+      : null;
   return (
     <li>
       <Card lift={false} className="flex flex-col gap-3">
@@ -85,13 +92,7 @@ function OrderRow({
           <Detail label={text.method} value={methodLabel(order.method)} />
           <Detail
             label={order.paidAt ? text.paidLabel : text.expiresLabel}
-            value={
-              order.paidAt
-                ? longDate(order.paidAt)
-                : order.expiresAt
-                  ? longDate(order.expiresAt)
-                  : '-'
-            }
+            value={order.paidAt ? longDate(order.paidAt) : due ? longDate(due) : '-'}
           />
         </dl>
         {refund && (refund.requestStatus !== null || refund.canRequest) ? (
@@ -184,7 +185,12 @@ export function MyPurchasesScreen({
     body = (
       <ul aria-label={text.listLabel} className="m-0 flex list-none flex-col gap-3 p-0">
         {shown.map((order) => (
-          <OrderRow key={order.id} order={order} refund={refundByOrder.get(order.id)} />
+          <OrderRow
+            key={order.id}
+            order={order}
+            refund={refundByOrder.get(order.id)}
+            now={current}
+          />
         ))}
       </ul>
     );

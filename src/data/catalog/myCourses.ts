@@ -268,16 +268,19 @@ export function hasPaymentSlip(
 }
 
 /**
- * La regla única de «de verdad espera un pago». Pendiente, con ficha y sin vencer. Una pendiente con tarjeta, o con
- * Mercado Pago sin ficha, es que el alumno abrió la página de pago y no terminó. No hay nada que cobrar ni que
- * enseñarle, lo que eligió sigue en su carrito y puede pagar con otra forma
+ * La regla única de «de verdad espera un pago». Pendiente y con ficha. Una pendiente con tarjeta, o con Mercado Pago
+ * sin ficha, es que el alumno abrió la página de pago y no terminó. No hay nada que cobrar ni que enseñarle, lo que
+ * eligió sigue en su carrito y puede pagar con otra forma.
+ *
+ * El vencimiento solo se mira aquí con Mercado Pago, donde nadie cierra la compra cuando la ficha vence. En Stripe la
+ * cierra el aviso de pago, y la fecha guardada no siempre es la del pago. Una transferencia SPEI guarda el fin de la
+ * sesión (un día) pero su CLABE no vence y sí se acredita después, así que un OXXO o un SPEI pendiente sigue en espera
+ * aunque esa fecha ya haya pasado
  */
 export function isAwaitingPayment(order: PaymentWait, now: Date): boolean {
-  return (
-    order.status === 'pending' &&
-    hasPaymentSlip(order, now) &&
-    (order.expiresAt === null || Date.parse(order.expiresAt) > now.getTime())
-  );
+  if (order.status !== 'pending' || !hasPaymentSlip(order, now)) return false;
+  if (order.method !== 'mercadopago') return true;
+  return order.expiresAt !== null && Date.parse(order.expiresAt) > now.getTime();
 }
 
 /** Las compras que siguen en espera de pago, con la regla de isAwaitingPayment */

@@ -32,6 +32,9 @@ export const commerceLaneText = {
       wallets: {
         label: 'Apple Pay, Google Pay o tarjeta',
         hint: 'Te llevamos a la página de pago de Stripe. Si tu teléfono o tu navegador tienen Apple Pay o Google Pay, pagas con un toque. Tu acceso se activa al instante.',
+        // Con la llave publicable de Stripe los botones de la billetera salen en la misma página
+        hintDirect:
+          'Si tu teléfono o tu navegador tienen Apple Pay o Google Pay, sus botones salen aquí mismo y pagas con un toque. Con tarjeta, Ir a pagar te lleva a la página de Stripe. Tu acceso se activa al instante.',
       },
       // Con la bandera courseMercadoPago es la única forma de pago, en el carrito y en la compra de un solo curso
       mercadopago: {
@@ -41,6 +44,8 @@ export const commerceLaneText = {
     },
     priceLabel: 'Precio',
     priceMissing: 'Este curso todavía no tiene precio.',
+    // Sin Mercado Pago la tarjeta ya viene elegida. Los botones de la billetera se piden con este botón
+    showWallets: 'Mostrar Apple Pay y Google Pay',
     submit: 'Ir a pagar',
     // Plazo y porcentaje de la política de devoluciones (docs legales). Los aplica el servidor
     refundNote:
