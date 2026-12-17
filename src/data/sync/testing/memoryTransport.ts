@@ -3,6 +3,8 @@
 // que ya hay, un evento con el mismo ID se ignora y cada cambio recibe un contador que crece. Con el
 // plan Gratis aplica la regla de los apuntes de 20261021000001_free_plan_locks.sql: ignora uno nuevo
 // o cambiado sin error y solo guarda la marca de borrado de uno que ya tenía, sobre lo que ya tenía.
+// Con courseAccess los guarda aunque el plan sea Gratis, como outlines_open de
+// 20270118000002_outlines_course_access.sql.
 // Se puede apagar, hacer fallar o adelantar su reloj. Solo lo usan las pruebas.
 import { canUse, type PlanKey } from '@/config/billing';
 import type { WireEvent, WireRecord } from '@/engines/sync';
@@ -28,6 +30,16 @@ export interface MemoryServer {
    * suben todo. Con free los apuntes siguen la regla del plan Gratis
    */
   plan: PlanKey;
+  /**
+   * La cuenta tiene las herramientas o un curso vigente (pregrado). Con eso el servidor guarda los apuntes
+   * aunque el plan sea Gratis, como outlines_open. Por omisión no
+   */
+  courseAccess: boolean;
+}
+
+/** Si el servidor guarda los apuntes de la cuenta, como outlines_open. Es lo que contesta my_outlines_open */
+export function outlinesOpenOn(server: MemoryServer): boolean {
+  return canUse(server.plan, 'outlines') || server.courseAccess;
 }
 
 export function createMemoryServer(): MemoryServer {
@@ -42,12 +54,13 @@ export function createMemoryServer(): MemoryServer {
     pushedRecords: [],
     pushedEvents: [],
     plan: 'monthly',
+    courseAccess: false,
   };
 }
 
 /**
  * Lo que guarda el servidor de un registro que llegó, o null si lo ignora. Una fecha más nueva
- * reemplaza a la que ya hay. En Gratis un apunte solo entra como marca de borrado de uno que ya estaba,
+ * reemplaza a la que ya hay. En Gratis y sin curso un apunte solo entra como marca de borrado de uno que ya estaba,
  * con lo que ya tenía y sus dos fechas nuevas, y una marca posterior al cambio se rechaza
  */
 function accepted(
@@ -56,7 +69,7 @@ function accepted(
   existing: WireRecord | undefined,
 ): WireRecord | null {
   const newer = !existing || record.updatedAt > existing.updatedAt;
-  if (record.kind !== 'outline' || canUse(server.plan, 'outlines')) {
+  if (record.kind !== 'outline' || outlinesOpenOn(server)) {
     return newer ? structuredClone(record) : null;
   }
   if (record.deletedAt === null) return null;

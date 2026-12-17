@@ -61,8 +61,10 @@ const grantsCourse = (entry: AccessEntry): boolean =>
 /**
  * Si el alumno tiene las herramientas (apuntes y repaso) abiertas. Por ahora cuenta un acceso vigente de
  * herramientas O cualquier acceso vigente a un curso.
- * PENDIENTE de confirmar con Ricardo. La alternativa es que cuenten solo las herramientas. Esa regla vive
- * solo aquí, y cambiarla es cambiar esta función
+ * PENDIENTE de confirmar con Ricardo. La alternativa es que cuenten solo las herramientas. En el cliente esa
+ * regla vive solo aquí. El servidor la repite en outlines_open (20270118000002_outlines_course_access.sql), que
+ * decide si los apuntes se guardan en la nube y suma el plan de pago del ENARM. Cambiar esta función es cambiar
+ * también aquella, o los apuntes de quien ve Apuntes abierto se quedarían solo en su dispositivo
  */
 export function hasToolsAccess(rows: readonly AccessEntry[], now: Date): boolean {
   return rows.some(

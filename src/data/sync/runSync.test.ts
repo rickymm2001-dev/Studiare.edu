@@ -8,7 +8,12 @@ import type { Outline } from '../schemas/outlines';
 import { UserSettingsSchema } from '../schemas/people';
 import { makeUser, newId, testApi } from '../testing/fixtures';
 import { runSync, type SyncResult } from './runSync';
-import { createMemoryServer, memoryTransport, type MemoryServer } from './testing/memoryTransport';
+import {
+  createMemoryServer,
+  memoryTransport,
+  outlinesOpenOn,
+  type MemoryServer,
+} from './testing/memoryTransport';
 import { SyncTransportError, type Page, type PulledRecord, type SyncTransport } from './transport';
 
 const AUTH = 'cuenta-de-prueba';
@@ -23,6 +28,7 @@ interface Device {
     transport?: SyncTransport;
     authId?: string;
     plan?: PlanKey;
+    outlinesOpen?: () => Promise<boolean | undefined>;
     supportedEventVersion?: number;
   }) => Promise<SyncResult>;
 }
@@ -49,6 +55,7 @@ function device(server: MemoryServer): Device {
         userId,
         authId: overrides?.authId ?? AUTH,
         ...(overrides?.plan ? { plan: overrides.plan } : {}),
+        ...(overrides?.outlinesOpen ? { outlinesOpen: overrides.outlinesOpen } : {}),
         ...(overrides?.supportedEventVersion
           ? { supportedEventVersion: overrides.supportedEventVersion }
           : {}),
@@ -671,6 +678,171 @@ describe('apuntes con el plan Gratis', () => {
     ok(await b.sync({ plan: 'free' }));
     expect(await b.api.repos.outlines.get(made.outline.id)).toBeUndefined();
     expect(await b.api.repos.outlines.getRaw(made.outline.id)).toMatchObject({ deletedAt: stamp });
+  });
+});
+
+// En pregrado el servidor también guarda los apuntes con las herramientas o con un curso vigente, sin plan de
+// pago (20270118000002_outlines_course_access.sql). La sincronización se lo pregunta con outlinesOpen
+describe('apuntes con un curso vigente y sin plan de pago (pregrado)', () => {
+  /** La pregunta al servidor, como my_outlines_open, con la cuenta de cuántas veces se hizo */
+  const asking = (server: MemoryServer) => {
+    const asked = { times: 0 };
+    const outlinesOpen = () => {
+      asked.times += 1;
+      return Promise.resolve<boolean | undefined>(outlinesOpenOn(server));
+    };
+    return { asked, outlinesOpen };
+  };
+
+  it('quien compra un curso sube sus apuntes, también los que el servidor le ignoró antes', async () => {
+    const server = createMemoryServer();
+    server.plan = 'free';
+    const a = device(server);
+    const made = await fill(a);
+    const { outlinesOpen } = asking(server);
+    // Sin plan y sin curso. El apunte no sube y queda anotado
+    ok(await a.sync({ plan: 'free', outlinesOpen }));
+    expect(server.records.has(`outline:${made.outline.id}`)).toBe(false);
+    expect((await a.api.repos.syncState.get(a.userId))?.outlinesPending).toBe(true);
+
+    // Compra un curso. El plan sigue en Gratis y el apunte sube sin haber cambiado
+    server.courseAccess = true;
+    a.clock.seconds += 120;
+    const bought = ok(await a.sync({ plan: 'free', outlinesOpen }));
+    expect(bought.recordsPushed).toBe(1);
+    expect(server.records.get(`outline:${made.outline.id}`)?.record.data.title).toBe('Apunte');
+    expect((await a.api.repos.syncState.get(a.userId))?.outlinesPending).toBe(false);
+
+    // Uno nuevo sube a la primera, sin quedar pendiente, y otro dispositivo recibe los dos
+    a.clock.seconds += 120;
+    const second = outlineOf(a, made.deck.id);
+    await a.api.repos.outlines.put(second);
+    a.clock.seconds += 120;
+    expect(ok(await a.sync({ plan: 'free', outlinesOpen })).recordsPushed).toBe(1);
+    expect(server.records.has(`outline:${second.id}`)).toBe(true);
+    expect((await a.api.repos.syncState.get(a.userId))?.outlinesPending).toBe(false);
+    const b = device(server);
+    b.clock.seconds = a.clock.seconds + 60;
+    ok(await b.sync({ plan: 'free', outlinesOpen }));
+    expect(await b.api.repos.outlines.get(made.outline.id)).toMatchObject({ title: 'Apunte' });
+    expect(await b.api.repos.outlines.get(second.id)).toBeDefined();
+  });
+
+  it('si el acceso vence, lo nuevo vuelve a quedar pendiente y sube al renovar', async () => {
+    const server = createMemoryServer();
+    server.plan = 'free';
+    server.courseAccess = true;
+    const a = device(server);
+    const made = await fill(a);
+    const { outlinesOpen } = asking(server);
+    ok(await a.sync({ plan: 'free', outlinesOpen }));
+    expect(server.records.has(`outline:${made.outline.id}`)).toBe(true);
+
+    server.courseAccess = false;
+    a.clock.seconds = 300;
+    await a.api.repos.outlines.put({
+      ...made.outline,
+      title: 'Cambio sin curso',
+      updatedAt: at(300).toISOString(),
+    });
+    a.clock.seconds = 400;
+    ok(await a.sync({ plan: 'free', outlinesOpen }));
+    expect(server.records.get(`outline:${made.outline.id}`)?.record.data.title).toBe('Apunte');
+    expect((await a.api.repos.syncState.get(a.userId))?.outlinesPending).toBe(true);
+
+    server.courseAccess = true;
+    a.clock.seconds = 600;
+    ok(await a.sync({ plan: 'free', outlinesOpen }));
+    expect(server.records.get(`outline:${made.outline.id}`)?.record.data.title).toBe(
+      'Cambio sin curso',
+    );
+    expect((await a.api.repos.syncState.get(a.userId))?.outlinesPending).toBe(false);
+  });
+
+  it('mientras no se sabe, nada se da por subido ni se pierde, y sube con el primer sí', async () => {
+    // El servidor todavía ignora los apuntes de quien tiene un curso (la migración sin aplicar) y la pregunta
+    // falla, no contesta o truena. La marca de pendiente no se quita
+    const server = createMemoryServer();
+    server.plan = 'free';
+    const a = device(server);
+    const made = await fill(a);
+    ok(await a.sync({ plan: 'free', outlinesOpen: () => Promise.resolve(undefined) }));
+    a.clock.seconds += 120;
+    ok(await a.sync({ plan: 'free', outlinesOpen: () => Promise.reject(new Error('sin red')) }));
+    expect(server.records.has(`outline:${made.outline.id}`)).toBe(false);
+    expect((await a.api.repos.syncState.get(a.userId))?.outlinesPending).toBe(true);
+    expect(await a.api.repos.outlines.get(made.outline.id)).toMatchObject({ title: 'Apunte' });
+
+    // Ya con la migración aplicada y el curso vigente, contesta que sí y el apunte sube
+    server.courseAccess = true;
+    a.clock.seconds += 120;
+    const { outlinesOpen } = asking(server);
+    expect(ok(await a.sync({ plan: 'free', outlinesOpen })).recordsPushed).toBe(1);
+    expect(server.records.has(`outline:${made.outline.id}`)).toBe(true);
+    expect((await a.api.repos.syncState.get(a.userId))?.outlinesPending).toBe(false);
+  });
+
+  it('si la pregunta falla con el servidor ya abierto, el apunte llega y la marca se quita con el primer sí', async () => {
+    const server = createMemoryServer();
+    server.plan = 'free';
+    server.courseAccess = true;
+    const a = device(server);
+    const made = await fill(a);
+    ok(await a.sync({ plan: 'free', outlinesOpen: () => Promise.resolve(undefined) }));
+    expect(server.records.has(`outline:${made.outline.id}`)).toBe(true);
+    expect((await a.api.repos.syncState.get(a.userId))?.outlinesPending).toBe(true);
+
+    const { outlinesOpen } = asking(server);
+    a.clock.seconds += 120;
+    const seq = server.seq;
+    // Lo que ya está en el servidor tal cual vuelve en la bajada y no se manda otra vez
+    expect(ok(await a.sync({ plan: 'free', outlinesOpen })).recordsPushed).toBe(0);
+    expect(server.seq).toBe(seq);
+    expect((await a.api.repos.syncState.get(a.userId))?.outlinesPending).toBe(false);
+    a.clock.seconds += 120;
+    expect(ok(await a.sync({ plan: 'free', outlinesOpen })).recordsPushed).toBe(0);
+  });
+
+  it('solo pregunta al servidor cuando el plan no alcanza y hay apuntes en juego', async () => {
+    const server = createMemoryServer();
+    server.plan = 'free';
+    server.courseAccess = true;
+    const a = device(server);
+    const { asked, outlinesOpen } = asking(server);
+    // Solo un mazo. No hay apuntes por subir ni pendientes
+    const deck = deckOf(a);
+    await a.api.repos.decks.put(deck);
+    ok(await a.sync({ plan: 'free', outlinesOpen }));
+    expect(asked.times).toBe(0);
+
+    // Con un apunte por subir pregunta una vez, y ya subido no vuelve a preguntar
+    a.clock.seconds += 120;
+    await a.api.repos.outlines.put(outlineOf(a, deck.id));
+    a.clock.seconds += 120;
+    ok(await a.sync({ plan: 'free', outlinesOpen }));
+    expect(asked.times).toBe(1);
+    a.clock.seconds += 120;
+    ok(await a.sync({ plan: 'free', outlinesOpen }));
+    expect(asked.times).toBe(1);
+
+    // Con un plan de pago manda el plan y no se pregunta
+    server.plan = 'monthly';
+    a.clock.seconds += 120;
+    await a.api.repos.outlines.put(outlineOf(a, deck.id));
+    a.clock.seconds += 120;
+    ok(await a.sync({ plan: 'monthly', outlinesOpen }));
+    expect(asked.times).toBe(1);
+  });
+
+  it('sin la pregunta manda el plan, como en la construcción del ENARM', async () => {
+    const server = createMemoryServer();
+    server.plan = 'free';
+    server.courseAccess = true;
+    const a = device(server);
+    await fill(a);
+    ok(await a.sync({ plan: 'free' }));
+    // El servidor lo guardó, pero el navegador no lo da por subido sin un plan de pago
+    expect((await a.api.repos.syncState.get(a.userId))?.outlinesPending).toBe(true);
   });
 });
 
