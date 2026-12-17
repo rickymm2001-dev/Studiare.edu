@@ -24,7 +24,7 @@ Tratamos los datos de la lista. No tratamos datos sensibles de salud tuyos, porq
 - Nombre completo y universidad. Son opcionales. Los puedes dar al completar tu registro o en tu Perfil, y los cambias o los quitas cuando quieras. Solo los ven tú y el equipo que administra Studiare. Tus instructores y los demás alumnos ven tu alias.
 - Edad mínima. Al crear tu cuenta confirmas que tienes 18 años o más. Guardamos solo la fecha y la hora en que lo confirmaste, no tu fecha de nacimiento.
 - Dispositivos. Tu cuenta solo puede estar abierta en un dispositivo a la vez. Guardamos un identificador de cada dispositivo donde la abres, cuándo lo registraste, la última vez que lo usaste y cuándo lo diste de baja. Si entras desde un dispositivo nuevo, te mandamos un código a tu correo.
-- Avance en las clases. Cuánto ves de cada clase y hasta dónde llegaste, para mostrarte tu avance en Mis cursos y para saber qué parte de lo que compraste viste, que es lo que decide la devolución.
+- Avance en las clases. Cuánto ves de cada clase y hasta dónde llegaste, para mostrarte tu avance en Mis cursos y para saber qué parte de lo que compraste viste, que es lo que decide la devolución. También guardamos qué clases abres y cuándo.
 - Marca de agua. Mientras ves un video, la plataforma pone sobre el reproductor tu correo. Sirve para desalentar que se comparta o se grabe el contenido y para saber de qué cuenta salió una copia si llega a pasar.
 - Cuestionarios. Tus respuestas, tu calificación y la fecha de cada intento.
 - Apuntes y repaso. Lo que escribes en tus apuntes y tarjetas y cómo te va en el repaso espaciado, para que sigas tu estudio. Se guarda en tu dispositivo y se sincroniza con tu cuenta.
@@ -55,7 +55,7 @@ Para lo que necesitamos hacer para darte el servicio.
 - Reconocer tu cuenta cuando nos escribes o la revisamos, y saber en qué universidades estudian nuestros alumnos, si nos diste tu nombre completo y tu universidad.
 - Cobrar tus compras, activar tu acceso por 12 meses y mostrarte tus cursos, videos, archivos y cuestionarios.
 - Cuidar que la cuenta no se comparta, con la sesión única, el código para dispositivos nuevos y la marca de agua de los videos.
-- Cuidar que el contenido no se grabe ni se reparta. Con tu avance en las clases, la plataforma avisa al equipo cuando una cuenta ve un curso casi completo de corrido, para que lo revise.
+- Cuidar que el contenido no se grabe ni se reparta. Con el registro de las clases que abres, la plataforma puede avisar al equipo cuando una cuenta abre casi todas las clases de un curso en poco tiempo, para que lo revise.
 - Calcular qué parte de lo que compraste has visto, para aplicar la regla de devolución.
 - Llevar tus créditos Studiare y, si eres promotor, tus comisiones, y saber quién invitó a quién para calcularlos.
 - Darte tus herramientas de estudio, como apuntes, repaso espaciado y cuestionarios.

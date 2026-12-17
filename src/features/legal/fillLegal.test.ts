@@ -301,7 +301,9 @@ describe('las reglas del negocio dichas en los textos', () => {
     expect(terms).toMatch(
       /oculta el video cuando detecta un atajo de teclado para capturar la pantalla/,
     );
-    expect(terms).toMatch(/avisa al equipo cuando una cuenta ve un curso casi completo de corrido/);
+    expect(terms).toMatch(
+      /puede avisar al equipo cuando una cuenta abre casi todas las clases de un curso en poco tiempo/,
+    );
     expect(terms).toMatch(
       /podemos suspender o cerrar tu cuenta y quitarte el acceso a lo que compraste/,
     );
@@ -318,7 +320,7 @@ describe('las reglas del negocio dichas en los textos', () => {
 
   it('el aviso dice que el avance sirve para avisar al equipo de un consumo raro', () => {
     expect(privacy).toMatch(
-      /Cuidar que el contenido no se grabe ni se reparta\. Con tu avance en las clases, la plataforma avisa al equipo/,
+      /Cuidar que el contenido no se grabe ni se reparta\. Con el registro de las clases que abres, la plataforma puede avisar al equipo/,
     );
     expect(legalText.onboarding.summary).toMatch(
       /Los videos llevan tu correo como marca de agua\./,

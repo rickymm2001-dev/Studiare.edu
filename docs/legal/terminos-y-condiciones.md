@@ -98,7 +98,7 @@ Tu uso es personal y para estudiar. Los videos llevan tu correo como marca de ag
 
 ## Si grabas o compartes el contenido
 
-La plataforma oculta el video cuando detecta un atajo de teclado para capturar la pantalla, y avisa al equipo cuando una cuenta ve un curso casi completo de corrido.
+La plataforma oculta el video cuando detecta un atajo de teclado para capturar la pantalla, y puede avisar al equipo cuando una cuenta abre casi todas las clases de un curso en poco tiempo.
 
 Si detectamos que grabaste, capturaste o compartiste contenido de los cursos, o que de tu cuenta salió una copia, podemos suspender o cerrar tu cuenta y quitarte el acceso a lo que compraste.
 

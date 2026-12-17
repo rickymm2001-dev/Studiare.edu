@@ -57,8 +57,9 @@ Aviso para C2. Las miniaturas de Bunny se piden con el id del video. No se usan 
 
 ## 5. Marca de agua y pantalla completa
 
-- Cuatro puntos con el correo y el código opaco del alumno, que cambian de lugar cada 6 segundos y saltan a otro cuadrante cada vez. Pequeños y de baja opacidad para no tapar el video
-- El código opaco son los primeros 8 caracteres hexadecimales de SHA-256 de la cadena studiare-wm-v1 seguida del id de la cuenta. Con él se identifica de quién es una filtración recalculándolo para las cuentas candidatas
+- Cuatro puntos con el correo del alumno, que cambian de lugar cada 6 segundos y saltan a otro cuadrante cada vez. Pequeños y de baja opacidad para no tapar el video
+- Desde el 17 de diciembre de 2026 la marca muestra solo el correo, por pedido de Ricardo. El servidor sigue mandando el código opaco (los primeros 8 caracteres hexadecimales de SHA-256 de la cadena studiare-wm-v1 seguida del id de la cuenta) y la marca lo usa solo de respaldo si el correo llegara vacío
+- Escudo de captura. Con Impr Pant, Win+Shift, Cmd+Shift, Win+Alt, Win+G o Ctrl+Shift+S el reproductor pausa el video y lo tapa con una capa negra unos segundos (src/features/video/useCaptureShield.ts, con sus límites anotados ahí). También se bloquean el clic derecho, el arrastre, la selección, la impresión y la ventana flotante donde el navegador respeta la política
 - Vive en el mismo contenedor del marco. La pantalla completa es de ese contenedor, y el marco no recibe permiso de pantalla completa. Si el navegador no deja agrandar un elemento (iPhone), el contenedor se pone fijo sobre toda la ventana con estilos, y Esc sale
 - Vigilancia. Cada 2 segundos y al cambiar el contenedor se revisa que la capa exista, tenga al menos tres puntos y esté a la vista. Si alguien la borra o la esconde, el marco se desmonta y aparece un aviso con botón para volver a cargar. No es infalible, solo sube el costo de quitarla
 

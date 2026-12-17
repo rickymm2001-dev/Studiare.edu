@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  SHIELD_BLUR_CHECK_MS,
   SHIELD_BLUR_WINDOW_MS,
   SHIELD_CONFIRM_MS,
   SHIELD_HOLD_MS,
@@ -273,21 +274,49 @@ describe('useCaptureShield', () => {
       expect(shielded()).toBe(false);
     });
 
-    it('Cmd+Shift y nada más dentro de un campo tapa y pausa tras la espera', () => {
-      // La tercera tecla se la quedó el sistema. Era una captura
+    it('Cmd+Shift y nada más dentro de un campo tapa y pausa al soltar, sin reloj', () => {
+      // La tercera tecla se la quedó el sistema. Era una captura. Mientras siguen apretadas no pasa nada
       const { shielded, onCapture } = setup(MAC);
       const field = notesField();
       press(META, field);
       press(META_SHIFT, field);
-      wait(SHIELD_CONFIRM_MS - 1);
+      wait(SHIELD_CONFIRM_MS * 20);
       expect(shielded()).toBe(false);
       expect(onCapture).not.toHaveBeenCalled();
-      wait(1);
+      release({ key: 'Shift', metaKey: true }, field);
       expect(shielded()).toBe(true);
       expect(onCapture).toHaveBeenCalledTimes(1);
-      release({ key: 'Shift', metaKey: true }, field);
       wait(SHIELD_HOLD_MS);
       expect(shielded()).toBe(false);
+    });
+
+    it('dentro de un campo, una tercera tecla que tarda en llegar no tapa ni pausa', () => {
+      // Seleccionar texto con Cmd+Shift y la flecha, sin prisa
+      const { shielded, onCapture } = setup(MAC);
+      const field = notesField();
+      press(META, field);
+      press(META_SHIFT, field);
+      wait(SHIELD_CONFIRM_MS * 4);
+      press(withMetaShift('ArrowLeft'), field);
+      release({ key: 'Shift', metaKey: true }, field);
+      release({ key: 'Meta' }, field);
+      wait(SHIELD_HOLD_MS);
+      expect(shielded()).toBe(false);
+      expect(onCapture).not.toHaveBeenCalled();
+    });
+
+    it('un clic con el par en duda no es una captura', () => {
+      // Cmd+Shift+clic abre un enlace de los apuntes en otra pestaña
+      const { shielded, onCapture } = setup(MAC);
+      const field = notesField();
+      press(META, field);
+      press(META_SHIFT, field);
+      fireEvent.pointerDown(field, { metaKey: true, shiftKey: true });
+      release({ key: 'Shift', metaKey: true }, field);
+      release({ key: 'Meta' }, field);
+      wait(SHIELD_HOLD_MS);
+      expect(shielded()).toBe(false);
+      expect(onCapture).not.toHaveBeenCalled();
     });
 
     it('dentro de un campo, soltar antes de la espera sin tercera tecla también se da por captura', () => {
@@ -442,13 +471,46 @@ describe('useCaptureShield', () => {
       expect(shielded()).toBe(false);
       wait(50);
       fireEvent.blur(window);
+      // Tapa ya. La pausa espera a ver que la pestaña sigue a la vista
       expect(shielded()).toBe(true);
+      expect(onCapture).not.toHaveBeenCalled();
+      wait(SHIELD_BLUR_CHECK_MS);
       expect(onCapture).toHaveBeenCalledTimes(1);
       wait(60_000);
       expect(shielded()).toBe(true);
       expect(onCapture).toHaveBeenCalledTimes(1);
       fireEvent.focus(window);
       wait(SHIELD_HOLD_MS);
+      expect(shielded()).toBe(false);
+    });
+
+    it('si la pestaña quedó escondida fue un atajo del navegador. No pausa y la capa se quita', () => {
+      // Cmd+Shift+T o cambiar de pestaña. El navegador se queda con la tercera tecla y esconde la página
+      const { shielded, onCapture } = setup(MAC);
+      const field = notesField();
+      press(META, field);
+      press(META_SHIFT, field);
+      fireEvent.blur(window);
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      wait(SHIELD_BLUR_CHECK_MS);
+      expect(shielded()).toBe(false);
+      expect(onCapture).not.toHaveBeenCalled();
+      fireEvent.focus(window);
+      wait(SHIELD_HOLD_MS);
+      expect(shielded()).toBe(false);
+      expect(onCapture).not.toHaveBeenCalled();
+    });
+
+    it('si el aviso de foco no llega, una tecla o un clic en la página quitan la espera', () => {
+      const { shielded } = setup();
+      release({ key: 'PrintScreen' });
+      fireEvent.blur(window);
+      wait(60_000);
+      expect(shielded()).toBe(true);
+      fireEvent.pointerDown(window);
+      wait(SHIELD_HOLD_MS - 1);
+      expect(shielded()).toBe(true);
+      wait(1);
       expect(shielded()).toBe(false);
     });
 
@@ -527,6 +589,22 @@ describe('useCaptureShield', () => {
     expect(shielded()).toBe(true);
     wait(1);
     expect(shielded()).toBe(false);
+  });
+
+  it('un aviso de teclado sin tecla no rompe nada', () => {
+    // El autorrelleno del navegador manda un keydown que no es de teclado
+    const { shielded, onCapture } = setup();
+    const errors: string[] = [];
+    const onError = (event: ErrorEvent) => {
+      errors.push(event.message);
+      event.preventDefault();
+    };
+    window.addEventListener('error', onError);
+    window.dispatchEvent(new Event('keydown'));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+    expect(shielded()).toBe(false);
+    expect(onCapture).not.toHaveBeenCalled();
   });
 
   it('no cancela ni detiene las teclas, solo las escucha', () => {
