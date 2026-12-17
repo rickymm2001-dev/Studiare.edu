@@ -1383,3 +1383,17 @@ Preguntas para Ricardo que no frenan
 - Los textos de los indicadores ya no se cortan con puntos suspensivos. Son más cortos y bajan a dos líneas si no caben
 - Tu año de estudio ya no repite el título dentro del panel (queda solo para el lector de pantalla)
 - La píldora del Pomodoro en la barra solo aparece en pregrado, porque en el ENARM sacaba la barra del teléfono de la pantalla
+
+### Láminas editadas del PPT de vistas del alumno, 1 a 8, 10 y 11 (16 y 17 dic 2026, pedido de Ricardo)
+- Ricardo editó en PowerPoint las láminas que marcó con «Editada» y pidió aplicarlas. Las demás esperan a que las edite, no se tocan antes
+- Láminas 1 a 8. Crear contraseña (cuenta migrada), catálogo, ficha del curso, carrito y perfil del instructor
+- Perfil del instructor con seis datos opcionales nuevos. Migración 20270117000001_instructor_extras, aplicada a la base real el 16 de diciembre con el sí de Ricardo y sumada al plan a2
+- Lámina 10, Mis cursos. Dos columnas en computadora, tarjeta por curso con anillo de avance, lista de clases y Continúa donde te quedaste. La devolución sale de Mis cursos y se pide en Cuenta, Mis compras (decisión de Ricardo), con una nota que lleva ahí
+- Lámina 11, Clase. Sin migas, sin ruta de pasos, sin Video amplio, sin la tarjeta ¿Te atoraste? ni la de clase siguiente. Panel con Apuntes, Tarjetas y Mis dudas, botones en columna junto al recuadro, Crear tarjeta y Guardar duda debajo, Repasar tarjetas sobre el temario
+- Guardar duda reemplaza a Guardar minuto. Guarda la línea donde se escribe, con el minuto del video, en la carpeta Mis dudas. Las dudas viven solo en el dispositivo del alumno (localStorage, sin tabla nueva). El botón verde manda todas las pendientes juntas por WhatsApp al instructor, solo si el curso tiene seguimiento, y lleva la cuenta de las que faltan
+- La leyenda de marcas, que Ricardo anotó que no se entendía, es ahora una ayuda plegada con ejemplos que no son de medicina, en dos grupos (marcas que hacen tarjeta y marcas para ordenar los apuntes)
+- El visor de clases dejó los degradados (franjas sólidas), porque la prueba de diseño no los permite fuera de la portada
+- Pruebas. check, sql y e2e de pregrado en verde en el commit que se publica
+- Auditoría con usuarios simulados, 12 personas en 2 corridas (6 en computadora y 6 en teléfono) sobre capturas de la app local con la nube simulada. Todos los hallazgos son sintéticos
+  - Corregido porque se repitió. Guardar duda se entendía como mandar (el aviso dice ahora el paso que falta y el botón verde lleva la cuenta), en el teléfono el aviso quedaba tapado por lo fijo (ahora va en la fila fija), la ayuda decía que toda marca hace tarjeta (se separó en dos grupos y nombra el botón Crear tarjeta y la pestaña Tarjetas), al abrir la ayuda en el teléfono el primer renglón quedaba tapado, y Mis dudas no decía que las dudas no se ven en otro dispositivo
+  - Anotado para Ricardo, sin tocar porque es diseño suyo o de otra tanda. La unidad no muestra su precio antes de agregarla, en el teléfono Comprar curso completo queda lejos de los precios, el carrito dice «1 curso» al comprar una unidad, las dos tarjetas de acompañamiento parecen planes a elegir, «menos del 10 %» no dice de qué, «+ En tu carrito» conserva el signo de más, Aplicar del cupón queda más abajo que su campo, y en Mis cursos la lista de clases no marca cuál va a medias

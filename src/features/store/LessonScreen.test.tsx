@@ -790,6 +790,8 @@ describe('Apuntes de la clase', () => {
     tick({ part: 1, seconds: 754.4 });
     await pressSave();
     expect(await screen.findByText(lessonLaneText.notes.doubtSavedAt('12:34'))).toBeVisible();
+    // Sin WhatsApp del instructor el aviso no habla del botón verde
+    expect(feedback()).not.toHaveTextContent(lessonLaneText.notes.doubtSendHint);
     expect(readDoubts(USER.id)).toMatchObject([
       {
         subjectSlug: 'materia-de-prueba',
@@ -842,7 +844,12 @@ describe('Apuntes de la clase', () => {
     const { seedLine } = await openNotes(undefined, withSupport);
     await pressSave();
     expect(readDoubts(USER.id)).toHaveLength(1);
-    fireEvent.click(await screen.findByRole('button', { name: lessonLaneText.notes.sendDoubts }));
+    // Guardar no es mandar. El aviso dice el paso que falta y el botón verde lleva la cuenta de lo pendiente
+    expect(feedback()).toHaveTextContent(lessonLaneText.notes.doubtSendHint);
+    const send = await screen.findByRole('button', { name: lessonLaneText.notes.sendDoubts });
+    expect(send).toHaveTextContent('1');
+    fireEvent.click(send);
+    expect(send).toHaveTextContent('');
     expect(open).toHaveBeenCalledTimes(1);
     const link = decodeURIComponent(String(open.mock.calls[0]?.[0]));
     expect(link).toContain('wa.me/5215500000000');

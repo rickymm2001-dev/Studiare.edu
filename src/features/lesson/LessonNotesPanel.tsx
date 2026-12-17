@@ -49,7 +49,7 @@ import { useOutlineAutosave, type SaveStatus } from '../outlines/useOutlineAutos
 import { useLessonClock } from '../video/useLessonClock';
 import { useLoaded } from '../store/useLoaded';
 import { WhatsAppIcon } from '../support/WhatsAppIcon';
-import { addDoubt, cleanDoubtText, type DoubtTarget } from './doubts';
+import { addDoubt, cleanDoubtText, pendingDoubts, useDoubts, type DoubtTarget } from './doubts';
 import { MarksHelp } from './MarksHelp';
 import { MomentButton } from './MomentButton';
 import { momentClock } from './momentLabel';
@@ -134,6 +134,10 @@ function NotesBody({
   const [announcement, setAnnouncement] = useState('');
   // El aviso de que se guardó se quita solo. Los demás esperan a que el alumno siga con sus apuntes
   const [fleeting, setFleeting] = useState(false);
+  // Tras guardar una duda, con WhatsApp del instructor, el aviso dice el paso que falta
+  const [sendHint, setSendHint] = useState(false);
+  // Las dudas del curso que faltan por mandar. El botón verde lleva la cuenta
+  const pending = pendingDoubts(useDoubts(userId), target.subjectSlug).length;
   const [busy, setBusy] = useState(false);
   const activeLine = useRef<string | null>(null);
   // Donde el editor pinta Crear tarjeta en computadora, junto a Guardar duda
@@ -148,8 +152,9 @@ function NotesBody({
       window.clearTimeout(timer);
     };
   }, [fleeting, announcement]);
-  const announce = useCallback((message: string, passing = false) => {
+  const announce = useCallback((message: string, passing = false, hint = false) => {
     setFleeting(passing);
+    setSendHint(hint);
     setAnnouncement(message);
   }, []);
 
@@ -203,7 +208,7 @@ function NotesBody({
       return;
     }
     if (at === null) {
-      announce(text.doubtSaved, true);
+      announce(text.doubtSaved, true, true);
       return;
     }
     // Con minuto, la línea también queda atada a él para volver al video desde los apuntes. Si eso falla la duda ya
@@ -222,7 +227,7 @@ function NotesBody({
     } finally {
       setBusy(false);
     }
-    announce(text.doubtSavedAt(momentClock(at)), true);
+    announce(text.doubtSavedAt(momentClock(at)), true, true);
   };
 
   const lineAside = useCallback(
@@ -262,10 +267,13 @@ function NotesBody({
         'lesson-notes__feedback text-sm font-medium text-fg',
         rail
           ? 'absolute right-[3.25rem] bottom-[calc(100%+0.5rem)] left-0 z-10 rounded-md border border-line-strong bg-surface px-3 py-2 shadow-card empty:border-0 empty:p-0 empty:shadow-none'
-          : 'min-h-5',
+          : 'min-w-0 flex-1 text-xs leading-tight empty:hidden',
       )}
     >
       {announcement}
+      {announcement !== '' && sendHint ? (
+        <span>. {support ? text.doubtSendHint : text.doubtKeptHint}</span>
+      ) : null}
     </p>
   );
   // No se desactiva sin línea ni sin reloj. Al pulsarlo dice qué falta, o guarda la duda sin minuto
@@ -292,7 +300,7 @@ function NotesBody({
       type="button"
       aria-label={text.sendDoubts}
       title={text.sendDoubts}
-      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border-[1.5px] border-success bg-surface text-success transition-colors hover:bg-success-soft"
+      className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full border-[1.5px] border-success bg-surface text-success transition-colors hover:bg-success-soft"
       onClick={() => {
         const sent = sendDoubts({
           userId,
@@ -305,6 +313,14 @@ function NotesBody({
       }}
     >
       <WhatsAppIcon aria-hidden className="size-5" />
+      {pending > 0 ? (
+        <span
+          aria-hidden
+          className="absolute -top-1 -right-1 inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-success px-1 text-[0.6875rem] leading-none font-bold text-surface"
+        >
+          {text.pendingBadge(pending)}
+        </span>
+      ) : null}
     </button>
   ) : null;
   return (
@@ -316,7 +332,9 @@ function NotesBody({
         >
           {doubtButton}
           {whatsapp}
-          {saveStatus}
+          {/* El aviso de la duda va en la fila fija, a la vista. Mientras está, cede su lugar el estado del apunte */}
+          {feedback}
+          {announcement === '' ? saveStatus : null}
         </div>
       )}
       {/* Las ayudas no se ven. Las lee el lector de pantalla al llegar al botón y al recuadro */}
@@ -326,7 +344,6 @@ function NotesBody({
       <p id={ESCAPE_HINT_ID} className="sr-only">
         {t.outlines.editor.escapeHint}
       </p>
-      {rail ? null : feedback}
       {/* En computadora la rejilla lleva solo el recuadro y la columna de botones, así la columna, que va fija, no
           baja más allá del recuadro. En el teléfono este envoltorio no pinta nada. Va siempre, para que el editor no
           se vuelva a montar al girar la pantalla */}
@@ -355,7 +372,7 @@ function NotesBody({
           {feedback}
         </div>
       ) : null}
-      <MarksHelp />
+      <MarksHelp {...(rail ? {} : { scrollMargin: `calc(${stickyBase} + ${ROW_HEIGHT})` })} />
     </div>
   );
 }

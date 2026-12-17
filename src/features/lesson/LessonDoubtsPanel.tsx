@@ -1,11 +1,12 @@
 // La pestaña Mis dudas de la clase (lámina 11 del PPT de vistas). La carpeta con las dudas que el alumno guardó en este
 // curso, agrupadas por clase, con su minuto para volver al video, y el botón para mandarlas todas juntas a su instructor
 // por WhatsApp. Lo ya enviado se queda con su etiqueta hasta que el alumno lo quita
-import { MessageCircle, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import type { MySubjectSupport } from '@/data/catalog/courseSupport';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
+import { WhatsAppIcon } from '../support/WhatsAppIcon';
 import { useLessonClock } from '../video/useLessonClock';
 import { groupDoubts, pendingDoubts, removeDoubt, useDoubts } from './doubts';
 import { MomentButton } from './MomentButton';
@@ -49,7 +50,7 @@ export function LessonDoubtsPanel({
               sendDoubts({ userId, support, lessonId, lessonTitle, now: clock.now() });
             }}
           >
-            <MessageCircle aria-hidden className="size-4" />
+            <WhatsAppIcon aria-hidden className="size-4" />
             {pending > 0 ? text.sendAll(pending) : text.sendNone}
           </Button>
         </div>

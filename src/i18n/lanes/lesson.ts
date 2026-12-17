@@ -70,8 +70,12 @@ export const lessonLaneText = {
     saveDoubt: 'Guardar duda',
     saveDoubtHint:
       'Guarda la línea donde escribes en Mis dudas, con el minuto del video, para mandarla después a tu instructor.',
-    doubtSaved: 'Duda guardada en Mis dudas',
-    doubtSavedAt: (clock: string) => `Duda guardada en Mis dudas, minuto ${clock}`,
+    doubtSaved: 'Duda guardada',
+    doubtSavedAt: (clock: string) => `Duda guardada, minuto ${clock}`,
+    // Lo que sigue al aviso. Con WhatsApp del instructor dice el paso que falta, porque guardar no es mandar
+    doubtSendHint: 'Mándala con el botón verde.',
+    doubtKeptHint: 'Está en Mis dudas.',
+    pendingBadge: (count: number) => (count > 9 ? '9+' : String(count)),
     doubtRepeated: 'Esa duda ya está en Mis dudas.',
     doubtNoLine: 'Escribe tu duda en una línea y quédate en ella para guardarla.',
     doubtFailed: 'No pudimos guardar la duda. Intenta de nuevo.',
@@ -82,8 +86,12 @@ export const lessonLaneText = {
     marksHelp: {
       toggle: '¿Cómo hago tarjetas mientras escribo?',
       intro:
-        'Escribe una marca en la línea y esa línea se vuelve tarjeta para repasar. No tienes que salir de tus apuntes.',
+        'Lo más fácil es el botón Crear tarjeta, el del cuadro con un signo de más. También puedes escribir una marca en la línea y esa línea se vuelve tarjeta, sin salir de tus apuntes. Tus tarjetas quedan en la pestaña Tarjetas.',
       example: 'Ejemplo',
+      // Las primeras cuatro marcas hacen tarjetas. Las dos últimas solo ordenan los apuntes
+      cardsTitle: 'Marcas que hacen tarjeta',
+      notesTitle: 'Para ordenar tus apuntes',
+      cardRows: 4,
       rows: [
         {
           mark: '>>',
@@ -132,7 +140,7 @@ export const lessonLaneText = {
     intro:
       'Junta aquí lo que no te quedó claro y mándalo todo junto a tu instructor. Para guardar una, escríbela en tus apuntes y pulsa Guardar duda.',
     empty: 'Todavía no guardas dudas de este curso.',
-    localNote: 'Tus dudas se guardan en este dispositivo.',
+    localNote: 'Tus dudas se guardan solo en este dispositivo. No las verás en otro.',
     thisLesson: 'De esta clase',
     lessonLabel: (lesson: string) => `De la clase ${lesson}`,
     pendingCount: (count: number) =>

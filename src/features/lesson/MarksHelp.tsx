@@ -8,20 +8,61 @@ import { cn } from '@/ui/cn';
 
 const text = lessonLaneText.notes.marksHelp;
 
-export function MarksHelp({ className }: { className?: string }) {
+type Row = (typeof text.rows)[number];
+
+function Rows({ title, rows }: { title: string; rows: readonly Row[] }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <h3 className="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">{title}</h3>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {rows.map((row) => (
+          <li key={row.mark} className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-2 text-sm">
+            <code className="font-mono font-semibold text-primary-ink">{row.mark}</code>
+            <div className="flex min-w-0 flex-col">
+              <span className="font-semibold text-fg">{row.what}</span>
+              <span className="break-words text-fg">
+                <span className="text-fg-muted">{text.example} </span>
+                <code className="font-mono">{row.example}</code>
+              </span>
+              <span className="text-fg-muted">{row.result}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function MarksHelp({
+  className,
+  scrollMargin,
+}: {
+  className?: string;
+  /** En el teléfono, el alto de lo que va fijo arriba. Al abrirla, la pregunta queda justo debajo y no tapada */
+  scrollMargin?: string;
+}) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const root = useRef<HTMLDivElement | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
-  // En computadora el panel tiene su propio desplazamiento, así que al abrirla se trae a la vista. jsdom no
+  // En computadora el panel tiene su propio desplazamiento, así que al abrirla se trae a la vista. En el teléfono
+  // sube la pregunta hasta debajo de lo fijo, porque traer solo el final dejaba el primer renglón tapado. jsdom no
   // implementa scrollIntoView, por eso se revisa que exista
   useEffect(() => {
-    const element = body.current;
+    const element = scrollMargin === undefined ? body.current : root.current;
     if (open && element && typeof element.scrollIntoView === 'function') {
-      element.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      element.scrollIntoView({
+        behavior: 'smooth',
+        block: scrollMargin === undefined ? 'nearest' : 'start',
+      });
     }
-  }, [open]);
+  }, [open, scrollMargin]);
   return (
-    <div className={cn('lesson-notes__help flex flex-col gap-2', className)}>
+    <div
+      ref={root}
+      className={cn('lesson-notes__help flex flex-col gap-2', className)}
+      {...(scrollMargin !== undefined ? { style: { scrollMarginTop: scrollMargin } } : {})}
+    >
       <button
         type="button"
         aria-expanded={open}
@@ -39,21 +80,8 @@ export function MarksHelp({ className }: { className?: string }) {
       </button>
       <div id={id} ref={body} hidden={!open} className="flex flex-col gap-2">
         <p className="m-0 text-sm text-fg-muted">{text.intro}</p>
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {text.rows.map((row) => (
-            <li key={row.mark} className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-2 text-sm">
-              <code className="font-mono font-semibold text-primary-ink">{row.mark}</code>
-              <div className="flex min-w-0 flex-col">
-                <span className="font-semibold text-fg">{row.what}</span>
-                <span className="break-words text-fg">
-                  <span className="text-fg-muted">{text.example} </span>
-                  <code className="font-mono">{row.example}</code>
-                </span>
-                <span className="text-fg-muted">{row.result}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <Rows title={text.cardsTitle} rows={text.rows.slice(0, text.cardRows)} />
+        <Rows title={text.notesTitle} rows={text.rows.slice(text.cardRows)} />
       </div>
     </div>
   );

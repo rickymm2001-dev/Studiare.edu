@@ -229,7 +229,7 @@ test.describe('clase de pregrado', () => {
       await expect(
         panel.getByRole('button', { name: t.lanes.lesson.notes.saveDoubt }),
       ).toBeVisible();
-      await expect(panel.getByText(t.lanes.lesson.notes.createCard)).toBeVisible();
+      await expect(panel.getByText(t.lanes.lesson.notes.createCard, { exact: true })).toBeVisible();
     }
     // Con acceso la clase ya no lleva migas
     await expect(
