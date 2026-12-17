@@ -11,7 +11,7 @@ import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { MyCourseRefundsResult } from '@/data/catalog/courseRefunds';
-import { isAwaitingPayment, type MyOrder } from '@/data/catalog/myCourses';
+import { isAwaitingPayment, upcomingDue, type MyOrder } from '@/data/catalog/myCourses';
 import { formatMxn } from '@/data/admin/courses/money';
 import { longDate } from '@/features/billing/planState';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
@@ -75,10 +75,7 @@ function OrderRow({
   now: Date;
 }) {
   // Una transferencia SPEI sigue en espera después de su fecha guardada. Una fecha pasada no se dice
-  const due =
-    order.expiresAt !== null && Date.parse(order.expiresAt) > now.getTime()
-      ? order.expiresAt
-      : null;
+  const due = upcomingDue(order.expiresAt, now);
   return (
     <li>
       <Card lift={false} className="flex flex-col gap-3">

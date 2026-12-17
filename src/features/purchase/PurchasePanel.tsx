@@ -115,6 +115,19 @@ export function PurchasePanel({
   const walletsHint =
     directKey !== null ? text.methods.wallets.hintDirect : text.methods.wallets.hint;
 
+  // Sin Mercado Pago, los botones de la billetera piden su compra por el carrito. Si contesta pending_overlap, lo más
+  // común es que el alumno ya había abierto su pago con Ir a pagar (por create-course-checkout) y regresó con atrás.
+  // La billetera no abrió nada, así que se quita y Ir a pagar vuelve a create-course-checkout, que retoma esa orden
+  const walletFailure = (reason: CartCheckoutFailureReason) => {
+    if (reason === 'pending_overlap' && !mercadoPago) {
+      setViaWallet(false);
+      setWalletOpened(false);
+      setFailure(text.failures.pending_overlap_resume);
+      return;
+    }
+    setFailure(cartFailureText(reason));
+  };
+
   const submitStripe = async () => {
     const result = await start(productId, method);
     if (!result.ok) {
@@ -270,7 +283,7 @@ export function PurchasePanel({
               void navigate(`${t.lanes.commerce.paths.purchaseResult}?carrito=${checkoutId}`);
             }}
             onFailure={(result) => {
-              setFailure(cartFailureText(result.reason));
+              walletFailure(result.reason);
             }}
           />
         </Suspense>

@@ -134,6 +134,32 @@ describe('compra con carrito en espera', () => {
     });
   });
 
+  it.each(['oxxo', 'spei'] as const)(
+    'con %s dice hasta cuándo vale la ficha solo si esa fecha no ha pasado',
+    async (method) => {
+      const waitingFor = (expiresAt: string) =>
+        loader({
+          ok: true,
+          checkout: checkout({
+            status: 'pending',
+            method,
+            paidAt: null,
+            expiresAt,
+            items: [item(A, 'Anatomía del tórax', false, 'pending')],
+          }),
+        });
+      const ahead = view({ load: waitingFor('2027-02-01T10:00:00Z') });
+      expect(await screen.findByText(result.pendingKeep)).toBeVisible();
+      expect(screen.getByText(/La ficha vale hasta/)).toBeVisible();
+      ahead.unmount();
+      // La sesión de una transferencia SPEI de Stripe vence en un día y la transferencia sigue en espera después
+      view({ load: waitingFor('2027-01-29T10:00:00Z') });
+      expect(await screen.findByText(result.pendingKeep)).toBeVisible();
+      expect(screen.getByText(result.pendingTitle)).toBeVisible();
+      expect(screen.queryByText(/La ficha vale hasta/)).toBeNull();
+    },
+  );
+
   /** Un lector que contesta cuando la prueba lo decide, vuelta por vuelta */
   const stepped = () => {
     const waiting: ((value: CheckoutStatusResult) => void)[] = [];

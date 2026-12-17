@@ -22,6 +22,7 @@ export function LessonRemove({
   lessonId,
   title,
   status,
+  disabled = false,
   onDelete,
   onHidden,
 }: {
@@ -29,6 +30,8 @@ export function LessonRemove({
   lessonId: string;
   title: string;
   status: 'published' | 'hidden';
+  /** Hay un video de la clase subiendo. Eliminarla ahora cortaría la subida, así que se espera. El motivo lo dice quien lo monta */
+  disabled?: boolean;
   /** Elimina la clase. Devuelve el aviso de la falla, o null si salió bien */
   onDelete: () => Promise<string | null>;
   /** La clase quedó escondida y el renglón de afuera debe leerse otra vez */
@@ -74,14 +77,17 @@ export function LessonRemove({
     onHidden();
   };
 
-  const check = step.at === 'asking' ? step.check : null;
+  // Si la subida empieza con la pregunta ya abierta, la pregunta se cierra. No vuelve sola al terminar, porque su
+  // conteo de alumnos ya sería viejo. Se pide otra vez con el botón
+  if (disabled && step.at === 'asking') setStep({ at: 'idle' });
+  const check = step.at === 'asking' && !disabled ? step.check : null;
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="ghost"
           size="sm"
-          disabled={step.at === 'checking' || step.at === 'asking'}
+          disabled={disabled || step.at === 'checking' || step.at === 'asking'}
           aria-label={copy.removeFor(title)}
           onClick={() => void start()}
         >

@@ -60,6 +60,11 @@ export const commerceLaneText = {
       already_owned: 'Ya tienes acceso a este curso.',
       pending_overlap:
         'Tienes un pago en espera de otra compra que incluye este curso o que está incluido en él. Termina ese pago o espera a que venza. Si era una transferencia SPEI, vuelve a esa compra y elige otra forma de pago para cancelarla.',
+      // Sin Mercado Pago, cuando el alumno ya abrió su pago con Ir a pagar, regresó con atrás y pidió Apple Pay o
+      // Google Pay. Los botones se quitan y Ir a pagar retoma ese pago si es la orden suelta de este curso (create-course-checkout la reusa).
+      // Si el pago abierto es un carrito u otro producto que se traslapa, el servidor vuelve a contestar pending_overlap
+      pending_overlap_resume:
+        'Ya tienes un pago abierto que incluye este curso, así que no abrimos otro. Si lo empezaste aquí, pulsa Ir a pagar para retomarlo. Si es de otra compra, termínala o espera a que venza.',
       not_configured: 'El pago todavía no está disponible. Intenta más tarde.',
       unsafe_url: 'No pudimos abrir la página de pago. Intenta de nuevo.',
       failed: 'No pudimos preparar tu pago. Intenta de nuevo en un momento.',

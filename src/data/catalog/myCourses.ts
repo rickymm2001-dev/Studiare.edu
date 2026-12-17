@@ -283,6 +283,14 @@ export function isAwaitingPayment(order: PaymentWait, now: Date): boolean {
   return order.expiresAt !== null && Date.parse(order.expiresAt) > now.getTime();
 }
 
+/**
+ * La fecha de vencimiento que sí se le puede decir al alumno, o null. Una fecha que ya pasó no se dice. En una
+ * transferencia SPEI de Stripe la fecha guardada es el fin de la sesión y la compra sigue en espera después de ella
+ */
+export function upcomingDue(expiresAt: string | null, now: Date): string | null {
+  return expiresAt !== null && Date.parse(expiresAt) > now.getTime() ? expiresAt : null;
+}
+
 /** Las compras que siguen en espera de pago, con la regla de isAwaitingPayment */
 export function pendingOrders(orders: readonly MyOrder[], now: Date): MyOrder[] {
   return orders.filter((order) => isAwaitingPayment(order, now));

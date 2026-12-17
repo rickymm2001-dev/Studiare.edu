@@ -125,6 +125,9 @@ function LessonBody({
   onDelete: () => Promise<string | null>;
   open: boolean;
 } & VideoTools) {
+  // Hay un video de esta clase subiendo. El dato vive aquí y no en VideoPanel para que eliminar la clase lo sepa.
+  // Eliminarla desmonta el editor, corta la subida y deja en el servidor un video a medias
+  const [videoBusy, setVideoBusy] = useState(false);
   return (
     <>
       {lesson.isFreeSample ? <p className="text-sm text-fg-muted">{copy.sample}</p> : null}
@@ -133,6 +136,8 @@ function LessonBody({
         lesson={lesson}
         reload={reload}
         open={open}
+        busy={videoBusy}
+        setBusy={setVideoBusy}
         loadPlayback={loadPlayback}
         readDuration={readDuration}
       />
@@ -158,6 +163,7 @@ function LessonBody({
             lessonId={lesson.id}
             title={lesson.title}
             status={status}
+            disabled={videoBusy}
             onDelete={onDelete}
             onHidden={reload}
           />
@@ -167,10 +173,11 @@ function LessonBody({
             noun={copy.noun}
             what={lesson.title}
             status={status}
-            busy={false}
+            busy={videoBusy}
             onDelete={onDelete}
           />
         )}
+        {videoBusy ? <p className="text-sm text-fg-muted">{copy.removeUploading}</p> : null}
       </Disclosure>
     </>
   );
@@ -286,6 +293,8 @@ function VideoPanel({
   lesson,
   reload,
   open: editorOpen,
+  busy,
+  setBusy,
   loadPlayback,
   readDuration = readVideoDuration,
 }: {
@@ -293,6 +302,9 @@ function VideoPanel({
   lesson: LessonDetail;
   reload: () => void;
   open: boolean;
+  /** Hay una subida en curso, desde que empieza hasta que se guarda su duración. Lo lleva quien monta el panel */
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
 } & VideoTools) {
   const labelId = useId();
   const viewId = useId();
@@ -339,7 +351,6 @@ function VideoPanel({
   // Al plegar la clase el editor no se desmonta. El video abierto se cierra, para que no siga sonando escondido
   if (!editorOpen && viewing !== null) setViewing(null);
   const [sent, setSent] = useState<{ sent: number; total: number } | null>(null);
-  const [busy, setBusy] = useState(false);
   const { note, setNote } = useActionNote();
   // Cerrar o recargar la página a media subida perdería el video. El navegador pregunta antes
   useLeaveGuard(busy);
