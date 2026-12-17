@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // La pantalla de error de las rutas. Cuando el error es que el archivo de una pantalla ya no existe, porque se
 // publicó una versión nueva, la app pasa sola a esa versión en vez de enseñar el error (src/app/staleChunk.ts)
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetStaleChunkRecoveryForTests } from '@/app/staleChunk';
@@ -47,7 +47,10 @@ describe('RouteErrorScreen', () => {
     expect(
       await screen.findByRole('heading', { name: t.routeError.updatingTitle }),
     ).toBeInTheDocument();
-    expect(applyLatestVersion).toHaveBeenCalledTimes(1);
+    // El efecto corre después de pintar, así que se espera en vez de leerlo en el mismo instante
+    await waitFor(() => {
+      expect(applyLatestVersion).toHaveBeenCalledTimes(1);
+    });
     expect(screen.queryByText(t.routeError.title)).not.toBeInTheDocument();
     expect(reportClientError).not.toHaveBeenCalled();
   });
@@ -59,13 +62,17 @@ describe('RouteErrorScreen', () => {
     );
     expect(await screen.findByRole('heading', { name: t.routeError.title })).toBeInTheDocument();
     expect(applyLatestVersion).not.toHaveBeenCalled();
-    expect(reportClientError).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(reportClientError).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('otro error enseña la pantalla de error de siempre', async () => {
     renderFailing(new Error('Cannot read properties of undefined'));
     expect(await screen.findByRole('heading', { name: t.routeError.title })).toBeInTheDocument();
     expect(applyLatestVersion).not.toHaveBeenCalled();
-    expect(reportClientError).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(reportClientError).toHaveBeenCalledTimes(1);
+    });
   });
 });
