@@ -20,10 +20,13 @@ export const cartTableText = 'text-[0.775rem] leading-[0.9375rem]';
 /** Puntos guía del total. Puntos suspensivos de texto, como en la lámina */
 const LEADER = '…'.repeat(80);
 
-const rowLabel = (row: CartSummaryRow): string =>
-  row.courseTitle !== null && row.kind !== null
-    ? text.row(row.courseTitle, text.kinds[row.kind])
-    : text.unknownRow;
+const rowLabel = (row: CartSummaryRow): string => {
+  if (row.courseTitle === null || row.kind === null) return text.unknownRow;
+  // Una sola clase o unidad se nombra a sí misma. Con varias va el curso y el tipo, como en la lámina
+  return row.itemTitle !== null
+    ? text.row(row.itemTitle, text.kindOne[row.kind])
+    : text.row(row.courseTitle, text.kinds[row.kind]);
+};
 
 /** La caja con su banda, su raya y su título. El contenido va dentro */
 export function CartPanel({
@@ -191,9 +194,7 @@ export function CartTotal({ amountMxn, className }: { amountMxn: number; classNa
         <span className="whitespace-nowrap">{price(amountMxn)}</span>
       </p>
       {/* El gris claro de la lámina queda en 2.4 a 1. Va en el gris de texto, que sí pasa */}
-      <p className="m-0 mt-px text-right text-xs leading-[1.0625rem] text-fg-muted">
-        {text.taxes}
-      </p>
+      <p className="m-0 mt-px text-right text-xs leading-[1.0625rem] text-fg-muted">{text.taxes}</p>
     </>
   );
 }

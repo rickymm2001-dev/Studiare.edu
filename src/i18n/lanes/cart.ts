@@ -87,7 +87,8 @@ export const cartLaneText = {
     credits: 'Tus créditos',
     discount: (code: string | null) => (code ? `Descuento, cupón ${code}` : 'Descuento'),
     total: 'Total',
-    courses: (count: number) => (count === 1 ? '1 curso' : `${String(count)} cursos`),
+    // Lo del carrito puede ser una clase, una unidad o un curso, por eso se cuentan productos
+    courses: (count: number) => (count === 1 ? '1 producto' : `${String(count)} productos`),
     noDiscountChange: 'El descuento ya viene en el precio de cada curso.',
   },
   // Cuánto se ahorra y a cuántas clases equivale. La cuenta vive en src/features/cart/savings.ts
@@ -111,7 +112,8 @@ export const cartLaneText = {
     submit: 'Ir a pagar',
     submitting: 'Preparando tu pago',
     blocked: 'Quita los cursos señalados o resuelve el aviso para poder pagar.',
-    refundNote: 'Puedes pedir tu devolución en los primeros 7 días si viste menos del 10 %.',
+    refundNote:
+      'Puedes pedir tu devolución en los primeros 7 días si viste menos del 10 % de lo que compraste.',
     refundLink: 'Ver política de devoluciones',
     totalChanged: (total: string) =>
       `El total cambió a ${total}. Revísalo y vuelve a pulsar Ir a pagar.`,

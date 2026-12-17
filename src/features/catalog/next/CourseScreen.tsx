@@ -33,11 +33,13 @@ import { t } from '@/i18n/es-MX';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { cn } from '@/ui/cn';
+import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
 import { Button } from '@/ui/components/button';
 import { Skeleton } from '@/ui/components/skeleton';
 import { EmptyState } from '@/ui/states/states';
 import { Tabs, type TabItem } from '../Tabs';
 import { useSignedOut } from '../useSignedOut';
+import { BuyCourseButton } from './BuyCourseButton';
 import { CourseCartBar, CourseCartBox } from './CourseCartBox';
 import {
   indexProducts,
@@ -100,6 +102,7 @@ export function CourseScreen({
   const [searchParams, setSearchParams] = useSearchParams();
   const { state, retry } = useStoreData(loadCatalog, loadAccess);
   const signedOut = useSignedOut();
+  const desktop = useMediaQuery(DESKTOP_QUERY);
 
   const catalog = state.status === 'ready' ? state.value.catalog : null;
   const index = useMemo<ProductIndex>(
@@ -202,6 +205,7 @@ export function CourseScreen({
           now={now()}
           index={index}
           unitSlug={searchParams.get('unidad')}
+          courseAction={desktop}
         />
       ),
     },
@@ -293,6 +297,17 @@ export function CourseScreen({
             </ul>
           ) : null}
         </div>
+
+        {/* En el teléfono, comprar el curso completo queda bajo los precios y no hasta el temario */}
+        {desktop ? null : (
+          <BuyCourseButton
+            subject={subject}
+            access={state.value.access}
+            now={now()}
+            index={index}
+            className="mt-4"
+          />
+        )}
 
         {supportEnabled ? (
           <SupportPerks
