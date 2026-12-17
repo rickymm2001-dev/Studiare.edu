@@ -253,9 +253,22 @@ test.describe('carrito de pregrado', () => {
     // (láminas 20 y 23 del rediseño de Ricardo), y ahí la unidad se agrega con su propio botón
     await page.goto('/cursos/materia-uno/bloque-a');
     await expect(page).toHaveURL(/\/cursos\/materia-uno\?unidad=bloque-a$/);
+    const addUnit = page.getByRole('button', {
+      name: detail.units.addUnitLabel('Bloque de prueba A'),
+    });
+    // La unidad dice su precio antes de agregarla
+    await expect(page.locator('[data-unit="bloque-a"] [data-row-price]').first()).toHaveText(
+      price(WORLD_PRICES.block),
+    );
+    await addUnit.click();
+    await expect(page.getByText(detail.units.inCart).first()).toBeVisible();
+    // Y ahí mismo se quita, sin ir al carrito
     await page
-      .getByRole('button', { name: detail.units.addUnitLabel('Bloque de prueba A') })
+      .getByRole('button', { name: cart.screen.removeLabel('Bloque de prueba A') })
+      .first()
       .click();
+    await expect(addUnit).toBeVisible();
+    await addUnit.click();
     await expect(page.getByText(detail.units.inCart).first()).toBeVisible();
     await page
       .getByRole('link', { name: shellNavText.cart.label(1) })

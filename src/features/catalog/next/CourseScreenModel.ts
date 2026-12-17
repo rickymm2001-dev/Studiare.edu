@@ -89,7 +89,8 @@ export type RowState =
   | { kind: 'sample' }
   /** Otro producto del carrito ya la incluye */
   | { kind: 'covered'; by: 'course' | 'unit' }
-  | { kind: 'inCart' }
+  /** Ya está en el carrito. Lleva su producto para poder quitarlo ahí mismo */
+  | { kind: 'inCart'; productId: string }
   | { kind: 'add'; productId: string }
   /** No se vende suelta, pero sí dentro de la unidad o del curso */
   | { kind: 'onlyWith'; parent: 'course' | 'unit' }
@@ -110,7 +111,8 @@ const inCart = (cart: readonly string[], offer: StoreOffer | null): boolean =>
 export function courseState(subject: StoreSubject, context: RowContext): RowState {
   if (coveringAccess(context.access, { subjectId: subject.id }, context.now))
     return { kind: 'owned' };
-  if (inCart(context.cart, subject.offer)) return { kind: 'inCart' };
+  if (subject.offer && inCart(context.cart, subject.offer))
+    return { kind: 'inCart', productId: subject.offer.productId };
   if (subject.offer) return { kind: 'add', productId: subject.offer.productId };
   return { kind: 'none' };
 }
@@ -120,7 +122,8 @@ export function unitState(subject: StoreSubject, block: StoreBlock, context: Row
     return { kind: 'owned' };
   }
   if (inCart(context.cart, subject.offer)) return { kind: 'covered', by: 'course' };
-  if (inCart(context.cart, block.offer)) return { kind: 'inCart' };
+  if (block.offer && inCart(context.cart, block.offer))
+    return { kind: 'inCart', productId: block.offer.productId };
   if (block.offer) return { kind: 'add', productId: block.offer.productId };
   if (subject.offer) return { kind: 'onlyWith', parent: 'course' };
   // Una unidad sin precio cuyas clases sí se venden sueltas no necesita aviso, sus clases ya traen su enlace
@@ -144,7 +147,8 @@ export function lessonState(
   if (lesson.isFreeSample) return { kind: 'sample' };
   if (inCart(context.cart, subject.offer)) return { kind: 'covered', by: 'course' };
   if (inCart(context.cart, block.offer)) return { kind: 'covered', by: 'unit' };
-  if (inCart(context.cart, lesson.offer)) return { kind: 'inCart' };
+  if (lesson.offer && inCart(context.cart, lesson.offer))
+    return { kind: 'inCart', productId: lesson.offer.productId };
   if (lesson.offer) return { kind: 'add', productId: lesson.offer.productId };
   if (block.offer) return { kind: 'onlyWith', parent: 'unit' };
   if (subject.offer) return { kind: 'onlyWith', parent: 'course' };
@@ -156,6 +160,8 @@ export interface CartSummaryRow {
   key: string;
   /** null cuando el catálogo público ya no trae esos productos */
   courseTitle: string | null;
+  /** El nombre de lo que lleva cuando el renglón es de una sola cosa. Con dos o más va null y se nombra el curso */
+  itemTitle: string | null;
   kind: ProductKind | null;
   quantity: number;
   /** null cuando no se conoce el precio. Lo calcula el servidor al pagar */
@@ -190,6 +196,7 @@ export function summarizeCart(ids: readonly string[], index: ProductIndex): Cart
     rows.set(rowKey, {
       key: rowKey,
       courseTitle: product.subject.title,
+      itemTitle: row ? null : product.title,
       kind: product.kind,
       quantity: (row?.quantity ?? 0) + 1,
       amountMxn: addMxn(row?.amountMxn ?? 0, product.priceMxn),
@@ -201,6 +208,7 @@ export function summarizeCart(ids: readonly string[], index: ProductIndex): Cart
     list.push({
       key: 'unknown',
       courseTitle: null,
+      itemTitle: null,
       kind: null,
       quantity: unknown,
       amountMxn: null,

@@ -108,12 +108,18 @@ describe('estado de cada renglón', () => {
   });
 
   it('lo que está en el carrito lo dice', () => {
-    expect(courseState(bio, context({ cart: [BIO.courseProduct] }))).toEqual({ kind: 'inCart' });
+    // Lleva su producto, para poder quitarlo desde el mismo renglón
+    expect(courseState(bio, context({ cart: [BIO.courseProduct] }))).toEqual({
+      kind: 'inCart',
+      productId: BIO.courseProduct,
+    });
     expect(unitState(bio, unitA, context({ cart: [BIO.unitAProduct] }))).toEqual({
       kind: 'inCart',
+      productId: BIO.unitAProduct,
     });
     expect(lessonState(bio, unitA, lesson2, context({ cart: [BIO.lesson2Product] }))).toEqual({
       kind: 'inCart',
+      productId: BIO.lesson2Product,
     });
   });
 
@@ -186,6 +192,8 @@ describe('summarizeCart', () => {
       {
         key: `${BIO.subject}:lesson`,
         courseTitle: 'Biología de prueba',
+        // Con dos clases el renglón nombra el curso
+        itemTitle: null,
         kind: 'lesson',
         quantity: 2,
         amountMxn: KIT_PRICES.lesson * 2,
@@ -193,6 +201,7 @@ describe('summarizeCart', () => {
       {
         key: `${CHEM.subject}:course`,
         courseTitle: 'Química de prueba',
+        itemTitle: 'Química de prueba',
         kind: 'course',
         quantity: 1,
         amountMxn: KIT_PRICES.chemCourse,
@@ -200,6 +209,8 @@ describe('summarizeCart', () => {
       {
         key: `${BIO.subject}:unit`,
         courseTitle: 'Biología de prueba',
+        // Una sola unidad se nombra a sí misma
+        itemTitle: 'El núcleo',
         kind: 'unit',
         quantity: 1,
         amountMxn: KIT_PRICES.unitB,

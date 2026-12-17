@@ -281,14 +281,52 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     const status = row.querySelector<HTMLElement>('[data-in-cart]');
     expect(status).toHaveTextContent(text.units.inCart);
     expect(status).toHaveFocus();
-    expect(within(row).queryByRole('button')).toBeNull();
     expect(
       screen
         .getAllByRole('status')
         .some((node) => node.textContent === cartText.add.added('Clase dos')),
     ).toBe(true);
+    // Ahí mismo se puede quitar, sin ir al carrito. El foco vuelve al enlace de agregar
+    fireEvent.click(
+      within(row).getByRole('button', { name: cartText.screen.removeLabel('Clase dos') }),
+    );
+    expect(readCart()).toEqual([]);
+    expect(addLesson('Clase dos')).toHaveFocus();
+    expect(
+      screen
+        .getAllByRole('status')
+        .some((node) => node.textContent === cartText.screen.removed('Clase dos')),
+    ).toBe(true);
     // La otra clase sigue ofreciendo agregarse
     expect(addLesson('Clase tres')).toBeVisible();
+  });
+
+  it('cada clase y cada unidad que se vende dice su precio antes de agregarla, y lo que ya está en el carrito no', async () => {
+    open();
+    await ready();
+    const priceOf = (node: HTMLElement) => node.querySelector('[data-row-price]');
+    expect(priceOf(lessonRow(BIO.lesson2))).toHaveTextContent(price(KIT_PRICES.lesson));
+    const unitHead = addUnit('El núcleo').closest('div');
+    expect(unitHead?.querySelector('[data-row-price]')).toHaveTextContent(price(KIT_PRICES.unitB));
+    fireEvent.click(addLesson('Clase dos'));
+    expect(priceOf(lessonRow(BIO.lesson2))).toBeNull();
+  });
+
+  it('en el teléfono Comprar curso completo va bajo los precios, y con el curso en el carrito deja quitarlo', async () => {
+    open();
+    await ready();
+    const top = document.querySelector<HTMLElement>('[data-buy-course]');
+    expect(top).not.toBeNull();
+    fireEvent.click(within(top as HTMLElement).getByRole('button', { name: /Comprar/ }));
+    expect(readCart()).toEqual([BIO.courseProduct]);
+    expect(top).toHaveTextContent(text.units.courseInCart);
+    fireEvent.click(
+      within(top as HTMLElement).getByRole('button', {
+        name: cartText.screen.removeLabel('Biología de prueba'),
+      }),
+    );
+    expect(readCart()).toEqual([]);
+    expect(buyCourse()).toBeVisible();
   });
 
   it('una clase que ya estaba en el carrito sale así desde el principio, sin robar el foco', async () => {
@@ -480,8 +518,9 @@ describe('Ficha nueva de un curso, la caja Tu carrito', () => {
         .getAllByRole('rowheader')
         .map((node) => node.textContent),
     ).toEqual([
-      text.cart.row('Biología de prueba', text.cart.kinds.lesson),
-      text.cart.row('Biología de prueba', text.cart.kinds.unit),
+      // Una sola clase o unidad se nombra a sí misma
+      text.cart.row('Clase dos', text.cart.kindOne.lesson),
+      text.cart.row('El núcleo', text.cart.kindOne.unit),
     ]);
     expect(cartBox().querySelector('[data-cart-total]')).toHaveTextContent(
       price(KIT_PRICES.lesson + KIT_PRICES.unitB),
@@ -495,7 +534,7 @@ describe('Ficha nueva de un curso, la caja Tu carrito', () => {
       addToCart(CHEM.lessonProduct);
     });
     expect(within(cartBox()).getByRole('table')).toHaveTextContent(
-      text.cart.row('Química de prueba', text.cart.kinds.lesson),
+      text.cart.row('Clase de enlaces', text.cart.kindOne.lesson),
     );
   });
 

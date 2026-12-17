@@ -43,7 +43,8 @@ export const commerceLaneText = {
     priceMissing: 'Este curso todavía no tiene precio.',
     submit: 'Ir a pagar',
     // Plazo y porcentaje de la política de devoluciones (docs legales). Los aplica el servidor
-    refundNote: 'Puedes pedir tu devolución en los primeros 7 días si viste menos del 10 %.',
+    refundNote:
+      'Puedes pedir tu devolución en los primeros 7 días si viste menos del 10 % de lo que compraste.',
     refundLink: 'Ver política de devoluciones',
     submitting: 'Preparando tu pago',
     failures: {

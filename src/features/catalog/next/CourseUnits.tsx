@@ -8,17 +8,18 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { AccessEntry } from '@/data/catalog/myCourses';
 import type { StoreBlock, StoreLesson, StoreSubject } from '@/data/catalog/storeCatalog';
-import { addToCart, CART_MAX_LINES, readCart, removeFromCart } from '@/data/commerce/cartStore';
+import { CART_MAX_LINES, removeFromCart } from '@/data/commerce/cartStore';
 import { useCartIds } from '@/features/cart/useCart';
 import { lessonPath } from '@/features/store/paths';
+import { t } from '@/i18n/es-MX';
 import { cartLaneText } from '@/i18n/lanes/cart';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { cn } from '@/ui/cn';
+import { addWithCovered } from './courseCartActions';
 import {
   courseState,
   initialUnitId,
   lessonState,
-  productsCoveredBy,
   unitState,
   type ProductIndex,
   type RowContext,
@@ -36,24 +37,6 @@ const LEADER = '…'.repeat(160);
 
 type Target = 'course' | 'unit' | 'lesson';
 
-type AddOutcome = { ok: true; removed: number } | { ok: false; reason: 'full' | 'invalid' };
-
-/** Agrega un producto y antes saca del carrito lo que ese producto ya incluye. Si no cabe, no cambia nada */
-function addWithCovered(productId: string, index: ProductIndex): AddOutcome {
-  const id = productId.toLowerCase();
-  const current = readCart();
-  if (current.includes(id)) return { ok: true, removed: 0 };
-  const product = index.get(id);
-  const covered = product
-    ? productsCoveredBy(product).filter((item) => current.includes(item))
-    : [];
-  if (current.length - covered.length >= CART_MAX_LINES) return { ok: false, reason: 'full' };
-  for (const item of covered) removeFromCart(item);
-  const result = addToCart(id);
-  if (result === 'full' || result === 'invalid') return { ok: false, reason: result };
-  return { ok: true, removed: covered.length };
-}
-
 interface RowActionProps {
   state: RowState;
   target: Target;
@@ -62,19 +45,39 @@ interface RowActionProps {
   lessonId?: string;
   /** Devuelve true si quedó en el carrito */
   onAdd: () => boolean;
+  /** Saca del carrito lo que este renglón agregó */
+  onRemove: () => void;
+  /** El precio de la unidad o de la clase, a la vista antes de agregarla. El del curso ya va arriba de la ficha */
+  priceMxn?: number | undefined;
   className?: string;
 }
 
 /** Lo que va a la derecha de un renglón. Un enlace para agregar, el aviso de que ya está en el carrito o su estado */
-function RowAction({ state, target, title, lessonId, onAdd, className }: RowActionProps) {
+function RowAction({
+  state,
+  target,
+  title,
+  lessonId,
+  onAdd,
+  onRemove,
+  priceMxn,
+  className,
+}: RowActionProps) {
   const status = useRef<HTMLSpanElement>(null);
   const moveFocus = useRef(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const backToAdd = useRef(false);
 
   // Al agregar, el enlace se cambia por el aviso. El foco pasa al aviso para que el teclado no se pierda
   useEffect(() => {
     if (state.kind === 'inCart' && moveFocus.current) {
       moveFocus.current = false;
       status.current?.focus();
+    }
+    // Y al quitar, el foco vuelve al enlace de agregar
+    if (state.kind === 'add' && backToAdd.current) {
+      backToAdd.current = false;
+      addButton.current?.focus();
     }
   }, [state.kind]);
 
@@ -103,8 +106,9 @@ function RowAction({ state, target, title, lessonId, onAdd, className }: RowActi
           : target === 'unit'
             ? [text.addUnit, text.addUnitLabel(title)]
             : [text.addLesson, text.addLessonLabel(title)];
-      return (
+      const button = (
         <button
+          ref={addButton}
           type="button"
           aria-label={label}
           data-add-product={state.productId}
@@ -117,13 +121,41 @@ function RowAction({ state, target, title, lessonId, onAdd, className }: RowActi
           <span className={underline}>{visible}</span>
         </button>
       );
+      if (priceMxn === undefined) return button;
+      return (
+        <span className={cn('inline-flex shrink-0 items-baseline whitespace-nowrap', listText)}>
+          <span data-row-price="" className="ps-[0.28em] pe-[0.7em] text-fg tabular-nums">
+            {t.billing.price(priceMxn)}
+          </span>
+          {button}
+        </span>
+      );
     }
     case 'inCart':
       return (
-        <span ref={status} tabIndex={-1} data-in-cart="" className={cn(cell, 'text-heading')}>
-          {plus(true)}
-          {text.inCart}
-          <Check aria-hidden strokeWidth={2} className="ms-[0.35em] size-[0.75rem] self-center" />
+        <span className={cn('inline-flex shrink-0 items-baseline whitespace-nowrap', listText)}>
+          <span
+            ref={status}
+            tabIndex={-1}
+            data-in-cart=""
+            className={cn(cell, 'min-w-0 pe-0 text-heading')}
+          >
+            {text.inCart}
+            <Check aria-hidden strokeWidth={2} className="ms-[0.35em] size-[0.75rem] self-center" />
+          </span>
+          {/* Quitar va aquí mismo. Antes había que ir al carrito para sacar una clase */}
+          <button
+            type="button"
+            aria-label={cartLaneText.screen.removeLabel(title)}
+            data-remove-product={state.productId}
+            onClick={() => {
+              backToAdd.current = true;
+              onRemove();
+            }}
+            className={cn(cell, 'min-w-0 cursor-pointer ps-[0.8em] text-primary-ink')}
+          >
+            <span className={underline}>{text.remove}</span>
+          </button>
         </span>
       );
     case 'owned':
@@ -199,9 +231,18 @@ export interface CourseUnitsProps {
   index: ProductIndex;
   /** El slug que llegó en ?unidad=. Esa unidad abre desplegada, y si no existe abre la primera */
   unitSlug?: string | null;
+  /** El enlace Comprar curso completo junto al título. En el teléfono va arriba, bajo los precios, y aquí no */
+  courseAction?: boolean;
 }
 
-export function CourseUnits({ subject, access, now, index, unitSlug = null }: CourseUnitsProps) {
+export function CourseUnits({
+  subject,
+  access,
+  now,
+  index,
+  unitSlug = null,
+  courseAction = true,
+}: CourseUnitsProps) {
   const cart = useCartIds();
   const context: RowContext = { access, now, cart };
   const defaultOpen = initialUnitId(subject, unitSlug);
@@ -243,6 +284,14 @@ export function CourseUnits({ subject, access, now, index, unitSlug = null }: Co
     state.kind === 'add' && failure?.productId === state.productId ? failure.message : undefined;
   const adder = (state: RowState, title: string) => () =>
     state.kind === 'add' ? add(state.productId, title) : false;
+  const remover = (state: RowState, title: string) => () => {
+    if (state.kind !== 'inCart') return;
+    removeFromCart(state.productId);
+    setFailure(null);
+    setAnnounce(cartLaneText.screen.removed(title));
+  };
+  const priceOf = (state: RowState): number | undefined =>
+    state.kind === 'add' ? index.get(state.productId.toLowerCase())?.priceMxn : undefined;
 
   const wholeCourse = courseState(subject, context);
 
@@ -266,6 +315,8 @@ export function CourseUnits({ subject, access, now, index, unitSlug = null }: Co
             title={lesson.title}
             lessonId={lesson.id}
             onAdd={adder(state, lesson.title)}
+            onRemove={remover(state, lesson.title)}
+            priceMxn={priceOf(state)}
             className="min-w-[110.9px] py-[14.5px] ps-[3.5px] lg:py-[4.75px]"
           />
         </div>
@@ -283,15 +334,18 @@ export function CourseUnits({ subject, access, now, index, unitSlug = null }: Co
         >
           {text.title}
         </h2>
-        <RowAction
-          state={wholeCourse}
-          target="course"
-          title={subject.title}
-          onAdd={adder(wholeCourse, subject.title)}
-          className="py-[14.5px] lg:py-0 lg:pe-[3.6px]"
-        />
+        {courseAction ? (
+          <RowAction
+            state={wholeCourse}
+            target="course"
+            title={subject.title}
+            onAdd={adder(wholeCourse, subject.title)}
+            onRemove={remover(wholeCourse, subject.title)}
+            className="py-[14.5px] lg:py-0 lg:pe-[3.6px]"
+          />
+        ) : null}
       </div>
-      <Failure message={failureOf(wholeCourse)} />
+      {courseAction ? <Failure message={failureOf(wholeCourse)} /> : null}
       <p role="status" className="sr-only">
         {announce}
       </p>
@@ -325,6 +379,8 @@ export function CourseUnits({ subject, access, now, index, unitSlug = null }: Co
                     target="unit"
                     title={block.title}
                     onAdd={adder(state, block.title)}
+                    onRemove={remover(state, block.title)}
+                    priceMxn={priceOf(state)}
                     className="min-w-[110.9px] py-[14.5px] ps-[3.5px] lg:py-[6px]"
                   />
                 </div>

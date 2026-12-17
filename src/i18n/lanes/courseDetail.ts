@@ -31,6 +31,10 @@ export const courseDetailLaneText = {
     addLesson: 'Agregar clase',
     addLessonLabel: (lesson: string) => `Agregar clase ${lesson} al carrito`,
     inCart: 'En tu carrito',
+    /** Quitar va junto al aviso, para no tener que ir al carrito. El nombre accesible sale de cart.removeLabel */
+    remove: 'Quitar',
+    /** En el teléfono Comprar curso completo va también bajo los precios. Esto dice cuando ya está en el carrito */
+    courseInCart: 'El curso completo ya está en tu carrito',
     openLesson: 'Abrir clase',
     openLessonLabel: (lesson: string) => `Abrir clase ${lesson}`,
     sample: 'Ver clase de muestra',
@@ -53,6 +57,8 @@ export const courseDetailLaneText = {
     title: 'Tu carrito',
     columns: { item: 'En tu carrito', quantity: 'Cant.', amount: 'Importe' },
     kinds: { lesson: 'clases', unit: 'unidades', course: 'curso' },
+    /** Con una sola clase o unidad el renglón dice cuál es, no solo de qué curso */
+    kindOne: { lesson: 'clase', unit: 'unidad', course: 'curso' },
     row: (course: string, kind: string) => `${course} (${kind})`,
     /** Un producto del carrito que el catálogo público ya no trae. Su importe lo da el servidor al pagar */
     unknownRow: 'Otros productos',
