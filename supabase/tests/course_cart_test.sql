@@ -2,7 +2,9 @@
 -- que las demás, con usuarios y catálogo propios (prefijo d5). Los montos son datos de prueba de esta transacción, no
 -- precios reales. Cada sección va en su propia transacción y la deshace
 --   N1  abrir la compra. Hijas, montos, reuso, precio cambiado, cambio de forma de pago, tope de OXXO
---   N2  traslapes con órdenes sueltas y con otras compras, y una orden suelta con una compra pendiente
+--   N2  traslapes con órdenes sueltas y con otras compras, y una orden suelta con una compra pendiente. Desde
+--       20270118000001_stale_checkouts.sql, OTRA compra con tarjeta vencida hace más de una hora se cierra y no estorba.
+--       La compra reusable (los mismos cursos) se sigue devolviendo
 --   N3  ligar la sesión y cerrar por la sesión correcta
 --   N4  liquidar. Hijas pagadas, un cobro por hija en payments, accesos, uso del cupón, UN correo, avisos repetidos
 --   N5  monto distinto, compra cerrada, segundo cobro y cobro de otra orden
@@ -266,6 +268,64 @@ begin
   perform pg_temp.expect(o ->> 'reason' = 'pending_overlap', 'N2. La orden suelta debía esperar a la compra con sesión');
   o := public.open_course_order(pg_temp.id('u2'), pg_temp.id('PS1'), 'card');
   perform pg_temp.expect(o ->> 'reason' = 'pending_overlap', 'N2. La materia debía esperar a la clase en la compra');
+end $$;
+rollback;
+
+-- Lo nuevo de 20270118000001_stale_checkouts.sql. OTRA compra del alumno (cursos distintos que se traslapan) con tarjeta
+-- y con la sesión vencida hace más de una hora se cierra como vencida en lugar de contestar pending_overlap. Antes de la
+-- hora sigue esperando
+begin;
+do $$
+declare
+  v1 uuid;
+  c jsonb;
+begin
+  v1 := (pg_temp.open('u2', array['PL1', 'PB2'], 40000) ->> 'checkout_id')::uuid;
+  perform public.attach_cart_session(v1, 'cs_test_d5_n2c', now() - interval '30 minutes');
+  perform pg_temp.expect(pg_temp.open('u2', array['PS1'], 50000) ->> 'reason' = 'pending_overlap',
+    'N2. Una sesión de tarjeta vencida hace menos de una hora debía seguir dando pending_overlap');
+  perform pg_temp.expect((select status from public.course_checkouts where id = v1) = 'pending',
+    'N2. La compra con tarjeta vencida hace menos de una hora se cerró');
+  update public.course_checkouts set expires_at = now() - interval '2 hours' where id = v1;
+  c := pg_temp.open('u2', array['PS1'], 50000);
+  perform pg_temp.expect(c ->> 'ok' = 'true' and c ->> 'existing' = 'false',
+    'N2. Con la sesión de tarjeta vencida hace más de una hora la compra nueva debía abrirse');
+  perform pg_temp.expect((select status from public.course_checkouts where id = v1) = 'expired'
+      and (select count(*) = 2 and bool_and(status = 'expired') from public.orders where checkout_id = v1),
+    'N2. La compra vieja con tarjeta debía cerrarse como vencida con sus dos hijas');
+end $$;
+rollback;
+
+begin;
+do $$
+declare
+  v1 uuid;
+  v2 uuid;
+  c jsonb;
+begin
+  -- La compra reusable (los mismos cursos) con la sesión de tarjeta vencida hace más de una hora NO se cierra aquí. Se
+  -- devuelve como siempre y create-cart-checkout le pregunta a Stripe si se pagó o si venció. Cerrarla sin preguntar
+  -- dejaría que quien ya pagó, y cuyo aviso se atrasó, abriera otra y pagara dos veces
+  v1 := (pg_temp.open('u2', array['PL1', 'PB2'], 40000) ->> 'checkout_id')::uuid;
+  perform public.attach_cart_session(v1, 'cs_test_d5_n2d', now() - interval '2 hours');
+  c := pg_temp.open('u2', array['PB2', 'PL1'], 40000);
+  perform pg_temp.expect((c ->> 'checkout_id')::uuid = v1 and c ->> 'existing' = 'true'
+      and c ->> 'checkout_session_id' = 'cs_test_d5_n2d',
+    'N2. La compra reusable con la sesión de tarjeta vencida debía devolverse, no cerrarse');
+  c := pg_temp.open('u2', array['PB2', 'PL1'], 40000, 'spei');
+  perform pg_temp.expect((c ->> 'checkout_id')::uuid = v1 and c ->> 'existing' = 'true' and c ->> 'method' = 'card',
+    'N2. Tampoco con otra forma de pago. La resuelve create-cart-checkout con Stripe');
+  perform pg_temp.expect((select status from public.course_checkouts where id = v1) = 'pending'
+      and (select count(*) = 2 and bool_and(status = 'pending') from public.orders where checkout_id = v1),
+    'N2. La compra reusable con la sesión de tarjeta vencida se cerró');
+  -- OXXO y SPEI de Stripe no entran en la regla nueva. La ficha o la transferencia puede pagarse después de que venció
+  -- la página de pago, así que otra compra que se traslapa sigue esperando
+  v2 := (pg_temp.open('u3', array['PL1', 'PB2'], 40000, 'spei') ->> 'checkout_id')::uuid;
+  perform public.attach_cart_session(v2, 'cs_test_d5_n2e', now() - interval '2 hours');
+  perform pg_temp.expect(pg_temp.open('u3', array['PS1'], 50000) ->> 'reason' = 'pending_overlap',
+    'N2. Una compra por SPEI con sesión debía seguir dando pending_overlap');
+  perform pg_temp.expect((select status from public.course_checkouts where id = v2) = 'pending',
+    'N2. La compra por SPEI con la página de pago vencida se cerró');
 end $$;
 rollback;
 
