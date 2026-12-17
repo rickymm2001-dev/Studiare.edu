@@ -428,12 +428,11 @@ export function LessonWorkspace({
             ref={videoRef}
             // La transcripción mide dónde termina el video fijo para saber qué renglón queda a la vista
             data-lesson-video=""
-            // En el teléfono el video queda fijo debajo de la barra de arriba. En computadora corre con la página, al
-            // ras del borde izquierdo, y si el panel mide más que él queda centrado sobre el azul
-            className="sticky top-[calc(3rem+1px)] z-20 -mx-5 scroll-mt-16 bg-(--lesson-band-bg) px-5 py-2 lg:relative lg:top-auto lg:z-auto lg:mr-0 lg:-ml-8 lg:flex lg:min-w-0 lg:flex-col lg:justify-center lg:px-0 lg:py-0"
+            // En el teléfono el video queda fijo debajo de la barra de arriba, sobre el fondo de la página. En
+            // computadora el reproductor y sus avisos van dentro de un borde, sin franja de color (pedido de Ricardo
+            // del 17 de diciembre de 2026)
+            className="sticky top-[calc(3rem+1px)] z-20 -mx-5 scroll-mt-16 bg-canvas px-5 py-2 lg:relative lg:top-auto lg:z-auto lg:mx-0 lg:flex lg:min-w-0 lg:flex-col lg:justify-center lg:rounded-2xl lg:border lg:border-line lg:bg-surface lg:p-3"
           >
-            {/* En pantallas más anchas que la página, el azul sigue hasta el borde izquierdo */}
-            <div aria-hidden className="lesson-band__bg hidden lg:block" />
             <div className="relative">
               <PlayerRegion
                 lessonId={page.id}
@@ -446,7 +445,7 @@ export function LessonWorkspace({
           <aside
             aria-label={lane.panelLabel}
             // En computadora mide lo que el video, y nunca menos de lo que ocupan los apuntes sin desplazarse
-            className="min-w-0 lg:relative lg:min-h-[28.25rem] lg:overflow-hidden lg:bg-surface"
+            className="min-w-0 lg:relative lg:min-h-[28.25rem] lg:overflow-hidden lg:rounded-2xl lg:border lg:border-line lg:bg-surface"
           >
             <div className="lg:absolute lg:inset-0 lg:flex lg:flex-col">
               <Tabs
