@@ -44,3 +44,32 @@ export function firstUnfinishedLesson(subjects: readonly MySubject[]): MyLesson 
   }
   return null;
 }
+
+/** Todas las clases que el alumno tiene de una materia, en el orden del catálogo */
+export const subjectLessons = (subject: MySubject): MyLesson[] =>
+  subject.blocks.flatMap((block) => block.lessons);
+
+const seen = (lesson: MyLesson): number =>
+  lesson.watchedPercent === null ? 0 : Math.min(Math.max(lesson.watchedPercent, 0), 100);
+
+/**
+ * Cuánto lleva del curso, de 0 a 100 (lámina 10). Suma lo visto de cada clase que tiene y lo reparte entre todas las
+ * clases del curso. total es el número de clases publicadas del curso. Si no se sabe, o es menor a las que tiene,
+ * cuenta solo las que tiene
+ */
+export function courseProgress(subject: MySubject, total: number | null): number {
+  const lessons = subjectLessons(subject);
+  const all = Math.max(total ?? 0, lessons.length);
+  if (all === 0) return 0;
+  return Math.round(lessons.reduce((sum, lesson) => sum + seen(lesson), 0) / all);
+}
+
+/** La clase a la que lleva «Continúa donde te quedaste» en un curso. Si ya las vio todas, la primera */
+export function continueLessonOf(subject: MySubject): MyLesson | null {
+  return firstUnfinishedLesson([subject]) ?? subjectLessons(subject)[0] ?? null;
+}
+
+/** El bloque de una clase dentro de su materia */
+export function blockOfLesson(subject: MySubject, lessonId: string): MyBlock | null {
+  return subject.blocks.find((block) => block.lessons.some((one) => one.id === lessonId)) ?? null;
+}

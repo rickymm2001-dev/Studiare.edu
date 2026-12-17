@@ -1,8 +1,9 @@
-// Piezas de la página de clase que no cambian entre computadora y teléfono (rediseño de Ricardo del 14 de diciembre
-// de 2026, láminas 48 y 52). Las migas de materia y clase, el encabezado con el título, la duración con el
-// vencimiento y la píldora de clase anterior y siguiente, y lo que se ve sin acceso. El mensaje centrado, la compra
-// de la clase sola, el aviso de otro dispositivo y los dos botones para volver a la materia y al bloque
+// Piezas de la página de clase que no cambian entre computadora y teléfono (rediseño de Ricardo, lámina 11 del PPT de
+// vistas del 16 de diciembre de 2026). El encabezado con el título, la duración con el vencimiento y, a la derecha,
+// tres píldoras sueltas (Enfoque, clase anterior y clase siguiente), y lo que se ve sin acceso. El mensaje centrado,
+// la compra de la clase sola, el aviso de otro dispositivo y los dos botones para volver a la materia y al bloque
 import { ArrowLeft, ArrowRight } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { longDate } from '@/features/billing/planState';
 import { PurchasePanel } from '@/features/purchase/PurchasePanel';
@@ -24,7 +25,7 @@ const store = contentLaneText.store;
 
 const CRUMB = 'inline-flex min-h-11 items-center underline underline-offset-4';
 
-/** Materia y clase. La clase es donde estás, y la materia lleva al catálogo con ella elegida */
+/** Materia y clase, para la clase sin acceso. Con acceso la clase ya no lleva migas (lámina 11) */
 export function LessonCrumbs({ page }: { page: LessonPage }) {
   return (
     <nav aria-label={text.breadcrumbLabel} className="text-sm text-fg-muted">
@@ -54,11 +55,20 @@ function factsOf(page: LessonPage): string {
 }
 
 /**
- * El encabezado de la clase. A la izquierda el título con la duración y el vencimiento, y a la derecha la píldora de
- * clase anterior y siguiente, que en el teléfono baja a todo el ancho. El h1 recibe el foco al navegar, como en
- * ScreenHeader, y aquí también se ponen el título de la pestaña y el ancla del recorrido guiado
+ * El encabezado de la clase. A la izquierda el título con la duración y el vencimiento, y a la derecha Enfoque, clase
+ * anterior y clase siguiente, cada una en su píldora. En el teléfono bajan a todo el ancho. El h1 recibe el foco al
+ * navegar, como en ScreenHeader, y aquí también se ponen el título de la pestaña y el ancla del recorrido guiado
  */
-export function LessonHeader({ page, className }: { page: LessonPage; className?: string }) {
+export function LessonHeader({
+  page,
+  tools,
+  className,
+}: {
+  page: LessonPage;
+  /** Lo que va antes de las píldoras de las clases, que es el reloj de Enfoque */
+  tools?: ReactNode;
+  className?: string;
+}) {
   const facts = factsOf(page);
   const position = page.syllabus.findIndex((entry) => entry.current) + 1;
   const screenKey = tourScreenOfPath(useLocation().pathname);
@@ -66,7 +76,7 @@ export function LessonHeader({ page, className }: { page: LessonPage; className?
     <header
       data-tour-screen={screenKey}
       className={cn(
-        'animate-rise flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-6',
+        'animate-rise flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-6',
         className,
       )}
     >
@@ -77,7 +87,8 @@ export function LessonHeader({ page, className }: { page: LessonPage; className?
             {store.sample}
           </Badge>
         ) : null}
-        {position > 0 && page.syllabus.length > 1 ? (
+        {/* Con acceso el encabezado va limpio (lámina 11). Sin acceso dice en qué clase del curso estás */}
+        {!page.canWatch && position > 0 && page.syllabus.length > 1 ? (
           <p className="text-xs font-semibold tracking-wide text-primary-ink uppercase">
             {lessonLaneText.eyebrow(position, page.syllabus.length, page.blockTitle)}
           </p>
@@ -91,40 +102,32 @@ export function LessonHeader({ page, className }: { page: LessonPage; className?
           <p className="text-sm leading-tight text-fg-muted">{text.sampleNotice}</p>
         ) : null}
       </div>
-      <LessonNav page={page} />
+      <div className="flex min-w-0 flex-col gap-2 lg:shrink-0 lg:flex-row lg:items-center">
+        {tools}
+        <LessonNav page={page} />
+      </div>
     </header>
   );
 }
 
-// Con el borde de la píldora la mitad mide los 44 px de un botón
-const NAV_HALF =
-  'flex min-h-[2.5625rem] min-w-0 flex-1 items-center gap-5 py-1 text-primary-ink transition-colors hover:bg-primary-soft focus-visible:outline-offset-[-3px] lg:flex-none';
+// Con el borde, cada píldora mide los 44 px de un botón
+const NAV_PILL =
+  'flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 rounded-full border-[1.5px] border-indicator bg-surface py-1 text-primary-ink transition-colors hover:bg-primary-soft lg:max-w-[20rem] lg:min-w-[15.6875rem] lg:flex-none';
 const NAV_LABEL = 'text-xs leading-[1.2] font-normal text-fg-muted';
 const NAV_TITLE =
-  'line-clamp-2 text-base leading-[1.25] font-bold break-words lg:line-clamp-1 lg:max-w-[17.5rem]';
+  'line-clamp-2 text-[0.9375rem] leading-[1.25] font-medium break-words lg:line-clamp-1';
 
 /**
- * Clase anterior y siguiente en una píldora partida en dos. Si falta una, esa mitad no sale y la píldora queda de
- * una pieza. Sin ninguna de las dos no se pinta
+ * Clase anterior y siguiente, cada una en su píldora (lámina 11). Si falta una, la otra queda sola. Sin ninguna de
+ * las dos no se pinta
  */
 export function LessonNav({ page }: { page: LessonPage }) {
   const { previous, next } = page;
   if (!previous && !next) return null;
   return (
-    <nav
-      aria-label={text.navLabel}
-      className="flex w-full min-w-0 overflow-hidden rounded-full border-[1.5px] border-indicator bg-surface lg:w-auto lg:shrink-0"
-    >
+    <nav aria-label={text.navLabel} className="flex w-full min-w-0 gap-2 lg:w-auto lg:shrink-0">
       {previous ? (
-        <Link
-          to={lessonPath(previous.id)}
-          rel="prev"
-          className={cn(
-            NAV_HALF,
-            'justify-between pr-5 pl-3.5',
-            next ? 'border-r-[1.5px] border-indicator' : null,
-          )}
-        >
+        <Link to={lessonPath(previous.id)} rel="prev" className={cn(NAV_PILL, 'pr-5 pl-4')}>
           <ArrowLeft aria-hidden className="size-4 shrink-0" />
           <span className="flex min-w-0 flex-col items-end text-right">
             {/* El espacio no se pinta entre renglones, y separa las dos partes del nombre que se lee */}
@@ -134,11 +137,7 @@ export function LessonNav({ page }: { page: LessonPage }) {
         </Link>
       ) : null}
       {next ? (
-        <Link
-          to={lessonPath(next.id)}
-          rel="next"
-          className={cn(NAV_HALF, 'justify-between pr-4 pl-5')}
-        >
+        <Link to={lessonPath(next.id)} rel="next" className={cn(NAV_PILL, 'pr-4 pl-5')}>
           <span className="flex min-w-0 flex-col items-start text-left">
             <span className={NAV_LABEL}>{text.next}</span>{' '}
             <span className={NAV_TITLE}>{next.title}</span>

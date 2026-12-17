@@ -1,8 +1,9 @@
 // Pregrado, seguimiento del instructor por WhatsApp y sesión semanal en Google Meet. La nube simulada contesta las
 // funciones del seguimiento con datos inventados (número y enlaces de prueba). La ficha vende los dos niveles sin número,
-// Mis cursos da WhatsApp, Meet, Google Calendar y el grupo, la clase da el botón de duda y la invitación deja entrar
+// Mis cursos da WhatsApp, Meet, Google Calendar y el grupo, la clase da el botón verde de dudas y la invitación deja entrar
 import type { Page } from '@playwright/test';
 import { FLAGS_KEY } from '@/config/featureFlags';
+import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { supportLaneText } from '@/i18n/lanes/support';
 import { FAKE_SUPABASE_URL } from '../support/fakeSupabaseConfig';
 import { IDS } from './support/courseWorld';
@@ -155,12 +156,22 @@ test.describe('seguimiento por WhatsApp y Meet', () => {
     await shot(page, `mis-cursos-con-grupo-${testInfo.project.name}`);
   });
 
-  test('la clase tiene el botón de duda por WhatsApp', async ({ page, courses }, testInfo) => {
+  test('la clase tiene el botón verde para mandar las dudas por WhatsApp y la carpeta Mis dudas', async ({
+    page,
+    courses,
+  }, testInfo) => {
     courses.grantAccess(STUDENT.email, { scope: 'subject', targetId: IDS.subjectOne });
     await routeSupport(page, { group: false });
     await page.goto(`/clase/${IDS.lessonMain}`);
-    await expect(page.getByRole('complementary', { name: text.lesson.title })).toBeVisible();
+    await expect(page.getByRole('button', { name: lessonLaneText.notes.sendDoubts })).toBeVisible();
     await shot(page, `clase-${testInfo.project.name}`);
+    await page.getByRole('tab', { name: lessonLaneText.tabs.doubts }).click();
+    const folder = page.getByRole('tabpanel', { name: lessonLaneText.tabs.doubts });
+    await expect(folder.getByText(lessonLaneText.doubts.empty)).toBeVisible();
+    await expect(
+      folder.getByRole('button', { name: lessonLaneText.doubts.sendNone }),
+    ).toBeVisible();
+    await shot(page, `clase-mis-dudas-${testInfo.project.name}`);
   });
 
   test('la invitación deja entrar al grupo', async ({ page, courses }, testInfo) => {

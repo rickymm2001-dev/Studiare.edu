@@ -92,8 +92,10 @@ export const supportLaneText = {
       `Escribir por WhatsApp a ${instructor}, dudas de ${subject}`,
     reply: (min: number, max: number) => `Respuesta en ${replyWindow(min, max)}`,
     // El horario se guarda como «de 8 a 22 h». En la ficha se lee completo, como en la lámina 3
-    hours: (hours: string) =>
-      `Tu instructor responde en un horario ${hours.trim().replace(/ h\.?$/, ' horas')}`,
+    // En Mis cursos va corto, como en la lámina 10
+    hours: (hours: string) => `Contesta ${hours}`,
+    doubts: '¿Tienes dudas?',
+    doubtsContact: 'Contacta a tu instructor',
     upsell: (missing: number) =>
       `Te faltan ${missing} % del curso para entrar a la sesión semanal en vivo con tu grupo.`,
     upsellLink: 'Completar mi curso',
@@ -155,12 +157,8 @@ export const supportLaneText = {
   },
 
   // ------------------------------------------------------------------------------- Clase
+  // El mensaje de WhatsApp desde la clase cuando no hay dudas guardadas (lámina 11). Con dudas va el de Mis dudas
   lesson: {
-    title: '¿Te atoraste en esta clase?',
-    body: (min: number, max: number) =>
-      `Pregúntale a tu instructor por WhatsApp. Te responde en ${replyWindow(min, max)}.`,
-    button: 'Preguntar por WhatsApp',
-    buttonLabel: (lesson: string) => `Preguntar por WhatsApp una duda de la clase ${lesson}`,
     message: (args: {
       instructor: string;
       subject: string;

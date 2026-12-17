@@ -1,25 +1,26 @@
-// El espacio de la clase (Clase como centro, docs/CLASE_COMO_CENTRO.md), con el rediseño de Ricardo del 14 de
-// diciembre de 2026 (láminas 48, 49 y 52). Reúne el video, los apuntes, las tarjetas, el cuestionario y los
-// materiales de una clase.
+// El espacio de la clase (Clase como centro, docs/CLASE_COMO_CENTRO.md), con el rediseño de Ricardo de la lámina 11
+// del PPT de vistas (16 de diciembre de 2026). Reúne el video, los apuntes, las tarjetas, las dudas, el cuestionario y
+// los materiales de una clase.
 //
-// Arriba van las migas de materia y clase y el encabezado, con el título, la duración con el vencimiento y la
-// píldora de clase anterior y siguiente.
+// Arriba va el encabezado, con el título, la duración con el vencimiento y, a la derecha, Enfoque, clase anterior y
+// clase siguiente. Con acceso ya no hay migas, ni la franja de los cuatro pasos, ni Video amplio.
 //
-// Computadora (lg en adelante). Una franja gris azulada de ancho completo con el video a la izquierda y, pegado a
-// él, el panel de estudio en una tarjeta blanca con borde marino, del alto del video y con su propio desplazamiento.
-// Sus pestañas son Apuntes, Tarjetas y, con la bandera lessonTranscript, Transcripción. Debajo de la franja, en una
-// columna a la izquierda, van Cuestionarios y Materiales de la clase.
+// Computadora (lg en adelante). El video va a la izquierda, al ras del borde de la página, sobre el azul de Studiare.
+// A su derecha el panel de estudio, del alto del video y con su propio desplazamiento. Sus pestañas son Apuntes,
+// Tarjetas, Mis dudas y, con la bandera lessonTranscript, Transcripción. Debajo, a la izquierda el cuestionario y los
+// Materiales de la clase, y a la derecha Repasar tarjetas y el temario del curso.
 //
 // Teléfono y tableta vertical. Una columna. El video queda fijo arriba y debajo va el panel con una barra de pestañas
-// que se recorre de lado, Apuntes, Tarjetas, Transcripción con su bandera, Cuestionario y Materiales.
+// que se recorre de lado, Apuntes, Tarjetas, Mis dudas, Transcripción con su bandera, Cuestionario, Materiales y
+// Temario.
 //
-// Con acceso ya no hay pestaña de Temario. Las dos maquetas comparten un solo árbol, así el reproductor, que además
-// va memoizado, y el editor de apuntes no se vuelven a montar al cambiar de pestaña ni al girar la pantalla. El
-// tiempo del video nunca pasa por el estado de esta pantalla, vive en el reloj (useLessonClock)
+// Las dos maquetas comparten un solo árbol, así el reproductor, que además va memoizado, y el editor de apuntes no se
+// vuelven a montar al cambiar de pestaña ni al girar la pantalla. El tiempo del video nunca pasa por el estado de esta
+// pantalla, vive en el reloj (useLessonClock)
 //
-// Sin acceso a la clase no se monta el reproductor (lámina 52). Bajo el mismo encabezado va el mensaje centrado, a la
-// izquierda la compra de la clase sola y a la derecha el temario del curso con candados y, debajo, los botones para
-// volver a la materia y al bloque
+// Sin acceso a la clase no se monta el reproductor (lámina 52 del rediseño del 14 de diciembre). Bajo las migas y el
+// encabezado va el mensaje centrado, a la izquierda la compra de la clase sola y a la derecha el temario del curso con
+// candados y, debajo, los botones para volver a la materia y al bloque
 import {
   lazy,
   memo,
@@ -41,12 +42,10 @@ import { useLiveData } from '@/data/hooks';
 import { findLessonStudy, type LessonContext } from '@/data/usecases/lessonStudy';
 import type { LessonMoment } from '@/engines/lessonMoments';
 import { defaultLoadLessonQuizzes, type LoadLessonQuizzes } from '@/features/quiz/loaders';
-import { useQuizScores } from '@/features/quiz/localQuizScores';
 import { PomodoroChip } from '@/features/pomodoro/PomodoroChip';
 import { PomodoroNotice } from '@/features/pomodoro/Pomodoro';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
-import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { LoadingState } from '@/ui/states/states';
 import { Tabs, type TabItem } from '../catalog/Tabs';
@@ -59,10 +58,10 @@ import type { LessonPage, SyllabusEntry } from '../store/lessonView';
 import { useLoaded } from '../store/useLoaded';
 import { useLocalWatched } from '../video/localWatch';
 import { LessonPlayer } from '../video/LessonPlayer';
-import { LessonDoubtCard } from '../support/LessonDoubtCard';
 import { useLessonClock } from '../video/useLessonClock';
 import { LessonCardsPanel } from './LessonCardsPanel';
-import { LessonCourseAside, WATCHED_AT } from './LessonCourseAside';
+import { LessonCourseAside } from './LessonCourseAside';
+import { LessonDoubtsPanel } from './LessonDoubtsPanel';
 import { LessonNotesPanel } from './LessonNotesPanel';
 import {
   DeviceBlocked,
@@ -72,9 +71,9 @@ import {
   LessonPurchase,
   NoAccessIntro,
 } from './LessonPieces';
-import { LessonRoute, type RouteStep, type RouteStepId } from './LessonRoute';
 import { LessonSyllabusPanel } from './LessonSyllabusPanel';
 import { useDesktopLayout } from './useDesktopLayout';
+import { useLessonSupport, type LessonSupportOptions } from './useLessonSupport';
 import './lesson.css';
 
 // La transcripción, tras la bandera lessonTranscript, se pide solo al abrir su pestaña
@@ -98,18 +97,23 @@ export interface LessonWorkspaceProps {
   moment?: LessonMoment | null;
   /** Cambia solo en pruebas */
   toolsOptions?: UseToolsAccessOptions;
+  /** El seguimiento del curso, para mandar las dudas por WhatsApp. Cambia solo en pruebas */
+  supportOptions?: LessonSupportOptions;
 }
 
 /** Las pestañas del panel. En computadora el cuestionario y los materiales van debajo de la franja, no en pestañas */
-type StudyTab = 'notes' | 'cards' | 'transcript' | 'quiz' | 'materials' | 'syllabus';
+type StudyTab = 'notes' | 'cards' | 'doubts' | 'transcript' | 'quiz' | 'materials' | 'syllabus';
 
-/** Las clases del panel en computadora (lámina 48). En el teléfono las pestañas quedan como en el catálogo */
+/** Las clases del panel en computadora (lámina 11). En el teléfono las pestañas quedan como en el catálogo */
 const PANEL_TABS = {
   root: 'gap-4 lg:h-full lg:min-h-0 lg:gap-0',
-  list: 'lg:mx-1 lg:shrink-0 lg:gap-[1.875rem] lg:px-3',
+  list: 'lg:shrink-0 lg:gap-6 lg:px-6',
   panel:
-    'lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pt-4 lg:pr-3.5 lg:pb-3 lg:pl-[1.125rem] lg:-outline-offset-2',
+    'lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pt-4 lg:pr-0.5 lg:pb-2 lg:pl-3.5 lg:-outline-offset-2',
 };
+
+/** La columna de la derecha en computadora, el panel de estudio y debajo Repasar tarjetas con el temario */
+const DESKTOP_COLUMNS = 'lg:grid-cols-[minmax(0,1fr)_27rem] lg:gap-x-3';
 
 /** Donde queda pegado lo fijo del panel de apuntes. En computadora el panel tiene su propio desplazamiento, y lo fijo
  * sube sobre su relleno de arriba (lg:pt-4 en PANEL_TABS), así lo que corre no asoma entre las pestañas y los botones */
@@ -163,8 +167,8 @@ const PlayerRegion = memo(function PlayerRegion({
         part={part}
         onPartChange={onPartChange}
         viewerId={viewerId}
-        // En computadora el video va a escuadra, pegado al panel. Lo que el reproductor pinta además del video
-        // (avisos, partes, carga o error) lleva margen para no quedar al ras de la tarjeta
+        // En computadora el video va a escuadra, al ras del borde de la página. Lo que el reproductor pinta además
+        // del video (avisos, partes, carga o error) lleva margen para no quedar al ras del azul
         className="sm:mx-auto sm:w-full sm:max-w-[calc(40dvh*16/9)] lg:max-w-none lg:[&>.bg-black]:rounded-none lg:[&>:not(.bg-black)]:mx-4 lg:[&>:not(.bg-black):first-child]:mt-4 lg:[&>:not(.bg-black):last-child]:mb-3"
       />
     </section>
@@ -197,6 +201,7 @@ export function LessonWorkspace({
   loadQuizzes = defaultLoadLessonQuizzes,
   moment = null,
   toolsOptions,
+  supportOptions,
 }: LessonWorkspaceProps) {
   const desktop = useDesktopLayout();
   const clock = useLessonClock();
@@ -218,8 +223,8 @@ export function LessonWorkspace({
     }),
     [page.id, page.blockId, page.blockTitle, page.title, page.subjectTitle],
   );
-  // Los cuestionarios se piden una vez aquí y no en su pestaña, para que la ruta de la clase sepa si hay y cuáles ya
-  // contestaste. Sin acceso no se piden
+  // Los cuestionarios se piden una vez aquí y no en su pestaña, así no se vuelven a pedir al girar la pantalla. Sin
+  // acceso no se piden
   const loadQuizList = useCallback(
     () =>
       watching
@@ -228,10 +233,15 @@ export function LessonWorkspace({
     [watching, loadQuizzes, page.id],
   );
   const quizzes = useLoaded(loadQuizList);
-  const quizItems =
-    quizzes.state.status === 'ready' && quizzes.state.value.ok ? quizzes.state.value.items : [];
-  const quizScores = useQuizScores(quizItems.map((item) => item.id));
-  const [wide, setWide] = useState(false);
+  // El seguimiento del curso se pide solo a quien tiene la clase. Una clase de muestra no lo trae
+  const support = useLessonSupport(page.subjectSlug, {
+    ...supportOptions,
+    ...(page.hasAccess ? {} : { enabled: false }),
+  });
+  const doubtTarget = useMemo(
+    () => ({ subjectSlug: page.subjectSlug, lessonId: page.id, lessonTitle: page.title }),
+    [page.subjectSlug, page.id, page.title],
+  );
 
   // Saltar al minuto de la dirección, una sola vez, en cuanto el reproductor informa el tiempo. Un enlace sin parte
   // quiere decir la primera, que en el reproductor es la 1
@@ -256,33 +266,6 @@ export function LessonWorkspace({
   const onPartChange = useCallback((next: number) => {
     setPart(next);
   }, []);
-
-  // Lo que el alumno ya hizo de esta clase, para la ruta. Se vuelve a leer cada pocos segundos, así refleja lo que
-  // guardan el editor de apuntes y las tarjetas sin depender de qué tablas toca cada uno
-  const [study, setStudy] = useState<Awaited<ReturnType<typeof findLessonStudy>> | null>(null);
-  useEffect(() => {
-    if (!watching || userId === null) return;
-    let alive = true;
-    const read = () => {
-      void findLessonStudy({ repos }, { id: userId }, context).then(
-        (next) => {
-          if (!alive) return;
-          setStudy((before) =>
-            before?.noteLines === next.noteLines && before.cardCount === next.cardCount
-              ? before
-              : next,
-          );
-        },
-        () => undefined,
-      );
-    };
-    read();
-    const timer = window.setInterval(read, 2500);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [watching, userId, repos, context]);
 
   // Lo visto en este dispositivo completa lo que sabe el servidor, que no cuenta los videos de YouTube
   const localWatched = useLocalWatched(
@@ -340,6 +323,8 @@ export function LessonWorkspace({
             context={context}
             stickyBase={desktop ? DESKTOP_STICKY : MOBILE_STICKY}
             layout={desktop ? 'rail' : 'bar'}
+            target={doubtTarget}
+            support={support}
           />
         </ToolsGate>
       )}
@@ -355,6 +340,21 @@ export function LessonWorkspace({
         >
           <LessonCardsPanel session={ready} context={context} />
         </ToolsGate>
+      )}
+    </WithSession>
+  );
+
+  // La carpeta de dudas del curso. Vive en este dispositivo, así que no pasa por el candado de las herramientas
+  const doubts = (
+    <WithSession>
+      {(ready) => (
+        <LessonDoubtsPanel
+          userId={ready.user.id}
+          subjectSlug={page.subjectSlug}
+          lessonId={page.id}
+          lessonTitle={page.title}
+          support={support}
+        />
       )}
     </WithSession>
   );
@@ -383,76 +383,14 @@ export function LessonWorkspace({
       lessonContext={context}
     />
   );
-  const courseAside = <LessonCourseAside page={page} syllabus={syllabus} />;
-
-  // La ruta de la clase. El paso del cuestionario sale solo si la clase tiene alguno
-  const current = syllabus.find((entry) => entry.current);
-  const watchedPercent = Math.round(current?.watchedPercent ?? 0);
-  const answered = quizItems
-    .map((item) => quizScores.get(item.id))
-    .filter((score) => score !== undefined);
-  const best = answered.reduce<number | null>(
-    (top, score) => (score.score === null ? top : Math.max(top ?? 0, score.score)),
-    null,
-  );
-  const route = lane.route;
-  const steps: RouteStep[] = [
-    {
-      id: 'video',
-      done: watchedPercent >= WATCHED_AT,
-      state: watchedPercent > 0 ? route.watched(watchedPercent) : route.hints.video,
-    },
-    {
-      id: 'notes',
-      done: (study?.noteLines ?? 0) > 0,
-      state: (study?.noteLines ?? 0) > 0 ? route.lines(study?.noteLines ?? 0) : route.hints.notes,
-    },
-    {
-      id: 'cards',
-      done: (study?.cardCount ?? 0) > 0,
-      state: (study?.cardCount ?? 0) > 0 ? route.cards(study?.cardCount ?? 0) : route.hints.cards,
-    },
-    ...(quizItems.length > 0
-      ? [
-          {
-            id: 'quiz' as const,
-            done: answered.length > 0,
-            state:
-              answered.length === 0
-                ? route.hints.quiz(quizItems.reduce((sum, item) => sum + item.questionCount, 0))
-                : best === null
-                  ? route.answered
-                  : route.score(best),
-          },
-        ]
-      : []),
-  ];
-
-  // jsdom no implementa scrollIntoView, por eso se revisa que exista
-  const scrollTo = (element: HTMLElement | null) => {
-    if (element && typeof element.scrollIntoView === 'function') {
-      element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
-  const onStep = (id: RouteStepId) => {
-    if (id === 'video') {
-      scrollTo(videoRef.current);
-      return;
-    }
-    if (id === 'quiz' && desktop) {
-      scrollTo(document.getElementById('clase-cuestionarios'));
-      return;
-    }
-    setTab(id);
-    setWide(false);
-    scrollTo(bandRef.current);
-  };
+  const courseAside = <LessonCourseAside syllabus={syllabus} courseTitle={page.blockTitle} />;
   // Una clase de muestra se ve sin comprarla, pero sus materiales son de quien la tiene
   const files = page.hasAccess ? <LessonMaterials lessonId={page.id} {...materials} /> : null;
 
   const tabs: TabItem<StudyTab>[] = [
     { id: 'notes', label: lane.tabs.notes, panel: notes },
     { id: 'cards', label: lane.tabs.cards, panel: cards },
+    { id: 'doubts', label: lane.tabs.doubts, panel: doubts },
     ...(transcriptOn
       ? [{ id: 'transcript' as const, label: lane.tabs.transcript, panel: transcript }]
       : []),
@@ -470,60 +408,45 @@ export function LessonWorkspace({
 
   return (
     <div ref={rootRef} className="flex w-full min-w-0 flex-col">
-      <LessonCrumbs page={page} />
-      <LessonHeader page={page} className="mt-1 lg:mt-2" />
-      <LessonRoute
-        className="mt-3 lg:mt-4"
-        steps={steps}
-        onStep={onStep}
-        wide={desktop ? wide : null}
-        onToggleWide={() => {
-          // Al agrandar, el video queda a la vista
-          if (!wide) scrollTo(bandRef.current);
-          setWide(!wide);
-        }}
-        tools={session.status === 'ready' ? <PomodoroChip session={session} /> : undefined}
+      <LessonHeader
+        page={page}
+        tools={
+          session.status === 'ready' ? (
+            <PomodoroChip session={session} className="self-start lg:self-auto" />
+          ) : undefined
+        }
       />
       {session.status === 'ready' ? (
         <div className="mt-3 empty:hidden">
           <PomodoroNotice session={session} />
         </div>
       ) : null}
-      <div ref={bandRef} className="lesson-band mt-3 scroll-mt-16 lg:mt-4 lg:py-6">
-        <div aria-hidden className="lesson-band__bg hidden lg:block" />
-        {/* El video y el panel, uno junto al otro en computadora. El panel mide 420 px, como en la lámina. Con video
-            amplio el panel se esconde sin desmontarse, así los apuntes y el reproductor no se pierden */}
-        <div
-          className={cn(
-            'relative flex flex-col gap-3 lg:-mx-1 lg:grid lg:gap-0',
-            wide && desktop ? 'lg:grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_26.25rem]',
-          )}
-        >
+      <div ref={bandRef} className="lesson-band mt-3 scroll-mt-16 lg:mt-5">
+        {/* El video y el panel, uno junto al otro en computadora. El panel mide 432 px, como en la lámina */}
+        <div className={`relative flex flex-col gap-3 lg:grid ${DESKTOP_COLUMNS}`}>
           <div
             ref={videoRef}
             // La transcripción mide dónde termina el video fijo para saber qué renglón queda a la vista
             data-lesson-video=""
-            // En el teléfono el video queda fijo debajo de la barra de arriba, y en computadora corre con la página
-            // Con video amplio el video crece hasta casi el alto de la pantalla, centrado, y no más
-            className={cn(
-              'sticky top-[calc(3rem+1px)] z-20 -mx-5 scroll-mt-16 bg-(--lesson-band-bg) px-5 py-2 lg:static lg:z-auto lg:mx-0 lg:min-w-0 lg:bg-transparent lg:px-0 lg:py-0',
-              wide && desktop ? 'lg:mx-auto lg:w-full lg:max-w-[calc(78dvh*16/9)]' : null,
-            )}
+            // En el teléfono el video queda fijo debajo de la barra de arriba. En computadora corre con la página, al
+            // ras del borde izquierdo, y si el panel mide más que él queda centrado sobre el azul
+            className="sticky top-[calc(3rem+1px)] z-20 -mx-5 scroll-mt-16 bg-(--lesson-band-bg) px-5 py-2 lg:static lg:z-auto lg:mr-0 lg:-ml-8 lg:flex lg:min-w-0 lg:flex-col lg:justify-center lg:px-0 lg:py-0"
           >
-            <PlayerRegion
-              lessonId={page.id}
-              part={part}
-              onPartChange={onPartChange}
-              viewerId={userId ?? ''}
-            />
+            {/* En pantallas más anchas que la página, el azul sigue hasta el borde izquierdo */}
+            <div aria-hidden className="lesson-band__bg hidden lg:block" />
+            <div className="relative">
+              <PlayerRegion
+                lessonId={page.id}
+                part={part}
+                onPartChange={onPartChange}
+                viewerId={userId ?? ''}
+              />
+            </div>
           </div>
           <aside
             aria-label={lane.panelLabel}
             // En computadora mide lo que el video, y nunca menos de lo que ocupan los apuntes sin desplazarse
-            className={cn(
-              'min-w-0 lg:relative lg:min-h-[28rem] lg:overflow-hidden lg:rounded-r-lg lg:border lg:border-primary lg:bg-surface',
-              wide && desktop ? 'lg:hidden' : null,
-            )}
+            className="min-w-0 lg:relative lg:min-h-[28.25rem] lg:overflow-hidden lg:bg-surface"
           >
             <div className="lg:absolute lg:inset-0 lg:flex lg:flex-col">
               <Tabs
@@ -538,15 +461,8 @@ export function LessonWorkspace({
           </aside>
         </div>
       </div>
-      {page.hasAccess ? (
-        <LessonDoubtCard
-          subjectSlug={page.subjectSlug}
-          lessonTitle={page.title}
-          className="mt-6 lg:max-w-[50.5rem]"
-        />
-      ) : null}
       {desktop ? (
-        <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <div className={`mt-7 grid gap-y-5 lg:items-start ${DESKTOP_COLUMNS}`}>
           <div className="flex min-w-0 flex-col gap-[1.125rem]">
             {quiz}
             {files}

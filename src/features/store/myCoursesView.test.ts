@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { MyLesson, MySubject } from '@/data/catalog/myCourses';
-import { endsVary, firstUnfinishedLesson, subjectFirstEnd, subjectLastEnd } from './myCoursesView';
+import {
+  blockOfLesson,
+  continueLessonOf,
+  courseProgress,
+  endsVary,
+  firstUnfinishedLesson,
+  subjectFirstEnd,
+  subjectLastEnd,
+  subjectLessons,
+} from './myCoursesView';
+import { IDS, myCourses } from './testFixtures';
 
 const lesson = (id: string, endsAt: string, watchedPercent: number | null): MyLesson => ({
   id,
@@ -63,5 +73,28 @@ describe('Continuar donde te quedaste', () => {
     expect(
       firstUnfinishedLesson([subject([[lesson('a', '2027-06-01T00:00:00Z', 100)]])]),
     ).toBeNull();
+  });
+});
+
+describe('avance del curso en la tarjeta de Mis cursos (lámina 10)', () => {
+  const subject = myCourses().subjects[0];
+  if (!subject) throw new Error('fixture sin materia');
+
+  it('reparte lo visto entre todas las clases del curso, o entre las que tiene si no se sabe el total', () => {
+    expect(courseProgress(subject, null)).toBe(25);
+    expect(courseProgress(subject, 4)).toBe(13);
+    // Un total menor a las clases que tiene no es de fiar
+    expect(courseProgress(subject, 1)).toBe(25);
+    expect(courseProgress({ ...subject, blocks: [] }, null)).toBe(0);
+  });
+
+  it('continúa en la primera clase sin terminar y, si ya las vio todas, en la primera', () => {
+    expect(continueLessonOf(subject)?.id).toBe(IDS.lesson1);
+    const done = myCourses().subjects[0];
+    if (!done) throw new Error('fixture sin materia');
+    for (const lesson of subjectLessons(done)) lesson.watchedPercent = 100;
+    expect(continueLessonOf(done)?.id).toBe(IDS.lesson1);
+    expect(blockOfLesson(done, IDS.lesson2)?.id).toBe(IDS.block1);
+    expect(blockOfLesson(done, 'otra')).toBeNull();
   });
 });

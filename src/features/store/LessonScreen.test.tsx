@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// Espacio de la clase, con el rediseño de Ricardo (láminas 48, 49 y 52). Con acceso monta el encabezado con la
-// píldora de clase anterior y siguiente, el reproductor, los apuntes, las tarjetas, el cuestionario y los materiales,
-// y ya no hay pestaña de Temario. Sin acceso no monta el reproductor, ofrece comprar la clase sola y muestra el
+// Espacio de la clase, con el rediseño de Ricardo (lámina 11 del PPT de vistas del 16 de diciembre de 2026, y la 52
+// del 14 para la clase sin acceso). Con acceso monta el encabezado con las píldoras de clase anterior y siguiente, el
+// reproductor, los apuntes con Guardar duda, las tarjetas, Mis dudas, el cuestionario, los materiales y el temario
+// con Repasar tarjetas. Sin acceso no monta el reproductor, ofrece comprar la clase sola y muestra el
 // temario con candados y los botones para volver a la materia y al bloque. Las pruebas de la maqueta de teléfono
 // (pestañas) y de computadora (panel) cambian matchMedia, y las de apuntes y tarjetas usan una base real en memoria
 import 'fake-indexeddb/auto';
@@ -24,7 +25,9 @@ import {
 } from '@/data/usecases/lessonStudy';
 import { errorOwnerKey } from '@/data/usecases/errorCards';
 import { saveOutline } from '@/data/usecases/outlines';
+import type { MySubjectSupport } from '@/data/catalog/courseSupport';
 import type { LessonMoment } from '@/engines/lessonMoments';
+import { readDoubts } from '@/features/lesson/doubts';
 import { useLessonClockSource, type LessonClockSource } from '@/features/video/useLessonClock';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -256,9 +259,20 @@ describe('Página de clase con acceso', () => {
     expect(screen.queryByRole('heading', { name: lessonLaneText.syllabus.title })).toBeNull();
   });
 
-  it('las migas son la materia y la clase', async () => {
+  it('con acceso ya no hay migas, ni el renglón de en qué clase vas, ni la franja de pasos (lámina 11)', async () => {
+    setDesktop(true);
     renderLesson(IDS.lesson2, owned);
     await screen.findByTestId('player');
+    expect(
+      screen.queryByRole('navigation', { name: contentLaneText.lesson.breadcrumbLabel }),
+    ).toBeNull();
+    expect(screen.queryByText(lessonLaneText.eyebrow(2, 3, 'Bloque uno'))).toBeNull();
+    expect(screen.queryByRole('button', { name: /pendiente/ })).toBeNull();
+  });
+
+  it('sin acceso las migas son la materia y la clase', async () => {
+    renderLesson(IDS.lesson2);
+    await screen.findByText(contentLaneText.lesson.noAccessTitle);
     const crumbs = screen.getByRole('navigation', {
       name: contentLaneText.lesson.breadcrumbLabel,
     });
@@ -269,7 +283,7 @@ describe('Página de clase con acceso', () => {
     expect(links[1]).toHaveAttribute('aria-current', 'page');
   });
 
-  it('la primera clase solo ofrece la siguiente, y la píldora queda de una pieza', async () => {
+  it('la primera clase solo ofrece la siguiente, en su píldora', async () => {
     renderLesson(IDS.lesson1, { loadCourseLessons: mine });
     await screen.findByTestId('player');
     const nav = screen.getByRole('navigation', { name: contentLaneText.lesson.navLabel });
@@ -453,7 +467,7 @@ describe('Página de clase sin acceso', () => {
       'aria-current',
       'page',
     );
-    expect(screen.queryByRole('button', { name: lessonLaneText.notes.saveMoment })).toBeNull();
+    expect(screen.queryByRole('button', { name: lessonLaneText.notes.saveDoubt })).toBeNull();
   });
 
   it('si ya tenía apuntes de la clase ofrece abrirlos en Estudio', async () => {
@@ -501,7 +515,11 @@ describe('Página de clase, estados', () => {
   });
 });
 
-describe('Página de clase, ruta de la clase', () => {
+describe('Página de clase, debajo del video (lámina 11)', () => {
+  afterEach(() => {
+    localStorage.clear();
+  });
+
   const quizId = '99999999-9999-4999-8999-999999999991';
   const withQuiz = () =>
     Promise.resolve({
@@ -518,23 +536,23 @@ describe('Página de clase, ruta de la clase', () => {
       ],
     });
 
-  it('muestra los cuatro pasos pendientes y el temario con la siguiente clase', async () => {
+  it('a la derecha van Repasar tarjetas y el temario del curso, sin la tarjeta de la clase siguiente', async () => {
     localStorage.clear();
     setDesktop(true);
     renderLesson(IDS.lesson2, { ...owned, loadQuizzes: withQuiz });
-    const route = await screen.findByRole('region', { name: lessonLaneText.route.title });
     await screen.findByText('Repaso de la clase');
-    const steps = within(route).getAllByRole('button', { name: /pendiente/ });
-    expect(steps).toHaveLength(4);
-    expect(
-      within(route).getByRole('img', { name: lessonLaneText.route.progressLabel(0, 4) }),
-    ).toBeVisible();
-    expect(
-      screen.getByRole('complementary', { name: lessonLaneText.syllabus.title }),
-    ).toBeVisible();
+    expect(screen.getByRole('link', { name: lessonLaneText.reviewCards })).toHaveAttribute(
+      'href',
+      '/repasar',
+    );
+    const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
+    expect(syllabus).toBeVisible();
+    expect(within(syllabus).getByText(/^0 de \d+ clases vistas$/)).toBeVisible();
+    // La clase siguiente solo sale en su píldora del encabezado
+    expect(screen.getAllByRole('link', { name: /Clase siguiente/ })).toHaveLength(1);
   });
 
-  it('un cuestionario contestado y lo visto en este dispositivo marcan sus pasos', async () => {
+  it('un cuestionario contestado dice su último resultado, y lo visto en este dispositivo cuenta en el temario', async () => {
     localStorage.clear();
     setDesktop(true);
     const { recordQuizScore } = await import('@/features/quiz/localQuizScores');
@@ -542,56 +560,9 @@ describe('Página de clase, ruta de la clase', () => {
     recordQuizScore(quizId, 75);
     recordLocalWatch(USER.id, IDS.lesson2, 1, 595, 600);
     renderLesson(IDS.lesson2, { ...owned, loadQuizzes: withQuiz });
-    const route = await screen.findByRole('region', { name: lessonLaneText.route.title });
     await screen.findByText('Repaso de la clase');
-    expect(
-      await within(route).findByRole('button', {
-        name: lessonLaneText.route.stepLabel(
-          lessonLaneText.route.steps.quiz,
-          lessonLaneText.route.score(75),
-          true,
-        ),
-      }),
-    ).toBeVisible();
-    expect(
-      await within(route).findByRole('button', {
-        name: lessonLaneText.route.stepLabel(
-          lessonLaneText.route.steps.video,
-          lessonLaneText.route.watched(99),
-          true,
-        ),
-      }),
-    ).toBeVisible();
     expect(await screen.findByText(contentLaneText.quiz.lastScore(75))).toBeVisible();
-  });
-
-  it('video amplio esconde el panel sin desmontar el reproductor', async () => {
-    localStorage.clear();
-    setDesktop(true);
-    renderLesson(IDS.lesson2, owned);
-    const player = await screen.findByTestId('player');
-    const toggle = screen.getByRole('button', { name: lessonLaneText.focus.wideLabel });
-    fireEvent.click(toggle);
-    expect(screen.getByRole('button', { name: lessonLaneText.focus.narrowLabel })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    expect(screen.getByTestId('player')).toBe(player);
-    // Un paso del panel lo vuelve a mostrar en la pestaña que toca
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: lessonLaneText.route.stepLabel(
-          lessonLaneText.route.steps.cards,
-          lessonLaneText.route.hints.cards,
-          false,
-        ),
-      }),
-    );
-    expect(screen.getByRole('button', { name: lessonLaneText.focus.wideLabel })).toBeVisible();
-    expect(screen.getByRole('tab', { name: lessonLaneText.tabs.cards })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(await screen.findByText(/^1 de \d+ clases vistas$/)).toBeVisible();
   });
 });
 
@@ -660,14 +631,21 @@ describe('Página de clase, cuestionarios', () => {
 });
 
 describe('Pestañas de la clase', () => {
-  it('en el teléfono van Apuntes, Tarjetas, Cuestionario, Materiales y Temario con las flechas del teclado', async () => {
+  it('en el teléfono van Apuntes, Tarjetas, Mis dudas, Cuestionario, Materiales y Temario con las flechas del teclado', async () => {
     renderLesson(IDS.lesson2, owned);
     await screen.findByTestId('player');
     const list = screen.getByRole('tablist', { name: lessonLaneText.sectionsLabel });
     const names = within(list)
       .getAllByRole('tab')
       .map((tab) => tab.textContent);
-    expect(names).toEqual(['Apuntes', 'Tarjetas', 'Cuestionario', 'Materiales', 'Temario']);
+    expect(names).toEqual([
+      'Apuntes',
+      'Tarjetas',
+      'Mis dudas',
+      'Cuestionario',
+      'Materiales',
+      'Temario',
+    ]);
     const first = tabNamed('Apuntes');
     expect(first).toHaveAttribute('aria-selected', 'true');
     expect(first).toHaveAttribute('tabindex', '0');
@@ -679,9 +657,9 @@ describe('Pestañas de la clase', () => {
     expect(tabNamed('Tarjetas')).toHaveFocus();
     fireEvent.keyDown(tabNamed('Tarjetas'), { key: 'End' });
     expect(tabNamed('Temario')).toHaveAttribute('aria-selected', 'true');
-    // El temario trae la siguiente clase y el avance del curso
+    // El temario trae Repasar tarjetas y el avance del curso
     expect(screen.getByRole('tabpanel', { name: 'Temario' })).toHaveTextContent(
-      lessonLaneText.nextUp.title,
+      lessonLaneText.reviewCards,
     );
     fireEvent.keyDown(tabNamed('Temario'), { key: 'ArrowRight' });
     expect(tabNamed('Apuntes')).toHaveAttribute('aria-selected', 'true');
@@ -694,6 +672,7 @@ describe('Pestañas de la clase', () => {
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Apuntes',
       'Tarjetas',
+      'Mis dudas',
       'Cuestionario',
       'Temario',
     ]);
@@ -707,7 +686,7 @@ describe('Pestañas de la clase', () => {
     expect(screen.getByTestId('player')).toBe(video);
   });
 
-  it('en computadora el panel lleva Apuntes y Tarjetas, y el cuestionario y los materiales quedan fuera de él', async () => {
+  it('en computadora el panel lleva Apuntes, Tarjetas y Mis dudas, y el cuestionario y los materiales quedan fuera de él', async () => {
     setDesktop(true);
     renderLesson(IDS.lesson2, owned);
     await screen.findByTestId('player');
@@ -715,7 +694,7 @@ describe('Pestañas de la clase', () => {
     const names = within(panel)
       .getAllByRole('tab')
       .map((tab) => tab.textContent);
-    expect(names).toEqual(['Apuntes', 'Tarjetas']);
+    expect(names).toEqual(['Apuntes', 'Tarjetas', 'Mis dudas']);
     expect(within(panel).getByRole('tablist', { name: lessonLaneText.panelLabel })).toBeVisible();
     expect(tabNamed('Apuntes')).toHaveAttribute('aria-selected', 'true');
     // La barra de pestañas del teléfono no existe en computadora
@@ -723,7 +702,7 @@ describe('Pestañas de la clase', () => {
     // La transcripción está tras una bandera apagada
     expect(within(panel).queryByRole('tab', { name: lessonLaneText.tabs.transcript })).toBeNull();
     expect(screen.getByRole('navigation', { name: contentLaneText.lesson.navLabel })).toBeVisible();
-    // Los materiales van debajo de la franja, no en el panel
+    // Los materiales van debajo del video, no en el panel
     const materialsTitle = await screen.findByRole('heading', {
       name: contentLaneText.lesson.materialsTitle,
     });
@@ -732,17 +711,49 @@ describe('Pestañas de la clase', () => {
   });
 });
 
+const SUPPORT: MySubjectSupport = {
+  subjectId: IDS.subject,
+  subjectSlug: 'materia-de-prueba',
+  subjectTitle: 'Materia de prueba',
+  instructorName: 'Dra. Prueba',
+  instructorCredential: null,
+  coveragePct: 100,
+  liveThresholdPct: 50,
+  tier: 'whatsapp',
+  whatsapp: '+5215500000000',
+  replyHoursMin: 2,
+  replyHoursMax: 24,
+  serviceHours: null,
+  liveUrl: null,
+  liveSlot: null,
+  groupMax: 5,
+  group: null,
+};
+const withSupport = {
+  supportOptions: {
+    enabled: true,
+    api: { loadMine: () => Promise.resolve({ ok: true as const, subjects: [SUPPORT] }) },
+  },
+};
+
 describe('Apuntes de la clase', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
   /** Abre Apuntes con una línea ya guardada, la que queda con el cursor */
-  async function openNotes(seedLine = 'El plexo braquial nace de C5 a T1') {
-    renderLesson(IDS.lesson2, owned);
+  async function openNotes(
+    seedLine = 'No entendí por qué el plexo braquial nace de C5 a T1',
+    props: Partial<LessonScreenProps> = {},
+  ) {
+    renderLesson(IDS.lesson2, { ...owned, ...props });
     const api = await seededApi();
     await screen.findByTestId('player');
     // Apuntes es la pestaña con la que abre la clase. Se sale de ella para sembrar la línea, y al volver el editor
     // la carga ya guardada
     fireEvent.click(tabNamed(lessonLaneText.tabs.cards));
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: lessonLaneText.notes.saveMoment })).toBeNull();
+      expect(screen.queryByRole('button', { name: lessonLaneText.notes.saveDoubt })).toBeNull();
     });
     const outline = await ensureLessonOutline(api, USER, CTX);
     const lineId = newId();
@@ -752,21 +763,43 @@ describe('Apuntes de la clase', () => {
     });
     fireEvent.click(tabNamed(lessonLaneText.tabs.notes));
     await screen.findByRole('textbox', { name: t.outlines.editor.label }, { timeout: 20_000 });
-    return { api, outlineId: outline.id, lineId };
+    // Al abrir, el editor avisa su primera línea y su primer cambio. Se espera a que termine, como un alumno que
+    // tarda en pulsar un botón
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    return { api, outlineId: outline.id, lineId, seedLine };
   }
 
-  /** El aviso del minuto, que es la región viva del panel */
+  /** El aviso de la duda, que es la región viva del panel */
   const feedback = () => document.querySelector('.lesson-notes__feedback');
-
-  it('Guardar minuto ata la línea al minuto del video, lo anuncia y lo vuelve un botón que salta', async () => {
-    const { api, outlineId, lineId } = await openNotes();
-    tick({ part: 1, seconds: 754.4 });
-    const save = screen.getByRole('button', { name: lessonLaneText.notes.saveMoment });
+  const saveButton = () => screen.getByRole('button', { name: lessonLaneText.notes.saveDoubt });
+  /** Pulsa Guardar duda hasta que el editor ya dijo en qué línea está el cursor, que tarda un instante al abrir */
+  async function pressSave() {
     await waitFor(() => {
-      expect(save).toBeEnabled();
+      // Mientras guarda el minuto el aviso sigue vacío y el botón está apagado, así un segundo clic no hace nada
+      const shown = feedback()?.textContent ?? '';
+      if (shown === '' || shown === lessonLaneText.notes.doubtNoLine) fireEvent.click(saveButton());
+      expect(feedback()).not.toBeEmptyDOMElement();
+      expect(feedback()).not.toHaveTextContent(lessonLaneText.notes.doubtNoLine);
     });
-    fireEvent.click(save);
-    expect(await screen.findByText(lessonLaneText.notes.momentSaved('12:34'))).toBeVisible();
+  }
+
+  it('Guardar duda deja la línea en Mis dudas con su minuto, lo anuncia y ata la línea al video', async () => {
+    const { api, outlineId, lineId, seedLine } = await openNotes();
+    tick({ part: 1, seconds: 754.4 });
+    await pressSave();
+    expect(await screen.findByText(lessonLaneText.notes.doubtSavedAt('12:34'))).toBeVisible();
+    expect(readDoubts(USER.id)).toMatchObject([
+      {
+        subjectSlug: 'materia-de-prueba',
+        lessonId: IDS.lesson2,
+        lessonTitle: 'Clase dos',
+        text: seedLine,
+        moment: { part: 1, seconds: 754 },
+        sentAt: null,
+      },
+    ]);
     const stored = await api.repos.outlines.get(outlineId);
     expect(stored?.moments?.[lineId]).toEqual({ part: 1, seconds: 754 });
     const jump = await screen.findByRole('button', {
@@ -774,29 +807,78 @@ describe('Apuntes de la clase', () => {
     });
     fireEvent.click(jump);
     expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 754 });
+    // La carpeta Mis dudas ya la trae
+    fireEvent.click(tabNamed(lessonLaneText.tabs.doubts));
+    expect(await screen.findByText(seedLine)).toBeVisible();
   });
 
-  it('con el reloj apagado Guardar minuto no guarda nada y al pulsarlo explica por qué', async () => {
-    const { api, outlineId } = await openNotes();
-    const save = screen.getByRole('button', { name: lessonLaneText.notes.saveMoment });
-    expect(save).toBeEnabled();
-    expect(save).toHaveAccessibleDescription(lessonLaneText.notes.momentUnavailable);
+  it('con el reloj apagado la duda se guarda sin minuto, y la misma duda no se guarda dos veces', async () => {
+    const { api, outlineId, seedLine } = await openNotes();
+    expect(saveButton()).toBeEnabled();
     expect(feedback()).toBeEmptyDOMElement();
-    fireEvent.click(save);
-    expect(feedback()).toHaveTextContent(lessonLaneText.notes.momentUnavailable);
+    await pressSave();
+    expect(feedback()).toHaveTextContent(lessonLaneText.notes.doubtSaved);
     expect(feedback()).toHaveAttribute('aria-live', 'polite');
+    expect(readDoubts(USER.id)).toMatchObject([{ text: seedLine, moment: null }]);
     expect((await api.repos.outlines.get(outlineId))?.moments ?? {}).toEqual({});
+    fireEvent.click(saveButton());
+    await waitFor(() => {
+      expect(feedback()).toHaveTextContent(lessonLaneText.notes.doubtRepeated);
+    });
+    expect(readDoubts(USER.id)).toHaveLength(1);
     // Los apuntes siguen ahí para escribir
     expect(screen.getByRole('textbox', { name: t.outlines.editor.label })).toBeVisible();
   });
 
+  it('sin una línea escrita Guardar duda no guarda nada y dice qué falta', async () => {
+    await openNotes('');
+    fireEvent.click(saveButton());
+    expect(feedback()).toHaveTextContent(lessonLaneText.notes.doubtNoLine);
+    expect(readDoubts(USER.id)).toEqual([]);
+  });
+
+  it('el botón de WhatsApp manda todas las dudas pendientes del curso y las deja como enviadas', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const { seedLine } = await openNotes(undefined, withSupport);
+    await pressSave();
+    expect(readDoubts(USER.id)).toHaveLength(1);
+    fireEvent.click(await screen.findByRole('button', { name: lessonLaneText.notes.sendDoubts }));
+    expect(open).toHaveBeenCalledTimes(1);
+    const link = decodeURIComponent(String(open.mock.calls[0]?.[0]));
+    expect(link).toContain('wa.me/5215500000000');
+    expect(link).toContain('Dra. Prueba');
+    expect(link).toContain('Clase «Clase dos»');
+    expect(link).toContain(`1. ${seedLine}`);
+    expect(readDoubts(USER.id)[0]?.sentAt).not.toBeNull();
+    fireEvent.click(tabNamed(lessonLaneText.tabs.doubts));
+    expect(await screen.findByText(lessonLaneText.doubts.sent)).toBeVisible();
+    open.mockRestore();
+  });
+
+  it('sin seguimiento en el curso no hay botón de WhatsApp, y Mis dudas lo dice', async () => {
+    await openNotes();
+    expect(screen.queryByRole('button', { name: lessonLaneText.notes.sendDoubts })).toBeNull();
+    fireEvent.click(tabNamed(lessonLaneText.tabs.doubts));
+    expect(await screen.findByText(lessonLaneText.doubts.noSupport)).toBeVisible();
+    expect(screen.getByText(lessonLaneText.doubts.empty)).toBeVisible();
+  });
+
+  it('la ayuda de las marcas va cerrada y al abrirla trae un ejemplo de cada una', async () => {
+    await openNotes();
+    const help = lessonLaneText.notes.marksHelp;
+    const toggle = screen.getByRole('button', { name: help.toggle });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText(help.intro)).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(help.intro)).toBeVisible();
+    for (const row of help.rows) expect(screen.getByText(row.example)).toBeVisible();
+  });
+
   it('las ayudas que ya no se ven siguen para el lector de pantalla', async () => {
     await openNotes();
-    tick({ part: 1, seconds: 10 });
-    const save = screen.getByRole('button', { name: lessonLaneText.notes.saveMoment });
-    await waitFor(() => {
-      expect(save).toHaveAccessibleDescription(lessonLaneText.notes.saveMomentHint);
-    });
+    const save = saveButton();
+    expect(save).toHaveAccessibleDescription(lessonLaneText.notes.saveDoubtHint);
     const editor = screen.getByRole('textbox', { name: t.outlines.editor.label });
     await waitFor(() => {
       expect(editor).toHaveAccessibleDescription(t.outlines.editor.escapeHint);
@@ -814,7 +896,7 @@ describe('Apuntes de la clase', () => {
   });
 
   it('la maqueta de apuntes conoce las piezas del editor', async () => {
-    // lesson.css acomoda el editor sin tocarlo, y para eso cuenta con este marcado. Si el editor cambia, esta
+    // lesson.css acomoda el editor desde fuera, y para eso cuenta con este marcado. Si el editor cambia, esta
     // prueba avisa para ajustar lesson.css
     setDesktop(true);
     await openNotes();
@@ -823,8 +905,8 @@ describe('Apuntes de la clase', () => {
     const root = toolbar.parentElement as HTMLElement;
     expect(root.parentElement).toHaveClass('lesson-notes__editor');
     expect(root.closest('.lesson-notes')).toHaveClass('lesson-notes--rail');
+    // En computadora Tarjeta no va en la barra. El editor la pinta junto a Guardar duda, como Crear tarjeta
     expect(Array.from(toolbar.children).map((child) => child.getAttribute('aria-label'))).toEqual([
-      editor.cardLabel,
       editor.indent,
       editor.outdent,
       editor.undo,
@@ -833,6 +915,12 @@ describe('Apuntes de la clase', () => {
       editor.insertLink,
     ]);
     expect(Array.from(toolbar.children).every((child) => child.tagName === 'BUTTON')).toBe(true);
+    const actions = document.querySelector('.lesson-notes__actions') as HTMLElement;
+    const card = within(actions).getByRole('button', { name: editor.cardLabel });
+    expect(card).toHaveTextContent(lessonLaneText.notes.createCard);
+    expect(within(actions).getByRole('button', { name: lessonLaneText.notes.saveDoubt })).toBe(
+      saveButton(),
+    );
     expect(Array.from(root.children).map((child) => child.tagName)).toEqual([
       'DIV',
       'DIV',
@@ -850,14 +938,18 @@ describe('Apuntes de la clase', () => {
     expect(root.children[4]).toHaveTextContent(editor.escapeHint);
   });
 
+  it('en el teléfono Tarjeta sigue en la barra del editor', async () => {
+    await openNotes();
+    const editor = t.outlines.editor;
+    const toolbar = screen.getByRole('toolbar', { name: editor.toolbar });
+    expect(toolbar.children[0]).toHaveAttribute('aria-label', editor.cardLabel);
+    expect(document.querySelector('.lesson-notes__actions')).toBeNull();
+  });
+
   it('el minuto guardado sigue ahí cuando el reloj se apaga, pero solo como texto', async () => {
     await openNotes();
     tick({ part: 1, seconds: 60 });
-    const save = screen.getByRole('button', { name: lessonLaneText.notes.saveMoment });
-    await waitFor(() => {
-      expect(save).toBeEnabled();
-    });
-    fireEvent.click(save);
+    await pressSave();
     await screen.findByRole('button', { name: lessonLaneText.notes.goToMoment('1:00') });
     act(() => {
       player.source?.clear();

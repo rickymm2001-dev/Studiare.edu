@@ -100,7 +100,8 @@ export function LessonQuizList({
   if (!state.value.ok || state.value.items.length === 0) return null;
   return (
     <section aria-labelledby="clase-cuestionarios" className="flex flex-col gap-3.5">
-      <h2 id="clase-cuestionarios" className="text-lg font-bold text-fg">
+      {/* El título ya no se ve (lámina 11). La tarjeta de cada cuestionario dice lo que es */}
+      <h2 id="clase-cuestionarios" className="sr-only">
         {text.sectionTitle}
       </h2>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
