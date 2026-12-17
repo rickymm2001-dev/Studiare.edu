@@ -466,8 +466,29 @@ export function listSubjects(cloud: CourseAdminCloud) {
   });
 }
 
-export function setInstructorRole(cloud: CourseAdminCloud, userId: string, enabled: boolean) {
-  return call(cloud, 'admin_set_instructor_role', { p_user: userId, p_enabled: enabled }, done);
+/**
+ * De alumno a instructor y de vuelta. Por dentro corre set_user_role, que rechaza con 42501 y un texto que dice el
+ * motivo (nadie cambia su propio rol, solo el dueño mueve a un administrador). Ese texto viaja en message para que la
+ * pantalla diga el motivo real y no que falta el permiso de administrador
+ */
+export async function setInstructorRole(
+  cloud: CourseAdminCloud,
+  userId: string,
+  enabled: boolean,
+): Promise<CourseAdminResult<true>> {
+  try {
+    const reply = await cloud.rpc('admin_set_instructor_role', {
+      p_user: userId,
+      p_enabled: enabled,
+    });
+    if (!reply.error) return { ok: true, value: true };
+    const failure = failureOf(reply.error);
+    return !failure.ok && failure.reason === 'not_admin' && reply.error.message
+      ? { ...failure, message: reply.error.message }
+      : failure;
+  } catch {
+    return { ok: false, reason: 'network' };
+  }
 }
 
 export function assignSubjectInstructor(

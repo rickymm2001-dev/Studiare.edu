@@ -22,6 +22,7 @@ const KEYS = [
   'getLesson',
   'setStatus',
   'deleteItem',
+  'lessonDeleteCheck',
   'reorder',
   'listQuizzes',
   'getQuiz',

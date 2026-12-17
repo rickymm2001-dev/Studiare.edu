@@ -404,10 +404,12 @@ select pg_temp.expect(
      and (public.quiz_for_attempt(current_setting('d1.q')::uuid) ->> 'ok')::boolean),
   'P3. El alumno recibió la correcta o no pudo abrir el cuestionario del instructor');
 reset role;
--- Lo publicado no se borra ni se retira a borrador, y esconder se puede
+-- Lo publicado no se borra ni se retira a borrador, y esconder se puede. La clase publicada ahora se archiva
+-- (20270118000003), salvo que tenga alumnos con acceso vigente a esa clase, como aquí st2. Lo cubre a fondo
+-- admin_people_and_lesson_delete_test.sql
 select pg_temp.as_user('in1');
 select pg_temp.expect(
-  pg_temp.hint(format($q$select public.instr_delete('lesson', %L)$q$, current_setting('d1.l'))) = 'not_draft'
+  pg_temp.hint(format($q$select public.instr_delete('lesson', %L)$q$, current_setting('d1.l'))) = 'has_students'
   and pg_temp.hint(format($q$select public.instr_delete('block', %L)$q$, current_setting('d1.b'))) = 'not_draft'
   and pg_temp.hint(format($q$select public.instr_delete('subject', %L)$q$, current_setting('d1.s'))) = 'not_draft'
   and pg_temp.hint(format($q$select public.instr_delete_quiz(%L)$q$, current_setting('d1.q'))) = 'not_draft',

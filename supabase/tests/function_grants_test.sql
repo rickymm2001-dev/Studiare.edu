@@ -787,4 +787,43 @@ begin
   end loop;
 end $$;
 
+-- ===================================================================== Eliminar una clase y eliminar una cuenta
+-- Las tres del panel las ejecuta solo authenticated (admin_delete_user y admin_user_delete_check piden
+-- course_admin_gate por dentro, e instr_lesson_delete_check pide instr_gate). Las tres ayudas y el disparador
+-- catalog_protect_below, que ve las clases archivadas, no los ejecuta nadie por la API. Todas son security definer con
+-- search_path fijo (20270118000003_admin_people_and_lesson_delete.sql)
+do $$
+declare
+  v_f text;
+  v_session constant text[] := array['public.admin_delete_user(uuid)', 'public.admin_user_delete_check(uuid)',
+    'public.instr_lesson_delete_check(uuid)'];
+  v_internal constant text[] := array['public.account_erase_core(uuid)', 'public.account_delete_blocker(uuid)',
+    'public.instr_lesson_history(uuid)', 'public.catalog_protect_below()'];
+begin
+  foreach v_f in array v_session || v_internal loop
+    if exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+               where p.oid = v_f::regprocedure and a.grantee = 0)
+       or has_function_privilege('anon', v_f, 'execute')
+       or has_function_privilege('service_role', v_f, 'execute')
+       or has_function_privilege('authenticated', v_f, 'execute') <> (v_f = any (v_session)) then
+      raise exception 'FALLA Eliminar. % tiene un permiso equivocado', v_f;
+    end if;
+    if not (select p.prosecdef from pg_proc p where p.oid = v_f::regprocedure) then
+      raise exception 'FALLA Eliminar. % no es security definer', v_f;
+    end if;
+    if not exists (
+      select 1 from pg_proc q, unnest(q.proconfig) c where q.oid = v_f::regprocedure and c like 'search_path=%') then
+      raise exception 'FALLA Eliminar. % no fija search_path', v_f;
+    end if;
+  end loop;
+  -- Las que se redefinieron conservan sus permisos. instr_delete y las del panel con sesión, las ayudas sin nadie
+  if has_function_privilege('anon', 'public.instr_delete(text, uuid)', 'execute')
+     or not has_function_privilege('authenticated', 'public.instr_delete(text, uuid)', 'execute')
+     or has_function_privilege('anon', 'public.can_manage_lesson(uuid)', 'execute')
+     or has_function_privilege('authenticated', 'public.instr_user_manages_lesson(uuid, uuid)', 'execute')
+     or has_function_privilege('authenticated', 'public.catalog_protect_published()', 'execute') then
+    raise exception 'FALLA Eliminar. Una función redefinida cambió de permisos';
+  end if;
+end $$;
+
 select 'TODAS LAS PRUEBAS DE PERMISOS DE FUNCIONES PASARON' as resultado;

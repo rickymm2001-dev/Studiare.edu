@@ -13,8 +13,10 @@ import { Button } from '@/ui/components/button';
 import { Disclosure } from '@/ui/components/disclosure';
 import { StudentAccess } from '../StudentAccess';
 import { InstructorFilePanel } from './InstructorFilePanel';
+import { PersonDelete } from './PersonDelete';
 import { PersonDevices } from './PersonDevices';
 import { PersonLog } from './PersonLog';
+import { PersonTeaches } from './PersonTeaches';
 import { longDay, personName } from './personText';
 
 const text = peopleLaneText;
@@ -29,6 +31,7 @@ export function PersonCard({
   isSelf,
   fileFirst = false,
   onChanged,
+  onDeleted,
   onClose,
 }: {
   api: PeopleApi;
@@ -42,6 +45,8 @@ export function PersonCard({
   fileFirst?: boolean;
   /** Cambió algo que la tabla o los conteos muestran */
   onChanged: () => void;
+  /** La cuenta se eliminó. Trae el aviso para decirlo arriba de la tabla */
+  onDeleted: (note: string) => void;
   onClose: () => void;
 }) {
   const name = personName(person);
@@ -110,6 +115,12 @@ export function PersonCard({
         </Disclosure>
       ) : null}
 
+      {instructor || staff ? (
+        <Disclosure lazy title={bigTitle(text.teach.title)} summary={text.teach.hint}>
+          <PersonTeaches api={courses} person={person} staff={staff} onChanged={changed} />
+        </Disclosure>
+      ) : null}
+
       <Disclosure
         lazy
         defaultOpen={!instructor}
@@ -151,6 +162,14 @@ export function PersonCard({
           </Disclosure>
         </div>
       )}
+
+      <PersonDelete
+        api={api}
+        person={person}
+        callerRole={callerRole}
+        isSelf={isSelf}
+        onDeleted={onDeleted}
+      />
     </section>
   );
 }

@@ -583,3 +583,169 @@ describe('PeoplePanel. El historial', () => {
     expect(await screen.findByText(text.log.unavailable)).toBeInTheDocument();
   });
 });
+
+describe('PeoplePanel. Eliminar una cuenta', () => {
+  const zone = () => within(screen.getByRole('region', { name: text.remove.zone }));
+  const removeButton = () => zone().getByRole('button', { name: text.remove.buttonFor(NAME) });
+
+  it('pregunta al servidor, dice qué se borra y qué queda, y pide escribir el correo antes de eliminar', async () => {
+    const w = fakeWorld();
+    const user = await open(w);
+    await user.click(removeButton());
+    const dialog = await zone().findByRole('alertdialog');
+    expect(w.api.deleteCheck).toHaveBeenCalledWith(ANA);
+    expect(dialog).toHaveTextContent(text.remove.body);
+    expect(dialog).toHaveTextContent(text.remove.kept);
+    // Sin el correo, o con otro, no se elimina nada
+    await user.click(within(dialog).getByRole('button', { name: text.remove.confirm }));
+    expect(await within(dialog).findByText(text.remove.mismatch)).toBeVisible();
+    await user.type(within(dialog).getByLabelText(text.remove.typeLabel), 'otra@ejemplo.mx');
+    await user.click(within(dialog).getByRole('button', { name: text.remove.confirm }));
+    expect(await within(dialog).findByText(text.remove.mismatch)).toBeVisible();
+    expect(w.api.deleteUser).not.toHaveBeenCalled();
+    await user.clear(within(dialog).getByLabelText(text.remove.typeLabel));
+    await user.type(within(dialog).getByLabelText(text.remove.typeLabel), ' Alumna@Ejemplo.mx ');
+    await user.click(within(dialog).getByRole('button', { name: text.remove.confirm }));
+    // La ficha se cierra, el aviso sale arriba y la tabla se lee otra vez
+    expect(await screen.findByText(text.remove.done(NAME))).toBeVisible();
+    expect(w.api.deleteUser).toHaveBeenCalledWith(ANA);
+    expect(screen.queryByRole('heading', { name: NAME })).toBeNull();
+    expect(w.directory.list).toHaveBeenCalledTimes(2);
+    expect(w.recount).toHaveBeenCalled();
+  });
+
+  it('si el servidor dice que no se puede, sale el motivo y no se pregunta nada', async () => {
+    const w = fakeWorld({ rows: [person({ role: 'instructor' })] });
+    w.api.deleteCheck.mockResolvedValue(ok({ blocker: 'instructor_has_subjects' }));
+    const user = await open(w);
+    await user.click(removeButton());
+    expect(await zone().findByText(text.failures.instructorHasSubjects)).toBeVisible();
+    expect(zone().queryByRole('alertdialog')).toBeNull();
+    expect(w.api.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['delete_has_paid_orders', 'compras pagadas'],
+    ['delete_has_open_order', 'un pago en curso'],
+  ] as const)(
+    'una cuenta con %s no se elimina, se explica y no se pide el correo',
+    async (blocker, words) => {
+      const w = fakeWorld();
+      w.api.deleteCheck.mockResolvedValue(ok({ blocker }));
+      const user = await open(w);
+      await user.click(removeButton());
+      const reason = await zone().findByRole('alert');
+      expect(reason).toHaveTextContent(text.failures[blocker]);
+      expect(reason).toHaveTextContent(words);
+      // Sin confirmación ni campo para el correo. No hay nada que el administrador pueda hacer aquí
+      expect(zone().queryByRole('alertdialog')).toBeNull();
+      expect(zone().queryByLabelText(text.remove.typeLabel)).toBeNull();
+      expect(w.api.deleteUser).not.toHaveBeenCalled();
+      expect(screen.getByRole('heading', { name: NAME })).toBeVisible();
+    },
+  );
+
+  it('si el servidor rechaza al eliminar, el motivo sale en la confirmación y la ficha sigue', async () => {
+    const w = fakeWorld();
+    w.api.deleteUser.mockResolvedValue({ ok: false, reason: 'delete_active_subscription' });
+    const user = await open(w);
+    await user.click(removeButton());
+    const dialog = await zone().findByRole('alertdialog');
+    await user.type(within(dialog).getByLabelText(text.remove.typeLabel), 'alumna@ejemplo.mx');
+    await user.click(within(dialog).getByRole('button', { name: text.remove.confirm }));
+    expect(await within(dialog).findByText(text.failures.delete_active_subscription)).toBeVisible();
+    expect(screen.getByRole('heading', { name: NAME })).toBeVisible();
+  });
+
+  it('nadie elimina su propia cuenta, ni la del dueño, ni un admin la de otro admin', async () => {
+    const mine = fakeWorld({ rows: [person({ userId: ME, role: 'admin' })] });
+    await open(mine);
+    expect(zone().getByText(text.remove.selfNote)).toBeVisible();
+    expect(zone().queryByRole('button')).toBeNull();
+    cleanup();
+    await open(fakeWorld({ rows: [person({ role: 'owner' })] }));
+    expect(zone().getByText(text.failures.delete_owner)).toBeVisible();
+    expect(zone().queryByRole('button')).toBeNull();
+    cleanup();
+    await open(fakeWorld({ rows: [person({ role: 'admin' })] }));
+    expect(zone().getByText(text.failures.delete_admin_needs_owner)).toBeVisible();
+    expect(zone().queryByRole('button')).toBeNull();
+    cleanup();
+    // El dueño sí puede eliminar a un administrador
+    asCaller('owner');
+    await open(fakeWorld({ rows: [person({ role: 'admin' })] }));
+    expect(removeButton()).toBeVisible();
+  });
+});
+
+describe('PeoplePanel. Nombrar instructor de un curso desde la ficha', () => {
+  const S1 = 'd4444444-5b7a-4a52-9d1e-0a1b2c3d4e5f';
+  const S2 = 'e5555555-5b7a-4a52-9d1e-0a1b2c3d4e5f';
+  const subjects = [
+    { id: S1, title: 'Fisiología', status: 'published', instructorId: null, instructorAlias: null },
+    { id: S2, title: 'Anatomía', status: 'draft', instructorId: 'otro', instructorAlias: 'Otra' },
+  ];
+  const world = (role: string, overrides: Record<string, unknown> = {}) => {
+    const w = fakeWorld({ rows: [person({ role })], file: null });
+    w.courses = fakeApi({ listSubjects: () => Promise.resolve(coursesOk(subjects)), ...overrides });
+    return w;
+  };
+  const section = async (user: ReturnType<typeof userEvent.setup>) => {
+    const toggle = await screen.findByText(text.teach.title);
+    await user.click(toggle);
+    return within(toggle.closest('details') as HTMLElement);
+  };
+
+  it('a un administrador se le nombra en un curso sin cambiarle el rol', async () => {
+    const w = world('admin');
+    const user = await open(w);
+    const box = await section(user);
+    expect(await box.findByText(text.teach.staffNote)).toBeVisible();
+    expect(box.getByText(text.teach.none)).toBeVisible();
+    await user.selectOptions(box.getByLabelText(text.teach.pickLabel), S1);
+    await user.click(box.getByRole('button', { name: text.teach.assignFor(NAME) }));
+    expect(await box.findByText(text.teach.done(NAME, 'Fisiología'))).toBeVisible();
+    expect(w.courses.assignSubjectInstructor).toHaveBeenCalledWith(S1, ANA);
+    expect(w.api.setInstructor).not.toHaveBeenCalled();
+    expect(w.api.setRole).not.toHaveBeenCalled();
+  });
+
+  it('si el curso ya tiene instructor, pregunta antes de pasarlo', async () => {
+    const w = world('instructor');
+    const user = await open(w);
+    const box = await section(user);
+    await user.selectOptions(await box.findByLabelText(text.teach.pickLabel), S2);
+    await user.click(box.getByRole('button', { name: text.teach.assignFor(NAME) }));
+    expect(w.courses.assignSubjectInstructor).not.toHaveBeenCalled();
+    const dialog = box.getByRole('alertdialog');
+    await user.click(
+      within(dialog).getByRole('button', {
+        name: panelsLaneText.courseAdmin.instructors.reassignConfirm,
+      }),
+    );
+    await waitFor(() => {
+      expect(w.courses.assignSubjectInstructor).toHaveBeenCalledWith(S2, ANA);
+    });
+  });
+
+  it('si el servidor rechaza, se dice su motivo y no uno genérico', async () => {
+    const w = world('admin', {
+      assignSubjectInstructor: () =>
+        Promise.resolve({
+          ok: false,
+          reason: 'invalid',
+          message: 'Esa cuenta no puede dar cursos',
+        }),
+    });
+    const user = await open(w);
+    const box = await section(user);
+    await user.selectOptions(await box.findByLabelText(text.teach.pickLabel), S1);
+    await user.click(box.getByRole('button', { name: text.teach.assignFor(NAME) }));
+    expect(await box.findByText('Esa cuenta no puede dar cursos')).toBeVisible();
+  });
+
+  it('un alumno no trae ese apartado, a él se le da el rol en la tabla', async () => {
+    await open(world('student'));
+    expect(screen.queryByText(text.teach.title)).toBeNull();
+  });
+});

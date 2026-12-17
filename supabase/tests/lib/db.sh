@@ -65,6 +65,10 @@ pg_migrate() {
   # open_course_checkout. Sin volver a correrla, las pruebas verían la función vieja
   # 20270118000002_outlines_course_access va después de las dos del plan Gratis de B8 y de 20261024000001, porque las
   # tres traen sync_push_records con la regla anterior de los apuntes y esta la deja con outlines_open
+  # 20270118000003_admin_people_and_lesson_delete va al final, después de 20261210000001, 20261224000001 y
+  # 20270110000001, que al repetirse regresan can_manage_lesson, catalog_protect_published, las funciones del panel del
+  # instructor e instr_delete a su versión anterior, sin el estado archived. Sin volver a correrla, las pruebas verían
+  # esas funciones viejas
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -147,7 +151,8 @@ pg_migrate() {
     20270115000001_referral_credits \
     20270117000001_instructor_extras \
     20270118000001_stale_checkouts \
-    20270118000002_outlines_course_access; do
+    20270118000002_outlines_course_access \
+    20270118000003_admin_people_and_lesson_delete; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

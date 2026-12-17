@@ -374,8 +374,49 @@ export const setStatus = (
     data === 'published' || data === 'hidden' || data === 'pending' ? data : null,
   );
 
+/**
+ * Borra lo que nunca se publicó. Una clase que ya se publicó o que tiene historia de alumnos se archiva. Deja de verse
+ * y de venderse, y sus compras, accesos, intentos y avance se quedan en la base
+ */
 export const deleteItem = (cloud: InstructorCloud, kind: ContentKind, id: string) =>
   call(cloud, 'instr_delete', { p_kind: kind, p_id: id }, done);
+
+/** Qué pasaría al eliminar una clase, para decirlo antes de confirmar */
+export interface LessonDeleteCheck {
+  /** delete la borra. archive la quita de todas partes y conserva su historia */
+  mode: 'delete' | 'archive';
+  /** Alumnos con un acceso vigente dado a esa clase en particular */
+  students: number;
+  /** Por qué quien pregunta no puede eliminarla, o null si puede */
+  blocked: 'has_students' | 'has_open_order' | null;
+}
+
+const LessonDeleteCheckSchema = z.object({
+  mode: z.enum(['delete', 'archive']),
+  students: z.number().int().nonnegative(),
+  blocked: z.enum(['has_students', 'has_open_order']).nullable(),
+});
+
+/** PostgREST no encuentra la función, o la base dice que no existe. La migración que la trae se aplica después */
+const MISSING_FUNCTION_CODES = new Set(['PGRST202', '42883']);
+
+export async function lessonDeleteCheck(
+  cloud: InstructorCloud,
+  lessonId: string,
+): Promise<InstructorResult<LessonDeleteCheck>> {
+  try {
+    const reply = await cloud.rpc('instr_lesson_delete_check', { p_lesson: lessonId });
+    if (reply.error) {
+      if (MISSING_FUNCTION_CODES.has(reply.error.code))
+        return { ok: false, reason: 'unknown', hint: 'server_update_needed' };
+      return failureOf(reply.error);
+    }
+    const parsed = LessonDeleteCheckSchema.safeParse(reply.data);
+    return parsed.success ? { ok: true, value: parsed.data } : { ok: false, reason: 'unknown' };
+  } catch {
+    return { ok: false, reason: 'network' };
+  }
+}
 
 /** Nuevo orden de los bloques de una materia (parent es la materia) o de las clases de un bloque */
 export const reorder = (
