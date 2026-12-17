@@ -6,7 +6,9 @@
 // corte a la mitad continúa donde quedó. Las decisiones de qué gana viven en el motor
 // src/engines/sync.ts. En el plan Gratis el servidor ignora sin error los apuntes nuevos o cambiados
 // (B8). Se anota en el avance y, con el primer plan de pago, se mandan todos otra vez, así nada de lo
-// que el alumno escribió se queda sin subir.
+// que el alumno escribió se queda sin subir. En pregrado el servidor también los guarda con las
+// herramientas o con un curso vigente (20270118000002_outlines_course_access.sql), y eso se le pregunta
+// con outlinesOpen.
 import { canUse, planOf, type PlanKey } from '@/config/billing';
 import {
   PAGE_SIZE,
@@ -51,6 +53,13 @@ export interface SyncDeps {
    * la nube (B8). Sin él se usa el plan guardado en este navegador
    */
   plan?: PlanKey;
+  /**
+   * Pregunta al servidor si guarda los apuntes de esta cuenta aunque el plan no alcance (my_outlines_open). En
+   * pregrado abren con las herramientas o con un curso vigente, la misma regla que hasToolsAccess. true los
+   * guarda, false los ignora y undefined no se supo. Solo se llama cuando el plan no alcanza y hay apuntes en
+   * juego. Sin ella manda el plan, como en la construcción del ENARM
+   */
+  outlinesOpen?: () => Promise<boolean | undefined>;
   now?: () => Date;
   /**
    * La versión del esquema de eventos que esta app entiende. Solo la cambian las pruebas, para simular una
@@ -83,13 +92,29 @@ export type SyncResult =
 
 const KIND_ORDER = ['deck', 'note', 'card', 'outline', 'widget_layout'] as const;
 
-/** Lo que el servidor solo guarda con un plan de pago (B8, 20261021000001_free_plan_locks.sql) */
+/**
+ * Lo que el servidor solo guarda con un plan de pago (B8, 20261021000001_free_plan_locks.sql) o, en pregrado, con
+ * las herramientas o un curso vigente (20270118000002_outlines_course_access.sql)
+ */
 const PAID_KINDS: ReadonlySet<SyncKind> = new Set(['outline']);
 
-/** Si el servidor guarda los apuntes que se suben ahora, según el plan que dio o el de este navegador */
-async function outlinesReachCloud(deps: SyncDeps): Promise<boolean> {
+/** Si el plan basta para que el servidor guarde los apuntes, según el que dio o el de este navegador */
+async function planOpensOutlines(deps: SyncDeps): Promise<boolean> {
   const plan = deps.plan ?? planOf(await deps.api.repos.subscriptions.get(deps.userId));
   return canUse(plan, 'outlines');
+}
+
+/**
+ * Si el servidor confirmó que guarda los apuntes de esta cuenta sin plan de pago. Solo un sí cuenta. Un no, un
+ * fallo o no tener a quién preguntar dan false, y entonces no se da nada por subido. Se sigue esperando
+ */
+async function serverOpensOutlines(deps: SyncDeps): Promise<boolean> {
+  if (!deps.outlinesOpen) return false;
+  try {
+    return (await deps.outlinesOpen()) === true;
+  } catch {
+    return false;
+  }
 }
 
 async function loadState(api: Api, userId: string, authId: string): Promise<SyncState> {
@@ -329,10 +354,16 @@ async function pushRecords(
   const own = items.filter((item) => fromServer.get(keyOf(item)) !== stampOf(item));
   // Con el plan Gratis el servidor ignora los apuntes nuevos o cambiados, y la marca de agua pasaría de
   // largo. Se anota antes de subir. Con el primer plan de pago se mandan todos sin mirar la marca, y el
-  // servidor descarta lo que no es más nuevo
-  const outlinesOpen = await outlinesReachCloud(deps);
+  // servidor descarta lo que no es más nuevo. Sin plan de pago todavía pueden estar abiertos por las
+  // herramientas o por un curso (pregrado). Eso se pregunta al servidor solo si hay apuntes pendientes o
+  // por subir, y mientras no conteste que sí todo sigue como cerrado. Los apuntes viajan igual, se anotan
+  // como pendientes y se vuelven a mandar con el primer sí, así un fallo de la pregunta no pierde nada
+  let plan = planPush(own, state.recordsWatermark, deps.userId);
+  const atStake = state.outlinesPending === true || plan.some((item) => PAID_KINDS.has(item.kind));
+  const outlinesOpen =
+    (await planOpensOutlines(deps)) || (atStake && (await serverOpensOutlines(deps)));
   const resend = outlinesOpen && state.outlinesPending === true;
-  const plan = planPush(own, state.recordsWatermark, deps.userId, resend ? PAID_KINDS : undefined);
+  if (resend) plan = planPush(own, state.recordsWatermark, deps.userId, PAID_KINDS);
   let current = state;
   if (!outlinesOpen && !current.outlinesPending && plan.some((item) => PAID_KINDS.has(item.kind))) {
     current = { ...current, outlinesPending: true };

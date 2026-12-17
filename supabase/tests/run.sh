@@ -191,6 +191,9 @@ psql_run -f "$here/course_support_test.sql"
 psql_run -f "$here/audit_hardening_test.sql"
 # Reglas por fila que calculan la sesión una vez por consulta (20270116000902_rls_initplan.sql)
 psql_run -f "$here/rls_initplan_test.sql"
+# Apuntes en la nube con un curso vigente (20270118000002_outlines_course_access.sql). Quien tiene un curso o las
+# herramientas guarda sus apuntes sin plan de pago, y sin nada no. Prefijo 0c y se deshace entera
+psql_run -f "$here/outlines_course_access_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

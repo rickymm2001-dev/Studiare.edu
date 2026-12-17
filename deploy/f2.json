@@ -17,6 +17,10 @@
         "alumno_sube_eventos": true
       },
       "note": "Agrega cinco columnas a deck_catalog, la tabla de topes sin permisos de tabla y redefine deck_catalog_can_read, deck_catalog_list, record_deck_download, admin_deck_catalog_retire, admin_deck_catalog_publish, owner_confirm_deck_authorization, admin_deck_catalog_overview, sync_push_records y sync_push_events, y crea owner_confirm_deck_version. Lo que un mazo de terceros ya tenía confirmado queda confirmado para sus versiones publicadas. BK012 es contabilidad y un freno al registro de la bajada, no frena las descargas reales de Storage, que no consultan el tope, y el egress real lo limita Supabase. La regla de deck_catalog_can_read es la que protege el acceso"
+    },
+    {
+      "file": "supabase/migrations/20270118000002_outlines_course_access.sql",
+      "note": "De la auditoría del 17 de diciembre, pregrado. Redefine sync_push_records, que la migración de arriba trae con la regla anterior, para que los apuntes también se guarden con las herramientas o con un curso vigente (outlines_open y my_outlines_open). Va aquí para que sync_push_records no quede más vieja que el repo. No depende de las tablas de pregrado y es idempotente sin delete ni drop. Los planes b11 y a2 también la llevan"
     }
   ],
   "functions": []

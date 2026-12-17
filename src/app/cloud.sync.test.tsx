@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeStoredFlags } from '@/config/featureFlags';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { forgetDeviceClaim } from '@/data/cloud/device';
+import { useDataApi, type DataApi } from '@/data/context';
 import { DataProvider } from '@/data/DataProvider';
 import { makeFakeCloud, type FakeCloud } from '@/data/testing/fakeCloud';
+import { newId } from '@/data/testing/fixtures';
 import { CloudBridge } from './cloud';
 import { useCloud } from './cloudState';
 import { DEFAULT_PREFERENCES, usePreferences } from './preferences';
@@ -21,9 +24,20 @@ vi.mock('@/data/cloud/client', () => ({
   loadCloud: () => Promise.resolve(holder.cloud),
 }));
 
+const captured: { api?: DataApi } = {};
+
+function Capture() {
+  const value = useDataApi();
+  useEffect(() => {
+    captured.api = value;
+  });
+  return null;
+}
+
 function mount(kind: 'real' | 'demo' = 'real') {
   return render(
     <DataProvider kind={kind}>
+      <Capture />
       <CloudBridge />
     </DataProvider>,
   );
@@ -146,6 +160,77 @@ describe('CloudBridge y la sincronización entre dispositivos', () => {
     window.dispatchEvent(new Event('online'));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(syncCalls(fake)).toBe(before);
+  });
+});
+
+// En pregrado los apuntes suben con un curso vigente aunque el plan sea Gratis. El servidor lo decide y la
+// sincronización se lo pregunta con my_outlines_open (20270118000002_outlines_course_access.sql)
+describe('los apuntes de quien tiene un curso y la sincronización (pregrado)', () => {
+  it('sin apuntes no pregunta, y con un apunte por subir pregunta al servidor si los guarda', async () => {
+    const fake = useFake(makeFakeCloud());
+    fake.sync = 'ok';
+    fake.rpcReplies.my_outlines_open = { data: true, error: null };
+    mount();
+    await waitFor(() => {
+      expect(useSyncStatus.getState().state.outcome.status).toBe('ok');
+    });
+    expect(fake.rpcCalls).not.toContain('my_outlines_open');
+
+    const api = captured.api as DataApi;
+    const userId = usePreferences.getState().sessionUserId;
+    if (!userId) throw new Error('falta el perfil');
+    const stamp = new Date().toISOString();
+    await api.repos.outlines.put({
+      id: newId(),
+      ownerId: userId,
+      title: 'Apunte',
+      deckId: newId(),
+      nodes: [],
+      createdAt: stamp,
+      updatedAt: stamp,
+    });
+    await act(async () => {
+      await useSyncStatus.getState().syncNow?.();
+    });
+    expect(fake.rpcCalls.filter((name) => name === 'my_outlines_open')).toHaveLength(1);
+    expect(useSyncStatus.getState().state.outcome.status).toBe('ok');
+    // El servidor dijo que sí, así que no queda nada anotado como pendiente
+    expect((await api.repos.syncState.get(userId))?.outlinesPending).not.toBe(true);
+  });
+
+  it('si el servidor todavía no tiene la función, sincroniza igual y deja los apuntes anotados', async () => {
+    const fake = useFake(makeFakeCloud());
+    fake.sync = 'ok';
+    fake.rpcReplies.my_outlines_open = {
+      data: null,
+      error: { code: 'PGRST202', message: 'Could not find the function public.my_outlines_open' },
+    };
+    mount();
+    await waitFor(() => {
+      expect(useSyncStatus.getState().state.outcome.status).toBe('ok');
+    });
+    const api = captured.api as DataApi;
+    const userId = usePreferences.getState().sessionUserId;
+    if (!userId) throw new Error('falta el perfil');
+    const stamp = new Date().toISOString();
+    const outlineId = newId();
+    await api.repos.outlines.put({
+      id: outlineId,
+      ownerId: userId,
+      title: 'Apunte',
+      deckId: newId(),
+      nodes: [],
+      createdAt: stamp,
+      updatedAt: stamp,
+    });
+    await act(async () => {
+      await useSyncStatus.getState().syncNow?.();
+    });
+    expect(fake.rpcCalls).toContain('my_outlines_open');
+    expect(useSyncStatus.getState().state.outcome.status).toBe('ok');
+    expect((await api.repos.syncState.get(userId))?.outlinesPending).toBe(true);
+    // El apunte sigue en este dispositivo, sin marca de borrado
+    expect(await api.repos.outlines.get(outlineId)).toMatchObject({ title: 'Apunte' });
   });
 });
 
