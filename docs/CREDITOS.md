@@ -2,7 +2,7 @@
 
 Migración `supabase/migrations/20270115000001_referral_credits.sql`, pruebas `supabase/tests/referral_credits_test.sql`. El alumno los ve en `/invitar` y los usa en `/carrito`. El admin ve los saldos en `/admin/cursos/comisiones`, en Créditos de los alumnos.
 
-Todo nace apagado. Falta el sí de Ricardo para aplicar la migración, publicar la función de cobro y prender la bandera.
+Abiertos el 17 de diciembre de 2026, a pedido de Ricardo. La migración y la función de cobro ya estaban en la base real, y ese día se prendió `referralRewards` en `platform_settings` y en producción en `featureFlags.ts`. Quedan pendientes las cuatro frases de los textos legales.
 
 ## Reglas
 
