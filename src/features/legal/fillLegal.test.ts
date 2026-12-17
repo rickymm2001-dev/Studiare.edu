@@ -230,15 +230,17 @@ describe('textos legales de pregrado (G2)', () => {
     expect([PRIVACY_NOTICE_VERSION, '2026-10-22b'].sort().at(-1)).toBe(PRIVACY_NOTICE_VERSION);
   });
 
-  it('los cuatro documentos llevan la fecha y la versión de G2', () => {
-    expect(legalDocs.terms.version).toBe('2026-12-08');
+  it('los cuatro documentos llevan su fecha y su versión', () => {
+    // Los términos cambiaron el 17 de diciembre de 2026, con lo que pasa si alguien graba o comparte el contenido
+    expect(legalDocs.terms.version).toBe('2026-12-17');
+    expect(legalDocs.terms.updated).toBe('17 de diciembre de 2026');
     expect(legalDocs.refunds.version).toBe('2026-12-08');
     expect(legalDocs.promoters.version).toBe('2026-12-08');
     // El aviso cambió el 14 de diciembre de 2026, con el registro anticipado, y el 15, con el nombre completo, la
-    // universidad, el perfil del instructor y la encuesta de exalumnos. Los otros tres siguen en G2
+    // universidad, el perfil del instructor y la encuesta de exalumnos. La devolución y los promotores siguen en G2
     expect(legalDocs.privacy.version).toBe('2026-12-15b');
     expect(legalDocs.privacy.updated).toBe('15 de diciembre de 2026');
-    for (const key of ALL.filter((name) => name !== 'privacy'))
+    for (const key of ['refunds', 'promoters'] as const)
       expect(legalDocs[key].updated).toBe('8 de diciembre de 2026');
   });
 });
@@ -255,7 +257,9 @@ describe('las reglas del negocio dichas en los textos', () => {
     }
     expect(privacy).toMatch(/Nunca vemos ni guardamos los datos de tu tarjeta/);
     expect(privacy).toMatch(/Studiare nunca la ve/);
-    expect(privacy).toMatch(/tu correo y un código que identifica tu cuenta/);
+    // La marca de agua lleva solo el correo. Ya no hay código de la cuenta
+    expect(privacy).toMatch(/pone sobre el reproductor tu correo\. Sirve/);
+    expect(privacy).not.toMatch(/un código que identifica tu cuenta/);
     expect(privacy).toMatch(/Quién invitó a quién\./);
     expect(privacy).toMatch(/No ves quién es el promotor/);
     expect(privacy).toMatch(/No vendemos tus datos/);
@@ -289,6 +293,37 @@ describe('las reglas del negocio dichas en los textos', () => {
     expect(terms).toMatch(/clase, un bloque o una materia completa/);
     expect(terms).toMatch(/tarjeta, en efectivo en OXXO o por transferencia SPEI/);
     expect(terms).toMatch(/las facturas se hacen a mano y solo si las pides/);
+  });
+
+  it('los términos dicen qué pasa si alguien graba o comparte el contenido, sin contradecir la devolución', () => {
+    expect(terms).toMatch(/Los videos llevan tu correo como marca de agua/);
+    expect(terms).not.toMatch(/tu correo y un código/);
+    expect(terms).toMatch(
+      /oculta el video cuando detecta un atajo de teclado para capturar la pantalla/,
+    );
+    expect(terms).toMatch(/avisa al equipo cuando una cuenta ve un curso casi completo de corrido/);
+    expect(terms).toMatch(
+      /podemos suspender o cerrar tu cuenta y quitarte el acceso a lo que compraste/,
+    );
+    // No quita la devolución de la política ni la que dé la ley
+    expect(terms).toMatch(
+      /no te dan derecho a una devolución, salvo la que ya te corresponda por la política de devoluciones o la que la ley te reconozca/,
+    );
+    expect(terms).toMatch(/como Telegram, Google Drive o YouTube, que las retiren/);
+    expect(terms).toMatch(/acciones legales que correspondan por derechos de autor/);
+    // Ni artículos de ley ni montos
+    const section = legalDocs.terms.sections.find((item) => item.id === 'copias');
+    expect(section?.paragraphs?.join(' ')).not.toMatch(/art[ií]culo|\$|pesos|multa/i);
+  });
+
+  it('el aviso dice que el avance sirve para avisar al equipo de un consumo raro', () => {
+    expect(privacy).toMatch(
+      /Cuidar que el contenido no se grabe ni se reparta\. Con tu avance en las clases, la plataforma avisa al equipo/,
+    );
+    expect(legalText.onboarding.summary).toMatch(
+      /Los videos llevan tu correo como marca de agua\./,
+    );
+    expect(legalText.onboarding.summary).not.toMatch(/un código/);
   });
 
   it('los términos dicen las reglas de los créditos', () => {

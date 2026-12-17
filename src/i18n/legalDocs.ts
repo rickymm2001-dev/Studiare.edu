@@ -72,7 +72,7 @@ const privacy: LegalDoc = {
         'Edad mínima. Al crear tu cuenta confirmas que tienes 18 años o más. Guardamos solo la fecha y la hora en que lo confirmaste, no tu fecha de nacimiento.',
         'Dispositivos. Tu cuenta solo puede estar abierta en un dispositivo a la vez. Guardamos un identificador de cada dispositivo donde la abres, cuándo lo registraste, la última vez que lo usaste y cuándo lo diste de baja. Si entras desde un dispositivo nuevo, te mandamos un código a tu correo.',
         'Avance en las clases. Cuánto ves de cada clase y hasta dónde llegaste, para mostrarte tu avance en Mis cursos y para saber qué parte de lo que compraste viste, que es lo que decide la devolución.',
-        'Marca de agua. Mientras ves un video, la plataforma pone sobre el reproductor tu correo y un código que identifica tu cuenta. Sirve para desalentar que se comparta o se grabe el contenido y para saber de qué cuenta salió una copia si llega a pasar.',
+        'Marca de agua. Mientras ves un video, la plataforma pone sobre el reproductor tu correo. Sirve para desalentar que se comparta o se grabe el contenido y para saber de qué cuenta salió una copia si llega a pasar.',
         'Cuestionarios. Tus respuestas, tu calificación y la fecha de cada intento.',
         'Apuntes y repaso. Lo que escribes en tus apuntes y tarjetas y cómo te va en el repaso espaciado, para que sigas tu estudio. Se guarda en tu dispositivo y se sincroniza con tu cuenta.',
         'Compras. Qué compraste, la fecha, el monto cobrado, el método de pago y su estado, los créditos que usaste y el acceso que se activó con su fecha de vencimiento. Los pagos los procesa Stripe. Nunca vemos ni guardamos los datos de tu tarjeta, que viven en Stripe. Si pides una devolución de un pago hecho en OXXO o por SPEI, también la cuenta bancaria a la que te la transferimos.',
@@ -105,6 +105,7 @@ const privacy: LegalDoc = {
         'Reconocer tu cuenta cuando nos escribes o la revisamos, y saber en qué universidades estudian nuestros alumnos, si nos diste tu nombre completo y tu universidad.',
         'Cobrar tus compras, activar tu acceso por 12 meses y mostrarte tus cursos, videos, archivos y cuestionarios.',
         'Cuidar que la cuenta no se comparta, con la sesión única, el código para dispositivos nuevos y la marca de agua de los videos.',
+        'Cuidar que el contenido no se grabe ni se reparta. Con tu avance en las clases, la plataforma avisa al equipo cuando una cuenta ve un curso casi completo de corrido, para que lo revise.',
         'Calcular qué parte de lo que compraste has visto, para aplicar la regla de devolución.',
         'Llevar tus créditos Studiare y, si eres promotor, tus comisiones, y saber quién invitó a quién para calcularlos.',
         'Darte tus herramientas de estudio, como apuntes, repaso espaciado y cuestionarios.',
@@ -190,8 +191,8 @@ const privacy: LegalDoc = {
 
 const terms: LegalDoc = {
   title: 'Términos y condiciones',
-  version: '2026-12-08',
-  updated: '8 de diciembre de 2026',
+  version: '2026-12-17',
+  updated: '17 de diciembre de 2026',
   intro: [
     'Estos términos son el acuerdo entre tú y {nombre} sobre el uso de Studiare. Al crear tu cuenta aceptas lo que dicen. Léelos con calma.',
   ],
@@ -301,7 +302,7 @@ const terms: LegalDoc = {
       id: 'uso',
       title: 'Cómo puedes usar la plataforma',
       paragraphs: [
-        'Tu uso es personal y para estudiar. Los videos llevan tu correo y un código como marca de agua, para saber de qué cuenta sale una copia. Está prohibido',
+        'Tu uso es personal y para estudiar. Los videos llevan tu correo como marca de agua, para saber de qué cuenta sale una copia. Está prohibido',
       ],
       bullets: [
         'Compartir tu cuenta, o dejar que otra persona la use.',
@@ -312,6 +313,19 @@ const terms: LegalDoc = {
         'Crear cuentas falsas, o invitarte a ti mismo, para ganar créditos o comisiones.',
         'Subir contenido sobre el que no tengas derechos, o que sea ilegal u ofensivo.',
         'Intentar entrar a la cuenta de otra persona.',
+      ],
+    },
+    // Lo que pasa si alguien graba o reparte el contenido (17 de diciembre de 2026). La primera frase describe lo que
+    // hace el reproductor de src/features/video, tapar el video con los atajos de captura y avisar al equipo por
+    // consumo raro. Si eso cambia, cambia esta frase y la finalidad que lo nombra en el aviso de privacidad
+    {
+      id: 'copias',
+      title: 'Si grabas o compartes el contenido',
+      paragraphs: [
+        'La plataforma oculta el video cuando detecta un atajo de teclado para capturar la pantalla, y avisa al equipo cuando una cuenta ve un curso casi completo de corrido.',
+        'Si detectamos que grabaste, capturaste o compartiste contenido de los cursos, o que de tu cuenta salió una copia, podemos suspender o cerrar tu cuenta y quitarte el acceso a lo que compraste.',
+        'Estas medidas no te dan derecho a una devolución, salvo la que ya te corresponda por la política de devoluciones o la que la ley te reconozca.',
+        'Pediremos a las plataformas donde aparezcan las copias, como Telegram, Google Drive o YouTube, que las retiren, y podremos ejercer las acciones legales que correspondan por derechos de autor.',
       ],
     },
     {
