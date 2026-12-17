@@ -275,6 +275,16 @@
     {
       "file": "supabase/migrations/20270119000001_mercadopago_orders.sql",
       "note": "Cuenta nueva de Mercado Pago con la API de Orders, 17 de diciembre de 2026. Redefine attach_cart_session con la misma firma para aceptar el id de una order (ORD seguido de letras y números) además del id de una preferencia. Solo la función, sin tablas ni datos. Va con payment-webhook-mercadopago y create-cart-checkout publicadas de nuevo. Ricardo dio su sí y ya está aplicada en la base real"
+    },
+    {
+      "file": "supabase/migrations/20270120000001_playback_binge_alert.sql",
+      "note": "Alerta por consumo raro, pedida por Ricardo el 17 de diciembre de 2026. Avisa al administrador (admin_alerts, tipo playback_binge) cuando una cuenta que no es del equipo pide en 24 horas el video de 60 por ciento o más de las clases de un mismo curso de 8 clases o más, o 25 clases distintas de un curso. Solo avisa, no suspende ni bloquea. Agrega el ajuste playback_binge_policy en platform_settings con los umbrales, las funciones internas playback_binge_rules y detect_playback_binges, el índice lesson_playback_log_delivered_at y el trabajo consumo-raro de pg_cron a los minutos 7 y 37 de cada hora. No redefine lesson_playback_grant ni ninguna función anterior, solo lee la bitácora de entregas. Sin drop ni delete. No hay que volver a publicar ninguna Edge Function. Conviene publicar antes la página, que trae el texto del aviso nuevo, porque sin él sale como aviso sin descripción. Escrita y sin aplicar. Pide el sí de Ricardo",
+      "check": {
+        "deteccion_creada": true,
+        "la_api_detecta": false,
+        "umbrales_sembrados": true,
+        "indice_por_fecha": true
+      }
     }
   ],
   "functions": [

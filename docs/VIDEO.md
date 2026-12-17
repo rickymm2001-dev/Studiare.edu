@@ -28,6 +28,8 @@ Funciones de la base, todas con el token del usuario y ninguna concedida a anon.
 
 Cada entrega concedida por lesson_playback_grant queda en lesson_playback_log, con una fila por usuario, clase y parte cada minuto como mucho para que llamar en bucle no la haga crecer. Es una bitácora que solo se agrega (un disparador bloquea UPDATE, DELETE y TRUNCATE) y que lee solo el admin. También deja rastro el modo YouTube. B2 usa lesson_playback_count(alumno, clase), que no cuenta las entregas al equipo, como evidencia aunque el progreso diga cero.
 
+Alerta por consumo raro (20270120000001_playback_binge_alert.sql, escrita y sin aplicar). Cada media hora detect_playback_binges lee esa bitácora y deja un aviso playback_binge en admin_alerts cuando una cuenta que no es del equipo pidió en 24 horas el video de 60 por ciento o más de las clases de un mismo curso de 8 clases o más, o 25 clases distintas de un curso. Solo avisa, no suspende ni bloquea, y no toca la puerta del video. Una cuenta no genera otro aviso del mismo curso mientras tenga uno abierto ni en los 7 días que siguen a uno atendido. Los umbrales viven en platform_settings, clave playback_binge_policy, y se cambian sin otra migración (docs/DESPLIEGUE.md trae la consulta). Cuenta videos pedidos, no minutos vistos, así que un alumno que repasa todo el curso antes de un examen también dispara. El administrador lo ve en Avisos, con el curso y la cuenta, y decide.
+
 ## 3. Secretos de las Edge Functions
 
 Los pone Ricardo en el panel de Supabase como secretos de las Edge Functions. Nunca van al repo, a un archivo .env del repo ni al chat.
