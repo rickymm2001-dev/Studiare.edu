@@ -490,6 +490,72 @@ describe('pagar con Mercado Pago (bandera courseMercadoPago)', () => {
   });
 });
 
+describe('Apple Pay y Google Pay (bandera courseWallets)', () => {
+  const methods = t.lanes.commerce.purchase.methods;
+  const STRIPE_URL = 'https://checkout.stripe.com/c/pay/cs_test_1';
+
+  it('con Mercado Pago, suma la opción de billeteras con Stripe y Mercado Pago sigue elegido de entrada', async () => {
+    fill(A);
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      mercadoPago: () => true,
+      wallets: () => true,
+    });
+    await findLines();
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(screen.getByRole('radio', { name: new RegExp(methods.mercadopago.label) })).toBeChecked();
+    expect(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) })).not.toBeChecked();
+    expect(screen.getByText(methods.wallets.hint)).toBeVisible();
+    expect(screen.queryByText(methods.oxxo.hint)).toBeNull();
+  });
+
+  it('elegida la billetera, manda card y sale a la página de Stripe', async () => {
+    fill(A);
+    const start = vi.fn(() =>
+      Promise.resolve({ ok: true as const, kind: 'open' as const, checkoutId: CHECKOUT, url: STRIPE_URL }),
+    );
+    const redirect = vi.fn();
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      start,
+      redirect,
+      mercadoPago: () => true,
+      wallets: () => true,
+    });
+    await findLines();
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }));
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    await waitFor(() => {
+      expect(redirect).toHaveBeenCalledWith(STRIPE_URL);
+    });
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ method: 'card' }));
+  });
+
+  it('sin Mercado Pago, la opción de tarjeta de Stripe dice que ahí salen las billeteras', async () => {
+    fill(A);
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      mercadoPago: () => false,
+      wallets: () => true,
+    });
+    await findLines();
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) })).toBeChecked();
+  });
+
+  it('apagada, Mercado Pago queda como única opción', async () => {
+    fill(A);
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      mercadoPago: () => true,
+      wallets: () => false,
+    });
+    await findLines();
+    expect(screen.getAllByRole('radio')).toHaveLength(1);
+    expect(screen.queryByText(methods.wallets.hint)).toBeNull();
+  });
+});
+
 describe('cursos que no se pueden cobrar', () => {
   it('uno que ya tienes se señala y no bloquea al resto, que se paga solo', async () => {
     fill(A, B);

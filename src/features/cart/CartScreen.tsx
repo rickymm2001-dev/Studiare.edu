@@ -59,6 +59,8 @@ export interface CartScreenProps {
   enabled?: () => boolean;
   /** Si la bandera courseMercadoPago está prendida. Se inyecta en pruebas */
   mercadoPago?: () => boolean;
+  /** Si la bandera courseWallets está prendida. Se inyecta en pruebas */
+  wallets?: () => boolean;
   quote?: QuoteCartFn;
   start?: StartCartFn;
   /** Cómo se sale a la página de pago. Por omisión cambia la dirección del navegador */
@@ -87,6 +89,7 @@ export function CartScreen({
 
 function CartBody({
   mercadoPago = () => isFeatureEnabled('courseMercadoPago'),
+  wallets = () => isFeatureEnabled('courseWallets'),
   quote = quoteWithCloud,
   start = startWithCloud,
   redirect = (url) => {
@@ -102,10 +105,11 @@ function CartBody({
   const ids = useCartIds();
   const cloudSignedOut = useSignedOut();
   const withMercadoPago = mercadoPago();
+  const withWallets = wallets();
   const [requested, setRequested] = useState<string | null>(null);
   // null es que no ha dicho nada. Los créditos nunca se usan sin que el alumno lo pida
   const [useCredits, setUseCredits] = useState<boolean | null>(null);
-  const [method, setMethod] = useState<CartMethod>('card');
+  const [method, setMethod] = useState<CartMethod>(withMercadoPago ? 'mercadopago' : 'card');
   const [busy, setBusy] = useState(false);
   // Al volver de la página de pago con atrás, el botón deja de decir «Procesando…»
   usePageRestored(() => {
@@ -198,10 +202,12 @@ function CartBody({
 
   const oxxoMax = quoted?.oxxoMaxMxn ?? ready?.oxxoMaxMxn ?? null;
   const oxxoOver = quoted !== null && oxxoMax !== null && quoted.chargedMxn > oxxoMax;
-  // Con Mercado Pago no hay más que elegir. Si no, y el total pasa del tope de OXXO, la forma de pago elegida cae a tarjeta
-  // sin tocar lo que el alumno había escogido
+  // Con Mercado Pago es Mercado Pago, o la tarjeta de Stripe si courseWallets la ofrece y el alumno la eligió. Si no, y el
+  // total pasa del tope de OXXO, la forma de pago elegida cae a tarjeta sin tocar lo que el alumno había escogido
   const effectiveMethod: CartMethod = withMercadoPago
-    ? 'mercadopago'
+    ? withWallets && method === 'card'
+      ? 'card'
+      : 'mercadopago'
     : oxxoOver && method === 'oxxo'
       ? 'card'
       : method;
@@ -412,6 +418,7 @@ function CartBody({
                       oxxoMaxMxn={oxxoMax}
                       oxxoOver={oxxoOver}
                       mercadoPago={withMercadoPago}
+                      wallets={withWallets}
                     />
                   ) : null}
                 </div>

@@ -28,6 +28,11 @@ export const commerceLaneText = {
         label: 'Transferencia SPEI',
         hint: 'Te damos los datos para transferir. Tu acceso se activa cuando llega el pago.',
       },
+      // Con la bandera courseWallets. La misma tarjeta de Stripe, que en su página muestra las billeteras del aparato
+      wallets: {
+        label: 'Apple Pay, Google Pay o tarjeta',
+        hint: 'Te llevamos a la página de pago de Stripe. Si tu teléfono o tu navegador tienen Apple Pay o Google Pay, pagas con un toque. Tu acceso se activa al instante.',
+      },
       // Con la bandera courseMercadoPago es la única forma de pago, en el carrito y en la compra de un solo curso
       mercadopago: {
         label: 'Mercado Pago',
