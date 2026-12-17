@@ -142,7 +142,7 @@ update public.user_roles set role = 'admin' where user_id in (pg_temp.id('adm'),
 update public.user_roles set role = 'instructor' where user_id in (pg_temp.id('ins'), pg_temp.id('in2'));
 -- Un acceso a todos los cursos que haya dejado otra prueba contaría como alumno de cada clase. Se quita dentro de esta
 -- transacción (quitar es lo único que la tabla deja hacer) y vuelve con el rollback
-update public.access_grants set revoked_at = now(), revoke_reason = 'ap prueba'
+update public.access_grants set revoked_at = now(), revoke_reason = 'other'
   where scope = 'all_courses' and revoked_at is null;
 
 -- SA es de ins y está publicada. BA publicada con LA y LB publicadas, LC escondida, LD en borrador y LE publicada.

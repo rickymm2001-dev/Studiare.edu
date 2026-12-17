@@ -737,6 +737,8 @@ select pg_temp.expect((select count(*) from public.deck_catalog
   where deck_key like 'legado-%' and authorization_confirmed_version is null and authorization_confirmed_note is null) = 2,
   'DC7. Los mazos de antes no se armaron sin versión ni nota');
 \i :fixtures/../../supabase/migrations/20261024000001_catalog_free_access_and_caps.sql
+-- Esa trae la regla anterior de los apuntes en sync_push_records. La de apuntes con curso la deja como en el proyecto real
+\i :fixtures/../../supabase/migrations/20270118000002_outlines_course_access.sql
 select pg_temp.expect((select authorization_confirmed_version = 1 and authorization_confirmed_note = '[Prueba] Nota que escribió el dueño'
     from public.deck_catalog where deck_key = 'legado-pub'),
   'DC7. El relleno no confirmó solo la versión publicada ni copió la nota del dueño');

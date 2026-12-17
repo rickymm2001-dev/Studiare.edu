@@ -549,7 +549,8 @@ begin
   if exists (select 1 from public.orders o
              where o.user_id = p_user and o.status in ('paid', 'refunded', 'disputed'))
      or exists (select 1 from public.course_checkouts c where c.user_id = p_user and c.status = 'paid')
-     or exists (select 1 from public.payments pm where pm.user_id = p_user) then
+     or exists (select 1 from public.payments pm
+               where pm.user_id = p_user and pm.status in ('paid', 'needs_refund', 'refunded')) then
     return 'has_paid_orders';
   end if;
   if exists (select 1 from public.subjects s where s.instructor_id = p_user) then
