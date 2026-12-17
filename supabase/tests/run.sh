@@ -184,9 +184,6 @@ psql_run -f "$here/commission_cron_test.sql"
 psql_run -f "$here/upcoming_admin_test.sql"
 # Un administrador también puede ser instructor (20270112000001_admin_as_instructor.sql). Prefijo ad y se deshace entera
 psql_run -f "$here/admin_as_instructor_test.sql"
-# Eliminar una clase (se archiva y conserva su historia) y eliminar una cuenta desde Personas
-# (20270118000003_admin_people_and_lesson_delete.sql). Prefijo ap y se deshace entera
-psql_run -f "$here/admin_people_and_lesson_delete_test.sql"
 # Encuesta y reseñas de exalumnos (20270113000001_alumni_reviews.sql). Prefijo ar y se deshace entera
 psql_run -f "$here/alumni_reviews_test.sql"
 # Créditos por invitar (20270115000001_referral_credits.sql). Quién gana y quién no, reparto con topes, apartar, usar y regresar,
@@ -201,6 +198,9 @@ psql_run -f "$here/rls_initplan_test.sql"
 # Apuntes en la nube con un curso vigente (20270118000002_outlines_course_access.sql). Quien tiene un curso o las
 # herramientas guarda sus apuntes sin plan de pago, y sin nada no. Prefijo 0c y se deshace entera
 psql_run -f "$here/outlines_course_access_test.sql"
+# Eliminar una clase (se archiva y conserva su historia) y eliminar una cuenta desde Personas
+# (20270118000003_admin_people_and_lesson_delete.sql). Prefijo ap y se deshace entera
+psql_run -f "$here/admin_people_and_lesson_delete_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

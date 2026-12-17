@@ -588,15 +588,13 @@ describe('PeoplePanel. Eliminar una cuenta', () => {
   const zone = () => within(screen.getByRole('region', { name: text.remove.zone }));
   const removeButton = () => zone().getByRole('button', { name: text.remove.buttonFor(NAME) });
 
-  it('pregunta al servidor, avisa de las compras y pide escribir el correo antes de eliminar', async () => {
+  it('pregunta al servidor, dice qué se borra y qué queda, y pide escribir el correo antes de eliminar', async () => {
     const w = fakeWorld();
-    w.api.deleteCheck.mockResolvedValue(ok({ blocker: null, paidOrders: 2 }));
     const user = await open(w);
     await user.click(removeButton());
     const dialog = await zone().findByRole('alertdialog');
     expect(w.api.deleteCheck).toHaveBeenCalledWith(ANA);
     expect(dialog).toHaveTextContent(text.remove.body);
-    expect(dialog).toHaveTextContent(text.remove.paid(2));
     expect(dialog).toHaveTextContent(text.remove.kept);
     // Sin el correo, o con otro, no se elimina nada
     await user.click(within(dialog).getByRole('button', { name: text.remove.confirm }));
@@ -618,13 +616,34 @@ describe('PeoplePanel. Eliminar una cuenta', () => {
 
   it('si el servidor dice que no se puede, sale el motivo y no se pregunta nada', async () => {
     const w = fakeWorld({ rows: [person({ role: 'instructor' })] });
-    w.api.deleteCheck.mockResolvedValue(ok({ blocker: 'instructor_has_subjects', paidOrders: 0 }));
+    w.api.deleteCheck.mockResolvedValue(ok({ blocker: 'instructor_has_subjects' }));
     const user = await open(w);
     await user.click(removeButton());
     expect(await zone().findByText(text.failures.instructorHasSubjects)).toBeVisible();
     expect(zone().queryByRole('alertdialog')).toBeNull();
     expect(w.api.deleteUser).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['delete_has_paid_orders', 'compras pagadas'],
+    ['delete_has_open_order', 'un pago en curso'],
+  ] as const)(
+    'una cuenta con %s no se elimina, se explica y no se pide el correo',
+    async (blocker, words) => {
+      const w = fakeWorld();
+      w.api.deleteCheck.mockResolvedValue(ok({ blocker }));
+      const user = await open(w);
+      await user.click(removeButton());
+      const reason = await zone().findByRole('alert');
+      expect(reason).toHaveTextContent(text.failures[blocker]);
+      expect(reason).toHaveTextContent(words);
+      // Sin confirmación ni campo para el correo. No hay nada que el administrador pueda hacer aquí
+      expect(zone().queryByRole('alertdialog')).toBeNull();
+      expect(zone().queryByLabelText(text.remove.typeLabel)).toBeNull();
+      expect(w.api.deleteUser).not.toHaveBeenCalled();
+      expect(screen.getByRole('heading', { name: NAME })).toBeVisible();
+    },
+  );
 
   it('si el servidor rechaza al eliminar, el motivo sale en la confirmación y la ficha sigue', async () => {
     const w = fakeWorld();

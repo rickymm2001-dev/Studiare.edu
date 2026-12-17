@@ -102,7 +102,14 @@ export function LessonRemove({
         <ConfirmPanel
           tone="primary"
           title={copy.removeBlockedTitle}
-          body={text.hints[check.blocked] ?? text.failed.invalid}
+          body={[
+            text.hints[check.blocked] ?? text.failed.invalid,
+            check.blocked === 'has_students' && check.students > 0
+              ? copy.removeStudentsNow(check.students)
+              : '',
+          ]
+            .filter((part) => part !== '')
+            .join(' ')}
           // Lo publicado se puede esconder aquí mismo. Con un pago en curso, o ya escondida, solo queda esperar
           confirmLabel={
             check.blocked === 'has_students' && status === 'published'

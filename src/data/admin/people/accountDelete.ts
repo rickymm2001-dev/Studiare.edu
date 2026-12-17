@@ -1,7 +1,7 @@
 // Eliminar una cuenta desde Personas (lo pidió Ricardo el 17 de diciembre de 2026). admin_user_delete_check dice antes
-// de confirmar si se puede y cuántas compras pagadas se van con la cuenta, y admin_delete_user la borra con los mismos
-// pasos que cuando alguien elimina la suya. Los candados viven en el servidor, aquí solo se traducen sus motivos. Nada
-// lanza. Ni el correo ni el nombre viajan, solo el id de la cuenta
+// de confirmar si se puede, y admin_delete_user la borra con los mismos pasos que cuando alguien elimina la suya. Los
+// candados viven en el servidor, aquí solo se traducen sus motivos. Una cuenta con compras pagadas no se elimina desde
+// el panel, para no perder el registro de ventas. Nada lanza. Ni el correo ni el nombre viajan, solo el id de la cuenta
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import type { PeopleFailure, PeopleResult } from './peopleApi';
@@ -9,8 +9,6 @@ import type { PeopleFailure, PeopleResult } from './peopleApi';
 export interface DeleteCheck {
   /** Por qué no se puede eliminar, o null si se puede */
   blocker: PeopleFailure | null;
-  /** Compras pagadas que se van con la cuenta. Los libros de dinero se quedan */
-  paidOrders: number;
 }
 
 /** El hint con el que el servidor dice por qué no, en la razón que muestra la pantalla */
@@ -21,12 +19,11 @@ const BLOCKERS: Readonly<Record<string, PeopleFailure>> = {
   admin_needs_owner: 'delete_admin_needs_owner',
   has_subjects: 'instructor_has_subjects',
   active_subscription: 'delete_active_subscription',
+  has_paid_orders: 'delete_has_paid_orders',
+  has_open_order: 'delete_has_open_order',
 };
 
-const CheckSchema = z.object({
-  blocker: z.string().nullable(),
-  paid_orders: z.number().int().nonnegative(),
-});
+const CheckSchema = z.object({ blocker: z.string().nullable() });
 
 interface RpcError {
   code?: string | undefined;
@@ -56,11 +53,11 @@ export async function readDeleteCheck(
     if (reply.error) return failureOf(reply.error);
     const parsed = CheckSchema.safeParse(reply.data);
     if (!parsed.success) return { ok: false, reason: 'unknown' };
-    const { blocker, paid_orders: paidOrders } = parsed.data;
+    const { blocker } = parsed.data;
     return {
       ok: true,
       // Un motivo que esta versión no conoce también frena
-      value: { blocker: blocker === null ? null : (BLOCKERS[blocker] ?? 'invalid'), paidOrders },
+      value: { blocker: blocker === null ? null : (BLOCKERS[blocker] ?? 'invalid') },
     };
   } catch {
     return { ok: false, reason: 'network' };

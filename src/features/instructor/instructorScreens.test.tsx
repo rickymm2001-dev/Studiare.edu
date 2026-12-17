@@ -432,6 +432,7 @@ describe('SubjectEditorScreen', () => {
     await user.click(screen.getByRole('button', { name: text.lesson.removeFor('Pulmón') }));
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent(text.hints.has_students as string);
+    expect(dialog).toHaveTextContent(text.lesson.removeStudentsNow(3));
     expect(within(dialog).queryByRole('button', { name: text.lesson.removeConfirm })).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: text.lesson.removeHide }));
     await waitFor(() => {

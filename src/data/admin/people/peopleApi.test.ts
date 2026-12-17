@@ -182,12 +182,9 @@ describe('createPeopleApi', () => {
     const apiWith = (rpc: (name: string, args?: unknown) => unknown) =>
       createPeopleApi(() => Promise.resolve(cloudWith(rpc)));
 
-    it('pregunta antes con el id de la cuenta y lee el motivo y las compras pagadas', async () => {
-      const rpc = vi.fn(() => ({ data: { blocker: null, paid_orders: 3 }, error: null }));
-      expect(await apiWith(rpc).deleteCheck(USER)).toEqual({
-        ok: true,
-        value: { blocker: null, paidOrders: 3 },
-      });
+    it('pregunta antes con el id de la cuenta y lee si se puede', async () => {
+      const rpc = vi.fn(() => ({ data: { blocker: null }, error: null }));
+      expect(await apiWith(rpc).deleteCheck(USER)).toEqual({ ok: true, value: { blocker: null } });
       expect(rpc).toHaveBeenCalledWith('admin_user_delete_check', { p_user: USER });
     });
 
@@ -197,14 +194,16 @@ describe('createPeopleApi', () => {
       ['admin_needs_owner', 'delete_admin_needs_owner'],
       ['has_subjects', 'instructor_has_subjects'],
       ['active_subscription', 'delete_active_subscription'],
+      ['has_paid_orders', 'delete_has_paid_orders'],
+      ['has_open_order', 'delete_has_open_order'],
       ['account_missing', 'account_missing'],
       ['algo_nuevo', 'invalid'],
     ])('el motivo %s del servidor sale como %s', async (hint, reason) => {
       const check = await apiWith(() => ({
-        data: { blocker: hint, paid_orders: 0 },
+        data: { blocker: hint },
         error: null,
       })).deleteCheck(USER);
-      expect(check).toEqual({ ok: true, value: { blocker: reason, paidOrders: 0 } });
+      expect(check).toEqual({ ok: true, value: { blocker: reason } });
       const refused = await apiWith(() => ({
         data: null,
         error: { code: '22023', message: 'No', hint },

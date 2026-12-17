@@ -1,10 +1,11 @@
 // Eliminar la cuenta de una persona desde su ficha (lo pidió Ricardo el 17 de diciembre de 2026). Va al final, en una
-// zona de peligro. Antes de preguntar se le pide al servidor si se puede y cuántas compras pagadas tiene. Para
-// confirmar hay que escribir el correo de la cuenta, porque no se deshace. Los candados los aplica el servidor. Aquí
-// solo se adelanta el motivo cuando ya se sabe, para no ofrecer un botón que va a fallar
+// zona de peligro. Antes de preguntar se le pide al servidor si se puede. Una cuenta con compras pagadas o con un pago
+// en curso no se elimina, y se dice por qué sin ofrecer una salida que no existe. Para confirmar hay que escribir el
+// correo de la cuenta, porque no se deshace. Los candados los aplica el servidor. Aquí solo se adelanta el motivo
+// cuando ya se sabe, para no ofrecer un botón que va a fallar
 import { useState } from 'react';
 import type { DirectoryRow } from '@/data/admin/people/directoryTypes';
-import type { DeleteCheck, PeopleApi, PeopleFailure } from '@/data/admin/people/peopleApi';
+import type { PeopleApi, PeopleFailure } from '@/data/admin/people/peopleApi';
 import type { AppRole } from '@/engines/roles';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { Button } from '@/ui/components/button';
@@ -17,10 +18,7 @@ const text = peopleLaneText;
 const copy = text.remove;
 
 type Step =
-  | { at: 'idle' }
-  | { at: 'checking' }
-  | { at: 'refused'; reason: PeopleFailure }
-  | { at: 'asking'; check: DeleteCheck };
+  { at: 'idle' } | { at: 'checking' } | { at: 'refused'; reason: PeopleFailure } | { at: 'asking' };
 
 /** Por qué no se ofrece el botón, cuando ya se sabe sin preguntarle al servidor */
 function knownRefusal(input: {
@@ -73,7 +71,7 @@ export function PersonDelete({
     if (!result.ok) setStep({ at: 'refused', reason: result.reason });
     else if (result.value.blocker !== null)
       setStep({ at: 'refused', reason: result.value.blocker });
-    else setStep({ at: 'asking', check: result.value });
+    else setStep({ at: 'asking' });
   };
 
   const remove = async () => {
@@ -110,13 +108,7 @@ export function PersonDelete({
           {step.at === 'asking' ? (
             <ConfirmPanel
               title={copy.title(name)}
-              body={[
-                copy.body,
-                step.check.paidOrders > 0 ? copy.paid(step.check.paidOrders) : '',
-                copy.kept,
-              ]
-                .filter((part) => part !== '')
-                .join(' ')}
+              body={`${copy.body} ${copy.kept}`}
               confirmLabel={copy.confirm}
               busy={busy}
               error={error}

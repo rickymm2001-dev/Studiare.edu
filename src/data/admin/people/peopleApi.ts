@@ -40,6 +40,9 @@ export type PeopleFailure =
   | 'delete_owner'
   | 'delete_admin_needs_owner'
   | 'delete_active_subscription'
+  /** Tiene compras pagadas y se conserva, o un pago en curso que todavía puede llegar */
+  | 'delete_has_paid_orders'
+  | 'delete_has_open_order'
   | 'delete_has_records'
   /** admin_delete_user todavía no existe en el servidor, la migración se aplica después */
   | 'delete_unavailable'
@@ -89,7 +92,7 @@ export interface PeopleApi {
     input: { directPct: number | null; secondPct: number | null; note: string | null },
   ): Promise<PeopleResult<true>>;
   revokePromoter(userId: string, note: string | null): Promise<PeopleResult<boolean>>;
-  /** admin_user_delete_check. Si se puede eliminar la cuenta y cuántas compras pagadas tiene */
+  /** admin_user_delete_check. Si se puede eliminar la cuenta, o el motivo por el que no */
   deleteCheck(userId: string): Promise<PeopleResult<DeleteCheck>>;
   /** admin_delete_user. Borra la cuenta con los mismos pasos que cuando alguien elimina la suya. No se deshace */
   deleteUser(userId: string): Promise<PeopleResult<true>>;

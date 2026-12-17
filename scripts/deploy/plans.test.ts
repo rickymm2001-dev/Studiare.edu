@@ -840,6 +840,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'rls_initplan',
         'instructor_extras',
         'stale_checkouts',
+        'admin_people_and_lesson_delete',
       ],
       functions: [
         'lesson-playback',

@@ -109,12 +109,9 @@ export const peopleLaneText = {
       'Tu propia cuenta no se elimina desde aquí. Hazlo en tu Perfil, en Eliminar mi cuenta.',
     noEmail: 'Esta cuenta no tiene correo, así que no se puede confirmar desde aquí.',
     title: (name: string) => `Eliminar la cuenta de ${name}`,
-    body: 'Se borran su cuenta, su correo, su avance, sus apuntes, sus accesos y sus compras en Studiare. Su correo queda libre para registrarse otra vez. No se puede deshacer.',
-    kept: 'Se conservan los cobros que ya hizo la pasarela de pagos, porque la ley pide guardar las facturas, los libros de comisiones y el registro de que eliminaste esta cuenta, sin su nombre ni su correo.',
-    paid: (count: number) =>
-      count === 1
-        ? 'Tiene 1 compra pagada y pierde el acceso a lo que compró.'
-        : `Tiene ${String(count)} compras pagadas y pierde el acceso a lo que compró.`,
+    body: 'Se borran su cuenta, su correo, su avance, sus apuntes, sus accesos y sus intentos de compra sin pagar en Studiare. Su correo queda libre para registrarse otra vez. No se puede deshacer.',
+    // Lo que Studiare conserva de verdad. Una cuenta con cobros no llega hasta aquí, porque no se elimina desde el panel
+    kept: 'En la bitácora del panel queda el registro de que la eliminaste, con su identificador interno y sin su nombre ni su correo. Los libros de comisiones no se tocan.',
     typeLabel: 'Para confirmar, escribe el correo de la cuenta',
     mismatch: 'El correo no coincide con el de esta cuenta.',
     confirm: 'Sí, eliminar para siempre',
@@ -297,6 +294,7 @@ export const peopleLaneText = {
       instructor_photo_removed: (who: string) => `${who} quitó su foto`,
       instructor_profile_published: (who: string) => `${who} publicó su página de instructor`,
       instructor_profile_unpublished: (who: string) => `${who} ocultó su página de instructor`,
+      lesson_archived: (who: string) => `${who} eliminó una clase publicada de sus cursos`,
     } as Readonly<Record<string, (who: string) => string>>,
     /** Las acciones sobre una parte de la ficha, la semblanza o la foto */
     part: {
@@ -332,6 +330,10 @@ export const peopleLaneText = {
     delete_admin_needs_owner: 'Solo el dueño puede eliminar la cuenta de un administrador.',
     delete_active_subscription:
       'Esta cuenta tiene un plan con tarjeta activo. Primero se cancela, porque eliminar la cuenta no detiene los cobros. No se borró nada.',
+    delete_has_paid_orders:
+      'Esta cuenta tiene compras pagadas. Se conserva para no perder el registro de ventas. No se borró nada.',
+    delete_has_open_order:
+      'Esta cuenta tiene un pago en curso, como una ficha de OXXO, una transferencia o un pago que todavía no se confirma. Si vence sin pagarse, la podrás eliminar. Si se paga, la cuenta se conserva. No se borró nada.',
     delete_has_records:
       'Esta cuenta tiene registros que deben conservarse y no se puede eliminar desde aquí. No se borró nada.',
     delete_unavailable:

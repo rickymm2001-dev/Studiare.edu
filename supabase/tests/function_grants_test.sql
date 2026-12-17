@@ -789,15 +789,16 @@ end $$;
 
 -- ===================================================================== Eliminar una clase y eliminar una cuenta
 -- Las tres del panel las ejecuta solo authenticated (admin_delete_user y admin_user_delete_check piden
--- course_admin_gate por dentro, e instr_lesson_delete_check pide instr_gate). Las tres ayudas no las ejecuta nadie por
--- la API. Todas son security definer con search_path fijo (20270118000003_admin_people_and_lesson_delete.sql)
+-- course_admin_gate por dentro, e instr_lesson_delete_check pide instr_gate). Las tres ayudas y el disparador
+-- catalog_protect_below, que ve las clases archivadas, no los ejecuta nadie por la API. Todas son security definer con
+-- search_path fijo (20270118000003_admin_people_and_lesson_delete.sql)
 do $$
 declare
   v_f text;
   v_session constant text[] := array['public.admin_delete_user(uuid)', 'public.admin_user_delete_check(uuid)',
     'public.instr_lesson_delete_check(uuid)'];
   v_internal constant text[] := array['public.account_erase_core(uuid)', 'public.account_delete_blocker(uuid)',
-    'public.instr_lesson_history(uuid)'];
+    'public.instr_lesson_history(uuid)', 'public.catalog_protect_below()'];
 begin
   foreach v_f in array v_session || v_internal loop
     if exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a

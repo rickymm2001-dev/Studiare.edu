@@ -588,7 +588,7 @@ export const panelsLaneText = {
       bad_order: 'No se pudo guardar el orden. Recarga la página.',
       not_instructor: 'Solo un instructor o un administrador puede crear un curso.',
       has_students:
-        'Esta clase tiene alumnos con acceso vigente. Escóndela para que deje de venderse o pídele al administrador que la elimine.',
+        'Hay alumnos que hoy pueden ver esta clase, porque la compraron sola o dentro de su unidad, de su curso o de su plan. Escóndela para que deje de venderse o pídele al administrador que la elimine.',
       has_open_order:
         'Alguien está pagando esta clase en este momento. Espera a que termine su pago e inténtalo de nuevo.',
       has_archived_below:
@@ -693,10 +693,13 @@ export const panelsLaneText = {
       removeTitle: 'Eliminar esta clase',
       removeBody: (title: string) =>
         `Vas a eliminar ${title}. Deja de verse en el catálogo, en el curso de los alumnos y en este panel, y deja de venderse. Su video y sus archivos ya no se le entregan a nadie.`,
+      // Cuenta a quien la ve hoy por la clase, por su unidad, por su curso o por un plan con todos los cursos
       removeStudents: (count: number) =>
         count === 1
-          ? '1 alumno tiene acceso vigente a esta clase y la dejará de ver.'
-          : `${String(count)} alumnos tienen acceso vigente a esta clase y la dejarán de ver.`,
+          ? '1 alumno la puede ver hoy, por la clase, su unidad, su curso o su plan, y la dejará de ver aunque ya la haya pagado.'
+          : `${String(count)} alumnos la pueden ver hoy, por la clase, su unidad, su curso o su plan, y la dejarán de ver aunque ya la hayan pagado.`,
+      removeStudentsNow: (count: number) =>
+        count === 1 ? 'Hoy es 1 alumno.' : `Hoy son ${String(count)} alumnos.`,
       removeKeeps:
         'Se conservan las compras, los accesos, los intentos de cuestionario y el avance de los alumnos. Solo el equipo de Studiare puede recuperarla.',
       removeConfirm: 'Sí, eliminar clase',
