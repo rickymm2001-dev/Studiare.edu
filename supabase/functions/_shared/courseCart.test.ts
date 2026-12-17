@@ -643,20 +643,20 @@ describe('botones de Apple Pay y Google Pay del carrito (ui wallet)', () => {
     expect(response.status).toBe(400);
   });
 
-  it('si abrió Mercado Pago y regresa a los botones, la preferencia sin pagos se vence y se abre la de Stripe', async () => {
-    const PREF = '123456-abc-def';
+  it('si abrió Mercado Pago y regresa a los botones, la order sin pago se cancela y se abre la de Stripe', async () => {
+    const ORD = 'ORD01JQ4S4KY8HWQ6NA5PXB65B3D3';
     const db = fakeRpc({
       open_course_checkout: [
         okData({ ok: false, reason: 'pending_overlap' }),
-        opened({ existing: true, method: 'mercadopago', checkout_session_id: PREF }),
+        opened({ existing: true, method: 'mercadopago', checkout_session_id: ORD }),
         opened(),
       ],
       close_cart_for_session: okData(true),
       attach_cart_session: okData(true),
     });
     const net = fakeStripe({
-      'GET /v1/payments/search': { body: { results: [] } },
-      [`PUT /checkout/preferences/${PREF}`]: { body: {} },
+      [`GET /v1/orders/${ORD}`]: { body: { id: ORD, status: 'created' } },
+      [`POST /v1/orders/${ORD}/cancel`]: { body: { id: ORD, status: 'canceled' } },
       ...walletCreated,
     });
     const withMp = deps(db.rpc, net.fetch);
@@ -670,20 +670,22 @@ describe('botones de Apple Pay y Google Pay del carrito (ui wallet)', () => {
       ['open_course_checkout', 'card'],
       ['attach_cart_session', undefined],
     ]);
-    expect(net.calls.some((c) => c.method === 'PUT' && c.path.endsWith(PREF))).toBe(true);
+    expect(
+      net.calls.some((c) => c.method === 'POST' && c.path === `/v1/orders/${ORD}/cancel`),
+    ).toBe(true);
   });
 
-  it('si Mercado Pago ya tiene un pago en espera, los botones contestan pago pendiente sin vencer nada', async () => {
-    const PREF = '123456-abc-def';
+  it('si Mercado Pago ya tiene un pago en espera, los botones contestan pago pendiente sin cancelar nada', async () => {
+    const ORD = 'ORD01JQ4S4KY8HWQ6NA5PXB65B3D3';
     const db = fakeRpc({
       open_course_checkout: [
         okData({ ok: false, reason: 'pending_overlap' }),
-        opened({ existing: true, method: 'mercadopago', checkout_session_id: PREF }),
+        opened({ existing: true, method: 'mercadopago', checkout_session_id: ORD }),
       ],
     });
     const net = fakeStripe({
-      'GET /v1/payments/search': {
-        body: { results: [{ status: 'pending', external_reference: `cart:${CHECKOUT}` }] },
+      [`GET /v1/orders/${ORD}`]: {
+        body: { id: ORD, status: 'action_required', status_detail: 'waiting_payment' },
       },
     });
     const withMp = deps(db.rpc, net.fetch);

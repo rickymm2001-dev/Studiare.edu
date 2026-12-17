@@ -1,29 +1,31 @@
-// Carrito de cursos cobrado con Mercado Pago (Checkout Pro). Dentro de Mercado Pago el alumno elige tarjeta, OXXO,
-// SPEI o saldo. Sigue el contrato del carrito con Mercado Pago y no sabe de Deno, así se prueba con Vitest (D-096)
+// Carrito de cursos cobrado con Mercado Pago (Checkout Pro con la API de Orders, 17 de diciembre de 2026). Dentro de
+// Mercado Pago el alumno elige tarjeta, OXXO, SPEI, pago en tiendas o en bancos, o saldo. Sigue el contrato del
+// carrito con Mercado Pago y no sabe de Deno, así se prueba con Vitest (D-096)
 //   mercadoPagoCartTurn           una vuelta de create-cart-checkout (courseCart.ts) para una compra de Mercado Pago.
-//                                 Crea la preferencia de una compra sin sesión o decide qué hacer con la que ya tiene
-//   handleMercadoPagoCartPayment  el pago de una compra del carrito que llega a payment-webhook-mercadopago. El aviso
-//                                 (mercadopago.ts) verifica la firma, lee el pago una vez y lo manda aquí
+//                                 Crea la order de una compra sin sesión o decide qué hacer con la que ya tiene
+//   handleMercadoPagoCartOrder    el aviso de una order del carrito (tema order) que llega a payment-webhook-mercadopago.
+//                                 El aviso (mercadopago.ts) verifica la firma, lee la order una vez y la manda aquí
+//   handleMercadoPagoCartPayment  el pago de una preferencia de antes (tema payment). Solo para las compras que se
+//                                 abrieron con Preferences antes del cambio. Las de Orders no traen metadata y se ignoran
 //
 // Reglas que se cumplen aquí
 //   - La compra la abre la base (open_course_checkout con method mercadopago y la bandera courseMercadoPago). Los
-//     montos salen de la base. La preferencia lleva un renglón por curso con su monto ya descontado y la suma de los
+//     montos salen de la base. La order lleva un renglón por curso con su monto ya descontado y la suma de los
 //     renglones es el total de la base, antes de mandarla y en lo que contesta Mercado Pago
-//   - La referencia externa es cart:<compra> y la metadata lleva checkout_id, user_id y mode course_cart. La compra
-//     guarda el id de la preferencia como su sesión y el del pago como su cobro
-//   - La preferencia acepta pagos 60 minutos. La ficha de OXXO o la transferencia vence en los días de checkout_context.
-//     No lleva notification_url. Los avisos llegan por la dirección firmada que está en el panel de Mercado Pago
-//   - Una preferencia que no quedó ligada a su compra se vence en Mercado Pago, como la sesión de Stripe, para que
-//     nadie pague algo que la compra no conoce. Lo mismo si cobraría otro total o es de otra compra. Una preferencia
-//     cuya dirección nadie recibió no estorba, así que no se usa llave de idempotencia (sus fechas cambian cada vez)
-//   - Una compra con preferencia se decide por lo que dice Mercado Pago. Con un pago aprobado, autorizado o en
-//     proceso contesta pago pendiente. Con la preferencia todavía abierta (más de 2 minutos) devuelve su dirección.
-//     Vencida se cierra por su sesión y se abre otra
+//   - La referencia externa es cart:<compra>. Orders no tiene metadata. La compra guarda el id de la order (ORD...)
+//     como su sesión y también como su cobro, así liquidar y revertir usan el mismo id
+//   - La order vive los días de la ficha de checkout_context, porque al vencer cancela los pagos pendientes. La compra
+//     solo ofrece su dirección 60 minutos. Después, si la order sigue sin pago, se cancela en Mercado Pago y la compra
+//     se cierra y se abre otra
+//   - Una order que no quedó ligada a su compra se cancela en Mercado Pago, para que nadie pague algo que la compra no
+//     conoce. Lo mismo si cobraría otro total o es de otra compra
 //   - En el aviso, el acceso lo da la base (settle_course_checkout) con el monto y la moneda que cobró Mercado Pago.
-//     Cada cambio de estado de un pago se aplica una vez (evento <pago>:<estado>). Lo que se guarda va sin los datos
-//     del pagador
+//     Cada estado de una order se aplica una vez (evento <order>:<estado>). Lo que se guarda va sin los datos del
+//     pagador
 //   - Compra inexistente (22023) contesta 200 para que no insista. Un fallo de la base contesta 500 y uno de Mercado
 //     Pago 502, para que lo reintente. El registro lleva ids y estados, nunca llaves, correos ni nombres
+//   - Los campos salen del SDK oficial (npm mercadopago 3.7.0, clients/order) y de la documentación de Checkout Pro con
+//     Orders y de estados de order, consultados el 17 de diciembre de 2026. Falta confirmarlos con una compra real
 import { isUuid, type AuthenticatedUser } from './billingTypes.ts';
 import { cartResultUrl } from './courseCart.ts';
 import { callRpc, type CourseCheckoutDeps, type CourseRpc } from './courseCheckout.ts';
@@ -44,34 +46,47 @@ import {
 // Nada de lo que importa este archivo de mercadopago.ts o de courseCart.ts se usa al cargarlo, solo dentro de las
 // funciones, porque esos dos módulos también lo importan a él
 
-/** Cuánto acepta pagos la preferencia de una compra. Después Mercado Pago ya no deja empezar otro pago */
-export const CART_PREFERENCE_MINUTES = 60;
-/** Una preferencia a la que le queda menos que esto ya no se ofrece. Se cierra y se abre otra */
-const PREFERENCE_MARGIN_MS = 2 * 60_000;
-/** Los estados de un pago que todavía puede acreditarse o ya se acreditó */
+/** Cuánto ofrece la compra la dirección de su order. Después, sin pago, la order se cancela y se abre otra */
+export const CART_ORDER_MINUTES = 60;
+/** Una order a la que le queda menos que esto de esos 60 minutos ya no se ofrece */
+const ORDER_MARGIN_MS = 2 * 60_000;
+/** Los estados de un pago de Preferences que todavía puede acreditarse o ya se acreditó */
 const LIVE_PAYMENT = new Set(['approved', 'authorized', 'pending', 'in_process']);
-/** El id de una preferencia de Checkout Pro. Dígitos, un guion y letras, números o guiones */
+/** Los estados de una order con un pago acreditado o en camino. La compra no se cierra ni se cancela */
+const LIVE_ORDER = new Set([
+  'processed',
+  'processing',
+  'action_required',
+  'in_review',
+  'charged_back',
+]);
+/** Los estados de una order que ya no cobra nada */
+const DEAD_ORDER = new Set(['canceled', 'cancelled', 'expired', 'failed', 'refunded']);
+/** El id de una order de Mercado Pago. ORD y letras o números */
+export const ORDER_ID = /^ORD[0-9A-Za-z]{4,60}$/;
+/** El id de una preferencia de Checkout Pro de antes del cambio. Dígitos, un guion y letras, números o guiones */
 const PREFERENCE_ID = /^[0-9]{1,20}-[0-9A-Za-z-]{1,100}$/;
 /** El id de un pago de Mercado Pago. Solo dígitos */
 const PAYMENT_ID = /^[0-9]{1,30}$/;
-/** México no cambia de horario desde 2022. Las fechas van con su zona, como en los ejemplos de Mercado Pago */
-const MEXICO_OFFSET_MS = -6 * 60 * 60_000;
 
-/** La referencia externa de la preferencia de una compra */
+/** La referencia externa de la order de una compra */
 export const cartReference = (checkoutId: string) => `cart:${checkoutId}`;
 
-/** Una fecha para Mercado Pago, en la hora de la Ciudad de México con su zona (2026-12-10T04:00:00.000-06:00) */
-export function mercadoPagoDate(ms: number): string {
-  return `${new Date(ms + MEXICO_OFFSET_MS).toISOString().slice(0, 23)}-06:00`;
+/** La compra de una order o de un pago por su referencia. null si no es de una compra */
+function checkoutOfReference(resource: unknown): string | null {
+  const reference = asString(asRecord(resource).external_reference);
+  const id = reference?.startsWith('cart:') ? reference.slice(5) : null;
+  return isUuid(id) ? id : null;
 }
+
+/** La compra de una order de Mercado Pago. null si no es de una compra */
+export const cartCheckoutOfOrder = (order: unknown): string | null => checkoutOfReference(order);
 
 /** La compra de un pago de Mercado Pago, por su referencia o por su metadata. null si no es de una compra */
 export function cartCheckoutOfPayment(payment: unknown): string | null {
-  const root = asRecord(payment);
-  const reference = asString(root.external_reference);
-  const id = reference?.startsWith('cart:') ? reference.slice(5) : null;
-  if (isUuid(id)) return id;
-  const metadata = asRecord(root.metadata);
+  const id = checkoutOfReference(payment);
+  if (id !== null) return id;
+  const metadata = asRecord(asRecord(payment).metadata);
   return metadata.mode === 'course_cart' && isUuid(metadata.checkout_id)
     ? metadata.checkout_id
     : null;
@@ -86,8 +101,28 @@ export function isCartPayment(payment: unknown): boolean {
   );
 }
 
+/**
+ * Si un pago del carrito es de una preferencia de antes del cambio. Esas llevan la metadata del carrito. Los pagos de
+ * una order no la traen y su aviso llega por el tema order, así que el tema payment los ignora para no liquidar dos
+ * veces
+ */
+export const isLegacyCartPayment = (payment: unknown): boolean =>
+  asRecord(asRecord(payment).metadata).mode === 'course_cart';
+
+/** Pesos con dos decimales en texto, como los pide Orders. 9050 centavos son "90.50" */
+export const pesos = (cents: number): string => (cents / 100).toFixed(2);
+
+/** Pesos de Mercado Pago, en número o en texto, a centavos. null si no se leen */
+function centsOf(amount: unknown): number | null {
+  const value =
+    typeof amount === 'string' && /^[0-9]+(\.[0-9]{1,2})?$/.test(amount.trim())
+      ? Number(amount)
+      : asNumber(amount);
+  return value === null ? null : Math.round(value * 100);
+}
+
 // ---------------------------------------------------------------------------------------------
-// La preferencia
+// La order
 
 export interface MercadoPagoCartLine {
   productId: string;
@@ -100,62 +135,61 @@ export interface MercadoPagoCartLine {
 export interface MercadoPagoCart {
   checkoutId: string;
   amountCents: number;
-  /** El id de la preferencia ligada, o null si todavía no tiene */
+  /** El id de la order ligada (o de una preferencia de antes), o null si todavía no tiene */
   sessionId: string | null;
   lines: readonly MercadoPagoCartLine[];
 }
 
-export interface CartPreferenceInput {
+export interface CartOrderInput {
   appUrl: string;
-  userId: string;
   cart: MercadoPagoCart;
   oxxoExpiresDays: number;
-  nowMs: number;
 }
 
 /**
- * La preferencia de una compra. Un renglón por curso en pesos con su monto ya descontado, la compra en la referencia
- * y en la metadata, el regreso a la app de la compra, 60 minutos para empezar el pago y los días de la ficha o la
- * transferencia. binary_mode false deja que OXXO y SPEI queden pendientes hasta pagarse
+ * La order de una compra. Checkout Pro (type online, processing_mode manual), un renglón por curso en pesos con su
+ * monto ya descontado, el total, la compra en la referencia, el regreso a la app de la compra y los días de la ficha
+ * o la transferencia como vigencia de la order
  */
-export function cartPreferenceBody(input: CartPreferenceInput): Json {
-  const { cart, nowMs } = input;
+export function cartOrderBody(input: CartOrderInput): Json {
+  const { cart } = input;
+  const days = Math.min(30, Math.max(1, Math.floor(input.oxxoExpiresDays)));
   return {
-    items: cart.lines.map((line) => ({
-      id: line.productId,
-      title: line.title.slice(0, 250),
-      quantity: 1,
-      currency_id: 'MXN',
-      unit_price: line.amountCents / 100,
-    })),
+    type: 'online',
+    processing_mode: 'manual',
+    total_amount: pesos(cart.amountCents),
     external_reference: cartReference(cart.checkoutId),
-    metadata: { checkout_id: cart.checkoutId, user_id: input.userId, mode: 'course_cart' },
-    back_urls: {
-      success: cartResultUrl(input.appUrl, cart.checkoutId),
-      pending: cartResultUrl(input.appUrl, cart.checkoutId),
-      failure: cartResultUrl(input.appUrl, cart.checkoutId, 'cancelado'),
+    description: 'Studiare',
+    expiration_time: `P${String(days)}D`,
+    items: cart.lines.map((line) => ({
+      external_code: line.productId,
+      title: line.title.slice(0, 250),
+      unit_price: pesos(line.amountCents),
+      quantity: 1,
+    })),
+    config: {
+      statement_descriptor: 'STUDIARE',
+      online: {
+        success_url: cartResultUrl(input.appUrl, cart.checkoutId),
+        pending_url: cartResultUrl(input.appUrl, cart.checkoutId),
+        failure_url: cartResultUrl(input.appUrl, cart.checkoutId, 'cancelado'),
+        auto_return: 'approved',
+      },
     },
-    auto_return: 'approved',
-    statement_descriptor: 'STUDIARE',
-    expires: true,
-    expiration_date_from: mercadoPagoDate(nowMs),
-    expiration_date_to: mercadoPagoDate(nowMs + CART_PREFERENCE_MINUTES * 60_000),
-    date_of_expiration: mercadoPagoDate(nowMs + input.oxxoExpiresDays * 24 * 60 * 60_000),
-    binary_mode: false,
   };
 }
 
-/** Lo que cobran los renglones de una preferencia, en centavos. null si alguno no se lee o no es en pesos */
-export function preferenceTotalCents(items: unknown): number | null {
+/** Lo que cobran los renglones de una order, en centavos. null si alguno no se lee */
+export function orderItemsCents(items: unknown): number | null {
   const list = asArray(items);
   if (list.length === 0) return null;
   let total = 0;
   for (const item of list) {
     const row = asRecord(item);
-    const price = asNumber(row.unit_price);
+    const price = centsOf(row.unit_price);
     const quantity = asNumber(row.quantity);
-    if (price === null || quantity === null || row.currency_id !== 'MXN') return null;
-    total += Math.round(price * 100) * quantity;
+    if (price === null || quantity === null) return null;
+    total += price * quantity;
   }
   return total;
 }
@@ -164,8 +198,8 @@ export function preferenceTotalCents(items: unknown): number | null {
 export type MercadoPagoCartTurn = Json | 'provider' | 'retry';
 
 /**
- * Una vuelta de create-cart-checkout para una compra de Mercado Pago. Sin preferencia la crea y la liga. Con
- * preferencia decide con lo que dice Mercado Pago. Nunca lanza
+ * Una vuelta de create-cart-checkout para una compra de Mercado Pago. Sin order la crea y la liga. Con order decide
+ * con lo que dice Mercado Pago. Nunca lanza
  */
 export async function mercadoPagoCartTurn(
   cart: MercadoPagoCart,
@@ -174,9 +208,11 @@ export async function mercadoPagoCartTurn(
   deps: CourseCheckoutDeps,
 ): Promise<MercadoPagoCartTurn> {
   try {
-    return cart.sessionId === null
-      ? await createCartPreference(cart, user, token, deps)
-      : await decideCartPreference(cart, cart.sessionId, token, deps);
+    if (cart.sessionId === null) return await createCartOrder(cart, user, token, deps);
+    if (ORDER_ID.test(cart.sessionId)) {
+      return await decideCartOrder(cart, cart.sessionId, token, deps);
+    }
+    return await closeLegacyCart(cart, deps);
   } catch (error) {
     deps.log(`No se pudo abrir la compra ${cart.checkoutId} con Mercado Pago. ${errorKind(error)}`);
     return 'provider';
@@ -189,56 +225,87 @@ const pendingPayment = (checkoutId: string): Json => ({
   method: 'mercadopago',
 });
 
-/**
- * Libera la preferencia sin pagar de una compra de Mercado Pago, para que el alumno pueda pagar la misma compra con
- * Apple Pay o Google Pay (Stripe). freed si se venció y se cerró, paid si ya hay un pago vivo (aprobado o en espera),
- * none si algo falló. Nunca lanza
- */
-export async function freeCartPreference(
-  checkoutId: string,
-  preferenceId: string,
-  token: string,
-  deps: CourseCheckoutDeps,
-): Promise<'freed' | 'paid' | 'none'> {
-  if (!PREFERENCE_ID.test(preferenceId)) return 'none';
-  try {
-    const payments = await paymentsOfCart(checkoutId, token, deps.fetch);
-    if (payments.some((payment) => LIVE_PAYMENT.has(asString(payment.status) ?? ''))) return 'paid';
-  } catch (error) {
-    deps.log(`Mercado Pago no contestó los pagos de la compra ${checkoutId}. ${errorKind(error)}`);
-    return 'none';
-  }
-  if (!(await expirePreference(preferenceId, token, deps))) {
-    deps.log(`Mercado Pago no venció la preferencia de la compra ${checkoutId}`);
-    return 'none';
-  }
-  const closed = await callRpc(deps, 'close_cart_for_session', {
-    p_checkout: checkoutId,
-    p_session: preferenceId,
-    p_status: 'canceled',
-  });
-  return closed.ok && closed.data === true ? 'freed' : 'none';
-}
-
-/** Vence una preferencia para que nadie empiece un pago en ella. true si Mercado Pago lo aceptó. Nunca lanza */
-async function expirePreference(
-  preferenceId: string,
+/** Cancela una order sin pago para que nadie empiece a pagarla. true si Mercado Pago la dejó cancelada. Nunca lanza */
+async function cancelOrder(
+  orderId: string,
   token: string,
   deps: Pick<CourseCheckoutDeps, 'fetch' | 'now'>,
 ): Promise<boolean> {
   try {
-    const reply = await deps.fetch(`${MERCADOPAGO_API}/checkout/preferences/${preferenceId}`, {
-      method: 'PUT',
-      headers: { ...bearer(token), 'content-type': 'application/json' },
-      body: JSON.stringify({ expires: true, expiration_date_to: mercadoPagoDate(deps.now()) }),
+    const reply = await deps.fetch(`${MERCADOPAGO_API}/v1/orders/${orderId}/cancel`, {
+      method: 'POST',
+      headers: { ...bearer(token), 'x-idempotency-key': `cancel-${orderId}` },
     });
-    return reply.ok;
+    if (reply.ok) return true;
+    // Ya estaba cancelada o vencida
+    const order = await getFromMercadoPago(`/v1/orders/${orderId}`, token, deps.fetch);
+    return DEAD_ORDER.has(asString(order.status) ?? '');
   } catch {
     return false;
   }
 }
 
-async function createCartPreference(
+/**
+ * Una compra con una preferencia de antes del cambio a Orders. Con la cuenta nueva ya no se puede leer, así que se
+ * cierra por su sesión y se abre otra. Si ya no se pudo cerrar contesta pago pendiente
+ */
+async function closeLegacyCart(
+  cart: MercadoPagoCart,
+  deps: CourseCheckoutDeps,
+): Promise<MercadoPagoCartTurn> {
+  if (cart.sessionId === null || !PREFERENCE_ID.test(cart.sessionId)) {
+    deps.log(`La compra ${cart.checkoutId} tiene una sesión que no es de Mercado Pago`);
+    return 'provider';
+  }
+  const closed = await callRpc(deps, 'close_cart_for_session', {
+    p_checkout: cart.checkoutId,
+    p_session: cart.sessionId,
+    p_status: 'expired',
+  });
+  if (!closed.ok) {
+    deps.log(`close_cart_for_session falló ${String(closed.status)} ${closed.code}`);
+    return 'provider';
+  }
+  return closed.data === true ? 'retry' : pendingPayment(cart.checkoutId);
+}
+
+/**
+ * Libera la order sin pagar de una compra de Mercado Pago, para que el alumno pueda pagar la misma compra con Apple
+ * Pay o Google Pay (Stripe). freed si se canceló y se cerró, paid si ya hay un pago vivo (acreditado o en espera),
+ * none si algo falló. Nunca lanza
+ */
+export async function freeCartPreference(
+  checkoutId: string,
+  sessionId: string,
+  token: string,
+  deps: CourseCheckoutDeps,
+): Promise<'freed' | 'paid' | 'none'> {
+  let status: string;
+  if (ORDER_ID.test(sessionId)) {
+    try {
+      const order = await getFromMercadoPago(`/v1/orders/${sessionId}`, token, deps.fetch);
+      status = asString(order.status) ?? '';
+    } catch (error) {
+      deps.log(`Mercado Pago no contestó la order de la compra ${checkoutId}. ${errorKind(error)}`);
+      return 'none';
+    }
+    if (LIVE_ORDER.has(status)) return 'paid';
+    if (!DEAD_ORDER.has(status) && !(await cancelOrder(sessionId, token, deps))) {
+      deps.log(`Mercado Pago no canceló la order de la compra ${checkoutId}`);
+      return 'none';
+    }
+  } else if (!PREFERENCE_ID.test(sessionId)) {
+    return 'none';
+  }
+  const closed = await callRpc(deps, 'close_cart_for_session', {
+    p_checkout: checkoutId,
+    p_session: sessionId,
+    p_status: 'canceled',
+  });
+  return closed.ok && closed.data === true ? 'freed' : 'none';
+}
+
+async function createCartOrder(
   cart: MercadoPagoCart,
   user: AuthenticatedUser,
   token: string,
@@ -254,79 +321,118 @@ async function createCartPreference(
     return 'provider';
   }
   const nowMs = deps.now();
-  const body = cartPreferenceBody({
-    appUrl: deps.env.APP_URL ?? '',
-    userId: user.id,
-    cart,
-    oxxoExpiresDays,
-    nowMs,
-  });
-  if (preferenceTotalCents(body.items) !== cart.amountCents) {
+  const body = cartOrderBody({ appUrl: deps.env.APP_URL ?? '', cart, oxxoExpiresDays });
+  if (orderItemsCents(body.items) !== cart.amountCents) {
     deps.log(`Los renglones de la compra ${cart.checkoutId} no suman el total de la base`);
     return 'provider';
   }
-  const reply = await deps.fetch(`${MERCADOPAGO_API}/checkout/preferences`, {
+  const reply = await deps.fetch(`${MERCADOPAGO_API}/v1/orders`, {
     method: 'POST',
-    headers: { ...bearer(token), 'content-type': 'application/json' },
+    headers: {
+      ...bearer(token),
+      'content-type': 'application/json',
+      // Una por intento. Si la misma petición se repite, Mercado Pago devuelve la misma order
+      'x-idempotency-key': `cart-${cart.checkoutId}-${String(nowMs)}`,
+    },
     body: JSON.stringify(body),
   });
   if (!reply.ok) {
     deps.log(
-      `Mercado Pago rechazó la preferencia de la compra ${cart.checkoutId}. ${await mercadoPagoFailure(reply)}`,
+      `Mercado Pago rechazó la order de la compra ${cart.checkoutId}. ${await mercadoPagoFailure(reply)}`,
     );
     return 'provider';
   }
   const created = asRecord(await reply.json());
-  const preferenceId = asString(created.id);
-  // En modo prueba Mercado Pago puede devolver solo la dirección de sandbox
-  const url = asString(created.init_point) ?? asString(created.sandbox_init_point);
-  if (
-    preferenceId === null ||
-    !PREFERENCE_ID.test(preferenceId) ||
-    url === null ||
-    !isMercadoPagoCheckoutUrl(url)
-  ) {
-    deps.log(
-      `Mercado Pago creó la preferencia de la compra ${cart.checkoutId} sin id o sin dirección`,
-    );
+  const orderId = asString(created.id);
+  const url = asString(created.checkout_url);
+  if (orderId === null || !ORDER_ID.test(orderId)) {
+    deps.log(`Mercado Pago creó la order de la compra ${cart.checkoutId} sin id`);
     return 'provider';
   }
-  // Mercado Pago debe cobrar lo mismo que la base y para esta compra. Si no, la preferencia se vence y no se ofrece
-  const charged =
-    created.items === undefined ? cart.amountCents : preferenceTotalCents(created.items);
+  // Mercado Pago debe cobrar lo mismo que la base, en pesos y para esta compra. Si no, la order se cancela
+  const charged = centsOf(created.total_amount) ?? cart.amountCents;
   const reference = asString(created.external_reference);
+  const currency = asString(created.currency);
   if (
+    url === null ||
+    !isMercadoPagoCheckoutUrl(url) ||
     charged !== cart.amountCents ||
+    (currency !== null && currency.toUpperCase() !== 'MXN') ||
     (reference !== null && reference !== cartReference(cart.checkoutId))
   ) {
-    const expired = await expirePreference(preferenceId, token, deps);
+    const canceled = await cancelOrder(orderId, token, deps);
     deps.log(
-      `La preferencia de la compra ${cart.checkoutId} no cobra el total de la base o es de otra compra. ${expired ? 'Se venció' : 'No se pudo vencer'}`,
+      `La order de la compra ${cart.checkoutId} no tiene dirección, no cobra el total de la base o es de otra compra. ${canceled ? 'Se canceló' : 'No se pudo cancelar'}`,
     );
     return 'provider';
   }
-  const until = Date.parse(asString(created.expiration_date_to) ?? '');
-  const expiresMs = Number.isNaN(until) ? nowMs + CART_PREFERENCE_MINUTES * 60_000 : until;
   const attached = await callRpc(deps, 'attach_cart_session', {
     p_checkout: cart.checkoutId,
-    p_session: preferenceId,
-    p_expires_at: new Date(expiresMs).toISOString(),
+    p_session: orderId,
+    p_expires_at: new Date(nowMs + CART_ORDER_MINUTES * 60_000).toISOString(),
   });
   if (!attached.ok || attached.data !== true) {
-    // La preferencia nueva no quedó ligada (la base falló, o la compra ya no la acepta porque se cerró u otra petición
-    // ligó otra). Se vence en Mercado Pago para que nadie pague una preferencia que la compra no conoce
-    const expired = await expirePreference(preferenceId, token, deps);
+    // La order nueva no quedó ligada (la base falló, o la compra ya no la acepta porque se cerró u otra petición
+    // ligó otra). Se cancela en Mercado Pago para que nadie pague una order que la compra no conoce
+    const canceled = await cancelOrder(orderId, token, deps);
     deps.log(
-      `No se pudo ligar la preferencia a la compra ${cart.checkoutId}. ${expired ? 'La preferencia se venció' : 'No se pudo vencer'}`,
+      `No se pudo ligar la order a la compra ${cart.checkoutId}. ${canceled ? 'La order se canceló' : 'No se pudo cancelar'}`,
     );
     return attached.ok ? 'retry' : 'provider';
   }
   return { status: 'open', checkoutId: cart.checkoutId, url };
 }
 
+async function decideCartOrder(
+  cart: MercadoPagoCart,
+  orderId: string,
+  token: string,
+  deps: CourseCheckoutDeps,
+): Promise<MercadoPagoCartTurn> {
+  let order: Json;
+  try {
+    order = await getFromMercadoPago(`/v1/orders/${orderId}`, token, deps.fetch);
+  } catch (error) {
+    deps.log(
+      `Mercado Pago no contestó la order de la compra ${cart.checkoutId}. ${errorKind(error)}`,
+    );
+    return 'provider';
+  }
+  const status = asString(order.status) ?? '';
+  // Un pago acreditado cuyo aviso no ha llegado, o una ficha de OXXO o una transferencia por pagar. No se cierra
+  if (LIVE_ORDER.has(status)) return pendingPayment(cart.checkoutId);
+  if (!DEAD_ORDER.has(status)) {
+    // Sin pago. Se ofrece su dirección los primeros 60 minutos
+    const createdMs = Date.parse(asString(order.created_date) ?? '');
+    const url = asString(order.checkout_url);
+    const fresh =
+      !Number.isNaN(createdMs) &&
+      createdMs + CART_ORDER_MINUTES * 60_000 - deps.now() > ORDER_MARGIN_MS;
+    if (fresh && url !== null && isMercadoPagoCheckoutUrl(url)) {
+      return { status: 'open', checkoutId: cart.checkoutId, url };
+    }
+    // Vieja o sin dirección. Se cancela para abrir otra. Si no se deja cancelar, alguien empezó a pagarla
+    if (!(await cancelOrder(orderId, token, deps))) {
+      deps.log(`Mercado Pago no canceló la order vieja de la compra ${cart.checkoutId}`);
+      return pendingPayment(cart.checkoutId);
+    }
+  }
+  // Cancelada, vencida o fallida, y sin pagos vivos. Se cierra por su sesión y se abre otra
+  const closed = await callRpc(deps, 'close_cart_for_session', {
+    p_checkout: cart.checkoutId,
+    p_session: orderId,
+    p_status: 'expired',
+  });
+  if (!closed.ok) {
+    deps.log(`close_cart_for_session falló ${String(closed.status)} ${closed.code}`);
+    return 'provider';
+  }
+  return closed.data === true ? 'retry' : pendingPayment(cart.checkoutId);
+}
+
 /**
- * Los pagos de una compra, del más nuevo al más viejo. Solo los que de verdad son de esa compra, por si la búsqueda
- * devolviera otros. Lanza si Mercado Pago no contesta
+ * Los pagos de una compra de antes del cambio, del más nuevo al más viejo. Solo los que de verdad son de esa compra,
+ * por si la búsqueda devolviera otros. Lanza si Mercado Pago no contesta
  */
 async function paymentsOfCart(
   checkoutId: string,
@@ -348,71 +454,8 @@ async function paymentsOfCart(
     .filter((item) => cartCheckoutOfPayment(item) === checkoutId);
 }
 
-async function decideCartPreference(
-  cart: MercadoPagoCart,
-  preferenceId: string,
-  token: string,
-  deps: CourseCheckoutDeps,
-): Promise<MercadoPagoCartTurn> {
-  if (!PREFERENCE_ID.test(preferenceId)) {
-    deps.log(`La compra ${cart.checkoutId} tiene una sesión que no es de Mercado Pago`);
-    return 'provider';
-  }
-  let payments: Json[];
-  try {
-    payments = await paymentsOfCart(cart.checkoutId, token, deps.fetch);
-  } catch (error) {
-    deps.log(
-      `Mercado Pago no contestó los pagos de la compra ${cart.checkoutId}. ${errorKind(error)}`,
-    );
-    return 'provider';
-  }
-  // Un pago aprobado cuyo aviso no ha llegado, o una ficha de OXXO o una transferencia por pagar. No se cierra
-  if (payments.some((payment) => LIVE_PAYMENT.has(asString(payment.status) ?? ''))) {
-    return pendingPayment(cart.checkoutId);
-  }
-  let preference: Json;
-  try {
-    preference = await getFromMercadoPago(
-      `/checkout/preferences/${preferenceId}`,
-      token,
-      deps.fetch,
-    );
-  } catch (error) {
-    deps.log(
-      `Mercado Pago no contestó la preferencia de la compra ${cart.checkoutId}. ${errorKind(error)}`,
-    );
-    return 'provider';
-  }
-  const until = Date.parse(asString(preference.expiration_date_to) ?? '');
-  const open =
-    preference.expires === false ||
-    (!Number.isNaN(until) && until - deps.now() > PREFERENCE_MARGIN_MS);
-  if (open) {
-    const url = asString(preference.init_point) ?? asString(preference.sandbox_init_point);
-    if (url !== null && isMercadoPagoCheckoutUrl(url)) {
-      return { status: 'open', checkoutId: cart.checkoutId, url };
-    }
-    deps.log(
-      `La preferencia de la compra ${cart.checkoutId} no tiene una dirección de pago válida`,
-    );
-    return 'provider';
-  }
-  // Vencida o a punto de vencer, y sin pagos vivos. Se cierra por su sesión y se abre otra
-  const closed = await callRpc(deps, 'close_cart_for_session', {
-    p_checkout: cart.checkoutId,
-    p_session: preferenceId,
-    p_status: 'expired',
-  });
-  if (!closed.ok) {
-    deps.log(`close_cart_for_session falló ${String(closed.status)} ${closed.code}`);
-    return 'provider';
-  }
-  return closed.data === true ? 'retry' : pendingPayment(cart.checkoutId);
-}
-
 // ---------------------------------------------------------------------------------------------
-// El aviso de un pago
+// Los avisos
 
 export interface MercadoPagoCartWebhookDeps {
   fetch: typeof fetch;
@@ -443,12 +486,6 @@ async function applyRpc(
   }
   deps.log(`${name} falló ${String(result.status)} ${result.code}`);
   throw new RetryLater(name);
-}
-
-/** Los pesos de Mercado Pago en centavos. null si no llegó el monto */
-function centsOf(amount: unknown): number | null {
-  const value = asNumber(amount);
-  return value === null ? null : Math.round(value * 100);
 }
 
 /**
@@ -545,6 +582,137 @@ export async function handleMercadoPagoCartPayment(
     }
   } catch {
     deps.log(`El pago ${paymentId} de la compra ${checkoutId} no se pudo aplicar (${status})`);
+    return text('No se pudo aplicar', 500);
+  }
+}
+
+/** La order sin los datos del pagador. Fuera payer y, en cada pago, la tarjeta y el token del medio de pago */
+export function withoutOrderPayerData(order: Json): Json {
+  const kept = withoutPayerData(order);
+  const transactions = asRecord(kept.transactions);
+  if (Array.isArray(transactions.payments)) {
+    kept.transactions = {
+      ...transactions,
+      payments: asArray(transactions.payments).map((item) => {
+        const { card: _card, ...payment } = asRecord(item);
+        const method = asRecord(payment.payment_method);
+        if ('token' in method) {
+          const { token: _token, ...rest } = method;
+          payment.payment_method = rest;
+        }
+        return payment;
+      }),
+    };
+  }
+  return kept;
+}
+
+/** El pago de la order que cuenta. El acreditado si hay, si no el último intento. null si no trae pagos */
+function paymentOfOrder(order: Json): Json | null {
+  const payments = asArray(asRecord(order.transactions).payments).map((item) => asRecord(item));
+  if (payments.length === 0) return null;
+  return (
+    payments.find((payment) => asString(payment.status) === 'processed') ??
+    payments[payments.length - 1] ??
+    null
+  );
+}
+
+/** Si el pago de una order espera a que el alumno pague una ficha o una transferencia */
+function waitsForVoucher(order: Json): boolean {
+  const detail = asString(order.status_detail);
+  if (detail === 'waiting_payment' || detail === 'waiting_transfer') {
+    const payment = paymentOfOrder(order);
+    const type = asString(asRecord(payment?.payment_method).type);
+    // Sin el tipo se confía en el detalle. Una tarjeta con 3DS trae pending_challenge, no estos
+    return type === null || VOUCHER_TYPES.has(type);
+  }
+  return false;
+}
+
+/**
+ * Una order del carrito, leída de GET /v1/orders/{id}. processed liquida la compra (también si ya tiene una
+ * devolución parcial), action_required con ficha o transferencia alarga su vencimiento, canceled y expired la cierran,
+ * failed no cambia nada (el alumno puede reintentar), refunded y charged_back la revierten (salvo charged_back
+ * reimbursed, que es un contracargo que ganó el vendedor). Devuelve la respuesta para Mercado Pago, 200, 500 o 502
+ */
+export async function handleMercadoPagoCartOrder(
+  order: Json,
+  deps: MercadoPagoCartWebhookDeps,
+): Promise<Response> {
+  const checkoutId = cartCheckoutOfOrder(order);
+  const orderId = asString(order.id);
+  const status = asString(order.status);
+  const detail = asString(order.status_detail) ?? '';
+  if (checkoutId === null || orderId === null || !ORDER_ID.test(orderId) || status === null) {
+    deps.log('Llegó una order del carrito de Mercado Pago sin compra, id o estado válidos');
+    return done('Ignorado');
+  }
+  const eventId = `${orderId}:${status}`;
+  const payment = paymentOfOrder(order);
+  try {
+    switch (status) {
+      case 'processed': {
+        const paid = centsOf(order.total_paid_amount) ?? centsOf(order.total_amount);
+        const settled = await applyRpc(deps, 'settle_course_checkout', {
+          p_checkout: checkoutId,
+          p_paid_at:
+            isoOf(order.last_updated_date) ??
+            isoOf(order.created_date) ??
+            new Date(deps.now()).toISOString(),
+          p_payment_intent: orderId,
+          p_amount_cents: paid !== null && paid > 0 ? paid : centsOf(order.total_amount),
+          p_currency: asString(order.currency)?.toLowerCase() ?? 'mxn',
+          p_event_id: eventId,
+          p_payload: withoutOrderPayerData(order),
+        });
+        const result = asString(asRecord(settled?.data).status) ?? 'Sin compra';
+        if (result === 'amount_mismatch' || result === 'closed' || result === 'intent_conflict') {
+          deps.log(
+            `La order ${orderId} de la compra ${checkoutId} quedó como incidente ${result}. Revísala en Mercado Pago`,
+          );
+        }
+        return done(result);
+      }
+      case 'action_required': {
+        if (!waitsForVoucher(order)) return done('Sin cambios');
+        const noted = await applyRpc(deps, 'note_mercadopago_cart_pending', {
+          p_checkout: checkoutId,
+          p_expires_at:
+            isoOf(payment?.date_of_expiration) ?? isoOf(payment?.expiration_time) ?? null,
+        });
+        if (noted === null) return done('Sin compra');
+        return done(noted.data === true ? 'Pendiente' : 'Sin cambios');
+      }
+      case 'canceled':
+      case 'cancelled':
+      case 'expired': {
+        const closed = await applyRpc(deps, 'close_mercadopago_cart', {
+          p_checkout: checkoutId,
+          p_status: 'expired',
+        });
+        if (closed === null) return done('Sin compra');
+        return done(closed.data === true ? 'Cerrada' : 'Sin cambios');
+      }
+      case 'refunded':
+      case 'charged_back': {
+        if (status === 'charged_back' && detail === 'reimbursed') return done('Sin cambios');
+        // refunded es la devolución completa. Una parcial deja la order en processed con partially_refunded
+        const reversed = await applyRpc(deps, 'reverse_course_checkout', {
+          p_checkout: checkoutId,
+          p_reason: status === 'refunded' ? 'refund' : 'chargeback',
+          p_event_id: eventId,
+          p_payload: withoutOrderPayerData(order),
+          p_payment_intent: orderId,
+        });
+        return done(asString(asRecord(reversed?.data).status) ?? 'Sin compra');
+      }
+      default:
+        // created, processing, in_review y failed no cambian la compra
+        return done('Sin cambios');
+    }
+  } catch {
+    deps.log(`La order ${orderId} de la compra ${checkoutId} no se pudo aplicar (${status})`);
     return text('No se pudo aplicar', 500);
   }
 }

@@ -269,6 +269,12 @@ begin
   perform pg_temp.expect(pg_temp.state(format('select public.attach_cart_session(%L, %L, null)', pg_temp.id('NOPE'), pg_temp.pref(4))) = '22023',
     'P3. Una compra que no existe debía dar 22023');
   perform pg_temp.expect(public.attach_cart_session(vs, 'cs_test_9d_p3', null), 'P3. Stripe debía seguir ligando su sesión');
+  -- Desde 20270119000001_mercadopago_orders.sql también el id de una order de la API de Orders
+  perform pg_temp.expect(pg_temp.state(format('select public.attach_cart_session(%L, %L, null)', vs, 'ORD01JQ4S4KY8HWQ6NA5PXB65B3D3')) = '22023',
+    'P3. Una order en una compra de Stripe debía dar 22023');
+  perform pg_temp.expect(pg_temp.state(format('select public.attach_cart_session(%L, %L, null)', v, 'ORD-1')) = '22023'
+      and pg_temp.state(format('select public.attach_cart_session(%L, %L, null)', v, 'ORDx')) = '22023',
+    'P3. Una order mal formada debía dar 22023');
   -- Con la preferencia ligada, repetir devuelve la misma compra con su preferencia
   c := pg_temp.open('u1', array['PL1', 'PB2'], 40000);
   perform pg_temp.expect((c ->> 'checkout_id')::uuid = v and c ->> 'existing' = 'true'
@@ -287,6 +293,32 @@ begin
     'P3. course_checkout_summary no dio la compra como se esperaba');
   perform pg_temp.expect(public.course_checkout_summary(pg_temp.id('NOPE')) is null,
     'P3. El resumen de una compra que no existe debía ser null');
+end $$;
+rollback;
+
+-- ===================================================================== P3b. La order de la API de Orders (20270119000001)
+-- Se liga como sesión y se liquida y se revierte con su mismo id, que es lo que hace el aviso del tema order
+begin;
+do $$
+declare
+  v uuid;
+  r jsonb;
+  ord constant text := 'ORD01JQ4S4KY8HWQ6NA5PXB65B3D3';
+begin
+  perform pg_temp.flag('true'::jsonb);
+  v := (pg_temp.open('u1', array['PL1', 'PB2'], 40000) ->> 'checkout_id')::uuid;
+  perform pg_temp.expect(public.attach_cart_session(v, ord, now() + interval '1 hour'), 'P3b. La order debía ligarse');
+  perform pg_temp.expect(public.attach_cart_session(v, ord, null), 'P3b. La misma order se puede repetir');
+  perform pg_temp.expect(not public.attach_cart_session(v, pg_temp.pref(1), null),
+    'P3b. Una preferencia no debía ligarse sobre la order');
+  r := pg_temp.settle_mp(v, 40000, ord, ord || ':processed');
+  perform pg_temp.expect(r ->> 'status' = 'paid', 'P3b. La compra debía pagarse con el id de la order');
+  perform pg_temp.expect((select status = 'paid' and payment_intent_id = ord from public.course_checkouts where id = v),
+    'P3b. La compra debía guardar el id de la order como su cobro');
+  r := public.reverse_course_checkout(v, 'refund', ord || ':refunded', '{}'::jsonb, ord);
+  perform pg_temp.expect((r ->> 'revoked')::integer = 2
+      and (select bool_and(status = 'refunded') from public.orders where checkout_id = v),
+    'P3b. La devolución completa de la order debía quitar los accesos de la compra');
 end $$;
 rollback;
 

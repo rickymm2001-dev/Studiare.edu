@@ -271,6 +271,10 @@
     {
       "file": "supabase/migrations/20270118000003_admin_people_and_lesson_delete.sql",
       "note": "Eliminar una clase y eliminar una cuenta desde el panel, pedido por Ricardo el 17 de diciembre de 2026. El estado archived en lessons, instr_lesson_delete_check, admin_delete_user, admin_user_delete_check, las ayudas internas instr_lesson_history, account_erase_core y account_delete_blocker, y el disparador catalog_protect_below en subjects y blocks, que ve las clases archivadas que las reglas por fila esconden. Redefine con la misma firma instr_delete, instr_get_subject, instr_list_subjects, instr_reorder, can_manage_lesson, instr_user_manages_lesson y catalog_protect_published, que van antes en este mismo plan, cambia las dos reglas por fila de lessons (falla si no existen) y suma user_deleted y lesson_archived a la bitácora del panel sin reemplazar la lista. Una cuenta con un cobro registrado (has_paid_orders) o con un pago en curso (has_open_order) no se elimina desde el panel. No redefine delete_my_account. Necesita 20270112000001_admin_as_instructor aplicada. Falta el sí de Ricardo para aplicarla en la base real"
+    },
+    {
+      "file": "supabase/migrations/20270119000001_mercadopago_orders.sql",
+      "note": "Cuenta nueva de Mercado Pago con la API de Orders, 17 de diciembre de 2026. Redefine attach_cart_session con la misma firma para aceptar el id de una order (ORD seguido de letras y números) además del id de una preferencia. Solo la función, sin tablas ni datos. Va con payment-webhook-mercadopago y create-cart-checkout publicadas de nuevo. Ricardo dio su sí y ya está aplicada en la base real"
     }
   ],
   "functions": [

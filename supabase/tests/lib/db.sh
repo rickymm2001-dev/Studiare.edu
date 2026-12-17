@@ -69,6 +69,8 @@ pg_migrate() {
   # 20270110000001, que al repetirse regresan can_manage_lesson, catalog_protect_published, las funciones del panel del
   # instructor e instr_delete a su versión anterior, sin el estado archived. Sin volver a correrla, las pruebas verían
   # esas funciones viejas
+  # 20270119000001_mercadopago_orders va después de 20270109000001, que al repetirse regresa attach_cart_session sin el
+  # id de una order de la API de Orders
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -152,7 +154,8 @@ pg_migrate() {
     20270117000001_instructor_extras \
     20270118000001_stale_checkouts \
     20270118000002_outlines_course_access \
-    20270118000003_admin_people_and_lesson_delete; do
+    20270118000003_admin_people_and_lesson_delete \
+    20270119000001_mercadopago_orders; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

@@ -21,7 +21,9 @@
 //     consulta se responde 502, y si la base falla 500, para que lo reintente. Reintentar es seguro
 //   - Lo que se guarda del recurso en payment_webhook_events va sin los datos del pagador
 //   - Un pago del carrito de cursos (referencia cart:<compra> o metadata mode course_cart) no va a
-//     apply_charge. Se lee una sola vez y lo atiende handleMercadoPagoCartPayment (courseCartMercadoPago.ts)
+//     apply_charge. Se lee una sola vez y lo atiende handleMercadoPagoCartPayment (courseCartMercadoPago.ts) si
+//     es de una preferencia de antes. Desde el 17 de diciembre de 2026 el carrito usa la API de Orders y su
+//     aviso llega por el tema order, que atiende handleMercadoPagoCartOrder
 //
 // Los campos que se leen salen de los tipos del SDK oficial (npm mercadopago 3.6.1) y de su guía de
 // webhooks, consultados el 2026-10-14 porque la documentación web no abre desde este entorno. Falta
@@ -60,7 +62,13 @@ import {
   text,
   type Json,
 } from './http.ts';
-import { handleMercadoPagoCartPayment, isCartPayment } from './courseCartMercadoPago.ts';
+import {
+  cartCheckoutOfOrder,
+  handleMercadoPagoCartOrder,
+  handleMercadoPagoCartPayment,
+  isCartPayment,
+  isLegacyCartPayment,
+} from './courseCartMercadoPago.ts';
 
 const API = 'https://api.mercadopago.com';
 /** La API de Mercado Pago, para el carrito de cursos (courseCartMercadoPago.ts) */
@@ -648,7 +656,7 @@ export async function createMercadoPagoCheckout(
 // ---------------------------------------------------------------------------------------------
 // Aviso de Mercado Pago (payment-webhook-mercadopago)
 
-type Topic = 'payment' | 'preapproval' | 'authorized_payment';
+type Topic = 'payment' | 'preapproval' | 'authorized_payment' | 'order';
 
 /** Los temas que entiende el aviso, con el nombre de Webhooks y el corto de antes */
 const TOPICS = new Map<string, Topic>([
@@ -657,6 +665,7 @@ const TOPICS = new Map<string, Topic>([
   ['preapproval', 'preapproval'],
   ['subscription_authorized_payment', 'authorized_payment'],
   ['authorized_payment', 'authorized_payment'],
+  ['order', 'order'],
 ]);
 
 type Notice =
@@ -781,6 +790,27 @@ export async function handleMercadoPagoWebhook(
     deps.log(`Mercado Pago no respondió la consulta del aviso ${topic}. ${errorKind(error)}`);
     return text('No se pudo consultar Mercado Pago', 502);
   };
+  // Una order de Checkout Pro (API de Orders). Hoy solo las abre el carrito de cursos
+  if (topic === 'order') {
+    let order: Json;
+    try {
+      order = await getFromMercadoPago(`/v1/orders/${dataId}`, token, deps.fetch);
+    } catch (error) {
+      return unreachable(error);
+    }
+    if (cartCheckoutOfOrder(order) === null) return text('Ignorado', 200);
+    if (!deps.courseRpc) {
+      deps.log('Llegó una order del carrito de cursos y el aviso no tiene courseRpc');
+      return text('El carrito no está configurado', 503);
+    }
+    return handleMercadoPagoCartOrder(order, {
+      fetch: deps.fetch,
+      now: deps.now,
+      log: deps.log,
+      rpc: deps.courseRpc,
+      token,
+    });
+  }
   // El pago se lee una sola vez. Si es del carrito de cursos lo atiende su manejador y no apply_charge
   let payment: Json | null = null;
   if (topic === 'payment') {
@@ -790,6 +820,8 @@ export async function handleMercadoPagoWebhook(
       return unreachable(error);
     }
     if (isCartPayment(payment)) {
+      // Un pago de una order del carrito trae la referencia sin la metadata. Su aviso llega por el tema order
+      if (!isLegacyCartPayment(payment)) return text('Ignorado', 200);
       if (!deps.courseRpc) {
         deps.log('Llegó un pago del carrito de cursos y el aviso no tiene courseRpc');
         return text('El carrito no está configurado', 503);
