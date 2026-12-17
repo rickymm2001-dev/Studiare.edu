@@ -126,6 +126,9 @@ export const panelsLaneText = {
       listPrice: (amount: string) => `Precio de lista ${amount}`,
       noMethod: 'Sin método',
       toCharge: (amount: string) => `Por cobrar ${amount}`,
+      // Una pendiente sin ficha. El alumno abrió la página de pago y no terminó, así que no hay nada por cobrar
+      unfinished: 'Sin terminar',
+      notCharged: (amount: string) => `Sin cobrar ${amount}`,
       statuses: {
         pending: 'Pendiente',
         paid: 'Pagada',

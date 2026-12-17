@@ -1,13 +1,17 @@
 // Mis compras. Historial de las compras del alumno, de la más nueva a la más vieja, con fecha, qué compró, monto, forma
 // de pago y estado. Con la bandera courseCart prendida suma sus compras con carrito. Debajo va la sección de devoluciones, y
-// cada compra con solicitud o con devolución posible lleva un enlace hacia ella. Todo viene del servidor y nada se calcula aquí
-import { useCallback } from 'react';
+// cada compra con solicitud o con devolución posible lleva un enlace hacia ella. Todo viene del servidor y nada se calcula aquí.
+//
+// Solo salen las compras que cuentan. Las pagadas, las devueltas, las que están en aclaración y las que de verdad esperan
+// un pago (una ficha de OXXO o una transferencia). Un intento que el alumno dejó a medias, canceló o dejó vencer no sale,
+// para que cambiar de forma de pago no le llene el historial de «Pendiente» y «Cancelada»
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { MyCourseRefundsResult } from '@/data/catalog/courseRefunds';
-import type { MyOrder } from '@/data/catalog/myCourses';
+import { isAwaitingPayment, type MyOrder } from '@/data/catalog/myCourses';
 import { formatMxn } from '@/data/admin/courses/money';
 import { longDate } from '@/features/billing/planState';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
@@ -45,6 +49,13 @@ const statusVariant = (status: string) =>
       ? ('warning' as const)
       : ('neutral' as const);
 
+/** Lo que el alumno pagó, aunque después se haya devuelto o esté en aclaración con su banco */
+const SETTLED: readonly string[] = ['paid', 'refunded', 'disputed'];
+
+/** Si la compra sale en el historial. Lo que se quedó a medias, se canceló, falló o venció no sale */
+const isShown = (order: MyOrder, now: Date): boolean =>
+  SETTLED.includes(order.status) || isAwaitingPayment(order, now);
+
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col">
@@ -57,10 +68,17 @@ function Detail({ label, value }: { label: string; value: string }) {
 function OrderRow({
   order,
   refund,
+  now,
 }: {
   order: MyOrder;
   refund: Extract<MyCourseRefundsResult, { ok: true }>['refunds'][number] | undefined;
+  now: Date;
 }) {
+  // Una transferencia SPEI sigue en espera después de su fecha guardada. Una fecha pasada no se dice
+  const due =
+    order.expiresAt !== null && Date.parse(order.expiresAt) > now.getTime()
+      ? order.expiresAt
+      : null;
   return (
     <li>
       <Card lift={false} className="flex flex-col gap-3">
@@ -74,13 +92,7 @@ function OrderRow({
           <Detail label={text.method} value={methodLabel(order.method)} />
           <Detail
             label={order.paidAt ? text.paidLabel : text.expiresLabel}
-            value={
-              order.paidAt
-                ? longDate(order.paidAt)
-                : order.expiresAt
-                  ? longDate(order.expiresAt)
-                  : '-'
-            }
+            value={order.paidAt ? longDate(order.paidAt) : due ? longDate(due) : '-'}
           />
         </dl>
         {refund && (refund.requestStatus !== null || refund.canRequest) ? (
@@ -103,6 +115,8 @@ export interface MyPurchasesScreenProps {
   loadCheckouts?: LoadCheckouts;
   /** Se pasa en pruebas. Por omisión lee la bandera courseCart */
   cartEnabled?: boolean;
+  /** Se pasa en pruebas. Contra esta hora se sabe si una ficha ya venció */
+  now?: () => Date;
 }
 
 export function MyPurchasesScreen({
@@ -111,7 +125,9 @@ export function MyPurchasesScreen({
   requestRefund = defaultRequestRefund,
   loadCheckouts = defaultLoadCheckouts,
   cartEnabled = isFeatureEnabled('courseCart'),
+  now = () => new Date(),
 }: MyPurchasesScreenProps) {
+  const [current] = useState(now);
   const orders = useLoaded(useCallback(() => loadOrders(), [loadOrders]));
   const refunds = useLoaded(useCallback(() => loadRefunds(), [loadRefunds]));
   const checkouts = useLoaded(
@@ -136,13 +152,18 @@ export function MyPurchasesScreen({
     </Link>
   );
 
+  const shown =
+    orders.state.status === 'ready' && orders.state.value.ok
+      ? orders.state.value.orders.filter((order) => isShown(order, current))
+      : [];
+
   let body;
   let empty = false;
   if (orders.state.status === 'loading') {
     body = <LoadingState label={text.loading} />;
   } else if (orders.state.status === 'error' || !orders.state.value.ok) {
     body = <LoadFailed title={text.errorTitle} body={text.errorBody} onRetry={orders.retry} />;
-  } else if (orders.state.value.orders.length === 0) {
+  } else if (shown.length === 0) {
     // Sin compras, el aviso va al centro de la pantalla con su botón y la política debajo (lámina 47 del rediseño)
     empty = true;
     body = (
@@ -163,18 +184,37 @@ export function MyPurchasesScreen({
   } else {
     body = (
       <ul aria-label={text.listLabel} className="m-0 flex list-none flex-col gap-3 p-0">
-        {orders.state.value.orders.map((order) => (
-          <OrderRow key={order.id} order={order} refund={refundByOrder.get(order.id)} />
+        {shown.map((order) => (
+          <OrderRow
+            key={order.id}
+            order={order}
+            refund={refundByOrder.get(order.id)}
+            now={current}
+          />
         ))}
       </ul>
     );
   }
 
-  // Las compras con carrito son un extra. Si la función no está en la base, no se muestra nada ni se avisa
-  const carts =
+  // Una compra con carrito y sus órdenes nacen en la misma transacción, así que comparten el instante en que se
+  // crearon. my_checkouts no trae el vencimiento ni las órdenes, y por ese instante se sabe si alguna espera pago
+  const awaitingSince = new Set(
+    shown
+      .filter((order) => order.status === 'pending')
+      .map((order) => Date.parse(order.createdAt))
+      .filter((since) => !Number.isNaN(since)),
+  );
+  // Las compras con carrito son un extra. Si la función no está en la base, no se muestra nada ni se avisa. Salen las
+  // pagadas y las pendientes con alguna orden que de verdad espera pago
+  const carts = (
     checkouts.state.status === 'ready' && checkouts.state.value?.ok
       ? checkouts.state.value.checkouts
-      : [];
+      : []
+  ).filter(
+    (cart) =>
+      cart.status === 'paid' ||
+      (cart.status === 'pending' && awaitingSince.has(Date.parse(cart.createdAt))),
+  );
 
   return (
     <div className="flex flex-col gap-6">

@@ -121,6 +121,11 @@ export interface AdminOrder {
   status: OrderStatus;
   createdAt: string;
   paidAt: string | null;
+  /**
+   * Hasta cuándo se puede pagar. undefined si la función del servidor no lo manda, y entonces no se sabe si una
+   * pendiente de Mercado Pago tiene ficha
+   */
+  expiresAt?: string | null;
   incidentCount: number;
 }
 
@@ -308,6 +313,7 @@ export function listOrders(
           status: row.status,
           createdAt: row.created_at,
           paidAt: row.paid_at,
+          ...(row.expires_at === undefined ? {} : { expiresAt: row.expires_at }),
           incidentCount: row.incident_count,
         })),
       };

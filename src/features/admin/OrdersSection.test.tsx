@@ -56,6 +56,54 @@ describe('OrdersSection', () => {
     expect(screen.queryByText('$0.00')).not.toBeInTheDocument();
   });
 
+  it('una pendiente con tarjeta dice Sin terminar y Sin cobrar, no Pendiente ni Por cobrar', async () => {
+    const api = fakeApi({
+      listOrders: () =>
+        Promise.resolve(
+          ok({
+            rows: [ORDER({ status: 'pending', method: 'card', chargedMxn: 0, paidAt: null })],
+            total: 1,
+          }),
+        ),
+    });
+    render(<OrdersSection api={api} />);
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText(copy.unfinished)).toBeInTheDocument();
+    expect(within(table).getByText(/^Sin cobrar .*2\.50/)).toBeInTheDocument();
+    expect(within(table).queryByText(copy.statuses.pending)).not.toBeInTheDocument();
+    expect(within(table).queryByText(/^Por cobrar/)).not.toBeInTheDocument();
+  });
+
+  it('con Mercado Pago dice Sin terminar solo si el vencimiento dice que no hay ficha', async () => {
+    const pending = (id: string, title: string, patch: object) =>
+      ORDER({ id, title, status: 'pending', method: 'mercadopago', paidAt: null, ...patch });
+    const api = fakeApi({
+      listOrders: () =>
+        Promise.resolve(
+          ok({
+            rows: [
+              // La preferencia que nadie pagó vence a los 60 minutos de abrirse
+              pending('a', 'Sin ficha', { expiresAt: '2027-03-10T13:00:00.000Z' }),
+              pending('b', 'Con ficha', { expiresAt: '2027-03-13T12:00:00.000Z' }),
+              // El servidor todavía no manda el vencimiento. No se supone nada
+              pending('c', 'Sin dato', {}),
+            ],
+            total: 3,
+          }),
+        ),
+    });
+    render(<OrdersSection api={api} />);
+    const table = await screen.findByRole('table');
+    const row = (title: string) => within(table).getByText(title).closest('tr') as HTMLElement;
+    expect(within(row('Sin ficha')).getByText(copy.unfinished)).toBeInTheDocument();
+    expect(within(row('Sin ficha')).getByText(/^Sin cobrar/)).toBeInTheDocument();
+    for (const title of ['Con ficha', 'Sin dato']) {
+      expect(within(row(title)).getByText(copy.statuses.pending)).toBeInTheDocument();
+      expect(within(row(title)).getByText(/^Por cobrar/)).toBeInTheDocument();
+      expect(within(row(title)).queryByText(copy.unfinished)).not.toBeInTheDocument();
+    }
+  });
+
   it('en el teléfono cada compra es una tarjeta', async () => {
     stubViewport('narrow');
     const api = fakeApi({
