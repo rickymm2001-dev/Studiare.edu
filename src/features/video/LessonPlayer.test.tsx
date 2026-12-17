@@ -6,6 +6,7 @@ import type { Playback, PlaybackResult } from '@/data/video/lessonVideo';
 import { WATERMARK_INTERVAL_MS } from './WatermarkOverlay';
 import { LessonPlayer } from './LessonPlayer';
 import { parseBridgeMessage } from './playerBridge';
+import { SHIELD_HOLD_MS } from './useCaptureShield';
 import { LessonClockProvider, useLessonClock, type LessonClock } from './useLessonClock';
 import { watermarkIntact } from './watermarkGuard';
 
@@ -29,6 +30,9 @@ const ok = (extra: Partial<Playback> = {}): Promise<PlaybackResult> =>
 
 const points = () => [...document.querySelectorAll<HTMLElement>('[data-watermark-point]')];
 const positions = () => points().map((p) => `${p.style.left},${p.style.top}`);
+const playerBox = () =>
+  document.querySelector<HTMLElement>('[data-watermark]')?.parentElement as HTMLElement;
+const shield = () => document.querySelector<HTMLElement>('[data-capture-shield]');
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -48,8 +52,9 @@ describe('LessonPlayer', () => {
     expect(frame.getAttribute('allow')).not.toMatch(/fullscreen/);
     expect(frame).not.toHaveAttribute('allowfullscreen');
     expect(points()).toHaveLength(4);
-    expect(points()[0]).toHaveTextContent('alumno@ejemplo.mx');
-    expect(points()[0]).toHaveTextContent('A1B2C3D4');
+    // La marca lleva solo el correo. El código que manda el servidor ya no se muestra
+    for (const point of points()) expect(point.textContent).toBe('alumno@ejemplo.mx');
+    expect(playerBox().textContent).not.toContain('A1B2C3D4');
     // La marca y el marco comparten contenedor, el mismo que se agranda
     const container = frame.parentElement;
     expect(container?.querySelector('[data-watermark]')).not.toBeNull();
@@ -165,10 +170,41 @@ describe('LessonPlayer', () => {
     expect(await screen.findByText('La clase se detuvo')).toBeInTheDocument();
   });
 
-  it('el marco no pide picture-in-picture', async () => {
+  it('el marco tiene negada la ventana flotante y sigue sin permiso de pantalla completa', async () => {
     render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
     const frame = await screen.findByTitle('Video de la clase');
-    expect(frame.getAttribute('allow')).not.toMatch(/picture-in-picture/);
+    // Sin la negativa expresa el navegador permite picture-in-picture a cualquier marco
+    expect(frame.getAttribute('allow')).toBe(
+      "autoplay; encrypted-media; picture-in-picture 'none'",
+    );
+    expect(frame.getAttribute('allow')).not.toMatch(/fullscreen/);
+    expect(frame).not.toHaveAttribute('allowfullscreen');
+  });
+
+  it('con YouTube el marco también tiene negada la ventana flotante', async () => {
+    render(
+      <LessonPlayer lessonId="L1" load={() => ok(YOUTUBE)} report={() => Promise.resolve(true)} />,
+    );
+    const frame = await screen.findByTitle('Video de la clase');
+    expect(frame.getAttribute('allow')).toMatch(/picture-in-picture 'none'/);
+    expect(frame.getAttribute('allow')).not.toMatch(/fullscreen/);
+  });
+
+  it('si el correo llega vacío, la marca usa el código de respaldo y el video no se detiene', async () => {
+    render(
+      <LessonPlayer
+        lessonId="L1"
+        load={() => ok({ watermark: { email: '', code: 'A1B2C3D4' } })}
+        report={() => Promise.resolve(true)}
+      />,
+    );
+    await screen.findByTitle('Video de la clase');
+    for (const point of points()) expect(point.textContent).toBe('A1B2C3D4');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500);
+    });
+    expect(screen.queryByText('La clase se detuvo')).toBeNull();
+    expect(screen.getByTitle('Video de la clase')).toBeInTheDocument();
   });
 
   it('sin acceso muestra el estado y ni marco, ni dirección, ni id de video', async () => {
@@ -802,5 +838,171 @@ describe('botón de play de Studiare', () => {
         .getByRole('button', { name: 'Reproducir la clase' })
         .querySelector('[data-cover-band]'),
     ).toBeNull();
+  });
+});
+
+describe('bloqueos contra la captura casual', () => {
+  it('con Bunny el clic derecho no abre el menú, y el contenedor no se arrastra ni se selecciona', async () => {
+    render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
+    const frame = await screen.findByTitle('Video de la clase');
+    const container = frame.parentElement as HTMLElement;
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    container.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+    // También desde lo que va adentro, por ejemplo la marca o el botón de play
+    const inner = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    screen.getByRole('button', { name: 'Reproducir la clase' }).dispatchEvent(inner);
+    expect(inner.defaultPrevented).toBe(true);
+    const drag = new Event('dragstart', { bubbles: true, cancelable: true });
+    container.dispatchEvent(drag);
+    expect(drag.defaultPrevented).toBe(true);
+    expect(container).toHaveClass('select-none');
+  });
+
+  it('en la demostración el clic derecho tampoco abre el menú', async () => {
+    const { container } = render(<LessonPlayer lessonId="demostracion" demo load={() => ok()} />);
+    await screen.findByText('Demostración. Esto no es el video de una clase real.');
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    container.querySelector('[data-demo-frame]')?.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+  });
+
+  it('el reproductor no se imprime, y la regla va fuera del contenedor que vigila la marca', async () => {
+    render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
+    const frame = await screen.findByTitle('Video de la clase');
+    const region = screen.getByRole('region', { name: 'Reproductor de la clase' });
+    expect(region).toHaveClass('print:hidden');
+    expect(region).toContainElement(frame);
+    expect(frame.parentElement).not.toHaveClass('print:hidden');
+  });
+});
+
+describe('escudo contra atajos de captura', () => {
+  const press = (init: KeyboardEventInit) => {
+    fireEvent.keyDown(window, init);
+  };
+  const release = (init: KeyboardEventInit) => {
+    fireEvent.keyUp(window, init);
+  };
+
+  it('con Cmd+Shift tapa el video con una capa negra encima de todo, lo pausa y se quita sola', async () => {
+    render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    const container = frame.parentElement as HTMLElement;
+    const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+    const sent = () =>
+      spy.mock.calls.map((call) => JSON.parse(String(call[0])) as Record<string, unknown>);
+    expect(shield()).toBeNull();
+
+    press({ key: 'Meta', metaKey: true });
+    expect(shield()).toBeNull();
+    expect(sent()).toEqual([]);
+    press({ key: 'Shift', metaKey: true, shiftKey: true });
+
+    const layer = shield() as HTMLElement;
+    expect(layer).not.toBeNull();
+    expect(container).toContainElement(layer);
+    expect(layer).toHaveAttribute('role', 'status');
+    expect(layer).toHaveTextContent('El video se oculta mientras usas atajos de captura');
+    expect(layer).toHaveClass('absolute', 'inset-0', 'bg-black', 'z-30');
+    // No atrapa el foco
+    expect(layer).not.toHaveAttribute('tabindex');
+    expect(layer.querySelector('button, a, input, [tabindex]')).toBeNull();
+    // Va después de la marca, del marco y de los controles, y con un orden de apilado mayor
+    expect(container.lastElementChild).toBe(layer);
+    expect(sent()).toContainEqual(
+      expect.objectContaining({ context: 'player.js', method: 'pause' }),
+    );
+    // La marca sigue completa debajo y la vigilancia no detiene el video
+    expect(watermarkIntact(container)).toBe(true);
+
+    release({ key: 'Shift', metaKey: true });
+    release({ key: 'Meta' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SHIELD_HOLD_MS - 100);
+    });
+    expect(shield()).not.toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(shield()).toBeNull();
+    // No se reanuda solo. Nadie pidió play
+    expect(sent()).not.toContainEqual(expect.objectContaining({ method: 'play' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500);
+    });
+    expect(screen.queryByText('La clase se detuvo')).toBeNull();
+    expect(screen.getByTitle('Video de la clase')).toBeInTheDocument();
+  });
+
+  it('con YouTube, Impr Pant pide pauseVideo y tapa el video', async () => {
+    render(
+      <LessonPlayer lessonId="L1" load={() => ok(YOUTUBE)} report={() => Promise.resolve(true)} />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    act(() => {
+      youtube(frame, { event: 'onStateChange', info: 1 });
+    });
+    const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+    // En Windows a veces solo llega el keyup
+    release({ key: 'PrintScreen' });
+    expect(shield()).not.toBeNull();
+    const calls = spy.mock.calls.map(
+      (call) => JSON.parse(String(call[0])) as Record<string, unknown>,
+    );
+    expect(calls).toContainEqual(expect.objectContaining({ func: 'pauseVideo' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SHIELD_HOLD_MS + 100);
+    });
+    expect(shield()).toBeNull();
+  });
+
+  it('cambiar de ventana sin atajo, o usar Cmd+C, no tapa el video', async () => {
+    render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+    press({ key: 'Meta', metaKey: true });
+    press({ key: 'c', metaKey: true });
+    release({ key: 'c', metaKey: true });
+    release({ key: 'Meta' });
+    press({ key: 'Control', ctrlKey: true });
+    release({ key: 'Control' });
+    fireEvent.blur(window);
+    fireEvent.focus(window);
+    expect(shield()).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('si la herramienta de recorte se queda con el foco, la capa sigue hasta que la ventana lo recupera', async () => {
+    render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
+    await screen.findByTitle('Video de la clase');
+    await act(() => Promise.resolve());
+    // Win+Shift+S. La S se la queda Windows, y enseguida la ventana pierde el foco
+    press({ key: 'Meta', metaKey: true });
+    press({ key: 'Shift', metaKey: true, shiftKey: true });
+    fireEvent.blur(window);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(shield()).not.toBeNull();
+    fireEvent.focus(window);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SHIELD_HOLD_MS - 100);
+    });
+    expect(shield()).not.toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(shield()).toBeNull();
+  });
+
+  it('en la demostración también tapa, aunque no haya video que pausar', async () => {
+    render(<LessonPlayer lessonId="demostracion" demo load={() => ok()} />);
+    await screen.findByText('Demostración. Esto no es el video de una clase real.');
+    press({ key: 'PrintScreen' });
+    expect(shield()).not.toBeNull();
   });
 });

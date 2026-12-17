@@ -80,7 +80,12 @@ export function watermarkPoints(seed: string, tick: number, count = 4): Watermar
   return points;
 }
 
-/** El texto de la marca. El correo y el código opaco del alumno. Nada más */
+/**
+ * El texto de la marca. Solo el correo del alumno (17 de diciembre de 2026, pedido de Ricardo, antes llevaba también
+ * el código opaco). El servidor sigue mandando el código y aquí queda de respaldo. Si el correo llegara vacío, la
+ * marca muestra el código, porque la vigilancia de la marca detiene el video cuando un punto no tiene texto
+ */
 export function watermarkText(email: string, code: string): string {
-  return [email.trim(), code.trim()].filter((part) => part !== '').join('  ·  ');
+  const mail = email.trim();
+  return mail !== '' ? mail : code.trim();
 }

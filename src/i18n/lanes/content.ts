@@ -297,6 +297,11 @@ export const contentLaneText = {
       description:
         'Detectamos que la marca de agua con tu correo cambió o se quitó. Vuelve a cargar la clase para seguir viéndola.',
     },
+    captureShield: {
+      title: 'El video se oculta mientras usas atajos de captura',
+      description:
+        'Vuelve solo en unos segundos. Después dale reproducir para seguir con la clase.',
+    },
     fullscreen: {
       enter: 'Pantalla completa',
       exit: 'Salir de pantalla completa',

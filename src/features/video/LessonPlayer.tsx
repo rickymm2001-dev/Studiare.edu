@@ -1,8 +1,12 @@
 // Reproductor de las clases en video (C1, 4.1 del plan de pregrado). Pide a lesson-playback la dirección firmada
 // y la pone en un marco de Bunny. Encima del marco, dentro del mismo contenedor, va la marca de agua con el correo
-// y el código opaco del alumno. La pantalla completa es del contenedor y no del marco, así la marca no
+// del alumno. La pantalla completa es del contenedor y no del marco, así la marca no
 // desaparece al agrandar. Estados de cargando, sin acceso y error. La página de clase (C2) lo usa con el id de la
-// clase y nada más. Sin acceso, el navegador no recibe el id del video, solo la razón
+// clase y nada más. Sin acceso, el navegador no recibe el id del video, solo la razón.
+// Contra la captura casual (17 de diciembre de 2026, pedido de Ricardo) el contenedor se tapa con una capa negra
+// cuando el alumno usa un atajo de captura (useCaptureShield), no abre el menú del clic derecho, no se deja
+// arrastrar ni seleccionar, no se imprime, y el marco no puede abrir la ventana flotante. Nada de eso impide grabar
+// la pantalla con otro programa o con otro dispositivo. Para eso está la marca con el correo
 import { Maximize2, Minimize2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCloud } from '@/data/cloud/client';
@@ -30,6 +34,7 @@ import { PlayMark } from '@/ui/components/play-mark';
 import { ErrorState, LoadingState } from '@/ui/states/states';
 import { recordLocalWatch, readLocalWatch } from './localWatch';
 import { connectPlayerBridge, type BridgeEvent, type PlayerBridge } from './playerBridge';
+import { useCaptureShield } from './useCaptureShield';
 import { useFullscreen } from './useFullscreen';
 import { useLessonClockSource, type LessonMoment } from './useLessonClock';
 import { useWatermarkGuard } from './watermarkGuard';
@@ -154,6 +159,12 @@ export function LessonPlayer({
     setTamperedKey(requestKey);
   }, [requestKey]);
   useWatermarkGuard(containerRef, playback !== null, onTamper);
+
+  // Un atajo de captura pausa el video y tapa el contenedor. La capa se quita sola y el video se queda en pausa
+  const onCapture = useCallback(() => {
+    bridgeRef.current?.pause();
+  }, []);
+  const shielded = useCaptureShield(onCapture);
 
   // Progreso. Solo con los avisos del reproductor de Bunny. El respaldo con YouTube no los tiene
   const stateRef = useRef<WatchState>(initialWatchState());
@@ -397,7 +408,12 @@ export function LessonPlayer({
   const youtubeFrame = playback !== null && (playback.mode === 'youtube' || playback.fallback);
 
   return (
-    <section aria-label={text.regionLabel} className={cn('flex flex-col gap-3', className)}>
+    // print:hidden va aquí y no en el contenedor. La vigilancia de la marca revisa del contenedor hacia adentro, y
+    // si al imprimir viera el contenedor escondido detendría el video
+    <section
+      aria-label={text.regionLabel}
+      className={cn('flex flex-col gap-3 print:hidden', className)}
+    >
       {view.status === 'loading' ? <LoadingState label={text.loading} /> : null}
       {view.status === 'error' ? (
         <ErrorState
@@ -433,15 +449,15 @@ export function LessonPlayer({
         <>
           <div
             ref={containerRef}
-            onContextMenu={
-              youtubeFrame
-                ? (event) => {
-                    event.preventDefault();
-                  }
-                : undefined
-            }
+            // Sin menú del clic derecho y sin arrastrar, en todos los modos. Dentro del marco de Bunny manda Bunny
+            onContextMenu={(event) => {
+              event.preventDefault();
+            }}
+            onDragStart={(event) => {
+              event.preventDefault();
+            }}
             className={cn(
-              'group/player relative w-full overflow-hidden bg-black',
+              'group/player relative w-full overflow-hidden bg-black select-none',
               fullscreen.active
                 ? fullscreen.simulated
                   ? 'fixed inset-0 z-50 h-dvh w-screen'
@@ -467,8 +483,9 @@ export function LessonPlayer({
                     : playback.embedUrl
                 }
                 title={text.frameTitle}
-                // Sin permiso de pantalla completa a propósito. La pantalla completa es la del contenedor
-                allow="autoplay; encrypted-media"
+                // Sin permiso de pantalla completa a propósito. La pantalla completa es la del contenedor. La ventana
+                // flotante (picture-in-picture) se niega de forma expresa, porque sin eso el navegador la permite
+                allow="autoplay; encrypted-media; picture-in-picture 'none'"
                 referrerPolicy="strict-origin-when-cross-origin"
                 // Con YouTube el marco no recibe el mouse ni el teclado. Se maneja con los controles de Studiare
                 tabIndex={youtubeFrame ? -1 : undefined}
@@ -545,6 +562,19 @@ export function LessonPlayer({
                 <Maximize2 aria-hidden className="size-4" />
               )}
             </button>
+            {shielded ? (
+              // Encima de todo, del marco, de la marca y de los controles. No recibe el foco
+              <div
+                role="status"
+                data-capture-shield=""
+                className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-1 bg-black p-6 text-center text-white"
+              >
+                <p className="text-sm font-semibold sm:text-base">{text.captureShield.title}</p>
+                <p className="max-w-md text-xs text-white/80 sm:text-sm">
+                  {text.captureShield.description}
+                </p>
+              </div>
+            ) : null}
           </div>
 
           {demo ? <p className="text-sm text-fg-muted">{text.demo.notice}</p> : null}

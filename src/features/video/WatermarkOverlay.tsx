@@ -1,7 +1,8 @@
-// La marca de agua del reproductor (C1, 4.1 del plan de pregrado). Una capa encima del video con el correo y el
-// código opaco del alumno en tres o cuatro puntos que cambian de lugar cada pocos segundos. Es pequeña y de baja
-// opacidad para no tapar el video, y no recibe clics. Vive dentro del contenedor del reproductor, el mismo que se
-// agranda en pantalla completa, así la marca sigue visible
+// La marca de agua del reproductor (C1, 4.1 del plan de pregrado). Una capa encima del video con el correo del
+// alumno en tres o cuatro puntos que cambian de lugar cada pocos segundos. El código opaco que manda el servidor ya
+// no se muestra y solo queda de respaldo si el correo llegara vacío. Es pequeña y de baja opacidad para no tapar el
+// video, y no recibe clics. Vive dentro del contenedor del reproductor, el mismo que se agranda en pantalla
+// completa, así la marca sigue visible
 import { useEffect, useState } from 'react';
 import { WATERMARK_SAFE, watermarkPoints, watermarkText } from '@/engines/watermark';
 
@@ -15,6 +16,7 @@ export function WatermarkOverlay({
   intervalMs = WATERMARK_INTERVAL_MS,
 }: {
   email: string;
+  /** Respaldo. Solo se muestra si el correo llega vacío */
   code: string;
   points?: 3 | 4;
   intervalMs?: number;
@@ -39,7 +41,8 @@ export function WatermarkOverlay({
       // El orden de apilado va también en línea, para que la vigilancia lo lea sin depender de la hoja de estilos
       style={{ zIndex: 10 }}
     >
-      {watermarkPoints(code || email, tick, points).map((point) => (
+      {/* La semilla de las posiciones es lo mismo que se muestra, el correo */}
+      {watermarkPoints(text, tick, points).map((point) => (
         <span
           key={point.id}
           data-watermark-point=""

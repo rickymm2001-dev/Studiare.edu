@@ -64,9 +64,14 @@ describe('watermarkPoints', () => {
 });
 
 describe('watermarkText', () => {
-  it('lleva el correo y el código, y omite lo que falta', () => {
-    expect(watermarkText(' alumno@ejemplo.mx ', 'A1B2C3D4')).toBe('alumno@ejemplo.mx  ·  A1B2C3D4');
+  it('lleva solo el correo, sin el código', () => {
+    expect(watermarkText(' alumno@ejemplo.mx ', 'A1B2C3D4')).toBe('alumno@ejemplo.mx');
+    expect(watermarkText('alumno@ejemplo.mx', '')).toBe('alumno@ejemplo.mx');
+  });
+
+  it('sin correo usa el código de respaldo, para que la marca nunca quede vacía', () => {
     expect(watermarkText('', 'A1B2C3D4')).toBe('A1B2C3D4');
+    expect(watermarkText('   ', ' A1B2C3D4 ')).toBe('A1B2C3D4');
     expect(watermarkText('', '')).toBe('');
   });
 });
