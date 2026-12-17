@@ -16,8 +16,9 @@
 --   P10 la devolución de una orden de Mercado Pago es por transferencia
 --   P11 permisos de cada función por rol
 --   P12 Stripe sigue igual
---   P13 la limpieza programada (close_stale_instant_checkouts). Qué cierra, qué no toca, que repetirla no cierra más, que
---       lo cerrado ya no estorba y que un pago tardío queda como incidente. Compras del carrito y órdenes sueltas
+--   P13 la limpieza programada (close_stale_instant_checkouts). Qué cierra, qué no toca, la gracia de una hora de la
+--       tarjeta de Stripe y la de tres días de Mercado Pago, que repetirla no cierra más, que lo cerrado ya no estorba y
+--       que un pago tardío queda como incidente. Compras del carrito y órdenes sueltas
 -- Cada bloque falla con un error si algo no cumple
 \set ON_ERROR_STOP on
 
@@ -788,75 +789,94 @@ rollback;
 
 -- ===================================================================== P13. La limpieza programada
 -- close_stale_instant_checkouts (20270118000001_stale_checkouts.sql) cierra como vencido lo pendiente que ya no se puede
--- pagar. Tarjeta de Stripe y Mercado Pago con la sesión vencida hace más de una hora, y lo que nunca ligó sesión con más
--- de dos horas. No toca una ficha viva, OXXO ni SPEI de Stripe, lo vencido hace menos de una hora, lo que no tiene
--- vencimiento ni lo recién abierto. Otras pruebas pueden haber dejado algo vencido en la base, por eso la primera corrida
--- se compara con un mínimo y la segunda con cero
+-- pagar. Tarjeta de Stripe con la sesión vencida hace más de una hora, Mercado Pago con la preferencia vencida hace más
+-- de tres días (una tarjeta en revisión puede aprobarse después de vencida), y lo que nunca ligó sesión con más de dos
+-- horas. No toca una ficha viva, OXXO ni SPEI de Stripe, lo que no tiene vencimiento ni lo recién abierto. Otras pruebas
+-- pueden haber dejado algo vencido en la base, por eso la primera corrida se compara con un mínimo y las demás con su
+-- número exacto
 begin;
 do $$
 declare
   v_card uuid;
-  v_mp uuid;
+  v_mp_old uuid;
   v_unlinked uuid;
-  v_fresh uuid;
+  v_mp_review uuid;
   v_voucher uuid;
   v_spei uuid;
   v_oxxo uuid;
   v_nodate uuid;
   v_new uuid;
+  v_again uuid;
   n integer;
   c jsonb;
 begin
   perform pg_temp.flag('true'::jsonb);
-  -- Lo que se cierra. Tarjeta y Mercado Pago vencidas hace dos horas, y una compra sin sesión de hace tres
+  -- Lo que se cierra. Tarjeta vencida hace dos horas, Mercado Pago vencido hace cuatro días y una compra sin sesión de
+  -- hace tres horas
   v_card := (pg_temp.open('u1', array['PL1'], 10000, 'card') ->> 'checkout_id')::uuid;
   perform public.attach_cart_session(v_card, 'cs_test_9d_p13a', now() - interval '2 hours');
-  v_mp := (pg_temp.open('u1', array['PL2'], 20000) ->> 'checkout_id')::uuid;
-  perform public.attach_cart_session(v_mp, pg_temp.pref(1), now() - interval '2 hours');
+  v_mp_old := (pg_temp.open('u1', array['PL2'], 20000) ->> 'checkout_id')::uuid;
+  perform public.attach_cart_session(v_mp_old, pg_temp.pref(1), now() - interval '4 days');
   v_unlinked := (pg_temp.open('u3', array['PB2'], 30000, 'oxxo') ->> 'checkout_id')::uuid;
   -- created_at no cambia por el guardián de la compra, así que se envejece sin disparadores, como dueño de la base
   set local session_replication_role = replica;
   update public.course_checkouts set created_at = now() - interval '3 hours' where id = v_unlinked;
   set local session_replication_role = origin;
-  -- Lo que no se toca
-  v_fresh := (pg_temp.open('u1', array['PB2'], 30000) ->> 'checkout_id')::uuid;
-  perform public.attach_cart_session(v_fresh, pg_temp.pref(2), now() - interval '30 minutes');
+  -- Lo que no se toca. Mercado Pago vencido hace dos horas (puede ser una tarjeta en revisión), una ficha viva, SPEI y
+  -- OXXO de Stripe, una sesión sin vencimiento y una compra recién abierta
+  v_mp_review := (pg_temp.open('u1', array['PB2'], 30000) ->> 'checkout_id')::uuid;
+  perform public.attach_cart_session(v_mp_review, pg_temp.pref(2), now() - interval '2 hours');
   v_voucher := (pg_temp.open('u2', array['PL1'], 10000) ->> 'checkout_id')::uuid;
-  perform public.attach_cart_session(v_voucher, pg_temp.pref(3), now() - interval '2 hours');
+  perform public.attach_cart_session(v_voucher, pg_temp.pref(3), now() - interval '4 days');
   perform public.note_mercadopago_cart_pending(v_voucher, now() + interval '2 days');
   v_spei := (pg_temp.open('u2', array['PL2'], 20000, 'spei') ->> 'checkout_id')::uuid;
-  perform public.attach_cart_session(v_spei, 'cs_test_9d_p13b', now() - interval '2 hours');
+  perform public.attach_cart_session(v_spei, 'cs_test_9d_p13b', now() - interval '4 days');
   v_oxxo := (pg_temp.open('u2', array['PB2'], 30000, 'oxxo') ->> 'checkout_id')::uuid;
-  perform public.attach_cart_session(v_oxxo, 'cs_test_9d_p13c', now() - interval '2 hours');
+  perform public.attach_cart_session(v_oxxo, 'cs_test_9d_p13c', now() - interval '4 days');
   v_nodate := (pg_temp.open('u3', array['PL1'], 10000, 'card') ->> 'checkout_id')::uuid;
   perform public.attach_cart_session(v_nodate, 'cs_test_9d_p13d', null);
   v_new := (pg_temp.open('u3', array['PL2'], 20000, 'card') ->> 'checkout_id')::uuid;
   perform pg_temp.expect((select count(*) = 9 and bool_and(status = 'pending') from public.course_checkouts
-      where id in (v_card, v_mp, v_unlinked, v_fresh, v_voucher, v_spei, v_oxxo, v_nodate, v_new)),
+      where id in (v_card, v_mp_old, v_unlinked, v_mp_review, v_voucher, v_spei, v_oxxo, v_nodate, v_new)),
     'P13. Preparación. Las nueve compras debían seguir pendientes antes de la limpieza');
 
   n := public.close_stale_instant_checkouts();
   perform pg_temp.expect(n >= 3, 'P13. La limpieza debía cerrar al menos las tres compras vencidas y cerró ' || n);
   perform pg_temp.expect(
     (select count(*) = 3 and bool_and(status = 'expired') from public.course_checkouts
-     where id in (v_card, v_mp, v_unlinked))
+     where id in (v_card, v_mp_old, v_unlinked))
       and (select count(*) = 3 and bool_and(status = 'expired') from public.orders
-           where checkout_id in (v_card, v_mp, v_unlinked)),
-    'P13. La tarjeta vencida, la preferencia vencida y la compra sin sesión debían cerrarse como vencidas con sus hijas');
+           where checkout_id in (v_card, v_mp_old, v_unlinked)),
+    'P13. La tarjeta vencida, la preferencia de hace cuatro días y la compra sin sesión debían cerrarse con sus hijas');
+  perform pg_temp.expect((select status from public.course_checkouts where id = v_mp_review) = 'pending',
+    'P13. Mercado Pago vencido hace dos horas debía esperar sus tres días. Puede ser una tarjeta en revisión');
   perform pg_temp.expect(
     (select count(*) = 6 and bool_and(status = 'pending') from public.course_checkouts
-     where id in (v_fresh, v_voucher, v_spei, v_oxxo, v_nodate, v_new))
+     where id in (v_mp_review, v_voucher, v_spei, v_oxxo, v_nodate, v_new))
       and (select count(*) = 6 and bool_and(status = 'pending') from public.orders
-           where checkout_id in (v_fresh, v_voucher, v_spei, v_oxxo, v_nodate, v_new)),
-    'P13. La limpieza cerró una compra viva, con ficha, de OXXO o SPEI, sin vencimiento o recién abierta');
+           where checkout_id in (v_mp_review, v_voucher, v_spei, v_oxxo, v_nodate, v_new)),
+    'P13. La limpieza cerró una compra con ficha, de OXXO o SPEI, sin vencimiento, recién abierta o dentro de su gracia');
   -- Repetirla no cierra nada más
   perform pg_temp.expect(public.close_stale_instant_checkouts() = 0, 'P13. La segunda corrida no debía cerrar nada');
 
-  -- Lo cerrado ya no estorba. El mismo alumno abre lo mismo con otra forma de pago
-  c := pg_temp.open('u1', array['PL1'], 10000);
-  perform pg_temp.expect(c ->> 'ok' = 'true' and c ->> 'existing' = 'false' and c ->> 'method' = 'mercadopago'
-      and (c ->> 'checkout_id')::uuid <> v_card,
-    'P13. Tras la limpieza el alumno debía poder abrir lo mismo con Mercado Pago');
+  -- Lo cerrado ya no estorba. El mismo alumno abre lo mismo otra vez. Con la sesión de tarjeta vencida hace media hora
+  -- la limpieza todavía no la toca
+  c := pg_temp.open('u1', array['PL1'], 10000, 'card');
+  v_again := (c ->> 'checkout_id')::uuid;
+  perform pg_temp.expect(c ->> 'ok' = 'true' and c ->> 'existing' = 'false' and v_again <> v_card,
+    'P13. Tras la limpieza el alumno debía poder abrir lo mismo otra vez');
+  perform public.attach_cart_session(v_again, 'cs_test_9d_p13h', now() - interval '30 minutes');
+  -- La corrida y la lectura van en sentencias separadas. En la misma sentencia la lectura no vería el cierre
+  n := public.close_stale_instant_checkouts();
+  perform pg_temp.expect(n = 0 and (select status from public.course_checkouts where id = v_again) = 'pending',
+    'P13. Una sesión de tarjeta vencida hace menos de una hora no debía cerrarse');
+  -- La misma compra de Mercado Pago, ya con más de tres días de vencida, sí se cierra
+  update public.course_checkouts set expires_at = now() - interval '3 days 1 hour' where id = v_mp_review;
+  n := public.close_stale_instant_checkouts();
+  perform pg_temp.expect(n = 1
+      and (select status from public.course_checkouts where id = v_mp_review) = 'expired'
+      and (select bool_and(status = 'expired') from public.orders where checkout_id = v_mp_review),
+    'P13. Mercado Pago vencido hace más de tres días debía cerrarse con sus hijas');
   -- El riesgo que la migración deja escrito. Un pago que llega después del cierre no da acceso y queda como incidente
   perform pg_temp.expect(public.settle_course_checkout(v_card, now(), 'pi_9d_p13', 10000, 'mxn', 'evt_9d_p13',
       '{"id": "evt_9d_p13"}'::jsonb) ->> 'status' = 'closed',
@@ -870,7 +890,7 @@ begin
 end $$;
 rollback;
 
--- Las órdenes sueltas de Stripe (sin compra del carrito) siguen las mismas dos reglas
+-- Las órdenes sueltas de Stripe (sin compra del carrito) siguen la regla de la tarjeta y la de sin sesión
 begin;
 do $$
 declare
