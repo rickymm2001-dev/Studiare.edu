@@ -122,7 +122,7 @@ export default defineConfig({
       // este build y deja que wallets.spec.ts pruebe las billeteras con Stripe.js simulado
       // (fakeStripeJs.ts). La bandera expressWallets sigue apagada salvo en esa spec
       name: 'cloud',
-      command: `npx vite build --outDir dist-cloud && node scripts/secrets.ts dist-cloud && npx vite preview --outDir dist-cloud --port ${CLOUD_PREVIEW_PORT} --strictPort`,
+      command: `npx vite build --outDir dist-cloud && node scripts/secrets.ts dist-cloud && npx vite preview --bypass-lock --outDir dist-cloud --port ${CLOUD_PREVIEW_PORT} --strictPort`,
       env: {
         VITE_SUPABASE_URL: FAKE_SUPABASE_URL,
         VITE_SUPABASE_ANON_KEY: FAKE_SUPABASE_ANON_KEY,

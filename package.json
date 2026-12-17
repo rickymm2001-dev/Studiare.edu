@@ -13,7 +13,7 @@
     "dev:proxy": "node --watch server/src/main.ts",
     "proxy": "node server/src/main.ts",
     "build": "tsc -b && vite build && node scripts/secrets.ts dist",
-    "preview": "vite preview",
+    "preview": "vite preview --bypass-lock",
     "typecheck": "tsc -b",
     "lint": "node --max-old-space-size=6144 node_modules/eslint/bin/eslint.js .",
     "format": "prettier --write .",
