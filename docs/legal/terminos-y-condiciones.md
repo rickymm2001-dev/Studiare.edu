@@ -1,6 +1,6 @@
 # Términos y condiciones
 
-Versión 2026-12-08. Última actualización, 8 de diciembre de 2026
+Versión 2026-12-17. Última actualización, 17 de diciembre de 2026
 
 > Borrador para revisión del abogado. Todavía no es el texto legal definitivo.
 
@@ -85,7 +85,7 @@ Si un cobro sale mal o no lo reconoces, escribe a [Pendiente de Ricardo. Correo 
 
 ## Cómo puedes usar la plataforma
 
-Tu uso es personal y para estudiar. Los videos llevan tu correo y un código como marca de agua, para saber de qué cuenta sale una copia. Está prohibido
+Tu uso es personal y para estudiar. Los videos llevan tu correo como marca de agua, para saber de qué cuenta sale una copia. Está prohibido
 
 - Compartir tu cuenta, o dejar que otra persona la use.
 - Grabar, capturar, descargar, copiar, revender, publicar o repartir los videos, los archivos, los cuestionarios o cualquier otro contenido de los cursos.
@@ -95,6 +95,16 @@ Tu uso es personal y para estudiar. Los videos llevan tu correo y un código com
 - Crear cuentas falsas, o invitarte a ti mismo, para ganar créditos o comisiones.
 - Subir contenido sobre el que no tengas derechos, o que sea ilegal u ofensivo.
 - Intentar entrar a la cuenta de otra persona.
+
+## Si grabas o compartes el contenido
+
+La plataforma oculta el video cuando detecta un atajo de teclado para capturar la pantalla, y avisa al equipo cuando una cuenta ve un curso casi completo de corrido.
+
+Si detectamos que grabaste, capturaste o compartiste contenido de los cursos, o que de tu cuenta salió una copia, podemos suspender o cerrar tu cuenta y quitarte el acceso a lo que compraste.
+
+Estas medidas no te dan derecho a una devolución, salvo la que ya te corresponda por la política de devoluciones o la que la ley te reconozca.
+
+Pediremos a las plataformas donde aparezcan las copias, como Telegram, Google Drive o YouTube, que las retiren, y podremos ejercer las acciones legales que correspondan por derechos de autor.
 
 ## Contenido y propiedad intelectual
 

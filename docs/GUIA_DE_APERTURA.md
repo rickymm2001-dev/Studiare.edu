@@ -668,7 +668,7 @@ Qué se puede deshacer y cómo.
 | El webhook rechaza todo | Revisar que `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` sean los dos del mismo modo. Para regresar a prueba, se vuelven a poner los dos juntos | Ricardo |
 | Correos de más o mal | Apagar `email_delivery` (Plataforma, Correos y alertas, o `enabled` en `false`). Con un solo tipo, ponerlo en pausa. Lo ya enviado no se recupera | Ricardo |
 | Alguien se registra sin querer | Cerrar el registro, `registration_open` en `false` | Ricardo |
-| Un video se filtra | Cambiar la llave de token de Bunny y su secreto, y revisar los accesos del alumno por la marca de agua (`docs/VIDEO.md`, sección 5) | Ricardo |
+| Un video se filtra | Cambiar la llave de token de Bunny y su secreto, y revisar los accesos del alumno por la marca de agua (`docs/VIDEO.md`, sección 5). Para pedir que Telegram, Google Drive o YouTube retiren la copia, `docs/RETIRO_DE_COPIAS.md` | Ricardo |
 | Una migración nueva sale mal | No se parcha. Se detiene y se documenta. Las migraciones no se deshacen solas, para eso está la copia diaria del plan Pro (por confirmar el procedimiento de restauración) | Ricardo |
 | Una compra hay que devolverla | Admin, Devoluciones. En OXXO, transferencia manual de Paco | Los dos |
 

@@ -26,6 +26,7 @@ Este repositorio es público desde D-055 y pasará a privado al publicarse en Cl
 - docs/PORTADA.md es el documento para la agencia o el influencer, con los lugares del texto de la portada y lo que no se puede prometer (B17)
 - docs/BANCO_EN_LA_NUBE.md es el diseño para pasar el banco de preguntas a Supabase
 - docs/legal tiene el aviso de privacidad y los términos para el abogado
+- docs/RETIRO_DE_COPIAS.md guía a Ricardo, paso a paso, cuando una copia de un curso aparece en Telegram, Google Drive o YouTube
 
 Para continuar el trabajo en una sesión nueva basta con pedir a Claude Code que lea CLAUDE.md, docs/PLAN_DEL_CAMBIO.md y PROGRESS.md y siga donde se quedó.
 
