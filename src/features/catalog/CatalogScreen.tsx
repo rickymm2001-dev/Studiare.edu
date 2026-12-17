@@ -49,7 +49,7 @@ export interface CatalogScreenProps {
   /** Si el carrito está prendido (bandera courseCart), que es cuando se muestra el catálogo nuevo. Se inyecta en pruebas */
   cartEnabled?: boolean;
   /** Lo que solo lee el catálogo nuevo, para probarlo sin red */
-  next?: Pick<CourseCatalogScreenProps, 'loadUpcoming' | 'loadQuizScopes'>;
+  next?: Pick<CourseCatalogScreenProps, 'loadUpcoming' | 'loadQuizScopes' | 'detail'>;
 }
 
 const pillClasses = (active: boolean) =>

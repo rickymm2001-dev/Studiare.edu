@@ -11,8 +11,6 @@ export const courseCatalogLaneText = {
   /** Títulos de las dos zonas, solo para el lector de pantalla */
   treeTitle: 'Temario de los cursos',
   listTitle: 'Cursos disponibles',
-  /** En el teléfono el temario va plegado bajo este botón */
-  treeToggle: 'Ver temario de los cursos',
   tree: {
     /** La nota bajo la lista de cursos (lámina 2 del 16 de diciembre de 2026) */
     hint: 'Da clic en el curso para conocer sus unidades y clases.',

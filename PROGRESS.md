@@ -1434,3 +1434,11 @@ Preguntas para Ricardo que no frenan
   - Comprobado en vivo con la sesión de Ricardo. La ficha de un alumno en Personas pregunta al servidor (admin_user_delete_check) y muestra la confirmación con el correo por escribir. Se canceló, no se eliminó nada (7 cuentas, 0 renglones user_deleted y 0 clases archivadas)
   - Falta de Ricardo en Stripe. Suscribir el endpoint a checkout.session.expired, refund.created, refund.updated y payment_intent.requires_action, y una compra de prueba con cada forma de pago
 - Sin franja azul en la clase (2026-12-17, pedido de Ricardo). El reproductor y el panel de apuntes van cada uno dentro de un borde (border-line, rounded-2xl). En el teléfono el video fijo va sobre el fondo de la página. Se quitó el CSS de .lesson-band
+- Tienda y ficha en una sola pantalla (2026-12-17, pedido de Ricardo con borrador en JPG aprobado y sus comentarios)
+  - /cursos y /cursos/:materia pintan la misma pantalla. A la izquierda la lista de cursos con unidades y clases (y evaluaciones si el servidor las contó), el elegido marcado con barra marina y fondo suave. A la derecha la ficha del curso (CourseScreen con embedded) y la caja Tu carrito. En /cursos se ve el primero de la lista. Cada curso conserva su dirección y al cambiar de curso se conservan ?q= y ?orden=
+  - Comentarios de Ricardo sobre el borrador. Sin la nota «Da clic en el curso…», el buscador, el conteo y el orden suben a la derecha a la altura de «Cada curso incluye…», y «Incluido por tiempo limitado» va bajo los precios con barra marina e icono, más visible
+  - Se quitaron las tarjetas anchas (CourseCatalogCard y CourseCatalogMark) y el botón que plegaba la lista en el teléfono. En el teléfono la lista es una fila que se desliza
+  - La ficha usa la vitrina que ya cargó la tienda, sin pedirla dos veces
+  - check y e2e de pregrado en verde (318 pruebas e2e)
+  - Revisión sintética a mano con capturas en computadora y teléfono. Anotado para Ricardo, sin tocar porque cambia su borrador. Para comparar precios entre cursos ahora hay que abrir cada uno, antes se veían todos en las tarjetas
+
