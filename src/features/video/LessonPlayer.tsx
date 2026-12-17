@@ -498,12 +498,12 @@ export function LessonPlayer({
                     <span
                       aria-hidden
                       data-cover-band="top"
-                      className="absolute inset-x-0 top-0 h-[max(4.5rem,18%)] bg-linear-to-b from-[#011a3d] from-75% to-transparent"
+                      className="absolute inset-x-0 top-0 h-[max(3.5rem,14%)] bg-[#011a3d]"
                     />
                     <span
                       aria-hidden
                       data-cover-band="bottom"
-                      className="absolute inset-x-0 bottom-0 h-[max(4.5rem,18%)] bg-linear-to-t from-[#011a3d] from-75% to-transparent"
+                      className="absolute inset-x-0 bottom-0 h-[max(3.5rem,14%)] bg-[#011a3d]"
                     />
                   </>
                 ) : null}

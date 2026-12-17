@@ -53,7 +53,7 @@ export function YoutubeControls({
           role="group"
           aria-label={text.label}
           className={cn(
-            'absolute inset-x-0 bottom-0 z-[6] flex items-center gap-2 bg-linear-to-t from-black/75 to-transparent px-3 pt-6 pb-2 text-white transition-opacity duration-200 sm:gap-3',
+            'absolute inset-x-0 bottom-0 z-[6] flex items-center gap-2 bg-black/65 px-3 pt-2 pb-2 text-white transition-opacity duration-200 sm:gap-3',
             playing &&
               'opacity-0 group-hover/player:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100',
           )}
