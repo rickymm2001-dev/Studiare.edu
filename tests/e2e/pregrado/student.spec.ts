@@ -48,10 +48,17 @@ test.describe('Mis cursos', () => {
     await expect(page.getByRole('region', { name: my.subjectsRegion })).toContainText(
       'Materia de prueba Uno',
     );
-    await expect(page.getByText('Bloque de prueba A').first()).toBeVisible();
-    await expect(page.getByText(my.watched(50))).toBeVisible();
-    await expect(page.getByText(my.watched(0))).toBeVisible();
-    await expect(page.getByText(/Tu acceso vence el /).first()).toBeVisible();
+    // Lámina 10. El curso dice cuántas clases tiene y hasta cuándo, con su anillo de avance y la lista de clases
+    await expect(page.getByText(/Tienes acceso a 2 de 3 clases\. Vence el /)).toBeVisible();
+    // Media clase de tres es el 17 % del curso
+    await expect(
+      page.getByRole('img', { name: my.ringLabel('Materia de prueba Uno', 17) }),
+    ).toBeVisible();
+    const lessons = page.getByRole('list', { name: my.lessonsLabel('Materia de prueba Uno') });
+    await expect(lessons.getByRole('link', { name: 'Clase principal de prueba' })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: my.continueFor('Materia de prueba Uno') }),
+    ).toBeVisible();
     // Lo que no es suyo no aparece
     await expect(page.getByText('Clase del bloque B de prueba')).toHaveCount(0);
   });
@@ -90,7 +97,15 @@ test.describe('Mis cursos', () => {
       status: 'paid',
       method: 'card',
     });
+    courses.grantAccess(STUDENT.email, {
+      scope: 'block',
+      targetId: IDS.blockA,
+      source: 'purchase',
+    });
+    // La devolución ya no vive en Mis cursos. Desde ahí se llega a Mis compras, donde se pide
     await page.goto('/mis-cursos');
+    await page.getByRole('link', { name: my.refundsLink }).click();
+    await expect(page).toHaveURL(/\/cuenta\/compras$/);
     await expect(page.getByRole('heading', { name: refunds.title })).toBeVisible();
     await page.getByRole('button', { name: refunds.askFor('Bloque de prueba A') }).click();
     const form = page.getByRole('form', { name: refunds.confirmTitle });

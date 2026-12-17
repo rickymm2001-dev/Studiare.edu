@@ -253,14 +253,15 @@ function NotesBody({
     </p>
   );
   // Región viva de la duda guardada. Siempre está en la página, así el lector de pantalla la anuncia. En el panel de
-  // computadora sale encima del renglón de botones, sobre el final del recuadro, y vacía no ocupa lugar
+  // computadora sale encima del renglón de botones, sobre el final del recuadro y sin tapar la columna de botones, y
+  // vacía no ocupa lugar
   const feedback = (
     <p
       aria-live="polite"
       className={cn(
         'lesson-notes__feedback text-sm font-medium text-fg',
         rail
-          ? 'absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-10 rounded-md border border-line-strong bg-surface px-3 py-2 shadow-card empty:border-0 empty:p-0 empty:shadow-none'
+          ? 'absolute right-[3.25rem] bottom-[calc(100%+0.5rem)] left-0 z-10 rounded-md border border-line-strong bg-surface px-3 py-2 shadow-card empty:border-0 empty:p-0 empty:shadow-none'
           : 'min-h-5',
       )}
     >
@@ -307,7 +308,7 @@ function NotesBody({
     </button>
   ) : null;
   return (
-    <div className={cn('lesson-notes', rail ? 'lesson-notes--rail' : 'flex flex-col gap-2')}>
+    <div className="lesson-notes flex flex-col gap-2">
       {rail ? null : (
         <div
           className="lesson-notes__top sticky z-20 flex items-center gap-2 bg-surface"
@@ -326,21 +327,26 @@ function NotesBody({
         {t.outlines.editor.escapeHint}
       </p>
       {rail ? null : feedback}
-      <div className="lesson-notes__editor">
-        <Suspense fallback={<LoadingState label={text.loading} />}>
-          <OutlineEditor
-            nodes={initialNodes}
-            onChange={onChange}
-            badgeOf={lineBadge}
-            stickyTop={rail ? stickyBase : `calc(${stickyBase} + ${ROW_HEIGHT})`}
-            onActiveLine={onActiveLine}
-            lineAside={lineAside}
-            onReady={describeEditor}
-            {...(rail ? { cardSlot, cardText: text.createCard } : {})}
-          />
-        </Suspense>
+      {/* En computadora la rejilla lleva solo el recuadro y la columna de botones, así la columna, que va fija, no
+          baja más allá del recuadro. En el teléfono este envoltorio no pinta nada. Va siempre, para que el editor no
+          se vuelva a montar al girar la pantalla */}
+      <div className={rail ? 'lesson-notes--rail' : 'contents'}>
+        <div className="lesson-notes__editor">
+          <Suspense fallback={<LoadingState label={text.loading} />}>
+            <OutlineEditor
+              nodes={initialNodes}
+              onChange={onChange}
+              badgeOf={lineBadge}
+              stickyTop={rail ? stickyBase : `calc(${stickyBase} + ${ROW_HEIGHT})`}
+              onActiveLine={onActiveLine}
+              lineAside={lineAside}
+              onReady={describeEditor}
+              {...(rail ? { cardSlot, cardText: text.createCard } : {})}
+            />
+          </Suspense>
+        </div>
+        {rail ? saveStatus : null}
       </div>
-      {rail ? saveStatus : null}
       {rail ? (
         <div className="lesson-notes__actions relative flex items-center gap-2">
           <div ref={setCardSlot} className="flex min-w-0 flex-1 empty:hidden" />

@@ -65,10 +65,11 @@
 }
 
 /*
-  Lámina 11. Una rejilla de dos columnas. A la izquierda el recuadro de apuntes y a la derecha la columna de botones
-  redondos. Debajo, a todo el ancho, el renglón de Crear tarjeta, Guardar duda y WhatsApp, que queda bajo la columna, y
-  al final la ayuda de las marcas. El envoltorio del editor y su raíz se vuelven transparentes para la rejilla
-  (display contents)
+  Lámina 11. Una rejilla de dos columnas con el recuadro de apuntes a la izquierda y la columna de botones redondos a
+  la derecha, que va fija mientras el recuadro esté a la vista. El envoltorio del editor y su raíz se vuelven
+  transparentes para la rejilla (display contents). Debajo de la rejilla, fuera de ella, van el renglón de Crear
+  tarjeta, Guardar duda y WhatsApp, que mide lo mismo que la columna y por eso queda debajo de ella, y la ayuda de
+  las marcas
 */
 @supports selector(:has(*)) {
   .lesson-notes--rail {
@@ -143,18 +144,6 @@
 
   .lesson-notes--rail .lesson-notes__editor [role='toolbar'] ~ p[role='status'] {
     grid-area: 2 / 1 / auto / -1;
-    margin-top: 0.5rem;
-  }
-
-  /* Crear tarjeta y Guardar duda miden lo mismo y entre los dos ocupan el ancho del recuadro. WhatsApp queda bajo la
-     columna de botones */
-  .lesson-notes--rail .lesson-notes__actions {
-    grid-area: 3 / 1 / auto / -1;
-    margin-top: 0.5rem;
-  }
-
-  .lesson-notes--rail .lesson-notes__help {
-    grid-area: 4 / 1 / auto / -1;
     margin-top: 0.5rem;
   }
 

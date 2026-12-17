@@ -904,7 +904,8 @@ describe('Apuntes de la clase', () => {
     const toolbar = screen.getByRole('toolbar', { name: editor.toolbar });
     const root = toolbar.parentElement as HTMLElement;
     expect(root.parentElement).toHaveClass('lesson-notes__editor');
-    expect(root.closest('.lesson-notes')).toHaveClass('lesson-notes--rail');
+    expect(root.parentElement?.parentElement).toHaveClass('lesson-notes--rail');
+    expect(root.closest('.lesson-notes')).not.toBeNull();
     // En computadora Tarjeta no va en la barra. El editor la pinta junto a Guardar duda, como Crear tarjeta
     expect(Array.from(toolbar.children).map((child) => child.getAttribute('aria-label'))).toEqual([
       editor.indent,
