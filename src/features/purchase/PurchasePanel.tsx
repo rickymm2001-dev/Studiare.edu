@@ -17,6 +17,7 @@ import { startWithCloud } from './cloudLoaders';
 import { usePageRestored } from '@/features/shared/usePageRestored';
 import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
+import { MercadoPagoMark, WalletMarks } from '@/ui/components/payment-marks';
 import { RadioCards } from '@/ui/components/radio-cards';
 
 const text = t.lanes.commerce.purchase;
@@ -201,6 +202,7 @@ export function PurchasePanel({
               value: 'mercadopago',
               label: text.methods.mercadopago.label,
               description: text.methods.mercadopago.hint,
+              icon: <MercadoPagoMark className="h-6" />,
             },
             ...(walletOption
               ? [
@@ -208,6 +210,7 @@ export function PurchasePanel({
                     value: 'card' as const,
                     label: text.methods.wallets.label,
                     description: text.methods.wallets.hint,
+                    icon: <WalletMarks />,
                   },
                 ]
               : []),

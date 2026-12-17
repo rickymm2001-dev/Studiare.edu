@@ -16,7 +16,8 @@ import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { formatCredits } from '@/i18n/lanes/referrals';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
-import { RadioCards } from '@/ui/components/radio-cards';
+import { MercadoPagoMark, WalletMarks } from '@/ui/components/payment-marks';
+import { RadioCards, type RadioCardOption } from '@/ui/components/radio-cards';
 import type { FlagReason } from './useCartQuote';
 
 const text = t.lanes.cart;
@@ -281,15 +282,21 @@ export function MethodPicker({
 }) {
   const methods = t.lanes.commerce.purchase.methods;
   if (mercadoPago) {
-    const options: { value: CartMethod; label: string; description: string }[] = [
+    const options: RadioCardOption<CartMethod>[] = [
       {
         value: 'mercadopago',
         label: methods.mercadopago.label,
         description: methods.mercadopago.hint,
+        icon: <MercadoPagoMark className="h-6" />,
       },
     ];
     if (wallets) {
-      options.push({ value: 'card', label: methods.wallets.label, description: methods.wallets.hint });
+      options.push({
+        value: 'card',
+        label: methods.wallets.label,
+        description: methods.wallets.hint,
+        icon: <WalletMarks />,
+      });
     }
     return (
       <RadioCards<CartMethod>

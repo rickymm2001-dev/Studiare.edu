@@ -78,7 +78,10 @@ export function RadioCards<T extends string>({
               <RadioGroup.Indicator className="size-2.5 rounded-full bg-primary" />
             </span>
             {option.icon ? (
-              <span aria-hidden className="text-fg-muted [&_svg]:size-5">
+              <span
+                aria-hidden
+                className="flex shrink-0 items-center gap-1.5 text-fg-muted [&_svg:not([data-mark])]:size-5"
+              >
                 {option.icon}
               </span>
             ) : null}

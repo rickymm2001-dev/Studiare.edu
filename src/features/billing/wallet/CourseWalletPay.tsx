@@ -19,6 +19,7 @@ import type { CartCheckoutInput, CartCheckoutResult } from '@/data/commerce/cart
 import { courseWalletTexts as text } from '@/i18n/courseWallet';
 import type { WalletProblem } from '@/i18n/wallet';
 import { cn } from '@/ui/cn';
+import { WalletMarks } from '@/ui/components/payment-marks';
 import { loadWalletStripe, type LoadWalletStripe } from './stripeJs';
 import { failSheet, problemOf, walletElementOptions } from './walletElement';
 
@@ -182,9 +183,14 @@ export default function CourseWalletPay({
       aria-busy={phase === 'preparing' || confirming}
       className="flex flex-col gap-2"
     >
-      <h3 id={titleId} className="m-0 text-sm font-semibold text-fg">
-        {text.title}
-      </h3>
+      <div className="flex items-center justify-between gap-3">
+        <h3 id={titleId} className="m-0 text-sm font-semibold text-fg">
+          {text.title}
+        </h3>
+        <span aria-hidden className="flex items-center gap-2">
+          <WalletMarks />
+        </span>
+      </div>
       {empty ? (
         <p role="status" className="m-0 text-sm text-fg-muted">
           {phase === 'none' ? text.noWallet : text.unavailable}
