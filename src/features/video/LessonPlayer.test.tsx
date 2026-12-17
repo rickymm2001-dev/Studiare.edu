@@ -6,7 +6,7 @@ import type { Playback, PlaybackResult } from '@/data/video/lessonVideo';
 import { WATERMARK_INTERVAL_MS } from './WatermarkOverlay';
 import { LessonPlayer } from './LessonPlayer';
 import { parseBridgeMessage } from './playerBridge';
-import { SHIELD_HOLD_MS } from './useCaptureShield';
+import { SHIELD_CONFIRM_MS, SHIELD_HOLD_MS } from './useCaptureShield';
 import { LessonClockProvider, useLessonClock, type LessonClock } from './useLessonClock';
 import { watermarkIntact } from './watermarkGuard';
 
@@ -885,7 +885,7 @@ describe('escudo contra atajos de captura', () => {
     fireEvent.keyUp(window, init);
   };
 
-  it('con Cmd+Shift tapa el video con una capa negra encima de todo, lo pausa y se quita sola', async () => {
+  it('con Cmd+Shift tapa el video con una capa negra encima de todo, lo pausa tras la espera y se quita sola', async () => {
     render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
     const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
     await act(() => Promise.resolve());
@@ -911,6 +911,11 @@ describe('escudo contra atajos de captura', () => {
     expect(layer.querySelector('button, a, input, [tabindex]')).toBeNull();
     // Va después de la marca, del marco y de los controles, y con un orden de apilado mayor
     expect(container.lastElementChild).toBe(layer);
+    // La pausa espera un momento, por si llega una tercera tecla que no es de captura
+    expect(sent()).toEqual([]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SHIELD_CONFIRM_MS);
+    });
     expect(sent()).toContainEqual(
       expect.objectContaining({ context: 'player.js', method: 'pause' }),
     );
@@ -997,6 +1002,49 @@ describe('escudo contra atajos de captura', () => {
       await vi.advanceTimersByTimeAsync(200);
     });
     expect(shield()).toBeNull();
+  });
+
+  it('Cmd+Shift+Z al escribir apuntes junto al video no tapa ni pausa', async () => {
+    render(
+      <>
+        <LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />
+        <textarea aria-label="Apuntes" />
+      </>,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+    const notes = screen.getByRole('textbox', { name: 'Apuntes' });
+    notes.focus();
+    fireEvent.keyDown(notes, { key: 'Meta', metaKey: true });
+    fireEvent.keyDown(notes, { key: 'Shift', metaKey: true, shiftKey: true });
+    expect(shield()).toBeNull();
+    fireEvent.keyDown(notes, { key: 'z', metaKey: true, shiftKey: true });
+    fireEvent.keyUp(notes, { key: 'z', metaKey: true, shiftKey: true });
+    fireEvent.keyUp(notes, { key: 'Shift', metaKey: true });
+    fireEvent.keyUp(notes, { key: 'Meta' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SHIELD_HOLD_MS);
+    });
+    expect(shield()).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('Cmd+Shift+flecha fuera de un campo quita la capa al llegar la flecha y no pausa', async () => {
+    render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+    press({ key: 'Meta', metaKey: true });
+    press({ key: 'Shift', metaKey: true, shiftKey: true });
+    expect(shield()).not.toBeNull();
+    press({ key: 'ArrowLeft', metaKey: true, shiftKey: true });
+    expect(shield()).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SHIELD_HOLD_MS);
+    });
+    expect(shield()).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('en la demostración también tapa, aunque no haya video que pausar', async () => {
