@@ -660,7 +660,11 @@ export async function sweepLessonFiles(cloud: InstructorCloud): Promise<FileResu
 
 export type VideoFailure =
   'forbidden' | 'not_configured' | 'unauthorized' | 'provider' | 'failed' | 'aborted';
-export type VideoResult = { ok: true } | { ok: false; reason: VideoFailure };
+/**
+ * incomplete es que el servidor ya había apuntado esa parte de la clase al video nuevo cuando la subida falló o se
+ * canceló. Esa parte quedó con un video que no existe completo, y hay que volver a subirlo. Con false la clase no cambió
+ */
+export type VideoResult = { ok: true } | { ok: false; reason: VideoFailure; incomplete: boolean };
 
 /**
  * Sube el video con la subida de C1, tal cual. lesson-video-upload crea el video en Bunny y guarda su id, y el
@@ -684,11 +688,14 @@ export async function uploadLessonVideo(
     part: input.part,
     title: input.title,
   });
-  if (!target.ok) return { ok: false, reason: target.reason };
+  // Cuando el servidor contesta con un error no guardó nada, y la clase sigue como estaba. El caso que no se puede
+  // saber desde aquí es que la respuesta se pierda en el camino después de guardar. Se trata como que no cambió
+  if (!target.ok) return { ok: false, reason: target.reason, incomplete: false };
   const sent = await uploadVideoDirect(target.target, input.file, {
     ...(input.onProgress ? { onProgress: input.onProgress } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   });
   if (sent.ok) return { ok: true };
-  return { ok: false, reason: sent.reason === 'aborted' ? 'aborted' : 'failed' };
+  // La firma llegó, así que el id nuevo ya está guardado en la clase y el archivo no terminó de subir
+  return { ok: false, reason: sent.reason === 'aborted' ? 'aborted' : 'failed', incomplete: true };
 }

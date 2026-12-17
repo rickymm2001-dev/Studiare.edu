@@ -6,7 +6,9 @@ import { loadCloud } from '@/data/cloud/client';
 import * as calls from './instructorApi';
 import type { InstructorCloud, InstructorResult } from './instructorApi';
 
-type Tail<F> = F extends (cloud: InstructorCloud, ...rest: infer R) => infer O ? (...rest: R) => O : never;
+type Tail<F> = F extends (cloud: InstructorCloud, ...rest: infer R) => infer O
+  ? (...rest: R) => O
+  : never;
 
 const KEYS = [
   'listSubjects',
@@ -53,8 +55,9 @@ export function createInstructorApi(getCloud: () => Promise<SupabaseClient | nul
       const fn = calls[key] as (cloud: InstructorCloud, ...rest: unknown[]) => Promise<unknown>;
       if (!cloud) {
         // Las subidas tienen su propia forma de falla. El resto usa la de las funciones de la base
-        if (key === 'uploadLessonFile' || key === 'removeLessonFile' || key === 'sweepLessonFiles') return { ok: false, reason: 'failed' };
-        if (key === 'uploadLessonVideo') return { ok: false, reason: 'failed' };
+        if (key === 'uploadLessonFile' || key === 'removeLessonFile' || key === 'sweepLessonFiles')
+          return { ok: false, reason: 'failed' };
+        if (key === 'uploadLessonVideo') return { ok: false, reason: 'failed', incomplete: false };
         const none: InstructorResult<never> = { ok: false, reason: 'network' };
         return none;
       }
