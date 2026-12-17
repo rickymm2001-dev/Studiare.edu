@@ -10,7 +10,7 @@
 // en PurchaseResultScreen. Con Mercado Pago también llega aquí, porque se cobra como un carrito de un solo curso
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { isAwaitingPayment } from '@/data/catalog/myCourses';
+import { isAwaitingPayment, upcomingDue } from '@/data/catalog/myCourses';
 import { clearCart } from '@/data/commerce/cartStore';
 import type { CheckoutStatus, CheckoutStatusResult } from '@/data/commerce/cartCheckout';
 import { longDate } from '@/features/billing/planState';
@@ -48,9 +48,16 @@ type View =
   | { kind: 'error' }
   /**
    * awaiting es que la compra de verdad espera un pago, con una ficha o una transferencia. stalled es que ya pasaron
-   * las vueltas de UNFINISHED_AFTER_ROUNDS y sigue igual
+   * las vueltas de UNFINISHED_AFTER_ROUNDS y sigue igual. dueAt es la fecha de la ficha si todavía no pasa. Una
+   * transferencia SPEI sigue en espera después de su fecha guardada, y una fecha pasada no se dice
    */
-  | { kind: 'checkout'; checkout: CheckoutStatus; awaiting: boolean; stalled: boolean };
+  | {
+      kind: 'checkout';
+      checkout: CheckoutStatus;
+      awaiting: boolean;
+      stalled: boolean;
+      dueAt: string | null;
+    };
 
 const systemNow = (): Date => new Date();
 
@@ -107,6 +114,7 @@ export function CartResultView({
       }
       const { checkout } = result;
       // my_checkout_status no dice cuándo se abrió la compra, así que el plazo de la ficha se mide desde ahora
+      const at = now();
       const awaiting = isAwaitingPayment(
         {
           status: checkout.status,
@@ -114,9 +122,15 @@ export function CartResultView({
           createdAt: null,
           expiresAt: checkout.expiresAt,
         },
-        now(),
+        at,
       );
-      setView({ kind: 'checkout', checkout, awaiting, stalled: round >= UNFINISHED_AFTER_ROUNDS });
+      setView({
+        kind: 'checkout',
+        checkout,
+        awaiting,
+        stalled: round >= UNFINISHED_AFTER_ROUNDS,
+        dueAt: upcomingDue(checkout.expiresAt, at),
+      });
       // Pagada, o en espera de una ficha o una transferencia. Con el pago cancelado, o con una pendiente sin ficha
       // que quizá el alumno no terminó, el carrito se queda como estaba para que pueda pagar de otra forma
       if (checkout.status === 'paid' || (awaiting && !canceled)) clearCart();
@@ -210,8 +224,10 @@ export function CartResultView({
     !canceled &&
     !view.awaiting &&
     view.stalled;
-  // Con Mercado Pago la fecha de la compra no es la de la ficha, que Mercado Pago manda por correo. No se pinta
-  const showExpiry = waiting && checkout.expiresAt !== null && checkout.method !== 'mercadopago';
+  // Con Mercado Pago la fecha de la compra no es la de la ficha, que Mercado Pago manda por correo. No se pinta.
+  // Tampoco una fecha que ya pasó
+  const dueAt =
+    view.kind === 'checkout' && waiting && checkout.method !== 'mercadopago' ? view.dueAt : null;
 
   // El bloque va al centro de la pantalla, a lo ancho y a lo alto, y cada renglón centrado (láminas 29 a 31 del
   // rediseño de Ricardo). Un texto de dos renglones conserva su margen izquierdo dentro del bloque
@@ -225,9 +241,7 @@ export function CartResultView({
           {title}
         </h1>
         {body ? <p>{body}</p> : null}
-        {showExpiry && checkout.expiresAt ? (
-          <p className="text-sm text-fg-muted">{text.expiresAt(longDate(checkout.expiresAt))}</p>
-        ) : null}
+        {dueAt ? <p className="text-sm text-fg-muted">{text.expiresAt(longDate(dueAt))}</p> : null}
         {waiting ? <p className="text-sm text-fg-muted">{text.pendingKeep}</p> : null}
         {unfinished ? <p className="text-sm text-fg-muted">{copy.unfinished}</p> : null}
         {creditsBack ? <p className="text-sm text-fg-muted">{copy.creditsBack}</p> : null}

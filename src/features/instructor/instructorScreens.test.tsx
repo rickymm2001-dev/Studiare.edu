@@ -420,6 +420,25 @@ describe('SubjectEditorScreen', () => {
     expect(await screen.findByText(text.deleted)).toBeVisible();
   });
 
+  it('la confirmación dice que los alumnos dejan de verla, que su historial queda y que no se deshace', async () => {
+    // Sin alumnos con acceso vigente, que es como la ve un instructor. El aviso no depende del conteo
+    const user = userEvent.setup();
+    open(withTree());
+    await user.click(await lessonRow('Pulmón'));
+    await unfold(user, text.lesson.dataTitle);
+    await user.click(screen.getByRole('button', { name: text.lesson.removeFor('Pulmón') }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent(text.lesson.removeBody('Pulmón'));
+    expect(dialog).toHaveTextContent(text.lesson.removeKeeps);
+    expect(dialog).toHaveTextContent('Los alumnos dejan de verla, también quienes ya la tenían');
+    expect(dialog).toHaveTextContent(/historial de los alumnos queda guardado/);
+    expect(dialog).toHaveTextContent(/intentos de cuestionario/);
+    expect(dialog).toHaveTextContent(/su avance/);
+    expect(dialog).toHaveTextContent('No se puede deshacer desde el panel');
+    // Con cero alumnos no inventa un número
+    expect(dialog).not.toHaveTextContent(text.lesson.removeStudents(1));
+  });
+
   it('con alumnos con acceso el instructor no la elimina, se le explica y se le ofrece esconderla', async () => {
     const api = withTree({
       lessonDeleteCheck: () =>

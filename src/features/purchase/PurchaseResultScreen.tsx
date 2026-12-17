@@ -3,6 +3,7 @@
 // pagó: solo muestra lo que dice my_order_status. Los avisos van en una región aria-live
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { upcomingDue } from '@/data/catalog/myCourses';
 import { type OrderStatus, type OrderStatusResult } from '@/data/commerce/courseCheckout';
 import { CartResultView } from '@/features/cart/CartResultView';
 import { loadWithCloud } from './cloudLoaders';
@@ -30,7 +31,10 @@ type View =
   | { kind: 'not_found' }
   | { kind: 'device' }
   | { kind: 'error' }
-  | { kind: 'order'; order: OrderStatus };
+  /** dueAt es la fecha de la ficha si todavía no pasa. Una fecha pasada no se dice */
+  | { kind: 'order'; order: OrderStatus; dueAt: string | null };
+
+const systemNow = (): Date => new Date();
 
 export interface PurchaseResultViewProps {
   orderId: string | null;
@@ -38,6 +42,8 @@ export interface PurchaseResultViewProps {
   load?: LoadOrder;
   intervalMs?: number;
   demo?: boolean;
+  /** Se pasa en pruebas. Contra esta hora se sabe si la fecha de la ficha ya pasó */
+  now?: () => Date;
 }
 
 export function PurchaseResultView({
@@ -46,6 +52,7 @@ export function PurchaseResultView({
   load = loadWithCloud,
   intervalMs = RESULT_POLL_MS,
   demo = false,
+  now = systemNow,
 }: PurchaseResultViewProps) {
   const valid = orderId !== null && UUID.test(orderId);
   const [view, setView] = useState<View>(valid ? { kind: 'loading' } : { kind: 'not_found' });
@@ -70,7 +77,11 @@ export function PurchaseResultView({
         });
         return;
       }
-      setView({ kind: 'order', order: result.order });
+      setView({
+        kind: 'order',
+        order: result.order,
+        dueAt: upcomingDue(result.order.expiresAt, now()),
+      });
       if (isSettling(result.order)) {
         cancelPoll = schedulePoll(() => void run(), pollDelay(intervalMs, round));
         round += 1;
@@ -81,7 +92,7 @@ export function PurchaseResultView({
       cancelled = true;
       cancelPoll?.();
     };
-  }, [valid, orderId, load, intervalMs, attempt]);
+  }, [valid, orderId, load, intervalMs, attempt, now]);
 
   const retry = () => {
     setView({ kind: 'loading' });
@@ -152,6 +163,9 @@ export function PurchaseResultView({
   const order = view.kind === 'order' ? view.order : null;
   const waiting =
     order !== null && order.status === 'pending' && !canceled && order.method !== 'card';
+  // Una transferencia SPEI sigue en espera después de su fecha guardada. Una fecha pasada no se dice
+  const dueAt =
+    view.kind === 'order' && waiting && order.method !== 'mercadopago' ? view.dueAt : null;
 
   // El bloque va al centro de la pantalla, a lo ancho y a lo alto, y cada renglón centrado (láminas 29 a 31 del
   // rediseño de Ricardo). Un texto de dos renglones conserva su margen izquierdo dentro del bloque
@@ -165,9 +179,7 @@ export function PurchaseResultView({
         <h1 className="text-xl font-bold text-fg">{title}</h1>
         {order?.title ? <p className="font-semibold">{order.title}</p> : null}
         {body ? <p>{body}</p> : null}
-        {waiting && order.expiresAt && order.method !== 'mercadopago' ? (
-          <p className="text-sm text-fg-muted">{text.expiresAt(longDate(order.expiresAt))}</p>
-        ) : null}
+        {dueAt ? <p className="text-sm text-fg-muted">{text.expiresAt(longDate(dueAt))}</p> : null}
         {waiting ? <p className="text-sm text-fg-muted">{text.pendingKeep}</p> : null}
       </div>
       {action === 'retry' ? (

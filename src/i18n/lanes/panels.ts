@@ -692,7 +692,7 @@ export const panelsLaneText = {
       removeChecking: 'Revisando la clase',
       removeTitle: 'Eliminar esta clase',
       removeBody: (title: string) =>
-        `Vas a eliminar ${title}. Deja de verse en el catálogo, en el curso de los alumnos y en este panel, y deja de venderse. Su video y sus archivos ya no se le entregan a nadie.`,
+        `Vas a eliminar ${title}. Los alumnos dejan de verla, también quienes ya la tenían en su curso, y su video y sus archivos ya no se le entregan a nadie. Sale del catálogo y de este panel y deja de venderse.`,
       // Cuenta a quien la ve hoy por la clase, por su unidad, por su curso o por un plan con todos los cursos
       removeStudents: (count: number) =>
         count === 1
@@ -701,11 +701,14 @@ export const panelsLaneText = {
       removeStudentsNow: (count: number) =>
         count === 1 ? 'Hoy es 1 alumno.' : `Hoy son ${String(count)} alumnos.`,
       removeKeeps:
-        'Se conservan las compras, los accesos, los intentos de cuestionario y el avance de los alumnos. Solo el equipo de Studiare puede recuperarla.',
+        'El historial de los alumnos queda guardado, con sus intentos de cuestionario, su avance, sus compras y sus accesos. No se puede deshacer desde el panel. Solo el equipo de Studiare puede recuperarla.',
       removeConfirm: 'Sí, eliminar clase',
       removeBlockedTitle: 'Esta clase no se puede eliminar todavía',
       removeHide: 'Esconder la clase',
       removeUnderstood: 'Entendido',
+      // Eliminar la clase a media subida cortaría la subida y dejaría un video a medias
+      removeUploading:
+        'Hay un video de esta clase subiendo. Podrás eliminarla cuando termine la subida o si la cancelas.',
       videoTitle: 'Video',
       videoEmpty: 'Esta clase todavía no tiene video.',
       videoListLabel: 'Videos de la clase',

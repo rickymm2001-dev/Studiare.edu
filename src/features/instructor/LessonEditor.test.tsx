@@ -85,13 +85,13 @@ interface Tools {
   loadPlayback?: (lessonId: string, part: number) => Promise<PlaybackResult>;
 }
 
-function open(api: InstructorApi, tools: Tools = {}) {
+function open(api: InstructorApi, tools: Tools = {}, status: 'draft' | 'published' = 'draft') {
   const onChanged = vi.fn();
   const editor = (rowOpen: boolean) => (
     <LessonEditor
       api={api}
       lessonId={L1}
-      status="draft"
+      status={status}
       onChanged={onChanged}
       onDelete={() => Promise.resolve(null)}
       open={rowOpen}
@@ -473,6 +473,85 @@ describe('el video de la clase', () => {
     });
     expect(await noteStarting(text.lesson.videoDone)).toBeVisible();
     expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeVisible();
+  });
+
+  /** Una subida que no termina hasta que la prueba lo dice */
+  const heldUpload = () => {
+    let finish: (() => void) | null = null;
+    const api = withLesson({
+      uploadLessonVideo: () =>
+        new Promise((resolve) => {
+          finish = () => {
+            resolve({ ok: true });
+          };
+        }),
+    });
+    return {
+      api,
+      finish: () => {
+        act(() => {
+          finish?.();
+        });
+      },
+    };
+  };
+
+  it('mientras un video sube, Eliminar clase se apaga y dice por qué, y vuelve al terminar', async () => {
+    // Eliminar la clase desmonta el editor y corta la subida, así que el servidor se queda con un video a medias
+    const { api, finish } = heldUpload();
+    const user = userEvent.setup();
+    open(api, {}, 'published');
+    await unfold(user, text.lesson.dataTitle);
+    const remove = screen.getByRole('button', { name: text.lesson.removeFor('Corazón') });
+    expect(remove).toBeEnabled();
+    expect(screen.queryByText(text.lesson.removeUploading)).toBeNull();
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    await screen.findByRole('button', { name: text.lesson.videoCancel });
+    expect(remove).toBeDisabled();
+    expect(screen.getByText(text.lesson.removeUploading)).toBeVisible();
+    expect(text.lesson.removeUploading).not.toContain(':');
+    finish();
+    expect(await noteStarting(text.lesson.videoDone)).toBeVisible();
+    expect(remove).toBeEnabled();
+    expect(screen.queryByText(text.lesson.removeUploading)).toBeNull();
+  });
+
+  it('si la subida empieza con la pregunta de eliminar abierta, la pregunta se quita', async () => {
+    const { api, finish } = heldUpload();
+    const user = userEvent.setup();
+    open(api, {}, 'published');
+    await unfold(user, text.lesson.dataTitle);
+    await user.click(screen.getByRole('button', { name: text.lesson.removeFor('Corazón') }));
+    expect(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: text.lesson.removeConfirm,
+      }),
+    ).toBeVisible();
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    await screen.findByRole('button', { name: text.lesson.videoCancel });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: text.lesson.removeConfirm })).toBeNull();
+    finish();
+    expect(await noteStarting(text.lesson.videoDone)).toBeVisible();
+  });
+
+  it('un borrador tampoco se borra a media subida', async () => {
+    const { api, finish } = heldUpload();
+    const user = userEvent.setup();
+    open(api);
+    await unfold(user, text.lesson.dataTitle);
+    const remove = screen.getByRole('button', { name: text.deleteFor('Corazón') });
+    expect(remove).toBeEnabled();
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    await screen.findByRole('button', { name: text.lesson.videoCancel });
+    expect(remove).toBeDisabled();
+    expect(screen.getByText(text.lesson.removeUploading)).toBeVisible();
+    finish();
+    expect(await noteStarting(text.lesson.videoDone)).toBeVisible();
+    expect(remove).toBeEnabled();
   });
 
   it('recargar o salir a media subida deja el video anotado como incompleto', async () => {
