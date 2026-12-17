@@ -55,10 +55,13 @@ const loader = (value: CheckoutStatusResult | CheckoutStatusResult[]) => {
     ),
   );
 };
+/** Dos días antes de que venza la ficha de ejemplo */
+const NOW = new Date('2027-01-30T10:00:00Z');
+const now = () => NOW;
 const view = (props: Partial<React.ComponentProps<typeof CartResultView>> = {}) =>
   render(
     <MemoryRouter>
-      <CartResultView checkoutId={CHECKOUT} intervalMs={5} {...props} />
+      <CartResultView checkoutId={CHECKOUT} intervalMs={5} now={now} {...props} />
     </MemoryRouter>,
   );
 
@@ -110,7 +113,6 @@ describe('compra con carrito en espera', () => {
   it.each([
     ['oxxo', result.pendingOxxo],
     ['spei', result.pendingSpei],
-    ['card', result.pendingCard],
   ] as const)('con %s explica la espera y vacía el carrito', async (method, body) => {
     view({
       load: loader({
@@ -130,6 +132,63 @@ describe('compra con carrito en espera', () => {
     await waitFor(() => {
       expect(readCart()).toEqual([]);
     });
+  });
+
+  it('con tarjeta sin terminar el carrito se queda y se ofrece volver a elegir otra forma de pago', async () => {
+    const load = loader({
+      ok: true,
+      checkout: checkout({
+        status: 'pending',
+        method: 'card',
+        paidAt: null,
+        // La sesión de tarjeta vence a los 31 minutos
+        expiresAt: '2027-01-30T10:31:00Z',
+        items: [item(A, 'Anatomía del tórax', false, 'pending')],
+      }),
+    });
+    view({ load });
+    expect(await screen.findByText(result.pendingTitle)).toBeVisible();
+    expect(screen.getByText(result.pendingCard)).toBeVisible();
+    expect(screen.getByText(copy.unfinished)).toBeVisible();
+    expect(screen.getByRole('link', { name: copy.backToCart })).toHaveAttribute(
+      'href',
+      t.lanes.cart.paths.cart,
+    );
+    // Sigue preguntando por si el pago sí se hizo, y el carrito no se toca
+    await waitFor(() => {
+      expect(load.mock.calls.length).toBeGreaterThan(1);
+    });
+    expect(readCart()).toEqual([A, B]);
+  });
+
+  it('con Mercado Pago sin ficha el carrito se queda, y se vacía cuando llega la ficha', async () => {
+    const open = checkout({
+      status: 'pending',
+      method: 'mercadopago',
+      paidAt: null,
+      // La preferencia de Mercado Pago vence a los 60 minutos
+      expiresAt: '2027-01-30T10:40:00Z',
+      items: [item(A, 'Anatomía del tórax', false, 'pending')],
+    });
+    let slip = false;
+    const load = vi.fn(() =>
+      Promise.resolve<CheckoutStatusResult>({
+        ok: true,
+        checkout: slip ? { ...open, expiresAt: '2027-02-02T10:00:00Z' } : open,
+      }),
+    );
+    view({ load });
+    expect(await screen.findByText(result.pendingMercadoPago)).toBeVisible();
+    expect(screen.getByText(copy.unfinished)).toBeVisible();
+    expect(screen.getByRole('link', { name: copy.backToCart })).toBeVisible();
+    expect(readCart()).toEqual([A, B]);
+    // El aviso de Mercado Pago alarga el vencimiento cuando el alumno saca su ficha
+    slip = true;
+    await waitFor(() => {
+      expect(readCart()).toEqual([]);
+    });
+    expect(screen.queryByText(copy.unfinished)).toBeNull();
+    expect(screen.queryByRole('link', { name: copy.backToCart })).toBeNull();
   });
 
   it('con Mercado Pago dice que el pago está pendiente allá y que la ficha o los datos llegan por correo', async () => {

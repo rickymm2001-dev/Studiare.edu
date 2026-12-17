@@ -235,15 +235,52 @@ export async function loadMyOrders(cloud: SupabaseClient): Promise<MyOrdersResul
 }
 
 /**
- * Las compras que siguen en espera de pago. Una pendiente cuya ficha ya venció no cuenta. Tampoco una con tarjeta,
- * que se cobra en el momento. Si sigue pendiente es que el alumno cerró la página de pago sin terminar, no hay
- * ficha ni datos que enseñarle y lo que eligió sigue en su carrito
+ * Lo que hace falta de una compra para saber si de verdad espera un pago. Lo cumplen MyOrder, la compra con carrito
+ * de my_checkout_status y la orden que ve el admin
  */
-export function pendingOrders(orders: readonly MyOrder[], now: Date): MyOrder[] {
-  return orders.filter(
-    (order) =>
-      order.status === 'pending' &&
-      order.method !== 'card' &&
-      (order.expiresAt === null || Date.parse(order.expiresAt) > now.getTime()),
+export interface PaymentWait {
+  status: string;
+  method: string | null;
+  /** Cuándo se abrió la compra. null si quien pregunta no lo trae, y entonces el plazo se mide desde ahora */
+  createdAt: string | null;
+  expiresAt: string | null;
+}
+
+/**
+ * Una preferencia de Mercado Pago que nadie pagó vence a los 60 minutos de abrirse. Cuando el alumno saca ahí una
+ * ficha de OXXO o los datos de una transferencia, el servidor alarga el vencimiento a días. Dos horas separa las dos
+ */
+const SLIP_MIN_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Si la compra tiene una ficha o unos datos de transferencia que el alumno puede pagar después. Con tarjeta nunca,
+ * porque se cobra en el momento. Con OXXO y SPEI de Stripe siempre. Con Mercado Pago solo si su vencimiento quedó a
+ * más de dos horas de cuando se abrió
+ */
+export function hasPaymentSlip(
+  order: Pick<PaymentWait, 'method' | 'createdAt' | 'expiresAt'>,
+  now: Date,
+): boolean {
+  if (order.method === 'oxxo' || order.method === 'spei') return true;
+  if (order.method !== 'mercadopago' || order.expiresAt === null) return false;
+  const from = order.createdAt === null ? now.getTime() : Date.parse(order.createdAt);
+  return Date.parse(order.expiresAt) - from > SLIP_MIN_MS;
+}
+
+/**
+ * La regla única de «de verdad espera un pago». Pendiente, con ficha y sin vencer. Una pendiente con tarjeta, o con
+ * Mercado Pago sin ficha, es que el alumno abrió la página de pago y no terminó. No hay nada que cobrar ni que
+ * enseñarle, lo que eligió sigue en su carrito y puede pagar con otra forma
+ */
+export function isAwaitingPayment(order: PaymentWait, now: Date): boolean {
+  return (
+    order.status === 'pending' &&
+    hasPaymentSlip(order, now) &&
+    (order.expiresAt === null || Date.parse(order.expiresAt) > now.getTime())
   );
+}
+
+/** Las compras que siguen en espera de pago, con la regla de isAwaitingPayment */
+export function pendingOrders(orders: readonly MyOrder[], now: Date): MyOrder[] {
+  return orders.filter((order) => isAwaitingPayment(order, now));
 }

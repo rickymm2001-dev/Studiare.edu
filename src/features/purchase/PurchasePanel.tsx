@@ -1,7 +1,10 @@
 // Panel para comprar un curso con un solo pago (B1). Reutilizable: lo recibe cualquier página que venda una clase,
 // un bloque o una materia. No sabe de precios, los recibe ya leídos de product_prices. El servidor decide el cobro.
 // Con la bandera courseMercadoPago la única forma de pago es Mercado Pago, y la compra va por create-cart-checkout como
-// un carrito de ese solo curso, sin cupón y con el precio que el panel ya muestra como total esperado
+// un carrito de ese solo curso, sin cupón y con el precio que el panel ya muestra como total esperado.
+//
+// Abrir el panel no crea ninguna compra. La compra nace cuando el alumno pulsa Ir a pagar o cuando elige a propósito
+// «Apple Pay, Google Pay o tarjeta», que es cuando se piden los botones directos de la billetera (CourseWalletPay)
 import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
@@ -86,13 +89,12 @@ export function PurchasePanel({
 }: PurchasePanelProps) {
   const navigate = useNavigate();
   const [method, setMethod] = useState<CourseMethod>('card');
-  // Con Mercado Pago y courseWallets, si el alumno eligió Apple Pay, Google Pay o tarjeta con Stripe
+  // El alumno eligió a propósito Apple Pay, Google Pay o tarjeta con Stripe. Solo entonces se montan los botones
+  // directos, porque Stripe no los pinta sin una sesión de pago y pedirla crea una compra pendiente. Si el aparato no
+  // muestra ninguno, el botón Ir a pagar lleva a la página de Stripe con esa misma opción
   const [viaWallet, setViaWallet] = useState(false);
-  // Con la llave, Apple Pay y Google Pay son dos botones directos y ya no hace falta la opción que lleva a Stripe
+  // Con la llave, Apple Pay y Google Pay salen además como dos botones directos, sin salir de la página
   const directKey = wallets ? walletKey : null;
-  // Si Stripe no muestra ningún botón en este aparato, vuelve la opción que lleva a su página de pago
-  const [walletsMissing, setWalletsMissing] = useState(false);
-  const walletOption = wallets && (directKey === null || walletsMissing);
   const [busy, setBusy] = useState(false);
   // Al volver de la página de pago con atrás, el botón deja de decir «Procesando…»
   usePageRestored(() => {
@@ -146,7 +148,7 @@ export function PurchasePanel({
         setBusy(false);
         return;
       }
-      await submitCart(priceMxn, walletOption && viaWallet ? 'card' : 'mercadopago');
+      await submitCart(priceMxn, wallets && viaWallet ? 'card' : 'mercadopago');
       return;
     }
     await submitStripe();
@@ -168,7 +170,49 @@ export function PurchasePanel({
           {priceMxn === null ? text.priceMissing : t.billing.price(priceMxn)}
         </span>
       </p>
-      {directKey && priceMxn !== null && !demo ? (
+      {mercadoPago ? (
+        // Con Mercado Pago ahí el alumno escoge tarjeta, OXXO, SPEI o saldo. Con courseWallets se suma Apple Pay, Google
+        // Pay o tarjeta con Stripe
+        <RadioCards<'mercadopago' | 'card'>
+          legend={text.methodsLabel}
+          value={wallets && viaWallet ? 'card' : 'mercadopago'}
+          onValueChange={(value) => {
+            setViaWallet(value === 'card');
+          }}
+          options={[
+            {
+              value: 'mercadopago',
+              label: text.methods.mercadopago.label,
+              description: text.methods.mercadopago.hint,
+              icon: <MercadoPagoMark className="h-6" />,
+            },
+            ...(wallets
+              ? [
+                  {
+                    value: 'card' as const,
+                    label: text.methods.wallets.label,
+                    description: text.methods.wallets.hint,
+                    icon: <WalletMarks />,
+                  },
+                ]
+              : []),
+          ]}
+        />
+      ) : (
+        <RadioCards<CourseMethod>
+          legend={text.methodsLabel}
+          value={method}
+          onValueChange={(value) => {
+            setMethod(value);
+            setViaWallet(value === 'card');
+          }}
+          options={(['card', 'oxxo', 'spei'] as const).map((value) => {
+            const shown = wallets && value === 'card' ? text.methods.wallets : text.methods[value];
+            return { value, label: shown.label, description: shown.hint };
+          })}
+        />
+      )}
+      {directKey && viaWallet && priceMxn !== null && !demo ? (
         <Suspense fallback={null}>
           <CourseWalletPay
             publishableKey={directKey}
@@ -187,52 +231,9 @@ export function PurchasePanel({
             onFailure={(result) => {
               setFailure(cartFailureText(result.reason));
             }}
-            onMissing={() => {
-              setWalletsMissing(true);
-            }}
           />
         </Suspense>
       ) : null}
-      {mercadoPago ? (
-        // Con Mercado Pago ahí el alumno escoge tarjeta, OXXO, SPEI o saldo. Con courseWallets se suma Apple Pay, Google
-        // Pay o tarjeta con Stripe
-        <RadioCards<'mercadopago' | 'card'>
-          legend={text.methodsLabel}
-          value={walletOption && viaWallet ? 'card' : 'mercadopago'}
-          onValueChange={(value) => {
-            setViaWallet(value === 'card');
-          }}
-          options={[
-            {
-              value: 'mercadopago',
-              label: text.methods.mercadopago.label,
-              description: text.methods.mercadopago.hint,
-              icon: <MercadoPagoMark className="h-6" />,
-            },
-            ...(walletOption
-              ? [
-                  {
-                    value: 'card' as const,
-                    label: text.methods.wallets.label,
-                    description: text.methods.wallets.hint,
-                    icon: <WalletMarks />,
-                  },
-                ]
-              : []),
-          ]}
-        />
-      ) : (
-        <RadioCards<CourseMethod>
-          legend={text.methodsLabel}
-          value={method}
-          onValueChange={setMethod}
-          options={(['card', 'oxxo', 'spei'] as const).map((value) => {
-            const shown =
-              walletOption && value === 'card' ? text.methods.wallets : text.methods[value];
-            return { value, label: shown.label, description: shown.hint };
-          })}
-        />
-      )}
       <p role="alert" aria-live="assertive" className="min-h-5 text-sm text-danger">
         {failure}
       </p>

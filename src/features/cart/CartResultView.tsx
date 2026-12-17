@@ -1,11 +1,14 @@
 // El resultado de una compra con carrito (/compra/resultado?carrito=). Pregunta el estado de la compra con
 // my_checkout_status cada pocos segundos hasta que se cierra, porque OXXO y SPEI pueden tardar días. Nunca decide por su
-// cuenta si se pagó, solo muestra lo que dice la base. Al quedar pagada o en espera de pago vacía el carrito de este
-// dispositivo. Con un pago cancelado el carrito se queda como estaba. Una compra con Mercado Pago en espera explica que
-// la ficha o los datos de la transferencia los manda Mercado Pago por correo. La compra de un solo curso con Stripe sigue
+// cuenta si se pagó, solo muestra lo que dice la base. Al quedar pagada, o en espera de una ficha o una transferencia,
+// vacía el carrito de este dispositivo. Con un pago cancelado el carrito se queda como estaba. También se queda con una
+// pendiente sin ficha (tarjeta, o Mercado Pago antes de sacar la ficha), porque puede ser que el alumno no terminó, y
+// se le ofrece volver al carrito a elegir otra forma de pago. Una compra con Mercado Pago en espera explica que la
+// ficha o los datos de la transferencia los manda Mercado Pago por correo. La compra de un solo curso con Stripe sigue
 // en PurchaseResultScreen. Con Mercado Pago también llega aquí, porque se cobra como un carrito de un solo curso
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { isAwaitingPayment } from '@/data/catalog/myCourses';
 import { clearCart } from '@/data/commerce/cartStore';
 import type { CheckoutStatus, CheckoutStatusResult } from '@/data/commerce/cartCheckout';
 import { longDate } from '@/features/billing/planState';
@@ -36,13 +39,18 @@ type View =
   | { kind: 'not_found' }
   | { kind: 'device' }
   | { kind: 'error' }
-  | { kind: 'checkout'; checkout: CheckoutStatus };
+  /** awaiting es que la compra de verdad espera un pago, con una ficha o una transferencia sin vencer */
+  | { kind: 'checkout'; checkout: CheckoutStatus; awaiting: boolean };
+
+const systemNow = (): Date => new Date();
 
 export interface CartResultViewProps {
   checkoutId: string | null;
   canceled?: boolean;
   load?: LoadCheckoutFn;
   intervalMs?: number;
+  /** Se pasa en pruebas. Contra esta hora se sabe si la compra tiene una ficha vigente */
+  now?: () => Date;
 }
 
 function itemLabel(
@@ -62,6 +70,7 @@ export function CartResultView({
   canceled = false,
   load = loadCheckoutWithCloud,
   intervalMs = RESULT_POLL_MS,
+  now = systemNow,
 }: CartResultViewProps) {
   const valid = checkoutId !== null && UUID.test(checkoutId);
   const [view, setView] = useState<View>(valid ? { kind: 'loading' } : { kind: 'not_found' });
@@ -87,9 +96,20 @@ export function CartResultView({
         return;
       }
       const { checkout } = result;
-      setView({ kind: 'checkout', checkout });
-      // Pagada o en espera de pago. Con el pago cancelado el carrito se queda como estaba
-      if (checkout.status === 'paid' || (checkout.status === 'pending' && !canceled)) clearCart();
+      // my_checkout_status no dice cuándo se abrió la compra, así que el plazo de la ficha se mide desde ahora
+      const awaiting = isAwaitingPayment(
+        {
+          status: checkout.status,
+          method: checkout.method,
+          createdAt: null,
+          expiresAt: checkout.expiresAt,
+        },
+        now(),
+      );
+      setView({ kind: 'checkout', checkout, awaiting });
+      // Pagada, o en espera de una ficha o una transferencia. Con el pago cancelado, o con una pendiente sin ficha
+      // que quizá el alumno no terminó, el carrito se queda como estaba para que pueda pagar de otra forma
+      if (checkout.status === 'paid' || (awaiting && !canceled)) clearCart();
       if (isSettling(checkout)) {
         cancelPoll = schedulePoll(() => void run(), pollDelay(intervalMs, round));
         round += 1;
@@ -100,7 +120,7 @@ export function CartResultView({
       cancelled = true;
       cancelPoll?.();
     };
-  }, [valid, checkoutId, load, intervalMs, attempt, canceled]);
+  }, [valid, checkoutId, load, intervalMs, attempt, canceled, now]);
 
   const retry = () => {
     setView({ kind: 'loading' });
@@ -172,6 +192,9 @@ export function CartResultView({
       checkout?.status === 'canceled');
   const waiting =
     checkout !== null && checkout.status === 'pending' && !canceled && checkout.method !== 'card';
+  // Pendiente y sin ficha. El carrito sigue intacto y se ofrece volver a él
+  const unfinished =
+    view.kind === 'checkout' && view.checkout.status === 'pending' && !canceled && !view.awaiting;
   // Con Mercado Pago la fecha de la compra no es la de la ficha, que Mercado Pago manda por correo. No se pinta
   const showExpiry = waiting && checkout.expiresAt !== null && checkout.method !== 'mercadopago';
 
@@ -191,6 +214,7 @@ export function CartResultView({
           <p className="text-sm text-fg-muted">{text.expiresAt(longDate(checkout.expiresAt))}</p>
         ) : null}
         {waiting ? <p className="text-sm text-fg-muted">{text.pendingKeep}</p> : null}
+        {unfinished ? <p className="text-sm text-fg-muted">{copy.unfinished}</p> : null}
         {creditsBack ? <p className="text-sm text-fg-muted">{copy.creditsBack}</p> : null}
       </div>
       {checkout !== null && checkout.items.length > 0 ? (
@@ -242,7 +266,12 @@ export function CartResultView({
           <Link to={t.lanes.cart.paths.cart}>{copy.backToCart}</Link>
         </Button>
       ) : null}
-      {action === null && view.kind !== 'loading' && checkout?.status !== 'paid' ? (
+      {unfinished ? (
+        <Button asChild variant="secondary" className="self-center">
+          <Link to={t.lanes.cart.paths.cart}>{copy.backToCart}</Link>
+        </Button>
+      ) : null}
+      {action === null && !unfinished && view.kind !== 'loading' && checkout?.status !== 'paid' ? (
         <Button asChild variant="secondary" className="self-center">
           <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
         </Button>

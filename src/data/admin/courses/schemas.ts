@@ -68,6 +68,8 @@ export const OrderRowSchema = z.object({
   status: OrderStatusSchema,
   created_at: Stamp,
   paid_at: Stamp.nullable(),
+  // admin_list_orders y admin_order todavía no lo mandan. Cuando lo manden se lee sin cambiar nada más aquí
+  expires_at: Stamp.nullable().optional(),
   incident_count: Count,
   total: Count,
 });

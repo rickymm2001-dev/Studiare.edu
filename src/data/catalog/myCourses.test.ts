@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  hasPaymentSlip,
+  isAwaitingPayment,
   loadMyAccess,
   loadMyCourseLessons,
   loadMyOrders,
@@ -238,8 +240,9 @@ describe('loadMyOrders y pendingOrders', () => {
       status: 'pending',
       method: 'oxxo',
     });
+    // La vencida y la que no tiene forma de pago no esperan nada
     const pending: MyOrder[] = pendingOrders(result.orders, new Date('2027-02-02T00:00:00Z'));
-    expect(pending.map((order) => order.id)).toEqual([U(1), U(5)]);
+    expect(pending.map((order) => order.id)).toEqual([U(1)]);
   });
 
   it('una compra con tarjeta que no se terminó no cuenta como pago en espera', async () => {
@@ -250,6 +253,24 @@ describe('loadMyOrders y pendingOrders', () => {
     const result = await loadMyOrders(cloud);
     if (!result.ok) throw new Error('debía salir bien');
     const pending = pendingOrders(result.orders, new Date('2027-02-02T00:00:00Z'));
+    expect(pending.map((order) => order.id)).toEqual([U(7)]);
+  });
+
+  it('con Mercado Pago solo cuenta la que sacó ficha, que vence días después de abrirse', async () => {
+    const { cloud } = cloudWith({
+      data: [
+        // La preferencia que nadie pagó vence a los 60 minutos
+        orderRow({ id: U(6), method: 'mercadopago', expires_at: '2027-02-01T11:00:00+00:00' }),
+        // Con ficha de OXXO o transferencia el servidor alarga el vencimiento
+        orderRow({ id: U(7), method: 'mercadopago', expires_at: '2027-02-04T10:00:00+00:00' }),
+        orderRow({ id: U(8), method: 'mercadopago', expires_at: null }),
+      ],
+      error: null,
+    });
+    const result = await loadMyOrders(cloud);
+    if (!result.ok) throw new Error('debía salir bien');
+    // A los 20 minutos de abrirla, la que no tiene ficha tampoco cuenta aunque no haya vencido
+    const pending = pendingOrders(result.orders, new Date('2027-02-01T10:20:00Z'));
     expect(pending.map((order) => order.id)).toEqual([U(7)]);
   });
 
@@ -269,5 +290,43 @@ describe('loadMyOrders y pendingOrders', () => {
       ok: false,
       reason: 'failed',
     });
+  });
+});
+
+describe('isAwaitingPayment y hasPaymentSlip', () => {
+  const now = new Date('2027-02-01T10:20:00Z');
+  const wait = (over: Partial<Parameters<typeof isAwaitingPayment>[0]>) => ({
+    status: 'pending',
+    method: 'oxxo',
+    createdAt: '2027-02-01T10:00:00Z',
+    expiresAt: '2027-02-04T10:00:00Z',
+    ...over,
+  });
+
+  it('espera pago solo lo pendiente, con ficha y sin vencer', () => {
+    expect(isAwaitingPayment(wait({}), now)).toBe(true);
+    expect(isAwaitingPayment(wait({ method: 'spei', expiresAt: null }), now)).toBe(true);
+    expect(isAwaitingPayment(wait({ status: 'paid' }), now)).toBe(false);
+    expect(isAwaitingPayment(wait({ status: 'canceled' }), now)).toBe(false);
+    expect(isAwaitingPayment(wait({ expiresAt: '2027-02-01T10:10:00Z' }), now)).toBe(false);
+    expect(isAwaitingPayment(wait({ method: 'card' }), now)).toBe(false);
+    expect(isAwaitingPayment(wait({ method: null }), now)).toBe(false);
+  });
+
+  it('con Mercado Pago la ficha se reconoce por un vencimiento a más de dos horas de abrir la compra', () => {
+    expect(hasPaymentSlip(wait({ method: 'mercadopago' }), now)).toBe(true);
+    expect(
+      hasPaymentSlip(wait({ method: 'mercadopago', expiresAt: '2027-02-01T11:00:00Z' }), now),
+    ).toBe(false);
+    expect(
+      hasPaymentSlip(wait({ method: 'mercadopago', expiresAt: '2027-02-01T12:00:00Z' }), now),
+    ).toBe(false);
+    expect(hasPaymentSlip(wait({ method: 'mercadopago', expiresAt: null }), now)).toBe(false);
+  });
+
+  it('sin la fecha en que se abrió mide el plazo desde ahora', () => {
+    const open = { method: 'mercadopago', createdAt: null };
+    expect(hasPaymentSlip({ ...open, expiresAt: '2027-02-01T11:00:00Z' }, now)).toBe(false);
+    expect(hasPaymentSlip({ ...open, expiresAt: '2027-02-04T10:00:00Z' }, now)).toBe(true);
   });
 });

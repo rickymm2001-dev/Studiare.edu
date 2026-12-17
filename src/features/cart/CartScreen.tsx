@@ -4,7 +4,10 @@
 // (quote_course_cart). Aquí no se calcula ni se escribe ningún precio. Debajo del total se dice cuánto se ahorra y a qué
 // equivale, que es informativo (savings.ts). Con la bandera courseCart apagada la ruta lleva al catálogo y todo sigue
 // como antes, con la compra directa de un curso. Con la bandera courseMercadoPago la única forma de pago es Mercado
-// Pago, y ahí el alumno elige tarjeta, OXXO, SPEI o saldo
+// Pago, y ahí el alumno elige tarjeta, OXXO, SPEI o saldo.
+//
+// Abrir el carrito no crea ninguna compra. La compra nace cuando el alumno pulsa Ir a pagar o cuando elige a propósito
+// «Apple Pay, Google Pay o tarjeta», que es cuando se piden los botones directos de la billetera (CourseWalletPay)
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -113,11 +116,12 @@ function CartBody({
   const cloudSignedOut = useSignedOut();
   const withMercadoPago = mercadoPago();
   const withWallets = wallets();
-  // Con la llave, Apple Pay y Google Pay son dos botones directos y ya no hace falta la opción que lleva a Stripe
+  // Con la llave, Apple Pay y Google Pay salen además como dos botones directos, sin salir de la página
   const directKey = withWallets ? walletKey() : null;
-  // Si Stripe no muestra ningún botón en este aparato, vuelve la opción que lleva a su página de pago
-  const [walletsMissing, setWalletsMissing] = useState(false);
-  const hostedWallets = withWallets && (directKey === null || walletsMissing);
+  // El alumno eligió a propósito «Apple Pay, Google Pay o tarjeta». Solo entonces se montan los botones directos, porque
+  // Stripe no los pinta sin una sesión de pago y pedirla crea una compra pendiente. Si el aparato no muestra ninguno, el
+  // botón Ir a pagar lleva a la página de Stripe con esa misma opción
+  const [walletAsked, setWalletAsked] = useState(false);
   const [requested, setRequested] = useState<string | null>(null);
   // null es que no ha dicho nada. Los créditos nunca se usan sin que el alumno lo pida
   const [useCredits, setUseCredits] = useState<boolean | null>(null);
@@ -217,7 +221,7 @@ function CartBody({
   // Con Mercado Pago es Mercado Pago, o la tarjeta de Stripe si courseWallets la ofrece y el alumno la eligió. Si no, y el
   // total pasa del tope de OXXO, la forma de pago elegida cae a tarjeta sin tocar lo que el alumno había escogido
   const effectiveMethod: CartMethod = withMercadoPago
-    ? hostedWallets && method === 'card'
+    ? withWallets && method === 'card'
       ? 'card'
       : 'mercadopago'
     : oxxoOver && method === 'oxxo'
@@ -430,17 +434,20 @@ function CartBody({
                   {quoted ? (
                     <MethodPicker
                       value={effectiveMethod}
-                      onChange={setMethod}
+                      onChange={(next) => {
+                        setMethod(next);
+                        setWalletAsked(next === 'card');
+                      }}
                       oxxoMaxMxn={oxxoMax}
                       oxxoOver={oxxoOver}
                       mercadoPago={withMercadoPago}
-                      wallets={hostedWallets}
+                      wallets={withWallets}
                     />
                   ) : null}
                 </div>
               </CartPanel>
               <div className={summaryCard}>
-                {directKey && quoted && blocking === null && !q.refreshing ? (
+                {directKey && walletAsked && quoted && blocking === null && !q.refreshing ? (
                   <Suspense fallback={null}>
                     <CourseWalletPay
                       publishableKey={directKey}
@@ -460,9 +467,6 @@ function CartBody({
                       onFailure={(result) => {
                         setFailure(null);
                         showFailure(result);
-                      }}
-                      onMissing={() => {
-                        setWalletsMissing(true);
                       }}
                     />
                   </Suspense>

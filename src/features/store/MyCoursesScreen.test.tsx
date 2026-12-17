@@ -154,6 +154,26 @@ describe('Mis cursos', () => {
     expect(screen.queryByText(text.pendingTitle)).toBeNull();
   });
 
+  it('un pago que se quedó a medias, con tarjeta o con Mercado Pago sin ficha, no sale como pago en espera', async () => {
+    renderMine({
+      loadOrders: orders([
+        order({ method: 'card' }),
+        // La preferencia de Mercado Pago que nadie pagó vence a los 60 minutos de abrirse
+        order({ id: 'x', method: 'mercadopago', expiresAt: '2027-01-14T13:00:00Z' }),
+        order({ id: 'y', method: null, expiresAt: null }),
+      ]),
+      now: () => new Date('2027-01-14T12:10:00Z'),
+    });
+    await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(screen.queryByText(text.pendingTitle)).toBeNull();
+  });
+
+  it('una ficha sacada en Mercado Pago sí sale como pago en espera', async () => {
+    renderMine({ loadOrders: orders([order({ method: 'mercadopago' })]) });
+    const section = await screen.findByRole('region', { name: text.pendingTitle });
+    expect(within(section).getAllByRole('listitem')).toHaveLength(1);
+  });
+
   it('si fallan los pagos, los cursos se ven igual', async () => {
     renderMine({ loadOrders: () => Promise.resolve({ ok: false, reason: 'failed' }) });
     expect(await screen.findByRole('region', { name: 'Materia de prueba' })).toBeVisible();

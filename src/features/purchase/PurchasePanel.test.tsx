@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { OrderStatusResult } from '@/data/commerce/courseCheckout';
 import { t } from '@/i18n/es-MX';
 import { PurchasePanel } from './PurchasePanel';
@@ -164,6 +164,52 @@ describe('PurchasePanel con Apple Pay y Google Pay (bandera courseWallets)', () 
     renderPanel({ mercadoPago: false, wallets: true });
     expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) })).toBeChecked();
+  });
+
+  const WALLET_KEY = 'pk_test_' + 'SimuladaPruebasStudiare0000000000';
+  // El módulo de los botones ya está cargado, para que la espera de abajo no dependa de cuánto tarda en importarse
+  beforeAll(async () => {
+    await import('@/features/billing/wallet/CourseWalletPay');
+  });
+  // Deja pasar el tiempo en que los botones ya se habrían montado y pedido su sesión. React tarda unos 300 ms en
+  // mostrar lo que carga con lazy, así que una espera más corta no vería el fallo
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 700));
+
+  it('con la llave publicable, abrir el panel no pide ninguna sesión ni crea una compra', async () => {
+    const start = vi.fn();
+    const startCart = vi.fn(() => new Promise<never>(() => undefined));
+    renderPanel({ start, startCart, mercadoPago: true, wallets: true, walletKey: WALLET_KEY });
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(screen.getByRole('radio', { name: /Mercado Pago/ })).toBeChecked();
+    await settle();
+    expect(startCart).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('con la llave publicable, al elegir la billetera pide la sesión de los botones directos', async () => {
+    const startCart = vi.fn(() => new Promise<never>(() => undefined));
+    renderPanel({ startCart, mercadoPago: true, wallets: true, walletKey: WALLET_KEY });
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }));
+    await waitFor(() => {
+      expect(startCart).toHaveBeenCalledWith({
+        productIds: ['p1'],
+        couponCode: null,
+        expectedTotalCents: 12000,
+        method: 'card',
+        wallet: true,
+      });
+    });
+    expect(startCart).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin Mercado Pago y con la llave, la tarjeta ya elegida de entrada tampoco pide sesión al abrir', async () => {
+    const start = vi.fn();
+    const startCart = vi.fn(() => new Promise<never>(() => undefined));
+    renderPanel({ start, startCart, mercadoPago: false, wallets: true, walletKey: WALLET_KEY });
+    expect(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) })).toBeChecked();
+    await settle();
+    expect(startCart).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
   });
 });
 

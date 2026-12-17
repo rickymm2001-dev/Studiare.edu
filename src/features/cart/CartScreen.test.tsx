@@ -3,8 +3,8 @@
 // todo lo da quote_course_cart
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { QuoteResult } from '@/data/commerce/cartCheckout';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CartCheckoutInput, QuoteResult } from '@/data/commerce/cartCheckout';
 import { addToCart, readCart, resetCartMemory } from '@/data/commerce/cartStore';
 import { t } from '@/i18n/es-MX';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
@@ -552,7 +552,16 @@ describe('Apple Pay y Google Pay (bandera courseWallets)', () => {
     expect(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) })).toBeChecked();
   });
 
-  it('con la llave publicable son dos botones directos, sin la opción que lleva a Stripe', async () => {
+  const WALLET_KEY = 'pk_test_' + 'SimuladaPruebasStudiare0000000000';
+  // El módulo de los botones ya está cargado, para que la espera de abajo no dependa de cuánto tarda en importarse
+  beforeAll(async () => {
+    await import('@/features/billing/wallet/CourseWalletPay');
+  });
+  // Deja pasar el tiempo en que los botones ya se habrían montado y pedido su sesión. React tarda unos 300 ms en
+  // mostrar lo que carga con lazy, así que una espera más corta no vería el fallo
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 700));
+
+  it('con la llave publicable, abrir el carrito no pide ninguna sesión ni crea una compra', async () => {
     fill(A);
     const start = vi.fn(() => new Promise<never>(() => undefined));
     mount({
@@ -560,14 +569,118 @@ describe('Apple Pay y Google Pay (bandera courseWallets)', () => {
       start,
       mercadoPago: () => true,
       wallets: () => true,
-      walletKey: () => 'pk_test_' + 'SimuladaPruebasStudiare0000000000',
+      walletKey: () => WALLET_KEY,
     });
     await findLines();
-    expect(screen.getAllByRole('radio')).toHaveLength(1);
-    expect(screen.queryByText(methods.wallets.hint)).toBeNull();
+    // La opción de billeteras está en la lista, sin elegir, y Mercado Pago sigue elegido de entrada
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(
+      screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }),
+    ).not.toBeChecked();
+    await settle();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('con la llave publicable, al elegir la billetera pide la sesión de los botones directos', async () => {
+    fill(A);
+    const start = vi.fn(() => new Promise<never>(() => undefined));
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      start,
+      mercadoPago: () => true,
+      wallets: () => true,
+      walletKey: () => WALLET_KEY,
+    });
+    await findLines();
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }));
     await waitFor(() => {
       expect(start).toHaveBeenCalledWith(expect.objectContaining({ method: 'card', wallet: true }));
     });
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('con la llave publicable y la billetera elegida, Ir a pagar lleva a la página de Stripe', async () => {
+    fill(A);
+    const start = vi.fn((input: CartCheckoutInput) =>
+      input.wallet
+        ? new Promise<never>(() => undefined)
+        : Promise.resolve({
+            ok: true as const,
+            kind: 'open' as const,
+            checkoutId: CHECKOUT,
+            url: STRIPE_URL,
+          }),
+    );
+    const redirect = vi.fn();
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      start,
+      redirect,
+      mercadoPago: () => true,
+      wallets: () => true,
+      walletKey: () => WALLET_KEY,
+    });
+    await findLines();
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }));
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    await waitFor(() => {
+      expect(redirect).toHaveBeenCalledWith(STRIPE_URL);
+    });
+    // La que sale a Stripe es la sesión de siempre, no la de los botones
+    expect(
+      start.mock.calls.some(([input]) => input.method === 'card' && input.wallet !== true),
+    ).toBe(true);
+  });
+
+  it('con la llave publicable, volver a Mercado Pago quita los botones y paga con Mercado Pago', async () => {
+    fill(A);
+    const MP_URL = 'https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=1-abc';
+    const start = vi.fn((input: CartCheckoutInput) =>
+      input.wallet
+        ? new Promise<never>(() => undefined)
+        : Promise.resolve({
+            ok: true as const,
+            kind: 'open' as const,
+            checkoutId: CHECKOUT,
+            url: MP_URL,
+          }),
+    );
+    const redirect = vi.fn();
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      start,
+      redirect,
+      mercadoPago: () => true,
+      wallets: () => true,
+      walletKey: () => WALLET_KEY,
+    });
+    await findLines();
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }));
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledTimes(1);
+    });
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.mercadopago.label) }));
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    await waitFor(() => {
+      expect(redirect).toHaveBeenCalledWith(MP_URL);
+    });
+    expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ method: 'mercadopago' }));
+  });
+
+  it('sin Mercado Pago y con la llave, la tarjeta ya elegida de entrada tampoco pide sesión al abrir', async () => {
+    fill(A);
+    const start = vi.fn(() => new Promise<never>(() => undefined));
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      start,
+      mercadoPago: () => false,
+      wallets: () => true,
+      walletKey: () => WALLET_KEY,
+    });
+    await findLines();
+    expect(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) })).toBeChecked();
+    await settle();
+    expect(start).not.toHaveBeenCalled();
   });
 
   it('apagada, Mercado Pago queda como única opción', async () => {

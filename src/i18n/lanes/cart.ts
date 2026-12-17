@@ -160,6 +160,9 @@ export const cartLaneText = {
     itemRefunded: 'Devuelto',
     itemInactive: 'Sin acceso',
     backToCart: 'Volver al carrito',
+    // La compra sigue pendiente y no tiene ficha ni datos de transferencia. Puede ser que el alumno no terminó
+    unfinished:
+      'Si no terminaste el pago, tu carrito sigue como lo dejaste. Puedes volver y elegir otra forma de pago.',
     totalLabel: 'Total de la compra',
     couponLine: (code: string) => `Cupón ${code}`,
     creditsLine: 'Tus créditos',

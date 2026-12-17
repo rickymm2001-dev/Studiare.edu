@@ -165,6 +165,7 @@ export function order(cloud: CourseAdminCloud, orderId: string) {
           status: row.status,
           createdAt: row.created_at,
           paidAt: row.paid_at,
+          ...(row.expires_at === undefined ? {} : { expiresAt: row.expires_at }),
           incidentCount: row.incident_count,
         }
       : null;
