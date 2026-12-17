@@ -61,6 +61,8 @@ pg_migrate() {
   # con all_courses. 20261230000002_pro_ai va después de la escalera, porque necesita el alcance ai
   # 20270110000001_course_approval va después de todas las que definen has_access, los cuestionarios, el simulador de
   # parcial y el panel del instructor, porque redefine sus funciones con el estado pending
+  # 20270118000001_stale_checkouts va después de 20270115000001_referral_credits, que trae la versión anterior de
+  # open_course_checkout. Sin volver a correrla, las pruebas verían la función vieja
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -141,7 +143,8 @@ pg_migrate() {
     20270113000001_alumni_reviews \
     20270114000001_waitlist_code_uses \
     20270115000001_referral_credits \
-    20270117000001_instructor_extras; do
+    20270117000001_instructor_extras \
+    20270118000001_stale_checkouts; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

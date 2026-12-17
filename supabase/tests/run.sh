@@ -140,6 +140,10 @@ psql_run -f "$here/coupons_test.sql"
 psql_run -f "$here/course_cart_test.sql"
 # El carrito cobrado con Mercado Pago (20270109000001_course_cart_mercadopago.sql). Prefijo 9d, cada sección se deshace
 psql_run -f "$here/course_cart_mercadopago_test.sql"
+# La limpieza de compras vencidas (20270118000001_stale_checkouts.sql). Lo que cierra y lo que no toca va en las dos
+# pruebas del carrito de arriba (N2, P8 y P13). Esta simula pg_cron con stub_cron_vault.sql para ver el trabajo de cada
+# 15 minutos
+psql_run -f "$here/stale_checkouts_cron_test.sql"
 # Perfil público del instructor (20270103000005_instructor_profiles.sql). La tabla no se lee directo, la lectura pública sin correo ni id,
 # el guardado con sus validaciones, la revisión al cambiar algo, la foto en dos pasos y la publicación del admin con bitácora.
 # Usa usuarios y catálogo propios (prefijo f4) y se deshace entera
