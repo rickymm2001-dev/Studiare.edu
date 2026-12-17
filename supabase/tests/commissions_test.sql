@@ -1072,6 +1072,8 @@ select pg_temp.expect(
 \ir ../migrations/20270111000003_commission_balance_payout.sql
 -- Repetir la de comisiones deja los enganches sin créditos. La de créditos los regresa a como están en el proyecto real
 \ir ../migrations/20270115000001_referral_credits.sql
+-- La de créditos trae la versión anterior de open_course_checkout. La de compras abandonadas la deja como en el proyecto real
+\ir ../migrations/20270118000001_stale_checkouts.sql
 select pg_temp.expect((select count(*) = :n_ledger + 1 from public.commission_ledger),
   'C10. Una segunda repetición no debía agregar nada más');
 select pg_temp.expect(pg_temp.state('update public.commission_ledger set amount_mxn = 1') = '42501',
