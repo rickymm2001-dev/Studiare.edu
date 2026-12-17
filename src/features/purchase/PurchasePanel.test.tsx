@@ -330,12 +330,28 @@ describe('PurchasePanel con Apple Pay y Google Pay (bandera courseWallets)', () 
     expect(start).not.toHaveBeenCalled();
   });
 
-  it('sin Mercado Pago, si la billetera choca con un pago ya abierto dice cómo continuarlo y no el error genérico', async () => {
+  it('sin Mercado Pago, si la billetera choca con un pago ya abierto se quita y Ir a pagar lo retoma', async () => {
     // El alumno ya abrió su pago con Ir a pagar (create-course-checkout), regresó con atrás y pidió los botones
     const startCart = vi.fn(() =>
       Promise.resolve({ ok: false as const, reason: 'pending_overlap' as const }),
     );
-    renderPanel({ startCart, mercadoPago: false, wallets: true, walletKey: WALLET_KEY });
+    const start = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        kind: 'open' as const,
+        url: STRIPE_URL,
+        orderId: 'o1',
+      }),
+    );
+    const redirect = vi.fn();
+    renderPanel({
+      start,
+      startCart,
+      redirect,
+      mercadoPago: false,
+      wallets: true,
+      walletKey: WALLET_KEY,
+    });
     fireEvent.click(screen.getByRole('button', { name: purchase.showWallets }));
     expect(await screen.findByTestId('botones-billetera')).toBeTruthy();
     const props = walletProbe.mock.lastCall?.[0] as CourseWalletPayProps;
@@ -343,19 +359,18 @@ describe('PurchasePanel con Apple Pay y Google Pay (bandera courseWallets)', () 
       props.onFailure({ ok: false, reason: 'pending_overlap' });
     });
     const alert = screen.getByRole('alert');
-    expect(alert.textContent).toBe(purchase.failures.pending_overlap_reload);
-    expect(alert.textContent).toMatch(/Ya tienes un pago abierto que incluye este curso/);
-    expect(alert.textContent).toMatch(/recarga esta página y pulsa Ir a pagar/);
-    expect(alert.textContent).not.toBe(purchase.failures.pending_overlap);
-    // Ir a pagar va por el carrito, que contesta lo mismo. El aviso sigue diciendo cómo continuar
+    expect(alert.textContent).toBe(purchase.failures.pending_overlap_resume);
+    expect(alert.textContent).toMatch(/Pulsa Ir a pagar para continuarlo/);
+    // Los botones se quitan y se pueden volver a pedir
+    expect(screen.queryByTestId('botones-billetera')).toBeNull();
+    expect(screen.getByRole('button', { name: purchase.showWallets })).toBeTruthy();
+    // Ir a pagar ya no va por el carrito, que contestaría lo mismo. Va por el camino que retoma la orden
     fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
     await waitFor(() => {
-      expect(startCart).toHaveBeenCalledWith(expect.objectContaining({ method: 'card' }));
+      expect(redirect).toHaveBeenCalledWith(STRIPE_URL);
     });
-    await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toBe(purchase.failures.pending_overlap_reload);
-    });
-    expect(screen.getByRole('button', { name: 'Ir a pagar' })).toHaveProperty('disabled', false);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(startCart).not.toHaveBeenCalled();
   });
 
   it('con Mercado Pago, el mismo choque conserva su texto de siempre', async () => {

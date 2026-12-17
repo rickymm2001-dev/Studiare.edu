@@ -115,14 +115,18 @@ export function PurchasePanel({
   const walletsHint =
     directKey !== null ? text.methods.wallets.hintDirect : text.methods.wallets.hint;
 
-  // Sin Mercado Pago, el carrito solo se usa aquí después de pedir los botones de la billetera. Si contesta
-  // pending_overlap, lo más común es que el alumno ya había abierto su pago con Ir a pagar (por create-course-checkout)
-  // y regresó con atrás. Ese pago no se retoma por el carrito, que vuelve a contestar lo mismo. Sí se retoma al
-  // recargar la página, porque entonces Ir a pagar va otra vez por create-course-checkout, que reusa la orden
-  const cartFailure = (reason: CartCheckoutFailureReason): string =>
-    reason === 'pending_overlap' && !mercadoPago
-      ? text.failures.pending_overlap_reload
-      : cartFailureText(reason);
+  // Sin Mercado Pago, los botones de la billetera piden su compra por el carrito. Si contesta pending_overlap, lo más
+  // común es que el alumno ya había abierto su pago con Ir a pagar (por create-course-checkout) y regresó con atrás.
+  // La billetera no abrió nada, así que se quita y Ir a pagar vuelve a create-course-checkout, que retoma esa orden
+  const walletFailure = (reason: CartCheckoutFailureReason) => {
+    if (reason === 'pending_overlap' && !mercadoPago) {
+      setViaWallet(false);
+      setWalletOpened(false);
+      setFailure(text.failures.pending_overlap_resume);
+      return;
+    }
+    setFailure(cartFailureText(reason));
+  };
 
   const submitStripe = async () => {
     const result = await start(productId, method);
@@ -150,7 +154,7 @@ export function PurchasePanel({
       expectedTotalCents: Math.round(amountMxn * 100),
     });
     if (!result.ok) {
-      setFailure(cartFailure(result.reason));
+      setFailure(cartFailureText(result.reason));
       setBusy(false);
       return;
     }
@@ -279,7 +283,7 @@ export function PurchasePanel({
               void navigate(`${t.lanes.commerce.paths.purchaseResult}?carrito=${checkoutId}`);
             }}
             onFailure={(result) => {
-              setFailure(cartFailure(result.reason));
+              walletFailure(result.reason);
             }}
           />
         </Suspense>
