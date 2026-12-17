@@ -279,13 +279,25 @@ describe('Catálogo de cursos, desvío al catálogo nuevo con el carrito', () =>
   const next = {
     loadUpcoming: () => Promise.resolve([]),
     loadQuizScopes: () => Promise.resolve(null),
+    detail: {
+      instructorEnabled: false,
+      reviewsEnabled: false,
+      alumniEnabled: false,
+      supportEnabled: false,
+    },
   };
 
-  it('con el carrito prendido muestra el catálogo nuevo, una tarjeta por materia y el temario en árbol', async () => {
+  it('con el carrito prendido muestra la tienda nueva, la lista de cursos y la ficha del primero', async () => {
     open({ cartEnabled: true, next });
-    await screen.findByRole('list', { name: text.regionLabel });
-    expect(titles()).toEqual(['Materia de prueba', 'Anatomía de prueba']);
-    expect(screen.getByRole('navigation', { name: courseCatalogLaneText.treeTitle })).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Materia de prueba' }),
+    ).toBeVisible();
+    const nav = screen.getByRole('navigation', { name: courseCatalogLaneText.treeTitle });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.querySelector('span')?.textContent),
+    ).toEqual(['Materia de prueba', 'Anatomía de prueba']);
     expect(screen.queryByRole('navigation', { name: text.subjectsLabel })).toBeNull();
     expect(screen.getByText(t.billing.price(TEST_PRICES.subject))).toBeVisible();
     expect(document.querySelector('[data-course-catalog]')).not.toBeNull();

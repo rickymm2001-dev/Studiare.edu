@@ -4,6 +4,7 @@
 // todo pasa por el carrito y se paga en /carrito. Se ve sin sesión y con sesión. En el teléfono va en una columna, con
 // la caja debajo del temario y una barra fija con el total. Solo existe con la bandera courseCart (CourseScreenRoute).
 // Las medidas en px son las de la lámina a 1280 px de ancho, y los precios salen todos del catálogo
+import { Sparkles } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -30,6 +31,7 @@ import { SupportPerks } from '@/features/support/SupportPerks';
 import { useCartSupport } from '@/features/support/useCartSupport';
 import type { AccessEntry } from '@/data/catalog/myCourses';
 import { t } from '@/i18n/es-MX';
+import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { cn } from '@/ui/cn';
@@ -75,6 +77,11 @@ export interface CourseScreenProps {
   /** El seguimiento por WhatsApp y Meet. Por omisión lo manda la bandera courseSupport, apagada no se pide nada */
   supportEnabled?: boolean;
   supportApi?: Pick<CourseSupportApi, 'loadPublic'>;
+  /**
+   * Dentro de la tienda (/cursos), a la derecha de la lista de cursos (17 de diciembre de 2026). Sin Volver a la tienda,
+   * con el título del curso como h2 bajo el h1 Cursos y con lo incluido por tiempo limitado bajo los precios
+   */
+  embedded?: boolean;
 }
 
 interface PriceTag {
@@ -96,6 +103,7 @@ export function CourseScreen({
   loadInstructor,
   supportEnabled = isFeatureEnabled('courseSupport'),
   supportApi,
+  embedded = false,
 }: CourseScreenProps) {
   const params = useParams();
   const subjectKey = subjectSlug ?? params.subjectSlug ?? '';
@@ -137,7 +145,7 @@ export function CourseScreen({
   if (state.status === 'error') {
     return (
       <>
-        <ScreenHeader title={catalogText.catalog.title} />
+        {embedded ? null : <ScreenHeader title={catalogText.catalog.title} />}
         <LoadFailed
           title={catalogText.catalog.errorTitle}
           body={catalogText.catalog.errorBody}
@@ -149,7 +157,7 @@ export function CourseScreen({
   if (!subject) {
     return (
       <>
-        <ScreenHeader title={catalogText.detail.notFoundTitle} />
+        {embedded ? null : <ScreenHeader title={catalogText.detail.notFoundTitle} />}
         <EmptyState
           title={catalogText.detail.notFoundTitle}
           description={catalogText.detail.notFoundBody}
@@ -249,32 +257,41 @@ export function CourseScreen({
   ];
 
   const description = subject.description.trim();
+  const Title = embedded ? 'h2' : 'h1';
   return (
     // La barra de arriba mide 65 px y el contenido empieza 32 px abajo. La lámina pone las migas y la banda a 26.4 px
     <div
       data-course-screen=""
-      className={cn(columns, 'lg:-mt-[5.6px]', cartIds.length > 0 && 'max-lg:pb-20')}
+      className={cn(columns, !embedded && 'lg:-mt-[5.6px]', cartIds.length > 0 && 'max-lg:pb-20')}
     >
       <title>{t.app.documentTitle(subject.title)}</title>
       <div className="flex min-w-0 flex-col">
-        {/* Arriba, Volver a la tienda en lugar de las migas (lámina 3 del 16 de diciembre de 2026) */}
-        <p className="m-0">
-          <Link
-            to={catalogPath}
-            className="inline-flex min-h-11 items-center rounded-sm text-[1.0625rem] leading-5 font-medium text-heading underline decoration-1 underline-offset-2 hover:decoration-2 lg:min-h-0"
-          >
-            {text.backToStore}
-          </Link>
-        </p>
+        {/* Arriba, Volver a la tienda en lugar de las migas (lámina 3 del 16 de diciembre de 2026). Dentro de la
+            tienda no hace falta */}
+        {embedded ? null : (
+          <p className="m-0">
+            <Link
+              to={catalogPath}
+              className="inline-flex min-h-11 items-center rounded-sm text-[1.0625rem] leading-5 font-medium text-heading underline decoration-1 underline-offset-2 hover:decoration-2 lg:min-h-0"
+            >
+              {text.backToStore}
+            </Link>
+          </p>
+        )}
 
-        <div className="mt-2 flex flex-col gap-4 lg:mt-[25.3px] lg:flex-row lg:items-start lg:justify-between lg:gap-8">
+        <div
+          className={cn(
+            'flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-8',
+            embedded ? 'mt-0' : 'mt-2 lg:mt-[25.3px]',
+          )}
+        >
           <div className="flex min-w-0 flex-col gap-[6.7px]">
-            <h1
+            <Title
               tabIndex={-1}
               className="m-0 text-[1.375rem] leading-[1.625rem] font-extrabold tracking-[-0.44px] break-words text-heading outline-none"
             >
               {subject.title}
-            </h1>
+            </Title>
             {description ? (
               <p className="m-0 max-w-prose text-base whitespace-pre-line text-fg">{description}</p>
             ) : null}
@@ -297,6 +314,17 @@ export function CourseScreen({
             </ul>
           ) : null}
         </div>
+
+        {/* En la tienda, lo incluido por tiempo limitado va bajo los precios, a la vista (Ricardo, 17 de diciembre) */}
+        {embedded ? (
+          <p
+            data-course-included=""
+            className="m-0 mt-4 flex items-start gap-2 border-l-[3px] border-primary py-1 pl-3 text-[0.875rem] leading-snug font-semibold text-heading lg:text-[0.9375rem]"
+          >
+            <Sparkles aria-hidden className="mt-[0.15rem] size-4 flex-none text-primary-ink" />
+            {courseCatalogLaneText.card.included}
+          </p>
+        ) : null}
 
         {/* En el teléfono, comprar el curso completo queda bajo los precios y no hasta el temario */}
         {desktop ? null : (

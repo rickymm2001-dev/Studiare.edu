@@ -1442,3 +1442,11 @@ Preguntas para Ricardo que no frenan
   - Términos con sanción (sección nueva «Si grabas o compartes el contenido», versión 2026-12-17) y aviso de privacidad con la finalidad nueva. PRIVACY_NOTICE_VERSION NO se subió, lo decide Ricardo (pregunta 25 de docs/legal/PREGUNTAS-ABOGADO-Y-CONTADOR.md). Guía docs/RETIRO_DE_COPIAS.md para pedir el retiro en Telegram, Drive y YouTube
   - Límites reales, sin exagerar. No ve capturas hechas con el mouse, extensiones, programas de grabación ni teléfonos. Todo se probó con teclas simuladas, no con las del sistema. Con Bunny, si el foco queda dentro del marco la página no ve el teclado
   - HALLAZGO del agente legal. El panel no puede quitar un acceso que viene de una compra (solo con devolución) ni suspender una cuenta, y al eliminar una cuenta su correo queda libre. Los Términos reservan la sanción pero falta la herramienta para aplicarla
+- Tienda y ficha en una sola pantalla (2026-12-17, pedido de Ricardo con borrador en JPG aprobado y sus comentarios)
+  - /cursos y /cursos/:materia pintan la misma pantalla. A la izquierda la lista de cursos con unidades y clases (y evaluaciones si el servidor las contó), el elegido marcado con barra marina y fondo suave. A la derecha la ficha del curso (CourseScreen con embedded) y la caja Tu carrito. En /cursos se ve el primero de la lista. Cada curso conserva su dirección y al cambiar de curso se conservan ?q= y ?orden=
+  - Comentarios de Ricardo sobre el borrador. Sin la nota «Da clic en el curso…», el buscador, el conteo y el orden suben a la derecha a la altura de «Cada curso incluye…», y «Incluido por tiempo limitado» va bajo los precios con barra marina e icono, más visible
+  - Se quitaron las tarjetas anchas (CourseCatalogCard y CourseCatalogMark) y el botón que plegaba la lista en el teléfono. En el teléfono la lista es una fila que se desliza
+  - La ficha usa la vitrina que ya cargó la tienda, sin pedirla dos veces
+  - check y e2e de pregrado en verde (318 pruebas e2e)
+  - Revisión sintética a mano con capturas en computadora y teléfono. Anotado para Ricardo, sin tocar porque cambia su borrador. Para comparar precios entre cursos ahora hay que abrir cada uno, antes se veían todos en las tarjetas
+
