@@ -37,12 +37,11 @@ export function readIncompleteUploads(lessonId: string): number[] {
   return read()[lessonId] ?? [];
 }
 
-/** Anota o quita un video incompleto y devuelve cómo quedó la lista de esa clase */
-export function setIncompleteUpload(lessonId: string, part: number, incomplete: boolean): number[] {
-  const store = read();
-  const others = (store[lessonId] ?? []).filter((item) => item !== part);
-  const next = incomplete ? [...others, part] : others;
-  const rest = Object.fromEntries(Object.entries(store).filter(([id]) => id !== lessonId));
-  write(next.length > 0 ? { ...rest, [lessonId]: next } : rest);
-  return next;
+/**
+ * Guarda la lista de esa clase tal como la lleva la pantalla. La cuenta la lleva la pantalla y no este archivo, para
+ * que con el almacenamiento bloqueado no se pierda ninguno mientras la clase siga abierta
+ */
+export function saveIncompleteUploads(lessonId: string, parts: readonly number[]): void {
+  const rest = Object.fromEntries(Object.entries(read()).filter(([id]) => id !== lessonId));
+  write(parts.length > 0 ? { ...rest, [lessonId]: [...parts] } : rest);
 }

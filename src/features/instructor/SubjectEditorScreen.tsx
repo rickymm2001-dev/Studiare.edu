@@ -578,6 +578,7 @@ function LessonRow({
             status={lesson.status}
             onChanged={onChanged}
             onDelete={onDelete}
+            open={open}
           />
         ) : null}
       </div>

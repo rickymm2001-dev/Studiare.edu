@@ -713,6 +713,7 @@ export const panelsLaneText = {
         'No se pudo leer la duración de este archivo. Se puede subir igual, y la duración la escribes en Nombre, descripción y duración.',
       videoUpload: 'Subir video',
       videoUploading: 'Subiendo el video',
+      videoFinishing: 'Guardando la duración',
       videoCancel: 'Cancelar la subida',
       videoProgress: (percent: number) => `Subiendo el video, ${percent} por ciento`,
       videoDone: 'El video se subió. Puede tardar unos minutos en poder verse.',
@@ -720,6 +721,10 @@ export const panelsLaneText = {
         `La duración de la clase quedó en ${length}, tomada del archivo.`,
       videoDurationFailed:
         'No se pudo guardar la duración de la clase. Escríbela en Nombre, descripción y duración.',
+      videoDurationUnread:
+        'No se pudo leer la duración del archivo, así que la de la clase no se cambió. Escríbela o revísala en Nombre, descripción y duración.',
+      videoDurationTooLong: (length: string) =>
+        `El archivo dura ${length}, más de los 600 minutos que acepta la duración de una clase, así que no se cambió.`,
       videoDurationManual:
         'Esta clase tiene varios videos, así que su duración no se cambió. Revisa el total en Nombre, descripción y duración.',
       videoFailed: {

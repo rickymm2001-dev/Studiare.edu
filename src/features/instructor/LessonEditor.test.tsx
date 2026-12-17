@@ -1,19 +1,30 @@
 // @vitest-environment jsdom
 // Lo de adentro de una clase (D1), con una API falsa. Su video, sus archivos, sus datos y sus cuestionarios con sus
 // preguntas. Cada cambio avisa al renglón de afuera, que es el que dice cuánto tiene la clase
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
+import type * as CloudClient from '@/data/cloud/client';
 import type { InstructorApi } from '@/data/instructor/api';
 import type { Playback, PlaybackResult } from '@/data/video/lessonVideo';
 import { t } from '@/i18n/es-MX';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { LessonEditor } from './LessonEditor';
 
+// La nube que ve el reproductor. Casi siempre no hay. Una prueba pone una falsa para ver si el reproductor del panel
+// manda avance por el camino de siempre (getCloud y la función lesson-progress)
+const playerCloud = vi.hoisted((): { current: unknown } => ({ current: null }));
+vi.mock('@/data/cloud/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof CloudClient>()),
+  getCloud: () => playerCloud.current,
+}));
+
 vi.setConfig({ testTimeout: 30_000 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  playerCloud.current = null;
   // Lo que el panel recuerda de las subidas incompletas vive en la pestaña
   sessionStorage.clear();
 });
@@ -76,19 +87,27 @@ interface Tools {
 
 function open(api: InstructorApi, tools: Tools = {}) {
   const onChanged = vi.fn();
-  render(
+  const editor = (rowOpen: boolean) => (
     <LessonEditor
       api={api}
       lessonId={L1}
       status="draft"
       onChanged={onChanged}
       onDelete={() => Promise.resolve(null)}
+      open={rowOpen}
       // Sin dato, como un archivo que el navegador no sabe leer
       readDuration={tools.readDuration ?? (() => Promise.resolve(null))}
       loadPlayback={tools.loadPlayback}
-    />,
+    />
   );
-  return { onChanged };
+  const view = render(editor(true));
+  return {
+    onChanged,
+    /** Pliega o despliega el renglón de la clase. El editor sigue montado, como en la página del curso */
+    setRowOpen: (rowOpen: boolean) => {
+      view.rerender(editor(rowOpen));
+    },
+  };
 }
 
 /** El aviso de una acción empieza con este texto. Después puede traer lo que pasó con la duración */
@@ -293,7 +312,7 @@ describe('el video de la clase', () => {
     expect(await screen.findByText(text.lesson.videoFileDurationUnknown)).toBeVisible();
     await user.click(upload);
     expect(
-      await screen.findByText(`${text.lesson.videoDone} ${text.lesson.videoDurationFailed}`),
+      await screen.findByText(`${text.lesson.videoDone} ${text.lesson.videoDurationUnread}`),
     ).toBeVisible();
     expect(api.uploadLessonVideo.mock.calls[0]?.[0]).toMatchObject({ lessonId: L1, part: 1 });
     expect(api.updateLesson).not.toHaveBeenCalled();
@@ -352,6 +371,185 @@ describe('el video de la clase', () => {
     expect(
       await screen.findByText(`${text.lesson.videoDone} ${text.lesson.videoDurationFailed}`),
     ).toBeVisible();
+  });
+
+  it('un archivo de más de 600 minutos no cambia la duración y dice por qué', async () => {
+    const api = withLesson();
+    const user = userEvent.setup();
+    open(api, { readDuration: () => Promise.resolve(36_001) });
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(
+      await screen.findByText(
+        `${text.lesson.videoDone} ${text.lesson.videoDurationTooLong('10 h 0 min 1 s')}`,
+      ),
+    ).toBeVisible();
+    expect(api.updateLesson).not.toHaveBeenCalled();
+  });
+
+  it('la duración se guarda con el nombre que la clase tiene al terminar la subida', async () => {
+    // Lo que hay en el servidor. El instructor cambia el nombre mientras el video sube
+    const stored = { title: 'Corazón', description: '', durationSeconds: null as number | null };
+    let finish: (() => void) | null = null;
+    const api = withLesson({
+      getLesson: () => Promise.resolve(ok({ ...LESSON, ...stored })),
+      updateLesson: (_id: string, title: string, description: string, seconds: number | null) => {
+        Object.assign(stored, { title, description, durationSeconds: seconds });
+        return Promise.resolve(ok(true));
+      },
+      uploadLessonVideo: () =>
+        new Promise((resolve) => {
+          finish = () => {
+            resolve({ ok: true });
+          };
+        }),
+    });
+    const user = userEvent.setup();
+    open(api, { readDuration: () => Promise.resolve(754) });
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    await screen.findByRole('button', { name: text.lesson.videoCancel });
+    await unfold(user, text.lesson.dataTitle);
+    const title = screen.getByLabelText(text.lesson.titleLabel);
+    await user.clear(title);
+    await user.type(title, 'Corazón y grandes vasos');
+    await user.click(screen.getByRole('button', { name: text.save }));
+    await waitFor(() => {
+      expect(api.updateLesson).toHaveBeenLastCalledWith(L1, 'Corazón y grandes vasos', '', null);
+    });
+    act(() => {
+      finish?.();
+    });
+    expect(
+      await screen.findByText(
+        `${text.lesson.videoDone} ${text.lesson.videoDurationSaved('12 min 34 s')}`,
+      ),
+    ).toBeVisible();
+    // No regresa el nombre viejo
+    expect(api.updateLesson).toHaveBeenLastCalledWith(L1, 'Corazón y grandes vasos', '', 754);
+    expect(stored.title).toBe('Corazón y grandes vasos');
+  });
+
+  it('si no se puede volver a leer la clase, guarda con lo último que mostró la pantalla', async () => {
+    let reads = 0;
+    const api = withLesson({
+      getLesson: () => {
+        reads += 1;
+        return Promise.resolve(reads === 1 ? ok(LESSON) : fail('network'));
+      },
+    });
+    const user = userEvent.setup();
+    open(api, { readDuration: () => Promise.resolve(754) });
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    await waitFor(() => {
+      expect(api.updateLesson).toHaveBeenCalledWith(L1, 'Corazón', '', 754);
+    });
+  });
+
+  it('Cancelar solo se ofrece mientras el archivo sube, no mientras se guarda la duración', async () => {
+    let saved: (() => void) | null = null;
+    const api = withLesson({
+      updateLesson: () =>
+        new Promise((resolve) => {
+          saved = () => {
+            resolve(ok(true));
+          };
+        }),
+    });
+    const user = userEvent.setup();
+    open(api, { readDuration: () => Promise.resolve(754) });
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    const finishing = await screen.findByRole('button', { name: text.lesson.videoFinishing });
+    expect(finishing).toBeDisabled();
+    expect(screen.queryByRole('button', { name: text.lesson.videoCancel })).toBeNull();
+    act(() => {
+      saved?.();
+    });
+    expect(await noteStarting(text.lesson.videoDone)).toBeVisible();
+    expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeVisible();
+  });
+
+  it('recargar o salir a media subida deja el video anotado como incompleto', async () => {
+    // La subida nunca contesta, como cuando la página se recarga. El servidor ya apuntó la clase al video nuevo
+    let registered = false;
+    const api = withLesson({
+      getLesson: () => Promise.resolve(ok({ ...LESSON, assets: registered ? [VIDEO] : [] })),
+      uploadLessonVideo: () => {
+        registered = true;
+        return new Promise(() => undefined);
+      },
+    });
+    const user = userEvent.setup();
+    open(api);
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    await screen.findByRole('button', { name: text.lesson.videoCancel });
+    cleanup();
+    open(api);
+    expect(await screen.findByText(text.lesson.videoIncomplete)).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoReady)).toBeNull();
+    expect(screen.getByLabelText(text.lesson.partLabel)).toHaveValue('1');
+  });
+
+  it('un intento que el servidor rechaza no borra la marca de un video que ya estaba incompleto', async () => {
+    let attempts = 0;
+    const api = withLesson({
+      getLesson: () => Promise.resolve(ok({ ...LESSON, assets: [VIDEO] })),
+      uploadLessonVideo: () => {
+        attempts += 1;
+        return Promise.resolve(
+          attempts === 1
+            ? { ok: false, reason: 'failed', incomplete: true }
+            : { ok: false, reason: 'provider', incomplete: false },
+        );
+      },
+    });
+    const user = userEvent.setup();
+    open(api);
+    await user.selectOptions(
+      await screen.findByLabelText(text.lesson.partLabel),
+      text.lesson.partReplace(1),
+    );
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(await screen.findByText(text.lesson.videoIncompleteAfter.failed(1))).toBeVisible();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(await screen.findByText(text.lesson.videoFailed.provider)).toBeVisible();
+    expect(screen.getByText(text.lesson.videoIncomplete)).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoReady)).toBeNull();
+  });
+
+  it('con el almacenamiento del navegador bloqueado sigue llevando la cuenta de los incompletos', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('bloqueado');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('bloqueado');
+    });
+    const api = withLesson({
+      getLesson: () =>
+        Promise.resolve(ok({ ...LESSON, assets: [VIDEO, { ...VIDEO, id: A1, part: 2 }] })),
+      uploadLessonVideo: () => Promise.resolve({ ok: false, reason: 'failed', incomplete: true }),
+    });
+    const user = userEvent.setup();
+    open(api);
+    const what = await screen.findByLabelText(text.lesson.partLabel);
+    await user.selectOptions(what, text.lesson.partReplace(1));
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(await screen.findByText(text.lesson.videoIncompleteAfter.failed(1))).toBeVisible();
+    await user.selectOptions(what, text.lesson.partReplace(2));
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(await screen.findByText(text.lesson.videoIncompleteAfter.failed(2))).toBeVisible();
+    expect(screen.getAllByText(text.lesson.videoIncomplete)).toHaveLength(2);
+    expect(screen.queryByText(text.lesson.videoReady)).toBeNull();
   });
 
   it('con uno cargado deja agregar otro o cambiar el que está', async () => {
@@ -413,56 +611,135 @@ describe('el video de la clase', () => {
     expect(what).toHaveValue('');
   });
 
-  it('Ver video abre el reproductor del alumno en esa parte y no manda avance', async () => {
-    const playback: Playback = {
-      mode: 'bunny',
-      embedUrl:
-        'https://player.mediadelivery.net/embed/123/0b8f6a2e-1c3d-4e5f-8a9b-0c1d2e3f4a5b?token=abc&expires=1',
-      expiresAt: '2026-12-20T16:05:00.000Z',
-      part: 1,
-      parts: [
-        { part: 1, title: '', durationSeconds: 600 },
-        { part: 2, title: '', durationSeconds: null },
-      ],
-      durationSeconds: 600,
-      watermark: { email: 'instructor@ejemplo.mx', code: 'A1B2C3D4' },
-      resumeSeconds: 0,
-      progressTracking: true,
-      fallback: false,
-      staff: true,
-    };
-    const loadPlayback = vi.fn((_lesson: string, part: number): Promise<PlaybackResult> =>
-      Promise.resolve({ ok: true, playback: { ...playback, part } }),
+  const PLAYBACK: Playback = {
+    mode: 'bunny',
+    embedUrl:
+      'https://player.mediadelivery.net/embed/123/0b8f6a2e-1c3d-4e5f-8a9b-0c1d2e3f4a5b?token=abc&expires=1',
+    expiresAt: '2026-12-20T16:05:00.000Z',
+    part: 1,
+    parts: [
+      { part: 1, title: '', durationSeconds: 600 },
+      { part: 2, title: '', durationSeconds: null },
+    ],
+    durationSeconds: 600,
+    watermark: { email: 'instructor@ejemplo.mx', code: 'A1B2C3D4' },
+    resumeSeconds: 0,
+    progressTracking: true,
+    fallback: false,
+    staff: true,
+  };
+  const playbackOf = () =>
+    vi.fn((_lesson: string, part: number): Promise<PlaybackResult> =>
+      Promise.resolve({ ok: true, playback: { ...PLAYBACK, part } }),
     );
-    const api = withLesson({
+  const twoVideos = () =>
+    withLesson({
       getLesson: () =>
         Promise.resolve(ok({ ...LESSON, assets: [VIDEO, { ...YOUTUBE, id: A1, part: 2 }] })),
     });
+  const frameTitle = t.lanes.content.video.frameTitle;
+
+  it('Ver video abre el reproductor del alumno en esa parte', async () => {
+    const loadPlayback = playbackOf();
     const user = userEvent.setup();
-    open(api, { loadPlayback });
+    open(twoVideos(), { loadPlayback });
     const view = await screen.findByRole('button', { name: text.lesson.videoViewFor(1) });
     expect(view).toHaveAttribute('aria-expanded', 'false');
     expect(loadPlayback).not.toHaveBeenCalled();
     await user.click(view);
     const region = await screen.findByRole('region', { name: text.lesson.videoViewLabel(1) });
-    expect(await within(region).findByTitle(t.lanes.content.video.frameTitle)).toHaveAttribute(
-      'src',
-      playback.embedUrl,
-    );
+    expect(await within(region).findByTitle(frameTitle)).toHaveAttribute('src', PLAYBACK.embedUrl);
     expect(loadPlayback).toHaveBeenCalledWith(L1, 1);
     expect(within(region).getByText(t.lanes.content.video.staffNotice)).toBeVisible();
     expect(view).toHaveAttribute('aria-expanded', 'true');
     expect(view).toHaveAccessibleName(text.lesson.videoViewCloseFor(1));
-    // El otro video se abre en el mismo lugar
-    await user.click(screen.getByRole('button', { name: text.lesson.videoViewFor(2) }));
+    // El otro video se abre en el mismo lugar, y el botón que se tocó conserva el foco
+    const second = screen.getByRole('button', { name: text.lesson.videoViewFor(2) });
+    await user.click(second);
     expect(
       await screen.findByRole('region', { name: text.lesson.videoViewLabel(2) }),
     ).toBeVisible();
     await waitFor(() => {
       expect(loadPlayback).toHaveBeenLastCalledWith(L1, 2);
     });
+    expect(second).toHaveFocus();
     await user.click(screen.getByRole('button', { name: text.lesson.videoViewCloseFor(2) }));
     expect(screen.queryByRole('region', { name: text.lesson.videoViewLabel(2) })).toBeNull();
+  });
+
+  it('cambiar de video desde el reproductor no lo desmonta', async () => {
+    const loadPlayback = playbackOf();
+    const user = userEvent.setup();
+    open(twoVideos(), { loadPlayback });
+    await user.click(await screen.findByRole('button', { name: text.lesson.videoViewFor(1) }));
+    const region = await screen.findByRole('region', { name: text.lesson.videoViewLabel(1) });
+    await within(region).findByTitle(frameTitle);
+    const player = within(region).getByRole('region', {
+      name: t.lanes.content.video.regionLabel,
+    });
+    await user.click(
+      within(player).getByRole('button', { name: t.lanes.content.video.parts.part(2) }),
+    );
+    await screen.findByRole('region', { name: text.lesson.videoViewLabel(2) });
+    await waitFor(() => {
+      expect(loadPlayback).toHaveBeenLastCalledWith(L1, 2);
+    });
+    // Es el mismo reproductor, no uno nuevo
+    expect(player).toBeInTheDocument();
+  });
+
+  it('al plegar la clase el video abierto se cierra y no vuelve solo', async () => {
+    const loadPlayback = playbackOf();
+    const user = userEvent.setup();
+    const { setRowOpen } = open(twoVideos(), { loadPlayback });
+    await user.click(await screen.findByRole('button', { name: text.lesson.videoViewFor(1) }));
+    await screen.findByTitle(frameTitle);
+    setRowOpen(false);
+    expect(screen.queryByTitle(frameTitle)).toBeNull();
+    expect(screen.queryByRole('region', { name: text.lesson.videoViewLabel(1) })).toBeNull();
+    setRowOpen(true);
+    expect(screen.queryByTitle(frameTitle)).toBeNull();
+    expect(screen.getByRole('button', { name: text.lesson.videoViewFor(1) })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+  });
+
+  it('lo que se ve desde el panel no manda avance al servidor', async () => {
+    // Con una nube a la mano, el reproductor mandaría el avance por lesson-progress si el panel no se lo quitara
+    const invoke = vi.fn(() => Promise.resolve({ data: null, error: null }));
+    playerCloud.current = {
+      functions: { invoke },
+      auth: { getSession: () => Promise.resolve({ data: { session: null } }) },
+    };
+    const user = userEvent.setup();
+    open(twoVideos(), { loadPlayback: playbackOf() });
+    await user.click(await screen.findByRole('button', { name: text.lesson.videoViewFor(1) }));
+    const frame = await screen.findByTitle<HTMLIFrameElement>(frameTitle);
+    // El puente con el reproductor se conecta en un efecto. Se espera a que corra antes de mandar avisos
+    await act(() => Promise.resolve());
+    const playerSays = (event: string, seconds: number) =>
+      new MessageEvent('message', {
+        origin: 'https://player.mediadelivery.net',
+        source: frame.contentWindow as MessageEventSource,
+        data: JSON.stringify({
+          context: 'player.js',
+          version: '0.0.11',
+          event,
+          value: { seconds, duration: 600 },
+        }),
+      });
+    // Más de 15 segundos seguidos y una pausa. Con un alumno, eso manda dos avisos
+    act(() => {
+      for (let second = 0; second <= 20; second += 1) {
+        window.dispatchEvent(playerSays('timeupdate', second));
+      }
+      window.dispatchEvent(playerSays('pause', 20));
+    });
+    await act(() => Promise.resolve());
+    // Cerrar el video también dispararía el último aviso
+    await user.click(screen.getByRole('button', { name: text.lesson.videoViewCloseFor(1) }));
+    expect(invoke).not.toHaveBeenCalled();
   });
 });
 
