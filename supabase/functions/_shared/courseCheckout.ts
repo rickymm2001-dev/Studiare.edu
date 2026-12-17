@@ -256,6 +256,10 @@ export async function readSession(
   url: string | null;
   paymentStatus: string | null;
   paymentIntent: string | null;
+  /** hosted o elements (los botones de Apple Pay y Google Pay del carrito) */
+  uiMode: string | null;
+  /** Solo de una sesión elements. Es del navegador que la pidió y no se guarda */
+  clientSecret: string | null;
 } | null> {
   const reply = await stripeCall(
     client,
@@ -269,6 +273,8 @@ export async function readSession(
     url: asString(reply.body.url),
     paymentStatus: asString(reply.body.payment_status),
     paymentIntent: idOf(reply.body.payment_intent),
+    uiMode: asString(reply.body.ui_mode),
+    clientSecret: asString(reply.body.client_secret),
   };
 }
 

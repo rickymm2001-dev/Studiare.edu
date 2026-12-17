@@ -103,6 +103,12 @@ export interface CartSessionInput {
   couponCode: string | null;
   oxxoExpiresDays: number;
   nowMs: number;
+  /**
+   * Los botones de Apple Pay y Google Pay dentro del carrito (bandera courseWallets). La misma sesión de tarjeta con
+   * ui_mode elements. Ese modo no admite custom_text, success_url ni cancel_url, y regresa por return_url solo si un
+   * método pide salir de la página
+   */
+  wallet?: boolean;
 }
 
 /**
@@ -132,6 +138,14 @@ export function cartSessionParams(input: CartSessionInput): URLSearchParams {
   if (input.couponCode) {
     params.set('metadata[coupon]', input.couponCode);
     params.set('payment_intent_data[metadata][coupon]', input.couponCode);
+  }
+  if (input.wallet && input.method === 'card') {
+    params.delete('custom_text[submit][message]');
+    params.delete('success_url');
+    params.delete('cancel_url');
+    params.set('ui_mode', 'elements');
+    params.set('return_url', cartResultUrl(input.appUrl, input.checkoutId));
+    params.set('metadata[ui]', 'wallet');
   }
   input.lines.forEach((line, index) => {
     const prefix = `line_items[${String(index)}]`;
@@ -311,6 +325,27 @@ interface CartRequest {
   /** El alumno vio su total con créditos. Cuántos se usan lo decide la base */
   useCredits: boolean;
   expectedCents: number;
+  /** Solo con card. Pide la sesión de los botones de Apple Pay y Google Pay y contesta su secreto */
+  wallet: boolean;
+  /**
+   * La compra anterior de los botones que el navegador ya no va a usar (cambió el carrito o eligió Mercado Pago).
+   * Su sesión sin pagar se vence antes de abrir la nueva, para que no la bloquee con pending_overlap
+   */
+  release: Omit<CartRequest, 'release' | 'wallet' | 'method'> | null;
+}
+
+function readReleaseRequest(value: unknown): CartRequest['release'] | 'invalid' {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) return 'invalid';
+  // Sin release ni ui adentro, para que no se encadene
+  const read = readCartRequest({ ...(value as Json), method: 'card', release: null, ui: null });
+  if (!read) return 'invalid';
+  return {
+    productIds: read.productIds,
+    couponCode: read.couponCode,
+    useCredits: read.useCredits,
+    expectedCents: read.expectedCents,
+  };
 }
 
 function readCartRequest(body: Json): CartRequest | null {
@@ -332,7 +367,21 @@ function readCartRequest(body: Json): CartRequest | null {
   if (typeof useCredits !== 'boolean') return null;
   const expected = body.expectedTotalCents;
   if (typeof expected !== 'number' || !Number.isInteger(expected) || expected <= 0) return null;
-  return { productIds, method: body.method, couponCode, useCredits, expectedCents: expected };
+  const ui = body.ui;
+  if (ui !== undefined && ui !== null && ui !== 'wallet') return null;
+  const wallet = ui === 'wallet';
+  if (wallet && body.method !== 'card') return null;
+  const release = readReleaseRequest(body.release);
+  if (release === 'invalid') return null;
+  return {
+    productIds,
+    method: body.method,
+    couponCode,
+    useCredits,
+    expectedCents: expected,
+    wallet,
+    release,
+  };
 }
 
 /** Crea la compra del carrito y devuelve dónde pagar. Con el token de quien compra */
@@ -363,7 +412,17 @@ export async function handleCreateCartCheckout(
   const pending = (cart: OpenedCart) =>
     reply({ status: 'pending_payment', checkoutId: cart.checkoutId, method: cart.method }, 200);
 
+  let freedCard = false;
   try {
+    if (input.release && key !== '') {
+      // Lo que diga no cambia esta compra. Si no se pudo vencer, la base contesta pending_overlap como antes
+      await freeOpenCardSession(
+        { ...input.release, method: 'card', wallet: true, release: null },
+        user.id,
+        client,
+        deps,
+      );
+    }
     for (let turn = 0; turn < 3; turn += 1) {
       const opened = await callRpc(deps, 'open_course_checkout', {
         p_user: user.id,
@@ -379,6 +438,15 @@ export async function handleCreateCartCheckout(
         return fail('provider');
       }
       const result = parseOpened(opened.data);
+      if (!result.ok && result.error === 'pending_overlap' && viaMercadoPago && !freedCard) {
+        // Lo nuevo con courseWallets. Los botones de Apple Pay y Google Pay abren una sesión de tarjeta en cuanto se
+        // muestran. Si el alumno elige después Mercado Pago, esa sesión sin pagar se vence y la compra se cierra,
+        // y se intenta otra vez. Solo una vez por petición
+        freedCard = true;
+        const freed = await freeOpenCardSession(input, user.id, client, deps);
+        if (freed === 'freed') continue;
+        if (freed === 'paid') return fail('pending_overlap');
+      }
       if (!result.ok) return fail(result.error, result.extra);
       const openedCart = result.cart;
 
@@ -397,7 +465,7 @@ export async function handleCreateCartCheckout(
       const cart: StripeCart = { ...openedCart, method: openedCart.method };
 
       if (cart.sessionId === null) {
-        const created = await createSession(cart, user, client, deps);
+        const created = await createSession(cart, user, client, deps, input.wallet);
         if (created === 'retry') continue;
         return typeof created === 'string' ? fail(created) : reply(created, 200);
       }
@@ -432,7 +500,14 @@ export async function handleCreateCartCheckout(
         return pending(cart);
       }
       if (session.status === 'open') {
-        if (cart.method === input.method && session.url) {
+        const isWallet = session.uiMode === 'elements';
+        if (cart.method === input.method && input.wallet && isWallet && session.clientSecret) {
+          return reply(
+            { status: 'wallet', checkoutId: cart.checkoutId, clientSecret: session.clientSecret },
+            200,
+          );
+        }
+        if (cart.method === input.method && !input.wallet && !isWallet && session.url) {
           return reply({ status: 'open', checkoutId: cart.checkoutId, url: session.url }, 200);
         }
         if (!(await expireSession(client, cart.sessionId))) {
@@ -466,6 +541,7 @@ async function createSession(
   user: AuthenticatedUser,
   client: StripeClient,
   deps: CourseCheckoutDeps,
+  wallet: boolean,
 ): Promise<Json | CartError | 'retry'> {
   let context: CheckoutContext;
   try {
@@ -488,6 +564,7 @@ async function createSession(
       couponCode: cart.couponCode,
       oxxoExpiresDays: context.oxxoExpiresDays,
       nowMs: deps.now(),
+      wallet,
     });
   let created = await stripeCall(client, 'POST', '/v1/checkout/sessions', paramsFor(customerId));
   if (!created.ok && known && isMissingCustomer(created)) {
@@ -501,7 +578,9 @@ async function createSession(
   }
   const sessionId = asString(created.body.id);
   const url = asString(created.body.url);
-  if (!sessionId || !url) {
+  // El secreto de la sesión de los botones es del navegador que lo pidió. Va en la respuesta y no se guarda
+  const clientSecret = asString(created.body.client_secret);
+  if (!sessionId || (wallet ? !clientSecret : !url)) {
     deps.log(`Stripe creó la sesión de la compra ${cart.checkoutId} sin id o sin dirección`);
     return 'provider';
   }
@@ -524,7 +603,47 @@ async function createSession(
     );
     return attached.ok ? 'retry' : 'provider';
   }
-  return { status: 'open', checkoutId: cart.checkoutId, url };
+  return wallet
+    ? { status: 'wallet', checkoutId: cart.checkoutId, clientSecret }
+    : { status: 'open', checkoutId: cart.checkoutId, url };
+}
+
+/**
+ * Vence la sesión de tarjeta sin pagar del mismo carrito, para que el alumno pueda pagar con Mercado Pago. La base la
+ * devuelve al pedir el mismo carrito con card. freed si quedó cerrada, paid si ya se pagó o espera un cobro, y
+ * none si no había nada que liberar o algo falló (se contesta pending_overlap como antes)
+ */
+async function freeOpenCardSession(
+  input: CartRequest,
+  userId: string,
+  client: StripeClient,
+  deps: CourseCheckoutDeps,
+): Promise<'freed' | 'paid' | 'none'> {
+  if ((deps.env.STRIPE_SECRET_KEY ?? '') === '') return 'none';
+  const opened = await callRpc(deps, 'open_course_checkout', {
+    p_user: userId,
+    p_products: input.productIds,
+    p_method: 'card',
+    p_coupon: input.couponCode,
+    p_expected_cents: input.expectedCents,
+    ...(input.useCredits ? { p_use_credits: true } : {}),
+  });
+  if (!opened.ok) return 'none';
+  const result = parseOpened(opened.data);
+  if (!result.ok || result.cart.method !== 'card') return 'none';
+  const cart = result.cart;
+  // Sin sesión la base ya la cancela en el siguiente intento con Mercado Pago
+  if (cart.sessionId === null) return 'freed';
+  const session = await readSession(client, cart.sessionId);
+  if (!session) return 'none';
+  if (session.status === 'complete') return 'paid';
+  if (session.status === 'open' && !(await expireSession(client, cart.sessionId))) return 'none';
+  const closed = await callRpc(deps, 'close_cart_for_session', {
+    p_checkout: cart.checkoutId,
+    p_session: cart.sessionId,
+    p_status: session.status === 'open' ? 'canceled' : 'expired',
+  });
+  return closed.ok && closed.data === true ? 'freed' : 'none';
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -11,13 +11,17 @@ import type { WalletProblem } from '@/i18n/wallet';
  * Cómo se ven los botones. Solo Apple Pay y Google Pay, a una columna y sin menú de más opciones, con el
  * texto de suscripción. En tema oscuro, los colores que Apple y Google piden para fondos oscuros
  */
-export function walletElementOptions(dark: boolean): StripeCheckoutExpressCheckoutElementOptions {
+export function walletElementOptions(
+  dark: boolean,
+  /** subscribe en Suscripción. buy en la compra de cursos */
+  kind: 'subscribe' | 'buy' = 'subscribe',
+): StripeCheckoutExpressCheckoutElementOptions {
   return {
     buttonHeight: 44,
     buttonTheme: dark
       ? { applePay: 'white-outline', googlePay: 'white' }
       : { applePay: 'black', googlePay: 'black' },
-    buttonType: { applePay: 'subscribe', googlePay: 'subscribe' },
+    buttonType: { applePay: kind, googlePay: kind },
     layout: { maxColumns: 1, overflow: 'never' },
     paymentMethodOrder: undefined,
     paymentMethods: {

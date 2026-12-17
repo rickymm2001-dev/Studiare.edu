@@ -5,11 +5,12 @@
 // equivale, que es informativo (savings.ts). Con la bandera courseCart apagada la ruta lleva al catálogo y todo sigue
 // como antes, con la compra directa de un curso. Con la bandera courseMercadoPago la única forma de pago es Mercado
 // Pago, y ahí el alumno elige tarjeta, OXXO, SPEI o saldo
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
-import type { CartMethod } from '@/data/commerce/cartCheckout';
+import type { CartCheckoutResult, CartMethod } from '@/data/commerce/cartCheckout';
+import { readWalletSetup } from '@/features/billing/wallet/walletSetup';
 import { CART_MAX_LINES, removeFromCart } from '@/data/commerce/cartStore';
 import { useSignedOut } from '@/features/catalog/useSignedOut';
 import { usePageRestored } from '@/features/shared/usePageRestored';
@@ -52,6 +53,9 @@ const text = t.lanes.cart;
 const price = (mxn: number): string => t.billing.price(mxn);
 const catalogPath = t.lanes.content.paths.store;
 const resultPath = t.lanes.commerce.paths.purchaseResult;
+
+// Los botones de Apple Pay y Google Pay se cargan aparte, con Stripe.js, solo con la bandera y la llave publicable
+const CourseWalletPay = lazy(() => import('@/features/billing/wallet/CourseWalletPay'));
 const NO_ACCESS: readonly AccessEntry[] = [];
 
 export interface CartScreenProps {
@@ -61,6 +65,8 @@ export interface CartScreenProps {
   mercadoPago?: () => boolean;
   /** Si la bandera courseWallets está prendida. Se inyecta en pruebas */
   wallets?: () => boolean;
+  /** La llave publicable de Stripe para los botones directos. null sin llave. Se inyecta en pruebas */
+  walletKey?: () => string | null;
   quote?: QuoteCartFn;
   start?: StartCartFn;
   /** Cómo se sale a la página de pago. Por omisión cambia la dirección del navegador */
@@ -90,6 +96,7 @@ export function CartScreen({
 function CartBody({
   mercadoPago = () => isFeatureEnabled('courseMercadoPago'),
   wallets = () => isFeatureEnabled('courseWallets'),
+  walletKey = () => readWalletSetup(true)?.publishableKey ?? null,
   quote = quoteWithCloud,
   start = startWithCloud,
   redirect = (url) => {
@@ -106,6 +113,8 @@ function CartBody({
   const cloudSignedOut = useSignedOut();
   const withMercadoPago = mercadoPago();
   const withWallets = wallets();
+  // Con la llave, Apple Pay y Google Pay son dos botones directos y ya no hace falta la opción que lleva a Stripe
+  const directKey = withWallets ? walletKey() : null;
   const [requested, setRequested] = useState<string | null>(null);
   // null es que no ha dicho nada. Los créditos nunca se usan sin que el alumno lo pida
   const [useCredits, setUseCredits] = useState<boolean | null>(null);
@@ -205,7 +214,7 @@ function CartBody({
   // Con Mercado Pago es Mercado Pago, o la tarjeta de Stripe si courseWallets la ofrece y el alumno la eligió. Si no, y el
   // total pasa del tope de OXXO, la forma de pago elegida cae a tarjeta sin tocar lo que el alumno había escogido
   const effectiveMethod: CartMethod = withMercadoPago
-    ? withWallets && method === 'card'
+    ? withWallets && directKey === null && method === 'card'
       ? 'card'
       : 'mercadopago'
     : oxxoOver && method === 'oxxo'
@@ -242,6 +251,10 @@ function CartBody({
       return;
     }
     setBusy(false);
+    showFailure(result);
+  };
+
+  const showFailure = (result: Extract<CartCheckoutResult, { ok: false }>) => {
     if (result.reason === 'price_changed') {
       setChanged(true);
       q.reload();
@@ -418,12 +431,36 @@ function CartBody({
                       oxxoMaxMxn={oxxoMax}
                       oxxoOver={oxxoOver}
                       mercadoPago={withMercadoPago}
-                      wallets={withWallets}
+                      wallets={withWallets && directKey === null}
                     />
                   ) : null}
                 </div>
               </CartPanel>
               <div className={summaryCard}>
+                {directKey && quoted && blocking === null && !q.refreshing ? (
+                  <Suspense fallback={null}>
+                    <CourseWalletPay
+                      publishableKey={directKey}
+                      request={{
+                        productIds: quoted.lines.map((line) => line.productId),
+                        couponCode: quoted.couponCode,
+                        expectedTotalCents: quoted.amountCents,
+                        ...(quoted.creditsMxn > 0 ? { useCredits: true } : {}),
+                      }}
+                      start={start}
+                      onPaid={(checkoutId) => {
+                        void navigate(`${resultPath}?carrito=${checkoutId}`);
+                      }}
+                      onPending={(checkoutId) => {
+                        void navigate(`${resultPath}?carrito=${checkoutId}`);
+                      }}
+                      onFailure={(result) => {
+                        setFailure(null);
+                        showFailure(result);
+                      }}
+                    />
+                  </Suspense>
+                ) : null}
                 <p
                   role="alert"
                   aria-live="assertive"

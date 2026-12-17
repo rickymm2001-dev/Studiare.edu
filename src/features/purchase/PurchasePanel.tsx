@@ -2,10 +2,11 @@
 // un bloque o una materia. No sabe de precios, los recibe ya leídos de product_prices. El servidor decide el cobro.
 // Con la bandera courseMercadoPago la única forma de pago es Mercado Pago, y la compra va por create-cart-checkout como
 // un carrito de ese solo curso, sin cupón y con el precio que el panel ya muestra como total esperado
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import { readWalletSetup } from '@/features/billing/wallet/walletSetup';
 import type { CartCheckoutFailureReason } from '@/data/commerce/cartCheckout';
 import type { CourseCheckoutResult, CourseMethod } from '@/data/commerce/courseCheckout';
 import {
@@ -38,6 +39,8 @@ export interface PurchasePanelProps {
   mercadoPago?: boolean;
   /** Si la bandera courseWallets está prendida. Se inyecta en pruebas */
   wallets?: boolean;
+  /** La llave publicable de Stripe para los botones directos. null sin llave. Se inyecta en pruebas */
+  walletKey?: string | null;
   /** Cómo se sale a la página de pago. Por omisión cambia la dirección del navegador */
   redirect?: (url: string) => void;
   demo?: boolean;
@@ -63,6 +66,9 @@ function cartFailureText(reason: CartCheckoutFailureReason): string {
   }
 }
 
+// Los botones de Apple Pay y Google Pay se cargan aparte, con Stripe.js, solo con la bandera y la llave publicable
+const CourseWalletPay = lazy(() => import('@/features/billing/wallet/CourseWalletPay'));
+
 export function PurchasePanel({
   productId,
   title,
@@ -71,6 +77,7 @@ export function PurchasePanel({
   startCart = startCartWithCloud,
   mercadoPago = isFeatureEnabled('courseMercadoPago'),
   wallets = isFeatureEnabled('courseWallets'),
+  walletKey = wallets ? (readWalletSetup(true)?.publishableKey ?? null) : null,
   redirect = (url) => {
     window.location.assign(url);
   },
@@ -80,6 +87,9 @@ export function PurchasePanel({
   const [method, setMethod] = useState<CourseMethod>('card');
   // Con Mercado Pago y courseWallets, si el alumno eligió Apple Pay, Google Pay o tarjeta con Stripe
   const [viaWallet, setViaWallet] = useState(false);
+  // Con la llave, Apple Pay y Google Pay son dos botones directos y ya no hace falta la opción que lleva a Stripe
+  const directKey = wallets ? walletKey : null;
+  const walletOption = wallets && directKey === null;
   const [busy, setBusy] = useState(false);
   // Al volver de la página de pago con atrás, el botón deja de decir «Procesando…»
   usePageRestored(() => {
@@ -133,7 +143,7 @@ export function PurchasePanel({
         setBusy(false);
         return;
       }
-      await submitCart(priceMxn, wallets && viaWallet ? 'card' : 'mercadopago');
+      await submitCart(priceMxn, walletOption && viaWallet ? 'card' : 'mercadopago');
       return;
     }
     await submitStripe();
@@ -155,12 +165,34 @@ export function PurchasePanel({
           {priceMxn === null ? text.priceMissing : t.billing.price(priceMxn)}
         </span>
       </p>
+      {directKey && priceMxn !== null && !demo ? (
+        <Suspense fallback={null}>
+          <CourseWalletPay
+            publishableKey={directKey}
+            request={{
+              productIds: [productId],
+              couponCode: null,
+              expectedTotalCents: Math.round(priceMxn * 100),
+            }}
+            start={startCart}
+            onPaid={(checkoutId) => {
+              void navigate(`${t.lanes.commerce.paths.purchaseResult}?carrito=${checkoutId}`);
+            }}
+            onPending={(checkoutId) => {
+              void navigate(`${t.lanes.commerce.paths.purchaseResult}?carrito=${checkoutId}`);
+            }}
+            onFailure={(result) => {
+              setFailure(cartFailureText(result.reason));
+            }}
+          />
+        </Suspense>
+      ) : null}
       {mercadoPago ? (
         // Con Mercado Pago ahí el alumno escoge tarjeta, OXXO, SPEI o saldo. Con courseWallets se suma Apple Pay, Google
         // Pay o tarjeta con Stripe
         <RadioCards<'mercadopago' | 'card'>
           legend={text.methodsLabel}
-          value={wallets && viaWallet ? 'card' : 'mercadopago'}
+          value={walletOption && viaWallet ? 'card' : 'mercadopago'}
           onValueChange={(value) => {
             setViaWallet(value === 'card');
           }}
@@ -170,7 +202,7 @@ export function PurchasePanel({
               label: text.methods.mercadopago.label,
               description: text.methods.mercadopago.hint,
             },
-            ...(wallets
+            ...(walletOption
               ? [
                   {
                     value: 'card' as const,
@@ -187,7 +219,8 @@ export function PurchasePanel({
           value={method}
           onValueChange={setMethod}
           options={(['card', 'oxxo', 'spei'] as const).map((value) => {
-            const shown = wallets && value === 'card' ? text.methods.wallets : text.methods[value];
+            const shown =
+              walletOption && value === 'card' ? text.methods.wallets : text.methods[value];
             return { value, label: shown.label, description: shown.hint };
           })}
         />

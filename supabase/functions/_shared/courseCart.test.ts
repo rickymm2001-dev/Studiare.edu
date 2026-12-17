@@ -456,6 +456,212 @@ describe('handleCreateCartCheckout', () => {
   });
 });
 
+describe('botones de Apple Pay y Google Pay del carrito (ui wallet)', () => {
+  const walletCreated = {
+    'POST /v1/checkout/sessions': {
+      body: {
+        id: 'cs_test_w',
+        url: null,
+        client_secret: 'cs_test_w_secret_x',
+        amount_total: 36000,
+        expires_at: 1797000000,
+      },
+    },
+  };
+
+  it('la sesión es la de tarjeta con ui_mode elements, return_url y sin custom_text ni success_url', () => {
+    const params = cartSessionParams({
+      appUrl: APP,
+      userId: USER,
+      customerId: 'cus_1',
+      checkoutId: CHECKOUT,
+      method: 'card',
+      lines: [
+        {
+          orderId: O1,
+          productId: P1,
+          title: 'Mediastino',
+          amountCents: 9000,
+          discountCents: 0,
+          creditsCents: 0,
+        },
+      ],
+      couponCode: null,
+      oxxoExpiresDays: 3,
+      nowMs: Date.parse('2026-12-10T10:00:00Z'),
+      wallet: true,
+    });
+    expect(params.get('ui_mode')).toBe('elements');
+    expect(params.get('return_url')).toContain(CHECKOUT);
+    expect(params.get('success_url')).toBeNull();
+    expect(params.get('cancel_url')).toBeNull();
+    expect(params.get('custom_text[submit][message]')).toBeNull();
+    expect(params.get('allowed_payment_method_types[0]')).toBe('card');
+    expect(params.get('metadata[mode]')).toBe('course_cart');
+  });
+
+  it('contesta el secreto de la sesión en lugar de una dirección', async () => {
+    const db = fakeRpc({ open_course_checkout: opened(), attach_cart_session: okData(true) });
+    const stripe = fakeStripe(walletCreated);
+    const response = await handleCreateCartCheckout(
+      post(body({ ui: 'wallet' })),
+      deps(db.rpc, stripe.fetch),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await readJson(response)).toEqual({
+      status: 'wallet',
+      checkoutId: CHECKOUT,
+      clientSecret: 'cs_test_w_secret_x',
+    });
+    expect(new URLSearchParams(stripe.calls[0]?.body).get('ui_mode')).toBe('elements');
+  });
+
+  it('solo con tarjeta. Con OXXO o un ui desconocido contesta 400 sin llamar a la base', async () => {
+    for (const extra of [{ ui: 'wallet', method: 'oxxo' }, { ui: 'otro' }]) {
+      const db = fakeRpc({});
+      const response = await handleCreateCartCheckout(
+        post(body(extra)),
+        deps(db.rpc, fakeStripe({}).fetch),
+      );
+      expect(response.status).toBe(400);
+      expect(db.calls).toHaveLength(0);
+    }
+  });
+
+  it('una sesión de la página de Stripe abierta se vence y se abre la de los botones', async () => {
+    const db = fakeRpc({
+      open_course_checkout: [
+        opened({ existing: true, checkout_session_id: 'cs_test_1' }),
+        opened(),
+      ],
+      close_cart_for_session: okData(true),
+      attach_cart_session: okData(true),
+    });
+    const stripe = fakeStripe({
+      'GET /v1/checkout/sessions/cs_test_1': {
+        body: { status: 'open', url: 'https://checkout.stripe.com/c/1', ui_mode: 'hosted' },
+      },
+      'POST /v1/checkout/sessions/cs_test_1/expire': { body: { status: 'expired' } },
+      ...walletCreated,
+    });
+    const response = await handleCreateCartCheckout(
+      post(body({ ui: 'wallet' })),
+      deps(db.rpc, stripe.fetch),
+    );
+    expect((await readJson(response)).status).toBe('wallet');
+  });
+
+  it('una sesión de botones abierta se reusa con su secreto', async () => {
+    const db = fakeRpc({
+      open_course_checkout: opened({ existing: true, checkout_session_id: 'cs_test_w' }),
+    });
+    const stripe = fakeStripe({
+      'GET /v1/checkout/sessions/cs_test_w': {
+        body: {
+          status: 'open',
+          url: null,
+          ui_mode: 'elements',
+          client_secret: 'cs_test_w_secret_x',
+        },
+      },
+    });
+    const response = await handleCreateCartCheckout(
+      post(body({ ui: 'wallet' })),
+      deps(db.rpc, stripe.fetch),
+    );
+    expect(await readJson(response)).toEqual({
+      status: 'wallet',
+      checkoutId: CHECKOUT,
+      clientSecret: 'cs_test_w_secret_x',
+    });
+    expect(stripe.calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('si después elige Mercado Pago, la sesión de los botones sin pagar se vence y se intenta otra vez', async () => {
+    const db = fakeRpc({
+      open_course_checkout: [
+        okData({ ok: false, reason: 'pending_overlap' }),
+        opened({ existing: true, checkout_session_id: 'cs_test_w' }),
+        okData({ ok: false, reason: 'already_owned', product_id: P1 }),
+      ],
+      close_cart_for_session: okData(true),
+    });
+    const stripe = fakeStripe({
+      'GET /v1/checkout/sessions/cs_test_w': { body: { status: 'open', ui_mode: 'elements' } },
+      'POST /v1/checkout/sessions/cs_test_w/expire': { body: { status: 'expired' } },
+    });
+    const withMp = deps(db.rpc, stripe.fetch);
+    withMp.env = { ...ENV, MERCADOPAGO_ACCESS_TOKEN: 'mp_falso' };
+    const response = await handleCreateCartCheckout(post(body({ method: 'mercadopago' })), withMp);
+    expect(db.calls.map((c) => [c.name, c.args.p_method ?? c.args.p_status])).toEqual([
+      ['open_course_checkout', 'mercadopago'],
+      ['open_course_checkout', 'card'],
+      ['close_cart_for_session', 'canceled'],
+      ['open_course_checkout', 'mercadopago'],
+    ]);
+    expect(response.status).toBe(409);
+  });
+
+  it('release vence la sesión de botones de la compra anterior antes de abrir la nueva', async () => {
+    const db = fakeRpc({
+      open_course_checkout: [
+        opened({ existing: true, checkout_session_id: 'cs_test_old' }),
+        opened(),
+      ],
+      close_cart_for_session: okData(true),
+      attach_cart_session: okData(true),
+    });
+    const stripe = fakeStripe({
+      'GET /v1/checkout/sessions/cs_test_old': { body: { status: 'open', ui_mode: 'elements' } },
+      'POST /v1/checkout/sessions/cs_test_old/expire': { body: { status: 'expired' } },
+      ...walletCreated,
+    });
+    const release = { productIds: [P1], couponCode: null, expectedTotalCents: 9000 };
+    const response = await handleCreateCartCheckout(
+      post(body({ ui: 'wallet', release })),
+      deps(db.rpc, stripe.fetch),
+    );
+    expect((await readJson(response)).status).toBe('wallet');
+    expect(db.calls[0]?.args).toMatchObject({
+      p_products: [P1],
+      p_method: 'card',
+      p_expected_cents: 9000,
+    });
+    expect(db.calls[1]).toMatchObject({
+      name: 'close_cart_for_session',
+      args: { p_session: 'cs_test_old' },
+    });
+  });
+
+  it('un release mal formado hace inválida la petición', async () => {
+    const db = fakeRpc({});
+    const response = await handleCreateCartCheckout(
+      post(body({ release: { productIds: ['x'], expectedTotalCents: 1 } })),
+      deps(db.rpc, fakeStripe({}).fetch),
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it('si la sesión de los botones ya se pagó, Mercado Pago sigue contestando pago pendiente', async () => {
+    const db = fakeRpc({
+      open_course_checkout: [
+        okData({ ok: false, reason: 'pending_overlap' }),
+        opened({ existing: true, checkout_session_id: 'cs_test_w' }),
+      ],
+    });
+    const stripe = fakeStripe({
+      'GET /v1/checkout/sessions/cs_test_w': { body: { status: 'complete', ui_mode: 'elements' } },
+    });
+    const withMp = deps(db.rpc, stripe.fetch);
+    withMp.env = { ...ENV, MERCADOPAGO_ACCESS_TOKEN: 'mp_falso' };
+    const response = await handleCreateCartCheckout(post(body({ method: 'mercadopago' })), withMp);
+    expect(response.status).toBe(409);
+    expect((await readJson(response)).error).toBe('pending_overlap');
+    expect(stripe.calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+});
+
 describe('handleCartEvent', () => {
   const event = (type: string, object: Record<string, unknown>, id = 'evt_1') => ({
     id,

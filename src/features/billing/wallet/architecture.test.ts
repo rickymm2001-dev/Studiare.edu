@@ -59,8 +59,16 @@ describe('arquitectura de Stripe.js (B17)', () => {
       'features/billing/CheckoutOptions.tsx',
     ]);
     expect(filesThat((code) => code.includes('.initCheckoutElementsSdk('))).toEqual([
+      'features/billing/wallet/CourseWalletPay.tsx',
       'features/billing/wallet/WalletPay.tsx',
     ]);
+  });
+
+  it('CourseWalletPay, los botones de la compra de cursos, solo se carga con lazy', () => {
+    expect(filesThat((code) => /from\s+['"][^'"]*\/CourseWalletPay['"]/.test(code))).toEqual([]);
+    expect(
+      filesThat((code) => /import\(\s*['"][^'"]*\/CourseWalletPay['"]\s*\)/.test(code)),
+    ).toEqual(['features/cart/CartScreen.tsx', 'features/purchase/PurchasePanel.tsx']);
   });
 
   it('la dirección del script de Stripe solo está en la lista de orígenes de la política', () => {

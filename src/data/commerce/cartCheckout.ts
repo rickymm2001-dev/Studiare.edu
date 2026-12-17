@@ -262,6 +262,8 @@ const KNOWN: readonly CartCheckoutFailureReason[] = [
 export type CartCheckoutResult =
   | { ok: true; kind: 'open'; checkoutId: string; url: string }
   | { ok: true; kind: 'pending_payment'; checkoutId: string; method: CartMethod }
+  /** Con ui wallet. El secreto de la sesión de los botones de Apple Pay y Google Pay. No se guarda */
+  | { ok: true; kind: 'wallet'; checkoutId: string; clientSecret: string }
   | {
       ok: false;
       reason: CartCheckoutFailureReason;
@@ -272,6 +274,11 @@ export type CartCheckoutResult =
     };
 
 const OpenSchema = z.object({ status: z.literal('open'), checkoutId: z.uuid(), url: z.string() });
+const WalletSchema = z.object({
+  status: z.literal('wallet'),
+  checkoutId: z.uuid(),
+  clientSecret: z.string().min(1),
+});
 const PendingSchema = z.object({
   status: z.literal('pending_payment'),
   checkoutId: z.uuid(),
@@ -287,13 +294,74 @@ export interface CartCheckoutInput {
   expectedTotalCents: number;
   /** true cuando el total que vio ya trae créditos restados */
   useCredits?: boolean;
+  /** Solo con card y la bandera courseWallets. Pide la sesión de los botones de Apple Pay y Google Pay */
+  wallet?: boolean;
 }
+
+// La última compra que abrió los botones de Apple Pay y Google Pay en este navegador. Si el alumno cambia el carrito
+// o elige Mercado Pago, viaja como release para que el servidor venza esa sesión sin pagar antes de abrir otra
+const WALLET_RELEASE_KEY = 'studiare.wallet-release.v1';
+
+const ReleaseSchema = z.object({
+  productIds: z.array(z.uuid()).min(1),
+  couponCode: z.string().nullable(),
+  expectedTotalCents: z.number().int().positive(),
+  useCredits: z.boolean().optional(),
+});
+type WalletRelease = z.infer<typeof ReleaseSchema>;
+
+function walletStorage(): Storage | null {
+  try {
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function readRelease(): WalletRelease | null {
+  try {
+    const raw = walletStorage()?.getItem(WALLET_RELEASE_KEY);
+    if (!raw) return null;
+    const parsed = ReleaseSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeRelease(value: WalletRelease | null): void {
+  try {
+    const target = walletStorage();
+    if (!target) return;
+    if (value === null) target.removeItem(WALLET_RELEASE_KEY);
+    else target.setItem(WALLET_RELEASE_KEY, JSON.stringify(value));
+  } catch {
+    // Sin almacenamiento la sesión anterior vence sola a los 31 minutos
+  }
+}
+
+function releaseOf(input: CartCheckoutInput): WalletRelease {
+  return {
+    productIds: [...input.productIds],
+    couponCode: input.couponCode,
+    expectedTotalCents: input.expectedTotalCents,
+    ...(input.useCredits ? { useCredits: true } : {}),
+  };
+}
+
+const sameRelease = (a: WalletRelease, b: WalletRelease) =>
+  JSON.stringify({ ...a, useCredits: a.useCredits ?? false }) ===
+  JSON.stringify({ ...b, useCredits: b.useCredits ?? false });
 
 /** Pide la compra a create-cart-checkout. Ningún monto viaja desde aquí salvo el total que el alumno vio */
 export async function startCartCheckout(
   cloud: SupabaseClient,
   input: CartCheckoutInput,
 ): Promise<CartCheckoutResult> {
+  const asWallet = input.wallet === true && input.method === 'card';
+  const previous = readRelease();
+  const release =
+    previous && !(asWallet && sameRelease(previous, releaseOf(input))) ? previous : null;
   try {
     const reply = await cloud.functions.invoke<unknown>('create-cart-checkout', {
       body: {
@@ -302,6 +370,8 @@ export async function startCartCheckout(
         couponCode: input.couponCode,
         expectedTotalCents: input.expectedTotalCents,
         ...(input.useCredits ? { useCredits: true } : {}),
+        ...(asWallet ? { ui: 'wallet' } : {}),
+        ...(release ? { release } : {}),
       },
     });
     if (reply.error) {
@@ -327,7 +397,19 @@ export async function startCartCheckout(
       const provider = input.method === 'mercadopago' ? 'mercadopago' : 'stripe';
       if (!isAllowedCheckoutUrl(open.data.url, provider))
         return { ok: false, reason: 'unsafe_url' };
+      // La sesión anterior de los botones ya se venció en el servidor
+      if (release) writeRelease(null);
       return { ok: true, kind: 'open', checkoutId: open.data.checkoutId, url: open.data.url };
+    }
+    const wallet = WalletSchema.safeParse(reply.data);
+    if (wallet.success && asWallet) {
+      writeRelease(releaseOf(input));
+      return {
+        ok: true,
+        kind: 'wallet',
+        checkoutId: wallet.data.checkoutId,
+        clientSecret: wallet.data.clientSecret,
+      };
     }
     const pending = PendingSchema.safeParse(reply.data);
     if (pending.success) {

@@ -435,3 +435,83 @@ describe('fetchCheckoutStatus', () => {
   });
 });
 /* eslint-enable @typescript-eslint/unbound-method -- fin del bloque de espías */
+
+describe('startCartCheckout con los botones de Apple Pay y Google Pay', () => {
+  const store = new Map<string, string>();
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => store.set(key, value),
+    removeItem: (key: string) => store.delete(key),
+  });
+  // Una nube que guarda los cuerpos que recibió create-cart-checkout
+  const bodiesCloud = (data: unknown) => {
+    const bodies: Record<string, unknown>[] = [];
+    const cloud = {
+      functions: {
+        invoke: (_name: string, init: { body: Record<string, unknown> }) => {
+          bodies.push(init.body);
+          return Promise.resolve({ data, error: null });
+        },
+      },
+    } as unknown as SupabaseClient;
+    return { cloud, bodies };
+  };
+  const walletInput = {
+    productIds: [A],
+    method: 'card' as const,
+    couponCode: null,
+    expectedTotalCents: 9000,
+    wallet: true,
+  };
+  const walletReply = { status: 'wallet', checkoutId: CHECKOUT, clientSecret: 'cs_1_secret_x' };
+
+  it('pide ui wallet, lee el secreto y recuerda la compra para soltarla después', async () => {
+    store.clear();
+    const { cloud, bodies } = bodiesCloud(walletReply);
+    expect(await startCartCheckout(cloud, walletInput)).toEqual({
+      ok: true,
+      kind: 'wallet',
+      checkoutId: CHECKOUT,
+      clientSecret: 'cs_1_secret_x',
+    });
+    expect(bodies[0]).toEqual({
+      productIds: [A],
+      method: 'card',
+      couponCode: null,
+      expectedTotalCents: 9000,
+      ui: 'wallet',
+    });
+    expect(store.size).toBe(1);
+  });
+
+  it('la misma compra no se suelta a sí misma, y otra la manda como release', async () => {
+    const same = bodiesCloud(walletReply);
+    await startCartCheckout(same.cloud, walletInput);
+    expect(same.bodies[0]?.release).toBeUndefined();
+    const mp = bodiesCloud({
+      status: 'open',
+      checkoutId: CHECKOUT,
+      url: 'https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=1-abc',
+    });
+    await startCartCheckout(mp.cloud, {
+      productIds: [A],
+      method: 'mercadopago',
+      couponCode: null,
+      expectedTotalCents: 9000,
+    });
+    expect(mp.bodies[0]?.release).toEqual({
+      productIds: [A],
+      couponCode: null,
+      expectedTotalCents: 9000,
+    });
+    // Abierta la otra, ya no queda nada que soltar
+    expect(store.size).toBe(0);
+  });
+
+  it('sin wallet no acepta una sesión de botones', async () => {
+    store.clear();
+    const { cloud } = bodiesCloud(walletReply);
+    const result = await startCartCheckout(cloud, { ...walletInput, wallet: false });
+    expect(result).toEqual({ ok: false, reason: 'failed' });
+  });
+});

@@ -368,3 +368,10 @@ Los incidentes paid_after_close y duplicate_payment se devuelven desde el panel 
 - Checkout Pro de Mercado Pago no ofrece Apple Pay ni Google Pay en México. La página de pago de Stripe sí, sola, en los aparatos que los tienen, con la sesión de tarjeta de siempre y sin registrar dominio
 - La bandera courseWallets, apagada en los tres entornos y solo de la app. Prendida con courseMercadoPago, el carrito y la compra de un solo curso ofrecen Mercado Pago (elegido de entrada) y «Apple Pay, Google Pay o tarjeta», que abre la sesión card de create-cart-checkout. Prendida sin Mercado Pago, la opción Tarjeta cambia de nombre y explica lo mismo
 - Para prenderla. Cuenta real de Stripe activa, webhook publicado, Apple Pay y Google Pay activos en Settings, Payment methods del panel de Stripe, y la bandera en platform_settings, clave feature_flags, con el mismo SQL de expressWallets cambiando el nombre
+
+### Botones directos (17 de diciembre de 2026)
+
+- Ricardo pidió dos botones, uno de Apple Pay y otro de Google Pay, que cobren ahí mismo sin llevar a la página de Stripe
+- Con VITE_STRIPE_PUBLISHABLE_KEY puesta y courseWallets prendida, el carrito y la compra de un curso muestran el Express Checkout Element (CourseWalletPay.tsx, carga diferida) arriba de Mercado Pago. Sin la llave queda la opción de antes, que lleva a la página de Stripe
+- create-cart-checkout acepta ui wallet solo con method card. Abre una Checkout Session con ui_mode elements y devuelve el client_secret, sin guardarlo. Si el alumno luego elige Mercado Pago, el campo release o el propio choque pending_overlap vencen esa sesión antes de abrir la de Mercado Pago. Una sesión ya pagada nunca se vence
+- El dominio studiare.com.mx quedó registrado y verificado en Dominios del método de pago del modo real el 17 de diciembre de 2026
