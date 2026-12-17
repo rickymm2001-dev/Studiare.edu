@@ -6,11 +6,17 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
 import type { InstructorApi } from '@/data/instructor/api';
+import type { Playback, PlaybackResult } from '@/data/video/lessonVideo';
+import { t } from '@/i18n/es-MX';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { LessonEditor } from './LessonEditor';
 
 vi.setConfig({ testTimeout: 30_000 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // Lo que el panel recuerda de las subidas incompletas vive en la pestaña
+  sessionStorage.clear();
+});
 
 const text = panelsLaneText.instructor;
 
@@ -62,7 +68,13 @@ const withQuiz = (overrides: Parameters<typeof fakeApi>[0] = {}) =>
     ...overrides,
   });
 
-function open(api: InstructorApi) {
+/** Lo que en la página real hace el navegador. Aquí se inyecta, para no depender de un video ni de la nube */
+interface Tools {
+  readDuration?: (file: Blob) => Promise<number | null>;
+  loadPlayback?: (lessonId: string, part: number) => Promise<PlaybackResult>;
+}
+
+function open(api: InstructorApi, tools: Tools = {}) {
   const onChanged = vi.fn();
   render(
     <LessonEditor
@@ -71,10 +83,16 @@ function open(api: InstructorApi) {
       status="draft"
       onChanged={onChanged}
       onDelete={() => Promise.resolve(null)}
+      // Sin dato, como un archivo que el navegador no sabe leer
+      readDuration={tools.readDuration ?? (() => Promise.resolve(null))}
+      loadPlayback={tools.loadPlayback}
     />,
   );
   return { onChanged };
 }
+
+/** El aviso de una acción empieza con este texto. Después puede traer lo que pasó con la duración */
+const noteStarting = (start: string) => screen.findByText((content) => content.startsWith(start));
 
 /** Abre un apartado plegado por su título, como lo hace quien usa la página */
 async function unfold(user: UserEvent, title: string) {
@@ -158,18 +176,23 @@ describe('el video de la clase', () => {
       { target: { files: [new File(['x'], 'clase.mp4', { type: 'video/mp4' })] } },
     );
   };
+  const YOUTUBE = { ...VIDEO, source: 'youtube' };
+  const options = (select: HTMLElement) =>
+    within(select)
+      .getAllByRole('option')
+      .map((option) => option.textContent);
 
-  it('una subida en curso se puede cancelar', async () => {
+  it('una subida cancelada antes de empezar no cambia la clase', async () => {
     const api = withLesson({
       uploadLessonVideo: (input: { signal?: AbortSignal }) =>
         new Promise((resolve) => {
           input.signal?.addEventListener('abort', () => {
-            resolve({ ok: false, reason: 'aborted' });
+            resolve({ ok: false, reason: 'aborted', incomplete: false });
           });
         }),
     });
     const user = userEvent.setup();
-    open(api);
+    const { onChanged } = open(api);
     await screen.findByText(text.lesson.videoEmpty);
     expect(screen.queryByRole('button', { name: text.lesson.videoCancel })).toBeNull();
     choose();
@@ -177,6 +200,84 @@ describe('el video de la clase', () => {
     await user.click(await screen.findByRole('button', { name: text.lesson.videoCancel }));
     expect(await screen.findByText(text.lesson.videoFailed.aborted)).toBeVisible();
     expect(screen.queryByRole('button', { name: text.lesson.videoCancel })).toBeNull();
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it('cancelar a media subida dice que el video quedó incompleto y no lo da por cargado', async () => {
+    // El servidor apunta la clase al video nuevo antes de que suba. Después de cancelar, la clase ya lo trae
+    let registered = false;
+    let stalls = true;
+    const api = withLesson({
+      getLesson: () => Promise.resolve(ok({ ...LESSON, assets: registered ? [VIDEO] : [] })),
+      uploadLessonVideo: (input: { signal?: AbortSignal }) =>
+        new Promise((resolve) => {
+          registered = true;
+          if (!stalls) {
+            resolve({ ok: true });
+            return;
+          }
+          input.signal?.addEventListener('abort', () => {
+            resolve({ ok: false, reason: 'aborted', incomplete: true });
+          });
+        }),
+    });
+    const user = userEvent.setup();
+    const { onChanged } = open(api);
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    await user.click(await screen.findByRole('button', { name: text.lesson.videoCancel }));
+    expect(await screen.findByText(text.lesson.videoIncompleteAfter.aborted(1))).toBeVisible();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(text.lesson.videoIncomplete)).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoReady)).toBeNull();
+    // Cerrar la clase y volver a abrirla no lo da por cargado
+    cleanup();
+    open(api);
+    const list = await screen.findByRole('list', { name: text.lesson.videoListLabel });
+    expect(within(list).getByText(text.lesson.videoIncomplete)).toBeVisible();
+    expect(within(list).queryByText(text.lesson.videoReady)).toBeNull();
+    // Lo que sigue es volver a subir ese mismo video, no agregar otro
+    const what = screen.getByLabelText(text.lesson.partLabel);
+    expect(what).toHaveValue('1');
+    expect(options(what)).toEqual([text.lesson.partNew(2), text.lesson.partRetry(1)]);
+    // Al subirlo completo deja de estar incompleto
+    stalls = false;
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(await noteStarting(text.lesson.videoDone)).toBeVisible();
+    expect(api.uploadLessonVideo.mock.calls[1]?.[0]).toMatchObject({ part: 1 });
+    expect(within(list).getByText(text.lesson.videoReady)).toBeVisible();
+    expect(within(list).queryByText(text.lesson.videoIncomplete)).toBeNull();
+  });
+
+  it('una subida que se corta también deja el video como incompleto', async () => {
+    let cut: (() => void) | null = null;
+    const api = withLesson({
+      getLesson: () => Promise.resolve(ok({ ...LESSON, assets: [VIDEO] })),
+      uploadLessonVideo: () =>
+        new Promise((resolve) => {
+          cut = () => {
+            resolve({ ok: false, reason: 'failed', incomplete: true });
+          };
+        }),
+    });
+    const user = userEvent.setup();
+    open(api);
+    await user.selectOptions(
+      await screen.findByLabelText(text.lesson.partLabel),
+      text.lesson.partReplace(1),
+    );
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    // Mientras sube, ese video ya no se da por cargado. El servidor ya apunta al nuevo
+    expect(await screen.findByText(text.lesson.videoUploadingNow)).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoReady)).toBeNull();
+    (cut as (() => void) | null)?.();
+    expect(await screen.findByText(text.lesson.videoIncompleteAfter.failed(1))).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoUploadingNow)).toBeNull();
+    expect(screen.getByText(text.lesson.videoIncomplete)).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoReady)).toBeNull();
   });
 
   it('el primero se sube sin preguntar qué número de video es', async () => {
@@ -188,10 +289,69 @@ describe('el video de la clase', () => {
     const upload = screen.getByRole('button', { name: text.lesson.videoUpload });
     expect(upload).toBeDisabled();
     choose();
+    // El archivo no se pudo leer. Se dice antes de subir y la duración no se toca
+    expect(await screen.findByText(text.lesson.videoFileDurationUnknown)).toBeVisible();
     await user.click(upload);
-    expect(await screen.findByText(text.lesson.videoDone)).toBeVisible();
+    expect(
+      await screen.findByText(`${text.lesson.videoDone} ${text.lesson.videoDurationFailed}`),
+    ).toBeVisible();
     expect(api.uploadLessonVideo.mock.calls[0]?.[0]).toMatchObject({ lessonId: L1, part: 1 });
+    expect(api.updateLesson).not.toHaveBeenCalled();
     expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('con un solo video, la duración de la clase se toma del archivo al subirlo', async () => {
+    let duration: number | null = null;
+    const api = withLesson({
+      getLesson: () => Promise.resolve(ok({ ...LESSON, durationSeconds: duration })),
+      updateLesson: (_id: string, _title: string, _description: string, seconds: number) => {
+        duration = seconds;
+        return Promise.resolve(ok(true));
+      },
+    });
+    const user = userEvent.setup();
+    open(api, { readDuration: () => Promise.resolve(754) });
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    expect(await screen.findByText(text.lesson.videoFileDuration('12 min 34 s'))).toBeVisible();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(
+      await screen.findByText(
+        `${text.lesson.videoDone} ${text.lesson.videoDurationSaved('12 min 34 s')}`,
+      ),
+    ).toBeVisible();
+    expect(api.updateLesson).toHaveBeenCalledWith(L1, 'Corazón', '', 754);
+    // El campo de minutos muestra la nueva, y guardar otra cosa no la redondea ni la regresa a la anterior
+    await unfold(user, text.lesson.dataTitle);
+    const minutes = screen.getByLabelText(text.lesson.minutesLabel);
+    await waitFor(() => {
+      expect(minutes).toHaveValue('13');
+    });
+    await user.click(screen.getByRole('button', { name: text.save }));
+    await waitFor(() => {
+      expect(api.updateLesson).toHaveBeenLastCalledWith(L1, 'Corazón', '', 754);
+    });
+  });
+
+  it('si la duración ya es la del archivo no la vuelve a guardar, y si no se puede guardar lo dice', async () => {
+    const same = withLesson();
+    const user = userEvent.setup();
+    open(same, { readDuration: () => Promise.resolve(600) });
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(await screen.findByText(text.lesson.videoDone)).toBeVisible();
+    expect(same.updateLesson).not.toHaveBeenCalled();
+    cleanup();
+
+    const broken = withLesson({ updateLesson: () => Promise.resolve(fail('network')) });
+    open(broken, { readDuration: () => Promise.resolve(754) });
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(
+      await screen.findByText(`${text.lesson.videoDone} ${text.lesson.videoDurationFailed}`),
+    ).toBeVisible();
   });
 
   it('con uno cargado deja agregar otro o cambiar el que está', async () => {
@@ -199,18 +359,19 @@ describe('el video de la clase', () => {
       getLesson: () => Promise.resolve(ok({ ...LESSON, assets: [VIDEO] })),
     });
     const user = userEvent.setup();
-    open(api);
+    open(api, { readDuration: () => Promise.resolve(754) });
     const what = await screen.findByLabelText(text.lesson.partLabel);
-    expect(
-      within(what)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual([text.lesson.partNew(2), text.lesson.partReplace(1)]);
+    expect(options(what)).toEqual([text.lesson.partNew(2), text.lesson.partReplace(1)]);
+    // Lo que ya está cargado no se cambia sin pedirlo
+    expect(what).toHaveValue('');
+    expect(screen.queryByText(text.lesson.partReplaceHint)).toBeNull();
     await user.selectOptions(what, text.lesson.partReplace(1));
+    expect(screen.getByText(text.lesson.partReplaceHint)).toBeVisible();
     choose();
     await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
-    expect(await screen.findByText(text.lesson.videoDone)).toBeVisible();
+    expect(await noteStarting(text.lesson.videoDone)).toBeVisible();
     expect(api.uploadLessonVideo.mock.calls[0]?.[0]).toMatchObject({ part: 1 });
+    expect(api.updateLesson).toHaveBeenCalledWith(L1, 'Corazón', '', 754);
     // Ya cambiado, lo siguiente vuelve a ser agregar
     expect(what).toHaveValue('');
     choose();
@@ -218,6 +379,90 @@ describe('el video de la clase', () => {
     await waitFor(() => {
       expect(api.uploadLessonVideo.mock.calls[1]?.[0]).toMatchObject({ part: 2 });
     });
+    // Con dos videos la duración de un archivo ya no es la de la clase
+    expect(
+      await screen.findByText(`${text.lesson.videoDone} ${text.lesson.videoDurationManual}`),
+    ).toBeVisible();
+    expect(api.updateLesson).toHaveBeenCalledTimes(1);
+  });
+
+  it('un video que sigue en YouTube lo dice y sugiere subir su original', async () => {
+    let source = 'youtube';
+    const api = withLesson({
+      getLesson: () => Promise.resolve(ok({ ...LESSON, assets: [{ ...YOUTUBE, source }] })),
+      uploadLessonVideo: () => {
+        source = 'bunny';
+        return Promise.resolve({ ok: true });
+      },
+    });
+    const user = userEvent.setup();
+    open(api);
+    const what = await screen.findByLabelText(text.lesson.partLabel);
+    expect(screen.getByText(text.lesson.videoFallback)).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoReady)).toBeNull();
+    expect(options(what)).toEqual([text.lesson.partNew(2), text.lesson.partOriginal(1)]);
+    expect(what).toHaveValue('1');
+    expect(screen.getByText(text.lesson.partReplaceHint)).toBeVisible();
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(await noteStarting(text.lesson.videoDone)).toBeVisible();
+    expect(api.uploadLessonVideo.mock.calls[0]?.[0]).toMatchObject({ part: 1 });
+    // Ya con su original, deja de pedirlo
+    expect(await screen.findByText(text.lesson.videoReady)).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoFallback)).toBeNull();
+    expect(what).toHaveValue('');
+  });
+
+  it('Ver video abre el reproductor del alumno en esa parte y no manda avance', async () => {
+    const playback: Playback = {
+      mode: 'bunny',
+      embedUrl:
+        'https://player.mediadelivery.net/embed/123/0b8f6a2e-1c3d-4e5f-8a9b-0c1d2e3f4a5b?token=abc&expires=1',
+      expiresAt: '2026-12-20T16:05:00.000Z',
+      part: 1,
+      parts: [
+        { part: 1, title: '', durationSeconds: 600 },
+        { part: 2, title: '', durationSeconds: null },
+      ],
+      durationSeconds: 600,
+      watermark: { email: 'instructor@ejemplo.mx', code: 'A1B2C3D4' },
+      resumeSeconds: 0,
+      progressTracking: true,
+      fallback: false,
+      staff: true,
+    };
+    const loadPlayback = vi.fn((_lesson: string, part: number): Promise<PlaybackResult> =>
+      Promise.resolve({ ok: true, playback: { ...playback, part } }),
+    );
+    const api = withLesson({
+      getLesson: () =>
+        Promise.resolve(ok({ ...LESSON, assets: [VIDEO, { ...YOUTUBE, id: A1, part: 2 }] })),
+    });
+    const user = userEvent.setup();
+    open(api, { loadPlayback });
+    const view = await screen.findByRole('button', { name: text.lesson.videoViewFor(1) });
+    expect(view).toHaveAttribute('aria-expanded', 'false');
+    expect(loadPlayback).not.toHaveBeenCalled();
+    await user.click(view);
+    const region = await screen.findByRole('region', { name: text.lesson.videoViewLabel(1) });
+    expect(await within(region).findByTitle(t.lanes.content.video.frameTitle)).toHaveAttribute(
+      'src',
+      playback.embedUrl,
+    );
+    expect(loadPlayback).toHaveBeenCalledWith(L1, 1);
+    expect(within(region).getByText(t.lanes.content.video.staffNotice)).toBeVisible();
+    expect(view).toHaveAttribute('aria-expanded', 'true');
+    expect(view).toHaveAccessibleName(text.lesson.videoViewCloseFor(1));
+    // El otro video se abre en el mismo lugar
+    await user.click(screen.getByRole('button', { name: text.lesson.videoViewFor(2) }));
+    expect(
+      await screen.findByRole('region', { name: text.lesson.videoViewLabel(2) }),
+    ).toBeVisible();
+    await waitFor(() => {
+      expect(loadPlayback).toHaveBeenLastCalledWith(L1, 2);
+    });
+    await user.click(screen.getByRole('button', { name: text.lesson.videoViewCloseFor(2) }));
+    expect(screen.queryByRole('region', { name: text.lesson.videoViewLabel(2) })).toBeNull();
   });
 });
 

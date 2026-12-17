@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createQuiz,
   getBookingUrl,
@@ -10,6 +10,7 @@ import {
   setBookingUrl,
   setStatus,
   uploadLessonFile,
+  uploadLessonVideo,
   type InstructorCloud,
 } from './instructorApi';
 
@@ -163,5 +164,108 @@ describe('instructorApi', () => {
     );
     expect(await uploadLessonFile(rejected, 'L', file, 'x')).toEqual({ ok: false, reason: 'type' });
     expect(await removeLessonFile(good, 'a')).toEqual({ ok: true });
+  });
+});
+
+describe('uploadLessonVideo', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // Lo que firma lesson-video-upload. Cuando llega, el servidor ya guardó el id del video nuevo en la clase
+  const TARGET = {
+    videoId: '9a8b7c6d-1111-4222-8333-444455556666',
+    part: 1,
+    tus: {
+      endpoint: 'https://video.bunnycdn.com/tusupload',
+      headers: {
+        AuthorizationSignature: 'firma',
+        AuthorizationExpire: '1798000000',
+        VideoId: '9a8b7c6d-1111-4222-8333-444455556666',
+        LibraryId: '123456',
+      },
+    },
+    expiresAt: '2026-12-21T00:00:00.000Z',
+  };
+  const signed = () =>
+    cloudWith(
+      () => Promise.resolve({ data: null, error: null }),
+      () => Promise.resolve({ data: TARGET, error: null }),
+    );
+  const video = () => new File([new Uint8Array(20)], 'clase.mp4', { type: 'video/mp4' });
+  const input = (extra: { signal?: AbortSignal } = {}) => ({
+    lessonId: 'L',
+    part: 1,
+    title: 'Corazón',
+    file: video(),
+    ...extra,
+  });
+
+  it('si el servidor no firma la subida, la clase no cambió', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const denied = cloudWith(
+      () => Promise.resolve({ data: null, error: null }),
+      () =>
+        Promise.resolve({
+          data: null,
+          error: { context: new Response('{"error":"forbidden"}', { status: 403 }) },
+        }),
+    );
+    expect(await uploadLessonVideo(denied, input())).toEqual({
+      ok: false,
+      reason: 'forbidden',
+      incomplete: false,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('sube el archivo a Bunny con lo que firmó el servidor', async () => {
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === 'POST'
+          ? new Response(null, { status: 201, headers: { location: '/tusupload/abc' } })
+          : new Response(null, { status: 204, headers: { 'upload-offset': '20' } }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const cloud = signed();
+    const progress = vi.fn();
+    expect(await uploadLessonVideo(cloud, { ...input(), onProgress: progress })).toEqual({
+      ok: true,
+    });
+    expect(cloud.functions.invoke.mock.calls[0]).toEqual([
+      'lesson-video-upload',
+      { body: { lessonId: 'L', part: 1, title: 'Corazón' } },
+    ]);
+    expect(progress).toHaveBeenLastCalledWith(20, 20);
+  });
+
+  it('si Bunny rechaza o se cae la red después de firmar, el video quedó incompleto', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(null, { status: 500 }))),
+    );
+    expect(await uploadLessonVideo(signed(), input())).toEqual({
+      ok: false,
+      reason: 'failed',
+      incomplete: true,
+    });
+  });
+
+  it('cancelar después de firmar también lo deja incompleto', async () => {
+    const controller = new AbortController();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => {
+        controller.abort();
+        return Promise.reject(new DOMException('cancelada', 'AbortError'));
+      }),
+    );
+    expect(await uploadLessonVideo(signed(), input({ signal: controller.signal }))).toEqual({
+      ok: false,
+      reason: 'aborted',
+      incomplete: true,
+    });
   });
 });

@@ -672,25 +672,56 @@ export const panelsLaneText = {
       dataTitle: 'Nombre, descripción y duración',
       dataHint: 'Lo que lee el alumno en la clase',
       minutesLabel: 'Duración en minutos',
-      minutesHint: 'Opcional. Si la dejas vacía, se toma del video cuando se pueda.',
+      minutesHint:
+        'Opcional. Si la clase tiene un solo video, se llena sola con la duración del archivo cuando lo subes. Con varios videos, escribe tú el total.',
       sample: 'Es una clase de muestra, los alumnos la ven sin pagar.',
       videoTitle: 'Video',
       videoEmpty: 'Esta clase todavía no tiene video.',
       videoListLabel: 'Videos de la clase',
       videoPart: (part: number) => `Video ${part}`,
-      videoFallback: 'Video de respaldo en YouTube',
+      videoFallback: 'Todavía en YouTube. Falta subir el original',
       videoReady: 'Video cargado',
+      videoIncomplete: 'Subida incompleta. Vuelve a subirlo',
+      videoUploadingNow: 'Subiendo. Todavía no se puede ver',
+      videoView: 'Ver video',
+      videoViewFor: (part: number) => `Ver el Video ${part}`,
+      videoViewClose: 'Cerrar el video',
+      videoViewCloseFor: (part: number) => `Cerrar el Video ${part}`,
+      videoViewLabel: (part: number) => `Vista del Video ${part}`,
+      videoViewLoading: 'Cargando el reproductor',
+      videoViewHint:
+        'Así lo ve el alumno. Si lo acabas de subir, puede tardar unos minutos en procesarse. Mientras tanto no se reproduce. Cierra y vuelve a abrir para revisar otra vez.',
       partLabel: 'Qué hacer con el video que subas',
       partNew: (part: number) => `Agregarlo como Video ${part}`,
       partReplace: (part: number) => `Cambiar el Video ${part} por este`,
+      partOriginal: (part: number) =>
+        `Subir el original del Video ${part}, que hoy está en YouTube`,
+      partRetry: (part: number) => `Volver a subir el Video ${part}, que quedó incompleto`,
+      partReplaceHint:
+        'Al empezar la subida, los alumnos dejan de ver la versión que hay ahora. Verán la nueva cuando termine de subirse y de procesarse. Si la clase ya está publicada, hazlo cuando haya pocos alumnos conectados.',
       videoFileLabel: 'Archivo de video',
       videoChoose: 'Elegir video',
       videoNone: 'Ningún video elegido',
+      videoLength: (seconds: number) => {
+        const h = Math.floor(seconds / 3600);
+        const m = Math.floor((seconds % 3600) / 60);
+        const s = seconds % 60;
+        return h > 0 ? `${h} h ${m} min ${s} s` : `${m} min ${s} s`;
+      },
+      videoFileDuration: (length: string) => `Este archivo dura ${length}.`,
+      videoFileDurationUnknown:
+        'No se pudo leer la duración de este archivo. Se puede subir igual, y la duración la escribes en Nombre, descripción y duración.',
       videoUpload: 'Subir video',
       videoUploading: 'Subiendo el video',
       videoCancel: 'Cancelar la subida',
       videoProgress: (percent: number) => `Subiendo el video, ${percent} por ciento`,
       videoDone: 'El video se subió. Puede tardar unos minutos en poder verse.',
+      videoDurationSaved: (length: string) =>
+        `La duración de la clase quedó en ${length}, tomada del archivo.`,
+      videoDurationFailed:
+        'No se pudo guardar la duración de la clase. Escríbela en Nombre, descripción y duración.',
+      videoDurationManual:
+        'Esta clase tiene varios videos, así que su duración no se cambió. Revisa el total en Nombre, descripción y duración.',
       videoFailed: {
         forbidden: 'No puedes subir video a esta clase.',
         not_configured: 'La subida de video todavía no está configurada. Avísale al admin.',
@@ -698,6 +729,12 @@ export const panelsLaneText = {
         provider: 'El servicio de video no contestó. Inténtalo en unos minutos.',
         failed: 'No se pudo subir el video. Revisa tu internet e inténtalo de nuevo.',
         aborted: 'Se canceló la subida.',
+      },
+      videoIncompleteAfter: {
+        aborted: (part: number) =>
+          `Se canceló la subida. El Video ${part} quedó incompleto y nadie lo puede ver, tampoco los alumnos. Vuelve a subirlo.`,
+        failed: (part: number) =>
+          `La subida se cortó. El Video ${part} quedó incompleto y nadie lo puede ver, tampoco los alumnos. Revisa tu internet y vuelve a subirlo.`,
       },
       filesTitle: 'Archivos',
       filesHint:
