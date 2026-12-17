@@ -250,6 +250,10 @@
     {
       "file": "supabase/migrations/20270116000902_rls_initplan.sql",
       "note": "Auditoría del 16 de diciembre. Las reglas por fila calculan auth.uid() e is_active_device() una vez por consulta y no en cada fila. No cambia quién ve qué. Quita el índice repetido questions_case_id_idx"
+    },
+    {
+      "file": "supabase/migrations/20270117000001_instructor_extras.sql",
+      "note": "Lámina 7 del PPT de vistas del 16 de diciembre. Seis datos opcionales del perfil del instructor (formación, especialidad, experiencia docente, logros, motivación y disponibilidad) en instructor_profiles.extras. Los guarda el instructor con save_my_instructor_extras o el administrador con admin_save_instructor_extras, y salen en public_instructor. Redefine instructor_file_approve_bio e instructor_file_json de instructor_file, que va antes en este mismo plan. Ricardo dio su sí y ya está aplicada en la base real"
     }
   ],
   "functions": [
