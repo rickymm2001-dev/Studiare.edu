@@ -234,11 +234,16 @@ export async function loadMyOrders(cloud: SupabaseClient): Promise<MyOrdersResul
   }
 }
 
-/** Las compras que siguen en espera de pago. Una pendiente cuya ficha ya venció no cuenta */
+/**
+ * Las compras que siguen en espera de pago. Una pendiente cuya ficha ya venció no cuenta. Tampoco una con tarjeta,
+ * que se cobra en el momento. Si sigue pendiente es que el alumno cerró la página de pago sin terminar, no hay
+ * ficha ni datos que enseñarle y lo que eligió sigue en su carrito
+ */
 export function pendingOrders(orders: readonly MyOrder[], now: Date): MyOrder[] {
   return orders.filter(
     (order) =>
       order.status === 'pending' &&
+      order.method !== 'card' &&
       (order.expiresAt === null || Date.parse(order.expiresAt) > now.getTime()),
   );
 }

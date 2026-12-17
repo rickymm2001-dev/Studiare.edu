@@ -390,5 +390,7 @@ export const t = {
     title: 'Algo salió mal',
     description: 'Ocurrió un error inesperado en esta pantalla.',
     reload: 'Recargar',
+    updatingTitle: 'Actualizando Studiare',
+    updatingDescription: 'Hay una versión nueva. La estamos cargando, tarda unos segundos.',
   },
 } as const;

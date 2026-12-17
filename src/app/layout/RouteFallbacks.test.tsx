@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+// La pantalla de error de las rutas. Cuando el error es que el archivo de una pantalla ya no existe, porque se
+// publicó una versión nueva, la app pasa sola a esa versión en vez de enseñar el error (src/app/staleChunk.ts)
+import { render, screen } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetStaleChunkRecoveryForTests } from '@/app/staleChunk';
+import { t } from '@/i18n/core';
+
+const applyLatestVersion = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const reportClientError = vi.hoisted(() => vi.fn());
+vi.mock('@/app/applyLatestVersion', () => ({ applyLatestVersion }));
+vi.mock('@/app/errorReporter', () => ({ reportClientError }));
+
+import { RouteErrorScreen } from './RouteFallbacks';
+
+function renderFailing(error: Error) {
+  const router = createMemoryRouter([
+    {
+      path: '/',
+      ErrorBoundary: RouteErrorScreen,
+      children: [
+        {
+          index: true,
+          lazy: () => Promise.reject(error),
+        },
+      ],
+    },
+  ]);
+  render(<RouterProvider router={router} />);
+}
+
+describe('RouteErrorScreen', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    resetStaleChunkRecoveryForTests();
+    applyLatestVersion.mockClear();
+    reportClientError.mockClear();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  it('si falta el archivo de una pantalla, pasa sola a la versión nueva y no enseña el error', async () => {
+    renderFailing(
+      new TypeError('Failed to fetch dynamically imported module: /assets/InviteScreen-abc.js'),
+    );
+    expect(
+      await screen.findByRole('heading', { name: t.routeError.updatingTitle }),
+    ).toBeInTheDocument();
+    expect(applyLatestVersion).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(t.routeError.title)).not.toBeInTheDocument();
+    expect(reportClientError).not.toHaveBeenCalled();
+  });
+
+  it('si ya lo intentó hace un momento, enseña el error con su botón y lo reporta', async () => {
+    sessionStorage.setItem('studiare.version.recarga.v1', String(Date.now()));
+    renderFailing(
+      new TypeError('Failed to fetch dynamically imported module: /assets/InviteScreen-abc.js'),
+    );
+    expect(await screen.findByRole('heading', { name: t.routeError.title })).toBeInTheDocument();
+    expect(applyLatestVersion).not.toHaveBeenCalled();
+    expect(reportClientError).toHaveBeenCalledTimes(1);
+  });
+
+  it('otro error enseña la pantalla de error de siempre', async () => {
+    renderFailing(new Error('Cannot read properties of undefined'));
+    expect(await screen.findByRole('heading', { name: t.routeError.title })).toBeInTheDocument();
+    expect(applyLatestVersion).not.toHaveBeenCalled();
+    expect(reportClientError).toHaveBeenCalledTimes(1);
+  });
+});

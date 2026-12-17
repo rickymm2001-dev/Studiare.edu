@@ -23,7 +23,7 @@ Tratamos los datos de la lista. No tratamos datos sensibles de salud tuyos, porq
 - Cuenta. Tu correo y tu contraseña. La contraseña la guarda de forma protegida el proveedor de autenticación, y Studiare nunca la ve.
 - Nombre completo y universidad. Son opcionales. Los puedes dar al completar tu registro o en tu Perfil, y los cambias o los quitas cuando quieras. Solo los ven tú y el equipo que administra Studiare. Tus instructores y los demás alumnos ven tu alias.
 - Edad mínima. Al crear tu cuenta confirmas que tienes 18 años o más. Guardamos solo la fecha y la hora en que lo confirmaste, no tu fecha de nacimiento.
-- Dispositivos. Tu cuenta puede estar en dos dispositivos y con una sesión activa a la vez. Guardamos un identificador de cada dispositivo, cuándo lo registraste, la última vez que lo usaste y cuándo lo diste de baja. Si entras desde un dispositivo nuevo, te mandamos un código a tu correo.
+- Dispositivos. Tu cuenta solo puede estar abierta en un dispositivo a la vez. Guardamos un identificador de cada dispositivo donde la abres, cuándo lo registraste, la última vez que lo usaste y cuándo lo diste de baja. Si entras desde un dispositivo nuevo, te mandamos un código a tu correo.
 - Avance en las clases. Cuánto ves de cada clase y hasta dónde llegaste, para mostrarte tu avance en Mis cursos y para saber qué parte de lo que compraste viste, que es lo que decide la devolución.
 - Marca de agua. Mientras ves un video, la plataforma pone sobre el reproductor tu correo y un código que identifica tu cuenta. Sirve para desalentar que se comparta o se grabe el contenido y para saber de qué cuenta salió una copia si llega a pasar.
 - Cuestionarios. Tus respuestas, tu calificación y la fecha de cada intento.
@@ -54,7 +54,7 @@ Para lo que necesitamos hacer para darte el servicio.
 - Crear y mantener tu cuenta, confirmar que tienes la edad mínima y que solo tú entres a ella.
 - Reconocer tu cuenta cuando nos escribes o la revisamos, y saber en qué universidades estudian nuestros alumnos, si nos diste tu nombre completo y tu universidad.
 - Cobrar tus compras, activar tu acceso por 12 meses y mostrarte tus cursos, videos, archivos y cuestionarios.
-- Cuidar que la cuenta no se comparta, con la sesión única, el límite de dos dispositivos, el código para dispositivos nuevos y la marca de agua de los videos.
+- Cuidar que la cuenta no se comparta, con la sesión única, el código para dispositivos nuevos y la marca de agua de los videos.
 - Calcular qué parte de lo que compraste has visto, para aplicar la regla de devolución.
 - Llevar tus créditos Studiare y, si eres promotor, tus comisiones, y saber quién invitó a quién para calcularlos.
 - Darte tus herramientas de estudio, como apuntes, repaso espaciado y cuestionarios.

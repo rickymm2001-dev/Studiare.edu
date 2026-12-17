@@ -1,6 +1,12 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { isRouteErrorResponse, Link, useRouteError } from 'react-router';
+import { applyLatestVersion } from '@/app/applyLatestVersion';
 import { reportClientError } from '@/app/errorReporter';
+import {
+  beginStaleChunkRecovery,
+  canRecoverFromStaleChunk,
+  isStaleChunkError,
+} from '@/app/staleChunk';
 import { t } from '@/i18n/core';
 import { Button } from '@/ui/components/button';
 import { ErrorState, LoadingState } from '@/ui/states/states';
@@ -26,11 +32,28 @@ export function NotFoundScreen() {
 export function RouteErrorScreen() {
   const error = useRouteError();
   const notFound = isRouteErrorResponse(error) && error.status === 404;
+  // Después de publicar una versión nueva, la pantalla que el alumno aún no había abierto ya no existe en el
+  // servidor. En vez de enseñarle un error, la app pasa sola a la versión nueva y recarga, una sola vez. Si vuelve
+  // a fallar enseguida se muestra el error con su botón (src/app/staleChunk.ts)
+  const [updating] = useState(
+    () => !notFound && isStaleChunkError(error) && canRecoverFromStaleChunk(),
+  );
   useEffect(() => {
-    if (!notFound) reportClientError('render', error);
-  }, [error, notFound]);
+    if (updating) {
+      if (beginStaleChunkRecovery()) void applyLatestVersion();
+    } else if (!notFound) reportClientError('render', error);
+  }, [error, notFound, updating]);
   if (notFound) {
     return <NotFoundScreen />;
+  }
+  if (updating) {
+    return (
+      <div className="mx-auto flex max-w-reading flex-col gap-4 p-4">
+        <ScreenHeader title={t.routeError.updatingTitle} />
+        <p className="text-fg-muted">{t.routeError.updatingDescription}</p>
+        <LoadingState label={t.routeError.updatingTitle} />
+      </div>
+    );
   }
   console.error(error);
   return (

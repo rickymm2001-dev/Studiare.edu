@@ -282,7 +282,7 @@ export const landingLaneText = {
       ],
       [
         '¿En cuántos dispositivos lo uso?',
-        'En dos, por ejemplo tu teléfono y tu computadora. Es una página web que funciona completa en el navegador, y si quieres la instalas como app.',
+        'En los que quieras, por ejemplo tu teléfono y tu computadora, con una sola sesión abierta a la vez. Si entras en otro, se cierra en el anterior. Es una página web que funciona completa en el navegador, y si quieres la instalas como app.',
       ],
       [
         '¿Me aseguran una calificación?',

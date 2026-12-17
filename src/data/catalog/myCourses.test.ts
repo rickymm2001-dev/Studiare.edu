@@ -242,6 +242,17 @@ describe('loadMyOrders y pendingOrders', () => {
     expect(pending.map((order) => order.id)).toEqual([U(1), U(5)]);
   });
 
+  it('una compra con tarjeta que no se terminó no cuenta como pago en espera', async () => {
+    const { cloud } = cloudWith({
+      data: [orderRow({ id: U(6), method: 'card' }), orderRow({ id: U(7), method: 'spei' })],
+      error: null,
+    });
+    const result = await loadMyOrders(cloud);
+    if (!result.ok) throw new Error('debía salir bien');
+    const pending = pendingOrders(result.orders, new Date('2027-02-02T00:00:00Z'));
+    expect(pending.map((order) => order.id)).toEqual([U(7)]);
+  });
+
   it('distingue los errores y rechaza montos que no cuadran', async () => {
     expect(await loadMyOrders(cloudWith({ error: { code: '28000' } }).cloud)).toEqual({
       ok: false,
