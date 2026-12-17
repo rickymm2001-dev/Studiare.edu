@@ -90,7 +90,9 @@ export function PurchasePanel({
   const [viaWallet, setViaWallet] = useState(false);
   // Con la llave, Apple Pay y Google Pay son dos botones directos y ya no hace falta la opción que lleva a Stripe
   const directKey = wallets ? walletKey : null;
-  const walletOption = wallets && directKey === null;
+  // Si Stripe no muestra ningún botón en este aparato, vuelve la opción que lleva a su página de pago
+  const [walletsMissing, setWalletsMissing] = useState(false);
+  const walletOption = wallets && (directKey === null || walletsMissing);
   const [busy, setBusy] = useState(false);
   // Al volver de la página de pago con atrás, el botón deja de decir «Procesando…»
   usePageRestored(() => {
@@ -184,6 +186,9 @@ export function PurchasePanel({
             }}
             onFailure={(result) => {
               setFailure(cartFailureText(result.reason));
+            }}
+            onMissing={() => {
+              setWalletsMissing(true);
             }}
           />
         </Suspense>

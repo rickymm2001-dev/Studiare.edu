@@ -38,6 +38,8 @@ export interface CourseWalletPayProps {
   onPending: (checkoutId: string) => void;
   /** El servidor no dejó abrir el pago (precio que cambió, cupón, curso que ya tienes...) */
   onFailure: (failure: Failure) => void;
+  /** Stripe no mostró ningún botón en este aparato. Quien lo montó ofrece la página de pago de Stripe */
+  onMissing?: () => void;
   loadStripeJs?: LoadWalletStripe;
 }
 
@@ -48,6 +50,7 @@ export default function CourseWalletPay({
   onPaid,
   onPending,
   onFailure,
+  onMissing,
   loadStripeJs = loadWalletStripe,
 }: CourseWalletPayProps) {
   const titleId = useId();
@@ -66,10 +69,13 @@ export default function CourseWalletPay({
     null,
   );
   const problem = problemState?.key === requestKey ? problemState.problem : null;
-  const callbacks = useRef({ start, onPaid, onPending, onFailure, loadStripeJs });
+  const callbacks = useRef({ start, onPaid, onPending, onFailure, onMissing, loadStripeJs });
   useEffect(() => {
-    callbacks.current = { start, onPaid, onPending, onFailure, loadStripeJs };
+    callbacks.current = { start, onPaid, onPending, onFailure, onMissing, loadStripeJs };
   });
+  useEffect(() => {
+    if (phase === 'none' || phase === 'unavailable') callbacks.current.onMissing?.();
+  }, [phase]);
   useEffect(() => {
     let cancelled = false;
     const stopped = () => cancelled;

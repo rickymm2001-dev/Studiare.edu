@@ -34,7 +34,7 @@ import {
   type CourseMethod,
   type CourseWebhookDeps,
 } from './courseCheckout.ts';
-import { mercadoPagoCartTurn } from './courseCartMercadoPago.ts';
+import { freeCartPreference, mercadoPagoCartTurn } from './courseCartMercadoPago.ts';
 import {
   asNumber,
   asRecord,
@@ -447,6 +447,20 @@ export async function handleCreateCartCheckout(
         if (freed === 'freed') continue;
         if (freed === 'paid') return fail('pending_overlap');
       }
+      if (
+        !result.ok &&
+        result.error === 'pending_overlap' &&
+        !viaMercadoPago &&
+        mercadoPagoToken !== '' &&
+        !freedCard
+      ) {
+        // Al revés. El alumno abrió Mercado Pago, regresó y ahora paga con Apple Pay, Google Pay o tarjeta. Si la
+        // preferencia no tiene ningún pago vivo se vence, la compra se cierra y se intenta otra vez. Solo una vez
+        freedCard = true;
+        const freed = await freeOpenMercadoPago(input, user.id, mercadoPagoToken, deps);
+        if (freed === 'freed') continue;
+        if (freed === 'paid') return fail('pending_overlap');
+      }
       if (!result.ok) return fail(result.error, result.extra);
       const openedCart = result.cart;
 
@@ -606,6 +620,32 @@ async function createSession(
   return wallet
     ? { status: 'wallet', checkoutId: cart.checkoutId, clientSecret }
     : { status: 'open', checkoutId: cart.checkoutId, url };
+}
+
+/**
+ * Libera la preferencia de Mercado Pago sin pagar del mismo carrito, para pagarlo con Stripe. La base la devuelve al
+ * pedir el mismo carrito con mercadopago. Mismas respuestas que freeOpenCardSession
+ */
+async function freeOpenMercadoPago(
+  input: CartRequest,
+  userId: string,
+  token: string,
+  deps: CourseCheckoutDeps,
+): Promise<'freed' | 'paid' | 'none'> {
+  const opened = await callRpc(deps, 'open_course_checkout', {
+    p_user: userId,
+    p_products: input.productIds,
+    p_method: 'mercadopago',
+    p_coupon: input.couponCode,
+    p_expected_cents: input.expectedCents,
+    ...(input.useCredits ? { p_use_credits: true } : {}),
+  });
+  if (!opened.ok) return 'none';
+  const result = parseOpened(opened.data);
+  if (!result.ok || result.cart.method !== 'mercadopago') return 'none';
+  // Sin preferencia la base ya la cancela en el siguiente intento con tarjeta
+  if (result.cart.sessionId === null) return 'freed';
+  return freeCartPreference(result.cart.checkoutId, result.cart.sessionId, token, deps);
 }
 
 /**

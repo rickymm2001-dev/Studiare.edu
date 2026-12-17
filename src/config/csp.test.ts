@@ -349,10 +349,10 @@ describe('billeteras de Stripe en la política (B17, 2.2)', () => {
     expect(buildPermissionsPolicy({ walletPayments: false })).toBe(off);
     expect(buildPermissionsPolicy({ ...base })).toBe(off);
     expect(buildPermissionsPolicy({ walletPayments: true })).toBe(
-      'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com" "https://*.js.stripe.com"), usb=()',
+      'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com" "https://*.js.stripe.com" "https://pay.google.com"), usb=()',
     );
     expect(buildHeadersFile({ walletPayments: true })).toContain(
-      'Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com" "https://*.js.stripe.com"), usb=()\n',
+      'Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com" "https://*.js.stripe.com" "https://pay.google.com"), usb=()\n',
     );
     expect(buildHeadersFile()).toContain(`Permissions-Policy: ${off}\n`);
   });

@@ -115,6 +115,9 @@ function CartBody({
   const withWallets = wallets();
   // Con la llave, Apple Pay y Google Pay son dos botones directos y ya no hace falta la opción que lleva a Stripe
   const directKey = withWallets ? walletKey() : null;
+  // Si Stripe no muestra ningún botón en este aparato, vuelve la opción que lleva a su página de pago
+  const [walletsMissing, setWalletsMissing] = useState(false);
+  const hostedWallets = withWallets && (directKey === null || walletsMissing);
   const [requested, setRequested] = useState<string | null>(null);
   // null es que no ha dicho nada. Los créditos nunca se usan sin que el alumno lo pida
   const [useCredits, setUseCredits] = useState<boolean | null>(null);
@@ -214,7 +217,7 @@ function CartBody({
   // Con Mercado Pago es Mercado Pago, o la tarjeta de Stripe si courseWallets la ofrece y el alumno la eligió. Si no, y el
   // total pasa del tope de OXXO, la forma de pago elegida cae a tarjeta sin tocar lo que el alumno había escogido
   const effectiveMethod: CartMethod = withMercadoPago
-    ? withWallets && directKey === null && method === 'card'
+    ? hostedWallets && method === 'card'
       ? 'card'
       : 'mercadopago'
     : oxxoOver && method === 'oxxo'
@@ -431,7 +434,7 @@ function CartBody({
                       oxxoMaxMxn={oxxoMax}
                       oxxoOver={oxxoOver}
                       mercadoPago={withMercadoPago}
-                      wallets={withWallets && directKey === null}
+                      wallets={hostedWallets}
                     />
                   ) : null}
                 </div>
@@ -457,6 +460,9 @@ function CartBody({
                       onFailure={(result) => {
                         setFailure(null);
                         showFailure(result);
+                      }}
+                      onMissing={() => {
+                        setWalletsMissing(true);
                       }}
                     />
                   </Suspense>

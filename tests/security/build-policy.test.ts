@@ -604,7 +604,7 @@ describe('Stripe en la política de seguridad (B17, 2.2)', () => {
     }
     expect(directive(headerPolicy(site), 'frame-ancestors')).toBe("'none'");
     expect(permissions(site)).toBe(
-      'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com" "https://*.js.stripe.com"), usb=()',
+      'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com" "https://*.js.stripe.com" "https://pay.google.com"), usb=()',
     );
   });
 

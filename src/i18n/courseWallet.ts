@@ -9,9 +9,10 @@ export const courseWalletTexts = {
   consent: 'Al usar tu billetera aceptas el cobro del total de arriba y la',
   refundLink: 'política de devoluciones',
   preparing: 'Preparando Apple Pay y Google Pay…',
-  noWallet: 'Este aparato no tiene Apple Pay ni Google Pay. Usa la otra forma de pago de abajo.',
+  noWallet:
+    'Este navegador no muestra Apple Pay ni Google Pay aquí. Elige «Apple Pay, Google Pay o tarjeta» para pagar en la página de Stripe.',
   unavailable:
-    'Apple Pay y Google Pay no están disponibles en este momento. Usa la otra forma de pago de abajo.',
+    'Apple Pay y Google Pay no cargaron aquí. Elige «Apple Pay, Google Pay o tarjeta» para pagar en la página de Stripe.',
   confirming: 'Estamos confirmando tu pago…',
   errors: {
     declined:

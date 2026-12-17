@@ -102,8 +102,11 @@ describe('CourseWalletPay', () => {
 
   it('sin billeteras en el aparato lo dice y deja la otra forma de pago', async () => {
     const fake = fakeStripe({ methods: undefined });
-    show(fake.stripe);
+    const onMissing = vi.fn();
+    show(fake.stripe, walletSession, { onMissing });
     expect(await screen.findByText(courseWalletTexts.noWallet)).toBeTruthy();
+    // Quien lo montó vuelve a ofrecer la página de pago de Stripe
+    expect(onMissing).toHaveBeenCalled();
   });
 
   it('si el servidor no deja abrir el pago avisa y no monta nada', async () => {

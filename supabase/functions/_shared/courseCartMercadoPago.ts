@@ -189,6 +189,37 @@ const pendingPayment = (checkoutId: string): Json => ({
   method: 'mercadopago',
 });
 
+/**
+ * Libera la preferencia sin pagar de una compra de Mercado Pago, para que el alumno pueda pagar la misma compra con
+ * Apple Pay o Google Pay (Stripe). freed si se venció y se cerró, paid si ya hay un pago vivo (aprobado o en espera),
+ * none si algo falló. Nunca lanza
+ */
+export async function freeCartPreference(
+  checkoutId: string,
+  preferenceId: string,
+  token: string,
+  deps: CourseCheckoutDeps,
+): Promise<'freed' | 'paid' | 'none'> {
+  if (!PREFERENCE_ID.test(preferenceId)) return 'none';
+  try {
+    const payments = await paymentsOfCart(checkoutId, token, deps.fetch);
+    if (payments.some((payment) => LIVE_PAYMENT.has(asString(payment.status) ?? ''))) return 'paid';
+  } catch (error) {
+    deps.log(`Mercado Pago no contestó los pagos de la compra ${checkoutId}. ${errorKind(error)}`);
+    return 'none';
+  }
+  if (!(await expirePreference(preferenceId, token, deps))) {
+    deps.log(`Mercado Pago no venció la preferencia de la compra ${checkoutId}`);
+    return 'none';
+  }
+  const closed = await callRpc(deps, 'close_cart_for_session', {
+    p_checkout: checkoutId,
+    p_session: preferenceId,
+    p_status: 'canceled',
+  });
+  return closed.ok && closed.data === true ? 'freed' : 'none';
+}
+
 /** Vence una preferencia para que nadie empiece un pago en ella. true si Mercado Pago lo aceptó. Nunca lanza */
 async function expirePreference(
   preferenceId: string,

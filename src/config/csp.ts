@@ -62,6 +62,12 @@ export const STRIPE_FRAME_ORIGINS = [
   'https://*.js.stripe.com',
   'https://hooks.stripe.com',
 ] as const;
+/**
+ * Permissions-Policy payment. Google Pay corre en un marco suyo dentro del marco de Stripe, y un marco anidado solo
+ * usa la API de pagos si cada nivel de arriba la permite a su origen. Sin esto Chrome no ofrece Google Pay aunque el
+ * aparato lo tenga (17 de diciembre de 2026, el botón no salió en el teléfono de Ricardo)
+ */
+export const GOOGLE_PAY_PAYMENT_ORIGINS = ['https://pay.google.com'] as const;
 /** connect-src. La API de Stripe, que Stripe.js llama desde la página para confirmar el pago */
 export const STRIPE_CONNECT_ORIGINS = ['https://api.stripe.com'] as const;
 
@@ -235,7 +241,7 @@ export const buildHeaderCsp = (options: CspOptions = {}): string =>
 export function buildPermissionsPolicy({ walletPayments }: CspOptions = {}): string {
   const payment =
     walletPayments === true
-      ? `(self ${STRIPE_SCRIPT_ORIGINS.map((o) => `"${o}"`).join(' ')})`
+      ? `(self ${[...STRIPE_SCRIPT_ORIGINS, ...GOOGLE_PAY_PAYMENT_ORIGINS].map((o) => `"${o}"`).join(' ')})`
       : '()';
   return `camera=(), microphone=(), geolocation=(), payment=${payment}, usb=()`;
 }
