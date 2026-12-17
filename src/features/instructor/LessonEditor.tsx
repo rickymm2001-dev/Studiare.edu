@@ -388,7 +388,7 @@ function VideoPanel({
     setUploading(null);
     if (result.ok) {
       markIncomplete(partNumber, false);
-      const lines = [copy.videoDone];
+      const lines: string[] = [copy.videoDone];
       const seconds = await measured;
       if (!onlyVideo) {
         lines.push(copy.videoDurationManual);
