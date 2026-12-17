@@ -49,6 +49,10 @@
       "note": "De F1 de pregrado. Define is_team_role (solo médico, admin y dueño) y redefine con la misma firma can_access_question, grant_question_access, catalog_changes, bank_quota, fetch_questions, bank_team_role y deck_catalog_can_download, para que el rol instructor no cuente como equipo del banco. Va aquí, después de las que crean o redefinen esas funciones, para que ninguna quede más vieja que el repo. No depende de lo de F1 ni de ninguna tabla nueva, y es idempotente sin delete ni drop"
     },
     {
+      "file": "supabase/migrations/20270118000002_outlines_course_access.sql",
+      "note": "De la auditoría del 17 de diciembre, pregrado. Redefine sync_push_records, que este plan trae en 20261024000001, para que los apuntes también se guarden con las herramientas o con un curso vigente (outlines_open y my_outlines_open). Va aquí, después de la que la redefine, para que no quede más vieja que el repo. No depende de las tablas de pregrado, porque outlines_open pregunta si access_grants existe antes de leerla, y es idempotente sin delete ni drop. El plan a2 también la lleva, con su comprobación"
+    },
+    {
       "file": "supabase/manual/banco-b11.sql",
       "check": {
         "borrar_mis_datos_b11": true

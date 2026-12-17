@@ -1,6 +1,9 @@
 // Las compras, dentro del panel Ventas. Cada una con su alumno, su monto, su método y su estado, con filtro, y aparte el
-// historial de avisos de pago, que solo se lee. Lo que pide una decisión sale arriba, en lo que falta por resolver
+// historial de avisos de pago, que solo se lee. Lo que pide una decisión sale arriba, en lo que falta por resolver.
+// Una pendiente que no tiene ficha (tarjeta, o Mercado Pago antes de sacar la ficha) dice «Sin terminar» y no «Por
+// cobrar», porque el alumno abrió la página de pago y no terminó
 import { useEffect, useRef, useState } from 'react';
+import { hasPaymentSlip } from '@/data/catalog/myCourses';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
 import { COURSE_ADMIN_PAGE_SIZE, type AdminOrder } from '@/data/admin/courses/courseAdminApi';
 import { formatMxn } from '@/data/admin/courses/money';
@@ -28,6 +31,21 @@ const STATUS_VARIANT: Record<OrderStatus, 'success' | 'warning' | 'danger' | 'ne
   refunded: 'neutral',
   disputed: 'danger',
 };
+
+/**
+ * Una pendiente que nadie va a pagar tal como está. Con tarjeta siempre, porque se cobra en el momento. Con Mercado
+ * Pago solo cuando el servidor manda el vencimiento y este dice que no hay ficha. Sin ese dato no se supone nada y la
+ * compra sigue como pendiente
+ */
+function isUnfinished(order: AdminOrder, now: Date): boolean {
+  if (order.status !== 'pending') return false;
+  if (order.method === 'card') return true;
+  if (order.method !== 'mercadopago' || order.expiresAt === undefined) return false;
+  return !hasPaymentSlip(
+    { method: order.method, createdAt: order.createdAt, expiresAt: order.expiresAt },
+    now,
+  );
+}
 
 const methodText = (method: string | null): string =>
   method ? ((copy.methods as Record<string, string>)[method] ?? method) : copy.noMethod;
@@ -76,7 +94,9 @@ const COLUMNS: readonly ResultColumn<AdminOrder>[] = [
       <>
         <span className="font-semibold">
           {order.status === 'pending'
-            ? copy.toCharge(formatMxn(order.listPriceMxn))
+            ? isUnfinished(order, new Date())
+              ? copy.notCharged(formatMxn(order.listPriceMxn))
+              : copy.toCharge(formatMxn(order.listPriceMxn))
             : formatMxn(order.chargedMxn)}
         </span>
         {order.creditsAppliedMxn > 0 ? (
@@ -94,7 +114,11 @@ const COLUMNS: readonly ResultColumn<AdminOrder>[] = [
     header: copy.colStatus,
     cell: (order) => (
       <span className="flex flex-wrap gap-1">
-        <Badge variant={STATUS_VARIANT[order.status]}>{copy.statuses[order.status]}</Badge>
+        {isUnfinished(order, new Date()) ? (
+          <Badge>{copy.unfinished}</Badge>
+        ) : (
+          <Badge variant={STATUS_VARIANT[order.status]}>{copy.statuses[order.status]}</Badge>
+        )}
         {order.incidentCount > 0 ? (
           <Badge variant="warning">{copy.incidents(order.incidentCount)}</Badge>
         ) : null}

@@ -150,6 +150,24 @@ describe('compras', () => {
     expect(result.ok && result.value.rows[0]).toMatchObject({ chargedMxn: 1.5, incidentCount: 1 });
   });
 
+  it('el vencimiento solo sale si el servidor lo manda, para no suponer que una pendiente no tiene ficha', async () => {
+    const without = await api.listOrders(rpcCloud({ data: [ORDER] }).cloud, {
+      status: null,
+      page: 0,
+    });
+    expect(without.ok && 'expiresAt' in (without.value.rows[0] ?? {})).toBe(false);
+    const sent = await api.listOrders(
+      rpcCloud({
+        data: [
+          { ...ORDER, expires_at: AT },
+          { ...ORDER, expires_at: null },
+        ],
+      }).cloud,
+      { status: null, page: 0 },
+    );
+    expect(sent.ok && sent.value.rows.map((row) => row.expiresAt)).toEqual([AT, null]);
+  });
+
   it('una lista vacía da total cero', async () => {
     const { cloud } = rpcCloud({ data: [] });
     expect(await api.listIncidents(cloud, 0)).toEqual({ ok: true, value: { rows: [], total: 0 } });

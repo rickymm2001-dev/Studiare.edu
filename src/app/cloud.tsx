@@ -28,6 +28,7 @@ import { needsMfaRole, readMfaStatus } from '@/data/cloud/mfa';
 import { readOAuthRedirectError, takeOAuthRedirect, withoutOAuthError } from '@/data/cloud/oauth';
 import { clearPendingSignup, readPendingSignup } from '@/data/cloud/pendingSignup';
 import { useDataApi } from '@/data/context';
+import { fetchOutlinesOpen } from '@/data/sync/outlinesOpen';
 import { runSync } from '@/data/sync/runSync';
 import { refreshCloudPlan } from '@/data/payments/cloudPlan';
 import { claimPendingAttribution } from '@/data/attribution/pendingInvite';
@@ -361,6 +362,9 @@ export function CloudBridge() {
                   // Si my_plan no contestó se supone Gratis. Así los apuntes que el servidor pudo
                   // ignorar se vuelven a mandar con el primer plan de pago confirmado (B8)
                   plan: cloudPlan?.plan ?? 'free',
+                  // En pregrado los apuntes también suben con las herramientas o con un curso vigente, sin
+                  // plan de pago. Lo decide el servidor y runSync solo lo pregunta si hay apuntes en juego
+                  ...(isPregradoBuild() ? { outlinesOpen: () => fetchOutlinesOpen(cloud) } : {}),
                 });
                 // Con la bajada de la bitácora en pausa por una versión nueva, lo que se calcula vería una bitácora incompleta
                 if (result.status === 'ok' && !result.blockedByNewerVersion) afterGoodSync(userId);

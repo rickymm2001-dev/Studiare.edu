@@ -295,6 +295,17 @@ begin
   v := public.open_course_checkout(pg_temp.id('ana'), array[pg_temp.id('A')], 'card', null, 100000, false);
   perform pg_temp.expect((v ->> 'amount_cents')::bigint = 100000 and pg_temp.avail('ana') = 200,
     'R4. Al quitarlos debían regresar');
+  -- La limpieza programada (20270118000001_stale_checkouts.sql) cierra la compra con tarjeta que venció hace más de una
+  -- hora y regresa lo apartado, una sola vez
+  c := (pg_temp.open('ana', array['A'], true) ->> 'checkout_id')::uuid;
+  perform public.attach_cart_session(c, 'cs_test_cdr4c', now() - interval '2 hours');
+  perform pg_temp.expect(pg_temp.avail('ana') = 0 and (select credits_total_mxn = 200 from public.course_checkouts where id = c),
+    'R4. La compra con créditos debía apartar los 200 antes de la limpieza');
+  perform public.close_stale_instant_checkouts();
+  perform public.close_stale_instant_checkouts();
+  perform pg_temp.expect(pg_temp.avail('ana') = 200 and (select status from public.course_checkouts where id = c) = 'expired'
+      and (select sum(amount_mxn) = 0 from public.credit_ledger where checkout_id = c),
+    'R4. Al cerrarla la limpieza programada los créditos debían regresar una sola vez');
   -- Una reserva nunca pasa del saldo, aunque la compra la pida
   insert into public.course_checkouts (user_id, method, list_total_mxn, credits_total_mxn, charged_total_mxn)
     values (pg_temp.id('f1'), 'card', 333.33, 100, 233.33) returning id into c;

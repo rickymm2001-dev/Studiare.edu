@@ -148,10 +148,43 @@ describe('Mis cursos', () => {
     );
   });
 
-  it('una ficha vencida o sin pagos en espera no muestra la sección', async () => {
-    renderMine({ loadOrders: orders([order({ expiresAt: '2027-01-10T12:00:00Z' })]) });
+  it('una ficha de Mercado Pago vencida o sin pagos en espera no muestra la sección', async () => {
+    renderMine({
+      loadOrders: orders([order({ method: 'mercadopago', expiresAt: '2027-01-10T12:00:00Z' })]),
+    });
     await screen.findByRole('region', { name: 'Materia de prueba' });
     expect(screen.queryByText(text.pendingTitle)).toBeNull();
+  });
+
+  it('una transferencia SPEI de Stripe sigue en espera después de su fecha guardada, sin decir una fecha pasada', async () => {
+    // La transferencia guarda el fin de la sesión, un día después de abrirla, pero su CLABE no vence
+    renderMine({
+      loadOrders: orders([order({ method: 'spei', expiresAt: '2027-01-10T12:00:00Z' })]),
+    });
+    const section = await screen.findByRole('region', { name: text.pendingTitle });
+    expect(within(section).getAllByRole('listitem')).toHaveLength(1);
+    expect(section).toHaveTextContent(t.lanes.commerce.purchase.methods.spei.label);
+    expect(section).not.toHaveTextContent('Paga antes del');
+  });
+
+  it('un pago que se quedó a medias, con tarjeta o con Mercado Pago sin ficha, no sale como pago en espera', async () => {
+    renderMine({
+      loadOrders: orders([
+        order({ method: 'card' }),
+        // La preferencia de Mercado Pago que nadie pagó vence a los 60 minutos de abrirse
+        order({ id: 'x', method: 'mercadopago', expiresAt: '2027-01-14T13:00:00Z' }),
+        order({ id: 'y', method: null, expiresAt: null }),
+      ]),
+      now: () => new Date('2027-01-14T12:10:00Z'),
+    });
+    await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(screen.queryByText(text.pendingTitle)).toBeNull();
+  });
+
+  it('una ficha sacada en Mercado Pago sí sale como pago en espera', async () => {
+    renderMine({ loadOrders: orders([order({ method: 'mercadopago' })]) });
+    const section = await screen.findByRole('region', { name: text.pendingTitle });
+    expect(within(section).getAllByRole('listitem')).toHaveLength(1);
   });
 
   it('si fallan los pagos, los cursos se ven igual', async () => {

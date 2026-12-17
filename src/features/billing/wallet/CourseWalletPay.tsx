@@ -2,6 +2,10 @@
 // carrito y la compra de un solo curso, solo con la bandera y la llave publicable de Stripe, y descarga Stripe.js
 // (stripeJs.ts) solo entonces.
 //
+// Montarlo es pedir la sesión, y la sesión crea una compra pendiente en el servidor, porque Stripe no pinta los botones
+// sin ella. Por eso quien lo monta lo hace solo cuando el alumno ya eligió «Apple Pay, Google Pay o tarjeta» en la
+// lista de formas de pago. Nunca al abrir la pantalla.
+//
 // Cómo funciona. Pide a create-cart-checkout la sesión de tarjeta con ui_mode elements para lo que el alumno ve
 // (mismos cursos, cupón, créditos y total), inicia el SDK de Checkout con su secreto y monta solo Apple Pay y Google
 // Pay. Si el aparato no tiene ninguna lo dice y deja la otra forma de pago. Al autorizar en la hoja de la billetera
@@ -38,7 +42,7 @@ export interface CourseWalletPayProps {
   onPending: (checkoutId: string) => void;
   /** El servidor no dejó abrir el pago (precio que cambió, cupón, curso que ya tienes...) */
   onFailure: (failure: Failure) => void;
-  /** Stripe no mostró ningún botón en este aparato. Quien lo montó ofrece la página de pago de Stripe */
+  /** Stripe no mostró ningún botón en este aparato. El botón Ir a pagar de quien lo montó lleva a la página de Stripe */
   onMissing?: () => void;
   loadStripeJs?: LoadWalletStripe;
 }

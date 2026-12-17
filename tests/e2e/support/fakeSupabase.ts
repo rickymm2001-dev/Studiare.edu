@@ -2017,6 +2017,10 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
           : pgError('42501', 'Solo un administrador puede ver los pagos');
       case 'sync_push_records':
         return requireActiveDevice() ?? pushRecords(user, args);
+      // Si la nube guarda los apuntes de la cuenta (20270118000002_outlines_course_access.sql). Este servidor no
+      // simula accesos a cursos, así que contesta con el plan, la misma regla que aplica su sync_push_records
+      case 'my_outlines_open':
+        return json(userPlan(user.id) !== 'free');
       case 'sync_push_events':
         return requireActiveDevice() ?? pushEvents(user, args);
       case 'my_referral_code':

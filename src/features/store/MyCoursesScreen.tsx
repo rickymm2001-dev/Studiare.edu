@@ -198,7 +198,7 @@ function CourseCard({
   );
 }
 
-function PendingOrders({ orders }: { orders: MyOrder[] }) {
+function PendingOrders({ orders, now }: { orders: MyOrder[]; now: Date }) {
   const purchase = t.lanes.commerce.purchase;
   return (
     <section aria-labelledby="pagos-en-espera" className="flex flex-col gap-3">
@@ -220,7 +220,8 @@ function PendingOrders({ orders }: { orders: MyOrder[] }) {
                     {text.pendingMethod(purchase.methods[order.method].label)}
                   </p>
                 ) : null}
-                {order.expiresAt ? (
+                {/* Una transferencia SPEI sigue en espera después de su fecha guardada. Una fecha pasada no se dice */}
+                {order.expiresAt && Date.parse(order.expiresAt) > now.getTime() ? (
                   <p className="text-sm text-fg-muted">
                     {text.pendingUntil(longDate(order.expiresAt))}
                   </p>
@@ -354,7 +355,7 @@ export function MyCoursesScreen({
     );
     body = (
       <>
-        {pending.length > 0 ? <PendingOrders orders={pending} /> : null}
+        {pending.length > 0 ? <PendingOrders orders={pending} now={current} /> : null}
         {subjects.length === 0 ? (
           <EmptyState
             title={text.emptyTitle}

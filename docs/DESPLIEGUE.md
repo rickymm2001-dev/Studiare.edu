@@ -316,6 +316,28 @@ Pruebas que lo cuidan (scripts/deploy)
 - **20270114000001_waitlist_code_uses.sql.** Separa a cuántas personas se les manda el código del registro anticipado y cuántas veces sirve. Agrega una columna y redefine join_course_waitlist con la misma firma. El orden con send-emails no importa. Aplicada a la base real el 2026-12-15
 - **20270115000001_referral_credits.sql.** Créditos por invitar (E3). Nace apagada, porque pide la bandera referralRewards. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final. El orden es la migración, luego create-cart-checkout, y al final la bandera y la página. Los pasos están en docs/CREDITOS.md y piden el sí de Ricardo
 - **20270116000001_course_support.sql.** Seguimiento por WhatsApp y sesión semanal en Google Meet (Bioquímica y Biología celular). Solo agrega tablas y funciones. Nace apagada, porque pide la bandera courseSupport. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final. El orden es la migración, luego la bandera, y al final el instructor llena su panel. Aplicada a la base real y bandera prendida el 16 de diciembre de 2026 con el sí de Ricardo, funciones verificadas contra la copia local
+- **20270118000001_stale_checkouts.sql.** Compras abandonadas. Redefine open_course_checkout con la misma firma, agrega close_stale_instant_checkouts y programa el trabajo compras-vencidas en pg_cron cada 15 minutos. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final. No pide volver a publicar ninguna Edge Function. La limpieza cierra la tarjeta de Stripe vencida hace más de una hora, Mercado Pago vencido hace más de tres días y lo que nunca ligó sesión con más de dos horas. Escrita y sin aplicar. Pide el sí de Ricardo. Antes de aplicarla son requisito las dos cosas
+  - El webhook de Stripe publicado de nuevo y una compra de prueba completa por cada forma de pago (tarjeta, OXXO y SPEI de Stripe, y Mercado Pago), cada una con su aviso recibido. Un pago que se confirme después del cierre queda como incidente paid_after_close y sin acceso
+  - Revisar en Stripe y en Mercado Pago las órdenes pendientes actuales antes de la primera corrida, porque el cierre no se deshace. Esta consulta de solo lectura da lo que se cerraría
+
+  ```sql
+  select 'compra' as tipo, c.id, c.user_id, c.provider, c.method, c.checkout_session_id, c.expires_at, c.created_at
+  from public.course_checkouts c
+  where c.status = 'pending' and (
+    (c.checkout_session_id is not null and c.provider = 'stripe' and c.method = 'card'
+      and c.expires_at < now() - interval '1 hour')
+    or (c.checkout_session_id is not null and c.provider = 'mercadopago'
+      and c.expires_at < now() - interval '3 days')
+    or (c.checkout_session_id is null and c.created_at < now() - interval '2 hours'))
+  union all
+  select 'orden suelta', o.id, o.user_id, o.provider, o.method, o.checkout_session_id, o.expires_at, o.created_at
+  from public.orders o
+  where o.status = 'pending' and o.checkout_id is null and o.provider = 'stripe' and (
+    (o.checkout_session_id is not null and o.method = 'card' and o.expires_at < now() - interval '1 hour')
+    or (o.checkout_session_id is null and o.created_at < now() - interval '2 hours'))
+  order by created_at;
+  ```
+
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
 

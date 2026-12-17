@@ -1,15 +1,38 @@
 // @vitest-environment jsdom
 // La pantalla del carrito, con la cotización y el cobro del servidor simulados. Ningún precio sale de la pantalla,
 // todo lo da quote_course_cart
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuoteResult } from '@/data/commerce/cartCheckout';
 import { addToCart, readCart, resetCartMemory } from '@/data/commerce/cartStore';
 import { t } from '@/i18n/es-MX';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
+import type { CourseWalletPayProps } from '@/features/billing/wallet/CourseWalletPay';
 import { CartScreen, type CartScreenProps } from './CartScreen';
 import { A, accepted, B, C, CHECKOUT, line, rejected } from './cartTestKit';
+
+// Los botones de la billetera se simulan. Montarlos es pedir la sesión (lo prueba CourseWalletPay.test.tsx), así que
+// aquí basta saber si se montaron y con qué
+const walletProbe = vi.hoisted(() => vi.fn());
+vi.mock('@/features/billing/wallet/CourseWalletPay', () => ({
+  default: (props: CourseWalletPayProps) => {
+    walletProbe(props);
+    return <div data-testid="botones-billetera" />;
+  },
+}));
+
+/**
+ * Espera a que lazy termine de cargar el módulo simulado y a que React pinte lo que hubiera pedido. No depende de un
+ * tiempo fijo. El import de aquí se resuelve después del que hubiera hecho la pantalla, que se pidió antes
+ */
+const lazySettled = () =>
+  act(async () => {
+    await import('@/features/billing/wallet/CourseWalletPay');
+    for (const _turn of [1, 2, 3, 4, 5]) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  });
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -491,7 +514,8 @@ describe('pagar con Mercado Pago (bandera courseMercadoPago)', () => {
 });
 
 describe('Apple Pay y Google Pay (bandera courseWallets)', () => {
-  const methods = t.lanes.commerce.purchase.methods;
+  const purchase = t.lanes.commerce.purchase;
+  const methods = purchase.methods;
   const STRIPE_URL = 'https://checkout.stripe.com/c/pay/cs_test_1';
 
   it('con Mercado Pago, suma la opción de billeteras con Stripe y Mercado Pago sigue elegido de entrada', async () => {
@@ -552,22 +576,139 @@ describe('Apple Pay y Google Pay (bandera courseWallets)', () => {
     expect(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) })).toBeChecked();
   });
 
-  it('con la llave publicable son dos botones directos, sin la opción que lleva a Stripe', async () => {
-    fill(A);
-    const start = vi.fn(() => new Promise<never>(() => undefined));
+  const WALLET_KEY = 'pk_test_' + 'SimuladaPruebasStudiare0000000000';
+  const withKey = (props: CartScreenProps = {}) =>
     mount({
       quote: () => Promise.resolve(accepted([line(A, 40)])),
-      start,
       mercadoPago: () => true,
       wallets: () => true,
-      walletKey: () => 'pk_test_' + 'SimuladaPruebasStudiare0000000000',
+      walletKey: () => WALLET_KEY,
+      ...props,
     });
+  beforeEach(() => {
+    walletProbe.mockClear();
+  });
+
+  it('con la llave publicable, abrir el carrito no monta los botones ni pide ninguna sesión', async () => {
+    fill(A);
+    const start = vi.fn();
+    withKey({ start });
     await findLines();
-    expect(screen.getAllByRole('radio')).toHaveLength(1);
+    // La opción de billeteras está en la lista, sin elegir, y Mercado Pago sigue elegido de entrada
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(
+      screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }),
+    ).not.toBeChecked();
+    // La opción dice que los botones salen aquí mismo, no que todo pasa en la página de Stripe
+    expect(screen.getByText(methods.wallets.hintDirect)).toBeVisible();
     expect(screen.queryByText(methods.wallets.hint)).toBeNull();
+    await lazySettled();
+    expect(walletProbe).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('botones-billetera')).toBeNull();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('con la llave publicable, al elegir la billetera monta los botones con lo que el alumno ve', async () => {
+    fill(A);
+    const start = vi.fn();
+    withKey({ start });
+    await findLines();
+    await lazySettled();
+    expect(walletProbe).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }));
+    expect(await screen.findByTestId('botones-billetera')).toBeInTheDocument();
+    expect(walletProbe).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        publishableKey: WALLET_KEY,
+        request: { productIds: [A], couponCode: null, expectedTotalCents: 4000 },
+        start,
+      }),
+    );
+    // Con la tarjeta elegida a propósito no hace falta el botón de mostrar
+    expect(screen.queryByRole('button', { name: purchase.showWallets })).toBeNull();
+  });
+
+  it('con la llave publicable y la billetera elegida, Ir a pagar lleva a la página de Stripe', async () => {
+    fill(A);
+    const start = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        kind: 'open' as const,
+        checkoutId: CHECKOUT,
+        url: STRIPE_URL,
+      }),
+    );
+    const redirect = vi.fn();
+    withKey({ start, redirect });
+    await findLines();
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }));
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
     await waitFor(() => {
-      expect(start).toHaveBeenCalledWith(expect.objectContaining({ method: 'card', wallet: true }));
+      expect(redirect).toHaveBeenCalledWith(STRIPE_URL);
     });
+    // La que sale a Stripe es la sesión de siempre, no la de los botones
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ method: 'card' }));
+    expect(start).not.toHaveBeenCalledWith(expect.objectContaining({ wallet: true }));
+  });
+
+  it('con la llave publicable, volver a Mercado Pago quita los botones y paga con Mercado Pago', async () => {
+    fill(A);
+    const MP_URL = 'https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=1-abc';
+    const start = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        kind: 'open' as const,
+        checkoutId: CHECKOUT,
+        url: MP_URL,
+      }),
+    );
+    const redirect = vi.fn();
+    withKey({ start, redirect });
+    await findLines();
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }));
+    expect(await screen.findByTestId('botones-billetera')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.mercadopago.label) }));
+    expect(screen.queryByTestId('botones-billetera')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    await waitFor(() => {
+      expect(redirect).toHaveBeenCalledWith(MP_URL);
+    });
+    expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ method: 'mercadopago' }));
+  });
+
+  it('sin Mercado Pago y con la llave, la tarjeta ya elegida de entrada tampoco monta los botones al abrir', async () => {
+    fill(A);
+    const start = vi.fn();
+    withKey({ start, mercadoPago: () => false });
+    await findLines();
+    expect(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) })).toBeChecked();
+    await lazySettled();
+    expect(walletProbe).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('sin Mercado Pago y con la llave, Mostrar Apple Pay y Google Pay monta los botones', async () => {
+    fill(A);
+    withKey({ mercadoPago: () => false });
+    await findLines();
+    // La tarjeta ya viene elegida y elegirla otra vez no avisa. El botón es el camino
+    fireEvent.click(screen.getByRole('button', { name: purchase.showWallets }));
+    expect(await screen.findByTestId('botones-billetera')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: purchase.showWallets })).toBeNull();
+    // Con otra forma de pago los botones se van, y al volver a la tarjeta regresan
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.oxxo.label) }));
+    expect(screen.queryByTestId('botones-billetera')).toBeNull();
+    expect(screen.queryByRole('button', { name: purchase.showWallets })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }));
+    expect(await screen.findByTestId('botones-billetera')).toBeInTheDocument();
+  });
+
+  it('sin la llave publicable no hay botón de mostrar, la opción lleva a la página de Stripe', async () => {
+    fill(A);
+    withKey({ mercadoPago: () => false, walletKey: () => null });
+    await findLines();
+    expect(screen.getByText(methods.wallets.hint)).toBeVisible();
+    expect(screen.queryByRole('button', { name: purchase.showWallets })).toBeNull();
   });
 
   it('apagada, Mercado Pago queda como única opción', async () => {

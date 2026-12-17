@@ -270,6 +270,7 @@ export function MethodPicker({
   oxxoOver,
   mercadoPago = false,
   wallets = false,
+  walletsDirect = false,
 }: {
   value: CartMethod;
   onChange: (method: CartMethod) => void;
@@ -279,8 +280,11 @@ export function MethodPicker({
   mercadoPago?: boolean;
   /** Con la bandera courseWallets la tarjeta de Stripe se ofrece como Apple Pay, Google Pay o tarjeta */
   wallets?: boolean;
+  /** Con la llave publicable los botones de la billetera salen en la misma página, y la opción lo dice */
+  walletsDirect?: boolean;
 }) {
   const methods = t.lanes.commerce.purchase.methods;
+  const walletsHint = walletsDirect ? methods.wallets.hintDirect : methods.wallets.hint;
   if (mercadoPago) {
     const options: RadioCardOption<CartMethod>[] = [
       {
@@ -294,7 +298,7 @@ export function MethodPicker({
       options.push({
         value: 'card',
         label: methods.wallets.label,
-        description: methods.wallets.hint,
+        description: walletsHint,
         icon: <WalletMarks />,
       });
     }
@@ -314,12 +318,17 @@ export function MethodPicker({
       onValueChange={onChange}
       options={(['card', 'oxxo', 'spei'] as const).map((method) => {
         const blocked = method === 'oxxo' && oxxoOver;
-        const shown = wallets && method === 'card' ? methods.wallets : methods[method];
+        const viaWallets = wallets && method === 'card';
+        const shown = viaWallets ? methods.wallets : methods[method];
         return {
           value: method,
           label: shown.label,
           description:
-            blocked && oxxoMaxMxn !== null ? text.pay.oxxoOver(price(oxxoMaxMxn)) : shown.hint,
+            blocked && oxxoMaxMxn !== null
+              ? text.pay.oxxoOver(price(oxxoMaxMxn))
+              : viaWallets
+                ? walletsHint
+                : shown.hint,
           disabled: blocked,
         };
       })}

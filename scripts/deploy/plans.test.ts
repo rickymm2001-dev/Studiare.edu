@@ -154,6 +154,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
       'model_reads',
       'cognitive_level',
       'instructor_is_not_team',
+      'outlines_course_access',
       'manual_banco_b11',
     ]);
     expect(plan.functions).toEqual([
@@ -704,6 +705,8 @@ const B11_STEPS = [
  *     de deck_catalog, así que f2 ya no aplica SQL ni publica nada, como b14
  *   - b11 lleva también la migración del nivel cognitivo (V4-B5), que va después de las tres de B14 porque
  *     redefine bank_catalog_json con la llave calibration, y por eso no tiene plan propio
+ *   - b11 y f2 llevan también la de los apuntes con un curso vigente (20270118000002, pregrado), porque redefine
+ *     sync_push_records de la migración de F2. No depende de las tablas de pregrado
  * Cuando llegue el plan de un bloque nuevo va al final de esta lista con su SQL y sus funciones, y el resto
  * de las pruebas de esta sección corre con él sin cambios
  */
@@ -725,6 +728,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'model_reads',
         'cognitive_level',
         'instructor_is_not_team',
+        'outlines_course_access',
         'manual_banco_b11',
       ],
       functions: ['bank-sync'],
@@ -835,7 +839,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'audit_hardening',
         'rls_initplan',
         'instructor_extras',
-        'admin_people_and_lesson_delete',
+        'stale_checkouts',
       ],
       functions: [
         'lesson-playback',
@@ -936,7 +940,9 @@ function surveyCheckRow(applied: ReadonlySet<string>): Record<string, unknown> {
  */
 let freeAccessCheck: Record<string, unknown> | undefined;
 function freeAccessCheckRow(applied: ReadonlySet<string>): Record<string, unknown> {
-  freeAccessCheck ??= loadPlan(ROOT, 'f2').migrations.at(-1)?.check ?? {};
+  freeAccessCheck ??=
+    loadPlan(ROOT, 'f2').migrations.find((step) => step.name === 'catalog_free_access_and_caps')
+      ?.check ?? {};
   const expected = freeAccessCheck;
   const done = applied.has('catalog_free_access_and_caps');
   return Object.fromEntries(
@@ -962,7 +968,7 @@ const checkRows = (applied: ReadonlySet<string>, query = '') => ({
 });
 
 /**
- * Las comprobaciones de las cinco migraciones de pregrado de a2. Cada consulta se reconoce por una de sus columnas
+ * Las comprobaciones de las seis migraciones de pregrado de a2. Cada consulta se reconoce por una de sus columnas
  * (varias se llaman igual, como tablas_nuevas y funciones_nuevas) y da lo que pide el plan cuando su migración está
  * aplicada, y lo contrario (ceros y falsos) cuando falta
  */
@@ -972,6 +978,8 @@ const PREGRADO_CHECKS: readonly { column: string; migration: string }[] = [
   { column: 'sesion_ve_atribucion', migration: 'attribution' },
   { column: 'la_api_decide_sola', migration: 'course_refunds' },
   { column: 'el_servidor_encola', migration: 'course_emails' },
+  // La aplica b11 antes, porque redefine sync_push_records. En a2 ya está registrada y solo corre su comprobación
+  { column: 'apuntes_con_curso', migration: 'outlines_course_access' },
 ];
 function pregradoCheckRow(applied: ReadonlySet<string>, query: string): Record<string, unknown> {
   const hit = PREGRADO_CHECKS.find((entry) => query.includes(entry.column));
@@ -1175,8 +1183,9 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       migrations: { file: string }[];
     };
     plan.migrations = plan.migrations.filter((step) => !step.file.endsWith('_english_section.sql'));
-    // Los siete de antes más la de F2, las tres migraciones de B14 , la del nivel cognitivo y la de F1
-    expect(plan.migrations).toHaveLength(B11_STEPS.length + 6);
+    // Los siete de antes más la de F2, las tres migraciones de B14 , la del nivel cognitivo, la de F1 y la de los
+    // apuntes con un curso vigente
+    expect(plan.migrations).toHaveLength(B11_STEPS.length + 7);
     const dir = mkdtempSync(join(tmpdir(), 'studiare-plan-'));
     dirs.push(dir);
     const path = join(dir, 'b11-sin-ingles.json');
@@ -1214,6 +1223,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       'model_reads',
       'cognitive_level',
       'instructor_is_not_team',
+      'outlines_course_access',
       'manual_banco_b11',
     ]);
     expect(names.indexOf('model_reads')).toBeGreaterThan(names.indexOf('bank_core'));
@@ -1229,8 +1239,8 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       (step) =>
         !/\/202610280000\d\d_/.test(step.file) && !step.file.endsWith('_cognitive_level.sql'),
     );
-    // Los siete de antes más la de F2 , la de inglés y la de F1
-    expect(plan.migrations).toHaveLength(B11_STEPS.length + 3);
+    // Los siete de antes más la de F2 , la de inglés, la de F1 y la de los apuntes con un curso vigente
+    expect(plan.migrations).toHaveLength(B11_STEPS.length + 4);
     const dir = mkdtempSync(join(tmpdir(), 'studiare-plan-'));
     dirs.push(dir);
     const path = join(dir, 'b11-sin-modelo.json');
@@ -1250,8 +1260,9 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       migrations: { file: string }[];
     };
     plan.migrations = plan.migrations.filter((step) => !step.file.endsWith('_cognitive_level.sql'));
-    // Los siete de antes más la de F2, la de inglés y las tres migraciones de B14 y la de F1
-    expect(plan.migrations).toHaveLength(B11_STEPS.length + 6);
+    // Los siete de antes más la de F2, la de inglés y las tres migraciones de B14, la de F1 y la de los apuntes con
+    // un curso vigente
+    expect(plan.migrations).toHaveLength(B11_STEPS.length + 7);
     const dir = mkdtempSync(join(tmpdir(), 'studiare-plan-'));
     dirs.push(dir);
     const path = join(dir, 'b11-sin-nivel-cognitivo.json');
@@ -1357,10 +1368,16 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
   it('cada plan corre solo sobre un proyecto con B11 aplicado, sin los otros dos', async () => {
     // Lo que aplica cada uno con la base de B11 de antes de B13. b11 y b13 la completan con la migración de
     // inglés, b11 y b14 con las tres del modelo del alumno y la del nivel cognitivo, b11 y f2 con la del acceso
-    // gratis, y b12 con los suyos
+    // gratis y la de los apuntes con un curso vigente, que redefine sync_push_records, y b12 con los suyos
     const modelo = ['model_core', 'calibration_job', 'model_reads', 'cognitive_level'];
     const expected: Record<string, readonly string[]> = {
-      b11: ['catalog_free_access_and_caps', 'english_section', ...modelo, 'instructor_is_not_team'],
+      b11: [
+        'catalog_free_access_and_caps',
+        'english_section',
+        ...modelo,
+        'instructor_is_not_team',
+        'outlines_course_access',
+      ],
       b12: ['ai_proxy_v2', 'ai_jobs', 'ai_gate', 'ai_delete_my_data', 'manual_ia_b12'],
       b13: ['english_section'],
       b14: modelo,
@@ -1372,7 +1389,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
         'delete_my_data_waitlist',
       ],
       b18: ['first_week_survey', 'survey_erase'],
-      f2: ['catalog_free_access_and_caps'],
+      f2: ['catalog_free_access_and_caps', 'outlines_course_access'],
     };
     for (const [plan, sql] of Object.entries(expected)) {
       const fake = withB11BeforeEnglish();
@@ -1406,6 +1423,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       'model_reads',
       'cognitive_level',
       'instructor_is_not_team',
+      'outlines_course_access',
     ]);
     expect(second.text).toContain('bank_version_issues está distinta del repo en la base');
     expect(second.text).toContain(
@@ -1452,6 +1470,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       'model_reads',
       'cognitive_level',
       'instructor_is_not_team',
+      'outlines_course_access',
     ]);
     expect(second.text).toContain('bank_catalog_json está distinta del repo en la base');
     // La última definición de bank_catalog_json es la de la migración del nivel cognitivo, el paso 12 del plan b11
@@ -1691,8 +1710,12 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
 
   it('f2 lleva la migración del acceso gratis por mazo y los topes, sin SQL manual, Edge Functions ni secretos', () => {
     const plan = loadPlan(ROOT, 'f2');
-    expect(plan.migrations.map((step) => step.name)).toEqual(['catalog_free_access_and_caps']);
-    expect(plan.migrations.map((step) => step.kind)).toEqual(['migration']);
+    // La segunda es de pregrado y va aquí porque redefine sync_push_records, que la primera trae con la regla anterior
+    expect(plan.migrations.map((step) => step.name)).toEqual([
+      'catalog_free_access_and_caps',
+      'outlines_course_access',
+    ]);
+    expect(plan.migrations.map((step) => step.kind)).toEqual(['migration', 'migration']);
     expect(plan.functions).toEqual([]);
     expect(plan.secrets).toBeNull();
     expect(expectedFunctions(plan, repoMigrations(ROOT)).conflicts).toEqual([]);
@@ -1702,8 +1725,10 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
   });
 
   it('la comprobación de f2 va en su migración y solo mira la estructura, no lo que el admin cambia', () => {
-    const last = loadPlan(ROOT, 'f2').migrations.at(-1);
-    const check = last?.check ?? {};
+    const step = loadPlan(ROOT, 'f2').migrations.find(
+      (entry) => entry.name === 'catalog_free_access_and_caps',
+    );
+    const check = step?.check ?? {};
     // Qué mazos están abiertos en Gratis y cuánto vale cada tope los cambia el admin, así que no entran. El plan se
     // podría volver a correr después de que los mueva
     for (const column of ['mazos_abiertos', 'tope_de_bajadas', 'tope_de_registros']) {
@@ -1722,7 +1747,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       alumno_sube_eventos: true,
     });
     // Son las columnas de la consulta con la que cierra la migración, ni una más ni una menos
-    const query = checkQuery(last?.sql ?? '') ?? '';
+    const query = checkQuery(step?.sql ?? '') ?? '';
     for (const column of Object.keys(check)) expect(query, column).toContain(` as ${column}`);
   });
 
@@ -1786,7 +1811,10 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
     const first = await runReal(fake, 'f2');
     expect(first.text).toContain('Todo en verde.');
     expect(first.code).toBe(0);
-    expect(appliedSince(fake, 0)).toEqual(['catalog_free_access_and_caps']);
+    expect(appliedSince(fake, 0)).toEqual([
+      'catalog_free_access_and_caps',
+      'outlines_course_access',
+    ]);
     // La comprobación corre justo después de aplicarla, y de nuevo al final
     expect(first.text).toContain(
       'supabase/migrations/20261024000001_catalog_free_access_and_caps.sql comprobación en verde',
@@ -1864,8 +1892,9 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       const again = await runReal(fake, plan);
       expect(again.code, plan).toBe(0);
       // La base de este proyecto es de antes de F1, así que b11 aún lleva la migración que saca al instructor del equipo
+      // y la de los apuntes con un curso vigente
       expect(appliedSince(fake, before), plan).toEqual(
-        plan === 'b11' ? ['instructor_is_not_team'] : [],
+        plan === 'b11' ? ['instructor_is_not_team', 'outlines_course_access'] : [],
       );
     }
   });
