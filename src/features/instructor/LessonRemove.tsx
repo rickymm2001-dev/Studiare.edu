@@ -77,7 +77,9 @@ export function LessonRemove({
     onHidden();
   };
 
-  // Si la subida empieza con la pregunta ya abierta, la pregunta se quita hasta que termine
+  // Si la subida empieza con la pregunta ya abierta, la pregunta se cierra. No vuelve sola al terminar, porque su
+  // conteo de alumnos ya sería viejo. Se pide otra vez con el botón
+  if (disabled && step.at === 'asking') setStep({ at: 'idle' });
   const check = step.at === 'asking' && !disabled ? step.check : null;
   return (
     <div className="flex flex-col gap-2">

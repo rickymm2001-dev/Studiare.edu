@@ -535,6 +535,28 @@ describe('el video de la clase', () => {
     expect(screen.queryByRole('button', { name: text.lesson.removeConfirm })).toBeNull();
     finish();
     expect(await noteStarting(text.lesson.videoDone)).toBeVisible();
+    // Al terminar no vuelve sola, con un conteo de alumnos ya viejo. Se pide otra vez con el botón
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('button', { name: text.lesson.removeFor('Corazón') })).toBeEnabled();
+  });
+
+  it('un borrador con la pregunta de borrar ya abierta no se puede confirmar a media subida', async () => {
+    const { api, finish } = heldUpload();
+    const user = userEvent.setup();
+    open(api);
+    await unfold(user, text.lesson.dataTitle);
+    await user.click(screen.getByRole('button', { name: text.deleteFor('Corazón') }));
+    const confirm = within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: text.deleteConfirm,
+    });
+    expect(confirm).toBeEnabled();
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    await screen.findByRole('button', { name: text.lesson.videoCancel });
+    expect(confirm).toBeDisabled();
+    finish();
+    expect(await noteStarting(text.lesson.videoDone)).toBeVisible();
+    expect(confirm).toBeEnabled();
   });
 
   it('un borrador tampoco se borra a media subida', async () => {

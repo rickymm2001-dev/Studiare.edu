@@ -161,7 +161,8 @@ export function StatusActions({
           title={status === 'pending' ? text.deletePendingTitle : text.deleteConfirmTitle}
           body={text.deleteConfirmBody(what)}
           confirmLabel={text.deleteConfirm}
-          busy={working}
+          // busy de afuera también frena el sí. En una clase es un video a media subida, que borrarla cortaría
+          busy={working || busy}
           error={error}
           onCancel={() => {
             setConfirming(false);
