@@ -37,6 +37,8 @@ const renderMine = (props: MyCoursesScreenProps = {}) =>
       <MyCoursesScreen
         loadCourseLessons={courses()}
         loadOrders={orders([])}
+        loadCatalog={() => Promise.resolve({ ok: false as const, reason: 'failed' as const })}
+        supportEnabled={false}
         now={() => NOW}
         {...props}
       />
@@ -44,22 +46,79 @@ const renderMine = (props: MyCoursesScreenProps = {}) =>
   );
 
 describe('Mis cursos', () => {
-  it('agrupa por materia y bloque, con la barra de avance y sin porcentaje cuando es desconocido', async () => {
+  it('una tarjeta por curso con el anillo de avance, la lista de clases y el vencimiento (lámina 10)', async () => {
     renderMine();
     expect(screen.getByRole('status')).toHaveTextContent(text.loading);
     const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
-    expect(within(subject).getByRole('heading', { level: 3, name: 'Bloque uno' })).toBeVisible();
-    const one = within(subject).getByRole('link', { name: 'Clase uno' });
-    expect(one).toHaveAttribute('href', `/clase/${IDS.lesson1}`);
+    const list = within(subject).getByRole('list', {
+      name: text.lessonsLabel('Materia de prueba'),
+    });
+    expect(within(list).getByRole('link', { name: 'Clase uno' })).toHaveAttribute(
+      'href',
+      `/clase/${IDS.lesson1}`,
+    );
+    expect(within(list).getByRole('link', { name: 'Clase dos' })).toBeVisible();
+    // Sin catálogo el avance se reparte entre las clases que tiene. 50 % de una de dos es 25 %
     expect(
-      within(subject).getByRole('progressbar', { name: /Clase uno, visto 50 %/ }),
+      within(subject).getByRole('img', { name: text.ringLabel('Materia de prueba', 25) }),
     ).toBeVisible();
-    expect(within(subject).getByText('Visto 50 %')).toBeVisible();
-    // La clase con avance desconocido no muestra porcentaje ni barra
-    expect(within(subject).getByRole('link', { name: 'Clase dos' })).toBeVisible();
-    expect(within(subject).getAllByRole('progressbar')).toHaveLength(1);
-    expect(subject).toHaveTextContent('Tu acceso vence el 9 de diciembre de 2027');
+    expect(subject).toHaveTextContent('Tienes acceso a 2 clases. Vence el 9 de diciembre de 2027.');
     expect(screen.queryByText(text.soonBadge)).toBeNull();
+    expect(screen.getByRole('link', { name: text.moreCourses })).toHaveAttribute('href', '/cursos');
+    // Las devoluciones ya no viven aquí. Queda el enlace a Mis compras
+    expect(screen.getByRole('link', { name: text.refundsLink })).toHaveAttribute(
+      'href',
+      '/cuenta/compras',
+    );
+  });
+
+  it('con el catálogo dice cuántas clases tiene el curso y reparte el avance entre todas', async () => {
+    const lesson = (id: string) => ({
+      id,
+      blockId: IDS.block1,
+      title: id,
+      description: '',
+      durationSeconds: null,
+      position: 0,
+      isFreeSample: false,
+      offer: null,
+    });
+    renderMine({
+      loadCatalog: () =>
+        Promise.resolve({
+          ok: true as const,
+          catalog: {
+            subjects: [
+              {
+                id: IDS.subject,
+                slug: 'materia-de-prueba',
+                title: 'Materia de prueba',
+                description: '',
+                position: 0,
+                offer: null,
+                blocks: [
+                  {
+                    id: IDS.block1,
+                    subjectId: IDS.subject,
+                    slug: 'bloque-uno',
+                    title: 'Bloque uno',
+                    description: '',
+                    position: 0,
+                    offer: null,
+                    lessons: ['a', 'b', 'c', 'd'].map(lesson),
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+    });
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(subject).toHaveTextContent('Tienes acceso a 2 de 4 clases. Vence el 9 de diciembre');
+    // 50 % de una clase entre cuatro son 13 %
+    expect(
+      within(subject).getByRole('img', { name: text.ringLabel('Materia de prueba', 13) }),
+    ).toBeVisible();
   });
 
   it('avisa cuando faltan 30 días o menos', async () => {
@@ -188,7 +247,9 @@ describe('Agendar asesoría (G3)', () => {
 describe('Mis cursos, continuar y primer vencimiento', () => {
   it('ofrece continuar en la primera clase con avance menor a 100 %', async () => {
     renderMine();
-    const link = await screen.findByRole('link', { name: text.continueWhereYouLeft });
+    const link = await screen.findByRole('link', {
+      name: text.continueFor('Materia de prueba'),
+    });
     expect(link).toHaveAttribute('href', `/clase/${IDS.lesson1}`);
   });
 
@@ -199,7 +260,7 @@ describe('Mis cursos, continuar y primer vencimiento', () => {
     first.endsAt = '2027-06-10T12:00:00Z';
     renderMine({ loadCourseLessons: () => Promise.resolve({ ok: true as const, courses: mixed }) });
     const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
-    expect(subject).toHaveTextContent('Tu primer acceso vence el 10 de junio de 2027');
+    expect(subject).toHaveTextContent('Tu primer acceso vence el 10 de junio de 2027.');
   });
 
   it('el aviso de por vencer no ofrece renovar y enlaza a la tienda', async () => {

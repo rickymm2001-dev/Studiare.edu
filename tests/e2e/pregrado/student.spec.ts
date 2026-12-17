@@ -187,11 +187,12 @@ test.describe('clase de pregrado', () => {
     await expect(player.frameLocator('iframe').getByText('Reproductor simulado')).toBeVisible();
     await expect(player.getByText(new RegExp(STUDENT.email)).first()).toBeVisible();
     if (testInfo.project.name === 'pregrado-mobile') {
-      // En teléfono el video va arriba y todo lo demás en pestañas debajo, y abre en Apuntes (lámina 48 del rediseño)
+      // En teléfono el video va arriba y todo lo demás en pestañas debajo, y abre en Apuntes
       const sections = page.getByRole('tablist', { name: t.lanes.lesson.sectionsLabel });
       await expect(sections.getByRole('tab')).toHaveText([
         t.lanes.lesson.tabs.notes,
         t.lanes.lesson.tabs.cards,
+        t.lanes.lesson.tabs.doubts,
         t.lanes.lesson.tabs.quiz,
         t.lanes.lesson.tabs.materials,
         t.lanes.lesson.tabs.syllabus,
@@ -201,17 +202,27 @@ test.describe('clase de pregrado', () => {
         'true',
       );
     } else {
-      // En computadora el video es el centro y a su derecha va el panel con Apuntes y Tarjetas (lámina 48)
+      // En computadora el video va a la izquierda y a su derecha el panel con Apuntes, Tarjetas y Mis dudas (lámina
+      // 11 del PPT de vistas)
       const panel = page.getByRole('complementary', { name: t.lanes.lesson.panelLabel });
       await expect(panel.getByRole('tab')).toHaveText([
         t.lanes.lesson.tabs.notes,
         t.lanes.lesson.tabs.cards,
+        t.lanes.lesson.tabs.doubts,
       ]);
+      // Crear tarjeta y Guardar duda van juntos debajo del recuadro de apuntes
+      await expect(
+        panel.getByRole('button', { name: t.lanes.lesson.notes.saveDoubt }),
+      ).toBeVisible();
+      await expect(panel.getByText(t.lanes.lesson.notes.createCard)).toBeVisible();
     }
-    // La ruta de la clase dice qué falta para dominarla
-    await expect(page.getByRole('region', { name: t.lanes.lesson.route.title })).toBeVisible();
+    // Con acceso la clase ya no lleva migas
+    await expect(
+      page.getByRole('navigation', { name: t.lanes.content.lesson.breadcrumbLabel }),
+    ).toHaveCount(0);
     if (testInfo.project.name !== 'pregrado-mobile') {
-      // En computadora el temario va debajo, a la derecha de los cuestionarios
+      // En computadora Repasar tarjetas y el temario van debajo, a la derecha de los cuestionarios
+      await expect(page.getByRole('link', { name: t.lanes.lesson.reviewCards })).toBeVisible();
       await expect(
         page.getByRole('list', { name: t.lanes.lesson.syllabus.listLabel('Bloque de prueba A') }),
       ).toBeVisible();
@@ -223,10 +234,10 @@ test.describe('clase de pregrado', () => {
     expect(first.delta).toBeGreaterThan(0);
   });
 
-  test('con el video de respaldo en YouTube guarda el minuto del apunte y retoma donde ibas', async ({
+  test('con el video de respaldo en YouTube guarda la duda con su minuto y la deja en Mis dudas', async ({
     page,
     courses,
-  }) => {
+  }, testInfo) => {
     courses.grantAccess(STUDENT.email, {
       scope: 'block',
       targetId: IDS.blockA,
@@ -237,15 +248,26 @@ test.describe('clase de pregrado', () => {
     const player = page.getByRole('region', { name: t.lanes.content.video.regionLabel });
     await expect(player.frameLocator('iframe').getByText('YouTube simulado')).toBeVisible();
     await expect(player.locator('iframe')).toHaveAttribute('src', /enablejsapi=1/);
-    // El reloj de la clase se enciende con los avisos de YouTube, así Guardar minuto ya sirve
+    // El reloj de la clase se enciende con los avisos de YouTube, así la duda se guarda con su minuto
     const editor = page.getByRole('textbox', { name: t.outlines.editor.label });
     await editor.click();
-    await page.keyboard.type('Glucólisis en el citosol');
-    await page.getByRole('button', { name: t.lanes.lesson.notes.saveMoment }).click();
-    await expect(page.getByText(t.lanes.lesson.notes.momentSaved('0:12'))).toBeVisible();
-    // Lo visto queda en este dispositivo y la ruta lo cuenta
+    await page.keyboard.type('No entendí la glucólisis en el citosol');
+    await page.getByRole('button', { name: t.lanes.lesson.notes.saveDoubt }).click();
+    await expect(page.getByText(t.lanes.lesson.notes.doubtSavedAt('0:12'))).toBeVisible();
+    if (testInfo.project.name !== 'pregrado-mobile') {
+      // Lo visto queda en este dispositivo y el temario lo cuenta
+      await expect(
+        page
+          .getByRole('list', { name: t.lanes.lesson.syllabus.listLabel('Bloque de prueba A') })
+          .getByText(/Visto \d+ %/),
+      ).toBeVisible();
+    }
+    // La duda quedó en la carpeta Mis dudas
+    await page.getByRole('tab', { name: t.lanes.lesson.tabs.doubts }).click();
     await expect(
-      page.getByRole('region', { name: t.lanes.lesson.route.title }).getByText('% visto'),
+      page
+        .getByRole('tabpanel', { name: t.lanes.lesson.tabs.doubts })
+        .getByText('No entendí la glucólisis en el citosol'),
     ).toBeVisible();
   });
 

@@ -164,7 +164,27 @@ export const contentLaneText = {
         ? `Tu acceso vence hoy, ${date}.`
         : `Tu acceso vence en ${days === 1 ? '1 día' : `${days} días`}, el ${date}.`,
     seeInStore: 'Ver en la tienda',
-    continueWhereYouLeft: 'Continuar donde te quedaste',
+    // Lámina 10 del PPT de vistas editado el 16 de diciembre de 2026
+    continueWhereYouLeft: 'Continúa donde te quedaste',
+    continueFor: (course: string) => `Continúa donde te quedaste en ${course}`,
+    moreCourses: 'Ver más cursos',
+    accessOf: (mine: number, total: number, date: string) =>
+      `Tienes acceso a ${mine} de ${total} ${total === 1 ? 'clase' : 'clases'}. Vence el ${date}.`,
+    accessCount: (mine: number, date: string) =>
+      `Tienes acceso a ${mine} ${mine === 1 ? 'clase' : 'clases'}. Vence el ${date}.`,
+    // Cuando las clases vencen en fechas distintas se dice la más próxima
+    accessOfFirst: (mine: number, total: number, date: string) =>
+      `Tienes acceso a ${mine} de ${total} ${total === 1 ? 'clase' : 'clases'}. Tu primer acceso vence el ${date}.`,
+    accessCountFirst: (mine: number, date: string) =>
+      `Tienes acceso a ${mine} ${mine === 1 ? 'clase' : 'clases'}. Tu primer acceso vence el ${date}.`,
+    ringTop: 'Completaste el',
+    ringBottom: 'Del curso',
+    ringPercent: (percent: number) => `${percent}%`,
+    ringLabel: (course: string, percent: number) => `Completaste el ${percent} % de ${course}`,
+    lessonsLabel: (course: string) => `Clases de ${course}`,
+    lessonDone: 'Vista',
+    refundsNote: '¿Necesitas una devolución? Pídela en',
+    refundsLink: 'Mis compras',
     soonBadge: 'Por vencer',
     watched: (percent: number) => `Visto ${percent} %`,
     watchedLabel: (title: string, percent: number) => `${title}, visto ${percent} %`,

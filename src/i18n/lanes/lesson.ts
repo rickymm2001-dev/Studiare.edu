@@ -12,6 +12,8 @@ export const lessonLaneText = {
     quiz: 'Cuestionario',
     syllabus: 'Temario',
     transcript: 'Transcripción',
+    /** Lámina 11. La carpeta de dudas para el instructor */
+    doubts: 'Mis dudas',
     /** En el teléfono los materiales de la clase son una pestaña más */
     materials: 'Materiales',
   },
@@ -19,44 +21,6 @@ export const lessonLaneText = {
   /** Arriba del título. En qué clase del curso vas */
   eyebrow: (position: number, total: number, course: string) =>
     `Clase ${position.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} · ${course}`,
-  // La ruta de la clase. Cuatro pasos que dicen qué te falta para dominarla, con lo que ya hiciste
-  route: {
-    title: 'Tu ruta para dominar esta clase',
-    progress: (done: number, total: number) => `${done}/${total}`,
-    progressLabel: (done: number, total: number) =>
-      `Llevas ${done} de ${total} pasos de esta clase`,
-    allDone: 'Clase dominada. Tus tarjetas ya te esperan en Repasar.',
-    steps: {
-      video: 'Ve la clase',
-      notes: 'Apunta lo clave',
-      cards: 'Crea tus tarjetas',
-      quiz: 'Ponte a prueba',
-    },
-    pending: 'Pendiente',
-    /** Lo que se ve en cada paso mientras está pendiente. Dice qué hacer */
-    hints: {
-      video: 'Dale play',
-      notes: 'Mientras ves',
-      cards: 'Para tu repaso',
-      quiz: (questions: number) =>
-        questions === 1 ? '1 pregunta' : `${questions.toLocaleString('es-MX')} preguntas`,
-    },
-    watched: (percent: number) => `${percent.toLocaleString('es-MX')} % visto`,
-    lines: (count: number) => (count === 1 ? '1 línea' : `${count.toLocaleString('es-MX')} líneas`),
-    cards: (count: number) =>
-      count === 1 ? '1 tarjeta' : `${count.toLocaleString('es-MX')} tarjetas`,
-    score: (score: number) => `${score.toLocaleString('es-MX')} %`,
-    answered: 'Contestado',
-    stepLabel: (step: string, state: string, done: boolean) =>
-      `${step}, ${done ? 'hecho' : 'pendiente'}, ${state}`,
-    listLabel: 'Pasos de esta clase',
-  },
-  focus: {
-    wide: 'Video amplio',
-    narrow: 'Ver panel',
-    wideLabel: 'Agrandar el video y esconder el panel de apuntes',
-    narrowLabel: 'Mostrar el panel de apuntes junto al video',
-  },
   pomodoroChip: {
     label: (time: string, phase: string, running: boolean) =>
       running
@@ -64,14 +28,8 @@ export const lessonLaneText = {
         : `Iniciar Pomodoro de ${phase}, ${time}`,
     reset: 'Reiniciar Pomodoro',
   },
-  nextUp: {
-    title: 'Sigue con',
-    action: 'Ir a la siguiente clase',
-    locked: 'Todavía no la tienes. Ahí puedes comprarla',
-    lastTitle: 'Llegaste a la última clase de este curso',
-    lastBody: 'Repasa tus tarjetas unos minutos al día para que lo aprendido se quede contigo.',
-    review: 'Repasar mis tarjetas',
-  },
+  /** El botón azul sobre el temario (lámina 11) */
+  reviewCards: 'Repasar tarjetas',
   syllabusSummary: (watched: number, total: number) =>
     `${watched.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} clases vistas`,
   syllabusSummaryLabel: (watched: number, total: number) =>
@@ -108,16 +66,112 @@ export const lessonLaneText = {
     errorTitle: 'No pudimos abrir tus apuntes',
     errorBody: 'Tus apuntes no se perdieron. Intenta de nuevo.',
     retry: 'Volver a intentar',
-    saveMoment: 'Guardar minuto',
-    saveMomentHint: 'Ata la línea donde escribes al minuto del video en que vas.',
-    momentSaved: (clock: string) => `Minuto ${clock} guardado`,
-    momentFailed: 'No pudimos guardar el minuto. Intenta de nuevo.',
-    momentNoLine: 'Escribe una línea y quédate en ella para guardar su minuto.',
-    momentUnavailable:
-      'Este video no avisa en qué minuto va, así que no se puede guardar el minuto. Tus apuntes se guardan igual.',
+    // Lámina 11. Guardar duda toma la línea donde escribes y la deja en Mis dudas, con el minuto si el video lo da
+    saveDoubt: 'Guardar duda',
+    saveDoubtHint:
+      'Guarda la línea donde escribes en Mis dudas, con el minuto del video, para mandarla después a tu instructor.',
+    doubtSaved: 'Duda guardada en Mis dudas',
+    doubtSavedAt: (clock: string) => `Duda guardada en Mis dudas, minuto ${clock}`,
+    doubtRepeated: 'Esa duda ya está en Mis dudas.',
+    doubtNoLine: 'Escribe tu duda en una línea y quédate en ella para guardarla.',
+    doubtFailed: 'No pudimos guardar la duda. Intenta de nuevo.',
+    createCard: 'Crear tarjeta',
+    sendDoubts: 'Mandar mis dudas a mi instructor por WhatsApp',
+    sendFailed: 'No pudimos abrir WhatsApp con tu instructor. Intenta más tarde.',
+    // La ayuda de las marcas. Ricardo anotó que la leyenda sola no se entendía
+    marksHelp: {
+      toggle: '¿Cómo hago tarjetas mientras escribo?',
+      intro:
+        'Escribe una marca en la línea y esa línea se vuelve tarjeta para repasar. No tienes que salir de tus apuntes.',
+      example: 'Ejemplo',
+      rows: [
+        {
+          mark: '>>',
+          what: 'Pregunta y respuesta',
+          example: 'Capital de Francia >> París',
+          result: 'Te pregunta lo de la izquierda y contestas lo de la derecha.',
+        },
+        {
+          mark: '::',
+          what: 'En los dos sentidos',
+          example: 'Hola :: Hello',
+          result: 'Dos tarjetas, una para cada lado.',
+        },
+        {
+          mark: '{{ }}',
+          what: 'Con hueco',
+          example: 'La capital de Francia es {{París}}',
+          result: 'Esconde lo que va entre llaves.',
+        },
+        {
+          mark: '>>>',
+          what: 'Respuesta abajo',
+          example: 'Pasos del método >>>',
+          result: 'La respuesta son las líneas con sangría que escribas debajo.',
+        },
+        {
+          mark: '#',
+          what: 'Etiqueta',
+          example: '#parcial1',
+          result: 'Para encontrar después todas las líneas de ese tema.',
+        },
+        {
+          mark: '[[ ]]',
+          what: 'Enlace',
+          example: '[[Otro apunte]]',
+          result: 'Te lleva a ese apunte.',
+        },
+      ],
+    },
     goToMoment: (clock: string) => `Ir al minuto ${clock}`,
     /** Con varias partes dice cuál */
     part: (part: number, clock: string) => `Parte ${part}, ${clock}`,
+  },
+  doubts: {
+    title: 'Mis dudas',
+    intro:
+      'Junta aquí lo que no te quedó claro y mándalo todo junto a tu instructor. Para guardar una, escríbela en tus apuntes y pulsa Guardar duda.',
+    empty: 'Todavía no guardas dudas de este curso.',
+    localNote: 'Tus dudas se guardan en este dispositivo.',
+    thisLesson: 'De esta clase',
+    lessonLabel: (lesson: string) => `De la clase ${lesson}`,
+    pendingCount: (count: number) =>
+      count === 1 ? '1 duda por mandar' : `${count} dudas por mandar`,
+    send: 'Mandar por WhatsApp',
+    sendAll: (count: number) =>
+      count === 1 ? 'Mandar mi duda por WhatsApp' : `Mandar mis ${count} dudas por WhatsApp`,
+    sendNone: 'Escribir a mi instructor por WhatsApp',
+    noSupport:
+      'Este curso todavía no tiene WhatsApp con el instructor. Tus dudas se quedan guardadas aquí.',
+    sent: 'Enviada',
+    remove: 'Quitar',
+    removeLabel: (text: string) => `Quitar la duda ${text}`,
+    minute: (clock: string) => `Minuto ${clock}`,
+    message: (args: {
+      instructor: string;
+      subject: string;
+      groups: readonly {
+        lesson: string;
+        doubts: readonly { text: string; clock: string | null }[];
+      }[];
+    }) => {
+      const total = args.groups.reduce((sum, group) => sum + group.doubts.length, 0);
+      const head = `Hola ${args.instructor}, soy alumno de ${args.subject} en Studiare. ${
+        total === 1 ? 'Tengo esta duda' : `Tengo estas ${String(total)} dudas`
+      }.`;
+      const body = args.groups
+        .map(
+          (group) =>
+            `Clase «${group.lesson}»\n${group.doubts
+              .map(
+                (doubt, index) =>
+                  `${String(index + 1)}. ${doubt.text}${doubt.clock ? ` (minuto ${doubt.clock})` : ''}`,
+              )
+              .join('\n')}`,
+        )
+        .join('\n\n');
+      return `${head}\n\n${body}`;
+    },
   },
   cards: {
     quickTitle: 'Tarjeta rápida',

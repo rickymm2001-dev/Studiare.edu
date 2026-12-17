@@ -1,10 +1,10 @@
-// Mis cursos (C2). Las clases que el alumno tiene, agrupadas por materia y bloque, con lo que lleva visto y la
-// fecha en que vence su acceso, con aviso visible cuando faltan 30 días o menos. Arriba, los pagos en espera
-// (OXXO o SPEI) con el enlace para ver cómo pagar. Sin cursos invita a la tienda
-import { CalendarClock, ChevronRight } from 'lucide-react';
+// Mis cursos (C2), con el rediseño de Ricardo del 16 de diciembre de 2026 (lámina 10 del PPT de vistas). Una tarjeta por
+// curso con el anillo de avance, la lista de sus clases, Simular un parcial y Continúa donde te quedaste. A la derecha,
+// Tu instructor, a un mensaje. El aviso de vencimiento sale cuando faltan 30 días o menos. Arriba, los pagos en espera
+// (OXXO o SPEI) con el enlace para ver cómo pagar. Sin cursos invita a la tienda. Las devoluciones se piden en Mis compras
+import { CalendarClock, Check } from 'lucide-react';
 import { useCallback } from 'react';
 import { Link } from 'react-router';
-import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { BookingLink } from '@/data/catalog/reviews';
 import {
@@ -12,31 +12,40 @@ import {
   type MyCourseLessonsResult,
   type MyLesson,
   type MyOrder,
+  type MySubject,
 } from '@/data/catalog/myCourses';
 import { longDate } from '@/features/billing/planState';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { t } from '@/i18n/es-MX';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
-import { Card, CardTitle } from '@/ui/components/card';
-import { ProgressBar } from '@/ui/components/progress-bar';
+import { Card } from '@/ui/components/card';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import {
   defaultLoadBookingLinks,
+  defaultLoadCatalog,
   defaultLoadCourseLessons,
   defaultLoadOrders,
   type LoadBookingLinks,
+  type LoadCatalog,
   type LoadCourseLessons,
   type LoadOrders,
 } from './loaders';
 import { daysLeft, EXPIRY_WARNING_DAYS } from './expiry';
-import { CourseRefundsSection, type CourseRefundsSectionProps } from './CourseRefundsSection';
 import { MySupportSection } from '@/features/support/MySupportSection';
 import { LoadFailed } from './parts';
 import { ExamBlockLink } from '@/features/partialExam/ExamBlockLink';
 import { MySubscriptionSection, type MySubscriptionSectionProps } from './MySubscriptionSection';
-import { blockFirstEnd, endsVary, firstUnfinishedLesson, subjectFirstEnd } from './myCoursesView';
+import {
+  blockOfLesson,
+  continueLessonOf,
+  courseProgress,
+  endsVary,
+  subjectFirstEnd,
+  subjectLessons,
+} from './myCoursesView';
 import { lessonPath, storePath } from './paths';
 import { useLoaded } from './useLoaded';
 
@@ -65,27 +74,127 @@ function Expiry({ endsAt, now, first = false }: { endsAt: string; now: Date; fir
   );
 }
 
-function LessonRow({ lesson }: { lesson: MyLesson }) {
-  const percent = lesson.watchedPercent === null ? null : Math.round(lesson.watchedPercent);
+/** El anillo de avance del curso (lámina 10). El número va al centro y el lector de pantalla lo lee como una frase */
+function ProgressRing({ percent, label }: { percent: number; label: string }) {
+  const radius = 44;
+  const length = 2 * Math.PI * radius;
   return (
-    <li className="relative flex flex-col gap-1.5 rounded-md border border-line p-3 transition-colors hover:bg-panel">
-      <div className="flex items-center gap-2">
-        {/* El enlace cubre toda la fila (after:inset-0), así se toca en cualquier parte */}
-        <Link
-          to={lessonPath(lesson.id)}
-          className="inline-flex min-h-11 min-w-0 flex-1 items-center text-sm font-medium text-fg after:absolute after:inset-0 after:content-['']"
-        >
-          {lesson.title}
-        </Link>
-        {percent !== null ? (
-          <span className="shrink-0 text-sm text-fg-muted">{text.watched(percent)}</span>
-        ) : null}
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
+    <div
+      role="img"
+      aria-label={label}
+      className="relative mx-auto size-[9.4375rem] shrink-0 sm:mx-0"
+    >
+      <svg viewBox="0 0 100 100" aria-hidden className="size-full -rotate-90">
+        <circle cx="50" cy="50" r={radius} fill="none" strokeWidth="9" className="stroke-line" />
+        <circle
+          cx="50"
+          cy="50"
+          r={radius}
+          fill="none"
+          strokeWidth="9"
+          strokeDasharray={`${String((length * percent) / 100)} ${String(length)}`}
+          className="stroke-primary"
+        />
+      </svg>
+      <div
+        aria-hidden
+        className="absolute inset-0 flex flex-col items-center justify-center text-primary-ink"
+      >
+        <span className="text-[0.6875rem] leading-tight">{text.ringTop}</span>
+        <span className="text-[1.75rem] leading-none font-extrabold tracking-tight">
+          {text.ringPercent(percent)}
+        </span>
+        <span className="text-[0.6875rem] leading-tight">{text.ringBottom}</span>
       </div>
-      {percent !== null ? (
-        <ProgressBar value={percent} max={100} label={text.watchedLabel(lesson.title, percent)} />
-      ) : null}
+    </div>
+  );
+}
+
+function LessonRow({ lesson }: { lesson: MyLesson }) {
+  const done = lesson.watchedPercent !== null && Math.round(lesson.watchedPercent) >= 100;
+  return (
+    <li className="border-b border-line last:border-b-0">
+      <Link
+        to={lessonPath(lesson.id)}
+        className="flex min-h-9 items-center justify-between gap-2 px-2 py-1 text-xs text-fg hover:bg-panel"
+      >
+        <span className="min-w-0 truncate">{lesson.title}</span>
+        {done ? (
+          <Check aria-label={text.lessonDone} className="size-3.5 shrink-0 text-success" />
+        ) : null}
+      </Link>
     </li>
+  );
+}
+
+/**
+ * La tarjeta de un curso (lámina 10). El título, cuántas clases tiene y hasta cuándo, el anillo de avance, la lista de
+ * clases con su propio desplazamiento y abajo Simular un parcial y Continúa donde te quedaste
+ */
+function CourseCard({
+  subject,
+  total,
+  now,
+  booking,
+}: {
+  subject: MySubject;
+  /** Clases publicadas del curso. null si no se pudo leer el catálogo */
+  total: number | null;
+  now: Date;
+  booking: BookingLink | undefined;
+}) {
+  const lessons = subjectLessons(subject);
+  const end = subjectFirstEnd(subject);
+  const varies = endsVary(subject);
+  const soon = daysLeft(end, now) <= EXPIRY_WARNING_DAYS;
+  const next = continueLessonOf(subject);
+  const examBlock = next ? blockOfLesson(subject, next.id) : (subject.blocks[0] ?? null);
+  const percent = courseProgress(subject, total);
+  const known = total !== null && total >= lessons.length;
+  const date = longDate(end);
+  const access = known
+    ? (varies ? text.accessOfFirst : text.accessOf)(lessons.length, total, date)
+    : (varies ? text.accessCountFirst : text.accessCount)(lessons.length, date);
+  return (
+    <Card
+      aria-labelledby={`mi-materia-${subject.id}`}
+      lift={false}
+      className="flex flex-col gap-3 rounded-[0.875rem] px-5 pt-4 pb-5 lg:px-[1.3125rem]"
+    >
+      <div className="flex flex-col gap-1">
+        <h2
+          id={`mi-materia-${subject.id}`}
+          className="m-0 text-base font-extrabold tracking-tight text-heading"
+        >
+          {subject.title}
+        </h2>
+        <p className="m-0 text-xs text-fg-muted">{access}</p>
+        {soon ? <Expiry endsAt={end} now={now} first={varies} /> : null}
+        {booking ? <BookingButton link={booking} /> : null}
+      </div>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <ProgressRing percent={percent} label={text.ringLabel(subject.title, percent)} />
+        <ul
+          aria-label={text.lessonsLabel(subject.title)}
+          tabIndex={0}
+          className="m-0 max-h-[9.375rem] min-w-0 flex-1 list-none overflow-y-auto rounded-[0.875rem] border border-line px-2 py-1"
+        >
+          {lessons.map((lesson) => (
+            <LessonRow key={lesson.id} lesson={lesson} />
+          ))}
+        </ul>
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+        {examBlock ? <ExamBlockLink blockId={examBlock.id} /> : null}
+        {next ? (
+          <Button asChild>
+            <Link to={lessonPath(next.id)} aria-label={text.continueFor(subject.title)}>
+              {text.continueWhereYouLeft}
+            </Link>
+          </Button>
+        ) : null}
+      </div>
+    </Card>
   );
 }
 
@@ -179,10 +288,11 @@ function BookingButton({ link }: { link: BookingLink }) {
   );
 }
 
-export interface MyCoursesScreenProps
-  extends CourseRefundsSectionProps, MySubscriptionSectionProps {
+export interface MyCoursesScreenProps extends MySubscriptionSectionProps {
   loadCourseLessons?: LoadCourseLessons;
   loadOrders?: LoadOrders;
+  /** El catálogo dice cuántas clases tiene cada curso. Si falla, la tarjeta solo cuenta las que tienes */
+  loadCatalog?: LoadCatalog;
   /** Por omisión manda la bandera courseBooking. Apagada no se pide nada */
   bookingEnabled?: boolean;
   loadBookingLinks?: LoadBookingLinks;
@@ -194,16 +304,15 @@ export interface MyCoursesScreenProps
 export function MyCoursesScreen({
   loadCourseLessons = defaultLoadCourseLessons,
   loadOrders = defaultLoadOrders,
+  loadCatalog = defaultLoadCatalog,
   bookingEnabled = isFeatureEnabled('courseBooking'),
   loadBookingLinks = defaultLoadBookingLinks,
   supportEnabled = isFeatureEnabled('courseSupport'),
-  loadRefunds,
-  requestRefund,
   now = () => new Date(),
   ...subscription
 }: MyCoursesScreenProps) {
   const load = useCallback(async () => {
-    const [courses, orders, booking] = await Promise.all([
+    const [courses, orders, booking, catalog] = await Promise.all([
       loadCourseLessons(),
       // Los pagos en espera son un extra. Si fallan, los cursos se ven igual
       loadOrders().catch(() => ({ ok: false as const })),
@@ -211,13 +320,16 @@ export function MyCoursesScreen({
       bookingEnabled
         ? loadBookingLinks().catch(() => ({ ok: false as const }))
         : Promise.resolve({ ok: false as const }),
+      // Y el catálogo, que solo da el total de clases de cada curso
+      loadCatalog().catch(() => ({ ok: false as const })),
     ]);
-    return { courses, orders, booking };
-  }, [loadCourseLessons, loadOrders, bookingEnabled, loadBookingLinks]);
+    return { courses, orders, booking, catalog };
+  }, [loadCourseLessons, loadOrders, bookingEnabled, loadBookingLinks, loadCatalog]);
   const { state, retry } = useLoaded(load);
   const current = now();
 
   let body;
+  let hasCourses = false;
   if (state.status === 'loading') {
     body = <LoadingState label={text.loading} />;
   } else if (state.status === 'error') {
@@ -226,23 +338,23 @@ export function MyCoursesScreen({
     body = failureView(state.value.courses, retry);
   } else {
     const subjects = state.value.courses.courses.subjects;
+    hasCourses = subjects.length > 0;
     const pending = state.value.orders.ok ? pendingOrders(state.value.orders.orders, current) : [];
-    const continueLesson = firstUnfinishedLesson(subjects);
     const bookingBySubject = new Map(
       (state.value.booking.ok ? state.value.booking.links : []).map((link) => [
         link.subjectId,
         link,
       ]),
     );
+    const totalBySubject = new Map(
+      (state.value.catalog.ok ? state.value.catalog.catalog.subjects : []).map((subject) => [
+        subject.id,
+        subject.blocks.reduce((sum, block) => sum + block.lessons.length, 0),
+      ]),
+    );
     body = (
       <>
-        {continueLesson ? (
-          <Button asChild className="self-start">
-            <Link to={lessonPath(continueLesson.id)}>{text.continueWhereYouLeft}</Link>
-          </Button>
-        ) : null}
         {pending.length > 0 ? <PendingOrders orders={pending} /> : null}
-        {supportEnabled ? <MySupportSection /> : null}
         {subjects.length === 0 ? (
           <EmptyState
             title={text.emptyTitle}
@@ -254,61 +366,63 @@ export function MyCoursesScreen({
             }
           />
         ) : (
-          <section aria-label={text.subjectsRegion} className="flex flex-col gap-5">
-            {subjects.map((subject) => {
-              const end = subjectFirstEnd(subject);
-              const varies = endsVary(subject);
-              const booking = bookingBySubject.get(subject.id);
-              return (
-                <Card
-                  key={subject.id}
-                  aria-labelledby={`mi-materia-${subject.id}`}
-                  lift={false}
-                  className="flex flex-col gap-4"
-                >
-                  <div className="flex flex-col gap-2">
-                    <CardTitle id={`mi-materia-${subject.id}`}>{subject.title}</CardTitle>
-                    <Expiry endsAt={end} now={current} first={varies} />
-                    {booking ? <BookingButton link={booking} /> : null}
-                  </div>
-                  {subject.blocks.map((block) => {
-                    const blockEndsAt = blockFirstEnd(block);
-                    return (
-                      <section
-                        key={block.id}
-                        aria-labelledby={`mi-bloque-${block.id}`}
-                        className="flex flex-col gap-2"
-                      >
-                        <h3 id={`mi-bloque-${block.id}`} className="text-base font-bold text-fg">
-                          {block.title}
-                        </h3>
-                        <ExamBlockLink blockId={block.id} />
-                        {Date.parse(blockEndsAt) !== Date.parse(end) ? (
-                          <Expiry endsAt={blockEndsAt} now={current} />
-                        ) : null}
-                        <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                          {block.lessons.map((lesson) => (
-                            <LessonRow key={lesson.id} lesson={lesson} />
-                          ))}
-                        </ul>
-                      </section>
-                    );
-                  })}
-                </Card>
-              );
-            })}
+          <section aria-label={text.subjectsRegion} className="flex flex-col gap-4">
+            {subjects.map((subject) => (
+              <CourseCard
+                key={subject.id}
+                subject={subject}
+                total={totalBySubject.get(subject.id) ?? null}
+                now={current}
+                booking={bookingBySubject.get(subject.id)}
+              />
+            ))}
           </section>
         )}
-        <CourseRefundsSection loadRefunds={loadRefunds} requestRefund={requestRefund} />
+        {hasCourses ? (
+          <p className="m-0 text-xs text-fg-muted">
+            {text.refundsNote}{' '}
+            <Link
+              to={shellNavText.paths.purchases}
+              className="font-semibold text-primary-ink underline underline-offset-4"
+            >
+              {text.refundsLink}
+            </Link>
+          </p>
+        ) : null}
       </>
     );
   }
 
   return (
-    <>
-      <ScreenHeader title={text.title} description={text.description} />
-      <MySubscriptionSection {...subscription} />
-      {body}
-    </>
+    // Lámina 10. En computadora dos columnas, los cursos a la izquierda y Tu instructor, a un mensaje a la derecha.
+    // En el teléfono una sola, primero los cursos. Sin seguimiento la columna derecha no ocupa lugar
+    <div className="flex min-w-0 flex-col gap-6 lg:flex-row lg:items-start lg:gap-[0.8125rem]">
+      <div className="flex min-w-0 flex-col gap-3 lg:w-[calc(50%-0.40625rem)] lg:shrink-0">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="m-0 text-[1.375rem] leading-tight font-extrabold tracking-tight text-heading">
+              {text.title}
+            </h1>
+            <p className="m-0 text-sm text-fg">{text.description}</p>
+          </div>
+          {hasCourses ? (
+            <Link
+              to={storePath}
+              className="inline-flex min-h-6 items-center text-xs text-primary-ink"
+            >
+              <span aria-hidden>+&nbsp;</span>
+              <span className="underline underline-offset-4">{text.moreCourses}</span>
+            </Link>
+          ) : null}
+        </div>
+        <MySubscriptionSection {...subscription} />
+        {body}
+      </div>
+      {supportEnabled && hasCourses ? (
+        <div className="min-w-0 flex-1 empty:hidden">
+          <MySupportSection />
+        </div>
+      ) : null}
+    </div>
   );
 }

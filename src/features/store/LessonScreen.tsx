@@ -10,6 +10,7 @@ import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { useSession } from '@/app/session';
 import { writeLastLesson } from '@/features/home/student/lastLesson';
 import { LessonWorkspace } from '@/features/lesson/LessonWorkspace';
+import type { LessonSupportOptions } from '@/features/lesson/useLessonSupport';
 import { LessonClockProvider } from '@/features/video/useLessonClock';
 import { parseLessonMoment } from '@/engines/lessonMoments';
 import type { UseToolsAccessOptions } from '@/features/shared/useToolsAccess';
@@ -44,6 +45,8 @@ export interface LessonScreenProps extends Pick<
   now?: () => Date;
   /** Cambia solo en pruebas, cómo se sabe si el alumno tiene las herramientas */
   toolsOptions?: UseToolsAccessOptions;
+  /** Cambia solo en pruebas, el seguimiento del curso para mandar las dudas por WhatsApp */
+  supportOptions?: LessonSupportOptions;
 }
 
 export function LessonScreen({
@@ -54,6 +57,7 @@ export function LessonScreen({
   now = () => new Date(),
   loadQuizzes,
   toolsOptions,
+  supportOptions,
   ...materials
 }: LessonScreenProps) {
   const params = useParams();
@@ -119,6 +123,7 @@ export function LessonScreen({
         moment={moment}
         {...(loadQuizzes ? { loadQuizzes } : {})}
         {...(toolsOptions ? { toolsOptions } : {})}
+        {...(supportOptions ? { supportOptions } : {})}
       />
     </LessonClockProvider>
   );

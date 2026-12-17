@@ -1,16 +1,22 @@
 // Apuntes de la clase. Es el mismo editor de esquema de Apuntes, con su carga diferida para que TipTap solo baje
-// cuando el alumno abre esta pestaña, y el apunte vive en Estudio como cualquier otro. Agrega tres cosas
-//   - Guardar minuto. Ata la línea donde estás escribiendo al minuto del video, sin quitarle el foco al editor
+// cuando el alumno abre esta pestaña, y el apunte vive en Estudio como cualquier otro. Agrega (lámina 11 del PPT de
+// vistas, 16 de diciembre de 2026)
+//   - Guardar duda. Toma la línea donde estás escribiendo y la deja en Mis dudas, sin quitarle el foco al editor. Si
+//     el video informa el minuto, la duda lo lleva y la línea también queda atada a él
 //   - Los minutos guardados salen a la derecha de cada línea como botones Ir al minuto 12:34
-//   - Una región viva que anuncia Minuto guardado. El aviso se quita solo a los pocos segundos, y lo que no se
-//     pudo hacer se queda hasta que sigues escribiendo o cambias de línea
-// Con el reloj apagado (YouTube, demostración o un reproductor que todavía no avisa el tiempo) Guardar minuto no
-// guarda nada y al pulsarlo explica por qué, y los apuntes se guardan igual
+//   - El botón verde de WhatsApp, que manda todas las dudas pendientes del curso al instructor. Solo sale si el curso
+//     tiene seguimiento para este alumno
+//   - Una región viva que anuncia Duda guardada. El aviso se quita solo a los pocos segundos, y lo que no se pudo
+//     hacer se queda hasta que sigues escribiendo o cambias de línea
+//   - La ayuda de las marcas, cerrada, en lugar de la leyenda del editor
+// Con el reloj apagado (YouTube sin avisos, demostración o un reproductor que todavía no dice el tiempo) la duda se
+// guarda sin minuto
 //
-// Dos maquetas (rediseño de Ricardo, lámina 48). En el panel de computadora, rail, Guardar minuto y Tarjeta van en
-// un renglón, el recuadro debajo y los botones del editor en una columna a su derecha, acomodados con lesson.css
-// sin tocar el editor. En el teléfono, bar, la barra del editor sigue horizontal y fija bajo el video. Las ayudas
-// que ya no se ven siguen para el lector de pantalla, atadas con aria-describedby
+// Dos maquetas. En el panel de computadora, rail, el recuadro va arriba con los botones del editor en una columna a
+// su derecha, y debajo un renglón con Crear tarjeta, Guardar duda y WhatsApp. Crear tarjeta es el botón del editor,
+// que lo pinta en el hueco que se le pasa. En el teléfono, bar, Guardar duda y WhatsApp van en la fila fija bajo el
+// video y la barra del editor sigue horizontal debajo. Las ayudas que no se ven siguen para el lector de pantalla,
+// atadas con aria-describedby
 //
 // El tiempo del video nunca llega aquí como estado. El panel solo se vuelve a pintar cuando el reloj se enciende o se
 // apaga, y va memoizado, así el editor no se entera de los timeupdate
@@ -27,11 +33,12 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import type { MySubjectSupport } from '@/data/catalog/courseSupport';
 import { useDataApi } from '@/data/context';
 import { ensureLessonOutline, setMoment, type LessonContext } from '@/data/usecases/lessonStudy';
 import { saveOutline } from '@/data/usecases/outlines';
 import type { Outline } from '@/data/schemas/outlines';
-import { type LessonMoment, type MomentMap } from '@/engines/lessonMoments';
+import { normalizeMoment, type LessonMoment, type MomentMap } from '@/engines/lessonMoments';
 import { t } from '@/i18n/es-MX';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { cn } from '@/ui/cn';
@@ -41,8 +48,12 @@ import { lineBadge } from '../outlines/lineBadge';
 import { useOutlineAutosave, type SaveStatus } from '../outlines/useOutlineAutosave';
 import { useLessonClock } from '../video/useLessonClock';
 import { useLoaded } from '../store/useLoaded';
+import { WhatsAppIcon } from '../support/WhatsAppIcon';
+import { addDoubt, cleanDoubtText, type DoubtTarget } from './doubts';
+import { MarksHelp } from './MarksHelp';
 import { MomentButton } from './MomentButton';
 import { momentClock } from './momentLabel';
+import { sendDoubts } from './sendDoubts';
 import './lesson.css';
 
 const OutlineEditor = lazy(() =>
@@ -58,16 +69,16 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
   error: t.outlines.editor.saveFailed,
 };
 
-/** Alto de la fila fija de Guardar minuto en el teléfono. El editor deja su barra pegada justo debajo */
+/** Alto de la fila fija de Guardar duda en el teléfono. El editor deja su barra pegada justo debajo */
 const ROW_HEIGHT = '3.5rem';
 
 /** rail es el panel de computadora, con la columna de botones. bar es el teléfono, con la barra horizontal */
 export type LessonNotesLayout = 'rail' | 'bar';
 
-/** Cuánto se queda a la vista el aviso de Minuto guardado */
+/** Cuánto se queda a la vista el aviso de Duda guardada */
 const SAVED_NOTICE_MS = 8000;
 
-const HINT_ID = 'clase-minuto-ayuda';
+const HINT_ID = 'clase-duda-ayuda';
 const ESCAPE_HINT_ID = 'clase-apuntes-teclado';
 
 /** Ata la ayuda de teclado al recuadro del editor. El atributo va directo en su elemento y ProseMirror lo conserva */
@@ -80,35 +91,53 @@ function describeEditor(editor: Editor) {
   else editor.on('create', apply);
 }
 
+/** El texto de una línea del apunte por su id, en cualquier nivel */
+function lineText(nodes: Outline['nodes'], nodeId: string): string | null {
+  for (const node of nodes) {
+    if (node.id === nodeId) return node.text;
+    const inside = lineText(node.children, nodeId);
+    if (inside !== null) return inside;
+  }
+  return null;
+}
+
 function NotesBody({
   outline,
   userId,
   stickyBase,
   layout,
+  target,
+  support,
 }: {
   outline: Outline;
   userId: string;
   stickyBase: string;
   layout: LessonNotesLayout;
+  target: DoubtTarget;
+  support: MySubjectSupport | null;
 }) {
   const { repos } = useDataApi();
   const api = useMemo(() => ({ repos }), [repos]);
   const clock = useLessonClock();
   const { available } = clock;
   const seek = useCallback(
-    (target: LessonMoment) => {
-      clock.seek(target);
+    (to: LessonMoment) => {
+      clock.seek(to);
     },
     [clock],
   );
   // Las líneas con las que arranca el editor. Después manda él, y recargarlas le quitaría el cursor
   const [initialNodes] = useState(() => [...outline.nodes]);
+  // Lo último que dijo el editor, para leer la línea de la duda sin esperar a que se guarde
+  const latestNodes = useRef<Outline['nodes']>(outline.nodes);
   const [moments, setMoments] = useState<MomentMap | undefined>(outline.moments);
   const [announcement, setAnnouncement] = useState('');
   // El aviso de que se guardó se quita solo. Los demás esperan a que el alumno siga con sus apuntes
   const [fleeting, setFleeting] = useState(false);
   const [busy, setBusy] = useState(false);
   const activeLine = useRef<string | null>(null);
+  // Donde el editor pinta Crear tarjeta en computadora, junto a Guardar duda
+  const [cardSlot, setCardSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!fleeting || announcement === '') return;
@@ -138,6 +167,7 @@ function NotesBody({
 
   const onChange = useCallback(
     (nodes: Outline['nodes']) => {
+      latestNodes.current = nodes;
       setAnnouncement('');
       schedule({ nodes: [...nodes], title: outline.title });
     },
@@ -148,17 +178,36 @@ function NotesBody({
     setAnnouncement('');
   }, []);
 
-  const saveMoment = async () => {
-    const at = clock.now();
+  const saveDoubt = async () => {
     const nodeId = activeLine.current;
+    const written =
+      nodeId === null ? '' : cleanDoubtText(lineText(latestNodes.current, nodeId) ?? '');
+    if (nodeId === null || written === '') {
+      announce(text.doubtNoLine);
+      return;
+    }
+    const now = clock.now();
+    const at = now === null ? null : normalizeMoment(now);
+    let result: ReturnType<typeof addDoubt>;
+    try {
+      result = addDoubt(userId, target, written, at);
+    } catch {
+      result = 'failed';
+    }
+    if (result === 'failed' || result === 'empty') {
+      announce(result === 'empty' ? text.doubtNoLine : text.doubtFailed);
+      return;
+    }
+    if (result === 'repeated') {
+      announce(text.doubtRepeated, true);
+      return;
+    }
     if (at === null) {
-      announce(text.momentUnavailable);
+      announce(text.doubtSaved, true);
       return;
     }
-    if (nodeId === null) {
-      announce(text.momentNoLine);
-      return;
-    }
+    // Con minuto, la línea también queda atada a él para volver al video desde los apuntes. Si eso falla la duda ya
+    // quedó guardada, y se dice que se guardó
     setBusy(true);
     try {
       // Primero se guarda el apunte, porque un minuto solo se queda en una línea que ya está guardada
@@ -167,19 +216,13 @@ function NotesBody({
         await setMoment(api, { id: userId }, outline.id, nodeId, at);
       });
       const fresh = await repos.outlines.get(outline.id);
-      const saved = fresh?.moments?.[nodeId];
-      if (!saved) {
-        // Una línea vacía no se guarda y su minuto tampoco
-        announce(text.momentNoLine);
-        return;
-      }
-      setMoments(fresh.moments);
-      announce(text.momentSaved(momentClock(saved)), true);
+      if (fresh?.moments) setMoments(fresh.moments);
     } catch {
-      announce(text.momentFailed);
+      // La duda no depende del minuto de la línea
     } finally {
       setBusy(false);
     }
+    announce(text.doubtSavedAt(momentClock(at)), true);
   };
 
   const lineAside = useCallback(
@@ -192,7 +235,6 @@ function NotesBody({
   );
 
   const rail = layout === 'rail';
-  const hint = available ? text.saveMomentHint : text.momentUnavailable;
   const saveStatus = (
     <p
       role="status"
@@ -210,48 +252,75 @@ function NotesBody({
       {STATUS_TEXT[status]}
     </p>
   );
-  // Región viva del minuto guardado. Siempre está en la página, así el lector de pantalla la anuncia. En el panel
-  // de computadora sale sobre el principio del recuadro, pegada a Guardar minuto, y vacía no ocupa lugar
+  // Región viva de la duda guardada. Siempre está en la página, así el lector de pantalla la anuncia. En el panel de
+  // computadora sale encima del renglón de botones, sobre el final del recuadro, y vacía no ocupa lugar
   const feedback = (
     <p
       aria-live="polite"
       className={cn(
         'lesson-notes__feedback text-sm font-medium text-fg',
         rail
-          ? 'absolute inset-x-0 top-[calc(100%-0.5rem)] rounded-md border border-line-strong bg-surface px-3 py-2 shadow-card empty:border-0 empty:p-0 empty:shadow-none'
+          ? 'absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-10 rounded-md border border-line-strong bg-surface px-3 py-2 shadow-card empty:border-0 empty:p-0 empty:shadow-none'
           : 'min-h-5',
       )}
     >
       {announcement}
     </p>
   );
+  // No se desactiva sin línea ni sin reloj. Al pulsarlo dice qué falta, o guarda la duda sin minuto
+  const doubtButton = (
+    <Button
+      type="button"
+      disabled={busy}
+      aria-describedby={HINT_ID}
+      className={rail ? 'min-w-0 flex-1 px-3' : 'shrink-0'}
+      // Sin mousedown el botón le quita el foco al editor y la línea donde escribías deja de ser la activa
+      onMouseDown={(event) => {
+        event.preventDefault();
+      }}
+      onClick={() => {
+        void saveDoubt();
+      }}
+    >
+      <Bookmark aria-hidden />
+      {text.saveDoubt}
+    </Button>
+  );
+  const whatsapp = support ? (
+    <button
+      type="button"
+      aria-label={text.sendDoubts}
+      title={text.sendDoubts}
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border-[1.5px] border-success bg-surface text-success transition-colors hover:bg-success-soft"
+      onClick={() => {
+        const sent = sendDoubts({
+          userId,
+          support,
+          lessonId: target.lessonId,
+          lessonTitle: target.lessonTitle,
+          now: clock.now(),
+        });
+        if (!sent) announce(text.sendFailed);
+      }}
+    >
+      <WhatsAppIcon aria-hidden className="size-5" />
+    </button>
+  ) : null;
   return (
     <div className={cn('lesson-notes', rail ? 'lesson-notes--rail' : 'flex flex-col gap-2')}>
-      <div
-        className={cn(
-          'lesson-notes__top',
-          rail ? 'relative' : 'sticky z-20 flex items-center gap-3 bg-surface',
-        )}
-        style={rail ? { top: stickyBase } : { top: stickyBase, height: ROW_HEIGHT }}
-      >
-        {/* No se desactiva con el reloj apagado. Al pulsarlo explica por qué no hay minuto que guardar */}
-        <Button
-          type="button"
-          disabled={busy}
-          aria-describedby={HINT_ID}
-          onClick={() => {
-            void saveMoment();
-          }}
+      {rail ? null : (
+        <div
+          className="lesson-notes__top sticky z-20 flex items-center gap-2 bg-surface"
+          style={{ top: stickyBase, height: ROW_HEIGHT }}
         >
-          <Bookmark aria-hidden />
-          {text.saveMoment}
-        </Button>
-        {rail ? feedback : saveStatus}
-      </div>
-      {rail ? saveStatus : null}
-      {/* Las ayudas ya no se ven (lámina 48). Las lee el lector de pantalla al llegar al botón y al recuadro */}
+          {doubtButton}
+          {whatsapp}
+          {saveStatus}
+        </div>
+      )}
+      {/* Las ayudas no se ven. Las lee el lector de pantalla al llegar al botón y al recuadro */}
       <p id={HINT_ID} className="sr-only">
-        {hint}
+        {text.saveDoubtHint}
       </p>
       <p id={ESCAPE_HINT_ID} className="sr-only">
         {t.outlines.editor.escapeHint}
@@ -267,9 +336,20 @@ function NotesBody({
             onActiveLine={onActiveLine}
             lineAside={lineAside}
             onReady={describeEditor}
+            {...(rail ? { cardSlot, cardText: text.createCard } : {})}
           />
         </Suspense>
       </div>
+      {rail ? saveStatus : null}
+      {rail ? (
+        <div className="lesson-notes__actions relative flex items-center gap-2">
+          <div ref={setCardSlot} className="flex min-w-0 flex-1 empty:hidden" />
+          {doubtButton}
+          {whatsapp}
+          {feedback}
+        </div>
+      ) : null}
+      <MarksHelp />
     </div>
   );
 }
@@ -279,6 +359,8 @@ export const LessonNotesPanel = memo(function LessonNotesPanel({
   context,
   stickyBase,
   layout = 'bar',
+  target,
+  support = null,
 }: {
   userId: string;
   /** Debe ser estable entre pinturas, si no el apunte se abre otra vez */
@@ -286,6 +368,10 @@ export const LessonNotesPanel = memo(function LessonNotesPanel({
   /** Dónde queda pegada la fila fija, un valor de CSS. El borde de arriba del panel, o debajo del video en el teléfono */
   stickyBase: string;
   layout?: LessonNotesLayout;
+  /** El curso y la clase de las dudas que se guardan aquí. Debe ser estable entre pinturas */
+  target: DoubtTarget;
+  /** El seguimiento del curso, para el botón de WhatsApp. null si este alumno no lo tiene */
+  support?: MySubjectSupport | null;
 }) {
   const { repos } = useDataApi();
   const load = useCallback(
@@ -298,6 +384,13 @@ export const LessonNotesPanel = memo(function LessonNotesPanel({
     return <ErrorState title={text.errorTitle} description={text.errorBody} onRetry={retry} />;
   }
   return (
-    <NotesBody outline={state.value} userId={userId} stickyBase={stickyBase} layout={layout} />
+    <NotesBody
+      outline={state.value}
+      userId={userId}
+      stickyBase={stickyBase}
+      layout={layout}
+      target={target}
+      support={support}
+    />
   );
 });

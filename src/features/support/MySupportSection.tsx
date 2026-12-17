@@ -21,7 +21,6 @@ import { supportLaneText } from '@/i18n/lanes/support';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
-import { ProgressBar } from '@/ui/components/progress-bar';
 import { defaultCourseSupportApi } from './api';
 import { groupErrorText } from './groupErrors';
 import { groupInvitePath } from './paths';
@@ -61,16 +60,20 @@ export function MySupportSection({
   return (
     <section aria-labelledby="tu-instructor" data-my-support="" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 id="tu-instructor" className="m-0 text-xl font-extrabold tracking-tight text-heading">
+        <h2
+          id="tu-instructor"
+          className="m-0 text-[1.0625rem] leading-[1.625rem] font-extrabold tracking-tight text-heading"
+        >
           {text.title}
         </h2>
-        <p className="m-0 text-sm text-fg-muted">{text.intro}</p>
+        <p className="m-0 text-xs text-fg-muted lg:pb-[0.4375rem]">{text.intro}</p>
       </div>
-      <ul className="m-0 grid list-none gap-4 p-0 xl:grid-cols-2">
+      <ul className="m-0 flex list-none flex-col gap-4 p-0">
         {subjects.map((subject) => (
           <li key={subject.subjectId}>
             <SubjectSupportCard
               support={subject}
+              named={subjects.length > 1}
               api={api}
               now={now()}
               origin={origin}
@@ -85,12 +88,15 @@ export function MySupportSection({
 
 function SubjectSupportCard({
   support,
+  named,
   api,
   now,
   origin,
   onChanged,
 }: {
   support: MySubjectSupport;
+  /** Con varios cursos cada tarjeta dice de cuál es. Con uno solo el título es solo para el lector de pantalla */
+  named: boolean;
   api: CourseSupportApi;
   now: Date;
   origin: string;
@@ -104,25 +110,19 @@ function SubjectSupportCard({
   return (
     <article
       aria-labelledby={`seguimiento-${support.subjectId}`}
-      className="flex h-full flex-col gap-3 rounded-[0.875rem] border border-line bg-surface p-4"
+      className="flex h-full flex-col gap-3 rounded-[0.875rem] border border-line bg-surface p-4 lg:px-[1.1875rem]"
     >
-      <header className="flex flex-col gap-1.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3
-            id={`seguimiento-${support.subjectId}`}
-            className="m-0 text-base font-extrabold text-heading"
-          >
-            {support.subjectTitle}
-          </h3>
-          <span className="text-sm font-semibold text-fg-muted">
-            {text.coverage(support.coveragePct)}
-          </span>
-        </div>
-        <ProgressBar
-          value={support.coveragePct}
-          max={100}
-          label={text.coverage(support.coveragePct)}
-        />
+      {/* Lámina 10. Ya no va la barra de cuánto tienes del curso, eso lo dice la tarjeta del curso */}
+      <header className="flex flex-col gap-1">
+        <h3
+          id={`seguimiento-${support.subjectId}`}
+          className={named ? 'm-0 text-base font-extrabold text-heading' : 'sr-only'}
+        >
+          {support.subjectTitle}
+        </h3>
+        <p className="m-0 text-xs text-fg">
+          {text.doubts} <span className="text-primary-ink">{text.doubtsContact}</span>
+        </p>
       </header>
 
       <div className="flex flex-col">
@@ -140,7 +140,7 @@ function SubjectSupportCard({
               </a>
             </Button>
           ) : null}
-          <p className="m-0 text-sm text-fg">
+          <p className="m-0 text-xs text-fg lg:ps-3">
             <span className="font-semibold">
               {text.reply(support.replyHoursMin, support.replyHoursMax)}
             </span>
@@ -230,6 +230,13 @@ function LiveBlock({ support, now }: { support: MySubjectSupport; now: Date }) {
   );
 }
 
+const groupHeading = (
+  <h4 className="m-0 inline-flex items-center gap-2 text-sm font-bold text-heading">
+    <Users aria-hidden className="size-4 text-primary-ink" />
+    {text.group.title}
+  </h4>
+);
+
 function GroupBlock({
   support,
   api,
@@ -241,17 +248,15 @@ function GroupBlock({
   origin: string;
   onChanged: () => void;
 }) {
-  const group = support.group;
   return (
     <div className="flex flex-col gap-3 border-t border-line pt-3">
-      <h4 className="m-0 inline-flex items-center gap-2 text-sm font-bold text-heading">
-        <Users aria-hidden className="size-4 text-primary-ink" />
-        {text.group.title}
-      </h4>
-      {group ? (
+      {support.group ? (
         <MyGroup support={support} api={api} origin={origin} onChanged={onChanged} />
       ) : (
-        <NoGroup support={support} api={api} onChanged={onChanged} />
+        <>
+          {groupHeading}
+          <NoGroup support={support} api={api} onChanged={onChanged} />
+        </>
       )}
     </div>
   );
@@ -296,8 +301,26 @@ function MyGroup({
 
   return (
     <div className="flex flex-col gap-3">
+      {/* Lámina 10. Salir del grupo va arriba a la derecha, frente al título, y los lugares debajo */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {groupHeading}
+        {confirming ? null : (
+          <button
+            type="button"
+            className="-my-2 inline-flex min-h-11 items-center rounded-md px-1 text-xs font-bold text-fg-muted hover:text-fg"
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
+            {text.group.leave}
+          </button>
+        )}
+      </div>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="m-0 text-base font-bold text-fg">{group.name}</p>
+        <p className="m-0 flex flex-wrap items-baseline gap-x-3 text-base text-fg">
+          <span className="font-medium">{group.name}</span>
+          {group.isMine ? <span className="text-xs text-fg-muted">{text.group.you}</span> : null}
+        </p>
         <span className="text-xs text-fg-muted">
           {text.group.members(group.members.length, support.groupMax)}
         </span>
@@ -313,12 +336,10 @@ function MyGroup({
           </li>
         ))}
       </ul>
-      {group.isMine ? <p className="m-0 text-xs text-fg-muted">{text.group.you}</p> : null}
       {group.members.length < support.groupMax ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild size="sm">
             <a href={share} target="_blank" rel="noopener noreferrer">
-              <MessageCircle aria-hidden className="size-4" />
               {text.group.invite}
             </a>
           </Button>
@@ -361,19 +382,7 @@ function MyGroup({
             </Button>
           </div>
         </div>
-      ) : (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="self-start text-fg-muted"
-          onClick={() => {
-            setConfirming(true);
-          }}
-        >
-          {text.group.leave}
-        </Button>
-      )}
+      ) : null}
       {error ? (
         <p role="alert" className="m-0 text-sm text-danger">
           {error}

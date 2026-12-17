@@ -31,6 +31,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { track } from '@/data/analytics/catalog';
 import { newId } from '@/data/ids';
 import {
@@ -78,6 +79,13 @@ export interface OutlineEditorProps {
    * derecha. Debe cambiar de identidad cuando cambia lo que pinta, y no debe leer el editor
    */
   lineAside?: (nodeId: string) => ReactNode;
+  /**
+   * Dónde se pinta el botón de tarjeta en lugar de la barra, por ejemplo debajo del recuadro en la clase. Es el
+   * mismo botón, así Esc le sigue llevando el foco. Con null todavía no hay dónde y no se pinta
+   */
+  cardSlot?: HTMLElement | null;
+  /** El texto del botón de tarjeta cuando va fuera de la barra */
+  cardText?: string;
 }
 
 /** Una línea con su lugar en el recuadro, para pintar lo que se le pone al lado */
@@ -100,7 +108,10 @@ function activeLineId(editor: Editor): string | null {
 }
 
 /** Avisa de la línea del cursor cada vez que cambia. Lo pedido va en una ref, así no se reengancha */
-function useActiveLine(editor: Editor, onActiveLine: ((nodeId: string | null) => void) | undefined) {
+function useActiveLine(
+  editor: Editor,
+  onActiveLine: ((nodeId: string | null) => void) | undefined,
+) {
   const callback = useRef(onActiveLine);
   useEffect(() => {
     callback.current = onActiveLine;
@@ -269,6 +280,8 @@ export function OutlineEditor({
   stickyTop,
   onActiveLine,
   lineAside,
+  cardSlot,
+  cardText,
 }: OutlineEditorProps) {
   const text = t.outlines.editor;
   const [initial] = useState(() => outlineToDoc(nodes, newId));
@@ -439,6 +452,29 @@ export function OutlineEditor({
   // El botón de la línea se ve mientras escribes en una línea con texto, o con su menú abierto
   const showLineButton = spot !== null && !spot.empty && (focused || openMenu !== null);
 
+  // El botón de tarjeta. Va primero en la barra, o donde diga cardSlot
+  const outside = cardSlot !== undefined;
+  const cardButton = (
+    <Button
+      ref={firstTool}
+      type="button"
+      variant="secondary"
+      className={outside ? 'w-full px-3' : 'shrink-0 px-3'}
+      title={text.cardLabel}
+      aria-label={text.cardLabel}
+      aria-expanded={openMenu !== null}
+      aria-controls={openMenu ? menuId : undefined}
+      onMouseDown={keepFocus}
+      onClick={(event) => {
+        // detail 0 es un clic del teclado, con Enter o Espacio
+        toggleMenu(event.detail === 0);
+      }}
+    >
+      <SquarePlus aria-hidden />
+      <span className={outside ? undefined : 'hidden sm:inline'}>{cardText ?? text.card}</span>
+    </Button>
+  );
+
   return (
     <div className="flex flex-col gap-2">
       <div
@@ -448,24 +484,7 @@ export function OutlineEditor({
         className="sticky top-[calc(3rem+1px)] z-10 -mx-1 flex gap-0.5 overflow-x-auto bg-surface px-1 py-1 sm:gap-1 lg:top-topbar lg:flex-wrap lg:overflow-visible"
         {...(stickyTop !== undefined ? { style: { top: stickyTop } } : {})}
       >
-        <Button
-          ref={firstTool}
-          type="button"
-          variant="secondary"
-          className="shrink-0 px-3"
-          title={text.cardLabel}
-          aria-label={text.cardLabel}
-          aria-expanded={openMenu !== null}
-          aria-controls={openMenu ? menuId : undefined}
-          onMouseDown={keepFocus}
-          onClick={(event) => {
-            // detail 0 es un clic del teclado, con Enter o Espacio
-            toggleMenu(event.detail === 0);
-          }}
-        >
-          <SquarePlus aria-hidden />
-          <span className="hidden sm:inline">{text.card}</span>
-        </Button>
+        {outside ? (cardSlot ? createPortal(cardButton, cardSlot) : null) : cardButton}
         {tools.map((tool) => (
           <Button
             key={tool.key}
