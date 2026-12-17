@@ -3,35 +3,8 @@
    Aquí vive solo lo que Tailwind no dice bien, el azul detrás del video fijo del teléfono y la maqueta de los apuntes
    con la columna de botones. Lo demás va con clases en los componentes */
 
-/* El azul del visor. En el teléfono va detrás del video fijo. En computadora el video va al ras del borde izquierdo
-   de la página, y en pantallas más anchas que ella el azul sigue hasta el borde de la ventana. Ese azul es un
-   elemento aparte y no un recorte de la celda, porque un recorte o un contexto de apilamiento en un ancestro del
-   reproductor taparía su pantalla completa con estilos (iPhone). La sombra pinta hacia la izquierda sin crear
-   desplazamiento horizontal */
-.lesson-band {
-  /* El visor va sobre el azul oscuro de Studiare (pedido de Ricardo del 16 de diciembre de 2026). En modo oscuro,
-     un marino más apagado para no deslumbrar */
-  --lesson-band-bg: var(--enarm-primary);
-  position: relative;
-}
-
-:root.dark .lesson-band {
-  --lesson-band-bg: #0c1c33;
-}
-
-/* Lo que el reproductor escribe fuera del video (avisos, cargando, error) queda sobre el azul, así que va en claro */
-.lesson-band [data-lesson-video] :is(.text-fg, .text-fg-muted, .text-heading) {
-  color: rgb(255 255 255 / 0.88);
-}
-
-.lesson-band__bg {
-  position: absolute;
-  inset: 0;
-  background: var(--lesson-band-bg);
-  box-shadow: 0 0 0 100vmax var(--lesson-band-bg);
-  clip-path: inset(0 0 0 -100vmax);
-  pointer-events: none;
-}
+/* El visor ya no lleva franja de color (pedido de Ricardo del 17 de diciembre de 2026). El reproductor y los apuntes
+   van cada uno dentro de un borde, con las clases de LessonWorkspace */
 
 /*
   Las piezas del editor de apuntes (OutlineEditor) se acomodan desde aquí, ancladas en su barra de herramientas, que es
