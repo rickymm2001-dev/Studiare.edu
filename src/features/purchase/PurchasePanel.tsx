@@ -36,6 +36,8 @@ export interface PurchasePanelProps {
   startCart?: StartCartFn;
   /** Si la bandera courseMercadoPago está prendida. Se inyecta en pruebas */
   mercadoPago?: boolean;
+  /** Si la bandera courseWallets está prendida. Se inyecta en pruebas */
+  wallets?: boolean;
   /** Cómo se sale a la página de pago. Por omisión cambia la dirección del navegador */
   redirect?: (url: string) => void;
   demo?: boolean;
@@ -68,6 +70,7 @@ export function PurchasePanel({
   start = startWithCloud,
   startCart = startCartWithCloud,
   mercadoPago = isFeatureEnabled('courseMercadoPago'),
+  wallets = isFeatureEnabled('courseWallets'),
   redirect = (url) => {
     window.location.assign(url);
   },
@@ -75,6 +78,8 @@ export function PurchasePanel({
 }: PurchasePanelProps) {
   const navigate = useNavigate();
   const [method, setMethod] = useState<CourseMethod>('card');
+  // Con Mercado Pago y courseWallets, si el alumno eligió Apple Pay, Google Pay o tarjeta con Stripe
+  const [viaWallet, setViaWallet] = useState(false);
   const [busy, setBusy] = useState(false);
   // Al volver de la página de pago con atrás, el botón deja de decir «Procesando…»
   usePageRestored(() => {
@@ -99,10 +104,11 @@ export function PurchasePanel({
 
   // Un carrito de este solo curso. El total esperado es el precio que el panel muestra, leído de la base. Si la base
   // calcula otro no abre nada y contesta price_changed
-  const submitMercadoPago = async (amountMxn: number) => {
+  // Con courseWallets la tarjeta de Stripe va por el mismo carrito, para que la base cuide los pagos en espera de las dos
+  const submitCart = async (amountMxn: number, cartMethod: 'mercadopago' | 'card') => {
     const result = await startCart({
       productIds: [productId],
-      method: 'mercadopago',
+      method: cartMethod,
       couponCode: null,
       expectedTotalCents: Math.round(amountMxn * 100),
     });
@@ -127,7 +133,7 @@ export function PurchasePanel({
         setBusy(false);
         return;
       }
-      await submitMercadoPago(priceMxn);
+      await submitCart(priceMxn, wallets && viaWallet ? 'card' : 'mercadopago');
       return;
     }
     await submitStripe();
@@ -150,17 +156,29 @@ export function PurchasePanel({
         </span>
       </p>
       {mercadoPago ? (
-        // Con Mercado Pago no hay más que elegir. Ahí el alumno escoge tarjeta, OXXO, SPEI o saldo
-        <RadioCards<'mercadopago'>
+        // Con Mercado Pago ahí el alumno escoge tarjeta, OXXO, SPEI o saldo. Con courseWallets se suma Apple Pay, Google
+        // Pay o tarjeta con Stripe
+        <RadioCards<'mercadopago' | 'card'>
           legend={text.methodsLabel}
-          value="mercadopago"
-          onValueChange={() => undefined}
+          value={wallets && viaWallet ? 'card' : 'mercadopago'}
+          onValueChange={(value) => {
+            setViaWallet(value === 'card');
+          }}
           options={[
             {
               value: 'mercadopago',
               label: text.methods.mercadopago.label,
               description: text.methods.mercadopago.hint,
             },
+            ...(wallets
+              ? [
+                  {
+                    value: 'card' as const,
+                    label: text.methods.wallets.label,
+                    description: text.methods.wallets.hint,
+                  },
+                ]
+              : []),
           ]}
         />
       ) : (
@@ -168,11 +186,10 @@ export function PurchasePanel({
           legend={text.methodsLabel}
           value={method}
           onValueChange={setMethod}
-          options={(['card', 'oxxo', 'spei'] as const).map((value) => ({
-            value,
-            label: text.methods[value].label,
-            description: text.methods[value].hint,
-          }))}
+          options={(['card', 'oxxo', 'spei'] as const).map((value) => {
+            const shown = wallets && value === 'card' ? text.methods.wallets : text.methods[value];
+            return { value, label: shown.label, description: shown.hint };
+          })}
         />
       )}
       <p role="alert" aria-live="assertive" className="min-h-5 text-sm text-danger">

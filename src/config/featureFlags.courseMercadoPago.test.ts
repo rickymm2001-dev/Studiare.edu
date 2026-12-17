@@ -32,3 +32,14 @@ describe('courseMercadoPago', () => {
     ).toBe(false);
   });
 });
+
+describe('courseWallets', () => {
+  it('nace apagada en los tres entornos y es solo de pregrado', () => {
+    expect(FEATURE_FLAGS.courseWallets.description).toBe('Apple Pay y Google Pay en la compra de cursos');
+    for (const appEnv of APP_ENVS) {
+      expect(FEATURE_FLAGS.courseWallets.defaults[appEnv], appEnv).toBe(false);
+    }
+    expect(FEATURE_FLAGS.courseWallets.audience).toBe('pregrado');
+    expect(resolveFlag(FEATURE_FLAGS.courseWallets, 'production', true, 'enarm')).toBe(false);
+  });
+});

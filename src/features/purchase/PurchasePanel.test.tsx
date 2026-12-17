@@ -126,6 +126,47 @@ describe('PurchasePanel', () => {
   });
 });
 
+describe('PurchasePanel con Apple Pay y Google Pay (bandera courseWallets)', () => {
+  const methods = t.lanes.commerce.purchase.methods;
+  const STRIPE_URL = 'https://checkout.stripe.com/c/pay/cs_test_1';
+
+  it('con Mercado Pago ofrece las dos, con Mercado Pago elegido de entrada', () => {
+    renderPanel({ mercadoPago: true, wallets: true });
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(screen.getByRole('radio', { name: /Mercado Pago/ })).toBeChecked();
+    expect(screen.getByText(methods.wallets.hint)).toBeTruthy();
+  });
+
+  it('elegida la billetera, compra por el carrito con card y sale a Stripe', async () => {
+    const start = vi.fn();
+    const startCart = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        kind: 'open' as const,
+        checkoutId: '6f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f',
+        url: STRIPE_URL,
+      }),
+    );
+    const redirect = vi.fn();
+    renderPanel({ start, startCart, redirect, mercadoPago: true, wallets: true });
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => {
+      expect(redirect).toHaveBeenCalledWith(STRIPE_URL);
+    });
+    expect(startCart).toHaveBeenCalledWith(
+      expect.objectContaining({ productIds: ['p1'], method: 'card', expectedTotalCents: 12000 }),
+    );
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('sin Mercado Pago, la tarjeta de Stripe dice que ahí salen las billeteras', () => {
+    renderPanel({ mercadoPago: false, wallets: true });
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) })).toBeChecked();
+  });
+});
+
 describe('PurchasePanel con Mercado Pago (bandera courseMercadoPago)', () => {
   const methods = t.lanes.commerce.purchase.methods;
   const CHECKOUT = '6f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';

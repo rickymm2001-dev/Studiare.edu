@@ -268,28 +268,35 @@ export function MethodPicker({
   oxxoMaxMxn,
   oxxoOver,
   mercadoPago = false,
+  wallets = false,
 }: {
   value: CartMethod;
   onChange: (method: CartMethod) => void;
   oxxoMaxMxn: number | null;
   oxxoOver: boolean;
-  /** Con la bandera courseMercadoPago la única opción es Mercado Pago, ya elegida, y las de Stripe no salen */
+  /** Con la bandera courseMercadoPago la primera opción es Mercado Pago y OXXO y SPEI de Stripe no salen */
   mercadoPago?: boolean;
+  /** Con la bandera courseWallets la tarjeta de Stripe se ofrece como Apple Pay, Google Pay o tarjeta */
+  wallets?: boolean;
 }) {
   const methods = t.lanes.commerce.purchase.methods;
   if (mercadoPago) {
+    const options: { value: CartMethod; label: string; description: string }[] = [
+      {
+        value: 'mercadopago',
+        label: methods.mercadopago.label,
+        description: methods.mercadopago.hint,
+      },
+    ];
+    if (wallets) {
+      options.push({ value: 'card', label: methods.wallets.label, description: methods.wallets.hint });
+    }
     return (
       <RadioCards<CartMethod>
         legend={text.pay.methodsLabel}
-        value="mercadopago"
+        value={wallets && value === 'card' ? 'card' : 'mercadopago'}
         onValueChange={onChange}
-        options={[
-          {
-            value: 'mercadopago',
-            label: methods.mercadopago.label,
-            description: methods.mercadopago.hint,
-          },
-        ]}
+        options={options}
       />
     );
   }
@@ -300,13 +307,12 @@ export function MethodPicker({
       onValueChange={onChange}
       options={(['card', 'oxxo', 'spei'] as const).map((method) => {
         const blocked = method === 'oxxo' && oxxoOver;
+        const shown = wallets && method === 'card' ? methods.wallets : methods[method];
         return {
           value: method,
-          label: methods[method].label,
+          label: shown.label,
           description:
-            blocked && oxxoMaxMxn !== null
-              ? text.pay.oxxoOver(price(oxxoMaxMxn))
-              : methods[method].hint,
+            blocked && oxxoMaxMxn !== null ? text.pay.oxxoOver(price(oxxoMaxMxn)) : shown.hint,
           disabled: blocked,
         };
       })}

@@ -362,3 +362,9 @@ Los incidentes paid_after_close y duplicate_payment se devuelven desde el panel 
 - Nunca pegues una llave sk_ ni rk_ en un chat. Va solo en los secretos de Supabase o del entorno de la sesión
 - El revisor de secretos de npm run build marca cualquier llave sk_ o rk_ dentro del build. La publicable pk_ es pública por diseño. Solo la usan los botones de Apple Pay y Google Pay (VITE_STRIPE_PUBLISHABLE_KEY, apagados), y el cobro con la página de Stripe no la necesita
 - La llave secreta de prueba que se pegó en el chat el 2026-10-10 no quedó en ningún archivo. Cámbiala con Roll key cuando termines de configurar
+
+## Apple Pay y Google Pay en la compra de cursos (17 de diciembre de 2026)
+
+- Checkout Pro de Mercado Pago no ofrece Apple Pay ni Google Pay en México. La página de pago de Stripe sí, sola, en los aparatos que los tienen, con la sesión de tarjeta de siempre y sin registrar dominio
+- La bandera courseWallets, apagada en los tres entornos y solo de la app. Prendida con courseMercadoPago, el carrito y la compra de un solo curso ofrecen Mercado Pago (elegido de entrada) y «Apple Pay, Google Pay o tarjeta», que abre la sesión card de create-cart-checkout. Prendida sin Mercado Pago, la opción Tarjeta cambia de nombre y explica lo mismo
+- Para prenderla. Cuenta real de Stripe activa, webhook publicado, Apple Pay y Google Pay activos en Settings, Payment methods del panel de Stripe, y la bandera en platform_settings, clave feature_flags, con el mismo SQL de expressWallets cambiando el nombre
