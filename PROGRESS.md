@@ -1404,3 +1404,8 @@ Preguntas para Ricardo que no frenan
   - La caja Tu carrito nombra la clase o la unidad cuando es una sola, por ejemplo «Bloque A (unidad)». Con varias sigue el renglón por curso y tipo de la lámina. El subtotal de /carrito cuenta productos, no cursos
   - La nota de devolución dice «menos del 10 % de lo que compraste», igual que la política ya escrita
   - Revisión sintética a mano con capturas en computadora y teléfono. Quedan sin tocar, como diseño de Ricardo, las dos tarjetas de acompañamiento, Aplicar del cupón y la lista de clases de Mis cursos
+- Créditos por invitar abiertos (2026-12-17, pedido de Ricardo «Activa los créditos en la página»)
+  - La migración 20270115000001_referral_credits ya estaba en la base real desde el 16 de diciembre y create-cart-checkout (versión 6) ya acepta useCredits. Lo único apagado era la bandera
+  - Se prendió referralRewards en platform_settings de la base real (billing_flag devuelve true) y su valor de producción en featureFlags.ts, que muestra Invita y gana en la portada
+  - Se había apagado el 16 de diciembre en la auditoría, con el sí de Ricardo, porque estaba prendida en la base mientras la página seguía apagada y faltaban las cuatro frases legales. Esas frases siguen pendientes del abogado
+  - check en verde. Sin auditoría sintética nueva porque no cambió ninguna pantalla, solo la bandera

@@ -134,9 +134,9 @@ describe('portada pública de pregrado, texto y reglas', () => {
     );
   });
 
-  it('en producción la sección de créditos nace apagada, porque los créditos todavía no existen', () => {
+  it('en producción la sección de créditos está prendida desde que Ricardo abrió los créditos (17 dic 2026)', () => {
     const on = { stored: null, audience: 'pregrado' } as const;
-    expect(isFeatureEnabled('referralRewards', { ...on, appEnv: 'production' })).toBe(false);
+    expect(isFeatureEnabled('referralRewards', { ...on, appEnv: 'production' })).toBe(true);
     expect(isFeatureEnabled('referralRewards', { ...on, appEnv: 'demo' })).toBe(true);
   });
 
