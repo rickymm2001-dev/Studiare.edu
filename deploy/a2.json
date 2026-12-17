@@ -254,6 +254,10 @@
     {
       "file": "supabase/migrations/20270117000001_instructor_extras.sql",
       "note": "Lámina 7 del PPT de vistas del 16 de diciembre. Seis datos opcionales del perfil del instructor (formación, especialidad, experiencia docente, logros, motivación y disponibilidad) en instructor_profiles.extras. Los guarda el instructor con save_my_instructor_extras o el administrador con admin_save_instructor_extras, y salen en public_instructor. Redefine instructor_file_approve_bio e instructor_file_json de instructor_file, que va antes en este mismo plan. Ricardo dio su sí y ya está aplicada en la base real"
+    },
+    {
+      "file": "supabase/migrations/20270118000003_admin_people_and_lesson_delete.sql",
+      "note": "Eliminar una clase y eliminar una cuenta desde el panel, pedido por Ricardo el 17 de diciembre de 2026. El estado archived en lessons, instr_lesson_delete_check, admin_delete_user, admin_user_delete_check y las ayudas internas instr_lesson_history, account_erase_core y account_delete_blocker. Redefine con la misma firma instr_delete, instr_get_subject, instr_list_subjects, instr_reorder, can_manage_lesson, instr_user_manages_lesson y catalog_protect_published, que van antes en este mismo plan, cambia las dos reglas por fila de lessons y suma user_deleted a la bitácora del panel sin reemplazar la lista. No redefine delete_my_account. Necesita 20270112000001_admin_as_instructor aplicada. Falta el sí de Ricardo para aplicarla en la base real"
     }
   ],
   "functions": [

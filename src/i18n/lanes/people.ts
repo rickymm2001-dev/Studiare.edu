@@ -80,6 +80,46 @@ export const peopleLaneText = {
     staffFile: 'Ficha de instructor',
     staffFileHint: 'Su semblanza y su foto, si da cursos',
   },
+  // Nombrar a alguien instructor de un curso desde su ficha. Un administrador da cursos sin cambiar de rol
+  teach: {
+    title: 'Cursos que da',
+    hint: 'Nómbralo instructor de un curso',
+    staffNote: 'Dar un curso no le cambia el rol. Sigue siendo administrador.',
+    mine: 'Cursos a su nombre',
+    none: 'Todavía no tiene cursos a su nombre.',
+    noSubjects: 'Todavía no hay cursos. Se crean en Cursos y precios.',
+    pickLabel: 'Curso',
+    choose: 'Elige un curso',
+    givenBy: (title: string, who: string) => `${title}, hoy lo da ${who}`,
+    assign: 'Nombrar instructor de este curso',
+    assignFor: (name: string) => `Nombrar a ${name} instructor del curso elegido`,
+    pickFirst: 'Elige un curso.',
+    done: (name: string, title: string) =>
+      `Listo. ${name} ya es instructor de ${title} y lo edita desde su panel de instructor.`,
+    failedTitle: 'No pudimos cargar los cursos.',
+  },
+  // Eliminar la cuenta de alguien desde su ficha. No se deshace, por eso pide escribir su correo
+  remove: {
+    zone: 'Zona de peligro',
+    zoneHint: 'Eliminar la cuenta de esta persona',
+    button: 'Eliminar cuenta',
+    buttonFor: (name: string) => `Eliminar la cuenta de ${name}`,
+    checking: 'Revisando la cuenta',
+    selfNote:
+      'Tu propia cuenta no se elimina desde aquí. Hazlo en tu Perfil, en Eliminar mi cuenta.',
+    noEmail: 'Esta cuenta no tiene correo, así que no se puede confirmar desde aquí.',
+    title: (name: string) => `Eliminar la cuenta de ${name}`,
+    body: 'Se borran su cuenta, su correo, su avance, sus apuntes, sus accesos y sus compras en Studiare. Su correo queda libre para registrarse otra vez. No se puede deshacer.',
+    kept: 'Se conservan los cobros que ya hizo la pasarela de pagos, porque la ley pide guardar las facturas, los libros de comisiones y el registro de que eliminaste esta cuenta, sin su nombre ni su correo.',
+    paid: (count: number) =>
+      count === 1
+        ? 'Tiene 1 compra pagada y pierde el acceso a lo que compró.'
+        : `Tiene ${String(count)} compras pagadas y pierde el acceso a lo que compró.`,
+    typeLabel: 'Para confirmar, escribe el correo de la cuenta',
+    mismatch: 'El correo no coincide con el de esta cuenta.',
+    confirm: 'Sí, eliminar para siempre',
+    done: (name: string) => `Listo. La cuenta de ${name} se eliminó.`,
+  },
   device: {
     title: 'Dispositivo',
     unnamed: 'Dispositivo sin nombre',
@@ -183,7 +223,7 @@ export const peopleLaneText = {
     teach: 'Nombrar instructor',
     teachFor: (alias: string) => `Nombrar instructor a ${alias} en un curso`,
     adminTeaches:
-      'Un administrador ya puede dar cursos sin cambiar de rol. Elígelo como instructor en Cursos y precios.',
+      'Un administrador ya puede dar cursos sin cambiar de rol. Abre su ficha y nómbralo en Cursos que da, o elígelo en Cursos y precios.',
     keepSubjects: (count: number) =>
       count === 1
         ? 'Primero pasa su curso a otro instructor en Cursos y precios.'
@@ -284,9 +324,18 @@ export const peopleLaneText = {
     unknown: 'No se pudo completar. Inténtalo de nuevo.',
     log_missing: 'La bitácora aún no está disponible en el servidor.',
     instructorOtherRole:
-      'Esa cuenta no puede pasar a instructor. Si es administrador, ya puede dar cursos sin cambiar de rol.',
+      'Esa cuenta no cambia a instructor. Si es administrador, ya puede dar cursos sin cambiar de rol. Abre su ficha y nómbralo en Cursos que da.',
     instructorHasSubjects: 'Primero pasa sus cursos a otro instructor en Cursos y precios.',
     accountMissing: 'Esa cuenta ya no existe.',
+    delete_self: 'Tu propia cuenta no se elimina desde el panel. Hazlo en tu Perfil.',
+    delete_owner: 'La cuenta del dueño de la plataforma no se elimina.',
+    delete_admin_needs_owner: 'Solo el dueño puede eliminar la cuenta de un administrador.',
+    delete_active_subscription:
+      'Esta cuenta tiene un plan con tarjeta activo. Primero se cancela, porque eliminar la cuenta no detiene los cobros. No se borró nada.',
+    delete_has_records:
+      'Esta cuenta tiene registros que deben conservarse y no se puede eliminar desde aquí. No se borró nada.',
+    delete_unavailable:
+      'Eliminar cuentas estará disponible cuando se aplique la actualización del servidor.',
   },
   // Número de registros y números de página de una tabla
   pages: {

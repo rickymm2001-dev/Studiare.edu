@@ -138,4 +138,104 @@ describe('createPeopleApi', () => {
     expect(rpc).toHaveBeenCalledWith('admin_revoke_promoter', { p_user: USER, p_note: 'adiós' });
     expect(revoked).toEqual({ ok: true, value: true });
   });
+
+  // No me deja dar permiso de instructor (17 de diciembre de 2026). Los tres casos que pidió revisar Ricardo
+  describe('dar el permiso de instructor', () => {
+    const tryIt = (error: { code: string; message: string } | null) => {
+      const rpc = vi.fn(() => ({ data: null, error }));
+      const api = createPeopleApi(() => Promise.resolve(cloudWith(rpc)));
+      return { rpc, result: api.setInstructor(USER, true) };
+    };
+
+    it('a un alumno se le da con admin_set_instructor_role y sale bien', async () => {
+      const { rpc, result } = tryIt(null);
+      expect(await result).toEqual({ ok: true, value: true });
+      expect(rpc).toHaveBeenCalledWith('admin_set_instructor_role', {
+        p_user: USER,
+        p_enabled: true,
+      });
+    });
+
+    it('a un administrador el servidor dice que ya tiene otro rol, y eso se dice', async () => {
+      const { result } = tryIt({ code: '22023', message: 'Esa cuenta ya tiene otro rol' });
+      expect(await result).toEqual({ ok: false, reason: 'instructor_other_role' });
+    });
+
+    it('a la propia cuenta dice que nadie cambia su propio rol, no que falta el permiso de admin', async () => {
+      const { result } = tryIt({ code: '42501', message: 'Nadie cambia su propio rol' });
+      expect(await result).toEqual({ ok: false, reason: 'self' });
+    });
+
+    it('lo que solo hace el dueño lo dice así, y sin motivo conocido es falta de permiso', async () => {
+      expect(
+        await tryIt({ code: '42501', message: 'Solo el dueño nombra o quita administradores' })
+          .result,
+      ).toEqual({ ok: false, reason: 'only_owner_manages_admins' });
+      expect(await tryIt({ code: '42501', message: 'permission denied' }).result).toEqual({
+        ok: false,
+        reason: 'not_admin',
+      });
+    });
+  });
+
+  describe('eliminar una cuenta', () => {
+    const apiWith = (rpc: (name: string, args?: unknown) => unknown) =>
+      createPeopleApi(() => Promise.resolve(cloudWith(rpc)));
+
+    it('pregunta antes con el id de la cuenta y lee el motivo y las compras pagadas', async () => {
+      const rpc = vi.fn(() => ({ data: { blocker: null, paid_orders: 3 }, error: null }));
+      expect(await apiWith(rpc).deleteCheck(USER)).toEqual({
+        ok: true,
+        value: { blocker: null, paidOrders: 3 },
+      });
+      expect(rpc).toHaveBeenCalledWith('admin_user_delete_check', { p_user: USER });
+    });
+
+    it.each([
+      ['self', 'delete_self'],
+      ['owner', 'delete_owner'],
+      ['admin_needs_owner', 'delete_admin_needs_owner'],
+      ['has_subjects', 'instructor_has_subjects'],
+      ['active_subscription', 'delete_active_subscription'],
+      ['account_missing', 'account_missing'],
+      ['algo_nuevo', 'invalid'],
+    ])('el motivo %s del servidor sale como %s', async (hint, reason) => {
+      const check = await apiWith(() => ({
+        data: { blocker: hint, paid_orders: 0 },
+        error: null,
+      })).deleteCheck(USER);
+      expect(check).toEqual({ ok: true, value: { blocker: reason, paidOrders: 0 } });
+      const refused = await apiWith(() => ({
+        data: null,
+        error: { code: '22023', message: 'No', hint },
+      })).deleteUser(USER);
+      expect(refused).toEqual({ ok: false, reason });
+    });
+
+    it('elimina con admin_delete_user y solo manda el id', async () => {
+      const rpc = vi.fn(() => ({ data: null, error: null }));
+      expect(await apiWith(rpc).deleteUser(USER)).toEqual({ ok: true, value: true });
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(rpc).toHaveBeenCalledWith('admin_delete_user', { p_user: USER });
+    });
+
+    it.each([
+      ['42501', 'not_admin'],
+      ['28000', 'no_session'],
+      ['23503', 'delete_has_records'],
+      ['PGRST202', 'delete_unavailable'],
+      ['42883', 'delete_unavailable'],
+      ['XX000', 'unknown'],
+      [undefined, 'network'],
+    ])('traduce el código %s como %s', async (code, reason) => {
+      const api = apiWith(() => ({ data: null, error: { code } }));
+      expect(await api.deleteUser(USER)).toEqual({ ok: false, reason });
+      expect(await api.deleteCheck(USER)).toEqual({ ok: false, reason });
+    });
+
+    it('una respuesta que no se entiende no deja eliminar', async () => {
+      const api = apiWith(() => ({ data: { blocker: 7 }, error: null }));
+      expect(await api.deleteCheck(USER)).toEqual({ ok: false, reason: 'unknown' });
+    });
+  });
 });

@@ -584,6 +584,14 @@ export const panelsLaneText = {
       too_many_files: 'Ya hay demasiados archivos de ese tipo en la clase.',
       bad_order: 'No se pudo guardar el orden. Recarga la página.',
       not_instructor: 'Solo un instructor o un administrador puede crear un curso.',
+      has_students:
+        'Esta clase tiene alumnos con acceso vigente. Escóndela para que deje de venderse o pídele al administrador que la elimine.',
+      has_open_order:
+        'Alguien está pagando esta clase en este momento. Espera a que termine su pago e inténtalo de nuevo.',
+      has_archived_below:
+        'Aquí hay clases eliminadas que conservan su historial, así que esto no se borra. Se puede esconder.',
+      server_update_needed:
+        'Eliminar una clase publicada estará disponible cuando se aplique la actualización del servidor.',
     } as Record<string, string>,
     statuses: {
       draft: 'Borrador',
@@ -675,6 +683,23 @@ export const panelsLaneText = {
       minutesHint:
         'Opcional. Si la clase tiene un solo video, se llena sola con la duración del archivo cuando lo subes. Con varios videos, escribe tú el total.',
       sample: 'Es una clase de muestra, los alumnos la ven sin pagar.',
+      // Eliminar una clase que ya se publicó. Se archiva y su historia se queda
+      remove: 'Eliminar clase',
+      removeFor: (title: string) => `Eliminar la clase ${title}`,
+      removeChecking: 'Revisando la clase',
+      removeTitle: 'Eliminar esta clase',
+      removeBody: (title: string) =>
+        `Vas a eliminar ${title}. Deja de verse en el catálogo, en el curso de los alumnos y en este panel, y deja de venderse. Su video y sus archivos ya no se le entregan a nadie.`,
+      removeStudents: (count: number) =>
+        count === 1
+          ? '1 alumno tiene acceso vigente a esta clase y la dejará de ver.'
+          : `${String(count)} alumnos tienen acceso vigente a esta clase y la dejarán de ver.`,
+      removeKeeps:
+        'Se conservan las compras, los accesos, los intentos de cuestionario y el avance de los alumnos. Solo el equipo de Studiare puede recuperarla.',
+      removeConfirm: 'Sí, eliminar clase',
+      removeBlockedTitle: 'Esta clase no se puede eliminar todavía',
+      removeHide: 'Esconder la clase',
+      removeUnderstood: 'Entendido',
       videoTitle: 'Video',
       videoEmpty: 'Esta clase todavía no tiene video.',
       videoListLabel: 'Videos de la clase',

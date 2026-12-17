@@ -65,6 +65,10 @@ export function fakeWorld(
     setInstructor: vi.fn<PeopleApi['setInstructor']>(yes),
     savePromoter: vi.fn<PeopleApi['savePromoter']>(yes),
     revokePromoter: vi.fn<PeopleApi['revokePromoter']>(() => Promise.resolve(ok(true))),
+    deleteCheck: vi.fn<PeopleApi['deleteCheck']>(() =>
+      Promise.resolve(ok({ blocker: null, paidOrders: 0 })),
+    ),
+    deleteUser: vi.fn<PeopleApi['deleteUser']>(yes),
   };
   const directory = {
     list: vi.fn<DirectoryApi['list']>(() =>

@@ -89,6 +89,11 @@ const DENIALS: readonly [RegExp, RoleChangeDenied][] = [
   [/administrador puede cambiar roles/i, 'not_admin'],
 ];
 
+/** El motivo con el que set_user_role rechazó, por su texto. Sin texto conocido es que no hay permiso de admin */
+export function roleDenialOf(message: string): RoleChangeDenied {
+  return DENIALS.find(([pattern]) => pattern.test(message))?.[1] ?? 'not_admin';
+}
+
 export async function setCloudUserRole(
   cloud: Pick<SupabaseClient, 'rpc'>,
   target: string,
@@ -98,8 +103,7 @@ export async function setCloudUserRole(
     const reply = await cloud.rpc('set_user_role', { target, new_role: next });
     if (!reply.error) return { ok: true };
     if (reply.error.code === '42501') {
-      const match = DENIALS.find(([pattern]) => pattern.test(reply.error.message));
-      return { ok: false, reason: match ? match[1] : 'not_admin' };
+      return { ok: false, reason: roleDenialOf(reply.error.message) };
     }
     if (reply.error.code === '28000') return { ok: false, reason: 'no_session' };
     // Un instructor que todavía es dueño de materias no pierde el rol hasta que se reasignan

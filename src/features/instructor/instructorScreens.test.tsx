@@ -388,7 +388,7 @@ describe('SubjectEditorScreen', () => {
     expect(await within(dialog).findByText(text.hints.has_access as string)).toBeVisible();
   });
 
-  it('lo publicado no ofrece borrar y sí esconder', async () => {
+  it('lo publicado ofrece esconder y, adentro, eliminar la clase en lugar de borrar', async () => {
     const user = userEvent.setup();
     open(withTree());
     expect(await screen.findByRole('button', { name: text.hideFor('Pulmón') })).toBeVisible();
@@ -396,6 +396,75 @@ describe('SubjectEditorScreen', () => {
     await unfold(user, text.lesson.dataTitle);
     expect(screen.getByLabelText(text.lesson.titleLabel)).toBeVisible();
     expect(screen.queryByRole('button', { name: text.deleteFor('Pulmón') })).toBeNull();
+    expect(screen.getByRole('button', { name: text.lesson.removeFor('Pulmón') })).toBeVisible();
+  });
+
+  it('eliminar una clase publicada pregunta al servidor, dice qué se pierde y qué se conserva', async () => {
+    const api = withTree({
+      lessonDeleteCheck: () => Promise.resolve(ok({ mode: 'archive', students: 2, blocked: null })),
+    });
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await lessonRow('Pulmón'));
+    await unfold(user, text.lesson.dataTitle);
+    await user.click(screen.getByRole('button', { name: text.lesson.removeFor('Pulmón') }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(api.lessonDeleteCheck).toHaveBeenCalledWith(L2);
+    expect(dialog).toHaveTextContent(text.lesson.removeStudents(2));
+    expect(dialog).toHaveTextContent(text.lesson.removeKeeps);
+    expect(api.deleteItem).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: text.lesson.removeConfirm }));
+    await waitFor(() => {
+      expect(api.deleteItem).toHaveBeenCalledWith('lesson', L2);
+    });
+    expect(await screen.findByText(text.deleted)).toBeVisible();
+  });
+
+  it('con alumnos con acceso el instructor no la elimina, se le explica y se le ofrece esconderla', async () => {
+    const api = withTree({
+      lessonDeleteCheck: () =>
+        Promise.resolve(ok({ mode: 'archive', students: 3, blocked: 'has_students' })),
+    });
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await lessonRow('Pulmón'));
+    await unfold(user, text.lesson.dataTitle);
+    await user.click(screen.getByRole('button', { name: text.lesson.removeFor('Pulmón') }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent(text.hints.has_students as string);
+    expect(within(dialog).queryByRole('button', { name: text.lesson.removeConfirm })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: text.lesson.removeHide }));
+    await waitFor(() => {
+      expect(api.setStatus).toHaveBeenCalledWith('lesson', L2, 'hidden');
+    });
+    expect(api.deleteItem).not.toHaveBeenCalled();
+  });
+
+  it('si el servidor rechaza al eliminar, el motivo sale en la confirmación', async () => {
+    const api = withTree({
+      deleteItem: () => Promise.resolve(fail('invalid', 'has_open_order')),
+    });
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await lessonRow('Pulmón'));
+    await unfold(user, text.lesson.dataTitle);
+    await user.click(screen.getByRole('button', { name: text.lesson.removeFor('Pulmón') }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: text.lesson.removeConfirm }));
+    expect(await within(dialog).findByText(text.hints.has_open_order as string)).toBeVisible();
+  });
+
+  it('si el servidor todavía no trae la función, lo dice en lugar de fallar en silencio', async () => {
+    const api = withTree({
+      lessonDeleteCheck: () => Promise.resolve(fail('unknown', 'server_update_needed')),
+    });
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await lessonRow('Pulmón'));
+    await unfold(user, text.lesson.dataTitle);
+    await user.click(screen.getByRole('button', { name: text.lesson.removeFor('Pulmón') }));
+    expect(await screen.findByText(text.hints.server_update_needed as string)).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('baja una clase y manda el orden nuevo', async () => {

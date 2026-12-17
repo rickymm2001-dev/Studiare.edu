@@ -12,9 +12,17 @@ import {
   type PromoterView,
 } from '@/data/attribution/attribution';
 import { listInstructors, setInstructorRole } from '@/data/admin/courses/courseAdminApi';
-import { listCloudUsers, setCloudUserRole, type CloudUser } from '@/data/cloud/adminUsers';
+import {
+  listCloudUsers,
+  roleDenialOf,
+  setCloudUserRole,
+  type CloudUser,
+} from '@/data/cloud/adminUsers';
 import type { Role } from '@/data/schemas/common';
 import type { RoleChangeDenied } from '@/engines/roles';
+import { deleteAccount, readDeleteCheck, type DeleteCheck } from './accountDelete';
+
+export type { DeleteCheck };
 
 export type PeopleFailure =
   | 'not_admin'
@@ -27,6 +35,14 @@ export type PeopleFailure =
   | 'instructor_other_role'
   | 'instructor_has_subjects'
   | 'account_missing'
+  /** Los motivos por los que admin_delete_user no elimina una cuenta */
+  | 'delete_self'
+  | 'delete_owner'
+  | 'delete_admin_needs_owner'
+  | 'delete_active_subscription'
+  | 'delete_has_records'
+  /** admin_delete_user todavía no existe en el servidor, la migración se aplica después */
+  | 'delete_unavailable'
   | RoleChangeDenied;
 
 export type PeopleResult<T> =
@@ -73,6 +89,10 @@ export interface PeopleApi {
     input: { directPct: number | null; secondPct: number | null; note: string | null },
   ): Promise<PeopleResult<true>>;
   revokePromoter(userId: string, note: string | null): Promise<PeopleResult<boolean>>;
+  /** admin_user_delete_check. Si se puede eliminar la cuenta y cuántas compras pagadas tiene */
+  deleteCheck(userId: string): Promise<PeopleResult<DeleteCheck>>;
+  /** admin_delete_user. Borra la cuenta con los mismos pasos que cuando alguien elimina la suya. No se deshace */
+  deleteUser(userId: string): Promise<PeopleResult<true>>;
 }
 
 const fail = (reason: PeopleFailure, message?: string): PeopleResult<never> =>
@@ -180,6 +200,9 @@ export function createPeopleApi(getCloud: () => Promise<SupabaseClient | null>):
           const known = INSTRUCTOR_REFUSALS.find(([pattern]) => pattern.test(result.message ?? ''));
           return known ? fail(known[1]) : fail('invalid');
         }
+        // set_user_role corre por dentro y rechaza con 42501 y su motivo, como Nadie cambia su propio rol. Sin esto la
+        // pantalla decía que la sesión no tenía permiso de administrador, que no era cierto
+        if (result.reason === 'not_admin') return fail(roleDenialOf(result.message ?? ''));
         return fail(result.reason);
       }),
     savePromoter: (userId, input) =>
@@ -198,5 +221,7 @@ export function createPeopleApi(getCloud: () => Promise<SupabaseClient | null>):
         const result = await revokePromoter(cloud, userId, note);
         return result.ok ? { ok: true, value: result.value } : fromAttribution(result.reason);
       }),
+    deleteCheck: (userId) => withCloud((cloud) => readDeleteCheck(cloud, userId)),
+    deleteUser: (userId) => withCloud((cloud) => deleteAccount(cloud, userId)),
   };
 }

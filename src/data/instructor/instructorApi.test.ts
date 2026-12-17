@@ -4,6 +4,7 @@ import {
   getBookingUrl,
   getQuiz,
   getSubject,
+  lessonDeleteCheck,
   listStudents,
   removeLessonFile,
   saveQuestion,
@@ -164,6 +165,34 @@ describe('instructorApi', () => {
     );
     expect(await uploadLessonFile(rejected, 'L', file, 'x')).toEqual({ ok: false, reason: 'type' });
     expect(await removeLessonFile(good, 'a')).toEqual({ ok: true });
+  });
+
+  it('antes de eliminar una clase pregunta qué va a pasar, y sin la función del servidor lo dice', async () => {
+    const cloud = cloudWith(() =>
+      Promise.resolve({
+        data: { mode: 'archive', students: 4, blocked: 'has_students' },
+        error: null,
+      }),
+    );
+    expect(await lessonDeleteCheck(cloud, 'L')).toEqual({
+      ok: true,
+      value: { mode: 'archive', students: 4, blocked: 'has_students' },
+    });
+    expect(cloud.rpc).toHaveBeenCalledWith('instr_lesson_delete_check', { p_lesson: 'L' });
+    for (const code of ['PGRST202', '42883']) {
+      const missing = cloudWith(() => Promise.resolve({ data: null, error: { code } }));
+      expect(await lessonDeleteCheck(missing, 'L')).toEqual({
+        ok: false,
+        reason: 'unknown',
+        hint: 'server_update_needed',
+      });
+    }
+    const foreign = cloudWith(() =>
+      Promise.resolve({ data: null, error: { code: '42501', hint: 'not_found' } }),
+    );
+    expect(await lessonDeleteCheck(foreign, 'L')).toMatchObject({ reason: 'not_found' });
+    const odd = cloudWith(() => Promise.resolve({ data: { mode: 'otro' }, error: null }));
+    expect(await lessonDeleteCheck(odd, 'L')).toEqual({ ok: false, reason: 'unknown' });
   });
 });
 

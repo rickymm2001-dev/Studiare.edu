@@ -35,6 +35,15 @@ describe('errores', () => {
     });
   });
 
+  it('al nombrar instructor conserva el motivo con el que set_user_role rechaza (42501)', async () => {
+    const { cloud } = rpcCloud({ error: { code: '42501', message: 'Nadie cambia su propio rol' } });
+    expect(await api.setInstructorRole(cloud, U1, true)).toEqual({
+      ok: false,
+      reason: 'not_admin',
+      message: 'Nadie cambia su propio rol',
+    });
+  });
+
   it('una excepción de red no lanza', async () => {
     const cloud = { rpc: vi.fn().mockRejectedValue(new Error('x')) } as unknown as CourseAdminCloud;
     expect(await api.listSubjects(cloud)).toEqual({ ok: false, reason: 'network' });

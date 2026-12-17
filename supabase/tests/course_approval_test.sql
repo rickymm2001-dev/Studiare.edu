@@ -575,9 +575,11 @@ select pg_temp.expect(
   pg_temp.rows_changed(format($q$delete from public.lessons where id = %L$q$, current_setting('ce.l2'))) = 1,
   'V8. Una clase pendiente no se pudo borrar por la API');
 select public.instr_delete('subject', current_setting('ce.s')::uuid);
+-- L1 ya está publicada y st1 tiene un acceso vigente a esa clase, así que el instructor no la archiva (20270118000003)
 select pg_temp.expect(
-  pg_temp.hint(format($q$select public.instr_delete('lesson', %L)$q$, pg_temp.id('L1'))) = 'not_draft',
-  'V8. Se borró algo ya publicado');
+  pg_temp.hint(format($q$select public.instr_delete('lesson', %L)$q$, pg_temp.id('L1'))) = 'has_students'
+  and pg_temp.st('L1') = 'published',
+  'V8. Se borró o se archivó algo ya publicado que tiene alumnos');
 reset role;
 select pg_temp.expect(
   not exists (select 1 from public.subjects where id = current_setting('ce.s')::uuid)

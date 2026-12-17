@@ -244,6 +244,14 @@ export function PeoplePanel({
             refresh();
             recount();
           }}
+          onDeleted={(done) => {
+            // La ficha se cierra, porque esa persona ya no existe, y la tabla se lee otra vez sin ella
+            setOpenId(null);
+            setKept(null);
+            setNote(done);
+            refresh();
+            recount();
+          }}
           onClose={close}
         />
       ) : null}

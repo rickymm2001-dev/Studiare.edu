@@ -24,6 +24,9 @@ export function fakeApi(overrides: Partial<Record<keyof InstructorApi, unknown>>
     getLesson: vi.fn(() => Promise.resolve(fail('not_found', 'not_found'))),
     setStatus: vi.fn((_kind: string, _id: string, status: string) => Promise.resolve(ok(status))),
     deleteItem: vi.fn(done),
+    lessonDeleteCheck: vi.fn(() =>
+      Promise.resolve(ok({ mode: 'archive' as const, students: 0, blocked: null })),
+    ),
     reorder: vi.fn(done),
     listQuizzes: vi.fn(() => Promise.resolve(ok([]))),
     getQuiz: vi.fn(() => Promise.resolve(fail('not_found', 'not_found'))),
@@ -46,7 +49,8 @@ export function fakeApi(overrides: Partial<Record<keyof InstructorApi, unknown>>
   };
   const wrapped: Record<string, unknown> = { ...defaults };
   for (const [key, value] of Object.entries(overrides)) {
-    wrapped[key] = typeof value === 'function' ? vi.fn(value as (...args: never[]) => unknown) : value;
+    wrapped[key] =
+      typeof value === 'function' ? vi.fn(value as (...args: never[]) => unknown) : value;
   }
   return wrapped as unknown as InstructorApi & {
     [K in keyof InstructorApi]: ReturnType<typeof vi.fn>;

@@ -26,6 +26,7 @@ import { SelectField, TextAreaField, TextField } from '@/ui/components/field';
 import { ProgressBar } from '@/ui/components/progress-bar';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, Loaded, StatusActions } from './InstructorShared';
+import { LessonRemove } from './LessonRemove';
 import { QuizSection } from './QuizSection';
 import {
   minutesToSeconds,
@@ -151,14 +152,25 @@ function LessonBody({
       </Section>
       <Disclosure title={copy.dataTitle} summary={copy.dataHint}>
         <LessonData api={api} lesson={lesson} reload={reload} />
-        <StatusActions
-          only="delete"
-          noun={copy.noun}
-          what={lesson.title}
-          status={status}
-          busy={false}
-          onDelete={onDelete}
-        />
+        {status === 'published' || status === 'hidden' ? (
+          <LessonRemove
+            api={api}
+            lessonId={lesson.id}
+            title={lesson.title}
+            status={status}
+            onDelete={onDelete}
+            onHidden={reload}
+          />
+        ) : (
+          <StatusActions
+            only="delete"
+            noun={copy.noun}
+            what={lesson.title}
+            status={status}
+            busy={false}
+            onDelete={onDelete}
+          />
+        )}
       </Disclosure>
     </>
   );
@@ -388,7 +400,7 @@ function VideoPanel({
     setUploading(null);
     if (result.ok) {
       markIncomplete(partNumber, false);
-      const lines = [copy.videoDone];
+      const lines: string[] = [copy.videoDone];
       const seconds = await measured;
       if (!onlyVideo) {
         lines.push(copy.videoDurationManual);
