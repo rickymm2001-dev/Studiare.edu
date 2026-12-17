@@ -330,6 +330,45 @@ describe('PurchasePanel con Apple Pay y Google Pay (bandera courseWallets)', () 
     expect(start).not.toHaveBeenCalled();
   });
 
+  it('sin Mercado Pago, si la billetera choca con un pago ya abierto dice cómo continuarlo y no el error genérico', async () => {
+    // El alumno ya abrió su pago con Ir a pagar (create-course-checkout), regresó con atrás y pidió los botones
+    const startCart = vi.fn(() =>
+      Promise.resolve({ ok: false as const, reason: 'pending_overlap' as const }),
+    );
+    renderPanel({ startCart, mercadoPago: false, wallets: true, walletKey: WALLET_KEY });
+    fireEvent.click(screen.getByRole('button', { name: purchase.showWallets }));
+    expect(await screen.findByTestId('botones-billetera')).toBeTruthy();
+    const props = walletProbe.mock.lastCall?.[0] as CourseWalletPayProps;
+    act(() => {
+      props.onFailure({ ok: false, reason: 'pending_overlap' });
+    });
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toBe(purchase.failures.pending_overlap_reload);
+    expect(alert.textContent).toMatch(/Ya tienes un pago abierto que incluye este curso/);
+    expect(alert.textContent).toMatch(/recarga esta página y pulsa Ir a pagar/);
+    expect(alert.textContent).not.toBe(purchase.failures.pending_overlap);
+    // Ir a pagar va por el carrito, que contesta lo mismo. El aviso sigue diciendo cómo continuar
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => {
+      expect(startCart).toHaveBeenCalledWith(expect.objectContaining({ method: 'card' }));
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toBe(purchase.failures.pending_overlap_reload);
+    });
+    expect(screen.getByRole('button', { name: 'Ir a pagar' })).toHaveProperty('disabled', false);
+  });
+
+  it('con Mercado Pago, el mismo choque conserva su texto de siempre', async () => {
+    const startCart = vi.fn(() =>
+      Promise.resolve({ ok: false as const, reason: 'pending_overlap' as const }),
+    );
+    renderPanel({ startCart, mercadoPago: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toBe(purchase.failures.pending_overlap);
+    });
+  });
+
   it('sin Mercado Pago, con los botones montados un pago en espera lleva al resultado del carrito', async () => {
     const startCart = vi.fn(() =>
       Promise.resolve({
@@ -558,6 +597,38 @@ describe('PurchaseResultView', () => {
     expect(await screen.findByText(t.lanes.commerce.result.pendingMercadoPago)).toBeTruthy();
     expect(screen.queryByText(/La ficha vale hasta/)).toBeNull();
     expect(screen.queryByText(t.lanes.commerce.result.pendingOxxo)).toBeNull();
+  });
+
+  it('una transferencia en espera no dice una fecha de ficha que ya pasó', async () => {
+    const at = () => new Date('2027-01-30T10:00:00Z');
+    const waitingFor = (expiresAt: string) =>
+      vi.fn().mockResolvedValue(order('pending', { method: 'spei', expiresAt }));
+    const ahead = render(
+      <MemoryRouter>
+        <PurchaseResultView
+          orderId={ORDER}
+          load={waitingFor('2027-02-01T10:00:00Z')}
+          intervalMs={100000}
+          now={at}
+        />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(t.lanes.commerce.result.pendingSpei)).toBeTruthy();
+    expect(screen.getByText(/La ficha vale hasta/)).toBeTruthy();
+    ahead.unmount();
+    render(
+      <MemoryRouter>
+        <PurchaseResultView
+          orderId={ORDER}
+          load={waitingFor('2027-01-29T10:00:00Z')}
+          intervalMs={100000}
+          now={at}
+        />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(t.lanes.commerce.result.pendingSpei)).toBeTruthy();
+    expect(screen.getByText(t.lanes.commerce.result.pendingKeep)).toBeTruthy();
+    expect(screen.queryByText(/La ficha vale hasta/)).toBeNull();
   });
 
   it('si el alumno canceló en Stripe, una orden pendiente lo dice', async () => {

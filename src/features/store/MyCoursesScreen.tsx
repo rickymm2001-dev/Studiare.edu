@@ -13,6 +13,7 @@ import {
   type MyLesson,
   type MyOrder,
   type MySubject,
+  upcomingDue,
 } from '@/data/catalog/myCourses';
 import { longDate } from '@/features/billing/planState';
 import { accessLaneText } from '@/i18n/lanes/access';
@@ -211,6 +212,8 @@ function PendingOrders({ orders, now }: { orders: MyOrder[]; now: Date }) {
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {orders.map((order) => {
           const title = order.title ?? text.pendingUnknown;
+          // Una transferencia SPEI sigue en espera después de su fecha guardada. Una fecha pasada no se dice
+          const due = upcomingDue(order.expiresAt, now);
           return (
             <li key={order.id}>
               <Card lift={false} className="flex flex-col gap-1 p-4">
@@ -220,11 +223,8 @@ function PendingOrders({ orders, now }: { orders: MyOrder[]; now: Date }) {
                     {text.pendingMethod(purchase.methods[order.method].label)}
                   </p>
                 ) : null}
-                {/* Una transferencia SPEI sigue en espera después de su fecha guardada. Una fecha pasada no se dice */}
-                {order.expiresAt && Date.parse(order.expiresAt) > now.getTime() ? (
-                  <p className="text-sm text-fg-muted">
-                    {text.pendingUntil(longDate(order.expiresAt))}
-                  </p>
+                {due ? (
+                  <p className="text-sm text-fg-muted">{text.pendingUntil(longDate(due))}</p>
                 ) : null}
                 <Button asChild variant="secondary" className="mt-1 self-start">
                   <Link
