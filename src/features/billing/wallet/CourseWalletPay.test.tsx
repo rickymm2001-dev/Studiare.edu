@@ -106,7 +106,9 @@ describe('CourseWalletPay', () => {
     show(fake.stripe, walletSession, { onMissing });
     expect(await screen.findByText(courseWalletTexts.noWallet)).toBeTruthy();
     // Quien lo montó vuelve a ofrecer la página de pago de Stripe
-    expect(onMissing).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(onMissing).toHaveBeenCalled();
+    });
   });
 
   it('si el servidor no deja abrir el pago avisa y no monta nada', async () => {

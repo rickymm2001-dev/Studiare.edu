@@ -188,7 +188,7 @@ begin
   for f in select p.oid::regprocedure::text from pg_proc p
     where p.pronamespace = 'public'::regnamespace and p.proname like 'instr\_%'
       and p.proname not in ('instr_valid_booking_url', 'instr_gate', 'instr_deny', 'instr_fail', 'instr_text',
-        'instr_slug', 'instr_user_manages_lesson', 'instr_subject_of', 'instr_audit') loop
+        'instr_slug', 'instr_user_manages_lesson', 'instr_subject_of', 'instr_audit', 'instr_lesson_history') loop
     if has_function_privilege('anon', f, 'execute') or has_function_privilege('service_role', f, 'execute')
        or not has_function_privilege('authenticated', f, 'execute') then
       raise exception 'FALLA P1. Permisos de % distintos a los esperados', f;
@@ -197,7 +197,7 @@ begin
   for f in select p.oid::regprocedure::text from pg_proc p
     where p.pronamespace = 'public'::regnamespace
       and p.proname in ('instr_valid_booking_url', 'instr_gate', 'instr_deny', 'instr_fail', 'instr_text',
-        'instr_slug', 'instr_user_manages_lesson', 'instr_subject_of', 'instr_audit') loop
+        'instr_slug', 'instr_user_manages_lesson', 'instr_subject_of', 'instr_audit', 'instr_lesson_history') loop
     if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute')
        or has_function_privilege('service_role', f, 'execute') then
       raise exception 'FALLA P1. La API puede ejecutar la ayuda interna %', f;
