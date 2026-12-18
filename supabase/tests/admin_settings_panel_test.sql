@@ -344,9 +344,11 @@ select pg_temp.expect(pg_temp.state_as('adm',
   'R3. Sin la política en la base, el panel no debe crearla');
 -- Una regla sin fila sí se crea, porque todos sus campos tienen respaldo
 delete from public.platform_settings where key = 'alumni_review_limits';
-select pg_temp.expect(pg_temp.rule('alumni_review_limits', '{"perIpPerHour": 30}') = '{"perIpPerHour": 30}'::jsonb
-  and (select r.per_ip_max = 30 from public.alumni_review_limits() r),
+select pg_temp.expect(pg_temp.rule('alumni_review_limits', '{"perIpPerHour": 30}') = '{"perIpPerHour": 30}'::jsonb,
   'R3. Una regla sin fila debía crearse con el campo que llegó');
+-- En otra sentencia, porque la lectura estable no ve lo que se escribió dentro de la misma
+select pg_temp.expect((select r.per_ip_max = 30 from public.alumni_review_limits() r),
+  'R3. La regla recién creada debía leerse desde alumni_review_limits');
 
 -- ===================================================================== T1. El rastro de la escritura directa
 -- El cajón de Configuración escribe registration_open y email_delivery directo en la tabla, con el permiso por fila
