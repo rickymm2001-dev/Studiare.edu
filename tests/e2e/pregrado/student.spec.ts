@@ -236,6 +236,11 @@ test.describe('clase de pregrado', () => {
       const radius = await frame.evaluate((node) => getComputedStyle(node).borderTopLeftRadius);
       expect(radius).not.toBe('0px');
       await expect(player.locator('> .bg-black')).toHaveCSS('border-radius', radius);
+      // En pantalla completa va a escuadra
+      await player.getByRole('button', { name: t.lanes.content.video.fullscreen.enter }).click();
+      await expect(player.locator('> .bg-black')).toHaveCSS('border-radius', '0px');
+      await player.getByRole('button', { name: t.lanes.content.video.fullscreen.exit }).click();
+      await expect(player.locator('> .bg-black')).toHaveCSS('border-radius', radius);
     }
     // Con acceso la clase ya no lleva migas
     await expect(

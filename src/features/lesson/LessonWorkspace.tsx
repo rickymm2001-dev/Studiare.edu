@@ -179,9 +179,9 @@ const PlayerRegion = memo(function PlayerRegion({
         onPartChange={onPartChange}
         viewerId={viewerId}
         nextLesson={nextLesson}
-        // En computadora el video lleva las mismas esquinas redondeadas que su recuadro. Lo que el reproductor pinta además
-        // del video (avisos, partes, carga o error) lleva margen para no quedar al ras del azul
-        className="sm:mx-auto sm:w-full sm:max-w-[calc(40dvh*16/9)] lg:max-w-none lg:[&>.bg-black]:rounded-2xl lg:[&>:not(.bg-black)]:mx-4 lg:[&>:not(.bg-black):first-child]:mt-4 lg:[&>:not(.bg-black):last-child]:mb-3"
+        // El video trae sus esquinas redondeadas, iguales a las de su recuadro, y en pantalla completa va a escuadra. Lo
+        // que el reproductor pinta además del video (avisos, partes, carga o error) lleva margen para no quedar al ras del azul
+        className="sm:mx-auto sm:w-full sm:max-w-[calc(40dvh*16/9)] lg:max-w-none lg:[&>:not(.bg-black)]:mx-4 lg:[&>:not(.bg-black):first-child]:mt-4 lg:[&>:not(.bg-black):last-child]:mb-3"
       />
     </section>
   );
