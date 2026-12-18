@@ -1,10 +1,13 @@
 // Controles del Pomodoro (9.2). Registra cada fase como evento con los minutos reales, que usan la
 // racha, el heatmap y la semana de Progreso. Al terminar una fase avisa con sonido, confeti pequeño,
 // aviso en la página y, con permiso, notificación, y deja lista la fase siguiente sin arrancarla.
-import { useEffect, useRef, useState } from 'react';
+// Cerrar la fase tiene un solo dueño, usePomodoroClock, que el marco de la app monta una vez (PomodoroClock). Así la
+// fase se cierra, suena y anota sus minutos en cualquier pantalla, y una sola vez aunque haya varios controles a la
+// vista. usePomodoro solo pinta el tiempo y da los botones.
+import { useEffect, useEffectEvent, useState } from 'react';
 import { create } from 'zustand';
 import { usePreferences } from '@/app/preferences';
-import { useDataApi } from '@/data/context';
+import { useDataApi, type DataApi } from '@/data/context';
 import { createEvent } from '@/data/events/createEvent';
 import { t } from '@/i18n/es-MX';
 import { celebrate } from '@/ui/celebrate';
@@ -16,6 +19,7 @@ import {
   phaseMinutes,
   remainingMs,
   usePomodoroTimer,
+  type PomodoroConfig,
   type PomodoroPhase,
 } from './timer';
 
@@ -35,11 +39,15 @@ export const usePomodoroUi = create<{
   minimized: boolean;
   /** Aviso al terminar una fase. Vacío si no hay */
   message: string;
+  /** La fase que acaba de terminar, mientras su aviso sigue sin atender. La barra de arriba la dice en cualquier pantalla */
+  finished: PomodoroPhase | null;
   setMinimized: (value: boolean) => void;
-  setMessage: (value: string) => void;
+  /** Pone el aviso, o lo quita con un texto vacío. finished es la fase que terminó */
+  setMessage: (value: string, finished?: PomodoroPhase) => void;
 }>()((set) => ({
   minimized: typeof localStorage === 'undefined' ? true : loadMinimized(),
   message: '',
+  finished: null,
   setMinimized: (minimized) => {
     set({ minimized });
     try {
@@ -48,8 +56,8 @@ export const usePomodoroUi = create<{
       // Sin almacenamiento se recuerda solo en esta sesión
     }
   },
-  setMessage: (message) => {
-    set({ message });
+  setMessage: (message, finished) => {
+    set({ message, finished: message === '' ? null : (finished ?? null) });
   },
 }));
 
@@ -79,6 +87,84 @@ function notify(text: string) {
   }
 }
 
+type Recorder = Pick<DataApi, 'recordEvent'>;
+type Owner = Pick<ReadySession['user'], 'id' | 'timeZone'>;
+type ClockConfig = ReadySession['settings']['pomodoro'];
+
+function record(
+  api: Recorder,
+  user: Owner,
+  config: PomodoroConfig,
+  type: 'pomodoro_started' | 'pomodoro_completed' | 'pomodoro_interrupted',
+  at: { phase: PomodoroPhase; cycle: number },
+  minutes: number,
+) {
+  const plannedMinutes = phaseMinutes(at.phase, config);
+  const ctx = { userId: user.id, tz: user.timeZone };
+  const event =
+    type === 'pomodoro_started'
+      ? createEvent(type, { phase: at.phase, plannedMinutes, cycle: at.cycle }, ctx)
+      : createEvent(
+          type,
+          {
+            phase: at.phase,
+            plannedMinutes,
+            actualMinutes: Math.min(600, Math.round(minutes * 10) / 10),
+          },
+          ctx,
+        );
+  void api.recordEvent(event);
+}
+
+/**
+ * Cierra la fase si ya llegó su marca de tiempo, y dice si la cerró. Lee el reloj guardado en ese instante y lo deja
+ * quieto antes de anotar nada, así que una segunda llamada, de otro reloj o del mismo, ya no encuentra fase que cerrar y
+ * los minutos se anotan una sola vez
+ */
+export function closeDuePhase(
+  owner: { api: Recorder; user: Owner; config: ClockConfig },
+  at: number,
+): boolean {
+  const { api, user, config } = owner;
+  const timer = usePomodoroTimer.getState();
+  if (timer.userId !== user.id || timer.status !== 'running') return false;
+  if (timer.endsAt === null || at < timer.endsAt) return false;
+  const finished = { phase: timer.phase, cycle: timer.cycle };
+  const minutes = elapsedMinutes(timer, timer.endsAt);
+  const next = nextPhase(timer, config);
+  timer.set({ ...IDLE, userId: user.id, ...next });
+  record(api, user, config, 'pomodoro_completed', finished, minutes);
+  const text = `${t.pomodoro.finished(t.pomodoro.phases[finished.phase])}. ${t.pomodoro.next(t.pomodoro.phases[next.phase])}`;
+  usePomodoroUi.getState().setMessage(text, finished.phase);
+  // También respeta el ajuste general de sonidos (D-061)
+  if (config.sound && usePreferences.getState().appearance.sounds) beep();
+  if (finished.phase === 'focus') celebrate('small');
+  if (config.notifications) notify(text);
+  return true;
+}
+
+/**
+ * El dueño del reloj. Revisa cada segundo si la fase ya terminó y la cierra. Se monta una sola vez, en el marco de la
+ * app, para que cierre la fase en cualquier pantalla y no solo donde hay controles del Pomodoro a la vista
+ */
+export function usePomodoroClock(session: ReadySession): void {
+  const api = useDataApi();
+  const { user, settings } = session;
+  const close = useEffectEvent((at: number) =>
+    closeDuePhase({ api, user, config: settings.pomodoro }, at),
+  );
+  useEffect(() => {
+    // Al abrir la app con una fase que terminó mientras estaba cerrada, se cierra de una vez
+    close(Date.now());
+    const tick = window.setInterval(() => {
+      close(Date.now());
+    }, 1000);
+    return () => {
+      window.clearInterval(tick);
+    };
+  }, []);
+}
+
 export function usePomodoro(session: ReadySession) {
   const api = useDataApi();
   const { user, settings } = session;
@@ -89,47 +175,10 @@ export function usePomodoro(session: ReadySession) {
   const own = timer.userId === null || timer.userId === user.id;
   const state = own ? timer : { ...IDLE, set: timer.set };
 
-  const record = (
-    type: 'pomodoro_started' | 'pomodoro_completed' | 'pomodoro_interrupted',
-    phase: PomodoroPhase,
-    minutes: number,
-  ) => {
-    const plannedMinutes = phaseMinutes(phase, config);
-    const ctx = { userId: user.id, tz: user.timeZone };
-    const event =
-      type === 'pomodoro_started'
-        ? createEvent(type, { phase, plannedMinutes, cycle: state.cycle }, ctx)
-        : createEvent(
-            type,
-            { phase, plannedMinutes, actualMinutes: Math.min(600, Math.round(minutes * 10) / 10) },
-            ctx,
-          );
-    void api.recordEvent(event);
-  };
-
-  // Cierra la fase cuando llega su marca de tiempo. Se llama desde el reloj, que es externo a React
-  const finishIfDue = (at: number) => {
-    if (!own || state.status !== 'running' || state.endsAt === null || at < state.endsAt) return;
-    const finished = state.phase;
-    record('pomodoro_completed', finished, elapsedMinutes(state, state.endsAt));
-    const next = nextPhase(state, config);
-    const text = `${t.pomodoro.finished(t.pomodoro.phases[finished])}. ${t.pomodoro.next(t.pomodoro.phases[next.phase])}`;
-    setMessage(text);
-    // También respeta el ajuste general de sonidos (D-061)
-    if (config.sound && usePreferences.getState().appearance.sounds) beep();
-    if (finished === 'focus') celebrate('small');
-    if (config.notifications) notify(text);
-    state.set({ ...IDLE, userId: user.id, ...next });
-  };
-  const finishRef = useRef(finishIfDue);
-  useEffect(() => {
-    finishRef.current = finishIfDue;
-  });
+  // Solo vuelve a pintar el tiempo que queda. Cerrar la fase es de usePomodoroClock
   useEffect(() => {
     const tick = window.setInterval(() => {
-      const at = Date.now();
-      setNow(at);
-      finishRef.current(at);
+      setNow(Date.now());
     }, 1000);
     return () => {
       window.clearInterval(tick);
@@ -147,7 +196,7 @@ export function usePomodoro(session: ReadySession) {
       remainingMs: null,
       elapsedBeforePauseMs: 0,
     });
-    record('pomodoro_started', state.phase, 0);
+    record(api, user, config, 'pomodoro_started', state, 0);
     setMessage('');
   };
   const pause = () => {
@@ -172,7 +221,7 @@ export function usePomodoro(session: ReadySession) {
   };
   const stop = (skip: boolean) => {
     if (state.status !== 'idle')
-      record('pomodoro_interrupted', state.phase, elapsedMinutes(state, Date.now()));
+      record(api, user, config, 'pomodoro_interrupted', state, elapsedMinutes(state, Date.now()));
     const next = skip ? nextPhase(state, config) : { phase: state.phase, cycle: state.cycle };
     state.set({ ...IDLE, userId: user.id, ...next });
   };
