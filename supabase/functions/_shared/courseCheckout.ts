@@ -247,6 +247,23 @@ function parseOpened(data: unknown): OpenResult {
   };
 }
 
+/**
+ * La sesión de Checkout como la devuelve Stripe, con su monto, su moneda y su metadata. null si no se pudo leer. La usan
+ * readSession y la consulta del admin de un pago que se quedó pendiente (coursePaymentRecheck.ts)
+ */
+export async function readSessionObject(
+  client: StripeClient,
+  sessionId: string,
+): Promise<Json | null> {
+  const reply = await stripeCall(
+    client,
+    'GET',
+    `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
+  );
+  if (!reply.ok || !asString(reply.body.status)) return null;
+  return reply.body;
+}
+
 /** Lo que dice Stripe de una sesión. null si no se pudo leer */
 export async function readSession(
   client: StripeClient,
@@ -261,20 +278,16 @@ export async function readSession(
   /** Solo de una sesión elements. Es del navegador que la pidió y no se guarda */
   clientSecret: string | null;
 } | null> {
-  const reply = await stripeCall(
-    client,
-    'GET',
-    `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
-  );
-  const status = asString(reply.body.status);
-  if (!reply.ok || !status) return null;
+  const session = await readSessionObject(client, sessionId);
+  const status = asString(session?.status);
+  if (!session || !status) return null;
   return {
     status,
-    url: asString(reply.body.url),
-    paymentStatus: asString(reply.body.payment_status),
-    paymentIntent: idOf(reply.body.payment_intent),
-    uiMode: asString(reply.body.ui_mode),
-    clientSecret: asString(reply.body.client_secret),
+    url: asString(session.url),
+    paymentStatus: asString(session.payment_status),
+    paymentIntent: idOf(session.payment_intent),
+    uiMode: asString(session.ui_mode),
+    clientSecret: asString(session.client_secret),
   };
 }
 

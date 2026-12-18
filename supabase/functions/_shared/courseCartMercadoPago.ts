@@ -474,7 +474,7 @@ const done = (line: string) => text(line, 200);
 
 /** Llama a la base. 22023 (la compra no existe o no es de Mercado Pago) devuelve null. Otro fallo lanza */
 async function applyRpc(
-  deps: MercadoPagoCartWebhookDeps,
+  deps: Pick<MercadoPagoCartWebhookDeps, 'log' | 'rpc'>,
   name: string,
   args: Json,
 ): Promise<{ data: unknown } | null> {
@@ -655,15 +655,45 @@ export async function handleMercadoPagoCartOrder(
   order: Json,
   deps: MercadoPagoCartWebhookDeps,
 ): Promise<Response> {
+  const outcome = await applyMercadoPagoCartOrder(order, deps);
+  return outcome.step === 'failed' ? text(outcome.line, 500) : done(outcome.line);
+}
+
+/** Lo que pasó al aplicar una order del carrito */
+export interface CartOrderOutcome {
+  /**
+   * El camino que tomó. ignored si no trae compra, id o estado válidos, settle si se mandó a liquidar, wait si espera
+   * una ficha o una transferencia, close si se mandó a cerrar, reverse si se mandó a revertir, none si su estado no
+   * cambia la compra y failed si la base falló
+   */
+  step: 'ignored' | 'settle' | 'wait' | 'close' | 'reverse' | 'none' | 'failed';
+  /** Lo que el aviso le contesta a Mercado Pago. En settle y en reverse es el status de la base, o Sin compra */
+  line: string;
+}
+
+/**
+ * Aplica una order del carrito a la base, estado por estado. Es el único camino. Lo usan el aviso
+ * (handleMercadoPagoCartOrder) y la consulta del admin de un pago que se quedó pendiente (coursePaymentRecheck.ts), que
+ * pasa su propio prefijo para que su id de aviso no choque con el del aviso de Mercado Pago. Nunca lanza
+ */
+export async function applyMercadoPagoCartOrder(
+  order: Json,
+  deps: Pick<MercadoPagoCartWebhookDeps, 'now' | 'log' | 'rpc'>,
+  eventPrefix = '',
+): Promise<CartOrderOutcome> {
+  const out = (line: string, step: CartOrderOutcome['step'] = 'none'): CartOrderOutcome => ({
+    step,
+    line,
+  });
   const checkoutId = cartCheckoutOfOrder(order);
   const orderId = asString(order.id);
   const status = asString(order.status);
   const detail = asString(order.status_detail) ?? '';
   if (checkoutId === null || orderId === null || !ORDER_ID.test(orderId) || status === null) {
     deps.log('Llegó una order del carrito de Mercado Pago sin compra, id o estado válidos');
-    return done('Ignorado');
+    return out('Ignorado', 'ignored');
   }
-  const eventId = `${orderId}:${status}`;
+  const eventId = `${eventPrefix}${orderId}:${status}`;
   const payment = paymentOfOrder(order);
   try {
     switch (status) {
@@ -687,17 +717,17 @@ export async function handleMercadoPagoCartOrder(
             `La order ${orderId} de la compra ${checkoutId} quedó como incidente ${result}. Revísala en Mercado Pago`,
           );
         }
-        return done(result);
+        return out(result, 'settle');
       }
       case 'action_required': {
-        if (!waitsForVoucher(order)) return done('Sin cambios');
+        if (!waitsForVoucher(order)) return out('Sin cambios');
         const noted = await applyRpc(deps, 'note_mercadopago_cart_pending', {
           p_checkout: checkoutId,
           p_expires_at:
             isoOf(payment?.date_of_expiration) ?? isoOf(payment?.expiration_time) ?? null,
         });
-        if (noted === null) return done('Sin compra');
-        return done(noted.data === true ? 'Pendiente' : 'Sin cambios');
+        if (noted === null) return out('Sin compra', 'wait');
+        return out(noted.data === true ? 'Pendiente' : 'Sin cambios', 'wait');
       }
       case 'canceled':
       case 'cancelled':
@@ -706,12 +736,12 @@ export async function handleMercadoPagoCartOrder(
           p_checkout: checkoutId,
           p_status: 'expired',
         });
-        if (closed === null) return done('Sin compra');
-        return done(closed.data === true ? 'Cerrada' : 'Sin cambios');
+        if (closed === null) return out('Sin compra', 'close');
+        return out(closed.data === true ? 'Cerrada' : 'Sin cambios', 'close');
       }
       case 'refunded':
       case 'charged_back': {
-        if (status === 'charged_back' && detail === 'reimbursed') return done('Sin cambios');
+        if (status === 'charged_back' && detail === 'reimbursed') return out('Sin cambios');
         // refunded es la devolución completa. Una parcial deja la order en processed con partially_refunded
         const reversed = await applyRpc(deps, 'reverse_course_checkout', {
           p_checkout: checkoutId,
@@ -720,14 +750,14 @@ export async function handleMercadoPagoCartOrder(
           p_payload: withoutOrderPayerData(order),
           p_payment_intent: orderId,
         });
-        return done(asString(asRecord(reversed?.data).status) ?? 'Sin compra');
+        return out(asString(asRecord(reversed?.data).status) ?? 'Sin compra', 'reverse');
       }
       default:
         // created, processing, in_review y failed no cambian la compra
-        return done('Sin cambios');
+        return out('Sin cambios');
     }
   } catch {
     deps.log(`La order ${orderId} de la compra ${checkoutId} no se pudo aplicar (${status})`);
-    return text('No se pudo aplicar', 500);
+    return out('No se pudo aplicar', 'failed');
   }
 }
