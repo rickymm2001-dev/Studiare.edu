@@ -54,12 +54,12 @@ const panels = () => screen.getByRole('group', { name: board.panelsLabel });
 const header = (title: string) => within(panels()).getByRole('button', { name: title });
 
 describe('tablero del instructor', () => {
-  it('trae sus cinco paneles en orden, con su pista o cómo va, los cursos abiertos y lo demás cerrado', async () => {
+  it('trae sus seis paneles en orden, con su pista o cómo va, los cursos abiertos y lo demás cerrado', async () => {
     open();
     expect(screen.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
-    const { courses, students, sales, booking, support } = board.panels;
+    const { courses, students, results, sales, booking, support } = board.panels;
     // El seguimiento por WhatsApp y Meet sale con su bandera, que en desarrollo nace prendida
-    const expected = [courses, students, sales, booking, support];
+    const expected = [courses, students, results, sales, booking, support];
     const buttons = within(panels())
       .getAllByRole('heading', { level: 2 })
       .map((title) => within(title).getByRole('button'));
@@ -78,6 +78,10 @@ describe('tablero del instructor', () => {
     expect(instructorApi.salesByMonth).toHaveBeenCalledTimes(1);
     expect(instructorApi.salesByMonth).toHaveBeenCalledWith(1);
     expect(instructorApi.getBookingUrl).toHaveBeenCalledTimes(1);
+    // Los resultados de cuestionarios no se piden hasta abrir su panel
+    expect(header(results.title)).toHaveAccessibleDescription(results.hint);
+    expect(instructorApi.listQuizResults).not.toHaveBeenCalled();
+    expect(instructorApi.listAllStudents).not.toHaveBeenCalled();
   });
 
   it('abrir un panel cierra el otro, pide lo suyo y queda en la dirección', async () => {
@@ -91,10 +95,13 @@ describe('tablero del instructor', () => {
       `${panelsNav.paths.instructor}#${ids.students}`,
     );
     expect(await screen.findByText(copy.students.empty, {}, WAIT)).toBeVisible();
-    expect(instructorApi.listStudents).toHaveBeenCalledTimes(2);
+    // La línea de cómo va pide una página. El panel abierto pide la lista completa
+    expect(instructorApi.listStudents).toHaveBeenCalledTimes(1);
+    expect(instructorApi.listAllStudents).toHaveBeenCalledTimes(1);
   });
 
   it.each([
+    [ids.results, board.panels.results.title, copy.results.empty],
     [ids.sales, board.panels.sales.title, copy.sales.monthsEmpty],
     [ids.booking, board.panels.booking.title, copy.booking.none],
   ])('llegar a #%s abre su panel y lleva ahí el foco', async (id, title, inside) => {
@@ -119,7 +126,7 @@ describe('tablero del instructor', () => {
     writeStoredFlags({ instructorProfiles: true });
     open();
     const titles = within(panels()).getAllByRole('heading', { level: 2 });
-    expect(titles).toHaveLength(6);
+    expect(titles).toHaveLength(7);
     expect(titles.at(-1)).toContainElement(header(board.panels.profile.title));
   });
 

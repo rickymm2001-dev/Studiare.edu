@@ -81,7 +81,11 @@ export const boardsText = {
     panels: {
       courses: { title: 'Mis cursos', hint: 'Sube clases, videos, archivos y cuestionarios' },
       students: { title: 'Mis alumnos', hint: 'Quién tiene acceso y cuánto ha avanzado' },
-      sales: { title: 'Mis ventas', hint: 'Las compras de tus cursos' },
+      results: {
+        title: 'Resultados de cuestionarios',
+        hint: 'Cómo le va al grupo y qué preguntas fallan más',
+      },
+      sales: { title: 'Mis ventas', hint: 'Lo cobrado y lo que te toca' },
       booking: {
         title: 'Mi página de citas',
         hint: 'El enlace para que tus alumnos agenden contigo',

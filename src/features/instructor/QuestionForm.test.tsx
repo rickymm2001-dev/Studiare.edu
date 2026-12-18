@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 // Las etiquetas de sesgo en el formulario de una pregunta. El apartado sale solo cuando la pregunta ya trae etiquetas,
-// nadie puede agregar una y lo que no se toca se guarda igual. Las preguntas son de relleno
+// nadie puede agregar una y lo que no se toca se guarda igual. En pregrado nada propone esas etiquetas, así que el
+// apartado no se pinta, pero las que ya traiga una pregunta se conservan al guardar. Las preguntas son de relleno
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isPregradoBuild } from '@/config/audience';
 import type { QuestionInput, QuizQuestion } from '@/data/instructor/instructorApi';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { QuestionForm } from './QuestionForm';
@@ -30,13 +32,15 @@ const TAGS = [
   { tag: 'Cierre prematuro', aiGenerated: false },
 ];
 
-function open(question: QuizQuestion | null) {
+/** showBias true es la audiencia con simuladores. Con build decide la construcción, que en las pruebas es pregrado */
+function open(question: QuizQuestion | null, showBias: boolean | 'build' = true) {
   const onSave = vi.fn((_input: QuestionInput) => Promise.resolve<string | null>(null));
   render(
     <QuestionForm
       question={question}
       lockKind={false}
       heading="Editando"
+      {...(showBias === 'build' ? {} : { showBias })}
       onCancel={vi.fn()}
       onSave={onSave}
     />,
@@ -100,5 +104,14 @@ describe('etiquetas de sesgo de una pregunta', () => {
     await userEvent.click(screen.getByRole('button', { name: copy.biasRemove(1) }));
     expect(section()).toBeNull();
     expect((await save(onSave))?.biasTags).toEqual([]);
+  });
+
+  it('en pregrado el apartado no se pinta aunque la pregunta traiga etiquetas, y guardar las conserva', async () => {
+    expect(isPregradoBuild()).toBe(true);
+    const onSave = open({ ...QUESTION, biasTags: TAGS }, 'build');
+    expect(section()).toBeNull();
+    expect(screen.queryByText(copy.biasAi)).toBeNull();
+    expect(screen.queryByLabelText(copy.biasTagLabel(1))).toBeNull();
+    expect((await save(onSave))?.biasTags).toEqual(TAGS);
   });
 });

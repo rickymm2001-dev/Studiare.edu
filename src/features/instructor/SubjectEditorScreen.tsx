@@ -1,18 +1,20 @@
 // La página de un curso (D1). Primero su contenido, las unidades con sus clases, y cada clase se abre ahí mismo con su
 // video, sus archivos y su cuestionario, sin otra pantalla. Al final, plegados, los datos del curso y los cuestionarios
 // de todo el curso. La clase abierta queda en la dirección después de #, para poder guardarla y volver a ella. Un curso
-// ajeno o que no existe contesta como no encontrado. El precio no se toca aquí, lo pone el admin
+// ajeno o que no existe contesta como no encontrado. El precio no se toca aquí, lo pone el admin. Una clase o una unidad
+// se lleva a cualquier posición de una vez, y una clase que nunca se ha publicado se pasa a otra unidad del curso
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { usePreferences } from '@/app/preferences';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
-import type {
-  InstructorResult,
-  SubjectTree,
-  TreeBlock,
-  TreeLesson,
+import {
+  SERVER_UPDATE_NEEDED,
+  type InstructorResult,
+  type SubjectTree,
+  type TreeBlock,
+  type TreeLesson,
 } from '@/data/instructor/instructorApi';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { cn } from '@/ui/cn';
@@ -21,10 +23,14 @@ import { Disclosure } from '@/ui/components/disclosure';
 import { TextAreaField, TextField } from '@/ui/components/field';
 import { ActionNote, Loaded, MoveButtons, StatusActions, StatusBadge } from './InstructorShared';
 import { LessonEditor } from './LessonEditor';
+import { MovePanel, type MoveUnit } from './MovePanel';
 import { QuizSection } from './QuizSection';
+import { UnsavedScope } from './unsavedChanges';
+import { useUnsavedChanges } from './useUnsavedChanges';
 import {
   failureText,
   moved,
+  movedTo,
   report,
   text,
   useActionNote,
@@ -76,6 +82,7 @@ type Act = <T>(
 type Kind = 'subject' | 'block' | 'lesson';
 type DeleteKind = (kind: Kind, id: string) => Promise<string | null>;
 type SetStatus = (kind: Kind, id: string, status: 'published' | 'hidden') => void;
+type MoveLesson = (lessonId: string, unitId: string) => Promise<boolean>;
 
 /** Lo que conserva el foco cuando se va el botón que lo tenía */
 function focusOf(kind: Kind, id: string): HTMLElement | null {
@@ -191,6 +198,22 @@ function SubjectBody({
   };
 
   const blockIds = tree.blocks.map((b) => b.id);
+  const units: MoveUnit[] = tree.blocks.map((b) => ({ id: b.id, title: b.title }));
+
+  /** Pasa una clase a otra unidad. Si el servidor todavía no trae la función, lo dice claro y no cambia nada */
+  const moveLesson: MoveLesson = async (lessonId, unitId) => {
+    setBusy(true);
+    const result = await api.moveLesson(lessonId, unitId);
+    setBusy(false);
+    if (!result.ok && result.hint === SERVER_UPDATE_NEEDED) {
+      setNote({ kind: 'error', text: text.move.updateNeeded });
+      return false;
+    }
+    const unit = units.find((item) => item.id === unitId);
+    const good = report(setNote, result, text.move.lessonMoved(unit?.title ?? ''));
+    if (good) reload();
+    return good;
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -202,6 +225,7 @@ function SubjectBody({
           status={tree.status}
           busy={busy}
           needsApproval={needsApproval}
+          confirmHide={{ title: text.hideConfirmTitle, body: text.hideConfirmBody(tree.title) }}
           onSetStatus={(status) => {
             setStatus('subject', tree.id, status);
           }}
@@ -235,9 +259,17 @@ function SubjectBody({
               deleteKind={deleteKind}
               lessons={lessons}
               reload={reload}
+              units={units}
+              moveLesson={moveLesson}
               onMove={(by) => {
                 const next = moved(blockIds, index, by);
                 if (next) void act(() => api.reorder('block', tree.id, next), text.moved);
+              }}
+              onMoveTo={(to) => {
+                const next = movedTo(blockIds, index, to);
+                return next
+                  ? act(() => api.reorder('block', tree.id, next), text.moved)
+                  : Promise.resolve(false);
               }}
             />
           ))}
@@ -275,6 +307,11 @@ function SubjectData({
 }) {
   const [title, setTitle] = useState(tree.title);
   const [description, setDescription] = useState(tree.description);
+  // Al borrar el curso se sale de la página, y ahí ya no hay nada que perder
+  const [leaving, setLeaving] = useState(false);
+  useUnsavedChanges(
+    !leaving && (title.trim() !== tree.title || description.trim() !== tree.description),
+  );
   const save = (event: SyntheticEvent) => {
     event.preventDefault();
     void act(() => api.updateSubject(tree.id, title.trim(), description.trim()), text.saved);
@@ -310,7 +347,12 @@ function SubjectData({
         what={tree.title}
         status={tree.status}
         busy={busy}
-        onDelete={() => deleteKind('subject', tree.id)}
+        onDelete={async () => {
+          setLeaving(true);
+          const message = await deleteKind('subject', tree.id);
+          if (message !== null) setLeaving(false);
+          return message;
+        }}
       />
     </>
   );
@@ -328,7 +370,10 @@ function BlockItem({
   deleteKind,
   lessons,
   reload,
+  units,
+  moveLesson,
   onMove,
+  onMoveTo,
 }: {
   api: InstructorApi;
   block: TreeBlock;
@@ -341,10 +386,16 @@ function BlockItem({
   deleteKind: DeleteKind;
   lessons: ReturnType<typeof useOpenLesson>;
   reload: () => void;
+  /** Las unidades del curso, para pasar una clase a otra */
+  units: readonly MoveUnit[];
+  moveLesson: MoveLesson;
   onMove: (by: -1 | 1) => void;
+  /** Lleva la unidad a cualquier posición del curso. true si quedó guardado */
+  onMoveTo: (to: number) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(block.title);
+  useUnsavedChanges(editing && title.trim() !== block.title);
   const [quizzes, setQuizzes] = useState<'unseen' | 'open' | 'closed'>('unseen');
   const lessonIds = block.lessons.map((l) => l.id);
 
@@ -419,6 +470,21 @@ function BlockItem({
               {text.save}
             </Button>
           </form>
+          {count > 1 ? (
+            <MovePanel
+              // Al cambiar de lugar vuelve a empezar con su posición nueva
+              key={index}
+              label={text.move.blockGroup(block.title)}
+              positionLabel={text.move.blockPosition}
+              index={index}
+              count={count}
+              busy={busy}
+              onPosition={onMoveTo}
+              onClose={() => {
+                setEditing(false);
+              }}
+            />
+          ) : null}
           <StatusActions
             only="delete"
             noun={copy.blockNoun}
@@ -454,6 +520,15 @@ function BlockItem({
                 const next = moved(lessonIds, lessonIndex, by);
                 if (next) void act(() => api.reorder('lesson', block.id, next), text.moved);
               }}
+              onMoveTo={(to) => {
+                const next = movedTo(lessonIds, lessonIndex, to);
+                return next
+                  ? act(() => api.reorder('lesson', block.id, next), text.moved)
+                  : Promise.resolve(false);
+              }}
+              units={units}
+              unitId={block.id}
+              onMoveUnit={(unitId) => moveLesson(lesson.id, unitId)}
               onSetStatus={(status) => {
                 setStatus('lesson', lesson.id, status);
               }}
@@ -508,6 +583,10 @@ function LessonRow({
   visited,
   onToggle,
   onMove,
+  onMoveTo,
+  units,
+  unitId,
+  onMoveUnit,
   onSetStatus,
   onDelete,
   onChanged,
@@ -522,11 +601,21 @@ function LessonRow({
   visited: boolean;
   onToggle: () => void;
   onMove: (by: -1 | 1) => void;
+  onMoveTo: (to: number) => Promise<boolean>;
+  units: readonly MoveUnit[];
+  unitId: string;
+  onMoveUnit: (unitId: string) => Promise<boolean>;
   onSetStatus: (status: 'published' | 'hidden') => void;
   onDelete: () => Promise<string | null>;
   onChanged: () => void;
 }) {
   const bodyId = `clase-${lesson.id}`;
+  const [moving, setMoving] = useState(false);
+  // Pasarla a otra unidad vuelve a montar su editor, y eso cortaría un video que sube o perdería algo sin guardar
+  const [editorBusy, setEditorBusy] = useState(false);
+  // El instructor cambia de unidad lo que nunca se ha publicado. Lo demás lo mueve el administrador, y la base lo revisa
+  const unitFree = !needsApproval || lesson.status === 'draft' || lesson.status === 'pending';
+  const canMove = count > 1 || units.length > 1;
   return (
     <li data-lesson={lesson.id} className="flex scroll-mt-20 flex-col gap-3 py-3 lg:scroll-mt-24">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -568,18 +657,59 @@ function LessonRow({
             busy={busy}
             onMove={onMove}
           />
+          {canMove ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={moving}
+              aria-label={text.move.lessonFor(lesson.title)}
+              onClick={() => {
+                setMoving(!moving);
+              }}
+            >
+              {text.move.button}
+            </Button>
+          ) : null}
         </div>
       </div>
+      {moving ? (
+        <MovePanel
+          key={`${unitId}-${String(index)}`}
+          label={text.move.lessonGroup(lesson.title)}
+          positionLabel={text.move.lessonPosition}
+          index={index}
+          count={count}
+          units={unitFree && !editorBusy ? units : undefined}
+          unitId={unitId}
+          unitNote={
+            units.length < 2
+              ? undefined
+              : !unitFree
+                ? text.move.publishedNote
+                : editorBusy
+                  ? text.move.busyNote
+                  : undefined
+          }
+          busy={busy}
+          onPosition={onMoveTo}
+          onUnit={onMoveUnit}
+          onClose={() => {
+            setMoving(false);
+          }}
+        />
+      ) : null}
       <div id={bodyId} hidden={!open}>
         {visited ? (
-          <LessonEditor
-            api={api}
-            lessonId={lesson.id}
-            status={lesson.status}
-            onChanged={onChanged}
-            onDelete={onDelete}
-            open={open}
-          />
+          <UnsavedScope onChange={setEditorBusy}>
+            <LessonEditor
+              api={api}
+              lessonId={lesson.id}
+              status={lesson.status}
+              onChanged={onChanged}
+              onDelete={onDelete}
+              open={open}
+            />
+          </UnsavedScope>
         ) : null}
       </div>
     </li>

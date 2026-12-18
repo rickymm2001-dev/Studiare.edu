@@ -1,8 +1,16 @@
 // Mis ventas (D1). Órdenes pagadas de los cursos del instructor, con totales por mes y la lista por rango de
-// fechas. Sin datos del comprador ni del pago. Los montos salen de la base, ninguno vive en el código
+// fechas. Sin datos del comprador ni del pago. Los montos salen de la base, ninguno vive en el código. Cada mes dice lo
+// cobrado y lo que le toca al instructor, con la misma cuenta que ve el administrador. Si el servidor todavía no trae
+// esa cuenta, la tabla muestra lo cobrado como antes y lo avisa
 import { useState, type SyntheticEvent } from 'react';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
-import { INSTRUCTOR_PAGE_SIZE } from '@/data/instructor/instructorApi';
+import {
+  INSTRUCTOR_PAGE_SIZE,
+  SERVER_UPDATE_NEEDED,
+  type InstructorResult,
+  type MonthEarnings,
+  type MonthTotal,
+} from '@/data/instructor/instructorApi';
 import { formatMxn } from '@/data/admin/courses/money';
 import { monthLabel } from '../admin/commissionMonths';
 import { formatDateTime } from '../admin/format';
@@ -15,6 +23,17 @@ import { text, useInstructorLoad } from './instructorState';
 const copy = text.sales;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Los meses con lo que le toca al instructor, o solo con lo cobrado si el servidor todavía no hace la cuenta */
+type Months = { kind: 'earnings'; rows: MonthEarnings[] } | { kind: 'gross'; rows: MonthTotal[] };
+
+async function loadMonths(api: InstructorApi): Promise<InstructorResult<Months>> {
+  const earned = await api.earningsByMonth(12);
+  if (earned.ok) return { ok: true, value: { kind: 'earnings', rows: earned.value } };
+  if (earned.hint !== SERVER_UPDATE_NEEDED) return earned;
+  const gross = await api.salesByMonth(12);
+  return gross.ok ? { ok: true, value: { kind: 'gross', rows: gross.value } } : gross;
+}
+
 /** Medianoche de ese día en la zona del curso, como la entiende la base. Solo pasa un día bien escrito */
 const edge = (day: string): string | null => (DAY.test(day) ? day : null);
 
@@ -26,7 +45,9 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
     to: null,
   });
   const [page, setPage] = useState(0);
-  const months = useInstructorLoad(() => api.salesByMonth(12), 'months');
+  const months = useInstructorLoad(() => loadMonths(api), 'months');
+  // La nota de qué no cuenta va con la tabla que la necesita. Con lo que te toca, las devoluciones ya salen en su columna
+  const earnings = months.state.status === 'ready' && months.state.value.kind === 'earnings';
   const rows = useInstructorLoad(
     () => api.listSales({ from: applied.from, to: applied.to, page }),
     `sales-${applied.from ?? ''}-${applied.to ?? ''}-${String(page)}`,
@@ -48,40 +69,47 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
     <div className="flex flex-col gap-4">
       <Panel title={copy.monthsTitle} description={copy.description}>
         <Loaded state={months.state} reload={months.reload} label={copy.monthsTitle}>
-          {(list) =>
-            list.length === 0 ? (
+          {(value) =>
+            value.rows.length === 0 ? (
               <p className="text-sm text-fg-muted">{copy.monthsEmpty}</p>
+            ) : value.kind === 'earnings' ? (
+              <EarningsTable rows={value.rows} />
             ) : (
-              <table aria-label={copy.monthsTitle} className="w-full text-left text-sm">
-                <thead>
-                  <tr className="text-fg-muted">
-                    <th scope="col" className="py-2 pr-3">
-                      {copy.colMonth}
-                    </th>
-                    <th scope="col" className="py-2 pr-3">
-                      {copy.colOrders}
-                    </th>
-                    <th scope="col" className="py-2">
-                      {copy.colTotal}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.map((row) => (
-                    <tr key={row.month} className="border-t border-line">
-                      <th scope="row" className="py-2 pr-3 font-semibold">
-                        {monthLabel(row.month)}
+              <>
+                <p role="status" className="rounded-lg bg-muted p-3 text-sm">
+                  {copy.earningsUpdateNeeded}
+                </p>
+                <table aria-label={copy.monthsTitle} className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="text-fg-muted">
+                      <th scope="col" className="py-2 pr-3">
+                        {copy.colMonth}
                       </th>
-                      <td className="py-2 pr-3">{row.orders}</td>
-                      <td className="py-2">{formatMxn(row.totalMxn)}</td>
+                      <th scope="col" className="py-2 pr-3">
+                        {copy.colOrders}
+                      </th>
+                      <th scope="col" className="py-2">
+                        {copy.colTotal}
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {value.rows.map((row) => (
+                      <tr key={row.month} className="border-t border-line">
+                        <th scope="row" className="py-2 pr-3 font-semibold">
+                          {monthLabel(row.month)}
+                        </th>
+                        <td className="py-2 pr-3">{row.orders}</td>
+                        <td className="py-2">{formatMxn(row.totalMxn)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
             )
           }
         </Loaded>
-        <p className="text-sm text-fg-muted">{copy.note}</p>
+        <p className="text-sm text-fg-muted">{earnings ? copy.earningsNote : copy.note}</p>
       </Panel>
       <Panel title={copy.listTitle}>
         <form className="flex flex-wrap items-end gap-3" onSubmit={apply}>
@@ -154,7 +182,54 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
             )
           }
         </Loaded>
+        {earnings ? <p className="text-sm text-fg-muted">{copy.note}</p> : null}
       </Panel>
+    </div>
+  );
+}
+
+const EARNINGS_COLUMNS = [
+  copy.colOrders,
+  copy.colGross,
+  copy.colRefunded,
+  copy.colCommission,
+  copy.colRoyalty,
+  copy.colBalance,
+] as const;
+
+/** Por mes, lo cobrado, lo que se descuenta y lo que le toca al instructor. Todos los montos vienen calculados */
+function EarningsTable({ rows }: { rows: readonly MonthEarnings[] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table aria-label={copy.monthsLabel} className="w-full text-left text-sm">
+        <thead>
+          <tr className="text-fg-muted">
+            <th scope="col" className="py-2 pr-3">
+              {copy.colMonth}
+            </th>
+            {EARNINGS_COLUMNS.map((label) => (
+              <th key={label} scope="col" className="py-2 pr-3 last:pr-0">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.month} className="border-t border-line">
+              <th scope="row" className="py-2 pr-3 font-semibold">
+                {monthLabel(row.month)}
+              </th>
+              <td className="py-2 pr-3">{row.orders}</td>
+              <td className="py-2 pr-3">{formatMxn(row.grossMxn)}</td>
+              <td className="py-2 pr-3">{formatMxn(row.refundedMxn)}</td>
+              <td className="py-2 pr-3">{formatMxn(row.commissionMxn)}</td>
+              <td className="py-2 pr-3">{formatMxn(row.royaltyMxn)}</td>
+              <td className="py-2 font-bold">{formatMxn(row.balanceMxn)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

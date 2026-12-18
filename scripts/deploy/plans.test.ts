@@ -844,6 +844,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'mercadopago_orders',
         'playback_binge_alert',
         'my_quiz_attempts',
+        'instructor_quiz_results',
       ],
       functions: [
         'lesson-playback',
@@ -986,6 +987,7 @@ const PREGRADO_CHECKS: readonly { column: string; migration: string }[] = [
   { column: 'apuntes_con_curso', migration: 'outlines_course_access' },
   { column: 'la_api_detecta', migration: 'playback_binge_alert' },
   { column: 'anonimo_lee_calificaciones', migration: 'my_quiz_attempts' },
+  { column: 'anonimo_usa_el_panel', migration: 'instructor_quiz_results' },
 ];
 function pregradoCheckRow(applied: ReadonlySet<string>, query: string): Record<string, unknown> {
   const hit = PREGRADO_CHECKS.find((entry) => query.includes(entry.column));

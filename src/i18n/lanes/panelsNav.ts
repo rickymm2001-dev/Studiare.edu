@@ -34,6 +34,7 @@ export const panelsNav = {
   instructorPanels: {
     courses: 'cursos',
     students: 'alumnos',
+    results: 'resultados',
     sales: 'ventas',
     booking: 'citas',
     support: 'seguimiento',

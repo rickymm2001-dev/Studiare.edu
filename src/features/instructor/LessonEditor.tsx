@@ -37,6 +37,7 @@ import {
   useInstructorLoad,
 } from './instructorState';
 import { useLeaveGuard } from '@/features/shared/useLeaveGuard';
+import { useScopeBusy, useUnsavedChanges } from './useUnsavedChanges';
 import { readIncompleteUploads, saveIncompleteUploads } from './incompleteUploads';
 import { readVideoDuration, type ReadVideoDuration } from './videoFileDuration';
 
@@ -225,6 +226,12 @@ function LessonData({
     setMinutes(secondsToMinutes(lesson.durationSeconds));
     setMinutesError(null);
   }
+  // Salir con el nombre, la descripción o la duración a medio cambiar pide confirmación
+  useUnsavedChanges(
+    title.trim() !== lesson.title ||
+      description.trim() !== lesson.description ||
+      minutes.trim() !== secondsToMinutes(lesson.durationSeconds),
+  );
 
   const save = async (event: SyntheticEvent) => {
     event.preventDefault();
@@ -354,6 +361,8 @@ function VideoPanel({
   const { note, setNote } = useActionNote();
   // Cerrar o recargar la página a media subida perdería el video. El navegador pregunta antes
   useLeaveGuard(busy);
+  // Y la clase no se pasa a otra unidad mientras sube, porque eso volvería a montar este editor
+  useScopeBusy(busy);
   // La subida en curso, para poder cancelarla. Salir de la pantalla también la cancela
   const uploadAbort = useRef<AbortController | null>(null);
   useEffect(
@@ -631,6 +640,7 @@ function FilesPanel({
   const [removing, setRemoving] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const { note, setNote } = useActionNote();
+  useScopeBusy(busy);
 
   const tooBig = (candidate: File) =>
     candidate.size > Math.max(FILE_LIMITS.pdfMb, FILE_LIMITS.imageMb) * 1024 * 1024;

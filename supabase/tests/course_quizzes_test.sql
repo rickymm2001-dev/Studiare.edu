@@ -820,11 +820,14 @@ select pg_temp.as_user('u5', 'ses-real');
 select pg_temp.expect((select count(*) from public.quiz_attempts where quiz_id = any (pg_temp.qids())) = 1,
   'Q6. Desde el dispositivo activo se lee el intento');
 rollback;
--- El instructor dueño lee los de su materia. El ajeno ninguno. El admin todos
+-- El instructor dueño lee solo el suyo, como cualquier cuenta. Desde 20270121000004_instructor_quiz_results.sql ya no lee
+-- los de sus alumnos, que traen el id de la cuenta. Sus resultados salen agregados por instr_quiz_results. El ajeno
+-- ninguno. El admin todos
 begin;
 select pg_temp.as_user('in1');
-select pg_temp.expect((select count(*) from public.quiz_attempts where quiz_id = any (pg_temp.qids())) = 5,
-  'Q6. El instructor dueño debía leer los intentos de su materia');
+select pg_temp.expect((select count(*) from public.quiz_attempts where quiz_id = any (pg_temp.qids())) = 1
+  and not exists (select 1 from public.quiz_attempts where quiz_id = any (pg_temp.qids()) and user_id <> pg_temp.id('in1')),
+  'Q6. El instructor dueño debía leer solo su propio intento');
 select pg_temp.as_user('in2');
 select pg_temp.expect((select count(*) from public.quiz_attempts where quiz_id = any (pg_temp.qids())) = 0,
   'Q6. El instructor ajeno no debía leer intentos');
