@@ -501,8 +501,8 @@ function courseExpiringTemplate(
         ? `Tu acceso a ${first} vence el ${date}. Después de ese día ya no podrás abrir sus clases ni sus materiales.`
         : `El ${date} vencen ${count} de tus accesos (${list}). Después de ese día ya no podrás abrir sus clases ni sus materiales.`,
       slug === null
-        ? 'Si quieres seguir con ellos, en Mis cursos ves cuáles son y puedes comprarlos otra vez desde su página.'
-        : 'Si quieres seguir, puedes comprarlo otra vez desde la página del curso.',
+        ? 'Si quieres seguir con ellos, en Mis cursos ves cuáles son. Cuando venzan podrás comprarlos otra vez desde su página.'
+        : 'Si quieres seguir, cuando venza podrás comprarlo otra vez desde la página del curso.',
       'Si no quieres recibir estos avisos, escríbenos y los apagamos.',
     ],
     link:
