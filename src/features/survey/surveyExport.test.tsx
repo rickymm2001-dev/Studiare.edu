@@ -118,6 +118,7 @@ describe('Exportar mis datos con la encuesta', () => {
     useCloud.getState().set({ status: 'off' });
     const file = await exportFile();
     expect(file.surveyCloud).toBeNull();
-    expect(server.calls).toEqual([]);
+    // El aviso general es público y se pregunta al abrir la app, con cuenta o sin ella. No lleva nada del alumno
+    expect(server.calls.filter((call) => call[1] !== 'site_notice')).toEqual([]);
   });
 });

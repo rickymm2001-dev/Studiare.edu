@@ -12,6 +12,12 @@ import { expect, expectNoSeriousA11yViolations, signUp, test } from './support/f
 
 const DAY_MS = 86_400_000;
 
+/** El mediodía de hoy en Mérida, que va seis horas atrás de UTC todo el año */
+function noonInMerida(): Date {
+  const local = new Date(Date.now() - 6 * 3_600_000);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 18));
+}
+
 const rating = (page: Page, value: keyof typeof t.review.ratings) =>
   page.getByRole('button', { name: new RegExp(`^${t.review.ratings[value]}`) });
 
@@ -136,6 +142,9 @@ test('atrasos. Adelantar trae un repaso a hoy, posponer mueve lo de hoy y se des
   page,
 }) => {
   test.setTimeout(180_000);
+  // El día de estudio cambia a las 4 de la mañana. Si la prueba corre minutos antes, las dos tarjetas en aprendizaje
+  // vencen ya en el día siguiente y la cuenta sale de 3. Con el reloj al mediodía da igual a qué hora corra el CI
+  await page.clock.install({ time: noonInMerida() });
   await signUp(page);
   await followSmallestDeck(page);
 
