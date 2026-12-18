@@ -443,6 +443,27 @@ Pruebas que lo cuidan (scripts/deploy)
   order by suspended_at desc;
   ```
 
+- **20270122000002_admin_money_attention.sql.** Cobros por atender, correos fallidos y huecos de la bitácora del administrador. Un pago con un monto distinto al de la compra, o que ya pertenecía a otra compra, dejaba al alumno pagado y sin acceso y ninguna pantalla lo mostraba. Agrega el disparador order_incident_alert, que deja un aviso al admin por cada incidente de esos dos tipos, y las funciones admin_money_attention, admin_grant_incident_access, admin_close_money_incident_by_transfer, admin_failed_emails y admin_requeue_email. Redefine con la misma firma admin_resolve_money_incident, admin_remove_waitlist_entry, admin_set_alumni_review_status y admin_remove_alumni_review. No cambia ninguna función de pago ni de webhook
+  - Aplicarla no manda correos ni mueve dinero. Desde ese momento cada pago que no cuadre deja un aviso en Avisos y sale en Cobros por revisar, dentro de Ventas
+  - Dar el acceso desde un cobro por revisar crea un acceso a mano por los meses que daba la compra. No marca la orden pagada y no calcula comisiones ni créditos. Si después hay que cobrar bien esa compra, se hace por fuera
+  - Volver a intentar un correo fallido solo lo regresa a la cola. Sale en el siguiente envío si email_delivery está prendido y su tipo no está en pausa. Si el correo era para un alumno, eso es mandarle un correo, así que la página pide confirmar
+  - Sin la migración la página no se rompe. Cobros por revisar cae a la lista de antes y esconde Dar el acceso y Cerrar como devuelto, y la lista de correos fallidos dice que todavía no está disponible
+  - Orden. Va después de 20270121000001. Si se vuelve a correr 20261221000001, 20270101000001 o 20270113000001, después va esta, porque aquellas traen la versión anterior de las funciones redefinidas (supabase/tests/lib/db.sh)
+  - Esta consulta de solo lectura confirma, después de aplicarla, que el disparador está puesto y que las funciones nuevas quedaron cerradas a quien no tiene sesión
+
+  ```sql
+  select p.proname, p.prosecdef as security_definer,
+    has_function_privilege('anon', p.oid, 'execute') as anon_ejecuta,
+    has_function_privilege('authenticated', p.oid, 'execute') as sesion_ejecuta,
+    exists (select 1 from pg_trigger t where t.tgname = 'order_incidents_alert'
+      and t.tgrelid = 'public.order_incidents'::regclass) as disparador_puesto
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and p.proname in ('admin_money_attention', 'admin_grant_incident_access',
+      'admin_close_money_incident_by_transfer', 'admin_failed_emails', 'admin_requeue_email')
+  order by p.proname;
+  ```
+
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
 

@@ -850,6 +850,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'admin_settings_panel',
         'expired_access',
         'lesson_seen_marks',
+        'admin_money_attention',
       ],
       functions: [
         'lesson-playback',

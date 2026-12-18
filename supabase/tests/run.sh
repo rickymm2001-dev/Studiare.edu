@@ -232,6 +232,11 @@ psql_run -f "$here/expired_access_test.sql"
 # acceso de compra sin tocar el dinero (nace apagado) y el aviso del correo sancionado. Va antes de access_devices_test.sql,
 # que prende la regla del dispositivo. Prefijo a5 y se deshace entera
 psql_run -f "$here/account_sanctions_test.sql"
+# Cobros por atender, correos fallidos y huecos de la bitácora del admin (20270122000002_admin_money_attention.sql). El
+# aviso de un pago con otro monto o que ya era de otra compra, la lista con qué actuar, dar el acceso sin marcar la orden
+# pagada, cerrar como devuelto por fuera, volver a poner un correo fallido en la cola y los renglones de la lista de
+# espera y de las reseñas de exalumnos. Prefijo 4a y se deshace entera
+psql_run -f "$here/admin_money_attention_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
