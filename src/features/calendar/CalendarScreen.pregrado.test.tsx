@@ -36,6 +36,47 @@ describe.runIf(isPregradoBuild())('Calendario de pregrado, archivo .ics', () => 
     expect(document.body.textContent).not.toMatch(/examen|parcial/i);
   });
 
+  it('sin repasos para hoy no pinta Empezar ahora, que antes llevaba a un simulador que pregrado no tiene', async () => {
+    app = await renderApp(SCREENS.calendar.path);
+    await screen.findByRole('region', { name: text.title }, WAIT);
+    expect(screen.queryByRole('link', { name: t.calendar.detail.start })).toBeNull();
+  });
+
+  it('con tarjetas para hoy, Empezar ahora lleva a Repasar', async () => {
+    app = await renderApp(SCREENS.calendar.path, {
+      seed: async (api, user) => {
+        const now = new Date().toISOString();
+        const deck: Deck = {
+          id: newId(),
+          name: 'Mazo de prueba',
+          description: '',
+          ownerId: user.id,
+          origin: 'manual',
+          visibility: 'private',
+          isDemo: false,
+          createdAt: now,
+        };
+        await api.repos.decks.put(deck);
+        await api.repos.cards.put({
+          id: newId(),
+          noteId: newId(),
+          deckId: deck.id,
+          ordinal: 0,
+          createdAt: now,
+        });
+      },
+    });
+    const start = await screen.findByRole('link', { name: t.calendar.detail.start }, WAIT);
+    expect(start).toHaveAttribute('href', SCREENS.review.path);
+  });
+
+  it('Este mes no trae Sesiones hechas, que en pregrado siempre diría cero', async () => {
+    app = await renderApp(SCREENS.calendar.path);
+    const month = await screen.findByRole('region', { name: t.calendar.month.title }, WAIT);
+    expect(within(month).getByText(t.calendar.month.scheduled)).toBeVisible();
+    expect(within(month).queryByText(t.calendar.month.sessionsDone)).toBeNull();
+  });
+
   it('sin tarjetas que repasar lo dice y no ofrece un archivo vacío', async () => {
     app = await renderApp(SCREENS.calendar.path);
     const card = await screen.findByRole('region', { name: text.title }, WAIT);

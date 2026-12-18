@@ -402,10 +402,13 @@ function Calendar({ session }: { session: ReadySession }) {
               {text.month.title}
             </CardTitle>
             <dl className="flex flex-col gap-2 text-sm">
-              <div className="flex justify-between gap-3">
-                <dt className="text-fg-muted">{text.month.sessionsDone}</dt>
-                <dd className="font-bold">{summary.sessionsDone.toLocaleString('es-MX')}</dd>
-              </div>
+              {/* Las sesiones que se cuentan aquí son simuladores y casos, que pregrado no tiene. Ahí siempre diría 0 */}
+              {pregrado ? null : (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-fg-muted">{text.month.sessionsDone}</dt>
+                  <dd className="font-bold">{summary.sessionsDone.toLocaleString('es-MX')}</dd>
+                </div>
+              )}
               <div className="flex justify-between gap-3">
                 <dt className="text-fg-muted">{text.month.scheduled}</dt>
                 <dd className="font-bold">{summary.scheduled.toLocaleString('es-MX')}</dd>
