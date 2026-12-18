@@ -328,6 +328,16 @@ export const panelsLaneText = {
     },
     // Cobros por revisar de Ventas. Lo que se suma a los textos de devoluciones para los pagos que dejaron a alguien
     // pagado y sin acceso, y para decidir con los datos a la vista (20270122000002_admin_money_attention.sql)
+    /** El cupón que promete una encuesta de próximos cursos, cruzado con el catálogo de Cupones */
+    surveyCoupon: {
+      missing: 'Cupón sin crear',
+      create: 'Crear este cupón',
+      createFor: (code: string) => `Crear el cupón ${code}`,
+      flagOff:
+        'El panel de Cupones está apagado. Préndelo en Funciones, con Carrito y cupones, y créalo ahí.',
+      unfit:
+        'Este código no sirve como cupón. Un cupón lleva solo letras y números, de 4 a 15. Cámbialo con Editar.',
+    },
     moneyIncidents: {
       kinds: {
         amount_mismatch: 'Llegó un pago con un monto distinto al de la compra',

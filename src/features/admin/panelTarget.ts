@@ -8,6 +8,8 @@ export interface PanelTarget {
   subjectId?: string;
   /** Se va a escribir su ficha de instructor, que en un administrador está en un apartado cerrado */
   instructorFile?: boolean;
+  /** Un cupón por crear, con su código ya puesto en el formulario de Cupones. El porcentaje, si se sabe */
+  coupon?: { code: string; percent: number | null };
 }
 
 export interface PanelTargetState {

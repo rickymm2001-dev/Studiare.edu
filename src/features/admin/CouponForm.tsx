@@ -45,10 +45,17 @@ const choiceOf = (coupon: Coupon): TargetChoice => ({
 const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
   a.size === b.size && [...a].every((id) => b.has(id));
 
+/** Lo que ya se sabe de un cupón por crear, como el código que promete una encuesta */
+export interface CouponPrefill {
+  code: string;
+  percent: number | null;
+}
+
 export function CouponForm({
   api,
   loadTargets,
   coupon,
+  prefill,
   onDone,
   onCancel,
 }: {
@@ -56,12 +63,20 @@ export function CouponForm({
   loadTargets: LoadTargets;
   /** El cupón que se edita. Sin él, el formulario crea uno */
   coupon?: Coupon;
+  /** Con qué empieza un cupón nuevo. El admin lo puede cambiar antes de crearlo */
+  prefill?: CouponPrefill | undefined;
   onDone: (code: string) => void;
   onCancel?: () => void;
 }) {
-  const [code, setCode] = useState('');
-  const [kind, setKind] = useState<Kind | ''>(coupon?.kind ?? '');
-  const [value, setValue] = useState(coupon ? String(coupon.value) : '');
+  const start = coupon ? undefined : prefill;
+  const startPercent = start?.percent != null && start.percent > 0 ? start.percent : null;
+  const [code, setCode] = useState(start?.code.toUpperCase() ?? '');
+  const [kind, setKind] = useState<Kind | ''>(
+    coupon?.kind ?? (startPercent !== null ? 'percent' : ''),
+  );
+  const [value, setValue] = useState(
+    coupon ? String(coupon.value) : startPercent !== null ? String(startPercent) : '',
+  );
   const [uses, setUses] = useState(coupon?.maxRedemptions ? String(coupon.maxRedemptions) : '');
   const [until, setUntil] = useState(dayOf(coupon?.validUntil ?? null));
   const [choice, setChoice] = useState<TargetChoice>(coupon ? choiceOf(coupon) : NO_CHOICE);

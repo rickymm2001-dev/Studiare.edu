@@ -2,6 +2,7 @@
 // El panel de cupones del admin (lámina 7). Los montos y porcentajes los teclea la prueba, como los teclearía el admin. La
 // base se simula con un objeto en memoria. Las fechas van muy adelante para que no dependan del día en que se corre
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatMxn } from '@/data/admin/courses/money';
 import type { Coupon, CouponPatch, CouponsApi, NewCoupon } from '@/data/commerce/couponsAdmin';
@@ -97,8 +98,12 @@ const targets: LoadTargets = () =>
     },
   });
 
-const mount = (api: CouponsApi, loadTargets: LoadTargets = targets) =>
-  render(<CouponsAdminScreen api={api} loadTargets={loadTargets} now={() => NOW} />);
+const mount = (api: CouponsApi, loadTargets: LoadTargets = targets, state: unknown = null) =>
+  render(
+    <MemoryRouter initialEntries={[{ pathname: '/admin', hash: '#cupones', state }]}>
+      <CouponsAdminScreen api={api} loadTargets={loadTargets} now={() => NOW} />
+    </MemoryRouter>,
+  );
 
 const newForm = () => within(screen.getByRole('form', { name: copy.form.title }));
 const editForm = (code: string) =>
@@ -438,5 +443,29 @@ describe('crear un cupón', () => {
     await mountEmpty();
     expect(newForm().getByLabelText(copy.form.value)).toHaveValue('');
     expect(newForm().getByLabelText(copy.form.kind)).toHaveValue('');
+  });
+});
+
+describe('un cupón pedido desde otro panel', () => {
+  it('el formulario nace con el código y el porcentaje, y lo demás lo pone el admin', () => {
+    mount(fakeApi([]), targets, { panelTarget: { coupon: { code: 'eco25', percent: 25 } } });
+    const form = newForm();
+    expect(form.getByLabelText(copy.form.code)).toHaveValue('ECO25');
+    expect(form.getByLabelText(copy.form.kind)).toHaveValue('percent');
+    expect(form.getByLabelText(copy.form.value)).toHaveValue('25');
+    expect(form.getByLabelText(copy.form.uses)).toHaveValue('');
+    expect(form.getByLabelText(copy.form.until)).toHaveValue('');
+  });
+
+  it('sin porcentaje solo pone el código, y un estado raro no pone nada', () => {
+    const first = mount(fakeApi([]), targets, {
+      panelTarget: { coupon: { code: 'ECO25', percent: null } },
+    });
+    expect(newForm().getByLabelText(copy.form.code)).toHaveValue('ECO25');
+    expect(newForm().getByLabelText(copy.form.kind)).toHaveValue('');
+    expect(newForm().getByLabelText(copy.form.value)).toHaveValue('');
+    first.unmount();
+    mount(fakeApi([]), targets, { panelTarget: { coupon: { code: 7 } } });
+    expect(newForm().getByLabelText(copy.form.code)).toHaveValue('');
   });
 });
