@@ -1,6 +1,7 @@
-// El último resultado de cada cuestionario, guardado solo en este dispositivo. El servidor guarda cada intento
-// (quiz_attempts, solo se agrega), pero hoy no hay una lectura de ellos para el alumno. Con esto la clase muestra tu
-// último resultado y marca el paso de ponerte a prueba. Se puede perder al limpiar el navegador
+// El último resultado de cada cuestionario, guardado en este dispositivo. El servidor guarda cada intento
+// (quiz_attempts, solo se agrega) y la clase muestra el que él dice (my_quiz_grades). Lo de aquí es el respaldo,
+// para cuando el servidor no contesta o todavía no trae esa vista, y para el instante después de contestar. Se puede
+// perder al limpiar el navegador
 import { useEffect, useState } from 'react';
 
 const KEY = 'studiare.cuestionario.ultimo.v1';
@@ -37,6 +38,28 @@ export function recordQuizScore(quizId: string, score: number | null, now: numbe
 
 export function readQuizScore(quizId: string): LocalQuizScore | null {
   return read()[quizId] ?? null;
+}
+
+/** Lo que el servidor guarda del último intento de un cuestionario. Solo de los que ya tienen algún intento */
+export interface ServerQuizScore {
+  /** De 0 a 100. null si no tenía preguntas calificadas */
+  score: number | null;
+  /** Cuándo se envió, en milisegundos. null si no se sabe */
+  at: number | null;
+}
+
+/**
+ * El último resultado que se muestra en la clase. Manda el servidor, que lo sabe desde cualquier dispositivo. El de
+ * este dispositivo queda de respaldo, cuando el servidor no contesta o todavía no trae esa vista, y también gana
+ * cuando es más nuevo que el del servidor, que pasa justo al volver de contestar. null es que no se ha contestado
+ */
+export function latestQuizScore(
+  server: ServerQuizScore | undefined,
+  local: LocalQuizScore | undefined,
+): { score: number | null } | null {
+  if (!server) return local ? { score: local.score } : null;
+  if (local && (server.at === null || local.at > server.at)) return { score: local.score };
+  return { score: server.score };
 }
 
 /** Cuándo se envió por última vez cada cuestionario en este dispositivo. Lo usa la racha de pregrado */
