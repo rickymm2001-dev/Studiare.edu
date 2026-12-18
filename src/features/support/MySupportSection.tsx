@@ -152,12 +152,15 @@ function SubjectSupportCard({
       </div>
 
       {support.tier === 'whatsapp' ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-          <p className="m-0 text-sm text-fg">{text.upsell(missing)}</p>
-          <Button asChild variant="secondary" size="sm" className="self-start">
-            <Link to={coursePath(support.subjectSlug)}>{text.upsellLink}</Link>
-          </Button>
-        </div>
+        // Sin sesión en vivo en el curso no se invita a completar para llegar a ella
+        support.hasLive ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+            <p className="m-0 text-sm text-fg">{text.upsell(missing)}</p>
+            <Button asChild variant="secondary" size="sm" className="self-start">
+              <Link to={coursePath(support.subjectSlug)}>{text.upsellLink}</Link>
+            </Button>
+          </div>
+        ) : null
       ) : (
         <>
           <LiveBlock support={support} now={now} />
@@ -186,7 +189,7 @@ function LiveBlock({ support, now }: { support: MySubjectSupport; now: Date }) {
         <Video aria-hidden className="size-4 text-primary-ink" />
         {text.live.title}
       </h4>
-      {slot ? (
+      {slot && (url || support.hasLive) ? (
         <p className="m-0 text-sm text-fg">
           {supportLaneText.slot(slot.weekday, slot.time)}
           {next ? (
@@ -224,7 +227,10 @@ function LiveBlock({ support, now }: { support: MySubjectSupport; now: Date }) {
           ) : null}
         </div>
       ) : (
-        <p className="m-0 text-sm text-fg-muted">{text.live.pending}</p>
+        // Con la base al día, sin enlace guardado no hay sesión. Una base anterior no lo sabe y sigue prometiéndolo
+        <p className="m-0 text-sm text-fg-muted">
+          {support.hasLive ? text.live.pending : supportLaneText.staff.status.noLive}
+        </p>
       )}
     </div>
   );

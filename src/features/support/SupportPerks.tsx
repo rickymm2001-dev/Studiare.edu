@@ -1,6 +1,7 @@
 // La franja del seguimiento en la ficha de un curso. Vende los dos niveles (WhatsApp desde una clase, y WhatsApp más
 // la sesión semanal en Google Meet desde el porcentaje), dice dónde está el alumno si ya compró y cuánto subiría con lo
-// que lleva en el carrito. Solo sale si la materia tiene el seguimiento prendido. Lo público no trae número ni enlaces
+// que lleva en el carrito. Solo sale si la materia tiene el seguimiento prendido. Lo público no trae número ni enlaces.
+// Si el instructor no ha guardado el enlace de la sesión (hasLive falso) solo se ofrece el WhatsApp, sin prometer más
 import { CalendarCheck, MessageCircle, Phone, Sparkles, Users } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import type { CourseSupportApi } from '@/data/catalog/courseSupport';
@@ -64,7 +65,10 @@ export function SupportPerks({
   const tier = supportTier(ownedPct, threshold);
 
   let status: string | null = null;
-  if (tier === 'group') status = text.status.group;
+  if (!support.hasLive) {
+    if (tier !== 'none') status = text.status.whatsappOnly;
+    else if (withCartPct !== null && withCartPct > 0) status = text.cart.whatsappOnly;
+  } else if (tier === 'group') status = text.status.group;
   else if (withCart !== null && withCartPct !== null && withCartPct > ownedPct) {
     // Lo que falta se dice en clases, que es lo que el alumno agrega (lámina 5 del 16 de diciembre de 2026)
     status =
@@ -89,7 +93,7 @@ export function SupportPerks({
         >
           {text.titleLead} <span className="text-primary-ink">{text.titleAccent}</span>
         </h2>
-        <p className="m-0 text-xs text-fg-muted">{text.fine}</p>
+        <p className="m-0 text-xs text-fg-muted">{support.hasLive ? text.fine : text.fineNoLive}</p>
       </div>
 
       <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2">
@@ -126,41 +130,43 @@ export function SupportPerks({
             </p>
           ) : null}
         </li>
-        <li
-          data-tier="group"
-          className={cn(
-            'relative flex flex-col gap-1.5 rounded-[0.875rem] border-2 border-primary bg-surface p-4',
-            tier === 'group' && 'shadow-[inset_0_3px_0_var(--color-primary)]',
-          )}
-        >
-          <span className="absolute -top-2.5 right-4 inline-flex items-center gap-1 rounded-full border border-primary bg-primary px-2.5 py-0.5 text-xs font-bold text-primary-fg">
-            <Sparkles aria-hidden className="size-3" />
-            {text.tiers.group.ribbon}
-          </span>
-          <div className="flex items-center gap-2.5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-[0.75rem] bg-primary-soft text-primary-ink">
-              <Users aria-hidden className="size-[1.1rem]" />
+        {support.hasLive ? (
+          <li
+            data-tier="group"
+            className={cn(
+              'relative flex flex-col gap-1.5 rounded-[0.875rem] border-2 border-primary bg-surface p-4',
+              tier === 'group' && 'shadow-[inset_0_3px_0_var(--color-primary)]',
+            )}
+          >
+            <span className="absolute -top-2.5 right-4 inline-flex items-center gap-1 rounded-full border border-primary bg-primary px-2.5 py-0.5 text-xs font-bold text-primary-fg">
+              <Sparkles aria-hidden className="size-3" />
+              {text.tiers.group.ribbon}
             </span>
-            <div className="flex min-w-0 flex-col">
-              <h3 className="m-0 text-base leading-tight font-medium text-heading">
-                {text.tiers.group.title}
-              </h3>
-              <span className="text-xs font-semibold text-fg-muted">
-                {text.tiers.group.badge(threshold)}
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-9 shrink-0 place-items-center rounded-[0.75rem] bg-primary-soft text-primary-ink">
+                <Users aria-hidden className="size-[1.1rem]" />
               </span>
+              <div className="flex min-w-0 flex-col">
+                <h3 className="m-0 text-base leading-tight font-medium text-heading">
+                  {text.tiers.group.title}
+                </h3>
+                <span className="text-xs font-semibold text-fg-muted">
+                  {text.tiers.group.badge(threshold)}
+                </span>
+              </div>
             </div>
-          </div>
-          <p className="m-0 text-sm leading-snug text-fg-muted">{text.tiers.group.body}</p>
-          <p className="m-0 mt-auto flex flex-wrap items-center gap-x-1.5 text-sm">
-            {support.liveSlot ? (
-              <span className="inline-flex items-center gap-1.5 font-semibold text-heading">
-                <CalendarCheck aria-hidden className="size-4 shrink-0 text-primary-ink" />
-                {text.slot(support.liveSlot.weekday, support.liveSlot.time)}
-              </span>
-            ) : null}
-            <span className="text-fg-muted">{text.groupSize(support.groupMax)}</span>
-          </p>
-        </li>
+            <p className="m-0 text-sm leading-snug text-fg-muted">{text.tiers.group.body}</p>
+            <p className="m-0 mt-auto flex flex-wrap items-center gap-x-1.5 text-sm">
+              {support.liveSlot ? (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-heading">
+                  <CalendarCheck aria-hidden className="size-4 shrink-0 text-primary-ink" />
+                  {text.slot(support.liveSlot.weekday, support.liveSlot.time)}
+                </span>
+              ) : null}
+              <span className="text-fg-muted">{text.groupSize(support.groupMax)}</span>
+            </p>
+          </li>
+        ) : null}
       </ul>
 
       <p

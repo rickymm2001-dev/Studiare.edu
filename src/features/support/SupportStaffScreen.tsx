@@ -1,16 +1,20 @@
 // Seguimiento por WhatsApp y Meet, del lado del instructor y del admin, con la forma de Cursos y precios. A la izquierda los
 // cursos con su estado, y a la derecha la hoja del curso elegido. Arriba el interruptor Prendido o Apagado, que el
 // instructor cambia con un clic y se guarda solo. Abajo sus datos en tres columnas (WhatsApp, sesión en Meet y grupos) y la
-// tabla de los grupos que arman los alumnos. La base decide quién puede cambiar qué (el admin o el instructor del curso)
+// tabla de los grupos que arman los alumnos. La base decide quién puede cambiar qué (el admin o el instructor del curso).
+// Un grupo se renombra, pierde a un integrante o se deshace desde su renglón, con confirmación y una nota para la bitácora
 import { Check, MessageCircle, Power, Users, Video } from 'lucide-react';
 import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
 import type {
   CourseSupportApi,
   SaveSupportFailure,
+  StaffGroupFailure,
+  StaffGroupMembersResult,
   StaffStudyGroup,
   StaffSupportSettings,
 } from '@/data/catalog/courseSupport';
-import { Panel } from '@/features/admin/CourseAdminShared';
+import { ActionNote, ConfirmPanel, Panel } from '@/features/admin/CourseAdminShared';
+import { RowAction, RowActions } from '@/features/admin/RowAction';
 import { statusTone, tableStyle } from '@/features/admin/tableStyles';
 import { useLoaded } from '@/features/store/useLoaded';
 import { supportLaneText } from '@/i18n/lanes/support';
@@ -331,6 +335,12 @@ function SubjectSheet({
         {!stored.active && switchNote === null ? (
           <p className="m-0 text-sm text-fg-muted">{text.offHint}</p>
         ) : null}
+        {/* Prendido y sin enlace guardado, los alumnos solo ven el WhatsApp. Se dice aquí para que no lo descubra tarde */}
+        {stored.active && stored.liveUrl === '' ? (
+          <p role="note" className={cn('m-0 text-sm', statusTone.warn)}>
+            {text.noLiveNotice}
+          </p>
+        ) : null}
 
         <form className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
           <div className="grid gap-5 xl:grid-cols-3 xl:gap-0">
@@ -494,9 +504,168 @@ function SubjectSheet({
   );
 }
 
+type ManageKind = 'rename' | 'remove' | 'dissolve';
+
+interface Managing {
+  kind: ManageKind;
+  group: StaffStudyGroup;
+}
+
+const manage = text.groups.manage;
+
+/** La confirmación de renombrar, sacar a un integrante o deshacer un grupo. La nota es obligatoria y va a la bitácora */
+function GroupManagePanel({
+  managing,
+  api,
+  onClose,
+  onDone,
+}: {
+  managing: Managing;
+  api: CourseSupportApi;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const { kind, group } = managing;
+  const [name, setName] = useState(group.name);
+  const [memberKey, setMemberKey] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Los integrantes solo se piden al abrir Sacar integrante, nunca al cargar el panel
+  const loadMembers = useCallback(
+    async (): Promise<StaffGroupMembersResult | null> =>
+      kind === 'remove' ? api.loadGroupMembers(group.id) : null,
+    [api, kind, group.id],
+  );
+  const members = useLoaded(loadMembers).state;
+  const memberList = members.status === 'ready' && members.value?.ok ? members.value.members : null;
+  const loadError =
+    members.status === 'error'
+      ? manage.errors.failed
+      : members.status === 'ready' && members.value && !members.value.ok
+        ? manage.errors[members.value.reason]
+        : null;
+
+  const fail = (reason: StaffGroupFailure) => {
+    setBusy(false);
+    setError(manage.errors[reason]);
+  };
+
+  const confirm = async () => {
+    const cleanName = name.trim();
+    const cleanNote = note.trim();
+    if (kind === 'rename' && (cleanName.length < 3 || cleanName.length > 40)) {
+      setError(manage.errors.invalid_name);
+      return;
+    }
+    if (kind === 'remove' && memberKey === '') {
+      setError(manage.pickMember);
+      return;
+    }
+    if (cleanNote.length < 3 || cleanNote.length > 500) {
+      setError(manage.errors.invalid_note);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    if (kind === 'rename') {
+      const result = await api.renameGroup(group.id, cleanName, cleanNote);
+      if (!result.ok) fail(result.reason);
+      else if (!result.changed) {
+        setBusy(false);
+        setError(manage.sameName);
+      } else onDone(manage.renamed(cleanName));
+    } else if (kind === 'remove') {
+      const alias = memberList?.find((member) => member.key === memberKey)?.alias ?? '';
+      const result = await api.removeGroupMember(group.id, memberKey, cleanNote);
+      if (!result.ok) fail(result.reason);
+      else onDone(result.removed ? manage.removed(alias) : manage.alreadyGone);
+    } else {
+      const result = await api.dissolveGroup(group.id, cleanNote);
+      if (!result.ok) fail(result.reason);
+      else onDone(manage.dissolved(group.name));
+    }
+  };
+
+  const copy = {
+    rename: {
+      title: manage.renameTitle(group.name),
+      body: manage.renameBody,
+      confirm: manage.renameConfirm,
+    },
+    remove: {
+      title: manage.removeTitle(group.name),
+      body: manage.removeBody,
+      confirm: manage.removeConfirm,
+    },
+    dissolve: {
+      title: manage.dissolveTitle(group.name),
+      body: manage.dissolveBody(group.members.length),
+      confirm: manage.dissolveConfirm,
+    },
+  }[kind];
+
+  return (
+    <ConfirmPanel
+      title={copy.title}
+      body={copy.body}
+      confirmLabel={copy.confirm}
+      tone={kind === 'rename' ? 'primary' : 'danger'}
+      busy={busy}
+      error={error ?? loadError}
+      onConfirm={() => void confirm()}
+      onCancel={onClose}
+    >
+      {kind === 'rename' ? (
+        <TextField
+          label={manage.nameLabel}
+          value={name}
+          maxLength={40}
+          onChange={(event) => {
+            setName(event.target.value);
+            setError(null);
+          }}
+        />
+      ) : null}
+      {kind === 'remove' && members.status === 'loading' ? (
+        <LoadingState label={manage.membersLoading} />
+      ) : null}
+      {kind === 'remove' && memberList ? (
+        <SelectField
+          label={manage.memberLabel}
+          value={memberKey}
+          options={[
+            { value: '', label: manage.memberNone },
+            ...memberList.map((member) => ({
+              value: member.key,
+              label: member.isCreator ? manage.memberCreator(member.alias) : member.alias,
+            })),
+          ]}
+          onChange={(event) => {
+            setMemberKey(event.target.value);
+            setError(null);
+          }}
+        />
+      ) : null}
+      <TextField
+        label={manage.noteLabel}
+        hint={manage.noteHint}
+        value={note}
+        maxLength={500}
+        onChange={(event) => {
+          setNote(event.target.value);
+          setError(null);
+        }}
+      />
+    </ConfirmPanel>
+  );
+}
+
 function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSupportApi }) {
   const load = useCallback(() => api.loadGroups(subject.id), [api, subject.id]);
-  const { state } = useLoaded(load);
+  const { state, retry } = useLoaded(load);
+  const [managing, setManaging] = useState<Managing | null>(null);
+  const [outcome, setOutcome] = useState<string | null>(null);
   return (
     <section aria-labelledby={`grupos-${subject.id}`} className="flex flex-col gap-3">
       <h4
@@ -506,6 +675,22 @@ function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSup
         <Users aria-hidden />
         {text.groups.title}
       </h4>
+      <ActionNote note={outcome === null ? null : { kind: 'ok', text: outcome }} />
+      {managing ? (
+        <GroupManagePanel
+          key={`${managing.kind}-${managing.group.id}`}
+          managing={managing}
+          api={api}
+          onClose={() => {
+            setManaging(null);
+          }}
+          onDone={(message) => {
+            setManaging(null);
+            setOutcome(message);
+            retry();
+          }}
+        />
+      ) : null}
       {state.status === 'loading' ? (
         <LoadingState label={text.loading} />
       ) : state.status === 'error' || !state.value.ok ? (
@@ -539,7 +724,15 @@ function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSup
             </thead>
             <tbody className={tableStyle.body}>
               {state.value.groups.map((group) => (
-                <GroupRow key={group.id} group={group} api={api} />
+                <GroupRow
+                  key={group.id}
+                  group={group}
+                  api={api}
+                  onManage={(kind) => {
+                    setOutcome(null);
+                    setManaging({ kind, group });
+                  }}
+                />
               ))}
             </tbody>
           </table>
@@ -550,7 +743,15 @@ function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSup
   );
 }
 
-function GroupRow({ group, api }: { group: StaffStudyGroup; api: CourseSupportApi }) {
+function GroupRow({
+  group,
+  api,
+  onManage,
+}: {
+  group: StaffStudyGroup;
+  api: CourseSupportApi;
+  onManage: (kind: ManageKind) => void;
+}) {
   const [url, setUrl] = useState(group.liveUrl);
   const [weekday, setWeekday] = useState<number | null>(group.liveWeekday);
   const [time, setTime] = useState(group.liveTime);
@@ -579,6 +780,32 @@ function GroupRow({ group, api }: { group: StaffStudyGroup; api: CourseSupportAp
         <span className="block font-mono text-xs text-fg-muted">
           {text.groups.code(group.code)}
         </span>
+        <RowActions>
+          <RowAction
+            aria-label={manage.renameFor(group.name)}
+            onClick={() => {
+              onManage('rename');
+            }}
+          >
+            {manage.rename}
+          </RowAction>
+          <RowAction
+            aria-label={manage.removeFor(group.name)}
+            onClick={() => {
+              onManage('remove');
+            }}
+          >
+            {manage.remove}
+          </RowAction>
+          <RowAction
+            aria-label={manage.dissolveFor(group.name)}
+            onClick={() => {
+              onManage('dissolve');
+            }}
+          >
+            {manage.dissolve}
+          </RowAction>
+        </RowActions>
       </th>
       <td className={cn(tableStyle.td, 'min-w-56')}>
         <TextField

@@ -149,11 +149,13 @@ export function CartTable({
 
 /** El mensaje del seguimiento, en azul, uno por curso */
 export function CartSupportMessages({ notes }: { notes: readonly CartSupportNote[] }) {
-  if (notes.length === 0) return null;
+  // Un curso sin sesión en vivo no trae mensaje. Sus renglones Gratis ya dicen lo que incluye
+  const shown = notes.flatMap((note) => (note.message ? [{ ...note, message: note.message }] : []));
+  if (shown.length === 0) return null;
   const many = notes.length > 1;
   return (
     <div data-cart-support="" className="mt-[18px] flex flex-col gap-2">
-      {notes.map((note) => {
+      {shown.map((note) => {
         const message =
           note.message.kind === 'full'
             ? text.support.full

@@ -69,6 +69,8 @@ export const supportLaneText = {
       group: 'Ya tienes WhatsApp y la sesión semanal. Encuéntralos en Mis cursos.',
       whatsapp: (missing: number) =>
         `Ya tienes WhatsApp con tu instructor. Te faltan ${missing} % del curso para la sesión semanal en vivo.`,
+      /** El curso no tiene sesión en vivo. No se promete nada más */
+      whatsappOnly: 'Ya tienes WhatsApp con tu instructor. Encuéntralo en Mis cursos.',
     },
     cart: {
       unlocks: (pct: number) =>
@@ -76,8 +78,10 @@ export const supportLaneText = {
       /** missing son clases, no puntos de porcentaje */
       whatsapp: (pct: number, missing: number) =>
         `Con tu carrito tendrías ${pct} % del curso y WhatsApp con tu instructor. Agrega ${missing === 1 ? '1 clase' : `${missing} clases`} más para acceder a la sesión semanal.`,
+      whatsappOnly: 'Con lo que llevas en tu carrito tendrías WhatsApp con tu instructor.',
     },
     fine: 'El seguimiento dura lo mismo que tu acceso al curso. La sesión en vivo es en grupo.',
+    fineNoLive: 'El seguimiento dura lo mismo que tu acceso al curso.',
   },
 
   // ------------------------------------------------------------------------------- Mis cursos
@@ -215,6 +219,8 @@ export const supportLaneText = {
     turnedOff: 'Apagado. Ya no sale en la ficha ni en Mis cursos. Tus datos quedan guardados.',
     offHint:
       'Está apagado. En la ficha del curso y en Mis cursos no sale nada del seguimiento. Puedes llenar tus datos y prenderlo cuando quieras.',
+    noLiveNotice:
+      'Este curso no tiene enlace de Google Meet guardado. Mientras no lo guardes, tus alumnos no ven la sesión en vivo. La ficha, el carrito y Mis cursos solo les ofrecen el WhatsApp.',
     sections: {
       whatsapp: 'WhatsApp de dudas',
       live: 'Sesión semanal en Meet',
@@ -274,6 +280,50 @@ export const supportLaneText = {
       ownLiveHint: 'Vacío usa la sesión general del curso.',
       save: 'Guardar enlace',
       saved: 'Listo',
+      // Renombrar, sacar a un integrante y deshacer. Cada una se confirma con una nota que queda en la bitácora
+      manage: {
+        rename: 'Renombrar',
+        renameFor: (group: string) => `Renombrar el grupo ${group}`,
+        remove: 'Sacar integrante',
+        removeFor: (group: string) => `Sacar a un integrante del grupo ${group}`,
+        dissolve: 'Deshacer grupo',
+        dissolveFor: (group: string) => `Deshacer el grupo ${group}`,
+        noteLabel: 'Nota para la bitácora',
+        noteHint: 'De 3 a 500 letras. Di por qué lo haces.',
+        renameTitle: (group: string) => `Renombrar «${group}»`,
+        renameBody: 'Sus integrantes ven el nombre nuevo desde ahora.',
+        nameLabel: 'Nombre nuevo',
+        renameConfirm: 'Renombrar',
+        renamed: (name: string) => `Listo. El grupo ahora se llama «${name}».`,
+        sameName: 'El grupo ya se llama así.',
+        removeTitle: (group: string) => `Sacar a un integrante de «${group}»`,
+        removeBody:
+          'Sale del grupo y el código de invitación cambia, para que no vuelva a entrar con el anterior. Si era el único integrante, el grupo se archiva.',
+        memberLabel: 'Integrante',
+        memberNone: 'Elige a quién sacar',
+        memberCreator: (alias: string) => `${alias}, armó el grupo`,
+        membersLoading: 'Cargando integrantes',
+        pickMember: 'Elige a quién sacar.',
+        removeConfirm: 'Sacar del grupo',
+        removed: (alias: string) => `Listo. ${alias} ya no está en el grupo.`,
+        alreadyGone: 'Esa persona ya no estaba en el grupo.',
+        dissolveTitle: (group: string) => `Deshacer «${group}»`,
+        dissolveBody: (count: number) =>
+          count === 1
+            ? 'Sale su integrante y el grupo deja de existir. No se puede deshacer. Puede armar otro cuando quiera.'
+            : `Salen sus ${count} integrantes y el grupo deja de existir. No se puede deshacer. Pueden armar otro cuando quieran.`,
+        dissolveConfirm: 'Deshacer grupo',
+        dissolved: (group: string) => `Listo. El grupo «${group}» se deshizo.`,
+        errors: {
+          unavailable: 'Esta acción llega con la próxima actualización del servidor.',
+          not_found: 'Ese grupo ya no existe.',
+          invalid_name: 'El nombre lleva de 3 a 40 letras.',
+          invalid_note: 'La nota lleva de 3 a 500 letras.',
+          unauthorized: 'Tu sesión terminó. Entra de nuevo.',
+          device: 'Esto se cambia desde el dispositivo activo de tu cuenta.',
+          failed: 'No se pudo hacer. Inténtalo de nuevo.',
+        },
+      },
     },
   },
 } as const;
