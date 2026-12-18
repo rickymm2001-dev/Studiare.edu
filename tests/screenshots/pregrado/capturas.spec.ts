@@ -226,7 +226,8 @@ test.describe('capturas de la alumna', () => {
       courses.setWatched(STUDENT.email, IDS.lessonMain, 600);
       await page.goto('/mis-cursos');
       await expect(page.getByRole('heading', { level: 1, name: my.title })).toBeVisible();
-      await expect(page.getByText('Bloque de prueba A').first()).toBeVisible();
+      // Mis cursos agrupa por materia y ya no nombra la unidad
+      await expect(page.getByText('Materia de prueba Uno').first()).toBeVisible();
       await snap();
     },
   );
@@ -239,7 +240,10 @@ test.describe('capturas de la alumna', () => {
     await page.goto(`/clase/${IDS.lessonMain}`);
     const player = page.getByRole('region', { name: t.lanes.content.video.regionLabel });
     await expect(player.frameLocator('iframe').getByText('Reproductor simulado')).toBeVisible();
-    await expect(page.getByRole('heading', { name: lesson.materialsTitle })).toBeVisible();
+    // En teléfono los materiales viven en una pestaña, así que ahí basta con el reproductor
+    if ((page.viewportSize()?.width ?? 0) >= 1024) {
+      await expect(page.getByRole('heading', { name: lesson.materialsTitle })).toBeVisible();
+    }
     await snap();
   });
   capture(
@@ -304,7 +308,8 @@ test.describe('capturas de la alumna', () => {
       status: 'paid',
       method: 'card',
     });
-    await page.goto('/mis-cursos');
+    // Las devoluciones se piden desde Mis compras
+    await page.goto('/cuenta/compras');
     await page.getByRole('button', { name: refunds.askFor('Bloque de prueba A') }).click();
     await expect(page.getByRole('form', { name: refunds.confirmTitle })).toBeVisible();
     await snap();
@@ -542,21 +547,7 @@ test.describe('capturas de instructores y compras', () => {
     },
   );
 
-  capture(
-    33,
-    'portada-instructores',
-    'Portada con la sección de instructores',
-    async ({ page, cloud }, snap) => {
-      await withFlags(page, cloud, { instructorProfiles: true });
-      await installInstructorServer(page.context());
-      await page.goto('/');
-      await expect(
-        page.getByRole('heading', { name: t.lanes.instructors.landing.title }),
-      ).toBeVisible();
-      await page.waitForLoadState('networkidle');
-      await snap();
-    },
-  );
+  // La captura 33, la portada con la sección de instructores, se quitó porque la portada ya no trae esa sección
 
   capture(34, 'mis-compras', 'Mis compras', async ({ page, cloud, courses }, snap) => {
     await signIn(page, cloud, courses, STUDENT);
