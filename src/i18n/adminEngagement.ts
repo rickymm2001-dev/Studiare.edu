@@ -60,6 +60,45 @@ export const adminEngagementText = {
     retries:
       'En pausa no se manda. Al reanudar le llega a quien todavía esté dentro de su plazo de aviso.',
   },
+  /** La lista de correos fallidos, con su reintento (FailedEmails.tsx) */
+  failedList: {
+    title: 'Correos fallidos',
+    summary: (total: number) =>
+      total === 0 ? 'Ninguno' : plural(total, 'correo sin salir', 'correos sin salir'),
+    caption:
+      'Los que la cola dio por fallidos, del más nuevo al más viejo. No se muestra la dirección de nadie.',
+    empty: 'No hay correos fallidos.',
+    exhausted: 'Agotó sus intentos',
+    meta: (date: string, attempts: number, recipient: string) =>
+      `${date}. ${plural(attempts, 'intento', 'intentos')}. ${recipient}.`,
+    recipient: {
+      user: 'Para una cuenta',
+      userNamed: (alias: string) => `Para ${alias}`,
+      team: 'Para el equipo',
+      waitlist: 'Para alguien de un registro anticipado',
+    },
+    lastError: (error: string) => `Último error. ${error}`,
+    noError: 'No se guardó el motivo del error.',
+    retry: 'Volver a intentar',
+    retryLabel: (kind: string, date: string) => `Volver a intentar ${kind}, del ${date}`,
+    confirmTitle: '¿Volver a intentar este correo?',
+    confirmBody: (kind: string, recipient: string) =>
+      `${kind}. ${recipient}. Regresa a la cola con sus intentos en cero y sale de verdad en el siguiente envío, si el envío de correos está prendido y este tipo no está en pausa. Queda en la bitácora.`,
+    confirm: 'Sí, volver a intentar',
+    requeued: 'Listo. El correo regresó a la cola.',
+    gone: 'Ese correo ya no estaba fallido. La lista se actualizó.',
+    more: (shown: number, total: number) =>
+      `Se muestran los ${String(shown)} más recientes de ${String(total)}.`,
+    loadFailedSummary: 'No se pudo leer',
+    loadFailed: 'No se pudo leer la lista de correos fallidos.',
+    retryLoad: 'Reintentar',
+    errors: {
+      unavailable:
+        'El servidor todavía no tiene esta función. Llega con la siguiente actualización.',
+      forbidden: 'Hace falta tu cuenta de admin con su segundo factor.',
+      failed: 'No se pudo. Revisa tu conexión y vuelve a intentar.',
+    },
+  },
   pause: 'Pausar',
   resume: 'Reanudar',
   pauseLabel: (kind: string) => `Pausar ${kind}`,

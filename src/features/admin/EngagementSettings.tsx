@@ -29,6 +29,7 @@ import { ErrorState, LoadingState } from '@/ui/states/states';
 import { askSecondFactor } from '../physician/secondFactor';
 import { bankCodeText } from './bankErrors';
 import { NOT_QUEUED_KINDS, PAUSE_EFFECTS } from './emailPauseEffect';
+import { FailedEmails } from './FailedEmails';
 import { requireCloud, useBankAdminQuery } from './useBankAdminQuery';
 
 /** Correos de la suscripción y de la revisión médica del ENARM. En pregrado no existen y no se listan */
@@ -63,6 +64,8 @@ export function EngagementSettings({
   draft?: DeliveryDraft;
 }) {
   const linked = useCloud((store) => store.state.status === 'linked');
+  // Reintentar un correo fallido cambia los conteos, así que se vuelven a leer
+  const [round, setRound] = useState(0);
   return (
     <Card aria-labelledby="correos-alertas-titulo" className="flex flex-col gap-4">
       <CardHeader>
@@ -70,7 +73,15 @@ export function EngagementSettings({
         <CardDescription>{text.description}</CardDescription>
       </CardHeader>
       {linked ? (
-        <EngagementFields sendBrowserTest={sendBrowserTest} draft={draft} />
+        <>
+          <EngagementFields sendBrowserTest={sendBrowserTest} draft={draft} round={round} />
+          {/* Los fallidos, uno por uno, debajo de donde se lee cuántos son */}
+          <FailedEmails
+            onChanged={() => {
+              setRound((value) => value + 1);
+            }}
+          />
+        </>
       ) : (
         <p className="text-sm text-fg-muted">{text.needsCloud}</p>
       )}
@@ -81,21 +92,26 @@ export function EngagementSettings({
 function EngagementFields({
   sendBrowserTest,
   draft,
+  round,
 }: {
   sendBrowserTest: BrowserAlertTest | undefined;
   draft: DeliveryDraft | undefined;
+  round: number;
 }) {
-  const { state, reload } = useBankAdminQuery<Loaded>(async (cloud, onForbidden) => {
-    const [delivery, analytics, overview] = await Promise.all([
-      readEmailDelivery(cloud),
-      // En pregrado ese interruptor no se muestra, así que no se lee
-      isPregradoBuild() ? { enabled: false } : readAnalyticsSwitch(cloud),
-      readEmailOverview(cloud, onForbidden),
-    ]);
-    // Un interruptor que no se pudo leer no se muestra apagado, que sería decir algo que no se sabe
-    if (delivery === null || analytics === null) throw new EditorialError('network');
-    return { delivery, analytics: analytics.enabled, overview };
-  }, 'engagement-settings');
+  const { state, reload } = useBankAdminQuery<Loaded>(
+    async (cloud, onForbidden) => {
+      const [delivery, analytics, overview] = await Promise.all([
+        readEmailDelivery(cloud),
+        // En pregrado ese interruptor no se muestra, así que no se lee
+        isPregradoBuild() ? { enabled: false } : readAnalyticsSwitch(cloud),
+        readEmailOverview(cloud, onForbidden),
+      ]);
+      // Un interruptor que no se pudo leer no se muestra apagado, que sería decir algo que no se sabe
+      if (delivery === null || analytics === null) throw new EditorialError('network');
+      return { delivery, analytics: analytics.enabled, overview };
+    },
+    `engagement-settings-${String(round)}`,
+  );
   if (state.status === 'loading') return <LoadingState />;
   if (state.status === 'failed') {
     return <ErrorState description={bankCodeText(state.code)} onRetry={reload} />;

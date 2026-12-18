@@ -42,6 +42,10 @@ interface Options {
   failRead?: boolean;
   invoke?: () => Promise<{ data: unknown; error: unknown }>;
   overviewError?: string;
+  /** Lo que responde admin_failed_emails en cada lectura. Sin esto la base todavía no tiene la función */
+  failedEmails?: { data: unknown; error: unknown }[];
+  /** Lo que responde admin_requeue_email */
+  requeue?: { data: unknown; error: unknown };
 }
 
 interface FakeState {
@@ -59,7 +63,17 @@ function fakeCloud(options: Options = {}): FakeState {
   };
   holder.cloud = {
     rpc: (name: string, args: unknown) => {
+      if (name === 'admin_failed_emails') {
+        const replies = options.failedEmails;
+        if (!replies) return Promise.resolve({ data: null, error: { code: 'PGRST202' } });
+        const reads = state.rpc.filter(([called]) => called === name).length;
+        state.rpc.push([name, args]);
+        return Promise.resolve(replies[Math.min(reads, replies.length - 1)]);
+      }
       state.rpc.push([name, args]);
+      if (name === 'admin_requeue_email') {
+        return Promise.resolve(options.requeue ?? { data: { ok: true }, error: null });
+      }
       if (options.overviewError) {
         return Promise.resolve({ data: null, error: { code: options.overviewError } });
       }
@@ -353,5 +367,196 @@ describe('Correos y alertas, error de prueba', () => {
     render(<EngagementSettings sendBrowserTest={() => Promise.resolve('sent')} />);
     await alertButton();
     expect(document.body).not.toHaveTextContent(/yo@ejemplo\.mx|authId/);
+  });
+});
+
+describe('Correos fallidos', () => {
+  const list = text.failedList;
+  const ID_ONE = '0e000000-0000-4000-8000-000000000001';
+  const ID_TWO = '0e000000-0000-4000-8000-000000000002';
+  const failedRow = (extra: Record<string, unknown> = {}) => ({
+    id: ID_ONE,
+    kind: 'course_purchase',
+    created_at: '2027-01-20T18:00:00+00:00',
+    attempts: 5,
+    last_error: 'Resend respondió 422 para [correo]',
+    recipient: 'user',
+    recipient_alias: 'Alumna Uno',
+    exhausted: true,
+    total: 2,
+    ...extra,
+  });
+  const TWO = [
+    failedRow(),
+    failedRow({
+      id: ID_TWO,
+      kind: 'invoice_requested',
+      attempts: 2,
+      last_error: null,
+      recipient: 'team',
+      recipient_alias: null,
+      exhausted: false,
+    }),
+  ];
+  const item = (label: string) => {
+    const box = screen.getByText(list.title).closest('details') as HTMLElement;
+    return within(within(box).getByText(label).closest('li') as HTMLElement);
+  };
+  const overviewReads = (state: FakeState) =>
+    state.rpc.filter(([name]) => name !== 'admin_failed_emails' && name !== 'admin_requeue_email')
+      .length;
+
+  it('mientras el servidor no tiene la lista, no se pinta y lo demás sigue igual', async () => {
+    fakeCloud();
+    render(<EngagementSettings />);
+    await screen.findByRole('checkbox', { name: text.delivery.switchLabel });
+    expect(screen.queryByText(list.title)).toBeNull();
+    expect(screen.getByText(text.delivery.byKind)).toBeVisible();
+  });
+
+  it('lista cada fallido con su tipo, fecha, intentos, a quién iba y su último error, sin correos', async () => {
+    fakeCloud({ failedEmails: [{ data: TWO, error: null }] });
+    const { container } = render(<EngagementSettings />);
+    await screen.findByText(list.title);
+    expect(screen.getByText(list.summary(2))).toBeVisible();
+    await open(list.title);
+    const purchase = item(text.kinds.course_purchase as string);
+    expect(purchase.getByText(list.exhausted)).toBeVisible();
+    expect(purchase.getByText(/5 intentos\. Para Alumna Uno\./)).toBeVisible();
+    expect(purchase.getByText(list.lastError('Resend respondió 422 para [correo]'))).toBeVisible();
+    const invoice = item(text.kinds.invoice_requested as string);
+    expect(invoice.queryByText(list.exhausted)).toBeNull();
+    expect(invoice.getByText(/2 intentos\. Para el equipo\./)).toBeVisible();
+    expect(invoice.getByText(list.noError)).toBeVisible();
+    expect(container.textContent).not.toContain('@');
+  });
+
+  it('sin fallidos lo dice', async () => {
+    fakeCloud({ failedEmails: [{ data: [], error: null }] });
+    render(<EngagementSettings />);
+    await screen.findByText(list.title);
+    expect(screen.getByText(list.summary(0))).toBeVisible();
+    await open(list.title);
+    expect(screen.getByText(list.empty)).toBeVisible();
+  });
+
+  it('avisa cuando hay más fallidos que los que trae la lista', async () => {
+    fakeCloud({ failedEmails: [{ data: [failedRow({ total: 80 })], error: null }] });
+    render(<EngagementSettings />);
+    await screen.findByText(list.title);
+    await open(list.title);
+    expect(screen.getByText(list.more(1, 80))).toBeVisible();
+  });
+
+  it('volver a intentar pide confirmar, y cancelar no manda nada', async () => {
+    const state = fakeCloud({ failedEmails: [{ data: TWO, error: null }] });
+    render(<EngagementSettings />);
+    await screen.findByText(list.title);
+    await open(list.title);
+    const purchase = item(text.kinds.course_purchase as string);
+    await userEvent.click(purchase.getByRole('button', { name: /^Volver a intentar/ }));
+    const dialog = screen.getByRole('alertdialog', { name: list.confirmTitle });
+    expect(
+      within(dialog).getByText(
+        list.confirmBody(text.kinds.course_purchase as string, 'Para Alumna Uno'),
+      ),
+    ).toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(state.rpc.some(([name]) => name === 'admin_requeue_email')).toBe(false);
+  });
+
+  it('al confirmar regresa el correo a la cola, lo dice y vuelve a leer la lista y los conteos', async () => {
+    const state = fakeCloud({
+      failedEmails: [
+        { data: TWO, error: null },
+        { data: [{ ...TWO[1], total: 1 }], error: null },
+      ],
+    });
+    render(<EngagementSettings />);
+    await screen.findByText(list.title);
+    await open(list.title);
+    const before = overviewReads(state);
+    await userEvent.click(
+      item(text.kinds.course_purchase as string).getByRole('button', {
+        name: /^Volver a intentar/,
+      }),
+    );
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: list.confirm }),
+    );
+    expect(await screen.findByText(list.requeued)).toBeVisible();
+    expect(state.rpc).toContainEqual(['admin_requeue_email', { p_id: ID_ONE }]);
+    await waitFor(() => {
+      expect(screen.getByText(list.summary(1))).toBeVisible();
+    });
+    const box = screen.getByText(list.title).closest('details') as HTMLElement;
+    expect(within(box).queryByText(text.kinds.course_purchase as string)).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // La nota sigue a la vista después de volver a leer
+    expect(screen.getByText(list.requeued)).toBeVisible();
+    await waitFor(() => {
+      expect(overviewReads(state)).toBeGreaterThan(before);
+    });
+  });
+
+  it('si el correo ya no estaba fallido lo dice y actualiza la lista', async () => {
+    fakeCloud({
+      failedEmails: [
+        { data: TWO, error: null },
+        { data: [], error: null },
+      ],
+      requeue: { data: { ok: false, reason: 'not_failed' }, error: null },
+    });
+    render(<EngagementSettings />);
+    await screen.findByText(list.title);
+    await open(list.title);
+    await userEvent.click(
+      item(text.kinds.course_purchase as string).getByRole('button', {
+        name: /^Volver a intentar/,
+      }),
+    );
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: list.confirm }),
+    );
+    expect(await screen.findByText(list.gone)).toBeVisible();
+    expect(await screen.findByText(list.empty)).toBeVisible();
+  });
+
+  it('si el reintento falla, el error se lee en la confirmación y el correo sigue en la lista', async () => {
+    fakeCloud({
+      failedEmails: [{ data: TWO, error: null }],
+      requeue: { data: null, error: { code: '500' } },
+    });
+    render(<EngagementSettings />);
+    await screen.findByText(list.title);
+    await open(list.title);
+    await userEvent.click(
+      item(text.kinds.course_purchase as string).getByRole('button', {
+        name: /^Volver a intentar/,
+      }),
+    );
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: list.confirm }),
+    );
+    expect(
+      await within(screen.getByRole('alertdialog')).findByText(list.errors.failed),
+    ).toBeVisible();
+    expect(screen.queryByText(list.requeued)).toBeNull();
+  });
+
+  it('si la lista no se pudo leer, lo dice con su reintento', async () => {
+    fakeCloud({
+      failedEmails: [
+        { data: null, error: { code: '500' } },
+        { data: [], error: null },
+      ],
+    });
+    render(<EngagementSettings />);
+    await screen.findByText(list.title);
+    expect(screen.getByText(list.loadFailedSummary)).toBeVisible();
+    await open(list.title);
+    await userEvent.click(screen.getByRole('button', { name: list.retryLoad }));
+    expect(await screen.findByText(list.empty)).toBeVisible();
   });
 });
