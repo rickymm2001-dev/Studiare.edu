@@ -23,9 +23,9 @@ const NOTHING: DayReasons = { goal: false, cards: false, lesson: false, quiz: fa
 describe('StudyStreakCard', () => {
   it('dice la racha, la mejor racha y qué cuenta para ella', () => {
     render(<StudyStreakCard streak={streak({ current: 4, best: 12 })} today={NOTHING} />);
-    const card = screen.getByRole('region', { name: 'Racha' });
+    const card = screen.getByRole('region', { name: 'Días seguidos de estudio' });
     expect(within(card).getByText('4 días')).toBeVisible();
-    expect(within(card).getByText('Tu mejor racha es de 12 días.')).toBeVisible();
+    expect(within(card).getByText('Tu mejor marca es de 12 días seguidos.')).toBeVisible();
     expect(within(card).getByText(text.rule)).toBeVisible();
     expect(text.rule).toContain('repasas al menos una tarjeta');
     expect(text.rule).toContain('una clase');
@@ -49,7 +49,7 @@ describe('StudyStreakCard', () => {
     expect(items.map((item) => item.dataset.done)).toEqual(['false', 'true', 'false']);
     expect(screen.getByRole('status')).toHaveTextContent(text.todayDone);
     expect(screen.getByText('1 día')).toBeVisible();
-    expect(screen.getByText('Tu mejor racha es de 1 día.')).toBeVisible();
+    expect(screen.getByText('Tu mejor marca es de 1 día.')).toBeVisible();
   });
 
   it('sin nada hoy dice que todavía no cuenta', () => {

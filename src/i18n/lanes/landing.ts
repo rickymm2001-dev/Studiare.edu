@@ -335,20 +335,23 @@ export const landingLaneText = {
   /** Progreso del alumno en pregrado */
   progress: {
     description:
-      'Tu racha, cuántas tarjetas repasas, cuánto estudias y la carga de repaso que viene.',
-    /** La racha de pregrado. Un día cuenta con cualquiera de tres cosas */
+      'Tus días seguidos de estudio, cuántas tarjetas repasas, cuánto estudias y la carga de repaso que viene.',
+    /**
+     * Los días seguidos de estudio de pregrado. Un día cuenta con cualquiera de tres cosas. A la vista no se le dice
+     * racha, palabra que en pregrado sigue reservada a lo del ENARM (tests/e2e/pregrado/sinEnarm.spec.ts)
+     */
     streak: {
-      title: 'Racha',
+      title: 'Días seguidos de estudio',
       days: (days: number) => (days === 1 ? '1 día' : `${days.toLocaleString('es-MX')} días`),
       best: (days: number) =>
         days === 1
-          ? 'Tu mejor racha es de 1 día.'
-          : `Tu mejor racha es de ${days.toLocaleString('es-MX')} días.`,
-      rule: 'Un día cuenta para tu racha si repasas al menos una tarjeta, ves al menos un minuto seguido de una clase o envías un cuestionario. Con una de las tres cosas basta.',
+          ? 'Tu mejor marca es de 1 día.'
+          : `Tu mejor marca es de ${days.toLocaleString('es-MX')} días seguidos.`,
+      rule: 'Un día cuenta si repasas al menos una tarjeta, ves al menos un minuto seguido de una clase o envías un cuestionario. Con una de las tres cosas basta.',
       deviceNote:
         'Las clases que viste en otro dispositivo se suman al abrir esta pantalla. Los cuestionarios cuentan en el dispositivo donde los envías.',
       todayTitle: 'Hoy',
-      todayDone: 'Hoy ya cuenta para tu racha.',
+      todayDone: 'Hoy ya cuenta.',
       todayPending: 'Hoy todavía no cuenta. Te falta una de las tres cosas.',
       items: {
         cards: 'Repasar tarjetas',

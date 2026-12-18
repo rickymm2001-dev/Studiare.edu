@@ -10,12 +10,11 @@ import { ADMIN, expect, INSTRUCTOR, signIn, STUDENT, test } from './support/fixt
 
 const BANNED = /enarm|residen|especialidad|sustentante|cifrhs|ramas? troncal|plan maestro/i;
 /**
- * Lo que solo existía para el ENARM, aunque no lo nombre. Grupos, duelos, puntos y niveles. La racha ya no está en
- * esta lista. Desde el 17 de diciembre de 2026 pregrado tiene la suya en Progreso, que cuenta un día con repasar
- * tarjetas, ver una clase o enviar un cuestionario
+ * Lo que solo existía para el ENARM, aunque no lo nombre. Grupos, duelos, puntos y niveles. Progreso cuenta en
+ * pregrado los días seguidos de estudio, pero no les dice racha
  */
 const ENARM_ONLY =
-  /\bparty\b|\bduelos?\b|\bXP\b|preguntas al día|sigue un mazo|sigues ningún mazo|fin de la prueba gratis|pase por vencer|, al médico/i;
+  /\bparty\b|\bduelos?\b|\bXP\b|\bracha\b|preguntas al día|sigue un mazo|sigues ningún mazo|fin de la prueba gratis|pase por vencer|, al médico/i;
 const COURSE = `/instructor/materias/${IDS.subjectOne}`;
 
 const PATHS = {
