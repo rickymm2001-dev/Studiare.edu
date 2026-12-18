@@ -321,6 +321,24 @@ export const panelsLaneText = {
         personFor: (name: string) => `Abrir la ficha de ${name} en Personas`,
       },
     },
+    /** Lo que el formulario de un cupón trae plegado, porque se cambia poco */
+    couponExtras: {
+      title: 'Más opciones',
+      summary: 'Desde cuándo vale, usos por persona y nota',
+      from: 'Vale desde',
+      fromHint: 'Vacío, vale desde que lo creas',
+      perUser: 'Usos por persona',
+      perUserHint: 'Cuántas compras de una misma cuenta',
+      note: 'Nota interna',
+      noteHint: 'Para qué es. Solo la ve el equipo',
+      errors: {
+        from: 'Elige un día válido.',
+        fromAfterUntil: 'El cupón tiene que empezar antes de su último día.',
+        perUser: 'Escribe un número entero mayor que cero.',
+        note: 'La nota lleva hasta 500 letras.',
+        check: 'Revisa lo que escribiste en Más opciones.',
+      },
+    },
     /** El cupón que promete una encuesta de próximos cursos, cruzado con el catálogo de Cupones */
     surveyCoupon: {
       missing: 'Cupón sin crear',
