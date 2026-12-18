@@ -31,6 +31,8 @@ export const adminSettingsText = {
     off: 'Apagada',
     /** El servidor no tiene un valor guardado y vale el de la app */
     factory: 'Valor de fábrica',
+    /** Una que el servidor lee por su cuenta y no tiene guardada. Para él está apagada, diga lo que diga la app */
+    serverUnsaved: 'Sin guardar. El servidor la toma como apagada',
     turnOn: 'Prender',
     turnOff: 'Apagar',
     turnOnFor: (name: string) => `Prender ${name}`,
@@ -41,6 +43,8 @@ export const adminSettingsText = {
     confirmOff: 'Queda apagada para todos los alumnos en cuanto abran o recarguen la app.',
     turnedOn: (name: string) => `Listo. ${name} quedó prendida.`,
     turnedOff: (name: string) => `Listo. ${name} quedó apagada.`,
+    /** Va después de turnedOn o turnedOff. Lo ya abierto en esta pestaña sigue como estaba hasta recargar */
+    reloadHint: 'Recarga la página para verlo en tu propia sesión.',
     hiddenNote:
       'No salen aquí el segundo factor obligatorio, que solo cambia el dueño, ni las funciones de la edición que está en pausa.',
     groups: {
@@ -299,6 +303,41 @@ export const adminSettingsText = {
           },
         },
       },
+      course_cart: {
+        title: 'Carrito',
+        hint: 'Cuántas cosas caben en una sola compra',
+        fields: {
+          maxItems: {
+            label: 'Cosas por compra',
+            hint: 'Cuántos cursos, unidades o clases se pueden pagar juntos. Los mínimos de cobro y el tope de OXXO son montos y se cambian con Ricardo.',
+          },
+        },
+      },
+      course_expiry_emails: {
+        title: 'Aviso por correo de acceso por vencer',
+        hint: 'Manda correos a alumnos. Nace apagado',
+        fields: {
+          enabled: {
+            label: 'Mandar el aviso de acceso por vencer',
+            hint: 'Prendido, cada alumno recibe un correo cuando a un curso que compró le faltan 30 días y otro cuando le faltan 7. No le llega a quien ya lo renovó ni a quien se dio de baja de los correos.',
+          },
+          includeMigration: {
+            label: 'Avisar también a los alumnos que llegaron del sitio anterior',
+            hint: 'Apagado, solo se avisa de accesos comprados aquí. Prendido, también de los accesos que se migraron del sitio anterior.',
+          },
+        },
+      },
+    },
+    /** Lo que se lee, siempre a la vista, en una regla que manda correos a alumnos */
+    emailsNote:
+      'Esta regla manda correos a alumnos. Para que salgan hace falta además que el envío de correos esté prendido en Configuración, que este tipo de correo no esté en pausa y que la tarea diaria del aviso esté programada en el servidor, que es un paso aparte con Ricardo.',
+    /** Lo que se confirma antes de prender una regla que manda correos, o de ampliar a quién le llegan */
+    emailsConfirm: {
+      title: '¿Mandar correos a los alumnos?',
+      body: 'Al guardar, Studiare MANDA CORREOS A ALUMNOS de verdad. Esto es lo que cambia.',
+      warning:
+        'Con el envío de correos prendido, el aviso sale solo desde la siguiente pasada diaria a todos los alumnos con un acceso por vencer. Un correo que ya salió no se puede recuperar. Si no estás seguro, cancela.',
+      confirm: 'Sí, mandar los correos',
     },
   },
   money: {
@@ -388,6 +427,13 @@ export const adminSettingsText = {
       instructor_panel_write: 'Cambió contenido de su curso',
       review_hidden: 'Ocultó una reseña',
       review_shown: 'Volvió a mostrar una reseña',
+      // Las de 20270122000002_admin_money_attention.sql
+      review_alumni_published: 'Publicó una reseña de egresado',
+      review_alumni_hidden: 'Ocultó una reseña de egresado',
+      review_alumni_pending: 'Regresó a pendiente una reseña de egresado',
+      review_alumni_removed: 'Quitó una reseña de egresado',
+      upcoming_waitlist_removed: 'Quitó a alguien de una lista de espera',
+      email_requeued: 'Volvió a intentar un correo fallido',
       booking_url_set: 'Cambió una página de citas',
       instructor_profile_published: 'Publicó un perfil de instructor',
       instructor_profile_unpublished: 'Dejó de publicar un perfil de instructor',
@@ -442,9 +488,11 @@ export const adminSettingsText = {
     settings: {
       registration_open: 'Registro abierto',
       email_delivery: 'Envío de correos',
-      admin_overrides: 'Umbrales del administrador',
-      bank_goal: 'Meta del banco',
-      bank_limits: 'Límites del banco',
+      // Las tres que siguen son de la edición que está en pausa. Un renglón viejo de la bitácora lo dice, para que
+      // no se confunda con algo de los cursos
+      admin_overrides: 'Umbrales de la edición en pausa',
+      bank_goal: 'Meta del banco de preguntas, de la edición en pausa',
+      bank_limits: 'Límites del banco de preguntas, de la edición en pausa',
     },
     settingFields: {
       value: 'Valor',

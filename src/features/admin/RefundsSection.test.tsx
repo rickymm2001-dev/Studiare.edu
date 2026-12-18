@@ -8,6 +8,7 @@ import type { MoneyIncident, RefundQueueRow } from '@/data/admin/courseRefundsAd
 import { t } from '@/i18n/es-MX';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { RefundsSection, type CourseRefundsApi } from './RefundsSection';
 
 afterEach(cleanup);
@@ -59,15 +60,45 @@ const request = (patch: Partial<RefundQueueRow> = {}): RefundQueueRow => ({
   refundingSince: null,
   ...patch,
 });
+/** Como lo entrega el servidor de antes, sin lo comprado, la pasarela ni la cuenta */
 const incident: MoneyIncident = {
   incidentId: 7,
   orderId: U,
   kind: 'paid_after_close',
   paymentIntent: 'pi_1',
   amountCents: 12000,
+  expectedCents: null,
   studentAlias: 'Ana',
+  studentEmail: null,
+  userId: null,
   createdAt: '2027-01-14T12:00:00Z',
+  title: null,
+  items: null,
+  provider: null,
+  orderStatus: null,
+  extended: false,
 };
+const P = '22222222-2222-4222-8222-222222222222';
+/** Con la migración 20270122000002 aplicada. Un pago con otro monto, que dejó a la alumna pagada y sin acceso */
+const mismatch = (patch: Partial<MoneyIncident> = {}): MoneyIncident => ({
+  incidentId: 9,
+  orderId: U,
+  kind: 'amount_mismatch',
+  paymentIntent: 'pi_9',
+  amountCents: 9900,
+  expectedCents: 12000,
+  studentAlias: 'Ana',
+  studentEmail: 'ana@x.mx',
+  userId: P,
+  createdAt: '2027-01-14T12:00:00Z',
+  title: 'Mediastino',
+  items: 1,
+  provider: 'stripe',
+  orderStatus: 'pending',
+  extended: true,
+  ...patch,
+});
+const incidentText = panelsLaneText.courseAdmin.moneyIncidents;
 const okAction = () => Promise.resolve({ ok: true as const, value: { ok: true } });
 
 const api = (
@@ -83,6 +114,8 @@ const api = (
   reopen: vi.fn(okAction),
   divert: vi.fn(okAction),
   dismiss: vi.fn(okAction),
+  grantAccess: vi.fn(okAction),
+  closeByTransfer: vi.fn(okAction),
   find: () => Promise.resolve({ ok: true, value: [] }),
   openException: vi.fn(okAction),
   ...patch,
@@ -325,6 +358,127 @@ describe('Admin, devoluciones de cursos', () => {
       expect(fake.dismiss).toHaveBeenCalledWith(7, 'Era una prueba');
     });
     expect(fake.dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('con el servidor de antes un cobro solo ofrece devolver y descartar, sin enlaces a la persona', async () => {
+    show(api([], [incident]));
+    expect(await screen.findByText(text.incidentKinds.paid_after_close)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: incidentText.grant.button }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: incidentText.transfer.button }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Personas/ })).not.toBeInTheDocument();
+    // La compra sí se puede abrir, porque su id ya venía
+    expect(screen.getByRole('link', { name: incidentText.seeOrderFor('Ana') })).toBeInTheDocument();
+  });
+
+  it('un pago con otro monto dice qué se compró, cuánto entró y cuánto se esperaba, y lleva a la compra y a la persona', async () => {
+    show(api([], [mismatch()]));
+    expect(await screen.findByText(incidentText.kinds.amount_mismatch ?? '')).toBeInTheDocument();
+    const row = screen.getByRole('region', { name: `${text.incidentsTitle} (1)` });
+    expect(row).toHaveTextContent(incidentText.noAccessBadge);
+    expect(row).toHaveTextContent('Mediastino');
+    expect(row).toHaveTextContent('ana@x.mx');
+    expect(row).toHaveTextContent(incidentText.paidWith('Stripe'));
+    expect(row).toHaveTextContent(incidentText.charge('pi_9'));
+    expect(row).toHaveTextContent(incidentText.order(U));
+    expect(row).toHaveTextContent(incidentText.noAccessHint);
+    // Los montos salen del cobro, no del código. Se revisa que estén los dos textos, cada uno con su cifra
+    expect(within(row).getByText(/^Entraron /)).toHaveTextContent('99');
+    expect(within(row).getByText(/^La compra esperaba /)).toHaveTextContent('120');
+    expect(screen.getByRole('link', { name: incidentText.seeOrderFor('Ana') })).toHaveAttribute(
+      'href',
+      panelsNav.paths.adminSales,
+    );
+    expect(screen.getByRole('link', { name: incidentText.seePersonFor('Ana') })).toHaveAttribute(
+      'href',
+      panelsNav.paths.adminPeople,
+    );
+    // Stripe no sabe devolver solo un pago que nunca se ligó a la compra, así que Devolver no se ofrece
+    expect(screen.queryByRole('button', { name: text.refundIncident })).not.toBeInTheDocument();
+  });
+
+  it('dar el acceso pide nota y confirmación, y dice que la compra no se marca pagada', async () => {
+    const fake = api([], [mismatch({ items: 3 })]);
+    const onChanged = vi.fn();
+    show(fake, onChanged);
+    const grant = await screen.findByRole('button', { name: incidentText.grant.button });
+    expect(grant).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(incidentText.noteLabel), {
+      target: { value: '  Pagó de menos por un cupón viejo  ' },
+    });
+    fireEvent.click(grant);
+    expect(fake.grantAccess).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('alertdialog', { name: incidentText.grant.title });
+    expect(dialog).toHaveTextContent('Mediastino y 2 productos más');
+    expect(dialog).toHaveTextContent('La compra no se marca como pagada');
+    expect(dialog).toHaveTextContent('«Pagó de menos por un cupón viejo»');
+    fireEvent.click(within(dialog).getByRole('button', { name: incidentText.grant.confirm }));
+    await waitFor(() => {
+      expect(fake.grantAccess).toHaveBeenCalledWith(9, 'Pagó de menos por un cupón viejo');
+    });
+    expect(await screen.findByText(incidentText.grant.done)).toBeInTheDocument();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('si el servidor no puede dar el acceso dice por qué y el cobro sigue en la lista', async () => {
+    const onChanged = vi.fn();
+    const fake = api([], [mismatch()], {
+      grantAccess: vi.fn(() =>
+        Promise.resolve({ ok: true as const, value: { ok: false, reason: 'not_published' } }),
+      ),
+    });
+    show(fake, onChanged);
+    fireEvent.change(await screen.findByLabelText(incidentText.noteLabel), {
+      target: { value: 'Revisado' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: incidentText.grant.button }));
+    fireEvent.click(screen.getByRole('button', { name: incidentText.grant.confirm }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      incidentText.failures.not_published ?? 'sin texto',
+    );
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it('un cobro de Mercado Pago no ofrece Devolver, ofrece cerrarlo como devuelto por transferencia', async () => {
+    const fake = api(
+      [],
+      [mismatch({ kind: 'paid_after_close', provider: 'mercadopago', expectedCents: null })],
+    );
+    show(fake);
+    expect(await screen.findByText(text.incidentKinds.paid_after_close)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: text.refundIncident })).not.toBeInTheDocument();
+    const row = screen.getByRole('region', { name: `${text.incidentsTitle} (1)` });
+    expect(row).toHaveTextContent(incidentText.mercadoPagoHint);
+    expect(row).toHaveTextContent(incidentText.paidWith('Mercado Pago'));
+    const close = screen.getByRole('button', { name: incidentText.transfer.button });
+    expect(close).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(incidentText.noteLabel), {
+      target: { value: 'Devuelto en Mercado Pago, folio 88' },
+    });
+    fireEvent.click(close);
+    expect(fake.closeByTransfer).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('alertdialog', { name: incidentText.transfer.title });
+    expect(dialog).toHaveTextContent('Aquí no se mueve dinero');
+    fireEvent.click(within(dialog).getByRole('button', { name: incidentText.transfer.confirm }));
+    await waitFor(() => {
+      expect(fake.closeByTransfer).toHaveBeenCalledWith(9, 'Devuelto en Mercado Pago, folio 88');
+    });
+    expect(await screen.findByText(incidentText.transfer.done)).toBeInTheDocument();
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+
+  it('un cobro repetido de Stripe sigue ofreciendo Devolver y no ofrece dar otro acceso', async () => {
+    show(api([], [mismatch({ kind: 'duplicate_payment', expectedCents: null })]));
+    expect(await screen.findByRole('button', { name: text.refundIncident })).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: incidentText.grant.button }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: incidentText.transfer.button }),
+    ).not.toBeInTheDocument();
   });
 
   it('abre una excepción con motivo escrito', async () => {

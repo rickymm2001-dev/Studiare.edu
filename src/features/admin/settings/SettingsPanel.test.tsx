@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 // Funciones y reglas. Con una API falsa, sin tocar la nube. Prender y apagar pide confirmar, las reglas mandan solo lo
 // que cambió y dentro de su rango, lo de dinero solo se lee y, si el servidor no tiene las funciones, todo queda en lectura
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { StoredFlags } from '@/config/featureFlags';
+import { readStoredFlags, writeStoredFlags, type StoredFlags } from '@/config/featureFlags';
 import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
 import type { AdminSettingsApi, SettingsResult, SettingValues } from '@/data/admin/settings/types';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
@@ -15,6 +15,7 @@ vi.setConfig({ testTimeout: 30_000 });
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  writeStoredFlags(null);
 });
 
 const copy = adminSettingsText;
@@ -102,6 +103,29 @@ describe('Funciones', () => {
     expect(rowOf(blog.name).queryByText(flags.factory)).toBeNull();
   });
 
+  it('una que el servidor lee por su cuenta y no está guardada lo dice, y lo que ofrece es prenderla', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<SettingsPanel api={api} />);
+    const rewards = flags.items.referralRewards;
+    await screen.findByText(rewards.name);
+    const row = rowOf(rewards.name);
+    expect(row.getByText(flags.serverUnsaved)).toBeVisible();
+    expect(row.queryByText(flags.on)).toBeNull();
+    expect(row.queryByText(flags.factory)).toBeNull();
+    await user.click(row.getByRole('button', { name: flags.turnOnFor(rewards.name) }));
+    await user.click(
+      within(
+        screen.getByRole('alertdialog', { name: flags.confirmOnTitle(rewards.name) }),
+      ).getByRole('button', { name: flags.turnOn }),
+    );
+    expect(api.setFlag).toHaveBeenCalledWith('referralRewards', true);
+    await waitFor(() => {
+      expect(rowOf(rewards.name).queryByText(flags.serverUnsaved)).toBeNull();
+    });
+    expect(rowOf(rewards.name).getByText(flags.on)).toBeVisible();
+  });
+
   it('no muestra el segundo factor ni las banderas del ENARM', async () => {
     render(<SettingsPanel api={fakeApi()} />);
     await screen.findByText(blog.name);
@@ -120,9 +144,42 @@ describe('Funciones', () => {
     expect(api.setFlag).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: flags.turnOn }));
     expect(api.setFlag).toHaveBeenCalledWith('blog', true);
-    expect(await screen.findByText(flags.turnedOn(blog.name))).toBeVisible();
+    expect(
+      await screen.findByText(`${flags.turnedOn(blog.name)} ${flags.reloadHint}`),
+    ).toBeVisible();
     expect(rowOf(blog.name).getByText(flags.on)).toBeVisible();
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('al guardar, la copia de este navegador queda igual que el servidor', async () => {
+    const user = userEvent.setup();
+    // La copia de antes decía otra cosa, como cuando el admin abrió la app antes del cambio
+    writeStoredFlags({ blog: false });
+    render(<SettingsPanel api={fakeApi()} />);
+    await screen.findByText(blog.name);
+    expect(readStoredFlags()).toEqual({ blog: false });
+    await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
+    );
+    await screen.findByText(`${flags.turnedOn(blog.name)} ${flags.reloadHint}`);
+    expect(readStoredFlags()).toEqual({ blog: true, courseCart: true });
+  });
+
+  it('si el guardado falla, la copia de este navegador no se toca', async () => {
+    const user = userEvent.setup();
+    writeStoredFlags({ blog: false });
+    const api = fakeApi({
+      setFlag: vi.fn(() => Promise.resolve({ ok: false as const, reason: 'network' as const })),
+    });
+    render(<SettingsPanel api={api} />);
+    await screen.findByText(blog.name);
+    await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
+    );
+    await screen.findByRole('alert');
+    expect(readStoredFlags()).toEqual({ blog: false });
   });
 
   it('cancelar deja todo como estaba', async () => {
@@ -296,6 +353,159 @@ describe('Reglas', () => {
     expect(form.getByText(rules.refundsMissing)).toBeVisible();
     expect(form.getByLabelText(refunds.fields.windowDays.label)).toBeDisabled();
     expect(form.queryByRole('button', { name: rules.save })).toBeNull();
+  });
+
+  it('del carrito solo se cambia cuántas cosas caben, dentro de su rango', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      readSettings: vi.fn(() =>
+        Promise.resolve(ok({ ...SETTINGS, course_cart: { maxItems: 8, minChargeMxn: null } })),
+      ),
+    });
+    render(<SettingsPanel api={api} />);
+    await screen.findByText(blog.name);
+    await openRules(user);
+    const cartRule = rules.items.course_cart;
+    const form = await openRule(user, cartRule.title);
+    // Un solo campo. Los montos del carrito no salen aquí
+    expect(form.getAllByRole('textbox')).toHaveLength(1);
+    const items = form.getByLabelText(cartRule.fields.maxItems.label);
+    expect(items).toHaveValue('8');
+    await user.clear(items);
+    await user.type(items, '11');
+    await user.click(form.getByRole('button', { name: rules.save }));
+    expect(form.getByText(rules.errors.range(1, 10))).toBeVisible();
+    expect(api.updateSetting).not.toHaveBeenCalled();
+    await user.clear(items);
+    await user.type(items, '5');
+    await user.click(form.getByRole('button', { name: rules.save }));
+    const dialog = form.getByRole('alertdialog', { name: rules.confirmTitle(cartRule.title) });
+    await user.click(within(dialog).getByRole('button', { name: rules.confirm }));
+    expect(api.updateSetting).toHaveBeenCalledWith('course_cart', { maxItems: 5 });
+  });
+
+  describe('el aviso por correo de acceso por vencer', () => {
+    const expiry = rules.items.course_expiry_emails;
+    const mails = rules.emailsConfirm;
+
+    it('nace apagado y dice a la vista que manda correos a alumnos', async () => {
+      const user = userEvent.setup();
+      render(<SettingsPanel api={fakeApi()} />);
+      await screen.findByText(blog.name);
+      await openRules(user);
+      const form = await openRule(user, expiry.title);
+      expect(form.getByText(rules.emailsNote)).toBeVisible();
+      expect(form.getByLabelText(expiry.fields.enabled.label)).not.toBeChecked();
+      expect(form.getByLabelText(expiry.fields.includeMigration.label)).not.toBeChecked();
+    });
+
+    it('prenderlo pide una confirmación que dice que se mandan correos, y cancelar no guarda', async () => {
+      const user = userEvent.setup();
+      const api = fakeApi();
+      render(<SettingsPanel api={api} />);
+      await screen.findByText(blog.name);
+      await openRules(user);
+      const form = await openRule(user, expiry.title);
+      await user.click(form.getByLabelText(expiry.fields.enabled.label));
+      await user.click(form.getByRole('button', { name: rules.save }));
+      const dialog = form.getByRole('alertdialog', { name: mails.title });
+      expect(within(dialog).getByText(mails.body)).toBeVisible();
+      expect(mails.body).toContain('MANDA CORREOS A ALUMNOS');
+      expect(within(dialog).getByText(mails.warning)).toBeVisible();
+      expect(
+        within(dialog).getByText(rules.change(expiry.fields.enabled.label, rules.no, rules.yes)),
+      ).toBeVisible();
+      // No hay un Sí, guardar de paso. El botón dice lo que hace
+      expect(within(dialog).queryByRole('button', { name: rules.confirm })).toBeNull();
+      await user.click(
+        within(dialog).getByRole('button', { name: panelsLaneText.courseAdmin.cancel }),
+      );
+      expect(api.updateSetting).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      // Sigue marcado en el formulario, sin guardar, y se puede volver a pedir
+      await user.click(form.getByRole('button', { name: rules.save }));
+      await user.click(
+        within(form.getByRole('alertdialog', { name: mails.title })).getByRole('button', {
+          name: mails.confirm,
+        }),
+      );
+      expect(api.updateSetting).toHaveBeenCalledTimes(1);
+      expect(api.updateSetting).toHaveBeenCalledWith('course_expiry_emails', { enabled: true });
+      expect(await screen.findByText(rules.saved(expiry.title))).toBeVisible();
+    });
+
+    it('apagarlo se confirma como cualquier otra regla', async () => {
+      const user = userEvent.setup();
+      const api = fakeApi({
+        readSettings: vi.fn(() =>
+          Promise.resolve(
+            ok({ ...SETTINGS, course_expiry_emails: { enabled: true, includeMigration: false } }),
+          ),
+        ),
+      });
+      render(<SettingsPanel api={api} />);
+      await screen.findByText(blog.name);
+      await openRules(user);
+      const form = await openRule(user, expiry.title);
+      await user.click(form.getByLabelText(expiry.fields.enabled.label));
+      await user.click(form.getByRole('button', { name: rules.save }));
+      const dialog = form.getByRole('alertdialog', { name: rules.confirmTitle(expiry.title) });
+      expect(within(dialog).queryByText(mails.warning)).toBeNull();
+      await user.click(within(dialog).getByRole('button', { name: rules.confirm }));
+      expect(api.updateSetting).toHaveBeenCalledWith('course_expiry_emails', { enabled: false });
+    });
+
+    it('estando prendido, sumar a los alumnos migrados también avisa que salen correos', async () => {
+      const user = userEvent.setup();
+      const api = fakeApi({
+        readSettings: vi.fn(() =>
+          Promise.resolve(
+            ok({ ...SETTINGS, course_expiry_emails: { enabled: true, includeMigration: false } }),
+          ),
+        ),
+      });
+      render(<SettingsPanel api={api} />);
+      await screen.findByText(blog.name);
+      await openRules(user);
+      const form = await openRule(user, expiry.title);
+      await user.click(form.getByLabelText(expiry.fields.includeMigration.label));
+      await user.click(form.getByRole('button', { name: rules.save }));
+      const dialog = form.getByRole('alertdialog', { name: mails.title });
+      await user.click(within(dialog).getByRole('button', { name: mails.confirm }));
+      expect(api.updateSetting).toHaveBeenCalledWith('course_expiry_emails', {
+        includeMigration: true,
+      });
+    });
+
+    it('apagado, marcar solo a los migrados no manda nada y se confirma normal', async () => {
+      const user = userEvent.setup();
+      const api = fakeApi();
+      render(<SettingsPanel api={api} />);
+      await screen.findByText(blog.name);
+      await openRules(user);
+      const form = await openRule(user, expiry.title);
+      await user.click(form.getByLabelText(expiry.fields.includeMigration.label));
+      await user.click(form.getByRole('button', { name: rules.save }));
+      expect(
+        form.getByRole('alertdialog', { name: rules.confirmTitle(expiry.title) }),
+      ).toBeVisible();
+    });
+
+    it('si el servidor todavía no tiene la función, no deja marcarlo', async () => {
+      const user = userEvent.setup();
+      const api = fakeApi({ setFlag: vi.fn(() => Promise.resolve(UNAVAILABLE)) });
+      render(<SettingsPanel api={api} />);
+      await screen.findByText(blog.name);
+      // Una escritura que el servidor no conoce deja todo el panel en lectura
+      await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+      await user.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
+      );
+      await openRules(user);
+      const form = await openRule(user, expiry.title);
+      expect(form.getByLabelText(expiry.fields.enabled.label)).toBeDisabled();
+      expect(form.queryByRole('button', { name: rules.save })).toBeNull();
+    });
   });
 
   it('las reglas de dinero solo se leen', async () => {

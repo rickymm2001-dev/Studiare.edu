@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { formatMxn } from '@/data/admin/courses/money';
 import type { ActionLogEntry } from '@/data/admin/log/types';
@@ -34,6 +36,23 @@ describe('actionLabel', () => {
   it('dice cada acción conocida en palabras', () => {
     expect(actionLabel(entry())).toBe(copy.actions.coupon_created);
     expect(actionLabel(entry({ action: 'role_changed' }))).toBe(copy.actions.role_changed);
+  });
+
+  it('las acciones que suma la migración de cobros por atender tienen su texto', () => {
+    const sql = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20270122000002_admin_money_attention.sql'),
+      'utf8',
+    );
+    const start = sql.indexOf('v_current || array[');
+    const added = [...sql.slice(start, sql.indexOf(']', start)).matchAll(/'([a-z_]+)'/g)].map(
+      (match) => match[1] ?? '',
+    );
+    expect(added).toHaveLength(6);
+    const labels: Record<string, string> = copy.actions;
+    for (const action of added) {
+      expect(labels[action], action).toBeTruthy();
+      expect(actionLabel(entry({ action }))).toBe(labels[action]);
+    }
   });
 
   it('una bandera dice si se prendió o se apagó', () => {

@@ -87,6 +87,10 @@ pg_migrate() {
   # quiz_user_can_take e instr_set_status a su versión anterior (el cuestionario escondido abierto al alumno, el avance sin
   # la marca de clase vista y sin retirar de aprobación), y después de 20270121000009, que crea lesson_seen_marks. No redefine
   # nada de 20270121000001_account_sanctions, así que ir después de ella no le quita la suspensión a has_access
+  # 20270122000002_admin_money_attention va después de 20261221000001, 20270101000001 y 20270113000001, que al repetirse
+  # regresan admin_resolve_money_incident, admin_remove_waitlist_entry y las dos funciones de reseñas de exalumnos a su
+  # versión anterior, sin los tipos nuevos ni el renglón de bitácora. Vuelve a armar el CHECK de la bitácora con los
+  # tipos que ya tenga
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -180,7 +184,8 @@ pg_migrate() {
     20270121000005_admin_settings_panel \
     20270121000008_expired_access \
     20270121000001_account_sanctions \
-    20270122000001_instructor_fixes; do
+    20270122000001_instructor_fixes \
+    20270122000002_admin_money_attention; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

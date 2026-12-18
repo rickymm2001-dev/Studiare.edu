@@ -18,11 +18,12 @@ import { Disclosure } from '@/ui/components/disclosure';
 import { TextField } from '@/ui/components/field';
 import { ResultTable } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
-import { CouponForm } from './CouponForm';
+import { CouponForm, type CouponPrefill } from './CouponForm';
 import type { LoadTargets } from './couponTargets';
 import { ActionNote, ConfirmPanel } from './CourseAdminShared';
 import { endOfDayIso, showDate, todayInMerida } from './courseAdminDates';
 import { useCourseAdminLoad } from './courseAdminState';
+import { usePanelTarget, type PanelTarget } from './panelTarget';
 import { RowAction, RowActions } from './RowAction';
 import { statusTone } from './tableStyles';
 
@@ -77,6 +78,15 @@ interface Open {
   kind: 'edit' | 'renew' | 'remove';
 }
 
+/** El cupón que otro panel pidió crear. Viene del estado de la navegación, así que se revisa antes de usarlo */
+function prefillOf(target: PanelTarget | null): CouponPrefill | undefined {
+  const wanted: unknown = target?.coupon;
+  if (typeof wanted !== 'object' || wanted === null) return undefined;
+  const { code, percent } = wanted as Record<string, unknown>;
+  if (typeof code !== 'string' || code.trim() === '') return undefined;
+  return { code: code.trim(), percent: typeof percent === 'number' ? percent : null };
+}
+
 export function CouponsAdminScreen({
   api = defaultApi,
   courses = courseAdminApi,
@@ -92,6 +102,8 @@ export function CouponsAdminScreen({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const list = useCourseAdminLoad(() => api.list(), 'cupones');
+  const { target, key: targetKey } = usePanelTarget();
+  const prefill = prefillOf(target);
 
   const done = (text: string) => {
     setOpen(null);
@@ -164,9 +176,12 @@ export function CouponsAdminScreen({
         <h3 id="cupon-nuevo" className="text-base font-bold">
           {copy.form.title}
         </h3>
+        {/* Con un cupón pedido desde otro panel el formulario nace con su código. Otra navegación lo arma de nuevo */}
         <CouponForm
+          key={prefill ? targetKey : 'nuevo'}
           api={api}
           loadTargets={loadTargets}
+          prefill={prefill}
           onDone={(code) => {
             done(copy.form.created(code));
           }}

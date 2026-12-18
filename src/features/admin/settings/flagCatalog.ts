@@ -69,6 +69,21 @@ export const HIDDEN_FLAGS: Record<Exclude<FeatureFlag, PanelFlag>, 'owner' | 'de
   medicalEnglish: 'enarm',
 };
 
+/**
+ * Las que el servidor lee por su cuenta de platform_settings, sin pasar por la app. Ahí una bandera sin valor guardado
+ * cuenta como apagada, diga lo que diga el valor de la app. courseMercadoPago y referralRewards las lee billing_flag
+ * (20261022000002_billing_plans.sql), coursePlans la lee course_plans_enabled (20261228000001), courseWaitlist la lee
+ * course_waitlist_enabled (20270101000001) y alumniReviews la lee alumni_reviews_enabled (20270113000001).
+ * flagCatalog.test.ts busca esas lecturas en las migraciones y avisa si esta lista deja de coincidir
+ */
+export const SERVER_READ_FLAGS: readonly PanelFlag[] = [
+  'coursePlans',
+  'courseMercadoPago',
+  'referralRewards',
+  'courseWaitlist',
+  'alumniReviews',
+];
+
 export interface FlagRow {
   flag: PanelFlag;
   name: string;
@@ -78,6 +93,11 @@ export interface FlagRow {
   enabled: boolean;
   /** false es que el servidor no tiene un valor guardado y vale el de la app */
   stored: boolean;
+  /**
+   * El servidor la lee por su cuenta y no tiene un valor guardado, así que para él está apagada aunque la app la
+   * muestre prendida. Se dice tal cual y lo que se ofrece es prenderla, que es guardarla
+   */
+  serverUnsaved: boolean;
 }
 
 export interface FlagGroupRows {
@@ -114,6 +134,7 @@ export function flagRows(
           warning: item.warning ?? null,
           enabled: resolveFlag(FEATURE_FLAGS[flag], appEnv, value, audience),
           stored: typeof value === 'boolean',
+          serverUnsaved: typeof value !== 'boolean' && SERVER_READ_FLAGS.includes(flag),
         };
       }),
   })).filter((entry) => entry.rows.length > 0);

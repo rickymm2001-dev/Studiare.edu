@@ -1,5 +1,7 @@
 // Los tipos de aviso que escribe el servidor en admin_alerts (raise_admin_alert y los avisos de suscripción).
-// Si el servidor agrega uno, se agrega aquí y en text.alerts.kinds. Una prueba falla si uno no tiene texto
+// Si el servidor agrega uno, se agrega aquí y en text.alerts.kinds. Una prueba falla si uno no tiene texto.
+// checkout_failed salió de la lista porque nada en el servidor lo levanta. Si un día llega uno, sale como los demás
+// tipos que la app no conoce, con su nombre técnico, y no se pierde
 export const KNOWN_ALERT_KINDS = [
   'device_switching',
   'device_releases',
@@ -10,7 +12,9 @@ export const KNOWN_ALERT_KINDS = [
   'commission_failed',
   'commission_cut_blocked',
   'credit_skipped',
-  'checkout_failed',
+  // Un pago que dejó al alumno pagado y sin acceso (order_incident_alert, 20270122000002_admin_money_attention.sql)
+  'course_payment_mismatch',
+  'course_payment_conflict',
   'course_refund_requested',
   'course_refund_failed',
   'course_dispute_opened',
@@ -76,12 +80,6 @@ export function alertPlace(kind: string): AlertPlace | null {
     return 'person';
   }
   if (kind.startsWith('commission_') || kind.startsWith('credit_')) return 'commissions';
-  if (
-    kind.startsWith('course_') ||
-    kind.startsWith('subscription_') ||
-    kind === 'checkout_failed'
-  ) {
-    return 'sales';
-  }
+  if (kind.startsWith('course_') || kind.startsWith('subscription_')) return 'sales';
   return null;
 }

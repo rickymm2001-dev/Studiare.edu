@@ -32,10 +32,16 @@
 --   - requireMfa no está en la lista de banderas del panel. La sigue cuidando platform_settings_mfa_guard y solo la
 --     cambia el dueño. Las banderas que son solo del ENARM tampoco están
 --   - Las claves de dinero (commissions, credits, billing_rules, course_checkout, plans) no están en la lista de reglas.
---     El panel las muestra en lectura
+--     El panel las muestra en lectura. De course_cart entra solo maxItems. Sus mínimos de cobro y su tope de OXXO son
+--     montos y siguen fuera, se cambian con Ricardo
 --   - Los rangos de admin_setting_rules caben dentro de los que ya aceptan las funciones que leen cada regla
---     (device_rules, playback_binge_rules, course_refund_settings, course_waitlist_limits y alumni_review_limits), así
---     que un valor guardado desde el panel nunca cae al valor de respaldo
+--     (device_rules, playback_binge_rules, course_refund_settings, course_waitlist_limits, alumni_review_limits y
+--     course_cart_settings), así que un valor guardado desde el panel nunca cae al valor de respaldo. maxItems llega a
+--     10 y no a los 50 que acepta course_cart_settings, porque la página no deja juntar más de 10 en el carrito
+--   - course_expiry_emails.enabled prende el aviso por correo de que un acceso está por vencer
+--     (20270121000008_expired_access.sql). Prenderlo manda correos a alumnos en cuanto su tarea diaria esté programada y
+--     el envío de correos esté prendido, así que la página lo dice y pide confirmar antes de guardar. La base solo
+--     valida que sea un sí o un no y deja el renglón en la bitácora
 --
 -- Lo que hay que saber
 --   - La lista de banderas y los rangos se repiten en la página (src/features/admin/settings/flagCatalog.ts y
@@ -234,6 +240,13 @@ language sql immutable set search_path = public, pg_temp as $$
     "alumni_review_limits": {
       "perIpPerHour": {"type": "integer", "min": 1, "max": 1000},
       "globalPerHour": {"type": "integer", "min": 100, "max": 100000}
+    },
+    "course_cart": {
+      "maxItems": {"type": "integer", "min": 1, "max": 10}
+    },
+    "course_expiry_emails": {
+      "enabled": {"type": "boolean"},
+      "includeMigration": {"type": "boolean"}
     }
   }'::jsonb
 $$;

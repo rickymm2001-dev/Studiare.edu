@@ -2,7 +2,9 @@
 // con marcar como atendido y el camino a donde se arregla cada uno. Quien lo atiende y cuándo queda en el aviso mismo y en
 // la bitácora. Sale completo en el cajón de la derecha, y con limit, los más recientes en la tarjeta del tablero.
 // El aviso de consumo raro (playback_binge) dice además cuántas clases de qué curso y en cuántas horas. Su detalle trae
-// solo el id del curso, y el título sale de la lista de cursos del panel, que se lee solo si hay un aviso de esos
+// solo el id del curso, y el título sale de la lista de cursos del panel, que se lee solo si hay un aviso de esos.
+// En el cajón los avisos se pueden ver por grupo (dinero, cuentas, comisiones), con cuántos hay de cada uno. El servidor
+// los entrega por páginas, así que el filtro y sus cuentas son de la página que está a la vista, y lo dice
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { commissionsApi, type CommissionsApi } from '@/data/admin/commissions/api';
@@ -18,6 +20,7 @@ import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { Button } from '@/ui/components/button';
 import { CheckboxField } from '@/ui/components/field';
+import { FilterChip } from '@/ui/components/filter-chip';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice, Pager } from './CourseAdminShared';
 import {
@@ -57,6 +60,11 @@ function orderIdOf(detail: Record<string, unknown>): string | null {
 
 const NO_SUBJECTS: CourseAdminResult<AdminSubject[]> = { ok: true, value: [] };
 
+/** Los grupos del filtro. Son los lugares donde se arregla cada aviso, más uno para los que la app no conoce */
+type AlertGroup = AlertPlace | 'other';
+const GROUPS: readonly AlertGroup[] = ['sales', 'person', 'commissions', 'other'];
+const groupOf = (kind: string): AlertGroup => alertPlace(kind) ?? 'other';
+
 function targetOf(alert: AdminAlert, place: AlertPlace): PanelTarget {
   const orderId = orderIdOf(alert.detail);
   if (place === 'sales') return orderId ? { orderId } : {};
@@ -88,6 +96,8 @@ export function CourseAlertsAdminScreen({
   const [busyId, setBusyId] = useState<number | null>(null);
   // El aviso que se pidió marcar como atendido y espera el sí. Atender no se deshace, así que un clic no basta
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
+  // El grupo que se quiere ver. null son todos
+  const [group, setGroup] = useState<AlertGroup | null>(null);
   const { note, setNote } = useActionNote();
   const recount = useRecount();
 
@@ -117,8 +127,18 @@ export function CourseAlertsAdminScreen({
   };
 
   const ready = alerts.state.status === 'ready' ? alerts.state.value : null;
-  const rows = limit === undefined ? (ready?.rows ?? []) : (ready?.rows ?? []).slice(0, limit);
-  const hidden = (ready?.total ?? 0) - rows.length;
+  const pageRows = limit === undefined ? (ready?.rows ?? []) : (ready?.rows ?? []).slice(0, limit);
+  const hidden = (ready?.total ?? 0) - pageRows.length;
+  const counts = new Map<AlertGroup, number>();
+  for (const alert of pageRows) {
+    counts.set(groupOf(alert.kind), (counts.get(groupOf(alert.kind)) ?? 0) + 1);
+  }
+  // El filtro sale solo en el cajón y solo si la página trae avisos de más de un grupo. Si el grupo elegido se quedó
+  // sin avisos, por ejemplo al atender el último, se vuelve a ver todo
+  const filterable = limit === undefined && counts.size > 1;
+  const active = filterable && group !== null && counts.has(group) ? group : null;
+  const rows =
+    active === null ? pageRows : pageRows.filter((alert) => groupOf(alert.kind) === active);
   // Los títulos de los cursos, solo si algún aviso de la lista habla de un curso. Si la lectura falla, el aviso dice un curso
   const needsSubjects = rows.some((alert) => alert.kind === PLAYBACK_BINGE_KIND);
   const subjects = useCourseAdminLoad(
@@ -141,6 +161,38 @@ export function CourseAlertsAdminScreen({
           setPage(0);
         }}
       />
+      {filterable ? (
+        <div className="flex flex-col gap-1">
+          <div role="group" aria-label={copy.groups.label} className="flex flex-wrap gap-2">
+            <FilterChip
+              pressed={active === null}
+              count={pageRows.length}
+              onPressedChange={() => {
+                setGroup(null);
+              }}
+            >
+              {copy.groups.all}
+            </FilterChip>
+            {GROUPS.filter((entry) => counts.has(entry)).map((entry) => (
+              <FilterChip
+                key={entry}
+                pressed={active === entry}
+                count={counts.get(entry)}
+                onPressedChange={(pressed) => {
+                  setGroup(pressed ? entry : null);
+                }}
+              >
+                {copy.groups.names[entry]}
+              </FilterChip>
+            ))}
+          </div>
+          {ready && ready.total > pageRows.length ? (
+            <p className="m-0 text-xs text-fg-muted">
+              {copy.groups.pageNote(pageRows.length, ready.total)}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <ActionNote note={note} />
       {alerts.state.status === 'loading' ? <LoadingState /> : null}
       {alerts.state.status === 'failed' ? (

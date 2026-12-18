@@ -9,6 +9,8 @@
 --   R1  cambiar campos de una regla, conservar los demás, con su renglón y sus números
 --   R2  campos, tipos, rangos y claves que la base rechaza, y la regla cruzada de los topes
 --   R3  la devolución se guarda como entero y la política se sigue leyendo
+--   R4  del carrito solo cambia cuántas cosas caben, sin tocar sus montos, y el aviso de vencimiento se prende y se
+--       apaga con su renglón, sin encolar ningún correo al guardar
 --   T1  el rastro de la escritura directa del panel, sin textos, y que sin sesión de la API no deja renglón
 --   B1  la bitácora global. Quién, qué, sobre qué, sin correos, por tipo, por fechas y por páginas
 --   B2  filtros mal escritos
@@ -149,7 +151,9 @@ insert into public.products (id, kind, lesson_id, block_id, subject_id, plan, ac
 insert into public.platform_settings (key, value) values
   ('device_policy', '{"requireCode":true,"blockSwitching":false,"releaseAlertAfter":3,"windowHours":24,"sessionChurnAfter":10,"manyDevicesAfter":4}'),
   ('waitlist_limits', '{"perIpPerHour": 5, "globalPerHour": 5000}'),
-  ('course_refunds', '{"windowDays": 7, "maxWatchedPercent": 10, "timezone": "America/Mexico_City", "manualTransferMethods": ["oxxo"], "refundingStaleDays": 3}')
+  ('course_refunds', '{"windowDays": 7, "maxWatchedPercent": 10, "timezone": "America/Mexico_City", "manualTransferMethods": ["oxxo"], "refundingStaleDays": 3}'),
+  ('course_cart', '{"maxItems": 10, "minChargeMxn": 15, "minLineMxn": null, "oxxoMaxMxn": 350}'),
+  ('course_expiry_emails', '{"enabled": false, "includeMigration": false}')
   on conflict (key) do update set value = excluded.value;
 select pg_temp.expect(
   (select count(*) from public.admin_course_actions a where a.action in ('feature_flag_set', 'setting_updated')
@@ -296,6 +300,13 @@ select pg_temp.expect(pg_temp.state_as('adm', format('select public.admin_update
     ('course_refunds', '{"windowDays": -1}'), ('course_refunds', '{"windowDays": 61}'),
     ('course_refunds', '{"maxWatchedPercent": 0}'), ('course_refunds', '{"maxWatchedPercent": 101}'),
     ('waitlist_limits', '{"perIpPerHour": 0}'), ('alumni_review_limits', '{"globalPerHour": 99}'),
+    -- Del carrito solo cuántas cosas caben, hasta lo que la página deja juntar. Sus montos no se tocan desde aquí
+    ('course_cart', '{"maxItems": 0}'), ('course_cart', '{"maxItems": 11}'), ('course_cart', '{"maxItems": 2.5}'),
+    ('course_cart', '{"minChargeMxn": 1}'), ('course_cart', '{"minLineMxn": 1}'), ('course_cart', '{"oxxoMaxMxn": 1}'),
+    ('course_cart', '{"maxItems": 5, "minChargeMxn": 1}'),
+    -- El aviso de vencimiento es de sí o no, y no acepta campos que la tarea no lee
+    ('course_expiry_emails', '{"enabled": 1}'), ('course_expiry_emails', '{"enabled": "true"}'),
+    ('course_expiry_emails', '{"includeMigration": null}'), ('course_expiry_emails', '{"days": 30}'),
     -- Un campo bueno no deja pasar a uno malo
     ('device_policy', '{"windowHours": 72, "sessionChurnAfter": 1}'),
     -- Sin cambios o que no es un objeto
@@ -349,6 +360,74 @@ select pg_temp.expect(pg_temp.rule('alumni_review_limits', '{"perIpPerHour": 30}
 -- En otra sentencia, porque la lectura estable no ve lo que se escribió dentro de la misma
 select pg_temp.expect((select r.per_ip_max = 30 from public.alumni_review_limits() r),
   'R3. La regla recién creada debía leerse desde alumni_review_limits');
+
+-- ===================================================================== R4. El carrito y el aviso de vencimiento
+-- Lo rechazado en R2 no dejó nada
+select pg_temp.expect(
+  (select value from public.platform_settings where key = 'course_cart')
+    = '{"maxItems": 10, "minChargeMxn": 15, "minLineMxn": null, "oxxoMaxMxn": 350}'::jsonb
+  and (select value from public.platform_settings where key = 'course_expiry_emails')
+    = '{"enabled": false, "includeMigration": false}'::jsonb
+  and pg_temp.rows_of('setting_updated', 'course_cart') = 0
+  and pg_temp.rows_of('setting_updated', 'course_expiry_emails') = 0,
+  'R4. Un cambio rechazado del carrito o del aviso no debía guardar nada');
+do $$
+declare
+  v jsonb;
+  d jsonb;
+begin
+  v := pg_temp.rule('course_cart', '{"maxItems": 4}');
+  perform pg_temp.expect(v = '{"maxItems": 4, "minChargeMxn": 15, "minLineMxn": null, "oxxoMaxMxn": 350}'::jsonb,
+    'R4. El carrito debía cambiar solo cuántas cosas caben, ' || v::text);
+  d := pg_temp.last_detail('setting_updated', 'course_cart');
+  perform pg_temp.expect(pg_temp.rows_of('setting_updated', 'course_cart') = 1
+    and d -> 'changes' -> 'maxItems' = '{"from": 10, "to": 4}'::jsonb and (d ->> 'changed')::integer = 1,
+    'R4. El renglón del carrito no quedó como se esperaba, ' || coalesce(d::text, 'nada'));
+end $$;
+-- En otra sentencia, porque la lectura estable no ve lo que se escribió dentro de la misma
+select pg_temp.expect(
+  public.course_cart_settings() ->> 'maxItems' = '4'
+  and (public.course_cart_settings() ->> 'minChargeMxn')::numeric = 15
+  and (public.course_cart_settings() ->> 'oxxoMaxMxn')::numeric = 350,
+  'R4. course_cart_settings no leyó lo guardado, ' || public.course_cart_settings()::text);
+-- Las dos orillas del rango entran
+select pg_temp.expect(pg_temp.rule('course_cart', '{"maxItems": 1}') ->> 'maxItems' = '1',
+  'R4. El carrito debía aceptar una sola cosa');
+select pg_temp.expect(pg_temp.rule('course_cart', '{"maxItems": 10}') ->> 'maxItems' = '10',
+  'R4. El carrito debía aceptar diez cosas');
+
+-- El aviso de vencimiento. Guardar solo cambia el ajuste, los correos los encola su tarea diaria
+do $$
+declare
+  v jsonb;
+  d jsonb;
+  v_queued bigint := (select count(*) from public.email_outbox where kind = 'course_access_expiring');
+begin
+  v := pg_temp.rule('course_expiry_emails', '{"enabled": true}');
+  perform pg_temp.expect(v = '{"enabled": true, "includeMigration": false}'::jsonb,
+    'R4. El aviso de vencimiento debía quedar prendido, ' || v::text);
+  d := pg_temp.last_detail('setting_updated', 'course_expiry_emails');
+  perform pg_temp.expect(pg_temp.rows_of('setting_updated', 'course_expiry_emails') = 1
+    and d -> 'changes' -> 'enabled' = '{"from": false, "to": true}'::jsonb,
+    'R4. Prender el aviso no dejó su renglón, ' || coalesce(d::text, 'nada'));
+  v := pg_temp.rule('course_expiry_emails', '{"includeMigration": true}');
+  perform pg_temp.expect(v = '{"enabled": true, "includeMigration": true}'::jsonb,
+    'R4. El aviso debía sumar a los alumnos migrados, ' || v::text);
+  v := pg_temp.rule('course_expiry_emails', '{"enabled": false, "includeMigration": false}');
+  perform pg_temp.expect(v = '{"enabled": false, "includeMigration": false}'::jsonb
+    and pg_temp.rows_of('setting_updated', 'course_expiry_emails') = 3,
+    'R4. El aviso debía quedar apagado, con un renglón por cambio, ' || v::text);
+  perform pg_temp.expect(
+    (select count(*) from public.email_outbox where kind = 'course_access_expiring') = v_queued,
+    'R4. Guardar el ajuste no debe encolar ningún correo');
+end $$;
+-- Sin su fila se crea con lo que llegó, y la tarea lo lee como apagado mientras enabled no sea true
+delete from public.platform_settings where key = 'course_expiry_emails';
+select pg_temp.expect(
+  pg_temp.rule('course_expiry_emails', '{"includeMigration": true}') = '{"includeMigration": true}'::jsonb,
+  'R4. El aviso sin fila debía crearse con el campo que llegó');
+select pg_temp.expect(public.enqueue_course_expiry_reminders_at(now()) = 0,
+  'R4. Sin enabled en true la tarea no debe encolar nada');
 
 -- ===================================================================== T1. El rastro de la escritura directa
 -- El cajón de Configuración escribe registration_open y email_delivery directo en la tabla, con el permiso por fila

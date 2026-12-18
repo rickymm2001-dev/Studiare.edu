@@ -2,7 +2,7 @@
 // nombre, lo que hace y cómo está. Prender o apagar pide confirmar y pasa por una función de la base que acepta solo esta
 // lista y deja su renglón en la bitácora. Si el servidor todavía no tiene esa función, todo se ve y nada se cambia
 import { useState } from 'react';
-import type { StoredFlags } from '@/config/featureFlags';
+import { writeStoredFlags, type StoredFlags } from '@/config/featureFlags';
 import type { AdminSettingsApi } from '@/data/admin/settings/types';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
 import { Badge } from '@/ui/components/badge';
@@ -38,16 +38,26 @@ export function FlagsSection({
   }
   const groups = flagRows(saved ?? flags.state.value);
 
+  // Una que el servidor lee por su cuenta y no tiene guardada está apagada para él, aunque la app la muestre prendida.
+  // Lo que se ofrece entonces es prenderla, que la guarda
+  const isOn = (row: FlagRow) => row.enabled && !row.serverUnsaved;
+
   const confirm = async (row: FlagRow) => {
-    const next = !row.enabled;
+    const next = !isOn(row);
     setBusy(true);
     setError(null);
     const result = await api.setFlag(row.flag, next);
     setBusy(false);
     if (result.ok) {
       setSaved(result.value);
+      // La copia de este navegador queda igual que el servidor, que es de donde lee toda la app. Sin esto el admin
+      // seguiría viendo el valor de antes en su propia sesión hasta la siguiente sincronización
+      writeStoredFlags(result.value);
       setAsking(null);
-      setNote({ kind: 'ok', text: (next ? copy.turnedOn : copy.turnedOff)(row.name) });
+      setNote({
+        kind: 'ok',
+        text: `${(next ? copy.turnedOn : copy.turnedOff)(row.name)} ${copy.reloadHint}`,
+      });
       return;
     }
     if (result.reason === 'unavailable') {
@@ -81,10 +91,16 @@ export function FlagsSection({
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold">{row.name}</span>
-                      <Badge variant={row.enabled ? 'success' : 'neutral'}>
-                        {row.enabled ? copy.on : copy.off}
-                      </Badge>
-                      {row.stored ? null : <Badge>{copy.factory}</Badge>}
+                      {row.serverUnsaved ? (
+                        <Badge variant="warning">{copy.serverUnsaved}</Badge>
+                      ) : (
+                        <>
+                          <Badge variant={row.enabled ? 'success' : 'neutral'}>
+                            {row.enabled ? copy.on : copy.off}
+                          </Badge>
+                          {row.stored ? null : <Badge>{copy.factory}</Badge>}
+                        </>
+                      )}
                     </span>
                     <span className="text-sm text-fg-muted">{row.what}</span>
                   </div>
@@ -92,7 +108,7 @@ export function FlagsSection({
                     <Button
                       variant="secondary"
                       size="sm"
-                      aria-label={(row.enabled ? copy.turnOffFor : copy.turnOnFor)(row.name)}
+                      aria-label={(isOn(row) ? copy.turnOffFor : copy.turnOnFor)(row.name)}
                       disabled={busy}
                       onClick={() => {
                         setNote(null);
@@ -100,16 +116,16 @@ export function FlagsSection({
                         setAsking(row);
                       }}
                     >
-                      {row.enabled ? copy.turnOff : copy.turnOn}
+                      {isOn(row) ? copy.turnOff : copy.turnOn}
                     </Button>
                   ) : null}
                 </div>
                 {asking?.flag === row.flag ? (
                   <ConfirmPanel
-                    title={(row.enabled ? copy.confirmOffTitle : copy.confirmOnTitle)(row.name)}
-                    body={row.enabled ? copy.confirmOff : copy.confirmOn}
-                    confirmLabel={row.enabled ? copy.turnOff : copy.turnOn}
-                    tone={row.enabled ? 'danger' : 'primary'}
+                    title={(isOn(row) ? copy.confirmOffTitle : copy.confirmOnTitle)(row.name)}
+                    body={isOn(row) ? copy.confirmOff : copy.confirmOn}
+                    confirmLabel={isOn(row) ? copy.turnOff : copy.turnOn}
+                    tone={isOn(row) ? 'danger' : 'primary'}
                     busy={busy}
                     error={error}
                     onConfirm={() => {

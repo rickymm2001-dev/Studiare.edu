@@ -100,7 +100,8 @@ insert into public.email_kinds (kind, description) values
   ('course_access_expiring', 'Acceso comprado a un curso por vencer, a 30 y a 7 días. Apagado hasta prender course_expiry_emails')
   on conflict (kind) do nothing;
 
--- Nace apagado. Lo prende Ricardo desde la base cuando decida mandar estos avisos
+-- Nace apagado. Lo prende Ricardo cuando decida mandar estos avisos, desde la base o desde Funciones y reglas del
+-- panel (admin_update_setting, 20270121000005), que pide confirmar porque manda correos a alumnos
 insert into public.platform_settings (key, value) values
   ('course_expiry_emails', '{"enabled":false,"includeMigration":false}')
   on conflict (key) do nothing;

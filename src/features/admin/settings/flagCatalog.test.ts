@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FEATURE_FLAGS, FEATURE_FLAG_NAMES, type FlagDef } from '@/config/featureFlags';
-import { HIDDEN_FLAGS, PANEL_FLAGS, flagRows } from './flagCatalog';
+import { HIDDEN_FLAGS, PANEL_FLAGS, SERVER_READ_FLAGS, flagRows } from './flagCatalog';
 
 const MIGRATION = readFileSync(
   resolve(process.cwd(), 'supabase/migrations/20270121000005_admin_settings_panel.sql'),
@@ -19,6 +19,23 @@ function serverFlags(): string[] {
   );
 }
 
+/**
+ * Las banderas que alguna migración lee de platform_settings por su cuenta. Son dos formas, billing_flag('nombre') y
+ * (value ->> 'nombre')::boolean dentro de una función que lee la clave feature_flags
+ */
+function flagsReadByMigrations(): string[] {
+  const dir = resolve(process.cwd(), 'supabase/migrations');
+  const found = new Set<string>();
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith('.sql')) continue;
+    const sql = readFileSync(resolve(dir, file), 'utf8');
+    for (const match of sql.matchAll(/billing_flag\('([A-Za-z]+)'\)/g)) found.add(match[1] ?? '');
+    for (const match of sql.matchAll(/\(value ->> '([A-Za-z]+)'\)::boolean/g))
+      found.add(match[1] ?? '');
+  }
+  return [...found];
+}
+
 describe('las funciones del panel', () => {
   it('son las mismas que la base deja cambiar', () => {
     expect([...serverFlags()].sort()).toEqual([...PANEL_FLAGS].sort());
@@ -31,6 +48,13 @@ describe('las funciones del panel', () => {
   it('cada bandera de la app está en el panel o escondida con su razón, nunca en las dos', () => {
     const hidden = Object.keys(HIDDEN_FLAGS);
     expect([...PANEL_FLAGS, ...hidden].sort()).toEqual([...FEATURE_FLAG_NAMES].sort());
+  });
+
+  it('las que el servidor lee por su cuenta son las que leen las migraciones', () => {
+    const read = flagsReadByMigrations().filter((flag) =>
+      (PANEL_FLAGS as readonly string[]).includes(flag),
+    );
+    expect(read.sort()).toEqual([...SERVER_READ_FLAGS].sort());
   });
 
   it('no incluyen el segundo factor, la demostración ni nada que sea solo del ENARM', () => {
@@ -54,6 +78,22 @@ describe('flagRows', () => {
     const rows = flagRows(null, production);
     expect(find(rows, 'courseArea')).toMatchObject({ enabled: true, stored: false });
     expect(find(rows, 'blog')).toMatchObject({ enabled: false, stored: false });
+  });
+
+  it('una que el servidor lee por su cuenta, sin guardar, lo dice aunque la app la muestre prendida', () => {
+    const rows = flagRows(null, production);
+    // La app la da por prendida en producción, y para el servidor sin valor guardado está apagada
+    expect(find(rows, 'referralRewards')).toMatchObject({
+      enabled: true,
+      stored: false,
+      serverUnsaved: true,
+    });
+    expect(find(rows, 'coursePlans')).toMatchObject({ enabled: false, serverUnsaved: true });
+    // Las que solo lee la app siguen con su valor de fábrica
+    expect(find(rows, 'courseArea')).toMatchObject({ stored: false, serverUnsaved: false });
+    const saved = flagRows({ referralRewards: true, coursePlans: false }, production);
+    expect(find(saved, 'referralRewards')).toMatchObject({ enabled: true, serverUnsaved: false });
+    expect(find(saved, 'coursePlans')).toMatchObject({ enabled: false, serverUnsaved: false });
   });
 
   it('lo guardado en el servidor manda sobre el valor de la app', () => {

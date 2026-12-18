@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { navForRole } from '@/app/navigation';
 import type { AdminBlogPost, BlogPost, BlogPostCard } from '@/data/blog/blogApi';
 import { blogLaneText } from '@/i18n/lanes/blog';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { BlogAdminScreen } from './BlogAdminScreen';
 import { BlogListScreen } from './BlogListScreen';
@@ -420,6 +421,35 @@ describe('editor del admin', () => {
     expect(
       await screen.findByText(blogLaneText.admin.form.unpublished('Borrador de prueba')),
     ).toBeVisible();
+  });
+
+  it('una entrada publicada no deja cambiar su dirección y dice por qué, y en borrador sí', async () => {
+    const api = fakeApi([
+      { ...draft, status: 'published', publishedAt: '2026-12-11T12:00:00.000000+00:00' },
+    ]);
+    renderAdmin(api);
+    fireEvent.click(
+      await screen.findByRole('button', { name: blogLaneText.admin.edit('Borrador de prueba') }),
+    );
+    const slug = field(blogLaneText.admin.form.slug);
+    expect(slug).toHaveAttribute('readonly');
+    expect(slug).toHaveAccessibleDescription(
+      panelsLaneText.courseAdmin.blogSlugLocked('/blog/borrador-de-prueba'),
+    );
+    // Cambiar el título tampoco la mueve, y lo que se guarda lleva la dirección de siempre
+    fireEvent.change(field(blogLaneText.admin.form.title), { target: { value: 'Otro título' } });
+    fireEvent.click(screen.getByRole('button', { name: blogLaneText.admin.form.save }));
+    await waitFor(() => {
+      expect(api.save).toHaveBeenCalledWith(
+        draft.id,
+        expect.objectContaining({ title: 'Otro título', slug: 'borrador-de-prueba' }),
+      );
+    });
+    // De vuelta en borrador se puede cambiar
+    fireEvent.click(await screen.findByRole('button', { name: blogLaneText.admin.form.unpublish }));
+    await waitFor(() => {
+      expect(field(blogLaneText.admin.form.slug)).not.toHaveAttribute('readonly');
+    });
   });
 
   it('explica el error de la base por su hint y no pierde lo escrito', async () => {

@@ -3,8 +3,11 @@
 // número, la baja con confirmación, la descarga del CSV, y crear, editar, apagar y eliminar una encuesta
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Coupon, CouponsApi } from '@/data/commerce/couponsAdmin';
 import type { WaitlistAdminApi } from '@/data/waitlist/api';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { entry, fakeSurveys, survey } from './surveys/surveyFakeApi';
@@ -40,9 +43,50 @@ const fakeEntries = () => ({
   remove: vi.fn<WaitlistAdminApi['remove']>(() => Promise.resolve({ ok: true, value: true })),
 });
 
-const mount = (surveys = fakeSurveys(), entries = fakeEntries()) => {
-  render(<WaitlistAdminScreen surveys={surveys} entries={entries} />);
-  return { surveys, entries, user: userEvent.setup() };
+/** El catálogo de Cupones con esos códigos. Sin lista, la lectura falla */
+const fakeCoupons = (codes: readonly string[] | null = ['PRUEBA20']) => ({
+  list: vi.fn<CouponsApi['list']>(() =>
+    Promise.resolve(
+      codes === null
+        ? { ok: false as const, reason: 'network' as const }
+        : {
+            ok: true as const,
+            // Del cupón aquí solo cuenta su código
+            value: codes.map((code) => ({ code }) as Coupon),
+          },
+    ),
+  ),
+});
+
+/** A dónde quedó la navegación, con lo que viaja en su estado */
+function Where() {
+  const location = useLocation();
+  const state: unknown = location.state;
+  return (
+    <output data-testid="donde">
+      {JSON.stringify({ at: location.pathname + location.hash, state })}
+    </output>
+  );
+}
+
+const mount = (
+  surveys = fakeSurveys(),
+  entries = fakeEntries(),
+  coupons = fakeCoupons(),
+  couponsPanelOn = true,
+) => {
+  render(
+    <MemoryRouter>
+      <WaitlistAdminScreen
+        surveys={surveys}
+        entries={entries}
+        coupons={coupons}
+        couponsPanelOn={couponsPanelOn}
+      />
+      <Where />
+    </MemoryRouter>,
+  );
+  return { surveys, entries, coupons, user: userEvent.setup() };
 };
 const table = async () => within(await screen.findByRole('table', { name: copy.surveysLabel }));
 
@@ -249,5 +293,54 @@ describe('crear y editar una encuesta', () => {
     });
     expect(await screen.findByText(copy.saved('Investigación'))).toBeVisible();
     expect(await screen.findByText(copy.discount(30))).toBeVisible();
+  });
+});
+
+describe('el cupón que promete la encuesta', () => {
+  const mark = panelsLaneText.courseAdmin.surveyCoupon;
+
+  it('un código que ya está en Cupones no lleva marca', async () => {
+    mount();
+    const rows = await table();
+    expect(await rows.findByText('PRUEBA20')).toBeVisible();
+    expect(rows.queryByText(mark.missing)).toBeNull();
+  });
+
+  it('uno que no existe se marca, y el atajo lleva a Cupones con el código y el descuento', async () => {
+    const { user } = mount(fakeSurveys(), fakeEntries(), fakeCoupons(['OTRO']));
+    const rows = await table();
+    expect(await rows.findByText(mark.missing)).toBeVisible();
+    await user.click(rows.getByRole('link', { name: mark.createFor('PRUEBA20') }));
+    const where = JSON.parse(screen.getByTestId('donde').textContent) as {
+      at: string;
+      state: unknown;
+    };
+    expect(where.at).toBe('/admin#cupones');
+    expect(where.state).toEqual({ panelTarget: { coupon: { code: 'PRUEBA20', percent: 20 } } });
+  });
+
+  it('con el panel de Cupones apagado se marca igual y dice dónde prenderlo', async () => {
+    mount(fakeSurveys(), fakeEntries(), fakeCoupons([]), false);
+    const rows = await table();
+    expect(await rows.findByText(mark.missing)).toBeVisible();
+    expect(rows.getByText(mark.flagOff)).toBeVisible();
+    expect(rows.queryByRole('link', { name: mark.createFor('PRUEBA20') })).toBeNull();
+  });
+
+  it('un código que no puede ser cupón lo dice en lugar de ofrecer crearlo', async () => {
+    mount(fakeSurveys([survey({ couponCode: 'ECO-2027' })]), fakeEntries(), fakeCoupons([]));
+    const rows = await table();
+    expect(await rows.findByText(mark.unfit)).toBeVisible();
+    expect(rows.queryByRole('link')).toBeNull();
+  });
+
+  it('si el catálogo de cupones no se pudo leer no marca nada', async () => {
+    const { coupons } = mount(fakeSurveys(), fakeEntries(), fakeCoupons(null));
+    const rows = await table();
+    await waitFor(() => {
+      expect(coupons.list).toHaveBeenCalled();
+    });
+    expect(rows.getByText('PRUEBA20')).toBeVisible();
+    expect(rows.queryByText(mark.missing)).toBeNull();
   });
 });

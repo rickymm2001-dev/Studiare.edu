@@ -2,10 +2,12 @@
 // El panel de cupones del admin (lámina 7). Los montos y porcentajes los teclea la prueba, como los teclearía el admin. La
 // base se simula con un objeto en memoria. Las fechas van muy adelante para que no dependan del día en que se corre
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatMxn } from '@/data/admin/courses/money';
 import type { Coupon, CouponPatch, CouponsApi, NewCoupon } from '@/data/commerce/couponsAdmin';
 import { t } from '@/i18n/es-MX';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { CouponsAdminScreen } from './CouponsAdminScreen';
 import type { LoadTargets } from './couponTargets';
@@ -97,8 +99,12 @@ const targets: LoadTargets = () =>
     },
   });
 
-const mount = (api: CouponsApi, loadTargets: LoadTargets = targets) =>
-  render(<CouponsAdminScreen api={api} loadTargets={loadTargets} now={() => NOW} />);
+const mount = (api: CouponsApi, loadTargets: LoadTargets = targets, state: unknown = null) =>
+  render(
+    <MemoryRouter initialEntries={[{ pathname: '/admin', hash: '#cupones', state }]}>
+      <CouponsAdminScreen api={api} loadTargets={loadTargets} now={() => NOW} />
+    </MemoryRouter>,
+  );
 
 const newForm = () => within(screen.getByRole('form', { name: copy.form.title }));
 const editForm = (code: string) =>
@@ -438,5 +444,126 @@ describe('crear un cupón', () => {
     await mountEmpty();
     expect(newForm().getByLabelText(copy.form.value)).toHaveValue('');
     expect(newForm().getByLabelText(copy.form.kind)).toHaveValue('');
+  });
+});
+
+describe('un cupón pedido desde otro panel', () => {
+  it('el formulario nace con el código y el porcentaje, y lo demás lo pone el admin', () => {
+    mount(fakeApi([]), targets, { panelTarget: { coupon: { code: 'eco25', percent: 25 } } });
+    const form = newForm();
+    expect(form.getByLabelText(copy.form.code)).toHaveValue('ECO25');
+    expect(form.getByLabelText(copy.form.kind)).toHaveValue('percent');
+    expect(form.getByLabelText(copy.form.value)).toHaveValue('25');
+    expect(form.getByLabelText(copy.form.uses)).toHaveValue('');
+    expect(form.getByLabelText(copy.form.until)).toHaveValue('');
+  });
+
+  it('sin porcentaje solo pone el código, y un estado raro no pone nada', () => {
+    const first = mount(fakeApi([]), targets, {
+      panelTarget: { coupon: { code: 'ECO25', percent: null } },
+    });
+    expect(newForm().getByLabelText(copy.form.code)).toHaveValue('ECO25');
+    expect(newForm().getByLabelText(copy.form.kind)).toHaveValue('');
+    expect(newForm().getByLabelText(copy.form.value)).toHaveValue('');
+    first.unmount();
+    mount(fakeApi([]), targets, { panelTarget: { coupon: { code: 7 } } });
+    expect(newForm().getByLabelText(copy.form.code)).toHaveValue('');
+  });
+});
+
+describe('lo plegado de un cupón. Desde cuándo vale, usos por persona y nota', () => {
+  const more = panelsLaneText.courseAdmin.couponExtras;
+  const startOf = (day: string) => new Date(`${day}T00:00:00-06:00`).toISOString();
+  const fill = (form: ReturnType<typeof newForm>) => {
+    typeInto(form, copy.form.code, 'FUTURO');
+    typeInto(form, copy.form.kind, 'percent');
+    typeInto(form, copy.form.value, '10');
+    pickAll(form);
+  };
+
+  it('al crear manda el día de inicio, los usos por persona y la nota, y luego los limpia', async () => {
+    const api = fakeApi([]);
+    mount(api);
+    await screen.findByText(copy.empty);
+    const form = newForm();
+    expect(form.getByLabelText(more.perUser)).toHaveValue('1');
+    fill(form);
+    typeInto(form, copy.form.until, '2099-03-01');
+    typeInto(form, more.from, '2099-01-15');
+    typeInto(form, more.perUser, '2');
+    typeInto(form, more.note, '  Campaña de prueba  ');
+    send();
+    await waitFor(() => {
+      expect(api.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: 'FUTURO',
+          validFrom: startOf('2099-01-15'),
+          validUntil: endOf('2099-03-01'),
+          maxPerUser: 2,
+          note: 'Campaña de prueba',
+        }),
+      );
+    });
+    await screen.findByText(copy.form.created('FUTURO'));
+    expect(newForm().getByLabelText(more.from)).toHaveValue('');
+    expect(newForm().getByLabelText(more.perUser)).toHaveValue('1');
+    expect(newForm().getByLabelText(more.note)).toHaveValue('');
+  });
+
+  it('usos por persona que no son un entero mayor que cero no salen de aquí', async () => {
+    const api = fakeApi([]);
+    mount(api);
+    await screen.findByText(copy.empty);
+    const form = newForm();
+    fill(form);
+    typeInto(form, more.perUser, '0');
+    send();
+    expect(await form.findByText(more.errors.perUser)).toBeInTheDocument();
+    // El apartado puede estar cerrado, así que también se dice abajo
+    expect(form.getByText(more.errors.check)).toBeInTheDocument();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('un inicio después del último día se dice y no se manda', async () => {
+    const api = fakeApi([]);
+    mount(api);
+    await screen.findByText(copy.empty);
+    const form = newForm();
+    fill(form);
+    typeInto(form, copy.form.until, '2099-03-01');
+    typeInto(form, more.from, '2099-03-02');
+    send();
+    expect(await form.findByText(more.errors.fromAfterUntil)).toBeInTheDocument();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('al editar manda solo lo que cambió de lo plegado', async () => {
+    const api = fakeApi([coupon({ maxPerUser: 1, note: null })]);
+    mount(api);
+    fireEvent.click(await screen.findByRole('button', { name: copy.editLabel('ENERO') }));
+    const form = editForm('ENERO');
+    expect(form.getByLabelText(more.from)).toHaveValue('2027-01-01');
+    typeInto(form, more.perUser, '3');
+    typeInto(form, more.note, 'Para egresados');
+    fireEvent.click(form.getByRole('button', { name: copy.form.save }));
+    await waitFor(() => {
+      expect(api.update).toHaveBeenCalledWith(C1, { maxPerUser: 3, note: 'Para egresados' });
+    });
+  });
+
+  it('al editar, cambiar el día de inicio lo manda, y quitar la nota la manda vacía', async () => {
+    const api = fakeApi([coupon({ note: 'Vieja' })]);
+    mount(api);
+    fireEvent.click(await screen.findByRole('button', { name: copy.editLabel('ENERO') }));
+    const form = editForm('ENERO');
+    typeInto(form, more.from, '2027-01-05');
+    typeInto(form, more.note, '');
+    fireEvent.click(form.getByRole('button', { name: copy.form.save }));
+    await waitFor(() => {
+      expect(api.update).toHaveBeenCalledWith(C1, {
+        validFrom: startOf('2027-01-05'),
+        note: null,
+      });
+    });
   });
 });

@@ -36,6 +36,8 @@ export interface PriceTableProps {
   onSample: (row: PriceRow, on: boolean) => void;
   onApprove: (row: PriceRow) => void;
   onShow: (row: PriceRow) => void;
+  /** Sacar de la venta algo que hoy se puede comprar. Pide confirmación en la hoja */
+  onStopSelling: (row: PriceRow) => void;
   /** Ocultar o mostrar una clase o una unidad */
   onVisible: (row: PriceRow, visible: boolean) => void;
 }
@@ -93,6 +95,7 @@ function Row({
   onSample,
   onApprove,
   onShow,
+  onStopSelling,
   onVisible,
 }: PriceTableProps & { row: PriceRow }) {
   const name = rowName(row);
@@ -163,6 +166,19 @@ function Row({
             </span>
           )}
           <HideButton row={row} name={name} hidden={hidden} busy={busy} onVisible={onVisible} />
+          {hidden === null && onSale(row) ? (
+            <button
+              type="button"
+              disabled={busy}
+              aria-label={copy.selling.stopFor(name)}
+              onClick={() => {
+                onStopSelling(row);
+              }}
+              className="inline-flex min-h-touch cursor-pointer items-center rounded-full border border-line-strong px-2.5 text-xs font-semibold text-fg-muted hover:bg-muted hover:text-fg disabled:opacity-60 sm:min-h-6"
+            >
+              {copy.selling.stop}
+            </button>
+          ) : null}
         </span>
       </td>
       <td className={cn(td, 'order-3 text-center sm:order-none')}>
@@ -233,6 +249,10 @@ function Row({
     </tr>
   );
 }
+
+/** Hoy se puede comprar. Publicado, con precio vigente y con su producto a la vista en la tienda */
+const onSale = (row: PriceRow) =>
+  row.status === 'published' && row.product?.visible === true && row.currentMxn !== null;
 
 const hasLessons = (sheet: CourseSheet, row: PriceRow) =>
   sheet.rows.some(

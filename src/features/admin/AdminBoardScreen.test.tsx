@@ -194,10 +194,10 @@ describe('AdminBoardScreen', () => {
   });
 
   it('un solo aviso dice cuál es, y con varios o uno que no conoce da la cuenta', async () => {
-    show({ alerts: 1, alertKind: 'checkout_failed' });
+    show({ alerts: 1, alertKind: 'course_refund_failed' });
     expect(
       await screen.findByRole('link', {
-        name: panelsLaneText.courseAdmin.alerts.kinds.checkout_failed ?? '',
+        name: panelsLaneText.courseAdmin.alerts.kinds.course_refund_failed ?? '',
       }),
     ).toHaveAttribute('href', adminAlerts);
     cleanup();
@@ -385,44 +385,17 @@ describe('AdminBoardScreen', () => {
     ).toBeInTheDocument();
   });
 
-  it('Ventas trae plegados los cobros que entraron, y no los lee hasta que se abren', async () => {
-    const payment = {
-      id: 'p1',
-      user_id: 'u1',
-      alias: 'Alumna de prueba',
-      plan: null,
-      purpose: 'course',
-      method: 'card',
-      provider: 'stripe',
-      amount_mxn: 2.5,
-      discount_mxn: null,
-      promotion_code: null,
-      status: 'paid',
-      paid_at: '2027-01-12T12:00:00Z',
-      created_at: '2027-01-12T12:00:00Z',
-      total: 1,
-    };
-    const rpc = vi.fn((name: string) =>
-      Promise.resolve({ data: name === 'admin_recent_payments' ? [payment] : [], error: null }),
-    );
+  it('Ventas no trae los cobros de planes y pases, que son de la otra edición', async () => {
+    const rpc = vi.fn(() => Promise.resolve({ data: [], error: null }));
     holder.cloud = { rpc };
-    const user = userEvent.setup();
     show({}, adminSales);
-    const extras = panelsLaneText.courseAdmin.salesExtras;
-    const fold = await screen.findByText(extras.paymentsTitle);
     // El buscador de compras sí se lee al abrir Ventas
     await waitFor(() => {
       expect(rpc).toHaveBeenCalledWith('admin_search_orders', expect.anything());
     });
     expect(rpc).not.toHaveBeenCalledWith('admin_recent_payments', expect.anything());
-    await user.click(fold);
-    const card = await screen.findByRole('region', { name: invoicesText.admin.payments.title });
-    expect(await within(card).findByText(/Alumna de prueba/)).toBeInTheDocument();
-    expect(within(card).getByText(invoicesText.admin.payments.statuses.paid ?? '')).toBeVisible();
-    expect(rpc).toHaveBeenCalledWith('admin_recent_payments', { p_limit: 50, p_offset: 0 });
-    // Un cobro de curso no se devuelve desde aquí. Eso va por las devoluciones de arriba
     expect(
-      within(card).queryByRole('button', { name: invoicesText.admin.payments.markRefunded }),
+      screen.queryByRole('region', { name: invoicesText.admin.payments.title }),
     ).not.toBeInTheDocument();
   });
 

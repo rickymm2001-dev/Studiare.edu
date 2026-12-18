@@ -57,6 +57,7 @@ type Ask =
   | { kind: 'table' }
   | { kind: 'price'; amountMxn: number; changes: PriceChange[]; others: number }
   | { kind: 'sample'; row: PriceRow; on: boolean }
+  | { kind: 'unsell'; row: PriceRow }
   | { kind: 'hide' };
 
 async function saveOne(
@@ -406,6 +407,22 @@ export function CourseSheetPanel({
     onSaved();
   };
 
+  /** Lo saca de la venta sin tocar su precio ni sus meses. Quien ya lo compró conserva su acceso */
+  const stopSelling = async (row: PriceRow) => {
+    const { product } = row;
+    if (!product) return;
+    const reply = await run(() =>
+      api.updateProduct({
+        productId: product.productId,
+        accessMonths: product.accessMonths ?? usualMonths,
+        visible: false,
+      }),
+    );
+    if (reply === null) return;
+    setNote({ kind: 'ok', text: copy.selling.stopped(rowName(row)) });
+    onSaved();
+  };
+
   return (
     <div className="min-w-0 lg:border-l lg:border-line lg:pl-5" ref={box}>
       <section aria-labelledby="curso-abierto" className="flex min-w-0 flex-col gap-5">
@@ -550,6 +567,17 @@ export function CourseSheetPanel({
             onCancel={closeAsk}
           />
         ) : null}
+        {ask?.kind === 'unsell' ? (
+          <ConfirmPanel
+            title={copy.selling.title}
+            body={copy.selling.body(rowName(ask.row))}
+            confirmLabel={copy.selling.stop}
+            tone="primary"
+            busy={busy}
+            onConfirm={() => void stopSelling(ask.row)}
+            onCancel={closeAsk}
+          />
+        ) : null}
 
         <div className="flex flex-col gap-2">
           {pending ? <p className="text-sm text-fg-muted">{copy.pendingHint}</p> : null}
@@ -585,6 +613,10 @@ export function CourseSheetPanel({
             }}
             onApprove={(row) => void approve(row)}
             onShow={(row) => void showInStore(row)}
+            onStopSelling={(row) => {
+              touch();
+              setAsk({ kind: 'unsell', row });
+            }}
             onVisible={(row, visible) => void setRowVisible(row, visible)}
           />
           {showInvalid && review.invalid.size > 0 ? (

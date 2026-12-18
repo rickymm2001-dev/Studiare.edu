@@ -2,23 +2,34 @@
 // registros, los conteos por interés y por etapa, el cupón, la oferta y su vigencia. El número de registros abre la lista de
 // personas. Siempre disponible para el admin, con la bandera courseWaitlist prendida o no, porque ver quién se registró y dar
 // de baja a alguien no deben depender de que la página pública esté abierta
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { upcomingAdminApi } from '@/data/admin/upcoming/api';
 import type { UpcomingAdminApi, UpcomingSurvey } from '@/data/admin/upcoming/types';
+import { loadCloud } from '@/data/cloud/client';
+import { COUPON_CODE, createCouponsApi, type CouponsApi } from '@/data/commerce/couponsAdmin';
 import { waitlistAdminApi, type WaitlistAdminApi } from '@/data/waitlist/api';
 import { WAITLIST_INTERESTS, WAITLIST_STAGES } from '@/data/waitlist/waitlist';
 import { useRecount } from '@/features/shared/panels/panelStatus';
+import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
+import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { ResultTable } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice } from './CourseAdminShared';
 import { failureOf, failureText, useActionNote, useCourseAdminLoad } from './courseAdminState';
+import { targetState } from './panelTarget';
 import { RowAction, RowActions } from './RowAction';
 import { SurveyEntries } from './surveys/SurveyEntries';
 import { SurveyForm } from './surveys/SurveyForm';
 
 const copy = waitlistLaneText.admin;
+const mark = panelsLaneText.courseAdmin.surveyCoupon;
+const COUPONS_PATH = `${panelsNav.paths.admin}#${panelsNav.adminPanels.coupons}`;
+const defaultCoupons: Pick<CouponsApi, 'list'> = createCouponsApi(loadCloud);
 
 interface CountRow {
   key: string;
@@ -58,16 +69,74 @@ function Counts({ rows }: { rows: readonly CountRow[] }) {
   );
 }
 
+/**
+ * El código que promete la encuesta. La encuesta solo guarda el texto, el cupón se crea aparte en Cupones, así que uno
+ * que no está en el catálogo se marca. known es null mientras el catálogo no se pudo leer, y entonces no se marca nada
+ */
+function SurveyCoupon({
+  survey,
+  known,
+  panelOn,
+}: {
+  survey: UpcomingSurvey;
+  known: ReadonlySet<string> | null;
+  panelOn: boolean;
+}) {
+  const code = survey.couponCode;
+  if (code === null) return <>{copy.noCoupon}</>;
+  const clean = code.trim().toUpperCase();
+  if (known === null || known.has(clean)) return <>{code}</>;
+  return (
+    <>
+      {code}
+      <span className="mt-1 flex flex-col items-start gap-1 break-normal">
+        <Badge variant="warning">{mark.missing}</Badge>
+        {!COUPON_CODE.test(clean) ? (
+          <span className="text-xs text-fg-muted">{mark.unfit}</span>
+        ) : panelOn ? (
+          <Link
+            to={COUPONS_PATH}
+            state={targetState({
+              coupon: { code: clean, percent: survey.discountPct > 0 ? survey.discountPct : null },
+            })}
+            aria-label={mark.createFor(clean)}
+            className="text-sm font-semibold text-primary-ink underline underline-offset-4"
+          >
+            {mark.create}
+          </Link>
+        ) : (
+          <span className="text-xs text-fg-muted">{mark.flagOff}</span>
+        )}
+      </span>
+    </>
+  );
+}
+
 type Open = { id: string; kind: 'entries' | 'edit' | 'remove' } | { id: null; kind: 'new' };
 
 export function WaitlistAdminScreen({
   surveys = upcomingAdminApi,
   entries = waitlistAdminApi,
+  coupons = defaultCoupons,
+  couponsPanelOn = isFeatureEnabled('courseCart'),
 }: {
   surveys?: UpcomingAdminApi;
   entries?: Pick<WaitlistAdminApi, 'list' | 'listAll' | 'remove'>;
+  /** El catálogo de cupones, para marcar el código de una encuesta que todavía no existe */
+  coupons?: Pick<CouponsApi, 'list'>;
+  /** El panel de Cupones vive detrás de la bandera del carrito */
+  couponsPanelOn?: boolean;
 }) {
   const list = useCourseAdminLoad(() => surveys.list(), 'encuestas');
+  const catalog = useCourseAdminLoad(() => coupons.list(), 'cupones-de-encuestas');
+  const catalogState = catalog.state;
+  const known = useMemo(
+    () =>
+      catalogState.status === 'ready'
+        ? new Set(catalogState.value.map((coupon) => coupon.code.trim().toUpperCase()))
+        : null,
+    [catalogState],
+  );
   const [open, setOpen] = useState<Open | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -214,7 +283,9 @@ export function WaitlistAdminScreen({
               id: 'coupon',
               header: copy.surveyCols.coupon,
               className: 'break-all',
-              cell: (survey) => survey.couponCode ?? copy.noCoupon,
+              cell: (survey) => (
+                <SurveyCoupon survey={survey} known={known} panelOn={couponsPanelOn} />
+              ),
             },
             {
               id: 'offer',

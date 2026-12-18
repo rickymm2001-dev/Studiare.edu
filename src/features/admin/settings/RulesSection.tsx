@@ -3,6 +3,7 @@
 // la bitácora. Las reglas de dinero solo se leen. Si el servidor todavía no tiene la función, todo se ve y nada se cambia
 import { useState } from 'react';
 import {
+  EMAIL_SENDING_RULES,
   MONEY_SETTING_KEYS,
   RULE_KEYS,
   ruleFields,
@@ -98,6 +99,15 @@ function RuleForm({
   // La devolución lleva además su zona horaria y sus formas de pago. Sin su fila no hay política que cambiar
   const missing = ruleKey === 'course_refunds' && (saved === null || saved === undefined);
   const locked = !writable || missing || busy || asking !== null;
+  // Una regla que manda correos a alumnos. Prenderla, o ampliar a quién le llega estando prendida, se confirma aparte
+  const mailing = EMAIL_SENDING_RULES[ruleKey];
+  const sendsEmails = (patch: RulePatch): boolean => {
+    if (!mailing) return false;
+    const on = (patch[mailing.switch] ?? values[mailing.switch]) === true;
+    return (
+      on && (patch[mailing.switch] === true || mailing.widen.some((name) => patch[name] === true))
+    );
+  };
 
   const confirm = async (patch: RulePatch) => {
     setBusy(true);
@@ -126,6 +136,9 @@ function RuleForm({
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
+        // Los botones de la confirmación viven dentro del formulario y también lo envían. Con la confirmación abierta
+        // ese envío no cuenta, o Cancelar la volvería a abrir
+        if (asking !== null) return;
         setNote(null);
         if (Object.keys(check.errors).length > 0) {
           setShowErrors(true);
@@ -143,6 +156,9 @@ function RuleForm({
         <p className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
           {copy.refundsLegal}
         </p>
+      ) : null}
+      {mailing ? (
+        <p className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">{copy.emailsNote}</p>
       ) : null}
       {Object.entries(ruleFields(ruleKey)).map(([name, field]) => {
         const label = text.fields[name]?.label ?? name;
@@ -182,10 +198,10 @@ function RuleForm({
       <ActionNote note={note} />
       {asking ? (
         <ConfirmPanel
-          title={copy.confirmTitle(text.title)}
-          body={copy.confirmBody}
-          confirmLabel={copy.confirm}
-          tone="primary"
+          title={sendsEmails(asking) ? copy.emailsConfirm.title : copy.confirmTitle(text.title)}
+          body={sendsEmails(asking) ? copy.emailsConfirm.body : copy.confirmBody}
+          confirmLabel={sendsEmails(asking) ? copy.emailsConfirm.confirm : copy.confirm}
+          tone={sendsEmails(asking) ? 'danger' : 'primary'}
           busy={busy}
           error={error}
           onConfirm={() => {
@@ -201,6 +217,11 @@ function RuleForm({
               <li key={line}>{line}</li>
             ))}
           </ul>
+          {sendsEmails(asking) ? (
+            <p className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
+              {copy.emailsConfirm.warning}
+            </p>
+          ) : null}
         </ConfirmPanel>
       ) : null}
       {writable && !missing && asking === null ? (

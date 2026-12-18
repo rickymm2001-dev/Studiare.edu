@@ -415,3 +415,93 @@ describe('CourseAlertsAdminScreen', () => {
     expect(await screen.findByText('No hay avisos abiertos.')).toBeInTheDocument();
   });
 });
+
+describe('CourseAlertsAdminScreen. Ver por grupo', () => {
+  const groups = text.alerts.groups;
+  const MIXED = [
+    ALERT({ id: 1, kind: 'device_switching' }),
+    ALERT({ id: 2, kind: 'course_refund_failed', alias: 'Beto', email: 'beto@ejemplo.mx' }),
+    ALERT({ id: 3, kind: 'course_payment_mismatch', alias: 'Caro', email: 'caro@ejemplo.mx' }),
+    ALERT({ id: 4, kind: 'commission_failed', alias: 'Dani', email: 'dani@ejemplo.mx' }),
+    ALERT({ id: 5, kind: 'algo_nuevo', alias: 'Eli', email: 'eli@ejemplo.mx' }),
+  ];
+  const mount = (rows: object[] = MIXED, total = rows.length, limit?: number) => {
+    const api = fakeApi({ listAlerts: () => Promise.resolve(ok({ rows, total })) });
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} {...(limit === undefined ? {} : { limit })} />
+      </MemoryRouter>,
+    );
+    return { api, user: userEvent.setup() };
+  };
+  const chips = () => within(screen.getByRole('group', { name: groups.label }));
+  /** El botón de un grupo con su cuenta, que va pegada al nombre */
+  const chip = (name: string, count: number) =>
+    chips().getByRole('button', { name: new RegExp(`^${name}\\s*${String(count)}$`) });
+  const shown = () =>
+    within(screen.getByRole('list', { name: text.alerts.title })).getAllByRole('listitem');
+
+  it('cada grupo dice cuántos avisos tiene, y elegir uno deja solo los suyos', async () => {
+    const { user } = mount();
+    await screen.findByText(/Ana, ana@ejemplo.mx/);
+    expect(chip(groups.all, 5)).toHaveAttribute('aria-pressed', 'true');
+    expect(chip(groups.names.person, 1)).toBeVisible();
+    expect(chip(groups.names.commissions, 1)).toBeVisible();
+    expect(chip(groups.names.other, 1)).toBeVisible();
+    await user.click(chip(groups.names.sales, 2));
+    expect(shown()).toHaveLength(2);
+    expect(screen.getByText(/Beto, beto@ejemplo.mx/)).toBeVisible();
+    expect(screen.getByText(/Caro, caro@ejemplo.mx/)).toBeVisible();
+    expect(screen.queryByText(/Ana, ana@ejemplo.mx/)).toBeNull();
+    // Soltar el grupo o pedir todos regresa la lista entera
+    await user.click(chip(groups.all, 5));
+    expect(shown()).toHaveLength(5);
+  });
+
+  it('con avisos de un solo grupo no hay filtro, y en la tarjeta del tablero tampoco', async () => {
+    mount([ALERT({ id: 1 }), ALERT({ id: 2, kind: 'device_releases' })]);
+    await screen.findAllByText(/Ana, ana@ejemplo.mx/);
+    expect(screen.queryByRole('group', { name: groups.label })).toBeNull();
+    cleanup();
+    mount(MIXED, MIXED.length, 3);
+    await screen.findByText(/Ana, ana@ejemplo.mx/);
+    expect(screen.queryByRole('group', { name: groups.label })).toBeNull();
+  });
+
+  it('si hay más avisos que los de la página, dice que las cuentas son de esta página', async () => {
+    mount(MIXED, 40);
+    await screen.findByText(/Ana, ana@ejemplo.mx/);
+    expect(screen.getByText(groups.pageNote(5, 40))).toBeVisible();
+    cleanup();
+    mount(MIXED, 5);
+    await screen.findByText(/Ana, ana@ejemplo.mx/);
+    expect(screen.queryByText(groups.pageNote(5, 5))).toBeNull();
+  });
+
+  it('al atender el último aviso del grupo elegido se vuelven a ver todos', async () => {
+    let rows = MIXED;
+    const api = fakeApi({
+      listAlerts: () => Promise.resolve(ok({ rows, total: rows.length })),
+      attendAlert: () => {
+        rows = rows.filter((row) => row.id !== 4);
+        return Promise.resolve(ok(true));
+      },
+    });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+      </MemoryRouter>,
+    );
+    await screen.findByText(/Dani, dani@ejemplo.mx/);
+    await user.click(chip(groups.names.commissions, 1));
+    expect(shown()).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: /^Marcar como atendido el aviso/ }));
+    await user.click(screen.getByRole('button', { name: text.alerts.attendConfirm.confirm }));
+    expect(await screen.findByText(text.alerts.attended)).toBeVisible();
+    await waitFor(() => {
+      expect(shown()).toHaveLength(4);
+    });
+    expect(chip(groups.all, 4)).toHaveAttribute('aria-pressed', 'true');
+  });
+});

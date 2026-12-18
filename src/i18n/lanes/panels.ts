@@ -321,10 +321,96 @@ export const panelsLaneText = {
         personFor: (name: string) => `Abrir la ficha de ${name} en Personas`,
       },
     },
-    // Lo que Ventas trae plegado al final, porque se usa poco
-    salesExtras: {
-      paymentsTitle: 'Cobros que entraron',
-      paymentsSummary: 'Los últimos 50, con su método y su estado',
+    /** Bajo la dirección de una entrada del blog que ya está publicada, que por eso no se puede cambiar */
+    blogSlugLocked: (address: string) =>
+      `Se ve en ${address}. No se puede cambiar mientras la entrada esté publicada, porque los enlaces que ya se compartieron dejarían de abrir. Si hace falta cambiarla, regrésala primero a borrador.`,
+    /** Lo que el formulario de un cupón trae plegado, porque se cambia poco */
+    couponExtras: {
+      title: 'Más opciones',
+      summary: 'Desde cuándo vale, usos por persona y nota',
+      from: 'Vale desde',
+      fromHint: 'Vacío, vale desde que lo creas',
+      perUser: 'Usos por persona',
+      perUserHint: 'Cuántas compras de una misma cuenta',
+      note: 'Nota interna',
+      noteHint: 'Para qué es. Solo la ve el equipo',
+      errors: {
+        from: 'Elige un día válido.',
+        fromAfterUntil: 'El cupón tiene que empezar antes de su último día.',
+        perUser: 'Escribe un número entero mayor que cero.',
+        note: 'La nota lleva hasta 500 letras.',
+        check: 'Revisa lo que escribiste en Más opciones.',
+      },
+    },
+    /** El cupón que promete una encuesta de próximos cursos, cruzado con el catálogo de Cupones */
+    surveyCoupon: {
+      missing: 'Cupón sin crear',
+      create: 'Crear este cupón',
+      createFor: (code: string) => `Crear el cupón ${code}`,
+      flagOff:
+        'El panel de Cupones está apagado. Préndelo en Funciones, con Carrito y cupones, y créalo ahí.',
+      unfit:
+        'Este código no sirve como cupón. Un cupón lleva solo letras y números, de 4 a 15. Cámbialo con Editar.',
+    },
+    // Cobros por revisar de Ventas. Lo que se suma a los textos de devoluciones para los pagos que dejaron a alguien
+    // pagado y sin acceso, y para decidir con los datos a la vista (20270122000002_admin_money_attention.sql)
+    moneyIncidents: {
+      kinds: {
+        amount_mismatch: 'Llegó un pago con un monto distinto al de la compra',
+        intent_conflict: 'Llegó un pago que ya pertenecía a otra compra',
+      } as Record<string, string>,
+      noAccessBadge: 'Pagó y no tiene acceso',
+      noAccessHint:
+        'El alumno pagó y su compra no se activó sola. Revisa el cobro en la pasarela y decide si le das el acceso, si devuelves el dinero por fuera o si lo descartas.',
+      received: (amount: string) => `Entraron ${amount}`,
+      expected: (amount: string) => `La compra esperaba ${amount}`,
+      bought: (title: string | null, items: number | null) => {
+        const name = title ?? 'Compra sin título';
+        if (items === null || items <= 1) return name;
+        return items === 2
+          ? `${name} y 1 producto más`
+          : `${name} y ${String(items - 1)} productos más`;
+      },
+      providers: { stripe: 'Stripe', mercadopago: 'Mercado Pago' } as Record<string, string>,
+      paidWith: (provider: string) => `Cobro por ${provider}`,
+      charge: (reference: string) => `Referencia del cobro ${reference}`,
+      order: (id: string) => `Compra ${id}`,
+      seeOrder: 'Ver la compra',
+      seeOrderFor: (student: string) => `Ver la compra de ${student}`,
+      seePerson: 'Ver a la persona',
+      seePersonFor: (student: string) => `Ver a ${student} en Personas`,
+      noteLabel: 'Nota o motivo',
+      noteHint: 'Queda en la bitácora. Hace falta para dar el acceso, cerrar o descartar.',
+      mercadoPagoHint:
+        'Los cobros de Mercado Pago no se devuelven desde aquí. Devuélvelo en tu panel de Mercado Pago o por transferencia y ciérralo con la referencia.',
+      grant: {
+        button: 'Dar el acceso',
+        title: '¿Dar el acceso de esta compra?',
+        body: (student: string, bought: string, note: string) =>
+          `${student} recibe el acceso a ${bought}, por el tiempo que daba la compra contado desde hoy. La compra no se marca como pagada y no se calculan comisiones. El cobro sale de la lista y queda en la bitácora con tu nota, «${note}».`,
+        confirm: 'Sí, dar el acceso',
+        done: 'Acceso dado. El cobro quedó cerrado y con tu nota en la bitácora.',
+      },
+      transfer: {
+        button: 'Cerrar como devuelto por transferencia',
+        title: '¿Cerrar este cobro como devuelto?',
+        body: (student: string, note: string) =>
+          `${student}. Hazlo solo si ya devolviste el dinero por fuera. Aquí no se mueve dinero. El cobro sale de la lista y queda en la bitácora con tu nota, «${note}». No se puede deshacer.`,
+        confirm: 'Sí, ya lo devolví',
+        done: 'El cobro quedó cerrado como devuelto por transferencia.',
+      },
+      failures: {
+        not_found: 'Ese cobro ya no está en la lista. Recárgala.',
+        already_resolved: 'Ese cobro ya estaba resuelto. Recarga la lista.',
+        order_missing: 'La compra de este cobro ya no existe. Ciérralo como devuelto o descártalo.',
+        order_paid:
+          'Esta compra ya está pagada y dio su acceso. Si sobra dinero, devuélvelo o descarta el cobro.',
+        order_reversed:
+          'Esta compra se devolvió o está en disputa. No se puede dar el acceso desde aquí.',
+        not_a_course: 'Este cobro es de un plan, no de un curso. Su acceso se da desde Personas.',
+        not_published:
+          'Lo comprado no está publicado. Publícalo primero o da el acceso desde la ficha de la persona.',
+      } as Record<string, string>,
     },
     // Confirmaciones del panel Ventas antes de un clic que no se deshace o que el alumno ve
     confirms: {
@@ -451,6 +537,14 @@ export const panelsLaneText = {
       showFor: (name: string) => `${name} está fuera de la tienda. Ponerlo a la venta`,
       showHint: 'Haz clic para ponerlo a la venta',
       shown: (name: string) => `Listo, ${name} ya está a la venta.`,
+      selling: {
+        stop: 'Dejar de vender',
+        stopFor: (name: string) => `Dejar de vender ${name}`,
+        title: 'Dejar de vender',
+        body: (name: string) =>
+          `${name} ya no se podrá comprar en la tienda. Quien ya lo compró conserva su acceso y el precio queda guardado. Para regresarlo a la venta, haz clic en su estatus, que dirá Fuera de la tienda.`,
+        stopped: (name: string) => `Listo, ${name} ya no está a la venta.`,
+      },
       sampleOn: (name: string) => `Listo, ${name} se ve sin pagar.`,
       sampleOff: (name: string) => `Listo, ${name} ya no es de muestra.`,
       sampleCourse: {
@@ -650,6 +744,19 @@ export const panelsLaneText = {
     alerts: {
       title: 'Avisos',
       showResolved: 'Mostrar también los atendidos',
+      /** El filtro por grupo del cajón de Avisos. Los grupos son los lugares donde se arregla cada aviso */
+      groups: {
+        label: 'Ver los avisos de',
+        all: 'Todos',
+        names: {
+          sales: 'Dinero',
+          person: 'Cuentas',
+          commissions: 'Comisiones y créditos',
+          other: 'Otros',
+        },
+        pageNote: (shown: number, total: number) =>
+          `Estas cuentas son de los ${String(shown)} avisos de esta página. En total hay ${String(total)}.`,
+      },
       empty: 'No hay avisos abiertos.',
       attend: 'Marcar como atendido',
       attendFor: (kind: string) => `Marcar como atendido el aviso ${kind}`,
@@ -681,7 +788,10 @@ export const panelsLaneText = {
         commission_cut_blocked:
           'El corte del mes está detenido por una compra devuelta, repite su comisión',
         credit_skipped: 'Compra sin créditos para quien invitó, parece la misma persona',
-        checkout_failed: 'No se pudo iniciar un pago',
+        course_payment_mismatch:
+          'Un alumno pagó un monto distinto al de su compra y no tiene acceso, revísalo en Ventas',
+        course_payment_conflict:
+          'Llegó un pago que ya pertenecía a otra compra y no dio acceso, revísalo en Ventas',
         course_refund_requested: 'Un alumno pidió una devolución',
         course_refund_failed: 'No se pudo devolver el dinero de una compra, revísalo',
         course_dispute_opened: 'El banco abrió una disputa por un cobro',
