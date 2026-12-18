@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LessonQuizSlot } from '@/features/store/LessonQuizSlot';
 import { contentLaneText } from '@/i18n/lanes/content';
 import type { LessonContext } from '@/data/usecases/lessonStudy';
+import type { QuizGradeItem } from '@/data/catalog/quizzes';
 import type { LoadLessonQuizzes, LoadQuizGradesFn } from './loaders';
+import { latestQuizScore, recordQuizScore } from './localQuizScores';
 
 afterEach(cleanup);
 
@@ -149,6 +151,93 @@ describe('Mis calificaciones desde la clase', () => {
     expect(link()).toBeNull();
   });
 
+  describe('último resultado', () => {
+    const QUIZ = 'a0000000-0000-4000-8000-000000000001';
+    const graded = (extra: Partial<QuizGradeItem> = {}): LoadQuizGradesFn => {
+      const quiz: QuizGradeItem = {
+        id: QUIZ,
+        title: 'Cuestionario a',
+        scope: 'lesson',
+        lessonId: LESSON,
+        lessonTitle: 'Clase dos',
+        questionCount: 3,
+        timeLimitSeconds: null,
+        canOpen: true,
+        attemptCount: 2,
+        bestScore: 90,
+        lastScore: 66.67,
+        lastAt: '2027-01-20T16:00:00Z',
+        attempts: [],
+        ...extra,
+      };
+      return () =>
+        Promise.resolve({
+          ok: true as const,
+          grades: {
+            course: { id: BLOCK, title: 'Bloque uno', subjectTitle: 'Materia' },
+            quizzes: [quiz],
+          },
+        });
+    };
+    const SERVER_AT = Date.parse('2027-01-20T16:00:00Z');
+    afterEach(() => {
+      localStorage.clear();
+    });
+
+    it('en un dispositivo donde nunca se contestó, muestra el que guarda el servidor', async () => {
+      renderWith(oneQuiz, graded());
+      expect(await screen.findByText(text.lastScore(67))).toBeVisible();
+      expect(screen.getByRole('link', { name: text.retryFor('Cuestionario a') })).toBeVisible();
+      expect(screen.queryByRole('link', { name: text.startFor('Cuestionario a') })).toBeNull();
+    });
+
+    it('el del servidor manda sobre uno más viejo de este dispositivo', async () => {
+      recordQuizScore(QUIZ, 40, SERVER_AT - 60_000);
+      renderWith(oneQuiz, graded());
+      expect(await screen.findByText(text.lastScore(67))).toBeVisible();
+      expect(screen.queryByText(text.lastScore(40))).toBeNull();
+    });
+
+    it('recién contestado aquí, el de este dispositivo es más nuevo y es el que se ve', async () => {
+      recordQuizScore(QUIZ, 100, SERVER_AT + 60_000);
+      const loadGrades = vi.fn(graded());
+      renderWith(oneQuiz, loadGrades);
+      await screen.findByRole('link', { name: text.history.gradesLink });
+      expect(screen.getByText(text.lastScore(100))).toBeVisible();
+      expect(screen.queryByText(text.lastScore(67))).toBeNull();
+    });
+
+    it('si el servidor no contesta o no trae la vista, queda el de este dispositivo', async () => {
+      recordQuizScore(QUIZ, 75);
+      const loadGrades = vi.fn<LoadQuizGradesFn>(() =>
+        Promise.resolve({ ok: false, reason: 'unavailable' }),
+      );
+      renderWith(oneQuiz, loadGrades);
+      expect(await screen.findByText(text.lastScore(75))).toBeVisible();
+      await vi.waitFor(() => {
+        expect(loadGrades).toHaveBeenCalledTimes(1);
+      });
+      expect(screen.getByText(text.lastScore(75))).toBeVisible();
+      expect(screen.getByRole('link', { name: text.retryFor('Cuestionario a') })).toBeVisible();
+    });
+
+    it('un cuestionario sin intentos en el servidor ni aquí se ofrece para contestar', async () => {
+      renderWith(
+        oneQuiz,
+        graded({ attemptCount: 0, lastScore: null, lastAt: null, bestScore: null }),
+      );
+      await screen.findByRole('link', { name: text.history.gradesLink });
+      expect(screen.getByRole('link', { name: text.startFor('Cuestionario a') })).toBeVisible();
+      expect(screen.queryByText(/Tu último resultado/)).toBeNull();
+      expect(screen.queryByText(text.lastDone)).toBeNull();
+    });
+
+    it('contestado sin preguntas calificadas dice que ya lo contestaste', async () => {
+      renderWith(oneQuiz, graded({ attemptCount: 1, lastScore: null }));
+      expect(await screen.findByText(text.lastDone)).toBeVisible();
+    });
+  });
+
   it('sin cuestionarios en la clase ni pregunta ni enlaza', async () => {
     const loadGrades = vi.fn(gradesOk);
     const { container } = renderWith(
@@ -168,5 +257,28 @@ describe('Mis calificaciones desde la clase', () => {
     await screen.findByRole('link', { name: /Contestar/ });
     expect(loadGrades).not.toHaveBeenCalled();
     expect(link()).toBeNull();
+  });
+});
+
+describe('latestQuizScore', () => {
+  const local = (score: number | null, at: number) => ({ score, at });
+  it('sin ninguno de los dos no hay resultado', () => {
+    expect(latestQuizScore(undefined, undefined)).toBeNull();
+  });
+
+  it('con uno solo usa ese', () => {
+    expect(latestQuizScore({ score: 80, at: 1000 }, undefined)).toEqual({ score: 80 });
+    expect(latestQuizScore(undefined, local(55, 1000))).toEqual({ score: 55 });
+  });
+
+  it('con los dos gana el servidor, salvo que el de este dispositivo sea más nuevo', () => {
+    expect(latestQuizScore({ score: 80, at: 2000 }, local(55, 1000))).toEqual({ score: 80 });
+    expect(latestQuizScore({ score: 80, at: 2000 }, local(55, 2000))).toEqual({ score: 80 });
+    expect(latestQuizScore({ score: 80, at: 2000 }, local(55, 3000))).toEqual({ score: 55 });
+  });
+
+  it('si el servidor no dice cuándo fue, el de este dispositivo es el que tiene fecha', () => {
+    expect(latestQuizScore({ score: 80, at: null }, local(55, 1000))).toEqual({ score: 55 });
+    expect(latestQuizScore({ score: 80, at: null }, undefined)).toEqual({ score: 80 });
   });
 });

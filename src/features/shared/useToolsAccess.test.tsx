@@ -2,7 +2,15 @@
 // El hook de acceso a herramientas y su candado en pregrado (C2). La regla está en hasToolsAccess, aquí se
 // prueba lo que el hook hace con ella: recordar el último valor, no abrir si no pudo comprobar, volver a
 // consultar al volver a la pestaña
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyAccessResult } from '@/data/catalog/myCourses';
@@ -180,6 +188,48 @@ describe('ToolsGate', () => {
     expect(screen.queryByText('Contenido de la herramienta')).toBeNull();
     fireEvent.click(screen.getByRole('button'));
     expect(await screen.findByText('Contenido de la herramienta')).toBeVisible();
+  });
+
+  describe('con un encabezado propio para cuando queda cerrada', () => {
+    const renderClosed = (load: LoadToolsAccess, audience: 'pregrado' | 'enarm' = 'pregrado') =>
+      render(
+        <MemoryRouter>
+          <ToolsGate
+            userId="user-1"
+            tool="repasar"
+            audience={audience}
+            options={{ load, now }}
+            header={<h1>Título</h1>}
+            closedHeader={<h1>Título con pestañas</h1>}
+          >
+            <p>Contenido de la herramienta</p>
+          </ToolsGate>
+        </MemoryRouter>,
+      );
+
+    it('con candado usa el encabezado de cerrada', async () => {
+      renderClosed(() => Promise.resolve(empty));
+      expect(await screen.findByText(contentLaneText.toolsLock.repasar.title)).toBeVisible();
+      expect(screen.getByRole('heading', { level: 1, name: 'Título con pestañas' })).toBeVisible();
+      expect(screen.queryByRole('heading', { level: 1, name: 'Título' })).toBeNull();
+    });
+
+    it('sin poder comprobar también', async () => {
+      renderClosed(() => Promise.resolve(failed));
+      expect(await screen.findByRole('alert')).toBeVisible();
+      expect(screen.getByRole('heading', { level: 1, name: 'Título con pestañas' })).toBeVisible();
+    });
+
+    it('mientras carga usa el de siempre, y abierta ninguno', async () => {
+      const loading = renderClosed(() => new Promise(() => undefined));
+      expect(screen.getByRole('heading', { level: 1, name: 'Título' })).toBeVisible();
+      expect(screen.queryByRole('heading', { level: 1, name: 'Título con pestañas' })).toBeNull();
+      loading.unmount();
+      localStorage.clear();
+      renderClosed(() => Promise.resolve(granted));
+      expect(await screen.findByText('Contenido de la herramienta')).toBeVisible();
+      expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    });
   });
 
   it('en la construcción del ENARM no consulta accesos y deja pasar si no hay plan que revisar', () => {

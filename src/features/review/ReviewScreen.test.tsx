@@ -215,6 +215,10 @@ describe('pantalla de Repasar', () => {
     );
 
     expect(await screen.findByText(t.review.doneTitle)).toBeVisible();
+    // Los XP no se ven en ninguna pantalla de pregrado, así que el cierre solo cuenta las tarjetas
+    expect(screen.getByText(t.b7.focusMode.reviewDone(1))).toBeVisible();
+    expect(screen.queryByText(t.review.doneBody(1, 0))).toBeNull();
+    expect(screen.queryByText(/XP/)).toBeNull();
     const { api, user } = app;
     await waitFor(async () => {
       const events = await api.repos.events.query({ userId: user.id });
@@ -226,7 +230,7 @@ describe('pantalla de Repasar', () => {
     });
   });
 
-  it('una tarjeta fallada pregunta la causa y la registra', async () => {
+  it('una tarjeta fallada no pregunta la causa, vuelve al final y no registra ninguna', async () => {
     const typing = userEvent.setup();
     app = await renderApp(SCREENS.review.path, { seed: seedDeck(false) });
     await typing.click(
@@ -236,19 +240,30 @@ describe('pantalla de Repasar', () => {
     await typing.click(
       screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.again}`) }),
     );
-    // Los siete motivos de Ricardo (4.23 del plan del cambio)
+    // Las causas del fallo son las del ENARM. En pregrado la tarjeta vuelve a salir sin ese paso, y era la última
+    expect(await screen.findByRole('button', { name: t.review.show })).toBeVisible();
+    expect(screen.getByText('¿Cuál es el tratamiento de primera línea?')).toBeVisible();
+    expect(screen.queryByText(t.review.causeQuestion)).toBeNull();
     for (const name of Object.values(t.review.causes)) {
-      expect(await screen.findByRole('button', { name })).toBeVisible();
+      expect(screen.queryByRole('button', { name })).toBeNull();
     }
-    await typing.click(screen.getByRole('button', { name: t.review.causes.knowledge }));
+    expect(screen.queryByText(t.review.doneTitle)).toBeNull();
     const { api, user } = app;
     await waitFor(async () => {
       const events = await api.repos.events.query({ userId: user.id });
-      expect(events.find((event) => event.type === 'cause_reported')?.payload).toMatchObject({
-        targetKind: 'card',
-        cause: 'knowledge',
+      expect(events.find((event) => event.type === 'card_reviewed')?.payload).toMatchObject({
+        rating: 'again',
       });
+      expect(events.some((event) => event.type === 'cause_reported')).toBe(false);
     });
+    // La segunda vez se recuerda y la sesión termina, sin hablar de XP
+    await typing.click(screen.getByRole('button', { name: t.review.show }));
+    await typing.click(
+      screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.good}`) }),
+    );
+    expect(await screen.findByText(t.review.doneTitle)).toBeVisible();
+    expect(screen.getByText(t.b7.focusMode.reviewDone(2))).toBeVisible();
+    expect(screen.queryByText(/XP/)).toBeNull();
   });
 
   it('con la seguridad encendida la pregunta antes de revelar y la registra', async () => {
@@ -284,20 +299,26 @@ describe('pantalla de Repasar', () => {
     (document.activeElement as HTMLElement | null)?.blur();
     await typing.keyboard(' ');
     expect(await screen.findByText('Amoxicilina')).toBeVisible();
-    // 1 es Otra vez. La tarjeta pregunta el motivo y 2 elige Tiempo
+    // 1 es Otra vez. En pregrado no pregunta el motivo y la tarjeta vuelve a salir
     await typing.keyboard('1');
-    expect(await screen.findByText(t.review.causeQuestion)).toBeVisible();
-    await typing.keyboard('2');
     const { api, user } = app;
     await waitFor(async () => {
       const events = await api.repos.events.query({ userId: user.id });
       expect(events.find((event) => event.type === 'card_reviewed')?.payload).toMatchObject({
         rating: 'again',
       });
-      expect(events.find((event) => event.type === 'cause_reported')?.payload).toMatchObject({
-        cause: 'time',
-      });
     });
+    await waitFor(() => {
+      expect(screen.queryByText('Amoxicilina')).toBeNull();
+    });
+    expect(screen.queryByText(t.review.causeQuestion)).toBeNull();
+    // Espacio la muestra de nuevo y 3 es Bien
+    await typing.keyboard(' ');
+    expect(await screen.findByText('Amoxicilina')).toBeVisible();
+    await typing.keyboard('3');
+    expect(await screen.findByText(t.review.doneTitle)).toBeVisible();
+    const events = await api.repos.events.query({ userId: user.id });
+    expect(events.some((event) => event.type === 'cause_reported')).toBe(false);
   });
 
   it('ninguna tarjeta lleva etiqueta de demostración por sí sola, queda el aviso global (4.1 del plan)', async () => {

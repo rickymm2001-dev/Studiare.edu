@@ -2,15 +2,17 @@
 // Configuración en pregrado. Sin la suscripción del ENARM ni su mes gratis por invitar, y en Privacidad solo los
 // permisos de lo que existe aquí. Los ajustes que son del ENARM se prueban en tests/enarm-en-pausa
 import 'fake-indexeddb/auto';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { usePreferences } from '@/app/preferences';
 import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { isPregradoBuild } from '@/config/audience';
 import { currentConsents } from '@/data/usecases/profile';
 import { consentTexts, privacyHint } from '@/i18n/consents';
 import { t } from '@/i18n/es-MX';
+import { accessLaneText } from '@/i18n/lanes/access';
 import { studentSyncTexts } from '@/i18n/studentSync';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -34,6 +36,18 @@ describe.runIf(isPregradoBuild())('Configuración en pregrado', () => {
     // Ningún enlace de la página lleva a la suscripción
     const links = screen.getAllByRole('link').map((link) => link.getAttribute('href') ?? '');
     expect(links.filter((href) => href.startsWith(SCREENS.subscription.path))).toEqual([]);
+  });
+
+  it('sin sesión invita a entrar a la cuenta, no a la bienvenida del ENARM', async () => {
+    app = await renderApp(SCREENS.settings.path);
+    await screen.findByRole('heading', { name: t.settingsPage.sections.profile }, WAIT);
+    act(() => {
+      usePreferences.setState({ sessionUserId: null });
+    });
+    const link = await screen.findByRole('link', { name: 'Entrar' }, WAIT);
+    expect(link).toHaveAttribute('href', accessLaneText.paths.signIn);
+    expect(screen.getByRole('heading', { name: 'Entra a tu cuenta para continuar' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Ir a la bienvenida' })).toBeNull();
   });
 
   it('en Privacidad solo están los permisos que aquí sirven de algo, sin el puntaje oficial', async () => {

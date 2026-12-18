@@ -3,7 +3,7 @@
 // publicó una versión nueva, la app pasa sola a esa versión en vez de enseñar el error (src/app/staleChunk.ts)
 import { render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetStaleChunkRecoveryForTests } from '@/app/staleChunk';
 import { t } from '@/i18n/core';
 
@@ -64,6 +64,43 @@ describe('RouteErrorScreen', () => {
     expect(applyLatestVersion).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(reportClientError).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('sin conexión', () => {
+    beforeEach(() => {
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('si el archivo no baja porque no hay red, dice que no hay conexión y no anuncia una versión nueva', async () => {
+      renderFailing(
+        new TypeError('Failed to fetch dynamically imported module: /assets/InviteScreen-abc.js'),
+      );
+      expect(
+        await screen.findByRole('heading', { level: 1, name: t.routeError.offlineTitle }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(t.routeError.offlineHeading)).toBeInTheDocument();
+      expect(screen.getByText(t.routeError.offlineDescription)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: t.states.error.retry })).toBeInTheDocument();
+      expect(screen.queryByText(t.routeError.updatingTitle)).not.toBeInTheDocument();
+      expect(screen.queryByText(t.routeError.updatingDescription)).not.toBeInTheDocument();
+      // No se gasta el intento de actualizar ni se reporta como error de la app
+      await Promise.resolve();
+      expect(applyLatestVersion).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem('studiare.version.recarga.v1')).toBeNull();
+      expect(reportClientError).not.toHaveBeenCalled();
+    });
+
+    it('otro error sin conexión sigue siendo el error de siempre', async () => {
+      renderFailing(new Error('Cannot read properties of undefined'));
+      expect(await screen.findByRole('heading', { name: t.routeError.title })).toBeInTheDocument();
+      expect(screen.queryByText(t.routeError.offlineDescription)).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(reportClientError).toHaveBeenCalledTimes(1);
+      });
     });
   });
 

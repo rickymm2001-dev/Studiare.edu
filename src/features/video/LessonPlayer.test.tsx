@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import type { Playback, PlaybackResult } from '@/data/video/lessonVideo';
 import { WATERMARK_INTERVAL_MS } from './WatermarkOverlay';
 import { LessonPlayer } from './LessonPlayer';
@@ -227,6 +228,36 @@ describe('LessonPlayer', () => {
     ).toBeInTheDocument();
     expect(container.querySelector('iframe')).toBeNull();
     expect(screen.queryByRole('button', { name: /intentar/i })).toBeNull();
+  });
+
+  it('sin sesión lo dice y ofrece Entrar, que regresa a la misma clase', async () => {
+    const load = vi.fn(() =>
+      Promise.resolve<PlaybackResult>({ ok: false, reason: 'unauthorized' }),
+    );
+    function Arrived() {
+      const state = useLocation().state as { from?: string } | null;
+      return <p>Regresa a {state?.from}</p>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/clase/L1?t=90']}>
+        <Routes>
+          <Route path="/clase/:id" element={<LessonPlayer lessonId="L1" load={load} />} />
+          <Route path="/acceso/entrar" element={<Arrived />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Tu sesión terminó')).toBeInTheDocument();
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(screen.queryByRole('button', { name: /intentar/i })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Entrar' }));
+    expect(await screen.findByText('Regresa a /clase/L1?t=90')).toBeInTheDocument();
+  });
+
+  it('los demás estados sin video no ofrecen Entrar', async () => {
+    const load = vi.fn(() => Promise.resolve<PlaybackResult>({ ok: false, reason: 'no_access' }));
+    render(<LessonPlayer lessonId="L1" load={load} />);
+    expect(await screen.findByText('Esta clase no está incluida en tu acceso')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Entrar' })).toBeNull();
   });
 
   it('el error de red deja volver a intentar', async () => {

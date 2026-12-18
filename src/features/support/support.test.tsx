@@ -309,6 +309,27 @@ describe('invitación a un grupo', () => {
     joinAt(fakeApi({ previewGroup: () => Promise.resolve({ ok: true, preview: null }) }));
     expect(await screen.findByText(text.join.notFound)).toBeVisible();
   });
+
+  it('si no se pudo leer el grupo lo dice y Reintentar lo vuelve a pedir', async () => {
+    const previewGroup = vi
+      .fn<CourseSupportApi['previewGroup']>()
+      .mockResolvedValueOnce({ ok: false, reason: 'failed' })
+      .mockRejectedValueOnce(new Error('sin red'))
+      .mockResolvedValueOnce({ ok: true, preview });
+    joinAt(fakeApi({ previewGroup }));
+    expect(await screen.findByText(text.mine.errors.failed)).toBeVisible();
+    expect(screen.queryByRole('button', { name: text.join.joinButton })).toBeNull();
+    // La base contestó que falló
+    fireEvent.click(screen.getByRole('button', { name: text.mine.errors.retry }));
+    await waitFor(() => {
+      expect(previewGroup).toHaveBeenCalledTimes(2);
+    });
+    // La red se cayó. Sigue habiendo cómo reintentar
+    fireEvent.click(await screen.findByRole('button', { name: text.mine.errors.retry }));
+    expect(await screen.findByRole('button', { name: text.join.joinButton })).toBeVisible();
+    expect(previewGroup).toHaveBeenCalledTimes(3);
+    expect(screen.queryByText(text.mine.errors.failed)).toBeNull();
+  });
 });
 
 const settings: StaffSupportSettings = {

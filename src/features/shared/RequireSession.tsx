@@ -3,17 +3,42 @@
 // siempre con un usuario real de la base activa.
 import { LogIn } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath, type ScreenKey } from '@/app/screens';
 import { useSession, type SessionState } from '@/app/session';
+import { isPregradoBuild } from '@/config/audience';
 import { t } from '@/i18n/es-MX';
+import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { LoadingState } from '@/ui/states/states';
 import { DemoEmptyCard } from './DemoEmptyCard';
 
 export type ReadySession = Extract<SessionState, { status: 'ready' }>;
+
+/**
+ * El botón del aviso sin sesión. En pregrado lleva a entrar a la cuenta y regresa a la misma pantalla, con el mismo
+ * estado de ruta que usa la compra. En el ENARM lleva a la bienvenida, donde se elige el perfil de este dispositivo
+ */
+export function SignedOutAction() {
+  const { pathname, search } = useLocation();
+  return (
+    <Button asChild className="self-start">
+      {isPregradoBuild() ? (
+        <Link to={accessLaneText.paths.signIn} state={{ from: `${pathname}${search}` }}>
+          <LogIn aria-hidden />
+          {t.session.goToWelcome}
+        </Link>
+      ) : (
+        <Link to={screenPath('onboarding')}>
+          <LogIn aria-hidden />
+          {t.session.goToWelcome}
+        </Link>
+      )}
+    </Button>
+  );
+}
 
 export function RequireSession({
   screen,
@@ -37,12 +62,7 @@ export function RequireSession({
             <CardTitle id="sin-sesion">{t.session.signedOutTitle}</CardTitle>
             <CardDescription>{t.session.signedOutBody}</CardDescription>
           </CardHeader>
-          <Button asChild className="self-start">
-            <Link to={screenPath('onboarding')}>
-              <LogIn aria-hidden />
-              {t.session.goToWelcome}
-            </Link>
-          </Button>
+          <SignedOutAction />
         </Card>
       </>
     );

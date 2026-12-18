@@ -1,4 +1,4 @@
-// Temario del curso en el panel de la clase. Lista las clases del bloque en su orden, marca la que estás viendo, dice
+// Temario de la unidad en el panel de la clase. Lista las clases de la unidad en su orden, marca la que estás viendo, dice
 // cuánto llevas visto de cada una y pone candado a las que no tienes. Una clase con candado sigue siendo un enlace,
 // porque lleva a su página donde se compra. Sin acceso a la clase actual este es el único contenido del panel, y si
 // ya había apuntes o tarjetas de ella, ofrece abrirlos en Estudio
@@ -122,16 +122,27 @@ function SyllabusRow({ entry, position }: { entry: SyllabusEntry; position: numb
   );
 }
 
+/** La unidad que sigue en el curso, ya con su destino */
+export interface NextUnitLink {
+  title: string;
+  href: string;
+  /** false si el alumno no tiene ninguna clase de esa unidad. El enlace lleva entonces a la ficha del curso */
+  open: boolean;
+}
+
 export function LessonSyllabusPanel({
   courseTitle,
   syllabus,
   existing = null,
   summary = null,
   scroll = false,
+  nextUnit = null,
 }: {
   courseTitle: string;
   syllabus: readonly SyllabusEntry[];
   existing?: ExistingStudy | null;
+  /** La unidad que sigue en el curso. Sin ella esta es la última, o el curso tiene una sola */
+  nextUnit?: NextUnitLink | null;
   /** Lo que va debajo del título, como el avance del curso */
   summary?: ReactNode;
   /** Con muchas clases la lista se desplaza sola y no alarga la página */
@@ -158,6 +169,15 @@ export function LessonSyllabusPanel({
           ))}
         </ol>
       )}
+      {nextUnit ? (
+        <Link
+          to={nextUnit.href}
+          className="inline-flex min-h-11 items-center gap-1 self-start font-semibold text-primary-ink underline underline-offset-4"
+        >
+          {nextUnit.open ? text.nextUnit(nextUnit.title) : text.nextUnitInCourse(nextUnit.title)}
+          <ChevronRight aria-hidden className="size-4 shrink-0" />
+        </Link>
+      ) : null}
       {hasLocked ? <p className="text-sm text-fg-muted">{text.lockedHint}</p> : null}
       {hasStudy ? (
         <section aria-labelledby="clase-estudio-previo" className="flex flex-col gap-2">

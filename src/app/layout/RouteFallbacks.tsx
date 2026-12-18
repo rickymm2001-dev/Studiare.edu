@@ -5,6 +5,7 @@ import { reportClientError } from '@/app/errorReporter';
 import {
   beginStaleChunkRecovery,
   canRecoverFromStaleChunk,
+  isOffline,
   isStaleChunkError,
 } from '@/app/staleChunk';
 import { t } from '@/i18n/core';
@@ -35,16 +36,34 @@ export function RouteErrorScreen() {
   // Después de publicar una versión nueva, la pantalla que el alumno aún no había abierto ya no existe en el
   // servidor. En vez de enseñarle un error, la app pasa sola a la versión nueva y recarga, una sola vez. Si vuelve
   // a fallar enseguida se muestra el error con su botón (src/app/staleChunk.ts)
+  // Sin conexión el archivo de la pantalla tampoco baja, y no es que haya versión nueva. Se dice que no hay red y no
+  // se gasta el intento de actualizar, que sí hará falta cuando la red vuelva
+  const [offline] = useState(() => !notFound && isStaleChunkError(error) && isOffline());
   const [updating] = useState(
-    () => !notFound && isStaleChunkError(error) && canRecoverFromStaleChunk(),
+    () => !notFound && !offline && isStaleChunkError(error) && canRecoverFromStaleChunk(),
   );
   useEffect(() => {
+    if (offline) return;
     if (updating) {
       if (beginStaleChunkRecovery()) void applyLatestVersion();
     } else if (!notFound) reportClientError('render', error);
-  }, [error, notFound, updating]);
+  }, [error, notFound, offline, updating]);
   if (notFound) {
     return <NotFoundScreen />;
+  }
+  if (offline) {
+    return (
+      <div className="mx-auto flex max-w-reading flex-col gap-4 p-4">
+        <ScreenHeader title={t.routeError.offlineTitle} />
+        <ErrorState
+          title={t.routeError.offlineHeading}
+          description={t.routeError.offlineDescription}
+          onRetry={() => {
+            window.location.reload();
+          }}
+        />
+      </div>
+    );
   }
   if (updating) {
     return (

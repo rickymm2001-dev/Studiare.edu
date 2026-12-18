@@ -72,6 +72,7 @@ export function LessonHeader({
   const facts = factsOf(page);
   const position = page.syllabus.findIndex((entry) => entry.current) + 1;
   const screenKey = tourScreenOfPath(useLocation().pathname);
+  const signedOut = useSignedOut();
   return (
     <header
       data-tour-screen={screenKey}
@@ -97,9 +98,11 @@ export function LessonHeader({
           {page.title}
         </h1>
         {facts ? <p className="text-sm leading-tight text-fg-muted">{facts}</p> : null}
-        {/* Una clase de muestra se ve sin comprarla, y aquí se dice */}
+        {/* Una clase de muestra se ve sin comprarla, y aquí se dice. Sin sesión dice también que hace falta la cuenta */}
         {page.canWatch && !page.hasAccess ? (
-          <p className="text-sm leading-tight text-fg-muted">{text.sampleNotice}</p>
+          <p className="text-sm leading-tight text-fg-muted">
+            {signedOut ? text.sampleNoticeSignedOut : text.sampleNotice}
+          </p>
         ) : null}
       </div>
       <div className="flex min-w-0 flex-col gap-2 lg:shrink-0 lg:flex-row lg:items-center">
@@ -149,23 +152,66 @@ export function LessonNav({ page }: { page: LessonPage }) {
   );
 }
 
+/**
+ * Lo que va en el lugar del video de una clase de muestra cuando no hay sesión. El servidor no entrega el video sin
+ * cuenta, así que en vez de un reproductor que falla se invita a crear la cuenta o a entrar, y se regresa a la clase
+ */
+export function SampleSignedOut({ page }: { page: LessonPage }) {
+  const paths = accessLaneText.paths;
+  const copy = text.sampleSignedOut;
+  const from = lessonPath(page.id);
+  return (
+    <section
+      aria-labelledby="clase-muestra-sin-sesion"
+      className="flex flex-col items-start gap-3 p-2 lg:p-4"
+    >
+      <h2 id="clase-muestra-sin-sesion" className="text-lg font-bold text-fg">
+        {copy.title}
+      </h2>
+      <p className="max-w-prose text-fg-muted">{copy.body}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild>
+          <Link to={paths.signUp} state={{ from }}>
+            {copy.signUp}
+          </Link>
+        </Button>
+        <Button asChild variant="secondary">
+          <Link to={paths.signIn} state={{ from }}>
+            {copy.signIn}
+          </Link>
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/** Si la unidad o el curso completo de la clase están a la venta. Con eso hay algo que comprar en la ficha del curso */
+const courseForSale = (page: LessonPage) => page.blockOffer !== null || page.subjectOffer !== null;
+
+/** Lo que dice el mensaje centrado. Solo promete las formas de compra que esta clase de verdad tiene */
+function noAccessBodyOf(page: LessonPage): string {
+  const course = courseForSale(page);
+  if (page.lessonOffer) return course ? text.noAccessBody : text.noAccessBodyLessonOnly;
+  return course ? text.noAccessBodyCourseOnly : text.noAccessBodyNotForSale;
+}
+
 /** El mensaje centrado de una clase que no está en el acceso del alumno (lámina 52) */
-export function NoAccessIntro({ className }: { className?: string }) {
+export function NoAccessIntro({ page, className }: { page: LessonPage; className?: string }) {
   return (
     <div className={cn('flex flex-col items-center gap-2 text-center', className)}>
       <h2 id="clase-sin-acceso" className="text-lg font-bold text-fg">
         {text.noAccessTitle}
       </h2>
-      <p className="text-xl text-fg-muted">{text.noAccessBody}</p>
+      <p className="text-xl text-fg-muted">{noAccessBodyOf(page)}</p>
     </div>
   );
 }
 
 /**
- * La compra de la clase sola. Es la compra directa de siempre (PurchasePanel), con las mismas piezas que BuyPanel
- * del catálogo. Sin sesión invita a crear la cuenta o a entrar y regresa a la clase. Una clase sin oferta lo dice
+ * La compra de la clase sola, con la compra directa de siempre (PurchasePanel) y las mismas piezas que BuyPanel del
+ * catálogo. Sin sesión invita a crear la cuenta o a entrar y regresa a la clase. Una clase sin oferta lo dice
  */
-export function LessonPurchase({ page }: { page: LessonPage }) {
+function LessonAlone({ page }: { page: LessonPage }) {
   const signedOut = useSignedOut();
   if (!page.lessonOffer) return <p className="text-sm text-fg-muted">{text.notForSale}</p>;
   if (signedOut) {
@@ -177,6 +223,24 @@ export function LessonPurchase({ page }: { page: LessonPage }) {
       title={page.title}
       priceMxn={page.lessonOffer.priceMxn}
     />
+  );
+}
+
+/**
+ * Lo que se puede comprar desde una clase con candado. La clase sola, si tiene precio, y el botón que lleva a la
+ * ficha del curso, donde están la unidad, el curso completo y el carrito. El carrito no se repite aquí. Si ni la
+ * unidad ni el curso están a la venta el botón no sale, porque en la ficha no habría nada que comprar
+ */
+export function LessonPurchase({ page }: { page: LessonPage }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <LessonAlone page={page} />
+      {courseForSale(page) ? (
+        <Button asChild variant={page.lessonOffer ? 'secondary' : 'primary'} className="self-start">
+          <Link to={blockPath(page.subjectSlug, page.blockSlug)}>{text.seeCourse}</Link>
+        </Button>
+      ) : null}
+    </div>
   );
 }
 

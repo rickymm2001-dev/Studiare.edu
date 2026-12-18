@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
+import { isPregradoBuild } from '@/config/audience';
 import type { DataApi } from '@/data/context';
 import { createEvent } from '@/data/events/createEvent';
 import type { FsrsCardState } from '@/data/schemas/common';
@@ -164,14 +165,20 @@ describe('temporizador de tarjeta', () => {
 });
 
 describe('flujo de sanguijuelas', () => {
-  /** Olvida la tarjeta que ya llevaba 7 olvidos y omite la causa */
+  /** La causa del fallo solo se pregunta en la construcción ENARM. En pregrado se pasa directo a lo que sigue */
+  async function skipCauseIfAsked(typing: ReturnType<typeof userEvent.setup>) {
+    if (isPregradoBuild()) return;
+    await typing.click(await screen.findByRole('button', { name: t.review.skipCause }));
+  }
+
+  /** Olvida la tarjeta que ya llevaba 7 olvidos y omite la causa, si se pregunta */
   async function failLeech(typing: ReturnType<typeof userEvent.setup>) {
     await startSession(typing);
     await typing.click(await screen.findByRole('button', { name: t.review.show }));
     await typing.click(
       screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.again}`) }),
     );
-    await typing.click(await screen.findByRole('button', { name: t.review.skipCause }));
+    await skipCauseIfAsked(typing);
   }
 
   it('al olvidarla por octava vez la atiende, sugiere qué hacer y se puede suspender', async () => {
@@ -206,7 +213,7 @@ describe('flujo de sanguijuelas', () => {
     await typing.click(
       screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.again}`) }),
     );
-    await typing.click(await screen.findByRole('button', { name: t.review.skipCause }));
+    await skipCauseIfAsked(typing);
     // El aviso sale al llegar al umbral y cada medio umbral, no en cada olvido
     expect(screen.queryByRole('region', { name: t.review.leech.title })).toBeNull();
     expect(await screen.findByRole('button', { name: t.review.show })).toBeVisible();

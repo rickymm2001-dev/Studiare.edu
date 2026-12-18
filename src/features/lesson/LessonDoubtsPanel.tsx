@@ -11,6 +11,7 @@ import { useLessonClock } from '../video/useLessonClock';
 import { groupDoubts, pendingDoubts, removeDoubt, useDoubts } from './doubts';
 import { MomentButton } from './MomentButton';
 import { sendDoubts } from './sendDoubts';
+import type { LessonSupportStatus } from './useLessonSupport';
 
 const text = lessonLaneText.doubts;
 
@@ -20,13 +21,22 @@ export function LessonDoubtsPanel({
   lessonId,
   lessonTitle,
   support,
+  supportStatus,
+  onRetrySupport,
 }: {
   userId: string;
   subjectSlug: string;
   lessonId: string;
   lessonTitle: string;
-  /** null si el curso no tiene WhatsApp con el instructor para este alumno */
+  /** null si el curso no tiene WhatsApp con el instructor para este alumno, o si todavía no se sabe */
   support: MySubjectSupport | null;
+  /**
+   * Cómo va la pregunta por el WhatsApp del curso, cuando no hay support. loading es que todavía no llega, y error que
+   * no se pudo preguntar. Sin él, no tener support es que el curso no lo tiene
+   */
+  supportStatus?: LessonSupportStatus;
+  /** Vuelve a preguntar, para el estado de error */
+  onRetrySupport?: () => void;
 }) {
   const clock = useLessonClock();
   const doubts = useDoubts(userId);
@@ -53,6 +63,21 @@ export function LessonDoubtsPanel({
             <WhatsAppIcon aria-hidden className="size-4" />
             {pending > 0 ? text.sendAll(pending) : text.sendNone}
           </Button>
+        </div>
+      ) : supportStatus === 'loading' ? (
+        <p role="status" className="m-0 text-sm text-fg-muted">
+          {text.supportLoading}
+        </p>
+      ) : supportStatus === 'error' ? (
+        <div className="flex flex-col items-start gap-2">
+          <p role="alert" className="m-0 text-sm text-fg-muted">
+            {text.supportError}
+          </p>
+          {onRetrySupport ? (
+            <Button type="button" variant="secondary" size="sm" onClick={onRetrySupport}>
+              {text.supportRetry}
+            </Button>
+          ) : null}
         </div>
       ) : (
         <p className="m-0 text-sm text-fg-muted">{text.noSupport}</p>

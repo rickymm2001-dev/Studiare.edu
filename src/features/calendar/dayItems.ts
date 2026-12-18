@@ -2,6 +2,7 @@
 // las tarjetas hechas, las sesiones terminadas, el plan por semanas, el examen y los retos de Party
 // en una lista de piezas con su texto corto para la píldora, su texto completo para el lector de
 // pantalla y su título para el detalle del día. Nada se inventa. Cada pieza sale de un dato real.
+import { isPregradoBuild } from '@/config/audience';
 import type { DayLoad } from '@/engines/fsrs';
 import type { SessionDone, StudyWeek } from '@/engines/studyCalendar';
 import { t } from '@/i18n/es-MX';
@@ -114,14 +115,17 @@ export function itemsForDay(day: string, context: DayContext): DayItem[] {
   return items;
 }
 
-/** A dónde lleva Empezar ahora. Con repasos pendientes a Repasar, si no al simulador. null fuera de hoy */
+/**
+ * A dónde lleva Empezar ahora. Con repasos pendientes a Repasar, si no al simulador. null fuera de hoy. Pregrado no
+ * tiene simulador, así que sin repasos no hay a dónde ir y el botón no sale
+ */
 export function startTarget(
   day: string,
   today: string,
   items: readonly DayItem[],
+  hasSimulator = !isPregradoBuild(),
 ): 'review' | 'simulatorSetup' | null {
   if (day !== today) return null;
-  return items.some((item) => item.kind === 'reviews' || item.kind === 'newCards')
-    ? 'review'
-    : 'simulatorSetup';
+  if (items.some((item) => item.kind === 'reviews' || item.kind === 'newCards')) return 'review';
+  return hasSimulator ? 'simulatorSetup' : null;
 }

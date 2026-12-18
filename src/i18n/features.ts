@@ -34,9 +34,13 @@ export const featureText = {
   plural,
   branchNames,
   session: {
-    signedOutTitle: 'Entra para continuar',
-    signedOutBody: 'Elige tu perfil o crea uno nuevo. Todo se guarda solo en este dispositivo.',
-    goToWelcome: 'Ir a la bienvenida',
+    // En pregrado no hay perfiles guardados en el dispositivo ni bienvenida. Se entra a la cuenta y se regresa a la
+    // pantalla en la que estabas
+    signedOutTitle: isPregradoBuild() ? 'Entra a tu cuenta para continuar' : 'Entra para continuar',
+    signedOutBody: isPregradoBuild()
+      ? 'Tus cursos, tus apuntes y tu avance están en tu cuenta. Al entrar regresas a esta pantalla.'
+      : 'Elige tu perfil o crea uno nuevo. Todo se guarda solo en este dispositivo.',
+    goToWelcome: isPregradoBuild() ? 'Entrar' : 'Ir a la bienvenida',
     demoEmptyTitle: 'La demostración está vacía',
     signOut: 'Cerrar sesión',
     simulatedLogin:

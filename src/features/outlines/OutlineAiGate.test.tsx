@@ -7,10 +7,12 @@
 import 'fake-indexeddb/auto';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeProxy } from '@/ai/testing/proxyFetch';
 import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
+import { isPregradoBuild } from '@/config/audience';
+import { writeStoredFlags } from '@/config/featureFlags';
 import { newId } from '@/data/ids';
 import { subscribe } from '@/data/testing/fixtures';
 import { createOutline, saveOutline } from '@/data/usecases/outlines';
@@ -50,6 +52,10 @@ beforeAll(() => {
 });
 
 let app: RenderedApp | undefined;
+// En pregrado el panel solo sale con los planes a la venta. Aquí se prueba el panel, así que van prendidos
+beforeEach(() => {
+  writeStoredFlags({ coursePlans: true });
+});
 afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
@@ -72,8 +78,8 @@ interface Line {
 }
 const node = (text: string, ...children: Line[]): Line => ({ id: newId(), text, children });
 
-/** Abre el apunte Diabetes de un alumno con un plan de pago y devuelve su panel de IA */
-async function openAiPanel(typing: ReturnType<typeof userEvent.setup>) {
+/** Abre el apunte Diabetes de un alumno con un plan de pago */
+async function openOutline(typing: ReturnType<typeof userEvent.setup>) {
   app = await renderApp(SCREENS.outlines.path, {
     seed: async (api, user) => {
       await subscribe(api, user);
@@ -88,8 +94,28 @@ async function openAiPanel(typing: ReturnType<typeof userEvent.setup>) {
     },
   });
   await typing.click(await screen.findByRole('link', { name: t.outlines.open('Diabetes') }, WAIT));
+}
+
+/** Abre el apunte y devuelve su panel de IA */
+async function openAiPanel(typing: ReturnType<typeof userEvent.setup>) {
+  await openOutline(typing);
   return screen.findByRole('region', { name: t.outlines.ai.title }, WAIT);
 }
+
+describe.runIf(isPregradoBuild())('tarjetas con IA desde el apunte, sin planes a la venta', () => {
+  it('el apunte no trae la sección ni su candado, aunque el alumno no tenga un plan', async () => {
+    writeStoredFlags({ coursePlans: false });
+    const proxy = fakeProxy({ engines: { flashcards: 'open' } });
+    vi.stubGlobal('fetch', proxy.fetch);
+    await openOutline(userEvent.setup());
+    // El apunte ya abrió, con sus líneas
+    expect(await screen.findByText(FIRST_LINE, undefined, WAIT)).toBeVisible();
+    expect(screen.queryByRole('region', { name: t.outlines.ai.title })).toBeNull();
+    expect(screen.queryByRole('heading', { name: t.outlines.ai.title })).toBeNull();
+    expect(screen.queryByRole('button', { name: t.outlines.ai.generate })).toBeNull();
+    expect(proxy.engineCalls()).toEqual([]);
+  });
+});
 
 describe('tarjetas con IA desde el apunte ante la compuerta', () => {
   it('con la compuerta cerrada no hay botón, se ve el aviso y no sale ninguna llamada a un motor', async () => {

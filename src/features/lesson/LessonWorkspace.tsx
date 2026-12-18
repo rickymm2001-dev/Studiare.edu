@@ -33,8 +33,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { Link } from 'react-router';
-import { screenPath } from '@/app/screens';
+import { Link, useLocation } from 'react-router';
 import { useSession } from '@/app/session';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { useDataApi } from '@/data/context';
@@ -48,14 +47,16 @@ import { contentLaneText } from '@/i18n/lanes/content';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { Button } from '@/ui/components/button';
 import { LoadingState } from '@/ui/states/states';
+import { accessLaneText } from '@/i18n/lanes/access';
 import { Tabs, type TabItem } from '../catalog/Tabs';
+import { useSignedOut } from '../catalog/useSignedOut';
 import type { ReadySession } from '../shared/RequireSession';
 import { ToolsGate } from '../shared/ToolsGate';
 import type { UseToolsAccessOptions } from '../shared/useToolsAccess';
 import { LessonMaterials, type LessonMaterialsProps } from '../store/LessonMaterials';
 import { LessonQuizList } from '../store/LessonQuizSlot';
 import { nextOpenLesson, type LessonPage, type SyllabusEntry } from '../store/lessonView';
-import { lessonPath } from '../store/paths';
+import { blockPath, lessonPath } from '../store/paths';
 import { useLoaded } from '../store/useLoaded';
 import { useLocalWatched } from '../video/localWatch';
 import { resolveWatchedPercent } from '@/engines/lessonCompletion';
@@ -74,8 +75,9 @@ import {
   LessonHeader,
   LessonPurchase,
   NoAccessIntro,
+  SampleSignedOut,
 } from './LessonPieces';
-import { LessonSyllabusPanel } from './LessonSyllabusPanel';
+import { LessonSyllabusPanel, type NextUnitLink } from './LessonSyllabusPanel';
 import { useDesktopLayout } from './useDesktopLayout';
 import { useLessonSupport, type LessonSupportOptions } from './useLessonSupport';
 import './lesson.css';
@@ -188,6 +190,7 @@ const PlayerRegion = memo(function PlayerRegion({
 /** Con sesión pasa los hijos. Sin ella invita a entrar, porque apuntes y tarjetas son de una cuenta */
 function WithSession({ children }: { children: (session: ReadySession) => ReactNode }) {
   const session = useSession();
+  const { pathname, search } = useLocation();
   if (session.status === 'loading') return <LoadingState label={lane.panelLoading} />;
   if (session.status !== 'ready') {
     return (
@@ -197,7 +200,10 @@ function WithSession({ children }: { children: (session: ReadySession) => ReactN
         </h2>
         <p className="text-fg-muted">{lane.needsSession.body}</p>
         <Button asChild className="self-start">
-          <Link to={screenPath('onboarding')}>{lane.needsSession.action}</Link>
+          {/* Entrar regresa a esta misma clase */}
+          <Link to={accessLaneText.paths.signIn} state={{ from: `${pathname}${search}` }}>
+            {lane.needsSession.action}
+          </Link>
         </Button>
       </section>
     );
@@ -222,6 +228,8 @@ export function LessonWorkspace({
   const [part, setPart] = useState(1);
   const [tab, setTab] = useState<StudyTab>('notes');
   const watching = page.canWatch;
+  // Sin sesión en la nube solo se llega aquí con una clase de muestra. El servidor no entrega su video sin cuenta
+  const signedOut = useSignedOut();
   const transcriptOn = isFeatureEnabled('lessonTranscript');
 
   const context = useMemo<LessonContext>(
@@ -238,17 +246,18 @@ export function LessonWorkspace({
   // acceso no se piden
   const loadQuizList = useCallback(
     () =>
-      watching
+      watching && !signedOut
         ? loadQuizzes(page.id)
         : Promise.resolve({ ok: false as const, reason: 'no_access' as const }),
-    [watching, loadQuizzes, page.id],
+    [watching, signedOut, loadQuizzes, page.id],
   );
   const quizzes = useLoaded(loadQuizList);
   // El seguimiento del curso se pide solo a quien tiene la clase. Una clase de muestra no lo trae
-  const support = useLessonSupport(page.subjectSlug, {
+  const lessonSupport = useLessonSupport(page.subjectSlug, {
     ...supportOptions,
     ...(page.hasAccess ? {} : { enabled: false }),
   });
+  const support = lessonSupport.support;
   const doubtTarget = useMemo(
     () => ({ subjectSlug: page.subjectSlug, lessonId: page.id, lessonTitle: page.title }),
     [page.subjectSlug, page.id, page.title],
@@ -280,10 +289,22 @@ export function LessonWorkspace({
 
   // La siguiente clase del temario a la que el alumno tiene acceso. El reproductor la ofrece al final, sin abrirla
   // solo. Va memoizada porque el reproductor también lo está
+  // Al acabar las clases abiertas de la unidad ofrece la primera abierta de la unidad que sigue
   const nextLesson = useMemo(() => {
-    const next = nextOpenLesson(page.syllabus);
+    const next = nextOpenLesson(page.syllabus) ?? page.nextUnit?.firstOpen ?? null;
     return next ? { title: next.title, href: lessonPath(next.id) } : null;
-  }, [page.syllabus]);
+  }, [page.syllabus, page.nextUnit]);
+  // La unidad que sigue en el curso, para el pie del temario. Si el alumno no tiene ninguna de sus clases lleva a
+  // la ficha del curso con esa unidad, donde se compra
+  const nextUnit = useMemo<NextUnitLink | null>(() => {
+    const unit = page.nextUnit;
+    if (!unit) return null;
+    return {
+      title: unit.title,
+      open: unit.firstOpen !== null,
+      href: unit.firstOpen ? lessonPath(unit.firstOpen.id) : blockPath(page.subjectSlug, unit.slug),
+    };
+  }, [page.nextUnit, page.subjectSlug]);
 
   // La marca de clase vista de esta clase. Empieza con lo que dijo el servidor y cambia al tocar el botón
   const [seenOverride, setSeenOverride] = useState<boolean | null>(null);
@@ -312,7 +333,7 @@ export function LessonWorkspace({
       <div ref={rootRef} className="flex w-full min-w-0 flex-col">
         <LessonCrumbs page={page} />
         <LessonHeader page={page} className="mt-1 lg:mt-2" />
-        {page.deviceBlocked ? null : <NoAccessIntro className="mt-6 lg:mt-9" />}
+        {page.deviceBlocked ? null : <NoAccessIntro page={page} className="mt-6 lg:mt-9" />}
         <div className="mt-6 grid gap-6 lg:mt-9 lg:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="min-w-0 lg:self-start">
             {page.deviceBlocked ? <DeviceBlocked /> : <LessonPurchase page={page} />}
@@ -326,6 +347,7 @@ export function LessonWorkspace({
                 courseTitle={page.blockTitle}
                 syllabus={page.syllabus}
                 existing={existing ?? null}
+                nextUnit={nextUnit}
               />
             </aside>
             <LessonBackLinks page={page} />
@@ -379,6 +401,8 @@ export function LessonWorkspace({
           lessonId={page.id}
           lessonTitle={page.title}
           support={support}
+          supportStatus={lessonSupport.status}
+          onRetrySupport={lessonSupport.retry}
         />
       )}
     </WithSession>
@@ -408,7 +432,9 @@ export function LessonWorkspace({
       lessonContext={context}
     />
   );
-  const courseAside = <LessonCourseAside syllabus={syllabus} courseTitle={page.blockTitle} />;
+  const courseAside = (
+    <LessonCourseAside syllabus={syllabus} courseTitle={page.blockTitle} nextUnit={nextUnit} />
+  );
   // Una clase de muestra se ve sin comprarla, pero sus materiales son de quien la tiene
   const files = page.hasAccess ? <LessonMaterials lessonId={page.id} {...materials} /> : null;
 
@@ -469,13 +495,17 @@ export function LessonWorkspace({
             className="sticky top-[calc(3rem+1px)] z-20 -mx-5 scroll-mt-16 bg-canvas px-5 py-2 lg:relative lg:top-auto lg:z-auto lg:mx-0 lg:flex lg:min-w-0 lg:flex-col lg:justify-center lg:rounded-2xl lg:border lg:border-line lg:bg-surface lg:p-3"
           >
             <div className="relative">
-              <PlayerRegion
-                lessonId={page.id}
-                part={part}
-                onPartChange={onPartChange}
-                viewerId={userId ?? ''}
-                nextLesson={nextLesson}
-              />
+              {signedOut ? (
+                <SampleSignedOut page={page} />
+              ) : (
+                <PlayerRegion
+                  lessonId={page.id}
+                  part={part}
+                  onPartChange={onPartChange}
+                  viewerId={userId ?? ''}
+                  nextLesson={nextLesson}
+                />
+              )}
             </div>
           </div>
           <aside

@@ -392,5 +392,9 @@ export const t = {
     reload: 'Recargar',
     updatingTitle: 'Actualizando Studiare',
     updatingDescription: 'Hay una versión nueva. La estamos cargando, tarda unos segundos.',
+    // Sin red, la pantalla que todavía no se había abierto no baja. No es una versión nueva
+    offlineTitle: 'Sin conexión',
+    offlineHeading: 'No pudimos abrir esta pantalla',
+    offlineDescription: 'No hay conexión a internet. Revisa tu red y vuelve a intentar.',
   },
 } as const;

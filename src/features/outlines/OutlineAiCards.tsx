@@ -13,7 +13,9 @@ import {
   type OutlineProposal,
 } from '@/ai/outlineCards';
 import { AiAccessNotice } from '@/ai/AiAccessNotice';
+import { isPregradoBuild } from '@/config/audience';
 import { PLANS } from '@/config/billing';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
 import type { Outline } from '@/data/schemas/outlines';
@@ -43,6 +45,9 @@ interface AiProps {
 }
 
 export function OutlineAiCards(props: AiProps) {
+  // En pregrado solo con los planes a la venta, que son los que traen la IA. Sin ellos no sale ni su candado, que no
+  // tendría a dónde llevar y le saldría a quien ya pagó su curso. Es la misma regla de AiCardsCard, en Mazos
+  if (isPregradoBuild() && !isFeatureEnabled('coursePlans')) return null;
   return (
     <section aria-labelledby="ia-del-apunte" className="flex flex-col gap-3">
       <h2 id="ia-del-apunte" className="flex items-center gap-2 text-base font-semibold">

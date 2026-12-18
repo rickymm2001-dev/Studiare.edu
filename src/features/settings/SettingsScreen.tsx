@@ -9,12 +9,11 @@
 // Apariencia. En Perfil también va la tarjeta Invita y gana un mes de los referidos, abierta en
 // cualquier plan (4.3 del plan del cambio, B7), y desde B10 Facturas, justo después de Tu plan, solo
 // con la cuenta de la nube conectada.
-import { LogIn, SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router';
 import { useCloud } from '@/app/cloudState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
-import { screenPath } from '@/app/screens';
 import { useSession } from '@/app/session';
 import { PLANS } from '@/config/billing';
 import { t } from '@/i18n/es-MX';
@@ -32,7 +31,7 @@ import { SessionCard } from '../profile/SessionCard';
 import { useSubscription } from '../profile/useSubscription';
 import { reviewSettingsLinkState, reviewSettingsPath } from '../review/settings/panelParam';
 import { DemoEmptyCard } from '../shared/DemoEmptyCard';
-import type { ReadySession } from '../shared/RequireSession';
+import { SignedOutAction, type ReadySession } from '../shared/RequireSession';
 import { useAccount } from '../shared/useAccount';
 import { AppearanceSettings } from './AppearanceSettings';
 import { AccessSettingsCard } from '../access/AccessSettingsCard';
@@ -84,12 +83,7 @@ export function SettingsScreen() {
               <CardTitle id="configuracion-sin-sesion">{t.session.signedOutTitle}</CardTitle>
               <CardDescription>{t.settingsPage.signedOut.body}</CardDescription>
             </CardHeader>
-            <Button asChild className="self-start">
-              <Link to={screenPath('onboarding')}>
-                <LogIn aria-hidden />
-                {t.session.goToWelcome}
-              </Link>
-            </Button>
+            <SignedOutAction />
           </Card>
         )}
         <SettingsSectionBlock id="apariencia" title={t.settingsPage.sections.appearance}>

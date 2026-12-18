@@ -93,12 +93,14 @@ function PregradoToolsGate({
   userId,
   tool,
   header,
+  closedHeader = header,
   children,
   options,
 }: {
   userId: string;
   tool: GatedTool;
   header?: ReactNode;
+  closedHeader?: ReactNode;
   children: ReactNode;
   options?: UseToolsAccessOptions;
 }) {
@@ -115,7 +117,7 @@ function PregradoToolsGate({
   if (access.open === undefined) {
     return (
       <>
-        {header}
+        {closedHeader}
         <ErrorState
           title={text.checkFailedTitle}
           description={text.checkFailedBody}
@@ -126,7 +128,7 @@ function PregradoToolsGate({
   }
   return (
     <>
-      {header}
+      {closedHeader}
       <ToolsLocked tool={tool} />
     </>
   );
@@ -138,6 +140,12 @@ export interface ToolsGateProps {
   children: ReactNode;
   /** El título de la pantalla, para las vistas de carga, aviso y candado cuando la pantalla no lo trae afuera */
   header?: ReactNode;
+  /**
+   * Lo que va arriba cuando la herramienta se queda cerrada, con candado o sin poder comprobar el acceso. Sirve para
+   * lo que debe seguir a la mano sin curso activo, como las pestañas de Estudio y los ajustes del repaso. Mientras
+   * carga se usa header, para no montar algo que un instante después monta la pantalla. Sin él vale header
+   */
+  closedHeader?: ReactNode;
   /** Lo de ENARM, tal como estaba. Sin él, esa construcción deja pasar */
   plan?: { feature: PlanLock; locked?: ReactNode };
   /** Cambia solo en pruebas */
@@ -150,6 +158,7 @@ export function ToolsGate({
   tool,
   children,
   header,
+  closedHeader,
   plan,
   audience = AUDIENCE,
   options,
@@ -160,6 +169,7 @@ export function ToolsGate({
         userId={userId}
         tool={tool}
         {...(header !== undefined ? { header } : {})}
+        {...(closedHeader !== undefined ? { closedHeader } : {})}
         {...(options !== undefined ? { options } : {})}
       >
         {children}

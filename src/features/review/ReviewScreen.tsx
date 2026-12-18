@@ -141,11 +141,39 @@ export function ReviewScreen() {
               description={t.screens.review.description}
             />
           }
+          closedHeader={<ClosedHeader session={session} />}
         >
           <ReviewLoader session={session} />
         </ToolsGate>
       )}
     </RequireSession>
+  );
+}
+
+/**
+ * Lo que queda arriba del candado, o del aviso de que no se pudo comprobar el acceso, cuando Repasar no abre. Sin un
+ * curso activo el alumno sigue viendo las pestañas de Estudio, para llegar a sus mazos y a Buscar, que quedan en
+ * consulta, y los ajustes del repaso siguen abriendo, porque el Pomodoro y los recordatorios enlazan a
+ * /repasar?ajustes. No trae las ayudas de carga diaria, que necesitan las tarjetas del repaso
+ */
+function ClosedHeader({ session }: { session: ReadySession }) {
+  const panel = useReviewSettingsPanel();
+  return (
+    <>
+      <ScreenHeader
+        title={t.screens.review.title}
+        description={t.screens.review.description}
+        actions={
+          <ReviewSettingsButton
+            onOpen={() => {
+              panel.open();
+            }}
+          />
+        }
+      />
+      <StudyTabs />
+      <ReviewSettingsDialog session={session} focus={panel.focus} onClose={panel.close} />
+    </>
   );
 }
 
@@ -616,15 +644,17 @@ function ReviewSession({
     setStep('done');
   };
 
-  const next = (skipped: ReadonlySet<string> = removed) => {
+  // upcoming es la cola con la que se avanza. Quien acaba de regresar una tarjeta al final la pasa ya con ella,
+  // porque el estado todavía trae la cola de antes
+  const next = (skipped: ReadonlySet<string> = removed, upcoming: readonly string[] = queue) => {
     // Salta las tarjetas que se suspendieron en esta sesión
     let nextPosition = position + 1;
-    while (nextPosition < queue.length && skipped.has(queue[nextPosition] as string)) {
+    while (nextPosition < upcoming.length && skipped.has(upcoming[nextPosition] as string)) {
       nextPosition += 1;
     }
     setPosition(nextPosition);
     setConfidence(null);
-    if (nextPosition >= queue.length) void finish({ reason: 'completed' });
+    if (nextPosition >= upcoming.length) void finish({ reason: 'completed' });
     else setStep(settings.cardConfidenceStep ? 'confidence' : 'front');
   };
 
@@ -680,11 +710,21 @@ function ReviewSession({
     // Una tarjeta fallada vuelve al final de la sesión
     if (rating === 'again') {
       setQueue((current) => [...current, card.id]);
-      setPendingCause(card.id);
       // Si este olvido la vuelve sanguijuela se atiende justo después de la causa
-      if (leechHit(before?.lapses ?? 0, outcome.state.lapses, config.thresholds.leechLapses)) {
-        setLeech({ cardId: card.id, lapses: outcome.state.lapses });
+      const becameLeech = leechHit(
+        before?.lapses ?? 0,
+        outcome.state.lapses,
+        config.thresholds.leechLapses,
+      );
+      if (becameLeech) setLeech({ cardId: card.id, lapses: outcome.state.lapses });
+      // Las causas del fallo son las del ENARM y en pregrado nadie las lee, así que ahí no se preguntan. Se pasa
+      // directo a la sanguijuela, si la hay, o a la tarjeta que sigue
+      if (isPregradoBuild()) {
+        if (becameLeech) setStep('leech');
+        else next(removed, [...queue, card.id]);
+        return;
       }
+      setPendingCause(card.id);
       setStep('cause');
       return;
     }
@@ -852,7 +892,8 @@ function ReviewSession({
             </CardTitle>
             <CardDescription>
               {reviewed > 0
-                ? focus
+                ? // Los XP no se ven en ninguna pantalla de pregrado, así que ahí el cierre solo cuenta las tarjetas
+                  focus || isPregradoBuild()
                   ? t.b7.focusMode.reviewDone(reviewed)
                   : t.review.doneBody(reviewed, xpGained)
                 : t.review.nothingDue}
@@ -1155,7 +1196,7 @@ function ReviewSession({
             counters={counters}
             current={counterKindOf(state)}
             activeMs={study.activeMs}
-            xpText={lastXp > 0 && !focus ? t.review.xpGained(lastXp) : ''}
+            xpText={lastXp > 0 && !focus && !isPregradoBuild() ? t.review.xpGained(lastXp) : ''}
           />
           <PomodoroCard session={session} onOpenSettings={onOpenSettings} />
           {canEditCard || outlineId || lessonAt ? (

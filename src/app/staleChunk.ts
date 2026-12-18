@@ -1,7 +1,8 @@
 // Cuando se publica una versión nueva, los archivos de las pantallas de la versión anterior dejan de existir en el
 // servidor. Quien tenía la app abierta y entra a una pantalla que todavía no había bajado recibe un error al
 // importarla. Aquí se reconoce ese error y se decide si vale la pena pasar sola a la versión nueva, una sola vez
-// por ventana de tiempo, para no quedar recargando sin fin si el fallo es otro (sin red, por ejemplo). No toca React.
+// por ventana de tiempo, para no quedar recargando sin fin si el fallo es otro. Sin conexión el mismo error sale sin
+// que haya versión nueva, así que antes de anunciarla se pregunta al navegador si hay red (isOffline). No toca React.
 
 const KEY = 'studiare.version.recarga.v1';
 
@@ -28,6 +29,16 @@ export function isStaleChunkError(error: unknown): boolean {
           ? String(error.message)
           : '';
   return PATTERNS.some((pattern) => pattern.test(message));
+}
+
+/**
+ * true si el navegador dice que no hay conexión. Sin red, el archivo de una pantalla tampoco baja, y eso no quiere
+ * decir que haya una versión nueva. Solo es true cuando el navegador lo afirma. Si no lo sabe, se sigue como siempre
+ */
+export function isOffline(
+  nav: Pick<Navigator, 'onLine'> | null = typeof navigator === 'undefined' ? null : navigator,
+): boolean {
+  return nav?.onLine === false;
 }
 
 type RecoveryStorage = Pick<Storage, 'getItem' | 'setItem'>;

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionDone, StudyWeek } from '@/engines/studyCalendar';
 import { t } from '@/i18n/es-MX';
+import { isPregradoBuild } from '@/config/audience';
 import { itemsForDay, startTarget, type DayContext } from './dayItems';
 
 const text = t.calendar;
@@ -87,8 +88,25 @@ describe('itemsForDay', () => {
 describe('startTarget', () => {
   it('hoy con repasos lleva a Repasar, sin repasos al simulador y otro día no lleva a nada', () => {
     const today = itemsForDay('2026-10-24', context);
-    expect(startTarget('2026-10-24', '2026-10-24', today)).toBe('review');
-    expect(startTarget('2026-10-24', '2026-10-24', [])).toBe('simulatorSetup');
-    expect(startTarget('2026-10-27', '2026-10-24', itemsForDay('2026-10-27', context))).toBeNull();
+    expect(startTarget('2026-10-24', '2026-10-24', today, true)).toBe('review');
+    expect(startTarget('2026-10-24', '2026-10-24', [], true)).toBe('simulatorSetup');
+    expect(
+      startTarget('2026-10-27', '2026-10-24', itemsForDay('2026-10-27', context), true),
+    ).toBeNull();
+  });
+
+  it('sin simulador, hoy con repasos lleva a Repasar y sin repasos no lleva a nada', () => {
+    const today = itemsForDay('2026-10-24', context);
+    expect(startTarget('2026-10-24', '2026-10-24', today, false)).toBe('review');
+    expect(startTarget('2026-10-24', '2026-10-24', [], false)).toBeNull();
+    // Una sesión terminada sola no es un repaso pendiente
+    const onlySessions = today.filter((item) => item.kind === 'session' || item.kind === 'done');
+    expect(startTarget('2026-10-24', '2026-10-24', onlySessions, false)).toBeNull();
+  });
+
+  it('por omisión sigue a la audiencia de la construcción', () => {
+    expect(startTarget('2026-10-24', '2026-10-24', [])).toBe(
+      isPregradoBuild() ? null : 'simulatorSetup',
+    );
   });
 });

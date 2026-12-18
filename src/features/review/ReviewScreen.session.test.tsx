@@ -113,12 +113,15 @@ describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
     expect(cell(t.review.sessionStats.good)).toHaveTextContent('1');
     expect(cell(t.review.sessionStats.again)).toHaveTextContent('0');
 
-    // Otra vez cuenta en su celda y vuelve a preguntar la causa como siempre
+    // Otra vez cuenta en su celda. En pregrado no pregunta la causa y sigue con la tarjeta siguiente
     await typing.click(screen.getByRole('button', { name: t.review.show }));
     await typing.click(rating('again'));
-    expect(await screen.findByText(t.review.causeQuestion)).toBeVisible();
-    expect(cell(t.review.sessionStats.done)).toHaveTextContent('2');
+    await waitFor(() => {
+      expect(cell(t.review.sessionStats.done)).toHaveTextContent('2');
+    });
     expect(cell(t.review.sessionStats.again)).toHaveTextContent('1');
+    expect(screen.queryByText(t.review.causeQuestion)).toBeNull();
+    expect(await screen.findByRole('button', { name: t.review.show })).toBeVisible();
   });
 
   it('dice desde cuándo venció la tarjeta y cita la fuente de una tarjeta generada', async () => {

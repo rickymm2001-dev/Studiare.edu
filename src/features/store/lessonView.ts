@@ -31,6 +31,14 @@ export interface SyllabusEntry {
   current: boolean;
 }
 
+/** La unidad que sigue a la de la clase dentro del mismo curso. La clase 6 de 6 de una unidad no es el fin del curso */
+export interface NextUnit {
+  title: string;
+  slug: string;
+  /** Su primera clase abierta para el alumno. null si todas tienen candado */
+  firstOpen: LessonNeighbor | null;
+}
+
 export interface LessonPage {
   id: string;
   /** El curso, que es el bloque. Con él se arman los mazos y el apunte de la clase */
@@ -59,9 +67,15 @@ export interface LessonPage {
   lessonOffer: StoreOffer | null;
   blockOffer: StoreOffer | null;
   subjectOffer: StoreOffer | null;
+  /**
+   * La clase anterior y la siguiente. Dentro de la unidad son las vecinas del temario. En la primera y en la última
+   * clase de la unidad cruzan a la unidad vecina del mismo curso, a una clase que el alumno tenga abierta
+   */
   previous: LessonNeighbor | null;
   next: LessonNeighbor | null;
-  /** Todas las clases del curso, en su orden */
+  /** La unidad que sigue en el curso, si la hay */
+  nextUnit: NextUnit | null;
+  /** Las clases de la unidad, en su orden */
   syllabus: SyllabusEntry[];
 }
 
@@ -74,16 +88,51 @@ export interface LessonSources {
   access: MyAccessResult;
 }
 
+/** Una unidad del curso con sus clases, como la traen la vitrina y Mis cursos */
+interface UnitOutline {
+  id: string;
+  slug: string;
+  title: string;
+  lessons: readonly { id: string; title: string; isFreeSample?: boolean }[];
+}
+
+const neighborOf = (lesson: LessonNeighbor | undefined): LessonNeighbor | null =>
+  lesson ? { id: lesson.id, title: lesson.title } : null;
+
+/**
+ * La clase anterior, la siguiente y la unidad que sigue. Dentro de la unidad son las vecinas del temario, con
+ * candado o sin él, como siempre. En la orilla de la unidad se cruza a la unidad vecina del mismo curso, a la última
+ * clase abierta de la anterior o a la primera abierta de la siguiente. Una unidad sin clases se salta. Solo usa lo
+ * que la página ya cargó
+ */
 function neighbors(
-  lessons: readonly LessonNeighbor[],
-  id: string,
-): Pick<LessonPage, 'previous' | 'next'> {
-  const index = lessons.findIndex((lesson) => lesson.id === id);
-  const at = (position: number): LessonNeighbor | null => {
-    const found = index >= 0 ? lessons[position] : undefined;
-    return found ? { id: found.id, title: found.title } : null;
+  units: readonly UnitOutline[],
+  blockId: string,
+  lessonId: string,
+  isOpen: (unit: UnitOutline, lesson: UnitOutline['lessons'][number]) => boolean,
+): Pick<LessonPage, 'previous' | 'next' | 'nextUnit'> {
+  const unitIndex = units.findIndex((unit) => unit.id === blockId);
+  const unit = units[unitIndex];
+  const index = unit ? unit.lessons.findIndex((lesson) => lesson.id === lessonId) : -1;
+  if (!unit || index < 0) return { previous: null, next: null, nextUnit: null };
+  const openOf = (other: UnitOutline) => other.lessons.filter((lesson) => isOpen(other, lesson));
+  const before = units
+    .slice(0, unitIndex)
+    .reverse()
+    .find((other) => other.lessons.length > 0);
+  const after = units.slice(unitIndex + 1).find((other) => other.lessons.length > 0);
+  const nextUnit: NextUnit | null = after
+    ? { title: after.title, slug: after.slug, firstOpen: neighborOf(openOf(after)[0]) }
+    : null;
+  return {
+    previous:
+      index > 0 ? neighborOf(unit.lessons[index - 1]) : neighborOf(before && openOf(before).at(-1)),
+    next:
+      index < unit.lessons.length - 1
+        ? neighborOf(unit.lessons[index + 1])
+        : (nextUnit?.firstOpen ?? null),
+    nextUnit,
   };
-  return { previous: at(index - 1), next: at(index + 1) };
 }
 
 /**
@@ -173,10 +222,33 @@ export function resolveLesson(
     }
   }
 
+  // Todo lo que el alumno tiene en Mis cursos, de cualquier unidad. Con eso se sabe a qué clase de la unidad vecina
+  // puede cruzar
+  const ownedIds = new Set<string>();
+  if (courses.ok) {
+    for (const subject of courses.courses.subjects) {
+      for (const block of subject.blocks) {
+        for (const lesson of block.lessons) ownedIds.add(lesson.id);
+      }
+    }
+  }
+  const opens =
+    (subjectId: string) => (unit: UnitOutline, lesson: UnitOutline['lessons'][number]) =>
+      ownedIds.has(lesson.id) ||
+      lesson.isFreeSample === true ||
+      coveringAccess(accessRows, { subjectId, blockId: unit.id, lessonId: lesson.id }, now) !==
+        null;
+
   if (owned) {
     const offerSource = fromCatalog;
     const mine = new Map(owned.siblings.map((lesson) => [lesson.id, lesson]));
     const { subjectId, blockId } = owned;
+    // La vitrina trae el curso completo, con lo que el alumno aún no tiene. Si no está, las unidades de Mis cursos
+    const units: readonly UnitOutline[] = fromCatalog
+      ? fromCatalog.subject.blocks
+      : ((courses.ok
+          ? courses.courses.subjects.find((subject) => subject.id === subjectId)?.blocks
+          : undefined) ?? []);
     return {
       kind: 'ready',
       page: {
@@ -198,8 +270,7 @@ export function resolveLesson(
         lessonOffer: offerSource?.lesson.offer ?? null,
         blockOffer: offerSource?.block.offer ?? null,
         subjectOffer: offerSource?.subject.offer ?? null,
-        // La vitrina trae el bloque completo, con lo que el alumno aún no tiene. Si no está, el de Mis cursos
-        ...neighbors(fromCatalog ? fromCatalog.block.lessons : owned.siblings, lessonId),
+        ...neighbors(units, blockId, lessonId, opens(subjectId)),
         syllabus: buildSyllabus(
           fromCatalog ? fromCatalog.block.lessons : owned.siblings,
           lessonId,
@@ -249,7 +320,7 @@ export function resolveLesson(
       lessonOffer: lesson.offer,
       blockOffer: block.offer,
       subjectOffer: subject.offer,
-      ...neighbors(block.lessons, lessonId),
+      ...neighbors(subject.blocks, block.id, lessonId, opens(subject.id)),
       syllabus: buildSyllabus(
         block.lessons,
         lessonId,

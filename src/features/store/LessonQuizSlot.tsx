@@ -4,11 +4,17 @@
 // de la tarjeta son las de la lámina 49 del rediseño de Ricardo
 // Debajo de la lista va el enlace a Mis calificaciones del curso, solo cuando esa vista existe. Se sabe preguntando
 // al servidor por las calificaciones del curso, igual que la pantalla del cuestionario solo lo ofrece con las
-// funciones nuevas en la base
+// funciones nuevas en la base. Esa misma respuesta trae el último resultado de cada cuestionario, que es el que se
+// muestra. El que guarda este dispositivo queda de respaldo
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { LessonQuizzesResult, QuizListItem } from '@/data/catalog/quizzes';
-import { useQuizScores } from '@/features/quiz/localQuizScores';
+import {
+  latestQuizScore,
+  useQuizScores,
+  type ServerQuizScore,
+} from '@/features/quiz/localQuizScores';
+import { roundScore } from '@/features/quiz/quizHistory';
 import {
   defaultLoadLessonQuizzes,
   defaultLoadQuizGrades,
@@ -37,7 +43,7 @@ function Meta({ item }: { item: QuizListItem }) {
   return <span className="text-sm leading-tight text-fg-muted">{parts.join('. ')}</span>;
 }
 
-/** Tu último resultado en este dispositivo, con el color de qué tan bien te fue */
+/** Tu último resultado, con el color de qué tan bien te fue */
 function LastScore({ score }: { score: number | null }) {
   const tone =
     score === null
@@ -55,20 +61,41 @@ function LastScore({ score }: { score: number | null }) {
 }
 
 /**
- * Si Mis calificaciones existe para ese curso. Sin curso no pregunta. Mientras no llega la respuesta, o si el
- * servidor todavía no trae esa vista o falla, es false y el enlace no sale
+ * Las calificaciones del curso que guarda el servidor. available dice si Mis calificaciones existe para ese curso, y
+ * scores trae el último resultado de cada cuestionario ya contestado. Sin curso no pregunta. Mientras no llega la
+ * respuesta, o si el servidor todavía no trae esa vista o falla, no hay enlace ni resultados del servidor
  */
-function useGradesAvailable(blockId: string | null, loadGrades: LoadQuizGradesFn): boolean {
-  const [known, setKnown] = useState<{ blockId: string; ok: boolean } | null>(null);
+function useCourseGrades(
+  blockId: string | null,
+  loadGrades: LoadQuizGradesFn,
+): { available: boolean; scores: ReadonlyMap<string, ServerQuizScore> } {
+  const [known, setKnown] = useState<{
+    blockId: string;
+    ok: boolean;
+    scores: ReadonlyMap<string, ServerQuizScore>;
+  } | null>(null);
   useEffect(() => {
     if (blockId === null) return undefined;
     let alive = true;
-    const settle = (ok: boolean) => {
-      if (alive) setKnown({ blockId, ok });
+    const settle = (ok: boolean, scores: ReadonlyMap<string, ServerQuizScore> = NO_SCORES) => {
+      if (alive) setKnown({ blockId, ok, scores });
     };
     void loadGrades(blockId).then(
       (reply) => {
-        settle(reply.ok);
+        if (!reply.ok) {
+          settle(false);
+          return;
+        }
+        const scores = new Map<string, ServerQuizScore>();
+        for (const quiz of reply.grades.quizzes) {
+          if (quiz.attemptCount <= 0) continue;
+          const at = quiz.lastAt === null ? Number.NaN : Date.parse(quiz.lastAt);
+          scores.set(quiz.id, {
+            score: roundScore(quiz.lastScore),
+            at: Number.isFinite(at) ? at : null,
+          });
+        }
+        settle(true, scores);
       },
       () => {
         settle(false);
@@ -78,8 +105,11 @@ function useGradesAvailable(blockId: string | null, loadGrades: LoadQuizGradesFn
       alive = false;
     };
   }, [blockId, loadGrades]);
-  return blockId !== null && known?.blockId === blockId && known.ok;
+  const current = blockId !== null && known?.blockId === blockId ? known : null;
+  return { available: current?.ok === true, scores: current?.scores ?? NO_SCORES };
 }
+
+const NO_SCORES: ReadonlyMap<string, ServerQuizScore> = new Map();
 
 export function LessonQuizSlot({
   lessonId,
@@ -125,10 +155,16 @@ export function LessonQuizList({
 }) {
   const ids =
     state.status === 'ready' && state.value.ok ? state.value.items.map((item) => item.id) : [];
-  const scores = useQuizScores(ids);
+  const localScores = useQuizScores(ids);
   // Solo se pregunta por las calificaciones cuando hay cuestionarios que mostrar y se sabe de qué curso son
   const gradesBlockId = ids.length > 0 ? (lessonContext?.blockId ?? null) : null;
-  const gradesAvailable = useGradesAvailable(gradesBlockId, loadGrades);
+  const { available: gradesAvailable, scores: serverScores } = useCourseGrades(
+    gradesBlockId,
+    loadGrades,
+  );
+  // El último resultado de cada cuestionario. El del servidor, con el de este dispositivo de respaldo
+  const lastOf = (quizId: string) =>
+    latestQuizScore(serverScores.get(quizId), localScores.get(quizId));
   if (state.status === 'loading') return <LoadingState label={text.slotLoading} />;
   if (state.status === 'error' || (!state.value.ok && state.value.reason === 'failed')) {
     return (
@@ -151,37 +187,38 @@ export function LessonQuizList({
         {text.sectionTitle}
       </h2>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {state.value.items.map((item) => (
-          <li
-            key={item.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-3.5"
-          >
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <span className="flex flex-wrap items-center gap-2 text-xl leading-tight font-semibold text-fg">
-                {item.title}
-                {item.status === 'draft' ? (
-                  <Badge variant="warning">{text.draftBadge}</Badge>
-                ) : null}
-                {item.status === 'hidden' ? <Badge variant="info">{text.hiddenBadge}</Badge> : null}
-              </span>
-              <Meta item={item} />
-              {scores.get(item.id) ? (
-                <LastScore score={scores.get(item.id)?.score ?? null} />
-              ) : null}
-            </div>
-            <Button asChild variant="secondary" size="sm">
-              <Link
-                to={quizPath(item.id, lessonId)}
-                {...(lessonContext ? { state: lessonContextState(lessonContext) } : {})}
-                aria-label={
-                  scores.has(item.id) ? text.retryFor(item.title) : text.startFor(item.title)
-                }
-              >
-                {scores.has(item.id) ? text.retryShort : text.start}
-              </Link>
-            </Button>
-          </li>
-        ))}
+        {state.value.items.map((item) => {
+          const last = lastOf(item.id);
+          return (
+            <li
+              key={item.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-3.5"
+            >
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <span className="flex flex-wrap items-center gap-2 text-xl leading-tight font-semibold text-fg">
+                  {item.title}
+                  {item.status === 'draft' ? (
+                    <Badge variant="warning">{text.draftBadge}</Badge>
+                  ) : null}
+                  {item.status === 'hidden' ? (
+                    <Badge variant="info">{text.hiddenBadge}</Badge>
+                  ) : null}
+                </span>
+                <Meta item={item} />
+                {last ? <LastScore score={last.score} /> : null}
+              </div>
+              <Button asChild variant="secondary" size="sm">
+                <Link
+                  to={quizPath(item.id, lessonId)}
+                  {...(lessonContext ? { state: lessonContextState(lessonContext) } : {})}
+                  aria-label={last ? text.retryFor(item.title) : text.startFor(item.title)}
+                >
+                  {last ? text.retryShort : text.start}
+                </Link>
+              </Button>
+            </li>
+          );
+        })}
       </ul>
       {gradesAvailable && gradesBlockId !== null ? (
         <Link

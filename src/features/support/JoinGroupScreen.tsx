@@ -78,7 +78,7 @@ function JoinGroupBody({
         : api.previewGroup(code),
     [api, code],
   );
-  const { state } = useLoaded(load);
+  const { state, retry } = useLoaded(load);
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +87,18 @@ function JoinGroupBody({
   if (state.status === 'loading') {
     body = <LoadingState label={text.loading} />;
   } else if (state.status === 'error' || !state.value.ok) {
-    body = <EmptyState title={text.title} description={supportLaneText.mine.errors.failed} />;
+    // Un fallo de red no deja al alumno sin salida. Reintentar vuelve a pedir el grupo con el mismo enlace
+    body = (
+      <EmptyState
+        title={text.title}
+        description={supportLaneText.mine.errors.failed}
+        action={
+          <Button type="button" variant="secondary" onClick={retry}>
+            {supportLaneText.mine.errors.retry}
+          </Button>
+        }
+      />
+    );
   } else if (state.value.preview === null || code === null) {
     body = (
       <EmptyState

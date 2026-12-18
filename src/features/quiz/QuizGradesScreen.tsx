@@ -6,6 +6,7 @@ import { useCallback, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import type { QuizGradeItem, QuizGrades, QuizGradesFailure } from '@/data/catalog/quizzes';
+import type { LessonContext } from '@/data/usecases/lessonStudy';
 import { LoadFailed } from '@/features/store/parts';
 import { lessonPath, myCoursesPath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
@@ -16,6 +17,7 @@ import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import { defaultLoadQuizGrades, type LoadQuizGradesFn } from './loaders';
+import { lessonContextState } from './lessonContext';
 import { quizPath } from './paths';
 import { QuizAttemptList } from './QuizAttemptList';
 import { dayDate, limitMinutes, roundScore } from './quizHistory';
@@ -86,7 +88,11 @@ function Grades({
           <ul aria-label={grades.listLabel} className="m-0 flex list-none flex-col gap-4 p-0">
             {data.quizzes.map((quiz) => (
               <li key={quiz.id}>
-                <GradeCard quiz={quiz} lessonId={lessonId} />
+                <GradeCard
+                  quiz={quiz}
+                  lessonId={lessonId}
+                  context={contextFor(data, quiz, lessonId)}
+                />
               </li>
             ))}
           </ul>
@@ -113,10 +119,47 @@ const scoreText = (score: number | null) => {
   return rounded === null ? text.intro.noScoreValue : text.score(String(rounded));
 };
 
-function GradeCard({ quiz, lessonId }: { quiz: QuizGradeItem; lessonId: string | null }) {
+/** La clase a la que vuelve un cuestionario. El de clase, a la suya. Los demás, a la clase desde la que se llegó */
+const returnLesson = (quiz: QuizGradeItem, lessonId: string | null): string | null =>
+  quiz.lessonId ?? lessonId;
+
+/**
+ * El contexto de la clase para el cuestionario que se abre desde aquí, armado con lo que ya trae Mis calificaciones.
+ * Con él las fallas se vuelven tarjetas de esa clase, igual que al contestar desde la clase. El título de la clase
+ * sale del cuestionario, o de otro cuestionario de la misma clase. Si no se sabe no hay contexto, y el cuestionario
+ * lo busca por su cuenta
+ */
+function contextFor(
+  data: QuizGrades,
+  quiz: QuizGradeItem,
+  lessonId: string | null,
+): LessonContext | null {
+  const target = returnLesson(quiz, lessonId);
+  if (target === null) return null;
+  const lessonTitle = data.quizzes.find(
+    (other) => other.lessonId === target && other.lessonTitle,
+  )?.lessonTitle;
+  if (!lessonTitle || !data.course.title || !data.course.subjectTitle) return null;
+  return {
+    lessonId: target,
+    blockId: data.course.id,
+    courseTitle: data.course.title,
+    lessonTitle,
+    subjectName: data.course.subjectTitle,
+  };
+}
+
+function GradeCard({
+  quiz,
+  lessonId,
+  context,
+}: {
+  quiz: QuizGradeItem;
+  lessonId: string | null;
+  context: LessonContext | null;
+}) {
   const taken = quiz.attemptCount > 0;
-  // Un cuestionario de clase vuelve a su clase. Los demás, a la clase desde la que se llegó
-  const returnTo = quiz.lessonId ?? lessonId ?? undefined;
+  const returnTo = returnLesson(quiz, lessonId) ?? undefined;
   return (
     <Card lift={false} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -128,6 +171,7 @@ function GradeCard({ quiz, lessonId }: { quiz: QuizGradeItem; lessonId: string |
           <Button asChild variant="secondary" size="sm">
             <Link
               to={quizPath(quiz.id, returnTo)}
+              {...(context ? { state: lessonContextState(context) } : {})}
               aria-label={taken ? text.retryFor(quiz.title) : text.startFor(quiz.title)}
             >
               {taken ? text.retryShort : text.start}
