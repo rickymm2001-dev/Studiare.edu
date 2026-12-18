@@ -137,6 +137,12 @@ test('arma un árbol de mazos, mueve un submazo y cambia el nombre', async ({ pa
   await expect(editor.getByText(t.cardQuality.footer)).toBeVisible({ timeout: 10_000 });
   await expectNoSeriousA11yViolations(page);
   await editor.getByRole('button', { name: t.decks.editor.close }).click();
+  // La tarjeta quedó escrita y sin guardar, así que el editor pregunta antes de tirarla
+  await page
+    .getByRole('alertdialog', { name: t.decks.editor.unsaved.title })
+    .getByRole('button', { name: t.decks.editor.unsaved.leave })
+    .click();
+  await expect(editor).toHaveCount(0);
 
   // Al organizarlo se puede regresar al primer nivel y cambiarle el nombre
   await own.getByRole('button', { name: t.decks.organizeLabel('Nefrología') }).click();
