@@ -253,10 +253,11 @@ export function LessonWorkspace({
   );
   const quizzes = useLoaded(loadQuizList);
   // El seguimiento del curso se pide solo a quien tiene la clase. Una clase de muestra no lo trae
-  const support = useLessonSupport(page.subjectSlug, {
+  const lessonSupport = useLessonSupport(page.subjectSlug, {
     ...supportOptions,
     ...(page.hasAccess ? {} : { enabled: false }),
   });
+  const support = lessonSupport.support;
   const doubtTarget = useMemo(
     () => ({ subjectSlug: page.subjectSlug, lessonId: page.id, lessonTitle: page.title }),
     [page.subjectSlug, page.id, page.title],
@@ -400,6 +401,8 @@ export function LessonWorkspace({
           lessonId={page.id}
           lessonTitle={page.title}
           support={support}
+          supportStatus={lessonSupport.status}
+          onRetrySupport={lessonSupport.retry}
         />
       )}
     </WithSession>

@@ -172,6 +172,11 @@ export const lessonLaneText = {
     sendNone: 'Escribir a mi instructor por WhatsApp',
     noSupport:
       'Este curso todavía no tiene WhatsApp con el instructor. Tus dudas se quedan guardadas aquí.',
+    // Mientras se pregunta y cuando no se pudo preguntar. Antes las dos se leían como que el curso no tenía WhatsApp
+    supportLoading: 'Buscando el WhatsApp de tu instructor.',
+    supportError:
+      'No pudimos comprobar si este curso tiene WhatsApp con el instructor. Tus dudas se quedan guardadas aquí.',
+    supportRetry: 'Reintentar',
     sent: 'Enviada',
     remove: 'Quitar',
     removeLabel: (text: string) => `Quitar la duda ${text}`,
