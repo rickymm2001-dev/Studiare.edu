@@ -373,7 +373,7 @@ test.describe('capturas del panel de administración', () => {
       note: null,
       requestedAt: new Date().toISOString(),
     });
-    pushAlert(courses, 'checkout_failed', { detalle: 'Aviso de prueba' });
+    pushAlert(courses, 'device_switching', { detalle: 'Aviso de prueba' });
     await signIn(page, cloud, courses, ADMIN, 'admin');
   });
 
