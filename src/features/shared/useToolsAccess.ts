@@ -40,11 +40,7 @@ function readKnown(userId: string, storage: Pick<Storage, 'getItem'> | null): bo
   return undefined;
 }
 
-function writeKnown(
-  userId: string,
-  open: boolean,
-  storage: Pick<Storage, 'setItem'> | null,
-): void {
+function writeKnown(userId: string, open: boolean, storage: Pick<Storage, 'setItem'> | null): void {
   try {
     storage?.setItem(keyFor(userId), JSON.stringify({ open }));
   } catch {
@@ -90,9 +86,7 @@ export function useToolsAccess(userId: string, options: UseToolsAccessOptions = 
   }));
   // Otro usuario en el mismo navegador empieza con lo suyo
   const current: Known =
-    state.userId === userId
-      ? state
-      : { userId, open: readKnown(userId, store), failed: false };
+    state.userId === userId ? state : { userId, open: readKnown(userId, store), failed: false };
   const latest = useRef({ load, now, store });
   const request = useRef(0);
   useEffect(() => {
