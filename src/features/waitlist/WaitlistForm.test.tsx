@@ -254,7 +254,13 @@ describe('WaitlistForm, envío', () => {
     await user.click(screen.getByRole('button', { name: form.submit }));
     const done = await screen.findByRole('status');
     expect(done).toHaveTextContent(waitlistLaneText.done.title);
-    expect(done).toHaveTextContent('Te avisaremos por correo cuando abra el curso');
+    expect(done).toHaveTextContent(waitlistLaneText.done.body);
+    // No promete un correo de apertura que todavía no existe, y deja por dónde seguir
+    expect(done.textContent).not.toMatch(/avisa(re)?mos/i);
+    expect(waitlistLaneText.page.intro).not.toMatch(/avisa(re)?mos/i);
+    expect(
+      within(done).getByRole('link', { name: waitlistLaneText.done.seeCourses }),
+    ).toHaveAttribute('href', '/cursos');
     // El foco pasa al mensaje de éxito
     expect(done).toHaveFocus();
     expect(done.textContent).not.toMatch(/ya estab|ya te registr|repetid/i);

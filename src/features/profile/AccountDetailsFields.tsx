@@ -7,8 +7,10 @@ import { SPECIALTIES } from '@/config/specialties';
 import { t } from '@/i18n/es-MX';
 import { SelectField } from '@/ui/components/field';
 import { IdentityFields } from '../shared/SignupFields';
+import { birthYearOptions } from './birthYears';
 
-const YEARS = Array.from({ length: 2004 - 1960 + 1 }, (_, index) => 2004 - index);
+// Sale del año en curso, sin pasar de lo que acepta el servidor
+const YEARS = birthYearOptions();
 const NONE = '';
 /** Situación, intento y especialidad son del ENARM y no se piden en pregrado (G1, D-152) */
 const pregrado = isPregradoBuild();

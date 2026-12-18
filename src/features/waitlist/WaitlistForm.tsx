@@ -22,6 +22,7 @@ import {
   validateWaitlist,
   type WaitlistField,
 } from '@/data/waitlist/waitlistForm';
+import { storePath } from '@/features/store/paths';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { Button } from '@/ui/components/button';
 import { SelectField, TextField } from '@/ui/components/field';
@@ -152,6 +153,10 @@ export function WaitlistForm({
         <h2 className="m-0 text-lg font-bold text-fg">{text.done.title}</h2>
         <p className="m-0 text-fg">{text.done.body}</p>
         {codeByEmail ? <p className="m-0 text-fg">{text.done.codeNote}</p> : null}
+        {/* Sin este botón el registro terminaba en una pantalla sin salida */}
+        <Button asChild variant="secondary" className="mt-1 self-start">
+          <Link to={storePath}>{text.done.seeCourses}</Link>
+        </Button>
       </div>
     );
   }

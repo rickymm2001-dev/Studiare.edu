@@ -205,7 +205,8 @@ export const commerceLaneText = {
     send: 'Enviar solicitud',
     cancel: 'Cancelar',
     sending: 'Enviando',
-    sent: 'Recibimos tu solicitud. Te avisaremos cuando esté revisada.',
+    // No hay un correo que avise del resultado. El estado se ve aquí mismo, en Mis compras
+    sent: 'Recibimos tu solicitud. Aquí mismo, en Mis compras, puedes ver cómo va.',
     status: {
       requested: 'Solicitud en revisión',
       approved: 'Aprobada. Estamos preparando tu devolución',

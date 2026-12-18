@@ -252,6 +252,18 @@ describe('Eliminar mi cuenta', () => {
     expect(screen.queryByText(t.settings.accountDeleteTitle)).not.toBeInTheDocument();
   });
 
+  it('avisa que se pierden los cursos comprados, sin hablar de plan, referidos ni demostración', () => {
+    link();
+    const { loadCloud, wipeLocal, onDone } = setup();
+    render(<DeleteAccountCard loadCloud={loadCloud} wipeLocal={wipeLocal} onDone={onDone} />);
+    const warning = screen.getByText(t.settings.accountDeleteDescription);
+    expect(warning).toBeInTheDocument();
+    expect(warning.textContent).toMatch(/Pierdes el acceso a todos los cursos que compraste/);
+    expect(warning.textContent).not.toMatch(/tu plan|referidos/);
+    expect(t.settings.deleteConfirmText).not.toMatch(/demostración/i);
+    expect(t.settings.eraseErrors.physician_reviews).not.toMatch(/Ricardo/);
+  });
+
   it('pide escribir la palabra y solo entonces borra la cuenta, el dispositivo y cierra la sesión', async () => {
     link();
     const user = userEvent.setup();

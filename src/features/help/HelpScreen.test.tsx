@@ -89,6 +89,13 @@ describe('página de Ayuda', () => {
     }
   });
 
+  it('cambiar de dispositivo no promete un bloqueo ni una espera que el servidor no aplica', () => {
+    const topic = text.topics.find((item) => item.id === 'dispositivo');
+    const answer = topic?.answer.join(' ') ?? '';
+    expect(answer).not.toBe('');
+    expect(answer).not.toMatch(/esperar|se protege|muchas veces|bloque/i);
+  });
+
   it('se lee sin sesión, como los textos legales', () => {
     expect(isPublicScreenPath('/ayuda')).toBe(true);
   });
