@@ -497,6 +497,7 @@ create temp table iq_when on commit drop as
   from (select coalesce(public.commission_settings() ->> 'timezone', 'America/Mexico_City') as tz,
     now() - interval '1 second' as at) w;
 
+grant select on iq_when to authenticated;
 -- Este mes. u1 compra la clase de 100 por un promotor (20 de comisión), u2 la unidad de 200 y u3 la unidad de 200, que
 -- se devuelve. El mes pasado u4 compró la clase de 100. Al otro instructor le compran su unidad de 300
 create temp table iq_t (k text primary key, o uuid) on commit drop;
