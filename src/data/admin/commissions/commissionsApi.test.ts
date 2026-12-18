@@ -288,6 +288,111 @@ describe('pagar el saldo completo y los cortes automáticos', () => {
   });
 });
 
+describe('el libro de comisiones', () => {
+  const ORDER = '33333333-3333-4333-8333-333333333333';
+  const CUT = '44444444-4444-4444-8444-444444444444';
+  const accrual = {
+    id: 12,
+    kind: 'accrual',
+    promoter_id: U1,
+    alias: 'Promotor de prueba',
+    order_id: ORDER,
+    level: 'direct',
+    pct: '10.00',
+    base_mxn: '100.00',
+    amount_mxn: '10.00',
+    available_at: AT,
+    reason: null,
+    cut_id: null,
+    reference: null,
+    created_at: AT,
+    total: '30',
+  };
+  const payout = {
+    ...accrual,
+    id: 13,
+    kind: 'payout',
+    order_id: null,
+    level: null,
+    pct: null,
+    base_mxn: null,
+    amount_mxn: -10,
+    available_at: null,
+    cut_id: CUT,
+    reference: 'SPEI-1',
+  };
+
+  it('lee una página, con sus montos con signo y su total', async () => {
+    const { cloud, rpc } = rpcCloud({ data: [payout, accrual] });
+    const result = await api.listLedger(cloud, 1);
+    expect(rpc).toHaveBeenCalledWith('admin_list_commission_ledger', {
+      p_promoter: null,
+      p_limit: api.COMMISSIONS_PAGE_SIZE,
+      p_offset: api.COMMISSIONS_PAGE_SIZE,
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        total: 30,
+        rows: [
+          {
+            id: 13,
+            kind: 'payout',
+            promoterId: U1,
+            alias: 'Promotor de prueba',
+            orderId: null,
+            level: null,
+            pct: null,
+            baseMxn: null,
+            amountMxn: -10,
+            availableAt: null,
+            reason: null,
+            cutId: CUT,
+            reference: 'SPEI-1',
+            createdAt: AT,
+          },
+          {
+            id: 12,
+            kind: 'accrual',
+            promoterId: U1,
+            alias: 'Promotor de prueba',
+            orderId: ORDER,
+            level: 'direct',
+            pct: 10,
+            baseMxn: 100,
+            amountMxn: 10,
+            availableAt: AT,
+            reason: null,
+            cutId: null,
+            reference: null,
+            createdAt: AT,
+          },
+        ],
+      },
+    });
+  });
+
+  it('puede pedir solo los renglones de un promotor', async () => {
+    const { cloud, rpc } = rpcCloud({ data: [] });
+    expect(await api.listLedger(cloud, 0, U2)).toEqual({ ok: true, value: { rows: [], total: 0 } });
+    expect(rpc).toHaveBeenCalledWith('admin_list_commission_ledger', {
+      p_promoter: U2,
+      p_limit: api.COMMISSIONS_PAGE_SIZE,
+      p_offset: 0,
+    });
+  });
+
+  it('un renglón de un tipo que no existe es una falla, no un renglón inventado', async () => {
+    const { cloud } = rpcCloud({ data: [{ ...accrual, kind: 'otro' }] });
+    expect(await api.listLedger(cloud, 0)).toEqual({ ok: false, reason: 'unknown' });
+  });
+
+  it('sin permiso lo dice', async () => {
+    const { cloud } = rpcCloud({ error: { code: '42501' } });
+    expect(await api.listLedger(cloud, 0)).toEqual({ ok: false, reason: 'not_admin' });
+  });
+});
+
 describe('createCommissionsApi', () => {
   it('sin la nube configurada cada llamada regresa network', async () => {
     const commissions = createCommissionsApi(() => Promise.resolve(null));
@@ -295,5 +400,6 @@ describe('createCommissionsApi', () => {
     expect(await commissions.closeCut(U1)).toEqual({ ok: false, reason: 'network' });
     expect(await commissions.payBalance(U2, 'SPEI-1')).toEqual({ ok: false, reason: 'network' });
     expect(await commissions.refreshCuts()).toEqual({ ok: false, reason: 'network' });
+    expect(await commissions.listLedger(0)).toEqual({ ok: false, reason: 'network' });
   });
 });

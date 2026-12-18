@@ -13,6 +13,7 @@ import { askSecondFactor } from '@/features/physician/secondFactor';
 import { useRecount } from '@/features/shared/panels/panelStatus';
 import { boardsText } from '@/i18n/lanes/boards';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
+import { adminSettingsText } from '@/i18n/lanes/adminSettings';
 import { Button } from '@/ui/components/button';
 import { CardNestingContext } from '@/ui/components/cardNesting';
 import { SideDrawer } from '@/ui/components/side-drawer';
@@ -240,6 +241,7 @@ export function SettingsDrawer({
                 edit({ royalty: rows });
               }}
             />
+            <p className="m-0 text-sm text-fg-muted">{adminSettingsText.drawerPointer}</p>
           </div>
         </CardNestingContext>
       ) : null}

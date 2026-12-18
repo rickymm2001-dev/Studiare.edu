@@ -242,7 +242,7 @@ export const adminText = {
     empty:
       'No hay errores registrados. Puede ser que todo vaya bien o que todavía nadie dé el permiso Mejora con tus datos sin nombre.',
     failed:
-      'No pudimos leer los errores. Puede faltar aplicar la octava migración de Supabase, o tu cuenta no es admin.',
+      'No pudimos leer los errores. Revisa tu conexión y que tu sesión siga siendo de administrador, y vuelve a intentarlo.',
     kinds: { error: 'Error', rejection: 'Promesa rechazada', render: 'Pantalla caída' },
     times: (n: number) => plural(n, 'vez', 'veces'),
     meta: (screen: string, version: string, last: string) =>

@@ -29,6 +29,8 @@ export const panelsNav = {
     blog: 'blog',
     support: 'seguimiento',
     site: 'sitio',
+    features: 'funciones',
+    log: 'bitacora',
   },
   /** Lo que se abre desde la derecha, sobre los paneles */
   adminDrawers: { alerts: 'avisos', settings: 'ajustes' },

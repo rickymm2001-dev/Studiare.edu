@@ -12,12 +12,14 @@ import type { CommissionsApi } from '@/data/admin/commissions/api';
 import type {
   CommissionCut,
   CutLine,
+  LedgerEntry,
   PromoterBalance,
   SkippedCommission,
 } from '@/data/admin/commissions/commissionsApi';
 import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
 import { formatMxn } from '@/data/admin/courses/money';
 import type { PeopleApi } from '@/data/admin/people/peopleApi';
+import { adminSettingsText } from '@/i18n/lanes/adminSettings';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
@@ -101,6 +103,7 @@ function fakeApi(over: Partial<Record<keyof CommissionsApi, unknown>> = {}) {
     listCutLines: vi.fn(() => Promise.resolve(ok([line()]))),
     listSkipped: vi.fn(() => Promise.resolve(ok({ rows: [] as SkippedCommission[], total: 0 }))),
     listCreditBalances: vi.fn(() => Promise.resolve(ok([]))),
+    listLedger: vi.fn(() => Promise.resolve(ok({ rows: [] as LedgerEntry[], total: 0 }))),
     draftCut: vi.fn(() => Promise.resolve(ok({ cutId: CUT, status: 'draft' as const }))),
     closeCut: vi.fn(() => Promise.resolve(ok({ cutId: CUT, status: 'closed' as const }))),
     recordPayout: vi.fn(() => Promise.resolve(ok(7))),
@@ -451,6 +454,46 @@ describe('CommissionsAdminScreen', () => {
     expect(saved.toLowerCase()).not.toContain('clabe');
     Reflect.deleteProperty(URL, 'createObjectURL');
     Reflect.deleteProperty(URL, 'revokeObjectURL');
+  });
+
+  it('el libro de comisiones se pide al abrir y solo se lee', async () => {
+    const user = userEvent.setup();
+    const ledger = adminSettingsText.ledger;
+    const api = fakeApi({
+      listLedger: () =>
+        Promise.resolve(
+          ok({
+            rows: [
+              {
+                id: 9,
+                kind: 'payout' as const,
+                promoterId: P1,
+                alias: 'Ana Promotora',
+                orderId: null,
+                level: null,
+                pct: null,
+                baseMxn: null,
+                amountMxn: -40,
+                availableAt: null,
+                reason: null,
+                cutId: CUT,
+                reference: 'SPEI-LIBRO',
+                createdAt: AT,
+              },
+            ],
+            total: 1,
+          }),
+        ),
+    });
+    mount(api);
+    const title = await screen.findByText(ledger.title, { selector: 'summary span' });
+    expect(api.listLedger).not.toHaveBeenCalled();
+    await user.click(title);
+    const table = within(await screen.findByRole('table', { name: ledger.title }));
+    expect(api.listLedger).toHaveBeenCalledWith(0);
+    expect(table.getByText(ledger.reference('SPEI-LIBRO'))).toBeVisible();
+    expect(table.getByText(formatMxn(-40))).toBeVisible();
+    expect(table.queryByRole('button')).toBeNull();
   });
 
   it('los créditos de los alumnos se piden al abrir, con su saldo y lo que debe cada quien', async () => {

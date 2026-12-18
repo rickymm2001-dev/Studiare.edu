@@ -14,7 +14,6 @@ import { DataProvider } from '@/data/DataProvider';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { helpLaneText } from '@/i18n/lanes/help';
-import { landingLaneText } from '@/i18n/lanes/landing';
 import { legalText } from '@/i18n/legal';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { usePreferences } from '../preferences';

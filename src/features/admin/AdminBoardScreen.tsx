@@ -13,7 +13,9 @@ import {
   MessageCircle,
   MessageSquareText,
   Newspaper,
+  ScrollText,
   SlidersHorizontal,
+  ToggleRight,
   Users,
 } from 'lucide-react';
 import { lazy, useCallback, useState } from 'react';
@@ -33,6 +35,7 @@ import {
   type StatusReaders,
 } from '@/features/shared/panels/panelStatus';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
+import { adminSettingsText } from '@/i18n/lanes/adminSettings';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -79,6 +82,12 @@ const BlogAdminScreen = lazy(async () => ({
   default: (await import('@/features/blog/BlogAdminScreen')).BlogAdminScreen,
 }));
 const SitePanel = lazy(async () => ({ default: (await import('./SitePanel')).SitePanel }));
+const SettingsPanel = lazy(async () => ({
+  default: (await import('./settings/SettingsPanel')).SettingsPanel,
+}));
+const ActionLogPanel = lazy(async () => ({
+  default: (await import('./log/ActionLogPanel')).ActionLogPanel,
+}));
 
 // Del que más se usa al que menos. Lo que está apagado con su bandera no sale
 const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
@@ -122,6 +131,14 @@ const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
   },
   { id: ids.blog, ...text.panels.blog, icon: Newspaper, Content: BlogAdminScreen, flag: 'blog' },
   { id: ids.site, ...text.panels.site, icon: Activity, Content: SitePanel },
+  // Operar sin SQL. Las funciones y las reglas, y la bitácora de lo que cada quien cambió
+  {
+    id: ids.features,
+    ...adminSettingsText.panels.settings,
+    icon: ToggleRight,
+    Content: SettingsPanel,
+  },
+  { id: ids.log, ...adminSettingsText.panels.log, icon: ScrollText, Content: ActionLogPanel },
 ];
 const PANEL_IDS = PANELS.map((panel) => panel.id);
 

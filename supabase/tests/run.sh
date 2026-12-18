@@ -220,6 +220,10 @@ psql_run -f "$here/admin_order_search_test.sql"
 # por la API y el alumno sigue leyendo los suyos, los resultados por cuestionario con su estado calibrando, lo que le toca
 # de sus ventas y mover una clase a otra unidad. Prefijo iq y se deshace entera
 psql_run -f "$here/instructor_quiz_results_test.sql"
+# Funciones, reglas y bitácora global del administrador (20270121000005_admin_settings_panel.sql). Prender y apagar una
+# bandera, cambiar una regla dentro de su rango, lo que la base rechaza, el rastro de cada ajuste sin textos y la bitácora
+# por tipo, por fechas y por páginas. Prefijo 0c y se deshace entera
+psql_run -f "$here/admin_settings_panel_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

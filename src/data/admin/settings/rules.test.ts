@@ -1,0 +1,90 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  LIMIT_PAIR_KEYS,
+  MONEY_SETTING_KEYS,
+  RULE_FALLBACKS,
+  RULE_KEYS,
+  SETTING_RULES,
+  ruleFields,
+  ruleValueProblem,
+} from './rules';
+
+const MIGRATION = readFileSync(
+  resolve(process.cwd(), 'supabase/migrations/20270121000005_admin_settings_panel.sql'),
+  'utf8',
+);
+
+/** El objeto que la base tiene en admin_setting_rules, leído del texto de la migración */
+function serverRules(): unknown {
+  const start = MIGRATION.indexOf('function public.admin_setting_rules()');
+  const open = MIGRATION.indexOf("select '{", start);
+  const close = MIGRATION.indexOf("}'::jsonb", open);
+  return JSON.parse(MIGRATION.slice(open + "select '".length, close + 1));
+}
+
+describe('las reglas que el panel cambia', () => {
+  it('son las mismas que valida la base, campo por campo y rango por rango', () => {
+    expect(serverRules()).toEqual(SETTING_RULES);
+  });
+
+  it('no incluyen ninguna clave de dinero', () => {
+    for (const key of MONEY_SETTING_KEYS) {
+      expect(RULE_KEYS as string[]).not.toContain(key);
+    }
+  });
+
+  it('cada valor de respaldo cabe en su campo', () => {
+    for (const key of RULE_KEYS) {
+      const fallback = RULE_FALLBACKS[key];
+      if (fallback === null) continue;
+      const fields = ruleFields(key);
+      expect(Object.keys(fallback).sort()).toEqual(Object.keys(fields).sort());
+      for (const [name, value] of Object.entries(fallback)) {
+        const field = fields[name];
+        if (!field) throw new Error(`Falta el campo ${key}.${name}`);
+        expect(ruleValueProblem(field, value), `${key}.${name}`).toBeNull();
+      }
+    }
+  });
+
+  it('la devolución no tiene respaldo, porque sin su fila no hay política', () => {
+    expect(RULE_FALLBACKS.course_refunds).toBeNull();
+  });
+
+  it('las reglas de topes por hora tienen los dos campos de la regla cruzada', () => {
+    for (const key of LIMIT_PAIR_KEYS) {
+      expect(Object.keys(ruleFields(key)).sort()).toEqual(['globalPerHour', 'perIpPerHour']);
+    }
+  });
+});
+
+describe('ruleValueProblem', () => {
+  const hours = SETTING_RULES.device_policy.windowHours;
+
+  it('acepta un entero dentro del rango, con sus dos orillas', () => {
+    expect(ruleValueProblem(hours, 1)).toBeNull();
+    expect(ruleValueProblem(hours, 168)).toBeNull();
+  });
+
+  it('rechaza lo que se sale del rango', () => {
+    expect(ruleValueProblem(hours, 0)).toBe('range');
+    expect(ruleValueProblem(hours, 169)).toBe('range');
+  });
+
+  it('rechaza decimales, textos y vacíos en un campo de número', () => {
+    expect(ruleValueProblem(hours, 24.5)).toBe('type');
+    expect(ruleValueProblem(hours, '24')).toBe('type');
+    expect(ruleValueProblem(hours, null)).toBe('type');
+    expect(ruleValueProblem(hours, Number.NaN)).toBe('type');
+    expect(ruleValueProblem(hours, true)).toBe('type');
+  });
+
+  it('en un campo de sí o no solo acepta true o false', () => {
+    const flag = SETTING_RULES.device_policy.requireCode;
+    expect(ruleValueProblem(flag, false)).toBeNull();
+    expect(ruleValueProblem(flag, 1)).toBe('type');
+    expect(ruleValueProblem(flag, 'true')).toBe('type');
+  });
+});

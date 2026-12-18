@@ -1,5 +1,5 @@
 // Promotores y comisiones, un panel de Administración (lámina 8 de Ricardo). Los promotores con sus dos comisiones y su saldo,
-// los pagos de cada mes y, plegados, de dónde llegó cada alumno y las compras sin comisión. El corte de cada mes lo arma solo
+// los pagos de cada mes y, plegados, de dónde llegó cada alumno, el libro renglón por renglón y las compras sin comisión. El corte de cada mes lo arma solo
 // el servidor el día 1, y al abrir este panel se pone al corriente por si hiciera falta. Nunca se guardan cuentas bancarias,
 // solo la referencia del pago
 import { useRef, useState } from 'react';
@@ -11,6 +11,7 @@ import { formatMxn } from '@/data/admin/courses/money';
 import { peopleApi } from '@/data/admin/people/api';
 import type { PeopleApi } from '@/data/admin/people/peopleApi';
 import { useRecount } from '@/features/shared/panels/panelStatus';
+import { adminSettingsText } from '@/i18n/lanes/adminSettings';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -19,6 +20,7 @@ import { ResultTable } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { AttributionList } from './AttributionList';
 import { monthLabel } from './commissionMonths';
+import { CommissionLedger } from './commissions/CommissionLedger';
 import { CreditBalances } from './commissions/CreditBalances';
 import { CutDetail } from './commissions/CutDetail';
 import { nameOf } from './commissions/promoterName';
@@ -30,6 +32,7 @@ import { useAdminQuery } from './useAdminQuery';
 
 const copy = text.commissions;
 const attribution = referralsLaneText.admin;
+const ledger = adminSettingsText.ledger;
 
 const STATUS_VARIANT = {
   draft: 'warning',
@@ -186,6 +189,9 @@ export function CommissionsAdminScreen({
       </Disclosure>
       <Disclosure lazy title={copy.credits.title} summary={copy.credits.hint}>
         <CreditBalances api={api} />
+      </Disclosure>
+      <Disclosure lazy title={ledger.title} summary={ledger.hint}>
+        <CommissionLedger api={api} />
       </Disclosure>
       <Disclosure title={copy.skippedTitle} summary={copy.skippedHint}>
         {skipped.state.status === 'loading' ? <LoadingState /> : null}

@@ -11,6 +11,7 @@ import { RecountContext } from '@/features/shared/panels/panelStatus';
 import { adminEngagementText } from '@/i18n/adminEngagement';
 import { t } from '@/i18n/es-MX';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
+import { adminSettingsText } from '@/i18n/lanes/adminSettings';
 import { fail, ok } from '../courseAdminFakeApi';
 import { SettingsDrawer } from './SettingsDrawer';
 
@@ -139,6 +140,12 @@ describe('SettingsDrawer', () => {
     await user.click(button(text.leave));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(cloud.writes).toEqual([]);
+  });
+
+  it('dice dónde se cambian las funciones y las reglas', async () => {
+    fakeCloud();
+    await show();
+    expect(within(opened()).getByText(adminSettingsText.drawerPointer)).toBeVisible();
   });
 
   it('sin cambios se cierra de una vez', async () => {
