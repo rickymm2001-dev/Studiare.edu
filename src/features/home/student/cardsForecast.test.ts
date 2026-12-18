@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeUser, newId } from '@/data/testing/fixtures';
 import { event, minute, state } from '../../tutor/testing/fixtures';
-import { cardsForecast } from './cardsForecast';
+import { cardsDueToday, cardsForecast } from './cardsForecast';
 
 const user = makeUser({ timeZone: 'America/Merida' });
 const session = { user, settings: user.settings };
@@ -46,7 +46,7 @@ describe('pronóstico de tarjetas de Inicio', () => {
     expect(result.dueTomorrow).toBe(2);
   });
 
-  it('sin tarjetas estudiadas todo es cero', () => {
+  it('sin tarjetas estudiadas no hay nada programado ni vencido, y la tarjeta nueva sí cuenta para hoy', () => {
     const cards = [{ id: newId(), noteId: newId() }];
     const result = cardsForecast({
       cards,
@@ -55,6 +55,32 @@ describe('pronóstico de tarjetas de Inicio', () => {
       session,
       now: NOW,
     });
-    expect(result).toEqual({ scheduled: 0, dueToday: 0, dueTomorrow: 0 });
+    expect(result).toEqual({ scheduled: 0, dueToday: 0, dueTomorrow: 0, newToday: 1 });
+    // Con una tarjeta nueva esperando, el Inicio ya no dice que vas al día
+    expect(cardsDueToday(result, 0)).toBe(1);
+  });
+
+  it('las nuevas de hoy respetan el tope diario del alumno', () => {
+    const cards = Array.from({ length: 6 }, () => ({ id: newId(), noteId: newId() }));
+    const capped = makeUser({ timeZone: 'America/Merida' });
+    const limited = {
+      user: capped,
+      settings: { ...capped.settings, newCardsPerDay: 2, unlimitedNewCards: false },
+    };
+    const result = cardsForecast({
+      cards,
+      activeCardIds: new Set(cards.map((card) => card.id)),
+      events: [],
+      session: limited,
+      now: NOW,
+    });
+    expect(result.newToday).toBe(2);
+    expect(cardsDueToday(result, 0)).toBe(2);
+  });
+
+  it('tocan hoy los repasos pendientes más las nuevas, y sin pronóstico vale el conteo de la bitácora', () => {
+    expect(cardsDueToday({ scheduled: 9, dueToday: 3, dueTomorrow: 5, newToday: 4 }, 99)).toBe(7);
+    expect(cardsDueToday({ scheduled: 9, dueToday: 0, dueTomorrow: 0, newToday: 0 }, 99)).toBe(0);
+    expect(cardsDueToday(null, 6)).toBe(6);
   });
 });

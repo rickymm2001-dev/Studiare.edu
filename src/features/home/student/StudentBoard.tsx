@@ -38,6 +38,7 @@ import {
   type LoadCourseLessons,
 } from '@/features/store/loaders';
 import { EXPIRY_WARNING_DAYS } from '@/features/store/expiry';
+import { catalogLessonTotals } from '@/features/store/myCoursesView';
 import { catalogPath, coursePath, lessonPath, myCoursesPath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
 import { useResolvedSubjects } from '@/features/store/useResolvedSubjects';
@@ -134,9 +135,14 @@ export function StudentBoard({
   // El avance del servidor, completado con lo que guardó este dispositivo
   const subjects = useResolvedSubjects(serverSubjects);
   const where = useMemo(() => continueView(subjects, lastLessonId), [subjects, lastLessonId]);
+  // Un renglón por curso, con el mismo porcentaje de Mis cursos. El catálogo dice cuántas clases tiene cada curso
+  const totals = useMemo(
+    () => catalogLessonTotals(store.status === 'ready' ? store.value.catalog : null),
+    [store],
+  );
   const courses = useMemo(
-    () => homeCourses(subjects, where.kind === 'lesson' ? where.block.id : null),
-    [subjects, where],
+    () => homeCourses(subjects, where.kind === 'lesson' ? where.subject.id : null, totals),
+    [subjects, where, totals],
   );
   const rows = useMemo(
     () =>
@@ -170,17 +176,23 @@ export function StudentBoard({
   const lessonTotals = useMemo(() => {
     let seen = 0;
     let total = 0;
-    for (const course of homeCourses(subjects, null)) {
+    for (const course of courses) {
       seen += course.seen;
       total += course.total;
     }
     return { seen, total };
-  }, [subjects]);
+  }, [courses]);
+  // La página de cada curso, para que el aviso de vencimiento lleve a la suya
+  const courseSlugs = useMemo(
+    () => new Map(subjects.map((subject) => [subject.title, subject.slug])),
+    [subjects],
+  );
 
   const data: BoardData = {
     view,
     rows,
     courses,
+    courseSlugs,
     retryCourses,
     store,
     picks,
@@ -273,6 +285,8 @@ interface BoardData {
   view: CoursesView;
   rows: NextUpRow[];
   courses: ReturnType<typeof homeCourses>;
+  /** La dirección de la página de cada curso, por su título */
+  courseSlugs: ReadonlyMap<string, string>;
   retryCourses: () => void;
   store: ReturnType<typeof useStoreData>['state'];
   picks: ReturnType<typeof recommendedCourses>;
@@ -305,6 +319,7 @@ function ExpiryNote({ expiry }: { expiry: SoonestExpiry }) {
     >
       <CalendarClock aria-hidden className="size-4 shrink-0 text-warning" />
       <span>{text.next.expiring(expiry.title, expiry.days)}.</span>
+      <span>{text.next.expiringBuyAgain}.</span>
       {expiry.others > 0 ? <span>{copy.more(expiry.others)}</span> : null}
       {expiry.others > 0 ? (
         <Link to={myCoursesPath} className="font-semibold underline underline-offset-4">
@@ -690,7 +705,7 @@ const ROW_ICONS: Record<NextUpRow['kind'], LucideIcon> = {
 };
 
 function NextUpPanel() {
-  const { view, rows, retryCourses } = useBoard();
+  const { view, rows, courseSlugs, retryCourses } = useBoard();
   const copy = text.next;
   if (view.status === 'loading') {
     return (
@@ -712,13 +727,17 @@ function NextUpPanel() {
   return (
     <ul aria-label={copy.title} className="m-0 flex list-none flex-col divide-y divide-line p-0">
       {rows.map((row, index) => (
-        <NextUpItem key={`${row.kind}-${String(index)}`} row={row} />
+        <NextUpItem
+          key={`${row.kind}-${String(index)}`}
+          row={row}
+          courseSlug={row.kind === 'expiring' ? (courseSlugs.get(row.title) ?? null) : null}
+        />
       ))}
     </ul>
   );
 }
 
-function NextUpItem({ row }: { row: NextUpRow }) {
+function NextUpItem({ row, courseSlug }: { row: NextUpRow; courseSlug: string | null }) {
   const copy = text.next;
   const Icon = ROW_ICONS[row.kind];
   let body: ReactNode;
@@ -764,10 +783,17 @@ function NextUpItem({ row }: { row: NextUpRow }) {
       );
       break;
     case 'expiring':
-      body = <span className="font-semibold">{copy.expiring(row.title, row.days)}</span>;
+      // No se ofrece renovar. El servidor no deja volver a comprar un curso con acceso vigente, así que el renglón
+      // dice cuándo se podrá y lleva a la página de ese curso
+      body = (
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-semibold">{copy.expiring(row.title, row.days)}</span>
+          <span className="text-sm text-fg-muted">{copy.expiringBuyAgain}</span>
+        </span>
+      );
       action = (
         <Button asChild variant="link" size="sm" className="shrink-0">
-          <Link to={catalogPath}>
+          <Link to={courseSlug ? coursePath(courseSlug) : myCoursesPath}>
             {copy.expiringCta}
             <span className="sr-only"> {row.title}</span>
           </Link>
@@ -850,7 +876,7 @@ function CoursesPanel() {
                 </Link>
               </h3>
               <span className="text-sm text-fg-muted">
-                {course.subjectTitle}, {copy.lessons(course.seen, course.total)}
+                {copy.lessons(course.seen, course.total)}
               </span>
             </div>
             <ProgressBar

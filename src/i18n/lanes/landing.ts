@@ -311,8 +311,8 @@ export const landingLaneText = {
       due === 0
         ? 'Vas al día con tus repasos. Hoy es buen momento para avanzar con tu siguiente clase.'
         : due === 1
-          ? 'Hoy te toca 1 repaso. Unos minutos y sigues con tu clase.'
-          : `Hoy te tocan ${due.toLocaleString('es-MX')} repasos. Unos minutos y sigues con tu clase.`,
+          ? 'Hoy te toca 1 tarjeta. Unos minutos y sigues con tu clase.'
+          : `Hoy te tocan ${due.toLocaleString('es-MX')} tarjetas. Unos minutos y sigues con tu clase.`,
   },
   /** Calendario del alumno en pregrado, sin examen, plan por semanas ni simuladores */
   calendar: {

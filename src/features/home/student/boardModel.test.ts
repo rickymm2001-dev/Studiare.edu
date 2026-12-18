@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MyCourses, MySubject } from '@/data/catalog/myCourses';
 import { TWO_SUBJECTS, OTHER } from '@/features/catalog/testCatalog';
+import { courseProgress } from '@/features/store/myCoursesView';
 import { accessEntry, IDS, myCourses, NOW } from '@/features/store/testFixtures';
 import {
   continueView,
@@ -173,31 +174,74 @@ describe('tablero del alumno, cuentas', () => {
     });
   });
 
+  it('un curso con varias unidades es un solo renglón, con el mismo avance que en Mis cursos', () => {
+    const base = myCourses();
+    const subject = base.subjects[0];
+    const third = subject?.blocks[0]?.lessons[1];
+    if (!subject || !third) throw new Error('fixture');
+    subject.blocks.push({
+      id: IDS.block2,
+      slug: 'bloque-dos',
+      title: 'Bloque dos',
+      position: 1,
+      lessons: [{ ...third, id: IDS.lesson3, watchedPercent: 100 }],
+    });
+    const rows = homeCourses(base.subjects, null);
+    // Antes salía un renglón por unidad. Ahora uno por curso, como la tarjeta de Mis cursos
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: IDS.subject,
+      title: 'Materia de prueba',
+      seen: 1,
+      total: 3,
+      percent: courseProgress(subject, null),
+      lessonId: IDS.lesson1,
+    });
+    // Con el catálogo el avance se reparte entre todas las clases publicadas del curso, las tenga o no
+    const totals = new Map([[IDS.subject, 6]]);
+    expect(homeCourses(base.subjects, null, totals)[0]).toMatchObject({
+      seen: 1,
+      total: 3,
+      percent: courseProgress(subject, 6),
+    });
+    expect(courseProgress(subject, 6)).toBe(25);
+  });
+
   it('calcula el avance de cada curso y pone el actual primero', () => {
     const base = myCourses();
     const subject = base.subjects[0];
     if (!subject) throw new Error('fixture');
-    subject.blocks.push({
+    base.subjects.push({
       id: 'otro',
       slug: 'otro',
       title: 'Otro',
       position: 1,
-      lessons: [
+      blocks: [
         {
-          id: 'x',
-          title: 'X',
-          description: '',
+          id: 'unidad-otro',
+          slug: 'unidad-otro',
+          title: 'Unidad',
           position: 0,
-          durationSeconds: null,
-          endsAt: '2027-12-09T12:00:00Z',
-          watchedSeconds: 0,
-          watchedPercent: 100,
+          lessons: [
+            {
+              id: 'x',
+              title: 'X',
+              description: '',
+              position: 0,
+              durationSeconds: null,
+              endsAt: '2027-12-09T12:00:00Z',
+              watchedSeconds: 0,
+              watchedPercent: 100,
+            },
+          ],
         },
       ],
     });
-    subject.blocks.push({ id: 'vacio', slug: 'vacio', title: 'Vacío', position: 2, lessons: [] });
+    // Un curso sin clases no sale
+    base.subjects.push({ id: 'vacio', slug: 'vacio', title: 'Vacío', position: 2, blocks: [] });
+    subject.blocks.push({ id: 'vacia', slug: 'vacia', title: 'Vacía', position: 2, lessons: [] });
     const rows = homeCourses(base.subjects, 'otro');
-    expect(rows.map((row) => row.id)).toEqual(['otro', IDS.block1]);
+    expect(rows.map((row) => row.id)).toEqual(['otro', IDS.subject]);
     expect(rows[1]).toMatchObject({ seen: 0, total: 2, percent: 25, lessonId: IDS.lesson1 });
     expect(rows[0]).toMatchObject({ seen: 1, total: 1, percent: 100 });
   });
