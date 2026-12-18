@@ -231,6 +231,11 @@ test.describe('clase de pregrado', () => {
         panel.getByRole('button', { name: t.lanes.lesson.notes.saveDoubt }),
       ).toBeVisible();
       await expect(panel.getByText(t.lanes.lesson.notes.createCard, { exact: true })).toBeVisible();
+      // El video lleva las mismas esquinas redondeadas que el recuadro que lo rodea (pedido de Ricardo)
+      const frame = page.locator('[data-lesson-video]');
+      const radius = await frame.evaluate((node) => getComputedStyle(node).borderTopLeftRadius);
+      expect(radius).not.toBe('0px');
+      await expect(player.locator('> .bg-black')).toHaveCSS('border-radius', radius);
     }
     // Con acceso la clase ya no lleva migas
     await expect(
