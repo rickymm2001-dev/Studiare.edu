@@ -848,6 +848,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'admin_order_search',
         'instructor_quiz_results',
         'admin_settings_panel',
+        'expired_access',
       ],
       functions: [
         'lesson-playback',
@@ -976,7 +977,7 @@ const checkRows = (applied: ReadonlySet<string>, query = '') => ({
 });
 
 /**
- * Las comprobaciones de las ocho migraciones de pregrado de a2. Cada consulta se reconoce por una de sus columnas
+ * Las comprobaciones de las migraciones de pregrado de a2. Cada consulta se reconoce por una de sus columnas
  * (varias se llaman igual, como tablas_nuevas y funciones_nuevas) y da lo que pide el plan cuando su migración está
  * aplicada, y lo contrario (ceros y falsos) cuando falta
  */
@@ -992,6 +993,7 @@ const PREGRADO_CHECKS: readonly { column: string; migration: string }[] = [
   { column: 'progreso_con_youtube', migration: 'lesson_seen_marks' },
   { column: 'anonimo_lee_calificaciones', migration: 'my_quiz_attempts' },
   { column: 'anonimo_usa_el_panel', migration: 'instructor_quiz_results' },
+  { column: 'la_api_encola_avisos', migration: 'expired_access' },
 ];
 function pregradoCheckRow(applied: ReadonlySet<string>, query: string): Record<string, unknown> {
   const hit = PREGRADO_CHECKS.find((entry) => query.includes(entry.column));

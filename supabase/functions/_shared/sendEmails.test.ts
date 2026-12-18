@@ -491,6 +491,31 @@ describe('send-emails, de la cola al envío', () => {
     expect(h.finished).toEqual([{ id: 'a', status: 'sent', error: null }]);
   });
 
+  it('un aviso de vencimiento sale mientras el acceso sigue vigente y se salta si ya venció en la cola', async () => {
+    const notice = (id: string, accessEnd: string): QueuedEmail => ({
+      id,
+      kind: 'course_access_expiring',
+      data: { titles: ['Anatomía'], count: 1, accessEnd, stage: 7, slug: 'anatomia' },
+      dedupeKey: `course_access_expiring:${id}:2027-02-10:7`,
+      attempts: 1,
+    });
+    const h = harness(
+      [notice('e1', '2027-02-10T18:00:00+00:00'), notice('e2', '2027-02-01T18:00:00+00:00')],
+      { e1: student('uno@ejemplo.mx', false), e2: student('dos@ejemplo.mx', false) },
+    );
+    h.deps.now = () => Date.parse('2027-02-05T12:00:00Z');
+    const summary = await runEmailBatch(h.deps);
+    expect(summary).toMatchObject({ claimed: 2, sent: 1, skipped: 1, failed: 0 });
+    expect(h.finished).toEqual([
+      { id: 'e1', status: 'sent', error: null },
+      { id: 'e2', status: 'skipped', error: 'stale' },
+    ]);
+    expect(h.fake.accepted).toHaveLength(1);
+    expect(h.fake.accepted[0]?.body.subject).toBe(
+      'Tu acceso a Anatomía vence el 10 de febrero de 2027',
+    );
+  });
+
   it('sin nada en la cola no pide destinatarios ni manda', async () => {
     const h = harness([], {});
     let asked = false;

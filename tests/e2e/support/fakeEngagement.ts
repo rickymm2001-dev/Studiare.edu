@@ -62,6 +62,7 @@ export const FAKE_EMAIL_KINDS = [
   'course_purchase',
   'course_payment_pending',
   'course_payment_expired',
+  'course_access_expiring',
   'migration_welcome',
   'waitlist_early_code',
   'instructor_profile_request',

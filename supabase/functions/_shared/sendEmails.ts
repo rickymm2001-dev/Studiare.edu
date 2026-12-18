@@ -12,6 +12,7 @@
 //   - 5xx o sin respuesta. failed para otro intento, hasta 5, como en B10
 //   - Sin correo confirmado, sin ficha de baja vigente en un recordatorio o un tipo que esta función no
 //     conoce. skipped con el motivo
+//   - Un aviso de vencimiento de un acceso que ya venció mientras esperaba en la cola. skipped con stale
 // El ritmo es una petición cada 550 milisegundos, bajo el límite de 2 por segundo de Resend. Son unos 20
 // correos por minuto por llamada y una llamada por minuto. Si muchos alumnos eligen la misma hora, el último
 // sale a los pocos minutos
@@ -76,6 +77,8 @@ export interface SendEmailsDeps {
   waitUntil?: (work: Promise<unknown>) => void;
   /** Avisa de un error que pasó en segundo plano, donde ya no lo ve la envoltura de la función */
   onError?: (error: unknown) => void;
+  /** La hora, en milisegundos. Sin ella se usa el reloj. Solo la usa el aviso de vencimiento */
+  now?: () => number;
 }
 
 export interface BatchSummary {
@@ -103,6 +106,15 @@ function appUrlWith(appUrl: string, path: string, params: Record<string, string>
   target.pathname = `${target.pathname.replace(/\/+$/, '')}${path}`;
   for (const [name, value] of Object.entries(params)) target.searchParams.set(name, value);
   return target.toString();
+}
+
+/**
+ * Un aviso de «tu acceso vence el día tal» ya no sirve si ese día pasó mientras el correo esperaba en la cola, por
+ * ejemplo con el envío en pausa. Sin fecha legible no decide nada aquí, eso lo rechaza la plantilla
+ */
+function expiryNoticeIsStale(data: Record<string, unknown>, now: number): boolean {
+  const end = typeof data.accessEnd === 'string' ? Date.parse(data.accessEnd) : Number.NaN;
+  return Number.isFinite(end) && end <= now;
 }
 
 type Verdict =
@@ -142,6 +154,12 @@ async function deliver(
     context.unsubscribeUrl = appUrlWith(appUrl, '/correo/baja', { t: token });
     if (deps.env.supabaseUrl) {
       context.oneClickUrl = `${deps.env.supabaseUrl.replace(/\/+$/, '')}/functions/v1/email-unsubscribe?t=${token}`;
+    }
+  }
+
+  if (kind === 'course_access_expiring') {
+    if (expiryNoticeIsStale(email.data, (deps.now ?? Date.now)())) {
+      return { kind: 'skipped', reason: 'stale' };
     }
   }
 

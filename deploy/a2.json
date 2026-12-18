@@ -322,6 +322,15 @@
     {
       "file": "supabase/migrations/20270121000005_admin_settings_panel.sql",
       "note": "Funciones, reglas y bitácora global del administrador, de la auditoría de paneles del 17 de diciembre de 2026. Suma dos tipos a la bitácora del panel (feature_flag_set y setting_updated) y un disparador en platform_settings que deja un renglón por cada cambio hecho con sesión por la API, sin textos, solo números y sí o no. Agrega admin_set_feature_flag (prende o apaga una bandera de una lista cerrada, sin requireMfa ni las del ENARM), admin_update_setting (cambia campos de device_policy, playback_binge_policy, course_refunds, waitlist_limits y alumni_review_limits, cada uno con su tipo y su rango, nunca un json cualquiera, y nunca las claves de dinero) y admin_action_log (la bitácora global de solo lectura, con la del panel, los cambios de rol y los de promotores, por tipo, por fechas y por páginas, con alias y sin correos). Las tres son security definer con search_path fijo, piden course_admin_gate y solo las ejecuta authenticated. No redefine ninguna función anterior, sin datos, sin drop de tablas ni delete. La bitácora sigue siendo solo de agregar. No hay que volver a publicar ninguna Edge Function. La página nueva funciona sin ella (las funciones y las reglas salen en lectura y la bitácora avisa que llega con la actualización del servidor), así que el orden entre publicar y aplicar no importa. Desde que se aplica, guardar en Configuración (registro y correos) también deja renglón. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270121000008_expired_access.sql",
+      "note": "Lo que pasa después de comprar, de la auditoría de pregrado del 17 de diciembre de 2026. Agrega my_expired_access (los accesos propios a un curso, una unidad o una clase que vencieron o se quitaron, con su fecha y un estado, sin el motivo guardado, y sin lo que hoy vuelve a estar cubierto), el tipo de correo course_access_expiring, el ajuste course_expiry_emails en platform_settings, que nace apagado, y enqueue_course_expiry_reminders, que encola el aviso de vencimiento a los 30 y a los 7 días, una vez por acceso y por aviso, respetando la baja del alumno. NO programa ningún Cron y no encola nada mientras el ajuste esté apagado, así que aplicarla no manda ni prepara ningún correo. Solo agrega, sin drop ni delete, y no redefine nada. Para que el correo se arme hay que volver a publicar send-emails, que trae la plantilla nueva, pero eso solo importa el día que Ricardo prenda el aviso. La página se puede publicar antes. Sin la función, Mis cursos simplemente no muestra la sección Vencidos. Escrita y sin aplicar. Pide el sí de Ricardo",
+      "check": {
+        "vencidos_creado": true,
+        "aviso_sembrado": true,
+        "la_api_encola_avisos": false
+      }
     }
   ],
   "functions": [

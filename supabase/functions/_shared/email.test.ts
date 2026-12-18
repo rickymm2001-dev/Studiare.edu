@@ -52,6 +52,13 @@ const samples: Record<EmailKind, Record<string, unknown>> = {
     method: 'oxxo',
     expiredAt: '2026-12-14T05:59:59+00:00',
   },
+  course_access_expiring: {
+    titles: ['Anatomía'],
+    count: 1,
+    accessEnd: '2027-02-10T18:00:00+00:00',
+    stage: 30,
+    slug: 'anatomia',
+  },
   migration_welcome: {},
   waitlist_early_code: {
     title: 'Investigación',
@@ -512,6 +519,7 @@ describe('correos de pregrado, compra y migración', () => {
       'course_purchase',
       'course_payment_pending',
       'course_payment_expired',
+      'course_access_expiring',
       'migration_welcome',
       'instructor_profile_request',
     ] as const) {
@@ -617,6 +625,69 @@ describe('correos de pregrado, compra y migración', () => {
     );
   });
 
+  it('el aviso de vencimiento dice qué vence y qué día, y lleva a la ficha del curso', () => {
+    const email = renderEmail('course_access_expiring', samples.course_access_expiring, ctx);
+    expect(email.subject).toBe('Tu acceso a Anatomía vence el 10 de febrero de 2027');
+    expect(email.text).toContain('Hola, Dra. Luna.');
+    expect(email.text).toContain(
+      'Tu acceso a Anatomía vence el 10 de febrero de 2027. Después de ese día ya no podrás abrir sus clases ni sus materiales.',
+    );
+    expect(email.text).toContain(
+      'Ver el curso en https://app.ejemplo.mx/Studiare-ENARM/cursos/anatomia',
+    );
+    expect(email.text).toContain('Si no quieres recibir estos avisos, escríbenos y los apagamos.');
+    // Ni precios ni promesas, y sin el signo de dos puntos fuera de los enlaces
+    expect(email.text).not.toMatch(/\$|MXN|descuento|gratis/i);
+    expect(withoutUrls(`${email.subject} ${email.text}`)).not.toContain(':');
+  });
+
+  it('el aviso de varios accesos los nombra, dice cuántos más hay y lleva a Mis cursos', () => {
+    const base = samples.course_access_expiring;
+    const email = renderEmail(
+      'course_access_expiring',
+      { ...base, titles: ['Mediastino', 'Unidad 2. Tórax'], count: 4, slug: null, stage: 7 },
+      ctx,
+    );
+    expect(email.subject).toBe('4 de tus accesos en Studiare vencen el 10 de febrero de 2027');
+    expect(email.text).toContain(
+      'El 10 de febrero de 2027 vencen 4 de tus accesos (Mediastino, Unidad 2. Tórax y 2 más).',
+    );
+    expect(email.text).toContain(
+      'Ir a Mis cursos en https://app.ejemplo.mx/Studiare-ENARM/mis-cursos',
+    );
+    expect(email.text).not.toContain('/cursos/');
+    // Una ficha con otra forma nunca llega al enlace
+    expect(
+      renderEmail('course_access_expiring', { ...base, slug: '../admin?x=1' }, ctx).text,
+    ).toContain('/mis-cursos');
+  });
+
+  it('el aviso de vencimiento exige títulos, un conteo que cuadre y la fecha', () => {
+    const base = samples.course_access_expiring;
+    for (const titles of [undefined, [], ['a', 'b', 'c', 'd', 'e', 'f'], [''], [7], 'Anatomía']) {
+      expect(() => renderEmail('course_access_expiring', { ...base, titles }, ctx)).toThrow(
+        'Falta titles',
+      );
+    }
+    expect(() =>
+      renderEmail('course_access_expiring', { ...base, titles: ['a', 'b'], count: 1 }, ctx),
+    ).toThrow('Falta count');
+    expect(() => renderEmail('course_access_expiring', { ...base, count: 1.5 }, ctx)).toThrow(
+      'Falta count',
+    );
+    expect(() => renderEmail('course_access_expiring', { ...base, accessEnd: null }, ctx)).toThrow(
+      'Falta accessEnd',
+    );
+    // Un título con marcas no se cuela como HTML
+    const html = renderEmail(
+      'course_access_expiring',
+      { ...base, titles: ['<b>Anatomía</b>'] },
+      ctx,
+    ).html;
+    expect(html).not.toContain('<b>Anatomía</b>');
+    expect(html).toContain('&lt;b&gt;Anatomía&lt;/b&gt;');
+  });
+
   it('la ficha pendiente usa el enlace alojado por Stripe si la cola lo trae y solo si es https', () => {
     const base = samples.course_payment_pending;
     const hosted = 'https://example.com/ficha-de-ejemplo';
@@ -639,6 +710,7 @@ describe('correos de pregrado, compra y migración', () => {
       'course_purchase',
       'course_payment_pending',
       'course_payment_expired',
+      'course_access_expiring',
       'migration_welcome',
       'instructor_profile_request',
     ] as const) {

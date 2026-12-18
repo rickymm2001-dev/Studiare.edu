@@ -193,6 +193,24 @@ export const contentLaneText = {
     openLesson: 'Abrir la clase',
     blockHeading: (title: string) => `Bloque ${title}`,
     subjectsRegion: 'Tus materias',
+    // Lo que ya terminó, al final de Mis cursos (auditoría del 17 de diciembre de 2026)
+    expiredTitle: 'Vencidos',
+    expiredIntro: 'Accesos que ya terminaron.',
+    expiredKind: {
+      course: 'Curso completo',
+      unit: (course: string) => `Unidad de ${course}`,
+      lesson: (course: string) => `Clase de ${course}`,
+    },
+    expiredOn: (date: string) => `Venció el ${date}`,
+    refundedOn: (date: string) => `Se devolvió el ${date}`,
+    revokedOn: (date: string) => `Terminó el ${date}`,
+    refundedBadge: 'Devuelto',
+    revokedBadge: 'Acceso retirado',
+    buyAgain: 'Volver a comprar',
+    buyAgainFor: (title: string) => `Volver a comprar ${title}`,
+    seeCourse: 'Ver el curso',
+    seeCourseFor: (title: string) => `Ver el curso de ${title}`,
+    notOnSale: 'Ya no está a la venta',
   },
   // G3. Reseñas en la ficha de la materia y el botón Agendar asesoría en Mis cursos
   reviews: {

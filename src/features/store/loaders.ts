@@ -6,9 +6,11 @@ import { getCloud, loadCloud } from '@/data/cloud/client';
 import {
   loadMyAccess,
   loadMyCourseLessons,
+  loadMyExpiredAccess,
   loadMyOrders,
   type MyAccessResult,
   type MyCourseLessonsResult,
+  type MyExpiredAccessResult,
   type MyOrdersResult,
 } from '@/data/catalog/myCourses';
 import { setLessonSeen, type SetLessonSeenResult } from '@/data/catalog/lessonProgress';
@@ -57,6 +59,8 @@ export type LoadCatalog = () => Promise<StoreCatalogResult>;
 export type LoadAccess = () => Promise<MyAccessResult>;
 export type LoadCourseLessons = () => Promise<MyCourseLessonsResult>;
 export type LoadOrders = () => Promise<MyOrdersResult>;
+/** Lo vencido y lo quitado. Si el servidor todavía no tiene la función contesta un fallo y la sección no sale */
+export type LoadExpiredAccess = () => Promise<MyExpiredAccessResult>;
 export type LoadMaterials = (lessonId: string) => Promise<LessonMaterialsResult>;
 export type DownloadFile = (assetId: string) => Promise<DownloadResult>;
 
@@ -79,6 +83,10 @@ export const defaultSetLessonSeen = async (
 ): Promise<SetLessonSeenResult> => {
   const cloud = await cloudOrLoad();
   return cloud ? setLessonSeen(cloud, lessonId, seen) : { ok: false, reason: 'unauthorized' };
+};
+export const defaultLoadExpiredAccess: LoadExpiredAccess = async () => {
+  const cloud = await cloudOrLoad();
+  return cloud ? loadMyExpiredAccess(cloud) : { ok: false, reason: 'unauthorized' };
 };
 export const defaultLoadOrders: LoadOrders = async () => {
   const cloud = await cloudOrLoad();

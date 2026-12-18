@@ -62,7 +62,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
 -- ===================================================================== E1. Tipos de correo extensibles
 select pg_temp.expect(
   (select array_agg(kind order by kind) from public.email_kinds)
-    = array['content_report', 'course_payment_pending', 'course_purchase', 'daily_review_reminder', 'distractor_flags', 'instructor_profile_request', 'invoice_requested', 'migration_welcome', 'pass_expiring', 'trial_ending', 'waitlist_early_code'],
+    = array['content_report', 'course_access_expiring', 'course_payment_pending', 'course_purchase', 'daily_review_reminder', 'distractor_flags', 'instructor_profile_request', 'invoice_requested', 'migration_welcome', 'pass_expiring', 'trial_ending', 'waitlist_early_code'],
   'E1. Faltan los tipos sembrados, los de B10 más content_report de B11, daily_review_reminder de B15, distractor_flags de B14, los tres de M3, el código del registro anticipado y lo que se le pide al instructor'
 );
 select pg_temp.is(

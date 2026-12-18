@@ -1,15 +1,20 @@
 // @vitest-environment jsdom
-// Mis compras. Lista, estados, forma de pago, enlace a la devolución, carrito con bandera y fallos. Y que lo que el
-// alumno dejó a medias, canceló o dejó vencer no sale
-import { cleanup, render, screen, within } from '@testing-library/react';
+// Mis compras. Una sola lista con lo que se compró, estados, forma de pago, enlace a la devolución, las compras con
+// carrito dentro de la misma lista y sin repetirse, el detalle listo para imprimir y los fallos. Y que lo que el alumno
+// dejó a medias, canceló o dejó vencer no sale. Los montos son valores de prueba, no precios de ningún producto
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyOrder } from '@/data/catalog/myCourses';
+import type { MyCheckout } from '@/data/commerce/myCheckouts';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { MyPurchasesScreen, type MyPurchasesScreenProps } from './MyPurchasesScreen';
 import { IDS } from './testFixtures';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const text = commerceLaneText.myPurchases;
 const order = (patch: Partial<MyOrder> = {}): MyOrder => ({
@@ -31,6 +36,20 @@ const order = (patch: Partial<MyOrder> = {}): MyOrder => ({
 const NOW = new Date('2027-01-16T12:00:00Z');
 const orders = (list: MyOrder[]) => () => Promise.resolve({ ok: true as const, orders: list });
 const noRefunds = () => Promise.resolve({ ok: true as const, refunds: [] });
+/** Una compra con carrito, por omisión nacida en el mismo instante que la orden de ejemplo */
+const cart = (patch: Partial<MyCheckout> = {}): MyCheckout => ({
+  id: IDS.subject,
+  status: 'pending',
+  method: 'mercadopago',
+  chargedMxn: 5,
+  discountMxn: 0,
+  itemCount: 1,
+  createdAt: '2027-01-14T12:00:00Z',
+  paidAt: null,
+  ...patch,
+});
+const checkouts = (list: MyCheckout[]) => () =>
+  Promise.resolve({ ok: true as const, checkouts: list });
 
 const renderScreen = (props: MyPurchasesScreenProps = {}) =>
   render(
@@ -132,30 +151,92 @@ describe('Mis compras', () => {
     expect(link[0]).toHaveAttribute('href', '#devoluciones');
   });
 
-  it('las compras con carrito salen solo con la bandera prendida', async () => {
-    const loadCheckouts = () =>
-      Promise.resolve({
-        ok: true as const,
-        checkouts: [
-          {
-            id: IDS.subject,
-            status: 'paid' as const,
-            method: 'card' as const,
-            chargedMxn: 5,
-            discountMxn: 1,
-            itemCount: 2,
-            createdAt: '2027-01-14T12:00:00Z',
-            paidAt: '2027-01-14T12:01:00Z',
-          },
-        ],
-      });
-    const off = renderScreen({ loadCheckouts });
-    await screen.findByRole('list', { name: text.listLabel });
-    expect(screen.queryByText(text.cartTitle)).toBeNull();
-    off.unmount();
-    renderScreen({ loadCheckouts, cartEnabled: true });
-    expect(await screen.findByText(text.cartTitle)).toBeVisible();
-    expect(screen.getByText(/2 cursos/)).toBeVisible();
+  it('una compra con carrito sale en la misma lista, una sola vez y con lo que trae', async () => {
+    // La compra con carrito y sus órdenes nacen en el mismo instante
+    const at = '2027-01-15T09:00:00Z';
+    const loadOrders = orders([
+      order({ status: 'paid', method: 'card', paidAt: '2027-01-14T12:30:00Z' }),
+      order({
+        id: IDS.block1,
+        kind: 'lesson',
+        title: 'Clase del carrito',
+        status: 'paid',
+        method: 'card',
+        createdAt: at,
+        paidAt: '2027-01-15T09:01:00Z',
+        chargedMxn: 2,
+      }),
+      order({
+        id: IDS.block2,
+        kind: 'subject',
+        title: 'Curso del carrito',
+        status: 'paid',
+        method: 'card',
+        createdAt: at,
+        paidAt: '2027-01-15T09:01:00Z',
+        chargedMxn: 3,
+      }),
+    ]);
+    const loadCheckouts = checkouts([
+      cart({
+        status: 'paid',
+        method: 'card',
+        chargedMxn: 5,
+        discountMxn: 1,
+        itemCount: 2,
+        createdAt: at,
+        paidAt: '2027-01-15T09:01:00Z',
+      }),
+    ]);
+    renderScreen({ loadOrders, loadCheckouts, cartEnabled: true });
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    // Dos compras y no cuatro. La del carrito va primero por ser la más nueva
+    expect(
+      within(list)
+        .getAllByRole('heading')
+        .map((heading) => heading.textContent),
+    ).toEqual(['Clase del carrito y Curso del carrito', 'Bloque uno']);
+    const items = within(list).getByRole('list', {
+      name: text.itemsLabel('Clase del carrito y Curso del carrito'),
+    });
+    expect(
+      within(items)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['ClaseClase del carrito', 'CursoCurso del carrito']);
+    // El monto es el de la compra completa
+    expect(within(list).getByText(/\$5\.00/)).toBeVisible();
+    // Ya no hay una lista aparte de compras con carrito
+    expect(screen.getAllByRole('list', { name: text.listLabel })).toHaveLength(1);
+    expect(screen.queryByText('Compras con carrito')).toBeNull();
+  });
+
+  it('con la bandera del carrito apagada no se piden los carritos y cada orden sale suelta', async () => {
+    const loadCheckouts = vi.fn(checkouts([cart({ status: 'paid' })]));
+    renderScreen({ loadCheckouts });
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    expect(within(list).getAllByRole('heading')).toHaveLength(1);
+    expect(loadCheckouts).not.toHaveBeenCalled();
+  });
+
+  it('una compra suelta dice si era una clase, una unidad o un curso', async () => {
+    renderScreen({
+      loadOrders: orders([
+        order({ status: 'paid', kind: 'subject', title: 'Curso completo' }),
+        order({
+          id: IDS.block1,
+          status: 'paid',
+          kind: 'lesson',
+          title: 'Una clase',
+          createdAt: '2027-01-13T12:00:00Z',
+        }),
+      ]),
+    });
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    const [first, second] = within(list).getAllByRole('listitem');
+    expect(first).toHaveTextContent('Curso completo');
+    expect(first).toHaveTextContent(text.kinds.subject);
+    expect(second).toHaveTextContent(text.kinds.lesson);
   });
 
   it('lo que quedó a medias, se canceló, falló o venció no sale, y lo que cuenta sí', async () => {
@@ -229,8 +310,8 @@ describe('Mis compras', () => {
     expect(within(list).getByText(text.status.pending)).toBeVisible();
     expect(within(list).getByText('Transferencia SPEI')).toBeVisible();
     expect(within(list).queryByText(/15 de enero/)).toBeNull();
-    const carts = await screen.findByRole('list', { name: text.cartListLabel });
-    expect(within(carts).getAllByRole('listitem')).toHaveLength(1);
+    // La orden y su carrito son la misma compra, y sale una sola vez
+    expect(within(list).getAllByRole('heading')).toHaveLength(1);
   });
 
   it('si solo hay intentos sin terminar, dice que todavía no tienes compras', async () => {
@@ -244,116 +325,80 @@ describe('Mis compras', () => {
     expect(screen.queryByRole('list', { name: text.listLabel })).toBeNull();
   });
 
-  it('en las compras con carrito salen las pagadas y la pendiente que tiene una ficha por pagar', async () => {
-    const cart = (id: string, patch: object) => ({
-      id,
-      status: 'pending' as const,
-      method: 'mercadopago' as const,
-      chargedMxn: 5,
-      discountMxn: 0,
-      itemCount: 1,
-      createdAt: '2027-01-14T12:00:00Z',
-      paidAt: null,
-      ...patch,
-    });
+  it('de las compras con carrito salen las pagadas y la pendiente que tiene una ficha por pagar', async () => {
     renderScreen({
       // La ficha nació con su carrito, en el mismo instante. La de las 9 se quedó a medias
       loadOrders: orders([
-        order({ method: 'mercadopago' }),
+        order({ method: 'mercadopago', title: 'Con ficha' }),
         order({
           id: IDS.block1,
+          title: 'A medias',
           method: 'mercadopago',
           createdAt: '2027-01-14T09:00:00Z',
           expiresAt: '2027-01-14T10:00:00Z',
         }),
       ]),
       cartEnabled: true,
-      loadCheckouts: () =>
-        Promise.resolve({
-          ok: true as const,
-          checkouts: [
-            cart(IDS.subject, { itemCount: 1 }),
-            cart(IDS.block1, { itemCount: 2, createdAt: '2027-01-14T09:00:00Z' }),
-            cart(IDS.block2, {
-              itemCount: 3,
-              status: 'canceled',
-              createdAt: '2027-01-13T09:00:00Z',
-            }),
-            cart(IDS.lesson1, {
-              itemCount: 4,
-              status: 'expired',
-              createdAt: '2027-01-12T09:00:00Z',
-            }),
-            cart(IDS.lesson2, {
-              itemCount: 5,
-              status: 'paid',
-              method: 'card',
-              createdAt: '2027-01-11T09:00:00Z',
-              paidAt: '2027-01-11T09:01:00Z',
-            }),
-          ],
+      loadCheckouts: checkouts([
+        cart({ id: IDS.subject, itemCount: 1 }),
+        cart({ id: IDS.block1, itemCount: 2, createdAt: '2027-01-14T09:00:00Z' }),
+        cart({
+          id: IDS.block2,
+          itemCount: 3,
+          status: 'canceled',
+          createdAt: '2027-01-13T09:00:00Z',
         }),
+        cart({
+          id: IDS.lesson1,
+          itemCount: 4,
+          status: 'expired',
+          createdAt: '2027-01-12T09:00:00Z',
+        }),
+        // Pagada y sin órdenes encontradas. Sale con lo que dice el carrito
+        cart({
+          id: IDS.lesson2,
+          itemCount: 5,
+          status: 'paid',
+          method: 'card',
+          createdAt: '2027-01-11T09:00:00Z',
+          paidAt: '2027-01-11T09:01:00Z',
+        }),
+      ]),
     });
-    const carts = await screen.findByRole('list', { name: text.cartListLabel });
-    expect(within(carts).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(carts).getByText(/^1 curso\./)).toBeVisible();
-    expect(within(carts).getByText(/^5 cursos\./)).toBeVisible();
-    expect(within(carts).queryByText(text.status.canceled)).toBeNull();
-    expect(within(carts).queryByText(text.status.expired)).toBeNull();
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    expect(
+      within(list)
+        .getAllByRole('heading')
+        .map((heading) => heading.textContent),
+    ).toEqual(['Con ficha', text.cartItems(5)]);
+    expect(within(list).queryByText(text.status.canceled)).toBeNull();
+    expect(within(list).queryByText(text.status.expired)).toBeNull();
   });
 
-  it('si en el carrito solo hay intentos sin terminar, la sección no sale', async () => {
+  it('si en el carrito solo hay intentos sin terminar, no agregan nada a la lista', async () => {
     renderScreen({
       loadOrders: orders([
         order({ status: 'paid', method: 'card', paidAt: '2027-01-14T12:30:00Z' }),
       ]),
       cartEnabled: true,
-      loadCheckouts: () =>
-        Promise.resolve({
-          ok: true as const,
-          checkouts: [
-            {
-              id: IDS.subject,
-              status: 'pending' as const,
-              method: 'card' as const,
-              chargedMxn: 5,
-              discountMxn: 0,
-              itemCount: 1,
-              createdAt: '2027-01-15T12:00:00Z',
-              paidAt: null,
-            },
-          ],
-        }),
+      loadCheckouts: checkouts([
+        cart({ status: 'pending', method: 'card', createdAt: '2027-01-15T12:00:00Z' }),
+      ]),
     });
-    await screen.findByRole('list', { name: text.listLabel });
-    expect(screen.queryByText(text.cartTitle)).toBeNull();
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    expect(within(list).getAllByRole('heading')).toHaveLength(1);
+    expect(within(list).queryByText(text.status.pending)).toBeNull();
   });
 
-  it('una compra con Mercado Pago dice Mercado Pago como forma de pago, en la lista y en el carrito', async () => {
+  it('una compra con Mercado Pago dice Mercado Pago como forma de pago, también dentro de un carrito', async () => {
     renderScreen({
       loadOrders: orders([order({ method: 'mercadopago' })]),
       cartEnabled: true,
-      loadCheckouts: () =>
-        Promise.resolve({
-          ok: true as const,
-          checkouts: [
-            {
-              id: IDS.subject,
-              status: 'pending' as const,
-              method: 'mercadopago' as const,
-              chargedMxn: 5,
-              discountMxn: 0,
-              itemCount: 1,
-              createdAt: '2027-01-14T12:00:00Z',
-              paidAt: null,
-            },
-          ],
-        }),
+      loadCheckouts: checkouts([cart({ method: 'mercadopago' })]),
     });
     const list = await screen.findByRole('list', { name: text.listLabel });
     expect(within(list).getByText('Mercado Pago')).toBeVisible();
-    const carts = await screen.findByRole('list', { name: text.cartListLabel });
-    expect(within(carts).getByText(/Mercado Pago/)).toBeVisible();
+    expect(within(list).getAllByRole('heading')).toHaveLength(1);
     expect(screen.queryByText(text.noMethod)).toBeNull();
   });
 
@@ -362,7 +407,142 @@ describe('Mis compras', () => {
       cartEnabled: true,
       loadCheckouts: () => Promise.resolve({ ok: false as const, reason: 'failed' as const }),
     });
-    await screen.findByRole('list', { name: text.listLabel });
-    expect(screen.queryByText(text.cartTitle)).toBeNull();
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    // Las órdenes salen igual, sueltas
+    expect(within(list).getByRole('heading', { name: 'Bloque uno' })).toBeVisible();
+    cleanup();
+    renderScreen({ cartEnabled: true, loadCheckouts: () => Promise.reject(new Error('sin red')) });
+    expect(
+      within(await screen.findByRole('list', { name: text.listLabel })).getByRole('heading', {
+        name: 'Bloque uno',
+      }),
+    ).toBeVisible();
+  });
+});
+
+describe('Mis compras, ver detalle', () => {
+  const at = '2027-01-15T09:00:00Z';
+  const cartOrders = orders([
+    order({
+      id: IDS.block1,
+      kind: 'lesson',
+      title: 'Clase del carrito',
+      status: 'paid',
+      method: 'card',
+      createdAt: at,
+      paidAt: '2027-01-15T09:01:00Z',
+      listPriceMxn: 3,
+      chargedMxn: 2,
+    }),
+    order({
+      id: IDS.block2,
+      kind: 'block',
+      title: 'Unidad del carrito',
+      status: 'refunded',
+      method: 'card',
+      createdAt: at,
+      paidAt: '2027-01-15T09:01:00Z',
+      listPriceMxn: 4,
+      chargedMxn: 3,
+    }),
+  ]);
+  const cartCheckouts = checkouts([
+    cart({
+      id: 'abcdef12-3456-4789-8abc-def123456789',
+      status: 'paid',
+      method: 'card',
+      chargedMxn: 5,
+      discountMxn: 2,
+      itemCount: 2,
+      createdAt: at,
+      paidAt: '2027-01-15T09:01:00Z',
+    }),
+  ]);
+
+  it('Ver detalle muestra en pantalla qué se compró, los montos, la forma de pago y el estado', async () => {
+    renderScreen({ loadOrders: cartOrders, loadCheckouts: cartCheckouts, cartEnabled: true });
+    const title = 'Clase del carrito y Unidad del carrito';
+    fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor(title) }));
+    const detail = screen.getByRole('region', { name: text.detail.title });
+    expect(screen.getByRole('heading', { name: text.detail.title })).toHaveFocus();
+    expect(detail).toHaveTextContent('ABCDEF12');
+    expect(detail).toHaveTextContent('15 de enero de 2027');
+    expect(detail).toHaveTextContent(text.status.paid);
+    expect(detail).toHaveTextContent('Tarjeta');
+    const rows = within(within(detail).getByRole('table')).getAllByRole('row');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      `${text.detail.itemColumn}${text.detail.listPriceColumn}${text.detail.chargedColumn}`,
+      'Clase Clase del carrito$3.00$2.00',
+      `Unidad Unidad del carrito (${text.status.refunded})$4.00$3.00`,
+    ]);
+    // El descuento y el total son los del servidor
+    expect(detail).toHaveTextContent(`${text.detail.discount}$2.00`);
+    expect(detail).toHaveTextContent(`${text.detail.total}$5.00`);
+    expect(detail).toHaveTextContent(text.detail.notInvoice);
+    // La lista deja su lugar al detalle
+    expect(screen.queryByRole('list', { name: text.listLabel })).toBeNull();
+  });
+
+  it('el detalle se puede imprimir, y al imprimir solo sale el detalle sin sus botones', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    renderScreen({ loadOrders: orders([order({ status: 'paid', method: 'card' })]) });
+    fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
+    const detail = screen.getByRole('region', { name: text.detail.title });
+    expect(detail).toHaveAttribute('data-print-area');
+    const css = detail.querySelector('style')?.textContent ?? '';
+    expect(css).toContain('@media print');
+    expect(css).toContain('[data-print-area] [data-print-hide] { display: none !important; }');
+    const printButton = within(detail).getByRole('button', { name: text.detail.print });
+    expect(printButton.closest('[data-print-hide]')).not.toBeNull();
+    fireEvent.click(printButton);
+    expect(print).toHaveBeenCalledTimes(1);
+    // Sin el detalle abierto la hoja de impresión no existe
+    fireEvent.click(within(detail).getByRole('button', { name: text.detail.back }));
+    expect(document.querySelector('[data-print-area]')).toBeNull();
+    expect(await screen.findByRole('list', { name: text.listLabel })).toBeVisible();
+  });
+
+  it('una compra en espera dice el total por pagar y hasta cuándo, sin datos de pago', async () => {
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
+    const detail = screen.getByRole('region', { name: text.detail.title });
+    expect(detail).toHaveTextContent(`${text.detail.totalPending}$1.00`);
+    expect(detail).toHaveTextContent(`${text.detail.payBefore}20 de enero de 2027`);
+    expect(detail).toHaveTextContent('OXXO');
+    expect(detail).not.toHaveTextContent(text.detail.discount);
+    expect(detail).not.toHaveTextContent(/referencia|CLABE/i);
+  });
+
+  it('un carrito pagado sin órdenes encontradas lo dice en lugar de inventar qué traía', async () => {
+    renderScreen({
+      loadOrders: orders([]),
+      cartEnabled: true,
+      loadCheckouts: checkouts([
+        cart({ status: 'paid', method: 'card', itemCount: 3, paidAt: '2027-01-14T12:01:00Z' }),
+      ]),
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: text.seeDetailFor(text.cartItems(3)) }),
+    );
+    const detail = screen.getByRole('region', { name: text.detail.title });
+    expect(detail).toHaveTextContent(text.detail.itemsUnknown);
+    expect(within(detail).queryByRole('table')).toBeNull();
+    expect(detail).toHaveTextContent(`${text.detail.total}$5.00`);
+  });
+
+  it('los textos nuevos van sin dos puntos ni signos de admiración', () => {
+    const values = [
+      text.seeDetail,
+      text.seeDetailFor('x'),
+      text.itemsLabel('x'),
+      text.cartItems(1),
+      text.cartItems(2),
+      text.andMore(2),
+      ...Object.values(text.kinds),
+      ...Object.values(text.detail).map((value) =>
+        typeof value === 'function' ? value('x') : value,
+      ),
+    ];
+    for (const value of values) expect(value).not.toMatch(/[:!¡]/);
   });
 });

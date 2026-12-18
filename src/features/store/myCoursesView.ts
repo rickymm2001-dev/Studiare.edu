@@ -1,7 +1,13 @@
 // Cuentas puras de Mis cursos. La fecha que se muestra de una materia o bloque es la más próxima a vencer, para que
 // el alumno no se entere tarde de que una clase ya se le acabó. Y la clase a la que sigue «Continuar donde te quedaste».
 // Cuándo una clase está terminada lo dice un solo lugar, src/engines/lessonCompletion.ts
-import type { MyBlock, MyLesson, MySubject } from '@/data/catalog/myCourses';
+import type {
+  ExpiredAccess,
+  ExpiredAccessState,
+  MyBlock,
+  MyLesson,
+  MySubject,
+} from '@/data/catalog/myCourses';
 import {
   isLessonDone,
   lessonProgressPercent,
@@ -109,4 +115,63 @@ export function continueLessonOf(subject: MySubject): MyLesson | null {
 /** El bloque de una clase dentro de su materia */
 export function blockOfLesson(subject: MySubject, lessonId: string): MyBlock | null {
   return subject.blocks.find((block) => block.lessons.some((one) => one.id === lessonId)) ?? null;
+}
+
+/** Un renglón de la sección Vencidos de Mis cursos */
+export interface ExpiredRow {
+  key: string;
+  /** Qué era. Un curso completo, una unidad o una clase */
+  kind: 'course' | 'unit' | 'lesson';
+  title: string;
+  /** El curso al que pertenece */
+  courseTitle: string;
+  courseSlug: string;
+  endedAt: string;
+  state: ExpiredAccessState;
+  /** El curso sigue a la venta y su página existe */
+  listed: boolean;
+  /** Se ofrece Volver a comprar. Solo lo que venció por su fecha. Lo devuelto y lo retirado nunca */
+  canRebuy: boolean;
+}
+
+const KIND_OF = { subject: 'course', block: 'unit', lesson: 'lesson' } as const;
+
+/** Si un acceso más amplio, del mismo curso, ya cuenta lo mismo que este. Así no sale la clase y además su curso */
+function coveredBy(narrow: ExpiredAccess, wide: ExpiredAccess): boolean {
+  if (wide === narrow || wide.subjectId !== narrow.subjectId) return false;
+  const wider =
+    (wide.scope === 'subject' && narrow.scope !== 'subject') ||
+    (wide.scope === 'block' && narrow.scope === 'lesson' && wide.blockId === narrow.blockId);
+  if (!wider) return false;
+  // Solo si terminó igual o después y dice lo mismo, o venció por su fecha
+  return (
+    Date.parse(wide.endedAt) >= Date.parse(narrow.endedAt) &&
+    (wide.state === narrow.state || wide.state === 'expired')
+  );
+}
+
+/**
+ * Los renglones de Vencidos, lo más reciente primero. El servidor ya quita lo que hoy vuelve a estar cubierto. Aquí
+ * se quita la clase o la unidad cuyo curso completo también venció, y se decide si se ofrece volver a comprar
+ */
+export function expiredRows(expired: readonly ExpiredAccess[]): ExpiredRow[] {
+  return expired
+    .filter((entry) => !expired.some((other) => coveredBy(entry, other)))
+    .map((entry) => ({
+      key: `${entry.scope}:${entry.lessonId ?? entry.blockId ?? entry.subjectId}`,
+      kind: KIND_OF[entry.scope],
+      title:
+        (entry.scope === 'lesson'
+          ? entry.lessonTitle
+          : entry.scope === 'block'
+            ? entry.blockTitle
+            : null) ?? entry.subjectTitle,
+      courseTitle: entry.subjectTitle,
+      courseSlug: entry.subjectSlug,
+      endedAt: entry.endedAt,
+      state: entry.state,
+      listed: entry.listed,
+      canRebuy: entry.state === 'expired' && entry.listed,
+    }))
+    .sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt));
 }

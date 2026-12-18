@@ -3,7 +3,9 @@
 // acceso agrupadas en materia, bloque y clase con lo visto, y my_orders da las compras. Nada lanza. Un fallo
 // es unauthorized (sin sesión), device (otro dispositivo es el activo) o failed.
 // A las clases se les suma el avance de my_lesson_progress (lessonProgress.ts), que trae además la marca de clase
-// vista. Si el servidor todavía no tiene esa función, las clases salen igual, con lo que da my_course_lessons
+// vista. Si el servidor todavía no tiene esa función, las clases salen igual, con lo que da my_course_lessons.
+// my_expired_access (20270121000008) da lo que ya venció o se quitó, para la sección Vencidos. Si el servidor todavía
+// no la tiene contesta failed y la sección no sale
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { CatalogSlugSchema, DbTimestampSchema } from '@/data/schemas/catalog';
@@ -200,6 +202,78 @@ export async function loadMyCourseLessons(cloud: SupabaseClient): Promise<MyCour
       });
     }
     return { ok: true, courses: { subjects, seenMarksAvailable: progress !== null } };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Accesos vencidos o quitados
+// ---------------------------------------------------------------------------------------------------
+
+/**
+ * Cómo terminó un acceso. expired es que llegó a su fecha, refunded que se quitó por una devolución y revoked que se
+ * quitó por otra razón. El servidor no dice cuál
+ */
+export type ExpiredAccessState = 'expired' | 'refunded' | 'revoked';
+
+const ExpiredAccessRowSchema = z.object({
+  scope: z.enum(['lesson', 'block', 'subject']),
+  subject_id: z.uuid(),
+  subject_slug: CatalogSlugSchema,
+  subject_title: z.string(),
+  block_id: z.uuid().nullable(),
+  block_title: z.string().nullable(),
+  lesson_id: z.uuid().nullable(),
+  lesson_title: z.string().nullable(),
+  ended_at: DbTimestampSchema,
+  state: z.enum(['expired', 'refunded', 'revoked']),
+  listed: z.boolean(),
+});
+
+/** Un acceso a un curso, una unidad o una clase que ya terminó y que hoy no está cubierto por otro vigente */
+export interface ExpiredAccess {
+  scope: 'lesson' | 'block' | 'subject';
+  subjectId: string;
+  subjectSlug: string;
+  subjectTitle: string;
+  blockId: string | null;
+  blockTitle: string | null;
+  lessonId: string | null;
+  lessonTitle: string | null;
+  /** Cuándo venció o cuándo se quitó */
+  endedAt: string;
+  state: ExpiredAccessState;
+  /** El curso sigue a la venta, así que su página existe */
+  listed: boolean;
+}
+
+export type MyExpiredAccessResult =
+  { ok: true; expired: ExpiredAccess[] } | { ok: false; reason: MyDataFailure };
+
+/** Lo vencido y lo quitado del alumno, lo más reciente primero. Nunca trae por qué se quitó */
+export async function loadMyExpiredAccess(cloud: SupabaseClient): Promise<MyExpiredAccessResult> {
+  try {
+    const reply = await cloud.rpc('my_expired_access');
+    if (reply.error) return { ok: false, reason: classifySessionError(reply.error) };
+    const parsed = z.array(ExpiredAccessRowSchema).safeParse(reply.data ?? []);
+    if (!parsed.success) return { ok: false, reason: 'failed' };
+    return {
+      ok: true,
+      expired: parsed.data.map((row) => ({
+        scope: row.scope,
+        subjectId: row.subject_id,
+        subjectSlug: row.subject_slug,
+        subjectTitle: row.subject_title,
+        blockId: row.block_id,
+        blockTitle: row.block_title,
+        lessonId: row.lesson_id,
+        lessonTitle: row.lesson_title,
+        endedAt: row.ended_at,
+        state: row.state,
+        listed: row.listed,
+      })),
+    };
   } catch {
     return { ok: false, reason: 'failed' };
   }

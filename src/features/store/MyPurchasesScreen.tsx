@@ -1,19 +1,22 @@
-// Mis compras. Historial de las compras del alumno, de la más nueva a la más vieja, con fecha, qué compró, monto, forma
-// de pago y estado. Con la bandera courseCart prendida suma sus compras con carrito. Debajo va la sección de devoluciones, y
-// cada compra con solicitud o con devolución posible lleva un enlace hacia ella. Todo viene del servidor y nada se calcula aquí.
-// Arriba de la lista van a la vista Pedir factura, que lleva a la tarjeta Facturas de Configuración, y la política de devoluciones.
+// Mis compras. Historial de las compras del alumno en una sola lista, de la más nueva a la más vieja, con fecha, qué
+// compró, monto, forma de pago y estado. Con la bandera courseCart prendida las compras con carrito salen en la misma
+// lista, una vez cada una y con lo que traen, en lugar de aparte y repetidas (buildPurchases). Cada compra tiene Ver
+// detalle, que la muestra en pantalla lista para imprimir. No es un recibo fiscal ni un archivo. Debajo va la sección
+// de devoluciones, y cada compra con solicitud o con devolución posible lleva un enlace hacia ella. Todo viene del
+// servidor y nada se calcula aquí. Arriba de la lista van a la vista Pedir factura, que lleva a la tarjeta Facturas de
+// Configuración, y la política de devoluciones.
 //
 // Solo salen las compras que cuentan. Las pagadas, las devueltas, las que están en aclaración y las que de verdad esperan
 // un pago (una ficha de OXXO o una transferencia). Un intento que el alumno dejó a medias, canceló o dejó vencer no sale,
 // para que cambiar de forma de pago no le llene el historial de «Pendiente» y «Cancelada»
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { MyCourseRefundsResult } from '@/data/catalog/courseRefunds';
-import { isAwaitingPayment, upcomingDue, type MyOrder } from '@/data/catalog/myCourses';
 import { formatMxn } from '@/data/admin/courses/money';
+import { buildPurchases, type Purchase, type PurchaseItem } from '@/data/commerce/myPurchases';
 import { longDate } from '@/features/billing/planState';
 import { settingsPath } from '@/features/settings/sections';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
@@ -42,6 +45,19 @@ const methods = commerceLaneText.purchase.methods;
 const INVOICE_REQUEST_PATH = settingsPath('perfil');
 const LINK_CLASS = 'inline-flex min-h-11 items-center text-sm underline underline-offset-4';
 
+/**
+ * Al imprimir el detalle solo sale el detalle. La barra de la app y lo demás de la pantalla se esconden desde aquí,
+ * sin tocar el armazón, y los botones del detalle tampoco se imprimen. Solo existe mientras el detalle está abierto
+ */
+const PRINT_CSS = `@media print {
+  body * { visibility: hidden !important; }
+  [data-print-area], [data-print-area] * { visibility: visible !important; }
+  [data-print-area] { position: absolute; top: 0; left: 0; width: 100%; margin: 0; padding: 0; border: 0; box-shadow: none; }
+  [data-print-area] [data-print-hide] { display: none !important; }
+}`;
+
+type Refund = Extract<MyCourseRefundsResult, { ok: true }>['refunds'][number];
+
 const statusLabel = (status: string): string =>
   (text.status as Record<string, string>)[status] ?? status;
 const methodLabel = (method: string | null): string =>
@@ -55,12 +71,20 @@ const statusVariant = (status: string) =>
       ? ('warning' as const)
       : ('neutral' as const);
 
-/** Lo que el alumno pagó, aunque después se haya devuelto o esté en aclaración con su banco */
-const SETTLED: readonly string[] = ['paid', 'refunded', 'disputed'];
+const itemTitle = (item: PurchaseItem): string => item.title ?? text.untitled;
 
-/** Si la compra sale en el historial. Lo que se quedó a medias, se canceló, falló o venció no sale */
-const isShown = (order: MyOrder, now: Date): boolean =>
-  SETTLED.includes(order.status) || isAwaitingPayment(order, now);
+/** Cómo se llama la compra en la lista. Lo que trae, con sus nombres. Con más de dos cosas dice cuántas más */
+function purchaseTitle(purchase: Purchase): string {
+  const [first, second, ...rest] = purchase.items;
+  if (!first) return text.cartItems(purchase.itemCount);
+  if (!second) return itemTitle(first);
+  return rest.length === 0
+    ? `${itemTitle(first)} ${text.and} ${itemTitle(second)}`
+    : `${itemTitle(first)}, ${itemTitle(second)} ${text.andMore(rest.length)}`;
+}
+
+/** El folio que se le puede dictar a soporte. El principio del identificador de la compra, que no dice nada de nadie */
+const referenceOf = (purchase: Purchase): string => purchase.id.slice(0, 8).toUpperCase();
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
@@ -71,43 +95,205 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
-function OrderRow({
-  order,
-  refund,
-  now,
+/** Lo que trae una compra de varias cosas. Clase, unidad o curso con su nombre, y su estado si no es el de la compra */
+function ItemList({ purchase, label }: { purchase: Purchase; label: string }) {
+  return (
+    <ul aria-label={label} className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-fg">
+      {purchase.items.map((item) => (
+        <li key={item.orderId} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-xs font-semibold text-fg-muted">{text.kinds[item.kind]}</span>
+          <span>{itemTitle(item)}</span>
+          {item.status !== purchase.status ? (
+            <Badge variant={statusVariant(item.status)}>{statusLabel(item.status)}</Badge>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** El enlace a devoluciones de una compra. Manda la solicitud que ya existe sobre la que se puede pedir */
+function refundLinkText(purchase: Purchase, refundByOrder: ReadonlyMap<string, Refund>) {
+  const refunds = purchase.items.flatMap((item) => refundByOrder.get(item.orderId) ?? []);
+  if (refunds.some((refund) => refund.requestStatus !== null)) return text.refundRequested;
+  return refunds.some((refund) => refund.canRequest) ? text.refundAvailable : null;
+}
+
+function PurchaseRow({
+  purchase,
+  refundByOrder,
+  onDetail,
 }: {
-  order: MyOrder;
-  refund: Extract<MyCourseRefundsResult, { ok: true }>['refunds'][number] | undefined;
-  now: Date;
+  purchase: Purchase;
+  refundByOrder: ReadonlyMap<string, Refund>;
+  onDetail: () => void;
 }) {
-  // Una transferencia SPEI sigue en espera después de su fecha guardada. Una fecha pasada no se dice
-  const due = upcomingDue(order.expiresAt, now);
+  const title = purchaseTitle(purchase);
+  const refundText = refundLinkText(purchase, refundByOrder);
+  const [only] = purchase.items;
   return (
     <li>
       <Card lift={false} className="flex flex-col gap-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <h3 className="m-0 text-base font-bold text-fg">{order.title ?? text.untitled}</h3>
-          <Badge variant={statusVariant(order.status)}>{statusLabel(order.status)}</Badge>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h3 className="m-0 text-base font-bold text-fg">{title}</h3>
+            {purchase.items.length === 1 && only ? (
+              <p className="m-0 text-xs font-semibold text-fg-muted">{text.kinds[only.kind]}</p>
+            ) : null}
+          </div>
+          <Badge variant={statusVariant(purchase.status)}>{statusLabel(purchase.status)}</Badge>
         </div>
+        {purchase.items.length > 1 ? (
+          <ItemList purchase={purchase} label={text.itemsLabel(title)} />
+        ) : null}
         <dl className="m-0 grid gap-3 sm:grid-cols-4">
-          <Detail label={text.boughtLabel} value={longDate(order.createdAt)} />
-          <Detail label={text.amount} value={formatMxn(order.chargedMxn)} />
-          <Detail label={text.method} value={methodLabel(order.method)} />
+          <Detail label={text.boughtLabel} value={longDate(purchase.createdAt)} />
+          <Detail label={text.amount} value={formatMxn(purchase.chargedMxn)} />
+          <Detail label={text.method} value={methodLabel(purchase.method)} />
           <Detail
-            label={order.paidAt ? text.paidLabel : text.expiresLabel}
-            value={order.paidAt ? longDate(order.paidAt) : due ? longDate(due) : '-'}
+            label={purchase.paidAt ? text.paidLabel : text.expiresLabel}
+            value={
+              purchase.paidAt
+                ? longDate(purchase.paidAt)
+                : purchase.due
+                  ? longDate(purchase.due)
+                  : '-'
+            }
           />
         </dl>
-        {refund && (refund.requestStatus !== null || refund.canRequest) ? (
-          <a
-            href="#devoluciones"
-            className="inline-flex min-h-11 items-center self-start font-semibold text-primary-ink underline underline-offset-4"
-          >
-            {refund.requestStatus !== null ? text.refundRequested : text.refundAvailable}
-          </a>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <Button variant="secondary" onClick={onDetail} aria-label={text.seeDetailFor(title)}>
+            {text.seeDetail}
+          </Button>
+          {refundText ? (
+            <a
+              href="#devoluciones"
+              className="inline-flex min-h-11 items-center font-semibold text-primary-ink underline underline-offset-4"
+            >
+              {refundText}
+            </a>
+          ) : null}
+        </div>
       </Card>
     </li>
+  );
+}
+
+/**
+ * El detalle de una compra, en pantalla y listo para imprimir. Lo mismo que la lista y además el precio y lo cobrado de
+ * cada cosa, el descuento del cupón y el folio. No es una factura y lo dice
+ */
+function PurchaseDetail({ purchase, onClose }: { purchase: Purchase; onClose: () => void }) {
+  const id = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+  const copy = text.detail;
+  const paid = purchase.paidAt !== null;
+  return (
+    <section aria-labelledby={id} data-print-area="">
+      <style>{PRINT_CSS}</style>
+      <Card lift={false} className="flex flex-col gap-4 print:border-0 print:p-0 print:shadow-none">
+        <div data-print-hide="" className="flex flex-wrap items-center justify-between gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            {copy.back}
+          </Button>
+          <Button
+            onClick={() => {
+              window.print();
+            }}
+          >
+            {copy.print}
+          </Button>
+        </div>
+        <div className="flex flex-col gap-1">
+          <p className="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">
+            {copy.brand}
+          </p>
+          <h2
+            id={id}
+            ref={heading}
+            tabIndex={-1}
+            className="m-0 text-lg font-bold text-fg outline-none"
+          >
+            {copy.title}
+          </h2>
+        </div>
+        <dl className="m-0 grid gap-3 sm:grid-cols-3">
+          <Detail label={copy.reference} value={referenceOf(purchase)} />
+          <Detail label={text.boughtLabel} value={longDate(purchase.createdAt)} />
+          <Detail label={copy.status} value={statusLabel(purchase.status)} />
+          <Detail label={text.method} value={methodLabel(purchase.method)} />
+          {paid && purchase.paidAt ? (
+            <Detail label={text.paidLabel} value={longDate(purchase.paidAt)} />
+          ) : purchase.due ? (
+            <Detail label={copy.payBefore} value={longDate(purchase.due)} />
+          ) : null}
+        </dl>
+        {purchase.items.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm text-fg">
+              <caption className="pb-2 text-left text-xs font-semibold text-fg-muted">
+                {copy.itemsCaption}
+              </caption>
+              <thead>
+                <tr className="border-b border-line text-xs text-fg-muted">
+                  <th scope="col" className="py-2 pr-3 font-semibold">
+                    {copy.itemColumn}
+                  </th>
+                  <th scope="col" className="py-2 pr-3 text-right font-semibold">
+                    {copy.listPriceColumn}
+                  </th>
+                  <th scope="col" className="py-2 text-right font-semibold">
+                    {copy.chargedColumn}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {purchase.items.map((item) => (
+                  <tr key={item.orderId} className="border-b border-line align-top">
+                    <th scope="row" className="py-2 pr-3 font-normal">
+                      <span className="text-xs font-semibold text-fg-muted">
+                        {text.kinds[item.kind]}
+                      </span>{' '}
+                      <span>{itemTitle(item)}</span>
+                      {item.status !== purchase.status ? (
+                        <span className="text-xs text-fg-muted"> ({statusLabel(item.status)})</span>
+                      ) : null}
+                      {item.creditsAppliedMxn > 0 ? (
+                        <span className="block text-xs text-fg-muted">
+                          {copy.credits(formatMxn(item.creditsAppliedMxn))}
+                        </span>
+                      ) : null}
+                    </th>
+                    <td className="py-2 pr-3 text-right tabular-nums">
+                      {formatMxn(item.listPriceMxn)}
+                    </td>
+                    <td className="py-2 text-right tabular-nums">{formatMxn(item.chargedMxn)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="m-0 text-sm text-fg-muted">{copy.itemsUnknown}</p>
+        )}
+        <dl className="m-0 flex flex-col items-end gap-1 text-sm text-fg">
+          {purchase.discountMxn !== null ? (
+            <div className="flex gap-4">
+              <dt className="text-fg-muted">{copy.discount}</dt>
+              <dd className="m-0 tabular-nums">{formatMxn(purchase.discountMxn)}</dd>
+            </div>
+          ) : null}
+          <div className="flex gap-4 font-bold">
+            <dt>{purchase.status === 'pending' ? copy.totalPending : copy.total}</dt>
+            <dd className="m-0 tabular-nums">{formatMxn(purchase.chargedMxn)}</dd>
+          </div>
+        </dl>
+        <p className="m-0 text-xs text-fg-muted">{copy.notInvoice}</p>
+      </Card>
+    </section>
   );
 }
 
@@ -131,6 +317,7 @@ export function MyPurchasesScreen({
   now = () => new Date(),
 }: MyPurchasesScreenProps) {
   const [current] = useState(now);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const orders = useLoaded(useCallback(() => loadOrders(), [loadOrders]));
   const refunds = useLoaded(useCallback(() => loadRefunds(), [loadRefunds]));
   const checkouts = useLoaded(
@@ -152,18 +339,25 @@ export function MyPurchasesScreen({
     </Link>
   );
 
-  const shown =
-    orders.state.status === 'ready' && orders.state.value.ok
-      ? orders.state.value.orders.filter((order) => isShown(order, current))
+  // Las compras con carrito son un extra. Si la función no está en la base, o falla, cada orden sale suelta y no se avisa
+  const carts =
+    checkouts.state.status === 'ready' && checkouts.state.value?.ok
+      ? checkouts.state.value.checkouts
       : [];
+  const purchases =
+    orders.state.status === 'ready' && orders.state.value.ok
+      ? buildPurchases(orders.state.value.orders, carts, current)
+      : [];
+  const detail = purchases.find((purchase) => purchase.id === detailId) ?? null;
 
   let body;
   let empty = false;
-  if (orders.state.status === 'loading') {
+  // Se espera también a las compras con carrito para que la lista no cambie de forma al llegar
+  if (orders.state.status === 'loading' || checkouts.state.status === 'loading') {
     body = <LoadingState label={text.loading} />;
   } else if (orders.state.status === 'error' || !orders.state.value.ok) {
     body = <LoadFailed title={text.errorTitle} body={text.errorBody} onRetry={orders.retry} />;
-  } else if (shown.length === 0) {
+  } else if (purchases.length === 0) {
     // Sin compras, el aviso va al centro de la pantalla con su botón y la política debajo (lámina 47 del rediseño)
     empty = true;
     body = (
@@ -181,40 +375,31 @@ export function MyPurchasesScreen({
         }
       />
     );
+  } else if (detail) {
+    body = (
+      <PurchaseDetail
+        purchase={detail}
+        onClose={() => {
+          setDetailId(null);
+        }}
+      />
+    );
   } else {
     body = (
       <ul aria-label={text.listLabel} className="m-0 flex list-none flex-col gap-3 p-0">
-        {shown.map((order) => (
-          <OrderRow
-            key={order.id}
-            order={order}
-            refund={refundByOrder.get(order.id)}
-            now={current}
+        {purchases.map((purchase) => (
+          <PurchaseRow
+            key={purchase.id}
+            purchase={purchase}
+            refundByOrder={refundByOrder}
+            onDetail={() => {
+              setDetailId(purchase.id);
+            }}
           />
         ))}
       </ul>
     );
   }
-
-  // Una compra con carrito y sus órdenes nacen en la misma transacción, así que comparten el instante en que se
-  // crearon. my_checkouts no trae el vencimiento ni las órdenes, y por ese instante se sabe si alguna espera pago
-  const awaitingSince = new Set(
-    shown
-      .filter((order) => order.status === 'pending')
-      .map((order) => Date.parse(order.createdAt))
-      .filter((since) => !Number.isNaN(since)),
-  );
-  // Las compras con carrito son un extra. Si la función no está en la base, no se muestra nada ni se avisa. Salen las
-  // pagadas y las pendientes con alguna orden que de verdad espera pago
-  const carts = (
-    checkouts.state.status === 'ready' && checkouts.state.value?.ok
-      ? checkouts.state.value.checkouts
-      : []
-  ).filter(
-    (cart) =>
-      cart.status === 'paid' ||
-      (cart.status === 'pending' && awaitingSince.has(Date.parse(cart.createdAt))),
-  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -235,34 +420,10 @@ export function MyPurchasesScreen({
         </nav>
       )}
       {body}
-      {carts.length > 0 ? (
-        <section aria-labelledby="compras-carrito" className="flex flex-col gap-3">
-          <h2 id="compras-carrito" className="m-0 text-lg font-bold text-fg">
-            {text.cartTitle}
-          </h2>
-          <ul aria-label={text.cartListLabel} className="m-0 flex list-none flex-col gap-3 p-0">
-            {carts.map((cart) => (
-              <li key={cart.id}>
-                <Card lift={false} className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-col gap-1 text-sm">
-                    <span className="font-semibold text-fg">
-                      {text.cartItems(cart.itemCount)}. {formatMxn(cart.chargedMxn)}
-                    </span>
-                    <span className="text-fg-muted">
-                      {longDate(cart.createdAt)}. {methodLabel(cart.method)}
-                      {cart.discountMxn > 0
-                        ? `. ${text.cartDiscount(formatMxn(cart.discountMxn))}`
-                        : ''}
-                    </span>
-                  </div>
-                  <Badge variant={statusVariant(cart.status)}>{statusLabel(cart.status)}</Badge>
-                </Card>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      <CourseRefundsSection loadRefunds={loadRefunds} requestRefund={requestRefund} />
+      {/* Con el detalle abierto las devoluciones siguen montadas, para no perder lo que el alumno ya escribió ahí */}
+      <div className={detail === null ? 'contents' : 'hidden'}>
+        <CourseRefundsSection loadRefunds={loadRefunds} requestRefund={requestRefund} />
+      </div>
     </div>
   );
 }

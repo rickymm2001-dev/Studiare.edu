@@ -81,6 +81,7 @@ Para ver cómo se ve cada correo sin mandar nada, abre con doble clic docs/corre
 | Ficha de OXXO pendiente | Cuando la ficha ya salió | course_payment_pending en email.ts | docs/correo-vistas/course_payment_pending_oxxo.html |
 | Datos de SPEI pendientes | Cuando los datos ya salieron | course_payment_pending en email.ts | docs/correo-vistas/course_payment_pending_spei.html |
 | Ficha de OXXO vencida | Todavía no sale, falta conectarlo | course_payment_expired en email.ts | docs/correo-vistas/course_payment_expired.html |
+| Aviso de acceso por vencer | Apagado. A los 30 y a los 7 días de vencer un acceso comprado, cuando Ricardo prenda course_expiry_emails | course_access_expiring en email.ts | docs/correo-vistas/course_access_expiring.html |
 | Cuenta migrada | Una sola vez por alumno, con el sí de Ricardo | migration_welcome en email.ts | docs/correo-vistas/migration_welcome.html |
 | Semblanza o foto nueva, al instructor | Cuando un administrador se la pide desde su ficha. Una por parte y por día | instructor_profile_request en email.ts | docs/correo-vistas/instructor_profile_request.html |
 
@@ -89,6 +90,7 @@ Notas.
 - Los de compra no llevan baja ni publicidad. Son correos de servicio. El correo de ayuda sale al pie solo si existe SUPPORT_EMAIL.
 - El monto, la fecha límite y el título vienen de la orden. Ningún correo trae la referencia de OXXO ni la CLABE. Si la cola deja el enlace de la ficha que aloja Stripe en el dato voucherUrl, el botón la abre directo. Si no, lleva a la pantalla de resultado de la compra.
 - El correo de ficha vencida ya tiene su texto y su prueba, pero nada lo encola. Para conectarlo hace falta una migración nueva que agregue el tipo course_payment_expired a email_kinds y un disparador, o un trabajo programado, que detecte la orden de OXXO vencida y la encole. Eso es decisión de Ricardo.
+- El aviso de acceso por vencer (migración 20270121000008) nace apagado y sin trabajo programado. Sale una vez a los 30 días y una vez a los 7, junta en un solo correo los accesos que vencen el mismo día, no dice precios y no llega a quien se negó a las finalidades secundarias del aviso de privacidad o se dio de baja de los recordatorios. Los pasos para prenderlo están en docs/DESPLIEGUE.md y cada uno pide el sí de Ricardo.
 - Los tres de cuenta no pueden leer el correo de ayuda porque Supabase no lo da como variable. Dicen que escriban desde la página de Studiare, con la variable SiteURL.
 
 ### Lo que Ricardo pega en el panel de Supabase

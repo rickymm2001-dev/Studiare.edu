@@ -1,7 +1,9 @@
 // Mis cursos (C2), con el rediseño de Ricardo del 16 de diciembre de 2026 (lámina 10 del PPT de vistas). Una tarjeta por
 // curso con el anillo de avance, la lista de sus clases, Simular un parcial y Continúa donde te quedaste. A la derecha,
 // Tu instructor, a un mensaje. El aviso de vencimiento sale cuando faltan 30 días o menos. Arriba, los pagos en espera
-// (OXXO o SPEI) con el enlace para ver cómo pagar. Sin cursos invita a la tienda. Las devoluciones se piden en Mis compras
+// (OXXO o SPEI) con el enlace para ver cómo pagar. Sin cursos invita a la tienda. Las devoluciones se piden en Mis compras.
+// Al final, Vencidos, con lo que ya terminó y el botón para volver a comprarlo. Lo devuelto dice Devuelto y no lo ofrece.
+// Esa sección se pide aparte y si falla, o el servidor todavía no tiene my_expired_access, simplemente no sale
 import { CalendarClock, Check } from 'lucide-react';
 import { useCallback } from 'react';
 import { Link } from 'react-router';
@@ -29,10 +31,12 @@ import {
   defaultLoadBookingLinks,
   defaultLoadCatalog,
   defaultLoadCourseLessons,
+  defaultLoadExpiredAccess,
   defaultLoadOrders,
   type LoadBookingLinks,
   type LoadCatalog,
   type LoadCourseLessons,
+  type LoadExpiredAccess,
   type LoadOrders,
 } from './loaders';
 import { daysLeft, EXPIRY_WARNING_DAYS } from './expiry';
@@ -45,10 +49,12 @@ import {
   continueLessonOf,
   courseProgress,
   endsVary,
+  expiredRows,
+  type ExpiredRow,
   subjectFirstEnd,
   subjectLessons,
 } from './myCoursesView';
-import { lessonPath, storePath } from './paths';
+import { coursePath, lessonPath, storePath } from './paths';
 import { useLoaded } from './useLoaded';
 import { useResolvedSubjects } from './useResolvedSubjects';
 
@@ -247,6 +253,76 @@ function PendingOrders({ orders, now }: { orders: MyOrder[]; now: Date }) {
   );
 }
 
+/** Qué era lo que venció. El curso completo no repite su nombre */
+const expiredKindLabel = (row: ExpiredRow): string =>
+  row.kind === 'course' ? text.expiredKind.course : text.expiredKind[row.kind](row.courseTitle);
+
+const ENDED_TEXT = {
+  expired: text.expiredOn,
+  refunded: text.refundedOn,
+  revoked: text.revokedOn,
+} as const;
+
+function ExpiredItem({ row }: { row: ExpiredRow }) {
+  const course = coursePath(row.courseSlug);
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line py-3 last:border-b-0">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="m-0 flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">
+          <span className="min-w-0">{row.title}</span>
+          {row.state === 'refunded' ? <Badge variant="neutral">{text.refundedBadge}</Badge> : null}
+          {row.state === 'revoked' ? <Badge variant="neutral">{text.revokedBadge}</Badge> : null}
+        </p>
+        <p className="m-0 text-xs text-fg-muted">
+          {expiredKindLabel(row)}. {ENDED_TEXT[row.state](longDate(row.endedAt))}
+        </p>
+      </div>
+      {row.canRebuy ? (
+        <Button asChild variant="secondary">
+          <Link to={course} aria-label={text.buyAgainFor(row.title)}>
+            {text.buyAgain}
+          </Link>
+        </Button>
+      ) : row.state === 'refunded' && row.listed ? (
+        // Lo devuelto no se ofrece como recompra. Solo queda el camino a la página del curso
+        <Link
+          to={course}
+          aria-label={text.seeCourseFor(row.title)}
+          className="inline-flex min-h-6 items-center text-xs text-primary-ink underline underline-offset-4"
+        >
+          {text.seeCourse}
+        </Link>
+      ) : row.state === 'expired' ? (
+        <span className="text-xs text-fg-muted">{text.notOnSale}</span>
+      ) : null}
+    </li>
+  );
+}
+
+/**
+ * Vencidos. Se pide aparte de los cursos para no detenerlos. Mientras carga, si falla, si el servidor todavía no tiene
+ * la función o si no hay nada vencido, no pinta nada
+ */
+function ExpiredSection({ loadExpiredAccess }: { loadExpiredAccess: LoadExpiredAccess }) {
+  const { state } = useLoaded(loadExpiredAccess);
+  if (state.status !== 'ready' || !state.value.ok) return null;
+  const rows = expiredRows(state.value.expired);
+  if (rows.length === 0) return null;
+  return (
+    <section aria-labelledby="accesos-vencidos" className="flex flex-col gap-1">
+      <h2 id="accesos-vencidos" className="m-0 text-lg font-bold text-fg">
+        {text.expiredTitle}
+      </h2>
+      <p className="m-0 text-sm text-fg-muted">{text.expiredIntro}</p>
+      <ul className="m-0 flex list-none flex-col p-0">
+        {rows.map((row) => (
+          <ExpiredItem key={row.key} row={row} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function failureView(result: Extract<MyCourseLessonsResult, { ok: false }>, retry: () => void) {
   if (result.reason === 'device') {
     return (
@@ -298,6 +374,8 @@ export interface MyCoursesScreenProps extends MySubscriptionSectionProps {
   loadOrders?: LoadOrders;
   /** El catálogo dice cuántas clases tiene cada curso. Si falla, la tarjeta solo cuenta las que tienes */
   loadCatalog?: LoadCatalog;
+  /** Lo vencido y lo quitado, para la sección Vencidos. Si falla, la sección no sale */
+  loadExpiredAccess?: LoadExpiredAccess;
   /** Por omisión manda la bandera courseBooking. Apagada no se pide nada */
   bookingEnabled?: boolean;
   loadBookingLinks?: LoadBookingLinks;
@@ -310,6 +388,7 @@ export function MyCoursesScreen({
   loadCourseLessons = defaultLoadCourseLessons,
   loadOrders = defaultLoadOrders,
   loadCatalog = defaultLoadCatalog,
+  loadExpiredAccess = defaultLoadExpiredAccess,
   bookingEnabled = isFeatureEnabled('courseBooking'),
   loadBookingLinks = defaultLoadBookingLinks,
   supportEnabled = isFeatureEnabled('courseSupport'),
@@ -399,6 +478,7 @@ export function MyCoursesScreen({
             </Link>
           </p>
         ) : null}
+        <ExpiredSection loadExpiredAccess={loadExpiredAccess} />
       </>
     );
   }

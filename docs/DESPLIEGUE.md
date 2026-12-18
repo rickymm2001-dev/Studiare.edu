@@ -378,6 +378,31 @@ Pruebas que lo cuidan (scripts/deploy)
   from pg_proc p
   where p.pronamespace = 'public'::regnamespace and p.proname in ('admin_search_orders', 'admin_order_detail');
   ```
+- **20270121000008_expired_access.sql.** Lo que pasa después de comprar. Agrega my_expired_access (los accesos propios a un curso, una unidad o una clase que ya vencieron o que se quitaron, con su fecha y un estado, sin el motivo guardado, y sin lo que hoy vuelve a estar cubierto por un acceso vigente), el tipo de correo course_access_expiring, el ajuste course_expiry_emails en platform_settings y enqueue_course_expiry_reminders. Solo agrega, no redefine nada y no lleva drop ni delete. Va al final de migrations de a2 y de la lista a2 de FROM_B10, con su comprobación (vencidos_creado, aviso_sembrado y la_api_encola_avisos) en el plan y en PREGRADO_CHECKS. Escrita y sin aplicar. Pide el sí de Ricardo
+  - El orden entre publicar la página y aplicarla no importa. Sin la función, Mis cursos no muestra la sección Vencidos y todo lo demás sigue igual
+  - Aplicarla no manda ni prepara ningún correo. El ajuste nace apagado (enabled en false) y la función no queda programada en Cron
+  - El aviso de vencimiento por correo son tres pasos aparte, y cada uno pide el sí de Ricardo en ese momento porque es enviar correos a alumnos
+    1. Volver a publicar la Edge Function send-emails, que trae la plantilla course_access_expiring. Sin eso el correo queda en la cola como saltado por tipo desconocido
+    2. Programar el trabajo diario. NO está en ninguna migración. Se pega a mano en el editor de SQL, una vez
+
+       ```sql
+       select cron.schedule(
+         'correos-vencimiento-cursos',
+         '17 15 * * *',
+         $job$ select public.enqueue_course_expiry_reminders() $job$
+       );
+       ```
+
+    3. Prender el ajuste. Mientras enabled siga en false el trabajo corre y no encola nada. includeMigration en true suma los accesos que llegaron de la migración del sitio anterior
+
+       ```sql
+       update public.platform_settings
+         set value = jsonb_build_object('enabled', true, 'includeMigration', false), updated_at = now()
+         where key = 'course_expiry_emails';
+       ```
+
+  - Además tiene que estar prendido el interruptor general email_delivery y el tipo no debe estar en pausa. Para apagarlo de nuevo basta regresar enabled a false o pausar el tipo desde Administración
+  - El día que se prenda, quien tenga un acceso a 15 o más días y hasta 30 recibe el aviso de 30, y quien lo tenga a 7 o menos el de 7. Entre 8 y 14 días no sale nada hasta que lleguen a 7. Conviene contar antes a cuántos alumnos les tocaría, con una consulta de solo lectura sobre access_grants
 
 - **20270121000004_instructor_quiz_results.sql.** Panel del instructor, de la auditoría de pregrado. Cierra un hueco de privacidad. La regla por fila de quiz_attempts dejaba al instructor leer por la API los intentos de los cuestionarios de sus cursos, con el id de la cuenta de cada alumno. Redefine quiz_attempt_visible (misma firma, la regla no se toca) para que solo pasen el alumno desde su dispositivo activo y el administrador. Agrega instr_quiz_results e instr_quiz_result (resultados por cuestionario y acierto por pregunta, solo agregados y con estado calibrando mientras haya menos de 5 intentos), instr_earnings_by_month (lo que le toca al instructor por mes, con las mismas ayudas del tablero del admin) e instr_move_lesson (pasa a otra unidad del mismo curso una clase que nunca se ha publicado). Sin tablas, sin datos, sin drop ni delete. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, con comprobación al final (en el plan y en PREGRADO_CHECKS). No pide volver a publicar ninguna Edge Function. La página se puede publicar antes o después. Sin la migración, Resultados y mover una clase avisan que todavía no están disponibles y Mis ventas muestra lo cobrado como antes. Falta el sí de Ricardo para aplicarla en la base real
 - **20270121000005_admin_settings_panel.sql.** Funciones, reglas y bitácora global del administrador, para operar sin el editor SQL. Suma a la bitácora del panel los tipos feature_flag_set y setting_updated, y un disparador en platform_settings que deja un renglón por cada cambio hecho con sesión por la API (por las funciones nuevas o por lo que el cajón de Configuración ya escribía directo), solo con números y sí o no, nunca con textos. Agrega admin_set_feature_flag (una bandera de una lista cerrada, sin requireMfa ni las del ENARM), admin_update_setting (campos de device_policy, playback_binge_policy, course_refunds, waitlist_limits y alumni_review_limits, cada uno con su tipo y su rango, y ninguna clave de dinero) y admin_action_log (la bitácora global de solo lectura, por tipo, por fechas y por páginas, con alias y sin correos). Las tres piden course_admin_gate. No redefine ninguna función anterior, sin datos y sin borrar nada. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final. No pide volver a publicar ninguna Edge Function. El orden entre publicar la página y aplicarla no importa. Sin ella, el panel Funciones y reglas muestra todo en lectura y avisa que guardar llega con la actualización del servidor, y Bitácora avisa lo mismo. La lista de banderas y los rangos se repiten en la página y una prueba unitaria los compara con este archivo, así que sumar una bandera al panel pide otra migración. El plazo y el porcentaje de la devolución también están escritos en los textos legales, y cambiarlos desde el panel no cambia esos textos. Escrita y sin aplicar. Pide el sí de Ricardo

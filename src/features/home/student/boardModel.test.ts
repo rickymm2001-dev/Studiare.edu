@@ -5,6 +5,7 @@ import { accessEntry, IDS, myCourses, NOW } from '@/features/store/testFixtures'
 import {
   continueView,
   expiriesOf,
+  soonestExpiry,
   flattenLessons,
   homeCourses,
   isSeen,
@@ -137,6 +138,39 @@ describe('tablero del alumno, cuentas', () => {
     const hollow = myCourses();
     if (hollow.subjects[0]?.blocks[0]) hollow.subjects[0].blocks[0].lessons = [];
     expect(expiriesOf(hollow.subjects, NOW)).toEqual([]);
+  });
+
+  it('el aviso del Inicio toma el curso que vence primero, solo dentro del plazo', () => {
+    const soon = subjectsOf(myCourses('2027-01-25T12:00:00Z'));
+    expect(soonestExpiry(soon, NOW, 30)).toEqual({
+      title: 'Materia de prueba',
+      slug: 'materia-de-prueba',
+      days: 10,
+      others: 0,
+    });
+    // A 30 días exactos todavía avisa y a 31 ya no
+    expect(soonestExpiry(subjectsOf(myCourses('2027-02-14T12:00:00Z')), NOW, 30)?.days).toBe(30);
+    expect(soonestExpiry(subjectsOf(myCourses('2027-02-15T12:00:00Z')), NOW, 30)).toBeNull();
+    expect(soonestExpiry(subjectsOf(myCourses()), NOW, 30)).toBeNull();
+    expect(soonestExpiry([], NOW, 30)).toBeNull();
+  });
+
+  it('con varios cursos por vencer dice el primero y cuántos más hay, y un día pasado cuenta como hoy', () => {
+    const [first] = subjectsOf(myCourses('2027-01-20T12:00:00Z'));
+    const [second] = subjectsOf(myCourses('2027-01-15T06:00:00Z'));
+    const [far] = subjectsOf(myCourses());
+    if (!first || !second || !far) throw new Error('sin materias de prueba');
+    const subjects = [
+      first,
+      { ...second, id: 'otra', slug: 'otra-materia', title: 'Otra materia' },
+      { ...far, id: 'lejana', slug: 'lejana', title: 'Lejana' },
+    ];
+    expect(soonestExpiry(subjects, NOW, 30)).toEqual({
+      title: 'Otra materia',
+      slug: 'otra-materia',
+      days: 0,
+      others: 1,
+    });
   });
 
   it('calcula el avance de cada curso y pone el actual primero', () => {

@@ -6,6 +6,7 @@ import {
   isAwaitingPayment,
   loadMyAccess,
   loadMyCourseLessons,
+  loadMyExpiredAccess,
   loadMyOrders,
   type MyOrder,
   pendingOrders,
@@ -336,6 +337,108 @@ const orderRow = (over: Record<string, unknown>) => ({
   paid_at: null,
   expires_at: '2027-02-04T10:00:00+00:00',
   ...over,
+});
+
+describe('loadMyExpiredAccess', () => {
+  const expiredRow = (over: Record<string, unknown> = {}) => ({
+    scope: 'subject',
+    subject_id: U(1),
+    subject_slug: 'anatomia',
+    subject_title: 'Anatomía',
+    block_id: null,
+    block_title: null,
+    lesson_id: null,
+    lesson_title: null,
+    ended_at: '2026-11-01T06:00:00+00:00',
+    state: 'expired',
+    listed: true,
+    ...over,
+  });
+
+  it('llama a my_expired_access y pasa a camelCase, con el estado y sin ningún motivo', async () => {
+    const { cloud, rpc } = cloudWith({
+      data: [
+        expiredRow(),
+        expiredRow({
+          scope: 'lesson',
+          block_id: U(2),
+          block_title: 'Tórax',
+          lesson_id: U(3),
+          lesson_title: 'Mediastino',
+          state: 'refunded',
+          listed: false,
+        }),
+      ],
+    });
+    const result = await loadMyExpiredAccess(cloud);
+    expect(rpc).toHaveBeenCalledWith('my_expired_access');
+    expect(result).toEqual({
+      ok: true,
+      expired: [
+        {
+          scope: 'subject',
+          subjectId: U(1),
+          subjectSlug: 'anatomia',
+          subjectTitle: 'Anatomía',
+          blockId: null,
+          blockTitle: null,
+          lessonId: null,
+          lessonTitle: null,
+          endedAt: '2026-11-01T06:00:00+00:00',
+          state: 'expired',
+          listed: true,
+        },
+        {
+          scope: 'lesson',
+          subjectId: U(1),
+          subjectSlug: 'anatomia',
+          subjectTitle: 'Anatomía',
+          blockId: U(2),
+          blockTitle: 'Tórax',
+          lessonId: U(3),
+          lessonTitle: 'Mediastino',
+          endedAt: '2026-11-01T06:00:00+00:00',
+          state: 'refunded',
+          listed: false,
+        },
+      ],
+    });
+  });
+
+  it('sin renglones contesta una lista vacía', async () => {
+    expect(await loadMyExpiredAccess(cloudWith({ data: null }).cloud)).toEqual({
+      ok: true,
+      expired: [],
+    });
+  });
+
+  it('con un servidor que todavía no tiene la función contesta failed y no lanza', async () => {
+    const missing = { data: null, error: { code: 'PGRST202' }, status: 404 };
+    expect(await loadMyExpiredAccess(cloudWith(missing).cloud)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+    expect(await loadMyExpiredAccess(cloudWith(new Error('sin red')).cloud)).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+  });
+
+  it('distingue sin sesión y otro dispositivo, y rechaza un estado o un alcance que no conoce', async () => {
+    expect(await loadMyExpiredAccess(cloudWith({ error: { code: '28000' } }).cloud)).toEqual({
+      ok: false,
+      reason: 'unauthorized',
+    });
+    expect(
+      await loadMyExpiredAccess(cloudWith({ error: { code: '42501', message: 'DV' } }).cloud),
+    ).toEqual({ ok: false, reason: 'device' });
+    for (const bad of [{ state: 'chargeback' }, { scope: 'all_courses' }, { ended_at: 'ayer' }]) {
+      expect(await loadMyExpiredAccess(cloudWith({ data: [expiredRow(bad)] }).cloud)).toEqual({
+        ok: false,
+        reason: 'failed',
+      });
+    }
+  });
 });
 
 describe('loadMyOrders y pendingOrders', () => {
