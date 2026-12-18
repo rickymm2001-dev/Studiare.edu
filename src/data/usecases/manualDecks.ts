@@ -10,7 +10,7 @@
 import { MAX_DECK_DEPTH, deckChain, descendantIds } from '../../engines/deckTree';
 import { normalizeTags } from '../../engines/tagPath';
 import { clozeHoles, clozeOpenings, type ClozeHole } from '../content/cloze';
-import { htmlToText, textToHtml } from '../content/plainText';
+import { formatLossOf, htmlToText, textToHtml } from '../content/plainText';
 import type { DataApi } from '../context';
 import { newId } from '../ids';
 import { isEditableDeck, isLive, type Card, type Deck, type Note } from '../schemas/decks';
@@ -100,6 +100,19 @@ export function draftOf(note: Note): NoteDraft {
     case 'cloze':
       return { kind: 'cloze', text: htmlToText(note.text), extra: htmlToText(note.extra) };
   }
+}
+
+/**
+ * Lo que la tarjeta guardada pierde si se edita. El editor es de texto plano, así que una tarjeta importada de Anki
+ * con negritas, listas, tablas o una imagen se queda sin ellas al guardar un cambio. El editor lo avisa antes
+ */
+export function formatLossOfNote(note: Note): { format: boolean; image: boolean } {
+  const fields = note.kind === 'cloze' ? [note.text, note.extra] : [note.front, note.back];
+  const losses = fields.map(formatLossOf);
+  return {
+    format: losses.some((loss) => loss.format),
+    image: losses.some((loss) => loss.image),
+  };
 }
 
 /** Si dos borradores son la misma tarjeta, del mismo tipo y con el mismo texto */
@@ -286,6 +299,34 @@ export function reconcileCards(
   return writes;
 }
 
+/** La nota con el contenido, tal cual, de otra del mismo tipo */
+function withContentOf(note: Note, source: Note): Note {
+  if (note.kind === 'cloze' && source.kind === 'cloze')
+    return { ...note, text: source.text, extra: source.extra };
+  if (note.kind !== 'cloze' && source.kind !== 'cloze')
+    return { ...note, front: source.front, back: source.back };
+  return note;
+}
+
+/** Si dos versiones de una nota dicen lo mismo, sin contar la fecha de modificación */
+function sameNote(a: Note, b: Note): boolean {
+  // Los campos en orden y sin los vacíos, porque la nota que viene de la base no los trae en el mismo orden
+  const comparable = (note: Note) =>
+    JSON.stringify(
+      Object.entries({ ...note, updatedAt: null })
+        .filter(([, value]) => value !== null)
+        .sort(([left], [right]) => left.localeCompare(right)),
+    );
+  return isLive(b) && comparable(a) === comparable(b);
+}
+
+/** Deja una carta viva por cada número de carta de la nota, sin tocar las que ya están bien */
+async function reviveCards(api: Repos, note: Note, draft: NoteDraft, stamp: string) {
+  const current = await api.repos.cards.listAllForNotes([note.id]);
+  const writes = reconcileCards(note, cardOrdinals(draft), current, false, stamp);
+  if (writes.length > 0) await api.repos.cards.putMany(writes);
+}
+
 /** Si pasar de un tipo de tarjeta a otro cambia el sentido de los números de carta */
 export const changesCardFamily = (from: NoteKind, to: NoteKind) => isCloze(from) !== isCloze(to);
 
@@ -328,7 +369,7 @@ export async function saveManualNote(
     typeof existing?.outlineId === 'string' && typeof existing.outlineNodeId === 'string'
       ? { outlineId: existing.outlineId, nodeId: existing.outlineNodeId }
       : null;
-  const note = manualNoteOf({
+  const built = manualNoteOf({
     existing,
     deckId: input.deckId,
     draft,
@@ -337,6 +378,14 @@ export async function saveManualNote(
     edited,
     stamp,
   });
+  // Guardar sin haber cambiado el texto no reescribe la tarjeta. Una importada conserva su formato y sus imágenes,
+  // que el texto plano del editor no puede volver a escribir, y una del banco su marca de inglés
+  const note = existing && !edited ? withContentOf(built, existing) : built;
+  // Si además nada más cambió (etiquetas, apunte), no hay nada que guardar y la nota conserva su fecha
+  if (existing && !edited && sameNote(note, existing)) {
+    await reviveCards(api, existing, draft, stamp);
+    return existing;
+  }
   await api.repos.notes.put(note);
 
   const current = existing ? await api.repos.cards.listAllForNotes([note.id]) : [];

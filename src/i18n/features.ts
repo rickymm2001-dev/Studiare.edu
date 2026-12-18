@@ -1141,6 +1141,20 @@ export const featureText = {
           'Un hueco no está completo. Cada uno lleva la forma {{c1::respuesta}}, con su respuesta y sus dos llaves de cierre.',
         too_long: 'El texto es demasiado largo. Divídelo en dos tarjetas.',
       },
+      // Una tarjeta importada de Anki puede traer negritas, listas, tablas o una imagen. Aquí se edita como texto
+      // simple, así que al guardar un cambio se quedan fuera. Se dice mientras se edita, antes de guardar
+      formatLoss: (image: boolean) =>
+        image
+          ? 'Esta tarjeta trae formato y una imagen. Si guardas un cambio queda como texto simple y pierde la imagen.'
+          : 'Esta tarjeta trae formato. Si guardas un cambio queda como texto simple.',
+      imageLoss: 'Esta tarjeta trae una imagen. Si guardas un cambio, la imagen se pierde.',
+      // Cerrar el editor o abrir otra tarjeta con algo escrito y sin guardar
+      unsaved: {
+        title: 'Tienes cambios sin guardar',
+        body: 'Si sigues, se pierde lo que escribiste en esta tarjeta.',
+        stay: 'Seguir editando',
+        leave: 'Salir sin guardar',
+      },
     },
     yourCards: (n: number) => (n === 1 ? '1 tarjeta' : `${n.toLocaleString('es-MX')} tarjetas`),
   },
