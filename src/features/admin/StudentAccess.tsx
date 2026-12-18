@@ -1,14 +1,15 @@
 // Accesos a mano (D2), dentro de la ficha de una persona, como en la lámina 4 de Ricardo. Muestra sus accesos con su origen y
 // su estado, da un acceso a un curso, una unidad, una clase, las herramientas o todos los cursos con fecha de fin, y lo quita
-// con motivo. Quitar es marcar, nunca borrar. Cada acción queda en la bitácora con quién y cuándo. Solo lo ve el admin
+// con motivo. Quitar es marcar, nunca borrar. Cada acción queda en la bitácora con quién y cuándo. Solo lo ve el admin.
+// Al dar un acceso se le puede avisar por correo, con una casilla apagada de fábrica y una confirmación antes de mandar
 import { useState, type SyntheticEvent } from 'react';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
-import type { AdminAccess, StudentHit } from '@/data/admin/courses/courseAdminApi';
+import type { AdminAccess, GiveAccessInput, StudentHit } from '@/data/admin/courses/courseAdminApi';
 import type { PeopleResult } from '@/data/admin/people/peopleApi';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { Button } from '@/ui/components/button';
 import { ResultTable } from '@/ui/components/result-table';
-import { SelectField, TextField } from '@/ui/components/field';
+import { CheckboxField, SelectField, TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice } from './CourseAdminShared';
 import {
@@ -281,32 +282,77 @@ function GiveAccess({
   const [note, setNoteText] = useState('');
   const [errors, setErrors] = useState<{ target?: string; date?: string }>({});
   const [busy, setBusy] = useState(false);
+  // Avisarle por correo. Apagado de fábrica, y vuelve a apagarse después de cada acceso
+  const [notify, setNotify] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
-  const submit = async (event: SyntheticEvent) => {
-    event.preventDefault();
+  /** Lo que se va a mandar, o null si falta algo. Deja los errores a la vista */
+  const read = (): GiveAccessInput | null => {
     const nextErrors: { target?: string; date?: string } = {};
     if (scope === 'course' && !target) nextErrors.target = copy.targetNeeded;
     const endsAt = endOfDayIso(date);
     if (!endsAt || !isAllowedEnd(endsAt)) nextErrors.date = copy.endsNeeded;
     setErrors(nextErrors);
-    if (nextErrors.target || nextErrors.date || !endsAt) return;
-    setBusy(true);
-    const result = await api.giveAccess({
+    if (nextErrors.target || nextErrors.date || !endsAt) return null;
+    return {
       userId: student.userId,
       scope: scope === 'course' ? (target?.kind ?? 'subject') : scope,
       targetId: scope === 'course' ? (target?.id ?? null) : null,
       endsAt,
       note,
-    });
-    setBusy(false);
+    };
+  };
+
+  /** Da el acceso y, solo si se pidió y se confirmó, encola su correo. El acceso queda dado aunque el correo no salga */
+  const give = async (input: GiveAccessInput, withEmail: boolean) => {
+    setBusy(true);
+    const result = await api.giveAccess(input);
     if (!result.ok) {
+      setBusy(false);
       setNote({ kind: 'error', text: failureText(failureOf(result)) });
       return;
     }
-    setNote({ kind: 'ok', text: copy.given });
+    if (withEmail) {
+      const notice = await api.notifyAccess(result.value);
+      if (notice.ok && notice.value.sent) {
+        setNote({ kind: 'ok', text: copy.givenNotified });
+      } else {
+        const reason = notice.ok && !notice.value.sent ? notice.value.reason : 'other';
+        setNote({
+          kind: reason === 'already_sent' ? 'ok' : 'error',
+          text:
+            reason === 'delivery_off' || reason === 'already_sent'
+              ? copy.givenNotNotified[reason]
+              : copy.givenNotNotified.other,
+        });
+      }
+    } else {
+      setNote({ kind: 'ok', text: copy.given });
+    }
+    setBusy(false);
+    setConfirming(false);
+    setNotify(false);
     setNoteText('');
     setDate(usualEnd());
     onGiven();
+  };
+
+  const submit = (event: SyntheticEvent) => {
+    event.preventDefault();
+    const input = read();
+    if (!input) return;
+    // Con el aviso marcado no se hace nada todavía. Primero se confirma que se manda un correo
+    if (notify) setConfirming(true);
+    else void give(input, false);
+  };
+
+  const confirm = () => {
+    const input = read();
+    if (!input) {
+      setConfirming(false);
+      return;
+    }
+    void give(input, true);
   };
 
   return (
@@ -315,7 +361,7 @@ function GiveAccess({
       {/* Dos renglones en la computadora, como en la lámina. Qué se abre, el curso y la fecha, y abajo la nota y el botón */}
       <form
         noValidate
-        onSubmit={(event) => void submit(event)}
+        onSubmit={submit}
         className="grid items-start gap-x-5 gap-y-4 lg:grid-cols-[12.75rem_minmax(0,1fr)_12.75rem]"
       >
         <SelectField
@@ -353,10 +399,34 @@ function GiveAccess({
             setNoteText(event.target.value);
           }}
         />
-        <Button type="submit" disabled={busy} className="lg:mt-6">
+        {/* En la computadora va bajo la nota, y el botón se queda en su lugar */}
+        <CheckboxField
+          className="lg:col-span-2 lg:row-start-3"
+          label={copy.notifyLabel}
+          hint={copy.notifyHint}
+          checked={notify}
+          disabled={busy || confirming}
+          onChange={(event) => {
+            setNotify(event.target.checked);
+          }}
+        />
+        <Button type="submit" disabled={busy || confirming} className="lg:mt-6">
           {busy ? copy.giving : copy.giveButton}
         </Button>
       </form>
+      {confirming ? (
+        <ConfirmPanel
+          tone="primary"
+          title={copy.notifyConfirmTitle}
+          body={copy.notifyConfirmBody(nameOf(student))}
+          confirmLabel={copy.notifyConfirm}
+          busy={busy}
+          onConfirm={confirm}
+          onCancel={() => {
+            setConfirming(false);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

@@ -15,6 +15,7 @@ type ApiKey =
   | 'findStudent'
   | 'listUserAccess'
   | 'giveAccess'
+  | 'notifyAccess'
   | 'revokeAccess'
   | 'listOrders'
   | 'listIncidents'
@@ -40,6 +41,7 @@ const KEYS: readonly ApiKey[] = [
   'findStudent',
   'listUserAccess',
   'giveAccess',
+  'notifyAccess',
   'revokeAccess',
   'listOrders',
   'listIncidents',

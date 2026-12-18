@@ -273,6 +273,44 @@ export function giveAccess(cloud: CourseAdminCloud, input: GiveAccessInput) {
   );
 }
 
+/** Por qué no se encoló el correo de un acceso dado a mano (admin_notify_course_access, 20270122000004) */
+export type AccessNoticeRefusal =
+  'not_found' | 'not_manual' | 'not_active' | 'not_supported' | 'delivery_off' | 'already_sent';
+
+export type AccessNotice = { sent: true } | { sent: false; reason: AccessNoticeRefusal };
+
+const AccessNoticeSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true) }),
+  z.object({
+    ok: z.literal(false),
+    reason: z.enum([
+      'not_found',
+      'not_manual',
+      'not_active',
+      'not_supported',
+      'delivery_off',
+      'already_sent',
+    ]),
+  }),
+]);
+
+/**
+ * Le avisa por correo al alumno de un acceso que se le acaba de dar a mano. Manda un correo a una persona, así que la
+ * pantalla lo llama solo si el admin marcó la casilla y confirmó. La base lo encola una sola vez por acceso
+ */
+export function notifyAccess(cloud: CourseAdminCloud, grantId: string) {
+  return call(
+    cloud,
+    'admin_notify_course_access',
+    { p_grant: grantId },
+    (data): AccessNotice | null => {
+      const parsed = AccessNoticeSchema.safeParse(data);
+      if (!parsed.success) return null;
+      return parsed.data.ok ? { sent: true } : { sent: false, reason: parsed.data.reason };
+    },
+  );
+}
+
 export function revokeAccess(cloud: CourseAdminCloud, grantId: string, reason: string) {
   return call(
     cloud,

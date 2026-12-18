@@ -15,6 +15,7 @@ export function fakeApi(overrides: Partial<Record<keyof CourseAdminApi, unknown>
     findStudent: vi.fn(() => Promise.resolve(ok([]))),
     listUserAccess: vi.fn(() => Promise.resolve(ok([]))),
     giveAccess: vi.fn(() => Promise.resolve(ok('00000000-0000-4000-8000-000000000001'))),
+    notifyAccess: vi.fn(() => Promise.resolve(ok({ sent: true as const }))),
     revokeAccess: vi.fn(() => Promise.resolve(ok(true))),
     listOrders: vi.fn(() => Promise.resolve(ok({ rows: [], total: 0 }))),
     listIncidents: vi.fn(() => Promise.resolve(ok({ rows: [], total: 0 }))),

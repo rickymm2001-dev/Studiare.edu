@@ -298,6 +298,72 @@ describe('StudentAccess', () => {
     expect(screen.getByLabelText(copy.endsLabel)).toHaveValue(usualEnd());
   });
 
+  it('sin marcar Avisarle por correo no manda ninguno, y la casilla nace apagada', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    show(api);
+    await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'tools');
+    expect(screen.getByRole('checkbox', { name: copy.notifyLabel })).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: copy.giveButton }));
+    expect(await screen.findByText(copy.given)).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(api.notifyAccess).not.toHaveBeenCalled();
+  });
+
+  it('con Avisarle por correo confirma antes que se manda un correo a 1 persona, y hasta entonces no hace nada', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    show(api);
+    await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'tools');
+    await user.click(screen.getByRole('checkbox', { name: copy.notifyLabel }));
+    await user.click(screen.getByRole('button', { name: copy.giveButton }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent(copy.notifyConfirmBody('Ana'));
+    expect(dialog).toHaveTextContent(/se va a enviar un correo a 1 persona, Ana/);
+    expect(api.giveAccess).not.toHaveBeenCalled();
+    expect(api.notifyAccess).not.toHaveBeenCalled();
+    // Cancelar no da el acceso ni manda nada
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(api.giveAccess).not.toHaveBeenCalled();
+    // Al confirmar da el acceso y avisa de ese mismo acceso
+    await user.click(screen.getByRole('button', { name: copy.giveButton }));
+    await user.click(screen.getByRole('button', { name: copy.notifyConfirm }));
+    expect(await screen.findByText(copy.givenNotified)).toBeInTheDocument();
+    expect(api.giveAccess).toHaveBeenCalledTimes(1);
+    expect(api.notifyAccess).toHaveBeenCalledTimes(1);
+    expect(api.notifyAccess).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000001');
+    // La casilla vuelve a quedar apagada para el siguiente
+    expect(screen.getByRole('checkbox', { name: copy.notifyLabel })).not.toBeChecked();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('si el correo no se pudo mandar, dice que el acceso sí quedó', async () => {
+    const api = fakeApi({
+      notifyAccess: () => Promise.resolve(ok({ sent: false, reason: 'delivery_off' })),
+    });
+    const user = userEvent.setup();
+    show(api);
+    await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'tools');
+    await user.click(screen.getByRole('checkbox', { name: copy.notifyLabel }));
+    await user.click(screen.getByRole('button', { name: copy.giveButton }));
+    await user.click(screen.getByRole('button', { name: copy.notifyConfirm }));
+    expect(await screen.findByText(copy.givenNotNotified.delivery_off)).toBeInTheDocument();
+    expect(api.giveAccess).toHaveBeenCalledTimes(1);
+  });
+
+  it('si el acceso no se pudo dar, no se manda ningún correo', async () => {
+    const api = fakeApi({ giveAccess: () => Promise.resolve(fail('network')) });
+    const user = userEvent.setup();
+    show(api);
+    await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'tools');
+    await user.click(screen.getByRole('checkbox', { name: copy.notifyLabel }));
+    await user.click(screen.getByRole('button', { name: copy.giveButton }));
+    await user.click(screen.getByRole('button', { name: copy.notifyConfirm }));
+    expect(await screen.findByText(/No hubo conexión/)).toBeInTheDocument();
+    expect(api.notifyAccess).not.toHaveBeenCalled();
+  });
+
   it('el curso se acorta a una unidad y a una clase, y solo con el curso lo abre completo', async () => {
     const api = fakeApi({
       listSubjects: () =>
