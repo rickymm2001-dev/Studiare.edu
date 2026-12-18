@@ -249,7 +249,8 @@ function QuizBody({
           onSetStatus={(status) => {
             void act(
               () => api.setQuizStatus(quiz.id, status),
-              status === 'published' ? text.published : text.hidden,
+              // Esconder un cuestionario se lo quita a los alumnos, así que no usa el aviso de cursos y clases
+              status === 'published' ? text.published : copy.hidden,
             );
           }}
           onDelete={async () => {

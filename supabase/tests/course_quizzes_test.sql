@@ -392,12 +392,13 @@ select pg_temp.expect(
   public.quiz_for_attempt(pg_temp.id('Q2')) = '{"ok": false, "reason": "no_access"}'::jsonb
   and public.quiz_for_attempt(pg_temp.id('Q5')) = '{"ok": false, "reason": "no_access"}'::jsonb,
   'Q3. Un borrador y un cuestionario de otra materia no debían abrirse');
--- Lo escondido sigue abierto a quien tiene acceso. De bloque y de materia, con acceso a todo el bloque o la materia
+-- Lo escondido ya no se abre aunque tenga acceso (20270122000001_instructor_fixes.sql, con su prueba
+-- instructor_fixes_test.sql). De bloque y de materia, con acceso a todo el bloque o la materia
 select pg_temp.expect(
-  (public.quiz_for_attempt(pg_temp.id('Q7')) ->> 'ok') = 'true'
+  public.quiz_for_attempt(pg_temp.id('Q7')) = '{"ok": false, "reason": "no_access"}'::jsonb
   and (public.quiz_for_attempt(pg_temp.id('Q3')) ->> 'ok') = 'true'
   and (public.quiz_for_attempt(pg_temp.id('Q4')) ->> 'ok') = 'true',
-  'Q3. La materia completa debía abrir lo escondido, el de bloque y el de materia');
+  'Q3. La materia completa debía abrir el de bloque y el de materia, y no lo escondido');
 rollback;
 begin;
 select pg_temp.as_user('u3');
@@ -942,14 +943,14 @@ begin;
 select pg_temp.as_user('u2');
 select pg_temp.expect(
   pg_temp.titles(public.lesson_quizzes(pg_temp.id('L1')))
-    = array['C3 Quiz de mediastino', 'C3 Quiz escondido', 'C3 Quiz del bloque', 'C3 Quiz de la materia'],
-  'Q8. La lista de la clase 1 debía traer el de clase, el escondido, el de bloque y el de materia, sin el borrador. Salió ' ||
+    = array['C3 Quiz de mediastino', 'C3 Quiz del bloque', 'C3 Quiz de la materia'],
+  'Q8. La lista de la clase 1 debía traer el de clase, el de bloque y el de materia, sin el borrador ni el escondido. Salió ' ||
     pg_temp.titles(public.lesson_quizzes(pg_temp.id('L1')))::text);
 select pg_temp.expect(
   (select array_agg(i ->> 'scope' order by n) from jsonb_array_elements(public.lesson_quizzes(pg_temp.id('L1')) -> 'items')
-    with ordinality as t(i, n)) = array['lesson', 'lesson', 'block', 'subject']
+    with ordinality as t(i, n)) = array['lesson', 'block', 'subject']
   and (public.lesson_quizzes(pg_temp.id('L1')) -> 'items' -> 0 ->> 'question_count') = '5'
-  and (public.lesson_quizzes(pg_temp.id('L1')) -> 'items' -> 3 ->> 'time_limit_seconds') = '120'
+  and (public.lesson_quizzes(pg_temp.id('L1')) -> 'items' -> 2 ->> 'time_limit_seconds') = '120'
   and public.lesson_quizzes(pg_temp.id('L1'))::text !~ 'EXPLICACION|correct',
   'Q8. Cada renglón debía traer su alcance, su número de preguntas y su tiempo, nunca la correcta');
 rollback;
@@ -974,7 +975,7 @@ select pg_temp.as_user('in1');
 select pg_temp.expect(
   pg_temp.titles(public.lesson_quizzes(pg_temp.id('L1')))
     = array['C3 Quiz de mediastino', 'C3 Quiz escondido', 'C3 Quiz en borrador', 'C3 Quiz del bloque', 'C3 Quiz de la materia'],
-  'Q8. El instructor dueño debía ver también el borrador. Salió ' ||
+  'Q8. El instructor dueño debía ver también el borrador y el escondido. Salió ' ||
     pg_temp.titles(public.lesson_quizzes(pg_temp.id('L1')))::text);
 rollback;
 

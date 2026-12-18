@@ -782,6 +782,12 @@ export const panelsLaneText = {
       last_question: 'Un cuestionario publicado conserva al menos una pregunta.',
       last_asset:
         'Una clase publicada o enviada a aprobación conserva al menos un archivo, un video o un cuestionario.',
+      // Esconder el único cuestionario publicado de una clase que ya salió de borrador y no tiene nada más
+      last_content:
+        'Este cuestionario es lo único que tiene la clase. Una clase que ya salió de borrador conserva al menos un archivo, un video o un cuestionario publicado. Agrégale otro contenido antes de esconderlo.',
+      // Retirar de aprobación algo que ya no está pendiente, por ejemplo porque el administrador lo acaba de aprobar
+      not_pending:
+        'Esto ya no está pendiente de aprobación, así que no hay nada que retirar. Recarga la página para ver cómo quedó.',
       too_many_files: 'Ya hay demasiados archivos de ese tipo en la clase.',
       bad_order: 'No se pudo guardar el orden. Recarga la página.',
       not_instructor: 'Solo un instructor o un administrador puede crear un curso.',
@@ -819,6 +825,51 @@ export const panelsLaneText = {
     submitNoun: (noun: string) => `Enviar ${noun} a aprobación`,
     submitFor: (what: string) => `Enviar a aprobación ${what}`,
     submitted: 'Quedó pendiente de aprobación. Se publica cuando el administrador lo apruebe.',
+    // Lo que se envió a aprobación se puede retirar mientras el administrador no lo apruebe. Vuelve a borrador
+    withdraw: 'Retirar de aprobación',
+    withdrawNoun: (noun: string) => `Retirar ${noun} de aprobación`,
+    withdrawFor: (what: string) => `Retirar de aprobación ${what}`,
+    withdrawn:
+      'Quedó otra vez como borrador. Lo puedes cambiar y volver a enviarlo cuando quieras.',
+    // Retirar una unidad o un curso regresa también lo que tenía dentro en espera de aprobación
+    withdrawnWithin:
+      'Quedó otra vez como borrador, junto con lo que tenía dentro en espera de aprobación. Lo puedes cambiar y volver a enviarlo cuando quieras.',
+    withdrawUpdateNeeded:
+      'Retirar de aprobación estará disponible cuando se aplique la actualización del servidor. Mientras tanto, pídele al administrador que no lo apruebe todavía.',
+    // Enviar de una vez todo lo que sigue en borrador de un curso
+    submitAll: {
+      button: 'Enviar todo a aprobación',
+      title: 'Enviar todo a aprobación',
+      body: (lessons: number, units: number, course: boolean) => {
+        const parts = [
+          ...(lessons > 0 ? [`${lessons} ${lessons === 1 ? 'clase' : 'clases'}`] : []),
+          ...(units > 0 ? [`${units} ${units === 1 ? 'unidad' : 'unidades'}`] : []),
+          ...(course ? ['el curso'] : []),
+        ];
+        const list =
+          parts.length > 1
+            ? `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1] ?? ''}`
+            : (parts[0] ?? '');
+        return `Se va a enviar al administrador todo lo que sigue en borrador, que es ${list}. Lo que ya está pendiente, publicado o escondido no se toca. Si algo no se puede enviar, el envío se detiene ahí y te digo por qué.`;
+      },
+      confirm: 'Sí, enviar todo',
+      working: 'Enviando',
+      done: (sent: number) =>
+        sent === 1
+          ? 'Se envió 1 elemento a aprobación. Se publica cuando el administrador lo apruebe.'
+          : `Se enviaron ${sent} elementos a aprobación. Se publican cuando el administrador los apruebe.`,
+      lesson: (title: string) => `la clase ${title}`,
+      unit: (title: string) => `la unidad ${title}`,
+      course: (title: string) => `el curso ${title}`,
+      stopped: (what: string, why: string, sent: number) =>
+        `El envío se detuvo en ${what}. ${why} ${
+          sent === 0
+            ? 'No se envió nada.'
+            : sent === 1
+              ? 'Lo anterior, 1 elemento, sí quedó enviado.'
+              : `Lo anterior, ${sent} elementos, sí quedó enviado.`
+        }`,
+    },
     published: 'Quedó publicado.',
     hidden: 'Quedó escondido. Quien ya lo compró lo sigue viendo.',
     delete: 'Borrar',
@@ -837,6 +888,13 @@ export const panelsLaneText = {
     hideConfirmTitle: 'Esconder este curso',
     hideConfirmBody: (what: string) =>
       `Vas a esconder ${what}. Sale de la vitrina y deja de venderse. Quien ya lo compró lo sigue viendo. Lo puedes volver a publicar después.`,
+    // Una unidad o una clase publicada también pregunta. Cada una dice lo que de verdad pasa
+    hideBlockConfirmTitle: 'Esconder esta unidad',
+    hideBlockConfirmBody: (what: string) =>
+      `Vas a esconder la unidad ${what}. Sale de la vitrina y deja de venderse. Quien ya la compró la sigue viendo. La puedes volver a publicar después.`,
+    hideLessonConfirmTitle: 'Esconder esta clase',
+    hideLessonConfirmBody: (what: string) =>
+      `Vas a esconder la clase ${what}. Sale de la vitrina y deja de venderse. Quien ya la compró la sigue viendo. La puedes volver a publicar después.`,
     hideConfirm: 'Sí, esconder',
     // Salir de la página con algo tecleado y sin guardar
     unsaved: {
@@ -890,7 +948,10 @@ export const panelsLaneText = {
       structureEmpty: 'Este curso todavía no tiene unidades. Agrega la primera.',
       blockNoun: 'la unidad',
       blockTitle: 'Nombre de la unidad',
+      blockDescription: 'Descripción de la unidad',
+      blockDescriptionHint: 'Opcional. Lo que el alumno lee de la unidad antes de comprar.',
       newBlockTitle: 'Nombre de la unidad nueva',
+      newBlockDescription: 'Descripción de la unidad nueva',
       newBlockButton: 'Agregar unidad',
       blockAdded: 'La unidad quedó agregada.',
       blockEdit: (title: string) => `Editar la unidad ${title}`,
@@ -948,6 +1009,10 @@ export const panelsLaneText = {
       videoListLabel: 'Videos de la clase',
       videoPart: (part: number) => `Video ${part}`,
       videoFallback: 'Todavía en YouTube. Falta subir el original',
+      // Cuando la subida no está disponible no se pide subir nada
+      videoFallbackPlain: 'En YouTube',
+      videoUnavailable:
+        'La subida de video todavía no está lista en el servidor, así que por ahora no se puede subir desde aquí. Avísale al administrador.',
       videoReady: 'Video cargado',
       videoIncomplete: 'Subida incompleta. Vuelve a subirlo',
       videoUploadingNow: 'Subiendo. Todavía no se puede ver',
@@ -1108,7 +1173,11 @@ export const panelsLaneText = {
       needOptions: 'Escribe al menos dos opciones con texto.',
       needPrompt: 'Escribe el enunciado.',
       needTrueFalse: 'Elige si es verdadero o falso.',
-      publishNote: 'Al publicarlo lo ven los alumnos que ya tienen acceso.',
+      publishNote:
+        'Al publicarlo lo ven los alumnos que ya tienen acceso. Al esconderlo ya no lo pueden empezar, y conservan sus calificaciones.',
+      // Un cuestionario escondido no es como un curso escondido. El alumno deja de poder contestarlo
+      hidden:
+        'Quedó escondido. Los alumnos ya no lo pueden empezar y conservan sus calificaciones. Quien iba a la mitad de un intento con tiempo lo puede terminar.',
       dataTitle: 'Nombre y tiempo límite',
       dataHint: 'Sin tiempo límite si lo dejas vacío',
       timeLabel: 'Tiempo límite en minutos',

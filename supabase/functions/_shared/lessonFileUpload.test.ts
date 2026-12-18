@@ -8,6 +8,7 @@ import {
   type LessonFileUploadDeps,
 } from './lessonFileUpload.ts';
 import type { RpcResult } from './video.ts';
+import { FILE_LIMITS, fileLimitBytes } from '../../../src/data/instructor/fileLimits.ts';
 
 const LESSON = 'c2300000-0000-4000-8000-000000000001';
 const ASSET = '3f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';
@@ -225,5 +226,22 @@ describe('lesson-file-upload', () => {
     expect(res.status).toBe(200);
     expect(h.removals).toEqual([`${LESSON}/a.pdf`]);
     expect(h.serviceCalls.at(-1)).toMatchObject({ name: 'clear_lesson_file_cleanup', args: { p_paths: [`${LESSON}/a.pdf`] } });
+  });
+});
+
+describe('los topes que revisa el navegador antes de subir', () => {
+  it('son los mismos números que revisa el servidor', () => {
+    // La página no importa código de las funciones, así que los topes van repetidos. Si uno cambia, esta prueba avisa
+    expect(FILE_LIMITS.pdfMb * 1024 * 1024).toBe(PDF_MAX_BYTES);
+    expect(FILE_LIMITS.imageMb * 1024 * 1024).toBe(IMAGE_MAX_BYTES);
+  });
+
+  it('una imagen lleva su tope y lo demás el del PDF', () => {
+    for (const type of ['image/png', 'image/jpeg', 'image/webp', 'IMAGE/PNG']) {
+      expect(fileLimitBytes(type)).toBe(IMAGE_MAX_BYTES);
+    }
+    expect(fileLimitBytes('application/pdf')).toBe(PDF_MAX_BYTES);
+    // Un archivo sin tipo no se rechaza de más en el navegador. El servidor decide por el contenido
+    expect(fileLimitBytes('')).toBe(PDF_MAX_BYTES);
   });
 });

@@ -7,7 +7,7 @@
 --   O3  sin acceso, con el acceso vencido, en borrador, inexistente o sin id contesta no_access
 --   O4  otro dispositivo contesta device y sin sesión lanza 42501
 --   O5  con tiempo límite no abre ningún inicio ni cierra uno vencido. Solo dice el que ya está abierto y lo que le queda
---   O6  el curso de un cuestionario de materia sale de la clase desde la que se abrió, y uno escondido se abre igual
+--   O6  el curso de un cuestionario de materia sale de la clase desde la que se abrió, y uno escondido ya no se abre
 --   G1  my_quiz_grades lista lo que el alumno puede abrir en el curso, en orden, con su mejor y su último resultado
 --   G2  quien ya no tiene acceso ve solo lo que contestó, con can_open falso y sin respuestas
 --   G3  sin acceso y sin intentos la lista sale vacía. Un curso en borrador o inexistente contesta no_access
@@ -330,10 +330,11 @@ select pg_temp.expect(
   and public.quiz_overview(pg_temp.id('Q3'), pg_temp.id('L3')) -> 'course'
     = jsonb_build_object('id', pg_temp.id('B1'), 'title', 'MQ Epitelio'),
   'O6. El curso de un cuestionario de materia debía salir de la clase desde la que se abrió, si es de esa materia y está a la vista');
+-- Un cuestionario escondido ya no abre su pantalla de inicio a un alumno (20270122000001_instructor_fixes.sql)
 select pg_temp.expect(
-  public.quiz_overview(pg_temp.id('Q7')) -> 'quiz' ->> 'title' = 'MQ Quiz escondido'
+  public.quiz_overview(pg_temp.id('Q7')) = '{"ok": false, "reason": "no_access"}'::jsonb
   and not exists (select 1 from public.quizzes where id = pg_temp.id('Q7')),
-  'O6. Un cuestionario escondido debía abrir su pantalla de inicio aunque la vitrina no lo muestre');
+  'O6. Un cuestionario escondido no debía abrir su pantalla de inicio a un alumno');
 rollback to savepoint s;
 
 -- ===================================================================== G1. Mis calificaciones de un curso
@@ -345,11 +346,11 @@ select pg_temp.expect(
   and (select r -> 'course' from mq_g1)
     = jsonb_build_object('id', pg_temp.id('B1'), 'title', 'MQ Epitelio', 'subject_title', 'MQ Histología'),
   'G1. my_quiz_grades debía traer el curso con su materia');
--- Primero los de clase en el orden de las clases, luego el del curso y al final el de la materia. Sin el borrador ni el
--- de otro curso
+-- Primero los de clase en el orden de las clases, luego el del curso y al final el de la materia. Sin el borrador, sin
+-- el de otro curso y sin el escondido, que u2 nunca contestó (20270122000001_instructor_fixes.sql)
 select pg_temp.expect(
   (select pg_temp.titles(r) from mq_g1)
-    = array['MQ Quiz uno', 'MQ Quiz escondido', 'MQ Quiz con tiempo', 'MQ Quiz del curso', 'MQ Quiz de la materia'],
+    = array['MQ Quiz uno', 'MQ Quiz con tiempo', 'MQ Quiz del curso', 'MQ Quiz de la materia'],
   'G1. La lista no salió como se esperaba. Salió ' || (select pg_temp.titles(r)::text from mq_g1));
 select pg_temp.expect(
   (select (pg_temp.grade(r, 'Q1') ->> 'attempt_count')::integer = 3

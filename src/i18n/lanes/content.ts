@@ -418,7 +418,7 @@ export const contentLaneText = {
     retry: 'Volver a cargar',
     noAccessTitle: 'Este cuestionario no está incluido en tu acceso',
     noAccessBody:
-      'Para contestarlo necesitas la clase, el bloque o la materia a los que pertenece.',
+      'Para contestarlo necesitas la clase, el bloque o la materia a los que pertenece. Si ya los tienes, puede que tu instructor lo haya retirado.',
     goToStore: 'Ir a la tienda',
     deviceTitle: 'Tu cuenta está activa en otro dispositivo',
     deviceBody:

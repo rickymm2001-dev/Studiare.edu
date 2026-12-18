@@ -86,6 +86,9 @@ test.describe('panel del instructor', () => {
   test('esconde una clase desde su renglón', async ({ page, courses }) => {
     await page.goto(coursePath);
     await page.getByRole('button', { name: text.hideFor('Clase principal de prueba') }).click();
+    // Esconder una clase publicada pregunta antes, porque la saca de la vitrina
+    await expect(page.getByText(text.hideLessonConfirmTitle)).toBeVisible();
+    await page.getByRole('button', { name: text.hideConfirm, exact: true }).click();
     await expect(page.getByText(text.hidden)).toBeVisible();
     expect(courses.world.lessons.find((row) => row.id === IDS.lessonMain)?.status).toBe('hidden');
   });

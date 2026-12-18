@@ -433,6 +433,21 @@ describe('lesson-video-upload', () => {
     expect(JSON.stringify(body)).not.toContain(API_KEY);
   });
 
+  it('sin título la subida se acepta. Bunny recibe un nombre de respaldo y la parte se guarda sin título', async () => {
+    // El panel del instructor manda el título vacío, para que el alumno vea «Parte N» y no el nombre de la clase
+    // repetido en cada parte
+    const h = harness();
+    const response = await handleLessonVideoUpload(
+      post({ lessonId: LESSON, part: 2, title: '' }),
+      h.deps,
+    );
+    expect(response.status).toBe(200);
+    expect(JSON.parse(h.fetchCalls[0]?.init?.body as string)).toEqual({
+      title: `Clase ${LESSON} parte 2`,
+    });
+    expect(h.serviceCalls[0]?.args).toMatchObject({ p_part: 2, p_title: '' });
+  });
+
   it('quien no administra la clase no gasta una llamada a Bunny', async () => {
     const h = harness({ rpc: () => ({ ok: true, data: false }) });
     const response = await handleLessonVideoUpload(post({ lessonId: LESSON }), h.deps);

@@ -21,6 +21,7 @@ const KEYS = [
   'updateLesson',
   'getLesson',
   'setStatus',
+  'withdrawFromApproval',
   'deleteItem',
   'lessonDeleteCheck',
   'reorder',

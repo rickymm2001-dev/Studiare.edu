@@ -333,13 +333,14 @@ select pg_temp.expect(
   and public.lesson_watch_percent(pg_temp.id('u4'), pg_temp.id('L3')) = 0,
   'M5. Una clase marcada a mano debía seguir en 0 por ciento visto');
 reset role;
--- Ninguna otra función lee las marcas. La regla de devoluciones (course_order_watch_stats y quien la llama) y el panel
--- del instructor siguen leyendo solo lesson_progress, que es lo reproducido
+-- Las marcas las tocan my_lesson_progress y set_lesson_seen, y las lee el avance de Mis alumnos del panel del instructor
+-- (instr_students, desde 20270122000001_instructor_fixes.sql). La regla de devoluciones (course_order_watch_stats y
+-- quien la llama) sigue leyendo solo lesson_progress, que es lo reproducido
 select pg_temp.expect(
   (select array_agg(p.proname::text order by p.proname::text) from pg_proc p
     where p.pronamespace = 'public'::regnamespace and p.prosrc like '%lesson_seen_marks%')
-    = array['my_lesson_progress', 'set_lesson_seen'],
-  'M5. Solo my_lesson_progress y set_lesson_seen deben tocar las marcas. Las tocan '
+    = array['instr_students', 'my_lesson_progress', 'set_lesson_seen'],
+  'M5. Solo instr_students, my_lesson_progress y set_lesson_seen deben tocar las marcas. Las tocan '
     || coalesce((select string_agg(p.proname::text, ', ' order by p.proname::text) from pg_proc p
       where p.pronamespace = 'public'::regnamespace and p.prosrc like '%lesson_seen_marks%'), 'ninguna'));
 select pg_temp.expect(

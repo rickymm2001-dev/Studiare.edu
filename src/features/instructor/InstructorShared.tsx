@@ -81,8 +81,9 @@ export function StatusBadge({
 /**
  * Publicar o esconder, y borrar con confirmación lo que nunca se ha publicado. El estado nuevo y el borrado los hace quien
  * lo usa. only deja uno de los dos, para que en un renglón quede a la vista publicar y borrar viva adentro. Con
- * needsApproval un borrador se envía a aprobación en lugar de publicarse, y lo que ya se envió solo espera. Con
- * confirmHide, esconder algo publicado pregunta antes, porque lo saca de la venta
+ * needsApproval un borrador se envía a aprobación en lugar de publicarse, y lo que ya se envió espera. Con onWithdraw,
+ * lo que espera se puede retirar y vuelve a borrador. Con confirmHide, esconder algo publicado pregunta antes, porque
+ * lo saca de la venta
  */
 export function StatusActions({
   what,
@@ -93,6 +94,7 @@ export function StatusActions({
   needsApproval = false,
   confirmHide,
   onSetStatus,
+  onWithdraw,
   onDelete,
 }: {
   what: string;
@@ -106,6 +108,8 @@ export function StatusActions({
   /** Título y texto de la confirmación antes de esconder. Sin esto se esconde al primer clic */
   confirmHide?: { title: string; body: string } | undefined;
   onSetStatus?: (status: 'published' | 'hidden') => void;
+  /** Retira de aprobación lo que espera. Sin esto, lo pendiente no ofrece nada */
+  onWithdraw?: (() => void) | undefined;
   onDelete?: () => Promise<string | null>;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -116,12 +120,24 @@ export function StatusActions({
   const submits = needsApproval && status === 'draft';
   const waits = needsApproval && status === 'pending';
   const canDelete = only !== 'status' && (status === 'draft' || status === 'pending');
-  // Lo que ya se publicó no se borra y lo que espera aprobación no se vuelve a enviar, así que no hay nada que mostrar
-  if (!canDelete && (only === 'delete' || waits)) return null;
+  // Lo que espera aprobación no se vuelve a enviar. Se puede retirar si quien lo usa lo permite
+  const withdraws = waits && only !== 'delete' && onWithdraw !== undefined;
+  // Lo que ya se publicó no se borra, así que no hay nada que mostrar
+  if (!canDelete && (only === 'delete' || (waits && !withdraws))) return null;
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        {only === 'delete' || waits ? null : status === 'published' ? (
+        {withdraws ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busy}
+            aria-label={text.withdrawFor(what)}
+            onClick={onWithdraw}
+          >
+            {noun === '' ? text.withdraw : text.withdrawNoun(noun)}
+          </Button>
+        ) : only === 'delete' || waits ? null : status === 'published' ? (
           <Button
             variant="secondary"
             size="sm"

@@ -342,6 +342,17 @@
         "la_api_toca_las_marcas": false,
         "progreso_con_youtube": true
       }
+    },
+    {
+      "file": "supabase/migrations/20270122000001_instructor_fixes.sql",
+      "note": "Arreglos del panel del instructor, de la auditoría del 18 de diciembre de 2026. Solo redefine tres funciones con la misma firma y repone sus permisos, sin tablas, sin datos, sin drop ni delete. quiz_user_can_take (de 20270110000001_course_approval) deja pasar al alumno solo a un cuestionario publicado. Uno escondido ya no sale en la clase ni se puede empezar, y solo lo termina quien ya tenía corriendo un intento con tiempo. Las calificaciones que el alumno ya tenía se conservan y el instructor lo sigue abriendo. instr_students (de 20261224000001_instructor_panel) cuenta en el avance una clase con 90 por ciento del video visto o con la marca de clase vista. instr_set_status (de 20270110000001_course_approval) acepta draft para retirar de aprobación lo que está pending, con lo pending que tenga dentro. Lo publicado o escondido no vuelve a borrador. Depende de 20270121000009_lesson_seen_marks, que crea lesson_seen_marks, y se detiene con un error claro si falta. Va después de las dos que redefine. Mientras no se aplica la página no se rompe, retirar de aprobación avisa que falta la actualización del servidor. Escrita y sin aplicar. Pide el sí de Ricardo.",
+      "check": {
+        "escondido_cerrado_al_alumno": true,
+        "avance_cuenta_la_marca": true,
+        "retirar_de_aprobacion": true,
+        "la_api_usa_de_mas": false,
+        "el_panel_sigue_abierto": true
+      }
     }
   ],
   "functions": [

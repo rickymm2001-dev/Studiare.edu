@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  SERVER_UPDATE_NEEDED,
   createQuiz,
   getBookingUrl,
   getQuiz,
@@ -12,6 +13,7 @@ import {
   setStatus,
   uploadLessonFile,
   uploadLessonVideo,
+  withdrawFromApproval,
   type InstructorCloud,
 } from './instructorApi';
 
@@ -70,6 +72,53 @@ describe('instructorApi', () => {
     expect(await setStatus(odd, 'lesson', 'a', 'published')).toEqual({
       ok: false,
       reason: 'unknown',
+    });
+  });
+
+  it('retirar de aprobación pide el estado draft y lo devuelve', async () => {
+    const cloud = cloudWith(() => Promise.resolve({ data: 'draft', error: null }));
+    expect(await withdrawFromApproval(cloud, 'block', 'b')).toEqual({ ok: true, value: 'draft' });
+    expect(cloud.rpc).toHaveBeenCalledWith('instr_set_status', {
+      p_kind: 'block',
+      p_id: 'b',
+      p_status: 'draft',
+    });
+    // Otra respuesta no se da por buena
+    const odd = cloudWith(() => Promise.resolve({ data: 'pending', error: null }));
+    expect(await withdrawFromApproval(odd, 'lesson', 'a')).toEqual({
+      ok: false,
+      reason: 'unknown',
+    });
+  });
+
+  it('un servidor que todavía no deja retirar contesta invalid, y sale como actualización pendiente', async () => {
+    // La función de antes solo conoce published y hidden. A draft le contesta 22023 con el hint invalid
+    const old = cloudWith(() =>
+      Promise.resolve({
+        data: null,
+        error: { code: '22023', hint: 'invalid', message: 'Datos no válidos' },
+      }),
+    );
+    expect(await withdrawFromApproval(old, 'lesson', 'a')).toEqual({
+      ok: false,
+      reason: 'unknown',
+      hint: SERVER_UPDATE_NEEDED,
+    });
+    // El servidor nuevo dice por qué no se puede, y eso pasa tal cual
+    const late = cloudWith(() =>
+      Promise.resolve({ data: null, error: { code: '22023', hint: 'not_pending', message: 'x' } }),
+    );
+    expect(await withdrawFromApproval(late, 'lesson', 'a')).toMatchObject({
+      ok: false,
+      reason: 'invalid',
+      hint: 'not_pending',
+    });
+    const foreign = cloudWith(() =>
+      Promise.resolve({ data: null, error: { code: '42501', hint: 'not_found', message: 'x' } }),
+    );
+    expect(await withdrawFromApproval(foreign, 'lesson', 'a')).toMatchObject({
+      ok: false,
+      reason: 'not_found',
     });
   });
 

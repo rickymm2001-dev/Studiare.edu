@@ -850,6 +850,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'admin_settings_panel',
         'expired_access',
         'lesson_seen_marks',
+        'instructor_fixes',
       ],
       functions: [
         'lesson-playback',
@@ -997,6 +998,7 @@ const PREGRADO_CHECKS: readonly { column: string; migration: string }[] = [
   { column: 'anonimo_usa_el_panel', migration: 'instructor_quiz_results' },
   { column: 'la_api_encola_avisos', migration: 'expired_access' },
   { column: 'la_api_sanciona', migration: 'account_sanctions' },
+  { column: 'retirar_de_aprobacion', migration: 'instructor_fixes' },
 ];
 function pregradoCheckRow(applied: ReadonlySet<string>, query: string): Record<string, unknown> {
   const hit = PREGRADO_CHECKS.find((entry) => query.includes(entry.column));
