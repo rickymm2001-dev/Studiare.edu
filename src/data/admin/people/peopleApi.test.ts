@@ -237,4 +237,135 @@ describe('createPeopleApi', () => {
       expect(await api.deleteCheck(USER)).toEqual({ ok: false, reason: 'unknown' });
     });
   });
+
+  describe('sancionar una cuenta', () => {
+    const GRANT = '9d8c7b6a-5b7a-4a52-9d1e-0a1b2c3d4e5f';
+    const apiWith = (rpc: (name: string, args?: unknown) => unknown) =>
+      createPeopleApi(() => Promise.resolve(cloudWith(rpc)));
+    const state = (patch: object = {}) => ({
+      suspension: null,
+      blocker: null,
+      times: 0,
+      purchase_revoke_enabled: false,
+      ...patch,
+    });
+
+    it('lee el estado con el id de la cuenta', async () => {
+      const rpc = vi.fn(() => ({
+        data: state({
+          suspension: {
+            reason: 'Subió las clases a un grupo',
+            suspended_at: '2026-12-17T18:00:00Z',
+            origin: 'admin',
+          },
+          blocker: 'already_suspended',
+          times: 2,
+          purchase_revoke_enabled: true,
+        }),
+        error: null,
+      }));
+      expect(await apiWith(rpc).sanctionState(USER)).toEqual({
+        ok: true,
+        value: {
+          suspension: {
+            reason: 'Subió las clases a un grupo',
+            suspendedAt: '2026-12-17T18:00:00Z',
+            origin: 'admin',
+          },
+          blocker: 'suspend_already',
+          times: 2,
+          purchaseRevokeEnabled: true,
+        },
+      });
+      expect(rpc).toHaveBeenCalledWith('admin_user_sanction_state', { p_user: USER });
+    });
+
+    it.each([
+      ['account_missing', 'account_missing'],
+      ['self', 'suspend_self'],
+      ['staff', 'suspend_staff'],
+      ['already_suspended', 'suspend_already'],
+      ['active_subscription', 'suspend_active_subscription'],
+      ['reason', 'sanction_reason'],
+      ['algo_nuevo', 'invalid'],
+    ])('el motivo %s del servidor sale como %s', async (hint, reason) => {
+      const check = await apiWith(() => ({
+        data: state({ blocker: hint }),
+        error: null,
+      })).sanctionState(USER);
+      expect(check).toMatchObject({ ok: true, value: { blocker: reason } });
+      const refused = await apiWith(() => ({
+        data: null,
+        error: { code: '22023', message: 'No', hint },
+      })).suspend(USER, 'Motivo de prueba');
+      expect(refused).toEqual({ ok: false, reason });
+    });
+
+    it('suspende y levanta con el id de la cuenta y el motivo, y nada más', async () => {
+      const rpc = vi.fn((name: string) => ({
+        data: name === 'admin_unsuspend_user' ? true : null,
+        error: null,
+      }));
+      const api = apiWith(rpc);
+      expect(await api.suspend(USER, 'Grabó la pantalla')).toEqual({ ok: true, value: true });
+      expect(rpc).toHaveBeenLastCalledWith('admin_suspend_user', {
+        p_user: USER,
+        p_reason: 'Grabó la pantalla',
+      });
+      expect(await api.unsuspend(USER, null)).toEqual({ ok: true, value: true });
+      expect(rpc).toHaveBeenLastCalledWith('admin_unsuspend_user', { p_user: USER, p_note: null });
+    });
+
+    it('levantar una suspensión que ya no estaba contesta false', async () => {
+      const api = apiWith(() => ({ data: false, error: null }));
+      expect(await api.unsuspend(USER, 'Nota')).toEqual({ ok: true, value: false });
+    });
+
+    it('quita un acceso de compra por sanción con el id del acceso y el motivo', async () => {
+      const rpc = vi.fn(() => ({ data: true, error: null }));
+      expect(await apiWith(rpc).revokePurchasedAccess(GRANT, 'Grabó la pantalla')).toEqual({
+        ok: true,
+        value: true,
+      });
+      expect(rpc).toHaveBeenCalledWith('admin_revoke_purchased_access', {
+        p_grant: GRANT,
+        p_reason: 'Grabó la pantalla',
+      });
+    });
+
+    it.each([
+      ['sanction_revoke_disabled', 'sanction_revoke_disabled'],
+      ['not_purchase', 'sanction_not_purchase'],
+      ['grant_missing', 'sanction_grant_missing'],
+      ['reason', 'sanction_reason'],
+    ])('quitar por sanción rechazado con %s sale como %s', async (hint, reason) => {
+      const api = apiWith(() => ({ data: null, error: { code: '22023', message: 'No', hint } }));
+      expect(await api.revokePurchasedAccess(GRANT, 'Motivo')).toEqual({ ok: false, reason });
+    });
+
+    it.each([
+      ['42501', 'not_admin'],
+      ['28000', 'no_session'],
+      ['PGRST202', 'sanction_unavailable'],
+      ['42883', 'sanction_unavailable'],
+      ['XX000', 'unknown'],
+      [undefined, 'network'],
+    ])('traduce el código %s como %s', async (code, reason) => {
+      const api = apiWith(() => ({ data: null, error: { code } }));
+      expect(await api.sanctionState(USER)).toEqual({ ok: false, reason });
+      expect(await api.suspend(USER, 'Motivo')).toEqual({ ok: false, reason });
+      expect(await api.unsuspend(USER, null)).toEqual({ ok: false, reason });
+      expect(await api.revokePurchasedAccess(GRANT, 'Motivo')).toEqual({ ok: false, reason });
+    });
+
+    it('una respuesta que no se entiende no se toma por buena', async () => {
+      const api = apiWith(() => ({ data: { suspension: 7 }, error: null }));
+      expect(await api.sanctionState(USER)).toEqual({ ok: false, reason: 'unknown' });
+      expect(await api.unsuspend(USER, null)).toEqual({ ok: false, reason: 'unknown' });
+      expect(await api.revokePurchasedAccess(GRANT, 'Motivo')).toEqual({
+        ok: false,
+        reason: 'unknown',
+      });
+    });
+  });
 });

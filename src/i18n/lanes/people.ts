@@ -116,6 +116,64 @@ export const peopleLaneText = {
     mismatch: 'El correo no coincide con el de esta cuenta.',
     confirm: 'Sí, eliminar para siempre',
     done: (name: string) => `Listo. La cuenta de ${name} se eliminó.`,
+    // Eliminar una cuenta suspendida deja la huella de su correo, y con ella el aviso si vuelve a registrarse
+    sanctionTip:
+      'Si la eliminas por una sanción, suspéndela primero. Así su correo deja una huella y te avisamos si vuelve a registrarse.',
+  },
+  // Sancionar una cuenta que grabó o repartió contenido (20270121000001_account_sanctions.sql)
+  sanction: {
+    title: 'Suspensión de la cuenta',
+    hint: 'Para una cuenta que grabó o repartió contenido de los cursos',
+    loading: 'Revisando la cuenta',
+    badge: 'Cuenta suspendida',
+    what: 'Una cuenta suspendida no ve las clases, los archivos ni los cuestionarios, tampoco las clases de muestra, y no puede comprar. Sí puede entrar, ver sus recibos y eliminar su cuenta. Sus accesos y sus compras no se tocan, y al levantar la suspensión todo vuelve.',
+    selfNote: 'Tu propia cuenta no se suspende.',
+    staffNote:
+      'Solo se suspenden cuentas de alumnos. A alguien del equipo primero se le cambia el rol.',
+    button: 'Suspender cuenta',
+    buttonFor: (name: string) => `Suspender la cuenta de ${name}`,
+    confirmTitle: (name: string) => `Suspender la cuenta de ${name}`,
+    confirmBody:
+      'Desde ahora deja de ver el contenido de sus cursos y de poder comprar. No se le devuelve dinero ni se le quita ningún acceso. Puedes levantar la suspensión cuando quieras. Queda en el historial de esta persona.',
+    reasonLabel: 'Motivo',
+    reasonHint:
+      'Obligatorio, de 3 a 300 letras. Por ejemplo, dónde apareció la copia. No escribas correos ni nombres.',
+    reasonNeeded: 'Escribe el motivo, de 3 a 300 letras.',
+    confirm: 'Sí, suspender',
+    done: (name: string) => `Listo. La cuenta de ${name} quedó suspendida.`,
+    since: (date: string) => `Suspendida desde el ${date}`,
+    reasonTitle: 'Motivo',
+    bySignup:
+      'La suspendió el sistema al registrarse, porque usó el correo de una cuenta que se eliminó estando suspendida.',
+    times: (times: number) =>
+      times === 1
+        ? 'Esta cuenta ya estuvo suspendida 1 vez.'
+        : `Esta cuenta ya estuvo suspendida ${times.toLocaleString('es-MX')} veces.`,
+    lift: 'Levantar suspensión',
+    liftFor: (name: string) => `Levantar la suspensión de ${name}`,
+    liftTitle: (name: string) => `Levantar la suspensión de ${name}`,
+    liftBody:
+      'Vuelve a ver todo lo que tiene vigente y a poder comprar. Queda en el historial de esta persona.',
+    liftNoteLabel: 'Nota',
+    liftNoteHint: 'Opcional, hasta 300 letras. No escribas correos ni nombres.',
+    liftConfirm: 'Sí, levantar',
+    lifted: (name: string) => `Listo. La cuenta de ${name} ya no está suspendida.`,
+    liftedAlready: 'Esta cuenta ya no estaba suspendida.',
+    // Quitar un acceso que viene de una compra sin devolver el dinero. Solo sale con el ajuste sanction_policy prendido
+    revoke: {
+      button: 'Quitar por sanción',
+      buttonFor: (what: string) => `Quitar por sanción ${what}`,
+      title: 'Quitar este acceso por sanción',
+      body: (what: string, name: string) =>
+        `${name} deja de ver ${what} y no se le devuelve el dinero. La compra sigue registrada como pagada y las comisiones no cambian. Un pago repetido de esa compra no lo regresa. Si fue un error, dale el acceso otra vez a mano.`,
+      reasonLabel: 'Motivo',
+      reasonHint:
+        'Obligatorio, de 3 a 300 letras. Queda en el historial de esta persona. No escribas correos ni nombres.',
+      reasonNeeded: 'Escribe el motivo, de 3 a 300 letras.',
+      confirm: 'Sí, quitar sin devolución',
+      done: 'El acceso quedó quitado por sanción. No se devolvió dinero.',
+      already: 'Ese acceso ya estaba quitado.',
+    },
   },
   device: {
     title: 'Dispositivo',
@@ -295,6 +353,10 @@ export const peopleLaneText = {
       instructor_profile_published: (who: string) => `${who} publicó su página de instructor`,
       instructor_profile_unpublished: (who: string) => `${who} ocultó su página de instructor`,
       lesson_archived: (who: string) => `${who} eliminó una clase publicada de sus cursos`,
+      user_suspended: (who: string) => `${who} suspendió esta cuenta`,
+      user_unsuspended: (who: string) => `${who} levantó la suspensión de esta cuenta`,
+      access_revoked_sanction: (who: string) =>
+        `${who} quitó por sanción un acceso comprado, sin devolución`,
     } as Readonly<Record<string, (who: string) => string>>,
     /** Las acciones sobre una parte de la ficha, la semblanza o la foto */
     part: {
@@ -338,6 +400,19 @@ export const peopleLaneText = {
       'Esta cuenta tiene registros que deben conservarse y no se puede eliminar desde aquí. No se borró nada.',
     delete_unavailable:
       'Eliminar cuentas estará disponible cuando se aplique la actualización del servidor.',
+    suspend_self: 'Tu propia cuenta no se suspende.',
+    suspend_staff:
+      'Solo se suspenden cuentas de alumnos. A alguien del equipo primero se le cambia el rol.',
+    suspend_already: 'Esta cuenta ya está suspendida.',
+    suspend_active_subscription:
+      'Esta cuenta tiene un plan con tarjeta activo. Primero se cancela, porque suspender la cuenta no detiene los cobros. No se suspendió.',
+    sanction_reason: 'Escribe el motivo, de 3 a 300 letras.',
+    sanction_revoke_disabled:
+      'Quitar un acceso comprado sin devolución está apagado en los ajustes de la plataforma.',
+    sanction_not_purchase: 'Ese acceso no viene de una compra. Quítalo con el botón Quitar.',
+    sanction_grant_missing: 'Ese acceso ya no existe.',
+    sanction_unavailable:
+      'Suspender cuentas estará disponible cuando se aplique la actualización del servidor.',
   },
   // Número de registros y números de página de una tabla
   pages: {

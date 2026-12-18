@@ -216,6 +216,17 @@ describe('LessonPlayer', () => {
     expect(screen.queryByRole('button', { name: 'Pantalla completa' })).toBeNull();
   });
 
+  it('una cuenta suspendida lee que está suspendida, sin video y sin botón de reintentar', async () => {
+    const load = vi.fn(() => Promise.resolve<PlaybackResult>({ ok: false, reason: 'suspended' }));
+    const { container } = render(<LessonPlayer lessonId="L1" load={load} />);
+    expect(await screen.findByText('Tu cuenta está suspendida')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Mientras dure la suspensión no puedes ver las clases/),
+    ).toBeInTheDocument();
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(screen.queryByRole('button', { name: /intentar/i })).toBeNull();
+  });
+
   it('el error de red deja volver a intentar', async () => {
     let attempts = 0;
     const load = vi.fn(() => {

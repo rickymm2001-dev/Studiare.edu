@@ -826,4 +826,53 @@ begin
   end if;
 end $$;
 
+-- ===================================================================== Sanciones a una cuenta
+-- Las cuatro del panel las ejecuta solo authenticated y piden course_admin_gate por dentro. Las ayudas y los disparadores
+-- no los ejecuta nadie por la API. Todas son security definer con search_path fijo, salvo el disparador que solo
+-- rechaza (20270121000001_account_sanctions.sql)
+do $$
+declare
+  v_f text;
+  v_session constant text[] := array['public.admin_user_sanction_state(uuid)', 'public.admin_suspend_user(uuid, text)',
+    'public.admin_unsuspend_user(uuid, text)', 'public.admin_revoke_purchased_access(uuid, text)'];
+  v_internal constant text[] := array['public.sanction_policy_on(text)', 'public.account_is_suspended(uuid)',
+    'public.account_suspend_blocker(uuid)', 'public.account_suspensions_guard()',
+    'public.sanctioned_email_on_delete()', 'public.sanctioned_signup_check()',
+    'public.suspended_account_no_purchase()'];
+begin
+  foreach v_f in array v_session || v_internal loop
+    if exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+               where p.oid = v_f::regprocedure and a.grantee = 0)
+       or has_function_privilege('anon', v_f, 'execute')
+       or has_function_privilege('service_role', v_f, 'execute')
+       or has_function_privilege('authenticated', v_f, 'execute') <> (v_f = any (v_session)) then
+      raise exception 'FALLA Sanciones. % tiene un permiso equivocado', v_f;
+    end if;
+    if not (select p.prosecdef from pg_proc p where p.oid = v_f::regprocedure) then
+      raise exception 'FALLA Sanciones. % no es security definer', v_f;
+    end if;
+    if not exists (
+      select 1 from pg_proc q, unnest(q.proconfig) c where q.oid = v_f::regprocedure and c like 'search_path=%') then
+      raise exception 'FALLA Sanciones. % no fija search_path', v_f;
+    end if;
+  end loop;
+  if has_function_privilege('authenticated', 'public.sanctioned_emails_append_only()', 'execute')
+     or has_function_privilege('anon', 'public.sanctioned_emails_append_only()', 'execute') then
+    raise exception 'FALLA Sanciones. El disparador de los correos sancionados se ejecuta por la API';
+  end if;
+  -- Las tres que se redefinieron conservan sus permisos. El acceso y el cobro de un plan, solo la llave de servicio. El
+  -- video, solo una sesión
+  if has_function_privilege('anon', 'public.has_access(uuid, uuid)', 'execute')
+     or has_function_privilege('authenticated', 'public.has_access(uuid, uuid)', 'execute')
+     or not has_function_privilege('service_role', 'public.has_access(uuid, uuid)', 'execute')
+     or has_function_privilege('anon', 'public.lesson_playback_grant(uuid, integer)', 'execute')
+     or has_function_privilege('service_role', 'public.lesson_playback_grant(uuid, integer)', 'execute')
+     or not has_function_privilege('authenticated', 'public.lesson_playback_grant(uuid, integer)', 'execute')
+     or has_function_privilege('anon', 'public.open_plan_checkout(uuid, uuid, text)', 'execute')
+     or has_function_privilege('authenticated', 'public.open_plan_checkout(uuid, uuid, text)', 'execute')
+     or not has_function_privilege('service_role', 'public.open_plan_checkout(uuid, uuid, text)', 'execute') then
+    raise exception 'FALLA Sanciones. Una función redefinida cambió de permisos';
+  end if;
+end $$;
+
 select 'TODAS LAS PRUEBAS DE PERMISOS DE FUNCIONES PASARON' as resultado;

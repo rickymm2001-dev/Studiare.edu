@@ -83,6 +83,10 @@ describe('fetchPlayback', () => {
       ok: false,
       reason: 'no_video',
     });
+    expect(await fetchPlayback(cloudWith(failure(403, 'suspended')), LESSON)).toEqual({
+      ok: false,
+      reason: 'suspended',
+    });
     expect(await fetchPlayback(cloudWith(failure(401, 'unauthorized')), LESSON)).toEqual({
       ok: false,
       reason: 'unauthorized',

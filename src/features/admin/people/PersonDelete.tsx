@@ -12,7 +12,7 @@ import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
 import { ConfirmPanel } from '../CourseAdminShared';
 import { failureText } from './failureText';
-import { personName } from './personText';
+import { canBeSanctioned, personName } from './personText';
 
 const text = peopleLaneText;
 const copy = text.remove;
@@ -100,6 +100,9 @@ export function PersonDelete({
           {copy.zone}
         </h4>
         <p className="text-sm text-fg-muted">{copy.zoneHint}</p>
+        {canBeSanctioned(person, isSelf) ? (
+          <p className="text-sm text-fg-muted">{copy.sanctionTip}</p>
+        ) : null}
       </div>
       {refusal !== null ? (
         <p className="text-sm text-fg-muted">{refusal}</p>

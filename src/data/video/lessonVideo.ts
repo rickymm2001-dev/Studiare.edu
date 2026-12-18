@@ -9,7 +9,14 @@ import { readCloudConfig } from '@/data/cloud/client';
 import { functionErrorCode } from '@/data/payments/functionError';
 
 export type PlaybackFailure =
-  'no_access' | 'device' | 'no_video' | 'not_configured' | 'unauthorized' | 'failed';
+  | 'no_access'
+  | 'device'
+  | 'no_video'
+  /** La cuenta tiene una suspensión vigente. El servidor no entrega nada del video */
+  | 'suspended'
+  | 'not_configured'
+  | 'unauthorized'
+  | 'failed';
 
 const PartSchema = z.object({
   part: z.number().int(),
@@ -55,6 +62,7 @@ const FAILURES: readonly PlaybackFailure[] = [
   'no_access',
   'device',
   'no_video',
+  'suspended',
   'not_configured',
   'unauthorized',
 ];

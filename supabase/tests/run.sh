@@ -205,6 +205,10 @@ psql_run -f "$here/admin_people_and_lesson_delete_test.sql"
 # platform_settings y el trabajo de cada media hora con la imitación de pg_cron. Va después de las pruebas de cursos, porque
 # antes de sus casos atiende lo que ellas dejaron en la bitácora de entregas. Prefijo bb y se deshace entera
 psql_run -f "$here/playback_binge_alert_test.sql"
+# Sanciones a una cuenta (20270121000001_account_sanctions.sql). Suspender y levantar, lo que bloquea la suspensión, quitar un
+# acceso de compra sin tocar el dinero (nace apagado) y el aviso del correo sancionado. Va antes de access_devices_test.sql,
+# que prende la regla del dispositivo. Prefijo a5 y se deshace entera
+psql_run -f "$here/account_sanctions_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

@@ -193,6 +193,17 @@ describe('lesson-playback', () => {
     expect(none.status).toBe(404);
   });
 
+  it('una cuenta suspendida recibe suspended con 403 y nada del video', async () => {
+    const h = harness({ grant: { ok: false, reason: 'suspended' } });
+    const response = await handleLessonPlayback(post({ lessonId: LESSON }), h.deps);
+    expect(response.status).toBe(403);
+    const text = await response.clone().text();
+    expect(await read(response)).toEqual({ error: 'suspended' });
+    expect(text).not.toContain(VIDEO);
+    expect(text).not.toMatch(/mediadelivery|embed|token|expires|youtube/i);
+    expect(h.fetchCalls).toEqual([]);
+  });
+
   it('sin sesión contesta 401, ni siquiera llama a la base y no trae nada del video', async () => {
     for (const token of [null, 'Bearer token-que-nadie-reconoce', 'Basic abc']) {
       const h = harness();

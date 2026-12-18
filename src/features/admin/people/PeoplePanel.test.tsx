@@ -17,7 +17,16 @@ import { stubViewport } from '@/ui/hooks/stubViewport';
 import { fakeApi, ok as coursesOk } from '../courseAdminFakeApi';
 import { targetState } from '../panelTarget';
 import { namingState } from './naming';
-import { ANA, NAME, fakeWorld, file, ok, person, type FakeWorld } from './peopleFakeWorld';
+import {
+  ANA,
+  NAME,
+  fakeWorld,
+  file,
+  ok,
+  person,
+  sanctionState,
+  type FakeWorld,
+} from './peopleFakeWorld';
 import { PeoplePanel } from './PeoplePanel';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -675,6 +684,170 @@ describe('PeoplePanel. Eliminar una cuenta', () => {
     asCaller('owner');
     await open(fakeWorld({ rows: [person({ role: 'admin' })] }));
     expect(removeButton()).toBeVisible();
+  });
+});
+
+describe('PeoplePanel. Suspender una cuenta', () => {
+  const copy = text.sanction;
+  const zone = () => within(screen.getByRole('region', { name: copy.title }));
+  const suspended = (patch: object = {}) =>
+    sanctionState({
+      suspension: {
+        reason: 'Subió las clases a un grupo',
+        suspendedAt: '2026-12-17T18:00:00Z',
+        origin: 'admin',
+        ...patch,
+      },
+      blocker: 'suspend_already',
+      times: 1,
+    });
+
+  it('dice qué bloquea, pide el motivo antes de suspender y relee el estado y el historial', async () => {
+    const w = fakeWorld();
+    const user = await open(w);
+    expect(await zone().findByText(copy.what)).toBeVisible();
+    expect(w.api.sanctionState).toHaveBeenCalledWith(ANA);
+    await user.click(zone().getByRole('button', { name: copy.buttonFor(NAME) }));
+    const dialog = zone().getByRole('alertdialog');
+    expect(dialog).toHaveTextContent(copy.confirmBody);
+    // Sin motivo no se suspende
+    await user.click(within(dialog).getByRole('button', { name: copy.confirm }));
+    expect(await within(dialog).findByText(copy.reasonNeeded)).toBeVisible();
+    expect(w.api.suspend).not.toHaveBeenCalled();
+    w.api.sanctionState.mockResolvedValue(ok(suspended()));
+    await user.type(
+      within(dialog).getByLabelText(copy.reasonLabel),
+      ' Subió las clases a un grupo ',
+    );
+    await user.click(within(dialog).getByRole('button', { name: copy.confirm }));
+    expect(await zone().findByText(copy.done(NAME))).toBeVisible();
+    expect(w.api.suspend).toHaveBeenCalledWith(ANA, 'Subió las clases a un grupo');
+    // Ya suspendida. Lo dice arriba, junto al nombre, y en su apartado, con el motivo y el botón para levantarla
+    expect(await zone().findByText(copy.badge)).toBeVisible();
+    expect(screen.getAllByText(copy.badge)).toHaveLength(2);
+    expect(zone().getByText('Subió las clases a un grupo')).toBeVisible();
+    expect(zone().getByRole('button', { name: copy.liftFor(NAME) })).toBeVisible();
+    expect(zone().queryByRole('button', { name: copy.buttonFor(NAME) })).toBeNull();
+    expect(w.api.log.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('una cuenta suspendida se levanta con confirmación, y la nota es opcional', async () => {
+    const w = fakeWorld();
+    w.api.sanctionState.mockResolvedValue(ok(suspended()));
+    const user = await open(w);
+    await user.click(await zone().findByRole('button', { name: copy.liftFor(NAME) }));
+    const dialog = zone().getByRole('alertdialog');
+    expect(dialog).toHaveTextContent(copy.liftBody);
+    w.api.sanctionState.mockResolvedValue(ok(sanctionState({ times: 1 })));
+    await user.click(within(dialog).getByRole('button', { name: copy.liftConfirm }));
+    expect(await zone().findByText(copy.lifted(NAME))).toBeVisible();
+    expect(w.api.unsuspend).toHaveBeenCalledWith(ANA, null);
+    // Vuelve el botón de suspender y queda dicho que ya estuvo suspendida
+    expect(await zone().findByRole('button', { name: copy.buttonFor(NAME) })).toBeVisible();
+    expect(zone().getByText(copy.times(1))).toBeVisible();
+    expect(screen.queryByText(copy.badge)).toBeNull();
+  });
+
+  it('la que suspendió el sistema al registrarse lo dice', async () => {
+    const w = fakeWorld();
+    w.api.sanctionState.mockResolvedValue(ok(suspended({ origin: 'sanctioned_signup' })));
+    await open(w);
+    expect(await zone().findByText(copy.bySignup)).toBeVisible();
+  });
+
+  it('con un plan con tarjeta activo no se ofrece suspender y se explica', async () => {
+    const w = fakeWorld();
+    w.api.sanctionState.mockResolvedValue(
+      ok(sanctionState({ blocker: 'suspend_active_subscription' })),
+    );
+    await open(w);
+    expect(await zone().findByRole('alert')).toHaveTextContent(
+      text.failures.suspend_active_subscription,
+    );
+    expect(zone().queryByRole('button')).toBeNull();
+  });
+
+  it('si el servidor rechaza al suspender, el motivo sale en la confirmación', async () => {
+    const w = fakeWorld();
+    w.api.suspend.mockResolvedValue({ ok: false, reason: 'suspend_active_subscription' });
+    const user = await open(w);
+    await user.click(await zone().findByRole('button', { name: copy.buttonFor(NAME) }));
+    const dialog = zone().getByRole('alertdialog');
+    await user.type(within(dialog).getByLabelText(copy.reasonLabel), 'Grabó la pantalla');
+    await user.click(within(dialog).getByRole('button', { name: copy.confirm }));
+    expect(
+      await within(dialog).findByText(text.failures.suspend_active_subscription),
+    ).toBeVisible();
+    expect(w.api.sanctionState).toHaveBeenCalledTimes(1);
+  });
+
+  it('nadie suspende su propia cuenta ni la de alguien del equipo, y ni se le pregunta al servidor', async () => {
+    const mine = fakeWorld({ rows: [person({ userId: ME, role: 'admin' })] });
+    await open(mine);
+    expect(zone().getByText(copy.selfNote)).toBeVisible();
+    expect(zone().queryByRole('button')).toBeNull();
+    expect(mine.api.sanctionState).not.toHaveBeenCalled();
+    cleanup();
+    const staff = fakeWorld({ rows: [person({ role: 'instructor' })] });
+    await open(staff);
+    expect(zone().getByText(copy.staffNote)).toBeVisible();
+    expect(zone().queryByRole('button')).toBeNull();
+    expect(staff.api.sanctionState).not.toHaveBeenCalled();
+  });
+
+  it('sin la migración aplicada dice que estará disponible, sin botón', async () => {
+    const w = fakeWorld();
+    w.api.sanctionState.mockResolvedValue({ ok: false, reason: 'sanction_unavailable' });
+    await open(w);
+    expect(await zone().findByText(text.failures.sanction_unavailable)).toBeVisible();
+    expect(zone().queryByRole('button')).toBeNull();
+  });
+
+  it('una falla al leer el estado se dice y se reintenta', async () => {
+    const w = fakeWorld();
+    w.api.sanctionState.mockResolvedValueOnce({ ok: false, reason: 'network' });
+    const user = await open(w);
+    expect(await zone().findByText(text.failures.network)).toBeVisible();
+    await user.click(zone().getByRole('button', { name: text.retry }));
+    expect(await zone().findByRole('button', { name: copy.buttonFor(NAME) })).toBeVisible();
+  });
+
+  it('Quitar por sanción solo sale en un acceso de compra con el ajuste prendido', async () => {
+    const purchase = {
+      id: '22222222-2222-4222-8222-222222222222',
+      scope: 'subject' as const,
+      title: 'Fisiología',
+      source: 'purchase' as const,
+      state: 'active' as const,
+      startsAt: '2026-12-01T12:00:00Z',
+      endsAt: '2027-06-01T12:00:00Z',
+      createdAt: '2026-12-01T12:00:00Z',
+      note: null,
+      revokedAt: null,
+      revokeReason: null,
+    };
+    const off = fakeWorld();
+    off.courses.listUserAccess.mockResolvedValue(coursesOk([purchase]));
+    await open(off);
+    expect(await screen.findByText(access.revokeByRefund)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Quitar por sanción/ })).toBeNull();
+    cleanup();
+    const on = fakeWorld();
+    on.courses.listUserAccess.mockResolvedValue(coursesOk([purchase]));
+    on.api.sanctionState.mockResolvedValue(ok(sanctionState({ purchaseRevokeEnabled: true })));
+    const user = await open(on);
+    await user.click(await screen.findByRole('button', { name: /^Quitar por sanción/ }));
+    const dialog = screen.getByRole('alertdialog');
+    await user.type(
+      within(dialog).getByLabelText(copy.revoke.reasonLabel),
+      'Subió las clases a un grupo',
+    );
+    await user.click(within(dialog).getByRole('button', { name: copy.revoke.confirm }));
+    expect(await screen.findByText(copy.revoke.done)).toBeVisible();
+    expect(on.api.revokePurchasedAccess).toHaveBeenCalledWith(
+      purchase.id,
+      'Subió las clases a un grupo',
+    );
   });
 });
 

@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { peopleLaneText } from '@/i18n/lanes/people';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 
 import { endOfDayIso, usualEnd } from './courseAdminDates';
@@ -128,6 +129,83 @@ describe('StudentAccess', () => {
     ).toBeNull();
     // El acceso a mano sí se puede quitar
     expect(within(table).getAllByRole('button', { name: /^Quitar el acceso/ })).toHaveLength(1);
+    // Sin la sanción prendida no hay botón para quitarlo sin devolución
+    expect(within(table).queryByRole('button', { name: /^Quitar por sanción/ })).toBeNull();
+  });
+
+  it('con la sanción prendida, un acceso de compra vigente se quita sin devolución, con aviso y motivo', async () => {
+    const sanction = peopleLaneText.sanction.revoke;
+    const api = fakeApi({
+      listUserAccess: () =>
+        Promise.resolve(
+          ok([
+            GRANT({ id: S1, source: 'purchase', title: 'Fisiología' }),
+            GRANT({
+              id: U1,
+              source: 'purchase',
+              title: 'Histología',
+              state: 'revoked',
+              revokedAt: AT,
+            }),
+            GRANT({ title: 'Anatomía' }),
+          ]),
+        ),
+    });
+    const sanctionRevoke = vi.fn(() => Promise.resolve({ ok: true as const, value: true }));
+    const onChanged = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <StudentAccess
+        api={api}
+        student={STUDENT}
+        onChanged={onChanged}
+        sanctionRevoke={sanctionRevoke}
+      />,
+    );
+    const table = await screen.findByRole('table');
+    // Solo el de compra que sigue vigente. Ni el ya quitado ni el que se dio a mano
+    expect(within(table).getAllByRole('button', { name: /^Quitar por sanción/ })).toHaveLength(1);
+    await user.click(
+      within(table).getByRole('button', {
+        name: sanction.buttonFor(`${admin.scopes.subject} Fisiología`),
+      }),
+    );
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent(sanction.title);
+    expect(dialog).toHaveTextContent('no se le devuelve el dinero');
+    expect(dialog).toHaveTextContent('La compra sigue registrada como pagada');
+    // Sin motivo no se quita nada
+    await user.click(within(dialog).getByRole('button', { name: sanction.confirm }));
+    expect(await within(dialog).findByText(sanction.reasonNeeded)).toBeVisible();
+    expect(sanctionRevoke).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByLabelText(sanction.reasonLabel), ' Subió las clases ');
+    await user.click(within(dialog).getByRole('button', { name: sanction.confirm }));
+    expect(await screen.findByText(sanction.done)).toBeVisible();
+    expect(sanctionRevoke).toHaveBeenCalledWith(S1, 'Subió las clases');
+    // No pasa por el botón de siempre, y la lista y el historial se leen otra vez
+    expect(api.revokeAccess).not.toHaveBeenCalled();
+    expect(api.listUserAccess).toHaveBeenCalledTimes(2);
+    expect(onChanged).toHaveBeenCalled();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('si el servidor no deja quitar por sanción, se dice por qué y el acceso sigue', async () => {
+    const sanction = peopleLaneText.sanction.revoke;
+    const api = fakeApi({
+      listUserAccess: () =>
+        Promise.resolve(ok([GRANT({ id: S1, source: 'purchase', title: 'Fisiología' })])),
+    });
+    const sanctionRevoke = vi.fn(() =>
+      Promise.resolve({ ok: false as const, reason: 'sanction_revoke_disabled' as const }),
+    );
+    const user = userEvent.setup();
+    render(<StudentAccess api={api} student={STUDENT} sanctionRevoke={sanctionRevoke} />);
+    await user.click(await screen.findByRole('button', { name: /^Quitar por sanción/ }));
+    const dialog = screen.getByRole('alertdialog');
+    await user.type(within(dialog).getByLabelText(sanction.reasonLabel), 'Grabó la pantalla');
+    await user.click(within(dialog).getByRole('button', { name: sanction.confirm }));
+    expect(await screen.findByText(peopleLaneText.failures.sanction_revoke_disabled)).toBeVisible();
+    expect(api.listUserAccess).toHaveBeenCalledTimes(1);
   });
 
   it('el campo del motivo avisa que no se escriban nombres ni correos', async () => {

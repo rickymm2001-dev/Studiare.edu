@@ -362,6 +362,31 @@ Pruebas que lo cuidan (scripts/deploy)
   limit 20;
   ```
 
+- **20270121000001_account_sanctions.sql.** Sanciones a una cuenta que grabó o repartió contenido. Suspender una cuenta y levantar la suspensión desde Personas (tabla account_suspensions y las funciones admin_user_sanction_state, admin_suspend_user y admin_unsuspend_user). Una cuenta suspendida no tiene acceso al contenido ni a las clases de muestra, el video le contesta suspended y no abre compras nuevas. Sí entra, ve sus recibos y puede eliminar su cuenta. Redefine con la misma firma y los mismos permisos has_access, lesson_playback_grant y open_plan_checkout, cada una con una condición más. Agrega un disparador en orders y en course_checkouts que solo frena lo que nace en pending, y dos en auth.users que nunca impiden borrar ni registrar una cuenta. Suma user_suspended, user_unsuspended y access_revoked_sanction a la bitácora del panel sin reemplazar la lista. No toca orders, payments, commission_ledger ni credit_ledger. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, con comprobación al final (en el plan y en PREGRADO_CHECKS), y al final de la lista de recarga de supabase/tests/lib/db.sh. No pide volver a publicar ninguna Edge Function, porque lesson-playback ya pasa la razón que le da la base. Conviene publicar antes la página, que trae los botones y los textos. Escrita y sin aplicar. Pide el sí de Ricardo
+  - Dos cosas nacen apagadas en el ajuste sanction_policy de platform_settings, porque tienen implicación legal sin resolver (preguntas 16 y 24 de docs/legal/PREGUNTAS-ABOGADO-Y-CONTADOR.md). Quitar un acceso de compra sin devolución (admin_revoke_purchased_access y el botón Quitar por sanción) y que la cuenta nueva de un correo sancionado nazca suspendida. Con lo segundo apagado, ese registro solo deja un aviso sanctioned_signup en Avisos
+  - Se prenden sin otra migración, desde el editor SQL, cada una por su lado y solo con el sí de Ricardo
+
+  ```sql
+  update public.platform_settings
+    set value = value || '{"revokePurchasedAccess": true}'::jsonb, updated_at = now()
+    where key = 'sanction_policy';
+  ```
+
+  ```sql
+  update public.platform_settings
+    set value = value || '{"suspendSanctionedSignup": true}'::jsonb, updated_at = now()
+    where key = 'sanction_policy';
+  ```
+
+  - Para ver las cuentas suspendidas hoy, que el panel todavía no lista juntas
+
+  ```sql
+  select user_id, origin, reason, suspended_at
+  from public.account_suspensions
+  where lifted_at is null
+  order by suspended_at desc;
+  ```
+
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
 

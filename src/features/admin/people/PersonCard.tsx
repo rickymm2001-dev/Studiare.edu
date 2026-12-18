@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type { DirectoryApi, DirectoryRow } from '@/data/admin/people/directoryTypes';
 import type { InstructorFileApi } from '@/data/admin/people/instructorFileTypes';
-import type { PeopleApi } from '@/data/admin/people/peopleApi';
+import type { PeopleApi, PeopleResult, SanctionState } from '@/data/admin/people/peopleApi';
 import type { AppRole } from '@/engines/roles';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { Avatar } from '@/ui/components/avatar';
@@ -16,10 +16,18 @@ import { InstructorFilePanel } from './InstructorFilePanel';
 import { PersonDelete } from './PersonDelete';
 import { PersonDevices } from './PersonDevices';
 import { PersonLog } from './PersonLog';
+import { PersonSanction } from './PersonSanction';
 import { PersonTeaches } from './PersonTeaches';
-import { longDay, personName } from './personText';
+import { canBeSanctioned, longDay, personName } from './personText';
+import { usePeopleLoad } from './usePeopleLoad';
 
 const text = peopleLaneText;
+
+/** Lo que se muestra de una cuenta que no se sanciona, la propia o la de alguien del equipo, sin preguntarle al servidor */
+const NO_SANCTION: PeopleResult<SanctionState> = {
+  ok: true,
+  value: { suspension: null, blocker: null, times: 0, purchaseRevokeEnabled: false },
+};
 
 export function PersonCard({
   api,
@@ -54,6 +62,13 @@ export function PersonCard({
   const staff = person.role === 'admin' || person.role === 'owner';
   const [logKey, setLogKey] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
+  const sanctionable = canBeSanctioned(person, isSelf);
+  const sanction = usePeopleLoad(
+    () => (sanctionable ? api.sanctionState(person.userId) : Promise.resolve(NO_SANCTION)),
+    `${person.userId} ${String(sanctionable)}`,
+  );
+  const sanctionState = sanction.state.status === 'ready' ? sanction.state.value : null;
+  const suspended = sanctionable && sanctionState !== null && sanctionState.suspension !== null;
 
   // El foco pasa a la ficha al abrirla, y con él la pantalla
   useEffect(() => {
@@ -96,6 +111,9 @@ export function PersonCard({
               {text.card.since(longDay(person.createdAt))}
               {isSelf ? `. ${text.card.you}` : ''}
             </p>
+            {suspended ? (
+              <p className="text-sm font-bold text-danger">{text.sanction.badge}</p>
+            ) : null}
           </div>
         </div>
         <Button variant="secondary" aria-label={text.card.closeLabel(name)} onClick={onClose}>
@@ -131,6 +149,12 @@ export function PersonCard({
           api={courses}
           student={{ userId: person.userId, alias: name }}
           onChanged={changed}
+          {...(sanctionable && sanctionState?.purchaseRevokeEnabled
+            ? {
+                sanctionRevoke: (grantId: string, reason: string) =>
+                  api.revokePurchasedAccess(grantId, reason),
+              }
+            : {})}
         />
       </Disclosure>
 
@@ -162,6 +186,18 @@ export function PersonCard({
           </Disclosure>
         </div>
       )}
+
+      <PersonSanction
+        api={api}
+        person={person}
+        isSelf={isSelf}
+        load={sanction.state}
+        onRetry={sanction.reload}
+        onChanged={() => {
+          sanction.refresh();
+          changed();
+        }}
+      />
 
       <PersonDelete
         api={api}

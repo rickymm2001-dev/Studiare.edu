@@ -279,6 +279,12 @@ export const contentLaneText = {
         title: 'Esta clase todavía no tiene video',
         description: 'Cuando se suba, lo verás aquí.',
       },
+      // La cuenta tiene una suspensión vigente (20270121000001_account_sanctions.sql). No se ofrece comprar ni reintentar
+      suspended: {
+        title: 'Tu cuenta está suspendida',
+        description:
+          'Mientras dure la suspensión no puedes ver las clases. Tus compras, tus apuntes y tus tarjetas siguen guardados. Si crees que es un error, escríbenos al correo de contacto que aparece en los Términos.',
+      },
       unauthorized: {
         title: 'Tu sesión terminó',
         description: 'Entra de nuevo para ver la clase.',

@@ -154,7 +154,13 @@ const intIn = (value: unknown, min: number, max: number): number | null =>
     : null;
 
 /** La razón que contesta la base, sin tocar nada más */
-const REASON_STATUS: Record<string, number> = { device: 403, no_access: 403, no_video: 404 };
+// suspended es la cuenta con una suspensión vigente (20270121000001_account_sanctions.sql). No lleva nada del video
+const REASON_STATUS: Record<string, number> = {
+  device: 403,
+  no_access: 403,
+  suspended: 403,
+  no_video: 404,
+};
 
 function failureOf(
   deps: VideoDeps,
