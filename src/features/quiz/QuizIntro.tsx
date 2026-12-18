@@ -1,0 +1,203 @@
+// La pantalla de inicio de un cuestionario, parecida a la del simulador de parcial. Dice cuántas preguntas tiene, si
+// tiene tiempo, tu mejor y tu último resultado y tus intentos. El intento y el reloj empiezan al dar Empezar. Si hay
+// respuestas guardadas en este dispositivo o un intento con tiempo corriendo, ofrece continuar o empezar de nuevo
+import { Link } from 'react-router';
+import type { QuizOverview } from '@/data/catalog/quizzes';
+import { contentLaneText } from '@/i18n/lanes/content';
+import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
+import { EmptyState } from '@/ui/states/states';
+import type { LocalQuizScore } from './localQuizScores';
+import { QuizAttemptList } from './QuizAttemptList';
+import { formatClock } from './quizAnswers';
+import { dayDate, limitMinutes, roundScore, type QuizResume } from './quizHistory';
+
+const text = contentLaneText.quiz;
+
+const scoreText = (score: number | null) => {
+  const rounded = roundScore(score);
+  return rounded === null ? text.intro.noScoreValue : text.score(String(rounded));
+};
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col">
+      <dt className="text-sm text-fg-muted">{label}</dt>
+      <dd className="m-0 text-2xl font-extrabold tabular-nums text-heading">{value}</dd>
+    </div>
+  );
+}
+
+/** Tu mejor y tu último resultado del servidor. Si no se pudieron leer, el último de este dispositivo */
+function Results({
+  overview,
+  localScore,
+}: {
+  overview: QuizOverview;
+  localScore: LocalQuizScore | null;
+}) {
+  const last = overview.attempts[0];
+  if (overview.historyLoaded && last) {
+    return (
+      <dl aria-label={text.intro.resultsLabel} className="m-0 flex flex-wrap gap-x-8 gap-y-3">
+        <Fact label={text.intro.bestLabel} value={scoreText(overview.bestScore)} />
+        <Fact label={text.intro.lastLabel} value={scoreText(last.score)} />
+        <Fact label={text.intro.attemptsLabel} value={String(overview.attemptCount)} />
+      </dl>
+    );
+  }
+  // Respaldo. El último resultado que este dispositivo recuerda, cuando el historial no llegó o viene vacío
+  if (localScore) {
+    return (
+      <div className="flex flex-col gap-1">
+        <dl aria-label={text.intro.resultsLabel} className="m-0">
+          <Fact label={text.intro.localLastLabel} value={scoreText(localScore.score)} />
+        </dl>
+        {overview.historyLoaded ? null : (
+          <p className="text-sm text-fg-muted">{text.intro.localLastNote}</p>
+        )}
+      </div>
+    );
+  }
+  return <p className="text-fg-muted">{text.intro.neverTaken}</p>;
+}
+
+export function QuizIntro({
+  overview,
+  resume,
+  localScore,
+  opening,
+  openFailed,
+  onBegin,
+  onBack,
+  backLabel,
+  gradesHref,
+}: {
+  overview: QuizOverview;
+  resume: QuizResume;
+  /** El último resultado guardado en este dispositivo, de respaldo */
+  localScore: LocalQuizScore | null;
+  opening: boolean;
+  openFailed: boolean;
+  /** fresh borra antes las respuestas guardadas en este dispositivo */
+  onBegin: (fresh: boolean) => void;
+  onBack: () => void;
+  backLabel: string;
+  /** Mis calificaciones del curso, si se sabe cuál es */
+  gradesHref: string | null;
+}) {
+  const quiz = overview.quiz;
+  if (quiz !== null && quiz.questionCount === 0) {
+    return (
+      <EmptyState
+        title={text.emptyTitle}
+        description={text.emptyBody}
+        action={
+          <Button variant="secondary" onClick={onBack}>
+            {backLabel}
+          </Button>
+        }
+      />
+    );
+  }
+  const timed = quiz !== null && quiz.timeLimitSeconds !== null;
+  const facts: string[] = [];
+  if (quiz !== null) {
+    facts.push(text.questions(quiz.questionCount));
+    facts.push(
+      quiz.timeLimitSeconds === null
+        ? text.intro.noTimeLimit
+        : text.timeLimit(limitMinutes(quiz.timeLimitSeconds)),
+    );
+  }
+  const canRestart =
+    resume.kind === 'answers' || (resume.kind === 'running' && resume.savedCount > 0);
+  return (
+    <div className="flex flex-col gap-6">
+      <Card lift={false} className="flex flex-col gap-5">
+        {facts.length > 0 ? (
+          <p className="text-lg font-semibold text-fg">{facts.join('. ')}</p>
+        ) : null}
+        {quiz !== null ? (
+          <p className="text-fg-muted">{timed ? text.intro.timedRule : text.intro.untimedRule}</p>
+        ) : null}
+        <Results overview={overview} localScore={localScore} />
+        {resume.kind !== 'none' ? (
+          <div role="status" className="flex flex-col gap-1 rounded-lg bg-cream px-4 py-3">
+            {resume.kind === 'answers' ? (
+              <p className="font-semibold text-fg">
+                {text.intro.savedAnswers(resume.count, dayDate(resume.savedAt))}
+              </p>
+            ) : (
+              <>
+                <p className="font-semibold text-fg">
+                  {resume.estimated
+                    ? text.intro.runningEstimated(formatClock(resume.secondsLeft))
+                    : text.intro.running(formatClock(resume.secondsLeft))}
+                </p>
+                {resume.savedCount > 0 ? (
+                  <p className="text-sm text-fg-muted">
+                    {text.intro.runningSaved(resume.savedCount)} {text.intro.restartTimedNote}
+                  </p>
+                ) : null}
+              </>
+            )}
+          </div>
+        ) : null}
+        {openFailed ? (
+          <p role="alert" className="text-sm font-semibold text-danger">
+            {text.intro.openFailed}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-3">
+          <Button
+            disabled={opening}
+            onClick={() => {
+              onBegin(false);
+            }}
+          >
+            {opening
+              ? text.intro.starting
+              : resume.kind === 'none'
+                ? text.intro.start
+                : text.intro.resume}
+          </Button>
+          {canRestart ? (
+            <Button
+              variant="secondary"
+              disabled={opening}
+              onClick={() => {
+                onBegin(true);
+              }}
+            >
+              {text.intro.restart}
+            </Button>
+          ) : null}
+          <Button variant="ghost" onClick={onBack}>
+            {backLabel}
+          </Button>
+        </div>
+      </Card>
+      <section aria-labelledby="cuestionario-intentos" className="flex flex-col gap-3">
+        <h2 id="cuestionario-intentos" className="text-xl font-bold text-heading">
+          {text.history.title}
+        </h2>
+        {!overview.historyLoaded ? (
+          <p className="text-fg-muted">{text.history.unavailable}</p>
+        ) : overview.attempts.length === 0 ? (
+          <p className="text-fg-muted">{text.history.empty}</p>
+        ) : (
+          <QuizAttemptList attempts={overview.attempts} total={overview.attemptCount} />
+        )}
+        {gradesHref !== null ? (
+          <Link
+            to={gradesHref}
+            className="inline-flex min-h-touch items-center self-start font-semibold text-primary-ink underline underline-offset-4"
+          >
+            {text.history.gradesLink}
+          </Link>
+        ) : null}
+      </section>
+    </div>
+  );
+}

@@ -362,6 +362,8 @@ Pruebas que lo cuidan (scripts/deploy)
   limit 20;
   ```
 
+- **20270121000002_my_quiz_attempts.sql.** Historial de cuestionarios del alumno. Agrega dos funciones de lectura, quiz_overview (la pantalla de inicio de un cuestionario, que ya no abre el reloj al entrar) y my_quiz_grades (Mis calificaciones de un curso). Las dos piden sesión, dispositivo activo y acceso vigente, y nunca devuelven la respuesta correcta, la explicación ni lo que el alumno contestó. Sin tablas, sin datos y sin redefinir nada. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, con comprobación al final (en el plan y en PREGRADO_CHECKS). No pide volver a publicar ninguna Edge Function. La página se puede publicar antes o después. Sin la migración, la pantalla de inicio lee la vitrina y los intentos con las reglas por fila de siempre y Mis calificaciones avisa que todavía no está disponible. Falta el sí de Ricardo para aplicarla en la base real
+
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
 

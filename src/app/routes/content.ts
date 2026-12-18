@@ -59,6 +59,13 @@ export const storeRoutes: RouteObject[] = [
       Component: (await import('@/features/quiz/QuizScreen')).QuizScreen,
     }),
   },
+  // Mis calificaciones de un curso, con los intentos que guarda el servidor
+  {
+    path: paths.quizGrades,
+    lazy: async () => ({
+      Component: (await import('@/features/quiz/QuizGradesScreen')).QuizGradesScreen,
+    }),
+  },
 ];
 
 // Simulador de parcial (docs/SIMULADOR_DE_PARCIAL.md). Cada pantalla revisa la bandera partialExam y sin ella lleva a

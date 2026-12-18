@@ -354,6 +354,10 @@ test.describe('cuestionario de pregrado', () => {
     await expect(page).toHaveURL(
       new RegExp(`/cuestionario/${IDS.quiz}(\\?clase=${IDS.lessonMain})?$`),
     );
+    // La pantalla de inicio dice cuántas preguntas hay. El intento empieza al dar Empezar
+    await expect(page.getByText(quiz.questions(4), { exact: false })).toBeVisible();
+    await expect(page.getByRole('button', { name: quiz.submit })).toHaveCount(0);
+    await page.getByRole('button', { name: quiz.intro.start }).click();
   });
 
   test('se contesta completo, se envía y muestra el resultado con su explicación', async ({
@@ -384,8 +388,11 @@ test.describe('cuestionario de pregrado', () => {
     await expect(page.getByText(quiz.statusIncorrect).first()).toBeVisible();
     await expect(page.getByText(quiz.statusUnanswered).first()).toBeVisible();
     await expect(page.getByText(quiz.correctAnswer).first()).toBeVisible();
-    // Se puede volver a intentar
+    // Se puede volver a intentar. Regresa a la pantalla de inicio, que ya trae el intento enviado
     await page.getByRole('button', { name: quiz.retryQuiz }).click();
+    await expect(page.getByRole('heading', { name: quiz.history.title })).toBeVisible();
+    await expect(page.getByText(quiz.history.row(0, 4))).toBeVisible();
+    await page.getByRole('button', { name: quiz.intro.start }).click();
     await expect(page.getByRole('button', { name: quiz.submit })).toBeVisible();
   });
 
