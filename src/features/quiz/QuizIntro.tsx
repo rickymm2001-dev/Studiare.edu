@@ -1,6 +1,7 @@
 // La pantalla de inicio de un cuestionario, parecida a la del simulador de parcial. Dice cuántas preguntas tiene, si
 // tiene tiempo, tu mejor y tu último resultado y tus intentos. El intento y el reloj empiezan al dar Empezar. Si hay
 // respuestas guardadas en este dispositivo o un intento con tiempo corriendo, ofrece continuar o empezar de nuevo
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { QuizOverview } from '@/data/catalog/quizzes';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -62,6 +63,26 @@ function Results({
   return <p className="text-fg-muted">{text.intro.neverTaken}</p>;
 }
 
+/**
+ * Los segundos que le quedan a un intento con tiempo, bajando en vivo mientras la pantalla de inicio está abierta. Se
+ * mide contra la hora del dispositivo, para que una pestaña dormida no se atrase. null es que no hay intento corriendo
+ */
+function useLiveSecondsLeft(initial: number | null): number | null {
+  const [startedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(startedAt);
+  useEffect(() => {
+    if (initial === null) return;
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [initial]);
+  if (initial === null) return null;
+  return Math.max(0, initial - Math.floor((now - startedAt) / 1000));
+}
+
 export function QuizIntro({
   overview,
   resume,
@@ -87,6 +108,9 @@ export function QuizIntro({
   gradesHref: string | null;
 }) {
   const quiz = overview.quiz;
+  const secondsLeft = useLiveSecondsLeft(resume.kind === 'running' ? resume.secondsLeft : null);
+  // El intento con tiempo se venció con esta pantalla abierta. Continuar ya no existe, solo empezar otro
+  const expired = resume.kind === 'running' && secondsLeft === 0;
   if (quiz !== null && quiz.questionCount === 0) {
     return (
       <EmptyState
@@ -111,7 +135,7 @@ export function QuizIntro({
     );
   }
   const canRestart =
-    resume.kind === 'answers' || (resume.kind === 'running' && resume.savedCount > 0);
+    !expired && (resume.kind === 'answers' || (resume.kind === 'running' && resume.savedCount > 0));
   return (
     <div className="flex flex-col gap-6">
       <Card lift={false} className="flex flex-col gap-5">
@@ -128,12 +152,14 @@ export function QuizIntro({
               <p className="font-semibold text-fg">
                 {text.intro.savedAnswers(resume.count, dayDate(resume.savedAt))}
               </p>
+            ) : expired ? (
+              <p className="font-semibold text-fg">{text.intro.runningExpired}</p>
             ) : (
               <>
                 <p className="font-semibold text-fg">
                   {resume.estimated
-                    ? text.intro.runningEstimated(formatClock(resume.secondsLeft))
-                    : text.intro.running(formatClock(resume.secondsLeft))}
+                    ? text.intro.runningEstimated(formatClock(secondsLeft ?? resume.secondsLeft))
+                    : text.intro.running(formatClock(secondsLeft ?? resume.secondsLeft))}
                 </p>
                 {resume.savedCount > 0 ? (
                   <p className="text-sm text-fg-muted">
@@ -153,12 +179,13 @@ export function QuizIntro({
           <Button
             disabled={opening}
             onClick={() => {
-              onBegin(false);
+              // Vencido, lo guardado era de un intento que ya cerró. Se empieza limpio
+              onBegin(expired);
             }}
           >
             {opening
               ? text.intro.starting
-              : resume.kind === 'none'
+              : resume.kind === 'none' || expired
                 ? text.intro.start
                 : text.intro.resume}
           </Button>

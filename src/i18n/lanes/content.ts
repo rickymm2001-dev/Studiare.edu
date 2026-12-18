@@ -446,7 +446,7 @@ export const contentLaneText = {
       kicker: 'Cuestionario',
       noTimeLimit: 'Sin límite de tiempo',
       timedRule:
-        'El tiempo empieza a correr cuando das Empezar y no se puede pausar. Al acabarse, se envía lo que lleves contestado.',
+        'El tiempo empieza a correr cuando das Empezar y no se puede pausar. Si se acaba con el cuestionario abierto, se envía lo que lleves contestado. Si lo cierras, el tiempo sigue corriendo y lo que no enviaste no cuenta.',
       untimedRule:
         'Tus respuestas se guardan en este dispositivo mientras contestas. Puedes salir y continuar después.',
       start: 'Empezar',
@@ -461,6 +461,8 @@ export const contentLaneText = {
         `Tienes un intento en curso. Te quedan ${clock} y el tiempo sigue corriendo.`,
       runningEstimated: (clock: string) =>
         `Tienes un intento en curso en este dispositivo. Te quedan cerca de ${clock} y el tiempo sigue corriendo.`,
+      runningExpired:
+        'Se acabó el tiempo de tu intento en curso. Quedó registrado sin las respuestas que no enviaste. Puedes empezar uno nuevo.',
       runningSaved: (count: number) =>
         count === 1
           ? 'Guardamos 1 respuesta tuya en este dispositivo.'

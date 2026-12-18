@@ -178,6 +178,7 @@ export const panelsLaneText = {
         clear: 'Limpiar',
         empty: 'Ninguna compra cumple con esa búsqueda.',
         found: (n: number) => (n === 1 ? '1 compra' : `${String(n)} compras`),
+        searching: 'Buscando',
         colActions: 'Acciones',
         // El servidor todavía no tiene el buscador. Sale la lista de antes, con su filtro por estado
         legacy:

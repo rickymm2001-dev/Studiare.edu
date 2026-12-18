@@ -164,7 +164,9 @@ begin
             when g.starts_at > now() then 'upcoming'
             else 'active'
           end)
-        from public.access_grants g where g.order_id = o.id and g.source = 'purchase' limit 1),
+        from public.access_grants g where g.order_id = o.id and g.source = 'purchase'
+        -- Si la orden tiene más de un acceso (uno quitado y otro repuesto), manda el que sigue vigente
+        order by (g.revoked_at is null) desc, g.ends_at desc, g.id limit 1),
       'refund', (select jsonb_build_object(
           'status', r.status, 'payout', r.payout, 'is_exception', r.is_exception,
           'requested_at', r.created_at, 'resolved_at', r.resolved_at,

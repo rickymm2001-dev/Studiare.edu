@@ -304,21 +304,32 @@ function AllOrders({ api, searchApi }: { api: CourseAdminApi; searchApi: OrderSe
   const [exporting, setExporting] = useState(false);
   const { note, setNote } = useActionNote();
   const appliedKey = JSON.stringify(applied);
-  const orders = useCourseAdminLoad<LoadedOrders>(
-    async () => {
-      if (!legacy) {
-        const found = await searchApi.search(applied, {
-          limit: COURSE_ADMIN_PAGE_SIZE,
-          offset: page * COURSE_ADMIN_PAGE_SIZE,
-        });
-        if (found.ok) return found;
-        if (found.reason !== 'unavailable') return found;
-        setLegacy(true);
-      }
-      return api.listOrders({ status: applied.status, page });
-    },
-    `${appliedKey}-${String(page)}`,
-  );
+  const loadKey = `${appliedKey}-${String(page)}`;
+  // De qué búsqueda es lo que está en la pantalla. Mientras llega otra, lo de antes se ve atenuado y no se exporta,
+  // para que el archivo y el conteo no hablen de búsquedas distintas
+  const [shownKey, setShownKey] = useState<string | null>(null);
+  const latestKey = useRef(loadKey);
+  useEffect(() => {
+    latestKey.current = loadKey;
+  });
+  const orders = useCourseAdminLoad<LoadedOrders>(async () => {
+    const key = loadKey;
+    const settle = <T,>(result: T): T => {
+      if (latestKey.current === key) setShownKey(key);
+      return result;
+    };
+    if (!legacy) {
+      const found = await searchApi.search(applied, {
+        limit: COURSE_ADMIN_PAGE_SIZE,
+        offset: page * COURSE_ADMIN_PAGE_SIZE,
+      });
+      if (found.ok) return settle(found);
+      if (found.reason !== 'unavailable') return settle(found);
+      setLegacy(true);
+    }
+    return settle(await api.listOrders({ status: applied.status, page }));
+  }, loadKey);
+  const searching = shownKey !== loadKey;
 
   const apply = (next: OrderSearchFilters) => {
     const found = checkFilters(next);
@@ -494,14 +505,14 @@ function AllOrders({ api, searchApi }: { api: CourseAdminApi; searchApi: OrderSe
       {ready !== null && ready.rows.length > 0 ? (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p role="status" className="text-sm text-fg-muted">
-              {search.found(ready.total)}
+            <p role="status" aria-busy={searching} className="text-sm text-fg-muted">
+              {searching ? search.searching : search.found(ready.total)}
             </p>
             {legacy ? null : (
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={exporting}
+                disabled={exporting || searching}
                 onClick={() => {
                   void download();
                 }}
