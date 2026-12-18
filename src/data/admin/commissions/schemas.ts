@@ -70,6 +70,29 @@ export const SkipRowSchema = z.object({
   total: Count,
 });
 
+export const LEDGER_KINDS = ['accrual', 'reversal', 'payout'] as const;
+export type LedgerKind = (typeof LEDGER_KINDS)[number];
+
+// Un renglón del libro de comisiones. Solo en una ganancia vienen el nivel, el porcentaje, la base y la fecha en que
+// queda disponible. Sin coerce en los que pueden venir en null, porque null no es un cero
+export const LedgerRowSchema = z.object({
+  id: z.coerce.number().int(),
+  kind: z.enum(LEDGER_KINDS),
+  promoter_id: z.uuid(),
+  alias: z.string().nullable(),
+  order_id: z.uuid().nullable(),
+  level: z.string().nullable(),
+  pct: z.union([z.number(), z.string().min(1).transform(Number)]).nullable(),
+  base_mxn: z.union([z.number(), z.string().min(1).transform(Number)]).nullable(),
+  amount_mxn: Money,
+  available_at: Stamp.nullable(),
+  reason: z.string().nullable(),
+  cut_id: z.uuid().nullable(),
+  reference: z.string().nullable(),
+  created_at: Stamp,
+  total: Count,
+});
+
 export const DraftReplySchema = z.object({
   cut_id: z.uuid(),
   status: z.enum(CUT_STATUSES),

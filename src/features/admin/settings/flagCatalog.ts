@@ -1,0 +1,117 @@
+// Las funciones (banderas de lanzamiento) que el administrador prende y apaga desde el panel. Es la misma lista cerrada
+// que la base tiene en admin_panel_flags (migración 20270121000005_admin_settings_panel.sql), que es quien manda.
+// flagCatalog.test.ts lee esa migración y avisa si esta copia deja de coincidir. Cada bandera de la app está aquí o en
+// HIDDEN_FLAGS con su razón, así una bandera nueva no se queda sin clasificar
+import { AUDIENCE, type Audience } from '@/config/audience';
+import {
+  FEATURE_FLAGS,
+  readAppEnv,
+  resolveFlag,
+  type AppEnv,
+  type FeatureFlag,
+  type FlagDef,
+  type StoredFlags,
+} from '@/config/featureFlags';
+import { adminSettingsText } from '@/i18n/lanes/adminSettings';
+
+const copy = adminSettingsText.flags;
+
+export type PanelFlag = keyof typeof copy.items;
+export type FlagGroup = keyof typeof copy.groups;
+
+/** En el orden en que salen. Primero lo que ve quien llega, al final lo que no ve nadie */
+export const PANEL_FLAG_GROUPS = [
+  { group: 'access', flags: ['googleSignIn', 'appleSignIn', 'guidedTour'] },
+  {
+    group: 'store',
+    flags: ['courseArea', 'coursePlans', 'courseCart', 'courseMercadoPago', 'courseWallets'],
+  },
+  { group: 'study', flags: ['lessonTranscript', 'partialExam', 'fileCards', 'deckCatalogCloud'] },
+  {
+    group: 'community',
+    flags: [
+      'instructorProfiles',
+      'landingInstructors',
+      'courseReviews',
+      'courseBooking',
+      'courseSupport',
+      'alumniReviews',
+      'courseWaitlist',
+      'blog',
+    ],
+  },
+  { group: 'invites', flags: ['inviteArea', 'referralRewards'] },
+  { group: 'service', flags: ['emailReminders', 'productAnalytics', 'errorMonitoring'] },
+] as const satisfies readonly { group: FlagGroup; flags: readonly (PanelFlag & FeatureFlag)[] }[];
+
+export const PANEL_FLAGS: readonly PanelFlag[] = PANEL_FLAG_GROUPS.flatMap((entry) => [
+  ...entry.flags,
+]);
+
+/**
+ * Las que no salen en el panel y por qué. owner solo la cambia el dueño, demo abre la demostración y enarm es de la
+ * construcción del ENARM. El tipo obliga a clasificar cada bandera que no esté en el panel
+ */
+export const HIDDEN_FLAGS: Record<Exclude<FeatureFlag, PanelFlag>, 'owner' | 'demo' | 'enarm'> = {
+  requireMfa: 'owner',
+  demoTools: 'demo',
+  demoBank: 'enarm',
+  enarmArea: 'enarm',
+  freeTrial: 'enarm',
+  cashPasses: 'enarm',
+  mercadoPago: 'enarm',
+  paymentsTestMode: 'enarm',
+  expressWallets: 'enarm',
+  cloudBank: 'enarm',
+  medicalEnglish: 'enarm',
+};
+
+export interface FlagRow {
+  flag: PanelFlag;
+  name: string;
+  what: string;
+  /** Lo que se avisa antes de cambiar una que toca cobros, correos o la tienda */
+  warning: string | null;
+  enabled: boolean;
+  /** false es que el servidor no tiene un valor guardado y vale el de la app */
+  stored: boolean;
+}
+
+export interface FlagGroupRows {
+  group: FlagGroup;
+  title: string;
+  rows: FlagRow[];
+}
+
+/**
+ * Las funciones del panel con su estado, por grupo. El estado es el que ve un alumno, lo guardado en el servidor o, sin
+ * eso, el valor de la app en este entorno. Una bandera de otra audiencia no sale
+ */
+export function flagRows(
+  stored: StoredFlags | null,
+  options: { appEnv?: AppEnv; audience?: Audience } = {},
+): FlagGroupRows[] {
+  const appEnv = options.appEnv ?? readAppEnv();
+  const audience = options.audience ?? AUDIENCE;
+  return PANEL_FLAG_GROUPS.map((entry) => ({
+    group: entry.group,
+    title: copy.groups[entry.group],
+    rows: entry.flags
+      .filter((flag) => {
+        const def: FlagDef = FEATURE_FLAGS[flag];
+        return def.audience === undefined || def.audience === audience;
+      })
+      .map((flag): FlagRow => {
+        const item: { name: string; what: string; warning?: string } = copy.items[flag];
+        const value = stored?.[flag];
+        return {
+          flag,
+          name: item.name,
+          what: item.what,
+          warning: item.warning ?? null,
+          enabled: resolveFlag(FEATURE_FLAGS[flag], appEnv, value, audience),
+          stored: typeof value === 'boolean',
+        };
+      }),
+  })).filter((entry) => entry.rows.length > 0);
+}

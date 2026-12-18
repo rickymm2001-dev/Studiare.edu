@@ -82,6 +82,12 @@ describe('errores del navegador', () => {
     expect(await screen.findByText(text.failed)).toBeVisible();
   });
 
+  it('el aviso de falla ya no manda a aplicar una migración del ENARM', () => {
+    expect(text.failed).not.toMatch(/migraci[oó]n/i);
+    expect(text.failed).not.toMatch(/supabase/i);
+    expect(text.failed).not.toContain(':');
+  });
+
   it('Actualizar vuelve a leer', async () => {
     const limit = cloudWith(() => Promise.resolve({ data: [], error: null }));
     const typing = userEvent.setup();

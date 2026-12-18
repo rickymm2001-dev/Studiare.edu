@@ -845,6 +845,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'playback_binge_alert',
         'my_quiz_attempts',
         'admin_order_search',
+        'admin_settings_panel',
       ],
       functions: [
         'lesson-playback',

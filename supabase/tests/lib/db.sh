@@ -74,6 +74,8 @@ pg_migrate() {
   # 20270120000001_playback_binge_alert no redefine nada de otra migración. Va al final solo para ver que se repite sin daño
   # 20270121000002_my_quiz_attempts tampoco redefine nada. Solo agrega dos lecturas y se repite sin daño
   # 20270121000003_admin_order_search tampoco redefine nada. Va al final solo para ver que se repite sin daño
+  # 20270121000005_admin_settings_panel tampoco redefine nada de otra migración. Vuelve a armar el CHECK de la bitácora
+  # con los tipos que ya tenga y repone su disparador, así que se repite sin daño
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -161,7 +163,8 @@ pg_migrate() {
     20270119000001_mercadopago_orders \
     20270120000001_playback_binge_alert \
     20270121000002_my_quiz_attempts \
-    20270121000003_admin_order_search; do
+    20270121000003_admin_order_search \
+    20270121000005_admin_settings_panel; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

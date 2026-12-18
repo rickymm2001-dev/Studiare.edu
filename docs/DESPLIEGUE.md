@@ -374,6 +374,20 @@ Pruebas que lo cuidan (scripts/deploy)
   where p.pronamespace = 'public'::regnamespace and p.proname in ('admin_search_orders', 'admin_order_detail');
   ```
 
+- **20270121000005_admin_settings_panel.sql.** Funciones, reglas y bitácora global del administrador, para operar sin el editor SQL. Suma a la bitácora del panel los tipos feature_flag_set y setting_updated, y un disparador en platform_settings que deja un renglón por cada cambio hecho con sesión por la API (por las funciones nuevas o por lo que el cajón de Configuración ya escribía directo), solo con números y sí o no, nunca con textos. Agrega admin_set_feature_flag (una bandera de una lista cerrada, sin requireMfa ni las del ENARM), admin_update_setting (campos de device_policy, playback_binge_policy, course_refunds, waitlist_limits y alumni_review_limits, cada uno con su tipo y su rango, y ninguna clave de dinero) y admin_action_log (la bitácora global de solo lectura, por tipo, por fechas y por páginas, con alias y sin correos). Las tres piden course_admin_gate. No redefine ninguna función anterior, sin datos y sin borrar nada. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final. No pide volver a publicar ninguna Edge Function. El orden entre publicar la página y aplicarla no importa. Sin ella, el panel Funciones y reglas muestra todo en lectura y avisa que guardar llega con la actualización del servidor, y Bitácora avisa lo mismo. La lista de banderas y los rangos se repiten en la página y una prueba unitaria los compara con este archivo, así que sumar una bandera al panel pide otra migración. El plazo y el porcentaje de la devolución también están escritos en los textos legales, y cambiarlos desde el panel no cambia esos textos. Escrita y sin aplicar. Pide el sí de Ricardo
+  - Esta consulta de solo lectura confirma, después de aplicarla, que las tres funciones quedaron cerradas a quien no tiene sesión y que el disparador está puesto
+
+  ```sql
+  select p.proname, p.prosecdef as security_definer,
+    has_function_privilege('anon', p.oid, 'execute') as anon_ejecuta,
+    has_function_privilege('authenticated', p.oid, 'execute') as sesion_ejecuta,
+    exists (select 1 from pg_trigger t where t.tgname = 'platform_settings_log'
+      and t.tgrelid = 'public.platform_settings'::regclass) as rastro_puesto
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and p.proname in ('admin_set_feature_flag', 'admin_update_setting', 'admin_action_log');
+  ```
+
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
 

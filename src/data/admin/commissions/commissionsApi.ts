@@ -16,8 +16,10 @@ import {
   CutLineRowSchema,
   CutRowSchema,
   DraftReplySchema,
+  LedgerRowSchema,
   SkipRowSchema,
   type CutStatus,
+  type LedgerKind,
 } from './schemas';
 
 export const COMMISSIONS_PAGE_SIZE = 25;
@@ -191,6 +193,69 @@ export function listSkipped(cloud: CourseAdminCloud, page: number) {
               promoterId: row.promoter_id,
               alias: row.alias,
               reason: row.reason,
+              createdAt: row.created_at,
+            })),
+            total: rows[0]?.total ?? 0,
+          }
+        : null;
+    },
+  );
+}
+
+/** Un renglón del libro de comisiones. El libro solo se agrega, aquí solo se lee */
+export interface LedgerEntry {
+  id: number;
+  kind: LedgerKind;
+  promoterId: string;
+  alias: string | null;
+  orderId: string | null;
+  /** direct o second. Solo en una ganancia */
+  level: string | null;
+  pct: number | null;
+  baseMxn: number | null;
+  /** Con signo. La ganancia suma, la reversa y el pago restan */
+  amountMxn: number;
+  availableAt: string | null;
+  /** refund o chargeback. Solo en una reversa */
+  reason: string | null;
+  cutId: string | null;
+  /** La referencia de la transferencia, solo en un pago. Nunca una cuenta bancaria */
+  reference: string | null;
+  createdAt: string;
+}
+
+/** El libro de comisiones, del renglón más nuevo al más viejo. Con promoterId, solo los de ese promotor */
+export function listLedger(
+  cloud: CourseAdminCloud,
+  page: number,
+  promoterId: string | null = null,
+) {
+  return call(
+    cloud,
+    'admin_list_commission_ledger',
+    {
+      p_promoter: promoterId,
+      p_limit: COMMISSIONS_PAGE_SIZE,
+      p_offset: Math.max(page, 0) * COMMISSIONS_PAGE_SIZE,
+    },
+    (data): Page<LedgerEntry> | null => {
+      const rows = listOf(LedgerRowSchema)(data);
+      return rows
+        ? {
+            rows: rows.map((row) => ({
+              id: row.id,
+              kind: row.kind,
+              promoterId: row.promoter_id,
+              alias: row.alias,
+              orderId: row.order_id,
+              level: row.level,
+              pct: row.pct,
+              baseMxn: row.base_mxn,
+              amountMxn: row.amount_mxn,
+              availableAt: row.available_at,
+              reason: row.reason,
+              cutId: row.cut_id,
+              reference: row.reference,
               createdAt: row.created_at,
             })),
             total: rows[0]?.total ?? 0,

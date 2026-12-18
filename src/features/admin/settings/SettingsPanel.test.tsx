@@ -1,0 +1,331 @@
+// @vitest-environment jsdom
+// Funciones y reglas. Con una API falsa, sin tocar la nube. Prender y apagar pide confirmar, las reglas mandan solo lo
+// que cambió y dentro de su rango, lo de dinero solo se lee y, si el servidor no tiene las funciones, todo queda en lectura
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { StoredFlags } from '@/config/featureFlags';
+import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
+import type { AdminSettingsApi, SettingsResult, SettingValues } from '@/data/admin/settings/types';
+import { adminSettingsText } from '@/i18n/lanes/adminSettings';
+import { panelsLaneText } from '@/i18n/lanes/panels';
+import { SettingsPanel } from './SettingsPanel';
+
+vi.setConfig({ testTimeout: 30_000 });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const copy = adminSettingsText;
+const flags = copy.flags;
+const rules = copy.rules;
+const blog = flags.items.blog;
+const cart = flags.items.courseCart;
+const device = rules.items.device_policy;
+
+const ok = <T,>(value: T): CourseAdminResult<T> => ({ ok: true, value });
+const UNAVAILABLE: SettingsResult<never> = { ok: false, reason: 'unavailable' };
+
+const SETTINGS: SettingValues = {
+  device_policy: {
+    requireCode: true,
+    blockSwitching: false,
+    releaseAlertAfter: 3,
+    windowHours: 24,
+    sessionChurnAfter: 10,
+    manyDevicesAfter: 4,
+  },
+  playback_binge_policy: null,
+  course_refunds: {
+    windowDays: 7,
+    maxWatchedPercent: 10,
+    refundingStaleDays: 3,
+    timezone: 'America/Mexico_City',
+    manualTransferMethods: ['oxxo'],
+  },
+  waitlist_limits: { perIpPerHour: 5, globalPerHour: 5000 },
+  alumni_review_limits: null,
+  commissions: { availableAfterDays: 8, timezone: 'America/Mexico_City' },
+  credits: null,
+  billing_rules: null,
+  course_checkout: { renewalWindowDays: 0 },
+  plans: null,
+};
+
+function fakeApi(
+  overrides: Partial<AdminSettingsApi> = {},
+  stored: StoredFlags | null = { blog: false, courseCart: true },
+) {
+  return {
+    readFlags: vi.fn(() => Promise.resolve(ok(stored))),
+    setFlag: vi.fn((flag: string, enabled: boolean) =>
+      Promise.resolve(ok({ ...stored, [flag]: enabled })),
+    ),
+    readSettings: vi.fn(() => Promise.resolve(ok(SETTINGS))),
+    updateSetting: vi.fn((key: string, patch: Record<string, unknown>) =>
+      Promise.resolve(ok({ ...(SETTINGS[key] as Record<string, unknown>), ...patch })),
+    ),
+    ...overrides,
+  } satisfies AdminSettingsApi;
+}
+
+const rowOf = (name: string) => {
+  const row = screen.getByText(name, { selector: 'span' }).closest('li');
+  if (!row) throw new Error(`No está la función ${name}`);
+  return within(row);
+};
+
+const openRules = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole('button', { name: copy.sections.rules }));
+  await screen.findByText(rules.intro);
+};
+
+/** Abre una regla y regresa lo que hay dentro */
+const openRule = async (user: ReturnType<typeof userEvent.setup>, title: string) => {
+  const summary = screen.getByText(title, { selector: 'summary span' });
+  await user.click(summary);
+  const box = summary.closest('details');
+  if (!box) throw new Error(`No está la regla ${title}`);
+  return within(box);
+};
+
+describe('Funciones', () => {
+  it('lista cada función con su nombre, lo que hace y cómo está', async () => {
+    render(<SettingsPanel api={fakeApi()} />);
+    expect(await screen.findByText(blog.name)).toBeVisible();
+    expect(rowOf(blog.name).getByText(blog.what)).toBeVisible();
+    expect(rowOf(blog.name).getByText(flags.off)).toBeVisible();
+    expect(rowOf(cart.name).getByText(flags.on)).toBeVisible();
+    // Sin valor guardado en el servidor lo dice
+    expect(rowOf(flags.items.partialExam.name).getByText(flags.factory)).toBeVisible();
+    expect(rowOf(blog.name).queryByText(flags.factory)).toBeNull();
+  });
+
+  it('no muestra el segundo factor ni las banderas del ENARM', async () => {
+    render(<SettingsPanel api={fakeApi()} />);
+    await screen.findByText(blog.name);
+    expect(screen.queryByText(/segundo factor obligatorio$/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /ENARM/ })).toBeNull();
+    expect(screen.getByText(flags.hiddenNote)).toBeVisible();
+  });
+
+  it('prender pide confirmar y hasta entonces no guarda', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<SettingsPanel api={api} />);
+    await screen.findByText(blog.name);
+    await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+    const dialog = screen.getByRole('alertdialog', { name: flags.confirmOnTitle(blog.name) });
+    expect(api.setFlag).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: flags.turnOn }));
+    expect(api.setFlag).toHaveBeenCalledWith('blog', true);
+    expect(await screen.findByText(flags.turnedOn(blog.name))).toBeVisible();
+    expect(rowOf(blog.name).getByText(flags.on)).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('cancelar deja todo como estaba', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<SettingsPanel api={api} />);
+    await screen.findByText(cart.name);
+    await user.click(screen.getByRole('button', { name: flags.turnOffFor(cart.name) }));
+    const dialog = screen.getByRole('alertdialog', { name: flags.confirmOffTitle(cart.name) });
+    // Las que tocan cobros avisan antes
+    expect(within(dialog).getByText(cart.warning)).toBeVisible();
+    await user.click(
+      within(dialog).getByRole('button', { name: panelsLaneText.courseAdmin.cancel }),
+    );
+    expect(api.setFlag).not.toHaveBeenCalled();
+    expect(rowOf(cart.name).getByText(flags.on)).toBeVisible();
+  });
+
+  it('si la base rechaza el cambio lo dice y no cambia el estado', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      setFlag: vi.fn(() =>
+        Promise.resolve({ ok: false, reason: 'not_admin' } as SettingsResult<StoredFlags>),
+      ),
+    });
+    render(<SettingsPanel api={api} />);
+    await screen.findByText(blog.name);
+    await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
+    );
+    expect(
+      await within(screen.getByRole('alertdialog')).findByText(
+        panelsLaneText.courseAdmin.failed.not_admin,
+      ),
+    ).toBeVisible();
+    expect(rowOf(blog.name).getByText(flags.off)).toBeVisible();
+  });
+
+  it('si el servidor todavía no tiene la función, queda en lectura y lo dice', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({ setFlag: vi.fn(() => Promise.resolve(UNAVAILABLE)) });
+    render(<SettingsPanel api={api} />);
+    await screen.findByText(blog.name);
+    await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
+    );
+    expect(await screen.findByText(copy.readOnly)).toBeVisible();
+    // Se sigue viendo cómo está cada una, sin botones para cambiarla
+    expect(rowOf(blog.name).getByText(flags.off)).toBeVisible();
+    expect(screen.queryByRole('button', { name: flags.turnOnFor(blog.name) })).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // Y Reglas también queda en lectura
+    await openRules(user);
+    expect(screen.getByText(copy.readOnly)).toBeVisible();
+    expect(screen.queryByRole('button', { name: rules.save })).toBeNull();
+    const form = await openRule(user, device.title);
+    expect(form.getByLabelText(device.fields.windowHours.label)).toBeDisabled();
+  });
+
+  it('si no se pudieron leer las funciones, lo dice con su reintento', async () => {
+    const api = fakeApi({
+      readFlags: vi.fn(() => Promise.resolve({ ok: false, reason: 'network' } as const)),
+    });
+    render(<SettingsPanel api={api} />);
+    expect(await screen.findByText(panelsLaneText.courseAdmin.failed.network)).toBeVisible();
+    expect(screen.getByRole('button', { name: panelsLaneText.courseAdmin.retry })).toBeVisible();
+  });
+});
+
+describe('Reglas', () => {
+  it('muestra cada regla con lo guardado, o con el respaldo si no hay nada guardado', async () => {
+    const user = userEvent.setup();
+    render(<SettingsPanel api={fakeApi()} />);
+    await screen.findByText(blog.name);
+    await openRules(user);
+    const form = await openRule(user, device.title);
+    expect(form.getByLabelText(device.fields.windowHours.label)).toHaveValue('24');
+    expect(form.getByLabelText(device.fields.requireCode.label)).toBeChecked();
+    // El rango de cada número va a la vista
+    expect(form.getByText(new RegExp(rules.range(1, 168).replace('.', '\\.')))).toBeVisible();
+    const binge = rules.items.playback_binge_policy;
+    const bingeForm = await openRule(user, binge.title);
+    expect(bingeForm.getByLabelText(binge.fields.ratioPercent.label)).toHaveValue('60');
+  });
+
+  it('guardar pide confirmar con lo que cambia y manda solo eso', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<SettingsPanel api={api} />);
+    await screen.findByText(blog.name);
+    await openRules(user);
+    const form = await openRule(user, device.title);
+    expect(form.getByRole('button', { name: rules.save })).toBeDisabled();
+    const hours = form.getByLabelText(device.fields.windowHours.label);
+    await user.clear(hours);
+    await user.type(hours, '48');
+    await user.click(form.getByRole('button', { name: rules.save }));
+    const dialog = form.getByRole('alertdialog', { name: rules.confirmTitle(device.title) });
+    expect(
+      within(dialog).getByText(rules.change(device.fields.windowHours.label, '24', '48')),
+    ).toBeVisible();
+    expect(api.updateSetting).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: rules.confirm }));
+    expect(api.updateSetting).toHaveBeenCalledWith('device_policy', { windowHours: 48 });
+    expect(await screen.findByText(rules.saved(device.title))).toBeVisible();
+    expect(form.getByLabelText(device.fields.windowHours.label)).toHaveValue('48');
+    expect(form.getByRole('button', { name: rules.save })).toBeDisabled();
+  });
+
+  it('un valor fuera de rango se dice junto a su campo y no se manda', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<SettingsPanel api={api} />);
+    await screen.findByText(blog.name);
+    await openRules(user);
+    const form = await openRule(user, device.title);
+    const hours = form.getByLabelText(device.fields.windowHours.label);
+    await user.clear(hours);
+    await user.type(hours, '500');
+    await user.click(form.getByRole('button', { name: rules.save }));
+    expect(form.getByText(rules.errors.range(1, 168))).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(api.updateSetting).not.toHaveBeenCalled();
+  });
+
+  it('un rechazo de la base se lee en la confirmación, con su texto', async () => {
+    const user = userEvent.setup();
+    const message = 'El campo windowHours va de 1 a 168, sin decimales';
+    const api = fakeApi({
+      updateSetting: vi.fn(() =>
+        Promise.resolve({ ok: false, reason: 'invalid', message } as SettingsResult<never>),
+      ),
+    });
+    render(<SettingsPanel api={api} />);
+    await screen.findByText(blog.name);
+    await openRules(user);
+    const form = await openRule(user, device.title);
+    await user.click(form.getByLabelText(device.fields.blockSwitching.label));
+    await user.click(form.getByRole('button', { name: rules.save }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: rules.confirm }),
+    );
+    expect(await within(screen.getByRole('alertdialog')).findByText(message)).toBeVisible();
+  });
+
+  it('la devolución avisa que los textos legales dicen lo mismo', async () => {
+    const user = userEvent.setup();
+    render(<SettingsPanel api={fakeApi()} />);
+    await screen.findByText(blog.name);
+    await openRules(user);
+    const refunds = rules.items.course_refunds;
+    const form = await openRule(user, refunds.title);
+    expect(form.getByText(rules.refundsLegal)).toBeVisible();
+    expect(form.getByLabelText(refunds.fields.windowDays.label)).toHaveValue('7');
+    // La zona horaria y las formas de pago de la devolución no se cambian aquí
+    expect(form.getAllByRole('textbox')).toHaveLength(3);
+  });
+
+  it('sin la política de devoluciones en el servidor no deja inventarla', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      readSettings: vi.fn(() => Promise.resolve(ok({ ...SETTINGS, course_refunds: null }))),
+    });
+    render(<SettingsPanel api={api} />);
+    await screen.findByText(blog.name);
+    await openRules(user);
+    const refunds = rules.items.course_refunds;
+    const form = await openRule(user, refunds.title);
+    expect(form.getByText(rules.refundsMissing)).toBeVisible();
+    expect(form.getByLabelText(refunds.fields.windowDays.label)).toBeDisabled();
+    expect(form.queryByRole('button', { name: rules.save })).toBeNull();
+  });
+
+  it('las reglas de dinero solo se leen', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<SettingsPanel api={api} />);
+    await screen.findByText(blog.name);
+    await openRules(user);
+    const box = await openRule(user, copy.money.title);
+    expect(box.getByText(copy.money.note)).toBeVisible();
+    const commissions = box
+      .getByRole('heading', { name: copy.money.items.commissions })
+      .closest('section');
+    if (!commissions) throw new Error('No está la sección de comisiones');
+    expect(within(commissions).getByText(copy.money.fields.availableAfterDays)).toBeVisible();
+    expect(within(commissions).getByText('8')).toBeVisible();
+    expect(within(commissions).queryByRole('textbox')).toBeNull();
+    expect(within(commissions).queryByRole('button')).toBeNull();
+    // Lo que no está guardado lo dice
+    expect(box.getAllByText(copy.money.empty).length).toBeGreaterThan(0);
+    expect(box.queryByRole('textbox')).toBeNull();
+    // Pide las claves de dinero solo para leerlas, nunca las manda a guardar
+    expect(api.readSettings).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        'commissions',
+        'credits',
+        'billing_rules',
+        'course_checkout',
+        'plans',
+      ]),
+    );
+  });
+});

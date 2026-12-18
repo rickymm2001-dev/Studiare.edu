@@ -147,6 +147,8 @@ describe('AdminBoardScreen', () => {
       'comisiones',
       'proximos',
       'sitio',
+      'funciones',
+      'bitacora',
     ]);
     for (const header of headers) expect(header).toHaveAttribute('aria-expanded', 'false');
     expect(
