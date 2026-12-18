@@ -6,7 +6,8 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LessonQuizSlot } from '@/features/store/LessonQuizSlot';
 import { contentLaneText } from '@/i18n/lanes/content';
-import type { LoadLessonQuizzes } from './loaders';
+import type { LessonContext } from '@/data/usecases/lessonStudy';
+import type { LoadLessonQuizzes, LoadQuizGradesFn } from './loaders';
 
 afterEach(cleanup);
 
@@ -74,10 +75,98 @@ describe('LessonQuizSlot', () => {
     const load = vi
       .fn<LoadLessonQuizzes>()
       .mockResolvedValueOnce({ ok: false as const, reason: 'failed' })
-      .mockResolvedValueOnce({ ok: true as const, items: [item('a0000000-0000-4000-8000-000000000001')] });
+      .mockResolvedValueOnce({
+        ok: true as const,
+        items: [item('a0000000-0000-4000-8000-000000000001')],
+      });
     renderSlot(load);
     expect(await screen.findByRole('alert')).toHaveTextContent(text.slotError);
     await user.click(screen.getByRole('button', { name: text.slotRetry }));
     expect(await screen.findByRole('heading', { name: text.sectionTitle })).toBeVisible();
+  });
+});
+
+describe('Mis calificaciones desde la clase', () => {
+  const BLOCK = '22222222-2222-4222-8222-222222222221';
+  const CONTEXT: LessonContext = {
+    lessonId: LESSON,
+    blockId: BLOCK,
+    courseTitle: 'Bloque uno',
+    lessonTitle: 'Clase dos',
+    subjectName: 'Materia de prueba',
+  };
+  const oneQuiz: LoadLessonQuizzes = () =>
+    Promise.resolve({ ok: true as const, items: [item('a0000000-0000-4000-8000-000000000001')] });
+  const gradesOk: LoadQuizGradesFn = () =>
+    Promise.resolve({
+      ok: true as const,
+      grades: { course: { id: BLOCK, title: 'Bloque uno', subjectTitle: 'Materia' }, quizzes: [] },
+    });
+  const renderWith = (
+    loadQuizzes: LoadLessonQuizzes,
+    loadGrades: LoadQuizGradesFn,
+    lessonContext: LessonContext | null = CONTEXT,
+  ) =>
+    render(
+      <MemoryRouter>
+        <LessonQuizSlot
+          lessonId={LESSON}
+          loadQuizzes={loadQuizzes}
+          loadGrades={loadGrades}
+          {...(lessonContext ? { lessonContext } : {})}
+        />
+      </MemoryRouter>,
+    );
+  const link = () => screen.queryByRole('link', { name: text.history.gradesLink });
+
+  it('con la vista disponible enlaza a las calificaciones del curso y sabe volver a la clase', async () => {
+    const loadGrades = vi.fn(gradesOk);
+    renderWith(oneQuiz, loadGrades);
+    const found = await screen.findByRole('link', { name: text.history.gradesLink });
+    expect(found).toHaveAttribute('href', `/calificaciones/${BLOCK}?clase=${LESSON}`);
+    expect(loadGrades).toHaveBeenCalledTimes(1);
+    expect(loadGrades).toHaveBeenCalledWith(BLOCK);
+  });
+
+  it('si el servidor todavía no trae esa vista, o falla, el enlace no sale', async () => {
+    for (const reason of ['unavailable', 'failed', 'no_access'] as const) {
+      const loadGrades = vi.fn<LoadQuizGradesFn>(() => Promise.resolve({ ok: false, reason }));
+      const { unmount } = renderWith(oneQuiz, loadGrades);
+      await screen.findByRole('link', { name: /Contestar/ });
+      await vi.waitFor(() => {
+        expect(loadGrades).toHaveBeenCalledTimes(1);
+      });
+      await Promise.resolve();
+      expect(link()).toBeNull();
+      unmount();
+    }
+    const broken = vi.fn<LoadQuizGradesFn>(() => Promise.reject(new Error('sin red')));
+    renderWith(oneQuiz, broken);
+    await screen.findByRole('link', { name: /Contestar/ });
+    await vi.waitFor(() => {
+      expect(broken).toHaveBeenCalledTimes(1);
+    });
+    expect(link()).toBeNull();
+  });
+
+  it('sin cuestionarios en la clase ni pregunta ni enlaza', async () => {
+    const loadGrades = vi.fn(gradesOk);
+    const { container } = renderWith(
+      () => Promise.resolve({ ok: true as const, items: [] }),
+      loadGrades,
+    );
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('status')).toBeNull();
+    });
+    expect(container).toBeEmptyDOMElement();
+    expect(loadGrades).not.toHaveBeenCalled();
+  });
+
+  it('sin saber de qué curso es la clase no pregunta ni enlaza', async () => {
+    const loadGrades = vi.fn(gradesOk);
+    renderWith(oneQuiz, loadGrades, null);
+    await screen.findByRole('link', { name: /Contestar/ });
+    expect(loadGrades).not.toHaveBeenCalled();
+    expect(link()).toBeNull();
   });
 });

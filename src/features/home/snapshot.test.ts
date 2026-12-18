@@ -140,3 +140,56 @@ describe('estado de las tarjetas para el anillo de Inicio (D-150)', () => {
     expect(snapshotOf([reviewed(a), reviewed(b)]).cardStatus.active).toBe(2);
   });
 });
+
+describe('racha de pregrado, con cualquier estudio', () => {
+  // Estas pruebas corren con la audiencia pregrado, la de por omisión
+  const today = buildSnapshot({ events: [], user, settings: user.settings, now: NOW }).today;
+  const dayBefore = (days: number) => {
+    const date = new Date(`${today}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() - days);
+    return date.toISOString().slice(0, 10);
+  };
+  const snapshotWith = (
+    events: AppEvent[],
+    studyDays: Record<string, { lesson: boolean; quiz: boolean }>,
+  ) => buildSnapshot({ events, user, settings: user.settings, now: NOW, studyDays });
+
+  it('un solo repaso hace que hoy cuente, aunque la meta diaria sea de más tarjetas', () => {
+    expect(user.settings.dailyGoal).toEqual({ metric: 'cards', value: 20 });
+    const streak = snapshotWith([reviewed(newId())], {}).streak;
+    expect(streak.todayMet).toBe(true);
+    expect(streak.current).toBe(1);
+  });
+
+  it('una clase vista o un cuestionario enviado cuentan sin repasar tarjetas', () => {
+    const lesson = snapshotWith([], { [today]: { lesson: true, quiz: false } }).streak;
+    expect(lesson).toMatchObject({ current: 1, todayMet: true });
+    const quiz = snapshotWith([], { [today]: { lesson: false, quiz: true } }).streak;
+    expect(quiz).toMatchObject({ current: 1, todayMet: true });
+  });
+
+  it('junta en una racha los días de tarjetas, de clase y de cuestionario', () => {
+    const streak = snapshotWith([reviewed(newId())], {
+      [dayBefore(1)]: { lesson: true, quiz: false },
+      [dayBefore(2)]: { lesson: false, quiz: true },
+    }).streak;
+    expect(streak.current).toBe(3);
+    expect(streak.best).toBe(3);
+  });
+
+  it('un día sin nada rompe la racha, y sin nada hoy la de ayer sigue viva', () => {
+    const broken = snapshotWith([reviewed(newId())], {
+      [dayBefore(2)]: { lesson: true, quiz: false },
+    }).streak;
+    expect(broken.current).toBe(1);
+    const alive = snapshotWith([], { [dayBefore(1)]: { lesson: true, quiz: false } }).streak;
+    expect(alive).toMatchObject({ current: 1, todayMet: false });
+  });
+
+  it('sin marcas que le pasen lee las del dispositivo, y sin almacenamiento sigue con las tarjetas', () => {
+    // Esta prueba corre sin navegador. No hay marcas que leer y la racha sale solo de la bitácora
+    const streak = snapshotOf([reviewed(newId())]).streak;
+    expect(streak).toMatchObject({ current: 1, todayMet: true });
+    expect(snapshotOf([]).streak.current).toBe(0);
+  });
+});

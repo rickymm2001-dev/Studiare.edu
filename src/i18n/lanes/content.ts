@@ -333,12 +333,21 @@ export const contentLaneText = {
       speedOption: (rate: number) => `${rate.toLocaleString('es-MX')}x`,
       mute: 'Silenciar',
       unmute: 'Activar el sonido',
+      back: (seconds: number) => `Retroceder ${seconds} segundos`,
+      forward: (seconds: number) => `Adelantar ${seconds} segundos`,
+      // Lo que se ve al dejar el puntero encima. Dice también la tecla
+      backHint: (seconds: number) => `Retroceder ${seconds} segundos. Flecha izquierda o J`,
+      forwardHint: (seconds: number) => `Adelantar ${seconds} segundos. Flecha derecha o L`,
+      skipAmount: (seconds: number) => String(seconds),
+    },
+    nextLesson: {
+      action: 'Siguiente clase',
+      label: (title: string) => `Ir a la siguiente clase, ${title}`,
     },
     parts: {
       label: 'Partes de la clase',
       part: (number: number) => `Parte ${number}`,
     },
-    fallbackNotice: 'Estás viendo una versión temporal de este video.',
     staffNotice: 'Vista del equipo. Tu paso por aquí no cuenta como progreso.',
     demo: {
       title: 'Reproductor de video',

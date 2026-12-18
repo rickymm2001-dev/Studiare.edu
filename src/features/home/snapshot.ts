@@ -1,14 +1,26 @@
 // Proveedor de instantáneas de los widgets (9.1). Lee la bitácora del alumno y arma lo que cada
 // widget muestra, con los motores reales. Agregar un widget nuevo no toca los motores.
+// En pregrado la racha cuenta un día con repasar tarjetas, ver una clase o enviar un cuestionario. Las clases y los
+// cuestionarios no son eventos de la bitácora. Salen de las marcas de estudio de este dispositivo
+// (features/progress/studyMarks.ts), que se leen aquí cuando quien llama no las pasa, para que el encabezado, Inicio
+// y Progreso digan siempre la misma racha.
+import { isPregradoBuild } from '@/config/audience';
 import { studyDeadlineFor } from '@/config/exam';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
 import type { AppEvent } from '@/data/schemas/events';
 import type { FsrsCardState } from '@/data/schemas/common';
 import type { User, UserSettings } from '@/data/schemas/people';
 import { suspendedCardIds } from '@/engines/suspension';
-import { computeStreak, type DayActivity, type StreakState } from '@/engines/streak';
+import {
+  computeStreak,
+  type DayActivity,
+  type StreakRule,
+  type StreakState,
+  type StudySignals,
+} from '@/engines/streak';
 import { addDays, daysBetween, studyDayEnd, studyDayOf } from '@/engines/studyDay';
 import { levelFor, type LevelInfo } from '@/engines/xp';
+import { readStudyDays } from '../progress/studyMarks';
 
 export interface DaySummary extends DayActivity {
   xp: number;
@@ -43,6 +55,9 @@ function addMinutes(map: Map<string, number>, day: string, minutes: number) {
 
 const emptyDay = (): DaySummary => ({ cards: 0, questions: 0, focusMinutes: 0, xp: 0 });
 
+/** Qué cuenta para la racha en esta construcción. En pregrado cualquier estudio, en el ENARM la meta diaria */
+export const streakRule = (): StreakRule => (isPregradoBuild() ? 'anyStudy' : 'goal');
+
 export function buildSnapshot(input: {
   events: readonly AppEvent[];
   user: User;
@@ -53,9 +68,17 @@ export function buildSnapshot(input: {
    * repasar, igual que en Repasar. Sin ella cuentan todas las que tienen repasos
    */
   activeCardIds?: ReadonlySet<string>;
+  /**
+   * Clases vistas y cuestionarios enviados por día de estudio, para la racha de pregrado. Sin ella se leen las
+   * marcas de este dispositivo. Una pantalla que quiere actualizarse al agregarse una marca la pasa desde
+   * useStudyDays. En el ENARM no se usa
+   */
+  studyDays?: Readonly<Record<string, StudySignals>>;
 }): Snapshot {
   const { events, user, settings, now, activeCardIds } = input;
   const tz = user.timeZone;
+  const rule = streakRule();
+  const studyDays = rule === 'anyStudy' ? (input.studyDays ?? readStudyDays(user.id, tz)) : {};
   const today = studyDayOf(now, tz);
   const activity: Record<string, DaySummary> = {};
   const latestCard = new Map<string, FsrsCardState>();
@@ -145,6 +168,8 @@ export function buildSnapshot(input: {
       goal: settings.dailyGoal,
       today,
       thresholds: DEFAULT_THRESHOLDS.streak,
+      rule,
+      signals: studyDays,
     }),
     totalXp,
     level: levelFor(totalXp),

@@ -52,6 +52,7 @@ import { usePlanAllows } from '../shared/useActivePlan';
 import { useUserEvents } from '../shared/useUserEvents';
 import { BranchOrder } from './BranchOrder';
 import { itemsForDay, startTarget, type DayItem, type DayItemKind } from './dayItems';
+import { reviewEvents } from './reviewExport';
 
 const text = t.calendar;
 const WEEKS_SHOWN = 8;
@@ -71,6 +72,7 @@ const PILL_CLASS: Record<DayItemKind, string> = {
 };
 /** En pregrado el calendario no tiene examen, plan por semanas, simuladores ni Party (G1, D-152) */
 const pregrado = isPregradoBuild();
+const exportText = landingLaneText.calendar.export;
 const LEGEND: { kind: DayItemKind; label: string }[] = [
   { kind: 'reviews', label: text.legendItems.reviews },
   { kind: 'done', label: text.legendItems.done },
@@ -285,6 +287,17 @@ function Calendar({ session }: { session: ReadySession }) {
   })();
   const start = startTarget(selected, today, selectedItems);
 
+  /** Entrega el archivo .ics al alumno con el nombre dado */
+  const downloadIcs = (ics: string, fileName: string) => {
+    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  };
   const exportPlan = () => {
     if (examDate === null) return;
     const ics = icsOf(
@@ -295,14 +308,16 @@ function Calendar({ session }: { session: ReadySession }) {
       }),
       new Date(),
     );
-    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = text.plan.fileName;
-    link.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 1000);
+    downloadIcs(ics, text.plan.fileName);
+  };
+  // En pregrado no hay plan por semanas ni examen. Lo que se lleva al calendario son los repasos programados
+  const reviewExport = reviewEvents(load?.days ?? [], today, {
+    title: exportText.eventTitle,
+    description: exportText.eventDescription,
+  });
+  const exportReviews = () => {
+    if (reviewExport.length === 0) return;
+    downloadIcs(icsOf(reviewExport, new Date()), exportText.fileName);
   };
 
   const shown = showAllWeeks ? weeks : weeks.slice(0, WEEKS_SHOWN);
@@ -629,8 +644,30 @@ function Calendar({ session }: { session: ReadySession }) {
         </aside>
       </div>
 
-      {/* Lo que el Calendario ya hacía. El plan por semanas con el orden de ramas, el .ics y los consejos. Es del ENARM */}
-      {pregrado ? null : (
+      {/* Lo que el Calendario ya hacía. El plan por semanas con el orden de ramas, el .ics y los consejos. Es del ENARM.
+          En pregrado queda el .ics, con los repasos programados en lugar del plan */}
+      {pregrado ? (
+        <Card
+          lift={false}
+          aria-labelledby="repasos-ics"
+          className="flex flex-col items-start gap-2"
+        >
+          <CardTitle id="repasos-ics" className="group-title">
+            {exportText.title}
+          </CardTitle>
+          {reviewExport.length === 0 ? (
+            <p className="text-sm text-fg-muted">{exportText.empty}</p>
+          ) : (
+            <>
+              <Button type="button" variant="secondary" onClick={exportReviews}>
+                <Download aria-hidden />
+                {exportText.action}
+              </Button>
+              <p className="text-sm text-fg-muted">{exportText.hint}</p>
+            </>
+          )}
+        </Card>
+      ) : (
         <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <Card aria-labelledby="plan-semanas">
             <CardHeader className="mb-3">

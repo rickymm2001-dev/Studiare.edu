@@ -13,7 +13,9 @@ import type {
   QuizOverview,
   QuizResult,
 } from '@/data/catalog/quizzes';
+import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { readStudyMarks } from '../progress/studyMarks';
 import type { LoadQuizOverviewFn, OpenQuizFn, SubmitQuizFn } from './loaders';
 import { recordQuizScore } from './localQuizScores';
 import { QUIZ_DRAFT_PREFIX } from './quizDraftStore';
@@ -24,6 +26,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   localStorage.clear();
+  usePreferences.setState(DEFAULT_PREFERENCES);
 });
 
 const text = contentLaneText.quiz;
@@ -106,13 +109,21 @@ const quiz = (extra: Partial<OpenedQuiz> = {}): OpenedQuiz => ({
       graded: true,
     },
     { id: Q.fill, kind: 'fill_blank', prompt: 'Completa', options: [], graded: true },
-    { id: Q.open, kind: 'fill_blank', prompt: 'Pregunta sin calificar', options: [], graded: false },
+    {
+      id: Q.open,
+      kind: 'fill_blank',
+      prompt: 'Pregunta sin calificar',
+      options: [],
+      graded: false,
+    },
   ],
   ...extra,
 });
 
-const opened = (extra: Partial<OpenedQuiz> = {}): OpenQuizFn => () =>
-  Promise.resolve({ ok: true as const, quiz: quiz(extra) });
+const opened =
+  (extra: Partial<OpenedQuiz> = {}): OpenQuizFn =>
+  () =>
+    Promise.resolve({ ok: true as const, quiz: quiz(extra) });
 
 const RESULT: QuizResult = {
   attemptId: ATTEMPT,
@@ -143,8 +154,10 @@ const overview = (extra: Partial<QuizOverview> = {}): QuizOverview => ({
   source: 'server',
   ...extra,
 });
-const overviewOf = (extra: Partial<QuizOverview> = {}): LoadQuizOverviewFn => () =>
-  Promise.resolve({ ok: true as const, overview: overview(extra) });
+const overviewOf =
+  (extra: Partial<QuizOverview> = {}): LoadQuizOverviewFn =>
+  () =>
+    Promise.resolve({ ok: true as const, overview: overview(extra) });
 const TIMED = { id: QUIZ, title: 'Repaso de prueba', timeLimitSeconds: 600, questionCount: 5 };
 const timedOverview = (extra: Partial<QuizOverview> = {}) => overviewOf({ quiz: TIMED, ...extra });
 
@@ -193,7 +206,9 @@ describe('Cuestionario, pantalla de inicio', () => {
     const user = userEvent.setup();
     const open = vi.fn(opened());
     renderQuiz(open, vi.fn());
-    expect(await screen.findByRole('heading', { level: 1, name: 'Repaso de prueba' })).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Repaso de prueba' }),
+    ).toBeVisible();
     expect(screen.getByText(`${text.questions(5)}. ${text.intro.noTimeLimit}`)).toBeVisible();
     expect(screen.getByText(text.intro.untimedRule)).toBeVisible();
     expect(screen.getByText(text.intro.neverTaken)).toBeVisible();
@@ -305,7 +320,9 @@ describe('Cuestionario, pantalla de inicio', () => {
 describe('Cuestionario, contestar y enviar', () => {
   it('contesta los cuatro tipos con el teclado y manda solo lo contestado', async () => {
     const user = userEvent.setup();
-    const submit = vi.fn<SubmitQuizFn>(() => Promise.resolve({ ok: true as const, result: RESULT }));
+    const submit = vi.fn<SubmitQuizFn>(() =>
+      Promise.resolve({ ok: true as const, result: RESULT }),
+    );
     renderQuiz(opened(), submit);
     await begin();
 
@@ -332,7 +349,9 @@ describe('Cuestionario, contestar y enviar', () => {
 
   it('escribe la de completar y la manda tal cual', async () => {
     const user = userEvent.setup();
-    const submit = vi.fn<SubmitQuizFn>(() => Promise.resolve({ ok: true as const, result: RESULT }));
+    const submit = vi.fn<SubmitQuizFn>(() =>
+      Promise.resolve({ ok: true as const, result: RESULT }),
+    );
     renderQuiz(opened(), submit);
     await begin();
     const boxes = screen.getAllByRole('textbox', { name: text.fillLabel });
@@ -399,6 +418,34 @@ describe('Cuestionario, contestar y enviar', () => {
     expect(savedDraft(storage).answers).toEqual({ [Q.single]: 'b' });
     await user.click(screen.getByRole('button', { name: text.submit }));
     expect(await screen.findByRole('heading', { name: text.resultTitle })).toBeVisible();
+  });
+
+  it('enviar deja una marca de estudio para la racha de quien tiene la sesión, y un envío que falla no', async () => {
+    const user = userEvent.setup();
+    usePreferences.setState({ sessionUserId: 'U1' });
+    const submit = vi
+      .fn<SubmitQuizFn>()
+      .mockResolvedValueOnce({ ok: false as const, reason: 'failed' })
+      .mockResolvedValueOnce({ ok: true as const, result: RESULT });
+    renderQuiz(opened(), submit);
+    await begin();
+    await user.click(screen.getByRole('radio', { name: /Opción dos/ }));
+    await user.click(screen.getByRole('button', { name: text.submit }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(text.submitErrorFailed);
+    expect(readStudyMarks('U1')).toEqual([]);
+    await user.click(screen.getByRole('button', { name: text.submit }));
+    expect(await screen.findByRole('heading', { name: text.resultTitle })).toBeVisible();
+    expect(readStudyMarks('U1')).toEqual([{ kind: 'quiz', at: expect.any(Number) as number }]);
+  });
+
+  it('sin sesión en el dispositivo enviar no deja marca', async () => {
+    const user = userEvent.setup();
+    const submit: SubmitQuizFn = () => Promise.resolve({ ok: true as const, result: RESULT });
+    renderQuiz(opened(), submit);
+    await begin();
+    await user.click(screen.getByRole('button', { name: text.submit }));
+    expect(await screen.findByRole('heading', { name: text.resultTitle })).toBeVisible();
+    expect(localStorage.getItem('studiare.estudio.marcas.v1')).toBeNull();
   });
 
   it('un cuestionario sin preguntas lo dice desde el inicio, sin botón de empezar', async () => {
@@ -533,7 +580,9 @@ describe('Cuestionario, respuestas a medias', () => {
 describe('Cuestionario con tiempo', () => {
   it('el reloj no corre en el inicio. Al dar Empezar cuenta, manda el inicio y envía solo al llegar a cero', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: false });
-    const submit = vi.fn<SubmitQuizFn>(() => Promise.resolve({ ok: true as const, result: RESULT }));
+    const submit = vi.fn<SubmitQuizFn>(() =>
+      Promise.resolve({ ok: true as const, result: RESULT }),
+    );
     const open = vi.fn(opened({ timeLimitSeconds: 60, attemptId: ATTEMPT, secondsLeft: 3 }));
     renderQuiz(open, submit, { loadOverview: timedOverview() });
     await act(async () => {
@@ -567,7 +616,9 @@ describe('Cuestionario con tiempo', () => {
 
   it('si el inicio ya no sirve, deja de guardar y vuelve al inicio sin abrir otro intento', async () => {
     const user = userEvent.setup();
-    const submit = vi.fn<SubmitQuizFn>(() => Promise.resolve({ ok: false as const, reason: 'no_start' }));
+    const submit = vi.fn<SubmitQuizFn>(() =>
+      Promise.resolve({ ok: false as const, reason: 'no_start' }),
+    );
     const open = vi.fn(opened({ timeLimitSeconds: 600, attemptId: ATTEMPT, secondsLeft: 500 }));
     const loadOverview = vi.fn(timedOverview());
     const storage = memoryStorage();
@@ -712,7 +763,9 @@ describe('Cuestionario, estados', () => {
   it('muestra la carga y luego la pantalla de inicio', async () => {
     renderQuiz(opened(), vi.fn());
     expect(screen.getByRole('status')).toHaveTextContent(text.loading);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Repaso de prueba' })).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Repaso de prueba' }),
+    ).toBeVisible();
     expect(screen.getByRole('button', { name: text.intro.start })).toBeVisible();
   });
 
@@ -725,7 +778,9 @@ describe('Cuestionario, estados', () => {
     renderQuiz(opened(), vi.fn(), { loadOverview });
     expect(await screen.findByText(text.errorTitle)).toBeVisible();
     await user.click(screen.getByRole('button'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Repaso de prueba' })).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Repaso de prueba' }),
+    ).toBeVisible();
   });
 
   it('una carga que lanza se trata como fallo', async () => {

@@ -26,6 +26,7 @@ import {
   SUMMARY_WINDOW,
 } from '@/engines/progressSummary';
 import { questionsByWeekday } from '@/engines/questionsByDay';
+import { dayReasons } from '@/engines/streak';
 import { studyDayOf } from '@/engines/studyDay';
 import { pulseInputFromEvents, studyPulse } from '@/engines/studyPulse';
 import { analyzeCategories, type TopicMastery } from '@/engines/topics';
@@ -62,10 +63,13 @@ import { motivesByBranch } from './motivesView';
 import { OfficialScoreCard } from './OfficialScoreCard';
 import { BranchAccuracyCard, BranchProfileCard, PulseCard, WeekdayCard } from './OverviewCards';
 import { SessionsCard } from './SessionsCard';
+import { useStudyDays } from './studyMarks';
+import { StudyStreakCard } from './StudyStreakCard';
 import { SummaryCards } from './SummaryCards';
 import { useAnalysis } from './useAnalysis';
 import { useEnglishCases } from './useEnglishCases';
 import { useMotiveBranches } from './useMotiveBranches';
+import { useServerStudyMarks } from './useServerStudyMarks';
 
 /** Cuántas sesiones caben en la tabla */
 const SESSIONS_SHOWN = 6;
@@ -103,6 +107,13 @@ function Progress({ session }: { session: ReadySession }) {
 
   // El vocabulario de los sesgos o trampas, según el acuerdo entre médicos (4.4)
   const vocabulary = useBiasVocabulary();
+
+  // La racha de pregrado cuenta también las clases vistas y los cuestionarios enviados, que no están en la
+  // bitácora. Salen de las marcas de este dispositivo, a las que se suma lo visto en otro dispositivo según el
+  // servidor. En el ENARM no se pregunta nada y la racha sigue con la meta diaria
+  const pregrado = isPregradoBuild();
+  const studyDays = useStudyDays(pregrado ? user.id : '', user.timeZone);
+  useServerStudyMarks(pregrado ? user.id : '');
 
   const header = (
     <ScreenHeader
@@ -149,7 +160,7 @@ function Progress({ session }: { session: ReadySession }) {
     if (info.topic) cardsByTopic.set(info.topic, (cardsByTopic.get(info.topic) ?? 0) + 1);
   }
 
-  const snapshot = buildSnapshot({ events, user, settings, now: new Date() });
+  const snapshot = buildSnapshot({ events, user, settings, now: new Date(), studyDays });
   const totals = Object.values(snapshot.activity).reduce(
     (sum, day) => ({
       cards: sum.cards + day.cards,
@@ -220,6 +231,14 @@ function Progress({ session }: { session: ReadySession }) {
             value={totals.minutes.toLocaleString('es-MX')}
           />
         </StatPanel>
+        <StudyStreakCard
+          streak={snapshot.streak}
+          today={dayReasons(
+            snapshot.activity[snapshot.today],
+            studyDays[snapshot.today],
+            snapshot.goal,
+          )}
+        />
         <FutureLoadSection session={session} events={events} content={content} />
       </>
     );
