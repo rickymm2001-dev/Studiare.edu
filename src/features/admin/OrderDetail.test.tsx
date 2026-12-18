@@ -442,7 +442,7 @@ describe('volver a consultar el pago de una compra pendiente', () => {
 
   it.each([
     ['provider', recheckCopy.provider],
-    ['network', failed.network],
+    ['network', recheckCopy.unreachable],
     ['unauthorized', failed.no_session],
     ['forbidden', failed.not_admin],
     ['failed', failed.unknown],
