@@ -190,14 +190,14 @@ insert into public.quiz_questions (id, quiz_id, position, kind, prompt, options,
     '[{"id":"a","text":"Uno"},{"id":"b","text":"Dos"}]', '["b"]', ''
   from unnest(array['Q2', 'Q3', 'Q4', 'Q9']) as q;
 
--- Intentos de Q1. Seis de alumnos dentro de tiempo (50, 50, 100, 0, 50 y 100), de cuatro alumnos distintos. Uno fuera
+-- Intentos de Q1. Seis de alumnos dentro de tiempo (50, 50, 100, 0, 50 y 100), de cinco alumnos distintos. Uno fuera
 -- de tiempo y uno del instructor, que no cuentan para el promedio. La fácil la acertaron 5 de 6 y la difícil 2 de 6
 select pg_temp.attempt('u1', 'Q1', 50, pg_temp.marks('correct', 'incorrect'));
 select pg_temp.attempt('u2', 'Q1', 50, pg_temp.marks('correct', 'incorrect'));
 select pg_temp.attempt('u3', 'Q1', 100, pg_temp.marks('correct', 'correct'));
 select pg_temp.attempt('u4', 'Q1', 0, pg_temp.marks('incorrect', 'unanswered'));
 select pg_temp.attempt('u1', 'Q1', 50, pg_temp.marks('correct', 'incorrect', 'correct'));
-select pg_temp.attempt('u2', 'Q1', 100, pg_temp.marks('correct', 'correct', 'incorrect'));
+select pg_temp.attempt('u5', 'Q1', 100, pg_temp.marks('correct', 'correct', 'incorrect'));
 select pg_temp.attempt('u3', 'Q1', 0, pg_temp.marks('correct', 'correct'), true, false);
 select pg_temp.attempt('in1', 'Q1', 100, pg_temp.marks('correct', 'correct'), false, true);
 -- Q2 con dos intentos, todavía calibrando. Q9 con cinco, del otro instructor
@@ -276,7 +276,7 @@ select pg_temp.expect(
   and not exists (select 1 from public.quiz_attempts where user_id <> pg_temp.id('u1')),
   'R1. El alumno debía seguir leyendo sus intentos y solo los suyos');
 rollback to savepoint s;
--- Los suyos, solo desde el dispositivo activo. u5 tiene uno en Q2 y uno en Q9
+-- Los suyos, solo desde el dispositivo activo. u5 tiene uno en Q1, uno en Q2 y uno en Q9
 savepoint s;
 select pg_temp.as_user('u5', 'ses-otra');
 select pg_temp.expect(
@@ -284,8 +284,8 @@ select pg_temp.expect(
   'R1. Desde otro dispositivo no se leen los intentos');
 select pg_temp.as_user('u5', 'ses-real');
 select pg_temp.expect(
-  (select count(*) from public.quiz_attempts where quiz_id in (pg_temp.id('Q1'), pg_temp.id('Q2'), pg_temp.id('Q9'))) = 2,
-  'R1. Desde el dispositivo activo el alumno debía leer sus dos intentos');
+  (select count(*) from public.quiz_attempts where quiz_id in (pg_temp.id('Q1'), pg_temp.id('Q2'), pg_temp.id('Q9'))) = 3,
+  'R1. Desde el dispositivo activo el alumno debía leer sus tres intentos');
 rollback to savepoint s;
 -- El admin lee todos, como antes. Ocho de Q1, dos de Q2 y cinco de Q9
 savepoint s;
@@ -324,10 +324,10 @@ select pg_temp.expect(
   (select pg_temp.quiz_ids(r) from iq_r2)
     = array[pg_temp.id('Q1')::text, pg_temp.id('Q2')::text, pg_temp.id('Q3')::text],
   'R2. Debían salir Q1, Q2 y Q3, sin el borrador ni el ajeno. Salió ' || (select pg_temp.quiz_ids(r)::text from iq_r2));
--- Q1. Siete intentos de alumnos (uno fuera de tiempo), cuatro alumnos y 58.3 de promedio de los seis dentro de tiempo.
+-- Q1. Siete intentos de alumnos (uno fuera de tiempo), cinco alumnos y 58.3 de promedio de los seis dentro de tiempo.
 -- El del instructor no cuenta
 select pg_temp.expect(
-  (q ->> 'attempts')::integer = 7 and (q ->> 'students')::integer = 4 and (q ->> 'late_attempts')::integer = 1
+  (q ->> 'attempts')::integer = 7 and (q ->> 'students')::integer = 5 and (q ->> 'late_attempts')::integer = 1
   and not (q ->> 'calibrating')::boolean and (q ->> 'average')::numeric = 58.3
   and q ->> 'scope' = 'lesson' and q ->> 'status' = 'published' and (q ->> 'question_count')::integer = 4
   and q ->> 'subject_title' = 'IQ Histología' and q ->> 'block_title' = 'IQ Epitelio'
@@ -354,7 +354,19 @@ select pg_temp.expect(
 select pg_temp.expect(public.instr_quiz_results(pg_temp.id('S1')) = (select r from iq_r2),
   'R2. Con el curso propio debía dar lo mismo');
 rollback to savepoint s;
--- Con el quinto intento dentro de tiempo, Q2 deja de calibrar. Uno fuera de tiempo o del equipo no lo saca
+-- El umbral cuenta alumnos distintos. Cinco intentos dentro de tiempo de solo dos alumnos siguen calibrando, en la
+-- lista y en el detalle, para que el instructor no lea lo de uno solo
+savepoint s;
+select pg_temp.attempt('u1', 'Q2', 50, '[]'::jsonb) from generate_series(1, 4);
+select pg_temp.as_user('in1');
+select pg_temp.expect((q ->> 'calibrating')::boolean and (q ->> 'attempts')::integer = 6 and q -> 'average' = 'null'::jsonb,
+  'R2. Seis intentos de dos alumnos debían seguir calibrando, ' || q::text)
+  from (select pg_temp.quiz(public.instr_quiz_results(), 'Q2') as q) x;
+select pg_temp.expect((r ->> 'calibrating')::boolean and r -> 'questions' = '[]'::jsonb,
+  'R3. Seis intentos de dos alumnos no debían dar preguntas, ' || r::text)
+  from (select public.instr_quiz_result(pg_temp.id('Q2')) as r) x;
+rollback to savepoint s;
+-- Con el quinto alumno dentro de tiempo, Q2 deja de calibrar. Uno fuera de tiempo o del equipo no lo saca
 savepoint s;
 select pg_temp.attempt('u2', 'Q2', 50, '[]'::jsonb);
 select pg_temp.attempt('u3', 'Q2', 50, '[]'::jsonb);
@@ -362,14 +374,14 @@ select pg_temp.attempt('u4', 'Q2', 0, '[]'::jsonb, true, false);
 select pg_temp.attempt('in1', 'Q2', 100, '[]'::jsonb, false, true);
 select pg_temp.as_user('in1');
 select pg_temp.expect((q ->> 'calibrating')::boolean and (q ->> 'attempts')::integer = 5 and q -> 'average' = 'null'::jsonb,
-  'R2. Con cuatro intentos dentro de tiempo Q2 debía seguir calibrando, ' || q::text)
+  'R2. Con cuatro alumnos dentro de tiempo Q2 debía seguir calibrando, ' || q::text)
   from (select pg_temp.quiz(public.instr_quiz_results(), 'Q2') as q) x;
 reset role;
 select pg_temp.attempt('u4', 'Q2', 50, '[]'::jsonb);
 select pg_temp.as_user('in1');
 select pg_temp.expect(not (q ->> 'calibrating')::boolean and (q ->> 'attempts')::integer = 6
   and (q ->> 'students')::integer = 5 and (q ->> 'average')::numeric = 50,
-  'R2. Con cinco intentos dentro de tiempo Q2 debía dar su promedio, ' || q::text)
+  'R2. Con cinco alumnos dentro de tiempo Q2 debía dar su promedio, ' || q::text)
   from (select pg_temp.quiz(public.instr_quiz_results(), 'Q2') as q) x;
 rollback to savepoint s;
 -- El otro instructor ve solo el suyo. El admin, sin cursos a su nombre, ninguno, y con un curso ajeno, los de ese curso

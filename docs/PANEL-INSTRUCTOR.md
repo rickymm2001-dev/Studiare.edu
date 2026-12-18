@@ -43,7 +43,7 @@ Panel para que cada instructor arme y mantenga sus materias sin pasar por el adm
 - Esconder un cuestionario publicado que es lo único que sostiene una clase que ya salió de borrador (publicada o escondida) se rechaza con el hint last_content (migración 20261226000001_my_commissions, que redefine instr_set_quiz_status). Es la misma regla que remove_lesson_file aplica al último archivo. Para sacar la clase de la vitrina se esconde la clase.
 - Una etiqueta de sesgo propuesta por la IA lleva su leyenda hasta que el instructor la marca como revisada.
 - El instructor no lee los intentos de sus alumnos. La regla de la tabla quiz_attempts deja a cada alumno leer los suyos y al administrador lo que ya leía. Al instructor solo le llegan conteos y porcentajes por las funciones instr_quiz_results e instr_quiz_result, que no devuelven el id de ninguna cuenta.
-- Los resultados de un cuestionario dicen calibrando mientras tenga menos de 5 intentos dentro de tiempo. En ese estado no hay promedio ni detalle de preguntas. Una pregunta sola también dice calibrando con menos de 5 respuestas calificadas. El umbral lo fija el servidor y la pantalla lo lee de la respuesta.
+- Los resultados de un cuestionario dicen calibrando mientras lo hayan contestado dentro de tiempo menos de 5 alumnos distintos. En ese estado no hay promedio ni detalle de preguntas. Una pregunta sola también dice calibrando con menos de 5 respuestas calificadas. El umbral lo fija el servidor y la pantalla lo lee de la respuesta.
 
 ## Decisiones donde el plan no decía
 

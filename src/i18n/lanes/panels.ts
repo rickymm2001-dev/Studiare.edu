@@ -1212,7 +1212,7 @@ export const panelsLaneText = {
         `${value.toLocaleString('es-MX', { maximumFractionDigits: 1 })} de 100`,
       calibrating: 'Calibrando',
       calibratingHint: (have: number, need: number) =>
-        `Lleva ${String(have)} de ${String(need)} intentos dentro de tiempo. El promedio y las preguntas más falladas salen al llegar a ${String(need)}.`,
+        `Lleva ${String(have)} intentos dentro de tiempo. El promedio y las preguntas más falladas salen cuando lo contestan ${String(need)} alumnos distintos.`,
       noAttempts: 'Todavía nadie lo contesta.',
       open: 'Ver preguntas',
       close: 'Cerrar preguntas',

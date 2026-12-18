@@ -23,7 +23,7 @@
 --     Ningún porcentaje vive aquí. Salen del libro de comisiones y de los términos de la regalía que captura el admin
 --   - instr_move_lesson(clase, unidad). Pasa una clase a otra unidad del mismo curso y la deja al final
 --
--- Estado calibrando. Con menos de 5 intentos de alumnos dentro de tiempo, un cuestionario no da su promedio ni el
+-- Estado calibrando. Con menos de 5 alumnos distintos con un intento dentro de tiempo, un cuestionario no da su promedio ni el
 -- acierto por pregunta, solo cuántos intentos lleva. Cada pregunta pide también 5 respuestas calificadas. Con tan pocos
 -- datos el número no dice nada y además deja ver cómo le fue a una sola persona. El umbral viaja en la respuesta
 -- (min_attempts) para que la pantalla no lo repita
@@ -94,6 +94,7 @@ begin
     select a.quiz_id, count(*) as attempts, count(distinct a.user_id) as students,
       count(*) filter (where a.late) as late_attempts,
       count(*) filter (where not a.late) as counted,
+      count(distinct a.user_id) filter (where not a.late) as counted_students,
       round(avg(a.score) filter (where not a.late), 1) as average
     from public.quiz_attempts a
     where not a.staff and a.quiz_id in (select o.id from owned o)
@@ -105,8 +106,8 @@ begin
       'block_title', o.block_title, 'lesson_title', o.lesson_title,
       'attempts', coalesce(s.attempts, 0), 'students', coalesce(s.students, 0),
       'late_attempts', coalesce(s.late_attempts, 0),
-      'calibrating', coalesce(s.counted, 0) < v_min,
-      'average', case when coalesce(s.counted, 0) >= v_min then s.average end)
+      'calibrating', coalesce(s.counted_students, 0) < v_min,
+      'average', case when coalesce(s.counted_students, 0) >= v_min then s.average end)
     order by o.subject_position, o.subject_title, o.subject_id, (o.scope = 'subject'), o.block_position,
       (o.scope = 'block'), o.lesson_position, o.position, o.title, o.id), '[]'::jsonb)
     into v_items
@@ -125,16 +126,18 @@ language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   v_min constant integer := 5;
   v_counted integer;
+  v_students integer;
   v_questions jsonb := '[]'::jsonb;
 begin
   perform public.instr_gate();
   if p_quiz is null or not public.can_manage_quiz(p_quiz) then
     perform public.instr_deny();
   end if;
-  select count(*)::integer into v_counted
+  -- El umbral cuenta alumnos distintos y no intentos, para que cinco intentos de un mismo alumno no enseñen lo suyo
+  select count(*)::integer, count(distinct a.user_id)::integer into v_counted, v_students
     from public.quiz_attempts a
     where a.quiz_id = p_quiz and not a.staff and not a.late;
-  if v_counted >= v_min then
+  if v_students >= v_min then
     with marks as (
       select e.value ->> 'question_id' as question_id, e.value ->> 'status' as status
       from public.quiz_attempts a
@@ -161,7 +164,7 @@ begin
       left join per p on p.question_id = k.id::text
       where k.quiz_id = p_quiz;
   end if;
-  return jsonb_build_object('min_attempts', v_min, 'attempts', v_counted, 'calibrating', v_counted < v_min,
+  return jsonb_build_object('min_attempts', v_min, 'attempts', v_counted, 'calibrating', v_students < v_min,
     'questions', v_questions);
 end;
 $$;
