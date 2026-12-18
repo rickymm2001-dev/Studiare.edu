@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 // Funciones y reglas. Con una API falsa, sin tocar la nube. Prender y apagar pide confirmar, las reglas mandan solo lo
 // que cambió y dentro de su rango, lo de dinero solo se lee y, si el servidor no tiene las funciones, todo queda en lectura
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { StoredFlags } from '@/config/featureFlags';
+import { readStoredFlags, writeStoredFlags, type StoredFlags } from '@/config/featureFlags';
 import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
 import type { AdminSettingsApi, SettingsResult, SettingValues } from '@/data/admin/settings/types';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
@@ -15,6 +15,7 @@ vi.setConfig({ testTimeout: 30_000 });
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  writeStoredFlags(null);
 });
 
 const copy = adminSettingsText;
@@ -102,6 +103,29 @@ describe('Funciones', () => {
     expect(rowOf(blog.name).queryByText(flags.factory)).toBeNull();
   });
 
+  it('una que el servidor lee por su cuenta y no está guardada lo dice, y lo que ofrece es prenderla', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<SettingsPanel api={api} />);
+    const rewards = flags.items.referralRewards;
+    await screen.findByText(rewards.name);
+    const row = rowOf(rewards.name);
+    expect(row.getByText(flags.serverUnsaved)).toBeVisible();
+    expect(row.queryByText(flags.on)).toBeNull();
+    expect(row.queryByText(flags.factory)).toBeNull();
+    await user.click(row.getByRole('button', { name: flags.turnOnFor(rewards.name) }));
+    await user.click(
+      within(
+        screen.getByRole('alertdialog', { name: flags.confirmOnTitle(rewards.name) }),
+      ).getByRole('button', { name: flags.turnOn }),
+    );
+    expect(api.setFlag).toHaveBeenCalledWith('referralRewards', true);
+    await waitFor(() => {
+      expect(rowOf(rewards.name).queryByText(flags.serverUnsaved)).toBeNull();
+    });
+    expect(rowOf(rewards.name).getByText(flags.on)).toBeVisible();
+  });
+
   it('no muestra el segundo factor ni las banderas del ENARM', async () => {
     render(<SettingsPanel api={fakeApi()} />);
     await screen.findByText(blog.name);
@@ -120,9 +144,42 @@ describe('Funciones', () => {
     expect(api.setFlag).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: flags.turnOn }));
     expect(api.setFlag).toHaveBeenCalledWith('blog', true);
-    expect(await screen.findByText(flags.turnedOn(blog.name))).toBeVisible();
+    expect(
+      await screen.findByText(`${flags.turnedOn(blog.name)} ${flags.reloadHint}`),
+    ).toBeVisible();
     expect(rowOf(blog.name).getByText(flags.on)).toBeVisible();
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('al guardar, la copia de este navegador queda igual que el servidor', async () => {
+    const user = userEvent.setup();
+    // La copia de antes decía otra cosa, como cuando el admin abrió la app antes del cambio
+    writeStoredFlags({ blog: false });
+    render(<SettingsPanel api={fakeApi()} />);
+    await screen.findByText(blog.name);
+    expect(readStoredFlags()).toEqual({ blog: false });
+    await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
+    );
+    await screen.findByText(`${flags.turnedOn(blog.name)} ${flags.reloadHint}`);
+    expect(readStoredFlags()).toEqual({ blog: true, courseCart: true });
+  });
+
+  it('si el guardado falla, la copia de este navegador no se toca', async () => {
+    const user = userEvent.setup();
+    writeStoredFlags({ blog: false });
+    const api = fakeApi({
+      setFlag: vi.fn(() => Promise.resolve({ ok: false as const, reason: 'network' as const })),
+    });
+    render(<SettingsPanel api={api} />);
+    await screen.findByText(blog.name);
+    await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
+    );
+    await screen.findByRole('alert');
+    expect(readStoredFlags()).toEqual({ blog: false });
   });
 
   it('cancelar deja todo como estaba', async () => {

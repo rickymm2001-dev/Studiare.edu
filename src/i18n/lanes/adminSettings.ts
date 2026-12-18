@@ -31,6 +31,8 @@ export const adminSettingsText = {
     off: 'Apagada',
     /** El servidor no tiene un valor guardado y vale el de la app */
     factory: 'Valor de fábrica',
+    /** Una que el servidor lee por su cuenta y no tiene guardada. Para él está apagada, diga lo que diga la app */
+    serverUnsaved: 'Sin guardar. El servidor la toma como apagada',
     turnOn: 'Prender',
     turnOff: 'Apagar',
     turnOnFor: (name: string) => `Prender ${name}`,
@@ -41,6 +43,8 @@ export const adminSettingsText = {
     confirmOff: 'Queda apagada para todos los alumnos en cuanto abran o recarguen la app.',
     turnedOn: (name: string) => `Listo. ${name} quedó prendida.`,
     turnedOff: (name: string) => `Listo. ${name} quedó apagada.`,
+    /** Va después de turnedOn o turnedOff. Lo ya abierto en esta pestaña sigue como estaba hasta recargar */
+    reloadHint: 'Recarga la página para verlo en tu propia sesión.',
     hiddenNote:
       'No salen aquí el segundo factor obligatorio, que solo cambia el dueño, ni las funciones de la edición que está en pausa.',
     groups: {
