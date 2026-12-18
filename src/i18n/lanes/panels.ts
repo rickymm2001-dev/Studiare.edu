@@ -948,6 +948,10 @@ export const panelsLaneText = {
       videoListLabel: 'Videos de la clase',
       videoPart: (part: number) => `Video ${part}`,
       videoFallback: 'Todavía en YouTube. Falta subir el original',
+      // Cuando la subida no está disponible no se pide subir nada
+      videoFallbackPlain: 'En YouTube',
+      videoUnavailable:
+        'La subida de video todavía no está lista en el servidor, así que por ahora no se puede subir desde aquí. Avísale al administrador.',
       videoReady: 'Video cargado',
       videoIncomplete: 'Subida incompleta. Vuelve a subirlo',
       videoUploadingNow: 'Subiendo. Todavía no se puede ver',

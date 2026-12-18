@@ -49,6 +49,46 @@ describe('requestVideoUpload', () => {
       reason: 'failed',
     });
   });
+
+  it('una función sin publicar contesta 404 sin código, y eso es not_configured y no un problema de internet', async () => {
+    const missing = cloudWith({
+      error: {
+        context: new Response('{"code":"NOT_FOUND","message":"Requested function was not found"}', {
+          status: 404,
+        }),
+      },
+    });
+    expect(await requestVideoUpload(missing, { lessonId: 'L' })).toEqual({
+      ok: false,
+      reason: 'not_configured',
+    });
+    // Un 404 sin cuerpo JSON también
+    const bare = cloudWith({ error: { context: new Response('Not Found', { status: 404 }) } });
+    expect(await requestVideoUpload(bare, { lessonId: 'L' })).toEqual({
+      ok: false,
+      reason: 'not_configured',
+    });
+  });
+
+  it('otra falla sin código sigue siendo failed, y un 404 con código propio no se toma por función sin publicar', async () => {
+    const broken = cloudWith({ error: { context: new Response('boom', { status: 500 }) } });
+    expect(await requestVideoUpload(broken, { lessonId: 'L' })).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+    const offline = cloudWith({ error: new Error('Failed to fetch') });
+    expect(await requestVideoUpload(offline, { lessonId: 'L' })).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+    const coded = cloudWith({
+      error: { context: new Response('{"error":"lesson_gone"}', { status: 404 }) },
+    });
+    expect(await requestVideoUpload(coded, { lessonId: 'L' })).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+  });
 });
 
 /** Un Bunny falso con TUS. Guarda los bytes recibidos y puede fallar una parte */

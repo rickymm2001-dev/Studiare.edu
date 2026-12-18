@@ -21,3 +21,9 @@ export async function functionErrorCode(error: unknown): Promise<string | null> 
   const code = (await functionErrorBody(error))?.error;
   return typeof code === 'string' ? code : null;
 }
+
+/** El estado HTTP con que contestó la función, o null si la respuesta no llegó */
+export function functionErrorStatus(error: unknown): number | null {
+  const context = (error as { context?: unknown } | null)?.context;
+  return context instanceof Response ? context.status : null;
+}

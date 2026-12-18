@@ -843,8 +843,7 @@ export type FileFailure =
   'forbidden' | 'too_large' | 'type' | 'rejected' | 'unauthorized' | 'unavailable' | 'failed';
 export type FileResult = { ok: true } | { ok: false; reason: FileFailure };
 
-/** Tamaños que acepta lesson-file-upload. Los vuelve a revisar el servidor */
-export const FILE_LIMITS = { pdfMb: 25, imageMb: 8 } as const;
+export { FILE_LIMITS, fileLimitBytes } from './fileLimits';
 
 async function fileErrorOf(error: unknown): Promise<FileFailure> {
   const code = await functionErrorCode(error);

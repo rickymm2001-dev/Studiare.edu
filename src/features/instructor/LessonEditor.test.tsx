@@ -11,6 +11,7 @@ import type { Playback, PlaybackResult } from '@/data/video/lessonVideo';
 import { t } from '@/i18n/es-MX';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { LessonEditor } from './LessonEditor';
+import { resetVideoUploadAvailability } from './videoUploadAvailability';
 
 // La nube que ve el reproductor. Casi siempre no hay. Una prueba pone una falsa para ver si el reproductor del panel
 // manda avance por el camino de siempre (getCloud y la función lesson-progress)
@@ -27,6 +28,8 @@ afterEach(() => {
   playerCloud.current = null;
   // Lo que el panel recuerda de las subidas incompletas vive en la pestaña
   sessionStorage.clear();
+  // Y si la subida de video ya contestó que no está lista vive en la página
+  resetVideoUploadAvailability();
 });
 
 const text = panelsLaneText.instructor;
@@ -165,6 +168,80 @@ describe('los archivos de la clase', () => {
     await user.click(screen.getByRole('button', { name: text.lesson.fileUpload }));
     expect(await screen.findByText(text.lesson.fileFailed.type)).toBeVisible();
     expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  const fileInput = () =>
+    screen.getByLabelText(`${text.lesson.fileChooseLabel} ${text.lesson.fileChoose}`);
+  /** Un archivo del tamaño pedido sin llenar la memoria de bytes */
+  const sized = (name: string, type: string, megabytes: number) => {
+    const file = new File(['x'], name, { type });
+    Object.defineProperty(file, 'size', { value: megabytes * 1024 * 1024 });
+    return file;
+  };
+
+  it('sin nombre escrito, el archivo se llama como el archivo pero sin su extensión', async () => {
+    const api = withLesson();
+    const user = userEvent.setup();
+    open(api);
+    await screen.findByText('Apuntes');
+    const file = new File(['x'], 'Guía de estudio v2.pdf', { type: 'application/pdf' });
+    fireEvent.change(fileInput(), { target: { files: [file] } });
+    await user.click(screen.getByRole('button', { name: text.lesson.fileUpload }));
+    await waitFor(() => {
+      expect(api.uploadLessonFile).toHaveBeenCalledWith(L1, file, 'Guía de estudio v2');
+    });
+  });
+
+  it('un archivo que es pura extensión conserva su nombre, y el nombre escrito manda', async () => {
+    const api = withLesson();
+    const user = userEvent.setup();
+    open(api);
+    await screen.findByText('Apuntes');
+    const hidden = new File(['x'], '.pdf', { type: 'application/pdf' });
+    fireEvent.change(fileInput(), { target: { files: [hidden] } });
+    await user.click(screen.getByRole('button', { name: text.lesson.fileUpload }));
+    await waitFor(() => {
+      expect(api.uploadLessonFile).toHaveBeenCalledWith(L1, hidden, '.pdf');
+    });
+    expect(await screen.findByText(text.lesson.fileUploaded)).toBeVisible();
+    const named = new File(['x'], 'esquema.png', { type: 'image/png' });
+    fireEvent.change(fileInput(), { target: { files: [named] } });
+    await user.type(screen.getByLabelText(text.lesson.fileNameLabel), 'Esquema del corazón');
+    await user.click(screen.getByRole('button', { name: text.lesson.fileUpload }));
+    await waitFor(() => {
+      expect(api.uploadLessonFile).toHaveBeenCalledWith(L1, named, 'Esquema del corazón');
+    });
+  });
+
+  it('una imagen de más de 8 MB se rechaza antes de subirla, y un PDF de ese tamaño sí sube', async () => {
+    const api = withLesson();
+    const user = userEvent.setup();
+    open(api);
+    await screen.findByText('Apuntes');
+    fireEvent.change(fileInput(), { target: { files: [sized('foto.jpg', 'image/jpeg', 9)] } });
+    await user.click(screen.getByRole('button', { name: text.lesson.fileUpload }));
+    expect(await screen.findByText(text.lesson.fileFailed.too_large)).toBeVisible();
+    expect(api.uploadLessonFile).not.toHaveBeenCalled();
+    // El mismo tamaño en PDF cabe en su tope de 25 MB
+    const pdf = sized('atlas.pdf', 'application/pdf', 9);
+    fireEvent.change(fileInput(), { target: { files: [pdf] } });
+    await user.click(screen.getByRole('button', { name: text.lesson.fileUpload }));
+    await waitFor(() => {
+      expect(api.uploadLessonFile).toHaveBeenCalledWith(L1, pdf, 'atlas');
+    });
+  });
+
+  it('un PDF de más de 25 MB tampoco se sube', async () => {
+    const api = withLesson();
+    const user = userEvent.setup();
+    open(api);
+    await screen.findByText('Apuntes');
+    fireEvent.change(fileInput(), {
+      target: { files: [sized('enorme.pdf', 'application/pdf', 26)] },
+    });
+    await user.click(screen.getByRole('button', { name: text.lesson.fileUpload }));
+    expect(await screen.findByText(text.lesson.fileFailed.too_large)).toBeVisible();
+    expect(api.uploadLessonFile).not.toHaveBeenCalled();
   });
 
   it('quitar un archivo pide confirmación', async () => {
@@ -314,9 +391,77 @@ describe('el video de la clase', () => {
     expect(
       await screen.findByText(`${text.lesson.videoDone} ${text.lesson.videoDurationUnread}`),
     ).toBeVisible();
-    expect(api.uploadLessonVideo.mock.calls[0]?.[0]).toMatchObject({ lessonId: L1, part: 1 });
+    // Sin título. Con el nombre de la clase todas las partes se llamaban igual para el alumno
+    expect(api.uploadLessonVideo.mock.calls[0]?.[0]).toMatchObject({
+      lessonId: L1,
+      part: 1,
+      title: '',
+    });
     expect(api.updateLesson).not.toHaveBeenCalled();
     expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('si la subida no está lista en el servidor lo dice claro y deja de ofrecer subir', async () => {
+    const api = withLesson({
+      getLesson: () => Promise.resolve(ok({ ...LESSON, assets: [YOUTUBE] })),
+      uploadLessonVideo: () =>
+        Promise.resolve({ ok: false, reason: 'not_configured', incomplete: false }),
+    });
+    const user = userEvent.setup();
+    const { onChanged } = open(api);
+    // Antes del primer intento se sugiere subir el original de lo que sigue en YouTube
+    expect(await screen.findByLabelText(text.lesson.partLabel)).toHaveValue('1');
+    expect(screen.getByText(text.lesson.videoFallback)).toBeVisible();
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(await screen.findByText(text.lesson.videoUnavailable)).toBeVisible();
+    // Nada de revisar la conexión, y ya no hay a qué picarle
+    expect(screen.queryByText(text.lesson.videoFailed.failed)).toBeNull();
+    expect(screen.queryByRole('button', { name: text.lesson.videoUpload })).toBeNull();
+    expect(screen.queryByLabelText(text.lesson.partLabel)).toBeNull();
+    expect(
+      screen.queryByLabelText(`${text.lesson.videoFileLabel} ${text.lesson.videoChoose}`),
+    ).toBeNull();
+    // El video de YouTube se sigue viendo, pero ya no pide su original
+    expect(screen.queryByText(text.lesson.videoFallback)).toBeNull();
+    expect(screen.getByText(text.lesson.videoFallbackPlain)).toBeVisible();
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it('otra clase abierta después tampoco invita a subir, sin volver a preguntarle al servidor', async () => {
+    const first = withLesson({
+      uploadLessonVideo: () =>
+        Promise.resolve({ ok: false, reason: 'not_configured', incomplete: false }),
+    });
+    const user = userEvent.setup();
+    open(first);
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(await screen.findByText(text.lesson.videoUnavailable)).toBeVisible();
+    cleanup();
+    const second = withLesson({
+      getLesson: () => Promise.resolve(ok({ ...LESSON, assets: [YOUTUBE] })),
+    });
+    open(second);
+    expect(await screen.findByText(text.lesson.videoUnavailable)).toBeVisible();
+    expect(screen.getByText(text.lesson.videoFallbackPlain)).toBeVisible();
+    expect(screen.queryByRole('button', { name: text.lesson.videoUpload })).toBeNull();
+    expect(second.uploadLessonVideo).not.toHaveBeenCalled();
+  });
+
+  it('una falla de red sí deja reintentar', async () => {
+    const api = withLesson({
+      uploadLessonVideo: () => Promise.resolve({ ok: false, reason: 'failed', incomplete: false }),
+    });
+    const user = userEvent.setup();
+    open(api);
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(await screen.findByText(text.lesson.videoFailed.failed)).toBeVisible();
+    expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoUnavailable)).toBeNull();
   });
 
   it('con un solo video, la duración de la clase se toma del archivo al subirlo', async () => {

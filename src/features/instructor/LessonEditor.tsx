@@ -15,7 +15,7 @@ import {
 } from 'react';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { InstructorApi } from '@/data/instructor/api';
-import { FILE_LIMITS, type LessonDetail } from '@/data/instructor/instructorApi';
+import { fileLimitBytes, type LessonDetail } from '@/data/instructor/instructorApi';
 import type { ContentStatus } from '@/data/instructor/schemas';
 import type { LessonPlayerProps } from '@/features/video/LessonPlayer';
 import { Badge } from '@/ui/components/badge';
@@ -40,6 +40,7 @@ import { useLeaveGuard } from '@/features/shared/useLeaveGuard';
 import { useScopeBusy, useUnsavedChanges } from './useUnsavedChanges';
 import { readIncompleteUploads, saveIncompleteUploads } from './incompleteUploads';
 import { readVideoDuration, type ReadVideoDuration } from './videoFileDuration';
+import { markVideoUploadUnavailable, useVideoUploadUnavailable } from './videoUploadAvailability';
 
 const copy = text.lesson;
 
@@ -337,6 +338,9 @@ function VideoPanel({
   });
   // El video que se está subiendo ahora. Desde que empieza, el servidor ya apunta a él y todavía no se puede ver
   const [uploading, setUploading] = useState<number | null>(null);
+  // El servidor ya contestó en esta página que la subida de video no está lista. Desde entonces no se invita a subir,
+  // tampoco el original de lo que sigue en YouTube
+  const unavailable = useVideoUploadUnavailable();
   // Lo que eligió el instructor. Vacío es un video más, un número es el video que se cambia por este, y null es que
   // no ha elegido y vale lo sugerido
   const [choice, setChoice] = useState<string | null>(null);
@@ -409,7 +413,9 @@ function VideoPanel({
       signal: controller.signal,
       lessonId: lesson.id,
       part: partNumber,
-      title: lesson.title,
+      // Sin título. Con el nombre de la clase todas las partes se llamaban igual en el reproductor. Vacío, el alumno
+      // ve «Parte N», y al cambiar un video el servidor conserva el título que esa parte ya tuviera
+      title: '',
       file,
       onProgress: (done, total) => {
         setSent({ sent: done, total });
@@ -463,6 +469,11 @@ function VideoPanel({
     if (!result.incomplete) {
       // El servidor no cambió la clase. La parte queda como estaba antes de este intento
       markIncomplete(partNumber, wasIncomplete);
+      if (!cancelled && result.reason === 'not_configured') {
+        // No es algo que el instructor pueda arreglar reintentando. El aviso fijo toma el lugar del botón
+        markVideoUploadUnavailable();
+        return;
+      }
       setNote({ kind: 'error', text: copy.videoFailed[cancelled ? 'aborted' : result.reason] });
       return;
     }
@@ -501,8 +512,11 @@ function VideoPanel({
                     {copy.videoIncomplete}
                   </Badge>
                 ) : video.source === 'youtube' ? (
-                  <Badge variant="warning" className="whitespace-normal">
-                    {copy.videoFallback}
+                  <Badge
+                    variant={unavailable ? 'neutral' : 'warning'}
+                    className="whitespace-normal"
+                  >
+                    {unavailable ? copy.videoFallbackPlain : copy.videoFallback}
                   </Badge>
                 ) : (
                   <span>{copy.videoReady}</span>
@@ -548,79 +562,97 @@ function VideoPanel({
           <p className="text-sm text-fg-muted">{copy.videoViewHint}</p>
         </div>
       ) : null}
-      {videos.length > 0 ? (
-        <SelectField
-          className="max-w-xl"
-          label={copy.partLabel}
-          value={replaces}
-          disabled={busy}
-          // Lo que quedó incompleto ya no lo ve nadie. El aviso es para lo que hoy sí se ve
-          {...(replaces !== '' && !incomplete.includes(Number(replaces))
-            ? { hint: copy.partReplaceHint }
-            : {})}
-          options={[
-            { value: '', label: copy.partNew(nextPart) },
-            ...videos.map((video) => ({
-              value: String(video.part),
-              // El que está subiendo ahora ya va anotado como incompleto, pero todavía no falló
-              label:
-                incomplete.includes(video.part) && uploading !== video.part
-                  ? copy.partRetry(video.part)
-                  : video.source === 'youtube'
-                    ? copy.partOriginal(video.part)
-                    : copy.partReplace(video.part),
-            })),
-          ]}
-          onChange={(event) => {
-            setChoice(event.target.value);
-          }}
-        />
-      ) : null}
-      <div className="flex flex-col gap-1">
-        <span id={labelId} className="font-semibold">
-          {copy.videoFileLabel}
-        </span>
-        <FileChooser
-          id={`${labelId}-video`}
-          labelledBy={labelId}
-          accept="video/*"
-          disabled={busy}
-          fileName={file?.name ?? null}
-          chooseText={copy.videoChoose}
-          emptyText={copy.videoNone}
-          onChoose={(chosen) => {
-            choose(chosen ?? null);
-          }}
-        />
-        {file && length?.file === file ? (
-          <p className="text-sm text-fg-muted">
-            {length.seconds === null
-              ? copy.videoFileDurationUnknown
-              : copy.videoFileDuration(copy.videoLength(length.seconds))}
-          </p>
-        ) : null}
-      </div>
-      {sent ? (
-        <ProgressBar value={sent.sent} max={sent.total} label={copy.videoProgress(percent)} />
-      ) : null}
-      <div>
-        <Button disabled={busy || !file} onClick={() => void upload()}>
-          {uploading !== null ? copy.videoUploading : busy ? copy.videoFinishing : copy.videoUpload}
-        </Button>
-        {uploading !== null ? (
-          <Button
-            variant="ghost"
-            className="ml-2"
-            onClick={() => {
-              uploadAbort.current?.abort();
-            }}
-          >
-            {copy.videoCancel}
-          </Button>
-        ) : null}
-      </div>
+      {unavailable ? (
+        <p role="status" className="rounded-lg bg-muted p-3 text-sm">
+          {copy.videoUnavailable}
+        </p>
+      ) : (
+        <>
+          {videos.length > 0 ? (
+            <SelectField
+              className="max-w-xl"
+              label={copy.partLabel}
+              value={replaces}
+              disabled={busy}
+              // Lo que quedó incompleto ya no lo ve nadie. El aviso es para lo que hoy sí se ve
+              {...(replaces !== '' && !incomplete.includes(Number(replaces))
+                ? { hint: copy.partReplaceHint }
+                : {})}
+              options={[
+                { value: '', label: copy.partNew(nextPart) },
+                ...videos.map((video) => ({
+                  value: String(video.part),
+                  // El que está subiendo ahora ya va anotado como incompleto, pero todavía no falló
+                  label:
+                    incomplete.includes(video.part) && uploading !== video.part
+                      ? copy.partRetry(video.part)
+                      : video.source === 'youtube'
+                        ? copy.partOriginal(video.part)
+                        : copy.partReplace(video.part),
+                })),
+              ]}
+              onChange={(event) => {
+                setChoice(event.target.value);
+              }}
+            />
+          ) : null}
+          <div className="flex flex-col gap-1">
+            <span id={labelId} className="font-semibold">
+              {copy.videoFileLabel}
+            </span>
+            <FileChooser
+              id={`${labelId}-video`}
+              labelledBy={labelId}
+              accept="video/*"
+              disabled={busy}
+              fileName={file?.name ?? null}
+              chooseText={copy.videoChoose}
+              emptyText={copy.videoNone}
+              onChoose={(chosen) => {
+                choose(chosen ?? null);
+              }}
+            />
+            {file && length?.file === file ? (
+              <p className="text-sm text-fg-muted">
+                {length.seconds === null
+                  ? copy.videoFileDurationUnknown
+                  : copy.videoFileDuration(copy.videoLength(length.seconds))}
+              </p>
+            ) : null}
+          </div>
+          {sent ? (
+            <ProgressBar value={sent.sent} max={sent.total} label={copy.videoProgress(percent)} />
+          ) : null}
+          <div>
+            <Button disabled={busy || !file} onClick={() => void upload()}>
+              {uploading !== null
+                ? copy.videoUploading
+                : busy
+                  ? copy.videoFinishing
+                  : copy.videoUpload}
+            </Button>
+            {uploading !== null ? (
+              <Button
+                variant="ghost"
+                className="ml-2"
+                onClick={() => {
+                  uploadAbort.current?.abort();
+                }}
+              >
+                {copy.videoCancel}
+              </Button>
+            ) : null}
+          </div>
+        </>
+      )}
     </Section>
   );
+}
+
+/** El nombre de un archivo sin su extensión, para proponerlo como el nombre que ve el alumno */
+function baseName(fileName: string): string {
+  const base = fileName.replace(/\.[^./\\]+$/, '').trim();
+  return base === '' ? fileName : base;
 }
 
 function FilesPanel({
@@ -642,8 +674,9 @@ function FilesPanel({
   const { note, setNote } = useActionNote();
   useScopeBusy(busy);
 
-  const tooBig = (candidate: File) =>
-    candidate.size > Math.max(FILE_LIMITS.pdfMb, FILE_LIMITS.imageMb) * 1024 * 1024;
+  // El tope depende de lo que es. Una imagen de más de su tope se rechaza aquí, sin subirla completa para que el
+  // servidor la rechace. El servidor decide el tipo por el contenido y vuelve a revisar el tamaño
+  const tooBig = (candidate: File) => candidate.size > fileLimitBytes(candidate.type);
 
   const upload = async () => {
     if (!file) return;
@@ -653,7 +686,7 @@ function FilesPanel({
     }
     setBusy(true);
     setNote(null);
-    const result = await api.uploadLessonFile(lesson.id, file, name.trim() || file.name);
+    const result = await api.uploadLessonFile(lesson.id, file, name.trim() || baseName(file.name));
     setBusy(false);
     if (result.ok) {
       setNote({ kind: 'ok', text: copy.fileUploaded });

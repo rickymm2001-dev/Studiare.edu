@@ -10,7 +10,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { BUNNY_UPLOAD_ORIGIN } from '@/config/csp';
-import { functionErrorCode } from '@/data/payments/functionError';
+import { functionErrorCode, functionErrorStatus } from '@/data/payments/functionError';
 
 const TargetSchema = z.object({
   videoId: z.string(),
@@ -51,6 +51,11 @@ export async function requestVideoUpload(
         code === 'provider'
       ) {
         return { ok: false, reason: code };
+      }
+      // Una función que todavía no se publica no contesta con nuestro JSON. La puerta de Supabase responde 404 sin el
+      // campo error. No es un problema de internet de quien sube, es que la subida no está lista en el servidor
+      if (code === null && functionErrorStatus(reply.error) === 404) {
+        return { ok: false, reason: 'not_configured' };
       }
       return { ok: false, reason: 'failed' };
     }
