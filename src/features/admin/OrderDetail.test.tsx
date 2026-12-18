@@ -1,16 +1,25 @@
 // @vitest-environment jsdom
-// El detalle de una compra, el CSV del buscador y lo que pasa cuando el servidor todavía no tiene el buscador (la
-// migración 20270121000003 sin aplicar). Lo demás de Compras está en OrdersSection.test.tsx
+// El detalle de una compra, el CSV del buscador, volver a consultar el pago de una compra pendiente y lo que pasa cuando
+// el servidor todavía no tiene el buscador (la migración 20270121000003 sin aplicar). Lo demás de Compras está en
+// OrdersSection.test.tsx
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { NO_ORDER_FILTERS, type FoundOrder, type OrderSearchApi } from '@/data/admin/orders/types';
+import type { PaymentRecheck, PaymentRecheckResult } from '@/data/admin/orders/paymentRecheck';
+import {
+  NO_ORDER_FILTERS,
+  type FoundOrder,
+  type OrderDetail,
+  type OrderSearchApi,
+} from '@/data/admin/orders/types';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 
+import { OrderDetailPanel } from './OrderDetail';
 import { OrdersSection } from './OrdersSection';
+import { showDate } from './courseAdminDates';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
 import { downloadTextFile } from './downloadTextFile';
 import { AT, DETAIL, FOUND, O1, ORDER, U1, fakeSearch, oldServer } from './orderSearchFakes';
@@ -258,6 +267,230 @@ describe('el detalle de una compra', () => {
     expect(await within(region).findByText(/No hubo conexión con el servidor/)).toBeInTheDocument();
     await user.click(within(region).getByRole('button', { name: 'Intentar de nuevo' }));
     expect(await within(region).findByText(labels.missing)).toBeInTheDocument();
+  });
+});
+
+describe('volver a consultar el pago de una compra pendiente', () => {
+  const CHECKOUT = '33333333-3333-4333-8333-333333333333';
+  const recheckCopy = labels.recheck;
+  const failed = panelsLaneText.courseAdmin.failed;
+  const PENDING = (patch: Partial<OrderDetail> = {}) =>
+    DETAIL({
+      status: 'pending',
+      paidAt: null,
+      access: null,
+      paymentIntentId: null,
+      checkoutId: CHECKOUT,
+      checkoutItems: 1,
+      checkoutChargedMxn: 2,
+      ...patch,
+    });
+  const answers = (result: PaymentRecheckResult) =>
+    vi.fn<PaymentRecheck>(() => Promise.resolve(result));
+
+  /** El detalle solo, con la consulta inyectada. Cada lectura del detalle regresa la siguiente de la lista */
+  const mount = (recheck: PaymentRecheck, details: (OrderDetail | null)[] = [PENDING()]) => {
+    let reads = 0;
+    const load = vi.fn<OrderSearchApi['detail']>(() => {
+      const value = details[Math.min(reads, details.length - 1)] ?? null;
+      reads += 1;
+      return Promise.resolve(ok(value));
+    });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <OrderDetailPanel order={FOUND({ status: 'pending' })} load={load} recheck={recheck} />
+      </MemoryRouter>,
+    );
+    return { user, load };
+  };
+  const ask = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: recheckCopy.button }));
+    const dialog = await screen.findByRole('alertdialog', { name: recheckCopy.confirmTitle });
+    await user.click(within(dialog).getByRole('button', { name: recheckCopy.confirm }));
+  };
+
+  it('el botón sale solo en una compra del carrito que sigue pendiente', async () => {
+    const rows = [
+      FOUND({ status: 'pending', title: 'Del carrito' }),
+      FOUND({ id: 'b', status: 'pending', title: 'Sin carrito' }),
+      FOUND({ id: 'c', title: 'Pagada' }),
+    ];
+    const found = fakeSearch({
+      search: () => Promise.resolve(ok({ rows, total: rows.length })),
+      detail: (id) =>
+        Promise.resolve(
+          ok(
+            id === O1
+              ? PENDING()
+              : id === 'b'
+                ? PENDING({ checkoutId: null, checkoutItems: null, checkoutChargedMxn: null })
+                : DETAIL({ checkoutId: CHECKOUT, checkoutItems: 1, checkoutChargedMxn: 2 }),
+          ),
+        ),
+    });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <OrdersSection api={fakeApi()} searchApi={found} />
+      </MemoryRouter>,
+    );
+    await user.click(
+      await screen.findByRole('button', { name: labels.openFor('Del carrito', 'Ana') }),
+    );
+    const cart = await screen.findByRole('region', { name: labels.regionLabel('Del carrito') });
+    expect(
+      await within(cart).findByRole('button', { name: recheckCopy.button }),
+    ).toBeInTheDocument();
+    expect(within(cart).getByText(recheckCopy.hint)).toBeInTheDocument();
+    // Sin oprimir nada no hay confirmación ni respuesta
+    expect(within(cart).queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(within(cart).queryByRole('status')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: labels.openFor('Sin carrito', 'Ana') }));
+    const single = await screen.findByRole('region', { name: labels.regionLabel('Sin carrito') });
+    expect(await within(single).findByText(labels.accessNone)).toBeInTheDocument();
+    expect(within(single).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(single).queryByText(recheckCopy.title)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: labels.openFor('Pagada', 'Ana') }));
+    const paid = await screen.findByRole('region', { name: labels.regionLabel('Pagada') });
+    expect(await within(paid).findByText(labels.accessStates.active)).toBeInTheDocument();
+    expect(within(paid).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('pide una confirmación corta, y cancelar no consulta nada', async () => {
+    const recheck = answers({ ok: true, status: 'paid', expiresAt: null });
+    const { user, load } = mount(recheck);
+    const button = await screen.findByRole('button', { name: recheckCopy.button });
+    await user.click(button);
+    const dialog = await screen.findByRole('alertdialog', { name: recheckCopy.confirmTitle });
+    expect(dialog).toHaveAccessibleDescription(recheckCopy.confirmBody);
+    expect(recheck).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(recheck).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalledTimes(1);
+    // El foco vuelve al botón que abrió la confirmación
+    expect(button).toHaveFocus();
+  });
+
+  it('si ya estaba pagada en la pasarela lo dice y vuelve a leer el detalle', async () => {
+    const recheck = answers({ ok: true, status: 'paid', expiresAt: null });
+    const { user, load } = mount(recheck, [PENDING(), DETAIL({ checkoutId: CHECKOUT })]);
+    await ask(user);
+    expect(await screen.findByRole('status')).toHaveTextContent(recheckCopy.outcomes.paid);
+    expect(recheck).toHaveBeenCalledTimes(1);
+    expect(recheck).toHaveBeenCalledWith(CHECKOUT);
+    await waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+    // Ya pagada, el botón se va y el texto de la respuesta se queda
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: recheckCopy.button })).not.toBeInTheDocument();
+    });
+    expect(screen.getByText(labels.accessStates.active)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(recheckCopy.outcomes.paid);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['already_paid', true],
+    ['closed', true],
+    ['amount_mismatch', true],
+    ['needs_review', true],
+    ['not_found', true],
+    ['still_pending', false],
+    ['no_reference', false],
+  ] as const)('con %s dice su texto', async (status, reloads) => {
+    const recheck = answers({ ok: true, status, expiresAt: null });
+    const { user, load } = mount(recheck);
+    await ask(user);
+    expect(await screen.findByRole('status')).toHaveTextContent(recheckCopy.outcomes[status]);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(reloads ? 2 : 1);
+    });
+    expect(recheck).toHaveBeenCalledTimes(1);
+  });
+
+  it('una que sigue pendiente dice cuándo vence, si el servidor lo sabe', async () => {
+    const expiresAt = '2027-03-12T18:00:00.000Z';
+    const recheck = answers({ ok: true, status: 'still_pending', expiresAt });
+    const { user, load } = mount(recheck);
+    await ask(user);
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      recheckCopy.stillPendingUntil(showDate(expiresAt)),
+    );
+    // Sigue pendiente, así que se puede volver a consultar
+    expect(screen.getByRole('button', { name: recheckCopy.button })).toBeEnabled();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('si la herramienta todavía no está en el servidor lo dice, y no manda a revisar el internet', async () => {
+    const recheck = answers({ ok: false, reason: 'unavailable' });
+    const { user, load } = mount(recheck);
+    await ask(user);
+    const note = await screen.findByRole('status');
+    expect(note).toHaveTextContent(recheckCopy.unavailable);
+    expect(note).not.toHaveTextContent(/internet/i);
+    expect(note).toHaveTextContent(/No es un problema de tu conexión/);
+    expect(screen.queryByText(failed.network)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['provider', recheckCopy.provider],
+    ['network', failed.network],
+    ['unauthorized', failed.no_session],
+    ['forbidden', failed.not_admin],
+    ['failed', failed.unknown],
+  ] as const)('si falla con %s lo dice como alerta y deja reintentar', async (reason, message) => {
+    const recheck = answers({ ok: false, reason });
+    const { user, load } = mount(recheck);
+    await ask(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: recheckCopy.button })).toBeEnabled();
+    expect(load).toHaveBeenCalledTimes(1);
+    // Volver a consultar quita el texto anterior
+    await user.click(screen.getByRole('button', { name: recheckCopy.button }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('mientras consulta no deja consultar dos veces', async () => {
+    let finish: (result: PaymentRecheckResult) => void = () => undefined;
+    const recheck = vi.fn<PaymentRecheck>(
+      () =>
+        new Promise<PaymentRecheckResult>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { user } = mount(recheck);
+    await ask(user);
+    const busy = await screen.findByRole('button', { name: recheckCopy.busy });
+    expect(busy).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: recheckCopy.button })).toBeDisabled();
+    await user.click(busy);
+    expect(recheck).toHaveBeenCalledTimes(1);
+    finish({ ok: true, status: 'still_pending', expiresAt: null });
+    expect(await screen.findByRole('status')).toHaveTextContent(recheckCopy.outcomes.still_pending);
+    expect(screen.getByRole('button', { name: recheckCopy.button })).toBeEnabled();
+  });
+
+  it('ningún texto de la consulta lleva montos ni el signo de pesos', () => {
+    const texts = [
+      recheckCopy.title,
+      recheckCopy.hint,
+      recheckCopy.confirmBody,
+      recheckCopy.unavailable,
+      recheckCopy.provider,
+      recheckCopy.stillPendingUntil('mañana'),
+      ...Object.values(recheckCopy.outcomes),
+    ];
+    for (const value of texts) expect(value).not.toMatch(/[$\d]/);
   });
 });
 

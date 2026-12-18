@@ -1,17 +1,24 @@
 // El detalle de una compra, debajo de su renglón. Qué se compró con sus nombres, monto y moneda, cupón, pasarela e
-// identificadores, fechas, el acceso que generó con su vigencia y si tiene devolución. Solo lee. Sirve para contestar
+// identificadores, fechas, el acceso que generó con su vigencia y si tiene devolución. Sirve para contestar
 // «pagué y no tengo acceso», así que una pagada sin acceso se dice con todas sus letras. El enlace a la ficha del alumno
 // lleva su cuenta en el estado de la navegación y no en la dirección. Si el servidor todavía no tiene el detalle
-// (la migración sin aplicar) lo dice claro y deja a la vista lo que ya trae la lista
-import { useEffect, useState, type ReactNode } from 'react';
+// (la migración sin aplicar) lo dice claro y deja a la vista lo que ya trae la lista. Solo lee, salvo en una compra del
+// carrito que sigue pendiente, donde deja volver a consultar el pago en la pasarela por si su aviso se perdió
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { AdminOrder } from '@/data/admin/courses/courseAdminApi';
 import { formatMxn } from '@/data/admin/courses/money';
+import {
+  recheckPayment,
+  type PaymentRecheck,
+  type PaymentRecheckResult,
+} from '@/data/admin/orders/paymentRecheck';
 import type { OrderDetail, OrderSearchApi } from '@/data/admin/orders/types';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { Badge } from '@/ui/components/badge';
+import { Button } from '@/ui/components/button';
 import { LoadingState } from '@/ui/states/states';
-import { FailureNotice } from './CourseAdminShared';
+import { ConfirmPanel, FailureNotice } from './CourseAdminShared';
 import { text, type Failure } from './courseAdminState';
 import { showDate } from './courseAdminDates';
 import { targetState } from './panelTarget';
@@ -252,16 +259,122 @@ function FullDetail({ detail }: { detail: OrderDetail }) {
   );
 }
 
+const recheckCopy = labels.recheck;
+
+type RecheckTone = 'success' | 'warning' | 'danger';
+interface RecheckNote {
+  tone: RecheckTone;
+  text: string;
+}
+
+const RECHECK_TONES: Record<RecheckTone, string> = {
+  success: 'bg-success-soft text-success',
+  warning: 'bg-warning-soft font-medium text-warning',
+  danger: 'bg-danger-soft text-danger',
+};
+
+/** Lo que se le dice al administrador con cada respuesta de la consulta */
+function recheckNote(result: PaymentRecheckResult): RecheckNote {
+  if (!result.ok) {
+    // Que la herramienta todavía no esté en el servidor no es un fallo de conexión, y se dice aparte
+    if (result.reason === 'unavailable') return { tone: 'warning', text: recheckCopy.unavailable };
+    if (result.reason === 'provider') return { tone: 'danger', text: recheckCopy.provider };
+    if (result.reason === 'unauthorized') return { tone: 'danger', text: text.failed.no_session };
+    if (result.reason === 'forbidden') return { tone: 'danger', text: text.failed.not_admin };
+    if (result.reason === 'network') return { tone: 'danger', text: text.failed.network };
+    return { tone: 'danger', text: text.failed.unknown };
+  }
+  if (result.status === 'still_pending' && result.expiresAt !== null) {
+    return { tone: 'warning', text: recheckCopy.stillPendingUntil(showDate(result.expiresAt)) };
+  }
+  const paid = result.status === 'paid' || result.status === 'already_paid';
+  return { tone: paid ? 'success' : 'warning', text: recheckCopy.outcomes[result.status] };
+}
+
+/** Las respuestas que dejan la compra igual que estaba. Con las demás se vuelve a leer el detalle */
+const leavesOrderAsIs = (result: PaymentRecheckResult): boolean =>
+  !result.ok || result.status === 'still_pending' || result.status === 'no_reference';
+
+/**
+ * Volver a consultar el pago. El botón sale solo en una compra del carrito que sigue pendiente, pide una confirmación corta
+ * y dice lo que contestó el servidor. El texto de la respuesta se queda aunque la compra ya no esté pendiente
+ */
+function RecheckGroup({
+  canAsk,
+  step,
+  note,
+  onAsk,
+  onConfirm,
+  onCancel,
+}: {
+  canAsk: boolean;
+  step: 'idle' | 'confirming' | 'busy';
+  note: RecheckNote | null;
+  onAsk: () => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  if (!canAsk && note === null) return null;
+  return (
+    <Group title={recheckCopy.title}>
+      {canAsk ? <p className="text-sm text-fg-muted">{recheckCopy.hint}</p> : null}
+      {/* El botón se queda mientras se confirma, para que el foco vuelva a él al cerrar la confirmación */}
+      {canAsk ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          className="self-start"
+          disabled={step === 'busy'}
+          onClick={onAsk}
+        >
+          {recheckCopy.button}
+        </Button>
+      ) : null}
+      {canAsk && step !== 'idle' ? (
+        <ConfirmPanel
+          tone="primary"
+          title={recheckCopy.confirmTitle}
+          body={recheckCopy.confirmBody}
+          confirmLabel={step === 'busy' ? recheckCopy.busy : recheckCopy.confirm}
+          busy={step === 'busy'}
+          onConfirm={onConfirm}
+          onCancel={onCancel}
+        />
+      ) : null}
+      {note ? (
+        <p
+          role={note.tone === 'danger' ? 'alert' : 'status'}
+          className={`rounded-md p-3 text-sm ${RECHECK_TONES[note.tone]}`}
+        >
+          {note.text}
+        </p>
+      ) : null}
+    </Group>
+  );
+}
+
 export function OrderDetailPanel({
   order,
   load,
+  recheck = recheckPayment,
 }: {
   /** El renglón de la lista. Da el alumno y lo básico aunque el detalle no llegue */
   order: AdminOrder;
   load: OrderSearchApi['detail'];
+  /** La consulta del pago en el servidor. Las pruebas inyectan la suya */
+  recheck?: PaymentRecheck;
 }) {
   const [state, setState] = useState<DetailState>({ status: 'loading' });
   const [tick, setTick] = useState(0);
+  const [step, setStep] = useState<'idle' | 'confirming' | 'busy'>('idle');
+  const [note, setNote] = useState<RecheckNote | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   useEffect(() => {
     let stopped = false;
     void load(order.id).then((result) => {
@@ -275,6 +388,21 @@ export function OrderDetailPanel({
       stopped = true;
     };
   }, [load, order.id, tick]);
+
+  const detail = state.status === 'ready' ? state.value : null;
+  // Solo una compra del carrito tiene una sesión o una order que consultar en la pasarela
+  const checkoutId = detail !== null && detail.status === 'pending' ? detail.checkoutId : null;
+  const confirmRecheck = () => {
+    if (checkoutId === null || step === 'busy') return;
+    setStep('busy');
+    setNote(null);
+    void recheck(checkoutId).then((result) => {
+      if (!alive.current) return;
+      setStep('idle');
+      setNote(recheckNote(result));
+      if (!leavesOrderAsIs(result)) setTick((value) => value + 1);
+    });
+  };
 
   return (
     <section
@@ -302,6 +430,22 @@ export function OrderDetailPanel({
       ) : null}
       {state.status === 'ready' && state.value === null ? (
         <p className="text-sm text-fg-muted">{labels.missing}</p>
+      ) : null}
+      {state.status === 'ready' ? (
+        <RecheckGroup
+          canAsk={checkoutId !== null}
+          step={step}
+          note={note}
+          onAsk={() => {
+            if (step !== 'idle') return;
+            setNote(null);
+            setStep('confirming');
+          }}
+          onConfirm={confirmRecheck}
+          onCancel={() => {
+            setStep('idle');
+          }}
+        />
       ) : null}
       {state.status === 'ready' && state.value !== null ? (
         <FullDetail detail={state.value} />
