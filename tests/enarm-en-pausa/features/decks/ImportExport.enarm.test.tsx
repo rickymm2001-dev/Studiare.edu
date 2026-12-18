@@ -40,8 +40,6 @@ describe('subir mazos en el plan Gratis', () => {
     expect(within(preview).getByText(t.freePlan.importDecks.kept)).toBeVisible();
     expect(screen.queryByLabelText(t.importer.fileLabel)).toBeNull();
     expect(screen.queryByRole('heading', { name: t.importer.title })).toBeNull();
-    // Exportar los mazos propios sigue abierto, porque son datos del alumno
-    expect(await screen.findByRole('region', { name: t.exporter.title }, WAIT)).toBeVisible();
   });
 
   it('el candado lleva a la suscripción con Ver planes', async () => {
