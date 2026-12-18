@@ -121,6 +121,22 @@ describe('fetchOrderStatus', () => {
     });
   });
 
+  it('sin sesión el mismo 42501 da signed_out, y con sesión sigue siendo device', async () => {
+    const denied = (session: unknown) =>
+      ({
+        rpc: vi.fn(() => Promise.resolve({ error: { code: '42501', message: 'x' } })),
+        auth: { getSession: vi.fn(() => Promise.resolve({ data: { session } })) },
+      }) as unknown as SupabaseClient;
+    expect(await fetchOrderStatus(denied(null), ORDER)).toEqual({
+      ok: false,
+      reason: 'signed_out',
+    });
+    expect(await fetchOrderStatus(denied({ user: { id: 'u' } }), ORDER)).toEqual({
+      ok: false,
+      reason: 'device',
+    });
+  });
+
   it('un dispositivo que no es el activo da device, no un error genérico', async () => {
     expect(
       await fetchOrderStatus(cloudWith({ error: { code: '42501', message: 'x' } }), ORDER),

@@ -21,10 +21,10 @@ export type ReadySession = Extract<SessionState, { status: 'ready' }>;
  * El botón del aviso sin sesión. En pregrado lleva a entrar a la cuenta y regresa a la misma pantalla, con el mismo
  * estado de ruta que usa la compra. En el ENARM lleva a la bienvenida, donde se elige el perfil de este dispositivo
  */
-export function SignedOutAction() {
+export function SignedOutAction({ className = 'self-start' }: { className?: string }) {
   const { pathname, search, hash } = useLocation();
   return (
-    <Button asChild className="self-start">
+    <Button asChild className={className}>
       {isPregradoBuild() ? (
         <Link to={accessLaneText.paths.signIn} state={{ from: `${pathname}${search}${hash}` }}>
           <LogIn aria-hidden />

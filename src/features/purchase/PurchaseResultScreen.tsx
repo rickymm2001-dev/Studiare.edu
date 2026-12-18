@@ -11,6 +11,7 @@ import {
   defaultLoadPaymentInstructions,
   type LoadPaymentInstructions,
 } from '@/features/store/loaders';
+import { SignedOutAction } from '@/features/shared/RequireSession';
 import { loadWithCloud } from './cloudLoaders';
 import { PendingSlip } from './PaymentSlipLink';
 import { t } from '@/i18n/es-MX';
@@ -36,6 +37,7 @@ type View =
   | { kind: 'loading' }
   | { kind: 'not_found' }
   | { kind: 'device' }
+  | { kind: 'signed_out' }
   | { kind: 'error' }
   /** dueAt es la fecha de la ficha si todavía no pasa. Una fecha pasada no se dice */
   | { kind: 'order'; order: OrderStatus; dueAt: string | null };
@@ -82,7 +84,9 @@ export function PurchaseResultView({
               ? 'not_found'
               : result.reason === 'device'
                 ? 'device'
-                : 'error',
+                : result.reason === 'signed_out'
+                  ? 'signed_out'
+                  : 'error',
         });
         return;
       }
@@ -118,6 +122,9 @@ export function PurchaseResultView({
   } else if (view.kind === 'device') {
     title = text.deviceTitle;
     body = text.deviceBody;
+  } else if (view.kind === 'signed_out') {
+    title = text.signedOutTitle;
+    body = text.signedOutBody;
   } else if (view.kind === 'error') {
     title = text.errorTitle;
     body = text.errorBody;
@@ -205,8 +212,10 @@ export function PurchaseResultView({
           <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
         </Button>
       ) : null}
+      {view.kind === 'signed_out' ? <SignedOutAction className="self-center" /> : null}
       {action === null &&
       view.kind !== 'loading' &&
+      view.kind !== 'signed_out' &&
       !(order !== null && order.status === 'paid') ? (
         <Button asChild variant="secondary" className="self-center">
           <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>

@@ -538,7 +538,7 @@ test.describe('tablero de administración', () => {
     await page.goto(`${paths.admin}#${adminPanels.coupons}`);
     await page.getByRole('button', { name: coupons.editLabel('PRUEBA10') }).click();
     const form = page.getByRole('form', { name: coupons.form.editTitle('PRUEBA10') });
-    await form.getByRole('textbox', { name: coupons.form.uses }).fill('250');
+    await form.getByRole('textbox', { name: coupons.form.uses, exact: true }).fill('250');
     await form.getByRole('button', { name: coupons.form.save }).click();
     await expect(page.getByText(coupons.updated('PRUEBA10'))).toBeVisible();
     expect(money.state.coupons[0]?.maxRedemptions).toBe(250);

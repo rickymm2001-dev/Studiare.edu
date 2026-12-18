@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { isAllowedCheckoutUrl } from '@/data/payments/checkout';
 import { functionErrorBody } from '@/data/payments/functionError';
-import { CART_METHODS, type CartMethod } from './courseCheckout';
+import { CART_METHODS, deniedReason, type CartMethod } from './courseCheckout';
 
 export { CART_METHODS, type CartMethod };
 
@@ -481,7 +481,8 @@ export interface CheckoutStatus {
 }
 
 export type CheckoutStatusResult =
-  { ok: true; checkout: CheckoutStatus } | { ok: false; reason: 'not_found' | 'device' | 'failed' };
+  | { ok: true; checkout: CheckoutStatus }
+  | { ok: false; reason: 'not_found' | 'device' | 'signed_out' | 'failed' };
 
 /** Estado de una compra propia, por my_checkout_status. Otra compra o una que no existe da not_found */
 export async function fetchCheckoutStatus(
@@ -491,7 +492,8 @@ export async function fetchCheckoutStatus(
   try {
     const reply = await cloud.rpc('my_checkout_status', { p_checkout: checkoutId });
     if (reply.error) {
-      return { ok: false, reason: reply.error.code === '42501' ? 'device' : 'failed' };
+      if (reply.error.code !== '42501') return { ok: false, reason: 'failed' };
+      return { ok: false, reason: await deniedReason(cloud) };
     }
     const rows: unknown = reply.data;
     if (!Array.isArray(rows)) return { ok: false, reason: 'failed' };

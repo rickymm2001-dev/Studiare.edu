@@ -119,7 +119,22 @@ export interface OrderStatus {
 }
 
 export type OrderStatusResult =
-  { ok: true; order: OrderStatus } | { ok: false; reason: 'not_found' | 'device' | 'failed' };
+  | { ok: true; order: OrderStatus }
+  | { ok: false; reason: 'not_found' | 'device' | 'signed_out' | 'failed' };
+
+/**
+ * Por qué el servidor negó ver una compra. Sin sesión (quien vuelve de pagar en otro navegador, o con la sesión
+ * vencida) la base contesta el mismo 42501 que la barrera del dispositivo único, y decirle a esa persona que su
+ * cuenta está en otro dispositivo sería falso
+ */
+export async function deniedReason(cloud: SupabaseClient): Promise<'device' | 'signed_out'> {
+  try {
+    const { data } = await cloud.auth.getSession();
+    return data.session === null ? 'signed_out' : 'device';
+  } catch {
+    return 'device';
+  }
+}
 
 /** Estado de una orden propia, por la función my_order_status. Otra orden o una que no existe da not_found */
 export async function fetchOrderStatus(
@@ -130,7 +145,8 @@ export async function fetchOrderStatus(
     const reply = await cloud.rpc('my_order_status', { p_order: orderId });
     if (reply.error) {
       // La barrera del dispositivo único contesta 42501. El pago se registra igual, solo no se puede ver desde aquí
-      return { ok: false, reason: reply.error.code === '42501' ? 'device' : 'failed' };
+      if (reply.error.code !== '42501') return { ok: false, reason: 'failed' };
+      return { ok: false, reason: await deniedReason(cloud) };
     }
     const rows: unknown = reply.data;
     if (!Array.isArray(rows)) return { ok: false, reason: 'failed' };

@@ -24,6 +24,7 @@ import {
   type LoadPaymentInstructions,
 } from '@/features/store/loaders';
 import { PendingSlip } from '@/features/purchase/PaymentSlipLink';
+import { SignedOutAction } from '@/features/shared/RequireSession';
 import { loadCheckoutWithCloud, type LoadCheckoutFn } from './cartLoaders';
 import { pollDelay, schedulePoll } from '@/features/purchase/pollSchedule';
 
@@ -52,6 +53,7 @@ type View =
   | { kind: 'loading' }
   | { kind: 'not_found' }
   | { kind: 'device' }
+  | { kind: 'signed_out' }
   | { kind: 'error' }
   /**
    * awaiting es que la compra de verdad espera un pago, con una ficha o una transferencia. stalled es que ya pasaron
@@ -118,7 +120,9 @@ export function CartResultView({
               ? 'not_found'
               : result.reason === 'device'
                 ? 'device'
-                : 'error',
+                : result.reason === 'signed_out'
+                  ? 'signed_out'
+                  : 'error',
         });
         return;
       }
@@ -174,6 +178,9 @@ export function CartResultView({
   } else if (view.kind === 'device') {
     title = text.deviceTitle;
     body = text.deviceBody;
+  } else if (view.kind === 'signed_out') {
+    title = text.signedOutTitle;
+    body = text.signedOutBody;
   } else if (view.kind === 'error') {
     title = text.errorTitle;
     body = text.errorBody;
@@ -320,7 +327,12 @@ export function CartResultView({
           <Link to={t.lanes.cart.paths.cart}>{copy.backToCart}</Link>
         </Button>
       ) : null}
-      {action === null && !unfinished && view.kind !== 'loading' && checkout?.status !== 'paid' ? (
+      {view.kind === 'signed_out' ? <SignedOutAction className="self-center" /> : null}
+      {action === null &&
+      !unfinished &&
+      view.kind !== 'loading' &&
+      view.kind !== 'signed_out' &&
+      checkout?.status !== 'paid' ? (
         <Button asChild variant="secondary" className="self-center">
           <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
         </Button>

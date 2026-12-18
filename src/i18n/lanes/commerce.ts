@@ -88,6 +88,9 @@ export const commerceLaneText = {
     deviceTitle: 'Revisa tu pago desde tu dispositivo activo',
     deviceBody:
       'Tu cuenta está activa en otro dispositivo, por eso aquí no podemos mostrarte el estado. Tu pago se registra igual y tu acceso aparece cuando entres desde tu dispositivo activo.',
+    signedOutTitle: 'Entra a tu cuenta para ver tu compra',
+    signedOutBody:
+      'Tu pago no se pierde. Si pagaste, quedó registrado en tu cuenta. Entra con el mismo correo con el que compraste y aquí mismo verás cómo va.',
     errorTitle: 'No pudimos revisar tu compra',
     errorBody: 'Tu pago no se pierde. Vuelve a intentarlo en un momento.',
     retry: 'Volver a revisar',
