@@ -434,6 +434,7 @@ export const adminSettingsText = {
       review_alumni_removed: 'Quitó una reseña de egresado',
       upcoming_waitlist_removed: 'Quitó a alguien de una lista de espera',
       email_requeued: 'Volvió a intentar un correo fallido',
+      payment_rechecked: 'Volvió a consultar el pago de una compra',
       booking_url_set: 'Cambió una página de citas',
       instructor_profile_published: 'Publicó un perfil de instructor',
       instructor_profile_unpublished: 'Dejó de publicar un perfil de instructor',
