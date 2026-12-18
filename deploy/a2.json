@@ -453,6 +453,11 @@
       "slug": "create-cart-checkout",
       "verifyJwt": true,
       "note": "Carrito. Abre una sola sesión de Stripe para varios cursos con el cupón ya aplicado por la base, un renglón por curso con su monto descontado y sin códigos de promoción de Stripe"
+    },
+    {
+      "slug": "course-payment-recheck",
+      "verifyJwt": true,
+      "note": "Volver a consultar el pago de una compra del carrito que se quedó pendiente. Solo admin, y lo revisa la base con el token de quien pide. Le pregunta a Stripe por la sesión o a Mercado Pago por la order y, si ya está pagada, liquida por el mismo camino que el aviso. Usa STRIPE_SECRET_KEY y MERCADOPAGO_ACCESS_TOKEN, las mismas de los avisos. Va después de 20270122000003_course_payment_recheck.sql. Sin publicar. Pide el sí de Ricardo"
     }
   ],
   "secrets": {
