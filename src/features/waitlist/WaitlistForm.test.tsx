@@ -255,9 +255,9 @@ describe('WaitlistForm, envío', () => {
     const done = await screen.findByRole('status');
     expect(done).toHaveTextContent(waitlistLaneText.done.title);
     expect(done).toHaveTextContent(waitlistLaneText.done.body);
-    // No promete un correo de apertura que todavía no existe, y deja por dónde seguir
-    expect(done.textContent).not.toMatch(/avisa(re)?mos/i);
-    expect(waitlistLaneText.page.intro).not.toMatch(/avisa(re)?mos/i);
+    // Promete el correo de apertura, que el admin manda con Avisar que ya abrió, y deja por dónde seguir
+    expect(done.textContent).toMatch(/te avisamos por correo/i);
+    expect(waitlistLaneText.page.intro).toMatch(/te avisamos por correo/i);
     expect(
       within(done).getByRole('link', { name: waitlistLaneText.done.seeCourses }),
     ).toHaveAttribute('href', '/cursos');

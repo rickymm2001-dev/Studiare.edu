@@ -1,6 +1,7 @@
 // Encuestas sobre próximos cursos, un panel de Administración (lámina 9 de Ricardo). Un renglón por curso con sus
 // registros, los conteos por interés y por etapa, el cupón, la oferta y su vigencia. El número de registros abre la lista de
-// personas. Siempre disponible para el admin, con la bandera courseWaitlist prendida o no, porque ver quién se registró y dar
+// personas, y Avisar que ya abrió manda el correo de apertura a quienes se registraron, después de confirmar a cuántos.
+// Siempre disponible para el admin, con la bandera courseWaitlist prendida o no, porque ver quién se registró y dar
 // de baja a alguien no deben depender de que la página pública esté abierta
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -25,6 +26,7 @@ import { targetState } from './panelTarget';
 import { RowAction, RowActions } from './RowAction';
 import { SurveyEntries } from './surveys/SurveyEntries';
 import { SurveyForm } from './surveys/SurveyForm';
+import { SurveyOpenNotice } from './surveys/SurveyOpenNotice';
 
 const copy = waitlistLaneText.admin;
 const mark = panelsLaneText.courseAdmin.surveyCoupon;
@@ -112,7 +114,8 @@ function SurveyCoupon({
   );
 }
 
-type Open = { id: string; kind: 'entries' | 'edit' | 'remove' } | { id: null; kind: 'new' };
+type Open =
+  { id: string; kind: 'entries' | 'edit' | 'remove' | 'notify' } | { id: null; kind: 'new' };
 
 export function WaitlistAdminScreen({
   surveys = upcomingAdminApi,
@@ -206,6 +209,9 @@ export function WaitlistAdminScreen({
           onCancel={close}
         />
       );
+    }
+    if (open.kind === 'notify') {
+      return <SurveyOpenNotice api={surveys} survey={survey} onSent={done} onClose={close} />;
     }
     return (
       <ConfirmPanel
@@ -323,6 +329,16 @@ export function WaitlistAdminScreen({
                     }}
                   >
                     {copy.edit}
+                  </RowAction>
+                  <RowAction
+                    disabled={busy}
+                    aria-label={copy.openNotice.actionLabel(survey.title)}
+                    aria-expanded={open?.id === survey.id && open.kind === 'notify'}
+                    onClick={() => {
+                      show({ id: survey.id, kind: 'notify' });
+                    }}
+                  >
+                    {copy.openNotice.action}
                   </RowAction>
                   <RowAction
                     disabled={busy}

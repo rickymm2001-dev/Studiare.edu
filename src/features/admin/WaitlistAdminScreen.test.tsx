@@ -10,7 +10,7 @@ import type { WaitlistAdminApi } from '@/data/waitlist/api';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { stubViewport } from '@/ui/hooks/stubViewport';
-import { entry, fakeSurveys, survey } from './surveys/surveyFakeApi';
+import { entry, fakeSurveys, openPreview, survey } from './surveys/surveyFakeApi';
 import { WaitlistAdminScreen } from './WaitlistAdminScreen';
 
 vi.mock('./downloadTextFile', () => ({ downloadTextFile: vi.fn() }));
@@ -166,6 +166,134 @@ describe('la tabla de encuestas', () => {
     await user.click(screen.getByRole('button', { name: copy.removeSurveyConfirm }));
     expect(await screen.findByText(copy.surveyRemoved('Investigación'))).toBeVisible();
     expect(await screen.findByText(copy.surveysEmpty)).toBeVisible();
+  });
+});
+
+describe('avisar que el curso ya abrió', () => {
+  const notice = copy.openNotice;
+  const openNotice = async (surveys = fakeSurveys()) => {
+    const view = mount(surveys);
+    await view.user.click(
+      (await table()).getByRole('button', { name: notice.actionLabel('Investigación') }),
+    );
+    return view;
+  };
+
+  it('antes de mandar dice que se envían correos y a cuántas personas, y no manda nada sin confirmar', async () => {
+    const { surveys } = await openNotice();
+    const dialog = await screen.findByRole('alertdialog');
+    expect(surveys.openPreview).toHaveBeenCalledWith(survey().id);
+    expect(dialog).toHaveTextContent(notice.body(2, 'Investigación'));
+    expect(dialog).toHaveTextContent(/Se van a enviar correos a 2 personas/);
+    expect(dialog).toHaveTextContent(notice.withCode(2, 'PRUEBA20'));
+    expect(within(dialog).getByRole('button', { name: 'Sí, enviar 2 correos' })).toBeVisible();
+    // El curso sugerido es el publicado con el mismo slug
+    expect(within(dialog).getByLabelText(notice.subject)).toHaveValue('investigacion');
+    expect(surveys.notifyOpen).not.toHaveBeenCalled();
+    // Ni nombres ni correos de nadie
+    expect(dialog.textContent).not.toMatch(/@|Persona \d/);
+  });
+
+  it('cancelar cierra sin mandar', async () => {
+    const { surveys, user } = await openNotice();
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: /cancelar/i }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(surveys.notifyOpen).not.toHaveBeenCalled();
+  });
+
+  it('al confirmar encola para ese curso y dice cuántos correos quedaron en la cola', async () => {
+    const { surveys, user } = await openNotice();
+    const dialog = await screen.findByRole('alertdialog');
+    await user.selectOptions(within(dialog).getByLabelText(notice.subject), 'anatomia');
+    await user.click(within(dialog).getByRole('button', { name: notice.confirm(2) }));
+    expect(await screen.findByText(notice.sent(2, 'Investigación'))).toBeVisible();
+    expect(surveys.notifyOpen).toHaveBeenCalledTimes(1);
+    expect(surveys.notifyOpen).toHaveBeenCalledWith(survey().id, 'anatomia');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // Abrirlo otra vez ya no ofrece mandar, porque a todos se les avisó
+    await user.click(
+      (await table()).getByRole('button', { name: notice.actionLabel('Investigación') }),
+    );
+    expect(await screen.findByText(notice.nobody)).toBeVisible();
+    expect(screen.getByText(notice.already(2))).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(surveys.notifyOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin curso elegido no manda y pide elegirlo', async () => {
+    const { surveys, user } = await openNotice(
+      fakeSurveys([survey()], openPreview({ suggested: null })),
+    );
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByLabelText(notice.subject)).toHaveValue('');
+    await user.click(within(dialog).getByRole('button', { name: notice.confirm(2) }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(notice.needSubject);
+    expect(surveys.notifyOpen).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['con el envío apagado', openPreview({ delivery: 'off' }), notice.deliveryOff],
+    [
+      'con el cupón sin crear',
+      openPreview({ couponReady: false }),
+      notice.couponMissing('PRUEBA20'),
+    ],
+    ['sin cursos publicados', openPreview({ subjects: [], suggested: null }), notice.noSubjects],
+    ['sin registros', openPreview({ total: 0, pending: 0, withCode: 0 }), notice.noneRegistered],
+  ])('%s lo dice y no ofrece mandar', async (_name, preview, message) => {
+    const { surveys } = await openNotice(fakeSurveys([survey()], preview));
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Sí, enviar/ })).toBeNull();
+    expect(surveys.notifyOpen).not.toHaveBeenCalled();
+  });
+
+  it('dice quién queda fuera y que un tipo en pausa espera en la cola', async () => {
+    const { user } = await openNotice(
+      fakeSurveys(
+        [survey()],
+        openPreview({
+          total: 5,
+          already: 1,
+          pending: 1,
+          withCode: 0,
+          optedOut: 3,
+          delivery: 'paused',
+        }),
+      ),
+    );
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent(/Se va a enviar un correo a 1 persona/);
+    expect(dialog).toHaveTextContent(notice.already(1));
+    expect(dialog).toHaveTextContent(notice.optedOut(3));
+    expect(dialog).toHaveTextContent(notice.paused);
+    expect(dialog).not.toHaveTextContent('PRUEBA20');
+    await user.click(within(dialog).getByRole('button', { name: 'Sí, enviar 1 correo' }));
+    expect(await screen.findByText(notice.sentPaused(1, 'Investigación'))).toBeVisible();
+  });
+
+  it('si la base se niega al mandar, lo dice y el aviso sigue abierto', async () => {
+    const surveys = fakeSurveys();
+    surveys.notifyOpen.mockResolvedValue({
+      ok: true,
+      value: { sent: false, reason: 'coupon_missing' },
+    });
+    const { user } = await openNotice(surveys);
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: notice.confirm(2) }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      notice.couponMissing('PRUEBA20'),
+    );
+    expect(screen.queryByText(notice.sent(2, 'Investigación'))).toBeNull();
+  });
+
+  it('si no se puede contar, se avisa y no hay botón de mandar', async () => {
+    const surveys = fakeSurveys();
+    surveys.openPreview.mockResolvedValue({ ok: false, reason: 'network' });
+    await openNotice(surveys);
+    expect(await screen.findByText(/No hubo conexión/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Sí, enviar/ })).toBeNull();
   });
 });
 
