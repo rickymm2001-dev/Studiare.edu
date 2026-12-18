@@ -2,6 +2,7 @@
 // ventas por instructor y los avisos. Abajo los paneles, cerrados, que se abren en su lugar. Avisos y Configuración salen
 // de la derecha. La base vuelve a pedir el rol y el dispositivo activo en cada función
 import {
+  Activity,
   BadgePercent,
   Bell,
   BookOpen,
@@ -77,6 +78,7 @@ const AdminSupportPanel = lazy(async () => ({
 const BlogAdminScreen = lazy(async () => ({
   default: (await import('@/features/blog/BlogAdminScreen')).BlogAdminScreen,
 }));
+const SitePanel = lazy(async () => ({ default: (await import('./SitePanel')).SitePanel }));
 
 // Del que más se usa al que menos. Lo que está apagado con su bandera no sale
 const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
@@ -119,6 +121,7 @@ const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
     flag: 'courseSupport',
   },
   { id: ids.blog, ...text.panels.blog, icon: Newspaper, Content: BlogAdminScreen, flag: 'blog' },
+  { id: ids.site, ...text.panels.site, icon: Activity, Content: SitePanel },
 ];
 const PANEL_IDS = PANELS.map((panel) => panel.id);
 

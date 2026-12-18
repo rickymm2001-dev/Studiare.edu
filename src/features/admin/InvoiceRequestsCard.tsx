@@ -1,9 +1,11 @@
 // Solicitudes de factura en Admin, Pagos (B10 del plan del cambio, respuesta 12, 3.3). Ricardo emite
 // cada factura en su sistema y aquí la marca emitida, o la rechaza con una nota que el alumno ve en su
-// Perfil. Filtro por estado. En computadora es una tabla y en el teléfono una lista, con las mismas
-// acciones.
+// Perfil. Filtro por estado y páginas de 50, para que con más solicitudes no se pierda ninguna. Marcar emitida
+// pide confirmar, porque el alumno lo ve en su Perfil. En computadora es una tabla y en el teléfono una lista,
+// con las mismas acciones.
 import { useState } from 'react';
 import {
+  INVOICES_PAGE_SIZE,
   listInvoiceRequests,
   setInvoiceStatus,
   type AdminInvoiceRequest,
@@ -13,6 +15,7 @@ import { loadCloud } from '@/data/cloud/client';
 import { longDate } from '@/features/billing/planState';
 import { t } from '@/i18n/es-MX';
 import { invoicesText } from '@/i18n/invoices';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
@@ -20,9 +23,11 @@ import { SegmentedControl } from '@/ui/components/segmented';
 import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
 import { LoadingState } from '@/ui/states/states';
 import { AdminQueryFailure } from './AdminQueryFailure';
+import { ConfirmPanel, Pager } from './CourseAdminShared';
 import { useAdminQuery } from './useAdminQuery';
 
 const text = invoicesText.admin.invoices;
+const confirmText = panelsLaneText.courseAdmin.confirms.invoiceIssued;
 type Filter = InvoiceStatus | 'all';
 const FILTERS: readonly Filter[] = ['pending', 'issued', 'rejected', 'all'];
 
@@ -54,8 +59,13 @@ interface ActionsProps {
   request: AdminInvoiceRequest;
   busy: boolean;
   rejecting: boolean;
+  /** Se pidió marcarla emitida y falta el sí */
+  confirming: boolean;
+  /** Otra solicitud tiene abierta su confirmación o su rechazo. Una decisión a la vez */
+  locked: boolean;
   note: string;
   noteError: string | null;
+  onAskIssue: () => void;
   onIssue: () => void;
   onStartReject: () => void;
   onNote: (value: string) => void;
@@ -89,15 +99,29 @@ function Actions(props: ActionsProps) {
       </div>
     );
   }
+  if (props.confirming) {
+    return (
+      <ConfirmPanel
+        tone="primary"
+        title={confirmText.title}
+        body={confirmText.body(aliasOf(request), request.rfc)}
+        confirmLabel={confirmText.confirm}
+        busy={props.busy}
+        onConfirm={props.onIssue}
+        onCancel={props.onCancel}
+      />
+    );
+  }
+  const off = props.busy || props.locked;
   return (
     <div className="flex flex-wrap gap-2">
       {request.status !== 'issued' ? (
-        <Button size="sm" disabled={props.busy} onClick={props.onIssue}>
+        <Button size="sm" disabled={off} onClick={props.onAskIssue}>
           {text.markIssued}
         </Button>
       ) : null}
       {request.status !== 'rejected' ? (
-        <Button size="sm" variant="secondary" disabled={props.busy} onClick={props.onStartReject}>
+        <Button size="sm" variant="secondary" disabled={off} onClick={props.onStartReject}>
           {text.reject}
         </Button>
       ) : null}
@@ -115,12 +139,14 @@ function statusText(request: AdminInvoiceRequest): string {
 
 export function InvoiceRequestsCard({ onChanged }: { onChanged?: () => void } = {}) {
   const [filter, setFilter] = useState<Filter>('pending');
+  const [page, setPage] = useState(0);
   const { state, reload } = useAdminQuery(
-    (cloud) => listInvoiceRequests(cloud, { status: filter === 'all' ? null : filter }),
-    filter,
+    (cloud) => listInvoiceRequests(cloud, { status: filter === 'all' ? null : filter, page }),
+    `${filter}-${String(page)}`,
   );
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const [rejecting, setRejecting] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -143,10 +169,12 @@ export function InvoiceRequestsCard({ onChanged }: { onChanged?: () => void } = 
       : ({ ok: false, reason: 'network' } as const);
     setBusy(false);
     if (!result.ok) {
+      setConfirming(null);
       setMessage(result.reason === 'duplicate' ? text.duplicate : text.changeFailed);
       return;
     }
     setRejecting(null);
+    setConfirming(null);
     setNote('');
     setMessage(
       status === 'issued'
@@ -162,13 +190,24 @@ export function InvoiceRequestsCard({ onChanged }: { onChanged?: () => void } = 
       request={request}
       busy={busy}
       rejecting={rejecting === request.id}
+      confirming={confirming === request.id}
+      locked={
+        (confirming !== null && confirming !== request.id) ||
+        (rejecting !== null && rejecting !== request.id)
+      }
       note={note}
       noteError={noteError}
+      onAskIssue={() => {
+        setConfirming(request.id);
+        setRejecting(null);
+        setMessage('');
+      }}
       onIssue={() => {
         void change(request, 'issued');
       }}
       onStartReject={() => {
         setRejecting(request.id);
+        setConfirming(null);
         setNote('');
         setNoteError(null);
         setMessage('');
@@ -182,6 +221,7 @@ export function InvoiceRequestsCard({ onChanged }: { onChanged?: () => void } = 
       }}
       onCancel={() => {
         setRejecting(null);
+        setConfirming(null);
         setNote('');
         setNoteError(null);
       }}
@@ -189,6 +229,15 @@ export function InvoiceRequestsCard({ onChanged }: { onChanged?: () => void } = 
   );
 
   const requests = state.status === 'ready' ? state.value.requests : [];
+  const total = state.status === 'ready' ? state.value.total : 0;
+  // Al resolver la última de una página que no es la primera, esa página queda vacía. Se regresa a la primera
+  if (state.status === 'ready' && requests.length === 0 && page > 0) setPage(0);
+  const openPage = (next: number) => {
+    setPage(next);
+    setRejecting(null);
+    setConfirming(null);
+    setMessage('');
+  };
 
   return (
     <Card aria-labelledby="facturas-admin-titulo" className="flex flex-col gap-3">
@@ -203,7 +252,9 @@ export function InvoiceRequestsCard({ onChanged }: { onChanged?: () => void } = 
         onChange={(value) => {
           if (value === filter) return;
           setFilter(value);
+          setPage(0);
           setRejecting(null);
+          setConfirming(null);
           setMessage('');
           reload();
         }}
@@ -276,6 +327,7 @@ export function InvoiceRequestsCard({ onChanged }: { onChanged?: () => void } = 
           ))}
         </ul>
       ) : null}
+      <Pager page={page} total={total} pageSize={INVOICES_PAGE_SIZE} onPage={openPage} />
     </Card>
   );
 }

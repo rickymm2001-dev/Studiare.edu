@@ -843,6 +843,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'admin_people_and_lesson_delete',
         'mercadopago_orders',
         'playback_binge_alert',
+        'admin_order_search',
       ],
       functions: [
         'lesson-playback',

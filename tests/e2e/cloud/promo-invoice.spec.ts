@@ -102,6 +102,8 @@ test.describe('Código de descuento y factura', () => {
     await expect(requests.getByText('ANA LÓPEZ')).toBeVisible();
     await expectNoSeriousA11yViolations(second.page);
     await requests.getByRole('button', { name: admin.invoices.markIssued }).click();
+    // Marcar emitida pide confirmar
+    await requests.getByRole('button', { name: 'Sí, marcar emitida' }).click();
     await expect(requests.getByText(admin.invoices.markedIssued('Ana'))).toBeVisible();
     expect(cloud.invoiceRequestsOf(ANA)).toMatchObject([{ status: 'issued' }]);
     await second.context.close();

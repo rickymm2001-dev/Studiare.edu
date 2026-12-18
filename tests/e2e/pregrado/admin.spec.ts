@@ -502,7 +502,7 @@ test.describe('tablero de administración', () => {
     await expect(table.getByText(admin.orders.statuses.paid)).toBeVisible();
     await expect(table.getByText(admin.orders.statuses.pending)).toBeVisible();
     await page
-      .getByRole('combobox', { name: admin.orders.filterLabel })
+      .getByRole('combobox', { name: admin.orders.search.statusLabel })
       .selectOption({ label: admin.orders.statuses.pending });
     await expect(table.getByText(admin.orders.statuses.paid)).toHaveCount(0);
     await expect(table.getByText(admin.orders.statuses.pending)).toBeVisible();
@@ -605,6 +605,8 @@ test.describe('tablero de administración', () => {
     const drawer = page.getByRole('dialog', { name: alerts.title });
     await expect(drawer.getByRole('link', { name: alerts.fix.person })).toBeVisible();
     await drawer.getByRole('button', { name: admin.alerts.attendFor(kind) }).click();
+    // Atender no se deshace, así que pide confirmar
+    await drawer.getByRole('button', { name: admin.alerts.attendConfirm.confirm }).click();
     await expect(drawer.getByText(admin.alerts.attended)).toBeVisible();
     expect(courses.alerts.find((row) => row.id === alert.id)?.resolvedAt).not.toBeNull();
     await drawer.getByRole('button', { name: alerts.close }).click();

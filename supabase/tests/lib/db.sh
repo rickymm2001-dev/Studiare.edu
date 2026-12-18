@@ -72,6 +72,7 @@ pg_migrate() {
   # 20270119000001_mercadopago_orders va después de 20270109000001, que al repetirse regresa attach_cart_session sin el
   # id de una order de la API de Orders
   # 20270120000001_playback_binge_alert no redefine nada de otra migración. Va al final solo para ver que se repite sin daño
+  # 20270121000003_admin_order_search tampoco redefine nada. Va al final solo para ver que se repite sin daño
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -157,7 +158,8 @@ pg_migrate() {
     20270118000002_outlines_course_access \
     20270118000003_admin_people_and_lesson_delete \
     20270119000001_mercadopago_orders \
-    20270120000001_playback_binge_alert; do
+    20270120000001_playback_binge_alert \
+    20270121000003_admin_order_search; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

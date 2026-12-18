@@ -362,6 +362,17 @@ Pruebas que lo cuidan (scripts/deploy)
   limit 20;
   ```
 
+- **20270121000003_admin_order_search.sql.** Buscador de compras y detalle de una orden, para contestar «pagué y no tengo acceso» desde Ventas. Agrega admin_search_orders (por parte del correo del alumno, rango de fechas en la hora de la plataforma, estado, forma de pago e identificador de la pasarela, con páginas y un tope de 1000 renglones por llamada, que es lo que usa el botón de bajar CSV) y admin_order_detail (qué se compró con sus nombres, montos y moneda, cupón, pasarela e identificadores, fechas, el acceso que generó con su vigencia, la solicitud de devolución, la reversa y la última disputa). Las dos solo leen, piden course_admin_gate y no dejan renglón en la bitácora del panel. No redefine nada, sin tablas ni datos. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final. No pide volver a publicar ninguna Edge Function. El orden entre publicar la página y aplicarla no importa. Sin ella, Ventas sigue mostrando las compras con el filtro por estado de antes y avisa que el buscador llega con la actualización del servidor, y el detalle muestra lo que ya trae la lista. Escrita y sin aplicar. Pide el sí de Ricardo
+  - Esta consulta de solo lectura confirma, después de aplicarla, que las dos funciones quedaron cerradas a quien no tiene sesión
+
+  ```sql
+  select p.proname, p.prosecdef as security_definer, p.provolatile = 's' as solo_lee,
+    has_function_privilege('anon', p.oid, 'execute') as anon_ejecuta,
+    has_function_privilege('authenticated', p.oid, 'execute') as sesion_ejecuta
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace and p.proname in ('admin_search_orders', 'admin_order_detail');
+  ```
+
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
 

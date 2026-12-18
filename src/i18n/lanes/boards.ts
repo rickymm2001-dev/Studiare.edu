@@ -59,6 +59,10 @@ export const boardsText = {
         title: 'Seguimiento por WhatsApp y Meet',
         hint: 'WhatsApp de dudas, sesión semanal y grupos de cada curso',
       },
+      site: {
+        title: 'Sitio y registros',
+        hint: 'Errores que ven los alumnos y cómo nos conocieron',
+      },
     },
   },
   instructor: {

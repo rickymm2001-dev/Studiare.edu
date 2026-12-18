@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
-// Compras (D2), dentro del panel Ventas. Lista con filtro por estado, sin botones de dinero, y el historial de avisos de
-// pago, que se lee hasta que se abre
+// Compras (D2), dentro del panel Ventas. El buscador por correo, fechas, estado, forma de pago e identificador, sin
+// botones de dinero, y el historial de avisos de pago, que se lee hasta que se abre. El detalle, el CSV y la lista de
+// antes cuando el servidor todavía no tiene el buscador están en OrderDetail.test.tsx
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminOrder } from '@/data/admin/courses/courseAdminApi';
+import { NO_ORDER_FILTERS } from '@/data/admin/orders/types';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 
 import { OrdersSection, PaymentLog } from './OrdersSection';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
+import { AT, FIRST_PAGE, FOUND, O1, ORDER, fakeSearch, listing } from './orderSearchFakes';
 
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
@@ -22,51 +25,22 @@ afterEach(() => {
 
 const admin = panelsLaneText.courseAdmin;
 const copy = admin.orders;
-const O1 = '11111111-1111-4111-8111-111111111111';
-const AT = '2027-03-10T12:00:00.000Z';
-
-const ORDER = (patch: object = {}) => ({
-  id: O1,
-  userId: '22222222-2222-4222-8222-222222222222',
-  alias: 'Ana',
-  email: 'ana@ejemplo.mx',
-  kind: 'subject',
-  title: 'Anatomía',
-  listPriceMxn: 2.5,
-  creditsAppliedMxn: 0,
-  chargedMxn: 2.5,
-  method: 'oxxo',
-  status: 'paid',
-  createdAt: AT,
-  paidAt: AT,
-  incidentCount: 0,
-  ...patch,
-});
+const search = copy.search;
+const labels = copy.detail;
 
 describe('OrdersSection', () => {
   it('una compra pendiente dice Por cobrar con el precio de lista, no $0.00', async () => {
-    const api = fakeApi({
-      listOrders: () =>
-        Promise.resolve(
-          ok({ rows: [ORDER({ status: 'pending', chargedMxn: 0, listPriceMxn: 2.5 })], total: 1 }),
-        ),
-    });
-    render(<OrdersSection api={api} />);
+    const found = listing([FOUND({ status: 'pending', chargedMxn: 0, listPriceMxn: 2.5 })]);
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
     expect(await screen.findByText(/^Por cobrar .*2\.50/)).toBeInTheDocument();
     expect(screen.queryByText('$0.00')).not.toBeInTheDocument();
   });
 
   it('una pendiente con tarjeta dice Sin terminar y Sin cobrar, no Pendiente ni Por cobrar', async () => {
-    const api = fakeApi({
-      listOrders: () =>
-        Promise.resolve(
-          ok({
-            rows: [ORDER({ status: 'pending', method: 'card', chargedMxn: 0, paidAt: null })],
-            total: 1,
-          }),
-        ),
-    });
-    render(<OrdersSection api={api} />);
+    const found = listing([
+      FOUND({ status: 'pending', method: 'card', chargedMxn: 0, paidAt: null }),
+    ]);
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
     const table = await screen.findByRole('table');
     expect(within(table).getByText(copy.unfinished)).toBeInTheDocument();
     expect(within(table).getByText(/^Sin cobrar .*2\.50/)).toBeInTheDocument();
@@ -76,54 +50,36 @@ describe('OrdersSection', () => {
 
   it('con Mercado Pago dice Sin terminar solo si el vencimiento dice que no hay ficha', async () => {
     const pending = (id: string, title: string, patch: object) =>
-      ORDER({ id, title, status: 'pending', method: 'mercadopago', paidAt: null, ...patch });
-    const api = fakeApi({
-      listOrders: () =>
-        Promise.resolve(
-          ok({
-            rows: [
-              // La preferencia que nadie pagó vence a los 60 minutos de abrirse
-              pending('a', 'Sin ficha', { expiresAt: '2027-03-10T13:00:00.000Z' }),
-              pending('b', 'Con ficha', { expiresAt: '2027-03-13T12:00:00.000Z' }),
-              // El servidor todavía no manda el vencimiento. No se supone nada
-              pending('c', 'Sin dato', {}),
-            ],
-            total: 3,
-          }),
-        ),
-    });
-    render(<OrdersSection api={api} />);
+      FOUND({ id, title, status: 'pending', method: 'mercadopago', paidAt: null, ...patch });
+    const found = listing([
+      // La preferencia que nadie pagó vence a los 60 minutos de abrirse
+      pending('a', 'Sin ficha', { expiresAt: '2027-03-10T13:00:00.000Z' }),
+      pending('b', 'Con ficha', { expiresAt: '2027-03-13T12:00:00.000Z' }),
+    ]);
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
     const table = await screen.findByRole('table');
     const row = (title: string) => within(table).getByText(title).closest('tr') as HTMLElement;
     expect(within(row('Sin ficha')).getByText(copy.unfinished)).toBeInTheDocument();
     expect(within(row('Sin ficha')).getByText(/^Sin cobrar/)).toBeInTheDocument();
-    for (const title of ['Con ficha', 'Sin dato']) {
-      expect(within(row(title)).getByText(copy.statuses.pending)).toBeInTheDocument();
-      expect(within(row(title)).getByText(/^Por cobrar/)).toBeInTheDocument();
-      expect(within(row(title)).queryByText(copy.unfinished)).not.toBeInTheDocument();
-    }
+    expect(within(row('Con ficha')).getByText(copy.statuses.pending)).toBeInTheDocument();
+    expect(within(row('Con ficha')).getByText(/^Por cobrar/)).toBeInTheDocument();
+    expect(within(row('Con ficha')).queryByText(copy.unfinished)).not.toBeInTheDocument();
   });
 
   it('en el teléfono cada compra es una tarjeta', async () => {
     stubViewport('narrow');
-    const api = fakeApi({
-      listOrders: () => Promise.resolve(ok({ rows: [ORDER({ status: 'paid' })], total: 1 })),
-    });
-    render(<OrdersSection api={api} />);
+    render(<OrdersSection api={fakeApi()} searchApi={listing([FOUND({ status: 'paid' })])} />);
     const list = await screen.findByRole('list', { name: copy.title });
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(within(list).getByText(copy.colAmount)).toBeInTheDocument();
     expect(within(list).getByText(copy.statuses.paid)).toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: /^Ver el detalle/ })).toBeInTheDocument();
   });
 
   it('muestra estado, método, monto, fecha y alumno de cada compra, sin ningún botón de dinero', async () => {
-    const api = fakeApi({
-      listOrders: () =>
-        Promise.resolve(
-          ok({ rows: [ORDER(), ORDER({ id: 'x', status: 'refunded', method: null })], total: 2 }),
-        ),
-    });
-    render(<OrdersSection api={api} />);
+    const found = listing([FOUND(), FOUND({ id: 'x', status: 'refunded', method: null })]);
+    const api = fakeApi();
+    render(<OrdersSection api={api} searchApi={found} />);
     const table = await screen.findByRole('table');
     expect(within(table).getAllByText('Ana')).toHaveLength(2);
     expect(within(table).getByText(copy.statuses.paid)).toBeInTheDocument();
@@ -133,21 +89,142 @@ describe('OrdersSection', () => {
     expect(within(table).getAllByText('Anatomía')).toHaveLength(2);
     expect(within(table).getAllByText(copy.kinds.subject)).toHaveLength(2);
     expect(within(table).getAllByText(/2\.50/)).not.toHaveLength(0);
+    expect(screen.getByText(search.found(2))).toBeInTheDocument();
     // Las devoluciones y las comisiones se atienden en otro lado. Aquí solo se lee
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    const names = screen.getAllByRole('button').map((button) => button.textContent);
+    expect(new Set(names)).toEqual(
+      new Set([search.submit, search.clear, copy.exportCsv.button, labels.open]),
+    );
+    // Con el buscador en el servidor no se pide la lista de antes
+    expect(api.listOrders).not.toHaveBeenCalled();
+  });
+
+  it('al abrir pide las compras más recientes, sin filtros', async () => {
+    const found = fakeSearch();
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
+    expect(await screen.findByText(copy.emptyAll)).toBeInTheDocument();
+    expect(found.search).toHaveBeenCalledWith(NO_ORDER_FILTERS, FIRST_PAGE);
+  });
+
+  it('busca por correo, fechas e identificador al enviar, sin espacios de sobra', async () => {
+    const found = fakeSearch();
+    const user = userEvent.setup();
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
+    await screen.findByText(copy.emptyAll);
+    await user.type(screen.getByLabelText(search.emailLabel), '  ana@ejemplo.mx ');
+    await user.type(screen.getByLabelText(search.fromLabel), '2027-03-01');
+    await user.type(screen.getByLabelText(search.toLabel), '2027-03-31');
+    await user.type(screen.getByLabelText(search.referenceLabel), ' pi_prueba ');
+    // Escribir no busca. Se busca al enviar
+    expect(found.search).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: search.submit }));
+    await waitFor(() => {
+      expect(found.search).toHaveBeenLastCalledWith(
+        {
+          email: 'ana@ejemplo.mx',
+          from: '2027-03-01',
+          to: '2027-03-31',
+          status: null,
+          method: null,
+          reference: 'pi_prueba',
+        },
+        FIRST_PAGE,
+      );
+    });
+    // Con filtros y sin resultados no dice que todavía no hay compras
+    expect(await screen.findByText(search.empty)).toBeInTheDocument();
+  });
+
+  it('el estado y la forma de pago buscan al elegirse', async () => {
+    const found = fakeSearch();
+    const user = userEvent.setup();
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
+    await screen.findByText(copy.emptyAll);
+    await user.selectOptions(screen.getByLabelText(search.statusLabel), 'paid');
+    await waitFor(() => {
+      expect(found.search).toHaveBeenLastCalledWith(
+        { ...NO_ORDER_FILTERS, status: 'paid' },
+        FIRST_PAGE,
+      );
+    });
+    await user.selectOptions(screen.getByLabelText(search.methodLabel), 'mercadopago');
+    await waitFor(() => {
+      expect(found.search).toHaveBeenLastCalledWith(
+        { ...NO_ORDER_FILTERS, status: 'paid', method: 'mercadopago' },
+        FIRST_PAGE,
+      );
+    });
+    const methods = within(screen.getByLabelText(search.methodLabel)).getAllByRole('option');
+    expect(methods.map((option) => option.textContent)).toEqual([
+      search.methodAll,
+      copy.methods.card,
+      copy.methods.oxxo,
+      copy.methods.spei,
+      copy.methods.mercadopago,
+    ]);
+  });
+
+  it('un filtro mal escrito se dice junto a su campo y no busca', async () => {
+    const found = fakeSearch();
+    const user = userEvent.setup();
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
+    await screen.findByText(copy.emptyAll);
+    await user.type(screen.getByLabelText(search.emailLabel), 'an');
+    await user.type(screen.getByLabelText(search.referenceLabel), 'pi_');
+    await user.type(screen.getByLabelText(search.fromLabel), '2027-03-31');
+    await user.type(screen.getByLabelText(search.toLabel), '2027-03-01');
+    await user.click(screen.getByRole('button', { name: search.submit }));
+    expect(screen.getByText(search.emailShort)).toBeInTheDocument();
+    expect(screen.getByText(search.referenceShort)).toBeInTheDocument();
+    expect(screen.getByText(search.datesOrder)).toBeInTheDocument();
+    expect(screen.getByLabelText(search.emailLabel)).toBeInvalid();
+    expect(found.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('Limpiar quita los filtros y vuelve a las más recientes', async () => {
+    const found = fakeSearch();
+    const user = userEvent.setup();
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
+    await screen.findByText(copy.emptyAll);
+    expect(screen.getByRole('button', { name: search.clear })).toBeDisabled();
+    await user.type(screen.getByLabelText(search.emailLabel), 'ana@ejemplo.mx{Enter}');
+    await screen.findByText(search.empty);
+    await user.click(screen.getByRole('button', { name: search.clear }));
+    await waitFor(() => {
+      expect(found.search).toHaveBeenLastCalledWith(NO_ORDER_FILTERS, FIRST_PAGE);
+    });
+    expect(screen.getByLabelText(search.emailLabel)).toHaveValue('');
+  });
+
+  it('buscar otra vez lo mismo vuelve a leer', async () => {
+    const found = fakeSearch();
+    const user = userEvent.setup();
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
+    await screen.findByText(copy.emptyAll);
+    await user.click(screen.getByRole('button', { name: search.submit }));
+    await waitFor(() => {
+      expect(found.search).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('lo que rechaza la base se dice con su texto', async () => {
+    const found = fakeSearch({
+      search: () => Promise.resolve(fail('invalid', 'Ese estado de orden no existe')),
+    });
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
+    expect(await screen.findByText('Ese estado de orden no existe')).toBeInTheDocument();
   });
 
   it('desde un aviso sale solo esa compra, con el camino para ver todas', async () => {
-    const api = fakeApi({
-      listOrders: () => Promise.resolve(ok({ rows: [ORDER(), ORDER({ id: 'x' })], total: 2 })),
-    });
+    const found = listing([FOUND(), FOUND({ id: 'x' })]);
     const loadOrder = vi.fn(() => Promise.resolve(ok(ORDER() as AdminOrder)));
     const user = userEvent.setup();
-    render(<OrdersSection api={api} orderId={O1} loadOrder={loadOrder} />);
+    render(<OrdersSection api={fakeApi()} searchApi={found} orderId={O1} loadOrder={loadOrder} />);
     const one = await screen.findByRole('table', { name: copy.oneTitle });
     expect(within(one).getByText('Anatomía')).toBeInTheDocument();
+    expect(within(one).getByRole('button', { name: /^Ver el detalle/ })).toBeInTheDocument();
     expect(loadOrder).toHaveBeenCalledWith(O1);
-    expect(api.listOrders).not.toHaveBeenCalled();
+    expect(found.search).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: copy.showAll }));
     const all = await screen.findByRole('table', { name: copy.title });
     expect(within(all).getAllByText('Anatomía')).toHaveLength(2);
@@ -155,59 +232,47 @@ describe('OrdersSection', () => {
 
   it('si la compra del aviso ya no existe lo dice', async () => {
     render(
-      <OrdersSection api={fakeApi()} orderId={O1} loadOrder={() => Promise.resolve(ok(null))} />,
+      <OrdersSection
+        api={fakeApi()}
+        searchApi={fakeSearch()}
+        orderId={O1}
+        loadOrder={() => Promise.resolve(ok(null))}
+      />,
     );
     expect(await screen.findByText(copy.oneMissing)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: copy.showAll })).toBeInTheDocument();
   });
 
   it('una compra de Mercado Pago dice Mercado Pago como método', async () => {
-    const api = fakeApi({
-      listOrders: () => Promise.resolve(ok({ rows: [ORDER({ method: 'mercadopago' })], total: 1 })),
-    });
-    render(<OrdersSection api={api} />);
+    render(
+      <OrdersSection api={fakeApi()} searchApi={listing([FOUND({ method: 'mercadopago' })])} />,
+    );
     const table = await screen.findByRole('table');
     expect(within(table).getByText(copy.methods.mercadopago)).toBeInTheDocument();
     expect(within(table).queryByText('mercadopago')).not.toBeInTheDocument();
   });
 
-  it('el filtro pide solo ese estado y vuelve a la primera página', async () => {
-    const api = fakeApi();
+  it('pagina con Siguiente cuando hay más de una página, con los mismos filtros', async () => {
+    const found = listing([FOUND()], 60);
     const user = userEvent.setup();
-    render(<OrdersSection api={api} />);
-    // Sin filtro no dice «con ese estado», porque no hay estado elegido
-    expect(await screen.findByText(copy.emptyAll)).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText(copy.filterLabel), 'disputed');
-    expect(await screen.findByText(copy.empty)).toBeInTheDocument();
-    await waitFor(() => {
-      expect(api.listOrders).toHaveBeenLastCalledWith({ status: 'disputed', page: 0 });
-    });
-  });
-
-  it('pagina con Siguiente cuando hay más de una página', async () => {
-    const api = fakeApi({
-      listOrders: () => Promise.resolve(ok({ rows: [ORDER()], total: 60 })),
-    });
-    const user = userEvent.setup();
-    render(<OrdersSection api={api} />);
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
     await screen.findByRole('table');
-    await user.click(screen.getAllByRole('button', { name: 'Siguiente' }).at(0) as HTMLElement);
+    await user.selectOptions(screen.getByLabelText(search.statusLabel), 'paid');
     await waitFor(() => {
-      expect(api.listOrders).toHaveBeenLastCalledWith({ status: null, page: 1 });
+      expect(found.search).toHaveBeenCalledTimes(2);
+    });
+    await user.click(await screen.findByRole('button', { name: 'Siguiente' }));
+    await waitFor(() => {
+      expect(found.search).toHaveBeenLastCalledWith(
+        { ...NO_ORDER_FILTERS, status: 'paid' },
+        { limit: 25, offset: 25 },
+      );
     });
   });
 
   it('una compra con avisos de pago lo dice junto a su estado, y con créditos enseña la resta', async () => {
-    const api = fakeApi({
-      listOrders: () =>
-        Promise.resolve(
-          ok({
-            rows: [ORDER({ incidentCount: 2, creditsAppliedMxn: 0.5, chargedMxn: 2 })],
-            total: 1,
-          }),
-        ),
-    });
-    render(<OrdersSection api={api} />);
+    const found = listing([FOUND({ incidentCount: 2, creditsAppliedMxn: 0.5, chargedMxn: 2 })]);
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
     const table = await screen.findByRole('table');
     expect(within(table).getByText(copy.incidents(2))).toBeInTheDocument();
     expect(
@@ -217,14 +282,14 @@ describe('OrdersSection', () => {
 
   it('una falla se dice y se puede reintentar', async () => {
     let calls = 0;
-    const api = fakeApi({
-      listOrders: () => {
+    const found = fakeSearch({
+      search: () => {
         calls += 1;
-        return Promise.resolve(calls === 1 ? fail('network') : ok({ rows: [ORDER()], total: 1 }));
+        return Promise.resolve(calls === 1 ? fail('network') : ok({ rows: [FOUND()], total: 1 }));
       },
     });
     const user = userEvent.setup();
-    render(<OrdersSection api={api} />);
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
     expect(await screen.findByText(/No hubo conexión con el servidor/)).toBeInTheDocument();
     await user.click(
       screen.getAllByRole('button', { name: 'Intentar de nuevo' }).at(0) as HTMLElement,
@@ -233,8 +298,8 @@ describe('OrdersSection', () => {
   });
 
   it('muestra el cargando mientras espera', () => {
-    const api = fakeApi({ listOrders: () => new Promise(() => undefined) });
-    render(<OrdersSection api={api} />);
+    const found = fakeSearch({ search: () => new Promise(() => undefined) });
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
     expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
   });
 });

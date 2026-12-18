@@ -10,6 +10,7 @@ import { usePreferences } from '@/app/preferences';
 import type { FeatureFlag } from '@/config/featureFlags';
 import { formatMxn } from '@/data/admin/courses/money';
 import type { SalesInsightsApi } from '@/data/admin/sales/types';
+import { adminText } from '@/i18n/admin';
 import { t } from '@/i18n/es-MX';
 import { invoicesText } from '@/i18n/invoices';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
@@ -145,6 +146,7 @@ describe('AdminBoardScreen', () => {
       'ventas',
       'comisiones',
       'proximos',
+      'sitio',
     ]);
     for (const header of headers) expect(header).toHaveAttribute('aria-expanded', 'false');
     expect(
@@ -365,6 +367,12 @@ describe('AdminBoardScreen', () => {
     await user.click(
       await screen.findByRole('button', { name: invoicesText.admin.invoices.markIssued }),
     );
+    // Marcar emitida pide confirmar
+    await user.click(
+      screen.getByRole('button', {
+        name: panelsLaneText.courseAdmin.confirms.invoiceIssued.confirm,
+      }),
+    );
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
     expect(within(board()).getByRole('button', { name: text.panels.sales.title })).toHaveAttribute(
       'aria-expanded',
@@ -372,6 +380,59 @@ describe('AdminBoardScreen', () => {
     );
     expect(
       screen.getByText(invoicesText.admin.invoices.markedIssued('Alumna de prueba')),
+    ).toBeInTheDocument();
+  });
+
+  it('Ventas trae plegados los cobros que entraron, y no los lee hasta que se abren', async () => {
+    const payment = {
+      id: 'p1',
+      user_id: 'u1',
+      alias: 'Alumna de prueba',
+      plan: null,
+      purpose: 'course',
+      method: 'card',
+      provider: 'stripe',
+      amount_mxn: 2.5,
+      discount_mxn: null,
+      promotion_code: null,
+      status: 'paid',
+      paid_at: '2027-01-12T12:00:00Z',
+      created_at: '2027-01-12T12:00:00Z',
+      total: 1,
+    };
+    const rpc = vi.fn((name: string) =>
+      Promise.resolve({ data: name === 'admin_recent_payments' ? [payment] : [], error: null }),
+    );
+    holder.cloud = { rpc };
+    const user = userEvent.setup();
+    show({}, adminSales);
+    const extras = panelsLaneText.courseAdmin.salesExtras;
+    const fold = await screen.findByText(extras.paymentsTitle);
+    // El buscador de compras sí se lee al abrir Ventas
+    await waitFor(() => {
+      expect(rpc).toHaveBeenCalledWith('admin_search_orders', expect.anything());
+    });
+    expect(rpc).not.toHaveBeenCalledWith('admin_recent_payments', expect.anything());
+    await user.click(fold);
+    const card = await screen.findByRole('region', { name: invoicesText.admin.payments.title });
+    expect(await within(card).findByText(/Alumna de prueba/)).toBeInTheDocument();
+    expect(within(card).getByText(invoicesText.admin.payments.statuses.paid ?? '')).toBeVisible();
+    expect(rpc).toHaveBeenCalledWith('admin_recent_payments', { p_limit: 50, p_offset: 0 });
+    // Un cobro de curso no se devuelve desde aquí. Eso va por las devoluciones de arriba
+    expect(
+      within(card).queryByRole('button', { name: invoicesText.admin.payments.markRefunded }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('Sitio y registros abre los errores del navegador y cómo nos conocieron', async () => {
+    holder.cloud = { rpc: vi.fn(() => Promise.resolve({ data: [], error: null })) };
+    show({}, `${panelsNav.paths.admin}#${panelsNav.adminPanels.site}`);
+    expect(panel(text.panels.site.title)).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      await screen.findByRole('region', { name: adminText.clientErrors.title }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: t.accounts.admin.sources.title }),
     ).toBeInTheDocument();
   });
 

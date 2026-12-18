@@ -19,7 +19,7 @@ import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { Button } from '@/ui/components/button';
 import { CheckboxField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
-import { ActionNote, FailureNotice, Pager } from './CourseAdminShared';
+import { ActionNote, ConfirmPanel, FailureNotice, Pager } from './CourseAdminShared';
 import {
   failureOf,
   failureText,
@@ -86,6 +86,8 @@ export function CourseAlertsAdminScreen({
     `${String(includeResolved)}-${String(page)}-${String(version)}`,
   );
   const [busyId, setBusyId] = useState<number | null>(null);
+  // El aviso que se pidió marcar como atendido y espera el sí. Atender no se deshace, así que un clic no basta
+  const [confirmingId, setConfirmingId] = useState<number | null>(null);
   const { note, setNote } = useActionNote();
   const recount = useRecount();
 
@@ -93,6 +95,7 @@ export function CourseAlertsAdminScreen({
     setBusyId(id);
     const result = await api.attendAlert(id);
     setBusyId(null);
+    setConfirmingId(null);
     if (!result.ok) {
       setNote({ kind: 'error', text: failureText(failureOf(result)) });
       return;
@@ -206,14 +209,34 @@ export function CourseAlertsAdminScreen({
                     <Button
                       variant="secondary"
                       size="sm"
-                      disabled={busyId === alert.id}
+                      disabled={busyId === alert.id || confirmingId === alert.id}
                       aria-label={copy.attendFor(label)}
-                      onClick={() => void attend(alert.id)}
+                      onClick={() => {
+                        setNote(null);
+                        setConfirmingId(alert.id);
+                      }}
                     >
                       {copy.attend}
                     </Button>
                   </span>
                 )}
+                {confirmingId === alert.id && !alert.resolvedAt ? (
+                  <div className="basis-full">
+                    <ConfirmPanel
+                      tone="primary"
+                      title={copy.attendConfirm.title}
+                      body={copy.attendConfirm.body(
+                        [label, alert.alias ?? alert.email].filter(Boolean).join(', '),
+                      )}
+                      confirmLabel={copy.attendConfirm.confirm}
+                      busy={busyId === alert.id}
+                      onConfirm={() => void attend(alert.id)}
+                      onCancel={() => {
+                        setConfirmingId(null);
+                      }}
+                    />
+                  </div>
+                ) : null}
               </li>
             );
           })}

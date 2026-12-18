@@ -24,6 +24,7 @@ import {
 } from '@/data/admin/courseRefundsAdmin';
 import { longDate } from '@/features/billing/planState';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card, CardTitle } from '@/ui/components/card';
@@ -35,6 +36,7 @@ import { ConfirmPanel } from './CourseAdminShared';
 import { useLoaded } from '@/features/store/useLoaded';
 
 const text = commerceLaneText.refunds.admin;
+const dismissText = panelsLaneText.courseAdmin.confirms.dismissCharge;
 const money = (value: number) =>
   value.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
 
@@ -457,6 +459,8 @@ function IncidentRow({
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // Descartar no devuelve dinero y no se deshace, así que también pide el sí
+  const [dismissing, setDismissing] = useState(false);
   const refund = async () => {
     setBusy(true);
     const result = await api.send({ incidentId: incident.incidentId });
@@ -470,6 +474,7 @@ function IncidentRow({
     setBusy(true);
     const result = await api.dismiss(incident.incidentId, note.trim());
     setBusy(false);
+    setDismissing(false);
     const error = actionError(result);
     setIsError(error !== null);
     setMessage(error ?? text.dismissDone);
@@ -492,6 +497,7 @@ function IncidentRow({
         <TextField
           label={text.dismissNote}
           value={note}
+          disabled={dismissing}
           onChange={(event) => {
             setNote(event.target.value);
           }}
@@ -511,9 +517,21 @@ function IncidentRow({
             }}
           />
         ) : null}
+        {dismissing ? (
+          <ConfirmPanel
+            title={dismissText.title}
+            body={dismissText.body(text.student(incident.studentAlias), note.trim())}
+            confirmLabel={dismissText.confirm}
+            busy={busy}
+            onConfirm={() => void dismiss()}
+            onCancel={() => {
+              setDismissing(false);
+            }}
+          />
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Button
-            disabled={busy || confirming}
+            disabled={busy || confirming || dismissing}
             onClick={() => {
               setConfirming(true);
             }}
@@ -522,8 +540,10 @@ function IncidentRow({
           </Button>
           <Button
             variant="secondary"
-            disabled={busy || note.trim().length < 3}
-            onClick={() => void dismiss()}
+            disabled={busy || confirming || dismissing || note.trim().length < 3}
+            onClick={() => {
+              setDismissing(true);
+            }}
           >
             {text.dismiss}
           </Button>

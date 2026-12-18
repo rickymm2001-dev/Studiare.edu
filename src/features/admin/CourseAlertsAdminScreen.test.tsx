@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Avisos (D2). Lista de avisos del servidor, marcar como atendido y el camino a donde se arregla cada uno
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -260,11 +260,40 @@ describe('CourseAlertsAdminScreen', () => {
         name: 'Marcar como atendido el aviso Cambia de dispositivo muy seguido',
       }),
     );
+    // Un clic no basta, porque atender no se deshace
+    expect(api.attendAlert).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: text.alerts.attendConfirm.confirm }));
     await waitFor(() => {
       expect(api.attendAlert).toHaveBeenCalledWith(7);
     });
     expect(await screen.findByText('El aviso quedó atendido.')).toBeInTheDocument();
     expect(await screen.findByText('No hay avisos abiertos.')).toBeInTheDocument();
+  });
+
+  it('atender pide confirmar diciendo cuál aviso, y cancelar no lo atiende', async () => {
+    const api = fakeApi({
+      listAlerts: () => Promise.resolve(ok({ rows: [ALERT()], total: 1 })),
+    });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={api} />
+      </MemoryRouter>,
+    );
+    const attend = { name: text.alerts.attendFor(text.alerts.kinds.device_switching ?? '') };
+    await user.click(await screen.findByRole('button', attend));
+    const dialog = screen.getByRole('alertdialog', { name: text.alerts.attendConfirm.title });
+    expect(dialog).toHaveFocus();
+    expect(dialog).toHaveTextContent(text.alerts.kinds.device_switching ?? '');
+    expect(dialog).toHaveTextContent('No se puede volver a abrir');
+    await user.click(within(dialog).getByRole('button', { name: text.cancel }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    // Con Escape también se cierra, y el aviso sigue abierto
+    await user.click(screen.getByRole('button', attend));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(api.attendAlert).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', attend)).toBeEnabled();
   });
 
   it('al atender uno le pide al tablero que cuente de nuevo, y si falla no', async () => {
@@ -286,10 +315,13 @@ describe('CourseAlertsAdminScreen', () => {
       </MemoryRouter>,
     );
     const attend = { name: text.alerts.attendFor(text.alerts.kinds.device_switching ?? '') };
+    const yes = { name: text.alerts.attendConfirm.confirm };
     await user.click(await screen.findByRole('button', attend));
+    await user.click(screen.getByRole('button', yes));
     expect(await screen.findByRole('alert')).toHaveTextContent(text.failed.network);
     expect(recount).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', attend));
+    await user.click(screen.getByRole('button', yes));
     expect(await screen.findByText(text.alerts.attended)).toBeInTheDocument();
     expect(recount).toHaveBeenCalledTimes(1);
   });
