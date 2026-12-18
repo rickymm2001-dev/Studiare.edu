@@ -132,7 +132,13 @@ export const contentLaneText = {
     previous: 'Clase anterior',
     next: 'Clase siguiente',
     noAccessTitle: 'Esta clase no está incluida en tu acceso',
-    noAccessBody: 'Cómprala sola, con su bloque o con la materia completa.',
+    // Lo que de verdad se ofrece en la clase con candado. La clase sola si tiene precio, y la ficha del curso, donde
+    // están la unidad, el curso completo y el carrito
+    noAccessBody: 'Cómprala sola o ve el curso, con sus unidades y sus precios.',
+    noAccessBodyLessonOnly: 'Puedes comprarla sola.',
+    noAccessBodyCourseOnly: 'Se abre con su unidad o con el curso completo.',
+    noAccessBodyNotForSale: 'Todavía no está a la venta.',
+    seeCourse: 'Ver el curso y comprar',
     breadcrumbLabel: 'Dónde estás',
     backToBlock: 'Volver al bloque',
     buyBlock: (title: string) => `Comprar el bloque, ${title}`,

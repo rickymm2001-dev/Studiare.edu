@@ -320,7 +320,7 @@ export function LessonWorkspace({
       <div ref={rootRef} className="flex w-full min-w-0 flex-col">
         <LessonCrumbs page={page} />
         <LessonHeader page={page} className="mt-1 lg:mt-2" />
-        {page.deviceBlocked ? null : <NoAccessIntro className="mt-6 lg:mt-9" />}
+        {page.deviceBlocked ? null : <NoAccessIntro page={page} className="mt-6 lg:mt-9" />}
         <div className="mt-6 grid gap-6 lg:mt-9 lg:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="min-w-0 lg:self-start">
             {page.deviceBlocked ? <DeviceBlocked /> : <LessonPurchase page={page} />}

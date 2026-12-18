@@ -460,6 +460,52 @@ describe('Página de clase sin acceso', () => {
     ).toBeNull();
   });
 
+  it('con candado ofrece la clase sola y el botón a la ficha del curso, y dice justo eso', async () => {
+    renderLesson(IDS.lesson2);
+    expect(await screen.findByText(contentLaneText.lesson.noAccessBody)).toBeVisible();
+    expect(
+      screen.getByRole('region', { name: t.lanes.commerce.purchase.regionLabel }),
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: contentLaneText.lesson.seeCourse })).toHaveAttribute(
+      'href',
+      '/cursos/materia-de-prueba/bloque-uno',
+    );
+    // El texto ya no promete tres compras desde aquí ni habla de bloque ni de materia
+    expect(screen.queryByText(/con su bloque o con la materia/)).toBeNull();
+  });
+
+  it('una clase que no se vende sola manda a la ficha del curso, sin prometer la compra suelta', async () => {
+    renderLesson(IDS.lesson3);
+    expect(await screen.findByText(contentLaneText.lesson.noAccessBodyCourseOnly)).toBeVisible();
+    expect(screen.getByText(contentLaneText.lesson.notForSale)).toBeVisible();
+    expect(screen.getByRole('link', { name: contentLaneText.lesson.seeCourse })).toHaveAttribute(
+      'href',
+      '/cursos/materia-de-prueba/bloque-uno',
+    );
+  });
+
+  it('si ni la unidad ni el curso se venden no ofrece ir a comprarlos', async () => {
+    const subject = CATALOG.subjects[0];
+    if (!subject) throw new Error('Falta la materia de prueba');
+    const unsold = {
+      subjects: [
+        {
+          ...subject,
+          offer: null,
+          blocks: subject.blocks.map((block) => ({ ...block, offer: null })),
+        },
+      ],
+    };
+    const loadCatalog = () => Promise.resolve({ ok: true as const, catalog: unsold });
+    const first = renderLesson(IDS.lesson2, { loadCatalog });
+    expect(await screen.findByText(contentLaneText.lesson.noAccessBodyLessonOnly)).toBeVisible();
+    expect(screen.queryByRole('link', { name: contentLaneText.lesson.seeCourse })).toBeNull();
+    first.unmount();
+    renderLesson(IDS.lesson3, { loadCatalog });
+    expect(await screen.findByText(contentLaneText.lesson.noAccessBodyNotForSale)).toBeVisible();
+    expect(screen.queryByRole('link', { name: contentLaneText.lesson.seeCourse })).toBeNull();
+  });
+
   it('la clase de muestra monta el reproductor sin acceso, pero no sus materiales', async () => {
     renderLesson(IDS.lesson1);
     expect(await screen.findByTestId('player')).toBeVisible();
