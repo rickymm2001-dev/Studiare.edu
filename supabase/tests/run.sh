@@ -246,6 +246,12 @@ psql_run -f "$here/instructor_fixes_test.sql"
 # pagada, cerrar como devuelto por fuera, volver a poner un correo fallido en la cola y los renglones de la lista de
 # espera y de las reseñas de exalumnos. Prefijo 4a y se deshace entera
 psql_run -f "$here/admin_money_attention_test.sql"
+# Los correos al alumno que faltaban (20270122000004_student_emails.sql). La solicitud de devolución resuelta y la
+# devolución hecha, el aviso de que un curso del registro anticipado ya abrió, el acceso dado a mano, la ficha de OXXO o
+# SPEI vencida y el correo que gasta sus intentos sin poder cerrarse. Nada manda un correo, solo se revisa lo que queda
+# en la cola.
+# Prefijo 5e y se deshace entera
+psql_run -f "$here/student_emails_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

@@ -1,10 +1,16 @@
 // Capa de datos de los próximos cursos en el panel del admin (contrato en types.ts). Cada llamada es una función de la
 // base que pide sesión, rol admin y dispositivo activo por dentro (migración 20270111000004_upcoming_admin.sql). Aquí solo
 // se llaman, se validan con zod y se traducen sus errores. Nada lanza. Los registros de cada curso los trae
-// src/data/waitlist/waitlistAdmin.ts, filtrados por su slug
+// src/data/waitlist/waitlistAdmin.ts, filtrados por su slug. El aviso de que un curso ya abrió (openPreview y notifyOpen)
+// viene de 20270122000004_student_emails.sql
 import { z } from 'zod';
 import type { CourseAdminCloud, CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
-import type { UpcomingSurvey, UpcomingSurveyInput } from './types';
+import type {
+  UpcomingOpenNotice,
+  UpcomingOpenPreview,
+  UpcomingSurvey,
+  UpcomingSurveyInput,
+} from './types';
 
 const Count = z.coerce.number().int().min(0);
 const Counts = z.record(z.string(), Count);
@@ -114,4 +120,70 @@ export function setActive(cloud: CourseAdminCloud, id: string, active: boolean) 
 
 export function remove(cloud: CourseAdminCloud, id: string) {
   return call(cloud, 'admin_remove_upcoming', { p_id: id }, done);
+}
+
+const OpenPreviewSchema = z.object({
+  total: Count,
+  already: Count,
+  pending: Count,
+  with_code: Count,
+  opted_out: Count,
+  coupon_code: z.string().nullable(),
+  coupon_ready: z.boolean(),
+  delivery: z.enum(['off', 'paused', 'on']),
+  suggested: z.string().nullable(),
+  subjects: z.array(z.object({ slug: z.string().min(1), title: z.string() })),
+});
+
+const OpenNoticeSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), queued: Count, with_code: Count }),
+  z.object({
+    ok: z.literal(false),
+    reason: z.enum(['subject_not_published', 'delivery_off', 'coupon_missing']),
+  }),
+]);
+
+/** A cuántas personas les llegaría el aviso de que el curso ya abrió. Solo lee, no manda ni encola nada */
+export function openPreview(cloud: CourseAdminCloud, id: string) {
+  return call(
+    cloud,
+    'admin_upcoming_open_preview',
+    { p_upcoming: id },
+    (data): UpcomingOpenPreview | null => {
+      const parsed = OpenPreviewSchema.safeParse(data);
+      if (!parsed.success) return null;
+      const row = parsed.data;
+      return {
+        total: row.total,
+        already: row.already,
+        pending: row.pending,
+        withCode: row.with_code,
+        optedOut: row.opted_out,
+        couponCode: row.coupon_code,
+        couponReady: row.coupon_ready,
+        delivery: row.delivery,
+        suggested: row.suggested,
+        subjects: row.subjects,
+      };
+    },
+  );
+}
+
+/**
+ * Encola el aviso de apertura a los registros de ese curso próximo que no lo han recibido. Manda correos a personas, así
+ * que la pantalla lo llama solo después de que el admin confirma. Repetirlo no manda nada dos veces
+ */
+export function notifyOpen(cloud: CourseAdminCloud, id: string, subjectSlug: string) {
+  return call(
+    cloud,
+    'admin_notify_upcoming_open',
+    { p_upcoming: id, p_subject_slug: subjectSlug },
+    (data): UpcomingOpenNotice | null => {
+      const parsed = OpenNoticeSchema.safeParse(data);
+      if (!parsed.success) return null;
+      return parsed.data.ok
+        ? { sent: true, queued: parsed.data.queued, withCode: parsed.data.with_code }
+        : { sent: false, reason: parsed.data.reason };
+    },
+  );
 }

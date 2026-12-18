@@ -33,6 +33,14 @@ export function createUpcomingAdminApi(
       const cloud = await getCloud();
       return cloud ? calls.remove(cloud, id) : offline;
     },
+    openPreview: async (id) => {
+      const cloud = await getCloud();
+      return cloud ? calls.openPreview(cloud, id) : offline;
+    },
+    notifyOpen: async (id, subjectSlug) => {
+      const cloud = await getCloud();
+      return cloud ? calls.notifyOpen(cloud, id, subjectSlug) : offline;
+    },
   };
 }
 

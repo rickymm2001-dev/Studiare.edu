@@ -13,12 +13,19 @@
 //   - Sin correo confirmado, sin ficha de baja vigente en un recordatorio o un tipo que esta función no
 //     conoce. skipped con el motivo
 //   - Un aviso de vencimiento de un acceso que ya venció mientras esperaba en la cola. skipped con stale
+//   - Un aviso de pago pendiente cuya ficha de OXXO ya venció, o una ficha vencida de hace más de 7 días. skipped con
+//     stale. El aviso de una compra que ya no está pendiente lo salta la base al cerrarla (20270122000004)
 // El ritmo es una petición cada 550 milisegundos, bajo el límite de 2 por segundo de Resend. Son unos 20
 // correos por minuto por llamada y una llamada por minuto. Si muchos alumnos eligen la misma hora, el último
 // sale a los pocos minutos
 //
-// Los correos de un registro anticipado (waitlist_early_code) van a alguien que quizá no tiene cuenta. Su
-// dirección sale de waitlist_email_recipients y nunca llevan alias.
+// Los correos de un registro anticipado (waitlist_early_code y waitlist_course_open) van a alguien que quizá no
+// tiene cuenta. Su dirección sale de waitlist_email_recipients y nunca llevan alias.
+//
+// Si la base no puede cerrar un correo (finish_email falla), el lote sigue con los demás. Ese correo se queda en la
+// cola con su intento gastado y se reintenta. Si ya había salido, Resend lo reconoce por su clave y no manda otro, y
+// si en su quinto intento tampoco se puede cerrar, la base ya lo dejó en failed al reclamarlo, a la vista en Correos
+// fallidos (el disparador email_outbox_exhausted de 20270122000004).
 //
 // Sin la llave de Resend o sin el remitente responde 503 y no manda ni reclama nada. Sin la ficha de Cron
 // responde 401 antes de tocar nada. Nunca registra el contenido de un correo, una dirección, una ficha ni
@@ -117,6 +124,25 @@ function expiryNoticeIsStale(data: Record<string, unknown>, now: number): boolea
   return Number.isFinite(end) && end <= now;
 }
 
+/**
+ * El aviso de «tu ficha de OXXO está lista» ya no sirve si la ficha venció mientras el correo esperaba en la cola. En
+ * SPEI expiresAt, cuando viene, es el fin de la sesión de pago y no de los datos de la transferencia, así que ahí no
+ * decide nada
+ */
+function pendingNoticeIsStale(data: Record<string, unknown>, now: number): boolean {
+  if (data.method !== 'oxxo') return false;
+  const end = typeof data.expiresAt === 'string' ? Date.parse(data.expiresAt) : Number.NaN;
+  return Number.isFinite(end) && end <= now;
+}
+
+/** Hasta cuándo tiene sentido avisar que una ficha venció. Después de una semana el aviso ya solo confunde */
+const EXPIRED_NOTICE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function expiredNoticeIsStale(data: Record<string, unknown>, now: number): boolean {
+  const at = typeof data.expiredAt === 'string' ? Date.parse(data.expiredAt) : Number.NaN;
+  return Number.isFinite(at) && at < now - EXPIRED_NOTICE_MAX_AGE_MS;
+}
+
 type Verdict =
   | { kind: 'sent' }
   | { kind: 'skipped'; reason: string }
@@ -157,10 +183,13 @@ async function deliver(
     }
   }
 
-  if (kind === 'course_access_expiring') {
-    if (expiryNoticeIsStale(email.data, (deps.now ?? Date.now)())) {
-      return { kind: 'skipped', reason: 'stale' };
-    }
+  const now = (deps.now ?? Date.now)();
+  if (
+    (kind === 'course_access_expiring' && expiryNoticeIsStale(email.data, now)) ||
+    (kind === 'course_payment_pending' && pendingNoticeIsStale(email.data, now)) ||
+    (kind === 'course_payment_expired' && expiredNoticeIsStale(email.data, now))
+  ) {
+    return { kind: 'skipped', reason: 'stale' };
   }
 
   let rendered: ReturnType<typeof renderEmail>;
@@ -227,14 +256,28 @@ export async function runEmailBatch(deps: SendEmailsDeps): Promise<BatchSummary>
     requested = true;
   };
 
+  // Cerrar un correo no puede tumbar el lote. Los demás ya se reclamaron y gastaron su intento, así que dejarlos sin
+  // mandar los acercaría a quedarse atorados. El que no se pudo cerrar no se cuenta y sigue en la cola
+  let unclosed = 0;
+  const close = async (result: Parameters<SendEmailsDeps['finish']>[0]): Promise<boolean> => {
+    try {
+      await deps.finish(result);
+      return true;
+    } catch (error) {
+      unclosed += 1;
+      deps.onError?.(error);
+      return false;
+    }
+  };
+
   for (const [index, email] of emails.entries()) {
     const verdict = await deliver(deps, sender, env.appUrl, email, recipients.get(email.id), pace);
     if (verdict.kind === 'sent') {
-      await deps.finish({ id: email.id, status: 'sent', error: null });
-      summary.sent += 1;
+      if (await close({ id: email.id, status: 'sent', error: null })) summary.sent += 1;
     } else if (verdict.kind === 'skipped' || verdict.kind === 'failed') {
-      await deps.finish({ id: email.id, status: verdict.kind, error: verdict.reason });
-      summary[verdict.kind] += 1;
+      if (await close({ id: email.id, status: verdict.kind, error: verdict.reason })) {
+        summary[verdict.kind] += 1;
+      }
     } else if (verdict.kind === 'release') {
       await deps.release(email.id);
       summary.released += 1;
@@ -251,7 +294,7 @@ export async function runEmailBatch(deps: SendEmailsDeps): Promise<BatchSummary>
   deps.log(
     `send-emails reclamó ${summary.claimed}, mandó ${summary.sent}, saltó ${summary.skipped}, falló ${summary.failed}, devolvió ${summary.released}${
       summary.stoppedBy ? ` y se detuvo por ${summary.stoppedBy}` : ''
-    }`,
+    }${unclosed > 0 ? `. No pudo cerrar ${unclosed}, que siguen en la cola` : ''}`,
   );
   return summary;
 }

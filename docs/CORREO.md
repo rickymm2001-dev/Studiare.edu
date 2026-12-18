@@ -80,7 +80,13 @@ Para ver cómo se ve cada correo sin mandar nada, abre con doble clic docs/corre
 | Pago recibido y acceso activado, en un solo correo | Al nacer el acceso de una compra | course_purchase en supabase/functions/_shared/email.ts | docs/correo-vistas/course_purchase.html |
 | Ficha de OXXO pendiente | Cuando la ficha ya salió | course_payment_pending en email.ts | docs/correo-vistas/course_payment_pending_oxxo.html |
 | Datos de SPEI pendientes | Cuando los datos ya salieron | course_payment_pending en email.ts | docs/correo-vistas/course_payment_pending_spei.html |
-| Ficha de OXXO vencida | Todavía no sale, falta conectarlo | course_payment_expired en email.ts | docs/correo-vistas/course_payment_expired.html |
+| Ficha de OXXO vencida | Cuando una ficha que ya había salido vence sin pago (migración 20270122000004) | course_payment_expired en email.ts | docs/correo-vistas/course_payment_expired.html |
+| Pago por SPEI vencido | Cuando los datos de la transferencia vencen sin pago | course_payment_expired en email.ts | docs/correo-vistas/course_payment_expired_spei.html |
+| Solicitud de devolución aprobada | Cuando el equipo la aprueba. Una vez por solicitud y decisión | course_refund_resolved en email.ts | docs/correo-vistas/course_refund_resolved_approved.html |
+| Solicitud de devolución rechazada | Cuando el equipo la rechaza, con el motivo que escribió | course_refund_resolved en email.ts | docs/correo-vistas/course_refund_resolved_rejected.html |
+| Devolución hecha y acceso terminado | Cuando la devolución ya se hizo. Una vez por compra, nunca por un contracargo | course_refund_done en email.ts | docs/correo-vistas/course_refund_done.html |
+| Acceso dado a mano | Cuando un administrador da un acceso y marca Avisarle por correo, con confirmación. Una vez por acceso | course_access_granted en email.ts | docs/correo-vistas/course_access_granted.html |
+| Registro anticipado, el curso ya abrió | Cuando un administrador lo pide en Encuestas, con confirmación de a cuántas personas. Una vez por registro | waitlist_course_open en email.ts | docs/correo-vistas/waitlist_course_open.html |
 | Aviso de acceso por vencer | Apagado. A los 30 y a los 7 días de vencer un acceso comprado, cuando Ricardo prenda course_expiry_emails | course_access_expiring en email.ts | docs/correo-vistas/course_access_expiring.html |
 | Cuenta migrada | Una sola vez por alumno, con el sí de Ricardo | migration_welcome en email.ts | docs/correo-vistas/migration_welcome.html |
 | Semblanza o foto nueva, al instructor | Cuando un administrador se la pide desde su ficha. Una por parte y por día | instructor_profile_request en email.ts | docs/correo-vistas/instructor_profile_request.html |
@@ -89,7 +95,9 @@ Notas.
 
 - Los de compra no llevan baja ni publicidad. Son correos de servicio. El correo de ayuda sale al pie solo si existe SUPPORT_EMAIL.
 - El monto, la fecha límite y el título vienen de la orden. Ningún correo trae la referencia de OXXO ni la CLABE. Si la cola deja el enlace de la ficha que aloja Stripe en el dato voucherUrl, el botón la abre directo. Si no, lleva a la pantalla de resultado de la compra.
-- El correo de ficha vencida ya tiene su texto y su prueba, pero nada lo encola. Para conectarlo hace falta una migración nueva que agregue el tipo course_payment_expired a email_kinds y un disparador, o un trabajo programado, que detecte la orden de OXXO vencida y la encole. Eso es decisión de Ricardo.
+- Los correos de la migración 20270122000004_student_emails (ficha vencida, devolución resuelta, devolución hecha, acceso dado a mano y curso que ya abrió) están escritos y sin aplicar. Para que salgan hay que publicar send-emails con las plantillas nuevas, después aplicar la migración y al final publicar la página, y cada paso pide el sí de Ricardo. Los detalles están en docs/DESPLIEGUE.md.
+- La ficha vencida la encola un disparador cuando una orden pendiente de OXXO o SPEI se cierra sin pago y su ficha sí había salido. Una compra de Mercado Pago no entra. Los de devolución no llevan montos ni referencias, solo qué se compró y por dónde regresa el dinero. El de acceso a mano y el de curso abierto solo salen cuando el admin los pide y confirma.
+- Con el envío de correos apagado ninguno de esos cinco se encola. Con su tipo en pausa se encolan y esperan en la cola hasta reanudarlo.
 - El aviso de acceso por vencer (migración 20270121000008) nace apagado y sin trabajo programado. Sale una vez a los 30 días y una vez a los 7, junta en un solo correo los accesos que vencen el mismo día, no dice precios y no llega a quien se negó a las finalidades secundarias del aviso de privacidad o se dio de baja de los recordatorios. Los pasos para prenderlo están en docs/DESPLIEGUE.md y cada uno pide el sí de Ricardo.
 - Los tres de cuenta no pueden leer el correo de ayuda porque Supabase no lo da como variable. Dicen que escriban desde la página de Studiare, con la variable SiteURL.
 

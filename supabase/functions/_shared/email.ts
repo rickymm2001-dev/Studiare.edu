@@ -15,11 +15,10 @@
 // M3 de pregrado suma tres correos de servicio, con la marca de Studiare en el HTML. course_purchase confirma
 // una compra y el acceso, y lo encola un disparador de la base al dar el acceso (20261222000001).
 // course_payment_pending lleva a ver cómo pagar una ficha de OXXO o unos datos de SPEI, y lo encola la base
-// cuando Stripe avisa que la ficha ya salió. course_payment_expired avisa que la ficha de OXXO venció sin pago.
-// Su plantilla ya existe pero nada la encola todavía: falta la migración que agrega el tipo a email_kinds y el
-// disparador que detecte la orden vencida (docs/CORREO.md, Plantillas y vistas previas). migration_welcome es el de la migración de alumnos. Ese no pasa
-// por la cola, porque su enlace es un secreto de un solo uso: lo manda el script
-// scripts/migration/send-migration-email.ts con el mismo envío de Resend
+// cuando Stripe avisa que la ficha ya salió. course_payment_expired avisa que la ficha de OXXO o el pago por SPEI
+// venció sin pago, y lo encola un disparador de la base cuando la orden pendiente se cierra (20270122000004).
+// migration_welcome es el de la migración de alumnos. Ese no pasa por la cola, porque su enlace es un secreto de un
+// solo uso: lo manda el script scripts/migration/send-migration-email.ts con el mismo envío de Resend
 //
 // waitlist_early_code lleva el código de descuento del registro anticipado de un curso próximo (migración
 // 20270108000001). Va a quien se registró, que quizá no tiene cuenta, así que no saluda por nombre: el nombre lo
@@ -31,6 +30,13 @@
 // course_access_expiring avisa que un acceso comprado está por vencer, a los 30 y a los 7 días (20270121000008). La
 // base lo encola solo con el ajuste course_expiry_emails prendido, que nace apagado, y nunca a quien se dio de baja.
 // La cola lleva los títulos, cuántos accesos son, el día en que vencen y, si todos son del mismo curso, su ficha
+//
+// Los correos al alumno de 20270122000004. course_refund_resolved dice que su solicitud de devolución se aprobó o se
+// rechazó, con el motivo que escribió el equipo si fue rechazo, y qué sigue. course_refund_done dice que la devolución
+// quedó hecha, que su acceso terminó y por qué vía regresa el dinero, sin prometer plazos ni repetir montos.
+// course_access_granted avisa de un acceso que el equipo dio a mano, solo si el admin marcó la casilla.
+// waitlist_course_open avisa a quien se registró antes que su curso ya abrió, con el enlace a su ficha y su código si
+// le tocó. Va a un registro anticipado, como waitlist_early_code, y tampoco saluda por nombre
 import { PLAN_PRICES_MXN, isPaidPlan, type PaidPlan } from './billingTypes.ts';
 import { subscriptionUrl } from './http.ts';
 import { GUARANTEE_DAYS } from './stripe.ts';
@@ -46,8 +52,12 @@ export type EmailKind =
   | 'course_payment_pending'
   | 'course_payment_expired'
   | 'course_access_expiring'
+  | 'course_refund_resolved'
+  | 'course_refund_done'
+  | 'course_access_granted'
   | 'migration_welcome'
   | 'waitlist_early_code'
+  | 'waitlist_course_open'
   | 'instructor_profile_request';
 
 export const EMAIL_KINDS: readonly EmailKind[] = [
@@ -61,8 +71,12 @@ export const EMAIL_KINDS: readonly EmailKind[] = [
   'course_payment_pending',
   'course_payment_expired',
   'course_access_expiring',
+  'course_refund_resolved',
+  'course_refund_done',
+  'course_access_granted',
   'migration_welcome',
   'waitlist_early_code',
+  'waitlist_course_open',
   'instructor_profile_request',
 ];
 
@@ -73,7 +87,10 @@ export const EMAIL_BRAND = { name: 'Studiare', color: '#01337a' } as const;
  * Los correos que van a un registro anticipado y no a una cuenta. Su destinatario sale de
  * waitlist_email_recipients, nunca de email_recipients, que los tomaría por correos del equipo
  */
-export const WAITLIST_EMAIL_KINDS: readonly EmailKind[] = ['waitlist_early_code'];
+export const WAITLIST_EMAIL_KINDS: readonly EmailKind[] = [
+  'waitlist_early_code',
+  'waitlist_course_open',
+];
 
 export const isEmailKind = (value: unknown): value is EmailKind =>
   typeof value === 'string' && (EMAIL_KINDS as readonly string[]).includes(value);
@@ -429,8 +446,8 @@ function coursePendingTemplate(
 }
 
 /**
- * La ficha de OXXO venció sin pago. No se cobró nada y el acceso no se activó. Dice qué pasó y cómo volver a
- * comprar. No lleva referencia ni datos de pago
+ * La ficha de OXXO o el pago por SPEI venció sin pago. No se cobró nada y el acceso no se activó. Dice qué pasó y
+ * cómo volver a comprar. No lleva referencia ni datos de pago. Sin forma de pago en la cola se toma por OXXO
  */
 function courseExpiredTemplate(
   kind: EmailKind,
@@ -440,21 +457,177 @@ function courseExpiredTemplate(
   const title = titleOf(kind, data);
   const amount = amountOf(data);
   if (amount === null) throw new MissingEmailData(kind, 'amountMxn');
+  const method = data.method ?? 'oxxo';
+  if (method !== 'oxxo' && method !== 'spei') throw new MissingEmailData(kind, 'method');
   const expired =
     data.expiredAt === null || data.expiredAt === undefined
       ? null
       : dateOf(kind, data, 'expiredAt');
+  const when = expired === null ? '' : ` el ${expired}`;
+  if (method === 'spei') {
+    return {
+      subject: 'Tu pago por SPEI en Studiare venció',
+      paragraphs: [
+        greeting(ctx.alias),
+        `El plazo para pagar ${title} (${pesos(amount)}) por transferencia SPEI venció${when}. No recibimos el pago y tu acceso no se activó.`,
+        'Si todavía quieres el curso, haz la compra otra vez y te damos datos nuevos para tu transferencia.',
+        'Si ya hiciste la transferencia antes de que venciera, escríbenos con tu comprobante y lo revisamos.',
+      ],
+      link: { label: 'Volver a la tienda', url: appPage(ctx.appUrl, '/tienda') },
+      branded: true,
+      preheader: 'Tu acceso no se activó. Puedes comprar otra vez y pedir datos nuevos.',
+    };
+  }
   return {
     subject: 'Tu ficha de OXXO en Studiare venció',
     paragraphs: [
       greeting(ctx.alias),
-      `La ficha de OXXO para pagar ${title} (${pesos(amount)}) venció${expired === null ? '' : ` el ${expired}`}. No se cobró nada y tu acceso no se activó.`,
+      `La ficha de OXXO para pagar ${title} (${pesos(amount)}) venció${when}. No se cobró nada y tu acceso no se activó.`,
       'Si todavía quieres el curso, haz la compra otra vez y te damos una ficha nueva.',
       'Si ya pagaste en OXXO antes de que venciera, escríbenos con tu comprobante y lo revisamos.',
     ],
     link: { label: 'Volver a la tienda', url: appPage(ctx.appUrl, '/tienda') },
     branded: true,
     preheader: 'No se cobró nada. Puedes comprar otra vez y pedir una ficha nueva.',
+  };
+}
+
+/** La vía por la que regresa el dinero de una devolución. La decide la base con la solicitud y la forma de pago */
+const REFUND_ROUTES = ['card', 'original', 'transfer', 'mercadopago'] as const;
+type RefundRoute = (typeof REFUND_ROUTES)[number];
+
+function refundRouteOf(kind: EmailKind, data: Record<string, unknown>): RefundRoute {
+  const route = REFUND_ROUTES.find((value) => value === data.route);
+  if (route === undefined) throw new MissingEmailData(kind, 'route');
+  return route;
+}
+
+const purchasesLink = (appUrl: string) => ({
+  label: 'Ver mis compras',
+  url: appPage(appUrl, '/cuenta/compras'),
+});
+
+/** Qué sigue con el dinero de una devolución aprobada, según la vía */
+const REFUND_NEXT: Record<RefundRoute, string> = {
+  card: 'El dinero regresa a la tarjeta con la que pagaste.',
+  original: 'El dinero regresa por el mismo medio con el que pagaste.',
+  transfer:
+    'Tu forma de pago no admite una devolución automática, así que el dinero regresa por transferencia bancaria. Si todavía no nos das la cuenta donde quieres recibirlo, escríbenos.',
+  mercadopago:
+    'Pagaste con Mercado Pago, así que la devolución la hace el equipo a mano. Si quieres saber cómo va, escríbenos.',
+};
+
+/**
+ * La solicitud de devolución se resolvió (20270122000004). Aprobada dice por qué vía regresa el dinero y que el acceso
+ * sigue hasta que la devolución quede hecha. Rechazada lleva el motivo que escribió el equipo, el mismo que el alumno
+ * ve en Mis compras, y dice que su acceso sigue. Sin montos ni plazos
+ */
+function refundResolvedTemplate(
+  kind: EmailKind,
+  data: Record<string, unknown>,
+  ctx: EmailContext,
+): Template {
+  const title = titleOf(kind, data);
+  if (data.decision === 'approved') {
+    const route = refundRouteOf(kind, data);
+    return {
+      subject: 'Aprobamos tu devolución en Studiare',
+      paragraphs: [
+        greeting(ctx.alias),
+        `Aprobamos la devolución de ${title}.`,
+        REFUND_NEXT[route],
+        'Tu acceso sigue activo mientras tanto y termina cuando la devolución quede hecha. Cuando eso pase te avisamos por otro correo.',
+      ],
+      link: purchasesLink(ctx.appUrl),
+      branded: true,
+      preheader: `La devolución de ${title} quedó aprobada.`,
+    };
+  }
+  if (data.decision !== 'rejected') throw new MissingEmailData(kind, 'decision');
+  const note =
+    typeof data.note === 'string' ? data.note.replace(/\s+/g, ' ').trim().slice(0, 500) : '';
+  return {
+    subject: 'Revisamos tu solicitud de devolución en Studiare',
+    paragraphs: [
+      greeting(ctx.alias),
+      `Revisamos tu solicitud de devolución de ${title} y no la pudimos aprobar.`,
+      ...(note === '' ? [] : [`El motivo es este. ${note}`]),
+      'Tu acceso sigue activo como antes. Si crees que hay un error, escríbenos y lo revisamos.',
+    ],
+    link: purchasesLink(ctx.appUrl),
+    branded: true,
+    preheader: `No pudimos aprobar la devolución de ${title}. Tu acceso sigue activo.`,
+  };
+}
+
+/** Por dónde regresó el dinero de una devolución ya hecha, según la vía. Sin plazos */
+const REFUND_DONE: Record<RefundRoute, string> = {
+  card: 'El dinero regresa a la tarjeta con la que pagaste. Cuándo lo ves reflejado depende de tu banco.',
+  original:
+    'El dinero regresa por el mismo medio con el que pagaste. Cuándo lo ves reflejado depende de tu banco.',
+  transfer: 'Te regresamos el dinero por transferencia bancaria, a la cuenta que nos diste.',
+  mercadopago:
+    'La devolución de un pago de Mercado Pago la hace el equipo a mano. Si no la encuentras, escríbenos y te decimos por dónde salió.',
+};
+
+/**
+ * La devolución quedó hecha y el acceso terminó (20270122000004). Dice por qué vía regresa el dinero, sin prometer
+ * plazos ni repetir el monto
+ */
+function refundDoneTemplate(
+  kind: EmailKind,
+  data: Record<string, unknown>,
+  ctx: EmailContext,
+): Template {
+  const title = titleOf(kind, data);
+  const route = refundRouteOf(kind, data);
+  return {
+    subject: 'Tu devolución en Studiare quedó hecha',
+    paragraphs: [
+      greeting(ctx.alias),
+      `Ya hicimos la devolución de ${title}. Tu acceso a ese contenido terminó.`,
+      REFUND_DONE[route],
+      'Si algo no cuadra, escríbenos y lo revisamos.',
+    ],
+    link: purchasesLink(ctx.appUrl),
+    branded: true,
+    preheader: `La devolución de ${title} quedó hecha y tu acceso terminó.`,
+  };
+}
+
+/**
+ * El equipo dio un acceso a mano y el admin pidió avisar (20270122000004). Dice qué se abrió y hasta cuándo, con el
+ * botón a Mis cursos. Un curso, una unidad o una clase llevan su título. Las herramientas y todos los cursos no
+ */
+function accessGrantedTemplate(
+  kind: EmailKind,
+  data: Record<string, unknown>,
+  ctx: EmailContext,
+): Template {
+  const until = dateOf(kind, data, 'accessEnd');
+  const scope = data.scope;
+  let what: string;
+  if (scope === 'tools') what = 'las herramientas de estudio';
+  else if (scope === 'all_courses') what = 'todos los cursos';
+  else if (scope === 'lesson' || scope === 'block' || scope === 'subject') {
+    what = titleOf(kind, data);
+  } else throw new MissingEmailData(kind, 'scope');
+  return {
+    subject:
+      scope === 'tools' || scope === 'all_courses'
+        ? `Ya tienes acceso a ${what} de Studiare`
+        : 'Ya tienes un acceso nuevo en Studiare',
+    paragraphs: [
+      greeting(ctx.alias),
+      `El equipo de Studiare te dio acceso a ${what}.`,
+      `Tu acceso dura hasta el ${until}.`,
+      scope === 'tools'
+        ? 'Entra a Studiare para usarlas. Si algo no se ve como esperas, escríbenos y lo revisamos.'
+        : 'Entra a Mis cursos para empezar. Si algo no se ve como esperas, escríbenos y lo revisamos.',
+    ],
+    link: { label: 'Ir a Mis cursos', url: appPage(ctx.appUrl, '/mis-cursos') },
+    branded: true,
+    preheader: `Tienes acceso a ${what} hasta el ${until}.`,
   };
 }
 
@@ -619,6 +792,55 @@ function waitlistCodeTemplate(
   };
 }
 
+/** El slug de una materia publicada, como lo guarda la base (subjects.slug) */
+const SUBJECT_SLUG = /^(?=.{1,80}$)[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/**
+ * El curso de un registro anticipado ya abrió (20270122000004). Lo pide el admin desde el panel, para un curso. Lleva
+ * a la ficha del curso abierto y, si a ese registro le tocó descuento, su código. La base no lo encola si el cupón de
+ * ese código no existe. Va a quien se registró, que quizá no tiene cuenta, así que no saluda por nombre. Sin el enlace
+ * a la ficha no sale
+ */
+function waitlistOpenTemplate(
+  kind: EmailKind,
+  data: Record<string, unknown>,
+  ctx: EmailContext,
+): Template {
+  const title = titleOf(kind, data);
+  if (typeof data.slug !== 'string' || !SUBJECT_SLUG.test(data.slug)) {
+    throw new MissingEmailData(kind, 'slug');
+  }
+  const withCode = data.code !== undefined && data.code !== null;
+  const code = typeof data.code === 'string' ? data.code : '';
+  if (withCode && !EARLY_CODE.test(code)) throw new MissingEmailData(kind, 'code');
+  const pct = withCode ? intOf(kind, data, 'discountPct', 1, 99) : null;
+  return {
+    subject: withCode
+      ? `Ya abrió ${title}, con tu código de descuento`
+      : `Ya abrió el curso de ${title} en Studiare`,
+    paragraphs: [
+      greeting(null),
+      `El curso de ${title} de Studiare ya abrió. Te avisamos porque te registraste antes de que abriera.`,
+      ...(pct === null
+        ? []
+        : [
+            'Este es tu código de descuento.',
+            code,
+            `Te da ${pct} % de descuento en el curso de ${title}. Escríbelo donde dice cupón al pagar. Cada cuenta lo puede usar una sola vez.`,
+          ]),
+      'Registrarte no te obliga a comprar nada.',
+    ],
+    link: { label: 'Ver el curso', url: appPage(ctx.appUrl, `/cursos/${data.slug}`) },
+    footer:
+      'Recibes este correo porque esta dirección se registró en el registro anticipado de Studiare. Si no fuiste tú o ya no quieres recibir avisos, escríbenos y borramos tu registro.',
+    branded: true,
+    preheader:
+      pct === null
+        ? `El curso de ${title} ya está abierto.`
+        : `El curso de ${title} ya está abierto y tienes ${pct} % de descuento.`,
+  };
+}
+
 /**
  * Un administrador le pide al instructor una semblanza o una foto nueva (20270110000003). No saluda por nombre ni dice
  * nada de su ficha, solo qué parte falta y dónde se cambia
@@ -727,10 +949,18 @@ function template(kind: EmailKind, data: Record<string, unknown>, ctx: EmailCont
       return courseExpiredTemplate(kind, data, ctx);
     case 'course_access_expiring':
       return courseExpiringTemplate(kind, data, ctx);
+    case 'course_refund_resolved':
+      return refundResolvedTemplate(kind, data, ctx);
+    case 'course_refund_done':
+      return refundDoneTemplate(kind, data, ctx);
+    case 'course_access_granted':
+      return accessGrantedTemplate(kind, data, ctx);
     case 'migration_welcome':
       return migrationTemplate(kind, ctx);
     case 'waitlist_early_code':
       return waitlistCodeTemplate(kind, data, ctx);
+    case 'waitlist_course_open':
+      return waitlistOpenTemplate(kind, data, ctx);
     case 'instructor_profile_request':
       return profileRequestTemplate(kind, data, ctx);
   }

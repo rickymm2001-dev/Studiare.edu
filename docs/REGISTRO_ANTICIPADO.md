@@ -82,7 +82,7 @@ Ricardo dio su sí para activarlo todo y eligió el código INVESTIGA15. Lo que 
 Lo que falta.
 
 1. Al abrir el curso, crear el cupón `INVESTIGA15` con `admin_create_coupon`.
-2. El aviso de apertura que promete el correo todavía no existe.
+2. El aviso de apertura ya está escrito (migración 20270122000004_student_emails, del 18 de diciembre de 2026) y falta aplicarlo. Con la migración aplicada y la página publicada, en Encuestas cada curso próximo tiene el botón Avisar que ya abrió. Dice a cuántas personas les llegaría, pide confirmar y manda un correo por registro, una sola vez. Primero hay que crear el cupón del paso 1, porque sin el cupón vigente el aviso se niega.
 
 **Probado de punta a punta.** Ricardo hizo el primer registro el mismo 14 de diciembre. El correo salió a los 13 segundos, al primer intento, y él confirmó que le llegó con el código. Ese registro ocupa 1 de los 50 lugares.
 
@@ -212,9 +212,9 @@ Es un freno y no un captcha. Quien tenga muchas redes evita el tope por huella, 
 ## Lo que falta
 
 - **Cobro con descuento.** Desde el 14 de diciembre de 2026 el descuento es un código compartido que se vuelve cupón al abrir el curso (ver arriba), y lo que sigue en este punto quedó como historia. Hoy el descuento solo es una promesa guardada. Lo propuesto para cuando abra el curso es ligarlo al correo verificado de la cuenta, de un solo uso, sin sumarse a otras promociones, vigente los días de `discount_days` desde la apertura, y aplicado solo en el servidor al abrir la orden. Nada de eso existe todavía.
-- **Envío de correos.** Desde el 14 de diciembre de 2026 existe el correo con el código de descuento (ver arriba). El aviso de apertura todavía no existe. Abajo van dos borradores anteriores, que ya no describen la mecánica del código.
+- **Envío de correos.** Desde el 14 de diciembre de 2026 existe el correo con el código de descuento (ver arriba). El aviso de apertura se escribió el 18 de diciembre de 2026 (migración 20270122000004_student_emails, plantilla waitlist_course_open y botón Avisar que ya abrió en Encuestas) y sale solo cuando un administrador lo pide y confirma. Abajo van dos borradores anteriores, que ya no describen la mecánica del código.
 - **Verificación del correo.** El correo del registro no se verifica. Alguien podría registrar el correo de otra persona. Por eso el descuento tendría que ligarse a una cuenta con correo verificado y no al simple registro.
-- **Bitácora de bajas.** Dar de baja no deja renglón en la bitácora del panel, porque el check de `admin_course_actions` tiene una lista cerrada de acciones. Registrarlas sí es posible con una migración nueva que reemplace ese check. Queda pendiente.
+- **Bitácora de bajas.** Dar de baja no dejaba renglón en la bitácora del panel. Desde la migración 20270122000002_admin_money_attention sí lo deja, sin nombre ni correo.
 
 ## Decisiones por confirmar con Ricardo
 

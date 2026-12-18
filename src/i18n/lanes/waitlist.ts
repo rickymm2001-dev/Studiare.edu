@@ -24,9 +24,9 @@ export const waitlistLaneText = {
     backHome: 'Volver al inicio',
     badge: 'Próximamente',
     titleSuffix: 'Registro anticipado',
-    // No se promete un correo de apertura, porque todavía no existe (docs/REGISTRO_ANTICIPADO.md)
+    // El correo de apertura lo manda el admin al abrir el curso, con Avisar que ya abrió (docs/REGISTRO_ANTICIPADO.md)
     intro:
-      'Déjanos tu nombre y tu correo para apartar tu lugar. No necesitas cuenta y no pagas nada. Cuando el curso abra lo vas a encontrar en Cursos.',
+      'Déjanos tu nombre y tu correo para apartar tu lugar. No necesitas cuenta y no pagas nada. Cuando el curso abra te avisamos por correo y lo vas a encontrar en Cursos.',
     conditionsTitle: 'Condiciones del registro',
     /** Va junto al texto de condiciones del servidor, con el porcentaje del servidor */
     offerLine: (pct: number) => `Descuento de registro anticipado, ${percent(pct)}`,
@@ -77,8 +77,8 @@ export const waitlistLaneText = {
   },
   done: {
     title: 'Quedaste registrado',
-    // Sin promesa de un correo de apertura, que todavía no existe
-    body: 'Guardamos tu registro. Cuando el curso abra lo vas a encontrar en Cursos.',
+    // El aviso de apertura sale cuando el admin lo manda desde Encuestas, con Avisar que ya abrió
+    body: 'Guardamos tu registro. Cuando el curso abra te avisamos por correo y lo vas a encontrar en Cursos.',
     seeCourses: 'Ver los cursos',
     /** Solo cuando el curso todavía anuncia descuento. No dice si a esta persona le tocó, porque el alta contesta igual */
     codeNote:
@@ -161,6 +161,54 @@ export const waitlistLaneText = {
     removeSurveyBody:
       'Sale de la página y de este panel. La lista de quienes se registraron se conserva. Si la vas a necesitar, descárgala antes.',
     removeSurveyConfirm: 'Sí, eliminar',
+    // El aviso de que el curso ya abrió (20270122000004_student_emails.sql). Manda correos a personas, así que la
+    // confirmación dice a cuántas
+    openNotice: {
+      action: 'Avisar que ya abrió',
+      actionLabel: (title: string) => `Avisar por correo que ya abrió ${title}`,
+      loading: 'Contando a quién le llegaría el aviso',
+      title: (title: string) => `Avisar que ya abrió ${title}`,
+      body: (n: number, title: string) =>
+        n === 1
+          ? `Se va a enviar un correo a 1 persona que se registró en ${title}. Le dice que el curso ya abrió y la lleva a su ficha. Un correo enviado no se puede retirar.`
+          : `Se van a enviar correos a ${n.toLocaleString('es-MX')} personas que se registraron en ${title}, uno a cada una. Les dice que el curso ya abrió y las lleva a su ficha. Un correo enviado no se puede retirar.`,
+      confirm: (n: number) => `Sí, enviar ${plural(n, 'correo', 'correos')}`,
+      subject: 'Curso que abrió',
+      subjectHint:
+        'El botón del correo lleva a la ficha de este curso. Solo salen los cursos publicados.',
+      choose: 'Elige el curso',
+      needSubject: 'Elige el curso que abrió.',
+      withCode: (n: number, code: string) =>
+        n === 1
+          ? `1 correo lleva el código ${code}.`
+          : `${n.toLocaleString('es-MX')} correos llevan el código ${code}.`,
+      already: (n: number) =>
+        n === 1
+          ? 'A 1 persona ya se le avisó antes y no recibe otro correo.'
+          : `A ${n.toLocaleString('es-MX')} personas ya se les avisó antes y no reciben otro correo.`,
+      optedOut: (n: number) =>
+        n === 1
+          ? '1 persona pidió no recibir avisos y queda fuera.'
+          : `${n.toLocaleString('es-MX')} personas pidieron no recibir avisos y quedan fuera.`,
+      paused:
+        'Este tipo de correo está en pausa. Los correos se quedan en la cola y salen cuando lo reanudes en Correos automáticos.',
+      nobody: 'No hay a quién avisar. Nadie recibe un correo.',
+      noneRegistered: 'Nadie se ha registrado en este curso, así que no hay a quién avisar.',
+      deliveryOff:
+        'El envío de correos está apagado, así que no se puede avisar. Préndelo en Correos automáticos y vuelve a intentarlo.',
+      couponMissing: (code: string) =>
+        `El cupón ${code} todavía no existe, está apagado o no está vigente. Créalo en Cupones antes de avisar, porque el correo lleva ese código y sin el cupón no serviría.`,
+      noSubjects: 'No hay ningún curso publicado. Publica el curso antes de avisar que ya abrió.',
+      subjectGone: 'Ese curso ya no está publicado. Elige otro.',
+      close: 'Cerrar',
+      sent: (n: number, title: string) =>
+        n === 1
+          ? `Se puso en la cola 1 correo para avisar que ya abrió ${title}. Sale en los próximos minutos.`
+          : `Se pusieron en la cola ${n.toLocaleString('es-MX')} correos para avisar que ya abrió ${title}. Salen en los próximos minutos.`,
+      sentPaused: (n: number, title: string) =>
+        `${plural(n, 'correo quedó', 'correos quedaron')} en la cola para avisar que ya abrió ${title}. Salen cuando reanudes ese tipo de correo.`,
+      sentNone: 'No había a quién avisar. Nadie recibió un correo.',
+    },
     surveyForm: {
       newTitle: 'Nueva encuesta',
       editTitle: (title: string) => `Editar la encuesta de ${title}`,

@@ -3,6 +3,7 @@ import { BRAND } from '../../../src/config/brand.ts';
 import {
   EMAIL_BRAND,
   EMAIL_KINDS,
+  WAITLIST_EMAIL_KINDS,
   createNoopSender,
   renderEmail,
   type EmailContext,
@@ -59,6 +60,13 @@ const samples: Record<EmailKind, Record<string, unknown>> = {
     stage: 30,
     slug: 'anatomia',
   },
+  course_refund_resolved: { title: 'Mediastino', decision: 'approved', route: 'card' },
+  course_refund_done: { title: 'Mediastino', route: 'card' },
+  course_access_granted: {
+    scope: 'subject',
+    title: 'Anatomía',
+    accessEnd: '2027-06-30T05:59:59+00:00',
+  },
   migration_welcome: {},
   waitlist_early_code: {
     title: 'Investigación',
@@ -66,6 +74,12 @@ const samples: Record<EmailKind, Record<string, unknown>> = {
     code: 'CODIGO-DE-PRUEBA',
     discountPct: 15,
     codeLimit: 50,
+  },
+  waitlist_course_open: {
+    title: 'Investigación',
+    slug: 'investigacion-clinica',
+    code: 'CODIGO-DE-PRUEBA',
+    discountPct: 15,
   },
   instructor_profile_request: { part: 'bio' },
 };
@@ -358,8 +372,8 @@ describe('recordatorio diario de repaso', () => {
       const email = renderEmail(kind, samples[kind], { ...reminderCtx, actionUrl: WELCOME_LINK });
       expect(email.headers, kind).toBeUndefined();
       expect(email.text, kind).not.toMatch(/Darme de baja|baja\?t=/);
-      // El código del registro anticipado va a alguien que quizá no tiene cuenta, y su pie lo dice
-      if (kind !== 'waitlist_early_code') {
+      // Los correos de un registro anticipado van a alguien que quizá no tiene cuenta, y su pie lo dice
+      if (!WAITLIST_EMAIL_KINDS.includes(kind)) {
         expect(email.text, kind).toContain('Recibes este correo por tu cuenta de Studiare.');
       }
     }
@@ -520,6 +534,10 @@ describe('correos de pregrado, compra y migración', () => {
       'course_payment_pending',
       'course_payment_expired',
       'course_access_expiring',
+      'course_refund_resolved',
+      'course_refund_done',
+      'course_access_granted',
+      'waitlist_course_open',
       'migration_welcome',
       'instructor_profile_request',
     ] as const) {
@@ -625,6 +643,200 @@ describe('correos de pregrado, compra y migración', () => {
     );
   });
 
+  it('la ficha vencida de SPEI habla de la transferencia y no de una ficha de OXXO', () => {
+    const data = { ...samples.course_payment_expired, method: 'spei' };
+    const email = renderEmail('course_payment_expired', data, ctx);
+    expect(email.subject).toBe('Tu pago por SPEI en Studiare venció');
+    expect(email.text).toContain(
+      'El plazo para pagar Mediastino ($120 MXN) por transferencia SPEI venció el 13 de diciembre de 2026. No recibimos el pago y tu acceso no se activó.',
+    );
+    expect(email.text).toContain(
+      'Volver a la tienda en https://app.ejemplo.mx/Studiare-ENARM/tienda',
+    );
+    expect(email.text).not.toMatch(/OXXO|referencia|CLABE/i);
+    // Una compra del carrito trae checkoutId en lugar de orderId, y el correo no lo necesita
+    const cart = { ...data, orderId: undefined, checkoutId: ORDER };
+    expect(renderEmail('course_payment_expired', cart, ctx).subject).toBe(email.subject);
+    // Sin forma de pago se toma por OXXO, como los correos que ya estaban en la cola. Otra forma no sale
+    expect(renderEmail('course_payment_expired', { ...data, method: undefined }, ctx).subject).toBe(
+      'Tu ficha de OXXO en Studiare venció',
+    );
+    expect(() => renderEmail('course_payment_expired', { ...data, method: 'card' }, ctx)).toThrow(
+      'Falta method',
+    );
+  });
+
+  it('la devolución aprobada dice por qué vía regresa el dinero y que el acceso sigue, sin montos', () => {
+    const base = samples.course_refund_resolved;
+    const email = renderEmail('course_refund_resolved', base, ctx);
+    expect(email.subject).toBe('Aprobamos tu devolución en Studiare');
+    expect(email.subject.length).toBeLessThan(60);
+    expect(email.text).toContain('Hola, Dra. Luna.');
+    expect(email.text).toContain('Aprobamos la devolución de Mediastino.');
+    expect(email.text).toContain('El dinero regresa a la tarjeta con la que pagaste.');
+    expect(email.text).toContain(
+      'Tu acceso sigue activo mientras tanto y termina cuando la devolución quede hecha.',
+    );
+    expect(email.text).toContain(
+      'Ver mis compras en https://app.ejemplo.mx/Studiare-ENARM/cuenta/compras',
+    );
+    const next: Record<string, string> = {
+      original: 'El dinero regresa por el mismo medio con el que pagaste.',
+      transfer: 'el dinero regresa por transferencia bancaria',
+      mercadopago: 'la devolución la hace el equipo a mano',
+    };
+    for (const [route, phrase] of Object.entries(next)) {
+      const text = renderEmail('course_refund_resolved', { ...base, route }, ctx).text;
+      expect(text, route).toContain(phrase);
+      expect(text, route).not.toContain('tarjeta');
+    }
+    // La nota del admin de una aprobación es interna. Aunque llegara en la cola, no se escribe
+    const noted = renderEmail('course_refund_resolved', { ...base, note: 'Nota interna' }, ctx);
+    expect(noted.text).not.toContain('Nota interna');
+    for (const route of Object.keys({ card: 1, ...next })) {
+      const text = renderEmail('course_refund_resolved', { ...base, route }, ctx).text;
+      // Ni montos ni plazos prometidos
+      expect(text, route).not.toMatch(/\$|MXN|\d+ días|hábiles/);
+    }
+    for (const bad of [
+      { ...base, route: 'paypal' },
+      { ...base, route: undefined },
+      { ...base, decision: 'refunded' },
+      { ...base, decision: undefined },
+      { ...base, title: '' },
+    ]) {
+      expect(() => renderEmail('course_refund_resolved', bad, ctx)).toThrow(/^Falta /);
+    }
+  });
+
+  it('la devolución rechazada lleva el motivo del equipo y dice que el acceso sigue', () => {
+    const data = {
+      title: 'Mediastino',
+      decision: 'rejected',
+      note: '  Ya viste la clase\ncompleta  ',
+    };
+    const email = renderEmail('course_refund_resolved', data, ctx);
+    expect(email.subject).toBe('Revisamos tu solicitud de devolución en Studiare');
+    expect(email.subject.length).toBeLessThan(60);
+    expect(email.text).toContain(
+      'Revisamos tu solicitud de devolución de Mediastino y no la pudimos aprobar.',
+    );
+    expect(email.text).toContain('El motivo es este. Ya viste la clase completa');
+    expect(email.text).toContain('Tu acceso sigue activo como antes.');
+    expect(email.text).toContain(
+      'Ver mis compras en https://app.ejemplo.mx/Studiare-ENARM/cuenta/compras',
+    );
+    expect(email.text).not.toMatch(/\$|MXN|regresa/);
+    // Sin motivo no inventa uno, y un rechazo no necesita la vía del dinero
+    const bare = renderEmail('course_refund_resolved', { ...data, note: undefined }, ctx);
+    expect(bare.text).not.toContain('El motivo es este');
+    // El motivo lo escribe una persona. En el HTML va escapado
+    const html = renderEmail('course_refund_resolved', { ...data, note: '<b>x</b>' }, ctx).html;
+    expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');
+    expect(html).not.toContain('<b>x</b>');
+  });
+
+  it('la devolución hecha dice que el acceso terminó y por dónde regresa el dinero, sin plazos ni montos', () => {
+    const base = samples.course_refund_done;
+    const email = renderEmail('course_refund_done', base, ctx);
+    expect(email.subject).toBe('Tu devolución en Studiare quedó hecha');
+    expect(email.subject.length).toBeLessThan(60);
+    expect(email.text).toContain(
+      'Ya hicimos la devolución de Mediastino. Tu acceso a ese contenido terminó.',
+    );
+    expect(email.text).toContain(
+      'El dinero regresa a la tarjeta con la que pagaste. Cuándo lo ves reflejado depende de tu banco.',
+    );
+    expect(email.text).toContain(
+      'Ver mis compras en https://app.ejemplo.mx/Studiare-ENARM/cuenta/compras',
+    );
+    const done: Record<string, string> = {
+      card: 'a la tarjeta con la que pagaste',
+      original: 'por el mismo medio con el que pagaste',
+      transfer: 'por transferencia bancaria, a la cuenta que nos diste',
+      mercadopago: 'la hace el equipo a mano',
+    };
+    for (const [route, phrase] of Object.entries(done)) {
+      const text = renderEmail('course_refund_done', { ...base, route }, ctx).text;
+      expect(text, route).toContain(phrase);
+      expect(text, route).not.toMatch(/\$|MXN|\d+ días|hábiles/);
+    }
+    for (const bad of [{ ...base, route: 'x' }, { title: 'Mediastino' }, { route: 'card' }]) {
+      expect(() => renderEmail('course_refund_done', bad, ctx)).toThrow(/^Falta /);
+    }
+  });
+
+  it('el acceso dado a mano dice qué se abrió y hasta cuándo, con el botón a Mis cursos', () => {
+    const base = samples.course_access_granted;
+    const email = renderEmail('course_access_granted', base, ctx);
+    expect(email.subject).toBe('Ya tienes un acceso nuevo en Studiare');
+    expect(email.text).toContain('Hola, Dra. Luna.');
+    expect(email.text).toContain('El equipo de Studiare te dio acceso a Anatomía.');
+    expect(email.text).toContain('Tu acceso dura hasta el 29 de junio de 2027.');
+    expect(email.text).toContain(
+      'Ir a Mis cursos en https://app.ejemplo.mx/Studiare-ENARM/mis-cursos',
+    );
+    expect(email.text).not.toMatch(/\$|MXN/);
+    const all = renderEmail('course_access_granted', { ...base, scope: 'all_courses' }, ctx);
+    expect(all.subject).toBe('Ya tienes acceso a todos los cursos de Studiare');
+    expect(all.text).toContain('te dio acceso a todos los cursos.');
+    // Las herramientas y todos los cursos no necesitan título
+    const tools = renderEmail(
+      'course_access_granted',
+      { scope: 'tools', accessEnd: base.accessEnd },
+      ctx,
+    );
+    expect(tools.subject).toBe('Ya tienes acceso a las herramientas de estudio de Studiare');
+    expect(tools.text).toContain('Entra a Studiare para usarlas.');
+    for (const bad of [
+      { ...base, scope: 'ai' },
+      { ...base, scope: undefined },
+      { ...base, title: undefined },
+      { ...base, accessEnd: null },
+    ]) {
+      expect(() => renderEmail('course_access_granted', bad, ctx)).toThrow(/^Falta /);
+    }
+  });
+
+  it('el aviso de apertura lleva a la ficha del curso y trae el código, sin saludar por nombre', () => {
+    const data = samples.waitlist_course_open;
+    const email = renderEmail('waitlist_course_open', data, { ...ctx, alias: 'Nombre ajeno' });
+    expect(email.subject).toBe('Ya abrió Investigación, con tu código de descuento');
+    expect(email.subject.length).toBeLessThan(60);
+    expect(email.text).toMatch(/^Hola\.\n/);
+    expect(email.text).not.toContain('Nombre ajeno');
+    expect(email.text).toContain('El curso de Investigación de Studiare ya abrió.');
+    expect(email.text).toContain('\n\nCODIGO-DE-PRUEBA\n\n');
+    expect(email.text).toContain('Te da 15 % de descuento en el curso de Investigación.');
+    expect(email.text).toContain(
+      'Ver el curso en https://app.ejemplo.mx/Studiare-ENARM/cursos/investigacion-clinica',
+    );
+    expect(email.text).toContain('Si no fuiste tú o ya no quieres recibir avisos');
+    expect(email.text).not.toContain('por tu cuenta de Studiare');
+    expect(email.text).not.toMatch(/\$|MXN/);
+    for (const bad of [
+      { ...data, slug: '../admin?x=1' },
+      { ...data, slug: undefined },
+      { ...data, code: 'con espacios' },
+      { ...data, discountPct: 0 },
+      { ...data, discountPct: undefined },
+      { ...data, title: '' },
+    ]) {
+      expect(() => renderEmail('waitlist_course_open', bad, ctx)).toThrow(/^Falta /);
+    }
+  });
+
+  it('el aviso de apertura sin código no menciona descuento', () => {
+    const data = { title: 'Investigación', slug: 'investigacion' };
+    const email = renderEmail('waitlist_course_open', data, ctx);
+    expect(email.subject).toBe('Ya abrió el curso de Investigación en Studiare');
+    expect(email.text).not.toMatch(/código|descuento|cupón|%/);
+    expect(email.text).toContain(
+      'Ver el curso en https://app.ejemplo.mx/Studiare-ENARM/cursos/investigacion',
+    );
+    expect(email.text).toContain('Registrarte no te obliga a comprar nada.');
+  });
+
   it('el aviso de vencimiento dice qué vence y qué día, y lleva a la ficha del curso', () => {
     const email = renderEmail('course_access_expiring', samples.course_access_expiring, ctx);
     expect(email.subject).toBe('Tu acceso a Anatomía vence el 10 de febrero de 2027');
@@ -711,6 +923,10 @@ describe('correos de pregrado, compra y migración', () => {
       'course_payment_pending',
       'course_payment_expired',
       'course_access_expiring',
+      'course_refund_resolved',
+      'course_refund_done',
+      'course_access_granted',
+      'waitlist_course_open',
       'migration_welcome',
       'instructor_profile_request',
     ] as const) {

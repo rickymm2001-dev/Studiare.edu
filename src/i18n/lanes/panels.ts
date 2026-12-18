@@ -105,6 +105,24 @@ export const panelsLaneText = {
       giveButton: 'Habilitar acceso',
       giving: 'Habilitando',
       given: 'Listo. El acceso quedó habilitado.',
+      // El aviso por correo de un acceso dado a mano (20270122000004_student_emails.sql). Apagado de fábrica, y al
+      // marcarlo se confirma antes, porque manda un correo a una persona
+      notifyLabel: 'Avisarle por correo',
+      notifyHint:
+        'Le llega un correo que dice qué se le abrió y hasta cuándo. Sin marcar no se manda nada.',
+      notifyConfirmTitle: 'Habilitar el acceso y avisar por correo',
+      notifyConfirmBody: (who: string) =>
+        `Se va a habilitar el acceso y se va a enviar un correo a 1 persona, ${who}, a la dirección de su cuenta. Le dice qué se le abrió y hasta cuándo. Un correo enviado no se puede retirar.`,
+      notifyConfirm: 'Sí, habilitar y enviar 1 correo',
+      givenNotified:
+        'Listo. El acceso quedó habilitado y su correo quedó en la cola. Sale en los próximos minutos.',
+      givenNotNotified: {
+        delivery_off:
+          'El acceso quedó habilitado, pero el correo no se mandó porque el envío de correos está apagado.',
+        already_sent: 'El acceso quedó habilitado. El correo de este acceso ya se había mandado.',
+        other:
+          'El acceso quedó habilitado, pero el correo no se pudo mandar. Avísale por otro medio.',
+      },
     },
     orders: {
       title: 'Compras',

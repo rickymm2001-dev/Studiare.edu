@@ -224,8 +224,9 @@ export const commerceLaneText = {
     send: 'Enviar solicitud',
     cancel: 'Cancelar',
     sending: 'Enviando',
-    // No hay un correo que avise del resultado. El estado se ve aquí mismo, en Mis compras
-    sent: 'Recibimos tu solicitud. Aquí mismo, en Mis compras, puedes ver cómo va.',
+    // El resultado llega por correo (course_refund_resolved, 20270122000004_student_emails.sql) y también se ve en Mis
+    // compras, que es lo que vale si el envío de correos está apagado
+    sent: 'Recibimos tu solicitud. Te avisamos por correo cuando la revisemos, y aquí mismo, en Mis compras, puedes ver cómo va.',
     status: {
       requested: 'Solicitud en revisión',
       approved: 'Aprobada. Estamos preparando tu devolución',

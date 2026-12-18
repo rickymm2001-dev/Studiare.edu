@@ -2,7 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CourseAdminCloud } from '@/data/admin/courses/courseAdminApi';
 import { createUpcomingAdminApi } from './api';
 import type { UpcomingSurveyInput } from './types';
-import { create, list, remove, setActive, update } from './upcomingAdminApi';
+import {
+  create,
+  list,
+  notifyOpen,
+  openPreview,
+  remove,
+  setActive,
+  update,
+} from './upcomingAdminApi';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 
@@ -109,6 +117,82 @@ describe('las escrituras', () => {
   });
 });
 
+describe('el aviso de que el curso ya abrió', () => {
+  const preview = {
+    total: 5,
+    already: 1,
+    pending: 3,
+    with_code: 2,
+    opted_out: 1,
+    coupon_code: 'PRUEBA15',
+    coupon_ready: true,
+    delivery: 'on',
+    suggested: 'curso-de-prueba',
+    subjects: [{ slug: 'curso-de-prueba', title: 'Curso de prueba' }],
+  };
+
+  it('la lectura previa trae solo conteos, el cupón, el estado del envío y los cursos publicados', async () => {
+    const { cloud, rpc } = rpcCloud({ data: preview });
+    expect(await openPreview(cloud, ID)).toEqual({
+      ok: true,
+      value: {
+        total: 5,
+        already: 1,
+        pending: 3,
+        withCode: 2,
+        optedOut: 1,
+        couponCode: 'PRUEBA15',
+        couponReady: true,
+        delivery: 'on',
+        suggested: 'curso-de-prueba',
+        subjects: [{ slug: 'curso-de-prueba', title: 'Curso de prueba' }],
+      },
+    });
+    expect(rpc).toHaveBeenCalledWith('admin_upcoming_open_preview', { p_upcoming: ID });
+  });
+
+  it('una lectura previa con otra forma no pasa por buena', async () => {
+    for (const data of [null, { ...preview, pending: -1 }, { ...preview, delivery: 'maybe' }]) {
+      expect(await openPreview(rpcCloud({ data }).cloud, ID)).toEqual({
+        ok: false,
+        reason: 'unknown',
+      });
+    }
+  });
+
+  it('avisar manda el curso próximo y el curso que abrió, y dice cuántos encoló', async () => {
+    const { cloud, rpc } = rpcCloud({ data: { ok: true, queued: 3, with_code: 2 } });
+    expect(await notifyOpen(cloud, ID, 'curso-de-prueba')).toEqual({
+      ok: true,
+      value: { sent: true, queued: 3, withCode: 2 },
+    });
+    expect(rpc).toHaveBeenCalledWith('admin_notify_upcoming_open', {
+      p_upcoming: ID,
+      p_subject_slug: 'curso-de-prueba',
+    });
+  });
+
+  it.each(['subject_not_published', 'delivery_off', 'coupon_missing'] as const)(
+    'si la base se niega por %s, lo dice y no pasa por enviado',
+    async (reason) => {
+      const { cloud } = rpcCloud({ data: { ok: false, reason } });
+      expect(await notifyOpen(cloud, ID, 'x')).toEqual({
+        ok: true,
+        value: { sent: false, reason },
+      });
+    },
+  );
+
+  it('una respuesta que no se entiende no pasa por un envío', async () => {
+    for (const data of [true, { ok: true }, { ok: false, reason: 'otra' }]) {
+      expect(await notifyOpen(rpcCloud({ data }).cloud, ID, 'x')).toEqual({
+        ok: false,
+        reason: 'unknown',
+      });
+    }
+  });
+});
+
 describe('las fallas', () => {
   it.each([
     [{ code: '42501' }, { ok: false, reason: 'not_admin' }],
@@ -136,6 +220,8 @@ describe('las fallas', () => {
       await offline.update(ID, input),
       await offline.setActive(ID, true),
       await offline.remove(ID),
+      await offline.openPreview(ID),
+      await offline.notifyOpen(ID, 'anatomia'),
     ]) {
       expect(result).toEqual({ ok: false, reason: 'network' });
     }

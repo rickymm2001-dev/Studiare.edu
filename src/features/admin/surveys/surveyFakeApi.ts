@@ -1,6 +1,10 @@
 // Datos de prueba de las encuestas. Solo los usan las pruebas, ninguna persona de aquí existe
 import { vi } from 'vitest';
-import type { UpcomingAdminApi, UpcomingSurvey } from '@/data/admin/upcoming/types';
+import type {
+  UpcomingAdminApi,
+  UpcomingOpenPreview,
+  UpcomingSurvey,
+} from '@/data/admin/upcoming/types';
 import type { WaitlistEntry } from '@/data/waitlist/waitlistAdmin';
 
 export const survey = (patch: Partial<UpcomingSurvey> = {}): UpcomingSurvey => ({
@@ -39,9 +43,29 @@ export const entry = (n: number, patch: Partial<WaitlistEntry> = {}): WaitlistEn
   ...patch,
 });
 
+export const openPreview = (patch: Partial<UpcomingOpenPreview> = {}): UpcomingOpenPreview => ({
+  total: 2,
+  already: 0,
+  pending: 2,
+  withCode: 2,
+  optedOut: 0,
+  couponCode: 'PRUEBA20',
+  couponReady: true,
+  delivery: 'on',
+  suggested: 'investigacion',
+  subjects: [
+    { slug: 'anatomia', title: 'Anatomía' },
+    { slug: 'investigacion', title: 'Investigación clínica' },
+  ],
+  ...patch,
+});
+
 /** Una base en memoria que cambia con lo que hace la pantalla */
-export function fakeSurveys(rows: UpcomingSurvey[] = [survey()]) {
-  const state = { rows: [...rows] };
+export function fakeSurveys(
+  rows: UpcomingSurvey[] = [survey()],
+  preview: UpcomingOpenPreview = openPreview(),
+) {
+  const state = { rows: [...rows], preview };
   const change = (id: string, patch: Partial<UpcomingSurvey>) => {
     state.rows = state.rows.map((row) => (row.id === id ? { ...row, ...patch } : row));
     return Promise.resolve({ ok: true as const, value: true as const });
@@ -73,6 +97,20 @@ export function fakeSurveys(rows: UpcomingSurvey[] = [survey()]) {
     remove: vi.fn<UpcomingAdminApi['remove']>((id) => {
       state.rows = state.rows.filter((row) => row.id !== id);
       return Promise.resolve({ ok: true, value: true });
+    }),
+    openPreview: vi.fn<UpcomingAdminApi['openPreview']>(() =>
+      Promise.resolve({ ok: true, value: { ...state.preview } }),
+    ),
+    // Como la base, avisa a los pendientes una sola vez
+    notifyOpen: vi.fn<UpcomingAdminApi['notifyOpen']>(() => {
+      const { pending, withCode } = state.preview;
+      state.preview = {
+        ...state.preview,
+        already: state.preview.already + pending,
+        pending: 0,
+        withCode: 0,
+      };
+      return Promise.resolve({ ok: true, value: { sent: true, queued: pending, withCode } });
     }),
   };
 }

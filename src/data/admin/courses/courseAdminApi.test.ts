@@ -87,6 +87,24 @@ describe('alumnos y accesos', () => {
     });
   });
 
+  it('avisar de un acceso manda solo el acceso y dice si el correo quedó en la cola', async () => {
+    const sent = rpcCloud({ data: { ok: true } });
+    expect(await api.notifyAccess(sent.cloud, U2)).toEqual({ ok: true, value: { sent: true } });
+    expect(sent.rpc).toHaveBeenCalledWith('admin_notify_course_access', { p_grant: U2 });
+    const off = rpcCloud({ data: { ok: false, reason: 'delivery_off' } });
+    expect(await api.notifyAccess(off.cloud, U2)).toEqual({
+      ok: true,
+      value: { sent: false, reason: 'delivery_off' },
+    });
+    // Una respuesta que no se entiende no pasa por un correo mandado
+    for (const data of [true, null, { ok: false, reason: 'otra' }]) {
+      expect(await api.notifyAccess(rpcCloud({ data }).cloud, U2)).toEqual({
+        ok: false,
+        reason: 'unknown',
+      });
+    }
+  });
+
   it('quita con el motivo recortado', async () => {
     const { cloud, rpc } = rpcCloud({ data: true });
     expect(await api.revokeAccess(cloud, U2, ' pidió la baja ')).toEqual({ ok: true, value: true });
