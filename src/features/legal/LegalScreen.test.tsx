@@ -6,6 +6,7 @@ import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCREENS } from '@/app/screens';
+import { BRAND } from '@/config/brand';
 import { legalText } from '@/i18n/legal';
 import { legalLaneText } from '@/i18n/lanes/legal';
 import { legalDocs } from '@/i18n/legalDocs';
@@ -142,6 +143,31 @@ describe('páginas legales', () => {
       );
       cleanup();
     }
+  });
+
+  it('cada página legal dice su propia dirección y descripción a un buscador, y al salir las quita', () => {
+    // Las tres están en el sitemap (scripts/site-files.ts). Sin canonical propio heredarían el de la portada
+    const pages = [
+      [SCREENS.privacyNotice.path, legalLaneText.seo.privacy(BRAND.name)],
+      [SCREENS.terms.path, legalLaneText.seo.terms(BRAND.name)],
+      ['/devoluciones', legalLaneText.seo.refunds(BRAND.name)],
+    ] as const;
+    const canonical = () =>
+      document.head.querySelector('link[rel="canonical"]')?.getAttribute('href');
+    const description = () =>
+      document.head.querySelector('meta[name="description"]')?.getAttribute('content');
+    for (const [path, text] of pages) {
+      open(path);
+      expect(canonical()).toBe(`${window.location.origin}${path}`);
+      expect(description()).toBe(text);
+      expect(text).toContain(BRAND.name);
+      expect(text.length).toBeLessThanOrEqual(160);
+      expect(text).not.toContain(':');
+      cleanup();
+      expect(canonical()).toBeUndefined();
+      expect(description()).toBeUndefined();
+    }
+    expect(new Set(pages.map(([, text]) => text)).size).toBe(pages.length);
   });
 
   it('la ruta de la política está registrada en el carril legal y carga la pantalla', async () => {

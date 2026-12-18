@@ -5,6 +5,7 @@
 // sitio se deja indexar (robots.txt con Allow, sitemap.xml y canonical). En cualquier otro caso, o sea vista
 // previa, demo, local o producción sin dirección, robots.txt pide que no se indexe nada y no hay sitemap.
 // Así una vista previa o la demo vieja nunca compiten con el dominio de verdad en un buscador.
+import { audienceOfBuild, type Audience } from '../src/config/audience.ts';
 import { BRAND } from '../src/config/brand.ts';
 import { SCREENS, type ScreenKey } from '../src/app/screens.ts';
 
@@ -79,13 +80,46 @@ export function isIndexableBuild(appEnv: string | undefined, siteUrl: string | u
 }
 
 /**
- * Las únicas pantallas que el sitemap anuncia: la portada. El aviso de privacidad y los términos son pantallas de la
- * misma aplicación de una sola página, así que comparten index.html y su canonical apunta a la portada. Listarlos
- * anunciaría dos páginas que Google trata como copias de "/". Siguen abiertas y enlazadas desde la portada, y robots.txt
- * no las bloquea. Si algún día cada ruta lleva su propio canonical, se suman aquí (la prueba de site-files.test.ts
- * revisa que el sitemap y el canonical digan lo mismo)
+ * Las pantallas que el sitemap anuncia en las dos audiencias: la portada. index.html es uno solo y su canonical fijo
+ * apunta a la portada, así que una ruta solo entra al sitemap si su pantalla pone su propio canonical al abrirse
+ * (useDocumentHead). La prueba de site-files.test.ts lo revisa ruta por ruta
  */
 export const SITEMAP_SCREEN_KEYS = ['home'] as const satisfies readonly ScreenKey[];
+
+/**
+ * Las rutas públicas de pregrado que el sitemap suma a la portada. La tienda de cursos y las tres páginas legales, que
+ * se leen sin cuenta y ponen su propio título, descripción y canonical. Van escritas aquí y no importadas de la app
+ * porque este archivo también corre en Node sin Vite. La prueba revisa que coincidan con las rutas de la app y que
+ * todas sean públicas.
+ *
+ * Las fichas /cursos/<slug> no van. Los cursos publicados viven en la base y el build no la consulta, así que el
+ * buscador llega a ellas por los enlaces de /cursos, y cada ficha pone su canonical. Listarlas pide generar el sitemap
+ * en el servidor (decisión 16 de docs/REPLANTEO_ESTRUCTURA.md).
+ *
+ * /blog tampoco va mientras su bandera nazca apagada en producción, porque apagada /blog lleva a la portada y el
+ * sitemap anunciaría una página que no existe. SITEMAP_LISTS_BLOG se prende junto con esa bandera (lo cuida la prueba)
+ */
+export const SITEMAP_PREGRADO_PATHS = [
+  '/cursos',
+  '/privacidad',
+  '/terminos',
+  '/devoluciones',
+] as const;
+
+/** Si el sitemap de pregrado anuncia /blog. Va igual que el valor de producción de la bandera blog */
+export const SITEMAP_LISTS_BLOG = false;
+
+export const SITEMAP_BLOG_PATH = '/blog';
+
+/** Las rutas del sitemap de una audiencia, con la portada primero. El ENARM, en pausa, conserva solo la portada */
+export function sitemapPaths(
+  audience: Audience = audienceOfBuild(),
+  listsBlog: boolean = SITEMAP_LISTS_BLOG,
+): string[] {
+  const shared: string[] = SITEMAP_SCREEN_KEYS.map((key) => SCREENS[key].path);
+  if (audience !== 'pregrado') return shared;
+  return [...shared, ...SITEMAP_PREGRADO_PATHS, ...(listsBlog ? [SITEMAP_BLOG_PATH] : [])];
+}
 
 /**
  * Lo que robots.txt le prohíbe a los buscadores aunque haya sesión de por medio: las pantallas del equipo médico y
@@ -115,18 +149,19 @@ const xmlEscape = (value: string): string =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
 
-/** Las direcciones completas del sitemap, en el orden de SITEMAP_SCREEN_KEYS */
-export function sitemapLocations(site: string): string[] {
-  return SITEMAP_SCREEN_KEYS.map((key) => {
-    const path = SCREENS[key].path;
-    return path === '/' ? `${site}/` : `${site}${path}`;
-  });
+/** Las direcciones completas del sitemap, en el orden de sitemapPaths. Sin audiencia toma la de la construcción */
+export function sitemapLocations(site: string, audience: Audience = audienceOfBuild()): string[] {
+  return sitemapPaths(audience).map((path) => (path === '/' ? `${site}/` : `${site}${path}`));
 }
 
-/** sitemap.xml con las rutas de SITEMAP_SCREEN_KEYS. lastmod es el día del build, en UTC */
-export function sitemapXml(site: string, now: Date): string {
+/** sitemap.xml con las rutas de sitemapPaths. lastmod es el día del build, en UTC */
+export function sitemapXml(
+  site: string,
+  now: Date,
+  audience: Audience = audienceOfBuild(),
+): string {
   const lastmod = now.toISOString().slice(0, 10);
-  const urls = sitemapLocations(site).map(
+  const urls = sitemapLocations(site, audience).map(
     (loc) =>
       `  <url>\n    <loc>${xmlEscape(loc)}</loc>\n    <lastmod>${lastmod}</lastmod>\n  </url>`,
   );
@@ -180,17 +215,27 @@ export interface SiteFilesInput {
   /** VITE_SUPPORT_EMAIL */
   supportEmail: string | undefined;
   now: Date;
+  /** La audiencia de la construcción, que decide las rutas del sitemap. Sin ella se lee de VITE_AUDIENCE */
+  audience?: Audience;
 }
 
 /**
  * robots.txt siempre. sitemap.xml solo en el build indexable. security.txt solo si hay correo de soporte, con la
  * dirección canónica también solo en el build indexable
  */
-export function siteFiles({ appEnv, siteUrl, supportEmail, now }: SiteFilesInput): SiteFile[] {
+export function siteFiles({
+  appEnv,
+  siteUrl,
+  supportEmail,
+  now,
+  audience = audienceOfBuild(),
+}: SiteFilesInput): SiteFile[] {
   const indexable = isIndexableBuild(appEnv, siteUrl);
   const site = indexable ? siteUrlOf(siteUrl) : undefined;
   const files: SiteFile[] = [{ fileName: 'robots.txt', source: robotsTxt(site) }];
-  if (site !== undefined) files.push({ fileName: 'sitemap.xml', source: sitemapXml(site, now) });
+  if (site !== undefined) {
+    files.push({ fileName: 'sitemap.xml', source: sitemapXml(site, now, audience) });
+  }
   const email = supportEmailOf(supportEmail);
   if (email !== undefined) {
     files.push({

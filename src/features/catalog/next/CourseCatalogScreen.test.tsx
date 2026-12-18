@@ -208,6 +208,55 @@ describe('Tienda de cursos, lista de la izquierda y ficha', () => {
   });
 });
 
+describe('Tienda de cursos, lo que lee un buscador', () => {
+  const description = () =>
+    document.head.querySelector('meta[name="description"]')?.getAttribute('content') ?? null;
+  const canonical = () =>
+    document.head.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null;
+
+  it('en /cursos el título, la descripción y la dirección canónica son los de la tienda, no los del primer curso', async () => {
+    const view = open();
+    await course('Materia de prueba');
+    expect(document.title).toBe(t.app.documentTitle(text.title));
+    expect(description()).toBe(text.seo.description);
+    expect(canonical()).toBe(`${window.location.origin}/cursos`);
+    view.unmount();
+    expect(description()).toBeNull();
+    expect(canonical()).toBeNull();
+  });
+
+  it('con un curso en la dirección, cada curso pone su título, su descripción y su dirección canónica', async () => {
+    open({ subjectSlug: 'otra-materia' }, '/cursos/otra-materia');
+    await course('Anatomía de prueba');
+    expect(document.title).toBe(t.app.documentTitle('Anatomía de prueba'));
+    expect(description()).toBe('Otra materia de prueba');
+    expect(canonical()).toBe(`${window.location.origin}/cursos/otra-materia`);
+    cleanup();
+    open({ subjectSlug: 'materia-de-prueba' }, '/cursos/materia-de-prueba');
+    await course('Materia de prueba');
+    expect(document.title).toBe(t.app.documentTitle('Materia de prueba'));
+    expect(description()).toBe('Descripción de la materia de prueba');
+    expect(canonical()).toBe(`${window.location.origin}/cursos/materia-de-prueba`);
+  });
+
+  it('un curso que no existe no toma la descripción ni la dirección canónica de otro', async () => {
+    open({ subjectSlug: 'no-existe' }, '/cursos/no-existe');
+    await screen.findByText(t.lanes.catalog.detail.notFoundTitle);
+    expect(document.title).toBe(t.app.documentTitle(text.title));
+    expect(description()).toBeNull();
+    expect(canonical()).toBeNull();
+  });
+
+  it('la ficha dentro de la tienda dice cuánto video trae el curso', async () => {
+    open();
+    await course('Materia de prueba');
+    // Dos de las tres clases traen duración, así que el total lo avisa
+    expect(document.querySelector('[data-course-facts]')).toHaveTextContent(
+      /más de 40 min de video/,
+    );
+  });
+});
+
 describe('Tienda de cursos, curso próximo', () => {
   it('sale al final de la lista con Próximamente y lleva a su registro anticipado', async () => {
     open({ loadUpcoming: upcomingOf(UPCOMING) });

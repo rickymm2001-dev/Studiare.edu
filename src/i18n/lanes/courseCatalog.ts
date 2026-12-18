@@ -52,6 +52,11 @@ export const courseCatalogLaneText = {
     working: 'Seguimos trabajando en ello…',
     boost: 'Impulsamos tu aprendizaje',
   },
+  /** Lo que lee un buscador al abrir la tienda. Sin precios, que cambian y el buscador los guardaría */
+  seo: {
+    description:
+      'Cursos de ciencias básicas de medicina en Studiare. Ve el temario y el precio de cada clase, unidad y curso completo, sin crear cuenta.',
+  },
   noResultsBody: 'Prueba con otra palabra o borra la búsqueda para ver todos los cursos.',
   clearSearch: 'Borrar la búsqueda',
 } as const;

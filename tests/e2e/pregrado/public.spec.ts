@@ -22,13 +22,15 @@ test.describe('pregrado sin sesión', () => {
     page,
   }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(landing.title);
+    // El simulador de parcial está apagado por omisión (bandera partialExam), así que el titular no lo promete
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(landing.titleWithoutExam);
     // Los datos de la compra bajo el botón (pago único, dos dispositivos y 12 meses)
     for (const fact of landing.facts) {
       await expect(page.getByText(fact, { exact: true }).first()).toBeVisible();
     }
-    // Las cinco materias que se venden se nombran en la portada
-    await expect(page.getByRole('listitem').filter({ hasText: 'Anatomía' }).first()).toBeVisible();
+    // La franja de materias sale del catálogo, y solo si no carga usa su respaldo. En los dos casos nombra alguna
+    const band = page.getByRole('region', { name: landing.subjectsLabel });
+    await expect(band.getByRole('listitem').first()).toBeVisible();
 
     await page.getByRole('link', { name: landing.cta }).first().click();
     await expect(page).toHaveURL(/\/acceso\/registro$/);

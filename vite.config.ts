@@ -212,6 +212,7 @@ function siteMetadata(env: Record<string, string>): Plugin {
         siteUrl: site,
         supportEmail: env.VITE_SUPPORT_EMAIL,
         now: new Date(),
+        audience: readAudience(env),
       })) {
         this.emitFile({ type: 'asset', fileName: file.fileName, source: file.source });
       }

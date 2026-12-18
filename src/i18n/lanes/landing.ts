@@ -8,6 +8,8 @@ export const landingLaneText = {
   pregrado: {
     documentTitle: 'Ciencias básicas de medicina, con clases, cuestionarios y repaso',
     title: 'Estudia ciencias básicas con repetición espaciada, apuntes y simuladores.',
+    /** El titular mientras el simulador de parcial está apagado (bandera partialExam). No promete lo que no se ve */
+    titleWithoutExam: 'Estudia ciencias básicas con repetición espaciada, apuntes y cuestionarios.',
     subtitle:
       'Aprende mejor en menos tiempo.\nDomina las ciencias básicas con un método diseñado para que comprendas a fondo y el conocimiento se quede contigo.',
     catalogCta: 'Ver cursos y precios',
@@ -50,12 +52,14 @@ export const landingLaneText = {
       },
     },
     subjectsLabel: 'Materias',
-    /** El segundo valor marca la materia que todavía no abre */
-    subjects: [
-      ['Anatomía', false],
-      ['Bioquímica', false],
+    /**
+     * Respaldo de la franja de materias, solo para cuando el catálogo no carga. Con el catálogo a la mano la franja
+     * sale de las materias publicadas y de los cursos próximos del servidor (SubjectsBand). Aquí van solo las dos
+     * materias que la portada destaca y la que viene. El segundo valor marca la que todavía no abre
+     */
+    subjectsFallback: [
       ['Biología celular y molecular', false],
-      ['Fisiología', false],
+      ['Bioquímica', false],
       ['Investigación', true],
     ],
     subjectSoon: '(próximamente)',
@@ -151,9 +155,10 @@ export const landingLaneText = {
         },
       },
       simulators: {
-        title: 'Simuladores de parcial',
-        lead: 'Examen cronometrado antes del parcial.',
-        body: 'El sistema te muestra qué necesitas reforzar para que retengas lo estudiado sin saturarte.',
+        /** Describe el simulador de parcial que ya existe (docs/SIMULADOR_DE_PARCIAL.md). Solo sale con partialExam */
+        title: 'Simulador de parcial',
+        lead: 'Un examen contra reloj antes de tu parcial.',
+        body: 'Lo armas con las preguntas que tu instructor ya publicó en las clases de tu curso y lo contestas con el reloj a la vista. Al entregar ves tus aciertos y la explicación de cada pregunta, y puedes mandar tus fallas a tarjetas.',
         mock: {
           label: 'Ejemplo de un simulador de parcial',
           heading: 'Simulador de Bioquímica',

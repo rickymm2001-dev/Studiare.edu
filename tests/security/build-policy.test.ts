@@ -653,8 +653,10 @@ describe('robots.txt, sitemap.xml y security.txt (B17, 2.5)', () => {
     expect([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1])).toEqual(
       sitemapLocations(SITE_URL),
     );
-    // Solo la portada: las páginas legales comparten el index.html, cuyo canonical es la portada
-    expect(sitemapLocations(SITE_URL)).toEqual([`${SITE_URL}/`]);
+    // La portada primero, que es el canonical fijo de index.html, y luego la tienda de cursos y las páginas legales
+    // de pregrado, que ponen su propio canonical al abrirse. Las rutas exactas se prueban en scripts/site-files.test.ts
+    expect(sitemapLocations(SITE_URL)[0]).toBe(`${SITE_URL}/`);
+    expect(sitemapLocations(SITE_URL, 'enarm')).toEqual([`${SITE_URL}/`]);
     expect(xml).toMatch(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
   });
 

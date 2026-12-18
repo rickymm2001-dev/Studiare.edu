@@ -3,11 +3,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SCREENS } from '../src/app/screens.ts';
+import { SCREENS, isPublicScreenPath, screenPath } from '../src/app/screens.ts';
 import { BRAND } from '../src/config/brand.ts';
 import {
   HTML_MARKERS,
   ROBOTS_DISALLOW,
+  SITEMAP_BLOG_PATH,
+  SITEMAP_PREGRADO_PATHS,
   applySiteMetadata,
   escapeHtmlAttribute,
   isIndexableBuild,
@@ -17,6 +19,7 @@ import {
   siteFiles,
   siteUrlOf,
   sitemapLocations,
+  sitemapPaths,
   sitemapXml,
   supportEmailOf,
 } from './site-files.ts';
@@ -168,44 +171,88 @@ describe('navigationDenylist, lo que el service worker no contesta con la aplica
 });
 
 describe('sitemap.xml', () => {
-  it('trae solo la portada, con la dirección completa', () => {
-    expect(sitemapLocations(SITE)).toEqual(['https://tudominio.mx/']);
-    const xml = sitemapXml(SITE, NOW);
-    expect([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1])).toEqual(
-      sitemapLocations(SITE),
-    );
+  const PREGRADO = [
+    'https://tudominio.mx/',
+    'https://tudominio.mx/cursos',
+    'https://tudominio.mx/privacidad',
+    'https://tudominio.mx/terminos',
+    'https://tudominio.mx/devoluciones',
+  ];
+
+  it('en pregrado trae la portada, la tienda de cursos y las páginas legales, con la dirección completa', () => {
+    expect(sitemapLocations(SITE, 'pregrado')).toEqual(PREGRADO);
+    const xml = sitemapXml(SITE, NOW, 'pregrado');
+    expect([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1])).toEqual(PREGRADO);
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<urlset')).toBe(true);
     expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
-    expect(xml.match(/<lastmod>2026-10-22<\/lastmod>/g)).toHaveLength(1);
+    expect(xml.match(/<lastmod>2026-10-22<\/lastmod>/g)).toHaveLength(PREGRADO.length);
     expect(xml.endsWith('</urlset>\n')).toBe(true);
   });
 
-  it('ninguna ruta de pantallas de equipo ni de alumno con sesión entra al sitemap', () => {
-    const paths = sitemapLocations(SITE).map((loc) => loc.slice(SITE.length) || '/');
-    const publicPaths = new Set([SCREENS.home.path]);
-    expect(new Set(paths)).toEqual(publicPaths);
-    for (const [key, screen] of Object.entries(SCREENS)) {
-      if (!publicPaths.has(screen.path)) {
-        expect(paths, key).not.toContain(screen.path);
-      }
+  it('sin decir la audiencia toma la de la construcción, que por omisión es pregrado', () => {
+    expect(sitemapLocations(SITE)).toEqual(PREGRADO);
+    expect(sitemapXml(SITE, NOW)).toBe(sitemapXml(SITE, NOW, 'pregrado'));
+  });
+
+  it('el ENARM, en pausa, conserva solo la portada', () => {
+    expect(sitemapLocations(SITE, 'enarm')).toEqual(['https://tudominio.mx/']);
+    expect(sitemapXml(SITE, NOW, 'enarm').match(/<loc>/g)).toHaveLength(1);
+  });
+
+  it('todas sus rutas se leen sin cuenta', () => {
+    // Que sean las mismas rutas de la app y que /blog siga a su bandera se prueba en src/app/sitemapPaths.test.ts,
+    // porque este archivo corre también en Node sin Vite y no importa módulos con alias
+    expect([...SITEMAP_PREGRADO_PATHS]).toContain(screenPath('privacyNotice'));
+    expect([...SITEMAP_PREGRADO_PATHS]).toContain(screenPath('terms'));
+    for (const path of sitemapPaths('pregrado', true)) {
+      expect(path === SCREENS.home.path || isPublicScreenPath(path), path).toBe(true);
     }
   });
 
-  it('dice lo mismo que el canonical, porque las pantallas comparten un solo index.html', () => {
-    // Un sitemap que anuncia una ruta cuyo canonical es otra le dice a Google que son copias y lo confunde.
-    // index.html es uno solo y su canonical es la portada, así que el sitemap solo puede traer la portada
+  it('ninguna ruta de pantallas de equipo ni de alumno con sesión entra al sitemap', () => {
+    const paths = sitemapPaths('pregrado', true);
+    expect(new Set(paths).size).toBe(paths.length);
+    const listed = new Set<string>([
+      SCREENS.home.path,
+      SCREENS.privacyNotice.path,
+      SCREENS.terms.path,
+    ]);
+    for (const [key, screen] of Object.entries(SCREENS)) {
+      if (!listed.has(screen.path)) expect(paths, key).not.toContain(screen.path);
+    }
+    // Y nada de lo que robots.txt prohíbe
+    for (const path of paths) {
+      for (const blocked of ROBOTS_DISALLOW) expect(path.startsWith(blocked), path).toBe(false);
+    }
+    expect(paths.join(' ')).not.toMatch(/carrito|acceso|resena|bienvenida/);
+  });
+
+  it('/blog solo se anuncia cuando se le pide, al final y solo en pregrado', () => {
+    expect(sitemapPaths('pregrado', false)).not.toContain(SITEMAP_BLOG_PATH);
+    expect(sitemapPaths('pregrado', true).at(-1)).toBe(SITEMAP_BLOG_PATH);
+    expect(sitemapPaths('enarm', true)).toEqual(['/']);
+  });
+
+  it('no anuncia fichas de curso sueltas, que viven en la base y el build no la consulta', () => {
+    expect(sitemapLocations(SITE, 'pregrado').some((loc) => /\/cursos\/./.test(loc))).toBe(false);
+  });
+
+  it('el canonical fijo de index.html es la portada, la primera del sitemap', () => {
+    // index.html es uno solo y su canonical fijo es la portada. Las demás rutas del sitemap lo cambian al abrirse
+    // con useDocumentHead (la tienda en CourseCatalogScreen y las legales en LegalScreen, cada una con su prueba)
     const html = applySiteMetadata('<head>\n    <!--seo-->\n</head>', { site: SITE, base: '/' });
     const canonical = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
     expect(canonical).toBe(`${SITE}/`);
-    expect(sitemapLocations(SITE)).toEqual([canonical]);
+    expect(sitemapLocations(SITE, 'pregrado')[0]).toBe(canonical);
+    expect(sitemapLocations(SITE, 'enarm')).toEqual([canonical]);
     const og = /<meta property="og:url" content="([^"]+)"/.exec(html)?.[1];
     expect(og).toBe(canonical);
-    // Y las páginas legales no se anuncian como si fueran páginas aparte
-    expect(sitemapLocations(SITE).join(' ')).not.toMatch(/privacidad|terminos/);
   });
 
   it('escapa los caracteres de XML de la dirección', () => {
-    expect(sitemapXml('https://a.mx/x&y', NOW)).toContain('<loc>https://a.mx/x&amp;y/</loc>');
+    const xml = sitemapXml('https://a.mx/x&y', NOW, 'pregrado');
+    expect(xml).toContain('<loc>https://a.mx/x&amp;y/</loc>');
+    expect(xml).toContain('<loc>https://a.mx/x&amp;y/cursos</loc>');
   });
 });
 
@@ -262,6 +309,19 @@ describe('siteFiles (lo que escribe el build)', () => {
     expect(files[0]?.source).toContain('Allow: /');
     expect(files[0]?.source).toContain('Sitemap: https://tudominio.mx/sitemap.xml');
     expect(files[2]?.source).toContain('Canonical: https://tudominio.mx/.well-known/security.txt');
+  });
+
+  it('el sitemap que escribe es el de la audiencia de la construcción', () => {
+    const input = { appEnv: 'production', siteUrl: SITE, supportEmail: undefined, now: NOW };
+    const sitemapOf = (files: { fileName: string; source: string }[]) =>
+      files.find((file) => file.fileName === 'sitemap.xml')?.source;
+    expect(sitemapOf(siteFiles({ ...input, audience: 'pregrado' }))).toBe(
+      sitemapXml(SITE, NOW, 'pregrado'),
+    );
+    expect(sitemapOf(siteFiles({ ...input, audience: 'enarm' }))).toBe(
+      sitemapXml(SITE, NOW, 'enarm'),
+    );
+    expect(sitemapOf(siteFiles(input))).toBe(sitemapXml(SITE, NOW));
   });
 
   it.each([

@@ -15,6 +15,28 @@ export const courseDetailLaneText = {
     perUnitFrom: 'Por unidad, desde',
     perCourse: 'Por curso',
   },
+  /** El renglón bajo el título. Cuántas unidades y clases trae el curso y cuánto video suman */
+  facts: {
+    video: (duration: string) => `${duration} de video`,
+    /** Cuando a alguna clase le falta su duración, el total solo suma las demás y lo dice */
+    videoAtLeast: (duration: string) => `más de ${duration} de video`,
+    unitAtLeast: (duration: string) => `más de ${duration}`,
+  },
+  /**
+   * Lo que se ahorra con el curso completo. El importe y el porcentaje se calculan con los precios del catálogo
+   * (src/engines/courseFacts.ts), aquí no va ninguno escrito. Con un ahorro menor a 1 % solo se dice el importe
+   */
+  saving: {
+    lessons: (amount: string, percent: number) =>
+      `Con el curso completo ahorras ${amount}${percent > 0 ? ` (${String(percent)} %)` : ''} frente a comprar las clases por separado.`,
+    units: (amount: string, percent: number) =>
+      `Con el curso completo ahorras ${amount}${percent > 0 ? ` (${String(percent)} %)` : ''} frente a comprar las unidades por separado.`,
+  },
+  /** Lo que lee un buscador cuando el curso no trae descripción propia */
+  seo: {
+    description: (course: string, units: string, lessons: string) =>
+      `${course} en Studiare. ${units} y ${lessons} en video, con cuestionarios, apuntes y repaso espaciado.`,
+  },
   tabsLabel: 'Secciones del curso',
   tabs: {
     syllabus: 'Temario',
