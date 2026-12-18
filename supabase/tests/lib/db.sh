@@ -72,6 +72,8 @@ pg_migrate() {
   # 20270119000001_mercadopago_orders va después de 20270109000001, que al repetirse regresa attach_cart_session sin el
   # id de una order de la API de Orders
   # 20270120000001_playback_binge_alert no redefine nada de otra migración. Va al final solo para ver que se repite sin daño
+  # 20270121000001_lesson_seen_marks va después de 20261212000001, que al repetirse regresa record_lesson_progress y
+  # lesson_watch_percent a su versión anterior, la que solo cuenta las partes de Bunny
   # 20270121000002_my_quiz_attempts tampoco redefine nada. Solo agrega dos lecturas y se repite sin daño
   # 20270121000003_admin_order_search tampoco redefine nada. Va al final solo para ver que se repite sin daño
   for name in \
@@ -160,6 +162,7 @@ pg_migrate() {
     20270118000003_admin_people_and_lesson_delete \
     20270119000001_mercadopago_orders \
     20270120000001_playback_binge_alert \
+    20270121000001_lesson_seen_marks \
     20270121000002_my_quiz_attempts \
     20270121000003_admin_order_search; do
     psql_run -f "$here/../migrations/$name.sql"

@@ -8,6 +8,7 @@ import {
   flattenLessons,
   homeCourses,
   isSeen,
+  latestWatchedLessonId,
   recommendedCourses,
 } from './boardModel';
 
@@ -70,11 +71,57 @@ describe('tablero del alumno, cuentas', () => {
     });
   });
 
-  it('una clase vista es la que llega al 100 por ciento', () => {
+  it('una clase terminada es la vista al 90 por ciento o la que el alumno marcó, igual que en el temario', () => {
     const [first] = myCourses().subjects[0]?.blocks[0]?.lessons ?? [];
     expect(first && isSeen(first)).toBe(false);
-    expect(first && isSeen({ ...first, watchedPercent: 99.6 })).toBe(true);
+    expect(first && isSeen({ ...first, watchedPercent: 89.4 })).toBe(false);
+    expect(first && isSeen({ ...first, watchedPercent: 89.6 })).toBe(true);
+    expect(first && isSeen({ ...first, watchedPercent: 100 })).toBe(true);
     expect(first && isSeen({ ...first, watchedPercent: null })).toBe(false);
+    expect(first && isSeen({ ...first, watchedPercent: null, seenMarked: true })).toBe(true);
+  });
+
+  it('una clase marcada a mano cuenta completa en el avance del curso y ya no es la de Continuar', () => {
+    const data = myCourses();
+    const lessons = data.subjects[0]?.blocks[0]?.lessons ?? [];
+    if (lessons[0]) lessons[0].seenMarked = true;
+    const view = continueView(data.subjects);
+    expect(view.kind === 'lesson' ? view.lesson.id : view.kind).toBe(IDS.lesson2);
+    // La primera cuenta 100 por la marca aunque solo lleve 50 de video, y la segunda cero
+    expect(homeCourses(data.subjects, null)[0]).toMatchObject({ seen: 1, total: 2, percent: 50 });
+  });
+
+  describe('la última clase según el servidor', () => {
+    const withDates = (first: string | null, second: string | null): MySubject[] => {
+      const data = myCourses();
+      const lessons = data.subjects[0]?.blocks[0]?.lessons ?? [];
+      if (lessons[0]) lessons[0].lastWatchedAt = first;
+      if (lessons[1]) lessons[1].lastWatchedAt = second;
+      return data.subjects;
+    };
+
+    it('es la del aviso más reciente, y sin avisos no hay', () => {
+      expect(latestWatchedLessonId(withDates(null, null))).toBeNull();
+      expect(latestWatchedLessonId(subjectsOf(myCourses()))).toBeNull();
+      expect(latestWatchedLessonId(withDates('2027-01-10T10:00:00Z', '2027-01-12T10:00:00Z'))).toBe(
+        IDS.lesson2,
+      );
+      expect(latestWatchedLessonId(withDates('2027-01-13T10:00:00Z', 'no es fecha'))).toBe(
+        IDS.lesson1,
+      );
+    });
+
+    it('Continuar la usa cuando este dispositivo no recuerda la última clase abierta', () => {
+      const subjects = withDates('2027-01-10T10:00:00Z', '2027-01-12T10:00:00Z');
+      const view = continueView(subjects, null);
+      expect(view.kind === 'lesson' ? view.lesson.id : view.kind).toBe(IDS.lesson2);
+    });
+
+    it('lo que recuerda este dispositivo manda sobre la fecha del servidor', () => {
+      const subjects = withDates('2027-01-10T10:00:00Z', '2027-01-12T10:00:00Z');
+      const view = continueView(subjects, IDS.lesson1);
+      expect(view.kind === 'lesson' ? view.lesson.id : view.kind).toBe(IDS.lesson1);
+    });
   });
 
   it('aplana las clases en orden con su marca de vista', () => {

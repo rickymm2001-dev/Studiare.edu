@@ -1,7 +1,9 @@
 // Mis cursos (C2). Lee lo que el alumno tiene, siempre con la sesión y desde el dispositivo activo. my_access
 // da los accesos vigentes (para decir qué cubre cada uno y cuándo vence), my_course_lessons da las clases con
 // acceso agrupadas en materia, bloque y clase con lo visto, y my_orders da las compras. Nada lanza. Un fallo
-// es unauthorized (sin sesión), device (otro dispositivo es el activo) o failed
+// es unauthorized (sin sesión), device (otro dispositivo es el activo) o failed.
+// A las clases se les suma el avance de my_lesson_progress (lessonProgress.ts), que trae además la marca de clase
+// vista. Si el servidor todavía no tiene esa función, las clases salen igual, con lo que da my_course_lessons
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { CatalogSlugSchema, DbTimestampSchema } from '@/data/schemas/catalog';
@@ -14,6 +16,7 @@ import {
   type OrderStatus,
   type ProductKind,
 } from '@/data/schemas/commerce';
+import { loadMyLessonProgress } from './lessonProgress';
 import { classifySessionError, type SessionFailure } from './rpcError';
 
 export type MyDataFailure = SessionFailure;
@@ -106,6 +109,10 @@ export interface MyLesson {
   watchedSeconds: number;
   /** De 0 a 100. Null si no se sabe */
   watchedPercent: number | null;
+  /** El alumno la marcó como vista. Va aparte de lo reproducido. Sin dato es que no está marcada */
+  seenMarked?: boolean;
+  /** El último aviso del reproductor que guardó el servidor. Null o sin dato si no hay */
+  lastWatchedAt?: string | null;
 }
 
 export interface MyBlock {
@@ -126,6 +133,11 @@ export interface MySubject {
 
 export interface MyCourses {
   subjects: MySubject[];
+  /**
+   * El servidor ya guarda la marca de clase vista (my_lesson_progress contestó). En false o sin dato no se ofrece
+   * marcar, porque no habría dónde guardarlo
+   */
+  seenMarksAvailable?: boolean;
 }
 
 export type MyCourseLessonsResult =
@@ -134,10 +146,15 @@ export type MyCourseLessonsResult =
 /** Agrupa los renglones de my_course_lessons. Respeta el orden en que llegan, que ya es el del catálogo */
 export async function loadMyCourseLessons(cloud: SupabaseClient): Promise<MyCourseLessonsResult> {
   try {
-    const reply = await cloud.rpc('my_course_lessons');
+    // Las dos lecturas salen juntas. La del avance nunca lanza, y si falla las clases salen sin ella
+    const [reply, extra] = await Promise.all([
+      cloud.rpc('my_course_lessons'),
+      loadMyLessonProgress(cloud),
+    ]);
     if (reply.error) return { ok: false, reason: classifySessionError(reply.error) };
     const parsed = z.array(CourseLessonRowSchema).safeParse(reply.data ?? []);
     if (!parsed.success) return { ok: false, reason: 'failed' };
+    const progress = extra.ok ? extra.progress : null;
 
     const subjects: MySubject[] = [];
     const subjectById = new Map<string, MySubject>();
@@ -167,6 +184,7 @@ export async function loadMyCourseLessons(cloud: SupabaseClient): Promise<MyCour
         blockById.set(row.block_id, block);
         subject.blocks.push(block);
       }
+      const own = progress?.get(row.lesson_id);
       block.lessons.push({
         id: row.lesson_id,
         title: row.lesson_title,
@@ -174,11 +192,14 @@ export async function loadMyCourseLessons(cloud: SupabaseClient): Promise<MyCour
         position: row.lesson_position,
         durationSeconds: row.duration_seconds,
         endsAt: row.ends_at,
-        watchedSeconds: row.watched_seconds,
-        watchedPercent: row.watched_percent,
+        watchedSeconds: Math.max(row.watched_seconds, own?.watchedSeconds ?? 0),
+        // my_lesson_progress sabe el porcentaje también cuando el servidor no conoce la duración del video
+        watchedPercent: row.watched_percent ?? own?.watchedPercent ?? null,
+        seenMarked: own?.seenMarked ?? false,
+        lastWatchedAt: own?.lastWatchedAt ?? null,
       });
     }
-    return { ok: true, courses: { subjects } };
+    return { ok: true, courses: { subjects, seenMarksAvailable: progress !== null } };
   } catch {
     return { ok: false, reason: 'failed' };
   }

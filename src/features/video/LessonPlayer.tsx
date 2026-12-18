@@ -166,7 +166,7 @@ export function LessonPlayer({
   }, []);
   const shielded = useCaptureShield(onCapture);
 
-  // Progreso. Solo con los avisos del reproductor de Bunny. El respaldo con YouTube no los tiene
+  // Progreso. Con los avisos del reproductor, de Bunny o de YouTube, cuando el servidor dice progressTracking
   const stateRef = useRef<WatchState>(initialWatchState());
   const reportRef = useRef(report);
   useEffect(() => {
@@ -199,7 +199,8 @@ export function LessonPlayer({
     [lessonId, part, demo],
   );
 
-  // Con YouTube lo visto se guarda solo en este dispositivo. viewerId va en una referencia para no reconectar
+  // Con YouTube lo visto se guarda también en este dispositivo, que es el respaldo cuando el servidor todavía no
+  // cuenta. viewerId va en una referencia para no reconectar
   const viewerRef = useRef(viewerId);
   useEffect(() => {
     viewerRef.current = viewerId;
@@ -215,7 +216,9 @@ export function LessonPlayer({
 
   /**
    * YouTube. Enciende el reloj de la clase con sus avisos, recuerda en este dispositivo dónde iba el alumno y, al
-   * darle play desde el principio, lo lleva a ese minuto. No manda progreso al servidor, que no lo cuenta
+   * darle play desde el principio, lo lleva a ese minuto. Con progressTracking manda además lo visto al servidor,
+   * con la misma cuenta que en Bunny (solo la reproducción continua) y la misma función. El servidor vuelve a topar
+   * lo que llega, porque el navegador puede mentir
    */
   const connectYoutube = useCallback(
     (frame: HTMLIFrameElement, current: Playback): (() => void) => {
@@ -224,6 +227,20 @@ export function LessonPlayer({
       let lastSeconds = 0;
       let duration = current.durationSeconds ?? 0;
       let shownSecond = -1;
+      const tracking = current.progressTracking;
+      stateRef.current = initialWatchState(current.resumeSeconds);
+      durationRef.current = duration;
+      const flushNow = (closing = false) => {
+        if (!tracking) return;
+        const result = flush(stateRef.current);
+        stateRef.current = result.state;
+        send(result.report, closing);
+      };
+      /** Un salto pedido desde la página no es reproducción. Corta la cuenta para que no sume */
+      const jumpTo = (seconds: number) => {
+        stateRef.current = breakContinuity(stateRef.current);
+        bridge.seek(seconds);
+      };
       setYoutubeClock({ seconds: 0, duration });
       const save = (force = false) => {
         const at = Date.now();
@@ -239,28 +256,32 @@ export function LessonPlayer({
             if (pending?.part === current.part) {
               pendingSeekRef.current = null;
               resumed = true;
-              bridge.seek(pending.seconds);
+              jumpTo(pending.seconds);
             }
             break;
           }
           case 'play': {
             if (resumed) break;
             resumed = true;
+            // Dónde iba. Primero lo que guardó este dispositivo, que es la posición exacta. Si no hay, lo que
+            // sabe el servidor, que es hasta dónde llegó en cualquier dispositivo
             const saved = readLocalWatch(viewerRef.current, lessonId, current.part);
             const end = saved?.duration ?? duration;
-            if (
-              saved &&
-              lastSeconds < 5 &&
-              saved.position > 10 &&
-              (end === 0 || saved.position < end - 10)
-            ) {
-              bridge.seek(saved.position);
+            const position = saved?.position ?? (tracking ? current.resumeSeconds : 0);
+            if (lastSeconds < 5 && position > 10 && (end === 0 || position < end - 10)) {
+              jumpTo(position);
             }
             break;
           }
           case 'timeupdate': {
             if (event.duration > 0) duration = Math.floor(event.duration);
             lastSeconds = event.seconds;
+            if (tracking) {
+              durationRef.current = duration;
+              const result = onTimeUpdate(stateRef.current, event.seconds, duration || null);
+              stateRef.current = result.state;
+              send(result.report);
+            }
             clockSource?.publish({ part: current.part, seconds: event.seconds });
             if (Math.floor(event.seconds) !== shownSecond) {
               shownSecond = Math.floor(event.seconds);
@@ -272,6 +293,8 @@ export function LessonPlayer({
           case 'pause':
           case 'ended':
             if (lastSeconds > 0) save(true);
+            flushNow();
+            stateRef.current = breakContinuity(stateRef.current);
             break;
           default:
             break;
@@ -282,7 +305,7 @@ export function LessonPlayer({
           if (moment.part === current.part) {
             // Un salto pedido gana sobre retomar donde iba
             resumed = true;
-            bridge.seek(moment.seconds);
+            jumpTo(moment.seconds);
             return;
           }
           const change = onPartChangeRef.current;
@@ -291,16 +314,30 @@ export function LessonPlayer({
           change(moment.part);
         },
       });
+      // Al esconder o cerrar la pestaña el último aviso sale con keepalive, para que no se pierda
+      const onHidden = () => {
+        if (document.visibilityState === 'hidden') flushNow(true);
+      };
+      const onPageHide = () => {
+        flushNow(true);
+      };
+      if (tracking) {
+        document.addEventListener('visibilitychange', onHidden);
+        window.addEventListener('pagehide', onPageHide);
+      }
       bridgeRef.current = bridge;
       return () => {
+        document.removeEventListener('visibilitychange', onHidden);
+        window.removeEventListener('pagehide', onPageHide);
         if (lastSeconds > 0) save(true);
         bridgeRef.current = null;
         bridge.destroy();
         detach?.();
         clockSource?.clear();
+        flushNow(true);
       };
     },
-    [lessonId, clockSource, followCover],
+    [lessonId, clockSource, followCover, send],
   );
 
   useEffect(() => {
@@ -312,7 +349,7 @@ export function LessonPlayer({
     if (playback.mode === 'youtube' || playback.fallback) {
       return connectYoutube(frame, playback);
     }
-    // El progreso al servidor sigue saliendo solo con progressTracking
+    // El progreso al servidor sale solo con progressTracking
     const tracking = playback.progressTracking;
     stateRef.current = initialWatchState(playback.resumeSeconds);
     durationRef.current = playback.durationSeconds ?? 0;

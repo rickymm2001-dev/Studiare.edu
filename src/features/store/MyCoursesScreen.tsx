@@ -15,6 +15,7 @@ import {
   type MySubject,
   upcomingDue,
 } from '@/data/catalog/myCourses';
+import { isLessonDone } from '@/engines/lessonCompletion';
 import { longDate } from '@/features/billing/planState';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -49,8 +50,10 @@ import {
 } from './myCoursesView';
 import { lessonPath, storePath } from './paths';
 import { useLoaded } from './useLoaded';
+import { useResolvedSubjects } from './useResolvedSubjects';
 
 const text = contentLaneText.myCourses;
+const NO_SUBJECTS: readonly MySubject[] = [];
 
 /** La fecha de vencimiento, con el aviso cuando faltan 30 días o menos. first: hay otros accesos que vencen después */
 function Expiry({ endsAt, now, first = false }: { endsAt: string; now: Date; first?: boolean }) {
@@ -112,7 +115,8 @@ function ProgressRing({ percent, label }: { percent: number; label: string }) {
 }
 
 function LessonRow({ lesson }: { lesson: MyLesson }) {
-  const done = lesson.watchedPercent !== null && Math.round(lesson.watchedPercent) >= 100;
+  // Terminada es vista al umbral o marcada a mano, la misma regla del temario y de Inicio
+  const done = isLessonDone(lesson);
   return (
     <li className="border-b border-line last:border-b-0">
       <Link
@@ -328,6 +332,12 @@ export function MyCoursesScreen({
   }, [loadCourseLessons, loadOrders, bookingEnabled, loadBookingLinks, loadCatalog]);
   const { state, retry } = useLoaded(load);
   const current = now();
+  // El avance del servidor, completado con lo que guardó este dispositivo
+  const serverSubjects =
+    state.status === 'ready' && state.value.courses.ok
+      ? state.value.courses.courses.subjects
+      : NO_SUBJECTS;
+  const subjects = useResolvedSubjects(serverSubjects);
 
   let body;
   let hasCourses = false;
@@ -338,7 +348,6 @@ export function MyCoursesScreen({
   } else if (!state.value.courses.ok) {
     body = failureView(state.value.courses, retry);
   } else {
-    const subjects = state.value.courses.courses.subjects;
     hasCourses = subjects.length > 0;
     const pending = state.value.orders.ok ? pendingOrders(state.value.orders.orders, current) : [];
     const bookingBySubject = new Map(

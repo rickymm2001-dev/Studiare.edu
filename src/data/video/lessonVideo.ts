@@ -78,6 +78,8 @@ export async function fetchPlayback(
     if (!parsed.success || !isAllowedEmbedUrl(parsed.data.embedUrl)) {
       return { ok: false, reason: 'failed' };
     }
+    // Una entrega nueva es un comienzo nuevo. Si antes el servidor rechazó los avisos de esta parte, se vuelve a probar
+    refusedParts.delete(partKey(lessonId, parsed.data.part));
     return { ok: true, playback: parsed.data };
   } catch {
     return { ok: false, reason: 'failed' };
@@ -111,6 +113,16 @@ async function rememberToken(cloud: SupabaseClient): Promise<void> {
   }
 }
 
+/**
+ * Partes cuyos avisos el servidor rechazó con una razón que no cambia sola. no_video es una base que todavía no
+ * cuenta esa parte (por ejemplo, una clase de YouTube antes de la migración 20270121000001). no_access y device son
+ * un acceso vencido o un dispositivo desplazado. Seguir avisando solo llenaría la consola de errores, así que se
+ * deja de avisar de esa parte hasta la siguiente entrega de lesson-playback
+ */
+const refusedParts = new Set<string>();
+const partKey = (lessonId: string, part: number) => `${lessonId}|${String(part)}`;
+const FINAL_REFUSALS: readonly string[] = ['no_video', 'no_access', 'device'];
+
 const progressBody = (input: ProgressInput) => ({
   lessonId: input.lessonId,
   part: input.part,
@@ -121,6 +133,8 @@ const progressBody = (input: ProgressInput) => ({
 
 /** Guarda el progreso. Nunca lanza, y un fallo no interrumpe el video. Devuelve si se guardó */
 export async function sendProgress(cloud: SupabaseClient, input: ProgressInput): Promise<boolean> {
+  const key = partKey(input.lessonId, input.part);
+  if (refusedParts.has(key)) return false;
   try {
     if (input.keepalive === true) {
       const config = readCloudConfig();
@@ -141,7 +155,12 @@ export async function sendProgress(cloud: SupabaseClient, input: ProgressInput):
       body: progressBody(input),
     });
     void rememberToken(cloud);
-    return !reply.error;
+    if (reply.error) {
+      const code = await functionErrorCode(reply.error);
+      if (code !== null && FINAL_REFUSALS.includes(code)) refusedParts.add(key);
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }

@@ -3,6 +3,7 @@
 import { coveringAccess } from '@/data/catalog/coverage';
 import type { AccessEntry, MyBlock, MyLesson, MySubject } from '@/data/catalog/myCourses';
 import type { StoreCatalog } from '@/data/catalog/storeCatalog';
+import { isLessonDone, lessonProgressPercent } from '@/engines/lessonCompletion';
 import type { NextUpExpiry, NextUpLesson } from '@/engines/nextUp';
 import { listCourses, type Course } from '@/features/catalog/model';
 import { daysLeft } from '@/features/store/expiry';
@@ -12,9 +13,25 @@ import { firstUnfinishedLesson, subjectFirstEnd } from '@/features/store/myCours
 export const HOME_COURSES_LIMIT = 4;
 export const HOME_RECOMMENDED_LIMIT = 3;
 
-/** Una clase vista completa. Es la misma regla de Mis cursos, redondeada */
-export const isSeen = (lesson: MyLesson): boolean =>
-  lesson.watchedPercent !== null && Math.round(lesson.watchedPercent) >= 100;
+/** Una clase terminada. Es la misma regla del temario y de Mis cursos (src/engines/lessonCompletion.ts) */
+export const isSeen = (lesson: MyLesson): boolean => isLessonDone(lesson);
+
+/**
+ * La clase en la que el servidor recibió el aviso más reciente del reproductor. Sirve cuando este dispositivo no
+ * recuerda cuál fue la última clase abierta, por ejemplo al entrar desde otro. null si no hay ningún aviso
+ */
+export function latestWatchedLessonId(subjects: readonly MySubject[]): string | null {
+  let best: { id: string; at: number } | null = null;
+  for (const subject of subjects) {
+    for (const block of subject.blocks) {
+      for (const lesson of block.lessons) {
+        const at = lesson.lastWatchedAt ? Date.parse(lesson.lastWatchedAt) : Number.NaN;
+        if (Number.isFinite(at) && (best === null || at > best.at)) best = { id: lesson.id, at };
+      }
+    }
+  }
+  return best?.id ?? null;
+}
 
 export interface ContinueTarget {
   lesson: MyLesson;
@@ -26,14 +43,16 @@ export type ContinueView =
   { kind: 'empty' } | { kind: 'done' } | ({ kind: 'lesson' } & ContinueTarget);
 
 /**
- * La clase de Continuar. Con la última clase que abrió el alumno (dato local) y sin terminar, esa. Si ya la
- * terminó, la siguiente sin terminar después de ella en el orden de Mis cursos. Si no hay o no la tiene, la
- * primera sin terminar de siempre
+ * La clase de Continuar. Con la última clase que abrió el alumno y sin terminar, esa. La última es la que recuerda
+ * este dispositivo y, si no recuerda ninguna, la del aviso más reciente que guardó el servidor. Si ya la terminó,
+ * la siguiente sin terminar después de ella en el orden de Mis cursos. Si no hay o no la tiene, la primera sin
+ * terminar de siempre
  */
 function pickContinueLesson(
   subjects: readonly MySubject[],
-  lastLessonId: string | null | undefined,
+  localLastLessonId: string | null | undefined,
 ): MyLesson | null {
+  const lastLessonId = localLastLessonId ?? latestWatchedLessonId(subjects);
   if (lastLessonId) {
     const ordered = subjects.flatMap((subject) => subject.blocks.flatMap((block) => block.lessons));
     const at = ordered.findIndex((lesson) => lesson.id === lastLessonId);
@@ -94,7 +113,7 @@ export interface HomeCourse {
   subjectTitle: string;
   seen: number;
   total: number;
-  /** De 0 a 100. El promedio de lo visto de cada clase, y lo desconocido cuenta cero */
+  /** De 0 a 100. El promedio de lo visto de cada clase. Lo desconocido cuenta cero y la marcada a mano, completa */
   percent: number;
   /** El primer enlace útil: su clase pendiente o la primera */
   lessonId: string;
@@ -110,10 +129,7 @@ export function homeCourses(
     for (const block of subject.blocks) {
       if (block.lessons.length === 0) continue;
       const total = block.lessons.length;
-      const sum = block.lessons.reduce(
-        (acc, lesson) => acc + Math.min(Math.max(lesson.watchedPercent ?? 0, 0), 100),
-        0,
-      );
+      const sum = block.lessons.reduce((acc, lesson) => acc + lessonProgressPercent(lesson), 0);
       const pending = block.lessons.find((lesson) => !isSeen(lesson)) ?? block.lessons[0];
       rows.push({
         id: block.id,

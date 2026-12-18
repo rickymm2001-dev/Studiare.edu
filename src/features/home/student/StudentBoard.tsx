@@ -39,6 +39,7 @@ import {
 import { EXPIRY_WARNING_DAYS } from '@/features/store/expiry';
 import { catalogPath, lessonPath, myCoursesPath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
+import { useResolvedSubjects } from '@/features/store/useResolvedSubjects';
 import { useStoreData } from '@/features/store/useStoreData';
 import { t } from '@/i18n/es-MX';
 import { landingLaneText } from '@/i18n/lanes/landing';
@@ -126,7 +127,9 @@ export function StudentBoard({
     return { status: 'error' };
   }, [loaded]);
 
-  const subjects = useMemo(() => (view.status === 'ok' ? view.courses.subjects : []), [view]);
+  const serverSubjects = useMemo(() => (view.status === 'ok' ? view.courses.subjects : []), [view]);
+  // El avance del servidor, completado con lo que guardó este dispositivo
+  const subjects = useResolvedSubjects(serverSubjects);
   const where = useMemo(() => continueView(subjects, lastLessonId), [subjects, lastLessonId]);
   const courses = useMemo(
     () => homeCourses(subjects, where.kind === 'lesson' ? where.block.id : null),

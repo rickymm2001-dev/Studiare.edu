@@ -57,6 +57,9 @@ import { LessonQuizList } from '../store/LessonQuizSlot';
 import type { LessonPage, SyllabusEntry } from '../store/lessonView';
 import { useLoaded } from '../store/useLoaded';
 import { useLocalWatched } from '../video/localWatch';
+import { resolveWatchedPercent } from '@/engines/lessonCompletion';
+import { defaultSetLessonSeen } from '../store/loaders';
+import { LessonSeenButton, type SetLessonSeen } from './LessonSeenButton';
 import { LessonPlayer } from '../video/LessonPlayer';
 import { useLessonClock } from '../video/useLessonClock';
 import { LessonCardsPanel } from './LessonCardsPanel';
@@ -99,6 +102,8 @@ export interface LessonWorkspaceProps {
   toolsOptions?: UseToolsAccessOptions;
   /** El seguimiento del curso, para mandar las dudas por WhatsApp. Cambia solo en pruebas */
   supportOptions?: LessonSupportOptions;
+  /** Pone o quita la marca de clase vista. Cambia solo en pruebas */
+  setLessonSeen?: SetLessonSeen;
 }
 
 /** Las pestañas del panel. En computadora el cuestionario y los materiales van debajo de la franja, no en pestañas */
@@ -202,6 +207,7 @@ export function LessonWorkspace({
   moment = null,
   toolsOptions,
   supportOptions,
+  setLessonSeen = defaultSetLessonSeen,
 }: LessonWorkspaceProps) {
   const desktop = useDesktopLayout();
   const clock = useLessonClock();
@@ -267,7 +273,12 @@ export function LessonWorkspace({
     setPart(next);
   }, []);
 
-  // Lo visto en este dispositivo completa lo que sabe el servidor, que no cuenta los videos de YouTube
+  // La marca de clase vista de esta clase. Empieza con lo que dijo el servidor y cambia al tocar el botón
+  const [seenOverride, setSeenOverride] = useState<boolean | null>(null);
+  const seenMarked =
+    seenOverride ?? page.syllabus.find((entry) => entry.current)?.seenMarked === true;
+
+  // Lo visto en este dispositivo completa lo que sabe el servidor, por si todavía no le llega o no hay red
   const localWatched = useLocalWatched(
     userId ?? '',
     page.syllabus.map((entry) => entry.id),
@@ -276,10 +287,12 @@ export function LessonWorkspace({
     () =>
       page.syllabus.map((entry) => {
         const local = entry.locked ? undefined : localWatched.get(entry.id);
-        if (local === undefined) return entry;
-        return { ...entry, watchedPercent: Math.max(entry.watchedPercent ?? 0, local) };
+        const watchedPercent = resolveWatchedPercent(entry.watchedPercent, local);
+        const marked = entry.current ? seenMarked : entry.seenMarked;
+        if (watchedPercent === entry.watchedPercent && marked === entry.seenMarked) return entry;
+        return { ...entry, watchedPercent, seenMarked: marked };
       }),
-    [page.syllabus, localWatched],
+    [page.syllabus, localWatched, seenMarked],
   );
 
   if (!watching) {
@@ -412,7 +425,17 @@ export function LessonWorkspace({
         page={page}
         tools={
           session.status === 'ready' ? (
-            <PomodoroChip session={session} className="self-start lg:self-auto" />
+            <div className="flex min-w-0 flex-wrap items-start gap-2 lg:items-center">
+              <PomodoroChip session={session} className="self-start lg:self-auto" />
+              {page.canMarkSeen ? (
+                <LessonSeenButton
+                  lessonId={page.id}
+                  seen={seenMarked}
+                  onChange={setSeenOverride}
+                  setSeen={setLessonSeen}
+                />
+              ) : null}
+            </div>
           ) : undefined
         }
       />

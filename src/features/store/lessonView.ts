@@ -27,6 +27,8 @@ export interface SyllabusEntry {
   durationSeconds: number | null;
   /** De 0 a 100. Null si no se sabe, o si la clase no es del alumno */
   watchedPercent: number | null;
+  /** El alumno la marcó como vista. Va aparte de lo reproducido */
+  seenMarked: boolean;
   /** No tiene acceso a esa clase. Una clase de muestra no cuenta como bloqueada */
   locked: boolean;
   /** Es la clase que se está viendo */
@@ -49,6 +51,11 @@ export interface LessonPage {
   hasAccess: boolean;
   /** Se monta el reproductor. Con acceso o si es clase de muestra */
   canWatch: boolean;
+  /**
+   * Se puede marcar como vista. Pide acceso vigente y un servidor que ya guarde las marcas (migración
+   * 20270121000001). Una clase de muestra sin acceso no se marca
+   */
+  canMarkSeen: boolean;
   /** Hasta cuándo, si hay acceso */
   endsAt: string | null;
   /** Otro dispositivo es el activo, así que no se sabe qué tiene */
@@ -100,6 +107,7 @@ function buildSyllabus(
       title: lesson.title,
       durationSeconds: lesson.durationSeconds,
       watchedPercent: own?.watchedPercent ?? null,
+      seenMarked: own?.seenMarked === true,
       locked: !(own !== undefined || lesson.isFreeSample === true || covered(lesson.id)),
       current: lesson.id === current,
     };
@@ -168,6 +176,7 @@ export function resolveLesson(lessonId: string, sources: LessonSources, now: Dat
         blockSlug: owned.blockSlug,
         hasAccess: true,
         canWatch: true,
+        canMarkSeen: courses.ok && courses.courses.seenMarksAvailable === true,
         endsAt: owned.endsAt,
         deviceBlocked: false,
         lessonOffer: offerSource?.lesson.offer ?? null,
@@ -217,6 +226,8 @@ export function resolveLesson(lessonId: string, sources: LessonSources, now: Dat
       blockSlug: block.slug,
       hasAccess: covering !== null,
       canWatch: covering !== null || lesson.isFreeSample,
+      // Sin la clase en Mis cursos no se sabe si el servidor aceptaría la marca, así que no se ofrece
+      canMarkSeen: false,
       endsAt: covering?.endsAt ?? null,
       deviceBlocked,
       lessonOffer: lesson.offer,

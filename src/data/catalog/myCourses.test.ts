@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetLessonProgressMemo } from './lessonProgress';
 import {
   hasPaymentSlip,
   isAwaitingPayment,
@@ -15,12 +16,23 @@ const U = (n: number) => {
   return `${d.repeat(8)}-${d.repeat(4)}-4${d.repeat(3)}-8${d.repeat(3)}-${d.repeat(12)}`;
 };
 
-const cloudWith = (result: { data?: unknown; error?: unknown } | Error) => {
-  const rpc = vi.fn(() =>
-    result instanceof Error ? Promise.reject(result) : Promise.resolve(result),
-  );
+type Reply = { data?: unknown; error?: unknown; status?: number } | Error;
+
+/** Un servidor que todavía no tiene my_lesson_progress (antes de la migración 20270121000001) */
+const NO_PROGRESS_YET: Reply = { data: null, error: { code: 'PGRST202' }, status: 404 };
+
+/** Una nube falsa. my_lesson_progress contesta aparte, y por omisión todavía no existe en el servidor */
+const cloudWith = (result: Reply, progress: Reply = NO_PROGRESS_YET) => {
+  const rpc = vi.fn((name: string) => {
+    const reply = name === 'my_lesson_progress' ? progress : result;
+    return reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply);
+  });
   return { cloud: { rpc } as unknown as SupabaseClient, rpc };
 };
+
+beforeEach(() => {
+  resetLessonProgressMemo();
+});
 
 const lessonRow = (over: Record<string, unknown>) => ({
   subject_id: U(1),
@@ -163,7 +175,11 @@ describe('loadMyCourseLessons', () => {
       endsAt: '2027-06-01T00:00:00+00:00',
       watchedSeconds: 500,
       watchedPercent: 50,
+      seenMarked: false,
+      lastWatchedAt: null,
     });
+    // El servidor todavía no guarda marcas, así que no se ofrece marcar
+    expect(result.courses.seenMarksAvailable).toBe(false);
     // Desconocido sigue siendo null y un decimal en texto pasa a número
     expect(subjects[0]?.blocks[0]?.lessons[1]?.watchedPercent).toBeNull();
     expect(subjects[0]?.blocks[1]?.lessons[0]?.watchedPercent).toBe(12.5);
@@ -172,8 +188,117 @@ describe('loadMyCourseLessons', () => {
   it('sin clases da un árbol vacío', async () => {
     expect(await loadMyCourseLessons(cloudWith({ data: [], error: null }).cloud)).toEqual({
       ok: true,
-      courses: { subjects: [] },
+      courses: { subjects: [], seenMarksAvailable: false },
     });
+  });
+
+  it('suma el avance del servidor. La marca de vista, el porcentaje que faltaba y el último aviso', async () => {
+    const { cloud, rpc } = cloudWith(
+      {
+        data: [
+          // Con duración conocida manda el porcentaje de my_course_lessons
+          lessonRow({}),
+          // Sin duración en el servidor my_course_lessons no sabe, y my_lesson_progress sí
+          lessonRow({
+            lesson_id: U(4),
+            lesson_title: 'Faringe',
+            lesson_position: 2,
+            duration_seconds: null,
+            watched_seconds: 60,
+            watched_percent: null,
+          }),
+          // Sin nada en my_lesson_progress queda como venía
+          lessonRow({
+            lesson_id: U(6),
+            lesson_title: 'Laringe',
+            lesson_position: 3,
+            watched_seconds: 0,
+            watched_percent: 0,
+          }),
+        ],
+        error: null,
+      },
+      {
+        data: [
+          {
+            lesson_id: U(3),
+            watched_seconds: 500,
+            watched_percent: '50.0',
+            seen_marked: true,
+            last_watched_at: '2027-01-20T18:30:00+00:00',
+          },
+          {
+            lesson_id: U(4),
+            watched_seconds: 60,
+            watched_percent: 20,
+            seen_marked: false,
+            last_watched_at: '2027-01-21T09:00:00+00:00',
+          },
+          // Una clase que ya no está entre las que el alumno tiene no se agrega
+          {
+            lesson_id: U(9),
+            watched_seconds: 10,
+            watched_percent: null,
+            seen_marked: true,
+            last_watched_at: null,
+          },
+        ],
+        error: null,
+      },
+    );
+    const result = await loadMyCourseLessons(cloud);
+    expect(rpc.mock.calls.map(([name]) => name).sort()).toEqual([
+      'my_course_lessons',
+      'my_lesson_progress',
+    ]);
+    if (!result.ok) throw new Error('debía salir bien');
+    expect(result.courses.seenMarksAvailable).toBe(true);
+    const lessons = result.courses.subjects[0]?.blocks[0]?.lessons ?? [];
+    expect(lessons.map((lesson) => lesson.id)).toEqual([U(3), U(4), U(6)]);
+    expect(lessons[0]).toMatchObject({
+      watchedSeconds: 500,
+      watchedPercent: 50,
+      seenMarked: true,
+      lastWatchedAt: '2027-01-20T18:30:00+00:00',
+    });
+    expect(lessons[1]).toMatchObject({
+      watchedSeconds: 60,
+      watchedPercent: 20,
+      seenMarked: false,
+      lastWatchedAt: '2027-01-21T09:00:00+00:00',
+    });
+    expect(lessons[2]).toMatchObject({
+      watchedSeconds: 0,
+      watchedPercent: 0,
+      seenMarked: false,
+      lastWatchedAt: null,
+    });
+  });
+
+  it('si el avance falla o llega con otra forma, las clases salen igual y no se ofrece marcar', async () => {
+    const lessons = { data: [lessonRow({})], error: null };
+    for (const progress of [
+      { data: null, error: { code: '42501', message: 'otro dispositivo' } },
+      { data: [{ lesson_id: 'x' }], error: null },
+      new Error('red'),
+    ]) {
+      const result = await loadMyCourseLessons(cloudWith(lessons, progress).cloud);
+      if (!result.ok) throw new Error('debía salir bien');
+      expect(result.courses.seenMarksAvailable).toBe(false);
+      expect(result.courses.subjects[0]?.blocks[0]?.lessons[0]).toMatchObject({
+        watchedPercent: 50,
+        seenMarked: false,
+      });
+    }
+  });
+
+  it('con un servidor sin la función nueva pregunta una sola vez y después ni lo intenta', async () => {
+    const { cloud, rpc } = cloudWith({ data: [lessonRow({})], error: null });
+    await loadMyCourseLessons(cloud);
+    await loadMyCourseLessons(cloud);
+    await loadMyCourseLessons(cloud);
+    expect(rpc.mock.calls.filter(([name]) => name === 'my_lesson_progress')).toHaveLength(1);
+    expect(rpc.mock.calls.filter(([name]) => name === 'my_course_lessons')).toHaveLength(3);
   });
 
   it('distingue sin sesión, otro dispositivo y fallo', async () => {

@@ -4,6 +4,7 @@
 // no lleva tarjeta aquí, está en su píldora del encabezado
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
+import { isLessonDone } from '@/engines/lessonCompletion';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
@@ -13,12 +14,10 @@ import { LessonSyllabusPanel } from './LessonSyllabusPanel';
 
 const text = lessonLaneText;
 
-/** Una clase cuenta como vista desde el 90 % */
-export const WATCHED_AT = 90;
-
 export function CourseProgress({ syllabus }: { syllabus: readonly SyllabusEntry[] }) {
   const open = syllabus.filter((entry) => !entry.locked);
-  const watched = open.filter((entry) => (entry.watchedPercent ?? 0) >= WATCHED_AT).length;
+  // Vista al umbral o marcada a mano, la misma regla de Mis cursos y de Inicio
+  const watched = open.filter((entry) => isLessonDone(entry)).length;
   if (open.length === 0) return null;
   return (
     <div className="flex flex-col gap-1.5">

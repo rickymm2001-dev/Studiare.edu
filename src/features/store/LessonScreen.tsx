@@ -9,6 +9,7 @@ import { useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { useSession } from '@/app/session';
 import { writeLastLesson } from '@/features/home/student/lastLesson';
+import type { SetLessonSeen } from '@/features/lesson/LessonSeenButton';
 import { LessonWorkspace } from '@/features/lesson/LessonWorkspace';
 import type { LessonSupportOptions } from '@/features/lesson/useLessonSupport';
 import { LessonClockProvider } from '@/features/video/useLessonClock';
@@ -47,6 +48,8 @@ export interface LessonScreenProps extends Pick<
   toolsOptions?: UseToolsAccessOptions;
   /** Cambia solo en pruebas, el seguimiento del curso para mandar las dudas por WhatsApp */
   supportOptions?: LessonSupportOptions;
+  /** Cambia solo en pruebas, cómo se guarda la marca de clase vista */
+  setLessonSeen?: SetLessonSeen;
 }
 
 export function LessonScreen({
@@ -58,6 +61,7 @@ export function LessonScreen({
   loadQuizzes,
   toolsOptions,
   supportOptions,
+  setLessonSeen,
   ...materials
 }: LessonScreenProps) {
   const params = useParams();
@@ -124,6 +128,7 @@ export function LessonScreen({
         {...(loadQuizzes ? { loadQuizzes } : {})}
         {...(toolsOptions ? { toolsOptions } : {})}
         {...(supportOptions ? { supportOptions } : {})}
+        {...(setLessonSeen ? { setLessonSeen } : {})}
       />
     </LessonClockProvider>
   );

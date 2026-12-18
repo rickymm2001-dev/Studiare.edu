@@ -152,6 +152,51 @@ describe('sendProgress', () => {
   });
 });
 
+describe('avisos que el servidor rechaza', () => {
+  const OTHER = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+  const input = (lessonId: string, part = 1) => ({
+    lessonId,
+    part,
+    position: 30,
+    delta: 15,
+    duration: 600,
+  });
+  const cloudOf = (invoke: ReturnType<typeof vi.fn>) =>
+    ({
+      functions: { invoke },
+      auth: { getSession: vi.fn(() => Promise.resolve({ data: { session: null } })) },
+    }) as unknown as SupabaseClient;
+
+  it('con no_video deja de avisar de esa parte, y solo de esa, hasta la siguiente entrega', async () => {
+    // La base todavía no cuenta esa parte. Sin esto cada aviso sería un error 404 más en la consola
+    const invoke = vi.fn((name: string) =>
+      Promise.resolve(name === 'lesson-progress' ? failure(404, 'no_video') : { data: GOOD }),
+    );
+    const cloud = cloudOf(invoke);
+    expect(await sendProgress(cloud, input(OTHER))).toBe(false);
+    expect(await sendProgress(cloud, input(OTHER))).toBe(false);
+    expect(await sendProgress(cloud, { ...input(OTHER), keepalive: true })).toBe(false);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    // Otra parte de la misma clase y otra clase siguen avisando
+    await sendProgress(cloud, input(OTHER, 2));
+    await sendProgress(cloud, input('9c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f'));
+    expect(invoke).toHaveBeenCalledTimes(3);
+    // Al pedir de nuevo la reproducción de esa parte se vuelve a probar
+    await fetchPlayback(cloud, OTHER, 1);
+    await sendProgress(cloud, input(OTHER));
+    expect(invoke.mock.calls.filter(([name]) => name === 'lesson-progress')).toHaveLength(4);
+  });
+
+  it('un fallo pasajero no apaga los avisos', async () => {
+    const invoke = vi.fn(() => Promise.resolve(failure(500, 'failed')));
+    const cloud = cloudOf(invoke);
+    const lesson = '8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e';
+    expect(await sendProgress(cloud, input(lesson))).toBe(false);
+    expect(await sendProgress(cloud, input(lesson))).toBe(false);
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('aviso final al cerrar la pestaña', () => {
   afterEach(() => {
     vi.unstubAllGlobals();

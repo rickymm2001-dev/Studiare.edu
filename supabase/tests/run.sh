@@ -205,6 +205,9 @@ psql_run -f "$here/admin_people_and_lesson_delete_test.sql"
 # platform_settings y el trabajo de cada media hora con la imitación de pg_cron. Va después de las pruebas de cursos, porque
 # antes de sus casos atiende lo que ellas dejaron en la bitácora de entregas. Prefijo bb y se deshace entera
 psql_run -f "$here/playback_binge_alert_test.sql"
+# El avance de las clases (20270121000001_lesson_seen_marks.sql). Progreso en clases de YouTube con los mismos topes,
+# la marca de clase vista aparte de lo reproducido y my_lesson_progress. Prefijo 5e y se deshace entera
+psql_run -f "$here/lesson_seen_marks_test.sql"
 # Historial de cuestionarios del alumno (20270121000002_my_quiz_attempts.sql). La pantalla de inicio que no abre el reloj, los
 # intentos propios sin respuestas, Mis calificaciones por curso, quién ya no tiene acceso y que nada se escribe. Prefijo mq y
 # se deshace entera

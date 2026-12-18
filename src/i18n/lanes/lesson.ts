@@ -28,6 +28,21 @@ export const lessonLaneText = {
         : `Iniciar Pomodoro de ${phase}, ${time}`,
     reset: 'Reiniciar Pomodoro',
   },
+  /** La marca de clase vista que pone el alumno. Va aparte de lo que reprodujo */
+  seenMark: {
+    mark: 'Marcar como vista',
+    unmark: 'Desmarcar como vista',
+    markHint: 'Da la clase por terminada en tu temario, aunque no hayas visto todo el video.',
+    unmarkHint: 'Quita tu marca. Lo que ya viste del video se conserva.',
+    /** En el temario, junto a una clase que marcaste */
+    badge: 'Marcada como vista',
+    errorFailed: 'No pudimos guardar tu marca. Revisa tu conexión e intenta de nuevo.',
+    errorUnavailable: 'Las marcas todavía no están disponibles. Intenta más tarde.',
+    errorNoAccess: 'Ya no tienes acceso a esta clase, así que no se puede marcar.',
+    errorStaff: 'Las cuentas del equipo no guardan marcas de clase vista.',
+    errorDevice: 'Tu cuenta está activa en otro dispositivo. Actívala aquí para marcar la clase.',
+    errorSession: 'Tu sesión terminó. Vuelve a entrar para marcar la clase.',
+  },
   /** El botón azul sobre el temario (lámina 11) */
   reviewCards: 'Repasar tarjetas',
   syllabusSummary: (watched: number, total: number) =>

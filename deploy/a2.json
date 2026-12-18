@@ -287,6 +287,16 @@
       }
     },
     {
+      "file": "supabase/migrations/20270121000001_lesson_seen_marks.sql",
+      "note": "Que el avance de las clases exista de verdad, auditoría del 17 de diciembre de 2026. Los videos están en YouTube y en ese modo no se guardaba progreso, así que lesson_progress estaba vacía. Redefine con la misma firma record_lesson_progress y lesson_watch_percent para que cuenten también las partes de YouTube, con los mismos topes de antes. Agrega la tabla lesson_seen_marks (la marca a mano de clase vista, aparte de lo reproducido, sin permisos de tabla y con RLS sin políticas), set_lesson_seen para marcar y desmarcar, my_lesson_progress con el avance de quien llama y la función interna lesson_reported_percent. No toca course_order_watch_stats ni la regla de devoluciones, así que marcar una clase no cuenta como video visto y una clase solo de YouTube sigue yendo a revisión humana. Solo agrega, sin drop. Orden. Primero esta migración, después lesson-playback publicada de nuevo (es la que le dice al reproductor que en YouTube también avise) y al final la página. Si la página sale antes no se rompe nada. Sin la función nueva no manda avisos, y sin la migración no muestra el botón de marcar y lee el avance guardado en el dispositivo. NO está aplicada a la base real. Pide el sí de Ricardo",
+      "check": {
+        "marcas_creadas": true,
+        "el_alumno_marca": true,
+        "la_api_toca_las_marcas": false,
+        "progreso_con_youtube": true
+      }
+    },
+    {
       "file": "supabase/migrations/20270121000002_my_quiz_attempts.sql",
       "note": "Historial de cuestionarios del alumno, de la auditoría de pregrado. Solo agrega dos funciones de lectura, quiz_overview (la pantalla de inicio de un cuestionario, con sus datos, el inicio abierto si lo hay y los intentos de quien llama) y my_quiz_grades (Mis calificaciones de un curso). Las dos piden sesión, dispositivo activo y acceso vigente, son stable y nunca devuelven la respuesta correcta, la explicación ni lo que el alumno contestó, solo fecha, calificación y conteos. Sin tablas, sin datos, sin drop ni delete, y no redefine ninguna función anterior. quiz_attempts sigue siendo solo de agregar. No hay que volver a publicar ninguna Edge Function. La página se puede publicar antes, porque sin estas funciones la pantalla de inicio lee la vitrina y los intentos con las reglas por fila que ya existen, y Mis calificaciones avisa que todavía no está disponible. Falta el sí de Ricardo para aplicarla en la base real",
       "check": {

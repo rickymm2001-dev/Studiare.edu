@@ -4,14 +4,20 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import type { MyCourseLessonsResult } from '@/data/catalog/myCourses';
+import { recordLocalWatch } from '@/features/video/localWatch';
 import { OTHER, TWO_SUBJECTS } from '@/features/catalog/testCatalog';
 import { accessEntry, IDS, myCourses, NOW } from '@/features/store/testFixtures';
 import { t } from '@/i18n/es-MX';
 import { homeStudentLaneText } from '@/i18n/lanes/homeStudent';
 import { StudentBoard, type StudentBoardProps } from './StudentBoard';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  usePreferences.setState(DEFAULT_PREFERENCES);
+});
 
 const text = homeStudentLaneText;
 const ok = (endsAt?: string) => () =>
@@ -136,6 +142,49 @@ describe('Inicio del alumno, tablero', () => {
     board({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }) });
     await screen.findByRole('link', { name: /Continuar clase/ });
     expect(screen.getByText(text.continue.notStarted)).toBeVisible();
+  });
+
+  it('una clase vista al 90 % ya cuenta como vista y Continuar pasa a la siguiente', async () => {
+    const data = myCourses();
+    const first = data.subjects[0]?.blocks[0]?.lessons[0];
+    if (first) first.watchedPercent = 90;
+    board({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }) });
+    const link = await screen.findByRole('link', { name: /Continuar clase/ });
+    expect(link).toHaveAttribute('href', `/clase/${IDS.lesson2}`);
+    expect(await within(group(text.indicators.title)).findByText('1 de 2')).toBeVisible();
+  });
+
+  it('una clase marcada a mano cuenta como vista aunque no tenga video visto', async () => {
+    const data = myCourses();
+    const lessons = data.subjects[0]?.blocks[0]?.lessons ?? [];
+    for (const lesson of lessons) {
+      lesson.watchedPercent = null;
+      lesson.seenMarked = true;
+    }
+    board({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }) });
+    expect(await screen.findByText(text.continue.doneTitle)).toBeVisible();
+    expect(await within(group(text.indicators.title)).findByText('2 de 2')).toBeVisible();
+  });
+
+  it('lo visto en este dispositivo completa el avance cuando el servidor no lo tiene', async () => {
+    const viewer = 'alumno-de-prueba';
+    usePreferences.setState({ sessionUserId: viewer });
+    recordLocalWatch(viewer, IDS.lesson1, 1, 590, 600);
+    board();
+    // La primera ya está vista aquí, así que Continuar va a la segunda
+    const link = await screen.findByRole('link', { name: /Continuar clase/ });
+    expect(link).toHaveAttribute('href', `/clase/${IDS.lesson2}`);
+    expect(await within(group(text.indicators.title)).findByText('1 de 2')).toBeVisible();
+  });
+
+  it('sin última clase en este dispositivo, Continuar sigue la del aviso más reciente del servidor', async () => {
+    const data = myCourses();
+    const lessons = data.subjects[0]?.blocks[0]?.lessons ?? [];
+    if (lessons[0]) lessons[0].lastWatchedAt = '2027-01-10T10:00:00Z';
+    if (lessons[1]) lessons[1].lastWatchedAt = '2027-01-12T10:00:00Z';
+    board({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }) });
+    const link = await screen.findByRole('link', { name: /Continuar clase/ });
+    expect(link).toHaveAttribute('href', `/clase/${IDS.lesson2}`);
   });
 
   it('Tu repaso de hoy trae el número y el botón al repaso', async () => {
