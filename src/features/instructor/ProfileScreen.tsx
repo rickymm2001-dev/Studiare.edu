@@ -31,7 +31,7 @@ import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { TextAreaField, TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
-import { ActionNote, Panel } from './InstructorShared';
+import { ActionNote, ConfirmPanel, Panel } from './InstructorShared';
 import { useActionNote } from './instructorState';
 import { useUnsavedChanges } from './useUnsavedChanges';
 
@@ -123,6 +123,8 @@ function ProfileForm({
   const [extras, setExtras] = useState<InstructorExtras>(initial?.extras ?? {});
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  // Quitar la foto la borra de la página pública, así que primero se pregunta
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [error, setError] = useState<{ field: 'slug' | 'license'; text: string } | null>(null);
   const [pending, setPending] = useState<{ id: number; file: File } | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -361,13 +363,30 @@ function ProfileForm({
                   variant="ghost"
                   size="sm"
                   disabled={photoBusy}
-                  onClick={() => void remove()}
+                  onClick={() => {
+                    setConfirmingRemove(true);
+                  }}
                 >
                   {copy.photoRemove}
                 </Button>
               ) : null}
             </div>
             <p className="m-0 text-sm text-fg-muted">{copy.photoNote}</p>
+            {confirmingRemove && initial.photoPath ? (
+              <ConfirmPanel
+                title={copy.photoRemoveTitle}
+                body={copy.photoRemoveBody}
+                confirmLabel={copy.photoRemoveConfirm}
+                busy={photoBusy}
+                onCancel={() => {
+                  setConfirmingRemove(false);
+                }}
+                onConfirm={() => {
+                  setConfirmingRemove(false);
+                  void remove();
+                }}
+              />
+            ) : null}
             {pending ? (
               <Suspense
                 fallback={<p className="text-sm text-fg-muted">{t.account.avatarLoading}</p>}

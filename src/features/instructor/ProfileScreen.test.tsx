@@ -109,6 +109,33 @@ describe('Mi perfil', () => {
     expect(education).toBeDefined();
   });
 
+  it('Quitar foto pregunta antes, y Cancelar deja la foto como estaba', async () => {
+    const typing = userEvent.setup();
+    const api = makeApi();
+    render(<InstructorProfileScreen enabled api={api} />);
+    await typing.click(await screen.findByRole('button', { name: copy.photoRemove }));
+    const dialog = await screen.findByRole('alertdialog', { name: copy.photoRemoveTitle });
+    expect(within(dialog).getByText(copy.photoRemoveBody)).toBeVisible();
+    // Un solo toque ya no borra la foto pública
+    expect(api.removePhoto).not.toHaveBeenCalled();
+    await typing.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(api.removePhoto).not.toHaveBeenCalled();
+    expect(screen.queryByText(copy.photoRemoved)).toBeNull();
+  });
+
+  it('Quitar foto la quita solo después de confirmar', async () => {
+    const typing = userEvent.setup();
+    const api = makeApi();
+    render(<InstructorProfileScreen enabled api={api} />);
+    await typing.click(await screen.findByRole('button', { name: copy.photoRemove }));
+    const dialog = await screen.findByRole('alertdialog', { name: copy.photoRemoveTitle });
+    await typing.click(within(dialog).getByRole('button', { name: copy.photoRemoveConfirm }));
+    expect(api.removePhoto).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(copy.photoRemoved)).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('muestra arriba lo que le pidieron, aunque todavía no tenga perfil', async () => {
     const api = makeApi({
       load: () => Promise.resolve(loaded({ profile: null, requests: { bio: true, photo: true } })),
