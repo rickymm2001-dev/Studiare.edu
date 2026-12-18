@@ -1,9 +1,11 @@
-// Acceso dentro de Configuración (A1). Dos enlaces, a Cambiar contraseña y a Dispositivos. Solo con la nube conectada,
+// Acceso dentro de Configuración (A1). Enlaces a Cambiar contraseña y a Dispositivos, y a Cambiar correo solo con su
+// bandera prendida (accountEmailChange) y en cuentas que entran con contraseña. Solo con la nube conectada,
 // porque sin ella no hay contraseña ni dispositivos que cuidar, y solo en la construcción de pregrado.
-import { KeyRound, MonitorSmartphone } from 'lucide-react';
+import { KeyRound, Mail, MonitorSmartphone } from 'lucide-react';
 import { Link } from 'react-router';
 import { useCloud } from '@/app/cloudState';
 import { isPregradoBuild } from '@/config/audience';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
@@ -27,6 +29,14 @@ export function AccessSettingsCard() {
             {text.changePassword}
           </Link>
         </Button>
+        {isFeatureEnabled('accountEmailChange') && state.identity.provider !== 'google' ? (
+          <Button asChild variant="secondary">
+            <Link to={accessLaneText.paths.changeEmail}>
+              <Mail aria-hidden />
+              {text.changeEmail}
+            </Link>
+          </Button>
+        ) : null}
         <Button asChild variant="secondary">
           <Link to={accessLaneText.paths.devices}>
             <MonitorSmartphone aria-hidden />

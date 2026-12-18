@@ -106,6 +106,25 @@ describe('CreatePasswordScreen', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  it('cada contraseña trae su botón de mostrar, con new-password para el gestor de contraseñas', async () => {
+    const user = userEvent.setup();
+    stubCloud();
+    open(`?token_hash=${HASH}`);
+    const password = await screen.findByLabelText(text.createPassword.password);
+    const confirm = screen.getByLabelText(text.createPassword.confirm);
+    const toggles = screen.getAllByRole('button', { name: access.password.show });
+    expect(toggles).toHaveLength(2);
+    expect(toggles[0]).toHaveAccessibleDescription(text.createPassword.password);
+    expect(toggles[1]).toHaveAccessibleDescription(text.createPassword.confirm);
+    await user.type(password, PASSWORD);
+    await user.click(toggles[0] as HTMLElement);
+    expect(password).toHaveAttribute('type', 'text');
+    expect(password).toHaveAttribute('autocomplete', 'new-password');
+    expect(password).toHaveValue(PASSWORD);
+    expect(confirm).toHaveAttribute('type', 'password');
+    expect(confirm).toHaveAttribute('autocomplete', 'new-password');
+  });
+
   it('no manda nada con contraseñas distintas o débiles', async () => {
     const cloud = stubCloud();
     const user = userEvent.setup();

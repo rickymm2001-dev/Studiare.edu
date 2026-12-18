@@ -82,6 +82,28 @@ afterEach(() => {
 });
 
 describe('SignInScreen', () => {
+  it('el botón de mostrar deja ver la contraseña sin tocar su autocomplete ni mandar la forma', async () => {
+    const cloud = stubCloud('registered');
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <SignInScreen />
+      </MemoryRouter>,
+    );
+    const field = screen.getByLabelText(text.password.label);
+    await user.type(field, 'clave-larga-1');
+    expect(field).toHaveAttribute('type', 'password');
+    expect(field).toHaveAttribute('autocomplete', 'current-password');
+    const toggle = screen.getByRole('button', { name: text.password.show });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await user.click(toggle);
+    expect(field).toHaveAttribute('type', 'text');
+    expect(field).toHaveAttribute('autocomplete', 'current-password');
+    expect(field).toHaveValue('clave-larga-1');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(cloud.auth.signInWithPassword).not.toHaveBeenCalled();
+  });
+
   it('un equipo registrado entra sin código', async () => {
     const cloud = stubCloud('registered');
     await fillAndSubmit();

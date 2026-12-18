@@ -23,6 +23,7 @@ import { beginSignInCheck, endSignInCheck } from '@/data/cloud/signInHold';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
+import { PasswordField } from '@/ui/components/password-field';
 import { cleanEmail, emailFromState, isValidEmail, redirectUrl } from './accessHelpers';
 import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
@@ -217,10 +218,9 @@ export function SignInScreen() {
               setEmail(event.target.value);
             }}
           />
-          <TextField
+          <PasswordField
             className="ax-field"
             label={text.password.label}
-            type="password"
             autoComplete="current-password"
             value={password}
             error={submitted ? passwordError : null}

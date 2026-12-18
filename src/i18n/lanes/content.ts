@@ -273,6 +273,19 @@ export const contentLaneText = {
       ] as readonly string[],
       kept: 'Los mazos que ya subiste no se borran. Siguen en Mazos y los puedes exportar cuando quieras.',
     },
+    // Mazos y Buscar sin curso activo. Se ve y se exporta, no se crea ni se edita. Mismo criterio que el candado de Repasar
+    readOnly: {
+      mazos: {
+        id: 'mazos-consulta-pregrado',
+        title: 'Tus mazos están en modo de consulta',
+        body: 'Sin un curso activo puedes ver tus mazos y exportarlos. Crear mazos, editar tarjetas, subir archivos y repasar se abren con una clase, un bloque o una materia activa. Nada de lo que ya tienes se borra.',
+      },
+      buscar: {
+        id: 'buscar-consulta-pregrado',
+        title: 'Tus tarjetas están en modo de consulta',
+        body: 'Sin un curso activo puedes buscar y ver tus tarjetas. Editarlas, suspenderlas, moverlas y repasar se abren con una clase, un bloque o una materia activa. Nada de lo que ya tienes se borra.',
+      },
+    },
     goToStore: 'Ir a la tienda',
   },
   // C1. El reproductor de las clases en video

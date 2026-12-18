@@ -553,7 +553,7 @@ export const featureText = {
     },
     exportTitle: 'Exportar mis datos',
     exportDescription: isPregradoBuild()
-      ? 'Descarga tu perfil, tus permisos, tu bitácora y la distribución de tu Inicio en un archivo JSON.'
+      ? 'Descarga en un archivo JSON tu perfil, tus permisos, tu bitácora, tus mazos y tus apuntes. Con conexión incluye también tus compras, tus accesos vigentes, tu avance de clases y tus intentos de cuestionario, sin las respuestas. Sin conexión sale lo de este dispositivo y el archivo lo dice.'
       : 'Descarga tu perfil, consentimientos, bitácora y tablero en un archivo JSON. Con tu cuenta en la nube incluye también lo tuyo de Party, tus grupos, tu XP publicado, tus aportes a los retos y tus duelos.',
     export: 'Descargar mis datos',
     deleteTitle: 'Borrar mis datos',
@@ -1042,6 +1042,8 @@ export const featureText = {
     noDecksInBranch: 'Sin mazos todavía en esta rama.',
     topicsTitle: 'Temas del mazo',
     yoursTitle: 'Tus mazos',
+    // En consulta (pregrado sin curso activo) y sin mazos todavía
+    noneYet: 'Todavía no tienes mazos.',
     importTitle: 'Sube tu mazo',
     importBody:
       'Pronto podrás subir tus mazos desde otras apps de tarjetas, Word, Excel o CSV. Tus mazos serán privados.',

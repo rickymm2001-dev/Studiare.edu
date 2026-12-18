@@ -32,6 +32,13 @@ export const accessRoutes: RouteObject[] = [
     }),
   },
   {
+    // Solo hace algo con la bandera accountEmailChange. Apagada, la pantalla dice que todavía no está disponible
+    path: paths.changeEmail,
+    lazy: async () => ({
+      Component: (await import('@/features/access/ChangeEmailScreen')).ChangeEmailScreen,
+    }),
+  },
+  {
     path: paths.devices,
     lazy: async () => ({
       Component: (await import('@/features/access/DevicesScreen')).DevicesScreen,

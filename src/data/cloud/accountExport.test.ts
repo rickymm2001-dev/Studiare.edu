@@ -1,0 +1,224 @@
+// Lo de los cursos para Descargar mis datos. Con un cliente de Supabase mínimo, solo con lo que usa la lectura
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  COURSE_EXPORT_ROW_LIMIT,
+  courseExportUnavailable,
+  exportMyCourseData,
+} from './accountExport';
+
+const USER = '11111111-1111-4111-8111-111111111111';
+const LESSON = '22222222-2222-4222-8222-222222222222';
+const QUIZ = '33333333-3333-4333-8333-333333333333';
+const ATTEMPT = '44444444-4444-4444-8444-444444444444';
+const ORDER = '55555555-5555-4555-8555-555555555555';
+const PRODUCT = '66666666-6666-4666-8666-666666666666';
+const BLOCK = '77777777-7777-4777-8777-777777777777';
+
+const ORDER_ROW = {
+  id: ORDER,
+  product_id: PRODUCT,
+  kind: 'block',
+  title: 'Bioquímica 1',
+  list_price_mxn: 100,
+  credits_applied_mxn: 0,
+  charged_mxn: 100,
+  method: 'card',
+  status: 'paid',
+  created_at: '2027-01-12T10:00:00+00:00',
+  paid_at: '2027-01-12T10:01:00+00:00',
+  expires_at: null,
+};
+const ACCESS_ROW = {
+  scope: 'block',
+  subject_id: null,
+  block_id: BLOCK,
+  lesson_id: null,
+  title: 'Bioquímica 1',
+  subject_title: 'Bioquímica',
+  starts_at: '2027-01-12T10:01:00+00:00',
+  ends_at: '2027-07-12T10:01:00+00:00',
+  source: 'purchase',
+};
+const PROGRESS_ROW = {
+  lesson_id: LESSON,
+  part: 1,
+  duration_seconds: 1800,
+  max_position_seconds: 900,
+  watched_seconds: 850,
+  last_reported_at: '2027-01-13T10:00:00+00:00',
+  created_at: '2027-01-12T11:00:00+00:00',
+  updated_at: '2027-01-13T10:00:00+00:00',
+};
+const ATTEMPT_ROW = {
+  id: ATTEMPT,
+  quiz_id: QUIZ,
+  submitted_at: '2027-01-14T10:00:00+00:00',
+  elapsed_seconds: 300,
+  late: false,
+  score: '80.00',
+  correct_count: 8,
+  graded_count: 10,
+  open_count: 0,
+};
+
+interface Reply {
+  data: unknown;
+  error: unknown;
+}
+
+function stubCloud(
+  replies: {
+    my_orders?: Reply;
+    my_access?: Reply;
+    lesson_progress?: Reply | Error;
+    quiz_attempts?: Reply;
+  } = {},
+  userId: string | null = USER,
+) {
+  const queries: {
+    table: string;
+    columns: string;
+    filters: [string, unknown][];
+    limit?: number;
+  }[] = [];
+  const rpc = vi.fn((name: string) =>
+    Promise.resolve(
+      name === 'my_orders'
+        ? (replies.my_orders ?? { data: [ORDER_ROW], error: null })
+        : (replies.my_access ?? { data: [ACCESS_ROW], error: null }),
+    ),
+  );
+  const from = vi.fn((table: 'lesson_progress' | 'quiz_attempts') => {
+    const query = {
+      table,
+      columns: '',
+      filters: [] as [string, unknown][],
+      limit: undefined as number | undefined,
+    };
+    queries.push(query);
+    const reply = replies[table] ?? {
+      data: [table === 'lesson_progress' ? PROGRESS_ROW : ATTEMPT_ROW],
+      error: null,
+    };
+    const builder = {
+      select(columns: string) {
+        query.columns = columns;
+        return builder;
+      },
+      eq(column: string, value: unknown) {
+        query.filters.push([column, value]);
+        return builder;
+      },
+      order() {
+        return builder;
+      },
+      limit(count: number) {
+        query.limit = count;
+        return reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply);
+      },
+    };
+    return builder;
+  });
+  const cloud = {
+    auth: {
+      getSession: () =>
+        Promise.resolve({ data: { session: userId ? { user: { id: userId } } : null } }),
+    },
+    rpc,
+    from,
+  };
+  return { cloud: cloud as unknown as SupabaseClient, rpc, from, queries };
+}
+
+describe('exportMyCourseData', () => {
+  it('trae compras, accesos vigentes, avance de clases e intentos, solo de la cuenta propia', async () => {
+    const { cloud, queries } = stubCloud();
+    const data = await exportMyCourseData(cloud);
+    expect(data.orders).toEqual({
+      status: 'included',
+      data: [expect.objectContaining({ id: ORDER, title: 'Bioquímica 1', status: 'paid' })],
+    });
+    expect(data.access).toEqual({
+      status: 'included',
+      data: [expect.objectContaining({ scope: 'block', blockId: BLOCK, source: 'purchase' })],
+    });
+    expect(data.lessonProgress).toEqual({
+      status: 'included',
+      data: [
+        {
+          lessonId: LESSON,
+          part: 1,
+          durationSeconds: 1800,
+          maxPositionSeconds: 900,
+          watchedSeconds: 850,
+          lastReportedAt: PROGRESS_ROW.last_reported_at,
+          createdAt: PROGRESS_ROW.created_at,
+          updatedAt: PROGRESS_ROW.updated_at,
+        },
+      ],
+    });
+    expect(data.quizAttempts).toEqual({
+      status: 'included',
+      data: [
+        {
+          id: ATTEMPT,
+          quizId: QUIZ,
+          submittedAt: ATTEMPT_ROW.submitted_at,
+          elapsedSeconds: 300,
+          late: false,
+          score: 80,
+          correctCount: 8,
+          gradedCount: 10,
+          openCount: 0,
+        },
+      ],
+    });
+    // Quien administra lee filas de todos, así que cada consulta directa se filtra por la cuenta propia y lleva tope
+    expect(queries).toHaveLength(2);
+    for (const query of queries) {
+      expect(query.filters).toEqual([['user_id', USER]]);
+      expect(query.limit).toBe(COURSE_EXPORT_ROW_LIMIT);
+    }
+  });
+
+  it('de los intentos no pide lo que el alumno contestó ni si cada pregunta salió bien', async () => {
+    const { cloud, queries } = stubCloud({
+      quiz_attempts: {
+        // Aunque el servidor mandara de más, no pasa al archivo
+        data: [
+          {
+            ...ATTEMPT_ROW,
+            answers: { q1: 'b' },
+            results: [{ question_id: 'q1', status: 'correct' }],
+          },
+        ],
+        error: null,
+      },
+    });
+    const data = await exportMyCourseData(cloud);
+    const columns = queries.find((query) => query.table === 'quiz_attempts')?.columns ?? '';
+    expect(columns).not.toMatch(/answers|results|\*/);
+    expect(JSON.stringify(data.quizAttempts)).not.toMatch(/answers|results|"correct"/);
+  });
+
+  it('si una parte falla, las demás salen y la que faltó dice por qué', async () => {
+    const { cloud } = stubCloud({
+      my_orders: { data: null, error: { code: '42501', message: 'otro dispositivo' } },
+      lesson_progress: new Error('sin red'),
+      quiz_attempts: { data: [{ id: 'no-es-uuid' }], error: null },
+    });
+    const data = await exportMyCourseData(cloud);
+    expect(data.orders).toEqual({ status: 'unavailable', reason: 'device' });
+    expect(data.lessonProgress).toEqual({ status: 'unavailable', reason: 'network' });
+    expect(data.quizAttempts).toEqual({ status: 'unavailable', reason: 'failed' });
+    expect(data.access.status).toBe('included');
+  });
+
+  it('sin sesión no pide nada y todas las partes faltan', async () => {
+    const { cloud, rpc, from } = stubCloud({}, null);
+    expect(await exportMyCourseData(cloud)).toEqual(courseExportUnavailable('unauthorized'));
+    expect(rpc).not.toHaveBeenCalled();
+    expect(from).not.toHaveBeenCalled();
+  });
+});

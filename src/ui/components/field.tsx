@@ -3,10 +3,10 @@
 import { Fragment, useId, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '@/ui/cn';
 
-const control =
+export const fieldControl =
   'min-h-12 w-full rounded-md border-[1.5px] border-line-strong bg-surface px-4 text-base text-fg placeholder:text-fg-muted focus-visible:border-indicator focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50';
 
-interface FieldShell {
+export interface FieldShell {
   label: string;
   hint?: string;
   error?: string | null;
@@ -18,7 +18,7 @@ interface FieldShell {
   labelHidden?: boolean;
 }
 
-function Shell({
+export function FieldShellView({
   id,
   label,
   hint,
@@ -60,7 +60,7 @@ export function TextField({
 }: FieldShell & Omit<ComponentProps<'input'>, 'className'>) {
   const id = useId();
   return (
-    <Shell
+    <FieldShellView
       id={id}
       label={label}
       hint={hint}
@@ -71,13 +71,13 @@ export function TextField({
       {(describedBy) => (
         <input
           id={id}
-          className={control}
+          className={fieldControl}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           {...props}
         />
       )}
-    </Shell>
+    </FieldShellView>
   );
 }
 
@@ -90,17 +90,17 @@ export function TextAreaField({
 }: FieldShell & Omit<ComponentProps<'textarea'>, 'className'>) {
   const id = useId();
   return (
-    <Shell id={id} label={label} hint={hint} error={error} className={className}>
+    <FieldShellView id={id} label={label} hint={hint} error={error} className={className}>
       {(describedBy) => (
         <textarea
           id={id}
-          className={cn(control, 'min-h-24 py-2 leading-relaxed')}
+          className={cn(fieldControl, 'min-h-24 py-2 leading-relaxed')}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           {...props}
         />
       )}
-    </Shell>
+    </FieldShellView>
   );
 }
 
@@ -144,7 +144,7 @@ export function SelectField({
     </option>
   );
   return (
-    <Shell
+    <FieldShellView
       id={id}
       label={label}
       hint={hint}
@@ -155,7 +155,7 @@ export function SelectField({
       {(describedBy) => (
         <select
           id={id}
-          className={control}
+          className={fieldControl}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           {...props}
@@ -171,7 +171,7 @@ export function SelectField({
           )}
         </select>
       )}
-    </Shell>
+    </FieldShellView>
   );
 }
 

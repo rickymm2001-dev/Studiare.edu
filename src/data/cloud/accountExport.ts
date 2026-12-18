@@ -1,0 +1,203 @@
+// Lo de los cursos del alumno para Descargar mis datos. Compras, accesos, avance de clases e intentos de cuestionario.
+// Solo lee, y solo lo que el alumno ya puede leer con su sesión
+//   - Compras. my_orders(), sin los ids de la pasarela
+//   - Accesos. my_access(), que da los vigentes. Los vencidos y los retirados no los lee el alumno
+//   - Avance de clases. Sus filas de lesson_progress, con su regla por fila
+//   - Intentos de cuestionario. Sus filas de quiz_attempts, solo fecha, tiempo, calificación y conteos. Nunca lo que
+//     contestó ni si cada pregunta salió bien, igual que el historial (20270121000002_my_quiz_attempts.sql), para que el
+//     archivo no revele respuestas de un cuestionario que ya no puede abrir
+// Cada parte sale por separado. Si una falla, las demás van y el archivo dice cuál faltó y por qué. Nada lanza.
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { z } from 'zod';
+import { loadMyAccess, loadMyOrders, type AccessEntry, type MyOrder } from '../catalog/myCourses';
+import { classifySessionError, type SessionFailure } from '../catalog/rpcError';
+
+/** Por qué falta una parte. network es que la nube no contestó */
+export type CourseExportFailure = SessionFailure | 'network';
+
+export type CourseExportPart<T> =
+  { status: 'included'; data: T } | { status: 'unavailable'; reason: CourseExportFailure };
+
+export interface LessonProgressExport {
+  lessonId: string;
+  part: number;
+  durationSeconds: number;
+  maxPositionSeconds: number;
+  watchedSeconds: number;
+  lastReportedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuizAttemptExport {
+  id: string;
+  quizId: string;
+  submittedAt: string;
+  elapsedSeconds: number | null;
+  late: boolean;
+  score: number | null;
+  correctCount: number;
+  gradedCount: number;
+  openCount: number;
+}
+
+export interface CourseCloudExport {
+  orders: CourseExportPart<MyOrder[]>;
+  /** Solo los accesos vigentes, que son los que el alumno lee */
+  access: CourseExportPart<AccessEntry[]>;
+  lessonProgress: CourseExportPart<LessonProgressExport[]>;
+  quizAttempts: CourseExportPart<QuizAttemptExport[]>;
+}
+
+export const COURSE_EXPORT_PARTS = ['orders', 'access', 'lessonProgress', 'quizAttempts'] as const;
+export type CourseExportPartName = (typeof COURSE_EXPORT_PARTS)[number];
+
+/** Tope de filas por parte. Un alumno no llega, y así una consulta nunca crece sin fin */
+export const COURSE_EXPORT_ROW_LIMIT = 5000;
+
+const PROGRESS_COLUMNS =
+  'lesson_id, part, duration_seconds, max_position_seconds, watched_seconds, last_reported_at, created_at, updated_at';
+const ProgressRowSchema = z.object({
+  lesson_id: z.uuid(),
+  part: z.number().int(),
+  duration_seconds: z.number().int(),
+  max_position_seconds: z.number().int(),
+  watched_seconds: z.number().int(),
+  last_reported_at: z.string(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+/** Sin answers ni results a propósito */
+const ATTEMPT_COLUMNS =
+  'id, quiz_id, submitted_at, elapsed_seconds, late, score, correct_count, graded_count, open_count';
+const AttemptRowSchema = z.object({
+  id: z.uuid(),
+  quiz_id: z.uuid(),
+  submitted_at: z.string(),
+  elapsed_seconds: z.number().int().nullable(),
+  late: z.boolean(),
+  // numeric llega como número o como texto según el cliente
+  score: z.union([z.number(), z.string()]).nullable(),
+  correct_count: z.number().int(),
+  graded_count: z.number().int(),
+  open_count: z.number().int(),
+});
+
+const unavailable = (reason: CourseExportFailure) => ({ status: 'unavailable', reason }) as const;
+
+/** El archivo cuando la nube no contestó. Todas las partes faltan por la misma razón */
+export function courseExportUnavailable(reason: CourseExportFailure): CourseCloudExport {
+  return {
+    orders: unavailable(reason),
+    access: unavailable(reason),
+    lessonProgress: unavailable(reason),
+    quizAttempts: unavailable(reason),
+  };
+}
+
+async function sessionUserId(cloud: SupabaseClient): Promise<string | null> {
+  try {
+    const { data } = await cloud.auth.getSession();
+    return data.session?.user.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function part<T>(run: () => Promise<CourseExportPart<T>>): Promise<CourseExportPart<T>> {
+  try {
+    return await run();
+  } catch {
+    return unavailable('network');
+  }
+}
+
+async function exportOrders(cloud: SupabaseClient): Promise<CourseExportPart<MyOrder[]>> {
+  const result = await loadMyOrders(cloud);
+  return result.ok ? { status: 'included', data: result.orders } : unavailable(result.reason);
+}
+
+async function exportAccess(cloud: SupabaseClient): Promise<CourseExportPart<AccessEntry[]>> {
+  const result = await loadMyAccess(cloud);
+  return result.ok ? { status: 'included', data: result.access } : unavailable(result.reason);
+}
+
+async function exportLessonProgress(
+  cloud: SupabaseClient,
+  userId: string,
+): Promise<CourseExportPart<LessonProgressExport[]>> {
+  // Quien administra lee el avance de todos, por eso se pide solo la cuenta propia
+  const reply = await cloud
+    .from('lesson_progress')
+    .select(PROGRESS_COLUMNS)
+    .eq('user_id', userId)
+    .order('lesson_id', { ascending: true })
+    .order('part', { ascending: true })
+    .limit(COURSE_EXPORT_ROW_LIMIT);
+  if (reply.error) return unavailable(classifySessionError(reply.error));
+  const rows = z.array(ProgressRowSchema).safeParse(reply.data);
+  if (!rows.success) return unavailable('failed');
+  return {
+    status: 'included',
+    data: rows.data.map((row) => ({
+      lessonId: row.lesson_id,
+      part: row.part,
+      durationSeconds: row.duration_seconds,
+      maxPositionSeconds: row.max_position_seconds,
+      watchedSeconds: row.watched_seconds,
+      lastReportedAt: row.last_reported_at,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })),
+  };
+}
+
+function scoreOf(raw: number | string | null): number | null {
+  if (raw === null) return null;
+  const value = typeof raw === 'number' ? raw : Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
+async function exportQuizAttempts(
+  cloud: SupabaseClient,
+  userId: string,
+): Promise<CourseExportPart<QuizAttemptExport[]>> {
+  // Quien administra un cuestionario lee los intentos de todos, por eso se pide solo la cuenta propia
+  const reply = await cloud
+    .from('quiz_attempts')
+    .select(ATTEMPT_COLUMNS)
+    .eq('user_id', userId)
+    .order('submitted_at', { ascending: false })
+    .limit(COURSE_EXPORT_ROW_LIMIT);
+  if (reply.error) return unavailable(classifySessionError(reply.error));
+  const rows = z.array(AttemptRowSchema).safeParse(reply.data);
+  if (!rows.success) return unavailable('failed');
+  return {
+    status: 'included',
+    data: rows.data.map((row) => ({
+      id: row.id,
+      quizId: row.quiz_id,
+      submittedAt: row.submitted_at,
+      elapsedSeconds: row.elapsed_seconds,
+      late: row.late,
+      score: scoreOf(row.score),
+      correctCount: row.correct_count,
+      gradedCount: row.graded_count,
+      openCount: row.open_count,
+    })),
+  };
+}
+
+/** Lo de los cursos del alumno que tiene la sesión abierta. Cada parte por separado */
+export async function exportMyCourseData(cloud: SupabaseClient): Promise<CourseCloudExport> {
+  const userId = await sessionUserId(cloud);
+  if (userId === null) return courseExportUnavailable('unauthorized');
+  const [orders, access, lessonProgress, quizAttempts] = await Promise.all([
+    part(() => exportOrders(cloud)),
+    part(() => exportAccess(cloud)),
+    part(() => exportLessonProgress(cloud, userId)),
+    part(() => exportQuizAttempts(cloud, userId)),
+  ]);
+  return { orders, access, lessonProgress, quizAttempts };
+}

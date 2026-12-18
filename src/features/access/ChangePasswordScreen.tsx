@@ -9,7 +9,7 @@ import { PASSWORD_MIN, changePassword, passwordProblem } from '@/data/cloud/pass
 import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { Card, CardHeader, CardTitle } from '@/ui/components/card';
-import { TextField } from '@/ui/components/field';
+import { PasswordField } from '@/ui/components/password-field';
 
 const text = accessLaneText;
 
@@ -90,9 +90,8 @@ export function ChangePasswordScreen() {
             void submit(event);
           }}
         >
-          <TextField
+          <PasswordField
             label={text.changePassword.current}
-            type="password"
             autoComplete="current-password"
             value={current}
             error={submitted ? currentError : null}
@@ -100,10 +99,9 @@ export function ChangePasswordScreen() {
               setCurrent(event.target.value);
             }}
           />
-          <TextField
+          <PasswordField
             label={text.changePassword.next}
             hint={text.password.hint(PASSWORD_MIN)}
-            type="password"
             autoComplete="new-password"
             value={next}
             error={submitted ? nextError : null}

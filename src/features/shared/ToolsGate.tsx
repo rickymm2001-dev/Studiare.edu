@@ -1,7 +1,11 @@
 // Candado de las herramientas (Apuntes, Repasar y Subir tus mazos), C2. En la construcción de pregrado abre con un curso activo
 // (useToolsAccess, que pregunta a hasToolsAccess), y sin él muestra una vista con candado que lleva a la
 // Tienda. En la construcción del ENARM no cambia nada: usa el FeatureGate de siempre con el plan, o deja pasar
-// si la pantalla no lo tenía
+// si la pantalla no lo tenía.
+// El criterio sin curso activo es uno solo para Repasar, Mazos y Buscar (REPLANTEO_ESTRUCTURA.md no lo define, así que
+// vale el acuerdo de la auditoría). El alumno ve sus mazos y sus tarjetas y los exporta. No crea, no edita, no sube y
+// no repasa. Repasar, Apuntes y Subir tus mazos se cierran enteros con ToolsGate. Mazos y Buscar quedan en consulta
+// con useToolsMode y ToolsModeNotice, que lleva al catálogo igual que el candado
 import { Check, Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -13,6 +17,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/ca
 import { ErrorState, LoadingState } from '@/ui/states/states';
 import { FeatureGate } from './FeatureGate';
 import { useToolsAccess, type UseToolsAccessOptions } from './useToolsAccess';
+import type { ToolsModeState } from './useToolsMode';
 
 const text = contentLaneText.toolsLock;
 
@@ -47,6 +52,43 @@ export function ToolsLocked({ tool }: { tool: GatedTool }) {
   );
 }
 
+/** Las pantallas que sin curso activo quedan en consulta. Se ve y se exporta, no se crea ni se edita */
+export type ReadOnlyTool = 'mazos' | 'buscar';
+
+/** El aviso de consulta de Mazos y de Buscar. Dice qué se puede, qué se abre con un curso y lleva al catálogo */
+export function ToolsReadOnlyNotice({ tool }: { tool: ReadOnlyTool }) {
+  const copy = text.readOnly[tool];
+  return (
+    <Card aria-labelledby={copy.id} className="flex flex-col gap-3">
+      <CardHeader>
+        <CardTitle id={copy.id} className="flex items-center gap-2">
+          <Lock aria-hidden className="size-4 shrink-0 text-fg-muted" />
+          {copy.title}
+        </CardTitle>
+        <CardDescription>{copy.body}</CardDescription>
+      </CardHeader>
+      <Button asChild className="self-start">
+        <Link to={contentLaneText.paths.store}>{text.goToStore}</Link>
+      </Button>
+    </Card>
+  );
+}
+
+/** Lo que Mazos y Buscar dicen según su modo. En consulta, el aviso. Si no se pudo comprobar, el error con reintento */
+export function ToolsModeNotice({ tool, state }: { tool: ReadOnlyTool; state: ToolsModeState }) {
+  if (state.mode === 'locked') return <ToolsReadOnlyNotice tool={tool} />;
+  if (state.failed) {
+    return (
+      <ErrorState
+        title={text.checkFailedTitle}
+        description={text.checkFailedBody}
+        onRetry={state.retry}
+      />
+    );
+  }
+  return null;
+}
+
 function PregradoToolsGate({
   userId,
   tool,
@@ -74,7 +116,11 @@ function PregradoToolsGate({
     return (
       <>
         {header}
-        <ErrorState title={text.checkFailedTitle} description={text.checkFailedBody} onRetry={access.retry} />
+        <ErrorState
+          title={text.checkFailedTitle}
+          description={text.checkFailedBody}
+          onRetry={access.retry}
+        />
       </>
     );
   }

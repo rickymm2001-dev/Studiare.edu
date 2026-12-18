@@ -17,6 +17,7 @@ import { topicTaxonomy } from '@/demo/content';
 import { deckCatalogText } from '@/i18n/cloudDecks';
 import { deckStatsText } from '@/i18n/deckStats';
 import { t } from '@/i18n/es-MX';
+import { contentLaneText } from '@/i18n/lanes/content';
 
 vi.setConfig({ testTimeout: 60_000 });
 const WAIT = { timeout: 30_000 };
@@ -105,6 +106,58 @@ describe.runIf(isPregradoBuild())('Mazos en pregrado', () => {
       ),
     ).toBeVisible();
     expectNoCatalog();
+  });
+
+  it('sin curso activo queda en consulta. Se ven los mazos y se exportan, sin crear, editar, subir ni IA', async () => {
+    // La cuenta conectada y sin ningún acceso vigente
+    holder.cloud = fakeRpc({ my_access: () => [] });
+    writeStoredFlags({ coursePlans: true });
+    useCloud.setState({
+      state: {
+        status: 'linked',
+        identity: { authId: 'cuenta', email: 'ana@ejemplo.mx', role: 'student', alias: 'Ana' },
+      },
+    });
+    app = await renderApp(SCREENS.decks.path, {
+      seed: async (api, student) => {
+        await subscribe(api, student);
+        const deck = await createManualDeck(api, student, { name: 'Mi mazo de histología' });
+        await saveManualNote(api, student, {
+          deckId: deck.id,
+          draft: { kind: 'basic', front: 'Frente', back: 'Reverso' },
+        });
+      },
+    });
+    const readOnly = contentLaneText.toolsLock.readOnly.mazos;
+    const notice = within(await screen.findByRole('region', { name: readOnly.title }, WAIT));
+    expect(notice.getByText(readOnly.body)).toBeVisible();
+    expect(notice.getByRole('link', { name: contentLaneText.toolsLock.goToStore })).toHaveAttribute(
+      'href',
+      '/cursos',
+    );
+    // Sus mazos siguen a la vista y se pueden exportar
+    const own = within(screen.getByRole('region', { name: t.decks.yoursTitle }));
+    expect(await own.findByText('Mi mazo de histología', undefined, WAIT)).toBeVisible();
+    expect(await screen.findByRole('region', { name: t.exporter.title }, WAIT)).toBeVisible();
+    // Nada de crear, editar, organizar ni borrar
+    expect(own.queryByLabelText(t.decks.nameLabel)).toBeNull();
+    expect(own.queryByRole('button', { name: t.decks.createButton })).toBeNull();
+    expect(
+      own.queryByRole('button', { name: t.decks.organizeLabel('Mi mazo de histología') }),
+    ).toBeNull();
+    expect(
+      own.queryByRole('button', { name: `${t.decks.editCards}. Mi mazo de histología` }),
+    ).toBeNull();
+    expect(
+      own.queryByRole('button', { name: `${t.decks.deleteDeck}. Mi mazo de histología` }),
+    ).toBeNull();
+    // Subir y Tarjetas con IA no salen. El aviso de arriba es el único candado de la pantalla
+    expect(screen.queryByRole('heading', { name: t.importer.title })).toBeNull();
+    expect(
+      screen.queryByRole('region', { name: contentLaneText.toolsLock.importar.title }),
+    ).toBeNull();
+    expect(screen.queryByLabelText(t.importer.fileLabel)).toBeNull();
+    expect(screen.queryByRole('region', { name: t.aiCards.title })).toBeNull();
   });
 
   it('con los planes a la venta sí sale Tarjetas con IA', async () => {

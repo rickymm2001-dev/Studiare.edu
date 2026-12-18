@@ -198,6 +198,11 @@
   padding-inline: 1.25rem;
 }
 
+/* El campo de contraseña deja libre el lado del botón de mostrar */
+.ax-field input[data-password-field] {
+  padding-inline-end: 3rem;
+}
+
 .ax-field p {
   margin: 0.375rem 0 0;
   font-size: 0.75rem;

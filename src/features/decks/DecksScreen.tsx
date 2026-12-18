@@ -10,6 +10,8 @@
 // Con la bandera deckCatalogCloud (B11, 5.8), prendida en producción, el catálogo sale de la nube por
 // submazo (CatalogDeckCard.tsx). Sin ella, y siempre en la base de demostración, son los mazos
 // empacados en la app.
+// En pregrado, sin curso activo Mazos queda en consulta (useToolsMode). Se ven los mazos y se exportan. Crear, editar,
+// subir y las tarjetas con IA esperan a un curso activo, con el aviso que lleva al catálogo.
 import { BookOpenCheck, BookPlus, Check, Layers, Library } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -33,6 +35,9 @@ import { StatCell, StatPanel } from '@/ui/components/stat-panel';
 import { ProgressBar } from '@/ui/components/progress-bar';
 import { LoadingState } from '@/ui/states/states';
 import { RequireSession, type ReadySession } from '../shared/RequireSession';
+import { ToolsModeNotice } from '../shared/ToolsGate';
+import { useToolsMode } from '../shared/useToolsMode';
+import type { UseToolsAccessOptions } from '../shared/useToolsAccess';
 import { usePlanAllows } from '../shared/useActivePlan';
 import { CatalogLockNotice, CatalogRowLock } from './CatalogLock';
 import { CloudDeckCatalog } from './CatalogDeckCard';
@@ -56,12 +61,24 @@ import { deckSourceOf } from './deckSource';
 import { CONTAINER_DECKS, catalogTopicOutline, deckTopicOutlines } from './topicPaths';
 import { useDeckCatalog } from './useDeckCatalog';
 
-export function DecksScreen() {
-  return <RequireSession screen="decks">{(session) => <Decks session={session} />}</RequireSession>;
+export function DecksScreen({
+  access,
+}: {
+  /** Cómo se pregunta por el curso activo en pregrado. Cambia solo en pruebas */
+  access?: UseToolsAccessOptions;
+} = {}) {
+  return (
+    <RequireSession screen="decks">
+      {(session) => <Decks session={session} {...(access !== undefined ? { access } : {})} />}
+    </RequireSession>
+  );
 }
 
-function Decks({ session }: { session: ReadySession }) {
+function Decks({ session, access }: { session: ReadySession; access?: UseToolsAccessOptions }) {
   const api = useDataApi();
+  // Sin curso activo (solo pregrado) se ve y se exporta, y lo de crear y editar no se ofrece
+  const tools = useToolsMode(session.user.id, access);
+  const canEdit = tools.mode === 'open';
   const catalog = useDeckCatalog();
   const events = useUserEvents(session.user.id);
   const stored = useLiveData(async () => {
@@ -158,6 +175,7 @@ function Decks({ session }: { session: ReadySession }) {
     <>
       <ScreenHeader title={t.screens.decks.title} description={t.screens.decks.description} />
       <StudyTabs />
+      <ToolsModeNotice tool="mazos" state={tools} />
       {stored !== undefined ? (
         <StatPanel label={t.decks.summary.label}>
           <StatCell
@@ -343,6 +361,7 @@ function Decks({ session }: { session: ReadySession }) {
             cardsByDeck={stored?.cardsByDeck ?? new Map()}
             topics={stored?.ownTopics ?? new Map()}
             states={states}
+            readOnly={!canEdit}
             insights={
               stored !== undefined && isPregradoBuild()
                 ? (deck) => (
@@ -362,8 +381,11 @@ function Decks({ session }: { session: ReadySession }) {
           <ExportDecksCard session={session} decks={ownDecks} />
         </div>
         <div className="flex min-w-0 flex-col gap-5">
-          <AiCardsCard session={session} />
-          <ImportDeckCard session={session} />
+          {/* Tarjetas con IA y Subir tus mazos crean tarjetas. En consulta ya lo dice el aviso de arriba */}
+          {canEdit ? <AiCardsCard session={session} /> : null}
+          {canEdit ? (
+            <ImportDeckCard session={session} {...(access !== undefined ? { access } : {})} />
+          ) : null}
         </div>
       </div>
     </>

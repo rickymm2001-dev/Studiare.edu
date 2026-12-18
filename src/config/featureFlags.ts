@@ -324,6 +324,16 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
+  // Cambiar el correo de la cuenta desde Configuración (/acceso/cambiar-correo). Solo pregrado. Apagada en los tres
+  // entornos y se queda así hasta resolver lo que en el servidor depende del correo. El cliente de Stripe conserva el
+  // correo viejo, signup_invitations se busca por correo, la lápida de atribución se calcula con el correo del día de
+  // la baja y falta la plantilla en español del correo de confirmación. Apagada no sale el enlace y la pantalla dice
+  // que todavía no está disponible
+  accountEmailChange: {
+    description: 'Cambiar el correo de la cuenta',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
   // Tarjetas desde los archivos del alumno, PDF, Word, presentaciones o texto (docs/TARJETAS_DESDE_ARCHIVOS.md). Solo
   // pregrado. Apagada en los tres entornos. Apagada no sale la pestaña de Estudio y su dirección lleva a Repasar. El
   // archivo se lee en el navegador. Con IA solo viaja el texto de los pasajes elegidos, por el proxy de siempre
