@@ -154,7 +154,9 @@ Vale para una cuenta que se eliminó estando suspendida, la haya eliminado el pa
 - Si alguien se registra con ese mismo correo, en **Administración**, en el panel **Avisos**, aparece «Se registró con el correo de una cuenta que se eliminó estando suspendida»
 - Hoy la cuenta nueva entra normal y solo te avisa. Que nazca suspendida es otro ajuste que está apagado, por la misma razón legal
 - Con ese ajuste prendido, la cuenta nueva nace suspendida y su recuadro dice que la suspendió el sistema. La puedes levantar como cualquier otra
-- El sistema no guarda el correo, guarda una huella que no se puede leer. No reconoce a la misma persona si usa otro correo
+- El sistema no guarda el correo, guarda una huella que no se puede leer
+- Guarda la huella del correo que la cuenta tenía el día que la suspendiste y la del que tenía al eliminarse. Así no sirve cambiar el correo de la cuenta antes de eliminarla
+- No reconoce a la misma persona si se registra con un correo que esa cuenta nunca tuvo
 
 ## 3. Pedir el retiro en cada plataforma
 

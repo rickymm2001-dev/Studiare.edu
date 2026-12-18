@@ -12,8 +12,9 @@
 --   S5  levantar la suspensión regresa todo. Una suspensión solo se levanta una vez y no se borra
 --   S6  quitar un acceso de compra por sanción nace apagado. Prendido, pide motivo, solo acepta accesos de compra, deja
 --       la orden pagada y los libros de dinero intactos, no se revive y queda en la bitácora
---   S7  el correo de una cuenta eliminada estando suspendida deja su huella, el de una cuenta sin suspensión no. Quien
---       se registra con ese correo genera un aviso, y con el ajuste prendido nace suspendido
+--   S7  el correo de una cuenta eliminada estando suspendida deja su huella, el de una cuenta sin suspensión no. Si
+--       cambió de correo ya suspendida quedan las dos, la de entonces y la de hoy. Quien se registra con ese correo
+--       genera un aviso, y con el ajuste prendido nace suspendido
 --   S8  permisos de las tablas y volver a correr la migración no pisa un ajuste que el administrador cambió
 -- has_access solo la ejecuta la llave de servicio, así que se llama sin rol de sesión, después de reset role
 \set ON_ERROR_STOP on
@@ -245,6 +246,10 @@ select pg_temp.expect(
    from public.account_suspensions where user_id = pg_temp.id('s1')),
   'S3. No quedó una sola suspensión con su autor');
 select pg_temp.expect(
+  (select email_hmac = public.attribution_email_hash('a5-alumno1@x.mx') and email_hmac ~ '^[0-9a-f]{64}$'
+   from public.account_suspensions where user_id = pg_temp.id('s1') and lifted_at is null),
+  'S3. La suspensión no guardó la huella del correo que la cuenta tenía ese día');
+select pg_temp.expect(
   pg_temp.logged('s1', 'user_suspended') = 1
   and (select a.actor_id = pg_temp.id('adm') and a.detail = '{"reason":"Subió las clases a un grupo"}'::jsonb
          and a.detail::text not like '%@%' and a.detail::text not like '%A5 Alumno%'
@@ -412,6 +417,10 @@ select public.admin_suspend_user(pg_temp.id('s4'), 'Grabó la pantalla');
 select public.admin_suspend_user(pg_temp.id('s6'), 'Compartió su cuenta');
 select public.admin_suspend_user(pg_temp.id('s7'), 'Sospecha que no se confirmó');
 select public.admin_unsuspend_user(pg_temp.id('s7'));
+reset role;
+-- s4 cambia su correo ya suspendida, como deja hacerlo Supabase Auth, y después se elimina. Quedan las dos huellas
+update auth.users set email = 'a5-otro4@x.mx' where id = pg_temp.id('s4');
+select pg_temp.as_user('adm');
 select public.admin_delete_user(pg_temp.id('s4'));
 select public.admin_delete_user(pg_temp.id('s5'));
 select public.admin_delete_user(pg_temp.id('s7'));
@@ -427,12 +436,13 @@ select pg_temp.expect(
        where user_id in (pg_temp.id('s4'), pg_temp.id('s6'), pg_temp.id('s7'))),
   'S7. Las cuentas no se eliminaron, o su suspensión no se fue con ellas');
 select pg_temp.expect(
-  (select count(*) from public.sanctioned_emails) = :hashes_before + 2
+  (select count(*) from public.sanctioned_emails) = :hashes_before + 3
   and exists (select 1 from public.sanctioned_emails where email_hmac = public.attribution_email_hash('a5-alumno4@x.mx'))
+  and exists (select 1 from public.sanctioned_emails where email_hmac = public.attribution_email_hash('a5-otro4@x.mx'))
   and exists (select 1 from public.sanctioned_emails where email_hmac = public.attribution_email_hash('a5-alumno6@x.mx'))
   and not exists (select 1 from public.sanctioned_emails where email_hmac = public.attribution_email_hash('a5-alumno5@x.mx'))
   and not exists (select 1 from public.sanctioned_emails where email_hmac = public.attribution_email_hash('a5-alumno7@x.mx')),
-  'S7. Debían quedar solo las huellas de las dos cuentas eliminadas con suspensión vigente');
+  'S7. Debían quedar solo las huellas de las dos cuentas eliminadas con suspensión vigente, y de la que cambió de correo las dos');
 select pg_temp.expect(
   (select count(*) = 0 from public.sanctioned_emails where email_hmac like '%alumno%' or email_hmac like '%@%'),
   'S7. La huella guarda el correo');
@@ -464,7 +474,8 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('n3'), 'a5-alumno6@x.mx', '{"alias":"A5 Nace suspendida"}');
 select pg_temp.expect(
   public.account_is_suspended(pg_temp.id('n3')) and not public.has_access(pg_temp.id('n3'), pg_temp.id('LF'))
-  and (select count(*) = 1 and bool_and(sp.origin = 'sanctioned_signup' and sp.suspended_by is null)
+  and (select count(*) = 1 and bool_and(sp.origin = 'sanctioned_signup' and sp.suspended_by is null
+         and sp.email_hmac = public.attribution_email_hash('a5-alumno6@x.mx'))
        from public.account_suspensions sp where sp.user_id = pg_temp.id('n3'))
   and (select count(*) = 1 and bool_and(a.detail = '{"suspended": true}'::jsonb)
        from public.admin_alerts a where a.kind = 'sanctioned_signup' and a.user_id = pg_temp.id('n3'))

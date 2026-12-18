@@ -29,6 +29,10 @@
 --      administrador), queda la huella de su correo en sanctioned_emails. Es el mismo HMAC con llave que ya usan las
 --      invitaciones (attribution_email_hash), no el correo. Si alguien se registra después con ese correo, llega un aviso
 --      sanctioned_signup a admin_alerts con el id de la cuenta nueva, sin correo ni nombre
+--      Quedan dos huellas si hacen falta. La del correo que la cuenta tenía al suspenderla, que se guarda en ese momento
+--      en la fila de la suspensión (email_hmac), y la del correo que tiene al eliminarse. Una sesión puede cambiar su
+--      correo con Supabase Auth aunque la página no lo ofrezca, y sin la primera bastaría cambiarlo antes de eliminar la
+--      cuenta para volver a registrarse con el de siempre sin que nadie se entere
 --      Que además la cuenta nueva nazca suspendida NACE APAGADO, por la misma razón legal
 --   5. El ajuste sanction_policy en platform_settings, con las dos llaves apagadas
 --        revokePurchasedAccess     prende el punto 3
@@ -59,8 +63,10 @@
 --     porque ahí no hay un administrador con sesión. Queda en account_suspensions y en el aviso
 --   - Guardar la huella del correo después de eliminar la cuenta es un uso nuevo de un dato que ya se conservaba para
 --     las invitaciones (pregunta 23). Conviene que el abogado lo vea junto con la 16 y la 24
---   - Si la persona cambia de correo y se registra con otro, nada la detecta. Tampoco si cambia el correo de una cuenta
---     que ya existe por uno sancionado
+--   - Si la persona se registra con un correo que nunca tuvo la cuenta sancionada, nada la detecta. Tampoco si cambia
+--     el correo de una cuenta que ya existe por uno sancionado, porque la revisión corre al registrarse
+--   - La huella del correo que la cuenta tenía al suspenderla vive en la fila de la suspensión mientras exista la cuenta,
+--     también si la suspensión se levanta. Solo pasa a sanctioned_emails si la cuenta se elimina con la suspensión vigente
 --
 -- Qué redefine, con su misma firma y sus mismos permisos
 --   has_access (20270110000001), lesson_playback_grant (20261212000001) y open_plan_checkout (20261228000001). Cada una
@@ -109,9 +115,14 @@ create table if not exists public.account_suspensions (
   lifted_at timestamptz,
   lifted_by uuid,
   lift_note text check (lift_note is null or char_length(lift_note) <= 300),
+  -- La huella del correo que la cuenta tenía al suspenderla. Nunca el correo. null si no había llave o correo
+  email_hmac text check (email_hmac is null or email_hmac ~ '^[0-9a-f]{64}$'),
   constraint account_suspensions_author check (origin <> 'admin' or suspended_by is not null),
   constraint account_suspensions_lift check ((lifted_at is null) = (lifted_by is null))
 );
+-- Por si la tabla ya existía sin la huella
+alter table public.account_suspensions add column if not exists email_hmac text
+  check (email_hmac is null or email_hmac ~ '^[0-9a-f]{64}$');
 create unique index if not exists account_suspensions_one_active
   on public.account_suspensions (user_id) where lifted_at is null;
 create index if not exists account_suspensions_user on public.account_suspensions (user_id, suspended_at desc);
@@ -181,19 +192,26 @@ create trigger sanctioned_emails_no_truncate before truncate on public.sanctione
 alter table public.sanctioned_emails enable row level security;
 revoke all on public.sanctioned_emails from public, anon, authenticated, service_role;
 
--- Antes de borrar una cuenta con suspensión vigente deja la huella de su correo. Nunca impide el borrado, que es un
+-- Antes de borrar una cuenta con suspensión vigente deja la huella de su correo, la del que tenía al suspenderla y la
+-- del que tiene hoy. Nunca impide el borrado, que es un
 -- derecho del alumno. Si algo falla aquí, la cuenta se borra igual y queda una advertencia en el registro de la base
 create or replace function public.sanctioned_email_on_delete() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
-  v_hash text;
+  v_then text;
+  v_now text;
 begin
   begin
-    if nullif(btrim(old.email), '') is not null and public.account_is_suspended(old.id) then
-      v_hash := public.attribution_email_hash(old.email);
-      if v_hash is not null then
-        insert into public.sanctioned_emails (email_hmac) values (v_hash) on conflict (email_hmac) do nothing;
+    select sp.email_hmac into v_then
+      from public.account_suspensions sp where sp.user_id = old.id and sp.lifted_at is null;
+    if found then
+      if nullif(btrim(old.email), '') is not null then
+        v_now := public.attribution_email_hash(old.email);
       end if;
+      -- La del correo de cuando se suspendió y la del de hoy, por si lo cambió entre una cosa y otra
+      insert into public.sanctioned_emails (email_hmac)
+        select distinct h from unnest(array[v_then, v_now]) as h where h is not null
+        on conflict (email_hmac) do nothing;
     end if;
   exception when others then
     raise warning 'No se pudo guardar la huella del correo sancionado (%)', sqlstate;
@@ -222,8 +240,8 @@ begin
     end if;
     v_suspend := public.sanction_policy_on('suspendSanctionedSignup');
     if v_suspend then
-      insert into public.account_suspensions (user_id, origin, reason)
-        values (new.id, 'sanctioned_signup', 'Registro con un correo sancionado')
+      insert into public.account_suspensions (user_id, origin, reason, email_hmac)
+        values (new.id, 'sanctioned_signup', 'Registro con un correo sancionado', v_hash)
         on conflict do nothing;
     end if;
     perform public.raise_admin_alert('sanctioned_signup', new.id, jsonb_build_object('suspended', v_suspend), 0);
@@ -501,6 +519,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_blocker text;
   v_id bigint;
+  v_hash text;
 begin
   perform public.course_admin_gate();
   if p_reason is null or char_length(btrim(p_reason)) < 3 or char_length(p_reason) > 300 then
@@ -520,8 +539,15 @@ begin
       end
       using errcode = '22023', hint = v_blocker;
   end if;
-  insert into public.account_suspensions (user_id, origin, reason, suspended_by)
-    values (p_user, 'admin', btrim(p_reason), auth.uid())
+  -- La huella del correo de hoy, por si lo cambia antes de eliminar la cuenta. Si no se puede calcular, se suspende igual
+  begin
+    select case when nullif(btrim(u.email), '') is null then null else public.attribution_email_hash(u.email) end
+      into v_hash from auth.users u where u.id = p_user;
+  exception when others then
+    v_hash := null;
+  end;
+  insert into public.account_suspensions (user_id, origin, reason, suspended_by, email_hmac)
+    values (p_user, 'admin', btrim(p_reason), auth.uid(), v_hash)
     returning id into v_id;
   perform public.log_course_action('user_suspended', p_user, v_id::text, jsonb_build_object('reason', btrim(p_reason)));
 end;
