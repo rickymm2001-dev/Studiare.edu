@@ -1,6 +1,10 @@
 // Exportar mis datos, borrar mis datos y eliminar mi cuenta, en Privacidad de Configuración (4.5,
 // D-101, B3 del plan del cambio). Venía de la pestaña Cuenta.
+// Descargar mis datos dice que está preparando el archivo, y si algo falla lo dice y deja reintentar. Antes un fallo
+// se quedaba callado. La dirección del archivo se suelta un momento después del clic, porque soltarla en el mismo
+// instante puede dejar la descarga a medias en algunos navegadores.
 import { Download } from 'lucide-react';
+import { useState } from 'react';
 import { useCloud } from '@/app/cloudState';
 import { usePreferences } from '@/app/preferences';
 import {
@@ -28,12 +32,16 @@ import { exportNote } from './exportNote';
 import { DeleteAccountCard, DeleteDataCard } from '../profile/DeleteCards';
 import type { ReadySession } from '../shared/RequireSession';
 
+/** Cuánto se espera para soltar la dirección del archivo después del clic, como en el .ics del Calendario */
+const REVOKE_DELAY_MS = 1000;
+
 export function DataSection({ session }: { session: ReadySession }) {
   const api = useDataApi();
   const { deleteAllData } = api;
   const { user } = session;
   const signOut = usePreferences((state) => state.signOut);
   const cloudStatus = useCloud((store) => store.state.status);
+  const [exportState, setExportState] = useState<'idle' | 'busy' | 'failed'>('idle');
   // Lo de Party vive solo en la nube (B7). Se pide con la cuenta real conectada, nunca en la demostración
   const partyCloud = async (): Promise<PartyCloudExport | null> => {
     if (session.isDemo || cloudStatus !== 'linked') return null;
@@ -70,6 +78,34 @@ export function DataSection({ session }: { session: ReadySession }) {
     for (const { id } of users) clearExamState(id);
     forgetSurveyLocal();
   };
+  const download = async () => {
+    if (exportState === 'busy') return;
+    setExportState('busy');
+    try {
+      const data = await exportUserData(api.repos, user.id, {
+        partyCloud,
+        remindersCloud,
+        surveyCloud,
+        courseCloud,
+        // Sin conexión sale lo de este dispositivo y el archivo lo dice
+        offline: typeof navigator !== 'undefined' && !navigator.onLine,
+      });
+      // La nota va primero para que quien abra el archivo la lea antes que los datos
+      const file = { note: exportNote(data.cloudData), ...data };
+      const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `mis-datos-${user.alias}.json`;
+      link.click();
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, REVOKE_DELAY_MS);
+      setExportState('idle');
+    } catch {
+      setExportState('failed');
+    }
+  };
   return (
     <>
       <Card aria-labelledby="exportar-titulo">
@@ -82,30 +118,23 @@ export function DataSection({ session }: { session: ReadySession }) {
         <Button
           variant="secondary"
           className="self-start"
+          disabled={exportState === 'busy'}
           onClick={() => {
-            void exportUserData(api.repos, user.id, {
-              partyCloud,
-              remindersCloud,
-              surveyCloud,
-              courseCloud,
-              // Sin conexión sale lo de este dispositivo y el archivo lo dice
-              offline: typeof navigator !== 'undefined' && !navigator.onLine,
-            }).then((data) => {
-              // La nota va primero para que quien abra el archivo la lea antes que los datos
-              const file = { note: exportNote(data.cloudData), ...data };
-              const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
-              const url = URL.createObjectURL(blob);
-              const link = document.createElement('a');
-              link.href = url;
-              link.download = `mis-datos-${user.alias}.json`;
-              link.click();
-              URL.revokeObjectURL(url);
-            });
+            void download();
           }}
         >
           <Download aria-hidden />
-          {t.settings.export}
+          {exportState === 'busy'
+            ? t.settings.exporting
+            : exportState === 'failed'
+              ? t.settings.exportRetry
+              : t.settings.export}
         </Button>
+        {exportState === 'failed' ? (
+          <p role="alert" className="text-sm text-danger">
+            {t.settings.exportFailed}
+          </p>
+        ) : null}
       </Card>
       {deleteAllData ? (
         <>

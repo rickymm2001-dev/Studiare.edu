@@ -560,6 +560,9 @@ export const featureText = {
       ? 'Descarga en un archivo JSON tu perfil, tus permisos, tu bitácora, tus mazos y tus apuntes. Con conexión incluye también tus compras, tus accesos vigentes, tu avance de clases y tus intentos de cuestionario, sin las respuestas. Sin conexión sale lo de este dispositivo y el archivo lo dice.'
       : 'Descarga tu perfil, consentimientos, bitácora y tablero en un archivo JSON. Con tu cuenta en la nube incluye también lo tuyo de Party, tus grupos, tu XP publicado, tus aportes a los retos y tus duelos.',
     export: 'Descargar mis datos',
+    exporting: 'Preparando tu archivo',
+    exportFailed: 'No pudimos preparar tu archivo. No se descargó nada. Intenta de nuevo.',
+    exportRetry: 'Intentar de nuevo',
     deleteTitle: 'Borrar mis datos',
     deleteDescription: isPregradoBuild()
       ? 'Borra de este dispositivo tus mazos, tus apuntes y tu historial de repaso. No se puede deshacer.'
