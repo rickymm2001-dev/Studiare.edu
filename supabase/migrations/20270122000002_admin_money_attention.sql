@@ -152,7 +152,10 @@ $$;
 
 -- ===================================================================== Cobros por revisar, con con qué actuar
 -- Los cuatro tipos sin resolver, del más reciente al más antiguo. amount_cents es lo que entró (received_cents en un
--- monto que no coincide) y expected_cents lo que la compra esperaba, solo en ese tipo. title es lo comprado (en una
+-- monto que no coincide) y expected_cents lo que la compra esperaba, solo en ese tipo. Un cobro que ya era de otra
+-- compra (intent_conflict) no guarda su monto en el incidente. Como pasó la revisión del monto antes de chocar, lo que
+-- entró es el total de esta compra, el del carrito completo si la orden es hija de uno y, si es una orden suelta, su
+-- precio. Nunca el precio de la primera orden hija, que es solo una parte del cobro. title es lo comprado (en una
 -- compra del carrito, el primer producto) e items cuántos productos lleva la compra. La cuenta del alumno va con su
 -- id, su alias y su correo, como en admin_list_orders y en admin_course_refund_queue
 create or replace function public.admin_money_attention()
@@ -168,6 +171,8 @@ begin
   return query
     select i.id, i.order_id, i.kind, i.detail ->> 'payment_intent',
       case when i.kind = 'amount_mismatch' then public.order_incident_cents(i.detail ->> 'received_cents')
+        when i.kind = 'intent_conflict' then
+          coalesce((ck.charged_total_mxn * 100)::bigint, (o.charged_mxn * 100)::bigint)
         else coalesce(public.order_incident_cents(i.detail ->> 'amount_cents'), (o.charged_mxn * 100)::bigint) end,
       case when i.kind = 'amount_mismatch' then public.order_incident_cents(i.detail ->> 'expected_cents') end,
       pr.alias::text, i.created_at,
@@ -178,6 +183,7 @@ begin
       o.provider, o.status, o.checkout_id, o.user_id, pa.email::text
     from public.order_incidents i
     left join public.orders o on o.id = i.order_id
+    left join public.course_checkouts ck on ck.id = o.checkout_id
     left join public.products p on p.id = o.product_id
     left join public.profiles pr on pr.id = o.user_id
     left join public.private_accounts pa on pa.user_id = o.user_id
