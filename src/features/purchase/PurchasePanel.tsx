@@ -23,6 +23,7 @@ import {
 import { startWithCloud } from './cloudLoaders';
 import { usePageRestored } from '@/features/shared/usePageRestored';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Button } from '@/ui/components/button';
 import { MercadoPagoMark, WalletMarks } from '@/ui/components/payment-marks';
 import { RadioCards } from '@/ui/components/radio-cards';
@@ -290,6 +291,18 @@ export function PurchasePanel({
       ) : null}
       <p role="alert" aria-live="assertive" className="min-h-5 text-sm text-danger">
         {failure}
+        {/* El pago en espera que estorba se ve y se sigue en Mis compras */}
+        {failure === text.failures.pending_overlap ? (
+          <>
+            {' '}
+            <Link
+              to={shellNavText.paths.purchases}
+              className="font-semibold underline underline-offset-4"
+            >
+              {text.seeMyPurchases}
+            </Link>
+          </>
+        ) : null}
       </p>
       <Button type="button" onClick={() => void submit()} disabled={busy || priceMxn === null}>
         {busy ? text.submitting : text.submit}

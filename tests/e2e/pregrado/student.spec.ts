@@ -75,7 +75,7 @@ test.describe('Mis cursos', () => {
     await expect(page.getByText(/Tu acceso vence en \d+ días?, el /)).toBeVisible();
   });
 
-  test('un pago en espera aparece con su forma de pago y lleva a ver cómo pagar', async ({
+  test('un pago en espera aparece con su forma de pago y lleva a ver su estado', async ({
     page,
     courses,
   }) => {
@@ -86,7 +86,7 @@ test.describe('Mis cursos', () => {
     });
     await page.goto('/mis-cursos');
     await expect(page.getByRole('heading', { name: my.pendingTitle })).toBeVisible();
-    await page.getByRole('link', { name: my.pendingSeeHowFor('Bloque de prueba A') }).click();
+    await page.getByRole('link', { name: my.pendingSeeStatusFor('Bloque de prueba A') }).click();
     await expect(page).toHaveURL(new RegExp(`/compra/resultado\\?orden=${order.id}`));
     await expect(page.getByText(t.lanes.commerce.result.pendingOxxo)).toBeVisible();
   });
@@ -170,7 +170,8 @@ test.describe('Inicio del alumno', () => {
     ).toBeVisible();
     await page.getByRole('button', { name: home.panels.courses.title }).click();
     const mine = page.locator('[data-panel="mis-cursos"]');
-    await expect(mine.getByText('Bloque de prueba A').first()).toBeVisible();
+    // Un renglón por curso, igual que en Mis cursos, y no uno por unidad
+    await expect(mine.getByText('Materia de prueba Uno').first()).toBeVisible();
     await page.getByRole('link', { name: new RegExp(home.continue.cta) }).click();
     await expect(page).toHaveURL(/\/clase\//);
   });

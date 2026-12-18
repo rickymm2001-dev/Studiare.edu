@@ -8,7 +8,7 @@ import { addToCart, readCart, resetCartMemory } from '@/data/commerce/cartStore'
 import { PurchaseResultScreen } from '@/features/purchase/PurchaseResultScreen';
 import { t } from '@/i18n/es-MX';
 import { CartResultView } from './CartResultView';
-import { A, B, CHECKOUT } from './cartTestKit';
+import { A, B, C, CHECKOUT } from './cartTestKit';
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -58,14 +58,34 @@ const loader = (value: CheckoutStatusResult | CheckoutStatusResult[]) => {
 /** Dos días antes de que venza la ficha de ejemplo */
 const NOW = new Date('2027-01-30T10:00:00Z');
 const now = () => NOW;
+/** El servidor no guarda el enlace a la ficha de una compra con carrito */
+const noSlips = () => Promise.resolve({ ok: true as const, instructions: [] });
 const view = (props: Partial<React.ComponentProps<typeof CartResultView>> = {}) =>
   render(
     <MemoryRouter>
-      <CartResultView checkoutId={CHECKOUT} intervalMs={5} now={now} {...props} />
+      <CartResultView
+        checkoutId={CHECKOUT}
+        intervalMs={5}
+        now={now}
+        loadInstructions={noSlips}
+        {...props}
+      />
     </MemoryRouter>,
   );
 
 describe('compra con carrito pagada', () => {
+  it('la compra de una sola clase no vacía el carrito, solo quita esa clase', async () => {
+    // El alumno tenía dos cursos guardados y compró otra cosa, una clase suelta, desde su página
+    view({
+      load: loader({
+        ok: true,
+        checkout: checkout({ items: [item(C, 'Clase suelta', true)] }),
+      }),
+    });
+    expect(await screen.findByText(result.paidTitle)).toBeVisible();
+    expect(readCart()).toEqual([A, B]);
+  });
+
   it('dice que llegó el pago, lista los cursos con su acceso y el total, y vacía el carrito', async () => {
     view({ load: loader({ ok: true, checkout: checkout() }) });
     expect(await screen.findByText(result.paidTitle)).toBeVisible();
@@ -113,7 +133,7 @@ describe('compra con carrito en espera', () => {
   it.each([
     ['oxxo', result.pendingOxxo],
     ['spei', result.pendingSpei],
-  ] as const)('con %s explica la espera y vacía el carrito', async (method, body) => {
+  ] as const)('con %s explica la espera y quita del carrito lo comprado', async (method, body) => {
     view({
       load: loader({
         ok: true,
@@ -129,9 +149,49 @@ describe('compra con carrito en espera', () => {
     expect(await screen.findByText(result.pendingTitle)).toBeVisible();
     expect(screen.getByText(body)).toBeVisible();
     expect(screen.getByText(copy.itemWaiting)).toBeVisible();
+    // La compra traía solo el primer curso. El otro sigue en el carrito
     await waitFor(() => {
-      expect(readCart()).toEqual([]);
+      expect(readCart()).toEqual([B]);
     });
+    // Una compra con carrito no tiene enlace guardado. No se ofrece abrir una ficha, se dice dónde están los datos
+    expect(await screen.findByText(new RegExp(result.noSlip))).toBeVisible();
+    expect(screen.getByRole('link', { name: result.noSlipLink })).toHaveAttribute(
+      'href',
+      '/cuenta/compras',
+    );
+    expect(screen.queryByRole('link', { name: new RegExp(result.openSlip[method]) })).toBeNull();
+  });
+
+  it('si el servidor guardó el enlace de alguna de sus órdenes, ofrece abrir la ficha en otra pestaña', async () => {
+    const waiting = item(A, 'Anatomía del tórax', false, 'pending');
+    view({
+      load: loader({
+        ok: true,
+        checkout: checkout({
+          status: 'pending',
+          method: 'oxxo',
+          paidAt: null,
+          expiresAt: '2027-02-01T10:00:00Z',
+          items: [waiting],
+        }),
+      }),
+      loadInstructions: () =>
+        Promise.resolve({
+          ok: true as const,
+          instructions: [
+            {
+              orderId: waiting.orderId,
+              kind: 'oxxo' as const,
+              url: 'https://payments.stripe.com/oxxo/voucher/prueba',
+              expiresAt: null,
+            },
+          ],
+        }),
+    });
+    const slip = await screen.findByRole('link', { name: new RegExp(result.openSlip.oxxo) });
+    expect(slip).toHaveAttribute('href', 'https://payments.stripe.com/oxxo/voucher/prueba');
+    expect(slip).toHaveAttribute('target', '_blank');
+    expect(screen.queryByText(new RegExp(result.noSlip))).toBeNull();
   });
 
   it.each(['oxxo', 'spei'] as const)(
@@ -236,10 +296,11 @@ describe('compra con carrito en espera', () => {
     expect(screen.getByText(result.paidTitle)).toBeVisible();
     expect(screen.queryByText(copy.unfinished)).toBeNull();
     expect(screen.queryByRole('link', { name: copy.backToCart })).toBeNull();
-    expect(readCart()).toEqual([]);
+    // Se pagó solo el primer curso. El segundo, que no iba en esta compra, sigue en el carrito
+    expect(readCart()).toEqual([B]);
   });
 
-  it('con Mercado Pago sin ficha el carrito se queda, y se vacía cuando llega la ficha', async () => {
+  it('con Mercado Pago sin ficha el carrito se queda, y lo comprado sale cuando llega la ficha', async () => {
     const open = checkout({
       status: 'pending',
       method: 'mercadopago',
@@ -259,7 +320,7 @@ describe('compra con carrito en espera', () => {
     expect(readCart()).toEqual([A, B]);
     // El aviso de Mercado Pago alarga el vencimiento cuando el alumno saca su ficha
     await answer(4, { ok: true, checkout: { ...open, expiresAt: '2027-02-02T10:00:00Z' } });
-    expect(readCart()).toEqual([]);
+    expect(readCart()).toEqual([B]);
     expect(screen.queryByText(copy.unfinished)).toBeNull();
     expect(screen.queryByRole('link', { name: copy.backToCart })).toBeNull();
   });
@@ -287,8 +348,10 @@ describe('compra con carrito en espera', () => {
     expect(screen.queryByText(/La ficha vale hasta/)).toBeNull();
     expect(screen.getByText(copy.itemWaiting)).toBeVisible();
     await waitFor(() => {
-      expect(readCart()).toEqual([]);
+      expect(readCart()).toEqual([B]);
     });
+    // La ficha de Mercado Pago no es de Stripe. No se pide ni se ofrece su enlace
+    expect(screen.queryByText(new RegExp(result.noSlip))).toBeNull();
   });
 
   it('con Mercado Pago, al llegar el pago dice que los cursos están activos', async () => {

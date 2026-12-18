@@ -34,6 +34,7 @@ import { useCartSupport } from '@/features/support/useCartSupport';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
 import { accessLaneText } from '@/i18n/lanes/access';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Button } from '@/ui/components/button';
 import { EmptyState, ErrorState, LoadingState } from '@/ui/states/states';
 import { quoteWithCloud, startWithCloud, type QuoteCartFn, type StartCartFn } from './cartLoaders';
@@ -497,6 +498,18 @@ function CartBody({
                   className="m-0 text-sm text-danger empty:hidden"
                 >
                   {failure}
+                  {/* El pago en espera que estorba se ve y se sigue en Mis compras */}
+                  {failure === text.pay.failures.pending_overlap ? (
+                    <>
+                      {' '}
+                      <Link
+                        to={shellNavText.paths.purchases}
+                        className="font-semibold underline underline-offset-4"
+                      >
+                        {t.lanes.commerce.purchase.seeMyPurchases}
+                      </Link>
+                    </>
+                  ) : null}
                 </p>
                 <Button type="button" size="lg" onClick={() => void pay()} disabled={!canPay}>
                   {busy ? text.pay.submitting : text.pay.submit}

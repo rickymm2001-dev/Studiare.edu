@@ -1,7 +1,8 @@
 // El resultado de una compra con carrito (/compra/resultado?carrito=). Pregunta el estado de la compra con
 // my_checkout_status cada pocos segundos hasta que se cierra, porque OXXO y SPEI pueden tardar días. Nunca decide por su
 // cuenta si se pagó, solo muestra lo que dice la base. Al quedar pagada, o en espera de una ficha o una transferencia,
-// vacía el carrito de este dispositivo. Con un pago cancelado el carrito se queda como estaba. También se queda con una
+// quita del carrito de este dispositivo lo que trae esa compra, y solo eso. Lo demás que el alumno tenía guardado se
+// queda, por ejemplo cuando compró una sola clase desde su página. Con un pago cancelado el carrito se queda como estaba. También se queda con una
 // pendiente sin ficha (tarjeta, o Mercado Pago antes de sacar la ficha), porque puede ser que el alumno no terminó.
 // A esta pantalla se llega casi siempre con el pago recién hecho y su aviso todavía en camino, así que al principio
 // solo dice que se está confirmando. Volver al carrito a elegir otra forma de pago se ofrece hasta la tercera vuelta
@@ -11,12 +12,18 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { isAwaitingPayment, upcomingDue } from '@/data/catalog/myCourses';
-import { clearCart } from '@/data/commerce/cartStore';
+import { hasHostedInstructions } from '@/data/catalog/paymentInstructions';
+import { removePurchasedFromCart } from '@/data/commerce/cartStore';
 import type { CheckoutStatus, CheckoutStatusResult } from '@/data/commerce/cartCheckout';
 import { longDate } from '@/features/billing/planState';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { Button } from '@/ui/components/button';
+import {
+  defaultLoadPaymentInstructions,
+  type LoadPaymentInstructions,
+} from '@/features/store/loaders';
+import { PendingSlip } from '@/features/purchase/PaymentSlipLink';
 import { loadCheckoutWithCloud, type LoadCheckoutFn } from './cartLoaders';
 import { pollDelay, schedulePoll } from '@/features/purchase/pollSchedule';
 
@@ -65,6 +72,8 @@ export interface CartResultViewProps {
   checkoutId: string | null;
   canceled?: boolean;
   load?: LoadCheckoutFn;
+  /** El enlace a la ficha de OXXO o a los datos de SPEI. Por omisión lo pide a la nube */
+  loadInstructions?: LoadPaymentInstructions;
   intervalMs?: number;
   /** Se pasa en pruebas. Contra esta hora se sabe si la compra tiene una ficha vigente */
   now?: () => Date;
@@ -86,6 +95,7 @@ export function CartResultView({
   checkoutId,
   canceled = false,
   load = loadCheckoutWithCloud,
+  loadInstructions = defaultLoadPaymentInstructions,
   intervalMs = RESULT_POLL_MS,
   now = systemNow,
 }: CartResultViewProps) {
@@ -133,7 +143,10 @@ export function CartResultView({
       });
       // Pagada, o en espera de una ficha o una transferencia. Con el pago cancelado, o con una pendiente sin ficha
       // que quizá el alumno no terminó, el carrito se queda como estaba para que pueda pagar de otra forma
-      if (checkout.status === 'paid' || (awaiting && !canceled)) clearCart();
+      // Solo sale del carrito lo que trae esta compra, no lo demás que el alumno tenía guardado
+      if (checkout.status === 'paid' || (awaiting && !canceled)) {
+        removePurchasedFromCart(checkout.items.map((item) => item.productId));
+      }
       if (isSettling(checkout)) {
         cancelPoll = schedulePoll(() => void run(), pollDelay(intervalMs, round));
         round += 1;
@@ -246,6 +259,13 @@ export function CartResultView({
         {unfinished ? <p className="text-sm text-fg-muted">{copy.unfinished}</p> : null}
         {creditsBack ? <p className="text-sm text-fg-muted">{copy.creditsBack}</p> : null}
       </div>
+      {/* La ficha, si el servidor guardó su enlace. Una compra con carrito hoy no lo guarda y entonces se dice */}
+      {waiting && hasHostedInstructions(checkout.method) ? (
+        <PendingSlip
+          orderIds={checkout.items.map((item) => item.orderId)}
+          load={loadInstructions}
+        />
+      ) : null}
       {checkout !== null && checkout.items.length > 0 ? (
         <section
           aria-label={copy.itemsLabel}

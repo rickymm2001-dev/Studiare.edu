@@ -36,6 +36,10 @@ import {
   type PublicReviewsResult,
   type SaveReviewResult,
 } from '@/data/catalog/reviews';
+import {
+  loadMyPaymentInstructions,
+  type PaymentInstructionsResult,
+} from '@/data/catalog/paymentInstructions';
 import { loadStoreCatalog, type StoreCatalogResult } from '@/data/catalog/storeCatalog';
 import {
   loadMyPlan,
@@ -91,6 +95,12 @@ export const defaultLoadExpiredAccess: LoadExpiredAccess = async () => {
 export const defaultLoadOrders: LoadOrders = async () => {
   const cloud = await cloudOrLoad();
   return cloud ? loadMyOrders(cloud) : { ok: false, reason: 'unauthorized' };
+};
+/** El enlace a la ficha de OXXO o a los datos de SPEI de cada compra pendiente. Las compras con carrito no lo guardan */
+export type LoadPaymentInstructions = () => Promise<PaymentInstructionsResult>;
+export const defaultLoadPaymentInstructions: LoadPaymentInstructions = async () => {
+  const cloud = await cloudOrLoad();
+  return cloud ? loadMyPaymentInstructions(cloud) : { ok: false, reason: 'unauthorized' };
 };
 export const defaultLoadMaterials: LoadMaterials = async (lessonId) => {
   const cloud = await cloudOrLoad();

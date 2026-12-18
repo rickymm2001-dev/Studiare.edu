@@ -52,6 +52,8 @@ export const commerceLaneText = {
       'Puedes pedir tu devolución en los primeros 7 días si viste menos del 10 % de lo que compraste.',
     refundLink: 'Ver política de devoluciones',
     submitting: 'Preparando tu pago',
+    // El enlace que acompaña al aviso de un pago en espera que estorba. Ahí se ve esa compra y se sigue su pago
+    seeMyPurchases: 'Ver mis compras',
     failures: {
       invalid: 'No pudimos leer tu compra. Vuelve a intentarlo.',
       unauthorized: 'Inicia sesión para comprar.',
@@ -103,6 +105,17 @@ export const commerceLaneText = {
     pendingKeep:
       'Puedes cerrar esta pantalla. Te avisamos con tu acceso activo cuando el pago llegue.',
     expiresAt: (date: string) => `La ficha vale hasta ${date}.`,
+    // El enlace a la página de Stripe con la ficha de OXXO o los datos de la transferencia. Solo sale si el servidor
+    // lo tiene guardado para esa compra
+    openSlip: {
+      oxxo: 'Abrir mi ficha de pago',
+      spei: 'Abrir los datos de mi transferencia',
+    },
+    slipNewTab: 'se abre en otra pestaña',
+    // Sin enlace guardado, como en una compra con carrito. No se promete mostrar aquí lo que no se tiene
+    noSlip:
+      'Paga con la ficha o los datos que viste al terminar tu compra. Si no los guardaste, revisa tu correo. El estado de este pago lo ves en',
+    noSlipLink: 'Mis compras',
     expiredTitle: 'Tu pago venció',
     expiredBody: 'No se hizo ningún cobro. Puedes comprar de nuevo cuando quieras.',
     failedTitle: 'No se pudo completar tu pago',
@@ -162,6 +175,9 @@ export const commerceLaneText = {
         'No pudimos leer qué trae esta compra. El monto y el estado sí son los de tu pago.',
       notInvoice:
         'Este detalle es informativo y no es una factura. Si la necesitas, pídela en Pedir factura.',
+      // Una compra en espera de pago sin enlace guardado a su ficha
+      noSlip:
+        'Paga con la ficha o los datos que viste al terminar tu compra. Si no los guardaste, revisa tu correo.',
     },
     boughtLabel: 'Fecha de compra',
     paidLabel: 'Fecha de pago',

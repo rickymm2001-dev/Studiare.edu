@@ -4,7 +4,8 @@
 // detalle, que la muestra en pantalla lista para imprimir. No es un recibo fiscal ni un archivo. Debajo va la sección
 // de devoluciones, y cada compra con solicitud o con devolución posible lleva un enlace hacia ella. Todo viene del
 // servidor y nada se calcula aquí. Arriba de la lista van a la vista Pedir factura, que lleva a la tarjeta Facturas de
-// Configuración, y la política de devoluciones.
+// Configuración, y la política de devoluciones. El detalle de una compra en espera con OXXO o SPEI trae el botón que
+// abre su ficha cuando el servidor guardó el enlace, y si no, dice dónde están los datos para pagar.
 //
 // Solo salen las compras que cuentan. Las pagadas, las devueltas, las que están en aclaración y las que de verdad esperan
 // un pago (una ficha de OXXO o una transferencia). Un intento que el alumno dejó a medias, canceló o dejó vencer no sale,
@@ -15,10 +16,16 @@ import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { MyCourseRefundsResult } from '@/data/catalog/courseRefunds';
+import {
+  hasHostedInstructions,
+  instructionsOfOrders,
+  type PaymentInstructions,
+} from '@/data/catalog/paymentInstructions';
 import { formatMxn } from '@/data/admin/courses/money';
 import { buildPurchases, type Purchase, type PurchaseItem } from '@/data/commerce/myPurchases';
 import { longDate } from '@/features/billing/planState';
-import { settingsPath } from '@/features/settings/sections';
+import { PaymentSlipLink } from '@/features/purchase/PaymentSlipLink';
+import { invoicesPath } from '@/features/settings/sections';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -28,9 +35,11 @@ import { CourseRefundsSection } from './CourseRefundsSection';
 import { defaultLoadCheckouts, type LoadCheckouts } from './checkoutsLoader';
 import {
   defaultLoadOrders,
+  defaultLoadPaymentInstructions,
   defaultLoadRefunds,
   defaultRequestRefund,
   type LoadOrders,
+  type LoadPaymentInstructions,
   type LoadRefunds,
   type RequestRefund,
 } from './loaders';
@@ -41,8 +50,8 @@ import { useLoaded } from './useLoaded';
 const text = commerceLaneText.myPurchases;
 const methods = commerceLaneText.purchase.methods;
 
-/** Dónde se pide la factura de un pago. La tarjeta Facturas vive en Configuración, en Perfil */
-const INVOICE_REQUEST_PATH = settingsPath('perfil');
+/** Dónde se pide la factura de un pago. La tarjeta Facturas vive en Configuración, en Perfil, y el enlace lleva a ella */
+const INVOICE_REQUEST_PATH = invoicesPath();
 const LINK_CLASS = 'inline-flex min-h-11 items-center text-sm underline underline-offset-4';
 
 /**
@@ -183,7 +192,16 @@ function PurchaseRow({
  * El detalle de una compra, en pantalla y listo para imprimir. Lo mismo que la lista y además el precio y lo cobrado de
  * cada cosa, el descuento del cupón y el folio. No es una factura y lo dice
  */
-function PurchaseDetail({ purchase, onClose }: { purchase: Purchase; onClose: () => void }) {
+function PurchaseDetail({
+  purchase,
+  slip,
+  onClose,
+}: {
+  purchase: Purchase;
+  /** El enlace a la ficha de esta compra. null si el servidor no lo guardó, undefined mientras se lee */
+  slip: PaymentInstructions | null | undefined;
+  onClose: () => void;
+}) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -191,6 +209,8 @@ function PurchaseDetail({ purchase, onClose }: { purchase: Purchase; onClose: ()
   }, []);
   const copy = text.detail;
   const paid = purchase.paidAt !== null;
+  // Solo una compra que espera una ficha de OXXO o una transferencia de Stripe tiene algo que abrir
+  const awaitsSlip = isAwaitingSlip(purchase);
   return (
     <section aria-labelledby={id} data-print-area="">
       <style>{PRINT_CSS}</style>
@@ -231,6 +251,16 @@ function PurchaseDetail({ purchase, onClose }: { purchase: Purchase; onClose: ()
             <Detail label={copy.payBefore} value={longDate(purchase.due)} />
           ) : null}
         </dl>
+        {/* La ficha no se imprime con el detalle. Sin enlace guardado se dice dónde están los datos, sin inventarlos */}
+        {awaitsSlip && slip ? (
+          <div data-print-hide="">
+            <PaymentSlipLink slip={slip} variant="secondary" />
+          </div>
+        ) : awaitsSlip && slip === null ? (
+          <p data-print-hide="" className="m-0 text-sm text-fg-muted">
+            {copy.noSlip}
+          </p>
+        ) : null}
         {purchase.items.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm text-fg">
@@ -297,8 +327,19 @@ function PurchaseDetail({ purchase, onClose }: { purchase: Purchase; onClose: ()
   );
 }
 
+/** Una compra que espera el pago de una ficha de OXXO o de una transferencia SPEI de Stripe */
+const isAwaitingSlip = (purchase: Purchase): boolean =>
+  purchase.status === 'pending' && hasHostedInstructions(purchase.method);
+
+/** Los enlaces a las fichas, que solo se piden si hay algún pago que las espere */
+function usePaymentSlips(needed: boolean, load: LoadPaymentInstructions) {
+  return useLoaded(useCallback(() => (needed ? load() : Promise.resolve(null)), [needed, load]));
+}
+
 export interface MyPurchasesScreenProps {
   loadOrders?: LoadOrders;
+  /** El enlace a la ficha de cada pago en espera. Solo se pide si hay alguno con OXXO o SPEI */
+  loadPaymentInstructions?: LoadPaymentInstructions;
   loadRefunds?: LoadRefunds;
   requestRefund?: RequestRefund;
   loadCheckouts?: LoadCheckouts;
@@ -313,6 +354,7 @@ export function MyPurchasesScreen({
   loadRefunds = defaultLoadRefunds,
   requestRefund = defaultRequestRefund,
   loadCheckouts = defaultLoadCheckouts,
+  loadPaymentInstructions = defaultLoadPaymentInstructions,
   cartEnabled = isFeatureEnabled('courseCart'),
   now = () => new Date(),
 }: MyPurchasesScreenProps) {
@@ -349,6 +391,10 @@ export function MyPurchasesScreen({
       ? buildPurchases(orders.state.value.orders, carts, current)
       : [];
   const detail = purchases.find((purchase) => purchase.id === detailId) ?? null;
+  // La ficha es un extra. Si no hay pagos en espera no se pide, y si falla el detalle sale igual sin su botón
+  const slips = usePaymentSlips(purchases.some(isAwaitingSlip), loadPaymentInstructions);
+  const slipList =
+    slips.state.status === 'ready' && slips.state.value?.ok ? slips.state.value.instructions : [];
 
   let body;
   let empty = false;
@@ -379,6 +425,14 @@ export function MyPurchasesScreen({
     body = (
       <PurchaseDetail
         purchase={detail}
+        slip={
+          slips.state.status === 'loading'
+            ? undefined
+            : instructionsOfOrders(
+                slipList,
+                detail.items.map((item) => item.orderId),
+              )
+        }
         onClose={() => {
           setDetailId(null);
         }}
