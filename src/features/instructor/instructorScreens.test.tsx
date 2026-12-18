@@ -561,7 +561,9 @@ describe('SubjectEditorScreen', () => {
     expect(await screen.findByText(text.deleted)).toBeVisible();
     // Sus archivos salen del cubo y la dirección ya no apunta a una clase que no existe
     expect(api.sweepLessonFiles).toHaveBeenCalled();
-    expect(here()).toBe(text.subjectPath(S1));
+    await waitFor(() => {
+      expect(here()).toBe(text.subjectPath(S1));
+    });
   });
 
   it('si la base no deja borrar, lo dice en la confirmación', async () => {
