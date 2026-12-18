@@ -12,6 +12,7 @@ import { adminEngagementText } from '@/i18n/adminEngagement';
 import { t } from '@/i18n/es-MX';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
+import { openingToolsText } from '@/i18n/lanes/openingTools';
 import { fail, ok } from '../courseAdminFakeApi';
 import { SettingsDrawer } from './SettingsDrawer';
 
@@ -28,20 +29,37 @@ const text = adminBoardText.settings;
 const royalty = adminBoardText.royalty;
 const registration = t.accounts.admin.invitations.registration;
 const emails = adminEngagementText.delivery;
+const notice = openingToolsText.notice;
 
 /** La nube con los ajustes en memoria. failing son las llaves que no se dejan guardar */
-function fakeCloud(failing: readonly string[] = []) {
+function fakeCloud(failing: readonly string[] = [], noticeMissing = false) {
+  const rpcs: string[] = [];
   const settings: Record<string, unknown> = {
     [REGISTRATION_SETTING_KEY]: false,
     email_delivery: { enabled: false, paused: [] },
   };
   const writes: string[] = [];
   holder.cloud = {
-    rpc: (name: string) =>
-      Promise.resolve({
+    rpc: (name: string, args?: Record<string, unknown>) => {
+      rpcs.push(name);
+      if (name === 'admin_site_notice') {
+        return Promise.resolve(
+          noticeMissing
+            ? { data: null, error: { code: 'PGRST202', message: 'no existe' } }
+            : { data: { enabled: false, text: '', tone: 'notice', updated_at: null }, error: null },
+        );
+      }
+      if (name === 'admin_set_site_notice') {
+        return Promise.resolve({
+          data: { enabled: args?.p_enabled, text: args?.p_text, tone: args?.p_tone },
+          error: null,
+        });
+      }
+      return Promise.resolve({
         data: name === 'admin_email_overview' ? { days: 7, kinds: [] } : [],
         error: null,
-      }),
+      });
+    },
     from: () => {
       let key = '';
       const query = {
@@ -61,7 +79,7 @@ function fakeCloud(failing: readonly string[] = []) {
       return query;
     },
   };
-  return { settings, writes };
+  return { settings, writes, rpcs };
 }
 
 const SHARES: RoyaltyShare[] = [
@@ -146,6 +164,29 @@ describe('SettingsDrawer', () => {
     fakeCloud();
     await show();
     expect(within(opened()).getByText(adminSettingsText.drawerPointer)).toBeVisible();
+  });
+
+  it('trae el aviso para todos, que se guarda por su lado y no cuenta como cambio del cajón', async () => {
+    const cloud = fakeCloud();
+    const { user, onClose } = await show();
+    const card = within(await screen.findByRole('region', { name: notice.title }));
+    await user.type(await card.findByLabelText(notice.textLabel), 'Mantenimiento a las 10');
+    expect(screen.getByText(text.nothingToSave)).toBeInTheDocument();
+    await user.click(card.getByRole('button', { name: notice.save }));
+    expect(await card.findByText(notice.savedOff)).toBeInTheDocument();
+    expect(cloud.rpcs).toContain('admin_set_site_notice');
+    expect(cloud.writes).toEqual([]);
+    await user.click(button(text.close));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin la función del aviso en el servidor, la tarjeta dice que llega con la próxima actualización y lo demás sirve', async () => {
+    fakeCloud([], true);
+    await show();
+    const card = within(await screen.findByRole('region', { name: notice.title }));
+    expect(await card.findByText(openingToolsText.unavailable)).toBeInTheDocument();
+    expect(card.queryByLabelText(notice.textLabel)).toBeNull();
+    expect(screen.getByRole('checkbox', { name: emails.switchLabel })).toBeEnabled();
   });
 
   it('sin cambios se cierra de una vez', async () => {
