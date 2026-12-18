@@ -636,6 +636,21 @@ function waitsForVoucher(order: Json): boolean {
  * failed no cambia nada (el alumno puede reintentar), refunded y charged_back la revierten (salvo charged_back
  * reimbursed, que es un contracargo que ganó el vendedor). Devuelve la respuesta para Mercado Pago, 200, 500 o 502
  */
+/**
+ * Monto con el que se liquida una order pagada. Lo que se compara contra la compra es el precio
+ * de la order (`total_amount`). `total_paid_amount` puede venir más alto cuando el alumno paga a
+ * meses con intereses, porque suma el costo del financiamiento que cobra Mercado Pago, y eso no
+ * debe leerse como un monto que no cuadra. Si lo pagado viene por debajo del precio, sí se manda
+ * lo pagado, para que la base lo detenga.
+ */
+export function settledCentsOfOrder(order: Json): number | null {
+  const price = centsOf(order.total_amount);
+  const paid = centsOf(order.total_paid_amount);
+  if (paid === null || paid <= 0) return price;
+  if (price === null) return paid;
+  return paid >= price ? price : paid;
+}
+
 export async function handleMercadoPagoCartOrder(
   order: Json,
   deps: MercadoPagoCartWebhookDeps,
@@ -653,7 +668,7 @@ export async function handleMercadoPagoCartOrder(
   try {
     switch (status) {
       case 'processed': {
-        const paid = centsOf(order.total_paid_amount) ?? centsOf(order.total_amount);
+        const paid = settledCentsOfOrder(order);
         const settled = await applyRpc(deps, 'settle_course_checkout', {
           p_checkout: checkoutId,
           p_paid_at:
@@ -661,7 +676,7 @@ export async function handleMercadoPagoCartOrder(
             isoOf(order.created_date) ??
             new Date(deps.now()).toISOString(),
           p_payment_intent: orderId,
-          p_amount_cents: paid !== null && paid > 0 ? paid : centsOf(order.total_amount),
+          p_amount_cents: paid,
           p_currency: asString(order.currency)?.toLowerCase() ?? 'mxn',
           p_event_id: eventId,
           p_payload: withoutOrderPayerData(order),

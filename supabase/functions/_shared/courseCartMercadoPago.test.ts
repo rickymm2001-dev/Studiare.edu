@@ -922,6 +922,23 @@ describe('aviso de una order del carrito con Mercado Pago', () => {
     expect(payload).not.toContain('0366');
   });
 
+  it('a meses con intereses liquida con el precio de la order, no con lo que pagó de más el alumno', async () => {
+    const run = webhookDeps(getOrder({ total_paid_amount: '412.20' }), {
+      settle_course_checkout: okData({ status: 'paid' }),
+    });
+    const reply = await handleMercadoPagoWebhook(orderNotice(ORD), run.deps);
+    expect(await reply.text()).toBe('paid');
+    expect(run.db.calls[0]?.args).toMatchObject({ p_amount_cents: 36000 });
+  });
+
+  it('un pago por debajo del precio de la order viaja tal cual, para que la base lo detenga', async () => {
+    const run = webhookDeps(getOrder({ total_paid_amount: '300.00' }), {
+      settle_course_checkout: okData({ status: 'amount_mismatch' }),
+    });
+    await handleMercadoPagoWebhook(orderNotice(ORD), run.deps);
+    expect(run.db.calls[0]?.args).toMatchObject({ p_amount_cents: 30000 });
+  });
+
   it('una ficha de OXXO o una transferencia SPEI por pagar alarga el vencimiento de la compra', async () => {
     for (const [detail, type] of [
       ['waiting_payment', 'ticket'],
