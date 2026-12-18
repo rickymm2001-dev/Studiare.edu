@@ -33,6 +33,7 @@ import { TextAreaField, TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, Panel } from './InstructorShared';
 import { useActionNote } from './instructorState';
+import { useUnsavedChanges } from './useUnsavedChanges';
 
 const AvatarCropper = lazy(() =>
   import('@/features/profile/AvatarCropper').then((module) => ({ default: module.AvatarCropper })),
@@ -125,6 +126,20 @@ function ProfileForm({
   const [error, setError] = useState<{ field: 'slug' | 'license'; text: string } | null>(null);
   const [pending, setPending] = useState<{ id: number; file: File } | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  // Lo tecleado contra lo que había al abrir. Al guardar el formulario se vuelve a armar, así que no hace falta más
+  const typed = JSON.stringify([
+    slug,
+    name,
+    tagline,
+    bio,
+    discipline,
+    license,
+    university,
+    birthDate,
+    extras,
+  ]);
+  const [opened] = useState(typed);
+  useUnsavedChanges(typed !== opened);
 
   const slugClean = slug.trim().toLowerCase();
   const slugOk =

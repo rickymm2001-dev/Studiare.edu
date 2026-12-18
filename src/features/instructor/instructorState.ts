@@ -125,3 +125,14 @@ export function moved(ids: readonly string[], from: number, by: -1 | 1): string[
   next.splice(to, 0, item);
   return next;
 }
+
+/** Lleva un elemento a cualquier posición de la lista y devuelve los ids en el orden nuevo. null si no cambia nada */
+export function movedTo(ids: readonly string[], from: number, to: number): string[] | null {
+  if (!Number.isInteger(from) || !Number.isInteger(to)) return null;
+  if (from < 0 || from >= ids.length || to < 0 || to >= ids.length || from === to) return null;
+  const next = [...ids];
+  const [item] = next.splice(from, 1);
+  if (item === undefined) return null;
+  next.splice(to, 0, item);
+  return next;
+}

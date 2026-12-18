@@ -791,6 +791,10 @@ export const panelsLaneText = {
         'Aquí hay clases eliminadas que conservan su historial, así que esto no se borra. Se puede esconder.',
       server_update_needed:
         'Eliminar una clase publicada estará disponible cuando se aplique la actualización del servidor.',
+      published_move:
+        'Una clase publicada no se cambia de unidad. Pídele al administrador que la mueva.',
+      other_subject: 'Una clase solo se mueve entre unidades del mismo curso.',
+      same_block: 'La clase ya está en esa unidad.',
     } as Record<string, string>,
     statuses: {
       draft: 'Borrador',
@@ -827,6 +831,38 @@ export const panelsLaneText = {
     moveUp: (what: string) => `Subir ${what}`,
     moveDown: (what: string) => `Bajar ${what}`,
     moved: 'El orden quedó guardado.',
+    // Esconder un curso publicado lo saca de la venta, así que se confirma
+    hideConfirmTitle: 'Esconder este curso',
+    hideConfirmBody: (what: string) =>
+      `Vas a esconder ${what}. Sale de la vitrina y deja de venderse. Quien ya lo compró lo sigue viendo. Lo puedes volver a publicar después.`,
+    hideConfirm: 'Sí, esconder',
+    // Salir de la página con algo tecleado y sin guardar
+    unsaved: {
+      title: 'Tienes cambios sin guardar',
+      body: 'Si sales ahora se pierde lo que escribiste y no has guardado.',
+      stay: 'Seguir editando',
+      leave: 'Salir sin guardar',
+    },
+    // Mover a cualquier posición de una vez, y una clase a otra unidad
+    move: {
+      button: 'Mover',
+      lessonFor: (title: string) => `Mover la clase ${title} a otra posición o unidad`,
+      lessonGroup: (title: string) => `Mover la clase ${title}`,
+      blockGroup: (title: string) => `Mover la unidad ${title}`,
+      lessonPosition: 'Posición en la unidad',
+      blockPosition: 'Posición en el curso',
+      positionOption: (place: number, count: number) => `${String(place)} de ${String(count)}`,
+      unitLabel: 'Unidad',
+      apply: 'Mover',
+      toEndNote: 'En la otra unidad la clase queda al final. Después la acomodas donde quieras.',
+      publishedNote:
+        'Una clase publicada o escondida no se cambia de unidad desde aquí, porque cambiaría lo que ya compraron los alumnos. Si hace falta, pídeselo al administrador.',
+      busyNote:
+        'Esta clase tiene cambios sin guardar o un video subiendo. Guarda o espera a que termine para pasarla a otra unidad.',
+      lessonMoved: (unit: string) => `La clase pasó a ${unit} y quedó al final.`,
+      updateNeeded:
+        'Cambiar una clase de unidad estará disponible cuando se aplique la actualización del servidor.',
+    },
     subjects: {
       loadingLabel: 'Cargando los cursos',
       empty: 'Todavía no tienes cursos. Escribe el nombre del primero y créalo.',
@@ -1083,6 +1119,29 @@ export const panelsLaneText = {
       allSubjects: 'Todos mis cursos',
       empty: 'Todavía no hay alumnos en tus cursos.',
       listLabel: 'Alumnos con acceso vigente',
+      loadingLabel: 'Cargando los alumnos',
+      searchLabel: 'Buscar por alias',
+      searchHint: 'Escribe parte del alias. No importan mayúsculas ni acentos.',
+      noMatches: 'Ningún alumno coincide con esa búsqueda.',
+      count: (shown: number, total: number) =>
+        shown === total
+          ? `${String(total)} ${total === 1 ? 'alumno' : 'alumnos'}`
+          : `${String(shown)} de ${String(total)} alumnos`,
+      truncated: (max: number) =>
+        `Se muestran los primeros ${String(max)}. Elige un curso para ver a los demás.`,
+      // Dos alumnos sin alias, o con el mismo, se distinguen con un número. No es un dato del alumno
+      sameAlias: (alias: string, place: number) => `${alias} (${String(place)})`,
+      exportButton: 'Descargar CSV',
+      exportHint:
+        'Descarga lo que ves en la lista, con alias, curso, avance y fecha de acceso. Sin correos ni teléfonos.',
+      exportFile: 'mis-alumnos',
+      exportColumns: {
+        alias: 'Alias',
+        subject: 'Curso',
+        done: 'Clases terminadas',
+        total: 'Clases del curso',
+        until: 'Acceso hasta',
+      },
       colStudent: 'Alumno',
       colSubject: 'Curso',
       colProgress: 'Avance',
@@ -1101,6 +1160,17 @@ export const panelsLaneText = {
       colMonth: 'Mes',
       colOrders: 'Compras',
       colTotal: 'Total cobrado',
+      // Lo que le toca al instructor. Los montos y los porcentajes los calcula el servidor
+      monthsLabel: 'Totales por mes, con lo que te toca',
+      colGross: 'Cobrado',
+      colRefunded: 'Devoluciones',
+      colCommission: 'Comisiones',
+      colRoyalty: 'Regalía',
+      colBalance: 'Te toca',
+      earningsNote:
+        'Te toca es lo cobrado menos las devoluciones y contracargos, las comisiones de promotores y la regalía de la plataforma. Es la misma cuenta que ve el administrador. Los pagos se acuerdan con él.',
+      earningsUpdateNeeded:
+        'Lo que te toca de cada mes se verá aquí cuando se aplique la actualización del servidor. Por ahora ves lo cobrado.',
       listTitle: 'Ventas',
       listEmpty: 'No hay ventas en estas fechas.',
       listLabel: 'Ventas de tus cursos',
@@ -1114,6 +1184,54 @@ export const panelsLaneText = {
       clear: 'Quitar filtro',
       kinds: { lesson: 'Clase', block: 'Unidad', subject: 'Curso' } as Record<string, string>,
       note: 'No cuentan las compras devueltas ni las que están en disputa.',
+    },
+    results: {
+      title: 'Resultados de mis cuestionarios',
+      description:
+        'Cómo les va a tus alumnos en cada cuestionario. Solo números del grupo. Nunca ves quién contestó qué.',
+      loadingLabel: 'Cargando los resultados',
+      subjectFilter: 'Curso',
+      allSubjects: 'Todos mis cursos',
+      empty: 'Todavía no tienes cuestionarios publicados.',
+      listLabel: 'Resultados por cuestionario',
+      where: {
+        lesson: (lesson: string, unit: string) => `Clase ${lesson}, unidad ${unit}`,
+        block: (unit: string) => `Unidad ${unit}`,
+        subject: 'Todo el curso',
+      },
+      hiddenBadge: 'Escondido',
+      attempts: (n: number) => `${String(n)} ${n === 1 ? 'intento' : 'intentos'}`,
+      students: (n: number) => `${String(n)} ${n === 1 ? 'alumno' : 'alumnos'}`,
+      late: (n: number) =>
+        `${String(n)} fuera de tiempo, que ${n === 1 ? 'no cuenta' : 'no cuentan'} para el promedio`,
+      averageLabel: 'Promedio',
+      // Un decimal como mucho, con el punto decimal de México
+      average: (value: number) =>
+        `${value.toLocaleString('es-MX', { maximumFractionDigits: 1 })} de 100`,
+      calibrating: 'Calibrando',
+      calibratingHint: (have: number, need: number) =>
+        `Lleva ${String(have)} de ${String(need)} intentos dentro de tiempo. El promedio y las preguntas más falladas salen al llegar a ${String(need)}.`,
+      noAttempts: 'Todavía nadie lo contesta.',
+      open: 'Ver preguntas',
+      close: 'Cerrar preguntas',
+      openFor: (title: string) => `Ver las preguntas de ${title}`,
+      detailLoading: 'Cargando las preguntas',
+      detailLabel: (title: string) => `Preguntas de ${title}, de la más fallada a la menos`,
+      detailHint: 'De la más fallada a la menos. Una pregunta sin contestar cuenta como fallada.',
+      detailEmpty: 'Este cuestionario no tiene preguntas.',
+      colQuestion: 'Pregunta',
+      colCorrect: 'Acierto',
+      colAnswers: 'Respuestas',
+      questionNumber: (n: number) => `Pregunta ${String(n)}`,
+      correctPct: (value: number) =>
+        `${value.toLocaleString('es-MX', { maximumFractionDigits: 1 })} por ciento`,
+      correctOf: (correct: number, graded: number) =>
+        `${String(correct)} de ${String(graded)} correctas`,
+      unanswered: (n: number) => `${String(n)} sin contestar`,
+      questionCalibrating: 'Calibrando',
+      questionOpen: 'Abierta, no se califica',
+      updateNeeded:
+        'Los resultados de tus cuestionarios estarán disponibles cuando se aplique la actualización del servidor.',
     },
     booking: {
       title: 'Mi página de citas',

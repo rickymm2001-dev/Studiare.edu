@@ -1,12 +1,16 @@
 // Formulario de una pregunta (D1). Cuatro tipos: una correcta, varias correctas, verdadero o falso y completar. La
 // forma final la vuelve a revisar la base (quiz_question_valid). Aquí se avisa antes de enviar lo que se ve a
-// simple vista. Una etiqueta de sesgo propuesta por la IA lleva su leyenda hasta que el instructor la revisa
+// simple vista. Una etiqueta de sesgo propuesta por la IA lleva su leyenda hasta que el instructor la revisa. En
+// pregrado nada propone esas etiquetas todavía, así que su bloque no se pinta. El código se conserva para los
+// simuladores, y las etiquetas que ya traiga una pregunta se guardan tal como llegaron
 import { useState, type SyntheticEvent } from 'react';
+import { isPregradoBuild } from '@/config/audience';
 import type { QuestionInput, QuizQuestion } from '@/data/instructor/instructorApi';
 import { QUESTION_KINDS, type QuestionKind } from '@/data/instructor/schemas';
 import { Button } from '@/ui/components/button';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '@/ui/components/field';
 import { text } from './instructorState';
+import { useUnsavedChanges } from './useUnsavedChanges';
 
 const copy = text.quizzes;
 
@@ -29,12 +33,15 @@ export function QuestionForm({
   question,
   lockKind,
   heading,
+  showBias = !isPregradoBuild(),
   onCancel,
   onSave,
 }: {
   question: QuizQuestion | null;
   lockKind: boolean;
   heading: string;
+  /** Pinta las etiquetas de sesgo que propuso la IA. Apagado en pregrado, donde nada las genera */
+  showBias?: boolean;
   onCancel: () => void;
   /** Devuelve el texto de la falla, o null si quedó guardada */
   onSave: (input: QuestionInput) => Promise<string | null>;
@@ -66,6 +73,19 @@ export function QuestionForm({
   const [tags, setTags] = useState<DraftTag[]>(question?.biasTags.map((b) => ({ ...b })) ?? []);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Lo tecleado contra lo que había al abrir. Salir con algo distinto pide confirmación
+  const typed = JSON.stringify([
+    kind,
+    prompt,
+    options,
+    correct,
+    truth,
+    accepted,
+    explanation,
+    tags,
+  ]);
+  const [opened] = useState(typed);
+  useUnsavedChanges(typed !== opened);
 
   const choice = kind === 'single' || kind === 'multiple';
 
@@ -236,7 +256,7 @@ export function QuestionForm({
         }}
       />
       {/* Solo cuando la IA ya propuso una etiqueta, para que el instructor la corrija */}
-      {tags.length > 0 ? (
+      {showBias && tags.length > 0 ? (
         <fieldset className="flex flex-col gap-2">
           <legend className="font-semibold">{copy.biasLabel}</legend>
           <p className="text-sm text-fg-muted">{copy.biasHint}</p>

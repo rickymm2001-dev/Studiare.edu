@@ -632,18 +632,21 @@ describe('SubjectEditorScreen', () => {
 describe('StudentsScreen, SalesScreen y BookingScreen', () => {
   it('alumnos muestra alias y avance, nunca correo', async () => {
     const api = fakeApi({
-      listStudents: () =>
+      listAllStudents: () =>
         Promise.resolve(
-          ok([
-            {
-              alias: 'Luna',
-              subjectId: S1,
-              subjectTitle: 'Anatomía',
-              accessUntil: AT,
-              lessonsDone: 2,
-              lessonsTotal: 5,
-            },
-          ]),
+          ok({
+            rows: [
+              {
+                alias: 'Luna',
+                subjectId: S1,
+                subjectTitle: 'Anatomía',
+                accessUntil: AT,
+                lessonsDone: 2,
+                lessonsTotal: 5,
+              },
+            ],
+            truncated: false,
+          }),
         ),
     });
     render(<StudentsScreen api={api} />);
@@ -654,6 +657,8 @@ describe('StudentsScreen, SalesScreen y BookingScreen', () => {
 
   it('ventas muestra totales por mes, con el mes en letra, y filas con montos de la base', async () => {
     const api = fakeApi({
+      // El servidor todavía no trae lo que le toca al instructor. La tabla muestra lo cobrado, como antes
+      earningsByMonth: () => Promise.resolve(fail('unknown', 'server_update_needed')),
       salesByMonth: () => Promise.resolve(ok([{ month: '2027-03', orders: 3, totalMxn: 1500 }])),
       listSales: () =>
         Promise.resolve(
@@ -671,6 +676,10 @@ describe('StudentsScreen, SalesScreen y BookingScreen', () => {
     render(<SalesScreen api={api} />);
     expect(await screen.findByRole('rowheader', { name: 'marzo de 2027' })).toBeVisible();
     expect(await screen.findByText('$500.00')).toBeVisible();
+    expect(screen.getByText('$1,500.00')).toBeVisible();
+    expect(screen.getByText(text.sales.earningsUpdateNeeded)).toBeVisible();
+    expect(screen.queryByText(text.sales.colBalance)).toBeNull();
+    expect(screen.getAllByText(text.sales.note)).toHaveLength(1);
   });
 
   it('citas guarda la dirección y avisa si no es válida', async () => {

@@ -19,6 +19,7 @@ import {
   useActionNote,
   useInstructorLoad,
 } from './instructorState';
+import { useUnsavedChanges } from './useUnsavedChanges';
 
 const copy = text.quizzes;
 const NEW = '__nueva__';
@@ -72,6 +73,9 @@ function QuizBody({
   const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<QuizQuestion | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  useUnsavedChanges(
+    title.trim() !== quiz.title || limit.trim() !== secondsToMinutes(quiz.timeLimitSeconds),
+  );
 
   const act = async (
     run: () => Promise<Parameters<typeof report>[1]>,

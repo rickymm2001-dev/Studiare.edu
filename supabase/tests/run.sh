@@ -216,6 +216,10 @@ psql_run -f "$here/my_quiz_attempts_test.sql"
 # pago e identificador de la pasarela, las páginas, el detalle con su acceso y su devolución, y que solo lean. Prefijo 0b y
 # se deshace entera
 psql_run -f "$here/admin_order_search_test.sql"
+# Panel del instructor de la auditoría (20270121000004_instructor_quiz_results.sql). El instructor ya no lee intentos ajenos
+# por la API y el alumno sigue leyendo los suyos, los resultados por cuestionario con su estado calibrando, lo que le toca
+# de sus ventas y mover una clase a otra unidad. Prefijo iq y se deshace entera
+psql_run -f "$here/instructor_quiz_results_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

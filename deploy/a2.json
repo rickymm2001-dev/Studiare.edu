@@ -308,6 +308,16 @@
     {
       "file": "supabase/migrations/20270121000003_admin_order_search.sql",
       "note": "Buscador de compras y detalle de una orden, de la auditoría de paneles del 17 de diciembre de 2026. Agrega admin_search_orders (por parte del correo del alumno, rango de fechas en la hora de la plataforma, estado, forma de pago e identificador de la pasarela, con páginas y tope de 1000 renglones por llamada) y admin_order_detail (qué se compró con sus nombres, montos, cupón, pasarela e identificadores, fechas, el acceso que generó con su vigencia, la solicitud de devolución, la reversa y la última disputa). Las dos son de solo lectura, security definer con search_path fijo, piden course_admin_gate y solo las ejecuta authenticated. No redefine nada, sin tablas ni datos, sin drop ni delete. No hay que volver a publicar ninguna Edge Function. La página nueva funciona sin ella (la lista de compras cae al filtro por estado y avisa que falta la actualización del servidor), así que el orden entre publicar y aplicar no importa. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270121000004_instructor_quiz_results.sql",
+      "note": "Panel del instructor, de la auditoría de pregrado. Cierra un hueco de privacidad, la regla por fila de quiz_attempts dejaba al instructor leer por la API los intentos de los cuestionarios de sus cursos con el id de la cuenta del alumno. Redefine quiz_attempt_visible de 20261217000001_course_quizzes (misma firma, la regla quiz_attempts_select no se toca) para que solo pasen el alumno desde su dispositivo activo y el administrador. Agrega cuatro funciones del panel, instr_quiz_results e instr_quiz_result (resultados por cuestionario y acierto por pregunta, solo agregados, sin alumnos ni respuestas, calibrando con menos de 5 intentos), instr_earnings_by_month (lo que le toca al instructor por mes, con las mismas ayudas del tablero del admin, sin porcentajes en el código) e instr_move_lesson (pasa una clase que nunca se ha publicado a otra unidad del mismo curso, una publicada solo la mueve el admin). Sin tablas, sin datos, sin drop ni delete. quiz_attempts sigue siendo solo de agregar. No hay que volver a publicar ninguna Edge Function. La página se puede publicar antes, porque sin estas funciones Resultados y mover una clase avisan que todavía no están disponibles y Mis ventas muestra lo cobrado como antes. Ninguna pantalla ni función leía intentos ajenos como instructor, así que cerrar la regla no rompe nada publicado. Falta el sí de Ricardo para aplicarla a la base real",
+      "check": {
+        "panel_del_instructor_creado": true,
+        "anonimo_usa_el_panel": false,
+        "sesion_usa_el_panel": true,
+        "intentos_sin_instructor": true
+      }
     }
   ],
   "functions": [

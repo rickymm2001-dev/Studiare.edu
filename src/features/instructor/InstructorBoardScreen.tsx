@@ -1,6 +1,14 @@
-// Panel del instructor, una sola pantalla. Sus cursos abiertos al llegar y abajo, cerrados, sus alumnos, sus ventas y su
-// página de citas. Antes eran cinco pestañas. Solo el contenido de un curso tiene página propia
-import { BookOpen, CalendarClock, IdCard, MessageCircle, Receipt, Users } from 'lucide-react';
+// Panel del instructor, una sola pantalla. Sus cursos abiertos al llegar y abajo, cerrados, sus alumnos, los resultados
+// de sus cuestionarios, sus ventas y su página de citas. Antes eran cinco pestañas. Solo el contenido de un curso tiene página propia
+import {
+  BookOpen,
+  CalendarClock,
+  ChartColumn,
+  IdCard,
+  MessageCircle,
+  Receipt,
+  Users,
+} from 'lucide-react';
 import { lazy } from 'react';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
@@ -17,6 +25,9 @@ const ids = panelsNav.instructorPanels;
 const StudentsScreen = lazy(async () => ({
   default: (await import('./StudentsScreen')).StudentsScreen,
 }));
+const QuizResultsScreen = lazy(async () => ({
+  default: (await import('./QuizResultsScreen')).QuizResultsScreen,
+}));
 const SalesScreen = lazy(async () => ({ default: (await import('./SalesScreen')).SalesScreen }));
 const BookingScreen = lazy(async () => ({
   default: (await import('./BookingScreen')).BookingScreen,
@@ -31,6 +42,8 @@ const InstructorProfileScreen = lazy(async () => ({
 const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
   { id: ids.courses, ...text.panels.courses, icon: BookOpen, Content: CoursesListPanel },
   { id: ids.students, ...text.panels.students, icon: Users, Content: StudentsScreen },
+  // Solo agregados del grupo. Depende de la migración de resultados, y sin ella el panel lo dice adentro
+  { id: ids.results, ...text.panels.results, icon: ChartColumn, Content: QuizResultsScreen },
   { id: ids.sales, ...text.panels.sales, icon: Receipt, Content: SalesScreen },
   { id: ids.booking, ...text.panels.booking, icon: CalendarClock, Content: BookingScreen },
   // WhatsApp de dudas y sesión semanal en Meet. Depende de la migración del seguimiento

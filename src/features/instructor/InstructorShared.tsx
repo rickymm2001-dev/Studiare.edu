@@ -81,7 +81,8 @@ export function StatusBadge({
 /**
  * Publicar o esconder, y borrar con confirmación lo que nunca se ha publicado. El estado nuevo y el borrado los hace quien
  * lo usa. only deja uno de los dos, para que en un renglón quede a la vista publicar y borrar viva adentro. Con
- * needsApproval un borrador se envía a aprobación en lugar de publicarse, y lo que ya se envió solo espera
+ * needsApproval un borrador se envía a aprobación en lugar de publicarse, y lo que ya se envió solo espera. Con
+ * confirmHide, esconder algo publicado pregunta antes, porque lo saca de la venta
  */
 export function StatusActions({
   what,
@@ -90,6 +91,7 @@ export function StatusActions({
   busy,
   only,
   needsApproval = false,
+  confirmHide,
   onSetStatus,
   onDelete,
 }: {
@@ -101,10 +103,13 @@ export function StatusActions({
   only?: 'status' | 'delete';
   /** Cursos, unidades y clases de un instructor. Los cuestionarios y lo que publica el admin no esperan a nadie */
   needsApproval?: boolean;
+  /** Título y texto de la confirmación antes de esconder. Sin esto se esconde al primer clic */
+  confirmHide?: { title: string; body: string } | undefined;
   onSetStatus?: (status: 'published' | 'hidden') => void;
   onDelete?: () => Promise<string | null>;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [hiding, setHiding] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = (action: string) => (noun === '' ? action : `${action} ${noun}`);
@@ -123,7 +128,8 @@ export function StatusActions({
             disabled={busy}
             aria-label={text.hideFor(what)}
             onClick={() => {
-              onSetStatus?.('hidden');
+              if (confirmHide) setHiding(true);
+              else onSetStatus?.('hidden');
             }}
           >
             {label(text.hide)}
@@ -156,6 +162,21 @@ export function StatusActions({
           </Button>
         ) : null}
       </div>
+      {hiding && confirmHide && status === 'published' ? (
+        <ConfirmPanel
+          title={confirmHide.title}
+          body={confirmHide.body}
+          confirmLabel={text.hideConfirm}
+          busy={busy}
+          onCancel={() => {
+            setHiding(false);
+          }}
+          onConfirm={() => {
+            setHiding(false);
+            onSetStatus?.('hidden');
+          }}
+        />
+      ) : null}
       {confirming && onDelete ? (
         <ConfirmPanel
           title={status === 'pending' ? text.deletePendingTitle : text.deleteConfirmTitle}

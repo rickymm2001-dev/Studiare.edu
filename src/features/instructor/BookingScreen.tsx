@@ -7,6 +7,7 @@ import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
 import { ActionNote, Loaded, Panel } from './InstructorShared';
 import { report, text, useActionNote, useInstructorLoad } from './instructorState';
+import { useUnsavedChanges } from './useUnsavedChanges';
 
 const copy = text.booking;
 
@@ -27,6 +28,7 @@ function BookingForm({ api, initial }: { api: InstructorApi; initial: string }) 
   const [busy, setBusy] = useState(false);
   const { note, setNote } = useActionNote();
   const recount = useRecount();
+  useUnsavedChanges(value.trim() !== saved);
 
   const save = async (event: SyntheticEvent) => {
     event.preventDefault();

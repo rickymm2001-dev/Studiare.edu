@@ -379,6 +379,8 @@ Pruebas que lo cuidan (scripts/deploy)
   where p.pronamespace = 'public'::regnamespace and p.proname in ('admin_search_orders', 'admin_order_detail');
   ```
 
+- **20270121000004_instructor_quiz_results.sql.** Panel del instructor, de la auditoría de pregrado. Cierra un hueco de privacidad. La regla por fila de quiz_attempts dejaba al instructor leer por la API los intentos de los cuestionarios de sus cursos, con el id de la cuenta de cada alumno. Redefine quiz_attempt_visible (misma firma, la regla no se toca) para que solo pasen el alumno desde su dispositivo activo y el administrador. Agrega instr_quiz_results e instr_quiz_result (resultados por cuestionario y acierto por pregunta, solo agregados y con estado calibrando mientras haya menos de 5 intentos), instr_earnings_by_month (lo que le toca al instructor por mes, con las mismas ayudas del tablero del admin) e instr_move_lesson (pasa a otra unidad del mismo curso una clase que nunca se ha publicado). Sin tablas, sin datos, sin drop ni delete. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, con comprobación al final (en el plan y en PREGRADO_CHECKS). No pide volver a publicar ninguna Edge Function. La página se puede publicar antes o después. Sin la migración, Resultados y mover una clase avisan que todavía no están disponibles y Mis ventas muestra lo cobrado como antes. Falta el sí de Ricardo para aplicarla en la base real
+
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
 

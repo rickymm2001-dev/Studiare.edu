@@ -8,10 +8,13 @@ import { z } from 'zod';
 import { functionErrorCode } from '@/data/payments/functionError';
 import { requestVideoUpload, uploadVideoDirect } from '@/data/video/videoUpload';
 import {
+  EarningsRowSchema,
   LessonDetailSchema,
   MonthRowSchema,
   ProfileSchema,
   QuizDetailSchema,
+  QuizResultDetailSchema,
+  QuizResultsSchema,
   QuizRowSchema,
   SaleRowSchema,
   StudentRowSchema,
@@ -60,14 +63,27 @@ function failureOf(error: RpcError): InstructorResult<never> {
   return { ok: false, reason: 'unknown' };
 }
 
+/** PostgREST no encuentra la función, o la base dice que no existe. La migración que la trae se aplica después */
+const MISSING_FUNCTION_CODES = new Set(['PGRST202', '42883']);
+
+/** El hint de una función que el servidor todavía no tiene. Cada pantalla lo dice con sus palabras */
+export const SERVER_UPDATE_NEEDED = 'server_update_needed';
+
+/**
+ * Con newer, la función llegó en una migración posterior a la página. Si el servidor todavía no la tiene, la falla
+ * lleva el hint server_update_needed para que la pantalla lo diga claro en lugar de un error genérico
+ */
 async function call<T>(
   cloud: InstructorCloud,
   fn: string,
   args: Record<string, unknown> | undefined,
   read: (data: unknown) => T | null,
+  newer = false,
 ): Promise<InstructorResult<T>> {
   try {
     const reply = await cloud.rpc(fn, args);
+    if (reply.error && newer && MISSING_FUNCTION_CODES.has(reply.error.code))
+      return { ok: false, reason: 'unknown', hint: SERVER_UPDATE_NEEDED };
     if (reply.error) return failureOf(reply.error);
     const value = read(reply.data);
     return value === null ? { ok: false, reason: 'unknown' } : { ok: true, value };
@@ -381,6 +397,13 @@ export const setStatus = (
 export const deleteItem = (cloud: InstructorCloud, kind: ContentKind, id: string) =>
   call(cloud, 'instr_delete', { p_kind: kind, p_id: id }, done);
 
+/**
+ * Pasa una clase a otra unidad del mismo curso y la deja al final. El instructor mueve lo que nunca se ha publicado. Una
+ * clase publicada o escondida solo la mueve el administrador, y la base contesta con el hint published_move
+ */
+export const moveLesson = (cloud: InstructorCloud, lessonId: string, blockId: string) =>
+  call(cloud, 'instr_move_lesson', { p_lesson: lessonId, p_block: blockId }, done, true);
+
 /** Qué pasaría al eliminar una clase, para decirlo antes de confirmar */
 export interface LessonDeleteCheck {
   /** delete la borra. archive la quita de todas partes y conserva su historia */
@@ -397,9 +420,6 @@ const LessonDeleteCheckSchema = z.object({
   blocked: z.enum(['has_students', 'has_open_order']).nullable(),
 });
 
-/** PostgREST no encuentra la función, o la base dice que no existe. La migración que la trae se aplica después */
-const MISSING_FUNCTION_CODES = new Set(['PGRST202', '42883']);
-
 export async function lessonDeleteCheck(
   cloud: InstructorCloud,
   lessonId: string,
@@ -408,7 +428,7 @@ export async function lessonDeleteCheck(
     const reply = await cloud.rpc('instr_lesson_delete_check', { p_lesson: lessonId });
     if (reply.error) {
       if (MISSING_FUNCTION_CODES.has(reply.error.code))
-        return { ok: false, reason: 'unknown', hint: 'server_update_needed' };
+        return { ok: false, reason: 'unknown', hint: SERVER_UPDATE_NEEDED };
       return failureOf(reply.error);
     }
     const parsed = LessonDeleteCheckSchema.safeParse(reply.data);
@@ -543,6 +563,20 @@ export const reorderQuestions = (cloud: InstructorCloud, quizId: string, ids: st
 // Alumnos, ventas y página de citas
 // ---------------------------------------------------------------------------------------------------
 
+function readStudents(data: unknown): StudentRow[] | null {
+  const rows = listOf(StudentRowSchema)(data ?? []);
+  return rows === null
+    ? null
+    : rows.map((r) => ({
+        alias: r.alias,
+        subjectId: r.subject_id,
+        subjectTitle: r.subject_title,
+        accessUntil: r.access_until,
+        lessonsDone: r.lessons_done,
+        lessonsTotal: r.lessons_total,
+      }));
+}
+
 export function listStudents(
   cloud: InstructorCloud,
   options: { subjectId?: string | null; page?: number } = {},
@@ -556,19 +590,7 @@ export function listStudents(
       p_limit: INSTRUCTOR_PAGE_SIZE,
       p_offset: page * INSTRUCTOR_PAGE_SIZE,
     },
-    (data) => {
-      const rows = listOf(StudentRowSchema)(data ?? []);
-      return rows === null
-        ? null
-        : rows.map((r) => ({
-            alias: r.alias,
-            subjectId: r.subject_id,
-            subjectTitle: r.subject_title,
-            accessUntil: r.access_until,
-            lessonsDone: r.lessons_done,
-            lessonsTotal: r.lessons_total,
-          }));
-    },
+    readStudents,
   );
 }
 
@@ -608,6 +630,196 @@ export function salesByMonth(cloud: InstructorCloud, months = 12) {
       ? null
       : rows.map((r) => ({ month: r.month, orders: r.orders, totalMxn: r.total_mxn }));
   });
+}
+
+/** Cuántas filas pide de una vez la lista completa de alumnos. Es el tope de la función de la base */
+const STUDENTS_BATCH = 200;
+/** Hasta cuántos alumnos se traen para buscar y exportar. Arriba de esto la pantalla avisa que la lista está cortada */
+export const STUDENTS_MAX = 2000;
+
+export interface StudentList {
+  rows: StudentRow[];
+  /** Hay más alumnos de los que se trajeron */
+  truncated: boolean;
+}
+
+/**
+ * Todos los alumnos de un curso, o de todos, para buscar y exportar sin ir página por página. Pide de 200 en 200 hasta
+ * que una tanda llega incompleta o se alcanza el tope
+ */
+export async function listAllStudents(
+  cloud: InstructorCloud,
+  subjectId: string | null = null,
+): Promise<InstructorResult<StudentList>> {
+  const rows: StudentRow[] = [];
+  for (let offset = 0; offset < STUDENTS_MAX; offset += STUDENTS_BATCH) {
+    const batch = await call<StudentRow[]>(
+      cloud,
+      'instr_students',
+      { p_subject: subjectId, p_limit: STUDENTS_BATCH, p_offset: offset },
+      readStudents,
+    );
+    if (!batch.ok) return batch;
+    rows.push(...batch.value);
+    if (batch.value.length < STUDENTS_BATCH) return { ok: true, value: { rows, truncated: false } };
+  }
+  return { ok: true, value: { rows, truncated: true } };
+}
+
+export interface MonthEarnings {
+  month: string;
+  orders: number;
+  /** Lo cobrado en el mes */
+  grossMxn: number;
+  /** Lo devuelto o perdido en un contracargo */
+  refundedMxn: number;
+  /** Comisiones de promotores */
+  commissionMxn: number;
+  /** Regalía de la plataforma */
+  royaltyMxn: number;
+  /** Lo que le toca al instructor */
+  balanceMxn: number;
+}
+
+/** Lo cobrado y lo que le toca al instructor, por mes. La cuenta es la misma del tablero del administrador */
+export function earningsByMonth(cloud: InstructorCloud, months = 12) {
+  return call<MonthEarnings[]>(
+    cloud,
+    'instr_earnings_by_month',
+    { p_months: months },
+    (data) => {
+      const rows = listOf(EarningsRowSchema)(data ?? []);
+      return rows === null
+        ? null
+        : rows.map((r) => ({
+            month: r.month,
+            orders: r.orders,
+            grossMxn: r.gross_mxn,
+            refundedMxn: r.refunded_mxn,
+            commissionMxn: r.commission_mxn,
+            royaltyMxn: r.royalty_mxn,
+            balanceMxn: r.balance_mxn,
+          }));
+    },
+    true,
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Resultados de los cuestionarios. Solo agregados, sin identificar a ningún alumno
+// ---------------------------------------------------------------------------------------------------
+
+export interface QuizResultRow {
+  id: string;
+  title: string;
+  status: QuizStatus;
+  scope: QuizScope;
+  questionCount: number;
+  subjectId: string;
+  subjectTitle: string;
+  blockTitle: string | null;
+  lessonTitle: string | null;
+  /** Intentos de alumnos, sin los del equipo */
+  attempts: number;
+  /** Alumnos distintos */
+  students: number;
+  /** Intentos enviados fuera de tiempo. No entran al promedio */
+  lateAttempts: number;
+  /** Todavía no llega al mínimo de intentos y no hay promedio */
+  calibrating: boolean;
+  average: number | null;
+}
+
+export interface QuizResults {
+  /** Intentos dentro de tiempo que pide la base para dar un promedio */
+  minAttempts: number;
+  quizzes: QuizResultRow[];
+}
+
+export interface QuestionResult {
+  id: string;
+  position: number;
+  kind: QuestionKind;
+  prompt: string;
+  /** Pregunta abierta. No se califica y no lleva porcentaje */
+  open: boolean;
+  graded: number;
+  correct: number;
+  unanswered: number;
+  /** Porcentaje de acierto. null si es abierta o si todavía tiene pocas respuestas */
+  correctPct: number | null;
+}
+
+export interface QuizResultDetail {
+  minAttempts: number;
+  attempts: number;
+  calibrating: boolean;
+  questions: QuestionResult[];
+}
+
+/** Un renglón por cuestionario publicado o escondido de los cursos de quien llama, o de un solo curso */
+export function listQuizResults(cloud: InstructorCloud, subjectId: string | null = null) {
+  return call<QuizResults>(
+    cloud,
+    'instr_quiz_results',
+    { p_subject: subjectId },
+    (data) => {
+      const parsed = parseWith(QuizResultsSchema)(data);
+      return parsed === null
+        ? null
+        : {
+            minAttempts: parsed.min_attempts,
+            quizzes: parsed.quizzes.map((q) => ({
+              id: q.id,
+              title: q.title,
+              status: q.status,
+              scope: q.scope,
+              questionCount: q.question_count,
+              subjectId: q.subject_id,
+              subjectTitle: q.subject_title,
+              blockTitle: q.block_title,
+              lessonTitle: q.lesson_title,
+              attempts: q.attempts,
+              students: q.students,
+              lateAttempts: q.late_attempts,
+              calibrating: q.calibrating,
+              average: q.average,
+            })),
+          };
+    },
+    true,
+  );
+}
+
+/** El acierto de cada pregunta de un cuestionario. Mientras calibra no trae preguntas */
+export function getQuizResult(cloud: InstructorCloud, quizId: string) {
+  return call<QuizResultDetail>(
+    cloud,
+    'instr_quiz_result',
+    { p_quiz: quizId },
+    (data) => {
+      const parsed = parseWith(QuizResultDetailSchema)(data);
+      return parsed === null
+        ? null
+        : {
+            minAttempts: parsed.min_attempts,
+            attempts: parsed.attempts,
+            calibrating: parsed.calibrating,
+            questions: parsed.questions.map((q) => ({
+              id: q.id,
+              position: q.position,
+              kind: q.kind,
+              prompt: q.prompt,
+              open: q.open,
+              graded: q.graded_count,
+              correct: q.correct_count,
+              unanswered: q.unanswered_count,
+              correctPct: q.correct_pct,
+            })),
+          };
+    },
+    true,
+  );
 }
 
 /** La dirección guardada de su página de citas, o un texto vacío si no hay */

@@ -134,6 +134,60 @@ export const MonthRowSchema = z.object({
   total_mxn: z.coerce.number(),
 });
 
+// Lo que le toca al instructor por mes (20270121000004_instructor_quiz_results.sql). Los montos los calcula la base con
+// el libro de comisiones y los términos de la regalía. Aquí no vive ningún porcentaje
+export const EarningsRowSchema = z.object({
+  month: z.string().min(7),
+  orders: Count,
+  gross_mxn: z.coerce.number(),
+  refunded_mxn: z.coerce.number(),
+  commission_mxn: z.coerce.number(),
+  royalty_mxn: z.coerce.number(),
+  balance_mxn: z.coerce.number(),
+});
+
+// Resultados por cuestionario. Solo agregados. No llega el id ni el alias de ningún alumno, ni la respuesta correcta
+export const QuizResultRowSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  status: QuizStatusSchema,
+  scope: z.enum(['lesson', 'block', 'subject']),
+  question_count: Count,
+  subject_id: z.uuid(),
+  subject_title: z.string(),
+  block_title: z.string().nullable(),
+  lesson_title: z.string().nullable(),
+  attempts: Count,
+  students: Count,
+  late_attempts: Count,
+  calibrating: z.boolean(),
+  average: z.coerce.number().min(0).max(100).nullable(),
+});
+
+export const QuizResultsSchema = z.object({
+  min_attempts: Count,
+  quizzes: z.array(QuizResultRowSchema),
+});
+
+export const QuestionResultSchema = z.object({
+  id: z.uuid(),
+  position: Count,
+  kind: QuestionKindSchema,
+  prompt: z.string(),
+  open: z.boolean(),
+  graded_count: Count,
+  correct_count: Count,
+  unanswered_count: Count,
+  correct_pct: z.coerce.number().min(0).max(100).nullable(),
+});
+
+export const QuizResultDetailSchema = z.object({
+  min_attempts: Count,
+  attempts: Count,
+  calibrating: z.boolean(),
+  questions: z.array(QuestionResultSchema),
+});
+
 export const ProfileSchema = z.object({ booking_url: z.string().nullable() });
 export const UploadReplySchema = z.object({
   assetId: z.string().nullable().optional(),

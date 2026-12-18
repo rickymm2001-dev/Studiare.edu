@@ -7,8 +7,10 @@ Panel para que cada instructor arme y mantenga sus materias sin pasar por el adm
 - Materias propias con sus bloques y clases, con enviar a aprobación, esconder, volver a publicar, borrar lo que nunca se ha publicado y cambiar el orden.
 - Clase con sus datos, video por la subida de C1 (directo a Bunny), archivos PDF e imagen y cuestionarios.
 - Cuestionarios de clase, bloque o materia con cuatro tipos de pregunta, explicación y etiquetas de sesgo.
-- Mis alumnos con acceso vigente, solo con su alias y su avance.
-- Mis ventas, con totales por mes y la lista por rango de fechas. Sin datos del comprador.
+- Mover una clase o una unidad a cualquier posición de un solo paso, y pasar una clase a otra unidad del mismo curso.
+- Mis alumnos con acceso vigente, solo con su alias y su avance, con búsqueda y descarga en CSV.
+- Resultados de mis cuestionarios, con intentos, alumnos distintos, promedio y las preguntas que más se fallan. Solo números del grupo, sin nombrar a nadie.
+- Mis ventas, con lo cobrado por mes, lo que se descuenta y lo que le toca, y la lista por rango de fechas. Sin datos del comprador.
 - Mi página de citas, una dirección https que guarda en su perfil.
 
 ## Aprobación antes de publicar
@@ -28,6 +30,7 @@ Panel para que cada instructor arme y mantenga sus materias sin pasar por el adm
 - Prueba SQL supabase/tests/instructor_panel_test.sql, registrada en run.sh.
 - Función de borde lesson-file-upload (supabase/functions/lesson-file-upload) con su lógica en _shared/lessonFileUpload.ts.
 - Capa de datos src/data/instructor, pantallas src/features/instructor, textos en src/i18n/lanes/panels.ts.
+- Migración supabase/migrations/20270121000004_instructor_quiz_results.sql con su prueba supabase/tests/instructor_quiz_results_test.sql. Cierra la lectura de intentos ajenos y agrega instr_quiz_results, instr_quiz_result, instr_earnings_by_month e instr_move_lesson.
 
 ## Reglas que cumple
 
@@ -39,6 +42,8 @@ Panel para que cada instructor arme y mantenga sus materias sin pasar por el adm
 - Los intentos de cuestionario solo se agregan. Con intentos de alumnos no se cambia el tipo de una pregunta ni se borra el cuestionario.
 - Esconder un cuestionario publicado que es lo único que sostiene una clase que ya salió de borrador (publicada o escondida) se rechaza con el hint last_content (migración 20261226000001_my_commissions, que redefine instr_set_quiz_status). Es la misma regla que remove_lesson_file aplica al último archivo. Para sacar la clase de la vitrina se esconde la clase.
 - Una etiqueta de sesgo propuesta por la IA lleva su leyenda hasta que el instructor la marca como revisada.
+- El instructor no lee los intentos de sus alumnos. La regla de la tabla quiz_attempts deja a cada alumno leer los suyos y al administrador lo que ya leía. Al instructor solo le llegan conteos y porcentajes por las funciones instr_quiz_results e instr_quiz_result, que no devuelven el id de ninguna cuenta.
+- Los resultados de un cuestionario dicen calibrando mientras tenga menos de 5 intentos dentro de tiempo. En ese estado no hay promedio ni detalle de preguntas. Una pregunta sola también dice calibrando con menos de 5 respuestas calificadas. El umbral lo fija el servidor y la pantalla lo lee de la respuesta.
 
 ## Decisiones donde el plan no decía
 
@@ -57,7 +62,24 @@ Panel para que cada instructor arme y mantenga sus materias sin pasar por el adm
 - No se ofrece reordenar materias.
 - Una clase publicada o enviada a aprobación conserva al menos un archivo, a menos que tenga un cuestionario con preguntas.
 
+## Decisiones de la auditoría del panel
+
+- Los resultados cuentan solo cuestionarios publicados o escondidos, de clases que no están eliminadas, y dejan fuera los intentos del propio instructor y de administradores. El promedio sale de los intentos dentro de tiempo y los tardíos se cuentan aparte.
+- En el detalle las preguntas salen de la más fallada a la menos. Después van las que calibran y al final las abiertas, que no tienen porcentaje.
+- Lo que le toca al instructor lo calcula el servidor con las mismas funciones que usa el panel del administrador (sales_course_rows y sales_royalty_rows). Ningún porcentaje ni precio vive en el código de la pantalla. La tabla muestra por mes lo cobrado, las devoluciones, las comisiones de promotores, la regalía de la plataforma y el saldo.
+- Las devoluciones salen en su propia columna en el mes del cobro. La lista de ventas de abajo sigue dejando fuera lo devuelto o en disputa.
+- Pasar una clase a otra unidad la deja al final de la unidad nueva. El instructor solo cambia de unidad lo que está en borrador o pendiente de aprobación. Lo que ya se publicó lo cambia de unidad el administrador, para que el alumno no pierda de vista una clase que ya compró. Cambiar la posición dentro de la misma unidad sigue libre.
+- Con cambios sin guardar o una subida en curso dentro de una clase abierta no se ofrece cambiarla de unidad, porque eso cerraría el formulario.
+- Esconder un curso publicado pide confirmar. Esconder una clase o una unidad sigue siendo de un clic.
+- Salir de una pantalla del panel con un formulario a medias pide confirmar, una sola vez aunque haya varios formularios abiertos. Cerrar o recargar la pestaña lo pregunta el navegador. Abrir otro panel del tablero o plegar una clase no cuenta como salir.
+- Mis alumnos trae la lista completa hasta 2000 renglones y busca y pagina en el navegador. Si hay más, lo avisa. El CSV lleva lo que la búsqueda dejó a la vista, con alias, curso, avance y fecha de acceso. Sin correo ni id de cuenta, y con las celdas protegidas contra fórmulas.
+- Dos alumnos del mismo curso con el mismo alias, o sin alias, salen numerados. El número es solo para distinguirlos en esa lista y puede cambiar entre visitas.
+- Las etiquetas de sesgo no se muestran en el formulario de preguntas de la construcción de pregrado, porque ahí nada las propone. El código se conserva para los simuladores, y las etiquetas que ya traiga una pregunta se guardan sin cambios.
+- Si la pantalla se publica antes que la migración 20270121000004, Resultados y el cambio de unidad dicen que el servidor todavía no tiene esa parte, y Mis ventas muestra la tabla anterior con solo lo cobrado. Nada se rompe.
+
 ## Pendiente
 
 - Verificación en la base real y con una subida real de video y de archivos. Todo se probó con datos simulados y con el CI de SQL.
 - El borrado de objetos huérfanos si falla la limpieza en el almacenamiento solo queda en el registro de la función.
+- La migración 20270121000004_instructor_quiz_results no está aplicada en la base real. Su prueba SQL corre en el CI.
+- El umbral de calibrando cuenta intentos y no alumnos distintos. Con 5 intentos de un solo alumno el promedio del cuestionario sería el de esa persona. Queda como pregunta para el dueño del proyecto si además debe pedir un mínimo de alumnos distintos.
