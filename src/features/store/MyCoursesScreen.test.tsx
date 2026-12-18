@@ -534,13 +534,6 @@ describe('Mis cursos, vencidos', () => {
     expect(active.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('con todo vencido no dice que nunca tuvo cursos', async () => {
-    renderMine({ loadCourseLessons: noCourses, loadExpiredAccess: expiredWith([expired()]) });
-    expect(await screen.findByText(text.endedTitle)).toBeVisible();
-    expect(screen.queryByText(text.emptyTitle)).toBeNull();
-    expect(screen.getByRole('region', { name: text.expiredTitle })).toBeVisible();
-  });
-
   it('dice si lo vencido era una unidad o una clase y de qué curso', async () => {
     renderMine({
       loadExpiredAccess: expiredWith([
@@ -602,9 +595,10 @@ describe('Mis cursos, vencidos', () => {
     expect(within(section).queryByRole('link')).toBeNull();
   });
 
-  it('sin cursos vigentes los vencidos salen igual, debajo de la invitación a la tienda', async () => {
+  it('sin cursos vigentes los vencidos salen igual, y no dice que nunca tuvo cursos', async () => {
     renderMine({ loadCourseLessons: noCourses, loadExpiredAccess: expiredWith([expired()]) });
-    expect(await screen.findByText(text.emptyTitle)).toBeVisible();
+    expect(await screen.findByText(text.endedTitle)).toBeVisible();
+    expect(screen.queryByText(text.emptyTitle)).toBeNull();
     expect(await screen.findByRole('region', { name: text.expiredTitle })).toBeVisible();
   });
 

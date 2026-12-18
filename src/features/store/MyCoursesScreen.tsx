@@ -372,6 +372,8 @@ function ExpiredItem({ row }: { row: ExpiredRow }) {
  * Vencidos. Se pide aparte de los cursos para no detenerlos. Mientras carga, si falla, si el servidor todavía no tiene
  * la función o si no hay nada vencido, no pinta nada
  */
+const noExpiredAccess: LoadExpiredAccess = () => Promise.resolve({ ok: true, expired: [] });
+
 function ExpiredSection({ rows }: { rows: ReturnType<typeof expiredRows> }) {
   if (rows.length === 0) return null;
   return (
@@ -501,7 +503,9 @@ export function MyCoursesScreen({
     loadPaymentInstructions,
   ]);
   const { state, retry } = useLoaded(load);
-  const { state: ended } = useLoaded(loadExpiredAccess);
+  // Los vencidos solo se piden cuando la lista respondió. En otro dispositivo o sin sesión el servidor no los da
+  const answered = state.status === 'ready' && state.value.courses.ok;
+  const { state: ended } = useLoaded(answered ? loadExpiredAccess : noExpiredAccess);
   const endedRows =
     ended.status === 'ready' && ended.value.ok ? expiredRows(ended.value.expired) : [];
   const email = useCloud(({ state: cloud }) =>
@@ -538,7 +542,10 @@ export function MyCoursesScreen({
     body = (
       <>
         {pending.length > 0 ? <PendingOrders orders={pending} slips={slips} now={current} /> : null}
-        {subjects.length === 0 ? (
+        {subjects.length === 0 && ended.status === 'loading' ? (
+          // Sin esto diría un momento que nunca tuvo cursos a quien sí los tuvo
+          <LoadingState label={text.loading} />
+        ) : subjects.length === 0 ? (
           <>
             <EmptyState
               title={endedRows.length > 0 ? text.endedTitle : text.emptyTitle}

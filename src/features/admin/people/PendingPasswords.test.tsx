@@ -79,7 +79,7 @@ describe('PendingPasswords', () => {
     const buttons = within(table)
       .getAllByRole('button')
       .map((button) => button.textContent);
-    expect(buttons).toEqual([copy.copy, copy.copy]);
+    expect(buttons).toEqual([copy.copy, copy.steps, copy.copy, copy.steps]);
     expect(screen.queryByRole('button', { name: /enviar|mandar|reenviar|invitar/i })).toBeNull();
     expect(screen.getByText(copy.intro)).toBeInTheDocument();
   });

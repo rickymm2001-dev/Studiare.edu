@@ -168,7 +168,7 @@ export const contentLaneText = {
     goToStore: 'Ver cursos',
     // Con accesos vencidos no se le dice que nunca tuvo cursos
     endedTitle: 'No tienes cursos vigentes',
-    endedBody: 'Lo que tenías ya venció. Abajo está cada uno con su botón para volver a comprarlo.',
+    endedBody: 'Abajo está lo que tuviste y cuándo terminó.',
     // Para quien ya pagó o viene de studiare.mx y no ve lo suyo
     missingLead: '¿Ya compraste y no lo ves? Revisa',
     missingPurchases: 'Mis compras',
