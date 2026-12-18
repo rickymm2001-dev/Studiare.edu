@@ -83,6 +83,10 @@ pg_migrate() {
   # 20270121000008_expired_access tampoco redefine nada. Al repetirse no vuelve a sembrar el ajuste ni el tipo de correo
   # 20270121000001_account_sanctions va al final, porque redefine has_access, lesson_playback_grant y open_plan_checkout,
   # y 20270110000001, 20261212000001 y 20261228000001 se repiten antes y las regresarían a la versión sin suspensión
+  # 20270122000001_instructor_fixes va después de 20261224000001 y 20270110000001, que al repetirse regresan instr_students,
+  # quiz_user_can_take e instr_set_status a su versión anterior (el cuestionario escondido abierto al alumno, el avance sin
+  # la marca de clase vista y sin retirar de aprobación), y después de 20270121000009, que crea lesson_seen_marks. No redefine
+  # nada de 20270121000001_account_sanctions, así que ir después de ella no le quita la suspensión a has_access
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -175,7 +179,8 @@ pg_migrate() {
     20270121000004_instructor_quiz_results \
     20270121000005_admin_settings_panel \
     20270121000008_expired_access \
-    20270121000001_account_sanctions; do
+    20270121000001_account_sanctions \
+    20270122000001_instructor_fixes; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

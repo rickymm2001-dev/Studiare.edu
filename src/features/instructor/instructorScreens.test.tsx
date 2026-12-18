@@ -328,6 +328,8 @@ describe('SubjectEditorScreen', () => {
     await waitFor(() => {
       expect(api.withdrawFromApproval).toHaveBeenCalledWith('block', B1);
     });
+    // El servidor regresa también lo que la unidad tenía dentro en espera, y el aviso lo dice
+    expect(await screen.findByText(text.withdrawnWithin)).toBeVisible();
     await user.click(course);
     await waitFor(() => {
       expect(api.withdrawFromApproval).toHaveBeenCalledWith('subject', S1);

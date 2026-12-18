@@ -316,8 +316,10 @@ select pg_temp.expect(
   and pg_temp.hint(format($q$select public.instr_set_status('block', %L, 'published')$q$, current_setting('d1.b'))) = 'needs_lesson'
   and pg_temp.hint(format($q$select public.instr_set_status('subject', %L, 'published')$q$, current_setting('d1.s'))) = 'needs_block'
   and pg_temp.hint(format($q$select public.instr_set_status('lesson', %L, 'hidden')$q$, current_setting('d1.l'))) = 'cannot_hide_draft'
-  and pg_temp.hint(format($q$select public.instr_set_status('lesson', %L, 'draft')$q$, current_setting('d1.l'))) = 'invalid',
-  'P3. Publicar sin contenido, o poner un borrador de vuelta, debía rechazarse');
+  -- draft ya es un estado válido, para retirar de aprobación (20270122000001_instructor_fixes.sql). Un estado que no
+  -- existe se sigue rechazando
+  and pg_temp.hint(format($q$select public.instr_set_status('lesson', %L, 'archived')$q$, current_setting('d1.l'))) = 'invalid',
+  'P3. Publicar sin contenido, o pedir un estado que no existe, debía rechazarse');
 -- Cuestionario con sus cuatro tipos
 select set_config('d1.q', public.instr_create_quiz('lesson', current_setting('d1.l')::uuid, 'D1 Quiz', 600)::text, true);
 select pg_temp.expect(

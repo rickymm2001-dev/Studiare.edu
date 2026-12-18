@@ -232,6 +232,11 @@ psql_run -f "$here/expired_access_test.sql"
 # acceso de compra sin tocar el dinero (nace apagado) y el aviso del correo sancionado. Va antes de access_devices_test.sql,
 # que prende la regla del dispositivo. Prefijo a5 y se deshace entera
 psql_run -f "$here/account_sanctions_test.sql"
+# Arreglos del panel del instructor (20270122000001_instructor_fixes.sql). El cuestionario escondido cerrado al alumno, con
+# el intento con tiempo que ya corría y las calificaciones que se conservan, el avance de Mis alumnos con la marca de clase
+# vista y retirar de aprobación con lo que lleva dentro. Va antes de access_devices_test.sql, que prende la regla del
+# dispositivo. Prefijo f1 y se deshace entera
+psql_run -f "$here/instructor_fixes_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

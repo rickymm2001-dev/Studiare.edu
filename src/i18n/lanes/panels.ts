@@ -831,6 +831,9 @@ export const panelsLaneText = {
     withdrawFor: (what: string) => `Retirar de aprobación ${what}`,
     withdrawn:
       'Quedó otra vez como borrador. Lo puedes cambiar y volver a enviarlo cuando quieras.',
+    // Retirar una unidad o un curso regresa también lo que tenía dentro en espera de aprobación
+    withdrawnWithin:
+      'Quedó otra vez como borrador, junto con lo que tenía dentro en espera de aprobación. Lo puedes cambiar y volver a enviarlo cuando quieras.',
     withdrawUpdateNeeded:
       'Retirar de aprobación estará disponible cuando se aplique la actualización del servidor. Mientras tanto, pídele al administrador que no lo apruebe todavía.',
     // Enviar de una vez todo lo que sigue en borrador de un curso

@@ -217,7 +217,10 @@ function SubjectBody({
     );
   };
 
-  /** Regresa a borrador lo que espera aprobación. Si el servidor todavía no lo permite, lo dice claro */
+  /**
+   * Regresa a borrador lo que espera aprobación. Una unidad o un curso se llevan lo que tenían dentro en espera,
+   * y el aviso lo dice. Si el servidor todavía no lo permite, lo dice claro
+   */
   const withdraw: Withdraw = (kind, id) => {
     void (async () => {
       setBusy(true);
@@ -227,7 +230,8 @@ function SubjectBody({
         setNote({ kind: 'error', text: text.withdrawUpdateNeeded });
         return;
       }
-      if (report(setNote, result, text.withdrawn)) reload();
+      const done = kind === 'lesson' ? text.withdrawn : text.withdrawnWithin;
+      if (report(setNote, result, done)) reload();
     })();
   };
 
