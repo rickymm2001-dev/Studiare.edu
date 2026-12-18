@@ -19,6 +19,7 @@ import { catalogPath } from '@/features/store/paths';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { blogPaths } from '@/i18n/lanes/publicPaths';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { legalText } from '@/i18n/legal';
 import { t } from '@/i18n/es-MX';
 import { ClassComposition } from './ClassComposition';
@@ -250,6 +251,10 @@ export function PregradoLanding({
                 </li>
                 <li>
                   <Link to={paths.signIn}>{text.nav.login}</Link>
+                </li>
+                {/* La Ayuda, con las preguntas frecuentes y el contacto. Se lee sin cuenta */}
+                <li>
+                  <Link to={shellNavText.paths.help}>{shellNavText.nav.help}</Link>
                 </li>
               </ul>
             </div>

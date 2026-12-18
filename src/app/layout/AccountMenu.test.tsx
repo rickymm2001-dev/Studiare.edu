@@ -69,7 +69,7 @@ describe('barra superior de pregrado', () => {
 });
 
 describe('menú de Cuenta en computadora', () => {
-  it('abre con el nombre, Progreso, Calendario, Invitar, Configuración y Cerrar sesión', async () => {
+  it('abre con el nombre, Progreso, Calendario, Invitar, Configuración, Ayuda y Cerrar sesión', async () => {
     const person = userEvent.setup();
     renderIn(<AccountMenu nav={nav('student')} user={user} />);
     const trigger = screen.getByRole('button', { name: shellNavText.account.title });
@@ -87,7 +87,12 @@ describe('menú de Cuenta en computadora', () => {
       shellNavText.nav.purchases,
       referralsLaneText.nav.invite,
       t.navItems.settings,
+      shellNavText.nav.help,
     ]);
+    expect(within(menu).getByRole('link', { name: shellNavText.nav.help })).toHaveAttribute(
+      'href',
+      shellNavText.paths.help,
+    );
     expect(screen.getByRole('button', { name: t.accounts.access.signOut })).toBeVisible();
     // Escape lo cierra y el foco vuelve al botón
     await person.keyboard('{Escape}');
@@ -182,6 +187,7 @@ describe('Cuenta en el teléfono', () => {
       t.navItems.calendar,
       referralsLaneText.nav.invite,
       t.navItems.settings,
+      shellNavText.nav.help,
       t.accounts.access.signOut,
     ]) {
       expect(within(sheet).getByText(label)).toBeVisible();
@@ -226,5 +232,30 @@ describe('barra de quien no entra, en el catálogo público', () => {
     expect(within(guest).getByRole('link', { name: shellNavText.guest.signUp })).toBeVisible();
     expect(screen.queryByRole('navigation', { name: t.nav.label })).toBeNull();
     expect(screen.queryByRole('button', { name: shellNavText.account.title })).toBeNull();
+  });
+
+  it('una dirección que no existe, sin sesión, lleva la barra del visitante y no el menú del alumno', async () => {
+    usePreferences.setState({ sessionUserId: null });
+    const router = createMemoryRouter(routes, { initialEntries: ['/inicio'] });
+    render(
+      <DataProvider kind="real">
+        <RouterProvider router={router} />
+      </DataProvider>,
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: t.notFound.title })).toBeVisible();
+    const guest = await screen.findByRole('navigation', { name: shellNavText.guest.label });
+    expect(within(guest).getByRole('link', { name: shellNavText.guest.signIn })).toBeVisible();
+    expect(within(guest).getByRole('link', { name: shellNavText.guest.signUp })).toBeVisible();
+    // Cursos sigue a la mano, pero no se marca como la pantalla abierta
+    expect(within(guest).getByRole('link', { name: shellNavText.nav.catalog })).not.toHaveAttribute(
+      'aria-current',
+    );
+    // Ni el menú del alumno, ni el dock, ni el buscador, ni el menú de Cuenta
+    expect(screen.queryByRole('navigation', { name: t.nav.label })).toBeNull();
+    expect(screen.queryByRole('searchbox', { name: t.nav.search })).toBeNull();
+    expect(screen.queryByRole('button', { name: shellNavText.account.title })).toBeNull();
+    for (const label of [t.navItems.home, 'Mis cursos', shellNavText.nav.study]) {
+      expect(screen.queryByRole('link', { name: label })).toBeNull();
+    }
   });
 });

@@ -71,6 +71,33 @@ describe('Mis compras', () => {
     renderScreen({ loadOrders: orders([]) });
     expect(await screen.findByText(text.emptyTitle)).toBeVisible();
     expect(screen.getByRole('link', { name: text.goToCatalog })).toBeVisible();
+    // Sin compras no hay de qué pedir factura. La política de devoluciones sigue a la mano, una sola vez
+    expect(screen.queryByRole('link', { name: text.invoice })).toBeNull();
+    expect(screen.getByRole('link', { name: text.refundsPolicy })).toHaveAttribute(
+      'href',
+      '/devoluciones',
+    );
+  });
+
+  it('arriba de la lista deja a la vista Pedir factura y la política de devoluciones', async () => {
+    renderScreen();
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    const links = screen.getByRole('navigation', { name: text.linksLabel });
+    // La factura se pide en la tarjeta Facturas de Configuración, en Perfil
+    expect(within(links).getByRole('link', { name: text.invoice })).toHaveAttribute(
+      'href',
+      '/configuracion#perfil',
+    );
+    expect(within(links).getByRole('link', { name: text.refundsPolicy })).toHaveAttribute(
+      'href',
+      '/devoluciones',
+    );
+    // Antes de la lista, no al fondo de la pantalla
+    expect(links.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: text.refundsPolicy })).toHaveLength(1);
+    for (const value of [text.linksLabel, text.invoice]) {
+      expect(value).not.toMatch(/[:!¡]/);
+    }
   });
 
   it('un fallo ofrece reintentar', async () => {

@@ -260,6 +260,19 @@ export const contentLaneText = {
       ] as readonly string[],
       kept: 'Tus tarjetas y tu historial de repaso no se borran. Se quedan guardados y vuelven cuando tengas un curso activo.',
     },
+    // Subir tus mazos, en Mazos. Abre con un curso activo, igual que Apuntes y Repasar (REPLANTEO_ESTRUCTURA.md)
+    importar: {
+      id: 'importar-cerrado-pregrado',
+      title: 'Subir tus mazos se abre con un curso activo',
+      intro:
+        'Con una clase, un bloque o una materia activa, traes tus tarjetas de Anki o de un archivo y entran a tu repaso.',
+      points: [
+        'Paquetes .apkg de Anki, CSV, Excel (.xlsx) y Word (.docx)',
+        'Vista previa con avisos antes de guardar',
+        'Subir el mismo archivo otra vez no duplica nada',
+      ] as readonly string[],
+      kept: 'Los mazos que ya subiste no se borran. Siguen en Mazos y los puedes exportar cuando quieras.',
+    },
     goToStore: 'Ir a la tienda',
   },
   // C1. El reproductor de las clases en video

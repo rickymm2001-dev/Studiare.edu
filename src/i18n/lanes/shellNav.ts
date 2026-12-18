@@ -13,12 +13,15 @@ export const shellNavText = {
     purchases: '/cuenta/compras',
     /** El blog público y sus entradas (/blog/:slug). Lo registra el carril del blog, solo con la bandera blog */
     blog: '/blog',
+    /** La página de Ayuda, con las preguntas frecuentes y el contacto. La registra el carril Legal (legal.ts) */
+    help: '/ayuda',
   },
   nav: {
     catalog: 'Cursos',
     study: 'Estudio',
     purchases: 'Mis compras',
     blog: 'Blog',
+    help: 'Ayuda',
   },
   account: {
     /** Nombre del botón y título del menú de cuenta */
@@ -31,6 +34,13 @@ export const shellNavText = {
   // El contador del carrito en la barra superior. Solo lo que necesita el marco, el resto vive en lanes/cart.ts
   cart: {
     label: (count: number) => (count === 1 ? 'Carrito, 1 curso' : `Carrito, ${String(count)} cursos`),
+  },
+  // El pie de la app en pregrado (AppFooter). Los nombres del aviso y de los términos salen de legal.ts
+  footer: {
+    label: 'Ayuda y textos legales',
+    refunds: 'Política de devoluciones',
+    /** Lleva al contacto de la página de Ayuda */
+    contact: 'Contacto',
   },
   guest: {
     label: 'Navegación del catálogo',

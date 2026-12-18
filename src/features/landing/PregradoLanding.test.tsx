@@ -249,6 +249,12 @@ describe('portada pública de pregrado, barra y héroe', () => {
       expect(link).toHaveAttribute('href', '/devoluciones');
     }
   });
+
+  it('el pie lleva a la Ayuda, que se lee sin cuenta', () => {
+    renderLanding();
+    const footer = within(screen.getByRole('contentinfo'));
+    expect(footer.getByRole('link', { name: 'Ayuda' })).toHaveAttribute('href', '/ayuda');
+  });
 });
 
 describe('portada pública de pregrado, catálogo con precios', () => {

@@ -145,7 +145,11 @@ describe('páginas legales', () => {
   });
 
   it('la ruta de la política está registrada en el carril legal y carga la pantalla', async () => {
-    expect(legalRoutes.map((route) => route.path)).toEqual(['/devoluciones']);
+    // La primera es la política. En pregrado el carril suma la Ayuda, que tiene su prueba en routes/legal.test.ts
+    expect(legalRoutes.map((route) => route.path)[0]).toBe('/devoluciones');
+    expect(legalRoutes.map((route) => route.path).filter((path) => path !== '/ayuda')).toEqual([
+      '/devoluciones',
+    ]);
     const route = legalRoutes[0];
     const loaded = await (route?.lazy as () => Promise<{ Component: unknown }>)();
     expect(loaded.Component).toBe(RefundsScreen);

@@ -7,7 +7,12 @@ import { shellNavText } from '@/i18n/lanes/shellNav';
 import { CartBadgeSlot } from './CartBadgeSlot';
 import { ThemeToggle } from './ThemeToggle';
 
-export function GuestNav() {
+export function GuestNav({
+  lost = false,
+}: {
+  /** La dirección no existe (página no encontrada). Ningún enlace queda marcado como la pantalla abierta */
+  lost?: boolean;
+}) {
   const text = shellNavText.guest;
   const { pathname } = useLocation();
   // El blog es un enlace más, solo con la bandera blog. En sus pantallas la activa es Blog y no Cursos
@@ -33,8 +38,8 @@ export function GuestNav() {
         ) : null}
         <Link
           to={shellNavText.paths.catalog}
-          aria-current={inBlog ? undefined : 'page'}
-          className={`inline-flex min-h-touch items-center px-0.5 text-sm text-topbar-fg ${inBlog ? idle : active}`}
+          aria-current={inBlog || lost ? undefined : 'page'}
+          className={`inline-flex min-h-touch items-center px-0.5 text-sm text-topbar-fg ${inBlog || lost ? idle : active}`}
         >
           {shellNavText.nav.catalog}
         </Link>

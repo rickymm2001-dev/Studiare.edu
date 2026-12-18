@@ -1,5 +1,6 @@
 // Contacto de ayuda para el alumno. La dirección es pública y se fija al publicar la página con la
-// variable VITE_SUPPORT_EMAIL (docs/SUPABASE.md). Sin ella la app no inventa una dirección.
+// variable VITE_SUPPORT_EMAIL (docs/SUPABASE.md). Sin ella la app no inventa una dirección. El WhatsApp de ayuda es
+// opcional y sale de VITE_SUPPORT_WHATSAPP. Lo usan la página de Ayuda y el pie de la app (src/features/help).
 
 /**
  * Un correo público que se fija al publicar, ya recortado. null si falta o no parece un correo. Estricto
@@ -18,4 +19,17 @@ export function readSupportEmail(env: Record<string, unknown> = import.meta.env)
 /** Enlace para escribir al contacto de ayuda con el asunto ya puesto */
 export function supportMailto(email: string, subject: string): string {
   return `mailto:${email}?subject=${encodeURIComponent(subject)}`;
+}
+
+/**
+ * WhatsApp de ayuda, en formato internacional (un + y de 8 a 15 dígitos), sin espacios ni guiones. Se fija al
+ * publicar con la variable VITE_SUPPORT_WHATSAPP, que es opcional. null si falta o no tiene ese formato, y entonces
+ * la app no muestra ninguna línea de WhatsApp. Nunca se inventa un número
+ */
+export function readSupportWhatsapp(env: Record<string, unknown> = import.meta.env): string | null {
+  const raw =
+    typeof env.VITE_SUPPORT_WHATSAPP === 'string'
+      ? env.VITE_SUPPORT_WHATSAPP.replace(/[\s-]/g, '')
+      : '';
+  return /^\+[1-9][0-9]{7,14}$/.test(raw) ? raw : null;
 }

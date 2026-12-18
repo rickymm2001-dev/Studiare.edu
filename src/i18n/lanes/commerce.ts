@@ -154,6 +154,9 @@ export const commerceLaneText = {
     refundRequested: 'Ver mi solicitud de devolución',
     refundAvailable: 'Pedir devolución',
     refundsPolicy: 'Ver política de devoluciones',
+    // Los enlaces de arriba de la lista. La factura se pide en Configuración, en la tarjeta Facturas
+    linksLabel: 'Facturas y devoluciones',
+    invoice: 'Pedir factura',
   },
   // B2. Devolución de un curso. Los plazos y porcentajes los decide el servidor y llegan ya resueltos
   refunds: {

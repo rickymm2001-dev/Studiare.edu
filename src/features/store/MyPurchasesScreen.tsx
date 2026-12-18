@@ -1,6 +1,7 @@
 // Mis compras. Historial de las compras del alumno, de la más nueva a la más vieja, con fecha, qué compró, monto, forma
 // de pago y estado. Con la bandera courseCart prendida suma sus compras con carrito. Debajo va la sección de devoluciones, y
 // cada compra con solicitud o con devolución posible lleva un enlace hacia ella. Todo viene del servidor y nada se calcula aquí.
+// Arriba de la lista van a la vista Pedir factura, que lleva a la tarjeta Facturas de Configuración, y la política de devoluciones.
 //
 // Solo salen las compras que cuentan. Las pagadas, las devueltas, las que están en aclaración y las que de verdad esperan
 // un pago (una ficha de OXXO o una transferencia). Un intento que el alumno dejó a medias, canceló o dejó vencer no sale,
@@ -14,6 +15,7 @@ import type { MyCourseRefundsResult } from '@/data/catalog/courseRefunds';
 import { isAwaitingPayment, upcomingDue, type MyOrder } from '@/data/catalog/myCourses';
 import { formatMxn } from '@/data/admin/courses/money';
 import { longDate } from '@/features/billing/planState';
+import { settingsPath } from '@/features/settings/sections';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -35,6 +37,10 @@ import { useLoaded } from './useLoaded';
 
 const text = commerceLaneText.myPurchases;
 const methods = commerceLaneText.purchase.methods;
+
+/** Dónde se pide la factura de un pago. La tarjeta Facturas vive en Configuración, en Perfil */
+const INVOICE_REQUEST_PATH = settingsPath('perfil');
+const LINK_CLASS = 'inline-flex min-h-11 items-center text-sm underline underline-offset-4';
 
 const statusLabel = (status: string): string =>
   (text.status as Record<string, string>)[status] ?? status;
@@ -141,10 +147,7 @@ export function MyPurchasesScreen({
   );
 
   const refundsPolicy = (
-    <Link
-      to={LEGAL_REFUNDS_PATH}
-      className="inline-flex min-h-11 items-center text-sm underline underline-offset-4"
-    >
+    <Link to={LEGAL_REFUNDS_PATH} className={LINK_CLASS}>
       {text.refundsPolicy}
     </Link>
   );
@@ -216,6 +219,21 @@ export function MyPurchasesScreen({
   return (
     <div className="flex flex-col gap-6">
       <ScreenHeader title={text.title} description={text.description} />
+      {/* Sin compras no hay de qué pedir factura, y la política ya va debajo del botón del aviso */}
+      {empty ? null : (
+        <nav
+          aria-label={text.linksLabel}
+          className="-mt-3 flex flex-wrap items-center gap-x-5 gap-y-0"
+        >
+          <Link
+            to={INVOICE_REQUEST_PATH}
+            className={`${LINK_CLASS} font-semibold text-primary-ink`}
+          >
+            {text.invoice}
+          </Link>
+          {refundsPolicy}
+        </nav>
+      )}
       {body}
       {carts.length > 0 ? (
         <section aria-labelledby="compras-carrito" className="flex flex-col gap-3">
@@ -245,7 +263,6 @@ export function MyPurchasesScreen({
         </section>
       ) : null}
       <CourseRefundsSection loadRefunds={loadRefunds} requestRefund={requestRefund} />
-      {empty ? null : <div className="self-start">{refundsPolicy}</div>}
     </div>
   );
 }

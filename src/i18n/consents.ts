@@ -34,10 +34,14 @@ export const consentTexts = {
         ? 'Usamos tus respuestas y repasos con un identificador seudónimo, sin tu nombre ni tu correo, para saber qué preguntas cuestan más y mejorar los cuestionarios y el repaso. También sirve para mandar los reportes de fallas de la app. Lo puedes retirar cuando quieras.'
         : 'Usamos tus respuestas y repasos con un identificador seudónimo, sin tu nombre ni tu correo, para calcular cada noche la dificultad real de las preguntas, avisar a los médicos de opciones que casi nadie elige y comparar a los alumnos por percentiles. También sirve para mandar los reportes de fallas de la app y para guardar tu puntaje oficial si lo capturas. Lo puedes retirar cuando quieras.',
     ],
-    // B15, 1.2. El responsable no se nombra aquí. Su nombre legal sale solo en el aviso de privacidad
+    // B15, 1.2. El responsable no se nombra aquí. Su nombre legal sale solo en el aviso de privacidad. En pregrado el
+    // ejemplo habla de lo que aquí existe, la clase y el cuestionario, y no del examen del ENARM. Lo que se mide y
+    // quién lo hace es lo mismo, así que el aviso de privacidad y su versión no cambian por esto
     product_analytics: [
       'Medición de uso',
-      'Contamos qué partes de Studiare usas, por ejemplo si terminaste un repaso o un examen, con un identificador seudónimo y sin tu nombre, tu correo ni lo que escribes. Lo hace PostHog por encargo nuestro. Puedes apagarlo cuando quieras.',
+      isPregradoBuild()
+        ? 'Contamos qué partes de Studiare usas, por ejemplo si terminaste una clase o un cuestionario, con un identificador seudónimo y sin tu nombre, tu correo ni lo que escribes. Lo hace PostHog por encargo nuestro. Puedes apagarlo cuando quieras.'
+        : 'Contamos qué partes de Studiare usas, por ejemplo si terminaste un repaso o un examen, con un identificador seudónimo y sin tu nombre, tu correo ni lo que escribes. Lo hace PostHog por encargo nuestro. Puedes apagarlo cuando quieras.',
     ],
   },
   /** Se suma a la pista de la mejora en Configuración, Privacidad */
