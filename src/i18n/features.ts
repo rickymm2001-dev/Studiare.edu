@@ -560,6 +560,9 @@ export const featureText = {
       ? 'Descarga en un archivo JSON tu perfil, tus permisos, tu bitácora, tus mazos y tus apuntes. Con conexión incluye también tus compras, tus accesos vigentes, tu avance de clases y tus intentos de cuestionario, sin las respuestas. Sin conexión sale lo de este dispositivo y el archivo lo dice.'
       : 'Descarga tu perfil, consentimientos, bitácora y tablero en un archivo JSON. Con tu cuenta en la nube incluye también lo tuyo de Party, tus grupos, tu XP publicado, tus aportes a los retos y tus duelos.',
     export: 'Descargar mis datos',
+    exporting: 'Preparando tu archivo',
+    exportFailed: 'No pudimos preparar tu archivo. No se descargó nada. Intenta de nuevo.',
+    exportRetry: 'Intentar de nuevo',
     deleteTitle: 'Borrar mis datos',
     deleteDescription: isPregradoBuild()
       ? 'Borra de este dispositivo tus mazos, tus apuntes y tu historial de repaso. No se puede deshacer.'
@@ -830,6 +833,9 @@ export const featureText = {
       'Trae tus tarjetas de otra app o de un archivo. Aceptamos paquetes .apkg de Anki, CSV y TSV (Quizlet), Excel (.xlsx), Word (.docx) y esquemas en Markdown (.md) u OPML, que exportan Obsidian, Notion, Logseq, Roam y Dynalist. Tu mazo queda privado y las tarjetas empiezan como nuevas.',
     fileLabel: 'Archivo para importar',
     fileHint: 'Hasta 600 MB en un paquete y 50 MB en una hoja o un documento.',
+    // Lo que un paquete de Anki deja fuera, dicho antes de elegir el archivo y no solo en la vista previa
+    mediaNote:
+      'De un paquete de Anki se importa solo el texto de las tarjetas. Las imágenes, el audio y la oclusión de imagen todavía no se importan.',
     // El botón propio que reemplaza al del navegador, que sale en inglés (H07 de la revisión de B2)
     chooseFile: 'Elegir archivo',
     noFileChosen: 'Ningún archivo elegido',
@@ -1140,6 +1146,20 @@ export const featureText = {
         unclosed_cloze:
           'Un hueco no está completo. Cada uno lleva la forma {{c1::respuesta}}, con su respuesta y sus dos llaves de cierre.',
         too_long: 'El texto es demasiado largo. Divídelo en dos tarjetas.',
+      },
+      // Una tarjeta importada de Anki puede traer negritas, listas, tablas o una imagen. Aquí se edita como texto
+      // simple, así que al guardar un cambio se quedan fuera. Se dice mientras se edita, antes de guardar
+      formatLoss: (image: boolean) =>
+        image
+          ? 'Esta tarjeta trae formato y una imagen. Si guardas un cambio queda como texto simple y pierde la imagen.'
+          : 'Esta tarjeta trae formato. Si guardas un cambio queda como texto simple.',
+      imageLoss: 'Esta tarjeta trae una imagen. Si guardas un cambio, la imagen se pierde.',
+      // Cerrar el editor o abrir otra tarjeta con algo escrito y sin guardar
+      unsaved: {
+        title: 'Tienes cambios sin guardar',
+        body: 'Si sigues, se pierde lo que escribiste en esta tarjeta.',
+        stay: 'Seguir editando',
+        leave: 'Salir sin guardar',
       },
     },
     yourCards: (n: number) => (n === 1 ? '1 tarjeta' : `${n.toLocaleString('es-MX')} tarjetas`),

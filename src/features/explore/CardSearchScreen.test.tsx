@@ -410,6 +410,53 @@ describe('Buscar tarjetas', () => {
     expect(sortButton('lapses')).toBeVisible();
   });
 
+  it('con una edición sin guardar, abrir otra tarjeta o cerrar el panel pregunta antes de tirarla', async () => {
+    asDesktop();
+    const typing = userEvent.setup();
+    await openSearch();
+    const unsaved = t.decks.editor.unsaved;
+    const open = (front: string) => within(table()).getByRole('button', { name: front });
+    await typing.click(open('Tratamiento de la hiperpotasemia'));
+    const panel = () => screen.getByRole('region', { name: text.panel.label });
+    await screen.findByRole('region', { name: text.panel.label });
+
+    // Editar sin tocar nada no es un cambio, así que pasar a otra tarjeta es directo
+    await typing.click(within(panel()).getByRole('button', { name: text.panel.edit }));
+    await typing.click(open('Primera línea en insuficiencia cardiaca'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(await within(panel()).findByText('IECA y betabloqueador')).toBeVisible();
+
+    // Con algo escrito pregunta. Seguir editando conserva el borrador y la tarjeta abierta
+    await typing.click(within(panel()).getByRole('button', { name: text.panel.edit }));
+    await typing.type(within(panel()).getByLabelText(t.decks.editor.back), ' y espironolactona');
+    await typing.click(open('Tratamiento de la hiperpotasemia'));
+    const alert = await screen.findByRole('alertdialog', { name: unsaved.title });
+    await typing.click(within(alert).getByRole('button', { name: unsaved.stay }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(within(panel()).getByLabelText(t.decks.editor.back)).toHaveValue(
+      'IECA y betabloqueador y espironolactona',
+    );
+
+    // La X del panel también pregunta, y salir sin guardar lo cierra sin escribir nada
+    await typing.click(within(panel()).getByRole('button', { name: text.panel.close }));
+    await typing.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: unsaved.leave }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: text.panel.label })).toBeNull();
+    });
+    const notes = await app?.api.repos.notes.list();
+    expect(
+      notes?.some((note) => note.kind === 'basic' && note.back.includes('espironolactona')),
+    ).toBe(false);
+    // Ya sin borrador, abrir otra vuelve a ser directo
+    await typing.click(open('Tratamiento de la hiperpotasemia'));
+    expect(await within(panel()).findByText('Gluconato de calcio')).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('el tema de una nota sale de su etiqueta, hasta el tercer nivel, y se suspende desde el panel', async () => {
     asDesktop();
     const typing = userEvent.setup();

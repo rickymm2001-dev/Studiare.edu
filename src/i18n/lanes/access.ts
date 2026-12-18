@@ -85,6 +85,14 @@ export const accessLaneText = {
     existsForgot: 'Olvidé mi contraseña',
     existsOther: 'Usar otro correo',
     done: 'Listo, tu correo quedó verificado. Te llevamos a terminar tu registro.',
+    /** Quien llegó con el enlace de un compañero y todavía lo tiene guardado en este navegador. Sin nombre */
+    invited: 'Te invitó un compañero.',
+    /**
+     * El registro cerrado, dicho a quien llegó con el enlace de un compañero, para que no suene a que su invitación
+     * no sirvió. El enlace sí queda guardado en este navegador esos días (pendingInvite.ts)
+     */
+    invitedClosed: (days: number) =>
+      `El registro todavía no está abierto para todos y abre pronto. La invitación de tu compañero queda guardada en este navegador por ${days} días, para cuando crees tu cuenta. Si recibiste una invitación por correo, usa ese mismo correo.`,
     errors: {
       rate_limited: 'Hay demasiados intentos. Espera unos minutos y vuelve a intentar.',
       email_rate_limited: emailLimit,

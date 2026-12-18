@@ -51,6 +51,14 @@ const pregradoBuild = isPregradoBuild();
 const PomodoroPill = lazy(async () => ({
   default: (await import('@/features/pomodoro/PomodoroPill')).PomodoroPill,
 }));
+// El dueño del reloj del Pomodoro. Cierra la fase que termina, suena, notifica y anota sus minutos en cualquier
+// pantalla. Va aparte por lo mismo que la pastilla, y si su archivo no llega la pantalla sigue
+const PomodoroClock = lazy(() =>
+  import('@/features/pomodoro/PomodoroClock').then(
+    (module) => ({ default: module.PomodoroClock }),
+    () => ({ default: () => null }),
+  ),
+);
 // El pie de pregrado, con la Ayuda y los textos legales. Va al final de la pantalla, así que se baja aparte
 const AppFooter = lazy(async () => ({ default: (await import('./AppFooter')).AppFooter }));
 const BankNoticeBanner = lazy(() =>
@@ -324,6 +332,12 @@ export function AppShell() {
       {/* La encuesta de los primeros días (B18). Solo baja algo para un alumno con la nube, fuera de estudiar */}
       <SurveyNoticeLauncher />
       <OrganizationSync />
+      {/* Una sola vez para toda la app, fuera de la barra, que algunas pantallas no llevan */}
+      {session.status === 'ready' ? (
+        <Suspense fallback={null}>
+          <PomodoroClock session={session} />
+        </Suspense>
+      ) : null}
 
       {/* Con el pie, el lugar del dock del teléfono lo deja libre esta caja y no el contenido, para que el pie quede
           arriba del dock. Si el pie no llega a bajar, el contenido tampoco queda tapado */}

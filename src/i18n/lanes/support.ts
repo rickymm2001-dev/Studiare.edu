@@ -256,6 +256,8 @@ export const supportLaneText = {
       needs_whatsapp: 'Para prenderlo, primero escribe tu WhatsApp y guarda.',
       invalid_url: 'El enlace debe empezar con https.',
       invalid_time: 'La hora va como 20:00.',
+      // La base pide el día y la hora juntos o ninguno. Se revisa antes de guardar, para no contestar con Revisa los números
+      day_and_time: 'Elige día y hora juntos.',
       invalid: 'Revisa los números. Algo quedó fuera de rango.',
       unauthorized: 'Tu sesión terminó. Entra de nuevo.',
       device: 'Esto se cambia desde el dispositivo activo de tu cuenta.',

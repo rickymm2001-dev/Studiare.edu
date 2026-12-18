@@ -317,6 +317,29 @@ export const landingLaneText = {
   /** Calendario del alumno en pregrado, sin examen, plan por semanas ni simuladores */
   calendar: {
     heroLead: 'Los repasos que ya están programados y lo que has estudiado, día por día.',
+    /**
+     * Lo que un día de pregrado dice que hiciste. Sin preguntas ni sesiones, que son del ENARM. Las clases y los
+     * cuestionarios salen de las marcas de estudio de este dispositivo, que dicen si hubo y no cuántos
+     */
+    day: {
+      lessonShort: 'Clase',
+      lessonLong: 'Clase vista',
+      quizShort: 'Cuestionario',
+      quizLong: 'Cuestionario enviado',
+      cards: (cards: number) =>
+        cards === 1
+          ? 'Repasaste 1 tarjeta.'
+          : `Repasaste ${cards.toLocaleString('es-MX')} tarjetas.`,
+      lesson: 'Viste al menos una clase.',
+      quiz: 'Enviaste al menos un cuestionario.',
+      minutes: (minutes: number) =>
+        minutes === 1
+          ? 'Estudiaste 1 minuto.'
+          : `Estudiaste ${minutes.toLocaleString('es-MX')} minutos.`,
+    },
+    legendDone: 'Lo que ya hiciste',
+    legend:
+      'Los días pasados muestran lo que hiciste. Las clases y los cuestionarios son los que registró este dispositivo. Los que vienen muestran lo que se proyecta con tu repaso de hoy, que cambia si repasas más o menos.',
     /** El archivo .ics de pregrado. Lleva los repasos programados, sin exámenes */
     export: {
       title: 'Tus repasos en tu calendario',

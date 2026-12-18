@@ -2,7 +2,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createCardSanitizer } from './cardHtml';
-import { escapeHtml, htmlToText, normalizeText, textToHtml } from './plainText';
+import { escapeHtml, formatLossOf, htmlToText, normalizeText, textToHtml } from './plainText';
 
 describe('texto plano de tarjeta', () => {
   it('escapa lo que podría ser HTML', () => {
@@ -129,6 +129,119 @@ describe('texto plano de tarjeta', () => {
         // El saneador puede escribir las comillas sin escapar, pero el texto es el mismo
         expect(htmlToText(sanitizer.sanitize(html, () => null))).toBe(normalizeText(text));
       }),
+    );
+  });
+});
+
+describe('una tarjeta importada como texto para editar', () => {
+  it('no deja ninguna etiqueta a la vista y conserva las palabras', () => {
+    expect(htmlToText('<b>Furosemida</b> es un <i>diurético</i> de <u>asa</u>')).toBe(
+      'Furosemida es un diurético de asa',
+    );
+    expect(htmlToText('H<sub>2</sub>O y Na<sup>+</sup> <mark>clave</mark>')).toBe(
+      'H2O y Na+ clave',
+    );
+    // Lo que el autor escribió como signos sigue siendo signos
+    expect(htmlToText('<b>pH &lt; 7.35 &amp; HCO3 bajo</b>')).toBe('pH < 7.35 & HCO3 bajo');
+  });
+
+  it('cada div y cada br es un salto de línea, como se ve al estudiar', () => {
+    expect(htmlToText('Uno<div>Dos</div><div>Tres</div>')).toBe('Uno\nDos\nTres');
+    expect(htmlToText('<div>Uno</div>\n<div>Dos<br>Tres</div>')).toBe('Uno\nDos\nTres');
+    // Un div con solo un br es el renglón en blanco de Anki
+    expect(htmlToText('<div>Uno</div><div><br></div><div>Dos</div>')).toBe('Uno\n\nDos');
+    // Un br al final de un renglón no agrega otro
+    expect(htmlToText('<div>Uno<br></div><div>Dos</div>')).toBe('Uno\nDos');
+    expect(htmlToText('<p>Uno</p><div><b>Dos</b></div>')).toBe('Uno\n\nDos');
+  });
+
+  it('las listas llevan viñeta, las tablas un renglón por fila y los títulos su línea', () => {
+    expect(htmlToText('Causas<ul><li>Sepsis</li><li><b>Choque</b></li></ul>Fin')).toBe(
+      'Causas\n• Sepsis\n• Choque\nFin',
+    );
+    expect(htmlToText('<ol>\n  <li>Uno</li>\n  <li>Dos</li>\n</ol>')).toBe('• Uno\n• Dos');
+    expect(
+      htmlToText(
+        '<table><thead><tr><th>Signo</th><th>Valor</th></tr></thead><tbody><tr><td>FC</td><td>120</td></tr></tbody></table>',
+      ),
+    ).toBe('Signo | Valor\nFC | 120');
+    expect(htmlToText('<h3>Tríada</h3><blockquote>Fiebre</blockquote>Dolor')).toBe(
+      'Tríada\nFiebre\nDolor',
+    );
+  });
+
+  it('una imagen no tiene texto, así que se va y no deja su etiqueta', () => {
+    expect(htmlToText('<div>Radiografía</div><img src="media/a.png" alt="">')).toBe('Radiografía');
+    expect(htmlToText('<img src="media/a.png" alt="tórax">')).toBe('');
+  });
+
+  it('los huecos cloze de una importada pasan tal cual', () => {
+    expect(htmlToText('<div>El {{c1::<b>DIU</b>}} es {{c2::eficaz::calidad}}</div>')).toBe(
+      'El {{c1::DIU}} es {{c2::eficaz::calidad}}',
+    );
+  });
+
+  it('dice si la tarjeta trae formato o imagen que el texto simple no guarda', () => {
+    expect(formatLossOf('<p>Uno<br>dos</p>')).toEqual({ format: false, image: false });
+    expect(formatLossOf('<p><span lang="en">Heart</span></p>')).toEqual({
+      format: false,
+      image: false,
+    });
+    // Un div solo acomoda renglones, y eso el texto simple lo conserva
+    expect(formatLossOf('<div>Uno</div><div>Dos</div>')).toEqual({ format: false, image: false });
+    expect(formatLossOf('<b>Uno</b>')).toEqual({ format: true, image: false });
+    expect(formatLossOf('<ul><li>Uno</li></ul>')).toEqual({ format: true, image: false });
+    expect(formatLossOf('Uno<img src="media/a.png" alt="">')).toEqual({
+      format: false,
+      image: true,
+    });
+    expect(formatLossOf('<table><tr><td>a</td></tr></table><img src="m/a.png">')).toEqual({
+      format: true,
+      image: true,
+    });
+  });
+
+  it('propiedad. Ninguna etiqueta de la lista del importador sobrevive al pasar a texto', () => {
+    const sanitizer = createCardSanitizer(window);
+    const tags = [
+      'b',
+      'i',
+      'u',
+      'sub',
+      'sup',
+      'mark',
+      'div',
+      'p',
+      'span',
+      'li',
+      'td',
+      'h3',
+      'blockquote',
+    ];
+    fc.assert(
+      fc.property(
+        fc.array(fc.tuple(fc.constantFrom(...tags), fc.string({ maxLength: 20 })), {
+          minLength: 1,
+          maxLength: 6,
+        }),
+        (parts) => {
+          const html = sanitizer.sanitize(
+            parts.map(([tag, text]) => `<${tag}>${escapeHtml(text)}</${tag}>`).join('<br>'),
+            () => null,
+          );
+          const text = htmlToText(html);
+          // Volver a guardarlo como texto simple solo deja p y br
+          const back = [...textToHtml(text).matchAll(/<\/?([a-z]+)/gi)].map((match) => match[1]);
+          expect(back.every((tag) => tag === 'p' || tag === 'br')).toBe(true);
+          // Y cada palabra escrita sigue ahí
+          for (const [, word] of parts) {
+            const clean = normalizeText(word.replace(/\s+/g, ' '))
+              .replace(/\u00a0/g, ' ')
+              .trim();
+            if (clean !== '') expect(text.replace(/\s+/g, ' ')).toContain(clean);
+          }
+        },
+      ),
     );
   });
 });

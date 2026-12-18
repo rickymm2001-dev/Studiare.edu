@@ -54,6 +54,17 @@ describe.runIf(isPregradoBuild())('subir tus mazos en pregrado', () => {
     expect(screen.queryByText(t.freePlan.soon)).toBeNull();
   });
 
+  it('antes de elegir el archivo dice que de Anki no se importan imágenes, audio ni oclusión de imagen', async () => {
+    open(() => Promise.resolve(withCourse));
+    const input = await screen.findByLabelText(t.importer.fileLabel);
+    expect(screen.getByText(t.importer.mediaNote)).toBeVisible();
+    // Va unido al campo, así el lector de pantalla también lo dice al llegar al botón de elegir
+    expect(input).toHaveAccessibleDescription(expect.stringContaining(t.importer.mediaNote));
+    for (const word of ['imágenes', 'audio', 'oclusión de imagen']) {
+      expect(t.importer.mediaNote).toContain(word);
+    }
+  });
+
   it.each([
     ['sin ningún curso', withoutCourse],
     ['con el curso ya vencido', expired],

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { SessionDone, StudyWeek } from '@/engines/studyCalendar';
 import { t } from '@/i18n/es-MX';
 import { isPregradoBuild } from '@/config/audience';
-import { itemsForDay, startTarget, type DayContext } from './dayItems';
+import { landingLaneText } from '@/i18n/lanes/landing';
+import { itemsForDay, startTarget, studyDoneLines, type DayContext } from './dayItems';
 
 const text = t.calendar;
 
@@ -108,5 +109,49 @@ describe('startTarget', () => {
     expect(startTarget('2026-10-24', '2026-10-24', [])).toBe(
       isPregradoBuild() ? null : 'simulatorSetup',
     );
+  });
+});
+
+describe('lo que un día de pregrado dice que hiciste', () => {
+  const day = landingLaneText.calendar.day;
+  const study = {
+    '2026-10-24': { lesson: true, quiz: false },
+    '2026-10-20': { lesson: true, quiz: true },
+    '2026-10-30': { lesson: true, quiz: true },
+  };
+  const pregradoContext: DayContext = { ...context, sessions: new Map(), study };
+
+  it('una clase vista y un cuestionario enviado salen como algo hecho, después de las tarjetas', () => {
+    const today = itemsForDay('2026-10-24', pregradoContext);
+    expect(today.map((item) => item.kind)).toEqual(['done', 'done', 'reviews', 'newCards']);
+    expect(today[1]).toMatchObject({ short: day.lessonShort, long: day.lessonLong, hint: null });
+    const past = itemsForDay('2026-10-20', pregradoContext);
+    expect(past.map((item) => item.title)).toEqual([
+      text.doneLong(7),
+      day.lessonLong,
+      day.quizLong,
+    ]);
+    // Un día que todavía no llega no tiene nada hecho, diga lo que diga el dispositivo
+    expect(itemsForDay('2026-10-30', pregradoContext)).toEqual([]);
+    // Sin las marcas, como en el ENARM, no sale ninguna de las dos
+    expect(itemsForDay('2026-10-20', context).map((item) => item.kind)).toEqual(['done']);
+  });
+
+  it('el detalle dice tarjetas, clase, cuestionario y minutos, sin hablar de preguntas ni de sesiones', () => {
+    const lines = studyDoneLines({ cards: 12, focusMinutes: 25 }, { lesson: true, quiz: true });
+    expect(lines).toEqual([day.cards(12), day.lesson, day.quiz, day.minutes(25)]);
+    expect(lines.join(' ')).not.toMatch(/pregunta|sesi[oó]n|enarm|simulador/i);
+    expect(day.cards(1)).toBe('Repasaste 1 tarjeta.');
+    expect(day.minutes(1)).toBe('Estudiaste 1 minuto.');
+  });
+
+  it('un día con solo una clase, o solo un cuestionario, ya es un día con actividad', () => {
+    expect(studyDoneLines(undefined, { lesson: true, quiz: false })).toEqual([day.lesson]);
+    expect(studyDoneLines({ cards: 0, focusMinutes: 0 }, { lesson: false, quiz: true })).toEqual([
+      day.quiz,
+    ]);
+    // Sin nada de eso no dice nada, y la pantalla puede decir que no hubo actividad
+    expect(studyDoneLines({ cards: 0, focusMinutes: 0 }, undefined)).toEqual([]);
+    expect(studyDoneLines(undefined, { lesson: false, quiz: false })).toEqual([]);
   });
 });

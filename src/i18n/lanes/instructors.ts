@@ -130,6 +130,11 @@ export const instructorsLaneText = {
     photoPick: 'Elegir foto',
     photoChange: 'Cambiar foto',
     photoRemove: 'Quitar foto',
+    // Quitar la foto la borra de la página pública, así que pregunta antes
+    photoRemoveTitle: 'Quitar tu foto',
+    photoRemoveBody:
+      'Tu página pública se queda sin foto desde ahora. Para volver a tener una hay que subir otra, y una foto nueva puede esperar revisión.',
+    photoRemoveConfirm: 'Sí, quitar foto',
     photoSaving: 'Subiendo la foto',
     photoSavedReview: 'Listo. Subimos tu foto. Espera revisión.',
     photoSaved: 'Listo. Subimos tu foto.',

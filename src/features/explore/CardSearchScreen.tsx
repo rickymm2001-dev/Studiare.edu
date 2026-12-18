@@ -38,6 +38,7 @@ import { StudyTabs } from '../review/StudyTabs';
 import { FeatureGate } from '../shared/FeatureGate';
 import { RequireSession, type ReadySession } from '../shared/RequireSession';
 import { ToolsModeNotice } from '../shared/ToolsGate';
+import { UnsavedChangesAlert } from '../shared/UnsavedChangesAlert';
 import { useToolsMode } from '../shared/useToolsMode';
 import type { UseToolsAccessOptions } from '../shared/useToolsAccess';
 import { usePlanText } from '../shared/useActivePlan';
@@ -101,6 +102,11 @@ function CardSearch({
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [openId, setOpenId] = useState<string | null>(null);
+  // El panel avisa si hay una edición a medias. Con ella, cerrar el panel o abrir otra tarjeta pregunta antes
+  const [panelDirty, setPanelDirty] = useState(false);
+  const [pendingOpen, setPendingOpen] = useState<{ id: string | null; refocus: boolean } | null>(
+    null,
+  );
   const [notice, setNotice] = useState<Notice | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [shown, setShown] = useState({ key: '', count: ROWS_STEP });
@@ -173,11 +179,21 @@ function CardSearch({
     focusRow(index);
   });
 
+  /** Cambia la tarjeta abierta, o cierra el panel con null. refocus devuelve el foco a la fila que estaba abierta */
+  const showCard = (id: string | null, refocus: boolean) => {
+    const before = openId;
+    setOpenId(id);
+    if (refocus && before !== null)
+      resultsRef.current?.querySelector<HTMLElement>(`[data-row-open="${before}"]`)?.focus();
+  };
+  /** Lo mismo, pero con una edición sin guardar en el panel pregunta antes de descartarla */
+  const requestCard = (id: string | null, refocus = false) => {
+    if (id === openId) return;
+    if (panelDirty) setPendingOpen({ id, refocus });
+    else showCard(id, refocus);
+  };
   const closePanel = () => {
-    const id = openId;
-    setOpenId(null);
-    if (id !== null)
-      resultsRef.current?.querySelector<HTMLElement>(`[data-row-open="${id}"]`)?.focus();
+    requestCard(null, true);
   };
   useShortcuts({
     '/': () => {
@@ -207,7 +223,7 @@ function CardSearch({
     if (found.length === 0) return;
     const next = Math.max(0, Math.min(index, found.length - 1));
     setActiveIndex(next);
-    if (desktop && openId !== null) setOpenId(found[next]?.cardId ?? null);
+    if (desktop && openId !== null) requestCard(found[next]?.cardId ?? null);
     if (next >= count) {
       pendingFocus.current = next;
       setShown({ key, count: Math.max(count + ROWS_STEP, next + 1) });
@@ -328,6 +344,7 @@ function CardSearch({
       nowMs={nowMs}
       titleId={titleId}
       onClose={closePanel}
+      onDirtyChange={setPanelDirty}
     />
   ) : null;
   const resultsProps = {
@@ -336,7 +353,7 @@ function CardSearch({
     onToggle: toggle,
     openId,
     onOpen: (cardId: string) => {
-      setOpenId(cardId === openId && desktop ? null : cardId);
+      requestCard(cardId === openId && desktop ? null : cardId);
     },
     activeIndex: active,
     onActive: setActiveIndex,
@@ -501,7 +518,7 @@ function CardSearch({
         <Dialog.Root
           open={panel !== null}
           onOpenChange={(open) => {
-            if (!open) setOpenId(null);
+            if (!open) requestCard(null);
           }}
         >
           <Dialog.Portal>
@@ -517,6 +534,18 @@ function CardSearch({
           </Dialog.Portal>
         </Dialog.Root>
       )}
+      <UnsavedChangesAlert
+        open={pendingOpen !== null}
+        text={t.decks.editor.unsaved}
+        onStay={() => {
+          setPendingOpen(null);
+        }}
+        onLeave={() => {
+          const next = pendingOpen;
+          setPendingOpen(null);
+          if (next) showCard(next.id, next.refocus);
+        }}
+      />
     </>
   );
 }

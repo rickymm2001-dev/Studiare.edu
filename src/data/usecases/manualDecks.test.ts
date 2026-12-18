@@ -9,6 +9,7 @@ import {
   deleteManualDeck,
   deleteManualNote,
   draftOf,
+  formatLossOfNote,
   saveManualNote,
   validateDraft,
 } from './manualDecks';
@@ -455,5 +456,118 @@ describe('etiquetas y unión con un apunte al guardar una tarjeta (D-092)', () =
     });
     expect(spy).not.toHaveBeenCalled();
     expect(await api.repos.cards.listAll()).toEqual(before);
+  });
+});
+
+describe('editar una tarjeta importada de Anki', () => {
+  const NOW = '2026-10-01T12:00:00.000Z';
+  const FRONT = '<div><b>Tríada</b> de Charcot</div><ul><li>Fiebre</li><li>Ictericia</li></ul>';
+  const BACK = 'Colangitis<img src="media/a.png" alt="">';
+
+  /** Una nota como la deja el importador, con formato y una imagen, y su carta */
+  async function imported() {
+    const { api, user } = setup();
+    const deck = await createManualDeck(api, user, { name: 'Importado' });
+    const id = newId();
+    await api.repos.notes.put({
+      id,
+      deckId: deck.id,
+      tags: ['Cirugía'],
+      origin: 'imported',
+      editorialStatus: 'draft',
+      sourceQuote: null,
+      sourceQuestionVersionId: null,
+      sourceGuid: 'guid-1',
+      isDemo: false,
+      createdAt: NOW,
+      updatedAt: NOW,
+      kind: 'basic',
+      front: FRONT,
+      back: BACK,
+    });
+    await api.repos.cards.put({
+      id: newId(),
+      noteId: id,
+      deckId: deck.id,
+      ordinal: 0,
+      createdAt: NOW,
+    });
+    const note = await api.repos.notes.get(id);
+    if (!note) throw new Error('La nota no se guardó');
+    return { api, user, deck, note };
+  }
+
+  it('el editor la recibe como texto que se lee, sin ninguna etiqueta', async () => {
+    const { note } = await imported();
+    expect(draftOf(note)).toEqual({
+      kind: 'basic',
+      front: 'Tríada de Charcot\n• Fiebre\n• Ictericia',
+      back: 'Colangitis',
+    });
+    expect(formatLossOfNote(note)).toEqual({ format: true, image: true });
+  });
+
+  it('guardarla sin cambiar nada no la reescribe y conserva su formato y su imagen', async () => {
+    const { api, user, deck, note } = await imported();
+    const putNote = vi.spyOn(api.repos.notes, 'put');
+    const putCards = vi.spyOn(api.repos.cards, 'putMany');
+    const saved = await saveManualNote(
+      api,
+      user,
+      { deckId: deck.id, noteId: note.id, draft: draftOf(note) },
+      new Date('2026-10-09T08:30:00.000Z'),
+    );
+    expect(putNote).not.toHaveBeenCalled();
+    expect(putCards).not.toHaveBeenCalled();
+    expect(saved).toEqual(note);
+    expect(await api.repos.notes.get(note.id)).toMatchObject({
+      front: FRONT,
+      back: BACK,
+      updatedAt: NOW,
+    });
+  });
+
+  it('cambiar solo las etiquetas conserva el formato, y cambiar el texto la deja como texto simple', async () => {
+    const { api, user, deck, note } = await imported();
+    await saveManualNote(api, user, {
+      deckId: deck.id,
+      noteId: note.id,
+      draft: draftOf(note),
+      tags: ['Cirugía', 'Urgencias'],
+    });
+    expect(await api.repos.notes.get(note.id)).toMatchObject({
+      front: FRONT,
+      back: BACK,
+      tags: ['Cirugía', 'Urgencias'],
+    });
+
+    const draft = draftOf(note);
+    if (draft.kind === 'cloze') throw new Error('La nota es básica');
+    await saveManualNote(api, user, {
+      deckId: deck.id,
+      noteId: note.id,
+      draft: { ...draft, back: 'Colangitis aguda' },
+    });
+    const stored = await api.repos.notes.get(note.id);
+    expect(stored).toMatchObject({
+      front: '<p>Tríada de Charcot<br>• Fiebre<br>• Ictericia</p>',
+      back: '<p>Colangitis aguda</p>',
+      // Sigue siendo la misma tarjeta importada
+      origin: 'imported',
+      sourceGuid: 'guid-1',
+    });
+    if (!stored) throw new Error('La nota se perdió');
+    expect(formatLossOfNote(stored)).toEqual({ format: false, image: false });
+  });
+
+  it('una tarjeta a mano que se guarda igual tampoco se reescribe', async () => {
+    const { api, user } = setup();
+    const deck = await createManualDeck(api, user, { name: 'Mazo' });
+    const draft = { kind: 'basic', front: 'a', back: 'b' } as const;
+    const note = await saveManualNote(api, user, { deckId: deck.id, draft }, new Date(NOW));
+    const putNote = vi.spyOn(api.repos.notes, 'put');
+    await saveManualNote(api, user, { deckId: deck.id, noteId: note.id, draft });
+    expect(putNote).not.toHaveBeenCalled();
+    expect((await api.repos.notes.get(note.id))?.updatedAt).toBe(NOW);
   });
 });

@@ -15,6 +15,7 @@ import {
   convertDraft,
   draftOf,
   isFromOutline,
+  sameDraft,
   validateDraft,
   type DraftError,
   type NoteDraft,
@@ -28,6 +29,7 @@ import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { TextAreaField, TextField } from '@/ui/components/field';
 import { segmentedItem, segmentedList } from '@/ui/components/segmented-classes';
+import { FormatLossNotice } from '../decks/FormatLossNotice';
 import { CardHtml } from '../shared/CardHtml';
 import { ControversySignal } from '../shared/ControversySignal';
 import type { ReadySession } from '../shared/RequireSession';
@@ -58,6 +60,7 @@ export function CardPanel({
   nowMs,
   titleId,
   onClose,
+  onDirtyChange,
 }: {
   session: ReadySession;
   /** En consulta. Se ve la tarjeta, sin editar, suspender ni reiniciar (pregrado sin curso activo) */
@@ -71,6 +74,8 @@ export function CardPanel({
   /** ID del título, para que la hoja del teléfono y el panel se nombren con él */
   titleId: string;
   onClose: () => void;
+  /** Avisa si hay algo escrito y sin guardar, para preguntar antes de cerrar el panel o abrir otra tarjeta */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const api = useDataApi();
   const text = t.cardSearch.panel;
@@ -86,6 +91,20 @@ export function CardPanel({
   const confirmResetRef = useRef<HTMLButtonElement>(null);
   const actor = { id: session.user.id, timeZone: session.user.timeZone };
   const locked = lockReason(note, deck, session.user.id);
+  const dirty =
+    draft !== null &&
+    note !== undefined &&
+    (!sameDraft(draft, draftOf(note)) || tagsText !== note.tags.join(' '));
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  // Al quitarse el panel ya no queda nada a medias
+  useEffect(
+    () => () => {
+      onDirtyChange?.(false);
+    },
+    [onDirtyChange],
+  );
 
   // Reiniciar nunca se deshabilita, porque un botón deshabilitado pierde el foco. Al pedir la
   // confirmación el foco pasa a Sí, reiniciar, y al terminarla regresa a Reiniciar
@@ -290,6 +309,7 @@ export function CardPanel({
               setTagsText(event.target.value);
             }}
           />
+          {note ? <FormatLossNotice note={note} /> : null}
           {errorText ? (
             <p role="alert" className="text-sm font-medium text-danger">
               {errorText}

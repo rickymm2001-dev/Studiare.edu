@@ -1,6 +1,7 @@
 // Editor de las tarjetas de un mazo hecho a mano (3.1). Lista las tarjetas del mazo y deja agregar,
 // editar y borrar, básicas, básicas con tarjeta inversa o con huecos al estilo Anki. Todo es texto
-// plano que se guarda escapado. Una tarjeta nueva aparece en Repasar al guardarla.
+// plano que se guarda escapado. Una tarjeta nueva aparece en Repasar al guardarla. Cerrar el editor o abrir otra
+// tarjeta con algo escrito y sin guardar pregunta antes, y sin cambios pasa directo.
 import { Pencil, Trash2, X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { useMemo, useState } from 'react';
@@ -14,6 +15,7 @@ import type { Deck, Note } from '@/data/schemas/decks';
 import {
   deleteManualNote,
   draftOf,
+  sameDraft,
   validateDraft,
   type DraftError,
   type NoteDraft,
@@ -26,9 +28,11 @@ import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import type { ReadySession } from '../shared/RequireSession';
+import { UnsavedChangesAlert } from '../shared/UnsavedChangesAlert';
 import { useDebouncedValue } from '../shared/useDebouncedValue';
 import { CardQualityHints } from './CardQualityHints';
 import { followedDeckIds } from './followed';
+import { FormatLossNotice } from './FormatLossNotice';
 import { emptyDraft } from './noteDraft';
 import { NoteDraftFields } from './NoteDraftFields';
 
@@ -89,6 +93,8 @@ export function DeckEditorDialog({
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  // Lo que se quiso hacer con cambios sin guardar. Cerrar el editor o abrir otra tarjeta. Espera el sí del alumno
+  const [pending, setPending] = useState<{ close: true } | { noteId: string } | null>(null);
   // La tarjeta pedida se abre para editar en cuanto cargan las del mazo, una sola vez
   const [openedInitial, setOpenedInitial] = useState(initialNoteId === undefined);
   if (!openedInitial && notes !== undefined) {
@@ -102,6 +108,34 @@ export function DeckEditorDialog({
   }
 
   const cardsOf = (noteId: string) => (cards ?? []).filter((card) => card.noteId === noteId).length;
+
+  // La tarjeta que se edita, como está guardada. Una nueva se compara contra el formulario vacío
+  const editingNote = editingId ? notes?.find((note) => note.id === editingId) : undefined;
+  const isBlank =
+    draft.kind === 'cloze'
+      ? draft.text === '' && draft.extra === ''
+      : draft.front === '' && draft.back === '';
+  const dirty = editingNote ? !sameDraft(draft, draftOf(editingNote)) : !isBlank;
+
+  const edit = (note: Note) => {
+    setEditingId(note.id);
+    setDraft(draftOf(note));
+    setError(null);
+    setSaved(false);
+  };
+  const run = (action: { close: true } | { noteId: string }) => {
+    if ('close' in action) {
+      onClose();
+      return;
+    }
+    const target = notes?.find((note) => note.id === action.noteId);
+    if (target) edit(target);
+  };
+  /** Hace lo que se pidió, o pregunta antes si hay algo escrito y sin guardar */
+  const guarded = (action: { close: true } | { noteId: string }) => {
+    if (dirty) setPending(action);
+    else run(action);
+  };
 
   const startNew = (kind: NoteKind) => {
     setEditingId(null);
@@ -149,10 +183,6 @@ export function DeckEditorDialog({
   // Al limpiar el formulario tras guardar los avisos se van de una vez y no esperan la pausa, si no
   // la tarjeta recién guardada saldría como duplicada de sí misma
   const pausedDraft = useDebouncedValue(draft, HINTS_DELAY_MS);
-  const isBlank =
-    draft.kind === 'cloze'
-      ? draft.text === '' && draft.extra === ''
-      : draft.front === '' && draft.back === '';
   const settledDraft = isBlank ? draft : pausedDraft;
   const issues = useMemo(() => checkCardQuality(settledDraft), [settledDraft]);
   const duplicates = useMemo(
@@ -168,7 +198,8 @@ export function DeckEditorDialog({
     <Dialog.Root
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        // El fondo, Escape y la X pasan por aquí
+        if (!open) guarded({ close: true });
       }}
     >
       <Dialog.Portal>
@@ -206,6 +237,7 @@ export function DeckEditorDialog({
               }}
             />
             <CardQualityHints issues={issues} duplicates={duplicates} />
+            {editingNote ? <FormatLossNotice note={editingNote} /> : null}
 
             {errorText ? (
               <p role="alert" className="text-sm font-medium text-danger">
@@ -300,10 +332,7 @@ export function DeckEditorDialog({
                           variant="secondary"
                           aria-label={text.editNote(preview)}
                           onClick={() => {
-                            setEditingId(note.id);
-                            setDraft(draftOf(note));
-                            setError(null);
-                            setSaved(false);
+                            guarded({ noteId: note.id });
                           }}
                         >
                           <Pencil aria-hidden />
@@ -327,6 +356,18 @@ export function DeckEditorDialog({
               })}
             </ul>
           </section>
+          <UnsavedChangesAlert
+            open={pending !== null}
+            text={text.unsaved}
+            onStay={() => {
+              setPending(null);
+            }}
+            onLeave={() => {
+              const action = pending;
+              setPending(null);
+              if (action) run(action);
+            }}
+          />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

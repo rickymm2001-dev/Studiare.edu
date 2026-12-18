@@ -9,6 +9,7 @@ import { useState, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { MINIMUM_AGE } from '@/config/signup';
+import { PENDING_INVITE_DAYS, readPendingInvite } from '@/data/attribution/pendingInvite';
 import { loadCloud } from '@/data/cloud/client';
 import {
   originPath,
@@ -45,6 +46,8 @@ export function SignUpScreen() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [step, setStep] = useState<'form' | 'code' | 'exists'>('form');
+  // Llegó con el enlace de un compañero y el enlace sigue guardado en este navegador. No se dice quién lo invitó
+  const [invited] = useState(() => readPendingInvite() !== null);
 
   const problem = passwordProblem(password, email);
   const emailError = isValidEmail(email) ? null : text.email.invalid;
@@ -75,7 +78,10 @@ export function SignUpScreen() {
       if (!result.ok) {
         // Un correo con cuenta no recibe código, así que en vez del paso del código va el aviso
         if (result.reason === 'already_registered') setStep('exists');
-        else setMessage(text.signUp.errors[result.reason]);
+        else if (result.reason === 'invitation_required' && invited) {
+          // El enlace del compañero sigue guardado. Crear la cuenta falló por el registro cerrado, no por su enlace
+          setMessage(text.signUp.invitedClosed(PENDING_INVITE_DAYS));
+        } else setMessage(text.signUp.errors[result.reason]);
         return;
       }
       // La ruta de origen se guarda ahora, porque el enlace del correo puede abrir la app en otra pestaña
@@ -162,7 +168,17 @@ export function SignUpScreen() {
       documentTitle={text.signUp.documentTitle}
       lead={text.signUp.description}
       tab="signUp"
-      note={<ProviderNote />}
+      note={
+        <>
+          {invited ? (
+            <>
+              <span>{text.signUp.invited}</span>
+              {'\n'}
+            </>
+          ) : null}
+          <ProviderNote />
+        </>
+      }
     >
       <form
         noValidate

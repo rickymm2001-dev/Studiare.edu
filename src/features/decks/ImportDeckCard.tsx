@@ -182,7 +182,7 @@ function ImportDeck({ session, parseFile = parseFileInWorker }: ImportDeckProps)
               <FileChooser
                 id={inputId}
                 labelledBy={`${inputId}-etiqueta`}
-                describedBy={`${inputId}-ayuda`}
+                describedBy={`${inputId}-ayuda ${inputId}-medios`}
                 accept=".apkg,.csv,.tsv,.txt,.xlsx,.docx,.md,.markdown,.opml"
                 disabled={reading}
                 fileName={fileName}
@@ -192,6 +192,9 @@ function ImportDeck({ session, parseFile = parseFileInWorker }: ImportDeckProps)
               />
               <p id={`${inputId}-ayuda`} className="text-sm text-fg-muted">
                 {t.importer.fileHint}
+              </p>
+              <p id={`${inputId}-medios`} className="text-sm text-fg-muted">
+                {t.importer.mediaNote}
               </p>
               {reading ? (
                 <p role="status" className="text-sm font-medium">

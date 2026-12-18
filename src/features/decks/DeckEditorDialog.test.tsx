@@ -3,12 +3,12 @@ import 'fake-indexeddb/auto';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDataApi, type DataApi } from '@/data/context';
 import { DataProvider } from '@/data/DataProvider';
 import { useLiveData } from '@/data/hooks';
 import type { Deck } from '@/data/schemas/decks';
-import { makeUser } from '@/data/testing/fixtures';
+import { makeUser, newId } from '@/data/testing/fixtures';
 import { createManualDeck } from '@/data/usecases/manualDecks';
 import { t } from '@/i18n/es-MX';
 import type { ReadySession } from '../shared/RequireSession';
@@ -16,6 +16,11 @@ import { DeckEditorDialog } from './DeckEditorDialog';
 
 const user = makeUser();
 const session: ReadySession = { status: 'ready', user, settings: user.settings, isDemo: false };
+
+const IMPORTED_AT = '2026-10-01T12:00:00.000Z';
+const IMPORTED_FRONT =
+  '<div><b>Tríada</b> de Charcot</div><ul><li>Fiebre</li><li>Ictericia</li></ul>';
+const IMPORTED_BACK = 'Colangitis<img src="media/a.png" alt="">';
 
 // La base de pruebas es una sola para todo el archivo, así que cada prueba la deja vacía
 let clearData: DataApi['deleteAllData'];
@@ -27,16 +32,51 @@ afterEach(async () => {
 });
 
 /** Crea el mazo con el caso de uso real y abre el editor sobre él, como lo hace Mazos */
-function Harness() {
+function Harness({
+  onClose = () => undefined,
+  imported = false,
+}: {
+  onClose?: () => void;
+  /** Deja en el mazo una tarjeta como las del importador de Anki, con formato y una imagen */
+  imported?: boolean;
+}) {
   const api = useDataApi();
   const { repos, deleteAllData } = api;
   const [deck, setDeck] = useState<Deck | null>(null);
   // useDataApi devuelve un objeto nuevo en cada render. Solo los repositorios son estables
   useEffect(() => {
     clearData = deleteAllData;
-    void createManualDeck({ repos }, user, { name: 'Cardiología' }).then(setDeck);
-  }, [repos, deleteAllData]);
+    void createManualDeck({ repos }, user, { name: 'Cardiología' }).then(async (created) => {
+      if (imported) {
+        const id = newId();
+        await repos.notes.put({
+          id,
+          deckId: created.id,
+          tags: [],
+          origin: 'imported',
+          editorialStatus: 'draft',
+          sourceQuote: null,
+          sourceQuestionVersionId: null,
+          isDemo: false,
+          createdAt: IMPORTED_AT,
+          updatedAt: IMPORTED_AT,
+          kind: 'basic',
+          front: IMPORTED_FRONT,
+          back: IMPORTED_BACK,
+        });
+        await repos.cards.put({
+          id: newId(),
+          noteId: id,
+          deckId: created.id,
+          ordinal: 0,
+          createdAt: IMPORTED_AT,
+        });
+      }
+      setDeck(created);
+    });
+  }, [repos, deleteAllData, imported]);
   const cards = useLiveData(() => api.repos.cards.list(), [api.repos]);
+  const notes = useLiveData(() => api.repos.notes.list(), [api.repos]);
   if (!deck) return null;
   return (
     <>
@@ -47,15 +87,21 @@ function Harness() {
           .sort()
           .join(' ')}
       </p>
-      <DeckEditorDialog session={session} deck={deck} onClose={() => undefined} />
+      <p data-testid="notas">
+        {JSON.stringify(
+          (notes ?? []).map((note) => (note.kind === 'cloze' ? note.text : note.front)),
+        )}
+      </p>
+      <p data-testid="notas-fecha">{(notes ?? []).map((note) => note.updatedAt).join(' ')}</p>
+      <DeckEditorDialog session={session} deck={deck} onClose={onClose} />
     </>
   );
 }
 
-function renderEditor() {
+function renderEditor(props: Parameters<typeof Harness>[0] = {}) {
   render(
     <DataProvider kind="real">
-      <Harness />
+      <Harness {...props} />
     </DataProvider>,
   );
 }
@@ -299,5 +345,136 @@ describe('editor de tarjetas del mazo', () => {
       expect(screen.getByTestId('cartas')).toHaveTextContent('2');
     });
     expect(screen.queryByText(text.errors.unclosed_cloze)).toBeNull();
+  });
+});
+
+describe('editar una tarjeta importada de Anki', () => {
+  const text = t.decks.editor;
+  const preview = 'Tríada de Charcot • Fiebre • Ictericia';
+
+  it('el campo no muestra etiquetas, avisa que pierde formato e imagen y sin cambios no la reescribe', async () => {
+    const typing = userEvent.setup();
+    renderEditor({ imported: true });
+    await screen.findByRole('dialog');
+    // La lista también la nombra sin etiquetas
+    await typing.click(await screen.findByRole('button', { name: text.editNote(preview) }));
+    const front = screen.getByLabelText(text.front);
+    expect(front).toHaveValue('Tríada de Charcot\n• Fiebre\n• Ictericia');
+    expect(screen.getByLabelText(text.back)).toHaveValue('Colangitis');
+    expect(screen.getByText(text.formatLoss(true))).toBeVisible();
+
+    // Guardar tal cual no toca la tarjeta. Sigue con su formato, su imagen y su fecha
+    await typing.click(screen.getByRole('button', { name: text.saveChanges }));
+    expect(await screen.findByText(text.saved)).toBeVisible();
+    expect(screen.getByTestId('notas')).toHaveTextContent(JSON.stringify([IMPORTED_FRONT]));
+    expect(screen.getByTestId('notas-fecha')).toHaveTextContent(IMPORTED_AT);
+    // Una tarjeta nueva no trae el aviso
+    expect(screen.queryByText(text.formatLoss(true))).toBeNull();
+
+    // Con un cambio queda como texto simple, que es lo que avisó
+    await typing.click(screen.getByRole('button', { name: text.editNote(preview) }));
+    await typing.type(screen.getByLabelText(text.front), ' y dolor');
+    await typing.click(screen.getByRole('button', { name: text.saveChanges }));
+    await waitFor(() => {
+      expect(screen.getByTestId('notas')).toHaveTextContent(
+        JSON.stringify(['<p>Tríada de Charcot<br>• Fiebre<br>• Ictericia y dolor</p>']),
+      );
+    });
+    // Ya sin formato, editarla otra vez no avisa nada
+    await typing.click(
+      await screen.findByRole('button', { name: text.editNote(`${preview} y dolor`) }),
+    );
+    expect(screen.queryByText(text.formatLoss(true))).toBeNull();
+    expect(screen.queryByText(text.formatLoss(false))).toBeNull();
+  });
+});
+
+describe('cerrar el editor con algo escrito', () => {
+  const text = t.decks.editor;
+
+  it('sin cambios se cierra directo con la X y con Escape', async () => {
+    const typing = userEvent.setup();
+    const onClose = vi.fn();
+    renderEditor({ onClose });
+    await screen.findByRole('dialog');
+    await typing.click(screen.getByRole('button', { name: text.close }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await typing.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('con un borrador pregunta antes de cerrar, y seguir editando conserva lo escrito', async () => {
+    const typing = userEvent.setup();
+    const onClose = vi.fn();
+    renderEditor({ onClose });
+    await screen.findByRole('dialog');
+    await typing.type(screen.getByLabelText(text.front), '¿Qué es la FEVI?');
+
+    await typing.keyboard('{Escape}');
+    const alert = await screen.findByRole('alertdialog', { name: text.unsaved.title });
+    expect(within(alert).getByText(text.unsaved.body)).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
+    // Escape en el aviso es seguir editando, no cerrar el editor
+    await typing.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(text.front)).toHaveValue('¿Qué es la FEVI?');
+
+    // La X también pregunta, y Salir sin guardar sí cierra
+    await typing.click(screen.getByRole('button', { name: text.close }));
+    await typing.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: text.unsaved.leave,
+      }),
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('abrir otra tarjeta con cambios sin guardar pregunta antes de tirar el borrador', async () => {
+    const typing = userEvent.setup();
+    renderEditor();
+    await screen.findByRole('dialog');
+    for (const [front, back] of [
+      ['Primera pregunta', 'Uno'],
+      ['Segunda pregunta', 'Dos'],
+    ] as const) {
+      await typing.type(screen.getByLabelText(text.front), front);
+      await typing.type(screen.getByLabelText(text.back), back);
+      await typing.click(screen.getByRole('button', { name: text.save }));
+      await screen.findByRole('button', { name: text.editNote(front) });
+    }
+
+    // Sin cambios, pasar de una a otra es directo
+    await typing.click(screen.getByRole('button', { name: text.editNote('Primera pregunta') }));
+    expect(screen.getByLabelText(text.front)).toHaveValue('Primera pregunta');
+    await typing.click(screen.getByRole('button', { name: text.editNote('Segunda pregunta') }));
+    expect(screen.getByLabelText(text.front)).toHaveValue('Segunda pregunta');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    // Con un cambio pregunta. Seguir editando deja el borrador
+    await typing.type(screen.getByLabelText(text.front), ' editada');
+    await typing.click(screen.getByRole('button', { name: text.editNote('Primera pregunta') }));
+    const alert = await screen.findByRole('alertdialog', { name: text.unsaved.title });
+    await typing.click(within(alert).getByRole('button', { name: text.unsaved.stay }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(screen.getByLabelText(text.front)).toHaveValue('Segunda pregunta editada');
+
+    // Y salir sin guardar abre la otra
+    await typing.click(screen.getByRole('button', { name: text.editNote('Primera pregunta') }));
+    await typing.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: text.unsaved.leave,
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.getByLabelText(text.front)).toHaveValue('Primera pregunta');
+    });
+    // La segunda quedó como estaba guardada
+    expect(screen.getByRole('button', { name: text.editNote('Segunda pregunta') })).toBeVisible();
   });
 });

@@ -16,6 +16,7 @@ import { indexProducts } from '@/features/catalog/next/CourseScreenModel';
 import { BIO, COURSES } from '@/features/catalog/next/CourseScreenTestKit';
 import { CartSupportMessages, CartTable } from '@/features/cart/CartPanel';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { supportLaneText } from '@/i18n/lanes/support';
 import { JoinGroupScreen } from './JoinGroupScreen';
 import { MySupportSection } from './MySupportSection';
@@ -742,5 +743,167 @@ describe('el equipo corrige un grupo', () => {
     expect(within(dialog).queryByLabelText(manage.memberLabel)).toBeNull();
     // Nada cambió, así que los grupos no se vuelven a leer
     expect(loadGroups).toHaveBeenCalledTimes(1);
+  });
+});
+
+const group: StaffStudyGroup = {
+  id: '5f0c2f3a-7c1d-4f43-9d55-0d2f3f6a1b10',
+  name: 'Grupo de prueba',
+  code: 'ABC123',
+  createdAt: '2026-12-10T00:00:00Z',
+  liveUrl: '',
+  liveWeekday: null,
+  liveTime: '',
+  members: ['Ana', 'Beto'],
+};
+
+describe('el panel del staff, día y hora juntos y lo escrito sin guardar', () => {
+  it('un día sin hora, o una hora sin día, no se guarda y dice Elige día y hora juntos', async () => {
+    const saveStaff = vi.fn<CourseSupportApi['saveStaff']>().mockResolvedValue({ ok: true });
+    render(
+      <SupportStaffScreen
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+          saveStaff,
+        })}
+      />,
+    );
+    // Día sin hora
+    fireEvent.change(await screen.findByLabelText(text.staff.liveDay), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: text.staff.save }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Elige día y hora juntos.');
+    expect(screen.queryByText(text.staff.errors.invalid)).toBeNull();
+    expect(saveStaff).not.toHaveBeenCalled();
+    // Hora sin día
+    fireEvent.change(screen.getByLabelText(text.staff.liveDay), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(text.staff.liveTime), { target: { value: '20:00' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: text.staff.save }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(text.staff.errors.day_and_time);
+    expect(saveStaff).not.toHaveBeenCalled();
+    // Con los dos sí se guarda
+    fireEvent.change(screen.getByLabelText(text.staff.liveDay), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: text.staff.save }));
+    expect(await screen.findByText(text.staff.saved)).toBeVisible();
+    expect(saveStaff).toHaveBeenCalledTimes(1);
+    expect(saveStaff).toHaveBeenLastCalledWith(
+      BIO.subject,
+      expect.objectContaining({ liveWeekday: 4, liveTime: '20:00' }),
+    );
+  });
+
+  it('la sesión de un grupo también pide día y hora juntos antes de guardar', async () => {
+    const saveGroupLive = vi
+      .fn<CourseSupportApi['saveGroupLive']>()
+      .mockResolvedValue({ ok: true });
+    render(
+      <SupportStaffScreen
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [group] }),
+          saveGroupLive,
+        })}
+      />,
+    );
+    const row = (await screen.findByRole('rowheader', { name: /Grupo de prueba/ })).closest('tr');
+    if (!row) throw new Error('sin renglón del grupo');
+    fireEvent.change(within(row).getByLabelText(text.staff.liveTime), {
+      target: { value: '19:00' },
+    });
+    fireEvent.click(
+      within(row).getByRole('button', { name: text.staff.groups.saveFor(group.name) }),
+    );
+    expect(await within(row).findByRole('alert')).toHaveTextContent(text.staff.errors.day_and_time);
+    expect(saveGroupLive).not.toHaveBeenCalled();
+    fireEvent.change(within(row).getByLabelText(text.staff.liveDay), { target: { value: '2' } });
+    fireEvent.click(
+      within(row).getByRole('button', { name: text.staff.groups.saveFor(group.name) }),
+    );
+    expect(await within(row).findByText(text.staff.groups.saved)).toBeVisible();
+    expect(saveGroupLive).toHaveBeenCalledWith(group.id, '', 2, '19:00');
+  });
+
+  it('con algo tecleado y sin guardar, elegir otro curso pregunta antes de tirarlo', async () => {
+    const other = '7a1c0f1e-6b4a-4d2a-9d55-6f2f3f6a1b11';
+    render(
+      <SupportStaffScreen
+        loadSubjects={() =>
+          Promise.resolve([
+            { id: BIO.subject, title: 'Biología de prueba' },
+            { id: other, title: 'Histología de prueba' },
+          ])
+        }
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+        })}
+      />,
+    );
+    const unsaved = panelsLaneText.instructor.unsaved;
+    const courses = await screen.findByRole('navigation', { name: text.staff.coursesLabel });
+    const pick = (name: string) => {
+      fireEvent.click(within(courses).getByRole('button', { name: new RegExp(name) }));
+    };
+    const sheet = (name: string) => screen.queryByRole('heading', { level: 3, name });
+    expect(sheet('Biología de prueba')).toBeVisible();
+    fireEvent.change(screen.getByLabelText(text.staff.serviceHours), {
+      target: { value: 'de 9 a 21 h' },
+    });
+    // Se pregunta, y Seguir editando deja el curso y lo escrito como estaban
+    pick('Histología');
+    const dialog = await screen.findByRole('alertdialog', { name: unsaved.title });
+    // Con el aviso abierto lo de atrás queda escondido para el lector de pantalla, pero sigue ahí
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Biología de prueba', hidden: true }),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: unsaved.stay }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(screen.getByLabelText(text.staff.serviceHours)).toHaveValue('de 9 a 21 h');
+    // Salir sin guardar abre el otro curso, que llega limpio
+    pick('Histología');
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog', { name: unsaved.title })).getByRole('button', {
+        name: unsaved.leave,
+      }),
+    );
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Histología de prueba' }),
+    ).toBeVisible();
+    expect(sheet('Biología de prueba')).toBeNull();
+    expect(screen.getByLabelText(text.staff.serviceHours)).toHaveValue('');
+    // Sin cambios el curso se abre directo, sin preguntar
+    pick('Biología');
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Biología de prueba' }),
+    ).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('con cambios sin guardar el navegador pregunta antes de cerrar o recargar', async () => {
+    render(
+      <SupportStaffScreen
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+        })}
+      />,
+    );
+    const leaving = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const hours = await screen.findByLabelText(text.staff.serviceHours);
+    expect(leaving()).toBe(false);
+    fireEvent.change(hours, { target: { value: 'de 9 a 21 h' } });
+    await waitFor(() => {
+      expect(leaving()).toBe(true);
+    });
   });
 });
