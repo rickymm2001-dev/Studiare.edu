@@ -85,12 +85,39 @@ describe('funciones del admin', () => {
       ],
     });
     const result = await listAttribution(cloud, { offset: 50, rootPromoterId: USER });
-    expect(result.ok && result.value[0]?.rootAlias).toBe('P');
+    expect(result.ok && result.value.rows[0]?.rootAlias).toBe('P');
+    // El servidor de hoy no dice cuántos hay en total
+    expect(result.ok && result.value.total).toBeNull();
     expect(rpc).toHaveBeenCalledWith('admin_list_attribution', {
       p_limit: 50,
       p_offset: 50,
       p_root: USER,
     });
+  });
+
+  it('sin filtro pide la primera página de todos, y lee el total si el servidor lo manda', async () => {
+    const row = {
+      user_id: USER,
+      alias: 'A',
+      email: null,
+      source: 'alone',
+      reason: 'no_link',
+      inviter_id: null,
+      inviter_alias: null,
+      root_promoter_id: null,
+      root_alias: null,
+      created_at: '2026-12-01T00:00:00Z',
+    };
+    const { cloud, rpc } = cloudAnswering({ data: [{ ...row, total: '132' }] });
+    const result = await listAttribution(cloud);
+    expect(result.ok && result.value.total).toBe(132);
+    expect(rpc).toHaveBeenCalledWith('admin_list_attribution', {
+      p_limit: 50,
+      p_offset: 0,
+      p_root: null,
+    });
+    const empty = await listAttribution(cloudAnswering({ data: [] }).cloud);
+    expect(empty).toEqual({ ok: true, value: { rows: [], total: null } });
   });
 
   it('traduce los errores y no deja pasar filas con otra forma', async () => {

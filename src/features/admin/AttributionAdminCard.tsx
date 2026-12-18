@@ -408,7 +408,10 @@ export function AttributionAdminCard() {
         <h3 id="atribucion-lista" className="font-semibold">
           {text.attributionTitle}
         </h3>
-        <AttributionList reloadKey={String(changes)} />
+        <AttributionList
+          reloadKey={String(changes)}
+          promoters={promoters.state.status === 'ready' ? promoters.state.value : []}
+        />
       </section>
     </Card>
   );

@@ -185,7 +185,9 @@ export function CommissionsAdminScreen({
       ) : null}
 
       <Disclosure lazy title={attribution.attributionTitle} summary={copy.attributionHint}>
-        <AttributionList />
+        <AttributionList
+          promoters={promoters.state.status === 'ready' ? promoters.state.value : []}
+        />
       </Disclosure>
       <Disclosure lazy title={copy.credits.title} summary={copy.credits.hint}>
         <CreditBalances api={api} />
