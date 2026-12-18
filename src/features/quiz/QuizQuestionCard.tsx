@@ -50,9 +50,7 @@ export function QuizQuestionCard({
               <span>{kindHint(question.kind)}</span>
               {!question.graded ? <Badge variant="info">{text.openNotice}</Badge> : null}
             </span>
-            <span className="text-lg font-semibold leading-snug text-heading">
-              {question.prompt}
-            </span>
+            <span className="text-lg font-semibold leading-snug text-heading">{question.prompt}</span>
           </legend>
           {question.kind === 'fill_blank' ? (
             <TextField
