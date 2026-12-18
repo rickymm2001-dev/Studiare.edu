@@ -66,6 +66,11 @@ export const FAKE_EMAIL_KINDS = [
   'migration_welcome',
   'waitlist_early_code',
   'instructor_profile_request',
+  // Devoluciones, acceso dado a mano y aviso de apertura (20270122000004)
+  'course_refund_resolved',
+  'course_refund_done',
+  'course_access_granted',
+  'waitlist_course_open',
 ] as const;
 
 // ===================================================================== Estado

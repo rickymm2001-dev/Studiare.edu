@@ -456,6 +456,9 @@ export const adminSettingsText = {
       upcoming_updated: 'Cambió un curso próximo',
       upcoming_listed: 'Cambió la lista de cursos próximos',
       upcoming_removed: 'Quitó un curso próximo',
+      // Las de 20270122000004_student_emails.sql
+      upcoming_open_notified: 'Avisó por correo que un curso ya abrió',
+      access_email_sent: 'Avisó por correo de un acceso dado a mano',
       support_set: 'Cambió el seguimiento de un curso',
       study_group_live_set: 'Cambió un grupo de estudio',
       user_deleted: 'Borró una cuenta',

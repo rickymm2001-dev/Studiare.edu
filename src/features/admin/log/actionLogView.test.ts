@@ -55,6 +55,23 @@ describe('actionLabel', () => {
     }
   });
 
+  it('las acciones que suma la migración de los correos al alumno tienen su texto', () => {
+    const sql = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20270122000004_student_emails.sql'),
+      'utf8',
+    );
+    const start = sql.indexOf('v_current || array[');
+    const added = [...sql.slice(start, sql.indexOf(']', start)).matchAll(/'([a-z_]+)'/g)].map(
+      (match) => match[1] ?? '',
+    );
+    expect(added).toEqual(['upcoming_open_notified', 'access_email_sent']);
+    const labels: Record<string, string> = copy.actions;
+    for (const action of added) {
+      expect(labels[action], action).toBeTruthy();
+      expect(actionLabel(entry({ action }))).toBe(labels[action]);
+    }
+  });
+
   it('una bandera dice si se prendió o se apagó', () => {
     const flag = (enabled: boolean) =>
       entry({ action: 'feature_flag_set', detail: { enabled, before: !enabled } });
