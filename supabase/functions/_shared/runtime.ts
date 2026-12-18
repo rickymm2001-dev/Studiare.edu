@@ -6,6 +6,7 @@ import type {
   MercadoPagoWebhookDeps,
 } from './billingTypes.ts';
 import type { CourseCheckoutDeps } from './courseCheckout.ts';
+import type { CoursePaymentRecheckDeps } from './coursePaymentRecheck.ts';
 import type { CourseRefundDeps } from './courseRefund.ts';
 import type { PlanCheckoutDeps } from './coursePlans.ts';
 import type { CheckoutDeps, PortalDeps, StripeWebhookDeps } from './payments.ts';
@@ -185,6 +186,23 @@ export function courseRefundDeps(): CourseRefundDeps {
     log,
     authenticate: (authorization) => authenticateUser(supabase, authorization),
     rpc: (authorization, name, args) => rpcAsUser(supabase, authorization, name, args),
+  };
+}
+
+/**
+ * Volver a consultar el pago de una compra pendiente (course-payment-recheck). El permiso y la bitácora van con el token
+ * del admin. La lectura de la compra y la liquidación, con la llave de servicio, como en los avisos
+ */
+export function coursePaymentRecheckDeps(): CoursePaymentRecheckDeps {
+  const { env, supabase } = readEnv();
+  return {
+    env,
+    fetch,
+    now: () => Date.now(),
+    log,
+    authenticate: (authorization) => authenticateUser(supabase, authorization),
+    rpc: (authorization, name, args) => rpcAsUser(supabase, authorization, name, args),
+    serviceRpc: (name, args) => rpcAsService(supabase, name, args),
   };
 }
 

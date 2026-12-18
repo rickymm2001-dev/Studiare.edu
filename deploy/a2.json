@@ -357,6 +357,10 @@
     {
       "file": "supabase/migrations/20270122000002_admin_money_attention.sql",
       "note": "Cobros por atender, correos fallidos y huecos de la bitácora, de la auditoría del panel del administrador del 18 de diciembre de 2026. Un pago con un monto distinto al de la compra o que ya pertenecía a otra compra dejaba al alumno pagado y sin acceso y ninguna pantalla lo mostraba. Agrega el disparador order_incident_alert en order_incidents, que deja un aviso al admin por cada incidente de esos dos tipos (course_payment_mismatch y course_payment_conflict) sin tocar record_order_incident ni ninguna función de pago. Agrega admin_money_attention (los cobros por revisar con lo comprado, la pasarela, lo que entró, lo esperado y la cuenta), admin_grant_incident_access (da a mano el acceso de esa compra con el mismo núcleo del panel y cierra el incidente, sin marcar la orden pagada ni tocar payments, comisiones ni créditos), admin_close_money_incident_by_transfer (cierra un cobro que ya se devolvió por fuera, no mueve dinero), admin_failed_emails y admin_requeue_email (los correos fallidos sin direcciones ni contenido, y volver a poner uno en la cola). Redefine con la misma firma admin_resolve_money_incident de 20261221000001 (ahora descarta también los dos tipos nuevos y atiende su aviso), admin_remove_waitlist_entry de 20270101000001 y admin_set_alumni_review_status y admin_remove_alumni_review de 20270113000001 (el mismo cuerpo más su renglón en la bitácora, sin nombres ni correos). Suma seis tipos al CHECK de la bitácora del panel sin reemplazar la lista y dos formas de cerrar un cobro (access_granted y transfer_refunded) al CHECK de order_incident_resolutions. admin_money_incidents queda igual, la página anterior la sigue usando. Tiene drop trigger if exists y drop constraint, sin drop de tablas ni delete, y es idempotente. Aplicarla no manda ningún correo ni mueve dinero. Desde que se aplica, cada pago que no cuadre deja un aviso en Avisos. Sin ella la página cae a la lista de antes y esconde las acciones nuevas. Su archivo no lleva comprobación al final, lo que hace lo revisa admin_money_attention_test.sql"
+    },
+    {
+      "file": "supabase/migrations/20270122000003_course_payment_recheck.sql",
+      "note": "Volver a consultar el pago de una compra del carrito que se quedó pendiente, cuando el aviso de Stripe o de Mercado Pago se perdió. Agrega el tipo payment_rechecked a la bitácora del panel, admin_begin_payment_recheck (con la sesión del administrador, pide course_admin_gate y deja el renglón de la bitácora antes de hablar con la pasarela) y course_payment_recheck_target (la pasarela, la sesión o la order guardada, el estado y el vencimiento de la compra, solo con la llave de servicio). No liquida nada por sí misma. Eso lo sigue haciendo settle_course_checkout, la misma del aviso, que la Edge Function course-payment-recheck llama con un id de aviso propio. Solo agrega, sin drop de tablas ni delete, y no redefine nada. Orden. Primero esta migración, después la función course-payment-recheck y al final la página. Si la página sale antes, el botón dice que la herramienta todavía no está disponible. Escrita y sin aplicar. Pide el sí de Ricardo"
     }
   ],
   "functions": [
@@ -464,6 +468,11 @@
       "slug": "create-cart-checkout",
       "verifyJwt": true,
       "note": "Carrito. Abre una sola sesión de Stripe para varios cursos con el cupón ya aplicado por la base, un renglón por curso con su monto descontado y sin códigos de promoción de Stripe"
+    },
+    {
+      "slug": "course-payment-recheck",
+      "verifyJwt": true,
+      "note": "Volver a consultar el pago de una compra del carrito que se quedó pendiente. Solo admin, y lo revisa la base con el token de quien pide. Le pregunta a Stripe por la sesión o a Mercado Pago por la order y, si ya está pagada, liquida por el mismo camino que el aviso. Usa STRIPE_SECRET_KEY y MERCADOPAGO_ACCESS_TOKEN, las mismas de los avisos. Va después de 20270122000003_course_payment_recheck.sql. Sin publicar. Pide el sí de Ricardo"
     }
   ],
   "secrets": {

@@ -81,6 +81,8 @@ pg_migrate() {
   # 20270121000005_admin_settings_panel tampoco redefine nada de otra migración. Vuelve a armar el CHECK de la bitácora
   # con los tipos que ya tenga y repone su disparador, así que se repite sin daño
   # 20270121000008_expired_access tampoco redefine nada. Al repetirse no vuelve a sembrar el ajuste ni el tipo de correo
+  # 20270122000003_course_payment_recheck tampoco redefine nada. Vuelve a armar el CHECK de la bitácora con los tipos que
+  # ya tenga, así que se repite sin daño
   # 20270121000001_account_sanctions va al final, porque redefine has_access, lesson_playback_grant y open_plan_checkout,
   # y 20270110000001, 20261212000001 y 20261228000001 se repiten antes y las regresarían a la versión sin suspensión
   # 20270122000001_instructor_fixes va después de 20261224000001 y 20270110000001, que al repetirse regresan instr_students,
@@ -185,7 +187,8 @@ pg_migrate() {
     20270121000008_expired_access \
     20270121000001_account_sanctions \
     20270122000001_instructor_fixes \
-    20270122000002_admin_money_attention; do
+    20270122000002_admin_money_attention \
+    20270122000003_course_payment_recheck; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

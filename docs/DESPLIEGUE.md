@@ -362,6 +362,44 @@ Pruebas que lo cuidan (scripts/deploy)
   limit 20;
   ```
 
+- **20270122000003_course_payment_recheck.sql y la Edge Function course-payment-recheck.** Volver a consultar el pago de una compra del carrito que se quedó pendiente. Solo el aviso de la pasarela liquida una compra, así que si un aviso de Stripe o de Mercado Pago se pierde, el alumno pagó y la compra sigue pendiente. Desde el detalle de la compra, en Ventas, el administrador oprime «Volver a consultar el pago», la función le pregunta a la pasarela y, si ya está pagada, la liquida por el mismo camino que el aviso (settle_course_checkout, con el monto y la moneda que dice la pasarela). La migración va al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y en la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. La función va al final de functions de a2 y de la lista de plans.test.ts. Escritas, sin aplicar y sin publicar. Las dos piden el sí de Ricardo
+  - Qué agrega la migración. El tipo payment_rechecked en la bitácora del panel, admin_begin_payment_recheck (con la sesión del administrador, pide course_admin_gate y deja el renglón de la bitácora antes de hablar con la pasarela) y course_payment_recheck_target (la pasarela, la sesión o la order guardada, el estado y el vencimiento, solo con la llave de servicio). Solo agrega, sin drop de tablas ni delete, y no redefine nada
+  - Qué secretos usa la función. STRIPE_SECRET_KEY y MERCADOPAGO_ACCESS_TOKEN, los mismos que ya tienen payment-webhook-stripe, payment-webhook-mercadopago y create-cart-checkout. No hay secreto nuevo que poner. Solo lee de la pasarela (la sesión de Checkout en Stripe y la order en Mercado Pago), nunca cobra ni devuelve. Sin la llave de la pasarela de esa compra contesta not_configured
+  - Se publica con verify_jwt en true, como course-refund
+
+    ```
+    supabase functions deploy course-payment-recheck
+    ```
+
+  - Por qué pide el sí de Ricardo. Usa la llave real de Stripe y el token real de Mercado Pago, y puede dar un acceso y generar su comisión, sus créditos y su correo de compra, igual que un aviso
+  - Orden. Primero la migración, después la función y al final la página. Si la página sale antes, el botón contesta que la herramienta todavía no está disponible. Si la función sale antes que la migración, contesta lo mismo
+  - Lo que contesta, sin datos del pagador ni de la tarjeta
+    - paid. La pasarela ya tenía el pago y la compra quedó pagada en ese momento
+    - already_paid. La compra ya estaba pagada. No se vuelve a liquidar
+    - still_pending. La pasarela todavía no tiene el pago. Trae el vencimiento si lo hay
+    - closed. La compra ya estaba vencida, fallida o cancelada, o la pasarela dio la sesión o la order por vencida o cancelada y la compra se cerró, como lo habría hecho su aviso
+    - amount_mismatch. Se pagó un monto distinto al de la compra. No se da acceso y queda el incidente, igual que con el aviso
+    - needs_review. El pago existe y la base lo dejó como incidente (pagada después de cerrada, o un cobro que ya es de otra compra). Se revisa en la pasarela
+    - no_reference. La compra nunca abrió su página de pago, o es de la cuenta anterior de Mercado Pago y guarda una preferencia en lugar de una order
+    - not_found. La compra no existe
+    - provider (la pasarela no contestó) y not_configured (falta la llave, la migración o la función)
+  - No duplica. El id de aviso de la consulta es propio, `recheck:<compra>:paid` en Stripe y `recheck:<order>:<estado>` en Mercado Pago, así que no choca con el de la pasarela. Si el aviso de verdad llega después, la base contesta already_paid y no repite el acceso, la comisión, los créditos ni el correo. Lo prueba supabase/tests/course_payment_recheck_test.sql, sección R6
+  - En Stripe la compra queda con la hora de la consulta como hora de pago, porque la sesión no trae la hora del cobro. En Mercado Pago queda con la hora de la order, igual que con su aviso
+  - Cada consulta deja un renglón payment_rechecked en la bitácora del panel con quién consultó, de qué alumno, de qué compra y en qué estado estaba, sin correos. Mientras la página no le ponga nombre a ese tipo, en la bitácora global sale como «Acción payment_rechecked», dentro de Otras
+  - Esta consulta de solo lectura confirma, después de aplicar la migración, que las dos funciones quedaron cerradas a quien no debe y que la bitácora acepta el tipo nuevo
+
+  ```sql
+  select p.proname, p.prosecdef as security_definer,
+    has_function_privilege('anon', p.oid, 'execute') as anon_ejecuta,
+    has_function_privilege('authenticated', p.oid, 'execute') as sesion_ejecuta,
+    has_function_privilege('service_role', p.oid, 'execute') as servicio_ejecuta,
+    (select pg_get_constraintdef(c.oid) like '%payment_rechecked%' from pg_constraint c
+      where c.conname = 'admin_course_actions_action_check') as bitacora_lista
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and p.proname in ('admin_begin_payment_recheck', 'course_payment_recheck_target');
+  ```
+
 - **20270121000009_lesson_seen_marks.sql.** Que el avance de las clases exista de verdad. Los videos están en YouTube y en ese modo no se guardaba progreso, así que lesson_progress estaba vacía y Mis cursos, Inicio y la regla de devoluciones no tenían datos. Redefine con la misma firma record_lesson_progress y lesson_watch_percent para que cuenten también las partes de YouTube, con los mismos topes. Agrega la tabla lesson_seen_marks (la marca a mano de clase vista, aparte de lo reproducido), set_lesson_seen, my_lesson_progress y la función interna lesson_reported_percent. No toca course_order_watch_stats ni la regla de devoluciones. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, con comprobación al final (en el plan y en PREGRADO_CHECKS), y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh, porque 20261212000001 al repetirse regresa las dos funciones a su versión anterior. NO está aplicada a la base real y pide el sí de Ricardo
   - Orden. Primero la migración, después la Edge Function lesson-playback publicada de nuevo y al final la página. lesson-progress no cambia de código, no hace falta publicarla
   - Si lesson-playback sale antes que la migración, el reproductor avisa y la base contesta no_video. La página deja de avisar de esa clase hasta que se recarga y no pasa nada más

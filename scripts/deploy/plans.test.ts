@@ -272,6 +272,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
     // Todas las funciones del repo que usan withMonitoring están en el plan, ni una menos. Las de pregrado
     // nacieron después de B15 y las publica el plan de pregrado (bloque A2), no este
     const afterB15 = new Set([
+      'course-payment-recheck',
       'course-refund',
       'create-cart-checkout',
       'create-course-checkout',
@@ -852,6 +853,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'lesson_seen_marks',
         'instructor_fixes',
         'admin_money_attention',
+        'course_payment_recheck',
       ],
       functions: [
         'lesson-playback',
@@ -875,6 +877,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'ai-batch',
         'create-plan-checkout',
         'create-cart-checkout',
+        'course-payment-recheck',
       ],
     },
   ];

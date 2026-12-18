@@ -695,7 +695,7 @@ const done = (line: string) => text(line, 200);
 
 /** Llama a la base. 22023 (la compra o la orden no existe) devuelve null. Otro fallo lanza para reintentar */
 async function applyRpc(
-  deps: CourseWebhookDeps,
+  deps: Pick<CourseWebhookDeps, 'log' | 'rpc'>,
   name: string,
   args: Json,
 ): Promise<{ data: unknown } | null> {
@@ -801,6 +801,35 @@ export async function handleCartEvent(
   }
 }
 
+/**
+ * Liquida una compra del carrito con una sesión de Checkout que Stripe ya da por pagada. Es el único lugar que arma
+ * los argumentos de settle_course_checkout para Stripe. Lo usan el aviso (handleCartEvent) y la consulta del admin de un
+ * pago que se quedó pendiente (coursePaymentRecheck.ts), que solo cambian la hora del pago, el id del aviso y lo que se
+ * guarda de él. Devuelve el status de la base, o Sin compra si no existe. Lanza si la base falla
+ */
+export async function settleCartSession(
+  deps: Pick<CourseWebhookDeps, 'log' | 'rpc'>,
+  session: Json,
+  input: { checkoutId: string; paidAt: string; eventId: string; payload: Json },
+): Promise<string> {
+  const settled = await applyRpc(deps, 'settle_course_checkout', {
+    p_checkout: input.checkoutId,
+    p_paid_at: input.paidAt,
+    p_payment_intent: idOf(session.payment_intent),
+    p_amount_cents: asNumber(session.amount_total),
+    p_currency: asString(session.currency),
+    p_event_id: input.eventId,
+    p_payload: input.payload,
+  });
+  const status = asString(asRecord(settled?.data).status) ?? 'Sin compra';
+  if (status === 'amount_mismatch' || status === 'closed' || status === 'intent_conflict') {
+    deps.log(
+      `El pago de la compra ${input.checkoutId} quedó como incidente ${status}. Revísalo en Stripe`,
+    );
+  }
+  return status;
+}
+
 async function sessionEvent(
   event: Json,
   eventId: string,
@@ -827,21 +856,12 @@ async function sessionEvent(
   const paid =
     type === 'checkout.session.async_payment_succeeded' || object.payment_status === 'paid';
   if (paid) {
-    const settled = await applyRpc(deps, 'settle_course_checkout', {
-      p_checkout: checkoutId,
-      p_paid_at: unixToIso(event.created) ?? new Date(deps.now()).toISOString(),
-      p_payment_intent: idOf(object.payment_intent),
-      p_amount_cents: asNumber(object.amount_total),
-      p_currency: asString(object.currency),
-      p_event_id: eventId,
-      p_payload: storedEvent(event),
+    const status = await settleCartSession(deps, object, {
+      checkoutId,
+      paidAt: unixToIso(event.created) ?? new Date(deps.now()).toISOString(),
+      eventId,
+      payload: storedEvent(event),
     });
-    const status = asString(asRecord(settled?.data).status) ?? 'Sin compra';
-    if (status === 'amount_mismatch' || status === 'closed' || status === 'intent_conflict') {
-      deps.log(
-        `El pago de la compra ${checkoutId} quedó como incidente ${status}. Revísalo en Stripe`,
-      );
-    }
     return done(status);
   }
   // Completada sin pagar. La ficha de OXXO o los datos de SPEI ya salieron

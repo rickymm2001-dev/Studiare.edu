@@ -319,6 +319,38 @@ export const panelsLaneText = {
         incidents: 'Avisos de pago',
         person: 'Abrir su ficha en Personas',
         personFor: (name: string) => `Abrir la ficha de ${name} en Personas`,
+        // Volver a consultar el pago de una compra del carrito que se quedó pendiente (course-payment-recheck). Sale solo
+        // en una compra pendiente del carrito. Ningún texto lleva datos del pagador ni montos
+        recheck: {
+          title: 'Pago pendiente',
+          hint: 'Si el alumno ya pagó y la compra sigue pendiente, vuelve a preguntarle a la pasarela.',
+          button: 'Volver a consultar el pago',
+          confirmTitle: '¿Volver a consultar el pago?',
+          confirmBody:
+            'Le preguntamos a la pasarela por esta compra. Si ya está pagada, queda pagada y el alumno recibe su acceso. Si la pasarela ya la dio por vencida o cancelada, la compra se cierra. La consulta queda en la bitácora.',
+          confirm: 'Consultar',
+          busy: 'Consultando…',
+          outcomes: {
+            paid: 'La pasarela ya tenía el pago. La compra quedó pagada y abajo está el acceso que generó. La lista lo muestra cuando vuelvas a buscar.',
+            already_paid: 'Esta compra ya estaba pagada. No se cambió nada.',
+            still_pending: 'La pasarela todavía no tiene el pago. La compra sigue pendiente.',
+            closed:
+              'Esta compra ya no admite pago, porque venció o se canceló. Si el alumno todavía la quiere, tiene que comprar de nuevo.',
+            amount_mismatch:
+              'La pasarela tiene un pago por un monto distinto al de la compra. No se dio acceso y quedó un aviso de pago para revisarlo.',
+            needs_review:
+              'La pasarela tiene un pago que no se pudo aplicar a esta compra. No se dio acceso y quedó un aviso de pago para revisarlo.',
+            no_reference:
+              'Esta compra no tiene una sesión de pago que consultar. El alumno no llegó a abrir la página de pago, o la compra es de la cuenta anterior de Mercado Pago.',
+            not_found: 'Esa compra ya no existe.',
+          },
+          stillPendingUntil: (when: string) =>
+            `La pasarela todavía no tiene el pago. La compra sigue pendiente y vence el ${when}.`,
+          // La función sin publicar, sin su migración o sin la llave de la pasarela. No es la conexión de quien consulta
+          unavailable:
+            'Esta herramienta todavía no está disponible en el servidor. Llega con su próxima actualización. No es un problema de tu conexión.',
+          provider: 'La pasarela no contestó. Vuelve a intentarlo en unos minutos.',
+        },
       },
     },
     /** Bajo la dirección de una entrada del blog que ya está publicada, que por eso no se puede cambiar */
