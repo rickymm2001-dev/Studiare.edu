@@ -182,6 +182,42 @@
   }
 }
 
+/* Con más materias de las que caben en un renglón, la franja las acomoda en varios también en escritorio */
+@media (width >= 64rem) {
+  .lm .lm-band__list--wrap {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem 2.75rem;
+  }
+}
+
+/* Cada materia lleva a su ficha. El enlace conserva la letra de la franja y se subraya al pasar o al enfocar */
+.lm .lm-band__list a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.lm .lm-band__list a:hover,
+.lm .lm-band__list a:focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+/* Mientras llega el catálogo la franja guarda su alto con tres barras, para que la página no brinque */
+.lm-band__bone {
+  width: min(11rem, 26%);
+  height: 1.2em;
+  border-radius: 0.5rem;
+  background: rgb(255 255 255 / 0.18);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lm-band__bone {
+    animation: lm-pulse 1.4s ease-in-out infinite;
+  }
+}
+
 /* La materia que todavía no abre lleva su aviso chico y elevado, en peso normal */
 .lm-band__soon {
   position: relative;
@@ -1183,6 +1219,15 @@
     grid-row: span 2;
     grid-template-rows: subgrid;
     gap: 2.15rem;
+  }
+}
+
+/* Con el simulador apagado quedan dos herramientas, centradas y con el ancho que tendrían de tres */
+@media (width >= 64rem) {
+  .lm-tools--two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 66.6667%;
+    margin-inline: auto;
   }
 }
 

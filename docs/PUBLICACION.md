@@ -214,7 +214,7 @@ Sale con 0 si todo pasa, con 1 si algo falla y con 2 si los argumentos no sirven
 | Encabezados de `/` | Política de seguridad con `default-src 'self'` y `frame-ancestors 'none'`, HSTS de un año sin `includeSubDomains` ni `preload`, `nosniff`, `X-Frame-Options DENY`, `Referrer-Policy` y `Permissions-Policy` |
 | Un archivo de `/assets/` | Caché de un año e inmutable |
 | `/sw.js` y `/manifest.webmanifest` | 200, sin caché inmutable, y el manifest con `scope` y `start_url` iguales a `/` |
-| `/robots.txt` y `/sitemap.xml` | En producción, permite indexar, nombra el mapa del sitio y trae solo la portada, porque el aviso de privacidad y los términos comparten el index.html y su canonical es la portada. Siguen abiertos y enlazados. En vista previa, `Disallow: /` y sin mapa |
+| `/robots.txt` y `/sitemap.xml` | En producción, permite indexar, nombra el mapa del sitio y trae la portada, la tienda de cursos (`/cursos`) y las tres páginas legales (`/privacidad`, `/terminos` y `/devoluciones`), que ponen su propio título, descripción y canonical al abrirse. Las fichas de cada curso no van porque viven en la base y el build no la consulta, y `/blog` entra cuando su bandera nazca prendida en producción. En el ENARM, en pausa, trae solo la portada. En vista previa, `Disallow: /` y sin mapa |
 | `/og-image.png` | 200, imagen PNG de menos de 300 KB |
 | `--apple` | El archivo con el que Apple verifica el dominio, y que no sea la portada |
 | `--supabase DIRECCIÓN` | `ai-proxy` contesta 204 al origen del sitio y 403 a uno ajeno |

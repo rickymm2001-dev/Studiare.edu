@@ -1,7 +1,8 @@
 // Las tres herramientas de estudio, en tres columnas (rediseño de Ricardo del 13 de diciembre de 2026). Cada una lleva
 // su texto y, debajo, una mini maqueta hecha en HTML y CSS con datos de ejemplo. La leyenda de ilustración va una
 // sola vez, visible, bajo las tres. No promete calificaciones. El nivel de dificultad con IA va marcado como
-// próximamente. El texto vive en src/i18n/lanes/landing.ts
+// próximamente. El simulador de parcial solo sale con su bandera (partialExam), y sin él quedan dos columnas. El texto
+// vive en src/i18n/lanes/landing.ts
 import { Check, Sparkles, Timer } from 'lucide-react';
 import { landingLaneText } from '@/i18n/lanes/landing';
 
@@ -93,7 +94,8 @@ const TOOLS = [
   { id: 'tool-simulators', copy: tools.simulators, Mock: SimulatorMock },
 ] as const;
 
-export function ToolsSection() {
+export function ToolsSection({ examEnabled }: { examEnabled: boolean }) {
+  const shown = examEnabled ? TOOLS : TOOLS.filter((tool) => tool.id !== 'tool-simulators');
   const [titleFirst, titleSecond] = text.toolsTitle;
   const [introFirst, introSecond] = text.toolsIntro;
   return (
@@ -111,8 +113,8 @@ export function ToolsSection() {
           {introFirst} <br className="lm-br" />
           {introSecond} <strong>{text.toolsIntroStrong}</strong>.
         </p>
-        <div className="lm-tools">
-          {TOOLS.map(({ id, copy, Mock: ToolMock }) => (
+        <div className={`lm-tools${shown.length === 2 ? ' lm-tools--two' : ''}`}>
+          {shown.map(({ id, copy, Mock: ToolMock }) => (
             <article key={id} className="lm-tool" aria-labelledby={id}>
               <div className="lm-tool__copy">
                 <h3 id={id}>{copy.title}</h3>

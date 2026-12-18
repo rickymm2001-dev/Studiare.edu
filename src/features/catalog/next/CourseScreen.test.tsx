@@ -8,8 +8,11 @@ import { useCloud } from '@/app/cloudState';
 import type { AlumniReviewsApi } from '@/data/alumniReviews/alumniReviews';
 import type { AccessEntry, MyAccessResult } from '@/data/catalog/myCourses';
 import type { PublicReviewsResult } from '@/data/catalog/reviews';
+import type { StoreCatalog, StoreLesson } from '@/data/catalog/storeCatalog';
 import { addToCart, CART_MAX_LINES, readCart, resetCartMemory } from '@/data/commerce/cartStore';
 import { t } from '@/i18n/es-MX';
+import { contentLaneText } from '@/i18n/lanes/content';
+import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { CourseScreen, type CourseScreenProps } from './CourseScreen';
 import { BIO, CHEM, COURSES, KIT_PRICES, UNKNOWN_PRODUCT } from './CourseScreenTestKit';
@@ -27,6 +30,7 @@ const text = courseDetailLaneText;
 const cartText = t.lanes.cart;
 const NOW = new Date('2027-01-15T12:00:00Z');
 const price = (mxn: number) => t.billing.price(mxn);
+const minutes = (seconds: number) => contentLaneText.store.duration(seconds);
 const loadCatalog = () => Promise.resolve({ ok: true as const, catalog: COURSES });
 const noAccess = (): Promise<MyAccessResult> => Promise.resolve({ ok: true, access: [] });
 const grant = (patch: Partial<AccessEntry>): AccessEntry => ({
@@ -75,7 +79,8 @@ function open(props: Partial<CourseScreenProps> = {}, entry = '/cursos/biologia-
 }
 
 const ready = () => screen.findByRole('heading', { level: 1, name: 'Biología de prueba' });
-const unitToggle = (name: string) => screen.getByRole('button', { name });
+/** El botón de una unidad. Su nombre empieza con el título y sigue con cuánto dura */
+const unitToggle = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
 const unit = (slug: string) =>
   document.querySelector<HTMLElement>(`[data-unit="${slug}"]`) as HTMLElement;
 const lessonRow = (id: string) =>
@@ -231,9 +236,10 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     open();
     await ready();
     expect(screen.getByRole('heading', { level: 2, name: text.units.title })).toBeVisible();
+    // Cada unidad dice cuánto suman sus clases. La que no tiene clases no dice nada
     expect(screen.getAllByRole('heading', { level: 3 }).map((node) => node.textContent)).toEqual([
-      'La célula',
-      'El núcleo',
+      `La célula · ${minutes(2400)}`,
+      `El núcleo · ${minutes(600)}`,
       'El tejido',
     ]);
     expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'true');
@@ -622,5 +628,175 @@ describe('Ficha nueva de un curso, carga, error y curso inexistente', () => {
     open({ loadAccess: () => Promise.reject(new Error('sin red')) });
     await ready();
     expect(buyCourse()).toBeVisible();
+  });
+});
+
+describe('Ficha nueva de un curso, duración y ahorro', () => {
+  const bio = () => {
+    const [subject] = COURSES.subjects;
+    if (!subject) throw new Error('sin curso de prueba');
+    return subject;
+  };
+  /** El catálogo de prueba con las clases de Biología cambiadas, y si se pide con otro precio de curso completo */
+  const variant = (
+    patch: (lesson: StoreLesson) => Partial<StoreLesson>,
+    coursePriceMxn?: number,
+  ): StoreCatalog => {
+    const subject = bio();
+    return {
+      subjects: [
+        {
+          ...subject,
+          offer:
+            subject.offer && coursePriceMxn !== undefined
+              ? { ...subject.offer, priceMxn: coursePriceMxn }
+              : subject.offer,
+          blocks: subject.blocks.map((block) => ({
+            ...block,
+            lessons: block.lessons.map((lesson) => ({ ...lesson, ...patch(lesson) })),
+          })),
+        },
+      ],
+    };
+  };
+  const using = (catalog: StoreCatalog) => () => Promise.resolve({ ok: true as const, catalog });
+  const facts = () => document.querySelector<HTMLElement>('[data-course-facts]');
+  const saving = () => document.querySelector<HTMLElement>('[data-course-saving]');
+
+  it('bajo el título dice cuántas unidades y clases trae y cuánto video suman', async () => {
+    open();
+    await ready();
+    expect(facts()).toHaveTextContent(
+      [
+        courseCatalogLaneText.card.units(3),
+        courseCatalogLaneText.card.lessons(5),
+        text.facts.video(minutes(3000)),
+      ].join(' · '),
+    );
+  });
+
+  it('cada clase dice cuánto dura, en formato corto', async () => {
+    open({
+      loadCatalog: using(
+        variant((lesson) => (lesson.id === BIO.lesson2 ? { durationSeconds: 1080 } : {})),
+      ),
+    });
+    await ready();
+    expect(lessonRow(BIO.lesson2).querySelector('[data-lesson-duration]')).toHaveTextContent(
+      '18 min',
+    );
+    expect(lessonRow(BIO.lesson1).querySelector('[data-lesson-duration]')).toHaveTextContent(
+      '10 min',
+    );
+  });
+
+  it('una clase de 133860 segundos no muestra su duración y no entra a la suma de la unidad ni del curso', async () => {
+    open({
+      loadCatalog: using(
+        variant((lesson) => (lesson.id === BIO.lesson2 ? { durationSeconds: 133860 } : {})),
+      ),
+    });
+    await ready();
+    expect(lessonRow(BIO.lesson2).querySelector('[data-lesson-duration]')).toBeNull();
+    expect(lessonRow(BIO.lesson3).querySelector('[data-lesson-duration]')).not.toBeNull();
+    // La unidad suma las otras tres clases y avisa que el total no está completo
+    expect(unit('unidad-a').querySelector('[data-unit-duration]')).toHaveTextContent(
+      text.facts.unitAtLeast(minutes(1800)),
+    );
+    expect(facts()).toHaveTextContent(text.facts.videoAtLeast(minutes(2400)));
+    expect(document.querySelector('[data-course-screen]')?.textContent).not.toMatch(/37 h/);
+  });
+
+  it('sin ninguna duración registrada no dice nada de tiempo', async () => {
+    open({ loadCatalog: using(variant(() => ({ durationSeconds: null }))) });
+    await ready();
+    expect(document.querySelector('[data-lesson-duration]')).toBeNull();
+    expect(document.querySelector('[data-unit-duration]')).toBeNull();
+    expect(facts()).toHaveTextContent(
+      [courseCatalogLaneText.card.units(3), courseCatalogLaneText.card.lessons(5)].join(' · '),
+    );
+    expect(facts()?.textContent).not.toMatch(/video/);
+  });
+
+  it('con todas las clases a la venta dice el ahorro frente a comprarlas por separado, con los precios del catálogo', async () => {
+    // Cuatro clases de paga al precio de prueba y el curso un poco más barato que su suma
+    const separate = KIT_PRICES.lesson * 4;
+    const catalog = variant(
+      (lesson) =>
+        lesson.id === BIO.lesson4
+          ? { offer: { productId: UNKNOWN_PRODUCT, priceMxn: KIT_PRICES.lesson, accessMonths: 12 } }
+          : {},
+      separate - 62,
+    );
+    open({ loadCatalog: using(catalog) });
+    await ready();
+    expect(saving()).toHaveAttribute('data-course-saving', 'lessons');
+    expect(saving()).toHaveTextContent(
+      text.saving.lessons(price(62), Math.floor((100 * 62) / separate)),
+    );
+  });
+
+  it('si una clase no se vende suelta compara contra las unidades', async () => {
+    const separate = KIT_PRICES.unitA + KIT_PRICES.unitB;
+    open({ loadCatalog: using(variant(() => ({}), separate - 216)) });
+    await ready();
+    expect(saving()).toHaveAttribute('data-course-saving', 'units');
+    expect(saving()).toHaveTextContent(
+      text.saving.units(price(216), Math.floor((100 * 216) / separate)),
+    );
+  });
+
+  it('si el curso completo no sale más barato no promete ahorro', async () => {
+    open();
+    await ready();
+    expect(saving()).toBeNull();
+  });
+
+  it('a quien ya tiene el curso no le dice cuánto ahorraría', async () => {
+    const separate = KIT_PRICES.unitA + KIT_PRICES.unitB;
+    open({
+      loadCatalog: using(variant(() => ({}), separate - 216)),
+      loadAccess: withAccess(grant({})),
+    });
+    await ready();
+    expect(saving()).toBeNull();
+  });
+});
+
+describe('Ficha nueva de un curso, lo que lee un buscador', () => {
+  const description = () =>
+    document.head.querySelector('meta[name="description"]')?.getAttribute('content') ?? null;
+  const canonical = () =>
+    document.head.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null;
+
+  it('cada curso pone su título, su descripción y su dirección canónica, y los quita al salir', async () => {
+    const view = open();
+    await ready();
+    expect(document.title).toBe(t.app.documentTitle('Biología de prueba'));
+    expect(description()).toBe('Descripción del curso de prueba.');
+    expect(canonical()).toBe(`${window.location.origin}/cursos/biologia-de-prueba`);
+    view.unmount();
+    expect(description()).toBeNull();
+    expect(canonical()).toBeNull();
+  });
+
+  it('un curso sin descripción propia arma una con su nombre y sus conteos', async () => {
+    open({}, '/cursos/quimica-de-prueba');
+    await screen.findByRole('heading', { level: 1, name: 'Química de prueba' });
+    expect(description()).toBe(
+      text.seo.description(
+        'Química de prueba',
+        courseCatalogLaneText.card.units(1),
+        courseCatalogLaneText.card.lessons(1),
+      ),
+    );
+    expect(canonical()).toBe(`${window.location.origin}/cursos/quimica-de-prueba`);
+  });
+
+  it('un curso que no existe no deja descripción ni dirección canónica', async () => {
+    open({}, '/cursos/no-existe');
+    await screen.findAllByText(t.lanes.catalog.detail.notFoundTitle);
+    expect(description()).toBeNull();
+    expect(canonical()).toBeNull();
   });
 });

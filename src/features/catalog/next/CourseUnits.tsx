@@ -4,15 +4,17 @@
 // Agregar el curso o una unidad saca del carrito lo que queda incluido, porque el servidor rechaza un carrito con dos
 // productos que se traslapan (cart_overlap). Las medidas en px son las de la lámina a 1280 px de ancho
 import { Check } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { AccessEntry } from '@/data/catalog/myCourses';
 import type { StoreBlock, StoreLesson, StoreSubject } from '@/data/catalog/storeCatalog';
 import { CART_MAX_LINES, removeFromCart } from '@/data/commerce/cartStore';
+import { courseDurations, saneLessonSeconds } from '@/engines/courseFacts';
 import { useCartIds } from '@/features/cart/useCart';
 import { lessonPath } from '@/features/store/paths';
 import { t } from '@/i18n/es-MX';
 import { cartLaneText } from '@/i18n/lanes/cart';
+import { contentLaneText } from '@/i18n/lanes/content';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { cn } from '@/ui/cn';
 import { addWithCovered } from './courseCartActions';
@@ -27,6 +29,10 @@ import {
 } from './CourseScreenModel';
 
 const text = courseDetailLaneText.units;
+const facts = courseDetailLaneText.facts;
+const duration = contentLaneText.store.duration;
+/** La duración junto al título de una clase o de una unidad, en gris y sin partirse */
+const durationText = 'font-normal whitespace-nowrap text-fg-muted';
 
 /** La letra de la lista, 12.4 px con renglón de 15 px */
 const listText = 'text-[0.775rem] leading-[0.9375rem]';
@@ -249,6 +255,8 @@ export function CourseUnits({
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const [announce, setAnnounce] = useState('');
   const [failure, setFailure] = useState<{ productId: string; message: string } | null>(null);
+  // Cuánto dura cada unidad. Una clase sin duración, o con una que no es creíble, no se muestra ni se suma
+  const unitDurations = useMemo(() => courseDurations(subject).units, [subject]);
 
   // La unidad pedida en la dirección se acerca a la vista cuando no es la primera
   const asked = unitSlug ? subject.blocks.find((block) => block.slug === unitSlug) : undefined;
@@ -297,11 +305,18 @@ export function CourseUnits({
 
   const lessonRow = (block: StoreBlock, lesson: StoreLesson) => {
     const state = lessonState(subject, block, lesson, context);
+    const seconds = saneLessonSeconds(lesson.durationSeconds);
     return (
       <li key={lesson.id} data-lesson={lesson.id}>
         <div className="flex items-baseline">
           <span className="min-w-0 py-[14.5px] break-words text-fg lg:py-[4.75px]">
             {lesson.title}
+            {seconds === null ? null : (
+              <span data-lesson-duration="" className={durationText}>
+                {' · '}
+                {duration(seconds)}
+              </span>
+            )}
           </span>
           <span
             aria-hidden
@@ -357,6 +372,7 @@ export function CourseUnits({
             const open = toggled.get(block.id) ?? block.id === defaultOpen;
             const state = unitState(subject, block, context);
             const panelId = `clases-${block.id}`;
+            const total = unitDurations.get(block.id);
             return (
               <li key={block.id} id={`unidad-${block.id}`} data-unit={block.slug}>
                 <div className="flex items-baseline">
@@ -371,7 +387,17 @@ export function CourseUnits({
                       className="flex w-full cursor-pointer items-baseline rounded-sm py-[14.5px] ps-[9.6px] text-left font-bold lg:py-[6px]"
                     >
                       <Caret open={open} />
-                      <span className="min-w-0 break-words">{block.title}</span>
+                      <span className="min-w-0 break-words">
+                        {block.title}
+                        {total && total.counted > 0 ? (
+                          <span data-unit-duration="" className={durationText}>
+                            {' · '}
+                            {total.missing > 0
+                              ? facts.unitAtLeast(duration(total.seconds))
+                              : duration(total.seconds)}
+                          </span>
+                        ) : null}
+                      </span>
                     </button>
                   </h3>
                   <RowAction

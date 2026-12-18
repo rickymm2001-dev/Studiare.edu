@@ -1,7 +1,7 @@
 // Portada pública de pregrado, replanteo del 10 de diciembre de 2026 (docs/REPLANTEO_ESTRUCTURA.md), dirección
-// Lámina. Lo primero que ve quien no tiene sesión. Vende el estudio completo y sus tres herramientas (repaso
-// espaciado, notas que se vuelven tarjetas y simuladores) y muestra el catálogo con precios, que salen de la base
-// y nunca de aquí. El encabezado, el héroe, la franja de materias, el catálogo y las herramientas siguen el rediseño
+// Lámina. Lo primero que ve quien no tiene sesión. Vende el estudio completo y sus herramientas (repaso espaciado,
+// notas que se vuelven tarjetas y, solo con la bandera partialExam, el simulador de parcial) y muestra el catálogo con
+// precios, que salen de la base y nunca de aquí. La franja de materias sale del mismo catálogo, que se lee una vez. El encabezado, el héroe, la franja de materias, el catálogo y las herramientas siguen el rediseño
 // de Ricardo del 13 de diciembre de 2026. Orden: barra clara, héroe, materias, catálogo, herramientas, la pantalla de
 // la clase, cómo funciona la clase, planes (solo con la bandera coursePlans), invita y gana (solo con referralRewards), preguntas, cierre y pie. La sección
 // ¿Quiénes somos? salió de la portada el 14 de diciembre de 2026, Ricardo la tachó en su lámina 14. Sus componentes
@@ -16,6 +16,8 @@ import logoDarkUrl from '@/assets/brand/studiare-logo-dark.png';
 import { BRAND } from '@/config/brand';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { catalogPath } from '@/features/store/paths';
+import { useLoaded } from '@/features/store/useLoaded';
+import { useUpcomingCourses } from '@/features/waitlist/useUpcomingCourses';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { blogPaths } from '@/i18n/lanes/publicPaths';
@@ -27,6 +29,7 @@ import { LandingNav, type LandingNavItem } from './LandingNav';
 import { LandingPlans } from './LandingPlans';
 import { ReferralSection } from './ReferralSection';
 import { ScreensSection } from './ScreensSection';
+import { SubjectsBand } from './SubjectsBand';
 import { ToolsSection } from './ToolsSection';
 import {
   loadLandingCatalog,
@@ -51,6 +54,8 @@ export interface PregradoLandingProps {
   referralEnabled?: () => boolean;
   /** Se pasa en pruebas. Por omisión lee la bandera blog */
   blogEnabled?: () => boolean;
+  /** Se pasa en pruebas. Por omisión lee la bandera partialExam, la del simulador de parcial */
+  examEnabled?: () => boolean;
   /** Se pasa en pruebas. Por omisión lee los cursos próximos del servidor */
   loadUpcoming?: LoadUpcoming;
 }
@@ -61,8 +66,14 @@ export function PregradoLanding({
   plansEnabled = () => isFeatureEnabled('coursePlans'),
   referralEnabled = () => isFeatureEnabled('referralRewards'),
   blogEnabled = () => isFeatureEnabled('blog'),
+  examEnabled = () => isFeatureEnabled('partialExam'),
   loadUpcoming,
 }: PregradoLandingProps) {
+  // El simulador de parcial solo se anuncia si ya está prendido. Apagado, ni el titular ni las herramientas lo nombran
+  const showExam = examEnabled();
+  // El catálogo y los cursos próximos se piden una vez y los usan la franja de materias y las tarjetas con precios
+  const catalog = useLoaded(loadCatalog);
+  const upcoming = useUpcomingCourses(loadUpcoming);
   const showPlans = plansEnabled();
   const showReferral = referralEnabled();
   const showBlog = blogEnabled();
@@ -91,7 +102,7 @@ export function PregradoLanding({
       <section id="inicio" aria-labelledby="hero-title" className="lm-hero">
         <div className="ld-container lm-hero__wrap">
           <h1 id="hero-title" tabIndex={-1} className="lm-hero__title outline-none">
-            {text.title}
+            {showExam ? text.title : text.titleWithoutExam}
           </h1>
           <div className="lm-hero__grid">
             <div className="lm-hero__copy">
@@ -119,25 +130,11 @@ export function PregradoLanding({
         </div>
       </section>
 
-      <section aria-labelledby="materias-titulo" className="lm-band">
-        <div className="ld-container">
-          <h2 id="materias-titulo" className="sr-only">
-            {text.subjectsLabel}
-          </h2>
-          <ul className="lm-band__list">
-            {text.subjects.map(([subject, soon]) => (
-              <li key={subject}>
-                {subject}
-                {soon ? <span className="lm-band__soon"> {text.subjectSoon}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      <SubjectsBand state={catalog.state} upcoming={upcoming} />
 
-      <LandingCatalog load={loadCatalog} {...(loadUpcoming ? { loadUpcoming } : {})} />
+      <LandingCatalog state={catalog.state} retry={catalog.retry} upcoming={upcoming} />
 
-      <ToolsSection />
+      <ToolsSection examEnabled={showExam} />
 
       <ScreensSection />
 

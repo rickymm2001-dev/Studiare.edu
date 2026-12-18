@@ -20,6 +20,7 @@ import { LandingScreen } from './LandingScreen';
 import { PregradoLanding, type PregradoLandingProps } from './PregradoLanding';
 import {
   FEATURED_SUBJECT_SLUGS,
+  bandSubjects,
   lowestPrice,
   pickFeaturedSubjects,
   subjectPrices,
@@ -65,13 +66,47 @@ describe('portada pública de pregrado, texto y reglas', () => {
     );
     const headings = screen.getAllByRole('heading', { level: 1 });
     expect(headings).toHaveLength(1);
-    expect(headings[0]).toHaveTextContent(text.title);
+    // El simulador de parcial está apagado por omisión, así que el titular no lo promete
+    expect(headings[0]).toHaveTextContent(text.titleWithoutExam);
   });
 
-  it('el titular nombra las tres herramientas', () => {
-    expect(text.title).toMatch(/repetición espaciada/i);
-    expect(text.title).toMatch(/apuntes/i);
+  it('el titular nombra las tres herramientas, y los simuladores solo con la bandera partialExam', () => {
+    for (const title of [text.title, text.titleWithoutExam]) {
+      expect(title).toMatch(/repetición espaciada/i);
+      expect(title).toMatch(/apuntes/i);
+    }
     expect(text.title).toMatch(/simuladores/i);
+    expect(text.titleWithoutExam).not.toMatch(/simulad/i);
+    expect(text.titleWithoutExam).toMatch(/cuestionarios/i);
+    renderLanding({ examEnabled: () => true });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(text.title);
+    cleanup();
+    renderLanding({ examEnabled: () => false });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(text.titleWithoutExam);
+  });
+
+  it('con el simulador apagado la portada no lo nombra en ningún lado, salvo en los planes', async () => {
+    const { container } = renderLanding({ examEnabled: () => false });
+    await screen.findByRole('list', { name: text.catalog.regionLabel });
+    expect(container.textContent).not.toMatch(/simulad/i);
+  });
+
+  it('por omisión lee la bandera partialExam, que hoy está apagada en los tres entornos', () => {
+    for (const appEnv of ['development', 'demo', 'production'] as const) {
+      expect(isFeatureEnabled('partialExam', { appEnv, stored: null, audience: 'pregrado' })).toBe(
+        false,
+      );
+    }
+    render(
+      <MemoryRouter>
+        <PregradoLanding
+          loadCatalog={() => Promise.resolve(TWO_SUBJECTS)}
+          loadPlans={() => Promise.resolve([])}
+          loadUpcoming={() => Promise.resolve([])}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('article', { name: text.tools.simulators.title })).toBeNull();
   });
 
   it('no habla del ENARM, de residencia ni de especialidad, con catálogo y con planes', async () => {
@@ -87,6 +122,7 @@ describe('portada pública de pregrado, texto y reglas', () => {
       'LandingCatalog.tsx',
       'LandingPlans.tsx',
       'ToolsSection.tsx',
+      'SubjectsBand.tsx',
       'ReferralSection.tsx',
       'ClassComposition.tsx',
       'landingData.ts',
@@ -216,11 +252,83 @@ describe('portada pública de pregrado, barra y héroe', () => {
     expect(hero.querySelector('.lm-hero__eyebrow')).toBeNull();
   });
 
-  it('la franja de materias marca la que todavía no abre', () => {
+  it('la franja de materias sale del catálogo real y cada materia lleva a su ficha', async () => {
     renderLanding();
     const band = screen.getByRole('region', { name: text.subjectsLabel });
-    expect(within(band).getAllByRole('listitem')).toHaveLength(text.subjects.length);
+    const links = await within(band).findAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual([
+      'Materia de prueba',
+      'Anatomía de prueba',
+    ]);
+    expect(links[0]).toHaveAttribute('href', '/cursos?materia=materia-de-prueba');
+    // Nada de la lista fija, y nada marcado como próximo si el servidor no anuncia ninguno
+    for (const [subject] of text.subjectsFallback) {
+      expect(within(band).queryByText(subject)).toBeNull();
+    }
+    expect(within(band).queryByText(text.subjectSoon)).toBeNull();
+  });
+
+  it('la franja suma los cursos que el servidor anuncia como próximos, marcados y con su registro anticipado', async () => {
+    renderLanding({ loadUpcoming: () => Promise.resolve([UPCOMING]) });
+    const band = screen.getByRole('region', { name: text.subjectsLabel });
+    const soon = await within(band).findByRole('link', { name: UPCOMING.title });
+    expect(soon).toHaveAttribute('href', '/proximamente/curso-proximo');
+    expect(within(band).getAllByRole('listitem')).toHaveLength(3);
     expect(within(band).getAllByText(text.subjectSoon)).toHaveLength(1);
+    expect(soon.closest('li')).toHaveTextContent(text.subjectSoon);
+  });
+
+  it('una materia sin unidades publicadas no sale en la franja, y un próximo ya publicado no se repite', () => {
+    const [subject] = CATALOG.subjects;
+    if (!subject) throw new Error('fixture sin materias');
+    const empty: StoreSubject = { ...subject, id: 'sin-unidades', slug: 'vacia', blocks: [] };
+    const band = bandSubjects({ subjects: [subject, empty] }, [
+      { slug: 'repetido', title: ' materia de PRUEBA ' },
+      { slug: 'nuevo', title: 'Curso nuevo' },
+      { slug: 'nuevo-dos', title: 'Curso nuevo' },
+    ]);
+    expect(band.map((item) => [item.title, item.soon, item.slug])).toEqual([
+      ['Materia de prueba', false, 'materia-de-prueba'],
+      ['Curso nuevo', true, 'nuevo'],
+    ]);
+  });
+
+  it('mientras el catálogo carga la franja guarda su lugar sin nombrar materias', () => {
+    renderLanding({ loadCatalog: () => new Promise(() => undefined) });
+    const band = document.querySelector('[data-subjects-band]') as HTMLElement;
+    expect(band).toHaveAttribute('data-subjects-band', 'loading');
+    expect(band).toHaveAttribute('aria-busy', 'true');
+    expect(within(band).queryAllByRole('listitem')).toHaveLength(0);
+    expect(band.textContent).toBe(text.subjectsLabel);
+  });
+
+  it('solo si el catálogo no carga usa la lista de respaldo, sin enlaces', async () => {
+    renderLanding({ loadCatalog: () => Promise.reject(new Error('sin red')) });
+    await screen.findByRole('alert');
+    const band = screen.getByRole('region', { name: text.subjectsLabel });
+    expect(
+      within(band)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(
+      text.subjectsFallback.map(([subject, soon]) =>
+        soon ? `${subject} ${text.subjectSoon}` : subject,
+      ),
+    );
+    expect(within(band).queryByRole('link')).toBeNull();
+  });
+
+  it('sin materias publicadas ni cursos próximos la franja no se pinta', async () => {
+    renderLanding({ loadCatalog: () => Promise.resolve({ subjects: [] }) });
+    await screen.findByText(text.catalog.placeholderTitle);
+    expect(document.querySelector('[data-subjects-band]')).toBeNull();
+  });
+
+  it('el catálogo se pide una sola vez para la franja y para las tarjetas', async () => {
+    const load = vi.fn<() => Promise<StoreCatalog>>().mockResolvedValue(TWO_SUBJECTS);
+    renderLanding({ loadCatalog: load });
+    await screen.findByRole('list', { name: text.catalog.regionLabel });
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it('el botón principal lleva al catálogo y el secundario a crear la cuenta', () => {
@@ -366,9 +474,10 @@ describe('portada pública de pregrado, catálogo con precios', () => {
 
   it('el curso próximo ocupa la última tarjeta, con el descuento que manda el servidor', async () => {
     renderLanding({ loadUpcoming: () => Promise.resolve([UPCOMING]) });
-    const link = await screen.findByRole('link', { name: UPCOMING.title });
+    // El mismo curso sale también en la franja de materias, así que la tarjeta se busca dentro de su lista
+    const list = await screen.findByRole('list', { name: text.catalog.regionLabel });
+    const link = await within(list).findByRole('link', { name: UPCOMING.title });
     expect(link).toHaveAttribute('href', `/proximamente/${UPCOMING.slug}`);
-    const list = screen.getByRole('list', { name: text.catalog.regionLabel });
     const cards = within(list).getAllByRole('listitem');
     expect(cards).toHaveLength(3);
     const last = cards[2] as HTMLElement;
@@ -378,7 +487,8 @@ describe('portada pública de pregrado, catálogo con precios', () => {
 
   it('un curso próximo sin descuento no promete ninguno', async () => {
     renderLanding({ loadUpcoming: () => Promise.resolve([{ ...UPCOMING, discountPct: 0 }]) });
-    const link = await screen.findByRole('link', { name: UPCOMING.title });
+    const list = await screen.findByRole('list', { name: text.catalog.regionLabel });
+    const link = await within(list).findByRole('link', { name: UPCOMING.title });
     const card = link.closest('li') as HTMLElement;
     expect(card.textContent).not.toMatch(/descuento/i);
   });
@@ -410,7 +520,7 @@ describe('portada pública de pregrado, catálogo con precios', () => {
     renderLanding({ loadCatalog: load });
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(text.catalog.errorTitle);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(text.title);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(text.titleWithoutExam);
     expect(screen.getByRole('region', { name: text.methodTitle })).toBeVisible();
     fireEvent.click(within(alert).getByRole('button', { name: text.catalog.retry }));
     expect(await screen.findByRole('list', { name: text.catalog.regionLabel })).toBeVisible();
@@ -423,7 +533,7 @@ describe('portada pública de pregrado, catálogo con precios', () => {
 
 describe('portada pública de pregrado, herramientas y cómo funciona', () => {
   it('presenta las tres herramientas, cada una con su maqueta, y las marca como ilustración', () => {
-    renderLanding();
+    renderLanding({ examEnabled: () => true });
     const section = screen.getByRole('region', { name: TOOLS_TITLE });
     for (const tool of [text.tools.spaced, text.tools.notes, text.tools.simulators]) {
       const article = within(section).getByRole('article', { name: tool.title });
@@ -434,8 +544,35 @@ describe('portada pública de pregrado, herramientas y cómo funciona', () => {
     expect(within(section).getByText(text.toolsIntroStrong)).toBeVisible();
   });
 
+  it('sin la bandera partialExam quedan dos herramientas, sin simulador, y siguen marcadas como ilustración', () => {
+    renderLanding({ examEnabled: () => false });
+    const section = screen.getByRole('region', { name: TOOLS_TITLE });
+    expect(
+      within(section)
+        .getAllByRole('article')
+        .map((article) => within(article).getByRole('heading', { level: 3 }).textContent),
+    ).toEqual([text.tools.spaced.title, text.tools.notes.title]);
+    expect(
+      within(section).queryByRole('article', { name: text.tools.simulators.title }),
+    ).toBeNull();
+    expect(within(section).getByText(text.mocksNote)).toBeVisible();
+  });
+
+  it('el texto del simulador describe el simulador de parcial y no es copia del de repaso', () => {
+    const { spaced, simulators } = text.tools;
+    expect(simulators.body).not.toBe(spaced.body);
+    expect(simulators.lead).not.toBe(spaced.lead);
+    expect(simulators.title).toMatch(/parcial/i);
+    expect(simulators.body).toMatch(/preguntas que tu instructor/i);
+    expect(simulators.body).toMatch(/reloj/i);
+    expect(`${simulators.lead} ${simulators.body}`).not.toMatch(/calificaci|aprobar|garant/i);
+    renderLanding({ examEnabled: () => true });
+    const article = screen.getByRole('article', { name: simulators.title });
+    expect(within(article).getByText(simulators.body)).toBeVisible();
+  });
+
   it('el nivel de dificultad con IA va marcado como próximamente y sin prometer calificaciones', () => {
-    renderLanding();
+    renderLanding({ examEnabled: () => true });
     const article = screen.getByRole('article', { name: text.tools.simulators.title });
     expect(article.textContent).toContain(text.tools.simulators.mock.level);
     expect(article.textContent).toContain(text.soonBadge);

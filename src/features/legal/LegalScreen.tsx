@@ -5,7 +5,9 @@
 import { FileText } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { BRAND } from '@/config/brand';
 import { readLegalIdentity, type LegalIdentity } from '@/config/legal';
+import { useDocumentHead } from '@/features/blog/useDocumentHead';
 import { legalText, type LegalDoc } from '@/i18n/legal';
 import { legalLaneText } from '@/i18n/lanes/legal';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
@@ -66,6 +68,13 @@ function LegalPage({ docKey }: { docKey: ShownDoc }) {
   const doc: LegalDoc = legalDocs[docKey];
   const identity = readLegalIdentity();
   const others = (['privacy', 'terms', 'refunds'] as const).filter((key) => key !== docKey);
+  // Cada página legal está en el sitemap, así que dice su propia dirección y descripción. Sin esto heredaría el
+  // canonical fijo de index.html, que es la portada, y un buscador la tomaría por copia de ella
+  useDocumentHead({
+    description: legalLaneText.seo[docKey](BRAND.name),
+    canonical: `${window.location.origin}${PATHS[docKey]}`,
+    ogType: 'website',
+  });
   return (
     <>
       <ScreenHeader title={TITLES[docKey]} description={legalText.updated(doc.updated)} />

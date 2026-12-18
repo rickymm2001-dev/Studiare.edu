@@ -9,6 +9,8 @@ import { ChevronDown, Lock, Search, Zap } from 'lucide-react';
 import { useCallback, useId, useMemo } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { findSubject } from '@/data/catalog/storeCatalog';
+import { useDocumentHead } from '@/features/blog/useDocumentHead';
 import { COURSE_SORTS, parseSort } from '@/features/catalog/model';
 import {
   defaultLoadAccess,
@@ -38,6 +40,7 @@ import {
 import { defaultLoadQuizScopes, type LoadQuizScopes } from './CourseCatalogQuizzes';
 import { CourseCatalogTree } from './CourseCatalogTree';
 import { CourseScreen, type CourseScreenProps } from './CourseScreen';
+import { catalogHead, courseHead } from './courseSeo';
 
 /** Los textos de buscador, orden y estados son los del catálogo de hoy. Lo nuevo vive en su carril */
 const shared = t.lanes.catalog.catalog;
@@ -103,6 +106,18 @@ export function CourseCatalogScreen({
   const loadedAccess = useCallback<LoadAccess>(
     () => Promise.resolve({ ok: true, access: access ?? [] }),
     [access],
+  );
+
+  // Lo que lee un buscador. Con un curso en la dirección la página es la de ese curso, con su título, su descripción y
+  // su dirección canónica. En /cursos es la de la tienda, aunque a la derecha se vea el primer curso de la lista.
+  // Mientras el catálogo carga, o si el curso de la dirección no existe, no se toca nada
+  const named = subjectSlug !== undefined && catalog ? findSubject(catalog, subjectSlug) : null;
+  useDocumentHead(
+    named
+      ? courseHead(named, window.location.origin)
+      : subjectSlug === undefined
+        ? catalogHead(window.location.origin)
+        : null,
   );
 
   // El filtro por materia de antes ahora es la ficha del curso. Los enlaces guardados siguen llegando
@@ -179,7 +194,11 @@ export function CourseCatalogScreen({
     <div data-course-catalog className="flex min-w-0 flex-col">
       {/* Arriba, el título. A la derecha, a la altura del texto, el buscador, el conteo y el orden (17 de diciembre) */}
       <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,36rem)] lg:gap-x-8">
-        <ScreenHeader title={text.title} className="lg:col-span-2" />
+        <ScreenHeader
+          title={text.title}
+          {...(named ? { documentTitle: named.title } : {})}
+          className="lg:col-span-2"
+        />
         <div className="min-w-0">
           <p className={cn(lead, 'mt-[0.6875rem] max-lg:leading-7')}>{text.lead}</p>
           <p

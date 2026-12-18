@@ -471,7 +471,9 @@ async function runChecks(
   checks.push(
     await check(
       'GET /sitemap.xml',
-      production ? `solo la portada, ${expectedLocations.join(', ')}` : 'sin sitemap, no se indexa',
+      production
+        ? `solo las rutas públicas del sitio, ${expectedLocations.join(', ')}`
+        : 'sin sitemap, no se indexa',
       () => {
         if ('failure' in sitemap) return sitemap.failure;
         const { reply } = sitemap;

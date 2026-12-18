@@ -11,7 +11,9 @@ import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { AlumniReviewsApi } from '@/data/alumniReviews/alumniReviews';
 import { findSubject } from '@/data/catalog/storeCatalog';
+import { courseDurations, courseSaving } from '@/engines/courseFacts';
 import { AlumniReviews } from '@/features/alumniReviews/AlumniReviews';
+import { useDocumentHead } from '@/features/blog/useDocumentHead';
 import { useCartIds } from '@/features/cart/useCart';
 import { InstructorTab } from '@/features/instructors/InstructorTab';
 import type { LoadSubjectInstructorView } from '@/features/instructors/loaders';
@@ -31,6 +33,7 @@ import { SupportPerks } from '@/features/support/SupportPerks';
 import { useCartSupport } from '@/features/support/useCartSupport';
 import type { AccessEntry } from '@/data/catalog/myCourses';
 import { t } from '@/i18n/es-MX';
+import { contentLaneText } from '@/i18n/lanes/content';
 import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
@@ -44,12 +47,14 @@ import { useSignedOut } from '../useSignedOut';
 import { BuyCourseButton } from './BuyCourseButton';
 import { CourseCartBar, CourseCartBox } from './CourseCartBox';
 import {
+  courseState,
   indexProducts,
   parseCourseTab,
   type CatalogProduct,
   type CourseScreenTab,
   type ProductIndex,
 } from './CourseScreenModel';
+import { courseHead } from './courseSeo';
 import { CourseUnits } from './CourseUnits';
 
 const text = courseDetailLaneText;
@@ -119,6 +124,10 @@ export function CourseScreen({
   );
   const subject = catalog ? findSubject(catalog, subjectKey) : null;
   const cartIds = useCartIds();
+  // Fuera de la tienda la ficha es la página del curso, así que lleva su descripción y su dirección canónica. Dentro
+  // de la tienda las pone la tienda, que sabe si la dirección nombra a este curso (CourseCatalogScreen)
+  useDocumentHead(!embedded && subject ? courseHead(subject, window.location.origin) : null);
+  const durations = useMemo(() => (subject ? courseDurations(subject) : null), [subject]);
   const supportNotes = useCartSupport({
     ids: cartIds,
     index,
@@ -257,6 +266,24 @@ export function CourseScreen({
   ];
 
   const description = subject.description.trim();
+  // Lo que trae el curso. Las clases sin duración, o con una que no es creíble, no entran a la suma y el total lo dice
+  const video = durations?.course ?? null;
+  const facts = [
+    courseCatalogLaneText.card.units(subject.blocks.length),
+    courseCatalogLaneText.card.lessons(prices.lessons),
+    ...(video && video.counted > 0
+      ? [
+          (video.missing > 0 ? text.facts.videoAtLeast : text.facts.video)(
+            contentLaneText.store.duration(video.seconds),
+          ),
+        ]
+      : []),
+  ];
+  // El ahorro del curso completo sale de los precios del catálogo. A quien ya lo tiene no se le dice
+  const owned =
+    courseState(subject, { access: state.value.access, now: now(), cart: cartIds }).kind ===
+    'owned';
+  const saving = owned ? null : courseSaving(subject);
   const Title = embedded ? 'h2' : 'h1';
   return (
     // La barra de arriba mide 65 px y el contenido empieza 32 px abajo. La lámina pone las migas y la banda a 26.4 px
@@ -264,7 +291,8 @@ export function CourseScreen({
       data-course-screen=""
       className={cn(columns, !embedded && 'lg:-mt-[5.6px]', cartIds.length > 0 && 'max-lg:pb-20')}
     >
-      <title>{t.app.documentTitle(subject.title)}</title>
+      {/* Dentro de la tienda el título de la pestaña lo pone la tienda, para que /cursos no tome el del primer curso */}
+      {embedded ? null : <title>{t.app.documentTitle(subject.title)}</title>}
       <div className="flex min-w-0 flex-col">
         {/* Arriba, Volver a la tienda en lugar de las migas (lámina 3 del 16 de diciembre de 2026). Dentro de la
             tienda no hace falta */}
@@ -295,6 +323,9 @@ export function CourseScreen({
             {description ? (
               <p className="m-0 max-w-prose text-base whitespace-pre-line text-fg">{description}</p>
             ) : null}
+            <p data-course-facts="" className="m-0 text-[0.875rem] leading-5 text-fg-muted">
+              {facts.join(' · ')}
+            </p>
           </div>
           {priceTags.length > 0 ? (
             <ul
@@ -314,6 +345,15 @@ export function CourseScreen({
             </ul>
           ) : null}
         </div>
+
+        {saving ? (
+          <p
+            data-course-saving={saving.basis}
+            className="m-0 mt-3 text-[0.9375rem] leading-snug font-semibold text-heading"
+          >
+            {text.saving[saving.basis](t.billing.price(saving.savedMxn), saving.percent)}
+          </p>
+        ) : null}
 
         {/* En la tienda, lo incluido por tiempo limitado va bajo los precios, a la vista (Ricardo, 17 de diciembre) */}
         {embedded ? (

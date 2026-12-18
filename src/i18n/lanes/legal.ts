@@ -11,6 +11,15 @@ export const legalLaneText = {
   links: {
     refunds: 'Política de devoluciones',
   },
+  /** La descripción que lee un buscador en cada página legal. Lleva el nombre de la marca de la construcción */
+  seo: {
+    privacy: (brand: string) =>
+      `Aviso de privacidad de ${brand}. Qué datos personales se tratan, con qué fines y cómo ejercer tus derechos sobre ellos.`,
+    terms: (brand: string) =>
+      `Términos y condiciones de ${brand}. Las reglas de uso de la plataforma, de la cuenta y de las compras.`,
+    refunds: (brand: string) =>
+      `Política de devoluciones de ${brand}. Cuándo procede una devolución y cómo pedirla.`,
+  },
   /**
    * Lo que se escribe donde falta un dato de las marcas de G2. El alumno nunca ve una marca entre corchetes.
    * Lee un texto neutro y, si la línea no dice nada sin el dato (null), no la ve. El abogado ve qué falta y

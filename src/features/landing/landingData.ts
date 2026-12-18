@@ -84,3 +84,47 @@ export function subjectPrices(subject: StoreSubject): {
     any: lesson !== null || block !== null || subject.offer !== null,
   };
 }
+
+/** Una materia de la franja de la portada. La que todavía no abre lleva soon y va a su registro anticipado */
+export interface BandSubject {
+  key: string;
+  title: string;
+  soon: boolean;
+  /** El slug de la materia publicada, o el del curso próximo */
+  slug: string;
+}
+
+const sameTitle = (value: string): string =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+/**
+ * Las materias de la franja, sacadas de lo que el servidor tiene hoy. Primero las publicadas que ya traen unidades,
+ * en el orden del catálogo, y luego los cursos anunciados como próximos. Un curso próximo que ya está publicado con el
+ * mismo nombre no se repite
+ */
+export function bandSubjects(
+  catalog: StoreCatalog,
+  upcoming: readonly { slug: string; title: string }[],
+): BandSubject[] {
+  const published: BandSubject[] = catalog.subjects
+    .filter((subject) => subject.blocks.length > 0)
+    .map((subject) => ({
+      key: subject.id,
+      title: subject.title,
+      soon: false,
+      slug: subject.slug,
+    }));
+  const taken = new Set(published.map((subject) => sameTitle(subject.title)));
+  const soon: BandSubject[] = [];
+  for (const course of upcoming) {
+    const title = sameTitle(course.title);
+    if (taken.has(title)) continue;
+    taken.add(title);
+    soon.push({ key: `soon:${course.slug}`, title: course.title, soon: true, slug: course.slug });
+  }
+  return [...published, ...soon];
+}

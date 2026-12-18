@@ -9,22 +9,15 @@ import { useMemo, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import logoUrl from '@/assets/brand/studiare-logo.png';
 import type { UpcomingCourse } from '@/data/waitlist/waitlist';
-import type { StoreSubject } from '@/data/catalog/storeCatalog';
+import type { StoreCatalog, StoreSubject } from '@/data/catalog/storeCatalog';
 import { catalogPath, subjectPath } from '@/features/store/paths';
-import { useLoaded } from '@/features/store/useLoaded';
-import { defaultLoadUpcoming, type LoadUpcoming } from '@/features/waitlist/loaders';
-import { useUpcomingCourses } from '@/features/waitlist/useUpcomingCourses';
+import type { Loaded } from '@/features/store/useLoaded';
 import { waitlistPath } from '@/features/waitlist/waitlistPath';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { Badge } from '@/ui/components/badge';
-import {
-  FEATURED_CARDS,
-  pickFeaturedSubjects,
-  subjectPrices,
-  type LoadLandingCatalog,
-} from './landingData';
+import { FEATURED_CARDS, pickFeaturedSubjects, subjectPrices } from './landingData';
 
 const text = landingLaneText.pregrado;
 const copy = text.catalog;
@@ -117,15 +110,17 @@ function CardSkeleton() {
 }
 
 export function LandingCatalog({
-  load,
-  loadUpcoming = defaultLoadUpcoming,
+  state,
+  retry,
+  upcoming: allUpcoming,
 }: {
-  load: LoadLandingCatalog;
-  /** Se pasa en pruebas. Por omisión lee los cursos próximos del servidor */
-  loadUpcoming?: LoadUpcoming;
+  /** El catálogo ya pedido por la portada, que lo comparte con la franja de materias para leerlo una sola vez */
+  state: Loaded<StoreCatalog>;
+  retry: () => void;
+  /** Los cursos próximos del servidor. Aquí solo sale el primero */
+  upcoming: readonly UpcomingCourse[];
 }) {
-  const { state, retry } = useLoaded(load);
-  const upcoming = useUpcomingCourses(loadUpcoming).slice(0, 1);
+  const upcoming = allUpcoming.slice(0, 1);
   const catalog = state.status === 'ready' ? state.value : null;
   const subjects = useMemo(() => (catalog ? pickFeaturedSubjects(catalog) : []), [catalog]);
 
