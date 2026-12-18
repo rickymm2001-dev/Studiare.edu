@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   beginStaleChunkRecovery,
   canRecoverFromStaleChunk,
+  isOffline,
   isStaleChunkError,
   resetStaleChunkRecoveryForTests,
   STALE_CHUNK_RETRY_MS,
@@ -16,6 +17,15 @@ function memoryStorage() {
     },
   };
 }
+
+describe('isOffline', () => {
+  it('solo es true cuando el navegador afirma que no hay conexión', () => {
+    expect(isOffline({ onLine: false })).toBe(true);
+    expect(isOffline({ onLine: true })).toBe(false);
+    // Sin navegador no se sabe, y entonces se sigue como siempre
+    expect(isOffline(null)).toBe(false);
+  });
+});
 
 describe('isStaleChunkError', () => {
   it('reconoce el error de cada navegador al no poder bajar una pantalla', () => {
