@@ -1692,6 +1692,20 @@ export async function installCourseServer(
       requireAdmin(caller);
       return [];
     },
+    // Las herramientas de la apertura (20270122000005_opening_tools.sql) que Personas y Configuración leen al abrirse.
+    // Vacías, para que los paneles se vean como siempre. El aviso general apagado lo contesta el servidor base
+    admin_accounts_without_password: (caller) => {
+      requireAdmin(caller);
+      return [];
+    },
+    admin_person_sign_in: (caller) => {
+      requireAdmin(caller);
+      return { has_password: true, last_sign_in_at: null };
+    },
+    admin_site_notice: (caller) => {
+      requireAdmin(caller);
+      return { enabled: false, text: '', tone: 'notice', updated_at: null };
+    },
     admin_list_products: (caller) => adminProducts(requireAdmin(caller)),
     admin_price_history: priceHistory,
     admin_create_product: createProduct,
