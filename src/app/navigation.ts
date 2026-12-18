@@ -17,6 +17,7 @@ import {
   Flag,
   GraduationCap,
   House,
+  Info,
   LibraryBig,
   Newspaper,
   NotebookPen,
@@ -120,6 +121,21 @@ const accountItems: readonly NavItem[] = [
     flag: 'inviteArea',
   },
 ];
+
+/**
+ * Ayuda, al final del menú de Cuenta, después de Configuración. Las preguntas frecuentes y el contacto. Solo en
+ * pregrado, que es de donde habla la página. Lleva un ícono que el marco ya carga, por el presupuesto del
+ * JavaScript inicial
+ */
+const help: NavItem = {
+  path: shellNavText.paths.help,
+  label: shellNavText.nav.help,
+  icon: Info,
+  flag: 'courseArea',
+};
+
+/** Lo fijo del alumno, del instructor y del admin. En el ENARM las banderas dejan solo Configuración */
+const studentPinned: readonly NavItem[] = [...accountItems, settings, help];
 
 const bank: NavItem = {
   path: screenPath('questionBank'),
@@ -325,17 +341,17 @@ const instructorGroup: NavGroup = {
   ],
 };
 
-const studentNav: RoleNav = { main: studentMain, groups: [], pinned: [...accountItems, settings] };
+const studentNav: RoleNav = { main: studentMain, groups: [], pinned: studentPinned };
 const instructorNav: RoleNav = {
   main: studentMain,
   groups: [instructorGroup],
-  pinned: [...accountItems, settings],
+  pinned: studentPinned,
 };
 const adminNav: RoleNav = {
   main: studentMain,
   // Un administrador y el dueño también dan cursos, sin cambiar de rol (20270112000001_admin_as_instructor.sql)
   groups: [adminGroup, instructorGroup],
-  pinned: [...accountItems, settings],
+  pinned: studentPinned,
 };
 
 export const NAV_BY_ROLE: Record<Role, RoleNav> = {

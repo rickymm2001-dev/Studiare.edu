@@ -11,6 +11,7 @@ const PUBLIC_PATHS = [
   '/privacidad',
   '/terminos',
   '/devoluciones',
+  '/ayuda',
   '/acceso/registro',
   '/acceso/entrar',
   '/cursos',

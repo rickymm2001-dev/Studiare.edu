@@ -25,6 +25,7 @@ const PATHS = {
     '/privacidad',
     '/terminos',
     '/devoluciones',
+    '/ayuda',
     '/no-existe',
   ],
   student: [
@@ -43,6 +44,7 @@ const PATHS = {
     '/configuracion',
     '/cuenta/compras',
     '/invitar',
+    '/ayuda',
     // Direcciones del ENARM que alguien pudo guardar. Llevan a otra pantalla o dicen que no existen
     '/simular',
     '/simular/examen',

@@ -34,6 +34,7 @@ test.describe('axe en pantallas públicas', () => {
     ['/privacidad', 'el aviso de privacidad'],
     ['/terminos', 'los términos'],
     ['/devoluciones', 'las devoluciones'],
+    ['/ayuda', 'la ayuda'],
   ] as const) {
     test(`${name} no tiene violaciones serias`, async ({ page }) => {
       // La portada del rediseño de marca ya no usa .ld-kicker. Su antetítulo va en cielo tinta #0B6FB0 sobre

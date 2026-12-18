@@ -4,6 +4,7 @@ import type { ComponentType } from 'react';
 import { createBrowserRouter, replace, type RouteObject } from 'react-router';
 import { AppShell } from './layout/AppShell';
 import { InitialLoadingScreen, NotFoundScreen, RouteErrorScreen } from './layout/RouteFallbacks';
+import { NOT_FOUND_ROUTE_ID } from './layout/notFoundRoute';
 import { isEnarmBuild } from '@/config/audience';
 import { laneRoutes } from './routes';
 import { adminBoardRoute } from './routes/panels';
@@ -159,7 +160,8 @@ export const routes: RouteObject[] = [
       },
       ...laneRoutes,
       ...legacyRedirects,
-      { path: '*', Component: NotFoundScreen },
+      // Lleva id para que el marco sepa que la dirección no existe (AppShell)
+      { id: NOT_FOUND_ROUTE_ID, path: '*', Component: NotFoundScreen },
     ],
   },
 ];

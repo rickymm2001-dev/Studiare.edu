@@ -1,7 +1,7 @@
 // Marco de la app. Salto al contenido, encabezado, aviso sin conexión, contenido y navegación.
 import { FlaskConical, Info, Search, WifiOff } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import logoDarkUrl from '@/assets/brand/studiare-logo-dark.png';
 import logoUrl from '@/assets/brand/studiare-logo.png';
 import { isFeatureEnabled } from '@/config/featureFlags';
@@ -34,6 +34,7 @@ import { OAuthErrorNotice } from './OAuthErrorNotice';
 import { OrganizationSync } from './OrganizationSync';
 import { OtherDeviceNotice } from './OtherDeviceNotice';
 import { PwaUpdatePrompt } from './PwaUpdatePrompt';
+import { NOT_FOUND_ROUTE_ID } from './notFoundRoute';
 import { RecoveryRedirect } from './RecoveryRedirect';
 import { SyncVersionNotice } from './SyncVersionNotice';
 import { SurveyNoticeLauncher } from './SurveyNoticeLauncher';
@@ -49,6 +50,8 @@ const pregradoBuild = isPregradoBuild();
 const PomodoroPill = lazy(async () => ({
   default: (await import('@/features/pomodoro/PomodoroPill')).PomodoroPill,
 }));
+// El pie de pregrado, con la Ayuda y los textos legales. Va al final de la pantalla, así que se baja aparte
+const AppFooter = lazy(async () => ({ default: (await import('./AppFooter')).AppFooter }));
 const BankNoticeBanner = lazy(() =>
   import('@/features/shared/BankNoticeBanner').then(
     (module) => ({ default: module.BankNoticeBanner }),
@@ -98,7 +101,13 @@ export function AppShell() {
   // El catálogo público de pregrado, visto sin sesión, lleva su propia barra, sin el menú del alumno ni el dock
   const nav = navForRole(role);
   const light = nav.accountMenu === true;
-  const guestCatalog = light && isCatalogPath(pathname) && session.status !== 'ready';
+  // Una dirección que no existe, vista sin sesión, lleva esa misma barra. Quien no ha entrado no ve el menú del alumno
+  // (Inicio, Mis cursos, Estudio, el buscador) alrededor del aviso de que la página no existe
+  const notFound = useMatches().some((match) => match.id === NOT_FOUND_ROUTE_ID);
+  const guestCatalog = light && (isCatalogPath(pathname) || notFound) && session.status !== 'ready';
+  // El pie con la Ayuda y los textos legales. Solo en pregrado y solo donde hay barra de la app. La portada trae su
+  // propio pie y las pantallas de entrada y las que van sin navegación no llevan ninguno
+  const footer = light && !bare && !landing && !entry;
   // Mientras el banco es de demostración, un aviso global en lugar de etiquetas por pantalla (4.1). Con
   // el banco de la nube se va solo, sin que haga falta apagar demoBank (B11, 5.1)
   const sourceKind = useQuestionSourceKind();
@@ -168,7 +177,7 @@ export function AppShell() {
               )}
             </Link>
             {guestCatalog ? (
-              <GuestNav />
+              <GuestNav lost={notFound} />
             ) : bare ? (
               <div className="ml-auto flex shrink-0 items-center">
                 {/* La barra clara lleva su propio botón de tema */}
@@ -312,7 +321,15 @@ export function AppShell() {
       <SurveyNoticeLauncher />
       <OrganizationSync />
 
-      <div>
+      {/* Con el pie, el lugar del dock del teléfono lo deja libre esta caja y no el contenido, para que el pie quede
+          arriba del dock. Si el pie no llega a bajar, el contenido tampoco queda tapado */}
+      <div
+        className={
+          footer && !guestCatalog
+            ? 'pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0'
+            : undefined
+        }
+      >
         <main
           id="contenido"
           tabIndex={-1}
@@ -323,8 +340,10 @@ export function AppShell() {
                 ? 'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-10 outline-none lg:px-8 lg:pt-8'
                 : bare
                   ? `mx-auto flex ${pathname === screenPath('onboarding') ? 'max-w-content' : 'max-w-5xl'} flex-col gap-4 px-4 pt-6 pb-10 outline-none`
-                  : // Los márgenes de la portada, 1280 px de ancho con 32 px a los lados (D-150)
-                    'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+1.5rem)] outline-none lg:px-8 lg:pt-8 lg:pb-10'
+                  : footer
+                    ? 'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-6 outline-none lg:px-8 lg:pt-8 lg:pb-10'
+                    : // Los márgenes de la portada, 1280 px de ancho con 32 px a los lados (D-150)
+                      'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+1.5rem)] outline-none lg:px-8 lg:pt-8 lg:pb-10'
           }
         >
           {/* Segundo factor del equipo y registro de Google por completar (B9) */}
@@ -332,6 +351,11 @@ export function AppShell() {
             <Outlet />
           </AccessGate>
         </main>
+        {footer ? (
+          <Suspense fallback={null}>
+            <AppFooter />
+          </Suspense>
+        ) : null}
       </div>
 
       {bare || guestCatalog ? null : (

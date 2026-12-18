@@ -6,16 +6,21 @@
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeProxy } from '@/ai/testing/proxyFetch';
 import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
+import { writeStoredFlags } from '@/config/featureFlags';
 import { subscribe } from '@/data/testing/fixtures';
 import { t } from '@/i18n/es-MX';
 
 vi.setConfig({ testTimeout: 30_000 });
 
 let app: RenderedApp | undefined;
+// En pregrado la tarjeta solo sale con los planes a la venta. Aquí se prueba la tarjeta, así que van prendidos
+beforeEach(() => {
+  writeStoredFlags({ coursePlans: true });
+});
 afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();

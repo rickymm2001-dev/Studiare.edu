@@ -77,6 +77,37 @@ describe.runIf(isPregradoBuild())('la mejora en pregrado', () => {
   });
 });
 
+describe.runIf(isPregradoBuild())('los permisos que se piden en pregrado', () => {
+  const [usageLabel, usage] = consentTexts.purposes.product_analytics;
+
+  it('la medición de uso pone de ejemplo la clase y el cuestionario, no el examen', () => {
+    expect(usageLabel).toBe('Medición de uso');
+    expect(usage).toMatch(/si terminaste una clase o un cuestionario/);
+    expect(usage).not.toMatch(/examen/i);
+    // Lo que se mide y quién lo hace no cambia
+    expect(usage).toMatch(/identificador seudónimo/);
+    expect(usage).toMatch(/sin tu nombre, tu correo ni lo que escribes/);
+    expect(usage).toMatch(/PostHog por encargo nuestro/);
+    expect(usage).toMatch(/Puedes apagarlo cuando quieras/);
+  });
+
+  it('ninguno de los dos habla con palabras del ENARM', () => {
+    for (const text of [...consentTexts.purposes.anonymized_improvement, usageLabel, usage]) {
+      expect(text).not.toMatch(
+        /ENARM|examen|especialidad|plaza|puntaje|percentil|médicos|Party|tutor|simulador/i,
+      );
+    }
+  });
+});
+
+describe.runIf(isEnarmBuild())('la medición de uso en el ENARM', () => {
+  it('pone de ejemplo el repaso y el examen', () => {
+    expect(consentTexts.purposes.product_analytics[1]).toMatch(
+      /si terminaste un repaso o un examen/,
+    );
+  });
+});
+
 describe.runIf(isEnarmBuild())('la mejora en el ENARM', () => {
   it('dice todo lo que cubre', () => {
     // Calibración de la dificultad, aviso a los médicos, comparación y puntaje oficial

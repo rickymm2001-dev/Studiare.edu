@@ -2,8 +2,9 @@
 // muestra qué contiene con sus avisos y las filas que no se pueden importar, y solo entonces, con el
 // nombre del mazo y la confirmación de que el contenido es del alumno, se guarda como un mazo
 // privado con sus submazos. Las tarjetas empiezan nuevas. Importar el mismo archivo otra vez no
-// duplica nada. Es de los planes de pago (respuesta 20). En Gratis se ve su vista previa con el
-// candado y los mazos que ya se subieron siguen en Mazos y en Repasar (B8).
+// duplica nada. En el ENARM es de los planes de pago (respuesta 20). En Gratis se ve su vista previa con el
+// candado y los mazos que ya se subieron siguen en Mazos y en Repasar (B8). En pregrado abre con un curso
+// activo, como Apuntes y Repasar, y sin él el candado lleva a los cursos (ToolsGate).
 import { FileUp, TriangleAlert } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -22,9 +23,10 @@ import { Disclosure } from '@/ui/components/disclosure';
 import { CheckboxField, TextField } from '@/ui/components/field';
 import { parseFileInWorker } from '@/workers/importClient';
 import type { ImportParseResult } from '@/workers/importApi';
-import { FeatureGate } from '../shared/FeatureGate';
 import { LockedPreview } from '../shared/LockedPreview';
 import type { ReadySession } from '../shared/RequireSession';
+import { ToolsGate } from '../shared/ToolsGate';
+import type { UseToolsAccessOptions } from '../shared/useToolsAccess';
 
 type Step =
   | { name: 'idle' }
@@ -50,25 +52,36 @@ interface ImportDeckProps {
   parseFile?: (file: File) => Promise<ImportParseResult>;
 }
 
-export function ImportDeckCard(props: ImportDeckProps) {
+export function ImportDeckCard({
+  access,
+  ...props
+}: ImportDeckProps & {
+  /** Cómo se pregunta por el curso activo en pregrado. Cambia solo en pruebas */
+  access?: UseToolsAccessOptions;
+}) {
   const text = t.freePlan.importDecks;
   return (
-    <FeatureGate
+    <ToolsGate
       userId={props.session.user.id}
-      feature="importDecks"
-      locked={
-        <LockedPreview
-          id="importar-cerrado"
-          feature="import_decks"
-          title={text.title}
-          intro={text.intro}
-          points={text.points}
-          kept={[text.kept]}
-        />
-      }
+      tool="importar"
+      // Lo del ENARM, tal como estaba. El plan decide y Gratis ve la vista previa con su candado
+      plan={{
+        feature: 'importDecks',
+        locked: (
+          <LockedPreview
+            id="importar-cerrado"
+            feature="import_decks"
+            title={text.title}
+            intro={text.intro}
+            points={text.points}
+            kept={[text.kept]}
+          />
+        ),
+      }}
+      {...(access !== undefined ? { options: access } : {})}
     >
       <ImportDeck {...props} />
-    </FeatureGate>
+    </ToolsGate>
   );
 }
 

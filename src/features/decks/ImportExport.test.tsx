@@ -165,20 +165,16 @@ describe('exportar desde Mazos', () => {
   });
 });
 
-// Subir mazos en el plan Gratis (respuesta 20, B8). Se ve su vista previa con el candado y exportar
-// los mazos propios sigue abierto, porque son datos del alumno
-describe('subir mazos en el plan Gratis', () => {
-  it('muestra la vista previa con su candado, que dice que los planes llegan pronto, sin elegir archivo', async () => {
+// Subir mazos sin plan de pago del ENARM. En pregrado el plan ya no decide, decide el curso activo (su candado
+// y su salida a los cursos se prueban en ImportDeckCard.pregrado.test.tsx). La vista previa del plan Gratis, con
+// su candado, es del ENARM y está en tests/enarm-en-pausa/features/decks/ImportExport.enarm.test.tsx
+describe('subir mazos sin plan de pago', () => {
+  it('sin servidor configurado queda abierto y no sale el candado del plan ni la frase de los planes', async () => {
     app = await renderApp(SCREENS.decks.path);
-    const preview = await screen.findByRole('region', { name: t.freePlan.importDecks.title }, WAIT);
-    for (const point of t.freePlan.importDecks.points) {
-      expect(within(preview).getByText(point)).toBeVisible();
-    }
-    expect(within(preview).getByText(t.freePlan.importDecks.kept)).toBeVisible();
-    expect(within(preview).getByText(t.freePlan.soon)).toBeVisible();
-    expect(within(preview).queryByRole('link', { name: t.billing.featureSeePlans })).toBeNull();
-    expect(screen.queryByLabelText(t.importer.fileLabel)).toBeNull();
-    expect(screen.queryByRole('heading', { name: t.importer.title })).toBeNull();
+    expect(await screen.findByLabelText(t.importer.fileLabel, undefined, WAIT)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: t.importer.title })).toBeVisible();
+    expect(screen.queryByRole('region', { name: t.freePlan.importDecks.title })).toBeNull();
+    expect(screen.queryByText(t.freePlan.soon)).toBeNull();
   });
 
   it('exportar los mazos propios sigue abierto', async () => {
@@ -193,6 +189,5 @@ describe('subir mazos en el plan Gratis', () => {
     });
     const card = await screen.findByRole('region', { name: t.exporter.title }, WAIT);
     expect(within(card).getByRole('button', { name: t.exporter.button })).toBeEnabled();
-    expect(screen.getByRole('region', { name: t.freePlan.importDecks.title })).toBeVisible();
   });
 });

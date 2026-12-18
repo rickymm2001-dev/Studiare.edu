@@ -133,6 +133,8 @@ export const PUBLIC_SCREEN_KEYS = ['privacyNotice', 'terms', 'unsubscribe'] as c
  */
 export const PUBLIC_LANE_PATHS: readonly string[] = [
   '/devoluciones',
+  // La página de Ayuda, con las preguntas frecuentes y el contacto. Se lee sin sesión, como los textos legales
+  '/ayuda',
   '/bienvenida/crear-contrasena',
   // Catálogo público de cursos (replanteo). Se ve sin registrarse, con precios
   '/cursos',

@@ -232,6 +232,24 @@ describe('completa tu registro', () => {
       await screen.findByRole('heading', { level: 1, name: t.accounts.completeSignup.title }),
     ).toBeVisible();
     expect(screen.queryByText(SCREEN)).toBeNull();
+    // En pregrado solo se piden los dos permisos que aquí sirven, y nada de la pantalla habla con palabras del ENARM
+    if (!isEnarmBuild()) {
+      const permissions = within(
+        screen.getByRole('group', { name: t.accounts.signup.consentsTitle }),
+      );
+      expect(
+        permissions
+          .getAllByRole<HTMLInputElement>('checkbox')
+          .map((box) => box.labels?.[0]?.textContent),
+      ).toEqual([
+        consentTexts.purposes.anonymized_improvement[0],
+        consentTexts.purposes.product_analytics[0],
+      ]);
+      expect(permissions.getByText(consentTexts.purposes.product_analytics[1])).toBeVisible();
+      expect(document.body.textContent).not.toMatch(
+        /ENARM|examen|especialidad|plaza|puntaje|percentil|Party|tutor|simulador/i,
+      );
+    }
     // El alias de relleno no se muestra. La persona escribe el suyo
     const alias = await screen.findByLabelText(t.onboarding.alias);
     expect(alias).toHaveValue('');

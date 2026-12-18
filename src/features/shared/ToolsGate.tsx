@@ -1,4 +1,4 @@
-// Candado de las herramientas (Apuntes y Repasar), C2. En la construcción de pregrado abre con un curso activo
+// Candado de las herramientas (Apuntes, Repasar y Subir tus mazos), C2. En la construcción de pregrado abre con un curso activo
 // (useToolsAccess, que pregunta a hasToolsAccess), y sin él muestra una vista con candado que lleva a la
 // Tienda. En la construcción del ENARM no cambia nada: usa el FeatureGate de siempre con el plan, o deja pasar
 // si la pantalla no lo tenía
@@ -16,8 +16,11 @@ import { useToolsAccess, type UseToolsAccessOptions } from './useToolsAccess';
 
 const text = contentLaneText.toolsLock;
 
+/** Las herramientas que abren con un curso activo. Cada una trae su vista con candado */
+export type GatedTool = 'apuntes' | 'repasar' | 'importar';
+
 /** La vista con candado de una herramienta. Dice que lo que ya tenía no se borra y lleva a la tienda */
-export function ToolsLocked({ tool }: { tool: 'apuntes' | 'repasar' }) {
+export function ToolsLocked({ tool }: { tool: GatedTool }) {
   const copy = text[tool];
   return (
     <Card aria-labelledby={copy.id} className="flex flex-col gap-3">
@@ -52,7 +55,7 @@ function PregradoToolsGate({
   options,
 }: {
   userId: string;
-  tool: 'apuntes' | 'repasar';
+  tool: GatedTool;
   header?: ReactNode;
   children: ReactNode;
   options?: UseToolsAccessOptions;
@@ -85,7 +88,7 @@ function PregradoToolsGate({
 
 export interface ToolsGateProps {
   userId: string;
-  tool: 'apuntes' | 'repasar';
+  tool: GatedTool;
   children: ReactNode;
   /** El título de la pantalla, para las vistas de carga, aviso y candado cuando la pantalla no lo trae afuera */
   header?: ReactNode;

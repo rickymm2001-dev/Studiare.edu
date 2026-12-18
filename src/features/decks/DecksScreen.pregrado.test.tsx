@@ -83,6 +83,10 @@ describe.runIf(isPregradoBuild())('Mazos en pregrado', () => {
     expect(await screen.findByLabelText(t.importer.fileLabel, undefined, WAIT)).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: t.exporter.title }, WAIT)).toBeVisible();
     expectNoCatalog();
+    // Sin planes a la venta, Tarjetas con IA no sale, ni su candado sin salida, aunque la cuenta traiga un plan
+    expect(screen.queryByRole('region', { name: t.aiCards.title })).toBeNull();
+    expect(screen.queryByText(t.billing.featureLocked(t.billing.featureNames.aiCards))).toBeNull();
+    expect(screen.queryByText(t.freePlan.soon)).toBeNull();
 
     await user.type(own.getByLabelText(t.decks.nameLabel), 'Mi mazo de embriología');
     await user.click(own.getByRole('button', { name: t.decks.createButton }));
@@ -101,6 +105,16 @@ describe.runIf(isPregradoBuild())('Mazos en pregrado', () => {
       ),
     ).toBeVisible();
     expectNoCatalog();
+  });
+
+  it('con los planes a la venta sí sale Tarjetas con IA', async () => {
+    writeStoredFlags({ coursePlans: true });
+    app = await renderApp(SCREENS.decks.path, {
+      seed: async (api, student) => {
+        await subscribe(api, student);
+      },
+    });
+    expect(await screen.findByRole('region', { name: t.aiCards.title }, WAIT)).toBeVisible();
   });
 
   it('con la cuenta conectada y el catálogo de la nube prendido tampoco sale ni se le pide al servidor', async () => {

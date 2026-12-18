@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Prueba del ENARM apartada de src/features/decks/ImportExport.test.tsx (D-152). A dónde lleva el candado de Subir mazos
-// en Gratis, que es la suscripción del ENARM con su prueba gratis. En pregrado dice que los planes llegan pronto
+// en Gratis, que es la suscripción del ENARM con su prueba gratis, y su vista previa con lo que trae. En pregrado el
+// plan no decide. Subir mazos abre con un curso activo y su candado lleva a los cursos
 import 'fake-indexeddb/auto';
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -29,6 +30,20 @@ afterEach(async () => {
 });
 
 describe('subir mazos en el plan Gratis', () => {
+  // Apartada de src/features/decks/ImportExport.test.tsx al abrir Subir mazos con un curso activo en pregrado
+  it('muestra la vista previa con su candado y lo que trae, sin elegir archivo', async () => {
+    app = await renderApp(SCREENS.decks.path);
+    const preview = await screen.findByRole('region', { name: t.freePlan.importDecks.title }, WAIT);
+    for (const point of t.freePlan.importDecks.points) {
+      expect(within(preview).getByText(point)).toBeVisible();
+    }
+    expect(within(preview).getByText(t.freePlan.importDecks.kept)).toBeVisible();
+    expect(screen.queryByLabelText(t.importer.fileLabel)).toBeNull();
+    expect(screen.queryByRole('heading', { name: t.importer.title })).toBeNull();
+    // Exportar los mazos propios sigue abierto, porque son datos del alumno
+    expect(await screen.findByRole('region', { name: t.exporter.title }, WAIT)).toBeVisible();
+  });
+
   it('el candado lleva a la suscripción con Ver planes', async () => {
     app = await renderApp(SCREENS.decks.path);
     const region = await screen.findByRole('region', { name: t.freePlan.importDecks.title }, WAIT);

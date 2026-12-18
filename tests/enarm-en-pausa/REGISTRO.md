@@ -64,7 +64,7 @@ Registro de lo que se apartó de `npm run check` en el bloque F0 (D-152, 4.8 del
 | `features/survey/SurveyScreen.test.tsx` | Pantalla de la encuesta de los primeros días, que es del ENARM. En pregrado su dirección lleva a Inicio (archivo entero, apartado al juntar los paneles) |
 | `features/survey/SurveyPrivacyLine.test.tsx` | Línea de la encuesta en Configuración, Privacidad, que en pregrado no se muestra (archivo entero, apartado al juntar los paneles) |
 | `app/layout/SurveyNoticeLauncher.test.tsx` | Lanzador de la franja de la encuesta, que en pregrado nunca sale. Lo de pregrado está en src/features/survey/pregradoSurvey.test.tsx (archivo entero, apartado al juntar los paneles) |
-| `features/decks/ImportExport.enarm.test.tsx` | Candado de Subir mazos, que lleva a la suscripción y a la prueba gratis (extraído de src/features/decks/ImportExport.test.tsx) |
+| `features/decks/ImportExport.enarm.test.tsx` | Candado de Subir mazos, que lleva a la suscripción y a la prueba gratis, y su vista previa en Gratis (extraído de src/features/decks/ImportExport.test.tsx. La vista previa se apartó al abrir Subir mazos con un curso activo en pregrado) |
 | `features/decks/DecksScreen.test.tsx` | Mazos precargados por especialidad y su candado según el plan. En pregrado la lista no sale (archivo entero, apartado al juntar los paneles) |
 | `features/decks/DecksScreen.cloud.test.tsx` | Catálogo de mazos de la nube, que en pregrado no sale (archivo entero, apartado al juntar los paneles) |
 | `features/decks/DecksScreen.vocabulary.test.tsx` | Vocabulario de MedlinePlus en la lista de mazos precargados (archivo entero, apartado al juntar los paneles) |

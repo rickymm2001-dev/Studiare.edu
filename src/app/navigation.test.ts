@@ -299,7 +299,7 @@ describe('menú de pregrado, replanteo', () => {
     expect(student.accountMenu).toBe(true);
   });
 
-  it('Progreso, Calendario, Invitar y Configuración pasan al menú de Cuenta, y Tienda ya no está', () => {
+  it('Progreso, Calendario, Invitar, Configuración y Ayuda van en el menú de Cuenta, y Tienda ya no está', () => {
     const student = navFor('student', 'pregrado');
     expect(accountSections(student).map((section) => labels(section.items))).toEqual([
       [
@@ -308,8 +308,15 @@ describe('menú de pregrado, replanteo', () => {
         shellNavText.nav.purchases,
         referralsLaneText.nav.invite,
         t.navItems.settings,
+        shellNavText.nav.help,
       ],
     ]);
+    // Ayuda lleva a su página y deja Cuenta marcada cuando está abierta
+    const help = student.pinned.at(-1);
+    expect(help?.path).toBe('/ayuda');
+    expect(isAccountActive(student, '/ayuda')).toBe(true);
+    // En el ENARM la página de Ayuda no existe y el menú no la ofrece
+    expect(labels(allItems(navFor('student', 'enarm')))).not.toContain(shellNavText.nav.help);
     const everything = allItems(student);
     expect(labels(everything)).not.toContain(nav.store);
     expect(everything.map((entry) => entry.path)).not.toContain('/tienda');

@@ -2,7 +2,8 @@
 // sube un PDF o un archivo de texto, el generador propone tarjetas y solo se le muestran las que
 // pasan el validador, cada una con la frase de su material que la respalda. Elige cuáles guardar y
 // quedan siempre en borrador y sin validar por un médico. Los datos personales se ocultan antes de
-// procesar. Es una función de pago con cuota diaria.
+// procesar. Es una función de pago con cuota diaria. En pregrado la tarjeta no sale mientras los planes no
+// estén a la venta (bandera coursePlans), porque su candado no tendría a dónde llevar.
 import { Sparkles } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
@@ -14,7 +15,9 @@ import {
   type GenerationResult,
 } from '@/ai/flashcards';
 import { AiAccessNotice } from '@/ai/AiAccessNotice';
+import { isPregradoBuild } from '@/config/audience';
 import { PLANS } from '@/config/billing';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
 import { extractPdfText, PDF_LIMITS } from '@/data/import/pdf';
@@ -40,6 +43,8 @@ import { cardsFailureText, logFailedGeneration, useCardsAi } from '../shared/use
 import { FileChooser } from '@/ui/components/file-chooser';
 
 export function AiCardsCard({ session }: { session: ReadySession }) {
+  // En pregrado solo con los planes a la venta, que son los que traen la IA. Sin ellos no sale ni su candado
+  if (isPregradoBuild() && !isFeatureEnabled('coursePlans')) return null;
   return (
     <FeatureGate userId={session.user.id} feature="aiCards">
       <AiCards session={session} />
