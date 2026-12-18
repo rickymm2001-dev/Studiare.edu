@@ -42,7 +42,7 @@ export const adminSettingsText = {
     turnedOn: (name: string) => `Listo. ${name} quedó prendida.`,
     turnedOff: (name: string) => `Listo. ${name} quedó apagada.`,
     hiddenNote:
-      'No salen aquí el segundo factor obligatorio, que solo cambia el dueño, ni las funciones que son del ENARM.',
+      'No salen aquí el segundo factor obligatorio, que solo cambia el dueño, ni las funciones de la edición que está en pausa.',
     groups: {
       access: 'Entrar a la app',
       store: 'Tienda y cobros',

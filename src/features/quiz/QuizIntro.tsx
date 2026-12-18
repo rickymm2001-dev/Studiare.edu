@@ -64,23 +64,29 @@ function Results({
 }
 
 /**
- * Los segundos que le quedan a un intento con tiempo, bajando en vivo mientras la pantalla de inicio está abierta. Se
- * mide contra la hora del dispositivo, para que una pestaña dormida no se atrase. null es que no hay intento corriendo
+ * Los segundos que le quedan a un intento con tiempo, bajando en vivo mientras la pantalla de inicio está abierta. Al
+ * montar se fija la hora límite del intento y de ahí se mide contra la hora del dispositivo, para que una pestaña
+ * dormida no se atrase. La hora límite no se vuelve a calcular con cada dato nuevo, porque el estimado de este
+ * dispositivo ya viene descontado y restarle otra vez lo transcurrido lo daría por vencido antes de tiempo. null es
+ * que no hay intento corriendo
  */
 function useLiveSecondsLeft(initial: number | null): number | null {
-  const [startedAt] = useState(() => Date.now());
-  const [now, setNow] = useState(startedAt);
+  const running = initial !== null;
+  const [deadline] = useState(() => (initial === null ? null : Date.now() + initial * 1000));
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (initial === null) return;
+    if (!running) return;
     const timer = window.setInterval(() => {
       setNow(Date.now());
     }, 1000);
     return () => {
       window.clearInterval(timer);
     };
-  }, [initial]);
+  }, [running]);
   if (initial === null) return null;
-  return Math.max(0, initial - Math.floor((now - startedAt) / 1000));
+  // El intento empezó a correr con la pantalla ya abierta. Vale lo que diga el dato hasta que la pantalla se vuelva a montar
+  if (deadline === null) return initial;
+  return Math.max(0, Math.ceil((deadline - now) / 1000));
 }
 
 export function QuizIntro({

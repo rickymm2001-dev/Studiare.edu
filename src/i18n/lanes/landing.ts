@@ -347,7 +347,7 @@ export const landingLaneText = {
         days === 1
           ? 'Tu mejor marca es de 1 día.'
           : `Tu mejor marca es de ${days.toLocaleString('es-MX')} días seguidos.`,
-      rule: 'Un día cuenta si repasas al menos una tarjeta, ves al menos un minuto seguido de una clase o envías un cuestionario. Con una de las tres cosas basta.',
+      rule: 'Un día cuenta si repasas al menos una tarjeta, ves al menos un minuto de una clase o envías un cuestionario. Con una de las tres cosas basta.',
       deviceNote:
         'Las clases que viste en otro dispositivo se suman al abrir esta pantalla. Los cuestionarios cuentan en el dispositivo donde los envías.',
       todayTitle: 'Hoy',

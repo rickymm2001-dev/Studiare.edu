@@ -77,6 +77,36 @@ describe('QuizIntro con un intento con tiempo corriendo', () => {
     expect(onBegin).toHaveBeenCalledWith(true);
   });
 
+  it('no descuenta dos veces cuando el estimado del dispositivo llega ya descontado', () => {
+    const props = (secondsLeft: number) => ({
+      overview,
+      resume: { kind: 'running', secondsLeft, savedCount: 2, estimated: true } as QuizResume,
+      localScore: null,
+      opening: false,
+      openFailed: false,
+      onBegin: vi.fn(),
+      onBack: vi.fn(),
+      backLabel: 'Volver',
+      gradesHref: null,
+    });
+    const view = render(
+      <MemoryRouter>
+        <QuizIntro {...props(600)} />
+      </MemoryRouter>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(360_000);
+    });
+    // El padre vuelve a pintar con lo que queda según el dispositivo, que ya trae restados los seis minutos
+    view.rerender(
+      <MemoryRouter>
+        <QuizIntro {...props(240)} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(text.intro.runningEstimated('4:00'));
+    expect(screen.getByRole('button', { name: text.intro.resume })).toBeVisible();
+  });
+
   it('sin intento corriendo no arranca ningún reloj', () => {
     const onBegin = renderIntro({ kind: 'none' });
     expect(screen.queryByRole('status')).toBeNull();
