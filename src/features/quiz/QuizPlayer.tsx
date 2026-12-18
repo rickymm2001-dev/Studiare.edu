@@ -1,6 +1,7 @@
 // El reproductor de un cuestionario ya abierto. Contesta los cuatro tipos, cuenta el tiempo si lo hay, envía y
 // muestra el resultado. Califica el servidor. Aquí solo se arman las respuestas. Con tiempo límite, al llegar a
-// cero se envía solo lo contestado, una sola vez
+// cero se envía solo lo contestado, una sola vez. Lo que se va contestando se guarda en este dispositivo, por cuenta y
+// cuestionario, para que una recarga no lo borre. Se borra al enviar
 import { useEffect, useRef, useState } from 'react';
 import type { OpenedQuiz, QuizResult, SubmitFailure } from '@/data/catalog/quizzes';
 import type { LessonContext } from '@/data/usecases/lessonStudy';
@@ -10,6 +11,7 @@ import { ProgressBar } from '@/ui/components/progress-bar';
 import { buildAnswers, countAnswered, formatClock, type QuizDraft } from './quizAnswers';
 import { QuizQuestionCard } from './QuizQuestionCard';
 import { recordQuizScore } from './localQuizScores';
+import { clearQuizDraft, writeQuizDraft } from './quizDraftStore';
 import { QuizResultView } from './QuizResultView';
 import type { SubmitQuizFn } from './loaders';
 
@@ -43,23 +45,39 @@ export function QuizPlayer({
   onBack,
   backLabel,
   lessonContext,
+  initialDraft,
+  accountId = null,
+  storage,
+  gradesHref,
 }: {
   quiz: OpenedQuiz;
   submit: SubmitQuizFn;
-  /** Abre el cuestionario de nuevo, con un inicio nuevo si tiene tiempo */
+  /** Vuelve a la pantalla de inicio, donde se empieza un intento nuevo */
   onRestart: () => void;
   onBack: () => void;
   backLabel?: string;
   /** La clase de donde se abrió, si se sabe. Con ella las fallas se vuelven tarjetas */
   lessonContext?: LessonContext;
+  /** Las respuestas recuperadas de este dispositivo, ya revisadas contra las preguntas */
+  initialDraft?: QuizDraft;
+  /** La cuenta, para guardar las respuestas a medias. Sin ella no se guardan */
+  accountId?: string | null;
+  /** Cambia solo en pruebas */
+  storage?: Storage | null;
+  /** Mis calificaciones del curso, si se sabe cuál es */
+  gradesHref?: string | null;
 }) {
-  const [draft, setDraft] = useState<QuizDraft>({});
+  const [draft, setDraft] = useState<QuizDraft>(() => initialDraft ?? {});
+  // Cuántas respuestas venían guardadas, para avisarlo una vez
+  const [restored] = useState(() => countAnswered(quiz.questions, initialDraft ?? {}));
   const [phase, setPhase] = useState<'answering' | 'sending' | 'done'>('answering');
   const [failure, setFailure] = useState<SubmitFailure | null>(null);
   const [timedOut, setTimedOut] = useState(false);
   const [result, setResult] = useState<QuizResult | null>(null);
   const draftRef = useRef(draft);
   const sendingRef = useRef(false);
+  // Deja de guardar cuando el intento ya se envió o ya no sirve, para no revivir sus respuestas en otro
+  const persistRef = useRef(true);
   const timed = quiz.secondsLeft !== null;
   // Momento en que se acaba el tiempo, calculado una vez al abrir
   const [deadline] = useState(() => Date.now() + (quiz.secondsLeft ?? 0) * 1000);
@@ -78,10 +96,17 @@ export function QuizPlayer({
     );
     sendingRef.current = false;
     if (reply.ok) {
+      persistRef.current = false;
+      if (accountId !== null) clearQuizDraft(accountId, quiz.id, storage);
       recordQuizScore(quiz.id, reply.result.score);
       setResult(reply.result);
       setPhase('done');
       return;
+    }
+    if (reply.reason === 'no_start' || reply.reason === 'already_submitted') {
+      // Ese inicio ya cerró. Lo contestado sigue en pantalla, pero no se guarda para otro intento
+      persistRef.current = false;
+      if (accountId !== null) clearQuizDraft(accountId, quiz.id, storage);
     }
     setFailure(reply.reason);
     setPhase('answering');
@@ -91,6 +116,23 @@ export function QuizPlayer({
     draftRef.current = draft;
     sendRef.current = send;
   });
+
+  // Guarda lo contestado en este dispositivo. Sin tiempo y sin nada contestado no hay qué guardar. Con tiempo se guarda
+  // siempre, con el inicio al que pertenece y cuándo se acaba
+  const { id: quizId, attemptId, questions } = quiz;
+  useEffect(() => {
+    if (accountId === null || !persistRef.current) return;
+    if (!timed && countAnswered(questions, draft) === 0) {
+      clearQuizDraft(accountId, quizId, storage);
+      return;
+    }
+    writeQuizDraft(
+      accountId,
+      quizId,
+      { attemptId, deadline: timed ? deadline : null, answers: draft, savedAt: Date.now() },
+      storage,
+    );
+  }, [accountId, quizId, attemptId, questions, draft, timed, deadline, storage]);
 
   useEffect(() => {
     if (!timed || phase !== 'answering') return;
@@ -117,6 +159,7 @@ export function QuizPlayer({
         onRetry={onRestart}
         onBack={onBack}
         {...(backLabel ? { backLabel } : {})}
+        {...(gradesHref ? { gradesHref } : {})}
         {...(lessonContext
           ? { lessonStudy: { context: lessonContext, quiz: { id: quiz.id, title: quiz.title } } }
           : {})}
@@ -136,6 +179,11 @@ export function QuizPlayer({
         void send(false);
       }}
     >
+      {restored > 0 ? (
+        <p role="status" className="text-sm text-fg-muted">
+          {text.intro.restoredNotice(restored)}
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-48 flex-1 flex-col gap-1">
           <p className="text-sm text-fg-muted">{text.answered(answered, total)}</p>

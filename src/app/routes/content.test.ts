@@ -8,12 +8,13 @@ import { contentRoutes, legacyStoreRoutes, storeRoutes } from './content';
 const { paths } = contentLaneText;
 
 describe('rutas del carril de contenido', () => {
-  it('registra la clase, Mis cursos, la invitación a un grupo y el cuestionario, cada una con carga diferida', () => {
+  it('registra la clase, Mis cursos, la invitación a un grupo, el cuestionario y Mis calificaciones, cada una con carga diferida', () => {
     expect(storeRoutes.map((route) => route.path)).toEqual([
       '/clase/:lessonId',
       '/mis-cursos',
       '/grupo/:code',
       '/cuestionario/:quizId',
+      '/calificaciones/:blockId',
     ]);
     for (const route of storeRoutes) {
       expect(typeof route.lazy).toBe('function');
@@ -24,6 +25,7 @@ describe('rutas del carril de contenido', () => {
     [paths.lesson, 'LessonScreen'],
     [paths.myCourses, 'MyCoursesScreen'],
     [paths.quiz, 'QuizScreen'],
+    [paths.quizGrades, 'QuizGradesScreen'],
     ['/grupo/:code', 'JoinGroupScreen'],
   ])(
     '%s carga su componente',

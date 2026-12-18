@@ -3,6 +3,7 @@
 // con ícono, nunca solo con color
 import { Check, CircleHelp, Minus, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { Link } from 'react-router';
 import type { QuestionResult, QuizQuestion, QuizResult } from '@/data/catalog/quizzes';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { Badge } from '@/ui/components/badge';
@@ -96,6 +97,7 @@ export function QuizResultView({
   onBack,
   backLabel = text.backToLesson,
   lessonStudy,
+  gradesHref,
 }: {
   questions: readonly QuizQuestion[];
   draft: QuizDraft;
@@ -105,6 +107,8 @@ export function QuizResultView({
   backLabel?: string;
   /** Si el cuestionario se abrió desde una clase, las fallas se vuelven tarjetas de esa clase */
   lessonStudy?: { context: LessonContext; quiz: { id: string; title: string } };
+  /** Mis calificaciones del curso, donde este intento ya quedó anotado */
+  gradesHref?: string;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -148,6 +152,11 @@ export function QuizResultView({
           <Button variant="secondary" onClick={onRetry}>
             {text.retryQuiz}
           </Button>
+          {gradesHref ? (
+            <Button asChild variant="ghost">
+              <Link to={gradesHref}>{text.history.gradesLink}</Link>
+            </Button>
+          ) : null}
         </div>
         {lessonStudy ? (
           <QuizMistakeCards

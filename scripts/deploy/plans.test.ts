@@ -843,6 +843,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'admin_people_and_lesson_delete',
         'mercadopago_orders',
         'playback_binge_alert',
+        'my_quiz_attempts',
       ],
       functions: [
         'lesson-playback',
@@ -984,6 +985,7 @@ const PREGRADO_CHECKS: readonly { column: string; migration: string }[] = [
   // La aplica b11 antes, porque redefine sync_push_records. En a2 ya está registrada y solo corre su comprobación
   { column: 'apuntes_con_curso', migration: 'outlines_course_access' },
   { column: 'la_api_detecta', migration: 'playback_binge_alert' },
+  { column: 'anonimo_lee_calificaciones', migration: 'my_quiz_attempts' },
 ];
 function pregradoCheckRow(applied: ReadonlySet<string>, query: string): Record<string, unknown> {
   const hit = PREGRADO_CHECKS.find((entry) => query.includes(entry.column));

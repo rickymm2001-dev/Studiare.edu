@@ -285,6 +285,15 @@
         "umbrales_sembrados": true,
         "indice_por_fecha": true
       }
+    },
+    {
+      "file": "supabase/migrations/20270121000002_my_quiz_attempts.sql",
+      "note": "Historial de cuestionarios del alumno, de la auditoría de pregrado. Solo agrega dos funciones de lectura, quiz_overview (la pantalla de inicio de un cuestionario, con sus datos, el inicio abierto si lo hay y los intentos de quien llama) y my_quiz_grades (Mis calificaciones de un curso). Las dos piden sesión, dispositivo activo y acceso vigente, son stable y nunca devuelven la respuesta correcta, la explicación ni lo que el alumno contestó, solo fecha, calificación y conteos. Sin tablas, sin datos, sin drop ni delete, y no redefine ninguna función anterior. quiz_attempts sigue siendo solo de agregar. No hay que volver a publicar ninguna Edge Function. La página se puede publicar antes, porque sin estas funciones la pantalla de inicio lee la vitrina y los intentos con las reglas por fila que ya existen, y Mis calificaciones avisa que todavía no está disponible. Falta el sí de Ricardo para aplicarla en la base real",
+      "check": {
+        "historial_creado": true,
+        "anonimo_lee_calificaciones": false,
+        "sesion_lee_las_suyas": true
+      }
     }
   ],
   "functions": [

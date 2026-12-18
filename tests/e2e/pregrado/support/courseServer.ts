@@ -565,6 +565,16 @@ export async function installCourseServer(
   };
 
   const quizOf = (id: string): WorldQuiz | undefined => world.quizzes.find((row) => row.id === id);
+  /** Los intentos enviados en esta prueba, en el orden en que llegaron */
+  const quizAttempts: {
+    id: string;
+    userId: string;
+    quizId: string;
+    submittedAt: string;
+    score: number;
+    correctCount: number;
+    gradedCount: number;
+  }[] = [];
   const lessonQuizzes = (caller: Caller, args: Record<string, unknown>) => {
     const lesson = lessonOf(String(args.p_lesson));
     if (!lesson || !hasAccess(caller.userId, lesson)) return { ok: false, reason: 'no_access' };
@@ -629,15 +639,99 @@ export async function installCourseServer(
         explanation: question.explanation,
       };
     });
+    const attemptId = randomUUID();
+    const score = Math.round((100 * correctCount) / quiz.questions.length);
+    quizAttempts.push({
+      id: attemptId,
+      userId: caller.userId,
+      quizId: quiz.id,
+      submittedAt: new Date().toISOString(),
+      score,
+      correctCount,
+      gradedCount: quiz.questions.length,
+    });
     return {
       ok: true,
-      attempt_id: randomUUID(),
-      score: Math.round((100 * correctCount) / quiz.questions.length),
+      attempt_id: attemptId,
+      score,
       correct_count: correctCount,
       graded_count: quiz.questions.length,
       open_count: 0,
       late: false,
       results,
+    };
+  };
+
+  // -- Historial de cuestionarios (20270121000002_my_quiz_attempts.sql), en pequeño. La pantalla de inicio, que no abre
+  // nada, y Mis calificaciones de un curso. Solo fecha, calificación y conteos, nunca las respuestas
+  const attemptsOf = (userId: string, quizId: string) =>
+    quizAttempts
+      .filter((row) => row.userId === userId && row.quizId === quizId)
+      .reverse()
+      .map((row) => ({
+        id: row.id,
+        submitted_at: row.submittedAt,
+        score: row.score,
+        correct_count: row.correctCount,
+        graded_count: row.gradedCount,
+        open_count: 0,
+        late: false,
+      }));
+  const bestOf = (attempts: { score: number }[]): number | null =>
+    attempts.length === 0 ? null : Math.max(...attempts.map((attempt) => attempt.score));
+  const quizOverview = (caller: Caller, args: Record<string, unknown>) => {
+    const quiz = quizOf(String(args.p_quiz));
+    if (!quiz || !quizAccess(caller, quiz)) return { ok: false, reason: 'no_access' };
+    const lesson = lessonOf(quiz.lessonId);
+    const block = lesson ? blockOf(lesson.blockId) : undefined;
+    const attempts = attemptsOf(caller.userId, quiz.id);
+    return {
+      ok: true,
+      quiz: {
+        id: quiz.id,
+        title: quiz.title,
+        time_limit_seconds: quiz.timeLimitSeconds,
+        question_count: quiz.questions.length,
+      },
+      course: block ? { id: block.id, title: block.title } : null,
+      open: null,
+      attempt_count: attempts.length,
+      best_score: bestOf(attempts),
+      attempts,
+    };
+  };
+  const myQuizGrades = (caller: Caller, args: Record<string, unknown>) => {
+    const block = blockOf(String(args.p_block));
+    const subject = block ? subjectOf(block.subjectId) : undefined;
+    if (!block || !subject) return { ok: false, reason: 'no_access' };
+    const quizzes = world.quizzes.flatMap((quiz) => {
+      const lesson = lessonOf(quiz.lessonId);
+      if (lesson?.blockId !== block.id) return [];
+      const attempts = attemptsOf(caller.userId, quiz.id);
+      const canOpen = quiz.status === 'published' && quizAccess(caller, quiz);
+      if (!canOpen && attempts.length === 0) return [];
+      return [
+        {
+          id: quiz.id,
+          title: quiz.title,
+          scope: 'lesson',
+          lesson_id: lesson.id,
+          lesson_title: lesson.title,
+          question_count: quiz.questions.length,
+          time_limit_seconds: quiz.timeLimitSeconds,
+          can_open: canOpen,
+          attempt_count: attempts.length,
+          best_score: bestOf(attempts),
+          last_score: attempts[0]?.score ?? null,
+          last_at: attempts[0]?.submitted_at ?? null,
+          attempts: attempts.slice(0, 10),
+        },
+      ];
+    });
+    return {
+      ok: true,
+      course: { id: block.id, title: block.title, subject_title: subject.title },
+      quizzes,
     };
   };
 
@@ -1455,6 +1549,8 @@ export async function installCourseServer(
     lesson_quizzes: student(lessonQuizzes),
     quiz_for_attempt: student(quizForAttempt),
     submit_quiz_attempt: student(submitQuizAttempt),
+    quiz_overview: student(quizOverview),
+    my_quiz_grades: student(myQuizGrades),
     partial_exam_blocks: student(partialExamBlocks),
     my_partial_exams: student(myPartialExams),
     start_partial_exam: student(startPartialExam),

@@ -20,6 +20,8 @@ export const contentLaneText = {
     myCourses: '/mis-cursos',
     // C3. Reproductor de cuestionario
     quiz: '/cuestionario/:quizId',
+    // Mis calificaciones de un curso (un bloque), con los intentos que guarda el servidor
+    quizGrades: '/calificaciones/:blockId',
   },
   // C2. Tienda y Mis cursos
   nav: {
@@ -426,5 +428,86 @@ export const contentLaneText = {
     optionLabel: (letter: string, text: string) => `${letter}. ${text}`,
     trueLabel: 'Verdadero',
     falseLabel: 'Falso',
+    // Pantalla de inicio. El intento y el reloj empiezan al dar Empezar, no al abrir la pantalla
+    intro: {
+      kicker: 'Cuestionario',
+      noTimeLimit: 'Sin límite de tiempo',
+      timedRule:
+        'El tiempo empieza a correr cuando das Empezar y no se puede pausar. Al acabarse, se envía lo que lleves contestado.',
+      untimedRule:
+        'Tus respuestas se guardan en este dispositivo mientras contestas. Puedes salir y continuar después.',
+      start: 'Empezar',
+      starting: 'Abriendo',
+      resume: 'Continuar',
+      restart: 'Empezar de nuevo',
+      savedAnswers: (count: number, date: string) =>
+        count === 1
+          ? `Tienes 1 respuesta guardada en este dispositivo, del ${date}.`
+          : `Tienes ${count} respuestas guardadas en este dispositivo, del ${date}.`,
+      running: (clock: string) =>
+        `Tienes un intento en curso. Te quedan ${clock} y el tiempo sigue corriendo.`,
+      runningEstimated: (clock: string) =>
+        `Tienes un intento en curso en este dispositivo. Te quedan cerca de ${clock} y el tiempo sigue corriendo.`,
+      runningSaved: (count: number) =>
+        count === 1
+          ? 'Guardamos 1 respuesta tuya en este dispositivo.'
+          : `Guardamos ${count} respuestas tuyas en este dispositivo.`,
+      restartTimedNote: 'Empezar de nuevo borra tus respuestas guardadas. El reloj no se reinicia.',
+      openFailed: 'No pudimos abrir el cuestionario. Revisa tu conexión e intenta de nuevo.',
+      resultsLabel: 'Tus resultados',
+      bestLabel: 'Tu mejor resultado',
+      lastLabel: 'Tu último resultado',
+      attemptsLabel: 'Intentos enviados',
+      noScoreValue: 'Sin calificación',
+      neverTaken: 'Todavía no contestas este cuestionario.',
+      localLastLabel: 'Tu último resultado en este dispositivo',
+      localLastNote:
+        'No pudimos leer tu historial del servidor. Este dato está guardado solo en este dispositivo.',
+      restoredNotice: (count: number) =>
+        count === 1
+          ? 'Recuperamos 1 respuesta que tenías guardada en este dispositivo.'
+          : `Recuperamos ${count} respuestas que tenías guardadas en este dispositivo.`,
+    },
+    // Historial de intentos, leído del servidor. Solo fecha y calificación, nunca las respuestas
+    history: {
+      title: 'Tus intentos',
+      empty: 'Aquí verás cada intento que envíes, con su fecha y su calificación.',
+      unavailable: 'No pudimos leer tus intentos. Vuelve a cargar más tarde.',
+      row: (correct: number, graded: number) =>
+        graded === 1 ? `${correct} de 1 correcta` : `${correct} de ${graded} correctas`,
+      ungraded: 'Sin preguntas calificadas',
+      late: 'Fuera de tiempo',
+      older: (count: number) =>
+        count === 1 ? 'Ver 1 intento anterior' : `Ver ${count} intentos anteriores`,
+      truncated: (shown: number, total: number) =>
+        `Se muestran los ${shown} intentos más recientes de ${total}.`,
+      gradesLink: 'Ver mis calificaciones del curso',
+    },
+    // Mis calificaciones de un curso
+    grades: {
+      title: 'Mis calificaciones',
+      lead: (course: string) => `Tus cuestionarios de ${course}, con cada intento que has enviado.`,
+      loading: 'Cargando tus calificaciones',
+      summary: (done: number, total: number) =>
+        total === 1
+          ? `Contestaste ${done} de 1 cuestionario de este curso.`
+          : `Contestaste ${done} de ${total} cuestionarios de este curso.`,
+      listLabel: 'Cuestionarios del curso',
+      emptyTitle: 'Este curso todavía no tiene cuestionarios para ti',
+      emptyBody: 'Cuando contestes uno, aquí verás tus calificaciones.',
+      notTaken: 'Sin contestar',
+      bestLabel: 'Mejor',
+      lastLabel: 'Último',
+      attempts: (count: number) => (count === 1 ? '1 intento' : `${count} intentos`),
+      lastDate: (date: string) => `Último intento el ${date}`,
+      seeAttempts: 'Ver intentos',
+      noLongerOpen: 'Ya no puedes abrir este cuestionario. Tus calificaciones se conservan.',
+      unavailableTitle: 'Tus calificaciones por curso todavía no están disponibles',
+      unavailableBody: 'Mientras tanto, cada cuestionario te muestra tus intentos al abrirlo.',
+      noAccessTitle: 'No encontramos este curso',
+      noAccessBody: 'Revisa el enlace o entra desde una de tus clases.',
+      unauthorizedTitle: 'Entra para ver tus calificaciones',
+      errorTitle: 'No pudimos cargar tus calificaciones',
+    },
   },
 } as const;

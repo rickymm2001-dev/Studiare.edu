@@ -271,6 +271,7 @@ test.describe('capturas de la alumna', () => {
         source: 'purchase',
       });
       await page.goto(`/cuestionario/${IDS.quiz}`);
+      await page.getByRole('button', { name: quiz.intro.start }).click();
       await expect(page.getByRole('button', { name: quiz.submit })).toBeVisible();
       await snap();
     },
@@ -286,6 +287,7 @@ test.describe('capturas de la alumna', () => {
         source: 'purchase',
       });
       await page.goto(`/cuestionario/${IDS.quiz}`);
+      await page.getByRole('button', { name: quiz.intro.start }).click();
       await page.getByRole('radio', { name: /Opción de prueba dos/ }).check();
       await page.getByRole('checkbox', { name: /Casilla de prueba uno/ }).check();
       await page.getByRole('checkbox', { name: /Casilla de prueba tres/ }).check();
