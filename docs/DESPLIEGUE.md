@@ -538,6 +538,13 @@ Pruebas que lo cuidan (scripts/deploy)
   - Orden. Va después de 20270116000001 y de 20270118000003. Si 20270118000003 se vuelve a correr, después va esta. Ojo. 20270116000001 ya no se puede volver a correr sola después de esta, porque my_course_support cambió lo que devuelve. Si hiciera falta, primero `drop function public.my_course_support()` y al final esta otra vez
   - No pide volver a publicar ninguna Edge Function. La página se puede publicar antes. Sin la migración has_live sigue llegando verdadero y todo se ve como hoy, el freno nuevo no existe y las acciones de los grupos avisan que llegan con la próxima actualización del servidor
   - Esta consulta de solo lectura confirma, después de aplicarla, que las funciones nuevas quedaron cerradas a quien no tiene sesión y que la bitácora acepta los tipos nuevos
+- **20270122000005_opening_tools.sql.** Tres herramientas del panel del administrador para el día de la apertura. La lista de cuentas migradas que no han creado su contraseña (admin_accounts_without_password) y, en la ficha de una persona, si ya la creó y cuándo entró por última vez (admin_person_sign_in). Dar acceso a varios alumnos a la vez (admin_give_course_access_batch). Y el aviso general que se ve arriba de toda la app (la clave site_notice de platform_settings, con site_notice, admin_site_notice y admin_set_site_notice). Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/opening_tools_test.sql. Solo agrega, no redefine ninguna función anterior y es idempotente. Escrita y sin aplicar. Pide el sí de Ricardo
+  - Aplicarla no manda correos, no da accesos y no prende ningún aviso. No pide volver a publicar ninguna Edge Function. La página se puede publicar antes o después. Sin la migración, la lista de Personas, Dar acceso a varios y la tarjeta Aviso para todos dicen que la herramienta llega con la próxima actualización del servidor, y la franja del aviso no pinta nada
+  - La lista de cuentas sin contraseña usa la misma regla que migration_accounts_without_password, que sigue siendo solo del servidor. Que el correo de bienvenida ya se mandó no se guarda en la base, porque ese correo sale del script scripts/migration/send-migration-email.ts y no pasa por email_outbox. Lo que la lista enseña es cuándo se generó el último enlace para crear contraseña (recovery_sent_at de auth.users), que el script genera justo antes de mandar. Esa fecha también se mueve si el alumno pide recuperar su contraseña por su cuenta. La página no trae ningún botón que mande correos
+  - El lote da cada acceso con admin_give_course_access, la función del acceso manual de uno. Quedan las mismas reglas y los mismos renglones, y un renglón de resumen access_batch_given por lote. No crea cuentas, no cobra, no escribe commission_ledger ni credit_ledger y no encola correos. Hoy un acceso dado a mano no encola ningún correo. Si otra migración llega a sumar un correo al dar un acceso a mano, su disparador debe saltarse cuando current_setting('studiare.skip_access_email', true) sea on, que es la marca que el lote deja puesta mientras da los accesos
+  - El lote es todo o nada, de a lo más 200 correos, y solo da un curso, una unidad o una clase. Ya lo tenía quiere decir un acceso vigente al mismo producto que termina el mismo día o después de la fecha pedida
+  - El aviso general lo lee cualquiera, con sesión o sin ella, así que no debe llevar datos de nadie. Prenderlo o cambiarlo deja un renglón setting_updated sobre site_notice en la bitácora, sin el texto
+  - Esta consulta de solo lectura confirma, después de aplicarla, que las funciones quedaron cerradas a quien no debe, que solo la lectura del aviso es pública y que la bitácora acepta el tipo nuevo
 
   ```sql
   select p.proname, p.prosecdef as security_definer,
@@ -550,6 +557,13 @@ Pruebas que lo cuidan (scripts/deploy)
   where p.pronamespace = 'public'::regnamespace
     and p.proname in ('staff_rename_study_group', 'staff_study_group_members', 'staff_remove_group_member',
       'staff_dissolve_study_group', 'my_course_support', 'account_delete_blocker')
+    has_function_privilege('service_role', p.oid, 'execute') as servicio_ejecuta,
+    (select pg_get_constraintdef(c.oid) like '%access_batch_given%' from pg_constraint c
+      where c.conname = 'admin_course_actions_action_check') as bitacora_lista
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and p.proname in ('admin_accounts_without_password', 'admin_person_sign_in', 'admin_give_course_access_batch',
+      'site_notice', 'site_notice_value', 'admin_site_notice', 'admin_set_site_notice')
   order by p.proname;
   ```
 

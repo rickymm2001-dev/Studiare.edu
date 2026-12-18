@@ -467,6 +467,10 @@ const authError = (status: number, errorCode: string, message: string): Reply =>
   json({ code: status, error_code: errorCode, msg: message }, status);
 
 const NO_SESSION = pgError('28000', 'Hace falta iniciar sesión');
+const NOT_ADMIN_OPENING = pgError(
+  '42501',
+  'Solo un administrador usa las herramientas de la apertura',
+);
 /** El mensaje del gancho Before User Created de la migración 20261020000001, con su marca */
 const INVITATION_REQUIRED =
   'Studiare está abierto solo con invitación y este correo no tiene una (invitation_required)';
@@ -1955,6 +1959,8 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
     if (auth.kind === 'invalid') return pgError('PGRST301', 'JWT expired');
     // Las únicas funciones que anon puede ejecutar
     if (name === 'report_client_error') return reportClientError(args);
+    // El aviso general (20270122000005_opening_tools.sql). La app lo pregunta al abrir, con sesión o sin ella. Apagado
+    if (name === 'site_notice') return json({ enabled: false, text: '', tone: 'notice' });
     if (name === 'sync_clock') {
       if (auth.kind !== 'user')
         return pgError('42501', 'permission denied for function sync_clock');
@@ -1987,6 +1993,18 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}): FakeSupab
       if (reply) return gateReply(reply);
     }
     switch (name) {
+      // Las herramientas de la apertura que Personas y Configuración leen al abrirse. Vacías, para que los paneles del
+      // admin se vean como siempre
+      case 'admin_accounts_without_password':
+        return isAdmin(user, session) ? json([]) : NOT_ADMIN_OPENING;
+      case 'admin_person_sign_in':
+        return isAdmin(user, session)
+          ? json({ has_password: true, last_sign_in_at: null })
+          : NOT_ADMIN_OPENING;
+      case 'admin_site_notice':
+        return isAdmin(user, session)
+          ? json({ enabled: false, text: '', tone: 'notice', updated_at: null })
+          : NOT_ADMIN_OPENING;
       case 'admin_ai_cost_report':
         return aiCostReport(user, session, args);
       case 'claim_device':

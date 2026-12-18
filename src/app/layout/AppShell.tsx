@@ -37,6 +37,7 @@ import { PwaUpdatePrompt } from './PwaUpdatePrompt';
 import { NOT_FOUND_ROUTE_ID } from './notFoundRoute';
 import { RecoveryRedirect } from './RecoveryRedirect';
 import { SyncVersionNotice } from './SyncVersionNotice';
+import { SiteNoticeLauncher } from './SiteNoticeLauncher';
 import { SurveyNoticeLauncher } from './SurveyNoticeLauncher';
 import { GuestNav } from './GuestNav';
 import { HeaderStats } from './HeaderStats';
@@ -309,6 +310,9 @@ export function AppShell() {
         ) : null}
       </div>
       <RecoveryRedirect />
+      {/* El aviso general que prende el admin. Va primero, arriba de los demás avisos. Baja aparte y sin la función en
+          el servidor no pinta nada */}
+      <SiteNoticeLauncher />
       <OtherDeviceNotice />
       <DeviceLimitNotice />
       <DeviceBlockNotice />

@@ -1,6 +1,6 @@
 // Configuración, el cajón de la derecha de Administración. Quién puede crear cuenta, los correos automáticos y la regalía de
 // la plataforma. Los ajustes quedan en borrador y nada cambia hasta Guardar cambios. Invitar por correo sí va al momento, porque es una
-// acción y no un ajuste
+// acción y no un ajuste. El aviso para todos también va al momento, con su propia confirmación
 import { SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { sendBrowserTestAlert } from '@/app/sentrySink';
@@ -25,6 +25,7 @@ import { InvitationsCard } from '../InvitationsCard';
 import { readRoyalty, royaltyChanged, toRows } from './royaltyDraft';
 import { RoyaltySettings } from './RoyaltySettings';
 import { countChanges, samePaused, type Values } from './settingsDraft';
+import { SiteNoticeCard } from './SiteNoticeCard';
 
 const text = adminBoardText.settings;
 // El cajón ya pone el marco y el título, así que las tarjetas van sin borde
@@ -241,6 +242,8 @@ export function SettingsDrawer({
                 edit({ royalty: rows });
               }}
             />
+            {/* El aviso general se guarda por su lado, con su propia confirmación */}
+            <SiteNoticeCard />
             <p className="m-0 text-sm text-fg-muted">{adminSettingsText.drawerPointer}</p>
           </div>
         </CardNestingContext>

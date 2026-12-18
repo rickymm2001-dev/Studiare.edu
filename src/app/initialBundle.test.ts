@@ -76,3 +76,23 @@ describe('la franja de la encuesta no pesa en el JavaScript inicial (B18)', () =
     expect(code).toContain("import('./SurveyForm')");
   });
 });
+
+describe('la franja del aviso general no pesa en el JavaScript inicial', () => {
+  const read = (file: string) => withoutComments(readFileSync(join(SRC, file), 'utf8'));
+
+  it('el lanzador solo importa react de forma estática, y baja la franja con lazy', () => {
+    const code = read('app/layout/SiteNoticeLauncher.tsx');
+    const statics = [...code.matchAll(/^import\s+(?!type\b)[^;]*?from\s+['"]([^'"]+)['"]/gm)].map(
+      (match) => match[1],
+    );
+    expect(statics).toEqual(['react']);
+    expect(code).toContain("import('@/features/shared/siteNotice/SiteNotice')");
+    expect(gzipSync(code).length).toBeLessThan(1024);
+  });
+
+  it('el marco de la app solo conoce el lanzador, no la franja, sus textos ni su lectura', () => {
+    const code = read('app/layout/AppShell.tsx');
+    expect(code).toContain("from './SiteNoticeLauncher'");
+    expect(code).not.toMatch(/features\/shared\/siteNotice|i18n\/siteNotice|data\/siteNotice/);
+  });
+});

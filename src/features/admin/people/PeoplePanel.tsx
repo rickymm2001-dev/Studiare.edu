@@ -11,6 +11,7 @@ import type {
   DirectoryFilter,
   DirectoryRow,
 } from '@/data/admin/people/directoryTypes';
+import { openingToolsApi, type OpeningToolsApi } from '@/data/admin/openingTools';
 import type { InstructorFileApi } from '@/data/admin/people/instructorFileTypes';
 import type { PeopleApi } from '@/data/admin/people/peopleApi';
 import { useRecount } from '@/features/shared/panels/panelStatus';
@@ -26,6 +27,8 @@ import { FIRST_SIZE } from '../pageList';
 import { failureText } from './failureText';
 import { namingOf, type Naming } from './naming';
 import { PeopleTable } from './PeopleTable';
+import { BatchAccess } from './BatchAccess';
+import { PendingPasswords } from './PendingPasswords';
 import { PersonCard } from './PersonCard';
 import { RetryNotice } from './RetryNotice';
 import { usePeopleLoad } from './usePeopleLoad';
@@ -54,11 +57,14 @@ export function PeoplePanel({
   directory = directoryApi,
   files = instructorFileApi,
   courses = courseAdminApi,
+  opening = openingToolsApi,
 }: {
   api?: PeopleApi;
   directory?: DirectoryApi;
   files?: InstructorFileApi;
   courses?: CourseAdminApi;
+  /** Las herramientas de la apertura. Las cuentas sin contraseña y dar acceso a varios */
+  opening?: OpeningToolsApi;
 }) {
   const cloudState = useCloud((store) => store.state);
   const caller = cloudState.status === 'linked' ? cloudState.identity : null;
@@ -72,6 +78,8 @@ export function PeoplePanel({
   const [openId, setOpenId] = useState<string | null>(null);
   const [kept, setKept] = useState<DirectoryRow | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // false cuando el servidor todavía no tiene las herramientas de la apertura
+  const [toolsReady, setToolsReady] = useState(true);
   const table = useRef<HTMLDivElement>(null);
   const recount = useRecount();
 
@@ -177,6 +185,22 @@ export function PeoplePanel({
         </Button>
       </form>
 
+      {/* Las herramientas de la apertura. Cerradas no estorban a la tabla, y al nombrar a alguien no salen */}
+      {naming ? null : (
+        <div className="flex flex-col gap-2">
+          <PendingPasswords api={opening} onLoaded={setToolsReady} />
+          <BatchAccess
+            api={opening}
+            courses={courses}
+            available={toolsReady}
+            onGiven={() => {
+              refresh();
+              recount();
+            }}
+          />
+        </div>
+      )}
+
       <ActionNote note={note === null ? null : { kind: 'ok', text: note }} />
       <p aria-live="polite" className="sr-only">
         {busy ? text.search.searching : state.status === 'ready' ? text.search.count(total) : ''}
@@ -236,6 +260,7 @@ export function PeoplePanel({
           directory={directory}
           files={files}
           courses={courses}
+          opening={opening}
           person={open}
           callerRole={caller?.role ?? 'student'}
           isSelf={open.userId === (caller?.authId ?? null)}

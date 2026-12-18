@@ -10,6 +10,7 @@ import { useCloud } from '@/app/cloudState';
 import type { InstructorFile } from '@/data/admin/people/instructorFileTypes';
 import type { PersonLogEntry } from '@/data/admin/people/peopleApi';
 import { RecountContext } from '@/features/shared/panels/panelStatus';
+import { openingToolsText } from '@/i18n/lanes/openingTools';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
@@ -17,6 +18,7 @@ import { stubViewport } from '@/ui/hooks/stubViewport';
 import { fakeApi, ok as coursesOk } from '../courseAdminFakeApi';
 import { targetState } from '../panelTarget';
 import { namingState } from './naming';
+import { UNAVAILABLE, done, fakeOpeningApi } from './openingFakeApi';
 import {
   ANA,
   NAME,
@@ -946,5 +948,95 @@ describe('PeoplePanel. Nombrar instructor de un curso desde la ficha', () => {
   it('un alumno no trae ese apartado, a él se le da el rol en la tabla', async () => {
     await open(world('student'));
     expect(screen.queryByText(text.teach.title)).toBeNull();
+  });
+});
+
+describe('PeoplePanel. Las herramientas de la apertura', () => {
+  const opening = openingToolsText;
+  const showWith = (w: FakeWorld, api: ReturnType<typeof fakeOpeningApi>, state?: unknown) =>
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/admin', hash: '#personas', state }]}>
+        <RecountContext value={w.recount}>
+          <PeoplePanel
+            api={w.api}
+            directory={w.directory}
+            files={w.files}
+            courses={w.courses}
+            opening={api}
+          />
+        </RecountContext>
+      </MemoryRouter>,
+    );
+
+  it('arriba de la tabla dice cuántas cuentas siguen sin contraseña y ofrece dar acceso a varios', async () => {
+    const api = fakeOpeningApi({
+      withoutPassword: () => Promise.resolve(done({ rows: [], total: 41 })),
+    });
+    showWith(fakeWorld(), api);
+    expect(await screen.findByText(opening.pending.summary(41))).toBeInTheDocument();
+    expect(screen.getByText(opening.pending.title)).toBeInTheDocument();
+    expect(screen.getByText(opening.batch.title)).toBeInTheDocument();
+    expect(screen.getByText(opening.batch.summary)).toBeInTheDocument();
+    // La tabla de personas sigue igual
+    expect(await screen.findByRole('table', { name: text.table.caption })).toBeInTheDocument();
+  });
+
+  it('sin las funciones en el servidor, las dos dicen que llegan con la próxima actualización', async () => {
+    const api = fakeOpeningApi({ withoutPassword: () => Promise.resolve(UNAVAILABLE) });
+    showWith(fakeWorld(), api);
+    await waitFor(() => {
+      expect(screen.getAllByText(opening.unavailableSummary)).toHaveLength(2);
+    });
+    expect(screen.queryByText(/conexión/i)).toBeNull();
+    await nameButton();
+  });
+
+  it('al nombrar a alguien desde otro panel no salen', async () => {
+    const api = fakeOpeningApi();
+    showWith(fakeWorld(), api, namingState('instructor'));
+    await nameButton();
+    expect(screen.queryByText(opening.pending.title)).toBeNull();
+    expect(screen.queryByText(opening.batch.title)).toBeNull();
+    expect(api.withoutPassword).not.toHaveBeenCalled();
+  });
+
+  it('la ficha dice si ya creó su contraseña y cuándo entró', async () => {
+    const api = fakeOpeningApi({
+      signIn: () => Promise.resolve(done({ hasPassword: false, lastSignInAt: null })),
+    });
+    const user = userEvent.setup();
+    showWith(fakeWorld(), api);
+    await user.click(await nameButton());
+    await screen.findByRole('heading', { name: NAME });
+    expect(
+      await screen.findByText(`${opening.signIn.noPassword} ${opening.signIn.neverIn}`),
+    ).toBeInTheDocument();
+    expect(api.signIn).toHaveBeenCalledWith(ANA);
+  });
+
+  it('con contraseña y un ingreso, la ficha lo dice con su fecha', async () => {
+    const api = fakeOpeningApi({
+      signIn: () =>
+        Promise.resolve(done({ hasPassword: true, lastSignInAt: '2027-01-12T15:00:00+00:00' })),
+    });
+    const user = userEvent.setup();
+    showWith(fakeWorld(), api);
+    await user.click(await nameButton());
+    expect(
+      await screen.findByText(/Ya creó su contraseña\. Entró por última vez el /),
+    ).toBeVisible();
+  });
+
+  it('sin la función en el servidor, la ficha no dice nada de la contraseña y lo demás sigue', async () => {
+    const api = fakeOpeningApi({ signIn: () => Promise.resolve(UNAVAILABLE) });
+    const user = userEvent.setup();
+    showWith(fakeWorld(), api);
+    await user.click(await nameButton());
+    await screen.findByRole('heading', { name: NAME });
+    await waitFor(() => {
+      expect(api.signIn).toHaveBeenCalled();
+    });
+    expect(screen.queryByText(opening.signIn.hasPassword, { exact: false })).toBeNull();
+    expect(screen.queryByText(opening.signIn.noPassword, { exact: false })).toBeNull();
   });
 });

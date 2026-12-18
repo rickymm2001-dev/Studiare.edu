@@ -5,13 +5,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type { DirectoryApi, DirectoryRow } from '@/data/admin/people/directoryTypes';
 import type { InstructorFileApi } from '@/data/admin/people/instructorFileTypes';
+import { openingToolsApi, type OpeningToolsApi } from '@/data/admin/openingTools';
 import type { PeopleApi, PeopleResult, SanctionState } from '@/data/admin/people/peopleApi';
 import type { AppRole } from '@/engines/roles';
+import { openingToolsText } from '@/i18n/lanes/openingTools';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
 import { Disclosure } from '@/ui/components/disclosure';
 import { StudentAccess } from '../StudentAccess';
+import { showDate } from '../courseAdminDates';
 import { InstructorFilePanel } from './InstructorFilePanel';
 import { PersonDelete } from './PersonDelete';
 import { PersonDevices } from './PersonDevices';
@@ -19,9 +22,11 @@ import { PersonLog } from './PersonLog';
 import { PersonSanction } from './PersonSanction';
 import { PersonTeaches } from './PersonTeaches';
 import { canBeSanctioned, longDay, personName } from './personText';
+import { useOpeningLoad } from './useOpeningLoad';
 import { usePeopleLoad } from './usePeopleLoad';
 
 const text = peopleLaneText;
+const signInText = openingToolsText.signIn;
 
 /** Lo que se muestra de una cuenta que no se sanciona, la propia o la de alguien del equipo, sin preguntarle al servidor */
 const NO_SANCTION: PeopleResult<SanctionState> = {
@@ -34,6 +39,7 @@ export function PersonCard({
   directory,
   files,
   courses,
+  opening = openingToolsApi,
   person,
   callerRole,
   isSelf,
@@ -46,6 +52,8 @@ export function PersonCard({
   directory: DirectoryApi;
   files: InstructorFileApi;
   courses: CourseAdminApi;
+  /** Si ya creó su contraseña y cuándo entró. Sin la función en el servidor, la ficha no lo dice */
+  opening?: OpeningToolsApi;
   person: DirectoryRow;
   callerRole: AppRole;
   isSelf: boolean;
@@ -68,6 +76,8 @@ export function PersonCard({
     `${person.userId} ${String(sanctionable)}`,
   );
   const sanctionState = sanction.state.status === 'ready' ? sanction.state.value : null;
+  const signIn = useOpeningLoad(() => opening.signIn(person.userId), person.userId);
+  const signInInfo = signIn.state.status === 'ready' ? signIn.state.value : null;
   const suspended = sanctionable && sanctionState !== null && sanctionState.suspension !== null;
 
   // El foco pasa a la ficha al abrirla, y con él la pantalla
@@ -111,6 +121,14 @@ export function PersonCard({
               {text.card.since(longDay(person.createdAt))}
               {isSelf ? `. ${text.card.you}` : ''}
             </p>
+            {signInInfo ? (
+              <p className="text-sm text-fg-muted">
+                {signInInfo.hasPassword ? signInText.hasPassword : signInText.noPassword}{' '}
+                {signInInfo.lastSignInAt
+                  ? signInText.lastIn(showDate(signInInfo.lastSignInAt))
+                  : signInText.neverIn}
+              </p>
+            ) : null}
             {suspended ? (
               <p className="text-sm font-bold text-danger">{text.sanction.badge}</p>
             ) : null}
