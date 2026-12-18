@@ -39,6 +39,16 @@ export function readQuizScore(quizId: string): LocalQuizScore | null {
   return read()[quizId] ?? null;
 }
 
+/** Cuándo se envió por última vez cada cuestionario en este dispositivo. Lo usa la racha de pregrado */
+export function quizScoreTimes(): number[] {
+  const times: number[] = [];
+  for (const entry of Object.values(read())) {
+    const at: unknown = (entry as { at?: unknown } | null)?.at;
+    if (typeof at === 'number' && Number.isFinite(at)) times.push(at);
+  }
+  return times;
+}
+
 /** Los últimos resultados de varios cuestionarios, que se actualizan al contestar uno */
 export function useQuizScores(quizIds: readonly string[]): ReadonlyMap<string, LocalQuizScore> {
   const key = quizIds.join('|');

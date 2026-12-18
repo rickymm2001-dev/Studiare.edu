@@ -43,7 +43,13 @@ const player = vi.hoisted(() => ({
   seek: vi.fn(),
 }));
 vi.mock('@/features/video/LessonPlayer', () => ({
-  LessonPlayer: function LessonPlayerMock({ lessonId }: { lessonId: string }) {
+  LessonPlayer: function LessonPlayerMock({
+    lessonId,
+    nextLesson,
+  }: {
+    lessonId: string;
+    nextLesson?: { title: string; href: string } | null;
+  }) {
     const source = useLessonClockSource();
     useEffect(() => {
       player.source = source;
@@ -53,7 +59,15 @@ vi.mock('@/features/video/LessonPlayer', () => ({
         player.source = null;
       };
     }, [source]);
-    return <div data-testid="player">{lessonId}</div>;
+    return (
+      <div
+        data-testid="player"
+        data-next-href={nextLesson?.href ?? ''}
+        data-next-title={nextLesson?.title ?? ''}
+      >
+        {lessonId}
+      </div>
+    );
   },
 }));
 // Sin nube, como las demás pruebas de pantalla. El cliente real tampoco existe sin URL de Supabase
@@ -293,6 +307,26 @@ describe('Página de clase con acceso', () => {
       `/clase/${IDS.lesson2}`,
     );
     expect(within(nav).queryByRole('link', { name: /Clase anterior/ })).toBeNull();
+  });
+
+  it('el reproductor recibe la siguiente clase con acceso, para ofrecerla al final del video', async () => {
+    renderLesson(IDS.lesson1, { loadCourseLessons: mine });
+    const first = await screen.findByTestId('player');
+    expect(first).toHaveAttribute('data-next-href', `/clase/${IDS.lesson2}`);
+    expect(first).toHaveAttribute('data-next-title', 'Clase dos');
+  });
+
+  it('si la clase que sigue tiene candado, el reproductor no ofrece ninguna', async () => {
+    // El alumno tiene la uno y la dos. La tres está en la vitrina, pero no es suya
+    renderLesson(IDS.lesson2, { loadCourseLessons: mine });
+    const player = await screen.findByTestId('player');
+    expect(player).toHaveAttribute('data-next-href', '');
+    // La píldora del encabezado sí lleva a la tres, donde se puede comprar
+    const nav = screen.getByRole('navigation', { name: contentLaneText.lesson.navLabel });
+    expect(within(nav).getByRole('link', { name: /Clase siguiente/ })).toHaveAttribute(
+      'href',
+      `/clase/${IDS.lesson3}`,
+    );
   });
 
   it('la descarga de un material llama a downloadFile con su id y entrega el archivo', async () => {

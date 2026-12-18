@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+// El Calendario de pregrado ofrece llevar los repasos programados a un .ics. No trae el plan por semanas ni exámenes.
+// Corre con la audiencia pregrado, la de por omisión
+import 'fake-indexeddb/auto';
+import { cleanup, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SCREENS } from '@/app/screens';
+import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
+import { isPregradoBuild } from '@/config/audience';
+import { newId } from '@/data/ids';
+import type { Deck } from '@/data/schemas/decks';
+import { t } from '@/i18n/es-MX';
+import { landingLaneText } from '@/i18n/lanes/landing';
+
+vi.setConfig({ testTimeout: 30_000 });
+
+let app: RenderedApp | undefined;
+afterEach(async () => {
+  vi.restoreAllMocks();
+  cleanup();
+  await resetApp(app?.api);
+  app = undefined;
+});
+
+const text = landingLaneText.calendar.export;
+const WAIT = { timeout: 15_000 };
+
+describe.runIf(isPregradoBuild())('Calendario de pregrado, archivo .ics', () => {
+  it('muestra la tarjeta del .ics y no el plan por semanas hasta el examen', async () => {
+    app = await renderApp(SCREENS.calendar.path);
+    const card = await screen.findByRole('region', { name: text.title }, WAIT);
+    expect(card).toBeVisible();
+    expect(screen.queryByRole('region', { name: t.calendar.plan.title })).toBeNull();
+    expect(screen.queryByRole('button', { name: t.calendar.plan.export })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/examen|parcial/i);
+  });
+
+  it('sin tarjetas que repasar lo dice y no ofrece un archivo vacío', async () => {
+    app = await renderApp(SCREENS.calendar.path);
+    const card = await screen.findByRole('region', { name: text.title }, WAIT);
+    expect(within(card).getByText(text.empty)).toBeVisible();
+    expect(within(card).queryByRole('button', { name: text.action })).toBeNull();
+  });
+
+  it('con tarjetas programadas baja un .ics con un evento por día cargado', async () => {
+    const created: Blob[] = [];
+    URL.createObjectURL = vi.fn((blob: Blob) => {
+      created.push(blob);
+      return 'blob:prueba';
+    });
+    URL.revokeObjectURL = vi.fn();
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    app = await renderApp(SCREENS.calendar.path, {
+      seed: async (api, user) => {
+        const now = new Date().toISOString();
+        const deck: Deck = {
+          id: newId(),
+          name: 'Mazo de prueba',
+          description: '',
+          ownerId: user.id,
+          origin: 'manual',
+          visibility: 'private',
+          isDemo: false,
+          createdAt: now,
+        };
+        await api.repos.decks.put(deck);
+        for (let index = 0; index < 3; index += 1) {
+          await api.repos.cards.put({
+            id: newId(),
+            noteId: newId(),
+            deckId: deck.id,
+            ordinal: 0,
+            createdAt: now,
+          });
+        }
+      },
+    });
+    const card = await screen.findByRole('region', { name: text.title }, WAIT);
+    const button = await within(card).findByRole('button', { name: text.action }, WAIT);
+    expect(within(card).getByText(text.hint)).toBeVisible();
+    await userEvent.setup().click(button);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(created).toHaveLength(1);
+    const ics = await (created[0] as Blob).text();
+    expect(ics.startsWith('BEGIN:VCALENDAR')).toBe(true);
+    expect(ics).toMatch(/UID:repasos-\d{8}@studiare/);
+    expect(ics).toMatch(/SUMMARY:Studiare\. \d+ tarjetas? por repasar/);
+    expect(ics).not.toMatch(/examen|parcial|enarm/i);
+  });
+});

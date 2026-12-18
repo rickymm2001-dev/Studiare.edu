@@ -317,9 +317,46 @@ export const landingLaneText = {
   /** Calendario del alumno en pregrado, sin examen, plan por semanas ni simuladores */
   calendar: {
     heroLead: 'Los repasos que ya están programados y lo que has estudiado, día por día.',
+    /** El archivo .ics de pregrado. Lleva los repasos programados, sin exámenes */
+    export: {
+      title: 'Tus repasos en tu calendario',
+      action: 'Llevar mis repasos a mi calendario (.ics)',
+      hint: 'Se baja un archivo que abren Google Calendar, Apple Calendario y Outlook, con los repasos programados como están hoy. Si repasas antes o después las fechas se mueven, así que puedes bajarlo otra vez cuando quieras.',
+      empty: 'Todavía no hay repasos programados que llevar a tu calendario.',
+      eventTitle: (cards: number) =>
+        cards === 1
+          ? 'Studiare. 1 tarjeta por repasar'
+          : `Studiare. ${cards.toLocaleString('es-MX')} tarjetas por repasar`,
+      eventDescription:
+        'Repasos programados en Studiare. La cifra es la del día en que bajaste el archivo.',
+      fileName: 'studiare-repasos.ics',
+    },
   },
   /** Progreso del alumno en pregrado */
   progress: {
-    description: 'Cuántas tarjetas repasas, cuánto estudias y la carga de repaso que viene.',
+    description:
+      'Tu racha, cuántas tarjetas repasas, cuánto estudias y la carga de repaso que viene.',
+    /** La racha de pregrado. Un día cuenta con cualquiera de tres cosas */
+    streak: {
+      title: 'Racha',
+      days: (days: number) => (days === 1 ? '1 día' : `${days.toLocaleString('es-MX')} días`),
+      best: (days: number) =>
+        days === 1
+          ? 'Tu mejor racha es de 1 día.'
+          : `Tu mejor racha es de ${days.toLocaleString('es-MX')} días.`,
+      rule: 'Un día cuenta para tu racha si repasas al menos una tarjeta, ves al menos un minuto seguido de una clase o envías un cuestionario. Con una de las tres cosas basta.',
+      deviceNote:
+        'Las clases que viste en otro dispositivo se suman al abrir esta pantalla. Los cuestionarios cuentan en el dispositivo donde los envías.',
+      todayTitle: 'Hoy',
+      todayDone: 'Hoy ya cuenta para tu racha.',
+      todayPending: 'Hoy todavía no cuenta. Te falta una de las tres cosas.',
+      items: {
+        cards: 'Repasar tarjetas',
+        lesson: 'Ver una clase',
+        quiz: 'Enviar un cuestionario',
+      },
+      done: 'Hecho hoy',
+      pending: 'Pendiente hoy',
+    },
   },
 } as const;

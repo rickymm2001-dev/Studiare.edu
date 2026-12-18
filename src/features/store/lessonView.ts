@@ -9,11 +9,7 @@ import type {
   MyCourseLessonsResult,
   MyLesson,
 } from '@/data/catalog/myCourses';
-import {
-  findLesson,
-  type StoreCatalogResult,
-  type StoreOffer,
-} from '@/data/catalog/storeCatalog';
+import { findLesson, type StoreCatalogResult, type StoreOffer } from '@/data/catalog/storeCatalog';
 
 export interface LessonNeighbor {
   id: string;
@@ -95,7 +91,12 @@ function neighbors(
  * está abierta si el alumno la tiene en Mis cursos, si un acceso vigente la cubre o si es de muestra
  */
 function buildSyllabus(
-  lessons: readonly { id: string; title: string; durationSeconds: number | null; isFreeSample?: boolean }[],
+  lessons: readonly {
+    id: string;
+    title: string;
+    durationSeconds: number | null;
+    isFreeSample?: boolean;
+  }[],
   current: string,
   mine: ReadonlyMap<string, MyLesson>,
   covered: (lessonId: string) => boolean,
@@ -114,7 +115,22 @@ function buildSyllabus(
   });
 }
 
-export function resolveLesson(lessonId: string, sources: LessonSources, now: Date): LessonResolution {
+/**
+ * La siguiente clase del temario a la que el alumno tiene acceso, después de la que está viendo. Se salta las
+ * bloqueadas. null si no queda ninguna, o si la clase actual no está en el temario
+ */
+export function nextOpenLesson(syllabus: readonly SyllabusEntry[]): LessonNeighbor | null {
+  const index = syllabus.findIndex((entry) => entry.current);
+  if (index < 0) return null;
+  const found = syllabus.slice(index + 1).find((entry) => !entry.locked);
+  return found ? { id: found.id, title: found.title } : null;
+}
+
+export function resolveLesson(
+  lessonId: string,
+  sources: LessonSources,
+  now: Date,
+): LessonResolution {
   const { courses, catalog, access } = sources;
   const accessRows: AccessEntry[] = access.ok ? access.access : [];
   const deviceBlocked =
@@ -234,8 +250,16 @@ export function resolveLesson(lessonId: string, sources: LessonSources, now: Dat
       blockOffer: block.offer,
       subjectOffer: subject.offer,
       ...neighbors(block.lessons, lessonId),
-      syllabus: buildSyllabus(block.lessons, lessonId, mine, (id) =>
-        coveringAccess(accessRows, { subjectId: subject.id, blockId: block.id, lessonId: id }, now) !== null,
+      syllabus: buildSyllabus(
+        block.lessons,
+        lessonId,
+        mine,
+        (id) =>
+          coveringAccess(
+            accessRows,
+            { subjectId: subject.id, blockId: block.id, lessonId: id },
+            now,
+          ) !== null,
       ),
     },
   };

@@ -3,6 +3,7 @@
 // cero se envía solo lo contestado, una sola vez. Lo que se va contestando se guarda en este dispositivo, por cuenta y
 // cuestionario, para que una recarga no lo borre. Se borra al enviar
 import { useEffect, useRef, useState } from 'react';
+import { usePreferences } from '@/app/preferences';
 import type { OpenedQuiz, QuizResult, SubmitFailure } from '@/data/catalog/quizzes';
 import type { LessonContext } from '@/data/usecases/lessonStudy';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -10,6 +11,7 @@ import { Button } from '@/ui/components/button';
 import { ProgressBar } from '@/ui/components/progress-bar';
 import { buildAnswers, countAnswered, formatClock, type QuizDraft } from './quizAnswers';
 import { QuizQuestionCard } from './QuizQuestionCard';
+import { recordStudyMark } from '../progress/studyMarks';
 import { recordQuizScore } from './localQuizScores';
 import { clearQuizDraft, writeQuizDraft } from './quizDraftStore';
 import { QuizResultView } from './QuizResultView';
@@ -99,6 +101,8 @@ export function QuizPlayer({
       persistRef.current = false;
       if (accountId !== null) clearQuizDraft(accountId, quiz.id, storage);
       recordQuizScore(quiz.id, reply.result.score);
+      // Enviar un cuestionario cuenta para la racha de quien tiene la sesión en este dispositivo
+      recordStudyMark(usePreferences.getState().sessionUserId ?? '', 'quiz');
       setResult(reply.result);
       setPhase('done');
       return;

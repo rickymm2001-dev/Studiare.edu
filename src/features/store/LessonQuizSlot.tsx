@@ -2,13 +2,21 @@
 // lesson_quizzes, que revisa sesión, dispositivo y acceso, y lleva cada uno al reproductor. Sin cuestionarios, o si
 // la lista no se puede leer por falta de acceso, no pinta nada. Un fallo de red avisa y deja reintentar. Las medidas
 // de la tarjeta son las de la lámina 49 del rediseño de Ricardo
-import { useCallback } from 'react';
+// Debajo de la lista va el enlace a Mis calificaciones del curso, solo cuando esa vista existe. Se sabe preguntando
+// al servidor por las calificaciones del curso, igual que la pantalla del cuestionario solo lo ofrece con las
+// funciones nuevas en la base
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { LessonQuizzesResult, QuizListItem } from '@/data/catalog/quizzes';
 import { useQuizScores } from '@/features/quiz/localQuizScores';
-import { defaultLoadLessonQuizzes, type LoadLessonQuizzes } from '@/features/quiz/loaders';
+import {
+  defaultLoadLessonQuizzes,
+  defaultLoadQuizGrades,
+  type LoadLessonQuizzes,
+  type LoadQuizGradesFn,
+} from '@/features/quiz/loaders';
 import { lessonContextState } from '@/features/quiz/lessonContext';
-import { quizPath } from '@/features/quiz/paths';
+import { quizGradesPath, quizPath } from '@/features/quiz/paths';
 import type { LessonContext } from '@/data/usecases/lessonStudy';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { Badge } from '@/ui/components/badge';
@@ -46,13 +54,43 @@ function LastScore({ score }: { score: number | null }) {
   );
 }
 
+/**
+ * Si Mis calificaciones existe para ese curso. Sin curso no pregunta. Mientras no llega la respuesta, o si el
+ * servidor todavía no trae esa vista o falla, es false y el enlace no sale
+ */
+function useGradesAvailable(blockId: string | null, loadGrades: LoadQuizGradesFn): boolean {
+  const [known, setKnown] = useState<{ blockId: string; ok: boolean } | null>(null);
+  useEffect(() => {
+    if (blockId === null) return undefined;
+    let alive = true;
+    const settle = (ok: boolean) => {
+      if (alive) setKnown({ blockId, ok });
+    };
+    void loadGrades(blockId).then(
+      (reply) => {
+        settle(reply.ok);
+      },
+      () => {
+        settle(false);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [blockId, loadGrades]);
+  return blockId !== null && known?.blockId === blockId && known.ok;
+}
+
 export function LessonQuizSlot({
   lessonId,
   loadQuizzes = defaultLoadLessonQuizzes,
+  loadGrades,
   lessonContext,
 }: {
   lessonId: string;
   loadQuizzes?: LoadLessonQuizzes;
+  /** Cambia solo en pruebas */
+  loadGrades?: LoadQuizGradesFn;
   /** De la clase, para que las fallas del cuestionario se vuelvan tarjetas de ella */
   lessonContext?: LessonContext;
 }) {
@@ -63,6 +101,7 @@ export function LessonQuizSlot({
       lessonId={lessonId}
       state={state}
       retry={retry}
+      {...(loadGrades ? { loadGrades } : {})}
       {...(lessonContext ? { lessonContext } : {})}
     />
   );
@@ -73,16 +112,23 @@ export function LessonQuizList({
   lessonId,
   state,
   retry,
+  loadGrades = defaultLoadQuizGrades,
   lessonContext,
 }: {
   lessonId: string;
   state: Loaded<LessonQuizzesResult>;
   retry: () => void;
+  /** Con qué se pregunta si Mis calificaciones existe para el curso. Cambia solo en pruebas */
+  loadGrades?: LoadQuizGradesFn;
+  /** De la clase. Trae el curso, con el que se arma el enlace a Mis calificaciones */
   lessonContext?: LessonContext;
 }) {
   const ids =
     state.status === 'ready' && state.value.ok ? state.value.items.map((item) => item.id) : [];
   const scores = useQuizScores(ids);
+  // Solo se pregunta por las calificaciones cuando hay cuestionarios que mostrar y se sabe de qué curso son
+  const gradesBlockId = ids.length > 0 ? (lessonContext?.blockId ?? null) : null;
+  const gradesAvailable = useGradesAvailable(gradesBlockId, loadGrades);
   if (state.status === 'loading') return <LoadingState label={text.slotLoading} />;
   if (state.status === 'error' || (!state.value.ok && state.value.reason === 'failed')) {
     return (
@@ -137,6 +183,14 @@ export function LessonQuizList({
           </li>
         ))}
       </ul>
+      {gradesAvailable && gradesBlockId !== null ? (
+        <Link
+          to={quizGradesPath(gradesBlockId, lessonId)}
+          className="inline-flex min-h-touch items-center self-start font-semibold text-primary-ink underline underline-offset-4"
+        >
+          {text.history.gradesLink}
+        </Link>
+      ) : null}
     </section>
   );
 }

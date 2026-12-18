@@ -54,7 +54,8 @@ import { ToolsGate } from '../shared/ToolsGate';
 import type { UseToolsAccessOptions } from '../shared/useToolsAccess';
 import { LessonMaterials, type LessonMaterialsProps } from '../store/LessonMaterials';
 import { LessonQuizList } from '../store/LessonQuizSlot';
-import type { LessonPage, SyllabusEntry } from '../store/lessonView';
+import { nextOpenLesson, type LessonPage, type SyllabusEntry } from '../store/lessonView';
+import { lessonPath } from '../store/paths';
 import { useLoaded } from '../store/useLoaded';
 import { useLocalWatched } from '../video/localWatch';
 import { resolveWatchedPercent } from '@/engines/lessonCompletion';
@@ -159,11 +160,14 @@ const PlayerRegion = memo(function PlayerRegion({
   part,
   onPartChange,
   viewerId,
+  nextLesson,
 }: {
   lessonId: string;
   part: number;
   onPartChange: (part: number) => void;
   viewerId: string;
+  /** La siguiente clase con acceso, para el botón que sale al final del video */
+  nextLesson: { title: string; href: string } | null;
 }) {
   return (
     <section aria-label={text.regionPlayer} className="flex flex-col gap-3">
@@ -172,6 +176,7 @@ const PlayerRegion = memo(function PlayerRegion({
         part={part}
         onPartChange={onPartChange}
         viewerId={viewerId}
+        nextLesson={nextLesson}
         // En computadora el video va a escuadra, al ras del borde de la página. Lo que el reproductor pinta además
         // del video (avisos, partes, carga o error) lleva margen para no quedar al ras del azul
         className="sm:mx-auto sm:w-full sm:max-w-[calc(40dvh*16/9)] lg:max-w-none lg:[&>.bg-black]:rounded-none lg:[&>:not(.bg-black)]:mx-4 lg:[&>:not(.bg-black):first-child]:mt-4 lg:[&>:not(.bg-black):last-child]:mb-3"
@@ -272,6 +277,13 @@ export function LessonWorkspace({
   const onPartChange = useCallback((next: number) => {
     setPart(next);
   }, []);
+
+  // La siguiente clase del temario a la que el alumno tiene acceso. El reproductor la ofrece al final, sin abrirla
+  // solo. Va memoizada porque el reproductor también lo está
+  const nextLesson = useMemo(() => {
+    const next = nextOpenLesson(page.syllabus);
+    return next ? { title: next.title, href: lessonPath(next.id) } : null;
+  }, [page.syllabus]);
 
   // La marca de clase vista de esta clase. Empieza con lo que dijo el servidor y cambia al tocar el botón
   const [seenOverride, setSeenOverride] = useState<boolean | null>(null);
@@ -462,6 +474,7 @@ export function LessonWorkspace({
                 part={part}
                 onPartChange={onPartChange}
                 viewerId={userId ?? ''}
+                nextLesson={nextLesson}
               />
             </div>
           </div>

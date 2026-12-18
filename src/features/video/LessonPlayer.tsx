@@ -7,8 +7,12 @@
 // cuando el alumno usa un atajo de captura (useCaptureShield), no abre el menú del clic derecho, no se deja
 // arrastrar ni seleccionar, no se imprime, y el marco no puede abrir la ventana flotante. Nada de eso impide grabar
 // la pantalla con otro programa o con otro dispositivo. Para eso está la marca con el correo
-import { Maximize2, Minimize2 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+// El reproductor recuerda la velocidad elegida en este dispositivo (playbackRate.ts), salta 10 segundos con sus
+// botones y con el teclado (playerKeys.ts, que no choca con los atajos del escudo) y, cerca del final de la última
+// parte, ofrece la siguiente clase del temario a la que el alumno tiene acceso. No la abre solo
+import { Maximize2, Minimize2, SkipForward } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Link } from 'react-router';
 import { getCloud } from '@/data/cloud/client';
 import {
   fetchPlayback,
@@ -32,8 +36,12 @@ import { Button } from '@/ui/components/button';
 import { Badge } from '@/ui/components/badge';
 import { PlayMark } from '@/ui/components/play-mark';
 import { ErrorState, LoadingState } from '@/ui/states/states';
+import { MIN_LESSON_SECONDS, recordStudyMark } from '../progress/studyMarks';
 import { recordLocalWatch, readLocalWatch } from './localWatch';
+import { DEFAULT_PLAYBACK_RATE, readSavedRate, saveRate } from './playbackRate';
 import { connectPlayerBridge, type BridgeEvent, type PlayerBridge } from './playerBridge';
+import { isNearEnd, keyContextOf, playerShortcut, SKIP_SECONDS, skipTarget } from './playerKeys';
+import { studyWatchCounter } from './studyWatch';
 import { useCaptureShield } from './useCaptureShield';
 import { useFullscreen } from './useFullscreen';
 import { useLessonClockSource, type LessonMoment } from './useLessonClock';
@@ -56,6 +64,11 @@ export interface LessonPlayerProps {
   demo?: boolean;
   /** Quien ve la clase. Con YouTube, dónde iba se guarda en este dispositivo con este id. Vacío no guarda nada */
   viewerId?: string;
+  /**
+   * La siguiente clase del temario a la que el alumno tiene acceso. Con ella, al terminar o cerca del final de la
+   * última parte sale un botón que lleva ahí. Nunca se abre sola
+   */
+  nextLesson?: { title: string; href: string } | null;
   className?: string;
 }
 
@@ -89,6 +102,7 @@ export function LessonPlayer({
   report = defaultReport,
   demo = false,
   viewerId = '',
+  nextLesson = null,
   className,
 }: LessonPlayerProps) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -149,10 +163,57 @@ export function LessonPlayer({
   }, [showCover]);
   // El tiempo del video de YouTube para la barra de Studiare. Cambia una vez por segundo
   const [youtubeClock, setYoutubeClock] = useState({ seconds: 0, duration: 0 });
+  // Dónde va el video, con cualquiera de los dos reproductores, para saltar desde ahí sin volver a pintar
+  const positionRef = useRef({ seconds: 0, duration: 0 });
+  /**
+   * Los dos botones grandes, el de play y el escudo que pausa, se desmontan al tocarlos. Sin esto el foco se iría al
+   * cuerpo de la página y los atajos de teclado dejarían de funcionar justo después de darle play. El foco pasa al
+   * contenedor solo en ese caso. Si está en otro control, como la barra, se queda ahí
+   */
+  const holdFocus = () => {
+    const box = containerRef.current;
+    const active = document.activeElement;
+    if (!box) return;
+    const leaving =
+      active instanceof HTMLElement &&
+      (active.dataset.playCover !== undefined || active.dataset.youtubeShield !== undefined);
+    if (active === null || active === document.body || leaving) box.focus({ preventScroll: true });
+  };
   const onCoverPlay = () => {
+    holdFocus();
     showCover(null);
     bridgeRef.current?.play();
   };
+  const onPause = () => {
+    holdFocus();
+    bridgeRef.current?.pause();
+  };
+
+  // La velocidad elegida, que se recuerda en este dispositivo entre clases y entre sesiones
+  const [rate, setRate] = useState(readSavedRate);
+  const rateRef = useRef(rate);
+  useEffect(() => {
+    rateRef.current = rate;
+  }, [rate]);
+  const onRate = (next: number) => {
+    setRate(next);
+    saveRate(next);
+    bridgeRef.current?.setRate?.(next);
+  };
+
+  // Cerca del final, o ya terminado. Con eso sale el botón de la siguiente clase
+  const [ending, setEnding] = useState({ key: '', near: false });
+  const nearEnd = ending.key === videoKey && ending.near;
+  const showEnding = useCallback(
+    (near: boolean) => {
+      setEnding({ key: videoKey, near });
+    },
+    [videoKey],
+  );
+  const showEndingRef = useRef(showEnding);
+  useEffect(() => {
+    showEndingRef.current = showEnding;
+  }, [showEnding]);
 
   // La marca de agua vigilada. Si falta o está escondida, el video se desmonta y queda el aviso
   const onTamper = useCallback(() => {
@@ -206,6 +267,18 @@ export function LessonPlayer({
     viewerRef.current = viewerId;
   }, [viewerId]);
 
+  /**
+   * La cuenta de reproducción continua de este paso por el video. Al juntar lo que pide la racha deja una marca de
+   * estudio en este dispositivo, una vez. La vista del equipo no deja marca
+   */
+  const studyCounter = useCallback(
+    (current: Playback) =>
+      studyWatchCounter(MIN_LESSON_SECONDS, () => {
+        if (!current.staff) recordStudyMark(viewerRef.current, 'lesson');
+      }),
+    [],
+  );
+
   /** El botón de play sigue al reproductor. Se va al arrancar y vuelve en pausa o al terminar */
   const followCover = useCallback((type: BridgeEvent['type']) => {
     if (type === 'play') showCoverRef.current(null);
@@ -227,9 +300,21 @@ export function LessonPlayer({
       let lastSeconds = 0;
       let duration = current.durationSeconds ?? 0;
       let shownSecond = -1;
+      let near = false;
       const tracking = current.progressTracking;
       stateRef.current = initialWatchState(current.resumeSeconds);
       durationRef.current = duration;
+      positionRef.current = { seconds: 0, duration };
+      const study = studyCounter(current);
+      /** YouTube olvida la velocidad con cada video. Se vuelve a pedir la que el alumno eligió */
+      const applyRate = () => {
+        if (rateRef.current !== DEFAULT_PLAYBACK_RATE) bridge.setRate?.(rateRef.current);
+      };
+      const markEnding = (next: boolean) => {
+        if (next === near) return;
+        near = next;
+        showEndingRef.current(next);
+      };
       const flushNow = (closing = false) => {
         if (!tracking) return;
         const result = flush(stateRef.current);
@@ -252,6 +337,7 @@ export function LessonPlayer({
         followCover(event.type);
         switch (event.type) {
           case 'ready': {
+            applyRate();
             const pending = pendingSeekRef.current;
             if (pending?.part === current.part) {
               pendingSeekRef.current = null;
@@ -261,6 +347,7 @@ export function LessonPlayer({
             break;
           }
           case 'play': {
+            applyRate();
             if (resumed) break;
             resumed = true;
             // Dónde iba. Primero lo que guardó este dispositivo, que es la posición exacta. Si no hay, lo que
@@ -276,6 +363,9 @@ export function LessonPlayer({
           case 'timeupdate': {
             if (event.duration > 0) duration = Math.floor(event.duration);
             lastSeconds = event.seconds;
+            positionRef.current = { seconds: event.seconds, duration };
+            study.time(event.seconds, duration);
+            markEnding(isNearEnd(event.seconds, duration));
             if (tracking) {
               durationRef.current = duration;
               const result = onTimeUpdate(stateRef.current, event.seconds, duration || null);
@@ -292,6 +382,8 @@ export function LessonPlayer({
           }
           case 'pause':
           case 'ended':
+            if (event.type === 'ended') markEnding(true);
+            study.stop();
             if (lastSeconds > 0) save(true);
             flushNow();
             stateRef.current = breakContinuity(stateRef.current);
@@ -337,7 +429,7 @@ export function LessonPlayer({
         flushNow(true);
       };
     },
-    [lessonId, clockSource, followCover, send],
+    [lessonId, clockSource, followCover, send, studyCounter],
   );
 
   useEffect(() => {
@@ -353,6 +445,14 @@ export function LessonPlayer({
     const tracking = playback.progressTracking;
     stateRef.current = initialWatchState(playback.resumeSeconds);
     durationRef.current = playback.durationSeconds ?? 0;
+    positionRef.current = { seconds: 0, duration: durationRef.current };
+    const study = studyCounter(playback);
+    let near = false;
+    const markEnding = (next: boolean) => {
+      if (next === near) return;
+      near = next;
+      showEndingRef.current(next);
+    };
     const flushNow = (closing = false) => {
       if (!tracking) return;
       const result = flush(stateRef.current);
@@ -385,8 +485,11 @@ export function LessonPlayer({
           if (event.seconds >= 0) {
             clockSource?.publish({ part: playback.part, seconds: event.seconds });
           }
-          if (!tracking) break;
           if (event.duration > 0) durationRef.current = Math.floor(event.duration);
+          positionRef.current = { seconds: event.seconds, duration: durationRef.current };
+          study.time(event.seconds, durationRef.current);
+          markEnding(isNearEnd(event.seconds, durationRef.current));
+          if (!tracking) break;
           const result = onTimeUpdate(stateRef.current, event.seconds, durationRef.current || null);
           stateRef.current = result.state;
           send(result.report);
@@ -395,6 +498,8 @@ export function LessonPlayer({
         case 'pause':
         case 'ended':
         case 'seeked':
+          if (event.type === 'ended') markEnding(true);
+          study.stop();
           if (!tracking) break;
           flushNow();
           stateRef.current = breakContinuity(stateRef.current);
@@ -437,12 +542,49 @@ export function LessonPlayer({
       clockSource?.clear();
       flushNow(true);
     };
-  }, [playback, send, demo, clockSource, connectYoutube, followCover]);
+  }, [playback, send, demo, clockSource, connectYoutube, followCover, studyCounter]);
 
   const frameCanShow = playback !== null;
   // Con YouTube el botón de Studiare tapa por completo el marco antes de empezar y al terminar, y en pausa tapa
   // arriba el título y abajo los botones, para que no se vea Mirar en YouTube ni lleve a su sitio
   const youtubeFrame = playback !== null && (playback.mode === 'youtube' || playback.fallback);
+
+  /**
+   * Salta unos segundos hacia atrás o hacia adelante desde donde va el video. Un salto no es reproducción, así que
+   * corta la cuenta de lo visto. Antes de empezar, o ya terminado, no hace nada
+   */
+  const skip = (delta: number) => {
+    const bridge = bridgeRef.current;
+    if (!bridge || cover === 'start') return;
+    const { seconds, duration } = positionRef.current;
+    const target = skipTarget(seconds, duration, delta);
+    stateRef.current = breakContinuity(stateRef.current);
+    positionRef.current = { seconds: target, duration };
+    if (youtubeFrame) setYoutubeClock((before) => ({ ...before, seconds: target }));
+    bridge.seek(target);
+  };
+
+  // Atajos de teclado, solo con el foco dentro del reproductor. Nunca en un campo editable, nunca con un
+  // modificador apretado y nunca mientras el escudo de captura tapa el video. La tecla sigue su camino para los
+  // demás. Aquí solo se evita que el espacio y las flechas muevan la página
+  const onPlayerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (shielded || demo || !bridgeRef.current) return;
+    const action = playerShortcut(event, keyContextOf(event.target));
+    if (action === null) return;
+    event.preventDefault();
+    if (action === 'toggle') {
+      // Una tecla que se queda apretada repite su aviso. Pausar y reanudar muchas veces por segundo no sirve
+      if (event.repeat) return;
+      if (cover === null) onPause();
+      else onCoverPlay();
+    } else {
+      skip(action === 'back' ? -SKIP_SECONDS : SKIP_SECONDS);
+    }
+  };
+
+  // La siguiente clase se ofrece en la última parte, al terminar o cerca del final
+  const lastPart = playback?.parts.every((item) => item.part <= playback.part) === true;
+  const offeredNext = !demo && lastPart && nearEnd ? nextLesson : null;
 
   return (
     // print:hidden va aquí y no en el contenedor. La vigilancia de la marca revisa del contenedor hacia adentro, y
@@ -493,8 +635,11 @@ export function LessonPlayer({
             onDragStart={(event) => {
               event.preventDefault();
             }}
+            // No entra con tabulador. Recibe el foco al tocar el video, para que los atajos funcionen ahí
+            tabIndex={-1}
+            onKeyDown={onPlayerKeyDown}
             className={cn(
-              'group/player relative w-full overflow-hidden bg-black select-none',
+              'group/player relative w-full overflow-hidden bg-black select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indicator focus-visible:ring-inset',
               fullscreen.active
                 ? fullscreen.simulated
                   ? 'fixed inset-0 z-50 h-dvh w-screen'
@@ -575,15 +720,33 @@ export function LessonPlayer({
                 started={cover !== 'start'}
                 seconds={youtubeClock.seconds}
                 duration={youtubeClock.duration}
+                rate={rate}
                 onPlay={onCoverPlay}
-                onPause={() => bridgeRef.current?.pause()}
+                onPause={onPause}
                 onSeek={(seconds) => {
                   setYoutubeClock((before) => ({ ...before, seconds }));
+                  positionRef.current = { ...positionRef.current, seconds };
                   bridgeRef.current?.seek(seconds);
                 }}
-                onRate={(rate) => bridgeRef.current?.setRate?.(rate)}
+                onSkip={skip}
+                onRate={onRate}
                 onMuted={(muted) => bridgeRef.current?.setMuted?.(muted)}
               />
+            ) : null}
+            {offeredNext ? (
+              // Encima del botón de play y de la barra, debajo de la marca de agua y del escudo de captura
+              <Link
+                to={offeredNext.href}
+                data-next-lesson=""
+                aria-label={text.nextLesson.label(offeredNext.title)}
+                className={cn(
+                  'absolute right-3 z-[7] flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold text-[#01337a] shadow-lg hover:bg-white/90 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black focus-visible:outline-none',
+                  youtubeFrame ? 'bottom-20 sm:bottom-16' : 'top-14',
+                )}
+              >
+                {text.nextLesson.action}
+                <SkipForward aria-hidden className="size-4" />
+              </Link>
             ) : null}
             <WatermarkOverlay email={playback.watermark.email} code={playback.watermark.code} />
             <button
@@ -615,9 +778,6 @@ export function LessonPlayer({
           </div>
 
           {demo ? <p className="text-sm text-fg-muted">{text.demo.notice}</p> : null}
-          {playback.fallback ? (
-            <p className="text-sm text-fg-muted">{text.fallbackNotice}</p>
-          ) : null}
           {playback.staff ? <p className="text-sm text-fg-muted">{text.staffNotice}</p> : null}
           {playback.parts.length > 1 ? (
             <nav aria-label={text.parts.label} className="flex flex-wrap gap-2">

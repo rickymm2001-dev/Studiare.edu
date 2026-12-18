@@ -1,25 +1,32 @@
 // Los controles de Studiare para los videos de respaldo en YouTube (16 de diciembre de 2026, pedido de Ricardo).
 // El marco de YouTube va sin su barra y sin recibir el mouse, así que no muestra Mirar en YouTube, ni el título con
 // su enlace, ni el menú del clic derecho con la dirección del video. Mientras corre, un escudo transparente tapa
-// todo el marco y al tocarlo pausa. Abajo va una barra propia con play, tiempo, avance, velocidad y sonido, que habla
-// con el reproductor por el puente de mensajes
-import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
-import { useState } from 'react';
+// todo el marco y al tocarlo pausa. Abajo va una barra propia con play, saltos de 10 segundos, tiempo, avance,
+// velocidad y sonido, que habla con el reproductor por el puente de mensajes. La velocidad la guarda quien la usa
+// (LessonPlayer), para recordarla entre clases. En el teléfono la barra de avance va en su propio renglón, arriba de
+// los botones, porque junto a ellos no cabe
+import { Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { formatLessonClock } from '@/engines/lessonMoments';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
+import { PLAYBACK_RATES } from './playbackRate';
+import { SKIP_SECONDS } from './playerKeys';
 
 const text = t.lanes.content.video.controls;
-const YOUTUBE_RATES = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+const BUTTON =
+  'flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none';
 
 export function YoutubeControls({
   playing,
   started,
   seconds,
   duration,
+  rate,
   onPlay,
   onPause,
   onSeek,
+  onSkip,
   onRate,
   onMuted,
 }: {
@@ -28,13 +35,16 @@ export function YoutubeControls({
   started: boolean;
   seconds: number;
   duration: number;
+  /** La velocidad elegida. La recuerda quien usa los controles */
+  rate: number;
   onPlay: () => void;
   onPause: () => void;
   onSeek: (seconds: number) => void;
+  /** Salta hacia atrás (negativo) o hacia adelante, en segundos */
+  onSkip: (delta: number) => void;
   onRate: (rate: number) => void;
   onMuted: (muted: boolean) => void;
 }) {
-  const [rate, setRate] = useState(1);
   const [muted, setMuted] = useState(false);
   const total = Math.max(duration, seconds, 0);
   return (
@@ -53,7 +63,7 @@ export function YoutubeControls({
           role="group"
           aria-label={text.label}
           className={cn(
-            'absolute inset-x-0 bottom-0 z-[6] flex items-center gap-2 bg-black/65 px-3 pt-2 pb-2 text-white transition-opacity duration-200 sm:gap-3',
+            'absolute inset-x-0 bottom-0 z-[6] flex flex-wrap items-center gap-x-2 gap-y-1 bg-black/65 px-3 pt-2 pb-1.5 text-white transition-opacity duration-200 sm:flex-nowrap sm:gap-3 sm:pb-2',
             playing &&
               'opacity-0 group-hover/player:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100',
           )}
@@ -61,8 +71,9 @@ export function YoutubeControls({
           <button
             type="button"
             aria-label={playing ? text.pause : text.play}
+            aria-keyshortcuts="K"
             onClick={playing ? onPause : onPlay}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+            className={BUTTON}
           >
             {playing ? (
               <Pause aria-hidden className="size-5" />
@@ -70,9 +81,32 @@ export function YoutubeControls({
               <Play aria-hidden className="size-5" />
             )}
           </button>
+          <SkipButton
+            label={text.back(SKIP_SECONDS)}
+            hint={text.backHint(SKIP_SECONDS)}
+            shortcuts="ArrowLeft J"
+            onClick={() => {
+              onSkip(-SKIP_SECONDS);
+            }}
+          >
+            <RotateCcw aria-hidden className="size-6" />
+          </SkipButton>
+          <SkipButton
+            label={text.forward(SKIP_SECONDS)}
+            hint={text.forwardHint(SKIP_SECONDS)}
+            shortcuts="ArrowRight L"
+            onClick={() => {
+              onSkip(SKIP_SECONDS);
+            }}
+          >
+            <RotateCw aria-hidden className="size-6" />
+          </SkipButton>
           <span className="shrink-0 text-xs font-semibold tabular-nums">
             {formatLessonClock(seconds)}
-            {total > 0 ? ` / ${formatLessonClock(total)}` : ''}
+            {/* En el teléfono solo cabe el tiempo que va. El total sale desde sm */}
+            {total > 0 ? (
+              <span className="hidden sm:inline">{` / ${formatLessonClock(total)}`}</span>
+            ) : null}
           </span>
           <input
             type="range"
@@ -85,19 +119,19 @@ export function YoutubeControls({
             onChange={(event) => {
               onSeek(Number(event.currentTarget.value));
             }}
-            className="h-1.5 min-w-0 flex-1 cursor-pointer accent-white"
+            // En el teléfono va primero y a todo lo ancho. Desde sm vuelve a su lugar, entre el tiempo y la velocidad
+            className="order-first h-1.5 w-full min-w-0 basis-full cursor-pointer accent-white sm:order-none sm:w-auto sm:flex-1 sm:basis-0"
           />
           <select
             aria-label={text.speed}
             value={rate}
             onChange={(event) => {
-              const next = Number(event.currentTarget.value);
-              setRate(next);
-              onRate(next);
+              onRate(Number(event.currentTarget.value));
             }}
-            className="shrink-0 cursor-pointer rounded-md bg-black/40 px-1.5 py-1 text-xs font-semibold text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+            // En el teléfono la velocidad y el sonido se van a la derecha del renglón de botones
+            className="ml-auto shrink-0 cursor-pointer rounded-md bg-black/40 px-1.5 py-1 text-xs font-semibold text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none sm:ml-0"
           >
-            {YOUTUBE_RATES.map((option) => (
+            {PLAYBACK_RATES.map((option) => (
               <option key={option} value={option} className="text-black">
                 {text.speedOption(option)}
               </option>
@@ -111,7 +145,7 @@ export function YoutubeControls({
               setMuted(!muted);
               onMuted(!muted);
             }}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+            className={BUTTON}
           >
             {muted ? (
               <VolumeX aria-hidden className="size-5" />
@@ -122,5 +156,37 @@ export function YoutubeControls({
         </div>
       ) : null}
     </>
+  );
+}
+
+/** Un salto de unos segundos. El número va dentro de la flecha, para que se lea sin el nombre */
+function SkipButton({
+  label,
+  hint,
+  shortcuts,
+  onClick,
+  children,
+}: {
+  label: string;
+  /** Lo que se ve al dejar el puntero encima, con la tecla */
+  hint: string;
+  shortcuts: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-keyshortcuts={shortcuts}
+      title={hint}
+      onClick={onClick}
+      className={cn(BUTTON, 'relative')}
+    >
+      {children}
+      <span aria-hidden className="absolute text-[0.5rem] leading-none font-bold tabular-nums">
+        {text.skipAmount(SKIP_SECONDS)}
+      </span>
+    </button>
   );
 }

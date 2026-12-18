@@ -40,6 +40,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  // La velocidad elegida se recuerda en el dispositivo. Una prueba no se la hereda a la siguiente
+  localStorage.removeItem('studiare.clase.velocidad.v1');
 });
 
 describe('LessonPlayer', () => {
@@ -253,7 +255,7 @@ describe('LessonPlayer', () => {
     expect(screen.getByRole('button', { name: 'Parte 1' })).toHaveAttribute('aria-current', 'true');
   });
 
-  it('el modo de respaldo avisa que es temporal y no cuenta progreso', async () => {
+  it('el modo de respaldo no cuenta progreso y ya no avisa que el video es temporal', async () => {
     const report = vi.fn(() => Promise.resolve(true));
     render(
       <LessonPlayer
@@ -270,9 +272,8 @@ describe('LessonPlayer', () => {
       />,
     );
     await screen.findByTitle('Video de la clase');
-    expect(
-      screen.getByText('Estás viendo una versión temporal de este video.'),
-    ).toBeInTheDocument();
+    // El aviso fijo restaba confianza, porque hoy todos los videos van en este modo
+    expect(screen.queryByText(/versión temporal/)).toBeNull();
     expect(points()).toHaveLength(4);
     expect(report).not.toHaveBeenCalled();
   });
