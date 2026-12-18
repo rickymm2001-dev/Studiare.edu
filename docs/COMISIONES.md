@@ -56,7 +56,7 @@ La migración da su comisión a las órdenes pagadas que no tienen comisión ni 
 
 ## Cambios del 15 de diciembre de 2026
 
-Migración `supabase/migrations/20270111000003_commission_balance_payout.sql`, pruebas `commission_balance_payout_test.sql` y `commission_cron_test.sql`. Todavía sin aplicar en la base real. Lo ya ganado, reversado y pagado no cambia.
+Migración `supabase/migrations/20270111000003_commission_balance_payout.sql`, pruebas `commission_balance_payout_test.sql` y `commission_cron_test.sql`. Aplicada en la base real (comprobado el 17 de diciembre de 2026 en su registro de migraciones). Lo ya ganado, reversado y pagado no cambia.
 
 ### Solo dos niveles
 

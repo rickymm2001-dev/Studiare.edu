@@ -1155,7 +1155,7 @@ Lo que dejó el primer paso por el CI (2026-12-09)
 - El SQL corre en su propio trabajo (sql) y sus errores salen como anotaciones, que se leen sin sesión. En esta máquina no hay Postgres, así que el SQL se verifica subiendo la rama
 - Corregido. audience.ts tronaba fuera de Vite y las pruebas de punta a punta no arrancaban. Una prueba del smoke salía a internet. La lista de migraciones que se repiten traía un salto de línea escrito como texto. Las pruebas SQL anteriores a A1 chocaban con la regla nueva de dispositivos (device_policy_setup.sql la afloja para ellas después de comprobar el valor por defecto). Una expresión regular de F1 pasaba del máximo de 255 repeticiones de Postgres. La pantalla de entrar no dejaba el aviso del tercer equipo al administrador
 - Pendiente. npm run audit:high falla por avisos nuevos en dompurify, react-router, hono y @hono/node-server, que piden subir de versión mayor. Va como tarea aparte
-- Pendiente. public/og-image.png todavía trae la palabra ENARM dentro de la imagen
+- Resuelto el 17 de diciembre de 2026. public/og-image.png ya no trae la palabra ENARM (scripts/generate-og-image.ts)
 
 Preguntas para Ricardo que no frenan
 - Comisiones y a quién se parece el comprador. Hoy se niega la comisión cuando el correo de la cuenta del comprador es el del promotor, porque el cobro no guarda la huella de la tarjeta ni el correo de facturación. Recomendación, dejarlo así para abrir y sumar la huella de la tarjeta después

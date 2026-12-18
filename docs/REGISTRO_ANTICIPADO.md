@@ -96,7 +96,7 @@ Lo que falta.
 
 ## El panel de los próximos cursos (15 de diciembre de 2026)
 
-Migración `supabase/migrations/20270111000004_upcoming_admin.sql`, prueba `supabase/tests/upcoming_admin_test.sql`, cliente en `src/data/admin/upcoming`. Todavía sin aplicar en la base real. Los próximos cursos ya no se agregan ni se cambian en el editor SQL. Los comandos de abajo quedan como respaldo.
+Migración `supabase/migrations/20270111000004_upcoming_admin.sql`, prueba `supabase/tests/upcoming_admin_test.sql`, cliente en `src/data/admin/upcoming`. Aplicada en la base real (comprobado el 17 de diciembre de 2026 en su registro de migraciones). Los próximos cursos ya no se agregan ni se cambian en el editor SQL. Los comandos de abajo quedan como respaldo.
 
 - `admin_list_upcoming`, `admin_create_upcoming`, `admin_update_upcoming`, `admin_set_upcoming_active` y `admin_remove_upcoming`. Todas pasan por la compuerta del admin y las escrituras dejan renglón en la bitácora.
 - **Crear.** El curso nace apagado y al final de la lista. Su slug sale del título, sin acentos, y no cambia aunque el título cambie, porque es la dirección de su página y va en los correos. Si ya existe, aunque sea de un curso eliminado, lleva un número al final.

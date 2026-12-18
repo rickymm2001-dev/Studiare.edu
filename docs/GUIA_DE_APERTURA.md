@@ -54,6 +54,13 @@ Fechas previstas por el plan de pregrado (`docs/PLAN_PREGRADO.md`, sección 7 y 
 
 Esto es lo que dicen `PROGRESS.md` y `deploy/a2.json` al 2026-12-11. Se verifica de nuevo en el bloque 3 antes de escribir nada.
 
+Actualización del 17 de diciembre de 2026, leída del registro de migraciones y de la lista de funciones del proyecto real. Lo de abajo se conserva como historia y donde no coincida manda esto.
+
+- La base real tiene todo el repo hasta `20270120000001_playback_binge_alert`, menos `20270118000001_stale_checkouts` (espera las compras de prueba de Stripe). Faltan además las de la tanda del 17 de diciembre, `20270121000001` a `20270121000005`, que piden el sí de Ricardo
+- Funciones publicadas. `create-cart-checkout`, `payment-webhook-stripe`, `payment-webhook-mercadopago`, `send-emails`, `lesson-playback`, `lesson-progress`, `lesson-file-upload`, `create-checkout`, `create-portal-session`, `cancel-subscription`, `admin-reset-mfa` y `stripe-config-check`
+- Funciones del repo sin publicar. `email-unsubscribe` (los correos ya enlazan a ella), `lesson-file`, `create-course-checkout`, `course-refund`, `analytics-flush`, `lesson-video-upload`, `bank-sync`, `ai-proxy`, `ai-batch`, `create-plan-checkout` y `monitoring-test`
+- La imagen para compartir ya no dice ENARM (`scripts/generate-og-image.ts`)
+
 - La base real tiene aplicado hasta `20270101000001_course_waitlist` más `20261230000002_pro_ai`
 - Están sin aplicar `20270103000001_role_audit_direct`, `20270103000002_delete_my_data_waitlist`, `20270103000003_my_order_access` y `20270103000004_course_payment_instructions`
 - Las funciones de compra no están publicadas. Siguen publicadas las anteriores (entre ellas `admin-reset-mfa`, `create-checkout`, `create-portal-session`, `payment-webhook-stripe` y `cancel-subscription`), pero eso es por confirmar en el panel de Supabase, Edge Functions
@@ -547,7 +554,7 @@ La segunda sentencia usa el nombre de columna que el archivo anota. Se revisa co
 - [ ] **Paco.** Decidir los 10 cursos dudosos y si se publican los 16 privados (5 de enero)
 - [ ] **Paco.** Respuestas de las 17 preguntas de completar, la vacía y las 12 de varias respuestas correctas (10 de enero, o después con aviso), para que esas preguntas califiquen
 - [ ] **Paco.** Videos originales o acceso a YouTube Studio (bloque 6)
-- [ ] La imagen para compartir `public/og-image.png` todavía trae la palabra ENARM dentro de la imagen (`PROGRESS.md`). Se cambia antes de abrir
+- [x] La imagen para compartir `public/og-image.png` ya no trae la palabra ENARM. Se rehízo el 17 de diciembre de 2026 con `scripts/generate-og-image.ts`
 - [ ] Alumnos migrados. Ver bloque 12
 
 **Cómo saber que quedó bien.** La tienda, vista con una cuenta de alumno, muestra solo materias reales, con su precio, su instructor y sus clases. Una clase de muestra gratis reproduce con sesión.
