@@ -14,6 +14,7 @@ import type { AccessEntry } from '@/data/catalog/myCourses';
 import { addToCart, resetCartMemory } from '@/data/commerce/cartStore';
 import { indexProducts } from '@/features/catalog/next/CourseScreenModel';
 import { BIO, COURSES } from '@/features/catalog/next/CourseScreenTestKit';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { supportLaneText } from '@/i18n/lanes/support';
 import { JoinGroupScreen } from './JoinGroupScreen';
 import { MySupportSection } from './MySupportSection';
@@ -494,5 +495,86 @@ describe('el panel del staff', () => {
     );
     expect(await within(row).findByText(text.staff.groups.saved)).toBeVisible();
     expect(saveGroupLive).toHaveBeenCalledWith(group.id, '', 2, '19:00');
+  });
+
+  it('con algo tecleado y sin guardar, elegir otro curso pregunta antes de tirarlo', async () => {
+    const other = '7a1c0f1e-6b4a-4d2a-9d55-6f2f3f6a1b11';
+    render(
+      <SupportStaffScreen
+        loadSubjects={() =>
+          Promise.resolve([
+            { id: BIO.subject, title: 'Biología de prueba' },
+            { id: other, title: 'Histología de prueba' },
+          ])
+        }
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+        })}
+      />,
+    );
+    const unsaved = panelsLaneText.instructor.unsaved;
+    const courses = await screen.findByRole('navigation', { name: text.staff.coursesLabel });
+    const pick = (name: string) => {
+      fireEvent.click(within(courses).getByRole('button', { name: new RegExp(name) }));
+    };
+    const sheet = (name: string) => screen.queryByRole('heading', { level: 3, name });
+    expect(sheet('Biología de prueba')).toBeVisible();
+    fireEvent.change(screen.getByLabelText(text.staff.serviceHours), {
+      target: { value: 'de 9 a 21 h' },
+    });
+    // Se pregunta, y Seguir editando deja el curso y lo escrito como estaban
+    pick('Histología');
+    const dialog = await screen.findByRole('alertdialog', { name: unsaved.title });
+    // Con el aviso abierto lo de atrás queda escondido para el lector de pantalla, pero sigue ahí
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Biología de prueba', hidden: true }),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: unsaved.stay }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(screen.getByLabelText(text.staff.serviceHours)).toHaveValue('de 9 a 21 h');
+    // Salir sin guardar abre el otro curso, que llega limpio
+    pick('Histología');
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog', { name: unsaved.title })).getByRole('button', {
+        name: unsaved.leave,
+      }),
+    );
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Histología de prueba' }),
+    ).toBeVisible();
+    expect(sheet('Biología de prueba')).toBeNull();
+    expect(screen.getByLabelText(text.staff.serviceHours)).toHaveValue('');
+    // Sin cambios el curso se abre directo, sin preguntar
+    pick('Biología');
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Biología de prueba' }),
+    ).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('con cambios sin guardar el navegador pregunta antes de cerrar o recargar', async () => {
+    render(
+      <SupportStaffScreen
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+        })}
+      />,
+    );
+    const leaving = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const hours = await screen.findByLabelText(text.staff.serviceHours);
+    expect(leaving()).toBe(false);
+    fireEvent.change(hours, { target: { value: 'de 9 a 21 h' } });
+    await waitFor(() => {
+      expect(leaving()).toBe(true);
+    });
   });
 });

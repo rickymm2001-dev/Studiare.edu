@@ -2,6 +2,8 @@
 // cursos con su estado, y a la derecha la hoja del curso elegido. Arriba el interruptor Prendido o Apagado, que el
 // instructor cambia con un clic y se guarda solo. Abajo sus datos en tres columnas (WhatsApp, sesión en Meet y grupos) y la
 // tabla de los grupos que arman los alumnos. La base decide quién puede cambiar qué (el admin o el instructor del curso)
+// Lo tecleado y sin guardar avisa con useUnsavedChanges, como el resto del panel del instructor, y elegir otro curso con
+// cambios pregunta antes, porque la hoja se vuelve a montar con el curso nuevo y lo escrito se perdería
 import { Check, MessageCircle, Power, Users, Video } from 'lucide-react';
 import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
 import type {
@@ -12,7 +14,11 @@ import type {
 } from '@/data/catalog/courseSupport';
 import { Panel } from '@/features/admin/CourseAdminShared';
 import { statusTone, tableStyle } from '@/features/admin/tableStyles';
+import { UnsavedScope } from '@/features/instructor/unsavedChanges';
+import { useUnsavedChanges } from '@/features/instructor/useUnsavedChanges';
+import { UnsavedChangesAlert } from '@/features/shared/UnsavedChangesAlert';
 import { useLoaded } from '@/features/store/useLoaded';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { supportLaneText } from '@/i18n/lanes/support';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
@@ -67,6 +73,9 @@ export function SupportStaffScreen({
   const [chosen, setChosen] = useState<string | null>(null);
   // Lo guardado en esta visita, para que la lista de la izquierda diga el estado nuevo sin volver a cargar
   const [saved, setSaved] = useState<Record<string, StaffSupportSettings>>({});
+  // Si la hoja del curso abierto tiene algo tecleado y sin guardar, y el curso que se quiso abrir mientras tanto
+  const [sheetDirty, setSheetDirty] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
 
   let body: ReactNode;
   if (state.status === 'loading') body = <LoadingState label={text.loading} />;
@@ -82,22 +91,38 @@ export function SupportStaffScreen({
           rows={rows}
           current={current.id}
           onPick={(id) => {
-            setChosen(id);
+            if (id === current.id) return;
+            // Con cambios sin guardar se pregunta antes. Sin cambios el curso se abre directo
+            if (sheetDirty) setPending(id);
+            else setChosen(id);
           }}
         />
         {current.settings ? (
-          <SubjectSheet
-            key={current.id}
-            subject={current}
-            initial={current.settings}
-            api={api}
-            onSaved={(settings) => {
-              setSaved((previous) => ({ ...previous, [current.id]: settings }));
-            }}
-          />
+          <UnsavedScope onChange={setSheetDirty}>
+            <SubjectSheet
+              key={current.id}
+              subject={current}
+              initial={current.settings}
+              api={api}
+              onSaved={(settings) => {
+                setSaved((previous) => ({ ...previous, [current.id]: settings }));
+              }}
+            />
+          </UnsavedScope>
         ) : (
           <Retry onRetry={retry} />
         )}
+        <UnsavedChangesAlert
+          open={pending !== null}
+          text={panelsLaneText.instructor.unsaved}
+          onStay={() => {
+            setPending(null);
+          }}
+          onLeave={() => {
+            setChosen(pending);
+            setPending(null);
+          }}
+        />
       </div>
     ) : null;
   }
@@ -260,6 +285,7 @@ function SubjectSheet({
   const [note, setNote] = useState<Note>(null);
   const titleId = `seguimiento-${subject.id}`;
   const dirty = !sameSettings(trimmed({ ...form, active: stored.active }), stored);
+  useUnsavedChanges(dirty);
 
   const set = <K extends keyof StaffSupportSettings>(key: K, value: StaffSupportSettings[K]) => {
     setForm((previous) => ({ ...previous, [key]: value }));
@@ -565,9 +591,18 @@ function GroupRow({ group, api }: { group: StaffStudyGroup; api: CourseSupportAp
   const [url, setUrl] = useState(group.liveUrl);
   const [weekday, setWeekday] = useState<number | null>(group.liveWeekday);
   const [time, setTime] = useState(group.liveTime);
+  // Lo que tiene la base, para saber si el renglón lleva algo sin guardar
+  const [stored, setStored] = useState({
+    url: group.liveUrl,
+    weekday: group.liveWeekday,
+    time: group.liveTime,
+  });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note>(null);
   const formId = `grupo-${group.id}`;
+  useUnsavedChanges(
+    url.trim() !== stored.url || weekday !== stored.weekday || time.trim() !== stored.time,
+  );
 
   const save = async (event: SyntheticEvent) => {
     event.preventDefault();
@@ -576,8 +611,10 @@ function GroupRow({ group, api }: { group: StaffStudyGroup; api: CourseSupportAp
       return;
     }
     setBusy(true);
-    const result = await api.saveGroupLive(group.id, url.trim(), weekday, time.trim());
+    const next = { url: url.trim(), weekday, time: time.trim() };
+    const result = await api.saveGroupLive(group.id, next.url, next.weekday, next.time);
     setBusy(false);
+    if (result.ok) setStored(next);
     setNote(
       result.ok
         ? { ok: true, message: text.groups.saved }
