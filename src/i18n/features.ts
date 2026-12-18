@@ -830,6 +830,9 @@ export const featureText = {
       'Trae tus tarjetas de otra app o de un archivo. Aceptamos paquetes .apkg de Anki, CSV y TSV (Quizlet), Excel (.xlsx), Word (.docx) y esquemas en Markdown (.md) u OPML, que exportan Obsidian, Notion, Logseq, Roam y Dynalist. Tu mazo queda privado y las tarjetas empiezan como nuevas.',
     fileLabel: 'Archivo para importar',
     fileHint: 'Hasta 600 MB en un paquete y 50 MB en una hoja o un documento.',
+    // Lo que un paquete de Anki deja fuera, dicho antes de elegir el archivo y no solo en la vista previa
+    mediaNote:
+      'De un paquete de Anki se importa solo el texto de las tarjetas. Las imágenes, el audio y la oclusión de imagen todavía no se importan.',
     // El botón propio que reemplaza al del navegador, que sale en inglés (H07 de la revisión de B2)
     chooseFile: 'Elegir archivo',
     noFileChosen: 'Ningún archivo elegido',
