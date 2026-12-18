@@ -10,6 +10,7 @@ import { expect, STUDENT, test } from './support/fixtures';
 
 const create = t.lanes.migration.createPassword;
 const expired = t.lanes.migration.expired;
+const noLink = t.lanes.migration.noLink;
 const TOKEN = 'tokenDePruebaMigrado1234567890';
 const NEW_PASSWORD = 'Contraseña-de-prueba-2027';
 
@@ -111,6 +112,6 @@ test.describe('alumno migrado', () => {
 
   test('sin token en la dirección pide el correo desde el principio', async ({ page }) => {
     await page.goto('/bienvenida/crear-contrasena');
-    await expect(page.getByRole('heading', { level: 1, name: expired.title })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: noLink.title })).toBeVisible();
   });
 });
