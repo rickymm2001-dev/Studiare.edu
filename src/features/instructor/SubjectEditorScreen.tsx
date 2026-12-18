@@ -33,6 +33,7 @@ import {
 import { LessonEditor } from './LessonEditor';
 import { MovePanel, type MoveUnit } from './MovePanel';
 import { QuizSection } from './QuizSection';
+import { submitDrafts, type DraftStep } from './submitDrafts';
 import { UnsavedScope } from './unsavedChanges';
 import { useUnsavedChanges } from './useUnsavedChanges';
 import {
@@ -102,24 +103,22 @@ function focusOf(kind: Kind, id: string): HTMLElement | null {
   return document.getElementById(kind === 'block' ? `unidad-${id}` : 'curso-contenido');
 }
 
-interface Step {
-  kind: Kind;
-  id: string;
-  /** Cómo se nombra en un aviso, por ejemplo «la clase Corazón» */
-  what: string;
-}
-
 /**
  * Lo que sigue en borrador, en el orden en que se puede enviar. Primero las clases de una unidad, luego la unidad, y al
  * final el curso, porque la base pide que una unidad tenga una clase enviada y un curso una unidad enviada. Lo pendiente,
  * lo publicado y lo escondido no entra
  */
-function draftsOf(tree: SubjectTree): Step[] {
-  const steps: Step[] = [];
+function draftsOf(tree: SubjectTree): DraftStep[] {
+  const steps: DraftStep[] = [];
   for (const block of tree.blocks) {
     for (const lesson of block.lessons) {
       if (lesson.status === 'draft')
-        steps.push({ kind: 'lesson', id: lesson.id, what: text.submitAll.lesson(lesson.title) });
+        steps.push({
+          kind: 'lesson',
+          id: lesson.id,
+          what: text.submitAll.lesson(lesson.title),
+          unitId: block.id,
+        });
     }
     if (block.status === 'draft')
       steps.push({ kind: 'block', id: block.id, what: text.submitAll.unit(block.title) });
@@ -243,27 +242,24 @@ function SubjectBody({
     setAskingAll(false);
     setSendingAll(true);
     setBusy(true);
-    let sent = 0;
-    let stopped: string | null = null;
-    for (const step of drafts) {
+    // Un rechazo no detiene lo demás. Se salta solo lo que depende de lo rechazado, y al final sale un solo aviso
+    const outcome = await submitDrafts(drafts, async (step) => {
       const result = await api.setStatus(step.kind, step.id, 'published');
-      if (!result.ok) {
-        // Se detiene en el primer rechazo. Lo que sigue depende de lo que no se pudo enviar
-        stopped = text.submitAll.stopped(step.what, failureText(failureOf(result)), sent);
-        break;
-      }
-      sent += 1;
-    }
+      return result.ok ? null : failureText(failureOf(result));
+    });
     setSendingAll(false);
     setBusy(false);
     setNote(
-      stopped === null
-        ? { kind: 'ok', text: text.submitAll.done(sent) }
-        : { kind: 'error', text: stopped },
+      outcome.failed.length === 0
+        ? { kind: 'ok', text: text.submitAll.done(outcome.sent) }
+        : {
+            kind: 'error',
+            text: text.submitAll.partial(outcome.sent, outcome.failed, outcome.skipped),
+          },
     );
     // El botón puede irse al no quedar borradores, y el foco se quedaría en nada
     focusOf('subject', tree.id)?.focus({ preventScroll: true });
-    // Se vuelve a leer aunque se haya detenido, porque lo anterior sí cambió
+    // Se vuelve a leer aunque algo no se haya enviado, porque lo demás sí cambió
     reload();
   };
 

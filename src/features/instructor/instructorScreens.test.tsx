@@ -432,27 +432,56 @@ describe('SubjectEditorScreen', () => {
       expect(api.getSubject).toHaveBeenCalledTimes(2);
     });
 
-    it('se detiene en el primer rechazo, dice cuál y por qué, y vuelve a leer lo que sí cambió', async () => {
+    it('si una clase no se puede enviar, salta solo su unidad y el curso, sigue con lo demás y lo dice en un solo aviso', async () => {
+      // Corazón, la primera clase de Tórax, se rechaza. Hígado, de la otra unidad, sí se envía
       const setStatus = vi
         .fn()
-        .mockResolvedValueOnce(ok('pending'))
-        .mockResolvedValueOnce(ok('pending'))
-        .mockResolvedValueOnce(fail('invalid', 'needs_content'));
+        .mockResolvedValueOnce(fail('invalid', 'needs_content'))
+        .mockResolvedValue(ok('pending'));
       const api = withTree({ getSubject: () => Promise.resolve(ok(DRAFTS)), setStatus });
       const user = userEvent.setup();
       open(api);
       await user.click(await all());
       await user.click(screen.getByRole('button', { name: text.submitAll.confirm }));
-      const stopped = text.submitAll.stopped(
-        text.submitAll.lesson('Hígado'),
-        text.hints.needs_content as string,
-        2,
+      const partial = text.submitAll.partial(
+        1,
+        [{ what: text.submitAll.lesson('Corazón'), why: text.hints.needs_content as string }],
+        [text.submitAll.unit('Tórax'), text.submitAll.course('Anatomía')],
       );
-      expect(await screen.findByText(stopped)).toBeVisible();
-      expect(screen.getByRole('alert')).toHaveTextContent('Hígado');
-      // El curso ya no se intenta
-      expect(api.setStatus).toHaveBeenCalledTimes(3);
+      expect(await screen.findByText(partial)).toBeVisible();
+      // Un solo aviso, que nombra lo que no se envió y lo que se saltó por eso
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(screen.getByRole('alert')).toHaveTextContent('Corazón');
+      expect(screen.getByRole('alert')).toHaveTextContent('Tórax');
+      // Ni la unidad Tórax ni el curso se intentan. La clase de la otra unidad sí
+      expect(api.setStatus.mock.calls).toEqual([
+        ['lesson', L1, 'published'],
+        ['lesson', L3, 'published'],
+      ]);
       expect(api.getSubject).toHaveBeenCalledTimes(2);
+    });
+
+    it('el aviso final cuenta lo enviado y junta cada rechazo con su motivo', () => {
+      expect(text.submitAll.partial(0, [{ what: 'la clase A', why: 'Le falta video.' }], [])).toBe(
+        'No se envió nada a aprobación. No se pudo enviar la clase A. Le falta video.',
+      );
+      expect(
+        text.submitAll.partial(
+          3,
+          [
+            { what: 'la clase A', why: 'Le falta video.' },
+            { what: 'la clase B', why: 'Le falta nombre.' },
+          ],
+          ['la unidad Uno', 'la unidad Dos', 'el curso Anatomía'],
+        ),
+      ).toBe(
+        'Se enviaron 3 elementos a aprobación. No se pudo enviar la clase A. Le falta video. No se pudo enviar la clase B. Le falta nombre. Por eso tampoco se enviaron la unidad Uno, la unidad Dos y el curso Anatomía.',
+      );
+      expect(text.submitAll.partial(1, [{ what: 'la unidad Uno', why: 'No.' }], ['el curso'])).toBe(
+        'Se envió 1 elemento a aprobación. No se pudo enviar la unidad Uno. No. Por eso tampoco se envió el curso.',
+      );
+      // La pregunta de antes ya no promete detenerse
+      expect(text.submitAll.body(2, 1, true)).not.toMatch(/se detiene/);
     });
 
     it('con un solo borrador no sale, porque ya está su propio botón', async () => {

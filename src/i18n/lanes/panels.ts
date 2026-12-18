@@ -992,7 +992,7 @@ export const panelsLaneText = {
           parts.length > 1
             ? `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1] ?? ''}`
             : (parts[0] ?? '');
-        return `Se va a enviar al administrador todo lo que sigue en borrador, que es ${list}. Lo que ya está pendiente, publicado o escondido no se toca. Si algo no se puede enviar, el envío se detiene ahí y te digo por qué.`;
+        return `Se va a enviar al administrador todo lo que sigue en borrador, que es ${list}. Lo que ya está pendiente, publicado o escondido no se toca. Si algo no se puede enviar, se salta junto con lo que depende de él, lo demás sí se envía y al final te digo qué faltó y por qué.`;
       },
       confirm: 'Sí, enviar todo',
       working: 'Enviando',
@@ -1003,14 +1003,31 @@ export const panelsLaneText = {
       lesson: (title: string) => `la clase ${title}`,
       unit: (title: string) => `la unidad ${title}`,
       course: (title: string) => `el curso ${title}`,
-      stopped: (what: string, why: string, sent: number) =>
-        `El envío se detuvo en ${what}. ${why} ${
+      // Un solo aviso al final. Cuántos se enviaron, cuáles no y por qué, y cuáles se saltaron por depender de esos
+      partial: (
+        sent: number,
+        failed: readonly { what: string; why: string }[],
+        skipped: readonly string[],
+      ) => {
+        const head =
           sent === 0
-            ? 'No se envió nada.'
+            ? 'No se envió nada a aprobación.'
             : sent === 1
-              ? 'Lo anterior, 1 elemento, sí quedó enviado.'
-              : `Lo anterior, ${sent} elementos, sí quedó enviado.`
-        }`,
+              ? 'Se envió 1 elemento a aprobación.'
+              : `Se enviaron ${sent} elementos a aprobación.`;
+        const fails = failed.map((item) => `No se pudo enviar ${item.what}. ${item.why}`);
+        const list =
+          skipped.length > 1
+            ? `${skipped.slice(0, -1).join(', ')} y ${skipped[skipped.length - 1] ?? ''}`
+            : (skipped[0] ?? '');
+        const skip =
+          skipped.length === 0
+            ? []
+            : [
+                `Por eso ${skipped.length === 1 ? 'tampoco se envió' : 'tampoco se enviaron'} ${list}.`,
+              ];
+        return [head, ...fails, ...skip].join(' ');
+      },
     },
     published: 'Quedó publicado.',
     hidden: 'Quedó escondido. Quien ya lo compró lo sigue viendo.',
