@@ -10,7 +10,7 @@ import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { ProgressBar } from '@/ui/components/progress-bar';
 import type { SyllabusEntry } from '../store/lessonView';
-import { LessonSyllabusPanel } from './LessonSyllabusPanel';
+import { LessonSyllabusPanel, type NextUnitLink } from './LessonSyllabusPanel';
 
 const text = lessonLaneText;
 
@@ -34,11 +34,14 @@ export function CourseProgress({ syllabus }: { syllabus: readonly SyllabusEntry[
 export function LessonCourseAside({
   courseTitle,
   syllabus,
+  nextUnit = null,
   className,
 }: {
   courseTitle: string;
   /** El temario con lo visto en este dispositivo ya sumado */
   syllabus: readonly SyllabusEntry[];
+  /** La unidad que sigue en el curso, si la hay */
+  nextUnit?: NextUnitLink | null;
   className?: string;
 }) {
   return (
@@ -55,6 +58,7 @@ export function LessonCourseAside({
           syllabus={syllabus}
           summary={<CourseProgress syllabus={syllabus} />}
           scroll
+          nextUnit={nextUnit}
         />
       </aside>
     </div>

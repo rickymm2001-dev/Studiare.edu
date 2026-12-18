@@ -627,7 +627,7 @@ describe('Página de clase, debajo del video (lámina 11)', () => {
     );
     const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
     expect(syllabus).toBeVisible();
-    expect(within(syllabus).getByText(/^0 de \d+ clases vistas$/)).toBeVisible();
+    expect(within(syllabus).getByText(/^0 de \d+ clases vistas de esta unidad$/)).toBeVisible();
     // La clase siguiente solo sale en su píldora del encabezado
     expect(screen.getAllByRole('link', { name: /Clase siguiente/ })).toHaveLength(1);
   });
@@ -642,7 +642,75 @@ describe('Página de clase, debajo del video (lámina 11)', () => {
     renderLesson(IDS.lesson2, { ...owned, loadQuizzes: withQuiz });
     await screen.findByText('Repaso de la clase');
     expect(await screen.findByText(contentLaneText.quiz.lastScore(75))).toBeVisible();
-    expect(await screen.findByText(/^1 de \d+ clases vistas$/)).toBeVisible();
+    expect(await screen.findByText(/^1 de \d+ clases vistas de esta unidad$/)).toBeVisible();
+  });
+});
+
+describe('La clase cruza a la unidad que sigue', () => {
+  const NEXT = '33333333-3333-4333-8333-333333333341';
+  const twoUnits = () => {
+    const subject = CATALOG.subjects[0];
+    const first = subject?.blocks[0];
+    const second = subject?.blocks[1];
+    if (!subject || !first || !second) throw new Error('Falta la materia de prueba');
+    const lesson = {
+      id: NEXT,
+      blockId: second.id,
+      title: 'Clase cuatro',
+      description: '',
+      durationSeconds: 600,
+      position: 0,
+      isFreeSample: false,
+      offer: null,
+    };
+    return Promise.resolve({
+      ok: true as const,
+      catalog: { subjects: [{ ...subject, blocks: [first, { ...second, lessons: [lesson] }] }] },
+    });
+  };
+
+  it('en la última clase de la unidad, Clase siguiente y el aviso del video llevan a la unidad siguiente', async () => {
+    setDesktop(true);
+    renderLesson(IDS.lesson3, { ...owned, loadCatalog: twoUnits });
+    const playerBox = await screen.findByTestId('player');
+    const nav = screen.getByRole('navigation', { name: contentLaneText.lesson.navLabel });
+    expect(within(nav).getByRole('link', { name: /Clase siguiente/ })).toHaveAttribute(
+      'href',
+      `/clase/${NEXT}`,
+    );
+    expect(playerBox).toHaveAttribute('data-next-href', `/clase/${NEXT}`);
+    // El temario dice que es el de la unidad y ofrece la que sigue
+    const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
+    expect(
+      within(syllabus).getByRole('link', { name: lessonLaneText.syllabus.nextUnit('Bloque dos') }),
+    ).toHaveAttribute('href', `/clase/${NEXT}`);
+  });
+
+  it('sin acceso a la unidad siguiente no hay Clase siguiente, y el temario manda a verla en el curso', async () => {
+    setDesktop(true);
+    // Acceso solo a la unidad uno
+    renderLesson(IDS.lesson3, {
+      loadCourseLessons: mine,
+      loadAccess: access(accessEntry({ scope: 'block', blockId: IDS.block1 })),
+      loadCatalog: twoUnits,
+    });
+    const playerBox = await screen.findByTestId('player');
+    expect(screen.queryByRole('link', { name: /Clase siguiente/ })).toBeNull();
+    expect(playerBox).toHaveAttribute('data-next-href', '');
+    const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
+    expect(
+      within(syllabus).getByRole('link', {
+        name: lessonLaneText.syllabus.nextUnitInCourse('Bloque dos'),
+      }),
+    ).toHaveAttribute('href', '/cursos/materia-de-prueba/bloque-dos');
+  });
+
+  it('en la última unidad no ofrece ninguna unidad siguiente', async () => {
+    setDesktop(true);
+    renderLesson(IDS.lesson3, owned);
+    await screen.findByTestId('player');
+    const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
+    expect(within(syllabus).queryByRole('link', { name: /unidad/i })).toBeNull();
   });
 });
 
@@ -674,11 +742,11 @@ describe('Marcar como vista', () => {
     renderLesson(IDS.lesson2, { ...ownedWithMarks(false), setLessonSeen });
     const button = await screen.findByRole('button', { name: marks.mark });
     const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
-    expect(within(syllabus).getByText(/^0 de \d+ clases vistas$/)).toBeVisible();
+    expect(within(syllabus).getByText(/^0 de \d+ clases vistas de esta unidad$/)).toBeVisible();
     fireEvent.click(button);
     expect(setLessonSeen).toHaveBeenCalledExactlyOnceWith(IDS.lesson2, true);
     expect(await screen.findByRole('button', { name: marks.unmark })).toBeVisible();
-    expect(within(syllabus).getByText(/^1 de \d+ clases vistas$/)).toBeVisible();
+    expect(within(syllabus).getByText(/^1 de \d+ clases vistas de esta unidad$/)).toBeVisible();
     expect(within(syllabus).getByText(marks.badge)).toBeVisible();
     // El reproductor sigue montado. Marcar no lo vuelve a cargar
     expect(screen.getByTestId('player')).toHaveTextContent(IDS.lesson2);
@@ -691,11 +759,11 @@ describe('Marcar como vista', () => {
     renderLesson(IDS.lesson2, { ...ownedWithMarks(true), setLessonSeen });
     const button = await screen.findByRole('button', { name: marks.unmark });
     const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
-    expect(within(syllabus).getByText(/^1 de \d+ clases vistas$/)).toBeVisible();
+    expect(within(syllabus).getByText(/^1 de \d+ clases vistas de esta unidad$/)).toBeVisible();
     fireEvent.click(button);
     expect(setLessonSeen).toHaveBeenCalledExactlyOnceWith(IDS.lesson2, false);
     expect(await screen.findByRole('button', { name: marks.mark })).toBeVisible();
-    expect(within(syllabus).getByText(/^0 de \d+ clases vistas$/)).toBeVisible();
+    expect(within(syllabus).getByText(/^0 de \d+ clases vistas de esta unidad$/)).toBeVisible();
     expect(within(syllabus).queryByText(marks.badge)).toBeNull();
   });
 

@@ -56,7 +56,7 @@ import type { UseToolsAccessOptions } from '../shared/useToolsAccess';
 import { LessonMaterials, type LessonMaterialsProps } from '../store/LessonMaterials';
 import { LessonQuizList } from '../store/LessonQuizSlot';
 import { nextOpenLesson, type LessonPage, type SyllabusEntry } from '../store/lessonView';
-import { lessonPath } from '../store/paths';
+import { blockPath, lessonPath } from '../store/paths';
 import { useLoaded } from '../store/useLoaded';
 import { useLocalWatched } from '../video/localWatch';
 import { resolveWatchedPercent } from '@/engines/lessonCompletion';
@@ -77,7 +77,7 @@ import {
   NoAccessIntro,
   SampleSignedOut,
 } from './LessonPieces';
-import { LessonSyllabusPanel } from './LessonSyllabusPanel';
+import { LessonSyllabusPanel, type NextUnitLink } from './LessonSyllabusPanel';
 import { useDesktopLayout } from './useDesktopLayout';
 import { useLessonSupport, type LessonSupportOptions } from './useLessonSupport';
 import './lesson.css';
@@ -288,10 +288,22 @@ export function LessonWorkspace({
 
   // La siguiente clase del temario a la que el alumno tiene acceso. El reproductor la ofrece al final, sin abrirla
   // solo. Va memoizada porque el reproductor también lo está
+  // Al acabar las clases abiertas de la unidad ofrece la primera abierta de la unidad que sigue
   const nextLesson = useMemo(() => {
-    const next = nextOpenLesson(page.syllabus);
+    const next = nextOpenLesson(page.syllabus) ?? page.nextUnit?.firstOpen ?? null;
     return next ? { title: next.title, href: lessonPath(next.id) } : null;
-  }, [page.syllabus]);
+  }, [page.syllabus, page.nextUnit]);
+  // La unidad que sigue en el curso, para el pie del temario. Si el alumno no tiene ninguna de sus clases lleva a
+  // la ficha del curso con esa unidad, donde se compra
+  const nextUnit = useMemo<NextUnitLink | null>(() => {
+    const unit = page.nextUnit;
+    if (!unit) return null;
+    return {
+      title: unit.title,
+      open: unit.firstOpen !== null,
+      href: unit.firstOpen ? lessonPath(unit.firstOpen.id) : blockPath(page.subjectSlug, unit.slug),
+    };
+  }, [page.nextUnit, page.subjectSlug]);
 
   // La marca de clase vista de esta clase. Empieza con lo que dijo el servidor y cambia al tocar el botón
   const [seenOverride, setSeenOverride] = useState<boolean | null>(null);
@@ -334,6 +346,7 @@ export function LessonWorkspace({
                 courseTitle={page.blockTitle}
                 syllabus={page.syllabus}
                 existing={existing ?? null}
+                nextUnit={nextUnit}
               />
             </aside>
             <LessonBackLinks page={page} />
@@ -416,7 +429,9 @@ export function LessonWorkspace({
       lessonContext={context}
     />
   );
-  const courseAside = <LessonCourseAside syllabus={syllabus} courseTitle={page.blockTitle} />;
+  const courseAside = (
+    <LessonCourseAside syllabus={syllabus} courseTitle={page.blockTitle} nextUnit={nextUnit} />
+  );
   // Una clase de muestra se ve sin comprarla, pero sus materiales son de quien la tiene
   const files = page.hasAccess ? <LessonMaterials lessonId={page.id} {...materials} /> : null;
 

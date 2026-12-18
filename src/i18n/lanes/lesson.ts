@@ -45,12 +45,18 @@ export const lessonLaneText = {
   },
   /** El botón azul sobre el temario (lámina 11) */
   reviewCards: 'Repasar tarjetas',
+  // El temario de la clase trae las clases de su unidad, no las de todo el curso, y así lo dice. Con eso la última
+  // clase de una unidad no se lee como el fin del curso
   syllabusSummary: (watched: number, total: number) =>
-    `${watched.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} clases vistas`,
+    `${watched.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} clases vistas de esta unidad`,
   syllabusSummaryLabel: (watched: number, total: number) =>
-    `Avance del curso, ${watched.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} clases vistas`,
+    `Avance de la unidad, ${watched.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} clases vistas`,
   syllabus: {
-    title: 'Temario del curso',
+    title: 'Temario de la unidad',
+    /** Debajo de las clases, cuando el curso tiene otra unidad después. Abre su primera clase abierta */
+    nextUnit: (unit: string) => `Siguiente unidad, ${unit}`,
+    /** Lo mismo cuando el alumno no tiene ninguna clase de esa unidad. Lleva a la ficha del curso */
+    nextUnitInCourse: (unit: string) => `Ver la siguiente unidad en el curso, ${unit}`,
     listLabel: (course: string) => `Clases de ${course}`,
     hereBadge: 'Estás aquí',
     watched: (percent: number) => `Visto ${percent} %`,
@@ -59,7 +65,7 @@ export const lessonLaneText = {
     entryLabel: (title: string, status: string) => (status ? `${title}, ${status}` : title),
     here: 'estás aquí',
     locked: 'sin acceso',
-    empty: 'Este curso todavía no tiene clases publicadas.',
+    empty: 'Esta unidad todavía no tiene clases publicadas.',
     lockedHint: 'Las clases con candado se abren cuando las compras o las tienes activas.',
     study: {
       title: 'Lo que ya tenías de esta clase',
