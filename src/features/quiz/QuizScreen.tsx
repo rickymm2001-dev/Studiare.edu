@@ -10,6 +10,7 @@ import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import type { OpenedQuiz, QuizFailure } from '@/data/catalog/quizzes';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
+import type { LoadCatalog } from '@/features/store/loaders';
 import { LoadFailed } from '@/features/store/parts';
 import { lessonPath, myCoursesPath, storePath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
@@ -23,7 +24,7 @@ import {
   type OpenQuizFn,
   type SubmitQuizFn,
 } from './loaders';
-import { lessonContextFromState } from './lessonContext';
+import { useQuizLessonContext } from './lessonContext';
 import { readQuizScore } from './localQuizScores';
 import { quizGradesPath } from './paths';
 import type { QuizDraft } from './quizAnswers';
@@ -39,6 +40,8 @@ export interface QuizScreenProps {
   loadOverview?: LoadQuizOverviewFn;
   openQuiz?: OpenQuizFn;
   submitQuiz?: SubmitQuizFn;
+  /** La vitrina, de donde sale el contexto de la clase cuando no viene en el estado de la ruta */
+  loadCatalog?: LoadCatalog;
   /** Cambian solo en pruebas */
   storage?: Storage | null;
   now?: () => number;
@@ -61,6 +64,7 @@ function QuizBody({
   loadOverview = defaultLoadQuizOverview,
   openQuiz = defaultOpenQuiz,
   submitQuiz = defaultSubmitQuiz,
+  loadCatalog,
   storage,
   now = Date.now,
 }: Omit<QuizScreenProps, 'quizId'> & { quizId: string }) {
@@ -76,9 +80,10 @@ function QuizBody({
   const back = () => {
     void navigate(lessonId ? lessonPath(lessonId) : myCoursesPath);
   };
-  // El contexto de la clase viaja en el estado de la ruta, desde LessonQuizSlot. Sin él no hay tarjetas
+  // El contexto de la clase viaja en el estado de la ruta, desde LessonQuizSlot o Mis calificaciones. Si no viene se
+  // arma con la vitrina. Sin él no hay tarjetas de las fallas
   const location = useLocation();
-  const lessonContext = lessonContextFromState(location.state, lessonId);
+  const lessonContext = useQuizLessonContext(location.state, lessonId, loadCatalog);
   const backLabel = lessonId ? text.backToLesson : text.backToCourses;
   // Vuelve a la pantalla de inicio y lee de nuevo el historial, que ya trae el intento recién enviado
   const toIntro = () => {
