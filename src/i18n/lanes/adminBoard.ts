@@ -89,7 +89,7 @@ export const adminBoardText = {
       label: 'Escribe para quién es cada parte de la regalía.',
       pct: 'Cada parte de la regalía lleva un número mayor a 0, con hasta dos decimales.',
       repeated: 'Hay dos partes de la regalía con el mismo nombre.',
-      total: 'Las partes de la regalía no pueden sumar más de 100.',
+      total: 'Las partes de la regalía tienen que sumar menos de 100.',
     },
   },
   settings: {

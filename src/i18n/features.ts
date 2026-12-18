@@ -561,13 +561,14 @@ export const featureText = {
       : 'Descarga tu perfil, consentimientos, bitácora y tablero en un archivo JSON. Con tu cuenta en la nube incluye también lo tuyo de Party, tus grupos, tu XP publicado, tus aportes a los retos y tus duelos.',
     export: 'Descargar mis datos',
     deleteTitle: 'Borrar mis datos',
-    deleteDescription:
-      'Elimina por completo la base de Mi cuenta en este dispositivo. No se puede deshacer.',
+    deleteDescription: isPregradoBuild()
+      ? 'Borra de este dispositivo tus mazos, tus apuntes y tu historial de repaso. No se puede deshacer.'
+      : 'Elimina por completo la base de Mi cuenta en este dispositivo. No se puede deshacer.',
     delete: 'Borrar todos mis datos',
     deleteConfirm: 'Sí, borrar todo',
     // En pregrado no hay demostración que mencionar
     deleteConfirmText: isPregradoBuild()
-      ? 'Se borran todos los perfiles y su historial de este dispositivo. No se puede deshacer.'
+      ? 'Se borran tus mazos, tus apuntes y tu historial de repaso de este dispositivo. No se puede deshacer.'
       : 'Se borran todos los perfiles y su historial de Mi cuenta. La demostración no se toca.',
     // Con la cuenta en la nube conectada. Borrar los datos también quita la copia de allá (D-101)
     deleteCloudNote: isPregradoBuild()

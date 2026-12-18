@@ -649,7 +649,7 @@ Otros interruptores que no son banderas de `feature_flags`.
 - [ ] **[SÍ DE RICARDO]** Publicar la versión de apertura (compuerta 3, 10 de enero). La rama que se publica es `p-convergencia`. Cuando su CI pase, sube a `main` y a `pregrado/integracion`, y Cloudflare Pages publica desde `pregrado/integracion` (`PROGRESS.md`). La sesión pregunta a Ricardo si también lo quiere en `main`, no lo sube por su cuenta. **[LA SESIÓN LO PUEDE HACER]**
 - [ ] En Cloudflare Pages, Production, agregar `SITE_URL` con `https://studiare.com.mx` y volver a publicar, para que el sitio se pueda indexar y `robots.txt` y el mapa del sitio salgan bien
 - [ ] Correr `npm run smoke -- https://studiare.com.mx --strict`. **[LA SESIÓN LO PUEDE HACER]**
-- [ ] **[SÍ DE RICARDO]** Abrir el registro. En `/admin/usuarios`, botón Abrir el registro, que deja `registration_open` en `true`. Antes de eso solo crean cuenta quienes tienen invitación
+- [ ] **[SÍ DE RICARDO]** Abrir el registro. En `/admin`, engrane de Ajustes del tablero, tarjeta de invitaciones, ahí se abre el registro y se guarda, lo que deja `registration_open` en `true`. Antes de eso solo crean cuenta quienes tienen invitación
 - [ ] **[SÍ DE RICARDO]** Correo a los alumnos migrados (compuerta 4, 11 de enero). Con `--send --all`, en horario de lectura. Es reanudable y no repite a nadie. Lo corre Ricardo en su terminal. Solo con la prueba del paso anterior en verde y `email_delivery` prendido
 - [ ] Cerrar las ventas del sitio viejo el 11 de enero, para no vender dos veces. Se redirige el 10 de febrero (plan de pregrado, fila 20)
 - [ ] Prender las banderas que apliquen del bloque 10

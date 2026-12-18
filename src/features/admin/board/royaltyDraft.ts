@@ -37,7 +37,8 @@ export function readRoyalty(
     }
     shares.push({ label, pct });
   }
-  if (shares.reduce((sum, share) => sum + share.pct, 0) > 100) {
+  // El servidor pide que sumen menos de 100, porque algo tiene que quedarle a la plataforma
+  if (shares.reduce((sum, share) => sum + share.pct, 0) >= 100) {
     return { ok: false, error: text.total };
   }
   return { ok: true, shares };
