@@ -46,12 +46,19 @@ import { SimulatedDataLabel } from '@/ui/components/labels';
 import { LoadingState } from '@/ui/states/states';
 import { useDecksAndCards } from '../decks/useDecksAndCards';
 import { buildSnapshot } from '../home/snapshot';
+import { useStudyDays } from '../progress/studyMarks';
 import { useFutureLoad } from '../progress/useFutureLoad';
 import { RequireSession, type ReadySession } from '../shared/RequireSession';
 import { usePlanAllows } from '../shared/useActivePlan';
 import { useUserEvents } from '../shared/useUserEvents';
 import { BranchOrder } from './BranchOrder';
-import { itemsForDay, startTarget, type DayItem, type DayItemKind } from './dayItems';
+import {
+  itemsForDay,
+  startTarget,
+  studyDoneLines,
+  type DayItem,
+  type DayItemKind,
+} from './dayItems';
 import { reviewEvents } from './reviewExport';
 
 const text = t.calendar;
@@ -73,17 +80,19 @@ const PILL_CLASS: Record<DayItemKind, string> = {
 /** En pregrado el calendario no tiene examen, plan por semanas, simuladores ni Party (G1, D-152) */
 const pregrado = isPregradoBuild();
 const exportText = landingLaneText.calendar.export;
-const LEGEND: { kind: DayItemKind; label: string }[] = [
-  { kind: 'reviews', label: text.legendItems.reviews },
-  { kind: 'done', label: text.legendItems.done },
-  { kind: 'session', label: text.legendItems.sessions },
-  ...(pregrado
-    ? []
-    : [
-        { kind: 'planSimulator' as const, label: text.legendItems.plan },
-        { kind: 'party' as const, label: text.legendItems.party },
-      ]),
-];
+// En pregrado lo hecho son tarjetas, clases y cuestionarios, y no hay sesiones de simulador que señalar
+const LEGEND: { kind: DayItemKind; label: string }[] = pregrado
+  ? [
+      { kind: 'reviews', label: text.legendItems.reviews },
+      { kind: 'done', label: landingLaneText.calendar.legendDone },
+    ]
+  : [
+      { kind: 'reviews', label: text.legendItems.reviews },
+      { kind: 'done', label: text.legendItems.done },
+      { kind: 'session', label: text.legendItems.sessions },
+      { kind: 'planSimulator', label: text.legendItems.plan },
+      { kind: 'party', label: text.legendItems.party },
+    ];
 /** La raya de color a la izquierda de cada renglón del plan de hoy */
 const BAR_CLASS: Record<DayItemKind, string> = {
   reviews: 'bg-indicator',
@@ -165,7 +174,11 @@ function Calendar({ session }: { session: ReadySession }) {
     () => (examDate === null ? [] : studyWeeks({ today, examDate, branches: settings.branches })),
     [today, examDate, settings.branches],
   );
-  const sessions = useMemo(() => sessionsByDay(events ?? []), [events]);
+  // Las sesiones que se pintan son simuladores, exámenes y retos, que pregrado no tiene. Ahí no se pinta ninguna,
+  // tampoco las que una cuenta traiga de antes
+  const sessions = useMemo(() => sessionsByDay(pregrado ? [] : (events ?? [])), [events]);
+  // Clases vistas y cuestionarios enviados por día, de las marcas de este dispositivo. Solo cuentan en pregrado
+  const studyDays = useStudyDays(pregrado ? user.id : '', user.timeZone);
   const challengeDays = useMemo(
     () => challengesByDay(pregrado ? [] : (challenges ?? []), user.timeZone),
     [challenges, user.timeZone],
@@ -205,6 +218,7 @@ function Calendar({ session }: { session: ReadySession }) {
     weeks,
     examDate,
     challenges: challengeDays,
+    ...(pregrado ? { study: studyDays } : {}),
   };
   const weekOf = (day: string): StudyWeek | undefined =>
     weeks.find((week) => day >= week.start && day <= week.end);
@@ -252,7 +266,10 @@ function Calendar({ session }: { session: ReadySession }) {
   const detail = (() => {
     const lines: string[] = [];
     const activity = snapshot.activity[selected];
-    if (selected <= today && activity && (activity.cards > 0 || activity.questions > 0)) {
+    if (pregrado) {
+      // Sin preguntas ni sesiones, que son del ENARM. Un día con una clase o un cuestionario también es actividad
+      if (selected <= today) lines.push(...studyDoneLines(activity, studyDays[selected]));
+    } else if (selected <= today && activity && (activity.cards > 0 || activity.questions > 0)) {
       lines.push(text.detailDone(activity.cards, activity.questions, activity.focusMinutes));
     }
     // Un día pasado o de hoy sin nada lo dice. Hoy también dice lo que le queda. Uno futuro dice lo
@@ -564,7 +581,9 @@ function Calendar({ session }: { session: ReadySession }) {
               </li>
             ))}
           </ul>
-          <p className="text-xs text-fg-muted">{text.legend}</p>
+          <p className="text-xs text-fg-muted">
+            {pregrado ? landingLaneText.calendar.legend : text.legend}
+          </p>
         </Card>
 
         {/* El día elegido. 3 de 12 columnas en computadora */}

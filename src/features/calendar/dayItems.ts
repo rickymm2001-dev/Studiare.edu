@@ -2,12 +2,17 @@
 // las tarjetas hechas, las sesiones terminadas, el plan por semanas, el examen y los retos de Party
 // en una lista de piezas con su texto corto para la píldora, su texto completo para el lector de
 // pantalla y su título para el detalle del día. Nada se inventa. Cada pieza sale de un dato real.
+// En pregrado un día también cuenta con una clase vista o un cuestionario enviado, que salen de las marcas de
+// estudio de este dispositivo (study), y no habla de preguntas ni de sesiones, que son del ENARM.
 import { isPregradoBuild } from '@/config/audience';
 import type { DayLoad } from '@/engines/fsrs';
+import type { StudySignals } from '@/engines/streak';
 import type { SessionDone, StudyWeek } from '@/engines/studyCalendar';
 import { t } from '@/i18n/es-MX';
+import { landingLaneText } from '@/i18n/lanes/landing';
 
 const text = t.calendar;
+const studyText = landingLaneText.calendar.day;
 
 export type DayItemKind =
   'done' | 'reviews' | 'newCards' | 'session' | 'planSimulator' | 'exam' | 'party';
@@ -37,6 +42,8 @@ export interface DayContext {
   examDate: string | null;
   /** Los retos de Party por el día en que terminan */
   challenges: ReadonlyMap<string, readonly { title: string }[]>;
+  /** Si hubo clase vista o cuestionario enviado cada día, en pregrado. Sin él no se pinta ninguna de las dos */
+  study?: Readonly<Record<string, StudySignals>>;
 }
 
 /** Las piezas de un día, en el orden en que se pintan. Hecho primero, después lo programado */
@@ -51,6 +58,19 @@ export function itemsForDay(day: string, context: DayContext): DayItem[] {
       title: text.doneLong(cards),
       hint: null,
     });
+  }
+  const signals = context.study?.[day];
+  if (day <= context.today && signals) {
+    for (const kind of ['lesson', 'quiz'] as const) {
+      if (!signals[kind]) continue;
+      items.push({
+        kind: 'done',
+        short: studyText[`${kind}Short`],
+        long: studyText[`${kind}Long`],
+        title: studyText[`${kind}Long`],
+        hint: null,
+      });
+    }
   }
   const planned = context.forecast.get(day);
   if (day >= context.today && planned) {
@@ -113,6 +133,22 @@ export function itemsForDay(day: string, context: DayContext): DayItem[] {
     });
   }
   return items;
+}
+
+/**
+ * Lo que el alumno de pregrado hizo en un día, una línea por cosa. Tarjetas repasadas, clase vista, cuestionario
+ * enviado y minutos de estudio. Vacío si no hay nada de eso, y entonces el día sí puede decir que no hubo actividad
+ */
+export function studyDoneLines(
+  activity: { cards: number; focusMinutes: number } | undefined,
+  signals: StudySignals | undefined,
+): string[] {
+  const lines: string[] = [];
+  if (activity && activity.cards > 0) lines.push(studyText.cards(activity.cards));
+  if (signals?.lesson) lines.push(studyText.lesson);
+  if (signals?.quiz) lines.push(studyText.quiz);
+  if (activity && activity.focusMinutes > 0) lines.push(studyText.minutes(activity.focusMinutes));
+  return lines;
 }
 
 /**

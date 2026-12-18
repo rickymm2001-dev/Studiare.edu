@@ -12,6 +12,7 @@ import { newId } from '@/data/ids';
 import type { Deck } from '@/data/schemas/decks';
 import { t } from '@/i18n/es-MX';
 import { landingLaneText } from '@/i18n/lanes/landing';
+import { recordStudyMark } from '../progress/studyMarks';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -75,6 +76,64 @@ describe.runIf(isPregradoBuild())('Calendario de pregrado, archivo .ics', () => 
     const month = await screen.findByRole('region', { name: t.calendar.month.title }, WAIT);
     expect(within(month).getByText(t.calendar.month.scheduled)).toBeVisible();
     expect(within(month).queryByText(t.calendar.month.sessionsDone)).toBeNull();
+  });
+
+  it('no habla de preguntas ni de sesiones, y la leyenda no trae Sesiones hechas', async () => {
+    app = await renderApp(SCREENS.calendar.path);
+    await screen.findByRole('region', { name: text.title }, WAIT);
+    expect(screen.queryByText(t.calendar.legendItems.sessions)).toBeNull();
+    expect(screen.getByText(landingLaneText.calendar.legendDone)).toBeVisible();
+    expect(screen.getByText(landingLaneText.calendar.legend)).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/pregunta|sesiones|simulador|enarm/i);
+    // Sin nada hecho, hoy sí dice que todavía no hay actividad
+    expect(screen.getByText(t.calendar.detailNothingToday)).toBeVisible();
+  });
+
+  it('un día con una clase vista y un cuestionario enviado no dice que no hubo actividad', async () => {
+    app = await renderApp(SCREENS.calendar.path, {
+      seed: (_api, user) => {
+        recordStudyMark(user.id, 'lesson');
+        recordStudyMark(user.id, 'quiz');
+        return Promise.resolve();
+      },
+    });
+    await screen.findByRole('region', { name: text.title }, WAIT);
+    const day = landingLaneText.calendar.day;
+    expect(screen.getByText(day.lesson)).toBeVisible();
+    expect(screen.getByText(day.quiz)).toBeVisible();
+    expect(screen.queryByText(t.calendar.detailNothingToday)).toBeNull();
+    expect(screen.queryByText(t.calendar.todayCount(0))).toBeNull();
+    // También salen en el plan de hoy y en el día de la rejilla, como lo hecho
+    const plan = screen.getByRole('region', { name: t.calendar.todayPlan.title });
+    expect(within(plan).getByText(day.lessonLong)).toBeVisible();
+    expect(within(plan).getByText(day.quizLong)).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/pregunta|sesiones|simulador|enarm/i);
+  });
+
+  it('una sesión de simulador que la cuenta traía de antes no se pinta', async () => {
+    app = await renderApp(SCREENS.calendar.path, {
+      seed: async (api, user) => {
+        await api.recordEvent({
+          id: newId(),
+          userId: user.id,
+          at: new Date().toISOString(),
+          tz: user.timeZone,
+          schemaVersion: 1,
+          sessionId: newId(),
+          type: 'session_ended',
+          payload: {
+            kind: 'practice',
+            items: 20,
+            correct: 12,
+            durationMs: 600_000,
+            reason: 'completed',
+            xp: 0,
+          },
+        });
+      },
+    });
+    await screen.findByRole('region', { name: text.title }, WAIT);
+    expect(document.body.textContent).not.toMatch(/simulador|reactivo/i);
   });
 
   it('sin tarjetas que repasar lo dice y no ofrece un archivo vacío', async () => {
