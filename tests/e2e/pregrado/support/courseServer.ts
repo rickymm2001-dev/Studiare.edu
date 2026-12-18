@@ -231,6 +231,10 @@ export async function installCourseServer(
   const personLog: PersonLogRow[] = [];
   const calls: ServerCall[] = [];
   const watched = new Map<string, number>();
+  // Cuándo llegó el último aviso del reproductor y las clases que el alumno marcó como vistas, como las guarda la
+  // migración 20270121000001_lesson_seen_marks.sql. La marca va aparte de lo reproducido
+  const watchedAt = new Map<string, string>();
+  const seenMarks = new Set<string>();
   const youtubeLessons = new Set<string>();
   const failures = new Map<string, InjectedFailure>();
   let checkoutOverride: CourseServer['checkoutOverride'] = null;
@@ -460,6 +464,39 @@ export async function installCourseServer(
       });
     }
     return rows;
+  };
+
+  // El avance por clase, como my_lesson_progress. Solo las clases con algo visto o con marca, y con acceso vigente
+  const myLessonProgress = (caller: Caller) => {
+    const rows: Record<string, unknown>[] = [];
+    for (const lesson of world.lessons) {
+      const key = `${caller.userId}:${lesson.id}`;
+      const seconds = watched.get(key) ?? 0;
+      const marked = seenMarks.has(key);
+      if (seconds <= 0 && !marked) continue;
+      if (!hasAccess(caller.userId, lesson)) continue;
+      rows.push({
+        lesson_id: lesson.id,
+        watched_seconds: Math.floor(seconds),
+        watched_percent:
+          lesson.durationSeconds && lesson.durationSeconds > 0
+            ? Math.min(100, Math.round((100 * seconds) / lesson.durationSeconds))
+            : null,
+        seen_marked: marked,
+        last_watched_at: watchedAt.get(key) ?? null,
+      });
+    }
+    return rows;
+  };
+  // Pone o quita la marca, como set_lesson_seen. Sin acceso no guarda nada
+  const setLessonSeen = (caller: Caller, args: Record<string, unknown>) => {
+    const lesson = lessonOf(String(args.p_lesson));
+    if (!lesson || !hasAccess(caller.userId, lesson)) return { ok: false, reason: 'no_access' };
+    const key = `${caller.userId}:${lesson.id}`;
+    const seen = args.p_seen === true;
+    if (seen) seenMarks.add(key);
+    else seenMarks.delete(key);
+    return { ok: true, recorded: true, seen };
   };
 
   const orderTitle = (order: Order): string | null => {
@@ -1407,6 +1444,8 @@ export async function installCourseServer(
   const rpcs: Record<string, Handler> = {
     my_access: student((caller) => myAccess(caller)),
     my_course_lessons: student((caller) => myCourseLessons(caller)),
+    my_lesson_progress: student((caller) => myLessonProgress(caller)),
+    set_lesson_seen: student(setLessonSeen),
     my_orders: student((caller) => myOrders(caller)),
     my_order_status: student(myOrderStatus),
     quote_course_cart: student(quoteCourseCart),
@@ -1655,7 +1694,8 @@ export async function installCourseServer(
         durationSeconds: lesson.durationSeconds,
         watermark: { email: user.email, code: 'PRUEBA' },
         resumeSeconds: 0,
-        progressTracking: false,
+        // El video de respaldo también avisa su avance, igual que el servidor de verdad
+        progressTracking: true,
         fallback: true,
         staff: false,
       };
@@ -1678,6 +1718,7 @@ export async function installCourseServer(
     const user = requireUser(caller);
     const key = `${user.userId}:${String(body.lessonId)}`;
     watched.set(key, (watched.get(key) ?? 0) + Number(body.delta ?? 0));
+    watchedAt.set(key, iso(now()));
     return { ok: true };
   };
   const lessonFile = (caller: Caller | null, body: Record<string, unknown>) => {

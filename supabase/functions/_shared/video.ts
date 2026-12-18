@@ -244,7 +244,10 @@ export async function handleLessonPlayback(request: Request, deps: VideoDeps): P
       mode: 'youtube',
       embedUrl: `${YOUTUBE_EMBED_HOST}/embed/${youtubeId}?rel=0&playsinline=1&iv_load_policy=3`,
       expiresAt: null,
-      progressTracking: false,
+      // En YouTube el reproductor también avisa de lo visto. El navegador puede mentir, así que la base topa cada
+      // aviso igual que en Bunny (record_lesson_progress, migración 20270121000001). Si esa migración todavía no
+      // está, la base contesta no_video y la página deja de avisar de esa clase
+      progressTracking: true,
       fallback: true,
     };
     return reply(deps, request, body, 200);

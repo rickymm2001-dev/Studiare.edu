@@ -1,6 +1,12 @@
 // Cuentas puras de Mis cursos. La fecha que se muestra de una materia o bloque es la más próxima a vencer, para que
-// el alumno no se entere tarde de que una clase ya se le acabó. Y la clase a la que sigue «Continuar donde te quedaste»
+// el alumno no se entere tarde de que una clase ya se le acabó. Y la clase a la que sigue «Continuar donde te quedaste».
+// Cuándo una clase está terminada lo dice un solo lugar, src/engines/lessonCompletion.ts
 import type { MyBlock, MyLesson, MySubject } from '@/data/catalog/myCourses';
+import {
+  isLessonDone,
+  lessonProgressPercent,
+  resolveWatchedPercent,
+} from '@/engines/lessonCompletion';
 
 const pick = (dates: readonly string[], sooner: boolean): string =>
   dates.reduce((best, date) =>
@@ -31,37 +37,68 @@ export const subjectLastEnd = (subject: MySubject): string =>
 export const endsVary = (subject: MySubject): boolean =>
   Date.parse(subjectFirstEnd(subject)) !== Date.parse(subjectLastEnd(subject));
 
-/** La primera clase, en el orden de Mis cursos, cuyo avance es menor a 100 %. Sin dato de avance cuenta como pendiente */
+/**
+ * La primera clase, en el orden de Mis cursos, que no está terminada (vista al umbral o marcada a mano). Sin dato de
+ * avance cuenta como pendiente
+ */
 export function firstUnfinishedLesson(subjects: readonly MySubject[]): MyLesson | null {
   for (const subject of subjects) {
     for (const block of subject.blocks) {
       for (const lesson of block.lessons) {
-        if (lesson.watchedPercent === null || Math.round(lesson.watchedPercent) < 100) {
-          return lesson;
-        }
+        if (!isLessonDone(lesson)) return lesson;
       }
     }
   }
   return null;
 }
 
+/**
+ * Las mismas materias con el avance que se muestra. Es lo que guardó el servidor, y lo que guardó este dispositivo
+ * (local, de 0 a 100 por clase) lo completa donde el servidor tiene menos o no tiene nada (resolveWatchedPercent).
+ * Sin nada local devuelve lo mismo que recibió
+ */
+export function withLocalProgress(
+  subjects: readonly MySubject[],
+  local: ReadonlyMap<string, number>,
+): readonly MySubject[] {
+  if (local.size === 0) return subjects;
+  const resolved = (lesson: MyLesson): number | null =>
+    resolveWatchedPercent(lesson.watchedPercent, local.get(lesson.id));
+  const changes = (lesson: MyLesson): boolean => resolved(lesson) !== lesson.watchedPercent;
+  if (!subjects.some((subject) => subject.blocks.some((block) => block.lessons.some(changes)))) {
+    return subjects;
+  }
+  return subjects.map((subject) => ({
+    ...subject,
+    blocks: subject.blocks.map((block) => ({
+      ...block,
+      lessons: block.lessons.map((lesson) =>
+        changes(lesson) ? { ...lesson, watchedPercent: resolved(lesson) } : lesson,
+      ),
+    })),
+  }));
+}
+
+/** Los ids de todas las clases, en el orden de Mis cursos */
+export const lessonIdsOf = (subjects: readonly MySubject[]): string[] =>
+  subjects.flatMap((subject) =>
+    subject.blocks.flatMap((block) => block.lessons.map((lesson) => lesson.id)),
+  );
+
 /** Todas las clases que el alumno tiene de una materia, en el orden del catálogo */
 export const subjectLessons = (subject: MySubject): MyLesson[] =>
   subject.blocks.flatMap((block) => block.lessons);
 
-const seen = (lesson: MyLesson): number =>
-  lesson.watchedPercent === null ? 0 : Math.min(Math.max(lesson.watchedPercent, 0), 100);
-
 /**
  * Cuánto lleva del curso, de 0 a 100 (lámina 10). Suma lo visto de cada clase que tiene y lo reparte entre todas las
- * clases del curso. total es el número de clases publicadas del curso. Si no se sabe, o es menor a las que tiene,
- * cuenta solo las que tiene
+ * clases del curso. Una clase marcada a mano cuenta completa. total es el número de clases publicadas del curso. Si
+ * no se sabe, o es menor a las que tiene, cuenta solo las que tiene
  */
 export function courseProgress(subject: MySubject, total: number | null): number {
   const lessons = subjectLessons(subject);
   const all = Math.max(total ?? 0, lessons.length);
   if (all === 0) return 0;
-  return Math.round(lessons.reduce((sum, lesson) => sum + seen(lesson), 0) / all);
+  return Math.round(lessons.reduce((sum, lesson) => sum + lessonProgressPercent(lesson), 0) / all);
 }
 
 /** La clase a la que lleva «Continúa donde te quedaste» en un curso. Si ya las vio todas, la primera */

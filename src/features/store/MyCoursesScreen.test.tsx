@@ -3,13 +3,19 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import type { MyOrder } from '@/data/catalog/myCourses';
+import { recordLocalWatch } from '@/features/video/localWatch';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { MyCoursesScreen, type MyCoursesScreenProps } from './MyCoursesScreen';
 import { IDS, myCourses, NOW } from './testFixtures';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  usePreferences.setState(DEFAULT_PREFERENCES);
+});
 
 const text = contentLaneText.myCourses;
 const courses = (endsAt?: string) => () =>
@@ -284,6 +290,54 @@ describe('Mis cursos, continuar y primer vencimiento', () => {
       name: text.continueFor('Materia de prueba'),
     });
     expect(link).toHaveAttribute('href', `/clase/${IDS.lesson1}`);
+  });
+
+  it('una clase vista al 90 % o marcada a mano sale como vista, con el umbral del temario', async () => {
+    const data = myCourses();
+    const lessons = data.subjects[0]?.blocks[0]?.lessons ?? [];
+    if (lessons[0]) lessons[0].watchedPercent = 90;
+    if (lessons[1]) lessons[1].seenMarked = true;
+    renderMine({ loadCourseLessons: () => Promise.resolve({ ok: true as const, courses: data }) });
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(within(subject).getAllByLabelText(text.lessonDone)).toHaveLength(2);
+    // 90 de la primera y 100 de la segunda por la marca, entre dos clases
+    expect(
+      within(subject).getByRole('img', { name: text.ringLabel('Materia de prueba', 95) }),
+    ).toBeVisible();
+  });
+
+  it('con 89 % todavía no sale como vista', async () => {
+    const data = myCourses();
+    const lessons = data.subjects[0]?.blocks[0]?.lessons ?? [];
+    if (lessons[0]) lessons[0].watchedPercent = 89;
+    renderMine({ loadCourseLessons: () => Promise.resolve({ ok: true as const, courses: data }) });
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(within(subject).queryByLabelText(text.lessonDone)).toBeNull();
+  });
+
+  it('lo visto en este dispositivo completa lo que el servidor no tiene, y no baja lo que sí tiene', async () => {
+    const viewer = 'alumno-de-prueba';
+    usePreferences.setState({ sessionUserId: viewer });
+    // La clase dos no tiene nada en el servidor y aquí se vio casi completa. La uno lleva 50 en el servidor y 10 aquí
+    recordLocalWatch(viewer, IDS.lesson2, 1, 1750, 1800);
+    recordLocalWatch(viewer, IDS.lesson1, 1, 60, 600);
+    renderMine();
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(within(subject).getAllByLabelText(text.lessonDone)).toHaveLength(1);
+    // 50 del servidor en la primera y 97 de este dispositivo en la segunda, entre dos clases
+    expect(
+      within(subject).getByRole('img', { name: text.ringLabel('Materia de prueba', 74) }),
+    ).toBeVisible();
+  });
+
+  it('lo guardado por otra cuenta en este navegador no cuenta', async () => {
+    usePreferences.setState({ sessionUserId: 'alumno-de-prueba' });
+    recordLocalWatch('otra-cuenta', IDS.lesson2, 1, 1750, 1800);
+    renderMine();
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(
+      within(subject).getByRole('img', { name: text.ringLabel('Materia de prueba', 25) }),
+    ).toBeVisible();
   });
 
   it('con fechas distintas muestra la más próxima y no la más lejana', async () => {

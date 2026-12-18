@@ -217,7 +217,8 @@ describe('lesson-playback', () => {
     expect(body).toMatchObject({
       mode: 'youtube',
       fallback: true,
-      progressTracking: false,
+      // En YouTube también se avisa de lo visto, con la misma función y los mismos topes de la base
+      progressTracking: true,
       expiresAt: null,
     });
     expect(body.embedUrl).toBe(
@@ -352,6 +353,32 @@ describe('lesson-progress', () => {
     );
     expect(response.status).toBe(403);
     expect(await read(response)).toEqual({ error: 'no_access' });
+  });
+
+  it('una clase de YouTube avisa por el mismo camino, y sin la migración nueva contesta 404 con no_video', async () => {
+    // El aviso no dice de qué modo es la clase. La base decide con lo que tiene guardado y topa igual
+    const accepted = harness({
+      rpc: () => ({
+        ok: true,
+        data: { ok: true, recorded: true, watched_seconds: 60, max_position_seconds: 500 },
+      }),
+    });
+    const ok = await handleLessonProgress(
+      post({ lessonId: LESSON, part: 1, position: 500, delta: 500, duration: 900 }),
+      accepted.deps,
+    );
+    expect(ok.status).toBe(200);
+    // Lo que queda guardado es lo que topó la base, no lo que dijo el navegador
+    expect(await read(ok)).toEqual({ recorded: true, watchedSeconds: 60, maxPositionSeconds: 500 });
+
+    // Con la base anterior a 20270121000001 una parte de YouTube no es un video para record_lesson_progress
+    const old = harness({ rpc: () => ({ ok: true, data: { ok: false, reason: 'no_video' } }) });
+    const refused = await handleLessonProgress(
+      post({ lessonId: LESSON, part: 1, position: 30, delta: 15, duration: 900 }),
+      old.deps,
+    );
+    expect(refused.status).toBe(404);
+    expect(await read(refused)).toEqual({ error: 'no_video' });
   });
 });
 

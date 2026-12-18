@@ -11,6 +11,7 @@ import {
   type MyCourseLessonsResult,
   type MyOrdersResult,
 } from '@/data/catalog/myCourses';
+import { setLessonSeen, type SetLessonSeenResult } from '@/data/catalog/lessonProgress';
 import {
   loadLessonMaterials,
   downloadLessonFile,
@@ -70,6 +71,14 @@ export const defaultLoadAccess: LoadAccess = async () => {
 export const defaultLoadCourseLessons: LoadCourseLessons = async () => {
   const cloud = await cloudOrLoad();
   return cloud ? loadMyCourseLessons(cloud) : { ok: false, reason: 'unauthorized' };
+};
+/** Pone o quita la marca de clase vista del alumno */
+export const defaultSetLessonSeen = async (
+  lessonId: string,
+  seen: boolean,
+): Promise<SetLessonSeenResult> => {
+  const cloud = await cloudOrLoad();
+  return cloud ? setLessonSeen(cloud, lessonId, seen) : { ok: false, reason: 'unauthorized' };
 };
 export const defaultLoadOrders: LoadOrders = async () => {
   const cloud = await cloudOrLoad();

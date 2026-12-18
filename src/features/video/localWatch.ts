@@ -1,8 +1,10 @@
-// Lo que el alumno vio de cada clase, guardado solo en este dispositivo. Sirve para los videos de respaldo en
-// YouTube, que no guardan progreso en el servidor (record_lesson_progress solo cuenta videos de Bunny). Con esto la
-// clase retoma donde ibas y el temario y la ruta de la clase saben cuánto llevas, aunque Mis cursos todavía no lo
-// sepa. No es un registro de nada, se puede perder al limpiar el navegador, y nunca sale del dispositivo
-import { useEffect, useState } from 'react';
+// Lo que el alumno vio de cada clase, guardado solo en este dispositivo. Es el respaldo de lo que guarda el servidor
+// (record_lesson_progress, que desde la migración 20270121000001 también cuenta los videos de YouTube). Con esto la
+// clase retoma donde ibas, y el temario, Mis cursos e Inicio saben cuánto llevas aunque el aviso al servidor no haya
+// llegado, no haya red o el servidor todavía no tenga esa migración. Lo que se muestra es el mayor de los dos
+// (resolveWatchedPercent en src/engines/lessonCompletion.ts). No es un registro de nada, se puede perder al limpiar
+// el navegador, nunca sale del dispositivo y no cuenta para devoluciones ni para el panel del instructor
+import { useEffect, useMemo, useState } from 'react';
 
 const KEY = 'studiare.clase.vista.v1';
 const EVENT = 'studiare:clase-vista';
@@ -105,28 +107,28 @@ export function useLocalWatched(
   lessonIds: readonly string[],
 ): ReadonlyMap<string, number> {
   const key = lessonIds.join('|');
-  const compute = () => {
-    const out = new Map<string, number>();
-    for (const id of lessonIds) {
-      const percent = localWatchedPercent(viewerId, id);
-      if (percent !== null) out.set(id, percent);
-    }
-    return out;
-  };
-  const [value, setValue] = useState(compute);
+  // Sube cada vez que el reproductor guarda, aquí o en otra pestaña, para volver a leer
+  const [version, setVersion] = useState(0);
   useEffect(() => {
     const update = () => {
-      setValue(compute());
+      setVersion((current) => current + 1);
     };
-    update();
     window.addEventListener(EVENT, update);
     window.addEventListener('storage', update);
     return () => {
       window.removeEventListener(EVENT, update);
       window.removeEventListener('storage', update);
     };
-    // compute depende solo de viewerId y de la lista, que key resume
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- key es el texto de lessonIds
-  }, [viewerId, key]);
-  return value;
+  }, []);
+  // Se lee al pintar, así una lista de clases que acaba de llegar ya sale con lo guardado, sin un cuadro de retraso
+  return useMemo(() => {
+    const out = new Map<string, number>();
+    for (const id of key === '' ? [] : key.split('|')) {
+      const percent = localWatchedPercent(viewerId, id);
+      if (percent !== null) out.set(id, percent);
+    }
+    return out;
+    // version no se lee, solo obliga a volver a leer lo guardado
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- version marca que lo guardado cambió
+  }, [viewerId, key, version]);
 }

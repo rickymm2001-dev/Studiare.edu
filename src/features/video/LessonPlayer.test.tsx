@@ -1054,3 +1054,184 @@ describe('escudo contra atajos de captura', () => {
     expect(shield()).not.toBeNull();
   });
 });
+
+describe('progreso con YouTube', () => {
+  const TRACKED: Partial<Playback> = { ...YOUTUBE, progressTracking: true };
+  const at = (frame: HTMLIFrameElement, currentTime: number, playerState?: number) => {
+    youtube(frame, {
+      event: 'infoDelivery',
+      info: { currentTime, duration: 600, ...(playerState === undefined ? {} : { playerState }) },
+    });
+  };
+  const commandsOf = (sent: { mock: { calls: unknown[][] } }) =>
+    sent.mock.calls.map(
+      (call) => JSON.parse(String(call[0])) as { func?: string; args?: unknown[] },
+    );
+
+  it('con progressTracking los avisos de YouTube guardan el progreso en el servidor, igual que en Bunny', async () => {
+    localStorage.clear();
+    const report = vi.fn(() => Promise.resolve(true));
+    render(<LessonPlayer lessonId="L1" load={() => ok(TRACKED)} report={report} />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    act(() => {
+      for (let second = 0; second <= 16; second += 1) at(frame, second);
+      // De otro origen no cuentan
+      for (let second = 100; second <= 130; second += 1) {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: 'https://malo.com',
+            source: frame.contentWindow as MessageEventSource,
+            data: JSON.stringify({ event: 'infoDelivery', info: { currentTime: second } }),
+          }),
+        );
+      }
+    });
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith({
+      lessonId: 'L1',
+      keepalive: false,
+      part: 1,
+      position: 15,
+      delta: 15,
+      duration: 600,
+    });
+  });
+
+  it('un salto en la barra no suma segundos vistos, y pausar manda lo pendiente', async () => {
+    localStorage.clear();
+    const report = vi.fn(() => Promise.resolve(true));
+    render(<LessonPlayer lessonId="L1" load={() => ok(TRACKED)} report={report} />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    act(() => {
+      for (let second = 0; second <= 5; second += 1) at(frame, second);
+      // Salta al minuto 5 y ve otros 5 segundos
+      for (let second = 300; second <= 305; second += 1) at(frame, second);
+    });
+    expect(report).not.toHaveBeenCalled();
+    act(() => {
+      youtube(frame, { event: 'onStateChange', info: 2 });
+    });
+    expect(report).toHaveBeenCalledTimes(1);
+    // 5 segundos antes del salto y 5 después. Los 295 del salto no cuentan. La posición sí es la más lejana
+    expect(report).toHaveBeenCalledWith({
+      lessonId: 'L1',
+      keepalive: false,
+      part: 1,
+      position: 305,
+      delta: 10,
+      duration: 600,
+    });
+    // Después de la pausa, volver a empezar en otro punto tampoco suma el hueco
+    act(() => {
+      at(frame, 307);
+      youtube(frame, { event: 'onStateChange', info: 2 });
+    });
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
+  it('al cerrar la pestaña o salir de la clase lo que falta sale con keepalive', async () => {
+    localStorage.clear();
+    const report = vi.fn(() => Promise.resolve(true));
+    const view = render(<LessonPlayer lessonId="L1" load={() => ok(TRACKED)} report={report} />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    act(() => {
+      for (let second = 0; second <= 6; second += 1) at(frame, second);
+    });
+    expect(report).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ keepalive: true, delta: 6 }));
+    act(() => {
+      for (let second = 7; second <= 10; second += 1) at(frame, second);
+    });
+    view.unmount();
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(report).toHaveBeenLastCalledWith(
+      expect.objectContaining({ keepalive: true, delta: 4, position: 10 }),
+    );
+    // Ya sin el reproductor, cerrar la pestaña no manda nada más
+    window.dispatchEvent(new Event('pagehide'));
+    expect(report).toHaveBeenCalledTimes(2);
+  });
+
+  it('sin progressTracking el respaldo de YouTube no manda nada, ni al pausar ni al salir', async () => {
+    localStorage.clear();
+    const report = vi.fn(() => Promise.resolve(true));
+    const view = render(<LessonPlayer lessonId="L1" load={() => ok(YOUTUBE)} report={report} />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    act(() => {
+      for (let second = 0; second <= 40; second += 1) at(frame, second);
+      youtube(frame, { event: 'onStateChange', info: 2 });
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    view.unmount();
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('sin nada guardado en este dispositivo retoma donde dice el servidor, y lo local gana si existe', async () => {
+    localStorage.clear();
+    const first = render(
+      <LessonPlayer
+        lessonId="L1"
+        viewerId="U1"
+        load={() => ok({ ...TRACKED, resumeSeconds: 200 })}
+        report={() => Promise.resolve(true)}
+      />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    const sent = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+    await act(() => Promise.resolve());
+    act(() => {
+      youtube(frame, { event: 'onStateChange', info: 1 });
+    });
+    expect(commandsOf(sent)).toContainEqual(
+      expect.objectContaining({ func: 'seekTo', args: [200, true] }),
+    );
+    // El alumno regresa al minuto 2 y ahí lo deja. Eso queda en este dispositivo
+    act(() => {
+      at(frame, 125, 2);
+    });
+    first.unmount();
+    render(
+      <LessonPlayer
+        lessonId="L1"
+        viewerId="U1"
+        load={() => ok({ ...TRACKED, resumeSeconds: 200 })}
+        report={() => Promise.resolve(true)}
+      />,
+    );
+    const again = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    const sentAgain = vi.spyOn(again.contentWindow as Window, 'postMessage');
+    await act(() => Promise.resolve());
+    act(() => {
+      youtube(again, { event: 'onStateChange', info: 1 });
+    });
+    const seeks = commandsOf(sentAgain).filter((command) => command.func === 'seekTo');
+    expect(seeks).toEqual([expect.objectContaining({ args: [125, true] })]);
+  });
+
+  it('sin progressTracking no usa la posición del servidor para retomar', async () => {
+    localStorage.clear();
+    render(
+      <LessonPlayer
+        lessonId="L1"
+        viewerId="U1"
+        load={() => ok({ ...YOUTUBE, resumeSeconds: 200 })}
+        report={() => Promise.resolve(true)}
+      />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    const sent = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+    await act(() => Promise.resolve());
+    act(() => {
+      youtube(frame, { event: 'onStateChange', info: 1 });
+    });
+    expect(commandsOf(sent).filter((command) => command.func === 'seekTo')).toEqual([]);
+  });
+});

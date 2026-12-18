@@ -6,6 +6,7 @@ import { Check, ChevronRight, Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
+import { isLessonDone } from '@/engines/lessonCompletion';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { cn } from '@/ui/cn';
@@ -16,8 +17,6 @@ import { PlayMark } from '@/ui/components/play-mark';
 
 const text = lessonLaneText.syllabus;
 const myCourses = contentLaneText.myCourses;
-/** Desde aquí una clase cuenta como vista */
-const SEEN_AT = 90;
 
 /** Lo que el alumno ya tenía de esta clase, para ofrecerlo en Estudio cuando la clase ya no está activa */
 export interface ExistingStudy {
@@ -67,7 +66,9 @@ function RowMark({
 
 function SyllabusRow({ entry, position }: { entry: SyllabusEntry; position: number }) {
   const percent = entry.watchedPercent === null ? null : Math.round(entry.watchedPercent);
-  const seen = !entry.locked && percent !== null && percent >= SEEN_AT;
+  // Vista al umbral o marcada a mano. La regla vive en src/engines/lessonCompletion.ts
+  const seen = !entry.locked && isLessonDone(entry);
+  const marked = !entry.locked && entry.seenMarked;
   const status = entry.current ? text.here : entry.locked ? text.locked : '';
   const facts: string[] = [];
   if (entry.durationSeconds !== null)
@@ -98,6 +99,9 @@ function SyllabusRow({ entry, position }: { entry: SyllabusEntry; position: numb
             <span className={seen ? 'font-semibold text-success' : undefined}>
               {text.watched(percent)}
             </span>
+          ) : null}
+          {marked ? (
+            <span className="font-semibold text-success">{lessonLaneText.seenMark.badge}</span>
           ) : null}
         </span>
         {!entry.locked && percent !== null && percent > 0 && !seen ? (

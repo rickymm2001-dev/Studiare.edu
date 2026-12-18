@@ -6,9 +6,11 @@ import {
   courseProgress,
   endsVary,
   firstUnfinishedLesson,
+  lessonIdsOf,
   subjectFirstEnd,
   subjectLastEnd,
   subjectLessons,
+  withLocalProgress,
 } from './myCoursesView';
 import { IDS, myCourses } from './testFixtures';
 
@@ -57,13 +59,22 @@ describe('vencimiento de una materia', () => {
 });
 
 describe('Continuar donde te quedaste', () => {
-  it('lleva a la primera clase con avance menor a 100 %', () => {
+  it('lleva a la primera clase sin terminar', () => {
     const subjects = [
       subject([
         [lesson('a', '2027-06-01T00:00:00Z', 100), lesson('b', '2027-06-01T00:00:00Z', 40)],
       ]),
     ];
     expect(firstUnfinishedLesson(subjects)?.id).toBe('b');
+  });
+
+  it('terminada es vista al 90 % o marcada a mano, el mismo umbral del temario', () => {
+    const at = '2027-06-01T00:00:00Z';
+    const marked: MyLesson = { ...lesson('b', at, 5), seenMarked: true };
+    const subjects = [
+      subject([[lesson('a', at, 90), marked, lesson('c', at, 89), lesson('d', at, null)]]),
+    ];
+    expect(firstUnfinishedLesson(subjects)?.id).toBe('c');
   });
 
   it('sin dato de avance cuenta como pendiente, y con todo visto no hay botón', () => {
@@ -73,6 +84,35 @@ describe('Continuar donde te quedaste', () => {
     expect(
       firstUnfinishedLesson([subject([[lesson('a', '2027-06-01T00:00:00Z', 100)]])]),
     ).toBeNull();
+  });
+});
+
+describe('avance del servidor completado con lo de este dispositivo', () => {
+  const at = '2027-06-01T00:00:00Z';
+  const subjects = [subject([[lesson('a', at, 30), lesson('b', at, null), lesson('c', at, 70)]])];
+  const percents = (list: readonly MySubject[]) =>
+    list.flatMap((item) => subjectLessons(item)).map((item) => item.watchedPercent);
+
+  it('sin nada local devuelve las mismas materias', () => {
+    expect(withLocalProgress(subjects, new Map())).toBe(subjects);
+    expect(withLocalProgress(subjects, new Map([['otra', 80]]))).toBe(subjects);
+  });
+
+  it('lo local entra donde el servidor tiene menos o no sabe, y nunca baja lo del servidor', () => {
+    const local = new Map([
+      ['a', 55],
+      ['b', 20],
+      ['c', 10],
+    ]);
+    const merged = withLocalProgress(subjects, local);
+    expect(percents(merged)).toEqual([55, 20, 70]);
+    // Lo recibido no se toca
+    expect(percents(subjects)).toEqual([30, null, 70]);
+  });
+
+  it('da los ids de todas las clases en su orden', () => {
+    expect(lessonIdsOf(subjects)).toEqual(['a', 'b', 'c']);
+    expect(lessonIdsOf([])).toEqual([]);
   });
 });
 
@@ -86,6 +126,15 @@ describe('avance del curso en la tarjeta de Mis cursos (lámina 10)', () => {
     // Un total menor a las clases que tiene no es de fiar
     expect(courseProgress(subject, 1)).toBe(25);
     expect(courseProgress({ ...subject, blocks: [] }, null)).toBe(0);
+  });
+
+  it('una clase marcada a mano cuenta completa en el anillo', () => {
+    const marked = myCourses().subjects[0];
+    if (!marked) throw new Error('fixture sin materia');
+    const second = subjectLessons(marked)[1];
+    if (second) second.seenMarked = true;
+    // 50 de la primera y 100 de la segunda por la marca, entre dos clases
+    expect(courseProgress(marked, null)).toBe(75);
   });
 
   it('continúa en la primera clase sin terminar y, si ya las vio todas, en la primera', () => {

@@ -11,7 +11,7 @@ Este documento explica cómo está armado el video, qué configura Ricardo y qu�
 - Sin acceso, sin dispositivo activo o sin sesión, la respuesta trae solo la razón (no_access, device, no_video o unauthorized). No lleva el id del video ni ninguna dirección. Una clase que no existe contesta igual que una sin acceso, para que nadie adivine ids
 - Las clases de muestra gratis (is_free_sample) siguen la misma regla de has_access, así que piden sesión
 - Quien administra la clase (instructor dueño y admin) la ve aunque esté en borrador. Su paso no cuenta como progreso
-- Si la clase solo tiene youtube_id (plan de respaldo del plan de pregrado, sección 4.1), la función devuelve modo youtube con la bandera fallback, detrás del mismo candado. La dirección es de youtube-nocookie.com. En ese modo no hay avisos del reproductor, así que no se guarda progreso
+- Si la clase solo tiene youtube_id (plan de respaldo del plan de pregrado, sección 4.1), la función devuelve modo youtube con la bandera fallback, detrás del mismo candado. La dirección es de youtube-nocookie.com. Desde la migración 20270121000001_lesson_seen_marks.sql ese modo también guarda progreso, con los avisos que el marco de YouTube manda a la página (sección 6)
 
 ### Por qué una función de la base y no has_access directo
 
@@ -20,11 +20,11 @@ has_access solo está concedida a service_role. Se eligió una función nueva co
 ## 2. Las funciones y quién las llama
 
 - lesson-playback. La llama el reproductor (LessonPlayer). Con verify_jwt activo
-- lesson-progress. La llama el reproductor cada 15 segundos de video visto y al pausar. Con verify_jwt activo
+- lesson-progress. La llama el reproductor cada 15 segundos de video visto y al pausar, igual con Bunny que con YouTube. Con verify_jwt activo
 - lesson-video-upload. La llamará el panel del instructor (D1). Pregunta can_manage_lesson con el token del instructor, y solo entonces crea el video en Bunny. El id lo guarda register_lesson_video con la llave de servicio y a nombre de ese instructor, y la base vuelve a comprobar que administra la clase. Después devuelve la firma de la subida. Con verify_jwt activo
 - Las tres leen los secretos de abajo y nada más, y las tres contestan sin caché y con CORS limitado al origen de la app
 
-Funciones de la base, todas con el token del usuario y ninguna concedida a anon. lesson_playback_grant y record_lesson_progress a authenticated. register_lesson_video, lesson_watch_percent y lesson_playback_count solo a service_role. Un disparador en lesson_assets impide que authenticated escriba bunny_video_id (el admin y el servidor sí), y un índice único impide que un mismo id de Bunny esté en dos filas. Así un instructor no puede apuntar su clase al video de otra materia. Para YouTube no hay índice único, porque una clase y su muestra pueden compartir video.
+Funciones de la base, todas con el token del usuario y ninguna concedida a anon. lesson_playback_grant, record_lesson_progress, my_lesson_progress y set_lesson_seen a authenticated. register_lesson_video, lesson_watch_percent y lesson_playback_count solo a service_role. Un disparador en lesson_assets impide que authenticated escriba bunny_video_id (el admin y el servidor sí), y un índice único impide que un mismo id de Bunny esté en dos filas. Así un instructor no puede apuntar su clase al video de otra materia. Para YouTube no hay índice único, porque una clase y su muestra pueden compartir video.
 
 Cada entrega concedida por lesson_playback_grant queda en lesson_playback_log, con una fila por usuario, clase y parte cada minuto como mucho para que llamar en bucle no la haga crecer. Es una bitácora que solo se agrega (un disparador bloquea UPDATE, DELETE y TRUNCATE) y que lee solo el admin. También deja rastro el modo YouTube. B2 usa lesson_playback_count(alumno, clase), que no cuenta las entregas al equipo, como evidencia aunque el progreso diga cero.
 
@@ -68,9 +68,43 @@ Aviso para C2. Las miniaturas de Bunny se piden con el id del video. No se usan 
 - El reproductor escucha los eventos de Player.js (timeupdate, pause, ended, seeked) y cuenta solo reproducción continua. Un salto en la barra no suma
 - Manda segundos nuevos y la posición más lejana. La base los topa con el tiempo real transcurrido (2.5 segundos de video por segundo real, más 5), no deja avisos con menos de 3 segundos de diferencia y nunca baja nada
 - La duración que topa lo guardado es la de lesson_assets.duration_seconds, y si falta la de lessons.duration_seconds. Si no hay ninguna, la que cuenta el reproductor, y solo sirve de tope. El porcentaje nunca divide entre una duración que mandó el navegador
-- lesson_watch_percent(alumno, clase) da el porcentaje de 0 a 100. Si todas las partes tienen duración en lesson_assets, suma lo visto de cada una topado con la suya. Si no, usa la duración de la clase. Si no hay ninguna devuelve null, que significa desconocido. B2 trata desconocido como no elegible para devolución automática y lo pasa a revisión humana. Las clases de respaldo con YouTube no cuentan
+- lesson_watch_percent(alumno, clase) da el porcentaje de 0 a 100. Si todas las partes tienen duración en lesson_assets, suma lo visto de cada una topado con la suya. Si no, usa la duración de la clase. Si no hay ninguna devuelve null, que significa desconocido. B2 trata desconocido como no elegible para devolución automática y lo pasa a revisión humana
 - El último aviso al cerrar o esconder la pestaña sale con fetch keepalive, con el token de la última sesión conocida. Dos primeros avisos a la vez no chocan, porque el segundo conserva el máximo de cada valor
 - Sin probar en SQL, porque no se puede emular la carrera en una sola sesión. El primer aviso se escribe con insert on conflict do update tomando el máximo
+
+### Progreso con el video de respaldo en YouTube
+
+Migración 20270121000001_lesson_seen_marks.sql. No está aplicada a la base real. Pide el sí de Ricardo.
+
+- Antes, con YouTube, lesson-playback contestaba progressTracking en false y lo visto vivía solo en el navegador. Mis cursos, Inicio y el panel del instructor no tenían dato, y lesson_progress estaba vacía
+- Ahora el reproductor manda los mismos avisos a lesson-progress. El tiempo sale de los mensajes que el marco de YouTube manda a la página (currentTime, duration y el estado de reproducción), y pasa por el mismo motor que Bunny (src/engines/watchProgress.ts). Solo cuenta reproducción continua. Un salto en la barra, o el salto a un minuto desde los apuntes, no suma
+- El navegador puede mentir. Un alumno con las herramientas del navegador puede mandar avisos sin ver nada. Por eso el servidor acota lo que acepta, igual que con Bunny, y eso es todo lo que garantiza
+  - El primer aviso de una parte acepta 60 segundos como mucho
+  - Cada aviso acepta los segundos reales transcurridos desde el anterior por 2.5, más 5. Así nadie acumula una hora de video en un minuto
+  - Dos avisos con menos de 3 segundos de diferencia no suman
+  - Lo guardado nunca baja y nunca pasa de la duración de la parte, que sale de lesson_assets.duration_seconds y, si falta, de lessons.duration_seconds. La duración que cuenta el navegador solo sirve de tope cuando no hay ninguna otra
+  - Pide dispositivo activo y acceso vigente. Sin eso no guarda nada
+- Lo que el límite no impide. Alguien que deja una pestaña mandando avisos durante el tiempo real que dura la clase termina con la clase vista sin haberla visto. No hay forma de distinguirlo desde el servidor con un marco de YouTube, y con Bunny pasa lo mismo. El progreso sirve para que el alumno sepa dónde va, no como prueba de que estudió
+- El porcentaje. lesson_watch_percent ahora cuenta las partes con video de YouTube igual que las de Bunny, y sigue sin dividir entre una duración que mandó el navegador. Con duración en lesson_assets o en lessons hay porcentaje. Sin ninguna devuelve null
+- Para la pantalla del alumno, y solo para ella, my_lesson_progress completa ese null con la duración que contó el reproductor cuando todas las partes tienen una. Es un dato del navegador, así que no entra a devoluciones ni al panel del instructor
+- Devoluciones. La regla del 10 por ciento (course_order_watch_stats) no cambió. Sigue contando solo las partes con video de Bunny, y una orden con clases que solo tienen YouTube sigue pasando a revisión humana. Lo que sí cambia es que lesson_progress ya trae filas de esas clases, así que quien revisa tiene el dato a la vista
+- Si la función lesson-playback se publica antes que la migración, el reproductor manda avisos que la base contesta con no_video. El cliente deja de mandar avisos de esa parte hasta la siguiente vez que pide el video, y lo visto sigue guardándose en el dispositivo. No se rompe nada, pero no se guarda progreso en el servidor. El orden correcto es migración primero y función después
+
+### Marcar como vista
+
+- El alumno puede marcar una clase como vista, y quitar la marca, con el botón del encabezado de la clase. Lo pide docs/REPLANTEO_ESTRUCTURA.md para la apertura
+- La marca vive en su propia tabla, lesson_seen_marks, con una fila por alumno y clase. No toca lesson_progress. Una clase marcada sigue con los segundos vistos que tenía, así que marcar no cuenta como video visto en la regla de devoluciones ni en ningún otro lado que lea lesson_progress
+- La tabla no tiene políticas ni permisos para el navegador. Solo se llega por set_lesson_seen, que pide dispositivo activo y acceso vigente, y por my_lesson_progress, que da a cada quien lo suyo. El equipo (admin e instructor dueño) no deja marcas, igual que no deja progreso
+- Quitar la marca borra esa fila. No es una bitácora ni un intento, es una preferencia del alumno
+- El panel del instructor (instr_students, clases terminadas) sigue contando solo lo reproducido, al 90 por ciento o más. Una marca a mano no sube ese número
+
+### Cuándo una clase está terminada
+
+- Una sola regla, en src/engines/lessonCompletion.ts. Terminada es vista al 90 por ciento o más, o marcada a mano. El temario de la clase, Mis cursos e Inicio usan esa función. Antes el temario pedía 90 y los otros dos 100
+- El 90 es el mismo umbral que ya usaba el panel del instructor. Deja fuera los créditos del final sin dar por vista una clase a medias
+- Una clase marcada cuenta completa en el anillo de Mis cursos y en la barra del curso de Inicio
+- Lo que ve el alumno es el mayor entre lo que guardó el servidor y lo que guardó su dispositivo (src/features/video/localWatch.ts). Así el avance que ya veía en el temario no retrocede el día que el servidor empieza a contar, y la pantalla sirve sin red. Lo del dispositivo mide hasta dónde llegó la barra, nunca sale del navegador y no cuenta para nada del servidor
+- Si el servidor todavía no tiene la migración, my_lesson_progress no existe. La app lo nota una vez, lo recuerda 10 minutos, esconde el botón de marcar y sigue con my_course_lessons y lo guardado en el dispositivo
 
 ## 7. Lista de comprobación del día 1 con la cuenta real
 

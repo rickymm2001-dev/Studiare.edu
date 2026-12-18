@@ -1,6 +1,7 @@
-// La última clase que el alumno abrió, guardada solo en este navegador y por usuario. El servidor no entrega la
-// fecha en que se vio cada clase, así que Continuar del Inicio se apoya en este dato local. Solo se guardan el id
-// de la clase y la fecha. Sin almacenamiento disponible, o con un dato roto, todo sigue sin él
+// La última clase que el alumno abrió, guardada solo en este navegador y por usuario. Continuar del Inicio usa
+// primero este dato local, que sabe de la clase recién abierta aunque no se haya reproducido. Si este navegador no
+// recuerda ninguna, sigue la del aviso más reciente que guardó el servidor (latestWatchedLessonId en boardModel.ts).
+// Solo se guardan el id de la clase y la fecha. Sin almacenamiento disponible, o con un dato roto, todo sigue sin él
 import { z } from 'zod';
 
 export const LAST_LESSON_KEY_PREFIX = 'studiare.lastLesson.v1.';

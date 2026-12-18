@@ -566,6 +566,90 @@ describe('Página de clase, debajo del video (lámina 11)', () => {
   });
 });
 
+describe('Marcar como vista', () => {
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  const marks = lessonLaneText.seenMark;
+  /** Mis cursos con un servidor que ya guarda marcas. La clase dos llega marcada o no */
+  const withMarks = (marked: boolean) => () => {
+    const courses = myCourses();
+    const second = courses.subjects[0]?.blocks[0]?.lessons[1];
+    if (second) second.seenMarked = marked;
+    return Promise.resolve({
+      ok: true as const,
+      courses: { ...courses, seenMarksAvailable: true },
+    });
+  };
+  const ownedWithMarks = (marked: boolean) => ({
+    loadCourseLessons: withMarks(marked),
+    loadAccess: access(accessEntry()),
+  });
+
+  it('marca la clase, lo guarda en el servidor y el temario la cuenta como vista', async () => {
+    localStorage.clear();
+    setDesktop(true);
+    const setLessonSeen = vi.fn(() => Promise.resolve({ ok: true as const, seen: true }));
+    renderLesson(IDS.lesson2, { ...ownedWithMarks(false), setLessonSeen });
+    const button = await screen.findByRole('button', { name: marks.mark });
+    const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
+    expect(within(syllabus).getByText(/^0 de \d+ clases vistas$/)).toBeVisible();
+    fireEvent.click(button);
+    expect(setLessonSeen).toHaveBeenCalledExactlyOnceWith(IDS.lesson2, true);
+    expect(await screen.findByRole('button', { name: marks.unmark })).toBeVisible();
+    expect(within(syllabus).getByText(/^1 de \d+ clases vistas$/)).toBeVisible();
+    expect(within(syllabus).getByText(marks.badge)).toBeVisible();
+    // El reproductor sigue montado. Marcar no lo vuelve a cargar
+    expect(screen.getByTestId('player')).toHaveTextContent(IDS.lesson2);
+  });
+
+  it('una clase que llega marcada ofrece desmarcarla, y al quitarla deja de contar', async () => {
+    localStorage.clear();
+    setDesktop(true);
+    const setLessonSeen = vi.fn(() => Promise.resolve({ ok: true as const, seen: false }));
+    renderLesson(IDS.lesson2, { ...ownedWithMarks(true), setLessonSeen });
+    const button = await screen.findByRole('button', { name: marks.unmark });
+    const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
+    expect(within(syllabus).getByText(/^1 de \d+ clases vistas$/)).toBeVisible();
+    fireEvent.click(button);
+    expect(setLessonSeen).toHaveBeenCalledExactlyOnceWith(IDS.lesson2, false);
+    expect(await screen.findByRole('button', { name: marks.mark })).toBeVisible();
+    expect(within(syllabus).getByText(/^0 de \d+ clases vistas$/)).toBeVisible();
+    expect(within(syllabus).queryByText(marks.badge)).toBeNull();
+  });
+
+  it('si el servidor no la guarda, la marca regresa a como estaba y lo dice', async () => {
+    const setLessonSeen = vi.fn(() =>
+      Promise.resolve({ ok: false as const, reason: 'failed' as const }),
+    );
+    renderLesson(IDS.lesson2, { ...ownedWithMarks(false), setLessonSeen });
+    fireEvent.click(await screen.findByRole('button', { name: marks.mark }));
+    expect(await screen.findByText(marks.errorFailed)).toBeVisible();
+    expect(screen.getByRole('button', { name: marks.mark })).toBeVisible();
+    expect(screen.queryByRole('button', { name: marks.unmark })).toBeNull();
+  });
+
+  it('con un servidor que todavía no guarda marcas el botón no aparece', async () => {
+    const setLessonSeen = vi.fn();
+    renderLesson(IDS.lesson2, { ...owned, setLessonSeen });
+    await screen.findByTestId('player');
+    expect(screen.queryByRole('button', { name: marks.mark })).toBeNull();
+    expect(screen.queryByRole('button', { name: marks.unmark })).toBeNull();
+    expect(setLessonSeen).not.toHaveBeenCalled();
+  });
+
+  it('la clase de muestra, sin acceso, se ve pero no se marca', async () => {
+    renderLesson(IDS.lesson1, {
+      loadCourseLessons: () =>
+        Promise.resolve({ ok: true as const, courses: { subjects: [], seenMarksAvailable: true } }),
+    });
+    await screen.findByTestId('player');
+    expect(screen.getByText(contentLaneText.lesson.sampleNotice)).toBeVisible();
+    expect(screen.queryByRole('button', { name: marks.mark })).toBeNull();
+  });
+});
+
 describe('Página de clase, cuestionarios', () => {
   it('lista los cuestionarios de la clase con su enlace al reproductor', async () => {
     setDesktop(true);

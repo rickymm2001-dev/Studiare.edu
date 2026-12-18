@@ -362,6 +362,12 @@ Pruebas que lo cuidan (scripts/deploy)
   limit 20;
   ```
 
+- **20270121000001_lesson_seen_marks.sql.** Que el avance de las clases exista de verdad. Los videos están en YouTube y en ese modo no se guardaba progreso, así que lesson_progress estaba vacía y Mis cursos, Inicio y la regla de devoluciones no tenían datos. Redefine con la misma firma record_lesson_progress y lesson_watch_percent para que cuenten también las partes de YouTube, con los mismos topes. Agrega la tabla lesson_seen_marks (la marca a mano de clase vista, aparte de lo reproducido), set_lesson_seen, my_lesson_progress y la función interna lesson_reported_percent. No toca course_order_watch_stats ni la regla de devoluciones. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, con comprobación al final (en el plan y en PREGRADO_CHECKS), y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh, porque 20261212000001 al repetirse regresa las dos funciones a su versión anterior. NO está aplicada a la base real y pide el sí de Ricardo
+  - Orden. Primero la migración, después la Edge Function lesson-playback publicada de nuevo y al final la página. lesson-progress no cambia de código, no hace falta publicarla
+  - Si lesson-playback sale antes que la migración, el reproductor avisa y la base contesta no_video. La página deja de avisar de esa clase hasta que se recarga y no pasa nada más
+  - Si la página sale antes que todo lo demás, no se rompe. Sin la función nueva el reproductor no manda avisos en YouTube, y sin la migración no aparece el botón de marcar como vista y el avance se lee del dispositivo, como hoy
+  - Lo que cambia y lo que no en devoluciones está en docs/VIDEO.md, sección 6
+
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
 
