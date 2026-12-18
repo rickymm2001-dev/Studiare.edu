@@ -12,7 +12,7 @@
 // parte, ofrece la siguiente clase del temario a la que el alumno tiene acceso. No la abre solo
 import { Maximize2, Minimize2, SkipForward } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { getCloud } from '@/data/cloud/client';
 import {
   fetchPlayback,
@@ -92,6 +92,21 @@ async function defaultLoad(lessonId: string, part: number): Promise<PlaybackResu
 async function defaultReport(input: ProgressInput): Promise<boolean> {
   const cloud = getCloud();
   return cloud ? sendProgress(cloud, input) : false;
+}
+
+/**
+ * Entrar de nuevo cuando la sesión terminó, y regresar a esta misma clase. Va aparte para leer la dirección solo
+ * cuando se pinta
+ */
+function SignInAgain() {
+  const { pathname, search } = useLocation();
+  return (
+    <Button asChild className="self-start">
+      <Link to={t.lanes.access.paths.signIn} state={{ from: `${pathname}${search}` }}>
+        {text.signIn}
+      </Link>
+    </Button>
+  );
 }
 
 export function LessonPlayer({
@@ -609,6 +624,8 @@ export function LessonPlayer({
             : {})}
         />
       ) : null}
+      {/* Sin sesión el aviso solo no basta. El botón lleva a entrar y regresa a la clase */}
+      {view.status === 'error' && view.reason === 'unauthorized' ? <SignInAgain /> : null}
       {view.status === 'tampered' ? (
         <div role="alert" className="flex flex-col items-start gap-2">
           <p className="font-semibold text-fg">{text.tampered.title}</p>

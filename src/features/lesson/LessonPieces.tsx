@@ -72,6 +72,7 @@ export function LessonHeader({
   const facts = factsOf(page);
   const position = page.syllabus.findIndex((entry) => entry.current) + 1;
   const screenKey = tourScreenOfPath(useLocation().pathname);
+  const signedOut = useSignedOut();
   return (
     <header
       data-tour-screen={screenKey}
@@ -97,9 +98,11 @@ export function LessonHeader({
           {page.title}
         </h1>
         {facts ? <p className="text-sm leading-tight text-fg-muted">{facts}</p> : null}
-        {/* Una clase de muestra se ve sin comprarla, y aquí se dice */}
+        {/* Una clase de muestra se ve sin comprarla, y aquí se dice. Sin sesión dice también que hace falta la cuenta */}
         {page.canWatch && !page.hasAccess ? (
-          <p className="text-sm leading-tight text-fg-muted">{text.sampleNotice}</p>
+          <p className="text-sm leading-tight text-fg-muted">
+            {signedOut ? text.sampleNoticeSignedOut : text.sampleNotice}
+          </p>
         ) : null}
       </div>
       <div className="flex min-w-0 flex-col gap-2 lg:shrink-0 lg:flex-row lg:items-center">
@@ -146,6 +149,39 @@ export function LessonNav({ page }: { page: LessonPage }) {
         </Link>
       ) : null}
     </nav>
+  );
+}
+
+/**
+ * Lo que va en el lugar del video de una clase de muestra cuando no hay sesión. El servidor no entrega el video sin
+ * cuenta, así que en vez de un reproductor que falla se invita a crear la cuenta o a entrar, y se regresa a la clase
+ */
+export function SampleSignedOut({ page }: { page: LessonPage }) {
+  const paths = accessLaneText.paths;
+  const copy = text.sampleSignedOut;
+  const from = lessonPath(page.id);
+  return (
+    <section
+      aria-labelledby="clase-muestra-sin-sesion"
+      className="flex flex-col items-start gap-3 p-2 lg:p-4"
+    >
+      <h2 id="clase-muestra-sin-sesion" className="text-lg font-bold text-fg">
+        {copy.title}
+      </h2>
+      <p className="max-w-prose text-fg-muted">{copy.body}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild>
+          <Link to={paths.signUp} state={{ from }}>
+            {copy.signUp}
+          </Link>
+        </Button>
+        <Button asChild variant="secondary">
+          <Link to={paths.signIn} state={{ from }}>
+            {copy.signIn}
+          </Link>
+        </Button>
+      </div>
+    </section>
   );
 }
 

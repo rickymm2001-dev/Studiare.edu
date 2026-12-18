@@ -102,6 +102,15 @@ export const contentLaneText = {
     notFoundTitle: 'No encontramos esa clase',
     notFoundBody: 'Puede que ya no esté publicada o que el enlace esté incompleto.',
     sampleNotice: 'Esta es una clase de muestra. Puedes verla sin comprar.',
+    // Sin sesión el video no se puede pedir, así que el aviso dice lo que falta y el lugar del video invita a entrar
+    sampleNoticeSignedOut:
+      'Esta es una clase de muestra. Puedes verla sin comprar, solo necesitas tu cuenta gratis.',
+    sampleSignedOut: {
+      title: 'Crea tu cuenta gratis para ver esta clase',
+      body: 'Es una clase de muestra y no tienes que comprar nada. Al terminar regresas aquí para verla.',
+      signUp: 'Crear cuenta',
+      signIn: 'Entrar',
+    },
     accessUntil: (date: string) => `Tu acceso vence el ${date}`,
     materialsTitle: 'Materiales de la clase',
     materialsLoading: 'Cargando los materiales',
@@ -311,6 +320,8 @@ export const contentLaneText = {
     regionLabel: 'Reproductor de la clase',
     loading: 'Preparando tu clase',
     retry: 'Volver a cargar',
+    // El botón del estado sin sesión. Regresa a la misma clase
+    signIn: 'Entrar',
     states: {
       no_access: {
         title: 'Esta clase no está incluida en tu acceso',

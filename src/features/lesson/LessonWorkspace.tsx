@@ -33,8 +33,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { Link } from 'react-router';
-import { screenPath } from '@/app/screens';
+import { Link, useLocation } from 'react-router';
 import { useSession } from '@/app/session';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { useDataApi } from '@/data/context';
@@ -48,7 +47,9 @@ import { contentLaneText } from '@/i18n/lanes/content';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { Button } from '@/ui/components/button';
 import { LoadingState } from '@/ui/states/states';
+import { accessLaneText } from '@/i18n/lanes/access';
 import { Tabs, type TabItem } from '../catalog/Tabs';
+import { useSignedOut } from '../catalog/useSignedOut';
 import type { ReadySession } from '../shared/RequireSession';
 import { ToolsGate } from '../shared/ToolsGate';
 import type { UseToolsAccessOptions } from '../shared/useToolsAccess';
@@ -74,6 +75,7 @@ import {
   LessonHeader,
   LessonPurchase,
   NoAccessIntro,
+  SampleSignedOut,
 } from './LessonPieces';
 import { LessonSyllabusPanel } from './LessonSyllabusPanel';
 import { useDesktopLayout } from './useDesktopLayout';
@@ -188,6 +190,7 @@ const PlayerRegion = memo(function PlayerRegion({
 /** Con sesión pasa los hijos. Sin ella invita a entrar, porque apuntes y tarjetas son de una cuenta */
 function WithSession({ children }: { children: (session: ReadySession) => ReactNode }) {
   const session = useSession();
+  const { pathname, search } = useLocation();
   if (session.status === 'loading') return <LoadingState label={lane.panelLoading} />;
   if (session.status !== 'ready') {
     return (
@@ -197,7 +200,10 @@ function WithSession({ children }: { children: (session: ReadySession) => ReactN
         </h2>
         <p className="text-fg-muted">{lane.needsSession.body}</p>
         <Button asChild className="self-start">
-          <Link to={screenPath('onboarding')}>{lane.needsSession.action}</Link>
+          {/* Entrar regresa a esta misma clase */}
+          <Link to={accessLaneText.paths.signIn} state={{ from: `${pathname}${search}` }}>
+            {lane.needsSession.action}
+          </Link>
         </Button>
       </section>
     );
@@ -222,6 +228,8 @@ export function LessonWorkspace({
   const [part, setPart] = useState(1);
   const [tab, setTab] = useState<StudyTab>('notes');
   const watching = page.canWatch;
+  // Sin sesión en la nube solo se llega aquí con una clase de muestra. El servidor no entrega su video sin cuenta
+  const signedOut = useSignedOut();
   const transcriptOn = isFeatureEnabled('lessonTranscript');
 
   const context = useMemo<LessonContext>(
@@ -238,10 +246,10 @@ export function LessonWorkspace({
   // acceso no se piden
   const loadQuizList = useCallback(
     () =>
-      watching
+      watching && !signedOut
         ? loadQuizzes(page.id)
         : Promise.resolve({ ok: false as const, reason: 'no_access' as const }),
-    [watching, loadQuizzes, page.id],
+    [watching, signedOut, loadQuizzes, page.id],
   );
   const quizzes = useLoaded(loadQuizList);
   // El seguimiento del curso se pide solo a quien tiene la clase. Una clase de muestra no lo trae
@@ -469,13 +477,17 @@ export function LessonWorkspace({
             className="sticky top-[calc(3rem+1px)] z-20 -mx-5 scroll-mt-16 bg-canvas px-5 py-2 lg:relative lg:top-auto lg:z-auto lg:mx-0 lg:flex lg:min-w-0 lg:flex-col lg:justify-center lg:rounded-2xl lg:border lg:border-line lg:bg-surface lg:p-3"
           >
             <div className="relative">
-              <PlayerRegion
-                lessonId={page.id}
-                part={part}
-                onPartChange={onPartChange}
-                viewerId={userId ?? ''}
-                nextLesson={nextLesson}
-              />
+              {signedOut ? (
+                <SampleSignedOut page={page} />
+              ) : (
+                <PlayerRegion
+                  lessonId={page.id}
+                  part={part}
+                  onPartChange={onPartChange}
+                  viewerId={userId ?? ''}
+                  nextLesson={nextLesson}
+                />
+              )}
             </div>
           </div>
           <aside

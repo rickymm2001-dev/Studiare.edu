@@ -1188,6 +1188,42 @@ describe('Sin sesión', () => {
     await screen.findByTestId('player');
     fireEvent.click(tabNamed(lessonLaneText.tabs.notes));
     expect(await screen.findByText(lessonLaneText.needsSession.title)).toBeVisible();
+    // Entrar lleva a la pantalla de acceso de pregrado, no a la bienvenida del ENARM
+    expect(screen.getByRole('link', { name: lessonLaneText.needsSession.action })).toHaveAttribute(
+      'href',
+      '/acceso/entrar',
+    );
+  });
+
+  it('la clase de muestra sin sesión en la nube no monta el reproductor e invita a crear la cuenta', async () => {
+    useCloud.getState().set({ status: 'signed-out' });
+    const loadQuizzes = vi.fn(noQuizzes);
+    renderLesson(IDS.lesson1, { loadQuizzes }, { signedIn: false });
+    const copy = contentLaneText.lesson.sampleSignedOut;
+    const invite = await screen.findByRole('region', { name: copy.title });
+    expect(within(invite).getByRole('link', { name: copy.signUp })).toHaveAttribute(
+      'href',
+      '/acceso/registro',
+    );
+    expect(within(invite).getByRole('link', { name: copy.signIn })).toHaveAttribute(
+      'href',
+      '/acceso/entrar',
+    );
+    // El video no se pide sin sesión, y el aviso ya no promete verlo sin más
+    expect(screen.queryByTestId('player')).toBeNull();
+    expect(screen.getByText(contentLaneText.lesson.sampleNoticeSignedOut)).toBeVisible();
+    expect(screen.queryByText(contentLaneText.lesson.sampleNotice)).toBeNull();
+    // Tampoco se piden sus cuestionarios, que el servidor negaría
+    expect(loadQuizzes).not.toHaveBeenCalled();
+  });
+
+  it('con sesión la clase de muestra sigue montando el reproductor', async () => {
+    useCloud.getState().set({ status: 'off' });
+    renderLesson(IDS.lesson1);
+    expect(await screen.findByTestId('player')).toBeVisible();
+    expect(
+      screen.queryByRole('region', { name: contentLaneText.lesson.sampleSignedOut.title }),
+    ).toBeNull();
   });
 });
 
