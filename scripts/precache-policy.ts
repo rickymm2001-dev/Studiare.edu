@@ -33,6 +33,8 @@ export const OFF_FIRST_VISIT_SOURCES: readonly RegExp[] = [
   /\/src\/features\/instructor\//,
   /\/src\/features\/blog\/BlogAdminScreen\./,
   /\/src\/features\/invite\/InviteScreen\./,
+  // Cambiar el correo de la cuenta, apagado con la bandera accountEmailChange. Casi nadie lo abre
+  /\/src\/features\/access\/ChangeEmailScreen\./,
   // Médico revisor y todo lo del ENARM que en pregrado no tiene ruta (src/app/screenAudience.ts)
   /\/src\/features\/physician\//,
   /\/src\/features\/(?:simulator|exam|tutor|party)\//,
@@ -51,9 +53,12 @@ export const OFF_FIRST_VISIT_FONTS =
  * Tope de lo que la precarga de pregrado puede pesar, que revisa tests/security/build-policy.test.ts con el build real.
  * El de producción antes de esta política tenía 498 archivos y 5.6 MB sin comprimir, y el estimado de la política
  * era de 378 y 3.6 MB. El tope deja un margen de cerca de 15 por ciento para que crezca con calma, pero no sin que
- * alguien lo vea. Si una pantalla nueva del alumno lo pasa, se sube aquí a propósito y se anota en docs/PRECARGA.md
+ * alguien lo vea. Si una pantalla nueva del alumno lo pasa, se sube aquí a propósito y se anota en docs/PRECARGA.md.
+ * El 17 de diciembre de 2026 el tope de archivos subió de 430 a 470. Ayuda, Mis calificaciones, el historial de
+ * cuestionarios, el avance de las clases y el pie de página son del alumno y sumaron 17 archivos pequeños (442 archivos
+ * y 3.98 MB). El tope de peso no cambió
  */
-export const PRECACHE_BUDGET = { files: 430, rawBytes: 4_200_000 } as const;
+export const PRECACHE_BUDGET = { files: 470, rawBytes: 4_200_000 } as const;
 
 const normalize = (path: string) => path.replaceAll('\\', '/');
 

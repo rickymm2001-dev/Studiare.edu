@@ -54,6 +54,9 @@ export const PANEL_FLAGS: readonly PanelFlag[] = PANEL_FLAG_GROUPS.flatMap((entr
  */
 export const HIDDEN_FLAGS: Record<Exclude<FeatureFlag, PanelFlag>, 'owner' | 'demo' | 'enarm'> = {
   requireMfa: 'owner',
+  // Cambiar el correo de la cuenta. Queda fuera del panel mientras el servidor no lo soporte completo (el cliente de
+  // Stripe, las invitaciones y la atribución siguen al correo viejo). La prende Ricardo cuando eso esté resuelto
+  accountEmailChange: 'owner',
   demoTools: 'demo',
   demoBank: 'enarm',
   enarmArea: 'enarm',

@@ -80,7 +80,8 @@ Con una carpeta lee `dist/sw.js` y mide los archivos del disco, con brotli para 
 ## Cómo no vuelve a crecer
 
 - `scripts/precache-policy.test.ts` revisa las rutas de origen contra una lista de módulos de ejemplo (qué se aparta y qué se conserva), el recorrido del grafo con un build inventado y el patrón de fuentes contra nombres reales.
-- `tests/security/build-policy.test.ts` construye la app y revisa que el manifiesto no liste pantallas apartadas, que sí liste las del alumno y que pese menos que `PRECACHE_BUDGET` (430 archivos y 4.2 MB sin comprimir). Si una pantalla nueva del alumno lo pasa, se sube el tope a propósito y se anota aquí.
+- `tests/security/build-policy.test.ts` construye la app y revisa que el manifiesto no liste pantallas apartadas, que sí liste las del alumno y que pese menos que `PRECACHE_BUDGET` (470 archivos y 4.2 MB sin comprimir). Si una pantalla nueva del alumno lo pasa, se sube el tope a propósito y se anota aquí.
+- 17 de diciembre de 2026. El tope de archivos subió de 430 a 470 y el de peso se quedó igual. La tanda de la auditoría de funciones sumó pantallas del alumno (Ayuda, Mis calificaciones, historial de cuestionarios, avance de clases, pie de página) y el build de producción quedó en 442 archivos y 3.98 MB. Cambiar correo, que nace apagado, se apartó de la precarga.
 - `moved-site.test.ts` exige que todo caché de ejecución pase por `scripts/runtime-caches.ts`, así la despedida de la mudanza borra también el nuevo.
 
 ## Riesgos
