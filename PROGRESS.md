@@ -1492,3 +1492,10 @@ Preguntas para Ricardo que no frenan
   - SINTÉTICO, repetido y sin efecto hoy. La ficha del carrito no se puede volver a abrir si se cobra con Stripe. Hoy se cobra con Mercado Pago
   - Dos pruebas arregladas. review-tools fallaba si el CI la corría cerca de las 4 de la mañana de Mérida, que es cuando cambia el día de estudio. Se confirmó con el reloj a las 3:55, donde falla, y al mediodía, donde pasa
   - Nada se aplicó a la base real ni se publicó ninguna función. Siguen esperando el sí de Ricardo las migraciones 20270121000002 a 000005, 000008, 000009, 20270122000001 a 000006 y 20270118000001
+- Base real y funciones del servidor al día (2026-12-18, con el sí de Ricardo, «Sí, aplica y publica»)
+  - Migraciones APLICADAS a la base real, en este orden. 20270121000009, 000002, 000003, 000004, 000005, 000008, 20270122000001, 000002, 000003, 000005 y 000006. Las 60 funciones que tocan dan el mismo md5 de prosrc que el repo. Solo public_course_support y site_notice se pueden llamar sin sesión
+  - Funciones del servidor publicadas desde el commit d27512a7. Nuevas. email-unsubscribe, lesson-file, course-refund, create-course-checkout, analytics-flush, lesson-video-upload y course-payment-recheck. Versión nueva. lesson-playback, lesson-progress, send-emails, create-cart-checkout, payment-webhook-stripe y payment-webhook-mercadopago. Sin sesión o sin firma se niegan con 401, salvo email-unsubscribe, que contesta que el enlace no es válido
+  - Para regresar las de pago, se publican otra vez desde el commit 06beedbb
+  - No se probó un cobro real ni una sesión de alumno en la base real. Falta la compra de prueba de Ricardo
+  - Siguen SIN aplicar. 20270122000004 (correos al alumno) y 20270118000001 (compras abandonadas, después de las compras de prueba). course_expiry_emails sigue apagado y los correos de compra siguen en pausa. No salió ningún correo
+  - bank-sync no está publicada y su trabajo de cada hora contesta 404. Es del banco del ENARM, que está en pausa, y no afecta a pregrado
