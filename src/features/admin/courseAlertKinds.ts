@@ -11,6 +11,9 @@ export const KNOWN_ALERT_KINDS = [
   'commission_cut_blocked',
   'credit_skipped',
   'checkout_failed',
+  // Un pago que dejó al alumno pagado y sin acceso (order_incident_alert, 20270122000002_admin_money_attention.sql)
+  'course_payment_mismatch',
+  'course_payment_conflict',
   'course_refund_requested',
   'course_refund_failed',
   'course_dispute_opened',

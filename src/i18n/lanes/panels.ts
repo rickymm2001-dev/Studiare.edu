@@ -326,6 +326,66 @@ export const panelsLaneText = {
       paymentsTitle: 'Cobros que entraron',
       paymentsSummary: 'Los últimos 50, con su método y su estado',
     },
+    // Cobros por revisar de Ventas. Lo que se suma a los textos de devoluciones para los pagos que dejaron a alguien
+    // pagado y sin acceso, y para decidir con los datos a la vista (20270122000002_admin_money_attention.sql)
+    moneyIncidents: {
+      kinds: {
+        amount_mismatch: 'Llegó un pago con un monto distinto al de la compra',
+        intent_conflict: 'Llegó un pago que ya pertenecía a otra compra',
+      } as Record<string, string>,
+      noAccessBadge: 'Pagó y no tiene acceso',
+      noAccessHint:
+        'El alumno pagó y su compra no se activó sola. Revisa el cobro en la pasarela y decide si le das el acceso, si devuelves el dinero por fuera o si lo descartas.',
+      received: (amount: string) => `Entraron ${amount}`,
+      expected: (amount: string) => `La compra esperaba ${amount}`,
+      bought: (title: string | null, items: number | null) => {
+        const name = title ?? 'Compra sin título';
+        if (items === null || items <= 1) return name;
+        return items === 2
+          ? `${name} y 1 producto más`
+          : `${name} y ${String(items - 1)} productos más`;
+      },
+      providers: { stripe: 'Stripe', mercadopago: 'Mercado Pago' } as Record<string, string>,
+      paidWith: (provider: string) => `Cobro por ${provider}`,
+      charge: (reference: string) => `Referencia del cobro ${reference}`,
+      order: (id: string) => `Compra ${id}`,
+      seeOrder: 'Ver la compra',
+      seeOrderFor: (student: string) => `Ver la compra de ${student}`,
+      seePerson: 'Ver a la persona',
+      seePersonFor: (student: string) => `Ver a ${student} en Personas`,
+      noteLabel: 'Nota o motivo',
+      noteHint: 'Queda en la bitácora. Hace falta para dar el acceso, cerrar o descartar.',
+      mercadoPagoHint:
+        'Los cobros de Mercado Pago no se devuelven desde aquí. Devuélvelo en tu panel de Mercado Pago o por transferencia y ciérralo con la referencia.',
+      grant: {
+        button: 'Dar el acceso',
+        title: '¿Dar el acceso de esta compra?',
+        body: (student: string, bought: string, note: string) =>
+          `${student} recibe el acceso a ${bought}, por el tiempo que daba la compra contado desde hoy. La compra no se marca como pagada y no se calculan comisiones. El cobro sale de la lista y queda en la bitácora con tu nota, «${note}».`,
+        confirm: 'Sí, dar el acceso',
+        done: 'Acceso dado. El cobro quedó cerrado y con tu nota en la bitácora.',
+      },
+      transfer: {
+        button: 'Cerrar como devuelto por transferencia',
+        title: '¿Cerrar este cobro como devuelto?',
+        body: (student: string, note: string) =>
+          `${student}. Hazlo solo si ya devolviste el dinero por fuera. Aquí no se mueve dinero. El cobro sale de la lista y queda en la bitácora con tu nota, «${note}». No se puede deshacer.`,
+        confirm: 'Sí, ya lo devolví',
+        done: 'El cobro quedó cerrado como devuelto por transferencia.',
+      },
+      failures: {
+        not_found: 'Ese cobro ya no está en la lista. Recárgala.',
+        already_resolved: 'Ese cobro ya estaba resuelto. Recarga la lista.',
+        order_missing: 'La compra de este cobro ya no existe. Ciérralo como devuelto o descártalo.',
+        order_paid:
+          'Esta compra ya está pagada y dio su acceso. Si sobra dinero, devuélvelo o descarta el cobro.',
+        order_reversed:
+          'Esta compra se devolvió o está en disputa. No se puede dar el acceso desde aquí.',
+        not_a_course: 'Este cobro es de un plan, no de un curso. Su acceso se da desde Personas.',
+        not_published:
+          'Lo comprado no está publicado. Publícalo primero o da el acceso desde la ficha de la persona.',
+      } as Record<string, string>,
+    },
     // Confirmaciones del panel Ventas antes de un clic que no se deshace o que el alumno ve
     confirms: {
       invoiceIssued: {
@@ -682,6 +742,10 @@ export const panelsLaneText = {
           'El corte del mes está detenido por una compra devuelta, repite su comisión',
         credit_skipped: 'Compra sin créditos para quien invitó, parece la misma persona',
         checkout_failed: 'No se pudo iniciar un pago',
+        course_payment_mismatch:
+          'Un alumno pagó un monto distinto al de su compra y no tiene acceso, revísalo en Ventas',
+        course_payment_conflict:
+          'Llegó un pago que ya pertenecía a otra compra y no dio acceso, revísalo en Ventas',
         course_refund_requested: 'Un alumno pidió una devolución',
         course_refund_failed: 'No se pudo devolver el dinero de una compra, revísalo',
         course_dispute_opened: 'El banco abrió una disputa por un cobro',

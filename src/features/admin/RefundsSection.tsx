@@ -4,13 +4,16 @@
 // la confirmación del reembolso (o registrar la transferencia), por una sola vía. Las funciones de la base revisan el rol y
 // el dispositivo activo
 import { useCallback, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { loadCloud } from '@/data/cloud/client';
 import {
+  closeIncidentByTransfer,
   completeRefundTransfer,
   divertRefundToTransfer,
   reopenRefund,
   dismissMoneyIncident,
   findCourseOrders,
+  grantIncidentAccess,
   loadMoneyIncidents,
   loadRefundQueue,
   openRefundException,
@@ -25,6 +28,7 @@ import {
 import { longDate } from '@/features/billing/planState';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card, CardTitle } from '@/ui/components/card';
@@ -33,10 +37,12 @@ import { TextAreaField, TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { LoadFailed } from '@/features/store/parts';
 import { ConfirmPanel } from './CourseAdminShared';
+import { targetState } from './panelTarget';
 import { useLoaded } from '@/features/store/useLoaded';
 
 const text = commerceLaneText.refunds.admin;
 const dismissText = panelsLaneText.courseAdmin.confirms.dismissCharge;
+const incidentText = panelsLaneText.courseAdmin.moneyIncidents;
 const money = (value: number) =>
   value.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
 
@@ -62,6 +68,16 @@ export interface CourseRefundsApi {
     note: string,
   ) => Promise<AdminRefundResult<{ ok: boolean; reason?: string }>>;
   dismiss: (
+    incidentId: number,
+    note: string,
+  ) => Promise<AdminRefundResult<{ ok: boolean; reason?: string }>>;
+  /** Da a mano el acceso de la compra de un cobro por revisar y lo cierra. No marca la compra pagada */
+  grantAccess: (
+    incidentId: number,
+    note: string,
+  ) => Promise<AdminRefundResult<{ ok: boolean; reason?: string }>>;
+  /** Cierra un cobro que ya se devolvió fuera de Studiare. No mueve dinero */
+  closeByTransfer: (
     incidentId: number,
     note: string,
   ) => Promise<AdminRefundResult<{ ok: boolean; reason?: string }>>;
@@ -119,6 +135,14 @@ const defaultApi: CourseRefundsApi = {
     const cloud = await loadCloud();
     return cloud ? dismissMoneyIncident(cloud, incidentId, note) : failed;
   },
+  grantAccess: async (incidentId, note) => {
+    const cloud = await loadCloud();
+    return cloud ? grantIncidentAccess(cloud, incidentId, note) : failed;
+  },
+  closeByTransfer: async (incidentId, note) => {
+    const cloud = await loadCloud();
+    return cloud ? closeIncidentByTransfer(cloud, incidentId, note) : failed;
+  },
   find: async (email) => {
     const cloud = await loadCloud();
     return cloud ? findCourseOrders(cloud, email) : failed;
@@ -138,6 +162,15 @@ function actionError(result: AdminRefundResult<{ ok: boolean; reason?: string }>
   if (!result.ok) return failureText(result.reason);
   if (!result.value.ok) return failureText(result.value.reason ?? 'failed');
   return null;
+}
+
+/** Igual, con los motivos propios de un cobro por revisar (compra ya pagada, contenido sin publicar y demás) */
+function incidentError(result: AdminRefundResult<{ ok: boolean; reason?: string }>): string | null {
+  if (result.ok && !result.value.ok && result.value.reason !== undefined) {
+    const reason = result.value.reason;
+    if (Object.hasOwn(incidentText.failures, reason)) return incidentText.failures[reason] ?? null;
+  }
+  return actionError(result);
 }
 
 function Notice({ message, error }: { message: string | null; error: boolean }) {
@@ -445,6 +478,22 @@ function RejectedRequest({
   );
 }
 
+/** Los cobros que dejaron al alumno pagado y sin acceso. Su orden nunca se activó */
+const NO_ACCESS_KINDS: ReadonlySet<string> = new Set(['amount_mismatch', 'intent_conflict']);
+/** Los únicos que la función course-refund sabe devolver sola, y solo con un cobro de Stripe */
+const AUTO_REFUND_KINDS: ReadonlySet<string> = new Set(['paid_after_close', 'duplicate_payment']);
+/** Un cobro repetido ya dio su acceso con la primera compra, así que no se le da otro */
+const GRANT_KINDS: ReadonlySet<string> = new Set([
+  'amount_mismatch',
+  'intent_conflict',
+  'paid_after_close',
+]);
+
+const linkClass =
+  'inline-flex min-h-touch items-center text-sm font-semibold text-primary-ink underline underline-offset-2';
+
+type IncidentAsk = 'refund' | 'dismiss' | 'grant' | 'transfer';
+
 function IncidentRow({
   incident,
   api,
@@ -458,93 +507,203 @@ function IncidentRow({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  // Descartar no devuelve dinero y no se deshace, así que también pide el sí
-  const [dismissing, setDismissing] = useState(false);
+  // Lo que se pidió y espera el sí. Ninguna de las cuatro se deshace, así que un clic no basta
+  const [asking, setAsking] = useState<IncidentAsk | null>(null);
+  const student = text.student(incident.studentAlias);
+  const cleanNote = note.trim();
+  const noteMissing = cleanNote.length < 3;
+  const mercadoPago = incident.provider === 'mercadopago';
+  const noAccess = NO_ACCESS_KINDS.has(incident.kind);
+  // Con el servidor de antes solo existen devolver y descartar
+  const canRefund = AUTO_REFUND_KINDS.has(incident.kind) && !mercadoPago;
+  const canGrant = incident.extended && GRANT_KINDS.has(incident.kind);
+  const canCloseByTransfer = incident.extended && (mercadoPago || noAccess);
+  const bought = incidentText.bought(incident.title, incident.items);
+
   const refund = async () => {
     setBusy(true);
     const result = await api.send({ incidentId: incident.incidentId });
     setBusy(false);
-    setConfirming(false);
+    setAsking(null);
     setIsError(!result.ok);
     setMessage(result.ok ? text.sendDone[result.status] : failureText(result.reason));
     if (result.ok) onChanged(text.sendDone[result.status]);
   };
-  const dismiss = async () => {
+  /** Las tres que cierran el cobro con una nota. Cada una dice lo suyo al terminar */
+  const close = async (
+    run: (
+      incidentId: number,
+      note: string,
+    ) => Promise<AdminRefundResult<{ ok: boolean; reason?: string }>>,
+    done: string,
+  ) => {
     setBusy(true);
-    const result = await api.dismiss(incident.incidentId, note.trim());
+    const result = await run(incident.incidentId, cleanNote);
     setBusy(false);
-    setDismissing(false);
-    const error = actionError(result);
+    setAsking(null);
+    const error = incidentError(result);
     setIsError(error !== null);
-    setMessage(error ?? text.dismissDone);
-    if (!error) onChanged(text.dismissDone);
+    setMessage(error ?? done);
+    if (!error) onChanged(done);
   };
+  const ask = (what: IncidentAsk) => () => {
+    setMessage(null);
+    setAsking(what);
+  };
+  const cancel = () => {
+    setAsking(null);
+  };
+  const blocked = busy || asking !== null;
   return (
     <li>
       <Card framed lift={false} className="flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="font-semibold text-fg">{pick(text.incidentKinds, incident.kind)}</p>
+          <p className="font-semibold text-fg">
+            {Object.hasOwn(incidentText.kinds, incident.kind)
+              ? pick(incidentText.kinds, incident.kind)
+              : pick(text.incidentKinds, incident.kind)}
+          </p>
+          {noAccess ? <Badge variant="warning">{incidentText.noAccessBadge}</Badge> : null}
           {incident.amountCents !== null ? (
             <span className="text-sm text-fg-muted">
-              {text.amount(money(incident.amountCents / 100))}
+              {noAccess
+                ? incidentText.received(money(incident.amountCents / 100))
+                : text.amount(money(incident.amountCents / 100))}
+            </span>
+          ) : null}
+          {incident.expectedCents !== null ? (
+            <span className="text-sm text-fg-muted">
+              {incidentText.expected(money(incident.expectedCents / 100))}
             </span>
           ) : null}
         </div>
-        <p className="text-sm text-fg-muted">
-          {text.student(incident.studentAlias)}, {longDate(incident.createdAt)}
+        {incident.extended ? <p className="text-sm text-fg">{bought}</p> : null}
+        <p className="break-words text-sm text-fg-muted">
+          {student}
+          {incident.studentEmail ? `, ${incident.studentEmail}` : ''},{' '}
+          {longDate(incident.createdAt)}
         </p>
+        {incident.extended ? (
+          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-fg-muted">
+            {incident.provider ? (
+              <li>{incidentText.paidWith(pick(incidentText.providers, incident.provider))}</li>
+            ) : null}
+            {incident.paymentIntent ? (
+              <li className="break-all">{incidentText.charge(incident.paymentIntent)}</li>
+            ) : null}
+            {incident.orderId ? (
+              <li className="break-all">{incidentText.order(incident.orderId)}</li>
+            ) : null}
+          </ul>
+        ) : null}
+        {incident.orderId || incident.userId ? (
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {incident.orderId ? (
+              <Link
+                to={panelsNav.paths.adminSales}
+                state={targetState({ orderId: incident.orderId })}
+                aria-label={incidentText.seeOrderFor(student)}
+                className={linkClass}
+              >
+                {incidentText.seeOrder}
+              </Link>
+            ) : null}
+            {incident.userId ? (
+              <Link
+                to={panelsNav.paths.adminPeople}
+                state={targetState({
+                  person: {
+                    userId: incident.userId,
+                    email: incident.studentEmail,
+                    alias: incident.studentAlias,
+                  },
+                })}
+                aria-label={incidentText.seePersonFor(student)}
+                className={linkClass}
+              >
+                {incidentText.seePerson}
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+        {noAccess ? <p className="text-sm text-fg-muted">{incidentText.noAccessHint}</p> : null}
+        {mercadoPago ? (
+          <p className="text-sm text-fg-muted">{incidentText.mercadoPagoHint}</p>
+        ) : null}
         <TextField
-          label={text.dismissNote}
+          label={incident.extended ? incidentText.noteLabel : text.dismissNote}
+          {...(incident.extended ? { hint: incidentText.noteHint } : {})}
           value={note}
-          disabled={dismissing}
+          disabled={asking !== null}
           onChange={(event) => {
             setNote(event.target.value);
           }}
         />
-        {confirming ? (
+        {asking === 'refund' ? (
           <ConfirmPanel
             title={text.confirmRefundTitle}
             body={text.confirmRefundBody(
               incident.amountCents === null ? null : money(incident.amountCents / 100),
-              text.student(incident.studentAlias),
+              student,
             )}
             confirmLabel={text.confirmRefundYes}
             busy={busy}
             onConfirm={() => void refund()}
-            onCancel={() => {
-              setConfirming(false);
-            }}
+            onCancel={cancel}
           />
         ) : null}
-        {dismissing ? (
+        {asking === 'grant' ? (
+          <ConfirmPanel
+            tone="primary"
+            title={incidentText.grant.title}
+            body={incidentText.grant.body(student, bought, cleanNote)}
+            confirmLabel={incidentText.grant.confirm}
+            busy={busy}
+            onConfirm={() => void close(api.grantAccess, incidentText.grant.done)}
+            onCancel={cancel}
+          />
+        ) : null}
+        {asking === 'transfer' ? (
+          <ConfirmPanel
+            title={incidentText.transfer.title}
+            body={incidentText.transfer.body(student, cleanNote)}
+            confirmLabel={incidentText.transfer.confirm}
+            busy={busy}
+            onConfirm={() => void close(api.closeByTransfer, incidentText.transfer.done)}
+            onCancel={cancel}
+          />
+        ) : null}
+        {asking === 'dismiss' ? (
           <ConfirmPanel
             title={dismissText.title}
-            body={dismissText.body(text.student(incident.studentAlias), note.trim())}
+            body={dismissText.body(student, cleanNote)}
             confirmLabel={dismissText.confirm}
             busy={busy}
-            onConfirm={() => void dismiss()}
-            onCancel={() => {
-              setDismissing(false);
-            }}
+            onConfirm={() => void close(api.dismiss, text.dismissDone)}
+            onCancel={cancel}
           />
         ) : null}
         <div className="flex flex-wrap gap-2">
-          <Button
-            disabled={busy || confirming || dismissing}
-            onClick={() => {
-              setConfirming(true);
-            }}
-          >
-            {text.refundIncident}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={busy || confirming || dismissing || note.trim().length < 3}
-            onClick={() => {
-              setDismissing(true);
-            }}
-          >
+          {canGrant ? (
+            <Button disabled={blocked || noteMissing} onClick={ask('grant')}>
+              {incidentText.grant.button}
+            </Button>
+          ) : null}
+          {canRefund ? (
+            <Button
+              variant={canGrant ? 'secondary' : 'primary'}
+              disabled={blocked}
+              onClick={ask('refund')}
+            >
+              {text.refundIncident}
+            </Button>
+          ) : null}
+          {canCloseByTransfer ? (
+            <Button variant="secondary" disabled={blocked || noteMissing} onClick={ask('transfer')}>
+              {incidentText.transfer.button}
+            </Button>
+          ) : null}
+          <Button variant="secondary" disabled={blocked || noteMissing} onClick={ask('dismiss')}>
             {text.dismiss}
           </Button>
         </div>
