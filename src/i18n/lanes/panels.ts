@@ -350,6 +350,8 @@ export const panelsLaneText = {
           unavailable:
             'Esta herramienta todavía no está disponible en el servidor. Llega con su próxima actualización. No es un problema de tu conexión.',
           provider: 'La pasarela no contestó. Vuelve a intentarlo en unos minutos.',
+          unreachable:
+            'No se pudo llegar a esta herramienta. Revisa tu conexión y vuelve a intentarlo. Si lo demás del panel carga bien, la herramienta todavía no está disponible en el servidor.',
         },
       },
     },

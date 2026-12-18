@@ -281,7 +281,8 @@ function recheckNote(result: PaymentRecheckResult): RecheckNote {
     if (result.reason === 'provider') return { tone: 'danger', text: recheckCopy.provider };
     if (result.reason === 'unauthorized') return { tone: 'danger', text: text.failed.no_session };
     if (result.reason === 'forbidden') return { tone: 'danger', text: text.failed.not_admin };
-    if (result.reason === 'network') return { tone: 'danger', text: text.failed.network };
+    // Una función sin publicar puede verse desde el navegador igual que una falla de red, así que el texto cubre las dos
+    if (result.reason === 'network') return { tone: 'danger', text: recheckCopy.unreachable };
     return { tone: 'danger', text: text.failed.unknown };
   }
   if (result.status === 'still_pending' && result.expiresAt !== null) {
