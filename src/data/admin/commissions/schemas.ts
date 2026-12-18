@@ -92,12 +92,3 @@ export const LedgerRowSchema = z.object({
   created_at: Stamp,
   total: Count,
 });
-
-export const DraftReplySchema = z.object({
-  cut_id: z.uuid(),
-  status: z.enum(CUT_STATUSES),
-});
-export const CloseReplySchema = z.object({
-  cut_id: z.uuid(),
-  status: z.enum(CUT_STATUSES),
-});
