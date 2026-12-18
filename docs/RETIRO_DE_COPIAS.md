@@ -87,7 +87,7 @@ Lo que el panel contesta cuando no se puede.
 - «Esta cuenta tiene un plan con tarjeta activo. Primero se cancela, porque suspender la cuenta no detiene los cobros.» Cancela primero el plan y después suspende
 - «Solo se suspenden cuentas de alumnos.» A alguien del equipo primero se le cambia el rol a Alumno en la tabla
 - «Tu propia cuenta no se suspende.»
-- «Suspender cuentas estará disponible cuando se aplique la actualización del servidor.» Falta aplicar la migración 20270121000001_account_sanctions a la base. Pide tu sí
+- «Suspender cuentas estará disponible cuando se aplique la actualización del servidor.» Ese aviso solo sale si la base no tiene la migración 20270121000001_account_sanctions. Ya se aplicó el 17 de diciembre de 2026, así que no deberías verlo. Si aparece, avisa
 
 ### Levantar la suspensión
 
