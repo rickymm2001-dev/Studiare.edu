@@ -262,3 +262,64 @@ export async function changePassword(
   }
   return updatePassword(cloud, input.next);
 }
+
+// ===================================================================== Cambiar el correo
+export type ChangeEmailResult =
+  /**
+   * Supabase aceptó el cambio. pending es true cuando falta confirmar desde el correo, que es lo normal. El correo
+   * de la cuenta sigue siendo el de antes hasta que se confirma
+   */
+  | { ok: true; pending: boolean }
+  | {
+      ok: false;
+      reason:
+        | SendReason
+        | 'wrong_current'
+        | 'same_email'
+        | 'email_taken'
+        | 'invalid_email'
+        | 'needs_recent_login'
+        | 'needs_mfa';
+    };
+
+/**
+ * Pide cambiar el correo de la cuenta. Primero comprueba la contraseña actual, igual que Cambiar contraseña, para
+ * que una sesión abierta y olvidada no baste para llevarse la cuenta. Después Supabase Auth manda un enlace de
+ * confirmación al correo nuevo (y, con el cambio seguro de correo prendido en el proyecto, otro al de antes).
+ * Mientras no se confirme, la cuenta conserva su correo y se sigue entrando con él
+ */
+export async function changeEmail(
+  cloud: SupabaseClient,
+  input: { email: string; current: string; next: string; redirectTo: string },
+): Promise<ChangeEmailResult> {
+  if (input.next.trim().toLowerCase() === input.email.trim().toLowerCase()) {
+    return { ok: false, reason: 'same_email' };
+  }
+  const check = await signInWithPassword(cloud, { email: input.email, password: input.current });
+  if (!check.ok) {
+    return check.reason === 'invalid_credentials'
+      ? { ok: false, reason: 'wrong_current' }
+      : { ok: false, reason: check.reason === 'rate_limited' ? 'rate_limited' : 'failed' };
+  }
+  try {
+    const { data, error } = await cloud.auth.updateUser(
+      { email: input.next },
+      { emailRedirectTo: input.redirectTo },
+    );
+    if (!error) {
+      // Sin confirmación de correo en el proyecto el cambio entra de una vez y el usuario ya trae el correo nuevo
+      const changed = data.user.email?.toLowerCase() === input.next.toLowerCase();
+      return { ok: true, pending: !changed };
+    }
+    const code = codeOf(error);
+    if (code === 'email_exists') return { ok: false, reason: 'email_taken' };
+    if (code === 'email_address_invalid' || code === 'email_address_not_authorized') {
+      return { ok: false, reason: 'invalid_email' };
+    }
+    if (code === 'insufficient_aal') return { ok: false, reason: 'needs_mfa' };
+    if (code === 'reauthentication_needed') return { ok: false, reason: 'needs_recent_login' };
+    return { ok: false, reason: sendReasonOf(error) };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}

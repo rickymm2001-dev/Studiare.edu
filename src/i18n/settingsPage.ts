@@ -24,6 +24,27 @@ export const settingsPageText = {
     bodyBack:
       'La demostración todavía no tiene datos. Vuelve a Mi cuenta para seguir con tus propios datos.',
   },
+  // La nota que abre el archivo de Descargar mis datos. Dice si trae lo de la nube o solo lo de este dispositivo
+  exportNotes: {
+    complete:
+      'Este archivo trae lo de este dispositivo y lo de tu cuenta en la nube. De tus cuestionarios van la fecha, el tiempo y la calificación de cada intento, sin las respuestas. De tus accesos van los vigentes.',
+    partial: (parts: string) =>
+      `Este archivo trae lo de este dispositivo y parte de lo de tu cuenta en la nube. No pudimos leer ${parts}. Descárgalo de nuevo más tarde para tenerlo completo.`,
+    offline:
+      'Este archivo se descargó sin conexión. Solo trae lo de este dispositivo. Tus compras, tus accesos, tu avance de clases y tus intentos de cuestionario viven en la nube y no vienen aquí. Descárgalo de nuevo con conexión para tenerlos.',
+    not_connected:
+      'Este archivo solo trae lo de este dispositivo, porque esta sesión no está conectada a una cuenta en la nube.',
+    // Cómo se llama cada parte en la nota
+    parts: {
+      partyCloud: 'tus grupos e invitaciones',
+      remindersCloud: 'tus recordatorios por correo',
+      surveyCloud: 'tu respuesta a la encuesta',
+      'courseCloud.orders': 'tus compras',
+      'courseCloud.access': 'tus accesos',
+      'courseCloud.lessonProgress': 'tu avance de clases',
+      'courseCloud.quizAttempts': 'tus intentos de cuestionario',
+    } as Record<string, string>,
+  },
   plan: {
     title: 'Tu plan',
     price: (price: string, period: string) => `${price} ${period}`,

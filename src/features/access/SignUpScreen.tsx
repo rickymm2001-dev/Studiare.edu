@@ -25,6 +25,7 @@ import {
 import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { CheckboxField, TextField } from '@/ui/components/field';
+import { PasswordField } from '@/ui/components/password-field';
 import { cleanEmail, isValidEmail, redirectUrl } from './accessHelpers';
 import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
@@ -182,11 +183,10 @@ export function SignUpScreen() {
               setEmail(event.target.value);
             }}
           />
-          <TextField
+          <PasswordField
             className="ax-field"
             label={text.password.label}
             hint={text.password.hint(PASSWORD_MIN)}
-            type="password"
             autoComplete="new-password"
             value={password}
             error={submitted ? passwordError : null}
@@ -194,10 +194,9 @@ export function SignUpScreen() {
               setPassword(event.target.value);
             }}
           />
-          <TextField
+          <PasswordField
             className="ax-field"
             label={text.password.confirmLabel}
-            type="password"
             autoComplete="new-password"
             value={repeat}
             error={submitted ? repeatError : null}

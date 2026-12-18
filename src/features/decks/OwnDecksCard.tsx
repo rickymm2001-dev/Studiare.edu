@@ -36,6 +36,7 @@ export function OwnDecksCard({
   topics,
   states,
   insights,
+  readOnly = false,
 }: {
   session: ReadySession;
   /** Los mazos del alumno, de Mis errores y a mano */
@@ -46,6 +47,8 @@ export function OwnDecksCard({
   states: ReadonlyMap<string, FsrsCardState>;
   /** Las acciones y las cifras de cada mazo dentro de su fila, para no repetir la lista en otra tarjeta */
   insights?: (deck: Deck) => ReactNode;
+  /** En consulta. Se ven los mazos con sus cifras, sin crear, editar, organizar ni borrar (pregrado sin curso activo) */
+  readOnly?: boolean;
 }) {
   const api = useDataApi();
   const [editing, setEditing] = useState<Deck | null>(null);
@@ -179,7 +182,7 @@ export function OwnDecksCard({
                         <Link to={screenPath('review')}>{t.widgets.today.review}</Link>
                       </Button>
                     )}
-                    {manual ? (
+                    {manual && !readOnly ? (
                       <>
                         <Button
                           size="sm"
@@ -223,49 +226,54 @@ export function OwnDecksCard({
             </li>
           );
         })}
-        <li className="flex items-start gap-3">
-          <PencilLine aria-hidden className="mt-0.5 size-5 shrink-0 text-fg-muted" />
-          <form
-            className="flex min-w-0 flex-1 flex-col gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void create();
-            }}
-          >
-            <div className="flex flex-col">
-              <span className="font-semibold">{t.decks.createTitle}</span>
-              <span className="text-sm text-fg-muted">{t.decks.createBody}</span>
-            </div>
-            <TextField
-              label={t.decks.nameLabel}
-              value={name}
-              maxLength={DECK_NAME_MAX}
-              error={nameError}
-              onChange={(event) => {
-                setName(event.target.value);
+        {readOnly ? null : (
+          <li className="flex items-start gap-3">
+            <PencilLine aria-hidden className="mt-0.5 size-5 shrink-0 text-fg-muted" />
+            <form
+              className="flex min-w-0 flex-1 flex-col gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void create();
               }}
-            />
-            {manualTargets.length > 0 ? (
-              <SelectField
-                label={t.decks.parentLabel}
-                value={validParent}
-                options={[
-                  { value: '', label: t.decks.topLevel },
-                  ...manualTargets.map(({ deck, depth }) => ({
-                    value: deck.id,
-                    label: `${deckIndent(depth)}${deck.name}`,
-                  })),
-                ]}
+            >
+              <div className="flex flex-col">
+                <span className="font-semibold">{t.decks.createTitle}</span>
+                <span className="text-sm text-fg-muted">{t.decks.createBody}</span>
+              </div>
+              <TextField
+                label={t.decks.nameLabel}
+                value={name}
+                maxLength={DECK_NAME_MAX}
+                error={nameError}
                 onChange={(event) => {
-                  setParentId(event.target.value);
+                  setName(event.target.value);
                 }}
               />
-            ) : null}
-            <Button type="submit" size="sm" className="self-start" disabled={busy}>
-              {busy ? t.decks.creating : t.decks.createButton}
-            </Button>
-          </form>
-        </li>
+              {manualTargets.length > 0 ? (
+                <SelectField
+                  label={t.decks.parentLabel}
+                  value={validParent}
+                  options={[
+                    { value: '', label: t.decks.topLevel },
+                    ...manualTargets.map(({ deck, depth }) => ({
+                      value: deck.id,
+                      label: `${deckIndent(depth)}${deck.name}`,
+                    })),
+                  ]}
+                  onChange={(event) => {
+                    setParentId(event.target.value);
+                  }}
+                />
+              ) : null}
+              <Button type="submit" size="sm" className="self-start" disabled={busy}>
+                {busy ? t.decks.creating : t.decks.createButton}
+              </Button>
+            </form>
+          </li>
+        )}
+        {readOnly && ordered.length === 0 ? (
+          <li className="text-sm text-fg-muted">{t.decks.noneYet}</li>
+        ) : null}
       </ul>
       {problem ? (
         <p role="alert" className="mt-2 text-sm font-medium text-danger">

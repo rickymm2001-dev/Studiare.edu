@@ -11,6 +11,7 @@ export const accessLaneText = {
     signIn: '/acceso/entrar',
     forgot: '/acceso/recuperar',
     changePassword: '/acceso/cambiar-contrasena',
+    changeEmail: '/acceso/cambiar-correo',
     devices: '/acceso/dispositivos',
   },
   password: {
@@ -190,6 +191,47 @@ export const accessLaneText = {
       failed: 'No pudimos cambiar la contraseña. Intenta de nuevo.',
     },
   },
+  changeEmail: {
+    title: 'Cambiar correo',
+    description:
+      'Escribe el correo nuevo y tu contraseña. Te mandamos un enlace de confirmación al correo nuevo.',
+    currentEmail: (email: string) => `Tu correo de ahora es ${email}`,
+    next: 'Correo nuevo',
+    nextHint: 'Usa uno que abras seguido. Ahí llegarán tus códigos y tus avisos.',
+    password: 'Contraseña actual',
+    before: [
+      'Al correo nuevo le llega un enlace para confirmar el cambio. Puede llegar otro al correo de ahora, y entonces hay que confirmar los dos.',
+      'Hasta que confirmes, tu correo sigue siendo el de ahora y con él entras.',
+      'Tus cursos, tu avance y tus mazos no cambian. El correo nuevo es el que verás en tus clases en video.',
+    ],
+    submit: 'Cambiar correo',
+    saving: 'Enviando',
+    sent: (email: string) =>
+      `Te mandamos un enlace a ${email}. Ábrelo para confirmar el cambio. Mientras tanto tu correo sigue siendo el de antes.`,
+    changed: 'Listo, tu correo cambió.',
+    signedOut: 'Entra a tu cuenta para cambiar el correo.',
+    off: {
+      title: 'Todavía no se puede cambiar el correo desde aquí',
+      body: 'Si necesitas cambiarlo, escríbenos desde Ayuda y lo vemos contigo.',
+      action: 'Ir a Ayuda',
+    },
+    provider: {
+      title: 'Tu cuenta entra con Google',
+      body: 'El correo de tu cuenta es el de Google, así que no se cambia desde aquí. Si necesitas usar otro, escríbenos desde Ayuda.',
+    },
+    errors: {
+      wrong_current: 'La contraseña no coincide.',
+      same_email: 'Ese ya es el correo de tu cuenta. Escribe uno distinto.',
+      email_taken: 'No podemos usar ese correo. Prueba con otro.',
+      invalid_email: 'Ese correo no se puede usar. Revisa que esté bien escrito.',
+      rate_limited: 'Hay demasiados intentos. Espera unos minutos.',
+      email_rate_limited: emailLimit,
+      needs_recent_login: 'Vuelve a entrar para cambiar el correo.',
+      needs_mfa:
+        'Tu cuenta usa verificación en dos pasos. Entra con tu código y cambia el correo desde Configuración.',
+      failed: 'No pudimos pedir el cambio. Intenta de nuevo.',
+    },
+  },
   devices: {
     title: 'Dónde se ha abierto tu cuenta',
     description:
@@ -226,6 +268,7 @@ export const accessLaneText = {
     title: 'Acceso',
     description: 'Tu contraseña y el historial de dónde se ha abierto tu cuenta.',
     changePassword: 'Cambiar contraseña',
+    changeEmail: 'Cambiar correo',
     devices: 'Dispositivos',
   },
 } as const;

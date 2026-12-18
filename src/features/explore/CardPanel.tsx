@@ -50,6 +50,7 @@ function lockReason(note: Note | undefined, deck: Deck | undefined, userId: stri
 
 export function CardPanel({
   session,
+  readOnly = false,
   row,
   note,
   deck,
@@ -59,6 +60,8 @@ export function CardPanel({
   onClose,
 }: {
   session: ReadySession;
+  /** En consulta. Se ve la tarjeta, sin editar, suspender ni reiniciar (pregrado sin curso activo) */
+  readOnly?: boolean;
   row: CardSearchRow;
   note: Note | undefined;
   /** El mazo de la nota, para saber si el alumno lo puede editar */
@@ -328,11 +331,11 @@ export function CardPanel({
           onVerify={async () => {
             await resolveControversy(api, session.user, note.id, 'verified');
           }}
-          {...(locked === null ? { onEdit: startEditing } : {})}
+          {...(locked === null && !readOnly ? { onEdit: startEditing } : {})}
         />
       ) : null}
 
-      {draft ? null : (
+      {draft || readOnly ? null : (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-2">
             {locked === null ? (

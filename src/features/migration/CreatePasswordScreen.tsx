@@ -20,6 +20,7 @@ import { contentLaneText } from '@/i18n/lanes/content';
 import { migrationLaneText } from '@/i18n/lanes/migration';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
+import { PasswordField } from '@/ui/components/password-field';
 import { cleanEmail, isValidEmail, redirectUrl } from '@/features/access/accessHelpers';
 import { AuthFrame } from '@/features/access/AuthFrame';
 import { CodeStep } from '@/features/access/CodeStep';
@@ -220,10 +221,9 @@ export function CreatePasswordScreen() {
         }}
       >
         <div className="ax-fields">
-          <TextField
+          <PasswordField
             className="ax-field"
             label={text.createPassword.password}
-            type="password"
             autoComplete="new-password"
             value={password}
             error={submitted ? passwordError : null}
@@ -231,10 +231,9 @@ export function CreatePasswordScreen() {
               setPassword(event.target.value);
             }}
           />
-          <TextField
+          <PasswordField
             className="ax-field"
             label={text.createPassword.confirm}
-            type="password"
             autoComplete="new-password"
             value={confirm}
             error={submitted ? confirmError : null}

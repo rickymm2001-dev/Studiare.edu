@@ -5,6 +5,8 @@
 // lista y una hoja de filtros. Casillas y acciones por lote, atajos de teclado y desplazamiento
 // continuo en lugar de páginas. Todo cambio pasa por los casos de uso de siempre, así suspender,
 // reanudar y reiniciar solo agregan eventos a la bitácora.
+// En pregrado, sin curso activo Buscar queda en consulta (useToolsMode), igual que Mazos. Se busca y se ve cada
+// tarjeta. Editar, suspender, reiniciar y las acciones por lote esperan a un curso activo, con el aviso al catálogo.
 import { Search } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import {
@@ -35,6 +37,9 @@ import { EmptyState } from '@/ui/states/states';
 import { StudyTabs } from '../review/StudyTabs';
 import { FeatureGate } from '../shared/FeatureGate';
 import { RequireSession, type ReadySession } from '../shared/RequireSession';
+import { ToolsModeNotice } from '../shared/ToolsGate';
+import { useToolsMode } from '../shared/useToolsMode';
+import type { UseToolsAccessOptions } from '../shared/useToolsAccess';
 import { usePlanText } from '../shared/useActivePlan';
 import { useShortcuts } from '../shared/useShortcuts';
 import { BulkActions, type Notice } from './BulkActions';
@@ -56,20 +61,34 @@ import {
 import { useCardSearchData } from './useCardSearchData';
 import { ROWS_STEP, useLoadMore } from './useLoadMore';
 
-export function CardSearchScreen() {
+export function CardSearchScreen({
+  access,
+}: {
+  /** Cómo se pregunta por el curso activo en pregrado. Cambia solo en pruebas */
+  access?: UseToolsAccessOptions;
+} = {}) {
   return (
     <RequireSession screen="explore">
       {(session) => (
         <FeatureGate userId={session.user.id} feature="explore">
-          <CardSearch session={session} />
+          <CardSearch session={session} {...(access !== undefined ? { access } : {})} />
         </FeatureGate>
       )}
     </RequireSession>
   );
 }
 
-function CardSearch({ session }: { session: ReadySession }) {
+function CardSearch({
+  session,
+  access,
+}: {
+  session: ReadySession;
+  access?: UseToolsAccessOptions;
+}) {
   const data = useCardSearchData(session);
+  // Sin curso activo (solo pregrado) se busca y se ve, y lo que cambia tarjetas no se ofrece
+  const tools = useToolsMode(session.user.id, access);
+  const canEdit = tools.mode === 'open';
   const [params] = useSearchParams();
   const [pickedView, setView] = useState<SearchView>(() => viewFromParams(params));
   // Un ?mazo= de un mazo que no existe se suelta cuando los mazos cargan, en lugar de dejar un filtro sin
@@ -236,6 +255,7 @@ function CardSearch({ session }: { session: ReadySession }) {
     <>
       <ScreenHeader title={t.screens.explore.title} description={t.screens.explore.description} />
       <StudyTabs />
+      <ToolsModeNotice tool="buscar" state={tools} />
     </>
   );
   if (
@@ -285,7 +305,7 @@ function CardSearch({ session }: { session: ReadySession }) {
   };
   const shortcuts = t.cardSearch.shortcuts;
   const bulk =
-    selectedRows.length > 0 ? (
+    canEdit && selectedRows.length > 0 ? (
       <BulkActions
         session={session}
         selected={selectedRows}
@@ -300,6 +320,7 @@ function CardSearch({ session }: { session: ReadySession }) {
     <CardPanel
       key={openRow.cardId}
       session={session}
+      readOnly={!canEdit}
       row={openRow}
       note={data.noteOf(openRow.noteId)}
       deck={data.decks.find((deck) => deck.id === data.noteOf(openRow.noteId)?.deckId)}

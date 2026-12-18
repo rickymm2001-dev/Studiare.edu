@@ -28,6 +28,7 @@ import {
 import { accessLaneText } from '@/i18n/lanes/access';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
+import { PasswordField } from '@/ui/components/password-field';
 import { cleanEmail, emailFromState, isValidEmail, redirectUrl } from './accessHelpers';
 import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
@@ -265,11 +266,10 @@ export function ForgotPasswordScreen() {
           }}
         >
           <div className="ax-fields">
-            <TextField
+            <PasswordField
               className="ax-field"
               label={text.forgot.newPassword}
               hint={fromLink ? text.password.hint(PASSWORD_MIN) : undefined}
-              type="password"
               autoComplete="new-password"
               value={password}
               error={submitted ? passwordError : null}
@@ -277,10 +277,9 @@ export function ForgotPasswordScreen() {
                 setPassword(event.target.value);
               }}
             />
-            <TextField
+            <PasswordField
               className="ax-field"
               label={text.forgot.repeatPassword}
-              type="password"
               autoComplete="new-password"
               value={repeat}
               error={submitted ? repeatError : null}

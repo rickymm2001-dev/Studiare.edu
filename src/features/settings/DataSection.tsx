@@ -3,6 +3,11 @@
 import { Download } from 'lucide-react';
 import { useCloud } from '@/app/cloudState';
 import { usePreferences } from '@/app/preferences';
+import {
+  courseExportUnavailable,
+  exportMyCourseData,
+  type CourseCloudExport,
+} from '@/data/cloud/accountExport';
 import { loadCloud } from '@/data/cloud/client';
 import { fetchReminderPrefs } from '@/data/cloud/reminders';
 import { readMySurveyResponse } from '@/data/cloud/survey';
@@ -19,6 +24,7 @@ import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { clearExamState } from '../exam/examStorage';
 import { forgetSurveyLocal } from '../survey/surveyLocal';
+import { exportNote } from './exportNote';
 import { DeleteAccountCard, DeleteDataCard } from '../profile/DeleteCards';
 import type { ReadySession } from '../shared/RequireSession';
 
@@ -48,6 +54,12 @@ export function DataSection({ session }: { session: ReadySession }) {
     const mine = cloud ? await readMySurveyResponse(cloud) : null;
     return mine?.ok ? { status: 'included', data: mine.response } : { status: 'unavailable' };
   };
+  // Lo de sus cursos (compras, accesos, avance de clases e intentos de cuestionario) vive en la nube, con la misma regla
+  const courseCloud = async (): Promise<CourseCloudExport | null> => {
+    if (session.isDemo || cloudStatus !== 'linked') return null;
+    const cloud = await loadCloud();
+    return cloud ? exportMyCourseData(cloud) : courseExportUnavailable('network');
+  };
   // El examen en curso vive en el navegador y no en la base, así que se borra aparte. Hay que leer
   // los perfiles antes, porque con la base borrada ya no se sabe de quién eran. Lo mismo el borrador de la encuesta y lo
   // que se decidió con su franja (B18), que también viven solo en este navegador
@@ -75,8 +87,13 @@ export function DataSection({ session }: { session: ReadySession }) {
               partyCloud,
               remindersCloud,
               surveyCloud,
+              courseCloud,
+              // Sin conexión sale lo de este dispositivo y el archivo lo dice
+              offline: typeof navigator !== 'undefined' && !navigator.onLine,
             }).then((data) => {
-              const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+              // La nota va primero para que quien abra el archivo la lea antes que los datos
+              const file = { note: exportNote(data.cloudData), ...data };
+              const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
               const url = URL.createObjectURL(blob);
               const link = document.createElement('a');
               link.href = url;

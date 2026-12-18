@@ -1,9 +1,10 @@
 import 'fake-indexeddb/auto';
 import { afterEach, expect, it } from 'vitest';
+import { courseExportUnavailable, type CourseCloudExport } from '../cloud/accountExport';
 import type { ReminderPrefs } from '../cloud/engagementContracts';
 import type { MySurveyResponse } from '../cloud/survey';
 import { makeUser, newId, testApi } from '../testing/fixtures';
-import { exportUserData } from './exportData';
+import { EXPORT_FORMAT_VERSION, exportUserData } from './exportData';
 import { createOutline, saveOutline } from './outlines';
 
 const disposers: (() => Promise<void>)[] = [];
@@ -158,4 +159,126 @@ it('incluye la respuesta a la encuesta de los primeros días con su código, sin
   });
   expect(failed.surveyCloud).toEqual({ status: 'unavailable' });
   expect(failed.user?.id).toBe(user.id);
+});
+
+const COURSE_DATA: CourseCloudExport = {
+  orders: {
+    status: 'included',
+    data: [
+      {
+        id: '55555555-5555-4555-8555-555555555555',
+        productId: '66666666-6666-4666-8666-666666666666',
+        kind: 'block',
+        title: 'Bioquímica 1',
+        listPriceMxn: 100,
+        creditsAppliedMxn: 0,
+        chargedMxn: 100,
+        method: 'card',
+        status: 'paid',
+        createdAt: '2027-01-12T10:00:00+00:00',
+        paidAt: '2027-01-12T10:01:00+00:00',
+        expiresAt: null,
+      },
+    ],
+  },
+  access: { status: 'included', data: [] },
+  lessonProgress: { status: 'included', data: [] },
+  quizAttempts: {
+    status: 'included',
+    data: [
+      {
+        id: '44444444-4444-4444-8444-444444444444',
+        quizId: '33333333-3333-4333-8333-333333333333',
+        submittedAt: '2027-01-14T10:00:00+00:00',
+        elapsedSeconds: 300,
+        late: false,
+        score: 80,
+        correctCount: 8,
+        gradedCount: 10,
+        openCount: 0,
+      },
+    ],
+  },
+};
+
+it('incluye compras, accesos, avance de clases e intentos de cuestionario, y sube la versión sin renombrar el formato', async () => {
+  const api = testApi('real');
+  disposers.push(api.dispose);
+  const user = makeUser();
+  await api.repos.users.put(user);
+
+  const data = await exportUserData(api.repos, user.id, {
+    courseCloud: () => Promise.resolve(COURSE_DATA),
+  });
+  // El identificador guardado con enarm no se renombra. La versión nueva va en su propio campo
+  expect(data.format).toBe('enarm-prototipo-export-v2');
+  expect(data.formatVersion).toBe(EXPORT_FORMAT_VERSION);
+  expect(data.formatVersion).toBe(3);
+  expect(data.courseCloud).toEqual(COURSE_DATA);
+  expect(data.cloudData).toEqual({ status: 'complete', missing: [] });
+  // De los intentos solo fecha, tiempo, calificación y conteos
+  expect(JSON.stringify(data.courseCloud)).not.toMatch(/answers|results/);
+});
+
+it('dice qué parte de la nube faltó, y si la nube falla del todo el archivo sale con lo local', async () => {
+  const api = testApi('real');
+  disposers.push(api.dispose);
+  const user = makeUser();
+  await api.repos.users.put(user);
+
+  const partial = await exportUserData(api.repos, user.id, {
+    courseCloud: () =>
+      Promise.resolve({ ...COURSE_DATA, orders: { status: 'unavailable', reason: 'device' } }),
+    remindersCloud: () => Promise.resolve({ status: 'unavailable' }),
+  });
+  expect(partial.cloudData).toEqual({
+    status: 'partial',
+    missing: ['remindersCloud', 'courseCloud.orders'],
+  });
+
+  const failed = await exportUserData(api.repos, user.id, {
+    courseCloud: () => Promise.reject(new Error('sin red')),
+  });
+  expect(failed.courseCloud).toEqual(courseExportUnavailable('network'));
+  expect(failed.cloudData.status).toBe('partial');
+  expect(failed.cloudData.missing).toEqual([
+    'courseCloud.orders',
+    'courseCloud.access',
+    'courseCloud.lessonProgress',
+    'courseCloud.quizAttempts',
+  ]);
+  expect(failed.user?.id).toBe(user.id);
+});
+
+it('sin conexión no le pide nada a la nube, exporta lo local y lo dice', async () => {
+  const api = testApi('real');
+  disposers.push(api.dispose);
+  const user = makeUser();
+  await api.repos.users.put(user);
+  const mine = await createOutline(api, user, { title: 'Mío' });
+
+  let asked = 0;
+  const ask =
+    <T>(value: T) =>
+    () => {
+      asked += 1;
+      return Promise.resolve(value);
+    };
+  const data = await exportUserData(api.repos, user.id, {
+    offline: true,
+    courseCloud: ask(COURSE_DATA),
+    partyCloud: ask(null),
+    remindersCloud: ask(null),
+    surveyCloud: ask(null),
+  });
+  expect(asked).toBe(0);
+  expect(data.cloudData).toEqual({ status: 'offline', missing: [] });
+  expect(data.courseCloud).toBeNull();
+  expect(data.content.outlines.map((page) => page.id)).toEqual([mine.id]);
+
+  // Sin cuenta en la nube tampoco hay nada que pedir, y el archivo dice que solo trae lo de este dispositivo
+  expect((await exportUserData(api.repos, user.id)).cloudData).toEqual({
+    status: 'not_connected',
+    missing: [],
+  });
 });
