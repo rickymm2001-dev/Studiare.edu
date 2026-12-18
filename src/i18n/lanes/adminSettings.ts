@@ -435,6 +435,8 @@ export const adminSettingsText = {
       upcoming_waitlist_removed: 'Quitó a alguien de una lista de espera',
       email_requeued: 'Volvió a intentar un correo fallido',
       payment_rechecked: 'Volvió a consultar el pago de una compra',
+      // La de 20270122000005_opening_tools.sql. Cada cuenta del lote deja además su renglón de acceso dado
+      access_batch_given: 'Dio acceso a varias cuentas',
       booking_url_set: 'Cambió una página de citas',
       instructor_profile_published: 'Publicó un perfil de instructor',
       instructor_profile_unpublished: 'Dejó de publicar un perfil de instructor',
@@ -480,6 +482,8 @@ export const adminSettingsText = {
     promoterRates: (direct: string, second: string) =>
       `Directa ${direct} %, segundo nivel ${second} %`,
     accessUntil: (date: string) => `Hasta el ${date}`,
+    batchGiven: (given: number, already: number, missing: number, date: string | null) =>
+      `${plural(given, 'cuenta', 'cuentas')} con acceso nuevo${date === null ? '' : ` hasta el ${date}`}, ${plural(already, 'ya lo tenía', 'ya lo tenían')} y ${plural(missing, 'correo', 'correos')} sin cuenta`,
     royaltyParts: (parts: number, total: string) =>
       `${plural(parts, 'parte', 'partes')}, ${total} % en total`,
     settingChange: (label: string, from: string, to: string) => `${label}, de ${from} a ${to}`,
@@ -489,6 +493,8 @@ export const adminSettingsText = {
     settings: {
       registration_open: 'Registro abierto',
       email_delivery: 'Envío de correos',
+      // La de 20270122000005_opening_tools.sql. La bitácora dice que cambió, no lo que dice el aviso
+      site_notice: 'Aviso para todos',
       // Las tres que siguen son de la edición que está en pausa. Un renglón viejo de la bitácora lo dice, para que
       // no se confunda con algo de los cursos
       admin_overrides: 'Umbrales de la edición en pausa',
@@ -499,6 +505,8 @@ export const adminSettingsText = {
       value: 'Valor',
       enabled: 'Prendido',
       paused: 'Correos en pausa',
+      text: 'Texto',
+      tone: 'Tono',
     },
   },
   prices: {

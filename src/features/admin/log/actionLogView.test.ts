@@ -55,6 +55,20 @@ describe('actionLabel', () => {
     }
   });
 
+  it('la acción que suma la migración de las herramientas de la apertura tiene su texto', () => {
+    const sql = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20270122000005_opening_tools.sql'),
+      'utf8',
+    );
+    const start = sql.indexOf('v_current || array[');
+    const added = [...sql.slice(start, sql.indexOf(']', start)).matchAll(/'([a-z_]+)'/g)].map(
+      (match) => match[1] ?? '',
+    );
+    expect(added).toEqual(['access_batch_given']);
+    const labels: Record<string, string> = copy.actions;
+    for (const action of added) expect(labels[action], action).toBeTruthy();
+  });
+
   it('una bandera dice si se prendió o se apagó', () => {
     const flag = (enabled: boolean) =>
       entry({ action: 'feature_flag_set', detail: { enabled, before: !enabled } });
@@ -119,6 +133,37 @@ describe('actionSummary', () => {
         copy.settingChange(fields.blockSwitching.label, 'No', 'Sí'),
       ].join('. '),
     );
+  });
+
+  it('del aviso para todos dice que cambió, sin repetir lo que dice el aviso', () => {
+    const row = entry({
+      action: 'setting_updated',
+      targetLabel: 'site_notice',
+      detail: {
+        changes: { enabled: { from: false, to: true } },
+        fields: ['text', 'tone'],
+        changed: 3,
+      },
+    });
+    expect(targetLabel(row)).toBe(copy.settings.site_notice);
+    expect(actionSummary(row)).toBe(
+      [
+        copy.settingChange(copy.settingFields.enabled, 'No', 'Sí'),
+        copy.settingField(copy.settingFields.text),
+        copy.settingField(copy.settingFields.tone),
+      ].join('. '),
+    );
+  });
+
+  it('de un lote de accesos dice cuántas cuentas, sin correos', () => {
+    const row = entry({
+      action: 'access_batch_given',
+      detail: { scope: 'subject', ends_at: AT, requested: 5, given: 3, already: 1, missing: 1 },
+    });
+    expect(actionLabel(row)).toBe(copy.actions.access_batch_given);
+    expect(actionSummary(row)).toBe(copy.batchGiven(3, 1, 1, showDate(AT)));
+    expect(actionSummary(row)).not.toContain('@');
+    expect(actionSummary(entry({ action: 'access_batch_given', detail: {} }))).toBeNull();
   });
 
   it('de un campo de texto solo dice que cambió', () => {

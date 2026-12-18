@@ -121,6 +121,16 @@ export function actionSummary(entry: ActionLogEntry): string | null {
         ? null
         : copy.accessUntil(showDate(until));
     }
+    case 'access_batch_given': {
+      const given = numberOf(detail.given);
+      const already = numberOf(detail.already);
+      const missing = numberOf(detail.missing);
+      if (given === null || already === null || missing === null) return null;
+      const until = textOf(detail.ends_at);
+      const day =
+        until === null || Number.isNaN(new Date(until).getTime()) ? null : showDate(until);
+      return copy.batchGiven(given, already, missing, day);
+    }
     case 'royalty_updated': {
       const parts = numberOf(detail.parts);
       const total = numberOf(detail.total_pct);
