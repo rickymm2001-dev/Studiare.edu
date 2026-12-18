@@ -358,7 +358,8 @@ export const peopleLaneText = {
       user_unsuspended: (who: string) => `${who} levantó la suspensión de esta cuenta`,
       access_revoked_sanction: (who: string) =>
         `${who} quitó por sanción un acceso comprado, sin devolución`,
-      study_group_member_removed: (who: string) => `${who} sacó a esta cuenta de un grupo de estudio`,
+      study_group_member_removed: (who: string) =>
+        `${who} sacó a esta cuenta de un grupo de estudio`,
     } as Readonly<Record<string, (who: string) => string>>,
     /** Las acciones sobre una parte de la ficha, la semblanza o la foto */
     part: {
