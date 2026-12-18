@@ -481,7 +481,12 @@ describe('send-emails, de la cola al envío', () => {
       { a: student('luna@ejemplo.mx', false) },
       { finishFails: true },
     );
-    await expect(call(h.deps)).rejects.toThrow('la base se cayó');
+    // El cierre que falla no tumba la llamada. Se avisa, y el correo no se cuenta como mandado
+    const response = await call(h.deps);
+    expect(await response.json()).toMatchObject({ claimed: 1, sent: 0, failed: 0 });
+    expect(h.errors).toHaveLength(1);
+    expect(h.logs.join('\n')).toContain('No pudo cerrar 1, que siguen en la cola');
+    expect(h.finished).toEqual([]);
     // El correo vuelve a salir de la cola con la misma clave y Resend lo reconoce
     const again = [service('a')];
     h.deps.claim = (limit) => Promise.resolve(again.splice(0, limit));
@@ -489,6 +494,29 @@ describe('send-emails, de la cola al envío', () => {
     expect(h.fake.accepted).toHaveLength(1);
     expect(h.fake.replays).toBe(1);
     expect(h.finished).toEqual([{ id: 'a', status: 'sent', error: null }]);
+  });
+
+  it('si la base no puede cerrar un correo, los demás del lote salen y se cierran', async () => {
+    const h = harness(
+      [service('a'), service('b'), service('c')],
+      {
+        a: student('uno@ejemplo.mx', false),
+        b: student('dos@ejemplo.mx', false),
+        c: student('tres@ejemplo.mx', false),
+      },
+      { finishFails: true },
+    );
+    const summary = await runEmailBatch(h.deps);
+    // Los tres salieron por Resend. Solo el primero quedó sin cerrar, y por eso no se cuenta
+    expect(h.fake.accepted).toHaveLength(3);
+    expect(summary).toMatchObject({ claimed: 3, sent: 2, skipped: 0, failed: 0, released: 0 });
+    expect(h.finished).toEqual([
+      { id: 'b', status: 'sent', error: null },
+      { id: 'c', status: 'sent', error: null },
+    ]);
+    expect(h.errors).toHaveLength(1);
+    // Ni el aviso ni el registro llevan a quién iba
+    expect(h.logs.join('\n')).not.toMatch(/ejemplo\.mx/);
   });
 
   it('un aviso de vencimiento sale mientras el acceso sigue vigente y se salta si ya venció en la cola', async () => {

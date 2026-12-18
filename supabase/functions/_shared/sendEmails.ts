@@ -17,8 +17,12 @@
 // correos por minuto por llamada y una llamada por minuto. Si muchos alumnos eligen la misma hora, el último
 // sale a los pocos minutos
 //
-// Los correos de un registro anticipado (waitlist_early_code) van a alguien que quizá no tiene cuenta. Su
-// dirección sale de waitlist_email_recipients y nunca llevan alias.
+// Los correos de un registro anticipado (waitlist_early_code y waitlist_course_open) van a alguien que quizá no
+// tiene cuenta. Su dirección sale de waitlist_email_recipients y nunca llevan alias.
+//
+// Si la base no puede cerrar un correo (finish_email falla), el lote sigue con los demás. Ese correo se queda en la
+// cola con su intento gastado y se reintenta. Si ya había salido, Resend lo reconoce por su clave y no manda otro, y
+// si gasta sus cinco intentos claim_email_batch lo deja en failed, a la vista en Correos fallidos (20270122000004).
 //
 // Sin la llave de Resend o sin el remitente responde 503 y no manda ni reclama nada. Sin la ficha de Cron
 // responde 401 antes de tocar nada. Nunca registra el contenido de un correo, una dirección, una ficha ni
@@ -227,14 +231,28 @@ export async function runEmailBatch(deps: SendEmailsDeps): Promise<BatchSummary>
     requested = true;
   };
 
+  // Cerrar un correo no puede tumbar el lote. Los demás ya se reclamaron y gastaron su intento, así que dejarlos sin
+  // mandar los acercaría a quedarse atorados. El que no se pudo cerrar no se cuenta y sigue en la cola
+  let unclosed = 0;
+  const close = async (result: Parameters<SendEmailsDeps['finish']>[0]): Promise<boolean> => {
+    try {
+      await deps.finish(result);
+      return true;
+    } catch (error) {
+      unclosed += 1;
+      deps.onError?.(error);
+      return false;
+    }
+  };
+
   for (const [index, email] of emails.entries()) {
     const verdict = await deliver(deps, sender, env.appUrl, email, recipients.get(email.id), pace);
     if (verdict.kind === 'sent') {
-      await deps.finish({ id: email.id, status: 'sent', error: null });
-      summary.sent += 1;
+      if (await close({ id: email.id, status: 'sent', error: null })) summary.sent += 1;
     } else if (verdict.kind === 'skipped' || verdict.kind === 'failed') {
-      await deps.finish({ id: email.id, status: verdict.kind, error: verdict.reason });
-      summary[verdict.kind] += 1;
+      if (await close({ id: email.id, status: verdict.kind, error: verdict.reason })) {
+        summary[verdict.kind] += 1;
+      }
     } else if (verdict.kind === 'release') {
       await deps.release(email.id);
       summary.released += 1;
@@ -251,7 +269,7 @@ export async function runEmailBatch(deps: SendEmailsDeps): Promise<BatchSummary>
   deps.log(
     `send-emails reclamó ${summary.claimed}, mandó ${summary.sent}, saltó ${summary.skipped}, falló ${summary.failed}, devolvió ${summary.released}${
       summary.stoppedBy ? ` y se detuvo por ${summary.stoppedBy}` : ''
-    }`,
+    }${unclosed > 0 ? `. No pudo cerrar ${unclosed}, que siguen en la cola` : ''}`,
   );
   return summary;
 }
