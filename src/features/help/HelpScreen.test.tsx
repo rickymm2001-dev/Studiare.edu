@@ -50,6 +50,7 @@ describe('página de Ayuda', () => {
     expect(questions).toEqual([...text.topics.map((topic) => topic.question), text.contact.title]);
     expect(text.topics.map((topic) => topic.id)).toEqual([
       'clase',
+      'otra-persona',
       'devolucion',
       'factura',
       'dispositivo',

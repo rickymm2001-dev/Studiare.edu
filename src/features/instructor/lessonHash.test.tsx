@@ -104,6 +104,14 @@ const row = (title: string) =>
 const body = (button: HTMLElement) =>
   document.getElementById(button.getAttribute('aria-controls') ?? '') as HTMLElement;
 
+/** Al llegar por el enlace, el foco pasa al renglón un cuadro después. Escribir antes mandaría las teclas al botón */
+const arrived = async () => {
+  const button = await row('Corazón');
+  await waitFor(() => {
+    expect(button).toHaveFocus();
+  });
+};
+
 describe('la clase abierta desde la dirección', () => {
   it('sin nada después de # no abre ni pide ninguna clase', async () => {
     const { api } = open(text.subjectPath(S1));
@@ -146,6 +154,7 @@ describe('la clase abierta desde la dirección', () => {
     const first = await row('Corazón');
     const second = await row('Pulmón');
     const field = await screen.findByLabelText(text.lesson.fileNameLabel);
+    await arrived();
     await user.type(field, 'Apuntes a medias');
     await user.click(second);
     expect(second).toHaveAttribute('aria-expanded', 'true');
@@ -167,6 +176,7 @@ describe('la clase abierta desde la dirección', () => {
     const user = userEvent.setup();
     const { api } = open(text.lessonPath(S1, L1));
     const field = await screen.findByLabelText(text.lesson.fileNameLabel);
+    await arrived();
     await user.type(field, 'Apuntes a medias');
     await user.click(screen.getByRole('button', { name: text.submitFor('Pulmón') }));
     expect(await screen.findByText(text.published)).toBeVisible();
@@ -187,6 +197,7 @@ describe('la clase abierta desde la dirección', () => {
       .mockResolvedValue(ok(TREE));
     open(text.lessonPath(S1, L1), { getSubject });
     const field = await screen.findByLabelText(text.lesson.fileNameLabel);
+    await arrived();
     await user.type(field, 'Apuntes a medias');
     await user.click(screen.getByRole('button', { name: text.submitFor('Pulmón') }));
     expect(await screen.findByText(text.stale)).toBeVisible();
