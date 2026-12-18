@@ -51,7 +51,7 @@ describe('LessonQuizSlot', () => {
     );
     expect(await screen.findByRole('heading', { name: text.sectionTitle })).toBeVisible();
     expect(screen.getAllByText(text.questions(3), { exact: false })).toHaveLength(2);
-    expect(screen.getByText(/1 pregunta\. 10 min de tiempo\. De toda la materia/)).toBeVisible();
+    expect(screen.getByText(/1 pregunta\. 10 min de tiempo\. De todo el curso/)).toBeVisible();
     expect(screen.getByText(text.hiddenBadge)).toBeVisible();
     expect(screen.getByText(text.draftBadge)).toBeVisible();
     expect(screen.getAllByRole('link', { name: /Contestar/ })).toHaveLength(3);

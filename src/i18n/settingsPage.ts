@@ -14,7 +14,7 @@ export const settingsPageText = {
   indexLabel: 'Secciones de Configuración',
   // Sin sesión quedan el aviso para entrar, como en las otras pantallas, y Apariencia
   signedOut: {
-    body: 'Entra a tu cuenta para ver tu perfil, tu plan y tu privacidad.',
+    body: 'Entra a tu cuenta para ver tu perfil y tu privacidad.',
   },
   // Con la base de demostración vacía no hay alumno que mostrar. Solo el admin o el dueño con las
   // herramientas de demostración pueden generarla. Los demás vuelven a Mi cuenta (5.4)

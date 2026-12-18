@@ -1120,6 +1120,48 @@ export async function installCourseServer(
     }));
   };
 
+  // El detalle de una compra. Lo mismo que el buscador, más lo que la pantalla pinta de su pasarela. El acceso, la
+  // devolución y los contracargos los prueba supabase/tests/admin_order_search_test.sql contra la base
+  const adminOrderDetail = (caller: Caller | null, args: Record<string, unknown>) => {
+    requireAdmin(caller);
+    const order = orders.find((item) => item.id === args.p_order);
+    if (!order) return null;
+    return {
+      id: order.id,
+      user_id: order.userId,
+      alias: aliasOf(order.userId),
+      email: emailOfId(order.userId),
+      status: order.status,
+      method: order.method,
+      provider: null,
+      kind: productOf(order.productId)?.kind ?? 'subject',
+      title: orderTitle(order),
+      block_title: null,
+      subject_title: null,
+      access_months: null,
+      currency: 'mxn',
+      list_price_mxn: order.listPriceMxn,
+      credits_applied_mxn: order.creditsMxn ?? 0,
+      discount_mxn: 0,
+      charged_mxn: order.chargedMxn,
+      coupon_code: null,
+      checkout_id: null,
+      checkout_items: null,
+      checkout_charged_mxn: null,
+      checkout_session_id: null,
+      payment_intent_id: null,
+      created_at: order.createdAt,
+      paid_at: order.paidAt,
+      expires_at: order.expiresAt,
+      updated_at: null,
+      incident_count: 0,
+      access: null,
+      refund: null,
+      reversal: null,
+      dispute: null,
+    };
+  };
+
   const adminProducts = (caller: Caller) => {
     requireAdmin(caller);
     return world.products.flatMap((product) => {
@@ -1645,6 +1687,7 @@ export async function installCourseServer(
     admin_revoke_course_access: revokeCourseAccess,
     admin_list_orders: adminOrders,
     admin_search_orders: adminSearchOrders,
+    admin_order_detail: adminOrderDetail,
     admin_list_order_incidents: (caller) => {
       requireAdmin(caller);
       return [];

@@ -12,7 +12,7 @@ export const homeStudentLaneText = {
     cta: 'Continuar clase',
     after: 'Después sigue',
     blockChip: (seen: number, total: number) =>
-      `${seen.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} clases del bloque`,
+      `${seen.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} clases de la unidad`,
     ctaFor: (title: string) => `Continuar la clase ${title}`,
     progress: (percent: number) => `Visto ${percent} %`,
     progressLabel: (title: string, percent: number) => `${title}, visto ${percent} %`,
@@ -95,7 +95,7 @@ export const homeStudentLaneText = {
     label: 'Tu estudio',
     next: {
       title: 'Lo que sigue',
-      hint: 'Tu siguiente clase, lo que falta del bloque y tus vencimientos',
+      hint: 'Tu siguiente clase, lo que falta de tu curso y tus vencimientos',
       status: (title: string) => `Sigue ${title}`,
     },
     courses: {
@@ -168,7 +168,7 @@ export const homeStudentLaneText = {
       `${seen.toLocaleString('es-MX')} de ${plural(total, 'clase', 'clases')}`,
     listLabel: 'Tus cursos con su avance',
     emptyTitle: 'Todavía no tienes cursos',
-    emptyBody: 'Cuando compres una clase, un bloque o una materia, aparece aquí.',
+    emptyBody: 'Cuando compres una clase, una unidad o un curso, aparece aquí.',
     emptyCta: 'Ver cursos',
     errorTitle: 'No pudimos cargar tus cursos',
     errorBody: 'Revisa tu conexión e intenta de nuevo.',
