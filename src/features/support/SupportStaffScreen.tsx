@@ -223,6 +223,13 @@ const trimmed = (form: StaffSupportSettings): StaffSupportSettings => ({
 const sameSettings = (a: StaffSupportSettings, b: StaffSupportSettings) =>
   JSON.stringify(a) === JSON.stringify(b);
 
+/**
+ * La sesión semanal lleva día y hora juntos o ninguno de los dos, que es lo que pide la base. true si solo hay uno, y
+ * entonces no se guarda y se dice Elige día y hora juntos
+ */
+const halfLiveSlot = (weekday: number | null, time: string): boolean =>
+  (weekday === null) !== (time.trim() === '');
+
 type Note = { ok: boolean; message: string } | null;
 
 function ColumnTitle({ icon, children }: { icon: ReactNode; children: ReactNode }) {
@@ -280,6 +287,10 @@ function SubjectSheet({
 
   const save = async (event: SyntheticEvent) => {
     event.preventDefault();
+    if (halfLiveSlot(form.liveWeekday, form.liveTime)) {
+      setNote({ ok: false, message: text.errors.day_and_time });
+      return;
+    }
     setBusy('save');
     const next = trimmed({ ...form, active: stored.active });
     const result = await api.saveStaff(subject.id, next);
@@ -560,6 +571,10 @@ function GroupRow({ group, api }: { group: StaffStudyGroup; api: CourseSupportAp
 
   const save = async (event: SyntheticEvent) => {
     event.preventDefault();
+    if (halfLiveSlot(weekday, time)) {
+      setNote({ ok: false, message: text.errors.day_and_time });
+      return;
+    }
     setBusy(true);
     const result = await api.saveGroupLive(group.id, url.trim(), weekday, time.trim());
     setBusy(false);

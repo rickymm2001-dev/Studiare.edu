@@ -7,6 +7,7 @@ import type {
   CourseSupportApi,
   MySubjectSupport,
   PublicSupport,
+  StaffStudyGroup,
   StaffSupportSettings,
 } from '@/data/catalog/courseSupport';
 import type { AccessEntry } from '@/data/catalog/myCourses';
@@ -347,6 +348,17 @@ const settings: StaffSupportSettings = {
   instructorCredential: '',
 };
 
+const group: StaffStudyGroup = {
+  id: '5f0c2f3a-7c1d-4f43-9d55-0d2f3f6a1b10',
+  name: 'Grupo de prueba',
+  code: 'ABC123',
+  createdAt: '2026-12-10T00:00:00Z',
+  liveUrl: '',
+  liveWeekday: null,
+  liveTime: '',
+  members: ['Ana', 'Beto'],
+};
+
 describe('el panel del staff', () => {
   it('el instructor prende y apaga con un clic, y la base pide antes el WhatsApp', async () => {
     const saveStaff = vi
@@ -414,5 +426,73 @@ describe('el panel del staff', () => {
       expect.objectContaining({ active: false }),
     );
     expect(await screen.findByText(text.staff.groups.empty)).toBeVisible();
+  });
+
+  it('un día sin hora, o una hora sin día, no se guarda y dice Elige día y hora juntos', async () => {
+    const saveStaff = vi.fn<CourseSupportApi['saveStaff']>().mockResolvedValue({ ok: true });
+    render(
+      <SupportStaffScreen
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+          saveStaff,
+        })}
+      />,
+    );
+    // Día sin hora
+    fireEvent.change(await screen.findByLabelText(text.staff.liveDay), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: text.staff.save }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Elige día y hora juntos.');
+    expect(screen.queryByText(text.staff.errors.invalid)).toBeNull();
+    expect(saveStaff).not.toHaveBeenCalled();
+    // Hora sin día
+    fireEvent.change(screen.getByLabelText(text.staff.liveDay), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(text.staff.liveTime), { target: { value: '20:00' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: text.staff.save }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(text.staff.errors.day_and_time);
+    expect(saveStaff).not.toHaveBeenCalled();
+    // Con los dos sí se guarda
+    fireEvent.change(screen.getByLabelText(text.staff.liveDay), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: text.staff.save }));
+    expect(await screen.findByText(text.staff.saved)).toBeVisible();
+    expect(saveStaff).toHaveBeenCalledTimes(1);
+    expect(saveStaff).toHaveBeenLastCalledWith(
+      BIO.subject,
+      expect.objectContaining({ liveWeekday: 4, liveTime: '20:00' }),
+    );
+  });
+
+  it('la sesión de un grupo también pide día y hora juntos antes de guardar', async () => {
+    const saveGroupLive = vi
+      .fn<CourseSupportApi['saveGroupLive']>()
+      .mockResolvedValue({ ok: true });
+    render(
+      <SupportStaffScreen
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [group] }),
+          saveGroupLive,
+        })}
+      />,
+    );
+    const row = (await screen.findByRole('rowheader', { name: /Grupo de prueba/ })).closest('tr');
+    if (!row) throw new Error('sin renglón del grupo');
+    fireEvent.change(within(row).getByLabelText(text.staff.liveTime), {
+      target: { value: '19:00' },
+    });
+    fireEvent.click(
+      within(row).getByRole('button', { name: text.staff.groups.saveFor(group.name) }),
+    );
+    expect(await within(row).findByRole('alert')).toHaveTextContent(text.staff.errors.day_and_time);
+    expect(saveGroupLive).not.toHaveBeenCalled();
+    fireEvent.change(within(row).getByLabelText(text.staff.liveDay), { target: { value: '2' } });
+    fireEvent.click(
+      within(row).getByRole('button', { name: text.staff.groups.saveFor(group.name) }),
+    );
+    expect(await within(row).findByText(text.staff.groups.saved)).toBeVisible();
+    expect(saveGroupLive).toHaveBeenCalledWith(group.id, '', 2, '19:00');
   });
 });
