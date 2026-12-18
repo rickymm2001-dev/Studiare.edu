@@ -228,6 +228,10 @@ psql_run -f "$here/admin_settings_panel_test.sql"
 # quitado sin el motivo guardado, lo que ya se renovó, y el aviso a 30 y a 7 días que nace apagado, sale una vez y respeta
 # la baja del alumno. Prefijo xv y se deshace entera
 psql_run -f "$here/expired_access_test.sql"
+# Volver a consultar el pago de una compra del carrito que se quedó pendiente (20270122000003_course_payment_recheck.sql).
+# Quién puede consultar, el renglón de la bitácora por cada consulta, la lectura del servidor y que liquidar con el id de
+# aviso de la consulta no duplica pagos, accesos, comisiones, créditos ni el correo. Prefijo 7c y se deshace entera
+psql_run -f "$here/course_payment_recheck_test.sql"
 # Sanciones a una cuenta (20270121000001_account_sanctions.sql). Suspender y levantar, lo que bloquea la suspensión, quitar un
 # acceso de compra sin tocar el dinero (nace apagado) y el aviso del correo sancionado. Va antes de access_devices_test.sql,
 # que prende la regla del dispositivo. Prefijo a5 y se deshace entera

@@ -342,6 +342,10 @@
         "la_api_toca_las_marcas": false,
         "progreso_con_youtube": true
       }
+    },
+    {
+      "file": "supabase/migrations/20270122000003_course_payment_recheck.sql",
+      "note": "Volver a consultar el pago de una compra del carrito que se quedó pendiente, cuando el aviso de Stripe o de Mercado Pago se perdió. Agrega el tipo payment_rechecked a la bitácora del panel, admin_begin_payment_recheck (con la sesión del administrador, pide course_admin_gate y deja el renglón de la bitácora antes de hablar con la pasarela) y course_payment_recheck_target (la pasarela, la sesión o la order guardada, el estado y el vencimiento de la compra, solo con la llave de servicio). No liquida nada por sí misma. Eso lo sigue haciendo settle_course_checkout, la misma del aviso, que la Edge Function course-payment-recheck llama con un id de aviso propio. Solo agrega, sin drop de tablas ni delete, y no redefine nada. Orden. Primero esta migración, después la función course-payment-recheck y al final la página. Si la página sale antes, el botón dice que la herramienta todavía no está disponible. Escrita y sin aplicar. Pide el sí de Ricardo"
     }
   ],
   "functions": [

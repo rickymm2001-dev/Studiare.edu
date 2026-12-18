@@ -81,6 +81,8 @@ pg_migrate() {
   # 20270121000005_admin_settings_panel tampoco redefine nada de otra migración. Vuelve a armar el CHECK de la bitácora
   # con los tipos que ya tenga y repone su disparador, así que se repite sin daño
   # 20270121000008_expired_access tampoco redefine nada. Al repetirse no vuelve a sembrar el ajuste ni el tipo de correo
+  # 20270122000003_course_payment_recheck tampoco redefine nada. Vuelve a armar el CHECK de la bitácora con los tipos que
+  # ya tenga, así que se repite sin daño
   # 20270121000001_account_sanctions va al final, porque redefine has_access, lesson_playback_grant y open_plan_checkout,
   # y 20270110000001, 20261212000001 y 20261228000001 se repiten antes y las regresarían a la versión sin suspensión
   for name in \
@@ -175,6 +177,7 @@ pg_migrate() {
     20270121000004_instructor_quiz_results \
     20270121000005_admin_settings_panel \
     20270121000008_expired_access \
+    20270122000003_course_payment_recheck \
     20270121000001_account_sanctions; do
     psql_run -f "$here/../migrations/$name.sql"
   done
