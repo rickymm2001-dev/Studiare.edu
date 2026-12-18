@@ -244,7 +244,7 @@ declare
     'email_unsubscribe', 'email_tick_ok'];
   v_internal constant text[] := array[
     'email_new_token', 'email_delivery_on', 'email_data_time', 'reminder_frequency_of', 'engagement_user',
-    'reminder_prefs_json', 'enqueue_review_reminders_at'];
+    'reminder_prefs_json', 'enqueue_review_reminders_at', 'email_delivery_state'];
   v_table text;
 begin
   for r in
@@ -464,7 +464,8 @@ declare
     'course_cart_title', 'course_cart_lines', 'course_checkout_json', 'enqueue_cart_purchase_email',
     'coupon_guess_blocked', 'coupon_student_answer', 'coupon_check', 'credit_settings', 'credit_append_only',
     'credit_lots', 'credit_available', 'credit_accrue_for_order', 'credit_reverse_for_order', 'credit_apply_to_lines',
-    'credit_reserve_for_checkout', 'course_checkouts_credits', 'close_stale_instant_checkouts'];
+    'credit_reserve_for_checkout', 'course_checkouts_credits', 'close_stale_instant_checkouts',
+    'upcoming_coupon_ready'];
   v_table text;
 begin
   for r in
