@@ -511,6 +511,14 @@ export const panelsLaneText = {
       showFor: (name: string) => `${name} está fuera de la tienda. Ponerlo a la venta`,
       showHint: 'Haz clic para ponerlo a la venta',
       shown: (name: string) => `Listo, ${name} ya está a la venta.`,
+      selling: {
+        stop: 'Dejar de vender',
+        stopFor: (name: string) => `Dejar de vender ${name}`,
+        title: 'Dejar de vender',
+        body: (name: string) =>
+          `${name} ya no se podrá comprar en la tienda. Quien ya lo compró conserva su acceso y el precio queda guardado. Para regresarlo a la venta, haz clic en su estatus, que dirá Fuera de la tienda.`,
+        stopped: (name: string) => `Listo, ${name} ya no está a la venta.`,
+      },
       sampleOn: (name: string) => `Listo, ${name} se ve sin pagar.`,
       sampleOff: (name: string) => `Listo, ${name} ya no es de muestra.`,
       sampleCourse: {

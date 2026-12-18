@@ -816,3 +816,79 @@ describe('CoursesPanel. El instructor y el buscador', () => {
     });
   });
 });
+
+describe('CoursesPanel. Dejar de vender', () => {
+  it('saca de la venta un renglón con confirmación, y con un clic en su estatus regresa', async () => {
+    let onSale = true;
+    const api = anatomyApi([], {
+      listProducts: () =>
+        Promise.resolve(
+          ok([
+            product({ prices: price(1.5) }),
+            product({ ...CODO, visible: onSale, prices: price(2) }),
+          ]),
+        ),
+      updateProduct: (input: { visible: boolean }) => {
+        onSale = input.visible;
+        return Promise.resolve(ok(true as const));
+      },
+    });
+    const { user } = show(api);
+    await priceBox('Codo');
+    await user.click(button(copy.selling.stopFor('Codo')));
+    // Nada cambia hasta confirmar
+    expect(api.updateProduct).not.toHaveBeenCalled();
+    expect(ask().getByText(copy.selling.body('Codo'))).toBeInTheDocument();
+    await user.click(ask().getByRole('button', { name: copy.selling.stop }));
+    expect(api.updateProduct).toHaveBeenCalledWith({
+      productId: 'p-l2',
+      accessMonths: 6,
+      visible: false,
+    });
+    expect(await screen.findByText(copy.selling.stopped('Codo'))).toBeInTheDocument();
+    // Ya fuera de la tienda no lleva el botón, y su estatus lo regresa a la venta
+    const back = await screen.findByRole('button', { name: copy.showFor('Codo') });
+    expect(screen.queryByRole('button', { name: copy.selling.stopFor('Codo') })).toBeNull();
+    await user.click(back);
+    expect(api.updateProduct).toHaveBeenLastCalledWith({
+      productId: 'p-l2',
+      accessMonths: 6,
+      visible: true,
+    });
+    expect(await screen.findByText(copy.shown('Codo'))).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: copy.selling.stopFor('Codo') }),
+    ).toBeInTheDocument();
+  });
+
+  it('cancelar la confirmación no cambia nada', async () => {
+    const api = anatomyApi([product({ prices: price(1.5) })]);
+    const { user } = show(api);
+    await user.click(await screen.findByRole('button', { name: copy.selling.stopFor('Hombro') }));
+    await user.click(ask().getByRole('button', { name: admin.cancel }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(api.updateProduct).not.toHaveBeenCalled();
+  });
+
+  it('si la base no lo acepta, lo dice y el renglón sigue a la venta', async () => {
+    const api = anatomyApi([product({ prices: price(1.5) })], {
+      updateProduct: () => Promise.resolve(fail('invalid', 'El producto no existe')),
+    });
+    const { user } = show(api);
+    await user.click(await screen.findByRole('button', { name: copy.selling.stopFor('Hombro') }));
+    await user.click(ask().getByRole('button', { name: copy.selling.stop }));
+    expect(await screen.findByText('El producto no existe')).toBeInTheDocument();
+    expect(button(copy.selling.stopFor('Hombro'))).toBeInTheDocument();
+  });
+
+  it('lo que hoy no se puede comprar no lleva el botón', async () => {
+    // Hombro sin precio, Codo escondido de la tienda y el curso completo sin producto
+    show(anatomyApi([product({}), product({ ...CODO, visible: false, prices: price(2) })]));
+    await priceBox('Hombro');
+    expect(screen.queryByRole('button', { name: copy.selling.stopFor('Hombro') })).toBeNull();
+    expect(screen.queryByRole('button', { name: copy.selling.stopFor('Codo') })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: copy.selling.stopFor(copy.wholeCourse) }),
+    ).toBeNull();
+  });
+});
