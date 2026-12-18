@@ -416,7 +416,14 @@ describe('pagar', () => {
     mount({ quote: () => Promise.resolve(accepted([line(A, 40)])), start });
     await findLines();
     fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(copy.pay.failures[reason]);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(copy.pay.failures[reason]);
+    // Solo el aviso del pago en espera que estorba lleva a Mis compras, que es donde se ve ese pago
+    const link = within(alert).queryByRole('link', {
+      name: t.lanes.commerce.purchase.seeMyPurchases,
+    });
+    if (reason === 'pending_overlap') expect(link).toHaveAttribute('href', '/cuenta/compras');
+    else expect(link).toBeNull();
   });
 });
 

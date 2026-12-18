@@ -1,5 +1,6 @@
 // Carrito local de cursos (carrito y cupones). Vive en este dispositivo, en localStorage, y solo guarda ids de producto,
-// nunca precios ni títulos. Sin duplicados y con un tope de líneas. Se limpia al pagar. El alumno sin sesión puede
+// nunca precios ni títulos. Sin duplicados y con un tope de líneas. Al pagar se le quita lo que se pagó, y lo demás
+// se queda. El alumno sin sesión puede
 // armarlo, y se le pide entrar al pagar. Este archivo va en el JavaScript inicial por el contador de la barra, así que
 // no importa zod ni la nube. La cotización y el cobro, con sus esquemas, viven en cartCheckout.ts
 //
@@ -97,10 +98,17 @@ export function removeFromCart(productId: string): void {
   save(current.filter((item) => item !== id));
 }
 
-/** Vacía el carrito. Se llama cuando la compra queda pagada o en espera de pago */
-export function clearCart(): void {
-  if (readCart().length === 0) return;
-  save([]);
+/**
+ * Quita del carrito lo que trae una compra. Se llama cuando la compra queda pagada o en espera de pago. Lo que el
+ * alumno tenía guardado y no entró en esa compra se queda, por ejemplo al comprar una sola clase desde su página
+ * con otros cursos en el carrito. Avisa una sola vez
+ */
+export function removePurchasedFromCart(productIds: readonly string[]): void {
+  const bought = new Set(productIds.map((id) => id.toLowerCase()));
+  const current = readCart();
+  const left = current.filter((item) => !bought.has(item));
+  if (left.length === current.length) return;
+  save(left);
 }
 
 /** Avisa cada vez que el carrito cambia, también cuando lo cambia otra pestaña. Devuelve cómo dejar de avisar */

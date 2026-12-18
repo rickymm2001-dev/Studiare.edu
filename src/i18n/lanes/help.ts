@@ -60,7 +60,8 @@ const topics: readonly HelpTopic[] = [
     question: 'Cambié de dispositivo, ¿qué hago?',
     answer: [
       'Entra con tu correo y tu contraseña en el dispositivo nuevo. Tu cuenta solo puede estar abierta en uno a la vez, así que al entrar en el nuevo se cierra en el anterior. Tus cursos y tus compras siguen en tu cuenta.',
-      'Si es un equipo que no habías usado, te pedimos un código que llega a tu correo. Y si cambias de dispositivo muchas veces en un mismo día, la cuenta se protege y te pide esperar antes de volver a entrar.',
+      // No se promete un bloqueo por cambiar muchas veces de dispositivo. El servidor no lo aplica
+      'Si es un equipo que no habías usado, te pedimos un código que llega a tu correo.',
     ],
     links: [{ target: 'devices', label: 'Ver dónde se ha abierto mi cuenta' }],
   },

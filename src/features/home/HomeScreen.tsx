@@ -80,7 +80,7 @@ import { cardsByBranch, type CardGroups } from './cardsByBranch';
 import { MissionList } from './missions/MissionList';
 import { useMissions } from './missions/useMissions';
 import { ReviewLoadCard } from './sections/ReviewLoadCard';
-import { cardsForecast } from './student/cardsForecast';
+import { cardsDueToday, cardsForecast } from './student/cardsForecast';
 import { readLastLesson } from './student/lastLesson';
 import { StudentBoard, type StudyStats } from './student/StudentBoard';
 import { PomodoroFocusCard, PomodoroNotice } from '../pomodoro/Pomodoro';
@@ -200,6 +200,8 @@ function Dashboard({ session }: { session: ReadySession }) {
     now: new Date(),
     activeCardIds: content.active,
   });
+  // Las tarjetas que tocan hoy en pregrado. Repasos pendientes más nuevas de hoy, como en Repasar y Calendario
+  const dueToday = cardsDueToday(forecast, snapshot.dueCards);
   // Las preguntas del plan de hoy no pasan del tope diario del plan, que en Gratis es de 20
   const questionsCap = dailyQuestions({
     events,
@@ -231,7 +233,7 @@ function Dashboard({ session }: { session: ReadySession }) {
         documentTitle={t.screens.home.title}
         description={
           pregrado
-            ? landingLaneText.home.lead(snapshot.dueCards)
+            ? landingLaneText.home.lead(dueToday)
             : text.lead(snapshot.dueCards, questionsTarget)
         }
         actions={
@@ -260,7 +262,7 @@ function Dashboard({ session }: { session: ReadySession }) {
         <>
           <PomodoroNotice session={session} />
           <StudentBoard
-            dueCards={snapshot.dueCards}
+            dueCards={dueToday}
             cards={forecast}
             lastLessonId={lastLessonId}
             stats={studyStats(snapshot)}

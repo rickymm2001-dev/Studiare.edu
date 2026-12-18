@@ -102,10 +102,10 @@ describe('Mis compras', () => {
     renderScreen();
     const list = await screen.findByRole('list', { name: text.listLabel });
     const links = screen.getByRole('navigation', { name: text.linksLabel });
-    // La factura se pide en la tarjeta Facturas de Configuración, en Perfil
+    // La factura se pide en la tarjeta Facturas de Configuración, y el enlace lleva a esa tarjeta, no al inicio de Perfil
     expect(within(links).getByRole('link', { name: text.invoice })).toHaveAttribute(
       'href',
-      '/configuracion#perfil',
+      '/configuracion#facturas',
     );
     expect(within(links).getByRole('link', { name: text.refundsPolicy })).toHaveAttribute(
       'href',
@@ -511,6 +511,69 @@ describe('Mis compras, ver detalle', () => {
     expect(detail).toHaveTextContent('OXXO');
     expect(detail).not.toHaveTextContent(text.detail.discount);
     expect(detail).not.toHaveTextContent(/referencia|CLABE/i);
+  });
+
+  it('una compra en espera con el enlace guardado ofrece abrir su ficha, y la ficha no se imprime', async () => {
+    const loadPaymentInstructions = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        instructions: [
+          {
+            orderId: IDS.order,
+            kind: 'oxxo' as const,
+            url: 'https://payments.stripe.com/oxxo/voucher/prueba',
+            expiresAt: null,
+          },
+        ],
+      }),
+    );
+    renderScreen({ loadPaymentInstructions });
+    fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
+    const detail = screen.getByRole('region', { name: text.detail.title });
+    const slip = await within(detail).findByRole('link', {
+      name: new RegExp(commerceLaneText.result.openSlip.oxxo),
+    });
+    expect(slip).toHaveAttribute('href', 'https://payments.stripe.com/oxxo/voucher/prueba');
+    expect(slip).toHaveAttribute('target', '_blank');
+    expect(slip.closest('[data-print-hide]')).not.toBeNull();
+    expect(detail).not.toHaveTextContent(text.detail.noSlip);
+    expect(loadPaymentInstructions).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin enlace guardado, o si falla su lectura, el detalle dice dónde están los datos y no ofrece la ficha', async () => {
+    for (const loadPaymentInstructions of [
+      () => Promise.resolve({ ok: true as const, instructions: [] }),
+      () => Promise.reject(new Error('sin red')),
+    ]) {
+      const view = renderScreen({ loadPaymentInstructions });
+      fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
+      const detail = screen.getByRole('region', { name: text.detail.title });
+      expect(await within(detail).findByText(text.detail.noSlip)).toBeVisible();
+      expect(within(detail).queryByRole('link')).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it('una compra pagada, o en espera con Mercado Pago, no pide ni muestra la ficha', async () => {
+    const loadPaymentInstructions = vi.fn(() =>
+      Promise.resolve({ ok: true as const, instructions: [] }),
+    );
+    renderScreen({
+      loadPaymentInstructions,
+      loadOrders: orders([
+        order({ status: 'paid', method: 'oxxo', paidAt: '2027-01-14T12:30:00Z' }),
+        order({
+          id: IDS.block2,
+          title: 'Bloque dos',
+          method: 'mercadopago',
+          expiresAt: '2027-01-20T12:00:00Z',
+        }),
+      ]),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
+    const detail = screen.getByRole('region', { name: text.detail.title });
+    expect(detail).not.toHaveTextContent(text.detail.noSlip);
+    expect(loadPaymentInstructions).not.toHaveBeenCalled();
   });
 
   it('un carrito pagado sin órdenes encontradas lo dice en lugar de inventar qué traía', async () => {

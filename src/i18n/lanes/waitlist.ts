@@ -24,8 +24,9 @@ export const waitlistLaneText = {
     backHome: 'Volver al inicio',
     badge: 'Próximamente',
     titleSuffix: 'Registro anticipado',
+    // No se promete un correo de apertura, porque todavía no existe (docs/REGISTRO_ANTICIPADO.md)
     intro:
-      'Déjanos tu nombre y tu correo y te avisamos por correo cuando abra el curso. No necesitas cuenta y no pagas nada.',
+      'Déjanos tu nombre y tu correo para apartar tu lugar. No necesitas cuenta y no pagas nada. Cuando el curso abra lo vas a encontrar en Cursos.',
     conditionsTitle: 'Condiciones del registro',
     /** Va junto al texto de condiciones del servidor, con el porcentaje del servidor */
     offerLine: (pct: number) => `Descuento de registro anticipado, ${percent(pct)}`,
@@ -76,7 +77,9 @@ export const waitlistLaneText = {
   },
   done: {
     title: 'Quedaste registrado',
-    body: 'Te avisaremos por correo cuando abra el curso.',
+    // Sin promesa de un correo de apertura, que todavía no existe
+    body: 'Guardamos tu registro. Cuando el curso abra lo vas a encontrar en Cursos.',
+    seeCourses: 'Ver los cursos',
     /** Solo cuando el curso todavía anuncia descuento. No dice si a esta persona le tocó, porque el alta contesta igual */
     codeNote:
       'Tu código de descuento te llega por correo en unos minutos. Revisa también tu correo no deseado. Si ya te habías registrado, usa el que te mandamos antes.',

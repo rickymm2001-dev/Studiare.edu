@@ -1581,6 +1581,8 @@ export async function installCourseServer(
     set_lesson_seen: student(setLessonSeen),
     my_orders: student((caller) => myOrders(caller)),
     my_order_status: student(myOrderStatus),
+    // El servidor simulado no guarda enlaces a fichas de pago. La pantalla dice entonces dónde están los datos
+    my_payment_instructions: student(() => []),
     quote_course_cart: student(quoteCourseCart),
     my_checkout_status: student(myCheckoutStatus),
     my_credits: student(() =>

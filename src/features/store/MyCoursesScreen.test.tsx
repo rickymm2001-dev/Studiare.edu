@@ -5,11 +5,12 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import type { ExpiredAccess, MyOrder } from '@/data/catalog/myCourses';
+import { examLaneText } from '@/i18n/lanes/exam';
 import { recordLocalWatch } from '@/features/video/localWatch';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { MyCoursesScreen, type MyCoursesScreenProps } from './MyCoursesScreen';
-import { IDS, myCourses, NOW } from './testFixtures';
+import { CATALOG, IDS, myCourses, NOW } from './testFixtures';
 
 afterEach(() => {
   cleanup();
@@ -149,10 +150,68 @@ describe('Mis cursos', () => {
     expect(section).toHaveTextContent('Bloque uno');
     expect(section).toHaveTextContent(t.lanes.commerce.purchase.methods.oxxo.label);
     expect(section).toHaveTextContent('Paga antes del 20 de enero de 2027');
-    expect(within(section).getByRole('link', { name: /Ver cómo pagar/ })).toHaveAttribute(
-      'href',
-      `/compra/resultado?orden=${IDS.order}`,
+    expect(
+      within(section).getByRole('link', { name: text.pendingSeeStatusFor('Bloque uno') }),
+    ).toHaveAttribute('href', `/compra/resultado?orden=${IDS.order}`);
+  });
+
+  it('con el enlace guardado, el pago en espera trae el botón que abre la ficha en otra pestaña', async () => {
+    const loadPaymentInstructions = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        instructions: [
+          {
+            orderId: IDS.order,
+            kind: 'oxxo' as const,
+            url: 'https://payments.stripe.com/oxxo/voucher/prueba',
+            expiresAt: null,
+          },
+        ],
+      }),
     );
+    renderMine({ loadOrders: orders([order()]), loadPaymentInstructions });
+    const section = await screen.findByRole('region', { name: text.pendingTitle });
+    const slip = within(section).getByRole('link', {
+      name: new RegExp(t.lanes.commerce.result.openSlip.oxxo),
+    });
+    expect(slip).toHaveAttribute('href', 'https://payments.stripe.com/oxxo/voucher/prueba');
+    expect(slip).toHaveAttribute('target', '_blank');
+    expect(slip).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(section).not.toHaveTextContent(text.pendingNoSlip);
+    expect(loadPaymentInstructions).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin enlace guardado no promete mostrar cómo pagar, dice dónde están los datos', async () => {
+    renderMine({
+      loadOrders: orders([order()]),
+      loadPaymentInstructions: () => Promise.resolve({ ok: true as const, instructions: [] }),
+    });
+    const section = await screen.findByRole('region', { name: text.pendingTitle });
+    expect(section).toHaveTextContent(text.pendingNoSlip);
+    expect(section).not.toHaveTextContent(/cómo pagar/i);
+    expect(
+      within(section).queryByRole('link', {
+        name: new RegExp(t.lanes.commerce.result.openSlip.oxxo),
+      }),
+    ).toBeNull();
+    expect(within(section).getByRole('link', { name: /Ver estado del pago/ })).toBeVisible();
+  });
+
+  it('si falla la lectura de la ficha el pago en espera se ve igual, y sin pagos en espera no se pide', async () => {
+    renderMine({
+      loadOrders: orders([order()]),
+      loadPaymentInstructions: () => Promise.reject(new Error('sin red')),
+    });
+    expect(await screen.findByRole('region', { name: text.pendingTitle })).toHaveTextContent(
+      text.pendingNoSlip,
+    );
+    cleanup();
+    const loadPaymentInstructions = vi.fn(() =>
+      Promise.resolve({ ok: true as const, instructions: [] }),
+    );
+    renderMine({ loadOrders: orders([order({ status: 'paid' })]), loadPaymentInstructions });
+    await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(loadPaymentInstructions).not.toHaveBeenCalled();
   });
 
   it('una ficha de Mercado Pago vencida o sin pagos en espera no muestra la sección', async () => {
@@ -351,14 +410,88 @@ describe('Mis cursos, continuar y primer vencimiento', () => {
     expect(subject).toHaveTextContent('Tu primer acceso vence el 10 de junio de 2027.');
   });
 
-  it('el aviso de por vencer no ofrece renovar y enlaza a la tienda', async () => {
+  it('el aviso de por vencer no ofrece renovar, dice que se puede comprar otra vez al vencer y lleva a ese curso', async () => {
     renderMine({ loadCourseLessons: courses('2027-02-04T12:00:00Z') });
     const note = await screen.findByRole('note');
-    expect(note).not.toHaveTextContent(/Renueva/);
-    expect(within(note).getByRole('link', { name: text.seeInStore })).toHaveAttribute(
+    expect(note).not.toHaveTextContent(/Renueva|Renovar/);
+    expect(note).toHaveTextContent(text.buyAgainWhenExpired);
+    // Lleva a la página de ese curso, no al catálogo en general
+    expect(
+      within(note).getByRole('link', { name: text.seeCourseFor('Materia de prueba') }),
+    ).toHaveAttribute('href', '/cursos/materia-de-prueba');
+  });
+});
+
+describe('Mis cursos, calificaciones y simulador', () => {
+  const catalog = () => Promise.resolve({ ok: true as const, catalog: CATALOG });
+  /** El alumno tiene las tres clases de la unidad, que es toda la unidad del catálogo de prueba */
+  const wholeUnit = () => {
+    const owned = myCourses();
+    const lessons = owned.subjects[0]?.blocks[0]?.lessons;
+    const second = lessons?.[1];
+    if (!lessons || !second) throw new Error('fixture sin clases');
+    lessons.push({ ...second, id: IDS.lesson3, title: 'Clase tres', position: 2 });
+    return () => Promise.resolve({ ok: true as const, courses: owned });
+  };
+  const exam = { name: examLaneText.blockLink };
+
+  it('con una sola unidad la tarjeta enlaza a Mis calificaciones de esa unidad', async () => {
+    renderMine();
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    const link = within(subject).getByRole('link', {
+      name: text.gradesFor('Materia de prueba'),
+    });
+    expect(link).toHaveTextContent(text.grades);
+    expect(link).toHaveAttribute('href', `/calificaciones/${IDS.block1}`);
+  });
+
+  it('con varias unidades hay un enlace de calificaciones por unidad', async () => {
+    const owned = myCourses();
+    const first = owned.subjects[0]?.blocks[0];
+    if (!first) throw new Error('fixture sin unidades');
+    owned.subjects[0]?.blocks.push({
+      ...first,
+      id: IDS.block2,
+      slug: 'bloque-dos',
+      title: 'Bloque dos',
+      position: 1,
+      lessons: first.lessons.map((lesson) => ({ ...lesson, id: IDS.lesson3 })).slice(0, 1),
+    });
+    renderMine({ loadCourseLessons: () => Promise.resolve({ ok: true as const, courses: owned }) });
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(
+      within(subject).getByRole('link', { name: text.gradesFor('Bloque uno') }),
+    ).toHaveAttribute('href', `/calificaciones/${IDS.block1}`);
+    expect(
+      within(subject).getByRole('link', { name: text.gradesFor('Bloque dos') }),
+    ).toHaveAttribute('href', `/calificaciones/${IDS.block2}`);
+  });
+
+  it('con la unidad completa ofrece Simular un parcial', async () => {
+    renderMine({ loadCourseLessons: wholeUnit(), loadCatalog: catalog, examEnabled: true });
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(within(subject).getByRole('link', exam)).toHaveAttribute(
       'href',
-      '/cursos',
+      expect.stringContaining(IDS.block1),
     );
+  });
+
+  it('con solo algunas clases de la unidad no ofrece Simular un parcial, que el servidor rechazaría', async () => {
+    renderMine({ loadCatalog: catalog, examEnabled: true });
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(within(subject).queryByRole('link', exam)).toBeNull();
+  });
+
+  it('sin catálogo no se sabe si la unidad está completa y el botón no sale', async () => {
+    renderMine({ loadCourseLessons: wholeUnit(), examEnabled: true });
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(within(subject).queryByRole('link', exam)).toBeNull();
+  });
+
+  it('con la bandera apagada no sale aunque tenga la unidad completa', async () => {
+    renderMine({ loadCourseLessons: wholeUnit(), loadCatalog: catalog, examEnabled: false });
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(within(subject).queryByRole('link', exam)).toBeNull();
   });
 });
 

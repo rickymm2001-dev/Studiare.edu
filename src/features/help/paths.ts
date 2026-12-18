@@ -5,14 +5,14 @@ import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
 import type { HelpTarget } from '@/i18n/lanes/help';
 import { shellNavText } from '@/i18n/lanes/shellNav';
-import { settingsPath } from '../settings/sections';
+import { invoicesPath } from '../settings/sections';
 
 export const HELP_PATHS: Record<HelpTarget, string> = {
   myCourses: contentLaneText.paths.myCourses,
   purchases: shellNavText.paths.purchases,
   refundsPolicy: LEGAL_REFUNDS_PATH,
-  // La tarjeta Facturas vive en Configuración, en Perfil
-  invoices: settingsPath('perfil'),
+  // La tarjeta Facturas vive en Configuración, en Perfil. El enlace lleva a la tarjeta
+  invoices: invoicesPath(),
   devices: accessLaneText.paths.devices,
   forgotPassword: accessLaneText.paths.forgot,
   changePassword: accessLaneText.paths.changePassword,

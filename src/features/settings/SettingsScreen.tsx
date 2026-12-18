@@ -39,7 +39,9 @@ import { AccessSettingsCard } from '../access/AccessSettingsCard';
 import { PrivacySection } from './PrivacySection';
 import {
   legacyRedirect,
+  requestedCard,
   requestedSection,
+  scrollTarget,
   SETTINGS_SECTIONS,
   type SettingsSection,
 } from './sections';
@@ -100,7 +102,7 @@ export function SettingsScreen() {
   return (
     <>
       {header}
-      <ReadySettings session={session} target={target} />
+      <ReadySettings session={session} target={target} card={requestedCard(hash)} />
     </>
   );
 }
@@ -112,9 +114,12 @@ export function SettingsScreen() {
 function ReadySettings({
   session,
   target,
+  card,
 }: {
   session: ReadySession;
   target: SettingsSection | null;
+  /** La tarjeta que pide el ancla, como Facturas. Manda sobre la sección si está en la página */
+  card: string | null;
 }) {
   const account = useAccount(session.user.id);
   const subscription = useSubscription(session.user.id);
@@ -152,7 +157,7 @@ function ReadySettings({
           <PrivacySection session={session} />
         </SettingsSectionBlock>
       </div>
-      <ScrollToSection target={target} />
+      <ScrollToSection target={target} card={card} />
     </div>
   );
 }
@@ -294,15 +299,21 @@ function SettingsSectionBlock({
  * Lleva a la sección que pide la dirección cuando ya está pintada. Espera una vuelta para ir después
  * de que el marco mueva el foco al título de la pantalla
  */
-function ScrollToSection({ target }: { target: SettingsSection | null }) {
+function ScrollToSection({
+  target,
+  card = null,
+}: {
+  target: SettingsSection | null;
+  card?: string | null;
+}) {
   useEffect(() => {
-    if (!target) return;
+    if (!target && !card) return;
     const timer = setTimeout(() => {
-      scrollToElement(document.getElementById(target));
+      scrollToElement(scrollTarget(document, card, target));
     }, 0);
     return () => {
       clearTimeout(timer);
     };
-  }, [target]);
+  }, [target, card]);
   return null;
 }

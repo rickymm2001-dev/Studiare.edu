@@ -239,6 +239,14 @@ describe('Inicio del alumno, tablero', () => {
       2,
     );
     expect(within(region).getAllByRole('listitem')).toHaveLength(4);
+    // No ofrece renovar, que el servidor no deja con el acceso vigente. Dice cuándo se puede y lleva a ese curso
+    expect(within(region).queryByText(/Renovar/)).toBeNull();
+    expect(within(region).getByText(text.next.expiringBuyAgain)).toBeVisible();
+    expect(
+      within(region).getByRole('link', {
+        name: new RegExp(`${text.next.expiringCta}\\s*Materia de prueba`),
+      }),
+    ).toHaveAttribute('href', '/cursos/materia-de-prueba');
   });
 
   it('con pocas tarjetas el renglón de mañana dice calibrando y cuánto falta', async () => {
@@ -255,6 +263,8 @@ describe('Inicio del alumno, tablero', () => {
     board();
     const note = await screen.findByRole('note');
     expect(note).toHaveTextContent('Tu acceso a Materia de prueba vence en 10 días.');
+    expect(note).toHaveTextContent(`${text.next.expiringBuyAgain}.`);
+    expect(note).not.toHaveTextContent(/Renovar|Renueva/);
     expect(
       within(note).getByRole('link', { name: text.expiryNote.seeCourseFor('Materia de prueba') }),
     ).toHaveAttribute('href', '/cursos/materia-de-prueba');
@@ -288,12 +298,18 @@ describe('Inicio del alumno, tablero', () => {
     board();
     const region = await panel(text.courses.title);
     const list = await within(region).findByRole('list', { name: text.courses.listLabel });
-    expect(within(list).getByRole('link', { name: 'Bloque uno' })).toHaveAttribute(
+    // Un renglón por curso, no por unidad, con el avance repartido entre las tres clases del catálogo. Es el mismo
+    // número que el anillo de la tarjeta en Mis cursos (50 % de una de tres clases)
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(list).getByRole('link', { name: 'Materia de prueba' })).toHaveAttribute(
       'href',
       `/clase/${IDS.lesson1}`,
     );
-    expect(within(list).getByRole('progressbar', { name: /Bloque uno, 25 % visto/ })).toBeVisible();
+    expect(
+      within(list).getByRole('progressbar', { name: /Materia de prueba, 17 % visto/ }),
+    ).toBeVisible();
     expect(within(list).getByText(/0 de 2 clases/)).toBeVisible();
+    expect(within(list).queryByText(/Bloque uno/)).toBeNull();
     expect(within(region).getByRole('link', { name: text.courses.seeAll })).toHaveAttribute(
       'href',
       '/mis-cursos',
@@ -304,15 +320,18 @@ describe('Inicio del alumno, tablero', () => {
     const data = myCourses();
     const subject = data.subjects[0];
     if (!subject) throw new Error('fixture');
-    const lesson = subject.blocks[0]?.lessons[0];
-    if (!lesson) throw new Error('fixture');
+    const block = subject.blocks[0];
+    const lesson = block?.lessons[0];
+    if (!block || !lesson) throw new Error('fixture');
     for (let n = 0; n < 5; n += 1) {
-      subject.blocks.push({
-        id: `b-${String(n)}`,
-        slug: `b-${String(n)}`,
+      data.subjects.push({
+        id: `s-${String(n)}`,
+        slug: `s-${String(n)}`,
         title: `Extra ${String(n)}`,
         position: n + 1,
-        lessons: [{ ...lesson, id: `l-${String(n)}` }],
+        blocks: [
+          { ...block, id: `b-${String(n)}`, lessons: [{ ...lesson, id: `l-${String(n)}` }] },
+        ],
       });
     }
     board({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }) });

@@ -155,8 +155,12 @@ export const contentLaneText = {
     pendingIntro: 'Tu acceso se activa solo cuando llega el pago.',
     pendingMethod: (method: string) => `Forma de pago ${method}`,
     pendingUntil: (date: string) => `Paga antes del ${date}`,
-    pendingSeeHow: 'Ver cómo pagar',
-    pendingSeeHowFor: (title: string) => `Ver cómo pagar ${title}`,
+    // El botón lleva a la pantalla con el estado del pago. La ficha, cuando el servidor guardó su enlace, se abre con
+    // su propio botón. Sin enlace no se promete mostrar cómo pagar
+    pendingSeeStatus: 'Ver estado del pago',
+    pendingSeeStatusFor: (title: string) => `Ver estado del pago de ${title}`,
+    pendingNoSlip:
+      'Paga con la ficha o los datos que viste al terminar tu compra. Si no los guardaste, revisa tu correo.',
     pendingUnknown: 'Curso',
     expires: (date: string) => `Tu acceso vence el ${date}`,
     // Cuando las clases vencen en fechas distintas se muestra la más próxima
@@ -165,7 +169,8 @@ export const contentLaneText = {
       days <= 0
         ? `Tu acceso vence hoy, ${date}.`
         : `Tu acceso vence en ${days === 1 ? '1 día' : `${days} días`}, el ${date}.`,
-    seeInStore: 'Ver en la tienda',
+    // No se ofrece renovar. El servidor solo deja volver a comprar cuando el acceso ya venció
+    buyAgainWhenExpired: 'Cuando venza puedes comprarlo otra vez.',
     // Lámina 10 del PPT de vistas editado el 16 de diciembre de 2026
     continueWhereYouLeft: 'Continúa donde te quedaste',
     continueFor: (course: string) => `Continúa donde te quedaste en ${course}`,
@@ -185,6 +190,10 @@ export const contentLaneText = {
     ringLabel: (course: string, percent: number) => `Completaste el ${percent} % de ${course}`,
     lessonsLabel: (course: string) => `Clases de ${course}`,
     lessonDone: 'Vista',
+    // El enlace a Mis calificaciones en la tarjeta del curso. Las calificaciones se guardan por unidad
+    grades: 'Mis calificaciones',
+    gradesOfUnit: (unit: string) => `Calificaciones de ${unit}`,
+    gradesFor: (title: string) => `Mis calificaciones de ${title}`,
     refundsNote: '¿Necesitas una devolución? Pídela en',
     refundsLink: 'Mis compras',
     soonBadge: 'Por vencer',

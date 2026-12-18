@@ -3,11 +3,17 @@
 import { coveringAccess } from '@/data/catalog/coverage';
 import type { AccessEntry, MyBlock, MyLesson, MySubject } from '@/data/catalog/myCourses';
 import type { StoreCatalog } from '@/data/catalog/storeCatalog';
-import { isLessonDone, lessonProgressPercent } from '@/engines/lessonCompletion';
+import { isLessonDone } from '@/engines/lessonCompletion';
 import type { NextUpExpiry, NextUpLesson } from '@/engines/nextUp';
 import { listCourses, type Course } from '@/features/catalog/model';
 import { daysLeft } from '@/features/store/expiry';
-import { firstUnfinishedLesson, subjectFirstEnd } from '@/features/store/myCoursesView';
+import {
+  continueLessonOf,
+  courseProgress,
+  firstUnfinishedLesson,
+  subjectFirstEnd,
+  subjectLessons,
+} from '@/features/store/myCoursesView';
 
 /** Cuántos cursos se listan en Mis cursos y en Recomendados */
 export const HOME_COURSES_LIMIT = 4;
@@ -141,41 +147,46 @@ export function soonestExpiry(
 }
 
 export interface HomeCourse {
+  /** El id del curso */
   id: string;
   title: string;
-  subjectTitle: string;
+  /** Clases terminadas, de las que tiene */
   seen: number;
+  /** Clases que tiene del curso. Pueden ser menos que las publicadas, que son la base del porcentaje */
   total: number;
-  /** De 0 a 100. El promedio de lo visto de cada clase. Lo desconocido cuenta cero y la marcada a mano, completa */
+  /** De 0 a 100. El mismo porcentaje de la tarjeta del curso en Mis cursos (courseProgress) */
   percent: number;
   /** El primer enlace útil: su clase pendiente o la primera */
   lessonId: string;
 }
 
-/** Los cursos (bloques) del alumno con su avance, con el de la clase actual primero */
+const NO_TOTALS: ReadonlyMap<string, number> = new Map();
+
+/**
+ * Los cursos del alumno con su avance, uno por curso igual que en Mis cursos, con el de la clase actual primero.
+ * Un curso con varias unidades es un solo renglón. totals trae cuántas clases publicadas tiene cada curso
+ * (catalogLessonTotals). Sin ese dato el porcentaje se reparte entre las clases que tiene, como en Mis cursos
+ */
 export function homeCourses(
   subjects: readonly MySubject[],
-  currentBlockId: string | null,
+  currentSubjectId: string | null,
+  totals: ReadonlyMap<string, number> = NO_TOTALS,
 ): HomeCourse[] {
   const rows: HomeCourse[] = [];
   for (const subject of subjects) {
-    for (const block of subject.blocks) {
-      if (block.lessons.length === 0) continue;
-      const total = block.lessons.length;
-      const sum = block.lessons.reduce((acc, lesson) => acc + lessonProgressPercent(lesson), 0);
-      const pending = block.lessons.find((lesson) => !isSeen(lesson)) ?? block.lessons[0];
-      rows.push({
-        id: block.id,
-        title: block.title,
-        subjectTitle: subject.title,
-        seen: block.lessons.filter(isSeen).length,
-        total,
-        percent: Math.round(sum / total),
-        lessonId: pending?.id ?? '',
-      });
-    }
+    const lessons = subjectLessons(subject);
+    if (lessons.length === 0) continue;
+    const published = totals.get(subject.id) ?? null;
+    rows.push({
+      id: subject.id,
+      title: subject.title,
+      seen: lessons.filter(isSeen).length,
+      total: lessons.length,
+      percent: courseProgress(subject, published),
+      lessonId: continueLessonOf(subject)?.id ?? '',
+    });
   }
-  return rows.sort((a, b) => Number(b.id === currentBlockId) - Number(a.id === currentBlockId));
+  return rows.sort((a, b) => Number(b.id === currentSubjectId) - Number(a.id === currentSubjectId));
 }
 
 /**

@@ -152,7 +152,9 @@ export const homeStudentLaneText = {
       days <= 0
         ? `Tu acceso a ${title} vence hoy`
         : `Tu acceso a ${title} vence en ${days === 1 ? '1 día' : `${days.toLocaleString('es-MX')} días`}`,
-    expiringCta: 'Renovar',
+    // No se promete renovar. El servidor solo deja volver a comprar cuando el acceso ya venció
+    expiringBuyAgain: 'Cuando venza puedes comprarlo otra vez',
+    expiringCta: 'Ver el curso',
     empty: 'Cuando empieces un curso, aquí verás lo que sigue.',
     errorTitle: 'No pudimos calcular lo que sigue',
     errorBody: 'Revisa tu conexión e intenta de nuevo.',

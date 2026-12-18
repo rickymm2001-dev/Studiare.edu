@@ -8,6 +8,7 @@ import type {
   MyLesson,
   MySubject,
 } from '@/data/catalog/myCourses';
+import type { StoreCatalog } from '@/data/catalog/storeCatalog';
 import {
   isLessonDone,
   lessonProgressPercent,
@@ -107,6 +108,19 @@ export function courseProgress(subject: MySubject, total: number | null): number
   return Math.round(lessons.reduce((sum, lesson) => sum + lessonProgressPercent(lesson), 0) / all);
 }
 
+/**
+ * Cuántas clases publicadas tiene cada curso según el catálogo, por id del curso. Es el total que usa courseProgress
+ * en Mis cursos y en el Inicio. Sin catálogo queda vacío y cada curso cuenta solo las clases que el alumno tiene
+ */
+export function catalogLessonTotals(catalog: StoreCatalog | null): Map<string, number> {
+  return new Map(
+    (catalog?.subjects ?? []).map((subject) => [
+      subject.id,
+      subject.blocks.reduce((sum, block) => sum + block.lessons.length, 0),
+    ]),
+  );
+}
+
 /** La clase a la que lleva «Continúa donde te quedaste» en un curso. Si ya las vio todas, la primera */
 export function continueLessonOf(subject: MySubject): MyLesson | null {
   return firstUnfinishedLesson([subject]) ?? subjectLessons(subject)[0] ?? null;
@@ -115,6 +129,30 @@ export function continueLessonOf(subject: MySubject): MyLesson | null {
 /** El bloque de una clase dentro de su materia */
 export function blockOfLesson(subject: MySubject, lessonId: string): MyBlock | null {
   return subject.blocks.find((block) => block.lessons.some((one) => one.id === lessonId)) ?? null;
+}
+
+/**
+ * Si el alumno tiene todas las clases publicadas de la unidad. Es lo que pide el servidor para simular un parcial
+ * (partial_exam_can_take). Sin catálogo no se sabe, y entonces cuenta como que no
+ */
+export function ownsWholeUnit(block: MyBlock, catalog: StoreCatalog | null): boolean {
+  const listed = catalog?.subjects
+    .flatMap((subject) => subject.blocks)
+    .find((one) => one.id === block.id);
+  if (!listed || listed.lessons.length === 0) return false;
+  const mine = new Set(block.lessons.map((lesson) => lesson.id));
+  return listed.lessons.every((lesson) => mine.has(lesson.id));
+}
+
+/**
+ * La unidad que ofrece Simular un parcial en la tarjeta de un curso. La de la clase en que va si la tiene completa,
+ * y si no, la primera que tenga completa. null si no tiene ninguna entera, porque el servidor rechazaría el intento
+ */
+export function examUnitOf(subject: MySubject, catalog: StoreCatalog | null): MyBlock | null {
+  const next = continueLessonOf(subject);
+  const current = next ? blockOfLesson(subject, next.id) : null;
+  if (current && ownsWholeUnit(current, catalog)) return current;
+  return subject.blocks.find((block) => ownsWholeUnit(block, catalog)) ?? null;
 }
 
 /** Un renglón de la sección Vencidos de Mis cursos */

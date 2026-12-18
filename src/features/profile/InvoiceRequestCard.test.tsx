@@ -82,6 +82,15 @@ async function fillValid(typing: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('Facturas en Perfil', () => {
+  it('la tarjeta lleva el ancla a la que llega Pedir factura de Mis compras', async () => {
+    fakeCloud({ payments: [] });
+    show();
+    const card = screen.getByRole('region', { name: text.title });
+    // El ancla está desde antes de que carguen los pagos, para que la vista pueda ir a ella de una vez
+    expect(card).toHaveAttribute('id', 'facturas');
+    expect(await screen.findByText(text.noPayments)).toBeVisible();
+  });
+
   it('sin pagos dice que podrá pedirla cuando pague y no ofrece el botón', async () => {
     fakeCloud({ payments: [] });
     show();

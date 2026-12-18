@@ -5,10 +5,10 @@ import {
   addToCart,
   CART_KEY,
   CART_MAX_LINES,
-  clearCart,
   isInCart,
   readCart,
   removeFromCart,
+  removePurchasedFromCart,
   resetCartMemory,
   subscribeCart,
 } from './cartStore';
@@ -52,14 +52,32 @@ describe('cartStore', () => {
     expect(readCart()).toHaveLength(CART_MAX_LINES);
   });
 
-  it('quita una línea y la vacía por completo', () => {
+  it('quita una línea y, al pagar lo que queda, no deja nada guardado', () => {
     addToCart(id(1));
     addToCart(id(2));
     removeFromCart(id(1));
     expect(readCart()).toEqual([id(2)]);
-    clearCart();
+    removePurchasedFromCart([id(2)]);
     expect(readCart()).toEqual([]);
     expect(localStorage.getItem(CART_KEY)).toBeNull();
+  });
+
+  it('al pagar una compra quita solo lo que traía y avisa una vez', () => {
+    addToCart(id(1));
+    addToCart(id(2));
+    addToCart(id(3));
+    const listener = vi.fn();
+    const stop = subscribeCart(listener);
+    // La compra trae el 1 y el 3, este en mayúsculas, y un producto que no estaba en el carrito
+    removePurchasedFromCart([id(1), id(3).toUpperCase(), id(9)]);
+    expect(readCart()).toEqual([id(2)]);
+    expect(listener).toHaveBeenCalledTimes(1);
+    // Una compra de algo que no está en el carrito no lo toca ni avisa
+    removePurchasedFromCart([id(9)]);
+    removePurchasedFromCart([]);
+    expect(readCart()).toEqual([id(2)]);
+    expect(listener).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   it('guarda solo ids de producto, sin precios ni títulos', () => {

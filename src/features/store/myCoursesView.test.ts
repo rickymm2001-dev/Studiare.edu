@@ -2,18 +2,21 @@ import { describe, expect, it } from 'vitest';
 import type { ExpiredAccess, MyLesson, MySubject } from '@/data/catalog/myCourses';
 import {
   blockOfLesson,
+  catalogLessonTotals,
   continueLessonOf,
   courseProgress,
   endsVary,
+  examUnitOf,
   expiredRows,
   firstUnfinishedLesson,
   lessonIdsOf,
+  ownsWholeUnit,
   subjectFirstEnd,
   subjectLastEnd,
   subjectLessons,
   withLocalProgress,
 } from './myCoursesView';
-import { IDS, myCourses } from './testFixtures';
+import { CATALOG, IDS, myCourses } from './testFixtures';
 
 const lesson = (id: string, endsAt: string, watchedPercent: number | null): MyLesson => ({
   id,
@@ -256,5 +259,45 @@ describe('expiredRows', () => {
     expect(
       expiredRows([entry(), lessonEntry({ state: 'refunded', endedAt: '2026-10-01T06:00:00Z' })]),
     ).toHaveLength(1);
+  });
+});
+
+describe('la unidad completa y el simulador de parcial', () => {
+  const owned = () => {
+    const mine = myCourses().subjects[0];
+    if (!mine) throw new Error('fixture sin curso');
+    return mine;
+  };
+  const withThird = () => {
+    const mine = owned();
+    const unit = mine.blocks[0];
+    const second = unit?.lessons[1];
+    if (!unit || !second) throw new Error('fixture sin clases');
+    unit.lessons.push({ ...second, id: IDS.lesson3, position: 2 });
+    return mine;
+  };
+
+  it('cuenta las clases publicadas de cada curso del catálogo', () => {
+    expect(catalogLessonTotals(CATALOG).get(IDS.subject)).toBe(3);
+    expect(catalogLessonTotals(null).size).toBe(0);
+  });
+
+  it('la unidad está completa solo si el alumno tiene todas sus clases del catálogo', () => {
+    const partial = owned().blocks[0];
+    const whole = withThird().blocks[0];
+    if (!partial || !whole) throw new Error('fixture sin unidad');
+    expect(ownsWholeUnit(partial, CATALOG)).toBe(false);
+    expect(ownsWholeUnit(whole, CATALOG)).toBe(true);
+    // Sin catálogo no se puede saber, y no se supone que sí
+    expect(ownsWholeUnit(whole, null)).toBe(false);
+    // Una unidad que el catálogo no lista, o que lista sin clases, tampoco cuenta
+    expect(ownsWholeUnit({ ...whole, id: IDS.block2 }, CATALOG)).toBe(false);
+    expect(ownsWholeUnit({ ...whole, id: 'otra' }, CATALOG)).toBe(false);
+  });
+
+  it('el simulador se ofrece de una unidad completa, o de ninguna', () => {
+    expect(examUnitOf(owned(), CATALOG)).toBeNull();
+    expect(examUnitOf(withThird(), CATALOG)?.id).toBe(IDS.block1);
+    expect(examUnitOf(withThird(), null)).toBeNull();
   });
 });

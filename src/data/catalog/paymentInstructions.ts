@@ -67,6 +67,26 @@ export async function loadMyPaymentInstructions(
   }
 }
 
+/** Las formas de pago que tienen una ficha o unas instrucciones que abrir */
+export function hasHostedInstructions(method: string | null): method is PaymentInstructionKind {
+  return method === 'oxxo' || method === 'spei';
+}
+
+/**
+ * La ficha de una compra, que puede traer varias órdenes. La primera que tenga enlace, o null. Una compra con
+ * carrito hoy no guarda el suyo, así que sale null y la pantalla lo dice sin inventar un enlace
+ */
+export function instructionsOfOrders(
+  instructions: readonly PaymentInstructions[],
+  orderIds: readonly string[],
+): PaymentInstructions | null {
+  for (const orderId of orderIds) {
+    const found = instructionsOfOrder(instructions, orderId);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** La ficha de una orden, o undefined si no hay (todavía no llegó el aviso de Stripe, o ya venció) */
 export function instructionsOfOrder(
   instructions: readonly PaymentInstructions[],

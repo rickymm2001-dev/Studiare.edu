@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderStatusResult } from '@/data/commerce/courseCheckout';
@@ -127,6 +127,24 @@ describe('PurchasePanel', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toMatch(/pago en espera/);
     });
+    // El aviso lleva a donde se ve ese pago en espera
+    expect(
+      within(screen.getByRole('alert')).getByRole('link', {
+        name: t.lanes.commerce.purchase.seeMyPurchases,
+      }),
+    ).toHaveAttribute('href', '/cuenta/compras');
+  });
+
+  it('otro fallo no trae el enlace a Mis compras', async () => {
+    const start = vi.fn(() => Promise.resolve({ ok: false as const, reason: 'failed' as const }));
+    renderPanel({ start });
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toBe(t.lanes.commerce.purchase.failures.failed);
+    });
+    expect(
+      screen.queryByRole('link', { name: t.lanes.commerce.purchase.seeMyPurchases }),
+    ).toBeNull();
   });
 
   it('sin precio no deja pagar, y la demostración se etiqueta', () => {
@@ -384,7 +402,7 @@ describe('PurchasePanel con Apple Pay y Google Pay (bandera courseWallets)', () 
     act(() => {
       props.onFailure({ ok: false, reason: 'pending_overlap' });
     });
-    expect(screen.getByRole('alert').textContent).toBe(purchase.failures.pending_overlap);
+    expect(screen.getByRole('alert')).toHaveTextContent(purchase.failures.pending_overlap);
     expect(screen.getByTestId('botones-billetera')).toBeTruthy();
   });
 

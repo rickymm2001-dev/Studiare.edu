@@ -4,9 +4,15 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { upcomingDue } from '@/data/catalog/myCourses';
+import { hasHostedInstructions } from '@/data/catalog/paymentInstructions';
 import { type OrderStatus, type OrderStatusResult } from '@/data/commerce/courseCheckout';
 import { CartResultView } from '@/features/cart/CartResultView';
+import {
+  defaultLoadPaymentInstructions,
+  type LoadPaymentInstructions,
+} from '@/features/store/loaders';
 import { loadWithCloud } from './cloudLoaders';
+import { PendingSlip } from './PaymentSlipLink';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { Button } from '@/ui/components/button';
@@ -40,6 +46,8 @@ export interface PurchaseResultViewProps {
   orderId: string | null;
   canceled?: boolean;
   load?: LoadOrder;
+  /** El enlace a la ficha de OXXO o a los datos de SPEI. Por omisión lo pide a la nube */
+  loadInstructions?: LoadPaymentInstructions;
   intervalMs?: number;
   demo?: boolean;
   /** Se pasa en pruebas. Contra esta hora se sabe si la fecha de la ficha ya pasó */
@@ -50,6 +58,7 @@ export function PurchaseResultView({
   orderId,
   canceled = false,
   load = loadWithCloud,
+  loadInstructions = defaultLoadPaymentInstructions,
   intervalMs = RESULT_POLL_MS,
   demo = false,
   now = systemNow,
@@ -182,6 +191,10 @@ export function PurchaseResultView({
         {dueAt ? <p className="text-sm text-fg-muted">{text.expiresAt(longDate(dueAt))}</p> : null}
         {waiting ? <p className="text-sm text-fg-muted">{text.pendingKeep}</p> : null}
       </div>
+      {/* La ficha o los datos de la transferencia, si el servidor guardó su enlace. La demostración no pide nada */}
+      {waiting && hasHostedInstructions(order.method) && !demo ? (
+        <PendingSlip orderIds={[order.id]} load={loadInstructions} />
+      ) : null}
       {action === 'retry' ? (
         <Button type="button" onClick={retry}>
           {text.retry}

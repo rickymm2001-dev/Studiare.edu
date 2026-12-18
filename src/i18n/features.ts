@@ -561,8 +561,10 @@ export const featureText = {
       'Elimina por completo la base de Mi cuenta en este dispositivo. No se puede deshacer.',
     delete: 'Borrar todos mis datos',
     deleteConfirm: 'Sí, borrar todo',
-    deleteConfirmText:
-      'Se borran todos los perfiles y su historial de Mi cuenta. La demostración no se toca.',
+    // En pregrado no hay demostración que mencionar
+    deleteConfirmText: isPregradoBuild()
+      ? 'Se borran todos los perfiles y su historial de este dispositivo. No se puede deshacer.'
+      : 'Se borran todos los perfiles y su historial de Mi cuenta. La demostración no se toca.',
     // Con la cuenta en la nube conectada. Borrar los datos también quita la copia de allá (D-101)
     deleteCloudNote: isPregradoBuild()
       ? 'Como tienes tu cuenta en la nube conectada, también se borra tu copia allá, con tu bitácora, tus tarjetas y tus apuntes. Tu correo y tus cursos se quedan.'
@@ -585,15 +587,18 @@ export const featureText = {
       active_subscription: isPregradoBuild()
         ? 'Tienes un plan con tarjeta activo. Cancélalo primero en Mis compras, porque eliminar la cuenta no detiene los cobros. No se borró nada.'
         : 'Tienes una suscripción con tarjeta activa. Cancélala primero en Suscripción, Administrar suscripción, porque eliminar la cuenta no detiene los cobros. No se borró nada.',
-      physician_reviews:
-        'Tu cuenta tiene revisiones registradas para pagos. Pide a Ricardo que la cierre. No se borró nada.',
+      physician_reviews: isPregradoBuild()
+        ? 'Tu cuenta tiene registros que se deben conservar, así que no se puede eliminar desde aquí. Escríbenos desde Ayuda para cerrarla. No se borró nada.'
+        : 'Tu cuenta tiene revisiones registradas para pagos. Pide a Ricardo que la cierre. No se borró nada.',
       no_session: 'Tu sesión en la nube venció. Entra otra vez con tu correo.',
       network: 'No hay conexión con el servidor. No se borró nada. Inténtalo de nuevo.',
       unknown: 'El servidor no pudo borrar tus datos. No se borró nada. Inténtalo más tarde.',
     },
     accountDeleteTitle: 'Eliminar mi cuenta',
-    accountDeleteDescription:
-      'Quita tu cuenta en la nube con tu correo, tu bitácora, tu plan, tus pagos en Studiare y tus referidos, y borra los datos de este dispositivo. Tu correo queda libre para registrarte otra vez. No se puede deshacer.',
+    // En pregrado lo que se pierde son los cursos comprados. El borrado quita las compras y sus accesos
+    accountDeleteDescription: isPregradoBuild()
+      ? 'Quita tu cuenta en la nube con tu correo, tu bitácora y tus compras en Studiare, y borra los datos de este dispositivo. Pierdes el acceso a todos los cursos que compraste, aunque sigan vigentes, y no regresa si te registras otra vez con el mismo correo. No se puede deshacer.'
+      : 'Quita tu cuenta en la nube con tu correo, tu bitácora, tu plan, tus pagos en Studiare y tus referidos, y borra los datos de este dispositivo. Tu correo queda libre para registrarte otra vez. No se puede deshacer.',
     accountDeletePayments: isPregradoBuild()
       ? 'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si pagas un plan con tarjeta, cancélalo antes en Mis compras, porque eliminar la cuenta no detiene los cobros.'
       : 'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si pagas una suscripción con tarjeta, cancélala antes en Suscripción, Administrar suscripción, porque eliminar la cuenta no detiene los cobros.',

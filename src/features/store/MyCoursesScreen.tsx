@@ -1,14 +1,23 @@
 // Mis cursos (C2), con el rediseño de Ricardo del 16 de diciembre de 2026 (lámina 10 del PPT de vistas). Una tarjeta por
-// curso con el anillo de avance, la lista de sus clases, Simular un parcial y Continúa donde te quedaste. A la derecha,
-// Tu instructor, a un mensaje. El aviso de vencimiento sale cuando faltan 30 días o menos. Arriba, los pagos en espera
-// (OXXO o SPEI) con el enlace para ver cómo pagar. Sin cursos invita a la tienda. Las devoluciones se piden en Mis compras.
+// curso con el anillo de avance, la lista de sus clases, Mis calificaciones, Simular un parcial (solo con una unidad
+// completa, que es lo que pide el servidor) y Continúa donde te quedaste. A la derecha, Tu instructor, a un mensaje. El
+// aviso de vencimiento sale cuando faltan 30 días o menos, dice que se puede comprar otra vez al vencer y lleva a la
+// página de ese curso. No ofrece renovar, porque el servidor no deja comprar un curso con acceso vigente. Arriba, los
+// pagos en espera (OXXO o SPEI) con el botón que abre la ficha cuando el servidor guardó su enlace, y el estado del
+// pago. Sin cursos invita a la tienda. Las devoluciones se piden en Mis compras.
 // Al final, Vencidos, con lo que ya terminó y el botón para volver a comprarlo. Lo devuelto dice Devuelto y no lo ofrece.
 // Esa sección se pide aparte y si falla, o el servidor todavía no tiene my_expired_access, simplemente no sale
 import { CalendarClock, Check } from 'lucide-react';
 import { useCallback } from 'react';
 import { Link } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import {
+  hasHostedInstructions,
+  instructionsOfOrder,
+  type PaymentInstructions,
+} from '@/data/catalog/paymentInstructions';
 import type { BookingLink } from '@/data/catalog/reviews';
+import type { StoreCatalog } from '@/data/catalog/storeCatalog';
 import {
   pendingOrders,
   type MyCourseLessonsResult,
@@ -33,22 +42,27 @@ import {
   defaultLoadCourseLessons,
   defaultLoadExpiredAccess,
   defaultLoadOrders,
+  defaultLoadPaymentInstructions,
   type LoadBookingLinks,
   type LoadCatalog,
   type LoadCourseLessons,
   type LoadExpiredAccess,
   type LoadOrders,
+  type LoadPaymentInstructions,
 } from './loaders';
 import { daysLeft, EXPIRY_WARNING_DAYS } from './expiry';
 import { MySupportSection } from '@/features/support/MySupportSection';
 import { LoadFailed } from './parts';
 import { ExamBlockLink } from '@/features/partialExam/ExamBlockLink';
+import { PaymentSlipLink } from '@/features/purchase/PaymentSlipLink';
+import { quizGradesPath } from '@/features/quiz/paths';
 import { MySubscriptionSection, type MySubscriptionSectionProps } from './MySubscriptionSection';
 import {
-  blockOfLesson,
+  catalogLessonTotals,
   continueLessonOf,
   courseProgress,
   endsVary,
+  examUnitOf,
   expiredRows,
   type ExpiredRow,
   subjectFirstEnd,
@@ -60,9 +74,23 @@ import { useResolvedSubjects } from './useResolvedSubjects';
 
 const text = contentLaneText.myCourses;
 const NO_SUBJECTS: readonly MySubject[] = [];
+const NO_SLIPS: readonly PaymentInstructions[] = [];
 
-/** La fecha de vencimiento, con el aviso cuando faltan 30 días o menos. first: hay otros accesos que vencen después */
-function Expiry({ endsAt, now, first = false }: { endsAt: string; now: Date; first?: boolean }) {
+/**
+ * La fecha de vencimiento, con el aviso cuando faltan 30 días o menos. first: hay otros accesos que vencen después.
+ * El aviso no ofrece renovar. Dice que se puede comprar otra vez al vencer y lleva a la página de ese curso
+ */
+function Expiry({
+  endsAt,
+  now,
+  first = false,
+  course,
+}: {
+  endsAt: string;
+  now: Date;
+  first?: boolean;
+  course: Pick<MySubject, 'slug' | 'title'>;
+}) {
   const days = daysLeft(endsAt, now);
   const soon = days <= EXPIRY_WARNING_DAYS;
   return soon ? (
@@ -73,8 +101,13 @@ function Expiry({ endsAt, now, first = false }: { endsAt: string; now: Date; fir
       <CalendarClock aria-hidden className="size-4 shrink-0 text-warning" />
       <Badge variant="warning">{text.soonBadge}</Badge>
       <span>{text.expiresSoon(Math.max(days, 0), longDate(endsAt))}</span>
-      <Link to={storePath} className="font-semibold underline underline-offset-4">
-        {text.seeInStore}
+      <span>{text.buyAgainWhenExpired}</span>
+      <Link
+        to={coursePath(course.slug)}
+        aria-label={text.seeCourseFor(course.title)}
+        className="font-semibold underline underline-offset-4"
+      >
+        {text.seeCourse}
       </Link>
     </p>
   ) : (
@@ -140,17 +173,22 @@ function LessonRow({ lesson }: { lesson: MyLesson }) {
 
 /**
  * La tarjeta de un curso (lámina 10). El título, cuántas clases tiene y hasta cuándo, el anillo de avance, la lista de
- * clases con su propio desplazamiento y abajo Simular un parcial y Continúa donde te quedaste
+ * clases con su propio desplazamiento y abajo Mis calificaciones, Simular un parcial y Continúa donde te quedaste
  */
 function CourseCard({
   subject,
   total,
+  catalog,
+  examEnabled,
   now,
   booking,
 }: {
   subject: MySubject;
   /** Clases publicadas del curso. null si no se pudo leer el catálogo */
   total: number | null;
+  /** El catálogo dice qué clases tiene cada unidad. null si no se pudo leer */
+  catalog: StoreCatalog | null;
+  examEnabled: boolean;
   now: Date;
   booking: BookingLink | undefined;
 }) {
@@ -159,7 +197,10 @@ function CourseCard({
   const varies = endsVary(subject);
   const soon = daysLeft(end, now) <= EXPIRY_WARNING_DAYS;
   const next = continueLessonOf(subject);
-  const examBlock = next ? blockOfLesson(subject, next.id) : (subject.blocks[0] ?? null);
+  // El servidor solo arma el simulador con la unidad completa. Sin ella el botón no sale, para no ofrecer algo que
+  // después se rechaza
+  const examBlock = examUnitOf(subject, catalog);
+  const units = subject.blocks.filter((block) => block.lessons.length > 0);
   const percent = courseProgress(subject, total);
   const known = total !== null && total >= lessons.length;
   const date = longDate(end);
@@ -180,7 +221,7 @@ function CourseCard({
           {subject.title}
         </h2>
         <p className="m-0 text-xs text-fg-muted">{access}</p>
-        {soon ? <Expiry endsAt={end} now={now} first={varies} /> : null}
+        {soon ? <Expiry endsAt={end} now={now} first={varies} course={subject} /> : null}
         {booking ? <BookingButton link={booking} /> : null}
       </div>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
@@ -196,7 +237,18 @@ function CourseCard({
         </ul>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-        {examBlock ? <ExamBlockLink blockId={examBlock.id} /> : null}
+        {/* Las calificaciones se guardan por unidad. Con una sola, un enlace. Con varias, uno por unidad */}
+        {units.map((unit) => (
+          <Link
+            key={unit.id}
+            to={quizGradesPath(unit.id)}
+            aria-label={text.gradesFor(units.length === 1 ? subject.title : unit.title)}
+            className="inline-flex min-h-6 items-center text-xs text-primary-ink underline underline-offset-4"
+          >
+            {units.length === 1 ? text.grades : text.gradesOfUnit(unit.title)}
+          </Link>
+        ))}
+        {examBlock ? <ExamBlockLink blockId={examBlock.id} enabled={() => examEnabled} /> : null}
         {next ? (
           <Button asChild>
             <Link to={lessonPath(next.id)} aria-label={text.continueFor(subject.title)}>
@@ -209,7 +261,16 @@ function CourseCard({
   );
 }
 
-function PendingOrders({ orders, now }: { orders: MyOrder[]; now: Date }) {
+function PendingOrders({
+  orders,
+  slips,
+  now,
+}: {
+  orders: MyOrder[];
+  /** Los enlaces a la ficha de cada compra pendiente que el servidor guardó */
+  slips: readonly PaymentInstructions[];
+  now: Date;
+}) {
   const purchase = t.lanes.commerce.purchase;
   return (
     <section aria-labelledby="pagos-en-espera" className="flex flex-col gap-3">
@@ -224,6 +285,7 @@ function PendingOrders({ orders, now }: { orders: MyOrder[]; now: Date }) {
           const title = order.title ?? text.pendingUnknown;
           // Una transferencia SPEI sigue en espera después de su fecha guardada. Una fecha pasada no se dice
           const due = upcomingDue(order.expiresAt, now);
+          const slip = instructionsOfOrder(slips, order.id);
           return (
             <li key={order.id}>
               <Card lift={false} className="flex flex-col gap-1 p-4">
@@ -236,14 +298,19 @@ function PendingOrders({ orders, now }: { orders: MyOrder[]; now: Date }) {
                 {due ? (
                   <p className="text-sm text-fg-muted">{text.pendingUntil(longDate(due))}</p>
                 ) : null}
-                <Button asChild variant="secondary" className="mt-1 self-start">
-                  <Link
-                    to={`${t.lanes.commerce.paths.purchaseResult}?orden=${order.id}`}
-                    aria-label={text.pendingSeeHowFor(title)}
-                  >
-                    {text.pendingSeeHow}
-                  </Link>
-                </Button>
+                {/* Sin enlace guardado, como en una compra con carrito, no se promete mostrar la ficha aquí */}
+                {slip ? null : <p className="text-sm text-fg-muted">{text.pendingNoSlip}</p>}
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  {slip ? <PaymentSlipLink slip={slip} /> : null}
+                  <Button asChild variant="secondary">
+                    <Link
+                      to={`${t.lanes.commerce.paths.purchaseResult}?orden=${order.id}`}
+                      aria-label={text.pendingSeeStatusFor(title)}
+                    >
+                      {text.pendingSeeStatus}
+                    </Link>
+                  </Button>
+                </div>
               </Card>
             </li>
           );
@@ -381,6 +448,10 @@ export interface MyCoursesScreenProps extends MySubscriptionSectionProps {
   loadBookingLinks?: LoadBookingLinks;
   /** El seguimiento por WhatsApp y Meet. Por omisión manda la bandera courseSupport. Apagada no se pide nada */
   supportEnabled?: boolean;
+  /** El enlace a la ficha de cada pago en espera. Solo se pide si hay alguno con OXXO o SPEI */
+  loadPaymentInstructions?: LoadPaymentInstructions;
+  /** Por omisión manda la bandera partialExam. Apagada no sale Simular un parcial */
+  examEnabled?: boolean;
   now?: () => Date;
 }
 
@@ -392,6 +463,8 @@ export function MyCoursesScreen({
   bookingEnabled = isFeatureEnabled('courseBooking'),
   loadBookingLinks = defaultLoadBookingLinks,
   supportEnabled = isFeatureEnabled('courseSupport'),
+  loadPaymentInstructions = defaultLoadPaymentInstructions,
+  examEnabled = isFeatureEnabled('partialExam'),
   now = () => new Date(),
   ...subscription
 }: MyCoursesScreenProps) {
@@ -407,8 +480,24 @@ export function MyCoursesScreen({
       // Y el catálogo, que solo da el total de clases de cada curso
       loadCatalog().catch(() => ({ ok: false as const })),
     ]);
-    return { courses, orders, booking, catalog };
-  }, [loadCourseLessons, loadOrders, bookingEnabled, loadBookingLinks, loadCatalog]);
+    // La ficha solo se pide si hay un pago en espera con OXXO o SPEI. Si falla, el pago se ve igual sin su botón
+    const waiting =
+      orders.ok &&
+      orders.orders.some(
+        (order) => order.status === 'pending' && hasHostedInstructions(order.method),
+      );
+    const slips = waiting
+      ? await loadPaymentInstructions().catch(() => ({ ok: false as const }))
+      : { ok: false as const };
+    return { courses, orders, booking, catalog, slips };
+  }, [
+    loadCourseLessons,
+    loadOrders,
+    bookingEnabled,
+    loadBookingLinks,
+    loadCatalog,
+    loadPaymentInstructions,
+  ]);
   const { state, retry } = useLoaded(load);
   const current = now();
   // El avance del servidor, completado con lo que guardó este dispositivo
@@ -435,15 +524,12 @@ export function MyCoursesScreen({
         link,
       ]),
     );
-    const totalBySubject = new Map(
-      (state.value.catalog.ok ? state.value.catalog.catalog.subjects : []).map((subject) => [
-        subject.id,
-        subject.blocks.reduce((sum, block) => sum + block.lessons.length, 0),
-      ]),
-    );
+    const catalog = state.value.catalog.ok ? state.value.catalog.catalog : null;
+    const totalBySubject = catalogLessonTotals(catalog);
+    const slips = state.value.slips.ok ? state.value.slips.instructions : NO_SLIPS;
     body = (
       <>
-        {pending.length > 0 ? <PendingOrders orders={pending} now={current} /> : null}
+        {pending.length > 0 ? <PendingOrders orders={pending} slips={slips} now={current} /> : null}
         {subjects.length === 0 ? (
           <EmptyState
             title={text.emptyTitle}
@@ -461,6 +547,8 @@ export function MyCoursesScreen({
                 key={subject.id}
                 subject={subject}
                 total={totalBySubject.get(subject.id) ?? null}
+                catalog={catalog}
+                examEnabled={examEnabled}
                 now={current}
                 booking={bookingBySubject.get(subject.id)}
               />
