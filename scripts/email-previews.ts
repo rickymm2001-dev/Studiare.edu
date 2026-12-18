@@ -144,7 +144,7 @@ export function buildPreviews(): Preview[] {
     fromApp(
       'course_payment_expired.html',
       'Ficha de OXXO vencida',
-      'Todavía no sale. Falta el disparador que detecte la ficha vencida',
+      'Cuando una ficha de OXXO que ya había salido vence sin pago',
       'course_payment_expired',
       {
         orderId: EXAMPLE_ORDER,
@@ -153,6 +153,51 @@ export function buildPreviews(): Preview[] {
         method: 'oxxo',
         expiredAt: '2027-01-20T05:59:59+00:00',
       },
+    ),
+    fromApp(
+      'course_payment_expired_spei.html',
+      'Pago por SPEI vencido',
+      'Cuando los datos de una transferencia SPEI vencen sin pago',
+      'course_payment_expired',
+      {
+        orderId: EXAMPLE_ORDER,
+        title: 'Curso de ejemplo',
+        amountMxn: 100,
+        method: 'spei',
+        expiredAt: '2027-01-20T05:59:59+00:00',
+      },
+    ),
+    fromApp(
+      'course_refund_resolved_approved.html',
+      'Solicitud de devolución aprobada',
+      'Cuando el equipo aprueba una solicitud de devolución',
+      'course_refund_resolved',
+      { title: 'Curso de ejemplo', decision: 'approved', route: 'card' },
+    ),
+    fromApp(
+      'course_refund_resolved_rejected.html',
+      'Solicitud de devolución rechazada',
+      'Cuando el equipo rechaza una solicitud de devolución, con el motivo que escribió',
+      'course_refund_resolved',
+      {
+        title: 'Curso de ejemplo',
+        decision: 'rejected',
+        note: 'Motivo de ejemplo escrito por el equipo.',
+      },
+    ),
+    fromApp(
+      'course_refund_done.html',
+      'Devolución hecha y acceso terminado',
+      'Cuando la devolución ya se hizo y el acceso de esa compra terminó',
+      'course_refund_done',
+      { title: 'Curso de ejemplo', route: 'card' },
+    ),
+    fromApp(
+      'course_access_granted.html',
+      'Acceso dado a mano por el equipo',
+      'Cuando un administrador da un acceso a mano y marca Avisarle por correo',
+      'course_access_granted',
+      { scope: 'subject', title: 'Curso de ejemplo', accessEnd: '2027-07-31T18:00:00+00:00' },
     ),
     fromApp(
       'course_access_expiring.html',
@@ -186,6 +231,18 @@ export function buildPreviews(): Preview[] {
         code: 'CODIGO-DE-EJEMPLO',
         discountPct: 10,
         codeLimit: 20,
+      },
+    ),
+    fromApp(
+      'waitlist_course_open.html',
+      'Registro anticipado, el curso ya abrió',
+      'Cuando un administrador avisa desde Encuestas que el curso ya abrió',
+      'waitlist_course_open',
+      {
+        title: 'Curso de ejemplo',
+        slug: 'curso-de-ejemplo',
+        code: 'CODIGO-DE-EJEMPLO',
+        discountPct: 10,
       },
     ),
     fromApp(
