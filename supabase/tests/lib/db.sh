@@ -91,6 +91,8 @@ pg_migrate() {
   # regresan admin_resolve_money_incident, admin_remove_waitlist_entry y las dos funciones de reseñas de exalumnos a su
   # versión anterior, sin los tipos nuevos ni el renglón de bitácora. Vuelve a armar el CHECK de la bitácora con los
   # tipos que ya tenga
+  # 20270122000004_student_emails no redefine ninguna función de otra migración. Va al final para probar que se puede
+  # repetir. Vuelve a armar el CHECK de la bitácora con los tipos que ya tenga y repone sus cuatro disparadores
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -185,7 +187,8 @@ pg_migrate() {
     20270121000008_expired_access \
     20270121000001_account_sanctions \
     20270122000001_instructor_fixes \
-    20270122000002_admin_money_attention; do
+    20270122000002_admin_money_attention \
+    20270122000004_student_emails; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

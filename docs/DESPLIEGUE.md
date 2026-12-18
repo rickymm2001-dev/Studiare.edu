@@ -470,6 +470,30 @@ Pruebas que lo cuidan (scripts/deploy)
   order by p.proname;
   ```
 
+- **20270122000004_student_emails.sql.** Los correos que la plataforma le promete al alumno y que no existían. Siembra cinco tipos de correo (course_refund_resolved, course_refund_done, waitlist_course_open, course_access_granted y course_payment_expired), agrega course_waitlist.open_notice_at, tres disparadores que solo encolan (course_refund_requests_email, course_order_reversals_email y orders_payment_expired_email), uno en la cola de correos (email_outbox_exhausted) y las funciones del panel admin_upcoming_open_preview, admin_notify_upcoming_open y admin_notify_course_access. No redefine ninguna función existente. No cambia ninguna función de pago, de devoluciones ni de webhook, claim_email_batch queda como en b15 y admin_give_course_access queda igual. Suma dos tipos al CHECK de la bitácora del panel sin reemplazar la lista. Va al final de migrations de a2 y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su archivo no lleva comprobación al final, lo que hace lo revisa student_emails_test.sql. Escrita y sin aplicar
+  - Aplicarla no manda ni encola ningún correo. Pero desde ese momento, con email_delivery prendido, cada solicitud de devolución que se apruebe o se rechace, cada devolución hecha y cada ficha de OXXO o SPEI que venza deja su correo en la cola, y send-emails lo manda en su siguiente vuelta. Aplicarla con el envío prendido es empezar a enviar correos a alumnos, así que pide el sí de Ricardo en ese momento
+  - Orden. Primero se vuelve a publicar la Edge Function send-emails, que trae las plantillas nuevas. Después se aplica la migración. Al final se publica la página. Si la migración va antes que la función, un correo de un tipo nuevo queda en la cola como saltado por tipo desconocido y ya no sale. Si la página va antes que la migración, Avisar que ya abrió no logra contar a quién le llegaría y no manda nada, la casilla Avisarle por correo da el acceso y dice que el correo no se pudo mandar, y el texto de Mis compras que promete avisar por correo de la devolución todavía no se cumple
+  - Avisar que ya abrió, en Encuestas, manda un correo a cada persona registrada en ESE curso próximo que no lo ha recibido. La página dice a cuántas personas antes de confirmar. Queda fuera quien ya lo recibió, quien se dio de baja y quien después de registrarse se negó a las finalidades secundarias en el aviso de privacidad de su cuenta. Repetirlo no manda nada dos veces
+  - Antes de avisar de un curso que tiene código de registro anticipado hay que crear el cupón con ese mismo código en Cupones. Sin el cupón vigente la función se niega (coupon_missing) y no manda nada. El porcentaje que dice el correo es el que se le prometió a cada registro, y el del cupón lo pone el admin, así que conviene que sean el mismo
+  - Avisarle por correo, al dar un acceso a mano, viene apagada. Marcada, la página pide confirmar que se manda un correo a una persona. Sale una sola vez por acceso
+  - La ficha vencida avisa de OXXO y de SPEI pagados con Stripe. Una compra de Mercado Pago no entra. Una sesión que venció antes de dar la ficha tampoco avisa, porque no hubo ficha
+  - Los cinco tipos salen en Pausar un tipo de correo. En pausa se encolan y esperan, y salen al reanudar. La ficha vencida de hace más de 7 días ya no sale, eso lo decide send-emails al mandarla. Con el envío apagado ninguno se encola, y lo que pase mientras tanto no se avisa después
+  - Un aviso de pago pendiente que seguía en la cola ya no sale si su compra dejó de estar pendiente (se pagó, venció o se canceló), eso lo marca el disparador de las órdenes. Si su ficha de OXXO ya venció lo salta send-emails
+  - Un correo que se mandó cinco veces sin que la base pudiera cerrarlo ya no se queda escondido en la cola. El quinto reclamo lo deja en Correos fallidos, y desde ahí se puede volver a intentar. Durante ese quinto envío, unos segundos, el correo se ve como fallido aunque después quede enviado
+  - No se redefine claim_email_batch a propósito. Es del plan b15, y la herramienta de despliegue pide que un plan lleve toda migración que redefine sus funciones. Esta no puede ir en b15 porque toca tablas de pregrado
+  - Esta consulta de solo lectura confirma, después de aplicarla, que los tipos, los disparadores y las funciones quedaron puestos y que las del panel están cerradas a quien no tiene sesión
+
+  ```sql
+  select
+    (select count(*) from public.email_kinds where kind in ('course_refund_resolved', 'course_refund_done',
+       'waitlist_course_open', 'course_access_granted', 'course_payment_expired')) as tipos_sembrados,
+    (select count(*) from pg_trigger t where not t.tgisinternal and t.tgname in ('course_refund_requests_email',
+       'course_order_reversals_email', 'orders_payment_expired_email', 'email_outbox_exhausted')) as disparadores_puestos,
+    has_function_privilege('anon', 'public.admin_notify_upcoming_open(uuid, text)', 'execute') as anonimo_avisa,
+    has_function_privilege('authenticated', 'public.claim_email_batch(integer)', 'execute') as sesion_reclama_la_cola,
+    has_function_privilege('service_role', 'public.claim_email_batch(integer)', 'execute') as servidor_reclama_la_cola;
+  ```
+
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
 
