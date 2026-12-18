@@ -1044,6 +1044,45 @@ export async function installCourseServer(
     }));
   };
 
+  // El buscador de compras. Filtra por lo que la pantalla manda de estado, forma de pago y correo. Las fechas y el
+  // identificador de la pasarela los prueba supabase/tests/admin_order_search_test.sql contra la base
+  const adminSearchOrders = (caller: Caller | null, args: Record<string, unknown>) => {
+    requireAdmin(caller);
+    const status = (args.p_status as string | null | undefined) ?? null;
+    const method = (args.p_method as string | null | undefined) ?? null;
+    const email = ((args.p_email as string | null | undefined) ?? '').trim().toLowerCase();
+    const all = orders.filter(
+      (order) =>
+        (status === null || order.status === status) &&
+        (method === null || order.method === method) &&
+        (email === '' || (emailOfId(order.userId) ?? '').toLowerCase().includes(email)),
+    );
+    const offset = Number(args.p_offset ?? 0);
+    const limit = Number(args.p_limit ?? 25);
+    return all.slice(offset, offset + limit).map((order) => ({
+      id: order.id,
+      user_id: order.userId,
+      alias: aliasOf(order.userId),
+      email: emailOfId(order.userId),
+      kind: productOf(order.productId)?.kind ?? 'subject',
+      title: orderTitle(order),
+      list_price_mxn: order.listPriceMxn,
+      credits_applied_mxn: order.creditsMxn ?? 0,
+      discount_mxn: 0,
+      charged_mxn: order.chargedMxn,
+      method: order.method,
+      provider: null,
+      status: order.status,
+      created_at: order.createdAt,
+      paid_at: order.paidAt,
+      expires_at: order.expiresAt,
+      coupon_code: null,
+      checkout_id: null,
+      incident_count: 0,
+      total: all.length,
+    }));
+  };
+
   const adminProducts = (caller: Caller) => {
     requireAdmin(caller);
     return world.products.flatMap((product) => {
@@ -1564,6 +1603,7 @@ export async function installCourseServer(
     admin_give_course_access: giveCourseAccess,
     admin_revoke_course_access: revokeCourseAccess,
     admin_list_orders: adminOrders,
+    admin_search_orders: adminSearchOrders,
     admin_list_order_incidents: (caller) => {
       requireAdmin(caller);
       return [];

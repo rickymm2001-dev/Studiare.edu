@@ -294,6 +294,10 @@
         "anonimo_lee_calificaciones": false,
         "sesion_lee_las_suyas": true
       }
+    },
+    {
+      "file": "supabase/migrations/20270121000003_admin_order_search.sql",
+      "note": "Buscador de compras y detalle de una orden, de la auditoría de paneles del 17 de diciembre de 2026. Agrega admin_search_orders (por parte del correo del alumno, rango de fechas en la hora de la plataforma, estado, forma de pago e identificador de la pasarela, con páginas y tope de 1000 renglones por llamada) y admin_order_detail (qué se compró con sus nombres, montos, cupón, pasarela e identificadores, fechas, el acceso que generó con su vigencia, la solicitud de devolución, la reversa y la última disputa). Las dos son de solo lectura, security definer con search_path fijo, piden course_admin_gate y solo las ejecuta authenticated. No redefine nada, sin tablas ni datos, sin drop ni delete. No hay que volver a publicar ninguna Edge Function. La página nueva funciona sin ella (la lista de compras cae al filtro por estado y avisa que falta la actualización del servidor), así que el orden entre publicar y aplicar no importa. Escrita y sin aplicar. Pide el sí de Ricardo"
     }
   ],
   "functions": [

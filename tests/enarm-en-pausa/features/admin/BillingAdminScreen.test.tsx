@@ -208,6 +208,8 @@ describe('Admin, Pagos', () => {
     expect(await within(card).findByText('ANA LÓPEZ')).toBeVisible();
     expect(within(card).getByText(text.invoices.rfc('XAXX010101000'))).toBeVisible();
     await typing.click(within(card).getByRole('button', { name: text.invoices.markIssued }));
+    // Marcar emitida pide confirmar
+    await typing.click(within(card).getByRole('button', { name: 'Sí, marcar emitida' }));
     expect(await within(card).findByText(text.invoices.markedIssued('Ana'))).toBeVisible();
     expect(calls).toContainEqual([
       'admin_set_invoice_status',

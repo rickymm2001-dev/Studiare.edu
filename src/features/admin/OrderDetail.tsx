@@ -1,0 +1,311 @@
+// El detalle de una compra, debajo de su renglón. Qué se compró con sus nombres, monto y moneda, cupón, pasarela e
+// identificadores, fechas, el acceso que generó con su vigencia y si tiene devolución. Solo lee. Sirve para contestar
+// «pagué y no tengo acceso», así que una pagada sin acceso se dice con todas sus letras. El enlace a la ficha del alumno
+// lleva su cuenta en el estado de la navegación y no en la dirección. Si el servidor todavía no tiene el detalle
+// (la migración sin aplicar) lo dice claro y deja a la vista lo que ya trae la lista
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import type { AdminOrder } from '@/data/admin/courses/courseAdminApi';
+import { formatMxn } from '@/data/admin/courses/money';
+import type { OrderDetail, OrderSearchApi } from '@/data/admin/orders/types';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { Badge } from '@/ui/components/badge';
+import { LoadingState } from '@/ui/states/states';
+import { FailureNotice } from './CourseAdminShared';
+import { text, type Failure } from './courseAdminState';
+import { showDate } from './courseAdminDates';
+import { targetState } from './panelTarget';
+
+const copy = text.orders;
+const labels = copy.detail;
+
+type DetailState =
+  | { status: 'loading' }
+  | { status: 'failed'; failure: Failure }
+  | { status: 'unavailable' }
+  | { status: 'ready'; value: OrderDetail | null };
+
+const named = (map: Record<string, string>, key: string | null): string | null =>
+  key === null ? null : (map[key] ?? key);
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h4 className="text-sm font-bold">{title}</h4>
+      {children}
+    </div>
+  );
+}
+
+function Facts({ children }: { children: ReactNode }) {
+  return <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">{children}</dl>;
+}
+
+/** Un dato con su etiqueta. Sin valor no sale, salvo que se pida decir que falta */
+function Fact({
+  label,
+  value,
+  always = false,
+}: {
+  label: string;
+  value: ReactNode;
+  always?: boolean;
+}) {
+  if ((value === null || value === '') && !always) return null;
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-fg-muted">{label}</dt>
+      <dd className="text-sm [overflow-wrap:anywhere]">
+        {value === null || value === '' ? labels.none : value}
+      </dd>
+    </div>
+  );
+}
+
+const date = (iso: string | null): string | null => (iso === null ? null : showDate(iso));
+
+function Student({ order }: { order: Pick<AdminOrder, 'userId' | 'alias' | 'email'> }) {
+  return (
+    <Group title={labels.studentTitle}>
+      <p className="text-sm">
+        <span className="font-semibold">{order.alias ?? '—'}</span>
+        {order.email ? <span className="block text-fg-muted">{order.email}</span> : null}
+      </p>
+      <Link
+        to={panelsNav.paths.adminPeople}
+        state={targetState({
+          person: { userId: order.userId, email: order.email, alias: order.alias },
+        })}
+        aria-label={labels.personFor(order.alias ?? order.email ?? '—')}
+        className="inline-flex min-h-touch items-center self-start text-sm font-semibold text-primary-ink underline underline-offset-2"
+      >
+        {labels.person}
+      </Link>
+    </Group>
+  );
+}
+
+function AccessGroup({ detail }: { detail: OrderDetail }) {
+  const access = detail.access;
+  if (access === null) {
+    const missing = detail.status === 'paid' && detail.kind !== 'plan';
+    return (
+      <Group title={labels.accessTitle}>
+        {missing ? (
+          <p role="alert" className="rounded-md bg-danger-soft p-3 text-sm font-medium text-danger">
+            {labels.accessMissing}
+          </p>
+        ) : (
+          <p className="text-sm text-fg-muted">
+            {detail.kind === 'plan' ? labels.accessByPlan : labels.accessNone}
+          </p>
+        )}
+      </Group>
+    );
+  }
+  return (
+    <Group title={labels.accessTitle}>
+      <Facts>
+        <Fact
+          label={labels.accessState}
+          value={
+            <Badge variant={access.state === 'active' ? 'success' : 'neutral'}>
+              {labels.accessStates[access.state]}
+            </Badge>
+          }
+        />
+        <Fact label={labels.accessScope} value={named(text.scopes, access.scope)} />
+        <Fact label={labels.accessFrom} value={date(access.startsAt)} />
+        <Fact label={labels.accessUntil} value={date(access.endsAt)} />
+        <Fact
+          label={labels.accessRevoked}
+          value={
+            access.revokedAt === null
+              ? null
+              : [date(access.revokedAt), named(labels.revokeReasons, access.revokeReason)]
+                  .filter(Boolean)
+                  .join('. ')
+          }
+        />
+      </Facts>
+    </Group>
+  );
+}
+
+function RefundGroup({ detail }: { detail: OrderDetail }) {
+  const { refund, reversal, dispute } = detail;
+  if (refund === null && reversal === null && dispute === null) {
+    return (
+      <Group title={labels.refundTitle}>
+        <p className="text-sm text-fg-muted">{labels.refundNone}</p>
+      </Group>
+    );
+  }
+  return (
+    <Group title={labels.refundTitle}>
+      <Facts>
+        {refund ? (
+          <>
+            <Fact
+              label={labels.refundRequest}
+              value={[
+                named(labels.refundStatuses, refund.status),
+                refund.isException ? labels.refundException : null,
+              ]
+                .filter(Boolean)
+                .join('. ')}
+            />
+            <Fact label={labels.refundRequested} value={date(refund.requestedAt)} />
+            <Fact label={labels.refundResolved} value={date(refund.resolvedAt)} />
+            <Fact label={labels.refundPayout} value={named(labels.payouts, refund.payout)} />
+            <Fact label={labels.refundId} value={refund.stripeRefundId} />
+            <Fact label={labels.transferRef} value={refund.transferReference} />
+            <Fact label={labels.transferredAt} value={date(refund.transferredAt)} />
+          </>
+        ) : null}
+        {reversal ? (
+          <Fact
+            label={labels.reversal}
+            value={`${named(labels.reversals, reversal.reason) ?? ''}. ${showDate(reversal.createdAt)}`}
+          />
+        ) : null}
+        {dispute ? (
+          <Fact
+            label={labels.dispute}
+            value={`${named(labels.disputes, dispute.kind) ?? ''}. ${showDate(dispute.createdAt)}`}
+          />
+        ) : null}
+      </Facts>
+    </Group>
+  );
+}
+
+function FullDetail({ detail }: { detail: OrderDetail }) {
+  return (
+    <>
+      <Group title={labels.whatTitle}>
+        <Facts>
+          <Fact
+            label={labels.product}
+            value={
+              <span className="flex flex-wrap items-center gap-2">
+                <span>{detail.title ?? '—'}</span>
+                <Badge>{named(copy.kinds, detail.kind)}</Badge>
+              </span>
+            }
+          />
+          <Fact label={labels.block} value={detail.blockTitle} />
+          <Fact label={labels.subject} value={detail.subjectTitle} />
+          <Fact
+            label={labels.accessMonths}
+            value={detail.accessMonths === null ? null : labels.months(detail.accessMonths)}
+          />
+        </Facts>
+      </Group>
+      <Group title={labels.moneyTitle}>
+        <Facts>
+          <Fact label={labels.charged} value={formatMxn(detail.chargedMxn)} />
+          <Fact label={labels.currency} value={detail.currency} />
+          <Fact label={labels.listPrice} value={formatMxn(detail.listPriceMxn)} />
+          <Fact
+            label={labels.credits}
+            value={detail.creditsAppliedMxn > 0 ? formatMxn(detail.creditsAppliedMxn) : null}
+          />
+          <Fact
+            label={labels.discount}
+            value={detail.discountMxn > 0 ? formatMxn(detail.discountMxn) : null}
+          />
+          <Fact label={labels.coupon} value={detail.couponCode ?? labels.noCoupon} />
+          {detail.checkoutItems !== null && detail.checkoutChargedMxn !== null ? (
+            <Fact
+              label={labels.cartCharged(detail.checkoutItems)}
+              value={formatMxn(detail.checkoutChargedMxn)}
+            />
+          ) : null}
+        </Facts>
+      </Group>
+      <Group title={labels.gatewayTitle}>
+        <Facts>
+          <Fact label={labels.method} value={named(copy.methods, detail.method)} always />
+          <Fact label={labels.provider} value={named(labels.providers, detail.provider)} always />
+          <Fact label={labels.paymentId} value={detail.paymentIntentId} always />
+          <Fact label={labels.sessionId} value={detail.checkoutSessionId} always />
+          <Fact label={labels.orderId} value={detail.id} />
+          <Fact label={labels.checkoutId} value={detail.checkoutId} />
+        </Facts>
+      </Group>
+      <Group title={labels.datesTitle}>
+        <Facts>
+          <Fact label={labels.created} value={date(detail.createdAt)} />
+          <Fact label={labels.paid} value={date(detail.paidAt) ?? labels.notPaid} />
+          <Fact label={labels.expires} value={date(detail.expiresAt)} />
+          <Fact label={labels.updated} value={date(detail.updatedAt)} />
+          <Fact
+            label={labels.incidents}
+            value={detail.incidentCount > 0 ? copy.incidents(detail.incidentCount) : null}
+          />
+        </Facts>
+      </Group>
+      <AccessGroup detail={detail} />
+      <RefundGroup detail={detail} />
+    </>
+  );
+}
+
+export function OrderDetailPanel({
+  order,
+  load,
+}: {
+  /** El renglón de la lista. Da el alumno y lo básico aunque el detalle no llegue */
+  order: AdminOrder;
+  load: OrderSearchApi['detail'];
+}) {
+  const [state, setState] = useState<DetailState>({ status: 'loading' });
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let stopped = false;
+    void load(order.id).then((result) => {
+      if (stopped) return;
+      if (result.ok) setState({ status: 'ready', value: result.value });
+      else if (result.reason === 'unavailable') setState({ status: 'unavailable' });
+      else
+        setState({ status: 'failed', failure: { reason: result.reason, message: result.message } });
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [load, order.id, tick]);
+
+  return (
+    <section
+      aria-label={labels.regionLabel(order.title ?? '—')}
+      className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4"
+    >
+      <Student order={order} />
+      {state.status === 'loading' ? <LoadingState /> : null}
+      {state.status === 'failed' ? (
+        <FailureNotice
+          failure={state.failure}
+          onRetry={() => {
+            setState({ status: 'loading' });
+            setTick((value) => value + 1);
+          }}
+        />
+      ) : null}
+      {state.status === 'unavailable' ? (
+        <p
+          role="status"
+          className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning"
+        >
+          {labels.unavailable}
+        </p>
+      ) : null}
+      {state.status === 'ready' && state.value === null ? (
+        <p className="text-sm text-fg-muted">{labels.missing}</p>
+      ) : null}
+      {state.status === 'ready' && state.value !== null ? (
+        <FullDetail detail={state.value} />
+      ) : null}
+    </section>
+  );
+}

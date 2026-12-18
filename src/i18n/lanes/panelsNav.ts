@@ -28,6 +28,7 @@ export const panelsNav = {
     alumni: 'exalumnos',
     blog: 'blog',
     support: 'seguimiento',
+    site: 'sitio',
   },
   /** Lo que se abre desde la derecha, sobre los paneles */
   adminDrawers: { alerts: 'avisos', settings: 'ajustes' },

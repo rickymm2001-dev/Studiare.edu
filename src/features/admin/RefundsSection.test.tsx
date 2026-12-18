@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 // Devoluciones de cursos, dentro del panel Ventas. Solicitudes con sus datos, aprobar y rechazar con motivo, devolver el
 // dinero, transferencias pendientes, cobros por revisar y, plegadas al final, las rechazadas y las excepciones
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MoneyIncident, RefundQueueRow } from '@/data/admin/courseRefundsAdmin';
 import { t } from '@/i18n/es-MX';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { RefundsSection, type CourseRefundsApi } from './RefundsSection';
 
 afterEach(cleanup);
@@ -23,6 +24,7 @@ const unfold = async (title: string) => {
   fireEvent.click(await screen.findByText(title, { selector: 'summary span' }));
 };
 const text = commerceLaneText.refunds.admin;
+const dismissConfirm = panelsLaneText.courseAdmin.confirms.dismissCharge;
 const U = '11111111-1111-4111-8111-111111111111';
 
 const request = (patch: Partial<RefundQueueRow> = {}): RefundQueueRow => ({
@@ -290,10 +292,39 @@ describe('Admin, devoluciones de cursos', () => {
       target: { value: 'Ya se devolvió en Stripe' },
     });
     fireEvent.click(await screen.findByRole('button', { name: text.dismiss }));
+    // Descartar no se deshace, así que un clic no basta
+    expect(fake.dismiss).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: dismissConfirm.confirm }));
     await waitFor(() => {
       expect(fake.dismiss).toHaveBeenCalledWith(7, 'Ya se devolvió en Stripe');
     });
     expect(await screen.findByText(text.dismissDone)).toBeInTheDocument();
+  });
+
+  it('descartar un cobro pide confirmar con el motivo a la vista, y cancelar no descarta', async () => {
+    const fake = api([], [incident]);
+    show(fake);
+    fireEvent.change(await screen.findByLabelText(text.dismissNote), {
+      target: { value: '  Era una prueba  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: text.dismiss }));
+    const dialog = screen.getByRole('alertdialog', { name: dismissConfirm.title });
+    expect(dialog).toHaveFocus();
+    expect(dialog).toHaveTextContent('«Era una prueba»');
+    expect(dialog).toHaveTextContent('No se puede deshacer');
+    // Con la confirmación abierta no se cambia el motivo ni se pide otra cosa
+    expect(screen.getByLabelText(text.dismissNote)).toBeDisabled();
+    expect(screen.getByRole('button', { name: text.refundIncident })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(fake.dismiss).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(text.dismissNote)).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: text.dismiss }));
+    fireEvent.click(screen.getByRole('button', { name: dismissConfirm.confirm }));
+    await waitFor(() => {
+      expect(fake.dismiss).toHaveBeenCalledWith(7, 'Era una prueba');
+    });
+    expect(fake.dismiss).toHaveBeenCalledTimes(1);
   });
 
   it('abre una excepción con motivo escrito', async () => {

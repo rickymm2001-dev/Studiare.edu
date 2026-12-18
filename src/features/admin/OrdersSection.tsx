@@ -1,26 +1,40 @@
-// Las compras, dentro del panel Ventas. Cada una con su alumno, su monto, su método y su estado, con filtro, y aparte el
-// historial de avisos de pago, que solo se lee. Lo que pide una decisión sale arriba, en lo que falta por resolver.
+// Las compras, dentro del panel Ventas. Un buscador por correo del alumno, fechas, estado, forma de pago e identificador
+// de la pasarela, con el detalle de cada compra debajo de su renglón y el resultado para bajar en CSV, y aparte el
+// historial de avisos de pago. Todo aquí solo se lee. Lo que pide una decisión sale arriba, en lo que falta por resolver.
+// Si el servidor todavía no tiene el buscador (la migración sin aplicar) sale la lista de antes, con su filtro por estado.
 // Una pendiente que no tiene ficha (tarjeta, o Mercado Pago antes de sacar la ficha) dice «Sin terminar» y no «Por
 // cobrar», porque el alumno abrió la página de pago y no terminó
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { hasPaymentSlip } from '@/data/catalog/myCourses';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
 import { COURSE_ADMIN_PAGE_SIZE, type AdminOrder } from '@/data/admin/courses/courseAdminApi';
 import { formatMxn } from '@/data/admin/courses/money';
 import { ORDER_STATUSES, type OrderStatus } from '@/data/admin/courses/schemas';
+import { orderSearchApi } from '@/data/admin/orders/api';
+import {
+  NO_ORDER_FILTERS,
+  ORDER_METHODS,
+  type OrderMethod,
+  type OrderSearchApi,
+  type OrderSearchFilters,
+} from '@/data/admin/orders/types';
 import { salesInsightsApi } from '@/data/admin/sales/api';
 import type { SalesInsightsApi } from '@/data/admin/sales/types';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Disclosure } from '@/ui/components/disclosure';
 import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
-import { SelectField } from '@/ui/components/field';
+import { SelectField, TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
-import { FailureNotice, Pager, Panel } from './CourseAdminShared';
-import { text, useCourseAdminLoad } from './courseAdminState';
-import { showDate } from './courseAdminDates';
+import { ActionNote, FailureNotice, Pager, Panel } from './CourseAdminShared';
+import { OrderDetailPanel } from './OrderDetail';
+import { failureText, text, useActionNote, useCourseAdminLoad } from './courseAdminState';
+import { showDate, todayInMerida } from './courseAdminDates';
+import { downloadTextFile } from './downloadTextFile';
+import { buildOrdersCsv, collectOrders } from './ordersCsv';
 
 const copy = text.orders;
+const search = copy.search;
 
 const STATUS_VARIANT: Record<OrderStatus, 'success' | 'warning' | 'danger' | 'neutral'> = {
   pending: 'warning',
@@ -127,14 +141,71 @@ const COLUMNS: readonly ResultColumn<AdminOrder>[] = [
   },
 ];
 
+/** Los renglones con su botón de detalle, que se abre debajo de la compra */
+function OrderRows({
+  caption,
+  rows,
+  loadDetail,
+}: {
+  caption: string;
+  rows: readonly AdminOrder[];
+  loadDetail: OrderSearchApi['detail'];
+}) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const columns = useMemo<readonly ResultColumn<AdminOrder>[]>(
+    () => [
+      ...COLUMNS,
+      {
+        id: 'actions',
+        header: search.colActions,
+        actions: true,
+        cell: (order) => {
+          const open = order.id === openId;
+          const who = order.alias ?? order.email ?? '—';
+          return (
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-expanded={open}
+              aria-label={(open ? copy.detail.closeFor : copy.detail.openFor)(
+                order.title ?? '—',
+                who,
+              )}
+              onClick={() => {
+                setOpenId(open ? null : order.id);
+              }}
+            >
+              {open ? copy.detail.close : copy.detail.open}
+            </Button>
+          );
+        },
+      },
+    ],
+    [openId],
+  );
+  return (
+    <ResultTable
+      caption={caption}
+      rows={rows}
+      rowKey={(order) => order.id}
+      columns={columns}
+      detail={(order) =>
+        order.id === openId ? <OrderDetailPanel order={order} load={loadDetail} /> : null
+      }
+    />
+  );
+}
+
 /** La compra de un aviso, sola, con la salida para ver todas */
 function OneOrder({
   orderId,
   load,
+  loadDetail,
   onShowAll,
 }: {
   orderId: string;
   load: SalesInsightsApi['order'];
+  loadDetail: OrderSearchApi['detail'];
   onShowAll: () => void;
 }) {
   const order = useCourseAdminLoad(() => load(orderId), orderId);
@@ -154,12 +225,7 @@ function OneOrder({
           <p className="text-sm text-fg-muted">{copy.oneMissing}</p>
         ) : null}
         {order.state.status === 'ready' && order.state.value !== null ? (
-          <ResultTable
-            caption={copy.oneTitle}
-            rows={[order.state.value]}
-            rowKey={(row) => row.id}
-            columns={COLUMNS}
-          />
+          <OrderRows caption={copy.oneTitle} rows={[order.state.value]} loadDetail={loadDetail} />
         ) : null}
         <Button variant="secondary" size="sm" className="self-start" onClick={onShowAll}>
           {copy.showAll}
@@ -175,19 +241,22 @@ export function OrdersSection({
   api = courseAdminApi,
   orderId,
   loadOrder = orderFromBase,
+  searchApi = orderSearchApi,
 }: {
   api?: CourseAdminApi;
-  /** La compra a la que lleva un aviso. Sin ella salen todas */
+  /** La compra a la que lleva un aviso. Sin ella sale el buscador */
   orderId?: string | undefined;
   loadOrder?: SalesInsightsApi['order'];
+  searchApi?: OrderSearchApi;
 }) {
   const [showAll, setShowAll] = useState(orderId === undefined);
   return showAll || orderId === undefined ? (
-    <AllOrders api={api} />
+    <AllOrders api={api} searchApi={searchApi} />
   ) : (
     <OneOrder
       orderId={orderId}
       load={loadOrder}
+      loadDetail={searchApi.detail}
       onShowAll={() => {
         setShowAll(true);
       }}
@@ -195,47 +264,257 @@ export function OrdersSection({
   );
 }
 
-function AllOrders({ api }: { api: CourseAdminApi }) {
-  const [status, setStatus] = useState<OrderStatus | ''>('');
+interface FilterErrors {
+  email: string | null;
+  dates: string | null;
+  reference: string | null;
+}
+
+const NO_ERRORS: FilterErrors = { email: null, dates: null, reference: null };
+
+/** Lo que la base rechazaría, dicho junto a su campo antes de mandar nada */
+function checkFilters(filters: OrderSearchFilters): FilterErrors {
+  const email = filters.email.trim();
+  const reference = filters.reference.trim();
+  return {
+    email: email !== '' && email.length < 3 ? search.emailShort : null,
+    dates:
+      filters.from !== '' && filters.to !== '' && filters.from > filters.to
+        ? search.datesOrder
+        : null,
+    reference: reference !== '' && reference.length < 4 ? search.referenceShort : null,
+  };
+}
+
+const hasFilters = (filters: OrderSearchFilters): boolean =>
+  JSON.stringify(filters) !== JSON.stringify(NO_ORDER_FILTERS);
+
+interface LoadedOrders {
+  rows: AdminOrder[];
+  total: number;
+}
+
+function AllOrders({ api, searchApi }: { api: CourseAdminApi; searchApi: OrderSearchApi }) {
+  const [draft, setDraft] = useState<OrderSearchFilters>(NO_ORDER_FILTERS);
+  const [applied, setApplied] = useState<OrderSearchFilters>(NO_ORDER_FILTERS);
+  const [errors, setErrors] = useState<FilterErrors>(NO_ERRORS);
   const [page, setPage] = useState(0);
-  const orders = useCourseAdminLoad(
-    () => api.listOrders({ status: status === '' ? null : status, page }),
-    `${status}-${String(page)}`,
+  // El servidor todavía no tiene el buscador (la migración sin aplicar). Sale la lista de antes, con su filtro por estado
+  const [legacy, setLegacy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const { note, setNote } = useActionNote();
+  const appliedKey = JSON.stringify(applied);
+  const orders = useCourseAdminLoad<LoadedOrders>(
+    async () => {
+      if (!legacy) {
+        const found = await searchApi.search(applied, {
+          limit: COURSE_ADMIN_PAGE_SIZE,
+          offset: page * COURSE_ADMIN_PAGE_SIZE,
+        });
+        if (found.ok) return found;
+        if (found.reason !== 'unavailable') return found;
+        setLegacy(true);
+      }
+      return api.listOrders({ status: applied.status, page });
+    },
+    `${appliedKey}-${String(page)}`,
   );
+
+  const apply = (next: OrderSearchFilters) => {
+    const found = checkFilters(next);
+    setErrors(found);
+    if (found.email !== null || found.dates !== null || found.reference !== null) return;
+    const clean = { ...next, email: next.email.trim(), reference: next.reference.trim() };
+    setNote(null);
+    // Buscar otra vez lo mismo vuelve a leer, por si entró un pago mientras tanto
+    if (JSON.stringify(clean) === appliedKey && page === 0) orders.reload();
+    setApplied(clean);
+    setPage(0);
+  };
+
+  const change = (patch: Partial<OrderSearchFilters>, now = false) => {
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    if (now) apply(next);
+  };
+
+  const download = async () => {
+    setExporting(true);
+    setNote(null);
+    const all = await collectOrders(searchApi.search, applied);
+    setExporting(false);
+    if (!all.ok) {
+      setNote({
+        kind: 'error',
+        text: all.reason === 'unavailable' ? copy.exportCsv.failed : failureText(all),
+      });
+      return;
+    }
+    downloadTextFile(
+      copy.exportCsv.filename(todayInMerida()),
+      buildOrdersCsv(all.value.rows),
+      'text/csv',
+    );
+    const count = all.value.rows.length;
+    setNote({
+      kind: 'ok',
+      text:
+        count < all.value.total
+          ? copy.exportCsv.capped(count, all.value.total)
+          : copy.exportCsv.done(count),
+    });
+  };
+
+  const statusField = (
+    <SelectField
+      label={legacy ? copy.filterLabel : search.statusLabel}
+      value={draft.status ?? ''}
+      options={[
+        { value: '', label: legacy ? copy.filterAll : search.statusAll },
+        ...ORDER_STATUSES.map((value) => ({ value, label: copy.statuses[value] })),
+      ]}
+      onChange={(event) => {
+        const value = event.target.value;
+        change({ status: value === '' ? null : (value as OrderStatus) }, true);
+      }}
+    />
+  );
+  const ready = orders.state.status === 'ready' ? orders.state.value : null;
 
   return (
     <Panel title={copy.title}>
-      <SelectField
-        className="max-w-xs"
-        label={copy.filterLabel}
-        value={status}
-        options={[
-          { value: '', label: copy.filterAll },
-          ...ORDER_STATUSES.map((value) => ({ value, label: copy.statuses[value] })),
-        ]}
-        onChange={(event) => {
-          setStatus(event.target.value as OrderStatus | '');
-          setPage(0);
-        }}
-      />
+      {legacy ? (
+        <>
+          <p
+            role="status"
+            className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning"
+          >
+            {search.legacy}
+          </p>
+          <div className="max-w-xs">{statusField}</div>
+        </>
+      ) : (
+        <form
+          aria-label={search.formLabel}
+          noValidate
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            apply(draft);
+          }}
+        >
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <TextField
+              label={search.emailLabel}
+              hint={search.emailHint}
+              error={errors.email}
+              inputMode="email"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={254}
+              value={draft.email}
+              onChange={(event) => {
+                change({ email: event.target.value });
+              }}
+            />
+            <TextField
+              label={search.fromLabel}
+              hint={search.datesHint}
+              error={errors.dates}
+              type="date"
+              value={draft.from}
+              onChange={(event) => {
+                change({ from: event.target.value });
+              }}
+            />
+            <TextField
+              label={search.toLabel}
+              type="date"
+              value={draft.to}
+              onChange={(event) => {
+                change({ to: event.target.value });
+              }}
+            />
+            {statusField}
+            <SelectField
+              label={search.methodLabel}
+              value={draft.method ?? ''}
+              options={[
+                { value: '', label: search.methodAll },
+                ...ORDER_METHODS.map((value) => ({ value, label: copy.methods[value] })),
+              ]}
+              onChange={(event) => {
+                const value = event.target.value;
+                change({ method: value === '' ? null : (value as OrderMethod) }, true);
+              }}
+            />
+            <TextField
+              label={search.referenceLabel}
+              hint={search.referenceHint}
+              error={errors.reference}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={255}
+              value={draft.reference}
+              onChange={(event) => {
+                change({ reference: event.target.value });
+              }}
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm">
+              {search.submit}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!hasFilters(draft) && !hasFilters(applied)}
+              onClick={() => {
+                setDraft(NO_ORDER_FILTERS);
+                apply(NO_ORDER_FILTERS);
+              }}
+            >
+              {search.clear}
+            </Button>
+          </div>
+        </form>
+      )}
       {orders.state.status === 'loading' ? <LoadingState /> : null}
       {orders.state.status === 'failed' ? (
         <FailureNotice failure={orders.state.failure} onRetry={orders.reload} />
       ) : null}
-      {orders.state.status === 'ready' && orders.state.value.rows.length === 0 ? (
-        <p className="text-sm text-fg-muted">{status === '' ? copy.emptyAll : copy.empty}</p>
+      {ready !== null && ready.rows.length === 0 ? (
+        <p className="text-sm text-fg-muted">
+          {!hasFilters(applied) ? copy.emptyAll : legacy ? copy.empty : search.empty}
+        </p>
       ) : null}
-      {orders.state.status === 'ready' && orders.state.value.rows.length > 0 ? (
+      {ready !== null && ready.rows.length > 0 ? (
         <>
-          <ResultTable
-            caption={copy.title}
-            rows={orders.state.value.rows}
-            rowKey={(order) => order.id}
-            columns={COLUMNS}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p role="status" className="text-sm text-fg-muted">
+              {search.found(ready.total)}
+            </p>
+            {legacy ? null : (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={exporting}
+                onClick={() => {
+                  void download();
+                }}
+              >
+                {exporting ? copy.exportCsv.busy : copy.exportCsv.button}
+              </Button>
+            )}
+          </div>
+          <ActionNote note={note} />
+          <OrderRows caption={copy.title} rows={ready.rows} loadDetail={searchApi.detail} />
           <Pager
             page={page}
-            total={orders.state.value.total}
+            total={ready.total}
             pageSize={COURSE_ADMIN_PAGE_SIZE}
             onPage={setPage}
           />

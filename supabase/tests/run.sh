@@ -209,6 +209,10 @@ psql_run -f "$here/playback_binge_alert_test.sql"
 # intentos propios sin respuestas, Mis calificaciones por curso, quién ya no tiene acceso y que nada se escribe. Prefijo mq y
 # se deshace entera
 psql_run -f "$here/my_quiz_attempts_test.sql"
+# Buscador de compras y detalle de una orden (20270121000003_admin_order_search.sql). Por correo, fechas, estado, forma de
+# pago e identificador de la pasarela, las páginas, el detalle con su acceso y su devolución, y que solo lean. Prefijo 0b y
+# se deshace entera
+psql_run -f "$here/admin_order_search_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
