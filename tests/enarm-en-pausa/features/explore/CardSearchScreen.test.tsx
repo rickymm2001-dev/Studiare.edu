@@ -442,7 +442,7 @@ describe('Buscar tarjetas', () => {
     expect(screen.queryByText(/Cambios Mínimos/)).toBeNull();
     await typing.click(within(panel).getByRole('button', { name: text.panel.suspend }));
     expect(await within(panel).findByText(text.panel.suspended)).toBeVisible();
-    expect(within(panel).getByRole('button', { name: text.panel.resume })).toBeVisible();
+    expect(await within(panel).findByRole('button', { name: text.panel.resume })).toBeVisible();
   });
 
   it('reiniciar desde el panel no pierde el foco', async () => {
