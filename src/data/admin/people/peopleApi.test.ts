@@ -196,6 +196,7 @@ describe('createPeopleApi', () => {
       ['active_subscription', 'delete_active_subscription'],
       ['has_paid_orders', 'delete_has_paid_orders'],
       ['has_open_order', 'delete_has_open_order'],
+      ['has_commission_balance', 'delete_has_commission_balance'],
       ['account_missing', 'account_missing'],
       ['algo_nuevo', 'invalid'],
     ])('el motivo %s del servidor sale como %s', async (hint, reason) => {

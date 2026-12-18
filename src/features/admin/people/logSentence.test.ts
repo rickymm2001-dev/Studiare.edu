@@ -40,6 +40,21 @@ describe('describeLogEntry', () => {
     });
   });
 
+  it('sacar a alguien de un grupo de estudio lo dice con la nota de quien lo hizo', () => {
+    expect(
+      describeLogEntry(
+        entry({
+          source: 'course',
+          action: 'study_group_member_removed',
+          detail: { subject: 'un-id', archived: false, note: 'Molestaba a sus compañeros' },
+        }),
+      ),
+    ).toEqual({
+      sentence: 'Ricardo sacó a esta cuenta de un grupo de estudio',
+      reason: 'Molestaba a sus compañeros',
+    });
+  });
+
   it('dice quién cambió el rol y de cuál a cuál', () => {
     expect(
       describeLogEntry(entry({ detail: { old_role: 'student', new_role: 'instructor' } })),

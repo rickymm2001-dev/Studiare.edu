@@ -51,6 +51,8 @@ export type PeopleFailure =
   /** Tiene compras pagadas y se conserva, o un pago en curso que todavía puede llegar */
   | 'delete_has_paid_orders'
   | 'delete_has_open_order'
+  /** Tiene saldo de comisiones por pagar. Se libera cuando su saldo queda en cero */
+  | 'delete_has_commission_balance'
   | 'delete_has_records'
   /** admin_delete_user todavía no existe en el servidor, la migración se aplica después */
   | 'delete_unavailable'

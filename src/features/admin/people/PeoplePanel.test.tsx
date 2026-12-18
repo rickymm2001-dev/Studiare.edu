@@ -575,6 +575,31 @@ describe('PeoplePanel. El historial', () => {
     });
   });
 
+  it('al llegar al tope dice que solo se muestran los más recientes y ya no ofrece más', async () => {
+    const base = entries[0] as PersonLogEntry;
+    const page = (length: number) =>
+      ok(
+        Array.from({ length }, (_, index) => ({
+          ...base,
+          at: `2026-11-${String((index % 28) + 1).padStart(2, '0')}T10:00:00Z`,
+        })),
+      );
+    const w = fakeWorld();
+    w.api.log.mockImplementation((_user: string, limit: number) => Promise.resolve(page(limit)));
+    const user = await open(w);
+    const capped = text.log.capped(200);
+    expect(capped).toBe('Se muestran los 200 movimientos más recientes.');
+    for (const limit of [100, 150, 200]) {
+      expect(screen.queryByText(capped)).not.toBeInTheDocument();
+      await user.click(await screen.findByRole('button', { name: text.log.more }));
+      await waitFor(() => {
+        expect(w.api.log).toHaveBeenLastCalledWith(ANA, limit);
+      });
+    }
+    expect(await screen.findByText(capped)).toBeVisible();
+    expect(screen.queryByRole('button', { name: text.log.more })).not.toBeInTheDocument();
+  });
+
   it('una falla dice su razón y se reintenta sin tocar lo demás', async () => {
     const w = fakeWorld();
     w.api.log.mockResolvedValueOnce({ ok: false, reason: 'no_session' });
@@ -636,6 +661,7 @@ describe('PeoplePanel. Eliminar una cuenta', () => {
   it.each([
     ['delete_has_paid_orders', 'compras pagadas'],
     ['delete_has_open_order', 'un pago en curso'],
+    ['delete_has_commission_balance', 'saldo de comisiones por pagar'],
   ] as const)(
     'una cuenta con %s no se elimina, se explica y no se pide el correo',
     async (blocker, words) => {
