@@ -13,6 +13,11 @@ import {
 } from '@/data/cloud/returnPath';
 import { writeStoredFlags } from '@/config/featureFlags';
 import { MINIMUM_AGE } from '@/config/signup';
+import {
+  PENDING_INVITE_DAYS,
+  readPendingInvite,
+  storePendingInvite,
+} from '@/data/attribution/pendingInvite';
 import { makeFakeCloud, type FakeCloud } from '@/data/testing/fakeCloud';
 import { accountsText } from '@/i18n/accounts';
 import { accessLaneText } from '@/i18n/lanes/access';
@@ -104,6 +109,60 @@ describe('SignUpScreen', () => {
     const user = await fillAndSubmit('ana@x.mx');
     await user.click(await screen.findByRole('button', { name: text.signUp.existsOther }));
     expect(await screen.findByRole('button', { name: text.signUp.submit })).toBeVisible();
+  });
+});
+
+describe('SignUpScreen, quien llega con el enlace de un compañero', () => {
+  const TOKEN = '0123456789abcdef0123456789abcdef';
+  const closed = () => {
+    Object.assign(fake.cloud.auth, {
+      signUp: () =>
+        Promise.resolve({
+          data: { user: null, session: null },
+          error: { status: 403, message: 'no tiene una (invitation_required)' },
+        }),
+    });
+  };
+
+  const renderForm = () =>
+    render(
+      <MemoryRouter initialEntries={[text.paths.signUp]}>
+        <Routes>
+          <Route path={text.paths.signUp} element={<SignUpScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it('con el enlace guardado dice que lo invitó un compañero, sin nombre', () => {
+    storePendingInvite(TOKEN);
+    expect(readPendingInvite()).toBe(TOKEN);
+    renderForm();
+    expect(screen.getByText(text.signUp.invited)).toBeVisible();
+    expect(text.signUp.invited).toBe('Te invitó un compañero.');
+  });
+
+  it('sin enlace guardado no dice nada de invitaciones', () => {
+    renderForm();
+    expect(screen.queryByText(text.signUp.invited)).toBeNull();
+  });
+
+  it('con el registro cerrado no suena a que su invitación no sirvió, y el enlace sigue guardado', async () => {
+    storePendingInvite(TOKEN);
+    closed();
+    await fillAndSubmit('nueva@x.mx');
+    const notice = text.signUp.invitedClosed(PENDING_INVITE_DAYS);
+    expect(await screen.findByText(notice)).toBeVisible();
+    expect(screen.queryByText(text.signUp.errors.invitation_required)).toBeNull();
+    expect(notice).toMatch(/abre pronto/);
+    expect(notice).toMatch(/queda guardada/);
+    // Lo que el aviso promete es cierto. El enlace sigue en este navegador después del intento
+    expect(readPendingInvite()).toBe(TOKEN);
+  });
+
+  it('con el registro cerrado y sin enlace, el aviso de siempre', async () => {
+    closed();
+    await fillAndSubmit('nueva@x.mx');
+    expect(await screen.findByText(text.signUp.errors.invitation_required)).toBeVisible();
   });
 });
 
