@@ -133,6 +133,13 @@ export const referralsLaneText = {
     promotersEmpty: 'Todavía no hay promotores.',
     attributionTitle: 'Alumnos y el promotor que cobra',
     attributionEmpty: 'Todavía no hay atribuciones.',
+    attributionEmptyFor: 'Este promotor todavía no cobra por ningún alumno.',
+    filterLabel: 'Promotor que cobra',
+    filterAll: 'Todos',
+    filterRevoked: (name: string) => `${name}, de baja`,
+    moreLoading: 'Cargando más',
+    shown: (shown: number, total: number) =>
+      `Se muestran ${shown.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')}.`,
     loading: 'Cargando',
     retry: 'Intentar de nuevo',
     failed: {

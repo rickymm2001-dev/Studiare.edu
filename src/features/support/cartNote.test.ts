@@ -73,6 +73,20 @@ describe('nota del seguimiento en el carrito', () => {
     ).toEqual({ kind: 'full' });
   });
 
+  it('un curso sin sesión en vivo solo lleva el WhatsApp y ningún mensaje que empuje a más', () => {
+    // Con una clase, con la mitad y con el curso completo. Nunca sube de WhatsApp ni anuncia la sesión
+    for (const ids of [['p-l1'], ['p-b1'], ['p-curso']]) {
+      expect(cartSupportNote(subject, ids, index, [], 50, false)).toEqual({
+        subjectId: 'S1',
+        subjectTitle: 'Materia de prueba',
+        tier: 'whatsapp',
+        message: null,
+      });
+    }
+    // Sin nada del curso en el carrito sigue sin decir nada
+    expect(cartSupportNote(subject, [], index, [], 50, false)).toBeNull();
+  });
+
   it('sin nada de la materia en el carrito no dice nada', () => {
     expect(cartSupportNote(subject, [], index, [], 50)).toBeNull();
     expect(cartSubjects(['p-l2', 'p-b2', 'otro'], index).map((item) => item.id)).toEqual(['S1']);

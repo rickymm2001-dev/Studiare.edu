@@ -11,6 +11,7 @@
 --       payments ni libros, incidente cerrado, aviso atendido y renglón en la bitácora. Una sola vez
 --   B1  una compra del carrito. Da los accesos que faltan y se salta el que ya tiene
 --   C1  un cobro que ya era de otra orden deja su aviso y se cierra como devuelto por fuera, sin dar acceso
+--   C2  el mismo choque en una compra del carrito dice el total de la compra, no el precio de su primera orden
 --   D1  un carrito de Mercado Pago sale con su pasarela y se descarta con motivo
 --   E1  un pago tardío a una orden vencida también puede recibir su acceso, y la orden no revive
 --   F1  no se da acceso a una compra ya pagada ni a un contenido sin publicar, y no queda nada escrito
@@ -27,6 +28,7 @@ declare
     "u3": "4a000000-0000-0000-0000-0000000000c3", "u4": "4a000000-0000-0000-0000-0000000000c4",
     "u5": "4a000000-0000-0000-0000-0000000000c5", "u6": "4a000000-0000-0000-0000-0000000000c6",
     "u7": "4a000000-0000-0000-0000-0000000000c7", "u8": "4a000000-0000-0000-0000-0000000000c8",
+    "u9": "4a000000-0000-0000-0000-0000000000c9",
     "S1": "4a100000-0000-0000-0000-000000000001", "S2": "4a100000-0000-0000-0000-000000000002",
     "B1": "4a200000-0000-0000-0000-000000000001", "B2": "4a200000-0000-0000-0000-000000000002",
     "L1": "4a300000-0000-0000-0000-000000000001", "L2": "4a300000-0000-0000-0000-000000000002",
@@ -186,7 +188,8 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('u5'), '4a-alumno5@x.mx', '{"alias":"4A Alumno 5"}'),
   (pg_temp.id('u6'), '4a-alumno6@x.mx', '{"alias":"4A Alumno 6"}'),
   (pg_temp.id('u7'), '4a-alumno7@x.mx', '{"alias":"4A Alumno 7"}'),
-  (pg_temp.id('u8'), '4a-alumno8@x.mx', '{"alias":"4A Alumno 8"}');
+  (pg_temp.id('u8'), '4a-alumno8@x.mx', '{"alias":"4A Alumno 8"}'),
+  (pg_temp.id('u9'), '4a-alumno9@x.mx', '{"alias":"4A Alumno 9"}');
 update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
 update public.user_roles set role = 'instructor' where user_id = pg_temp.id('in1');
 
@@ -516,9 +519,11 @@ begin
     and pg_temp.alerts('u3', 'course_payment_conflict') = 0,
     'C1. El cobro ajeno debía dejar su aviso, y solo a la cuenta de la orden sin acceso');
   v := pg_temp.attention(inc);
+  -- La orden de u4 es suelta, sin carrito. Lo que entró es su precio, 200.00, o sea 20000 centavos
   perform pg_temp.expect(
     v ->> 'kind' = 'intent_conflict' and v ->> 'payment_intent' = 'pi_4a_c1' and v -> 'expected_cents' = 'null'::jsonb
-    and (v ->> 'amount_cents')::bigint = 20000 and v ->> 'title' = '4A Clase Dos',
+    and (v ->> 'amount_cents')::bigint = 20000 and v ->> 'title' = '4A Clase Dos'
+    and v -> 'checkout_id' = 'null'::jsonb and (v ->> 'items')::integer = 1,
     'C1. El renglón del cobro ajeno, ' || coalesce(v::text, 'nada'));
   s := pg_temp.state_as('adm', format('select public.admin_close_money_incident_by_transfer(%s, %L)', inc, ''));
   perform pg_temp.expect(s = '22023', 'C1. Cerrar como devuelto pide una nota, ' || s);
@@ -542,6 +547,50 @@ begin
   perform pg_temp.expect(v ->> 'reason' = 'not_found', 'C1. Un incidente que no existe, ' || v::text);
   v := pg_temp.adm('select public.admin_grant_incident_access(-1, ''nota'')');
   perform pg_temp.expect(v ->> 'reason' = 'not_found', 'C1. Dar acceso a un incidente que no existe, ' || v::text);
+end $$;
+
+-- ===================================================================== C2. El mismo choque en un carrito
+-- u9 compra la clase uno (100.00) y la unidad dos (300.00) en un carrito de 400.00. El aviso de pago llega con el monto
+-- correcto, 40000 centavos, y con el cobro pi_4a_c1, que ya es de la orden de u3. El incidente queda en la primera orden
+-- hija, que vale 100.00 o 300.00, y no guarda monto. Lo que entró son los 400.00 de la compra completa
+do $$
+declare
+  c jsonb;
+  r jsonb;
+  ck uuid;
+  first_order uuid;
+  inc bigint;
+  v jsonb;
+begin
+  c := public.open_course_checkout(pg_temp.id('u9'), array[pg_temp.id('PL1'), pg_temp.id('PB2')], 'card', null, 40000);
+  perform pg_temp.expect(c ->> 'ok' = 'true', 'C2. El carrito no se abrió, ' || c::text);
+  ck := (c ->> 'checkout_id')::uuid;
+  r := public.settle_course_checkout(ck, now(), 'pi_4a_c1', 40000, 'mxn', 'evt_4a_c2', '{"id":"evt_4a_c2"}');
+  perform pg_temp.expect(r ->> 'status' = 'intent_conflict', 'C2. El carrito debía contestar intent_conflict, ' || r::text);
+  select i.id, i.order_id into inc, first_order from public.order_incidents i
+    join public.orders o on o.id = i.order_id
+    where o.checkout_id = ck and i.kind = 'intent_conflict';
+  perform pg_temp.expect(inc is not null, 'C2. Debía existir el incidente del carrito');
+  perform pg_temp.expect(
+    (select i.detail -> 'amount_cents' is null from public.order_incidents i where i.id = inc)
+    and (select (o.charged_mxn * 100)::bigint in (10000, 30000) from public.orders o where o.id = first_order)
+    and (select (k.charged_total_mxn * 100)::bigint = 40000 from public.course_checkouts k where k.id = ck),
+    'C2. Preparación. El incidente trae monto, o la orden o la compra no valen lo esperado');
+  perform pg_temp.expect(pg_temp.alerts('u9', 'course_payment_conflict') = 1, 'C2. El carrito debía dejar su aviso');
+  v := pg_temp.attention(inc);
+  perform pg_temp.expect(
+    v ->> 'kind' = 'intent_conflict' and v ->> 'payment_intent' = 'pi_4a_c1' and v -> 'expected_cents' = 'null'::jsonb
+    and (v ->> 'amount_cents')::bigint = 40000 and (v ->> 'items')::integer = 2 and v ->> 'checkout_id' = ck::text
+    and v ->> 'order_id' = first_order::text and v ->> 'user_id' = pg_temp.id('u9')::text,
+    'C2. El renglón debía decir el total de la compra, 40000, ' || coalesce(v::text, 'nada'));
+  -- Se descarta para que la lista quede como estaba
+  v := pg_temp.adm(format('select public.admin_resolve_money_incident(%s, %L)', inc, 'Choque de prueba del carrito'));
+  perform pg_temp.expect(v ->> 'ok' = 'true' and pg_temp.attention(inc) is null,
+    'C2. El choque del carrito debía poder descartarse, ' || v::text);
+  perform pg_temp.expect(
+    (select count(*) from public.orders o where o.checkout_id = ck and o.status = 'pending') = 2
+    and (select count(*) from public.access_grants g where g.user_id = pg_temp.id('u9')) = 0,
+    'C2. Descartar no paga la compra ni da acceso');
 end $$;
 
 -- ===================================================================== D1. Mercado Pago

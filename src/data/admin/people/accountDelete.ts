@@ -21,6 +21,7 @@ const BLOCKERS: Readonly<Record<string, PeopleFailure>> = {
   active_subscription: 'delete_active_subscription',
   has_paid_orders: 'delete_has_paid_orders',
   has_open_order: 'delete_has_open_order',
+  has_commission_balance: 'delete_has_commission_balance',
 };
 
 const CheckSchema = z.object({ blocker: z.string().nullable() });

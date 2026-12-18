@@ -27,7 +27,7 @@ describe('errores', () => {
     const { cloud } = rpcCloud({
       error: { code: '22023', message: 'Ese pago ya está registrado' },
     });
-    expect(await api.recordPayout(cloud, U1, U2, 'SPEI-1')).toEqual({
+    expect(await api.payBalance(cloud, U2, 'SPEI-1')).toEqual({
       ok: false,
       reason: 'invalid',
       message: 'Ese pago ya está registrado',
@@ -195,44 +195,7 @@ describe('créditos de los alumnos', () => {
   });
 });
 
-describe('escrituras', () => {
-  it('arma el borrador, cierra y registra el pago con los parámetros de la base', async () => {
-    const draft = rpcCloud({ data: { cut_id: U1, status: 'draft', month: '2027-02-01' } });
-    expect(await api.draftCut(draft.cloud, '2027-02-01')).toEqual({
-      ok: true,
-      value: { cutId: U1, status: 'draft' },
-    });
-    expect(draft.rpc).toHaveBeenCalledWith('admin_commission_cut_draft', { p_month: '2027-02-01' });
-    const close = rpcCloud({ data: { cut_id: U1, status: 'closed' } });
-    expect(await api.closeCut(close.cloud, U1)).toEqual({
-      ok: true,
-      value: { cutId: U1, status: 'closed' },
-    });
-    expect(close.rpc).toHaveBeenCalledWith('admin_close_commission_cut', { p_cut: U1 });
-    const pay = rpcCloud({ data: 12 });
-    expect(await api.recordPayout(pay.cloud, U1, U2, 'SPEI-1')).toEqual({ ok: true, value: 12 });
-    expect(pay.rpc).toHaveBeenCalledWith('admin_record_commission_payout', {
-      p_cut: U1,
-      p_promoter: U2,
-      p_reference: 'SPEI-1',
-    });
-  });
-});
-
-describe('terminar un corte y reintentar', () => {
-  it('manda la nota y lee lo no pagado', async () => {
-    const { cloud, rpc } = rpcCloud({
-      data: { cut_id: U1, status: 'abandoned', unpaid_mxn: '40.00' },
-    });
-    expect(await api.abandonCut(cloud, U1, 'Sin cuenta')).toEqual({
-      ok: true,
-      value: { unpaidMxn: 40 },
-    });
-    expect(rpc).toHaveBeenCalledWith('admin_abandon_commission_cut', {
-      p_cut: U1,
-      p_note: 'Sin cuenta',
-    });
-  });
+describe('reintentar', () => {
   it('repite la comisión de una orden', async () => {
     const { cloud, rpc } = rpcCloud({ data: { order_id: U1, rows_added: 1, reversed: false } });
     expect(await api.retryCommission(cloud, U1)).toEqual({ ok: true, value: { rowsAdded: 1 } });
@@ -397,7 +360,7 @@ describe('createCommissionsApi', () => {
   it('sin la nube configurada cada llamada regresa network', async () => {
     const commissions = createCommissionsApi(() => Promise.resolve(null));
     expect(await commissions.listCuts()).toEqual({ ok: false, reason: 'network' });
-    expect(await commissions.closeCut(U1)).toEqual({ ok: false, reason: 'network' });
+    expect(await commissions.retryCommission(U1)).toEqual({ ok: false, reason: 'network' });
     expect(await commissions.payBalance(U2, 'SPEI-1')).toEqual({ ok: false, reason: 'network' });
     expect(await commissions.refreshCuts()).toEqual({ ok: false, reason: 'network' });
     expect(await commissions.listLedger(0)).toEqual({ ok: false, reason: 'network' });

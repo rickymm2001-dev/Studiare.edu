@@ -1,7 +1,9 @@
 // Seguimiento del instructor por WhatsApp y Meet. Lee y escribe solo con las funciones de la migración
 // 20270116000001_course_support.sql, nunca las tablas. Lo público (public_course_support) no trae número ni enlaces. El
 // número de WhatsApp solo llega con compra vigente de la materia, y los enlaces de Meet solo con el porcentaje del Meet.
-// Aquí se vuelve a exigir el formato del número y que los enlaces sean https antes de ponerlos en un botón. Nada lanza
+// Aquí se vuelve a exigir el formato del número y que los enlaces sean https antes de ponerlos en un botón. Nada lanza.
+// Desde 20270122000006 la base dice si de verdad hay sesión en vivo (un enlace guardado) y el equipo puede renombrar un
+// grupo, sacar a un integrante y deshacerlo. Sin esa migración todo se porta como antes
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { classifySessionError, type SessionFailure } from './rpcError';
@@ -79,6 +81,8 @@ export interface PublicSupport {
   replyHoursMax: number;
   serviceHours: string | null;
   liveThresholdPct: number;
+  /** Falso si el instructor no ha guardado el enlace de la sesión. Entonces solo se ofrece el WhatsApp */
+  hasLive: boolean;
   groupMax: number;
   instructorName: string;
   instructorCredential: string | null;
@@ -107,6 +111,7 @@ export async function loadPublicSupport(
         replyHoursMax: row.reply_hours_max,
         serviceHours: row.service_hours,
         liveThresholdPct: row.live_threshold_pct,
+        hasLive: row.has_live,
         groupMax: row.group_max,
         instructorName: row.instructor_name,
         instructorCredential: row.instructor_credential,
@@ -149,6 +154,8 @@ const MyRowSchema = z.object({
   group_live_minutes: z.int().min(15).max(240).nullable(),
   group_members: z.array(z.string()).nullable(),
   group_is_mine: z.boolean(),
+  // Llega desde 20270122000006. Un servidor anterior no la manda
+  has_live: z.boolean().optional(),
 });
 
 export interface MyStudyGroup {
@@ -177,6 +184,8 @@ export interface MySubjectSupport {
   serviceHours: string | null;
   liveUrl: string | null;
   liveSlot: LiveSlot | null;
+  /** Falso si ni el curso ni su grupo tienen enlace guardado. Un servidor que no lo dice cuenta como que sí hay */
+  hasLive: boolean;
   groupMax: number;
   group: MyStudyGroup | null;
 }
@@ -209,6 +218,7 @@ export async function loadMySupport(cloud: SupabaseClient): Promise<MySupportRes
         serviceHours: row.service_hours,
         liveUrl: row.tier === 'group' ? row.live_url : null,
         liveSlot: slotOf(row.live_weekday, row.live_time, row.live_minutes),
+        hasLive: row.has_live ?? true,
         groupMax: row.group_max,
         group:
           row.group_id !== null && row.group_name !== null && row.group_code !== null
@@ -570,6 +580,130 @@ export async function saveGroupLive(
   }
 }
 
+// Renombrar un grupo, sacar a un integrante y deshacerlo (20270122000006). Cada una pide una nota y deja su renglón en
+// la bitácora. unavailable es que la base todavía no tiene la función, y la pantalla dice que llega después
+
+export type StaffGroupFailure =
+  SessionFailure | 'unavailable' | 'not_found' | 'invalid_name' | 'invalid_note';
+
+function classifyStaffGroupError(error: unknown): StaffGroupFailure {
+  const code =
+    typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+  // PostgREST no encuentra la función (PGRST202) o Postgres no la tiene (42883)
+  if (code === 'PGRST202' || code === '42883') return 'unavailable';
+  const hint = hintOf(error);
+  if (hint === 'not_found' || hint === 'invalid_name' || hint === 'invalid_note') return hint;
+  return classifySessionError(error);
+}
+
+/** changed es falso si el grupo ya se llamaba así. Entonces no queda renglón en la bitácora */
+export type RenameGroupResult =
+  { ok: true; changed: boolean } | { ok: false; reason: StaffGroupFailure };
+
+export async function renameStaffGroup(
+  cloud: SupabaseClient,
+  groupId: string,
+  name: string,
+  note: string,
+): Promise<RenameGroupResult> {
+  try {
+    const reply = await cloud.rpc('staff_rename_study_group', {
+      p_group: groupId,
+      p_name: name,
+      p_note: note,
+    });
+    if (reply.error) return { ok: false, reason: classifyStaffGroupError(reply.error) };
+    const changed = z.boolean().safeParse(reply.data);
+    return changed.success ? { ok: true, changed: changed.data } : { ok: false, reason: 'failed' };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+const StaffMemberRowSchema = z.object({
+  member_key: z.string().min(1),
+  alias: z.string(),
+  joined_at: z.string(),
+  is_creator: z.boolean(),
+});
+
+/** key vale solo dentro de su grupo. El instructor nunca recibe el id de la cuenta de un alumno */
+export interface StaffGroupMember {
+  key: string;
+  alias: string;
+  joinedAt: string;
+  isCreator: boolean;
+}
+
+export type StaffGroupMembersResult =
+  { ok: true; members: StaffGroupMember[] } | { ok: false; reason: StaffGroupFailure };
+
+export async function loadStaffGroupMembers(
+  cloud: SupabaseClient,
+  groupId: string,
+): Promise<StaffGroupMembersResult> {
+  try {
+    const reply = await cloud.rpc('staff_study_group_members', { p_group: groupId });
+    if (reply.error) return { ok: false, reason: classifyStaffGroupError(reply.error) };
+    const parsed = z.array(StaffMemberRowSchema).safeParse(reply.data ?? []);
+    if (!parsed.success) return { ok: false, reason: 'failed' };
+    return {
+      ok: true,
+      members: parsed.data.map((row) => ({
+        key: row.member_key,
+        alias: row.alias,
+        joinedAt: row.joined_at,
+        isCreator: row.is_creator,
+      })),
+    };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+/** removed es falso si esa persona ya no estaba en el grupo */
+export type RemoveGroupMemberResult =
+  { ok: true; removed: boolean } | { ok: false; reason: StaffGroupFailure };
+
+export async function removeStaffGroupMember(
+  cloud: SupabaseClient,
+  groupId: string,
+  memberKey: string,
+  note: string,
+): Promise<RemoveGroupMemberResult> {
+  try {
+    const reply = await cloud.rpc('staff_remove_group_member', {
+      p_group: groupId,
+      p_member_key: memberKey,
+      p_note: note,
+    });
+    if (reply.error) return { ok: false, reason: classifyStaffGroupError(reply.error) };
+    const removed = z.boolean().safeParse(reply.data);
+    return removed.success ? { ok: true, removed: removed.data } : { ok: false, reason: 'failed' };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+/** members es cuántos integrantes tenía el grupo al deshacerlo */
+export type DissolveGroupResult =
+  { ok: true; members: number } | { ok: false; reason: StaffGroupFailure };
+
+export async function dissolveStaffGroup(
+  cloud: SupabaseClient,
+  groupId: string,
+  note: string,
+): Promise<DissolveGroupResult> {
+  try {
+    const reply = await cloud.rpc('staff_dissolve_study_group', { p_group: groupId, p_note: note });
+    if (reply.error) return { ok: false, reason: classifyStaffGroupError(reply.error) };
+    const members = z.int().min(0).safeParse(reply.data);
+    return members.success ? { ok: true, members: members.data } : { ok: false, reason: 'failed' };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------
 // Todo junto, para inyectarlo en las pantallas y cambiarlo en las pruebas
 // ---------------------------------------------------------------------------------------------------
@@ -590,6 +724,14 @@ export interface CourseSupportApi {
     weekday: number | null,
     time: string,
   ): Promise<SaveGroupLiveResult>;
+  renameGroup(groupId: string, name: string, note: string): Promise<RenameGroupResult>;
+  loadGroupMembers(groupId: string): Promise<StaffGroupMembersResult>;
+  removeGroupMember(
+    groupId: string,
+    memberKey: string,
+    note: string,
+  ): Promise<RemoveGroupMemberResult>;
+  dissolveGroup(groupId: string, note: string): Promise<DissolveGroupResult>;
 }
 
 /** Arma la API con la forma de conseguir el cliente de la nube. Sin cliente, cada llamada falla sin lanzar */
@@ -638,6 +780,22 @@ export function createCourseSupportApi(
     saveGroupLive: async (groupId, url, weekday, time) => {
       const cloud = await getCloud();
       return cloud ? saveGroupLive(cloud, groupId, url, weekday, time) : noSession;
+    },
+    renameGroup: async (groupId, name, note) => {
+      const cloud = await getCloud();
+      return cloud ? renameStaffGroup(cloud, groupId, name, note) : noSession;
+    },
+    loadGroupMembers: async (groupId) => {
+      const cloud = await getCloud();
+      return cloud ? loadStaffGroupMembers(cloud, groupId) : noSession;
+    },
+    removeGroupMember: async (groupId, memberKey, note) => {
+      const cloud = await getCloud();
+      return cloud ? removeStaffGroupMember(cloud, groupId, memberKey, note) : noSession;
+    },
+    dissolveGroup: async (groupId, note) => {
+      const cloud = await getCloud();
+      return cloud ? dissolveStaffGroup(cloud, groupId, note) : noSession;
     },
   };
 }

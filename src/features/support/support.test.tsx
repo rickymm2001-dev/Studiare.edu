@@ -7,12 +7,15 @@ import type {
   CourseSupportApi,
   MySubjectSupport,
   PublicSupport,
+  StaffStudyGroup,
   StaffSupportSettings,
 } from '@/data/catalog/courseSupport';
 import type { AccessEntry } from '@/data/catalog/myCourses';
 import { addToCart, resetCartMemory } from '@/data/commerce/cartStore';
 import { indexProducts } from '@/features/catalog/next/CourseScreenModel';
 import { BIO, COURSES } from '@/features/catalog/next/CourseScreenTestKit';
+import { CartSupportMessages, CartTable } from '@/features/cart/CartPanel';
+import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { supportLaneText } from '@/i18n/lanes/support';
 import { JoinGroupScreen } from './JoinGroupScreen';
 import { MySupportSection } from './MySupportSection';
@@ -39,6 +42,7 @@ const publicSupport: PublicSupport = {
   replyHoursMax: 6,
   serviceHours: 'de 8 a 22 h',
   liveThresholdPct: 50,
+  hasLive: true,
   groupMax: 8,
   instructorName: 'Dra. Prueba',
   instructorCredential: 'Médica de prueba en Medicina Interna',
@@ -58,6 +62,10 @@ function fakeApi(overrides: Partial<CourseSupportApi> = {}): CourseSupportApi {
     saveStaff: no,
     loadGroups: no,
     saveGroupLive: no,
+    renameGroup: no,
+    loadGroupMembers: no,
+    removeGroupMember: no,
+    dissolveGroup: no,
     ...overrides,
   };
 }
@@ -123,6 +131,93 @@ describe('la franja del seguimiento en la ficha', () => {
   });
 });
 
+describe('un curso sin enlace de sesión guardado', () => {
+  const noLive = () =>
+    fakeApi({
+      loadPublic: () =>
+        Promise.resolve({ ok: true, support: { ...publicSupport, hasLive: false } }),
+    });
+
+  it('la ficha solo ofrece el WhatsApp, sin la tarjeta ni el horario de la sesión', async () => {
+    perks([], noLive());
+    const region = await screen.findByRole('region', { name: text.perks.title });
+    expect(within(region).getByText(text.perks.tiers.whatsapp.title)).toBeVisible();
+    expect(region.querySelector('[data-tier="group"]')).toBeNull();
+    expect(within(region).queryByText(text.perks.tiers.group.title)).toBeNull();
+    expect(within(region).queryByText(text.perks.slot(4, '20:00'))).toBeNull();
+    expect(within(region).getByText(text.perks.fineNoLive)).toBeVisible();
+    expect(region.textContent).not.toMatch(/en vivo|Meet/i);
+  });
+
+  it('con una clase, con el carrito y con todo el curso nunca empuja a la sesión', async () => {
+    perks([grant({})], noLive());
+    expect(await screen.findByText(text.perks.status.whatsappOnly)).toBeVisible();
+    cleanup();
+    addToCart(BIO.unitAProduct);
+    perks([], noLive());
+    expect(await screen.findByText(text.perks.cart.whatsappOnly)).toBeVisible();
+    cleanup();
+    perks([grant({ scope: 'subject', subjectId: BIO.subject, lessonId: null })], noLive());
+    const region = await screen.findByRole('region', { name: text.perks.title });
+    expect(within(region).getByText(text.perks.status.whatsappOnly)).toBeVisible();
+    expect(region.textContent).not.toMatch(/en vivo|Meet/i);
+  });
+
+  it('el carrito lleva el renglón del WhatsApp y ningún mensaje de la sesión', () => {
+    const note = {
+      subjectId: 'S1',
+      subjectTitle: 'Biología de prueba',
+      tier: 'whatsapp' as const,
+      message: null,
+    };
+    const { container } = render(
+      <>
+        <h2 id="carrito">Tu carrito</h2>
+        <CartTable headingId="carrito" rows={[]} notes={[note]} />
+        <CartSupportMessages notes={[note]} />
+      </>,
+    );
+    const cart = courseDetailLaneText.cart;
+    expect(screen.getByText(cart.perks.whatsapp)).toBeVisible();
+    expect(screen.queryByText(cart.perks.live)).toBeNull();
+    expect(container.querySelector('[data-cart-support]')).toBeNull();
+  });
+
+  it('en Mis cursos no invita a completar el curso para una sesión que no existe', async () => {
+    mySection(
+      fakeApi({
+        loadMine: () => Promise.resolve({ ok: true, subjects: [mine({ hasLive: false })] }),
+      }),
+    );
+    expect(
+      await screen.findByRole('link', {
+        name: text.mine.whatsappLabel('Dra. Prueba', 'Biología de prueba'),
+      }),
+    ).toBeVisible();
+    expect(screen.queryByText(text.mine.upsell(30))).toBeNull();
+    expect(screen.queryByRole('link', { name: text.mine.upsellLink })).toBeNull();
+  });
+
+  it('con el porcentaje de la sesión dice Sin sesión semanal y no promete un enlace', async () => {
+    mySection(
+      fakeApi({
+        loadMine: () =>
+          Promise.resolve({
+            ok: true,
+            subjects: [mine({ coveragePct: 80, tier: 'group', hasLive: false })],
+          }),
+      }),
+    );
+    expect(await screen.findByText(text.staff.status.noLive)).toBeVisible();
+    expect(screen.queryByText(text.mine.live.pending)).toBeNull();
+    // El día y la hora de una sesión sin enlace tampoco se anuncian
+    expect(screen.queryByText(text.slot(4, '20:00'), { exact: false })).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: text.mine.live.joinLabel('Biología de prueba') }),
+    ).toBeNull();
+  });
+});
+
 const mine = (patch: Partial<MySubjectSupport> = {}): MySubjectSupport => ({
   subjectId: BIO.subject,
   subjectSlug: 'biologia-de-prueba',
@@ -138,6 +233,7 @@ const mine = (patch: Partial<MySubjectSupport> = {}): MySubjectSupport => ({
   serviceHours: null,
   liveUrl: null,
   liveSlot: { weekday: 4, time: '20:00', minutes: 60 },
+  hasLive: true,
   groupMax: 3,
   group: null,
   ...patch,
@@ -414,5 +510,237 @@ describe('el panel del staff', () => {
       expect.objectContaining({ active: false }),
     );
     expect(await screen.findByText(text.staff.groups.empty)).toBeVisible();
+  });
+
+  it('prendido y sin enlace de Meet avisa que los alumnos no ven la sesión en vivo', async () => {
+    const saveStaff = vi.fn<CourseSupportApi['saveStaff']>().mockResolvedValue({ ok: true });
+    render(
+      <SupportStaffScreen
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () =>
+            Promise.resolve({
+              ok: true,
+              settings: { ...settings, active: true, whatsapp: '+525512345678' },
+            }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+          saveStaff,
+        })}
+      />,
+    );
+    expect(await screen.findByText(text.staff.noLiveNotice)).toBeVisible();
+    // Al guardar el enlace el aviso se va
+    fireEvent.change(screen.getByLabelText(text.staff.liveUrl), {
+      target: { value: 'https://meet.google.com/abc-defg-hij' },
+    });
+    expect(screen.getByText(text.staff.noLiveNotice)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: text.staff.save }));
+    expect(await screen.findByText(text.staff.saved)).toBeVisible();
+    expect(screen.queryByText(text.staff.noLiveNotice)).toBeNull();
+  });
+
+  it('apagado, o con el enlace ya guardado, no sale el aviso', async () => {
+    const view = render(
+      <SupportStaffScreen
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+        })}
+      />,
+    );
+    expect(await screen.findByText(text.staff.offHint)).toBeVisible();
+    expect(screen.queryByText(text.staff.noLiveNotice)).toBeNull();
+    view.unmount();
+    render(
+      <SupportStaffScreen
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () =>
+            Promise.resolve({
+              ok: true,
+              settings: {
+                ...settings,
+                active: true,
+                whatsapp: '+525512345678',
+                liveUrl: 'https://meet.google.com/abc-defg-hij',
+              },
+            }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+        })}
+      />,
+    );
+    expect(await screen.findByText(text.staff.groups.empty)).toBeVisible();
+    expect(screen.queryByText(text.staff.noLiveNotice)).toBeNull();
+  });
+});
+
+const staffGroup: StaffStudyGroup = {
+  id: 'a0000000-0000-4000-8000-000000000001',
+  name: 'Los Mitocondrios',
+  code: 'ABCD2345',
+  createdAt: '2026-12-10T00:00:00Z',
+  liveUrl: '',
+  liveWeekday: null,
+  liveTime: '',
+  members: ['Ana', 'Beto'],
+};
+
+describe('el equipo corrige un grupo', () => {
+  const manage = text.staff.groups.manage;
+
+  function staffWith(overrides: Partial<CourseSupportApi>) {
+    const loadGroups = vi.fn<CourseSupportApi['loadGroups']>(() =>
+      Promise.resolve({ ok: true, groups: [staffGroup] }),
+    );
+    render(
+      <SupportStaffScreen
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups,
+          ...overrides,
+        })}
+      />,
+    );
+    return { loadGroups };
+  }
+
+  const typeNote = (dialog: HTMLElement, value: string) => {
+    fireEvent.change(within(dialog).getByLabelText(manage.noteLabel), { target: { value } });
+  };
+
+  it('renombra con confirmación y nota, y vuelve a leer los grupos', async () => {
+    const renameGroup = vi
+      .fn<CourseSupportApi['renameGroup']>()
+      .mockResolvedValueOnce({ ok: true, changed: false })
+      .mockResolvedValue({ ok: true, changed: true });
+    const loadGroupMembers = vi.fn<CourseSupportApi['loadGroupMembers']>();
+    const { loadGroups } = staffWith({ renameGroup, loadGroupMembers });
+    fireEvent.click(
+      await screen.findByRole('button', { name: manage.renameFor('Los Mitocondrios') }),
+    );
+    const dialog = screen.getByRole('alertdialog', {
+      name: manage.renameTitle('Los Mitocondrios'),
+    });
+    const name = within(dialog).getByLabelText(manage.nameLabel);
+    expect(name).toHaveValue('Los Mitocondrios');
+    // Sin nota no sale nada a la base
+    fireEvent.click(within(dialog).getByRole('button', { name: manage.renameConfirm }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(manage.errors.invalid_note);
+    // Un nombre de dos letras tampoco
+    fireEvent.change(name, { target: { value: 'ab' } });
+    typeNote(dialog, 'Nombre ofensivo');
+    fireEvent.click(within(dialog).getByRole('button', { name: manage.renameConfirm }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(manage.errors.invalid_name);
+    expect(renameGroup).not.toHaveBeenCalled();
+    // El mismo nombre lo dice la base y el panel sigue abierto
+    fireEvent.change(name, { target: { value: ' Los Mitocondrios ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: manage.renameConfirm }));
+    expect(await within(dialog).findByText(manage.sameName)).toBeVisible();
+    fireEvent.change(name, { target: { value: 'Los Ribosomas' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: manage.renameConfirm }));
+    expect(await screen.findByText(manage.renamed('Los Ribosomas'))).toBeVisible();
+    expect(renameGroup).toHaveBeenLastCalledWith(staffGroup.id, 'Los Ribosomas', 'Nombre ofensivo');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => {
+      expect(loadGroups).toHaveBeenCalledTimes(2);
+    });
+    // Renombrar no pide los integrantes
+    expect(loadGroupMembers).not.toHaveBeenCalled();
+  });
+
+  it('saca a un integrante que elige de la lista, que solo se pide al abrir el panel', async () => {
+    const loadGroupMembers = vi.fn<CourseSupportApi['loadGroupMembers']>(() =>
+      Promise.resolve({
+        ok: true,
+        members: [
+          { key: 'k1', alias: 'Ana', joinedAt: '2026-12-10T00:00:00Z', isCreator: true },
+          { key: 'k2', alias: 'Beto', joinedAt: '2026-12-11T00:00:00Z', isCreator: false },
+        ],
+      }),
+    );
+    const removeGroupMember = vi
+      .fn<CourseSupportApi['removeGroupMember']>()
+      .mockResolvedValue({ ok: true, removed: true });
+    const { loadGroups } = staffWith({ loadGroupMembers, removeGroupMember });
+    const open = await screen.findByRole('button', {
+      name: manage.removeFor('Los Mitocondrios'),
+    });
+    expect(loadGroupMembers).not.toHaveBeenCalled();
+    fireEvent.click(open);
+    const dialog = screen.getByRole('alertdialog', {
+      name: manage.removeTitle('Los Mitocondrios'),
+    });
+    const member = await within(dialog).findByLabelText(manage.memberLabel);
+    expect(loadGroupMembers).toHaveBeenCalledWith(staffGroup.id);
+    expect(
+      within(member).getByRole('option', { name: manage.memberCreator('Ana') }),
+    ).toBeInTheDocument();
+    typeNote(dialog, 'Ya no cursa la materia');
+    // Sin elegir a nadie no sale nada a la base
+    fireEvent.click(within(dialog).getByRole('button', { name: manage.removeConfirm }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(manage.pickMember);
+    expect(removeGroupMember).not.toHaveBeenCalled();
+    fireEvent.change(member, { target: { value: 'k2' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: manage.removeConfirm }));
+    expect(await screen.findByText(manage.removed('Beto'))).toBeVisible();
+    expect(removeGroupMember).toHaveBeenCalledWith(staffGroup.id, 'k2', 'Ya no cursa la materia');
+    await waitFor(() => {
+      expect(loadGroups).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('deshace el grupo diciendo cuántos salen, y Cancelar no hace nada', async () => {
+    const dissolveGroup = vi
+      .fn<CourseSupportApi['dissolveGroup']>()
+      .mockResolvedValue({ ok: true, members: 2 });
+    const { loadGroups } = staffWith({ dissolveGroup });
+    const open = await screen.findByRole('button', {
+      name: manage.dissolveFor('Los Mitocondrios'),
+    });
+    fireEvent.click(open);
+    let dialog = screen.getByRole('alertdialog', {
+      name: manage.dissolveTitle('Los Mitocondrios'),
+    });
+    expect(within(dialog).getByText(manage.dissolveBody(2))).toBeVisible();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(dissolveGroup).not.toHaveBeenCalled();
+    fireEvent.click(open);
+    dialog = screen.getByRole('alertdialog', { name: manage.dissolveTitle('Los Mitocondrios') });
+    typeNote(dialog, '  Grupo duplicado  ');
+    fireEvent.click(within(dialog).getByRole('button', { name: manage.dissolveConfirm }));
+    expect(await screen.findByText(manage.dissolved('Los Mitocondrios'))).toBeVisible();
+    expect(dissolveGroup).toHaveBeenCalledWith(staffGroup.id, 'Grupo duplicado');
+    await waitFor(() => {
+      expect(loadGroups).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('sin la migración dice que llega con la próxima actualización del servidor', async () => {
+    const unavailable = () =>
+      Promise.resolve({ ok: false as const, reason: 'unavailable' as const });
+    const { loadGroups } = staffWith({
+      renameGroup: unavailable,
+      loadGroupMembers: unavailable,
+      dissolveGroup: unavailable,
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: manage.dissolveFor('Los Mitocondrios') }),
+    );
+    let dialog = screen.getByRole('alertdialog');
+    typeNote(dialog, 'Grupo duplicado');
+    fireEvent.click(within(dialog).getByRole('button', { name: manage.dissolveConfirm }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(manage.errors.unavailable);
+    expect(manage.errors.unavailable).toContain('próxima actualización del servidor');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    // La lista de integrantes tampoco existe todavía
+    fireEvent.click(screen.getByRole('button', { name: manage.removeFor('Los Mitocondrios') }));
+    dialog = screen.getByRole('alertdialog');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(manage.errors.unavailable);
+    expect(within(dialog).queryByLabelText(manage.memberLabel)).toBeNull();
+    // Nada cambió, así que los grupos no se vuelven a leer
+    expect(loadGroups).toHaveBeenCalledTimes(1);
   });
 });

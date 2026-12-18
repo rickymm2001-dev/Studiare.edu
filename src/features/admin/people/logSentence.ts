@@ -73,6 +73,13 @@ export function describeLogEntry(entry: PersonLogEntry): LogSentence {
       reason: text(detail.reason) ?? note,
     };
   }
+  // Sacar a alguien de un grupo de estudio pide una nota, que viaja en el detalle
+  if (entry.action === 'study_group_member_removed') {
+    return {
+      sentence: (log.course[entry.action] ?? log.otherCourse)(who),
+      reason: text(detail.note) ?? note,
+    };
+  }
   if (entry.action === 'subject_instructor_set') {
     return { sentence: log.subjectAssigned(who, text(detail.subject_title)), reason: note };
   }

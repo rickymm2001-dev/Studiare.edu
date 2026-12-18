@@ -32,15 +32,20 @@ export function useCartSupport({
   const subjects = useMemo(() => cartSubjects(ids, index), [ids, index]);
   const key = enabled ? subjects.map((subject) => subject.id).join(',') : '';
   const load = useCallback(async () => {
-    const thresholds = new Map<string, number>();
-    if (key === '') return thresholds;
+    const found = new Map<string, { threshold: number; hasLive: boolean }>();
+    if (key === '') return found;
     await Promise.all(
       key.split(',').map(async (subjectId) => {
         const result = await api.loadPublic(subjectId);
-        if (result.ok && result.support) thresholds.set(subjectId, result.support.liveThresholdPct);
+        if (result.ok && result.support) {
+          found.set(subjectId, {
+            threshold: result.support.liveThresholdPct,
+            hasLive: result.support.hasLive,
+          });
+        }
       }),
     );
-    return thresholds;
+    return found;
   }, [api, key]);
   const { state } = useLoaded(load);
   const nowMs = now.getTime();
@@ -48,9 +53,9 @@ export function useCartSupport({
     if (state.status !== 'ready' || state.value.size === 0) return EMPTY;
     const owned = coversFromAccess(access, new Date(nowMs));
     return subjects.flatMap((subject) => {
-      const threshold = state.value.get(subject.id);
-      if (threshold === undefined) return [];
-      const note = cartSupportNote(subject, ids, index, owned, threshold);
+      const support = state.value.get(subject.id);
+      if (support === undefined) return [];
+      const note = cartSupportNote(subject, ids, index, owned, support.threshold, support.hasLive);
       return note ? [note] : [];
     });
   }, [state, access, nowMs, subjects, ids, index]);

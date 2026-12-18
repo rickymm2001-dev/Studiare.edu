@@ -322,6 +322,7 @@ export const peopleLaneText = {
     title: 'Historial de cambios',
     empty: 'Todavía no hay cambios registrados para esta persona.',
     more: 'Ver más',
+    capped: (count: number) => `Se muestran los ${String(count)} movimientos más recientes.`,
     unavailable: 'La bitácora estará disponible cuando se aplique la actualización del servidor.',
     failed: (why: string) => `No pudimos cargar la bitácora. ${why}`,
     someone: 'Alguien del equipo',
@@ -357,6 +358,8 @@ export const peopleLaneText = {
       user_unsuspended: (who: string) => `${who} levantó la suspensión de esta cuenta`,
       access_revoked_sanction: (who: string) =>
         `${who} quitó por sanción un acceso comprado, sin devolución`,
+      study_group_member_removed: (who: string) =>
+        `${who} sacó a esta cuenta de un grupo de estudio`,
     } as Readonly<Record<string, (who: string) => string>>,
     /** Las acciones sobre una parte de la ficha, la semblanza o la foto */
     part: {
@@ -396,6 +399,8 @@ export const peopleLaneText = {
       'Esta cuenta tiene compras pagadas. Se conserva para no perder el registro de ventas. No se borró nada.',
     delete_has_open_order:
       'Esta cuenta tiene un pago en curso, como una ficha de OXXO, una transferencia o un pago que todavía no se confirma. Si vence sin pagarse, la podrás eliminar. Si se paga, la cuenta se conserva. No se borró nada.',
+    delete_has_commission_balance:
+      'Esta cuenta tiene saldo de comisiones por pagar. Primero se salda en Promotores y comisiones, porque con la cuenta se van los datos para pagarle. No se borró nada.',
     delete_has_records:
       'Esta cuenta tiene registros que deben conservarse y no se puede eliminar desde aquí. No se borró nada.',
     delete_unavailable:

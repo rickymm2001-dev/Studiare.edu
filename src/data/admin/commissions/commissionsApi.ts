@@ -11,11 +11,9 @@ import type {
 } from '@/data/admin/courses/courseAdminApi';
 import {
   BalanceRowSchema,
-  CloseReplySchema,
   CreditBalanceRowSchema,
   CutLineRowSchema,
   CutRowSchema,
-  DraftReplySchema,
   LedgerRowSchema,
   SkipRowSchema,
   type CutStatus,
@@ -300,46 +298,6 @@ export function listCreditBalances(cloud: CourseAdminCloud) {
     },
     [],
   );
-}
-
-/** Arma o rearma el borrador del mes (AAAA-MM-01). Devuelve el corte y su estado */
-export function draftCut(cloud: CourseAdminCloud, month: string) {
-  return call(cloud, 'admin_commission_cut_draft', { p_month: month }, (data) => {
-    const parsed = DraftReplySchema.safeParse(data);
-    return parsed.success ? { cutId: parsed.data.cut_id, status: parsed.data.status } : null;
-  });
-}
-
-export function closeCut(cloud: CourseAdminCloud, cutId: string) {
-  return call(cloud, 'admin_close_commission_cut', { p_cut: cutId }, (data) => {
-    const parsed = CloseReplySchema.safeParse(data);
-    return parsed.success ? { cutId: parsed.data.cut_id, status: parsed.data.status } : null;
-  });
-}
-
-export function recordPayout(
-  cloud: CourseAdminCloud,
-  cutId: string,
-  promoterId: string,
-  reference: string,
-) {
-  return call(
-    cloud,
-    'admin_record_commission_payout',
-    { p_cut: cutId, p_promoter: promoterId, p_reference: reference },
-    (data) => {
-      const parsed = z.coerce.number().int().safeParse(data);
-      return parsed.success ? parsed.data : null;
-    },
-  );
-}
-
-/** Da por terminado un corte cerrado que no se pagó completo. Lo no pagado pasa al corte siguiente */
-export function abandonCut(cloud: CourseAdminCloud, cutId: string, note: string) {
-  return call(cloud, 'admin_abandon_commission_cut', { p_cut: cutId, p_note: note }, (data) => {
-    const parsed = z.object({ unpaid_mxn: z.coerce.number() }).safeParse(data);
-    return parsed.success ? { unpaidMxn: parsed.data.unpaid_mxn } : null;
-  });
 }
 
 /** Repite la comisión de una orden (el alta y, si la orden ya se revirtió, su reversa) */

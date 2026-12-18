@@ -92,6 +92,8 @@ const AttributionRow = z.object({
   root_promoter_id: z.string().nullable(),
   root_alias: z.string().nullable(),
   created_at: z.string(),
+  // El servidor de hoy no manda el total. Si un día lo manda, viene repetido en cada fila
+  total: z.coerce.number().int().nonnegative().nullish(),
 });
 
 export interface AttributionRowView {
@@ -109,10 +111,17 @@ export interface AttributionRowView {
 
 export const ATTRIBUTION_PAGE_SIZE = 50;
 
+/** Una página de la lista. total es cuántos hay en todas las páginas, o null si el servidor no lo dice */
+export interface AttributionPage {
+  rows: AttributionRowView[];
+  total: number | null;
+}
+
+/** Una página de 50, de la más reciente a la más antigua. rootPromoterId deja solo a los alumnos de ese promotor */
 export function listAttribution(
   cloud: Rpc,
   options: { offset?: number; rootPromoterId?: string | null } = {},
-): Promise<AttributionResult<AttributionRowView[]>> {
+): Promise<AttributionResult<AttributionPage>> {
   return call(
     cloud,
     'admin_list_attribution',
@@ -123,20 +132,22 @@ export function listAttribution(
     },
     (data) => {
       const rows = z.array(AttributionRow).safeParse(data ?? []);
-      return rows.success
-        ? rows.data.map((row) => ({
-            userId: row.user_id,
-            alias: row.alias,
-            email: row.email,
-            source: row.source,
-            reason: row.reason,
-            inviterId: row.inviter_id,
-            inviterAlias: row.inviter_alias,
-            rootPromoterId: row.root_promoter_id,
-            rootAlias: row.root_alias,
-            createdAt: row.created_at,
-          }))
-        : null;
+      if (!rows.success) return null;
+      return {
+        rows: rows.data.map((row) => ({
+          userId: row.user_id,
+          alias: row.alias,
+          email: row.email,
+          source: row.source,
+          reason: row.reason,
+          inviterId: row.inviter_id,
+          inviterAlias: row.inviter_alias,
+          rootPromoterId: row.root_promoter_id,
+          rootAlias: row.root_alias,
+          createdAt: row.created_at,
+        })),
+        total: rows.data[0]?.total ?? null,
+      };
     },
   );
 }

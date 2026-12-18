@@ -1,6 +1,7 @@
 // La bitácora de una persona. Cada renglón dice la fecha, quién y qué cambió en una frase, con el motivo entre
-// comillas. Ver más pide más renglones, hasta el tope del servidor. Si la función del servidor todavía no existe, lo dice
-// y el resto de la tarjeta sigue funcionando
+// comillas. Ver más pide más renglones, hasta el tope del servidor, y al llegar al tope lo dice para que nadie crea que
+// ese es todo el historial. Si la función del servidor todavía no existe, lo dice y el resto de la tarjeta sigue
+// funcionando
 import { useEffect, useRef, useState } from 'react';
 import {
   PERSON_LOG_MAX,
@@ -57,6 +58,8 @@ export function PersonLog({
 
   const canMore =
     state.status === 'ready' && state.entries.length >= limit && limit < PERSON_LOG_MAX;
+  // Con el tope lleno puede haber movimientos más antiguos que ya no se pueden pedir
+  const capped = state.status === 'ready' && state.entries.length >= PERSON_LOG_MAX;
 
   return (
     <section aria-label={text.title} className="flex flex-col gap-3">
@@ -118,6 +121,7 @@ export function PersonLog({
           </Button>
         </div>
       ) : null}
+      {capped ? <p className="text-sm text-fg-muted">{text.capped(PERSON_LOG_MAX)}</p> : null}
     </section>
   );
 }

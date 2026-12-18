@@ -530,6 +530,27 @@ Pruebas que lo cuidan (scripts/deploy)
     has_function_privilege('anon', 'public.admin_notify_upcoming_open(uuid, text)', 'execute') as anonimo_avisa,
     has_function_privilege('authenticated', 'public.claim_email_batch(integer)', 'execute') as sesion_reclama_la_cola,
     has_function_privilege('service_role', 'public.claim_email_batch(integer)', 'execute') as servidor_reclama_la_cola;
+- **20270122000006_support_and_people_fixes.sql.** Seguimiento sin sesión en vivo, grupos de estudio que el equipo corrige y el saldo de comisiones como freno de eliminar una cuenta, de la auditoría del 18 de diciembre de 2026. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/support_and_people_fixes_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo
+  - Qué redefine. public_course_support (misma firma, has_live ya solo es verdadero si el curso tiene guardado el enlace de su sesión semanal), account_delete_blocker (el mismo cuerpo de 20270118000003 más el freno has_commission_balance al final) y admin_delete_user (solo suma el texto de ese freno). my_course_support gana una columna al final, has_live, así que se quita y se vuelve a crear con sus permisos
+  - Qué agrega. staff_rename_study_group, staff_study_group_members, staff_remove_group_member y staff_dissolve_study_group, con la misma puerta de staff_set_group_live (el instructor del curso o un administrador), nota obligatoria y renglón en la bitácora. Tres tipos nuevos en el CHECK de la bitácora del panel, sumados sin reemplazar la lista
+  - Efecto que hay que saber antes de aplicarla. Los cursos con seguimiento prendido y sin enlace de sesión guardado dejan de anunciar la sesión en vivo en su ficha, en el carrito y en Mis cursos, hasta que el instructor guarde el enlace. Y una cuenta con saldo de comisiones, a favor o en contra, ya no se puede eliminar desde Personas hasta que el saldo quede en cero, casi siempre al registrar su pago en Comisiones
+  - Sacar a un integrante borra su renglón de study_group_members, igual que cuando el alumno sale por su cuenta, y le cambia el código al grupo para que no vuelva a entrar con el anterior. Los que se quedan ven el código nuevo. Deshacer un grupo saca a todos y lo archiva, nunca lo borra
+  - Orden. Va después de 20270116000001 y de 20270118000003. Si 20270118000003 se vuelve a correr, después va esta. Ojo. 20270116000001 ya no se puede volver a correr sola después de esta, porque my_course_support cambió lo que devuelve. Si hiciera falta, primero `drop function public.my_course_support()` y al final esta otra vez
+  - No pide volver a publicar ninguna Edge Function. La página se puede publicar antes. Sin la migración has_live sigue llegando verdadero y todo se ve como hoy, el freno nuevo no existe y las acciones de los grupos avisan que llegan con la próxima actualización del servidor
+  - Esta consulta de solo lectura confirma, después de aplicarla, que las funciones nuevas quedaron cerradas a quien no tiene sesión y que la bitácora acepta los tipos nuevos
+
+  ```sql
+  select p.proname, p.prosecdef as security_definer,
+    has_function_privilege('anon', p.oid, 'execute') as anon_ejecuta,
+    has_function_privilege('authenticated', p.oid, 'execute') as sesion_ejecuta,
+    (select pg_get_constraintdef(c.oid) like '%study_group_dissolved%' from pg_constraint c
+      where c.conrelid = 'public.admin_course_actions'::regclass
+        and c.conname = 'admin_course_actions_action_check') as bitacora_lista
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and p.proname in ('staff_rename_study_group', 'staff_study_group_members', 'staff_remove_group_member',
+      'staff_dissolve_study_group', 'my_course_support', 'account_delete_blocker')
+  order by p.proname;
   ```
 
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts

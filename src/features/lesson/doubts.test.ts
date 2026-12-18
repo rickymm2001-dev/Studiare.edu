@@ -37,6 +37,7 @@ const SUPPORT: MySubjectSupport = {
   serviceHours: null,
   liveUrl: null,
   liveSlot: null,
+  hasLive: true,
   groupMax: 8,
   group: null,
 };

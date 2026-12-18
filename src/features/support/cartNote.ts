@@ -1,7 +1,8 @@
 // Lo que la caja Tu carrito dice del seguimiento de cada curso que lleva (láminas 5, 6 y 8 del PPT de vistas que Ricardo
 // editó el 16 de diciembre de 2026). Los renglones Gratis de la asesoría por WhatsApp y de las sesiones semanales, y uno
 // de tres mensajes según cuánto del curso tendría el alumno con lo que ya tiene y lo que lleva. Funciones puras. Lo que
-// de verdad abre el WhatsApp y el Meet lo decide siempre la base
+// de verdad abre el WhatsApp y el Meet lo decide siempre la base. Un curso sin enlace de sesión guardado solo lleva el
+// renglón del WhatsApp y ningún mensaje, porque los tres hablan de la sesión en vivo
 import {
   coveragePct,
   lessonTotal,
@@ -26,7 +27,8 @@ export interface CartSupportNote {
   subjectId: string;
   subjectTitle: string;
   tier: SupportTier;
-  message: CartSupportMessage;
+  /** null si el curso no tiene sesión en vivo. Entonces no hay nada que anunciar ni a qué empujar */
+  message: CartSupportMessage | null;
 }
 
 /** Las materias que el carrito toca, en el orden en que aparecen */
@@ -62,6 +64,7 @@ export function cartSupportNote(
   index: ProductIndex,
   owned: readonly SupportCover[],
   liveThresholdPct: number,
+  hasLive = true,
 ): CartSupportNote | null {
   const extra: SupportCover[] = [];
   for (const id of ids) {
@@ -75,6 +78,9 @@ export function cartSupportNote(
   const pct = coveragePct(subject, covers);
   const tier = supportTier(pct, liveThresholdPct);
   if (tier === 'none') return null;
+  if (!hasLive) {
+    return { subjectId: subject.id, subjectTitle: subject.title, tier: 'whatsapp', message: null };
+  }
   const message: CartSupportMessage =
     pct >= 100
       ? { kind: 'full' }
