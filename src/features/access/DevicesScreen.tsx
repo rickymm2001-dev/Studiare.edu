@@ -15,7 +15,7 @@ import { shortDate } from './accessHelpers';
 
 const text = accessLaneText.devices;
 
-type Load =
+export type Load =
   { status: 'loading' } | { status: 'failed' } | { status: 'ready'; devices: RegisteredDevice[] };
 
 async function fetchDevices(): Promise<Load> {
@@ -25,7 +25,12 @@ async function fetchDevices(): Promise<Load> {
   return result.ok ? { status: 'ready', devices: result.devices } : { status: 'failed' };
 }
 
-export function DevicesScreen() {
+export interface DevicesScreenProps {
+  /** Se pasa en pruebas. Por omisión lee el historial de la nube */
+  loadDevices?: () => Promise<Load>;
+}
+
+export function DevicesScreen({ loadDevices = fetchDevices }: DevicesScreenProps = {}) {
   const cloud = useCloud((store) => store.state);
   const linked = cloud.status === 'linked';
   const [load, setLoad] = useState<Load>({ status: 'loading' });
@@ -39,13 +44,15 @@ export function DevicesScreen() {
   useEffect(() => {
     if (!linked) return;
     let stopped = false;
-    void fetchDevices().then((next) => {
-      if (!stopped) setLoad(next);
-    });
+    void loadDevices()
+      .catch((): Load => ({ status: 'failed' }))
+      .then((next) => {
+        if (!stopped) setLoad(next);
+      });
     return () => {
       stopped = true;
     };
-  }, [linked, reloads]);
+  }, [linked, reloads, loadDevices]);
 
   const remove = async (id: number) => {
     setBusy(id);
@@ -83,9 +90,21 @@ export function DevicesScreen() {
           </CardHeader>
           {load.status === 'loading' ? <p role="status">{text.loading}</p> : null}
           {load.status === 'failed' ? (
-            <p role="alert" className="text-danger">
-              {text.loadFailed}
-            </p>
+            <div className="flex flex-col items-start gap-2">
+              <p role="alert" className="text-danger">
+                {text.loadFailed}
+              </p>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setLoad({ status: 'loading' });
+                  setReloads((count) => count + 1);
+                }}
+              >
+                {text.retry}
+              </Button>
+            </div>
           ) : null}
           {load.status === 'ready' && load.devices.length === 0 ? <p>{text.empty}</p> : null}
           {load.status === 'ready' ? (

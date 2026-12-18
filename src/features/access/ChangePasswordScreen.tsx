@@ -1,5 +1,7 @@
 // Cambiar contraseña (A1). Para quien ya entró. Pide la actual y la nueva. La actual se comprueba con el
 // servidor antes de cambiar nada, para que una sesión abierta y olvidada no baste para quitarle la cuenta a su dueño.
+// Quien no la recuerda, o entró con Google y nunca eligió una, tiene aquí mismo la salida. Recuperar contraseña manda
+// un código a su correo, que es la otra prueba de que la cuenta es suya, y ahí elige la nueva.
 import { useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
 import { useCloud } from '@/app/cloudState';
@@ -37,6 +39,17 @@ export function ChangePasswordScreen() {
     );
   }
   const { email } = cloud.identity;
+  // Una cuenta que nació con Google puede no tener contraseña, y entonces no hay contraseña actual que escribir
+  const fromGoogle = cloud.identity.provider === 'google';
+  const recover = (label: string) => (
+    <Link
+      to={text.paths.forgot}
+      state={{ email }}
+      className="font-semibold text-primary-ink underline underline-offset-4"
+    >
+      {label}
+    </Link>
+  );
 
   const problem = passwordProblem(next, email);
   const nextError = problem
@@ -82,6 +95,11 @@ export function ChangePasswordScreen() {
         <CardHeader>
           <CardTitle id="cambiar-titulo">{text.changePassword.title}</CardTitle>
         </CardHeader>
+        {fromGoogle ? (
+          <p role="note" className="m-0 text-sm text-fg-muted">
+            {text.changePassword.googleNote} {recover(text.changePassword.googleRecover)}
+          </p>
+        ) : null}
         <form
           className="flex flex-col gap-4"
           noValidate
@@ -99,6 +117,7 @@ export function ChangePasswordScreen() {
               setCurrent(event.target.value);
             }}
           />
+          <p className="m-0 -mt-2 text-sm">{recover(text.changePassword.forgotCurrent)}</p>
           <PasswordField
             label={text.changePassword.next}
             hint={text.password.hint(PASSWORD_MIN)}

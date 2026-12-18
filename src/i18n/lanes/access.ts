@@ -180,6 +180,12 @@ export const accessLaneText = {
     saving: 'Guardando',
     done: 'Listo, tu contraseña cambió.',
     signedOut: 'Entra a tu cuenta para cambiar la contraseña.',
+    // La salida para quien no recuerda la actual. Lleva a Recuperar contraseña con su correo ya puesto
+    forgotCurrent: 'No la recuerdo',
+    // Una cuenta que nació con Google puede no tener contraseña que escribir
+    googleNote:
+      'Creaste tu cuenta con Google, así que puede que todavía no tengas una contraseña. Para elegir una te mandamos un código a tu correo.',
+    googleRecover: 'Elegir mi contraseña',
     errors: {
       wrong_current: 'La contraseña actual no coincide.',
       rate_limited: 'Hay demasiados intentos. Espera unos minutos.',
@@ -238,7 +244,8 @@ export const accessLaneText = {
       'Tu cuenta solo puede estar abierta en un dispositivo a la vez. Si la abres en otro, se cierra en el anterior. Esta lista es solo un historial para que reconozcas tus equipos.',
     signedOut: 'Entra a tu cuenta para ver dónde la has abierto.',
     loading: 'Cargando el historial',
-    loadFailed: 'No pudimos leer el historial. Intenta de nuevo.',
+    loadFailed: 'No pudimos leer el historial.',
+    retry: 'Intentar de nuevo',
     empty: 'Todavía no hay equipos en el historial.',
     count: (used: number) => (used === 1 ? '1 equipo' : `${used} equipos`),
     current: 'Este equipo',
