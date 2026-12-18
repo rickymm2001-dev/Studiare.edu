@@ -32,7 +32,7 @@ describe('CatalogSlot', () => {
   it('con materias reales muestra su título, sus conteos, su precio y crear cuenta', async () => {
     renderSlot(() => Promise.resolve(CATALOG.subjects));
     expect(await screen.findByText('Materia de prueba')).toBeVisible();
-    expect(screen.getByText('2 bloques y 3 clases')).toBeVisible();
+    expect(screen.getByText('2 unidades y 3 clases')).toBeVisible();
     expect(screen.getByText(t.billing.price(TEST_PRICES.subject))).toBeVisible();
     expect(screen.queryByText(text.catalog.placeholderBadge)).toBeNull();
     expect(screen.getByRole('link', { name: text.cta })).toHaveAttribute(
@@ -106,14 +106,14 @@ describe('CatalogSlot, bloques plegables', () => {
   it('en pantalla ancha la lista de bloques nace abierta', async () => {
     stubWide(true);
     renderSlot(() => Promise.resolve(CATALOG.subjects));
-    const summary = await screen.findByText('2 bloques y 3 clases');
+    const summary = await screen.findByText('2 unidades y 3 clases');
     expect(summary.closest('details')).toHaveAttribute('open');
   });
 
   it('en el teléfono nace cerrada y el renglón de conteos la abre', async () => {
     stubWide(false);
     renderSlot(() => Promise.resolve(CATALOG.subjects));
-    const summary = await screen.findByText('2 bloques y 3 clases');
+    const summary = await screen.findByText('2 unidades y 3 clases');
     const details = summary.closest('details');
     expect(details).not.toHaveAttribute('open');
     // El precio de la materia completa y su enlace siguen a la vista aunque la lista esté cerrada

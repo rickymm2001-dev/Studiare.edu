@@ -233,7 +233,7 @@ describe('Ficha de la materia con la bandera', () => {
 
   it('apagada, no pide nada ni pinta la sección', async () => {
     const load = renderSubject(false);
-    await screen.findByRole('heading', { name: 'Bloques de la materia' });
+    await screen.findByRole('heading', { name: 'Unidades del curso' });
     expect(load).not.toHaveBeenCalled();
     expect(screen.queryByText(text.title)).toBeNull();
   });

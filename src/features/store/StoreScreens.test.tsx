@@ -25,7 +25,7 @@ describe('Tienda', () => {
     wrap(<StoreScreen loadCatalog={ok()} loadAccess={noAccess} now={now} />);
     expect(screen.getByRole('status')).toHaveTextContent(contentLaneText.store.loading);
     const card = await screen.findByRole('region', { name: 'Materia de prueba' });
-    expect(within(card).getByText('2 bloques y 3 clases')).toBeVisible();
+    expect(within(card).getByText('2 unidades y 3 clases')).toBeVisible();
     expect(within(card).getByText(t.billing.price(TEST_PRICES.subject))).toBeVisible();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tienda');
     for (const link of within(card).getAllByRole('link')) {
