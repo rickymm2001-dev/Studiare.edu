@@ -165,7 +165,16 @@ export const contentLaneText = {
     signIn: 'Entrar',
     emptyTitle: 'Todavía no tienes cursos',
     emptyBody: 'Cuando compres una clase, una unidad o un curso, aparece aquí.',
-    goToStore: 'Ir a la tienda',
+    goToStore: 'Ver cursos',
+    // Con accesos vencidos no se le dice que nunca tuvo cursos
+    endedTitle: 'No tienes cursos vigentes',
+    endedBody: 'Lo que tenías ya venció. Abajo está cada uno con su botón para volver a comprarlo.',
+    // Para quien ya pagó o viene de studiare.mx y no ve lo suyo
+    missingLead: '¿Ya compraste y no lo ves? Revisa',
+    missingPurchases: 'Mis compras',
+    missingOr: 'o pide',
+    missingHelp: 'ayuda',
+    missingAccount: (email: string) => `Entraste con ${email}.`,
     pendingTitle: 'Pagos en espera',
     pendingIntro: 'Tu acceso se activa solo cuando llega el pago.',
     pendingMethod: (method: string) => `Forma de pago ${method}`,
@@ -327,7 +336,7 @@ export const contentLaneText = {
         body: 'Sin un curso activo puedes buscar y ver tus tarjetas. Editarlas, suspenderlas, moverlas y repasar se abren con una clase, una unidad o un curso activo. Nada de lo que ya tienes se borra.',
       },
     },
-    goToStore: 'Ir a la tienda',
+    goToStore: 'Ver cursos',
   },
   // C1. El reproductor de las clases en video
   video: {
@@ -444,7 +453,7 @@ export const contentLaneText = {
     noAccessTitle: 'Este cuestionario no está incluido en tu acceso',
     noAccessBody:
       'Para contestarlo necesitas la clase, la unidad o el curso a los que pertenece. Si ya los tienes, puede que tu instructor lo haya retirado.',
-    goToStore: 'Ir a la tienda',
+    goToStore: 'Ver cursos',
     deviceTitle: 'Tu cuenta está activa en otro dispositivo',
     deviceBody:
       'Para contestar aquí, cambia la cuenta a este dispositivo desde Configuración, Dispositivos.',
@@ -567,19 +576,19 @@ export const contentLaneText = {
         count === 1 ? 'Ver 1 intento anterior' : `Ver ${count} intentos anteriores`,
       truncated: (shown: number, total: number) =>
         `Se muestran los ${shown} intentos más recientes de ${total}.`,
-      gradesLink: 'Ver mis calificaciones del curso',
+      gradesLink: 'Ver mis calificaciones de la unidad',
     },
-    // Mis calificaciones de un curso
+    // Mis calificaciones de una unidad
     grades: {
       title: 'Mis calificaciones',
       lead: (course: string) => `Tus cuestionarios de ${course}, con cada intento que has enviado.`,
       loading: 'Cargando tus calificaciones',
       summary: (done: number, total: number) =>
         total === 1
-          ? `Contestaste ${done} de 1 cuestionario de este curso.`
-          : `Contestaste ${done} de ${total} cuestionarios de este curso.`,
-      listLabel: 'Cuestionarios del curso',
-      emptyTitle: 'Este curso todavía no tiene cuestionarios para ti',
+          ? `Contestaste ${done} de 1 cuestionario de esta unidad.`
+          : `Contestaste ${done} de ${total} cuestionarios de esta unidad.`,
+      listLabel: 'Cuestionarios de la unidad',
+      emptyTitle: 'Esta unidad todavía no tiene cuestionarios para ti',
       emptyBody: 'Cuando contestes uno, aquí verás tus calificaciones.',
       notTaken: 'Sin contestar',
       bestLabel: 'Mejor',
@@ -588,9 +597,9 @@ export const contentLaneText = {
       lastDate: (date: string) => `Último intento el ${date}`,
       seeAttempts: 'Ver intentos',
       noLongerOpen: 'Ya no puedes abrir este cuestionario. Tus calificaciones se conservan.',
-      unavailableTitle: 'Tus calificaciones por curso todavía no están disponibles',
+      unavailableTitle: 'Tus calificaciones por unidad todavía no están disponibles',
       unavailableBody: 'Mientras tanto, cada cuestionario te muestra tus intentos al abrirlo.',
-      noAccessTitle: 'No encontramos este curso',
+      noAccessTitle: 'No encontramos esta unidad',
       noAccessBody: 'Revisa el enlace o entra desde una de tus clases.',
       unauthorizedTitle: 'Entra para ver tus calificaciones',
       errorTitle: 'No pudimos cargar tus calificaciones',

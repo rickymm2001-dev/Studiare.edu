@@ -115,6 +115,8 @@ export const cartLaneText = {
     refundNote:
       'Puedes pedir tu devolución en los primeros 7 días si viste menos del 10 % de lo que compraste.',
     refundLink: 'Ver política de devoluciones',
+    accountNote:
+      'El acceso queda en la cuenta con la que pagas. Si el curso es para otra persona, entra con la suya.',
     totalChanged: (total: string) =>
       `El total cambió a ${total}. Revísalo y vuelve a pulsar Ir a pagar.`,
     failures: {

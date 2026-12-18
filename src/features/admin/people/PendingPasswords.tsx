@@ -9,6 +9,7 @@ import type {
   PendingAccount,
   PendingAccountsPage,
 } from '@/data/admin/openingTools';
+import { migrationLaneText } from '@/i18n/lanes/migration';
 import { openingToolsText } from '@/i18n/lanes/openingTools';
 import { Button } from '@/ui/components/button';
 import { Disclosure } from '@/ui/components/disclosure';
@@ -105,10 +106,10 @@ function PendingBody({
   }
 
   const { rows, total } = state.value;
-  const copyEmail = async (email: string) => {
+  const copyText = async (value: string, done: string) => {
     try {
-      await navigator.clipboard.writeText(email);
-      setNote({ kind: 'ok', text: copy.copied(email) });
+      await navigator.clipboard.writeText(value);
+      setNote({ kind: 'ok', text: done });
     } catch {
       setNote({ kind: 'error', text: copy.copyFailed });
     }
@@ -142,14 +143,27 @@ function PendingBody({
       header: copy.colActions,
       actions: true,
       cell: (row) => (
-        <Button
-          variant="secondary"
-          size="sm"
-          aria-label={copy.copyFor(row.alias ?? row.email)}
-          onClick={() => void copyEmail(row.email)}
-        >
-          {copy.copy}
-        </Button>
+        <>
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label={copy.copyFor(row.alias ?? row.email)}
+            onClick={() => void copyText(row.email, copy.copied(row.email))}
+          >
+            {copy.copy}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label={copy.stepsFor(row.alias ?? row.email)}
+            onClick={() => {
+              const url = `${window.location.origin}${migrationLaneText.paths.createPassword}`;
+              void copyText(copy.message(url, row.email), copy.stepsCopied);
+            }}
+          >
+            {copy.steps}
+          </Button>
+        </>
       ),
     },
   ];

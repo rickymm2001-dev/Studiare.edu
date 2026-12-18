@@ -145,6 +145,7 @@ describe('CreatePasswordScreen', () => {
     await fill(user);
     await user.click(screen.getByRole('button', { name: text.createPassword.submit }));
     expect(await screen.findByLabelText(text.expired.email)).toBeVisible();
+    expect(screen.getByRole('heading', { name: text.expired.title })).toBeVisible();
     expect(cloud.auth.updateUser).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
   });
@@ -153,6 +154,9 @@ describe('CreatePasswordScreen', () => {
     const cloud = stubCloud();
     const user = userEvent.setup();
     open('');
+    // Sin enlace no se puede decir que venció
+    expect(screen.getByRole('heading', { name: text.noLink.title })).toBeVisible();
+    expect(screen.queryByText(text.expired.title)).toBeNull();
     await user.type(screen.getByLabelText(text.expired.email), ' Ana@x.mx ');
     await user.click(screen.getByRole('button', { name: text.expired.submit }));
     expect(await screen.findByText(text.expired.sent('ana@x.mx'))).toBeVisible();

@@ -150,11 +150,13 @@ export function CreatePasswordScreen() {
   // Mismo marco que Recuperar contraseña (lámina 1 del PPT de vistas editado el 16 de diciembre de 2026). Logo al
   // centro, título, explicación y una sola columna, con Volver a la portada y el modo oscuro abajo
   if (step === 'email') {
+    // Con un enlace que falló se dice que venció. Sin enlace no se sabe, y decirlo sería falso
+    const ask = tokenHash ? text.expired : text.noLink;
     return (
-      <AuthFrame layout="single" title={text.expired.title} lead={text.expired.description}>
+      <AuthFrame layout="single" title={ask.title} lead={ask.description}>
         <form
           noValidate
-          aria-label={text.expired.title}
+          aria-label={ask.title}
           onSubmit={(event) => {
             void requestNew(event);
           }}
@@ -224,6 +226,7 @@ export function CreatePasswordScreen() {
           <PasswordField
             className="ax-field"
             label={text.createPassword.password}
+            hint={access.password.hint(PASSWORD_MIN)}
             autoComplete="new-password"
             value={password}
             error={submitted ? passwordError : null}

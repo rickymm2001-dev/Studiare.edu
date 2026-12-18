@@ -7,10 +7,12 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ThemeToggle } from '@/app/layout/ThemeToggle';
 import { screenPath } from '@/app/screens';
+import { isPregradoBuild } from '@/config/audience';
 import logoDarkUrl from '@/assets/brand/studiare-logo-dark.png';
 import logoUrl from '@/assets/brand/studiare-logo.png';
 import { t } from '@/i18n/core';
 import { accessLaneText } from '@/i18n/lanes/access';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import './authFrame.css';
 
 const frame = accessLaneText.frame;
@@ -78,6 +80,12 @@ export function AuthFrame({
         <Link to={screenPath('home')} className="ax__home">
           {frame.backHome}
         </Link>
+        {/* Quien no puede entrar no tiene otro camino a soporte. La Ayuda es pública y solo existe en pregrado */}
+        {isPregradoBuild() ? (
+          <Link to={shellNavText.paths.help} className="ax__home">
+            {frame.help}
+          </Link>
+        ) : null}
         <ThemeToggle tone="light" caption={{ toDark: frame.darkOn, toLight: frame.darkOff }} />
       </footer>
     </div>

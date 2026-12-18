@@ -264,6 +264,12 @@ describe('Mis cursos', () => {
     });
     expect(await screen.findByText(text.emptyTitle)).toBeVisible();
     expect(screen.getByRole('link', { name: text.goToStore })).toHaveAttribute('href', '/cursos');
+    // Quien ya pagó y no ve lo suyo tiene a dónde ir
+    expect(screen.getByRole('link', { name: text.missingPurchases })).toHaveAttribute(
+      'href',
+      '/cuenta/compras',
+    );
+    expect(screen.getByRole('link', { name: text.missingHelp })).toHaveAttribute('href', '/ayuda');
   });
 
   it('en otro dispositivo manda a Configuración, Dispositivos', async () => {
@@ -526,6 +532,13 @@ describe('Mis cursos, vencidos', () => {
     // Va después de los cursos vigentes
     const active = screen.getByRole('region', { name: 'Materia de prueba' });
     expect(active.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('con todo vencido no dice que nunca tuvo cursos', async () => {
+    renderMine({ loadCourseLessons: noCourses, loadExpiredAccess: expiredWith([expired()]) });
+    expect(await screen.findByText(text.endedTitle)).toBeVisible();
+    expect(screen.queryByText(text.emptyTitle)).toBeNull();
+    expect(screen.getByRole('region', { name: text.expiredTitle })).toBeVisible();
   });
 
   it('dice si lo vencido era una unidad o una clase y de qué curso', async () => {

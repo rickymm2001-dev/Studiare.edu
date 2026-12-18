@@ -10,6 +10,7 @@
 import { CalendarClock, Check } from 'lucide-react';
 import { useCallback } from 'react';
 import { Link, useLocation } from 'react-router';
+import { useCloud } from '@/app/cloudState';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import {
   hasHostedInstructions,
@@ -371,10 +372,7 @@ function ExpiredItem({ row }: { row: ExpiredRow }) {
  * Vencidos. Se pide aparte de los cursos para no detenerlos. Mientras carga, si falla, si el servidor todavía no tiene
  * la función o si no hay nada vencido, no pinta nada
  */
-function ExpiredSection({ loadExpiredAccess }: { loadExpiredAccess: LoadExpiredAccess }) {
-  const { state } = useLoaded(loadExpiredAccess);
-  if (state.status !== 'ready' || !state.value.ok) return null;
-  const rows = expiredRows(state.value.expired);
+function ExpiredSection({ rows }: { rows: ReturnType<typeof expiredRows> }) {
   if (rows.length === 0) return null;
   return (
     <section aria-labelledby="accesos-vencidos" className="flex flex-col gap-1">
@@ -503,6 +501,12 @@ export function MyCoursesScreen({
     loadPaymentInstructions,
   ]);
   const { state, retry } = useLoaded(load);
+  const { state: ended } = useLoaded(loadExpiredAccess);
+  const endedRows =
+    ended.status === 'ready' && ended.value.ok ? expiredRows(ended.value.expired) : [];
+  const email = useCloud(({ state: cloud }) =>
+    cloud.status === 'linked' ? cloud.identity.email : null,
+  );
   const current = now();
   // El avance del servidor, completado con lo que guardó este dispositivo
   const serverSubjects =
@@ -535,15 +539,34 @@ export function MyCoursesScreen({
       <>
         {pending.length > 0 ? <PendingOrders orders={pending} slips={slips} now={current} /> : null}
         {subjects.length === 0 ? (
-          <EmptyState
-            title={text.emptyTitle}
-            description={text.emptyBody}
-            action={
-              <Button asChild>
-                <Link to={storePath}>{text.goToStore}</Link>
-              </Button>
-            }
-          />
+          <>
+            <EmptyState
+              title={endedRows.length > 0 ? text.endedTitle : text.emptyTitle}
+              description={endedRows.length > 0 ? text.endedBody : text.emptyBody}
+              action={
+                <Button asChild variant={endedRows.length > 0 ? 'secondary' : 'primary'}>
+                  <Link to={storePath}>{text.goToStore}</Link>
+                </Button>
+              }
+            />
+            <p className="m-0 text-sm text-fg-muted">
+              {text.missingLead}{' '}
+              <Link
+                to={shellNavText.paths.purchases}
+                className="font-semibold text-primary-ink underline underline-offset-4"
+              >
+                {text.missingPurchases}
+              </Link>{' '}
+              {text.missingOr}{' '}
+              <Link
+                to={shellNavText.paths.help}
+                className="font-semibold text-primary-ink underline underline-offset-4"
+              >
+                {text.missingHelp}
+              </Link>
+              . {email ? text.missingAccount(email) : null}
+            </p>
+          </>
         ) : (
           <section aria-label={text.subjectsRegion} className="flex flex-col gap-4">
             {subjects.map((subject) => (
@@ -570,7 +593,7 @@ export function MyCoursesScreen({
             </Link>
           </p>
         ) : null}
-        <ExpiredSection loadExpiredAccess={loadExpiredAccess} />
+        <ExpiredSection rows={endedRows} />
       </>
     );
   }

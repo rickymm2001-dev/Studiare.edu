@@ -55,6 +55,7 @@ export const accessLaneText = {
     signUpTab: 'Regístrate',
     signInTab: 'Inicia sesión',
     backHome: 'Volver a la portada',
+    help: '¿Necesitas ayuda?',
     darkOn: 'Activar modo oscuro',
     darkOff: 'Activar modo claro',
   },

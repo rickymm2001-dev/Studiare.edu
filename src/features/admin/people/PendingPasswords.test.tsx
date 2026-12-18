@@ -5,6 +5,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PendingAccount } from '@/data/admin/openingTools';
+import { migrationLaneText } from '@/i18n/lanes/migration';
 import { openingToolsText } from '@/i18n/lanes/openingTools';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { stubViewport } from '@/ui/hooks/stubViewport';
@@ -92,6 +93,20 @@ describe('PendingPasswords', () => {
     await user.click(await screen.findByRole('button', { name: copy.copyFor('Alumna 1') }));
     expect(await navigator.clipboard.readText()).toBe('alumna1@ejemplo.mx');
     expect(await screen.findByText(copy.copied('alumna1@ejemplo.mx'))).toBeInTheDocument();
+  });
+
+  it('copia las instrucciones con la página pública y su correo, sin ningún enlace personal', async () => {
+    const api = fakeOpeningApi({
+      withoutPassword: () => Promise.resolve(done({ rows: [account(1)], total: 1 })),
+    });
+    render(<PendingPasswords api={api} />);
+    const user = await openList();
+    await user.click(await screen.findByRole('button', { name: copy.stepsFor('Alumna 1') }));
+    const copied = await navigator.clipboard.readText();
+    expect(copied).toContain('alumna1@ejemplo.mx');
+    expect(copied).toContain(`${window.location.origin}${migrationLaneText.paths.createPassword} `);
+    expect(copied).not.toContain('token');
+    expect(await screen.findByText(copy.stepsCopied)).toBeInTheDocument();
   });
 
   it('si el navegador no deja copiar, lo dice', async () => {

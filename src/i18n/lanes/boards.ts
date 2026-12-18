@@ -15,6 +15,7 @@ export const boardsText = {
     refunds: (n: number) => plural(n, 'devolución', 'devoluciones'),
     charges: (n: number) => plural(n, 'cobro por revisar', 'cobros por revisar'),
     invoices: (n: number) => plural(n, 'factura', 'facturas'),
+    emails: (n: number) => plural(n, 'correo sin salir', 'correos sin salir'),
     alerts: (n: number) => plural(n, 'aviso', 'avisos'),
     approvals: (n: number) => plural(n, 'clase por aprobar', 'clases por aprobar'),
     profiles: (n: number) => plural(n, 'perfil por revisar', 'perfiles por revisar'),

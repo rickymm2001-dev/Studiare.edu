@@ -339,7 +339,7 @@ export function MethodPicker({
 export function RefundNote() {
   return (
     <p className="m-0 text-xs text-fg-muted">
-      {text.pay.refundNote}{' '}
+      {text.pay.accountNote} {text.pay.refundNote}{' '}
       <Link to={LEGAL_REFUNDS_PATH} className="underline underline-offset-2">
         {text.pay.refundLink}
       </Link>

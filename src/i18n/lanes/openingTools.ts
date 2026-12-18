@@ -33,6 +33,12 @@ export const openingToolsText = {
     copyFor: (who: string) => `Copiar el correo de ${who}`,
     copied: (email: string) => `Correo copiado, ${email}`,
     copyFailed: 'No se pudo copiar. Selecciona el correo y cópialo a mano.',
+    // Para pegar en WhatsApp. Lleva la página pública, nunca un enlace personal de acceso
+    steps: 'Copiar instrucciones',
+    stepsFor: (who: string) => `Copiar las instrucciones para ${who}`,
+    stepsCopied: 'Instrucciones copiadas. Pégalas en WhatsApp.',
+    message: (url: string, email: string) =>
+      `Hola. Para entrar a la nueva Studiare abre ${url} y escribe este correo, ${email}. Te llega un código para crear tu contraseña. Si no lo ves, revisa el correo no deseado.`,
     linkNote:
       'La fecha del enlace es la última vez que se generó uno para esa cuenta, con el correo de bienvenida o porque la persona pidió recuperar su contraseña. No confirma que el correo llegó.',
     googleNote:

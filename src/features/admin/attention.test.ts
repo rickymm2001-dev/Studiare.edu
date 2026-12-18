@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { approvalApi } from '@/data/admin/approval/api';
 import { courseAdminApi } from '@/data/admin/courses/api';
 import { loadMoneyIncidents, loadRefundQueue } from '@/data/admin/courseRefundsAdmin';
+import { loadFailedEmails } from '@/data/admin/failedEmails';
 import { directoryApi } from '@/data/admin/people/api';
 import { listInvoiceRequests } from '@/data/cloud/adminBilling';
 import { loadAttention, NO_ATTENTION } from './attention';
@@ -17,11 +18,13 @@ vi.mock('@/data/admin/courseRefundsAdmin', () => ({
   loadRefundQueue: vi.fn(),
   loadMoneyIncidents: vi.fn(),
 }));
+vi.mock('@/data/admin/failedEmails', () => ({ loadFailedEmails: vi.fn() }));
 vi.mock('@/data/cloud/adminBilling', () => ({ listInvoiceRequests: vi.fn() }));
 
 const refunds = vi.mocked(loadRefundQueue);
 const incidents = vi.mocked(loadMoneyIncidents);
 const invoices = vi.mocked(listInvoiceRequests);
+const emails = vi.mocked(loadFailedEmails);
 const alerts = () => vi.spyOn(courseAdminApi, 'listAlerts');
 // Los espías se quitan solos entre prueba y prueba, así que cada una pone los suyos
 const approvals = () => vi.spyOn(approvalApi, 'pendingCount');
@@ -46,11 +49,20 @@ const pendingInvoices = (n: number) =>
     value: { requests: Array.from({ length: n }, () => ({})), total: n },
   }) as unknown as Awaited<ReturnType<typeof listInvoiceRequests>>;
 
+/** Correos fallidos de prueba, unos que ya gastaron sus intentos y otros que todavía vuelven a salir */
+const failed = (...exhausted: boolean[]) =>
+  ({
+    ok: true,
+    rows: exhausted.map((value) => ({ exhausted: value })),
+    total: exhausted.length,
+  }) as unknown as Awaited<ReturnType<typeof loadFailedEmails>>;
+
 beforeEach(() => {
   holder.cloud = { rpc: vi.fn() };
   refunds.mockResolvedValue(queue());
   incidents.mockResolvedValue(charges(0));
   invoices.mockResolvedValue(pendingInvoices(0));
+  emails.mockResolvedValue(failed());
   approvals().mockResolvedValue({ ok: true, value: { lessons: 0, subjects: 0 } });
   people().mockResolvedValue(toReview(0));
 });
@@ -64,6 +76,8 @@ describe('loadAttention', () => {
     );
     incidents.mockResolvedValue(charges(2));
     invoices.mockResolvedValue(pendingInvoices(1));
+    // Solo los que ya no salen solos
+    emails.mockResolvedValue(failed(true, false, true));
     // El total de los avisos, no los que caben en la primera página
     const list = alerts().mockResolvedValue({ ok: true, value: { rows: [], total: 40 } });
     expect(await loadAttention()).toEqual({
@@ -72,6 +86,7 @@ describe('loadAttention', () => {
       refunds: 3,
       charges: 2,
       invoices: 1,
+      emails: 2,
       alerts: 40,
     });
     expect(invoices).toHaveBeenCalledWith(holder.cloud, { status: 'pending' });
@@ -88,6 +103,15 @@ describe('loadAttention', () => {
       alerts: 1,
       alertKind: 'course_refund_failed',
     });
+  });
+
+  it('sin la lista de correos en el servidor no dice que faltó revisar, y si falla sí', async () => {
+    alerts().mockResolvedValue({ ok: true, value: { rows: [], total: 0 } });
+    emails.mockResolvedValue({ ok: false, reason: 'unavailable' });
+    expect(await loadAttention()).toEqual(NO_ATTENTION);
+    alerts().mockResolvedValue({ ok: true, value: { rows: [], total: 0 } });
+    emails.mockResolvedValue({ ok: false, reason: 'failed' });
+    expect(await loadAttention()).toMatchObject({ emails: 0, incomplete: true });
   });
 
   it('una lectura que responde con falla o que se cae cuenta cero y no estorba a las demás', async () => {

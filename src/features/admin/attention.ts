@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { approvalApi } from '@/data/admin/approval/api';
 import { courseAdminApi } from '@/data/admin/courses/api';
 import { directoryApi } from '@/data/admin/people/api';
+import { loadFailedEmails } from '@/data/admin/failedEmails';
 import { loadMoneyIncidents, loadRefundQueue } from '@/data/admin/courseRefundsAdmin';
 import { listInvoiceRequests } from '@/data/cloud/adminBilling';
 import { loadCloud } from '@/data/cloud/client';
@@ -16,6 +17,8 @@ export interface Attention {
   refunds: number;
   charges: number;
   invoices: number;
+  /** Correos que gastaron todos sus intentos y ya no salen solos */
+  emails: number;
   alerts: number;
   /** Qué dice el aviso, cuando solo hay uno */
   alertKind?: string;
@@ -29,6 +32,7 @@ export const NO_ATTENTION: Attention = {
   refunds: 0,
   charges: 0,
   invoices: 0,
+  emails: 0,
   alerts: 0,
 };
 
@@ -39,7 +43,7 @@ export async function loadAttention(): Promise<Attention> {
   const cloud = await loadCloud();
   if (!cloud) return NO_ATTENTION;
   const count = <T>(reading: Promise<T | null>): Promise<T | null> => reading.catch(() => null);
-  const [approvals, profiles, refunds, charges, invoices, alerts] = await Promise.all([
+  const [approvals, profiles, refunds, charges, invoices, emails, alerts] = await Promise.all([
     count(approvalApi.pendingCount().then((list) => (list.ok ? list.value.lessons : null))),
     count(directoryApi.counts().then((list) => (list.ok ? list.value.profilesToReview : null))),
     count(
@@ -55,18 +59,26 @@ export async function loadAttention(): Promise<Attention> {
       ),
     ),
     count(
+      loadFailedEmails(cloud).then((list) => {
+        if (list.ok) return list.rows.filter((row) => row.exhausted).length;
+        // Sin la función en el servidor no falta revisar nada, todavía no hay esa lista
+        return list.reason === 'unavailable' ? 0 : null;
+      }),
+    ),
+    count(
       courseAdminApi
         .listAlerts({ includeResolved: false, page: 0 })
         .then((list) => (list.ok ? list.value : null)),
     ),
   ]);
-  const readings = [approvals, profiles, refunds, charges, invoices, alerts];
+  const readings = [approvals, profiles, refunds, charges, invoices, emails, alerts];
   return {
     approvals: approvals ?? 0,
     profiles: profiles ?? 0,
     refunds: refunds ?? 0,
     charges: charges ?? 0,
     invoices: invoices ?? 0,
+    emails: emails ?? 0,
     alerts: alerts?.total ?? 0,
     ...(alerts?.total === 1 && alerts.rows[0] ? { alertKind: alerts.rows[0].kind } : {}),
     ...(readings.includes(null) ? { incomplete: true } : {}),

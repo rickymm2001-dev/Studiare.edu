@@ -53,7 +53,7 @@ export const tourTexts = {
     },
     courses: {
       title: 'Cursos',
-      text: 'El catálogo de clases, bloques y materias. Revisa cada curso y prueba las clases de muestra antes de elegir.',
+      text: 'El catálogo de cursos, con sus unidades y clases. Revisa cada curso y prueba las clases de muestra antes de elegir.',
     },
     myCourses: {
       title: 'Mis cursos',

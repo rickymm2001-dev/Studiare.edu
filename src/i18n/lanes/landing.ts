@@ -75,7 +75,7 @@ export const landingLaneText = {
         months === 1 ? 'Acceso 1 mes' : `Acceso ${String(months)} meses`,
       perLesson: 'Por clase',
       perLessonFrom: 'Por clase, desde',
-      perBlockFrom: 'Por bloque, desde',
+      perBlockFrom: 'Por unidad, desde',
       fullCourse: 'Curso completo',
       notForSale: 'Sin venta por ahora',
       /** Tarjeta de un curso próximo. El porcentaje llega del servidor, nunca de aquí */
@@ -93,17 +93,17 @@ export const landingLaneText = {
       errorBody: 'Revisa tu conexión e intenta de nuevo. También puedes verlos en el catálogo.',
       retry: 'Volver a cargar',
       /** Nombre de la lista de bloques de una materia, para quien navega con lector de pantalla */
-      blocksLabel: (subject: string) => `Bloques de ${subject}`,
+      blocksLabel: (subject: string) => `Unidades de ${subject}`,
       blockLessons: (lessons: number) => (lessons === 1 ? '1 clase' : `${lessons} clases`),
-      seeSubjectFor: (subject: string) => `Ver la materia, ${subject}`,
+      seeSubjectFor: (subject: string) => `Ver el curso, ${subject}`,
       /** Lo que dice el renglón de conteos mientras la lista de bloques está cerrada */
-      seeBlocks: 'Ver bloques',
-      seeBlocksAndPrices: 'Ver bloques y precios',
+      seeBlocks: 'Ver unidades',
+      seeBlocksAndPrices: 'Ver unidades y precios',
       /** Un bloque sin precio propio dentro de una materia que sí se vende */
-      blockWithSubject: 'Con la materia completa',
+      blockWithSubject: 'Con el curso completo',
       /** Aviso único cuando la vitrina todavía no trae ningún precio */
       notOnSaleYet:
-        'Todavía no abrimos la venta de estas materias. Mientras tanto puedes ver qué trae cada una, bloque por bloque.',
+        'Todavía no abrimos la venta de estos cursos. Mientras tanto puedes ver qué trae cada uno, unidad por unidad.',
       placeholderBadge: 'Próximamente',
       placeholderTitle: 'Los cursos se abren pronto',
       placeholderText: 'Crea tu cuenta hoy y entra a ver las clases en cuanto abramos la tienda.',
@@ -112,7 +112,7 @@ export const landingLaneText = {
     /** Sección Instructores. Solo dice quién da cada materia, sin semblanzas que nadie ha escrito */
     instructors: {
       title: '¿Quiénes somos?',
-      intro: 'Cada materia la prepara y la explica su instructor, de principio a fin.',
+      intro: 'Cada curso lo prepara y lo explica su instructor, de principio a fin.',
     },
     /** Dos renglones, partidos como en el diseño */
     toolsTitle: ['Todo para dominar el tema,', 'sin cambiar de pestaña'],
@@ -248,7 +248,7 @@ export const landingLaneText = {
         balance: '120 disponibles',
         rows: [
           ['Un amigo compró un curso', '+120', 'Disponible'],
-          ['Una amiga compró un bloque', '+45', 'Llega en 4 días'],
+          ['Una amiga compró una unidad', '+45', 'Llega en 4 días'],
         ],
         note: 'Ilustración con datos de ejemplo.',
       },
@@ -259,7 +259,7 @@ export const landingLaneText = {
         ],
         [
           'Tu amigo se registra y compra',
-          'Crea su cuenta desde tu enlace y elige la clase, el bloque o el curso que necesita.',
+          'Crea su cuenta desde tu enlace y elige la clase, la unidad o el curso que necesita.',
         ],
         ['Tú recibes créditos', 'Llegan 7 días después de su compra. Cada uno vale 1 peso.'],
       ],
@@ -279,7 +279,7 @@ export const landingLaneText = {
       ],
       [
         '¿Puedo comprar solo una clase?',
-        'Sí. Puedes comprar una clase suelta, un curso o la materia completa. Cada opción muestra su precio antes de pagar.',
+        'Sí. Puedes comprar una clase suelta, una unidad o el curso completo. Cada opción muestra su precio antes de pagar.',
       ],
       [
         '¿Y si no es para mí?',

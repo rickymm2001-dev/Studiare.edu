@@ -38,7 +38,7 @@ export const adminBoardText = {
   },
   byInstructor: {
     title: 'Ventas por instructor',
-    toReview: (n: number) => `${String(n)} por revisar`,
+    toReview: (n: number) => plural(n, 'clase por aprobar', 'clases por aprobar'),
     period: (range: string) => `${range}, igual que la gráfica`,
     open: 'Abrir Ventas por instructor',
     close: 'Cerrar Ventas por instructor',

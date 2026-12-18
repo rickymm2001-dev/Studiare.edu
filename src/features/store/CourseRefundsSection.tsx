@@ -98,7 +98,15 @@ function RefundForm({
   );
 }
 
-function RefundRow({ refund, request }: { refund: MyCourseRefund; request: RequestRefund }) {
+function RefundRow({
+  refund,
+  request,
+  onRequested,
+}: {
+  refund: MyCourseRefund;
+  request: RequestRefund;
+  onRequested?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(false);
   const title = refund.title ?? text.untitled;
@@ -150,6 +158,7 @@ function RefundRow({ refund, request }: { refund: MyCourseRefund; request: Reque
               onDone={() => {
                 setSent(true);
                 setOpen(false);
+                onRequested?.();
               }}
             />
           ) : (
@@ -176,12 +185,15 @@ function RefundRow({ refund, request }: { refund: MyCourseRefund; request: Reque
 export interface CourseRefundsSectionProps {
   loadRefunds?: LoadRefunds;
   requestRefund?: RequestRefund;
+  /** Ya se mandó una solicitud, para que la lista de compras diga lo mismo sin recargar */
+  onRequested?: () => void;
 }
 
 /** Solo muestra algo si hay una compra con solicitud o que se pueda devolver. Un fallo no estorba a Mis cursos */
 export function CourseRefundsSection({
   loadRefunds = defaultLoadRefunds,
   requestRefund = defaultRequestRefund,
+  onRequested,
 }: CourseRefundsSectionProps) {
   const load = useCallback(() => loadRefunds(), [loadRefunds]);
   const { state, retry } = useLoaded(load);
@@ -210,7 +222,12 @@ export function CourseRefundsSection({
       </div>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {rows.map((refund) => (
-          <RefundRow key={refund.orderId} refund={refund} request={requestRefund} />
+          <RefundRow
+            key={refund.orderId}
+            refund={refund}
+            request={requestRefund}
+            onRequested={onRequested}
+          />
         ))}
       </ul>
     </section>

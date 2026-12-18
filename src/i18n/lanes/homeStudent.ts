@@ -17,8 +17,9 @@ export const homeStudentLaneText = {
     progress: (percent: number) => `Visto ${percent} %`,
     progressLabel: (title: string, percent: number) => `${title}, visto ${percent} %`,
     notStarted: 'Todavía no la empiezas',
-    emptyTitle: 'Aún no tienes cursos',
-    emptyBody: 'Elige un curso del catálogo y aquí te esperará tu siguiente clase.',
+    emptyTitle: 'No tienes cursos activos',
+    emptyBody:
+      'Elige un curso del catálogo y aquí te esperará tu siguiente clase. Si el tuyo venció, lo encuentras en Mis cursos.',
     emptyCta: 'Ver cursos',
     doneTitle: 'Terminaste todas tus clases',
     doneBody: 'Puedes repasarlas o sumar otro curso.',
@@ -45,7 +46,8 @@ export const homeStudentLaneText = {
     lessons: 'Clases vistas',
     lessonsValue: (seen: number, total: number) =>
       `${seen.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')}`,
-    lessonsHint: (percent: number) => `${percent} % de tus cursos`,
+    // Cuenta clases terminadas. El anillo de Mis cursos también suma lo que va a medias
+    lessonsHint: (percent: number) => `${percent} % de tus clases, ya terminadas`,
     lessonsEmpty: 'Aquí verás tu avance',
     lessonsLabel: (seen: number, total: number) =>
       `${seen.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} clases vistas`,

@@ -28,6 +28,12 @@ export const migrationLaneText = {
       no_cloud: 'No pudimos conectarnos. Intenta más tarde.',
     },
   },
+  // Sin enlace en la dirección, por ejemplo al recargar la página. El del correo puede seguir sirviendo
+  noLink: {
+    title: 'Crea tu contraseña',
+    description:
+      'Vuelve a abrir el enlace de tu correo, o escribe aquí el correo con el que entrabas a studiare.mx y te mandamos un código.',
+  },
   expired: {
     title: 'Pide un enlace nuevo',
     description:
@@ -38,7 +44,7 @@ export const migrationLaneText = {
     sending: 'Mandando el código',
     // Responde igual exista o no la cuenta, para no revelar quién la tiene
     sent: (email: string) =>
-      `Si ${email} tiene una cuenta, te mandamos un código. Escríbelo abajo y elige tu contraseña.`,
+      `Si ${email} tiene una cuenta, te mandamos un código. Escríbelo abajo y elige tu contraseña. Si no llega, revisa el correo no deseado o prueba con el correo que usabas en studiare.mx.`,
     errors: {
       rate_limited: 'No pudimos enviar otro código por ahora. Espera un rato e inténtalo de nuevo.',
       failed: 'No pudimos mandar el código. Intenta de nuevo en un momento.',

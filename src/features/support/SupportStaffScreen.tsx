@@ -235,6 +235,35 @@ function SupportSwitch({
   );
 }
 
+/** Un campo de horas que sí se puede vaciar para escribir otro número. Si se queda vacío regresa al que tenía */
+function HoursField({
+  label,
+  value,
+  onValue,
+}: {
+  label: string;
+  value: number;
+  onValue: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <TextField
+      label={label}
+      type="number"
+      min={1}
+      max={72}
+      value={draft ?? String(value)}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        onValue(numberOr(event.target.value, value));
+      }}
+      onBlur={() => {
+        setDraft(null);
+      }}
+    />
+  );
+}
+
 const numberOr = (raw: string, fallback: number): number => {
   const value = Number.parseInt(raw, 10);
   return Number.isFinite(value) ? value : fallback;
@@ -409,24 +438,18 @@ function SubjectSheet({
                 }}
               />
               <div className="grid grid-cols-2 gap-3">
-                <TextField
+                <HoursField
                   label={text.replyMin}
-                  type="number"
-                  min={1}
-                  max={72}
-                  value={String(form.replyHoursMin)}
-                  onChange={(event) => {
-                    set('replyHoursMin', numberOr(event.target.value, form.replyHoursMin));
+                  value={form.replyHoursMin}
+                  onValue={(value) => {
+                    set('replyHoursMin', value);
                   }}
                 />
-                <TextField
+                <HoursField
                   label={text.replyMax}
-                  type="number"
-                  min={1}
-                  max={72}
-                  value={String(form.replyHoursMax)}
-                  onChange={(event) => {
-                    set('replyHoursMax', numberOr(event.target.value, form.replyHoursMax));
+                  value={form.replyHoursMax}
+                  onValue={(value) => {
+                    set('replyHoursMax', value);
                   }}
                 />
               </div>

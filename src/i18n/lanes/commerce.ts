@@ -128,8 +128,9 @@ export const commerceLaneText = {
     disputedTitle: 'Este pago está en revisión con tu banco',
     disputedBody: 'Tu acceso a este curso sigue activo mientras tu banco y nosotros lo resolvemos.',
     goToCourses: 'Ir a mis cursos',
+    receipt: 'Ver mi comprobante o pedir factura',
     // La orden no trae el producto, así que no se puede volver a su ficha. Se lleva a la tienda
-    tryAgain: 'Ir a la tienda',
+    tryAgain: 'Ver cursos',
     demoLabel: 'Demostración. Los estados son de ejemplo.',
   },
   demo: {
@@ -218,7 +219,7 @@ export const commerceLaneText = {
     untitled: 'Curso',
     confirmTitle: 'Confirma tu solicitud',
     confirmBody:
-      'Revisaremos tu solicitud. Si se aprueba, el dinero regresa a tu forma de pago y se desactiva tu acceso a lo que devuelves.',
+      'Revisaremos tu solicitud. Si se aprueba, el dinero regresa a tu forma de pago y se desactiva tu acceso a lo que devuelves. Si pagaste en OXXO o por transferencia, puede que te escribamos para pedirte una cuenta a la cual devolverlo.',
     reasonLabel: 'Cuéntanos por qué lo pides',
     reasonHint: 'Es obligatorio. Nos ayuda a revisar tu solicitud.',
     send: 'Enviar solicitud',

@@ -16,6 +16,7 @@ import { loadWithCloud } from './cloudLoaders';
 import { PendingSlip } from './PaymentSlipLink';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Button } from '@/ui/components/button';
 import { longDate } from '@/features/billing/planState';
 import { pollDelay, schedulePoll } from './pollSchedule';
@@ -211,6 +212,14 @@ export function PurchaseResultView({
         <Button asChild>
           <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
         </Button>
+      ) : null}
+      {action === 'courses' ? (
+        <Link
+          to={shellNavText.paths.purchases}
+          className="self-center text-sm font-semibold text-primary-ink underline underline-offset-4"
+        >
+          {text.receipt}
+        </Link>
       ) : null}
       {view.kind === 'signed_out' ? <SignedOutAction className="self-center" /> : null}
       {action === null &&

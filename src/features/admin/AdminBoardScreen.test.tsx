@@ -51,7 +51,7 @@ afterEach(() => {
 
 const text = boardsText.admin;
 const top = adminBoardText;
-const { adminSales, adminAlerts, adminCourses, adminPeople } = panelsNav.paths;
+const { adminSales, adminAlerts, adminCourses, adminPeople, adminSettings } = panelsNav.paths;
 const FLAGGED = [text.panels.coupons, text.panels.reviews, text.panels.alumni, text.panels.blog];
 
 // Sin lecturas, para probar lo demás. Lo que dice cada una se prueba en adminStatus.test.ts
@@ -173,7 +173,7 @@ describe('AdminBoardScreen', () => {
   });
 
   it('lo que espera a alguien sale en una línea, y cada cosa lleva a su panel', async () => {
-    show({ approvals: 4, profiles: 1, refunds: 2, charges: 1, invoices: 3, alerts: 1 });
+    show({ approvals: 4, profiles: 1, refunds: 2, charges: 1, invoices: 3, emails: 2, alerts: 1 });
     expect(await screen.findByText(text.attentionLabel)).toBeInTheDocument();
     const links = within(line()).getAllByRole('link');
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
@@ -182,6 +182,7 @@ describe('AdminBoardScreen', () => {
       [text.refunds(2), adminSales],
       [text.charges(1), adminSales],
       [text.invoices(3), adminSales],
+      [text.emails(2), adminSettings],
       [text.alerts(1), adminAlerts],
     ]);
     expect(screen.queryByText(text.nothing)).not.toBeInTheDocument();

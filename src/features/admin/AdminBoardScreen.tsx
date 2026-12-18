@@ -337,7 +337,7 @@ function AttentionLine({
   attention: Attention | null;
   onRetry: () => void;
 }) {
-  const { adminSales, adminAlerts, adminCourses, adminPeople } = panelsNav.paths;
+  const { adminSales, adminAlerts, adminCourses, adminPeople, adminSettings } = panelsNav.paths;
   const items = attention
     ? [
         { n: attention.approvals, label: text.approvals, to: adminCourses },
@@ -345,6 +345,7 @@ function AttentionLine({
         { n: attention.refunds, label: text.refunds, to: adminSales },
         { n: attention.charges, label: text.charges, to: adminSales },
         { n: attention.invoices, label: text.invoices, to: adminSales },
+        { n: attention.emails, label: text.emails, to: adminSettings },
         {
           n: attention.alerts,
           // Con uno solo dice cuál es, para saber si corre prisa sin abrirlo

@@ -36,6 +36,15 @@ const topics: readonly HelpTopic[] = [
     ],
   },
   {
+    id: 'otra-persona',
+    question: '¿Puedo comprar un curso para otra persona?',
+    answer: [
+      'Sí. El acceso queda en la cuenta con la que se paga, así que entra o crea la cuenta con el correo de quien va a estudiar y paga desde ahí.',
+      'La factura puede ir a nombre de quien pagó. Los datos fiscales se escriben al pedirla.',
+    ],
+    links: [{ target: 'invoices', label: 'Pedir factura' }],
+  },
+  {
     id: 'devolucion',
     question: '¿Cómo pido una devolución?',
     answer: [

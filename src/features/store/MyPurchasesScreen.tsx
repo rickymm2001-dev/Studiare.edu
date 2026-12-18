@@ -476,7 +476,11 @@ export function MyPurchasesScreen({
       {body}
       {/* Con el detalle abierto las devoluciones siguen montadas, para no perder lo que el alumno ya escribió ahí */}
       <div className={detail === null ? 'contents' : 'hidden'}>
-        <CourseRefundsSection loadRefunds={loadRefunds} requestRefund={requestRefund} />
+        <CourseRefundsSection
+          loadRefunds={loadRefunds}
+          requestRefund={requestRefund}
+          onRequested={refunds.retry}
+        />
       </div>
     </div>
   );
