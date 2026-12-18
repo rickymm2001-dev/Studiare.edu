@@ -93,6 +93,10 @@ pg_migrate() {
   # regresan admin_resolve_money_incident, admin_remove_waitlist_entry y las dos funciones de reseñas de exalumnos a su
   # versión anterior, sin los tipos nuevos ni el renglón de bitácora. Vuelve a armar el CHECK de la bitácora con los
   # tipos que ya tenga
+  # 20270122000006_support_and_people_fixes va después de 20270118000003, que al repetirse regresa account_delete_blocker
+  # y admin_delete_user a su versión sin el freno del saldo de comisiones. Quita y vuelve a crear my_course_support, que
+  # gana una columna, y vuelve a armar el CHECK de la bitácora con los tipos que ya tenga. 20270116000001 no está en esta
+  # lista y no puede entrar antes que esta sin quitar primero my_course_support, porque cambió lo que devuelve
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -188,7 +192,8 @@ pg_migrate() {
     20270121000001_account_sanctions \
     20270122000001_instructor_fixes \
     20270122000002_admin_money_attention \
-    20270122000003_course_payment_recheck; do
+    20270122000003_course_payment_recheck \
+    20270122000006_support_and_people_fixes; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias
