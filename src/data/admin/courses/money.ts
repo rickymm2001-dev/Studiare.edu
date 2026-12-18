@@ -15,4 +15,5 @@ export function parseMoneyInput(text: string): number | null {
 const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
 
 /** Pesos mexicanos con IVA, con el espacio que pone Intl cambiado por uno normal para poder buscarlo */
-export const formatMxn = (value: number): string => money.format(value).replace(/\p{Zs}/gu, ' ');
+export const formatMxn = (value: number): string =>
+  money.format(value).replace(/\p{Zs}/gu, ' ');

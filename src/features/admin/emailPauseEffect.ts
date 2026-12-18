@@ -10,7 +10,7 @@ export type PauseEffect =
   | 'lost'
   /** Se encola sin revisar la pausa. Espera en la cola y sale al reanudar */
   | 'waits'
-  /** Espera en la cola, y al reanudar se descarta el que ya caducó (claim_email_batch, stale) */
+  /** Espera en la cola, y al reanudar se descarta el que ya caducó (claim_email_batch o send-emails, stale) */
   | 'waitsFresh'
   /** Lo encola una tarea diaria que revisa la pausa. Al reanudar lo vuelve a intentar con quien siga en su plazo */
   | 'retries';
@@ -33,7 +33,7 @@ export const PAUSE_EFFECTS: Readonly<Record<string, PauseEffect>> = {
   course_refund_done: 'waits',
   course_access_granted: 'waits',
   waitlist_course_open: 'waits',
-  // La ficha vencida también espera, y claim_email_batch descarta la que lleva más de 7 días en la cola
+  // La ficha vencida también espera, y send-emails descarta la que venció hace más de 7 días (sendEmails.ts)
   course_payment_expired: 'waitsFresh',
   // Los de la edición del ENARM. Se encolan sin revisar, y los dos primeros caducan
   trial_ending: 'waitsFresh',

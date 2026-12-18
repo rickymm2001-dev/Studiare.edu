@@ -39,12 +39,13 @@
 --     OXXO o SPEI se cierra como failed (Stripe avisó que la ficha venció sin pago) o como expired con su aviso de pago
 --     pendiente ya encolado (la ficha sí había salido), deja course_payment_expired, una vez por compra
 --     (course_payment_expired:<orden> o course_payment_expired:checkout:<compra> si es del carrito). No toca ningún
---     webhook ni ninguna función de pago. Una compra de Mercado Pago no entra, su forma de pago no es oxxo ni spei
---   - E5. claim_email_batch (redefinida, misma firma). Es el cuerpo de 20261029000001_email_reminders.sql, la última
---     migración que la define, más tres cosas. Un correo en queued que ya gastó sus cinco intentos pasa a failed, para
---     que salga en Correos fallidos y se pueda volver a intentar. Un course_payment_pending se salta (stale) si su ficha
---     ya venció o si su orden o su compra ya no está pendiente. Un course_payment_expired se salta si lleva más de 7 días
---     en la cola
+--     webhook ni ninguna función de pago. Una compra de Mercado Pago no entra, su forma de pago no es oxxo ni spei.
+--     El mismo disparador, cuando una orden deja de estar pendiente por lo que sea (se pagó, venció o se canceló), marca
+--     skipped con el motivo stale su aviso de pago pendiente si seguía en la cola, para que no salga después
+--   - E5. email_outbox_exhausted, un disparador BEFORE UPDATE OF attempts en email_outbox. Cuando el reclamo le da a un
+--     correo en queued su quinto intento, lo deja en failed. Si send-emails logra cerrarlo queda como lo cierre (sent,
+--     skipped o failed con su motivo). Si no lo logra, ya no se queda en queued para siempre. Sale en Correos fallidos
+--     y se puede volver a intentar
 --
 -- Reglas
 --   - Al correo nunca viajan datos de otra persona. La cola lleva el título de lo comprado, fechas, la vía de la
@@ -64,8 +65,12 @@
 --     apertura y de acceso solo salen cuando el admin los pide y confirma
 --   - send-emails tiene que estar publicada con las plantillas nuevas ANTES de aplicar esta migración. Una función vieja
 --     salta un tipo que no conoce (unknown_kind) y ese correo ya no sale
---   - Va después de 20261029000001 en la lista de las que se repiten en las pruebas, porque esa al repetirse regresa
---     claim_email_batch a su versión anterior
+--   - No redefine ninguna función existente. claim_email_batch se queda como en 20261029000001_email_reminders.sql,
+--     porque es del plan b15 y la herramienta de despliegue pide que un plan lleve toda migración que redefine sus
+--     funciones, y esta no puede ir en b15 (toca tablas de pregrado que ahí todavía no existen). Por eso lo caduco se
+--     salta en otros dos lugares. El aviso de pago pendiente con la ficha de OXXO ya vencida y la ficha vencida de
+--     hace más de 7 días los salta send-emails (sendEmails.ts) y el de una compra que ya no está pendiente, el
+--     disparador de E4
 --
 -- Es idempotente. Sin datos, sin drop de tablas ni delete. Tiene drop trigger if exists y drop constraint para reponer
 -- lo suyo. No edita las migraciones anteriores
@@ -231,7 +236,9 @@ create trigger course_order_reversals_email after insert on public.course_order_
 -- (checkout.session.async_payment_failed). expired cuenta solo si el aviso de pago pendiente de esa compra está en la
 -- cola, porque una sesión que vence antes de dar la ficha también cierra como expired y ahí no hay ficha que avisar.
 -- Una compra del carrito cierra todas sus órdenes hijas y la clave del correo es la de la compra, así que sale uno
--- solo. Atrapa cualquier error. El correo nunca puede deshacer el cierre de la orden
+-- solo. Antes de eso, toda orden que deja de estar pendiente (también la que se pagó o se canceló) se lleva su aviso
+-- de pago pendiente si seguía en la cola. Queda skipped con stale y ya no sale. Atrapa cualquier error. El correo nunca
+-- puede deshacer el cierre de la orden
 create or replace function public.order_payment_expired_email() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -239,7 +246,15 @@ declare
   v_title text;
 begin
   begin
-    if old.status <> 'pending' or new.status not in ('expired', 'failed') then
+    if old.status <> 'pending' or new.status = 'pending' then
+      return null;
+    end if;
+    update public.email_outbox o
+      set status = 'skipped', last_error = 'stale'
+      where o.kind = 'course_payment_pending' and o.status in ('queued', 'failed')
+        and o.dedupe_key = case when new.checkout_id is null then 'course_payment_pending:' || new.id::text
+          else 'course_payment_pending:checkout:' || new.checkout_id::text end;
+    if new.status not in ('expired', 'failed') then
       return null;
     end if;
     if new.checkout_id is null and (new.method is null or new.method not in ('oxxo', 'spei')) then
@@ -473,75 +488,35 @@ begin
 end;
 $$;
 
--- ===================================================================== E5. Reclamar la cola
--- El cuerpo de 20261029000001_email_reminders.sql, la última migración que la define, más
---   - Un correo en queued con cinco intentos gastados y sin envío en curso pasa a failed. Antes se quedaba en la cola
---     para siempre, porque el reclamo solo toma los de menos de cinco intentos, y no salía en Correos fallidos. Pasa
---     cuando send-emails mandó el correo y la base no pudo cerrarlo. Desde Correos fallidos se puede volver a intentar
---   - Un course_payment_pending se salta si su ficha ya venció (expiresAt) o si su orden o su compra ya no está
---     pendiente, porque ya se pagó, venció o se canceló
---   - Un course_payment_expired se salta si lleva más de 7 días en la cola
-create or replace function public.claim_email_batch(p_limit integer default 20)
-returns setof public.email_outbox
+-- ===================================================================== E5. Intentos agotados
+-- El reclamo (claim_email_batch) sube attempts y solo toma correos con menos de cinco. Si send-emails mandaba un correo
+-- y la base no podía cerrarlo, se quedaba en queued con sus cinco intentos gastados para siempre, sin salir en Correos
+-- fallidos. Aquí el quinto reclamo de un correo que sigue en queued lo deja en failed. send-emails lo cierra después
+-- como siempre (finish_email pisa el estado y el motivo), y si no lo logra queda a la vista y se puede volver a
+-- intentar. Durante ese quinto envío, unos segundos, el correo se ve como fallido. No toca claim_email_batch
+create or replace function public.email_outbox_exhausted() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare
-  v_value jsonb;
-  v_paused text[] := '{}';
 begin
-  select value into v_value from public.platform_settings where key = 'email_delivery';
-  if v_value is null or v_value -> 'enabled' is distinct from 'true'::jsonb then
-    return;
+  if new.status = 'queued' and new.attempts >= 5 and new.attempts > old.attempts then
+    new.status := 'failed';
+    new.last_error := coalesce(new.last_error, 'No se pudo confirmar el envío después de cinco intentos');
   end if;
-  if jsonb_typeof(v_value -> 'paused') = 'array' then
-    select coalesce(array_agg(item), '{}') into v_paused from jsonb_array_elements_text(v_value -> 'paused') item;
-  end if;
-
-  update public.email_outbox o
-    set status = 'failed',
-        last_error = coalesce(o.last_error, 'No se pudo confirmar el envío después de cinco intentos')
-    where o.status = 'queued' and o.attempts >= 5 and o.send_after <= now();
-
-  update public.email_outbox o
-    set status = 'skipped', last_error = 'stale'
-    where o.status in ('queued', 'failed') and o.send_after <= now() and o.kind <> all (v_paused)
-      and (
-        (o.kind = 'daily_review_reminder' and o.created_at < now() - interval '6 hours')
-        or (o.kind = 'trial_ending' and public.email_data_time(o.data, 'trialEnd') < now())
-        or (o.kind = 'pass_expiring' and public.email_data_time(o.data, 'passEnd') < now())
-        or (o.kind = 'course_payment_pending' and (
-          public.email_data_time(o.data, 'expiresAt') < now()
-          or exists (
-            select 1 from public.orders d
-            where d.id = public.admin_log_uuid(o.data ->> 'orderId') and d.status <> 'pending')
-          or exists (
-            select 1 from public.course_checkouts k
-            where k.id = public.admin_log_uuid(o.data ->> 'checkoutId') and k.status <> 'pending')))
-        or (o.kind = 'course_payment_expired' and o.created_at < now() - interval '7 days')
-      );
-
-  return query
-    update public.email_outbox o
-      set attempts = o.attempts + 1, send_after = now() + interval '10 minutes'
-      where o.id in (
-        select q.id from public.email_outbox q
-        where q.status in ('queued', 'failed') and q.attempts < 5 and q.send_after <= now()
-          and q.kind <> all (v_paused)
-        order by q.send_after, q.created_at
-        limit least(greatest(coalesce(p_limit, 20), 1), 100)
-        for update skip locked
-      )
-      returning o.*;
+  return new;
 end;
 $$;
 
+drop trigger if exists email_outbox_exhausted on public.email_outbox;
+create trigger email_outbox_exhausted before update of attempts on public.email_outbox
+  for each row execute function public.email_outbox_exhausted();
+
 -- ===================================================================== Permisos de las funciones
 -- Supabase da execute a todos al crear una función. Aquí se cierra. Las ayudas y los disparadores no los ejecuta nadie
--- por la API. Las tres del panel, solo quien tiene sesión, y adentro piden su compuerta. claim_email_batch conserva sus
--- permisos y aquí se repiten para que queden escritos
+-- por la API. Las tres del panel, solo quien tiene sesión, y adentro piden su compuerta
 revoke all on function public.email_delivery_state(text) from public, anon, authenticated, service_role;
 revoke all on function public.course_refund_request_email() from public, anon, authenticated, service_role;
 revoke all on function public.course_order_reversal_email() from public, anon, authenticated, service_role;
 revoke all on function public.order_payment_expired_email() from public, anon, authenticated, service_role;
+revoke all on function public.email_outbox_exhausted() from public, anon, authenticated, service_role;
 revoke all on function public.upcoming_open_pending(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.upcoming_coupon_ready(text) from public, anon, authenticated, service_role;
 
@@ -551,6 +526,3 @@ revoke all on function public.admin_notify_upcoming_open(uuid, text) from public
 grant execute on function public.admin_notify_upcoming_open(uuid, text) to authenticated;
 revoke all on function public.admin_notify_course_access(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.admin_notify_course_access(uuid) to authenticated;
-
-revoke all on function public.claim_email_batch(integer) from public, anon, authenticated, service_role;
-grant execute on function public.claim_email_batch(integer) to service_role;

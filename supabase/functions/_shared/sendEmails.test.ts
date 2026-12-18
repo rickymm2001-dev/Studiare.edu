@@ -544,6 +544,72 @@ describe('send-emails, de la cola al envío', () => {
     );
   });
 
+  it('un aviso de pago pendiente se salta si su ficha de OXXO ya venció, y el de SPEI no depende de esa fecha', async () => {
+    const order = '0b0e7f0a-5d3c-4e1f-9a7b-2c4d6e8f0a1b';
+    const pending = (id: string, method: string, expiresAt: string | null): QueuedEmail => ({
+      id,
+      kind: 'course_payment_pending',
+      data: { orderId: order, title: 'Mediastino', amountMxn: 100, method, expiresAt },
+      dedupeKey: `course_payment_pending:${id}`,
+      attempts: 1,
+    });
+    const h = harness(
+      [
+        pending('v1', 'oxxo', '2027-02-08T05:59:59+00:00'),
+        pending('v2', 'oxxo', '2027-02-04T05:59:59+00:00'),
+        pending('v3', 'spei', '2027-02-04T05:59:59+00:00'),
+        pending('v4', 'spei', null),
+      ],
+      {
+        v1: student('uno@ejemplo.mx', false),
+        v2: student('dos@ejemplo.mx', false),
+        v3: student('tres@ejemplo.mx', false),
+        v4: student('cuatro@ejemplo.mx', false),
+      },
+    );
+    h.deps.now = () => Date.parse('2027-02-05T12:00:00Z');
+    const summary = await runEmailBatch(h.deps);
+    expect(summary).toMatchObject({ claimed: 4, sent: 3, skipped: 1, failed: 0 });
+    expect(h.finished).toEqual([
+      { id: 'v1', status: 'sent', error: null },
+      { id: 'v2', status: 'skipped', error: 'stale' },
+      { id: 'v3', status: 'sent', error: null },
+      { id: 'v4', status: 'sent', error: null },
+    ]);
+    expect(h.fake.accepted).toHaveLength(3);
+  });
+
+  it('una ficha vencida se avisa durante una semana y después se salta', async () => {
+    const expired = (id: string, expiredAt: string): QueuedEmail => ({
+      id,
+      kind: 'course_payment_expired',
+      data: {
+        orderId: '0b0e7f0a-5d3c-4e1f-9a7b-2c4d6e8f0a1b',
+        title: 'Mediastino',
+        amountMxn: 100,
+        method: 'oxxo',
+        expiredAt,
+      },
+      dedupeKey: `course_payment_expired:${id}`,
+      attempts: 1,
+    });
+    const h = harness(
+      [
+        expired('x1', '2027-02-04T18:00:00.123456+00:00'),
+        expired('x2', '2027-01-28T11:00:00.123456+00:00'),
+      ],
+      { x1: student('uno@ejemplo.mx', false), x2: student('dos@ejemplo.mx', false) },
+    );
+    h.deps.now = () => Date.parse('2027-02-05T12:00:00Z');
+    const summary = await runEmailBatch(h.deps);
+    expect(summary).toMatchObject({ claimed: 2, sent: 1, skipped: 1, failed: 0 });
+    expect(h.finished).toEqual([
+      { id: 'x1', status: 'sent', error: null },
+      { id: 'x2', status: 'skipped', error: 'stale' },
+    ]);
+    expect(h.fake.accepted).toHaveLength(1);
+  });
+
   it('sin nada en la cola no pide destinatarios ni manda', async () => {
     const h = harness([], {});
     let asked = false;
