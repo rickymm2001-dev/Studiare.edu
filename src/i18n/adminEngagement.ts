@@ -39,6 +39,7 @@ export const adminEngagementText = {
     course_purchase: 'Compra confirmada y acceso activado',
     course_payment_pending: 'Ficha de OXXO o SPEI pendiente',
     course_payment_expired: 'Ficha de OXXO vencida',
+    course_access_expiring: 'Aviso de acceso por vencer',
     migration_welcome: 'Migración, crear contraseña',
     waitlist_early_code: 'Registro anticipado, código de descuento',
     instructor_profile_request: 'Semblanza o foto nueva, al instructor',

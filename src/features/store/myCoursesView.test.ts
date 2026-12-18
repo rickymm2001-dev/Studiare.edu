@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { MyLesson, MySubject } from '@/data/catalog/myCourses';
+import type { ExpiredAccess, MyLesson, MySubject } from '@/data/catalog/myCourses';
 import {
   blockOfLesson,
   continueLessonOf,
   courseProgress,
   endsVary,
+  expiredRows,
   firstUnfinishedLesson,
   lessonIdsOf,
   subjectFirstEnd,
@@ -145,5 +146,115 @@ describe('avance del curso en la tarjeta de Mis cursos (lámina 10)', () => {
     expect(continueLessonOf(done)?.id).toBe(IDS.lesson1);
     expect(blockOfLesson(done, IDS.lesson2)?.id).toBe(IDS.block1);
     expect(blockOfLesson(done, 'otra')).toBeNull();
+  });
+});
+
+describe('expiredRows', () => {
+  const entry = (over: Partial<ExpiredAccess> = {}): ExpiredAccess => ({
+    scope: 'subject',
+    subjectId: IDS.subject,
+    subjectSlug: 'materia-de-prueba',
+    subjectTitle: 'Materia de prueba',
+    blockId: null,
+    blockTitle: null,
+    lessonId: null,
+    lessonTitle: null,
+    endedAt: '2026-11-01T06:00:00Z',
+    state: 'expired',
+    listed: true,
+    ...over,
+  });
+  const lessonEntry = (over: Partial<ExpiredAccess> = {}) =>
+    entry({
+      scope: 'lesson',
+      blockId: IDS.block1,
+      blockTitle: 'Bloque uno',
+      lessonId: IDS.lesson1,
+      lessonTitle: 'Clase uno',
+      ...over,
+    });
+  const unitEntry = (over: Partial<ExpiredAccess> = {}) =>
+    entry({ scope: 'block', blockId: IDS.block1, blockTitle: 'Bloque uno', ...over });
+
+  it('dice si era un curso, una unidad o una clase, con su título y su curso', () => {
+    const rows = expiredRows([
+      entry({ subjectId: 'otro', subjectSlug: 'otro-curso', subjectTitle: 'Otro curso' }),
+      unitEntry({ endedAt: '2026-10-01T06:00:00Z', subjectId: 'b', subjectSlug: 'b' }),
+      lessonEntry({ endedAt: '2026-09-01T06:00:00Z', subjectId: 'c', subjectSlug: 'c' }),
+    ]);
+    expect(rows.map((row) => [row.kind, row.title, row.courseSlug])).toEqual([
+      ['course', 'Otro curso', 'otro-curso'],
+      ['unit', 'Bloque uno', 'b'],
+      ['lesson', 'Clase uno', 'c'],
+    ]);
+    expect(new Set(rows.map((row) => row.key)).size).toBe(3);
+  });
+
+  it('ordena por lo más reciente primero', () => {
+    const rows = expiredRows([
+      lessonEntry({ endedAt: '2026-09-01T06:00:00Z' }),
+      lessonEntry({
+        lessonId: IDS.lesson2,
+        lessonTitle: 'Clase dos',
+        endedAt: '2026-12-01T06:00:00Z',
+      }),
+    ]);
+    expect(rows.map((row) => row.title)).toEqual(['Clase dos', 'Clase uno']);
+  });
+
+  it('solo lo que venció por su fecha y sigue a la venta se ofrece para volver a comprar', () => {
+    const [expired, refunded, revoked, unlisted] = expiredRows([
+      entry({ subjectId: 'a', endedAt: '2026-12-04T06:00:00Z' }),
+      entry({ subjectId: 'b', endedAt: '2026-12-03T06:00:00Z', state: 'refunded' }),
+      entry({ subjectId: 'c', endedAt: '2026-12-02T06:00:00Z', state: 'revoked' }),
+      entry({ subjectId: 'd', endedAt: '2026-12-01T06:00:00Z', listed: false }),
+    ]);
+    expect(expired).toMatchObject({ state: 'expired', canRebuy: true });
+    expect(refunded).toMatchObject({ state: 'refunded', canRebuy: false });
+    expect(revoked).toMatchObject({ state: 'revoked', canRebuy: false });
+    expect(unlisted).toMatchObject({ state: 'expired', listed: false, canRebuy: false });
+  });
+
+  it('la clase o la unidad no sale aparte si su curso completo venció igual o después', () => {
+    const rows = expiredRows([
+      entry(),
+      unitEntry({ endedAt: '2026-10-01T06:00:00Z' }),
+      lessonEntry({ endedAt: '2026-11-01T06:00:00Z' }),
+    ]);
+    expect(rows.map((row) => row.kind)).toEqual(['course']);
+    // La clase de una unidad vencida tampoco, pero la de otra unidad sí
+    expect(
+      expiredRows([
+        unitEntry(),
+        lessonEntry({ endedAt: '2026-10-01T06:00:00Z' }),
+        lessonEntry({
+          blockId: IDS.block2,
+          lessonId: IDS.lesson3,
+          lessonTitle: 'Clase tres',
+          endedAt: '2026-10-01T06:00:00Z',
+        }),
+      ]).map((row) => row.title),
+    ).toEqual(['Bloque uno', 'Clase tres']);
+  });
+
+  it('una clase que terminó después que su curso, o de otra forma, sí sale aparte', () => {
+    expect(
+      expiredRows([entry(), lessonEntry({ endedAt: '2026-12-01T06:00:00Z' })]).map(
+        (row) => row.kind,
+      ),
+    ).toEqual(['lesson', 'course']);
+    // Un curso devuelto no esconde una clase que venció por su fecha, que sí se puede volver a comprar
+    const rows = expiredRows([
+      entry({ state: 'refunded' }),
+      lessonEntry({ endedAt: '2026-10-01T06:00:00Z' }),
+    ]);
+    expect(rows.map((row) => [row.kind, row.state, row.canRebuy])).toEqual([
+      ['course', 'refunded', false],
+      ['lesson', 'expired', true],
+    ]);
+    // Y un curso vencido sí esconde una clase devuelta antes, porque el curso ya cuenta lo último que pasó
+    expect(
+      expiredRows([entry(), lessonEntry({ state: 'refunded', endedAt: '2026-10-01T06:00:00Z' })]),
+    ).toHaveLength(1);
   });
 });

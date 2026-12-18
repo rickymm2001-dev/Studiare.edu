@@ -107,6 +107,39 @@ export function expiriesOf(subjects: readonly MySubject[], now: Date): NextUpExp
     .map((subject) => ({ title: subject.title, days: daysLeft(subjectFirstEnd(subject), now) }));
 }
 
+/** El curso que vence primero, para el renglón de aviso del Inicio */
+export interface SoonestExpiry {
+  title: string;
+  slug: string;
+  /** Días que faltan, nunca menos de cero */
+  days: number;
+  /** Cuántos cursos más vencen dentro del plazo de aviso */
+  others: number;
+}
+
+/**
+ * El curso cuyo acceso vence primero dentro del plazo de aviso, o null si ninguno vence pronto. Usa la misma fecha que
+ * Mis cursos, la más próxima entre las clases del curso
+ */
+export function soonestExpiry(
+  subjects: readonly MySubject[],
+  now: Date,
+  warningDays: number,
+): SoonestExpiry | null {
+  const soon = subjects
+    .filter((subject) => subject.blocks.some((block) => block.lessons.length > 0))
+    .map((subject) => ({
+      title: subject.title,
+      slug: subject.slug,
+      days: daysLeft(subjectFirstEnd(subject), now),
+    }))
+    .filter((entry) => entry.days <= warningDays)
+    .sort((a, b) => a.days - b.days);
+  const [first] = soon;
+  if (!first) return null;
+  return { ...first, days: Math.max(first.days, 0), others: soon.length - 1 };
+}
+
 export interface HomeCourse {
   id: string;
   title: string;

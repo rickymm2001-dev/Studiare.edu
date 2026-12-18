@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
-import type { MyOrder } from '@/data/catalog/myCourses';
+import type { ExpiredAccess, MyOrder } from '@/data/catalog/myCourses';
 import { recordLocalWatch } from '@/features/video/localWatch';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -44,6 +44,7 @@ const renderMine = (props: MyCoursesScreenProps = {}) =>
         loadCourseLessons={courses()}
         loadOrders={orders([])}
         loadCatalog={() => Promise.resolve({ ok: false as const, reason: 'failed' as const })}
+        loadExpiredAccess={() => Promise.resolve({ ok: true as const, expired: [] })}
         supportEnabled={false}
         now={() => NOW}
         {...props}
@@ -358,5 +359,137 @@ describe('Mis cursos, continuar y primer vencimiento', () => {
       'href',
       '/cursos',
     );
+  });
+});
+
+describe('Mis cursos, vencidos', () => {
+  const expired = (patch: Partial<ExpiredAccess> = {}): ExpiredAccess => ({
+    scope: 'subject',
+    subjectId: '99999999-9999-4999-8999-999999999991',
+    subjectSlug: 'curso-vencido',
+    subjectTitle: 'Curso vencido',
+    blockId: null,
+    blockTitle: null,
+    lessonId: null,
+    lessonTitle: null,
+    endedAt: '2026-11-10T18:00:00Z',
+    state: 'expired',
+    listed: true,
+    ...patch,
+  });
+  const expiredWith = (list: ExpiredAccess[]) => () =>
+    Promise.resolve({ ok: true as const, expired: list });
+  const noCourses = () => Promise.resolve({ ok: true as const, courses: { subjects: [] } });
+
+  it('lo vencido sale al final con su fecha y Volver a comprar lleva a la ficha del curso', async () => {
+    renderMine({ loadExpiredAccess: expiredWith([expired()]) });
+    const section = await screen.findByRole('region', { name: text.expiredTitle });
+    expect(section).toHaveTextContent('Curso vencido');
+    expect(section).toHaveTextContent('Curso completo. Venció el 10 de noviembre de 2026');
+    expect(
+      within(section).getByRole('link', { name: text.buyAgainFor('Curso vencido') }),
+    ).toHaveAttribute('href', '/cursos/curso-vencido');
+    expect(within(section).getByRole('link')).toHaveTextContent(text.buyAgain);
+    // Va después de los cursos vigentes
+    const active = screen.getByRole('region', { name: 'Materia de prueba' });
+    expect(active.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('dice si lo vencido era una unidad o una clase y de qué curso', async () => {
+    renderMine({
+      loadExpiredAccess: expiredWith([
+        expired({
+          scope: 'block',
+          blockId: IDS.block2,
+          blockTitle: 'Unidad vencida',
+          endedAt: '2026-11-12T18:00:00Z',
+        }),
+        expired({
+          subjectId: '99999999-9999-4999-8999-999999999992',
+          subjectSlug: 'otro-curso',
+          subjectTitle: 'Otro curso',
+          scope: 'lesson',
+          blockId: IDS.block1,
+          blockTitle: 'Bloque',
+          lessonId: IDS.lesson3,
+          lessonTitle: 'Clase vencida',
+        }),
+      ]),
+    });
+    const section = await screen.findByRole('region', { name: text.expiredTitle });
+    const items = within(section).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent('Unidad vencida');
+    expect(items[0]).toHaveTextContent(
+      'Unidad de Curso vencido. Venció el 12 de noviembre de 2026',
+    );
+    expect(items[1]).toHaveTextContent('Clase de Otro curso. Venció el 10 de noviembre de 2026');
+    expect(
+      within(section).getByRole('link', { name: text.buyAgainFor('Clase vencida') }),
+    ).toHaveAttribute('href', '/cursos/otro-curso');
+  });
+
+  it('lo devuelto dice Devuelto y no se ofrece como Volver a comprar', async () => {
+    renderMine({ loadExpiredAccess: expiredWith([expired({ state: 'refunded' })]) });
+    const section = await screen.findByRole('region', { name: text.expiredTitle });
+    expect(within(section).getByText(text.refundedBadge)).toBeVisible();
+    expect(section).toHaveTextContent('Se devolvió el 10 de noviembre de 2026');
+    expect(section).not.toHaveTextContent(text.buyAgain);
+    expect(section).not.toHaveTextContent('Venció');
+    expect(
+      within(section).getByRole('link', { name: text.seeCourseFor('Curso vencido') }),
+    ).toHaveAttribute('href', '/cursos/curso-vencido');
+  });
+
+  it('un acceso retirado lo dice, sin motivo y sin ofrecer nada', async () => {
+    renderMine({ loadExpiredAccess: expiredWith([expired({ state: 'revoked' })]) });
+    const section = await screen.findByRole('region', { name: text.expiredTitle });
+    expect(within(section).getByText(text.revokedBadge)).toBeVisible();
+    expect(section).toHaveTextContent('Terminó el 10 de noviembre de 2026');
+    expect(within(section).queryByRole('link')).toBeNull();
+  });
+
+  it('un curso que ya no está a la venta no lleva a una página que no existe', async () => {
+    renderMine({ loadExpiredAccess: expiredWith([expired({ listed: false })]) });
+    const section = await screen.findByRole('region', { name: text.expiredTitle });
+    expect(section).toHaveTextContent(text.notOnSale);
+    expect(within(section).queryByRole('link')).toBeNull();
+  });
+
+  it('sin cursos vigentes los vencidos salen igual, debajo de la invitación a la tienda', async () => {
+    renderMine({ loadCourseLessons: noCourses, loadExpiredAccess: expiredWith([expired()]) });
+    expect(await screen.findByText(text.emptyTitle)).toBeVisible();
+    expect(await screen.findByRole('region', { name: text.expiredTitle })).toBeVisible();
+  });
+
+  it('sin nada vencido, si falla o si el servidor todavía no tiene la función, la sección no sale', async () => {
+    for (const loadExpiredAccess of [
+      expiredWith([]),
+      () => Promise.resolve({ ok: false as const, reason: 'failed' as const }),
+      () => Promise.reject(new Error('sin red')),
+    ]) {
+      renderMine({ loadExpiredAccess });
+      expect(await screen.findByRole('region', { name: 'Materia de prueba' })).toBeVisible();
+      await Promise.resolve();
+      expect(screen.queryByRole('region', { name: text.expiredTitle })).toBeNull();
+      expect(screen.queryByText(text.expiredTitle)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('los vencidos no detienen a los cursos mientras cargan', async () => {
+    renderMine({ loadExpiredAccess: () => new Promise(() => undefined) });
+    expect(await screen.findByRole('region', { name: 'Materia de prueba' })).toBeVisible();
+    expect(screen.queryByText(text.expiredTitle)).toBeNull();
+  });
+
+  it('en otro dispositivo o sin sesión no se piden los vencidos', async () => {
+    const loadExpiredAccess = vi.fn(expiredWith([expired()]));
+    renderMine({
+      loadCourseLessons: () => Promise.resolve({ ok: false as const, reason: 'device' as const }),
+      loadExpiredAccess,
+    });
+    expect(await screen.findByText(text.deviceTitle)).toBeVisible();
+    expect(loadExpiredAccess).not.toHaveBeenCalled();
   });
 });

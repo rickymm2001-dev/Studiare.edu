@@ -216,6 +216,10 @@ psql_run -f "$here/my_quiz_attempts_test.sql"
 # pago e identificador de la pasarela, las páginas, el detalle con su acceso y su devolución, y que solo lean. Prefijo 0b y
 # se deshace entera
 psql_run -f "$here/admin_order_search_test.sql"
+# Accesos vencidos y aviso de vencimiento por correo (20270121000008_expired_access.sql). Lo vencido, lo devuelto y lo
+# quitado sin el motivo guardado, lo que ya se renovó, y el aviso a 30 y a 7 días que nace apagado, sale una vez y respeta
+# la baja del alumno. Prefijo xv y se deshace entera
+psql_run -f "$here/expired_access_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

@@ -378,6 +378,31 @@ Pruebas que lo cuidan (scripts/deploy)
   from pg_proc p
   where p.pronamespace = 'public'::regnamespace and p.proname in ('admin_search_orders', 'admin_order_detail');
   ```
+- **20270121000008_expired_access.sql.** Lo que pasa después de comprar. Agrega my_expired_access (los accesos propios a un curso, una unidad o una clase que ya vencieron o que se quitaron, con su fecha y un estado, sin el motivo guardado, y sin lo que hoy vuelve a estar cubierto por un acceso vigente), el tipo de correo course_access_expiring, el ajuste course_expiry_emails en platform_settings y enqueue_course_expiry_reminders. Solo agrega, no redefine nada y no lleva drop ni delete. Va al final de migrations de a2 y de la lista a2 de FROM_B10, con su comprobación (vencidos_creado, aviso_sembrado y la_api_encola_avisos) en el plan y en PREGRADO_CHECKS. Escrita y sin aplicar. Pide el sí de Ricardo
+  - El orden entre publicar la página y aplicarla no importa. Sin la función, Mis cursos no muestra la sección Vencidos y todo lo demás sigue igual
+  - Aplicarla no manda ni prepara ningún correo. El ajuste nace apagado (enabled en false) y la función no queda programada en Cron
+  - El aviso de vencimiento por correo son tres pasos aparte, y cada uno pide el sí de Ricardo en ese momento porque es enviar correos a alumnos
+    1. Volver a publicar la Edge Function send-emails, que trae la plantilla course_access_expiring. Sin eso el correo queda en la cola como saltado por tipo desconocido
+    2. Programar el trabajo diario. NO está en ninguna migración. Se pega a mano en el editor de SQL, una vez
+
+       ```sql
+       select cron.schedule(
+         'correos-vencimiento-cursos',
+         '17 15 * * *',
+         $job$ select public.enqueue_course_expiry_reminders() $job$
+       );
+       ```
+
+    3. Prender el ajuste. Mientras enabled siga en false el trabajo corre y no encola nada. includeMigration en true suma los accesos que llegaron de la migración del sitio anterior
+
+       ```sql
+       update public.platform_settings
+         set value = jsonb_build_object('enabled', true, 'includeMigration', false), updated_at = now()
+         where key = 'course_expiry_emails';
+       ```
+
+  - Además tiene que estar prendido el interruptor general email_delivery y el tipo no debe estar en pausa. Para apagarlo de nuevo basta regresar enabled a false o pausar el tipo desde Administración
+  - El día que se prenda, quien tenga un acceso a 15 o más días y hasta 30 recibe el aviso de 30, y quien lo tenga a 7 o menos el de 7. Entre 8 y 14 días no sale nada hasta que lleguen a 7. Conviene contar antes a cuántos alumnos les tocaría, con una consulta de solo lectura sobre access_grants
 
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo

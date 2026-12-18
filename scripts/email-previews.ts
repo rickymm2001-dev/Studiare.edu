@@ -155,6 +155,19 @@ export function buildPreviews(): Preview[] {
       },
     ),
     fromApp(
+      'course_access_expiring.html',
+      'Aviso de acceso por vencer',
+      'Apagado. A los 30 y a los 7 días de vencer un acceso comprado, cuando Ricardo prenda el aviso',
+      'course_access_expiring',
+      {
+        titles: ['Curso de ejemplo'],
+        count: 1,
+        accessEnd: '2027-07-31T18:00:00+00:00',
+        stage: 30,
+        slug: 'curso-de-ejemplo',
+      },
+    ),
+    fromApp(
       'migration_welcome.html',
       'Cuenta migrada, crear contraseña',
       'Una sola vez por alumno migrado, con el sí de Ricardo',

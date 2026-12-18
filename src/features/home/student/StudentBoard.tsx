@@ -2,7 +2,8 @@
 // 16 de diciembre de 2026). Arriba una franja con cuatro cifras, luego tres tarjetas como las de Administración
 // (Continuar, Tu repaso de hoy y Modo enfoque), las herramientas en una fila de accesos y abajo los paneles que se
 // abren en su lugar (Lo que sigue, Mis cursos, Recomendados y Tu año de estudio). Cada bloque carga, se vacía y falla
-// por su cuenta, así que un fallo de la nube no tumba la pantalla. Nada aquí pronostica calificaciones
+// por su cuenta, así que un fallo de la nube no tumba la pantalla. Nada aquí pronostica calificaciones.
+// Si un acceso vence en 30 días o menos, un renglón lo dice arriba, a la vista sin abrir ningún panel
 import {
   ArrowRight,
   BookOpenCheck,
@@ -37,7 +38,7 @@ import {
   type LoadCourseLessons,
 } from '@/features/store/loaders';
 import { EXPIRY_WARNING_DAYS } from '@/features/store/expiry';
-import { catalogPath, lessonPath, myCoursesPath } from '@/features/store/paths';
+import { catalogPath, coursePath, lessonPath, myCoursesPath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
 import { useResolvedSubjects } from '@/features/store/useResolvedSubjects';
 import { useStoreData } from '@/features/store/useStoreData';
@@ -57,6 +58,8 @@ import {
   HOME_COURSES_LIMIT,
   homeCourses,
   recommendedCourses,
+  soonestExpiry,
+  type SoonestExpiry,
 } from './boardModel';
 import { PlayMark } from '@/ui/components/play-mark';
 
@@ -158,6 +161,12 @@ export function StudentBoard({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- el reloj cambia en cada pintura y no debe recalcular
     [store, subjects],
   );
+  const expiringSoon = useMemo(
+    () => soonestExpiry(subjects, current, EXPIRY_WARNING_DAYS),
+    // El reloj cambia en cada render, pero los días solo importan al cargar los cursos
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- el reloj cambia en cada pintura y no debe recalcular
+    [subjects],
+  );
   const lessonTotals = useMemo(() => {
     let seen = 0;
     let total = 0;
@@ -231,6 +240,7 @@ export function StudentBoard({
     <BoardContext value={data}>
       <div className="flex min-w-0 flex-col gap-4">
         <Indicators stats={stats} lessons={view.status === 'ok' ? lessonTotals : null} />
+        {expiringSoon ? <ExpiryNote expiry={expiringSoon} /> : null}
         <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-12">
           <ContinueBlock
             view={view}
@@ -281,6 +291,37 @@ function useBoard(): BoardData {
 // ---------------------------------------------------------------------------------------------------
 // Las cuatro cifras, en una franja
 // ---------------------------------------------------------------------------------------------------
+
+/**
+ * El aviso de «vence pronto», en un renglón. Dice el curso que vence primero y lleva a su página. Si hay más por
+ * vencer lo dice y lleva a Mis cursos, donde está la fecha de cada uno
+ */
+function ExpiryNote({ expiry }: { expiry: SoonestExpiry }) {
+  const copy = text.expiryNote;
+  return (
+    <p
+      role="note"
+      className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-warning-soft px-3 py-2 text-sm text-fg"
+    >
+      <CalendarClock aria-hidden className="size-4 shrink-0 text-warning" />
+      <span>{text.next.expiring(expiry.title, expiry.days)}.</span>
+      {expiry.others > 0 ? <span>{copy.more(expiry.others)}</span> : null}
+      {expiry.others > 0 ? (
+        <Link to={myCoursesPath} className="font-semibold underline underline-offset-4">
+          {copy.seeMine}
+        </Link>
+      ) : (
+        <Link
+          to={coursePath(expiry.slug)}
+          aria-label={copy.seeCourseFor(expiry.title)}
+          className="font-semibold underline underline-offset-4"
+        >
+          {copy.seeCourse}
+        </Link>
+      )}
+    </p>
+  );
+}
 
 function Indicators({
   stats,

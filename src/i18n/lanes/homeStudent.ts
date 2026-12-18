@@ -118,6 +118,16 @@ export const homeStudentLaneText = {
     },
   },
   toolsLabel: 'Herramientas',
+  // El renglón de «vence pronto» arriba del Inicio, cuando faltan 30 días o menos (auditoría del 17 de diciembre de 2026)
+  expiryNote: {
+    more: (others: number) =>
+      others === 1
+        ? 'Otro curso también vence pronto.'
+        : `Otros ${others.toLocaleString('es-MX')} cursos también vencen pronto.`,
+    seeCourse: 'Ver el curso',
+    seeCourseFor: (title: string) => `Ver el curso ${title}`,
+    seeMine: 'Ver en Mis cursos',
+  },
   next: {
     title: 'Lo que sigue',
     nextLesson: (title: string) => `Tu siguiente clase es ${title}`,

@@ -76,6 +76,7 @@ pg_migrate() {
   # lesson_watch_percent a su versión anterior, la que solo cuenta las partes de Bunny
   # 20270121000002_my_quiz_attempts tampoco redefine nada. Solo agrega dos lecturas y se repite sin daño
   # 20270121000003_admin_order_search tampoco redefine nada. Va al final solo para ver que se repite sin daño
+  # 20270121000008_expired_access tampoco redefine nada. Al repetirse no vuelve a sembrar el ajuste ni el tipo de correo
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -164,7 +165,8 @@ pg_migrate() {
     20270120000001_playback_binge_alert \
     20270121000001_lesson_seen_marks \
     20270121000002_my_quiz_attempts \
-    20270121000003_admin_order_search; do
+    20270121000003_admin_order_search \
+    20270121000008_expired_access; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

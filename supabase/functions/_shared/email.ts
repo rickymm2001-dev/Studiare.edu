@@ -27,6 +27,10 @@
 //
 // instructor_profile_request le pide al instructor una semblanza o una foto nueva para su página (20270110000003). La
 // cola solo lleva cuál de las dos es
+//
+// course_access_expiring avisa que un acceso comprado está por vencer, a los 30 y a los 7 días (20270121000008). La
+// base lo encola solo con el ajuste course_expiry_emails prendido, que nace apagado, y nunca a quien se dio de baja.
+// La cola lleva los títulos, cuántos accesos son, el día en que vencen y, si todos son del mismo curso, su ficha
 import { PLAN_PRICES_MXN, isPaidPlan, type PaidPlan } from './billingTypes.ts';
 import { subscriptionUrl } from './http.ts';
 import { GUARANTEE_DAYS } from './stripe.ts';
@@ -41,6 +45,7 @@ export type EmailKind =
   | 'course_purchase'
   | 'course_payment_pending'
   | 'course_payment_expired'
+  | 'course_access_expiring'
   | 'migration_welcome'
   | 'waitlist_early_code'
   | 'instructor_profile_request';
@@ -55,6 +60,7 @@ export const EMAIL_KINDS: readonly EmailKind[] = [
   'course_purchase',
   'course_payment_pending',
   'course_payment_expired',
+  'course_access_expiring',
   'migration_welcome',
   'waitlist_early_code',
   'instructor_profile_request',
@@ -452,6 +458,64 @@ function courseExpiredTemplate(
   };
 }
 
+/** Los títulos de lo que vence, de 1 a 5, cada uno en una línea. Los deja la base, nunca los escribe el alumno */
+function titlesOf(kind: EmailKind, data: Record<string, unknown>): string[] {
+  const value = data.titles;
+  if (!Array.isArray(value) || value.length < 1 || value.length > 5) {
+    throw new MissingEmailData(kind, 'titles');
+  }
+  return (value as unknown[]).map((item) => {
+    const title = typeof item === 'string' ? item.replace(/\s+/g, ' ').trim() : '';
+    if (title === '' || title.length > 200) throw new MissingEmailData(kind, 'titles');
+    return title;
+  });
+}
+
+/**
+ * Un acceso comprado está por vencer. Dice qué vence y qué día, y lleva a la ficha del curso para comprarlo otra vez.
+ * Si lo que vence es de varios cursos lleva a Mis cursos. No dice precios ni promete nada sobre lo que el alumno
+ * guardó. Es un aviso que se puede dejar de recibir escribiendo al equipo, y la base no lo encola a quien se dio de baja.
+ * Lleva el pie de todos los correos de la cuenta, con el correo de ayuda si existe
+ */
+function courseExpiringTemplate(
+  kind: EmailKind,
+  data: Record<string, unknown>,
+  ctx: EmailContext,
+): Template {
+  const titles = titlesOf(kind, data);
+  const count = typeof data.count === 'number' ? data.count : titles.length;
+  if (!Number.isInteger(count) || count < titles.length) throw new MissingEmailData(kind, 'count');
+  const date = dateOf(kind, data, 'accessEnd');
+  const slug = typeof data.slug === 'string' && COURSE_SLUG.test(data.slug) ? data.slug : null;
+  const [first = ''] = titles;
+  const rest = count - titles.length;
+  const list = `${titles.join(', ')}${rest > 0 ? ` y ${rest} más` : ''}`;
+  const single = count === 1;
+  return {
+    subject: single
+      ? `Tu acceso a ${first} vence el ${date}`
+      : `${count} de tus accesos en Studiare vencen el ${date}`,
+    paragraphs: [
+      greeting(ctx.alias),
+      single
+        ? `Tu acceso a ${first} vence el ${date}. Después de ese día ya no podrás abrir sus clases ni sus materiales.`
+        : `El ${date} vencen ${count} de tus accesos (${list}). Después de ese día ya no podrás abrir sus clases ni sus materiales.`,
+      slug === null
+        ? 'Si quieres seguir con ellos, en Mis cursos ves cuáles son y puedes comprarlos otra vez desde su página.'
+        : 'Si quieres seguir, puedes comprarlo otra vez desde la página del curso.',
+      'Si no quieres recibir estos avisos, escríbenos y los apagamos.',
+    ],
+    link:
+      slug === null
+        ? { label: 'Ir a Mis cursos', url: appPage(ctx.appUrl, '/mis-cursos') }
+        : { label: 'Ver el curso', url: appPage(ctx.appUrl, `/cursos/${slug}`) },
+    branded: true,
+    preheader: single
+      ? `Vence el ${date}. Puedes comprarlo otra vez desde su página.`
+      : `Vencen el ${date}. En Mis cursos ves cuáles son.`,
+  };
+}
+
 /** El enlace de la ficha o de los datos de pago que aloja Stripe, si la base lo dejó en la cola. Solo https */
 function voucherUrlOf(data: Record<string, unknown>): string | null {
   const value = data.voucherUrl;
@@ -661,6 +725,8 @@ function template(kind: EmailKind, data: Record<string, unknown>, ctx: EmailCont
       return coursePendingTemplate(kind, data, ctx);
     case 'course_payment_expired':
       return courseExpiredTemplate(kind, data, ctx);
+    case 'course_access_expiring':
+      return courseExpiringTemplate(kind, data, ctx);
     case 'migration_welcome':
       return migrationTemplate(kind, ctx);
     case 'waitlist_early_code':

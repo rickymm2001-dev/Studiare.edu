@@ -251,6 +251,32 @@ describe('Inicio del alumno, tablero', () => {
     expect(within(region).queryByText(/Mañana se/)).toBeNull();
   });
 
+  it('el aviso de que un acceso vence pronto sale arriba en un renglón, sin abrir ningún panel', async () => {
+    board();
+    const note = await screen.findByRole('note');
+    expect(note).toHaveTextContent('Tu acceso a Materia de prueba vence en 10 días.');
+    expect(
+      within(note).getByRole('link', { name: text.expiryNote.seeCourseFor('Materia de prueba') }),
+    ).toHaveAttribute('href', '/cursos/materia-de-prueba');
+    // Es un renglón y no una tarjeta, y va antes de las tarjetas
+    expect(note.tagName).toBe('P');
+    expect(within(note).queryByRole('heading')).toBeNull();
+    const continueCard = screen.getByRole('heading', { level: 2, name: text.continue.title });
+    expect(
+      note.compareDocumentPosition(continueCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('sin accesos por vencer, o sin poder leer los cursos, el renglón de aviso no sale', async () => {
+    board({ loadCourseLessons: ok('2027-12-09T12:00:00Z') });
+    await screen.findByRole('link', { name: /Continuar clase/ });
+    expect(screen.queryByRole('note')).toBeNull();
+    cleanup();
+    board({ loadCourseLessons: fails('failed') });
+    await screen.findByText(text.continue.errorTitle);
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
   it('un acceso lejano no se avisa', async () => {
     board({ loadCourseLessons: ok('2027-12-09T12:00:00Z') });
     const region = await panel(text.next.title);
