@@ -391,6 +391,27 @@ export const setStatus = (
   );
 
 /**
+ * Retira de aprobación lo que el instructor envió y el administrador todavía no aprueba. Vuelve a borrador. Lo permite
+ * la migración 20270122000001_instructor_fixes. Un servidor sin ella no conoce el estado draft y contesta invalid con
+ * el hint invalid, y eso sale como server_update_needed para que la pantalla lo diga claro
+ */
+export async function withdrawFromApproval(
+  cloud: InstructorCloud,
+  kind: ContentKind,
+  id: string,
+): Promise<InstructorResult<'draft'>> {
+  const result = await call(
+    cloud,
+    'instr_set_status',
+    { p_kind: kind, p_id: id, p_status: 'draft' },
+    (data) => (data === 'draft' ? data : null),
+  );
+  if (!result.ok && result.reason === 'invalid' && result.hint === 'invalid')
+    return { ok: false, reason: 'unknown', hint: SERVER_UPDATE_NEEDED };
+  return result;
+}
+
+/**
  * Borra lo que nunca se publicó. Una clase que ya se publicó o que tiene historia de alumnos se archiva. Deja de verse
  * y de venderse, y sus compras, accesos, intentos y avance se quedan en la base
  */

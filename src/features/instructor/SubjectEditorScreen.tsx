@@ -2,7 +2,8 @@
 // video, sus archivos y su cuestionario, sin otra pantalla. Al final, plegados, los datos del curso y los cuestionarios
 // de todo el curso. La clase abierta queda en la dirección después de #, para poder guardarla y volver a ella. Un curso
 // ajeno o que no existe contesta como no encontrado. El precio no se toca aquí, lo pone el admin. Una clase o una unidad
-// se lleva a cualquier posición de una vez, y una clase que nunca se ha publicado se pasa a otra unidad del curso
+// se lleva a cualquier posición de una vez, y una clase que nunca se ha publicado se pasa a otra unidad del curso.
+// Lo enviado a aprobación se puede retirar, y todo lo que sigue en borrador se envía de una vez desde arriba
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
@@ -21,13 +22,21 @@ import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Disclosure } from '@/ui/components/disclosure';
 import { TextAreaField, TextField } from '@/ui/components/field';
-import { ActionNote, Loaded, MoveButtons, StatusActions, StatusBadge } from './InstructorShared';
+import {
+  ActionNote,
+  ConfirmPanel,
+  Loaded,
+  MoveButtons,
+  StatusActions,
+  StatusBadge,
+} from './InstructorShared';
 import { LessonEditor } from './LessonEditor';
 import { MovePanel, type MoveUnit } from './MovePanel';
 import { QuizSection } from './QuizSection';
 import { UnsavedScope } from './unsavedChanges';
 import { useUnsavedChanges } from './useUnsavedChanges';
 import {
+  failureOf,
   failureText,
   moved,
   movedTo,
@@ -41,6 +50,8 @@ import {
 const copy = text.subject;
 const LESSON_HASH = /^#clase-(.+)$/;
 const NOTE_MS = 8000;
+/** El tope que la base le pone a la descripción de una unidad (instr_create_block e instr_update_block) */
+const BLOCK_DESCRIPTION_MAX = 4000;
 
 export function SubjectEditorScreen({ api = instructorApi }: { api?: InstructorApi }) {
   const { subjectId = '' } = useParams();
@@ -82,12 +93,40 @@ type Act = <T>(
 type Kind = 'subject' | 'block' | 'lesson';
 type DeleteKind = (kind: Kind, id: string) => Promise<string | null>;
 type SetStatus = (kind: Kind, id: string, status: 'published' | 'hidden') => void;
+type Withdraw = (kind: Kind, id: string) => void;
 type MoveLesson = (lessonId: string, unitId: string) => Promise<boolean>;
 
 /** Lo que conserva el foco cuando se va el botón que lo tenía */
 function focusOf(kind: Kind, id: string): HTMLElement | null {
   if (kind === 'lesson') return document.querySelector(`button[aria-controls="clase-${id}"]`);
   return document.getElementById(kind === 'block' ? `unidad-${id}` : 'curso-contenido');
+}
+
+interface Step {
+  kind: Kind;
+  id: string;
+  /** Cómo se nombra en un aviso, por ejemplo «la clase Corazón» */
+  what: string;
+}
+
+/**
+ * Lo que sigue en borrador, en el orden en que se puede enviar. Primero las clases de una unidad, luego la unidad, y al
+ * final el curso, porque la base pide que una unidad tenga una clase enviada y un curso una unidad enviada. Lo pendiente,
+ * lo publicado y lo escondido no entra
+ */
+function draftsOf(tree: SubjectTree): Step[] {
+  const steps: Step[] = [];
+  for (const block of tree.blocks) {
+    for (const lesson of block.lessons) {
+      if (lesson.status === 'draft')
+        steps.push({ kind: 'lesson', id: lesson.id, what: text.submitAll.lesson(lesson.title) });
+    }
+    if (block.status === 'draft')
+      steps.push({ kind: 'block', id: block.id, what: text.submitAll.unit(block.title) });
+  }
+  if (tree.status === 'draft')
+    steps.push({ kind: 'subject', id: tree.id, what: text.submitAll.course(tree.title) });
+  return steps;
 }
 
 /** La clase abierta, según la dirección. Las que ya se abrieron se quedan puestas, para no cortar un video que sube */
@@ -178,6 +217,52 @@ function SubjectBody({
     );
   };
 
+  /** Regresa a borrador lo que espera aprobación. Si el servidor todavía no lo permite, lo dice claro */
+  const withdraw: Withdraw = (kind, id) => {
+    void (async () => {
+      setBusy(true);
+      const result = await api.withdrawFromApproval(kind, id);
+      setBusy(false);
+      if (!result.ok && result.hint === SERVER_UPDATE_NEEDED) {
+        setNote({ kind: 'error', text: text.withdrawUpdateNeeded });
+        return;
+      }
+      if (report(setNote, result, text.withdrawn)) reload();
+    })();
+  };
+
+  // Enviar de una vez todo lo que sigue en borrador. Solo el instructor, porque el administrador publica directo
+  const drafts = needsApproval ? draftsOf(tree) : [];
+  const [askingAll, setAskingAll] = useState(false);
+  const [sendingAll, setSendingAll] = useState(false);
+  const submitAll = async () => {
+    setAskingAll(false);
+    setSendingAll(true);
+    setBusy(true);
+    let sent = 0;
+    let stopped: string | null = null;
+    for (const step of drafts) {
+      const result = await api.setStatus(step.kind, step.id, 'published');
+      if (!result.ok) {
+        // Se detiene en el primer rechazo. Lo que sigue depende de lo que no se pudo enviar
+        stopped = text.submitAll.stopped(step.what, failureText(failureOf(result)), sent);
+        break;
+      }
+      sent += 1;
+    }
+    setSendingAll(false);
+    setBusy(false);
+    setNote(
+      stopped === null
+        ? { kind: 'ok', text: text.submitAll.done(sent) }
+        : { kind: 'error', text: stopped },
+    );
+    // El botón puede irse al no quedar borradores, y el foco se quedaría en nada
+    focusOf('subject', tree.id)?.focus({ preventScroll: true });
+    // Se vuelve a leer aunque se haya detenido, porque lo anterior sí cambió
+    reload();
+  };
+
   const deleteKind: DeleteKind = async (kind, id) => {
     const result = await api.deleteItem(kind, id);
     if (!result.ok)
@@ -229,8 +314,42 @@ function SubjectBody({
           onSetStatus={(status) => {
             setStatus('subject', tree.id, status);
           }}
+          onWithdraw={() => {
+            withdraw('subject', tree.id);
+          }}
         />
+        {/* Con un solo borrador ya está su propio botón. Esto es para no ir uno por uno */}
+        {drafts.length > 1 ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busy}
+            aria-expanded={askingAll}
+            onClick={() => {
+              setAskingAll(true);
+            }}
+          >
+            {sendingAll ? text.submitAll.working : text.submitAll.button}
+          </Button>
+        ) : null}
       </div>
+      {askingAll && drafts.length > 1 ? (
+        <ConfirmPanel
+          tone="primary"
+          title={text.submitAll.title}
+          body={text.submitAll.body(
+            drafts.filter((step) => step.kind === 'lesson').length,
+            drafts.filter((step) => step.kind === 'block').length,
+            drafts.some((step) => step.kind === 'subject'),
+          )}
+          confirmLabel={text.submitAll.confirm}
+          busy={busy}
+          onCancel={() => {
+            setAskingAll(false);
+          }}
+          onConfirm={() => void submitAll()}
+        />
+      ) : null}
       {/* Pegado arriba, porque lo que se publica o se mueve puede estar muy abajo */}
       <div className={note ? 'sticky top-20 z-10 self-start shadow-md lg:top-28' : 'contents'}>
         <ActionNote note={note} />
@@ -256,6 +375,7 @@ function SubjectBody({
               needsApproval={needsApproval}
               act={act}
               setStatus={setStatus}
+              withdraw={withdraw}
               deleteKind={deleteKind}
               lessons={lessons}
               reload={reload}
@@ -279,7 +399,13 @@ function SubjectBody({
           button={copy.newBlockButton}
           startOpen={tree.blocks.length === 0}
           busy={busy}
-          onAdd={(title) => act(() => api.createBlock(tree.id, title, ''), copy.blockAdded)}
+          description={{
+            label: copy.newBlockDescription,
+            hint: copy.blockDescriptionHint,
+          }}
+          onAdd={(title, description) =>
+            act(() => api.createBlock(tree.id, title, description), copy.blockAdded)
+          }
         />
       </section>
       <Disclosure title={copy.dataTitle} summary={copy.dataHint}>
@@ -367,6 +493,7 @@ function BlockItem({
   needsApproval,
   act,
   setStatus,
+  withdraw,
   deleteKind,
   lessons,
   reload,
@@ -383,6 +510,7 @@ function BlockItem({
   needsApproval: boolean;
   act: Act;
   setStatus: SetStatus;
+  withdraw: Withdraw;
   deleteKind: DeleteKind;
   lessons: ReturnType<typeof useOpenLesson>;
   reload: () => void;
@@ -395,13 +523,16 @@ function BlockItem({
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(block.title);
-  useUnsavedChanges(editing && title.trim() !== block.title);
+  const [description, setDescription] = useState(block.description);
+  useUnsavedChanges(
+    editing && (title.trim() !== block.title || description.trim() !== block.description),
+  );
   const [quizzes, setQuizzes] = useState<'unseen' | 'open' | 'closed'>('unseen');
   const lessonIds = block.lessons.map((l) => l.id);
 
   const saveBlock = (event: SyntheticEvent) => {
     event.preventDefault();
-    void act(() => api.updateBlock(block.id, title.trim(), block.description), text.saved).then(
+    void act(() => api.updateBlock(block.id, title.trim(), description.trim()), text.saved).then(
       (good) => {
         if (good) setEditing(false);
       },
@@ -426,8 +557,15 @@ function BlockItem({
             status={block.status}
             busy={busy}
             needsApproval={needsApproval}
+            confirmHide={{
+              title: text.hideBlockConfirmTitle,
+              body: text.hideBlockConfirmBody(block.title),
+            }}
             onSetStatus={(status) => {
               setStatus('block', block.id, status);
+            }}
+            onWithdraw={() => {
+              withdraw('block', block.id);
             }}
           />
           {/* Juntos, para que en el teléfono las flechas no bajen solas a otro renglón */}
@@ -440,6 +578,7 @@ function BlockItem({
               onClick={() => {
                 setEditing(!editing);
                 setTitle(block.title);
+                setDescription(block.description);
               }}
             >
               {editing ? text.cancel : text.edit}
@@ -456,9 +595,8 @@ function BlockItem({
       </div>
       {editing ? (
         <div className="flex flex-col gap-3 rounded-lg bg-muted p-3">
-          <form className="flex flex-wrap items-end gap-2" onSubmit={saveBlock}>
+          <form className="flex flex-col gap-3" onSubmit={saveBlock}>
             <TextField
-              className="min-w-0 flex-1 basis-56"
               label={copy.blockTitle}
               value={title}
               maxLength={120}
@@ -466,9 +604,21 @@ function BlockItem({
                 setTitle(event.target.value);
               }}
             />
-            <Button type="submit" size="sm" disabled={busy || title.trim() === ''}>
-              {text.save}
-            </Button>
+            <TextAreaField
+              label={copy.blockDescription}
+              hint={copy.blockDescriptionHint}
+              value={description}
+              rows={3}
+              maxLength={BLOCK_DESCRIPTION_MAX}
+              onChange={(event) => {
+                setDescription(event.target.value);
+              }}
+            />
+            <div>
+              <Button type="submit" size="sm" disabled={busy || title.trim() === ''}>
+                {text.save}
+              </Button>
+            </div>
           </form>
           {count > 1 ? (
             <MovePanel
@@ -532,6 +682,9 @@ function BlockItem({
               onSetStatus={(status) => {
                 setStatus('lesson', lesson.id, status);
               }}
+              onWithdraw={() => {
+                withdraw('lesson', lesson.id);
+              }}
               onDelete={() => deleteKind('lesson', lesson.id)}
               onChanged={reload}
             />
@@ -547,7 +700,9 @@ function BlockItem({
         busy={busy}
         onAdd={(value) => act(() => api.createLesson(block.id, value, '', null), copy.lessonAdded)}
       >
+        {/* Vive dentro del formulario de la clase nueva. Sin su tipo, tocarlo mandaría el formulario y crearía una clase */}
         <Button
+          type="button"
           variant="ghost"
           aria-expanded={quizzes === 'open'}
           aria-label={copy.blockQuizzesFor(block.title)}
@@ -588,6 +743,7 @@ function LessonRow({
   unitId,
   onMoveUnit,
   onSetStatus,
+  onWithdraw,
   onDelete,
   onChanged,
 }: {
@@ -606,6 +762,7 @@ function LessonRow({
   unitId: string;
   onMoveUnit: (unitId: string) => Promise<boolean>;
   onSetStatus: (status: 'published' | 'hidden') => void;
+  onWithdraw: () => void;
   onDelete: () => Promise<string | null>;
   onChanged: () => void;
 }) {
@@ -648,7 +805,12 @@ function LessonRow({
             status={lesson.status}
             busy={busy}
             needsApproval={needsApproval}
+            confirmHide={{
+              title: text.hideLessonConfirmTitle,
+              body: text.hideLessonConfirmBody(lesson.title),
+            }}
             onSetStatus={onSetStatus}
+            onWithdraw={onWithdraw}
           />
           <MoveButtons
             what={lesson.title}
@@ -718,7 +880,8 @@ function LessonRow({
 
 /**
  * Un botón que al tocarlo pide el nombre. Lo usan las unidades y las clases nuevas. Donde todavía no hay ninguna el nombre
- * ya sale pedido. Después de agregar se queda abierto, para seguir con la siguiente
+ * ya sale pedido. Después de agregar se queda abierto, para seguir con la siguiente. Con description pide también un
+ * texto opcional, que es la descripción de una unidad nueva
  */
 function AddForm({
   label,
@@ -727,6 +890,7 @@ function AddForm({
   accessibleButton,
   startOpen,
   busy,
+  description,
   onAdd,
   children,
 }: {
@@ -736,18 +900,27 @@ function AddForm({
   accessibleButton?: string;
   startOpen: boolean;
   busy: boolean;
-  onAdd: (title: string) => Promise<boolean>;
+  /** El campo de descripción, opcional de llenar. Sin esto solo se pide el nombre */
+  description?: { label: string; hint: string };
+  /** details llega vacío donde no se pide descripción */
+  onAdd: (title: string, details: string) => Promise<boolean>;
   /** Lo que va junto al botón */
   children?: ReactNode;
 }) {
   const [title, setTitle] = useState('');
+  const [details, setDetails] = useState('');
   const [open, setOpen] = useState(startOpen);
   const [asked, setAsked] = useState(false);
+  // Una descripción a medio escribir es lo que duele perder. El nombre solo, como siempre, no pregunta al salir
+  useUnsavedChanges(details.trim() !== '');
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     if (title.trim() === '') return;
-    void onAdd(title.trim()).then((good) => {
-      if (good) setTitle('');
+    void onAdd(title.trim(), details.trim()).then((good) => {
+      if (good) {
+        setTitle('');
+        setDetails('');
+      }
     });
   };
   if (!open) {
@@ -767,22 +940,50 @@ function AddForm({
       </div>
     );
   }
+  const name = (
+    <TextField
+      className={description ? 'sm:max-w-md' : 'min-w-0 flex-1 basis-56 sm:max-w-md'}
+      label={label}
+      aria-label={accessibleLabel}
+      autoFocus={asked}
+      value={title}
+      maxLength={120}
+      onChange={(event) => {
+        setTitle(event.target.value);
+      }}
+    />
+  );
+  const add = (
+    <Button type="submit" variant="secondary" disabled={busy || title.trim() === ''}>
+      {button}
+    </Button>
+  );
+  if (description) {
+    return (
+      <form className="flex flex-col gap-3" onSubmit={submit}>
+        {name}
+        <TextAreaField
+          className="sm:max-w-2xl"
+          label={description.label}
+          hint={description.hint}
+          value={details}
+          rows={3}
+          maxLength={BLOCK_DESCRIPTION_MAX}
+          onChange={(event) => {
+            setDetails(event.target.value);
+          }}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          {add}
+          {children}
+        </div>
+      </form>
+    );
+  }
   return (
     <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
-      <TextField
-        className="min-w-0 flex-1 basis-56 sm:max-w-md"
-        label={label}
-        aria-label={accessibleLabel}
-        autoFocus={asked}
-        value={title}
-        maxLength={120}
-        onChange={(event) => {
-          setTitle(event.target.value);
-        }}
-      />
-      <Button type="submit" variant="secondary" disabled={busy || title.trim() === ''}>
-        {button}
-      </Button>
+      {name}
+      {add}
       {children}
     </form>
   );

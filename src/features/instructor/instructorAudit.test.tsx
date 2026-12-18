@@ -149,13 +149,38 @@ describe('la página de un curso', () => {
     expect(screen.queryByText(text.hideConfirmTitle)).toBeNull();
   });
 
-  it('esconder una clase sigue siendo de un clic', async () => {
+  it('esconder una clase publicada pregunta antes, con su propio texto, y cancelar no cambia nada', async () => {
     const api = withTree();
     const user = userEvent.setup();
     open(api);
     await user.click(await screen.findByRole('button', { name: text.hideFor('Pulmón') }));
+    const ask = within(screen.getByRole('alertdialog'));
+    expect(ask.getByText(text.hideLessonConfirmTitle)).toBeVisible();
+    expect(ask.getByText(text.hideLessonConfirmBody('Pulmón'))).toBeVisible();
+    expect(api.setStatus).not.toHaveBeenCalled();
+    await user.click(ask.getByRole('button', { name: text.cancel }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(api.setStatus).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: text.hideFor('Pulmón') }));
+    await user.click(screen.getByRole('button', { name: text.hideConfirm }));
     await waitFor(() => {
       expect(api.setStatus).toHaveBeenCalledWith('lesson', L2, 'hidden');
+    });
+    expect(await screen.findByText(text.hidden)).toBeVisible();
+  });
+
+  it('esconder una unidad publicada también pregunta antes', async () => {
+    const api = withTree();
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await screen.findByRole('button', { name: text.hideFor('Tórax') }));
+    const ask = within(screen.getByRole('alertdialog'));
+    expect(ask.getByText(text.hideBlockConfirmTitle)).toBeVisible();
+    expect(ask.getByText(text.hideBlockConfirmBody('Tórax'))).toBeVisible();
+    expect(api.setStatus).not.toHaveBeenCalled();
+    await user.click(ask.getByRole('button', { name: text.hideConfirm }));
+    await waitFor(() => {
+      expect(api.setStatus).toHaveBeenCalledWith('block', B1, 'hidden');
     });
   });
 
@@ -373,6 +398,44 @@ describe('el aviso de cambios sin guardar', () => {
     await user.click(within(dialog).getByRole('button', { name: text.unsaved.leave }));
     expect(await screen.findByText('Otra pantalla')).toBeVisible();
     expect(leavePrevented()).toBe(false);
+  });
+
+  it('la descripción de una unidad a medio escribir avisa antes de salir, al crear y al editar', async () => {
+    const leave = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const api = fakeApi({ getSubject: () => Promise.resolve(ok(TREE)) });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={[text.subjectPath(S1)]}>
+        <Routes>
+          <Route
+            path={`${panelsNav.paths.instructor}/materias/:subjectId`}
+            element={<SubjectEditorScreen api={api} />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    // Al crear. El nombre solo no pregunta, la descripción sí
+    await user.click(await screen.findByRole('button', { name: text.subject.newBlockButton }));
+    await user.type(screen.getByLabelText(text.subject.newBlockTitle), 'Pelvis');
+    expect(leave()).toBe(false);
+    const fresh = screen.getByLabelText(text.subject.newBlockDescription);
+    await user.type(fresh, 'Huesos');
+    expect(leave()).toBe(true);
+    await user.clear(fresh);
+    expect(leave()).toBe(false);
+    // Al editar
+    const edit = screen.getByRole('button', { name: text.subject.blockEdit('Tórax') });
+    await user.click(edit);
+    expect(leave()).toBe(false);
+    await user.type(screen.getByLabelText(text.subject.blockDescription), 'Corazón y pulmones');
+    expect(leave()).toBe(true);
+    // Cancelar la edición descarta lo escrito y deja de avisar
+    await user.click(edit);
+    expect(leave()).toBe(false);
   });
 
   it('abrir otro panel de la misma pantalla no es salir', async () => {

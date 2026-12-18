@@ -136,6 +136,30 @@ describe('Transcripción del editor de clase', () => {
     expect(screen.getByText(copy.state.corrected)).toBeVisible();
   });
 
+  it('una corrección sin guardar avisa antes de salir de la página, y deja de avisar al guardar', async () => {
+    /** Lo que hace el navegador al cerrar o recargar. true es que la página pidió confirmar */
+    const leavePrevented = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const api = fakeApi(STORED);
+    const user = userEvent.setup();
+    render(<TranscriptSection lessonId={LESSON} parts={[1]} api={api} />);
+    const field = await screen.findByLabelText(copy.textLabel(0));
+    expect(leavePrevented()).toBe(false);
+    await user.type(field, ' corregida');
+    expect(screen.getByText(copy.unsaved)).toBeVisible();
+    expect(leavePrevented()).toBe(true);
+    await user.click(screen.getByRole('button', { name: copy.saveEdit }));
+    await waitFor(() => {
+      expect(api.save).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(leavePrevented()).toBe(false);
+    });
+  });
+
   it('sin cambios se puede marcar como revisada una transcripción sin corregir', async () => {
     const api = fakeApi(STORED);
     render(<TranscriptSection lessonId={LESSON} parts={[1]} api={api} />);

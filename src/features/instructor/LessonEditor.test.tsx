@@ -1093,4 +1093,46 @@ describe('los cuestionarios de la clase', () => {
     await user.click(publish);
     expect(await screen.findByText(text.hints.needs_questions as string)).toBeVisible();
   });
+
+  const PUBLISHED_QUIZ = { ...QUIZ, status: 'published', questionCount: 1 };
+  const withPublishedQuiz = (overrides: Parameters<typeof fakeApi>[0] = {}) =>
+    withLesson({
+      listQuizzes: () => Promise.resolve(ok([PUBLISHED_QUIZ])),
+      getQuiz: () =>
+        Promise.resolve(
+          ok({ ...PUBLISHED_QUIZ, scope: 'lesson', hasAttempts: false, questions: [] }),
+        ),
+      ...overrides,
+    });
+
+  it('esconder un cuestionario dice que los alumnos ya no lo pueden empezar, no que lo siguen viendo', async () => {
+    const api = withPublishedQuiz();
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await screen.findByRole('button', { name: text.quizzes.open('Repaso') }));
+    // Antes de tocar nada ya dice qué pasa al esconderlo
+    expect(await screen.findByText(text.quizzes.publishNote)).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: text.hideFor('Repaso') }));
+    await waitFor(() => {
+      expect(api.setQuizStatus).toHaveBeenCalledWith(Q1, 'hidden');
+    });
+    expect(await screen.findByText(text.quizzes.hidden)).toBeVisible();
+    expect(text.quizzes.hidden).not.toBe(text.hidden);
+    expect(screen.queryByText(text.hidden)).toBeNull();
+  });
+
+  it('si es lo único que tiene la clase, la base no deja esconderlo y el aviso dice por qué', async () => {
+    const api = withPublishedQuiz({
+      setQuizStatus: () => Promise.resolve(fail('invalid', 'last_content')),
+    });
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await screen.findByRole('button', { name: text.quizzes.open('Repaso') }));
+    await user.click(await screen.findByRole('button', { name: text.hideFor('Repaso') }));
+    // Con su propio texto, no con el genérico de «Revisa los datos»
+    const hint = text.hints.last_content;
+    expect(hint).toBeTruthy();
+    expect(await screen.findByText(hint as string)).toBeVisible();
+    expect(screen.queryByText(text.failed.invalid)).toBeNull();
+  });
 });

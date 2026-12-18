@@ -8,6 +8,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
+import { SERVER_UPDATE_NEEDED } from '@/data/instructor/instructorApi';
 import type { InstructorApi } from '@/data/instructor/api';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -289,6 +290,189 @@ describe('SubjectEditorScreen', () => {
     expect(await lessonRow('Corazón')).toHaveFocus();
   });
 
+  it('lo enviado a aprobación se puede retirar y vuelve a borrador', async () => {
+    const getSubject = vi
+      .fn()
+      .mockResolvedValueOnce(ok(treeWith('pending')))
+      .mockResolvedValue(ok(TREE));
+    const api = withTree({ getSubject });
+    const user = userEvent.setup();
+    open(api);
+    const button = await screen.findByRole('button', { name: text.withdrawFor('Corazón') });
+    expect(button).toHaveTextContent(text.withdraw);
+    await user.click(button);
+    await waitFor(() => {
+      expect(api.withdrawFromApproval).toHaveBeenCalledWith('lesson', L1);
+    });
+    expect(await screen.findByText(text.withdrawn)).toBeVisible();
+    // Otra vez borrador, con su botón de enviar
+    expect(await screen.findByRole('button', { name: text.submitFor('Corazón') })).toBeVisible();
+    expect(screen.queryByRole('button', { name: text.withdrawFor('Corazón') })).toBeNull();
+    expect(api.setStatus).not.toHaveBeenCalled();
+  });
+
+  it('una unidad y el curso pendientes también ofrecen retirarse', async () => {
+    const pending = {
+      ...TREE,
+      status: 'pending',
+      blocks: TREE.blocks.map((block) =>
+        block.id === B1 ? { ...block, status: 'pending' } : block,
+      ),
+    };
+    const api = withTree({ getSubject: () => Promise.resolve(ok(pending)) });
+    const user = userEvent.setup();
+    open(api);
+    const course = await screen.findByRole('button', { name: text.withdrawFor('Anatomía') });
+    expect(course).toHaveTextContent(text.withdrawNoun(text.subject.noun));
+    await user.click(screen.getByRole('button', { name: text.withdrawFor('Tórax') }));
+    await waitFor(() => {
+      expect(api.withdrawFromApproval).toHaveBeenCalledWith('block', B1);
+    });
+    await user.click(course);
+    await waitFor(() => {
+      expect(api.withdrawFromApproval).toHaveBeenCalledWith('subject', S1);
+    });
+  });
+
+  it('si el servidor todavía no deja retirar, lo dice claro y no cambia nada', async () => {
+    const api = withTree({
+      getSubject: () => Promise.resolve(ok(treeWith('pending'))),
+      withdrawFromApproval: () => Promise.resolve(fail('unknown', SERVER_UPDATE_NEEDED)),
+    });
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await screen.findByRole('button', { name: text.withdrawFor('Corazón') }));
+    expect(await screen.findByText(text.withdrawUpdateNeeded)).toBeVisible();
+    // No el texto de eliminar una clase, que es de otra función
+    expect(screen.queryByText(text.hints.server_update_needed as string)).toBeNull();
+    expect(api.getSubject).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: text.withdrawFor('Corazón') })).toBeVisible();
+  });
+
+  it('si ya no estaba pendiente, retirar lo explica con el hint de la base', async () => {
+    const api = withTree({
+      getSubject: () => Promise.resolve(ok(treeWith('pending'))),
+      withdrawFromApproval: () => Promise.resolve(fail('invalid', 'not_pending')),
+    });
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await screen.findByRole('button', { name: text.withdrawFor('Corazón') }));
+    expect(await screen.findByText(text.hints.not_pending as string)).toBeVisible();
+  });
+
+  it('el administrador no ve Retirar, porque publica directo', async () => {
+    usePreferences.setState({ role: 'admin' });
+    open(withTree({ getSubject: () => Promise.resolve(ok(treeWith('pending'))) }));
+    await screen.findByRole('button', { name: text.publishFor('Corazón') });
+    expect(screen.queryByRole('button', { name: text.withdrawFor('Corazón') })).toBeNull();
+  });
+
+  describe('Enviar todo a aprobación', () => {
+    const L3 = '99999999-9999-4999-8999-999999999999';
+    /** Un curso en borrador con una unidad en borrador (una clase borrador, una pendiente) y otra publicada con un borrador */
+    const DRAFTS = {
+      ...TREE,
+      blocks: [
+        {
+          ...TREE.blocks[0],
+          lessons: [
+            { ...TREE.blocks[0]?.lessons[0], status: 'draft' },
+            { ...TREE.blocks[0]?.lessons[1], status: 'pending' },
+          ],
+        },
+        {
+          ...TREE.blocks[1],
+          lessons: [
+            {
+              id: L3,
+              title: 'Hígado',
+              status: 'draft',
+              durationSeconds: null,
+              assetCount: 1,
+              quizCount: 0,
+            },
+          ],
+        },
+      ],
+    };
+    const all = () => screen.findByRole('button', { name: text.submitAll.button });
+
+    it('pregunta antes, diciendo cuánto se va a enviar, y cancelar no envía nada', async () => {
+      const api = withTree({ getSubject: () => Promise.resolve(ok(DRAFTS)) });
+      const user = userEvent.setup();
+      open(api);
+      await user.click(await all());
+      const ask = within(screen.getByRole('alertdialog'));
+      expect(ask.getByText(text.submitAll.title)).toBeVisible();
+      // Dos clases, la unidad Tórax y el curso. Abdomen ya está publicada y Pulmón ya está pendiente
+      expect(ask.getByText(text.submitAll.body(2, 1, true))).toBeVisible();
+      await user.click(ask.getByRole('button', { name: text.cancel }));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(api.setStatus).not.toHaveBeenCalled();
+    });
+
+    it('envía de abajo hacia arriba, se salta lo pendiente y lo publicado, y vuelve a leer el curso', async () => {
+      const api = withTree({
+        getSubject: () => Promise.resolve(ok(DRAFTS)),
+        setStatus: () => Promise.resolve(ok('pending')),
+      });
+      const user = userEvent.setup();
+      open(api);
+      await user.click(await all());
+      await user.click(screen.getByRole('button', { name: text.submitAll.confirm }));
+      expect(await screen.findByText(text.submitAll.done(4))).toBeVisible();
+      expect(api.setStatus.mock.calls).toEqual([
+        ['lesson', L1, 'published'],
+        ['block', B1, 'published'],
+        ['lesson', L3, 'published'],
+        ['subject', S1, 'published'],
+      ]);
+      expect(api.getSubject).toHaveBeenCalledTimes(2);
+    });
+
+    it('se detiene en el primer rechazo, dice cuál y por qué, y vuelve a leer lo que sí cambió', async () => {
+      const setStatus = vi
+        .fn()
+        .mockResolvedValueOnce(ok('pending'))
+        .mockResolvedValueOnce(ok('pending'))
+        .mockResolvedValueOnce(fail('invalid', 'needs_content'));
+      const api = withTree({ getSubject: () => Promise.resolve(ok(DRAFTS)), setStatus });
+      const user = userEvent.setup();
+      open(api);
+      await user.click(await all());
+      await user.click(screen.getByRole('button', { name: text.submitAll.confirm }));
+      const stopped = text.submitAll.stopped(
+        text.submitAll.lesson('Hígado'),
+        text.hints.needs_content as string,
+        2,
+      );
+      expect(await screen.findByText(stopped)).toBeVisible();
+      expect(screen.getByRole('alert')).toHaveTextContent('Hígado');
+      // El curso ya no se intenta
+      expect(api.setStatus).toHaveBeenCalledTimes(3);
+      expect(api.getSubject).toHaveBeenCalledTimes(2);
+    });
+
+    it('con un solo borrador no sale, porque ya está su propio botón', async () => {
+      // El curso de siempre trae en borrador el curso, Tórax y Corazón. Con todo publicado menos Corazón no hay botón
+      const one = {
+        ...TREE,
+        status: 'published',
+        blocks: TREE.blocks.map((block) => ({ ...block, status: 'published' })),
+      };
+      open(withTree({ getSubject: () => Promise.resolve(ok(one)) }));
+      await screen.findByRole('button', { name: text.submitFor('Corazón') });
+      expect(screen.queryByRole('button', { name: text.submitAll.button })).toBeNull();
+    });
+
+    it('el administrador no lo ve', async () => {
+      usePreferences.setState({ role: 'admin' });
+      open(withTree({ getSubject: () => Promise.resolve(ok(DRAFTS)) }));
+      await screen.findByRole('button', { name: text.publishFor('Corazón') });
+      expect(screen.queryByRole('button', { name: text.submitAll.button })).toBeNull();
+    });
+  });
+
   it('envía el curso a aprobación, y el botón dice que es el curso', async () => {
     const api = withTree();
     const user = userEvent.setup();
@@ -309,6 +493,8 @@ describe('SubjectEditorScreen', () => {
     await user.click(await screen.findByRole('button', { name: text.publishFor('Corazón') }));
     expect(await screen.findByText(text.published)).toBeVisible();
     await user.click(screen.getByRole('button', { name: text.hideFor('Pulmón') }));
+    // Esconder una clase publicada pregunta antes
+    await user.click(screen.getByRole('button', { name: text.hideConfirm }));
     expect(await screen.findByText(text.hidden)).toBeVisible();
   });
 
@@ -554,6 +740,80 @@ describe('SubjectEditorScreen', () => {
     await waitFor(() => {
       expect(field).toHaveValue('');
     });
+  });
+
+  it('una unidad nueva se puede crear con su descripción', async () => {
+    const api = withTree();
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await screen.findByRole('button', { name: text.subject.newBlockButton }));
+    await user.type(screen.getByLabelText(text.subject.newBlockTitle), 'Pelvis');
+    const details = screen.getByLabelText(text.subject.newBlockDescription);
+    await user.type(details, '  Huesos y órganos de la pelvis  ');
+    await user.click(screen.getByRole('button', { name: text.subject.newBlockButton }));
+    await waitFor(() => {
+      expect(api.createBlock).toHaveBeenCalledWith(S1, 'Pelvis', 'Huesos y órganos de la pelvis');
+    });
+    // Los dos campos quedan listos para la siguiente
+    await waitFor(() => {
+      expect(details).toHaveValue('');
+    });
+    expect(screen.getByLabelText(text.subject.newBlockTitle)).toHaveValue('');
+  });
+
+  it('la clase nueva sigue pidiendo solo el nombre', async () => {
+    open(withTree());
+    await screen.findByLabelText(text.subject.newLessonLabel('Abdomen'));
+    expect(screen.queryByLabelText(text.subject.newBlockDescription)).toBeNull();
+  });
+
+  it('la descripción de una unidad se ve al editarla y se puede cambiar', async () => {
+    const api = withTree();
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await screen.findByRole('button', { name: text.subject.blockEdit('Tórax') }));
+    const details = screen.getByLabelText(text.subject.blockDescription);
+    expect(details).toHaveValue('Corazón y pulmones');
+    await user.clear(details);
+    await user.type(details, 'Corazón, pulmones y mediastino');
+    await user.click(
+      within(details.closest('form') as HTMLElement).getByRole('button', { name: text.save }),
+    );
+    await waitFor(() => {
+      expect(api.updateBlock).toHaveBeenCalledWith(B1, 'Tórax', 'Corazón, pulmones y mediastino');
+    });
+    expect(await screen.findByText(text.saved)).toBeVisible();
+  });
+
+  it('cancelar la edición de una unidad descarta la descripción a medias', async () => {
+    const api = withTree();
+    const user = userEvent.setup();
+    open(api);
+    const edit = await screen.findByRole('button', { name: text.subject.blockEdit('Tórax') });
+    await user.click(edit);
+    await user.type(screen.getByLabelText(text.subject.blockDescription), ' y algo más');
+    await user.click(edit);
+    await user.click(edit);
+    expect(screen.getByLabelText(text.subject.blockDescription)).toHaveValue('Corazón y pulmones');
+    expect(api.updateBlock).not.toHaveBeenCalled();
+  });
+
+  it('abrir los cuestionarios de la unidad con el nombre de una clase escrito no crea la clase', async () => {
+    const api = withTree();
+    const user = userEvent.setup();
+    open(api);
+    // Abdomen no tiene clases, así que su formulario de clase nueva ya está abierto con el botón adentro
+    await user.type(await screen.findByLabelText(text.subject.newLessonLabel('Abdomen')), 'Hígado');
+    const quizzes = screen.getByRole('button', { name: text.subject.blockQuizzesFor('Abdomen') });
+    expect(quizzes).toHaveAttribute('type', 'button');
+    await user.click(quizzes);
+    expect(quizzes).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => {
+      expect(api.listQuizzes).toHaveBeenCalledWith('block', B2);
+    });
+    expect(api.createLesson).not.toHaveBeenCalled();
+    // Lo escrito sigue ahí
+    expect(screen.getByLabelText(text.subject.newLessonLabel('Abdomen'))).toHaveValue('Hígado');
   });
 
   it('cambia el nombre de una unidad sin tocar su descripción', async () => {

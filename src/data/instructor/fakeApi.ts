@@ -23,6 +23,7 @@ export function fakeApi(overrides: Partial<Record<keyof InstructorApi, unknown>>
     updateLesson: vi.fn(done),
     getLesson: vi.fn(() => Promise.resolve(fail('not_found', 'not_found'))),
     setStatus: vi.fn((_kind: string, _id: string, status: string) => Promise.resolve(ok(status))),
+    withdrawFromApproval: vi.fn(() => Promise.resolve(ok('draft' as const))),
     deleteItem: vi.fn(done),
     lessonDeleteCheck: vi.fn(() =>
       Promise.resolve(ok({ mode: 'archive' as const, students: 0, blocked: null })),

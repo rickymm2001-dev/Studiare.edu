@@ -26,6 +26,7 @@ import { TextAreaField, SelectField, TextField } from '@/ui/components/field';
 import { FileChooser } from '@/ui/components/file-chooser';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, Panel } from './InstructorShared';
+import { useUnsavedChanges } from './useUnsavedChanges';
 
 const copy = transcriptEditorLaneText;
 const PAGE_SIZE = 50;
@@ -213,6 +214,9 @@ function TranscriptEditor({
   /** upload si lo que hay en pantalla vino de un archivo o de texto pegado, edit si es una corrección */
   const [source, setSource] = useState<'upload' | 'edit'>(transcript ? 'edit' : 'upload');
   const [dirty, setDirty] = useState(false);
+  // Frases leídas de un archivo o corregidas a mano y sin guardar. Salir de la página pregunta antes, y la clase sabe
+  // que va a medias. Al guardar el editor se vuelve a montar con lo guardado y deja de avisar
+  useUnsavedChanges(dirty);
   const [file, setFile] = useState<string | null>(null);
   const [pasted, setPasted] = useState('');
   const [page, setPage] = useState(0);
