@@ -19,6 +19,7 @@ import {
   type MyPayment,
 } from '@/data/payments/invoices';
 import { longDate } from '@/features/billing/planState';
+import { INVOICES_ANCHOR } from '@/features/settings/sections';
 import { t } from '@/i18n/es-MX';
 import { invoicesText } from '@/i18n/invoices';
 import { Button } from '@/ui/components/button';
@@ -181,7 +182,8 @@ export function InvoiceRequestCard({
   };
 
   return (
-    <Card aria-labelledby="facturas-titulo">
+    // El ancla es a donde llevan Pedir factura de Mis compras y el tema de facturas de Ayuda
+    <Card id={INVOICES_ANCHOR} aria-labelledby="facturas-titulo" className="scroll-mt-24">
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
           <CardTitle as="h3" id="facturas-titulo">

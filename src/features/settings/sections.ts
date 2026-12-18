@@ -22,6 +22,44 @@ const MOVED_TO_REVIEW: ReadonlyMap<string, ReviewSettingsFocus> = new Map([
   ['pomodoro', 'pomodoro'],
 ]);
 
+/**
+ * Las tarjetas que tienen su propia ancla, con la sección donde viven. Facturas está dentro de Perfil, debajo de
+ * los datos de la cuenta, y Pedir factura de Mis compras y de Ayuda llevan directo a ella
+ */
+export const INVOICES_ANCHOR = 'facturas';
+const CARD_ANCHORS: ReadonlyMap<string, SettingsSection> = new Map([[INVOICES_ANCHOR, 'perfil']]);
+
+const anchorOf = (hash: string): string => {
+  try {
+    return decodeURIComponent(hash.replace(/^#/, ''));
+  } catch {
+    return '';
+  }
+};
+
+/** Dirección de la tarjeta Facturas de Configuración */
+export function invoicesPath(): string {
+  return `${screenPath('settings')}#${INVOICES_ANCHOR}`;
+}
+
+/** La tarjeta que pide el ancla, o null si pide una sección o nada */
+export function requestedCard(hash: string): string | null {
+  const anchor = anchorOf(hash);
+  return CARD_ANCHORS.has(anchor) ? anchor : null;
+}
+
+/**
+ * A dónde se lleva la vista. A la tarjeta que pide el ancla si está en la página, y si no, a su sección. La tarjeta
+ * Facturas no existe sin la cuenta de la nube, y entonces el alumno queda en Perfil
+ */
+export function scrollTarget(
+  doc: { getElementById: (id: string) => Element | null },
+  card: string | null,
+  section: SettingsSection | null,
+): Element | null {
+  return (card ? doc.getElementById(card) : null) ?? (section ? doc.getElementById(section) : null);
+}
+
 /** Dirección de Configuración, con el ancla de una sección si se pide */
 export function settingsPath(section?: SettingsSection): string {
   return section ? `${screenPath('settings')}#${section}` : screenPath('settings');
@@ -35,7 +73,10 @@ export function legacyRedirect(seccion: string | null): string | null {
 
 /** La sección que pide la dirección. Manda el ancla y, sin ella, el ?seccion= de antes */
 export function requestedSection(hash: string, seccion: string | null): SettingsSection | null {
-  const anchor = decodeURIComponent(hash.replace(/^#/, ''));
+  const anchor = anchorOf(hash);
   if ((SETTINGS_SECTIONS as readonly string[]).includes(anchor)) return anchor as SettingsSection;
+  // El ancla de una tarjeta abre la sección donde vive
+  const home = CARD_ANCHORS.get(anchor);
+  if (home) return home;
   return seccion === null ? null : (LEGACY_SECTIONS.get(seccion) ?? null);
 }

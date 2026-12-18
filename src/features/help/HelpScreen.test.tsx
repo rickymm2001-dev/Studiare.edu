@@ -73,7 +73,7 @@ describe('página de Ayuda', () => {
       myCourses: '/mis-cursos',
       purchases: '/cuenta/compras',
       refundsPolicy: '/devoluciones',
-      invoices: '/configuracion#perfil',
+      invoices: '/configuracion#facturas',
       devices: '/acceso/dispositivos',
     });
   });
