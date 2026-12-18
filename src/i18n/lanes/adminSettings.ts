@@ -303,6 +303,41 @@ export const adminSettingsText = {
           },
         },
       },
+      course_cart: {
+        title: 'Carrito',
+        hint: 'Cuántas cosas caben en una sola compra',
+        fields: {
+          maxItems: {
+            label: 'Cosas por compra',
+            hint: 'Cuántos cursos, unidades o clases se pueden pagar juntos. Los mínimos de cobro y el tope de OXXO son montos y se cambian con Ricardo.',
+          },
+        },
+      },
+      course_expiry_emails: {
+        title: 'Aviso por correo de acceso por vencer',
+        hint: 'Manda correos a alumnos. Nace apagado',
+        fields: {
+          enabled: {
+            label: 'Mandar el aviso de acceso por vencer',
+            hint: 'Prendido, cada alumno recibe un correo cuando a un curso que compró le faltan 30 días y otro cuando le faltan 7. No le llega a quien ya lo renovó ni a quien se dio de baja de los correos.',
+          },
+          includeMigration: {
+            label: 'Avisar también a los alumnos que llegaron del sitio anterior',
+            hint: 'Apagado, solo se avisa de accesos comprados aquí. Prendido, también de los accesos que se migraron del sitio anterior.',
+          },
+        },
+      },
+    },
+    /** Lo que se lee, siempre a la vista, en una regla que manda correos a alumnos */
+    emailsNote:
+      'Esta regla manda correos a alumnos. Para que salgan hace falta además que el envío de correos esté prendido en Configuración, que este tipo de correo no esté en pausa y que la tarea diaria del aviso esté programada en el servidor, que es un paso aparte con Ricardo.',
+    /** Lo que se confirma antes de prender una regla que manda correos, o de ampliar a quién le llegan */
+    emailsConfirm: {
+      title: '¿Mandar correos a los alumnos?',
+      body: 'Al guardar, Studiare MANDA CORREOS A ALUMNOS de verdad. Esto es lo que cambia.',
+      warning:
+        'Con el envío de correos prendido, el aviso sale solo desde la siguiente pasada diaria a todos los alumnos con un acceso por vencer. Un correo que ya salió no se puede recuperar. Si no estás seguro, cancela.',
+      confirm: 'Sí, mandar los correos',
     },
   },
   money: {

@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CART_MAX_LINES } from '@/data/commerce/cartStore';
 import {
+  EMAIL_SENDING_RULES,
   LIMIT_PAIR_KEYS,
   MONEY_SETTING_KEYS,
   RULE_FALLBACKS,
@@ -47,6 +49,23 @@ describe('las reglas que el panel cambia', () => {
         expect(ruleValueProblem(field, value), `${key}.${name}`).toBeNull();
       }
     }
+  });
+
+  it('del carrito solo se cambia cuántas cosas caben, hasta lo que la página deja juntar', () => {
+    expect(Object.keys(ruleFields('course_cart'))).toEqual(['maxItems']);
+    expect(SETTING_RULES.course_cart.maxItems.max).toBe(CART_MAX_LINES);
+    expect(RULE_FALLBACKS.course_cart).toEqual({ maxItems: CART_MAX_LINES });
+  });
+
+  it('el aviso de vencimiento nace apagado y está marcado como regla que manda correos', () => {
+    expect(RULE_FALLBACKS.course_expiry_emails).toEqual({
+      enabled: false,
+      includeMigration: false,
+    });
+    const rule = EMAIL_SENDING_RULES.course_expiry_emails;
+    expect(rule?.switch).toBe('enabled');
+    const fields = Object.keys(ruleFields('course_expiry_emails'));
+    for (const name of [rule?.switch ?? '', ...(rule?.widen ?? [])]) expect(fields).toContain(name);
   });
 
   it('la devolución no tiene respaldo, porque sin su fila no hay política', () => {

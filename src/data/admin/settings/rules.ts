@@ -33,6 +33,17 @@ export const SETTING_RULES = {
     perIpPerHour: { type: 'integer', min: 1, max: 1000 },
     globalPerHour: { type: 'integer', min: 100, max: 100000 },
   },
+  // Del carrito solo cuántas cosas caben. Sus mínimos de cobro y su tope de OXXO son montos y no se cambian aquí. El
+  // tope es el de la página (CART_MAX_LINES), aunque la base acepte más
+  course_cart: {
+    maxItems: { type: 'integer', min: 1, max: 10 },
+  },
+  // enabled prende el aviso por correo de que un acceso está por vencer. Manda correos a alumnos, así que el panel lo
+  // dice y pide confirmar (EMAIL_SENDING_RULES)
+  course_expiry_emails: {
+    enabled: { type: 'boolean' },
+    includeMigration: { type: 'boolean' },
+  },
 } as const satisfies Record<string, Record<string, RuleField>>;
 
 export type RuleKey = keyof typeof SETTING_RULES;
@@ -40,8 +51,9 @@ export const RULE_KEYS = Object.keys(SETTING_RULES) as RuleKey[];
 
 /**
  * Lo que vale un campo cuando la base no lo tiene guardado. Son los valores de respaldo de las funciones que leen cada
- * regla (device_rules, playback_binge_rules, course_waitlist_limits y alumni_review_limits). La devolución no tiene
- * respaldo, sin su fila no hay política y el panel no la inventa
+ * regla (device_rules, playback_binge_rules, course_waitlist_limits, alumni_review_limits, course_cart_settings y
+ * enqueue_course_expiry_reminders_at). La devolución no tiene respaldo, sin su fila no hay política y el panel no la
+ * inventa
  */
 export const RULE_FALLBACKS: Record<RuleKey, Record<string, boolean | number> | null> = {
   device_policy: {
@@ -63,6 +75,18 @@ export const RULE_FALLBACKS: Record<RuleKey, Record<string, boolean | number> | 
   course_refunds: null,
   waitlist_limits: { perIpPerHour: 5, globalPerHour: 5000 },
   alumni_review_limits: { perIpPerHour: 60, globalPerHour: 2000 },
+  course_cart: { maxItems: 10 },
+  course_expiry_emails: { enabled: false, includeMigration: false },
+};
+
+/**
+ * Las reglas que al prenderse mandan correos a alumnos, con el campo que las prende. Guardar ese campo en sí, o
+ * ampliar a quién le llega estando prendido, pide una confirmación que lo dice con todas sus letras
+ */
+export const EMAIL_SENDING_RULES: Partial<
+  Record<RuleKey, { switch: string; widen: readonly string[] }>
+> = {
+  course_expiry_emails: { switch: 'enabled', widen: ['includeMigration'] },
 };
 
 /** Las dos reglas donde el tope total no puede quedar debajo del tope por persona. La base lo revisa igual */
