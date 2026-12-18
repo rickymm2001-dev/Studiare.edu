@@ -319,8 +319,8 @@ export function AppShell() {
       </div>
       <RecoveryRedirect />
       {/* El aviso general que prende el admin. Va primero, arriba de los demás avisos. Baja aparte y sin la función en
-          el servidor no pinta nada */}
-      <SiteNoticeLauncher />
+          el servidor no pinta nada. Solo en pregrado, la parte del ENARM está en pausa y no pregunta nada nuevo */}
+      {pregradoBuild ? <SiteNoticeLauncher /> : null}
       <OtherDeviceNotice />
       <DeviceLimitNotice />
       <DeviceBlockNotice />
