@@ -80,3 +80,4 @@ Registro de lo que se apartó de `npm run check` en el bloque F0 (D-152, 4.8 del
 | `features/review/TodayPlanCard.enarm.test.tsx` | Plan de hoy con las preguntas del simulador y los minutos del plan por semanas (extraído de src/features/review/TodayPlanCard.test.tsx) |
 | `features/review/ReviewSetup.topics.test.tsx` | Ramas y temas de cada mazo precargado en Repasar |
 | `features/party/AchievementShare.test.tsx` | Comparte tu semana, que vive en Party y lleva la racha (archivo entero, apartado al juntar los paneles) |
+| `features/review/ReviewScreen.cause.enarm.test.tsx` | Paso ¿por qué fallaste? después de Otra vez, con las causas del ENARM y su atajo de teclado. En pregrado ese paso no sale (extraído de src/features/review/ReviewScreen.test.tsx) |
