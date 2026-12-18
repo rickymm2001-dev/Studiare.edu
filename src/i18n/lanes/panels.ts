@@ -321,13 +321,6 @@ export const panelsLaneText = {
         personFor: (name: string) => `Abrir la ficha de ${name} en Personas`,
       },
     },
-    // Lo que Ventas trae plegado al final, porque se usa poco
-    salesExtras: {
-      paymentsTitle: 'Cobros que entraron',
-      paymentsSummary: 'Los últimos 50, con su método y su estado',
-    },
-    // Cobros por revisar de Ventas. Lo que se suma a los textos de devoluciones para los pagos que dejaron a alguien
-    // pagado y sin acceso, y para decidir con los datos a la vista (20270122000002_admin_money_attention.sql)
     /** El cupón que promete una encuesta de próximos cursos, cruzado con el catálogo de Cupones */
     surveyCoupon: {
       missing: 'Cupón sin crear',
@@ -338,6 +331,8 @@ export const panelsLaneText = {
       unfit:
         'Este código no sirve como cupón. Un cupón lleva solo letras y números, de 4 a 15. Cámbialo con Editar.',
     },
+    // Cobros por revisar de Ventas. Lo que se suma a los textos de devoluciones para los pagos que dejaron a alguien
+    // pagado y sin acceso, y para decidir con los datos a la vista (20270122000002_admin_money_attention.sql)
     moneyIncidents: {
       kinds: {
         amount_mismatch: 'Llegó un pago con un monto distinto al de la compra',
@@ -728,6 +723,19 @@ export const panelsLaneText = {
     alerts: {
       title: 'Avisos',
       showResolved: 'Mostrar también los atendidos',
+      /** El filtro por grupo del cajón de Avisos. Los grupos son los lugares donde se arregla cada aviso */
+      groups: {
+        label: 'Ver los avisos de',
+        all: 'Todos',
+        names: {
+          sales: 'Dinero',
+          person: 'Cuentas',
+          commissions: 'Comisiones y créditos',
+          other: 'Otros',
+        },
+        pageNote: (shown: number, total: number) =>
+          `Estas cuentas son de los ${String(shown)} avisos de esta página. En total hay ${String(total)}.`,
+      },
       empty: 'No hay avisos abiertos.',
       attend: 'Marcar como atendido',
       attendFor: (kind: string) => `Marcar como atendido el aviso ${kind}`,
@@ -759,7 +767,6 @@ export const panelsLaneText = {
         commission_cut_blocked:
           'El corte del mes está detenido por una compra devuelta, repite su comisión',
         credit_skipped: 'Compra sin créditos para quien invitó, parece la misma persona',
-        checkout_failed: 'No se pudo iniciar un pago',
         course_payment_mismatch:
           'Un alumno pagó un monto distinto al de su compra y no tiene acceso, revísalo en Ventas',
         course_payment_conflict:
