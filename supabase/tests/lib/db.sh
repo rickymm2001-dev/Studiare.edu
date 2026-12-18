@@ -72,7 +72,7 @@ pg_migrate() {
   # 20270119000001_mercadopago_orders va después de 20270109000001, que al repetirse regresa attach_cart_session sin el
   # id de una order de la API de Orders
   # 20270120000001_playback_binge_alert no redefine nada de otra migración. Va al final solo para ver que se repite sin daño
-  # 20270121000001_lesson_seen_marks va después de 20261212000001, que al repetirse regresa record_lesson_progress y
+  # 20270121000009_lesson_seen_marks va después de 20261212000001, que al repetirse regresa record_lesson_progress y
   # lesson_watch_percent a su versión anterior, la que solo cuenta las partes de Bunny
   # 20270121000002_my_quiz_attempts tampoco redefine nada. Solo agrega dos lecturas y se repite sin daño
   # 20270121000003_admin_order_search tampoco redefine nada. Va al final solo para ver que se repite sin daño
@@ -81,6 +81,8 @@ pg_migrate() {
   # 20270121000005_admin_settings_panel tampoco redefine nada de otra migración. Vuelve a armar el CHECK de la bitácora
   # con los tipos que ya tenga y repone su disparador, así que se repite sin daño
   # 20270121000008_expired_access tampoco redefine nada. Al repetirse no vuelve a sembrar el ajuste ni el tipo de correo
+  # 20270121000001_account_sanctions va al final, porque redefine has_access, lesson_playback_grant y open_plan_checkout,
+  # y 20270110000001, 20261212000001 y 20261228000001 se repiten antes y las regresarían a la versión sin suspensión
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -167,12 +169,13 @@ pg_migrate() {
     20270118000003_admin_people_and_lesson_delete \
     20270119000001_mercadopago_orders \
     20270120000001_playback_binge_alert \
-    20270121000001_lesson_seen_marks \
+    20270121000009_lesson_seen_marks \
     20270121000002_my_quiz_attempts \
     20270121000003_admin_order_search \
     20270121000004_instructor_quiz_results \
     20270121000005_admin_settings_panel \
-    20270121000008_expired_access; do
+    20270121000008_expired_access \
+    20270121000001_account_sanctions; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

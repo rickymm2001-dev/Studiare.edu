@@ -13,6 +13,33 @@ const entry = (patch: Partial<PersonLogEntry>): PersonLogEntry => ({
 });
 
 describe('describeLogEntry', () => {
+  it('una sanción dice qué se hizo y lleva el motivo que viaja en el detalle', () => {
+    expect(
+      describeLogEntry(
+        entry({
+          source: 'course',
+          action: 'user_suspended',
+          detail: { reason: 'Subió las clases a un grupo' },
+        }),
+      ),
+    ).toEqual({ sentence: 'Ricardo suspendió esta cuenta', reason: 'Subió las clases a un grupo' });
+    expect(
+      describeLogEntry(entry({ source: 'course', action: 'user_unsuspended', detail: {} })),
+    ).toEqual({ sentence: 'Ricardo levantó la suspensión de esta cuenta', reason: null });
+    expect(
+      describeLogEntry(
+        entry({
+          source: 'course',
+          action: 'access_revoked_sanction',
+          detail: { reason: 'Grabó la pantalla', order: 'un-id', refunded: false },
+        }),
+      ),
+    ).toEqual({
+      sentence: 'Ricardo quitó por sanción un acceso comprado, sin devolución',
+      reason: 'Grabó la pantalla',
+    });
+  });
+
   it('dice quién cambió el rol y de cuál a cuál', () => {
     expect(
       describeLogEntry(entry({ detail: { old_role: 'student', new_role: 'instructor' } })),

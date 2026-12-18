@@ -316,7 +316,7 @@ language sql immutable set search_path = public, pg_temp as $$
     when p_action = 'royalty_updated' then 'royalty'
     when p_action like 'commission\_%' or p_action like 'promoter\_%' then 'commissions'
     when p_action in ('feature_flag_set', 'setting_updated') then 'settings'
-    when p_action in ('access_granted', 'access_revoked') then 'access'
+    when p_action in ('access_granted', 'access_revoked', 'access_revoked_sanction') then 'access'
     when p_action in ('role_changed', 'instructor_role_set', 'subject_instructor_set') then 'roles'
     when p_action like 'user\_%' then 'accounts'
     when p_action like 'course\_%' or p_action like 'lesson\_%' or p_action like 'upcoming\_%'

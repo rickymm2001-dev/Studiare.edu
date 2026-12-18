@@ -154,7 +154,13 @@ const intIn = (value: unknown, min: number, max: number): number | null =>
     : null;
 
 /** La razón que contesta la base, sin tocar nada más */
-const REASON_STATUS: Record<string, number> = { device: 403, no_access: 403, no_video: 404 };
+// suspended es la cuenta con una suspensión vigente (20270121000001_account_sanctions.sql). No lleva nada del video
+const REASON_STATUS: Record<string, number> = {
+  device: 403,
+  no_access: 403,
+  suspended: 403,
+  no_video: 404,
+};
 
 function failureOf(
   deps: VideoDeps,
@@ -245,7 +251,7 @@ export async function handleLessonPlayback(request: Request, deps: VideoDeps): P
       embedUrl: `${YOUTUBE_EMBED_HOST}/embed/${youtubeId}?rel=0&playsinline=1&iv_load_policy=3`,
       expiresAt: null,
       // En YouTube el reproductor también avisa de lo visto. El navegador puede mentir, así que la base topa cada
-      // aviso igual que en Bunny (record_lesson_progress, migración 20270121000001). Si esa migración todavía no
+      // aviso igual que en Bunny (record_lesson_progress, migración 20270121000009). Si esa migración todavía no
       // está, la base contesta no_video y la página deja de avisar de esa clase
       progressTracking: true,
       fallback: true,

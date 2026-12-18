@@ -56,7 +56,7 @@ Esto es lo que dicen `PROGRESS.md` y `deploy/a2.json` al 2026-12-11. Se verifica
 
 Actualización del 17 de diciembre de 2026, leída del registro de migraciones y de la lista de funciones del proyecto real. Lo de abajo se conserva como historia y donde no coincida manda esto.
 
-- La base real tiene todo el repo hasta `20270120000001_playback_binge_alert`, menos `20270118000001_stale_checkouts` (espera las compras de prueba de Stripe). Faltan además las de la tanda del 17 de diciembre, `20270121000001` a `20270121000005`, que piden el sí de Ricardo
+- La base real tiene todo el repo hasta `20270120000001_playback_binge_alert`, menos `20270118000001_stale_checkouts` (espera las compras de prueba de Stripe). Faltan además las de la tanda del 17 de diciembre, `20270121000002` a `20270121000005`, `20270121000008` y `20270121000009`, que piden el sí de Ricardo
 - Funciones publicadas. `create-cart-checkout`, `payment-webhook-stripe`, `payment-webhook-mercadopago`, `send-emails`, `lesson-playback`, `lesson-progress`, `lesson-file-upload`, `create-checkout`, `create-portal-session`, `cancel-subscription`, `admin-reset-mfa` y `stripe-config-check`
 - Funciones del repo sin publicar. `email-unsubscribe` (los correos ya enlazan a ella), `lesson-file`, `create-course-checkout`, `course-refund`, `analytics-flush`, `lesson-video-upload`, `bank-sync`, `ai-proxy`, `ai-batch`, `create-plan-checkout` y `monitoring-test`
 - La imagen para compartir ya no dice ENARM (`scripts/generate-og-image.ts`)

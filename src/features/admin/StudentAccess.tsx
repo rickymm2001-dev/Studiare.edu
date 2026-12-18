@@ -4,6 +4,8 @@
 import { useState, type SyntheticEvent } from 'react';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type { AdminAccess, StudentHit } from '@/data/admin/courses/courseAdminApi';
+import type { PeopleResult } from '@/data/admin/people/peopleApi';
+import { peopleLaneText } from '@/i18n/lanes/people';
 import { Button } from '@/ui/components/button';
 import { ResultTable } from '@/ui/components/result-table';
 import { SelectField, TextField } from '@/ui/components/field';
@@ -18,9 +20,11 @@ import {
 } from './courseAdminState';
 import { endOfDayIso, isAllowedEnd, showDay, usualEnd } from './courseAdminDates';
 import { CourseTargetPicker, type CourseTarget } from './CourseTargetPicker';
+import { failureText as peopleFailureText } from './people/failureText';
 import { statusTone } from './tableStyles';
 
 const copy = text.access;
+const sanctionCopy = peopleLaneText.sanction.revoke;
 
 const STATE_TONE = {
   active: statusTone.ok,
@@ -50,11 +54,18 @@ export function StudentAccess({
   api,
   student,
   onChanged,
+  sanctionRevoke,
 }: {
   api: CourseAdminApi;
   student: Student;
   /** Se dio o se quitó un acceso, para que la bitácora de la persona se vuelva a leer */
   onChanged?: () => void;
+  /**
+   * Quita un acceso que viene de una compra sin devolver el dinero (admin_revoke_purchased_access). Solo llega desde la
+   * ficha de un alumno y con el ajuste sanction_policy prendido. Sin ella, un acceso de compra solo se quita con una
+   * devolución, como siempre
+   */
+  sanctionRevoke?: (grantId: string, reason: string) => Promise<PeopleResult<boolean>>;
 }) {
   const { state, reload: reloadList } = useCourseAdminLoad(
     () => api.listUserAccess(student.userId),
@@ -65,6 +76,8 @@ export function StudentAccess({
     onChanged?.();
   };
   const [revoking, setRevoking] = useState<AdminAccess | null>(null);
+  /** El acceso de compra que se va a quitar por sanción. Lleva su propia confirmación, con otro aviso */
+  const [sanctioning, setSanctioning] = useState<AdminAccess | null>(null);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,6 +99,27 @@ export function StudentAccess({
     }
     setNote({ kind: 'ok', text: result.value ? copy.revoked : copy.revokeAlready });
     setRevoking(null);
+    setReason('');
+    setReasonError(null);
+    reload();
+  };
+
+  const sanction = async () => {
+    if (!sanctioning || !sanctionRevoke) return;
+    const clean = reason.trim();
+    if (clean.length < 3 || clean.length > 300) {
+      setReasonError(sanctionCopy.reasonNeeded);
+      return;
+    }
+    setBusy(true);
+    const result = await sanctionRevoke(sanctioning.id, clean);
+    setBusy(false);
+    if (!result.ok) {
+      setNote({ kind: 'error', text: peopleFailureText(result.reason) });
+      return;
+    }
+    setNote({ kind: 'ok', text: result.value ? sanctionCopy.done : sanctionCopy.already });
+    setSanctioning(null);
     setReason('');
     setReasonError(null);
     reload();
@@ -139,13 +173,33 @@ export function StudentAccess({
                 actions: true,
                 cell: (grant) =>
                   grant.source === 'purchase' ? (
-                    <p className="text-xs text-fg-muted">{copy.revokeByRefund}</p>
+                    <>
+                      <p className="text-xs text-fg-muted">{copy.revokeByRefund}</p>
+                      {sanctionRevoke &&
+                      (grant.state === 'active' || grant.state === 'upcoming') ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="mt-1"
+                          aria-label={sanctionCopy.buttonFor(whatOf(grant))}
+                          onClick={() => {
+                            setRevoking(null);
+                            setSanctioning(grant);
+                            setReason('');
+                            setReasonError(null);
+                          }}
+                        >
+                          {sanctionCopy.button}
+                        </Button>
+                      ) : null}
+                    </>
                   ) : grant.state === 'active' || grant.state === 'upcoming' ? (
                     <Button
                       variant="secondary"
                       size="sm"
                       aria-label={copy.revokeFor(whatOf(grant))}
                       onClick={() => {
+                        setSanctioning(null);
                         setRevoking(grant);
                         setReason('');
                         setReasonError(null);
@@ -172,6 +226,29 @@ export function StudentAccess({
             <TextField
               label={copy.revokeReasonLabel}
               hint={copy.revokeReasonHint}
+              value={reason}
+              maxLength={300}
+              error={reasonError}
+              onChange={(event) => {
+                setReason(event.target.value);
+              }}
+            />
+          </ConfirmPanel>
+        ) : null}
+        {sanctioning ? (
+          <ConfirmPanel
+            title={sanctionCopy.title}
+            body={sanctionCopy.body(whatOf(sanctioning), nameOf(student))}
+            confirmLabel={sanctionCopy.confirm}
+            busy={busy}
+            onConfirm={() => void sanction()}
+            onCancel={() => {
+              setSanctioning(null);
+            }}
+          >
+            <TextField
+              label={sanctionCopy.reasonLabel}
+              hint={sanctionCopy.reasonHint}
               value={reason}
               maxLength={300}
               error={reasonError}

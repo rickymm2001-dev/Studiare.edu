@@ -56,12 +56,71 @@ Sirve para los renglones con origen **A mano**, **Migración** o **Suscripción*
 3. Presiona **Sí, quitar acceso**.
 4. Comprueba que el renglón ahora dice **Quitado**. La persona deja de ver ese contenido en ese momento.
 
-### Lo que el panel no hace hoy con un acceso comprado
+### Suspender la cuenta
 
-- En un renglón con origen **Compra**, la columna **Acciones** no tiene botón. Dice **Se quita con una devolución**
-- Hoy la única vía del panel para cerrar un acceso comprado es devolver el dinero, en el panel **Ventas**, en el apartado plegado **Devolver una compra**, que está al final
-- El panel tampoco tiene un botón para suspender una cuenta sin eliminarla
-- Es decir, los términos ya dicen que puedes quitar el acceso sin devolución, pero el panel todavía no tiene la herramienta para hacerlo con una compra pagada. Si lo necesitas, pídelo en una sesión de trabajo para que se construya, y mientras tanto no devuelvas el dinero solo para cerrar el acceso sin hablar antes con tu abogado
+Es el primer paso con una cuenta de la que salió una copia. Se puede deshacer y no toca dinero ni accesos.
+
+Qué pasa con una cuenta suspendida.
+
+- No ve las clases, los archivos ni los cuestionarios de sus cursos, y tampoco las clases de muestra
+- Donde iba el video lee «Tu cuenta está suspendida»
+- No puede comprar nada nuevo
+- Sí puede entrar, ver sus recibos y eliminar su cuenta
+- Sus accesos, sus compras, sus apuntes y sus tarjetas se quedan como estaban
+
+Pasos.
+
+1. Baja en la ficha al recuadro **Suspensión de la cuenta**, que está arriba de **Zona de peligro**.
+2. Presiona **Suspender cuenta**.
+3. En **Motivo**, escribe por qué la suspendes, de 3 a 300 letras. No escribas nombres ni correos, porque la bitácora no se borra. Texto sugerido para copiar
+
+   ```
+   Copia de contenido encontrada fuera de la plataforma con la marca de agua de esta cuenta
+   ```
+
+4. Presiona **Sí, suspender**.
+5. Comprueba que arriba, junto al nombre, y en el recuadro dice **Cuenta suspendida**, con la fecha y tu motivo.
+6. Comprueba que en **Historial de cambios** quedó el renglón de la suspensión con tu motivo.
+
+Lo que el panel contesta cuando no se puede.
+
+- «Esta cuenta tiene un plan con tarjeta activo. Primero se cancela, porque suspender la cuenta no detiene los cobros.» Cancela primero el plan y después suspende
+- «Solo se suspenden cuentas de alumnos.» A alguien del equipo primero se le cambia el rol a Alumno en la tabla
+- «Tu propia cuenta no se suspende.»
+- «Suspender cuentas estará disponible cuando se aplique la actualización del servidor.» Ese aviso solo sale si la base no tiene la migración 20270121000001_account_sanctions. Ya se aplicó el 17 de diciembre de 2026, así que no deberías verlo. Si aparece, avisa
+
+### Levantar la suspensión
+
+Sirve si el alumno aclaró lo que pasó o si la suspendiste por error. Regresa todo como estaba.
+
+1. En el recuadro **Suspensión de la cuenta**, presiona **Levantar suspensión**.
+2. En **Nota**, escribe por qué la levantas, si quieres. Es opcional.
+3. Presiona **Sí, levantar**.
+4. Comprueba que ya no dice **Cuenta suspendida**. El recuadro deja escrito cuántas veces estuvo suspendida.
+
+### Quitar un acceso comprado sin devolver el dinero
+
+Hoy está apagado. La herramienta ya existe, pero se prende con un ajuste, porque falta que tu abogado conteste las preguntas 16 y 24 de docs/legal/PREGUNTAS-ABOGADO-Y-CONTADOR.md.
+
+- Con el ajuste apagado, en un renglón con origen **Compra** la columna **Acciones** solo dice **Se quita con una devolución**, como antes
+- Mientras tanto, la suspensión ya le cierra todo el contenido a esa cuenta sin tocar sus compras
+- Para prenderlo, pídelo en una sesión de trabajo. Es un cambio de un ajuste en la base y pide tu sí
+
+Con el ajuste prendido.
+
+1. En **Cursos que puede ver**, busca el renglón con origen **Compra** que esté en **Vigente** o **Por empezar**.
+2. En la columna **Acciones**, presiona **Quitar por sanción**.
+3. Lee el aviso. Dice que no se devuelve el dinero y que la compra sigue registrada como pagada.
+4. En **Motivo**, escribe por qué lo quitas, de 3 a 300 letras, sin nombres ni correos.
+5. Presiona **Sí, quitar sin devolución**.
+6. Comprueba que el renglón ahora dice **Quitado**.
+
+Ten en cuenta.
+
+- No se devuelve dinero, la orden sigue pagada y las comisiones del promotor y del instructor no cambian
+- Un pago repetido de esa compra no regresa el acceso
+- Si fue un error, dale el acceso otra vez con **Dar acceso**, en el mismo apartado
+- Devolver el dinero sigue siendo aparte, en el panel **Ventas**, en el apartado plegado **Devolver una compra**
 
 ### Cerrar la sesión que tiene abierta
 
@@ -82,10 +141,22 @@ Sirve solo para una cuenta sin compras pagadas, por ejemplo una que entró con u
 5. Si sí se puede, en **Para confirmar, escribe el correo de la cuenta** escribe el correo completo de esa persona.
 6. Presiona **Sí, eliminar para siempre**.
 
-Ten en cuenta dos cosas antes de eliminar.
+Ten en cuenta tres cosas antes de eliminar.
 
-- Al eliminar la cuenta, su correo queda libre para registrarse otra vez. Eliminar no es un bloqueo
+- Si la eliminas por una sanción, suspéndela primero. Solo así su correo deja una huella que el sistema reconoce después
+- Eliminar no es un bloqueo. Su correo queda libre para registrarse otra vez, y lo que cambia con la huella es que tú te enteras
 - Guarda antes tu evidencia y el correo de la cuenta, porque el panel ya no te los va a mostrar
+
+### Si esa persona se vuelve a registrar
+
+Vale para una cuenta que se eliminó estando suspendida, la haya eliminado el panel o el propio alumno.
+
+- Si alguien se registra con ese mismo correo, en **Administración**, en el panel **Avisos**, aparece «Se registró con el correo de una cuenta que se eliminó estando suspendida»
+- Hoy la cuenta nueva entra normal y solo te avisa. Que nazca suspendida es otro ajuste que está apagado, por la misma razón legal
+- Con ese ajuste prendido, la cuenta nueva nace suspendida y su recuadro dice que la suspendió el sistema. La puedes levantar como cualquier otra
+- El sistema no guarda el correo, guarda una huella que no se puede leer
+- Guarda la huella del correo que la cuenta tenía el día que la suspendiste y la del que tenía al eliminarse. Así no sirve cambiar el correo de la cuenta antes de eliminarla
+- No reconoce a la misma persona si se registra con un correo que esa cuenta nunca tuvo
 
 ## 3. Pedir el retiro en cada plataforma
 
@@ -273,7 +344,8 @@ Signature
 
 - Si tu acuerdo con cada instructor te autoriza a pedir el retiro del contenido que él grabó
 - Si conviene registrar los cursos como obra antes de ejercer acciones legales
-- Qué aviso debes darle al alumno antes de quitarle un acceso pagado, y si puede defenderse
+- Qué aviso debes darle al alumno antes de suspenderlo o de quitarle un acceso pagado, y si puede defenderse
+- Si puedes quitar un acceso pagado sin devolución y si la cuenta nueva de un correo sancionado puede nacer suspendida. De eso depende prender los dos ajustes que hoy están apagados
 - Qué hacer con una copia en un grupo privado de Telegram, que la plataforma no atiende
 
-Las preguntas completas están en docs/legal/PREGUNTAS-ABOGADO-Y-CONTADOR.md, de la 24 a la 26.
+Las preguntas completas están en docs/legal/PREGUNTAS-ABOGADO-Y-CONTADOR.md, en la 16, la 23 y de la 24 a la 26.

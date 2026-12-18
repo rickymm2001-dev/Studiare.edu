@@ -694,6 +694,8 @@ export const panelsLaneText = {
         subscription_chargeback: 'El banco le quitó a Studiare el dinero de un plan',
         subscription_dispute_opened: 'El banco abrió una disputa por el pago de un plan',
         playback_binge: 'Pidió muchas clases de un mismo curso de corrido',
+        sanctioned_signup:
+          'Se registró con el correo de una cuenta que se eliminó estando suspendida',
       } as Record<string, string>,
       /** El renglón de un aviso de consumo raro. Sin el título del curso dice un curso */
       binge: (seen: number, total: number, hours: number, course: string | null) =>

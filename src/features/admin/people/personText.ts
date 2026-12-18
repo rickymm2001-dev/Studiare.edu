@@ -15,6 +15,10 @@ export const firstText = (
 export const personName = (person: Pick<DirectoryRow, 'fullName' | 'alias'>): string =>
   firstText([person.fullName, person.alias], peopleLaneText.table.noName);
 
+/** Solo se suspende la cuenta de un alumno, y nadie la suya. Lo demás lo decide el servidor */
+export const canBeSanctioned = (person: Pick<DirectoryRow, 'role'>, isSelf: boolean): boolean =>
+  person.role === 'student' && !isSelf;
+
 /** 10/12/2026 */
 export const shortDay = (iso: string): string =>
   new Intl.DateTimeFormat('es-MX', {

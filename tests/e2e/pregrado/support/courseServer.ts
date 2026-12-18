@@ -232,7 +232,7 @@ export async function installCourseServer(
   const calls: ServerCall[] = [];
   const watched = new Map<string, number>();
   // Cuándo llegó el último aviso del reproductor y las clases que el alumno marcó como vistas, como las guarda la
-  // migración 20270121000001_lesson_seen_marks.sql. La marca va aparte de lo reproducido
+  // migración 20270121000009_lesson_seen_marks.sql. La marca va aparte de lo reproducido
   const watchedAt = new Map<string, string>();
   const seenMarks = new Set<string>();
   const youtubeLessons = new Set<string>();

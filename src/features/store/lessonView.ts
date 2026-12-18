@@ -49,7 +49,7 @@ export interface LessonPage {
   canWatch: boolean;
   /**
    * Se puede marcar como vista. Pide acceso vigente y un servidor que ya guarde las marcas (migración
-   * 20270121000001). Una clase de muestra sin acceso no se marca
+   * 20270121000009). Una clase de muestra sin acceso no se marca
    */
   canMarkSeen: boolean;
   /** Hasta cuándo, si hay acceso */

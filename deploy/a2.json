@@ -287,7 +287,7 @@
       }
     },
     {
-      "file": "supabase/migrations/20270121000001_lesson_seen_marks.sql",
+      "file": "supabase/migrations/20270121000009_lesson_seen_marks.sql",
       "note": "Que el avance de las clases exista de verdad, auditoría del 17 de diciembre de 2026. Los videos están en YouTube y en ese modo no se guardaba progreso, así que lesson_progress estaba vacía. Redefine con la misma firma record_lesson_progress y lesson_watch_percent para que cuenten también las partes de YouTube, con los mismos topes de antes. Agrega la tabla lesson_seen_marks (la marca a mano de clase vista, aparte de lo reproducido, sin permisos de tabla y con RLS sin políticas), set_lesson_seen para marcar y desmarcar, my_lesson_progress con el avance de quien llama y la función interna lesson_reported_percent. No toca course_order_watch_stats ni la regla de devoluciones, así que marcar una clase no cuenta como video visto y una clase solo de YouTube sigue yendo a revisión humana. Solo agrega, sin drop. Orden. Primero esta migración, después lesson-playback publicada de nuevo (es la que le dice al reproductor que en YouTube también avise) y al final la página. Si la página sale antes no se rompe nada. Sin la función nueva no manda avisos, y sin la migración no muestra el botón de marcar y lee el avance guardado en el dispositivo. NO está aplicada a la base real. Pide el sí de Ricardo",
       "check": {
         "marcas_creadas": true,
@@ -330,6 +330,17 @@
         "vencidos_creado": true,
         "aviso_sembrado": true,
         "la_api_encola_avisos": false
+      }
+    },
+    {
+      "file": "supabase/migrations/20270121000001_account_sanctions.sql",
+      "note": "Sanciones a una cuenta que grabó o repartió contenido, 17 de diciembre de 2026. Suspender una cuenta y levantar la suspensión desde Personas (tabla account_suspensions, admin_user_sanction_state, admin_suspend_user y admin_unsuspend_user). Una cuenta suspendida no tiene acceso al contenido de los cursos ni a las clases de muestra, el video le contesta suspended y no abre compras nuevas. Sí entra, ve sus recibos y puede eliminar su cuenta. Los accesos no se tocan. Redefine con la misma firma y los mismos permisos has_access, lesson_playback_grant y open_plan_checkout, cada una con una sola condición más. Agrega el disparador suspended_account_no_purchase en orders y course_checkouts, que solo frena lo que nace en pending, y dos disparadores en auth.users (sanctioned_email_on_delete y sanctioned_signup_check) que nunca impiden borrar ni registrar una cuenta. Quitar un acceso de compra sin devolución (admin_revoke_purchased_access) y que la cuenta nueva de un correo sancionado nazca suspendida NACEN APAGADOS en el ajuste sanction_policy de platform_settings, porque tienen implicación legal sin resolver (preguntas 16 y 24 del abogado). Con el ajuste apagado, registrarse con un correo sancionado solo deja un aviso sanctioned_signup en admin_alerts. La tabla sanctioned_emails guarda la huella con llave del correo, nunca el correo. Suma user_suspended, user_unsuspended y access_revoked_sanction a la bitácora del panel sin reemplazar la lista. No toca orders, payments, commission_ledger ni credit_ledger. Sin delete de datos. No hay que volver a publicar ninguna Edge Function, porque lesson-playback ya pasa la razón que le da la base. Conviene publicar antes la página, que trae los botones y el texto del aviso. Aplicada a la base real el 17 de diciembre de 2026 con el sí de Ricardo, registrada como account_sanctions",
+      "check": {
+        "tablas_de_sancion": true,
+        "ajuste_de_sancion": true,
+        "la_api_sanciona": false,
+        "acceso_revisa_suspension": true,
+        "disparadores_de_registro": true
       }
     }
   ],

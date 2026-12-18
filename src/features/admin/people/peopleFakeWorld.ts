@@ -2,7 +2,7 @@
 import { vi } from 'vitest';
 import type { DirectoryApi, DirectoryRow, PersonDevice } from '@/data/admin/people/directoryTypes';
 import type { InstructorFile, InstructorFileApi } from '@/data/admin/people/instructorFileTypes';
-import type { PeopleApi, PeopleResult } from '@/data/admin/people/peopleApi';
+import type { PeopleApi, PeopleResult, SanctionState } from '@/data/admin/people/peopleApi';
 import { fakeApi } from '../courseAdminFakeApi';
 
 export const ANA = '3f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';
@@ -44,6 +44,15 @@ export const file = (patch: Partial<InstructorFile> = {}): InstructorFile => ({
 });
 
 export const ok = <T>(value: T): PeopleResult<T> => ({ ok: true, value });
+
+/** Una cuenta sin suspensión, que se puede suspender y con el ajuste de quitar compras apagado */
+export const sanctionState = (patch: Partial<SanctionState> = {}): SanctionState => ({
+  suspension: null,
+  blocker: null,
+  times: 0,
+  purchaseRevokeEnabled: false,
+  ...patch,
+});
 const yes = () => Promise.resolve(ok(true as const));
 
 const DEVICES: PersonDevice[] = [
@@ -67,6 +76,12 @@ export function fakeWorld(
     revokePromoter: vi.fn<PeopleApi['revokePromoter']>(() => Promise.resolve(ok(true))),
     deleteCheck: vi.fn<PeopleApi['deleteCheck']>(() => Promise.resolve(ok({ blocker: null }))),
     deleteUser: vi.fn<PeopleApi['deleteUser']>(yes),
+    sanctionState: vi.fn<PeopleApi['sanctionState']>(() => Promise.resolve(ok(sanctionState()))),
+    suspend: vi.fn<PeopleApi['suspend']>(yes),
+    unsuspend: vi.fn<PeopleApi['unsuspend']>(() => Promise.resolve(ok(true))),
+    revokePurchasedAccess: vi.fn<PeopleApi['revokePurchasedAccess']>(() =>
+      Promise.resolve(ok(true)),
+    ),
   };
   const directory = {
     list: vi.fn<DirectoryApi['list']>(() =>

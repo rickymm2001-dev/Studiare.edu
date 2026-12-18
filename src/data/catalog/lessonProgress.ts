@@ -1,4 +1,4 @@
-// El avance de las clases que guarda el servidor (migración 20270121000001_lesson_seen_marks.sql). my_lesson_progress
+// El avance de las clases que guarda el servidor (migración 20270121000009_lesson_seen_marks.sql). my_lesson_progress
 // da, por clase, los segundos vistos, el porcentaje, si el alumno la marcó como vista y cuándo fue el último aviso.
 // set_lesson_seen pone o quita la marca. La marca va aparte de lo reproducido y no cuenta como video visto.
 //

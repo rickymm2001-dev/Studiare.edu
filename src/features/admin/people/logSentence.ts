@@ -13,6 +13,12 @@ const rate = (value: unknown): number | null => {
 const text = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value : null;
 
+const SANCTION_ACTIONS: ReadonlySet<string> = new Set([
+  'user_suspended',
+  'user_unsuspended',
+  'access_revoked_sanction',
+]);
+
 export interface LogSentence {
   sentence: string;
   /** El motivo que escribió quien hizo el cambio, sin comillas */
@@ -59,6 +65,13 @@ export function describeLogEntry(entry: PersonLogEntry): LogSentence {
   }
   if (entry.action === 'access_revoked') {
     return { sentence: log.accessRevoked(who), reason: text(detail.reason) ?? note };
+  }
+  // El motivo de una sanción viaja en el detalle, como el de quitar un acceso
+  if (SANCTION_ACTIONS.has(entry.action)) {
+    return {
+      sentence: (log.course[entry.action] ?? log.otherCourse)(who),
+      reason: text(detail.reason) ?? note,
+    };
   }
   if (entry.action === 'subject_instructor_set') {
     return { sentence: log.subjectAssigned(who, text(detail.subject_title)), reason: note };

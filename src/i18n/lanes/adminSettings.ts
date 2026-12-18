@@ -374,6 +374,7 @@ export const adminSettingsText = {
     actions: {
       access_granted: 'Dio un acceso',
       access_revoked: 'Quitó un acceso',
+      access_revoked_sanction: 'Quitó un acceso por sanción',
       product_created: 'Creó un producto',
       product_updated: 'Cambió un producto',
       price_added: 'Cambió un precio',
@@ -412,6 +413,8 @@ export const adminSettingsText = {
       support_set: 'Cambió el seguimiento de un curso',
       study_group_live_set: 'Cambió un grupo de estudio',
       user_deleted: 'Borró una cuenta',
+      user_suspended: 'Suspendió una cuenta',
+      user_unsuspended: 'Levantó una suspensión',
       lesson_archived: 'Archivó una clase',
       setting_updated: 'Cambió una regla',
       role_changed: 'Cambió un rol',

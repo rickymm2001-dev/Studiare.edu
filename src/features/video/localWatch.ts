@@ -1,5 +1,5 @@
 // Lo que el alumno vio de cada clase, guardado solo en este dispositivo. Es el respaldo de lo que guarda el servidor
-// (record_lesson_progress, que desde la migración 20270121000001 también cuenta los videos de YouTube). Con esto la
+// (record_lesson_progress, que desde la migración 20270121000009 también cuenta los videos de YouTube). Con esto la
 // clase retoma donde ibas, y el temario, Mis cursos e Inicio saben cuánto llevas aunque el aviso al servidor no haya
 // llegado, no haya red o el servidor todavía no tenga esa migración. Lo que se muestra es el mayor de los dos
 // (resolveWatchedPercent en src/engines/lessonCompletion.ts). No es un registro de nada, se puede perder al limpiar

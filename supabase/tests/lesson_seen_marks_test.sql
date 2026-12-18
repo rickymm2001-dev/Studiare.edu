@@ -1,4 +1,4 @@
--- Pruebas del avance de las clases (migración 20270121000001_lesson_seen_marks.sql). Usa usuarios y catálogo propios
+-- Pruebas del avance de las clases (migración 20270121000009_lesson_seen_marks.sql). Usa usuarios y catálogo propios
 -- (prefijo 5e) y todo va en una sola transacción que se deshace, así que no deja nada en la base
 --   M1  sin sesión no se llama a nada y la tabla de marcas no se lee
 --   M2  progreso en una clase de YouTube. Se guarda, con los mismos topes que en Bunny, y nunca baja
@@ -450,7 +450,7 @@ create temp table m7acl on commit drop as
   where ns.nspname = 'public'
     and p.proname in ('record_lesson_progress', 'set_lesson_seen', 'my_lesson_progress', 'lesson_watch_percent',
       'lesson_reported_percent');
-\ir ../migrations/20270121000001_lesson_seen_marks.sql
+\ir ../migrations/20270121000009_lesson_seen_marks.sql
 select pg_temp.expect(
   not exists (select 1 from m7acl a join pg_proc p on p.oid = a.oid where p.proacl is distinct from a.proacl)
   and (select count(*) from public.lesson_seen_marks where user_id = pg_temp.id('u2')) = 1

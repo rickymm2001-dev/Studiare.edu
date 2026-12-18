@@ -21,8 +21,16 @@ import {
 import type { Role } from '@/data/schemas/common';
 import type { RoleChangeDenied } from '@/engines/roles';
 import { deleteAccount, readDeleteCheck, type DeleteCheck } from './accountDelete';
+import {
+  readSanctionState,
+  revokePurchasedAccess,
+  suspendAccount,
+  unsuspendAccount,
+  type AccountSuspension,
+  type SanctionState,
+} from './accountSanction';
 
-export type { DeleteCheck };
+export type { AccountSuspension, DeleteCheck, SanctionState };
 
 export type PeopleFailure =
   | 'not_admin'
@@ -46,6 +54,19 @@ export type PeopleFailure =
   | 'delete_has_records'
   /** admin_delete_user todavía no existe en el servidor, la migración se aplica después */
   | 'delete_unavailable'
+  /** Los motivos por los que admin_suspend_user no suspende una cuenta */
+  | 'suspend_self'
+  | 'suspend_staff'
+  | 'suspend_already'
+  | 'suspend_active_subscription'
+  /** Falta el motivo de la sanción o no mide de 3 a 300 letras */
+  | 'sanction_reason'
+  /** Quitar un acceso de compra sin devolución está apagado en el ajuste sanction_policy */
+  | 'sanction_revoke_disabled'
+  | 'sanction_not_purchase'
+  | 'sanction_grant_missing'
+  /** Las funciones de sanción todavía no existen en el servidor, la migración se aplica después */
+  | 'sanction_unavailable'
   | RoleChangeDenied;
 
 export type PeopleResult<T> =
@@ -96,6 +117,14 @@ export interface PeopleApi {
   deleteCheck(userId: string): Promise<PeopleResult<DeleteCheck>>;
   /** admin_delete_user. Borra la cuenta con los mismos pasos que cuando alguien elimina la suya. No se deshace */
   deleteUser(userId: string): Promise<PeopleResult<true>>;
+  /** admin_user_sanction_state. Si la cuenta está suspendida, si se puede suspender y si el ajuste deja quitar compras */
+  sanctionState(userId: string): Promise<PeopleResult<SanctionState>>;
+  /** admin_suspend_user. La cuenta deja de ver el contenido y de comprar. Sus accesos no se tocan y se puede levantar */
+  suspend(userId: string, reason: string): Promise<PeopleResult<true>>;
+  /** admin_unsuspend_user. false si la cuenta ya no estaba suspendida */
+  unsuspend(userId: string, note: string | null): Promise<PeopleResult<boolean>>;
+  /** admin_revoke_purchased_access. Quita un acceso de compra sin devolver el dinero. false si ya estaba quitado */
+  revokePurchasedAccess(grantId: string, reason: string): Promise<PeopleResult<boolean>>;
 }
 
 const fail = (reason: PeopleFailure, message?: string): PeopleResult<never> =>
@@ -226,5 +255,10 @@ export function createPeopleApi(getCloud: () => Promise<SupabaseClient | null>):
       }),
     deleteCheck: (userId) => withCloud((cloud) => readDeleteCheck(cloud, userId)),
     deleteUser: (userId) => withCloud((cloud) => deleteAccount(cloud, userId)),
+    sanctionState: (userId) => withCloud((cloud) => readSanctionState(cloud, userId)),
+    suspend: (userId, reason) => withCloud((cloud) => suspendAccount(cloud, userId, reason)),
+    unsuspend: (userId, note) => withCloud((cloud) => unsuspendAccount(cloud, userId, note)),
+    revokePurchasedAccess: (grantId, reason) =>
+      withCloud((cloud) => revokePurchasedAccess(cloud, grantId, reason)),
   };
 }

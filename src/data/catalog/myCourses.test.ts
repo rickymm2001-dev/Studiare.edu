@@ -19,7 +19,7 @@ const U = (n: number) => {
 
 type Reply = { data?: unknown; error?: unknown; status?: number } | Error;
 
-/** Un servidor que todavía no tiene my_lesson_progress (antes de la migración 20270121000001) */
+/** Un servidor que todavía no tiene my_lesson_progress (antes de la migración 20270121000009) */
 const NO_PROGRESS_YET: Reply = { data: null, error: { code: 'PGRST202' }, status: 404 };
 
 /** Una nube falsa. my_lesson_progress contesta aparte, y por omisión todavía no existe en el servidor */

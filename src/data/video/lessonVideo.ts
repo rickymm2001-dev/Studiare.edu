@@ -9,7 +9,14 @@ import { readCloudConfig } from '@/data/cloud/client';
 import { functionErrorCode } from '@/data/payments/functionError';
 
 export type PlaybackFailure =
-  'no_access' | 'device' | 'no_video' | 'not_configured' | 'unauthorized' | 'failed';
+  | 'no_access'
+  | 'device'
+  | 'no_video'
+  /** La cuenta tiene una suspensión vigente. El servidor no entrega nada del video */
+  | 'suspended'
+  | 'not_configured'
+  | 'unauthorized'
+  | 'failed';
 
 const PartSchema = z.object({
   part: z.number().int(),
@@ -55,6 +62,7 @@ const FAILURES: readonly PlaybackFailure[] = [
   'no_access',
   'device',
   'no_video',
+  'suspended',
   'not_configured',
   'unauthorized',
 ];
@@ -115,7 +123,7 @@ async function rememberToken(cloud: SupabaseClient): Promise<void> {
 
 /**
  * Partes cuyos avisos el servidor rechazó con una razón que no cambia sola. no_video es una base que todavía no
- * cuenta esa parte (por ejemplo, una clase de YouTube antes de la migración 20270121000001). no_access y device son
+ * cuenta esa parte (por ejemplo, una clase de YouTube antes de la migración 20270121000009). no_access y device son
  * un acceso vencido o un dispositivo desplazado. Seguir avisando solo llenaría la consola de errores, así que se
  * deja de avisar de esa parte hasta la siguiente entrega de lesson-playback
  */

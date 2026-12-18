@@ -193,6 +193,17 @@ describe('lesson-playback', () => {
     expect(none.status).toBe(404);
   });
 
+  it('una cuenta suspendida recibe suspended con 403 y nada del video', async () => {
+    const h = harness({ grant: { ok: false, reason: 'suspended' } });
+    const response = await handleLessonPlayback(post({ lessonId: LESSON }), h.deps);
+    expect(response.status).toBe(403);
+    const text = await response.clone().text();
+    expect(await read(response)).toEqual({ error: 'suspended' });
+    expect(text).not.toContain(VIDEO);
+    expect(text).not.toMatch(/mediadelivery|embed|token|expires|youtube/i);
+    expect(h.fetchCalls).toEqual([]);
+  });
+
   it('sin sesión contesta 401, ni siquiera llama a la base y no trae nada del video', async () => {
     for (const token of [null, 'Bearer token-que-nadie-reconoce', 'Basic abc']) {
       const h = harness();
@@ -371,7 +382,7 @@ describe('lesson-progress', () => {
     // Lo que queda guardado es lo que topó la base, no lo que dijo el navegador
     expect(await read(ok)).toEqual({ recorded: true, watchedSeconds: 60, maxPositionSeconds: 500 });
 
-    // Con la base anterior a 20270121000001 una parte de YouTube no es un video para record_lesson_progress
+    // Con la base anterior a 20270121000009 una parte de YouTube no es un video para record_lesson_progress
     const old = harness({ rpc: () => ({ ok: true, data: { ok: false, reason: 'no_video' } }) });
     const refused = await handleLessonProgress(
       post({ lessonId: LESSON, part: 1, position: 30, delta: 15, duration: 900 }),

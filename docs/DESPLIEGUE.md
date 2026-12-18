@@ -362,7 +362,7 @@ Pruebas que lo cuidan (scripts/deploy)
   limit 20;
   ```
 
-- **20270121000001_lesson_seen_marks.sql.** Que el avance de las clases exista de verdad. Los videos están en YouTube y en ese modo no se guardaba progreso, así que lesson_progress estaba vacía y Mis cursos, Inicio y la regla de devoluciones no tenían datos. Redefine con la misma firma record_lesson_progress y lesson_watch_percent para que cuenten también las partes de YouTube, con los mismos topes. Agrega la tabla lesson_seen_marks (la marca a mano de clase vista, aparte de lo reproducido), set_lesson_seen, my_lesson_progress y la función interna lesson_reported_percent. No toca course_order_watch_stats ni la regla de devoluciones. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, con comprobación al final (en el plan y en PREGRADO_CHECKS), y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh, porque 20261212000001 al repetirse regresa las dos funciones a su versión anterior. NO está aplicada a la base real y pide el sí de Ricardo
+- **20270121000009_lesson_seen_marks.sql.** Que el avance de las clases exista de verdad. Los videos están en YouTube y en ese modo no se guardaba progreso, así que lesson_progress estaba vacía y Mis cursos, Inicio y la regla de devoluciones no tenían datos. Redefine con la misma firma record_lesson_progress y lesson_watch_percent para que cuenten también las partes de YouTube, con los mismos topes. Agrega la tabla lesson_seen_marks (la marca a mano de clase vista, aparte de lo reproducido), set_lesson_seen, my_lesson_progress y la función interna lesson_reported_percent. No toca course_order_watch_stats ni la regla de devoluciones. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, con comprobación al final (en el plan y en PREGRADO_CHECKS), y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh, porque 20261212000001 al repetirse regresa las dos funciones a su versión anterior. NO está aplicada a la base real y pide el sí de Ricardo
   - Orden. Primero la migración, después la Edge Function lesson-playback publicada de nuevo y al final la página. lesson-progress no cambia de código, no hace falta publicarla
   - Si lesson-playback sale antes que la migración, el reproductor avisa y la base contesta no_video. La página deja de avisar de esa clase hasta que se recarga y no pasa nada más
   - Si la página sale antes que todo lo demás, no se rompe. Sin la función nueva el reproductor no manda avisos en YouTube, y sin la migración no aparece el botón de marcar como vista y el avance se lee del dispositivo, como hoy
@@ -418,6 +418,29 @@ Pruebas que lo cuidan (scripts/deploy)
   from pg_proc p
   where p.pronamespace = 'public'::regnamespace
     and p.proname in ('admin_set_feature_flag', 'admin_update_setting', 'admin_action_log');
+- **20270121000001_account_sanctions.sql.** Sanciones a una cuenta que grabó o repartió contenido. Suspender una cuenta y levantar la suspensión desde Personas (tabla account_suspensions y las funciones admin_user_sanction_state, admin_suspend_user y admin_unsuspend_user). Una cuenta suspendida no tiene acceso al contenido ni a las clases de muestra, el video le contesta suspended y no abre compras nuevas. Sí entra, ve sus recibos y puede eliminar su cuenta. Redefine con la misma firma y los mismos permisos has_access, lesson_playback_grant y open_plan_checkout, cada una con una condición más. Agrega un disparador en orders y en course_checkouts que solo frena lo que nace en pending, y dos en auth.users que nunca impiden borrar ni registrar una cuenta. Suma user_suspended, user_unsuspended y access_revoked_sanction a la bitácora del panel sin reemplazar la lista. No toca orders, payments, commission_ledger ni credit_ledger. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, con comprobación al final (en el plan y en PREGRADO_CHECKS), y al final de la lista de recarga de supabase/tests/lib/db.sh. No pide volver a publicar ninguna Edge Function, porque lesson-playback ya pasa la razón que le da la base. Conviene publicar antes la página, que trae los botones y los textos. Aplicada a la base real el 17 de diciembre de 2026 con el sí de Ricardo, registrada como account_sanctions
+  - Dos cosas nacen apagadas en el ajuste sanction_policy de platform_settings, porque tienen implicación legal sin resolver (preguntas 16 y 24 de docs/legal/PREGUNTAS-ABOGADO-Y-CONTADOR.md). Quitar un acceso de compra sin devolución (admin_revoke_purchased_access y el botón Quitar por sanción) y que la cuenta nueva de un correo sancionado nazca suspendida. Con lo segundo apagado, ese registro solo deja un aviso sanctioned_signup en Avisos
+  - Se prenden sin otra migración, desde el editor SQL, cada una por su lado y solo con el sí de Ricardo
+
+  ```sql
+  update public.platform_settings
+    set value = value || '{"revokePurchasedAccess": true}'::jsonb, updated_at = now()
+    where key = 'sanction_policy';
+  ```
+
+  ```sql
+  update public.platform_settings
+    set value = value || '{"suspendSanctionedSignup": true}'::jsonb, updated_at = now()
+    where key = 'sanction_policy';
+  ```
+
+  - Para ver las cuentas suspendidas hoy, que el panel todavía no lista juntas
+
+  ```sql
+  select user_id, origin, reason, suspended_at
+  from public.account_suspensions
+  where lifted_at is null
+  order by suspended_at desc;
   ```
 
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts

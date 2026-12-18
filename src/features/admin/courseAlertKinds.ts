@@ -22,6 +22,8 @@ export const KNOWN_ALERT_KINDS = [
   'subscription_chargeback',
   'subscription_dispute_opened',
   'playback_binge',
+  // La cuenta nueva de un correo sancionado (sanctioned_signup_check, 20270121000001_account_sanctions.sql)
+  'sanctioned_signup',
 ] as const;
 
 /** Consumo raro. Una cuenta pidió el video de muchas clases de un mismo curso de corrido (detect_playback_binges) */
@@ -70,7 +72,9 @@ export const RETRY_KINDS: ReadonlySet<string> = new Set([
 export type AlertPlace = 'sales' | 'person' | 'commissions';
 
 export function alertPlace(kind: string): AlertPlace | null {
-  if (kind.startsWith('device_') || kind.startsWith('playback_')) return 'person';
+  if (kind.startsWith('device_') || kind.startsWith('playback_') || kind === 'sanctioned_signup') {
+    return 'person';
+  }
   if (kind.startsWith('commission_') || kind.startsWith('credit_')) return 'commissions';
   if (
     kind.startsWith('course_') ||

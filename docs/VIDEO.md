@@ -11,7 +11,7 @@ Este documento explica cómo está armado el video, qué configura Ricardo y qu�
 - Sin acceso, sin dispositivo activo o sin sesión, la respuesta trae solo la razón (no_access, device, no_video o unauthorized). No lleva el id del video ni ninguna dirección. Una clase que no existe contesta igual que una sin acceso, para que nadie adivine ids
 - Las clases de muestra gratis (is_free_sample) siguen la misma regla de has_access, así que piden sesión
 - Quien administra la clase (instructor dueño y admin) la ve aunque esté en borrador. Su paso no cuenta como progreso
-- Si la clase solo tiene youtube_id (plan de respaldo del plan de pregrado, sección 4.1), la función devuelve modo youtube con la bandera fallback, detrás del mismo candado. La dirección es de youtube-nocookie.com. Desde la migración 20270121000001_lesson_seen_marks.sql ese modo también guarda progreso, con los avisos que el marco de YouTube manda a la página (sección 6)
+- Si la clase solo tiene youtube_id (plan de respaldo del plan de pregrado, sección 4.1), la función devuelve modo youtube con la bandera fallback, detrás del mismo candado. La dirección es de youtube-nocookie.com. Desde la migración 20270121000009_lesson_seen_marks.sql ese modo también guarda progreso, con los avisos que el marco de YouTube manda a la página (sección 6)
 
 ### Por qué una función de la base y no has_access directo
 
@@ -74,7 +74,7 @@ Aviso para C2. Las miniaturas de Bunny se piden con el id del video. No se usan 
 
 ### Progreso con el video de respaldo en YouTube
 
-Migración 20270121000001_lesson_seen_marks.sql. No está aplicada a la base real. Pide el sí de Ricardo.
+Migración 20270121000009_lesson_seen_marks.sql. No está aplicada a la base real. Pide el sí de Ricardo.
 
 - Antes, con YouTube, lesson-playback contestaba progressTracking en false y lo visto vivía solo en el navegador. Mis cursos, Inicio y el panel del instructor no tenían dato, y lesson_progress estaba vacía
 - Ahora el reproductor manda los mismos avisos a lesson-progress. El tiempo sale de los mensajes que el marco de YouTube manda a la página (currentTime, duration y el estado de reproducción), y pasa por el mismo motor que Bunny (src/engines/watchProgress.ts). Solo cuenta reproducción continua. Un salto en la barra, o el salto a un minuto desde los apuntes, no suma
