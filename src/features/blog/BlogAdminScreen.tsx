@@ -11,6 +11,7 @@ import { BLOG_LIMITS, type AdminBlogPost, type BlogPostInput } from '@/data/blog
 import { isValidBlogSlug, suggestBlogSlug } from '@/engines/blogSlug';
 import { useLoaded } from '@/features/store/useLoaded';
 import { blogLaneText } from '@/i18n/lanes/blog';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { statusTone } from '@/features/admin/tableStyles';
 import { Badge } from '@/ui/components/badge';
@@ -217,6 +218,9 @@ function PostEditor({ api, initial, onNote, onChanged, onClose }: EditorProps) {
         : null,
   };
   const valid = !errors.title && !errors.slug && !errors.author;
+  // Publicada, su dirección ya anda en enlaces compartidos y en los buscadores, y cambiarla los rompe. Se queda fija
+  // mientras siga publicada. Quien de verdad la necesite cambiar la regresa primero a borrador
+  const slugLocked = status === 'published';
 
   // Guarda con la base y devuelve el id, o null si falló (ya dijo por qué)
   const persist = async (): Promise<string | null> => {
@@ -301,18 +305,28 @@ function PostEditor({ api, initial, onNote, onChanged, onClose }: EditorProps) {
             onChange={(event) => {
               const value = event.target.value;
               setTitle(value);
-              if (!slugTouched) setSlug(suggestBlogSlug(value));
+              if (!slugTouched && !slugLocked) setSlug(suggestBlogSlug(value));
             }}
           />
           <TextField
             label={copy.form.slug}
-            hint={slug.trim() ? copy.form.slugPreview(slug.trim()) : copy.form.slugHint}
+            hint={
+              slugLocked
+                ? panelsLaneText.courseAdmin.blogSlugLocked(
+                    `${shellNavText.paths.blog}/${slug.trim()}`,
+                  )
+                : slug.trim()
+                  ? copy.form.slugPreview(slug.trim())
+                  : copy.form.slugHint
+            }
             value={slug}
+            readOnly={slugLocked}
             maxLength={BLOG_LIMITS.slug}
             autoCapitalize="none"
             spellCheck={false}
             error={submitted ? errors.slug : null}
             onChange={(event) => {
+              if (slugLocked) return;
               setSlugTouched(true);
               setSlug(event.target.value);
             }}

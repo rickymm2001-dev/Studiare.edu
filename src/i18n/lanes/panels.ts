@@ -321,6 +321,9 @@ export const panelsLaneText = {
         personFor: (name: string) => `Abrir la ficha de ${name} en Personas`,
       },
     },
+    /** Bajo la dirección de una entrada del blog que ya está publicada, que por eso no se puede cambiar */
+    blogSlugLocked: (address: string) =>
+      `Se ve en ${address}. No se puede cambiar mientras la entrada esté publicada, porque los enlaces que ya se compartieron dejarían de abrir. Si hace falta cambiarla, regrésala primero a borrador.`,
     /** Lo que el formulario de un cupón trae plegado, porque se cambia poco */
     couponExtras: {
       title: 'Más opciones',
