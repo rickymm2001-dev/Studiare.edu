@@ -52,6 +52,14 @@ export const adminEngagementText = {
     skipped: 'Saltados',
     failed: 'Fallidos',
   },
+  /** Qué pasa con un tipo mientras está en pausa, junto a su nombre (emailPauseEffect.ts) */
+  pauseEffect: {
+    lost: 'En pausa se pierde. Lo que tocaba mandar en ese tiempo no sale al reanudar.',
+    waits: 'En pausa espera en la cola y sale al reanudar.',
+    waitsFresh: 'En pausa espera en la cola. Al reanudar sale solo el que siga vigente.',
+    retries:
+      'En pausa no se manda. Al reanudar le llega a quien todavía esté dentro de su plazo de aviso.',
+  },
   pause: 'Pausar',
   resume: 'Reanudar',
   pauseLabel: (kind: string) => `Pausar ${kind}`,

@@ -32,7 +32,8 @@ const COURSE_KINDS = [
 ];
 // De la suscripción y de la revisión médica del ENARM. La base los sigue contando
 const ENARM_KINDS = ['content_report', 'distractor_flags', 'pass_expiring', 'trial_ending'];
-const KINDS = [...COURSE_KINDS, ...ENARM_KINDS];
+// migration_welcome lo manda el script de la migración y no pasa por la cola. La base lo cuenta igual
+const KINDS = [...COURSE_KINDS, ...ENARM_KINDS, 'migration_welcome', 'tipo_nuevo'];
 
 interface Options {
   settings?: Record<string, unknown>;
@@ -152,6 +153,25 @@ describe('Correos y alertas, sin la nube', () => {
 });
 
 describe('Correos y alertas, envío de correos', () => {
+  it('cada tipo dice qué pasa con él en pausa, y el que no pasa por la cola no se ofrece', async () => {
+    fakeCloud();
+    render(<EngagementSettings />);
+    await screen.findByRole('checkbox', { name: text.delivery.switchLabel });
+    await openKinds();
+    expect(
+      within(row(text.kinds.course_purchase as string)).getByText(text.pauseEffect.lost),
+    ).toBeVisible();
+    expect(
+      within(row(text.kinds.invoice_requested as string)).getByText(text.pauseEffect.waits),
+    ).toBeVisible();
+    // Uno que la app no conoce sale con su nombre técnico y sin decir nada que no se sabe
+    const unknown = within(row('tipo_nuevo'));
+    for (const effect of Object.values(text.pauseEffect))
+      expect(unknown.queryByText(effect)).toBeNull();
+    expect(screen.queryByText(text.kinds.migration_welcome as string)).toBeNull();
+    expect(screen.queryByText('migration_welcome')).toBeNull();
+  });
+
   it('muestra el interruptor apagado de fábrica y los conteos por tipo y estado', async () => {
     const state = fakeCloud({
       overview: { daily_review_reminder: { queued: 3, sent: 40, skipped: 5, failed: 2 } },

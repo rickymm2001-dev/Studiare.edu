@@ -28,6 +28,7 @@ import { CheckboxField } from '@/ui/components/field';
 import { ErrorState, LoadingState } from '@/ui/states/states';
 import { askSecondFactor } from '../physician/secondFactor';
 import { bankCodeText } from './bankErrors';
+import { NOT_QUEUED_KINDS, PAUSE_EFFECTS } from './emailPauseEffect';
 import { requireCloud, useBankAdminQuery } from './useBankAdminQuery';
 
 /** Correos de la suscripción y de la revisión médica del ENARM. En pregrado no existen y no se listan */
@@ -117,9 +118,9 @@ function Panel({
 }) {
   const { analytics, overview } = loaded;
   const delivery = draft?.value ?? loaded.delivery;
-  const kinds = isPregradoBuild()
-    ? overview.kinds.filter((row) => !ENARM_KINDS.has(row.kind))
-    : overview.kinds;
+  // Un tipo que no pasa por la cola no se ofrece, porque pausarlo no haría nada
+  const queued = overview.kinds.filter((row) => !NOT_QUEUED_KINDS.has(row.kind));
+  const kinds = isPregradoBuild() ? queued.filter((row) => !ENARM_KINDS.has(row.kind)) : queued;
   const total = (status: 'sent' | 'failed') => kinds.reduce((sum, row) => sum + row[status], 0);
   const recount = useRecount();
   const [writing, setBusy] = useState(false);
@@ -187,6 +188,7 @@ function Panel({
           {kinds.map((row) => {
             const label = text.kinds[row.kind] ?? row.kind;
             const paused = delivery.paused.includes(row.kind);
+            const effect = PAUSE_EFFECTS[row.kind];
             return (
               <li
                 key={row.kind}
@@ -197,6 +199,7 @@ function Panel({
                     {label}
                     {paused ? <Badge variant="warning">{text.delivery.paused}</Badge> : null}
                   </p>
+                  {effect ? <p className="text-fg-muted">{text.pauseEffect[effect]}</p> : null}
                   <dl className="flex flex-wrap gap-x-4 gap-y-1 text-fg-muted">
                     {(['queued', 'sent', 'skipped', 'failed'] as const).map((status) => (
                       <div key={status} className="flex gap-1">

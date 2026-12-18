@@ -392,6 +392,13 @@ export const adminSettingsText = {
       instructor_panel_write: 'Cambió contenido de su curso',
       review_hidden: 'Ocultó una reseña',
       review_shown: 'Volvió a mostrar una reseña',
+      // Las de 20270122000002_admin_money_attention.sql
+      review_alumni_published: 'Publicó una reseña de egresado',
+      review_alumni_hidden: 'Ocultó una reseña de egresado',
+      review_alumni_pending: 'Regresó a pendiente una reseña de egresado',
+      review_alumni_removed: 'Quitó una reseña de egresado',
+      upcoming_waitlist_removed: 'Quitó a alguien de una lista de espera',
+      email_requeued: 'Volvió a intentar un correo fallido',
       booking_url_set: 'Cambió una página de citas',
       instructor_profile_published: 'Publicó un perfil de instructor',
       instructor_profile_unpublished: 'Dejó de publicar un perfil de instructor',
@@ -446,9 +453,11 @@ export const adminSettingsText = {
     settings: {
       registration_open: 'Registro abierto',
       email_delivery: 'Envío de correos',
-      admin_overrides: 'Umbrales del administrador',
-      bank_goal: 'Meta del banco',
-      bank_limits: 'Límites del banco',
+      // Las tres que siguen son de la edición que está en pausa. Un renglón viejo de la bitácora lo dice, para que
+      // no se confunda con algo de los cursos
+      admin_overrides: 'Umbrales de la edición en pausa',
+      bank_goal: 'Meta del banco de preguntas, de la edición en pausa',
+      bank_limits: 'Límites del banco de preguntas, de la edición en pausa',
     },
     settingFields: {
       value: 'Valor',
