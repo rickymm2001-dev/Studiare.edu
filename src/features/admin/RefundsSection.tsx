@@ -566,7 +566,8 @@ function IncidentRow({
           {noAccess ? <Badge variant="warning">{incidentText.noAccessBadge}</Badge> : null}
           {incident.amountCents !== null ? (
             <span className="text-sm text-fg-muted">
-              {noAccess
+              {/* De un cobro que ya era de otra compra no se guarda lo recibido. El monto es el precio de la orden */}
+              {noAccess && incident.kind !== 'intent_conflict'
                 ? incidentText.received(money(incident.amountCents / 100))
                 : text.amount(money(incident.amountCents / 100))}
             </span>

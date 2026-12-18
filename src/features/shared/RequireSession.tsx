@@ -22,11 +22,11 @@ export type ReadySession = Extract<SessionState, { status: 'ready' }>;
  * estado de ruta que usa la compra. En el ENARM lleva a la bienvenida, donde se elige el perfil de este dispositivo
  */
 export function SignedOutAction() {
-  const { pathname, search } = useLocation();
+  const { pathname, search, hash } = useLocation();
   return (
     <Button asChild className="self-start">
       {isPregradoBuild() ? (
-        <Link to={accessLaneText.paths.signIn} state={{ from: `${pathname}${search}` }}>
+        <Link to={accessLaneText.paths.signIn} state={{ from: `${pathname}${search}${hash}` }}>
           <LogIn aria-hidden />
           {t.session.goToWelcome}
         </Link>

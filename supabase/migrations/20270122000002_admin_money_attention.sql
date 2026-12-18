@@ -277,8 +277,8 @@ declare
   v_rows integer;
   r record;
 begin
-  if char_length(v_note) < 3 or char_length(v_note) > 400 then
-    raise exception 'Dar el acceso pide una nota de 3 a 400 letras' using errcode = '22023';
+  if char_length(v_note) < 3 or char_length(v_note) > 1000 then
+    raise exception 'Dar el acceso pide una nota de 3 a 1000 letras' using errcode = '22023';
   end if;
   -- Uno a la vez por incidente, para que dos clics no den el acceso dos veces
   perform pg_advisory_xact_lock(hashtext('studiare.order_incident.' || coalesce(p_incident::text, '')));
@@ -408,7 +408,11 @@ begin
   if v_status <> 'failed' then
     return jsonb_build_object('ok', false, 'reason', 'not_failed');
   end if;
-  update public.email_outbox set status = 'queued', attempts = 0, send_after = now() where id = p_id;
+  -- Solo el que ya agotó sus intentos vuelve a empezar la cuenta. Al que todavía se iba a reintentar solo se le
+  -- adelanta el envío, sin regalarle intentos
+  update public.email_outbox
+    set status = 'queued', attempts = case when attempts >= 5 then 0 else attempts end, send_after = now()
+    where id = p_id;
   perform public.log_course_action('email_requeued', v_user, p_id::text,
     jsonb_build_object('kind', v_kind, 'attempts', v_attempts));
   return jsonb_build_object('ok', true);
