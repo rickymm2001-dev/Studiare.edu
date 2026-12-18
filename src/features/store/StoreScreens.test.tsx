@@ -13,10 +13,15 @@ import { accessEntry, CATALOG, IDS, NOW, TEST_PRICES } from './testFixtures';
 
 afterEach(cleanup);
 
-const ok = (catalog = CATALOG) => () => Promise.resolve({ ok: true as const, catalog });
+const ok =
+  (catalog = CATALOG) =>
+  () =>
+    Promise.resolve({ ok: true as const, catalog });
 const noAccess = (): Promise<MyAccessResult> => Promise.resolve({ ok: true, access: [] });
-const withAccess = (...rows: ReturnType<typeof accessEntry>[]) => () =>
-  Promise.resolve({ ok: true as const, access: rows });
+const withAccess =
+  (...rows: ReturnType<typeof accessEntry>[]) =>
+  () =>
+    Promise.resolve({ ok: true as const, access: rows });
 const now = () => NOW;
 const wrap = (node: React.ReactNode) => render(<MemoryRouter>{node}</MemoryRouter>);
 
