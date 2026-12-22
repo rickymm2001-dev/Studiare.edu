@@ -250,7 +250,11 @@ test('Descargar mis datos trae las fechas y Borrar mis datos las quita', async (
   await expect(page.getByRole('list', { name: text.listLabel })).toBeVisible();
 
   await page.goto(`${SCREENS.settings.path}#privacidad`);
-  await expect(page.getByText(t.settings.deleteCloudNote)).toBeVisible();
+  // El principio del aviso de pregrado, escrito aquí. Este archivo corre en Node sin la audiencia del sitio, y ahí
+  // t.settings.deleteCloudNote trae el texto del ENARM
+  await expect(
+    page.getByText('también se borra tu copia allá, con tu bitácora, tus tarjetas'),
+  ).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: t.settings.export, exact: true }).click(),
