@@ -155,6 +155,8 @@ export interface CourseServer {
   setOrderStatus(orderId: string, status: OrderState): void;
   /** La clase se sirve con el video de respaldo en YouTube */
   useYoutube(lessonId: string): void;
+  /** La clase se sirve desde Bunny, como al terminar el cambio de video */
+  useBunny(lessonId: string): void;
   /** Los segundos vistos de una clase por una cuenta */
   setWatched(email: string, lessonId: string, seconds: number): void;
   /** Cambia el precio vigente de un producto, como el admin */
@@ -2194,6 +2196,9 @@ export async function installCourseServer(
     },
     useYoutube(lessonId) {
       youtubeLessons.add(lessonId);
+    },
+    useBunny(lessonId) {
+      youtubeLessons.delete(lessonId);
     },
     setWatched(email, lessonId, seconds) {
       watched.set(`${userIdOf(email)}:${lessonId}`, seconds);

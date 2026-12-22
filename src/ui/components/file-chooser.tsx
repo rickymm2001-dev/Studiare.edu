@@ -18,6 +18,7 @@ export function FileChooser({
   emptyText,
   icon = <FolderOpen aria-hidden />,
   onChoose,
+  onChooseMany,
 }: {
   id: string;
   /** Id de la etiqueta visible del campo, que va primero en su nombre */
@@ -31,7 +32,9 @@ export function FileChooser({
   chooseText: string;
   emptyText: string;
   icon?: ReactNode;
-  onChoose: (file: File | undefined) => void | Promise<void>;
+  onChoose?: (file: File | undefined) => void | Promise<void>;
+  /** Con esta se pueden elegir varios a la vez, y se usa en lugar de onChoose */
+  onChooseMany?: (files: File[]) => void | Promise<void>;
 }) {
   const nameId = `${id}-elegido`;
   const chooseId = `${id}-boton`;
@@ -41,13 +44,17 @@ export function FileChooser({
         id={id}
         type="file"
         accept={accept}
+        multiple={onChooseMany !== undefined}
         disabled={disabled}
         aria-labelledby={`${labelledBy} ${chooseId}`}
         aria-describedby={describedBy ? `${describedBy} ${nameId}` : nameId}
         className="peer sr-only"
         onChange={(event) => {
           const input = event.target;
-          void Promise.resolve(onChoose(input.files?.[0])).finally(() => {
+          const done = onChooseMany
+            ? onChooseMany([...(input.files ?? [])])
+            : onChoose?.(input.files?.[0]);
+          void Promise.resolve(done).finally(() => {
             // Así se puede elegir el mismo archivo otra vez
             input.value = '';
           });

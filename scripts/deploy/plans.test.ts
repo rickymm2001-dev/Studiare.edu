@@ -12,7 +12,7 @@ import {
 import { expectedFunctions, runDeploy, type Io } from './deploy.ts';
 import { readSecretsFile } from './secrets.ts';
 import { createManagementClient } from './managementApi.ts';
-import { loadPlan, repoMigrations } from './plan.ts';
+import { defaultStepName, loadPlan, repoMigrations } from './plan.ts';
 import { applyFunctionSql, checkQuery, sameDef, type FunctionDef } from './sql.ts';
 import { STUDIARE_PROJECT_REF, main, parseArgs, resolveToken } from './supabase.ts';
 import { fakeSupabase, type FakeOptions } from './testing/fakeSupabase.ts';
@@ -281,6 +281,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
       'lesson-file-upload',
       'lesson-playback',
       'lesson-progress',
+      'lesson-video-status',
       'lesson-video-upload',
     ]);
     const withMonitoringSlugs = readdirSync(join(ROOT, 'supabase/functions'), {
@@ -708,6 +709,8 @@ const B11_STEPS = [
  *     redefine bank_catalog_json con la llave calibration, y por eso no tiene plan propio
  *   - b11 y f2 llevan también la de los apuntes con un curso vigente (20270118000002, pregrado), porque redefine
  *     sync_push_records de la migración de F2. No depende de las tablas de pregrado
+ *   - video lleva sola la migración del cambio de video y su función, para poder aplicarla sin lo demás que falte de a2.
+ *     video-refunds, igual, la de las clases a medio pasar en la regla de devoluciones
  * Cuando llegue el plan de un bloque nuevo va al final de esta lista con su SQL y sus funciones, y el resto
  * de las pruebas de esta sección corre con él sin cambios
  */
@@ -857,6 +860,8 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'student_emails',
         'opening_tools',
         'support_and_people_fixes',
+        'video_swap_when_ready',
+        'refund_mixed_videos',
       ],
       functions: [
         'lesson-playback',
@@ -868,9 +873,6 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'course-refund',
         'payment-webhook-stripe',
         'payment-webhook-mercadopago',
-        'create-checkout',
-        'create-portal-session',
-        'cancel-subscription',
         'send-emails',
         'email-unsubscribe',
         'analytics-flush',
@@ -883,6 +885,10 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'course-payment-recheck',
       ],
     },
+    // Su migración ya la aplicó a2, que la lleva porque redefine una función suya
+    { plan: 'video', sql: [], functions: ['lesson-video-status'] },
+    // Igual que video. La lleva a2 porque redefine una función de course_approval
+    { plan: 'video-refunds', sql: [], functions: [] },
   ];
 
 /** Las funciones de las migraciones del repo hasta una versión, como las deja un proyecto que llegó ahí */
@@ -1313,6 +1319,47 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       );
     }
     expect(fake.writes()).toEqual([]);
+  });
+
+  it('a2 no vuelve a publicar las tres funciones del ENARM que contestan 410', () => {
+    const slugs = loadPlan(ROOT, 'a2').functions.map((step) => step.slug);
+    for (const slug of ['create-checkout', 'create-portal-session', 'cancel-subscription']) {
+      expect(slugs).not.toContain(slug);
+    }
+  });
+
+  it('video sobre la base de hoy aplica solo su migración y publica solo su función', async () => {
+    const plan = loadPlan(ROOT, 'video');
+    expect(plan.migrations.map((step) => step.file)).toEqual([
+      'supabase/migrations/20270202000001_video_swap_when_ready.sql',
+    ]);
+    expect(plan.functions).toMatchObject([{ slug: 'lesson-video-status', verifyJwt: true }]);
+    // Lo que falta en la base real el 21 de diciembre de 2026. Correr este plan no lo debe arrastrar
+    const waiting = ['stale_checkouts', 'student_emails'];
+    const fake = fakeSupabase({
+      ref: STUDIARE_PROJECT_REF,
+      history: repoMigrations(ROOT)
+        .filter((migration) => migration.version < '20270202')
+        .map((migration) => ({
+          version: migration.version,
+          name: defaultStepName(migration.file),
+        }))
+        .filter((migration) => !waiting.includes(migration.name)),
+      functions: functionsUpTo('20270201999999'),
+      anon: ['current_app_role', 'is_admin'],
+    });
+    const run = await runReal(fake, 'video');
+    expect(run.text).toContain('Todo en verde.');
+    expect(run.code).toBe(0);
+    expect(appliedSince(fake, 0)).toEqual(['video_swap_when_ready']);
+    expect([...fake.edge.keys()]).toEqual(['lesson-video-status']);
+    // El de devoluciones va después y tampoco arrastra nada
+    const before = fake.writes().length;
+    const refunds = await runReal(fake, 'video-refunds');
+    expect(refunds.text).toContain('Todo en verde.');
+    expect(refunds.code).toBe(0);
+    expect(appliedSince(fake, before)).toEqual(['refund_mixed_videos']);
+    expect([...fake.edge.keys()]).toEqual(['lesson-video-status']);
   });
 
   // Tope de 180 s. Corre siete planes completos dos veces y en el corredor de CI pasa de los 60 s del describe

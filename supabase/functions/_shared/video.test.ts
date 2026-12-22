@@ -7,12 +7,14 @@ import {
   UPLOAD_TTL_SECONDS,
   handleLessonPlayback,
   handleLessonProgress,
+  handleLessonVideoStatus,
   handleLessonVideoUpload,
   type PlaybackReply,
   type RpcResult,
   type UploadReply,
   type VideoDeps,
   type VideoEnv,
+  type VideoStatusReply,
 } from './video.ts';
 
 const NOW = Date.parse('2026-12-20T16:00:00.000Z');
@@ -488,5 +490,305 @@ describe('lesson-video-upload', () => {
       502,
     );
     expect(weird.rpcCalls.map((call) => call.name)).toEqual(['can_manage_lesson']);
+  });
+});
+
+describe('lesson-video-status', () => {
+  /** Una subida guardada en una base falsa que resuelve igual que settle_lesson_video, sin la regla de la duración */
+  const world = (options: {
+    status?: string;
+    bunny?: () => Response;
+    settleTo?: string;
+    env?: VideoEnv;
+    allowed?: boolean;
+    /** El video de Bunny que había antes del que se ve */
+    previous?: string;
+    /** Conserva su video de YouTube */
+    youtube?: boolean;
+  }) => {
+    const job = {
+      job: 'job-1',
+      part: 1,
+      video_id: NEW_VIDEO,
+      status: options.status ?? 'processing',
+      expected_seconds: 600,
+      measured_seconds: null as number | null,
+      previous_video_id: options.previous ?? null,
+      can_restore: options.previous !== undefined,
+      can_youtube: options.youtube ?? false,
+    };
+    const h = harness({
+      env: options.env ?? ENV,
+      rpc: () => ({ ok: true, data: options.allowed ?? true }),
+      bunny: options.bunny ?? (() => video(4, { length: 601 })),
+      service: (name, args) => {
+        if (name === 'lesson_video_jobs_read') return { ok: true, data: [{ ...job }] };
+        if (name === 'settle_lesson_video') {
+          job.status =
+            args.p_outcome === 'ready' ? (options.settleTo ?? 'live') : String(args.p_outcome);
+          job.measured_seconds = args.p_seconds as number | null;
+          return { ok: true, data: job.status };
+        }
+        if (name === 'restore_lesson_video') {
+          const known =
+            args.p_previous === null ? job.can_youtube : args.p_previous === job.previous_video_id;
+          if (!known) return { ok: false, status: 400, code: '22023' };
+          Object.assign(job, { previous_video_id: null, can_restore: false });
+          if (args.p_previous === null) job.can_youtube = false;
+          if (job.status === 'live') job.status = 'reverted';
+          return { ok: true, data: 'reverted' };
+        }
+        return { ok: false, status: 404, code: 'PGRST202' };
+      },
+    });
+    return { h, job };
+  };
+  const video = (status: number, extra: Json = {}) =>
+    new Response(JSON.stringify({ guid: NEW_VIDEO, status, ...extra }), { status: 200 });
+  const ask = (h: Harness, body: Json = {}) =>
+    handleLessonVideoStatus(post({ lessonId: LESSON, job: 'job-1', ...body }), h.deps);
+  const names = (h: Harness) => h.serviceCalls.map((call) => call.name);
+
+  it('mientras Bunny procesa no cambia nada y dice cuánto lleva, sin el id del video', async () => {
+    const { h } = world({ bunny: () => video(3, { encodeProgress: 40, length: 601 }) });
+    const response = await ask(h);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as VideoStatusReply;
+    expect(body).toEqual({
+      parts: [
+        {
+          job: 'job-1',
+          part: 1,
+          state: 'processing',
+          progress: 40,
+          expectedSeconds: 600,
+          measuredSeconds: null,
+          canRestore: false,
+          canYoutube: false,
+        },
+      ],
+      checked: true,
+    });
+    expect(names(h)).toEqual(['lesson_video_jobs_read']);
+    expect(JSON.stringify(body)).not.toContain(NEW_VIDEO);
+    expect(JSON.stringify(body)).not.toContain(API_KEY);
+    expect(h.fetchCalls[0]?.url).toBe(`${BUNNY_API_HOST}/library/${LIBRARY}/videos/${NEW_VIDEO}`);
+  });
+
+  it('cuando Bunny terminó hace el cambio con la duración que midió', async () => {
+    const { h } = world({});
+    const body = (await (await ask(h)).json()) as VideoStatusReply;
+    expect(body.parts[0]).toMatchObject({ state: 'live', measuredSeconds: 601 });
+    expect(h.serviceCalls[1]).toEqual({
+      name: 'settle_lesson_video',
+      args: {
+        p_user: 'user-1',
+        p_job: 'job-1',
+        p_outcome: 'ready',
+        p_seconds: 601,
+        p_confirm: false,
+      },
+    });
+  });
+
+  it('subido, procesando, codificando y los estados nuevos no cuentan como terminado', async () => {
+    for (const status of [1, 2, 3, 7, 8, 99]) {
+      const { h } = world({ bunny: () => video(status) });
+      const body = (await (await ask(h)).json()) as VideoStatusReply;
+      expect(body.parts[0]?.state, String(status)).toBe('processing');
+      expect(names(h), String(status)).toEqual(['lesson_video_jobs_read']);
+    }
+    const { h } = world({ bunny: () => video(0) });
+    const body = (await (await ask(h)).json()) as VideoStatusReply;
+    expect(body.parts[0]?.state).toBe('waiting');
+  });
+
+  it('si Bunny no pudo queda fallido. Si no contesta no se toca nada', async () => {
+    for (const bunny of [() => video(5), () => video(6)]) {
+      const { h, job } = world({ bunny });
+      await ask(h);
+      expect(job.status).toBe('failed');
+    }
+    const down = world({ bunny: () => new Response('', { status: 500 }) });
+    const body = (await (await ask(down.h)).json()) as VideoStatusReply;
+    expect(body).toMatchObject({ checked: false, parts: [{ state: 'processing' }] });
+    expect(down.job.status).toBe('processing');
+    const none = world({ env: { ...ENV, STUDIARE_BUNNY_API_KEY: '' } });
+    expect(await (await ask(none.h)).json()).toMatchObject({ checked: false });
+    expect(none.h.fetchCalls).toEqual([]);
+  });
+
+  it('lo que Bunny no encuentra se ve fallido pero se vuelve a revisar, por si la biblioteca estaba mal puesta', async () => {
+    let fixed = false;
+    const { h, job } = world({
+      bunny: () => (fixed ? video(4, { length: 601 }) : new Response('', { status: 404 })),
+    });
+    const lost = (await (await ask(h)).json()) as VideoStatusReply;
+    expect(lost.parts[0]?.state).toBe('failed');
+    expect(job.status).toBe('processing');
+    expect(names(h)).toEqual(['lesson_video_jobs_read']);
+    fixed = true;
+    const found = (await (await ask(h)).json()) as VideoStatusReply;
+    expect(found.parts[0]?.state).toBe('live');
+  });
+
+  it('una duración que no cuadra espera, y confirmar vuelve a preguntarle a Bunny antes del cambio', async () => {
+    const { h, job } = world({ settleTo: 'review' });
+    const first = (await (await ask(h)).json()) as VideoStatusReply;
+    expect(first.parts[0]?.state).toBe('review');
+    const again = world({ status: 'review' });
+    await ask(again.h, { action: 'confirm', part: 1 });
+    expect(again.job.status).toBe('live');
+    expect(again.h.fetchCalls).toHaveLength(1);
+    expect(again.h.serviceCalls[1]?.args).toMatchObject({ p_outcome: 'ready', p_confirm: true });
+    // Todavía sin terminar, el sí no alcanza
+    const early = world({ status: 'review', bunny: () => video(3) });
+    expect((await ask(early.h, { action: 'confirm', part: 1 })).status).toBe(409);
+    expect(early.job.status).toBe('review');
+    expect(job.status).toBe('review');
+  });
+
+  it('no cancela ni confirma ni regresa la subida de otra persona', async () => {
+    // La subida vigente es job-1. Quien decide vio otra, o no sabe cuál es
+    for (const job of ['job-0', undefined]) {
+      for (const [action, status] of [
+        ['cancel', 'processing'],
+        ['confirm', 'review'],
+        ['restore', 'live'],
+        ['youtube', 'live'],
+      ]) {
+        const { h, job: stored } = world({ status, previous: VIDEO, youtube: true });
+        const response = await ask(h, { action, part: 1, job });
+        expect(response.status, action).toBe(409);
+        expect(names(h), action).toEqual(['lesson_video_jobs_read']);
+        expect(stored.status, action).toBe(status);
+        expect(h.fetchCalls, action).toEqual([]);
+      }
+    }
+    // Quien corta su propia subida manda el id que se le firmó. Si ya hay otra encima no la toca
+    const own = world({});
+    expect(
+      (await ask(own.h, { action: 'cancel', part: 1, job: null, videoId: NEW_VIDEO })).status,
+    ).toBe(200);
+    expect(own.job.status).toBe('canceled');
+    const other = world({});
+    expect(
+      (await ask(other.h, { action: 'cancel', part: 1, job: null, videoId: VIDEO })).status,
+    ).toBe(409);
+    expect(other.job.status).toBe('processing');
+    // Ese id solo sirve para cancelar
+    const confirm = world({ status: 'review' });
+    expect(
+      (await ask(confirm.h, { action: 'confirm', part: 1, job: null, videoId: NEW_VIDEO })).status,
+    ).toBe(409);
+  });
+
+  it('sin duración medida no entra ni con un sí, y vuelve a preguntar por ella al revisar', async () => {
+    const blind = world({ status: 'review', bunny: () => video(4) });
+    const refused = await ask(blind.h, { action: 'confirm', part: 1 });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: 'no_duration' });
+    expect(names(blind.h)).toEqual(['lesson_video_jobs_read']);
+    // Revisar otra vez sin novedad no escribe nada
+    await ask(blind.h);
+    expect(names(blind.h)).not.toContain('settle_lesson_video');
+    const later = world({ status: 'review', bunny: () => video(4, { length: 600 }) });
+    const body = (await (await ask(later.h)).json()) as VideoStatusReply;
+    expect(body.parts[0]).toMatchObject({ state: 'live', measuredSeconds: 600 });
+    expect(later.h.serviceCalls[1]?.args).toMatchObject({ p_seconds: 600, p_confirm: false });
+  });
+
+  it('regresa al Bunny anterior y de ahí a YouTube, también con otra subida encima', async () => {
+    const back = world({ status: 'live', previous: VIDEO, youtube: true });
+    const first = await (await ask(back.h, { action: 'restore', part: 1 })).text();
+    expect((JSON.parse(first) as VideoStatusReply).parts[0]).toMatchObject({
+      state: 'reverted',
+      canRestore: false,
+      canYoutube: true,
+    });
+    expect(first).not.toContain(VIDEO);
+    expect(back.h.fetchCalls[0]?.url).toBe(`${BUNNY_API_HOST}/library/${LIBRARY}/videos/${VIDEO}`);
+    expect(back.h.serviceCalls[1]).toMatchObject({
+      name: 'restore_lesson_video',
+      args: { p_part: 1, p_previous: VIDEO },
+    });
+    const second = (await (
+      await ask(back.h, { action: 'youtube', part: 1 })
+    ).json()) as VideoStatusReply;
+    expect(second.parts[0]?.canYoutube).toBe(false);
+    expect((await ask(back.h, { action: 'youtube', part: 1 })).status).toBe(409);
+
+    const covered = world({ status: 'processing', youtube: true, bunny: () => video(3) });
+    const body = (await (
+      await ask(covered.h, { action: 'youtube', part: 1 })
+    ).json()) as VideoStatusReply;
+    expect(body.parts[0]).toMatchObject({ state: 'processing', canYoutube: false });
+  });
+
+  it('no regresa a un video que Bunny ya no tiene, y YouTube no depende de Bunny', async () => {
+    const gone = world({
+      status: 'live',
+      previous: VIDEO,
+      youtube: true,
+      bunny: () => new Response('', { status: 404 }),
+    });
+    const refused = await ask(gone.h, { action: 'restore', part: 1 });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: 'previous_gone' });
+    expect(names(gone.h)).toEqual(['lesson_video_jobs_read']);
+    expect(gone.job.status).toBe('live');
+    expect((await ask(gone.h, { action: 'youtube', part: 1 })).status).toBe(200);
+
+    const down = world({
+      status: 'live',
+      previous: VIDEO,
+      bunny: () => new Response('', { status: 500 }),
+    });
+    expect((await ask(down.h, { action: 'restore', part: 1 })).status).toBe(502);
+    expect(names(down.h)).toEqual(['lesson_video_jobs_read']);
+    const none = world({
+      status: 'live',
+      previous: VIDEO,
+      youtube: true,
+      env: { ...ENV, STUDIARE_BUNNY_API_KEY: '' },
+    });
+    expect((await ask(none.h, { action: 'restore', part: 1 })).status).toBe(503);
+    expect((await ask(none.h, { action: 'youtube', part: 1 })).status).toBe(200);
+  });
+
+  it('cancela lo pendiente, y contesta conflict si no hay qué', async () => {
+    const nothing = world({ status: 'processing' });
+    expect((await ask(nothing.h, { action: 'restore', part: 1 })).status).toBe(409);
+    expect((await ask(nothing.h, { action: 'youtube', part: 1 })).status).toBe(409);
+    const stop = world({});
+    expect(await (await ask(stop.h, { action: 'cancel', part: 1 })).json()).toEqual({
+      parts: [],
+      checked: true,
+    });
+    expect(stop.job.status).toBe('canceled');
+    // Cancelar no se pone a revisar con Bunny lo que se acaba de cancelar
+    expect(stop.h.fetchCalls).toEqual([]);
+    const seen = world({ status: 'live' });
+    expect((await ask(seen.h, { action: 'cancel', part: 1 })).status).toBe(409);
+  });
+
+  it('quien no administra la clase no llega ni a la base ni a Bunny, y lo mal formado se rechaza', async () => {
+    const { h } = world({ allowed: false });
+    expect((await ask(h)).status).toBe(403);
+    expect(h.serviceCalls).toEqual([]);
+    expect(h.fetchCalls).toEqual([]);
+    const open = world({});
+    expect(
+      (await handleLessonVideoStatus(post({ lessonId: LESSON }, null), open.h.deps)).status,
+    ).toBe(401);
+    for (const body of [
+      { action: 'borrar', part: 1 },
+      { action: 'restore' },
+      { action: 'youtube' },
+      { lessonId: 'x' },
+    ]) {
+      expect((await ask(open.h, body)).status).toBe(400);
+    }
+    expect(open.h.rpcCalls).toEqual([]);
   });
 });

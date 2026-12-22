@@ -403,6 +403,78 @@ describe('aviso final', () => {
   });
 });
 
+describe('el acceso termina a media clase', () => {
+  const play = (frame: HTMLIFrameElement) => {
+    act(() => {
+      for (let second = 0; second <= 16; second += 1) {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: 'https://player.mediadelivery.net',
+            source: frame.contentWindow as MessageEventSource,
+            data: JSON.stringify({
+              context: 'player.js',
+              event: 'timeupdate',
+              value: { seconds: second, duration: 600 },
+            }),
+          }),
+        );
+      }
+    });
+  };
+
+  it.each([
+    ['no_access', 'Ya no puedes ver esta clase'],
+    ['device', 'Tu cuenta se abrió en otro dispositivo'],
+  ] as const)('con %s quita el video y dice qué pasó', async (reason, title) => {
+    const load = vi.fn(() => ok());
+    const report = vi.fn(() => Promise.resolve(reason));
+    render(<LessonPlayer lessonId="L1" load={load} report={report} />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    play(frame);
+    expect(await screen.findByText(title)).toBeVisible();
+    // El marco se desmonta, así que el video deja de sonar y su dirección ya no está en la página
+    expect(screen.queryByTitle('Video de la clase')).toBeNull();
+    expect(document.body.innerHTML).not.toContain('mediadelivery.net');
+    // Comprobar de nuevo le vuelve a preguntar al servidor. Si ya se renovó, la clase regresa
+    fireEvent.click(screen.getByRole('button', { name: 'Comprobar de nuevo' }));
+    expect(await screen.findByTitle('Video de la clase')).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('a una cuenta suspendida no le pide renovar, y al comprobar le dice qué pasó', async () => {
+    const load = vi
+      .fn<() => Promise<PlaybackResult>>()
+      .mockImplementationOnce(() => ok())
+      .mockResolvedValue({ ok: false, reason: 'suspended' });
+    render(
+      <LessonPlayer
+        lessonId="L1"
+        load={load}
+        report={vi.fn(() => Promise.resolve('no_access' as const))}
+      />,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    play(frame);
+    expect(await screen.findByText(/tu cuenta tiene una suspensión/)).toBeVisible();
+    expect(screen.queryByText(/renueva/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Comprobar de nuevo' }));
+    expect(await screen.findByText('Tu cuenta está suspendida')).toBeVisible();
+  });
+
+  it('un aviso que no se pudo guardar no detiene la clase', async () => {
+    const report = vi.fn(() => Promise.resolve(false));
+    render(<LessonPlayer lessonId="L1" load={() => ok()} report={report} />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    play(frame);
+    await act(() => Promise.resolve());
+    expect(report).toHaveBeenCalled();
+    expect(screen.getByTitle('Video de la clase')).toBeInTheDocument();
+  });
+});
+
 describe('parseBridgeMessage', () => {
   it('solo entiende el protocolo de Player.js', () => {
     expect(parseBridgeMessage('{"context":"player.js","event":"ready"}')).toEqual({

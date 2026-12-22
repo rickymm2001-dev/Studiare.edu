@@ -6,6 +6,7 @@ import {
   getQuiz,
   getSubject,
   lessonDeleteCheck,
+  lessonVideoStatus,
   listStudents,
   removeLessonFile,
   saveQuestion,
@@ -250,7 +251,7 @@ describe('uploadLessonVideo', () => {
     vi.unstubAllGlobals();
   });
 
-  // Lo que firma lesson-video-upload. Cuando llega, el servidor ya guardó el id del video nuevo en la clase
+  // Lo que firma lesson-video-upload. Cuando llega, el servidor ya anotó la subida
   const TARGET = {
     videoId: '9a8b7c6d-1111-4222-8333-444455556666',
     part: 1,
@@ -328,6 +329,7 @@ describe('uploadLessonVideo', () => {
       ok: false,
       reason: 'failed',
       incomplete: true,
+      videoId: TARGET.videoId,
     });
   });
 
@@ -344,6 +346,25 @@ describe('uploadLessonVideo', () => {
       ok: false,
       reason: 'aborted',
       incomplete: true,
+      videoId: TARGET.videoId,
     });
+  });
+});
+
+describe('lessonVideoStatus', () => {
+  it('le pregunta a la función del servidor y pasa lo que contesta', async () => {
+    const cloud = cloudWith(
+      () => Promise.resolve({ data: null, error: null }),
+      () => Promise.resolve({ data: { parts: [], checked: true }, error: null }),
+    );
+    expect(await lessonVideoStatus(cloud, { lessonId: 'L' })).toEqual({
+      ok: true,
+      parts: [],
+      checked: true,
+    });
+    expect(cloud.functions.invoke.mock.calls[0]).toEqual([
+      'lesson-video-status',
+      { body: { lessonId: 'L', action: 'check' } },
+    ]);
   });
 });

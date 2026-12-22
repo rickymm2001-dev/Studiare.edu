@@ -263,6 +263,10 @@ psql_run -f "$here/support_and_people_fixes_test.sql"
 # sin correos, sin cuentas nuevas y sin tocar los libros, y el aviso general con su lectura pública. Va antes de
 # access_devices_test.sql, que prende la regla del dispositivo. Prefijo 4b y se deshace entera
 psql_run -f "$here/opening_tools_test.sql"
+# El video nuevo entra solo cuando está listo (20270202000001_video_swap_when_ready.sql). Una subida no toca la clase, el
+# cambio con su duración, la duración que no cuadra, regresar a YouTube y volver a poner el de Bunny, y los permisos. Va
+# antes de access_devices_test.sql, que prende la regla del dispositivo. Prefijo a2f2 y se deshace entera
+psql_run -f "$here/video_swap_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

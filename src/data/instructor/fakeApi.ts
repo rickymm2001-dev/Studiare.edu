@@ -54,6 +54,7 @@ export function fakeApi(overrides: Partial<Record<keyof InstructorApi, unknown>>
     sweepLessonFiles: vi.fn(() => Promise.resolve({ ok: true })),
     removeLessonFile: vi.fn(() => Promise.resolve({ ok: true })),
     uploadLessonVideo: vi.fn(() => Promise.resolve({ ok: true })),
+    lessonVideoStatus: vi.fn(() => Promise.resolve({ ok: true, parts: [], checked: true })),
   };
   const wrapped: Record<string, unknown> = { ...defaults };
   for (const [key, value] of Object.entries(overrides)) {

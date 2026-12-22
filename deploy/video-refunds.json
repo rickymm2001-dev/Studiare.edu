@@ -1,0 +1,10 @@
+{
+  "description": "Video y devoluciones. Una clase a medio pasar a Bunny no se mide para negar ni aceptar una devolución. Trae una migración y ninguna función. Va antes de pasar el primer video a Bunny. No depende del plan video. Detalle en docs/VIDEO.md. Pide el sí de Ricardo",
+  "migrations": [
+    {
+      "file": "supabase/migrations/20270202000002_refund_mixed_videos.sql",
+      "note": "Una clase con unas partes en Bunny y otras en YouTube cuenta como desconocida en la regla de devoluciones, así que esas solicitudes las revisa una persona. Redefine con la misma firma course_order_watch_stats de 20270110000001 y repone su revoke. No toca cobros, órdenes, saldos ni solicitudes, no crea tablas y es idempotente."
+    }
+  ],
+  "functions": []
+}

@@ -6,6 +6,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { functionErrorCode } from '@/data/payments/functionError';
+import {
+  lessonVideoStatus as askVideoStatus,
+  type VideoStatusInput,
+} from '@/data/video/videoStatus';
 import { requestVideoUpload, uploadVideoDirect } from '@/data/video/videoUpload';
 import {
   EarningsRowSchema,
@@ -934,14 +938,19 @@ export async function sweepLessonFiles(cloud: InstructorCloud): Promise<FileResu
 export type VideoFailure =
   'forbidden' | 'not_configured' | 'unauthorized' | 'provider' | 'failed' | 'aborted';
 /**
- * incomplete es que el servidor ya había apuntado esa parte de la clase al video nuevo cuando la subida falló o se
- * canceló. Esa parte quedó con un video que no existe completo, y hay que volver a subirlo. Con false la clase no cambió
+ * incomplete es que el servidor ya había anotado la subida cuando falló o se canceló. La clase sigue con el video que
+ * tenía, pero queda un archivo a medias en Bunny. Con false no quedó nada
  */
-export type VideoResult = { ok: true } | { ok: false; reason: VideoFailure; incomplete: boolean };
+export type VideoResult =
+  | { ok: true }
+  | { ok: false; reason: VideoFailure; incomplete: false }
+  /** videoId es el que se firmó para esta subida. Sirve para cancelar esa y no la de otra persona */
+  | { ok: false; reason: VideoFailure; incomplete: true; videoId: string };
 
 /**
- * Sube el video con la subida de C1, tal cual. lesson-video-upload crea el video en Bunny y guarda su id, y el
- * archivo va directo del navegador a Bunny, sin pasar por nuestro servidor
+ * Sube el video con la subida de C1, tal cual. lesson-video-upload crea el video en Bunny y anota la subida,
+ * y el archivo va directo del navegador a Bunny, sin pasar por nuestro servidor. La clase no cambia aquí. Cambia cuando
+ * lesson-video-status ve que Bunny terminó de procesarlo
  */
 export async function uploadLessonVideo(
   cloud: InstructorCloud,
@@ -969,6 +978,15 @@ export async function uploadLessonVideo(
     ...(input.signal ? { signal: input.signal } : {}),
   });
   if (sent.ok) return { ok: true };
-  // La firma llegó, así que el id nuevo ya está guardado en la clase y el archivo no terminó de subir
-  return { ok: false, reason: sent.reason === 'aborted' ? 'aborted' : 'failed', incomplete: true };
+  // La firma llegó, así que la subida ya está anotada y el archivo no terminó de llegar
+  return {
+    ok: false,
+    reason: sent.reason === 'aborted' ? 'aborted' : 'failed',
+    incomplete: true,
+    videoId: target.target.videoId,
+  };
 }
+
+/** En qué va el video nuevo de cada parte de la clase, y confirmarlo, dejarlo o regresar al anterior */
+export const lessonVideoStatus = (cloud: InstructorCloud, input: VideoStatusInput) =>
+  askVideoStatus(cloud as SupabaseClient, input);

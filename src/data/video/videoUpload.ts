@@ -1,8 +1,8 @@
 // Subida directa del video a Bunny desde el navegador del instructor (C1, docs/VIDEO.md). El panel del instructor
 // (D1) llama a requestVideoUpload con la clase y la parte, y después a uploadVideoDirect con el archivo. El archivo
 // va de su navegador a Bunny con el protocolo TUS y nunca pasa por nuestro servidor. La función
-// lesson-video-upload ya guardó el id del video en lesson_assets al crearlo, así que la subida solo manda los
-// bytes. Sin pantalla aquí.
+// lesson-video-upload anota la subida y no cambia la clase. El video entra cuando lesson-video-status ve que Bunny
+// terminó con él (videoStatus.ts). Sin pantalla aquí.
 //
 // El cliente TUS es mínimo a propósito, para no sumar una librería a la aplicación. Crea la subida, manda el
 // archivo por partes y, si se corta, pregunta cuánto llevaba Bunny y sigue. Su funcionamiento contra el servicio

@@ -1,5 +1,5 @@
 {
-  "description": "A2, pregrado. Las cuarenta y cuatro migraciones de pregrado en el orden de su fecha (20261201000001 a 20270111000004) y las Edge Functions de pregrado, las ocho nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload, create-course-checkout, course-refund y create-plan-checkout) y las doce que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
+  "description": "A2, pregrado. Las cuarenta y cuatro migraciones de pregrado en el orden de su fecha (20261201000001 a 20270111000004) y las Edge Functions de pregrado, las ocho nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload, create-course-checkout, course-refund y create-plan-checkout) y las que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). No lleva create-checkout, create-portal-session ni cancel-subscription, que se retiraron el 21 de diciembre de 2026 y contestan 410 a propósito. No sirve para aplicar un solo bloque, porque aplica todo lo que falte y publica todas sus funciones. El cambio de video va en su plan, video. Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
   "migrations": [
     {
       "file": "supabase/migrations/20261201000001_access_devices.sql",
@@ -373,6 +373,14 @@
     {
       "file": "supabase/migrations/20270122000006_support_and_people_fixes.sql",
       "note": "Seguimiento sin sesión en vivo, grupos de estudio que el equipo corrige y el saldo de comisiones como freno de eliminar una cuenta, de la auditoría del 18 de diciembre de 2026. Redefine con la misma firma public_course_support de 20270116000001 (has_live ya solo es verdadero si el curso tiene guardado el enlace de su sesión semanal, antes era verdadero siempre), account_delete_blocker de 20270118000003 (el mismo cuerpo más el freno has_commission_balance al final, cuando la suma del libro de comisiones de esa cuenta no es cero) y admin_delete_user de 20270118000003 (solo suma el texto de ese freno). my_course_support de 20270116000001 gana una columna al final, has_live, así que se quita con drop function if exists y se vuelve a crear enseguida con sus permisos. Agrega staff_rename_study_group, staff_study_group_members, staff_remove_group_member y staff_dissolve_study_group, con la misma puerta de staff_set_group_live (el instructor del curso o un administrador), nota obligatoria y renglón en la bitácora, y las ayudas internas support_staff_group_subject y support_staff_note. Suma tres tipos al CHECK de la bitácora del panel sin reemplazar la lista (study_group_renamed, study_group_member_removed y study_group_dissolved). Sacar a un integrante borra su renglón de study_group_members, igual que cuando el alumno sale por su cuenta, y le cambia el código al grupo. Deshacer un grupo saca a todos y lo archiva, nunca lo borra. commission_ledger y la bitácora siguen siendo solo de agregar, y no hay montos escritos. Sin tablas ni datos, y es idempotente. Va después de 20270116000001 y de 20270118000003. Si 20270118000003 se vuelve a correr, después va esta. 20270116000001 ya no se puede volver a correr sola después de esta, porque my_course_support cambió lo que devuelve. No hay que volver a publicar ninguna Edge Function. La página se puede publicar antes. Sin la migración has_live sigue llegando verdadero y todo se ve como hoy, y las acciones de los grupos avisan que llegan con la próxima actualización del servidor. Efecto al aplicarla. Los cursos con seguimiento prendido y sin enlace de sesión dejan de anunciar la sesión en vivo, y una cuenta con saldo de comisiones ya no se puede eliminar hasta saldarlo. Su archivo no lleva comprobación al final, lo que hace lo revisa support_and_people_fixes_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270202000001_video_swap_when_ready.sql",
+      "note": "El video nuevo de una clase entra solo cuando Bunny ya lo tiene listo. Agrega lesson_video_jobs (una fila por subida, con en qué va, la duración esperada y la medida y el video anterior, sin permisos de tabla y con RLS sin políticas), settle_lesson_video, restore_lesson_video y lesson_video_jobs_read (solo con la llave de servicio) y admin_video_moves (la lista del administrador, sin ids de video). Redefine con la misma firma register_lesson_video, que ya no cambia el video de la clase, solo anota la subida. No borra videos ni toca youtube_id. Está aquí para que este plan se pueda volver a correr, porque redefine una función de lesson_video_progress. Para aplicarla sola se usa el plan video. Sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270202000002_refund_mixed_videos.sql",
+      "note": "Una clase con unas partes en Bunny y otras en YouTube cuenta como desconocida en la regla de devoluciones, así que esas solicitudes las revisa una persona. Redefine con la misma firma course_order_watch_stats de 20270110000001 y repone su revoke. No toca cobros, órdenes, saldos ni solicitudes, no crea tablas y es idempotente. Está aquí para que este plan se pueda volver a correr, porque redefine una función de course_approval. Para aplicarla sola se usa el plan video-refunds. Sin aplicar. Pide el sí de Ricardo"
     }
   ],
   "functions": [
@@ -420,21 +428,6 @@
       "slug": "payment-webhook-mercadopago",
       "verifyJwt": false,
       "note": "Se vuelve a publicar con payments.ts y runtime.ts nuevos. Se identifica con su firma"
-    },
-    {
-      "slug": "create-checkout",
-      "verifyJwt": true,
-      "note": "Se vuelve a publicar con stripe.ts y runtime.ts nuevos. Mismo verify_jwt de siempre"
-    },
-    {
-      "slug": "create-portal-session",
-      "verifyJwt": true,
-      "note": "Se vuelve a publicar con runtime.ts nuevo. Mismo verify_jwt de siempre"
-    },
-    {
-      "slug": "cancel-subscription",
-      "verifyJwt": true,
-      "note": "Se vuelve a publicar con runtime.ts nuevo. Mismo verify_jwt de siempre"
     },
     {
       "slug": "send-emails",

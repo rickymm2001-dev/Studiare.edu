@@ -1,8 +1,9 @@
-// Video de las clases (C1 del plan de pregrado, docs/VIDEO.md). Tres funciones del servidor
+// Video de las clases (C1 del plan de pregrado, docs/VIDEO.md). Cuatro funciones del servidor
 //   lesson-playback      entrega la reproducción. Solo con acceso vigente. Sin acceso no sale ni el id del video
 //   lesson-progress      guarda lo que el reproductor avisa que se vio
 //   lesson-video-upload  crea el video en Bunny y da lo necesario para que el navegador del instructor lo suba directo
-// y, de C2, una cuarta
+//   lesson-video-status  dice en qué va esa subida y, cuando Bunny terminó, la pone en lugar del video anterior
+// y, de C2, una más
 //   lesson-file          entrega un PDF o una imagen de una clase con una dirección de Storage firmada por 60 segundos
 //
 // Quién llama a qué. El navegador manda el token de su sesión. La función lo comprueba con Supabase Auth y llama
@@ -398,8 +399,9 @@ export async function handleLessonVideoUpload(
   if (videoId === null || !BUNNY_ID.test(videoId))
     return reply(deps, request, { error: 'provider' }, 502);
 
-  // Guardar el id en lesson_assets. Lo escribe solo el servidor, con su llave, a nombre de quien sube, y la base
-  // vuelve a comprobar que ese usuario administra la clase. Si falla se borra el video recién creado, para no
+  // Anotar la subida. No cambia el video de la clase, que sigue con el que tenía hasta que lesson-video-status vea que
+  // Bunny terminó con este. Lo escribe solo el servidor, con su llave, a nombre de quien sube, y la base vuelve a
+  // comprobar que ese usuario administra la clase. Si falla se borra el video recién creado, para no
   // dejar videos huérfanos
   const saved = await deps.serviceRpc('register_lesson_video', {
     p_user: userId,
@@ -435,6 +437,307 @@ export async function handleLessonVideoUpload(
       },
     },
     expiresAt: new Date(expires * 1000).toISOString(),
+  };
+  return reply(deps, request, out, 200);
+}
+
+// ---------------------------------------------------------------------------------------------
+// En qué va lo que se subió, y el cambio (lesson-video-status)
+//
+// Bunny tarda en procesar un video. Mientras tanto la clase sigue con el que tenía. Esta función le pregunta a Bunny
+// cómo va cada subida pendiente y, cuando dice que terminó, le pide a la base que haga el cambio. La base compara la
+// duración que midió Bunny con la que tenía la clase, y si no se parecen no cambia nada hasta que alguien lo confirme.
+// El id del video nunca sale de aquí
+
+/** waiting es que a Bunny no le ha llegado el archivo completo */
+export type VideoPartState = 'waiting' | 'processing' | 'review' | 'live' | 'failed' | 'reverted';
+
+export interface VideoPartStatus {
+  /** De cuál subida se habla. No es el id del video en Bunny. Se manda de vuelta al decidir algo sobre ella */
+  job: string;
+  part: number;
+  state: VideoPartState;
+  /** Avance del procesamiento, de 0 a 100. null cuando no aplica o no se sabe */
+  progress: number | null;
+  expectedSeconds: number | null;
+  measuredSeconds: number | null;
+  /** Se puede regresar al video de Bunny que había justo antes */
+  canRestore: boolean;
+  /** Hoy se ve desde Bunny y conserva su video de YouTube, así que se puede regresar a él */
+  canYoutube: boolean;
+}
+
+export interface VideoStatusReply {
+  parts: VideoPartStatus[];
+  /** false cuando no se pudo preguntar a Bunny por alguna. Lo que se ve es lo último que se supo */
+  checked: boolean;
+}
+
+interface VideoJob {
+  job: string;
+  part: number;
+  videoId: string;
+  status: string;
+  expectedSeconds: number | null;
+  measuredSeconds: number | null;
+  canRestore: boolean;
+  canYoutube: boolean;
+  /** El video de Bunny que había antes del que se ve hoy. Nunca sale de aquí */
+  previousVideoId: string | null;
+}
+
+type BunnyState =
+  | { kind: 'waiting' }
+  | { kind: 'processing'; progress: number | null }
+  | { kind: 'ready'; seconds: number | null }
+  | { kind: 'failed' }
+  /** Bunny no lo encuentra. Pudo borrarse, o el número de biblioteca está mal puesto */
+  | { kind: 'missing' }
+  /** No se pudo preguntar. No dice nada del video */
+  | { kind: 'unknown' };
+
+const numberOf = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+function jobsOf(data: unknown): VideoJob[] {
+  return asArray(data).flatMap((entry) => {
+    const row = asRecord(entry);
+    const job = asString(row.job);
+    const part = intIn(row.part, 1, 20);
+    const videoId = asString(row.video_id);
+    const status = asString(row.status);
+    if (job === null || part === null || status === null) return [];
+    if (videoId === null || !BUNNY_ID.test(videoId)) return [];
+    return [
+      {
+        job,
+        part,
+        videoId,
+        status,
+        expectedSeconds: numberOf(row.expected_seconds),
+        measuredSeconds: numberOf(row.measured_seconds),
+        canRestore: row.can_restore === true,
+        canYoutube: row.can_youtube === true,
+        previousVideoId: asString(row.previous_video_id),
+      },
+    ];
+  });
+}
+
+/**
+ * Los estados que documenta Bunny (GET /library/{id}/videos/{id}). 0 creado, 1 subido, 2 procesando, 3 codificando,
+ * 4 terminado, 5 error y 6 subida fallida. Solo 4 es terminado. Cualquier otro sigue en camino
+ */
+async function askBunny(
+  deps: VideoDeps,
+  libraryId: string,
+  apiKey: string,
+  videoId: string,
+): Promise<BunnyState> {
+  try {
+    const response = await deps.fetch(`${BUNNY_API_HOST}/library/${libraryId}/videos/${videoId}`, {
+      method: 'GET',
+      headers: { AccessKey: apiKey, accept: 'application/json' },
+    });
+    if (response.status === 404) {
+      deps.log('lesson-video-status: Bunny no encuentra un video de esta biblioteca');
+      return { kind: 'missing' };
+    }
+    if (!response.ok) {
+      deps.log(`lesson-video-status: Bunny respondió ${String(response.status)}`);
+      return { kind: 'unknown' };
+    }
+    const video = asRecord(await response.json());
+    const status = numberOf(video.status);
+    if (status === null) return { kind: 'unknown' };
+    if (status === 0) return { kind: 'waiting' };
+    if (status === 5 || status === 6) return { kind: 'failed' };
+    if (status !== 4) return { kind: 'processing', progress: numberOf(video.encodeProgress) };
+    const length = numberOf(video.length);
+    return { kind: 'ready', seconds: length !== null && length > 0 ? Math.round(length) : null };
+  } catch {
+    deps.log('lesson-video-status: no se pudo hablar con Bunny');
+    return { kind: 'unknown' };
+  }
+}
+
+const VISIBLE_STATES: readonly VideoPartState[] = [
+  'processing',
+  'review',
+  'live',
+  'failed',
+  'reverted',
+];
+
+export async function handleLessonVideoStatus(
+  request: Request,
+  deps: VideoDeps,
+): Promise<Response> {
+  const what = 'lesson-video-status';
+  const opened = await gate(request, deps);
+  if ('response' in opened) return opened.response;
+  const { body, authorization, userId } = opened;
+  const lessonId = asString(body.lessonId);
+  const action = asString(body.action) ?? 'check';
+  const part = intIn(body.part, 1, 20);
+  if (
+    lessonId === null ||
+    !UUID.test(lessonId) ||
+    !['check', 'confirm', 'cancel', 'restore', 'youtube'].includes(action) ||
+    (action !== 'check' && part === null)
+  ) {
+    return reply(deps, request, { error: 'invalid' }, 400);
+  }
+
+  const allowed = await deps.rpc(authorization, 'can_manage_lesson', { p_lesson: lessonId });
+  if (!allowed.ok) return failureOf(deps, request, allowed, what);
+  if (allowed.data !== true) return reply(deps, request, { error: 'forbidden' }, 403);
+
+  const readJobs = () =>
+    deps.serviceRpc('lesson_video_jobs_read', { p_user: userId, p_lesson: lessonId });
+  const settle = (job: VideoJob, outcome: string, seconds: number | null, confirm: boolean) =>
+    deps.serviceRpc('settle_lesson_video', {
+      p_user: userId,
+      p_job: job.job,
+      p_outcome: outcome,
+      p_seconds: seconds,
+      p_confirm: confirm,
+    });
+
+  const libraryId = (deps.env.STUDIARE_BUNNY_LIBRARY_ID ?? '').trim();
+  const apiKey = (deps.env.STUDIARE_BUNNY_API_KEY ?? '').trim();
+  const configured = apiKey !== '' && LIBRARY_ID.test(libraryId);
+
+  let read = await readJobs();
+  if (!read.ok) return failureOf(deps, request, read, what);
+  let jobs = jobsOf(read.data);
+  let changed = false;
+  const target = jobs.find((item) => item.part === part);
+  // Se decide sobre la subida que la persona vio, no sobre la más nueva. Otra persona pudo subir a la misma parte mientras
+  // tanto. Quien canceló la suya a medias todavía no sabe cuál es, pero conoce el id que se le firmó
+  const ownUpload =
+    action === 'cancel' && target !== undefined && asString(body.videoId) === target.videoId;
+  if (action !== 'check' && !ownUpload && asString(body.job) !== (target?.job ?? null)) {
+    return reply(deps, request, { error: 'conflict' }, 409);
+  }
+
+  if (action === 'restore' || action === 'youtube') {
+    const previous = action === 'restore' ? (target?.previousVideoId ?? null) : null;
+    if (action === 'restore' && previous === null) {
+      return reply(deps, request, { error: 'conflict' }, 409);
+    }
+    if (previous !== null) {
+      // Los videos que ya no se usan se borran a mano en Bunny. Regresar a uno borrado dejaría la clase sin video. YouTube
+      // no se comprueba, porque no depende de Bunny
+      if (!configured) return reply(deps, request, { error: 'not_configured' }, 503);
+      const state = await askBunny(deps, libraryId, apiKey, previous);
+      if (state.kind === 'unknown') return reply(deps, request, { error: 'provider' }, 502);
+      if (state.kind !== 'ready') return reply(deps, request, { error: 'previous_gone' }, 409);
+    }
+    const restored = await deps.serviceRpc('restore_lesson_video', {
+      p_user: userId,
+      p_lesson: lessonId,
+      p_part: part,
+      p_previous: previous,
+    });
+    if (!restored.ok) {
+      // 22023 es que no hay un cambio que deshacer o que antes no había otro video
+      if (restored.code === '22023') return reply(deps, request, { error: 'conflict' }, 409);
+      return failureOf(deps, request, restored, what);
+    }
+    changed = true;
+  }
+
+  if (action === 'cancel' || action === 'confirm') {
+    const open: readonly string[] =
+      action === 'cancel' ? ['processing', 'review', 'failed'] : ['review', 'reverted'];
+    if (!target || !open.includes(target.status)) {
+      return reply(deps, request, { error: 'conflict' }, 409);
+    }
+    let seconds: number | null = null;
+    if (action === 'confirm') {
+      // Un sí de la persona no basta. Bunny tiene que seguir teniendo el video terminado
+      if (!configured) return reply(deps, request, { error: 'not_configured' }, 503);
+      const state = await askBunny(deps, libraryId, apiKey, target.videoId);
+      if (state.kind === 'unknown') return reply(deps, request, { error: 'provider' }, 502);
+      if (state.kind !== 'ready') return reply(deps, request, { error: 'conflict' }, 409);
+      // Sin saber cuánto dura no se pone, ni con un sí. El avance y las devoluciones se calculan con esa duración
+      if (state.seconds === null) return reply(deps, request, { error: 'no_duration' }, 409);
+      seconds = state.seconds;
+    }
+    const done = await settle(
+      target,
+      action === 'cancel' ? 'canceled' : 'ready',
+      seconds,
+      action === 'confirm',
+    );
+    if (!done.ok) return failureOf(deps, request, done, what);
+    changed = true;
+  }
+
+  // Lo que sigue pendiente, y lo que terminó sin que Bunny dijera cuánto dura, por si ya lo sabe. Cancelar una no impide
+  // revisar las demás
+  const unmeasured = (job: VideoJob) => job.status === 'review' && job.measuredSeconds === null;
+  const pending = jobs.filter(
+    (job) =>
+      (job.status === 'processing' || unmeasured(job)) &&
+      !((action === 'cancel' || action === 'confirm') && job.part === part),
+  );
+  const live = new Map<number, BunnyState>();
+  if (configured) {
+    const states = await Promise.all(
+      pending.map((job) => askBunny(deps, libraryId, apiKey, job.videoId)),
+    );
+    for (const [index, job] of pending.entries()) {
+      const state: BunnyState = states[index] ?? { kind: 'unknown' };
+      live.set(job.part, state);
+      if (state.kind !== 'ready' && state.kind !== 'failed') continue;
+      if (unmeasured(job) && state.kind === 'ready' && state.seconds === null) continue;
+      const done = await settle(
+        job,
+        state.kind,
+        state.kind === 'ready' ? state.seconds : null,
+        false,
+      );
+      if (!done.ok) return failureOf(deps, request, done, what);
+      changed = true;
+    }
+  } else if (pending.length > 0) {
+    deps.log(`${what}: faltan STUDIARE_BUNNY_LIBRARY_ID o STUDIARE_BUNNY_API_KEY`);
+  }
+  if (changed) {
+    read = await readJobs();
+    if (!read.ok) return failureOf(deps, request, read, what);
+    jobs = jobsOf(read.data);
+  }
+
+  const parts = jobs.flatMap((job): VideoPartStatus[] => {
+    const known = VISIBLE_STATES.find((state) => state === job.status);
+    if (known === undefined) return [];
+    const now = live.get(job.part);
+    return [
+      {
+        job: job.job,
+        part: job.part,
+        // Lo que Bunny no encuentra se enseña como fallido pero no se guarda así, porque con un número de biblioteca mal
+        // puesto saldrían así todas. Al corregirlo, la siguiente revisión lo recupera
+        state:
+          known === 'processing' && now?.kind === 'waiting'
+            ? 'waiting'
+            : known === 'processing' && now?.kind === 'missing'
+              ? 'failed'
+              : known,
+        progress: known === 'processing' && now?.kind === 'processing' ? now.progress : null,
+        expectedSeconds: job.expectedSeconds,
+        measuredSeconds: job.measuredSeconds,
+        canRestore: job.canRestore,
+        canYoutube: job.canYoutube,
+      },
+    ];
+  });
+  const out: VideoStatusReply = {
+    parts,
+    checked: pending.every((job) => (live.get(job.part)?.kind ?? 'unknown') !== 'unknown'),
   };
   return reply(deps, request, out, 200);
 }

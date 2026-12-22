@@ -14,6 +14,8 @@ export interface ContentCall {
 export interface ContentServer {
   calls: ContentCall[];
   callsTo: (name: string) => ContentCall[];
+  /** De dónde se ve el video de una clase. Una clase que no está aquí no muestra video en el panel */
+  videos: Map<string, 'youtube' | 'bunny'>;
 }
 
 type Scope = 'lesson' | 'block' | 'subject';
@@ -44,6 +46,7 @@ export async function installContentServer(
 ): Promise<ContentServer> {
   const { world } = courses;
   const calls: ContentCall[] = [];
+  const videos: ContentServer['videos'] = new Map();
   let created = 0;
   const newId = () => {
     created += 1;
@@ -181,6 +184,7 @@ export async function installContentServer(
     },
     instr_get_lesson: (args) => {
       const lesson = need(world.lessons.find((row) => row.id === args.p_lesson));
+      const video = videos.get(lesson.id);
       return {
         id: lesson.id,
         block_id: lesson.blockId,
@@ -190,14 +194,28 @@ export async function installContentServer(
         duration_seconds: lesson.durationSeconds,
         status: lesson.status,
         is_free_sample: lesson.isFreeSample,
-        assets: lesson.materials.map((material) => ({
-          id: material.id,
-          kind: material.kind,
-          part: material.part,
-          title: material.title,
-          duration_seconds: null,
-          source: 'storage',
-        })),
+        assets: [
+          ...(video
+            ? [
+                {
+                  id: uuid(98, 1),
+                  kind: 'video',
+                  part: 1,
+                  title: '',
+                  duration_seconds: lesson.durationSeconds,
+                  source: video,
+                },
+              ]
+            : []),
+          ...lesson.materials.map((material) => ({
+            id: material.id,
+            kind: material.kind,
+            part: material.part,
+            title: material.title,
+            duration_seconds: null,
+            source: 'storage',
+          })),
+        ],
       };
     },
     instr_set_status: (args) => {
@@ -375,5 +393,5 @@ export async function installContentServer(
     }
   });
 
-  return { calls, callsTo: (name) => calls.filter((call) => call.name === name) };
+  return { calls, videos, callsTo: (name) => calls.filter((call) => call.name === name) };
 }

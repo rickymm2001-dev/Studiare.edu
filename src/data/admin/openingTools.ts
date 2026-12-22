@@ -89,7 +89,7 @@ export interface OpeningToolsApi {
 /** PostgREST no encuentra la función, o la base dice que no existe */
 const MISSING_FUNCTION_CODES = new Set(['PGRST202', '42883']);
 
-function failureOf(error: unknown): OpeningResult<never> {
+export function failureOf(error: unknown): OpeningResult<never> {
   const { code, hint } = (error ?? {}) as { code?: string; hint?: string | null };
   if (code !== undefined && MISSING_FUNCTION_CODES.has(code)) {
     return { ok: false, reason: 'unavailable' };

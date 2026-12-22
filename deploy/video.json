@@ -1,0 +1,16 @@
+{
+  "description": "Video. El video nuevo de una clase entra solo cuando Bunny ya lo tiene listo. Trae una migración y una función, y nada más. No toca correos, cobros ni las funciones retiradas del ENARM. Va sobre una base que ya tiene lesson_video_progress. Antes de correrlo se revisa que npm run test:sql pase en GitHub y que ninguna clase se vea ya desde Bunny. Detalle en docs/VIDEO.md. Pide el sí de Ricardo",
+  "migrations": [
+    {
+      "file": "supabase/migrations/20270202000001_video_swap_when_ready.sql",
+      "note": "Agrega lesson_video_jobs y las funciones que cambian, confirman y regresan un video, y redefine register_lesson_video con la misma firma para que ya no cambie la clase al empezar una subida. No borra videos ni toca youtube_id"
+    }
+  ],
+  "functions": [
+    {
+      "slug": "lesson-video-status",
+      "verifyJwt": true,
+      "note": "Dice en qué va el video que se subió a una clase y, cuando Bunny lo termina, lo pone en lugar del anterior. También confirma una duración que no cuadra, cancela y regresa al video anterior. Solo quien administra la clase. Lee STUDIARE_BUNNY_LIBRARY_ID y STUDIARE_BUNNY_API_KEY. Va después de 20270202000001_video_swap_when_ready.sql."
+    }
+  ]
+}

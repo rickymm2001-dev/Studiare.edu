@@ -21,10 +21,11 @@ has_access solo está concedida a service_role. Se eligió una función nueva co
 
 - lesson-playback. La llama el reproductor (LessonPlayer). Con verify_jwt activo
 - lesson-progress. La llama el reproductor cada 15 segundos de video visto y al pausar, igual con Bunny que con YouTube. Con verify_jwt activo
-- lesson-video-upload. La llamará el panel del instructor (D1). Pregunta can_manage_lesson con el token del instructor, y solo entonces crea el video en Bunny. El id lo guarda register_lesson_video con la llave de servicio y a nombre de ese instructor, y la base vuelve a comprobar que administra la clase. Después devuelve la firma de la subida. Con verify_jwt activo
-- Las tres leen los secretos de abajo y nada más, y las tres contestan sin caché y con CORS limitado al origen de la app
+- lesson-video-upload. La llamará el panel del instructor (D1). Pregunta can_manage_lesson con el token del instructor, y solo entonces crea el video en Bunny. La subida la anota register_lesson_video con la llave de servicio y a nombre de ese instructor, sin tocar el video de la clase (sección 11), y la base vuelve a comprobar que administra la clase. Después devuelve la firma de la subida. Con verify_jwt activo
+- lesson-video-status. La llaman el panel del instructor y la herramienta de mudanza del administrador. Pregunta can_manage_lesson con el token de quien la usa, le pregunta a Bunny cómo va cada subida pendiente de esa clase y, si terminó, hace el cambio. También confirma, cancela, regresa al video de Bunny anterior y regresa a YouTube. Quien decide manda de cuál subida habla, y si ya hay otra encima no se toca nada. Con verify_jwt activo. No regresa ids de video
+- Las cuatro leen los secretos de abajo y nada más, y las cuatro contestan sin caché y con CORS limitado al origen de la app
 
-Funciones de la base, todas con el token del usuario y ninguna concedida a anon. lesson_playback_grant, record_lesson_progress, my_lesson_progress y set_lesson_seen a authenticated. register_lesson_video, lesson_watch_percent y lesson_playback_count solo a service_role. Un disparador en lesson_assets impide que authenticated escriba bunny_video_id (el admin y el servidor sí), y un índice único impide que un mismo id de Bunny esté en dos filas. Así un instructor no puede apuntar su clase al video de otra materia. Para YouTube no hay índice único, porque una clase y su muestra pueden compartir video.
+Funciones de la base, todas con el token del usuario y ninguna concedida a anon. lesson_playback_grant, record_lesson_progress, my_lesson_progress y set_lesson_seen a authenticated. register_lesson_video, settle_lesson_video, restore_lesson_video, lesson_video_jobs_read, lesson_watch_percent y lesson_playback_count solo a service_role. Un disparador en lesson_assets impide que authenticated escriba bunny_video_id (el admin y el servidor sí), y un índice único impide que un mismo id de Bunny esté en dos filas. Así un instructor no puede apuntar su clase al video de otra materia. Para YouTube no hay índice único, porque una clase y su muestra pueden compartir video.
 
 Cada entrega concedida por lesson_playback_grant queda en lesson_playback_log, con una fila por usuario, clase y parte cada minuto como mucho para que llamar en bucle no la haga crecer. Es una bitácora que solo se agrega (un disparador bloquea UPDATE, DELETE y TRUNCATE) y que lee solo el admin. También deja rastro el modo YouTube. B2 usa lesson_playback_count(alumno, clase), que no cuenta las entregas al equipo, como evidencia aunque el progreso diga cero.
 
@@ -69,6 +70,7 @@ Aviso para C2. Las miniaturas de Bunny se piden con el id del video. No se usan 
 - Manda segundos nuevos y la posición más lejana. La base los topa con el tiempo real transcurrido (2.5 segundos de video por segundo real, más 5), no deja avisos con menos de 3 segundos de diferencia y nunca baja nada
 - La duración que topa lo guardado es la de lesson_assets.duration_seconds, y si falta la de lessons.duration_seconds. Si no hay ninguna, la que cuenta el reproductor, y solo sirve de tope. El porcentaje nunca divide entre una duración que mandó el navegador
 - lesson_watch_percent(alumno, clase) da el porcentaje de 0 a 100. Si todas las partes tienen duración en lesson_assets, suma lo visto de cada una topado con la suya. Si no, usa la duración de la clase. Si no hay ninguna devuelve null, que significa desconocido. B2 trata desconocido como no elegible para devolución automática y lo pasa a revisión humana
+- Si el acceso termina a media clase, el aviso siguiente contesta no_access y la página quita el video. Ayuda a quien usa la app de buena fe, pero no es un candado. Quien bloquee esos avisos en su navegador sigue viendo lo que ya cargó, hasta donde Bunny lo deje. Con la cuenta real hay que medir cuánto vive una reproducción abierta después de vencer su dirección (sección 7, punto 4)
 - El último aviso al cerrar o esconder la pestaña sale con fetch keepalive, con el token de la última sesión conocida. Dos primeros avisos a la vez no chocan, porque el segundo conserva el máximo de cada valor
 - Sin probar en SQL, porque no se puede emular la carrera en una sola sesión. El primer aviso se escribe con insert on conflict do update tomando el máximo
 
@@ -87,7 +89,7 @@ Migración 20270121000009_lesson_seen_marks.sql. No está aplicada a la base rea
 - Lo que el límite no impide. Alguien que deja una pestaña mandando avisos durante el tiempo real que dura la clase termina con la clase vista sin haberla visto. No hay forma de distinguirlo desde el servidor con un marco de YouTube, y con Bunny pasa lo mismo. El progreso sirve para que el alumno sepa dónde va, no como prueba de que estudió
 - El porcentaje. lesson_watch_percent ahora cuenta las partes con video de YouTube igual que las de Bunny, y sigue sin dividir entre una duración que mandó el navegador. Con duración en lesson_assets o en lessons hay porcentaje. Sin ninguna devuelve null
 - Para la pantalla del alumno, y solo para ella, my_lesson_progress completa ese null con la duración que contó el reproductor cuando todas las partes tienen una. Es un dato del navegador, así que no entra a devoluciones ni al panel del instructor
-- Devoluciones. La regla del 10 por ciento (course_order_watch_stats) no cambió. Sigue contando solo las partes con video de Bunny, y una orden con clases que solo tienen YouTube sigue pasando a revisión humana. Lo que sí cambia es que lesson_progress ya trae filas de esas clases, así que quien revisa tiene el dato a la vista
+- Devoluciones. La regla del 10 por ciento (course_order_watch_stats) no cambió. Sigue contando solo las partes con video de Bunny, y una orden con clases que solo tienen YouTube sigue pasando a revisión humana. Con 20270202000002_refund_mixed_videos.sql también pasa a revisión la orden que tenga una clase con unas partes en Bunny y otras en YouTube (sección 11). Lo que sí cambia es que lesson_progress ya trae filas de esas clases, así que quien revisa tiene el dato a la vista
 - Si la función lesson-playback se publica antes que la migración, el reproductor manda avisos que la base contesta con no_video. El cliente deja de mandar avisos de esa parte hasta la siguiente vez que pide el video, y lo visto sigue guardándose en el dispositivo. No se rompe nada, pero no se guarda progreso en el servidor. El orden correcto es migración primero y función después
 
 ### Marcar como vista
@@ -106,25 +108,43 @@ Migración 20270121000009_lesson_seen_marks.sql. No está aplicada a la base rea
 - Lo que ve el alumno es el mayor entre lo que guardó el servidor y lo que guardó su dispositivo (src/features/video/localWatch.ts). Así el avance que ya veía en el temario no retrocede el día que el servidor empieza a contar, y la pantalla sirve sin red. Lo del dispositivo mide hasta dónde llegó la barra, nunca sale del navegador y no cuenta para nada del servidor
 - Si el servidor todavía no tiene la migración, my_lesson_progress no existe. La app lo nota una vez, lo recuerda 10 minutos, esconde el botón de marcar y sigue con my_course_lessons y lo guardado en el dispositivo
 
-## 7. Lista de comprobación del día 1 con la cuenta real
+## 7. Candados de Bunny y lista de comprobación
 
-Se hace el 10 de diciembre en cuanto exista la cuenta. Cada punto dice qué se comprueba y qué se hace si falla.
+Se hace en cuanto exista la cuenta y antes de pasar el primer video. Documentación de Bunny consultada el 21 de diciembre de 2026.
 
-Obligatorios antes de abrir a alumnos, puntos A a D. El token del reproductor solo protege la página del embed. Sin estos cuatro, quien tenga el id de un video puede bajarlo directo de la red de Bunny, sin marca de agua y sin pasar por el candado de la app.
+Lo que ya hace el código
 
-- A. Apagar Direct Play en la biblioteca
-- B. Activar CDN token authentication de tipo path, para que cubra playlist.m3u8 y los segmentos del video
-- C. Activar Block Direct URL File Access con Allowed domains, solo el dominio de la app
-- D. Comprobar con una prueba real que playlist.m3u8 sin token contesta 403, y que la dirección del reproductor abierta fuera de la app, sin Referer de la app, también contesta 403
+- La dirección del reproductor sale firmada del servidor, vence a los 5 minutos y solo se arma después de que la base confirma sesión, dispositivo activo y acceso vigente
+- Sin acceso, la respuesta trae solo la razón. El id del video no viaja en la tienda, en el temario ni en los paneles
+- La dirección firmada sí lleva el id dentro, porque así funciona el reproductor de Bunny. Por eso hacen falta los candados del panel. Con ellos, el id solo no sirve para nada
+
+Lo que se prende en el panel de Bunny. Los puntos A a F son obligatorios. El token del reproductor solo protege la página del reproductor. Sin ellos, quien tenga el id de un video puede bajarlo directo de la red de Bunny
+
+- A. Embed view token authentication prendido, en Security de la biblioteca. Sin él la firma existe pero nadie la revisa
+- B. CDN token authentication prendido, para que tampoco se pidan sueltos playlist.m3u8 ni los segmentos
+- C. Allowed domains con el dominio de la app, sin https y sin diagonal. La coincidencia es exacta, así que www va aparte si se usa. Después, Block Direct URL File Access prendido. Con la lista vacía ese candado también tapa las miniaturas
+- D. Direct Play apagado
+- E. MP4 fallback apagado. Con él prendido existe un archivo entero que se puede bajar
+- F. MediaCage Basic prendido. Es gratis, cifra el video y solo funciona con el reproductor incrustado, que es el que usa la app
+- G. Codificación estándar, sin JIT encoding. La herramienta espera el estado terminado (4), y con JIT un video se puede quedar en otros estados
+
+Cómo se comprueba
+
+- Abrir una clase con acceso. Se ve
+- Copiar la dirección del marco y abrirla en otra pestaña. Debe negarse, porque no viene del dominio de la app
+- Cambiarle una letra al token. Debe contestar 403
+- Pedir playlist.m3u8 de ese video sin token. Debe contestar 403
+
+Puntos de comprobación con la cuenta real
 
 1. Crear la biblioteca y copiar los tres valores a los secretos de las Edge Functions
 2. Firma en el reproductor incrustado con el plan básico. Activar Embed view token authentication en Security. Abrir una dirección armada por lesson-playback y comprobar que carga, y que la misma dirección con el token alterado o vencida da 403. Si el plan básico no acepta firma, queda abierto el plan de respaldo. Se vigila con el origen permitido de la biblioteca (Allowed domains) y se dice así a Ricardo
 3. Host del reproductor. La documentación vigente da player.mediadelivery.net. Si el reproductor real usa otro host, hay que cambiar BUNNY_EMBED_HOST en video.ts y la política de seguridad
-4. Vencimiento. Comprobar que una dirección que vence a mitad de una clase no corta la reproducción en curso, y que recargar después del vencimiento pide una nueva
+4. Vencimiento. Comprobar que una dirección que vence a mitad de una clase no corta la reproducción en curso, y que recargar después del vencimiento pide una nueva. Anotar también hasta cuándo se sigue viendo con los avisos de avance bloqueados
 5. Player.js. Comprobar con la clase de prueba que el marco manda ready, play, pause, ended y timeupdate con segundos y duración, y que setCurrentTime funciona para reanudar. Si no los manda en el plan básico, no habrá progreso y B2 no puede usar la regla del 10 por ciento
 6. Subida directa. Desde un navegador real, con el panel de D1 o una página de prueba, crear el video con lesson-video-upload y subirlo con TUS al endpoint video.bunnycdn.com. Comprobar que el navegador puede llamar a ese origen (CORS), que Bunny devuelve la ubicación de la subida y el avance por partes, que reanuda tras cortar la red, y que el video aparece en la biblioteca y se codifica
-7. Crear el video antes de subir. register_lesson_video guarda el id al crear el objeto, antes de que el video exista de verdad. Comprobar que mientras Bunny codifica el reproductor muestra su propio estado y no un error nuestro
-8. Duración. Comprobar si la API de Bunny devuelve la duración del video al terminar la codificación, para que D1 la guarde en lesson_assets
+7. Cambio de video. Subir uno a una clase con YouTube y comprobar que la clase sigue en YouTube mientras Bunny procesa, y que cambia sola al terminar
+8. Duración. Comprobar que la duración que guarda el cambio (el campo length de la API de Bunny) es la del archivo
 9. Pantalla completa en iPhone real y en Android. Comprobar el modo con estilos y que la marca sigue visible
 10. Miniaturas. Anotar el nombre de CDN de la biblioteca y ponerlo en VITE_BUNNY_CDN_HOST si se van a usar después del acceso
 11. Origen del reproductor sin referrer. Si se restringen dominios en la biblioteca, comprobar que el marco carga con la política de referrer strict-origin-when-cross-origin que usa la app
@@ -143,8 +163,7 @@ Obligatorios antes de abrir a alumnos, puntos A a D. El token del reproductor so
 ## 9. Para los bloques que siguen
 
 - C2, página de clase. Usar LessonPlayer con el id de la clase y, si hay varias partes, el estado de la parte. No pedir el id del video ni armar direcciones. El componente se encarga de cargar, sin acceso, error y la marca
-- D1, panel del instructor. Usar requestVideoUpload y uploadVideoDirect de src/data/video/videoUpload.ts. Después de que la subida termine y Bunny codifique, guardar lesson_assets.duration_seconds. Las funciones de despliegue deben incluir las tres funciones nuevas con verify_jwt activo
-- Pendiente para D1. El id nuevo se guarda antes de que el video exista de verdad, así que hasta que Bunny termine de codificar la clase apunta a un video que todavía no reproduce. D1 debe mostrar ese estado al instructor y no publicar la clase hasta que termine. Además, al reemplazar un video el anterior queda huérfano en Bunny. D1 debe borrarlo con la API de Bunny cuando el reemplazo ya esté codificado, o dejar una lista de huérfanos para limpiar
+- D1, panel del instructor. Usa requestVideoUpload y uploadVideoDirect de src/data/video/videoUpload.ts y lessonVideoStatus de src/data/video/videoStatus.ts. La duración la guarda el servidor al hacer el cambio, la del video y, si la clase tiene uno solo, también la de la clase
 - B2, devoluciones. Usar lesson_watch_percent y lesson_playback_count con service_role. Un porcentaje null cuenta como desconocido y no como cero
 
 ## 10. Archivos de las clases, PDF e imágenes (C2)
@@ -158,3 +177,33 @@ Los PDF y las imágenes de cada clase viven en el bucket privado lesson-files de
 - El cliente (src/data/catalog/lessonMaterials.ts) baja con downloadLessonFile(cloud, id del recurso). Solo acepta una dirección https del mismo proyecto bajo /storage/v1/object/sign/lesson-files/ y la baja enseguida
 - La ruta de un archivo (lesson_assets.storage_path) solo la escribe el servidor o el admin. Un disparador impide que un instructor la escriba, para que no apunte su recurso al archivo de otra materia. La subida de archivos del instructor (D1) irá por una función del servidor que arma la ruta <lesson_id>/<uuid>.<ext> con la llave de servicio
 - Plan de despliegue. lesson-file es una Edge Function nueva y debe incluirse en el plan de despliegue de pregrado (A2), junto con lesson-playback, lesson-progress, lesson-video-upload y create-course-checkout. Sin verificar contra un proyecto real: la forma de la respuesta del endpoint de firma de Storage (signedURL relativa) y que el parámetro download fuerce la descarga con ese nombre
+
+## 11. Cambiar un video sin dejar la clase vacía
+
+Migración 20270202000001_video_swap_when_ready.sql y función lesson-video-status, las dos en el plan deploy/video.json. Sin aplicar ni publicar. Piden el sí de Ricardo.
+
+- La página pregunta primero. Mientras el servidor no conteste con la lista de subidas, que solo existe con la migración y la función puestas, no deja subir ni cambiar video y lo dice. En la base de antes una subida le quitaba a la clase el video que tenía
+- Al subir, register_lesson_video anota la subida en lesson_video_jobs y no toca lesson_assets. Los alumnos siguen con el video de antes
+- lesson-video-status le pregunta a Bunny. Solo cuando contesta terminado, settle_lesson_video cambia el id y la duración en una sola transacción. No hay un momento en que la clase se quede sin video
+- La duración que midió Bunny se compara con la que tenía la clase. Se perdona minuto y medio, o el 3 por ciento si es más, porque muchas guardadas están redondeadas al minuto. Si no cuadra, el cambio espera a que una persona lo confirme. Si Bunny no dice cuánto dura, no entra ni con un sí
+- Regresar es un paso por clase. youtube_id nunca se borra, así que YouTube siempre queda a un botón, sin importar cuántos videos de Bunny hubo en medio. Lo que se ofrece sale del video que se ve hoy y no de la última subida
+- Regresar a un video de Bunny le pregunta primero a Bunny si todavía lo tiene. Si alguien lo borró, no se cambia nada. Volver a poner uno que se regresó no pide subirlo otra vez
+- Cancelar, confirmar o regresar lleva el número de la subida que la persona vio. Si otra persona subió algo a esa parte mientras tanto, contesta que cambió y enseña lo de ahora
+- Si Bunny contesta que no encuentra un video se ve como fallido, pero no se guarda así. Un número de biblioteca mal puesto daría la misma respuesta con todos, y al corregirlo se recuperan
+- La duración de la clase cambia junto con el video si la clase tiene uno solo. Con varios la revisa quien la administra
+- Devoluciones. Una clase con partes en Bunny y en YouTube no se mide. La migración 20270202000002_refund_mixed_videos.sql, con su plan deploy/video-refunds.json, la manda a que la revise una persona. Va antes de pasar el primer video
+- Nadie pregunta si no hay una página abierta. Si se cierra a medio procesar, la clase sigue con el video de antes hasta que alguien abra esa clase en el panel o la herramienta de mudanza. Bunny también puede avisar por su cuenta (webhook). No se usó, para no abrir una función pública ni sumar otro secreto
+- En una clase que ya abrió un alumno, el reproductor sigue con el video que cargó. El cambio se nota la siguiente vez que pide la dirección, a los 5 minutos o al recargar
+
+## 12. La mudanza de los videos de YouTube a Bunny
+
+En Administración, Cursos y precios, Pasar los videos a Bunny (src/features/admin/videos). Es una pantalla y no un script, para que ninguna llave salga del servidor.
+
+- Se elige la lista VIDEOS-PARA-BUNNY.csv y después los archivos originales, todos juntos. La lista relaciona el título de YouTube, que es el nombre con que YouTube Studio baja el archivo, con su clase. Se lee en el navegador, no se sube y no va en este repositorio
+- Solo se liga lo que coincide sin duda (src/engines/videoMatch.ts). Lo demás se elige a mano en su renglón
+- Sube de uno en uno, directo del navegador a Bunny. Cada archivo se reintenta una vez y, si no sube, sigue con los demás
+- Lo que ya subió completo no se pierde al cerrar la página. Al volver a abrirla se ve en qué va cada uno
+- Bunny sí puede traer un video desde una dirección (POST /library/{id}/videos/fetch). No se usó. Pide la dirección pública de un archivo, no contesta el id del video que crea, y una página de YouTube no es un archivo. Los enlaces de Drive con permiso o que vencen pueden fallar
+- Marca las clases que guardan una duración de más de 4 horas y las pone en Necesitan que los revises. Se corrigen antes de pasar su video
+- Las clases con varias partes se pasan completas el mismo día. Mientras tengan unas en Bunny y otras en YouTube, sus devoluciones las revisa una persona
+- Los videos que una clase comparte con su muestra se suben dos veces, una por clase, porque un id de Bunny pertenece a una sola clase
