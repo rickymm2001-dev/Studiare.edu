@@ -59,7 +59,9 @@ Reglas
 - Los cupones y los créditos bajan lo que el alumno paga. Lo que se cubre con ellos no entra a la Base. Una compra que queda en cero no genera pago
 - Las comisiones de Mercado Pago, Stripe y otros gastos de operación los paga Studiare. No se restan de la Base
 - Si la Base de un mes es negativa, la diferencia se resta de los meses siguientes
-- En un bloque, una materia o una suscripción con varios instructores, la parte de cada uno sale de la regla del Anexo 1
+- Cada materia tiene un solo **Instructor titular**, que es el que Studiare tiene asignado en la plataforma. Toda la parte del instructor por esa materia, sus bloques y sus clases es del titular. Studiare no la reparte entre varios. Si el titular trabaja con otras personas, les paga por su cuenta
+- Si la materia cambia de titular, el cambio se firma con su fecha. Lo vendido antes de esa fecha es del titular anterior y se liquida con el reporte que Studiare guardó de cada mes. Un mes ya pagado no se vuelve a pagar al nuevo. Desde el cambio, el panel le muestra al nuevo titular también los meses anteriores, y eso no le da derecho a cobrarlos
+- Las suscripciones no entran a esta cuenta. Antes de incluir el Contenido en una, las partes firman cuánto recibe el Instructor
 - El Instructor ve cada mes en su panel lo vendido, el IVA, las devoluciones, las comisiones, la Base, el porcentaje y su parte
 - Studiare puede cambiar ese porcentaje solo para ventas futuras y con acuerdo firmado
 - El Instructor puede pedir una vez al año la explicación de un mes. Studiare contesta en 15 días hábiles, sin dar datos personales de alumnos
@@ -159,7 +161,7 @@ Leído por las dos partes, se firma en dos ejemplares en «dato por confirmar, c
 - Materiales incluidos «dato por confirmar»
 - Fecha de entrega «dato por confirmar»
 - Tiempo para contestar dudas «dato por confirmar»
-- Reparto si hay más de un instructor «dato por confirmar»
+- Instructor titular de la materia «dato por confirmar»
 
 ## Anexo 2. Datos de pago
 

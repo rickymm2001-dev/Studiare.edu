@@ -257,6 +257,15 @@ describe('exportMyCourseData', () => {
     expect(queries.find((query) => query.table === 'student_dates')?.filters).toEqual([
       ['user_id', USER],
     ]);
+    // Quien nunca guardó una fecha tampoco ve que falten
+    const empty = stubCloud({
+      my_student_dates: { data: null, error: { code: '0A000', message: 'apagada' } },
+      student_dates: { data: [], error: null },
+    });
+    expect((await exportMyCourseData(empty.cloud)).studentDates).toEqual({
+      status: 'included',
+      data: [],
+    });
     const failed = stubCloud({
       my_student_dates: { data: null, error: { code: '0A000', message: 'apagada' } },
       student_dates: { data: null, error: { code: 'XX000', message: 'falla' } },

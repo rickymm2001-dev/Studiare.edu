@@ -101,5 +101,8 @@ El texto de pagos es cierto solo con Mercado Pago prendido para cursos. Si abres
 - El panel guarda una sola tasa para todos. Un instructor en asimilados se calcula aparte
 - El reporte muestra la parte del instructor sin su IVA. Si factura con IVA, súmale 16 % al transferir
 - Es un reporte. No paga, no factura y no declara
+- **Un solo instructor por materia.** Toda la parte del instructor se le asigna a quien tiene la materia hoy. El sistema no reparte entre varios. `supabase/migrations/20270111000001_sales_insights.sql`, función `sales_course_rows`
+- **Al cambiar de instructor cambian también los meses pasados.** El nuevo los ve como suyos en su panel y en el reporte. Guarda el reporte del mes antes de reasignar una materia y liquida al anterior con ese. Si el cambio cae a mitad de mes, separa las ventas a mano
+- **Una devolución parcial no se resta sola.** El sistema solo deja un incidente en la orden, y el reporte sigue contando la venta completa. Réstala a mano antes de pagar. `supabase/functions/_shared/courseCart.ts`, incidente `partial_refund`
 
 [LFPDPPP]: https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf

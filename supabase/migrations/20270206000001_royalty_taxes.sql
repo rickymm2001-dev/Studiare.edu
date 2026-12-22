@@ -48,9 +48,14 @@
 --     instructor, el que sirve para pagar, y total suma los dos para cuadrar con lo cobrado
 --
 -- Es idempotente. Agrega una tabla y no borra datos. Se corre después de 20270122000005_opening_tools.sql
--- Para deshacerla sin tocar funciones, guardar la tasa en 0 desde el panel. Para quitarla del todo, volver a correr de
--- 20270111000001 las funciones sales_royalty_rows y admin_sales_by_instructor, y de 20270121000004 la función
--- instr_earnings_by_month
+-- Para dejar de separar el IVA sin tocar funciones, guardar la tasa en 0 desde el panel. Vale desde el mes en curso o uno que
+-- viene y NO cambia los meses pasados, que siguen con la tasa que tenían. Para deshacerla del todo, también en los meses
+-- pasados, hacen falta los dos pasos, en este orden y a mano
+--   1. Volver a correr de 20270111000001 las funciones sales_royalty_rows y admin_sales_by_instructor, y de 20270121000004 la
+--      función instr_earnings_by_month
+--   2. Quitar las nuevas, instr_royalty_by_month(integer) e instr_royalty_now(), y admin_royalty_report(date). Si se quedan,
+--      el instructor sigue viendo la cuenta sin IVA. Sin ellas la página enseña lo cobrado
+-- La tabla platform_tax_terms se conserva, porque es el rastro de las tasas
 
 -- ===================================================================== Las tasas y su fecha
 -- Solo se agrega. Con la misma fecha vale el último renglón, así una corrección no borra el rastro de la anterior

@@ -21,7 +21,7 @@ Borradores del aviso de privacidad, los términos y condiciones, la política de
 
 Los de arriba (aviso, términos, devoluciones y promotores) son el mismo texto que muestra la app. Las CAMBIOS de B15 a B18 hablan del texto del ENARM de antes. Se generan con npm run legal:export a partir de src/i18n/legalDocs.ts, y una prueba falla si estos archivos se quedan atrás del texto de la app.
 
-La única diferencia es lo que falta. Aquí cada dato que falta va entre corchetes, con quién lo pone, por ejemplo [Pendiente de Ricardo. Domicilio del responsable] o [Pendiente del abogado. Tribunales competentes]. El alumno nunca ve esas marcas. En la app lee un texto neutro, como la empresa que opera Studiare o al equipo de Studiare por el medio donde te dieron acceso, y una línea que sin su dato no dice nada, como la del domicilio o la de los tribunales, no se le muestra. Una prueba lo revisa.
+La única diferencia es lo que falta. Aquí cada dato que falta va entre corchetes, con quién lo pone, por ejemplo [Pendiente de Ricardo. Domicilio del responsable] o [Pendiente del abogado. Tribunales competentes]. El alumno nunca ve esas marcas. En la app lee un texto neutro, como la persona que opera Studiare o al equipo de Studiare por el medio donde te dieron acceso, y una línea que sin su dato no dice nada, como la del domicilio o la de los tribunales, no se le muestra. Una prueba lo revisa.
 
 ## Qué le debes pedir al abogado
 
@@ -36,14 +36,14 @@ Las preguntas de G2, para el abogado y para el contador, están en PREGUNTAS-ABO
 
 Son públicos por diseño, porque la ley obliga a decirlos. En GitHub, en Settings, Secrets and variables, Actions, pestaña Variables, crea estas cuatro. Viven solo en GitHub. Con B17 la página se publica en Cloudflare con carga directa desde GitHub Actions, que construye la página con las variables de GitHub, así que no se repiten en Cloudflare.
 
-- VITE_LEGAL_NAME con la razón social, Plexus Medica S. de R.L. de C.V. (respuestas 24 y 42)
+- VITE_LEGAL_NAME con el nombre completo de la persona física responsable, como está en su constancia fiscal. No pongas el nombre de una empresa, porque el aviso y los términos dicen que el responsable es una persona física
 - VITE_LEGAL_ADDRESS con el domicilio
 - VITE_PRIVACY_EMAIL con el correo de privacidad, que atiende las solicitudes de acceso, rectificación, cancelación y oposición. Si falta, el aviso usa el de soporte
 - VITE_SUPPORT_EMAIL con el correo de soporte. Es la misma variable que ya usa el aviso de ayuda, y la usan los términos para la garantía y las aclaraciones
 
 Vuelve a publicar la página, con Run workflow en el flujo pages mientras la demo siga en GitHub Pages y en el flujo cloudflare después. Mientras alguna falte, la app no inventa nada y el alumno lee el texto neutro.
 
-Para mandarle al abogado los textos con los datos ya puestos, corre el comando con las variables, por ejemplo VITE_LEGAL_NAME="Plexus Medica S. de R.L. de C.V." npm run legal:export. Los archivos llenos no se suben al repositorio, porque la prueba compara contra la versión con los datos pendientes. Después de mandarlos, corre npm run legal:export sin variables para dejarlos como estaban.
+Para mandarle al abogado los textos con los datos ya puestos, corre el comando con las variables, por ejemplo VITE_LEGAL_NAME="Nombre completo del responsable" npm run legal:export. Los archivos llenos no se suben al repositorio, porque la prueba compara contra la versión con los datos pendientes. Después de mandarlos, corre npm run legal:export sin variables para dejarlos como estaban.
 
 ## Cuando el texto cambie
 

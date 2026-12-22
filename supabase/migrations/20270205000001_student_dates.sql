@@ -55,8 +55,9 @@
 -- que no existe contestan igual, 42501 con el hint not_found. Con la bandera apagada, 0A000 con el hint feature_off
 --
 -- Es idempotente. Sin datos y sin drop de tablas. Se corre después de 20270122000006_support_and_people_fixes.sql. No edita
--- las migraciones anteriores. Para deshacerla, apagar la bandera basta. Quitar la tabla borra las fechas de los alumnos, así
--- que eso solo se hace a mano y con respaldo
+-- las migraciones anteriores. Para deshacerla basta apagar la bandera studentDates. Quitar las tablas borra las fechas de los
+-- alumnos y la constancia de su aceptación, así que eso solo se hace a mano y con respaldo. Si se hace, antes hay que quitar
+-- el disparador events_erase_clears_student_dates de events. Con el disparador puesto y sin las tablas, Borrar mis datos falla
 
 -- ===================================================================== Tabla
 create table if not exists public.student_dates (
