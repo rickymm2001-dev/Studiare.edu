@@ -6,8 +6,10 @@ import {
   loadNameConsent,
   readCachedDates,
   writeCachedDates,
+  type NameConsentResult,
   type StudentDate,
   type StudentDatesFailure,
+  type StudentDatesResult,
 } from '@/data/catalog/studentDates';
 import { loadCloud } from '@/data/cloud/client';
 import { useOnlineStatus } from '@/ui/hooks/use-online-status';
@@ -31,6 +33,18 @@ interface Loaded {
   failure: StudentDatesFailure | null;
 }
 
+/** Las fechas y la aceptación del nombre, juntas. Sin nube no hay ninguna de las dos */
+async function loadBoth(): Promise<[StudentDatesResult, NameConsentResult]> {
+  const cloud = await loadCloud();
+  if (!cloud) {
+    return [
+      { ok: false, reason: 'unavailable' },
+      { ok: false, reason: 'unavailable' },
+    ];
+  }
+  return Promise.all([loadMyStudentDates(cloud), loadNameConsent(cloud)]);
+}
+
 /** Con enabled en false no lee nada, ni del servidor ni de este equipo */
 export function useStudentDates(viewerId: string, enabled: boolean): StudentDatesState {
   const online = useOnlineStatus();
@@ -40,34 +54,25 @@ export function useStudentDates(viewerId: string, enabled: boolean): StudentDate
   useEffect(() => {
     if (!enabled || !online) return undefined;
     let stopped = false;
-    void loadCloud()
-      .then((cloud) =>
-        cloud
-          ? Promise.all([loadMyStudentDates(cloud), loadNameConsent(cloud)])
-          : ([
-              { ok: false, reason: 'unavailable' },
-              { ok: false, reason: 'unavailable' },
-            ] as const),
-      )
-      .then(([result, consent]) => {
-        if (stopped) return;
-        if (result.ok) {
-          writeCachedDates(viewerId, result.dates);
-          setLoaded({
-            viewerId,
-            dates: result.dates,
-            consentedAt: consent.ok ? consent.acceptedAt : null,
-            failure: consent.ok ? null : consent.reason,
-          });
-          return;
-        }
-        setLoaded((before) => ({
+    void loadBoth().then(([result, consent]) => {
+      if (stopped) return;
+      if (result.ok) {
+        writeCachedDates(viewerId, result.dates);
+        setLoaded({
           viewerId,
-          dates: before?.viewerId === viewerId ? before.dates : readCachedDates(viewerId),
-          consentedAt: before?.viewerId === viewerId ? before.consentedAt : null,
-          failure: result.reason,
-        }));
-      });
+          dates: result.dates,
+          consentedAt: consent.ok ? consent.acceptedAt : null,
+          failure: consent.ok ? null : consent.reason,
+        });
+        return;
+      }
+      setLoaded((before) => ({
+        viewerId,
+        dates: before?.viewerId === viewerId ? before.dates : readCachedDates(viewerId),
+        consentedAt: before?.viewerId === viewerId ? before.consentedAt : null,
+        failure: result.reason,
+      }));
+    });
     return () => {
       stopped = true;
     };
