@@ -350,7 +350,8 @@ begin
   perform pg_temp.owner();
   perform pg_temp.expect((r ->> 'ok')::boolean, 'T6. Una compra en 0 también se puede devolver ' || r::text);
   perform pg_temp.as_user('adm');
-  r := public.admin_resolve_course_refund((r ->> 'request_id')::uuid, 'approve', null);
+  -- Los cursos de prueba no tienen video, así que la solicitud va a revisión manual y aprobarla pide un motivo
+  r := public.admin_resolve_course_refund((r ->> 'request_id')::uuid, 'approve', 'Aprobada tras revisar a mano');
   perform pg_temp.owner();
   perform pg_temp.expect(r = '{"ok": true, "status": "refunded", "payout": "credits"}'::jsonb,
     'T6. Debía quedar devuelta de una vez ' || r::text);
@@ -533,7 +534,8 @@ begin
   perform pg_temp.buy('f2', array['X'], 10, 'pi_7c_t10b');
   perform pg_temp.expect(pg_temp.avail('ana') = 900, 'T10. Ana debía tener 900');
   r := pg_temp.open_for('ana', array['A'], 0, true, 'SIETEVENCIDO');
-  perform pg_temp.expect(r ->> 'reason' = 'coupon_invalid' and r ->> 'coupon_reason' = 'expired',
+  -- Al alumno no se le dice que venció, para no confirmar que el código existe
+  perform pg_temp.expect(r ->> 'reason' = 'coupon_invalid' and r ->> 'coupon_reason' = 'not_found',
     'T10. Un cupón vencido no sirve para llegar a 0 ' || r::text);
   -- Otra persona se lleva el único uso
   perform pg_temp.expect(pg_temp.pay((pg_temp.open('f3', array['B'], false, 'SIETEUNO') ->> 'checkout_id')::uuid, 'pi_7c_t10c')
