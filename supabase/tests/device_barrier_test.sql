@@ -870,9 +870,10 @@ begin
   -- referidos y meses regalados (migración 20261008000003), 5 de Party en la nube (XP de la semana,
   -- aportes a los retos, duelos, sus inicios y sus resultados, migración 20261018000001) y 2 de pagos de
   -- B10 (plan_passes_select, 20261022000002, e invoice_requests_select, 20261022000003) y 1 del progreso de
-  -- video de C1 (lesson_progress_select, 20261212000001)
-  if protected <> 34 then
-    raise exception 'FALLA B11. Debían ser 34 políticas con la barrera y hay %', protected;
+  -- video de C1 (lesson_progress_select, 20261212000001) y 1 de las fechas importantes del alumno
+  -- (student_dates_select_own, 20270205000001)
+  if protected <> 35 then
+    raise exception 'FALLA B11. Debían ser 35 políticas con la barrera y hay %', protected;
   end if;
 end $$;
 
