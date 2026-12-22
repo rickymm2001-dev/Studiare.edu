@@ -163,7 +163,7 @@ test.describe('cambiar el video de una clase publicada', () => {
       page.getByText(editor.videoSwap.waitingKept(1, Math.floor((CUT_AT / 64) * 100), 'clase.mp4')),
     ).toBeVisible();
     // Lo que se guarda en el navegador no lleva la firma
-    const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+    const stored = await page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
     expect(stored).toContain('studiare.videoUpload');
     expect(stored).not.toContain('firma-simulada');
 
