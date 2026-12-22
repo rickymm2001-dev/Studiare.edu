@@ -503,6 +503,11 @@ export default defineConfig(({ mode }) => {
       ...(SENTRY_UPLOAD ? { sourcemap: 'hidden' as const } : {}),
       rollupOptions: {
         output: {
+          // Huellas en base36. El 22 de diciembre de 2026 la caché de Cloudflare guardó por un año la página de
+          // respaldo (HTML) en la dirección de dos archivos recién publicados, pedidos justo durante el cambio de
+          // versión. Como la huella sale del contenido, volver a publicar repetía los mismos nombres. Cambiar el
+          // alfabeto de la huella renombra todos los archivos y deja atrás las direcciones dañadas
+          hashCharacters: 'base36' as const,
           // El SDK de Sentry se carga aparte, solo cuando hay un error que mandar (B15, 2.1). Con nombre propio
           // para dejarlo fuera de lo que el service worker precarga
           manualChunks: (id: string) =>
