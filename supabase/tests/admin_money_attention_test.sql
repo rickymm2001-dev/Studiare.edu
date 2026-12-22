@@ -642,10 +642,13 @@ begin
   perform pg_temp.expect(r ->> 'status' = 'closed', 'E1. El pago tardío debía contestar closed, ' || r::text);
   inc := pg_temp.incident(o, 'paid_after_close');
   perform pg_temp.expect(inc is not null, 'E1. Debía existir el incidente tardío');
-  -- Este tipo ya salía en Cobros por revisar y no deja aviso nuevo
+  -- Desde 20270201000001 también deja su aviso, porque el alumno ya pagó y no tiene acceso
   perform pg_temp.expect(
-    pg_temp.alerts('u6', 'course_payment_mismatch') = 0 and pg_temp.alerts('u6', 'course_payment_conflict') = 0,
-    'E1. Un pago tardío no debía dejar el aviso nuevo');
+    pg_temp.alerts('u6', 'course_payment_late') = 1
+    and pg_temp.alerts('u6', 'course_payment_mismatch') = 0 and pg_temp.alerts('u6', 'course_payment_conflict') = 0
+    and (select a.detail ->> 'incident_id' = inc::text and a.resolved_at is null from public.admin_alerts a
+          where a.user_id = pg_temp.id('u6') and a.kind = 'course_payment_late'),
+    'E1. Un pago tardío debía dejar un solo aviso, el suyo');
   v := pg_temp.attention(inc);
   perform pg_temp.expect(
     v ->> 'kind' = 'paid_after_close' and (v ->> 'amount_cents')::bigint = 15000 and v -> 'expected_cents' = 'null'::jsonb
@@ -653,6 +656,10 @@ begin
     'E1. El renglón del pago tardío, ' || coalesce(v::text, 'nada'));
   v := pg_temp.adm(format('select public.admin_grant_incident_access(%s, %L)', inc, 'Pagó en OXXO un día tarde'));
   perform pg_temp.expect(v ->> 'ok' = 'true' and (v ->> 'grants')::integer = 1, 'E1. Debía dar el acceso, ' || v::text);
+  perform pg_temp.expect(
+    (select a.resolved_at is not null from public.admin_alerts a
+      where a.user_id = pg_temp.id('u6') and a.kind = 'course_payment_late'),
+    'E1. Al dar el acceso el aviso debía quedar atendido');
   perform pg_temp.expect(
     (select g.lesson_id = pg_temp.id('L3') and g.source = 'manual' and g.ends_at = now() + make_interval(months => 3)
      from public.access_grants g where g.user_id = pg_temp.id('u6'))
@@ -676,6 +683,8 @@ begin
   r := public.settle_course_order(o, now(), 'pi_4a_f0', 20000, 'mxn', 'evt_4a_f0', '{"id":"evt_4a_f0"}');
   inc := pg_temp.incident(o, 'duplicate_payment');
   perform pg_temp.expect(inc is not null, 'F1. Debía existir el incidente duplicado, ' || r::text);
+  perform pg_temp.expect(pg_temp.alerts('u3', 'course_payment_duplicate') = 1,
+    'F1. Un segundo pago de la misma compra debía dejar su aviso');
   v := pg_temp.adm(format('select public.admin_grant_incident_access(%s, %L)', inc, 'nota'));
   perform pg_temp.expect(v ->> 'ok' = 'false' and v ->> 'reason' = 'not_found',
     'F1. A un cobro repetido no se le da otro acceso, ' || v::text);

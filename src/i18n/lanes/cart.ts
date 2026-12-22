@@ -126,7 +126,7 @@ export const cartLaneText = {
       no_price: 'Uno de tus cursos todavía no tiene precio. Lo señalamos en tu carrito.',
       already_owned: 'Ya tienes acceso a uno de tus cursos. Lo señalamos en tu carrito.',
       pending_overlap:
-        'Tienes un pago en espera de otra compra que incluye alguno de estos cursos. Termina ese pago o espera a que venza. Si era una transferencia SPEI, vuelve a esa compra y elige otra forma de pago para cancelarla.',
+        'Tienes un pago en espera de otra compra que incluye alguno de estos cursos. No abrimos otro para que no pagues dos veces. Revisa cómo va ese pago antes de intentarlo de nuevo.',
       cart_overlap:
         'Dos de tus cursos incluyen el mismo contenido. Quita uno de los dos para pagar.',
       too_many_items: 'Tu carrito tiene más cursos de los que caben en una compra. Quita algunos.',

@@ -42,7 +42,9 @@ export function SignInToBuy({ returnTo, priceMxn }: { returnTo: string; priceMxn
 }
 
 /** Lo único de PurchasePanel que se sobrescribe, para probar sin red */
-export type PurchaseOverrides = Partial<Pick<PurchasePanelProps, 'start' | 'redirect' | 'demo'>>;
+export type PurchaseOverrides = Partial<
+  Pick<PurchasePanelProps, 'start' | 'redirect' | 'demo' | 'stripeHosted'>
+>;
 
 export type BuyPanelProps = PurchasePanelProps & {
   /** La ficha a la que se regresa después de crear la cuenta o entrar */

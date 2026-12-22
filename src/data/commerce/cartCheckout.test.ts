@@ -242,6 +242,36 @@ describe('startCartCheckout', () => {
     });
   });
 
+  it('una ficha sin pagar que estorba trae su id, y al descartarla viaja en la petición', async () => {
+    expect(
+      await startCartCheckout(
+        rpcCloud(failure(409, { error: 'pending_overlap', checkoutId: CHECKOUT, voucher: true })),
+        input,
+      ),
+    ).toEqual({
+      ok: false,
+      reason: 'pending_overlap',
+      waiting: { kind: 'checkout', id: CHECKOUT },
+    });
+    // Un pago en camino trae su id sin voucher. Ese no se ofrece cancelar
+    expect(
+      await startCartCheckout(
+        rpcCloud(failure(409, { error: 'pending_overlap', checkoutId: CHECKOUT })),
+        input,
+      ),
+    ).toEqual({ ok: false, reason: 'pending_overlap' });
+    const cloud = rpcCloud({
+      data: { status: 'pending_payment', checkoutId: CHECKOUT, method: 'oxxo', voucher: true },
+    });
+    expect(await startCartCheckout(cloud, { ...input, discardCheckoutId: A })).toMatchObject({
+      kind: 'pending_payment',
+      voucher: true,
+    });
+    expect(cloud.functions.invoke).toHaveBeenCalledWith('create-cart-checkout', {
+      body: expect.objectContaining({ discardCheckoutId: A }) as unknown,
+    });
+  });
+
   it('si el total cambió trae el total nuevo en centavos', async () => {
     const cloud = rpcCloud(failure(409, { error: 'price_changed', amountCents: 12500 }));
     expect(await startCartCheckout(cloud, input)).toEqual({

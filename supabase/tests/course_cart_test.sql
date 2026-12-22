@@ -3,7 +3,7 @@
 -- precios reales. Cada sección va en su propia transacción y la deshace
 --   N1  abrir la compra. Hijas, montos, reuso, precio cambiado, cambio de forma de pago, tope de OXXO
 --   N2  traslapes con órdenes sueltas y con otras compras, y una orden suelta con una compra pendiente. Desde
---       20270118000001_stale_checkouts.sql, OTRA compra con tarjeta vencida hace más de una hora se cierra y no estorba.
+--       20270201000001_replace_pending_checkout.sql la base no cierra por reloj la que estorba, dice cuál es en blocking.
 --       La compra reusable (los mismos cursos) se sigue devolviendo
 --   N3  ligar la sesión y cerrar por la sesión correcta
 --   N4  liquidar. Hijas pagadas, un cobro por hija en payments, accesos, uso del cupón, UN correo, avisos repetidos
@@ -17,6 +17,7 @@
 --   N12 carreras razonables. El candado del cupón y el tope total con usos pendientes
 --   N13 el cupón apartado por una compra SPEI con la página de pago vencida
 --   N14 reembolso total hecho a mano antes de que se aplique el aviso de pago
+--   N15 cambiar el carrito con el cupón apartado por la propia compra en espera
 -- Cada bloque falla con un error si algo no cumple
 \set ON_ERROR_STOP on
 
@@ -247,8 +248,13 @@ begin
   perform public.course_cart_close((c ->> 'checkout_id')::uuid, 'canceled');
   o := public.open_course_order(pg_temp.id('u1'), pg_temp.id('PL1'), 'card');
   perform public.attach_checkout_session((o ->> 'order_id')::uuid, 'cs_test_d5_n2', null);
-  perform pg_temp.expect(pg_temp.open('u1', array['PL1', 'PB2'], 40000) ->> 'reason' = 'pending_overlap',
+  c := pg_temp.open('u1', array['PL1', 'PB2'], 40000);
+  perform pg_temp.expect(c ->> 'reason' = 'pending_overlap',
     'N2. Una orden suelta con sesión debía dar pending_overlap');
+  -- Dice cuál estorba, para que create-cart-checkout la cierre en Stripe (20270201000001)
+  perform pg_temp.expect(c -> 'blocking' = jsonb_build_object('checkout_id', null, 'order_id', o ->> 'order_id',
+      'session_id', 'cs_test_d5_n2', 'provider', 'stripe', 'method', 'card'),
+    'N2. blocking debía traer la orden suelta, ' || c::text);
 end $$;
 rollback;
 
@@ -261,8 +267,11 @@ begin
   -- Otra compra con sesión que se traslapa
   c := pg_temp.open('u2', array['PL1', 'PB2'], 40000);
   perform public.attach_cart_session((c ->> 'checkout_id')::uuid, 'cs_test_d5_n2b', now() + interval '30 minutes');
-  perform pg_temp.expect(pg_temp.open('u2', array['PS1'], 50000) ->> 'reason' = 'pending_overlap',
-    'N2. Otra compra con sesión debía dar pending_overlap');
+  o := pg_temp.open('u2', array['PS1'], 50000);
+  perform pg_temp.expect(o ->> 'reason' = 'pending_overlap'
+      and o -> 'blocking' = jsonb_build_object('checkout_id', c ->> 'checkout_id', 'order_id', null,
+        'session_id', 'cs_test_d5_n2b', 'provider', 'stripe', 'method', 'card'),
+    'N2. Otra compra con sesión debía dar pending_overlap y decir cuál es, ' || o::text);
   -- Una orden suelta de un producto que está en una compra con sesión también espera
   o := public.open_course_order(pg_temp.id('u2'), pg_temp.id('PL1'), 'card');
   perform pg_temp.expect(o ->> 'reason' = 'pending_overlap', 'N2. La orden suelta debía esperar a la compra con sesión');
@@ -271,9 +280,8 @@ begin
 end $$;
 rollback;
 
--- Lo nuevo de 20270118000001_stale_checkouts.sql. OTRA compra del alumno (cursos distintos que se traslapan) con tarjeta
--- y con la sesión vencida hace más de una hora se cierra como vencida en lugar de contestar pending_overlap. Antes de la
--- hora sigue esperando
+-- Desde 20270201000001_replace_pending_checkout.sql la base ya no cierra por reloj OTRA compra con la sesión vencida.
+-- Contesta pending_overlap con blocking, y create-cart-checkout le pregunta a la pasarela antes de cerrarla
 begin;
 do $$
 declare
@@ -288,8 +296,14 @@ begin
     'N2. La compra con tarjeta vencida hace menos de una hora se cerró');
   update public.course_checkouts set expires_at = now() - interval '2 hours' where id = v1;
   c := pg_temp.open('u2', array['PS1'], 50000);
+  perform pg_temp.expect(c ->> 'reason' = 'pending_overlap' and (c -> 'blocking' ->> 'checkout_id')::uuid = v1
+      and (select status from public.course_checkouts where id = v1) = 'pending',
+    'N2. Vencida hace más de una hora la base debía decir cuál estorba sin cerrarla, ' || c::text);
+  -- Lo que hace create-cart-checkout. La cierra por su sesión y vuelve a intentar
+  perform public.close_cart_for_session(v1, c -> 'blocking' ->> 'session_id', 'expired');
+  c := pg_temp.open('u2', array['PS1'], 50000);
   perform pg_temp.expect(c ->> 'ok' = 'true' and c ->> 'existing' = 'false',
-    'N2. Con la sesión de tarjeta vencida hace más de una hora la compra nueva debía abrirse');
+    'N2. Ya cerrada la que estorbaba, la compra nueva debía abrirse');
   perform pg_temp.expect((select status from public.course_checkouts where id = v1) = 'expired'
       and (select count(*) = 2 and bool_and(status = 'expired') from public.orders where checkout_id = v1),
     'N2. La compra vieja con tarjeta debía cerrarse como vencida con sus dos hijas');
@@ -768,6 +782,49 @@ begin
   -- Con el uso ya libre, otro alumno puede usar el cupón
   c := pg_temp.open('u2', array['PL2'], 10000, 'card', 'D5N14');
   perform pg_temp.expect(c ->> 'ok' = 'true', 'N14. El cupón debía quedar libre tras el reembolso');
+end $$;
+rollback;
+
+-- ===================================================================== N15. Cambiar el carrito con el cupón ya apartado
+-- 20270201000001_replace_pending_checkout.sql. El alumno abre el pago con su cupón, regresa y cambia su carrito. El cupón
+-- que apartó su propia compra no cuenta como usado, y al pagar la base dice cuál compra hay que cerrar primero
+begin;
+do $$
+declare
+  c jsonb;
+  q jsonb;
+  v1 uuid;
+begin
+  c := pg_temp.open('u1', array['PL1', 'PB2'], 36000, 'card', 'D5DIEZ');
+  v1 := (c ->> 'checkout_id')::uuid;
+  perform public.attach_cart_session(v1, 'cs_test_d5_n15', now() + interval '30 minutes');
+  perform pg_temp.as_user('u1');
+  -- El mismo carrito, y otro que no se parece en nada
+  q := public.quote_course_cart(array[pg_temp.id('PL1'), pg_temp.id('PB2')], 'd5diez');
+  perform pg_temp.expect(q ->> 'ok' = 'true' and (q ->> 'amount_cents')::bigint = 36000,
+    'N15. Al regresar al mismo carrito el cupón debía seguir sirviendo, ' || q::text);
+  q := public.quote_course_cart(array[pg_temp.id('PL2')], 'D5DIEZ');
+  perform pg_temp.expect(q ->> 'ok' = 'true' and (q ->> 'amount_cents')::bigint = 18000,
+    'N15. Con otro carrito el cupón debía seguir sirviendo, ' || q::text);
+  perform pg_temp.owner();
+  -- Otro carrito sin traslape pero con el mismo cupón. La que lo tiene apartado es la que estorba
+  c := pg_temp.open('u1', array['PL2'], 18000, 'card', 'D5DIEZ');
+  perform pg_temp.expect(c ->> 'reason' = 'pending_overlap' and (c -> 'blocking' ->> 'checkout_id')::uuid = v1,
+    'N15. La compra que tiene apartado el cupón debía salir en blocking, ' || c::text);
+  -- Sin ese cupón las dos compras conviven, porque son cursos distintos
+  c := pg_temp.open('u1', array['PL2'], 20000);
+  perform pg_temp.expect(c ->> 'ok' = 'true' and (select status from public.course_checkouts where id = v1) = 'pending',
+    'N15. Sin el cupón la compra anterior no debía estorbar, ' || c::text);
+  perform public.close_cart_for_session(v1, 'cs_test_d5_n15', 'canceled');
+  c := pg_temp.open('u1', array['PL2'], 18000, 'card', 'D5DIEZ');
+  perform pg_temp.expect(c ->> 'ok' = 'true' and c ->> 'existing' = 'false',
+    'N15. Cerrada la anterior, el cupón debía servir en la compra nueva, ' || c::text);
+  -- Ya usado de verdad, el cupón se rechaza como siempre
+  perform pg_temp.settle((c ->> 'checkout_id')::uuid, 18000, 'pi_d5_n15');
+  perform pg_temp.as_user('u1');
+  q := public.quote_course_cart(array[pg_temp.id('PL1')], 'D5DIEZ');
+  perform pg_temp.expect(q ->> 'coupon_reason' = 'user_limit', 'N15. Un cupón ya usado debía rechazarse, ' || q::text);
+  perform pg_temp.owner();
 end $$;
 rollback;
 

@@ -105,10 +105,16 @@ describe('CourseWalletPay', () => {
     const onMissing = vi.fn();
     show(fake.stripe, walletSession, { onMissing });
     expect(await screen.findByText(courseWalletTexts.noWallet)).toBeTruthy();
-    // Quien lo montó vuelve a ofrecer la página de pago de Stripe
+    // El texto manda a Mercado Pago, no a la página de Stripe, que está cerrada
+    expect(courseWalletTexts.noWallet).toMatch(/Mercado Pago/);
     await waitFor(() => {
       expect(onMissing).toHaveBeenCalled();
     });
+  });
+
+  it('con la página de Stripe ofrecida, sin billeteras manda a Ir a pagar', async () => {
+    show(fakeStripe({ methods: undefined }).stripe, walletSession, { hosted: true });
+    expect(await screen.findByText(courseWalletTexts.hosted.noWallet)).toBeTruthy();
   });
 
   it('si el servidor no deja abrir el pago avisa y no monta nada', async () => {
@@ -137,7 +143,7 @@ describe('CourseWalletPay', () => {
       method: 'card',
     });
     await waitFor(() => {
-      expect(onPending).toHaveBeenCalledWith(CHECKOUT);
+      expect(onPending).toHaveBeenCalledWith(CHECKOUT, false);
     });
   });
 

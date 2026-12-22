@@ -172,7 +172,10 @@ describe('Ficha de curso', () => {
   it('la clase que se vende suelta muestra su precio y abre su propio panel de compra', async () => {
     const user = userEvent.setup();
     const start = vi.fn().mockResolvedValue({ ok: false, reason: 'unavailable' });
-    open({ purchase: { start } }, '/cursos/materia-de-prueba/bloque-uno?tab=syllabus');
+    open(
+      { purchase: { start, stripeHosted: true } },
+      '/cursos/materia-de-prueba/bloque-uno?tab=syllabus',
+    );
     const panel = await screen.findByRole('tabpanel', { name: text.tabs.syllabus });
     expect(within(panel).getAllByText(text.singleLesson)).toHaveLength(1);
     expect(within(panel).getByText(t.billing.price(TEST_PRICES.lesson))).toBeVisible();

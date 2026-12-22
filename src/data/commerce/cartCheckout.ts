@@ -261,7 +261,14 @@ const KNOWN: readonly CartCheckoutFailureReason[] = [
 
 export type CartCheckoutResult =
   | { ok: true; kind: 'open'; checkoutId: string; url: string }
-  | { ok: true; kind: 'pending_payment'; checkoutId: string; method: CartMethod }
+  | {
+      ok: true;
+      kind: 'pending_payment';
+      checkoutId: string;
+      method: CartMethod;
+      /** Es una ficha de OXXO o una transferencia sin pagar. El alumno puede seguirla o cancelarla */
+      voucher?: true;
+    }
   /** Con ui wallet. El secreto de la sesión de los botones de Apple Pay y Google Pay. No se guarda */
   | { ok: true; kind: 'wallet'; checkoutId: string; clientSecret: string }
   | {
@@ -271,7 +278,23 @@ export type CartCheckoutResult =
       amountCents?: number;
       couponReason?: CartCouponReason;
       productId?: string;
+      /** Con pending_overlap, la ficha sin pagar de otra compra que estorba a esta */
+      waiting?: WaitingVoucher;
     };
+
+/** Una ficha de OXXO o una transferencia sin pagar, de una compra con carrito o de una orden suelta */
+export interface WaitingVoucher {
+  kind: 'checkout' | 'order';
+  id: string;
+}
+
+function waitingOf(body: Record<string, unknown> | null): WaitingVoucher | null {
+  if (body?.voucher !== true) return null;
+  const checkout = z.uuid().safeParse(body.checkoutId);
+  if (checkout.success) return { kind: 'checkout', id: checkout.data };
+  const order = z.uuid().safeParse(body.orderId);
+  return order.success ? { kind: 'order', id: order.data } : null;
+}
 
 const OpenSchema = z.object({ status: z.literal('open'), checkoutId: z.uuid(), url: z.string() });
 const WalletSchema = z.object({
@@ -283,6 +306,7 @@ const PendingSchema = z.object({
   status: z.literal('pending_payment'),
   checkoutId: z.uuid(),
   method: z.enum(CART_METHODS),
+  voucher: z.literal(true).optional(),
 });
 
 export interface CartCheckoutInput {
@@ -296,6 +320,8 @@ export interface CartCheckoutInput {
   useCredits?: boolean;
   /** Solo con card y la bandera courseWallets. Pide la sesión de los botones de Apple Pay y Google Pay */
   wallet?: boolean;
+  /** La ficha en espera que el alumno dijo que ya no va a pagar. El servidor la cancela antes de abrir esta compra */
+  discardCheckoutId?: string;
 }
 
 // La última compra que abrió los botones de Apple Pay y Google Pay en este navegador. Si el alumno cambia el carrito
@@ -372,6 +398,7 @@ export async function startCartCheckout(
         ...(input.useCredits ? { useCredits: true } : {}),
         ...(asWallet ? { ui: 'wallet' } : {}),
         ...(release ? { release } : {}),
+        ...(input.discardCheckoutId ? { discardCheckoutId: input.discardCheckoutId } : {}),
       },
     });
     if (reply.error) {
@@ -381,9 +408,11 @@ export async function startCartCheckout(
       const cents = typeof body?.amountCents === 'number' ? body.amountCents : null;
       const couponReason = asCouponReason(body?.couponReason);
       const productId = typeof body?.productId === 'string' ? body.productId : null;
+      const waiting = reason === 'pending_overlap' ? waitingOf(body) : null;
       return {
         ok: false,
         reason,
+        ...(waiting ? { waiting } : {}),
         ...(reason === 'price_changed' && cents !== null && Number.isFinite(cents)
           ? { amountCents: cents }
           : {}),
@@ -418,6 +447,7 @@ export async function startCartCheckout(
         kind: 'pending_payment',
         checkoutId: pending.data.checkoutId,
         method: pending.data.method,
+        ...(pending.data.voucher ? { voucher: true as const } : {}),
       };
     }
     return { ok: false, reason: 'failed' };

@@ -22,7 +22,7 @@ import {
 export type GrantScope = 'lesson' | 'block' | 'subject' | 'tools' | 'all_courses' | 'ai';
 export type OrderState =
   'pending' | 'paid' | 'expired' | 'failed' | 'canceled' | 'refunded' | 'disputed';
-export type OrderMethod = 'card' | 'oxxo' | 'spei';
+export type OrderMethod = 'card' | 'oxxo' | 'spei' | 'mercadopago';
 
 export interface Grant {
   id: string;
@@ -112,6 +112,8 @@ export interface CartCheckout {
   orderIds: string[];
   method: OrderMethod;
   couponCode: string | null;
+  /** El alumno ya sacó una ficha de OXXO o una transferencia en la pasarela y no la ha pagado */
+  voucher?: boolean;
 }
 
 export interface CourseServer {
@@ -1808,7 +1810,8 @@ export async function installCourseServer(
   const cartCheckout = (caller: Caller | null, body: Record<string, unknown>) => {
     const user = requireUser(caller);
     const method = body.method as OrderMethod;
-    if (!['card', 'oxxo', 'spei'].includes(method)) throw new RpcFailure(400, { error: 'invalid' });
+    if (!['card', 'oxxo', 'spei', 'mercadopago'].includes(method))
+      throw new RpcFailure(400, { error: 'invalid' });
     const ids = Array.isArray(body.productIds) ? body.productIds.map(String) : [];
     const quote = cartQuote(
       user.userId,
@@ -1842,6 +1845,23 @@ export async function installCourseServer(
     ) {
       throw new RpcFailure(409, { error: 'method_limit' });
     }
+    // Como el servidor. Una compra en espera con alguno de estos cursos se cancela y se reemplaza. Si espera una ficha
+    // sin pagar, solo cuando el alumno la descarta
+    for (const previous of checkouts.filter((row) => row.userId === user.userId)) {
+      const mine = orders.filter((order) => previous.orderIds.includes(order.id));
+      const blocks = mine.some(
+        (order) => order.status === 'pending' && ids.includes(order.productId),
+      );
+      if (!blocks) continue;
+      if (previous.voucher && body.discardCheckoutId !== previous.id) {
+        throw new RpcFailure(409, {
+          error: 'pending_overlap',
+          checkoutId: previous.id,
+          voucher: true,
+        });
+      }
+      for (const order of mine) order.status = 'canceled';
+    }
     const checkoutId = randomUUID();
     const orderIds = (
       quote.lines as { product_id: string; charged_mxn: number; credits_mxn: number }[]
@@ -1868,6 +1888,13 @@ export async function installCourseServer(
         status: 'open',
         checkoutId,
         url: `https://checkout.stripe.com/c/pay/cs_test_simulada_${checkoutId}`,
+      };
+    }
+    if (method === 'mercadopago') {
+      return {
+        status: 'open',
+        checkoutId,
+        url: `https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=simulada-${checkoutId}`,
       };
     }
     return { status: 'pending_payment', checkoutId, method };
@@ -2149,6 +2176,15 @@ export async function installCourseServer(
         "for(var s=0;s<=16;s++){send({event:'timeupdate',value:{seconds:s,duration:1200},listener:'timeupdate'})}" +
         "send({event:'ended'})}});" +
         '</script></body></html>',
+    });
+  });
+  // La página de Mercado Pago, simulada. Nunca se sale a Mercado Pago
+  await context.route('https://www.mercadopago.com.mx/**', async (route) => {
+    calls.push({ kind: 'function', name: 'mercadopago-checkout', body: route.request().url() });
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><html lang="es"><head><title>Mercado Pago simulado</title></head><body><h1>Mercado Pago simulado</h1></body></html>',
     });
   });
   // La página de pago de Stripe, simulada. Nunca se sale a Stripe

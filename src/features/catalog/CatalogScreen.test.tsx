@@ -216,7 +216,7 @@ describe('Catálogo de cursos', () => {
   it('con una materia elegida, la franja de Materia completa tiene su precio y abre la compra', async () => {
     const user = userEvent.setup();
     const start = vi.fn().mockResolvedValue({ ok: false, reason: 'unavailable' });
-    open({ purchase: { start } }, '/cursos?materia=otra-materia');
+    open({ purchase: { start, stripeHosted: true } }, '/cursos?materia=otra-materia');
     const strip = await screen.findByRole('region', {
       name: text.wholeSubject.regionLabel('Anatomía de prueba'),
     });

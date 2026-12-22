@@ -2,6 +2,7 @@
 // (los enlaces del correo vuelven a este build y no al de la nube del ENARM) y con el servidor de cursos simulado
 // encima. Cada prueba tiene los suyos, con su estado en memoria, así que son independientes entre sí
 import type { Page } from '@playwright/test';
+import { FLAGS_KEY } from '@/config/featureFlags';
 import { installFakeSupabase, type FakeSupabaseServer } from '../../support/fakeSupabase';
 import { expect, openEmailLink, test as base } from '../../support/cloudFixtures';
 import { installApprovalServer, type ApprovalServer } from './approvalServer';
@@ -75,4 +76,22 @@ export async function signIn(
   await expect
     .poll(() => cloud.rpcCalls('claim_device').length, { timeout: 20_000 })
     .toBeGreaterThan(0);
+}
+
+/**
+ * Prende banderas como lo hace Ricardo, en platform_settings del servidor, y además en la copia local desde antes de
+ * abrir, para que la app no tenga que avisar de una configuración nueva
+ */
+export async function setFlags(
+  page: Page,
+  cloud: FakeSupabaseServer,
+  flags: Record<string, boolean>,
+): Promise<void> {
+  cloud.setFeatureFlags(flags);
+  await page.addInitScript(
+    ([key, value]) => {
+      window.localStorage.setItem(key as string, value as string);
+    },
+    [FLAGS_KEY, JSON.stringify(flags)],
+  );
 }

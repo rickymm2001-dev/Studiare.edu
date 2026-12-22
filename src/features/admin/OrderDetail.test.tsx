@@ -310,7 +310,39 @@ describe('volver a consultar el pago de una compra pendiente', () => {
     await user.click(within(dialog).getByRole('button', { name: recheckCopy.confirm }));
   };
 
-  it('el botón sale solo en una compra del carrito que sigue pendiente', async () => {
+  it.each(['expired', 'failed', 'canceled'] as const)(
+    'una compra cerrada (%s) también se puede consultar, y explica que el acceso no se da solo',
+    async (status) => {
+      const recheck = answers({ ok: true, status: 'needs_review', expiresAt: null });
+      const { user, load } = mount(recheck, [PENDING({ status })]);
+      expect(await screen.findByText(recheckCopy.closedHint)).toBeInTheDocument();
+      expect(screen.getByText(recheckCopy.closedTitle)).toBeInTheDocument();
+      expect(screen.queryByText(recheckCopy.title)).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: recheckCopy.button }));
+      const dialog = await screen.findByRole('alertdialog', { name: recheckCopy.confirmTitle });
+      expect(dialog).toHaveAccessibleDescription(recheckCopy.closedConfirmBody);
+      await user.click(within(dialog).getByRole('button', { name: recheckCopy.confirm }));
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        recheckCopy.outcomes.needs_review,
+      );
+      expect(recheck).toHaveBeenCalledWith(CHECKOUT);
+      // Se vuelve a leer el detalle, donde ya sale el aviso de pago
+      await waitFor(() => {
+        expect(load).toHaveBeenCalledTimes(2);
+      });
+    },
+  );
+
+  it.each(['refunded', 'disputed'] as const)(
+    'una compra devuelta o en disputa (%s) no ofrece la consulta',
+    async (status) => {
+      mount(answers({ ok: true, status: 'closed', expiresAt: null }), [PENDING({ status })]);
+      expect(await screen.findByText(labels.accessNone)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: recheckCopy.button })).not.toBeInTheDocument();
+    },
+  );
+
+  it('el botón no sale en una compra sin carrito ni en una pagada', async () => {
     const rows = [
       FOUND({ status: 'pending', title: 'Del carrito' }),
       FOUND({ id: 'b', status: 'pending', title: 'Sin carrito' }),
@@ -485,6 +517,9 @@ describe('volver a consultar el pago de una compra pendiente', () => {
       recheckCopy.title,
       recheckCopy.hint,
       recheckCopy.confirmBody,
+      recheckCopy.closedTitle,
+      recheckCopy.closedHint,
+      recheckCopy.closedConfirmBody,
       recheckCopy.unavailable,
       recheckCopy.provider,
       recheckCopy.stillPendingUntil('mañana'),

@@ -1,10 +1,10 @@
-// Volver a consultar el pago de una compra del carrito que se quedó pendiente (migración
+// Volver a consultar el pago de una compra del carrito que se quedó pendiente o que ya se cerró (migración
 // 20270122000003_course_payment_recheck.sql). Un manejador sin Deno, probado con Vitest
 //   handleCoursePaymentRecheck  course-payment-recheck. El administrador da la compra, la función le pregunta a la
 //                               pasarela y, si ya está pagada, la liquida por el mismo camino que el aviso
 //
 // El problema que resuelve. Solo el aviso de la pasarela liquida una compra. Si el aviso de Stripe o de Mercado Pago se
-// pierde, el alumno pagó y la compra sigue pendiente
+// pierde, el alumno pagó y la compra sigue pendiente, o quedó cerrada sin que nadie sepa del pago
 //
 // Reglas que se cumplen aquí
 //   - Solo un administrador. Quién llama sale de su token, y la base lo revisa con ese mismo token
@@ -16,7 +16,9 @@
 //     que dice la pasarela. Si el monto no cuadra, la base lo detiene igual que en el aviso
 //   - El id de aviso es propio (recheck, y la compra o la order con su estado), así no choca con el de la pasarela. Si el
 //     aviso de verdad llega después, la base contesta ya pagada y no duplica acceso, comisión, créditos ni correo
-//   - Una compra que la base ya tiene pagada o cerrada se contesta sin hablar con la pasarela
+//   - Una compra que la base ya tiene pagada o devuelta se contesta sin hablar con la pasarela. Por una vencida, fallida
+//     o cancelada sí se pregunta. Si se pagó, la base no da el acceso, deja el incidente paid_after_close y se contesta
+//     needs_review. Si no se pagó, sigue cerrada y se contesta closed
 //   - La respuesta nunca lleva datos del pagador ni de la tarjeta. Solo el estado y, si sigue pendiente, su vencimiento.
 //     Lo que se guarda del aviso tampoco. El registro lleva ids y estados, nunca llaves, correos ni nombres
 //   - Sin la llave de la pasarela de esa compra, o sin su migración aplicada, contesta not_configured. Si la pasarela no
@@ -49,9 +51,9 @@ export interface CoursePaymentRecheckDeps {
 
 /**
  * Lo que resultó de la consulta. paid si la compra quedó pagada ahora, already_paid si ya lo estaba, still_pending si
- * la pasarela todavía no tiene el pago, closed si la compra ya no admite pago, amount_mismatch si se pagó otro monto,
- * needs_review si el pago existe y la base lo dejó como incidente, no_reference si la compra no tiene una sesión o una
- * order que se pueda consultar y not_found si no existe
+ * la pasarela todavía no tiene el pago, closed si la compra ya no admite pago y no tiene ninguno, amount_mismatch si se
+ * pagó otro monto, needs_review si el pago existe y la base lo dejó como incidente, no_reference si la compra no tiene
+ * una sesión o una order que se pueda consultar y not_found si no existe
  */
 export type PaymentRecheckStatus =
   | 'paid'
@@ -74,6 +76,9 @@ const ERROR_STATUS: Record<PaymentRecheckError, number> = {
   provider: 502,
   not_configured: 503,
 };
+
+/** Los estados de una compra que se cerró sin pago. Su sesión o su order pudo pagarse sin que llegara el aviso */
+const CLOSED_UNPAID = new Set(['expired', 'failed', 'canceled']);
 
 /** El prefijo de los ids de aviso de esta consulta. El aviso de la pasarela nunca empieza así */
 export const RECHECK_EVENT_PREFIX = 'recheck:';
@@ -229,8 +234,8 @@ async function recheckStripe(
     }
     return currentOutcome(deps, checkoutId, { status: 'closed' });
   }
-  // Abierta, o completa con la ficha de OXXO o la transferencia todavía sin pagar
-  return { status: 'still_pending', expiresAt: target.expiresAt };
+  // Abierta, o completa con la ficha de OXXO o la transferencia todavía sin pagar. La compra queda como estaba
+  return outcomeOfTarget(target);
 }
 
 async function recheckMercadoPago(
@@ -263,14 +268,10 @@ async function recheckMercadoPago(
   if (applied.step === 'ignored') return 'provider';
   if (applied.line === 'Sin compra') return { status: 'not_found' };
   if (applied.step === 'settle') return outcomeOfSettle(deps, checkoutId, applied.line);
-  // Lo demás no liquida. La compra sigue pendiente (con su vencimiento, que una ficha puede haber alargado), o la
-  // pasarela la dio por cancelada, vencida o devuelta y quedó cerrada
+  // Lo demás no liquida. La compra queda como estaba, pendiente (con su vencimiento, que una ficha puede haber alargado)
+  // o cerrada, o la pasarela la dio por cancelada, vencida o devuelta y quedó cerrada
   const closes = applied.step === 'close' || applied.step === 'reverse';
-  return currentOutcome(
-    deps,
-    checkoutId,
-    closes ? { status: 'closed' } : { status: 'still_pending', expiresAt: target.expiresAt },
-  );
+  return currentOutcome(deps, checkoutId, closes ? { status: 'closed' } : outcomeOfTarget(target));
 }
 
 export async function handleCoursePaymentRecheck(
@@ -314,12 +315,11 @@ export async function handleCoursePaymentRecheck(
   try {
     // 2. La compra como la tiene la base
     const target = await readTarget(deps, checkoutId);
-    const known = outcomeOfTarget(target);
-    if (!target || isError(known) || known.status !== 'still_pending') {
-      outcome = known;
+    if (!target || (target.status !== 'pending' && !CLOSED_UNPAID.has(target.status))) {
+      outcome = outcomeOfTarget(target);
     } else if (!target.sessionId) {
       // Nunca abrió su página de pago, así que no hay nada que preguntarle a la pasarela
-      outcome = { status: 'no_reference' };
+      outcome = target.status === 'pending' ? { status: 'no_reference' } : outcomeOfTarget(target);
     } else if (target.provider === 'stripe') {
       // 3. Lo que dice la pasarela, por el mismo camino que su aviso
       outcome = await recheckStripe(deps, checkoutId, target, target.sessionId);

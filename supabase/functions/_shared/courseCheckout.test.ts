@@ -13,7 +13,12 @@ const USER = '11111111-1111-4111-8111-111111111111';
 const PRODUCT = '22222222-2222-4222-8222-222222222222';
 const ORDER = '33333333-3333-4333-8333-333333333333';
 const APP = 'https://app.ejemplo.mx';
-const ENV: FunctionEnv = { STRIPE_SECRET_KEY: 'sk_test_falsa', APP_URL: APP };
+// Con la página de Stripe abierta. Cerrada, que es como sale a producción, tiene su propia prueba
+const ENV: FunctionEnv = {
+  STRIPE_SECRET_KEY: 'sk_test_falsa',
+  APP_URL: APP,
+  COURSE_STRIPE_HOSTED: 'true',
+};
 
 interface Call {
   name: string;
@@ -153,6 +158,23 @@ describe('courseSessionParams', () => {
 });
 
 describe('create-course-checkout', () => {
+  it('cerrada por omisión. Sin COURSE_STRIPE_HOSTED contesta 503 y no toca la base ni Stripe', async () => {
+    for (const hosted of [undefined, 'false', '1']) {
+      const db = fakeRpc({});
+      const stripe = fakeStripe({});
+      const closed = deps(db.rpc, stripe.fetch);
+      const { COURSE_STRIPE_HOSTED: _open, ...rest } = ENV;
+      closed.env = hosted === undefined ? rest : { ...rest, COURSE_STRIPE_HOSTED: hosted };
+      const response = await handleCreateCourseCheckout(
+        post({ productId: PRODUCT, method: 'card' }),
+        closed,
+      );
+      expect(response.status).toBe(503);
+      expect(db.calls).toHaveLength(0);
+      expect(stripe.calls).toHaveLength(0);
+    }
+  });
+
   it('sin sesión, 401, y con datos malos, 400, sin tocar la base', async () => {
     const db = fakeRpc({});
     const stripe = fakeStripe({});
@@ -708,7 +730,10 @@ describe('avisos de Stripe de un curso', () => {
         reverse_course_order: noOrder,
         commission_reverse_by_intent: okData(1),
       });
-      await handleCourseEvent(charge({ metadata: { mode: 'course', order_id: ORDER } }), ctx(db.rpc));
+      await handleCourseEvent(
+        charge({ metadata: { mode: 'course', order_id: ORDER } }),
+        ctx(db.rpc),
+      );
       expect(db.calls.map((c) => c.name)).toEqual([
         'course_order_of_intent',
         'reverse_course_order',
@@ -805,7 +830,10 @@ describe('avisos de Stripe de un curso', () => {
       const wonResponse = await handleCourseEvent(dispute({ status: 'won' }), ctx(won.rpc));
       expect(wonResponse?.status).toBe(200);
       // Ganada solo se anota y la base regresa la orden a pagada. Nunca se llama a la reversa
-      expect(won.calls.map((c) => c.name)).toEqual(['course_order_of_intent', 'record_course_dispute']);
+      expect(won.calls.map((c) => c.name)).toEqual([
+        'course_order_of_intent',
+        'record_course_dispute',
+      ]);
       expect(won.calls[1]?.args.p_kind).toBe('won');
       // Cerrada sin perder (consulta cerrada o prevenida) también regresa la orden a pagada, como una ganada
       for (const closed of ['warning_closed', 'prevented']) {
@@ -815,12 +843,20 @@ describe('avisos de Stripe de un curso', () => {
         });
         const reply = await handleCourseEvent(dispute({ status: closed }), ctx(quiet.rpc));
         expect(reply?.status).toBe(200);
-        expect(quiet.calls.map((c) => c.name)).toEqual(['course_order_of_intent', 'record_course_dispute']);
-        expect(quiet.calls[1]?.args).toMatchObject({ p_kind: 'closed', p_detail: { status: closed } });
+        expect(quiet.calls.map((c) => c.name)).toEqual([
+          'course_order_of_intent',
+          'record_course_dispute',
+        ]);
+        expect(quiet.calls[1]?.args).toMatchObject({
+          p_kind: 'closed',
+          p_detail: { status: closed },
+        });
       }
       // Otros cierres (por ejemplo charge_refunded) no hacen nada aquí
       const other = fakeRpc({});
-      expect(await handleCourseEvent(dispute({ status: 'charge_refunded' }), ctx(other.rpc))).toBeNull();
+      expect(
+        await handleCourseEvent(dispute({ status: 'charge_refunded' }), ctx(other.rpc)),
+      ).toBeNull();
       const open = fakeRpc({
         course_order_of_intent: okData({ order_id: ORDER, amount_cents: 12000 }),
         record_course_dispute: okData({ status: 'opened' }),
@@ -828,7 +864,10 @@ describe('avisos de Stripe de un curso', () => {
       const created = await handleCourseEvent(dispute({}, 'charge.dispute.created'), ctx(open.rpc));
       expect(created?.status).toBe(200);
       // Abrir no cambia el acceso. Solo se anota y la base deja el aviso al admin
-      expect(open.calls.map((c) => c.name)).toEqual(['course_order_of_intent', 'record_course_dispute']);
+      expect(open.calls.map((c) => c.name)).toEqual([
+        'course_order_of_intent',
+        'record_course_dispute',
+      ]);
       // El estado viaja para que la base solo marque la orden con needs_response o under_review
       expect(open.calls[1]?.args).toMatchObject({
         p_kind: 'opened',
@@ -854,7 +893,14 @@ describe('avisos de Stripe de un curso', () => {
     const refundEvent = (status: string, type = 'refund.updated') => ({
       id: 'evt_r',
       type,
-      data: { object: { id: 're_123456', payment_intent: 'pi_1', status, failure_reason: 'lost_or_stolen_card' } },
+      data: {
+        object: {
+          id: 're_123456',
+          payment_intent: 'pi_1',
+          status,
+          failure_reason: 'lost_or_stolen_card',
+        },
+      },
     });
 
     it('un reembolso fallido o cancelado reinicia la solicitud, y uno pendiente o exitoso no hace nada', async () => {

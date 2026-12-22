@@ -62,6 +62,7 @@ describe('BuyPanel con el carrito', () => {
     title: 'Anatomía del tórax',
     priceMxn: 120,
     returnTo: '/cursos/materia/bloque',
+    mercadoPago: true,
   };
 
   it('con la bandera prendida pone Agregar al carrito junto a la compra directa', () => {

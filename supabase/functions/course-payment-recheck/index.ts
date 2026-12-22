@@ -1,5 +1,5 @@
-// Vuelve a consultar en la pasarela el pago de una compra del carrito que se quedó pendiente, por si el aviso de Stripe
-// o de Mercado Pago se perdió. Solo admin, y lo revisa la base con el token de quien pide. Verifica el JWT de Supabase y
+// Vuelve a consultar en la pasarela el pago de una compra del carrito que se quedó pendiente o que se cerró, por si el
+// aviso de Stripe o de Mercado Pago se perdió. Solo admin, y lo revisa la base con el token de quien pide. Verifica el JWT de Supabase y
 // guarda la llave de Stripe y el token de Mercado Pago, los mismos de los avisos. Si la pasarela dice pagada, liquida
 // por el mismo camino que el aviso. Nunca devuelve datos del pagador ni de la tarjeta.
 //   supabase functions deploy course-payment-recheck

@@ -271,6 +271,7 @@ export function MethodPicker({
   mercadoPago = false,
   wallets = false,
   walletsDirect = false,
+  stripeHosted = false,
 }: {
   value: CartMethod;
   onChange: (method: CartMethod) => void;
@@ -282,22 +283,29 @@ export function MethodPicker({
   wallets?: boolean;
   /** Con la llave publicable los botones de la billetera salen en la misma página, y la opción lo dice */
   walletsDirect?: boolean;
+  /** Con la bandera courseStripeHosted también se ofrece la página de pago de Stripe con tarjeta, OXXO y SPEI */
+  stripeHosted?: boolean;
 }) {
   const methods = t.lanes.commerce.purchase.methods;
-  const walletsHint = walletsDirect ? methods.wallets.hintDirect : methods.wallets.hint;
-  if (mercadoPago) {
-    const options: RadioCardOption<CartMethod>[] = [
-      {
+  const walletsHint = !stripeHosted
+    ? methods.walletsOnly.hint
+    : walletsDirect
+      ? methods.wallets.hintDirect
+      : methods.wallets.hint;
+  if (mercadoPago || !stripeHosted) {
+    const options: RadioCardOption<CartMethod>[] = [];
+    if (mercadoPago) {
+      options.push({
         value: 'mercadopago',
         label: methods.mercadopago.label,
         description: methods.mercadopago.hint,
         icon: <MercadoPagoMark className="h-6" />,
-      },
-    ];
+      });
+    }
     if (wallets) {
       options.push({
         value: 'card',
-        label: methods.wallets.label,
+        label: stripeHosted ? methods.wallets.label : methods.walletsOnly.label,
         description: walletsHint,
         icon: <WalletMarks />,
       });
@@ -305,7 +313,7 @@ export function MethodPicker({
     return (
       <RadioCards<CartMethod>
         legend={text.pay.methodsLabel}
-        value={wallets && value === 'card' ? 'card' : 'mercadopago'}
+        value={wallets && (value === 'card' || !mercadoPago) ? 'card' : 'mercadopago'}
         onValueChange={onChange}
         options={options}
       />

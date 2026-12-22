@@ -309,10 +309,14 @@ describe('la compra en la base', () => {
     ]);
   });
 
-  it('una compra vencida, fallida o cancelada contesta closed sin preguntar a la pasarela', async () => {
-    for (const status of ['expired', 'failed', 'canceled']) {
+  it('una compra devuelta o en disputa, o una cerrada que nunca abrió su pago, contesta closed sin preguntar', async () => {
+    for (const extra of [
+      { status: 'refunded' },
+      { status: 'disputed' },
+      { status: 'expired', session_id: null },
+    ]) {
       const r = await run({
-        service: { course_payment_recheck_target: target({ status }) },
+        service: { course_payment_recheck_target: target(extra) },
         net: stripeRoute(),
       });
       expect(r.body).toEqual({ status: 'closed' });
@@ -336,6 +340,80 @@ describe('la compra en la base', () => {
     expect(r.response.status).toBe(500);
     expect(r.body).toEqual({ error: 'database' });
     expect(r.net.calls).toHaveLength(0);
+  });
+});
+
+describe('una compra ya cerrada', () => {
+  const CLOSED = ['expired', 'failed', 'canceled'];
+
+  it('si la pasarela tiene el pago lo manda a la base, que deja el incidente, y contesta needs_review', async () => {
+    for (const status of CLOSED) {
+      const stripe = await run({
+        service: {
+          course_payment_recheck_target: target({ status }),
+          settle_course_checkout: okData({ status: 'closed' }),
+        },
+        net: stripeRoute(),
+      });
+      expect(stripe.body, status).toEqual({ status: 'needs_review' });
+      expect(stripe.service('settle_course_checkout').map((call) => call.args)).toMatchObject([
+        { p_checkout: CHECKOUT, p_payment_intent: 'pi_1', p_amount_cents: 36000 },
+      ]);
+
+      const mp = await run({
+        service: {
+          course_payment_recheck_target: mpTarget({ status }),
+          settle_course_checkout: okData({ status: 'closed' }),
+        },
+        net: mpRoute(),
+      });
+      expect(mp.body, status).toEqual({ status: 'needs_review' });
+      expect(mp.service('settle_course_checkout').map((call) => call.args)).toMatchObject([
+        { p_checkout: CHECKOUT, p_payment_intent: ORD, p_amount_cents: 36000 },
+      ]);
+    }
+  });
+
+  it('si la pasarela no tiene el pago sigue closed, nunca pendiente, y no liquida nada', async () => {
+    for (const status of CLOSED) {
+      for (const sessionStatus of ['open', 'complete', 'expired']) {
+        const r = await run({
+          service: {
+            course_payment_recheck_target: target({ status }),
+            close_cart_for_session: okData(false),
+          },
+          net: stripeRoute({ status: sessionStatus, payment_status: 'unpaid' }),
+        });
+        expect(r.body, `${status} ${sessionStatus}`).toEqual({ status: 'closed' });
+        expect(r.net.calls).toHaveLength(1);
+        expect(r.service('settle_course_checkout')).toHaveLength(0);
+      }
+      for (const orderStatus of ['created', 'failed', 'canceled']) {
+        const r = await run({
+          service: {
+            course_payment_recheck_target: mpTarget({ status }),
+            close_cart_for_session: okData(false),
+          },
+          net: mpRoute({
+            status: orderStatus,
+            status_detail: orderStatus,
+            total_paid_amount: '0.00',
+          }),
+        });
+        expect(r.body, `${status} ${orderStatus}`).toEqual({ status: 'closed' });
+        expect(r.net.calls).toHaveLength(1);
+        expect(r.service('settle_course_checkout')).toHaveLength(0);
+      }
+    }
+  });
+
+  it('si la pasarela no contesta lo dice, en vez de dar por hecho que no hay pago', async () => {
+    const r = await run({
+      service: { course_payment_recheck_target: target({ status: 'expired' }) },
+      net: { [`GET ${STRIPE}/v1/checkout/sessions/${SESSION}`]: 500 },
+    });
+    expect(r.response.status).toBe(502);
+    expect(r.body).toEqual({ error: 'provider' });
   });
 });
 
@@ -608,7 +686,7 @@ describe('una compra de Mercado Pago', () => {
       });
       expect(r.body, status).toEqual({ status: 'still_pending', expiresAt: EXPIRES });
       expect(r.service('settle_course_checkout')).toHaveLength(0);
-      expect(r.service('close_mercadopago_cart')).toHaveLength(0);
+      expect(r.service('close_cart_for_session')).toHaveLength(0);
     }
   });
 
@@ -647,13 +725,13 @@ describe('una compra de Mercado Pago', () => {
       const r = await run({
         service: {
           course_payment_recheck_target: [mpTarget(), mpTarget({ status: 'expired' })],
-          close_mercadopago_cart: okData(true),
+          close_cart_for_session: okData(true),
         },
         net: mpRoute({ status, status_detail: status, total_paid_amount: '0.00' }),
       });
       expect(r.body, status).toEqual({ status: 'closed' });
-      expect(r.service('close_mercadopago_cart').map((call) => call.args)).toEqual([
-        { p_checkout: CHECKOUT, p_status: 'expired' },
+      expect(r.service('close_cart_for_session').map((call) => call.args)).toEqual([
+        { p_checkout: CHECKOUT, p_session: ORD, p_status: 'expired' },
       ]);
     }
   });

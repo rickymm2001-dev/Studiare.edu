@@ -49,13 +49,21 @@ function Where() {
   return <p data-testid="where">{location.pathname + location.search}</p>;
 }
 
+// Por omisión con la página de Stripe ofrecida (courseStripeHosted). Como abre Studiare, sin ella, está al final
 function mount(props: CartScreenProps = {}) {
   return render(
     <MemoryRouter initialEntries={['/carrito']}>
       <Routes>
         <Route
           path="/carrito"
-          element={<CartScreen enabled={() => true} signedOut={false} {...props} />}
+          element={
+            <CartScreen
+              enabled={() => true}
+              signedOut={false}
+              stripeHosted={() => true}
+              {...props}
+            />
+          }
         />
         <Route path="*" element={<Where />} />
       </Routes>
@@ -946,5 +954,143 @@ describe('cuánto se ahorra', () => {
     expect(screen.getByText(save.bundle)).toBeVisible();
     expect(screen.getByText(save.equals(1))).toBeVisible();
     expect(screen.getByText(save.basis(price(500)))).toBeVisible();
+  });
+});
+
+describe('como abre Studiare, con Mercado Pago y Stripe solo por Apple Pay y Google Pay', () => {
+  const methods = t.lanes.commerce.purchase.methods;
+  const KEY = 'pk_test_' + 'SimuladaPruebasStudiare0000000000';
+  const closed = (props: CartScreenProps = {}) =>
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      mercadoPago: () => true,
+      wallets: () => true,
+      walletKey: () => KEY,
+      stripeHosted: () => false,
+      ...props,
+    });
+  beforeEach(() => {
+    walletProbe.mockClear();
+    fill(A);
+  });
+
+  it('ofrece Mercado Pago y los dos botones, sin tarjeta de Stripe por ningún lado', async () => {
+    closed();
+    await findLines();
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(screen.getByText(methods.walletsOnly.hint)).toBeVisible();
+    expect(screen.queryByText(methods.wallets.label)).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.walletsOnly.label) }));
+    expect(await screen.findByTestId('botones-billetera')).toBeInTheDocument();
+    // Se paga con los botones. Ir a pagar abriría la página de Stripe, así que no está
+    expect(screen.queryByRole('button', { name: copy.pay.submit })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.mercadopago.label) }));
+    expect(screen.getByRole('button', { name: copy.pay.submit })).toBeEnabled();
+  });
+
+  it('sin la llave publicable solo queda Mercado Pago', async () => {
+    closed({ walletKey: () => null });
+    await findLines();
+    expect(screen.getAllByRole('radio')).toHaveLength(1);
+    expect(
+      screen.getByRole('radio', { name: new RegExp(methods.mercadopago.label) }),
+    ).toBeChecked();
+  });
+
+  it('sin Mercado Pago ni llave dice que el pago no está disponible y no deja pagar', async () => {
+    closed({ mercadoPago: () => false, walletKey: () => null });
+    await findLines();
+    expect(screen.getByText(copy.pay.failures.not_configured)).toBeVisible();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('button', { name: copy.pay.submit })).toBeNull();
+  });
+});
+
+describe('una ficha sin pagar que estorba', () => {
+  const waitingText = t.lanes.commerce.purchase.waitingVoucher;
+  const MP_URL = 'https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=1-abc';
+  const base = (props: CartScreenProps) =>
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      mercadoPago: () => true,
+      stripeHosted: () => false,
+      ...props,
+    });
+  beforeEach(() => {
+    walletProbe.mockClear();
+    fill(A);
+  });
+
+  it('de otra compra, deja seguirla o cancelarla y solo al cancelarla viaja su id', async () => {
+    const start = vi
+      .fn<NonNullable<CartScreenProps['start']>>()
+      .mockResolvedValueOnce({
+        ok: false,
+        reason: 'pending_overlap',
+        waiting: { kind: 'checkout', id: CHECKOUT },
+      })
+      .mockResolvedValueOnce({ ok: true, kind: 'open', checkoutId: B, url: MP_URL });
+    const redirect = vi.fn();
+    base({ start, redirect });
+    await findLines();
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    const notice = await screen.findByRole('group', { name: waitingText.title });
+    expect(within(notice).getByText(waitingText.paidAlready)).toBeVisible();
+    expect(within(notice).getByRole('link', { name: waitingText.follow })).toHaveAttribute(
+      'href',
+      `${t.lanes.commerce.paths.purchaseResult}?carrito=${CHECKOUT}`,
+    );
+    expect(start.mock.calls[0]?.[0]).not.toHaveProperty('discardCheckoutId');
+    fireEvent.click(within(notice).getByRole('button', { name: waitingText.discard }));
+    await waitFor(() => {
+      expect(redirect).toHaveBeenCalledWith(MP_URL);
+    });
+    expect(start).toHaveBeenLastCalledWith(
+      expect.objectContaining({ method: 'mercadopago', discardCheckoutId: CHECKOUT }),
+    );
+  });
+
+  it('de esta misma compra, también pregunta en lugar de sacar al alumno del carrito', async () => {
+    base({
+      start: () =>
+        Promise.resolve({
+          ok: true,
+          kind: 'pending_payment',
+          checkoutId: CHECKOUT,
+          method: 'mercadopago',
+          voucher: true,
+        }),
+    });
+    await findLines();
+    fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
+    expect(await screen.findByRole('group', { name: waitingText.title })).toBeVisible();
+    expect(screen.queryByTestId('where')).toBeNull();
+    expect(screen.getByRole('button', { name: copy.pay.submit })).toBeEnabled();
+  });
+
+  it('con los botones de la billetera, al cancelarla los vuelve a pedir con su id', async () => {
+    base({
+      wallets: () => true,
+      walletKey: () => 'pk_test_' + 'SimuladaPruebasStudiare0000000000',
+    });
+    await findLines();
+    fireEvent.click(
+      screen.getByRole('radio', {
+        name: new RegExp(t.lanes.commerce.purchase.methods.walletsOnly.label),
+      }),
+    );
+    await screen.findByTestId('botones-billetera');
+    act(() => {
+      (walletProbe.mock.lastCall?.[0] as CourseWalletPayProps).onFailure({
+        ok: false,
+        reason: 'pending_overlap',
+        waiting: { kind: 'checkout', id: CHECKOUT },
+      });
+    });
+    fireEvent.click(screen.getByRole('button', { name: waitingText.discard }));
+    expect((walletProbe.mock.lastCall?.[0] as CourseWalletPayProps).request).toMatchObject({
+      discardCheckoutId: CHECKOUT,
+    });
+    expect(screen.queryByRole('group', { name: waitingText.title })).toBeNull();
   });
 });

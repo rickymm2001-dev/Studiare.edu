@@ -1074,6 +1074,8 @@ select pg_temp.expect(
 \ir ../migrations/20270115000001_referral_credits.sql
 -- La de créditos trae la versión anterior de open_course_checkout. La de compras abandonadas la deja como en el proyecto real
 \ir ../migrations/20270118000001_stale_checkouts.sql
+-- Y esta la deja sin cierres por reloj y con blocking
+\ir ../migrations/20270201000001_replace_pending_checkout.sql
 select pg_temp.expect((select count(*) = :n_ledger + 1 from public.commission_ledger),
   'C10. Una segunda repetición no debía agregar nada más');
 select pg_temp.expect(pg_temp.state('update public.commission_ledger set amount_mxn = 1') = '42501',

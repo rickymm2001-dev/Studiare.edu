@@ -7,7 +7,7 @@ import { boardsText } from '@/i18n/lanes/boards';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
-import { ADMIN, expect, INSTRUCTOR, signIn, STUDENT, test } from './support/fixtures';
+import { ADMIN, expect, INSTRUCTOR, setFlags, signIn, STUDENT, test } from './support/fixtures';
 
 const purchase = t.lanes.commerce.purchase;
 const result = t.lanes.commerce.result;
@@ -101,7 +101,9 @@ test.describe('axe en pantallas de la alumna', () => {
     await expect(page.getByRole('textbox', { name: t.outlines.editor.label })).toBeVisible();
     await expectNoSeriousViolations(page, 'la clase con Apuntes abierto');
     await page.goto(`/cuestionario/${IDS.quiz}`);
-    await expect(page.getByRole('button', { name: t.lanes.content.quiz.intro.start })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: t.lanes.content.quiz.intro.start }),
+    ).toBeVisible();
     await expectNoSeriousViolations(page, 'el inicio del cuestionario');
     await page.getByRole('button', { name: t.lanes.content.quiz.intro.start }).click();
     await expect(page.getByRole('button', { name: t.lanes.content.quiz.submit })).toBeVisible();
@@ -119,7 +121,8 @@ test.describe('axe en pantallas de la alumna', () => {
     await expectNoSeriousViolations(page, 'el resultado de la compra');
   });
 
-  test('la compra se completa solo con el teclado', async ({ page, courses }) => {
+  test('la compra se completa solo con el teclado', async ({ page, cloud, courses }) => {
+    await setFlags(page, cloud, { courseStripeHosted: true });
     await page.goto('/cursos/materia-uno/bloque-a');
     const panel = page.getByRole('region', { name: purchase.regionLabel });
     const oxxo = panel.getByRole('radio', { name: new RegExp(purchase.methods.oxxo.label) });
