@@ -501,6 +501,8 @@ export const adminSettingsText = {
       email_delivery: 'Envío de correos',
       // La de 20270122000005_opening_tools.sql. La bitácora dice que cambió, no lo que dice el aviso
       site_notice: 'Aviso para todos',
+      // La de 20270206000001_royalty_taxes.sql. Se cambia en Ventas, en Regalías del mes
+      royalty_taxes: 'Tasas del reporte de regalías',
       // Las tres que siguen son de la edición que está en pausa. Un renglón viejo de la bitácora lo dice, para que
       // no se confunda con algo de los cursos
       admin_overrides: 'Umbrales de la edición en pausa',
@@ -513,6 +515,9 @@ export const adminSettingsText = {
       paused: 'Correos en pausa',
       text: 'Texto',
       tone: 'Tono',
+      ivaPct: 'IVA que ya trae el precio, en %',
+      isrWithholdingPct: 'Retención de ISR, en %',
+      ivaWithholdingPct: 'Retención de IVA, en %',
     },
   },
   prices: {

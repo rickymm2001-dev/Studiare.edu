@@ -134,14 +134,17 @@ export const MonthRowSchema = z.object({
   total_mxn: z.coerce.number(),
 });
 
-// Lo que le toca al instructor por mes (20270121000004_instructor_quiz_results.sql). Los montos los calcula la base con
+// Lo que le toca al instructor por mes (20270206000001_royalty_taxes.sql). Los montos los calcula la base con
 // el libro de comisiones y los términos de la regalía. Aquí no vive ningún porcentaje
 export const EarningsRowSchema = z.object({
   month: z.string().min(7),
   orders: Count,
   gross_mxn: z.coerce.number(),
+  iva_mxn: z.coerce.number(),
+  net_of_iva_mxn: z.coerce.number(),
   refunded_mxn: z.coerce.number(),
   commission_mxn: z.coerce.number(),
+  royalty_base_mxn: z.coerce.number(),
   royalty_mxn: z.coerce.number(),
   balance_mxn: z.coerce.number(),
 });

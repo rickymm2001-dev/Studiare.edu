@@ -84,11 +84,19 @@ Antes el `second_pct` se pagaba a cualquier profundidad. Ahora `order_attributio
 
 Migración `supabase/migrations/20270111000001_sales_insights.sql`, prueba `sales_insights_test.sql`, cliente en `src/data/admin/sales`. Es lo que ve la tabla de ventas por instructor del tablero.
 
-- La base de cada instructor es lo vendido de sus cursos, menos lo devuelto, menos las comisiones de promotores de esas ventas. La regalía es la suma de las partes sobre esa base, y el balance es lo que queda para el instructor. Una base negativa no genera regalía. Los cursos sin instructor no llevan.
+- La base de cada instructor es lo vendido de sus cursos sin IVA, menos lo devuelto, menos las comisiones de promotores de esas ventas. La regalía es la suma de las partes sobre esa base, y el balance es lo que queda para el instructor. Una base negativa no genera regalía. Los cursos sin instructor no llevan.
 - Quiénes reciben la regalía y cuánto le toca a cada parte lo captura el admin en Configuración y vive solo en la base, en `platform_royalty_terms`. El repositorio es público, así que esos nombres y porcentajes no van en el código, en las pruebas ni en los documentos.
 - La tabla solo se agrega. Cada venta usa el término vigente el día de su pago, así cambiar un porcentaje no mueve lo ya vendido. El primero que se guarda vale desde siempre y los demás desde que se guardan.
 - `admin_royalty()` da las partes vigentes, `admin_set_royalty(partes)` las reemplaza (hasta 6, con suma menor a 100, y vacío es dejar de retener) y `admin_royalty_split(rango)` dice cuánto le toca a cada parte. La suma da exacto la regalía de la tabla. El centavo que sobra va a la última parte.
 - Es un cálculo para el tablero. Todavía no hay un libro de pagos a instructores ni de la regalía.
+
+La cuenta sin IVA y el reporte del mes son de `supabase/migrations/20270206000001_royalty_taxes.sql`, con su prueba `royalty_taxes_test.sql` y su cliente en `src/data/admin/royalty`.
+
+- La tasa de IVA vive en el ajuste `royalty_taxes` de `platform_settings`, no en el código. Se cambia en Ventas, en la tarjeta Regalías del mes, y queda en la bitácora. Vale para todas las fechas, así que cambiarla también mueve los meses pasados. En 0 la regalía vuelve a calcularse sobre todo lo cobrado.
+- El IVA se separa por cada cobro y se redondea a centavos. Lo cobrado menos el IVA es la base sin IVA. Menos lo devuelto y la comisión del promotor es la base de regalía. Menos la regalía es lo que le toca al instructor. La comisión del promotor se resta completa, porque es lo que se le paga.
+- Solo cuenta lo cobrado en dinero. La parte pagada con créditos no genera regalía y una compra en 0 no entra.
+- `admin_royalty_report(mes)` da un renglón por instructor, el total y los cursos sin instructor asignado en su propio renglón, sin regalía y sin decir a quién se le paga. De ahí sale el CSV para el contador.
+- Las retenciones de ISR y de IVA son dos tasas del mismo ajuste. Las define el contador, solo informan y ninguna cuenta las resta.
 
 ## El corte mensual
 

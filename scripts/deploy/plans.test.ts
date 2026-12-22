@@ -857,6 +857,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'student_emails',
         'opening_tools',
         'support_and_people_fixes',
+        'royalty_taxes',
       ],
       functions: [
         'lesson-playback',

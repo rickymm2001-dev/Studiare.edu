@@ -178,26 +178,32 @@ describe('lo que le toca al instructor', () => {
       {
         month: '2027-01-01',
         orders: 3,
-        gross_mxn: '500.00',
+        gross_mxn: '1160.00',
+        iva_mxn: '160.00',
+        net_of_iva_mxn: '1000.00',
         refunded_mxn: '200.00',
         commission_mxn: '20.00',
-        royalty_mxn: '28.00',
-        balance_mxn: '252.00',
+        royalty_base_mxn: '780.00',
+        royalty_mxn: '78.00',
+        balance_mxn: '702.00',
       },
     ]);
     const result = await earningsByMonth(cloud, 6);
-    expect(cloud.rpc).toHaveBeenCalledWith('instr_earnings_by_month', { p_months: 6 });
+    expect(cloud.rpc).toHaveBeenCalledWith('instr_royalty_by_month', { p_months: 6 });
     expect(result).toEqual({
       ok: true,
       value: [
         {
           month: '2027-01-01',
           orders: 3,
-          grossMxn: 500,
+          grossMxn: 1160,
+          ivaMxn: 160,
+          netOfIvaMxn: 1000,
           refundedMxn: 200,
           commissionMxn: 20,
-          royaltyMxn: 28,
-          balanceMxn: 252,
+          royaltyBaseMxn: 780,
+          royaltyMxn: 78,
+          balanceMxn: 702,
         },
       ],
     });

@@ -690,12 +690,17 @@ export async function listAllStudents(
 export interface MonthEarnings {
   month: string;
   orders: number;
-  /** Lo cobrado en el mes */
+  /** Lo cobrado en el mes, con IVA */
   grossMxn: number;
-  /** Lo devuelto o perdido en un contracargo */
+  ivaMxn: number;
+  /** Lo cobrado sin IVA */
+  netOfIvaMxn: number;
+  /** Lo devuelto o perdido en un contracargo, sin IVA */
   refundedMxn: number;
   /** Comisiones de promotores */
   commissionMxn: number;
+  /** Sobre esto se calcula la regalía. netOfIvaMxn menos devoluciones y comisiones */
+  royaltyBaseMxn: number;
   /** Regalía de la plataforma */
   royaltyMxn: number;
   /** Lo que le toca al instructor */
@@ -706,7 +711,7 @@ export interface MonthEarnings {
 export function earningsByMonth(cloud: InstructorCloud, months = 12) {
   return call<MonthEarnings[]>(
     cloud,
-    'instr_earnings_by_month',
+    'instr_royalty_by_month',
     { p_months: months },
     (data) => {
       const rows = listOf(EarningsRowSchema)(data ?? []);
@@ -716,8 +721,11 @@ export function earningsByMonth(cloud: InstructorCloud, months = 12) {
             month: r.month,
             orders: r.orders,
             grossMxn: r.gross_mxn,
+            ivaMxn: r.iva_mxn,
+            netOfIvaMxn: r.net_of_iva_mxn,
             refundedMxn: r.refunded_mxn,
             commissionMxn: r.commission_mxn,
+            royaltyBaseMxn: r.royalty_base_mxn,
             royaltyMxn: r.royalty_mxn,
             balanceMxn: r.balance_mxn,
           }));

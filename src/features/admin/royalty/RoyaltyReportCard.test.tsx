@@ -1,0 +1,191 @@
+// @vitest-environment jsdom
+// Regalías del mes, la tarjeta de Ventas. Los pasos de la cuenta, el total, los cursos sin instructor, el archivo, cambiar
+// de mes, las tasas con confirmación y lo que dice mientras el servidor no tiene la función. Montos y tasas de prueba
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  SERVER_UPDATE_NEEDED,
+  type RoyaltyReport,
+  type RoyaltyReportApi,
+  type RoyaltySteps,
+} from '@/data/admin/royalty/royaltyReport';
+import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
+import { downloadTextFile } from '../downloadTextFile';
+import { buildRoyaltyCsv, recentMonths } from './royaltyReportView';
+import { RoyaltyReportCard } from './RoyaltyReportCard';
+
+vi.setConfig({ testTimeout: 30_000 });
+const asked = vi.hoisted(() => ({ secondFactor: vi.fn() }));
+vi.mock('@/features/physician/secondFactor', () => ({ askSecondFactor: asked.secondFactor }));
+vi.mock('../downloadTextFile', () => ({ downloadTextFile: vi.fn() }));
+
+const text = royaltyTaxesText.report;
+const tax = royaltyTaxesText.taxes;
+
+beforeEach(() => {
+  asked.secondFactor.mockReset();
+  vi.mocked(downloadTextFile).mockClear();
+});
+afterEach(cleanup);
+
+const STEPS: RoyaltySteps = {
+  orders: 1,
+  grossMxn: 1000,
+  ivaMxn: 137.93,
+  netOfIvaMxn: 862.07,
+  refundedMxn: 0,
+  commissionMxn: 200,
+  royaltyBaseMxn: 662.07,
+  royaltyMxn: 66.21,
+  balanceMxn: 595.86,
+  isrWithholdingMxn: 0,
+  ivaWithholdingMxn: 0,
+};
+const reportOf = (month: string, patch: Partial<RoyaltyReport> = {}): RoyaltyReport => ({
+  month,
+  taxes: { ivaPct: 16, isrWithholdingPct: 0, ivaWithholdingPct: 0, configured: true },
+  rows: [
+    { ...STEPS, instructorId: 'i1', name: 'Instructor de prueba', courses: ['Curso A'] },
+    {
+      ...STEPS,
+      commissionMxn: 0,
+      royaltyBaseMxn: 862.07,
+      royaltyMxn: 0,
+      balanceMxn: 862.07,
+      instructorId: null,
+      name: null,
+      courses: ['Curso B'],
+    },
+  ],
+  total: {
+    ...STEPS,
+    orders: 2,
+    grossMxn: 2000,
+    ivaMxn: 275.86,
+    netOfIvaMxn: 1724.14,
+    royaltyBaseMxn: 1524.14,
+    balanceMxn: 1457.93,
+  },
+  unassigned: ['Curso B', 'Curso C'],
+  ...patch,
+});
+const fakeApi = (patch: Partial<RoyaltyReport> = {}) => ({
+  report: vi.fn<RoyaltyReportApi['report']>((month) =>
+    Promise.resolve({ ok: true, value: reportOf(month, patch) }),
+  ),
+  saveTaxes: vi.fn<RoyaltyReportApi['saveTaxes']>(() => Promise.resolve({ ok: true, value: true })),
+});
+
+// Sin matchMedia la tabla se pinta como tarjetas, una por renglón
+const cards = async () =>
+  within(await screen.findByRole('list', { name: text.title })).getAllByRole('listitem');
+
+describe('RoyaltyReportCard', () => {
+  it('enseña cada paso de la cuenta, el renglón sin instructor y el total', async () => {
+    render(<RoyaltyReportCard api={fakeApi()} />);
+    const [first, nobody, total] = await cards();
+    expect(first).toHaveTextContent('Instructor de prueba');
+    for (const amount of [
+      '$1,000.00',
+      '$137.93',
+      '$862.07',
+      '$200.00',
+      '$662.07',
+      '$66.21',
+      '$595.86',
+    ]) {
+      expect(first).toHaveTextContent(amount);
+    }
+    expect(nobody).toHaveTextContent(text.unassigned);
+    expect(total).toHaveTextContent(text.total);
+    expect(total).toHaveTextContent('$1,457.93');
+    expect(screen.getByText(text.how(16))).toBeVisible();
+    expect(screen.getByText(text.withholdingNote)).toBeVisible();
+    expect(screen.getByText(text.unassignedMoney('$862.07'))).toBeVisible();
+    expect(screen.getByText(text.unassignedCourses(['Curso B', 'Curso C']))).toBeVisible();
+  });
+
+  it('cambia de mes y baja el archivo del que se ve', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<RoyaltyReportCard api={api} />);
+    await cards();
+    const before = recentMonths(2)[1] ?? '';
+    await user.selectOptions(screen.getByLabelText(text.month), before);
+    await waitFor(() => {
+      expect(api.report).toHaveBeenLastCalledWith(before);
+    });
+    await cards();
+    await user.click(screen.getByRole('button', { name: text.csv }));
+    expect(downloadTextFile).toHaveBeenCalledWith(
+      text.csvFile(before),
+      buildRoyaltyCsv(reportOf(before)),
+      'text/csv',
+    );
+    expect(screen.getByText(text.csvDone)).toBeVisible();
+  });
+
+  it('un mes sin ventas lo dice y no deja bajar un archivo vacío', async () => {
+    render(<RoyaltyReportCard api={fakeApi({ rows: [], unassigned: [] })} />);
+    expect(await screen.findByText(text.empty)).toBeVisible();
+    expect(screen.getByRole('button', { name: text.csv })).toBeDisabled();
+  });
+
+  it('las tasas piden confirmar, se guardan y el reporte se vuelve a leer', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<RoyaltyReportCard api={api} />);
+    await cards();
+    const save = () => screen.getByRole('button', { name: tax.save });
+    expect(save()).toBeDisabled();
+    const iva = screen.getByLabelText(tax.iva);
+    await user.clear(iva);
+    expect(screen.getByText(tax.invalid)).toBeVisible();
+    expect(save()).toBeDisabled();
+    await user.type(iva, '0');
+    await user.click(save());
+    expect(api.saveTaxes).not.toHaveBeenCalled();
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: tax.confirm }),
+    );
+    expect(api.saveTaxes).toHaveBeenCalledWith({
+      ivaPct: 0,
+      isrWithholdingPct: 0,
+      ivaWithholdingPct: 0,
+    });
+    expect(await screen.findByText(tax.saved)).toBeVisible();
+    expect(api.report).toHaveBeenCalledTimes(2);
+  });
+
+  it('sin la tasa guardada lo avisa y deja guardar la que se ve', async () => {
+    const taxes = { ivaPct: 0, isrWithholdingPct: 0, ivaWithholdingPct: 0, configured: false };
+    render(<RoyaltyReportCard api={fakeApi({ taxes })} />);
+    expect(await screen.findByText(text.notConfigured)).toBeVisible();
+    expect(screen.getByRole('button', { name: tax.save })).toBeEnabled();
+  });
+
+  it('si falta el segundo factor lo pide y no cierra la confirmación', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    api.saveTaxes.mockResolvedValue({ ok: false, reason: 'not_admin' });
+    render(<RoyaltyReportCard api={api} />);
+    await cards();
+    await user.type(screen.getByLabelText(tax.isrWithholding), '.5');
+    await user.click(screen.getByRole('button', { name: tax.save }));
+    await user.click(screen.getByRole('button', { name: tax.confirm }));
+    await waitFor(() => {
+      expect(asked.secondFactor).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByRole('alertdialog')).toBeVisible();
+    expect(api.report).toHaveBeenCalledTimes(1);
+  });
+
+  it('mientras el servidor no tiene la función, lo dice sin un error', async () => {
+    const api = fakeApi();
+    api.report.mockResolvedValue({ ok: false, reason: 'unknown', message: SERVER_UPDATE_NEEDED });
+    render(<RoyaltyReportCard api={api} />);
+    expect(await screen.findByText(text.unavailable)).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});

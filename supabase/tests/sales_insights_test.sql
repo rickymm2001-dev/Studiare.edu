@@ -162,6 +162,11 @@ begin;
 set local session_replication_role = replica;
 update public.orders set paid_at = now() + interval '1 year' where paid_at is not null;
 set local session_replication_role = origin;
+-- Los números de aquí son los de antes de quitar el IVA. Con la tasa en 0 (20270206000001_royalty_taxes.sql) tienen que
+-- salir idénticos. La cuenta con IVA la revisa royalty_taxes_test.sql
+insert into public.platform_settings (key, value)
+  values ('royalty_taxes', '{"ivaPct":0,"isrWithholdingPct":0,"ivaWithholdingPct":0}')
+  on conflict (key) do update set value = excluded.value;
 insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('adm'), 'b7-admin@x.mx', '{"alias":"B7 Admin"}'),
   (pg_temp.id('in1'), 'b7-instructor1@x.mx', '{"alias":"B7 Instructor 1"}'),

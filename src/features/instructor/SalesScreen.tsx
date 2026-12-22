@@ -1,6 +1,6 @@
 // Mis ventas (D1). Órdenes pagadas de los cursos del instructor, con totales por mes y la lista por rango de
 // fechas. Sin datos del comprador ni del pago. Los montos salen de la base, ninguno vive en el código. Cada mes dice lo
-// cobrado y lo que le toca al instructor, con la misma cuenta que ve el administrador. Si el servidor todavía no trae
+// cobrado, su IVA y lo que le toca al instructor, con la misma cuenta que ve el administrador. Si el servidor todavía no trae
 // esa cuenta, la tabla muestra lo cobrado como antes y lo avisa
 import { useState, type SyntheticEvent } from 'react';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
@@ -12,6 +12,7 @@ import {
   type MonthTotal,
 } from '@/data/instructor/instructorApi';
 import { formatMxn } from '@/data/admin/courses/money';
+import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import { monthLabel } from '../admin/commissionMonths';
 import { formatDateTime } from '../admin/format';
 import { Button } from '@/ui/components/button';
@@ -21,6 +22,7 @@ import { PageButtons } from './StudentsScreen';
 import { text, useInstructorLoad } from './instructorState';
 
 const copy = text.sales;
+const steps = royaltyTaxesText.steps;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Los meses con lo que le toca al instructor, o solo con lo cobrado si el servidor todavía no hace la cuenta */
@@ -109,7 +111,12 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
             )
           }
         </Loaded>
-        <p className="text-sm text-fg-muted">{earnings ? copy.earningsNote : copy.note}</p>
+        <p className="text-sm text-fg-muted">
+          {earnings ? royaltyTaxesText.instructor.note : copy.note}
+        </p>
+        {earnings ? (
+          <p className="text-sm text-fg-muted">{royaltyTaxesText.instructor.withholding}</p>
+        ) : null}
       </Panel>
       <Panel title={copy.listTitle}>
         <form className="flex flex-wrap items-end gap-3" onSubmit={apply}>
@@ -189,12 +196,15 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
 }
 
 const EARNINGS_COLUMNS = [
-  copy.colOrders,
-  copy.colGross,
-  copy.colRefunded,
-  copy.colCommission,
-  copy.colRoyalty,
-  copy.colBalance,
+  steps.orders,
+  steps.gross,
+  steps.iva,
+  steps.netOfIva,
+  steps.refunded,
+  steps.commission,
+  steps.royaltyBase,
+  steps.royalty,
+  royaltyTaxesText.instructor.balance,
 ] as const;
 
 /** Por mes, lo cobrado, lo que se descuenta y lo que le toca al instructor. Todos los montos vienen calculados */
@@ -222,8 +232,11 @@ function EarningsTable({ rows }: { rows: readonly MonthEarnings[] }) {
               </th>
               <td className="py-2 pr-3">{row.orders}</td>
               <td className="py-2 pr-3">{formatMxn(row.grossMxn)}</td>
+              <td className="py-2 pr-3">{formatMxn(row.ivaMxn)}</td>
+              <td className="py-2 pr-3">{formatMxn(row.netOfIvaMxn)}</td>
               <td className="py-2 pr-3">{formatMxn(row.refundedMxn)}</td>
               <td className="py-2 pr-3">{formatMxn(row.commissionMxn)}</td>
+              <td className="py-2 pr-3">{formatMxn(row.royaltyBaseMxn)}</td>
               <td className="py-2 pr-3">{formatMxn(row.royaltyMxn)}</td>
               <td className="py-2 font-bold">{formatMxn(row.balanceMxn)}</td>
             </tr>

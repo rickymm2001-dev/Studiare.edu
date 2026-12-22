@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import type { RoyaltyReport, RoyaltySteps } from '@/data/admin/royalty/royaltyReport';
+import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
+import {
+  buildRoyaltyCsv,
+  MONEY_STEPS,
+  readPct,
+  recentMonths,
+  sameTaxes,
+} from './royaltyReportView';
+
+const text = royaltyTaxesText.report;
+
+const steps = (patch: Partial<RoyaltySteps> = {}): RoyaltySteps => ({
+  orders: 1,
+  grossMxn: 1000,
+  ivaMxn: 137.93,
+  netOfIvaMxn: 862.07,
+  refundedMxn: 0,
+  commissionMxn: 0,
+  royaltyBaseMxn: 862.07,
+  royaltyMxn: 86.21,
+  balanceMxn: 775.86,
+  isrWithholdingMxn: 0,
+  ivaWithholdingMxn: 0,
+  ...patch,
+});
+const report: RoyaltyReport = {
+  month: '2027-03-01',
+  taxes: { ivaPct: 16, isrWithholdingPct: 0, ivaWithholdingPct: 0, configured: true },
+  rows: [
+    { ...steps(), instructorId: 'i1', name: '=Instructor', courses: ['Curso A', 'Curso B'] },
+    {
+      ...steps({ royaltyMxn: 0, balanceMxn: 862.07 }),
+      instructorId: null,
+      name: null,
+      courses: ['Curso C'],
+    },
+  ],
+  total: steps({
+    orders: 2,
+    grossMxn: 2000,
+    ivaMxn: 275.86,
+    netOfIvaMxn: 1724.14,
+    royaltyBaseMxn: 1724.14,
+    balanceMxn: 1637.93,
+  }),
+  unassigned: [],
+};
+
+describe('buildRoyaltyCsv', () => {
+  const lines = buildRoyaltyCsv(report).split('\r\n');
+
+  it('lleva encabezado, un renglón por instructor, el total y las tasas', () => {
+    expect(lines).toHaveLength(5);
+    expect(lines[4]).toBe('');
+    expect(lines[0]?.split('","')).toHaveLength(MONEY_STEPS.length + 7);
+    expect(lines[3]).toBe(
+      `"2027-03","${text.total}","","2","2000","275.86","1724.14","0","0","1724.14","86.21","1637.93","0","0","16","0","0"`,
+    );
+  });
+
+  it('un nombre que parece fórmula no se corre y los cursos sin instructor lo dicen', () => {
+    expect(lines[1]).toBe(
+      `"2027-03","'=Instructor","Curso A; Curso B","1","1000","137.93","862.07","0","0","862.07","86.21","775.86","0","0","16","0","0"`,
+    );
+    expect(lines[2]).toContain(`"${text.unassigned}","Curso C"`);
+  });
+});
+
+describe('los meses y las tasas', () => {
+  it('van del mes actual hacia atrás y cruzan el año, en la hora de Mérida', () => {
+    // En Mérida todavía es 31 de enero
+    expect(recentMonths(3, new Date('2027-02-01T03:00:00Z'))).toEqual([
+      '2027-01-01',
+      '2026-12-01',
+      '2026-11-01',
+    ]);
+  });
+
+  it.each([
+    ['16', 16],
+    [' 10,6667 ', 10.6667],
+    ['0', 0],
+    ['50', 50],
+    ['50.1', null],
+    ['-1', null],
+    ['1.23456', null],
+    ['', null],
+    ['16 %', null],
+  ])('lee %s', (raw, value) => {
+    expect(readPct(raw)).toBe(value);
+  });
+
+  it('compara las tres tasas', () => {
+    const { configured: _configured, ...taxes } = report.taxes;
+    expect(sameTaxes(taxes, { ...taxes })).toBe(true);
+    expect(sameTaxes(taxes, { ...taxes, ivaWithholdingPct: 1 })).toBe(false);
+  });
+});

@@ -263,6 +263,10 @@ psql_run -f "$here/support_and_people_fixes_test.sql"
 # sin correos, sin cuentas nuevas y sin tocar los libros, y el aviso general con su lectura pública. Va antes de
 # access_devices_test.sql, que prende la regla del dispositivo. Prefijo 4b y se deshace entera
 psql_run -f "$here/opening_tools_test.sql"
+# La regalía sin IVA y el reporte del mes (20270206000001_royalty_taxes.sql). Una tabla de casos con IVA y con IVA en 0,
+# que los renglones, el total y las partes cuadren al centavo, el ajuste con su candado y sus rechazos, las retenciones
+# que solo informan, los cursos sin instructor y que el instructor vea lo mismo que el admin. Prefijo f6 y se deshace entera
+psql_run -f "$here/royalty_taxes_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

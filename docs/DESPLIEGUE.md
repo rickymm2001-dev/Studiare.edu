@@ -530,6 +530,24 @@ Pruebas que lo cuidan (scripts/deploy)
     has_function_privilege('anon', 'public.admin_notify_upcoming_open(uuid, text)', 'execute') as anonimo_avisa,
     has_function_privilege('authenticated', 'public.claim_email_batch(integer)', 'execute') as sesion_reclama_la_cola,
     has_function_privilege('service_role', 'public.claim_email_batch(integer)', 'execute') as servidor_reclama_la_cola;
+- **20270206000001_royalty_taxes.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. La regalía se calcula sobre lo cobrado sin IVA y el panel gana el reporte del mes para el contador. Al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/royalty_taxes_test.sql
+  - Qué agrega. El ajuste royalty_taxes en platform_settings, con la tasa de IVA que ya viene adentro del precio y dos retenciones que solo informan. admin_royalty_taxes, admin_set_royalty_taxes y admin_royalty_report para el panel, instr_royalty_by_month para el instructor, y las ayudas internas royalty_tax_settings, sales_tax_rows y royalty_report_rows
+  - Qué redefine, con la misma firma. sales_royalty_rows y admin_sales_by_instructor de 20270111000001, e instr_earnings_by_month de 20270121000004. Si alguna de esas dos migraciones se vuelve a correr, después va esta
+  - Efecto al aplicarla. La regalía y lo que le toca al instructor bajan, porque el IVA ya no entra en la cuenta. La tasa es una sola para todas las fechas, así que también se mueven los meses pasados del reporte. Con la tasa en 0, que se cambia en Ventas, en la tarjeta Regalías del mes, todo queda como antes
+  - No pide volver a publicar ninguna Edge Function. Va antes que la página. Sin la migración, Mis ventas enseña lo cobrado y la tarjeta del reporte avisa que llega con la próxima actualización del servidor
+  - Esta consulta de solo lectura confirma, después de aplicarla, que las funciones existen, que el ajuste se guardó y que las ayudas internas quedaron cerradas. Las tres columnas deben salir en verdadero
+
+  ```sql
+  select
+    to_regprocedure('public.admin_royalty_report(date)') is not null
+      and to_regprocedure('public.instr_royalty_by_month(integer)') is not null as funciones_listas,
+    exists (select 1 from public.platform_settings where key = 'royalty_taxes') as ajuste_guardado,
+    has_function_privilege('authenticated', 'public.admin_royalty_report(date)', 'execute')
+      and not has_function_privilege('anon', 'public.admin_royalty_report(date)', 'execute')
+      and not has_function_privilege('authenticated', 'public.royalty_report_rows(timestamptz, timestamptz)', 'execute')
+      as permisos_listos;
+  ```
+
 - **20270122000006_support_and_people_fixes.sql.** Aplicada a la base real el 2026-12-18. Seguimiento sin sesión en vivo, grupos de estudio que el equipo corrige y el saldo de comisiones como freno de eliminar una cuenta, de la auditoría del 18 de diciembre de 2026. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/support_and_people_fixes_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo
   - Qué redefine. public_course_support (misma firma, has_live ya solo es verdadero si el curso tiene guardado el enlace de su sesión semanal), account_delete_blocker (el mismo cuerpo de 20270118000003 más el freno has_commission_balance al final) y admin_delete_user (solo suma el texto de ese freno). my_course_support gana una columna al final, has_live, así que se quita y se vuelve a crear con sus permisos
   - Qué agrega. staff_rename_study_group, staff_study_group_members, staff_remove_group_member y staff_dissolve_study_group, con la misma puerta de staff_set_group_live (el instructor del curso o un administrador), nota obligatoria y renglón en la bitácora. Tres tipos nuevos en el CHECK de la bitácora del panel, sumados sin reemplazar la lista

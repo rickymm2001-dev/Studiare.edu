@@ -20,6 +20,7 @@ import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
 import type { InstructorApi } from '@/data/instructor/api';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import { downloadTextFile } from '../admin/downloadTextFile';
 import { BookingScreen } from './BookingScreen';
 import { QuizResultsScreen } from './QuizResultsScreen';
@@ -596,11 +597,14 @@ describe('Mis ventas', () => {
             {
               month: '2027-03-01',
               orders: 3,
-              grossMxn: 500,
+              grossMxn: 1160,
+              ivaMxn: 160,
+              netOfIvaMxn: 1000,
               refundedMxn: 200,
               commissionMxn: 20,
-              royaltyMxn: 28,
-              balanceMxn: 252,
+              royaltyBaseMxn: 780,
+              royaltyMxn: 78,
+              balanceMxn: 702,
             },
           ]),
         ),
@@ -614,19 +618,33 @@ describe('Mis ventas', () => {
         .map((cell) => cell.textContent),
     ).toEqual([
       text.sales.colMonth,
-      text.sales.colOrders,
-      text.sales.colGross,
-      text.sales.colRefunded,
-      text.sales.colCommission,
-      text.sales.colRoyalty,
-      text.sales.colBalance,
+      royaltyTaxesText.steps.orders,
+      royaltyTaxesText.steps.gross,
+      royaltyTaxesText.steps.iva,
+      royaltyTaxesText.steps.netOfIva,
+      royaltyTaxesText.steps.refunded,
+      royaltyTaxesText.steps.commission,
+      royaltyTaxesText.steps.royaltyBase,
+      royaltyTaxesText.steps.royalty,
+      royaltyTaxesText.instructor.balance,
     ]);
     expect(
       within(row)
         .getAllByRole('cell')
         .map((cell) => cell.textContent),
-    ).toEqual(['3', '$500.00', '$200.00', '$20.00', '$28.00', '$252.00']);
-    expect(screen.getByText(text.sales.earningsNote)).toBeVisible();
+    ).toEqual([
+      '3',
+      '$1,160.00',
+      '$160.00',
+      '$1,000.00',
+      '$200.00',
+      '$20.00',
+      '$780.00',
+      '$78.00',
+      '$702.00',
+    ]);
+    expect(screen.getByText(royaltyTaxesText.instructor.note)).toBeVisible();
+    expect(screen.getByText(royaltyTaxesText.instructor.withholding)).toBeVisible();
     expect(screen.queryByText(text.sales.earningsUpdateNeeded)).toBeNull();
     // La cuenta la hizo el servidor. La pantalla no vuelve a pedir lo cobrado
     expect(api.salesByMonth).not.toHaveBeenCalled();

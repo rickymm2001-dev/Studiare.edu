@@ -1,0 +1,283 @@
+// Regalías del mes, una tarjeta de Ventas. De lo cobrado con IVA a lo que le toca a cada instructor, paso por paso, con el
+// total, los cursos sin instructor en su propio renglón y el archivo para el contador. Los montos vienen calculados de la
+// base. Abajo se cambian las tasas, con confirmación, porque mueven todos los meses
+import { Download } from 'lucide-react';
+import { useState } from 'react';
+import { formatMxn } from '@/data/admin/courses/money';
+import {
+  royaltyReportApi,
+  SERVER_UPDATE_NEEDED,
+  type RoyaltyReport,
+  type RoyaltyReportApi,
+  type RoyaltyReportRow,
+  type RoyaltyTaxes,
+} from '@/data/admin/royalty/royaltyReport';
+import { askSecondFactor } from '@/features/physician/secondFactor';
+import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
+import { Button } from '@/ui/components/button';
+import { SelectField, TextField } from '@/ui/components/field';
+import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
+import { LoadingState } from '@/ui/states/states';
+import { monthLabel } from '../commissionMonths';
+import { ActionNote, ConfirmPanel, FailureNotice, Panel } from '../CourseAdminShared';
+import { failureOf, failureText, useActionNote, useCourseAdminLoad } from '../courseAdminState';
+import { downloadTextFile } from '../downloadTextFile';
+import {
+  buildRoyaltyCsv,
+  MONEY_STEPS,
+  readPct,
+  recentMonths,
+  rowName,
+  sameTaxes,
+} from './royaltyReportView';
+
+const text = royaltyTaxesText.report;
+const taxText = royaltyTaxesText.taxes;
+
+/** Dos años hacia atrás. Más atrás no hubo ventas en esta plataforma */
+const MONTHS_BACK = 24;
+
+export function RoyaltyReportCard({ api = royaltyReportApi }: { api?: RoyaltyReportApi }) {
+  const [months] = useState(() => recentMonths(MONTHS_BACK));
+  const [month, setMonth] = useState(months[0] ?? '');
+  const { state, reload } = useCourseAdminLoad(() => api.report(month), month);
+  const { note, setNote } = useActionNote();
+  // Al cambiar de mes, lo que se ve es del mes anterior hasta que llega el nuevo. No se enseña con el nombre equivocado
+  const report = state.status === 'ready' && state.value.month === month ? state.value : null;
+  const failure = state.status === 'failed' ? state.failure : null;
+
+  return (
+    <Panel title={text.title} description={text.description}>
+      {failure?.message === SERVER_UPDATE_NEEDED ? (
+        <p role="status" className="rounded-lg bg-muted p-3 text-sm">
+          {text.unavailable}
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-end gap-3">
+            <SelectField
+              label={text.month}
+              value={month}
+              options={months.map((value) => ({ value, label: monthLabel(value) }))}
+              onChange={(event) => {
+                setNote(null);
+                setMonth(event.target.value);
+              }}
+            />
+            <Button
+              variant="secondary"
+              disabled={report === null || report.rows.length === 0}
+              onClick={() => {
+                if (report === null) return;
+                downloadTextFile(text.csvFile(report.month), buildRoyaltyCsv(report), 'text/csv');
+                setNote({ kind: 'ok', text: text.csvDone });
+              }}
+            >
+              <Download aria-hidden />
+              {text.csv}
+            </Button>
+          </div>
+          <ActionNote note={note} />
+          {failure ? (
+            <FailureNotice failure={failure} onRetry={reload} />
+          ) : report === null ? (
+            <LoadingState />
+          ) : (
+            <>
+              <ReportTable report={report} />
+              <TaxesForm
+                key={`${String(report.taxes.ivaPct)}-${String(report.taxes.isrWithholdingPct)}-${String(report.taxes.ivaWithholdingPct)}`}
+                saved={report.taxes}
+                configured={report.taxes.configured}
+                save={(taxes) => api.saveTaxes(taxes)}
+                onSaved={(message) => {
+                  setNote({ kind: 'ok', text: message });
+                  // Con Cargando a la vista, para que nadie lea los montos de la tasa anterior
+                  reload();
+                }}
+              />
+            </>
+          )}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function ReportTable({ report }: { report: RoyaltyReport }) {
+  const { rows, total, taxes, unassigned } = report;
+  const nobody = rows.find((row) => row.instructorId === null);
+  const stepsOf = (row: RoyaltyReportRow | 'total') => (row === 'total' ? total : row);
+  const columns: ResultColumn<RoyaltyReportRow | 'total'>[] = [
+    {
+      id: 'instructor',
+      header: text.instructor,
+      title: true,
+      cell: (row) =>
+        row === 'total' ? (
+          text.total
+        ) : (
+          <>
+            {rowName(row)}
+            <span className="block text-xs font-normal text-fg-muted">
+              {row.courses.join(', ')}
+            </span>
+          </>
+        ),
+    },
+    {
+      id: 'orders',
+      header: royaltyTaxesText.steps.orders,
+      align: 'right',
+      cell: (row) => stepsOf(row).orders,
+    },
+    ...MONEY_STEPS.map((step) => ({
+      id: step.id,
+      header: step.name,
+      align: 'right' as const,
+      className: 'whitespace-nowrap',
+      cell: (row: RoyaltyReportRow | 'total') => formatMxn(stepsOf(row)[step.id]),
+    })),
+  ];
+  return (
+    <>
+      {rows.length === 0 ? (
+        <p className="text-sm text-fg-muted">{text.empty}</p>
+      ) : (
+        <ResultTable
+          caption={text.title}
+          rows={[...rows, 'total' as const]}
+          rowKey={(row) => (row === 'total' ? 'total' : (row.instructorId ?? 'ninguno'))}
+          columns={columns}
+        />
+      )}
+      {taxes.configured ? (
+        <p className="text-sm text-fg-muted">{text.how(taxes.ivaPct)}</p>
+      ) : (
+        <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
+          {text.notConfigured}
+        </p>
+      )}
+      <p className="text-sm text-fg-muted">{text.withholdingNote}</p>
+      {nobody ? (
+        <p className="text-sm text-fg-muted">
+          {text.unassignedMoney(formatMxn(nobody.balanceMxn))}
+        </p>
+      ) : null}
+      {unassigned.length > 0 ? (
+        <p className="text-sm text-fg-muted">{text.unassignedCourses(unassigned)}</p>
+      ) : null}
+    </>
+  );
+}
+
+type Draft = Record<keyof RoyaltyTaxes, string>;
+
+const FIELDS = [
+  { id: 'ivaPct', label: taxText.iva },
+  { id: 'isrWithholdingPct', label: taxText.isrWithholding },
+  { id: 'ivaWithholdingPct', label: taxText.ivaWithholding },
+] as const satisfies readonly { id: keyof RoyaltyTaxes; label: string }[];
+
+function TaxesForm({
+  saved,
+  configured,
+  save,
+  onSaved,
+}: {
+  saved: RoyaltyTaxes;
+  /** false es que no hay nada guardado, así que guardar lo mismo que se ve sí es un cambio */
+  configured: boolean;
+  save: RoyaltyReportApi['saveTaxes'];
+  onSaved: (message: string) => void;
+}) {
+  const [draft, setDraft] = useState<Draft>({
+    ivaPct: String(saved.ivaPct),
+    isrWithholdingPct: String(saved.isrWithholdingPct),
+    ivaWithholdingPct: String(saved.ivaWithholdingPct),
+  });
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const ivaPct = readPct(draft.ivaPct);
+  const isrWithholdingPct = readPct(draft.isrWithholdingPct);
+  const ivaWithholdingPct = readPct(draft.ivaWithholdingPct);
+  const typed: RoyaltyTaxes | null =
+    ivaPct === null || isrWithholdingPct === null || ivaWithholdingPct === null
+      ? null
+      : { ivaPct, isrWithholdingPct, ivaWithholdingPct };
+
+  const confirm = async () => {
+    if (typed === null) return;
+    setBusy(true);
+    setError(null);
+    const result = await save(typed);
+    setBusy(false);
+    if (!result.ok) {
+      if (result.reason === 'not_admin') askSecondFactor();
+      setError(failureText(failureOf(result)));
+      return;
+    }
+    setConfirming(false);
+    onSaved(result.value ? taxText.saved : taxText.same);
+  };
+
+  return (
+    <section
+      aria-labelledby="regalias-tasas"
+      className="flex flex-col gap-3 border-t border-line pt-4"
+    >
+      <div className="flex flex-col gap-1">
+        <h3 id="regalias-tasas" className="m-0 text-base font-bold">
+          {taxText.title}
+        </h3>
+        <p className="m-0 text-sm text-fg-muted">{taxText.hint}</p>
+      </div>
+      <div className="flex flex-wrap items-start gap-3">
+        {FIELDS.map((field) => (
+          <TextField
+            key={field.id}
+            label={field.label}
+            value={draft[field.id]}
+            inputMode="decimal"
+            autoComplete="off"
+            maxLength={7}
+            disabled={busy || confirming}
+            error={readPct(draft[field.id]) === null ? taxText.invalid : null}
+            onChange={(event) => {
+              setError(null);
+              setDraft((current) => ({ ...current, [field.id]: event.target.value }));
+            }}
+          />
+        ))}
+      </div>
+      {confirming ? (
+        <ConfirmPanel
+          title={taxText.confirmTitle}
+          body={taxText.confirmBody}
+          confirmLabel={busy ? taxText.saving : taxText.confirm}
+          tone="primary"
+          busy={busy}
+          error={error}
+          onConfirm={() => void confirm()}
+          onCancel={() => {
+            setConfirming(false);
+            setError(null);
+          }}
+        />
+      ) : (
+        <Button
+          variant="secondary"
+          className="self-start"
+          disabled={typed === null || (configured && sameTaxes(typed, saved))}
+          onClick={() => {
+            setConfirming(true);
+          }}
+        >
+          {taxText.save}
+        </Button>
+      )}
+    </section>
+  );
+}
