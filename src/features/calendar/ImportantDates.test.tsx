@@ -5,15 +5,23 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StudentDate } from '@/data/catalog/studentDates';
+import type * as CloudClient from '@/data/cloud/client';
 import { loadCloud } from '@/data/cloud/client';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { ImportantDates } from './ImportantDates';
 import type { StudentDatesState } from './useStudentDates';
 
 vi.mock('@/data/cloud/client', async (original) => ({
-  ...(await original<typeof import('@/data/cloud/client')>()),
+  ...(await original<typeof CloudClient>()),
   loadCloud: vi.fn(),
 }));
+
+/** jsdom no trae ResizeObserver y las opciones de quién la ve lo piden */
+class NoResizeObserver {
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+}
 
 const text = studentDatesText.calendar;
 const audience = studentDatesText.audience;
@@ -48,6 +56,7 @@ const show = (patch: Partial<StudentDatesState> = {}, selected = TODAY) => {
 };
 
 beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', NoResizeObserver);
   rpc.mockReset().mockResolvedValue({ data: null, error: null });
   reload.mockReset();
   const eq = () =>
@@ -57,7 +66,10 @@ beforeEach(() => {
     from: () => ({ select: () => ({ eq }) }),
   } as never);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('Tus fechas importantes', () => {
   it('registra un parcial con el día elegido y avisa que lo verá el instructor', async () => {
