@@ -12,11 +12,20 @@ export const SERVER_UPDATE_NEEDED = 'server_update_needed';
 export const TAX_MAX_PCT = 50;
 
 export interface RoyaltyTaxes {
-  /** La tasa de IVA que ya viene adentro del precio. 0 es que no se separa */
+  /** El IVA que ya viene adentro del precio. 0 es que no se separa */
   ivaPct: number;
   /** Las dos retenciones las define el contador y no mueven ninguna cuenta */
   isrWithholdingPct: number;
   ivaWithholdingPct: number;
+}
+
+/** Un cambio de tasas guardado. La lista solo crece, y con la misma fecha vale el más reciente */
+export interface RoyaltyTaxChange extends RoyaltyTaxes {
+  /** El día 1 del mes desde el que valen, AAAA-MM-DD. null es desde siempre */
+  since: string | null;
+  changedAt: string;
+  /** Quién lo guardó. null es el valor inicial o una cuenta que ya no existe */
+  changedBy: string | null;
 }
 
 /** Los pasos de la cuenta. Cada uno sale del anterior y todo va en pesos con centavos */
@@ -51,8 +60,13 @@ export interface RoyaltyReportRow extends RoyaltySteps {
 export interface RoyaltyReport {
   /** El primer día del mes, AAAA-MM-DD */
   month: string;
-  /** configured en false es que el ajuste falta o no se entiende, y la cuenta va sin separar el IVA */
-  taxes: RoyaltyTaxes & { configured: boolean };
+  /**
+   * Las tasas de ese mes, que son las vigentes el día en que se cobró cada venta. configured en false es que no hay
+   * ninguna guardada
+   */
+  taxes: RoyaltyTaxes & { since: string | null; configured: boolean };
+  /** Todos los cambios de tasas, del que vale más tarde al primero */
+  history: RoyaltyTaxChange[];
   rows: RoyaltyReportRow[];
   total: RoyaltySteps;
   /** Los cursos que hoy no tienen instructor, con o sin ventas */
@@ -62,8 +76,8 @@ export interface RoyaltyReport {
 export interface RoyaltyReportApi {
   /** month es cualquier día de ese mes, AAAA-MM-DD */
   report(month: string): Promise<CourseAdminResult<RoyaltyReport>>;
-  /** false es que ya eran esas tasas */
-  saveTaxes(taxes: RoyaltyTaxes): Promise<CourseAdminResult<boolean>>;
+  /** from es el día 1 de un mes, del actual en adelante. false es que ese mes ya tenía esas tasas */
+  saveTaxes(taxes: RoyaltyTaxes, from: string): Promise<CourseAdminResult<boolean>>;
 }
 
 const Money = z.coerce.number();
@@ -84,14 +98,18 @@ const steps = {
 };
 const StepsSchema = z.object(steps);
 
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const rates = {
+  ivaPct: Money,
+  isrWithholdingPct: Money,
+  ivaWithholdingPct: Money,
+  since: Day.nullable(),
+};
+
 const ReportSchema = z.object({
-  month: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  taxes: z.object({
-    ivaPct: Money,
-    isrWithholdingPct: Money,
-    ivaWithholdingPct: Money,
-    configured: z.boolean(),
-  }),
+  month: Day,
+  taxes: z.object({ ...rates, configured: z.boolean() }),
+  history: z.array(z.object({ ...rates, changedAt: z.string(), changedBy: z.string().nullable() })),
   rows: z.array(
     z.object({
       ...steps,
@@ -146,12 +164,13 @@ export async function loadRoyaltyReport(
     if (reply.error) return failureOf(reply.error);
     const parsed = ReportSchema.safeParse(reply.data);
     if (!parsed.success) return { ok: false, reason: 'unknown' };
-    const { taxes, rows, total, unassigned } = parsed.data;
+    const { taxes, history, rows, total, unassigned } = parsed.data;
     return {
       ok: true,
       value: {
         month: parsed.data.month,
         taxes,
+        history,
         rows: rows.map((row) => ({
           ...toSteps(row),
           instructorId: row.instructor_id,
@@ -170,12 +189,14 @@ export async function loadRoyaltyReport(
 export async function saveRoyaltyTaxes(
   cloud: CourseAdminCloud,
   taxes: RoyaltyTaxes,
+  from: string,
 ): Promise<CourseAdminResult<boolean>> {
   try {
     const reply = await cloud.rpc('admin_set_royalty_taxes', {
       p_iva_pct: taxes.ivaPct,
       p_isr_withholding_pct: taxes.isrWithholdingPct,
       p_iva_withholding_pct: taxes.ivaWithholdingPct,
+      p_from: from,
     });
     if (reply.error) return failureOf(reply.error);
     return typeof reply.data === 'boolean'
@@ -197,9 +218,9 @@ export function createRoyaltyReportApi(
       const cloud = await getCloud();
       return cloud ? loadRoyaltyReport(cloud, month) : offline;
     },
-    saveTaxes: async (taxes) => {
+    saveTaxes: async (taxes, from) => {
       const cloud = await getCloud();
-      return cloud ? saveRoyaltyTaxes(cloud, taxes) : offline;
+      return cloud ? saveRoyaltyTaxes(cloud, taxes, from) : offline;
     },
   };
 }

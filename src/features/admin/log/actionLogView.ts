@@ -3,6 +3,7 @@
 import { formatMxn } from '@/data/admin/courses/money';
 import type { ActionLogEntry } from '@/data/admin/log/types';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
+import { monthLabel } from '../commissionMonths';
 import { showDate } from '../courseAdminDates';
 
 const copy = adminSettingsText.log;
@@ -78,6 +79,11 @@ function settingSummary(entry: ActionLogEntry): string | null {
     for (const name of entry.detail.fields) {
       if (typeof name === 'string') lines.push(copy.settingField(fieldLabel(name)));
     }
+  }
+  // Solo las tasas de la regalía llevan un mes desde el que valen
+  const from = textOf(entry.detail.effective_from);
+  if (from !== null && /^\d{4}-\d{2}-\d{2}$/.test(from)) {
+    lines.push(copy.settingFrom(monthLabel(from)));
   }
   if (lines.length > 0) return lines.join('. ');
   if (entry.detail.removed === true) return copy.settingRemoved;

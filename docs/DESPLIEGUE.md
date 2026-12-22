@@ -531,20 +531,21 @@ Pruebas que lo cuidan (scripts/deploy)
     has_function_privilege('authenticated', 'public.claim_email_batch(integer)', 'execute') as sesion_reclama_la_cola,
     has_function_privilege('service_role', 'public.claim_email_batch(integer)', 'execute') as servidor_reclama_la_cola;
 - **20270206000001_royalty_taxes.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. La regalía se calcula sobre lo cobrado sin IVA y el panel gana el reporte del mes para el contador. Al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/royalty_taxes_test.sql
-  - Qué agrega. El ajuste royalty_taxes en platform_settings, con la tasa de IVA que ya viene adentro del precio y dos retenciones que solo informan. admin_royalty_taxes, admin_set_royalty_taxes y admin_royalty_report para el panel, instr_royalty_by_month para el instructor, y las ayudas internas royalty_tax_settings, sales_tax_rows y royalty_report_rows
+  - Qué agrega. La tabla platform_tax_terms, que solo se agrega, con la tasa de IVA que ya viene adentro del precio, dos retenciones que solo informan, la fecha desde la que valen y quién las cambió. Nace con un renglón que vale desde siempre. admin_royalty_taxes, admin_set_royalty_taxes y admin_royalty_report para el panel, instr_royalty_by_month para el instructor, y las ayudas internas royalty_tax_settings, royalty_tax_history, platform_tax_append_only, sales_tax_rows y royalty_report_rows
   - Qué redefine, con la misma firma. sales_royalty_rows y admin_sales_by_instructor de 20270111000001, e instr_earnings_by_month de 20270121000004. Si alguna de esas dos migraciones se vuelve a correr, después va esta
-  - Efecto al aplicarla. La regalía y lo que le toca al instructor bajan, porque el IVA ya no entra en la cuenta. La tasa es una sola para todas las fechas, así que también se mueven los meses pasados del reporte. Con la tasa en 0, que se cambia en Ventas, en la tarjeta Regalías del mes, todo queda como antes
+  - Efecto al aplicarla. La regalía y lo que le toca al instructor bajan, porque el IVA ya no entra en la cuenta. Cada venta usa la tasa vigente el día en que se cobró. Un cambio, que se hace en Ventas, en la tarjeta Regalías del mes, vale desde el día 1 del mes en curso o de uno que viene, y no mueve los meses pasados. Con la tasa en 0 la cuenta queda como antes desde ese mes
   - No pide volver a publicar ninguna Edge Function. Va antes que la página. Sin la migración, Mis ventas enseña lo cobrado y la tarjeta del reporte avisa que llega con la próxima actualización del servidor
-  - Esta consulta de solo lectura confirma, después de aplicarla, que las funciones existen, que el ajuste se guardó y que las ayudas internas quedaron cerradas. Las tres columnas deben salir en verdadero
+  - Esta consulta de solo lectura confirma, después de aplicarla, que las funciones existen, que la tasa inicial se guardó y que las ayudas internas quedaron cerradas. Las tres columnas deben salir en verdadero
 
   ```sql
   select
     to_regprocedure('public.admin_royalty_report(date)') is not null
       and to_regprocedure('public.instr_royalty_by_month(integer)') is not null as funciones_listas,
-    exists (select 1 from public.platform_settings where key = 'royalty_taxes') as ajuste_guardado,
+    exists (select 1 from public.platform_tax_terms where effective_from = '-infinity') as tasa_guardada,
     has_function_privilege('authenticated', 'public.admin_royalty_report(date)', 'execute')
       and not has_function_privilege('anon', 'public.admin_royalty_report(date)', 'execute')
       and not has_function_privilege('authenticated', 'public.royalty_report_rows(timestamptz, timestamptz)', 'execute')
+      and not has_table_privilege('authenticated', 'public.platform_tax_terms', 'select, insert, update, delete')
       as permisos_listos;
   ```
 

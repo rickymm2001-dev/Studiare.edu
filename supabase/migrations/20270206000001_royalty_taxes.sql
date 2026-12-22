@@ -6,11 +6,11 @@
 --   la cuenta empieza por quitarlo
 --
 -- Qué agrega
---   - La clave royalty_taxes en platform_settings. ivaPct es la tasa que ya viene adentro del precio. Las otras dos,
---     isrWithholdingPct e ivaWithholdingPct, son retenciones que define el contador. Solo informan, no mueven ninguna
---     cuenta
---   - royalty_tax_settings(), la lectura interna, y admin_royalty_taxes() y admin_set_royalty_taxes(...), la lectura y
---     el cambio desde el panel. El renglón de la bitácora lo deja el disparador platform_settings_log
+--   - platform_tax_terms, las tasas con la fecha desde la que valen. iva_pct es la tasa que ya viene adentro del precio.
+--     Las otras dos, isr_withholding_pct e iva_withholding_pct, son retenciones que define el contador. Solo informan,
+--     no mueven ninguna cuenta. La tabla solo se agrega y guarda quién hizo cada cambio, igual que platform_royalty_terms
+--   - royalty_tax_settings(momento) y royalty_tax_history(), las lecturas internas, y admin_royalty_taxes() y
+--     admin_set_royalty_taxes(...), la lectura y el cambio desde el panel. Cada cambio deja su renglón en la bitácora
 --   - sales_tax_rows y royalty_report_rows, ayudas internas. La cuenta entera vive en un solo lugar
 --   - admin_royalty_report(mes), el reporte del mes para el panel y para el archivo del contador
 --   - instr_royalty_by_month(meses), los mismos números para el instructor, solo de lo suyo
@@ -32,70 +32,111 @@
 --   instructor y periodo, como antes, y admin_royalty_split la reparte sin perder ni inventar un centavo
 --
 -- Lo que hay que saber
---   - La tasa es una sola para todas las fechas. Cambiarla mueve también los meses pasados del reporte. Con 0 todo queda
---     exactamente como antes de esta migración. Es un reporte, no un libro, y no escribe commission_ledger ni credit_ledger
---   - Sin el ajuste, o con uno que no se entiende, la tasa vale 0 y el reporte lo dice (configured en false). La tasa no
---     tiene un valor de respaldo en el código
+--   - Cada venta usa la tasa vigente el día en que se cobró. Una tasa nueva vale desde el día 1 de un mes, del actual en
+--     adelante, así cada mes tiene una sola tasa y los meses que ya pasaron no se mueven. La primera vale desde siempre
+--   - Con la tasa en 0 la cuenta queda exactamente como antes de esta migración, desde ese mes
+--   - Es un reporte, no un libro, y no escribe commission_ledger ni credit_ledger
+--   - Sin ninguna tasa guardada no se separa el IVA y la lectura lo dice (configured en false). La tasa no tiene un valor
+--     de respaldo en el código
 --   - Solo cuenta lo cobrado en dinero (orders.charged_mxn, que ya va sin créditos ni descuento). Una compra en 0 no
 --     entra
 --   - Un curso sin instructor sale en su propio renglón, con instructor_id null. No lleva regalía y no se le paga a nadie
 --
--- Es idempotente. Sin tablas nuevas, sin drop ni delete. Se corre después de 20270122000005_opening_tools.sql
--- Para deshacerla sin tocar funciones, poner la tasa en 0 desde el panel. Para quitarla del todo, volver a correr de
+-- Es idempotente. Agrega una tabla y no borra datos. Se corre después de 20270122000005_opening_tools.sql
+-- Para deshacerla sin tocar funciones, guardar la tasa en 0 desde el panel. Para quitarla del todo, volver a correr de
 -- 20270111000001 las funciones sales_royalty_rows y admin_sales_by_instructor, y de 20270121000004 la función
 -- instr_earnings_by_month
 
--- ===================================================================== El ajuste
-insert into public.platform_settings (key, value)
-  values ('royalty_taxes', '{"ivaPct":16,"isrWithholdingPct":0,"ivaWithholdingPct":0}')
-  on conflict (key) do nothing;
+-- ===================================================================== Las tasas y su fecha
+-- Solo se agrega. Con la misma fecha vale el último renglón, así una corrección no borra el rastro de la anterior
+create table if not exists public.platform_tax_terms (
+  id bigint generated always as identity primary key,
+  effective_from timestamptz not null,
+  iva_pct numeric not null check (iva_pct between 0 and 50),
+  isr_withholding_pct numeric not null check (isr_withholding_pct between 0 and 50),
+  iva_withholding_pct numeric not null check (iva_withholding_pct between 0 and 50),
+  created_by uuid,
+  created_at timestamptz not null default now()
+);
+create index if not exists platform_tax_terms_from on public.platform_tax_terms (effective_from desc, id desc);
+alter table public.platform_tax_terms enable row level security;
+revoke all on public.platform_tax_terms from public, anon, authenticated, service_role;
 
--- Lo guardado, ya revisado. Un número fuera de 0 a 50 o que no es número vale 0
-create or replace function public.royalty_tax_settings() returns jsonb
+create or replace function public.platform_tax_append_only() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  raise exception 'Las tasas del reporte solo se agregan' using errcode = '42501';
+end;
+$$;
+drop trigger if exists platform_tax_terms_append_only on public.platform_tax_terms;
+create trigger platform_tax_terms_append_only before update or delete on public.platform_tax_terms
+  for each row execute function public.platform_tax_append_only();
+drop trigger if exists platform_tax_terms_no_truncate on public.platform_tax_terms;
+create trigger platform_tax_terms_no_truncate before truncate on public.platform_tax_terms
+  for each statement execute function public.platform_tax_append_only();
+
+-- El valor inicial vale desde siempre. Al repetir la migración no se agrega otro
+insert into public.platform_tax_terms (effective_from, iva_pct, isr_withholding_pct, iva_withholding_pct)
+  select '-infinity'::timestamptz, 16, 0, 0 where not exists (select 1 from public.platform_tax_terms);
+
+-- Las tasas vigentes en un momento. since es el día desde el que valen, y null es desde siempre. Sin ninguna guardada
+-- van en 0 y configured en false
+create or replace function public.royalty_tax_settings(p_at timestamptz) returns jsonb
 language sql stable security definer set search_path = public, pg_temp as $$
   select jsonb_build_object(
-    'ivaPct', coalesce(v.iva, 0),
-    'isrWithholdingPct', coalesce(v.isr, 0),
-    'ivaWithholdingPct', coalesce(v.withheld, 0),
-    'configured', v.iva is not null
+    'ivaPct', coalesce(t.iva_pct, 0),
+    'isrWithholdingPct', coalesce(t.isr_withholding_pct, 0),
+    'ivaWithholdingPct', coalesce(t.iva_withholding_pct, 0),
+    'since', case when isfinite(t.effective_from) then
+      (t.effective_from at time zone coalesce(public.commission_settings() ->> 'timezone', 'America/Mexico_City'))::date
+      end,
+    'configured', t.id is not null
   )
-  from (
-    select
-      case when n.iva between 0 and 50 then n.iva end as iva,
-      case when n.isr between 0 and 50 then n.isr end as isr,
-      case when n.withheld between 0 and 50 then n.withheld end as withheld
-    from (
-      select
-        case when jsonb_typeof(r.value -> 'ivaPct') = 'number' then (r.value ->> 'ivaPct')::numeric end as iva,
-        case when jsonb_typeof(r.value -> 'isrWithholdingPct') = 'number'
-          then (r.value ->> 'isrWithholdingPct')::numeric end as isr,
-        case when jsonb_typeof(r.value -> 'ivaWithholdingPct') = 'number'
-          then (r.value ->> 'ivaWithholdingPct')::numeric end as withheld
-      from (select (select s.value from public.platform_settings s where s.key = 'royalty_taxes') as value) r
-    ) n
-  ) v
+  from (select 1) one
+  left join lateral (
+    select x.* from public.platform_tax_terms x where x.effective_from <= p_at
+    order by x.effective_from desc, x.id desc limit 1
+  ) t on true
+$$;
+
+-- Todos los cambios, del que vale más tarde al primero, con quién lo hizo. El valor inicial no tiene autor
+create or replace function public.royalty_tax_history() returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'ivaPct', t.iva_pct, 'isrWithholdingPct', t.isr_withholding_pct, 'ivaWithholdingPct', t.iva_withholding_pct,
+    'since', case when isfinite(t.effective_from) then
+      (t.effective_from at time zone coalesce(public.commission_settings() ->> 'timezone', 'America/Mexico_City'))::date
+      end,
+    'changedAt', t.created_at, 'changedBy', pr.alias::text
+  ) order by t.effective_from desc, t.id desc), '[]'::jsonb)
+  from public.platform_tax_terms t
+  left join public.profiles pr on pr.id = t.created_by
 $$;
 
 create or replace function public.admin_royalty_taxes() returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
   perform public.course_admin_gate();
-  return public.royalty_tax_settings();
+  return public.royalty_tax_settings(now()) || jsonb_build_object('history', public.royalty_tax_history());
 end;
 $$;
 
--- Guarda las tres tasas. Hasta 4 decimales, porque una retención puede ser una fracción. Con lo mismo no escribe nada y
--- devuelve false
+-- Agrega las tres tasas desde el día 1 de un mes, del actual hasta doce adelante, en la hora de la plataforma. Los meses
+-- que ya pasaron no se pueden cambiar. Hasta 4 decimales, porque una retención puede ser una fracción. Si ese mes ya
+-- tiene las mismas no escribe nada y devuelve false. La primera de todas vale desde siempre
 create or replace function public.admin_set_royalty_taxes(
   p_iva_pct numeric,
   p_isr_withholding_pct numeric,
-  p_iva_withholding_pct numeric
+  p_iva_withholding_pct numeric,
+  p_from date
 ) returns boolean
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
+  v_tz text := coalesce(public.commission_settings() ->> 'timezone', 'America/Mexico_City');
   v_pct numeric;
-  v_current jsonb;
-  v_next jsonb;
+  v_month date;
+  v_from timestamptz;
+  v_before public.platform_tax_terms%rowtype;
 begin
   perform public.course_admin_gate();
   foreach v_pct in array array[p_iva_pct, p_isr_withholding_pct, p_iva_withholding_pct] loop
@@ -106,22 +147,49 @@ begin
       raise exception 'Cada porcentaje lleva hasta 4 decimales' using errcode = '22023';
     end if;
   end loop;
-  v_next := jsonb_build_object('ivaPct', trim_scale(p_iva_pct), 'isrWithholdingPct', trim_scale(p_isr_withholding_pct),
-    'ivaWithholdingPct', trim_scale(p_iva_withholding_pct));
-  -- Uno a la vez, para que dos cambios no se pisen
-  perform pg_advisory_xact_lock(hashtext('studiare.platform_setting.royalty_taxes'));
-  select s.value into v_current from public.platform_settings s where s.key = 'royalty_taxes' for update;
-  if v_current is not null and v_next = v_current then
+  v_month := date_trunc('month', now() at time zone v_tz)::date;
+  if p_from is null or not isfinite(p_from) or extract(day from p_from) <> 1 then
+    raise exception 'Una tasa vale desde el día 1 de un mes' using errcode = '22023';
+  end if;
+  if p_from < v_month then
+    raise exception 'Los meses que ya pasaron no cambian de tasa' using errcode = '22023';
+  end if;
+  if p_from > (v_month + interval '12 months')::date then
+    raise exception 'La tasa se guarda a lo más con doce meses de anticipación' using errcode = '22023';
+  end if;
+  v_from := p_from::timestamp at time zone v_tz;
+  -- Uno a la vez, para que dos cambios no se crean los dos el primero
+  perform pg_advisory_xact_lock(hashtext('studiare.platform_tax_terms'));
+  select * into v_before from public.platform_tax_terms t where t.effective_from <= v_from
+    order by t.effective_from desc, t.id desc limit 1;
+  if v_before.id is not null and v_before.iva_pct = p_iva_pct
+     and v_before.isr_withholding_pct = p_isr_withholding_pct
+     and v_before.iva_withholding_pct = p_iva_withholding_pct then
     return false;
   end if;
-  insert into public.platform_settings (key, value, updated_at) values ('royalty_taxes', v_next, now())
-    on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at;
+  if not exists (select 1 from public.platform_tax_terms) then
+    v_from := '-infinity';
+  end if;
+  insert into public.platform_tax_terms (effective_from, iva_pct, isr_withholding_pct, iva_withholding_pct, created_by)
+    values (v_from, trim_scale(p_iva_pct), trim_scale(p_isr_withholding_pct), trim_scale(p_iva_withholding_pct),
+      auth.uid());
+  -- El mismo renglón que deja un ajuste de platform_settings, con lo que cambió y desde cuándo
+  perform public.log_course_action('setting_updated', null, 'royalty_taxes', (
+    select jsonb_build_object('changes', jsonb_object_agg(c.k, jsonb_build_object('from', c.a, 'to', trim_scale(c.b))),
+      'fields', '[]'::jsonb, 'changed', count(*), 'removed', false,
+      'effective_from', case when isfinite(v_from) then p_from end)
+    from (values ('ivaPct', v_before.iva_pct, p_iva_pct),
+      ('isrWithholdingPct', v_before.isr_withholding_pct, p_isr_withholding_pct),
+      ('ivaWithholdingPct', v_before.iva_withholding_pct, p_iva_withholding_pct)) as c(k, a, b)
+    where c.a is distinct from c.b));
   return true;
 end;
 $$;
 
 -- ===================================================================== La cuenta
--- Cada cobro de un curso con su IVA aparte. Un cobro en 0 no entra
+-- Cada cobro de un curso con su IVA aparte, con la tasa vigente el día en que se cobró. Las fechas pedidas se parten en
+-- los tramos de cada tasa. El último renglón de la lista es el tramo sin tasa, antes de la primera, que casi siempre
+-- está vacío. Un cobro en 0 no entra
 create or replace function public.sales_tax_rows(p_from timestamptz, p_until timestamptz)
 returns table (
   instructor_id uuid, term_id bigint, gross_mxn numeric, iva_mxn numeric, net_of_iva_mxn numeric, refunded_mxn numeric,
@@ -132,9 +200,16 @@ language sql stable security definer set search_path = public, pg_temp as $$
   from (
     select x.instructor_id, x.term_id, x.gross_mxn, x.commission_mxn,
       round(x.gross_mxn / f.factor, 2) as sold, round(x.net_mxn / f.factor, 2) as kept
-    from (select 1 + (public.royalty_tax_settings() ->> 'ivaPct')::numeric / 100 as factor) f
-    cross join public.sales_course_rows(p_from, p_until) x
-    where x.gross_mxn > 0
+    from (
+      select 1 + t.iva_pct / 100 as factor, t.effective_from as since,
+        coalesce(lead(t.effective_from) over (order by t.effective_from, t.id), 'infinity'::timestamptz) as until_at
+      from public.platform_tax_terms t
+      union all
+      select 1::numeric, '-infinity'::timestamptz, coalesce(min(t.effective_from), 'infinity'::timestamptz)
+      from public.platform_tax_terms t
+    ) f
+    cross join lateral public.sales_course_rows(greatest(p_from, f.since), least(p_until, f.until_at)) x
+    where f.since < f.until_at and f.since < p_until and f.until_at > p_from and x.gross_mxn > 0
   ) z
 $$;
 
@@ -216,13 +291,13 @@ $$;
 
 -- ===================================================================== El reporte del mes
 -- El mes se pide con cualquier fecha de ese mes, en la hora de la plataforma. Sin fecha es el mes de hoy. Las dos
--- retenciones son la tasa del ajuste sobre lo que le toca al instructor, solo para informar, y nada las resta. courses
+-- retenciones son la tasa de ese mes sobre lo que le toca al instructor, solo para informar, y nada las resta. courses
 -- son los títulos vendidos en el mes y unassigned los cursos que hoy no tienen instructor, con o sin ventas
 create or replace function public.admin_royalty_report(p_month date default null) returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   v_tz text := coalesce(public.commission_settings() ->> 'timezone', 'America/Mexico_City');
-  v_taxes jsonb := public.royalty_tax_settings();
+  v_taxes jsonb;
   v_today date;
   v_month date;
   v_from timestamptz;
@@ -237,6 +312,8 @@ begin
   end if;
   v_from := v_month::timestamp at time zone v_tz;
   v_until := (v_month::timestamp + interval '1 month') at time zone v_tz;
+  -- Cada mes tiene una sola tasa, la que valía el día 1
+  v_taxes := public.royalty_tax_settings(v_from);
 
   with titles as (
     select s.instructor_id, jsonb_agg(distinct s.title order by s.title) as courses
@@ -284,6 +361,7 @@ begin
   return v_body || jsonb_build_object(
     'month', v_month,
     'taxes', v_taxes,
+    'history', public.royalty_tax_history(),
     'unassigned', coalesce((select jsonb_agg(s.title order by s.title) from public.subjects s
       where s.instructor_id is null and s.status <> 'archived'), '[]'::jsonb)
   );
@@ -339,7 +417,9 @@ $$;
 
 -- ===================================================================== Permisos de las funciones
 -- Internas. Nadie las ejecuta por la API
-revoke all on function public.royalty_tax_settings() from public, anon, authenticated, service_role;
+revoke all on function public.platform_tax_append_only() from public, anon, authenticated, service_role;
+revoke all on function public.royalty_tax_settings(timestamptz) from public, anon, authenticated, service_role;
+revoke all on function public.royalty_tax_history() from public, anon, authenticated, service_role;
 revoke all on function public.sales_tax_rows(timestamptz, timestamptz) from public, anon, authenticated, service_role;
 revoke all on function public.sales_royalty_rows(timestamptz, timestamptz)
   from public, anon, authenticated, service_role;
@@ -348,9 +428,9 @@ revoke all on function public.royalty_report_rows(timestamptz, timestamptz)
 -- Del admin y del instructor, que se revisan por dentro
 revoke all on function public.admin_royalty_taxes() from public, anon, authenticated, service_role;
 grant execute on function public.admin_royalty_taxes() to authenticated;
-revoke all on function public.admin_set_royalty_taxes(numeric, numeric, numeric)
+revoke all on function public.admin_set_royalty_taxes(numeric, numeric, numeric, date)
   from public, anon, authenticated, service_role;
-grant execute on function public.admin_set_royalty_taxes(numeric, numeric, numeric) to authenticated;
+grant execute on function public.admin_set_royalty_taxes(numeric, numeric, numeric, date) to authenticated;
 revoke all on function public.admin_sales_by_instructor(text) from public, anon, authenticated, service_role;
 grant execute on function public.admin_sales_by_instructor(text) to authenticated;
 revoke all on function public.admin_royalty_report(date) from public, anon, authenticated, service_role;

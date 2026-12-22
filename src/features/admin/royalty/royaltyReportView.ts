@@ -6,6 +6,7 @@ import {
   type RoyaltyReport,
   type RoyaltyReportRow,
   type RoyaltySteps,
+  type RoyaltyTaxChange,
   type RoyaltyTaxes,
 } from '@/data/admin/royalty/royaltyReport';
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
@@ -36,6 +37,21 @@ export function recentMonths(count: number, now: Date = new Date()): string[] {
     new Date(Date.UTC(year, month - 1 - back, 1)).toISOString().slice(0, 10),
   );
 }
+
+/** El primer día del mes actual y de los que siguen. La base acepta una tasa hasta doce meses adelante */
+export function comingMonths(count: number, now: Date = new Date()): string[] {
+  const [year = 0, month = 1] = todayInMerida(now).split('-').map(Number);
+  return Array.from({ length: count }, (_, ahead) =>
+    new Date(Date.UTC(year, month - 1 + ahead, 1)).toISOString().slice(0, 10),
+  );
+}
+
+/** El cambio que vale en ese mes. El historial viene del más tarde al primero */
+export const taxesAt = (
+  history: readonly RoyaltyTaxChange[],
+  month: string,
+): RoyaltyTaxChange | null =>
+  history.find((change) => change.since === null || change.since <= month) ?? null;
 
 export const rowName = (row: RoyaltyReportRow): string =>
   row.instructorId === null ? text.unassigned : (row.name ?? text.noName);

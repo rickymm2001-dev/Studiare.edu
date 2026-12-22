@@ -30,7 +30,31 @@ const steps = {
 };
 const reply = {
   month: '2027-03-01',
-  taxes: { ivaPct: 16, isrWithholdingPct: 0, ivaWithholdingPct: 0, configured: true },
+  taxes: {
+    ivaPct: 16,
+    isrWithholdingPct: 0,
+    ivaWithholdingPct: 0,
+    since: '2027-02-01',
+    configured: true,
+  },
+  history: [
+    {
+      ivaPct: 16,
+      isrWithholdingPct: 0,
+      ivaWithholdingPct: 0,
+      since: '2027-02-01',
+      changedAt: '2027-02-03T12:00:00+00:00',
+      changedBy: 'Admin de prueba',
+    },
+    {
+      ivaPct: 8,
+      isrWithholdingPct: 0,
+      ivaWithholdingPct: 0,
+      since: null,
+      changedAt: '2027-01-01T12:00:00+00:00',
+      changedBy: null,
+    },
+  ],
   rows: [
     { ...steps, instructor_id: INSTRUCTOR, name: 'Instructor de prueba', courses: ['Curso A'] },
     { ...steps, instructor_id: null, name: null, courses: ['Curso B'] },
@@ -60,6 +84,7 @@ describe('el reporte del mes', () => {
       value: {
         month: '2027-03-01',
         taxes: reply.taxes,
+        history: reply.history,
         rows: [
           {
             ...read,
@@ -101,15 +126,18 @@ describe('el reporte del mes', () => {
 describe('las tasas', () => {
   const taxes = { ivaPct: 16, isrWithholdingPct: 1.25, ivaWithholdingPct: 10.6667 };
 
-  it('manda las tres y dice si algo cambió', async () => {
+  const FROM = '2027-04-01';
+
+  it('manda las tres con su mes y dice si algo cambió', async () => {
     const { cloud, rpc } = rpcCloud({ data: true });
-    expect(await saveRoyaltyTaxes(cloud, taxes)).toEqual({ ok: true, value: true });
+    expect(await saveRoyaltyTaxes(cloud, taxes, FROM)).toEqual({ ok: true, value: true });
     expect(rpc).toHaveBeenCalledWith('admin_set_royalty_taxes', {
       p_iva_pct: 16,
       p_isr_withholding_pct: 1.25,
       p_iva_withholding_pct: 10.6667,
+      p_from: FROM,
     });
-    expect(await saveRoyaltyTaxes(rpcCloud({ data: false }).cloud, taxes)).toEqual({
+    expect(await saveRoyaltyTaxes(rpcCloud({ data: false }).cloud, taxes, FROM)).toEqual({
       ok: true,
       value: false,
     });
@@ -118,18 +146,18 @@ describe('las tasas', () => {
   it('deja pasar el texto del rechazo', async () => {
     const message = 'Cada porcentaje va de 0 a 50';
     expect(
-      await saveRoyaltyTaxes(rpcCloud({ error: { code: '22023', message } }).cloud, taxes),
+      await saveRoyaltyTaxes(rpcCloud({ error: { code: '22023', message } }).cloud, taxes, FROM),
     ).toEqual({ ok: false, reason: 'invalid', message });
   });
 
   it('sin la nube o sin red regresa network y no lanza', async () => {
     const offline = createRoyaltyReportApi(() => Promise.resolve(null));
     expect(await offline.report('2027-03-01')).toEqual({ ok: false, reason: 'network' });
-    expect(await offline.saveTaxes(taxes)).toEqual({ ok: false, reason: 'network' });
+    expect(await offline.saveTaxes(taxes, FROM)).toEqual({ ok: false, reason: 'network' });
     const broken = {
       rpc: vi.fn().mockRejectedValue(new Error('x')),
     } as unknown as CourseAdminCloud;
     expect(await loadRoyaltyReport(broken, '2027-03-01')).toEqual({ ok: false, reason: 'network' });
-    expect(await saveRoyaltyTaxes(broken, taxes)).toEqual({ ok: false, reason: 'network' });
+    expect(await saveRoyaltyTaxes(broken, taxes, FROM)).toEqual({ ok: false, reason: 'network' });
   });
 });

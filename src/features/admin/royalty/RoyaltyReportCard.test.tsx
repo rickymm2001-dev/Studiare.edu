@@ -12,7 +12,8 @@ import {
 } from '@/data/admin/royalty/royaltyReport';
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import { downloadTextFile } from '../downloadTextFile';
-import { buildRoyaltyCsv, recentMonths } from './royaltyReportView';
+import { monthLabel } from '../commissionMonths';
+import { buildRoyaltyCsv, comingMonths, recentMonths } from './royaltyReportView';
 import { RoyaltyReportCard } from './RoyaltyReportCard';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -42,9 +43,24 @@ const STEPS: RoyaltySteps = {
   isrWithholdingMxn: 0,
   ivaWithholdingMxn: 0,
 };
+const INITIAL = {
+  ivaPct: 16,
+  isrWithholdingPct: 0,
+  ivaWithholdingPct: 0,
+  since: null,
+  changedAt: '2027-01-01T18:00:00Z',
+  changedBy: null,
+};
 const reportOf = (month: string, patch: Partial<RoyaltyReport> = {}): RoyaltyReport => ({
   month,
-  taxes: { ivaPct: 16, isrWithholdingPct: 0, ivaWithholdingPct: 0, configured: true },
+  taxes: {
+    ivaPct: 16,
+    isrWithholdingPct: 0,
+    ivaWithholdingPct: 0,
+    since: null,
+    configured: true,
+  },
+  history: [INITIAL],
   rows: [
     { ...STEPS, instructorId: 'i1', name: 'Instructor de prueba', courses: ['Curso A'] },
     {
@@ -149,18 +165,54 @@ describe('RoyaltyReportCard', () => {
     await user.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: tax.confirm }),
     );
-    expect(api.saveTaxes).toHaveBeenCalledWith({
-      ivaPct: 0,
-      isrWithholdingPct: 0,
-      ivaWithholdingPct: 0,
-    });
+    expect(api.saveTaxes).toHaveBeenCalledWith(
+      { ivaPct: 0, isrWithholdingPct: 0, ivaWithholdingPct: 0 },
+      comingMonths(1)[0],
+    );
     expect(await screen.findByText(tax.saved)).toBeVisible();
     expect(api.report).toHaveBeenCalledTimes(2);
   });
 
+  it('guarda desde un mes que viene, con las tasas de ese mes como punto de partida', async () => {
+    const user = userEvent.setup();
+    const next = comingMonths(2)[1] ?? '';
+    const api = fakeApi({
+      history: [{ ...INITIAL, ivaPct: 8, since: next, changedBy: 'Admin de prueba' }, INITIAL],
+    });
+    render(<RoyaltyReportCard api={api} />);
+    await cards();
+    const save = () => screen.getByRole('button', { name: tax.save });
+    // Este mes ya tiene 16. El que sigue tiene 8, así que ahí 16 sí es un cambio
+    expect(save()).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText(tax.from), next);
+    await user.click(save());
+    expect(screen.getByText(tax.confirmBody(monthLabel(next)))).toBeVisible();
+    await user.click(screen.getByRole('button', { name: tax.confirm }));
+    expect(api.saveTaxes).toHaveBeenCalledWith(
+      { ivaPct: 16, isrWithholdingPct: 0, ivaWithholdingPct: 0 },
+      next,
+    );
+  });
+
+  it('el historial dice desde cuándo vale cada cambio y quién lo guardó', async () => {
+    const change = { ...INITIAL, ivaPct: 8, since: '2027-03-01', changedBy: 'Admin de prueba' };
+    render(<RoyaltyReportCard api={fakeApi({ history: [change, INITIAL] })} />);
+    const list = await screen.findByRole('list', { name: tax.history });
+    const [first, last] = within(list).getAllByRole('listitem');
+    expect(first).toHaveTextContent(tax.since(monthLabel('2027-03-01')));
+    expect(first).toHaveTextContent('Admin de prueba');
+    expect(last).toHaveTextContent(tax.since(null));
+  });
+
   it('sin la tasa guardada lo avisa y deja guardar la que se ve', async () => {
-    const taxes = { ivaPct: 0, isrWithholdingPct: 0, ivaWithholdingPct: 0, configured: false };
-    render(<RoyaltyReportCard api={fakeApi({ taxes })} />);
+    const taxes = {
+      ivaPct: 0,
+      isrWithholdingPct: 0,
+      ivaWithholdingPct: 0,
+      since: null,
+      configured: false,
+    };
+    render(<RoyaltyReportCard api={fakeApi({ taxes, history: [] })} />);
     expect(await screen.findByText(text.notConfigured)).toBeVisible();
     expect(screen.getByRole('button', { name: tax.save })).toBeEnabled();
   });

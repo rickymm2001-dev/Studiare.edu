@@ -494,6 +494,7 @@ export const adminSettingsText = {
       `${plural(parts, 'parte', 'partes')}, ${total} % en total`,
     settingChange: (label: string, from: string, to: string) => `${label}, de ${from} a ${to}`,
     settingField: (label: string) => `${label} cambió`,
+    settingFrom: (month: string) => `Vale desde ${month}`,
     settingMany: (n: number) => plural(n, 'campo cambió', 'campos cambiaron'),
     settingRemoved: 'Se quitó el valor guardado',
     settings: {

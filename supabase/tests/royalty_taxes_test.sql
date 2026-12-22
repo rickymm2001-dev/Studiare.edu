@@ -2,13 +2,16 @@
 -- con usuarios y catálogo propios (prefijo f6) y dentro de una sola transacción que se deshace al final. Los montos y los
 -- porcentajes de la regalía son inventados. Prueba
 --   T1  permisos por rol y ayudas internas cerradas
---   T2  el ajuste. Con qué valor nace, lo que rechaza, guardar lo mismo, la bitácora y un valor guardado que no se entiende
+--   T2  las tasas. Con qué valor nacen, lo que se rechaza, guardar lo mismo, quién las cambió, la bitácora y que la tabla
+--       solo se agregue
 --   T3  la tabla de casos, con IVA y con IVA en 0. Venta simple, devolución de una parte, comisión de promotor, créditos,
 --       compra en 0, varios cursos, curso sin instructor y devolución completa. Cada caso vive en su propio mes
 --   T4  que cada renglón, el total y las partes cuadren al centavo con tasas incómodas
 --   T5  las retenciones solo informan
 --   T6  el instructor ve lo mismo que el admin, y solo lo suyo
 --   T7  el mes que se pide y los cursos sin instructor
+--   T8  la vigencia. Una venta antes y otra después de un cambio de tasa, el mes pasado que no se mueve, una tasa programada,
+--       una corrección y ninguna tasa guardada
 \set ON_ERROR_STOP on
 
 create or replace function pg_temp.id(k text) returns uuid language plpgsql immutable as $$
@@ -20,6 +23,7 @@ declare
     "u3": "f6000000-0000-0000-0000-0000000000c3", "u4": "f6000000-0000-0000-0000-0000000000c4",
     "u5": "f6000000-0000-0000-0000-0000000000c5", "u6": "f6000000-0000-0000-0000-0000000000c6",
     "u7": "f6000000-0000-0000-0000-0000000000c7", "u8": "f6000000-0000-0000-0000-0000000000c8",
+    "u9": "f6000000-0000-0000-0000-0000000000c9", "u10": "f6000000-0000-0000-0000-0000000000d1",
     "SA": "f6100000-0000-0000-0000-000000000001", "SB": "f6100000-0000-0000-0000-000000000002",
     "SC": "f6100000-0000-0000-0000-000000000003", "SN": "f6100000-0000-0000-0000-000000000004",
     "PA": "f6400000-0000-0000-0000-000000000001", "PB": "f6400000-0000-0000-0000-000000000002",
@@ -67,19 +71,24 @@ create or replace function pg_temp.month(m integer) returns date language sql st
   select (date_trunc('month', now() at time zone pg_temp.tz()) - make_interval(months => m))::date
 $$;
 
--- Una orden suelta pagada a la mitad del mes de hace m meses. Devuelve la orden
-create or replace function pg_temp.pay(u text, p text, cents bigint, m integer) returns uuid language plpgsql as $$
+-- Una orden suelta pagada en ese momento. Devuelve la orden
+create or replace function pg_temp.pay_at(u text, p text, cents bigint, paid timestamptz) returns uuid
+language plpgsql as $$
 declare
   v_tag text := u || '_' || p;
   o uuid;
   r jsonb;
 begin
   o := (public.open_course_order(pg_temp.id(u), pg_temp.id(p), 'card') ->> 'order_id')::uuid;
-  r := public.settle_course_order(o, (pg_temp.month(m)::timestamp + interval '14 days') at time zone pg_temp.tz(),
-    'pi_f6_' || v_tag, cents, 'mxn', 'evt_f6_' || v_tag, jsonb_build_object('id', 'evt_f6_' || v_tag));
+  r := public.settle_course_order(o, paid, 'pi_f6_' || v_tag, cents, 'mxn', 'evt_f6_' || v_tag, jsonb_build_object('id', 'evt_f6_' || v_tag));
   if r ->> 'status' <> 'paid' then raise exception 'La orden % no quedó pagada, %', v_tag, r; end if;
   return o;
 end $$;
+
+-- Una orden suelta pagada a la mitad del mes de hace m meses
+create or replace function pg_temp.pay(u text, p text, cents bigint, m integer) returns uuid language sql as $$
+  select pg_temp.pay_at(u, p, cents, (pg_temp.month(m)::timestamp + interval '14 days') at time zone pg_temp.tz())
+$$;
 
 -- El reporte de un mes, como lo pide el admin
 create or replace function pg_temp.report(d date) returns jsonb language plpgsql as $$
@@ -105,15 +114,28 @@ create or replace function pg_temp.line(m integer, k text) returns jsonb languag
       (case when k = 'none' then null else pg_temp.id(k)::text end))
 $$;
 
--- Guarda las tasas como el admin. true, false o el código del error
-create or replace function pg_temp.save_taxes(iva numeric, isr numeric, withheld numeric) returns text
+-- Deja una sola tasa, desde siempre, para revisar la cuenta de los meses pasados. Por la API eso no se puede
+create or replace function pg_temp.only_taxes(iva numeric, isr numeric, withheld numeric) returns void
+language plpgsql as $$
+begin
+  perform set_config('session_replication_role', 'replica', true);
+  delete from public.platform_tax_terms;
+  perform set_config('session_replication_role', 'origin', true);
+  insert into public.platform_tax_terms (effective_from, iva_pct, isr_withholding_pct, iva_withholding_pct)
+    values ('-infinity', iva, isr, withheld);
+end $$;
+
+-- Guarda las tasas como el admin, desde el mes de hoy si no se dice otro. true, false o el código del error
+create or replace function pg_temp.save_taxes(
+  iva numeric, isr numeric, withheld numeric, since date default pg_temp.month(0)
+) returns text
 language plpgsql as $$
 declare
   v text;
 begin
   perform pg_temp.as_user('adm');
   begin
-    v := public.admin_set_royalty_taxes(iva, isr, withheld)::text;
+    v := public.admin_set_royalty_taxes(iva, isr, withheld, since)::text;
   exception when others then
     v := sqlstate;
   end;
@@ -137,7 +159,7 @@ set local session_replication_role = origin;
 
 insert into auth.users (id, email, raw_user_meta_data)
   select pg_temp.id(k), 'f6-' || k || '@x.mx', jsonb_build_object('alias', 'F6 ' || k)
-  from unnest(array['adm', 'in1', 'in2', 'pro', 'u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8']) as k;
+  from unnest(array['adm', 'in1', 'in2', 'pro', 'u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8', 'u9', 'u10']) as k;
 update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
 update public.user_roles set role = 'instructor' where user_id in (pg_temp.id('in1'), pg_temp.id('in2'));
 insert into public.subjects (id, slug, title, instructor_id, status, position) values
@@ -164,7 +186,7 @@ declare
   c text;
   k text;
 begin
-  foreach f in array array['admin_royalty_taxes()', 'admin_set_royalty_taxes(numeric, numeric, numeric)',
+  foreach f in array array['admin_royalty_taxes()', 'admin_set_royalty_taxes(numeric, numeric, numeric, date)',
     'admin_royalty_report(date)', 'admin_sales_by_instructor(text)', 'instr_royalty_by_month(integer)',
     'instr_earnings_by_month(integer)'] loop
     if has_function_privilege('anon', 'public.' || f, 'execute')
@@ -173,7 +195,8 @@ begin
       raise exception 'FALLA T1. Permisos de % distintos a los esperados', f;
     end if;
   end loop;
-  foreach f in array array['royalty_tax_settings()', 'sales_tax_rows(timestamptz, timestamptz)',
+  foreach f in array array['royalty_tax_settings(timestamptz)', 'royalty_tax_history()',
+    'platform_tax_append_only()', 'sales_tax_rows(timestamptz, timestamptz)',
     'sales_royalty_rows(timestamptz, timestamptz)', 'royalty_report_rows(timestamptz, timestamptz)'] loop
     if has_function_privilege('anon', 'public.' || f, 'execute')
        or has_function_privilege('authenticated', 'public.' || f, 'execute')
@@ -181,7 +204,8 @@ begin
       raise exception 'FALLA T1. La API puede ejecutar la ayuda interna %', f;
     end if;
   end loop;
-  foreach c in array array['select public.admin_royalty_taxes()', 'select public.admin_set_royalty_taxes(0, 0, 0)',
+  foreach c in array array['select public.admin_royalty_taxes()', 
+    'select public.admin_set_royalty_taxes(0, 0, 0, current_date)',
     'select public.admin_royalty_report(null)'] loop
     foreach k in array array['u1', 'in1', 'pro'] loop
       perform pg_temp.as_user(k);
@@ -198,31 +222,41 @@ begin
   reset role;
 end $$;
 
--- ===================================================================== T2. El ajuste
-select pg_temp.expect(public.royalty_tax_settings()
-    = '{"ivaPct":16,"isrWithholdingPct":0,"ivaWithholdingPct":0,"configured":true}'::jsonb,
-  'T2. El ajuste no nació como debía, ' || public.royalty_tax_settings()::text);
+-- ===================================================================== T2. Las tasas
+select pg_temp.expect(public.royalty_tax_settings(now())
+    = '{"ivaPct":16,"isrWithholdingPct":0,"ivaWithholdingPct":0,"since":null,"configured":true}'::jsonb,
+  'T2. Las tasas no nacieron como debían, ' || public.royalty_tax_settings(now())::text);
 select pg_temp.expect(pg_temp.save_taxes(x.a, x.b, x.c) = '22023', 'T2. Se aceptó ' || concat_ws(' ', x.a, x.b, x.c))
   from (values (null::numeric, 0::numeric, 0::numeric), (16, null, 0), (16, 0, null), (-1, 0, 0), (50.01, 0, 0),
     (16, 51, 0), (16, 0, -0.1), (16.00001, 0, 0), ('NaN', 0, 0)) as x(a, b, c);
+-- Un mes pasado, un día que no es 1, sin fecha y más de un año adelante
+select pg_temp.expect(pg_temp.save_taxes(8, 0, 0, x.d) = '22023', 'T2. Se aceptó la fecha ' || coalesce(x.d::text, 'vacía'))
+  from (values (pg_temp.month(1)), (pg_temp.month(0) + 1), (null::date), (pg_temp.month(-13)), ('infinity'::date),
+    ('-infinity'::date)) as x(d);
 select pg_temp.expect(pg_temp.save_taxes(16.0, 0, 0) = 'false', 'T2. Guardar lo mismo no es un cambio');
+select pg_temp.expect((select count(*) = 1 from public.platform_tax_terms), 'T2. Un rechazo dejó un renglón');
 select pg_temp.expect(pg_temp.save_taxes(8, 10.5, 10.6667) = 'true', 'T2. El cambio debía guardarse');
-select pg_temp.expect((select value = '{"ivaPct":8,"isrWithholdingPct":10.5,"ivaWithholdingPct":10.6667}'::jsonb
-  from public.platform_settings where key = 'royalty_taxes'), 'T2. No quedó guardado lo que se pidió');
+select pg_temp.expect((select count(*) = 1 from public.platform_tax_terms t
+    where t.created_by = pg_temp.id('adm') and t.iva_pct = 8 and t.isr_withholding_pct = 10.5
+      and t.iva_withholding_pct = 10.6667 and t.effective_from = pg_temp.month(0)::timestamp at time zone pg_temp.tz()),
+  'T2. No quedó guardado lo que se pidió, desde cuándo y por quién');
 select pg_temp.expect((select count(*) = 1 from public.admin_course_actions a
-    where a.actor_id = pg_temp.id('adm') and a.action = 'setting_updated'
-      and a.detail -> 'changes' -> 'ivaPct' = '{"from":16,"to":8}'::jsonb),
+    where a.actor_id = pg_temp.id('adm') and a.action = 'setting_updated' and a.target_id = 'royalty_taxes'
+      and a.detail -> 'changes' -> 'ivaPct' = '{"from":16,"to":8}'::jsonb
+      and a.detail ->> 'effective_from' = pg_temp.month(0)::text),
   'T2. El cambio debía dejar un renglón en la bitácora');
--- Un valor que no se entiende vale 0 y lo dice
-savepoint broken;
-update public.platform_settings set value = x.v from (select '{"ivaPct":"16","isrWithholdingPct":90}'::jsonb as v) x
-  where key = 'royalty_taxes';
-select pg_temp.expect(public.royalty_tax_settings()
-    = '{"ivaPct":0,"isrWithholdingPct":0,"ivaWithholdingPct":0,"configured":false}'::jsonb,
-  'T2. Un valor que no se entiende debía valer 0');
-delete from public.platform_settings where key = 'royalty_taxes';
-select pg_temp.expect(public.royalty_tax_settings() ->> 'configured' = 'false', 'T2. Sin el ajuste debía decirlo');
-rollback to savepoint broken;
+select pg_temp.as_user('adm');
+select pg_temp.expect(v ->> 'ivaPct' = '8' and jsonb_array_length(v -> 'history') = 2, 'T2. La lectura no trae el historial')
+  from (select public.admin_royalty_taxes() as v) x;
+reset role;
+-- Solo se agrega, y la API no toca la tabla
+select pg_temp.expect(pg_temp.state(x.q) = '42501', 'T2. Se pudo cambiar el historial con ' || x.q)
+  from (values ('update public.platform_tax_terms set iva_pct = 0'), ('delete from public.platform_tax_terms'),
+    ('truncate public.platform_tax_terms')) as x(q);
+select pg_temp.expect(not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) g
+    where has_table_privilege(g, 'public.platform_tax_terms', 'select, insert, update, delete, truncate'))
+  and (select relrowsecurity from pg_class where oid = 'public.platform_tax_terms'::regclass),
+  'T2. La tabla de tasas quedó abierta a la API');
 
 -- ===================================================================== T3. La tabla de casos
 select pg_temp.as_user('adm');
@@ -271,10 +305,10 @@ insert into cases values
   ('devolución completa', 8, 'in1', '1000.00 137.93 862.07 862.07 0.00 0.00 0.00 0.00',
     '1000.00 0.00 1000.00 1000.00 0.00 0.00 0.00 0.00');
 
-select pg_temp.expect(pg_temp.save_taxes(16, 0, 0) = 'true', 'T3. La tasa de prueba debía guardarse');
+select pg_temp.only_taxes(16, 0, 0);
 select pg_temp.expect(x.got = x.with_iva, 'T3. Con IVA, ' || x.what || ' dio ' || x.got || ' y se esperaba ' || x.with_iva)
   from (select c.*, pg_temp.steps(pg_temp.line(c.m, c.who)) as got from cases c) x;
-select pg_temp.expect(pg_temp.save_taxes(0, 0, 0) = 'true', 'T3. La tasa en 0 debía guardarse');
+select pg_temp.only_taxes(0, 0, 0);
 select pg_temp.expect(x.got = x.no_iva, 'T3. Con IVA en 0, ' || x.what || ' dio ' || x.got || ' y se esperaba ' || x.no_iva)
   from (select c.*, pg_temp.steps(pg_temp.line(c.m, c.who)) as got from cases c) x;
 
@@ -291,7 +325,7 @@ declare
   v_report numeric;
 begin
   foreach v_rate in array array[0, 8, 16, 7.77, 33.3333] loop
-    perform pg_temp.expect(pg_temp.save_taxes(v_rate, 0, 0) in ('true', 'false'), 'T4. La tasa debía guardarse');
+    perform pg_temp.only_taxes(v_rate, 0, 0);
     v_report := 0;
     for m in 0..8 loop
       v := pg_temp.report(pg_temp.month(m));
@@ -322,7 +356,7 @@ begin
 end $$;
 
 -- ===================================================================== T5. Las retenciones solo informan
-select pg_temp.expect(pg_temp.save_taxes(16, 10.5, 10.6667) = 'true', 'T5. Las retenciones debían guardarse');
+select pg_temp.only_taxes(16, 10.5, 10.6667);
 select pg_temp.expect(x.got = x.with_iva, 'T5. Una retención movió la cuenta de ' || x.what)
   from (select c.*, pg_temp.steps(pg_temp.line(c.m, c.who)) as got from cases c) x;
 select pg_temp.expect(l ->> 'isr_withholding_mxn' = '81.47' and l ->> 'iva_withholding_mxn' = '82.76',
@@ -372,5 +406,63 @@ select pg_temp.expect(pg_temp.state('select public.admin_royalty_report((current
   and pg_temp.state($q$select public.admin_royalty_report('2019-12-31')$q$) = '22023',
   'T7. Un mes que no ha llegado debía rechazarse');
 reset role;
+
+-- ===================================================================== T8. La vigencia
+select pg_temp.only_taxes(16, 0, 0);
+-- La última del mes pasado y la primera de este mes, en la hora de la plataforma
+select pg_temp.pay_at('u9', 'PA', 100000,
+  (pg_temp.month(0)::timestamp at time zone pg_temp.tz()) - interval '1 second');
+select pg_temp.pay_at('u10', 'PA', 100000, pg_temp.month(0)::timestamp at time zone pg_temp.tz());
+create temp table before_change as
+  select pg_temp.report(pg_temp.month(1)) - 'history' as report, pg_temp.mine('in1') as mine;
+select pg_temp.expect(pg_temp.steps(pg_temp.line(0, 'in1')) = '1000.00 137.93 862.07 0.00 0.00 862.07 86.21 775.86',
+  'T8. La venta de este mes no empezó con la tasa de siempre');
+select pg_temp.expect(pg_temp.save_taxes(8, 0, 0) = 'true', 'T8. El cambio desde este mes debía guardarse');
+select pg_temp.expect(pg_temp.steps(pg_temp.line(0, 'in1')) = '1000.00 74.07 925.93 0.00 0.00 925.93 92.59 833.34',
+  'T8. La venta de después no usa la tasa nueva, ' || pg_temp.steps(pg_temp.line(0, 'in1')));
+select pg_temp.expect(pg_temp.steps(pg_temp.line(1, 'in1')) = '2000.00 275.86 1724.14 0.00 0.00 1724.14 172.41 1551.73',
+  'T8. Las ventas de antes no usan la tasa de su mes, ' || pg_temp.steps(pg_temp.line(1, 'in1')));
+select pg_temp.expect(pg_temp.report(pg_temp.month(1)) - 'history' = b.report, 'T8. El mes pasado cambió')
+  from before_change b;
+select pg_temp.expect((select jsonb_agg(e.value order by e.value ->> 'month') from jsonb_array_elements(b.mine) e
+    where (e.value ->> 'month')::date < pg_temp.month(0))
+  = (select jsonb_agg(e.value order by e.value ->> 'month') from jsonb_array_elements(pg_temp.mine('in1')) e
+    where (e.value ->> 'month')::date < pg_temp.month(0)), 'T8. Al instructor le cambió un mes pasado')
+  from before_change b;
+select pg_temp.expect(pg_temp.report(pg_temp.month(0)) -> 'taxes' ->> 'ivaPct' = '8'
+  and pg_temp.report(pg_temp.month(0)) -> 'taxes' ->> 'since' = pg_temp.month(0)::text
+  and pg_temp.report(pg_temp.month(1)) -> 'taxes' ->> 'ivaPct' = '16'
+  and pg_temp.report(pg_temp.month(1)) -> 'taxes' -> 'since' = 'null'::jsonb, 'T8. Cada mes debía decir su tasa');
+-- Un rango que cruza el cambio usa las dos tasas y no cuenta dos veces ninguna venta
+select pg_temp.expect(count(*) = 3 and sum(x.net_of_iva_mxn) = 2650.07 and sum(x.gross_mxn) = 3000,
+  'T8. El rango que cruza el cambio dio ' || count(*) || ' ventas y ' || sum(x.net_of_iva_mxn))
+  from public.sales_tax_rows(pg_temp.month(1)::timestamp at time zone pg_temp.tz(), now()) x;
+-- Una tasa programada no mueve nada antes de su mes
+select pg_temp.expect(pg_temp.save_taxes(10, 0, 0, pg_temp.month(-1)) = 'true', 'T8. La tasa programada debía guardarse');
+select pg_temp.expect(pg_temp.steps(pg_temp.line(0, 'in1')) = '1000.00 74.07 925.93 0.00 0.00 925.93 92.59 833.34',
+  'T8. Una tasa programada movió este mes');
+-- Corregir el mismo mes deja los dos renglones y vale el último
+select pg_temp.expect(pg_temp.save_taxes(0, 0, 0) = 'true', 'T8. La corrección debía guardarse');
+select pg_temp.expect(pg_temp.steps(pg_temp.line(0, 'in1')) = '1000.00 0.00 1000.00 0.00 0.00 1000.00 100.00 900.00',
+  'T8. La corrección no vale para este mes');
+select pg_temp.expect((select count(*) = 4 from public.platform_tax_terms), 'T8. Debían quedar los cuatro renglones');
+select pg_temp.expect(pg_temp.report(pg_temp.month(1)) - 'history' = b.report, 'T8. La corrección movió el mes pasado')
+  from before_change b;
+select pg_temp.expect(jsonb_array_length(h) = 4 and h -> 0 ->> 'since' = pg_temp.month(-1)::text
+  and h -> 0 ->> 'changedBy' = 'F6 adm' and h -> 1 ->> 'ivaPct' = '0' and h -> 2 ->> 'ivaPct' = '8'
+  and h -> 3 -> 'since' = 'null'::jsonb and h -> 3 -> 'changedBy' = 'null'::jsonb,
+  'T8. El historial no dice quién ni desde cuándo, ' || h::text)
+  from (select pg_temp.report(null) -> 'history' as h) x;
+-- Sin ninguna tasa se dice, no truena, y la primera que se guarda vale desde siempre
+savepoint no_rate;
+set local session_replication_role = replica;
+delete from public.platform_tax_terms;
+set local session_replication_role = origin;
+select pg_temp.expect(pg_temp.report(pg_temp.month(1)) -> 'taxes' ->> 'configured' = 'false'
+  and pg_temp.steps(pg_temp.line(1, 'in1')) like '2000.00 0.00 2000.00 %', 'T8. Sin tasa guardada debía decirlo');
+select pg_temp.expect(pg_temp.save_taxes(16, 0, 0) = 'true', 'T8. La primera tasa debía guardarse');
+select pg_temp.expect((select count(*) = 1 and bool_and(effective_from = '-infinity') from public.platform_tax_terms),
+  'T8. La primera tasa debía valer desde siempre');
+rollback to savepoint no_rate;
 
 rollback;

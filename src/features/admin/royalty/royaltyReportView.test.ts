@@ -3,10 +3,12 @@ import type { RoyaltyReport, RoyaltySteps } from '@/data/admin/royalty/royaltyRe
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import {
   buildRoyaltyCsv,
+  comingMonths,
   MONEY_STEPS,
   readPct,
   recentMonths,
   sameTaxes,
+  taxesAt,
 } from './royaltyReportView';
 
 const text = royaltyTaxesText.report;
@@ -27,7 +29,14 @@ const steps = (patch: Partial<RoyaltySteps> = {}): RoyaltySteps => ({
 });
 const report: RoyaltyReport = {
   month: '2027-03-01',
-  taxes: { ivaPct: 16, isrWithholdingPct: 0, ivaWithholdingPct: 0, configured: true },
+  taxes: {
+    ivaPct: 16,
+    isrWithholdingPct: 0,
+    ivaWithholdingPct: 0,
+    since: null,
+    configured: true,
+  },
+  history: [],
   rows: [
     { ...steps(), instructorId: 'i1', name: '=Instructor', courses: ['Curso A', 'Curso B'] },
     {
@@ -78,6 +87,36 @@ describe('los meses y las tasas', () => {
     ]);
   });
 
+  it('los que siguen también cruzan el año', () => {
+    expect(comingMonths(3, new Date('2026-12-21T12:00:00Z'))).toEqual([
+      '2026-12-01',
+      '2027-01-01',
+      '2027-02-01',
+    ]);
+  });
+
+  it('cada mes usa la tasa que ya valía, y con la misma fecha la última guardada', () => {
+    const change = (ivaPct: number, since: string | null) => ({
+      ivaPct,
+      isrWithholdingPct: 0,
+      ivaWithholdingPct: 0,
+      since,
+      changedAt: '2027-03-02T12:00:00Z',
+      changedBy: null,
+    });
+    const history = [
+      change(10, '2027-05-01'),
+      change(0, '2027-03-01'),
+      change(8, '2027-03-01'),
+      change(16, null),
+    ];
+    expect(taxesAt(history, '2027-02-01')?.ivaPct).toBe(16);
+    expect(taxesAt(history, '2027-03-01')?.ivaPct).toBe(0);
+    expect(taxesAt(history, '2027-04-01')?.ivaPct).toBe(0);
+    expect(taxesAt(history, '2027-05-01')?.ivaPct).toBe(10);
+    expect(taxesAt([], '2027-05-01')).toBeNull();
+  });
+
   it.each([
     ['16', 16],
     [' 10,6667 ', 10.6667],
@@ -93,7 +132,7 @@ describe('los meses y las tasas', () => {
   });
 
   it('compara las tres tasas', () => {
-    const { configured: _configured, ...taxes } = report.taxes;
+    const taxes = { ivaPct: 16, isrWithholdingPct: 0, ivaWithholdingPct: 0 };
     expect(sameTaxes(taxes, { ...taxes })).toBe(true);
     expect(sameTaxes(taxes, { ...taxes, ivaWithholdingPct: 1 })).toBe(false);
   });

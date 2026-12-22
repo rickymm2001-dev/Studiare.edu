@@ -1,6 +1,6 @@
 // Regalías del mes, una tarjeta de Ventas. De lo cobrado con IVA a lo que le toca a cada instructor, paso por paso, con el
 // total, los cursos sin instructor en su propio renglón y el archivo para el contador. Los montos vienen calculados de la
-// base. Abajo se cambian las tasas, con confirmación, porque mueven todos los meses
+// base. Abajo se guardan las tasas desde un mes, con confirmación, y se ve quién hizo cada cambio
 import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { formatMxn } from '@/data/admin/courses/money';
@@ -10,6 +10,7 @@ import {
   type RoyaltyReport,
   type RoyaltyReportApi,
   type RoyaltyReportRow,
+  type RoyaltyTaxChange,
   type RoyaltyTaxes,
 } from '@/data/admin/royalty/royaltyReport';
 import { askSecondFactor } from '@/features/physician/secondFactor';
@@ -19,16 +20,19 @@ import { SelectField, TextField } from '@/ui/components/field';
 import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { monthLabel } from '../commissionMonths';
+import { showDate } from '../courseAdminDates';
 import { ActionNote, ConfirmPanel, FailureNotice, Panel } from '../CourseAdminShared';
 import { failureOf, failureText, useActionNote, useCourseAdminLoad } from '../courseAdminState';
 import { downloadTextFile } from '../downloadTextFile';
 import {
   buildRoyaltyCsv,
+  comingMonths,
   MONEY_STEPS,
   readPct,
   recentMonths,
   rowName,
   sameTaxes,
+  taxesAt,
 } from './royaltyReportView';
 
 const text = royaltyTaxesText.report;
@@ -36,6 +40,8 @@ const taxText = royaltyTaxesText.taxes;
 
 /** Dos años hacia atrás. Más atrás no hubo ventas en esta plataforma */
 const MONTHS_BACK = 24;
+/** El mes de hoy y los doce que siguen, que es lo que acepta la base */
+const MONTHS_AHEAD = 13;
 
 export function RoyaltyReportCard({ api = royaltyReportApi }: { api?: RoyaltyReportApi }) {
   const [months] = useState(() => recentMonths(MONTHS_BACK));
@@ -86,10 +92,9 @@ export function RoyaltyReportCard({ api = royaltyReportApi }: { api?: RoyaltyRep
             <>
               <ReportTable report={report} />
               <TaxesForm
-                key={`${String(report.taxes.ivaPct)}-${String(report.taxes.isrWithholdingPct)}-${String(report.taxes.ivaWithholdingPct)}`}
-                saved={report.taxes}
-                configured={report.taxes.configured}
-                save={(taxes) => api.saveTaxes(taxes)}
+                key={report.history.length}
+                history={report.history}
+                save={(taxes, from) => api.saveTaxes(taxes, from)}
                 onSaved={(message) => {
                   setNote({ kind: 'ok', text: message });
                   // Con Cargando a la vista, para que nadie lea los montos de la tasa anterior
@@ -180,21 +185,22 @@ const FIELDS = [
 ] as const satisfies readonly { id: keyof RoyaltyTaxes; label: string }[];
 
 function TaxesForm({
-  saved,
-  configured,
+  history,
   save,
   onSaved,
 }: {
-  saved: RoyaltyTaxes;
-  /** false es que no hay nada guardado, así que guardar lo mismo que se ve sí es un cambio */
-  configured: boolean;
+  history: readonly RoyaltyTaxChange[];
   save: RoyaltyReportApi['saveTaxes'];
   onSaved: (message: string) => void;
 }) {
+  const [months] = useState(() => comingMonths(MONTHS_AHEAD));
+  const [from, setFrom] = useState(months[0] ?? '');
+  // null es que ese mes no tiene ninguna tasa, así que guardar lo mismo que se ve sí es un cambio
+  const saved = taxesAt(history, from);
   const [draft, setDraft] = useState<Draft>({
-    ivaPct: String(saved.ivaPct),
-    isrWithholdingPct: String(saved.isrWithholdingPct),
-    ivaWithholdingPct: String(saved.ivaWithholdingPct),
+    ivaPct: String(saved?.ivaPct ?? 0),
+    isrWithholdingPct: String(saved?.isrWithholdingPct ?? 0),
+    ivaWithholdingPct: String(saved?.ivaWithholdingPct ?? 0),
   });
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -212,7 +218,7 @@ function TaxesForm({
     if (typed === null) return;
     setBusy(true);
     setError(null);
-    const result = await save(typed);
+    const result = await save(typed, from);
     setBusy(false);
     if (!result.ok) {
       if (result.reason === 'not_admin') askSecondFactor();
@@ -235,6 +241,16 @@ function TaxesForm({
         <p className="m-0 text-sm text-fg-muted">{taxText.hint}</p>
       </div>
       <div className="flex flex-wrap items-start gap-3">
+        <SelectField
+          label={taxText.from}
+          value={from}
+          disabled={busy || confirming}
+          options={months.map((value) => ({ value, label: monthLabel(value) }))}
+          onChange={(event) => {
+            setError(null);
+            setFrom(event.target.value);
+          }}
+        />
         {FIELDS.map((field) => (
           <TextField
             key={field.id}
@@ -255,7 +271,7 @@ function TaxesForm({
       {confirming ? (
         <ConfirmPanel
           title={taxText.confirmTitle}
-          body={taxText.confirmBody}
+          body={taxText.confirmBody(monthLabel(from))}
           confirmLabel={busy ? taxText.saving : taxText.confirm}
           tone="primary"
           busy={busy}
@@ -270,7 +286,7 @@ function TaxesForm({
         <Button
           variant="secondary"
           className="self-start"
-          disabled={typed === null || (configured && sameTaxes(typed, saved))}
+          disabled={typed === null || (saved !== null && sameTaxes(typed, saved))}
           onClick={() => {
             setConfirming(true);
           }}
@@ -278,6 +294,21 @@ function TaxesForm({
           {taxText.save}
         </Button>
       )}
+      {history.length > 0 ? (
+        <ul aria-label={taxText.history} className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
+          {history.map((change, index) => (
+            <li key={history.length - index} className="flex flex-col">
+              <span>
+                <b>{taxText.since(change.since === null ? null : monthLabel(change.since))}</b>{' '}
+                {taxText.rates(change.ivaPct, change.isrWithholdingPct, change.ivaWithholdingPct)}
+              </span>
+              <span className="text-xs text-fg-muted">
+                {taxText.savedBy(change.changedBy, showDate(change.changedAt))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }

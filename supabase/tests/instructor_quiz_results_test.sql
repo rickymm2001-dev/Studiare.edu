@@ -489,9 +489,11 @@ delete from public.platform_royalty_terms;
 set local session_replication_role = origin;
 -- Los números de aquí son los de antes de quitar el IVA. Con la tasa en 0 (20270206000001_royalty_taxes.sql) tienen que
 -- salir idénticos. La cuenta con IVA la revisa royalty_taxes_test.sql
-insert into public.platform_settings (key, value)
-  values ('royalty_taxes', '{"ivaPct":0,"isrWithholdingPct":0,"ivaWithholdingPct":0}')
-  on conflict (key) do update set value = excluded.value;
+set local session_replication_role = replica;
+delete from public.platform_tax_terms;
+set local session_replication_role = origin;
+insert into public.platform_tax_terms (effective_from, iva_pct, isr_withholding_pct, iva_withholding_pct)
+  values ('-infinity', 0, 0, 0);
 insert into public.products (id, kind, lesson_id, block_id, subject_id, plan, access_months, visible) values
   (pg_temp.id('PL1'), 'lesson', pg_temp.id('L1'), null, null, null, 12, true),
   (pg_temp.id('PB2'), 'block', null, pg_temp.id('B2'), null, null, 12, true),

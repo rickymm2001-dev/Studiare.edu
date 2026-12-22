@@ -57,7 +57,8 @@ export const royaltyTaxesText = {
   },
   taxes: {
     title: 'Tasas del reporte',
-    hint: 'Cada una va de 0 a 50, con hasta cuatro decimales. Con el IVA en 0 la regalía vuelve a calcularse sobre todo lo cobrado.',
+    hint: 'Cada una va de 0 a 50, con hasta cuatro decimales, y vale desde el día 1 del mes que elijas. Cada venta usa la tasa del mes en que se cobró. Los meses que ya pasaron no cambian. Con el IVA en 0 la regalía se calcula sobre todo lo cobrado.',
+    from: 'Valen desde',
     iva: 'IVA que ya trae el precio, en %',
     isrWithholding: 'Retención de ISR, en %',
     ivaWithholding: 'Retención de IVA, en %',
@@ -65,11 +66,17 @@ export const royaltyTaxesText = {
     saving: 'Guardando…',
     invalid: 'Escribe un número de 0 a 50, con hasta cuatro decimales.',
     confirmTitle: '¿Cambiar las tasas del reporte?',
-    confirmBody:
-      'La tasa de IVA vale para todos los meses, también los que ya pasaron. Cambia la regalía y lo que ve cada instructor en Mis ventas.',
+    confirmBody: (month: string) =>
+      `Valen para las ventas desde el 1 de ${month}. Los meses anteriores a ese no se mueven. Cambia la regalía y lo que ve cada instructor en Mis ventas.`,
     confirm: 'Sí, cambiar',
     saved: 'Las tasas quedaron guardadas.',
-    same: 'Ya estaban guardadas esas tasas.',
+    same: 'Ese mes ya tenía esas tasas.',
+    history: 'Cambios de tasas',
+    since: (month: string | null) => (month === null ? 'Desde el inicio' : `Desde ${month}`),
+    rates: (iva: number, isr: number, withheld: number) =>
+      `IVA ${pct(iva)}, retención de ISR ${pct(isr)}, retención de IVA ${pct(withheld)}`,
+    savedBy: (who: string | null, date: string) =>
+      who === null ? `Guardado el ${date}` : `Lo guardó ${who} el ${date}`,
   },
   instructor: {
     balance: 'Te toca',
