@@ -615,8 +615,7 @@ export async function handleLessonVideoStatus(
   const target = jobs.find((item) => item.part === part);
   // Se decide sobre la subida que la persona vio, no sobre la más nueva. Otra persona pudo subir a la misma parte mientras
   // tanto. Quien canceló la suya a medias todavía no sabe cuál es, pero conoce el id que se le firmó
-  const ownUpload =
-    action === 'cancel' && target !== undefined && asString(body.videoId) === target.videoId;
+  const ownUpload = action === 'cancel' && asString(body.videoId) === target?.videoId;
   if (action !== 'check' && !ownUpload && asString(body.job) !== (target?.job ?? null)) {
     return reply(deps, request, { error: 'conflict' }, 409);
   }
