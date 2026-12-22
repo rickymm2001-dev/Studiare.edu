@@ -289,7 +289,7 @@ Leyenda de la guía
 - Sin archivos de supabase/manual, sin anonExecutable y sin overloads. La prueba contra la API falsa los revisó y no hicieron falta
 
 Pruebas que lo cuidan (scripts/deploy)
-- coverage.test.ts falla si una migración 202612 no está en ningún plan, si a2 no lleva todas y en orden de fecha, si en algún plan las migraciones no van en orden de versión, si una función de supabase/functions no está en ningún plan, o si a una función le falta su línea supabase functions deploy o su verifyJwt
+- coverage.test.ts falla si una migración 202612 no está en ningún plan, si a2 no lleva todas y en el orden en que se aplican (por número, con 20270203000005 después de 20270206000001), si en algún plan las migraciones no van en ese orden, si supabase/tests/lib/db.sh repite las del cierre en otro orden, si una función de supabase/functions no está en ningún plan, o si a una función le falta su línea supabase functions deploy o su verifyJwt
 - plans.test.ts ya trae a2 en la lista FROM_B10. Corre b11 a b18, f2 y a2 en ese orden desde un proyecto con solo B10, los repite al revés sin SQL nuevo y revisa las comprobaciones en rojo
 - La prueba existente que compara cada verifyJwt con su index.ts también cubre a2
 
@@ -634,6 +634,31 @@ Pruebas que lo cuidan (scripts/deploy)
 
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
+
+### El orden de las catorce migraciones del cierre
+
+Escrito el 21 de diciembre de 2026. Las catorce están escritas y sin aplicar, y cada una pide el sí de Ricardo. Con 20270118000001_stale_checkouts, que tampoco está aplicada y va antes de la primera, son quince por aplicar. 20270122000004_student_emails sería una más, solo si Ricardo la aprueba. Antes de empezar va un respaldo de la base y el trabajo sql del CI en verde. Se aplica una, se comprueba y solo entonces sigue la otra.
+
+| Paso | Migración | Qué pide antes |
+|---|---|---|
+| 1 | 20270201000001_replace_pending_checkout | 20270118000001_stale_checkouts justo antes, sin nada en medio, y las funciones de cobro ya publicadas |
+| 2 | 20270202000001_video_swap_when_ready | Va con su plan, deploy/video.json |
+| 3 | 20270202000002_refund_mixed_videos | Va con su plan, deploy/video-refunds.json |
+| 4 | 20270203000001_rate_limits | Nada. Las funciones con tope funcionan igual antes de aplicarla |
+| 5 | 20270203000002_security_alerts | send-emails ya publicada desde la rama unida |
+| 6 | 20270203000003_public_surface | Nada. Si ejecutar-en-sql-editor.sql se vuelve a correr, después va esta |
+| 7 | 20270203000004_direct_writes_closed | Nada |
+| 8 | 20270203000006_active_device_never_null | Nada. No depende de las otras de seguridad |
+| 9 | 20270203000007_rate_limit_actions | El paso 4. Si 20270203000001 se vuelve a correr, después va esta |
+| 10 | 20270204000001_coupon_with_credits | El paso 1. Si se aprueba 20270122000004_student_emails, va antes de este paso |
+| 11 | 20270204000002_credits_wait_for_refunds | El paso 10, justo antes |
+| 12 | 20270205000001_student_dates | Nada |
+| 13 | 20270206000001_royalty_taxes | Nada. Va antes que la página |
+| 14 | 20270203000005_default_privileges | Todas las demás |
+
+**Regla.** Todas van por su número. La única excepción es 20270203000005_default_privileges, que se aplica al final de todo, después de 20270206000001. Desde que esa se aplica, cada tabla, vista o función nueva tiene que traer sus permisos escritos.
+
+deploy/a2.json lleva este mismo orden y supabase/tests/lib/db.sh lo repite, así el CI prueba lo mismo que se va a aplicar. scripts/deploy/coverage.test.ts falla si uno de los dos cambia.
 
 ### El camino en dos pasadas
 

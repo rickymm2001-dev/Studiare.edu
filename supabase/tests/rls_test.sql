@@ -1,6 +1,10 @@
 -- Pruebas de permisos por fila y roles (D-069). Cada bloque falla con un error si algo no cumple.
 \set ON_ERROR_STOP on
 
+-- 20270203000004 quitó el permiso de escribir directo en estas tablas. Aquí se devuelve para seguir probando la segunda
+-- barrera, las políticas por fila, y al final se vuelve a quitar
+grant insert, update, delete on public.events, public.decks, public.notes, public.cards, public.ai_artifacts to authenticated;
+
 -- Usuarios de prueba. Al insertarlos nace su perfil, su rol de alumno y su cuenta
 insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-00000000000a', 'dueno@x.mx', '{"alias":"Dueño"}'),
@@ -444,5 +448,7 @@ do $$ begin
     raise exception 'FALLA 13. Al borrar la cuenta quedó su dispositivo';
   end if;
 end $$;
+
+revoke insert, update, delete on public.events, public.decks, public.notes, public.cards, public.ai_artifacts from authenticated;
 
 \echo 'TODAS LAS PRUEBAS DE PERMISOS PASARON'

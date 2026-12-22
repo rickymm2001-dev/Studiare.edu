@@ -115,6 +115,7 @@ describe('downloadLessonFile', () => {
       [403, 'device'],
       [401, 'unauthorized'],
       [503, 'not_configured'],
+      [429, 'rate_limited'],
     ] as const) {
       expect(await downloadLessonFile(functionsCloud(failure(status, code)).cloud, ASSET)).toEqual({
         ok: false,

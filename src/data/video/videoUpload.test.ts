@@ -50,6 +50,16 @@ describe('requestVideoUpload', () => {
     });
   });
 
+  it('el tope de peticiones se distingue de una falla', async () => {
+    const limited = cloudWith({
+      error: { context: new Response('{"error":"rate_limited"}', { status: 429 }) },
+    });
+    expect(await requestVideoUpload(limited, { lessonId: 'L' })).toEqual({
+      ok: false,
+      reason: 'rate_limited',
+    });
+  });
+
   it('una función sin publicar contesta 404 sin código, y eso es not_configured y no un problema de internet', async () => {
     const missing = cloudWith({
       error: {

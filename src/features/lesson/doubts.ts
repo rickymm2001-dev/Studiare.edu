@@ -7,6 +7,8 @@ import { newId as freshId } from '@/data/ids';
 import type { LessonMoment } from '@/engines/lessonMoments';
 
 const KEY = 'studiare.dudas.v1';
+/** Con el id de la cuenta al final. La usa Cerrar sesión para quitarlas del navegador */
+export const DOUBTS_KEY_PREFIX = `${KEY}.`;
 const EVENT = 'studiare:dudas';
 
 /** Una duda cabe en un mensaje. Lo que pase de aquí se corta al guardar */
@@ -55,7 +57,7 @@ function isDoubt(value: unknown): value is LessonDoubt {
   );
 }
 
-const keyOf = (userId: string) => `${KEY}.${userId}`;
+const keyOf = (userId: string) => `${DOUBTS_KEY_PREFIX}${userId}`;
 
 /** Las dudas de una cuenta, de la más vieja a la más nueva. Lo que no tenga la forma esperada se ignora */
 export function readDoubts(userId: string): LessonDoubt[] {

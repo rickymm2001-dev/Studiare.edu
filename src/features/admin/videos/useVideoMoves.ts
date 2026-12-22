@@ -38,7 +38,8 @@ export type MovesLoad =
   | { status: 'ready'; moves: VideoMove[] };
 
 /** Cómo terminó la última tanda de subidas */
-export type MovesEnd = 'done' | 'stopped' | 'not_configured' | 'unauthorized' | 'forbidden';
+export type MovesEnd =
+  'done' | 'stopped' | 'not_configured' | 'unauthorized' | 'forbidden' | 'rate_limited';
 
 export interface MovesProgress {
   current: number;
@@ -249,6 +250,12 @@ export function useVideoMoves(api: VideoMovesApi, retryDelay = RETRY_DELAY_MS) {
         await checkLesson(move.lessonId);
         await refresh();
         continue;
+      }
+      if (result.reason === 'rate_limited') {
+        // El tope de subidas por hora. El servidor no anotó nada, así que este video y los demás siguen listos para después
+        mark(key, null);
+        outcome = 'rate_limited';
+        break;
       }
       mark(key, 'failed');
       if (

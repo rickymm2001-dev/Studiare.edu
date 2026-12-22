@@ -94,7 +94,7 @@ export const PhysicianPaySchema = z.object({
 });
 export type PhysicianPay = z.infer<typeof PhysicianPaySchema>;
 
-/** Un valor de platform_settings, que todos leen sin sesión. undefined si no se pudo leer */
+/** Un valor de platform_settings. Los internos, como bank_sync, solo los lee un administrador. undefined si no se pudo leer */
 async function readSetting(cloud: Tables, key: string): Promise<unknown> {
   try {
     const { data, error } = await cloud

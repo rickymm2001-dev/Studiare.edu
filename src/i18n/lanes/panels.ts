@@ -1,6 +1,7 @@
 // Textos del carril Paneles de instructor y de administrador (bloques D). Registrado en es-MX.ts bajo t.lanes.panels, para que
 // los bloques de este carril agreguen sus textos aquí y no toquen es-MX.ts. Español de México con trato de tú
 import { panelsNav } from './panelsNav';
+import { rateLimitedText } from './rateLimited';
 
 /** Clase 1, Clase 2 y Clase 3 */
 const listOf = (items: readonly string[]): string =>
@@ -375,6 +376,7 @@ export const panelsLaneText = {
           unavailable:
             'Esta herramienta todavía no está disponible en el servidor. Llega con su próxima actualización. No es un problema de tu conexión.',
           provider: 'La pasarela no contestó. Vuelve a intentarlo en unos minutos.',
+          rateLimited: rateLimitedText,
           unreachable:
             'No se pudo llegar a esta herramienta. Revisa tu conexión y vuelve a intentarlo. Si lo demás del panel carga bien, la herramienta todavía no está disponible en el servidor.',
         },
@@ -869,6 +871,12 @@ export const panelsLaneText = {
         playback_binge: 'Pidió muchas clases de un mismo curso de corrido',
         sanctioned_signup:
           'Se registró con el correo de una cuenta que se eliminó estando suspendida',
+        role_changed: 'Cambió el rol de una cuenta, confirma que fue alguien del equipo',
+        account_email_changed: 'Una cuenta cambió su correo por fuera de la página',
+        price_changed: 'Cambió el precio de un producto, confirma que fue alguien del equipo',
+        access_batch_given: 'Se dieron accesos a varias personas a la vez',
+        feature_flags_changed: 'Se prendió o se apagó una función de la página',
+        alert_recipient_changed: 'Cambió la cuenta que recibe estos avisos por correo',
       } as Record<string, string>,
       /** El renglón de un aviso de consumo raro. Sin el título del curso dice un curso */
       binge: (seen: number, total: number, hours: number, course: string | null) =>
@@ -1245,6 +1253,7 @@ export const panelsLaneText = {
         not_configured: 'La subida de video todavía no está configurada. Avísale al admin.',
         unauthorized: 'Tu sesión terminó. Entra otra vez.',
         provider: 'El servicio de video no contestó. Inténtalo en unos minutos.',
+        rate_limited: rateLimitedText,
         failed: 'No se pudo subir el video. Revisa tu internet e inténtalo de nuevo.',
         aborted: 'Se canceló la subida.',
       },
@@ -1291,6 +1300,7 @@ export const panelsLaneText = {
           forbidden: 'No puedes cambiar el video de esta clase.',
           unauthorized: 'Tu sesión terminó. Entra otra vez.',
           provider: 'El servicio de video no contestó. Inténtalo en unos minutos.',
+          rate_limited: rateLimitedText,
           conflict: 'Ese video cambió mientras tanto. Revisa otra vez en qué va.',
           no_duration:
             'Todavía no se sabe cuánto dura ese video, así que no se puso. Revisa en unos minutos o súbelo otra vez.',
@@ -1327,6 +1337,7 @@ export const panelsLaneText = {
         rejected: 'No se pudo guardar el archivo. Revisa que la clase no tenga ya demasiados.',
         unauthorized: 'Tu sesión terminó. Entra otra vez.',
         unavailable: 'El servidor no pudo guardar el archivo. Inténtalo en unos minutos.',
+        rate_limited: rateLimitedText,
         failed: 'No se pudo subir el archivo. Revisa tu internet e inténtalo de nuevo.',
       },
       quizzesTitle: 'Cuestionarios de la clase',

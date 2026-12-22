@@ -283,6 +283,9 @@ function headerProblems(headers: Headers): string[] {
   }
   if (headers.get('referrer-policy') === null) problems.push('falta Referrer-Policy');
   if (headers.get('permissions-policy') === null) problems.push('falta Permissions-Policy');
+  if (headers.get('cross-origin-opener-policy') !== 'same-origin-allow-popups') {
+    problems.push('falta Cross-Origin-Opener-Policy same-origin-allow-popups');
+  }
   return problems;
 }
 
@@ -356,7 +359,7 @@ async function runChecks(
   checks.push(
     await check(
       'Encabezados de /',
-      "Content-Security-Policy con default-src 'self' y frame-ancestors 'none', HSTS de un año sin includeSubDomains ni preload, nosniff, X-Frame-Options DENY, Referrer-Policy y Permissions-Policy",
+      "Content-Security-Policy con default-src 'self' y frame-ancestors 'none', HSTS de un año sin includeSubDomains ni preload, nosniff, X-Frame-Options DENY, Referrer-Policy, Permissions-Policy y Cross-Origin-Opener-Policy",
       () => {
         if ('failure' in home) return home.failure;
         const problems = headerProblems(home.reply.headers);

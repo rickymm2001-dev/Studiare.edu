@@ -460,6 +460,12 @@ describe('startCartCheckout', () => {
     });
   });
 
+  it('pasado el tope de peticiones lo dice', async () => {
+    expect(
+      await startCartCheckout(rpcCloud(failure(429, { error: 'rate_limited' })), input),
+    ).toEqual({ ok: false, reason: 'rate_limited' });
+  });
+
   it('lo desconocido y las caídas son failed', async () => {
     expect(await startCartCheckout(rpcCloud(failure(500, { error: 'rara' })), input)).toEqual({
       ok: false,

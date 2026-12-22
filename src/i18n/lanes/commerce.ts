@@ -1,6 +1,7 @@
 // Textos del carril Dinero. Compra, devoluciones y planes (bloques B). F0 lo deja vacío y registrado en es-MX.ts bajo t.lanes.commerce, para que
 // los bloques de este carril agreguen sus textos aquí y no toquen es-MX.ts. Español de México con trato de tú
 import { commercePaths } from './commercePaths';
+import { rateLimitedText } from './rateLimited';
 
 export const commerceLaneText = {
   paths: commercePaths,
@@ -68,6 +69,7 @@ export const commerceLaneText = {
       pending_overlap_resume:
         'Ya tienes un pago abierto que incluye este curso, así que no abrimos otro. Si lo empezaste aquí, pulsa Ir a pagar para retomarlo. Si es de otra compra, termínala o espera a que venza.',
       not_configured: 'El pago todavía no está disponible. Intenta más tarde.',
+      rate_limited: rateLimitedText,
       unsafe_url: 'No pudimos abrir la página de pago. Intenta de nuevo.',
       failed: 'No pudimos preparar tu pago. Intenta de nuevo en un momento.',
       // Solo con Mercado Pago, que cobra un solo curso como una compra con carrito y revisa el precio que viste
@@ -369,6 +371,7 @@ export const commerceLaneText = {
         invalid: 'Falta un dato. Revisa el motivo o la referencia.',
         conflict: 'La solicitud ya no está en un estado que lo permita. Recarga la lista.',
         not_configured: 'Falta configurar el cobro en el servidor.',
+        rate_limited: rateLimitedText,
         failed: 'No se pudo completar. Inténtalo de nuevo.',
         not_pending: 'Esta solicitud ya fue resuelta.',
         not_rejected: 'Esta solicitud no está rechazada.',

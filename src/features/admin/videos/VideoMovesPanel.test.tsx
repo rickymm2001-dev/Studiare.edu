@@ -159,6 +159,31 @@ describe('VideoMovesPanel', () => {
     expect(api.upload).toHaveBeenCalledTimes(1);
   });
 
+  it('al llegar al tope por hora se detiene y lo que falta queda listo, no fallido', async () => {
+    const api = server([move(1), move(2), move(3)]);
+    const good = api.upload.getMockImplementation();
+    api.upload.mockImplementation((input) =>
+      input.lessonId === 'L1'
+        ? (good?.(input) ?? Promise.reject(new Error('sin subida')))
+        : Promise.resolve({ ok: false, reason: 'rate_limited', incomplete: false }),
+    );
+    const user = await open(api);
+    await screen.findByText(text.count(0, 3));
+    pick(text.filesLabel, text.filesChoose, [
+      video('Clase 1.mp4'),
+      video('Clase 2.mp4'),
+      video('Clase 3.mp4'),
+    ]);
+    await user.click(await screen.findByRole('button', { name: text.start(3) }));
+    expect(await screen.findByText(text.blocked.rate_limited)).toBeVisible();
+    // Sin reintento del segundo y sin intentar el tercero
+    expect(api.upload.mock.calls.map(([input]) => input.lessonId)).toEqual(['L1', 'L2']);
+    expect(rowOf(1).getByText(text.states.live)).toBeVisible();
+    expect(rowOf(2).getByText(text.states.ready('Clase 2.mp4'))).toBeVisible();
+    expect(rowOf(3).getByText(text.states.ready('Clase 3.mp4'))).toBeVisible();
+    expect(screen.getByRole('button', { name: text.start(2) })).toBeEnabled();
+  });
+
   it('un archivo elegido a mano en su renglón también se sube', async () => {
     const api = server([move(1)]);
     const user = await open(api);

@@ -123,8 +123,9 @@ describe('reglas del flujo de Cloudflare', () => {
 
   it('solo permite leer el contenido y no usa acciones de terceros', () => {
     expect(text).toMatch(/^permissions:\n {2}contents: read\n/m);
-    const uses = [...text.matchAll(/^\s+- uses: (\S+)/gm)].map((match) => match[1]);
-    expect(uses).toEqual(['actions/checkout@v7', 'actions/setup-node@v7']);
+    // El SHA y la versión de cada una los revisa pages-workflow.test.ts para todos los flujos (B4)
+    const uses = [...text.matchAll(/^\s+- uses: ([^@\s]+)@/gm)].map((match) => match[1]);
+    expect(uses).toEqual(['actions/checkout', 'actions/setup-node']);
     expect(text).not.toMatch(/cloudflare\/wrangler-action/);
   });
 

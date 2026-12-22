@@ -123,6 +123,8 @@ export const contentLaneText = {
     download: (title: string) => `Descargar ${title}`,
     downloading: 'Descargando',
     downloadFailed: (title: string) => `No pudimos descargar ${title}. Intenta de nuevo.`,
+    downloadRateLimited:
+      'Hiciste muchas descargas seguidas. Espera un minuto y vuelve a intentarlo.',
     downloadDevice:
       'Tu cuenta está activa en otro dispositivo. Cámbiala a este desde Configuración, Dispositivos para descargar.',
     downloadUnauthorized: 'Tu sesión terminó. Entra de nuevo para descargar.',
@@ -372,6 +374,10 @@ export const contentLaneText = {
       not_configured: {
         title: 'El video todavía no está disponible',
         description: 'Estamos terminando de prepararlo. Intenta de nuevo más tarde.',
+      },
+      rate_limited: {
+        title: 'Abriste la clase muchas veces seguidas',
+        description: 'Espera un minuto y vuelve a cargarla.',
       },
       failed: {
         title: 'No pudimos cargar la clase',

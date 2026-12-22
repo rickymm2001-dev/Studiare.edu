@@ -310,6 +310,11 @@ describe('sendCourseRefund', () => {
       ),
     ).toEqual({ ok: false, reason: 'conflict' });
     expect(
+      await sendCourseRefund(functionsWith(error({ error: 'rate_limited' }, 429)).cloud, {
+        requestId: U,
+      }),
+    ).toEqual({ ok: false, reason: 'rate_limited' });
+    expect(
       await sendCourseRefund(functionsWith({ error: new Error('x') }).cloud, { requestId: U }),
     ).toEqual({ ok: false, reason: 'failed' });
     expect(

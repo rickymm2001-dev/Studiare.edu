@@ -260,11 +260,11 @@ select pg_temp.expect(
 );
 -- La bitácora sigue siendo de solo agregar
 select pg_temp.expect(
-  pg_temp.rows_changed($q$update public.events set payload = '{}' where id = 'sync-evt-1'$q$) = 0,
+  pg_temp.fails_with($q$update public.events set payload = '{}' where id = 'sync-evt-1'$q$) = '42501',
   'Y7. Se pudo editar un evento'
 );
 select pg_temp.expect(
-  pg_temp.rows_changed($q$delete from public.events where id = 'sync-evt-1'$q$) = 0,
+  pg_temp.fails_with($q$delete from public.events where id = 'sync-evt-1'$q$) = '42501',
   'Y7. Se pudo borrar un evento'
 );
 select pg_temp.expect(

@@ -4,6 +4,10 @@
 -- hace PostgREST. Cada bloque falla con un error si algo no cumple.
 \set ON_ERROR_STOP on
 
+-- 20270203000004 quitó el permiso de escribir directo en estas tablas. Aquí se devuelve para seguir probando la segunda
+-- barrera, las políticas por fila, y al final se vuelve a quitar
+grant insert, update, delete on public.events, public.decks, public.notes, public.cards, public.ai_artifacts to authenticated;
+
 -- A1 (20261201000001) pide un código verificado para registrar un dispositivo nuevo. as_user manda por
 -- defecto un amr de código (otp), así la regla queda prendida. La regla y el tope de dos dispositivos se
 -- prueban en access_devices_test.sql
@@ -607,6 +611,8 @@ insert into public.platform_settings (key, value) values ('device_limits', '{"ma
 begin;
 select pg_temp.as_user('b0000000-0000-0000-0000-000000000001', 'ses-1b');
 update public.platform_settings set value = '{"maxChanges":50,"windowHours":1}' where key = 'device_limits';
+-- Desde 20270203000003 el alumno tampoco lee este ajuste, así que se revisa sin su sesión
+reset role;
 do $$ begin
   if (select (value ->> 'maxChanges')::int from public.platform_settings where key = 'device_limits') <> 3 then
     raise exception 'FALLA B7. Un alumno cambió el límite'; end if;
@@ -876,5 +882,7 @@ begin
     raise exception 'FALLA B11. Debían ser 35 políticas con la barrera y hay %', protected;
   end if;
 end $$;
+
+revoke insert, update, delete on public.events, public.decks, public.notes, public.cards, public.ai_artifacts from authenticated;
 
 \echo 'TODAS LAS PRUEBAS DE LA BARRERA DEL DISPOSITIVO PASARON'

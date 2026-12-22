@@ -76,12 +76,9 @@ const statusLabel = (status: string): string =>
 const methodLabel = (method: string | null): string =>
   method === 'card' || method === 'oxxo' || method === 'spei' || method === 'mercadopago'
     ? methods[method].label
-    : text.noMethod;
-/** Con qué se pagó una compra. Si los créditos la cubrieron completa no hubo forma de pago */
-const purchaseMethod = (purchase: Purchase): string =>
-  purchase.chargedMxn === 0 && purchase.paidAt !== null
-    ? text.creditsMethod
-    : methodLabel(purchase.method);
+    : method === 'credits'
+      ? text.creditsMethod
+      : text.noMethod;
 const statusVariant = (status: string) =>
   status === 'paid'
     ? ('success' as const)
@@ -171,7 +168,7 @@ function PurchaseRow({
         <dl className="m-0 grid gap-3 sm:grid-cols-4">
           <Detail label={text.boughtLabel} value={longDate(purchase.createdAt)} />
           <Detail label={text.amount} value={price(purchase.chargedMxn)} />
-          <Detail label={text.method} value={purchaseMethod(purchase)} />
+          <Detail label={text.method} value={methodLabel(purchase.method)} />
           <Detail
             label={purchase.paidAt ? text.paidLabel : text.expiresLabel}
             value={
@@ -268,7 +265,7 @@ function PurchaseDetail({
           <Detail label={copy.reference} value={referenceOf(purchase)} />
           <Detail label={text.boughtLabel} value={longDate(purchase.createdAt)} />
           <Detail label={copy.status} value={statusLabel(purchase.status)} />
-          <Detail label={text.method} value={purchaseMethod(purchase)} />
+          <Detail label={text.method} value={methodLabel(purchase.method)} />
           {paid && purchase.paidAt ? (
             <Detail label={text.paidLabel} value={longDate(purchase.paidAt)} />
           ) : purchase.due ? (

@@ -29,6 +29,8 @@ export type CourseCheckoutFailure =
   | 'already_owned'
   | 'pending_overlap'
   | 'not_configured'
+  /** Pasó el tope de peticiones de la función (429) */
+  | 'rate_limited'
   | 'unsafe_url'
   | 'failed';
 
@@ -56,6 +58,7 @@ const KNOWN: readonly CourseCheckoutFailure[] = [
   'already_owned',
   'pending_overlap',
   'not_configured',
+  'rate_limited',
 ];
 
 export async function startCourseCheckout(

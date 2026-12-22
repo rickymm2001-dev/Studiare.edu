@@ -4,10 +4,12 @@
 //   supabase functions deploy ai-proxy --no-verify-jwt
 // Solo lee los nombres de 2.7. La clave ENARM_ANTHROPIC_KEY la pone Ricardo como secreto.
 import { createAnthropicClients } from '../_shared/ai/anthropic.ts';
+import { corsHeadersFor } from '../_shared/ai/cors.ts';
 import { buildAiProxy, misconfigured, structuredLog } from '../_shared/ai/edge.ts';
 import { readAiProxyEnv } from '../_shared/ai/env.ts';
 import { withMonitoring } from '../_shared/monitoring.ts';
 import { monitoringDeps } from '../_shared/monitoringRuntime.ts';
+import { rateLimitRpc, withRateLimit } from '../_shared/rateLimit.ts';
 
 const log = structuredLog((line) => {
   console.error(line);
@@ -33,7 +35,19 @@ if (parsed.ok) {
     clock: () => Date.now(),
     log,
   });
-  handler = (request) => app.fetch(request);
+  const { supabaseUrl, anonKey, origins } = parsed.env;
+  const count = rateLimitRpc({ url: supabaseUrl, anonKey }, fetch);
+  handler = withRateLimit(
+    'ai-proxy',
+    (request) => app.fetch(request),
+    () => ({
+      rpc: count,
+      log: (line) => {
+        console.error(line);
+      },
+      cors: (origin) => (origin !== null && origins.has(origin) ? corsHeadersFor(origin) : {}),
+    }),
+  );
 } else {
   // Los problemas son textos fijos que nombran la variable, nunca su valor
   for (const problem of parsed.problems) console.error(problem);

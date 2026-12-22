@@ -40,6 +40,10 @@ describe('pages.yml pasa al build las variables de B15', () => {
     for (const name of [...PUBLIC, 'SENTRY_AUTH_TOKEN']) expect(step).toContain(`${name}:`);
   });
 
+  it('la demo queda sin nube: ni la dirección ni la llave de Supabase llegan al build (M7)', () => {
+    expect(workflow).not.toMatch(/VITE_SUPABASE_URL|VITE_SUPABASE_ANON_KEY|supabase\.co/);
+  });
+
   it('PENDIENTES le pide a Ricardo cada una de las que el workflow lee', () => {
     for (const name of [...PUBLIC, 'SENTRY_AUTH_TOKEN']) expect(pending).toContain(name);
   });
@@ -62,6 +66,31 @@ describe('pages.yml, eventos que lo disparan', () => {
       const triggers = workflowTriggers(readFileSync(resolve(folder, name), 'utf8'));
       expect(triggers, name).not.toContain('pull_request_target');
       expect(triggers, name).not.toContain('workflow_run');
+    }
+  });
+});
+
+// Una etiqueta como v7 se puede mover a otro código. El SHA de un commit no (SEGURIDAD.md, B4). Para actualizar una
+// acción se busca el commit de su versión nueva con git ls-remote --tags y se cambian el SHA y el comentario juntos
+describe('las acciones de GitHub van fijas por el SHA de su commit', () => {
+  const folder = resolve(ROOT, '.github/workflows');
+  const files = readdirSync(folder).filter((name) => /\.ya?ml$/.test(name));
+
+  it.each(files)('%s fija cada acción y anota su versión', (name) => {
+    const text = readFileSync(resolve(folder, name), 'utf8');
+    const lines = text.split(/\r?\n/).filter((line) => /^\s+(?:- )?uses:/.test(line));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line).toMatch(/^\s+(?:- )?uses: actions\/[a-z-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
+    }
+  });
+
+  it.each(files)('%s no deja la credencial de git guardada después de bajar el código', (name) => {
+    const text = readFileSync(resolve(folder, name), 'utf8');
+    const checkouts = text.split('uses: actions/checkout@').slice(1);
+    expect(checkouts.length).toBeGreaterThan(0);
+    for (const block of checkouts) {
+      expect(block.split(/\n\s+- /)[0]).toContain('persist-credentials: false');
     }
   });
 });
@@ -107,7 +136,7 @@ describe('pages.yml, modo de mudanza (B17, 3.4)', () => {
   });
 
   it('el sitio de mudanza se sube igual que la app: la carpeta dist', () => {
-    expect(stepFrom('- uses: actions/upload-pages-artifact@v5')).toContain('path: dist');
+    expect(stepFrom('- uses: actions/upload-pages-artifact@')).toContain('path: dist');
   });
 
   it('corrido en seco, el paso escribe el sitio de mudanza con las variables que pondría GitHub', () => {

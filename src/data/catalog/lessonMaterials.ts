@@ -56,11 +56,24 @@ export async function loadLessonMaterials(
   }
 }
 
-export type DownloadFailure = 'no_access' | 'device' | 'unauthorized' | 'not_configured' | 'failed';
+export type DownloadFailure =
+  | 'no_access'
+  | 'device'
+  | 'unauthorized'
+  | 'not_configured'
+  /** Pasó el tope de peticiones de la función (429) */
+  | 'rate_limited'
+  | 'failed';
 
 export type DownloadResult = { ok: true; blob: Blob } | { ok: false; reason: DownloadFailure };
 
-const KNOWN: readonly DownloadFailure[] = ['no_access', 'device', 'unauthorized', 'not_configured'];
+const KNOWN: readonly DownloadFailure[] = [
+  'no_access',
+  'device',
+  'unauthorized',
+  'not_configured',
+  'rate_limited',
+];
 
 /** Solo se baja de una dirección https del mismo proyecto de Supabase y de sus objetos firmados */
 export function isAllowedFileUrl(raw: string, cloudUrl: string): boolean {

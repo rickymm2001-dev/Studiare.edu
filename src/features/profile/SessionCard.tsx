@@ -3,6 +3,7 @@
 // sesión. El alumno de la demostración no tiene sesión que cerrar (D-076).
 import { Compass, LogOut } from 'lucide-react';
 import { usePreferences } from '@/app/preferences';
+import { useSignOut } from '@/app/signOut';
 import { deviceLabel } from '@/data/cloud/device';
 import { requestTour } from '@/features/tour/tourRequest';
 import { tourAvailable } from '@/features/tour/tourState';
@@ -14,7 +15,7 @@ import type { ReadySession } from '../shared/RequireSession';
 import { CloudStatus } from './CloudStatus';
 
 export function SessionCard({ session }: { session: ReadySession }) {
-  const signOut = usePreferences((state) => state.signOut);
+  const signOut = useSignOut();
   const role = usePreferences((state) => state.role);
   const text = t.settingsPage.session;
   // Volver a ver el recorrido guiado. Lo ven los alumnos, con la bandera guidedTour prendida (B15, 4.6)

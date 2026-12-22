@@ -33,6 +33,7 @@ export const adminEngagementText = {
     trial_ending: 'Fin de la prueba gratis',
     pass_expiring: 'Pase por vencer',
     invoice_requested: 'Solicitud de factura, al equipo',
+    security_alert: 'Alerta de seguridad o de dinero, a la cuenta elegida',
     content_report: 'Reporte de una pregunta, al médico',
     distractor_flags: 'Opciones por revisar, al médico',
     daily_review_reminder: 'Recordatorio diario de repaso',

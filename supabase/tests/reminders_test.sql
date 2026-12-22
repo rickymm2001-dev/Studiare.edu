@@ -650,8 +650,8 @@ select pg_temp.expect(
   (select array_agg(k ->> 'kind') = array['content_report', 'course_access_expiring', 'course_access_granted',
           'course_payment_expired', 'course_payment_pending', 'course_purchase', 'course_refund_done',
           'course_refund_resolved', 'daily_review_reminder', 'distractor_flags', 'instructor_profile_request',
-          'invoice_requested', 'migration_welcome', 'pass_expiring', 'trial_ending', 'waitlist_course_open',
-          'waitlist_early_code']
+          'invoice_requested', 'migration_welcome', 'pass_expiring', 'security_alert', 'trial_ending',
+          'waitlist_course_open', 'waitlist_early_code']
    from r10, jsonb_array_elements(r10.r -> 'kinds') k),
   'R10. Los tipos no vinieron todos y en orden');
 select pg_temp.expect((public.admin_email_overview(30) -> 'kinds') @> '[{"kind":"daily_review_reminder","skipped":1}]'::jsonb,

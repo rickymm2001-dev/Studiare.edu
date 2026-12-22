@@ -9,6 +9,10 @@
 --   P. El segundo factor no cambia el plan Gratis ni Party (B7 y B8)
 \set ON_ERROR_STOP on
 
+-- 20270203000004 quitó el permiso de escribir directo en estas tablas. Aquí se devuelve para seguir probando la segunda
+-- barrera, las políticas por fila, y al final se vuelve a quitar
+grant insert, update, delete on public.events, public.decks, public.notes, public.cards, public.ai_artifacts to authenticated;
+
 -- Sesión de un usuario con su nivel de autenticación. session_id es el del token, que usa la barrera del
 -- dispositivo único
 create or replace function pg_temp.as_user(uid text, aal text default 'aal1', sid text default null)
@@ -751,5 +755,7 @@ select pg_temp.as_user('b9000000-0000-0000-0000-000000000001', 'aal1');
 select pg_temp.expect(not public.party_open(), 'P1. La alumna en Gratis abrió Party con la bandera prendida');
 reset role;
 rollback;
+
+revoke insert, update, delete on public.events, public.decks, public.notes, public.cards, public.ai_artifacts from authenticated;
 
 select 'TODAS LAS PRUEBAS DE CUENTAS Y ACCESO PASARON' as resultado;

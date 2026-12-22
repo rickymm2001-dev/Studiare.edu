@@ -2,6 +2,7 @@
 // panel de cupones del admin. Registrado en es-MX.ts bajo t.lanes.cart. El contador de la barra superior no vive aquí
 // sino en shellNav.ts, porque va en el JavaScript inicial. Español de México con trato de tú. Ningún monto va escrito
 import { shellNavText } from './shellNav';
+import { rateLimitedText } from './rateLimited';
 
 /** Por qué el servidor no acepta un cupón. Las llaves son las de coupon_reason de la base */
 const couponReasons = {
@@ -155,6 +156,7 @@ export const cartLaneText = {
       price_changed: 'El total cambió. Revísalo y vuelve a intentarlo.',
       provider: 'No pudimos preparar tu pago. Intenta de nuevo en un momento.',
       not_configured: 'El pago todavía no está disponible. Intenta más tarde.',
+      rate_limited: rateLimitedText,
       unsafe_url: 'No pudimos abrir la página de pago. Intenta de nuevo.',
       failed: 'No pudimos preparar tu pago. Intenta de nuevo en un momento.',
     },

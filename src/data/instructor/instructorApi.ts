@@ -941,7 +941,14 @@ export const setBookingUrl = (cloud: InstructorCloud, url: string) =>
 // ---------------------------------------------------------------------------------------------------
 
 export type FileFailure =
-  'forbidden' | 'too_large' | 'type' | 'rejected' | 'unauthorized' | 'unavailable' | 'failed';
+  | 'forbidden'
+  | 'too_large'
+  | 'type'
+  | 'rejected'
+  | 'unauthorized'
+  | 'unavailable'
+  | 'rate_limited'
+  | 'failed';
 export type FileResult = { ok: true } | { ok: false; reason: FileFailure };
 
 export { FILE_LIMITS, fileLimitBytes } from './fileLimits';
@@ -955,6 +962,7 @@ async function fileErrorOf(error: unknown): Promise<FileFailure> {
     case 'rejected':
     case 'unauthorized':
     case 'unavailable':
+    case 'rate_limited':
       return code;
     default:
       return 'failed';
@@ -1012,7 +1020,13 @@ export async function sweepLessonFiles(cloud: InstructorCloud): Promise<FileResu
 }
 
 export type VideoFailure =
-  'forbidden' | 'not_configured' | 'unauthorized' | 'provider' | 'failed' | 'aborted';
+  | 'forbidden'
+  | 'not_configured'
+  | 'unauthorized'
+  | 'provider'
+  | 'rate_limited'
+  | 'failed'
+  | 'aborted';
 /**
  * incomplete es que el servidor ya había anotado la subida cuando falló o se canceló. La clase sigue con el video que
  * tenía, pero queda un archivo a medias en Bunny. Con false no quedó nada

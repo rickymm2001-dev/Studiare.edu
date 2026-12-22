@@ -19,6 +19,7 @@ import {
 } from './courseCartMercadoPago.ts';
 import type { CourseCheckoutDeps, CourseRpc, CourseRpcResult } from './courseCheckout.ts';
 import { handleMercadoPagoWebhook } from './mercadopago.ts';
+import { withRateLimit } from './rateLimit.ts';
 
 // Montos de prueba. No son precios reales
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -642,6 +643,33 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
       expect(db.calls.map((c) => c.name)).toEqual(['open_course_checkout']);
       expect(mp.calls.map((c) => c.method)).toEqual(['GET']);
     }
+  });
+
+  it('contestar que hay una ficha en espera cuenta una sola petición en el tope del alumno', async () => {
+    const db = fakeRpc({ open_course_checkout: withOrder({ can_replace: true }) });
+    const mp = fakeMercadoPago({
+      [`GET /v1/orders/${ORD}`]: orderAged(120, {
+        status: 'action_required',
+        status_detail: 'waiting_payment',
+      }),
+    });
+    const taken: string[] = [];
+    // Igual que en create-cart-checkout/index.ts
+    const serve = withRateLimit(
+      'create-cart-checkout',
+      (request) => handleCreateCartCheckout(request, checkoutDeps(db.rpc, mp.fetch)),
+      () => ({
+        rpc: (_authorization, name) => {
+          taken.push(name);
+          return Promise.resolve({ ok: true, data: true });
+        },
+        log: () => undefined,
+        cors: () => ({}),
+      }),
+    );
+    expect(await readJson(await serve(post(body())))).toMatchObject({ canReplace: true });
+    expect(db.calls.map((c) => c.name)).toEqual(['open_course_checkout']);
+    expect(taken).toEqual(['take_rate_limit']);
   });
 
   it('una ficha por pagar de la misma compra lo dice, y con el sí del alumno se cancela y abre otra', async () => {

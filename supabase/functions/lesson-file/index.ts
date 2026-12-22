@@ -2,13 +2,18 @@
 // Verifica el JWT de Supabase. No usa secretos propios, firma con la llave de servicio que Supabase ya inyecta. Ver docs/VIDEO.md.
 //   supabase functions deploy lesson-file
 import { withMonitoring } from '../_shared/monitoring.ts';
-import { lessonFileDeps, monitoringDeps } from '../_shared/runtime.ts';
+import { withRateLimit } from '../_shared/rateLimit.ts';
+import { lessonFileDeps, monitoringDeps, rateLimitDeps } from '../_shared/runtime.ts';
 import { handleLessonFile } from '../_shared/video.ts';
 
 Deno.serve(
   withMonitoring(
     'lesson-file',
-    (request) => handleLessonFile(request, lessonFileDeps()),
+    withRateLimit(
+      'lesson-file',
+      (request) => handleLessonFile(request, lessonFileDeps()),
+      rateLimitDeps,
+    ),
     monitoringDeps,
   ),
 );

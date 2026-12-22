@@ -304,7 +304,7 @@ export const closeIncidentByTransfer = (cloud: Cloud, incidentId: number, note: 
 
 export type SendRefundResult =
   | { ok: true; status: 'submitted' | 'already_refunded' | 'transfer' }
-  | { ok: false; reason: AdminRefundFailure | 'conflict' | 'not_configured' };
+  | { ok: false; reason: AdminRefundFailure | 'conflict' | 'not_configured' | 'rate_limited' };
 
 const SendReplySchema = z.object({ status: z.enum(['submitted', 'already_refunded', 'transfer']) });
 
@@ -321,7 +321,9 @@ export async function sendCourseRefund(
       if (code === 'unauthorized' || code === 'forbidden' || code === 'invalid') {
         return { ok: false, reason: code };
       }
-      if (code === 'conflict' || code === 'not_configured') return { ok: false, reason: code };
+      if (code === 'conflict' || code === 'not_configured' || code === 'rate_limited') {
+        return { ok: false, reason: code };
+      }
       return { ok: false, reason: 'failed' };
     }
     const parsed = SendReplySchema.safeParse(reply.data);
