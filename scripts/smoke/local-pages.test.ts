@@ -1,6 +1,6 @@
 // El servidor que imita a Cloudflare Pages (local-pages.ts) y el lector de _headers que usa. La prueba de humo
 // se apoya en él para probar un build sin publicar, así que se revisa con el archivo _headers de verdad.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -116,6 +116,32 @@ describe('servidor que imita a Pages', () => {
     const response = await fetch(`${server.url}/repasar`);
     expect(response.status).toBe(200);
     expect(await response.text()).toBe('<html>portada</html>');
+  });
+
+  it('con assets/404.html, un archivo de assets/ que no existe responde 404 sin guardarse y las rutas siguen en 200', async () => {
+    // Sin ese archivo es la falla del 22 de diciembre de 2026: la portada con 200 y caché de un año
+    const before = await fetch(`${server.url}/assets/nuevo-1.js`);
+    expect(before.status).toBe(200);
+    expect(before.headers.get('content-type')).toContain('text/html');
+    expect(before.headers.get('cache-control')).toContain('immutable');
+    // Se usa el archivo de verdad, el que se publica
+    copyFileSync(
+      join(import.meta.dirname, '../../public/assets/404.html'),
+      join(dir, 'assets/404.html'),
+    );
+    try {
+      for (const path of ['/assets/nuevo-1.js', '/assets/sub/nuevo-1.css']) {
+        const missing = await fetch(`${server.url}${path}`);
+        expect(missing.status, path).toBe(404);
+        expect(missing.headers.get('cache-control'), path).toBe('no-store');
+      }
+      expect((await fetch(`${server.url}/repasar`)).status).toBe(200);
+      const real = await fetch(`${server.url}/assets/a-1.js`);
+      expect(real.status).toBe(200);
+      expect(real.headers.get('cache-control')).toContain('immutable');
+    } finally {
+      rmSync(join(dir, 'assets/404.html'));
+    }
   });
 
   it('con ETag responde 304 a quien ya tiene el archivo', async () => {

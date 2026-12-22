@@ -4,7 +4,9 @@
 //
 // Lo que imita de Pages, según su documentación
 //   - Aplicación de una sola página. Sin 404.html, cualquier ruta que no es un archivo devuelve index.html con
-//     200. Con 404.html devuelve ese archivo con 404
+//     200. Con 404.html devuelve ese archivo con 404. Busca el 404.html más cercano, de la carpeta pedida hacia
+//     arriba, así assets/404.html solo vale para /assets/ y las rutas de la aplicación siguen en 200
+//   - Un 404 siempre lleva Cache-Control no-store, aunque _headers diga otra cosa
 //   - Caché por omisión public, max-age=0, must-revalidate con ETag, y Access-Control-Allow-Origin con asterisco
 //   - Las reglas de _headers, con * y :marcadores. Las que empiezan con https:// miran también el host, así que
 //     las de pages.dev nunca aplican aquí, en 127.0.0.1
@@ -100,6 +102,17 @@ function fileFor(root: string, pathname: string): string | null {
   return existsSync(withIndex) && statSync(withIndex).isFile() ? withIndex : null;
 }
 
+/** El 404.html más cercano, de la carpeta de la ruta hacia arriba, como lo busca Pages. null si no hay ninguno */
+function nearestNotFound(root: string, pathname: string): string | null {
+  let folder = pathname;
+  while (folder !== '') {
+    folder = folder.slice(0, folder.lastIndexOf('/'));
+    const found = fileFor(root, `${folder}/404.html`);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
 /** Un servidor que sirve esa carpeta como Pages. Lee _headers en cada petición, para ver un build nuevo sin reiniciar */
 export function createPagesServer(directory: string): Server {
   const root = resolve(directory);
@@ -118,8 +131,8 @@ export function createPagesServer(directory: string): Server {
     let status = 200;
     if (file === null) {
       // Sin 404.html Pages sirve la aplicación de una sola página. Con 404.html, responde ese archivo con 404
-      const notFound = join(root, '404.html');
-      if (existsSync(notFound)) {
+      const notFound = nearestNotFound(root, url.pathname);
+      if (notFound !== null) {
         file = notFound;
         status = 404;
       } else file = join(root, 'index.html');
@@ -138,6 +151,8 @@ export function createPagesServer(directory: string): Server {
     };
     // Lo de _headers manda sobre lo de por omisión
     for (const [name, value] of headersFor(rules, url)) headers[name.toLowerCase()] = value;
+    // Pages borra el Cache-Control de _headers en un 404 y pone no-store, para que nadie lo guarde
+    if (status === 404) headers['cache-control'] = 'no-store';
     if (status === 200 && request.headers['if-none-match'] === etag) {
       response.writeHead(304, headers).end();
       return;

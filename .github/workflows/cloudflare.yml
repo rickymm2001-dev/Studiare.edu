@@ -16,7 +16,8 @@
 #   variables de entorno y se cita. Antes de usarse, el nombre del proyecto y las direcciones se validan en
 #   scripts/deploy/cloudflare-preflight.ts
 # - Nunca copia index.html a 404.html (como hace pages.yml para GitHub Pages). Sin 404.html, Pages sirve la
-#   aplicación de una sola página y rutas como /repasar responden 200
+#   aplicación de una sola página y rutas como /repasar responden 200. El único 404.html es public/assets/404.html,
+#   que solo vale para /assets/ y hace que un archivo con huella que no existe responda 404 y no la portada
 # - Un push a main no espera al flujo check. El build ya corre tsc y el revisor de secretos, y la regla de
 #   fusionar a main solo con check, e2e y audit en verde es la que protege la producción
 name: cloudflare

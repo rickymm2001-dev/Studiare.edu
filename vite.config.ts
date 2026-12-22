@@ -401,6 +401,8 @@ export default defineConfig(({ mode }) => {
             'assets/sentry-*.js',
             // La imagen para compartir solo la leen WhatsApp, Facebook y los buscadores, no la app
             'og-image.png',
+            // La respuesta de Cloudflare para un archivo de assets/ que no existe. La app nunca la abre
+            'assets/404.html',
             // Pregrado no baja las fuentes de otros alfabetos ni las letras extendidas. Con red el navegador las pide
             // si un texto las usa (scripts/precache-policy.ts)
             ...(lightPrecache ? [OFF_FIRST_VISIT_FONTS] : []),

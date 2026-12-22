@@ -558,6 +558,13 @@ describe('aplicación de una sola página (B17, 2.3)', () => {
   it('ningún build trae 404.html, porque en Cloudflare haría que las rutas respondan 404', () => {
     for (const dir of allBuilds()) expect(existsSync(join(dir, '404.html')), dir).toBe(false);
   });
+
+  it('todos traen assets/404.html, que evita guardar la portada en la dirección de un archivo, y no se precarga', () => {
+    for (const dir of allBuilds()) {
+      expect(existsSync(join(dir, 'assets/404.html')), dir).toBe(true);
+      expect(precacheEntriesOf(read(dir, 'sw.js')), dir).not.toContain('assets/404.html');
+    }
+  });
 });
 
 describe('Stripe en la política de seguridad (B17, 2.2)', () => {

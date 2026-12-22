@@ -271,7 +271,11 @@ export function buildHeadersFile(options: CspOptions = {}, extra: HeadersFileExt
       '  Cross-Origin-Opener-Policy: same-origin-allow-popups',
     ],
     // Solo assets/. index.html, sw.js, workbox-*.js, manifest.webmanifest y lo de public conservan el valor de
-    // Pages (must-revalidate con ETag), así el service worker y la página nueva se ven en el siguiente arranque
+    // Pages (must-revalidate con ETag), así el service worker y la página nueva se ven en el siguiente arranque.
+    // La regla también alcanza a lo que NO existe en assets/. Sin public/assets/404.html, Pages contestaba ahí la
+    // portada con 200 y esta caché de un año, y la caché de la zona la guardó (22 de diciembre de 2026). Con ese
+    // archivo contesta 404, y a todo 404 Pages le quita este Cache-Control y le pone no-store. No borres ese archivo
+    // mientras esta regla exista
     ['/assets/*', `  Cache-Control: ${IMMUTABLE_CACHE_CONTROL}`],
     ...(extra.appleDomainFile === true
       ? [[APPLE_DOMAIN_FILE_PATH, '  Content-Type: text/plain; charset=utf-8']]
