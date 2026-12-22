@@ -250,8 +250,8 @@ test('Descargar mis datos trae las fechas y Borrar mis datos las quita', async (
   await expect(page.getByRole('list', { name: text.listLabel })).toBeVisible();
 
   await page.goto(`${SCREENS.settings.path}#privacidad`);
-  // El principio del aviso de pregrado, escrito aquí. Este archivo corre en Node sin la audiencia del sitio, y ahí
-  // t.settings.deleteCloudNote trae el texto del ENARM
+  // El principio del aviso de pregrado, escrito aquí. El trabajo e2e del CI define la audiencia del ENARM para
+  // el proceso que corre las pruebas, y ahí t.settings.deleteCloudNote trae el otro texto
   await expect(
     page.getByText('también se borra tu copia allá, con tu bitácora, tus tarjetas'),
   ).toBeVisible();
