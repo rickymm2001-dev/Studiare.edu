@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 // La pantalla de error de las rutas. Cuando el error es que el archivo de una pantalla ya no existe, porque se
 // publicó una versión nueva, la app pasa sola a esa versión en vez de enseñar el error (src/app/staleChunk.ts)
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetStaleChunkRecoveryForTests } from '@/app/staleChunk';
 import { t } from '@/i18n/core';
 
-const applyLatestVersion = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const applyLatestVersion = vi.hoisted(() => vi.fn((..._args: unknown[]) => Promise.resolve()));
 const reportClientError = vi.hoisted(() => vi.fn());
-vi.mock('@/app/applyLatestVersion', () => ({ applyLatestVersion }));
+vi.mock('@/app/applyLatestVersion', () => ({
+  applyLatestVersion,
+  browserEnvironment: () => ({ serviceWorker: undefined, reload: vi.fn() }),
+}));
 vi.mock('@/app/errorReporter', () => ({ reportClientError }));
 
 import { RouteErrorScreen } from './RouteFallbacks';
@@ -55,16 +58,27 @@ describe('RouteErrorScreen', () => {
     expect(reportClientError).not.toHaveBeenCalled();
   });
 
-  it('si ya lo intentó hace un momento, enseña el error con su botón y lo reporta', async () => {
+  it('si ya lo intentó hace un momento, enseña el error, lo reporta y su botón activa la versión nueva', async () => {
     sessionStorage.setItem('studiare.version.recarga.v1', String(Date.now()));
     renderFailing(
       new TypeError('Failed to fetch dynamically imported module: /assets/InviteScreen-abc.js'),
     );
     expect(await screen.findByRole('heading', { name: t.routeError.title })).toBeInTheDocument();
-    expect(applyLatestVersion).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(reportClientError).toHaveBeenCalledTimes(1);
     });
+    // Mientras se ve el error solo se espera una versión nueva, sin recargar por recargar
+    expect(applyLatestVersion.mock.calls).toEqual([
+      [expect.objectContaining({ onlyNewVersion: true })],
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: t.states.error.retry }));
+    expect(
+      await screen.findByRole('heading', { name: t.routeError.updatingTitle }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(applyLatestVersion).toHaveBeenCalledTimes(2);
+    });
+    expect(applyLatestVersion.mock.calls[1]).toEqual([]);
   });
 
   describe('sin conexión', () => {

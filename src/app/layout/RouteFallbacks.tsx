@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isRouteErrorResponse, Link, useRouteError } from 'react-router';
-import { applyLatestVersion } from '@/app/applyLatestVersion';
 import { reportClientError } from '@/app/errorReporter';
-import { repairDamagedAssets } from '@/app/repairAssets';
+import { activateNewVersionOnly, recoverNow } from '@/app/moduleRecovery';
 import {
   beginStaleChunkRecovery,
   canRecoverFromStaleChunk,
@@ -39,18 +38,27 @@ export function RouteErrorScreen() {
   // a fallar enseguida se muestra el error con su botón (src/app/staleChunk.ts)
   // Sin conexión el archivo de la pantalla tampoco baja, y no es que haya versión nueva. Se dice que no hay red y no
   // se gasta el intento de actualizar, que sí hará falta cuando la red vuelva
-  const [offline] = useState(() => !notFound && isStaleChunkError(error) && isOffline());
-  const [updating] = useState(
-    () => !notFound && !offline && isStaleChunkError(error) && canRecoverFromStaleChunk(),
-  );
+  const stale = !notFound && isStaleChunkError(error);
+  const [offline] = useState(() => stale && isOffline());
+  const [automatic] = useState(() => stale && !offline && canRecoverFromStaleChunk());
+  const [retrying, setRetrying] = useState(false);
+  const updating = automatic || retrying;
   useEffect(() => {
     if (offline) return;
-    if (updating) {
-      // Antes de recargar se quita lo dañado de los cachés, o la recarga volvería a servirlo (src/app/repairAssets.ts)
-      if (beginStaleChunkRecovery())
-        void repairDamagedAssets(error).then(() => applyLatestVersion());
+    if (automatic) {
+      if (beginStaleChunkRecovery()) void recoverNow(error);
     } else if (!notFound) reportClientError('render', error);
-  }, [error, notFound, offline, updating]);
+  }, [error, notFound, offline, automatic]);
+  // Ya se recargó una vez y sigue fallando. No se vuelve a recargar por nada, pero si la versión nueva termina de
+  // instalarse mientras se ve el error, se pasa a ella sin que el alumno tenga que hacer algo
+  useEffect(() => {
+    if (!stale || offline || automatic) return;
+    let mounted = true;
+    void activateNewVersionOnly(() => mounted);
+    return () => {
+      mounted = false;
+    };
+  }, [stale, offline, automatic]);
   if (notFound) {
     return <NotFoundScreen />;
   }
@@ -84,7 +92,11 @@ export function RouteErrorScreen() {
       <ErrorState
         description={t.routeError.description}
         onRetry={() => {
-          window.location.reload();
+          // Recargar a secas volvería a la misma versión dañada aunque la nueva ya esté lista
+          if (stale) {
+            setRetrying(true);
+            void recoverNow(error);
+          } else window.location.reload();
         }}
       />
     </div>

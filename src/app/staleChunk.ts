@@ -96,6 +96,11 @@ export function beginStaleChunkRecovery(
   return true;
 }
 
+/** true si esta carga de la página ya está pasando a la versión nueva */
+export function isRecoveringFromStaleChunk(): boolean {
+  return inProgress;
+}
+
 /** Solo para las pruebas. Olvida que esta carga ya empezó a actualizarse */
 export function resetStaleChunkRecoveryForTests(): void {
   inProgress = false;

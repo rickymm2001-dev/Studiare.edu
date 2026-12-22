@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { installErrorReporter } from './app/errorReporter';
+import { installModuleRecovery } from './app/moduleRecovery';
 import { noteRecoveryLinkInUrl } from './data/cloud/recovery';
 // Fuentes servidas desde la app para que funcionen sin conexión (D-061)
 import '@fontsource-variable/inter';
@@ -22,6 +23,9 @@ noteRecoveryLinkInUrl(window.location.href);
 
 // Escucha los errores desde el principio. Los manda solo con el permiso del alumno (D-107)
 installErrorReporter();
+
+// Si un archivo de la app no baja y hay una versión nueva, pasa a ella (src/app/moduleRecovery.ts)
+installModuleRecovery();
 
 createRoot(container).render(
   <StrictMode>

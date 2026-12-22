@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyLatestVersion, type UpdateEnvironment } from './applyLatestVersion';
+import { applyLatestVersion, INSTALL_WAIT_MS, type UpdateEnvironment } from './applyLatestVersion';
 
 type Listener = () => void;
 
@@ -106,6 +106,79 @@ describe('actualizar a la versión nueva (D-146)', () => {
     await pending;
     expect(reload).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
+  });
+
+  it('no se rinde a los 15 segundos si la versión nueva sigue instalándose, como pasó el 22 de diciembre', async () => {
+    vi.useFakeTimers();
+    const installing = fakeWorker('installing');
+    const registration = {
+      update: () => Promise.resolve(),
+      active: fakeWorker('activated'),
+      waiting: null as unknown,
+      installing,
+    };
+    const { env, reload, takeControl } = setup(registration);
+    const pending = applyLatestVersion(env);
+    await vi.advanceTimersByTimeAsync(INSTALL_WAIT_MS - 1000);
+    expect(reload).not.toHaveBeenCalled();
+    registration.waiting = installing;
+    installing.become('installed');
+    await pending;
+    expect(installing.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    takeControl();
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it('en la primera visita, sin una versión activa, recarga sin esperar la instalación', async () => {
+    const { env, reload } = setup({
+      update: vi.fn(),
+      active: null,
+      waiting: null,
+      installing: fakeWorker('installing'),
+    });
+    await applyLatestVersion(env);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  describe('con onlyNewVersion', () => {
+    it('sin versión nueva no recarga nunca', async () => {
+      for (const registration of [
+        undefined,
+        { update: () => Promise.resolve(), waiting: null, installing: null },
+        { update: () => Promise.reject(new Error('sin red')), waiting: null, installing: null },
+      ]) {
+        const { env, reload } = setup(registration, { onlyNewVersion: true });
+        await applyLatestVersion(env);
+        expect(reload).not.toHaveBeenCalled();
+      }
+    });
+
+    it('con una esperando la activa, y recarga solo cuando toma el control', async () => {
+      vi.useFakeTimers();
+      const waiting = fakeWorker('installed');
+      const { env, reload, takeControl } = setup(
+        { update: vi.fn(), waiting, installing: null },
+        { onlyNewVersion: true, waitMs: 1000 },
+      );
+      await applyLatestVersion(env);
+      expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(reload).not.toHaveBeenCalled();
+      takeControl();
+      expect(reload).toHaveBeenCalledTimes(1);
+      vi.useRealTimers();
+    });
+
+    it('si ya no hace falta, no la activa', async () => {
+      const waiting = fakeWorker('installed');
+      const { env } = setup(
+        { update: vi.fn(), waiting, installing: null },
+        { onlyNewVersion: true, stillWanted: () => false },
+      );
+      await applyLatestVersion(env);
+      expect(waiting.postMessage).not.toHaveBeenCalled();
+    });
   });
 
   it('si algo falla recarga', async () => {
