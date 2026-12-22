@@ -419,11 +419,11 @@ select pg_temp.expect(public.my_student_dates_consent() is null, 'C1. Una fecha 
 -- Corregir una que ya estaba visible para esa materia no la pide
 select public.save_student_date((select id from public.my_student_dates() where note = 'nota beto'), 'partial', pg_temp.id('S1'),
   (select hoy + 20 from d7), 'nota beto', false, false);
--- Pasarla de privada a visible sí, y cambiarla de materia también
+-- Pasarla de privada a visible sí, y cambiarla de materia también. Va en otro día, porque ya tiene un parcial de S2 ese día
 select pg_temp.expect(
   pg_temp.hint(pg_temp.save('ordinary', 'S1', (select hoy + 51 from d7), 'c1 privada', false,
     (select id from public.my_student_dates() where note = 'c1 privada'), false)) = 'consent_required'
-  and pg_temp.hint(pg_temp.save('partial', 'S2', (select hoy + 20 from d7), 'nota beto', false,
+  and pg_temp.hint(pg_temp.save('partial', 'S2', (select hoy + 21 from d7), 'nota beto', false,
     (select id from public.my_student_dates() where note = 'nota beto'), false)) = 'consent_required',
   'C1. Una fecha se vuelve visible sin aceptación');
 reset role;
