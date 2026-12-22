@@ -3,7 +3,7 @@
 -- su propia transacción y la deshace
 --   R1  quién gana y quién no, una sola vez por orden, y el pago sigue aunque falte el ajuste
 --   R2  con la bandera apagada nadie ve ni usa créditos
---   R3  cuánto se puede usar. Reparto al centavo, la mitad por curso, el mínimo de una compra y con cupón
+--   R3  cuánto se puede usar. Reparto al centavo, el tope por curso del ajuste, el mínimo de una compra y con cupón
 --   R4  apartar, volver de la página de pago, no gastarlos dos veces y regresar al vencer
 --   R5  pagar, devolver un curso y un contracargo
 --   R6  anular lo que generó una compra devuelta, la deuda si ya se gastó y la disputa abierta
@@ -235,7 +235,7 @@ begin
   -- Un curso de 40 se cubre a lo más en 20
   q := pg_temp.quote('ana', array['C'], true);
   perform pg_temp.expect((q ->> 'credits_total_mxn')::numeric = 20 and (q ->> 'amount_cents')::bigint = 2000,
-    'R3. Nunca más de la mitad');
+    'R3. Con el tope del ajuste en 50 nunca más de la mitad');
   -- Y el total no baja del mínimo de una compra
   update public.platform_settings set value = '{"maxItems": 10, "minChargeMxn": 35}' where key = 'course_cart';
   q := pg_temp.quote('ana', array['C'], true);

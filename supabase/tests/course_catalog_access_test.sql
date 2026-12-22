@@ -709,21 +709,44 @@ select pg_temp.expect(
   'C7. Un precio en cero pasó');
 rollback;
 
--- Órdenes. El precio de lista sale del renglón de precio, los créditos cubren a lo más la mitad y lo
--- que fija la compra no cambia
+-- Órdenes. El precio de lista sale del renglón de precio, lo cobrado es la lista menos el descuento y menos los
+-- créditos (20270204000001) y lo que fija la compra no cambia
 begin;
+-- La regla de la tabla que frena una sentencia, u ok. Postgres revisa los check por orden de nombre, así que una orden con los
+-- montos mal cae en orders_amounts antes que en las demás reglas
+create function pg_temp.broken(stmt text) returns text language plpgsql as $$
+declare
+  v text;
+begin
+  execute stmt;
+  return 'ok';
+exception when check_violation then
+  get stacked diagnostics v = constraint_name;
+  return v;
+end $$;
+-- Una orden de u1 por P1, que vale 100
+create function pg_temp.order_with(discount numeric, credits numeric, charged numeric) returns text language sql as $$
+  select format('insert into public.orders (user_id, product_id, price_id, list_price_mxn, discount_mxn, '
+    || 'credits_applied_mxn, charged_mxn) values (%L, %L, %L, 100, %s, %s, %s)',
+    pg_temp.id('u1'), pg_temp.id('P1'), pg_temp.id('PR1'), discount, credits, charged)
+$$;
 select pg_temp.expect(
   pg_temp.state($q$insert into public.orders (user_id, product_id, price_id, list_price_mxn, charged_mxn)
     values (pg_temp.id('u1'), pg_temp.id('P1'), pg_temp.id('PR1'), 1, 1)$q$) = '22023',
   'C7. Una orden con otro precio de lista pasó');
-select pg_temp.expect(
-  pg_temp.state($q$insert into public.orders (user_id, product_id, price_id, list_price_mxn, credits_applied_mxn, charged_mxn)
-    values (pg_temp.id('u1'), pg_temp.id('P1'), pg_temp.id('PR1'), 100, 60, 40)$q$) = '23514',
-  'C7. Una orden con créditos de más de la mitad pasó');
-select pg_temp.expect(
-  pg_temp.state($q$insert into public.orders (user_id, product_id, price_id, list_price_mxn, credits_applied_mxn, charged_mxn)
-    values (pg_temp.id('u1'), pg_temp.id('P1'), pg_temp.id('PR1'), 100, 10, 100)$q$) = '23514',
-  'C7. Una orden que cobra de más pasó');
+select pg_temp.expect(pg_temp.broken(pg_temp.order_with(x.discount, x.credits, x.charged)) = 'orders_amounts',
+  'C7. Pasó una orden ' || x.name)
+from (values
+  ('que cobra de más', 0, 10, 100),
+  ('que cobra de menos', 0, 10, 80),
+  ('con más créditos que su precio', 0, 110, -10),
+  ('con más créditos que lo que queda tras el descuento', 10, 95, -5),
+  ('con más de la mitad en créditos que no resta el descuento', 10, 60, 40),
+  ('con créditos negativos', 0, -10, 110),
+  ('con descuento negativo', -10, 0, 110),
+  ('en 0 sin créditos', 0, 0, 0),
+  ('suelta en 0, sin compra del carrito', 0, 100, 0)
+) as x(name, discount, credits, charged);
 select pg_temp.expect(
   pg_temp.state($q$insert into public.orders (user_id, product_id, price_id, list_price_mxn, charged_mxn)
     values (pg_temp.id('u1'), pg_temp.id('P1'), pg_temp.id('PR4'), 80, 80)$q$) = '23503',
@@ -742,6 +765,31 @@ select pg_temp.expect(
   'C7. El servidor no pudo cambiar el estado de una orden');
 select pg_temp.expect(
   pg_temp.state($q$delete from public.orders where id = pg_temp.id('O1')$q$) = '42501', 'C7. Se borró una orden');
+-- Lo que sí vale. Van al final porque dejan una orden en espera
+select pg_temp.expect(pg_temp.broken(pg_temp.order_with(0, 60, 40)) = 'ok',
+  'C7. No pasó una orden con más de la mitad en créditos cuya cuenta cuadra');
+do $$
+declare
+  v_coupon uuid;
+  c uuid;
+begin
+  insert into public.coupons (code, kind, percent_off, scope, max_per_user, created_by)
+    values ('FUNODIEZ', 'percent', 10, 'all', 5, pg_temp.id('adm')) returning id into v_coupon;
+  insert into public.course_checkouts (user_id, method, coupon_id, list_total_mxn, discount_total_mxn, credits_total_mxn,
+      charged_total_mxn)
+    values (pg_temp.id('u2'), 'card', v_coupon, 100, 10, 60, 30) returning id into c;
+  perform pg_temp.expect(pg_temp.broken(format('insert into public.orders (user_id, product_id, price_id, list_price_mxn, '
+      || 'discount_mxn, credits_applied_mxn, charged_mxn, method, checkout_id, coupon_id) '
+      || 'values (%L, %L, %L, 100, 10, 60, 30, ''card'', %L, %L)',
+      pg_temp.id('u2'), pg_temp.id('P1'), pg_temp.id('PR1'), c, v_coupon)) = 'ok',
+    'C7. No pasó una orden con cupón y créditos cuya cuenta cuadra');
+  insert into public.course_checkouts (user_id, method, list_total_mxn, credits_total_mxn, charged_total_mxn)
+    values (pg_temp.id('u3'), 'card', 100, 100, 0) returning id into c;
+  perform pg_temp.expect(pg_temp.broken(format('insert into public.orders (user_id, product_id, price_id, list_price_mxn, '
+      || 'credits_applied_mxn, charged_mxn, method, checkout_id) values (%L, %L, %L, 100, 100, 0, ''card'', %L)',
+      pg_temp.id('u3'), pg_temp.id('P1'), pg_temp.id('PR1'), c)) = 'ok',
+    'C7. No pasó una orden del carrito que los créditos cubrieron completa');
+end $$;
 rollback;
 
 -- Accesos. Solo se quitan, una vez, y nunca se borran mientras la cuenta existe
