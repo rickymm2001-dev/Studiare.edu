@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { isRouteErrorResponse, Link, useRouteError } from 'react-router';
 import { applyLatestVersion } from '@/app/applyLatestVersion';
 import { reportClientError } from '@/app/errorReporter';
+import { repairDamagedAssets } from '@/app/repairAssets';
 import {
   beginStaleChunkRecovery,
   canRecoverFromStaleChunk,
@@ -45,7 +46,9 @@ export function RouteErrorScreen() {
   useEffect(() => {
     if (offline) return;
     if (updating) {
-      if (beginStaleChunkRecovery()) void applyLatestVersion();
+      // Antes de recargar se quita lo dañado de los cachés, o la recarga volvería a servirlo (src/app/repairAssets.ts)
+      if (beginStaleChunkRecovery())
+        void repairDamagedAssets(error).then(() => applyLatestVersion());
     } else if (!notFound) reportClientError('render', error);
   }, [error, notFound, offline, updating]);
   if (notFound) {

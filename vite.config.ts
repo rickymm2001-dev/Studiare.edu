@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
@@ -26,7 +26,8 @@ import {
   type ChunkNode,
   type PrecacheExclusions,
 } from './scripts/precache-policy.ts';
-import { RUNTIME_CACHES } from './scripts/runtime-caches.ts';
+import { withIntegrity } from './scripts/precache-integrity.ts';
+import { NEVER_CACHE_HTML, RUNTIME_CACHES } from './scripts/runtime-caches.ts';
 import { buildIdOf, sentryUploadConfig } from './scripts/sentry-build.ts';
 import {
   applySiteMetadata,
@@ -212,6 +213,8 @@ function siteMetadata(env: Record<string, string>): Plugin {
         siteUrl: site,
         supportEmail: env.VITE_SUPPORT_EMAIL,
         now: new Date(),
+        // Cloudflare Pages pone el primero cuando construye desde Git, y GitHub Actions el segundo
+        commit: process.env.CF_PAGES_COMMIT_SHA ?? process.env.GITHUB_SHA,
         audience: readAudience(env),
       })) {
         this.emitFile({ type: 'asset', fileName: file.fileName, source: file.source });
@@ -336,6 +339,17 @@ function precachePolicy(exclusions: { current: PrecacheExclusions }): Plugin {
   };
 }
 
+/** Anota la carpeta de salida, para leer los archivos ya escritos cuando se arma el service worker */
+function rememberOutDir(outDir: { current: string }): Plugin {
+  return {
+    name: 'studiare-remember-out-dir',
+    apply: 'build',
+    configResolved(config) {
+      outDir.current = resolve(config.root, config.build.outDir);
+    },
+  };
+}
+
 const apiProxy = {
   '/api': { target: PROXY_TARGET, rewrite: (path: string) => path.replace(/^\/api/, '') },
 };
@@ -345,6 +359,7 @@ export default defineConfig(({ mode }) => {
   // La precarga ligera solo vale para pregrado. La construcción del ENARM conserva la suya completa
   const lightPrecache = readAudience(viteEnv) === 'pregrado';
   const exclusions = { current: { files: new Set<string>(), css: new Set<string>() } };
+  const outDir = { current: '' };
   return {
     base: BASE_PATH,
     plugins: [
@@ -355,6 +370,7 @@ export default defineConfig(({ mode }) => {
       withoutDemoScreenshots(loadEnv(mode, process.cwd(), 'VITE_')),
       siteMetadata(loadEnv(mode, process.cwd(), 'VITE_')),
       withoutUnusedMovedNotice(loadEnv(mode, process.cwd(), 'VITE_')),
+      rememberOutDir(outDir),
       ...(lightPrecache ? [precachePolicy(exclusions)] : []),
       // Instalación opcional como PWA y modo sin conexión básico (4.11, 14.4)
       VitePWA({
@@ -409,19 +425,26 @@ export default defineConfig(({ mode }) => {
           ],
           // Pregrado saca de la precarga lo que un alumno no necesita en su primera visita. Se filtra con el grafo del
           // build, que precachePolicy deja listo antes de que se arme el service worker
-          manifestTransforms: lightPrecache
-            ? [
-                (entries) => ({
-                  manifest: withoutExcluded(entries, exclusions.current),
-                  warnings: [],
-                }),
-              ]
-            : [],
+          // A cada archivo de assets/ se le pone la huella de su contenido. Si al instalar llega otra cosa, la instalación
+          // falla y se reintenta después, sin activar una versión rota (scripts/precache-integrity.ts)
+          manifestTransforms: [
+            (entries) => ({
+              manifest: withIntegrity(
+                lightPrecache ? withoutExcluded(entries, exclusions.current) : entries,
+                (url) => readFileSync(join(outDir.current, url)),
+              ),
+              warnings: [],
+            }),
+          ],
           runtimeCaching: [
             {
               urlPattern: new RegExp(`${escapeRegExp(BASE_PATH)}assets/simulate\\.worker-.*\\.js$`),
               handler: 'CacheFirst',
-              options: { cacheName: RUNTIME_CACHES.simulateWorker, expiration: { maxEntries: 2 } },
+              options: {
+                cacheName: RUNTIME_CACHES.simulateWorker,
+                expiration: { maxEntries: 2 },
+                plugins: [NEVER_CACHE_HTML],
+              },
             },
             // El importador de mazos, con el motor de SQLite, tampoco se precarga. Se guarda la
             // primera vez que alguien importa un archivo (D-093)
@@ -430,7 +453,11 @@ export default defineConfig(({ mode }) => {
                 `${escapeRegExp(BASE_PATH)}assets/(import\\.worker-.*\\.js|.*\\.wasm)$`,
               ),
               handler: 'CacheFirst',
-              options: { cacheName: RUNTIME_CACHES.importEngine, expiration: { maxEntries: 4 } },
+              options: {
+                cacheName: RUNTIME_CACHES.importEngine,
+                expiration: { maxEntries: 4 },
+                plugins: [NEVER_CACHE_HTML],
+              },
             },
             // El lector de PDF (pdf.js y su worker) pesa más de 1.5 MB. Se guarda la primera vez que
             // alguien sube un PDF a las tarjetas con IA (D-094)
@@ -439,7 +466,11 @@ export default defineConfig(({ mode }) => {
                 `${escapeRegExp(BASE_PATH)}assets/pdf(\\.worker\\.min)?-.*\\.(m?js)$`,
               ),
               handler: 'CacheFirst',
-              options: { cacheName: RUNTIME_CACHES.pdfReader, expiration: { maxEntries: 4 } },
+              options: {
+                cacheName: RUNTIME_CACHES.pdfReader,
+                expiration: { maxEntries: 4 },
+                plugins: [NEVER_CACHE_HTML],
+              },
             },
             {
               urlPattern: new RegExp(`${escapeRegExp(BASE_PATH)}demo-media/`),
@@ -447,6 +478,7 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: RUNTIME_CACHES.demoMedia,
                 expiration: { maxEntries: 400 },
+                plugins: [NEVER_CACHE_HTML],
               },
             },
             // Lo que la precarga de pregrado deja fuera (pantallas de administración, instructor y promotor, el ENARM
@@ -463,6 +495,7 @@ export default defineConfig(({ mode }) => {
                     options: {
                       cacheName: RUNTIME_CACHES.onDemand,
                       expiration: { maxEntries: 150, purgeOnQuotaError: true },
+                      plugins: [NEVER_CACHE_HTML],
                     },
                   },
                 ]

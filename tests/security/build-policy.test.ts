@@ -19,6 +19,7 @@ import {
   measureInitialBundle,
 } from '../../scripts/bundle-budget.ts';
 import { PRECACHE_BUDGET } from '../../scripts/precache-policy.ts';
+import { integrityOf, precacheManifestOf } from '../../scripts/precache-integrity.ts';
 import { precacheEntriesOf } from '../../scripts/precache-report.ts';
 import { readAudience } from '../../src/config/audience.ts';
 import { parseHeadersFile, startPagesServer } from '../../scripts/smoke/local-pages.ts';
@@ -697,6 +698,23 @@ describe('robots.txt, sitemap.xml y security.txt (B17, 2.5)', () => {
       // el worker no contesta con la aplicación, que es otra cosa y la revisa la prueba de abajo
       expect(worker, name).not.toContain(`url:"${name}"`);
       expect(worker, name).not.toContain(`url:".well-known/${name}"`);
+    }
+  });
+
+  it('el worker trae la huella de cada archivo de assets/ que precarga, igual a la del archivo publicado', () => {
+    for (const dir of allBuilds()) {
+      const worker = read(dir, 'sw.js');
+      const entries = precacheManifestOf(worker);
+      expect(entries.map((entry) => entry.url)).toEqual(precacheEntriesOf(worker));
+      const assets = entries.filter((entry) => /\.(?:js|css|woff2)$/.test(entry.url));
+      expect(assets.length, dir).toBeGreaterThan(0);
+      for (const { url, integrity } of assets)
+        expect(integrity, url).toBe(integrityOf(readFileSync(join(dir, url))));
+      expect(entries.find((entry) => entry.url === 'index.html')?.integrity).toBeUndefined();
+      // Y ninguna regla de guardar al usarse acepta un HTML
+      const rules = worker.match(/new \w+\.CacheFirst\(/g)?.length ?? 0;
+      expect(rules, dir).toBeGreaterThan(0);
+      expect(worker.match(/cacheWillUpdate:/g)?.length, dir).toBe(rules);
     }
   });
 

@@ -238,6 +238,14 @@ npm run smoke -- http://127.0.0.1:4180
 
 Sin `VITE_APP_ENV=production` ni `SITE_URL` el build sale como vista previa, y entonces se prueba con `--mode preview`.
 
+**Los archivos publicados.** Otra revisión mira, uno por uno, los archivos que el service worker precarga. Corre sola en el flujo `publicado` cada vez que cambia `pregrado/integracion`, y a mano así.
+
+```bash
+node scripts/smoke/published-assets.ts https://studiare.com.mx [--commit SHA] [--wait-minutes 20]
+```
+
+Con `--commit` primero espera a que `/version.json` diga ese commit durante unos 2 minutos seguidos. Después pide cada archivo con un parámetro que evita la caché, y solo si todo está bien lo pide como lo pide el navegador. Así la prueba nunca guarda una respuesta equivocada. Mira desde un solo lugar del mundo.
+
 ## 9. Mudanza de GitHub Pages al dominio
 
 La demo vive hoy en GitHub Pages. Al cambiar de dominio hay que cuidar tres cosas.
@@ -290,11 +298,13 @@ node scripts/smoke/local-pages.ts dist-moved --port 4181
 | El flujo `cloudflare` no aparece corriendo | Falta la variable `CLOUDFLARE_DEPLOY` con el valor `true`, o es un pull request de otro repositorio | Revisa la variable. Es lo esperado mientras esté apagado |
 | El flujo termina en verde con un aviso amarillo | Falta un secreto o una variable. El aviso dice cuál, por su nombre | Créala en GitHub y corre el flujo otra vez |
 | El proyecto no se crea | El nombre ya está tomado en Cloudflare, o el token no tiene el permiso | Cambia `CLOUDFLARE_PAGES_PROJECT` a otro nombre, o crea el token otra vez con el permiso Account, Cloudflare Pages, Edit |
-| La prueba de humo falla en `GET /repasar` | El sitio publicó un `404.html` | Revisa que el flujo no copie `index.html` a `404.html` |
+| La prueba de humo falla en `GET /repasar` | El sitio publicó un `404.html` en la raíz | Revisa que el flujo no copie `index.html` a `404.html`. El de `public/assets/` sí debe existir |
 | La prueba de humo falla en `Encabezados de /` | `_headers` no llegó al sitio | Busca `_headers` en la carpeta que publica el flujo (`dist`) |
 | La prueba de humo falla en `robots.txt` o `sitemap.xml` en producción | Falta `SITE_URL`, o el build no es de producción | Pon `SITE_URL` y vuelve a publicar |
 | Google no indexa el sitio | `pages.dev` lleva `noindex` a propósito, y solo se indexa el dominio | Espera, y revisa `https://tudominio.mx/robots.txt` |
 | WhatsApp o Facebook muestran una imagen vieja al compartir | Guardan en caché lo que leyeron | Se cambia el nombre del archivo (`og-image-2.png`) y se actualiza la etiqueta |
+| El flujo `publicado` dice que la caché guarda otra cosa | La caché de la zona tiene una respuesta equivocada en esas direcciones | **Caching, Configuration, Custom Purge, URL** en Cloudflare, con las direcciones que da el registro |
+| El flujo `publicado` dice que el sitio no llegó al commit | Cloudflare no terminó de construir, o la construcción falló | Revisa la última publicación en **Workers & Pages** |
 | Un cambio no se ve después de publicar | La caché de la zona | **Caching, Configuration, Purge Everything** en Cloudflare |
 
 ## 11. Para quien programa
@@ -307,6 +317,10 @@ node scripts/smoke/local-pages.ts dist-moved --port 4181
 | `.github/workflows/cloudflare.yml` | El flujo de Cloudflare |
 | `scripts/deploy/cloudflare-preflight.ts` | Revisa credenciales y valida lo que llega al flujo |
 | `scripts/smoke/post-deploy.ts` | La prueba de humo |
+| `scripts/smoke/published-assets.ts` | Revisa cada archivo de la precarga ya publicado |
+| `scripts/precache-integrity.ts` | Pone en el service worker la huella de contenido de cada archivo |
+| `public/assets/404.html` | Hace que un archivo de `/assets/` que no existe responda 404 sin guardarse. No lo borres |
+| `src/app/repairAssets.ts` | Borra los archivos dañados de los cachés del navegador antes de recargar |
 | `scripts/smoke/deploy-url.ts` | Saca la dirección del despliegue del archivo de `wrangler` |
 | `scripts/smoke/local-pages.ts` | Sirve una carpeta como Pages, con `_headers` |
 | `scripts/deploy/moved-site.ts` | Genera el sitio de mudanza |

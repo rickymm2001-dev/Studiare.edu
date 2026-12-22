@@ -156,6 +156,13 @@ jobs:
           SITE_URL: ${{ steps.creds.outputs.site_url }}
           CLOUDFLARE_PAGES_PROJECT: ${{ steps.creds.outputs.project }}
 
+      # Cada archivo que el service worker precarga, con su tipo y su contenido, ya que la versión nueva es estable
+      - name: Archivos publicados
+        if: steps.deployed.outcome == 'success'
+        run: node scripts/smoke/published-assets.ts "$DEPLOY_URL" --commit "$GITHUB_SHA" --wait-minutes 5
+        env:
+          DEPLOY_URL: ${{ steps.deployed.outputs.url }}
+
       - name: Resumen
         if: steps.deployed.outcome == 'success'
         run: |

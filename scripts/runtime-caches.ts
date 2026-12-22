@@ -14,3 +14,18 @@ export const RUNTIME_CACHES = {
 
 /** Los nombres, para quien necesita la lista completa */
 export const RUNTIME_CACHE_NAMES: readonly string[] = Object.values(RUNTIME_CACHES);
+
+/**
+ * Para las reglas CacheFirst de assets/. Workbox guarda cualquier respuesta 200, también la portada en HTML que un
+ * servidor puede contestar en lugar de un archivo, y CacheFirst ya no la vuelve a pedir. Aquí nunca se guarda un HTML.
+ * workbox-build copia esta función como texto dentro de sw.js, así que no puede usar nada de fuera de ella
+ */
+export const NEVER_CACHE_HTML = {
+  cacheWillUpdate: ({ response }: { response: Response }): Promise<Response | null> =>
+    Promise.resolve(
+      response.status === 200 &&
+        !(response.headers.get('content-type') ?? '').toLowerCase().includes('text/html')
+        ? response
+        : null,
+    ),
+};

@@ -67,7 +67,7 @@ export function navigationDenylist(base: string): RegExp[] {
     // Las llamadas al proxy de IA nunca se sirven desde caché
     /^\/api\//,
     new RegExp(
-      `^${prefix}(?:robots\\.txt|sitemap\\.xml|security\\.txt|_headers|og-image\\.png)(?:\\?|$)`,
+      `^${prefix}(?:robots\\.txt|version\\.json|sitemap\\.xml|security\\.txt|_headers|og-image\\.png)(?:\\?|$)`,
     ),
     // security.txt y el archivo con el que Apple verifica el dominio de las billeteras
     new RegExp(`^${prefix}\\.well-known/`),
@@ -215,19 +215,24 @@ export interface SiteFilesInput {
   /** VITE_SUPPORT_EMAIL */
   supportEmail: string | undefined;
   now: Date;
+  /** El commit que se construye (CF_PAGES_COMMIT_SHA o GITHUB_SHA). Sin él no se escribe version.json */
+  commit?: string | undefined;
   /** La audiencia de la construcción, que decide las rutas del sitemap. Sin ella se lee de VITE_AUDIENCE */
   audience?: Audience;
 }
 
 /**
  * robots.txt siempre. sitemap.xml solo en el build indexable. security.txt solo si hay correo de soporte, con la
- * dirección canónica también solo en el build indexable
+ * dirección canónica también solo en el build indexable. version.json solo si se sabe el commit, y lo lee
+ * scripts/smoke/published-assets.ts para saber cuándo terminó de propagarse una publicación. Va en un archivo aparte y no
+ * en el JavaScript, para que un commit que no toca la app no cambie las huellas. El commit es público, como el repositorio
  */
 export function siteFiles({
   appEnv,
   siteUrl,
   supportEmail,
   now,
+  commit,
   audience = audienceOfBuild(),
 }: SiteFilesInput): SiteFile[] {
   const indexable = isIndexableBuild(appEnv, siteUrl);
@@ -242,6 +247,9 @@ export function siteFiles({
       fileName: '.well-known/security.txt',
       source: securityTxt(email, now, site),
     });
+  }
+  if (commit !== undefined && /^[0-9a-f]{7,40}$/.test(commit)) {
+    files.push({ fileName: 'version.json', source: `${JSON.stringify({ commit })}\n` });
   }
   return files;
 }

@@ -6,8 +6,12 @@
 
 const KEY = 'studiare.version.recarga.v1';
 
-/** Tiempo mínimo entre dos recargas automáticas. Si vuelve a fallar antes, se muestra el error con su botón */
-export const STALE_CHUNK_RETRY_MS = 60_000;
+/**
+ * Tiempo mínimo entre dos recargas automáticas. Si vuelve a fallar antes, se muestra el error con su botón. Cuenta
+ * desde que empieza la recuperación, que entre reparar y esperar la versión nueva puede tardar cerca de 40 segundos, más
+ * lo que tarde la carga siguiente en una red lenta. Con un minuto alcanzaba a vencerse y recargaba sin fin
+ */
+export const STALE_CHUNK_RETRY_MS = 5 * 60_000;
 
 // Chrome y Edge, Safari, Firefox, y el aviso de Vite cuando no puede precargar el CSS o el JavaScript de una pantalla
 const PATTERNS = [

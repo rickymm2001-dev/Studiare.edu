@@ -126,6 +126,7 @@ describe('robots.txt', () => {
 describe('navigationDenylist, lo que el service worker no contesta con la aplicación', () => {
   const FILES = [
     'robots.txt',
+    'version.json',
     'sitemap.xml',
     'security.txt',
     '_headers',
@@ -335,6 +336,15 @@ describe('siteFiles (lo que escribe el build)', () => {
     const files = siteFiles({ ...input, supportEmail: undefined, now: NOW });
     expect(names(files)).toEqual(['robots.txt']);
     expect(files[0]?.source).toBe('User-agent: *\nDisallow: /\n');
+  });
+
+  it('version.json dice el commit y solo existe si se conoce', () => {
+    const base = { appEnv: 'demo', siteUrl: undefined, supportEmail: undefined, now: NOW } as const;
+    const commit = '2b8a46e90123456789abcdef0123456789abcdef';
+    const files = siteFiles({ ...base, commit });
+    expect(names(files)).toEqual(['robots.txt', 'version.json']);
+    expect(JSON.parse(files[1]?.source ?? '')).toEqual({ commit });
+    expect(names(siteFiles({ ...base, commit: 'no es un commit' }))).toEqual(['robots.txt']);
   });
 
   it('security.txt solo existe si hay un correo de soporte con forma de correo', () => {

@@ -1,0 +1,32 @@
+# Revisa el dominio público después de cada publicación. Cloudflare Pages construye y publica solo la rama
+# pregrado/integracion por su conexión con Git, así que cloudflare.yml no la ve pasar. Este flujo no publica nada, no usa
+# secretos y solo hace peticiones de lectura. Espera a que el dominio conteste el commit nuevo de forma estable, y
+# entonces pide todos los archivos que el service worker precarga (scripts/smoke/published-assets.ts).
+# Si sale en rojo, el registro dice qué direcciones están mal y qué hacer está en docs/PUBLICACION.md
+name: publicado
+
+on:
+  push:
+    branches: [pregrado/integracion]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicado
+  # Una publicación nueva deja sin sentido la revisión de la anterior
+  cancel-in-progress: true
+
+jobs:
+  archivos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Archivos publicados
+        run: node scripts/smoke/published-assets.ts https://studiare.com.mx --commit "$GITHUB_SHA" --wait-minutes 25
