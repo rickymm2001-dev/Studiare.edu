@@ -1516,3 +1516,4 @@ Preguntas para Ricardo que no frenan
   - Video. Cambiar un video ya no deja la clase vacía, y hay una herramienta para pasar los videos de YouTube a Bunny. El panel ya no pide el original de un video que sí se subió
   - Estudio. Los apuntes de dos dispositivos se juntan en lugar de pisarse, y un doble toque al calificar cuenta una sola vez
   - Dependencias. Vite 8.4.5 y PapaParse 5.7.2. npm audit pasó de 18 avisos (1 crítico y 2 altos) a 14 moderados, que piden subir versiones fijas o de versión mayor
+  - Subida de video de principio a fin. Escrita y sin aplicar (deploy/video-sweep.json). El video entra solo aunque se cierre la página, una subida cortada se sigue donde iba y hay tope de tamaño y tipos. Detalle en docs/VIDEO.md, sección 13

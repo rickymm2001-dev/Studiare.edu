@@ -281,6 +281,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
       'lesson-playback',
       'lesson-progress',
       'lesson-video-status',
+      'lesson-video-sweep',
       'lesson-video-upload',
     ]);
     const withMonitoringSlugs = readdirSync(join(ROOT, 'supabase/functions'), {
@@ -860,6 +861,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'credits_wait_for_refunds',
         'student_dates',
         'royalty_taxes',
+        'video_sweep',
       ],
       functions: [
         'lesson-playback',
@@ -887,6 +889,12 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
     { plan: 'video', sql: [], functions: ['lesson-video-status'] },
     // Igual que video. La lleva a2 porque redefine una función de course_approval
     { plan: 'video-refunds', sql: [], functions: [] },
+    // Va después de video. Su migración también la lleva a2, que las trae todas
+    {
+      plan: 'video-sweep',
+      sql: [],
+      functions: ['lesson-video-sweep', 'lesson-video-status', 'lesson-video-upload'],
+    },
   ];
 
 /** Las funciones de las migraciones del repo hasta una versión, como las deja un proyecto que llegó ahí */

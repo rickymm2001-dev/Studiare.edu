@@ -1,11 +1,14 @@
 // Pregrado, el video de una clase con Bunny simulado. Verla con acceso, no recibir nada sin acceso, el aviso cuando el
-// acceso termina a media clase, y cambiar el video de una clase publicada de YouTube a Bunny sin dejarla vacía
+// acceso termina a media clase, cambiar el video de una clase publicada de YouTube a Bunny sin dejarla vacía, que entre solo
+// con la página cerrada, seguir una subida después de recargar y rechazar lo que no se acepta
+import { writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
+import { sizeLabel, typesLabel } from '@/data/video/videoLimits';
 import { t } from '@/i18n/es-MX';
 import { installContentServer, type ContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
 import { expect, INSTRUCTOR, signIn, STUDENT, test as base } from './support/fixtures';
-import { installVideoServer, type VideoServer } from './support/videoServer';
+import { CUT_AT, E2E_LIMITS, installVideoServer, type VideoServer } from './support/videoServer';
 
 const test = base.extend<{ content: ContentServer; bunny: VideoServer }>({
   content: async ({ context, courses }, use) => {
@@ -113,6 +116,87 @@ test.describe('cambiar el video de una clase publicada', () => {
     await expect(page.getByText(editor.videoSwap.reverted(1))).toBeVisible();
     await page.goto(classPath);
     await expect(frame(page).getByText('YouTube simulado')).toBeVisible();
+  });
+
+  test('una clase sin video lo recibe sola con la página cerrada', async ({
+    page,
+    bunny,
+    content,
+  }) => {
+    content.videos.delete(IDS.lessonMain);
+    await page.goto(editorPath);
+    await expect(page.getByText(editor.videoEmpty)).toBeVisible();
+    await page
+      .getByLabel(editor.videoFileLabel, { exact: true })
+      .setInputFiles({ name: 'clase.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(64, 1) });
+    await page.getByRole('button', { name: editor.videoUpload }).click();
+    await expect(page.getByText(editor.videoSwap.processing(1, 40))).toBeVisible();
+    await expect(page.getByText(editor.videoDone)).toBeVisible();
+    // Se va a otra pantalla. Bunny termina y el reloj del servidor hace el cambio sin que nadie vuelva al panel
+    await page.goto(classPath);
+    bunny.finish(1210);
+    bunny.sweep();
+    await page.goto(classPath);
+    await expect(frame(page).getByText('Reproductor simulado')).toBeVisible();
+  });
+
+  test('una subida cortada se sigue después de recargar, sin empezar otra', async ({
+    page,
+    bunny,
+  }, testInfo) => {
+    // Un archivo de verdad, para que al elegirlo otra vez tenga la misma fecha
+    const path = testInfo.outputPath('clase.mp4');
+    writeFileSync(path, Buffer.alloc(64, 1));
+    page.on('dialog', (dialog) => void dialog.accept());
+    const chooser = page.getByLabel(editor.videoFileLabel, { exact: true });
+    bunny.cut(true);
+    await page.goto(editorPath);
+    await chooser.setInputFiles(path);
+    await page.getByRole('button', { name: editor.videoUpload }).click();
+    await expect.poll(() => bunny.received()).toBe(CUT_AT);
+    await expect(
+      page.getByText(editor.videoProgress(Math.round((CUT_AT / 64) * 100))).first(),
+    ).toBeVisible();
+
+    await page.reload();
+    await expect(
+      page.getByText(editor.videoSwap.waitingKept(1, Math.floor((CUT_AT / 64) * 100), 'clase.mp4')),
+    ).toBeVisible();
+    // Lo que se guarda en el navegador no lleva la firma
+    const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+    expect(stored).toContain('studiare.videoUpload');
+    expect(stored).not.toContain('firma-simulada');
+
+    bunny.cut(false);
+    await chooser.setInputFiles(path);
+    await page.getByRole('button', { name: editor.videoContinue }).click();
+    await expect(page.getByText(editor.videoSwap.processing(1, 40))).toBeVisible();
+    expect(bunny.received()).toBe(64);
+    expect(bunny.signed()).toBe(1);
+    expect(bunny.resumed()).toBe(1);
+  });
+
+  test('lo que pesa de más o no es video se rechaza antes de subir', async ({ page, bunny }) => {
+    await page.goto(editorPath);
+    const size = sizeLabel(E2E_LIMITS.maxBytes);
+    const types = typesLabel(E2E_LIMITS);
+    await expect(page.getByText(editor.videoLimits(size, types))).toBeVisible();
+    const chooser = page.getByLabel(editor.videoFileLabel, { exact: true });
+    await chooser.setInputFiles({
+      name: 'apuntes.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.alloc(8, 1),
+    });
+    await expect(page.getByText(editor.videoWrongType(types))).toBeVisible();
+    const heavy = 2 * E2E_LIMITS.maxBytes;
+    await chooser.setInputFiles({
+      name: 'clase.mp4',
+      mimeType: 'video/mp4',
+      buffer: Buffer.alloc(heavy, 1),
+    });
+    await expect(page.getByText(editor.videoTooLarge(sizeLabel(heavy), size))).toBeVisible();
+    await expect(page.getByRole('button', { name: editor.videoUpload })).toBeDisabled();
+    expect(bunny.signed()).toBe(0);
   });
 
   test('con el servidor de antes no se puede subir, y la clase sigue con su video', async ({

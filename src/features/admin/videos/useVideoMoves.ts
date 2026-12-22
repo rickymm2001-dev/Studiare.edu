@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { OpeningFailure } from '@/data/admin/openingTools';
 import type { VideoMove, VideoMovesApi } from '@/data/admin/videoMoves';
+import { KEEP_UPLOAD } from '@/data/video/uploadMemory';
 import type { VideoStatusFailure } from '@/data/video/videoStatus';
 import { matchVideoFiles, slotKey, type VideoListRow } from '@/engines/videoMatch';
 
@@ -18,6 +19,7 @@ export type MoveState =
   | 'queued'
   | 'uploading'
   | 'uploadFailed'
+  | 'rejected'
   | 'processing'
   | 'review'
   | 'failed'
@@ -58,7 +60,7 @@ export function useVideoMoves(api: VideoMovesApi, retryDelay = RETRY_DELAY_MS) {
   const [byHand, setByHand] = useState<ReadonlyMap<string, File>>(new Map());
   // Lo que pasó en esta página con cada subida. sent es que el archivo llegó completo
   const [uploads, setUploads] = useState<
-    ReadonlyMap<string, 'queued' | 'uploading' | 'sent' | 'failed'>
+    ReadonlyMap<string, 'queued' | 'uploading' | 'sent' | 'failed' | 'rejected'>
   >(new Map());
   // Lo que según Bunny no terminó de llegar, por ejemplo de una página que se cerró a media subida
   const [cutShort, setCutShort] = useState<ReadonlySet<string>>(new Set());
@@ -71,7 +73,7 @@ export function useVideoMoves(api: VideoMovesApi, retryDelay = RETRY_DELAY_MS) {
     alive.current = true;
     return () => {
       alive.current = false;
-      abort.current?.abort();
+      abort.current?.abort(KEEP_UPLOAD);
     };
   }, []);
 
@@ -110,7 +112,7 @@ export function useVideoMoves(api: VideoMovesApi, retryDelay = RETRY_DELAY_MS) {
     const file = chosen ?? (index === undefined ? null : (files[index] ?? null));
     const upload = uploads.get(key);
     const state = ((): MoveState => {
-      if (upload === 'queued' || upload === 'uploading') return upload;
+      if (upload === 'queued' || upload === 'uploading' || upload === 'rejected') return upload;
       if (upload === 'failed') return 'uploadFailed';
       if (move.job === 'processing') {
         return cutShort.has(key) && upload !== 'sent' ? 'uploadFailed' : 'processing';
@@ -200,7 +202,10 @@ export function useVideoMoves(api: VideoMovesApi, retryDelay = RETRY_DELAY_MS) {
     };
   }, [moving, checkPending]);
 
-  const mark = (key: string, value: 'queued' | 'uploading' | 'sent' | 'failed' | null) => {
+  const mark = (
+    key: string,
+    value: 'queued' | 'uploading' | 'sent' | 'failed' | 'rejected' | null,
+  ) => {
     if (!alive.current) return;
     setUploads((before) => {
       const next = new Map(before);
@@ -240,7 +245,8 @@ export function useVideoMoves(api: VideoMovesApi, retryDelay = RETRY_DELAY_MS) {
         });
       };
       let result = await send();
-      if (!result.ok && (result.reason === 'failed' || result.reason === 'provider')) {
+      // failed sigue donde iba. cannot_resume empieza otra vez
+      if (!result.ok && ['failed', 'provider', 'cannot_resume'].includes(result.reason)) {
         await sleep(retryDelay);
         if (!controller.signal.aborted) result = await send();
       }
@@ -250,7 +256,8 @@ export function useVideoMoves(api: VideoMovesApi, retryDelay = RETRY_DELAY_MS) {
         await refresh();
         continue;
       }
-      mark(key, 'failed');
+      const rejected = result.reason === 'too_large' || result.reason === 'type';
+      mark(key, rejected ? 'rejected' : 'failed');
       if (
         result.reason === 'not_configured' ||
         result.reason === 'unauthorized' ||
@@ -297,11 +304,13 @@ export function useVideoMoves(api: VideoMovesApi, retryDelay = RETRY_DELAY_MS) {
     },
     setList,
     chooseFor: (key: string, file: File) => {
+      if (uploads.get(key) === 'rejected') mark(key, null);
       setByHand((before) => new Map(before).set(key, file));
     },
     start,
+    // Lo que iba a medias se puede seguir con el mismo archivo
     stop: () => {
-      abort.current?.abort();
+      abort.current?.abort(KEEP_UPLOAD);
     },
     /** Lo que decide una persona sobre un video. null es que salió bien */
     act: async (

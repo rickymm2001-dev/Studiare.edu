@@ -159,6 +159,21 @@ describe('VideoMovesPanel', () => {
     expect(api.upload).toHaveBeenCalledTimes(1);
   });
 
+  it('un archivo que no se acepta se dice, no se reintenta y se puede cambiar por otro', async () => {
+    const api = server([move(1)]);
+    api.upload.mockResolvedValueOnce({ ok: false, reason: 'too_large', incomplete: false });
+    const user = await open(api);
+    await screen.findByText(text.count(0, 1));
+    pick(text.filesLabel, text.filesChoose, [video('Clase 1.mp4')]);
+    await user.click(await screen.findByRole('button', { name: text.start(1) }));
+    expect(await screen.findByText(text.states.rejected)).toBeVisible();
+    expect(api.upload).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: text.start(0) })).toBeDisabled();
+    pick(text.chooseFor(text.lesson('Clase 1', 1)), text.choose, [video('ligera.mp4')]);
+    await user.click(await screen.findByRole('button', { name: text.start(1) }));
+    expect(await screen.findByText(text.states.live)).toBeVisible();
+  });
+
   it('un archivo elegido a mano en su renglón también se sube', async () => {
     const api = server([move(1)]);
     const user = await open(api);

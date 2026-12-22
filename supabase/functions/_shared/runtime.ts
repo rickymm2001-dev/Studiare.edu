@@ -48,6 +48,7 @@ import type { LessonFileUploadDeps } from './lessonFileUpload.ts';
 import { createResendSender } from './resend.ts';
 import type { SendEmailsDeps } from './sendEmails.ts';
 import type { UnsubscribeDeps } from './unsubscribe.ts';
+import type { VideoSweepDeps } from './videoSweep.ts';
 import { createGoogleClient } from './bank/google.ts';
 import {
   LESSON_FILES_BUCKET,
@@ -475,6 +476,23 @@ export function videoDeps(): VideoDeps {
     authenticate: (authorization) => authenticateUser(supabase, authorization),
     rpc: (authorization, name, args) => rpcAsUser(supabase, authorization, name, args),
     serviceRpc: (name, args) => rpcAsService(supabase, name, args),
+  };
+}
+
+/** La revisión de los videos que llama Cron (lesson-video-sweep). Solo la llave de servicio, sin sesión de nadie */
+export function videoSweepDeps(): VideoSweepDeps {
+  const { env, fetch: call, log: write, serviceRpc } = videoDeps();
+  return {
+    env,
+    fetch: call,
+    log: write,
+    serviceRpc,
+    waitUntil: (work) => {
+      EdgeRuntime.waitUntil(work);
+    },
+    onError: (error) => {
+      void captureException(monitoringDeps, 'lesson-video-sweep', error);
+    },
   };
 }
 

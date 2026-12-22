@@ -28,6 +28,7 @@ afterEach(() => {
   playerCloud.current = null;
   // Lo que el panel recuerda de las subidas incompletas vive en la pestaña
   sessionStorage.clear();
+  localStorage.clear();
   // Y si la subida de video ya contestó que no está lista vive en la página
   resetVideoUploadAvailability();
 });
@@ -370,6 +371,104 @@ describe('el video de la clase', () => {
     expect(what).toHaveValue('1');
     // El archivo sigue elegido, así que se puede volver a intentar
     expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeEnabled();
+  });
+
+  const pick = (file: File) => {
+    fireEvent.change(
+      screen.getByLabelText(`${text.lesson.videoFileLabel} ${text.lesson.videoChoose}`),
+      { target: { files: [file] } },
+    );
+  };
+
+  it('dice el tope y los tipos, y rechaza un archivo que no cabe o no es video antes de subirlo', async () => {
+    const api = withLesson({
+      lessonVideoLimits: () => Promise.resolve({ maxBytes: 1024 ** 3, extensions: ['mp4', 'mov'] }),
+    });
+    open(api);
+    expect(await screen.findByText(text.lesson.videoLimits('1 GB', 'MP4 y MOV'))).toBeVisible();
+    const chooser = screen.getByLabelText(
+      `${text.lesson.videoFileLabel} ${text.lesson.videoChoose}`,
+    );
+    expect(chooser).toHaveAttribute('accept', '.mp4,.mov');
+    pick(new File(['x'], 'apuntes.pdf', { type: 'application/pdf' }));
+    expect(await screen.findByText(text.lesson.videoWrongType('MP4 y MOV'))).toBeVisible();
+    const heavy = new File(['x'], 'clase.mp4', { type: 'video/mp4' });
+    Object.defineProperty(heavy, 'size', { value: 1.5 * 1024 ** 3 });
+    pick(heavy);
+    expect(await screen.findByText(text.lesson.videoTooLarge('1.5 GB', '1 GB'))).toBeVisible();
+    expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeDisabled();
+    // Uno que sí se acepta quita el aviso
+    choose();
+    expect(screen.queryByText(text.lesson.videoTooLarge('1.5 GB', '1 GB'))).toBeNull();
+    expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeEnabled();
+    expect(api.uploadLessonVideo).not.toHaveBeenCalled();
+  });
+
+  it('después de recargar dice en cuánto se quedó, y con el mismo archivo ofrece seguirla', async () => {
+    const file = new File(['0123456789'], 'clase.mp4', { type: 'video/mp4', lastModified: 5 });
+    const keep = () => {
+      localStorage.setItem(
+        `studiare.videoUpload.v1.${L1}.1`,
+        JSON.stringify({
+          job: 'J1',
+          uploadUrl: 'https://video.bunnycdn.com/tusupload/abc',
+          name: 'clase.mp4',
+          size: file.size,
+          lastModified: 5,
+          sent: 4,
+          expiresAt: '2100-01-01T00:00:00.000Z',
+        }),
+      );
+    };
+    keep();
+    const api = withLesson({
+      lessonVideoStatus: () => Promise.resolve(status(swap('waiting'))),
+      uploadLessonVideo: () =>
+        Promise.resolve({ ok: false, reason: 'cannot_resume', incomplete: false }),
+    });
+    const user = userEvent.setup();
+    open(api);
+    expect(await screen.findByText(swapCopy.waitingKept(1, 40, 'clase.mp4'))).toBeVisible();
+    pick(new File(['otro'], 'otro.mp4', { type: 'video/mp4', lastModified: 9 }));
+    expect(await screen.findByText(swapCopy.keptOther('clase.mp4'))).toBeVisible();
+    expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeEnabled();
+    pick(file);
+    expect(screen.queryByText(swapCopy.keptOther('clase.mp4'))).toBeNull();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoContinue }));
+    // Si el servidor dice que ya no se puede, lo dice claro y el archivo sigue elegido
+    expect(await screen.findByText(text.lesson.videoFailed.cannot_resume)).toBeVisible();
+    // Dejar el video como está olvida la subida guardada
+    keep();
+    await user.click(screen.getByRole('button', { name: swapCopy.cancel(1) }));
+    await waitFor(() => {
+      expect(localStorage).toHaveLength(0);
+    });
+  });
+
+  it('salir de la pantalla a media subida no la cancela en el servidor', async () => {
+    let reason: unknown = null;
+    const api = withLesson({
+      uploadLessonVideo: (input: { signal?: AbortSignal }) =>
+        new Promise((resolve) => {
+          input.signal?.addEventListener('abort', () => {
+            reason = input.signal?.reason;
+            resolve({ ok: false, reason: 'aborted', incomplete: true, videoId: 'V1' });
+          });
+        }),
+    });
+    const user = userEvent.setup();
+    open(api);
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    await screen.findByRole('button', { name: text.lesson.videoCancel });
+    cleanup();
+    await waitFor(() => {
+      expect(reason).toBe('keep-upload');
+    });
+    expect(api.lessonVideoStatus).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'cancel' }),
+    );
   });
 
   it('con el original ya subido no lo vuelve a pedir, y si falló sí', async () => {

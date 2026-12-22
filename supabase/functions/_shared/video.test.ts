@@ -22,6 +22,9 @@ const LESSON = '3f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';
 const VIDEO = '0b8f6a2e-1c3d-4e5f-8a9b-0c1d2e3f4a5b';
 const NEW_VIDEO = '9a8b7c6d-1111-4222-8333-444455556666';
 const LIBRARY = '123456';
+const JOB = '7c1d2e3f-2222-4333-8444-555566667777';
+const LIMITS = { maxBytes: 1000, extensions: ['mp4', 'mov'] };
+const FILE = { fileName: 'clase.mp4', fileSize: 1000 };
 // Valores de prueba. No son llaves de ninguna cuenta
 const TOKEN_KEY = 'llave-de-token-de-prueba';
 const API_KEY = 'llave-de-api-de-prueba';
@@ -69,6 +72,8 @@ function harness(
     grant?: Grant;
     rpc?: (name: string, args: Json) => RpcResult;
     service?: (name: string, args: Json) => RpcResult;
+    /** Lo que contesta lesson_video_limits. Sin él, LIMITS */
+    limits?: RpcResult;
     bunny?: (url: string, init: RequestInit | undefined) => Response;
   } = {},
 ): Harness {
@@ -105,8 +110,12 @@ function harness(
     },
     serviceRpc: (name, args) => {
       serviceCalls.push({ name, args });
+      if (name === 'lesson_video_limits' && !options.limits) {
+        return Promise.resolve({ ok: true, data: LIMITS });
+      }
+      if (name === 'lesson_video_limits') return Promise.resolve(options.limits as RpcResult);
       return Promise.resolve(
-        options.service ? options.service(name, args) : { ok: true, data: 'asset-1' },
+        options.service ? options.service(name, args) : { ok: true, data: JOB },
       );
     },
   };
@@ -399,7 +408,7 @@ describe('lesson-video-upload', () => {
   it('crea el video en Bunny, guarda el id con la sesión del instructor y firma la subida directa', async () => {
     const h = harness();
     const response = await handleLessonVideoUpload(
-      post({ lessonId: LESSON, part: 2, title: 'Mediastino' }),
+      post({ lessonId: LESSON, part: 2, title: 'Mediastino', ...FILE }),
       h.deps,
     );
     expect(response.status).toBe(200);
@@ -423,8 +432,13 @@ describe('lesson-video-upload', () => {
     // nombre de ese usuario, y la sesión del navegador nunca escribe el id del video
     expect(h.rpcCalls.map((call) => call.name)).toEqual(['can_manage_lesson']);
     expect(h.rpcCalls.every((call) => call.authorization === 'Bearer sesion-valida')).toBe(true);
-    expect(h.serviceCalls.map((call) => call.name)).toEqual(['register_lesson_video']);
-    expect(h.serviceCalls[0]?.args).toEqual({
+    expect(h.serviceCalls.map((call) => call.name)).toEqual([
+      'lesson_video_limits',
+      'register_lesson_video',
+    ]);
+    // La página recibe de cuál subida se habla, para seguirla si se corta
+    expect(body.job).toBe(JOB);
+    expect(h.serviceCalls[1]?.args).toEqual({
       p_user: 'user-1',
       p_lesson: LESSON,
       p_part: 2,
@@ -440,19 +454,19 @@ describe('lesson-video-upload', () => {
     // repetido en cada parte
     const h = harness();
     const response = await handleLessonVideoUpload(
-      post({ lessonId: LESSON, part: 2, title: '' }),
+      post({ lessonId: LESSON, part: 2, title: '', ...FILE }),
       h.deps,
     );
     expect(response.status).toBe(200);
     expect(JSON.parse(h.fetchCalls[0]?.init?.body as string)).toEqual({
       title: `Clase ${LESSON} parte 2`,
     });
-    expect(h.serviceCalls[0]?.args).toMatchObject({ p_part: 2, p_title: '' });
+    expect(h.serviceCalls[1]?.args).toMatchObject({ p_part: 2, p_title: '' });
   });
 
   it('quien no administra la clase no gasta una llamada a Bunny', async () => {
     const h = harness({ rpc: () => ({ ok: true, data: false }) });
-    const response = await handleLessonVideoUpload(post({ lessonId: LESSON }), h.deps);
+    const response = await handleLessonVideoUpload(post({ lessonId: LESSON, ...FILE }), h.deps);
     expect(response.status).toBe(403);
     expect(h.fetchCalls).toEqual([]);
     expect(h.rpcCalls.map((call) => call.name)).toEqual(['can_manage_lesson']);
@@ -460,7 +474,10 @@ describe('lesson-video-upload', () => {
 
   it('sin sesión contesta 401 y no llama a nada', async () => {
     const h = harness();
-    const response = await handleLessonVideoUpload(post({ lessonId: LESSON }, null), h.deps);
+    const response = await handleLessonVideoUpload(
+      post({ lessonId: LESSON, ...FILE }, null),
+      h.deps,
+    );
     expect(response.status).toBe(401);
     expect(h.fetchCalls).toEqual([]);
     expect(h.rpcCalls).toEqual([]);
@@ -468,11 +485,16 @@ describe('lesson-video-upload', () => {
 
   it('si Bunny falla no se guarda nada, y si guardar falla se borra el video huérfano', async () => {
     const down = harness({ bunny: () => new Response('error', { status: 500 }) });
-    expect((await handleLessonVideoUpload(post({ lessonId: LESSON }), down.deps)).status).toBe(502);
+    expect(
+      (await handleLessonVideoUpload(post({ lessonId: LESSON, ...FILE }), down.deps)).status,
+    ).toBe(502);
     expect(down.rpcCalls.map((call) => call.name)).toEqual(['can_manage_lesson']);
 
     const orphan = harness({ service: () => ({ ok: false, status: 500, code: 'XX000' }) });
-    const response = await handleLessonVideoUpload(post({ lessonId: LESSON }), orphan.deps);
+    const response = await handleLessonVideoUpload(
+      post({ lessonId: LESSON, ...FILE }),
+      orphan.deps,
+    );
     expect(response.status).toBe(502);
     expect(orphan.fetchCalls.map((call) => call.init?.method)).toEqual(['POST', 'DELETE']);
     expect(orphan.fetchCalls[1]?.url).toBe(
@@ -482,14 +504,96 @@ describe('lesson-video-upload', () => {
 
   it('sin los secretos de Bunny contesta not_configured, y un guid raro de Bunny se rechaza', async () => {
     const none = harness({ env: { ...ENV, STUDIARE_BUNNY_API_KEY: undefined } });
-    expect((await handleLessonVideoUpload(post({ lessonId: LESSON }), none.deps)).status).toBe(503);
+    expect(
+      (await handleLessonVideoUpload(post({ lessonId: LESSON, ...FILE }), none.deps)).status,
+    ).toBe(503);
     const weird = harness({
       bunny: () => new Response(JSON.stringify({ guid: '../x' }), { status: 200 }),
     });
-    expect((await handleLessonVideoUpload(post({ lessonId: LESSON }), weird.deps)).status).toBe(
-      502,
-    );
+    expect(
+      (await handleLessonVideoUpload(post({ lessonId: LESSON, ...FILE }), weird.deps)).status,
+    ).toBe(502);
     expect(weird.rpcCalls.map((call) => call.name)).toEqual(['can_manage_lesson']);
+  });
+
+  it('un archivo de más, de otro tipo o sin su tamaño se rechaza antes de crear nada en Bunny', async () => {
+    const cases: [Json, number, string][] = [
+      [{ fileName: 'clase.mp4', fileSize: 1001 }, 413, 'too_large'],
+      [{ fileName: 'apuntes.pdf', fileSize: 10 }, 415, 'type'],
+      [{ fileName: 'clase', fileSize: 10 }, 415, 'type'],
+      [{ fileName: 'clase.mp4' }, 400, 'invalid'],
+      [{ fileName: 'clase.mp4', fileSize: 0 }, 400, 'invalid'],
+      [{ fileName: 'clase.mp4', fileSize: '10' }, 400, 'invalid'],
+    ];
+    for (const [file, status, error] of cases) {
+      const h = harness();
+      const response = await handleLessonVideoUpload(post({ lessonId: LESSON, ...file }), h.deps);
+      expect(response.status).toBe(status);
+      expect(await read(response)).toEqual({ error });
+      expect(h.fetchCalls).toEqual([]);
+    }
+    // En mayúsculas también vale
+    const upper = harness();
+    const ok = post({ lessonId: LESSON, fileName: 'CLASE.MOV', fileSize: 1 });
+    expect((await handleLessonVideoUpload(ok, upper.deps)).status).toBe(200);
+  });
+
+  it('sin saber el tope no se acepta nada', async () => {
+    for (const limits of [
+      { ok: false, status: 404, code: 'PGRST202' },
+      { ok: true, data: { maxBytes: 'mucho', extensions: ['mp4'] } },
+      { ok: true, data: { maxBytes: 10, extensions: [] } },
+    ] satisfies RpcResult[]) {
+      const h = harness({ limits });
+      const response = await handleLessonVideoUpload(post({ lessonId: LESSON, ...FILE }), h.deps);
+      expect(response.status).toBe(502);
+      expect(h.fetchCalls).toEqual([]);
+    }
+  });
+
+  const resume = (h: Harness, body: Json = {}) =>
+    handleLessonVideoUpload(
+      post({ lessonId: LESSON, part: 1, action: 'resume', job: JOB, ...body }),
+      h.deps,
+    );
+  const open = (startedAt: number) => () =>
+    ({ ok: true, data: { video_id: NEW_VIDEO, part: 3, started_at: startedAt } }) as RpcResult;
+
+  it('seguir una subida cortada firma el mismo video, sin crear otro y sin alargar el plazo', async () => {
+    const startedAt = Math.floor(NOW / 1000) - 3600;
+    const h = harness({ service: open(startedAt) });
+    const response = await resume(h);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as UploadReply;
+    const expires = startedAt + UPLOAD_TTL_SECONDS;
+    expect(body).toMatchObject({ job: JOB, part: 3, videoId: NEW_VIDEO });
+    expect(body.tus.headers).toEqual({
+      AuthorizationSignature: sha(`${LIBRARY}${API_KEY}${String(expires)}${NEW_VIDEO}`),
+      AuthorizationExpire: String(expires),
+      VideoId: NEW_VIDEO,
+      LibraryId: LIBRARY,
+    });
+    expect(h.fetchCalls).toEqual([]);
+    expect(h.serviceCalls).toEqual([
+      { name: 'resume_lesson_video', args: { p_user: 'user-1', p_lesson: LESSON, p_job: JOB } },
+    ]);
+  });
+
+  it('lo vencido, lo cerrado y lo ajeno no se vuelve a firmar', async () => {
+    const late = await resume(
+      harness({ service: open(Math.floor(NOW / 1000) - UPLOAD_TTL_SECONDS + 30) }),
+    );
+    expect(late.status).toBe(409);
+    expect(await read(late)).toEqual({ error: 'expired' });
+    const closed = await resume(
+      harness({ service: () => ({ ok: false, status: 400, code: '22023' }) }),
+    );
+    expect(closed.status).toBe(409);
+    expect(await read(closed)).toEqual({ error: 'conflict' });
+    const denied = harness({ rpc: () => ({ ok: true, data: false }) });
+    expect((await resume(denied)).status).toBe(403);
+    expect(denied.serviceCalls).toEqual([]);
+    expect((await resume(harness(), { job: 'x' })).status).toBe(400);
   });
 });
 

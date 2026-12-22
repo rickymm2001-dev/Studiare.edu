@@ -50,6 +50,7 @@ const KEYS = [
   'sweepLessonFiles',
   'uploadLessonVideo',
   'lessonVideoStatus',
+  'lessonVideoLimits',
 ] as const satisfies readonly (keyof typeof calls)[];
 
 type ApiKey = (typeof KEYS)[number];
@@ -67,6 +68,7 @@ export function createInstructorApi(getCloud: () => Promise<SupabaseClient | nul
         if (key === 'uploadLessonFile' || key === 'removeLessonFile' || key === 'sweepLessonFiles')
           return { ok: false, reason: 'failed' };
         if (key === 'lessonVideoStatus') return { ok: false, reason: 'failed' };
+        if (key === 'lessonVideoLimits') return null;
         if (key === 'uploadLessonVideo') return { ok: false, reason: 'failed', incomplete: false };
         const none: InstructorResult<never> = { ok: false, reason: 'network' };
         return none;

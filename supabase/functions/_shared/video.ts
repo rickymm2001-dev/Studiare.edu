@@ -3,6 +3,8 @@
 //   lesson-progress      guarda lo que el reproductor avisa que se vio
 //   lesson-video-upload  crea el video en Bunny y da lo necesario para que el navegador del instructor lo suba directo
 //   lesson-video-status  dice en qué va esa subida y, cuando Bunny terminó, la pone en lugar del video anterior
+//   lesson-video-sweep   hace lo mismo cada pocos minutos sin nadie en la página, y limpia lo que quedó a medias
+//                        (videoSweep.ts)
 // y, de C2, una más
 //   lesson-file          entrega un PDF o una imagen de una clase con una dirección de Storage firmada por 60 segundos
 //
@@ -67,8 +69,8 @@ export const BUNNY_TUS_ENDPOINT = `${BUNNY_API_HOST}/tusupload`;
 export const YOUTUBE_EMBED_HOST = 'https://www.youtube-nocookie.com';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const BUNNY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const LIBRARY_ID = /^[0-9]{1,12}$/;
+export const BUNNY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const LIBRARY_ID = /^[0-9]{1,12}$/;
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 
 // ---------------------------------------------------------------------------------------------
@@ -336,6 +338,8 @@ export async function handleLessonProgress(request: Request, deps: VideoDeps): P
 
 export interface UploadReply {
   videoId: string;
+  /** De cuál subida se habla. No es el id del video. Con él se sigue una subida cortada */
+  job: string;
   part: number;
   /** Con esto el navegador sube directo a Bunny con TUS. El archivo nunca pasa por nuestro servidor */
   tus: {
@@ -350,6 +354,74 @@ export interface UploadReply {
   expiresAt: string;
 }
 
+/** El tope y los tipos permitidos, del ajuste lesson_video_policy (lesson_video_limits en la base) */
+export interface VideoLimits {
+  maxBytes: number;
+  extensions: string[];
+}
+
+/** null si la base no los dio completos. Sin tope conocido no se acepta nada */
+function limitsOf(data: unknown): VideoLimits | null {
+  const row = asRecord(data);
+  const maxBytes = row.maxBytes;
+  const extensions = asArray(row.extensions).filter((item) => typeof item === 'string');
+  if (typeof maxBytes !== 'number' || !Number.isFinite(maxBytes) || maxBytes <= 0) return null;
+  return extensions.length === 0 ? null : { maxBytes, extensions };
+}
+
+/** La terminación de un nombre de archivo, en minúsculas y sin punto. Vacía si no tiene */
+const extensionOf = (name: string): string =>
+  /\.([A-Za-z0-9]{1,8})$/.exec(name.trim())?.[1]?.toLowerCase() ?? '';
+
+/** Borra un video de Bunny. true también si ya no estaba */
+export async function deleteBunnyVideo(
+  deps: Pick<VideoDeps, 'fetch'>,
+  libraryId: string,
+  apiKey: string,
+  videoId: string,
+): Promise<boolean> {
+  try {
+    const gone = await deps.fetch(`${BUNNY_API_HOST}/library/${libraryId}/videos/${videoId}`, {
+      method: 'DELETE',
+      headers: { AccessKey: apiKey },
+    });
+    return gone.ok || gone.status === 404;
+  } catch {
+    return false;
+  }
+}
+
+/** Lo que el navegador necesita para mandar un archivo a ese video, y solo a ese */
+async function signedUpload(options: {
+  libraryId: string;
+  apiKey: string;
+  videoId: string;
+  job: string;
+  part: number;
+  expires: number;
+}): Promise<UploadReply> {
+  const { libraryId, apiKey, videoId, job, part, expires } = options;
+  return {
+    videoId,
+    job,
+    part,
+    tus: {
+      endpoint: BUNNY_TUS_ENDPOINT,
+      headers: {
+        AuthorizationSignature: await tusSignature({ libraryId, apiKey, expires, videoId }),
+        AuthorizationExpire: String(expires),
+        VideoId: videoId,
+        LibraryId: libraryId,
+      },
+    },
+    expiresAt: new Date(expires * 1000).toISOString(),
+  };
+}
+
+/**
+ * action resume vuelve a firmar el video de una subida que se cortó, sin crear otro. Bunny guarda lo que recibió hasta la
+ * hora en que vencía la primera firma, y una firma nueva no alarga ese plazo, así que la nueva vence a la misma hora
+ */
 export async function handleLessonVideoUpload(
   request: Request,
   deps: VideoDeps,
@@ -360,7 +432,17 @@ export async function handleLessonVideoUpload(
   const lessonId = asString(body.lessonId);
   const part = intIn(body.part ?? 1, 1, 20);
   const title = (asString(body.title) ?? '').trim().slice(0, 200);
-  if (lessonId === null || !UUID.test(lessonId) || part === null) {
+  const action = asString(body.action) ?? 'create';
+  const resumed = asString(body.job);
+  const fileName = asString(body.fileName) ?? '';
+  const fileSize = body.fileSize;
+  if (
+    lessonId === null ||
+    !UUID.test(lessonId) ||
+    part === null ||
+    !['create', 'resume'].includes(action) ||
+    (action === 'resume' && (resumed === null || !UUID.test(resumed)))
+  ) {
     return reply(deps, request, { error: 'invalid' }, 400);
   }
 
@@ -375,6 +457,62 @@ export async function handleLessonVideoUpload(
     deps.log('lesson-video-upload: faltan STUDIARE_BUNNY_LIBRARY_ID o STUDIARE_BUNNY_API_KEY');
     return reply(deps, request, { error: 'not_configured' }, 503);
   }
+
+  if (action === 'resume') {
+    const open = await deps.serviceRpc('resume_lesson_video', {
+      p_user: userId,
+      p_lesson: lessonId,
+      p_job: resumed,
+    });
+    if (!open.ok) {
+      // 22023 es que esa subida ya se cerró o no es de esta clase
+      if (open.code === '22023') return reply(deps, request, { error: 'conflict' }, 409);
+      return failureOf(deps, request, open, 'lesson-video-upload');
+    }
+    const row = asRecord(open.data);
+    const openId = asString(row.video_id);
+    const openPart = intIn(row.part, 1, 20);
+    const startedAt = row.started_at;
+    if (
+      openId === null ||
+      !BUNNY_ID.test(openId) ||
+      openPart === null ||
+      typeof startedAt !== 'number'
+    ) {
+      return reply(deps, request, { error: 'unavailable' }, 502);
+    }
+    const expires = Math.floor(startedAt) + UPLOAD_TTL_SECONDS;
+    // Con menos de un minuto no alcanza ni para retomarla
+    if (expires - deps.now() / 1000 < 60) {
+      return reply(deps, request, { error: 'expired' }, 409);
+    }
+    const again = await signedUpload({
+      libraryId,
+      apiKey,
+      videoId: openId,
+      job: resumed ?? '',
+      part: openPart,
+      expires,
+    });
+    return reply(deps, request, again, 200);
+  }
+
+  // El tamaño y el tipo que dice el navegador, antes de gastar nada en Bunny. La página ya los revisó con los mismos
+  // números. Lo que Bunny recibe no pasa por aquí, así que quien altere la página puede mentir sobre el tamaño
+  if (typeof fileSize !== 'number' || !Number.isSafeInteger(fileSize) || fileSize <= 0) {
+    return reply(deps, request, { error: 'invalid' }, 400);
+  }
+  const policy = await deps.serviceRpc('lesson_video_limits', {});
+  if (!policy.ok) return failureOf(deps, request, policy, 'lesson-video-upload');
+  const limits = limitsOf(policy.data);
+  if (limits === null) {
+    deps.log('lesson-video-upload: la base no dio el tope ni los tipos permitidos');
+    return reply(deps, request, { error: 'unavailable' }, 502);
+  }
+  if (!limits.extensions.includes(extensionOf(fileName))) {
+    return reply(deps, request, { error: 'type' }, 415);
+  }
+  if (fileSize > limits.maxBytes) return reply(deps, request, { error: 'too_large' }, 413);
 
   // Crear el objeto de video en Bunny. Devuelve su guid
   let videoId: string | null = null;
@@ -410,34 +548,18 @@ export async function handleLessonVideoUpload(
     p_video_id: videoId,
     p_title: title,
   });
-  if (!saved.ok) {
-    try {
-      await deps.fetch(`${BUNNY_API_HOST}/library/${libraryId}/videos/${videoId}`, {
-        method: 'DELETE',
-        headers: { AccessKey: apiKey },
-      });
-    } catch {
+  const job = saved.ok ? asString(saved.data) : null;
+  if (!saved.ok || job === null) {
+    if (!(await deleteBunnyVideo(deps, libraryId, apiKey, videoId))) {
       deps.log('lesson-video-upload: no se pudo borrar el video huérfano en Bunny');
     }
-    return failureOf(deps, request, saved, 'lesson-video-upload');
+    return saved.ok
+      ? reply(deps, request, { error: 'unavailable' }, 502)
+      : failureOf(deps, request, saved, 'lesson-video-upload');
   }
 
   const expires = Math.floor(deps.now() / 1000) + UPLOAD_TTL_SECONDS;
-  const signature = await tusSignature({ libraryId, apiKey, expires, videoId });
-  const out: UploadReply = {
-    videoId,
-    part,
-    tus: {
-      endpoint: BUNNY_TUS_ENDPOINT,
-      headers: {
-        AuthorizationSignature: signature,
-        AuthorizationExpire: String(expires),
-        VideoId: videoId,
-        LibraryId: libraryId,
-      },
-    },
-    expiresAt: new Date(expires * 1000).toISOString(),
-  };
+  const out = await signedUpload({ libraryId, apiKey, videoId, job, part, expires });
   return reply(deps, request, out, 200);
 }
 
@@ -486,7 +608,7 @@ interface VideoJob {
   previousVideoId: string | null;
 }
 
-type BunnyState =
+export type BunnyState =
   | { kind: 'waiting' }
   | { kind: 'processing'; progress: number | null }
   | { kind: 'ready'; seconds: number | null }
@@ -528,11 +650,12 @@ function jobsOf(data: unknown): VideoJob[] {
  * Los estados que documenta Bunny (GET /library/{id}/videos/{id}). 0 creado, 1 subido, 2 procesando, 3 codificando,
  * 4 terminado, 5 error y 6 subida fallida. Solo 4 es terminado. Cualquier otro sigue en camino
  */
-async function askBunny(
-  deps: VideoDeps,
+export async function askBunny(
+  deps: Pick<VideoDeps, 'fetch' | 'log'>,
   libraryId: string,
   apiKey: string,
   videoId: string,
+  what = 'lesson-video-status',
 ): Promise<BunnyState> {
   try {
     const response = await deps.fetch(`${BUNNY_API_HOST}/library/${libraryId}/videos/${videoId}`, {
@@ -540,11 +663,11 @@ async function askBunny(
       headers: { AccessKey: apiKey, accept: 'application/json' },
     });
     if (response.status === 404) {
-      deps.log('lesson-video-status: Bunny no encuentra un video de esta biblioteca');
+      deps.log(`${what}: Bunny no encuentra un video de esta biblioteca`);
       return { kind: 'missing' };
     }
     if (!response.ok) {
-      deps.log(`lesson-video-status: Bunny respondió ${String(response.status)}`);
+      deps.log(`${what}: Bunny respondió ${String(response.status)}`);
       return { kind: 'unknown' };
     }
     const video = asRecord(await response.json());
@@ -556,9 +679,23 @@ async function askBunny(
     const length = numberOf(video.length);
     return { kind: 'ready', seconds: length !== null && length > 0 ? Math.round(length) : null };
   } catch {
-    deps.log('lesson-video-status: no se pudo hablar con Bunny');
+    deps.log(`${what}: no se pudo hablar con Bunny`);
     return { kind: 'unknown' };
   }
+}
+
+/**
+ * Con lo que dijo Bunny, qué se le pide a la base sobre una subida pendiente. null es que todavía no hay nada que resolver.
+ * Lo usan el panel y el reloj, así las dos siguen la misma regla. unmeasured es que ya estaba lista pero sin duración, y
+ * sin una nueva no hay nada que cambiar
+ */
+export function settlementOf(
+  state: BunnyState,
+  unmeasured: boolean,
+): { outcome: 'ready' | 'failed'; seconds: number | null } | null {
+  if (state.kind === 'failed') return { outcome: 'failed', seconds: null };
+  if (state.kind !== 'ready' || (unmeasured && state.seconds === null)) return null;
+  return { outcome: 'ready', seconds: state.seconds };
 }
 
 const VISIBLE_STATES: readonly VideoPartState[] = [
@@ -690,14 +827,9 @@ export async function handleLessonVideoStatus(
     for (const [index, job] of pending.entries()) {
       const state: BunnyState = states[index] ?? { kind: 'unknown' };
       live.set(job.part, state);
-      if (state.kind !== 'ready' && state.kind !== 'failed') continue;
-      if (unmeasured(job) && state.kind === 'ready' && state.seconds === null) continue;
-      const done = await settle(
-        job,
-        state.kind,
-        state.kind === 'ready' ? state.seconds : null,
-        false,
-      );
+      const settlement = settlementOf(state, unmeasured(job));
+      if (settlement === null) continue;
+      const done = await settle(job, settlement.outcome, settlement.seconds, false);
       if (!done.ok) return failureOf(deps, request, done, what);
       changed = true;
     }

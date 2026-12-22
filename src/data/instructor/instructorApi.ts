@@ -11,7 +11,20 @@ import {
   type VideoStatusInput,
 } from '@/data/video/videoStatus';
 import type { StudentDateKind } from '@/data/schemas/studentDates';
-import { requestVideoUpload, uploadVideoDirect } from '@/data/video/videoUpload';
+import {
+  forgetUpload,
+  isSameFile,
+  KEEP_UPLOAD,
+  keepUpload,
+  readKeptUpload,
+  type KeptUpload,
+} from '@/data/video/uploadMemory';
+import { lessonVideoLimits as askVideoLimits } from '@/data/video/videoLimits';
+import {
+  requestVideoUpload,
+  uploadVideoDirect,
+  type UploadRequestFailure,
+} from '@/data/video/videoUpload';
 import {
   EarningsRowSchema,
   LessonDetailSchema,
@@ -1011,8 +1024,8 @@ export async function sweepLessonFiles(cloud: InstructorCloud): Promise<FileResu
   }
 }
 
-export type VideoFailure =
-  'forbidden' | 'not_configured' | 'unauthorized' | 'provider' | 'failed' | 'aborted';
+/** cannot_resume es que la subida que se había cortado ya no se puede seguir. Volver a subirla empieza de cero */
+export type VideoFailure = UploadRequestFailure | 'aborted';
 /**
  * incomplete es que el servidor ya había anotado la subida cuando falló o se canceló. La clase sigue con el video que
  * tenía, pero queda un archivo a medias en Bunny. Con false no quedó nada
@@ -1026,7 +1039,8 @@ export type VideoResult =
 /**
  * Sube el video con la subida de C1, tal cual. lesson-video-upload crea el video en Bunny y anota la subida,
  * y el archivo va directo del navegador a Bunny, sin pasar por nuestro servidor. La clase no cambia aquí. Cambia cuando
- * lesson-video-status ve que Bunny terminó de procesarlo
+ * el servidor ve que Bunny terminó de procesarlo. Si este navegador recuerda una subida cortada de ese mismo archivo, la sigue
+ * donde iba
  */
 export async function uploadLessonVideo(
   cloud: InstructorCloud,
@@ -1040,28 +1054,63 @@ export async function uploadLessonVideo(
     signal?: AbortSignal;
   },
 ): Promise<VideoResult> {
+  const { lessonId, part, file } = input;
+  const kept = readKeptUpload(lessonId, part);
+  // Con otro archivo no se sigue la que se cortó. El servidor la da por cancelada al anotar la nueva y la limpia
+  const resumed = kept !== null && isSameFile(kept, file) ? kept : null;
   // requestVideoUpload solo usa cloud.functions, que InstructorCloud ya trae
   const target = await requestVideoUpload(cloud as SupabaseClient, {
-    lessonId: input.lessonId,
-    part: input.part,
+    lessonId,
+    part,
     title: input.title,
+    file,
+    ...(resumed ? { resume: resumed.job } : {}),
   });
   // Cuando el servidor contesta con un error no guardó nada, y la clase sigue como estaba. El caso que no se puede
   // saber desde aquí es que la respuesta se pierda en el camino después de guardar. Se trata como que no cambió
-  if (!target.ok) return { ok: false, reason: target.reason, incomplete: false };
-  const sent = await uploadVideoDirect(target.target, input.file, {
-    ...(input.onProgress ? { onProgress: input.onProgress } : {}),
+  if (!target.ok) {
+    if (target.reason === 'cannot_resume') forgetUpload(lessonId, part);
+    return { ok: false, reason: target.reason, incomplete: false };
+  }
+  const { job, videoId, expiresAt } = target.target;
+  let memory: KeptUpload | null = resumed;
+  if (!resumed) forgetUpload(lessonId, part);
+  const sent = await uploadVideoDirect(target.target, file, {
+    ...(resumed ? { uploadUrl: resumed.uploadUrl } : {}),
+    onCreated: (uploadUrl) => {
+      if (job === undefined) return;
+      const { name, size, lastModified } = file;
+      memory = { job, uploadUrl, name, size, lastModified, sent: 0, expiresAt };
+      keepUpload(lessonId, part, memory);
+    },
+    onProgress: (done, total) => {
+      if (memory) keepUpload(lessonId, part, { ...memory, sent: done });
+      input.onProgress?.(done, total);
+    },
     ...(input.signal ? { signal: input.signal } : {}),
   });
-  if (sent.ok) return { ok: true };
+  if (sent.ok) {
+    forgetUpload(lessonId, part);
+    return { ok: true };
+  }
+  // Salir de la pantalla o quedarse sin internet la deja lista para seguirla. Cancelarla no
+  const keep =
+    sent.reason === 'network' ||
+    (sent.reason === 'aborted' && input.signal?.reason === KEEP_UPLOAD);
+  if (!keep) forgetUpload(lessonId, part);
   // La firma llegó, así que la subida ya está anotada y el archivo no terminó de llegar
   return {
     ok: false,
-    reason: sent.reason === 'aborted' ? 'aborted' : 'failed',
+    reason:
+      sent.reason === 'aborted' ? 'aborted' : sent.reason === 'gone' ? 'cannot_resume' : 'failed',
     incomplete: true,
-    videoId: target.target.videoId,
+    videoId,
   };
 }
+
+/** El tope y los tipos de video permitidos. null si no se pudieron leer */
+export const lessonVideoLimits = (cloud: InstructorCloud) =>
+  askVideoLimits(cloud as SupabaseClient);
 
 /** En qué va el video nuevo de cada parte de la clase, y confirmarlo, dejarlo o regresar al anterior */
 export const lessonVideoStatus = (cloud: InstructorCloud, input: VideoStatusInput) =>

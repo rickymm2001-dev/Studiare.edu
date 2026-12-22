@@ -111,6 +111,7 @@ pg_migrate() {
   # sales_royalty_rows, admin_sales_by_instructor e instr_earnings_by_month a su versión con el IVA adentro
   # 20270205000001_student_dates va después de 20270121000005, que al repetirse regresa admin_panel_flags a la lista sin
   # studentDates, y al final de todo, porque lee las sanciones y los accesos
+  # 20270207000001_video_sweep no redefine nada. Va al final para probar que se puede repetir
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -216,7 +217,8 @@ pg_migrate() {
     20270204000001_coupon_with_credits \
     20270204000002_credits_wait_for_refunds \
     20270205000001_student_dates \
-    20270206000001_royalty_taxes; do
+    20270206000001_royalty_taxes \
+    20270207000001_video_sweep; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

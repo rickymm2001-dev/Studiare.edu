@@ -17,6 +17,14 @@ import { isFeatureEnabled } from '@/config/featureFlags';
 import type { InstructorApi } from '@/data/instructor/api';
 import { fileLimitBytes, type LessonDetail } from '@/data/instructor/instructorApi';
 import type { ContentStatus } from '@/data/instructor/schemas';
+import { forgetUpload, isSameFile, KEEP_UPLOAD, readKeptUpload } from '@/data/video/uploadMemory';
+import {
+  acceptOf,
+  sizeLabel,
+  typesLabel,
+  videoFileProblem,
+  type VideoLimits,
+} from '@/data/video/videoLimits';
 import type { LessonPlayerProps } from '@/features/video/LessonPlayer';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -380,16 +388,47 @@ function VideoPanel({
   useLeaveGuard(busy);
   // Y la clase no se pasa a otra unidad mientras sube, porque eso volvería a montar este editor
   useScopeBusy(busy);
-  // La subida en curso, para poder cancelarla. Salir de la pantalla también la cancela
+  // El tope y los tipos permitidos. null es que no se han leído, y entonces decide el servidor
+  const [limits, setLimits] = useState<VideoLimits | null>(null);
+  useEffect(() => {
+    if (!editorOpen || limits !== null) return;
+    let alive = true;
+    void api
+      .lessonVideoLimits()
+      .catch(() => null)
+      .then((value) => {
+        if (alive) setLimits(value);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [api, editorOpen, limits]);
+  const problemOf = (candidate: File): string | null => {
+    const problem = limits === null ? null : videoFileProblem(candidate, limits);
+    if (limits === null || problem === null) return null;
+    return problem === 'type'
+      ? copy.videoWrongType(typesLabel(limits))
+      : copy.videoTooLarge(sizeLabel(candidate.size), sizeLabel(limits.maxBytes));
+  };
+  // La subida en curso, para poder cancelarla. Salir de la pantalla la corta sin cancelarla, para poder seguirla después
   const uploadAbort = useRef<AbortController | null>(null);
   useEffect(
     () => () => {
-      uploadAbort.current?.abort();
+      uploadAbort.current?.abort(KEEP_UPLOAD);
     },
     [],
   );
 
   const choose = (chosen: File | null) => {
+    const problem = chosen ? problemOf(chosen) : null;
+    if (problem !== null) {
+      setNote({ kind: 'error', text: problem });
+      reading.current = null;
+      setFile(null);
+      setLength(null);
+      return;
+    }
+    setNote(null);
     setFile(chosen);
     setLength(null);
     if (!chosen) {
@@ -406,6 +445,12 @@ function VideoPanel({
 
   const upload = async () => {
     if (!file || swap.ready !== 'yes') return;
+    // Por si el tope se leyó después de elegir el archivo
+    const problem = problemOf(file);
+    if (problem !== null) {
+      setNote({ kind: 'error', text: problem });
+      return;
+    }
     const partNumber = replaces === '' ? nextPart : Number(replaces);
     // Con un solo video el servidor pone la duración de la clase al hacer el cambio. Con varios la revisa el instructor
     const onlyVideo = new Set([...parts, partNumber]).size === 1;
@@ -445,6 +490,11 @@ function VideoPanel({
       reload();
       return;
     }
+    // Se salió de la pantalla. La subida queda abierta en el servidor para seguirla con el mismo archivo
+    if (controller.signal.reason === KEEP_UPLOAD) {
+      setBusy(false);
+      return;
+    }
     // Si se canceló, la falla puede llegar por otro lado. Para el instructor fue una cancelación
     const cancelled = controller.signal.aborted || result.reason === 'aborted';
     if (!result.incomplete) {
@@ -465,9 +515,18 @@ function VideoPanel({
     setBusy(false);
     setNote({
       kind: 'error',
-      text: copy.videoIncompleteAfter[cancelled ? 'aborted' : 'failed'](partNumber),
+      text:
+        !cancelled && result.reason === 'cannot_resume'
+          ? copy.videoFailed.cannot_resume
+          : copy.videoIncompleteAfter[cancelled ? 'aborted' : 'failed'](partNumber),
     });
   };
+
+  // La subida cortada de la parte elegida, si este navegador la recuerda y sigue abierta en el servidor
+  const cut = swap.parts.find((p) => p.state === 'waiting' && String(p.part) === replaces);
+  const kept = cut && uploading === null ? readKeptUpload(lesson.id, cut.part) : null;
+  const resumable = kept !== null && kept.job === cut?.job ? kept : null;
+  const continues = resumable !== null && file !== null && isSameFile(resumable, file);
 
   const percent = sent && sent.total > 0 ? Math.round((sent.sent / sent.total) * 100) : 0;
   const shown = viewing !== null && videos.some((v) => v.part === viewing) ? viewing : null;
@@ -513,10 +572,14 @@ function VideoPanel({
       )}
       {swap.ready === 'yes' ? (
         <VideoSwapList
+          lessonId={lesson.id}
           parts={swap.parts}
           failure={swap.failure}
           uploading={uploading}
-          run={swap.run}
+          run={(action) => {
+            if (action?.action === 'cancel') forgetUpload(lesson.id, action.part);
+            return swap.run(action);
+          }}
         />
       ) : null}
       {shown !== null ? (
@@ -583,7 +646,7 @@ function VideoPanel({
             <FileChooser
               id={`${labelId}-video`}
               labelledBy={labelId}
-              accept="video/*"
+              accept={acceptOf(limits)}
               disabled={busy}
               fileName={file?.name ?? null}
               chooseText={copy.videoChoose}
@@ -592,6 +655,16 @@ function VideoPanel({
                 choose(chosen ?? null);
               }}
             />
+            {limits ? (
+              <p className="text-sm text-fg-muted">
+                {copy.videoLimits(sizeLabel(limits.maxBytes), typesLabel(limits))}
+              </p>
+            ) : null}
+            {resumable !== null && file !== null && !continues ? (
+              <p role="status" className="text-sm">
+                {copy.videoSwap.keptOther(resumable.name)}
+              </p>
+            ) : null}
             {file && length?.file === file ? (
               <p className="text-sm text-fg-muted">
                 {length.seconds === null
@@ -605,7 +678,11 @@ function VideoPanel({
           ) : null}
           <div>
             <Button disabled={busy || !file || swap.ready !== 'yes'} onClick={() => void upload()}>
-              {uploading !== null ? copy.videoUploading : copy.videoUpload}
+              {uploading !== null
+                ? copy.videoUploading
+                : continues
+                  ? copy.videoContinue
+                  : copy.videoUpload}
             </Button>
             {uploading !== null ? (
               <Button

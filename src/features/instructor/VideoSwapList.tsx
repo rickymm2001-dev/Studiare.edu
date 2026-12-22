@@ -1,5 +1,6 @@
 // Los videos nuevos que todavía no se ven, los que esperan una decisión y los que se pueden regresar al anterior
 import { useState } from 'react';
+import { readKeptUpload } from '@/data/video/uploadMemory';
 import type { VideoStatusResult, VideoSwap } from '@/data/video/videoStatus';
 import { Button } from '@/ui/components/button';
 import { text } from './instructorState';
@@ -8,10 +9,15 @@ import type { SwapAction } from './useVideoSwap';
 const copy = text.lesson.videoSwap;
 const length = text.lesson.videoLength;
 
-function message(swap: VideoSwap): string {
+function message(swap: VideoSwap, lessonId: string): string {
   switch (swap.state) {
-    case 'waiting':
-      return copy.waiting(swap.part);
+    case 'waiting': {
+      // Si este navegador recuerda la subida, se puede seguir donde iba
+      const kept = readKeptUpload(lessonId, swap.part);
+      return kept?.job === swap.job
+        ? copy.waitingKept(swap.part, Math.floor((kept.sent / kept.size) * 100), kept.name)
+        : copy.waiting(swap.part);
+    }
     case 'processing':
       return copy.processing(swap.part, swap.progress);
     case 'review':
@@ -96,11 +102,13 @@ export function VideoSwapClosed({
 }
 
 export function VideoSwapList({
+  lessonId,
   parts,
   failure,
   uploading,
   run,
 }: {
+  lessonId: string;
   parts: readonly VideoSwap[];
   failure: Extract<VideoStatusResult, { ok: false }>['reason'] | null;
   /** El video que esta página está subiendo ahora. Su avance ya se ve en la barra */
@@ -127,7 +135,7 @@ export function VideoSwapList({
       <ul aria-label={copy.listLabel} aria-live="polite" className="flex flex-col gap-2">
         {shown.map((swap) => (
           <li key={swap.part} className="flex flex-wrap items-center gap-2 text-sm">
-            <span>{message(swap)}</span>
+            <span>{message(swap, lessonId)}</span>
             {actionsOf(swap).map(({ action, label }) => (
               <Button
                 key={action}
