@@ -3,7 +3,11 @@
  * tests/fixtures/credit-split-cases.json, así que si una cambia sola, su prueba falla. La app nunca calcula esto, siempre
  * lo pide al servidor
  */
-export type CreditSplit = { use: number[]; total: number; limited: boolean };
+export interface CreditSplit {
+  use: number[];
+  total: number;
+  limited: boolean;
+}
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 
@@ -24,7 +28,9 @@ export function creditSplit(input: {
   if (netTotal > 0 && sum(shares) === netTotal && available >= netTotal) {
     return { use: [...net], total: netTotal, limited: false };
   }
-  const caps = net.map((cents, index) => Math.max(0, Math.min(shares[index] ?? 0, cents - minLine)));
+  const caps = net.map((cents, index) =>
+    Math.max(0, Math.min(shares[index] ?? 0, cents - minLine)),
+  );
   const capTotal = sum(caps);
   const total = Math.max(0, Math.min(available, capTotal, netTotal - minCharge));
   const use = caps.map((cap) => (capTotal > 0 ? Math.floor((total * cap) / capTotal) : 0));

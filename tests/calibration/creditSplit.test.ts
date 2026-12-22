@@ -23,10 +23,7 @@ const fixture = z
   })
   .parse(
     JSON.parse(
-      readFileSync(
-        resolve(import.meta.dirname, '../fixtures/credit-split-cases.json'),
-        'utf8',
-      ),
+      readFileSync(resolve(import.meta.dirname, '../fixtures/credit-split-cases.json'), 'utf8'),
     ),
   );
 

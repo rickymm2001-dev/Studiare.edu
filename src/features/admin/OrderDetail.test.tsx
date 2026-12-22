@@ -146,9 +146,7 @@ describe('el detalle de una compra', () => {
   });
 
   it('una compra que cubrieron los créditos no manda a buscar nada en la pasarela', async () => {
-    const found = one(() =>
-      Promise.resolve(ok(DETAIL({ chargedMxn: 0, creditsAppliedMxn: 2.5 }))),
-    );
+    const found = one(() => Promise.resolve(ok(DETAIL({ chargedMxn: 0, creditsAppliedMxn: 2.5 }))));
     const { region } = await open(found);
     const inside = within(region);
     expect(await inside.findByText(copy.creditsMethod)).toBeInTheDocument();
