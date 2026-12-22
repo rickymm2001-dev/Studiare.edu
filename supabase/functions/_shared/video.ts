@@ -499,7 +499,11 @@ export async function handleLessonVideoUpload(
 
   // El tamaño y el tipo que dice el navegador, antes de gastar nada en Bunny. La página ya los revisó con los mismos
   // números. Lo que Bunny recibe no pasa por aquí, así que quien altere la página puede mentir sobre el tamaño
-  if (typeof fileSize !== 'number' || !Number.isSafeInteger(fileSize) || fileSize <= 0) {
+  // La página de antes no manda ni el nombre ni el tamaño, y se acepta para que se pueda publicar en cualquier orden. No abre
+  // nada que no estuviera abierto, porque los dos los declara el navegador. Con uno solo, o con uno mal, se rechaza
+  const undeclared = body.fileName === undefined && fileSize === undefined;
+  if (undeclared) deps.log('lesson-video-upload: la página no dijo el nombre ni el tamaño');
+  else if (typeof fileSize !== 'number' || !Number.isSafeInteger(fileSize) || fileSize <= 0) {
     return reply(deps, request, { error: 'invalid' }, 400);
   }
   const policy = await deps.serviceRpc('lesson_video_limits', {});
@@ -509,10 +513,11 @@ export async function handleLessonVideoUpload(
     deps.log('lesson-video-upload: la base no dio el tope ni los tipos permitidos');
     return reply(deps, request, { error: 'unavailable' }, 502);
   }
-  if (!limits.extensions.includes(extensionOf(fileName))) {
+  if (!undeclared && !limits.extensions.includes(extensionOf(fileName))) {
     return reply(deps, request, { error: 'type' }, 415);
   }
-  if (fileSize > limits.maxBytes) return reply(deps, request, { error: 'too_large' }, 413);
+  if (typeof fileSize === 'number' && fileSize > limits.maxBytes)
+    return reply(deps, request, { error: 'too_large' }, 413);
 
   // Crear el objeto de video en Bunny. Devuelve su guid
   let videoId: string | null = null;

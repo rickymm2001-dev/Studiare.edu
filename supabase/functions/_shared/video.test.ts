@@ -522,6 +522,8 @@ describe('lesson-video-upload', () => {
       [{ fileName: 'apuntes.pdf', fileSize: 10 }, 415, 'type'],
       [{ fileName: 'clase', fileSize: 10 }, 415, 'type'],
       [{ fileName: 'clase.mp4' }, 400, 'invalid'],
+      [{ fileSize: 10 }, 415, 'type'],
+      [{ fileName: 'clase.mp4', fileSize: null }, 400, 'invalid'],
       [{ fileName: 'clase.mp4', fileSize: 0 }, 400, 'invalid'],
       [{ fileName: 'clase.mp4', fileSize: '10' }, 400, 'invalid'],
     ];
@@ -536,6 +538,15 @@ describe('lesson-video-upload', () => {
     const upper = harness();
     const ok = post({ lessonId: LESSON, fileName: 'CLASE.MOV', fileSize: 1 });
     expect((await handleLessonVideoUpload(ok, upper.deps)).status).toBe(200);
+  });
+
+  it('la página de antes, que no manda ni el nombre ni el tamaño, sigue subiendo y queda en el registro', async () => {
+    const h = harness();
+    const logs: string[] = [];
+    const deps = { ...h.deps, log: (message: string) => logs.push(message) };
+    const response = await handleLessonVideoUpload(post({ lessonId: LESSON, part: 1 }), deps);
+    expect(response.status).toBe(200);
+    expect(logs.join(' ')).toContain('no dijo el nombre ni el tamaño');
   });
 
   it('sin saber el tope no se acepta nada', async () => {

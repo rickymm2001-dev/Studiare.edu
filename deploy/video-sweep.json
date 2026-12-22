@@ -1,5 +1,5 @@
 {
-  "description": "Video de principio a fin. El video entra solo aunque nadie tenga abierta la página, una subida cortada se puede seguir, y el tope de tamaño y los tipos permitidos salen de la base. Trae una migración y tres funciones, y nada más. No toca correos, cobros ni las funciones retiradas del ENARM. Va después del plan video. La página nueva se puede publicar antes, y conviene, porque la función lesson-video-upload nueva pide el tamaño del archivo y una página de antes no lo manda. Detalle en docs/VIDEO.md. Pide el sí de Ricardo",
+  "description": "Video de principio a fin. El video entra solo aunque nadie tenga abierta la página, una subida cortada se puede seguir, y el tope de tamaño y los tipos permitidos salen de la base. Trae una migración y tres funciones, y nada más. No toca correos, cobros ni las funciones retiradas del ENARM. Va después del plan video. La página nueva se puede publicar antes o después de las funciones. Mientras siga la de antes, que no manda el nombre ni el tamaño del archivo, la subida se acepta sin revisar el tope. Detalle en docs/VIDEO.md. Pide el sí de Ricardo",
   "migrations": [
     {
       "file": "supabase/migrations/20270207000001_video_sweep.sql",

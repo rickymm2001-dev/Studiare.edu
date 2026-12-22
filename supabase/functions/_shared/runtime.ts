@@ -48,6 +48,7 @@ import type { MonitoringTestDeps } from './monitoringTest.ts';
 import { rateLimitRpc, type RateLimitSource } from './rateLimit.ts';
 import type { LessonFileUploadDeps } from './lessonFileUpload.ts';
 import { createResendSender } from './resend.ts';
+import { rpcBody } from './rpcBody.ts';
 import type { SendEmailsDeps } from './sendEmails.ts';
 import type { UnsubscribeDeps } from './unsubscribe.ts';
 import type { VideoSweepDeps } from './videoSweep.ts';
@@ -446,7 +447,7 @@ async function rpcAsService(
       headers: { ...serviceHeaders(supabase.serviceKey), 'content-type': 'application/json' },
       body: JSON.stringify(args),
     });
-    if (reply.ok) return { ok: true, data: await reply.json() };
+    if (reply.ok) return { ok: true, data: await rpcBody(reply) };
     let code = '';
     try {
       const body: unknown = await reply.json();

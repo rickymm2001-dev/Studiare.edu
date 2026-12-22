@@ -38,7 +38,9 @@
 --     alter table public.lesson_video_jobs drop column checked_at, drop column orphan_checked_at;
 --     delete from public.platform_settings where key = 'lesson_video_policy';
 --     delete from vault.secrets where name = 'video_tick_secret';
---   Antes se regresa la función lesson-video-upload a su versión anterior, porque la nueva pide lesson_video_limits
+--   Antes se regresa la función lesson-video-upload a su versión anterior, porque la nueva pide lesson_video_limits, y se borra
+--   la función lesson-video-sweep, que se queda sin quien la llame
+--     supabase functions delete lesson-video-sweep
 --
 -- Es idempotente. Sin drop ni delete, y no redefine nada de otra migración
 

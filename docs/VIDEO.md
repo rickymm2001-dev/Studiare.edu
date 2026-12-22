@@ -213,7 +213,7 @@ En Administración, Cursos y precios, Pasar los videos a Bunny (src/features/adm
 
 ## 13. La subida de principio a fin
 
-Migración 20270207000001_video_sweep.sql y función lesson-video-sweep, con lesson-video-status y lesson-video-upload, en el plan deploy/video-sweep.json. Sin aplicar ni publicar. Piden el sí de Ricardo. El orden es la migración, después la página y al final las tres funciones. La función nueva de subida pide el tamaño del archivo, y una página de antes no lo manda.
+Migración 20270207000001_video_sweep.sql y función lesson-video-sweep, con lesson-video-status y lesson-video-upload, en el plan deploy/video-sweep.json. Sin aplicar ni publicar. Piden el sí de Ricardo. Primero va la migración. La página y las tres funciones pueden ir después en cualquier orden. Una página de antes no manda el nombre ni el tamaño del archivo, y su subida se acepta sin revisar el tope.
 
 - El video entra solo. Cada 3 minutos Cron revisa si hay subidas abiertas de los últimos 7 días y solo entonces llama a lesson-video-sweep. La función le pregunta a Bunny y decide con settlementOf, la misma regla del panel. Una duración que no cuadra espera a una persona, y una falla queda como fallida
 - Una subida cortada se sigue. El navegador guarda en localStorage de cuál subida se trata, la dirección en Bunny, el nombre, el tamaño y la fecha del archivo, y cuánto lleva (src/data/video/uploadMemory.ts). No guarda la firma ni el id del video. Al elegir el mismo archivo, el servidor revisa el permiso, vuelve a firmar y la página manda solo lo que falta
