@@ -513,7 +513,8 @@ describe('loadMyOrders y pendingOrders', () => {
       reason: 'device',
     });
     expect(
-      await loadMyOrders(cloudWith({ data: [orderRow({ charged_mxn: 1 })], error: null }).cloud),
+      // Cobrar más que el precio de lista no cuadra nunca. Cobrar menos sí puede, por el cupón
+      await loadMyOrders(cloudWith({ data: [orderRow({ charged_mxn: 1001 })], error: null }).cloud),
     ).toEqual({ ok: false, reason: 'failed' });
     expect(await loadMyOrders(cloudWith(new Error('red')).cloud)).toEqual({
       ok: false,
