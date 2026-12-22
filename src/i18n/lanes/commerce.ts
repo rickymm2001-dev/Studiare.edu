@@ -81,6 +81,9 @@ export const commerceLaneText = {
       body: 'Es de una compra tuya con alguno de estos cursos. Puedes seguir con ese pago o cancelarlo y pagar lo que tienes aquí.',
       paidAlready:
         'Si ya la pagaste, no la canceles. Un pago en OXXO puede tardar hasta 3 días en verse aquí.',
+      coupon: 'Si esa compra tenía un cupón, al cancelarla tienes que volver a escribirlo.',
+      failed:
+        'No pudimos confirmar que ese pago se canceló. Puede que ya esté hecho o en camino. Tu carrito sigue igual. Revisa cómo va ese pago antes de intentarlo de nuevo.',
       follow: 'Ver ese pago',
       discard: 'No la voy a pagar, cancelarla y seguir',
     },
@@ -197,6 +200,8 @@ export const commerceLaneText = {
     expiresLabel: 'Vence',
     method: 'Forma de pago',
     noMethod: 'Sin definir',
+    /** En lugar de la forma de pago, cuando los créditos cubrieron toda la compra */
+    creditsMethod: 'Con tus créditos',
     amount: 'Monto',
     status: {
       pending: 'Pendiente',
@@ -228,7 +233,10 @@ export const commerceLaneText = {
     untitled: 'Curso',
     confirmTitle: 'Confirma tu solicitud',
     confirmBody:
-      'Revisaremos tu solicitud. Si se aprueba, el dinero regresa a tu forma de pago y se desactiva tu acceso a lo que devuelves. Si pagaste en OXXO o por transferencia, puede que te escribamos para pedirte una cuenta a la cual devolverlo.',
+      'Revisaremos tu solicitud. Si se aprueba, el dinero regresa a tu forma de pago y se desactiva tu acceso a lo que devuelves. Si pagaste en OXXO o por transferencia, puede que te escribamos para pedirte una cuenta a la cual devolverlo. Los créditos que usaste regresan a tu saldo con su misma fecha de vencimiento, no en dinero.',
+    /** Una compra que se cubrió completa con créditos */
+    confirmBodyCredits:
+      'Revisaremos tu solicitud. Si se aprueba, los créditos que usaste regresan a tu saldo con su misma fecha de vencimiento y se desactiva tu acceso a lo que devuelves. Como no pagaste dinero, no hay dinero que devolver.',
     reasonLabel: 'Cuéntanos por qué lo pides',
     reasonHint: 'Es obligatorio. Nos ayuda a revisar tu solicitud.',
     send: 'Enviar solicitud',
@@ -318,6 +326,10 @@ export const commerceLaneText = {
         `Rechazar la solicitud de ${student} por ${title}`,
       approveDone:
         'Solicitud aprobada. Falta devolver el dinero, sigue en Aprobadas o en Transferencias pendientes.',
+      /** Una compra cubierta completa con créditos. No hay dinero que devolver y todo queda hecho al aprobar */
+      approveCreditsDone:
+        'Solicitud aprobada. Los créditos regresaron al saldo del alumno y ya se quitó su acceso. No hay dinero que devolver.',
+      paidWithCredits: 'Pagó con créditos. Al aprobar regresan a su saldo, sin mover dinero',
       rejectDone: 'Solicitud rechazada. El alumno conserva su acceso.',
       transferDone: 'Transferencia registrada. Ya se quitó el acceso del alumno.',
       dismissDone: 'El aviso quedó descartado y con tu motivo en la bitácora.',

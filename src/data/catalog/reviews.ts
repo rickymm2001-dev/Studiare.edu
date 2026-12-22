@@ -6,6 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { DbTimestampSchema } from '@/data/schemas/catalog';
+import { isHttpsUrl } from './httpsUrl';
 import { classifySessionError, type SessionFailure } from './rpcError';
 
 /** Largo máximo del comentario, el mismo tope de la base */
@@ -140,16 +141,6 @@ export async function saveReview(
 // ---------------------------------------------------------------------------------------------------
 // Asesorías
 // ---------------------------------------------------------------------------------------------------
-
-/** Solo https, sin espacios. La base ya lo exige, y aquí se vuelve a revisar antes de poner el enlace */
-function isHttpsUrl(value: string): boolean {
-  if (/\s/.test(value)) return false;
-  try {
-    return new URL(value).protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 const BookingUrlSchema = z.string().max(300).refine(isHttpsUrl);
 

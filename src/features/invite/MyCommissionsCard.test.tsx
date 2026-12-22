@@ -96,7 +96,7 @@ describe('MyCommissionsCard', () => {
 
   it('el saldo es la cifra principal y lo demás va chico debajo', async () => {
     render(<MyCommissionsCard load={() => Promise.resolve(promoter())} />);
-    expect(await screen.findByText(text.toCollect('$30.00'))).toBeInTheDocument();
+    expect(await screen.findByText(text.toCollect('30 MXN'))).toBeInTheDocument();
   });
 
   it('en el teléfono los movimientos son tarjetas con etiqueta y valor', async () => {
@@ -114,7 +114,7 @@ describe('MyCommissionsCard', () => {
     expect(screen.getByText(text.status.pending, { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByText(text.status.reversed)).toBeInTheDocument();
     expect(screen.getByText(text.status.paid, { selector: 'span' })).toBeInTheDocument();
-    expect(screen.getByText(text.toCollect('$30.00'))).toBeInTheDocument();
+    expect(screen.getByText(text.toCollect('30 MXN'))).toBeInTheDocument();
     expect(screen.queryByText(text.inactive)).not.toBeInTheDocument();
     // Ninguna palabra de quien compró
     expect(document.body.textContent).not.toMatch(/correo|compr[oó] |alumno|orden/i);
@@ -142,7 +142,7 @@ describe('MyCommissionsCard', () => {
     await waitFor(() => {
       expect(load).toHaveBeenCalledWith(3 + MY_COMMISSIONS_PAGE);
     });
-    expect(await screen.findByText(/\$14\.00/)).toBeInTheDocument();
+    expect(await screen.findByText(/14 MXN/)).toBeInTheDocument();
     expect(screen.getAllByRole('row')).toHaveLength(5);
     vi.unstubAllGlobals();
     expect(screen.queryByRole('button', { name: text.more })).not.toBeInTheDocument();

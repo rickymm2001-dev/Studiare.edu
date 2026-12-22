@@ -4,19 +4,29 @@ import { describe, expect, it } from 'vitest';
 import { FEATURE_FLAGS, FEATURE_FLAG_NAMES, type FlagDef } from '@/config/featureFlags';
 import { HIDDEN_FLAGS, PANEL_FLAGS, SERVER_READ_FLAGS, flagRows } from './flagCatalog';
 
-const MIGRATION = readFileSync(
-  resolve(process.cwd(), 'supabase/migrations/20270121000005_admin_settings_panel.sql'),
-  'utf8',
-);
+const MIGRATIONS = resolve(process.cwd(), 'supabase/migrations');
+const DEFINITION = 'create or replace function public.admin_panel_flags()';
+
+/** La última migración que define admin_panel_flags. Es la que queda en la base */
+function lastDefinition(): string {
+  const files = readdirSync(MIGRATIONS)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()
+    .reverse();
+  for (const name of files) {
+    const sql = readFileSync(resolve(MIGRATIONS, name), 'utf8');
+    const start = sql.indexOf(DEFINITION);
+    if (start >= 0) return sql.slice(start);
+  }
+  throw new Error('Ninguna migración define admin_panel_flags');
+}
 
 /** La lista que la base tiene en admin_panel_flags, leída del texto de la migración */
 function serverFlags(): string[] {
-  const start = MIGRATION.indexOf('function public.admin_panel_flags()');
-  const open = MIGRATION.indexOf('select array[', start);
-  const close = MIGRATION.indexOf(']::text[]', open);
-  return [...MIGRATION.slice(open, close).matchAll(/'([A-Za-z]+)'/g)].map(
-    (match) => match[1] ?? '',
-  );
+  const sql = lastDefinition();
+  const open = sql.indexOf('select array[');
+  const close = sql.indexOf(']::text[]', open);
+  return [...sql.slice(open, close).matchAll(/'([A-Za-z]+)'/g)].map((match) => match[1] ?? '');
 }
 
 /**

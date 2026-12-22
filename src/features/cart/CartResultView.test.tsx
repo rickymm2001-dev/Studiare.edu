@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // La pantalla de resultado de una compra con carrito (?carrito=), con my_checkout_status simulado
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckoutStatus, CheckoutStatusResult } from '@/data/commerce/cartCheckout';
 import { addToCart, readCart, resetCartMemory } from '@/data/commerce/cartStore';
+import { discardState, rememberVoucherDiscard } from '@/data/commerce/voucherDiscard';
 import { PurchaseResultScreen } from '@/features/purchase/PurchaseResultScreen';
 import { t } from '@/i18n/es-MX';
 import { CartResultView } from './CartResultView';
@@ -387,11 +388,116 @@ describe('compra con carrito en espera', () => {
       }),
     });
     expect(await screen.findByText(result.canceledTitle)).toBeVisible();
+    // El curso no dice que espera un pago que el alumno acaba de cancelar
+    expect(screen.getByText(copy.itemInactive)).toBeVisible();
+    expect(screen.queryByText(copy.itemWaiting)).toBeNull();
     expect(screen.getByRole('link', { name: copy.backToCart })).toHaveAttribute(
       'href',
       t.lanes.cart.paths.cart,
     );
     expect(readCart()).toEqual([A, B]);
+  });
+});
+
+describe('cancelar la ficha desde la espera del pago', () => {
+  const waitingText = t.lanes.commerce.purchase.waitingVoucher;
+  const voucher = () =>
+    loader({
+      ok: true,
+      checkout: checkout({
+        status: 'pending',
+        method: 'mercadopago',
+        paidAt: null,
+        expiresAt: '2027-02-01T10:00:00Z',
+        items: [item(A, 'Anatomía del tórax', false, 'pending')],
+      }),
+    });
+  function CartProbe() {
+    return <p data-testid="estado">{JSON.stringify(useLocation().state)}</p>;
+  }
+  const mountRoutes = (props: Partial<React.ComponentProps<typeof CartResultView>> = {}) =>
+    render(
+      <MemoryRouter initialEntries={['/espera']}>
+        <Routes>
+          <Route
+            path="/espera"
+            element={
+              <CartResultView
+                checkoutId={CHECKOUT}
+                intervalMs={5}
+                now={now}
+                loadInstructions={noSlips}
+                load={voucher()}
+                {...props}
+              />
+            }
+          />
+          <Route path={t.lanes.cart.paths.cart} element={<CartProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it('regresa el curso al carrito y lleva al aviso que la cancela, con la advertencia a la vista', async () => {
+    rememberVoucherDiscard();
+    mountRoutes();
+    const button = await screen.findByRole('button', { name: waitingText.discard });
+    expect(screen.getByText(waitingText.paidAlready)).toBeVisible();
+    expect(readCart()).toEqual([B]);
+    fireEvent.click(button);
+    expect(screen.getByTestId('estado')).toHaveTextContent(JSON.stringify(discardState(CHECKOUT)));
+    expect(readCart()).toEqual([B, A]);
+  });
+
+  it('otra pestaña en espera no le vacía el carrito a quien lo va a cancelar, y al pagarse sí lo quita', async () => {
+    const waitingCheckout = checkout({
+      status: 'pending',
+      method: 'mercadopago',
+      paidAt: null,
+      expiresAt: '2027-02-01T10:00:00Z',
+      items: [item(A, 'Anatomía del tórax', false, 'pending')],
+    });
+    let current = waitingCheckout;
+    const load = vi.fn(() => Promise.resolve({ ok: true as const, checkout: current }));
+    mountRoutes({ load });
+    await waitFor(() => {
+      expect(readCart()).toEqual([B]);
+    });
+    // Desde otra pestaña el alumno regresa el curso al carrito
+    addToCart(A);
+    const seen = load.mock.calls.length;
+    await waitFor(() => {
+      expect(load.mock.calls.length).toBeGreaterThan(seen + 1);
+    });
+    expect(readCart()).toEqual([B, A]);
+    current = checkout({ items: [item(A, 'Anatomía del tórax', true)] });
+    await waitFor(() => {
+      expect(readCart()).toEqual([B]);
+    });
+  });
+
+  it('si el servidor no ha demostrado que sabe cancelar, no se ofrece', async () => {
+    mountRoutes();
+    expect(await screen.findByText(result.pendingTitle)).toBeVisible();
+    expect(screen.queryByRole('button', { name: waitingText.discard })).toBeNull();
+    expect(screen.queryByText(waitingText.paidAlready)).toBeNull();
+  });
+
+  it('con el pago recién hecho, sin ficha todavía, tampoco se ofrece', async () => {
+    rememberVoucherDiscard();
+    mountRoutes({
+      load: loader({
+        ok: true,
+        checkout: checkout({
+          status: 'pending',
+          method: 'mercadopago',
+          paidAt: null,
+          expiresAt: '2027-01-30T11:00:00Z',
+          items: [item(A, 'Anatomía del tórax', false, 'pending')],
+        }),
+      }),
+    });
+    expect(await screen.findByText(result.pendingTitle)).toBeVisible();
+    expect(screen.queryByRole('button', { name: waitingText.discard })).toBeNull();
   });
 });
 

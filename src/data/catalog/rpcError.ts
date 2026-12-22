@@ -29,3 +29,10 @@ export function classifySessionError(error: unknown): SessionFailure {
   }
   return 'failed';
 }
+
+/** PostgREST contesta PGRST202 (y 404) cuando la base no tiene la función. Pasa mientras no se aplique la migración */
+export function isMissingFunction(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { code, status } = error as { code?: unknown; status?: unknown };
+  return code === 'PGRST202' || code === '42883' || status === 404;
+}

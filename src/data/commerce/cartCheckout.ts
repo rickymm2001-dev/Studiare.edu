@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { isAllowedCheckoutUrl } from '@/data/payments/checkout';
 import { functionErrorBody } from '@/data/payments/functionError';
 import { CART_METHODS, deniedReason, type CartMethod } from './courseCheckout';
+import { forgetVoucherDiscard, rememberVoucherDiscard } from './voucherDiscard';
 
 export { CART_METHODS, type CartMethod };
 
@@ -49,10 +50,20 @@ export interface QuoteLine {
 /** Los créditos por invitar que la base deja usar en este carrito. 1 crédito vale 1 peso */
 export interface QuoteCredits {
   availableMxn: number;
-  /** Los que caben en esta compra, con sus topes. Cero con un cupón */
+  /** Los que caben en esta compra, con sus topes y sobre el precio ya descontado con el cupón */
   usableMxn: number;
-  /** Qué parte del precio se puede cubrir, en por ciento */
+  /** Qué parte de lo que queda por pagar se puede cubrir, en por ciento */
   maxSharePercent: number;
+  /**
+   * El servidor ya junta los créditos con un cupón (20270204000001). Con la base de antes es false y el carrito enseña la regla
+   * de antes
+   */
+  withCoupon: boolean;
+  /**
+   * El cobro mínimo de una compra, solo si por él no cupieron más créditos. Lo que falta por pagar es 0 o llega al mínimo,
+   * nunca algo que la pasarela no cobre
+   */
+  heldForMinMxn?: number;
 }
 
 export interface CartQuote {
@@ -60,7 +71,7 @@ export interface CartQuote {
   listMxn: number;
   discountMxn: number;
   chargedMxn: number;
-  /** El total en centavos, el que se manda de vuelta como expectedTotalCents */
+  /** El total en centavos, el que se manda de vuelta como expectedTotalCents. 0 si los créditos lo cubrieron todo */
   amountCents: number;
   couponCode: string | null;
   /** Los créditos que ya están restados del total. Cero si no se usan */
@@ -90,6 +101,8 @@ export type QuoteFailure =
       couponReason?: CartCouponReason;
       maxItems?: number;
       minChargeMxn?: number;
+      /** Con min_charge, los créditos que alcanzan para cubrir toda la compra y salir del bloqueo */
+      credits?: QuoteCredits;
       oxxoMaxMxn: number | null;
     }
   | { ok: false; reason: 'unauthorized' | 'device' | 'failed' };
@@ -108,19 +121,35 @@ const QuoteLineSchema = z.object({
   charged_mxn: Num,
 });
 
+const CreditsSchema = z.object({
+  available_mxn: Num,
+  usable_mxn: Num,
+  max_share_percent: Num,
+  // Los dos llegan desde 20270204000001. limited_by_min viene siempre, así que también dice que la regla nueva está activa
+  limited_by_min: z.boolean().optional(),
+  min_charge_mxn: NullableNum,
+});
+
+const creditsOf = (row: z.infer<typeof CreditsSchema>): QuoteCredits => ({
+  availableMxn: row.available_mxn,
+  usableMxn: row.usable_mxn,
+  maxSharePercent: row.max_share_percent,
+  withCoupon: row.limited_by_min !== undefined,
+  ...(row.limited_by_min === true && typeof row.min_charge_mxn === 'number'
+    ? { heldForMinMxn: row.min_charge_mxn }
+    : {}),
+});
+
 const QuoteOkSchema = z.object({
   ok: z.literal(true),
   lines: z.array(QuoteLineSchema).min(1),
   list_total_mxn: Num,
   discount_total_mxn: Num,
   charged_total_mxn: Num,
-  amount_cents: z.coerce.number().int().positive(),
+  amount_cents: z.coerce.number().int().nonnegative(),
   coupon_code: z.string().nullable().optional(),
   credits_total_mxn: Num.optional(),
-  credits: z
-    .object({ available_mxn: Num, usable_mxn: Num, max_share_percent: Num })
-    .nullable()
-    .optional(),
+  credits: CreditsSchema.nullable().optional(),
   oxxo_max_mxn: NullableNum,
 });
 
@@ -143,6 +172,7 @@ const QuoteRejectedSchema = z.object({
   coupon_reason: z.string().optional(),
   max_items: Num.optional(),
   min_charge_mxn: Num.optional(),
+  credits: CreditsSchema.nullable().optional(),
   oxxo_max_mxn: NullableNum,
 });
 
@@ -189,13 +219,7 @@ export async function quoteCart(
           amountCents: data.amount_cents,
           couponCode: data.coupon_code ?? null,
           creditsMxn: data.credits_total_mxn ?? 0,
-          credits: data.credits
-            ? {
-                availableMxn: data.credits.available_mxn,
-                usableMxn: data.credits.usable_mxn,
-                maxSharePercent: data.credits.max_share_percent,
-              }
-            : null,
+          credits: data.credits ? creditsOf(data.credits) : null,
           oxxoMaxMxn: data.oxxo_max_mxn ?? null,
         },
       };
@@ -214,6 +238,7 @@ export async function quoteCart(
       ...(reason === 'coupon_invalid' ? { couponReason: couponReason ?? 'not_found' } : {}),
       ...(data.max_items !== undefined ? { maxItems: data.max_items } : {}),
       ...(data.min_charge_mxn !== undefined ? { minChargeMxn: data.min_charge_mxn } : {}),
+      ...(data.credits ? { credits: creditsOf(data.credits) } : {}),
       oxxoMaxMxn: data.oxxo_max_mxn ?? null,
     };
   } catch {
@@ -261,6 +286,8 @@ const KNOWN: readonly CartCheckoutFailureReason[] = [
 
 export type CartCheckoutResult =
   | { ok: true; kind: 'open'; checkoutId: string; url: string }
+  /** El cupón y los créditos la dejaron en 0. No hubo pasarela y el acceso ya está dado */
+  | { ok: true; kind: 'paid'; checkoutId: string }
   | {
       ok: true;
       kind: 'pending_payment';
@@ -297,6 +324,7 @@ function waitingOf(body: Record<string, unknown> | null): WaitingVoucher | null 
 }
 
 const OpenSchema = z.object({ status: z.literal('open'), checkoutId: z.uuid(), url: z.string() });
+const PaidSchema = z.object({ status: z.literal('paid'), checkoutId: z.uuid() });
 const WalletSchema = z.object({
   status: z.literal('wallet'),
   checkoutId: z.uuid(),
@@ -307,6 +335,8 @@ const PendingSchema = z.object({
   checkoutId: z.uuid(),
   method: z.enum(CART_METHODS),
   voucher: z.literal(true).optional(),
+  /** La base ya sabe reemplazar una compra en espera. Sin esto no se ofrece cancelar fuera del carrito */
+  canReplace: z.literal(true).optional(),
 });
 
 export interface CartCheckoutInput {
@@ -409,6 +439,9 @@ export async function startCartCheckout(
       const couponReason = asCouponReason(body?.couponReason);
       const productId = typeof body?.productId === 'string' ? body.productId : null;
       const waiting = reason === 'pending_overlap' ? waitingOf(body) : null;
+      // Este voucher solo sale cuando la base dijo cuál compra estorba, así que ya sabe reemplazarla
+      if (waiting) rememberVoucherDiscard();
+      else if (input.discardCheckoutId && reason === 'pending_overlap') forgetVoucherDiscard();
       return {
         ok: false,
         reason,
@@ -440,8 +473,15 @@ export async function startCartCheckout(
         clientSecret: wallet.data.clientSecret,
       };
     }
+    const paid = PaidSchema.safeParse(reply.data);
+    if (paid.success) {
+      if (release) writeRelease(null);
+      return { ok: true, kind: 'paid', checkoutId: paid.data.checkoutId };
+    }
     const pending = PendingSchema.safeParse(reply.data);
     if (pending.success) {
+      if (pending.data.canReplace) rememberVoucherDiscard();
+      else if (input.discardCheckoutId) forgetVoucherDiscard();
       return {
         ok: true,
         kind: 'pending_payment',

@@ -37,6 +37,7 @@ const KEYS = [
   'reorderQuestions',
   'listStudents',
   'listAllStudents',
+  'listStudentDates',
   'listSales',
   'salesByMonth',
   'earningsByMonth',
@@ -48,6 +49,7 @@ const KEYS = [
   'removeLessonFile',
   'sweepLessonFiles',
   'uploadLessonVideo',
+  'lessonVideoStatus',
 ] as const satisfies readonly (keyof typeof calls)[];
 
 type ApiKey = (typeof KEYS)[number];
@@ -64,6 +66,7 @@ export function createInstructorApi(getCloud: () => Promise<SupabaseClient | nul
         // Las subidas tienen su propia forma de falla. El resto usa la de las funciones de la base
         if (key === 'uploadLessonFile' || key === 'removeLessonFile' || key === 'sweepLessonFiles')
           return { ok: false, reason: 'failed' };
+        if (key === 'lessonVideoStatus') return { ok: false, reason: 'failed' };
         if (key === 'uploadLessonVideo') return { ok: false, reason: 'failed', incomplete: false };
         const none: InstructorResult<never> = { ok: false, reason: 'network' };
         return none;

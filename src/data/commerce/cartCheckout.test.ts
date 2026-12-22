@@ -98,12 +98,82 @@ describe('quoteCart', () => {
       availableMxn: 120.5,
       usableMxn: 30,
       maxSharePercent: 50,
+      // La base de antes no manda limited_by_min
+      withCoupon: false,
     });
     await quoteCart(cloud, [A], null, false);
     expect(cloud.rpc).toHaveBeenLastCalledWith(
       'quote_course_cart',
       expect.objectContaining({ p_use_credits: false }),
     );
+  });
+
+  it('lee un total en 0 con cupón y créditos, y el mínimo solo cuando frenó los créditos', async () => {
+    const credits = {
+      available_mxn: 500,
+      usable_mxn: 140,
+      max_share_percent: 100,
+      limited_by_min: false,
+      min_charge_mxn: 20,
+    };
+    const zero = await quoteCart(
+      rpcCloud({
+        data: {
+          ...okReply,
+          credits_total_mxn: 140,
+          charged_total_mxn: '0.00',
+          amount_cents: 0,
+          credits,
+        },
+      }),
+      [A, B],
+      'PRUEBA10',
+      true,
+    );
+    expect(zero.ok && zero.quote.amountCents).toBe(0);
+    expect(zero.ok && zero.quote.chargedMxn).toBe(0);
+    expect(zero.ok && zero.quote.couponCode).toBe('PRUEBA10');
+    expect(zero.ok && zero.quote.creditsMxn).toBe(140);
+    expect(zero.ok && zero.quote.credits).toEqual({
+      availableMxn: 500,
+      usableMxn: 140,
+      maxSharePercent: 100,
+      withCoupon: true,
+    });
+    const held = await quoteCart(
+      rpcCloud({ data: { ...okReply, credits: { ...credits, limited_by_min: true } } }),
+      [A, B],
+      'PRUEBA10',
+      true,
+    );
+    expect(held.ok && held.quote.credits?.heldForMinMxn).toBe(20);
+  });
+
+  it('un total bajo el mínimo trae los créditos con los que se cubre completo', async () => {
+    const result = await quoteCart(
+      rpcCloud({
+        data: {
+          ok: false,
+          reason: 'min_charge',
+          min_charge_mxn: 20,
+          credits: {
+            available_mxn: 50,
+            usable_mxn: 15,
+            max_share_percent: 100,
+            limited_by_min: false,
+            min_charge_mxn: 20,
+          },
+        },
+      }),
+      [A],
+      'PRUEBA10',
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      reason: 'min_charge',
+      minChargeMxn: 20,
+      credits: { availableMxn: 50, usableMxn: 15, maxSharePercent: 100, withCoupon: true },
+    });
   });
 
   it('con los créditos apagados en el servidor quedan en null', async () => {
@@ -228,6 +298,13 @@ describe('startCartCheckout', () => {
       data: { status: 'open', checkoutId: CHECKOUT, url: 'https://malo.com/pagar' },
     });
     expect(await startCartCheckout(cloud, input)).toEqual({ ok: false, reason: 'unsafe_url' });
+  });
+
+  it('una compra en 0 vuelve pagada, sin dirección a la que ir', async () => {
+    const cloud = rpcCloud({ data: { status: 'paid', checkoutId: CHECKOUT } });
+    expect(
+      await startCartCheckout(cloud, { ...input, expectedTotalCents: 0, useCredits: true }),
+    ).toEqual({ ok: true, kind: 'paid', checkoutId: CHECKOUT });
   });
 
   it('entiende un pago que ya está en espera', async () => {

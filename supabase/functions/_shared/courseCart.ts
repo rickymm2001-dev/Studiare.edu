@@ -15,6 +15,9 @@
 //     Stripe, porque cambiarían el monto y la base rechazaría el pago. La suma de los renglones es el total de la base
 //   - De Stripe solo se abren los botones de Apple Pay y Google Pay (ui wallet). La página de Stripe con tarjeta, OXXO o
 //     SPEI está cerrada mientras COURSE_STRIPE_HOSTED no valga true (decisión de Ricardo del 21 de diciembre de 2026)
+//   - Una compra que el cupón y los créditos dejan en 0 no pasa por ninguna pasarela. La base la calcula, la liquida y da el
+//     acceso al abrirla (20270204000001), y aquí solo se contesta paid. Un 0 que mande el navegador no vale nada si la
+//     base no llega al mismo total
 //   - Una compra pendiente solo se cierra por lo que dice Stripe de su sesión, igual que la orden suelta (B1)
 //   - Si otra compra en espera del alumno estorba (cambió su carrito, su cupón o su forma de pago), primero se cancela en
 //     su pasarela y luego se cierra en la base, nunca al revés (resolveBlocking). Una ficha de OXXO o una transferencia
@@ -158,16 +161,16 @@ export function cartSessionParams(input: CartSessionInput): URLSearchParams {
     params.set(`${prefix}[price_data][currency]`, 'mxn');
     params.set(`${prefix}[price_data][unit_amount]`, String(line.amountCents));
     params.set(`${prefix}[price_data][product_data][name]`, line.title.slice(0, 250));
-    if (line.discountCents > 0 && input.couponCode) {
-      params.set(
-        `${prefix}[price_data][product_data][description]`,
-        `Incluye el descuento del cupón ${input.couponCode}`,
-      );
-    } else if (line.creditsCents > 0) {
-      params.set(
-        `${prefix}[price_data][product_data][description]`,
-        `Ya descontamos ${String(line.creditsCents / 100)} de tus créditos`,
-      );
+    const notes = [
+      ...(line.discountCents > 0 && input.couponCode
+        ? [`Incluye el descuento del cupón ${input.couponCode}`]
+        : []),
+      ...(line.creditsCents > 0
+        ? [`Ya descontamos ${String(line.creditsCents / 100)} de tus créditos`]
+        : []),
+    ];
+    if (notes.length > 0) {
+      params.set(`${prefix}[price_data][product_data][description]`, notes.join('. '));
     }
     params.set(`${prefix}[quantity]`, '1');
   });
@@ -237,6 +240,7 @@ const COUPON_REASONS = new Set([
 interface OpenedCart {
   checkoutId: string;
   method: CartMethod;
+  /** 0 solo si los créditos cubrieron todo, y entonces ya está pagada */
   amountCents: number;
   /** La sesión de Stripe o el id de la preferencia de Mercado Pago */
   sessionId: string | null;
@@ -290,7 +294,7 @@ function parseLines(value: unknown): CartLine[] | null {
       !title ||
       amount === null ||
       !Number.isInteger(amount) ||
-      amount <= 0
+      amount < 0
     ) {
       return null;
     }
@@ -338,7 +342,9 @@ function parseOpened(data: unknown): OpenResult {
     !isUuid(checkoutId) ||
     !isCartMethod(row.method) ||
     amount === null ||
-    amount <= 0 ||
+    amount < 0 ||
+    // Un total de 0 solo vale si la base ya la liquidó. Con cobro, ningún renglón va en 0
+    (amount === 0 ? row.status !== 'paid' : lines?.some((line) => line.amountCents === 0)) ||
     lines?.reduce((sum, line) => sum + line.amountCents, 0) !== amount
   ) {
     return { ok: false, error: 'provider', extra: {}, blocking: null };
@@ -362,6 +368,7 @@ interface CartRequest {
   couponCode: string | null;
   /** El alumno vio su total con créditos. Cuántos se usan lo decide la base */
   useCredits: boolean;
+  /** El total que vio. 0 solo con créditos */
   expectedCents: number;
   /** Solo con card. Pide la sesión de los botones de Apple Pay y Google Pay y contesta su secreto */
   wallet: boolean;
@@ -385,7 +392,8 @@ function readReleaseRequest(value: unknown): CartRequest['release'] | 'invalid' 
     ui: null,
     discardCheckoutId: null,
   });
-  if (!read) return 'invalid';
+  // Una compra en 0 no tiene sesión que liberar, y pedirla la compraría
+  if (!read || read.expectedCents === 0) return 'invalid';
   return {
     productIds: read.productIds,
     couponCode: read.couponCode,
@@ -412,11 +420,13 @@ function readCartRequest(body: Json): CartRequest | null {
   const useCredits = body.useCredits ?? false;
   if (typeof useCredits !== 'boolean') return null;
   const expected = body.expectedTotalCents;
-  if (typeof expected !== 'number' || !Number.isInteger(expected) || expected <= 0) return null;
+  if (typeof expected !== 'number' || !Number.isInteger(expected) || expected < 0) return null;
+  if (expected === 0 && !useCredits) return null;
   const ui = body.ui;
   if (ui !== undefined && ui !== null && ui !== 'wallet') return null;
   const wallet = ui === 'wallet';
-  if (wallet && body.method !== 'card') return null;
+  // Los botones abren su sesión al mostrarse. Con un total de 0 eso compraría sin que el alumno confirme
+  if (wallet && (body.method !== 'card' || expected === 0)) return null;
   const release = readReleaseRequest(body.release);
   if (release === 'invalid') return null;
   const discard = body.discardCheckoutId ?? null;
@@ -454,11 +464,13 @@ export async function handleCreateCartCheckout(
   const appUrl = deps.env.APP_URL ?? '';
   const key = deps.env.STRIPE_SECRET_KEY ?? '';
   const mercadoPagoToken = deps.env.MERCADOPAGO_ACCESS_TOKEN ?? '';
-  if (appUrl === '' || (viaMercadoPago ? mercadoPagoToken : key) === '') {
+  // El alumno vio 0. Si la base llega al mismo total no se usa ninguna pasarela
+  const free = input.expectedCents === 0;
+  if (!free && (appUrl === '' || (viaMercadoPago ? mercadoPagoToken : key) === '')) {
     return fail('not_configured');
   }
   // La página de Stripe está cerrada. De Stripe solo se abren los botones de Apple Pay y Google Pay
-  if (!viaMercadoPago && !input.wallet && !courseStripeHosted(deps.env)) {
+  if (!free && !viaMercadoPago && !input.wallet && !courseStripeHosted(deps.env)) {
     return fail('not_configured');
   }
   const client: StripeClient = { key, fetch: deps.fetch };
@@ -524,7 +536,13 @@ export async function handleCreateCartCheckout(
           ...(freed === 'voucher' ? { voucher: true } : {}),
         });
       }
-      if (!result.ok && result.error === 'pending_overlap' && viaMercadoPago && !freedCard) {
+      if (
+        !result.ok &&
+        result.error === 'pending_overlap' &&
+        viaMercadoPago &&
+        !free &&
+        !freedCard
+      ) {
         // Lo nuevo con courseWallets. Los botones de Apple Pay y Google Pay abren una sesión de tarjeta en cuanto se
         // muestran. Si el alumno elige después Mercado Pago, esa sesión sin pagar se vence y la compra se cierra,
         // y se intenta otra vez. Solo una vez por petición
@@ -537,6 +555,7 @@ export async function handleCreateCartCheckout(
         !result.ok &&
         result.error === 'pending_overlap' &&
         !viaMercadoPago &&
+        !free &&
         mercadoPagoToken !== '' &&
         !freedCard
       ) {
@@ -549,6 +568,10 @@ export async function handleCreateCartCheckout(
       }
       if (!result.ok) return fail(result.error, result.extra);
       const openedCart = result.cart;
+      // Los créditos cubrieron todo. La base ya la liquidó y ya dio el acceso, también si es la repetición de un clic
+      if (openedCart.amountCents === 0) {
+        return reply({ status: 'paid', checkoutId: openedCart.checkoutId }, 200);
+      }
 
       if ((openedCart.method === 'mercadopago') !== viaMercadoPago) {
         // La compra es de la otra pasarela. La base ya contesta pending_overlap si tiene sesión, y si no la tiene la
@@ -566,7 +589,9 @@ export async function handleCreateCartCheckout(
           input.discardId === openedCart.checkoutId.toLowerCase(),
         );
         if (step === 'retry') continue;
-        return typeof step === 'string' ? fail(step) : reply(step, 200);
+        if (typeof step === 'string') return fail(step);
+        const canReplace = step.voucher === true && (await replacesPending(input, user.id, deps));
+        return reply(canReplace ? { ...step, canReplace: true } : step, 200);
       }
       const cart: StripeCart = { ...openedCart, method: openedCart.method };
 
@@ -637,6 +662,30 @@ export async function handleCreateCartCheckout(
     deps.log(`No se pudo crear la compra del carrito. ${kind}`);
     return fail('provider');
   }
+}
+
+/**
+ * Si la base ya sabe reemplazar una compra en espera aunque cambien el carrito o el cupón (20270201000001). La misma compra
+ * con su ficha no lo demuestra, porque la base de antes también la devuelve. Se pide otra vez con un total de un centavo,
+ * que no es el de ninguna compra. La base contesta price_changed sin abrir nada, y solo la nueva agrega blocking. El
+ * otro camino, pending_overlap con voucher, ya sale de blocking y no necesita esto
+ */
+async function replacesPending(
+  input: CartRequest,
+  userId: string,
+  deps: CourseCheckoutDeps,
+): Promise<boolean> {
+  const opened = await callRpc(deps, 'open_course_checkout', {
+    p_user: userId,
+    p_products: input.productIds,
+    p_method: input.method,
+    p_coupon: input.couponCode,
+    p_expected_cents: 1,
+    ...(input.useCredits ? { p_use_credits: true } : {}),
+  });
+  if (!opened.ok) return false;
+  const result = parseOpened(opened.data);
+  return !result.ok && result.blocking !== null;
 }
 
 async function createSession(

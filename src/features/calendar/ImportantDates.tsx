@@ -1,0 +1,569 @@
+// Tus fechas importantes, en el Calendario de pregrado. El alumno agrega, edita y borra sus parciales, ordinarios,
+// extraordinarios y otras fechas. Todo se guarda en el servidor, y sin conexión solo se ve lo último conocido. En el
+// formulario el alumno elige quién la ve, sin opción puesta de antemano, y una línea fija dice qué pasa con lo elegido. La nota se pinta como texto, nunca como HTML
+import { Plus } from 'lucide-react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import {
+  deleteStudentDate,
+  instructorSees,
+  loadDateSubjects,
+  needsNameConsent,
+  saveStudentDate,
+  studentDateProblem,
+  type DateSubject,
+  type StudentDate,
+  type StudentDateDraft,
+  type StudentDateInput,
+  type StudentDateSaveResult,
+  withdrawNameConsent,
+} from '@/data/catalog/studentDates';
+import { loadCloud } from '@/data/cloud/client';
+import {
+  STUDENT_DATE_KINDS,
+  STUDENT_DATE_LIMITS,
+  type StudentDateKind,
+} from '@/data/schemas/studentDates';
+import { addDays } from '@/engines/studyDay';
+import { studentDatesText } from '@/i18n/lanes/studentDates';
+import { Button } from '@/ui/components/button';
+import { Card, CardTitle } from '@/ui/components/card';
+import { Disclosure } from '@/ui/components/disclosure';
+import { CheckboxField, SelectField, TextField } from '@/ui/components/field';
+import { RadioCards } from '@/ui/components/radio-cards';
+import type { StudentDatesState } from './useStudentDates';
+
+const text = studentDatesText.calendar;
+const formText = text.form;
+
+type Draft = StudentDateDraft;
+/** '' es que todavía no elige */
+type Visibility = 'visible' | 'private' | '';
+type Note = { kind: 'ok' | 'error'; text: string } | null;
+
+const failureText = (result: Extract<StudentDateSaveResult, { ok: false }>): string =>
+  result.problem ? text.problems[result.problem] : text.saveFailed[result.reason];
+
+/** Las materias del catálogo. null mientras llegan y failed si no se pudieron leer */
+function useDateSubjects(online: boolean): {
+  subjects: DateSubject[] | null;
+  failed: boolean;
+  retry: () => void;
+} {
+  const [state, setState] = useState<{ subjects: DateSubject[] | null; failed: boolean }>({
+    subjects: null,
+    failed: false,
+  });
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!online) return undefined;
+    let stopped = false;
+    void loadCloud()
+      .then((cloud) => (cloud ? loadDateSubjects(cloud) : ({ ok: false } as const)))
+      .then((result) => {
+        if (stopped) return;
+        setState((before) =>
+          result.ok
+            ? { subjects: result.subjects, failed: false }
+            : { subjects: before.subjects, failed: before.subjects === null },
+        );
+      });
+    return () => {
+      stopped = true;
+    };
+  }, [online, tick]);
+  return {
+    ...state,
+    retry: () => {
+      setTick((value) => value + 1);
+    },
+  };
+}
+
+export function ImportantDates({
+  state,
+  selected,
+  today,
+}: {
+  state: StudentDatesState;
+  /** El día elegido en la rejilla. Es el que trae puesto una fecha nueva, si no ha pasado */
+  selected: string;
+  today: string;
+}) {
+  const { dates, consentedAt, online, loading, failure, reload } = state;
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<Note>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+
+  // Sin las funciones en el servidor, sin sesión o en otro equipo no hay cómo guardar
+  const blocked = failure !== null && failure !== 'failed';
+  const canSave = online && !blocked && !loading;
+  const upcoming = dates.filter((date) => date.day >= today);
+  const past = dates.filter((date) => date.day < today).reverse();
+
+  const open = (next: Draft) => {
+    setNote(null);
+    setAsking(null);
+    setDraft(next);
+  };
+  const close = () => {
+    setDraft(null);
+    // El formulario se va, y el foco regresa a un lugar conocido. El botón está fuera de él y sigue montado
+    addButton.current?.focus();
+  };
+
+  /** Llama al servidor y dice cómo salió. true si se hizo */
+  const run = async (
+    action: (
+      cloud: NonNullable<Awaited<ReturnType<typeof loadCloud>>>,
+    ) => Promise<StudentDateSaveResult>,
+    done: string,
+  ): Promise<boolean> => {
+    setBusy(true);
+    setNote(null);
+    const cloud = await loadCloud();
+    const result: StudentDateSaveResult = cloud
+      ? await action(cloud)
+      : { ok: false, reason: 'unavailable' };
+    setBusy(false);
+    setNote(result.ok ? { kind: 'ok', text: done } : { kind: 'error', text: failureText(result) });
+    // Si ya no existía, se vuelve a leer para quitarla de la lista. Si la aceptación se retiró en otro equipo, para
+    // que el formulario la pida
+    if (result.ok || result.reason === 'not_found' || result.problem === 'consent_required') {
+      reload();
+    }
+    return result.ok;
+  };
+
+  const save = async (input: StudentDateInput) => {
+    if (await run((cloud) => saveStudentDate(cloud, input), text.saved)) close();
+  };
+  const remove = async (id: string) => {
+    if (await run((cloud) => deleteStudentDate(cloud, id), text.removed)) {
+      setAsking(null);
+      addButton.current?.focus();
+    }
+  };
+  const withdraw = async () => {
+    if (await run(withdrawNameConsent, text.consent.withdrawn)) {
+      setDraft(null);
+      addButton.current?.focus();
+    }
+  };
+
+  const row = (date: StudentDate) => (
+    <DateRow
+      key={date.id}
+      date={date}
+      today={today}
+      disabled={!canSave || busy}
+      asking={asking === date.id}
+      onEdit={() => {
+        const { subjectTitle: _title, ...input } = date;
+        open(input);
+      }}
+      onAsk={(next) => {
+        setNote(null);
+        setDraft(null);
+        setAsking(next ? date.id : null);
+      }}
+      onRemove={() => {
+        void remove(date.id);
+      }}
+    />
+  );
+
+  return (
+    <Card lift={false} aria-labelledby="fechas-importantes" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
+          <CardTitle id="fechas-importantes" className="group-title">
+            {text.title}
+          </CardTitle>
+          <p className="text-sm text-fg-muted">{text.lead}</p>
+        </div>
+        <Button
+          ref={addButton}
+          type="button"
+          variant="secondary"
+          size="sm"
+          // Sin busy, porque al terminar de guardar el foco regresa aquí y un botón apagado no lo recibe
+          disabled={!canSave}
+          onClick={() => {
+            if (busy) return;
+            open({
+              id: null,
+              kind: 'partial',
+              subjectId: null,
+              day: selected >= today ? selected : today,
+              note: '',
+              // Sin opción puesta. El alumno elige quién la ve
+              isPrivate: null,
+            });
+          }}
+        >
+          <Plus aria-hidden />
+          {text.add}
+        </Button>
+      </div>
+
+      {!online ? (
+        <p role="status" className="text-sm font-semibold">
+          {dates.length === 0 ? text.offlineEmpty : text.offline}
+        </p>
+      ) : failure !== null ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-danger">
+            {text.loadFailed[failure]}
+          </p>
+          <Button type="button" variant="ghost" size="sm" onClick={reload}>
+            {text.retry}
+          </Button>
+        </div>
+      ) : null}
+      {note ? (
+        <p
+          role={note.kind === 'ok' ? 'status' : 'alert'}
+          className={note.kind === 'ok' ? 'text-sm text-success' : 'text-sm text-danger'}
+        >
+          {note.text}
+        </p>
+      ) : null}
+
+      {draft ? (
+        <DateForm
+          key={draft.id ?? 'nueva'}
+          initial={draft}
+          // El título de la materia de una fecha de un curso que ya no está en el catálogo
+          current={dates.find((date) => date.id === draft.id) ?? null}
+          consented={consentedAt !== null}
+          today={today}
+          online={online}
+          busy={busy}
+          canSave={canSave}
+          onSave={(input) => {
+            void save(input);
+          }}
+          onCancel={close}
+        />
+      ) : null}
+
+      {loading && dates.length === 0 ? (
+        <p role="status" className="text-sm text-fg-muted">
+          {text.loading}
+        </p>
+      ) : upcoming.length > 0 ? (
+        <ul aria-label={text.listLabel} className="flex flex-col divide-y divide-line">
+          {upcoming.map(row)}
+        </ul>
+      ) : online && failure === null ? (
+        <p className="text-sm text-fg-muted">{text.empty}</p>
+      ) : null}
+      {past.length > 0 ? (
+        <Disclosure title={text.past} summary={String(past.length)}>
+          <ul aria-label={text.past} className="flex flex-col divide-y divide-line">
+            {past.map(row)}
+          </ul>
+        </Disclosure>
+      ) : null}
+      {consentedAt !== null ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <p className="min-w-0 flex-1 basis-56 text-sm text-fg-muted">
+            {text.consent.accepted(consentedAt)}
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={!canSave || busy}
+            onClick={() => {
+              void withdraw();
+            }}
+          >
+            {text.consent.withdraw}
+          </Button>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+function DateRow({
+  date,
+  today,
+  disabled,
+  asking,
+  onEdit,
+  onAsk,
+  onRemove,
+}: {
+  date: StudentDate;
+  today: string;
+  disabled: boolean;
+  /** Está preguntando si de verdad se borra */
+  asking: boolean;
+  onEdit: () => void;
+  onAsk: (next: boolean) => void;
+  onRemove: () => void;
+}) {
+  const day = studentDatesText.dayLabel(date.day, today);
+  const title = studentDatesText.dateTitle(date.kind, date.subjectTitle);
+  const what = studentDatesText.dayAndTitle(day, title);
+  return (
+    <li className="flex flex-col gap-2 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
+          <span className="text-sm">
+            <strong>{day}</strong>, {title}
+          </span>
+          {date.note === '' ? null : (
+            <span className="text-sm break-words text-fg-muted">{date.note}</span>
+          )}
+          <span className="text-xs text-fg-muted">
+            {instructorSees(date) ? text.seenByInstructor : text.onlyMe}
+          </span>
+        </span>
+        <span className="flex gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            aria-label={text.editFor(what)}
+            onClick={onEdit}
+          >
+            {text.edit}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            aria-label={text.removeFor(what)}
+            aria-expanded={asking}
+            onClick={() => {
+              onAsk(!asking);
+            }}
+          >
+            {text.remove}
+          </Button>
+        </span>
+      </div>
+      {asking ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status" className="text-sm">
+            {text.confirmRemove(what)}
+          </p>
+          <Button type="button" variant="danger" size="sm" disabled={disabled} onClick={onRemove}>
+            {text.confirmYes}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              onAsk(false);
+            }}
+          >
+            {text.confirmNo}
+          </Button>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function DateForm({
+  initial,
+  current,
+  consented,
+  today,
+  online,
+  busy,
+  canSave,
+  onSave,
+  onCancel,
+}: {
+  initial: Draft;
+  /** La fecha como está guardada, si se edita */
+  current: StudentDate | null;
+  /** Ya aceptó que el instructor vea su nombre completo */
+  consented: boolean;
+  today: string;
+  online: boolean;
+  busy: boolean;
+  canSave: boolean;
+  onSave: (input: StudentDateInput) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(initial);
+  const [checked, setChecked] = useState(false);
+  // La casilla nunca viene marcada, y se quita si el alumno cambia de opción
+  const [accepted, setAccepted] = useState(false);
+  const { subjects, failed, retry } = useDateSubjects(online);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Al abrirse, quien usa teclado o lector de pantalla llega al formulario
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+
+  const change = (patch: Partial<Draft>) => {
+    setDraft((before) => ({ ...before, ...patch }));
+  };
+  const needsConsent = needsNameConsent(draft, current, consented);
+  const found =
+    studentDateProblem(draft, today) ?? (needsConsent && !accepted ? 'consent_required' : null);
+  const problem = checked ? found : null;
+  const errorFor = (...problems: (typeof problem)[]) =>
+    problem !== null && problems.includes(problem) ? text.problems[problem] : null;
+
+  // Sin materia no hay instructor que la vea, y eso solo pasa en «Otro». En un examen la materia es obligatoria, así que
+  // al elegir «visible» ya se le dice que su instructor la verá, aunque todavía no la haya elegido
+  const audience =
+    draft.isPrivate === null
+      ? studentDatesText.audience.undecided
+      : draft.isPrivate || (draft.kind === 'other' && draft.subjectId === null)
+        ? studentDatesText.audience.onlyMe
+        : consented || needsConsent || draft.subjectId === null
+          ? studentDatesText.audience.instructor
+          : studentDatesText.audience.instructorAlias;
+  const visibility: Visibility =
+    draft.isPrivate === null ? '' : draft.isPrivate ? 'private' : 'visible';
+  const visibilityError = errorFor('invalid_private');
+  const consentError = errorFor('consent_required');
+  const options = [...(subjects ?? [])];
+  const ownId = current?.subjectId ?? null;
+  const ownTitle = current?.subjectTitle ?? null;
+  if (ownId !== null && ownTitle !== null && !options.some((subject) => subject.id === ownId)) {
+    options.push({ id: ownId, title: ownTitle });
+  }
+  const submit = (event: SyntheticEvent) => {
+    event.preventDefault();
+    setChecked(true);
+    const { isPrivate } = draft;
+    if (!canSave || busy || isPrivate === null || found !== null) return;
+    onSave({ ...draft, isPrivate, note: draft.note.trim(), acceptName: needsConsent && accepted });
+  };
+
+  return (
+    <form
+      noValidate
+      aria-labelledby="fecha-formulario"
+      onSubmit={submit}
+      className="flex flex-col gap-3 border-y border-line py-4"
+    >
+      <h3
+        ref={heading}
+        id="fecha-formulario"
+        tabIndex={-1}
+        className="text-base font-bold outline-none"
+      >
+        {initial.id === null ? formText.newTitle : formText.editTitle}
+      </h3>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <SelectField
+          label={formText.kind}
+          value={draft.kind}
+          onChange={(event) => {
+            change({ kind: event.target.value as StudentDateKind });
+          }}
+          options={STUDENT_DATE_KINDS.map((kind) => ({
+            value: kind,
+            label: kind === 'other' ? formText.kindOther : studentDatesText.kinds[kind],
+          }))}
+        />
+        <SelectField
+          label={formText.subject}
+          value={draft.subjectId ?? ''}
+          error={errorFor('subject_required')}
+          onChange={(event) => {
+            change({ subjectId: event.target.value === '' ? null : event.target.value });
+          }}
+          options={[
+            {
+              value: '',
+              label: draft.kind === 'other' ? formText.subjectNone : formText.subjectChoose,
+            },
+            ...options.map((subject) => ({ value: subject.id, label: subject.title })),
+          ]}
+        />
+        <TextField
+          type="date"
+          label={formText.day}
+          value={draft.day}
+          min={addDays(today, -STUDENT_DATE_LIMITS.daysBack)}
+          max={addDays(today, STUDENT_DATE_LIMITS.daysAhead)}
+          error={errorFor('invalid_day')}
+          onChange={(event) => {
+            change({ day: event.target.value });
+          }}
+        />
+      </div>
+      {failed ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-danger">
+            {formText.subjectsFailed}
+          </p>
+          <Button type="button" variant="ghost" size="sm" onClick={retry}>
+            {formText.subjectsRetry}
+          </Button>
+        </div>
+      ) : null}
+      <TextField
+        label={formText.note}
+        hint={formText.noteHint(STUDENT_DATE_LIMITS.noteMax)}
+        maxLength={STUDENT_DATE_LIMITS.noteMax}
+        autoComplete="off"
+        value={draft.note}
+        error={errorFor('invalid_note')}
+        onChange={(event) => {
+          change({ note: event.target.value });
+        }}
+      />
+      <RadioCards<Visibility>
+        legend={formText.visibility}
+        value={visibility}
+        options={[
+          { value: 'visible', label: formText.visible },
+          { value: 'private', label: formText.onlyMe },
+        ]}
+        onValueChange={(next) => {
+          change({ isPrivate: next === 'private' });
+          setAccepted(false);
+        }}
+      />
+      {visibilityError ? (
+        <p role="alert" className="text-sm text-danger">
+          {visibilityError}
+        </p>
+      ) : null}
+      <p role="status" className="text-sm font-semibold">
+        {audience}
+      </p>
+      {needsConsent ? (
+        <CheckboxField
+          label={formText.accept}
+          hint={formText.acceptHint}
+          checked={accepted}
+          onChange={(event) => {
+            setAccepted(event.target.checked);
+          }}
+        />
+      ) : null}
+      {consentError ? (
+        <p role="alert" className="text-sm text-danger">
+          {consentError}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" disabled={!canSave || busy}>
+          {busy ? formText.saving : formText.save}
+        </Button>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
+          {formText.cancel}
+        </Button>
+      </div>
+    </form>
+  );
+}

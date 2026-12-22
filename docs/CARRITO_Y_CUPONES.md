@@ -30,7 +30,7 @@ Estado al 10 de diciembre de 2026. Todo es del servidor. Nada se ha aplicado a l
 ## Decisiones que conviene que revises
 
 - Un cupón sirve una vez por alumno salvo que el admin diga otra cosa
-- Un cupón no se combina con créditos. Una compra con cupón no usa créditos (docs/CREDITOS.md)
+- Un cupón se combina con créditos desde `20270204000001_coupon_with_credits.sql`. Primero va el cupón y los créditos cubren lo que queda, hasta dejar el total en 0 (docs/CREDITOS.md)
 - Si el descuento de un curso choca con el mínimo por curso, la parte que no cabe se pierde y no pasa a otro curso
 - Una compra pendiente con OXXO o SPEI aparta su uso del cupón hasta que vence. Si se paga después y el cupón ya se agotó, se respeta el precio que vio el alumno y el uso queda marcado como fuera del tope
 - Devolver una hija no libera el uso del cupón

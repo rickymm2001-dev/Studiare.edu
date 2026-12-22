@@ -6,7 +6,7 @@
 // las funciones (PGRST202), el fallo es missing, para que la pantalla lo diga claro sin romperse
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { classifySessionError } from './rpcError';
+import { classifySessionError, isMissingFunction } from './rpcError';
 
 export type ExamFailure = 'no_access' | 'device' | 'unauthorized' | 'missing' | 'failed';
 export type StartFailure = ExamFailure | 'no_questions' | 'rate_limited';
@@ -234,13 +234,6 @@ const SubmitSchema = z.discriminatedUnion('ok', [
   }),
   Failed(['no_access', 'device']),
 ]);
-
-/** PostgREST contesta PGRST202 (y 404) cuando la base no tiene la función. Pasa mientras no se aplique la migración */
-function isMissingFunction(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-  const { code, status } = error as { code?: unknown; status?: unknown };
-  return code === 'PGRST202' || code === '42883' || status === 404;
-}
 
 /** Aquí 42501 es que no hay sesión, porque las funciones contestan el dispositivo con la razón device */
 function failureOf(error: unknown): ExamFailure {

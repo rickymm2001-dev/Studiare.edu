@@ -6,6 +6,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { functionErrorCode } from '@/data/payments/functionError';
+import {
+  lessonVideoStatus as askVideoStatus,
+  type VideoStatusInput,
+} from '@/data/video/videoStatus';
+import type { StudentDateKind } from '@/data/schemas/studentDates';
 import { requestVideoUpload, uploadVideoDirect } from '@/data/video/videoUpload';
 import {
   EarningsRowSchema,
@@ -17,6 +22,7 @@ import {
   QuizResultsSchema,
   QuizRowSchema,
   SaleRowSchema,
+  StudentDateRowSchema,
   StudentRowSchema,
   SubjectRowSchema,
   SubjectTreeSchema,
@@ -687,26 +693,95 @@ export async function listAllStudents(
   return { ok: true, value: { rows, truncated: true } };
 }
 
+/** Una fecha que un alumno anotó y no marcó como privada. Nunca correo, teléfono ni id de cuenta */
+export interface StudentDateRow {
+  /** El nombre completo que dio en su cuenta, o su alias si no lo ha dado */
+  name: string;
+  subjectId: string;
+  subjectTitle: string;
+  kind: StudentDateKind;
+  /** AAAA-MM-DD */
+  day: string;
+  /** Texto libre del alumno. Se pinta como texto, nunca como HTML */
+  note: string;
+}
+
+const DATES_BATCH = 500;
+/** Hasta cuántas fechas se traen. Arriba de esto la pantalla avisa que la lista está cortada */
+export const STUDENT_DATES_MAX = 2000;
+
+export interface StudentDateList {
+  rows: StudentDateRow[];
+  truncated: boolean;
+}
+
+function readStudentDates(data: unknown): StudentDateRow[] | null {
+  const rows = listOf(StudentDateRowSchema)(data ?? []);
+  return rows === null
+    ? null
+    : rows.map((r) => ({
+        name: r.student_name,
+        subjectId: r.subject_id,
+        subjectTitle: r.subject_title,
+        kind: r.kind,
+        day: r.day,
+        note: r.note,
+      }));
+}
+
+/**
+ * Las fechas de los alumnos con acceso vigente a las materias de quien llama, lo próximo primero. Quién puede ver qué lo
+ * decide la base (instr_student_dates). Si el servidor todavía no la tiene, la falla lleva server_update_needed
+ */
+export async function listStudentDates(
+  cloud: InstructorCloud,
+  subjectId: string | null = null,
+): Promise<InstructorResult<StudentDateList>> {
+  const rows: StudentDateRow[] = [];
+  for (let offset = 0; offset < STUDENT_DATES_MAX; offset += DATES_BATCH) {
+    const batch = await call<StudentDateRow[]>(
+      cloud,
+      'instr_student_dates',
+      { p_subject: subjectId, p_limit: DATES_BATCH, p_offset: offset },
+      readStudentDates,
+      true,
+    );
+    if (!batch.ok) return batch;
+    rows.push(...batch.value);
+    if (batch.value.length < DATES_BATCH) return { ok: true, value: { rows, truncated: false } };
+  }
+  return { ok: true, value: { rows, truncated: true } };
+}
+
 export interface MonthEarnings {
   month: string;
   orders: number;
-  /** Lo cobrado en el mes */
+  /** Lo cobrado en el mes, con IVA */
   grossMxn: number;
-  /** Lo devuelto o perdido en un contracargo */
+  ivaMxn: number;
+  /** Lo cobrado sin IVA */
+  netOfIvaMxn: number;
+  /** Lo devuelto o perdido en un contracargo, sin IVA */
   refundedMxn: number;
   /** Comisiones de promotores */
   commissionMxn: number;
+  /** Sobre esto se calcula la regalía. netOfIvaMxn menos devoluciones y comisiones */
+  royaltyBaseMxn: number;
   /** Regalía de la plataforma */
   royaltyMxn: number;
   /** Lo que le toca al instructor */
   balanceMxn: number;
+  /** La tasa de IVA de ese mes. null es que no hay ninguna guardada y la cuenta queda pendiente */
+  ivaPct: number | null;
+  /** El día desde el que vale, AAAA-MM-DD. null es desde siempre */
+  ivaSince: string | null;
 }
 
 /** Lo cobrado y lo que le toca al instructor, por mes. La cuenta es la misma del tablero del administrador */
 export function earningsByMonth(cloud: InstructorCloud, months = 12) {
   return call<MonthEarnings[]>(
     cloud,
-    'instr_earnings_by_month',
+    'instr_royalty_by_month',
     { p_months: months },
     (data) => {
       const rows = listOf(EarningsRowSchema)(data ?? []);
@@ -716,10 +791,15 @@ export function earningsByMonth(cloud: InstructorCloud, months = 12) {
             month: r.month,
             orders: r.orders,
             grossMxn: r.gross_mxn,
+            ivaMxn: r.iva_mxn,
+            netOfIvaMxn: r.net_of_iva_mxn,
             refundedMxn: r.refunded_mxn,
             commissionMxn: r.commission_mxn,
+            royaltyBaseMxn: r.royalty_base_mxn,
             royaltyMxn: r.royalty_mxn,
             balanceMxn: r.balance_mxn,
+            ivaPct: r.iva_pct,
+            ivaSince: r.iva_since,
           }));
     },
     true,
@@ -934,14 +1014,19 @@ export async function sweepLessonFiles(cloud: InstructorCloud): Promise<FileResu
 export type VideoFailure =
   'forbidden' | 'not_configured' | 'unauthorized' | 'provider' | 'failed' | 'aborted';
 /**
- * incomplete es que el servidor ya había apuntado esa parte de la clase al video nuevo cuando la subida falló o se
- * canceló. Esa parte quedó con un video que no existe completo, y hay que volver a subirlo. Con false la clase no cambió
+ * incomplete es que el servidor ya había anotado la subida cuando falló o se canceló. La clase sigue con el video que
+ * tenía, pero queda un archivo a medias en Bunny. Con false no quedó nada
  */
-export type VideoResult = { ok: true } | { ok: false; reason: VideoFailure; incomplete: boolean };
+export type VideoResult =
+  | { ok: true }
+  | { ok: false; reason: VideoFailure; incomplete: false }
+  /** videoId es el que se firmó para esta subida. Sirve para cancelar esa y no la de otra persona */
+  | { ok: false; reason: VideoFailure; incomplete: true; videoId: string };
 
 /**
- * Sube el video con la subida de C1, tal cual. lesson-video-upload crea el video en Bunny y guarda su id, y el
- * archivo va directo del navegador a Bunny, sin pasar por nuestro servidor
+ * Sube el video con la subida de C1, tal cual. lesson-video-upload crea el video en Bunny y anota la subida,
+ * y el archivo va directo del navegador a Bunny, sin pasar por nuestro servidor. La clase no cambia aquí. Cambia cuando
+ * lesson-video-status ve que Bunny terminó de procesarlo
  */
 export async function uploadLessonVideo(
   cloud: InstructorCloud,
@@ -969,6 +1054,15 @@ export async function uploadLessonVideo(
     ...(input.signal ? { signal: input.signal } : {}),
   });
   if (sent.ok) return { ok: true };
-  // La firma llegó, así que el id nuevo ya está guardado en la clase y el archivo no terminó de subir
-  return { ok: false, reason: sent.reason === 'aborted' ? 'aborted' : 'failed', incomplete: true };
+  // La firma llegó, así que la subida ya está anotada y el archivo no terminó de llegar
+  return {
+    ok: false,
+    reason: sent.reason === 'aborted' ? 'aborted' : 'failed',
+    incomplete: true,
+    videoId: target.target.videoId,
+  };
 }
+
+/** En qué va el video nuevo de cada parte de la clase, y confirmarlo, dejarlo o regresar al anterior */
+export const lessonVideoStatus = (cloud: InstructorCloud, input: VideoStatusInput) =>
+  askVideoStatus(cloud as SupabaseClient, input);

@@ -57,6 +57,7 @@ describe('buildPurchases', () => {
       items: [
         {
           orderId: U(2),
+          productId: U(9),
           kind: 'lesson',
           title: 'Clase dos',
           listPriceMxn: 3,

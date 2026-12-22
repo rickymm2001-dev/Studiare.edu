@@ -178,29 +178,59 @@ describe('lo que le toca al instructor', () => {
       {
         month: '2027-01-01',
         orders: 3,
-        gross_mxn: '500.00',
+        gross_mxn: '1160.00',
+        iva_mxn: '160.00',
+        net_of_iva_mxn: '1000.00',
         refunded_mxn: '200.00',
         commission_mxn: '20.00',
-        royalty_mxn: '28.00',
-        balance_mxn: '252.00',
+        royalty_base_mxn: '780.00',
+        royalty_mxn: '78.00',
+        balance_mxn: '702.00',
+        iva_pct: '16',
+        iva_since: '2027-01-01',
       },
     ]);
     const result = await earningsByMonth(cloud, 6);
-    expect(cloud.rpc).toHaveBeenCalledWith('instr_earnings_by_month', { p_months: 6 });
+    expect(cloud.rpc).toHaveBeenCalledWith('instr_royalty_by_month', { p_months: 6 });
     expect(result).toEqual({
       ok: true,
       value: [
         {
           month: '2027-01-01',
           orders: 3,
-          grossMxn: 500,
+          grossMxn: 1160,
+          ivaMxn: 160,
+          netOfIvaMxn: 1000,
           refundedMxn: 200,
           commissionMxn: 20,
-          royaltyMxn: 28,
-          balanceMxn: 252,
+          royaltyBaseMxn: 780,
+          royaltyMxn: 78,
+          balanceMxn: 702,
+          ivaPct: 16,
+          ivaSince: '2027-01-01',
         },
       ],
     });
+  });
+
+  it('sin tasa guardada llega null y no un 0', async () => {
+    const zeros = {
+      month: '2027-01-01',
+      orders: 1,
+      gross_mxn: 1000,
+      iva_mxn: 0,
+      net_of_iva_mxn: 1000,
+      refunded_mxn: 0,
+      commission_mxn: 0,
+      royalty_base_mxn: 1000,
+      royalty_mxn: 100,
+      balance_mxn: 900,
+      iva_since: null,
+    };
+    const result = await earningsByMonth(replies([{ ...zeros, iva_pct: null }]));
+    expect(result).toMatchObject({ ok: true, value: [{ ivaPct: null, ivaSince: null }] });
+    const zero = await earningsByMonth(replies([{ ...zeros, iva_pct: 0 }]));
+    expect(zero).toMatchObject({ ok: true, value: [{ ivaPct: 0 }] });
   });
 
   it('sin ventas regresa una lista vacía', async () => {

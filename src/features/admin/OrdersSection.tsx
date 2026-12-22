@@ -64,6 +64,12 @@ function isUnfinished(order: AdminOrder, now: Date): boolean {
 const methodText = (method: string | null): string =>
   method ? ((copy.methods as Record<string, string>)[method] ?? method) : copy.noMethod;
 
+/** Una compra pagada en la que los créditos cubrieron todo no pasó por ninguna pasarela */
+const orderMethod = (order: Pick<AdminOrder, 'method' | 'chargedMxn' | 'creditsAppliedMxn'>) =>
+  order.chargedMxn === 0 && order.creditsAppliedMxn > 0
+    ? copy.creditsMethod
+    : methodText(order.method);
+
 // El estado de la orden de un incidente, en palabras y en minúsculas para que lea «Orden pagada»
 const orderStatusText = (status: string | null): string | null =>
   status ? ((copy.statuses as Record<string, string>)[status] ?? status).toLowerCase() : null;
@@ -122,7 +128,7 @@ const COLUMNS: readonly ResultColumn<AdminOrder>[] = [
       </>
     ),
   },
-  { id: 'method', header: copy.colMethod, cell: (order) => methodText(order.method) },
+  { id: 'method', header: copy.colMethod, cell: (order) => orderMethod(order) },
   {
     id: 'status',
     header: copy.colStatus,

@@ -1,7 +1,7 @@
 // Cursos y precios, un panel de Administración, como la lámina 3 de Ricardo. A la izquierda el buscador y la lista de cursos
 // con lo que le falta a cada uno, y a la derecha la hoja del curso elegido. Ninguna cifra vive en este código, todas salen
 // de la base o de lo que teclea el admin
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { approvalApi } from '@/data/admin/approval/api';
 import type { ApprovalApi } from '@/data/admin/approval/types';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
@@ -26,6 +26,10 @@ import {
 } from './prices/pricesModel';
 
 const copy = text.prices;
+
+const VideoMovesPanel = lazy(() =>
+  import('./videos/VideoMovesPanel').then((module) => ({ default: module.VideoMovesPanel })),
+);
 
 interface Tree {
   subject: AdminSubject;
@@ -114,55 +118,60 @@ export function CoursesPanel({
     statuses.find((status) => status.missing > 0 && status.subjectId !== sheet.subjectId) ?? null;
 
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <div className="flex min-w-0 flex-col gap-4">
-        <CourseSearch
-          sheets={sheets}
-          onPick={(hit) => {
-            setChosen(hit.subjectId);
-            setFocusKey(hit.key);
+    <div className="flex flex-col gap-5">
+      <div className="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <CourseSearch
+            sheets={sheets}
+            onPick={(hit) => {
+              setChosen(hit.subjectId);
+              setFocusKey(hit.key);
+            }}
+          />
+          <CourseList
+            statuses={statuses}
+            current={sheet.subjectId}
+            onPick={(id) => {
+              setChosen(id);
+              setFocusKey(null);
+            }}
+          />
+        </div>
+        <CourseSheetPanel
+          key={sheet.subjectId}
+          api={api}
+          approval={approval}
+          sheet={sheet}
+          subject={catalog.state.value.find((tree) => tree.subject.id === sheet.subjectId)?.subject}
+          instructors={instructors.state}
+          onRetryInstructors={instructors.reload}
+          usualMonths={defaultMonths(productList, sheet)}
+          onSaved={() => {
+            products.refresh();
+            recount();
           }}
-        />
-        <CourseList
-          statuses={statuses}
-          current={sheet.subjectId}
-          onPick={(id) => {
-            setChosen(id);
+          onCatalogChanged={() => {
+            catalog.refresh();
+            recount();
+          }}
+          focusKey={focusKey}
+          onFocused={() => {
             setFocusKey(null);
+          }}
+          next={next}
+          onNext={() => {
+            if (!next) return;
+            // Se lleva a la primera casilla publicada que no tiene precio
+            const pending = sheets.find((item) => item.subjectId === next.subjectId);
+            const target = pending && rowsOnSale(pending).find((row) => row.currentMxn === null);
+            setChosen(next.subjectId);
+            setFocusKey(target?.key ?? null);
           }}
         />
       </div>
-      <CourseSheetPanel
-        key={sheet.subjectId}
-        api={api}
-        approval={approval}
-        sheet={sheet}
-        subject={catalog.state.value.find((tree) => tree.subject.id === sheet.subjectId)?.subject}
-        instructors={instructors.state}
-        onRetryInstructors={instructors.reload}
-        usualMonths={defaultMonths(productList, sheet)}
-        onSaved={() => {
-          products.refresh();
-          recount();
-        }}
-        onCatalogChanged={() => {
-          catalog.refresh();
-          recount();
-        }}
-        focusKey={focusKey}
-        onFocused={() => {
-          setFocusKey(null);
-        }}
-        next={next}
-        onNext={() => {
-          if (!next) return;
-          // Se lleva a la primera casilla publicada que no tiene precio
-          const pending = sheets.find((item) => item.subjectId === next.subjectId);
-          const target = pending && rowsOnSale(pending).find((row) => row.currentMxn === null);
-          setChosen(next.subjectId);
-          setFocusKey(target?.key ?? null);
-        }}
-      />
+      <Suspense fallback={null}>
+        <VideoMovesPanel />
+      </Suspense>
     </div>
   );
 }

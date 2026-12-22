@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { usePreferences } from '@/app/preferences';
 import { LessonQuizSlot } from '@/features/store/LessonQuizSlot';
 import { contentLaneText } from '@/i18n/lanes/content';
 import type { LessonContext } from '@/data/usecases/lessonStudy';
@@ -181,7 +182,19 @@ describe('Mis calificaciones desde la clase', () => {
     };
     const SERVER_AT = Date.parse('2027-01-20T16:00:00Z');
     afterEach(() => {
+      usePreferences.setState({ sessionUserId: null });
       localStorage.clear();
+    });
+
+    it('no muestra el resultado que dejó otra cuenta en este navegador', async () => {
+      usePreferences.setState({ sessionUserId: 'OTRA' });
+      recordQuizScore(QUIZ, 40);
+      usePreferences.setState({ sessionUserId: null });
+      renderWith(oneQuiz, () => Promise.resolve({ ok: false, reason: 'unavailable' }));
+      expect(
+        await screen.findByRole('link', { name: text.startFor('Cuestionario a') }),
+      ).toBeVisible();
+      expect(screen.queryByText(text.lastScore(40))).toBeNull();
     });
 
     it('en un dispositivo donde nunca se contestó, muestra el que guarda el servidor', async () => {

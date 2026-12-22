@@ -10,7 +10,7 @@
 //   aquí como marca, para que lo visto en otro dispositivo cuente y para que el día no se pierda cuando ese último
 //   aviso se mueva a otro día
 // - El último resultado de cada cuestionario que ya guardaba este dispositivo (localQuizScores), que vale por los
-//   cuestionarios enviados antes de que existieran las marcas. Es del dispositivo y no de la cuenta
+//   cuestionarios enviados antes de que existieran las marcas. Solo cuentan los de la misma cuenta
 //
 // No es un registro oficial de nada. Se pierde al limpiar el navegador, no sale del dispositivo y no cuenta para
 // devoluciones ni para el panel del instructor
@@ -103,7 +103,7 @@ export function recordStudyMark(
 /** Clases vistas y cuestionarios enviados por día de estudio, con todo lo que sabe este dispositivo */
 export function readStudyDays(viewerId: string, timeZone: string): Record<string, StudySignals> {
   if (viewerId === '') return {};
-  const legacyQuizzes: StudyMark[] = quizScoreTimes().map((at) => ({ kind: 'quiz', at }));
+  const legacyQuizzes: StudyMark[] = quizScoreTimes(viewerId).map((at) => ({ kind: 'quiz', at }));
   return studySignalsByDay([...readStudyMarks(viewerId), ...legacyQuizzes], timeZone);
 }
 

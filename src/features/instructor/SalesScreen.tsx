@@ -1,6 +1,6 @@
 // Mis ventas (D1). Órdenes pagadas de los cursos del instructor, con totales por mes y la lista por rango de
 // fechas. Sin datos del comprador ni del pago. Los montos salen de la base, ninguno vive en el código. Cada mes dice lo
-// cobrado y lo que le toca al instructor, con la misma cuenta que ve el administrador. Si el servidor todavía no trae
+// cobrado, su IVA y lo que le toca al instructor, con la misma cuenta que ve el administrador. Si el servidor todavía no trae
 // esa cuenta, la tabla muestra lo cobrado como antes y lo avisa
 import { useState, type SyntheticEvent } from 'react';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
@@ -12,6 +12,7 @@ import {
   type MonthTotal,
 } from '@/data/instructor/instructorApi';
 import { formatMxn } from '@/data/admin/courses/money';
+import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import { monthLabel } from '../admin/commissionMonths';
 import { formatDateTime } from '../admin/format';
 import { Button } from '@/ui/components/button';
@@ -21,6 +22,7 @@ import { PageButtons } from './StudentsScreen';
 import { text, useInstructorLoad } from './instructorState';
 
 const copy = text.sales;
+const steps = royaltyTaxesText.steps;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Los meses con lo que le toca al instructor, o solo con lo cobrado si el servidor todavía no hace la cuenta */
@@ -47,7 +49,10 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
   const [page, setPage] = useState(0);
   const months = useInstructorLoad(() => loadMonths(api), 'months');
   // La nota de qué no cuenta va con la tabla que la necesita. Con lo que te toca, las devoluciones ya salen en su columna
-  const earnings = months.state.status === 'ready' && months.state.value.kind === 'earnings';
+  const earnings =
+    months.state.status === 'ready' && months.state.value.kind === 'earnings'
+      ? months.state.value.rows
+      : null;
   const rows = useInstructorLoad(
     () => api.listSales({ from: applied.from, to: applied.to, page }),
     `sales-${applied.from ?? ''}-${applied.to ?? ''}-${String(page)}`,
@@ -109,7 +114,15 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
             )
           }
         </Loaded>
-        <p className="text-sm text-fg-muted">{earnings ? copy.earningsNote : copy.note}</p>
+        <p className="text-sm text-fg-muted">
+          {earnings ? royaltyTaxesText.instructor.note : copy.note}
+        </p>
+        {earnings ? (
+          <>
+            <TaxLine rows={earnings} />
+            <p className="text-sm text-fg-muted">{royaltyTaxesText.instructor.withholding}</p>
+          </>
+        ) : null}
       </Panel>
       <Panel title={copy.listTitle}>
         <form className="flex flex-wrap items-end gap-3" onSubmit={apply}>
@@ -189,13 +202,46 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
 }
 
 const EARNINGS_COLUMNS = [
-  copy.colOrders,
-  copy.colGross,
-  copy.colRefunded,
-  copy.colCommission,
-  copy.colRoyalty,
-  copy.colBalance,
+  steps.orders,
+  steps.gross,
+  steps.iva,
+  steps.netOfIva,
+  steps.refunded,
+  steps.commission,
+  steps.royaltyBase,
+  steps.royalty,
+  royaltyTaxesText.instructor.balance,
 ] as const;
+
+/** Qué tasa de IVA lleva la cuenta y desde cuándo. Si los meses de la tabla usan varias, van todas, de la más antigua */
+function TaxLine({ rows }: { rows: readonly MonthEarnings[] }) {
+  const rates = new Map<string, { iva: number; month: string | null }>();
+  for (const row of [...rows].reverse()) {
+    if (row.ivaPct === null) continue;
+    rates.set(`${String(row.ivaPct)}-${row.ivaSince ?? ''}`, {
+      iva: row.ivaPct,
+      month: row.ivaSince === null ? null : monthLabel(row.ivaSince),
+    });
+  }
+  return (
+    <>
+      {rates.size > 0 ? (
+        <p className="text-sm font-semibold">
+          {royaltyTaxesText.instructor.applied([...rates.values()])}
+        </p>
+      ) : null}
+      {rows.some((row) => row.ivaPct === null) ? (
+        <p role="status" className="rounded-lg bg-muted p-3 text-sm">
+          {royaltyTaxesText.instructor.notConfigured}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** Sin tasa de IVA el monto saldría más alto de lo que es, así que se dice pendiente */
+const owed = (row: MonthEarnings, amount: number): string =>
+  row.ivaPct === null ? royaltyTaxesText.instructor.pending : formatMxn(amount);
 
 /** Por mes, lo cobrado, lo que se descuenta y lo que le toca al instructor. Todos los montos vienen calculados */
 function EarningsTable({ rows }: { rows: readonly MonthEarnings[] }) {
@@ -222,10 +268,13 @@ function EarningsTable({ rows }: { rows: readonly MonthEarnings[] }) {
               </th>
               <td className="py-2 pr-3">{row.orders}</td>
               <td className="py-2 pr-3">{formatMxn(row.grossMxn)}</td>
-              <td className="py-2 pr-3">{formatMxn(row.refundedMxn)}</td>
-              <td className="py-2 pr-3">{formatMxn(row.commissionMxn)}</td>
-              <td className="py-2 pr-3">{formatMxn(row.royaltyMxn)}</td>
-              <td className="py-2 font-bold">{formatMxn(row.balanceMxn)}</td>
+              <td className="py-2 pr-3">{owed(row, row.ivaMxn)}</td>
+              <td className="py-2 pr-3">{owed(row, row.netOfIvaMxn)}</td>
+              <td className="py-2 pr-3">{owed(row, row.refundedMxn)}</td>
+              <td className="py-2 pr-3">{owed(row, row.commissionMxn)}</td>
+              <td className="py-2 pr-3">{owed(row, row.royaltyBaseMxn)}</td>
+              <td className="py-2 pr-3">{owed(row, row.royaltyMxn)}</td>
+              <td className="py-2 font-bold">{owed(row, row.balanceMxn)}</td>
             </tr>
           ))}
         </tbody>

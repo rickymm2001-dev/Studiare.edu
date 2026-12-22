@@ -1,6 +1,6 @@
 # Términos y condiciones
 
-Versión 2026-12-17. Última actualización, 17 de diciembre de 2026
+Versión 2026-12-21. Última actualización, 21 de diciembre de 2026
 
 > Borrador para revisión del abogado. Todavía no es el texto legal definitivo.
 
@@ -69,8 +69,8 @@ Los créditos son un descuento que se gana al invitar a otras personas. Estas so
 - Solo sirven para pagar cursos o suscripciones dentro de la plataforma.
 - No se pueden transferir a otra persona, ni cambiar por dinero, ni retirar.
 - Cada crédito vence a los 12 meses. Un crédito vencido ya no se puede usar.
-- En una compra puedes pagar con créditos hasta la mitad de su precio. El resto se paga en dinero.
-- Ganas créditos cuando una persona que invitaste con tu enlace paga una compra. Recibes el equivalente al 10 % de lo que esa persona pagó en dinero. Los créditos se te entregan 7 días después de ese pago.
+- Tu carrito te dice qué parte de cada compra puedes cubrir con créditos y si se juntan con un cupón. Lo que falte se paga en dinero.
+- Ganas créditos cuando una persona que invitaste con tu enlace paga una compra. Recibes el equivalente al 10 % de lo que esa persona pagó en dinero. Los créditos se te entregan cuando terminan los 7 días naturales que esa persona tiene para pedir su devolución.
 - Si ese pago se devuelve, los créditos que originó se cancelan.
 - Una cuenta queda ligada al primer enlace con el que se creó, y eso no cambia. Un enlace que abras después de tener cuenta no cambia nada.
 - Si pagas parte de una compra con créditos y después se devuelve, aplica la política de devoluciones.

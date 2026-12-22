@@ -960,6 +960,40 @@ begin
     'R12. Una clase solo de YouTube manda la solicitud a revisión manual');
 end $$;
 rollback;
+
+-- Una clase a medio pasar a Bunny no se mide, ni para negar ni para aceptar sola (20270202000002_refund_mixed_videos.sql)
+begin;
+do $$
+declare
+  o uuid;
+  e jsonb;
+begin
+  o := pg_temp.pay('u1', 'P1', 'pi_b2_r12h', 1);
+  -- 125 de los 1000 segundos de la parte 1. Sola, esa parte pasa del 10 por ciento
+  perform pg_temp.watch('u1', 'L1', 125);
+  perform pg_temp.expect(pg_temp.elig(o) ->> 'reason' = 'too_much_watched', 'R12. Con todo en Bunny sí se niega');
+  insert into public.lesson_assets (lesson_id, kind, part, title, duration_seconds, youtube_id)
+    values (pg_temp.id('L1'), 'video', 2, 'v1b', 1000, 'abcdefghijk');
+  e := pg_temp.elig(o);
+  perform pg_temp.expect((e ->> 'eligible')::boolean and (e ->> 'manual_review')::boolean
+    and e -> 'review_reasons' @> '["no_duration"]'::jsonb and (e ->> 'unknown_lessons')::integer = 1
+    and (e ->> 'total_seconds')::numeric = 0 and (e ->> 'watched_seconds')::numeric = 0,
+    'R12. Una clase con una parte en YouTube no se niega sola, ' || e::text);
+  -- Al revés, quien solo vio la parte de YouTube tampoco pasa sin que alguien lo vea
+  delete from public.lesson_progress where user_id = pg_temp.id('u1') and lesson_id = pg_temp.id('L1');
+  insert into public.lesson_progress (user_id, lesson_id, part, duration_seconds, max_position_seconds, watched_seconds)
+    values (pg_temp.id('u1'), pg_temp.id('L1'), 2, 1000, 1000, 1000);
+  e := pg_temp.elig(o);
+  perform pg_temp.expect((e ->> 'eligible')::boolean and (e ->> 'manual_review')::boolean,
+    'R12. Haber visto la parte de YouTube también pasa a revisión');
+  -- Con las dos partes en Bunny se mide otra vez, sobre toda la clase
+  update public.lesson_assets set bunny_video_id = 'b2000000-0000-4000-8000-000000000009'
+    where lesson_id = pg_temp.id('L1') and part = 2;
+  e := pg_temp.elig(o);
+  perform pg_temp.expect(e ->> 'reason' = 'too_much_watched' and (e ->> 'total_seconds')::numeric = 2000
+    and (e ->> 'watched_seconds')::numeric = 1000, 'R12. Al terminar de pasarla se mide completa, ' || e::text);
+end $$;
+rollback;
 begin;
 do $$
 declare

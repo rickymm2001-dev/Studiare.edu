@@ -11,7 +11,7 @@
 // curso contestan unavailable
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { classifySessionError } from './rpcError';
+import { classifySessionError, isMissingFunction } from './rpcError';
 
 export type QuizFailure = 'no_access' | 'device' | 'unauthorized' | 'failed';
 export type SubmitFailure = QuizFailure | 'no_start' | 'already_submitted' | 'rate_limited' | 'invalid';
@@ -287,13 +287,6 @@ function toAttempt(row: AttemptRow): QuizAttemptSummary {
     openCount: row.open_count,
     late: row.late,
   };
-}
-
-/** PostgREST contesta PGRST202 (y 404) cuando la base no tiene la función. Pasa mientras no se aplique la migración */
-function isMissingFunction(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-  const { code, status } = error as { code?: unknown; status?: unknown };
-  return code === 'PGRST202' || code === '42883' || status === 404;
 }
 
 /** La cuenta de la sesión, leída del cliente sin ir a la red. null sin sesión */

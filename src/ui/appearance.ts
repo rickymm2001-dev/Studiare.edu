@@ -9,7 +9,6 @@ export const FONT_CHOICES = ['inter', 'atkinson', 'lexend', 'serif'] as const;
 export const SIZE_CHOICES = ['sm', 'md', 'lg', 'xl'] as const;
 
 export type FontChoice = (typeof FONT_CHOICES)[number];
-export type SizeChoice = (typeof SIZE_CHOICES)[number];
 
 export const AppearanceSchema = z.object({
   font: z.enum(FONT_CHOICES).catch('inter'),

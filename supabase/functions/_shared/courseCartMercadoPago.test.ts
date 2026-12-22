@@ -617,6 +617,42 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
     }
   });
 
+  it('solo dice canReplace si la base sabe reemplazar una compra en espera, y lo pregunta sin abrir nada', async () => {
+    const changed = { ok: false, reason: 'price_changed', amount_cents: 36000 };
+    const blocking = {
+      checkout_id: CHECKOUT,
+      order_id: null,
+      session_id: ORD,
+      provider: 'mercadopago',
+      method: 'mercadopago',
+    };
+    for (const [answer, canReplace] of [
+      [okData({ ...changed, blocking }), true],
+      // La base sin 20270201000001 contesta lo mismo sin blocking
+      [okData(changed), false],
+      [dbError, false],
+    ] as const) {
+      const db = fakeRpc({ open_course_checkout: [withOrder(), answer] });
+      const mp = fakeMercadoPago({
+        [`GET /v1/orders/${ORD}`]: orderAged(120, {
+          status: 'action_required',
+          status_detail: 'waiting_payment',
+        }),
+      });
+      const response = await handleCreateCartCheckout(post(body()), checkoutDeps(db.rpc, mp.fetch));
+      expect(await readJson(response)).toEqual({
+        status: 'pending_payment',
+        checkoutId: CHECKOUT,
+        method: 'mercadopago',
+        voucher: true,
+        ...(canReplace ? { canReplace: true } : {}),
+      });
+      expect(db.calls.map((c) => c.name)).toEqual(['open_course_checkout', 'open_course_checkout']);
+      expect(db.calls[1]?.args).toMatchObject({ p_expected_cents: 1 });
+      expect(mp.calls.map((c) => c.method)).toEqual(['GET']);
+    }
+  });
+
   it('una ficha por pagar de la misma compra lo dice, y con el sí del alumno se cancela y abre otra', async () => {
     const waiting = orderAged(120, {
       status: 'action_required',

@@ -28,7 +28,13 @@ const row = (patch: Partial<MyCreditRow> = {}): MyCreditRow => ({
 
 const credits = (patch: Partial<Extract<MyCredits, { enabled: true }>> = {}): MyCredits => ({
   enabled: true,
-  rules: { percent: 12, availableAfterDays: 9, expiresMonths: 6, maxSharePercent: 40 },
+  rules: {
+    percent: 12,
+    availableAfterDays: 9,
+    expiresMonths: 6,
+    maxSharePercent: 40,
+    withCoupon: true,
+  },
   availableMxn: 80,
   pendingMxn: 33.33,
   nextExpiry: { on: '2028-01-20', amountMxn: 80 },
@@ -50,13 +56,39 @@ describe('MyCreditsCard', () => {
     );
     expect(load).toHaveBeenCalledWith(MY_CREDITS_PAGE);
     expect(screen.getByText(text.description(12, 9))).toBeVisible();
-    expect(screen.getByText(text.rules(40, 6))).toBeVisible();
+    expect(screen.getByText(text.rules(40, 6, true))).toBeVisible();
     expect(screen.getByText(text.pending('33.33 créditos'))).toBeVisible();
     expect(screen.getByText(text.nextExpiry('80 créditos', '20 de enero de 2028'))).toBeVisible();
     expect(screen.getAllByText('−20').length).toBeGreaterThan(0);
     expect(screen.getAllByText('+100').length).toBeGreaterThan(0);
     expect(screen.getAllByText(text.status.used).length).toBeGreaterThan(0);
     expect(screen.getAllByText(text.availableOn('3 de febrero de 2027')).length).toBeGreaterThan(0);
+  });
+
+  it('con la base de antes no promete juntarlos con un cupón', async () => {
+    const rules = {
+      percent: 10,
+      availableAfterDays: 7,
+      expiresMonths: 12,
+      maxSharePercent: 50,
+      withCoupon: false,
+    };
+    render(<MyCreditsCard load={() => Promise.resolve(credits({ rules }))} />);
+    expect(await screen.findByText(/hasta el 50 % de un curso/)).toBeVisible();
+    expect(screen.queryByText(/cupón/)).toBeNull();
+  });
+
+  it('con el tope en 100 dice que pueden cubrir toda la compra', async () => {
+    const rules = {
+      percent: 10,
+      availableAfterDays: 7,
+      expiresMonths: 12,
+      maxSharePercent: 100,
+      withCoupon: true,
+    };
+    render(<MyCreditsCard load={() => Promise.resolve(credits({ rules }))} />);
+    expect(await screen.findByText(/pueden cubrir toda tu compra/)).toBeVisible();
+    expect(screen.queryByText(/100 %/)).toBeNull();
   });
 
   it('sin movimientos invita a compartir el enlace', async () => {

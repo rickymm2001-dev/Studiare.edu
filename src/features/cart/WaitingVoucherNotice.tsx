@@ -12,10 +12,13 @@ const text = t.lanes.commerce.purchase.waitingVoucher;
 export function WaitingVoucherNotice({
   voucher,
   busy,
+  failed = false,
   onDiscard,
 }: {
   voucher: WaitingVoucher;
   busy: boolean;
+  /** Ya se pidió cancelarla y no se pudo confirmar. Solo queda ver cómo va ese pago */
+  failed?: boolean;
   onDiscard: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -32,17 +35,26 @@ export function WaitingVoucherNotice({
       className="flex flex-col gap-3 rounded-lg bg-warning-soft p-3 text-sm text-warning outline-none"
     >
       <p className="m-0 font-semibold">{text.title}</p>
-      <p className="m-0">{text.body}</p>
-      <p className="m-0">{text.paidAlready}</p>
+      {failed ? (
+        <p className="m-0">{text.failed}</p>
+      ) : (
+        <>
+          <p className="m-0">{text.body}</p>
+          <p className="m-0">{text.paidAlready}</p>
+          <p className="m-0">{text.coupon}</p>
+        </>
+      )}
       <Link
         to={`${t.lanes.commerce.paths.purchaseResult}?${query}`}
         className="self-start font-semibold underline underline-offset-4"
       >
         {text.follow}
       </Link>
-      <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={onDiscard}>
-        {text.discard}
-      </Button>
+      {failed ? null : (
+        <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={onDiscard}>
+          {text.discard}
+        </Button>
+      )}
     </div>
   );
 }

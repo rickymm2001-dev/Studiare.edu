@@ -27,6 +27,7 @@ import {
 import { PendingSlip } from '@/features/purchase/PaymentSlipLink';
 import { SignedOutAction } from '@/features/shared/RequireSession';
 import { loadCheckoutWithCloud, type LoadCheckoutFn } from './cartLoaders';
+import { DiscardVoucherAction } from './DiscardVoucherAction';
 import { pollDelay, schedulePoll } from '@/features/purchase/pollSchedule';
 
 const text = t.lanes.commerce.result;
@@ -85,9 +86,12 @@ export interface CartResultViewProps {
 function itemLabel(
   item: CheckoutStatus['items'][number],
   checkoutStatus: CheckoutStatus['status'],
+  canceled: boolean,
 ) {
   if (item.hasAccess) return copy.itemActive;
   if (item.status === 'refunded') return copy.itemRefunded;
+  // Si el alumno canceló en la pasarela la compra sigue pendiente un momento, pero ya no espera ningún pago
+  if (item.status === 'pending' && canceled) return copy.itemInactive;
   if (item.status === 'pending' || (checkoutStatus === 'paid' && item.status === 'paid')) {
     return copy.itemWaiting;
   }
@@ -111,6 +115,7 @@ export function CartResultView({
     let cancelled = false;
     let cancelPoll: (() => void) | undefined;
     let round = 0;
+    let removedWhileWaiting = false;
     const run = async () => {
       const result: CheckoutStatusResult = await load(checkoutId);
       if (cancelled) return;
@@ -149,7 +154,11 @@ export function CartResultView({
       // Pagada, o en espera de una ficha o una transferencia. Con el pago cancelado, o con una pendiente sin ficha
       // que quizá el alumno no terminó, el carrito se queda como estaba para que pueda pagar de otra forma
       // Solo sale del carrito lo que trae esta compra, no lo demás que el alumno tenía guardado
-      if (checkout.status === 'paid' || (awaiting && !canceled)) {
+      // En espera se quita una sola vez. El alumno puede regresarlo desde otra pestaña para cancelar la ficha, y esta no
+      // se lo debe volver a quitar
+      const waitingNow = awaiting && !canceled;
+      if (checkout.status === 'paid' || (waitingNow && !removedWhileWaiting)) {
+        removedWhileWaiting = waitingNow;
         removePurchasedFromCart(checkout.items.map((item) => item.productId));
       }
       if (isSettling(checkout)) {
@@ -284,7 +293,9 @@ export function CartResultView({
               <li key={item.orderId} className="flex items-start justify-between gap-3">
                 <span className="flex min-w-0 flex-col">
                   <span className="font-semibold break-words">{item.title ?? ''}</span>
-                  <span className="text-sm text-fg-muted">{itemLabel(item, checkout.status)}</span>
+                  <span className="text-sm text-fg-muted">
+                    {itemLabel(item, checkout.status, canceled)}
+                  </span>
                 </span>
                 <span className="shrink-0 tabular-nums">{price(item.chargedMxn)}</span>
               </li>
@@ -307,6 +318,12 @@ export function CartResultView({
             <span className="font-display text-xl tabular-nums">{price(checkout.chargedMxn)}</span>
           </p>
         </section>
+      ) : null}
+      {view.kind === 'checkout' && view.awaiting && !canceled ? (
+        <DiscardVoucherAction
+          checkoutId={view.checkout.id}
+          productIds={view.checkout.items.map((item) => item.productId)}
+        />
       ) : null}
       {action === 'retry' ? (
         <Button type="button" onClick={retry}>

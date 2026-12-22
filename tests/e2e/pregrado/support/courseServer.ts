@@ -18,6 +18,7 @@ import {
   type WorldProduct,
   type WorldQuiz,
 } from './courseWorld';
+import { creditSplit } from './creditMath';
 
 export type GrantScope = 'lesson' | 'block' | 'subject' | 'tools' | 'all_courses' | 'ai';
 export type OrderState =
@@ -125,6 +126,8 @@ export interface CourseServer {
   setOxxoMax(mxn: number | null): void;
   /** El saldo de créditos por invitar. null los apaga, como la bandera del servidor */
   setCredits(mxn: number | null): void;
+  /** Qué parte cubren los créditos y el cobro mínimo de una compra, en pesos. Por omisión 50 y sin mínimo */
+  setCreditRules(rules: { maxSharePercent?: number; minChargeMxn?: number | null }): void;
   refunds: RefundRequest[];
   alerts: AlertRow[];
   promoters: Promoter[];
@@ -157,6 +160,8 @@ export interface CourseServer {
   setOrderStatus(orderId: string, status: OrderState): void;
   /** La clase se sirve con el video de respaldo en YouTube */
   useYoutube(lessonId: string): void;
+  /** La clase se sirve desde Bunny, como al terminar el cambio de video */
+  useBunny(lessonId: string): void;
   /** Los segundos vistos de una clase por una cuenta */
   setWatched(email: string, lessonId: string, seconds: number): void;
   /** Cambia el precio vigente de un producto, como el admin */
@@ -227,6 +232,8 @@ export async function installCourseServer(
   let cartOxxoMaxMxn: number | null = null;
   // Los créditos por invitar del alumno. null es la bandera apagada en el servidor
   let creditsMxn: number | null = null;
+  let creditShare = 50;
+  let cartMinChargeMxn: number | null = null;
   const refunds: RefundRequest[] = [];
   const alerts: AlertRow[] = [];
   const promoters: Promoter[] = [];
@@ -515,7 +522,7 @@ export async function installCourseServer(
         kind: productOf(order.productId)?.kind ?? 'subject',
         title: orderTitle(order),
         list_price_mxn: order.listPriceMxn,
-        credits_applied_mxn: 0,
+        credits_applied_mxn: order.creditsMxn ?? 0,
         charged_mxn: order.chargedMxn,
         method: order.method,
         status: order.status,
@@ -1072,7 +1079,7 @@ export async function installCourseServer(
       kind: productOf(order.productId)?.kind ?? 'subject',
       title: orderTitle(order),
       list_price_mxn: order.listPriceMxn,
-      credits_applied_mxn: 0,
+      credits_applied_mxn: order.creditsMxn ?? 0,
       charged_mxn: order.chargedMxn,
       method: order.method,
       status: order.status,
@@ -1519,43 +1526,54 @@ export async function installCourseServer(
         discount_mxn: discount,
         charged_mxn: list - discount,
         credits_mxn: 0,
-        list_cents: list * 100,
+        list_cents: Math.round(list * 100),
         discount_cents: discount * 100,
-        amount_cents: (list - discount) * 100,
+        amount_cents: Math.round((list - discount) * 100),
       };
     });
     const sum = (pick: (line: (typeof lines)[number]) => number) =>
       lines.reduce((total, line) => total + pick(line), 0);
-    // Hasta la mitad de cada curso, nunca con un cupón
+    // Sobre lo que queda después del cupón, con la misma cuenta que credit_split
     const balance = creditsMxn ?? 0;
-    let left = coupon ? 0 : balance;
-    const uses = lines.map((line) => {
-      const use = Math.min(left, Math.floor(line.charged_mxn / 2));
-      left -= use;
-      return use;
+    const minCharge = cartMinChargeMxn === null ? null : Math.round(cartMinChargeMxn * 100);
+    const split = creditSplit({
+      net: lines.map((line) => line.amount_cents),
+      available: Math.round(balance * 100),
+      share: creditShare,
+      minLine: null,
+      minCharge,
     });
-    const usable = uses.reduce((total, use) => total + use, 0);
-    const applied = useCredits ? usable : 0;
+    const net = sum((line) => line.amount_cents);
+    const credits =
+      creditsMxn === null
+        ? {}
+        : {
+            credits: {
+              available_mxn: balance,
+              usable_mxn: split.total / 100,
+              max_share_percent: creditShare,
+              limited_by_min: split.limited,
+              min_charge_mxn: cartMinChargeMxn,
+            },
+          };
+    // Un total bajo el mínimo solo sigue si los créditos lo dejan en 0
+    if (minCharge !== null && net < minCharge && !(useCredits && split.total === net)) {
+      return reject({ reason: 'min_charge', min_charge_mxn: cartMinChargeMxn, ...credits });
+    }
+    const applied = useCredits ? split.total / 100 : 0;
     if (applied > 0) {
       lines.forEach((line, index) => {
-        line.credits_mxn = uses[index] ?? 0;
-        line.charged_mxn -= line.credits_mxn;
-        line.amount_cents = line.charged_mxn * 100;
+        const use = split.use[index] ?? 0;
+        line.credits_mxn = use / 100;
+        line.amount_cents -= use;
+        line.charged_mxn = line.amount_cents / 100;
       });
     }
     return {
       ok: true,
       lines,
       credits_total_mxn: applied,
-      ...(creditsMxn === null
-        ? {}
-        : {
-            credits: {
-              available_mxn: balance,
-              usable_mxn: usable,
-              max_share_percent: 50,
-            },
-          }),
+      ...credits,
       list_total_mxn: sum((l) => l.list_mxn),
       discount_total_mxn: sum((l) => l.discount_mxn),
       charged_total_mxn: sum((l) => l.charged_mxn),
@@ -1611,6 +1629,24 @@ export async function installCourseServer(
       },
     ];
   };
+  // Como my_checkouts. Una compra ya cancelada sale cancelada, y nace en el mismo instante que sus órdenes
+  const myCheckouts = (caller: Caller) =>
+    checkouts
+      .filter((checkout) => checkout.userId === caller.userId)
+      .map((checkout) => {
+        const mine = orders.filter((order) => checkout.orderIds.includes(order.id));
+        const canceled = mine.length > 0 && mine.every((order) => order.status === 'canceled');
+        return {
+          id: checkout.id,
+          status: canceled ? 'canceled' : checkoutStatusOf(checkout),
+          method: checkout.method,
+          charged_total_mxn: mine.reduce((total, order) => total + order.chargedMxn, 0),
+          discount_total_mxn: 0,
+          item_count: mine.length,
+          created_at: mine[0]?.createdAt ?? iso(now()),
+          paid_at: mine[0]?.paidAt ?? null,
+        };
+      });
 
   // -- Despacho de RPC
   type Handler = (caller: Caller | null, args: Record<string, unknown>) => unknown;
@@ -1629,6 +1665,7 @@ export async function installCourseServer(
     my_payment_instructions: student(() => []),
     quote_course_cart: student(quoteCourseCart),
     my_checkout_status: student(myCheckoutStatus),
+    my_checkouts: student((caller) => myCheckouts(caller)),
     my_credits: student(() =>
       creditsMxn === null
         ? { enabled: false }
@@ -1638,7 +1675,8 @@ export async function installCourseServer(
               percent: 10,
               available_after_days: 7,
               expires_months: 12,
-              max_share_percent: 50,
+              max_share_percent: creditShare,
+              with_coupon: true,
             },
             summary: {
               available_mxn: creditsMxn,
@@ -1883,6 +1921,12 @@ export async function installCourseServer(
       method,
       couponCode: (quote.coupon_code as string | null) ?? null,
     });
+    // El cupón y los créditos cubrieron todo. Como el servidor, queda pagada con su acceso y no se abre ninguna pasarela
+    if (quote.amount_cents === 0) {
+      for (const order of orders.filter((row) => orderIds.includes(row.id))) payOrder(order);
+      creditsMxn = (creditsMxn ?? 0) - Number(quote.credits_total_mxn);
+      return { status: 'paid', checkoutId };
+    }
     if (method === 'card') {
       return {
         status: 'open',
@@ -2208,6 +2252,10 @@ export async function installCourseServer(
     setCredits: (mxn) => {
       creditsMxn = mxn;
     },
+    setCreditRules: (rules) => {
+      if (rules.maxSharePercent !== undefined) creditShare = rules.maxSharePercent;
+      if (rules.minChargeMxn !== undefined) cartMinChargeMxn = rules.minChargeMxn;
+    },
     refunds,
     alerts,
     promoters,
@@ -2230,6 +2278,9 @@ export async function installCourseServer(
     },
     useYoutube(lessonId) {
       youtubeLessons.add(lessonId);
+    },
+    useBunny(lessonId) {
+      youtubeLessons.delete(lessonId);
     },
     setWatched(email, lessonId, seconds) {
       watched.set(`${userIdOf(email)}:${lessonId}`, seconds);

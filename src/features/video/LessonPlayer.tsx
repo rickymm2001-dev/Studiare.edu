@@ -19,8 +19,10 @@ import {
   sendProgress,
   type PlaybackFailure,
   type PlaybackResult,
+  type PlaybackStop,
   type Playback,
   type ProgressInput,
+  type ProgressOutcome,
 } from '@/data/video/lessonVideo';
 import {
   breakContinuity,
@@ -58,8 +60,11 @@ export interface LessonPlayerProps {
   onPartChange?: (part: number) => void;
   /** Cómo se pide la reproducción. Por omisión, la función lesson-playback. Cambia solo en pruebas y en la demostración */
   load?: (lessonId: string, part: number) => Promise<PlaybackResult>;
-  /** Cómo se guarda el progreso. Por omisión, la función lesson-progress */
-  report?: (input: ProgressInput) => Promise<boolean>;
+  /**
+   * Cómo se guarda el progreso. Por omisión, la función lesson-progress. Si contesta una razón, el acceso terminó o la
+   * cuenta pasó a otro dispositivo a media clase, y el video se detiene con su aviso
+   */
+  report?: (input: ProgressInput) => Promise<ProgressOutcome>;
   /** Demostración. En lugar del marco se pinta un cuadro con su etiqueta, para ver la marca y la pantalla completa */
   demo?: boolean;
   /** Quien ve la clase. Con YouTube, dónde iba se guarda en este dispositivo con este id. Vacío no guarda nada */
@@ -76,6 +81,7 @@ type View =
   | { status: 'loading' }
   | { status: 'error'; reason: PlaybackFailure }
   | { status: 'tampered' }
+  | { status: 'stopped'; reason: PlaybackStop }
   | { status: 'ready'; playback: Playback };
 
 /** Lo que contestó el servidor a una petición, con la llave de la petición para no mezclar una clase con otra */
@@ -89,7 +95,7 @@ async function defaultLoad(lessonId: string, part: number): Promise<PlaybackResu
   return cloud ? fetchPlayback(cloud, lessonId, part) : { ok: false, reason: 'failed' };
 }
 
-async function defaultReport(input: ProgressInput): Promise<boolean> {
+async function defaultReport(input: ProgressInput): Promise<ProgressOutcome> {
   const cloud = getCloud();
   return cloud ? sendProgress(cloud, input) : false;
 }
@@ -122,6 +128,8 @@ export function LessonPlayer({
 }: LessonPlayerProps) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [tamperedKey, setTamperedKey] = useState<string | null>(null);
+  // La petición cuya clase el servidor ya no deja seguir, y por qué
+  const [stopped, setStopped] = useState<{ key: string; reason: PlaybackStop } | null>(null);
   const [reload, setReload] = useState(0);
   // Cada clase, parte o recarga es una petición distinta. Lo que llegó de otra no se mezcla con esta
   const requestKey = `${lessonId}|${String(part)}|${String(reload)}`;
@@ -147,6 +155,7 @@ export function LessonPlayer({
 
   let view: View = { status: 'loading' };
   if (tamperedKey === requestKey) view = { status: 'tampered' };
+  else if (stopped?.key === requestKey) view = { status: 'stopped', reason: stopped.reason };
   else if (loaded?.key === requestKey) {
     view = loaded.result.ok
       ? { status: 'ready', playback: loaded.result.playback }
@@ -263,16 +272,21 @@ export function LessonPlayer({
   const send = useCallback(
     (result: ProgressReport | null, closing = false) => {
       if (result === null || demo) return;
-      void reportRef.current({
-        keepalive: closing,
-        lessonId,
-        part,
-        position: result.position,
-        delta: result.delta,
-        duration: durationRef.current,
-      });
+      void reportRef
+        .current({
+          keepalive: closing,
+          lessonId,
+          part,
+          position: result.position,
+          delta: result.delta,
+          duration: durationRef.current,
+        })
+        .then((outcome) => {
+          // Lleva la llave de su petición. La respuesta tardía de otra clase o de antes de recargar no detiene esta
+          if (typeof outcome === 'string') setStopped({ key: requestKey, reason: outcome });
+        });
     },
-    [lessonId, part, demo],
+    [lessonId, part, demo, requestKey],
   );
 
   // Con YouTube lo visto se guarda también en este dispositivo, que es el respaldo cuando el servidor todavía no
@@ -637,6 +651,21 @@ export function LessonPlayer({
             }}
           >
             {text.retry}
+          </Button>
+        </div>
+      ) : null}
+      {/* El acceso terminó a media clase. No es un error, se dice qué pasó y qué sigue */}
+      {view.status === 'stopped' ? (
+        <div role="alert" className="flex flex-col items-start gap-2">
+          <p className="font-semibold text-fg">{text.stopped[view.reason].title}</p>
+          <p className="max-w-prose text-fg-muted">{text.stopped[view.reason].description}</p>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setReload((value) => value + 1);
+            }}
+          >
+            {text.stopped.check}
           </Button>
         </div>
       ) : null}

@@ -283,6 +283,12 @@ export function resolveLesson(
 
   if (!fromCatalog) return catalog.ok ? { kind: 'not_found' } : { kind: 'error' };
 
+  // Sin Mis cursos y sin accesos no se sabe qué tiene el alumno. Quien ya pagó no puede ver la oferta de compra,
+  // así que se le deja reintentar
+  if (!courses.ok && courses.reason === 'failed' && !access.ok && access.reason === 'failed') {
+    return { kind: 'error' };
+  }
+
   const { subject, block, lesson } = fromCatalog;
   const covering = coveringAccess(
     accessRows,

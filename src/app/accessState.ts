@@ -82,7 +82,3 @@ export const useAccess = create<AccessStore>()((set, get) => ({
     set({ mfa: { status: 'not-required' }, signup: NO_SIGNUP_PENDING });
   },
 }));
-
-/** Si la pantalla del segundo factor debe tapar la app */
-export const mfaBlocks = (mfa: MfaGateState) =>
-  mfa.status === 'checking' || mfa.status === 'enroll' || mfa.status === 'challenge';

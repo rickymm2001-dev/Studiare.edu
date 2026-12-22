@@ -3,10 +3,13 @@
 // carrito dentro de la misma lista y sin repetirse, el detalle listo para imprimir y los fallos. Y que lo que el alumno
 // dejó a medias, canceló o dejó vencer no sale. Los montos son valores de prueba, no precios de ningún producto
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyOrder } from '@/data/catalog/myCourses';
+import { readCart, resetCartMemory } from '@/data/commerce/cartStore';
 import type { MyCheckout } from '@/data/commerce/myCheckouts';
+import { discardState, rememberVoucherDiscard } from '@/data/commerce/voucherDiscard';
+import { cartLaneText } from '@/i18n/lanes/cart';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { MyPurchasesScreen, type MyPurchasesScreenProps } from './MyPurchasesScreen';
 import { IDS } from './testFixtures';
@@ -14,6 +17,8 @@ import { IDS } from './testFixtures';
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  localStorage.clear();
+  resetCartMemory();
 });
 
 const text = commerceLaneText.myPurchases;
@@ -71,7 +76,7 @@ describe('Mis compras', () => {
     expect(within(list).getByRole('heading', { name: 'Bloque uno' })).toBeVisible();
     expect(within(list).getByText(text.status.pending)).toBeVisible();
     expect(within(list).getByText('OXXO')).toBeVisible();
-    expect(within(list).getByText(/\$1\.00/)).toBeVisible();
+    expect(within(list).getByText(/1 MXN/)).toBeVisible();
   });
 
   it('muestra pagada y devuelta con su texto', async () => {
@@ -84,6 +89,23 @@ describe('Mis compras', () => {
     expect(await screen.findByText(text.status.paid)).toBeVisible();
     expect(screen.getByText(text.status.refunded)).toBeVisible();
     expect(screen.getByText('Transferencia SPEI')).toBeVisible();
+  });
+
+  it('una compra cubierta con créditos dice que se pagó con ellos y no con una tarjeta', async () => {
+    renderScreen({
+      loadOrders: orders([
+        order({
+          status: 'paid',
+          method: 'card',
+          creditsAppliedMxn: 1,
+          chargedMxn: 0,
+          paidAt: '2027-01-14T12:30:00Z',
+        }),
+      ]),
+    });
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    expect(within(list).getByText(text.creditsMethod)).toBeVisible();
+    expect(within(list).getByText(/^0 MXN/)).toBeVisible();
   });
 
   it('sin compras invita al catálogo', async () => {
@@ -205,7 +227,7 @@ describe('Mis compras', () => {
         .map((item) => item.textContent),
     ).toEqual(['ClaseClase del carrito', 'CursoCurso del carrito']);
     // El monto es el de la compra completa
-    expect(within(list).getByText(/\$5\.00/)).toBeVisible();
+    expect(within(list).getByText(/5 MXN/)).toBeVisible();
     // Ya no hay una lista aparte de compras con carrito
     expect(screen.getAllByRole('list', { name: text.listLabel })).toHaveLength(1);
     expect(screen.queryByText('Compras con carrito')).toBeNull();
@@ -420,6 +442,70 @@ describe('Mis compras', () => {
   });
 });
 
+describe('Mis compras, qué hacer con una compra pendiente', () => {
+  const waitingText = commerceLaneText.purchase.waitingVoucher;
+  const resultPath = commerceLaneText.paths.purchaseResult;
+  const pendingCart: MyPurchasesScreenProps = {
+    loadOrders: orders([order({ method: 'mercadopago' })]),
+    loadCheckouts: checkouts([cart()]),
+    cartEnabled: true,
+  };
+  function CartProbe() {
+    return <p data-testid="estado">{JSON.stringify(useLocation().state)}</p>;
+  }
+
+  it('lleva a ver cómo va ese pago, venga del carrito o suelta', async () => {
+    renderScreen(pendingCart);
+    expect(await screen.findByRole('link', { name: waitingText.follow })).toHaveAttribute(
+      'href',
+      `${resultPath}?carrito=${IDS.subject}`,
+    );
+    cleanup();
+    renderScreen();
+    expect(await screen.findByRole('link', { name: waitingText.follow })).toHaveAttribute(
+      'href',
+      `${resultPath}?orden=${IDS.order}`,
+    );
+  });
+
+  it('una compra pagada no ofrece seguir el pago ni cancelarla', async () => {
+    rememberVoucherDiscard();
+    renderScreen({ loadOrders: orders([order({ status: 'paid', method: 'card' })]) });
+    expect(await screen.findByRole('list', { name: text.listLabel })).toBeVisible();
+    expect(screen.queryByRole('link', { name: waitingText.follow })).toBeNull();
+    expect(screen.queryByRole('button', { name: waitingText.discard })).toBeNull();
+  });
+
+  it('si el servidor no ha demostrado que sabe cancelar, no se ofrece', async () => {
+    renderScreen(pendingCart);
+    expect(await screen.findByRole('list', { name: text.listLabel })).toBeVisible();
+    expect(screen.queryByRole('button', { name: waitingText.discard })).toBeNull();
+    expect(screen.queryByText(waitingText.paidAlready)).toBeNull();
+  });
+
+  it('si ya sabe, regresa lo comprado al carrito y lleva al aviso que la cancela', async () => {
+    rememberVoucherDiscard();
+    render(
+      <MemoryRouter initialEntries={['/compras']}>
+        <Routes>
+          <Route
+            path="/compras"
+            element={<MyPurchasesScreen loadRefunds={noRefunds} now={() => NOW} {...pendingCart} />}
+          />
+          <Route path={cartLaneText.paths.cart} element={<CartProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const button = await screen.findByRole('button', { name: waitingText.discard });
+    expect(screen.getByText(waitingText.paidAlready)).toBeVisible();
+    fireEvent.click(button);
+    expect(screen.getByTestId('estado')).toHaveTextContent(
+      JSON.stringify(discardState(IDS.subject)),
+    );
+    expect(readCart()).toEqual([IDS.blockProduct]);
+  });
+});
+
 describe('Mis compras, ver detalle', () => {
   const at = '2027-01-15T09:00:00Z';
   const cartOrders = orders([
@@ -472,12 +558,12 @@ describe('Mis compras, ver detalle', () => {
     const rows = within(within(detail).getByRole('table')).getAllByRole('row');
     expect(rows.map((row) => row.textContent)).toEqual([
       `${text.detail.itemColumn}${text.detail.listPriceColumn}${text.detail.chargedColumn}`,
-      'Clase Clase del carrito$3.00$2.00',
-      `Unidad Unidad del carrito (${text.status.refunded})$4.00$3.00`,
+      'Clase Clase del carrito3 MXN2 MXN',
+      `Unidad Unidad del carrito (${text.status.refunded})4 MXN3 MXN`,
     ]);
     // El descuento y el total son los del servidor
-    expect(detail).toHaveTextContent(`${text.detail.discount}$2.00`);
-    expect(detail).toHaveTextContent(`${text.detail.total}$5.00`);
+    expect(detail).toHaveTextContent(`${text.detail.discount}2 MXN`);
+    expect(detail).toHaveTextContent(`${text.detail.total}5 MXN`);
     expect(detail).toHaveTextContent(text.detail.notInvoice);
     // La lista deja su lugar al detalle
     expect(screen.queryByRole('list', { name: text.listLabel })).toBeNull();
@@ -506,7 +592,7 @@ describe('Mis compras, ver detalle', () => {
     renderScreen();
     fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
     const detail = screen.getByRole('region', { name: text.detail.title });
-    expect(detail).toHaveTextContent(`${text.detail.totalPending}$1.00`);
+    expect(detail).toHaveTextContent(`${text.detail.totalPending}1 MXN`);
     expect(detail).toHaveTextContent(`${text.detail.payBefore}20 de enero de 2027`);
     expect(detail).toHaveTextContent('OXXO');
     expect(detail).not.toHaveTextContent(text.detail.discount);
@@ -590,7 +676,7 @@ describe('Mis compras, ver detalle', () => {
     const detail = screen.getByRole('region', { name: text.detail.title });
     expect(detail).toHaveTextContent(text.detail.itemsUnknown);
     expect(within(detail).queryByRole('table')).toBeNull();
-    expect(detail).toHaveTextContent(`${text.detail.total}$5.00`);
+    expect(detail).toHaveTextContent(`${text.detail.total}5 MXN`);
   });
 
   it('los textos nuevos van sin dos puntos ni signos de admiración', () => {

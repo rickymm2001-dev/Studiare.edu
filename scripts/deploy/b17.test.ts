@@ -1,5 +1,5 @@
 // El plan b17 (deploy/b17.json) contra la API de administración falsa (B17, 4.1, 4.2 y 4.6). No tiene
-// migraciones. Vuelve a publicar las trece funciones, que ahora empaquetan las llaves nuevas de Supabase y el
+// migraciones. Vuelve a publicar las diez funciones, que ahora empaquetan las llaves nuevas de Supabase y el
 // CORS con APP_ORIGINS, y espera dos secretos, APP_URL y APP_ORIGINS, que son direcciones públicas. Que corra
 // completo después de b15 con todos los demás planes lo revisa plans.test.ts (FROM_B10). Aquí va lo propio de
 // este plan.
@@ -18,16 +18,13 @@ const ROOT = join(import.meta.dirname, '../..');
 // Un token falso. No tiene la forma de uno real para que ningún escáner de secretos lo confunda
 const TOKEN = 'token-falso-de-prueba-que-no-debe-salir-en-pantalla';
 
-/** Las trece funciones de B15. Todas empaquetan las llaves (keys.ts) y la lectura de orígenes (origins.ts) */
+/** Las diez funciones de B15 que siguen en uso. Todas empaquetan las llaves (keys.ts) y la lectura de orígenes (origins.ts) */
 const SLUGS = [
   'admin-reset-mfa',
   'ai-batch',
   'ai-proxy',
   'analytics-flush',
   'bank-sync',
-  'cancel-subscription',
-  'create-checkout',
-  'create-portal-session',
   'email-unsubscribe',
   'monitoring-test',
   'payment-webhook-mercadopago',
@@ -40,7 +37,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** Un proyecto con las trece funciones ya publicadas con su verify_jwt, como lo deja b15 */
+/** Un proyecto con las diez funciones ya publicadas con su verify_jwt, como lo deja b15 */
 function projectWithB15() {
   const plan = loadPlan(ROOT, 'b17');
   return fakeSupabase({
@@ -94,7 +91,7 @@ const APP_URL = 'https://studiare.example.mx/';
 const APP_ORIGINS = 'https://studiare.example.mx,https://rickymm2001-dev.github.io';
 
 describe('el plan b17', { timeout: 30_000 }, () => {
-  it('no lleva migraciones, vuelve a publicar las trece funciones y espera APP_URL y APP_ORIGINS', () => {
+  it('no lleva migraciones, vuelve a publicar las diez funciones y espera APP_URL y APP_ORIGINS', () => {
     const plan = loadPlan(ROOT, 'b17');
     expect(plan.migrations).toEqual([]);
     expect(plan.functions.map((fn) => fn.slug).toSorted()).toEqual(SLUGS);
@@ -113,9 +110,6 @@ describe('el plan b17', { timeout: 30_000 }, () => {
     }
     const jwt = Object.fromEntries(plan.functions.map((fn) => [fn.slug, fn.verifyJwt]));
     expect(jwt).toMatchObject({
-      'create-checkout': true,
-      'create-portal-session': true,
-      'cancel-subscription': true,
       'admin-reset-mfa': true,
       'monitoring-test': true,
       'ai-proxy': false,
@@ -232,7 +226,7 @@ describe('el plan b17 contra la API falsa', { timeout: 30_000 }, () => {
         .slice(before)
         .filter((request) => request.path === '/database/migrations'),
     ).toEqual([]);
-    expect(fake.edge.get('create-checkout')?.version).toBe(6);
+    expect(fake.edge.get('admin-reset-mfa')?.version).toBe(6);
   });
 
   it('con --dry-run solo lee: dice qué publicaría y no escribe nada', async () => {
@@ -240,10 +234,10 @@ describe('el plan b17 contra la API falsa', { timeout: 30_000 }, () => {
     const dry = await run(fake, { dryRun: true });
     expect(dry.code).toBe(0);
     expect(fake.writes()).toEqual([]);
-    expect(dry.text).toContain('create-checkout');
+    expect(dry.text).toContain('admin-reset-mfa');
     expect(dry.text).toContain('ai-proxy');
     expect(dry.text).not.toContain('Publicando');
-    expect(fake.edge.get('create-checkout')?.version).toBe(4);
+    expect(fake.edge.get('admin-reset-mfa')?.version).toBe(4);
   });
 
   it('un proyecto sin las funciones de B15 las crea en la versión 1 con su verify_jwt', async () => {

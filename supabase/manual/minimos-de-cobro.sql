@@ -21,7 +21,8 @@ update public.platform_settings s
 -- Debe salir una fila con los tres valores. Si no sale ninguna fila, no se cambió nada
 select value from public.platform_settings where key = 'course_cart';
 
--- Deshacer
+-- Deshacer. Si ya se corrió creditos-hasta-el-total.sql, primero corre el bloque final de ese archivo, que regresa el tope de
+-- los créditos a 50. Sin mínimo, unos créditos que casi alcanzan dejarían por pagar centavos que la pasarela rechaza
 -- update public.platform_settings
 --    set value = value || '{"minChargeMxn": null, "minLineMxn": null, "oxxoMaxMxn": null}'::jsonb
 --  where key = 'course_cart';

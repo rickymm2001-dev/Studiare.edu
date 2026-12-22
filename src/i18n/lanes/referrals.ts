@@ -89,12 +89,17 @@ export const referralsLaneText = {
   credits: {
     title: 'Mis créditos',
     description: (percent: number, days: number) =>
-      `Cuando alguien que llegó con tu enlace compra un curso, recibes en créditos el ${String(percent)} % de lo que pagó, ${String(days)} días después de su compra.`,
+      `Cuando alguien que llegó con tu enlace compra un curso, recibes en créditos el ${String(percent)} % de lo que pagó, cuando pasan ${String(days)} días completos de su compra.`,
     available: (amount: string) => `Tienes ${amount} para usar`,
     pending: (amount: string) => `${amount} por llegar.`,
     nextExpiry: (amount: string, date: string) => `${amount} vencen el ${date}.`,
-    rules: (share: number, months: number) =>
-      `1 crédito vale 1 peso. Los usas en tu carrito para cubrir hasta el ${String(share)} % de un curso y duran ${String(months)} meses.`,
+    // Sin withCoupon el servidor todavía tiene la regla de antes, y se dice esa
+    rules: (share: number, months: number, withCoupon: boolean) =>
+      !withCoupon
+        ? `1 crédito vale 1 peso. Los usas en tu carrito para cubrir hasta el ${String(share)} % de un curso y duran ${String(months)} meses.`
+        : share >= 100
+          ? `1 crédito vale 1 peso. Los usas en tu carrito, también junto con un cupón, y pueden cubrir toda tu compra. Duran ${String(months)} meses y no se cambian por dinero.`
+          : `1 crédito vale 1 peso. Los usas en tu carrito, también junto con un cupón, para cubrir hasta el ${String(share)} % de lo que queda por pagar. Duran ${String(months)} meses y no se cambian por dinero.`,
     historyTitle: 'Movimientos de créditos',
     empty: 'Todavía no tienes créditos. Comparte tu enlace para empezar.',
     colDate: 'Fecha',

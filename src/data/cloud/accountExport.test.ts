@@ -62,6 +62,16 @@ const ATTEMPT_ROW = {
   open_count: 0,
 };
 
+const DATE_ROW = {
+  id: '88888888-8888-4888-8888-888888888888',
+  kind: 'partial',
+  subject_id: '99999999-9999-4999-8999-999999999999',
+  subject_title: 'Bioquímica',
+  day: '2027-02-03',
+  note: 'Solo mía',
+  is_private: true,
+};
+
 interface Reply {
   data: unknown;
   error: unknown;
@@ -73,6 +83,7 @@ function stubCloud(
     my_access?: Reply;
     lesson_progress?: Reply | Error;
     quiz_attempts?: Reply;
+    my_student_dates?: Reply;
   } = {},
   userId: string | null = USER,
 ) {
@@ -86,7 +97,9 @@ function stubCloud(
     Promise.resolve(
       name === 'my_orders'
         ? (replies.my_orders ?? { data: [ORDER_ROW], error: null })
-        : (replies.my_access ?? { data: [ACCESS_ROW], error: null }),
+        : name === 'my_student_dates'
+          ? (replies.my_student_dates ?? { data: [DATE_ROW], error: null })
+          : (replies.my_access ?? { data: [ACCESS_ROW], error: null }),
     ),
   );
   const from = vi.fn((table: 'lesson_progress' | 'quiz_attempts') => {
@@ -132,7 +145,7 @@ function stubCloud(
 }
 
 describe('exportMyCourseData', () => {
-  it('trae compras, accesos vigentes, avance de clases e intentos, solo de la cuenta propia', async () => {
+  it('trae compras, accesos vigentes, avance de clases, intentos y fechas, solo de la cuenta propia', async () => {
     const { cloud, queries } = stubCloud();
     const data = await exportMyCourseData(cloud);
     expect(data.orders).toEqual({
@@ -171,6 +184,21 @@ describe('exportMyCourseData', () => {
           correctCount: 8,
           gradedCount: 10,
           openCount: 0,
+        },
+      ],
+    });
+    // También las que marcó solo para él, porque el archivo es suyo
+    expect(data.studentDates).toEqual({
+      status: 'included',
+      data: [
+        {
+          id: DATE_ROW.id,
+          kind: 'partial',
+          subjectId: DATE_ROW.subject_id,
+          subjectTitle: 'Bioquímica',
+          day: '2027-02-03',
+          note: 'Solo mía',
+          isPrivate: true,
         },
       ],
     });
@@ -213,6 +241,23 @@ describe('exportMyCourseData', () => {
     expect(data.lessonProgress).toEqual({ status: 'unavailable', reason: 'network' });
     expect(data.quizAttempts).toEqual({ status: 'unavailable', reason: 'failed' });
     expect(data.access.status).toBe('included');
+  });
+
+  it('sin la función de las fechas en el servidor no falta nada, y si falla lo dice', async () => {
+    const missing = stubCloud({
+      my_student_dates: { data: null, error: { code: 'PGRST202', message: 'no existe' } },
+    });
+    expect((await exportMyCourseData(missing.cloud)).studentDates).toEqual({
+      status: 'included',
+      data: [],
+    });
+    const other = stubCloud({
+      my_student_dates: { data: null, error: { code: '42501', message: 'otro dispositivo' } },
+    });
+    expect((await exportMyCourseData(other.cloud)).studentDates).toEqual({
+      status: 'unavailable',
+      reason: 'device',
+    });
   });
 
   it('sin sesión no pide nada y todas las partes faltan', async () => {

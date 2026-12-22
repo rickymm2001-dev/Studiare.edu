@@ -19,7 +19,7 @@ En este orden. Cada paso se puede correr primero con --dry-run, que solo lee y d
 npm run deploy:supabase -- --plan b10 --dry-run
 ```
 
-2. Aplicar lo que falta de B10 y publicar cancel-subscription
+2. Aplicar lo que falta de B10
 
 ```bash
 npm run deploy:supabase -- --plan b10 --yes
@@ -51,7 +51,7 @@ Qué pasa en el paso 2 con el proyecto como está hoy
 - Las tres migraciones de B10 se saltan. El conector ya las registró como billing_emails, billing_plans_1 a billing_plans_5 e invoice_requests. Los cinco trozos van declarados en recordedAs de b10.json
 - supabase/manual/pagos-b10.sql se aplica. Son las dos piezas con drop y delete de 20261022000002 que el conector no pudo correr. Su comprobación corre justo después y debe salir en verde, o no sigue
 - supabase/manual/party-dueno-al-borrar-cuenta.sql se aplica. Es la pieza de Party de B7 que también estaba pendiente
-- cancel-subscription se publica con verify_jwt en true
+- cancel-subscription ya no se publica. El dueño la retiró el 21 de diciembre de 2026 y contesta 410
 - Al final se revisan por huella las 46 funciones que tocan esos archivos y que ninguna quede abierta a anon sin que un archivo lo diga
 
 ## Opciones
@@ -283,7 +283,8 @@ Leyenda de la guía
 - Catorce migraciones de SQL aplicadas, una ya cubierta y una pendiente de aplicar (20261226000001_my_commissions, la vista del promotor de sus comisiones y el candado de esconder el último cuestionario de una clase publicada, que vuelve a definir instr_set_quiz_status), en el orden de su fecha. La última, 20261225000001_trigger_function_grants, quita a anon y a authenticated el permiso de ejecutar las funciones de disparador, que la primera aplicación real encontró abierto en dos. Las dos últimas son 20261223000001_commissions (E2) y 20261224000001_instructor_panel (D1), sumadas el 2026-12-09. Las dos amplían la lista de tipos de admin_course_actions sumando a lo que ya haya, así que conviven en cualquier orden. 20261201000001_access_devices, 20261210000001_course_catalog_access, 20261210000002_instructor_is_not_team (ya viaja en b11, aquí se salta si b11 corrió), 20261212000001_lesson_video_progress, 20261214000001_course_checkout, 20261216000001_course_store, 20261217000001_course_quizzes, 20261218000001_attribution, 20261219000001_course_admin, 20261220000001_student_import, 20261221000001_course_refunds y 20261222000001_course_emails
 - Cinco con comprobación del final, la de su archivo. catalog_access, checkout, attribution, refunds y emails. Solo miran estructura y permisos, no datos que cambie el admin
 - Siete Edge Functions nuevas, todas con verify_jwt en true. lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload (D1), create-course-checkout y course-refund
-- Doce que ya existían y se vuelven a publicar, porque empaquetan _shared/runtime.ts, courseCheckout.ts, courseRefund.ts, video.ts, email.ts, payments.ts y stripe.ts, que cambiaron desde f2. Son payment-webhook-stripe y payment-webhook-mercadopago, create-checkout, create-portal-session, cancel-subscription, send-emails, email-unsubscribe, analytics-flush, monitoring-test, bank-sync, ai-proxy y ai-batch. Cada una con el verify_jwt de siempre. admin-reset-mfa no cambió y se queda en b9
+- Las tres del ENARM que el dueño retiró el 21 de diciembre de 2026, create-checkout, create-portal-session y cancel-subscription, ya no van en a2. Contestan 410 a propósito y volver a publicarlas las encendería otra vez. Tampoco van en b10, b15 ni b17, de donde se quitaron al juntar las ramas del cierre. Una prueba revisa que ningún plan las lleve, así que donde esta guía cuente trece funciones de b15 o de b17, hoy son diez
+- Doce que ya existían, menos esas tres, y se vuelven a publicar porque empaquetan _shared/runtime.ts, courseCheckout.ts, courseRefund.ts, video.ts, email.ts, payments.ts y stripe.ts, que cambiaron desde f2. Son payment-webhook-stripe y payment-webhook-mercadopago, send-emails, email-unsubscribe, analytics-flush, monitoring-test, bank-sync, ai-proxy y ai-batch. Cada una con el verify_jwt de siempre. admin-reset-mfa no cambió y se queda en b9
 - Un secreto con forma revisada, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por la herramienta
 - Sin archivos de supabase/manual, sin anonExecutable y sin overloads. La prueba contra la API falsa los revisó y no hicieron falta
 
@@ -530,6 +531,65 @@ Pruebas que lo cuidan (scripts/deploy)
     has_function_privilege('anon', 'public.admin_notify_upcoming_open(uuid, text)', 'execute') as anonimo_avisa,
     has_function_privilege('authenticated', 'public.claim_email_batch(integer)', 'execute') as sesion_reclama_la_cola,
     has_function_privilege('service_role', 'public.claim_email_batch(integer)', 'execute') as servidor_reclama_la_cola;
+- **20270204000001_coupon_with_credits.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. El código de descuento y los créditos en la misma compra, hasta llegar a 0. Al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final
+  - Orden. Va después de 20270118000001 y de 20270201000001. El tope del 100 por ciento no está aquí. Se sube aparte y al final con supabase/manual/creditos-hasta-el-total.sql, ya con send-emails, create-cart-checkout y la página publicadas
+  - Efecto al aplicarla. Un cupón y los créditos ya se juntan, con el tope que esté guardado. Con el tope de hoy, la mitad de lo que queda después del cupón, nadie llega a 0
+  - Si 20270109000001, 20270111000001, 20270115000001, 20270118000001, 20270122000004 o 20270201000001 se vuelven a correr, después va esta
+  - Los pasos, el riesgo y cómo deshacerla están en docs/cierre/partes/creditos.md
+  - Esta consulta de solo lectura confirma, después de aplicarla, que la cuenta sale bien, que el alumno no abre compras por su cuenta y que ninguna compra quedó sin cuadrar. Las cuatro primeras columnas deben salir en verdadero y la última en 0
+
+  ```sql
+  select
+    public.credit_split(array[1000, 500]::bigint[], 1500, 100, 100, 1000) ->> 'total' = '1500' as llega_a_cero,
+    public.credit_split(array[1000, 500]::bigint[], 1400, 100, 100, 1000) ->> 'total' = '500' as respeta_el_minimo,
+    not has_function_privilege('authenticated',
+      'public.open_course_checkout(uuid, uuid[], text, text, bigint, boolean)', 'execute') as el_alumno_no_abre,
+    not has_function_privilege('authenticated',
+      'public.credit_split(bigint[], bigint, numeric, bigint, bigint)', 'execute') as la_cuenta_es_interna,
+    (select count(*) from public.course_checkouts
+      where charged_total_mxn <> list_total_mxn - discount_total_mxn - credits_total_mxn) as compras_sin_cuadrar;
+  ```
+
+- **20270204000002_credits_wait_for_refunds.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. Los créditos no se gastan mientras la compra que los generó se puede devolver. Al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final
+  - Orden. Va enseguida de 20270204000001 y siempre antes de subir el tope a 100. El archivo supabase/manual/creditos-hasta-el-total.sql no cambia nada si falta
+  - 20270122000004 va antes de las dos. Si se aplica o se repite después, regresa los dos correos de devolución a su versión vieja, y entonces hay que volver a correr 20270204000001 y luego esta. Lo mismo si se repiten 20261224000001 o 20270115000001
+  - No toca filas. credit_ledger sigue siendo solo de agregar
+  - Esta consulta de solo lectura lo confirma. Las cinco columnas deben salir en verdadero. Hay que correrla otra vez si algún día se aplica 20270122000004
+
+  ```sql
+  select
+    public.credit_opens_at(now(), now() - interval '7 days', public.course_refund_settings()) > now() as espera_el_plazo,
+    public.credit_opens_at(now() - interval '1 day', now() - interval '8 days', public.course_refund_settings()) <= now()
+      as abre_despues,
+    not has_function_privilege('authenticated', 'public.credit_lots(uuid, uuid)', 'execute') as el_saldo_es_interno,
+    exists (select 1 from pg_trigger where tgname = 'course_checkouts_free_complete') as compra_en_cero_completa,
+    (select bool_and(prosrc like '%withCredits%') from pg_proc where pronamespace = 'public'::regnamespace
+      and proname in ('course_refund_request_email', 'course_order_reversal_email')) as correos_al_dia;
+  ```
+
+- **20270205000001_student_dates.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. Las fechas importantes del alumno. En a2 y en la lista a2 de FROM_B10, con la comprobación del final de su archivo
+  - Qué redefine. admin_panel_flags de 20270121000005, que suma studentDates y queda en 26. Si esa se vuelve a correr, después va esta
+  - La bandera studentDates sigue apagada. Los pasos y cómo deshacerla están en docs/cierre/partes/calendario.md
+
+- **20270206000001_royalty_taxes.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. La regalía se calcula sobre lo cobrado sin IVA y el panel gana el reporte del mes para el contador. Al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/royalty_taxes_test.sql
+  - Qué agrega. La tabla platform_tax_terms, que solo se agrega, con la tasa de IVA que ya viene adentro del precio, dos retenciones que solo informan, la fecha desde la que valen y quién las cambió. Nace con un renglón que vale desde siempre. admin_royalty_taxes, admin_set_royalty_taxes y admin_royalty_report para el panel, instr_royalty_by_month para el instructor, y las ayudas internas royalty_tax_settings, royalty_tax_history, platform_tax_append_only, sales_tax_rows y royalty_report_rows
+  - Qué redefine, con la misma firma. sales_royalty_rows y admin_sales_by_instructor de 20270111000001, e instr_earnings_by_month de 20270121000004. Si alguna de esas dos migraciones se vuelve a correr, después va esta
+  - Efecto al aplicarla. La regalía y lo que le toca al instructor bajan, porque el IVA ya no entra en la cuenta. Cada venta usa la tasa vigente el día en que se cobró. Un cambio, que se hace en Ventas, en la tarjeta Regalías del mes, vale desde el día 1 del mes en curso o de uno que viene, y no mueve los meses pasados. Con la tasa en 0 la cuenta queda como antes desde ese mes
+  - No pide volver a publicar ninguna Edge Function. Va antes que la página. Sin la migración, Mis ventas enseña lo cobrado y la tarjeta del reporte avisa que llega con la próxima actualización del servidor
+  - Esta consulta de solo lectura confirma, después de aplicarla, que las funciones existen, que la tasa inicial se guardó y que las ayudas internas quedaron cerradas. Las tres columnas deben salir en verdadero
+
+  ```sql
+  select
+    to_regprocedure('public.admin_royalty_report(date)') is not null
+      and to_regprocedure('public.instr_royalty_by_month(integer)') is not null as funciones_listas,
+    exists (select 1 from public.platform_tax_terms where effective_from = '-infinity') as tasa_guardada,
+    has_function_privilege('authenticated', 'public.admin_royalty_report(date)', 'execute')
+      and not has_function_privilege('anon', 'public.admin_royalty_report(date)', 'execute')
+      and not has_function_privilege('authenticated', 'public.royalty_report_rows(timestamptz, timestamptz)', 'execute')
+      and not has_table_privilege('authenticated', 'public.platform_tax_terms', 'select, insert, update, delete')
+      as permisos_listos;
+  ```
+
 - **20270122000006_support_and_people_fixes.sql.** Aplicada a la base real el 2026-12-18. Seguimiento sin sesión en vivo, grupos de estudio que el equipo corrige y el saldo de comisiones como freno de eliminar una cuenta, de la auditoría del 18 de diciembre de 2026. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/support_and_people_fixes_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo
   - Qué redefine. public_course_support (misma firma, has_live ya solo es verdadero si el curso tiene guardado el enlace de su sesión semanal), account_delete_blocker (el mismo cuerpo de 20270118000003 más el freno has_commission_balance al final) y admin_delete_user (solo suma el texto de ese freno). my_course_support gana una columna al final, has_live, así que se quita y se vuelve a crear con sus permisos
   - Qué agrega. staff_rename_study_group, staff_study_group_members, staff_remove_group_member y staff_dissolve_study_group, con la misma puerta de staff_set_group_live (el instructor del curso o un administrador), nota obligatoria y renglón en la bitácora. Tres tipos nuevos en el CHECK de la bitácora del panel, sumados sin reemplazar la lista
@@ -538,6 +598,11 @@ Pruebas que lo cuidan (scripts/deploy)
   - Orden. Va después de 20270116000001 y de 20270118000003. Si 20270118000003 se vuelve a correr, después va esta. Ojo. 20270116000001 ya no se puede volver a correr sola después de esta, porque my_course_support cambió lo que devuelve. Si hiciera falta, primero `drop function public.my_course_support()` y al final esta otra vez
   - No pide volver a publicar ninguna Edge Function. La página se puede publicar antes. Sin la migración has_live sigue llegando verdadero y todo se ve como hoy, el freno nuevo no existe y las acciones de los grupos avisan que llegan con la próxima actualización del servidor
   - Esta consulta de solo lectura confirma, después de aplicarla, que las funciones nuevas quedaron cerradas a quien no tiene sesión y que la bitácora acepta los tipos nuevos
+- **20270202000001_video_swap_when_ready.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. El video nuevo de una clase entra solo cuando Bunny ya lo tiene listo. Se aplica con su propio plan, deploy/video.json, que trae solo esta migración y la función lesson-video-status. Correr a2 completo no sirve para esto, porque también aplicaría stale_checkouts y student_emails y publicaría todas sus funciones. Está además al final de migrations de a2 solo porque redefine una función de lesson_video_progress y sin ella a2 se detendría, en la lista a2 de FROM_B10 y en la de las que se vuelven a correr en supabase/tests/lib/db.sh, sin comprobación al final. Su prueba es supabase/tests/video_swap_test.sql
+- **20270202000002_refund_mixed_videos.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. Una clase con unas partes en Bunny y otras en YouTube cuenta como desconocida en la regla de devoluciones, así que la revisa una persona. Se aplica con su propio plan, deploy/video-refunds.json, antes de pasar el primer video a Bunny. Está además al final de migrations de a2 porque redefine una función de course_approval, en la lista a2 de FROM_B10 y en la de las que se vuelven a correr en supabase/tests/lib/db.sh. No toca cobros, órdenes ni solicitudes. Su prueba está en supabase/tests/course_refunds_test.sql
+  - Redefine register_lesson_video con la misma firma. Si 20261212000001 se vuelve a correr, después va esta
+  - Orden. La página se puede publicar antes. Mientras el servidor no conteste que ya tiene esta parte, la página no deja subir ni cambiar video. Después la migración y luego la función lesson-video-status. Con la migración aplicada y la función sin publicar, una subida se queda esperando y la clase sigue con su video de siempre
+  - Cómo se deshace. Está en docs/cierre/partes/video.md
 - **20270122000005_opening_tools.sql.** Aplicada a la base real el 2026-12-18. Tres herramientas del panel del administrador para el día de la apertura. La lista de cuentas migradas que no han creado su contraseña (admin_accounts_without_password) y, en la ficha de una persona, si ya la creó y cuándo entró por última vez (admin_person_sign_in). Dar acceso a varios alumnos a la vez (admin_give_course_access_batch). Y el aviso general que se ve arriba de toda la app (la clave site_notice de platform_settings, con site_notice, admin_site_notice y admin_set_site_notice). Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/opening_tools_test.sql. Solo agrega, no redefine ninguna función anterior y es idempotente. Escrita y sin aplicar. Pide el sí de Ricardo
   - Aplicarla no manda correos, no da accesos y no prende ningún aviso. No pide volver a publicar ninguna Edge Function. La página se puede publicar antes o después. Sin la migración, la lista de Personas, Dar acceso a varios y la tarjeta Aviso para todos dicen que la herramienta llega con la próxima actualización del servidor, y la franja del aviso no pinta nada
   - La lista de cuentas sin contraseña usa la misma regla que migration_accounts_without_password, que sigue siendo solo del servidor. Que el correo de bienvenida ya se mandó no se guarda en la base, porque ese correo sale del script scripts/migration/send-migration-email.ts y no pasa por email_outbox. Lo que la lista enseña es cuándo se generó el último enlace para crear contraseña (recovery_sent_at de auth.users), que el script genera justo antes de mandar. Esa fecha también se mueve si el alumno pide recuperar su contraseña por su cuenta. La página no trae ningún botón que mande correos
@@ -680,7 +745,7 @@ Marca cada renglón a mano. Los renglones de la columna de compuerta solo los ha
 | M2 importación | `select count(*) from pg_proc where proname in ('import_student_access','migration_accounts_without_password')` | 2 |
 | B2 devoluciones | Comprobación del plan. Una solicitud de devolución de prueba y su resolución | verde, y el aviso charge.refunded quita el acceso |
 | M3 correos | Comprobación del plan. Con el envío apagado, una compra de prueba no deja correo en la cola | verde |
-| Funciones | `select slug, version, verify_jwt, status from` la lista de Edge Functions del panel, o el resumen final de la herramienta | Las 18 del plan en ACTIVE con el verify_jwt del plan |
+| Funciones | `select slug, version, verify_jwt, status from` la lista de Edge Functions del panel, o el resumen final de la herramienta | Las del plan en ACTIVE con el verify_jwt del plan. La lista vigente es deploy/a2.json |
 | Webhook | Reenviar un evento desde el panel de Stripe | Responde 200 y repetirlo no duplica nada |
 
 ### Hallazgos
@@ -750,7 +815,7 @@ Viven en deploy/. Cada bloque nuevo, como B11 o B12, agrega el suyo con la misma
   - b17 son los orígenes por secreto y las llaves nuevas de Supabase. Sin migraciones y con las mismas trece funciones de b15, cada una con su verify_jwt de siempre, que se vuelven a publicar con el código nuevo. Espera dos secretos, APP_URL y APP_ORIGINS, dos direcciones públicas
   - b18 es la encuesta de los primeros días. Las migraciones 20261030000001 y 20261030000002, sin archivo manual ni Edge Functions, con la comprobación de la estructura en la última, que trae delete_my_survey_response. No espera secretos
   - f2 es el catálogo gratis por mazo. Su migración ya la lleva b11, así que no aplica nada sobre un proyecto que corrió b11
-  - a2 es pregrado. Quince migraciones de 20261201000001 a 20261225000001, cinco con comprobación, y diecinueve Edge Functions, siete nuevas. Espera STUDIARE_BUNNY_LIBRARY_ID. Ver la sección Pregrado
+  - a2 es pregrado. La lista vigente de migraciones y de Edge Functions es deploy/a2.json. Espera STUDIARE_BUNNY_LIBRARY_ID. Ver la sección Pregrado
 - Cuando un bloque nuevo cambia una función de un plan anterior, el archivo manual de ese plan sigue a la última migración. Con B12, banco-b11.sql trae la versión v3 de delete_my_data, la misma de ia-b12.sql. Sus delete de las tablas de B12 van con execute y solo si la tabla existe, así que desplegar el plan b11 solo no deja Borrar mis datos roto y desplegar b12 enseguida ya no es obligatorio
 
 Cada función se sube con todos los archivos que importa, también los de solo tipos, con su ruta desde la raíz del repo. Así ../\_shared/x.ts se resuelve igual en el servidor. Los archivos de prueba no viajan porque nadie los importa. Si la función tiene un deno.json en su carpeta, como ai-proxy y ai-batch, que importan zod, hono y el SDK de Anthropic por su nombre, también se sube y su ruta va en import_map_path del metadata. Sin ese mapa el servidor no resuelve esos nombres.

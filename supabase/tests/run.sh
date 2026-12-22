@@ -189,6 +189,11 @@ psql_run -f "$here/alumni_reviews_test.sql"
 # Créditos por invitar (20270115000001_referral_credits.sql). Quién gana y quién no, reparto con topes, apartar, usar y regresar,
 # devolución, contracargo, deuda, vencimiento, lo que ve el alumno y permisos. Prefijo cd y cada sección se deshace
 psql_run -f "$here/referral_credits_test.sql"
+# Cupón y créditos en la misma compra (20270204000001_coupon_with_credits.sql). La cuenta con la tabla de
+# tests/fixtures/credit-split-cases.json, llegar a 0 sin pasarela, el doble clic, lo que genera y lo que se devuelve.
+# También que los créditos esperen al plazo de devolución (20270204000002_credits_wait_for_refunds.sql).
+# Prefijo 7c y cada sección se deshace
+psql_run -f "$here/coupon_with_credits_test.sql"
 # Seguimiento por WhatsApp y Meet (20270116000001_course_support.sql). Prefijo ws y se deshace entera
 psql_run -f "$here/course_support_test.sql"
 # Endurecimiento de la auditoría del 16 de diciembre (20270116000901_audit_hardening.sql). Prefijo ah y se deshace entera
@@ -263,6 +268,18 @@ psql_run -f "$here/support_and_people_fixes_test.sql"
 # sin correos, sin cuentas nuevas y sin tocar los libros, y el aviso general con su lectura pública. Va antes de
 # access_devices_test.sql, que prende la regla del dispositivo. Prefijo 4b y se deshace entera
 psql_run -f "$here/opening_tools_test.sql"
+# El video nuevo entra solo cuando está listo (20270202000001_video_swap_when_ready.sql). Una subida no toca la clase, el
+# cambio con su duración, la duración que no cuadra, regresar a YouTube y volver a poner el de Bunny, y los permisos. Va
+# antes de access_devices_test.sql, que prende la regla del dispositivo. Prefijo a2f2 y se deshace entera
+psql_run -f "$here/video_swap_test.sql"
+# La regalía sin IVA y el reporte del mes (20270206000001_royalty_taxes.sql). Una tabla de casos con IVA y con IVA en 0,
+# que los renglones, el total y las partes cuadren al centavo, el ajuste con su candado y sus rechazos, las retenciones
+# que solo informan, los cursos sin instructor y que el instructor vea lo mismo que el admin. Prefijo f6 y se deshace entera
+psql_run -f "$here/royalty_taxes_test.sql"
+# Fechas importantes del alumno (20270205000001_student_dates.sql). El alumno solo ve y cambia las suyas, el instructor ve
+# las de sus alumnos con acceso vigente y solo de su materia, nunca las privadas, el visitante nada, y las validaciones del
+# servidor. Va antes de access_devices_test.sql, que prende la regla del dispositivo. Prefijo 7d y se deshace entera
+psql_run -f "$here/student_dates_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

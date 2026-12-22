@@ -2,6 +2,7 @@
 // 20261224000001_instructor_panel.sql. Los montos llegan como número o como texto, según el tipo de Postgres. Ningún
 // precio vive en el código. Aquí solo se valida la forma
 import { z } from 'zod';
+import { DaySchema, StudentDateKindSchema } from '@/data/schemas/studentDates';
 
 const Count = z.coerce.number().int().nonnegative();
 const Stamp = z.string().min(10);
@@ -120,6 +121,16 @@ export const StudentRowSchema = z.object({
   lessons_total: Count,
 });
 
+/** Las fechas que anotaron los alumnos (20270205000001_student_dates.sql). Solo el nombre, nunca un id de cuenta */
+export const StudentDateRowSchema = z.object({
+  student_name: z.string(),
+  subject_id: z.uuid(),
+  subject_title: z.string(),
+  kind: StudentDateKindSchema,
+  day: DaySchema,
+  note: z.string(),
+});
+
 export const SaleRowSchema = z.object({
   paid_at: Stamp,
   kind: z.string(),
@@ -134,16 +145,22 @@ export const MonthRowSchema = z.object({
   total_mxn: z.coerce.number(),
 });
 
-// Lo que le toca al instructor por mes (20270121000004_instructor_quiz_results.sql). Los montos los calcula la base con
+// Lo que le toca al instructor por mes (20270206000001_royalty_taxes.sql). Los montos los calcula la base con
 // el libro de comisiones y los términos de la regalía. Aquí no vive ningún porcentaje
 export const EarningsRowSchema = z.object({
   month: z.string().min(7),
   orders: Count,
   gross_mxn: z.coerce.number(),
+  iva_mxn: z.coerce.number(),
+  net_of_iva_mxn: z.coerce.number(),
   refunded_mxn: z.coerce.number(),
   commission_mxn: z.coerce.number(),
+  royalty_base_mxn: z.coerce.number(),
   royalty_mxn: z.coerce.number(),
   balance_mxn: z.coerce.number(),
+  // null no pasa por coerce, que lo volvería 0 y escondería que falta la tasa
+  iva_pct: z.union([z.null(), z.coerce.number()]),
+  iva_since: z.string().nullable(),
 });
 
 // Resultados por cuestionario. Solo agregados. No llega el id ni el alias de ningún alumno, ni la respuesta correcta

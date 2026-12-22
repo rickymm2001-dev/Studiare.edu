@@ -397,22 +397,16 @@ select pg_temp.expect(pg_temp.state($q$select public.register_lesson_video(pg_te
 -- Un id de Bunny no puede estar en dos filas, ni por el servidor
 select pg_temp.expect(pg_temp.state($q$select public.register_lesson_video(pg_temp.id('adm'), pg_temp.id('L1'), 4, 'c1c1c1c1-0000-4000-8000-000000000006')$q$) = '23505',
   'V7. Un id de video repetido en otra clase debe rechazarse');
--- Reemplazar un video quita la duración vieja
-select public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('L1'), 1, 'c1c1c1c1-0000-4000-8000-0000000000a6') as replaced \gset
-select pg_temp.expect(:'replaced' <> '',
-  'V7. Reemplazar el video debe devolver el id del registro');
+-- Registrar una subida no toca lo que ve el alumno (20270202000001_video_swap_when_ready.sql). El cambio lo prueba
+-- video_swap_test.sql
+select public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('L1'), 1, 'c1c1c1c1-0000-4000-8000-0000000000a6') as registered \gset
+select pg_temp.expect(:'registered' <> '',
+  'V7. Registrar la subida debe devolver su id');
 select pg_temp.expect(
-  (select bunny_video_id from public.lesson_assets where lesson_id = pg_temp.id('L1') and part = 1 and kind = 'video')
-    = 'c1c1c1c1-0000-4000-8000-0000000000a6',
-  'V7. Reemplazar el video debe cambiar el id. Hay ' ||
-    coalesce((select string_agg(bunny_video_id || '/' || coalesce(title, 'null') || '/' || coalesce(duration_seconds::text, 'null'), ' ; ')
-      from public.lesson_assets where lesson_id = pg_temp.id('L1')), 'nada'));
-select pg_temp.expect(
-  (select duration_seconds from public.lesson_assets where lesson_id = pg_temp.id('L1') and part = 1 and kind = 'video') is null,
-  'V7. Reemplazar el video debe limpiar la duración');
-select pg_temp.expect(
-  (select title from public.lesson_assets where lesson_id = pg_temp.id('L1') and part = 1 and kind = 'video') = 'Parte uno',
-  'V7. Reemplazar el video debe conservar el título');
+  (select bunny_video_id = 'c1c1c1c1-0000-4000-8000-000000000001' and duration_seconds = 600 and title = 'Parte uno'
+     from public.lesson_assets where lesson_id = pg_temp.id('L1') and part = 1 and kind = 'video')
+  and not exists (select 1 from public.lesson_assets where lesson_id = pg_temp.id('L1') and part = 3),
+  'V7. Registrar una subida no debe cambiar el video de la clase ni crear la parte antes de tiempo');
 rollback;
 begin;
 set local role service_role;

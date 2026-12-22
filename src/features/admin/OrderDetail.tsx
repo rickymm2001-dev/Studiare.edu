@@ -188,6 +188,8 @@ function RefundGroup({ detail }: { detail: OrderDetail }) {
 }
 
 function FullDetail({ detail }: { detail: OrderDetail }) {
+  // Los créditos cubrieron toda la compra. Ninguna pasarela cobró, así que no hay identificadores que buscar
+  const withCredits = detail.chargedMxn === 0 && detail.creditsAppliedMxn > 0;
   return (
     <>
       <Group title={labels.whatTitle}>
@@ -233,10 +235,22 @@ function FullDetail({ detail }: { detail: OrderDetail }) {
       </Group>
       <Group title={labels.gatewayTitle}>
         <Facts>
-          <Fact label={labels.method} value={named(copy.methods, detail.method)} always />
-          <Fact label={labels.provider} value={named(labels.providers, detail.provider)} always />
-          <Fact label={labels.paymentId} value={detail.paymentIntentId} always />
-          <Fact label={labels.sessionId} value={detail.checkoutSessionId} always />
+          <Fact
+            label={labels.method}
+            value={withCredits ? copy.creditsMethod : named(copy.methods, detail.method)}
+            always
+          />
+          {withCredits ? null : (
+            <>
+              <Fact
+                label={labels.provider}
+                value={named(labels.providers, detail.provider)}
+                always
+              />
+              <Fact label={labels.paymentId} value={detail.paymentIntentId} always />
+              <Fact label={labels.sessionId} value={detail.checkoutSessionId} always />
+            </>
+          )}
           <Fact label={labels.orderId} value={detail.id} />
           <Fact label={labels.checkoutId} value={detail.checkoutId} />
         </Facts>

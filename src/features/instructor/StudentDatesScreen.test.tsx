@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+// Fechas de mis alumnos. La lista por día, los nombres al abrir, la nota como texto y el servidor sin la función
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
+import type { StudentDateRow } from '@/data/instructor/instructorApi';
+import { studentDatesText } from '@/i18n/lanes/studentDates';
+import { StudentDatesScreen } from './StudentDatesScreen';
+
+const copy = studentDatesText.instructor;
+const row = (patch: Partial<StudentDateRow> = {}): StudentDateRow => ({
+  name: 'Ana',
+  subjectId: 's1',
+  subjectTitle: 'Bioquímica',
+  kind: 'partial',
+  day: '2027-02-03',
+  note: '',
+  ...patch,
+});
+const apiWith = (rows: StudentDateRow[]) =>
+  fakeApi({ listStudentDates: vi.fn(() => Promise.resolve(ok({ rows, truncated: false }))) });
+
+beforeEach(() => {
+  // Solo la fecha. Los relojes de user-event y de Testing Library siguen siendo los de verdad
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-15T18:00:00Z') });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe('Fechas de mis alumnos', () => {
+  it('dice el día, el examen y cuántos, y al abrir los nombres con su nota como texto', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <StudentDatesScreen api={apiWith([row(), row({ name: 'Beto', note: '<b>Temas</b>' })])} />,
+    );
+    const list = await screen.findByRole('list', { name: copy.upcomingLabel });
+    expect(within(list).getByText('3 de febrero, parcial de Bioquímica')).toBeVisible();
+    expect(within(list).getByText(copy.students(2))).toBeVisible();
+    expect(within(list).getByText('Ana')).not.toBeVisible();
+    await user.click(within(list).getByText('3 de febrero, parcial de Bioquímica'));
+    expect(within(list).getByText('Ana')).toBeVisible();
+    expect(within(list).getByText('Beto')).toBeVisible();
+    expect(within(list).getByText('<b>Temas</b>')).toBeVisible();
+    expect(container.querySelector('b')).toBeNull();
+  });
+
+  it('lo que ya pasó queda aparte', async () => {
+    render(<StudentDatesScreen api={apiWith([row({ day: '2027-01-10' })])} />);
+    expect(await screen.findByText(copy.emptyUpcoming)).toBeVisible();
+    expect(screen.getByText(copy.past)).toBeVisible();
+    expect(screen.queryByRole('list', { name: copy.upcomingLabel })).toBeNull();
+  });
+
+  it('sin fechas lo dice, y sin la función en el servidor también', async () => {
+    render(<StudentDatesScreen api={fakeApi()} />);
+    expect(await screen.findByText(copy.empty)).toBeVisible();
+    cleanup();
+    const api = fakeApi({
+      listStudentDates: vi.fn(() => Promise.resolve(fail('unknown', 'server_update_needed'))),
+    });
+    render(<StudentDatesScreen api={api} />);
+    expect(await screen.findByText(copy.unavailable)).toBeVisible();
+  });
+});

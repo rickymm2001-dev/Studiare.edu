@@ -261,7 +261,10 @@ export const landingLaneText = {
           'Tu amigo se registra y compra',
           'Crea su cuenta desde tu enlace y elige la clase, la unidad o el curso que necesita.',
         ],
-        ['Tú recibes créditos', 'Llegan 7 días después de su compra. Cada uno vale 1 peso.'],
+        [
+          'Tú recibes créditos',
+          'Llegan cuando terminan los 7 días para devolver su compra. Cada uno vale 1 peso.',
+        ],
       ],
       rules:
         'Los créditos duran 12 meses, sirven para clases y cursos, y no se cambian por dinero. Si tu amigo pide su devolución, esos créditos no se entregan.',

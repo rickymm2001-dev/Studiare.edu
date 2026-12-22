@@ -127,9 +127,19 @@ async function rememberToken(cloud: SupabaseClient): Promise<void> {
  * un acceso vencido o un dispositivo desplazado. Seguir avisando solo llenaría la consola de errores, así que se
  * deja de avisar de esa parte hasta la siguiente entrega de lesson-playback
  */
-const refusedParts = new Set<string>();
+const refusedParts = new Map<string, FinalRefusal>();
 const partKey = (lessonId: string, part: number) => `${lessonId}|${String(part)}`;
-const FINAL_REFUSALS: readonly string[] = ['no_video', 'no_access', 'device'];
+const FINAL_REFUSALS = ['no_video', 'no_access', 'device'] as const;
+type FinalRefusal = (typeof FINAL_REFUSALS)[number];
+
+/** Por qué el servidor ya no deja seguir una clase que estaba abierta. El reproductor la detiene y lo dice */
+export type PlaybackStop = 'no_access' | 'device';
+/** true es que se guardó y false que no. Una razón es que además hay que detener la clase */
+export type ProgressOutcome = boolean | PlaybackStop;
+
+/** no_video solo quiere decir que esa parte no se cuenta. El video se sigue viendo */
+const outcomeOf = (refusal: FinalRefusal): ProgressOutcome =>
+  refusal === 'no_video' ? false : refusal;
 
 const progressBody = (input: ProgressInput) => ({
   lessonId: input.lessonId,
@@ -139,10 +149,17 @@ const progressBody = (input: ProgressInput) => ({
   duration: Math.max(0, Math.floor(input.duration)),
 });
 
-/** Guarda el progreso. Nunca lanza, y un fallo no interrumpe el video. Devuelve si se guardó */
-export async function sendProgress(cloud: SupabaseClient, input: ProgressInput): Promise<boolean> {
+/**
+ * Guarda el progreso. Nunca lanza, y un fallo pasajero no interrumpe el video. Devuelve si se guardó, o la razón
+ * cuando el servidor dice que esta cuenta o este dispositivo ya no pueden ver la clase
+ */
+export async function sendProgress(
+  cloud: SupabaseClient,
+  input: ProgressInput,
+): Promise<ProgressOutcome> {
   const key = partKey(input.lessonId, input.part);
-  if (refusedParts.has(key)) return false;
+  const refused = refusedParts.get(key);
+  if (refused !== undefined) return outcomeOf(refused);
   try {
     if (input.keepalive === true) {
       const config = readCloudConfig();
@@ -165,8 +182,10 @@ export async function sendProgress(cloud: SupabaseClient, input: ProgressInput):
     void rememberToken(cloud);
     if (reply.error) {
       const code = await functionErrorCode(reply.error);
-      if (code !== null && FINAL_REFUSALS.includes(code)) refusedParts.add(key);
-      return false;
+      const refusal = FINAL_REFUSALS.find((reason) => reason === code);
+      if (refusal === undefined) return false;
+      refusedParts.set(key, refusal);
+      return outcomeOf(refusal);
     }
     return true;
   } catch {

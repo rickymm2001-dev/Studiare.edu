@@ -5,7 +5,8 @@
 // de devoluciones, y cada compra con solicitud o con devolución posible lleva un enlace hacia ella. Todo viene del
 // servidor y nada se calcula aquí. Arriba de la lista van a la vista Pedir factura, que lleva a la tarjeta Facturas de
 // Configuración, y la política de devoluciones. El detalle de una compra en espera con OXXO o SPEI trae el botón que
-// abre su ficha cuando el servidor guardó el enlace, y si no, dice dónde están los datos para pagar.
+// abre su ficha cuando el servidor guardó el enlace, y si no, dice dónde están los datos para pagar. En la lista, una
+// compra en espera lleva a ver cómo va ese pago y, si viene del carrito, a cancelarla (DiscardVoucherAction).
 //
 // Solo salen las compras que cuentan. Las pagadas, las devueltas, las que están en aclaración y las que de verdad esperan
 // un pago (una ficha de OXXO o una transferencia). Un intento que el alumno dejó a medias, canceló o dejó vencer no sale,
@@ -21,11 +22,12 @@ import {
   instructionsOfOrders,
   type PaymentInstructions,
 } from '@/data/catalog/paymentInstructions';
-import { formatMxn } from '@/data/admin/courses/money';
 import { buildPurchases, type Purchase, type PurchaseItem } from '@/data/commerce/myPurchases';
 import { longDate } from '@/features/billing/planState';
+import { DiscardVoucherAction } from '@/features/cart/DiscardVoucherAction';
 import { PaymentSlipLink } from '@/features/purchase/PaymentSlipLink';
 import { invoicesPath } from '@/features/settings/sections';
+import { t } from '@/i18n/es-MX';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -49,6 +51,8 @@ import { useLoaded } from './useLoaded';
 
 const text = commerceLaneText.myPurchases;
 const methods = commerceLaneText.purchase.methods;
+/** El mismo formato del catálogo, el carrito y el resultado de la compra */
+const price = (mxn: number): string => t.billing.price(mxn);
 
 /** Dónde se pide la factura de un pago. La tarjeta Facturas vive en Configuración, en Perfil, y el enlace lleva a ella */
 const INVOICE_REQUEST_PATH = invoicesPath();
@@ -73,6 +77,11 @@ const methodLabel = (method: string | null): string =>
   method === 'card' || method === 'oxxo' || method === 'spei' || method === 'mercadopago'
     ? methods[method].label
     : text.noMethod;
+/** Con qué se pagó una compra. Si los créditos la cubrieron completa no hubo forma de pago */
+const purchaseMethod = (purchase: Purchase): string =>
+  purchase.chargedMxn === 0 && purchase.paidAt !== null
+    ? text.creditsMethod
+    : methodLabel(purchase.method);
 const statusVariant = (status: string) =>
   status === 'paid'
     ? ('success' as const)
@@ -121,6 +130,10 @@ function ItemList({ purchase, label }: { purchase: Purchase; label: string }) {
   );
 }
 
+/** La pantalla que sigue un pago en espera y dice cómo pagarlo */
+const waitingPath = (purchase: Purchase): string =>
+  `${commerceLaneText.paths.purchaseResult}?${purchase.source === 'cart' ? 'carrito' : 'orden'}=${purchase.id}`;
+
 /** El enlace a devoluciones de una compra. Manda la solicitud que ya existe sobre la que se puede pedir */
 function refundLinkText(purchase: Purchase, refundByOrder: ReadonlyMap<string, Refund>) {
   const refunds = purchase.items.flatMap((item) => refundByOrder.get(item.orderId) ?? []);
@@ -157,8 +170,8 @@ function PurchaseRow({
         ) : null}
         <dl className="m-0 grid gap-3 sm:grid-cols-4">
           <Detail label={text.boughtLabel} value={longDate(purchase.createdAt)} />
-          <Detail label={text.amount} value={formatMxn(purchase.chargedMxn)} />
-          <Detail label={text.method} value={methodLabel(purchase.method)} />
+          <Detail label={text.amount} value={price(purchase.chargedMxn)} />
+          <Detail label={text.method} value={purchaseMethod(purchase)} />
           <Detail
             label={purchase.paidAt ? text.paidLabel : text.expiresLabel}
             value={
@@ -174,6 +187,11 @@ function PurchaseRow({
           <Button variant="secondary" onClick={onDetail} aria-label={text.seeDetailFor(title)}>
             {text.seeDetail}
           </Button>
+          {purchase.status === 'pending' ? (
+            <Link to={waitingPath(purchase)} className={`${LINK_CLASS} font-semibold`}>
+              {commerceLaneText.purchase.waitingVoucher.follow}
+            </Link>
+          ) : null}
           {refundText ? (
             <a
               href="#devoluciones"
@@ -183,6 +201,12 @@ function PurchaseRow({
             </a>
           ) : null}
         </div>
+        {purchase.status === 'pending' && purchase.source === 'cart' ? (
+          <DiscardVoucherAction
+            checkoutId={purchase.id}
+            productIds={purchase.items.map((item) => item.productId)}
+          />
+        ) : null}
       </Card>
     </li>
   );
@@ -244,7 +268,7 @@ function PurchaseDetail({
           <Detail label={copy.reference} value={referenceOf(purchase)} />
           <Detail label={text.boughtLabel} value={longDate(purchase.createdAt)} />
           <Detail label={copy.status} value={statusLabel(purchase.status)} />
-          <Detail label={text.method} value={methodLabel(purchase.method)} />
+          <Detail label={text.method} value={purchaseMethod(purchase)} />
           {paid && purchase.paidAt ? (
             <Detail label={text.paidLabel} value={longDate(purchase.paidAt)} />
           ) : purchase.due ? (
@@ -293,14 +317,14 @@ function PurchaseDetail({
                       ) : null}
                       {item.creditsAppliedMxn > 0 ? (
                         <span className="block text-xs text-fg-muted">
-                          {copy.credits(formatMxn(item.creditsAppliedMxn))}
+                          {copy.credits(price(item.creditsAppliedMxn))}
                         </span>
                       ) : null}
                     </th>
                     <td className="py-2 pr-3 text-right tabular-nums">
-                      {formatMxn(item.listPriceMxn)}
+                      {price(item.listPriceMxn)}
                     </td>
-                    <td className="py-2 text-right tabular-nums">{formatMxn(item.chargedMxn)}</td>
+                    <td className="py-2 text-right tabular-nums">{price(item.chargedMxn)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -313,12 +337,12 @@ function PurchaseDetail({
           {purchase.discountMxn !== null ? (
             <div className="flex gap-4">
               <dt className="text-fg-muted">{copy.discount}</dt>
-              <dd className="m-0 tabular-nums">{formatMxn(purchase.discountMxn)}</dd>
+              <dd className="m-0 tabular-nums">{price(purchase.discountMxn)}</dd>
             </div>
           ) : null}
           <div className="flex gap-4 font-bold">
             <dt>{purchase.status === 'pending' ? copy.totalPending : copy.total}</dt>
-            <dd className="m-0 tabular-nums">{formatMxn(purchase.chargedMxn)}</dd>
+            <dd className="m-0 tabular-nums">{price(purchase.chargedMxn)}</dd>
           </div>
         </dl>
         <p className="m-0 text-xs text-fg-muted">{copy.notInvoice}</p>

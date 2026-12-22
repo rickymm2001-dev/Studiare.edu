@@ -581,6 +581,11 @@ function ReviewSession({
   const shownAt = useRef(0);
   const revealedAt = useRef(0);
   const recorded = useRef<AppEvent[]>([]);
+  // Lo mismo que reviewed y xpGained, pero al día. finish corre en la misma vuelta que la última
+  // calificación, antes de que el estado cambie
+  const totals = useRef({ reviewed: 0, xp: 0 });
+  // Hay una calificación guardándose. Un segundo toque no cuenta otro repaso de la misma tarjeta
+  const ratingBusy = useRef(false);
 
   // Momento en que se mostró la tarjeta actual, para medir el tiempo hasta revelar
   useEffect(() => {
@@ -630,10 +635,10 @@ function ReviewSession({
           {
             kind: 'review',
             reason: reviewEndReason(position, queue.length, options.reason),
-            items: reviewed,
+            items: totals.current.reviewed,
             correct: null,
             durationMs: Math.round(study.activeMs()),
-            xp: xpGained,
+            xp: totals.current.xp,
           },
           ctx(),
         ),
@@ -659,6 +664,16 @@ function ReviewSession({
   };
 
   const rate = async (rating: FsrsRating) => {
+    if (!card || ratingBusy.current) return;
+    ratingBusy.current = true;
+    try {
+      await recordRating(rating);
+    } finally {
+      ratingBusy.current = false;
+    }
+  };
+
+  const recordRating = async (rating: FsrsRating) => {
     if (!card) return;
     await ensureSession();
     const now = new Date();
@@ -699,6 +714,7 @@ function ReviewSession({
       recorded.current.push(xpEvent);
       gained += award.amount;
     }
+    totals.current = { reviewed: totals.current.reviewed + 1, xp: totals.current.xp + gained };
     setXpGained((value) => value + gained);
     setLastXp(gained);
     setReviewed((value) => value + 1);

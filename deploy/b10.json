@@ -1,5 +1,5 @@
 {
-  "description": "Lo que falta de B10 en el proyecto real, con lo ya aplicado por el conector como referencia. Las tres migraciones de B10 ya están registradas (billing_emails, billing_plans_1 a billing_plans_5 e invoice_requests) y se saltan. Faltan las dos piezas con drop o delete de pagos-b10.sql, la llave foránea de Party de B7 y publicar cancel-subscription. Los ocho IDs de Stripe van después con --secrets-from.",
+  "description": "Lo que falta de B10 en el proyecto real, con lo ya aplicado por el conector como referencia. Las tres migraciones de B10 ya están registradas (billing_emails, billing_plans_1 a billing_plans_5 e invoice_requests) y se saltan. Faltan las dos piezas con drop o delete de pagos-b10.sql, la llave foránea de Party de B7. cancel-subscription ya no va aquí, porque el dueño la retiró y contesta 410. Los ocho IDs de Stripe van después con --secrets-from.",
   "migrations": [
     {
       "file": "supabase/migrations/20261022000001_billing_emails.sql"
@@ -38,13 +38,7 @@
       "note": "De B7. Cambia la llave foránea de groups.owner_id a on delete set null y pasa el grupo al miembro más antiguo"
     }
   ],
-  "functions": [
-    {
-      "slug": "cancel-subscription",
-      "verifyJwt": true,
-      "note": "Cancela la suscripción de Mercado Pago del alumno con su sesión"
-    }
-  ],
+  "functions": [],
   "secrets": {
     "STRIPE_PRICE_FOUNDER": {
       "pattern": "^price_[A-Za-z0-9]+$"

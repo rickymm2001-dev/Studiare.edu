@@ -143,6 +143,7 @@ export const panelsLaneText = {
       credits: (amount: string) => `Créditos aplicados ${amount}`,
       listPrice: (amount: string) => `Precio de lista ${amount}`,
       noMethod: 'Sin método',
+      creditsMethod: 'Créditos',
       toCharge: (amount: string) => `Por cobrar ${amount}`,
       // Una pendiente sin ficha. El alumno abrió la página de pago y no terminó, así que no hay nada por cobrar
       unfinished: 'Sin terminar',
@@ -314,10 +315,11 @@ export const panelsLaneText = {
         refundRequested: 'Pedida',
         refundResolved: 'Resuelta',
         refundPayout: 'Forma de devolver',
-        payouts: { stripe: 'Reembolso a la tarjeta', transfer: 'Transferencia' } as Record<
-          string,
-          string
-        >,
+        payouts: {
+          stripe: 'Reembolso a la tarjeta',
+          transfer: 'Transferencia',
+          credits: 'Créditos de regreso a su saldo',
+        } as Record<string, string>,
         refundId: 'Reembolso',
         transferRef: 'Referencia de la transferencia',
         transferredAt: 'Transferida',
@@ -1202,8 +1204,6 @@ export const panelsLaneText = {
       videoUnavailable:
         'La subida de video todavía no está lista en el servidor, así que por ahora no se puede subir desde aquí. Avísale al administrador.',
       videoReady: 'Video cargado',
-      videoIncomplete: 'Subida incompleta. Vuelve a subirlo',
-      videoUploadingNow: 'Subiendo. Todavía no se puede ver',
       videoView: 'Ver video',
       videoViewFor: (part: number) => `Ver el Video ${part}`,
       videoViewClose: 'Cerrar el video',
@@ -1211,7 +1211,7 @@ export const panelsLaneText = {
       videoViewLabel: (part: number) => `Vista del Video ${part}`,
       videoViewLoading: 'Cargando el reproductor',
       videoViewHint:
-        'Así lo ve el alumno. Si lo acabas de subir, puede tardar unos minutos en procesarse. Mientras tanto no se reproduce. Cierra y vuelve a abrir para revisar otra vez.',
+        'Así lo ve el alumno. Si acabas de subir uno nuevo, aquí sigue el anterior hasta que el nuevo esté listo.',
       partLabel: 'Qué hacer con el video que subas',
       partNew: (part: number) => `Agregarlo como Video ${part}`,
       partReplace: (part: number) => `Cambiar el Video ${part} por este`,
@@ -1219,7 +1219,7 @@ export const panelsLaneText = {
         `Subir el original del Video ${part}, que hoy está en YouTube`,
       partRetry: (part: number) => `Volver a subir el Video ${part}, que quedó incompleto`,
       partReplaceHint:
-        'Al empezar la subida, los alumnos dejan de ver la versión que hay ahora. Verán la nueva cuando termine de subirse y de procesarse. Si la clase ya está publicada, hazlo cuando haya pocos alumnos conectados.',
+        'Los alumnos siguen viendo la versión de ahora hasta que la nueva termine de subirse y de procesarse. Entonces se cambia sola.',
       videoFileLabel: 'Archivo de video',
       videoChoose: 'Elegir video',
       videoNone: 'Ningún video elegido',
@@ -1231,23 +1231,15 @@ export const panelsLaneText = {
       },
       videoFileDuration: (length: string) => `Este archivo dura ${length}.`,
       videoFileDurationUnknown:
-        'No se pudo leer la duración de este archivo. Se puede subir igual, y la duración la escribes en Nombre, descripción y duración.',
+        'No se pudo leer la duración de este archivo. Se puede subir igual, y se mide al procesarlo.',
       videoUpload: 'Subir video',
       videoUploading: 'Subiendo el video',
-      videoFinishing: 'Guardando la duración',
       videoCancel: 'Cancelar la subida',
       videoProgress: (percent: number) => `Subiendo el video, ${percent} por ciento`,
-      videoDone: 'El video se subió. Puede tardar unos minutos en poder verse.',
-      videoDurationSaved: (length: string) =>
-        `La duración de la clase quedó en ${length}, tomada del archivo.`,
-      videoDurationFailed:
-        'No se pudo guardar la duración de la clase. Escríbela en Nombre, descripción y duración.',
-      videoDurationUnread:
-        'No se pudo leer la duración del archivo, así que la de la clase no se cambió. Escríbela o revísala en Nombre, descripción y duración.',
-      videoDurationTooLong: (length: string) =>
-        `El archivo dura ${length}, más de los 600 minutos que acepta la duración de una clase, así que no se cambió.`,
+      videoDone:
+        'El video se subió. Falta que se procese, y puede tardar unos minutos. Al terminar se pone solo si dejas esta página abierta, o la próxima vez que abras esta clase.',
       videoDurationManual:
-        'Esta clase tiene varios videos, así que su duración no se cambió. Revisa el total en Nombre, descripción y duración.',
+        'Esta clase tiene varios videos, así que su duración no se cambia sola. Revisa el total en Nombre, descripción y duración.',
       videoFailed: {
         forbidden: 'No puedes subir video a esta clase.',
         not_configured: 'La subida de video todavía no está configurada. Avísale al admin.',
@@ -1258,9 +1250,54 @@ export const panelsLaneText = {
       },
       videoIncompleteAfter: {
         aborted: (part: number) =>
-          `Se canceló la subida. El Video ${part} quedó incompleto y nadie lo puede ver, tampoco los alumnos. Vuelve a subirlo.`,
+          `Se canceló la subida del Video ${part}. La clase sigue como estaba.`,
         failed: (part: number) =>
-          `La subida se cortó. El Video ${part} quedó incompleto y nadie lo puede ver, tampoco los alumnos. Revisa tu internet y vuelve a subirlo.`,
+          `La subida del Video ${part} se cortó. La clase sigue como estaba. Revisa tu internet y vuelve a subirlo.`,
+      },
+      videoSwap: {
+        listLabel: 'Videos nuevos en camino',
+        // El servidor todavía no sabe cambiar un video sin quitarle a la clase el que tiene
+        closedMissing:
+          'Por ahora no se puede subir ni cambiar video desde aquí, porque falta una parte en el servidor. La clase sigue como está y los alumnos la ven igual.',
+        closedUnknown:
+          'No se pudo revisar si ya se puede subir video, así que por ahora no se ofrece. La clase sigue como está y los alumnos la ven igual.',
+        waiting: (part: number) =>
+          `Video ${part}. El archivo nuevo no ha terminado de subir. Si ya no se está subiendo, súbelo otra vez.`,
+        processing: (part: number, percent: number | null) =>
+          percent === null
+            ? `Video ${part}. El nuevo se está procesando.`
+            : `Video ${part}. El nuevo se está procesando, ${Math.round(percent)} por ciento.`,
+        review: (part: number, measured: string, expected: string) =>
+          `Video ${part}. El nuevo está listo, pero dura ${measured} y el de antes duraba ${expected}. Revisa que sea el correcto.`,
+        reviewUnknown: (part: number) =>
+          `Video ${part}. El nuevo está listo, pero todavía no se sabe cuánto dura y sin eso no se puede poner. Revisa en unos minutos o súbelo otra vez.`,
+        failed: (part: number) =>
+          `Video ${part}. El nuevo no se pudo procesar. Súbelo otra vez o prueba con otro archivo.`,
+        reverted: (part: number) => `Video ${part}. Se ve el anterior. El otro sigue guardado.`,
+        live: (part: number) => `Video ${part}. Ya se ve el nuevo.`,
+        confirm: (part: number) => `Sí es el correcto, poner el nuevo Video ${part}`,
+        cancel: (part: number) => `Dejar el Video ${part} como está`,
+        again: (part: number) => `Volver a poner el nuevo Video ${part}`,
+        restore: (part: number) => `Regresar al Video ${part} anterior`,
+        youtube: (part: number) => `Regresar el Video ${part} a YouTube`,
+        check: 'Revisar ahora',
+        checking: 'Revisando',
+        checkFailed:
+          'No se pudo revisar en qué va el video nuevo. Los alumnos siguen viendo el que ya estaba.',
+        actionFailed: {
+          unavailable: 'Esto todavía no está listo en el servidor. Avísale al administrador.',
+          not_configured:
+            'El servicio de video todavía no está configurado. Avísale al administrador.',
+          forbidden: 'No puedes cambiar el video de esta clase.',
+          unauthorized: 'Tu sesión terminó. Entra otra vez.',
+          provider: 'El servicio de video no contestó. Inténtalo en unos minutos.',
+          conflict: 'Ese video cambió mientras tanto. Revisa otra vez en qué va.',
+          no_duration:
+            'Todavía no se sabe cuánto dura ese video, así que no se puso. Revisa en unos minutos o súbelo otra vez.',
+          previous_gone:
+            'El video anterior ya no está en Bunny, así que no se cambió nada. Si aparece la opción, regresa a YouTube.',
+          failed: 'No se pudo hacer el cambio. Revisa tu internet e inténtalo de nuevo.',
+        },
       },
       filesTitle: 'Archivos',
       filesHint:

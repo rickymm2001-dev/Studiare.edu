@@ -145,6 +145,16 @@ describe('el detalle de una compra', () => {
     expect(inside.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('una compra que cubrieron los créditos no manda a buscar nada en la pasarela', async () => {
+    const found = one(() => Promise.resolve(ok(DETAIL({ chargedMxn: 0, creditsAppliedMxn: 2.5 }))));
+    const { region } = await open(found);
+    const inside = within(region);
+    expect(await inside.findByText(copy.creditsMethod)).toBeInTheDocument();
+    expect(inside.queryByText(copy.methods.card)).toBeNull();
+    expect(inside.queryByText(labels.provider)).toBeNull();
+    expect(inside.queryByText(labels.sessionId)).toBeNull();
+  });
+
   it('una hija del carrito dice lo que se cobró por todo el carrito', async () => {
     const checkoutId = '33333333-3333-4333-8333-333333333333';
     const found = one(() =>

@@ -12,7 +12,7 @@ import {
 import { expectedFunctions, runDeploy, type Io } from './deploy.ts';
 import { readSecretsFile } from './secrets.ts';
 import { createManagementClient } from './managementApi.ts';
-import { loadPlan, repoMigrations } from './plan.ts';
+import { defaultStepName, loadPlan, repoMigrations } from './plan.ts';
 import { applyFunctionSql, checkQuery, sameDef, type FunctionDef } from './sql.ts';
 import { STUDIARE_PROJECT_REF, main, parseArgs, resolveToken } from './supabase.ts';
 import { fakeSupabase, type FakeOptions } from './testing/fakeSupabase.ts';
@@ -123,7 +123,7 @@ afterEach(() => {
 
 // Cada prueba lee todas las migraciones del repo. Con cada bloque tarda más, y 5 segundos ya no alcanzan en el CI
 describe('los planes del repo', { timeout: 30_000 }, () => {
-  it('b10 lleva lo que falta de B10 y la pieza de Party, y publica cancel-subscription', () => {
+  it('b10 lleva lo que falta de B10 y la pieza de Party, y ya no publica cancel-subscription', () => {
     const plan = loadPlan(ROOT, 'b10');
     expect(plan.migrations.map((step) => step.name)).toEqual([
       'billing_emails',
@@ -132,9 +132,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
       'manual_pagos_b10',
       'manual_party_dueno_al_borrar_cuenta',
     ]);
-    expect(plan.functions).toEqual([
-      { slug: 'cancel-subscription', verifyJwt: true, note: expect.any(String) as string },
-    ]);
+    expect(plan.functions).toEqual([]);
     expect(expectedFunctions(plan, repoMigrations(ROOT)).conflicts).toEqual([]);
   });
 
@@ -251,11 +249,8 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
       'analytics-flush': false,
       'monitoring-test': true,
     });
-    // Las nueve que ya existían se vuelven a publicar con el verify_jwt de siempre, porque ahora van con withMonitoring
+    // Las seis que ya existían y siguen en uso se vuelven a publicar con el verify_jwt de siempre, porque ahora van con withMonitoring
     const wrapped = [
-      'create-checkout',
-      'create-portal-session',
-      'cancel-subscription',
       'admin-reset-mfa',
       'payment-webhook-stripe',
       'payment-webhook-mercadopago',
@@ -271,7 +266,11 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
     }
     // Todas las funciones del repo que usan withMonitoring están en el plan, ni una menos. Las de pregrado
     // nacieron después de B15 y las publica el plan de pregrado (bloque A2), no este
-    const afterB15 = new Set([
+    // Las tres retiradas del ENARM contestan 410 y ya no van en ningún plan
+    const outOfB15 = new Set([
+      'create-checkout',
+      'create-portal-session',
+      'cancel-subscription',
       'course-payment-recheck',
       'course-refund',
       'create-cart-checkout',
@@ -281,6 +280,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
       'lesson-file-upload',
       'lesson-playback',
       'lesson-progress',
+      'lesson-video-status',
       'lesson-video-upload',
     ]);
     const withMonitoringSlugs = readdirSync(join(ROOT, 'supabase/functions'), {
@@ -288,7 +288,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
     })
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
       .map((entry) => entry.name)
-      .filter((slug) => !afterB15.has(slug))
+      .filter((slug) => !outOfB15.has(slug))
       .filter((slug) =>
         readFileSync(join(ROOT, 'supabase/functions', slug, 'index.ts'), 'utf8').includes(
           'withMonitoring',
@@ -434,7 +434,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
       'delete_my_account está distinta del repo en la base. La corrige el paso 4 (supabase/manual/pagos-b10.sql)',
     );
     expect(first.text).toContain('46 funciones iguales al repo de 46');
-    expect(fake.edge.get('cancel-subscription')).toMatchObject({ version: 1, verifyJwt: true });
+    expect(fake.edge.get('cancel-subscription')).toBeUndefined();
 
     // Correrlo otra vez no repite SQL. Las piezas manuales ya quedaron registradas con su nombre
     const before = fake.writes().length;
@@ -708,6 +708,8 @@ const B11_STEPS = [
  *     redefine bank_catalog_json con la llave calibration, y por eso no tiene plan propio
  *   - b11 y f2 llevan también la de los apuntes con un curso vigente (20270118000002, pregrado), porque redefine
  *     sync_push_records de la migración de F2. No depende de las tablas de pregrado
+ *   - video lleva sola la migración del cambio de video y su función, para poder aplicarla sin lo demás que falte de a2.
+ *     video-refunds, igual, la de las clases a medio pasar en la regla de devoluciones
  * Cuando llegue el plan de un bloque nuevo va al final de esta lista con su SQL y sus funciones, y el resto
  * de las pruebas de esta sección corre con él sin cambios
  */
@@ -755,9 +757,6 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'email-unsubscribe',
         'analytics-flush',
         'monitoring-test',
-        'create-checkout',
-        'create-portal-session',
-        'cancel-subscription',
         'admin-reset-mfa',
         'payment-webhook-stripe',
         'payment-webhook-mercadopago',
@@ -774,9 +773,6 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'email-unsubscribe',
         'analytics-flush',
         'monitoring-test',
-        'create-checkout',
-        'create-portal-session',
-        'cancel-subscription',
         'admin-reset-mfa',
         'payment-webhook-stripe',
         'payment-webhook-mercadopago',
@@ -858,6 +854,12 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'opening_tools',
         'support_and_people_fixes',
         'replace_pending_checkout',
+        'video_swap_when_ready',
+        'refund_mixed_videos',
+        'coupon_with_credits',
+        'credits_wait_for_refunds',
+        'student_dates',
+        'royalty_taxes',
       ],
       functions: [
         'lesson-playback',
@@ -869,9 +871,6 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'course-refund',
         'payment-webhook-stripe',
         'payment-webhook-mercadopago',
-        'create-checkout',
-        'create-portal-session',
-        'cancel-subscription',
         'send-emails',
         'email-unsubscribe',
         'analytics-flush',
@@ -884,6 +883,10 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'course-payment-recheck',
       ],
     },
+    // Su migración ya la aplicó a2, que la lleva porque redefine una función suya
+    { plan: 'video', sql: [], functions: ['lesson-video-status'] },
+    // Igual que video. La lleva a2 porque redefine una función de course_approval
+    { plan: 'video-refunds', sql: [], functions: [] },
   ];
 
 /** Las funciones de las migraciones del repo hasta una versión, como las deja un proyecto que llegó ahí */
@@ -1007,6 +1010,7 @@ const PREGRADO_CHECKS: readonly { column: string; migration: string }[] = [
   { column: 'la_api_encola_avisos', migration: 'expired_access' },
   { column: 'la_api_sanciona', migration: 'account_sanctions' },
   { column: 'retirar_de_aprobacion', migration: 'instructor_fixes' },
+  { column: 'el_visitante_puede_algo', migration: 'student_dates' },
 ];
 function pregradoCheckRow(applied: ReadonlySet<string>, query: string): Record<string, unknown> {
   const hit = PREGRADO_CHECKS.find((entry) => query.includes(entry.column));
@@ -1316,6 +1320,50 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
     expect(fake.writes()).toEqual([]);
   });
 
+  it('ningún plan vuelve a publicar las tres funciones del ENARM que contestan 410', () => {
+    const plans = readdirSync(join(ROOT, 'deploy')).filter((name) => name.endsWith('.json'));
+    for (const name of plans) {
+      const slugs = loadPlan(ROOT, `deploy/${name}`).functions.map((step) => step.slug);
+      for (const slug of ['create-checkout', 'create-portal-session', 'cancel-subscription']) {
+        expect(slugs, name).not.toContain(slug);
+      }
+    }
+  });
+
+  it('video sobre la base de hoy aplica solo su migración y publica solo su función', async () => {
+    const plan = loadPlan(ROOT, 'video');
+    expect(plan.migrations.map((step) => step.file)).toEqual([
+      'supabase/migrations/20270202000001_video_swap_when_ready.sql',
+    ]);
+    expect(plan.functions).toMatchObject([{ slug: 'lesson-video-status', verifyJwt: true }]);
+    // Lo que falta en la base real el 21 de diciembre de 2026. Correr este plan no lo debe arrastrar
+    const waiting = ['stale_checkouts', 'student_emails'];
+    const fake = fakeSupabase({
+      ref: STUDIARE_PROJECT_REF,
+      history: repoMigrations(ROOT)
+        .filter((migration) => migration.version < '20270202')
+        .map((migration) => ({
+          version: migration.version,
+          name: defaultStepName(migration.file),
+        }))
+        .filter((migration) => !waiting.includes(migration.name)),
+      functions: functionsUpTo('20270201999999'),
+      anon: ['current_app_role', 'is_admin'],
+    });
+    const run = await runReal(fake, 'video');
+    expect(run.text).toContain('Todo en verde.');
+    expect(run.code).toBe(0);
+    expect(appliedSince(fake, 0)).toEqual(['video_swap_when_ready']);
+    expect([...fake.edge.keys()]).toEqual(['lesson-video-status']);
+    // El de devoluciones va después y tampoco arrastra nada
+    const before = fake.writes().length;
+    const refunds = await runReal(fake, 'video-refunds');
+    expect(refunds.text).toContain('Todo en verde.');
+    expect(refunds.code).toBe(0);
+    expect(appliedSince(fake, before)).toEqual(['refund_mixed_videos']);
+    expect([...fake.edge.keys()]).toEqual(['lesson-video-status']);
+  });
+
   // Tope de 180 s. Corre siete planes completos dos veces y en el corredor de CI pasa de los 60 s del describe
   it('b11, b12, b13, b14, b15, b17 y b18 en ese orden corren completos, la base queda como el repo y volver a correrlos no repite SQL', async () => {
     const fake = onlyB10();
@@ -1552,11 +1600,12 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
     expect(fake.functions.get('claim_email_batch')?.body).toContain('stale');
     // Las funciones de siempre subieron de versión con el verify_jwt que tenían, y las nuevas nacen en 1
     const wanted = new Map(loadPlan(ROOT, 'b15').functions.map((fn) => [fn.slug, fn.verifyJwt]));
-    expect(wanted.size).toBe(13);
+    expect(wanted.size).toBe(10);
     for (const [slug, verifyJwt] of wanted) {
       expect(fake.edge.get(slug), slug).toMatchObject({ status: 'ACTIVE', verifyJwt });
     }
-    expect(fake.edge.get('create-checkout')?.version).toBe(17);
+    // La retirada se queda en la versión que tenía
+    expect(fake.edge.get('create-checkout')?.version).toBe(16);
     expect(fake.edge.get('bank-sync')?.version).toBe(4);
     expect(fake.edge.get('send-emails')?.version).toBe(1);
     expect(fake.edge.get('monitoring-test')).toMatchObject({ version: 1, verifyJwt: true });

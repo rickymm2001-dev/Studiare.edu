@@ -103,6 +103,14 @@ pg_migrate() {
   # tenga y repone sus funciones, así que se repite sin daño
   # 20270201000001_replace_pending_checkout va al final, porque 20270115000001, 20270118000001 y 20270122000002 traen la
   # versión anterior de quote_course_cart, de open_course_checkout y la limpieza, y de los avisos de un cobro por atender
+  # 20270202000001_video_swap_when_ready va después de 20261212000001, que al repetirse regresa register_lesson_video a la
+  # versión que cambiaba el video de la clase antes de que subiera
+  # 20270202000002_refund_mixed_videos va después de 20270110000001, que al repetirse regresa course_order_watch_stats a la
+  # versión que medía una clase a medio pasar a Bunny
+  # 20270206000001_royalty_taxes va después de 20270111000001 y 20270121000004, que al repetirse regresan
+  # sales_royalty_rows, admin_sales_by_instructor e instr_earnings_by_month a su versión con el IVA adentro
+  # 20270205000001_student_dates va después de 20270121000005, que al repetirse regresa admin_panel_flags a la lista sin
+  # studentDates, y al final de todo, porque lee las sanciones y los accesos
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -202,7 +210,13 @@ pg_migrate() {
     20270122000004_student_emails \
     20270122000006_support_and_people_fixes \
     20270122000005_opening_tools \
-    20270201000001_replace_pending_checkout; do
+    20270201000001_replace_pending_checkout \
+    20270202000001_video_swap_when_ready \
+    20270202000002_refund_mixed_videos \
+    20270204000001_coupon_with_credits \
+    20270204000002_credits_wait_for_refunds \
+    20270205000001_student_dates \
+    20270206000001_royalty_taxes; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

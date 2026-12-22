@@ -30,6 +30,7 @@ Antes de quitar la marca de borrador tiene que ser cierto.
 - Mis cursos muestra el avance y el vencimiento
 - Una ficha de OXXO vencida no cobra ni activa nada. Un pago de OXXO o SPEI se devuelve por transferencia
 - El crédito por invitar es de 10 % de lo pagado en dinero y se entrega 7 días después. Los créditos se cancelan si el pago se devuelve (plan, 4.5)
+- Borrador del 21 de diciembre de 2026, por decisión de Ricardo. Los créditos se juntan con un cupón y pueden cubrir toda la compra. Los términos ya no dicen que solo cubren la mitad, dicen que el carrito enseña cuánto se puede cubrir, para que sean ciertos antes y después del cambio. También dicen que los créditos se entregan al terminar los 7 días naturales de devolución. Falta el visto bueno del abogado
 - La suscripción se renueva sola y se cancela desde la cuenta. Los textos no dicen cuál pantalla
 
 ## Lo que G2 no hizo

@@ -25,6 +25,12 @@ const functionSlugs = readdirSync(FUNCTIONS)
  */
 const HELD_UNTIL_CONFIRMED: string[] = [];
 
+/**
+ * Las tres del ENARM que el dueño retiró el 21 de diciembre de 2026. Contestan 410 a propósito y su código se conserva,
+ * pero ningún plan las vuelve a publicar, porque eso las encendería otra vez
+ */
+const RETIRED = ['cancel-subscription', 'create-checkout', 'create-portal-session'];
+
 const pregradoMigrations = readdirSync(join(ROOT, 'supabase/migrations'))
   .filter((name) => name >= '202612' && name.endsWith('.sql'))
   .filter((name) => !HELD_UNTIL_CONFIRMED.includes(name))
@@ -61,9 +67,9 @@ describe('cobertura de los planes de despliegue', { timeout: 30_000 }, () => {
     }
   });
 
-  it('toda Edge Function del repo está en algún plan', () => {
+  it('toda Edge Function del repo está en algún plan, menos las retiradas, que no van en ninguno', () => {
     const planned = new Set(plans.flatMap((plan) => plan.functions.map((step) => step.slug)));
-    expect(functionSlugs.filter((slug) => !planned.has(slug))).toEqual([]);
+    expect(functionSlugs.filter((slug) => !planned.has(slug))).toEqual(RETIRED);
   });
 
   it('toda función declara su verify_jwt, en su index.ts y en el plan, y todos los planes coinciden', () => {
@@ -75,7 +81,7 @@ describe('cobertura de los planes de despliegue', { timeout: 30_000 }, () => {
         declared.set(step.slug, step.verifyJwt);
       }
     }
-    for (const slug of functionSlugs) {
+    for (const slug of functionSlugs.filter((name) => !RETIRED.includes(name))) {
       const source = readFileSync(join(FUNCTIONS, slug, 'index.ts'), 'utf8');
       // El comentario de despliegue de la cabecera dice con qué se publica. Sin él no hay dónde leer si verifica
       expect(source, `${slug} no trae su línea supabase functions deploy`).toMatch(

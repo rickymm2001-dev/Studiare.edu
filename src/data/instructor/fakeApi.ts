@@ -41,6 +41,7 @@ export function fakeApi(overrides: Partial<Record<keyof InstructorApi, unknown>>
     reorderQuestions: vi.fn(done),
     listStudents: vi.fn(() => Promise.resolve(ok([]))),
     listAllStudents: vi.fn(() => Promise.resolve(ok({ rows: [], truncated: false }))),
+    listStudentDates: vi.fn(() => Promise.resolve(ok({ rows: [], truncated: false }))),
     listSales: vi.fn(() => Promise.resolve(ok([]))),
     salesByMonth: vi.fn(() => Promise.resolve(ok([]))),
     earningsByMonth: vi.fn(() => Promise.resolve(ok([]))),
@@ -54,6 +55,7 @@ export function fakeApi(overrides: Partial<Record<keyof InstructorApi, unknown>>
     sweepLessonFiles: vi.fn(() => Promise.resolve({ ok: true })),
     removeLessonFile: vi.fn(() => Promise.resolve({ ok: true })),
     uploadLessonVideo: vi.fn(() => Promise.resolve({ ok: true })),
+    lessonVideoStatus: vi.fn(() => Promise.resolve({ ok: true, parts: [], checked: true })),
   };
   const wrapped: Record<string, unknown> = { ...defaults };
   for (const [key, value] of Object.entries(overrides)) {

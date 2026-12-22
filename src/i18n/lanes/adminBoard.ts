@@ -53,10 +53,10 @@ export const adminBoardText = {
     /** En el teléfono las tres primeras columnas van en un renglón bajo el nombre, para que el balance quepa */
     short: (students: number, promoter: string, refunds: string) =>
       `${plural(students, 'alumno', 'alumnos')}, ${promoter} por promotor, ${refunds} en devoluciones`,
-    noInstructor: 'Sin instructor',
+    noInstructor: 'Sin instructor asignado',
     noName: 'Instructor sin nombre',
     empty: 'No hay ventas en este periodo.',
-    note: 'La regalía es lo que se queda la plataforma. El balance es lo que cobra el instructor, lo vendido menos devoluciones, comisiones de promotores y regalía. No descuenta lo que ya le pagaste.',
+    note: 'La regalía es lo que se queda la plataforma. El balance es lo que cobra el instructor, lo vendido sin IVA menos devoluciones, comisiones de promotores y regalía. No descuenta lo que ya le pagaste. Lo de los cursos sin instructor asignado no se le paga a nadie. La cuenta paso por paso está en Ventas, en Regalías del mes.',
     split: (parts: readonly string[]) => `Regalía del periodo, ${parts.join(' y ')}.`,
     noRoyalty: 'No hay regalía capturada. Se pone en Configuración.',
   },
@@ -75,7 +75,7 @@ export const adminBoardText = {
   },
   royalty: {
     title: 'Regalía de la plataforma',
-    hint: 'Lo que se retiene a cada instructor sobre sus ventas, ya sin devoluciones ni comisiones de promotores, y entre quiénes se reparte. Un cambio cuenta para ventas nuevas.',
+    hint: 'Lo que se retiene a cada instructor sobre sus ventas, ya sin IVA, sin devoluciones ni comisiones de promotores, y entre quiénes se reparte. Un cambio cuenta para ventas nuevas.',
     name: 'Para quién',
     nameOf: (n: number) => `Para quién, parte ${String(n)}`,
     pct: 'Por ciento',

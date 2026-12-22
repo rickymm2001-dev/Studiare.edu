@@ -75,7 +75,9 @@ function RefundForm({
       }}
     >
       <p className="font-semibold text-fg">{text.confirmTitle}</p>
-      <p className="text-sm text-fg-muted">{text.confirmBody}</p>
+      <p className="text-sm text-fg-muted">
+        {refund.chargedMxn === 0 ? text.confirmBodyCredits : text.confirmBody}
+      </p>
       <TextAreaField
         label={text.reasonLabel}
         hint={text.reasonHint}

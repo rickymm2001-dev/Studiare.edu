@@ -8,10 +8,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { isPregradoBuild } from '@/config/audience';
+import { writeStoredFlags } from '@/config/featureFlags';
+import { writeCachedDates } from '@/data/catalog/studentDates';
 import { newId } from '@/data/ids';
 import type { Deck } from '@/data/schemas/decks';
+import { studyDayOf } from '@/engines/studyDay';
 import { t } from '@/i18n/es-MX';
 import { landingLaneText } from '@/i18n/lanes/landing';
+import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { recordStudyMark } from '../progress/studyMarks';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -27,6 +31,17 @@ afterEach(async () => {
 const text = landingLaneText.calendar.export;
 const WAIT = { timeout: 15_000 };
 
+/** Una fecha de hoy, como la guarda este equipo después de leerla */
+const sampleDate = (timeZone: string) => ({
+  id: newId(),
+  kind: 'partial' as const,
+  subjectId: newId(),
+  subjectTitle: 'Bioquímica',
+  day: studyDayOf(new Date(), timeZone),
+  note: 'Temas 1 a 4',
+  isPrivate: false,
+});
+
 describe.runIf(isPregradoBuild())('Calendario de pregrado, archivo .ics', () => {
   it('muestra la tarjeta del .ics y no el plan por semanas hasta el examen', async () => {
     app = await renderApp(SCREENS.calendar.path);
@@ -35,6 +50,37 @@ describe.runIf(isPregradoBuild())('Calendario de pregrado, archivo .ics', () => 
     expect(screen.queryByRole('region', { name: t.calendar.plan.title })).toBeNull();
     expect(screen.queryByRole('button', { name: t.calendar.plan.export })).toBeNull();
     expect(document.body.textContent).not.toMatch(/examen|parcial/i);
+  });
+
+  it('con la bandera studentDates apagada no pinta fechas aunque este equipo tenga guardadas', async () => {
+    app = await renderApp(SCREENS.calendar.path, {
+      seed: (_api, user) => {
+        writeCachedDates(user.id, [sampleDate(user.timeZone)]);
+        return Promise.resolve();
+      },
+    });
+    await screen.findByRole('region', { name: text.title }, WAIT);
+    expect(screen.queryByRole('region', { name: studentDatesText.calendar.title })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/parcial/i);
+  });
+
+  it('con la bandera prendida pinta la sección, la píldora y el plan de hoy', async () => {
+    app = await renderApp(SCREENS.calendar.path, {
+      seed: (_api, user) => {
+        writeStoredFlags({ studentDates: true });
+        writeCachedDates(user.id, [sampleDate(user.timeZone)]);
+        return Promise.resolve();
+      },
+    });
+    const section = await screen.findByRole(
+      'region',
+      { name: studentDatesText.calendar.title },
+      WAIT,
+    );
+    expect(within(section).getByText('Temas 1 a 4')).toBeVisible();
+    const plan = screen.getByRole('region', { name: t.calendar.todayPlan.title });
+    expect(within(plan).getByText('Parcial de Bioquímica')).toBeVisible();
+    expect(screen.getByText(studentDatesText.calendar.legend)).toBeVisible();
   });
 
   it('sin repasos para hoy no pinta Empezar ahora, que antes llevaba a un simulador que pregrado no tiene', async () => {

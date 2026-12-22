@@ -362,9 +362,38 @@ function handlersFor(state: MoneyState): Record<string, Handler> {
   const inRange = (range: unknown): FakeSale[] =>
     salesSince(windowOf(range).starts[0] ?? 0, Infinity);
   const net = (row: FakeSale): number => (row.refunded ? 0 : row.grossMxn);
+  // Las tasas del reporte (20270206000001_royalty_taxes.sql). Aquí nacen en 0 para que la tabla del tablero se lea
+  // directo de lo vendido
+  interface FakeTaxes {
+    ivaPct: number;
+    isrWithholdingPct: number;
+    ivaWithholdingPct: number;
+    since: string | null;
+    changedAt: string;
+    changedBy: string | null;
+  }
+  // Del que vale más tarde al primero, como la base. Cada venta usa la tasa del mes en que se cobró
+  let taxHistory: FakeTaxes[] = [
+    {
+      ivaPct: 0,
+      isrWithholdingPct: 0,
+      ivaWithholdingPct: 0,
+      since: null,
+      changedAt: '2027-01-01T12:00:00Z',
+      changedBy: null,
+    },
+  ];
+  const taxesAt = (month: string): FakeTaxes => {
+    const found = taxHistory.find((change) => change.since === null || change.since <= month);
+    if (!found) throw invalid('Falta la tasa inicial de la prueba');
+    return found;
+  };
+  const monthOf = (at: number): string => `${stamp(at + ZONE).slice(0, 7)}-01`;
+  const withoutIva = (row: FakeSale): number =>
+    cents(row.grossMxn / (1 + taxesAt(monthOf(paidAt(row))).ivaPct / 100));
   // Una devolución también reversa su comisión
   const baseOf = (row: FakeSale): number =>
-    row.refunded ? 0 : cents(row.grossMxn - row.commissionMxn);
+    row.refunded ? 0 : cents(withoutIva(row) - row.commissionMxn);
   const termOf = (row: FakeSale): FakeRoyaltyTerm | undefined =>
     state.royalty
       .filter((term) => term.sinceDaysAgo >= row.daysAgo)
@@ -613,6 +642,90 @@ function handlersFor(state: MoneyState): Record<string, Handler> {
         }
       }
       return [...totals].map(([label, amount]) => ({ label, amount_mxn: amount }));
+    },
+    admin_royalty_report: (args) => {
+      const month = `${(str(args.p_month) || monthOf(Date.now())).slice(0, 7)}-01`;
+      const { since, ivaPct, isrWithholdingPct, ivaWithholdingPct } = taxesAt(month);
+      const steps = (rows: FakeSale[], nobody: boolean) => {
+        const gross = sum(rows.map((row) => row.grossMxn));
+        const sold = sum(rows.map(withoutIva));
+        const royalty = nobody ? 0 : sum(royaltyOf(rows).map((part) => part.amount));
+        const base = sum(rows.map(baseOf));
+        const balance = cents(base - royalty);
+        const withheld = (rate: number): number =>
+          nobody ? 0 : cents((Math.max(balance, 0) * rate) / 100);
+        return {
+          orders: rows.length,
+          gross_mxn: gross,
+          iva_mxn: cents(gross - sold),
+          net_of_iva_mxn: sold,
+          refunded_mxn: sum(rows.filter((row) => row.refunded).map(withoutIva)),
+          commission_mxn: sum(rows.map((row) => (row.refunded ? 0 : row.commissionMxn))),
+          royalty_base_mxn: base,
+          royalty_mxn: royalty,
+          balance_mxn: nobody ? 0 : balance,
+          unassigned_mxn: nobody ? balance : 0,
+          isr_withholding_mxn: withheld(isrWithholdingPct),
+          iva_withholding_mxn: withheld(ivaWithholdingPct),
+        };
+      };
+      const rows = [...byInstructor(state.sales.filter((row) => monthOf(paidAt(row)) === month))]
+        .map(([instructorId, mine]) => ({
+          instructor_id: instructorId,
+          name: mine[0]?.instructorName ?? null,
+          courses: [...new Set(mine.map((row) => row.title))].sort(),
+          ...steps(mine, instructorId === null),
+        }))
+        .sort((a, b) => b.balance_mxn - a.balance_mxn);
+      const totalOf = (some: typeof rows) =>
+        Object.fromEntries(
+          Object.keys(steps([], true)).map((key) => [
+            key,
+            sum(some.map((row) => row[key as keyof ReturnType<typeof steps>])),
+          ]),
+        );
+      return {
+        month,
+        taxes: { ivaPct, isrWithholdingPct, ivaWithholdingPct, since, configured: true },
+        history: taxHistory,
+        rows,
+        instructors: totalOf(rows.filter((row) => row.instructor_id !== null)),
+        total: totalOf(rows),
+        unassigned: [],
+      };
+    },
+    admin_set_royalty_taxes: (args) => {
+      const next = {
+        ivaPct: num(args.p_iva_pct) ?? -1,
+        isrWithholdingPct: num(args.p_isr_withholding_pct) ?? -1,
+        ivaWithholdingPct: num(args.p_iva_withholding_pct) ?? -1,
+      };
+      if (Object.values(next).some((value) => value < 0 || value > 50)) {
+        throw invalid('Cada porcentaje va de 0 a 50');
+      }
+      const since = str(args.p_from);
+      if (!since.endsWith('-01') || since < monthOf(Date.now())) {
+        throw invalid('Los meses que ya pasaron no cambian de tasa');
+      }
+      const before = taxesAt(since);
+      if (
+        next.ivaPct === before.ivaPct &&
+        next.isrWithholdingPct === before.isrWithholdingPct &&
+        next.ivaWithholdingPct === before.ivaWithholdingPct
+      ) {
+        return false;
+      }
+      const change = {
+        ...next,
+        since,
+        changedAt: new Date().toISOString(),
+        changedBy: 'Admin de prueba',
+      };
+      // El orden es estable, así que con la misma fecha el nuevo queda primero
+      taxHistory = [change, ...taxHistory].sort((a, b) =>
+        (b.since ?? '').localeCompare(a.since ?? ''),
+      );
+      return true;
     },
     admin_order: (args) =>
       state.sales

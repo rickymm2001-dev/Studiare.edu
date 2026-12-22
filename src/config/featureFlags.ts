@@ -284,9 +284,9 @@ export const FEATURE_FLAGS = {
     audience: 'pregrado',
   },
   // Perfil público del instructor (etapa 4 del replanteo). Solo pregrado. Apagada en los tres entornos. Apagada no sale la
-  // sección Instructores de la portada, ni la pestaña Instructor de la ficha, ni la página /instructores/:slug, ni las
-  // pestañas de edición y de revisión de los paneles, y no se pide nada a la nube. La base tiene sus funciones aparte
-  // (migración 20270103000005), que Ricardo aplica con su sí
+  // pestaña Instructor de la ficha, ni la página /instructores/:slug, ni las pestañas de edición y de revisión de los
+  // paneles, y no se pide nada a la nube. La portada ya no monta su sección Instructores, así que ahí no cambia nada. La
+  // base tiene sus funciones aparte (migración 20270103000005), que Ricardo aplica con su sí
   instructorProfiles: {
     description: 'Perfil público del instructor',
     defaults: { development: false, demo: false, production: false },
@@ -352,10 +352,19 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
+  // Fechas importantes del alumno en el Calendario, que su instructor ve con su nombre completo salvo las privadas
+  // (docs/cierre/partes/calendario.md). Solo pregrado. Apagada en los tres entornos. Es solo de la app, el servidor no
+  // la lee. Se prende después de aplicar 20270205000001_student_dates.sql y de publicar el aviso de privacidad nuevo
+  studentDates: {
+    description: 'Fechas importantes del alumno',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
   // Sección Instructores de la portada de pregrado. Prendida en desarrollo y en las vistas previas para revisarla, y
   // apagada en producción hasta que Ricardo revise nombres, materias y fotos. Es solo de cliente y no abre nada en el
   // servidor. Para publicarla se cambia aquí el valor de producción, porque quien llega por primera vez a la portada
-  // todavía no tiene la copia de banderas del servidor
+  // todavía no tiene la copia de banderas del servidor. Hoy prenderla o apagarla no cambia nada, porque la portada ya no
+  // monta su componente (src/features/landing/InstructorsSection.tsx)
   landingInstructors: {
     description: 'Instructores en la portada',
     defaults: { development: true, demo: true, production: false },

@@ -1,5 +1,5 @@
 {
-  "description": "B15, analítica, errores, recordatorios y recorrido. Las cuatro migraciones del servidor (20261029000001 a 20261029000004) con el interruptor único de correos, los recordatorios de repaso, la analítica con permiso, la programación con Cron y Borrar mis datos v4, más las funciones send-emails, email-unsubscribe, analytics-flush y monitoring-test, y las nueve que ya existían otra vez, porque ahora van envueltas con withMonitoring para avisar a Sentry. Va después de b11, b12, b13 y b14. Todo nace apagado, con email_delivery y analytics en false y sin llaves. Las llaves de Resend, PostHog y Sentry (RESEND_API_KEY, EMAIL_FROM, SUPPORT_EMAIL, POSTHOG_PROJECT_KEY, POSTHOG_HOST y SENTRY_DSN) las pone Ricardo directo en Supabase, Edge Functions, Secrets, y no pasan por este plan (docs/PENDIENTES_DE_RICARDO.md, B15). La tercera migración necesita project_url en Vault, que guardó B11. Los planes b11 y b12 llevan su archivo manual de Borrar mis datos en la misma versión v4 (docs/DESPLIEGUE.md).",
+  "description": "B15, analítica, errores, recordatorios y recorrido. Las cuatro migraciones del servidor (20261029000001 a 20261029000004) con el interruptor único de correos, los recordatorios de repaso, la analítica con permiso, la programación con Cron y Borrar mis datos v4, más las funciones send-emails, email-unsubscribe, analytics-flush y monitoring-test, y las seis que ya existían y siguen en uso otra vez, porque ahora van envueltas con withMonitoring para avisar a Sentry. Va después de b11, b12, b13 y b14. Todo nace apagado, con email_delivery y analytics en false y sin llaves. Las llaves de Resend, PostHog y Sentry (RESEND_API_KEY, EMAIL_FROM, SUPPORT_EMAIL, POSTHOG_PROJECT_KEY, POSTHOG_HOST y SENTRY_DSN) las pone Ricardo directo en Supabase, Edge Functions, Secrets, y no pasan por este plan (docs/PENDIENTES_DE_RICARDO.md, B15). La tercera migración necesita project_url en Vault, que guardó B11. Los planes b11 y b12 llevan su archivo manual de Borrar mis datos en la misma versión v4 (docs/DESPLIEGUE.md).",
   "migrations": [
     {
       "file": "supabase/migrations/20261029000001_email_reminders.sql",
@@ -55,21 +55,6 @@
       "slug": "monitoring-test",
       "verifyJwt": true,
       "note": "La llama el botón Mandar error de prueba de Plataforma. Pide la sesión de un admin con segundo factor"
-    },
-    {
-      "slug": "create-checkout",
-      "verifyJwt": true,
-      "note": "Se vuelve a publicar porque ahora va envuelta con withMonitoring. Mismo verify_jwt de siempre"
-    },
-    {
-      "slug": "create-portal-session",
-      "verifyJwt": true,
-      "note": "Se vuelve a publicar porque ahora va envuelta con withMonitoring. Mismo verify_jwt de siempre"
-    },
-    {
-      "slug": "cancel-subscription",
-      "verifyJwt": true,
-      "note": "Se vuelve a publicar porque ahora va envuelta con withMonitoring. Mismo verify_jwt de siempre"
     },
     {
       "slug": "admin-reset-mfa",

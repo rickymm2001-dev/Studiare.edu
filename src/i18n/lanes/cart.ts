@@ -59,6 +59,8 @@ export const cartLaneText = {
     tooMany: (max: number) => `Tu carrito pasa de ${String(max)} cursos. Quita algunos para pagar.`,
     minCharge: (min: string) =>
       `El total mínimo de una compra es ${min}. Agrega otro curso o quita el cupón.`,
+    minChargeCredits: (min: string) =>
+      `El total mínimo de una compra es ${min}. Usa tus créditos para cubrirla completa, agrega otro curso o quita el cupón.`,
     invalid: 'No pudimos leer tu carrito. Quita los cursos y vuelve a agregarlos.',
   },
   coupon: {
@@ -76,9 +78,21 @@ export const cartLaneText = {
     label: 'Usar mis créditos',
     balance: (available: string) => `Tienes ${available}.`,
     usable: (usable: string, share: number) =>
-      `En esta compra puedes usar ${usable}. Cubren hasta el ${String(share)} % del precio de cada curso y no se juntan con un cupón.`,
-    withCoupon: 'No se juntan con un cupón. Quita el cupón si prefieres usarlos.',
-    notHere: 'En esta compra no se pueden usar, porque el total quedaría debajo del mínimo.',
+      share >= 100
+        ? `En esta compra puedes usar ${usable}. También los puedes juntar con un cupón.`
+        : `En esta compra puedes usar ${usable}. Cubren hasta el ${String(share)} % de lo que queda por pagar de cada curso, también con un cupón.`,
+    // Cabían más y se frenaron. La pasarela no cobra montos tan chicos
+    held: (min: string) =>
+      `No caben más porque el pago mínimo es de ${min}. Cuando tus créditos alcancen para todo, no pagas nada.`,
+    notHere:
+      'En esta compra no se pueden usar, porque lo que faltaría por pagar no llega al pago mínimo.',
+    // La regla de antes, mientras el servidor no tenga la nueva
+    before: {
+      usable: (usable: string, share: number) =>
+        `En esta compra puedes usar ${usable}. Cubren hasta el ${String(share)} % del precio de cada curso y no se juntan con un cupón.`,
+      withCoupon: 'No se juntan con un cupón. Quita el cupón si prefieres usarlos.',
+      notHere: 'En esta compra no se pueden usar, porque el total quedaría debajo del mínimo.',
+    },
     added: 'Tus créditos ya están en el total.',
     removed: 'Quitaste tus créditos del total.',
   },
@@ -111,14 +125,19 @@ export const cartLaneText = {
     oxxoOver: (max: string) => `OXXO acepta hasta ${max} por compra y tu total lo pasa.`,
     submit: 'Ir a pagar',
     submitting: 'Preparando tu pago',
+    // Una compra que el cupón y los créditos dejan en 0
+    confirm: 'Confirmar compra',
+    confirming: 'Confirmando tu compra',
+    freeNote:
+      'No tienes que pagar nada. Al confirmar se usan tus créditos y tu acceso se activa enseguida. Si pides una devolución, regresan tus créditos y no dinero.',
     blocked: 'Quita los cursos señalados o resuelve el aviso para poder pagar.',
     refundNote:
       'Puedes pedir tu devolución en los primeros 7 días si viste menos del 10 % de lo que compraste.',
     refundLink: 'Ver política de devoluciones',
     accountNote:
       'El acceso queda en la cuenta con la que pagas. Si el curso es para otra persona, entra con la suya.',
-    totalChanged: (total: string) =>
-      `El total cambió a ${total}. Revísalo y vuelve a pulsar Ir a pagar.`,
+    totalChanged: (total: string, button: string) =>
+      `El total cambió a ${total}. Revísalo y vuelve a pulsar ${button}.`,
     failures: {
       invalid: 'No pudimos leer tu compra. Vuelve a intentarlo.',
       unauthorized: 'Inicia sesión para pagar.',
@@ -133,7 +152,7 @@ export const cartLaneText = {
       method_limit: 'OXXO no acepta compras de este monto. Elige tarjeta o SPEI.',
       min_charge: 'El total no llega al mínimo de una compra. Agrega otro curso o quita el cupón.',
       coupon_invalid: 'No pudimos aplicar el cupón.',
-      price_changed: 'El total cambió. Revísalo y vuelve a pulsar Ir a pagar.',
+      price_changed: 'El total cambió. Revísalo y vuelve a intentarlo.',
       provider: 'No pudimos preparar tu pago. Intenta de nuevo en un momento.',
       not_configured: 'El pago todavía no está disponible. Intenta más tarde.',
       unsafe_url: 'No pudimos abrir la página de pago. Intenta de nuevo.',

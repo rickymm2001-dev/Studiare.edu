@@ -172,6 +172,26 @@ describe('actionSummary', () => {
     );
   });
 
+  it('de las tasas del reporte de regalías dice cuál cambió, de cuánto a cuánto y desde cuándo', () => {
+    const row = entry({
+      action: 'setting_updated',
+      targetLabel: 'royalty_taxes',
+      detail: {
+        changes: { ivaPct: { from: 16, to: 0 } },
+        fields: [],
+        changed: 1,
+        effective_from: '2027-03-01',
+      },
+    });
+    expect(targetLabel(row)).toBe(copy.settings.royalty_taxes);
+    expect(actionSummary(row)).toBe(
+      [
+        copy.settingChange(copy.settingFields.ivaPct, '16', '0'),
+        copy.settingFrom('marzo de 2027'),
+      ].join('. '),
+    );
+  });
+
   it('de un lote de accesos dice cuántas cuentas, sin correos', () => {
     const row = entry({
       action: 'access_batch_given',

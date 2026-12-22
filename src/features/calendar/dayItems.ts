@@ -15,7 +15,7 @@ const text = t.calendar;
 const studyText = landingLaneText.calendar.day;
 
 export type DayItemKind =
-  'done' | 'reviews' | 'newCards' | 'session' | 'planSimulator' | 'exam' | 'party';
+  'important' | 'done' | 'reviews' | 'newCards' | 'session' | 'planSimulator' | 'exam' | 'party';
 
 export interface DayItem {
   kind: DayItemKind;
@@ -44,11 +44,29 @@ export interface DayContext {
   challenges: ReadonlyMap<string, readonly { title: string }[]>;
   /** Si hubo clase vista o cuestionario enviado cada día, en pregrado. Sin él no se pinta ninguna de las dos */
   study?: Readonly<Record<string, StudySignals>>;
+  /** Las fechas que el alumno anotó, por día. Solo con la bandera studentDates */
+  important?: ReadonlyMap<string, readonly ImportantDay[]>;
 }
 
-/** Las piezas de un día, en el orden en que se pintan. Hecho primero, después lo programado */
+/** Una fecha del alumno, con sus textos ya armados */
+export interface ImportantDay {
+  /** «Parcial» */
+  short: string;
+  /** «Parcial de Bioquímica» */
+  title: string;
+  /** La nota, o null si no tiene */
+  note: string | null;
+}
+
+/** Las piezas de un día, en el orden en que se pintan. Las fechas del alumno, lo hecho y después lo programado */
 export function itemsForDay(day: string, context: DayContext): DayItem[] {
-  const items: DayItem[] = [];
+  const items: DayItem[] = (context.important?.get(day) ?? []).map((date) => ({
+    kind: 'important',
+    short: date.short,
+    long: date.title,
+    title: date.title,
+    hint: date.note,
+  }));
   const cards = context.activity[day]?.cards ?? 0;
   if (day <= context.today && cards > 0) {
     items.push({

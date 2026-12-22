@@ -24,6 +24,7 @@ export const isShownOrder = (order: PaymentWait, now: Date): boolean =>
 /** Una cosa comprada. Una clase, una unidad, un curso o un plan */
 export interface PurchaseItem {
   orderId: string;
+  productId: string;
   kind: ProductKind;
   title: string | null;
   listPriceMxn: number;
@@ -56,6 +57,7 @@ export interface Purchase {
 
 const itemOf = (order: MyOrder): PurchaseItem => ({
   orderId: order.id,
+  productId: order.productId,
   kind: order.kind,
   title: order.title,
   listPriceMxn: order.listPriceMxn,

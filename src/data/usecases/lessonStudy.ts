@@ -165,7 +165,9 @@ export async function ensureLessonOutline(
         lessonTitle: clip(ctx.lessonTitle, 200),
       },
       createdAt: found?.createdAt ?? stamp,
-      updatedAt: stamp,
+      // Vacío lleva la fecha más vieja posible. Así, si este apunte ya existe en la nube y todavía no
+      // baja, lo de la nube gana. La fecha real llega con la primera línea que escriba el alumno
+      updatedAt: new Date(0).toISOString(),
       deletedAt: null,
     });
   });

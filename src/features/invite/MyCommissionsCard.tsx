@@ -8,8 +8,8 @@ import {
   type MyCommissionRow,
   type MyCommissions,
 } from '@/data/attribution/myCommissions';
-import { formatMxn } from '@/data/admin/courses/money';
 import { getCloud } from '@/data/cloud/client';
+import { t } from '@/i18n/es-MX';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -18,6 +18,8 @@ import { ResultTable } from '@/ui/components/result-table';
 import { ErrorState } from '@/ui/states/states';
 
 const text = referralsLaneText.commissions;
+/** El mismo formato del catálogo, el carrito y el resultado de la compra */
+const price = (mxn: number): string => t.billing.price(mxn);
 
 type Promoter = Extract<MyCommissions, { promoter: true }>;
 
@@ -116,7 +118,7 @@ export function MyCommissionsCard({ load = defaultLoad }: { load?: LoadMyCommiss
       </CardHeader>
       {data.active ? null : <p className="mb-3 text-sm text-fg-muted">{text.inactive}</p>}
       <h3 className="sr-only">{text.summaryTitle}</h3>
-      <p className="text-2xl font-bold text-fg">{text.toCollect(formatMxn(data.balanceMxn))}</p>
+      <p className="text-2xl font-bold text-fg">{text.toCollect(price(data.balanceMxn))}</p>
       <p className="mt-1 text-sm text-fg-muted">{text.balanceHint}</p>
       <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
         {(
@@ -128,7 +130,7 @@ export function MyCommissionsCard({ load = defaultLoad }: { load?: LoadMyCommiss
         ).map(([label, value]) => (
           <div key={label} className="flex flex-col gap-0.5 rounded-md border border-line p-2">
             <dt className="text-xs text-fg-muted">{label}</dt>
-            <dd className="font-semibold">{formatMxn(value)}</dd>
+            <dd className="font-semibold">{price(value)}</dd>
           </div>
         ))}
       </dl>
@@ -168,7 +170,7 @@ export function MyCommissionsCard({ load = defaultLoad }: { load?: LoadMyCommiss
               header: text.colAmount,
               align: 'right',
               className: 'font-semibold',
-              cell: (row) => formatMxn(row.amountMxn),
+              cell: (row) => price(row.amountMxn),
             },
           ]}
         />

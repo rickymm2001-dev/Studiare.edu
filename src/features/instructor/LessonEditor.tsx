@@ -38,7 +38,8 @@ import {
 } from './instructorState';
 import { useLeaveGuard } from '@/features/shared/useLeaveGuard';
 import { useScopeBusy, useUnsavedChanges } from './useUnsavedChanges';
-import { readIncompleteUploads, saveIncompleteUploads } from './incompleteUploads';
+import { useVideoSwap } from './useVideoSwap';
+import { VideoSwapClosed, VideoSwapList } from './VideoSwapList';
 import { readVideoDuration, type ReadVideoDuration } from './videoFileDuration';
 import { markVideoUploadUnavailable, useVideoUploadUnavailable } from './videoUploadAvailability';
 
@@ -51,9 +52,6 @@ const LessonPlayer = lazy(() =>
 
 /** La vista del instructor no manda avance. El servidor tampoco lo contaría, aquí ni siquiera sale el aviso */
 const noProgress = () => Promise.resolve(false);
-
-/** Lo más que acepta el campo de duración de la clase, 600 minutos */
-const MAX_LESSON_SECONDS = 600 * 60;
 
 /** Lo que solo cambia en pruebas. Cómo se pide la reproducción y cómo se lee la duración de un archivo */
 interface VideoTools {
@@ -219,7 +217,7 @@ function LessonData({
   const [description, setDescription] = useState(lesson.description);
   const [minutes, setMinutes] = useState(secondsToMinutes(lesson.durationSeconds));
   const [minutesError, setMinutesError] = useState<string | null>(null);
-  // La duración también la guarda la subida del video. Cuando cambia afuera, el campo muestra la nueva y no la que
+  // La duración también cambia cuando el servidor pone un video nuevo. Cuando cambia afuera, el campo muestra la nueva y no la que
   // había al abrir, para que guardar el nombre no la regrese a la anterior
   const [shownDuration, setShownDuration] = useState(lesson.durationSeconds);
   if (shownDuration !== lesson.durationSeconds) {
@@ -236,7 +234,7 @@ function LessonData({
 
   const save = async (event: SyntheticEvent) => {
     event.preventDefault();
-    // Si los minutos no se tocaron, se conservan los segundos exactos que ya había (los que se leyeron del archivo).
+    // Si los minutos no se tocaron, se conservan los segundos exactos que ya había (los que midió el servidor).
     // Así guardar el nombre no redondea la duración ni rechaza la de un video de menos de un minuto
     const untouched = minutes.trim() === secondsToMinutes(lesson.durationSeconds);
     const typed = minutesToSeconds(minutes, 600);
@@ -310,55 +308,66 @@ function VideoPanel({
   lesson: LessonDetail;
   reload: () => void;
   open: boolean;
-  /** Hay una subida en curso, desde que empieza hasta que se guarda su duración. Lo lleva quien monta el panel */
+  /** Hay una subida en curso, desde que empieza hasta que el servidor dice en qué va. Lo lleva quien monta el panel */
   busy: boolean;
   setBusy: (busy: boolean) => void;
 } & VideoTools) {
   const labelId = useId();
   const viewId = useId();
   const videos = lesson.assets.filter((a) => a.kind === 'video');
-  const nextPart = Math.max(0, ...videos.map((v) => v.part)) + 1;
-  // Los videos cuya subida falló o se canceló en esta pestaña. El servidor ya los apuntó al video nuevo, que no
-  // terminó de subir, así que la lista no los puede dar por cargados. Se recuerda hasta cerrar la pestaña
-  const [incomplete, setIncomplete] = useState(() => readIncompleteUploads(lesson.id));
-  // La lista vigente, también para lo que termina después de salir de la clase. El almacenamiento solo la guarda,
-  // así que si el navegador lo tiene bloqueado la pantalla sigue llevando bien la cuenta
-  const incompleteRef = useRef(incomplete);
-  const markIncomplete = (part: number, on: boolean) => {
-    const others = incompleteRef.current.filter((item) => item !== part);
-    const next = on ? [...others, part] : others;
-    incompleteRef.current = next;
-    setIncomplete(next);
-    saveIncompleteUploads(lesson.id, next);
-  };
-  // La clase como está ahora. La subida tarda, y mientras tanto el instructor puede guardar otro nombre
-  const lessonRef = useRef(lesson);
-  useEffect(() => {
-    lessonRef.current = lesson;
+  // Cuántas veces cambió el video que se ve, para que el reproductor vuelva a pedirlo
+  const [uploads, setUploads] = useState(0);
+  // Los videos nuevos que van en camino. La clase sigue mostrando los de antes hasta que el servidor hace el cambio
+  const swap = useVideoSwap({
+    api,
+    lessonId: lesson.id,
+    active: editorOpen,
+    onBunny: videos.filter((v) => v.source === 'bunny').map((v) => v.part),
+    onSwapped: () => {
+      setUploads((count) => count + 1);
+      reload();
+    },
   });
-  // El video que se está subiendo ahora. Desde que empieza, el servidor ya apunta a él y todavía no se puede ver
+  // Lo que se subió desde que se abrió la clase, por si el servidor no contesta en qué va
+  const [uploadedParts, setUploadedParts] = useState<readonly number[]>([]);
+  // Un video en camino ya ocupa su número, aunque la clase todavía no lo muestre
+  const waitingParts = swap.parts.filter((p) => p.state !== 'live').map((p) => p.part);
+  const parts = [
+    ...new Set([...videos.map((v) => v.part), ...waitingParts, ...uploadedParts]),
+  ].sort((a, b) => a - b);
+  const nextPart = Math.max(0, ...parts) + 1;
+  // Su archivo no terminó de llegar o Bunny no pudo con él. Es lo primero que se sugiere volver a subir
+  const unfinished = swap.parts
+    .filter(
+      (p) => p.state === 'failed' || (p.state === 'waiting' && !uploadedParts.includes(p.part)),
+    )
+    .map((p) => p.part);
+  // El video que se está subiendo ahora
   const [uploading, setUploading] = useState<number | null>(null);
   // El servidor ya contestó en esta página que la subida de video no está lista. Desde entonces no se invita a subir,
   // tampoco el original de lo que sigue en YouTube
   const unavailable = useVideoUploadUnavailable();
+  // Tampoco se invita mientras el servidor no demuestre que puede cambiar un video sin cortar la clase
+  const closed = unavailable || swap.ready === 'no';
   // Lo que eligió el instructor. Vacío es un video más, un número es el video que se cambia por este, y null es que
   // no ha elegido y vale lo sugerido
   const [choice, setChoice] = useState<string | null>(null);
-  // Se sugiere primero volver a subir lo que quedó incompleto y después subir el original de lo que sigue en YouTube
+  // Se sugiere primero volver a subir lo que no llegó completo y después el original de lo que sigue en YouTube y no tiene
+  // ya uno en camino
+  const taken = [...waitingParts, ...uploadedParts];
   const pending =
-    videos.find((v) => incomplete.includes(v.part)) ?? videos.find((v) => v.source === 'youtube');
-  const suggested = pending ? String(pending.part) : '';
+    unfinished[0] ?? videos.find((v) => v.source === 'youtube' && !taken.includes(v.part))?.part;
+  const suggested = pending === undefined ? '' : String(pending);
   const replaces =
-    choice !== null && (choice === '' || videos.some((v) => String(v.part) === choice))
+    choice !== null && (choice === '' || parts.some((part) => String(part) === choice))
       ? choice
       : suggested;
   const [file, setFile] = useState<File | null>(null);
   // La duración del archivo elegido, leída en este navegador. null es que no se pudo leer
   const [length, setLength] = useState<{ file: File; seconds: number | null } | null>(null);
-  const reading = useRef<{ file: File; seconds: Promise<number | null> } | null>(null);
-  // El video que se está viendo, y cuántas subidas van, para que el reproductor vuelva a pedirlo después de cada una
+  const reading = useRef<File | null>(null);
+  // El video que se está viendo
   const [viewing, setViewing] = useState<number | null>(null);
-  const [uploads, setUploads] = useState(0);
   // Al plegar la clase el editor no se desmonta. El video abierto se cierra, para que no siga sonando escondido
   if (!editorOpen && viewing !== null) setViewing(null);
   const [sent, setSent] = useState<{ sent: number; total: number } | null>(null);
@@ -383,30 +392,23 @@ function VideoPanel({
       reading.current = null;
       return;
     }
+    reading.current = chosen;
     const seconds = readDuration(chosen).catch(() => null);
-    reading.current = { file: chosen, seconds };
     void seconds.then((value) => {
       // Si ya se eligió otro archivo, esta lectura no es la suya
-      if (reading.current?.file === chosen) setLength({ file: chosen, seconds: value });
+      if (reading.current === chosen) setLength({ file: chosen, seconds: value });
     });
   };
 
   const upload = async () => {
-    if (!file) return;
+    if (!file || swap.ready !== 'yes') return;
     const partNumber = replaces === '' ? nextPart : Number(replaces);
-    const measured =
-      reading.current?.file === file ? reading.current.seconds : Promise.resolve(null);
-    // Con este video, si la clase queda con uno solo. Solo entonces su duración es la de la clase
-    const onlyVideo = new Set([...videos.map((v) => v.part), partNumber]).size === 1;
+    // Con un solo video el servidor pone la duración de la clase al hacer el cambio. Con varios la revisa el instructor
+    const onlyVideo = new Set([...parts, partNumber]).size === 1;
     setBusy(true);
     setUploading(partNumber);
     setNote(null);
     setSent({ sent: 0, total: file.size });
-    // Desde que la subida se firma, el servidor apunta esta parte al video nuevo, que todavía no existe completo. Se
-    // anota antes de empezar y no al final, porque si la página se recarga o se cierra a media subida ya no hay
-    // quien lo anote. Se quita cuando sube completo o cuando el servidor no llegó a cambiar la clase
-    const wasIncomplete = incompleteRef.current.includes(partNumber);
-    markIncomplete(partNumber, true);
     const controller = new AbortController();
     uploadAbort.current = controller;
     const result = await api.uploadLessonVideo({
@@ -425,37 +427,13 @@ function VideoPanel({
     setSent(null);
     setUploading(null);
     if (result.ok) {
-      markIncomplete(partNumber, false);
-      const lines: string[] = [copy.videoDone];
-      const seconds = await measured;
-      if (!onlyVideo) {
-        lines.push(copy.videoDurationManual);
-      } else if (seconds === null) {
-        lines.push(copy.videoDurationUnread);
-      } else if (seconds > MAX_LESSON_SECONDS) {
-        lines.push(copy.videoDurationTooLong(copy.videoLength(seconds)));
-      } else {
-        // Se guarda con el nombre y la descripción de ahora, no con los de cuando empezó la subida. Se vuelve a leer
-        // la clase, y si esa lectura falla vale lo último que mostró la pantalla
-        const fresh = await api.getLesson(lesson.id);
-        const current = fresh.ok ? fresh.value : lessonRef.current;
-        if (seconds !== current.durationSeconds) {
-          const saved = await api.updateLesson(
-            current.id,
-            current.title,
-            current.description,
-            seconds,
-          );
-          lines.push(
-            saved.ok
-              ? copy.videoDurationSaved(copy.videoLength(seconds))
-              : copy.videoDurationFailed,
-          );
-        }
-      }
+      setUploadedParts((before) => [...before, partNumber]);
+      await swap.run();
       setBusy(false);
-      setNote({ kind: 'ok', text: lines.join(' ') });
-      setUploads((count) => count + 1);
+      setNote({
+        kind: 'ok',
+        text: onlyVideo ? copy.videoDone : `${copy.videoDone} ${copy.videoDurationManual}`,
+      });
       reading.current = null;
       setFile(null);
       setLength(null);
@@ -463,12 +441,10 @@ function VideoPanel({
       reload();
       return;
     }
-    setBusy(false);
     // Si se canceló, la falla puede llegar por otro lado. Para el instructor fue una cancelación
     const cancelled = controller.signal.aborted || result.reason === 'aborted';
     if (!result.incomplete) {
-      // El servidor no cambió la clase. La parte queda como estaba antes de este intento
-      markIncomplete(partNumber, wasIncomplete);
+      setBusy(false);
       if (!cancelled && result.reason === 'not_configured') {
         // No es algo que el instructor pueda arreglar reintentando. El aviso fijo toma el lugar del botón
         markVideoUploadUnavailable();
@@ -477,15 +453,16 @@ function VideoPanel({
       setNote({ kind: 'error', text: copy.videoFailed[cancelled ? 'aborted' : result.reason] });
       return;
     }
-    // El servidor ya apuntó esta parte al video nuevo y el archivo no terminó de subir. Se dice tal cual, la lista
-    // deja de darlo por cargado y lo siguiente que se sugiere es volver a subirlo
-    setUploads((count) => count + 1);
-    setChoice(null);
+    // El archivo no llegó completo. La clase sigue con el video que tenía. Al cancelar también se deja la subida en el
+    // servidor. Si se cortó sola se queda anotada, y lo que sigue es volver a subirla. El archivo sigue elegido
+    await swap.run(
+      cancelled ? { action: 'cancel', part: partNumber, videoId: result.videoId } : undefined,
+    );
+    setBusy(false);
     setNote({
       kind: 'error',
       text: copy.videoIncompleteAfter[cancelled ? 'aborted' : 'failed'](partNumber),
     });
-    reload();
   };
 
   const percent = sent && sent.total > 0 ? Math.round((sent.sent / sent.total) * 100) : 0;
@@ -503,20 +480,9 @@ function VideoPanel({
             return (
               <li key={video.id} className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-semibold">{copy.videoPart(video.part)}</span>
-                {uploading === video.part ? (
-                  <Badge variant="info" className="whitespace-normal">
-                    {copy.videoUploadingNow}
-                  </Badge>
-                ) : incomplete.includes(video.part) ? (
-                  <Badge variant="danger" className="whitespace-normal">
-                    {copy.videoIncomplete}
-                  </Badge>
-                ) : video.source === 'youtube' ? (
-                  <Badge
-                    variant={unavailable ? 'neutral' : 'warning'}
-                    className="whitespace-normal"
-                  >
-                    {unavailable ? copy.videoFallbackPlain : copy.videoFallback}
+                {video.source === 'youtube' ? (
+                  <Badge variant={closed ? 'neutral' : 'warning'} className="whitespace-normal">
+                    {closed ? copy.videoFallbackPlain : copy.videoFallback}
                   </Badge>
                 ) : (
                   <span>{copy.videoReady}</span>
@@ -540,6 +506,14 @@ function VideoPanel({
           })}
         </ul>
       )}
+      {swap.ready === 'yes' ? (
+        <VideoSwapList
+          parts={swap.parts}
+          failure={swap.failure}
+          uploading={uploading}
+          run={swap.run}
+        />
+      ) : null}
       {shown !== null ? (
         <div
           id={viewId}
@@ -566,29 +540,29 @@ function VideoPanel({
         <p role="status" className="rounded-lg bg-muted p-3 text-sm">
           {copy.videoUnavailable}
         </p>
+      ) : swap.ready === 'no' ? (
+        <VideoSwapClosed missing={swap.failure === 'unavailable'} run={() => swap.run()} />
       ) : (
         <>
-          {videos.length > 0 ? (
+          {parts.length > 0 ? (
             <SelectField
               className="max-w-xl"
               label={copy.partLabel}
               value={replaces}
               disabled={busy}
-              // Lo que quedó incompleto ya no lo ve nadie. El aviso es para lo que hoy sí se ve
-              {...(replaces !== '' && !incomplete.includes(Number(replaces))
+              {...(videos.some((v) => String(v.part) === replaces)
                 ? { hint: copy.partReplaceHint }
                 : {})}
               options={[
                 { value: '', label: copy.partNew(nextPart) },
-                ...videos.map((video) => ({
-                  value: String(video.part),
-                  // El que está subiendo ahora ya va anotado como incompleto, pero todavía no falló
+                ...parts.map((part) => ({
+                  value: String(part),
                   label:
-                    incomplete.includes(video.part) && uploading !== video.part
-                      ? copy.partRetry(video.part)
-                      : video.source === 'youtube'
-                        ? copy.partOriginal(video.part)
-                        : copy.partReplace(video.part),
+                    unfinished.includes(part) && uploading !== part
+                      ? copy.partRetry(part)
+                      : videos.some((v) => v.part === part && v.source === 'youtube')
+                        ? copy.partOriginal(part)
+                        : copy.partReplace(part),
                 })),
               ]}
               onChange={(event) => {
@@ -624,12 +598,8 @@ function VideoPanel({
             <ProgressBar value={sent.sent} max={sent.total} label={copy.videoProgress(percent)} />
           ) : null}
           <div>
-            <Button disabled={busy || !file} onClick={() => void upload()}>
-              {uploading !== null
-                ? copy.videoUploading
-                : busy
-                  ? copy.videoFinishing
-                  : copy.videoUpload}
+            <Button disabled={busy || !file || swap.ready !== 'yes'} onClick={() => void upload()}>
+              {uploading !== null ? copy.videoUploading : copy.videoUpload}
             </Button>
             {uploading !== null ? (
               <Button

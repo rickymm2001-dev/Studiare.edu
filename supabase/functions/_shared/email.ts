@@ -182,6 +182,10 @@ function amountOf(data: Record<string, unknown>): number | null {
   return Number.isFinite(amount) && amount > 0 ? amount : null;
 }
 
+/** Una compra en 0, que el alumno cubrió completa con sus créditos (20270204000001). Un monto que falta no es un 0 */
+const paidWithCredits = (data: Record<string, unknown>): boolean =>
+  data.amountMxn === 0 || (typeof data.amountMxn === 'string' && /^0(\.0+)?$/.test(data.amountMxn));
+
 function planOf(kind: EmailKind, data: Record<string, unknown>): PaidPlan {
   if (!isPaidPlan(data.plan)) throw new MissingEmailData(kind, 'plan');
   return data.plan;
@@ -373,7 +377,7 @@ function orderResultUrl(kind: EmailKind, data: Record<string, unknown>, appUrl: 
 
 /**
  * Compra confirmada y acceso activado, en un solo correo. Dice qué compró, cuánto pagó y hasta cuándo tiene
- * acceso, con el botón a Mis cursos. El monto y las fechas salen de la orden y del acceso, nunca del código
+ * acceso, con el botón a Mis cursos. Si no pagó dinero lo dice, sin hablar de un pago recibido. El monto y las fechas salen de la orden y del acceso, nunca del código
  */
 function coursePurchaseTemplate(
   kind: EmailKind,
@@ -382,13 +386,16 @@ function coursePurchaseTemplate(
 ): Template {
   const title = titleOf(kind, data);
   const amount = amountOf(data);
-  if (amount === null) throw new MissingEmailData(kind, 'amountMxn');
+  const free = paidWithCredits(data);
+  if (amount === null && !free) throw new MissingEmailData(kind, 'amountMxn');
   const until = dateOf(kind, data, 'accessEnd');
   return {
     subject: 'Tu compra en Studiare está lista',
     paragraphs: [
       greeting(ctx.alias),
-      `Recibimos tu pago de ${pesos(amount)} y ya activamos tu acceso a ${title}.`,
+      amount === null
+        ? `Tus créditos cubrieron toda tu compra. No se cobró nada y ya activamos tu acceso a ${title}.`
+        : `Recibimos tu pago de ${pesos(amount)} y ya activamos tu acceso a ${title}.`,
       // Una compra de varios cursos dice cuándo vence el primero de sus accesos
       typeof data.itemCount === 'number' && data.itemCount > 1
         ? `El primero de tus accesos en vencer dura hasta el ${until}.`
@@ -492,8 +499,11 @@ function courseExpiredTemplate(
   };
 }
 
-/** La vía por la que regresa el dinero de una devolución. La decide la base con la solicitud y la forma de pago */
-const REFUND_ROUTES = ['card', 'original', 'transfer', 'mercadopago'] as const;
+/**
+ * La vía por la que regresa el dinero de una devolución. La decide la base con la solicitud y la forma de pago. credits es
+ * una compra que se pagó solo con créditos, y regresan los créditos y no dinero
+ */
+const REFUND_ROUTES = ['card', 'original', 'transfer', 'mercadopago', 'credits'] as const;
 type RefundRoute = (typeof REFUND_ROUTES)[number];
 
 function refundRouteOf(kind: EmailKind, data: Record<string, unknown>): RefundRoute {
@@ -501,6 +511,13 @@ function refundRouteOf(kind: EmailKind, data: Record<string, unknown>): RefundRo
   if (route === undefined) throw new MissingEmailData(kind, 'route');
   return route;
 }
+
+/**
+ * La compra se pagó con dinero y también con créditos (20270204000002). El dinero va por su vía y los créditos regresan al
+ * saldo. Sin el dato, como en los correos que ya estaban en la cola, no se menciona
+ */
+const alsoCredits = (data: Record<string, unknown>, line: string): string[] =>
+  data.withCredits === true ? [line] : [];
 
 const purchasesLink = (appUrl: string) => ({
   label: 'Ver mis compras',
@@ -515,6 +532,7 @@ const REFUND_NEXT: Record<RefundRoute, string> = {
     'Tu forma de pago no admite una devolución automática, así que el dinero regresa por transferencia bancaria. Si todavía no nos das la cuenta donde quieres recibirlo, escríbenos.',
   mercadopago:
     'Pagaste con Mercado Pago, así que la devolución la hace el equipo a mano. Si quieres saber cómo va, escríbenos.',
+  credits: 'Pagaste solo con créditos, así que tus créditos regresan a tu saldo.',
 };
 
 /**
@@ -536,6 +554,7 @@ function refundResolvedTemplate(
         greeting(ctx.alias),
         `Aprobamos la devolución de ${title}.`,
         REFUND_NEXT[route],
+        ...alsoCredits(data, 'Los créditos que usaste en esa compra también regresan a tu saldo.'),
         'Tu acceso sigue activo mientras tanto y termina cuando la devolución quede hecha. Cuando eso pase te avisamos por otro correo.',
       ],
       link: purchasesLink(ctx.appUrl),
@@ -568,6 +587,8 @@ const REFUND_DONE: Record<RefundRoute, string> = {
   transfer: 'Te regresamos el dinero por transferencia bancaria, a la cuenta que nos diste.',
   mercadopago:
     'La devolución de un pago de Mercado Pago la hace el equipo a mano. Si no la encuentras, escríbenos y te decimos por dónde salió.',
+  credits:
+    'Pagaste solo con créditos, así que ya regresaron a tu saldo. Conservan la fecha de vencimiento que tenían.',
 };
 
 /**
@@ -587,6 +608,10 @@ function refundDoneTemplate(
       greeting(ctx.alias),
       `Ya hicimos la devolución de ${title}. Tu acceso a ese contenido terminó.`,
       REFUND_DONE[route],
+      ...alsoCredits(
+        data,
+        'Los créditos que usaste en esa compra ya regresaron a tu saldo. Conservan la fecha de vencimiento que tenían.',
+      ),
       'Si algo no cuadra, escríbenos y lo revisamos.',
     ],
     link: purchasesLink(ctx.appUrl),

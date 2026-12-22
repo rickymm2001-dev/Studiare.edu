@@ -4,6 +4,7 @@
 // ejemplo porque la migración no se aplica, el resultado es unavailable y la pantalla lo dice con calma. Nada lanza
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { isMissingFunction } from '@/data/catalog/rpcError';
 import { DbTimestampSchema } from '@/data/schemas/catalog';
 import { BLOG_SLUG_MAX, BLOG_SLUG_PATTERN } from '@/engines/blogSlug';
 
@@ -61,11 +62,6 @@ interface RpcErrorLike {
   code?: string | undefined;
   status?: number | undefined;
   message?: string | undefined;
-}
-
-/** PostgREST contesta PGRST202 (o un 404) cuando la función no existe en la base */
-export function isMissingFunction(error: RpcErrorLike): boolean {
-  return error.code === 'PGRST202' || error.code === '42883' || error.status === 404;
 }
 
 const toCard = (row: z.infer<typeof CardRowSchema>): BlogPostCard => ({

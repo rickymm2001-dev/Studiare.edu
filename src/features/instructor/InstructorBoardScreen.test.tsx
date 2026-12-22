@@ -11,6 +11,7 @@ import { instructorApi } from '@/data/instructor/api';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { InstructorBoardScreen } from './InstructorBoardScreen';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -128,6 +129,18 @@ describe('tablero del instructor', () => {
     const titles = within(panels()).getAllByRole('heading', { level: 2 });
     expect(titles).toHaveLength(7);
     expect(titles.at(-1)).toContainElement(header(board.panels.profile.title));
+  });
+
+  it('Fechas de mis alumnos solo sale con la bandera studentDates', async () => {
+    writeStoredFlags({ studentDates: true });
+    open(`${panelsNav.paths.instructor}#${ids.dates}`);
+    expect(await screen.findByText(studentDatesText.instructor.empty, {}, WAIT)).toBeVisible();
+    expect(header(board.panels.dates.title)).toHaveAttribute('aria-expanded', 'true');
+    expect(instructorApi.listStudentDates).toHaveBeenCalledWith(null);
+    cleanup();
+    writeStoredFlags({ studentDates: false });
+    open();
+    expect(within(panels()).queryByRole('button', { name: board.panels.dates.title })).toBeNull();
   });
 
   it('sin la bandera courseSupport no sale el panel del seguimiento', () => {

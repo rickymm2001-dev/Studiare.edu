@@ -125,6 +125,13 @@ describe('lessonStudy', () => {
     expect(outline.deckId).toBe(lessonStudyIds(user.id, ctx).lessonDeckId);
   });
 
+  it('el apunte vacío nace con la fecha más vieja, para que nunca pise al de la nube', async () => {
+    const { api } = setup();
+    const outline = await ensureLessonOutline(api, makeUser(), ctx, NOW);
+    expect(outline.updatedAt).toBe('1970-01-01T00:00:00.000Z');
+    expect(outline.createdAt).toBe(NOW.toISOString());
+  });
+
   it('guarda una tarjeta con su minuto y etiquetada con la materia', async () => {
     const { api } = setup();
     const user = makeUser();

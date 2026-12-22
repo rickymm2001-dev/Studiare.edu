@@ -317,6 +317,50 @@ test.describe('carrito de pregrado', () => {
     });
   });
 
+  test('el cupón y los créditos juntos dejan el total en 0 y dan el acceso sin abrir ninguna pasarela', async ({
+    page,
+    courses,
+  }) => {
+    courses.setCreditRules({ maxSharePercent: 100, minChargeMxn: 10 });
+    courses.setCredits(WORLD_PRICES.block);
+    await page.goto('/cursos/materia-uno/bloque-a');
+    await page
+      .getByRole('button', { name: detail.units.addUnitLabel('Bloque de prueba A') })
+      .click();
+    await expect(page.getByText(detail.units.inCart).first()).toBeVisible();
+    await page.goto('/carrito');
+    const summary = page.getByRole('complementary', { name: cart.screen.summaryLabel });
+    await page.getByLabel(cart.coupon.label).fill('PRUEBA10');
+    await page.getByRole('button', { name: cart.coupon.apply }).click();
+    await expect(summary.getByText(cart.coupon.applied('PRUEBA10'))).toBeVisible();
+    await summary.getByLabel(cart.credits.label).check();
+    // Los dos descuentos salen en el resumen, y con el total en 0 ya no se elige forma de pago
+    await expect(summary.getByText(cart.summary.discount('PRUEBA10'))).toBeVisible();
+    await expect(summary.getByText(cart.summary.credits, { exact: true })).toBeVisible();
+    await expect(summary.getByText(cart.pay.freeNote)).toBeVisible();
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: cart.pay.submit })).toHaveCount(0);
+    await page.getByRole('button', { name: cart.pay.confirm }).click();
+    await expect(page).toHaveURL(/\/compra\/resultado\?carrito=/);
+    await expect(page.getByRole('heading', { name: result.paidTitle })).toBeVisible();
+    await expect(page.getByText(cart.result.itemActive)).toBeVisible();
+    const sent = courses.callsTo('function', 'create-cart-checkout');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.body).toMatchObject({
+      productIds: [IDS.productBlockA],
+      couponCode: 'PRUEBA10',
+      useCredits: true,
+      expectedTotalCents: 0,
+    });
+    expect(courses.callsTo('function', 'stripe-checkout')).toHaveLength(0);
+    // Quedó pagada en 0 y con su acceso
+    const order = courses.orders.at(-1);
+    expect(order).toMatchObject({ status: 'paid', chargedMxn: 0 });
+    expect(courses.grants.some((grant) => grant.orderId === order?.id)).toBe(true);
+    await page.goto('/carrito');
+    await expect(page.getByText(cart.screen.empty.title)).toBeVisible();
+  });
+
   test('con sesión el resumen es la caja Tu carrito, con el cupón dentro y sin la nota de ahorro (lámina 8)', async ({
     page,
   }) => {
@@ -457,6 +501,45 @@ test.describe('pagar, regresar y cambiar el carrito con Mercado Pago', () => {
       `/compra/resultado?carrito=${first.id}`,
     );
     expect(courses.orders.map((order) => order.status)).toEqual(['pending']);
+    await notice.getByRole('button', { name: waiting.discard }).click();
+    await expect(page).toHaveURL(/^https:\/\/www\.mercadopago\.com\.mx\//);
+    expect(courses.orders.map((order) => order.status)).toEqual(['canceled', 'pending']);
+  });
+
+  test('después de Ver ese pago, la ficha se cancela desde la espera o desde Mis compras sin buscar el curso', async ({
+    page,
+    courses,
+  }) => {
+    await page.getByRole('button', { name: cart.pay.submit }).click();
+    await expect(page).toHaveURL(/^https:\/\/www\.mercadopago\.com\.mx\//);
+    const first = courses.checkouts.at(-1);
+    if (!first) throw new Error('No se creó la compra');
+    first.voucher = true;
+
+    // Mientras el servidor no haya contestado que sabe cancelar, Mis compras solo lleva a ver el pago
+    await page.goto('/cuenta/compras');
+    const follow = page.getByRole('link', { name: waiting.follow });
+    await expect(follow).toHaveAttribute('href', `/compra/resultado?carrito=${first.id}`);
+    await expect(page.getByRole('button', { name: waiting.discard })).toHaveCount(0);
+
+    // En el carrito sale el aviso y la alumna va a ver ese pago
+    await page.goto('/carrito');
+    await page.getByRole('button', { name: cart.pay.submit }).click();
+    const notice = page.getByRole('group', { name: waiting.title });
+    await notice.getByRole('link', { name: waiting.follow }).click();
+    await expect(page.getByRole('heading', { name: result.pendingTitle })).toBeVisible();
+    await expect(page.getByText(waiting.paidAlready)).toBeVisible();
+
+    // Desde la espera regresa al aviso con su curso. Nada se cancela todavía
+    await page.getByRole('button', { name: waiting.discard }).click();
+    await expect(page).toHaveURL(/\/carrito$/);
+    await expect(notice).toBeVisible();
+    expect(courses.orders.map((order) => order.status)).toEqual(['pending']);
+
+    // Lo mismo desde Mis compras, y ahí sí la cancela
+    await page.goto('/cuenta/compras');
+    await page.getByRole('button', { name: waiting.discard }).click();
+    await expect(page).toHaveURL(/\/carrito$/);
     await notice.getByRole('button', { name: waiting.discard }).click();
     await expect(page).toHaveURL(/^https:\/\/www\.mercadopago\.com\.mx\//);
     expect(courses.orders.map((order) => order.status)).toEqual(['canceled', 'pending']);

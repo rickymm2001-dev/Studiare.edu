@@ -33,6 +33,8 @@ const ReplySchema = z.union([
       available_after_days: Num,
       expires_months: Num,
       max_share_percent: Num,
+      // Llega desde 20270204000002
+      with_coupon: z.boolean().optional(),
     }),
     summary: z.object({
       available_mxn: Num,
@@ -68,6 +70,8 @@ export type MyCredits =
         availableAfterDays: number;
         expiresMonths: number;
         maxSharePercent: number;
+        /** El servidor ya junta los créditos con un cupón. Con la base de antes es false */
+        withCoupon: boolean;
       };
       availableMxn: number;
       pendingMxn: number;
@@ -100,6 +104,7 @@ export async function fetchMyCredits(cloud: Rpc, count: number): Promise<MyCredi
         availableAfterDays: data.rules.available_after_days,
         expiresMonths: data.rules.expires_months,
         maxSharePercent: data.rules.max_share_percent,
+        withCoupon: data.rules.with_coupon === true,
       },
       availableMxn: data.summary.available_mxn,
       pendingMxn: data.summary.pending_mxn,

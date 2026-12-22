@@ -35,7 +35,14 @@ describe('fetchMyCredits', () => {
     const { cloud, rpc } = cloudWith({ data, error: null });
     expect(await fetchMyCredits(cloud, 25)).toEqual({
       enabled: true,
-      rules: { percent: 10, availableAfterDays: 7, expiresMonths: 12, maxSharePercent: 50 },
+      // La base de antes no manda with_coupon
+      rules: {
+        percent: 10,
+        availableAfterDays: 7,
+        expiresMonths: 12,
+        maxSharePercent: 50,
+        withCoupon: false,
+      },
       availableMxn: 80,
       pendingMxn: 33.33,
       nextExpiry: { on: '2028-01-20', amountMxn: 80 },
@@ -52,6 +59,11 @@ describe('fetchMyCredits', () => {
       ],
     });
     expect(rpc).toHaveBeenCalledWith('my_credits', { p_limit: 25, p_offset: 0 });
+    const current = cloudWith({
+      data: { ...data, rules: { ...data.rules, with_coupon: true } },
+      error: null,
+    });
+    expect(await fetchMyCredits(current.cloud, 25)).toMatchObject({ rules: { withCoupon: true } });
     await fetchMyCredits(cloud, 9000);
     expect(rpc).toHaveBeenLastCalledWith('my_credits', { p_limit: MY_CREDITS_MAX, p_offset: 0 });
   });

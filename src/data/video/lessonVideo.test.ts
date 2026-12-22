@@ -143,10 +143,10 @@ describe('sendProgress', () => {
         delta: 1,
         duration: 1,
       }),
-    ).toBe(false);
+    ).toBe('no_access');
     expect(
       await sendProgress(cloudWith(new Error('x')), {
-        lessonId: LESSON,
+        lessonId: '1c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e63',
         part: 1,
         position: 1,
         delta: 1,
@@ -189,6 +189,20 @@ describe('avisos que el servidor rechaza', () => {
     await fetchPlayback(cloud, OTHER, 1);
     await sendProgress(cloud, input(OTHER));
     expect(invoke.mock.calls.filter(([name]) => name === 'lesson-progress')).toHaveLength(4);
+  });
+
+  it('un acceso vencido o un dispositivo desplazado contesta la razón, y la repite sin volver a preguntar', async () => {
+    const lessons = {
+      no_access: '1c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e61',
+      device: '1c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e62',
+    } as const;
+    for (const reason of ['no_access', 'device'] as const) {
+      const invoke = vi.fn(() => Promise.resolve(failure(403, reason)));
+      const cloud = cloudOf(invoke);
+      expect(await sendProgress(cloud, input(lessons[reason]))).toBe(reason);
+      expect(await sendProgress(cloud, input(lessons[reason]))).toBe(reason);
+      expect(invoke).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('un fallo pasajero no apaga los avisos', async () => {

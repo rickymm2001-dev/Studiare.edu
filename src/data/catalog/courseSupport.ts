@@ -6,18 +6,10 @@
 // grupo, sacar a un integrante y deshacerlo. Sin esa migración todo se porta como antes
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { isHttpsUrl } from './httpsUrl';
 import { classifySessionError, type SessionFailure } from './rpcError';
 
 const E164 = /^\+[1-9][0-9]{7,14}$/;
-
-function isHttpsUrl(value: string): boolean {
-  if (/\s/.test(value)) return false;
-  try {
-    return new URL(value).protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 /** Un enlace raro se descarta, no tumba la fila */
 const SafeUrl = z

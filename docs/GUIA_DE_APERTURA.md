@@ -58,6 +58,7 @@ Actualización del 17 de diciembre de 2026, leída del registro de migraciones y
 
 - La base real tiene todo el repo hasta `20270120000001_playback_binge_alert`, menos `20270118000001_stale_checkouts` (espera las compras de prueba de Stripe). Faltan además las de la tanda del 17 de diciembre, `20270121000002` a `20270121000005`, `20270121000008` y `20270121000009`, que piden el sí de Ricardo
 - Funciones publicadas. `create-cart-checkout`, `payment-webhook-stripe`, `payment-webhook-mercadopago`, `send-emails`, `lesson-playback`, `lesson-progress`, `lesson-file-upload`, `create-checkout`, `create-portal-session`, `cancel-subscription`, `admin-reset-mfa` y `stripe-config-check`
+  - Aviso. `create-checkout`, `cancel-subscription` y `create-portal-session` responden 410 desde el 21 de diciembre de 2026, porque Ricardo las retiró. No las vuelvas a publicar sin su sí. Su código sigue en el repo y ningún plan de `deploy` las lleva
 - Funciones del repo sin publicar. `email-unsubscribe` (los correos ya enlazan a ella), `lesson-file`, `create-course-checkout`, `course-refund`, `analytics-flush`, `lesson-video-upload`, `bank-sync`, `ai-proxy`, `ai-batch`, `create-plan-checkout` y `monitoring-test`
 - La imagen para compartir ya no dice ENARM (`scripts/generate-og-image.ts`)
 
@@ -283,10 +284,11 @@ Deben dar `true`, `3` y `true`. El total de migraciones registradas es por confi
 
 ### 4.1 Qué se publica
 
-El plan `a2` de `deploy/a2.json` lleva 19 funciones.
+La lista vigente de funciones del plan `a2` es `deploy/a2.json`.
 
 - Las ocho nuevas, todas con la sesión del alumno verificada (verify_jwt en true). `lesson-playback`, `lesson-progress`, `lesson-video-upload`, `lesson-file`, `lesson-file-upload`, `create-course-checkout`, `course-refund` y `create-plan-checkout`
-- Las once que ya existían y se vuelven a publicar con código nuevo. `payment-webhook-stripe`, `payment-webhook-mercadopago`, `create-checkout`, `create-portal-session`, `cancel-subscription`, `send-emails`, `email-unsubscribe`, `analytics-flush`, `monitoring-test`, `bank-sync`, `ai-proxy` y `ai-batch`. Cada una con el verify_jwt de siempre. Los avisos de Stripe y Mercado Pago, Cron y la IA no verifican sesión porque se identifican por su firma o su ficha
+- Las que ya existían y se vuelven a publicar con código nuevo. `payment-webhook-stripe`, `payment-webhook-mercadopago`, `send-emails`, `email-unsubscribe`, `analytics-flush`, `monitoring-test`, `bank-sync`, `ai-proxy` y `ai-batch`. Cada una con el verify_jwt de siempre. Los avisos de Stripe y Mercado Pago, Cron y la IA no verifican sesión porque se identifican por su firma o su ficha
+- `create-checkout`, `create-portal-session` y `cancel-subscription` no se publican. Ricardo las retiró el 21 de diciembre de 2026 y contestan 410 a propósito
 - `admin-reset-mfa` no está en `a2`. Va en el plan `b9`. Se confirma que esté publicada, porque el bloque 5 la necesita
 - Para publicar el webhook con el manejo de `payment_intent.requires_action` hay que hacerlo desde un commit que lo traiga. Ya está en el repo (`supabase/functions/_shared/courseInstructions.ts`)
 
@@ -313,7 +315,7 @@ Las de `docs/DESPLIEGUE.md`, sección Pregrado, punto 6. Se corren en Supabase, 
 
 | Qué | Cómo | Debe salir |
 |---|---|---|
-| Funciones publicadas | Panel de Supabase, Edge Functions, o el resumen final de la herramienta | Las 19 de `a2` en ACTIVE con el verify_jwt del plan. `docs/DESPLIEGUE.md` dice 18, ver «Dudas», número 2 |
+| Funciones publicadas | Panel de Supabase, Edge Functions, o el resumen final de la herramienta | Las de `deploy/a2.json` en ACTIVE con el verify_jwt del plan |
 | Bucket de archivos | `select public from storage.buckets where id = 'lesson-files'` | `false` |
 | Sin políticas en el bucket | `select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like 'lesson_files%'` | `0` |
 | Panel de cursos | `select to_regclass('public.admin_course_actions') is not null` y entrar a `/admin/cursos` con una cuenta admin | `true` y el panel carga |
@@ -497,7 +499,7 @@ Ninguna cifra va en el código, en las pruebas ni en los textos legales. Si Paco
 - [ ] La duración del acceso es de 12 meses salvo que Paco decida otra (plan de pregrado, fila 6)
 - [ ] Revisar que cada materia, bloque y clase que debe venderse tenga su precio y que lo escondido siga escondido
 
-### 8.2 Planes Plus, Pro y Premium (suscripción)
+### 8.2 Planes Pro, Max y Ultra (suscripción)
 
 Solo si Paco decide venderlos. Detrás de la bandera `coursePlans` (bloque 10).
 
@@ -696,6 +698,7 @@ Cada una trae los dos textos que no coinciden y mi recomendación. No elegí en 
    - `docs/DESPLIEGUE.md` dice «Catorce migraciones», «Quince migraciones de 20261201000001 a 20261225000001» y «diecinueve Edge Functions, siete nuevas», y en la tabla de humo «Las 18 del plan»
    - `deploy/a2.json` trae 28 migraciones, de `20261201000001` a `20270103000004`, y 19 funciones, ocho nuevas
    - Recomendación. Tomar `deploy/a2.json` como la verdad y corregir `docs/DESPLIEGUE.md` en una tanda aparte
+   - Corregido el 21 de diciembre de 2026 en la tabla de humo y en la lista de planes. Las dos ya mandan a `deploy/a2.json`
 
 3. **«Los doce eventos del webhook».**
    - `docs/STRIPE.md` titula «Los doce eventos del webhook» y lista trece filas. En la sección de compras suma otros nueve

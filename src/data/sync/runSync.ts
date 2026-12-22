@@ -28,7 +28,9 @@ import {
   type SyncItem,
   type SyncKind,
 } from '@/engines/sync';
+import { mergeParallelOutline } from '@/engines/outlineMerge';
 import type { DataApi } from '../context';
+import { newId } from '../ids';
 import type { AppEvent } from '../schemas/events';
 import { emptySyncState, type SyncState } from '../schemas/sync';
 import { recordEventOnce } from '../usecases/recordEvent';
@@ -164,10 +166,21 @@ async function pickWinners(
   api: Api,
   userId: string,
   items: readonly SyncItem[],
+  now: Date,
 ): Promise<SyncItem[]> {
   const winners: SyncItem[] = [];
   for (const incoming of items) {
-    if (remoteWins(await localItem(api, userId, incoming), incoming)) winners.push(incoming);
+    const local = await localItem(api, userId, incoming);
+    // El apunte de una clase que se creó por separado en dos dispositivos se junta, no se pisa
+    if (incoming.kind === 'outline' && local?.kind === 'outline') {
+      const merge = mergeParallelOutline(local.value, incoming.value, newId, now);
+      if (merge.kind === 'keep_local') continue;
+      if (merge.kind === 'take') {
+        winners.push({ kind: 'outline', value: merge.value });
+        continue;
+      }
+    }
+    if (remoteWins(local, incoming)) winners.push(incoming);
   }
   return winners;
 }
@@ -226,7 +239,12 @@ async function pullRecords(
         counts.rejected += 1;
       }
     }
-    const winners = await pickWinners(deps.api, deps.userId, items);
+    const winners = await pickWinners(
+      deps.api,
+      deps.userId,
+      items,
+      (deps.now ?? (() => new Date()))(),
+    );
     if (winners.length > 0 && current.recordsPending !== true) {
       // Se anota antes de guardar. Si algo se corta después, la siguiente corrida sabe que falta unir
       // Mis errores aunque ya no vea estos registros como nuevos (revisión de B14, hallazgo 1)

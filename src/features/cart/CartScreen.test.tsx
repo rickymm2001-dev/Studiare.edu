@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuoteResult } from '@/data/commerce/cartCheckout';
 import { addToCart, readCart, resetCartMemory } from '@/data/commerce/cartStore';
+import { discardState } from '@/data/commerce/voucherDiscard';
 import { t } from '@/i18n/es-MX';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import type { CourseWalletPayProps } from '@/features/billing/wallet/CourseWalletPay';
@@ -50,9 +51,9 @@ function Where() {
 }
 
 // Por omisión con la página de Stripe ofrecida (courseStripeHosted). Como abre Studiare, sin ella, está al final
-function mount(props: CartScreenProps = {}) {
+function mount(props: CartScreenProps = {}, state: unknown = null) {
   return render(
-    <MemoryRouter initialEntries={['/carrito']}>
+    <MemoryRouter initialEntries={[{ pathname: '/carrito', state }]}>
       <Routes>
         <Route
           path="/carrito"
@@ -164,6 +165,9 @@ describe('el carrito con cursos', () => {
       .mockResolvedValueOnce(accepted([line(A, 40)]));
     mount({ quote });
     expect(await screen.findByText(copy.screen.error.title)).toBeVisible();
+    // Junto al error no queda un recuadro de carga que nunca termina
+    const summary = screen.getByRole('complementary', { name: copy.screen.summaryLabel });
+    expect(summary).toBeEmptyDOMElement();
     fireEvent.click(screen.getByRole('button', { name: t.states.error.retry }));
     expect(await findLines()).toBeVisible();
     expect(quote).toHaveBeenCalledTimes(2);
@@ -280,18 +284,20 @@ describe('pagar', () => {
     mount({ quote, start });
     await findLines();
     fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
-    expect(await screen.findByText(copy.pay.totalChanged(price(150)))).toBeVisible();
+    expect(
+      await screen.findByText(copy.pay.totalChanged(price(150), copy.pay.submit)),
+    ).toBeVisible();
     expect(quote).toHaveBeenCalledTimes(2);
     // Nada se cobró y se puede pagar con el total nuevo
     expect(screen.getByRole('button', { name: copy.pay.submit })).toBeEnabled();
   });
 
   describe('con créditos por invitar', () => {
-    const credits = { availableMxn: 120, usableMxn: 30, maxSharePercent: 50 };
+    const credits = { availableMxn: 120, usableMxn: 30, maxSharePercent: 50, withCoupon: true };
     const withCredits = (applied: number, code: string | null = null) =>
       accepted([{ ...line(A, 60), chargedMxn: 60 - applied }], {
         code,
-        credits: code ? { ...credits, usableMxn: 0 } : credits,
+        credits,
         creditsMxn: applied,
       });
 
@@ -354,11 +360,130 @@ describe('pagar', () => {
       expect(await screen.findByRole('checkbox', { name: copy.credits.label })).toBeChecked();
     });
 
-    it('con un cupón no se pueden usar y dice por qué', async () => {
+    it('con un cupón también se pueden usar, y el resumen trae los dos descuentos', async () => {
       fill(A);
-      mount({ quote: () => Promise.resolve(withCredits(0, 'PRUEBA')) });
-      expect(await screen.findByRole('checkbox', { name: copy.credits.label })).toBeDisabled();
-      expect(screen.getByText(new RegExp(copy.credits.withCoupon))).toBeVisible();
+      mount({
+        quote: () =>
+          Promise.resolve(accepted([line(A, 60, 10)], { code: 'PRUEBA', credits, creditsMxn: 30 })),
+      });
+      expect(await screen.findByRole('checkbox', { name: copy.credits.label })).toBeEnabled();
+      expect(screen.getByText(copy.coupon.applied('PRUEBA'), { selector: 'p.m-0' })).toBeVisible();
+      const summary = screen.getByRole('complementary', { name: copy.screen.summaryLabel });
+      expect(within(summary).getByText(copy.summary.discount('PRUEBA'))).toBeVisible();
+      expect(within(summary).getByText(`−${price(10)}`)).toBeVisible();
+      expect(within(summary).getByText(`−${price(30)}`)).toBeVisible();
+      expect(within(summary).getByText(price(20))).toBeVisible();
+    });
+
+    it('con la base de antes dice la regla de antes, con y sin cupón', async () => {
+      fill(A);
+      const before = { ...credits, withCoupon: false };
+      mount({
+        quote: (_ids, code) =>
+          Promise.resolve(
+            code === null
+              ? accepted([line(A, 60)], { credits: before })
+              : accepted([line(A, 60, 10)], { code, credits: { ...before, usableMxn: 0 } }),
+          ),
+      });
+      expect(await screen.findByText(/no se juntan con un cupón/)).toBeVisible();
+      fireEvent.change(screen.getByLabelText(copy.coupon.label), { target: { value: 'PRUEBA' } });
+      fireEvent.click(screen.getByRole('button', { name: copy.coupon.apply }));
+      expect(await screen.findByText(/Quita el cupón si prefieres usarlos/)).toBeVisible();
+      expect(screen.getByRole('checkbox', { name: copy.credits.label })).toBeDisabled();
+      expect(screen.queryByText(/no llega al pago mínimo/)).toBeNull();
+    });
+
+    it('si el mínimo frenó los créditos dice por qué', async () => {
+      fill(A);
+      mount({
+        quote: () =>
+          Promise.resolve(
+            accepted([line(A, 60)], {
+              credits: { ...credits, maxSharePercent: 100, heldForMinMxn: 20 },
+              creditsMxn: 30,
+            }),
+          ),
+      });
+      expect(await screen.findByText(/No caben más porque el pago mínimo es de/)).toBeVisible();
+    });
+
+    describe('cuando el cupón y los créditos cubren todo', () => {
+      const full = { availableMxn: 120, usableMxn: 50, maxSharePercent: 100, withCoupon: true };
+      const zero = () =>
+        accepted([line(A, 60, 10)], { code: 'PRUEBA', credits: full, creditsMxn: 50 });
+
+      it('no pide forma de pago, confirma sin pasarela y lleva al resultado', async () => {
+        fill(A);
+        const start = vi.fn(() =>
+          Promise.resolve({ ok: true as const, kind: 'paid' as const, checkoutId: CHECKOUT }),
+        );
+        const redirect = vi.fn();
+        mount({ quote: () => Promise.resolve(zero()), start, redirect });
+        const confirm = await screen.findByRole('button', { name: copy.pay.confirm });
+        expect(screen.getByText(copy.pay.freeNote)).toBeVisible();
+        expect(screen.queryAllByRole('radio')).toHaveLength(0);
+        expect(screen.queryByRole('button', { name: copy.pay.submit })).toBeNull();
+        fireEvent.click(confirm);
+        // El segundo clic no manda otra compra
+        fireEvent.click(confirm);
+        expect((await screen.findByTestId('where')).textContent).toBe(
+          `${t.lanes.commerce.paths.purchaseResult}?carrito=${CHECKOUT}`,
+        );
+        expect(start).toHaveBeenCalledTimes(1);
+        expect(start).toHaveBeenCalledWith({
+          productIds: [A],
+          method: 'card',
+          couponCode: 'PRUEBA',
+          expectedTotalCents: 0,
+          useCredits: true,
+        });
+        expect(redirect).not.toHaveBeenCalled();
+      });
+
+      it('se puede confirmar aunque no haya ninguna forma de cobro prendida', async () => {
+        fill(A);
+        mount({
+          quote: () => Promise.resolve(zero()),
+          stripeHosted: () => false,
+          mercadoPago: () => false,
+          wallets: () => false,
+        });
+        expect(await screen.findByRole('button', { name: copy.pay.confirm })).toBeEnabled();
+        expect(screen.queryByText(copy.pay.failures.not_configured)).toBeNull();
+      });
+    });
+
+    it('con el total bajo el mínimo ofrece cubrirlo completo, y el cupón se puede quitar', async () => {
+      fill(A);
+      const quote = vi.fn((_ids: readonly string[], code: string | null) =>
+        Promise.resolve(
+          code === null
+            ? accepted([line(A, 60)])
+            : rejected('min_charge', {
+                minChargeMxn: 20,
+                credits: {
+                  availableMxn: 120,
+                  usableMxn: 15,
+                  maxSharePercent: 100,
+                  withCoupon: true,
+                },
+              }),
+        ),
+      );
+      mount({ quote });
+      await findLines();
+      fireEvent.change(screen.getByLabelText(copy.coupon.label), { target: { value: 'PRUEBA' } });
+      fireEvent.click(screen.getByRole('button', { name: copy.coupon.apply }));
+      expect(await screen.findByText(copy.screen.minChargeCredits(price(20)))).toBeVisible();
+      fireEvent.click(screen.getByRole('checkbox', { name: copy.credits.label }));
+      await waitFor(() => {
+        expect(quote).toHaveBeenLastCalledWith([A], 'PRUEBA', true);
+      });
+      fireEvent.click(await screen.findByRole('button', { name: copy.coupon.remove }));
+      await waitFor(() => {
+        expect(quote).toHaveBeenLastCalledWith([A], null, true);
+      });
     });
 
     it('sin saldo, o con los créditos apagados, no aparece nada', async () => {
@@ -367,7 +492,7 @@ describe('pagar', () => {
         quote: () =>
           Promise.resolve(
             accepted([line(A, 60)], {
-              credits: { availableMxn: 0, usableMxn: 0, maxSharePercent: 50 },
+              credits: { availableMxn: 0, usableMxn: 0, maxSharePercent: 50, withCoupon: true },
             }),
           ),
       });
@@ -1009,16 +1134,71 @@ describe('como abre Studiare, con Mercado Pago y Stripe solo por Apple Pay y Goo
 describe('una ficha sin pagar que estorba', () => {
   const waitingText = t.lanes.commerce.purchase.waitingVoucher;
   const MP_URL = 'https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=1-abc';
-  const base = (props: CartScreenProps) =>
-    mount({
-      quote: () => Promise.resolve(accepted([line(A, 40)])),
-      mercadoPago: () => true,
-      stripeHosted: () => false,
-      ...props,
-    });
+  const base = (props: CartScreenProps, state: unknown = null) =>
+    mount(
+      {
+        quote: () => Promise.resolve(accepted([line(A, 40)])),
+        mercadoPago: () => true,
+        stripeHosted: () => false,
+        ...props,
+      },
+      state,
+    );
   beforeEach(() => {
     walletProbe.mockClear();
     fill(A);
+  });
+
+  it('al llegar desde la espera del pago o Mis compras el aviso ya está, y nada se cancela solo', async () => {
+    const start = vi
+      .fn<NonNullable<CartScreenProps['start']>>()
+      .mockResolvedValue({ ok: true, kind: 'open', checkoutId: B, url: MP_URL });
+    const redirect = vi.fn();
+    base({ start, redirect }, discardState(CHECKOUT));
+    const notice = await screen.findByRole('group', { name: waitingText.title });
+    expect(within(notice).getByText(waitingText.paidAlready)).toBeVisible();
+    expect(within(notice).getByText(waitingText.coupon)).toBeVisible();
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(within(notice).getByRole('button', { name: waitingText.discard }));
+    await waitFor(() => {
+      expect(redirect).toHaveBeenCalledWith(MP_URL);
+    });
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ discardCheckoutId: CHECKOUT }));
+    expect(screen.queryByRole('group', { name: waitingText.title })).toBeNull();
+  });
+
+  it('si no se pudo cancelar lo dice, y deja el carrito y el camino para ver ese pago', async () => {
+    for (const refused of [
+      { ok: false, reason: 'pending_overlap' },
+      { ok: false, reason: 'provider' },
+      { ok: true, kind: 'pending_payment', checkoutId: CHECKOUT, method: 'mercadopago' },
+    ] as const) {
+      const redirect = vi.fn();
+      base({ start: () => Promise.resolve(refused), redirect }, discardState(CHECKOUT));
+      fireEvent.click(await screen.findByRole('button', { name: waitingText.discard }));
+      expect(await screen.findByText(waitingText.failed)).toBeVisible();
+      const notice = screen.getByRole('group', { name: waitingText.title });
+      expect(within(notice).getByRole('link', { name: waitingText.follow })).toHaveAttribute(
+        'href',
+        `${t.lanes.commerce.paths.purchaseResult}?carrito=${CHECKOUT}`,
+      );
+      expect(within(notice).queryByRole('button')).toBeNull();
+      expect(screen.getByRole('button', { name: copy.pay.submit })).toBeEnabled();
+      expect(screen.queryByTestId('where')).toBeNull();
+      expect(redirect).not.toHaveBeenCalled();
+      expect(readCart()).toEqual([A]);
+      cleanup();
+    }
+  });
+
+  it('si mientras tanto la ficha se pagó, el curso se señala y ya no se ofrece cancelarla', async () => {
+    base(
+      { quote: () => Promise.resolve(rejected('already_owned', { productId: A })) },
+      discardState(CHECKOUT),
+    );
+    expect(await screen.findByText(copy.screen.flagsSummary(1))).toBeVisible();
+    expect(screen.queryByRole('group', { name: waitingText.title })).toBeNull();
   });
 
   it('de otra compra, deja seguirla o cancelarla y solo al cancelarla viaja su id', async () => {

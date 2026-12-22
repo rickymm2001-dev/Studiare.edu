@@ -9,15 +9,18 @@ Abiertos el 17 de diciembre de 2026, a pedido de Ricardo. La migración y la fun
 | Regla | Valor | Dónde vive |
 | --- | --- | --- |
 | Cuánto gana quien invita | 10 % de lo que su invitado pagó en dinero | `platform_settings`, clave `credits`, `percent` |
-| Cuándo llegan | 7 días después del pago | `availableAfterDays` |
+| Cuándo llegan | Al terminar el último día en que la compra del invitado se puede devolver, y nunca antes de los días del ajuste. Hoy son 7 días naturales completos | `availableAfterDays` de `credits` y `windowDays` de `course_refunds` |
 | Cuánto duran | 12 meses desde que llegan | `expiresMonths` |
-| Cuánto cubren | Hasta la mitad del precio de cada curso | `maxSharePercent` |
+| Cuánto cubren | La parte que diga el ajuste, hasta el 100 %, de lo que queda por pagar de cada curso después del cupón. El 21 de diciembre de 2026 Ricardo decidió 100 %. La base guarda 50 % hasta que se corra `supabase/manual/creditos-hasta-el-total.sql` | `maxSharePercent` |
 | Valor | 1 crédito es 1 peso, con centavos | Fijo |
 
 - Gana quien invitó directo, en cada compra de sus invitados. Si quien invitó directo es el promotor, gana su comisión en dinero y no créditos.
 - No gana nadie si el alumno llegó solo, o si el correo de quien compra es el mismo de quien invitó aunque lleve puntos o un más. Ese caso deja el aviso `credit_skipped`.
-- No se juntan con un cupón. Tampoco sirven para los planes.
-- El total de una compra nunca baja del mínimo del ajuste `course_cart`, ni con créditos.
+- Se juntan con un cupón (`20270204000001_coupon_with_credits.sql`). Primero va el cupón y los créditos cubren lo que queda. No sirven para los planes.
+- El total de una compra es 0 o llega al mínimo del ajuste `course_cart`. Si el saldo casi alcanza, los créditos se frenan para que lo que falta llegue al mínimo, y el carrito lo dice. Sin un mínimo guardado el tope que cuenta es a lo más 50 %.
+- Si el cupón y los créditos cubren todo, la compra se confirma sin pasarela. La base la marca pagada, gasta los créditos y da el acceso en la misma transacción. Manda el mismo correo de compra.
+- Una compra en 0 no da créditos a quien invitó, ni comisión, ni regalía. Una pagada en parte los da solo sobre lo cobrado en dinero.
+- Al alumno nunca se le da dinero por sus créditos. Si se devuelve una compra regresan como créditos, y el dinero que haya pagado regresa por donde llegó.
 - Se usan solo si el alumno los marca en su carrito. Primero se gastan los que vencen antes.
 
 ## El libro
@@ -34,7 +37,7 @@ Abiertos el 17 de diciembre de 2026, a pedido de Ricardo. La migración y la fun
 | `reversal` | Se devuelve la compra que los generó, o hay un contracargo. Los anula |
 
 - Si los créditos anulados ya se habían gastado queda una deuda. El alumno ve cero y la deuda se descuenta de lo siguiente que gane.
-- Con una disputa abierta en la compra del invitado, sus créditos quedan en espera.
+- Con una disputa o una solicitud de devolución abierta en la compra del invitado, sus créditos quedan en espera (`20270204000002_credits_wait_for_refunds.sql`). Si no procede, vuelven. Si se devuelve, un renglón `reversal` los anula.
 - Un contracargo del alumno que usó créditos no se los regresa.
 - Los vencidos no llevan renglón. Dejan de contar en su fecha.
 
@@ -64,7 +67,7 @@ Para apagarlos basta la bandera del servidor. Lo ganado se conserva, y una compr
 Los términos ya dicen casi todas estas reglas. Quedan cuatro frases por aprobar, porque el sistema ya funciona así.
 
 - La devolución de una compra pagada con créditos regresa esos créditos con su fecha de vencimiento original (hoy es la marca `creditosDevolucion`, pendiente del abogado)
-- Los créditos no se juntan con un cupón
+- Los créditos se juntan con un cupón y pueden cubrir toda la compra (el borrador de los términos dice que el carrito enseña cuánto se puede cubrir, falta el abogado)
 - Si la compra que generó unos créditos se devuelve después de usarlos, se descuentan de los siguientes
 - Los términos dicen que sirven para cursos o suscripciones. Hoy solo sirven para cursos
 

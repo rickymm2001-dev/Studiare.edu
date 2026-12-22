@@ -1,5 +1,5 @@
 {
-  "description": "A2, pregrado. Las cuarenta y cuatro migraciones de pregrado en el orden de su fecha (20261201000001 a 20270111000004) y las Edge Functions de pregrado, las ocho nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload, create-course-checkout, course-refund y create-plan-checkout) y las doce que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
+  "description": "A2, pregrado. Las cuarenta y cuatro migraciones de pregrado en el orden de su fecha (20261201000001 a 20270111000004) y las Edge Functions de pregrado, las ocho nuevas (lesson-playback, lesson-progress, lesson-video-upload, lesson-file, lesson-file-upload, create-course-checkout, course-refund y create-plan-checkout) y las que ya existían y se vuelven a publicar porque ahora empaquetan lo nuevo de _shared (courseCheckout, courseRefund, video, email, payments, stripe y runtime). No lleva create-checkout, create-portal-session ni cancel-subscription, que se retiraron el 21 de diciembre de 2026 y contestan 410 a propósito. No sirve para aplicar un solo bloque, porque aplica todo lo que falte y publica todas sus funciones. El cambio de video va en su plan, video. Va después de b18 y de f2, sobre un proyecto que ya tiene hasta B10 y la cadena de b11 a b18 (b11 ya lleva 20261210000002_instructor_is_not_team). Espera un secreto, STUDIARE_BUNNY_LIBRARY_ID. Las llaves de Bunny, de Stripe y de Resend las pone Ricardo directo en Supabase y no pasan por este plan. Para sumar un bloque nuevo (20261223000001_commissions de E2, 20261224000001_instructor_panel de D1 y su función de subida) se agrega su migración al final de migrations y su función al final de functions, y se suma su nombre a la lista de la prueba plans.test.ts. Detalle en docs/DESPLIEGUE.md, sección Pregrado.",
   "migrations": [
     {
       "file": "supabase/migrations/20261201000001_access_devices.sql",
@@ -377,6 +377,38 @@
     {
       "file": "supabase/migrations/20270201000001_replace_pending_checkout.sql",
       "note": "Seguir comprando cuando ya hay una compra empezada, sin cobrar dos veces. Redefine open_course_checkout con la misma firma (ya no cierra por reloj nada que tenga sesión y dice en blocking qué compra estorba, para que create-cart-checkout la cancele en su pasarela), quote_course_cart (no cuenta el cupón apartado por la propia compra en espera), close_stale_instant_checkouts (la gracia de Mercado Pago sigue los días de la ficha) y order_incident_alert con su par order_incident_alert_attend (avisos course_payment_late y course_payment_duplicate). Solo funciones, sin tablas ni datos, y es idempotente. ORDEN. create-cart-checkout, payment-webhook-mercadopago y course-payment-recheck se publican ANTES, luego 20270118000001 y enseguida esta. Si 20270115000001, 20270118000001 o 20270122000002 se vuelven a correr, después va esta. Escrita y sin aplicar. Pide el sí de Ricardo. Pasos en docs/cierre/partes/cobro.md"
+    },
+    {
+      "file": "supabase/migrations/20270202000001_video_swap_when_ready.sql",
+      "note": "El video nuevo de una clase entra solo cuando Bunny ya lo tiene listo. Agrega lesson_video_jobs (una fila por subida, con en qué va, la duración esperada y la medida y el video anterior, sin permisos de tabla y con RLS sin políticas), settle_lesson_video, restore_lesson_video y lesson_video_jobs_read (solo con la llave de servicio) y admin_video_moves (la lista del administrador, sin ids de video). Redefine con la misma firma register_lesson_video, que ya no cambia el video de la clase, solo anota la subida. No borra videos ni toca youtube_id. Está aquí para que este plan se pueda volver a correr, porque redefine una función de lesson_video_progress. Para aplicarla sola se usa el plan video. Sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270202000002_refund_mixed_videos.sql",
+      "note": "Una clase con unas partes en Bunny y otras en YouTube cuenta como desconocida en la regla de devoluciones, así que esas solicitudes las revisa una persona. Redefine con la misma firma course_order_watch_stats de 20270110000001 y repone su revoke. No toca cobros, órdenes, saldos ni solicitudes, no crea tablas y es idempotente. Está aquí para que este plan se pueda volver a correr, porque redefine una función de course_approval. Para aplicarla sola se usa el plan video-refunds. Sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270204000001_coupon_with_credits.sql",
+      "note": "Cupón y créditos en la misma compra, hasta llegar a 0. Suma credit_split (interna, la cuenta en centavos) y redefine con la misma firma credit_settings (acepta maxSharePercent hasta 100), credit_apply_to_lines, course_cart_lines, quote_course_cart, open_course_checkout, course_checkout_json, settle_course_checkout, admin_resolve_course_refund, course_refund_request_email, course_order_reversal_email y sales_rows. Cambia las reglas orders_amounts y course_checkouts_amounts para aceptar un cobro de 0 cubierto con créditos, y suma credits a las formas de devolver. Solo afloja reglas, así que las filas que ya existen las cumplen. No toca datos ni el ajuste, y es idempotente. ORDEN. Va después de 20270118000001 y de 20270201000001. send-emails, create-cart-checkout y la página se publican antes de subir el tope con supabase/manual/creditos-hasta-el-total.sql. Desde que se aplica, un cupón y los créditos ya se juntan con el tope que esté guardado. Si 20270109000001, 20270111000001, 20270115000001, 20270118000001, 20270122000004 o 20270201000001 se vuelven a correr, después va esta. Su archivo no lleva comprobación al final, lo que hace lo revisa coupon_with_credits_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo. Pasos en docs/cierre/partes/creditos.md"
+    },
+    {
+      "file": "supabase/migrations/20270204000002_credits_wait_for_refunds.sql",
+      "note": "Los créditos esperan a que la compra que los generó ya no se pueda devolver, de la segunda revisión del 21 de diciembre de 2026. Suma credit_opens_at (interna) y redefine con la misma firma credit_lots, credit_accrue_for_order y my_credits (el crédito abre al terminar el último día del plazo de devolución y queda en espera con una solicitud abierta), credit_settings (sin un cobro mínimo guardado el tope no pasa de 50), instr_sales e instr_sales_by_month (sin las compras en 0) y course_refund_request_email y course_order_reversal_email (withCredits, para decir que también regresan los créditos). Agrega el disparador course_checkouts_free_complete, que no deja guardar una compra en 0 con un curso sin pagar. credit_ledger sigue siendo solo de agregar, lo que se devuelve se anula con su asiento reversal de siempre. Sin datos, y es idempotente. ORDEN. Va enseguida de 20270204000001 y antes de subir el tope con supabase/manual/creditos-hasta-el-total.sql, que la exige. Si 20261224000001, 20270115000001, 20270122000004 o 20270204000001 se vuelven a correr, después va esta. Su archivo no lleva comprobación al final, lo que hace lo revisa coupon_with_credits_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo. Pasos en docs/cierre/partes/creditos.md"
+    },
+    {
+      "file": "supabase/migrations/20270205000001_student_dates.sql",
+      "note": "Fechas importantes del alumno en su Calendario. Agrega student_dates y student_dates_consents (con RLS, se leen solo por su dueño y nadie las escribe directo), my_student_dates, my_student_dates_consent, withdraw_student_dates_consent, save_student_date y delete_student_date para el alumno, instr_student_dates para el instructor, y un disparador sobre events que borra las fechas con Borrar mis datos. Redefine con la misma firma admin_panel_flags de 20270121000005, que suma studentDates y queda en 26 banderas. Si esa se vuelve a correr, después va esta. La función sigue apagada con la bandera studentDates. Es idempotente y sin datos. Escrita y sin aplicar. Pide el sí de Ricardo",
+      "check": {
+        "tabla_con_seguridad_por_fila": true,
+        "el_visitante_puede_algo": false,
+        "se_escribe_directo": false,
+        "con_sesion_funciona": true,
+        "la_ayuda_esta_abierta": false,
+        "bandera_en_el_panel": true
+      }
+    },
+    {
+      "file": "supabase/migrations/20270206000001_royalty_taxes.sql",
+      "note": "La regalía sin IVA y el reporte del mes para el contador. Agrega la tabla platform_tax_terms (la tasa de IVA que ya viene adentro del precio y dos retenciones que solo informan, con la fecha desde la que valen y quién las cambió, y solo se agrega), royalty_tax_settings, royalty_tax_history, sales_tax_rows y royalty_report_rows (internas), admin_royalty_taxes, admin_set_royalty_taxes y admin_royalty_report para el panel, e instr_royalty_by_month para el instructor. Redefine con la misma firma sales_royalty_rows y admin_sales_by_instructor de 20270111000001 e instr_earnings_by_month de 20270121000004. No redefine sales_rows ni ninguna otra función compartida. No borra datos y es idempotente. No escribe commission_ledger ni credit_ledger. Si 20270111000001 o 20270121000004 se vuelven a correr, después va esta. No hay que volver a publicar ninguna Edge Function. Va antes que la página. Sin la migración, Mis ventas enseña lo cobrado y la tarjeta del reporte avisa que llega con la próxima actualización del servidor. Efecto al aplicarla. La regalía y lo que le toca al instructor bajan, porque ya no llevan el IVA. Cada venta usa la tasa vigente el día en que se cobró, así que un cambio no mueve los meses pasados. Con la tasa en 0 la cuenta queda como antes desde ese mes. Su archivo no lleva comprobación al final, lo que hace lo revisa royalty_taxes_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
     }
   ],
   "functions": [
@@ -424,21 +456,6 @@
       "slug": "payment-webhook-mercadopago",
       "verifyJwt": false,
       "note": "Se vuelve a publicar con payments.ts y runtime.ts nuevos. Se identifica con su firma"
-    },
-    {
-      "slug": "create-checkout",
-      "verifyJwt": true,
-      "note": "Se vuelve a publicar con stripe.ts y runtime.ts nuevos. Mismo verify_jwt de siempre"
-    },
-    {
-      "slug": "create-portal-session",
-      "verifyJwt": true,
-      "note": "Se vuelve a publicar con runtime.ts nuevo. Mismo verify_jwt de siempre"
-    },
-    {
-      "slug": "cancel-subscription",
-      "verifyJwt": true,
-      "note": "Se vuelve a publicar con runtime.ts nuevo. Mismo verify_jwt de siempre"
     },
     {
       "slug": "send-emails",

@@ -383,6 +383,20 @@ export const contentLaneText = {
       description:
         'Detectamos que la marca de agua con tu correo cambió o se quitó. Vuelve a cargar la clase para seguir viéndola.',
     },
+    // El acceso terminó mientras la clase estaba abierta. No es un error de la app
+    stopped: {
+      check: 'Comprobar de nuevo',
+      no_access: {
+        title: 'Ya no puedes ver esta clase',
+        description:
+          'El video se detuvo aquí porque tu acceso terminó o tu cuenta tiene una suspensión. Lo que ya viste, tus apuntes y tus tarjetas siguen guardados. Comprueba de nuevo para saber cuál de las dos es y qué puedes hacer.',
+      },
+      device: {
+        title: 'Tu cuenta se abrió en otro dispositivo',
+        description:
+          'El video se detuvo aquí porque la cuenta se usa en un dispositivo a la vez. Para seguir en este, cambia la cuenta desde Configuración y comprueba de nuevo.',
+      },
+    },
     captureShield: {
       title: 'El video se oculta mientras usas atajos de captura',
       description:

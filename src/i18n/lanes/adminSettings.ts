@@ -110,6 +110,12 @@ export const adminSettingsText = {
         name: 'Tarjetas desde tus archivos',
         what: 'La pestaña de Estudio donde el alumno hace tarjetas a partir de sus PDF, documentos o presentaciones.',
       },
+      studentDates: {
+        name: 'Fechas importantes del alumno',
+        what: 'El alumno anota sus exámenes en el Calendario y su instructor ve en su panel los que haga visibles.',
+        warning:
+          'Prendida, el instructor ve en esas fechas el nombre completo de los alumnos que lo aceptaron, y el alias de los demás. Préndela solo con el aviso de privacidad nuevo ya publicado.',
+      },
       deckCatalogCloud: {
         name: 'Catálogo de mazos en la nube',
         what: 'Los mazos precargados se bajan del servidor, por partes y según el plan. Apagada, se usan los que vienen con la app.',
@@ -358,7 +364,7 @@ export const adminSettingsText = {
       timezone: 'Zona horaria',
       percent: 'Porcentaje',
       expiresMonths: 'Meses de vigencia',
-      maxSharePercent: 'Parte máxima de una compra, en porcentaje',
+      maxSharePercent: 'Parte de una compra que se paga con créditos, hasta 100 %',
       renewalWindowDays: 'Días de ventana para renovar',
     },
   },
@@ -494,6 +500,7 @@ export const adminSettingsText = {
       `${plural(parts, 'parte', 'partes')}, ${total} % en total`,
     settingChange: (label: string, from: string, to: string) => `${label}, de ${from} a ${to}`,
     settingField: (label: string) => `${label} cambió`,
+    settingFrom: (month: string) => `Vale desde ${month}`,
     settingMany: (n: number) => plural(n, 'campo cambió', 'campos cambiaron'),
     settingRemoved: 'Se quitó el valor guardado',
     settings: {
@@ -501,6 +508,8 @@ export const adminSettingsText = {
       email_delivery: 'Envío de correos',
       // La de 20270122000005_opening_tools.sql. La bitácora dice que cambió, no lo que dice el aviso
       site_notice: 'Aviso para todos',
+      // La de 20270206000001_royalty_taxes.sql. Se cambia en Ventas, en Regalías del mes
+      royalty_taxes: 'Tasas del reporte de regalías',
       // Las tres que siguen son de la edición que está en pausa. Un renglón viejo de la bitácora lo dice, para que
       // no se confunda con algo de los cursos
       admin_overrides: 'Umbrales de la edición en pausa',
@@ -513,6 +522,9 @@ export const adminSettingsText = {
       paused: 'Correos en pausa',
       text: 'Texto',
       tone: 'Tono',
+      ivaPct: 'IVA que ya trae el precio, en %',
+      isrWithholdingPct: 'Retención de ISR, en %',
+      ivaWithholdingPct: 'Retención de IVA, en %',
     },
   },
   prices: {

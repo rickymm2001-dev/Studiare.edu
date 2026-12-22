@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Marcas de estudio de la racha. Solo se agregan, van por cuenta y se leen por día de estudio
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import { recordQuizScore } from '../quiz/localQuizScores';
 import {
   readStudyDays,
@@ -15,6 +16,7 @@ const ZONE = 'America/Merida';
 const at = (iso: string) => Date.parse(iso);
 
 afterEach(() => {
+  usePreferences.setState(DEFAULT_PREFERENCES);
   localStorage.clear();
 });
 
@@ -136,6 +138,7 @@ describe('días de estudio', () => {
   });
 
   it('suma el último envío de cada cuestionario que ya guardaba el dispositivo', () => {
+    usePreferences.setState({ sessionUserId: 'U1' });
     recordQuizScore('Q1', 80, at('2027-01-09T18:00:00Z'));
     recordQuizScore('Q2', null, at('2027-01-10T18:00:00Z'));
     recordStudyMark('U1', 'lesson', at('2027-01-10T19:00:00Z'));
@@ -143,6 +146,12 @@ describe('días de estudio', () => {
       '2027-01-09': { lesson: false, quiz: true },
       '2027-01-10': { lesson: true, quiz: true },
     });
+  });
+
+  it('los cuestionarios de otra cuenta no suman', () => {
+    usePreferences.setState({ sessionUserId: 'U2' });
+    recordQuizScore('Q1', 80, at('2027-01-09T18:00:00Z'));
+    expect(readStudyDays('U1', ZONE)).toEqual({});
   });
 
   it('sin cuenta no hay días', () => {

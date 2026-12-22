@@ -86,6 +86,8 @@ export const lessonLaneText = {
     loading: 'Abriendo tus apuntes',
     errorTitle: 'No pudimos abrir tus apuntes',
     errorBody: 'Tus apuntes no se perdieron. Intenta de nuevo.',
+    merged: 'Tus apuntes también cambiaron en otro lugar. Guardamos las dos versiones.',
+    showMerged: 'Ver todo',
     retry: 'Volver a intentar',
     // Lámina 11. Guardar duda toma la línea donde escribes y la deja en Mis dudas, con el minuto si el video lo da
     saveDoubt: 'Guardar duda',

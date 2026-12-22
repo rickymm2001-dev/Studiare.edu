@@ -1,0 +1,203 @@
+{
+  "note": "Reparto de créditos en centavos. Montos de prueba, no precios reales. Los usan coupon_with_credits_test.sql contra credit_split y tests/calibration/creditSplit.test.ts contra la nube simulada. net es lo que queda por pagar de cada renglón, ya con el cupón",
+  "cases": [
+    {
+      "name": "Solo cupón, sin créditos",
+      "net": [90000],
+      "available": 0,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [0],
+      "total": 0,
+      "limited": false
+    },
+    {
+      "name": "Solo créditos, cubren una parte",
+      "net": [100000],
+      "available": 10000,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [10000],
+      "total": 10000,
+      "limited": false
+    },
+    {
+      "name": "Cupón y créditos, cubren una parte de lo que queda",
+      "net": [90000],
+      "available": 10000,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [10000],
+      "total": 10000,
+      "limited": false
+    },
+    {
+      "name": "Cupón y créditos llegan a 0 exacto",
+      "net": [90000],
+      "available": 90000,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [90000],
+      "total": 90000,
+      "limited": false
+    },
+    {
+      "name": "Sobran créditos, solo se usan los que hacen falta",
+      "net": [90000],
+      "available": 500000,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [90000],
+      "total": 90000,
+      "limited": false
+    },
+    {
+      "name": "Falta un centavo para cubrir todo, el resto sube al mínimo",
+      "net": [90000],
+      "available": 89999,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [89000],
+      "total": 89000,
+      "limited": true
+    },
+    {
+      "name": "El resto queda justo en el mínimo",
+      "net": [90000],
+      "available": 89000,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [89000],
+      "total": 89000,
+      "limited": false
+    },
+    {
+      "name": "Un cupón deja el total debajo del mínimo y los créditos no alcanzan",
+      "net": [500],
+      "available": 499,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [0],
+      "total": 0,
+      "limited": true
+    },
+    {
+      "name": "Un cupón deja el total debajo del mínimo y los créditos lo cubren",
+      "net": [500],
+      "available": 500,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [500],
+      "total": 500,
+      "limited": false
+    },
+    {
+      "name": "Un cupón de 100 % no deja nada que cubrir",
+      "net": [0, 0],
+      "available": 5000,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [0, 0],
+      "total": 0,
+      "limited": false
+    },
+    {
+      "name": "Varios renglones con centavos, el sobrante va al primero",
+      "net": [100000, 33333],
+      "available": 10000,
+      "share": 50,
+      "minLine": null,
+      "minCharge": 1000,
+      "use": [7501, 2499],
+      "total": 10000,
+      "limited": false
+    },
+    {
+      "name": "Varios renglones con cupón del 10 % llegan a 0",
+      "net": [90000, 30000, 3600],
+      "available": 123600,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [90000, 30000, 3600],
+      "total": 123600,
+      "limited": false
+    },
+    {
+      "name": "Tres renglones iguales reparten 100 centavos",
+      "net": [1000, 1000, 1000],
+      "available": 100,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [34, 33, 33],
+      "total": 100,
+      "limited": false
+    },
+    {
+      "name": "Ningún renglón queda en 0 si la compra sí se cobra",
+      "net": [50000, 100],
+      "available": 50000,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [49100, 0],
+      "total": 49100,
+      "limited": true
+    },
+    {
+      "name": "Con tope de 50 % nunca llega a 0",
+      "net": [4000],
+      "available": 10000,
+      "share": 50,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [2000],
+      "total": 2000,
+      "limited": false
+    },
+    {
+      "name": "Con tope de 50 % el mínimo también frena",
+      "net": [4000],
+      "available": 10000,
+      "share": 50,
+      "minLine": 100,
+      "minCharge": 3500,
+      "use": [500],
+      "total": 500,
+      "limited": true
+    },
+    {
+      "name": "Sin mínimos guardados deja al menos un centavo",
+      "net": [1000],
+      "available": 999,
+      "share": 100,
+      "minLine": null,
+      "minCharge": null,
+      "use": [999],
+      "total": 999,
+      "limited": false
+    },
+    {
+      "name": "Un saldo negativo cuenta como 0",
+      "net": [1000],
+      "available": -300,
+      "share": 100,
+      "minLine": 100,
+      "minCharge": 1000,
+      "use": [0],
+      "total": 0,
+      "limited": false
+    }
+  ]
+}

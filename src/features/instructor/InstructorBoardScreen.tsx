@@ -3,6 +3,7 @@
 import {
   BookOpen,
   CalendarClock,
+  CalendarDays,
   ChartColumn,
   IdCard,
   MessageCircle,
@@ -25,6 +26,9 @@ const ids = panelsNav.instructorPanels;
 const StudentsScreen = lazy(async () => ({
   default: (await import('./StudentsScreen')).StudentsScreen,
 }));
+const StudentDatesScreen = lazy(async () => ({
+  default: (await import('./StudentDatesScreen')).StudentDatesScreen,
+}));
 const QuizResultsScreen = lazy(async () => ({
   default: (await import('./QuizResultsScreen')).QuizResultsScreen,
 }));
@@ -42,6 +46,14 @@ const InstructorProfileScreen = lazy(async () => ({
 const PANELS: readonly (BoardPanel & { flag?: FeatureFlag })[] = [
   { id: ids.courses, ...text.panels.courses, icon: BookOpen, Content: CoursesListPanel },
   { id: ids.students, ...text.panels.students, icon: Users, Content: StudentsScreen },
+  // Las fechas que los alumnos no marcaron como privadas. Depende de la migración de fechas del alumno
+  {
+    id: ids.dates,
+    ...text.panels.dates,
+    icon: CalendarDays,
+    Content: StudentDatesScreen,
+    flag: 'studentDates',
+  },
   // Solo agregados del grupo. Depende de la migración de resultados, y sin ella el panel lo dice adentro
   { id: ids.results, ...text.panels.results, icon: ChartColumn, Content: QuizResultsScreen },
   { id: ids.sales, ...text.panels.sales, icon: Receipt, Content: SalesScreen },

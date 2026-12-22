@@ -214,6 +214,14 @@ describe('cartSessionParams', () => {
     expect(credits.get('line_items[0][price_data][product_data][description]')).toBe(
       'Ya descontamos 25.5 de tus créditos',
     );
+    const both = cartSessionParams({
+      ...base,
+      method: 'card',
+      lines: [{ ...base.lines[0], creditsCents: 2550 }],
+    });
+    expect(both.get('line_items[0][price_data][product_data][description]')).toBe(
+      'Incluye el descuento del cupón BIENVENIDA. Ya descontamos 25.5 de tus créditos',
+    );
     const spei = cartSessionParams({ ...base, method: 'spei' });
     expect(spei.get('allowed_payment_method_types[0]')).toBe('customer_balance');
     expect(spei.get('payment_method_options[customer_balance][bank_transfer][type]')).toBe(
@@ -299,6 +307,11 @@ describe('handleCreateCartCheckout', () => {
       body({ productIds: ['x'] }),
       body({ method: 'paypal' }),
       body({ expectedTotalCents: 0 }),
+      body({ expectedTotalCents: 0, useCredits: false }),
+      body({ expectedTotalCents: -1, useCredits: true }),
+      // Los botones de Apple Pay abren solos. Con un 0 comprarían sin que nadie confirme
+      body({ expectedTotalCents: 0, useCredits: true, ui: 'wallet' }),
+      body({ release: { productIds: [P1], expectedTotalCents: 0, useCredits: true } }),
       body({ expectedTotalCents: 12.5 }),
       body({ expectedTotalCents: undefined }),
       body({ couponCode: 'no válido!' }),
@@ -500,6 +513,71 @@ describe('handleCreateCartCheckout', () => {
     const response = await handleCreateCartCheckout(post(body()), deps(db.rpc, stripe.fetch));
     expect(response.status).toBe(502);
     expect(stripe.calls).toHaveLength(0);
+  });
+});
+
+describe('una compra que el cupón y los créditos dejan en 0', () => {
+  const freeLines = lines.map((line) => ({
+    ...line,
+    credits_cents: line.amount_cents,
+    amount_cents: 0,
+  }));
+  const free = (extra: Record<string, unknown> = {}) =>
+    opened({ status: 'paid', amount_cents: 0, lines: freeLines, ...extra });
+  const freeBody = (extra: Record<string, unknown> = {}) =>
+    post(body({ useCredits: true, expectedTotalCents: 0, ...extra }));
+
+  it('contesta paid sin hablar con ninguna pasarela, y no pide sus llaves', async () => {
+    for (const method of ['card', 'mercadopago']) {
+      const db = fakeRpc({ open_course_checkout: free({ method }) });
+      const stripe = fakeStripe({});
+      const response = await handleCreateCartCheckout(freeBody({ method }), {
+        ...deps(db.rpc, stripe.fetch),
+        env: { APP_URL: APP },
+      });
+      expect(response.status).toBe(200);
+      expect(await readJson(response)).toEqual({ status: 'paid', checkoutId: CHECKOUT });
+      expect(db.calls).toHaveLength(1);
+      expect(db.calls[0]?.args).toMatchObject({
+        p_coupon: 'BIENVENIDA',
+        p_expected_cents: 0,
+        p_use_credits: true,
+      });
+      expect(stripe.calls).toHaveLength(0);
+    }
+  });
+
+  it('la repetición de un clic recibe la misma compra', async () => {
+    const db = fakeRpc({ open_course_checkout: free({ existing: true }) });
+    const response = await handleCreateCartCheckout(freeBody(), deps(db.rpc, fakeStripe({}).fetch));
+    expect(await readJson(response)).toEqual({ status: 'paid', checkoutId: CHECKOUT });
+  });
+
+  it('si la base no llega a 0 contesta el total vigente y no abre nada', async () => {
+    const db = fakeRpc({
+      open_course_checkout: okData({ ok: false, reason: 'price_changed', amount_cents: 9000 }),
+    });
+    const stripe = fakeStripe({});
+    const response = await handleCreateCartCheckout(freeBody(), deps(db.rpc, stripe.fetch));
+    expect(response.status).toBe(409);
+    expect(await readJson(response)).toEqual({ error: 'price_changed', amountCents: 9000 });
+    expect(stripe.calls).toHaveLength(0);
+  });
+
+  it('un 0 sin pagar, o un renglón en 0 dentro de una compra con cobro, no se da por bueno', async () => {
+    for (const reply of [
+      free({ status: 'pending' }),
+      free({ status: undefined }),
+      opened({ amount_cents: 27000, lines: [freeLines[0], lines[1]] }),
+    ]) {
+      const stripe = fakeStripe({});
+      const response = await handleCreateCartCheckout(
+        freeBody(),
+        deps(fakeRpc({ open_course_checkout: reply }).rpc, stripe.fetch),
+      );
+      expect(response.status).toBe(502);
+      expect(stripe.calls).toHaveLength(0);
+    }
   });
 });
 

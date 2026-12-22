@@ -10,12 +10,13 @@
 // Apple Pay y Google Pay, que es cuando se piden los botones directos de la billetera (CourseWalletPay). Stripe solo cobra por
 // esos botones. Su página con tarjeta, OXXO y SPEI queda detrás de la bandera courseStripeHosted, que nace apagada
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { CartCheckoutResult, CartMethod, WaitingVoucher } from '@/data/commerce/cartCheckout';
 import { readWalletSetup } from '@/features/billing/wallet/walletSetup';
 import { CART_MAX_LINES, removeFromCart } from '@/data/commerce/cartStore';
+import { readDiscardState } from '@/data/commerce/voucherDiscard';
 import { useSignedOut } from '@/features/catalog/useSignedOut';
 import { usePageRestored } from '@/features/shared/usePageRestored';
 import type { AccessEntry } from '@/data/catalog/myCourses';
@@ -118,6 +119,7 @@ function CartBody({
   supportApi,
 }: Omit<CartScreenProps, 'enabled'>) {
   const navigate = useNavigate();
+  const location = useLocation();
   const ids = useCartIds();
   const cloudSignedOut = useSignedOut();
   const withMercadoPago = mercadoPago();
@@ -141,9 +143,18 @@ function CartBody({
     setBusy(false);
   });
   const [failure, setFailureText] = useState<string | null>(null);
-  // La ficha sin pagar de otra compra que estorba a esta, y la que el alumno ya dijo que no va a pagar
-  const [waiting, setWaiting] = useState<WaitingVoucher | null>(null);
-  const [discardId, setDiscardId] = useState<string | null>(null);
+  // La ficha sin pagar de otra compra que estorba a esta, y la que el alumno ya dijo que no va a pagar.
+  // La primera también llega con la navegación, desde la espera del pago o desde Mis compras (DiscardVoucherAction)
+  // failed es que se pidió cancelarla y no se pudo confirmar
+  const [waiting, setWaiting] = useState<(WaitingVoucher & { failed?: boolean }) | null>(() =>
+    readDiscardState(location.state),
+  );
+  // Se lee una sola vez. Al recargar, o al volver de la página de pago, el aviso no sale por una ficha ya cancelada
+  useEffect(() => {
+    if (readDiscardState(location.state) === null) return;
+    void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [location, navigate]);
+  const [discarded, setDiscarded] = useState<WaitingVoucher | null>(null);
   const setFailure = (next: string | null) => {
     setFailureText(next);
     setWaiting(null);
@@ -197,7 +208,12 @@ function CartBody({
 
   const ready = view?.status === 'ready' ? view : null;
   const quoted = ready?.quote ?? null;
-  const couponCode = quoted?.couponCode ?? null;
+  // Un cupón también puede dejar el total debajo del mínimo. Entonces no hay cotización, pero el cupón se puede quitar
+  const short = ready?.blocking?.kind === 'min_charge' ? ready.blocking : null;
+  const couponCode = quoted?.couponCode ?? short?.couponCode ?? null;
+  // El cupón y los créditos cubrieron todo. No hay nada que cobrar, así que no se elige forma de pago y no se abre ninguna
+  // pasarela. El servidor vuelve a hacer la cuenta y da el acceso al confirmar
+  const free = quoted?.amountCents === 0;
   // Lo que se anuncia. El aviso de cupón aplicado sale del estado, y el de quitar algo lo pone la acción
   const spoken = announce !== '' ? announce : couponCode ? text.coupon.applied(couponCode) : '';
 
@@ -256,9 +272,9 @@ function CartBody({
 
   // Con Apple Pay y Google Pay se paga con sus botones. Ir a pagar solo sale si además existe la página de Stripe
   const byButtons = effectiveMethod === 'card' && !withHosted;
-  const walletShown = directKey !== null && walletAsked && quoted !== null;
+  const walletShown = directKey !== null && walletAsked && quoted !== null && !free;
 
-  const pay = async (discard?: string) => {
+  const pay = async (discard: WaitingVoucher | null = null) => {
     if (busy || quoted === null) return;
     setBusy(true);
     setFailure(null);
@@ -269,26 +285,40 @@ function CartBody({
       couponCode: quoted.couponCode,
       expectedTotalCents: quoted.amountCents,
       ...(quoted.creditsMxn > 0 ? { useCredits: true } : {}),
-      ...(discard ? { discardCheckoutId: discard } : {}),
+      ...(discard ? { discardCheckoutId: discard.id } : {}),
     });
     if (result.ok) {
       if (result.kind === 'open') {
         redirect(result.url);
         return;
       }
+      if (result.kind === 'paid') {
+        void navigate(`${resultPath}?carrito=${result.checkoutId}`);
+        return;
+      }
       const voucher = result.kind === 'pending_payment' && result.voucher === true;
-      if (voucher) setBusy(false);
-      showPending(result.checkoutId, voucher);
+      if (voucher || discard) setBusy(false);
+      showPending(result.checkoutId, voucher, discard);
       return;
     }
     setBusy(false);
-    showFailure(result);
+    showFailure(result, discard);
+  };
+
+  // El alumno pidió cancelar una ficha y no se pudo confirmar. Se queda aquí, con su carrito y el camino a ese pago
+  const showNotDiscarded = (voucher: WaitingVoucher) => {
+    setFailureText(null);
+    setWaiting({ ...voucher, failed: true });
   };
 
   // Ya había un pago en espera de esta misma compra. Uno en camino se sigue en la pantalla de resultado. Una ficha sin
   // pagar se puede seguir o cancelar, así que se pregunta aquí
-  const showPending = (checkoutId: string, voucher: boolean) => {
+  const showPending = (checkoutId: string, voucher: boolean, discard: WaitingVoucher | null) => {
     if (!voucher) {
+      if (discard?.id === checkoutId) {
+        showNotDiscarded(discard);
+        return;
+      }
       void navigate(`${resultPath}?carrito=${checkoutId}`);
       return;
     }
@@ -300,13 +330,16 @@ function CartBody({
     if (walletShown) {
       // Los botones piden otra vez su sesión, ahora con la ficha descartada
       setWaiting(null);
-      setDiscardId(voucher.id);
+      setDiscarded(voucher);
       return;
     }
-    void pay(voucher.id);
+    void pay(voucher);
   };
 
-  const showFailure = (result: Extract<CartCheckoutResult, { ok: false }>) => {
+  const showFailure = (
+    result: Extract<CartCheckoutResult, { ok: false }>,
+    discard: WaitingVoucher | null,
+  ) => {
     if (result.reason === 'price_changed') {
       setChanged(true);
       q.reload();
@@ -320,6 +353,10 @@ function CartBody({
     if (result.waiting) {
       setFailureText(null);
       setWaiting(result.waiting);
+      return;
+    }
+    if (discard && ['pending_overlap', 'provider', 'failed'].includes(result.reason)) {
+      showNotDiscarded(discard);
       return;
     }
     setFailure(text.pay.failures[result.reason]);
@@ -365,7 +402,9 @@ function CartBody({
       ? text.screen.tooMany(blocking.maxItems ?? CART_MAX_LINES)
       : blocking.kind === 'min_charge'
         ? blocking.minChargeMxn !== null
-          ? text.screen.minCharge(price(blocking.minChargeMxn))
+          ? blocking.credits && blocking.credits.usableMxn > 0
+            ? text.screen.minChargeCredits(price(blocking.minChargeMxn))
+            : text.screen.minCharge(price(blocking.minChargeMxn))
           : text.pay.failures.min_charge
         : text.screen.invalid
     : null;
@@ -458,9 +497,11 @@ function CartBody({
                       setAnnounce(text.coupon.removed);
                     }}
                   />
-                  {quoted ? (
+                  {quoted || short ? (
                     <CreditsBox
-                      quote={quoted}
+                      credits={quoted ? quoted.credits : (short?.credits ?? null)}
+                      hasCoupon={couponCode !== null}
+                      appliedMxn={quoted?.creditsMxn ?? 0}
                       asked={q.refreshing ? useCredits : null}
                       busy={q.refreshing}
                       onChange={(on) => {
@@ -481,7 +522,12 @@ function CartBody({
                     </p>
                   ) : null}
                   <CartIncludes />
-                  {quoted && canCharge ? (
+                  {quoted && free ? (
+                    <p className="m-0 rounded-lg bg-success-soft p-3 text-sm text-success">
+                      {text.pay.freeNote}
+                    </p>
+                  ) : null}
+                  {quoted && canCharge && !free ? (
                     <MethodPicker
                       value={effectiveMethod}
                       onChange={(next) => {
@@ -505,6 +551,7 @@ function CartBody({
                 effectiveMethod === 'card' &&
                 !walletAsked &&
                 quoted &&
+                !free &&
                 blocking === null ? (
                   <Button
                     type="button"
@@ -527,17 +574,19 @@ function CartBody({
                         couponCode: quoted.couponCode,
                         expectedTotalCents: quoted.amountCents,
                         ...(quoted.creditsMxn > 0 ? { useCredits: true } : {}),
-                        ...(discardId ? { discardCheckoutId: discardId } : {}),
+                        ...(discarded ? { discardCheckoutId: discarded.id } : {}),
                       }}
                       hosted={withHosted}
                       start={start}
                       onPaid={(checkoutId) => {
                         void navigate(`${resultPath}?carrito=${checkoutId}`);
                       }}
-                      onPending={showPending}
+                      onPending={(checkoutId, voucher) => {
+                        showPending(checkoutId, voucher, discarded);
+                      }}
                       onFailure={(result) => {
                         setFailure(null);
-                        showFailure(result);
+                        showFailure(result, discarded);
                       }}
                     />
                   </Suspense>
@@ -561,23 +610,30 @@ function CartBody({
                     </>
                   ) : null}
                 </p>
-                {waiting ? (
+                {waiting && quoted ? (
                   <WaitingVoucherNotice
                     voucher={waiting}
                     busy={busy || q.refreshing}
+                    failed={waiting.failed === true}
                     onDiscard={() => {
                       discardWaiting(waiting);
                     }}
                   />
                 ) : null}
-                {canCharge ? null : (
+                {canCharge || free ? null : (
                   <p role="status" className="m-0 text-sm text-fg-muted">
                     {text.pay.failures.not_configured}
                   </p>
                 )}
-                {byButtons ? null : (
+                {byButtons && !free ? null : (
                   <Button type="button" size="lg" onClick={() => void pay()} disabled={!canPay}>
-                    {busy ? text.pay.submitting : text.pay.submit}
+                    {free
+                      ? busy
+                        ? text.pay.confirming
+                        : text.pay.confirm
+                      : busy
+                        ? text.pay.submitting
+                        : text.pay.submit}
                   </Button>
                 )}
                 {quoted === null && blocking === null ? (
@@ -586,8 +642,9 @@ function CartBody({
                 <RefundNote />
               </div>
             </>
-          ) : (
-            // El aviso de que se está calculando ya lo da la lista. Aquí solo se aparta el lugar
+          ) : view?.status === 'error' && !q.refreshing ? null : (
+            // El aviso de que se está calculando ya lo da la lista. Aquí solo se aparta el lugar. Con un error ya no se
+            // está calculando nada, y volver a intentar lo ofrece la lista
             <div aria-hidden className={summaryCard}>
               <LoadingState />
             </div>
