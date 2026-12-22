@@ -65,7 +65,7 @@ const methodText = (method: string | null): string =>
   method ? ((copy.methods as Record<string, string>)[method] ?? method) : copy.noMethod;
 
 /** Una compra pagada en la que los créditos cubrieron todo no pasó por ninguna pasarela */
-const orderMethod = (order: Pick<FoundOrder, 'method' | 'chargedMxn' | 'creditsAppliedMxn'>) =>
+const orderMethod = (order: Pick<AdminOrder, 'method' | 'chargedMxn' | 'creditsAppliedMxn'>) =>
   order.chargedMxn === 0 && order.creditsAppliedMxn > 0
     ? copy.creditsMethod
     : methodText(order.method);
