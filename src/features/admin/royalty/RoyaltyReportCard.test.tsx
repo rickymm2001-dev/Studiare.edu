@@ -40,6 +40,7 @@ const STEPS: RoyaltySteps = {
   royaltyBaseMxn: 662.07,
   royaltyMxn: 66.21,
   balanceMxn: 595.86,
+  unassignedMxn: 0,
   isrWithholdingMxn: 0,
   ivaWithholdingMxn: 0,
 };
@@ -68,12 +69,14 @@ const reportOf = (month: string, patch: Partial<RoyaltyReport> = {}): RoyaltyRep
       commissionMxn: 0,
       royaltyBaseMxn: 862.07,
       royaltyMxn: 0,
-      balanceMxn: 862.07,
+      balanceMxn: 0,
+      unassignedMxn: 862.07,
       instructorId: null,
       name: null,
       courses: ['Curso B'],
     },
   ],
+  instructors: STEPS,
   total: {
     ...STEPS,
     orders: 2,
@@ -81,7 +84,7 @@ const reportOf = (month: string, patch: Partial<RoyaltyReport> = {}): RoyaltyRep
     ivaMxn: 275.86,
     netOfIvaMxn: 1724.14,
     royaltyBaseMxn: 1524.14,
-    balanceMxn: 1457.93,
+    unassignedMxn: 862.07,
   },
   unassigned: ['Curso B', 'Curso C'],
   ...patch,
@@ -100,7 +103,7 @@ const cards = async () =>
 describe('RoyaltyReportCard', () => {
   it('enseña cada paso de la cuenta, el renglón sin instructor y el total', async () => {
     render(<RoyaltyReportCard api={fakeApi()} />);
-    const [first, nobody, total] = await cards();
+    const [first, instructors, nobody, total] = await cards();
     expect(first).toHaveTextContent('Instructor de prueba');
     for (const amount of [
       '$1,000.00',
@@ -113,9 +116,13 @@ describe('RoyaltyReportCard', () => {
     ]) {
       expect(first).toHaveTextContent(amount);
     }
+    // Lo que hay que pagar no trae lo del curso sin instructor
+    expect(instructors).toHaveTextContent(text.instructorsTotal);
+    expect(instructors).toHaveTextContent('$595.86');
     expect(nobody).toHaveTextContent(text.unassigned);
     expect(total).toHaveTextContent(text.total);
-    expect(total).toHaveTextContent('$1,457.93');
+    expect(total).toHaveTextContent('$2,000.00');
+    expect(total).toHaveTextContent('$595.86');
     expect(screen.getByText(text.how(16))).toBeVisible();
     expect(screen.getByText(text.withholdingNote)).toBeVisible();
     expect(screen.getByText(text.unassignedMoney('$862.07'))).toBeVisible();

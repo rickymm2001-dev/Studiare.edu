@@ -1,5 +1,5 @@
 // Regalías del mes, una tarjeta de Ventas. De lo cobrado con IVA a lo que le toca a cada instructor, paso por paso, con el
-// total, los cursos sin instructor en su propio renglón y el archivo para el contador. Los montos vienen calculados de la
+// total de instructores, los cursos sin instructor aparte y el archivo para el contador. Los montos vienen calculados de la
 // base. Abajo se guardan las tasas desde un mes, con confirmación, y se ve quién hizo cada cambio
 import { Download } from 'lucide-react';
 import { useState } from 'react';
@@ -9,7 +9,6 @@ import {
   SERVER_UPDATE_NEEDED,
   type RoyaltyReport,
   type RoyaltyReportApi,
-  type RoyaltyReportRow,
   type RoyaltyTaxChange,
   type RoyaltyTaxes,
 } from '@/data/admin/royalty/royaltyReport';
@@ -30,9 +29,10 @@ import {
   MONEY_STEPS,
   readPct,
   recentMonths,
-  rowName,
+  reportLines,
   sameTaxes,
   taxesAt,
+  type ReportLine,
 } from './royaltyReportView';
 
 const text = royaltyTaxesText.report;
@@ -109,41 +109,37 @@ export function RoyaltyReportCard({ api = royaltyReportApi }: { api?: RoyaltyRep
   );
 }
 
+const COLUMNS: readonly ResultColumn<ReportLine>[] = [
+  {
+    id: 'instructor',
+    header: text.instructor,
+    title: true,
+    cell: (line) => (
+      <>
+        {line.name}
+        {line.courses.length > 0 ? (
+          <span className="block text-xs font-normal text-fg-muted">{line.courses.join(', ')}</span>
+        ) : null}
+      </>
+    ),
+  },
+  {
+    id: 'orders',
+    header: royaltyTaxesText.steps.orders,
+    align: 'right',
+    cell: (line) => line.steps.orders,
+  },
+  ...MONEY_STEPS.map((step) => ({
+    id: step.id,
+    header: step.name,
+    align: 'right' as const,
+    className: 'whitespace-nowrap',
+    cell: (line: ReportLine) => formatMxn(line.steps[step.id]),
+  })),
+];
+
 function ReportTable({ report }: { report: RoyaltyReport }) {
   const { rows, total, taxes, unassigned } = report;
-  const nobody = rows.find((row) => row.instructorId === null);
-  const stepsOf = (row: RoyaltyReportRow | 'total') => (row === 'total' ? total : row);
-  const columns: ResultColumn<RoyaltyReportRow | 'total'>[] = [
-    {
-      id: 'instructor',
-      header: text.instructor,
-      title: true,
-      cell: (row) =>
-        row === 'total' ? (
-          text.total
-        ) : (
-          <>
-            {rowName(row)}
-            <span className="block text-xs font-normal text-fg-muted">
-              {row.courses.join(', ')}
-            </span>
-          </>
-        ),
-    },
-    {
-      id: 'orders',
-      header: royaltyTaxesText.steps.orders,
-      align: 'right',
-      cell: (row) => stepsOf(row).orders,
-    },
-    ...MONEY_STEPS.map((step) => ({
-      id: step.id,
-      header: step.name,
-      align: 'right' as const,
-      className: 'whitespace-nowrap',
-      cell: (row: RoyaltyReportRow | 'total') => formatMxn(stepsOf(row)[step.id]),
-    })),
-  ];
   return (
     <>
       {rows.length === 0 ? (
@@ -151,9 +147,9 @@ function ReportTable({ report }: { report: RoyaltyReport }) {
       ) : (
         <ResultTable
           caption={text.title}
-          rows={[...rows, 'total' as const]}
-          rowKey={(row) => (row === 'total' ? 'total' : (row.instructorId ?? 'ninguno'))}
-          columns={columns}
+          rows={reportLines(report)}
+          rowKey={(line) => line.id}
+          columns={COLUMNS}
         />
       )}
       {taxes.configured ? (
@@ -164,9 +160,9 @@ function ReportTable({ report }: { report: RoyaltyReport }) {
         </p>
       )}
       <p className="text-sm text-fg-muted">{text.withholdingNote}</p>
-      {nobody ? (
+      {rows.some((row) => row.instructorId === null) ? (
         <p className="text-sm text-fg-muted">
-          {text.unassignedMoney(formatMxn(nobody.balanceMxn))}
+          {text.unassignedMoney(formatMxn(total.unassignedMxn))}
         </p>
       ) : null}
       {unassigned.length > 0 ? (

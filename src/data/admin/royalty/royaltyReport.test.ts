@@ -25,6 +25,7 @@ const steps = {
   royalty_base_mxn: 862.07,
   royalty_mxn: 86.21,
   balance_mxn: 775.86,
+  unassigned_mxn: 0,
   isr_withholding_mxn: 0,
   iva_withholding_mxn: 0,
 };
@@ -59,7 +60,8 @@ const reply = {
     { ...steps, instructor_id: INSTRUCTOR, name: 'Instructor de prueba', courses: ['Curso A'] },
     { ...steps, instructor_id: null, name: null, courses: ['Curso B'] },
   ],
-  total: steps,
+  instructors: steps,
+  total: { ...steps, unassigned_mxn: '862.07' },
   unassigned: ['Curso B'],
 };
 const read = {
@@ -72,6 +74,7 @@ const read = {
   royaltyBaseMxn: 862.07,
   royaltyMxn: 86.21,
   balanceMxn: 775.86,
+  unassignedMxn: 0,
   isrWithholdingMxn: 0,
   ivaWithholdingMxn: 0,
 };
@@ -94,7 +97,8 @@ describe('el reporte del mes', () => {
           },
           { ...read, instructorId: null, name: null, courses: ['Curso B'] },
         ],
-        total: read,
+        instructors: read,
+        total: { ...read, unassignedMxn: 862.07 },
         unassigned: ['Curso B'],
       },
     });

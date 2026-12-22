@@ -27,7 +27,7 @@
 --   Los totales suman renglones ya redondeados, así que cuadran sin ajuste
 --     cobrado - IVA = base sin IVA
 --     base sin IVA - devoluciones sin IVA - comisión de promotor = base de la regalía
---     base de la regalía - regalía = lo que le toca al instructor
+--     base de la regalía - regalía = lo que le toca al instructor, o lo que queda sin asignar si el curso no tiene
 --   La comisión del promotor se resta completa, porque eso es lo que se le paga. La regalía se redondea una vez por
 --   instructor y periodo, como antes, y admin_royalty_split la reparte sin perder ni inventar un centavo
 --
@@ -40,7 +40,9 @@
 --     de respaldo en el código
 --   - Solo cuenta lo cobrado en dinero (orders.charged_mxn, que ya va sin créditos ni descuento). Una compra en 0 no
 --     entra
---   - Un curso sin instructor sale en su propio renglón, con instructor_id null. No lleva regalía y no se le paga a nadie
+--   - Un curso sin instructor sale en su propio renglón del reporte, con instructor_id null. No lleva regalía, lo que le
+--     toca a un instructor va en 0 y su dinero va aparte, en unassigned_mxn. instructors es el total de los renglones con
+--     instructor, el que sirve para pagar, y total suma los dos para cuadrar con lo cobrado
 --
 -- Es idempotente. Agrega una tabla y no borra datos. Se corre después de 20270122000005_opening_tools.sql
 -- Para deshacerla sin tocar funciones, guardar la tasa en 0 desde el panel. Para quitarla del todo, volver a correr de
@@ -326,7 +328,12 @@ begin
     where r.gross_mxn > 0
     group by s.instructor_id
   ), listed as (
-    select m.*, coalesce(ip.display_name, pr.alias::text) as shown_name, coalesce(t.courses, '[]'::jsonb) as courses,
+    select m.instructor_id, m.orders, m.gross_mxn, m.iva_mxn, m.net_of_iva_mxn, m.refunded_mxn, m.commission_mxn,
+      m.royalty_base_mxn, m.royalty_mxn,
+      -- Sin instructor el dinero todavía no le toca a nadie, así que no se mezcla con lo que hay que pagar
+      case when m.instructor_id is null then 0 else m.balance_mxn end::numeric(14, 2) as balance_mxn,
+      case when m.instructor_id is null then m.balance_mxn else 0 end::numeric(14, 2) as unassigned_mxn,
+      coalesce(ip.display_name, pr.alias::text) as shown_name, coalesce(t.courses, '[]'::jsonb) as courses,
       -- Sin instructor no se le paga a nadie, así que tampoco hay a quién retenerle
       case when m.instructor_id is null then 0 else
         round(greatest(m.balance_mxn, 0) * (v_taxes ->> 'isrWithholdingPct')::numeric / 100, 2)
@@ -338,23 +345,30 @@ begin
     left join titles t on t.instructor_id is not distinct from m.instructor_id
     left join public.instructor_profiles ip on ip.user_id = m.instructor_id
     left join public.profiles pr on pr.id = m.instructor_id
+  ), sums as (
+    -- all_rows es true en el total de todo y false en el de los instructores
+    select a.all_rows, jsonb_build_object(
+      'orders', coalesce(sum(l.orders), 0), 'gross_mxn', coalesce(sum(l.gross_mxn), 0),
+      'iva_mxn', coalesce(sum(l.iva_mxn), 0), 'net_of_iva_mxn', coalesce(sum(l.net_of_iva_mxn), 0),
+      'refunded_mxn', coalesce(sum(l.refunded_mxn), 0), 'commission_mxn', coalesce(sum(l.commission_mxn), 0),
+      'royalty_base_mxn', coalesce(sum(l.royalty_base_mxn), 0), 'royalty_mxn', coalesce(sum(l.royalty_mxn), 0),
+      'balance_mxn', coalesce(sum(l.balance_mxn), 0), 'unassigned_mxn', coalesce(sum(l.unassigned_mxn), 0),
+      'isr_withholding_mxn', coalesce(sum(l.isr), 0), 'iva_withholding_mxn', coalesce(sum(l.withheld), 0)
+    ) as body
+    from (values (true), (false)) as a(all_rows)
+    left join listed l on a.all_rows or l.instructor_id is not null
+    group by a.all_rows
   )
   select jsonb_build_object(
     'rows', coalesce(jsonb_agg(jsonb_build_object(
       'instructor_id', l.instructor_id, 'name', l.shown_name, 'courses', l.courses, 'orders', l.orders,
       'gross_mxn', l.gross_mxn, 'iva_mxn', l.iva_mxn, 'net_of_iva_mxn', l.net_of_iva_mxn,
       'refunded_mxn', l.refunded_mxn, 'commission_mxn', l.commission_mxn, 'royalty_base_mxn', l.royalty_base_mxn,
-      'royalty_mxn', l.royalty_mxn, 'balance_mxn', l.balance_mxn, 'isr_withholding_mxn', l.isr,
-      'iva_withholding_mxn', l.withheld
+      'royalty_mxn', l.royalty_mxn, 'balance_mxn', l.balance_mxn, 'unassigned_mxn', l.unassigned_mxn,
+      'isr_withholding_mxn', l.isr, 'iva_withholding_mxn', l.withheld
     ) order by (l.instructor_id is null), l.balance_mxn desc, l.shown_name nulls last, l.instructor_id), '[]'::jsonb),
-    'total', jsonb_build_object(
-      'orders', coalesce(sum(l.orders), 0), 'gross_mxn', coalesce(sum(l.gross_mxn), 0),
-      'iva_mxn', coalesce(sum(l.iva_mxn), 0), 'net_of_iva_mxn', coalesce(sum(l.net_of_iva_mxn), 0),
-      'refunded_mxn', coalesce(sum(l.refunded_mxn), 0), 'commission_mxn', coalesce(sum(l.commission_mxn), 0),
-      'royalty_base_mxn', coalesce(sum(l.royalty_base_mxn), 0), 'royalty_mxn', coalesce(sum(l.royalty_mxn), 0),
-      'balance_mxn', coalesce(sum(l.balance_mxn), 0), 'isr_withholding_mxn', coalesce(sum(l.isr), 0),
-      'iva_withholding_mxn', coalesce(sum(l.withheld), 0)
-    )
+    'instructors', (select s.body from sums s where not s.all_rows),
+    'total', (select s.body from sums s where s.all_rows)
   ) into v_body
   from listed l;
 

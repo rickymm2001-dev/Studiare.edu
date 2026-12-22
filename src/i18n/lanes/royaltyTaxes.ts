@@ -14,6 +14,7 @@ const steps = {
   royaltyBase: 'Base de regalía',
   royalty: 'Regalía',
   balance: 'Le toca al instructor',
+  unassigned: 'Sin asignar, no se paga',
   isrWithholding: 'Retención de ISR',
   ivaWithholding: 'Retención de IVA',
 } as const;
@@ -28,8 +29,9 @@ export const royaltyTaxesText = {
     instructor: 'Instructor',
     courses: 'Cursos',
     unassigned: 'Sin instructor asignado',
+    instructorsTotal: 'Total de instructores',
     noName: 'Instructor sin nombre',
-    total: 'Total',
+    total: 'Todo lo cobrado',
     empty: 'No hay ventas de cursos en este mes.',
     unavailable:
       'El reporte llega con la próxima actualización del servidor. En cuanto esté, aparece aquí solo.',
@@ -42,7 +44,7 @@ export const royaltyTaxesText = {
     withholdingNote:
       'Las retenciones de ISR y de IVA las define el contador. Aquí solo informan y no cambian lo que le toca al instructor.',
     unassignedMoney: (amount: string) =>
-      `Del total, ${amount} son de cursos sin instructor asignado. No generan regalía y no se le pagan a nadie. Se quedan en la plataforma.`,
+      `Hay ${amount} de cursos sin instructor asignado. No generan regalía, no le tocan a nadie todavía y no están en el total de instructores.`,
     unassignedCourses: (titles: readonly string[]) =>
       `Hoy no tienen instructor asignado ${list.format(titles)}.`,
     csv: 'Descargar CSV',

@@ -300,8 +300,8 @@ insert into cases values
     '1500.00 0.00 1500.00 0.00 0.00 1500.00 150.00 1350.00'),
   ('varios cursos, el segundo instructor', 6, 'in2', '333.33 45.98 287.35 0.00 0.00 287.35 28.74 258.61',
     '333.33 0.00 333.33 0.00 0.00 333.33 33.33 300.00'),
-  ('curso sin instructor', 7, 'none', '1000.00 137.93 862.07 0.00 0.00 862.07 0.00 862.07',
-    '1000.00 0.00 1000.00 0.00 0.00 1000.00 0.00 1000.00'),
+  ('curso sin instructor', 7, 'none', '1000.00 137.93 862.07 0.00 0.00 862.07 0.00 0.00',
+    '1000.00 0.00 1000.00 0.00 0.00 1000.00 0.00 0.00'),
   ('devolución completa', 8, 'in1', '1000.00 137.93 862.07 862.07 0.00 0.00 0.00 0.00',
     '1000.00 0.00 1000.00 1000.00 0.00 0.00 0.00 0.00');
 
@@ -329,18 +329,23 @@ begin
     v_report := 0;
     for m in 0..8 loop
       v := pg_temp.report(pg_temp.month(m));
-      for e in select r.value from jsonb_array_elements((v -> 'rows') || jsonb_build_array(v -> 'total')) r loop
+      for e in select r.value from jsonb_array_elements((v -> 'rows')
+          || jsonb_build_array(v -> 'total', v -> 'instructors')) r loop
         perform pg_temp.expect(
           (e ->> 'gross_mxn')::numeric - (e ->> 'iva_mxn')::numeric = (e ->> 'net_of_iva_mxn')::numeric
           and (e ->> 'net_of_iva_mxn')::numeric - (e ->> 'refunded_mxn')::numeric - (e ->> 'commission_mxn')::numeric
             = (e ->> 'royalty_base_mxn')::numeric
-          and (e ->> 'royalty_base_mxn')::numeric - (e ->> 'royalty_mxn')::numeric = (e ->> 'balance_mxn')::numeric,
+          and (e ->> 'royalty_base_mxn')::numeric - (e ->> 'royalty_mxn')::numeric
+            = (e ->> 'balance_mxn')::numeric + (e ->> 'unassigned_mxn')::numeric,
           'T4. Con ' || v_rate || ' no cuadra ' || e::text);
       end loop;
       foreach k in array array['orders', 'gross_mxn', 'iva_mxn', 'net_of_iva_mxn', 'refunded_mxn', 'commission_mxn',
-        'royalty_base_mxn', 'royalty_mxn', 'balance_mxn', 'isr_withholding_mxn', 'iva_withholding_mxn'] loop
+        'royalty_base_mxn', 'royalty_mxn', 'balance_mxn', 'unassigned_mxn', 'isr_withholding_mxn', 'iva_withholding_mxn'] loop
         perform pg_temp.expect((v -> 'total' ->> k)::numeric = (select coalesce(sum((r.value ->> k)::numeric), 0)
           from jsonb_array_elements(v -> 'rows') r), 'T4. El total de ' || k || ' no es la suma de sus renglones');
+        perform pg_temp.expect((v -> 'instructors' ->> k)::numeric = (select coalesce(sum((r.value ->> k)::numeric), 0)
+          from jsonb_array_elements(v -> 'rows') r where r.value ->> 'instructor_id' is not null),
+          'T4. El total de instructores de ' || k || ' no es la suma de los suyos');
       end loop;
       v_report := v_report + (v -> 'total' ->> 'royalty_mxn')::numeric;
     end loop;
@@ -401,6 +406,14 @@ select pg_temp.expect(r ->> 'month' = pg_temp.month(0)::text and r -> 'rows' = '
 select pg_temp.expect(pg_temp.steps(pg_temp.line(7, 'none')) like '1000.00 %'
   and pg_temp.line(7, 'none') -> 'courses' = '["F6 Materia N"]'::jsonb and pg_temp.line(7, 'none') ->> 'name' is null,
   'T7. El curso sin instructor debía salir en su renglón, sin nombre');
+-- Una venta con instructor y otra sin él en el mismo mes. Lo que hay que pagar es solo lo del instructor
+select pg_temp.pay('u8', 'PN', 100000, 6);
+select pg_temp.expect((r -> 'instructors' ->> 'balance_mxn')::numeric = 1422.40
+  and (r -> 'instructors' ->> 'unassigned_mxn')::numeric = 0 and (r -> 'instructors' ->> 'gross_mxn')::numeric = 1833.33
+  and (r -> 'total' ->> 'balance_mxn')::numeric = 1422.40 and (r -> 'total' ->> 'unassigned_mxn')::numeric = 862.07
+  and (r -> 'total' ->> 'gross_mxn')::numeric = 2833.33,
+  'T7. Lo de un curso sin instructor se mezcló con lo que hay que pagar, ' || (r -> 'total')::text)
+  from (select pg_temp.report(pg_temp.month(6)) as r) x;
 select pg_temp.as_user('adm');
 select pg_temp.expect(pg_temp.state('select public.admin_royalty_report((current_date + 62)::date)') = '22023'
   and pg_temp.state($q$select public.admin_royalty_report('2019-12-31')$q$) = '22023',

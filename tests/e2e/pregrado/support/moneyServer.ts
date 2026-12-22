@@ -663,7 +663,8 @@ function handlersFor(state: MoneyState): Record<string, Handler> {
           commission_mxn: sum(rows.map((row) => (row.refunded ? 0 : row.commissionMxn))),
           royalty_base_mxn: base,
           royalty_mxn: royalty,
-          balance_mxn: balance,
+          balance_mxn: nobody ? 0 : balance,
+          unassigned_mxn: nobody ? balance : 0,
           isr_withholding_mxn: withheld(isrWithholdingPct),
           iva_withholding_mxn: withheld(ivaWithholdingPct),
         };
@@ -676,18 +677,20 @@ function handlersFor(state: MoneyState): Record<string, Handler> {
           ...steps(mine, instructorId === null),
         }))
         .sort((a, b) => b.balance_mxn - a.balance_mxn);
-      const total = Object.fromEntries(
-        Object.keys(steps([], true)).map((key) => [
-          key,
-          sum(rows.map((row) => row[key as keyof ReturnType<typeof steps>])),
-        ]),
-      );
+      const totalOf = (some: typeof rows) =>
+        Object.fromEntries(
+          Object.keys(steps([], true)).map((key) => [
+            key,
+            sum(some.map((row) => row[key as keyof ReturnType<typeof steps>])),
+          ]),
+        );
       return {
         month,
         taxes: { ivaPct, isrWithholdingPct, ivaWithholdingPct, since, configured: true },
         history: taxHistory,
         rows,
-        total,
+        instructors: totalOf(rows.filter((row) => row.instructor_id !== null)),
+        total: totalOf(rows),
         unassigned: [],
       };
     },

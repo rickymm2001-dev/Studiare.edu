@@ -26,6 +26,7 @@ export const MONEY_STEPS = [
   { id: 'royaltyBaseMxn', name: names.royaltyBase },
   { id: 'royaltyMxn', name: names.royalty },
   { id: 'balanceMxn', name: names.balance },
+  { id: 'unassignedMxn', name: names.unassigned },
   { id: 'isrWithholdingMxn', name: names.isrWithholding },
   { id: 'ivaWithholdingMxn', name: names.ivaWithholding },
 ] as const satisfies readonly { id: keyof RoyaltySteps; name: string }[];
@@ -69,16 +70,45 @@ export const sameTaxes = (a: RoyaltyTaxes, b: RoyaltyTaxes): boolean =>
   a.isrWithholdingPct === b.isrWithholdingPct &&
   a.ivaWithholdingPct === b.ivaWithholdingPct;
 
-/** El mes entero en un archivo, con un renglón por instructor y el total al final */
+export interface ReportLine {
+  id: string;
+  name: string;
+  courses: readonly string[];
+  steps: RoyaltySteps;
+}
+
+/**
+ * Los renglones de la tabla y del archivo, en orden. Los instructores, su total, lo que no tiene instructor y al final
+ * todo lo cobrado. El total de los instructores va siempre, porque es lo que sirve para pagar
+ */
+export function reportLines(report: RoyaltyReport): ReportLine[] {
+  const line = (row: RoyaltyReportRow): ReportLine => ({
+    id: row.instructorId ?? 'unassigned',
+    name: rowName(row),
+    courses: row.courses,
+    steps: row,
+  });
+  const nobody = report.rows.filter((row) => row.instructorId === null);
+  return [
+    ...report.rows.filter((row) => row.instructorId !== null).map(line),
+    { id: 'instructors', name: text.instructorsTotal, courses: [], steps: report.instructors },
+    ...nobody.map(line),
+    ...(nobody.length > 0
+      ? [{ id: 'total', name: text.total, courses: [], steps: report.total }]
+      : []),
+  ];
+}
+
+/** El mes entero en un archivo, con los mismos renglones que la tabla */
 export function buildRoyaltyCsv(report: RoyaltyReport): string {
   const month = report.month.slice(0, 7);
   const { taxes } = report;
-  const line = (name: string, courses: string, row: RoyaltySteps): (string | number)[] => [
+  const line = ({ name, courses, steps }: ReportLine): (string | number)[] => [
     month,
     name,
-    courses,
-    row.orders,
-    ...MONEY_STEPS.map((step) => row[step.id]),
+    courses.join('; '),
+    steps.orders,
+    ...MONEY_STEPS.map((step) => steps[step.id]),
     taxes.ivaPct,
     taxes.isrWithholdingPct,
     taxes.ivaWithholdingPct,
@@ -94,8 +124,7 @@ export function buildRoyaltyCsv(report: RoyaltyReport): string {
       text.csvHeaders.isrPct,
       text.csvHeaders.ivaWithholdingPct,
     ],
-    ...report.rows.map((row) => line(rowName(row), row.courses.join('; '), row)),
-    line(text.total, '', report.total),
+    ...reportLines(report).map(line),
   ];
   return `${lines.map((cells) => cells.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }

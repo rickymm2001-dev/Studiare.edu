@@ -7,6 +7,7 @@ import {
   MONEY_STEPS,
   readPct,
   recentMonths,
+  reportLines,
   sameTaxes,
   taxesAt,
 } from './royaltyReportView';
@@ -23,6 +24,7 @@ const steps = (patch: Partial<RoyaltySteps> = {}): RoyaltySteps => ({
   royaltyBaseMxn: 862.07,
   royaltyMxn: 86.21,
   balanceMxn: 775.86,
+  unassignedMxn: 0,
   isrWithholdingMxn: 0,
   ivaWithholdingMxn: 0,
   ...patch,
@@ -40,19 +42,20 @@ const report: RoyaltyReport = {
   rows: [
     { ...steps(), instructorId: 'i1', name: '=Instructor', courses: ['Curso A', 'Curso B'] },
     {
-      ...steps({ royaltyMxn: 0, balanceMxn: 862.07 }),
+      ...steps({ royaltyMxn: 0, balanceMxn: 0, unassignedMxn: 862.07 }),
       instructorId: null,
       name: null,
       courses: ['Curso C'],
     },
   ],
+  instructors: steps(),
   total: steps({
     orders: 2,
     grossMxn: 2000,
     ivaMxn: 275.86,
     netOfIvaMxn: 1724.14,
     royaltyBaseMxn: 1724.14,
-    balanceMxn: 1637.93,
+    unassignedMxn: 862.07,
   }),
   unassigned: [],
 };
@@ -60,20 +63,33 @@ const report: RoyaltyReport = {
 describe('buildRoyaltyCsv', () => {
   const lines = buildRoyaltyCsv(report).split('\r\n');
 
-  it('lleva encabezado, un renglón por instructor, el total y las tasas', () => {
-    expect(lines).toHaveLength(5);
-    expect(lines[4]).toBe('');
+  it('lleva encabezado, los instructores con su total, lo que no tiene instructor, todo lo cobrado y las tasas', () => {
+    expect(lines).toHaveLength(6);
+    expect(lines[5]).toBe('');
     expect(lines[0]?.split('","')).toHaveLength(MONEY_STEPS.length + 7);
-    expect(lines[3]).toBe(
-      `"2027-03","${text.total}","","2","2000","275.86","1724.14","0","0","1724.14","86.21","1637.93","0","0","16","0","0"`,
+    expect(lines[4]).toBe(
+      `"2027-03","${text.total}","","2","2000","275.86","1724.14","0","0","1724.14","86.21","775.86","862.07","0","0","16","0","0"`,
     );
   });
 
-  it('un nombre que parece fórmula no se corre y los cursos sin instructor lo dicen', () => {
-    expect(lines[1]).toBe(
-      `"2027-03","'=Instructor","Curso A; Curso B","1","1000","137.93","862.07","0","0","862.07","86.21","775.86","0","0","16","0","0"`,
+  it('el total de instructores no suma lo que no tiene instructor', () => {
+    expect(lines[2]).toBe(
+      `"2027-03","${text.instructorsTotal}","","1","1000","137.93","862.07","0","0","862.07","86.21","775.86","0","0","0","16","0","0"`,
     );
-    expect(lines[2]).toContain(`"${text.unassigned}","Curso C"`);
+    expect(lines[3]).toBe(
+      `"2027-03","${text.unassigned}","Curso C","1","1000","137.93","862.07","0","0","862.07","0","0","862.07","0","0","16","0","0"`,
+    );
+  });
+
+  it('sin cursos huérfanos en el mes basta el total de instructores', () => {
+    const only = { ...report, rows: report.rows.slice(0, 1), total: report.instructors };
+    expect(reportLines(only).map((line) => line.id)).toEqual(['i1', 'instructors']);
+  });
+
+  it('un nombre que parece fórmula no se corre', () => {
+    expect(lines[1]).toBe(
+      `"2027-03","'=Instructor","Curso A; Curso B","1","1000","137.93","862.07","0","0","862.07","86.21","775.86","0","0","0","16","0","0"`,
+    );
   });
 });
 

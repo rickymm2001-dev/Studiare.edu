@@ -43,8 +43,10 @@ export interface RoyaltySteps {
   royaltyBaseMxn: number;
   /** Lo que se queda la plataforma */
   royaltyMxn: number;
-  /** royaltyBaseMxn - royaltyMxn, lo que le toca al instructor */
+  /** Lo que le toca al instructor. royaltyBaseMxn - royaltyMxn, y 0 en los cursos sin instructor */
   balanceMxn: number;
+  /** Lo de los cursos sin instructor asignado. Todavía no le toca a nadie */
+  unassignedMxn: number;
   isrWithholdingMxn: number;
   ivaWithholdingMxn: number;
 }
@@ -68,6 +70,9 @@ export interface RoyaltyReport {
   /** Todos los cambios de tasas, del que vale más tarde al primero */
   history: RoyaltyTaxChange[];
   rows: RoyaltyReportRow[];
+  /** La suma de los renglones con instructor. Es lo que sirve para pagar */
+  instructors: RoyaltySteps;
+  /** Todo lo cobrado, también lo de los cursos sin instructor */
   total: RoyaltySteps;
   /** Los cursos que hoy no tienen instructor, con o sin ventas */
   unassigned: string[];
@@ -93,6 +98,7 @@ const steps = {
   royalty_base_mxn: Money,
   royalty_mxn: Money,
   balance_mxn: Money,
+  unassigned_mxn: Money,
   isr_withholding_mxn: Money,
   iva_withholding_mxn: Money,
 };
@@ -118,6 +124,7 @@ const ReportSchema = z.object({
       courses: z.array(z.string()),
     }),
   ),
+  instructors: StepsSchema,
   total: StepsSchema,
   unassigned: z.array(z.string()),
 });
@@ -132,6 +139,7 @@ const toSteps = (row: z.infer<typeof StepsSchema>): RoyaltySteps => ({
   royaltyBaseMxn: row.royalty_base_mxn,
   royaltyMxn: row.royalty_mxn,
   balanceMxn: row.balance_mxn,
+  unassignedMxn: row.unassigned_mxn,
   isrWithholdingMxn: row.isr_withholding_mxn,
   ivaWithholdingMxn: row.iva_withholding_mxn,
 });
@@ -164,7 +172,7 @@ export async function loadRoyaltyReport(
     if (reply.error) return failureOf(reply.error);
     const parsed = ReportSchema.safeParse(reply.data);
     if (!parsed.success) return { ok: false, reason: 'unknown' };
-    const { taxes, history, rows, total, unassigned } = parsed.data;
+    const { taxes, history, rows, instructors, total, unassigned } = parsed.data;
     return {
       ok: true,
       value: {
@@ -177,6 +185,7 @@ export async function loadRoyaltyReport(
           name: row.name,
           courses: row.courses,
         })),
+        instructors: toSteps(instructors),
         total: toSteps(total),
         unassigned,
       },
