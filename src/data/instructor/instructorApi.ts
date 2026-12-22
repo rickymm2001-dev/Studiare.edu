@@ -705,6 +705,10 @@ export interface MonthEarnings {
   royaltyMxn: number;
   /** Lo que le toca al instructor */
   balanceMxn: number;
+  /** La tasa de IVA de ese mes. null es que no hay ninguna guardada y la cuenta queda pendiente */
+  ivaPct: number | null;
+  /** El día desde el que vale, AAAA-MM-DD. null es desde siempre */
+  ivaSince: string | null;
 }
 
 /** Lo cobrado y lo que le toca al instructor, por mes. La cuenta es la misma del tablero del administrador */
@@ -728,6 +732,8 @@ export function earningsByMonth(cloud: InstructorCloud, months = 12) {
             royaltyBaseMxn: r.royalty_base_mxn,
             royaltyMxn: r.royalty_mxn,
             balanceMxn: r.balance_mxn,
+            ivaPct: r.iva_pct,
+            ivaSince: r.iva_since,
           }));
     },
     true,

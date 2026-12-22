@@ -72,7 +72,7 @@ export function RoyaltyReportCard({ api = royaltyReportApi }: { api?: RoyaltyRep
             />
             <Button
               variant="secondary"
-              disabled={report === null || report.rows.length === 0}
+              disabled={report === null || !report.taxes.configured || report.rows.length === 0}
               onClick={() => {
                 if (report === null) return;
                 downloadTextFile(text.csvFile(report.month), buildRoyaltyCsv(report), 'text/csv');
@@ -140,8 +140,19 @@ const COLUMNS: readonly ResultColumn<ReportLine>[] = [
 
 function ReportTable({ report }: { report: RoyaltyReport }) {
   const { rows, total, taxes, unassigned } = report;
+  // Sin tasa la cuenta saldría más alta de lo que es, así que no se enseña
+  if (!taxes.configured) {
+    return (
+      <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
+        {text.notConfigured}
+      </p>
+    );
+  }
   return (
     <>
+      <p className="text-sm font-semibold">
+        {text.applied(taxes.ivaPct, taxes.since === null ? null : monthLabel(taxes.since))}
+      </p>
       {rows.length === 0 ? (
         <p className="text-sm text-fg-muted">{text.empty}</p>
       ) : (
@@ -152,13 +163,7 @@ function ReportTable({ report }: { report: RoyaltyReport }) {
           columns={COLUMNS}
         />
       )}
-      {taxes.configured ? (
-        <p className="text-sm text-fg-muted">{text.how(taxes.ivaPct)}</p>
-      ) : (
-        <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
-          {text.notConfigured}
-        </p>
-      )}
+      <p className="text-sm text-fg-muted">{text.how(taxes.ivaPct)}</p>
       <p className="text-sm text-fg-muted">{text.withholdingNote}</p>
       {rows.some((row) => row.instructorId === null) ? (
         <p className="text-sm text-fg-muted">

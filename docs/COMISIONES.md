@@ -93,6 +93,7 @@ Migración `supabase/migrations/20270111000001_sales_insights.sql`, prueba `sale
 La cuenta sin IVA y el reporte del mes son de `supabase/migrations/20270206000001_royalty_taxes.sql`, con su prueba `royalty_taxes_test.sql` y su cliente en `src/data/admin/royalty`.
 
 - La tasa de IVA vive en la tabla `platform_tax_terms`, no en el código. Solo se agrega y guarda quién hizo cada cambio. Se cambia en Ventas, en la tarjeta Regalías del mes, y queda en la bitácora. Cada venta usa la tasa vigente el día en que se cobró. Una tasa nueva vale desde el día 1 de un mes, del actual en adelante, así cambiarla no mueve los meses que ya pasaron. En 0 la regalía se calcula sobre todo lo cobrado desde ese mes.
+- El reporte y Mis ventas dicen qué tasa se aplica y desde cuándo. Si no hay ninguna guardada, el reporte queda pendiente de configurar, sin montos ni archivo.
 - El IVA se separa por cada cobro y se redondea a centavos. Lo cobrado menos el IVA es la base sin IVA. Menos lo devuelto y la comisión del promotor es la base de regalía. Menos la regalía es lo que le toca al instructor. La comisión del promotor se resta completa, porque es lo que se le paga.
 - Solo cuenta lo cobrado en dinero. La parte pagada con créditos no genera regalía y una compra en 0 no entra.
 - `admin_royalty_report(mes)` da un renglón por instructor, el total de instructores, los cursos sin instructor asignado en su propio renglón y todo lo cobrado. Lo de un curso sin instructor va en su columna, sin regalía, y no entra en lo que les toca a los instructores. De ahí sale el CSV para el contador.

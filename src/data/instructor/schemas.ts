@@ -147,6 +147,9 @@ export const EarningsRowSchema = z.object({
   royalty_base_mxn: z.coerce.number(),
   royalty_mxn: z.coerce.number(),
   balance_mxn: z.coerce.number(),
+  // null no pasa por coerce, que lo volvería 0 y escondería que falta la tasa
+  iva_pct: z.union([z.null(), z.coerce.number()]),
+  iva_since: z.string().nullable(),
 });
 
 // Resultados por cuestionario. Solo agregados. No llega el id ni el alias de ningún alumno, ni la respuesta correcta

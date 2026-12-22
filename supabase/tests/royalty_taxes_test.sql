@@ -446,6 +446,11 @@ select pg_temp.expect(pg_temp.report(pg_temp.month(0)) -> 'taxes' ->> 'ivaPct' =
   and pg_temp.report(pg_temp.month(0)) -> 'taxes' ->> 'since' = pg_temp.month(0)::text
   and pg_temp.report(pg_temp.month(1)) -> 'taxes' ->> 'ivaPct' = '16'
   and pg_temp.report(pg_temp.month(1)) -> 'taxes' -> 'since' = 'null'::jsonb, 'T8. Cada mes debía decir su tasa');
+select pg_temp.expect((select count(*) = 2 from jsonb_array_elements(pg_temp.mine('in1')) e
+    where ((e.value ->> 'month')::date = pg_temp.month(0) and e.value ->> 'iva_pct' = '8'
+        and e.value ->> 'iva_since' = pg_temp.month(0)::text)
+      or ((e.value ->> 'month')::date = pg_temp.month(1) and e.value ->> 'iva_pct' = '16'
+        and e.value -> 'iva_since' = 'null'::jsonb)), 'T8. El instructor no ve la tasa de cada mes');
 -- Un rango que cruza el cambio usa las dos tasas y no cuenta dos veces ninguna venta
 select pg_temp.expect(count(*) = 3 and sum(x.net_of_iva_mxn) = 2650.07 and sum(x.gross_mxn) = 3000,
   'T8. El rango que cruza el cambio dio ' || count(*) || ' ventas y ' || sum(x.net_of_iva_mxn))
@@ -473,6 +478,9 @@ delete from public.platform_tax_terms;
 set local session_replication_role = origin;
 select pg_temp.expect(pg_temp.report(pg_temp.month(1)) -> 'taxes' ->> 'configured' = 'false'
   and pg_temp.steps(pg_temp.line(1, 'in1')) like '2000.00 0.00 2000.00 %', 'T8. Sin tasa guardada debía decirlo');
+select pg_temp.expect(jsonb_array_length(m) > 0 and not exists (select 1 from jsonb_array_elements(m) e
+    where e.value -> 'iva_pct' <> 'null'::jsonb), 'T8. Sin tasa guardada el instructor debía saberlo')
+  from (select pg_temp.mine('in1') as m) x;
 select pg_temp.expect(pg_temp.save_taxes(16, 0, 0) = 'true', 'T8. La primera tasa debía guardarse');
 select pg_temp.expect((select count(*) = 1 and bool_and(effective_from = '-infinity') from public.platform_tax_terms),
   'T8. La primera tasa debía valer desde siempre');

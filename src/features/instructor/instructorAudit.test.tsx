@@ -605,6 +605,8 @@ describe('Mis ventas', () => {
               royaltyBaseMxn: 780,
               royaltyMxn: 78,
               balanceMxn: 702,
+              ivaPct: 16,
+              ivaSince: null,
             },
           ]),
         ),
@@ -645,10 +647,58 @@ describe('Mis ventas', () => {
     ]);
     expect(screen.getByText(royaltyTaxesText.instructor.note)).toBeVisible();
     expect(screen.getByText(royaltyTaxesText.instructor.withholding)).toBeVisible();
+    expect(
+      screen.getByText(royaltyTaxesText.instructor.applied([{ iva: 16, month: null }])),
+    ).toBeVisible();
     expect(screen.queryByText(text.sales.earningsUpdateNeeded)).toBeNull();
     // La cuenta la hizo el servidor. La pantalla no vuelve a pedir lo cobrado
     expect(api.salesByMonth).not.toHaveBeenCalled();
     expect(api.earningsByMonth).toHaveBeenCalledWith(12);
+  });
+
+  it('dice cada tasa de IVA con su fecha, y sin tasa guardada lo que le toca queda pendiente', async () => {
+    const month = (patch: { month: string; ivaPct: number | null; ivaSince: string | null }) => ({
+      orders: 1,
+      grossMxn: 1000,
+      ivaMxn: 0,
+      netOfIvaMxn: 1000,
+      refundedMxn: 0,
+      commissionMxn: 0,
+      royaltyBaseMxn: 1000,
+      royaltyMxn: 100,
+      balanceMxn: 900,
+      ...patch,
+    });
+    const api = fakeApi({
+      earningsByMonth: () =>
+        Promise.resolve(
+          ok([
+            month({ month: '2027-03-01', ivaPct: 8, ivaSince: '2027-03-01' }),
+            month({ month: '2027-02-01', ivaPct: 16, ivaSince: null }),
+            month({ month: '2027-01-01', ivaPct: null, ivaSince: null }),
+          ]),
+        ),
+    });
+    render(<SalesScreen api={api} />);
+    const table = await screen.findByRole('table', { name: text.sales.monthsLabel });
+    const copy = royaltyTaxesText.instructor;
+    expect(
+      screen.getByText(
+        copy.applied([
+          { iva: 16, month: null },
+          { iva: 8, month: 'marzo de 2027' },
+        ]),
+      ),
+    ).toBeVisible();
+    expect(screen.getByText(copy.notConfigured)).toBeVisible();
+    const cells = within(within(table).getByRole('row', { name: /enero de 2027/ })).getAllByRole(
+      'cell',
+    );
+    expect(cells.map((cell) => cell.textContent)).toEqual([
+      '1',
+      '$1,000.00',
+      ...Array.from({ length: 7 }, () => copy.pending),
+    ]);
   });
 
   it('si falla por otra cosa no cae a la tabla vieja, muestra la falla', async () => {

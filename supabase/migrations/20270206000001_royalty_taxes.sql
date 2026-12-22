@@ -383,11 +383,13 @@ end;
 $$;
 
 -- ===================================================================== El panel del instructor
--- Los mismos pasos que ve el admin, por mes y solo de los cursos de quien llama. Un mes sin ventas no sale
+-- Los mismos pasos que ve el admin, por mes y solo de los cursos de quien llama. Un mes sin ventas no sale. iva_pct es
+-- la tasa de ese mes e iva_since desde cuándo vale, null si es desde siempre. Con iva_pct en null no hay tasa guardada
 create or replace function public.instr_royalty_by_month(p_months integer default 12)
 returns table (
   month date, orders bigint, gross_mxn numeric, iva_mxn numeric, net_of_iva_mxn numeric, refunded_mxn numeric,
-  commission_mxn numeric, royalty_base_mxn numeric, royalty_mxn numeric, balance_mxn numeric
+  commission_mxn numeric, royalty_base_mxn numeric, royalty_mxn numeric, balance_mxn numeric, iva_pct numeric,
+  iva_since date
 )
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 #variable_conflict use_column
@@ -400,12 +402,14 @@ begin
   v_last := date_trunc('month', now() at time zone v_tz);
   return query
     select p.period, x.orders, x.gross_mxn, x.iva_mxn, x.net_of_iva_mxn, x.refunded_mxn, x.commission_mxn,
-      x.royalty_base_mxn, x.royalty_mxn, x.balance_mxn
+      x.royalty_base_mxn, x.royalty_mxn, x.balance_mxn,
+      case when (t.v ->> 'configured')::boolean then (t.v ->> 'ivaPct')::numeric end, (t.v ->> 'since')::date
     from (
       select g::date as period, g at time zone v_tz as start_at, (g + interval '1 month') at time zone v_tz as end_at
       from generate_series(v_last - make_interval(months => v_n - 1), v_last, interval '1 month') as g
     ) p
     cross join lateral public.royalty_report_rows(p.start_at, p.end_at) x
+    cross join lateral (select public.royalty_tax_settings(p.start_at) as v) t
     where x.instructor_id = auth.uid()
     order by p.period desc;
 end;

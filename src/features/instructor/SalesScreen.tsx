@@ -49,7 +49,10 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
   const [page, setPage] = useState(0);
   const months = useInstructorLoad(() => loadMonths(api), 'months');
   // La nota de qué no cuenta va con la tabla que la necesita. Con lo que te toca, las devoluciones ya salen en su columna
-  const earnings = months.state.status === 'ready' && months.state.value.kind === 'earnings';
+  const earnings =
+    months.state.status === 'ready' && months.state.value.kind === 'earnings'
+      ? months.state.value.rows
+      : null;
   const rows = useInstructorLoad(
     () => api.listSales({ from: applied.from, to: applied.to, page }),
     `sales-${applied.from ?? ''}-${applied.to ?? ''}-${String(page)}`,
@@ -115,7 +118,10 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
           {earnings ? royaltyTaxesText.instructor.note : copy.note}
         </p>
         {earnings ? (
-          <p className="text-sm text-fg-muted">{royaltyTaxesText.instructor.withholding}</p>
+          <>
+            <TaxLine rows={earnings} />
+            <p className="text-sm text-fg-muted">{royaltyTaxesText.instructor.withholding}</p>
+          </>
         ) : null}
       </Panel>
       <Panel title={copy.listTitle}>
@@ -207,6 +213,36 @@ const EARNINGS_COLUMNS = [
   royaltyTaxesText.instructor.balance,
 ] as const;
 
+/** Qué tasa de IVA lleva la cuenta y desde cuándo. Si los meses de la tabla usan varias, van todas, de la más antigua */
+function TaxLine({ rows }: { rows: readonly MonthEarnings[] }) {
+  const rates = new Map<string, { iva: number; month: string | null }>();
+  for (const row of [...rows].reverse()) {
+    if (row.ivaPct === null) continue;
+    rates.set(`${String(row.ivaPct)}-${row.ivaSince ?? ''}`, {
+      iva: row.ivaPct,
+      month: row.ivaSince === null ? null : monthLabel(row.ivaSince),
+    });
+  }
+  return (
+    <>
+      {rates.size > 0 ? (
+        <p className="text-sm font-semibold">
+          {royaltyTaxesText.instructor.applied([...rates.values()])}
+        </p>
+      ) : null}
+      {rows.some((row) => row.ivaPct === null) ? (
+        <p role="status" className="rounded-lg bg-muted p-3 text-sm">
+          {royaltyTaxesText.instructor.notConfigured}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** Sin tasa de IVA el monto saldría más alto de lo que es, así que se dice pendiente */
+const owed = (row: MonthEarnings, amount: number): string =>
+  row.ivaPct === null ? royaltyTaxesText.instructor.pending : formatMxn(amount);
+
 /** Por mes, lo cobrado, lo que se descuenta y lo que le toca al instructor. Todos los montos vienen calculados */
 function EarningsTable({ rows }: { rows: readonly MonthEarnings[] }) {
   return (
@@ -232,13 +268,13 @@ function EarningsTable({ rows }: { rows: readonly MonthEarnings[] }) {
               </th>
               <td className="py-2 pr-3">{row.orders}</td>
               <td className="py-2 pr-3">{formatMxn(row.grossMxn)}</td>
-              <td className="py-2 pr-3">{formatMxn(row.ivaMxn)}</td>
-              <td className="py-2 pr-3">{formatMxn(row.netOfIvaMxn)}</td>
-              <td className="py-2 pr-3">{formatMxn(row.refundedMxn)}</td>
-              <td className="py-2 pr-3">{formatMxn(row.commissionMxn)}</td>
-              <td className="py-2 pr-3">{formatMxn(row.royaltyBaseMxn)}</td>
-              <td className="py-2 pr-3">{formatMxn(row.royaltyMxn)}</td>
-              <td className="py-2 font-bold">{formatMxn(row.balanceMxn)}</td>
+              <td className="py-2 pr-3">{owed(row, row.ivaMxn)}</td>
+              <td className="py-2 pr-3">{owed(row, row.netOfIvaMxn)}</td>
+              <td className="py-2 pr-3">{owed(row, row.refundedMxn)}</td>
+              <td className="py-2 pr-3">{owed(row, row.commissionMxn)}</td>
+              <td className="py-2 pr-3">{owed(row, row.royaltyBaseMxn)}</td>
+              <td className="py-2 pr-3">{owed(row, row.royaltyMxn)}</td>
+              <td className="py-2 font-bold">{owed(row, row.balanceMxn)}</td>
             </tr>
           ))}
         </tbody>

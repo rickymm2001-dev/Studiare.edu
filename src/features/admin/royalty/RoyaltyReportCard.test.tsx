@@ -123,6 +123,7 @@ describe('RoyaltyReportCard', () => {
     expect(total).toHaveTextContent(text.total);
     expect(total).toHaveTextContent('$2,000.00');
     expect(total).toHaveTextContent('$595.86');
+    expect(screen.getByText(text.applied(16, null))).toBeVisible();
     expect(screen.getByText(text.how(16))).toBeVisible();
     expect(screen.getByText(text.withholdingNote)).toBeVisible();
     expect(screen.getByText(text.unassignedMoney('$862.07'))).toBeVisible();
@@ -211,7 +212,19 @@ describe('RoyaltyReportCard', () => {
     expect(last).toHaveTextContent(tax.since(null));
   });
 
-  it('sin la tasa guardada lo avisa y deja guardar la que se ve', async () => {
+  it('dice desde cuándo vale la tasa del mes que se ve', async () => {
+    const taxes = {
+      ivaPct: 8,
+      isrWithholdingPct: 0,
+      ivaWithholdingPct: 0,
+      since: '2027-03-01',
+      configured: true,
+    };
+    render(<RoyaltyReportCard api={fakeApi({ taxes })} />);
+    expect(await screen.findByText(text.applied(8, monthLabel('2027-03-01')))).toBeVisible();
+  });
+
+  it('sin la tasa guardada queda pendiente, sin montos ni archivo, y deja guardarla', async () => {
     const taxes = {
       ivaPct: 0,
       isrWithholdingPct: 0,
@@ -221,6 +234,8 @@ describe('RoyaltyReportCard', () => {
     };
     render(<RoyaltyReportCard api={fakeApi({ taxes, history: [] })} />);
     expect(await screen.findByText(text.notConfigured)).toBeVisible();
+    expect(screen.queryByRole('list', { name: text.title })).toBeNull();
+    expect(screen.getByRole('button', { name: text.csv })).toBeDisabled();
     expect(screen.getByRole('button', { name: tax.save })).toBeEnabled();
   });
 

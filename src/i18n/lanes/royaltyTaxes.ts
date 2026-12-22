@@ -2,6 +2,8 @@
 // las columnas nuevas de Mis ventas del instructor. Ninguna tasa vive aquí, llegan del servidor
 const list = new Intl.ListFormat('es-MX', { style: 'long', type: 'conjunction' });
 const pct = (value: number) => `${value.toLocaleString('es-MX', { maximumFractionDigits: 4 })} %`;
+/** Desde cuándo vale una tasa. month es el mes en letra, null es desde siempre */
+const since = (month: string | null) => (month === null ? 'desde el inicio' : `desde ${month}`);
 
 /** Los pasos de la cuenta, en el orden en que se restan */
 const steps = {
@@ -35,12 +37,14 @@ export const royaltyTaxesText = {
     empty: 'No hay ventas de cursos en este mes.',
     unavailable:
       'El reporte llega con la próxima actualización del servidor. En cuanto esté, aparece aquí solo.',
+    applied: (iva: number, month: string | null) =>
+      `IVA que se aplica en este mes, ${pct(iva)}, vigente ${since(month)}.`,
     how: (iva: number) =>
       iva === 0
         ? 'La tasa de IVA está en 0, así que no se separa nada y la regalía se calcula sobre todo lo cobrado.'
         : `Lo cobrado ya trae ${pct(iva)} de IVA y se separa antes de calcular la regalía. Solo cuenta el dinero que entró, sin créditos ni descuentos.`,
     notConfigured:
-      'No encontramos la tasa de IVA guardada, así que este reporte no separa el IVA. Guárdala abajo antes de usarlo.',
+      'Pendiente de configurar. No hay ninguna tasa de IVA guardada, así que el reporte no se calcula ni se descarga. Guarda la tasa abajo y aparece.',
     withholdingNote:
       'Las retenciones de ISR y de IVA las define el contador. Aquí solo informan y no cambian lo que le toca al instructor.',
     unassignedMoney: (amount: string) =>
@@ -82,6 +86,11 @@ export const royaltyTaxesText = {
   },
   instructor: {
     balance: 'Te toca',
+    applied: (rates: readonly { iva: number; month: string | null }[]) =>
+      `IVA que se aplica, ${list.format(rates.map((rate) => `${pct(rate.iva)} ${since(rate.month)}`))}.`,
+    pending: 'Pendiente',
+    notConfigured:
+      'Falta que el administrador guarde la tasa de IVA. Mientras, lo que te toca sale como pendiente.',
     note: 'Te toca es lo cobrado sin IVA, menos las devoluciones y contracargos, las comisiones de promotores y la regalía de la plataforma. Solo cuenta el dinero que entró, sin créditos. Es la misma cuenta que ve el administrador. Los pagos se acuerdan con él.',
     withholding:
       'Si hay retenciones de impuestos, las define el contador y se ven al hacer el pago. No están restadas aquí.',
