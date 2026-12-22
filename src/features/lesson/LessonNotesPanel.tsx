@@ -36,7 +36,7 @@ import {
 import type { MySubjectSupport } from '@/data/catalog/courseSupport';
 import { useDataApi } from '@/data/context';
 import { ensureLessonOutline, setMoment, type LessonContext } from '@/data/usecases/lessonStudy';
-import { saveOutline } from '@/data/usecases/outlines';
+import { knownNotes, saveLessonNotes } from '@/data/usecases/lessonNotes';
 import type { Outline } from '@/data/schemas/outlines';
 import { normalizeMoment, type LessonMoment, type MomentMap } from '@/engines/lessonMoments';
 import { t } from '@/i18n/es-MX';
@@ -108,7 +108,9 @@ function NotesBody({
   layout,
   target,
   support,
+  onReload,
 }: {
+  onReload: () => void;
   outline: Outline;
   userId: string;
   stickyBase: string;
@@ -158,16 +160,21 @@ function NotesBody({
     setAnnouncement(message);
   }, []);
 
+  // Lo que el editor sabe del apunte guardado. Con él se nota si cambió por otro lado
+  const known = useRef(knownNotes(outline));
+  const [merged, setMerged] = useState(false);
   const { status, schedule, flushThen } = useOutlineAutosave(async (payload) => {
-    await saveOutline(
+    const saved = await saveLessonNotes(
       api,
       { id: userId },
-      {
-        outlineId: outline.id,
-        title: payload.title,
-        nodes: payload.nodes,
-      },
+      outline.id,
+      known.current,
+      payload.nodes,
     );
+    if (saved && known.current.behind) {
+      setMoments(saved.moments);
+      setMerged(true);
+    }
   });
 
   const onChange = useCallback(
@@ -218,7 +225,13 @@ function NotesBody({
       // Primero se guarda el apunte, porque un minuto solo se queda en una línea que ya está guardada
       await flushThen(async (flushed) => {
         if (!flushed.saved) throw new Error('No se guardó el apunte');
-        await setMoment(api, { id: userId }, outline.id, nodeId, at);
+        const before = await repos.outlines.get(outline.id);
+        const lineId = known.current.renamed.get(nodeId) ?? nodeId;
+        await setMoment(api, { id: userId }, outline.id, lineId, at);
+        // El minuto cambia la fecha del apunte. Solo se da por conocida si nadie más lo había cambiado
+        if (before && before.updatedAt === known.current.updatedAt) {
+          known.current.updatedAt = (await repos.outlines.get(outline.id))?.updatedAt;
+        }
       });
       const fresh = await repos.outlines.get(outline.id);
       if (fresh?.moments) setMoments(fresh.moments);
@@ -337,6 +350,27 @@ function NotesBody({
           {announcement === '' ? saveStatus : null}
         </div>
       )}
+      <div aria-live="polite">
+        {merged ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-fg">
+            <span>{text.merged}</span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                // Solo se recarga cuando lo escrito ya quedó guardado
+                void flushThen((flushed) => {
+                  if (flushed.saved) onReload();
+                  return Promise.resolve();
+                });
+              }}
+            >
+              {text.showMerged}
+            </Button>
+          </div>
+        ) : null}
+      </div>
       {/* Las ayudas no se ven. Las lee el lector de pantalla al llegar al botón y al recuadro */}
       <p id={HINT_ID} className="sr-only">
         {text.saveDoubtHint}
@@ -414,6 +448,7 @@ export const LessonNotesPanel = memo(function LessonNotesPanel({
       layout={layout}
       target={target}
       support={support}
+      onReload={retry}
     />
   );
 });

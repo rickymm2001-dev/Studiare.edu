@@ -582,6 +582,45 @@ describe('volumen', () => {
   }, 30_000);
 });
 
+describe('el apunte de una clase creado por separado en dos dispositivos', () => {
+  it('conserva lo escrito en los dos y los deja iguales', async () => {
+    const server = createMemoryServer();
+    const one = device(server);
+    const two = device(server);
+    const first: Outline = {
+      ...outlineOf(one, newId()),
+      lesson: {
+        lessonId: '3f2b8c1e-5a4d-4e7f-9b1a-2c3d4e5f6a7b',
+        blockId: '9a8b7c6d-1e2f-4a3b-8c4d-5e6f7a8b9c0d',
+        courseTitle: 'Anatomía 1',
+        lessonTitle: 'Plexo braquial',
+      },
+      nodes: [{ id: newId(), text: 'Del primero', children: [] }],
+    };
+    await one.api.repos.outlines.put(first);
+    ok(await one.sync());
+
+    two.clock.seconds = 200;
+    const stamp = at(two.clock.seconds).toISOString();
+    await two.api.repos.outlines.put({
+      ...first,
+      ownerId: two.userId,
+      nodes: [{ id: newId(), text: 'Del segundo', children: [] }],
+      createdAt: stamp,
+      updatedAt: stamp,
+    });
+    two.clock.seconds = 260;
+    ok(await two.sync());
+    one.clock.seconds = 320;
+    ok(await one.sync());
+
+    for (const d of [one, two]) {
+      const stored = await d.api.repos.outlines.get(first.id);
+      expect(stored?.nodes.map((node) => node.text)).toEqual(['Del primero', 'Del segundo']);
+    }
+  });
+});
+
 // En el plan Gratis el servidor ignora sin error los apuntes nuevos o cambiados (B8,
 // 20261021000001_free_plan_locks.sql). El servidor en memoria aplica la misma regla
 describe('apuntes con el plan Gratis', () => {

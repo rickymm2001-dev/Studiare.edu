@@ -1,11 +1,16 @@
 // El último resultado de cada cuestionario, guardado en este dispositivo. El servidor guarda cada intento
 // (quiz_attempts, solo se agrega) y la clase muestra el que él dice (my_quiz_grades). Lo de aquí es el respaldo,
 // para cuando el servidor no contesta o todavía no trae esa vista, y para el instante después de contestar. Se puede
-// perder al limpiar el navegador
+// perder al limpiar el navegador. Cada resultado va atado a la cuenta con la que se contestó, así en un
+// navegador compartido no se ve ni suma racha en otra. Los guardados antes sin cuenta ya no se leen
 import { useEffect, useState } from 'react';
+import { usePreferences } from '@/app/preferences';
 
 const KEY = 'studiare.cuestionario.ultimo.v1';
 const EVENT = 'studiare:cuestionario';
+
+const currentOwner = (): string => usePreferences.getState().sessionUserId ?? '';
+const entryKey = (owner: string, quizId: string): string => `${owner}/${quizId}`;
 
 export interface LocalQuizScore {
   /** De 0 a 100. null si no tenía preguntas calificadas */
@@ -28,7 +33,10 @@ function read(): Record<string, LocalQuizScore> {
 export function recordQuizScore(quizId: string, score: number | null, now: number = Date.now()) {
   try {
     const store = read();
-    store[quizId] = { score: score === null ? null : Math.round(score), at: now };
+    store[entryKey(currentOwner(), quizId)] = {
+      score: score === null ? null : Math.round(score),
+      at: now,
+    };
     localStorage.setItem(KEY, JSON.stringify(store));
     window.dispatchEvent(new Event(EVENT));
   } catch {
@@ -37,7 +45,7 @@ export function recordQuizScore(quizId: string, score: number | null, now: numbe
 }
 
 export function readQuizScore(quizId: string): LocalQuizScore | null {
-  return read()[quizId] ?? null;
+  return read()[entryKey(currentOwner(), quizId)] ?? null;
 }
 
 /** Lo que el servidor guarda del último intento de un cuestionario. Solo de los que ya tienen algún intento */
@@ -62,10 +70,12 @@ export function latestQuizScore(
   return { score: server.score };
 }
 
-/** Cuándo se envió por última vez cada cuestionario en este dispositivo. Lo usa la racha de pregrado */
-export function quizScoreTimes(): number[] {
+/** Cuándo envió esa cuenta por última vez cada cuestionario en este dispositivo. Lo usa la racha de pregrado */
+export function quizScoreTimes(owner: string): number[] {
   const times: number[] = [];
-  for (const entry of Object.values(read())) {
+  const prefix = entryKey(owner, '');
+  for (const [key, entry] of Object.entries(read())) {
+    if (!key.startsWith(prefix)) continue;
     const at: unknown = (entry as { at?: unknown } | null)?.at;
     if (typeof at === 'number' && Number.isFinite(at)) times.push(at);
   }
@@ -74,12 +84,13 @@ export function quizScoreTimes(): number[] {
 
 /** Los últimos resultados de varios cuestionarios, que se actualizan al contestar uno */
 export function useQuizScores(quizIds: readonly string[]): ReadonlyMap<string, LocalQuizScore> {
+  const owner = usePreferences((state) => state.sessionUserId) ?? '';
   const key = quizIds.join('|');
   const compute = () => {
     const store = read();
     const out = new Map<string, LocalQuizScore>();
     for (const id of quizIds) {
-      const found = store[id];
+      const found = store[entryKey(owner, id)];
       if (found) out.set(id, found);
     }
     return out;
@@ -97,6 +108,6 @@ export function useQuizScores(quizIds: readonly string[]): ReadonlyMap<string, L
       window.removeEventListener('storage', update);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- key es el texto de quizIds
-  }, [key]);
+  }, [key, owner]);
   return value;
 }

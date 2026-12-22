@@ -3,7 +3,7 @@
 // crema con su rama y el vencimiento, los cuatro botones con su tecla, Esta sesión con cifras reales,
 // la tarjeta del Pomodoro y las acciones sobre la tarjeta.
 import 'fake-indexeddb/auto';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCREENS } from '@/app/screens';
@@ -122,6 +122,41 @@ describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
     expect(cell(t.review.sessionStats.again)).toHaveTextContent('1');
     expect(screen.queryByText(t.review.causeQuestion)).toBeNull();
     expect(await screen.findByRole('button', { name: t.review.show })).toBeVisible();
+  });
+
+  it('un doble toque en la calificación cuenta un solo repaso', async () => {
+    const typing = userEvent.setup();
+    app = await renderApp(SCREENS.review.path, {
+      seed: async (api, user) => {
+        await seedManualCards(api, user, { count: 3, suspended: 0 });
+      },
+    });
+    await start(typing, 3);
+    await typing.click(screen.getByRole('button', { name: t.review.show }));
+    const good = rating('good');
+    fireEvent.click(good);
+    fireEvent.click(good);
+    expect(await screen.findByText(t.review.progress(2, 3))).toBeVisible();
+    const events = await app.api.repos.events.query({ userId: app.user.id });
+    expect(events.filter((event) => event.type === 'card_reviewed')).toHaveLength(1);
+  });
+
+  it('el cierre de la sesión cuenta también la última tarjeta calificada', async () => {
+    const typing = userEvent.setup();
+    app = await renderApp(SCREENS.review.path, {
+      seed: async (api, user) => {
+        await seedManualCards(api, user, { count: 1, suspended: 0 });
+      },
+    });
+    await start(typing, 1);
+    await typing.click(screen.getByRole('button', { name: t.review.show }));
+    await typing.click(rating('good'));
+    const current = app;
+    await waitFor(async () => {
+      const events = await current.api.repos.events.query({ userId: current.user.id });
+      const ended = events.find((event) => event.type === 'session_ended');
+      expect(ended?.payload).toMatchObject({ items: 1 });
+    });
   });
 
   it('dice desde cuándo venció la tarjeta y cita la fuente de una tarjeta generada', async () => {

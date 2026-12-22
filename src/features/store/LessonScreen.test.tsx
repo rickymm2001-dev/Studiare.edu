@@ -581,6 +581,16 @@ describe('Página de clase, estados', () => {
     );
   });
 
+  it('si fallan Mis cursos y los accesos, hay error con reintento y nunca la compra', async () => {
+    renderLesson(IDS.lesson2, {
+      loadCourseLessons: () => Promise.resolve({ ok: false, reason: 'failed' }),
+      loadAccess: () => Promise.reject(new Error('sin red')),
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(contentLaneText.lesson.errorTitle);
+    expect(screen.getByRole('button', { name: t.states.error.retry })).toBeVisible();
+    expect(screen.queryByRole('link', { name: contentLaneText.lesson.seeCourse })).toBeNull();
+  });
+
   it('si la vitrina falla y Mis cursos no la tiene, hay error con reintento', async () => {
     renderLesson(IDS.lesson2, {
       loadCatalog: () => Promise.resolve({ ok: false, reason: 'failed' }),
@@ -637,6 +647,7 @@ describe('Página de clase, debajo del video (lámina 11)', () => {
     setDesktop(true);
     const { recordQuizScore } = await import('@/features/quiz/localQuizScores');
     const { recordLocalWatch } = await import('@/features/video/localWatch');
+    usePreferences.setState({ sessionUserId: USER.id });
     recordQuizScore(quizId, 75);
     recordLocalWatch(USER.id, IDS.lesson2, 1, 595, 600);
     renderLesson(IDS.lesson2, { ...owned, loadQuizzes: withQuiz });
