@@ -197,15 +197,19 @@ describe('productos y precios', () => {
 });
 
 describe('órdenes', () => {
-  it('lo cobrado es la lista menos créditos, que cubren a lo más la mitad', () => {
+  it('lo cobrado y los créditos caben en la lista, con o sin cupón, y lo cobrado puede ser 0', () => {
     expect(OrderRowSchema.safeParse(order).success).toBe(true);
-    expect(OrderRowSchema.safeParse({ ...order, charged_mxn: 100 }).success).toBe(false);
-    expect(
-      OrderRowSchema.safeParse({ ...order, credits_applied_mxn: 60, charged_mxn: 40 }).success,
-    ).toBe(false);
-    expect(
-      OrderRowSchema.safeParse({ ...order, credits_applied_mxn: 50, charged_mxn: 50 }).success,
-    ).toBe(true);
+    const amounts = (credits: number, charged: number) =>
+      OrderRowSchema.safeParse({ ...order, credits_applied_mxn: credits, charged_mxn: charged })
+        .success;
+    expect(amounts(20, 100)).toBe(false);
+    expect(amounts(60, 40)).toBe(true);
+    // Con un cupón de 10
+    expect(amounts(20, 70)).toBe(true);
+    expect(amounts(90, 0)).toBe(true);
+    expect(amounts(100, 0)).toBe(true);
+    // Nada queda en 0 sin créditos
+    expect(amounts(0, 0)).toBe(false);
   });
 
   it('los meses de acceso van de 1 a 36 y un plan no los lleva', () => {

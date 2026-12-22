@@ -130,7 +130,11 @@ export const ORDER_PROVIDERS = ['stripe', 'mercadopago'] as const;
 export const OrderProviderSchema = z.enum(ORDER_PROVIDERS);
 export type OrderProvider = z.infer<typeof OrderProviderSchema>;
 
-/** Las reglas de montos de la orden. Lo cobrado es la lista menos créditos, que cubren a lo más la mitad */
+/**
+ * Las reglas de montos de la orden. Lo cobrado es la lista menos el descuento del cupón y menos los créditos, y puede quedar
+ * en 0. my_orders no manda el descuento, así que aquí solo se revisa que los créditos y lo cobrado quepan en la lista. La
+ * cuenta exacta la cuida la base (orders_amounts)
+ */
 function amountsAreConsistent(row: {
   list_price_mxn: number;
   credits_applied_mxn: number;
@@ -140,7 +144,7 @@ function amountsAreConsistent(row: {
   const list = cents(row.list_price_mxn);
   const credits = cents(row.credits_applied_mxn);
   const charged = cents(row.charged_mxn);
-  return charged > 0 && charged === list - credits && credits * 2 <= list;
+  return charged + credits <= list && charged + credits > 0;
 }
 
 /** Una orden completa, como la ve el admin por la tabla */
