@@ -97,7 +97,7 @@ begin
 
   -- Cupo del día, aparte para quien no tiene sesión, así un visitante no tapa los errores de los alumnos
   if (select count(*) from public.client_errors where day = v_day and signed_in = v_signed_in)
-     >= case when v_signed_in then 400 else 100 end then
+     >= (case when v_signed_in then 400 else 100 end) then
     return 'full';
   end if;
   -- Cupo por red y por hora. Solo cuentan los errores nuevos. La red va como huella y se borra al día siguiente
