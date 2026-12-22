@@ -15,7 +15,8 @@
 --   I3  otro instructor no las ve, y pedir una materia ajena contesta igual que una que no existe
 --   C2  una fecha visible que pasa a privada desaparece para el instructor en el momento
 --   C3  si la materia cambia de instructor, el de antes deja de verlas y el nuevo las ve
---   C4  un instructor con otro dispositivo activo, o sin su segundo factor cuando se pide, no ve nada
+--   C4  con otro dispositivo activo, o con un token sin session_id, ni el alumno ni el instructor leen ni cambian nada.
+--       El instructor tampoco sin su segundo factor cuando se pide
 --   C5  un alumno con acceso a todos los cursos y a ninguna materia no sale
 --   I4  un alumno no usa la función del instructor
 --   I5  lo próximo primero, y las páginas no repiten ni pierden renglones
@@ -31,12 +32,14 @@ create or replace function pg_temp.id(k text) returns uuid language sql immutabl
   select md5('7d:' || k)::uuid
 $$;
 
-create or replace function pg_temp.as_user(k text) returns void language plpgsql as $$
+-- sid es el session_id del token. Sin él, el token no lo trae
+create or replace function pg_temp.as_user(k text, sid text default null) returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claim.sub', '', true);
   perform set_config(
     'request.jwt.claims',
-    jsonb_build_object('sub', pg_temp.id(k)::text, 'role', 'authenticated', 'aal', 'aal2')::text,
+    (jsonb_build_object('sub', pg_temp.id(k)::text, 'role', 'authenticated', 'aal', 'aal2')
+      || case when sid is null then '{}'::jsonb else jsonb_build_object('session_id', sid) end)::text,
     true
   );
   execute 'set local role authenticated';
@@ -510,12 +513,47 @@ select pg_temp.expect((select count(*) = 5 from public.instr_student_dates(pg_te
 reset role;
 rollback to savepoint c3;
 
--- ===================================================================== C4. Dispositivo y segundo factor del instructor
+-- ===================================================================== C4. Dispositivo y segundo factor
 savepoint c4;
-insert into public.device_sessions (user_id, device_id, label, session_id)
-  values (pg_temp.id('in1'), '7d-otro', 'Otro equipo', '7d-otra-sesion');
-select pg_temp.as_user('in1');
-select pg_temp.expect(pg_temp.state('select * from public.instr_student_dates()') = '42501', 'C4. Un equipo que no es el activo lee las fechas');
+insert into public.device_sessions (user_id, device_id, label, session_id) values
+  (pg_temp.id('in1'), '7d-otro', 'Otro equipo', '7d-sesion-activa'),
+  (pg_temp.id('u1'), '7d-otro-u1', 'Otro equipo', '7d-sesion-activa-u1');
+-- Con la sesión de otro equipo, y con un token que no dice de qué sesión es
+do $$
+declare
+  v_sid text;
+  c text;
+  r text;
+  n bigint;
+begin
+  foreach v_sid in array array['7d-sesion-vieja', null] loop
+    perform pg_temp.as_user('in1', v_sid);
+    r := pg_temp.state('select * from public.instr_student_dates()');
+    perform pg_temp.expect(r = '42501',
+      format('C4. Un equipo que no es el activo lee las fechas. Sesión %s, respuesta %s', coalesce(v_sid, 'ninguna'), r));
+    execute 'reset role';
+    perform pg_temp.as_user('u1', v_sid);
+    -- Borra una suya que sí existe, así 42501 solo puede venir del dispositivo
+    foreach c in array array[
+      'select * from public.my_student_dates()',
+      'select public.my_student_dates_consent()',
+      'select public.withdraw_student_dates_consent()',
+      pg_temp.save('other', null, (select hoy + 60 from d7)),
+      format('select public.delete_student_date(%L)', (select id from d7ids where k = 'parcial'))] loop
+      r := pg_temp.state(c);
+      perform pg_temp.expect(r = '42501',
+        format('C4. Un equipo del alumno que no es el activo pudo con %s. Sesión %s, respuesta %s', c, coalesce(v_sid, 'ninguna'), r));
+    end loop;
+    select count(*) into n from public.student_dates;
+    perform pg_temp.expect(n = 0, 'C4. Un equipo que no es el activo lee la tabla');
+    execute 'reset role';
+  end loop;
+end $$;
+select pg_temp.as_user('in1', '7d-sesion-activa');
+select pg_temp.expect((select count(*) = 5 from public.instr_student_dates()), 'C4. El equipo activo del instructor no puede leer');
+reset role;
+select pg_temp.as_user('u1', '7d-sesion-activa-u1');
+select pg_temp.expect((select count(*) = 4 from public.my_student_dates()), 'C4. El equipo activo del alumno no puede leer');
 reset role;
 rollback to savepoint c4;
 insert into public.platform_settings (key, value) values ('feature_flags', '{"requireMfa": true}')

@@ -108,14 +108,16 @@ language sql stable set search_path = public, pg_temp as $$
   select (now() at time zone 'America/Mexico_City')::date
 $$;
 
--- Sesión y dispositivo activo de quien llama. Devuelve su cuenta
+-- Sesión y dispositivo activo de quien llama. Devuelve su cuenta. Va con «is not true» y no con «not», porque
+-- is_active_device() contesta null cuando la cuenta tiene un dispositivo activo y el token no trae session_id, y un
+-- «if not null» deja pasar
 create or replace function public.student_dates_gate() returns uuid
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
   if auth.uid() is null then
     raise exception 'Hace falta iniciar sesión' using errcode = '28000';
   end if;
-  if not public.is_active_device() then
+  if public.is_active_device() is not true then
     raise exception 'Este dispositivo no es el activo de la cuenta' using errcode = '42501';
   end if;
   return auth.uid();
@@ -325,6 +327,10 @@ declare
   v_subjects uuid[];
 begin
   perform public.instr_gate();
+  -- instr_gate pregunta con «not» y deja pasar el null, ver student_dates_gate. Aquí salen nombres, así que se cierra
+  if public.is_active_device() is not true then
+    raise exception 'Este dispositivo no es el activo de la cuenta' using errcode = '42501';
+  end if;
   if p_subject is not null and not public.can_manage_subject(p_subject) then
     perform public.instr_deny();
   end if;
