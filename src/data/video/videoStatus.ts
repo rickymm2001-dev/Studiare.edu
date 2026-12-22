@@ -37,6 +37,7 @@ export type VideoStatusFailure =
   | 'conflict'
   | 'previous_gone'
   | 'no_duration'
+  | 'rate_limited'
   | 'failed';
 export type VideoStatusResult =
   { ok: true; parts: VideoSwap[]; checked: boolean } | { ok: false; reason: VideoStatusFailure };
@@ -65,6 +66,7 @@ const KNOWN: readonly VideoStatusFailure[] = [
   'conflict',
   'previous_gone',
   'no_duration',
+  'rate_limited',
 ];
 
 export async function lessonVideoStatus(

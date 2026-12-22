@@ -155,7 +155,7 @@ describe('cierre de una Edge Function', () => {
         expect(paths).not.toContain(`supabase/functions/_shared/${heavy}`);
       }
       // Lo que lleva la IA es lo suyo (_shared/ai), el aviso a Sentry y su limpieza, las llaves de Supabase en sus dos
-      // formas (keys.ts) y la lectura de la lista de orígenes (origins.ts), y nada más de _shared
+      // formas (keys.ts) y la lectura de la lista de orígenes (origins.ts), y nada más de _shared. ai-proxy suma el tope de peticiones
       const others = paths.filter(
         (path) =>
           path.startsWith('supabase/functions/_shared/') &&
@@ -167,6 +167,7 @@ describe('cierre de una Edge Function', () => {
         'supabase/functions/_shared/monitoring.ts',
         'supabase/functions/_shared/monitoringRuntime.ts',
         'supabase/functions/_shared/origins.ts',
+        ...(slug === 'ai-proxy' ? ['supabase/functions/_shared/rateLimit.ts'] : []),
       ]);
     },
   );

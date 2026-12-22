@@ -4,12 +4,17 @@
 //   supabase functions deploy course-refund
 import { handleCourseRefund } from '../_shared/courseRefund.ts';
 import { withMonitoring } from '../_shared/monitoring.ts';
-import { courseRefundDeps, monitoringDeps } from '../_shared/runtime.ts';
+import { withRateLimit } from '../_shared/rateLimit.ts';
+import { courseRefundDeps, monitoringDeps, rateLimitDeps } from '../_shared/runtime.ts';
 
 Deno.serve(
   withMonitoring(
     'course-refund',
-    (request) => handleCourseRefund(request, courseRefundDeps()),
+    withRateLimit(
+      'course-refund',
+      (request) => handleCourseRefund(request, courseRefundDeps()),
+      rateLimitDeps,
+    ),
     monitoringDeps,
   ),
 );

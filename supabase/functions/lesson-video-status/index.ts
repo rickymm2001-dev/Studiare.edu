@@ -3,13 +3,18 @@
 // se describen en docs/VIDEO.md.
 //   supabase functions deploy lesson-video-status
 import { withMonitoring } from '../_shared/monitoring.ts';
-import { monitoringDeps, videoDeps } from '../_shared/runtime.ts';
+import { withRateLimit } from '../_shared/rateLimit.ts';
+import { monitoringDeps, rateLimitDeps, videoDeps } from '../_shared/runtime.ts';
 import { handleLessonVideoStatus } from '../_shared/video.ts';
 
 Deno.serve(
   withMonitoring(
     'lesson-video-status',
-    (request) => handleLessonVideoStatus(request, videoDeps()),
+    withRateLimit(
+      'lesson-video-status',
+      (request) => handleLessonVideoStatus(request, videoDeps()),
+      rateLimitDeps,
+    ),
     monitoringDeps,
   ),
 );

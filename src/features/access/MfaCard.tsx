@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { useAccess, type MfaGateState } from '@/app/accessState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { usePreferences } from '@/app/preferences';
+import { useSignOut } from '@/app/signOut';
 import { loadCloud } from '@/data/cloud/client';
 import {
   TOTP_CODE,
@@ -32,7 +33,7 @@ const grouped = (secret: string) => secret.replace(/(.{4})/g, '$1 ').trim();
 export function MfaCard({ gate }: { gate: Gate }) {
   const text = t.accounts.mfa;
   const role = usePreferences((state) => state.role);
-  const signOut = usePreferences((state) => state.signOut);
+  const signOut = useSignOut();
   const setMfa = useAccess((store) => store.setMfa);
   const [enrollment, setEnrollment] = useState<Enrollment>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);

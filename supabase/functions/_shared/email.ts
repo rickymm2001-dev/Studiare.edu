@@ -37,6 +37,9 @@
 // course_access_granted avisa de un acceso que el equipo dio a mano, solo si el admin marcó la casilla.
 // waitlist_course_open avisa a quien se registró antes que su curso ya abrió, con el enlace a su ficha y su código si
 // le tocó. Va a un registro anticipado, como waitlist_early_code, y tampoco saluda por nombre
+//
+// security_alert le avisa a la cuenta del ajuste alert_emails que hay una alerta nueva (20270203000002). La cola solo
+// lleva el tipo de alerta. El detalle se ve dentro de la página
 import { PLAN_PRICES_MXN, isPaidPlan, type PaidPlan } from './billingTypes.ts';
 import { subscriptionUrl } from './http.ts';
 import { GUARANTEE_DAYS } from './stripe.ts';
@@ -58,7 +61,8 @@ export type EmailKind =
   | 'migration_welcome'
   | 'waitlist_early_code'
   | 'waitlist_course_open'
-  | 'instructor_profile_request';
+  | 'instructor_profile_request'
+  | 'security_alert';
 
 export const EMAIL_KINDS: readonly EmailKind[] = [
   'trial_ending',
@@ -78,6 +82,7 @@ export const EMAIL_KINDS: readonly EmailKind[] = [
   'waitlist_early_code',
   'waitlist_course_open',
   'instructor_profile_request',
+  'security_alert',
 ];
 
 /** La marca en el HTML de los correos de pregrado. El color es el de src/config/brand.ts, que vigila una prueba */
@@ -890,6 +895,35 @@ function profileRequestTemplate(
   };
 }
 
+/** Lo que dice el correo de cada alerta delicada. Las demás llevan un texto general */
+const ALERT_LINES = new Map<unknown, string>([
+  ['role_changed', 'Cambió el rol de una cuenta.'],
+  ['account_email_changed', 'Una cuenta cambió su correo por fuera de la página.'],
+  ['price_changed', 'Cambió el precio de un producto.'],
+  ['access_batch_given', 'Se dieron accesos a varias personas a la vez.'],
+  ['feature_flags_changed', 'Se prendió o se apagó una función de la página.'],
+  ['alert_recipient_changed', 'Cambió la cuenta que recibe estas alertas por correo.'],
+]);
+
+function securityAlertTemplate(
+  kind: EmailKind,
+  data: Record<string, unknown>,
+  ctx: EmailContext,
+): Template {
+  if (typeof data.alert !== 'string' || !/^[a-z][a-z0-9_]{2,39}$/.test(data.alert)) {
+    throw new MissingEmailData(kind, 'alert');
+  }
+  return {
+    subject: 'Hay una alerta nueva en Studiare',
+    paragraphs: [
+      ALERT_LINES.get(data.alert) ?? 'Hay un aviso nuevo por revisar.',
+      'Revísala en Studiare, Administración, Avisos. Si no reconoces el cambio, entra hoy mismo y cambia tu contraseña.',
+      'De cada tipo de alerta llega a lo más un correo por hora, así que puede haber más de una.',
+    ],
+    link: { label: 'Ver los avisos', url: `${appPage(ctx.appUrl, '/admin')}#avisos` },
+  };
+}
+
 function template(kind: EmailKind, data: Record<string, unknown>, ctx: EmailContext): Template {
   switch (kind) {
     case 'trial_ending': {
@@ -988,6 +1022,8 @@ function template(kind: EmailKind, data: Record<string, unknown>, ctx: EmailCont
       return waitlistOpenTemplate(kind, data, ctx);
     case 'instructor_profile_request':
       return profileRequestTemplate(kind, data, ctx);
+    case 'security_alert':
+      return securityAlertTemplate(kind, data, ctx);
   }
 }
 

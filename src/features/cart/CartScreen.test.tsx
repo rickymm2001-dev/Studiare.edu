@@ -1193,7 +1193,7 @@ describe('una ficha sin pagar que estorba', () => {
   });
 
   it('con cualquier otra falla al cancelar, dice cuál fue y conserva el camino para ver ese pago', async () => {
-    for (const reason of ['not_configured', 'method_limit'] as const) {
+    for (const reason of ['not_configured', 'method_limit', 'rate_limited'] as const) {
       base({ start: () => Promise.resolve({ ok: false, reason }) }, discardState(CHECKOUT));
       fireEvent.click(await screen.findByRole('button', { name: waitingText.discard }));
       expect(await screen.findByText(copy.pay.failures[reason])).toBeVisible();

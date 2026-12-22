@@ -6,7 +6,7 @@
  * Entradas. Los mazos, notas, tarjetas y apuntes propios, la distribución del Inicio, la bitácora y
  * lo que el servidor devolvió.
  * Salidas. Lotes para subir con el formato del servidor, registros ya validados para guardar
- * aquí, y los tiempos de espera entre reintentos.
+ * aquí. Los tiempos de espera entre reintentos están en syncRetry.ts.
  * Método. Cada registro lleva su fecha de modificación. Gana la más reciente. Un borrado es un
  * registro con marca de borrado, así el otro dispositivo se entera. Con la misma fecha el servidor
  * deja lo que ya tenía y cada navegador adopta lo del servidor, así todos convergen a lo mismo sin
@@ -42,8 +42,6 @@ export const PAGE_SIZE = 500;
 export const MAX_CLOCK_SKEW_MS = 5 * 60_000;
 /** Cuánto atrás de ahora no se avanza la marca de agua de los registros */
 export const SETTLE_MS = 30_000;
-export const RETRY_BASE_MS = 5_000;
-export const RETRY_MAX_MS = 5 * 60_000;
 
 export type SyncItem =
   | { kind: 'deck'; value: Deck }
@@ -380,10 +378,4 @@ export function clockSkewMs(deviceNow: Date, serverNow: Date): number {
 /** La regla de la fecha más reciente solo vale si los relojes se parecen */
 export function clockIsTrustworthy(skewMs: number): boolean {
   return Number.isFinite(skewMs) && Math.abs(skewMs) <= MAX_CLOCK_SKEW_MS;
-}
-
-/** Espera antes del siguiente intento tras fallar. 5 s, 10 s, 20 s y así hasta 5 minutos */
-export function retryDelayMs(failures: number): number {
-  if (failures <= 0) return 0;
-  return Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (failures - 1));
 }

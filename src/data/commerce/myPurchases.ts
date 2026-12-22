@@ -46,7 +46,8 @@ export interface Purchase {
   chargedMxn: number;
   /** El descuento del cupón en un carrito. null si no hubo o no se sabe */
   discountMxn: number | null;
-  method: OrderMethod | null;
+  /** Con qué se pagó. credits si los créditos la cubrieron completa, porque entonces no hubo forma de pago */
+  method: OrderMethod | 'credits' | null;
   /** El estado de la compra. En un carrito, el de sus órdenes si todas coinciden */
   status: OrderStatus;
   createdAt: string;
@@ -71,6 +72,12 @@ const instant = (iso: string): number | null => {
   return Number.isNaN(at) ? null : at;
 };
 
+const methodOf = (
+  chargedMxn: number,
+  paidAt: string | null,
+  method: OrderMethod | null,
+): Purchase['method'] => (chargedMxn === 0 && paidAt !== null ? 'credits' : method);
+
 function single(order: MyOrder, now: Date): Purchase {
   return {
     id: order.id,
@@ -79,7 +86,7 @@ function single(order: MyOrder, now: Date): Purchase {
     itemCount: 1,
     chargedMxn: order.chargedMxn,
     discountMxn: null,
-    method: order.method,
+    method: methodOf(order.chargedMxn, order.paidAt, order.method),
     status: order.status,
     createdAt: order.createdAt,
     paidAt: order.paidAt,
@@ -89,6 +96,7 @@ function single(order: MyOrder, now: Date): Purchase {
 
 function fromCart(cart: MyCheckout, children: readonly MyOrder[], now: Date): Purchase {
   const [first] = children;
+  const paidAt = cart.paidAt ?? children.find((child) => child.paidAt !== null)?.paidAt ?? null;
   const same = first !== undefined && children.every((child) => child.status === first.status);
   return {
     id: cart.id,
@@ -97,10 +105,10 @@ function fromCart(cart: MyCheckout, children: readonly MyOrder[], now: Date): Pu
     itemCount: children.length > 0 ? children.length : cart.itemCount,
     chargedMxn: cart.chargedMxn,
     discountMxn: cart.discountMxn > 0 ? cart.discountMxn : null,
-    method: cart.method ?? first?.method ?? null,
+    method: methodOf(cart.chargedMxn, paidAt, cart.method ?? first?.method ?? null),
     status: same ? first.status : cart.status,
     createdAt: cart.createdAt,
-    paidAt: cart.paidAt ?? children.find((child) => child.paidAt !== null)?.paidAt ?? null,
+    paidAt,
     due:
       children.map((child) => upcomingDue(child.expiresAt, now)).find((due) => due !== null) ??
       null,

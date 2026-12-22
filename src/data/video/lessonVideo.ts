@@ -16,6 +16,8 @@ export type PlaybackFailure =
   | 'suspended'
   | 'not_configured'
   | 'unauthorized'
+  /** Pasó el tope de peticiones de la función (429) */
+  | 'rate_limited'
   | 'failed';
 
 const PartSchema = z.object({
@@ -65,6 +67,7 @@ const FAILURES: readonly PlaybackFailure[] = [
   'suspended',
   'not_configured',
   'unauthorized',
+  'rate_limited',
 ];
 
 export async function fetchPlayback(

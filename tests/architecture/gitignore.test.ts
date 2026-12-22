@@ -49,3 +49,16 @@ describe('.gitignore y los archivos de los scripts de Inglés médico', () => {
     expect(vocabulary).toContain("'content-drafts/ingles/Vocabulario-ingles.apkg'");
   });
 });
+
+describe('.gitignore y los informes de seguridad con huecos abiertos (M8)', () => {
+  it.each([
+    'docs/cierre/SEGURIDAD.md',
+    'docs/cierre/_partes/REVISION_accesos.md',
+    'docs/cierre/_partes/REVISION_dinero.md',
+    'docs/cierre/EVIDENCIA_BASE.md',
+    'docs/cierre/_datos/advisors-seguridad.txt',
+    'docs/cierre/partes/seguridad.md',
+  ])('%s no entra al repositorio público', (path) => {
+    expect(ignored(path)).toBe(true);
+  });
+});

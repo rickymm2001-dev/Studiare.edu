@@ -352,6 +352,16 @@ describe('revisiones de la tabla 2.8 contra un servidor que imita a Pages', () =
       },
     ],
     [
+      'Encabezados de /',
+      'sin Cross-Origin-Opener-Policy',
+      (d) => {
+        writeFileSync(
+          join(d, '_headers'),
+          buildHeadersFile().replace(/.*Cross-Origin-Opener-Policy.*\n/, ''),
+        );
+      },
+    ],
+    [
       'Archivo con huella en /assets/',
       'sin caché inmutable',
       (d) => {

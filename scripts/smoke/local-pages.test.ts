@@ -30,6 +30,7 @@ describe('parseHeadersFile y headersFor', () => {
       'Referrer-Policy',
       'Permissions-Policy',
       'X-Frame-Options',
+      'Cross-Origin-Opener-Policy',
     ]);
     // El valor conserva los dos puntos de adentro, como el de https://
     expect(rules[3]?.headers).toEqual([['X-Robots-Tag', 'noindex']]);
@@ -39,8 +40,8 @@ describe('parseHeadersFile y headersFor', () => {
     headersFor(rules, new URL(path, origin)).map(([name]) => name);
 
   it('la regla de /* aplica a todo y /assets/* solo a los archivos con huella', () => {
-    expect(names('/')).toHaveLength(6);
-    expect(names('/repasar')).toHaveLength(6);
+    expect(names('/')).toHaveLength(7);
+    expect(names('/repasar')).toHaveLength(7);
     expect(names('/assets/index-abc.js')).toContain('Cache-Control');
     expect(names('/sw.js')).not.toContain('Cache-Control');
     expect(names('/manifest.webmanifest')).not.toContain('Cache-Control');

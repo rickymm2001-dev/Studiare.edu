@@ -190,7 +190,10 @@ describe('segundo factor del equipo', () => {
     mount();
     expect(screen.getByText(t.accounts.mfa.checking)).toBeVisible();
     await typing.click(screen.getByRole('button', { name: t.accounts.access.signOut }));
-    expect(usePreferences.getState().sessionUserId).toBeNull();
+    // Primero revisa que nada se quede sin subir (signOut.ts), y luego cierra
+    await waitFor(() => {
+      expect(usePreferences.getState().sessionUserId).toBeNull();
+    });
     await waitFor(() => {
       expect(fake.signOuts).toEqual([{ scope: 'local' }]);
     });

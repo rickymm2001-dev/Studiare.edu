@@ -5,7 +5,7 @@
 // sesión venció, no insiste, porque no se arregla solo. No toca React.
 import type { SyncResult } from '@/data/sync/runSync';
 import type { SyncFailure } from '@/data/sync/transport';
-import { retryDelayMs } from '@/engines/sync';
+import { retryDelayMs } from '@/engines/syncRetry';
 
 export const SYNC_INTERVAL_MS = 5 * 60_000;
 /** Al volver a la pestaña no se sincroniza si se hizo hace menos de esto */

@@ -123,7 +123,13 @@ export async function loadMyPlan(cloud: SupabaseClient): Promise<MyPlanResult> {
 // Pagar y administrar
 
 export type PlanCheckoutFailure =
-  'unauthorized' | 'unavailable' | 'no_price' | 'already_subscribed' | 'unsafe_url' | 'failed';
+  | 'unauthorized'
+  | 'unavailable'
+  | 'no_price'
+  | 'already_subscribed'
+  | 'rate_limited'
+  | 'unsafe_url'
+  | 'failed';
 export type PlanCheckoutResult =
   { ok: true; url: string } | { ok: false; reason: PlanCheckoutFailure };
 
@@ -132,6 +138,7 @@ const KNOWN: readonly PlanCheckoutFailure[] = [
   'unavailable',
   'no_price',
   'already_subscribed',
+  'rate_limited',
 ];
 
 export async function startPlanCheckout(

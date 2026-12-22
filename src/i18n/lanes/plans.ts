@@ -5,6 +5,8 @@
 //   clave interna 'plus'    -> se muestra «Pro»   (herramientas de estudio)
 //   clave interna 'premium' -> se muestra «Max»   (herramientas, IA y simuladores, sin cursos)
 //   clave interna 'pro'     -> se muestra «Ultra» (todos los cursos, asesorías e IA)
+import { rateLimitedText } from './rateLimited';
+
 export const plansLaneText = {
   store: {
     title: 'Planes',
@@ -45,6 +47,7 @@ export const plansLaneText = {
       unavailable: 'Este plan no está disponible por ahora.',
       no_price: 'Este plan no tiene precio disponible por ahora.',
       already_subscribed: 'Ya tienes una suscripción. Adminístrala desde Mis cursos.',
+      rate_limited: rateLimitedText,
       unsafe_url: 'No pudimos abrir el pago de forma segura. Intenta de nuevo más tarde.',
       failed: 'No pudimos abrir el pago. Intenta de nuevo en unos minutos.',
     },

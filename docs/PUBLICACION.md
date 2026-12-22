@@ -53,7 +53,7 @@ Se crean en GitHub, en el repositorio, **Settings, Secrets and variables, Action
 | `PAGES_MOVED_TO` | Variable | Solo para la mudanza. `https://tudominio.mx`. Con ella, `pages.yml` publica el sitio de mudanza (sección 9) |
 | `VITE_MOVED_TO` y `VITE_MOVED_ON` | Variables | Solo para el aviso de catorce días. La dirección nueva y la fecha como `2026-12-15` (sección 9) |
 
-Estas ya existen o vienen de otros bloques, y el flujo también las pasa al build de producción. Cada una está explicada en su documento.
+Estas ya existen o vienen de otros bloques, y el flujo también las pasa al build de producción. Cada una está explicada en su documento. Las dos de Supabase ya no llegan a la demo de GitHub Pages, que se construye sin nube.
 
 | Nombre | Tipo | Documento |
 |---|---|---|
@@ -211,7 +211,7 @@ Sale con 0 si todo pasa, con 1 si algo falla y con 2 si los argumentos no sirven
 |---|---|
 | `GET /` | 200, página HTML, título Studiare e imagen para compartir. En producción, la imagen y la dirección canónica con tu dominio |
 | `GET /repasar` | 200 y la misma página de `/`, porque es una aplicación de una sola página |
-| Encabezados de `/` | Política de seguridad con `default-src 'self'` y `frame-ancestors 'none'`, HSTS de un año sin `includeSubDomains` ni `preload`, `nosniff`, `X-Frame-Options DENY`, `Referrer-Policy` y `Permissions-Policy` |
+| Encabezados de `/` | Política de seguridad con `default-src 'self'` y `frame-ancestors 'none'`, HSTS de un año sin `includeSubDomains` ni `preload`, `nosniff`, `X-Frame-Options DENY`, `Referrer-Policy`, `Permissions-Policy` y `Cross-Origin-Opener-Policy` |
 | Un archivo de `/assets/` | Caché de un año e inmutable |
 | `/sw.js` y `/manifest.webmanifest` | 200, sin caché inmutable, y el manifest con `scope` y `start_url` iguales a `/` |
 | `/robots.txt` y `/sitemap.xml` | En producción, permite indexar, nombra el mapa del sitio y trae la portada, la tienda de cursos (`/cursos`) y las tres páginas legales (`/privacidad`, `/terminos` y `/devoluciones`), que ponen su propio título, descripción y canonical al abrirse. Las fichas de cada curso no van porque viven en la base y el build no la consulta, y `/blog` entra cuando su bandera nazca prendida en producción. En el ENARM, en pausa, trae solo la portada. En vista previa, `Disallow: /` y sin mapa |

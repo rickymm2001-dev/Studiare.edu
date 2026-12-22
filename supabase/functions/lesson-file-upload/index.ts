@@ -3,12 +3,17 @@
 //   supabase functions deploy lesson-file-upload
 import { handleLessonFileUpload } from '../_shared/lessonFileUpload.ts';
 import { withMonitoring } from '../_shared/monitoring.ts';
-import { lessonFileUploadDeps, monitoringDeps } from '../_shared/runtime.ts';
+import { withRateLimit } from '../_shared/rateLimit.ts';
+import { lessonFileUploadDeps, monitoringDeps, rateLimitDeps } from '../_shared/runtime.ts';
 
 Deno.serve(
   withMonitoring(
     'lesson-file-upload',
-    (request) => handleLessonFileUpload(request, lessonFileUploadDeps()),
+    withRateLimit(
+      'lesson-file-upload',
+      (request) => handleLessonFileUpload(request, lessonFileUploadDeps()),
+      rateLimitDeps,
+    ),
     monitoringDeps,
   ),
 );

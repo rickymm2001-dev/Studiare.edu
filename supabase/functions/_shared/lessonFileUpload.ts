@@ -94,12 +94,20 @@ export async function handleLessonFileUpload(
   // Primero el tamaño, antes de leer el cuerpo. Con la cabecera y, si falta, contando lo que llega
   const limit = PDF_MAX_BYTES + BODY_MARGIN_BYTES;
   const declared = Number(request.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > limit) return reply(deps, request, { error: 'too_large' }, 413);
+  if (Number.isFinite(declared) && declared > limit)
+    return reply(deps, request, { error: 'too_large' }, 413);
+  // Luego el candado del panel (sesión, segundo factor, dispositivo y que sea instructor o admin), todavía sin leer el
+  // cuerpo. Así un alumno no hace que la función cargue 26 MB. El permiso sobre la clase se revisa más abajo, porque
+  // la clase viene dentro del formulario
+  const gate = await deps.rpc(authorization, 'instr_my_profile', {});
+  if (!gate.ok) return failureOf(deps, request, gate, 'lesson-file-upload');
   const body = await readLimited(request, limit);
   if (body === 'too_large') return reply(deps, request, { error: 'too_large' }, 413);
   let form: FormData;
   try {
-    form = await new Response(body as unknown as BodyInit, { headers: { 'content-type': contentType } }).formData();
+    form = await new Response(body as unknown as BodyInit, {
+      headers: { 'content-type': contentType },
+    }).formData();
   } catch {
     return reply(deps, request, { error: 'invalid' }, 400);
   }
@@ -112,7 +120,7 @@ export async function handleLessonFileUpload(
   }
   const lesson = lessonId.toLowerCase();
 
-  // Primero quién puede. Nadie sin permiso gasta almacenamiento
+  // Quién puede con esta clase. Nadie sin permiso gasta almacenamiento
   const allowed = await deps.rpc(authorization, 'instr_can_upload_file', { p_lesson: lesson });
   if (!allowed.ok) return failureOf(deps, request, allowed, 'lesson-file-upload');
   if (allowed.data !== true) return reply(deps, request, { error: 'forbidden' }, 403);
@@ -191,7 +199,9 @@ async function handleJson(
     return reply(deps, request, { error: 'invalid' }, 400);
   }
   // El candado de siempre con el token de quien llama, antes de usar la llave de servicio
-  const allowed = await deps.rpc(authorization, 'instr_check_remove_file', { p_asset: assetId.toLowerCase() });
+  const allowed = await deps.rpc(authorization, 'instr_check_remove_file', {
+    p_asset: assetId.toLowerCase(),
+  });
   if (!allowed.ok) return failureOf(deps, request, allowed, 'lesson-file-upload');
   const removed = await deps.serviceRpc('remove_lesson_file', {
     p_user: userId,

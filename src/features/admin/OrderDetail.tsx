@@ -293,6 +293,7 @@ function recheckNote(result: PaymentRecheckResult): RecheckNote {
     // Que la herramienta todavía no esté en el servidor no es un fallo de conexión, y se dice aparte
     if (result.reason === 'unavailable') return { tone: 'warning', text: recheckCopy.unavailable };
     if (result.reason === 'provider') return { tone: 'danger', text: recheckCopy.provider };
+    if (result.reason === 'rate_limited') return { tone: 'warning', text: recheckCopy.rateLimited };
     if (result.reason === 'unauthorized') return { tone: 'danger', text: text.failed.no_session };
     if (result.reason === 'forbidden') return { tone: 'danger', text: text.failed.not_admin };
     // Una función sin publicar puede verse desde el navegador igual que una falla de red, así que el texto cubre las dos

@@ -598,6 +598,8 @@ rollback;
 
 -- ===================================================================== D7. Avisos
 begin;
+-- Las pruebas anteriores dejan avisos de cambio de rol (20270203000002). Se atienden para que no llenen la página de 100
+update public.admin_alerts set resolved_at = now() - interval '1 day', resolved_by = pg_temp.id('adm') where resolved_at is null;
 insert into public.admin_alerts (kind, user_id, detail) values ('d2_prueba', pg_temp.id('st2'), '{"nota":"prueba"}');
 select pg_temp.as_user('adm');
 select pg_temp.expect(

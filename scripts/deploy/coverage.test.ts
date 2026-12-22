@@ -31,10 +31,19 @@ const HELD_UNTIL_CONFIRMED: string[] = [];
  */
 const RETIRED = ['cancel-subscription', 'create-checkout', 'create-portal-session'];
 
+/**
+ * El orden en que se aplican. Todas por su número, menos los permisos por omisión (20270203000005), que van justo después de
+ * 20270206000001. supabase/tests/lib/db.sh y docs/DESPLIEGUE.md llevan el mismo orden
+ */
+const DEFAULT_PRIVILEGES = '20270203000005';
+const orderKey = (name: string): string =>
+  name.startsWith(DEFAULT_PRIVILEGES) ? '20270206000001~' : name;
+const byOrder = (a: string, b: string): number => (orderKey(a) < orderKey(b) ? -1 : 1);
+
 const pregradoMigrations = readdirSync(join(ROOT, 'supabase/migrations'))
   .filter((name) => name >= '202612' && name.endsWith('.sql'))
   .filter((name) => !HELD_UNTIL_CONFIRMED.includes(name))
-  .sort();
+  .sort(byOrder);
 
 describe('cobertura de los planes de despliegue', { timeout: 30_000 }, () => {
   it('toda migración desde 202612 está en algún plan', () => {
@@ -45,17 +54,19 @@ describe('cobertura de los planes de despliegue', { timeout: 30_000 }, () => {
     expect(missing, 'Faltan en deploy/. Súmalas al plan a2 o a un plan nuevo').toEqual([]);
   });
 
-  it('el plan a2 lleva todas las migraciones desde 202612 y en el orden de su fecha', () => {
+  it('el plan a2 lleva todas las migraciones desde 202612 y en el orden en que se aplican', () => {
     const plan = plans.find((entry) => entry.id === 'a2');
     expect(plan).toBeDefined();
     const files = (plan?.migrations ?? []).map((step) => step.file.split('/').pop());
     expect(files).toEqual(pregradoMigrations);
   });
 
-  it('en cada plan las migraciones van en orden de versión, con lo manual al final', () => {
+  it('en cada plan las migraciones van en el orden en que se aplican, con lo manual al final', () => {
     for (const plan of plans) {
-      const versions = plan.migrations.flatMap((step) => (step.version ? [step.version] : []));
-      expect(versions, plan.id).toEqual([...versions].sort());
+      const files = plan.migrations.flatMap((step) =>
+        step.version ? [step.file.split('/').pop() ?? ''] : [],
+      );
+      expect(files, plan.id).toEqual([...files].sort(byOrder));
       const kinds = plan.migrations.map((step) => step.kind);
       const firstManual = kinds.indexOf('manual');
       if (firstManual !== -1) {
@@ -65,6 +76,16 @@ describe('cobertura de los planes de despliegue', { timeout: 30_000 }, () => {
         ).toBe(true);
       }
     }
+  });
+
+  it('la base de las pruebas SQL repite las migraciones del cierre en el mismo orden que a2', () => {
+    const script = readFileSync(join(ROOT, 'supabase/tests/lib/db.sh'), 'utf8');
+    const closing = pregradoMigrations.filter((name) => name >= '20270201');
+    const block = script.slice(script.lastIndexOf('for name in'));
+    const listed = [...block.matchAll(/^ {4}(\d{14}_\w+)/gm)].map(
+      (match) => `${match[1] ?? ''}.sql`,
+    );
+    expect(listed).toEqual(closing);
   });
 
   it('toda Edge Function del repo está en algún plan, menos las retiradas, que no van en ninguno', () => {

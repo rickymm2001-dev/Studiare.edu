@@ -31,7 +31,11 @@ export type UploadTarget = z.infer<typeof TargetSchema>;
 
 export type UploadRequestResult =
   | { ok: true; target: UploadTarget }
-  | { ok: false; reason: 'forbidden' | 'not_configured' | 'unauthorized' | 'provider' | 'failed' };
+  | {
+      ok: false;
+      reason:
+        'forbidden' | 'not_configured' | 'unauthorized' | 'provider' | 'rate_limited' | 'failed';
+    };
 
 /** Pide a lesson-video-upload crear el video y firmar la subida. Solo quien administra esa clase */
 export async function requestVideoUpload(
@@ -48,7 +52,8 @@ export async function requestVideoUpload(
         code === 'forbidden' ||
         code === 'not_configured' ||
         code === 'unauthorized' ||
-        code === 'provider'
+        code === 'provider' ||
+        code === 'rate_limited'
       ) {
         return { ok: false, reason: code };
       }

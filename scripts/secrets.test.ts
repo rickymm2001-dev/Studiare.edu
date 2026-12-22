@@ -1,6 +1,9 @@
 // Las formas de llaves que el escáner del build busca (B15, 2.3 y 6.3). Sin construir nada: solo el contenido
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { findServiceKeys } from './secrets.ts';
+import { defaultNeedles, findSecrets, findServiceKeys, SERVER_ONLY_VARIABLES } from './secrets.ts';
 
 const some = (length: number, char = 'a') => char.repeat(length);
 
@@ -75,5 +78,39 @@ describe('formas de B15 en el escáner de secretos', () => {
   it('cada llave se cuenta una vez aunque aparezca varias veces', () => {
     const key = `sntrys_${some(40, 'B')}`;
     expect(findServiceKeys(`${key} ${key}`)).toEqual(['token de Sentry (sntrys_ o sntryu_)']);
+  });
+});
+
+describe('cobro y video en el escáner de secretos (B5)', () => {
+  // Las llaves se arman por partes para que este archivo no tenga una con la forma completa
+  const accessToken = ['APP_USR', some(16, '1'), '010127', some(32, 'a'), some(9, '2')].join('-');
+  const publicKey = ['APP_USR', '0a1b2c3d', '0a1b', '0a1b', '0a1b', some(12, 'b')].join('-');
+
+  it('marca el access token de Mercado Pago y deja pasar su llave pública', () => {
+    expect(findServiceKeys(`k="${accessToken}"`)).toEqual([
+      'access token de Mercado Pago (APP_USR-)',
+    ]);
+    expect(findServiceKeys(`k="${publicKey}"`)).toEqual([]);
+    expect(findServiceKeys("if (key.startsWith('APP_USR-')) return;")).toEqual([]);
+  });
+
+  it('marca el secreto de los avisos de pago y deja pasar el código que lo nombra', () => {
+    const secret = ['whsec', some(32, 'W')].join('_');
+    expect(findServiceKeys(`k="${secret}"`)).toEqual(['secreto de avisos de pago (whsec_)']);
+    expect(findServiceKeys("if (key.startsWith('whsec_')) return;")).toEqual([]);
+  });
+
+  it('marca el nombre de las variables de Bunny y de Mercado Pago dentro del build', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'studiare-b5-'));
+    try {
+      for (const name of SERVER_ONLY_VARIABLES) {
+        writeFileSync(join(dir, 'app.js'), `const env = { ${name}: '' };`);
+        expect(findSecrets(dir, defaultNeedles()).map((finding) => finding.needle)).toEqual([
+          `nombre de la variable ${name}`,
+        ]);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

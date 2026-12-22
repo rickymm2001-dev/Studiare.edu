@@ -13,8 +13,8 @@ import { Skeleton } from '@/ui/components/skeleton';
 import { ErrorState, LoadingState } from '@/ui/states/states';
 import { useAccess } from '../accessState';
 import { useCloud } from '../cloudState';
-import { usePreferences } from '../preferences';
 import { isPublicScreenPath, screenPath } from '../screens';
+import { useSignOut } from '../signOut';
 
 const CompleteSignupCard = lazy(() =>
   import('@/features/access/CompleteSignupCard').then((module) => ({
@@ -27,7 +27,7 @@ const MfaCard = lazy(() =>
 
 /** Cerrar sesión mientras la app está tapada, para no quedarse atorado si la red no contesta */
 function SignOutButton() {
-  const signOut = usePreferences((state) => state.signOut);
+  const signOut = useSignOut();
   return (
     <Button variant="secondary" className="self-start" onClick={signOut}>
       <LogOut aria-hidden />

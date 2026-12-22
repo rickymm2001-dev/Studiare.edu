@@ -29,6 +29,13 @@ SQL
   # ---------------------------------------------------------------- C1. Admisión a la vez
   # Tope de 0.30 por alumna y 0.13 de reserva por llamada. Nadie asienta nada, como las llamadas en vuelo.
   # Sin la reserva pasarían las 60. Con ella pasan 3, las que entran mientras lo reservado no llega al tope
+  # El tope es por día de México (ai_day). Si la medianoche cae a media prueba pasan 3 de un día y 3 del otro, 6 en total.
+  # Con menos de 60 segundos para el cambio de día se espera a que pase
+  psql_run -o /dev/null <<'SQL'
+select pg_sleep(case when falta < 60 then falta + 1 else 0 end)
+  from (select extract(epoch from date_trunc('day', ahora) + interval '1 day' - ahora)::double precision as falta
+          from (select now() at time zone 'America/Mexico_City' as ahora) a) b;
+SQL
   go="$(date -u -d '+2 seconds' '+%Y-%m-%d %H:%M:%S.%6N+00')"
   for session in 1 2 3 4 5 6; do
     {

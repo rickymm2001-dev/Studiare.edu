@@ -12,7 +12,12 @@ import { RecountContext } from '@/features/shared/panels/panelStatus';
 import { CourseAlertsAdminScreen } from './CourseAlertsAdminScreen';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
 import { text } from './courseAdminState';
-import { KNOWN_ALERT_KINDS, alertPlace, playbackBingeOf } from './courseAlertKinds';
+import {
+  KNOWN_ALERT_KINDS,
+  PLACELESS_KINDS,
+  alertPlace,
+  playbackBingeOf,
+} from './courseAlertKinds';
 
 vi.setConfig({ testTimeout: 30_000 });
 afterEach(cleanup);
@@ -66,7 +71,8 @@ describe('CourseAlertsAdminScreen', () => {
   it('todo tipo de aviso que escribe el servidor tiene su texto y dónde se arregla', () => {
     for (const kind of KNOWN_ALERT_KINDS) {
       expect(text.alerts.kinds[kind], kind).toBeTruthy();
-      expect(alertPlace(kind), kind).not.toBeNull();
+      if (PLACELESS_KINDS.has(kind)) expect(alertPlace(kind), kind).toBeNull();
+      else expect(alertPlace(kind), kind).not.toBeNull();
     }
     expect(alertPlace('otro_aviso')).toBeNull();
   });

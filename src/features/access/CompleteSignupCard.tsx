@@ -10,6 +10,7 @@ import { useAccess } from '@/app/accessState';
 import { useCloud } from '@/app/cloudState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { usePreferences } from '@/app/preferences';
+import { useSignOut } from '@/app/signOut';
 import { screenPath } from '@/app/screens';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { signupMethodOf } from '@/data/analytics/catalog';
@@ -64,7 +65,7 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
   const api = useDataApi();
   const text = t.accounts.completeSignup;
   const signIn = usePreferences((state) => state.signIn);
-  const signOut = usePreferences((state) => state.signOut);
+  const signOut = useSignOut();
   const finishSignup = useAccess((store) => store.finishSignup);
   const cloudState = useCloud((store) => store.state);
   const [alias, setAlias] = useState(user.alias === PLACEHOLDER_ALIAS ? '' : user.alias);
