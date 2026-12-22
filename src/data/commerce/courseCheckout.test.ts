@@ -72,6 +72,9 @@ describe('startCourseCheckout', () => {
       ok: false,
       reason: 'already_owned',
     });
+    expect(
+      await startCourseCheckout(cloudWith(failure(429, 'rate_limited')), PRODUCT, 'card'),
+    ).toEqual({ ok: false, reason: 'rate_limited' });
     expect(await startCourseCheckout(cloudWith(failure(500, 'raro')), PRODUCT, 'card')).toEqual({
       ok: false,
       reason: 'failed',

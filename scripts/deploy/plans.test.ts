@@ -857,10 +857,18 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'replace_pending_checkout',
         'video_swap_when_ready',
         'refund_mixed_videos',
+        'rate_limits',
+        'security_alerts',
+        'public_surface',
+        'direct_writes_closed',
+        'active_device_never_null',
+        'rate_limit_actions',
         'coupon_with_credits',
         'credits_wait_for_refunds',
         'student_dates',
         'royalty_taxes',
+        // Va después de royalty_taxes aunque su número sea menor (docs/DESPLIEGUE.md, el orden de las migraciones del cierre)
+        'default_privileges',
         'video_sweep',
       ],
       functions: [

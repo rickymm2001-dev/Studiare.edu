@@ -140,40 +140,49 @@ test.describe('cambiar el video de una clase publicada', () => {
     await expect(frame(page).getByText('Reproductor simulado')).toBeVisible();
   });
 
-  test('una subida cortada se sigue después de recargar, sin empezar otra', async ({
-    page,
-    bunny,
-  }, testInfo) => {
-    // Un archivo de verdad, para que al elegirlo otra vez tenga la misma fecha
-    const path = testInfo.outputPath('clase.mp4');
-    writeFileSync(path, Buffer.alloc(64, 1));
-    page.on('dialog', (dialog) => void dialog.accept());
-    const chooser = page.getByLabel(editor.videoFileLabel, { exact: true });
-    bunny.cut(true);
-    await page.goto(editorPath);
-    await chooser.setInputFiles(path);
-    await page.getByRole('button', { name: editor.videoUpload }).click();
-    await expect.poll(() => bunny.received()).toBe(CUT_AT);
-    await expect(
-      page.getByText(editor.videoProgress(Math.round((CUT_AT / 64) * 100))).first(),
-    ).toBeVisible();
+  test.describe('cuando se cae la red', () => {
+    // El corte se provoca a propósito y el navegador lo escribe en la consola
+    test.use({ expectedPageErrors: [/ERR_INTERNET_DISCONNECTED/] });
 
-    await page.reload();
-    await expect(
-      page.getByText(editor.videoSwap.waitingKept(1, Math.floor((CUT_AT / 64) * 100), 'clase.mp4')),
-    ).toBeVisible();
-    // Lo que se guarda en el navegador no lleva la firma
-    const stored = await page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
-    expect(stored).toContain('studiare.videoUpload');
-    expect(stored).not.toContain('firma-simulada');
+    test('una subida cortada se sigue después de recargar, sin empezar otra', async ({
+      page,
+      bunny,
+    }, testInfo) => {
+      // Un archivo de verdad, para que al elegirlo otra vez tenga la misma fecha
+      const path = testInfo.outputPath('clase.mp4');
+      writeFileSync(path, Buffer.alloc(64, 1));
+      page.on('dialog', (dialog) => void dialog.accept());
+      const chooser = page.getByLabel(editor.videoFileLabel, { exact: true });
+      bunny.cut(true);
+      await page.goto(editorPath);
+      await chooser.setInputFiles(path);
+      await page.getByRole('button', { name: editor.videoUpload }).click();
+      await expect.poll(() => bunny.received()).toBe(CUT_AT);
+      await expect(
+        page.getByRole('progressbar', {
+          name: editor.videoProgress(Math.round((CUT_AT / 64) * 100)),
+        }),
+      ).toBeVisible();
 
-    bunny.cut(false);
-    await chooser.setInputFiles(path);
-    await page.getByRole('button', { name: editor.videoContinue }).click();
-    await expect(page.getByText(editor.videoSwap.processing(1, 40))).toBeVisible();
-    expect(bunny.received()).toBe(64);
-    expect(bunny.signed()).toBe(1);
-    expect(bunny.resumed()).toBe(1);
+      await page.reload();
+      await expect(
+        page.getByText(
+          editor.videoSwap.waitingKept(1, Math.floor((CUT_AT / 64) * 100), 'clase.mp4'),
+        ),
+      ).toBeVisible();
+      // Lo que se guarda en el navegador no lleva la firma
+      const stored = await page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
+      expect(stored).toContain('studiare.videoUpload');
+      expect(stored).not.toContain('firma-simulada');
+
+      bunny.cut(false);
+      await chooser.setInputFiles(path);
+      await page.getByRole('button', { name: editor.videoContinue }).click();
+      await expect(page.getByText(editor.videoSwap.processing(1, 40))).toBeVisible();
+      expect(bunny.received()).toBe(64);
+      expect(bunny.signed()).toBe(1);
+      expect(bunny.resumed()).toBe(1);
+    });
   });
 
   test('lo que pesa de más o no es video se rechaza antes de subir', async ({ page, bunny }) => {

@@ -264,6 +264,8 @@ export type CartCheckoutFailureReason =
   | 'min_charge'
   | 'provider'
   | 'not_configured'
+  /** Pasó el tope de peticiones de la función (429) */
+  | 'rate_limited'
   | 'unsafe_url'
   | 'failed';
 
@@ -282,6 +284,7 @@ const KNOWN: readonly CartCheckoutFailureReason[] = [
   'min_charge',
   'provider',
   'not_configured',
+  'rate_limited',
 ];
 
 export type CartCheckoutResult =

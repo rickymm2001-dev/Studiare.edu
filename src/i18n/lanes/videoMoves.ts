@@ -1,5 +1,7 @@
 // Textos de la mudanza de los videos a Bunny, en Cursos y precios. Español de México con trato de tú, sin signos de
 // exclamación y sin dos puntos en la prosa
+import { rateLimitedText } from './rateLimited';
+
 export const videoMovesText = {
   title: 'Pasar los videos a Bunny',
   summary: 'Sube los originales y cámbialos uno por uno',
@@ -43,6 +45,8 @@ export const videoMovesText = {
       'La subida de video no está configurada en el servidor. Revisa los secretos de Bunny.',
     unauthorized: 'Tu sesión terminó. Entra otra vez y sigue donde te quedaste.',
     forbidden: 'Tu cuenta no puede subir video a esta clase.',
+    rate_limited:
+      'Se llegó al tope de subidas por hora. Los videos que faltan siguen listos. Espera un rato y vuelve a subirlos.',
   },
   filterLabel: 'Mostrar',
   filters: {
@@ -101,6 +105,7 @@ export const videoMovesText = {
     forbidden: 'Tu cuenta no puede cambiar el video de esta clase.',
     unauthorized: 'Tu sesión terminó. Entra otra vez.',
     provider: 'Bunny no contestó. Inténtalo en unos minutos.',
+    rate_limited: rateLimitedText,
     conflict: 'Ese video cambió mientras tanto. Revisa su estado y vuelve a intentar.',
     no_duration:
       'Bunny no dice cuánto dura ese video, así que no se puso. Revisa en unos minutos o súbelo otra vez.',

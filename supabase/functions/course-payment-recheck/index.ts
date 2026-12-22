@@ -5,12 +5,17 @@
 //   supabase functions deploy course-payment-recheck
 import { handleCoursePaymentRecheck } from '../_shared/coursePaymentRecheck.ts';
 import { withMonitoring } from '../_shared/monitoring.ts';
-import { coursePaymentRecheckDeps, monitoringDeps } from '../_shared/runtime.ts';
+import { withRateLimit } from '../_shared/rateLimit.ts';
+import { coursePaymentRecheckDeps, monitoringDeps, rateLimitDeps } from '../_shared/runtime.ts';
 
 Deno.serve(
   withMonitoring(
     'course-payment-recheck',
-    (request) => handleCoursePaymentRecheck(request, coursePaymentRecheckDeps()),
+    withRateLimit(
+      'course-payment-recheck',
+      (request) => handleCoursePaymentRecheck(request, coursePaymentRecheckDeps()),
+      rateLimitDeps,
+    ),
     monitoringDeps,
   ),
 );

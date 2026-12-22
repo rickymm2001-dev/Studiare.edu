@@ -8,7 +8,6 @@ import type { Outline } from '@/data/schemas/outlines';
 import {
   MAX_CLOCK_SKEW_MS,
   PAGE_SIZE,
-  RETRY_MAX_MS,
   SELF,
   WIDGET_LAYOUT_ID,
   canonical,
@@ -27,7 +26,6 @@ import {
   planPull,
   planPush,
   remoteWins,
-  retryDelayMs,
   SETTLE_MS,
   stampOf,
   toWire,
@@ -35,6 +33,7 @@ import {
   type SyncItem,
   type WireRecord,
 } from './sync';
+import { RETRY_MAX_MS, retryDelayMs } from './syncRetry';
 
 const nextId = monotonicFactory();
 const USER = nextId();

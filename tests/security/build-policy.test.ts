@@ -185,6 +185,7 @@ describe('política de seguridad de contenido en el build', () => {
     expect(headers).toContain('X-Content-Type-Options: nosniff');
     expect(headers).toContain('Referrer-Policy: strict-origin-when-cross-origin');
     expect(headers).toContain('Permissions-Policy:');
+    expect(headers).toContain('Cross-Origin-Opener-Policy: same-origin-allow-popups\n');
   });
 });
 

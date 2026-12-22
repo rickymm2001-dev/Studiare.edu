@@ -38,7 +38,8 @@ function harness(
     },
     serviceRpc: (name, args) => {
       serviceCalls.push({ name, args });
-      if (name === 'take_lesson_file_cleanup') return Promise.resolve({ ok: true, data: [`${LESSON}/a.pdf`, '../mala'] });
+      if (name === 'take_lesson_file_cleanup')
+        return Promise.resolve({ ok: true, data: [`${LESSON}/a.pdf`, '../mala'] });
       if (name === 'clear_lesson_file_cleanup') return Promise.resolve({ ok: true, data: 1 });
       if (name === 'remove_lesson_file') {
         return Promise.resolve(options.removed ?? { ok: true, data: `${LESSON}/x.pdf` });
@@ -140,14 +141,29 @@ describe('lesson-file-upload', () => {
     });
     const res = await handleLessonFileUpload(req, h.deps);
     expect(res.status).toBe(200);
-    expect(h.serviceCalls[0]).toMatchObject({ name: 'remove_lesson_file', args: { p_user: 'user-1', p_asset: ASSET } });
+    expect(h.serviceCalls[0]).toMatchObject({
+      name: 'remove_lesson_file',
+      args: { p_user: 'user-1', p_asset: ASSET },
+    });
     expect(h.removals).toEqual([`${LESSON}/x.pdf`]);
   });
 
   it('pregunta el candado del panel (sesión, segundo factor, dispositivo) antes de subir', async () => {
     const h = harness();
     await handleLessonFileUpload(upload(PDF), h.deps);
-    expect(h.rpcCalls[0]?.name).toBe('instr_can_upload_file');
+    expect(h.rpcCalls.map((call) => call.name)).toEqual([
+      'instr_my_profile',
+      'instr_can_upload_file',
+    ]);
+  });
+
+  it('a quien no es instructor ni admin le contesta sin leer el cuerpo', async () => {
+    const h = harness({ allowed: { ok: false, status: 403, code: '42501' } });
+    const req = upload(PDF);
+    const res = await handleLessonFileUpload(req, h.deps);
+    expect(res.status).toBe(403);
+    expect(req.bodyUsed).toBe(false);
+    expect(h.rpcCalls.map((call) => call.name)).toEqual(['instr_my_profile']);
   });
 
   it('un dispositivo que no es el activo o un admin sin segundo factor no sube nada', async () => {
@@ -206,7 +222,11 @@ describe('lesson-file-upload', () => {
     });
     const req = new Request('https://proyecto.supabase.co/functions/v1/lesson-file-upload', {
       method: 'POST',
-      headers: { origin: APP, authorization: 'Bearer valida', 'content-type': 'multipart/form-data; boundary=x' },
+      headers: {
+        origin: APP,
+        authorization: 'Bearer valida',
+        'content-type': 'multipart/form-data; boundary=x',
+      },
       body: stream,
       duplex: 'half',
     } as RequestInit);
@@ -225,7 +245,10 @@ describe('lesson-file-upload', () => {
     const res = await handleLessonFileUpload(req, h.deps);
     expect(res.status).toBe(200);
     expect(h.removals).toEqual([`${LESSON}/a.pdf`]);
-    expect(h.serviceCalls.at(-1)).toMatchObject({ name: 'clear_lesson_file_cleanup', args: { p_paths: [`${LESSON}/a.pdf`] } });
+    expect(h.serviceCalls.at(-1)).toMatchObject({
+      name: 'clear_lesson_file_cleanup',
+      args: { p_paths: [`${LESSON}/a.pdf`] },
+    });
   });
 });
 

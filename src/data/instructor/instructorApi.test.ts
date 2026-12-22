@@ -215,6 +215,18 @@ describe('instructorApi', () => {
         }),
     );
     expect(await uploadLessonFile(rejected, 'L', file, 'x')).toEqual({ ok: false, reason: 'type' });
+    const limited = cloudWith(
+      () => Promise.resolve({ data: null, error: null }),
+      () =>
+        Promise.resolve({
+          data: null,
+          error: { context: new Response('{"error":"rate_limited"}', { status: 429 }) },
+        }),
+    );
+    expect(await uploadLessonFile(limited, 'L', file, 'x')).toEqual({
+      ok: false,
+      reason: 'rate_limited',
+    });
     expect(await removeLessonFile(good, 'a')).toEqual({ ok: true });
   });
 

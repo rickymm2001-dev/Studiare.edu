@@ -71,6 +71,8 @@ export const FAKE_EMAIL_KINDS = [
   'course_refund_done',
   'course_access_granted',
   'waitlist_course_open',
+  // Las alertas del administrador por correo (20270203000002)
+  'security_alert',
 ] as const;
 
 // ===================================================================== Estado

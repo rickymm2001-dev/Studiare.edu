@@ -46,6 +46,9 @@ describe('lessonVideoStatus', () => {
     expect(
       await lessonVideoStatus(failing('{"error":"previous_gone"}', 409), { lessonId: 'L' }),
     ).toEqual({ ok: false, reason: 'previous_gone' });
+    expect(
+      await lessonVideoStatus(failing('{"error":"rate_limited"}', 429), { lessonId: 'L' }),
+    ).toEqual({ ok: false, reason: 'rate_limited' });
     expect(await lessonVideoStatus(failing('no', 500), { lessonId: 'L' })).toEqual({
       ok: false,
       reason: 'failed',

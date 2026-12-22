@@ -265,6 +265,10 @@ export function buildHeadersFile(options: CspOptions = {}, extra: HeadersFileExt
       '  Referrer-Policy: strict-origin-when-cross-origin',
       `  Permissions-Policy: ${buildPermissionsPolicy(options)}`,
       '  X-Frame-Options: DENY',
+      // Una página ajena que abra la app en otra pestaña no conserva control sobre ella. allow-popups deja intactas las
+      // ventanas que abre la propia app, que Google Pay y la verificación del banco necesitan. No aísla los marcos, así
+      // que Bunny, YouTube y Stripe siguen igual. No lleva Embedder-Policy, que sí los bloquearía
+      '  Cross-Origin-Opener-Policy: same-origin-allow-popups',
     ],
     // Solo assets/. index.html, sw.js, workbox-*.js, manifest.webmanifest y lo de public conservan el valor de
     // Pages (must-revalidate con ETag), así el service worker y la página nueva se ven en el siguiente arranque

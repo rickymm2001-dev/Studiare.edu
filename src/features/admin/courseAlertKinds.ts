@@ -31,7 +31,27 @@ export const KNOWN_ALERT_KINDS = [
   'playback_binge',
   // La cuenta nueva de un correo sancionado (sanctioned_signup_check, 20270121000001_account_sanctions.sql)
   'sanctioned_signup',
+  // Los cambios delicados (20270203000002_security_alerts.sql)
+  'role_changed',
+  'account_email_changed',
+  'price_changed',
+  'access_batch_given',
+  'feature_flags_changed',
+  'alert_recipient_changed',
 ] as const;
+
+/** Los avisos que no se arreglan en un panel. Cuentan algo que cambió en Configuración */
+export const PLACELESS_KINDS: ReadonlySet<string> = new Set([
+  'feature_flags_changed',
+  'alert_recipient_changed',
+]);
+
+const PERSON_KINDS: ReadonlySet<string> = new Set([
+  'sanctioned_signup',
+  'role_changed',
+  'account_email_changed',
+  'access_batch_given',
+]);
 
 /** Consumo raro. Una cuenta pidió el video de muchas clases de un mismo curso de corrido (detect_playback_binges) */
 export const PLAYBACK_BINGE_KIND = 'playback_binge';
@@ -79,10 +99,12 @@ export const RETRY_KINDS: ReadonlySet<string> = new Set([
 export type AlertPlace = 'sales' | 'person' | 'commissions';
 
 export function alertPlace(kind: string): AlertPlace | null {
-  if (kind.startsWith('device_') || kind.startsWith('playback_') || kind === 'sanctioned_signup') {
+  if (kind.startsWith('device_') || kind.startsWith('playback_') || PERSON_KINDS.has(kind)) {
     return 'person';
   }
   if (kind.startsWith('commission_') || kind.startsWith('credit_')) return 'commissions';
-  if (kind.startsWith('course_') || kind.startsWith('subscription_')) return 'sales';
+  if (kind.startsWith('course_') || kind.startsWith('subscription_') || kind === 'price_changed') {
+    return 'sales';
+  }
   return null;
 }

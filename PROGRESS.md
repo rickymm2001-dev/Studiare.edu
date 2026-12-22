@@ -1508,12 +1508,13 @@ Preguntas para Ricardo que no frenan
   - SINTÉTICO, de una corrida y corregido por ser error claro. «Cancelaste el pago» mostraba el curso «En espera del pago», y junto al error de cálculo del total quedaba un recuadro de carga sin fin
   - SINTÉTICO, de una corrida y solo anotado. Una compra con Apple Pay sale como «Tarjeta» en Mis compras (falta verlo con una compra real) y «Ya tienes acceso» no enlaza a Mis cursos
   - Con pruebas unitarias y de punta a punta, que ya se corrieron al unir los bloques
-- Unión de los bloques del cierre (2026-12-22, rama cierre/final-sin-seguridad). Nada está publicado ni aplicado a la base real. El SQL solo se leyó, falta verlo en verde en el CI
+- Unión de los bloques del cierre (2026-12-22, ramas cierre/final y cierre/final-sin-seguridad). Nada está publicado ni aplicado a la base real. El SQL solo se leyó, falta verlo en verde en el CI
   - Calendario. El alumno guarda sus fechas importantes. Va apagado con su bandera y el aviso de privacidad nuevo espera al abogado
   - Cobro. Cambiar el carrito ya no bloquea al alumno, puede cancelar una ficha sin pagar y un pago tardío queda en Cobros por revisar
   - Créditos. El cupón y los créditos se juntan en la misma compra y puede quedar en 0, con acceso en ese momento y sin dar las gracias por un pago
   - Regalía. Se calcula sobre lo cobrado sin IVA y el instructor lo ve por mes. Falta mostrarle su porcentaje, que la base todavía no manda
   - Video. Cambiar un video ya no deja la clase vacía, y hay una herramienta para pasar los videos de YouTube a Bunny. El panel ya no pide el original de un video que sí se subió
   - Estudio. Los apuntes de dos dispositivos se juntan en lugar de pisarse, y un doble toque al calificar cuenta una sola vez
+  - Seguridad, solo en la rama cierre/final. Tope de peticiones por cuenta, datos de estudio que se borran al cerrar sesión y alertas al administrador. El aviso de demasiados intentos es un solo texto en la página
   - Dependencias. Vite 8.4.5 y PapaParse 5.7.2. npm audit pasó de 18 avisos (1 crítico y 2 altos) a 14 moderados, que piden subir versiones fijas o de versión mayor
   - Subida de video de principio a fin. Escrita y sin aplicar (deploy/video-sweep.json). El video entra solo aunque se cierre la página, una subida cortada se sigue donde iba y hay tope de tamaño y tipos. Detalle en docs/VIDEO.md, sección 13

@@ -10,6 +10,7 @@ import type { CoursePaymentRecheckDeps } from './coursePaymentRecheck.ts';
 import type { CourseRefundDeps } from './courseRefund.ts';
 import type { PlanCheckoutDeps } from './coursePlans.ts';
 import type { CheckoutDeps, PortalDeps, StripeWebhookDeps } from './payments.ts';
+import { corsHeaders } from './http.ts';
 import { resolveSupabaseKeys, serviceHeaders } from './keys.ts';
 import {
   adminSessionOkViaRest,
@@ -44,6 +45,7 @@ import type { AnalyticsFlushDeps } from './analyticsFlush.ts';
 import { captureException } from './monitoring.ts';
 import { monitoringDeps } from './monitoringRuntime.ts';
 import type { MonitoringTestDeps } from './monitoringTest.ts';
+import { rateLimitRpc, type RateLimitSource } from './rateLimit.ts';
 import type { LessonFileUploadDeps } from './lessonFileUpload.ts';
 import { createResendSender } from './resend.ts';
 import type { SendEmailsDeps } from './sendEmails.ts';
@@ -572,6 +574,16 @@ export function lessonFileUploadDeps(): LessonFileUploadDeps {
         return false;
       }
     },
+  };
+}
+
+/** El tope de peticiones de las funciones que llama el navegador (withRateLimit). ai-proxy arma el suyo en su index.ts */
+export function rateLimitDeps(): RateLimitSource {
+  const { env, supabase } = readEnv();
+  return {
+    rpc: rateLimitRpc(supabase, fetch),
+    log,
+    cors: (origin) => corsHeaders(env, origin),
   };
 }
 

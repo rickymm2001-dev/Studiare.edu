@@ -189,11 +189,6 @@ psql_run -f "$here/alumni_reviews_test.sql"
 # Créditos por invitar (20270115000001_referral_credits.sql). Quién gana y quién no, reparto con topes, apartar, usar y regresar,
 # devolución, contracargo, deuda, vencimiento, lo que ve el alumno y permisos. Prefijo cd y cada sección se deshace
 psql_run -f "$here/referral_credits_test.sql"
-# Cupón y créditos en la misma compra (20270204000001_coupon_with_credits.sql). La cuenta con la tabla de
-# tests/fixtures/credit-split-cases.json, llegar a 0 sin pasarela, el doble clic, lo que genera y lo que se devuelve.
-# También que los créditos esperen al plazo de devolución (20270204000002_credits_wait_for_refunds.sql).
-# Prefijo 7c y cada sección se deshace
-psql_run -f "$here/coupon_with_credits_test.sql"
 # Seguimiento por WhatsApp y Meet (20270116000001_course_support.sql). Prefijo ws y se deshace entera
 psql_run -f "$here/course_support_test.sql"
 # Endurecimiento de la auditoría del 16 de diciembre (20270116000901_audit_hardening.sql). Prefijo ah y se deshace entera
@@ -276,14 +271,29 @@ psql_run -f "$here/video_swap_test.sql"
 # las mismas reglas del panel y sin dar el sí a nada, lo que se puede limpiar, seguir una subida cortada, el tope y los tipos
 # permitidos, el trabajo de Cron con su ficha y los permisos. Prefijo a7f7 y se deshace entera
 psql_run -f "$here/video_sweep_test.sql"
-# La regalía sin IVA y el reporte del mes (20270206000001_royalty_taxes.sql). Una tabla de casos con IVA y con IVA en 0,
-# que los renglones, el total y las partes cuadren al centavo, el ajuste con su candado y sus rechazos, las retenciones
-# que solo informan, los cursos sin instructor y que el instructor vea lo mismo que el admin. Prefijo f6 y se deshace entera
-psql_run -f "$here/royalty_taxes_test.sql"
+# Tope de peticiones por cuenta (20270203000001_rate_limits.sql y 20270203000007_rate_limit_actions.sql). Prefijo e1 y se deshace entera
+psql_run -f "$here/rate_limits_test.sql"
+# Las alertas por correo y las alertas nuevas (20270203000002_security_alerts.sql). Prefijo e2 y se deshace entera
+psql_run -f "$here/security_alerts_test.sql"
+# Lo que se ve y se llama sin cuenta (20270203000003_public_surface.sql). Prefijo e3 y se deshace entera
+psql_run -f "$here/public_surface_test.sql"
+# Los permisos de tabla que se quitaron (20270203000004_direct_writes_closed.sql). Solo mira permisos
+psql_run -f "$here/direct_writes_test.sql"
+# La barrera del dispositivo nunca contesta null (20270203000006_active_device_never_null.sql). Prefijo e4 y se deshace entera
+psql_run -f "$here/active_device_never_null_test.sql"
+# Cupón y créditos en la misma compra (20270204000001_coupon_with_credits.sql). La cuenta con la tabla de
+# tests/fixtures/credit-split-cases.json, llegar a 0 sin pasarela, el doble clic, lo que genera y lo que se devuelve.
+# También que los créditos esperen al plazo de devolución (20270204000002_credits_wait_for_refunds.sql).
+# Prefijo 7c y cada sección se deshace
+psql_run -f "$here/coupon_with_credits_test.sql"
 # Fechas importantes del alumno (20270205000001_student_dates.sql). El alumno solo ve y cambia las suyas, el instructor ve
 # las de sus alumnos con acceso vigente y solo de su materia, nunca las privadas, el visitante nada, y las validaciones del
 # servidor. Va antes de access_devices_test.sql, que prende la regla del dispositivo. Prefijo 7d y se deshace entera
 psql_run -f "$here/student_dates_test.sql"
+# La regalía sin IVA y el reporte del mes (20270206000001_royalty_taxes.sql). Una tabla de casos con IVA y con IVA en 0,
+# que los renglones, el total y las partes cuadren al centavo, el ajuste con su candado y sus rechazos, las retenciones
+# que solo informan, los cursos sin instructor y que el instructor vea lo mismo que el admin. Prefijo f6 y se deshace entera
+psql_run -f "$here/royalty_taxes_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

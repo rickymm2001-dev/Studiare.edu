@@ -97,6 +97,13 @@ describe('fetchPlayback', () => {
     });
   });
 
+  it('pasado el tope de peticiones lo dice', async () => {
+    expect(await fetchPlayback(cloudWith(failure(429, 'rate_limited')), LESSON)).toEqual({
+      ok: false,
+      reason: 'rate_limited',
+    });
+  });
+
   it('una respuesta rara, una dirección ajena o un fallo de red dan failed', async () => {
     expect(await fetchPlayback(cloudWith({ data: { mode: 'bunny' } }), LESSON)).toEqual({
       ok: false,

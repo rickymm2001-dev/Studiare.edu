@@ -29,7 +29,7 @@ export type PaymentRecheckStatus = (typeof PAYMENT_RECHECK_STATUSES)[number];
  * llave de la pasarela). provider es que la pasarela no contestó. network es que no se llegó al servidor
  */
 export type PaymentRecheckFailure =
-  'unavailable' | 'provider' | 'unauthorized' | 'forbidden' | 'network' | 'failed';
+  'unavailable' | 'provider' | 'unauthorized' | 'forbidden' | 'rate_limited' | 'network' | 'failed';
 
 export type PaymentRecheckResult =
   | { ok: true; status: PaymentRecheckStatus; expiresAt: string | null }
@@ -69,7 +69,12 @@ export async function recheckCoursePayment(
       if (failure === null) return { ok: false, reason: 'network' };
       const { status, code } = failure;
       if (code === 'not_configured') return { ok: false, reason: 'unavailable' };
-      if (code === 'provider' || code === 'unauthorized' || code === 'forbidden') {
+      if (
+        code === 'provider' ||
+        code === 'unauthorized' ||
+        code === 'forbidden' ||
+        code === 'rate_limited'
+      ) {
         return { ok: false, reason: code };
       }
       // Un 404 sin el código de la función lo da la puerta de Supabase. La función no está publicada

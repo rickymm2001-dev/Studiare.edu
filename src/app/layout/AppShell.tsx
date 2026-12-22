@@ -37,6 +37,7 @@ import { PwaUpdatePrompt } from './PwaUpdatePrompt';
 import { NOT_FOUND_ROUTE_ID } from './notFoundRoute';
 import { RecoveryRedirect } from './RecoveryRedirect';
 import { SyncVersionNotice } from './SyncVersionNotice';
+import { SignOutLauncher } from './SignOutLauncher';
 import { SiteNoticeLauncher } from './SiteNoticeLauncher';
 import { SurveyNoticeLauncher } from './SurveyNoticeLauncher';
 import { GuestNav } from './GuestNav';
@@ -381,6 +382,7 @@ export function AppShell() {
       )}
       <PwaUpdatePrompt />
       <SyncVersionNotice />
+      <SignOutLauncher />
       {/* El recorrido guiado (B15). Solo esto va en el JavaScript inicial, el recorrido se baja al empezar */}
       <TourLauncher userId={session.status === 'ready' ? session.user.id : null} />
     </div>

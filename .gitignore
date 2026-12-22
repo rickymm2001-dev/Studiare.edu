@@ -58,3 +58,12 @@ server/.ai-ledger.json
 server/*.tmp
 capturas-pregrado
 test-results-pregrado-capturas
+
+# Los informes de seguridad con huecos abiertos se quedan en la computadora hasta cerrarlos. El repositorio es
+# público (SEGURIDAD.md, M8)
+docs/cierre/SEGURIDAD.md
+docs/cierre/_partes/REVISION_accesos.md
+docs/cierre/_partes/REVISION_dinero.md
+docs/cierre/EVIDENCIA_BASE.md
+docs/cierre/_datos/
+docs/cierre/partes/

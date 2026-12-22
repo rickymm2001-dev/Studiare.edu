@@ -10,6 +10,14 @@ import { loadAiCredentials } from '../server/src/env.ts';
 /** Nombre de la clave de OpenAI de las evaluaciones (server/evals). Nunca va al build ni a Supabase */
 export const OPENAI_KEY_VARIABLE = 'ENARM_OPENAI_KEY';
 
+/** Variables de cobro y de video que solo leen las Edge Functions. Su nombre no tiene nada que hacer en el build */
+export const SERVER_ONLY_VARIABLES = [
+  'BUNNY_API_KEY',
+  'BUNNY_TOKEN_KEY',
+  'MERCADOPAGO_ACCESS_TOKEN',
+  'MERCADOPAGO_WEBHOOK_SECRET',
+] as const;
+
 export interface Needle {
   /** Nombre que se puede mostrar. Nunca el valor de la clave */
   label: string;
@@ -26,6 +34,12 @@ export function defaultNeedles(): Needle[] {
     { label: 'prefijo de claves de Anthropic', value: 'sk-ant-' },
     // La clave de OpenAI solo existe para comparar en npm run eval-ai y nunca llega a producción (B12, 4.5)
     { label: 'nombre de la clave de OpenAI de evaluaciones', value: OPENAI_KEY_VARIABLE },
+    // Las llaves de Bunny son letras y números sin prefijo, así que no se reconocen por su forma. Se busca el
+    // nombre de su variable, que solo existe en las Edge Functions (SEGURIDAD.md, B5)
+    ...SERVER_ONLY_VARIABLES.map((name) => ({
+      label: `nombre de la variable ${name}`,
+      value: name,
+    })),
   ];
   const { apiKey } = loadAiCredentials({ envFile: ENV_FILE });
   if (apiKey && apiKey.length >= 8) {
@@ -80,12 +94,19 @@ const RESEND_KEY_SHAPE = /\bre_(?:[A-Za-z0-9]{6,}_[A-Za-z0-9]{16,}|[A-Za-z0-9]{3
  * prefijo y no se pueden reconocer sin falsos positivos
  */
 const CLOUDFLARE_TOKEN_SHAPE = /\bcf(?:k|ut|at)_[A-Za-z0-9]{40,}/;
+/**
+ * Access token de Mercado Pago (B5). Empieza con APP_USR- y sigue con el número de la aplicación. La llave pública
+ * también empieza con APP_USR- pero sigue con un UUID, y esa puede ir en el build
+ */
+const MERCADOPAGO_TOKEN_SHAPE = /\bAPP_USR-\d{10,}-\d{4,}-[A-Za-z0-9]{16,}/;
+/** Secreto con el que se comprueba la firma de los avisos de Stripe (B5). Solo lo usa la función que los recibe */
+const WEBHOOK_SECRET_SHAPE = /\bwhsec_[A-Za-z0-9+/=]{24,}/;
 /** Un JWT. Encabezado y datos empiezan en eyJ porque son JSON en base64 */
 const JWT_SHAPE = /eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g;
 
 /**
  * Llaves de Supabase con permiso de servicio, llaves secretas de Stripe, llaves de OpenAI, tokens de Sentry y llaves
- * personales de PostHog, de Resend o de Cloudflare, dentro del contenido de un archivo. La llave pública
+ * personales de PostHog, de Resend, de Cloudflare o de Mercado Pago, dentro del contenido de un archivo. La llave pública
  * anterior es un JWT con rol anon y puede ir en el build, así que solo se marcan los JWT con otro
  * rol, como service_role, que se saltan los permisos por fila. Devuelve la etiqueta de cada una
  */
@@ -100,6 +121,10 @@ export function findServiceKeys(content: string): string[] {
   if (CLOUDFLARE_TOKEN_SHAPE.test(content)) {
     labels.push('token o llave de Cloudflare (cfat_, cfut_ o cfk_)');
   }
+  if (MERCADOPAGO_TOKEN_SHAPE.test(content)) {
+    labels.push('access token de Mercado Pago (APP_USR-)');
+  }
+  if (WEBHOOK_SECRET_SHAPE.test(content)) labels.push('secreto de avisos de pago (whsec_)');
   for (const match of content.matchAll(JWT_SHAPE)) {
     const role = jwtRole(match[0]);
     if (role !== null && role !== 'anon') labels.push(`llave JWT con rol ${role}`);

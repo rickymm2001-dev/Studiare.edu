@@ -954,7 +954,14 @@ export const setBookingUrl = (cloud: InstructorCloud, url: string) =>
 // ---------------------------------------------------------------------------------------------------
 
 export type FileFailure =
-  'forbidden' | 'too_large' | 'type' | 'rejected' | 'unauthorized' | 'unavailable' | 'failed';
+  | 'forbidden'
+  | 'too_large'
+  | 'type'
+  | 'rejected'
+  | 'unauthorized'
+  | 'unavailable'
+  | 'rate_limited'
+  | 'failed';
 export type FileResult = { ok: true } | { ok: false; reason: FileFailure };
 
 export { FILE_LIMITS, fileLimitBytes } from './fileLimits';
@@ -968,6 +975,7 @@ async function fileErrorOf(error: unknown): Promise<FileFailure> {
     case 'rejected':
     case 'unauthorized':
     case 'unavailable':
+    case 'rate_limited':
       return code;
     default:
       return 'failed';

@@ -42,6 +42,7 @@ export type UploadRequestFailure =
   | 'not_configured'
   | 'unauthorized'
   | 'provider'
+  | 'rate_limited'
   | 'too_large'
   | 'type'
   | 'cannot_resume'
@@ -54,6 +55,7 @@ const REQUEST_FAILURES: Readonly<Record<string, UploadRequestFailure>> = {
   not_configured: 'not_configured',
   unauthorized: 'unauthorized',
   provider: 'provider',
+  rate_limited: 'rate_limited',
   too_large: 'too_large',
   type: 'type',
   conflict: 'cannot_resume',

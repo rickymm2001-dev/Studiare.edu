@@ -384,7 +384,17 @@ describe('archivo _headers: caché, noindex y archivo de Apple (B17, 2.1)', () =
       'Referrer-Policy',
       'Permissions-Policy',
       'X-Frame-Options',
+      'Cross-Origin-Opener-Policy',
     ]);
+  });
+
+  it('separa la ventana de la app sin cortar las que abre el pago ni los marcos de video', () => {
+    for (const walletPayments of [true, false]) {
+      const file = buildHeadersFile({ walletPayments, video: true });
+      expect(file).toContain('Cross-Origin-Opener-Policy: same-origin-allow-popups\n');
+      // Estas dos dejarían fuera a Bunny, YouTube, Stripe o la foto para compartir
+      expect(file).not.toMatch(/Cross-Origin-(?:Embedder|Resource)-Policy/);
+    }
   });
 
   it('los archivos con huella de assets/ son inmutables un año y nada más lleva esa caché', () => {

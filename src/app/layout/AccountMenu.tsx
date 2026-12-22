@@ -14,7 +14,7 @@ import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Avatar } from '@/ui/components/avatar';
 import { cn } from '@/ui/cn';
 import { accountSections, isAccountActive, isNavItemActive, type RoleNav } from '../navigation';
-import { usePreferences } from '../preferences';
+import { useSignOut } from '../signOut';
 
 /** El nombre y, si hay uno distinto, el correo del alumno */
 export function AccountSummary({ user, className }: { user: User; className?: string }) {
@@ -35,7 +35,7 @@ export function AccountSummary({ user, className }: { user: User; className?: st
 
 /** Cerrar sesión de la hoja del teléfono */
 export function AccountSignOutButton({ className }: { className?: string }) {
-  const signOut = usePreferences((state) => state.signOut);
+  const signOut = useSignOut();
   return (
     <button
       type="button"
@@ -56,7 +56,7 @@ const itemClass =
 
 export function AccountMenu({ nav, user }: { nav: RoleNav; user: User }) {
   const { pathname } = useLocation();
-  const signOut = usePreferences((state) => state.signOut);
+  const signOut = useSignOut();
   const sections = accountSections(nav);
   const active = isAccountActive(nav, pathname);
   const text = shellNavText.account;

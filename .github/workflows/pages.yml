@@ -29,13 +29,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
       - id: pages
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       # El sitio de mudanza. Es puro Node, no necesita npm ci. La dirección nueva y la ruta de la demo pasan por
       # variables de entorno y el programa las valida antes de escribir nada
       - name: Construir el sitio de mudanza
@@ -55,13 +57,8 @@ jobs:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
           # La demo publicada. Las herramientas de demostración se ven aquí y se esconden en producción (D-119)
           VITE_APP_ENV: demo
-          # URL del proyecto y llave pública de Supabase. Son públicas por diseño (D-069, D-075)
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-          # El proxy de IA alojado es la Edge Function ai-proxy del mismo proyecto de Supabase. La app arma su
-          # dirección con VITE_SUPABASE_URL (src/ai/endpoint.ts), así que no hace falta otra variable. La demo
-          # no la llama en su base de demostración, donde usa respuestas fijas con la etiqueta de IA simulada
-          # (docs/IA_ALOJADA.md). VITE_AI_URL solo se define para apuntar a otra dirección
+          # Sin la dirección ni la llave de Supabase a propósito. La demo queda sin nube, con sus datos en el navegador y
+          # la IA simulada. La base de producción solo la usa el sitio publicado en Cloudflare
           # Responsable del aviso de privacidad y de los términos. Son públicos por diseño (docs/legal/README.md)
           VITE_LEGAL_NAME: ${{ vars.VITE_LEGAL_NAME }}
           VITE_LEGAL_ADDRESS: ${{ vars.VITE_LEGAL_ADDRESS }}
@@ -91,7 +88,7 @@ jobs:
       # El sitio de mudanza ya trae su propio 404.html
       - run: cp dist/index.html dist/404.html
         if: vars.PAGES_MOVED_TO == ''
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
 
@@ -103,4 +100,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

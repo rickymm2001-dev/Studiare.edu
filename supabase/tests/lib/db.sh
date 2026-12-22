@@ -41,7 +41,16 @@ psql_run() {
 pg_migrate() {
   psql_run -f "$here/stub_auth.sql"
   psql_run -f "$here/stub_storage.sql"
-  for migration in "$here"/../migrations/*.sql; do psql_run -f "$migration"; done
+  # Todas por su número, menos los permisos por omisión, que se aplican después de 20270206000001 igual que en el real
+  for migration in "$here"/../migrations/*.sql; do
+    case "$migration" in
+      */20270203000005_*) continue ;;
+    esac
+    psql_run -f "$migration"
+    case "$migration" in
+      */20270206000001_*) psql_run -f "$here/../migrations/20270203000005_default_privileges.sql" ;;
+    esac
+  done
   psql_run -f "$here/grants.sql"
   # Las migraciones que siguen al freno son idempotentes. Se corren otra vez, por su nombre, la de la foto
   # de perfil de B2, las dos de B7, las dos del plan Gratis de B8, la de cuentas y acceso de B9, las tres de
@@ -111,7 +120,6 @@ pg_migrate() {
   # sales_royalty_rows, admin_sales_by_instructor e instr_earnings_by_month a su versión con el IVA adentro
   # 20270205000001_student_dates va después de 20270121000005, que al repetirse regresa admin_panel_flags a la lista sin
   # studentDates, y al final de todo, porque lee las sanciones y los accesos
-  # 20270207000001_video_sweep no redefine nada. Va al final para probar que se puede repetir
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -210,15 +218,7 @@ pg_migrate() {
     20270122000003_course_payment_recheck \
     20270122000004_student_emails \
     20270122000006_support_and_people_fixes \
-    20270122000005_opening_tools \
-    20270201000001_replace_pending_checkout \
-    20270202000001_video_swap_when_ready \
-    20270202000002_refund_mixed_videos \
-    20270204000001_coupon_with_credits \
-    20270204000002_credits_wait_for_refunds \
-    20270205000001_student_dates \
-    20270206000001_royalty_taxes \
-    20270207000001_video_sweep; do
+    20270122000005_opening_tools; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias
@@ -240,4 +240,30 @@ pg_migrate() {
   psql_run -f "$here/../manual/ejecutar-en-sql-editor.sql"
   psql_run -f "$here/../manual/ia-b12.sql"
   psql_run -f "$here/../manual/ia-b12.sql"
+  # Las quince del cierre van al final de todo, en el orden en que se aplican en el proyecto real (deploy/a2.json y
+  # docs/DESPLIEGUE.md). Van por su número, menos 20270203000005, que va después de 20270206000001. Van después de los
+  # archivos manuales porque ejecutar-en-sql-editor.sql trae report_client_error en su versión anterior y la regresaría.
+  # scripts/deploy/coverage.test.ts revisa que esta lista y la de a2 sean iguales
+  for name in \
+    20270201000001_replace_pending_checkout \
+    20270202000001_video_swap_when_ready \
+    20270202000002_refund_mixed_videos \
+    20270203000001_rate_limits \
+    20270203000002_security_alerts \
+    20270203000003_public_surface \
+    20270203000004_direct_writes_closed \
+    20270203000006_active_device_never_null \
+    20270203000007_rate_limit_actions \
+    20270204000001_coupon_with_credits \
+    20270204000002_credits_wait_for_refunds \
+    20270205000001_student_dates \
+    20270206000001_royalty_taxes \
+    20270203000005_default_privileges \
+    20270207000001_video_sweep; do
+    psql_run -f "$here/../migrations/$name.sql"
+  done
+  # Lo nuevo nace cerrado (20270203000005). Se revisa aquí con una tabla y una función de prueba
+  psql_run -f "$here/default_privileges_test.sql"
+  # Solo en las pruebas, las funciones de pg_temp se llaman como anon o authenticated y necesitan el execute de todos
+  psql_run -c 'alter default privileges grant execute on functions to public;'
 }

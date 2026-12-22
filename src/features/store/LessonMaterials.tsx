@@ -26,6 +26,8 @@ function downloadMessage(reason: string, title: string): string {
       return text.downloadUnauthorized;
     case 'not_configured':
       return text.downloadNotConfigured;
+    case 'rate_limited':
+      return text.downloadRateLimited;
     default:
       return text.downloadFailed(title);
   }

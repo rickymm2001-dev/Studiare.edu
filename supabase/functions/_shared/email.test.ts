@@ -82,6 +82,7 @@ const samples: Record<EmailKind, Record<string, unknown>> = {
     discountPct: 15,
   },
   instructor_profile_request: { part: 'bio' },
+  security_alert: { alert: 'role_changed' },
 };
 
 /** El contexto de cada tipo: el recordatorio necesita su enlace de baja y los demás no */
@@ -538,6 +539,19 @@ describe('correos de pregrado, compra y migración', () => {
     expect(() =>
       renderEmail('migration_welcome', {}, { ...ctx, actionUrl: 'http://otro.mx/x' }),
     ).toThrow('Falta actionUrl');
+  });
+
+  it('la alerta dice qué cambió, lleva a los avisos y no sale sin su tipo', () => {
+    const email = renderEmail('security_alert', { alert: 'role_changed' }, ctx);
+    expect(email.text).toContain('Cambió el rol de una cuenta.');
+    expect(email.text).toContain('/admin#avisos');
+    // Un tipo que la función todavía no conoce sale con un texto general, sin el nombre técnico
+    const other = renderEmail('security_alert', { alert: 'tipo_nuevo' }, ctx).text;
+    expect(other).toContain('Hay un aviso nuevo por revisar.');
+    expect(other).not.toContain('tipo_nuevo');
+    for (const alert of [undefined, 7, '<b>x</b>']) {
+      expect(() => renderEmail('security_alert', { alert }, ctx)).toThrow('Falta alert');
+    }
   });
 
   it('ningún correo de pregrado nombra el examen de residencias', () => {

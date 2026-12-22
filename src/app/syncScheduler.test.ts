@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SyncResult } from '@/data/sync/runSync';
-import { retryDelayMs } from '@/engines/sync';
+import { retryDelayMs } from '@/engines/syncRetry';
 import {
   SYNC_INTERVAL_MS,
   SYNC_MIN_GAP_MS,

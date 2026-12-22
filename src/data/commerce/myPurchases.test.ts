@@ -110,6 +110,15 @@ describe('buildPurchases', () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
+  it('lo que los créditos cubrieron completo dice credits, suelto o en carrito, y sin pagar no', () => {
+    const covered = { chargedMxn: 0, creditsAppliedMxn: 3 };
+    const methods = (orders: MyOrder[], carts: MyCheckout[] = []) =>
+      buildPurchases(orders, carts, NOW).map((purchase) => purchase.method);
+    expect(methods([order(covered)])).toEqual(['credits']);
+    expect(methods([], [cart({ chargedMxn: 0 })])).toEqual(['credits']);
+    expect(methods([order({ ...covered, paidAt: null })])).toEqual(['card']);
+  });
+
   it('el instante se compara aunque el servidor lo escriba con otra forma', () => {
     const purchases = buildPurchases(
       [order({ createdAt: '2027-01-14T12:00:00.123Z' })],

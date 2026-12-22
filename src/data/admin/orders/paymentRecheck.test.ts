@@ -102,6 +102,7 @@ describe('recheckCoursePayment', () => {
       [502, 'provider', 'provider'],
       [401, 'unauthorized', 'unauthorized'],
       [403, 'forbidden', 'forbidden'],
+      [429, 'rate_limited', 'rate_limited'],
       [500, 'database', 'failed'],
       [400, 'invalid', 'failed'],
     ] as const;

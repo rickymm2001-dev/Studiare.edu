@@ -289,7 +289,7 @@ Leyenda de la guía
 - Sin archivos de supabase/manual, sin anonExecutable y sin overloads. La prueba contra la API falsa los revisó y no hicieron falta
 
 Pruebas que lo cuidan (scripts/deploy)
-- coverage.test.ts falla si una migración 202612 no está en ningún plan, si a2 no lleva todas y en orden de fecha, si en algún plan las migraciones no van en orden de versión, si una función de supabase/functions no está en ningún plan, o si a una función le falta su línea supabase functions deploy o su verifyJwt
+- coverage.test.ts falla si una migración 202612 no está en ningún plan, si a2 no lleva todas y en el orden en que se aplican (por número, con 20270203000005 después de 20270206000001), si en algún plan las migraciones no van en ese orden, si supabase/tests/lib/db.sh repite las del cierre en otro orden, si una función de supabase/functions no está en ningún plan, o si a una función le falta su línea supabase functions deploy o su verifyJwt
 - plans.test.ts ya trae a2 en la lista FROM_B10. Corre b11 a b18, f2 y a2 en ese orden desde un proyecto con solo B10, los repite al revés sin SQL nuevo y revisa las comprobaciones en rojo
 - La prueba existente que compara cada verifyJwt con su index.ts también cubre a2
 
@@ -600,10 +600,10 @@ Pruebas que lo cuidan (scripts/deploy)
   - Esta consulta de solo lectura confirma, después de aplicarla, que las funciones nuevas quedaron cerradas a quien no tiene sesión y que la bitácora acepta los tipos nuevos
 - **20270202000001_video_swap_when_ready.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. El video nuevo de una clase entra solo cuando Bunny ya lo tiene listo. Se aplica con su propio plan, deploy/video.json, que trae solo esta migración y la función lesson-video-status. Correr a2 completo no sirve para esto, porque también aplicaría stale_checkouts y student_emails y publicaría todas sus funciones. Está además al final de migrations de a2 solo porque redefine una función de lesson_video_progress y sin ella a2 se detendría, en la lista a2 de FROM_B10 y en la de las que se vuelven a correr en supabase/tests/lib/db.sh, sin comprobación al final. Su prueba es supabase/tests/video_swap_test.sql
 - **20270202000002_refund_mixed_videos.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. Una clase con unas partes en Bunny y otras en YouTube cuenta como desconocida en la regla de devoluciones, así que la revisa una persona. Se aplica con su propio plan, deploy/video-refunds.json, antes de pasar el primer video a Bunny. Está además al final de migrations de a2 porque redefine una función de course_approval, en la lista a2 de FROM_B10 y en la de las que se vuelven a correr en supabase/tests/lib/db.sh. No toca cobros, órdenes ni solicitudes. Su prueba está en supabase/tests/course_refunds_test.sql
-- **20270207000001_video_sweep.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. El video entra solo con la página cerrada, una subida cortada se puede seguir y el tope de tamaño vive en la base. Se aplica con su propio plan, deploy/video-sweep.json, después de deploy/video.json. El orden es migración, página y funciones. Usa project_url de Vault, que ya está, y crea sola la ficha video_tick_secret. Mientras lesson-video-sweep no esté publicada, Cron recibe un 404 y no pasa nada. Está además al final de migrations de a2, en la lista a2 de FROM_B10 y en la de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/video_sweep_test.sql
   - Redefine register_lesson_video con la misma firma. Si 20261212000001 se vuelve a correr, después va esta
   - Orden. La página se puede publicar antes. Mientras el servidor no conteste que ya tiene esta parte, la página no deja subir ni cambiar video. Después la migración y luego la función lesson-video-status. Con la migración aplicada y la función sin publicar, una subida se queda esperando y la clase sigue con su video de siempre
   - Cómo se deshace. Está en docs/cierre/partes/video.md
+- **20270207000001_video_sweep.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. El video entra solo con la página cerrada, una subida cortada se puede seguir y el tope de tamaño vive en la base. Se aplica con su propio plan, deploy/video-sweep.json, después de deploy/video.json. El orden es migración, página y funciones. Usa project_url de Vault, que ya está, y crea sola la ficha video_tick_secret. Mientras lesson-video-sweep no esté publicada, Cron recibe un 404 y no pasa nada. Está además al final de migrations de a2, en la lista a2 de FROM_B10 y en la de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/video_sweep_test.sql
 - **20270122000005_opening_tools.sql.** Aplicada a la base real el 2026-12-18. Tres herramientas del panel del administrador para el día de la apertura. La lista de cuentas migradas que no han creado su contraseña (admin_accounts_without_password) y, en la ficha de una persona, si ya la creó y cuándo entró por última vez (admin_person_sign_in). Dar acceso a varios alumnos a la vez (admin_give_course_access_batch). Y el aviso general que se ve arriba de toda la app (la clave site_notice de platform_settings, con site_notice, admin_site_notice y admin_set_site_notice). Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/opening_tools_test.sql. Solo agrega, no redefine ninguna función anterior y es idempotente. Escrita y sin aplicar. Pide el sí de Ricardo
   - Aplicarla no manda correos, no da accesos y no prende ningún aviso. No pide volver a publicar ninguna Edge Function. La página se puede publicar antes o después. Sin la migración, la lista de Personas, Dar acceso a varios y la tarjeta Aviso para todos dicen que la herramienta llega con la próxima actualización del servidor, y la franja del aviso no pinta nada
   - La lista de cuentas sin contraseña usa la misma regla que migration_accounts_without_password, que sigue siendo solo del servidor. Que el correo de bienvenida ya se mandó no se guarda en la base, porque ese correo sale del script scripts/migration/send-migration-email.ts y no pasa por email_outbox. Lo que la lista enseña es cuándo se generó el último enlace para crear contraseña (recovery_sent_at de auth.users), que el script genera justo antes de mandar. Esa fecha también se mueve si el alumno pide recuperar su contraseña por su cuenta. La página no trae ningún botón que mande correos
@@ -635,6 +635,32 @@ Pruebas que lo cuidan (scripts/deploy)
 
 - Si el bloque nuevo trae una comprobación al final de su archivo, ponla en el plan con sus columnas y súmala a PREGRADO_CHECKS en plans.test.ts
 - Mientras no se agreguen, esas dos migraciones no están en ningún plan y la prueba de cobertura las delatará en cuanto existan en el repo
+
+### El orden de las migraciones del cierre
+
+Escrito el 21 de diciembre de 2026. Las catorce primeras se escribieron para aplicarse juntas y el paso 15 se sumó el 22 de diciembre. Cada una pide el sí de Ricardo. 20270118000001_stale_checkouts va antes de la primera. 20270122000004_student_emails sería una más, solo si Ricardo la aprueba. Antes de empezar va un respaldo de la base y el trabajo sql del CI en verde. Se aplica una, se comprueba y solo entonces sigue la otra.
+
+| Paso | Migración | Qué pide antes |
+|---|---|---|
+| 1 | 20270201000001_replace_pending_checkout | 20270118000001_stale_checkouts justo antes, sin nada en medio, y las funciones de cobro ya publicadas |
+| 2 | 20270202000001_video_swap_when_ready | Va con su plan, deploy/video.json |
+| 3 | 20270202000002_refund_mixed_videos | Va con su plan, deploy/video-refunds.json |
+| 4 | 20270203000001_rate_limits | Nada. Las funciones con tope funcionan igual antes de aplicarla |
+| 5 | 20270203000002_security_alerts | send-emails ya publicada desde la rama unida |
+| 6 | 20270203000003_public_surface | Nada. Si ejecutar-en-sql-editor.sql se vuelve a correr, después va esta |
+| 7 | 20270203000004_direct_writes_closed | Nada |
+| 8 | 20270203000006_active_device_never_null | Nada. No depende de las otras de seguridad |
+| 9 | 20270203000007_rate_limit_actions | El paso 4. Si 20270203000001 se vuelve a correr, después va esta |
+| 10 | 20270204000001_coupon_with_credits | El paso 1. Si se aprueba 20270122000004_student_emails, va antes de este paso |
+| 11 | 20270204000002_credits_wait_for_refunds | El paso 10, justo antes |
+| 12 | 20270205000001_student_dates | Nada |
+| 13 | 20270206000001_royalty_taxes | Nada. Va antes que la página |
+| 14 | 20270203000005_default_privileges | Todas las de arriba |
+| 15 | 20270207000001_video_sweep | El paso 2. Va con su plan, deploy/video-sweep.json. Trae todos sus permisos escritos, así que va bien antes o después del paso 14 |
+
+**Regla.** Todas van por su número. La única excepción es 20270203000005_default_privileges, que se aplica después de 20270206000001. Desde que esa se aplica, cada tabla, vista o función nueva tiene que traer sus permisos escritos.
+
+deploy/a2.json lleva este mismo orden y supabase/tests/lib/db.sh lo repite, así el CI prueba lo mismo que se va a aplicar. scripts/deploy/coverage.test.ts falla si uno de los dos cambia.
 
 ### El camino en dos pasadas
 

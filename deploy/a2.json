@@ -387,6 +387,30 @@
       "note": "Una clase con unas partes en Bunny y otras en YouTube cuenta como desconocida en la regla de devoluciones, así que esas solicitudes las revisa una persona. Redefine con la misma firma course_order_watch_stats de 20270110000001 y repone su revoke. No toca cobros, órdenes, saldos ni solicitudes, no crea tablas y es idempotente. Está aquí para que este plan se pueda volver a correr, porque redefine una función de course_approval. Para aplicarla sola se usa el plan video-refunds. Sin aplicar. Pide el sí de Ricardo"
     },
     {
+      "file": "supabase/migrations/20270203000001_rate_limits.sql",
+      "note": "Tope de peticiones por cuenta. Crea rate_limit_counters, cerrada a la API, y take_rate_limit(p_action, p_max, p_window), que cuenta con auth.uid() y solo ejecuta quien tiene sesión. La llaman las funciones de supabase/functions/_shared/rateLimit.ts con el token de quien pide. Si todavía no está aplicada, esas funciones dejan pasar y lo anotan, así que el orden con ellas no importa. Solo agrega y es idempotente. Lo que hace lo revisa rate_limits_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270203000002_security_alerts.sql",
+      "note": "Cada alerta de admin_alerts encola un correo security_alert, máximo uno por cuenta, tipo y hora, y nacen alertas por cambio de rol, de feature_flags, de precio, de correo de una cuenta y por accesos dados en lote. La cuenta que recibe sale del ajuste alert_emails, que nace vacío, así que aplicarla no manda correos. Va DESPUÉS de publicar send-emails con email.ts nuevo, porque la versión anterior no conoce el tipo y marca el correo como saltado. Si el correo o la alerta fallan, el cambio que los causó se guarda igual. Es idempotente. Lo que hace lo revisa security_alerts_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270203000003_public_surface.sql",
+      "note": "Lo que se ve y se llama sin cuenta. Baja waitlist_limits a 15 por red y 300 en total solo si siguen en 60 y 5000, deja ocho ajustes internos de platform_settings solo para el administrador, redefine report_client_error de 20270116000901 con la misma firma y un cupo aparte sin sesión y otro por red, y le quita a anon is_admin, current_app_role y avatar_owner. Si 20270116000901 o supabase/manual/ejecutar-en-sql-editor.sql se vuelven a correr, después va esta. Es idempotente. Lo que hace lo revisa public_surface_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270203000004_direct_writes_closed.sql",
+      "note": "Quita permisos de tabla que nadie usa. Escribir directo en events, decks, notes, cards y ai_artifacts, todo lo de anon en siete tablas privadas, y truncate, references y trigger en todo public. La página escribe con sync_push_events y el servidor con service_role, que no cambian. Sin tablas, funciones ni datos, y es idempotente. Lo que hace lo revisa direct_writes_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270203000006_active_device_never_null.sql",
+      "note": "is_active_device contesta siempre sí o no, y release_my_device hace la misma comparación. Cambia una línea de cada una, con la misma firma y los mismos permisos. No depende de las demás. Si 20261008000001 o 20261201000001 se vuelven a correr, después va esta. Es idempotente. Lo que hace lo revisa active_device_never_null_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270203000007_rate_limit_actions.sql",
+      "note": "Suma seis acciones a la lista cerrada de take_rate_limit, las de lesson-video-status, lesson-file-upload, create-course-checkout, create-plan-checkout, course-refund y ai-proxy. Misma firma, mismo cuerpo y mismos permisos. Va después de 20270203000001 y, si esa se vuelve a correr, después va esta. No toca tablas ni datos y es idempotente. Lo que hace lo revisa rate_limits_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
       "file": "supabase/migrations/20270204000001_coupon_with_credits.sql",
       "note": "Cupón y créditos en la misma compra, hasta llegar a 0. Suma credit_split (interna, la cuenta en centavos) y redefine con la misma firma credit_settings (acepta maxSharePercent hasta 100), credit_apply_to_lines, course_cart_lines, quote_course_cart, open_course_checkout, course_checkout_json, settle_course_checkout, admin_resolve_course_refund, course_refund_request_email, course_order_reversal_email y sales_rows. Cambia las reglas orders_amounts y course_checkouts_amounts para aceptar un cobro de 0 cubierto con créditos, y suma credits a las formas de devolver. Solo afloja reglas, así que las filas que ya existen las cumplen. No toca datos ni el ajuste, y es idempotente. ORDEN. Va después de 20270118000001 y de 20270201000001. send-emails, create-cart-checkout y la página se publican antes de subir el tope con supabase/manual/creditos-hasta-el-total.sql. Desde que se aplica, un cupón y los créditos ya se juntan con el tope que esté guardado. Si 20270109000001, 20270111000001, 20270115000001, 20270118000001, 20270122000004 o 20270201000001 se vuelven a correr, después va esta. Su archivo no lleva comprobación al final, lo que hace lo revisa coupon_with_credits_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo. Pasos en docs/cierre/partes/creditos.md"
     },
@@ -409,6 +433,10 @@
     {
       "file": "supabase/migrations/20270206000001_royalty_taxes.sql",
       "note": "La regalía sin IVA y el reporte del mes para el contador. Agrega la tabla platform_tax_terms (la tasa de IVA que ya viene adentro del precio y dos retenciones que solo informan, con la fecha desde la que valen y quién las cambió, y solo se agrega), royalty_tax_settings, royalty_tax_history, sales_tax_rows y royalty_report_rows (internas), admin_royalty_taxes, admin_set_royalty_taxes y admin_royalty_report para el panel, e instr_royalty_by_month para el instructor. Redefine con la misma firma sales_royalty_rows y admin_sales_by_instructor de 20270111000001 e instr_earnings_by_month de 20270121000004. No redefine sales_rows ni ninguna otra función compartida. No borra datos y es idempotente. No escribe commission_ledger ni credit_ledger. Si 20270111000001 o 20270121000004 se vuelven a correr, después va esta. No hay que volver a publicar ninguna Edge Function. Va antes que la página. Sin la migración, Mis ventas enseña lo cobrado y la tarjeta del reporte avisa que llega con la próxima actualización del servidor. Efecto al aplicarla. La regalía y lo que le toca al instructor bajan, porque ya no llevan el IVA. Cada venta usa la tasa vigente el día en que se cobró, así que un cambio no mueve los meses pasados. Con la tasa en 0 la cuenta queda como antes desde ese mes. Su archivo no lleva comprobación al final, lo que hace lo revisa royalty_taxes_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270203000005_default_privileges.sql",
+      "note": "Lo nuevo de public nace cerrado para anon y authenticated. No cambia nada de lo que ya existe. Va después de 20270206000001, y es la única que no sigue su número. Desde que se aplica, cada migración que cree una tabla, una vista o una función da sus permisos a mano. Es idempotente. Lo que hace lo revisa default_privileges_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
     },
     {
       "file": "supabase/migrations/20270207000001_video_sweep.sql",

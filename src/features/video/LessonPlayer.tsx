@@ -629,6 +629,7 @@ export function LessonPlayer({
           description={text.states[view.reason].description}
           {...(view.reason === 'failed' ||
           view.reason === 'not_configured' ||
+          view.reason === 'rate_limited' ||
           view.reason === 'device'
             ? {
                 onRetry: () => {

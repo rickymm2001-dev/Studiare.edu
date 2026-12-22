@@ -27,6 +27,8 @@ export const PAUSE_EFFECTS: Readonly<Record<string, PauseEffect>> = {
   course_access_expiring: 'retries',
   // request_invoice (20261022000003) y el alta de la lista de espera (20270114000001) encolan sin revisar
   invoice_requested: 'waits',
+  // Cada alerta nueva encola el suyo, uno por tipo y hora (20270203000002)
+  security_alert: 'waits',
   waitlist_early_code: 'waits',
   // Devoluciones, acceso dado a mano y aviso de apertura (20270122000004). Se encolan aunque su tipo esté en pausa
   course_refund_resolved: 'waits',

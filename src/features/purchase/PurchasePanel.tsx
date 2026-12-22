@@ -69,6 +69,7 @@ function cartFailureText(reason: CartCheckoutFailureReason): string {
     case 'already_owned':
     case 'pending_overlap':
     case 'not_configured':
+    case 'rate_limited':
     case 'unsafe_url':
     case 'price_changed':
     case 'min_charge':
