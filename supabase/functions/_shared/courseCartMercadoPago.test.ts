@@ -355,8 +355,22 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
         'POST /v1/orders',
         `POST /v1/orders/${ORD}/cancel`,
       ]);
-      expect(mp.calls[1]?.idempotency).toBe(`cancel-${ORD}`);
+      expect(mp.calls[1]?.idempotency).toBe(`cancel-${ORD}-${String(NOW)}`);
     }
+  });
+
+  it('cada intento de cancelar una order lleva su propia llave de idempotencia', async () => {
+    const mp = fakeMercadoPago({
+      [`GET /v1/orders/${ORD}`]: orderAged(90),
+      [`POST /v1/orders/${ORD}/cancel`]: 409,
+    });
+    for (const later of [0, 5000]) {
+      const db = fakeRpc({ open_course_checkout: withOrder() });
+      const deps = { ...checkoutDeps(db.rpc, mp.fetch), now: () => NOW + later };
+      await handleCreateCartCheckout(post(body()), deps);
+    }
+    const keys = mp.calls.filter((c) => c.method === 'POST').map((c) => c.idempotency);
+    expect(keys).toEqual([`cancel-${ORD}-${String(NOW)}`, `cancel-${ORD}-${String(NOW + 5000)}`]);
   });
 
   it('no manda una compra cuyos renglones no suman el total de la base', async () => {
@@ -474,24 +488,116 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
     expect(db.calls.map((c) => c.name)).toEqual(['open_course_checkout']);
   });
 
-  it('una order cancelada o vencida cierra la compra y abre otra, y si ya no se pudo cerrar contesta pendiente', async () => {
-    for (const status of ['canceled', 'expired', 'failed']) {
+  it('una order cancelada o vencida cierra la compra y abre otra, también si su aviso la cerró primero', async () => {
+    for (const status of ['canceled', 'expired']) {
+      for (const closedHere of [true, false]) {
+        const db = fakeRpc({
+          open_course_checkout: [withOrder(), opened({ checkout_id: CHECKOUT_2 })],
+          close_cart_for_session: okData(closedHere),
+          attach_cart_session: okData(true),
+        });
+        const mp = fakeMercadoPago({
+          [`GET /v1/orders/${ORD}`]: orderAged(10, { status }),
+          'POST /v1/orders': createdOrder({
+            id: ORD_2,
+            checkout_url: CHECKOUT_URL_2,
+            external_reference: `cart:${CHECKOUT_2}`,
+          }),
+        });
+        const response = await handleCreateCartCheckout(
+          post(body()),
+          checkoutDeps(db.rpc, mp.fetch),
+        );
+        expect(await readJson(response)).toEqual({
+          status: 'open',
+          checkoutId: CHECKOUT_2,
+          url: CHECKOUT_URL_2,
+        });
+        expect(mp.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+          `GET /v1/orders/${ORD}`,
+          'POST /v1/orders',
+        ]);
+        expect(db.calls.map((c) => c.name)).toEqual([
+          'open_course_checkout',
+          'close_cart_for_session',
+          'open_course_checkout',
+          'attach_cart_session',
+        ]);
+      }
+    }
+  });
+
+  it('si la compra se pagó entre la cancelación y el cierre, la base dice que ya es suyo', async () => {
+    const db = fakeRpc({
+      open_course_checkout: [
+        withOrder(),
+        okData({ ok: false, reason: 'already_owned', product_id: P1 }),
+      ],
+      close_cart_for_session: okData(false),
+    });
+    const mp = fakeMercadoPago({
+      [`GET /v1/orders/${ORD}`]: orderAged(90),
+      [`POST /v1/orders/${ORD}/cancel`]: { id: ORD, status: 'canceled' },
+    });
+    const response = await handleCreateCartCheckout(post(body()), checkoutDeps(db.rpc, mp.fetch));
+    expect(response.status).toBe(409);
+    expect(await readJson(response)).toMatchObject({ error: 'already_owned' });
+    // No se abrió otra order
+    expect(mp.calls.some((c) => c.method === 'POST' && c.path === '/v1/orders')).toBe(false);
+  });
+
+  it('una order fallida se cancela en Mercado Pago antes de cerrar la compra y abrir otra', async () => {
+    // 200 si la dejó cancelar, 400 si contesta que ya no se puede cancelar y sigue fallida
+    for (const cancelReply of [{ id: ORD, status: 'canceled' }, 400]) {
       const db = fakeRpc({
-        open_course_checkout: withOrder(),
-        close_cart_for_session: okData(false),
+        open_course_checkout: [withOrder(), opened({ checkout_id: CHECKOUT_2 })],
+        close_cart_for_session: okData(true),
+        attach_cart_session: okData(true),
       });
-      const mp = fakeMercadoPago({ [`GET /v1/orders/${ORD}`]: orderAged(10, { status }) });
+      const mp = fakeMercadoPago({
+        [`GET /v1/orders/${ORD}`]: orderAged(10, { status: 'failed' }),
+        [`POST /v1/orders/${ORD}/cancel`]: cancelReply,
+        'POST /v1/orders': createdOrder({
+          id: ORD_2,
+          checkout_url: CHECKOUT_URL_2,
+          external_reference: `cart:${CHECKOUT_2}`,
+        }),
+      });
       const response = await handleCreateCartCheckout(post(body()), checkoutDeps(db.rpc, mp.fetch));
       expect(await readJson(response)).toEqual({
-        status: 'pending_payment',
-        checkoutId: CHECKOUT,
-        method: 'mercadopago',
+        status: 'open',
+        checkoutId: CHECKOUT_2,
+        url: CHECKOUT_URL_2,
       });
-      expect(mp.calls.map((c) => c.method)).toEqual(['GET']);
-      expect(db.calls.map((c) => c.name)).toEqual([
-        'open_course_checkout',
-        'close_cart_for_session',
+      expect(mp.calls.slice(0, 2).map((c) => `${c.method} ${c.path}`)).toEqual([
+        `GET /v1/orders/${ORD}`,
+        `POST /v1/orders/${ORD}/cancel`,
       ]);
+      expect(db.calls[1]).toEqual({
+        name: 'close_cart_for_session',
+        args: { p_checkout: CHECKOUT, p_session: ORD, p_status: 'expired' },
+      });
+    }
+  });
+
+  it('una order fallida que Mercado Pago no pudo cancelar, o que se pagó al cancelarla, no se cierra', async () => {
+    for (const [cancelReply, after] of [
+      [500, 'failed'],
+      [429, 'failed'],
+      [400, 'processed'],
+      [new TypeError('red'), 'failed'],
+    ] as [Route, string][]) {
+      const db = fakeRpc({ open_course_checkout: withOrder() });
+      const mp = fakeMercadoPago({
+        [`GET /v1/orders/${ORD}`]: [
+          orderAged(10, { status: 'failed' }),
+          orderAged(10, { status: after }),
+        ],
+        [`POST /v1/orders/${ORD}/cancel`]: cancelReply,
+      });
+      const response = await handleCreateCartCheckout(post(body()), checkoutDeps(db.rpc, mp.fetch));
+      expect(response.status).toBe(502);
+      expect(db.calls.map((c) => c.name)).toEqual(['open_course_checkout']);
     }
   });
 
@@ -509,6 +615,52 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
       expect(mp.calls.map((c) => c.method)).toEqual(['GET']);
       expect(db.calls.map((c) => c.name)).toEqual(['open_course_checkout']);
     }
+  });
+
+  it('una ficha por pagar de la misma compra lo dice, y con el sí del alumno se cancela y abre otra', async () => {
+    const waiting = orderAged(120, {
+      status: 'action_required',
+      status_detail: 'waiting_payment',
+    });
+    let db = fakeRpc({ open_course_checkout: withOrder() });
+    let mp = fakeMercadoPago({ [`GET /v1/orders/${ORD}`]: waiting });
+    let response = await handleCreateCartCheckout(post(body()), checkoutDeps(db.rpc, mp.fetch));
+    expect(await readJson(response)).toEqual({
+      status: 'pending_payment',
+      checkoutId: CHECKOUT,
+      method: 'mercadopago',
+      voucher: true,
+    });
+    expect(mp.calls.map((c) => c.method)).toEqual(['GET']);
+
+    db = fakeRpc({
+      open_course_checkout: [withOrder(), opened({ checkout_id: CHECKOUT_2 })],
+      close_cart_for_session: okData(true),
+      attach_cart_session: okData(true),
+    });
+    mp = fakeMercadoPago({
+      [`GET /v1/orders/${ORD}`]: waiting,
+      [`POST /v1/orders/${ORD}/cancel`]: { id: ORD, status: 'canceled' },
+      'POST /v1/orders': createdOrder({
+        id: ORD_2,
+        checkout_url: CHECKOUT_URL_2,
+        external_reference: `cart:${CHECKOUT_2}`,
+      }),
+    });
+    response = await handleCreateCartCheckout(
+      post({ ...body(), discardCheckoutId: CHECKOUT }),
+      checkoutDeps(db.rpc, mp.fetch),
+    );
+    expect(await readJson(response)).toEqual({
+      status: 'open',
+      checkoutId: CHECKOUT_2,
+      url: CHECKOUT_URL_2,
+    });
+    expect(db.calls[1]?.args).toEqual({
+      p_checkout: CHECKOUT,
+      p_session: ORD,
+      p_status: 'canceled',
+    });
   });
 
   it('una compra con una preferencia de antes del cambio se cierra y se abre otra con Orders', async () => {
@@ -972,6 +1124,30 @@ describe('aviso de una order del carrito con Mercado Pago', () => {
     }
   });
 
+  it('sin fecha en la ficha, el vencimiento sale de la duración contada desde que se creó la order', async () => {
+    for (const [payment, order] of [
+      [{ expiration_time: 'P3D' }, {}],
+      [{ expiration_time: 'PT72H' }, {}],
+      [{}, { expiration_time: 'P3D' }],
+    ] as const) {
+      const run = webhookDeps(
+        getOrder({
+          status: 'action_required',
+          status_detail: 'waiting_payment',
+          created_date: '2026-12-10T10:00:00.000Z',
+          ...order,
+          transactions: { payments: [{ id: 'PAY1', status: 'action_required', ...payment }] },
+        }),
+        { note_mercadopago_cart_pending: okData(true) },
+      );
+      await handleMercadoPagoWebhook(orderNotice(ORD), run.deps);
+      expect(run.db.calls[0]?.args).toEqual({
+        p_checkout: CHECKOUT,
+        p_expires_at: '2026-12-13T10:00:00.000Z',
+      });
+    }
+  });
+
   it('una tarjeta con 3DS por confirmar, una order creada o fallida no cambian la compra', async () => {
     for (const [status, detail] of [
       ['action_required', 'pending_challenge'],
@@ -989,12 +1165,15 @@ describe('aviso de una order del carrito con Mercado Pago', () => {
   it('cancelada o vencida cierra la compra como vencida', async () => {
     for (const status of ['canceled', 'expired']) {
       const run = webhookDeps(getOrder({ status, status_detail: status }), {
-        close_mercadopago_cart: okData(true),
+        close_cart_for_session: okData(true),
       });
       const reply = await handleMercadoPagoWebhook(orderNotice(ORD), run.deps);
       expect(await reply.text()).toBe('Cerrada');
       expect(run.db.calls).toEqual([
-        { name: 'close_mercadopago_cart', args: { p_checkout: CHECKOUT, p_status: 'expired' } },
+        {
+          name: 'close_cart_for_session',
+          args: { p_checkout: CHECKOUT, p_session: ORD, p_status: 'expired' },
+        },
       ]);
     }
   });

@@ -101,6 +101,8 @@ pg_migrate() {
   # lista y no puede entrar antes que esta sin quitar primero my_course_support, porque cambió lo que devuelve
   # 20270122000005_opening_tools tampoco redefine nada. Vuelve a armar el CHECK de la bitácora con los tipos que ya
   # tenga y repone sus funciones, así que se repite sin daño
+  # 20270201000001_replace_pending_checkout va al final, porque 20270115000001, 20270118000001 y 20270122000002 traen la
+  # versión anterior de quote_course_cart, de open_course_checkout y la limpieza, y de los avisos de un cobro por atender
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -199,7 +201,10 @@ pg_migrate() {
     20270122000003_course_payment_recheck \
     20270122000004_student_emails \
     20270122000006_support_and_people_fixes \
-    20270122000005_opening_tools; do
+    20270122000005_opening_tools \
+    20270201000001_replace_pending_checkout \
+    20270204000001_coupon_with_credits \
+    20270204000002_credits_wait_for_refunds; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Las piezas con delete o drop que se pegan a mano en el proyecto real también tienen que correr limpias

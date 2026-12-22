@@ -122,7 +122,7 @@ export function MyCreditsCard({ load = defaultLoad }: { load?: LoadMyCredits }) 
         {nextExpiry ? (
           <li>{text.nextExpiry(formatCredits(nextExpiry.amountMxn), dayOf(nextExpiry.on))}</li>
         ) : null}
-        <li>{text.rules(rules.maxSharePercent, rules.expiresMonths)}</li>
+        <li>{text.rules(rules.maxSharePercent, rules.expiresMonths, rules.withCoupon)}</li>
       </ul>
       <h3 className="mt-4 font-semibold">{text.historyTitle}</h3>
       {data.rows.length === 0 ? (

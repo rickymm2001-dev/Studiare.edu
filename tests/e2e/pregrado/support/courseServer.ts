@@ -18,11 +18,12 @@ import {
   type WorldProduct,
   type WorldQuiz,
 } from './courseWorld';
+import { creditSplit } from './creditMath';
 
 export type GrantScope = 'lesson' | 'block' | 'subject' | 'tools' | 'all_courses' | 'ai';
 export type OrderState =
   'pending' | 'paid' | 'expired' | 'failed' | 'canceled' | 'refunded' | 'disputed';
-export type OrderMethod = 'card' | 'oxxo' | 'spei';
+export type OrderMethod = 'card' | 'oxxo' | 'spei' | 'mercadopago';
 
 export interface Grant {
   id: string;
@@ -112,6 +113,8 @@ export interface CartCheckout {
   orderIds: string[];
   method: OrderMethod;
   couponCode: string | null;
+  /** El alumno ya sacó una ficha de OXXO o una transferencia en la pasarela y no la ha pagado */
+  voucher?: boolean;
 }
 
 export interface CourseServer {
@@ -123,6 +126,8 @@ export interface CourseServer {
   setOxxoMax(mxn: number | null): void;
   /** El saldo de créditos por invitar. null los apaga, como la bandera del servidor */
   setCredits(mxn: number | null): void;
+  /** Qué parte cubren los créditos y el cobro mínimo de una compra, en pesos. Por omisión 50 y sin mínimo */
+  setCreditRules(rules: { maxSharePercent?: number; minChargeMxn?: number | null }): void;
   refunds: RefundRequest[];
   alerts: AlertRow[];
   promoters: Promoter[];
@@ -225,6 +230,8 @@ export async function installCourseServer(
   let cartOxxoMaxMxn: number | null = null;
   // Los créditos por invitar del alumno. null es la bandera apagada en el servidor
   let creditsMxn: number | null = null;
+  let creditShare = 50;
+  let cartMinChargeMxn: number | null = null;
   const refunds: RefundRequest[] = [];
   const alerts: AlertRow[] = [];
   const promoters: Promoter[] = [];
@@ -513,7 +520,7 @@ export async function installCourseServer(
         kind: productOf(order.productId)?.kind ?? 'subject',
         title: orderTitle(order),
         list_price_mxn: order.listPriceMxn,
-        credits_applied_mxn: 0,
+        credits_applied_mxn: order.creditsMxn ?? 0,
         charged_mxn: order.chargedMxn,
         method: order.method,
         status: order.status,
@@ -1070,7 +1077,7 @@ export async function installCourseServer(
       kind: productOf(order.productId)?.kind ?? 'subject',
       title: orderTitle(order),
       list_price_mxn: order.listPriceMxn,
-      credits_applied_mxn: 0,
+      credits_applied_mxn: order.creditsMxn ?? 0,
       charged_mxn: order.chargedMxn,
       method: order.method,
       status: order.status,
@@ -1517,43 +1524,54 @@ export async function installCourseServer(
         discount_mxn: discount,
         charged_mxn: list - discount,
         credits_mxn: 0,
-        list_cents: list * 100,
+        list_cents: Math.round(list * 100),
         discount_cents: discount * 100,
-        amount_cents: (list - discount) * 100,
+        amount_cents: Math.round((list - discount) * 100),
       };
     });
     const sum = (pick: (line: (typeof lines)[number]) => number) =>
       lines.reduce((total, line) => total + pick(line), 0);
-    // Hasta la mitad de cada curso, nunca con un cupón
+    // Sobre lo que queda después del cupón, con la misma cuenta que credit_split
     const balance = creditsMxn ?? 0;
-    let left = coupon ? 0 : balance;
-    const uses = lines.map((line) => {
-      const use = Math.min(left, Math.floor(line.charged_mxn / 2));
-      left -= use;
-      return use;
+    const minCharge = cartMinChargeMxn === null ? null : Math.round(cartMinChargeMxn * 100);
+    const split = creditSplit({
+      net: lines.map((line) => line.amount_cents),
+      available: Math.round(balance * 100),
+      share: creditShare,
+      minLine: null,
+      minCharge,
     });
-    const usable = uses.reduce((total, use) => total + use, 0);
-    const applied = useCredits ? usable : 0;
+    const net = sum((line) => line.amount_cents);
+    const credits =
+      creditsMxn === null
+        ? {}
+        : {
+            credits: {
+              available_mxn: balance,
+              usable_mxn: split.total / 100,
+              max_share_percent: creditShare,
+              limited_by_min: split.limited,
+              min_charge_mxn: cartMinChargeMxn,
+            },
+          };
+    // Un total bajo el mínimo solo sigue si los créditos lo dejan en 0
+    if (minCharge !== null && net < minCharge && !(useCredits && split.total === net)) {
+      return reject({ reason: 'min_charge', min_charge_mxn: cartMinChargeMxn, ...credits });
+    }
+    const applied = useCredits ? split.total / 100 : 0;
     if (applied > 0) {
       lines.forEach((line, index) => {
-        line.credits_mxn = uses[index] ?? 0;
-        line.charged_mxn -= line.credits_mxn;
-        line.amount_cents = line.charged_mxn * 100;
+        const use = split.use[index] ?? 0;
+        line.credits_mxn = use / 100;
+        line.amount_cents -= use;
+        line.charged_mxn = line.amount_cents / 100;
       });
     }
     return {
       ok: true,
       lines,
       credits_total_mxn: applied,
-      ...(creditsMxn === null
-        ? {}
-        : {
-            credits: {
-              available_mxn: balance,
-              usable_mxn: usable,
-              max_share_percent: 50,
-            },
-          }),
+      ...credits,
       list_total_mxn: sum((l) => l.list_mxn),
       discount_total_mxn: sum((l) => l.discount_mxn),
       charged_total_mxn: sum((l) => l.charged_mxn),
@@ -1636,7 +1654,8 @@ export async function installCourseServer(
               percent: 10,
               available_after_days: 7,
               expires_months: 12,
-              max_share_percent: 50,
+              max_share_percent: creditShare,
+              with_coupon: true,
             },
             summary: {
               available_mxn: creditsMxn,
@@ -1808,7 +1827,8 @@ export async function installCourseServer(
   const cartCheckout = (caller: Caller | null, body: Record<string, unknown>) => {
     const user = requireUser(caller);
     const method = body.method as OrderMethod;
-    if (!['card', 'oxxo', 'spei'].includes(method)) throw new RpcFailure(400, { error: 'invalid' });
+    if (!['card', 'oxxo', 'spei', 'mercadopago'].includes(method))
+      throw new RpcFailure(400, { error: 'invalid' });
     const ids = Array.isArray(body.productIds) ? body.productIds.map(String) : [];
     const quote = cartQuote(
       user.userId,
@@ -1842,6 +1862,23 @@ export async function installCourseServer(
     ) {
       throw new RpcFailure(409, { error: 'method_limit' });
     }
+    // Como el servidor. Una compra en espera con alguno de estos cursos se cancela y se reemplaza. Si espera una ficha
+    // sin pagar, solo cuando el alumno la descarta
+    for (const previous of checkouts.filter((row) => row.userId === user.userId)) {
+      const mine = orders.filter((order) => previous.orderIds.includes(order.id));
+      const blocks = mine.some(
+        (order) => order.status === 'pending' && ids.includes(order.productId),
+      );
+      if (!blocks) continue;
+      if (previous.voucher && body.discardCheckoutId !== previous.id) {
+        throw new RpcFailure(409, {
+          error: 'pending_overlap',
+          checkoutId: previous.id,
+          voucher: true,
+        });
+      }
+      for (const order of mine) order.status = 'canceled';
+    }
     const checkoutId = randomUUID();
     const orderIds = (
       quote.lines as { product_id: string; charged_mxn: number; credits_mxn: number }[]
@@ -1863,11 +1900,24 @@ export async function installCourseServer(
       method,
       couponCode: (quote.coupon_code as string | null) ?? null,
     });
+    // El cupón y los créditos cubrieron todo. Como el servidor, queda pagada con su acceso y no se abre ninguna pasarela
+    if (quote.amount_cents === 0) {
+      for (const order of orders.filter((row) => orderIds.includes(row.id))) payOrder(order);
+      creditsMxn = (creditsMxn ?? 0) - Number(quote.credits_total_mxn);
+      return { status: 'paid', checkoutId };
+    }
     if (method === 'card') {
       return {
         status: 'open',
         checkoutId,
         url: `https://checkout.stripe.com/c/pay/cs_test_simulada_${checkoutId}`,
+      };
+    }
+    if (method === 'mercadopago') {
+      return {
+        status: 'open',
+        checkoutId,
+        url: `https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=simulada-${checkoutId}`,
       };
     }
     return { status: 'pending_payment', checkoutId, method };
@@ -2151,6 +2201,15 @@ export async function installCourseServer(
         '</script></body></html>',
     });
   });
+  // La página de Mercado Pago, simulada. Nunca se sale a Mercado Pago
+  await context.route('https://www.mercadopago.com.mx/**', async (route) => {
+    calls.push({ kind: 'function', name: 'mercadopago-checkout', body: route.request().url() });
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><html lang="es"><head><title>Mercado Pago simulado</title></head><body><h1>Mercado Pago simulado</h1></body></html>',
+    });
+  });
   // La página de pago de Stripe, simulada. Nunca se sale a Stripe
   await context.route('https://checkout.stripe.com/**', async (route) => {
     calls.push({ kind: 'function', name: 'stripe-checkout', body: route.request().url() });
@@ -2171,6 +2230,10 @@ export async function installCourseServer(
     },
     setCredits: (mxn) => {
       creditsMxn = mxn;
+    },
+    setCreditRules: (rules) => {
+      if (rules.maxSharePercent !== undefined) creditShare = rules.maxSharePercent;
+      if (rules.minChargeMxn !== undefined) cartMinChargeMxn = rules.minChargeMxn;
     },
     refunds,
     alerts,

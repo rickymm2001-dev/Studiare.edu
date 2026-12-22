@@ -317,7 +317,7 @@ Pruebas que lo cuidan (scripts/deploy)
 - **20270115000001_referral_credits.sql.** Créditos por invitar (E3). Nace apagada, porque pide la bandera referralRewards. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final. El orden es la migración, luego create-cart-checkout, y al final la bandera y la página. Los pasos están en docs/CREDITOS.md y piden el sí de Ricardo
 - **20270116000001_course_support.sql.** Seguimiento por WhatsApp y sesión semanal en Google Meet (Bioquímica y Biología celular). Solo agrega tablas y funciones. Nace apagada, porque pide la bandera courseSupport. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final. El orden es la migración, luego la bandera, y al final el instructor llena su panel. Aplicada a la base real y bandera prendida el 16 de diciembre de 2026 con el sí de Ricardo, funciones verificadas contra la copia local
 - **20270118000001_stale_checkouts.sql.** Compras abandonadas. Redefine open_course_checkout con la misma firma, agrega close_stale_instant_checkouts y programa el trabajo compras-vencidas en pg_cron cada 15 minutos. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final. No pide volver a publicar ninguna Edge Function. La limpieza cierra la tarjeta de Stripe vencida hace más de una hora, Mercado Pago vencido hace más de tres días y lo que nunca ligó sesión con más de dos horas. Escrita y sin aplicar. Pide el sí de Ricardo. Antes de aplicarla son requisito las dos cosas
-  - El webhook de Stripe publicado de nuevo y una compra de prueba completa por cada forma de pago (tarjeta, OXXO y SPEI de Stripe, y Mercado Pago), cada una con su aviso recibido. Un pago que se confirme después del cierre queda como incidente paid_after_close y sin acceso
+  - El webhook de Stripe publicado de nuevo y una compra de prueba completa por cada forma de pago que se ofrece (Apple Pay, Google Pay, y Mercado Pago con tarjeta, OXXO y SPEI), cada una con su aviso recibido. Un pago que se confirme después del cierre queda como incidente paid_after_close y sin acceso
   - Revisar en Stripe y en Mercado Pago las órdenes pendientes actuales antes de la primera corrida, porque el cierre no se deshace. Esta consulta de solo lectura da lo que se cerraría
 
   ```sql
@@ -362,7 +362,7 @@ Pruebas que lo cuidan (scripts/deploy)
   limit 20;
   ```
 
-- **20270122000003_course_payment_recheck.sql y la Edge Function course-payment-recheck.** Aplicada a la base real el 2026-12-18. Volver a consultar el pago de una compra del carrito que se quedó pendiente. Solo el aviso de la pasarela liquida una compra, así que si un aviso de Stripe o de Mercado Pago se pierde, el alumno pagó y la compra sigue pendiente. Desde el detalle de la compra, en Ventas, el administrador oprime «Volver a consultar el pago», la función le pregunta a la pasarela y, si ya está pagada, la liquida por el mismo camino que el aviso (settle_course_checkout, con el monto y la moneda que dice la pasarela). La migración va al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y en la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. La función va al final de functions de a2 y de la lista de plans.test.ts. Escritas, sin aplicar y sin publicar. Las dos piden el sí de Ricardo
+- **20270122000003_course_payment_recheck.sql y la Edge Function course-payment-recheck.** Aplicada a la base real el 2026-12-18. Volver a consultar el pago de una compra del carrito que se quedó pendiente. Solo el aviso de la pasarela liquida una compra, así que si un aviso de Stripe o de Mercado Pago se pierde, el alumno pagó y la compra sigue pendiente. Desde el detalle de la compra, en Ventas, el administrador oprime «Volver a consultar el pago», la función le pregunta a la pasarela y, si ya está pagada, la liquida por el mismo camino que el aviso (settle_course_checkout, con el monto y la moneda que dice la pasarela). También sirve en una compra vencida, fallida o cancelada. Si la pasarela tiene el pago queda en Cobros por revisar, sin dar el acceso solo. La migración va al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y en la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. La función va al final de functions de a2 y de la lista de plans.test.ts. Escritas, sin aplicar y sin publicar. Las dos piden el sí de Ricardo
   - Qué agrega la migración. El tipo payment_rechecked en la bitácora del panel, admin_begin_payment_recheck (con la sesión del administrador, pide course_admin_gate y deja el renglón de la bitácora antes de hablar con la pasarela) y course_payment_recheck_target (la pasarela, la sesión o la order guardada, el estado y el vencimiento, solo con la llave de servicio). Solo agrega, sin drop de tablas ni delete, y no redefine nada
   - Qué secretos usa la función. STRIPE_SECRET_KEY y MERCADOPAGO_ACCESS_TOKEN, los mismos que ya tienen payment-webhook-stripe, payment-webhook-mercadopago y create-cart-checkout. No hay secreto nuevo que poner. Solo lee de la pasarela (la sesión de Checkout en Stripe y la order en Mercado Pago), nunca cobra ni devuelve. Sin la llave de la pasarela de esa compra contesta not_configured
   - Se publica con verify_jwt en true, como course-refund
@@ -530,6 +530,42 @@ Pruebas que lo cuidan (scripts/deploy)
     has_function_privilege('anon', 'public.admin_notify_upcoming_open(uuid, text)', 'execute') as anonimo_avisa,
     has_function_privilege('authenticated', 'public.claim_email_batch(integer)', 'execute') as sesion_reclama_la_cola,
     has_function_privilege('service_role', 'public.claim_email_batch(integer)', 'execute') as servidor_reclama_la_cola;
+- **20270204000001_coupon_with_credits.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. El código de descuento y los créditos en la misma compra, hasta llegar a 0. Al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final
+  - Orden. Va después de 20270118000001 y de 20270201000001. El tope del 100 por ciento no está aquí. Se sube aparte y al final con supabase/manual/creditos-hasta-el-total.sql, ya con send-emails, create-cart-checkout y la página publicadas
+  - Efecto al aplicarla. Un cupón y los créditos ya se juntan, con el tope que esté guardado. Con el tope de hoy, la mitad de lo que queda después del cupón, nadie llega a 0
+  - Si 20270109000001, 20270111000001, 20270115000001, 20270118000001, 20270122000004 o 20270201000001 se vuelven a correr, después va esta
+  - Los pasos, el riesgo y cómo deshacerla están en docs/cierre/partes/creditos.md
+  - Esta consulta de solo lectura confirma, después de aplicarla, que la cuenta sale bien, que el alumno no abre compras por su cuenta y que ninguna compra quedó sin cuadrar. Las cuatro primeras columnas deben salir en verdadero y la última en 0
+
+  ```sql
+  select
+    public.credit_split(array[1000, 500]::bigint[], 1500, 100, 100, 1000) ->> 'total' = '1500' as llega_a_cero,
+    public.credit_split(array[1000, 500]::bigint[], 1400, 100, 100, 1000) ->> 'total' = '500' as respeta_el_minimo,
+    not has_function_privilege('authenticated',
+      'public.open_course_checkout(uuid, uuid[], text, text, bigint, boolean)', 'execute') as el_alumno_no_abre,
+    not has_function_privilege('authenticated',
+      'public.credit_split(bigint[], bigint, numeric, bigint, bigint)', 'execute') as la_cuenta_es_interna,
+    (select count(*) from public.course_checkouts
+      where charged_total_mxn <> list_total_mxn - discount_total_mxn - credits_total_mxn) as compras_sin_cuadrar;
+  ```
+
+- **20270204000002_credits_wait_for_refunds.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. Los créditos no se gastan mientras la compra que los generó se puede devolver. Al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final
+  - Orden. Va enseguida de 20270204000001 y siempre antes de subir el tope a 100. El archivo supabase/manual/creditos-hasta-el-total.sql no cambia nada si falta
+  - 20270122000004 va antes de las dos. Si se aplica o se repite después, regresa los dos correos de devolución a su versión vieja, y entonces hay que volver a correr 20270204000001 y luego esta. Lo mismo si se repiten 20261224000001 o 20270115000001
+  - No toca filas. credit_ledger sigue siendo solo de agregar
+  - Esta consulta de solo lectura lo confirma. Las cinco columnas deben salir en verdadero. Hay que correrla otra vez si algún día se aplica 20270122000004
+
+  ```sql
+  select
+    public.credit_opens_at(now(), now() - interval '7 days', public.course_refund_settings()) > now() as espera_el_plazo,
+    public.credit_opens_at(now() - interval '1 day', now() - interval '8 days', public.course_refund_settings()) <= now()
+      as abre_despues,
+    not has_function_privilege('authenticated', 'public.credit_lots(uuid, uuid)', 'execute') as el_saldo_es_interno,
+    exists (select 1 from pg_trigger where tgname = 'course_checkouts_free_complete') as compra_en_cero_completa,
+    (select bool_and(prosrc like '%withCredits%') from pg_proc where pronamespace = 'public'::regnamespace
+      and proname in ('course_refund_request_email', 'course_order_reversal_email')) as correos_al_dia;
+  ```
+
 - **20270122000006_support_and_people_fixes.sql.** Aplicada a la base real el 2026-12-18. Seguimiento sin sesión en vivo, grupos de estudio que el equipo corrige y el saldo de comisiones como freno de eliminar una cuenta, de la auditoría del 18 de diciembre de 2026. Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/support_and_people_fixes_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo
   - Qué redefine. public_course_support (misma firma, has_live ya solo es verdadero si el curso tiene guardado el enlace de su sesión semanal), account_delete_blocker (el mismo cuerpo de 20270118000003 más el freno has_commission_balance al final) y admin_delete_user (solo suma el texto de ese freno). my_course_support gana una columna al final, has_live, así que se quita y se vuelve a crear con sus permisos
   - Qué agrega. staff_rename_study_group, staff_study_group_members, staff_remove_group_member y staff_dissolve_study_group, con la misma puerta de staff_set_group_live (el instructor del curso o un administrador), nota obligatoria y renglón en la bitácora. Tres tipos nuevos en el CHECK de la bitácora del panel, sumados sin reemplazar la lista

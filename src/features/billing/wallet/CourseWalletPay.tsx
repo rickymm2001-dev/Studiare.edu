@@ -3,7 +3,7 @@
 // (stripeJs.ts) solo entonces.
 //
 // Montarlo es pedir la sesión, y la sesión crea una compra pendiente en el servidor, porque Stripe no pinta los botones
-// sin ella. Por eso quien lo monta lo hace solo cuando el alumno ya eligió «Apple Pay, Google Pay o tarjeta» en la
+// sin ella. Por eso quien lo monta lo hace solo cuando el alumno ya eligió Apple Pay y Google Pay en la
 // lista de formas de pago. Nunca al abrir la pantalla.
 //
 // Cómo funciona. Pide a create-cart-checkout la sesión de tarjeta con ui_mode elements para lo que el alumno ve
@@ -39,11 +39,13 @@ export interface CourseWalletPayProps {
   /** El pago se confirmó. Quien lo montó lleva al resultado de esa compra */
   onPaid: (checkoutId: string) => void;
   /** La compra ya tenía un pago en espera. Quien lo montó lleva a su resultado */
-  onPending: (checkoutId: string) => void;
+  onPending: (checkoutId: string, voucher: boolean) => void;
   /** El servidor no dejó abrir el pago (precio que cambió, cupón, curso que ya tienes...) */
   onFailure: (failure: Failure) => void;
   /** Stripe no mostró ningún botón en este aparato. El botón Ir a pagar de quien lo montó lleva a la página de Stripe */
   onMissing?: () => void;
+  /** Si además se ofrece la página de pago de Stripe (bandera courseStripeHosted). Cambia lo que se dice sin billeteras */
+  hosted?: boolean;
   loadStripeJs?: LoadWalletStripe;
 }
 
@@ -55,6 +57,7 @@ export default function CourseWalletPay({
   onPending,
   onFailure,
   onMissing,
+  hosted = false,
   loadStripeJs = loadWalletStripe,
 }: CourseWalletPayProps) {
   const titleId = useId();
@@ -135,7 +138,7 @@ export default function CourseWalletPay({
       }
       if (session.kind === 'pending_payment') {
         setPhase('blocked');
-        callbacks.current.onPending(session.checkoutId);
+        callbacks.current.onPending(session.checkoutId, session.voucher === true);
         return;
       }
       if (session.kind !== 'wallet' || !stripe) {
@@ -186,6 +189,7 @@ export default function CourseWalletPay({
   }, [problem]);
 
   if (phase === 'blocked') return null;
+  const missing = hosted ? text.hosted : text;
   const empty = phase === 'none' || phase === 'unavailable';
   return (
     <section
@@ -203,7 +207,7 @@ export default function CourseWalletPay({
       </div>
       {empty ? (
         <p role="status" className="m-0 text-sm text-fg-muted">
-          {phase === 'none' ? text.noWallet : text.unavailable}
+          {phase === 'none' ? missing.noWallet : missing.unavailable}
         </p>
       ) : (
         <>

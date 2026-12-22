@@ -32,6 +32,13 @@ const loaded =
     Promise.resolve({ ok: true, refunds });
 
 describe('Devoluciones en Mis cursos', () => {
+  it('una compra cubierta con créditos avisa que regresan créditos y no dinero', async () => {
+    render(<CourseRefundsSection loadRefunds={loaded([row({ chargedMxn: 0 })])} />);
+    fireEvent.click(await screen.findByRole('button', { name: text.askFor('Mediastino') }));
+    expect(screen.getByText(text.confirmBodyCredits)).toBeInTheDocument();
+    expect(screen.queryByText(text.confirmBody)).toBeNull();
+  });
+
   it('ofrece pedir la devolución solo cuando el servidor lo permite', async () => {
     render(
       <CourseRefundsSection

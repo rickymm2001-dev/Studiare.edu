@@ -91,7 +91,11 @@ export interface CourseSessionInput {
   nowMs: number;
 }
 
-export const PAYMENT_METHOD_TYPE = { card: 'card', oxxo: 'oxxo', spei: 'customer_balance' } as const;
+export const PAYMENT_METHOD_TYPE = {
+  card: 'card',
+  oxxo: 'oxxo',
+  spei: 'customer_balance',
+} as const;
 
 /** El aviso junto al botón de pagar. Sin cifras, que salen de la orden */
 export function courseNoticeText(method: CourseMethod): string {
@@ -168,6 +172,13 @@ export interface CourseCheckoutDeps {
   /** Funciones de la base con la llave de servicio */
   rpc: CourseRpc;
 }
+
+/**
+ * Si se puede abrir la página de Stripe (tarjeta, OXXO o SPEI) para un curso. Cerrada por omisión, porque los cursos se
+ * cobran con Mercado Pago y, de Stripe, solo con los botones de Apple Pay y Google Pay del carrito
+ */
+export const courseStripeHosted = (env: Pick<FunctionEnv, 'COURSE_STRIPE_HOSTED'>): boolean =>
+  env.COURSE_STRIPE_HOSTED === 'true';
 
 type CourseCheckoutError =
   | 'invalid'
@@ -343,7 +354,7 @@ export async function handleCreateCourseCheckout(
   if (!isUuid(productId) || !isCourseMethod(method)) return fail('invalid');
   const appUrl = deps.env.APP_URL ?? '';
   const key = deps.env.STRIPE_SECRET_KEY ?? '';
-  if (appUrl === '' || key === '') return fail('not_configured');
+  if (appUrl === '' || key === '' || !courseStripeHosted(deps.env)) return fail('not_configured');
   const client: StripeClient = { key, fetch: deps.fetch };
 
   try {
@@ -787,7 +798,12 @@ async function disputeClosed(
   // uno perdido por menos del cobro regresan la orden a pagada si había quedado en disputa (B2). Los demás cierres
   // (por ejemplo charge_refunded) no cambian nada: de ese ya se encarga el aviso del reembolso
   const status = asString(dispute.status);
-  if (status !== 'lost' && status !== 'won' && status !== 'warning_closed' && status !== 'prevented') {
+  if (
+    status !== 'lost' &&
+    status !== 'won' &&
+    status !== 'warning_closed' &&
+    status !== 'prevented'
+  ) {
     return null;
   }
   const intent = idOf(dispute.payment_intent);

@@ -143,6 +143,7 @@ export const panelsLaneText = {
       credits: (amount: string) => `Créditos aplicados ${amount}`,
       listPrice: (amount: string) => `Precio de lista ${amount}`,
       noMethod: 'Sin método',
+      creditsMethod: 'Créditos',
       toCharge: (amount: string) => `Por cobrar ${amount}`,
       // Una pendiente sin ficha. El alumno abrió la página de pago y no terminó, así que no hay nada por cobrar
       unfinished: 'Sin terminar',
@@ -314,10 +315,11 @@ export const panelsLaneText = {
         refundRequested: 'Pedida',
         refundResolved: 'Resuelta',
         refundPayout: 'Forma de devolver',
-        payouts: { stripe: 'Reembolso a la tarjeta', transfer: 'Transferencia' } as Record<
-          string,
-          string
-        >,
+        payouts: {
+          stripe: 'Reembolso a la tarjeta',
+          transfer: 'Transferencia',
+          credits: 'Créditos de regreso a su saldo',
+        } as Record<string, string>,
         refundId: 'Reembolso',
         transferRef: 'Referencia de la transferencia',
         transferredAt: 'Transferida',
@@ -337,15 +339,20 @@ export const panelsLaneText = {
         incidents: 'Avisos de pago',
         person: 'Abrir su ficha en Personas',
         personFor: (name: string) => `Abrir la ficha de ${name} en Personas`,
-        // Volver a consultar el pago de una compra del carrito que se quedó pendiente (course-payment-recheck). Sale solo
-        // en una compra pendiente del carrito. Ningún texto lleva datos del pagador ni montos
+        // Volver a consultar el pago de una compra del carrito que se quedó pendiente o que se cerró sin pago
+        // (course-payment-recheck). Los textos con closed son los de la cerrada. Ningún texto lleva datos del pagador ni montos
         recheck: {
           title: 'Pago pendiente',
           hint: 'Si el alumno ya pagó y la compra sigue pendiente, vuelve a preguntarle a la pasarela.',
+          closedTitle: 'Compra cerrada',
+          closedHint:
+            'Si el alumno dice que sí pagó, vuelve a preguntarle a la pasarela. La compra no se vuelve a abrir.',
           button: 'Volver a consultar el pago',
           confirmTitle: '¿Volver a consultar el pago?',
           confirmBody:
             'Le preguntamos a la pasarela por esta compra. Si ya está pagada, queda pagada y el alumno recibe su acceso. Si la pasarela ya la dio por vencida o cancelada, la compra se cierra. La consulta queda en la bitácora.',
+          closedConfirmBody:
+            'Le preguntamos a la pasarela por esta compra. Si tiene un pago, queda en Cobros por revisar para que decidas si das el acceso o lo devuelves. El acceso no se da solo. La consulta queda en la bitácora.',
           confirm: 'Consultar',
           busy: 'Consultando…',
           outcomes: {
@@ -844,6 +851,10 @@ export const panelsLaneText = {
           'Un alumno pagó un monto distinto al de su compra y no tiene acceso, revísalo en Ventas',
         course_payment_conflict:
           'Llegó un pago que ya pertenecía a otra compra y no dio acceso, revísalo en Ventas',
+        course_payment_late:
+          'Llegó el pago de una compra que ya se había cerrado y el alumno no tiene acceso, dáselo o devuélvelo en Ventas',
+        course_payment_duplicate:
+          'Un alumno pagó dos veces la misma compra, devuelve el segundo cobro desde Ventas',
         course_refund_requested: 'Un alumno pidió una devolución',
         course_refund_failed: 'No se pudo devolver el dinero de una compra, revísalo',
         course_dispute_opened: 'El banco abrió una disputa por un cobro',

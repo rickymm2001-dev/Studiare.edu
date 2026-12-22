@@ -189,6 +189,11 @@ psql_run -f "$here/alumni_reviews_test.sql"
 # Créditos por invitar (20270115000001_referral_credits.sql). Quién gana y quién no, reparto con topes, apartar, usar y regresar,
 # devolución, contracargo, deuda, vencimiento, lo que ve el alumno y permisos. Prefijo cd y cada sección se deshace
 psql_run -f "$here/referral_credits_test.sql"
+# Cupón y créditos en la misma compra (20270204000001_coupon_with_credits.sql). La cuenta con la tabla de
+# tests/fixtures/credit-split-cases.json, llegar a 0 sin pasarela, el doble clic, lo que genera y lo que se devuelve.
+# También que los créditos esperen al plazo de devolución (20270204000002_credits_wait_for_refunds.sql).
+# Prefijo 7c y cada sección se deshace
+psql_run -f "$here/coupon_with_credits_test.sql"
 # Seguimiento por WhatsApp y Meet (20270116000001_course_support.sql). Prefijo ws y se deshace entera
 psql_run -f "$here/course_support_test.sql"
 # Endurecimiento de la auditoría del 16 de diciembre (20270116000901_audit_hardening.sql). Prefijo ah y se deshace entera

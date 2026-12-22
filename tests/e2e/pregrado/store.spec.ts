@@ -1,12 +1,11 @@
 // Pregrado, alumna con sesión simulada. El catálogo de cursos, la ficha de un curso, la compra por tarjeta, OXXO y
 // SPEI, y la pantalla de resultado en sus estados. Los precios salen del servidor simulado, que es quien los decide.
 // Ninguna prueba escribe un monto. Lo comparan con el que dio el servidor, ya con el formato de la app
-import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { IDS, WORLD_PRICES } from './support/courseWorld';
-import { expect, signIn, STUDENT, test } from './support/fixtures';
+import { expect, setFlags, signIn, STUDENT, test } from './support/fixtures';
 
 const catalog = t.lanes.catalog.catalog;
 const purchase = t.lanes.commerce.purchase;
@@ -101,8 +100,10 @@ test.describe('catálogo de cursos de pregrado', () => {
   });
 });
 
+// La página de pago de Stripe, que Studiare abre apagada (bandera courseStripeHosted)
 test.describe('compra de pregrado', () => {
   test.beforeEach(async ({ page, cloud, courses }) => {
+    await setFlags(page, cloud, { courseStripeHosted: true });
     await signIn(page, cloud, courses, STUDENT);
     // La materia completa se compra desde la franja del catálogo
     await page.goto('/cursos?materia=materia-uno');
@@ -235,13 +236,7 @@ test.describe('carrito de pregrado', () => {
   test.beforeEach(async ({ page, cloud, courses }) => {
     // La bandera se prende como lo hará Ricardo, en platform_settings del servidor, y además en la copia local
     // desde antes de abrir, para que la app no tenga que avisar de una configuración nueva
-    cloud.setFeatureFlags({ courseCart: true });
-    await page.addInitScript(
-      ([key]) => {
-        window.localStorage.setItem(key as string, JSON.stringify({ courseCart: true }));
-      },
-      [FLAGS_KEY],
-    );
+    await setFlags(page, cloud, { courseCart: true, courseStripeHosted: true });
     await signIn(page, cloud, courses, STUDENT);
   });
 
@@ -322,6 +317,50 @@ test.describe('carrito de pregrado', () => {
     });
   });
 
+  test('el cupón y los créditos juntos dejan el total en 0 y dan el acceso sin abrir ninguna pasarela', async ({
+    page,
+    courses,
+  }) => {
+    courses.setCreditRules({ maxSharePercent: 100, minChargeMxn: 10 });
+    courses.setCredits(WORLD_PRICES.block);
+    await page.goto('/cursos/materia-uno/bloque-a');
+    await page
+      .getByRole('button', { name: detail.units.addUnitLabel('Bloque de prueba A') })
+      .click();
+    await expect(page.getByText(detail.units.inCart).first()).toBeVisible();
+    await page.goto('/carrito');
+    const summary = page.getByRole('complementary', { name: cart.screen.summaryLabel });
+    await page.getByLabel(cart.coupon.label).fill('PRUEBA10');
+    await page.getByRole('button', { name: cart.coupon.apply }).click();
+    await expect(summary.getByText(cart.coupon.applied('PRUEBA10'))).toBeVisible();
+    await summary.getByLabel(cart.credits.label).check();
+    // Los dos descuentos salen en el resumen, y con el total en 0 ya no se elige forma de pago
+    await expect(summary.getByText(cart.summary.discount('PRUEBA10'))).toBeVisible();
+    await expect(summary.getByText(cart.summary.credits, { exact: true })).toBeVisible();
+    await expect(summary.getByText(cart.pay.freeNote)).toBeVisible();
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: cart.pay.submit })).toHaveCount(0);
+    await page.getByRole('button', { name: cart.pay.confirm }).click();
+    await expect(page).toHaveURL(/\/compra\/resultado\?carrito=/);
+    await expect(page.getByRole('heading', { name: result.paidTitle })).toBeVisible();
+    await expect(page.getByText(cart.result.itemActive)).toBeVisible();
+    const sent = courses.callsTo('function', 'create-cart-checkout');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.body).toMatchObject({
+      productIds: [IDS.productBlockA],
+      couponCode: 'PRUEBA10',
+      useCredits: true,
+      expectedTotalCents: 0,
+    });
+    expect(courses.callsTo('function', 'stripe-checkout')).toHaveLength(0);
+    // Quedó pagada en 0 y con su acceso
+    const order = courses.orders.at(-1);
+    expect(order).toMatchObject({ status: 'paid', chargedMxn: 0 });
+    expect(courses.grants.some((grant) => grant.orderId === order?.id)).toBe(true);
+    await page.goto('/carrito');
+    await expect(page.getByText(cart.screen.empty.title)).toBeVisible();
+  });
+
   test('con sesión el resumen es la caja Tu carrito, con el cupón dentro y sin la nota de ahorro (lámina 8)', async ({
     page,
   }) => {
@@ -390,5 +429,80 @@ test.describe('carrito de pregrado', () => {
     });
     await page.goto('/carrito');
     await expect(page.getByText(cart.screen.empty.title)).toBeVisible();
+  });
+});
+
+// Como abre Studiare. Se cobra con Mercado Pago, y Stripe solo por los botones de Apple Pay y Google Pay
+test.describe('pagar, regresar y cambiar el carrito con Mercado Pago', () => {
+  const cart = t.lanes.cart;
+  const detail = courseDetailLaneText;
+  const waiting = purchase.waitingVoucher;
+
+  test.beforeEach(async ({ page, cloud, courses }) => {
+    await setFlags(page, cloud, { courseCart: true, courseMercadoPago: true, courseWallets: true });
+    await signIn(page, cloud, courses, STUDENT);
+    await page.goto('/cursos/materia-uno/bloque-a');
+    await page
+      .getByRole('button', { name: detail.units.addUnitLabel('Bloque de prueba A') })
+      .click();
+    await expect(page.getByText(detail.units.inCart).first()).toBeVisible();
+    await page.goto('/carrito');
+    await expect(page.getByRole('button', { name: cart.pay.submit })).toBeEnabled();
+  });
+
+  test('no ofrece la tarjeta, el OXXO ni el SPEI de Stripe', async ({ page }) => {
+    // Sin la llave publicable de Stripe tampoco salen Apple Pay y Google Pay. Queda Mercado Pago
+    await expect(page.getByRole('radio')).toHaveCount(1);
+    await expect(
+      page.getByRole('radio', { name: new RegExp(purchase.methods.mercadopago.label) }),
+    ).toBeChecked();
+  });
+
+  test('abre el pago, regresa, pone un cupón y vuelve a pagar. La compra anterior queda cerrada', async ({
+    page,
+    courses,
+  }) => {
+    await page.getByRole('button', { name: cart.pay.submit }).click();
+    await expect(page).toHaveURL(/^https:\/\/www\.mercadopago\.com\.mx\//);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/carrito$/);
+    await page.getByLabel(cart.coupon.label).fill('PRUEBA10');
+    await page.getByRole('button', { name: cart.coupon.apply }).click();
+    await expect(page.getByText(cart.coupon.applied('PRUEBA10')).first()).toBeVisible();
+    await page.getByRole('button', { name: cart.pay.submit }).click();
+    await expect(page).toHaveURL(/^https:\/\/www\.mercadopago\.com\.mx\//);
+    const calls = courses.callsTo('function', 'create-cart-checkout');
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.body).toMatchObject({ method: 'mercadopago', couponCode: 'PRUEBA10' });
+    // Una sola compra sigue abierta, la nueva
+    expect(courses.orders.map((order) => order.status)).toEqual(['canceled', 'pending']);
+  });
+
+  test('una ficha sin pagar no se cancela sola. La alumna la descarta y sigue con la compra nueva', async ({
+    page,
+    courses,
+  }) => {
+    await page.getByRole('button', { name: cart.pay.submit }).click();
+    await expect(page).toHaveURL(/^https:\/\/www\.mercadopago\.com\.mx\//);
+    // En Mercado Pago eligió OXXO y sacó su ficha
+    const first = courses.checkouts.at(-1);
+    if (!first) throw new Error('No se creó la compra');
+    first.voucher = true;
+    await page.goBack();
+    await page.getByLabel(cart.coupon.label).fill('PRUEBA10');
+    await page.getByRole('button', { name: cart.coupon.apply }).click();
+    await expect(page.getByText(cart.coupon.applied('PRUEBA10')).first()).toBeVisible();
+    await page.getByRole('button', { name: cart.pay.submit }).click();
+    const notice = page.getByRole('group', { name: waiting.title });
+    await expect(notice).toBeVisible();
+    await expect(notice.getByText(waiting.paidAlready)).toBeVisible();
+    await expect(notice.getByRole('link', { name: waiting.follow })).toHaveAttribute(
+      'href',
+      `/compra/resultado?carrito=${first.id}`,
+    );
+    expect(courses.orders.map((order) => order.status)).toEqual(['pending']);
+    await notice.getByRole('button', { name: waiting.discard }).click();
+    await expect(page).toHaveURL(/^https:\/\/www\.mercadopago\.com\.mx\//);
+    expect(courses.orders.map((order) => order.status)).toEqual(['canceled', 'pending']);
   });
 });

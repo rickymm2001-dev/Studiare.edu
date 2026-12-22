@@ -86,6 +86,23 @@ describe('Mis compras', () => {
     expect(screen.getByText('Transferencia SPEI')).toBeVisible();
   });
 
+  it('una compra cubierta con créditos dice que se pagó con ellos y no con una tarjeta', async () => {
+    renderScreen({
+      loadOrders: orders([
+        order({
+          status: 'paid',
+          method: 'card',
+          creditsAppliedMxn: 1,
+          chargedMxn: 0,
+          paidAt: '2027-01-14T12:30:00Z',
+        }),
+      ]),
+    });
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    expect(within(list).getByText(text.creditsMethod)).toBeVisible();
+    expect(within(list).getByText(/\$0\.00/)).toBeVisible();
+  });
+
   it('sin compras invita al catálogo', async () => {
     renderScreen({ loadOrders: orders([]) });
     expect(await screen.findByText(text.emptyTitle)).toBeVisible();

@@ -3,7 +3,7 @@
 // para que uno no bloquee al resto. Un cupón que el servidor no acepta se descarta y se cotiza sin él. Ningún precio
 // se calcula aquí, todo viene de quote_course_cart
 import { useEffect, useRef, useState } from 'react';
-import type { CartCouponReason, CartQuote } from '@/data/commerce/cartCheckout';
+import type { CartCouponReason, CartQuote, QuoteCredits } from '@/data/commerce/cartCheckout';
 import type { QuoteCartFn } from './cartLoaders';
 
 export type FlagReason = 'already_owned' | 'unavailable' | 'no_price' | 'cart_overlap';
@@ -16,7 +16,14 @@ export interface FlaggedLine {
 /** Lo que impide pagar aunque haya cotización */
 export type Blocking =
   | { kind: 'too_many_items'; maxItems: number | null }
-  | { kind: 'min_charge'; minChargeMxn: number | null }
+  | {
+      kind: 'min_charge';
+      minChargeMxn: number | null;
+      /** El cupón que dejó el total debajo del mínimo, para poder quitarlo */
+      couponCode: string | null;
+      /** Los créditos que alcanzan para cubrir toda la compra. null si están apagados */
+      credits: QuoteCredits | null;
+    }
   | { kind: 'invalid' };
 
 export type QuoteView =
@@ -101,7 +108,12 @@ async function resolveQuote(
       rejected.reason === 'too_many_items'
         ? { kind: 'too_many_items', maxItems: rejected.maxItems ?? null }
         : rejected.reason === 'min_charge'
-          ? { kind: 'min_charge', minChargeMxn: rejected.minChargeMxn ?? null }
+          ? {
+              kind: 'min_charge',
+              minChargeMxn: rejected.minChargeMxn ?? null,
+              couponCode: code,
+              credits: rejected.credits ?? null,
+            }
           : { kind: 'invalid' };
     return { status: 'ready', quote: null, flagged, blocking, couponProblem, oxxoMaxMxn };
   }

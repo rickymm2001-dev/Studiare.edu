@@ -193,6 +193,11 @@ export interface FunctionEnv {
    * sin configurar Stripe rechaza abrir el pago
    */
   STRIPE_AUTOMATIC_TAX?: string;
+  /**
+   * Con true, los cursos se pueden pagar en la página de Stripe con tarjeta, OXXO o SPEI. Sin poner queda cerrada y de
+   * Stripe solo se abren los botones de Apple Pay y Google Pay del carrito
+   */
+  COURSE_STRIPE_HOSTED?: string;
   MERCADOPAGO_ACCESS_TOKEN?: string;
   MERCADOPAGO_WEBHOOK_SECRET?: string;
   /** Dirección pública de la app, con la que se arman las URL de regreso y el CORS */

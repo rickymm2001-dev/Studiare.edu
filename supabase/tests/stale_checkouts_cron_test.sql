@@ -9,6 +9,11 @@ begin
 end $$;
 
 \ir ../migrations/20270118000001_stale_checkouts.sql
+-- La que sigue deja la versión del proyecto real de las dos funciones y no toca el trabajo programado
+\ir ../migrations/20270201000001_replace_pending_checkout.sql
+-- open_course_checkout y quote_course_cart quedan como las deja la última que las toca
+\ir ../migrations/20270204000001_coupon_with_credits.sql
+\ir ../migrations/20270204000002_credits_wait_for_refunds.sql
 select pg_temp.expect(to_regnamespace('cron') is null, 'K1. Sin pg_cron la migración creó algo');
 -- Volver a correrla no cambia los permisos. La limpieza sigue interna y abrir la compra sigue siendo solo del servidor
 select pg_temp.expect(
@@ -29,6 +34,7 @@ begin;
 \ir stub_cron_vault.sql
 \ir ../migrations/20270118000001_stale_checkouts.sql
 \ir ../migrations/20270118000001_stale_checkouts.sql
+\ir ../migrations/20270201000001_replace_pending_checkout.sql
 select pg_temp.expect(
   (select count(*) = 1 and bool_and(jobname = 'compras-vencidas' and schedule = '*/15 * * * *'
      and command = 'select public.close_stale_instant_checkouts();') from cron.job),

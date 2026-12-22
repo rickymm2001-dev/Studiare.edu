@@ -10,8 +10,8 @@
 --   P5  la ficha pendiente alarga el vencimiento y nunca lo acorta
 --   P6  close_mercadopago_cart
 --   P7  reembolso total y contracargo de una compra de Mercado Pago
---   P8  la compra de Mercado Pago con la preferencia vencida hace más de una hora se cierra al abrir otra que se traslapa.
---       Desde 20270118000001_stale_checkouts.sql también la de Stripe con tarjeta. OXXO de Stripe sigue esperando
+--   P8  la compra vencida que estorba. Desde 20270201000001_replace_pending_checkout.sql la base no la cierra por reloj.
+--       Dice cuál es en blocking, y ya cerrada deja abrir la nueva. La reusable vencida se devuelve
 --   P9  cambiar de proveedor. Sin sesión se cancela y se abre otra. Con sesión, pending_overlap
 --   P10 la devolución de una orden de Mercado Pago es por transferencia
 --   P11 permisos de cada función por rol
@@ -518,8 +518,8 @@ end $$;
 rollback;
 
 -- ===================================================================== P8. La preferencia vencida que estorba
--- Mercado Pago no avisa cuando vence una preferencia sin pago. Una compra suya con la preferencia vencida hace más de una
--- hora (y sin ficha viva, que alargaría el vencimiento) se cierra como expired al abrir otra que se traslapa
+-- La order de Mercado Pago puede pagarse días después de que la compra dejó de ofrecerla. Por eso la base no la cierra
+-- por reloj. Contesta pending_overlap con blocking y create-cart-checkout la cancela en Mercado Pago antes de cerrarla
 begin;
 do $$
 declare
@@ -531,8 +531,15 @@ begin
   perform public.attach_cart_session(v1, pg_temp.pref(1), now() - interval '2 hours');
   -- La materia se traslapa con la clase de la compra vieja
   c := pg_temp.open('u1', array['PS1'], 50000, 'card');
+  perform pg_temp.expect(c ->> 'reason' = 'pending_overlap'
+      and c -> 'blocking' = jsonb_build_object('checkout_id', v1, 'order_id', null, 'session_id', pg_temp.pref(1),
+        'provider', 'mercadopago', 'method', 'mercadopago')
+      and (select status from public.course_checkouts where id = v1) = 'pending',
+    'P8. La base debía decir cuál estorba sin cerrarla, ' || c::text);
+  perform public.close_cart_for_session(v1, pg_temp.pref(1), 'expired');
+  c := pg_temp.open('u1', array['PS1'], 50000, 'card');
   perform pg_temp.expect(c ->> 'ok' = 'true' and c ->> 'existing' = 'false',
-    'P8. La compra nueva debía abrirse en lugar de contestar pending_overlap');
+    'P8. Ya cerrada la que estorbaba, la compra nueva debía abrirse');
   perform pg_temp.expect((select status from public.course_checkouts where id = v1) = 'expired'
       and (select bool_and(status = 'expired') from public.orders where checkout_id = v1),
     'P8. La compra vieja de Mercado Pago debía cerrarse como vencida con sus hijas');
@@ -576,14 +583,18 @@ begin
   perform public.attach_cart_session(v1, pg_temp.pref(1), null);
   perform pg_temp.expect(pg_temp.open('u1', array['PS1'], 50000, 'card') ->> 'reason' = 'pending_overlap',
     'P8. Sin vencimiento debía contestar pending_overlap');
-  -- Lo nuevo de 20270118000001. Una compra de Stripe con tarjeta y la sesión vencida hace más de una hora ya no espera a
-  -- su aviso de Stripe. Se cierra como vencida, igual que la de Mercado Pago
+  -- Una compra de Stripe con tarjeta y la sesión vencida hace más de una hora. La misma regla
   perform public.close_cart_for_session(v1, pg_temp.pref(1), 'canceled');
   v1 := (pg_temp.open('u1', array['PL1'], 10000, 'card') ->> 'checkout_id')::uuid;
   perform public.attach_cart_session(v1, 'cs_test_9d_p8', now() - interval '2 hours');
   c := pg_temp.open('u1', array['PS1'], 50000);
+  perform pg_temp.expect(c ->> 'reason' = 'pending_overlap' and (c -> 'blocking' ->> 'checkout_id')::uuid = v1
+      and c -> 'blocking' ->> 'provider' = 'stripe',
+    'P8. Con la sesión de tarjeta vencida la base debía decir cuál estorba, ' || c::text);
+  perform public.close_cart_for_session(v1, 'cs_test_9d_p8', 'expired');
+  c := pg_temp.open('u1', array['PS1'], 50000);
   perform pg_temp.expect(c ->> 'ok' = 'true' and c ->> 'existing' = 'false' and c ->> 'method' = 'mercadopago',
-    'P8. Con la sesión de tarjeta vencida hace más de una hora la compra nueva debía abrirse');
+    'P8. Ya cerrada la de tarjeta, la compra nueva debía abrirse');
   perform pg_temp.expect((select status from public.course_checkouts where id = v1) = 'expired'
       and (select bool_and(status = 'expired') from public.orders where checkout_id = v1),
     'P8. La compra vieja de Stripe con tarjeta debía cerrarse como vencida con sus hijas');
@@ -604,15 +615,21 @@ declare
   c jsonb;
 begin
   perform pg_temp.flag('true'::jsonb);
-  -- La compra reusable (los mismos productos) vencida hace más de una hora tampoco se reusa. Se cierra y se abre otra
+  -- La compra reusable (los mismos productos) vencida hace más de una hora se devuelve. create-cart-checkout lee su order,
+  -- la cancela si no tiene pago y abre otra. Cerrarla aquí dejaría una order viva que nadie conoce
   v1 := (pg_temp.open('u1', array['PL1', 'PB2'], 40000) ->> 'checkout_id')::uuid;
   perform public.attach_cart_session(v1, pg_temp.pref(1), now() - interval '2 hours');
   c := pg_temp.open('u1', array['PL1', 'PB2'], 40000);
-  perform pg_temp.expect(c ->> 'ok' = 'true' and c ->> 'existing' = 'false' and (c ->> 'checkout_id')::uuid <> v1
-      and c ->> 'checkout_session_id' is null,
-    'P8. La compra reusable vencida debía reemplazarse por otra');
-  perform pg_temp.expect((select status from public.course_checkouts where id = v1) = 'expired',
-    'P8. La compra reusable vencida debía cerrarse como vencida');
+  perform pg_temp.expect(c ->> 'ok' = 'true' and c ->> 'existing' = 'true' and (c ->> 'checkout_id')::uuid = v1
+      and c ->> 'checkout_session_id' = pg_temp.pref(1),
+    'P8. La compra reusable vencida debía devolverse, ' || c::text);
+  perform pg_temp.expect((select status from public.course_checkouts where id = v1) = 'pending',
+    'P8. La compra reusable vencida se cerró sin preguntarle a Mercado Pago');
+  -- El total que vio el alumno ya no es el de la compra abierta. Dice cuál estorba para que se reemplace
+  c := pg_temp.open('u1', array['PL1', 'PB2'], 39999);
+  perform pg_temp.expect(c ->> 'reason' = 'price_changed' and (c ->> 'amount_cents')::bigint = 40000
+      and (c -> 'blocking' ->> 'checkout_id')::uuid = v1,
+    'P8. price_changed de una compra con sesión debía traer blocking, ' || c::text);
 end $$;
 rollback;
 

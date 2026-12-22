@@ -16,7 +16,12 @@ const CHECKOUT = '44444444-4444-4444-8444-444444444444';
 const O1 = '33333333-3333-4333-8333-333333333331';
 const O2 = '33333333-3333-4333-8333-333333333332';
 const APP = 'https://app.ejemplo.mx';
-const ENV: FunctionEnv = { STRIPE_SECRET_KEY: 'sk_test_falsa', APP_URL: APP };
+// Con la página de Stripe abierta. Cerrada, que es como sale a producción, tiene su propia prueba
+const ENV: FunctionEnv = {
+  STRIPE_SECRET_KEY: 'sk_test_falsa',
+  APP_URL: APP,
+  COURSE_STRIPE_HOSTED: 'true',
+};
 
 interface Call {
   name: string;
@@ -209,6 +214,14 @@ describe('cartSessionParams', () => {
     expect(credits.get('line_items[0][price_data][product_data][description]')).toBe(
       'Ya descontamos 25.5 de tus créditos',
     );
+    const both = cartSessionParams({
+      ...base,
+      method: 'card',
+      lines: [{ ...base.lines[0], creditsCents: 2550 }],
+    });
+    expect(both.get('line_items[0][price_data][product_data][description]')).toBe(
+      'Incluye el descuento del cupón BIENVENIDA. Ya descontamos 25.5 de tus créditos',
+    );
     const spei = cartSessionParams({ ...base, method: 'spei' });
     expect(spei.get('allowed_payment_method_types[0]')).toBe('customer_balance');
     expect(spei.get('payment_method_options[customer_balance][bank_transfer][type]')).toBe(
@@ -294,6 +307,11 @@ describe('handleCreateCartCheckout', () => {
       body({ productIds: ['x'] }),
       body({ method: 'paypal' }),
       body({ expectedTotalCents: 0 }),
+      body({ expectedTotalCents: 0, useCredits: false }),
+      body({ expectedTotalCents: -1, useCredits: true }),
+      // Los botones de Apple Pay abren solos. Con un 0 comprarían sin que nadie confirme
+      body({ expectedTotalCents: 0, useCredits: true, ui: 'wallet' }),
+      body({ release: { productIds: [P1], expectedTotalCents: 0, useCredits: true } }),
       body({ expectedTotalCents: 12.5 }),
       body({ expectedTotalCents: undefined }),
       body({ couponCode: 'no válido!' }),
@@ -422,6 +440,48 @@ describe('handleCreateCartCheckout', () => {
     });
   });
 
+  it('si el aviso de Stripe cerró la compra primero se abre otra, no se inventa un pago pendiente', async () => {
+    for (const status of ['open', 'expired']) {
+      const db = fakeRpc({
+        open_course_checkout: [
+          opened({ existing: true, checkout_session_id: 'cs_test_1' }),
+          opened({ method: 'oxxo' }),
+        ],
+        close_cart_for_session: okData(false),
+        attach_cart_session: okData(true),
+      });
+      const stripe = fakeStripe({
+        'GET /v1/checkout/sessions/cs_test_1': { body: { status, url: 'https://x' } },
+        'POST /v1/checkout/sessions/cs_test_1/expire': { body: { status: 'expired' } },
+        ...sessionCreated,
+      });
+      const response = await handleCreateCartCheckout(
+        post(body({ method: 'oxxo' })),
+        deps(db.rpc, stripe.fetch),
+      );
+      expect((await readJson(response)).status, status).toBe('open');
+      expect(db.calls.map((c) => c.name)).toEqual([
+        'open_course_checkout',
+        'close_cart_for_session',
+        'open_course_checkout',
+        'attach_cart_session',
+      ]);
+    }
+  });
+
+  it('si la base falla al cerrar la compra contesta 502 y no abre otra', async () => {
+    const db = fakeRpc({
+      open_course_checkout: opened({ existing: true, checkout_session_id: 'cs_test_1' }),
+      close_cart_for_session: dbError,
+    });
+    const stripe = fakeStripe({
+      'GET /v1/checkout/sessions/cs_test_1': { body: { status: 'expired' } },
+    });
+    const response = await handleCreateCartCheckout(post(body()), deps(db.rpc, stripe.fetch));
+    expect(response.status).toBe(502);
+    expect(db.calls.map((c) => c.name)).toEqual(['open_course_checkout', 'close_cart_for_session']);
+  });
+
   it('una ficha ya emitida no se cierra y responde pago pendiente', async () => {
     const db = fakeRpc({
       open_course_checkout: opened({
@@ -453,6 +513,71 @@ describe('handleCreateCartCheckout', () => {
     const response = await handleCreateCartCheckout(post(body()), deps(db.rpc, stripe.fetch));
     expect(response.status).toBe(502);
     expect(stripe.calls).toHaveLength(0);
+  });
+});
+
+describe('una compra que el cupón y los créditos dejan en 0', () => {
+  const freeLines = lines.map((line) => ({
+    ...line,
+    credits_cents: line.amount_cents,
+    amount_cents: 0,
+  }));
+  const free = (extra: Record<string, unknown> = {}) =>
+    opened({ status: 'paid', amount_cents: 0, lines: freeLines, ...extra });
+  const freeBody = (extra: Record<string, unknown> = {}) =>
+    post(body({ useCredits: true, expectedTotalCents: 0, ...extra }));
+
+  it('contesta paid sin hablar con ninguna pasarela, y no pide sus llaves', async () => {
+    for (const method of ['card', 'mercadopago']) {
+      const db = fakeRpc({ open_course_checkout: free({ method }) });
+      const stripe = fakeStripe({});
+      const response = await handleCreateCartCheckout(freeBody({ method }), {
+        ...deps(db.rpc, stripe.fetch),
+        env: { APP_URL: APP },
+      });
+      expect(response.status).toBe(200);
+      expect(await readJson(response)).toEqual({ status: 'paid', checkoutId: CHECKOUT });
+      expect(db.calls).toHaveLength(1);
+      expect(db.calls[0]?.args).toMatchObject({
+        p_coupon: 'BIENVENIDA',
+        p_expected_cents: 0,
+        p_use_credits: true,
+      });
+      expect(stripe.calls).toHaveLength(0);
+    }
+  });
+
+  it('la repetición de un clic recibe la misma compra', async () => {
+    const db = fakeRpc({ open_course_checkout: free({ existing: true }) });
+    const response = await handleCreateCartCheckout(freeBody(), deps(db.rpc, fakeStripe({}).fetch));
+    expect(await readJson(response)).toEqual({ status: 'paid', checkoutId: CHECKOUT });
+  });
+
+  it('si la base no llega a 0 contesta el total vigente y no abre nada', async () => {
+    const db = fakeRpc({
+      open_course_checkout: okData({ ok: false, reason: 'price_changed', amount_cents: 9000 }),
+    });
+    const stripe = fakeStripe({});
+    const response = await handleCreateCartCheckout(freeBody(), deps(db.rpc, stripe.fetch));
+    expect(response.status).toBe(409);
+    expect(await readJson(response)).toEqual({ error: 'price_changed', amountCents: 9000 });
+    expect(stripe.calls).toHaveLength(0);
+  });
+
+  it('un 0 sin pagar, o un renglón en 0 dentro de una compra con cobro, no se da por bueno', async () => {
+    for (const reply of [
+      free({ status: 'pending' }),
+      free({ status: undefined }),
+      opened({ amount_cents: 27000, lines: [freeLines[0], lines[1]] }),
+    ]) {
+      const stripe = fakeStripe({});
+      const response = await handleCreateCartCheckout(
+        freeBody(),
+        deps(fakeRpc({ open_course_checkout: reply }).rpc, stripe.fetch),
+      );
+      expect(response.status).toBe(502);
+      expect(stripe.calls).toHaveLength(0);
+    }
   });
 });
 
@@ -1123,5 +1248,257 @@ describe('handleCartEvent', () => {
       webhookDeps(db.rpc).deps,
     );
     expect(db.calls.map((c) => c.name)).toEqual(['course_checkout_of_intent']);
+  });
+});
+
+describe('la página de Stripe cerrada', () => {
+  const { COURSE_STRIPE_HOSTED: _open, ...CLOSED } = ENV;
+
+  it('tarjeta, OXXO y SPEI de Stripe contestan 503 sin tocar la base', async () => {
+    for (const method of ['card', 'oxxo', 'spei']) {
+      const db = fakeRpc({});
+      const stripe = fakeStripe({});
+      const closed = deps(db.rpc, stripe.fetch);
+      closed.env = CLOSED;
+      const response = await handleCreateCartCheckout(post(body({ method })), closed);
+      expect(response.status).toBe(503);
+      expect(await readJson(response)).toEqual({ error: 'not_configured' });
+      expect(db.calls).toHaveLength(0);
+      expect(stripe.calls).toHaveLength(0);
+    }
+  });
+
+  it('los botones de Apple Pay y Google Pay siguen abriendo su sesión', async () => {
+    const db = fakeRpc({ open_course_checkout: opened(), attach_cart_session: okData(true) });
+    const stripe = fakeStripe({
+      'POST /v1/checkout/sessions': {
+        body: { id: 'cs_test_w', client_secret: 'cs_test_w_secret_x', amount_total: 36000 },
+      },
+    });
+    const closed = deps(db.rpc, stripe.fetch);
+    closed.env = CLOSED;
+    const response = await handleCreateCartCheckout(post(body({ ui: 'wallet' })), closed);
+    expect((await readJson(response)).status).toBe('wallet');
+  });
+});
+
+// El alumno abre el pago, regresa y cambia su carrito, su cupón o su forma de pago. La base dice cuál compra estorba
+// (20270201000001_replace_pending_checkout.sql) y la función la cancela en su pasarela antes de cerrarla
+describe('reemplazar la compra en espera que estorba', () => {
+  const OLD = '55555555-5555-4555-8555-555555555555';
+  const ORDER = '66666666-6666-4666-8666-666666666666';
+  const ORD = 'ORD01JQ4S4KY8HWQ6NA5PXB65B3D3';
+  const blockedBy = (blocking: Record<string, unknown>, reason = 'pending_overlap') =>
+    okData({ ok: false, reason, amount_cents: 40000, blocking });
+  const mpOld = {
+    checkout_id: OLD,
+    order_id: null,
+    session_id: ORD,
+    provider: 'mercadopago',
+    method: 'mercadopago',
+  };
+  const stripeOld = (extra: Record<string, unknown> = {}) => ({
+    checkout_id: OLD,
+    order_id: null,
+    session_id: 'cs_test_old',
+    provider: 'stripe',
+    method: 'card',
+    ...extra,
+  });
+  const created = {
+    'POST /v1/checkout/sessions': {
+      body: { id: 'cs_test_new', client_secret: 'cs_test_new_secret_x', amount_total: 36000 },
+    },
+  };
+  const run = async (
+    db: ReturnType<typeof fakeRpc>,
+    net: ReturnType<typeof fakeStripe>,
+    extra: Record<string, unknown> = {},
+  ) => {
+    const both = deps(db.rpc, net.fetch);
+    both.env = { ...ENV, MERCADOPAGO_ACCESS_TOKEN: 'mp_falso' };
+    const response = await handleCreateCartCheckout(post(body({ ui: 'wallet', ...extra })), both);
+    return { status: response.status, body: await readJson(response), log: both.lines.join(' ') };
+  };
+  const names = (db: ReturnType<typeof fakeRpc>) => db.calls.map((c) => c.name);
+
+  it('una order de Mercado Pago sin pago se cancela allá, se cierra aquí y la compra nueva abre', async () => {
+    for (const reason of ['pending_overlap', 'price_changed']) {
+      const db = fakeRpc({
+        open_course_checkout: [blockedBy(mpOld, reason), opened()],
+        close_cart_for_session: okData(true),
+        attach_cart_session: okData(true),
+      });
+      const net = fakeStripe({
+        [`GET /v1/orders/${ORD}`]: { body: { id: ORD, status: 'created' } },
+        [`POST /v1/orders/${ORD}/cancel`]: { body: { id: ORD, status: 'canceled' } },
+        ...created,
+      });
+      const result = await run(db, net);
+      expect(result.body.status, reason).toBe('wallet');
+      expect(names(db)).toEqual([
+        'open_course_checkout',
+        'close_cart_for_session',
+        'open_course_checkout',
+        'attach_cart_session',
+      ]);
+      expect(db.calls[1]?.args).toEqual({
+        p_checkout: OLD,
+        p_session: ORD,
+        p_status: 'canceled',
+      });
+    }
+  });
+
+  it('una order fallida que estorba se cancela allá antes de cerrarla, y si no se pudo no se cierra', async () => {
+    for (const [cancelStatus, opens] of [
+      [200, true],
+      [400, true],
+      [500, false],
+    ] as const) {
+      const db = fakeRpc({
+        open_course_checkout: [blockedBy(mpOld), opened()],
+        close_cart_for_session: okData(true),
+        attach_cart_session: okData(true),
+      });
+      const net = fakeStripe({
+        [`GET /v1/orders/${ORD}`]: { body: { id: ORD, status: 'failed' } },
+        [`POST /v1/orders/${ORD}/cancel`]: { status: cancelStatus, body: { id: ORD } },
+        ...created,
+      });
+      const result = await run(db, net);
+      expect(result.status, String(cancelStatus)).toBe(opens ? 200 : 502);
+      expect(net.calls.some((c) => c.path === `/v1/orders/${ORD}/cancel`)).toBe(true);
+      expect(names(db).includes('close_cart_for_session')).toBe(opens);
+    }
+  });
+
+  it('si la order se paga justo al cancelarla no se cierra nada y se dice que hay un pago', async () => {
+    const db = fakeRpc({ open_course_checkout: blockedBy(mpOld) });
+    let reads = 0;
+    const net = fakeStripe({});
+    const calls: string[] = [];
+    const paidMeanwhile = ((input: unknown, init?: { method?: string }) => {
+      const path = new URL(String(input)).pathname;
+      calls.push(`${init?.method ?? 'GET'} ${path}`);
+      if (path.endsWith('/cancel')) return Promise.resolve(new Response('{}', { status: 409 }));
+      reads += 1;
+      const status = reads === 1 ? 'created' : 'processed';
+      return Promise.resolve(new Response(JSON.stringify({ id: ORD, status })));
+    }) as unknown as typeof fetch;
+    const result = await run(db, { ...net, fetch: paidMeanwhile });
+    expect(result.status).toBe(409);
+    expect(result.body).toEqual({ error: 'pending_overlap', checkoutId: OLD });
+    expect(names(db)).toEqual(['open_course_checkout']);
+  });
+
+  it('una ficha por pagar no se cancela sola. Con el sí del alumno se cancela y se sigue', async () => {
+    const order = {
+      [`GET /v1/orders/${ORD}`]: {
+        body: { id: ORD, status: 'action_required', status_detail: 'waiting_payment' },
+      },
+      [`POST /v1/orders/${ORD}/cancel`]: { body: { id: ORD, status: 'canceled' } },
+      ...created,
+    };
+    for (const extra of [{}, { discardCheckoutId: CHECKOUT }]) {
+      const db = fakeRpc({ open_course_checkout: blockedBy(mpOld) });
+      const net = fakeStripe(order);
+      const result = await run(db, net, extra);
+      expect(result.status).toBe(409);
+      expect(result.body).toEqual({ error: 'pending_overlap', checkoutId: OLD, voucher: true });
+      expect(net.calls.every((c) => c.method === 'GET')).toBe(true);
+      expect(names(db)).toEqual(['open_course_checkout']);
+    }
+    const db = fakeRpc({
+      open_course_checkout: [blockedBy(mpOld), opened()],
+      close_cart_for_session: okData(true),
+      attach_cart_session: okData(true),
+    });
+    const net = fakeStripe(order);
+    const result = await run(db, net, { discardCheckoutId: OLD });
+    expect(result.body.status).toBe('wallet');
+    expect(net.calls.some((c) => c.path === `/v1/orders/${ORD}/cancel`)).toBe(true);
+  });
+
+  it('una sesión de Stripe abierta se vence, y una ya vencida solo se cierra', async () => {
+    for (const [before, closedAs] of [
+      ['open', 'canceled'],
+      ['expired', 'expired'],
+    ] as const) {
+      const db = fakeRpc({
+        open_course_checkout: [blockedBy(stripeOld()), opened()],
+        close_cart_for_session: okData(true),
+        attach_cart_session: okData(true),
+      });
+      const net = fakeStripe({
+        'GET /v1/checkout/sessions/cs_test_old': { body: { status: before } },
+        'POST /v1/checkout/sessions/cs_test_old/expire': { body: { status: 'expired' } },
+        ...created,
+      });
+      const result = await run(db, net);
+      expect(result.body.status).toBe('wallet');
+      expect(db.calls[1]?.args).toMatchObject({ p_session: 'cs_test_old', p_status: closedAs });
+    }
+  });
+
+  it('una sesión de Stripe pagada cuyo aviso no ha llegado no se toca', async () => {
+    const db = fakeRpc({ open_course_checkout: blockedBy(stripeOld()) });
+    const net = fakeStripe({
+      'GET /v1/checkout/sessions/cs_test_old': {
+        body: { status: 'complete', payment_status: 'paid' },
+      },
+    });
+    const result = await run(db, net);
+    expect(result.body).toEqual({ error: 'pending_overlap', checkoutId: OLD });
+    expect(names(db)).toEqual(['open_course_checkout']);
+  });
+
+  it('una orden suelta de antes se cierra con su propia función', async () => {
+    const db = fakeRpc({
+      open_course_checkout: [
+        blockedBy(stripeOld({ checkout_id: null, order_id: ORDER })),
+        opened(),
+      ],
+      close_course_order_for_session: okData(true),
+      attach_cart_session: okData(true),
+    });
+    const net = fakeStripe({
+      'GET /v1/checkout/sessions/cs_test_old': { body: { status: 'expired' } },
+      ...created,
+    });
+    expect((await run(db, net)).body.status).toBe('wallet');
+    expect(db.calls[1]).toEqual({
+      name: 'close_course_order_for_session',
+      args: { p_order: ORDER, p_session: 'cs_test_old', p_status: 'expired' },
+    });
+  });
+
+  it('si la pasarela no contesta no se cierra nada y se puede volver a intentar', async () => {
+    for (const blocking of [mpOld, stripeOld()]) {
+      const db = fakeRpc({ open_course_checkout: blockedBy(blocking) });
+      const result = await run(db, fakeStripe({}));
+      expect(result.status).toBe(502);
+      expect(names(db)).toEqual(['open_course_checkout']);
+      expect(JSON.stringify(result.body)).not.toContain('cs_test_old');
+    }
+  });
+
+  it('la misma compra no se libera dos veces, para no encadenarse', async () => {
+    const db = fakeRpc({
+      open_course_checkout: blockedBy(stripeOld()),
+      close_cart_for_session: okData(false),
+    });
+    const net = fakeStripe({
+      'GET /v1/checkout/sessions/cs_test_old': { body: { status: 'expired' } },
+    });
+    const result = await run(db, net);
+    expect(result.status).toBe(409);
+    expect(names(db).filter((n) => n === 'close_cart_for_session').length).toBe(1);
+  });
+
+  it('un discardCheckoutId mal formado hace inválida la petición', async () => {
+    const db = fakeRpc({});
+    expect((await run(db, fakeStripe({}), { discardCheckoutId: 'x' })).status).toBe(400);
+    expect(db.calls).toHaveLength(0);
   });
 });

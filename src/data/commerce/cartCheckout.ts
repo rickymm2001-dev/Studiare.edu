@@ -49,10 +49,20 @@ export interface QuoteLine {
 /** Los créditos por invitar que la base deja usar en este carrito. 1 crédito vale 1 peso */
 export interface QuoteCredits {
   availableMxn: number;
-  /** Los que caben en esta compra, con sus topes. Cero con un cupón */
+  /** Los que caben en esta compra, con sus topes y sobre el precio ya descontado con el cupón */
   usableMxn: number;
-  /** Qué parte del precio se puede cubrir, en por ciento */
+  /** Qué parte de lo que queda por pagar se puede cubrir, en por ciento */
   maxSharePercent: number;
+  /**
+   * El servidor ya junta los créditos con un cupón (20270204000001). Con la base de antes es false y el carrito enseña la regla
+   * de antes
+   */
+  withCoupon: boolean;
+  /**
+   * El cobro mínimo de una compra, solo si por él no cupieron más créditos. Lo que falta por pagar es 0 o llega al mínimo,
+   * nunca algo que la pasarela no cobre
+   */
+  heldForMinMxn?: number;
 }
 
 export interface CartQuote {
@@ -60,7 +70,7 @@ export interface CartQuote {
   listMxn: number;
   discountMxn: number;
   chargedMxn: number;
-  /** El total en centavos, el que se manda de vuelta como expectedTotalCents */
+  /** El total en centavos, el que se manda de vuelta como expectedTotalCents. 0 si los créditos lo cubrieron todo */
   amountCents: number;
   couponCode: string | null;
   /** Los créditos que ya están restados del total. Cero si no se usan */
@@ -90,6 +100,8 @@ export type QuoteFailure =
       couponReason?: CartCouponReason;
       maxItems?: number;
       minChargeMxn?: number;
+      /** Con min_charge, los créditos que alcanzan para cubrir toda la compra y salir del bloqueo */
+      credits?: QuoteCredits;
       oxxoMaxMxn: number | null;
     }
   | { ok: false; reason: 'unauthorized' | 'device' | 'failed' };
@@ -108,19 +120,35 @@ const QuoteLineSchema = z.object({
   charged_mxn: Num,
 });
 
+const CreditsSchema = z.object({
+  available_mxn: Num,
+  usable_mxn: Num,
+  max_share_percent: Num,
+  // Los dos llegan desde 20270204000001. limited_by_min viene siempre, así que también dice que la regla nueva está activa
+  limited_by_min: z.boolean().optional(),
+  min_charge_mxn: NullableNum,
+});
+
+const creditsOf = (row: z.infer<typeof CreditsSchema>): QuoteCredits => ({
+  availableMxn: row.available_mxn,
+  usableMxn: row.usable_mxn,
+  maxSharePercent: row.max_share_percent,
+  withCoupon: row.limited_by_min !== undefined,
+  ...(row.limited_by_min === true && typeof row.min_charge_mxn === 'number'
+    ? { heldForMinMxn: row.min_charge_mxn }
+    : {}),
+});
+
 const QuoteOkSchema = z.object({
   ok: z.literal(true),
   lines: z.array(QuoteLineSchema).min(1),
   list_total_mxn: Num,
   discount_total_mxn: Num,
   charged_total_mxn: Num,
-  amount_cents: z.coerce.number().int().positive(),
+  amount_cents: z.coerce.number().int().nonnegative(),
   coupon_code: z.string().nullable().optional(),
   credits_total_mxn: Num.optional(),
-  credits: z
-    .object({ available_mxn: Num, usable_mxn: Num, max_share_percent: Num })
-    .nullable()
-    .optional(),
+  credits: CreditsSchema.nullable().optional(),
   oxxo_max_mxn: NullableNum,
 });
 
@@ -143,6 +171,7 @@ const QuoteRejectedSchema = z.object({
   coupon_reason: z.string().optional(),
   max_items: Num.optional(),
   min_charge_mxn: Num.optional(),
+  credits: CreditsSchema.nullable().optional(),
   oxxo_max_mxn: NullableNum,
 });
 
@@ -189,13 +218,7 @@ export async function quoteCart(
           amountCents: data.amount_cents,
           couponCode: data.coupon_code ?? null,
           creditsMxn: data.credits_total_mxn ?? 0,
-          credits: data.credits
-            ? {
-                availableMxn: data.credits.available_mxn,
-                usableMxn: data.credits.usable_mxn,
-                maxSharePercent: data.credits.max_share_percent,
-              }
-            : null,
+          credits: data.credits ? creditsOf(data.credits) : null,
           oxxoMaxMxn: data.oxxo_max_mxn ?? null,
         },
       };
@@ -214,6 +237,7 @@ export async function quoteCart(
       ...(reason === 'coupon_invalid' ? { couponReason: couponReason ?? 'not_found' } : {}),
       ...(data.max_items !== undefined ? { maxItems: data.max_items } : {}),
       ...(data.min_charge_mxn !== undefined ? { minChargeMxn: data.min_charge_mxn } : {}),
+      ...(data.credits ? { credits: creditsOf(data.credits) } : {}),
       oxxoMaxMxn: data.oxxo_max_mxn ?? null,
     };
   } catch {
@@ -261,7 +285,16 @@ const KNOWN: readonly CartCheckoutFailureReason[] = [
 
 export type CartCheckoutResult =
   | { ok: true; kind: 'open'; checkoutId: string; url: string }
-  | { ok: true; kind: 'pending_payment'; checkoutId: string; method: CartMethod }
+  /** El cupón y los créditos la dejaron en 0. No hubo pasarela y el acceso ya está dado */
+  | { ok: true; kind: 'paid'; checkoutId: string }
+  | {
+      ok: true;
+      kind: 'pending_payment';
+      checkoutId: string;
+      method: CartMethod;
+      /** Es una ficha de OXXO o una transferencia sin pagar. El alumno puede seguirla o cancelarla */
+      voucher?: true;
+    }
   /** Con ui wallet. El secreto de la sesión de los botones de Apple Pay y Google Pay. No se guarda */
   | { ok: true; kind: 'wallet'; checkoutId: string; clientSecret: string }
   | {
@@ -271,9 +304,26 @@ export type CartCheckoutResult =
       amountCents?: number;
       couponReason?: CartCouponReason;
       productId?: string;
+      /** Con pending_overlap, la ficha sin pagar de otra compra que estorba a esta */
+      waiting?: WaitingVoucher;
     };
 
+/** Una ficha de OXXO o una transferencia sin pagar, de una compra con carrito o de una orden suelta */
+export interface WaitingVoucher {
+  kind: 'checkout' | 'order';
+  id: string;
+}
+
+function waitingOf(body: Record<string, unknown> | null): WaitingVoucher | null {
+  if (body?.voucher !== true) return null;
+  const checkout = z.uuid().safeParse(body.checkoutId);
+  if (checkout.success) return { kind: 'checkout', id: checkout.data };
+  const order = z.uuid().safeParse(body.orderId);
+  return order.success ? { kind: 'order', id: order.data } : null;
+}
+
 const OpenSchema = z.object({ status: z.literal('open'), checkoutId: z.uuid(), url: z.string() });
+const PaidSchema = z.object({ status: z.literal('paid'), checkoutId: z.uuid() });
 const WalletSchema = z.object({
   status: z.literal('wallet'),
   checkoutId: z.uuid(),
@@ -283,6 +333,7 @@ const PendingSchema = z.object({
   status: z.literal('pending_payment'),
   checkoutId: z.uuid(),
   method: z.enum(CART_METHODS),
+  voucher: z.literal(true).optional(),
 });
 
 export interface CartCheckoutInput {
@@ -296,6 +347,8 @@ export interface CartCheckoutInput {
   useCredits?: boolean;
   /** Solo con card y la bandera courseWallets. Pide la sesión de los botones de Apple Pay y Google Pay */
   wallet?: boolean;
+  /** La ficha en espera que el alumno dijo que ya no va a pagar. El servidor la cancela antes de abrir esta compra */
+  discardCheckoutId?: string;
 }
 
 // La última compra que abrió los botones de Apple Pay y Google Pay en este navegador. Si el alumno cambia el carrito
@@ -372,6 +425,7 @@ export async function startCartCheckout(
         ...(input.useCredits ? { useCredits: true } : {}),
         ...(asWallet ? { ui: 'wallet' } : {}),
         ...(release ? { release } : {}),
+        ...(input.discardCheckoutId ? { discardCheckoutId: input.discardCheckoutId } : {}),
       },
     });
     if (reply.error) {
@@ -381,9 +435,11 @@ export async function startCartCheckout(
       const cents = typeof body?.amountCents === 'number' ? body.amountCents : null;
       const couponReason = asCouponReason(body?.couponReason);
       const productId = typeof body?.productId === 'string' ? body.productId : null;
+      const waiting = reason === 'pending_overlap' ? waitingOf(body) : null;
       return {
         ok: false,
         reason,
+        ...(waiting ? { waiting } : {}),
         ...(reason === 'price_changed' && cents !== null && Number.isFinite(cents)
           ? { amountCents: cents }
           : {}),
@@ -411,6 +467,11 @@ export async function startCartCheckout(
         clientSecret: wallet.data.clientSecret,
       };
     }
+    const paid = PaidSchema.safeParse(reply.data);
+    if (paid.success) {
+      if (release) writeRelease(null);
+      return { ok: true, kind: 'paid', checkoutId: paid.data.checkoutId };
+    }
     const pending = PendingSchema.safeParse(reply.data);
     if (pending.success) {
       return {
@@ -418,6 +479,7 @@ export async function startCartCheckout(
         kind: 'pending_payment',
         checkoutId: pending.data.checkoutId,
         method: pending.data.method,
+        ...(pending.data.voucher ? { voucher: true as const } : {}),
       };
     }
     return { ok: false, reason: 'failed' };

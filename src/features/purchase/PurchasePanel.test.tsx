@@ -42,6 +42,7 @@ function Where() {
   return <p data-testid="where">{location.pathname + location.search}</p>;
 }
 
+// Por omisión con la página de Stripe ofrecida (courseStripeHosted). Como abre Studiare, sin ella, está al final
 const renderPanel = (props: Partial<React.ComponentProps<typeof PurchasePanel>> = {}) =>
   render(
     <MemoryRouter>
@@ -50,7 +51,13 @@ const renderPanel = (props: Partial<React.ComponentProps<typeof PurchasePanel>> 
           path="*"
           element={
             <>
-              <PurchasePanel productId="p1" title="Mediastino" priceMxn={120} {...props} />
+              <PurchasePanel
+                productId="p1"
+                title="Mediastino"
+                priceMxn={120}
+                stripeHosted
+                {...props}
+              />
               <Where />
             </>
           }
@@ -676,5 +683,60 @@ describe('PurchaseResultView', () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText('Cancelaste el pago')).toBeTruthy();
+  });
+});
+
+describe('PurchasePanel como abre Studiare, sin la página de Stripe', () => {
+  const purchase = t.lanes.commerce.purchase;
+  const CHECKOUT = '6f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';
+  const KEY = 'pk_test_' + 'SimuladaPruebasStudiare0000000000';
+  const closed = { stripeHosted: false, mercadoPago: true, wallets: true, walletKey: KEY };
+
+  it('ofrece Mercado Pago y los botones, y con los botones no hay Ir a pagar', async () => {
+    renderPanel(closed);
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(screen.queryByText(purchase.methods.wallets.label)).toBeNull();
+    fireEvent.click(
+      screen.getByRole('radio', { name: new RegExp(purchase.methods.walletsOnly.label) }),
+    );
+    expect(await screen.findByTestId('botones-billetera')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: purchase.submit })).toBeNull();
+  });
+
+  it('sin Mercado Pago ni llave no deja pagar y lo dice', () => {
+    const start = vi.fn();
+    renderPanel({ ...closed, mercadoPago: false, walletKey: null, start });
+    expect(screen.getByText(purchase.failures.not_configured)).toBeTruthy();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('button', { name: purchase.submit })).toBeNull();
+  });
+
+  it('una ficha sin pagar de una orden suelta se puede seguir, o cancelar y pagar esta', async () => {
+    const startCart = vi
+      .fn<NonNullable<React.ComponentProps<typeof PurchasePanel>['startCart']>>()
+      .mockResolvedValueOnce({
+        ok: false,
+        reason: 'pending_overlap',
+        waiting: { kind: 'order', id: ORDER },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        kind: 'open',
+        checkoutId: CHECKOUT,
+        url: 'https://www.mercadopago.com.mx/x',
+      });
+    const redirect = vi.fn();
+    renderPanel({ ...closed, startCart, redirect });
+    fireEvent.click(screen.getByRole('button', { name: purchase.submit }));
+    expect(
+      await screen.findByRole('link', { name: purchase.waitingVoucher.follow }),
+    ).toHaveAttribute('href', `/compra/resultado?orden=${ORDER}`);
+    fireEvent.click(screen.getByRole('button', { name: purchase.waitingVoucher.discard }));
+    await waitFor(() => {
+      expect(redirect).toHaveBeenCalled();
+    });
+    expect(startCart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ discardCheckoutId: ORDER, method: 'mercadopago' }),
+    );
   });
 });

@@ -188,6 +188,8 @@ function RefundGroup({ detail }: { detail: OrderDetail }) {
 }
 
 function FullDetail({ detail }: { detail: OrderDetail }) {
+  // Los créditos cubrieron toda la compra. Ninguna pasarela cobró, así que no hay identificadores que buscar
+  const withCredits = detail.chargedMxn === 0 && detail.creditsAppliedMxn > 0;
   return (
     <>
       <Group title={labels.whatTitle}>
@@ -233,10 +235,22 @@ function FullDetail({ detail }: { detail: OrderDetail }) {
       </Group>
       <Group title={labels.gatewayTitle}>
         <Facts>
-          <Fact label={labels.method} value={named(copy.methods, detail.method)} always />
-          <Fact label={labels.provider} value={named(labels.providers, detail.provider)} always />
-          <Fact label={labels.paymentId} value={detail.paymentIntentId} always />
-          <Fact label={labels.sessionId} value={detail.checkoutSessionId} always />
+          <Fact
+            label={labels.method}
+            value={withCredits ? copy.creditsMethod : named(copy.methods, detail.method)}
+            always
+          />
+          {withCredits ? null : (
+            <>
+              <Fact
+                label={labels.provider}
+                value={named(labels.providers, detail.provider)}
+                always
+              />
+              <Fact label={labels.paymentId} value={detail.paymentIntentId} always />
+              <Fact label={labels.sessionId} value={detail.checkoutSessionId} always />
+            </>
+          )}
           <Fact label={labels.orderId} value={detail.id} />
           <Fact label={labels.checkoutId} value={detail.checkoutId} />
         </Facts>
@@ -296,12 +310,17 @@ function recheckNote(result: PaymentRecheckResult): RecheckNote {
 const leavesOrderAsIs = (result: PaymentRecheckResult): boolean =>
   !result.ok || result.status === 'still_pending' || result.status === 'no_reference';
 
+/** Los estados de una compra que se cerró sin pago. Pudo pagarse sin que llegara el aviso */
+const CLOSED_UNPAID = new Set(['expired', 'failed', 'canceled']);
+
 /**
- * Volver a consultar el pago. El botón sale solo en una compra del carrito que sigue pendiente, pide una confirmación corta
- * y dice lo que contestó el servidor. El texto de la respuesta se queda aunque la compra ya no esté pendiente
+ * Volver a consultar el pago. El botón sale solo en una compra del carrito pendiente o cerrada sin pago, pide una
+ * confirmación corta y dice lo que contestó el servidor. El texto de la respuesta se queda aunque la compra ya no esté
+ * pendiente
  */
 function RecheckGroup({
   canAsk,
+  closed,
   step,
   note,
   onAsk,
@@ -309,6 +328,8 @@ function RecheckGroup({
   onCancel,
 }: {
   canAsk: boolean;
+  /** La compra ya se cerró sin pago. Cambia lo que se explica */
+  closed: boolean;
   step: 'idle' | 'confirming' | 'busy';
   note: RecheckNote | null;
   onAsk: () => void;
@@ -317,8 +338,12 @@ function RecheckGroup({
 }) {
   if (!canAsk && note === null) return null;
   return (
-    <Group title={recheckCopy.title}>
-      {canAsk ? <p className="text-sm text-fg-muted">{recheckCopy.hint}</p> : null}
+    <Group title={closed ? recheckCopy.closedTitle : recheckCopy.title}>
+      {canAsk ? (
+        <p className="text-sm text-fg-muted">
+          {closed ? recheckCopy.closedHint : recheckCopy.hint}
+        </p>
+      ) : null}
       {/* El botón se queda mientras se confirma, para que el foco vuelva a él al cerrar la confirmación */}
       {canAsk ? (
         <Button
@@ -335,7 +360,7 @@ function RecheckGroup({
         <ConfirmPanel
           tone="primary"
           title={recheckCopy.confirmTitle}
-          body={recheckCopy.confirmBody}
+          body={closed ? recheckCopy.closedConfirmBody : recheckCopy.confirmBody}
           confirmLabel={step === 'busy' ? recheckCopy.busy : recheckCopy.confirm}
           busy={step === 'busy'}
           onConfirm={onConfirm}
@@ -392,7 +417,9 @@ export function OrderDetailPanel({
 
   const detail = state.status === 'ready' ? state.value : null;
   // Solo una compra del carrito tiene una sesión o una order que consultar en la pasarela
-  const checkoutId = detail !== null && detail.status === 'pending' ? detail.checkoutId : null;
+  const closed = detail !== null && CLOSED_UNPAID.has(detail.status);
+  const checkoutId =
+    detail !== null && (detail.status === 'pending' || closed) ? detail.checkoutId : null;
   const confirmRecheck = () => {
     if (checkoutId === null || step === 'busy') return;
     setStep('busy');
@@ -435,6 +462,7 @@ export function OrderDetailPanel({
       {state.status === 'ready' ? (
         <RecheckGroup
           canAsk={checkoutId !== null}
+          closed={closed}
           step={step}
           note={note}
           onAsk={() => {

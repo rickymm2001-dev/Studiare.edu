@@ -67,6 +67,12 @@ describe('buildOrdersCsv', () => {
     );
   });
 
+  it('una compra que cubrieron los créditos sale con Créditos y sin pasarela', () => {
+    const csv = buildOrdersCsv([order({ creditsAppliedMxn: 9, chargedMxn: 0 })]);
+    expect(csv).toContain(`"${copy.creditsMethod}",""`);
+    expect(csv).not.toContain(copy.detail.providers.stripe);
+  });
+
   it('un alias que parece fórmula lleva apóstrofo y las comillas van dobles', () => {
     const csv = buildOrdersCsv([order({ alias: '=SUMA(A1)', title: 'Clase "uno"' })]);
     expect(csv).toContain(`"'=SUMA(A1)"`);

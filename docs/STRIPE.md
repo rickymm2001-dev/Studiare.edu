@@ -369,6 +369,12 @@ Los incidentes paid_after_close y duplicate_payment se devuelven desde el panel 
 - La bandera courseWallets, apagada en los tres entornos y solo de la app. Prendida con courseMercadoPago, el carrito y la compra de un solo curso ofrecen Mercado Pago (elegido de entrada) y «Apple Pay, Google Pay o tarjeta», que abre la sesión card de create-cart-checkout. Prendida sin Mercado Pago, la opción Tarjeta cambia de nombre y explica lo mismo
 - Para prenderla. Cuenta real de Stripe activa, webhook publicado, Apple Pay y Google Pay activos en Settings, Payment methods del panel de Stripe, y la bandera en platform_settings, clave feature_flags, con el mismo SQL de expressWallets cambiando el nombre
 
+### Stripe solo por los botones (21 de diciembre de 2026)
+
+- Decisión de Ricardo. Se cobra con Mercado Pago, y con Stripe solo por Apple Pay y Google Pay. La página de Stripe con tarjeta, OXXO y SPEI queda cerrada en dos lugares, y manda sobre lo que diga el resto de esta sección
+- En la app, la bandera courseStripeHosted nace apagada y no sale en el panel. En el servidor, create-cart-checkout y create-course-checkout contestan not_configured a todo lo que no sea ui wallet, salvo que exista el secreto COURSE_STRIPE_HOSTED con el valor true
+- Sin VITE_STRIPE_PUBLISHABLE_KEY en el build no hay botones, y entonces solo se ofrece Mercado Pago. Ya no lleva a la página de Stripe
+
 ### Botones directos (17 de diciembre de 2026)
 
 - Ricardo pidió dos botones, uno de Apple Pay y otro de Google Pay, que cobren ahí mismo sin llevar a la página de Stripe

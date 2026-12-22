@@ -172,6 +172,14 @@ describe('Admin, devoluciones de cursos', () => {
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
 
+  it('una compra cubierta con créditos se resuelve al aprobar, sin dinero que devolver', async () => {
+    show(api([request({ chargedMxn: 0 })]));
+    expect(await screen.findByText(text.paidWithCredits)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
+    expect(await screen.findByText(text.approveCreditsDone)).toBeInTheDocument();
+    expect(screen.queryByText(text.approveDone)).not.toBeInTheDocument();
+  });
+
   it('muestra lo visto, las descargas y los días de cada solicitud', async () => {
     show(
       api([

@@ -60,7 +60,10 @@ const LIVE_ORDER = new Set([
   'in_review',
   'charged_back',
 ]);
-/** Los estados de una order que ya no cobra nada */
+/**
+ * Los estados de una order que ya no cobra nada. failed es una tarjeta rechazada. La documentación de Mercado Pago no
+ * dice si el alumno puede volver a intentar en esa misma order, así que se pide su cancelación antes de cerrar la compra
+ */
 const DEAD_ORDER = new Set(['canceled', 'cancelled', 'expired', 'failed', 'refunded']);
 /** El id de una order de Mercado Pago. ORD y letras o números */
 export const ORDER_ID = /^ORD[0-9A-Za-z]{4,60}$/;
@@ -206,11 +209,13 @@ export async function mercadoPagoCartTurn(
   user: AuthenticatedUser,
   token: string,
   deps: CourseCheckoutDeps,
+  /** El alumno dijo que ya no va a pagar la ficha de esta misma compra */
+  discard = false,
 ): Promise<MercadoPagoCartTurn> {
   try {
     if (cart.sessionId === null) return await createCartOrder(cart, user, token, deps);
     if (ORDER_ID.test(cart.sessionId)) {
-      return await decideCartOrder(cart, cart.sessionId, token, deps);
+      return await decideCartOrder(cart, cart.sessionId, token, deps, discard);
     }
     return await closeLegacyCart(cart, deps);
   } catch (error) {
@@ -225,7 +230,11 @@ const pendingPayment = (checkoutId: string): Json => ({
   method: 'mercadopago',
 });
 
-/** Cancela una order sin pago para que nadie empiece a pagarla. true si Mercado Pago la dejó cancelada. Nunca lanza */
+/**
+ * Cancela una order sin pago para que nadie empiece a pagarla. true si ya nadie puede pagarla. Nunca lanza. Mercado Pago
+ * solo cancela las que están en created o en action_required, así que una fallida cuenta como terminada cuando él mismo
+ * rechaza cancelarla y sigue fallida. Si no pudo atender la petición (429 o 5xx) no se da por terminada
+ */
 async function cancelOrder(
   orderId: string,
   token: string,
@@ -234,12 +243,18 @@ async function cancelOrder(
   try {
     const reply = await deps.fetch(`${MERCADOPAGO_API}/v1/orders/${orderId}/cancel`, {
       method: 'POST',
-      headers: { ...bearer(token), 'x-idempotency-key': `cancel-${orderId}` },
+      headers: {
+        ...bearer(token),
+        // Una por intento. Con una fija, Mercado Pago podría repetir el rechazo de un intento anterior
+        'x-idempotency-key': `cancel-${orderId}-${String(deps.now())}`,
+      },
     });
     if (reply.ok) return true;
-    // Ya estaba cancelada o vencida
+    // Ya estaba cancelada, vencida o fallida, o se pagó en ese momento
     const order = await getFromMercadoPago(`/v1/orders/${orderId}`, token, deps.fetch);
-    return DEAD_ORDER.has(asString(order.status) ?? '');
+    const status = asString(order.status) ?? '';
+    if (status === 'failed') return reply.status < 500 && reply.status !== 429;
+    return DEAD_ORDER.has(status);
   } catch {
     return false;
   }
@@ -247,7 +262,7 @@ async function cancelOrder(
 
 /**
  * Una compra con una preferencia de antes del cambio a Orders. Con la cuenta nueva ya no se puede leer, así que se
- * cierra por su sesión y se abre otra. Si ya no se pudo cerrar contesta pago pendiente
+ * cierra por su sesión y se abre otra
  */
 async function closeLegacyCart(
   cart: MercadoPagoCart,
@@ -266,31 +281,45 @@ async function closeLegacyCart(
     deps.log(`close_cart_for_session falló ${String(closed.status)} ${closed.code}`);
     return 'provider';
   }
-  return closed.data === true ? 'retry' : pendingPayment(cart.checkoutId);
+  // false es que ya no estaba pendiente. La base decide otra vez al abrir
+  return 'retry';
 }
 
 /**
- * Libera la order sin pagar de una compra de Mercado Pago, para que el alumno pueda pagar la misma compra con Apple
- * Pay o Google Pay (Stripe). freed si se canceló y se cerró, paid si ya hay un pago vivo (acreditado o en espera),
- * none si algo falló. Nunca lanza
+ * Libera la order sin pagar de una compra de Mercado Pago, para que el alumno pueda abrir otra. Primero se cancela en
+ * Mercado Pago y después se cierra en la base. freed si quedó cerrada, voucher si espera una ficha de OXXO o una
+ * transferencia y el alumno no la ha descartado (discard), paid si hay un pago acreditado o en camino, y none si algo
+ * falló. Nunca lanza
  */
 export async function freeCartPreference(
   checkoutId: string,
   sessionId: string,
   token: string,
   deps: CourseCheckoutDeps,
-): Promise<'freed' | 'paid' | 'none'> {
-  let status: string;
+  discard = false,
+): Promise<'freed' | 'paid' | 'voucher' | 'none'> {
   if (ORDER_ID.test(sessionId)) {
-    try {
-      const order = await getFromMercadoPago(`/v1/orders/${sessionId}`, token, deps.fetch);
-      status = asString(order.status) ?? '';
-    } catch (error) {
-      deps.log(`Mercado Pago no contestó la order de la compra ${checkoutId}. ${errorKind(error)}`);
-      return 'none';
-    }
-    if (LIVE_ORDER.has(status)) return 'paid';
-    if (!DEAD_ORDER.has(status) && !(await cancelOrder(sessionId, token, deps))) {
+    const read = async () => {
+      try {
+        return await getFromMercadoPago(`/v1/orders/${sessionId}`, token, deps.fetch);
+      } catch (error) {
+        deps.log(
+          `Mercado Pago no contestó la order de la compra ${checkoutId}. ${errorKind(error)}`,
+        );
+        return null;
+      }
+    };
+    const order = await read();
+    if (order === null) return 'none';
+    const status = asString(order.status) ?? '';
+    const voucher = status === 'action_required' && waitsForVoucher(order);
+    if (voucher && !discard) return 'voucher';
+    if (LIVE_ORDER.has(status) && !voucher) return 'paid';
+    const mustCancel = !DEAD_ORDER.has(status) || status === 'failed';
+    if (mustCancel && !(await cancelOrder(sessionId, token, deps))) {
+      // No se dejó cancelar. Si entró un pago mientras tanto la compra ya no se toca
+      const again = await read();
+      if (again !== null && LIVE_ORDER.has(asString(again.status) ?? '')) return 'paid';
       deps.log(`Mercado Pago no canceló la order de la compra ${checkoutId}`);
       return 'none';
     }
@@ -302,7 +331,12 @@ export async function freeCartPreference(
     p_session: sessionId,
     p_status: 'canceled',
   });
-  return closed.ok && closed.data === true ? 'freed' : 'none';
+  if (!closed.ok) {
+    deps.log(`close_cart_for_session falló ${String(closed.status)} ${closed.code}`);
+    return 'none';
+  }
+  // false es que ya no estaba pendiente (la cerró el aviso de Mercado Pago). La base decide otra vez al abrir
+  return 'freed';
 }
 
 async function createCartOrder(
@@ -388,6 +422,7 @@ async function decideCartOrder(
   orderId: string,
   token: string,
   deps: CourseCheckoutDeps,
+  discard: boolean,
 ): Promise<MercadoPagoCartTurn> {
   let order: Json;
   try {
@@ -399,7 +434,16 @@ async function decideCartOrder(
     return 'provider';
   }
   const status = asString(order.status) ?? '';
-  // Un pago acreditado cuyo aviso no ha llegado, o una ficha de OXXO o una transferencia por pagar. No se cierra
+  if (status === 'action_required' && waitsForVoucher(order)) {
+    // Una ficha de OXXO o una transferencia por pagar. Solo se cancela si el alumno dijo que ya no la va a pagar
+    if (!discard) return { ...pendingPayment(cart.checkoutId), voucher: true };
+    if (!(await cancelOrder(orderId, token, deps))) {
+      deps.log(`Mercado Pago no canceló la ficha de la compra ${cart.checkoutId}`);
+      return pendingPayment(cart.checkoutId);
+    }
+    return closeOrderCart(cart.checkoutId, orderId, 'canceled', deps);
+  }
+  // Un pago acreditado cuyo aviso no ha llegado, o uno en revisión. No se cierra
   if (LIVE_ORDER.has(status)) return pendingPayment(cart.checkoutId);
   if (!DEAD_ORDER.has(status)) {
     // Sin pago. Se ofrece su dirección los primeros 60 minutos
@@ -417,17 +461,34 @@ async function decideCartOrder(
       return pendingPayment(cart.checkoutId);
     }
   }
+  if (status === 'failed' && !(await cancelOrder(orderId, token, deps))) {
+    // No se sabe si todavía se puede pagar, o se pagó en ese momento. No se cierra, y el siguiente intento lo decide
+    deps.log(`Mercado Pago no canceló la order fallida de la compra ${cart.checkoutId}`);
+    return 'provider';
+  }
   // Cancelada, vencida o fallida, y sin pagos vivos. Se cierra por su sesión y se abre otra
+  return closeOrderCart(cart.checkoutId, orderId, 'expired', deps);
+}
+
+/** Cierra la compra cuya order ya no cobra nada, para abrir otra */
+async function closeOrderCart(
+  checkoutId: string,
+  orderId: string,
+  status: 'expired' | 'canceled',
+  deps: CourseCheckoutDeps,
+): Promise<MercadoPagoCartTurn> {
   const closed = await callRpc(deps, 'close_cart_for_session', {
-    p_checkout: cart.checkoutId,
+    p_checkout: checkoutId,
     p_session: orderId,
-    p_status: 'expired',
+    p_status: status,
   });
   if (!closed.ok) {
     deps.log(`close_cart_for_session falló ${String(closed.status)} ${closed.code}`);
     return 'provider';
   }
-  return closed.data === true ? 'retry' : pendingPayment(cart.checkoutId);
+  // false es que ya no estaba pendiente (el aviso de Mercado Pago llegó primero, o se pagó) o que otra petición ya le
+  // ligó otra order. No hay un pago en espera que enseñar. La base decide otra vez al abrir, y si se pagó lo dice
+  return 'retry';
 }
 
 /**
@@ -630,6 +691,31 @@ function waitsForVoucher(order: Json): boolean {
   return false;
 }
 
+/** Una duración ISO 8601 de días, horas y minutos (P3D, PT72H) en milisegundos. null si no se lee */
+function durationMs(value: unknown): number | null {
+  const parts = /^P(?:(\d{1,3})D)?(?:T(?:(\d{1,4})H)?(?:(\d{1,5})M)?)?$/.exec(
+    asString(value) ?? '',
+  );
+  if (!parts) return null;
+  const [days, hours, minutes] = [parts[1], parts[2], parts[3]].map((part) => Number(part ?? 0));
+  const total = (((days ?? 0) * 24 + (hours ?? 0)) * 60 + (minutes ?? 0)) * 60_000;
+  return total > 0 ? total : null;
+}
+
+/**
+ * Hasta cuándo se puede pagar la ficha. La fecha del pago si viene. Si no, la duración del pago o de la order (P3D)
+ * contada desde que se creó la order. null si nada se lee
+ */
+function voucherExpiry(order: Json, payment: Json | null): string | null {
+  const dated = isoOf(payment?.date_of_expiration) ?? isoOf(payment?.expiration_time);
+  if (dated !== null) return dated;
+  const createdMs = Date.parse(asString(order.created_date) ?? '');
+  const lasts = durationMs(payment?.expiration_time) ?? durationMs(order.expiration_time);
+  return Number.isNaN(createdMs) || lasts === null
+    ? null
+    : new Date(createdMs + lasts).toISOString();
+}
+
 /**
  * Una order del carrito, leída de GET /v1/orders/{id}. processed liquida la compra (también si ya tiene una
  * devolución parcial), action_required con ficha o transferencia alarga su vencimiento, canceled y expired la cierran,
@@ -723,8 +809,7 @@ export async function applyMercadoPagoCartOrder(
         if (!waitsForVoucher(order)) return out('Sin cambios');
         const noted = await applyRpc(deps, 'note_mercadopago_cart_pending', {
           p_checkout: checkoutId,
-          p_expires_at:
-            isoOf(payment?.date_of_expiration) ?? isoOf(payment?.expiration_time) ?? null,
+          p_expires_at: voucherExpiry(order, payment),
         });
         if (noted === null) return out('Sin compra', 'wait');
         return out(noted.data === true ? 'Pendiente' : 'Sin cambios', 'wait');
@@ -732,8 +817,11 @@ export async function applyMercadoPagoCartOrder(
       case 'canceled':
       case 'cancelled':
       case 'expired': {
-        const closed = await applyRpc(deps, 'close_mercadopago_cart', {
+        // Por su sesión. Una order que la compra ya no usa (se reemplazó o nunca quedó ligada) no debe cerrar la compra,
+        // porque la order que sí usa puede seguir viva y pagarse
+        const closed = await applyRpc(deps, 'close_cart_for_session', {
           p_checkout: checkoutId,
+          p_session: orderId,
           p_status: 'expired',
         });
         if (closed === null) return out('Sin compra', 'close');

@@ -452,15 +452,27 @@ describe('correos de pregrado, compra y migración', () => {
 
   it('la compra no sale sin monto, título o fecha de fin', () => {
     const base = samples.course_purchase;
-    expect(() => renderEmail('course_purchase', { ...base, amountMxn: 0 }, ctx)).toThrow(
-      'Falta amountMxn',
-    );
+    for (const amountMxn of [undefined, null, '', -1, 'x']) {
+      expect(() => renderEmail('course_purchase', { ...base, amountMxn }, ctx)).toThrow(
+        'Falta amountMxn',
+      );
+    }
     expect(() => renderEmail('course_purchase', { ...base, title: ' ' }, ctx)).toThrow(
       'Falta title',
     );
     expect(() => renderEmail('course_purchase', { ...base, accessEnd: 'ayer' }, ctx)).toThrow(
       'Falta accessEnd',
     );
+  });
+
+  it('una compra cubierta con créditos dice que no se cobró nada', () => {
+    for (const amountMxn of [0, '0', '0.00']) {
+      const email = renderEmail('course_purchase', { ...samples.course_purchase, amountMxn }, ctx);
+      expect(email.text).toContain(
+        'Tus créditos cubrieron toda tu compra. No se cobró nada y ya activamos tu acceso a Mediastino.',
+      );
+      expect(email.text).not.toMatch(/Recibimos tu pago|\$/);
+    }
   });
 
   it('la ficha de OXXO lleva la fecha límite y el enlace a ver cómo pagar, sin referencia', () => {
@@ -755,6 +767,7 @@ describe('correos de pregrado, compra y migración', () => {
       original: 'por el mismo medio con el que pagaste',
       transfer: 'por transferencia bancaria, a la cuenta que nos diste',
       mercadopago: 'la hace el equipo a mano',
+      credits: 'ya regresaron a tu saldo',
     };
     for (const [route, phrase] of Object.entries(done)) {
       const text = renderEmail('course_refund_done', { ...base, route }, ctx).text;
@@ -763,6 +776,21 @@ describe('correos de pregrado, compra y migración', () => {
     }
     for (const bad of [{ ...base, route: 'x' }, { title: 'Mediastino' }, { route: 'card' }]) {
       expect(() => renderEmail('course_refund_done', bad, ctx)).toThrow(/^Falta /);
+    }
+  });
+
+  it('si la compra llevó dinero y créditos, los dos correos dicen que también regresan los créditos', () => {
+    const cases = [
+      ['course_refund_resolved', samples.course_refund_resolved, 'también regresan a tu saldo'],
+      ['course_refund_done', samples.course_refund_done, 'ya regresaron a tu saldo'],
+    ] as const;
+    for (const [kind, sample, phrase] of cases) {
+      const data = { ...sample, decision: 'approved', route: 'card' };
+      const mixed = renderEmail(kind, { ...data, withCredits: true }, ctx).text;
+      expect(mixed, kind).toContain('El dinero regresa a la tarjeta');
+      expect(mixed, kind).toContain(phrase);
+      expect(mixed, kind).not.toMatch(/\$|MXN|\d+ días|hábiles/);
+      expect(renderEmail(kind, data, ctx).text, kind).not.toContain('créditos');
     }
   });
 

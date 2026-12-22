@@ -141,7 +141,7 @@ Si Paco no tiene los originales
 
 - Pago único. El alumno elige usar créditos. El servidor aplica hasta la mitad del precio, **reserva** esos créditos en el libro y crea la sesión por el resto. Si se paga, la reserva pasa a canje. Si la ficha de OXXO vence o el pago falla, la reserva se libera
 - Suscripción. **Recomiendo no aplicar créditos a suscripciones el 11.** Después, al crearse cada factura de renovación, el servidor agrega un descuento de hasta la mitad y reserva los créditos. Es la forma documentada de Stripe de ajustar una factura en borrador, y se prueba con calma
-- Los créditos no cubren el cobro de Stripe. Si una compra sale en cero por créditos, no puede pasar, porque cubren como máximo la mitad
+- Los créditos no cubren el cobro de Stripe. Desde el 21 de diciembre de 2026 una compra sí puede salir en cero, con créditos y cupón, y entonces no pasa por ninguna pasarela (docs/CREDITOS.md)
 
 ### 4.4 Atribución del enlace y herencia de la cadena
 

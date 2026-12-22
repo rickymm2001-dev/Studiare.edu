@@ -94,7 +94,7 @@ export const adminSettingsText = {
       },
       courseWallets: {
         name: 'Apple Pay y Google Pay',
-        what: 'Ofrece Apple Pay, Google Pay o tarjeta con Stripe en la compra de cursos, en los aparatos que los tienen.',
+        what: 'Ofrece los botones de Apple Pay y Google Pay, que cobra Stripe, en los aparatos que los tienen.',
         warning:
           'Cambia las formas de pago que ve el alumno. Préndela solo con las billeteras activas en Stripe.',
       },
@@ -358,7 +358,7 @@ export const adminSettingsText = {
       timezone: 'Zona horaria',
       percent: 'Porcentaje',
       expiresMonths: 'Meses de vigencia',
-      maxSharePercent: 'Parte máxima de una compra, en porcentaje',
+      maxSharePercent: 'Parte de una compra que se paga con créditos, hasta 100 %',
       renewalWindowDays: 'Días de ventana para renovar',
     },
   },

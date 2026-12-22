@@ -7,6 +7,8 @@
 #   C1. Seis conexiones piden a la vez 10 llamadas con reserva de la misma alumna (revisión del hallazgo 1)
 #   C2. Dos conexiones reclaman trabajos a la vez, una con su transacción abierta (revisión del hallazgo 14)
 #   C3. Un reembolso y el acceso de la misma orden a la vez, con el candado de la orden (F1 endurecimiento)
+#   C4. Dos pestañas confirman a la vez la misma compra en 0, con cupón y créditos (20270204000001)
+#   C5. Dos compras distintas en 0 a la vez, con créditos que solo alcanzan para una
 
 conc_fail() {
   echo "FALLA $1" >&2
@@ -106,4 +108,80 @@ SQL
   psql_run -At -c "select count(*) = 1 and bool_and(revoked_at is not null and revoke_reason = 'refund') from public.access_grants where order_id = '$order'" |
     grep -qx t || conc_fail "C3. La orden no quedó con un solo acceso, quitado"
   echo "C3. El reembolso esperó a que se diera el acceso de la orden y lo quitó ($elapsed s)"
+
+  # ---------------------------------------------------------------- C4. La compra en 0 desde dos pestañas
+  # Cuatro conexiones confirman en el mismo instante la misma compra, que el cupón y los créditos dejan en 0. Usa los
+  # usuarios de coupon_with_credits_test.sql. Todas deben recibir la misma compra, y los créditos, el cupón y el acceso
+  # se usan una sola vez. Sin el candado por alumno se gastarían dos veces
+  local cc_id="('7c' || substr(md5('coupon-credits-' || k), 3))::uuid"
+  psql_run -o /dev/null <<SQL
+create function public.conc_7c(k text) returns uuid language sql immutable as \$\$ select $cc_id \$\$;
+insert into public.platform_settings (key, value) values
+  ('feature_flags', '{"referralRewards": true}'),
+  ('credits', '{"percent": 10, "availableAfterDays": 7, "expiresMonths": 12, "maxSharePercent": 100}'),
+  ('course_cart', '{"maxItems": 10, "minChargeMxn": 10, "minLineMxn": 1}')
+  on conflict (key) do update set value = public.platform_settings.value || excluded.value;
+select public.settle_course_checkout(
+  (public.open_course_checkout(public.conc_7c('f1'), array[public.conc_7c('X')], 'card', null, 900000, false)
+    ->> 'checkout_id')::uuid, now() - interval '10 days', 'pi_7c_conc', 900000, 'mxn');
+SQL
+  go="$(date -u -d '+2 seconds' '+%Y-%m-%d %H:%M:%S.%6N+00')"
+  pids=()
+  for session in 1 2 3 4; do
+    {
+      echo "select pg_sleep_until('$go'::timestamptz);"
+      echo "select concat_ws(' ', 'R', r ->> 'status', r ->> 'checkout_id') from public.open_course_checkout(public.conc_7c('ana'), array[public.conc_7c('A')], 'card', 'SIETEDIEZ', 0, true) as r;"
+    } | psql_run -At >"$out/cero_$session.out" &
+    pids+=("$!")
+  done
+  for pid_a in "${pids[@]}"; do wait "$pid_a"; done
+  [ "$(cat "$out"/cero_*.out | grep -c '^R paid ' || true)" = "4" ] ||
+    conc_fail "C4. Las cuatro pestañas debían recibir la compra pagada"
+  [ "$(cat "$out"/cero_*.out | grep '^R paid ' | sort -u | grep -c . || true)" = "1" ] ||
+    conc_fail "C4. Las cuatro pestañas debían recibir la misma compra"
+  psql_run -At -c "select (select count(*) from public.course_checkouts where user_id = public.conc_7c('ana')) = 1 and (select sum(amount_mxn) from public.credit_ledger where user_id = public.conc_7c('ana') and kind = 'reserve') = -900 and public.credit_available(public.conc_7c('ana')) = 0 and (select count(*) from public.coupon_redemptions where user_id = public.conc_7c('ana')) = 1 and (select count(*) from public.access_grants where user_id = public.conc_7c('ana')) = 1" |
+    grep -qx t || conc_fail "C4. Los créditos, el cupón o el acceso se usaron más de una vez"
+  echo "C4. Cuatro pestañas confirmaron la misma compra en 0 y se hizo una sola vez"
+
+  # ---------------------------------------------------------------- C5. Dos compras distintas con los mismos créditos
+  # Tres amigos de Ana compran con dinero y le dejan 471.99. B cuesta 333.33 y Z cuesta 200, así que alcanza para una de
+  # las dos y no para ambas. Una conexión pide B y otra pide Z en el mismo instante, las dos en 0. Pasa una sola, la otra
+  # lee que el total cambió y el saldo nunca queda en negativo
+  psql_run -o /dev/null <<'SQL'
+do $$
+declare
+  u text;
+  c uuid;
+  v_ids uuid[] := array[public.conc_7c('A'), public.conc_7c('B'), public.conc_7c('C'), public.conc_7c('Z')];
+begin
+  foreach u in array array['f1', 'f2', 'f3'] loop
+    c := (public.open_course_checkout(public.conc_7c(u), v_ids, 'card', null, 157333, false) ->> 'checkout_id')::uuid;
+    if public.settle_course_checkout(c, now() - interval '10 days', 'pi_7c_c5_' || u, 157333, 'mxn') ->> 'status' <> 'paid'
+    then
+      raise exception 'FALLA C5. La compra de % debía pagarse', u;
+    end if;
+  end loop;
+  if public.credit_available(public.conc_7c('ana')) <> 471.99 then
+    raise exception 'FALLA C5. Ana debía tener 471.99 y tiene %', public.credit_available(public.conc_7c('ana'));
+  end if;
+end $$;
+SQL
+  go="$(date -u -d '+2 seconds' '+%Y-%m-%d %H:%M:%S.%6N+00')"
+  pids=()
+  for session in B Z; do
+    {
+      echo "select pg_sleep_until('$go'::timestamptz);"
+      echo "select concat_ws(' ', 'R', coalesce(r ->> 'status', r ->> 'reason')) from public.open_course_checkout(public.conc_7c('ana'), array[public.conc_7c('$session')], 'card', null, 0, true) as r;"
+    } | psql_run -At >"$out/distintas_$session.out" &
+    pids+=("$!")
+  done
+  for pid_a in "${pids[@]}"; do wait "$pid_a"; done
+  [ "$(cat "$out"/distintas_*.out | grep -c '^R paid$' || true)" = "1" ] ||
+    conc_fail "C5. De las dos compras debía pasar una sola"
+  [ "$(cat "$out"/distintas_*.out | grep -c '^R price_changed$' || true)" = "1" ] ||
+    conc_fail "C5. La otra compra debía leer que el total cambió"
+  psql_run -At -c "select (select sum(l.remaining) from public.credit_lots(public.conc_7c('ana')) l where l.state = 'live') in (138.66, 271.99) and (select bool_and(l.remaining >= 0) from public.credit_lots(public.conc_7c('ana')) l) and (select count(*) from public.course_checkouts where user_id = public.conc_7c('ana')) = 2" |
+    grep -qx t || conc_fail "C5. Los mismos créditos pagaron dos compras"
+  psql_run -c "drop function public.conc_7c(text)" >/dev/null
+  echo "C5. De dos compras distintas a la vez con los mismos créditos pasó una sola"
 }

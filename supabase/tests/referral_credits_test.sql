@@ -3,7 +3,7 @@
 -- su propia transacción y la deshace
 --   R1  quién gana y quién no, una sola vez por orden, y el pago sigue aunque falte el ajuste
 --   R2  con la bandera apagada nadie ve ni usa créditos
---   R3  cuánto se puede usar. Reparto al centavo, la mitad por curso, el mínimo de una compra y sin cupón
+--   R3  cuánto se puede usar. Reparto al centavo, la mitad por curso, el mínimo de una compra y con cupón
 --   R4  apartar, volver de la página de pago, no gastarlos dos veces y regresar al vencer
 --   R5  pagar, devolver un curso y un contracargo
 --   R6  anular lo que generó una compra devuelta, la deuda si ya se gastó y la disputa abierta
@@ -143,15 +143,18 @@ do $$
 declare
   c uuid;
   o uuid;
+  -- Los 7 días naturales para devolver entran completos, así que los créditos abren al empezar el octavo (20270204000002)
+  v_opens timestamptz := (((now() - interval '10 days') at time zone 'America/Mexico_City')::date + 8)::timestamp
+    at time zone 'America/Mexico_City';
 begin
   -- Los créditos se ganan aunque la bandera siga apagada, para no perder lo que se compre antes de prenderla
   perform pg_temp.flag(false);
   c := pg_temp.buy('f1', array['A'], 10, 'pi_cd_1');
   o := pg_temp.child(c, 'A');
   perform pg_temp.expect((select count(*) = 1 and bool_and(kind = 'earn' and user_id = pg_temp.id('ana')
-      and amount_mxn = 100 and pct = 10 and base_mxn = 1000 and available_at = now() - interval '3 days'
-      and expires_at = now() - interval '3 days' + interval '12 months') from public.credit_ledger where order_id = o),
-    'R1. Ana debía ganar el 10 % de lo que pagó su amigo, a 7 días y por 12 meses');
+      and amount_mxn = 100 and pct = 10 and base_mxn = 1000 and available_at = v_opens
+      and expires_at = v_opens + interval '12 months') from public.credit_ledger where order_id = o),
+    'R1. Ana debía ganar el 10 % de lo que pagó su amigo, al cerrar el plazo de devolución y por 12 meses');
   perform public.order_paid_effects(o);
   perform pg_temp.expect((select count(*) = 1 from public.credit_ledger where order_id = o),
     'R1. Un aviso repetido no debía dar otra vez');
@@ -220,7 +223,8 @@ begin
   perform pg_temp.buy('f1', array['A'], 10, 'pi_cd_r3');
   q := pg_temp.quote('ana', array['A', 'B']);
   perform pg_temp.expect((q ->> 'amount_cents')::bigint = 133333
-      and q -> 'credits' = '{"available_mxn": 100, "usable_mxn": 100, "max_share_percent": 50}'::jsonb,
+      and q -> 'credits' = '{"available_mxn": 100, "usable_mxn": 100, "max_share_percent": 50, "limited_by_min": false,
+        "min_charge_mxn": 10}'::jsonb,
     'R3. Sin pedirlo no se usan, pero se dice cuánto hay y cuánto cabe ' || q::text);
   q := pg_temp.quote('ana', array['A', 'B'], true);
   perform pg_temp.expect((q ->> 'amount_cents')::bigint = 123333 and (q ->> 'credits_total_mxn')::numeric = 100
@@ -235,14 +239,16 @@ begin
   -- Y el total no baja del mínimo de una compra
   update public.platform_settings set value = '{"maxItems": 10, "minChargeMxn": 35}' where key = 'course_cart';
   q := pg_temp.quote('ana', array['C'], true);
-  perform pg_temp.expect((q ->> 'credits_total_mxn')::numeric = 5, 'R3. Los créditos no bajan la compra del mínimo');
-  -- Con un cupón no se usan
+  perform pg_temp.expect((q ->> 'credits_total_mxn')::numeric = 5 and (q -> 'credits' ->> 'limited_by_min')::boolean,
+    'R3. Los créditos no bajan la compra del mínimo, y se dice');
+  -- Con un cupón se usan sobre lo que queda (20270204000001). Lo demás de esa mezcla va en coupon_with_credits_test.sql
   q := pg_temp.quote('ana', array['A'], true, 'CDDIEZ');
-  perform pg_temp.expect((q ->> 'amount_cents')::bigint = 90000 and (q -> 'credits' ->> 'usable_mxn')::numeric = 0
-      and (q -> 'credits' ->> 'available_mxn')::numeric = 100, 'R3. Un cupón y los créditos no se juntan');
+  perform pg_temp.expect((q ->> 'amount_cents')::bigint = 80000 and (q ->> 'discount_total_mxn')::numeric = 100
+      and (q ->> 'credits_total_mxn')::numeric = 100, 'R3. Un cupón y los créditos se juntan');
   q := pg_temp.open('ana', array['A'], true, 'CDDIEZ');
-  perform pg_temp.expect((q ->> 'amount_cents')::bigint = 90000 and pg_temp.avail('ana') = 100,
-    'R3. La compra con cupón no debía apartar créditos');
+  perform pg_temp.expect((q ->> 'amount_cents')::bigint = 80000 and pg_temp.avail('ana') = 0,
+    'R3. La compra con cupón debía apartar los créditos');
+  perform public.course_cart_close((q ->> 'checkout_id')::uuid, 'canceled');
   -- Un total distinto del que el alumno vio no abre nada
   q := public.open_course_checkout(pg_temp.id('ana'), array[pg_temp.id('B')], 'card', null, 33333, true);
   perform pg_temp.expect(q ->> 'reason' = 'price_changed' and pg_temp.avail('ana') = 100,

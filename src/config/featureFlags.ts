@@ -264,12 +264,22 @@ export const FEATURE_FLAGS = {
   // Apple Pay y Google Pay en la compra de cursos (17 de diciembre de 2026). Solo pregrado. Apagada en los tres entornos.
   // Checkout Pro de Mercado Pago no los ofrece en México, y la página de pago de Stripe sí, en los aparatos que los
   // tienen, con la misma sesión de tarjeta de siempre. Prendida junto con courseMercadoPago, el carrito y la compra de un
-  // solo curso ofrecen Mercado Pago (elegido de entrada) y, como segunda opción, Apple Pay, Google Pay o tarjeta con
-  // Stripe. Prendida sin Mercado Pago, la opción Tarjeta de Stripe dice que ahí salen las billeteras. Es solo de cliente:
+  // solo curso ofrecen Mercado Pago (elegido de entrada) y, como segunda opción, los botones de Apple Pay y
+  // Google Pay de Stripe, que necesitan la llave publicable. Su página de tarjeta va aparte, en courseStripeHosted. Es solo de cliente:
   // create-cart-checkout ya acepta card junto a mercadopago y no concede nada nuevo. Se prende cuando Stripe tenga su
   // cuenta real, su webhook y las billeteras activas en el panel de Stripe
   courseWallets: {
     description: 'Apple Pay y Google Pay en la compra de cursos',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // La página de pago de Stripe para cursos, con tarjeta, OXXO y SPEI. Solo pregrado. Apagada en los tres entornos por decisión
+  // de Ricardo (diciembre de 2026). Se cobra con Mercado Pago, y con Stripe solo por los botones de Apple Pay y Google Pay
+  // (courseWallets). Apagada, esas entradas no salen en el carrito ni en la compra de un solo curso. El servidor lo hace
+  // cumplir aparte con el ajuste COURSE_STRIPE_HOSTED de las funciones, que también nace cerrado. Para volver a ofrecerla
+  // hacen falta los dos
+  courseStripeHosted: {
+    description: 'Página de pago de Stripe para cursos',
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },

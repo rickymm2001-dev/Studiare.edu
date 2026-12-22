@@ -35,11 +35,30 @@ describe('courseMercadoPago', () => {
 
 describe('courseWallets', () => {
   it('nace apagada en los tres entornos y es solo de pregrado', () => {
-    expect(FEATURE_FLAGS.courseWallets.description).toBe('Apple Pay y Google Pay en la compra de cursos');
+    expect(FEATURE_FLAGS.courseWallets.description).toBe(
+      'Apple Pay y Google Pay en la compra de cursos',
+    );
     for (const appEnv of APP_ENVS) {
       expect(FEATURE_FLAGS.courseWallets.defaults[appEnv], appEnv).toBe(false);
     }
     expect(FEATURE_FLAGS.courseWallets.audience).toBe('pregrado');
     expect(resolveFlag(FEATURE_FLAGS.courseWallets, 'production', true, 'enarm')).toBe(false);
+  });
+});
+
+describe('courseStripeHosted', () => {
+  it('nace apagada en los tres entornos y es solo de pregrado', () => {
+    for (const appEnv of APP_ENVS) {
+      expect(FEATURE_FLAGS.courseStripeHosted.defaults[appEnv], appEnv).toBe(false);
+    }
+    expect(FEATURE_FLAGS.courseStripeHosted.audience).toBe('pregrado');
+    // Prender las billeteras no abre la página de Stripe
+    expect(
+      isFeatureEnabled('courseStripeHosted', {
+        appEnv: 'production',
+        audience: 'pregrado',
+        stored: { courseWallets: true },
+      }),
+    ).toBe(false);
   });
 });

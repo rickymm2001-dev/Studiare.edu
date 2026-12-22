@@ -28,7 +28,12 @@ export const commerceLaneText = {
         label: 'Transferencia SPEI',
         hint: 'Te damos los datos para transferir. Tu acceso se activa cuando llega el pago.',
       },
-      // Con la bandera courseWallets. La misma tarjeta de Stripe, que en su página muestra las billeteras del aparato
+      // Con la bandera courseWallets. Solo los botones, que es como se cobra con Stripe
+      walletsOnly: {
+        label: 'Apple Pay y Google Pay',
+        hint: 'Los botones salen aquí mismo si tu teléfono o tu navegador los tienen. Pagas con un toque y tu acceso se activa al instante.',
+      },
+      // Con las banderas courseWallets y courseStripeHosted. La misma tarjeta de Stripe, que en su página muestra las billeteras del aparato
       wallets: {
         label: 'Apple Pay, Google Pay o tarjeta',
         hint: 'Te llevamos a la página de pago de Stripe. Si tu teléfono o tu navegador tienen Apple Pay o Google Pay, pagas con un toque. Tu acceso se activa al instante.',
@@ -61,7 +66,7 @@ export const commerceLaneText = {
       no_price: 'Este curso todavía no tiene precio.',
       already_owned: 'Ya tienes acceso a este curso.',
       pending_overlap:
-        'Tienes un pago en espera de otra compra que incluye este curso o que está incluido en él. Termina ese pago o espera a que venza. Si era una transferencia SPEI, vuelve a esa compra y elige otra forma de pago para cancelarla.',
+        'Tienes un pago en espera de otra compra que incluye este curso o que está incluido en él. No abrimos otro para que no pagues dos veces. Revisa cómo va ese pago antes de intentarlo de nuevo.',
       // Sin Mercado Pago, cuando el alumno ya abrió su pago con Ir a pagar, regresó con atrás y pidió Apple Pay o
       // Google Pay. Los botones se quitan y Ir a pagar retoma ese pago si es la orden suelta de este curso (create-course-checkout la reusa).
       // Si el pago abierto es un carrito u otro producto que se traslapa, el servidor vuelve a contestar pending_overlap
@@ -74,6 +79,15 @@ export const commerceLaneText = {
       price_changed:
         'El precio de este curso cambió. Recarga la página para ver el precio vigente y vuelve a intentarlo.',
       min_charge: 'Este curso no llega al monto mínimo de una compra en línea.',
+    },
+    // Una ficha de OXXO o una transferencia que el alumno dejó sin pagar y que estorba a esta compra
+    waitingVoucher: {
+      title: 'Tienes una ficha o una transferencia sin pagar',
+      body: 'Es de una compra tuya con alguno de estos cursos. Puedes seguir con ese pago o cancelarlo y pagar lo que tienes aquí.',
+      paidAlready:
+        'Si ya la pagaste, no la canceles. Un pago en OXXO puede tardar hasta 3 días en verse aquí.',
+      follow: 'Ver ese pago',
+      discard: 'No la voy a pagar, cancelarla y seguir',
     },
     demoLabel: 'Demostración. Aquí no se cobra nada.',
   },
@@ -188,6 +202,8 @@ export const commerceLaneText = {
     expiresLabel: 'Vence',
     method: 'Forma de pago',
     noMethod: 'Sin definir',
+    /** En lugar de la forma de pago, cuando los créditos cubrieron toda la compra */
+    creditsMethod: 'Con tus créditos',
     amount: 'Monto',
     status: {
       pending: 'Pendiente',
@@ -219,7 +235,10 @@ export const commerceLaneText = {
     untitled: 'Curso',
     confirmTitle: 'Confirma tu solicitud',
     confirmBody:
-      'Revisaremos tu solicitud. Si se aprueba, el dinero regresa a tu forma de pago y se desactiva tu acceso a lo que devuelves. Si pagaste en OXXO o por transferencia, puede que te escribamos para pedirte una cuenta a la cual devolverlo.',
+      'Revisaremos tu solicitud. Si se aprueba, el dinero regresa a tu forma de pago y se desactiva tu acceso a lo que devuelves. Si pagaste en OXXO o por transferencia, puede que te escribamos para pedirte una cuenta a la cual devolverlo. Los créditos que usaste regresan a tu saldo con su misma fecha de vencimiento, no en dinero.',
+    /** Una compra que se cubrió completa con créditos */
+    confirmBodyCredits:
+      'Revisaremos tu solicitud. Si se aprueba, los créditos que usaste regresan a tu saldo con su misma fecha de vencimiento y se desactiva tu acceso a lo que devuelves. Como no pagaste dinero, no hay dinero que devolver.',
     reasonLabel: 'Cuéntanos por qué lo pides',
     reasonHint: 'Es obligatorio. Nos ayuda a revisar tu solicitud.',
     send: 'Enviar solicitud',
@@ -309,6 +328,10 @@ export const commerceLaneText = {
         `Rechazar la solicitud de ${student} por ${title}`,
       approveDone:
         'Solicitud aprobada. Falta devolver el dinero, sigue en Aprobadas o en Transferencias pendientes.',
+      /** Una compra cubierta completa con créditos. No hay dinero que devolver y todo queda hecho al aprobar */
+      approveCreditsDone:
+        'Solicitud aprobada. Los créditos regresaron al saldo del alumno y ya se quitó su acceso. No hay dinero que devolver.',
+      paidWithCredits: 'Pagó con créditos. Al aprobar regresan a su saldo, sin mover dinero',
       rejectDone: 'Solicitud rechazada. El alumno conserva su acceso.',
       transferDone: 'Transferencia registrada. Ya se quitó el acceso del alumno.',
       dismissDone: 'El aviso quedó descartado y con tu motivo en la bitácora.',

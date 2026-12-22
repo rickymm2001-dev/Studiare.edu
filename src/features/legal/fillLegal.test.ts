@@ -232,8 +232,9 @@ describe('textos legales de pregrado (G2)', () => {
 
   it('los cuatro documentos llevan su fecha y su versión', () => {
     // Los términos cambiaron el 17 de diciembre de 2026, con lo que pasa si alguien graba o comparte el contenido
-    expect(legalDocs.terms.version).toBe('2026-12-17');
-    expect(legalDocs.terms.updated).toBe('17 de diciembre de 2026');
+    // y el 21, con cuánto se puede cubrir con créditos y cuándo se entregan
+    expect(legalDocs.terms.version).toBe('2026-12-21');
+    expect(legalDocs.terms.updated).toBe('21 de diciembre de 2026');
     expect(legalDocs.refunds.version).toBe('2026-12-08');
     expect(legalDocs.promoters.version).toBe('2026-12-08');
     // El aviso cambió el 14 de diciembre de 2026, con el registro anticipado, y el 15, con el nombre completo, la
@@ -333,8 +334,10 @@ describe('las reglas del negocio dichas en los textos', () => {
     expect(terms).toMatch(/Solo sirven para pagar cursos o suscripciones/);
     expect(terms).toMatch(/No se pueden transferir a otra persona, ni cambiar por dinero/);
     expect(terms).toMatch(/Cada crédito vence a los 12 meses/);
-    expect(terms).toMatch(/hasta la mitad de su precio/);
-    expect(terms).toMatch(/Los créditos se te entregan 7 días después de ese pago/);
+    // Lo que se puede cubrir lo dice el carrito, para que el texto sea cierto antes y después de subir el tope
+    expect(terms).toMatch(/Tu carrito te dice qué parte de cada compra puedes cubrir con créditos/);
+    expect(terms).not.toMatch(/la mitad de su precio/);
+    expect(terms).toMatch(/Los créditos se te entregan cuando terminan los 7 días naturales/);
   });
 
   it('los términos y la política dicen la devolución de 7 días con menos del 10 % visto', () => {

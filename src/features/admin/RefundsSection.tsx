@@ -210,7 +210,9 @@ function RequestFacts({ row }: { row: RefundQueueRow }) {
             : text.watched(row.watchedPercentAtRequest)}
         </li>
         <li>{text.files(row.filesDownloaded)}</li>
-        {row.method ? (
+        {row.chargedMxn === 0 ? (
+          <li>{text.paidWithCredits}</li>
+        ) : row.method ? (
           <li>
             {text.method(
               pick(commerceLaneText.purchase.methods, row.method, (entry) => entry.label),
@@ -256,7 +258,12 @@ function PendingRequest({
     const result = await api.resolve(row.requestId, decision, note.trim());
     setBusy(false);
     const error = actionError(result);
-    const done = decision === 'approve' ? text.approveDone : text.rejectDone;
+    const done =
+      decision === 'reject'
+        ? text.rejectDone
+        : row.chargedMxn === 0
+          ? text.approveCreditsDone
+          : text.approveDone;
     setIsError(error !== null);
     setMessage(error ?? done);
     if (!error) onChanged(done);

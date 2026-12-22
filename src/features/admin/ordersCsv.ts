@@ -34,6 +34,10 @@ const localStamp = (iso: string | null): string =>
 const label = (map: Record<string, string>, key: string | null): string =>
   key === null ? '' : (map[key] ?? key);
 
+/** Los créditos cubrieron toda la compra, así que ninguna pasarela cobró */
+const withCredits = (order: FoundOrder): boolean =>
+  order.chargedMxn === 0 && order.creditsAppliedMxn > 0;
+
 export function buildOrdersCsv(rows: readonly FoundOrder[]): string {
   const lines: (readonly (string | number | null)[])[] = [
     text.exportCsv.headers,
@@ -49,8 +53,8 @@ export function buildOrdersCsv(rows: readonly FoundOrder[]): string {
       order.discountMxn,
       order.chargedMxn,
       order.couponCode,
-      label(text.methods, order.method),
-      label(text.detail.providers, order.provider),
+      withCredits(order) ? text.creditsMethod : label(text.methods, order.method),
+      withCredits(order) ? '' : label(text.detail.providers, order.provider),
       text.statuses[order.status],
       order.incidentCount,
       order.id,

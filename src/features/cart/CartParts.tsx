@@ -9,6 +9,7 @@ import type {
   CartCouponReason,
   CartMethod,
   CartQuote,
+  QuoteCredits,
   QuoteLine,
 } from '@/data/commerce/cartCheckout';
 import { t } from '@/i18n/es-MX';
@@ -159,16 +160,22 @@ export function CouponBox({
 }
 
 /**
- * Usar los créditos por invitar. Solo sale si la base dice que el alumno tiene. Cuántos caben lo dice la base, aquí solo se
- * prende o se apaga
+ * Usar los créditos por invitar, con o sin cupón. Solo sale si la base dice que el alumno tiene. Cuántos caben y por qué no
+ * caben más lo dice la base, aquí solo se prende o se apaga
  */
 export function CreditsBox({
-  quote,
+  credits,
+  hasCoupon,
+  appliedMxn,
   asked,
   busy,
   onChange,
 }: {
-  quote: CartQuote;
+  /** null con los créditos apagados */
+  credits: QuoteCredits | null;
+  hasCoupon: boolean;
+  /** Los que ya están restados del total */
+  appliedMxn: number;
   /** Lo que el alumno acaba de marcar mientras el servidor contesta, o null cuando ya contestó */
   asked: boolean | null;
   busy: boolean;
@@ -176,16 +183,22 @@ export function CreditsBox({
 }) {
   const copy = text.credits;
   const id = useId();
-  const { credits } = quote;
-  if (credits === null || (credits.availableMxn <= 0 && quote.creditsMxn <= 0)) return null;
-  const applied = quote.creditsMxn > 0;
+  if (credits === null || (credits.availableMxn <= 0 && appliedMxn <= 0)) return null;
+  const applied = appliedMxn > 0;
   const blocked = credits.usableMxn <= 0 && !applied;
-  const hint =
-    quote.couponCode !== null
-      ? copy.withCoupon
-      : blocked
-        ? copy.notHere
-        : copy.usable(formatCredits(credits.usableMxn), credits.maxSharePercent);
+  const usable = formatCredits(credits.usableMxn);
+  let hint: string;
+  if (!credits.withCoupon) {
+    // La base todavía tiene la regla de antes. Se dice esa y no la nueva
+    if (hasCoupon) hint = copy.before.withCoupon;
+    else if (blocked) hint = copy.before.notHere;
+    else hint = copy.before.usable(usable, credits.maxSharePercent);
+  } else if (blocked) {
+    hint = copy.notHere;
+  } else {
+    hint = copy.usable(usable, credits.maxSharePercent);
+    if (credits.heldForMinMxn !== undefined) hint += ` ${copy.held(price(credits.heldForMinMxn))}`;
+  }
   return (
     <div className="flex items-start gap-3 border-t border-line pt-4">
       <input
@@ -218,7 +231,10 @@ export function SummaryBlock({ quote, changed }: { quote: CartQuote; changed: bo
     <div className="flex flex-col gap-3">
       {changed ? (
         <p role="status" className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
-          {text.pay.totalChanged(price(quote.chargedMxn))}
+          {text.pay.totalChanged(
+            price(quote.chargedMxn),
+            quote.amountCents === 0 ? text.pay.confirm : text.pay.submit,
+          )}
         </p>
       ) : null}
       <dl aria-labelledby={id} className="m-0 flex flex-col gap-2">
@@ -271,6 +287,7 @@ export function MethodPicker({
   mercadoPago = false,
   wallets = false,
   walletsDirect = false,
+  stripeHosted = false,
 }: {
   value: CartMethod;
   onChange: (method: CartMethod) => void;
@@ -282,22 +299,29 @@ export function MethodPicker({
   wallets?: boolean;
   /** Con la llave publicable los botones de la billetera salen en la misma página, y la opción lo dice */
   walletsDirect?: boolean;
+  /** Con la bandera courseStripeHosted también se ofrece la página de pago de Stripe con tarjeta, OXXO y SPEI */
+  stripeHosted?: boolean;
 }) {
   const methods = t.lanes.commerce.purchase.methods;
-  const walletsHint = walletsDirect ? methods.wallets.hintDirect : methods.wallets.hint;
-  if (mercadoPago) {
-    const options: RadioCardOption<CartMethod>[] = [
-      {
+  const walletsHint = !stripeHosted
+    ? methods.walletsOnly.hint
+    : walletsDirect
+      ? methods.wallets.hintDirect
+      : methods.wallets.hint;
+  if (mercadoPago || !stripeHosted) {
+    const options: RadioCardOption<CartMethod>[] = [];
+    if (mercadoPago) {
+      options.push({
         value: 'mercadopago',
         label: methods.mercadopago.label,
         description: methods.mercadopago.hint,
         icon: <MercadoPagoMark className="h-6" />,
-      },
-    ];
+      });
+    }
     if (wallets) {
       options.push({
         value: 'card',
-        label: methods.wallets.label,
+        label: stripeHosted ? methods.wallets.label : methods.walletsOnly.label,
         description: walletsHint,
         icon: <WalletMarks />,
       });
@@ -305,7 +329,7 @@ export function MethodPicker({
     return (
       <RadioCards<CartMethod>
         legend={text.pay.methodsLabel}
-        value={wallets && value === 'card' ? 'card' : 'mercadopago'}
+        value={wallets && (value === 'card' || !mercadoPago) ? 'card' : 'mercadopago'}
         onValueChange={onChange}
         options={options}
       />

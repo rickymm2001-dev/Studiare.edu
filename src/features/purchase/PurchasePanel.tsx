@@ -4,13 +4,14 @@
 // un carrito de ese solo curso, sin cupón y con el precio que el panel ya muestra como total esperado.
 //
 // Abrir el panel no crea ninguna compra. La compra nace cuando el alumno pulsa Ir a pagar o cuando elige a propósito
-// «Apple Pay, Google Pay o tarjeta», que es cuando se piden los botones directos de la billetera (CourseWalletPay)
+// Apple Pay y Google Pay, que es cuando se piden los botones directos de la billetera (CourseWalletPay). Stripe solo cobra por
+// esos botones. Su página con tarjeta, OXXO y SPEI queda detrás de la bandera courseStripeHosted, que nace apagada
 import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { readWalletSetup } from '@/features/billing/wallet/walletSetup';
-import type { CartCheckoutFailureReason } from '@/data/commerce/cartCheckout';
+import type { CartCheckoutFailureReason, WaitingVoucher } from '@/data/commerce/cartCheckout';
 import type {
   CartMethod,
   CourseCheckoutResult,
@@ -20,6 +21,7 @@ import {
   startWithCloud as startCartWithCloud,
   type StartCartFn,
 } from '@/features/cart/cartLoaders';
+import { WaitingVoucherNotice } from '@/features/cart/WaitingVoucherNotice';
 import { startWithCloud } from './cloudLoaders';
 import { usePageRestored } from '@/features/shared/usePageRestored';
 import { t } from '@/i18n/es-MX';
@@ -50,6 +52,8 @@ export interface PurchasePanelProps {
   wallets?: boolean;
   /** La llave publicable de Stripe para los botones directos. null sin llave. Se inyecta en pruebas */
   walletKey?: string | null;
+  /** Si la bandera courseStripeHosted está prendida. La demostración la enseña siempre. Se inyecta en pruebas */
+  stripeHosted?: boolean;
   /** Cómo se sale a la página de pago. Por omisión cambia la dirección del navegador */
   redirect?: (url: string) => void;
   demo?: boolean;
@@ -85,22 +89,27 @@ export function PurchasePanel({
   start = startWithCloud,
   startCart = startCartWithCloud,
   mercadoPago = isFeatureEnabled('courseMercadoPago'),
-  wallets = isFeatureEnabled('courseWallets'),
-  walletKey = wallets ? (readWalletSetup(true)?.publishableKey ?? null) : null,
+  wallets: walletsOn = isFeatureEnabled('courseWallets'),
+  walletKey = walletsOn ? (readWalletSetup(true)?.publishableKey ?? null) : null,
   redirect = (url) => {
     window.location.assign(url);
   },
   demo = false,
+  stripeHosted = demo || isFeatureEnabled('courseStripeHosted'),
 }: PurchasePanelProps) {
   const navigate = useNavigate();
   const [method, setMethod] = useState<CourseMethod>('card');
-  // El alumno eligió a propósito Apple Pay, Google Pay o tarjeta con Stripe, o pulsó Mostrar Apple Pay y Google Pay
+  // El alumno eligió a propósito Apple Pay y Google Pay, o pulsó Mostrar Apple Pay y Google Pay
   // cuando la tarjeta ya venía elegida. Solo entonces se montan los botones directos, porque Stripe no los pinta sin
-  // una sesión de pago y pedirla crea una compra pendiente. Si el aparato no muestra ninguno, el botón Ir a pagar lleva
-  // a la página de Stripe con esa misma opción
+  // una sesión de pago y pedirla crea una compra pendiente
   const [viaWallet, setViaWallet] = useState(false);
-  // Con la llave, Apple Pay y Google Pay salen además como dos botones directos, sin salir de la página
-  const directKey = wallets ? walletKey : null;
+  // Con la llave, Apple Pay y Google Pay salen como dos botones directos, sin salir de la página. Sin la página de Stripe
+  // solo existen como botones, así que sin la llave no se ofrecen
+  const directKey = walletsOn ? walletKey : null;
+  const wallets = walletsOn && (stripeHosted || directKey !== null);
+  const canCharge = mercadoPago || stripeHosted || wallets;
+  // Con Apple Pay y Google Pay se paga con sus botones. Ir a pagar solo sale si además existe la página de Stripe
+  const byButtons = !stripeHosted && (mercadoPago ? wallets && viaWallet : true);
   const walletShown = directKey !== null && viaWallet && priceMxn !== null && !demo;
   // Los botones ya se montaron alguna vez aquí, así que puede haber una compra abierta por create-cart-checkout. Desde
   // entonces Ir a pagar va por ese mismo camino, que sí cambia la sesión. Por create-course-checkout chocaría con ella
@@ -113,20 +122,37 @@ export function PurchasePanel({
     setBusy(false);
   });
   const [failure, setFailure] = useState<string | null>(null);
-  const walletsHint =
-    directKey !== null ? text.methods.wallets.hintDirect : text.methods.wallets.hint;
+  // La ficha sin pagar de otra compra que estorba a esta, y la que el alumno ya dijo que no va a pagar
+  const [waiting, setWaiting] = useState<WaitingVoucher | null>(null);
+  const [discardId, setDiscardId] = useState<string | null>(null);
+  const walletsHint = !stripeHosted
+    ? text.methods.walletsOnly.hint
+    : directKey !== null
+      ? text.methods.wallets.hintDirect
+      : text.methods.wallets.hint;
+  const walletsLabel = stripeHosted ? text.methods.wallets.label : text.methods.walletsOnly.label;
 
   // Sin Mercado Pago, los botones de la billetera piden su compra por el carrito. Si contesta pending_overlap, lo más
   // común es que el alumno ya había abierto su pago con Ir a pagar (por create-course-checkout) y regresó con atrás.
   // La billetera no abrió nada, así que se quita y Ir a pagar vuelve a create-course-checkout, que retoma esa orden
   const walletFailure = (reason: CartCheckoutFailureReason) => {
-    if (reason === 'pending_overlap' && !mercadoPago) {
+    if (reason === 'pending_overlap' && !mercadoPago && stripeHosted) {
       setViaWallet(false);
       setWalletOpened(false);
       setFailure(text.failures.pending_overlap_resume);
       return;
     }
     setFailure(cartFailureText(reason));
+  };
+
+  // Un pago en camino se sigue en la pantalla de resultado. Una ficha sin pagar se puede seguir o cancelar aquí
+  const showPending = (checkoutId: string, voucher: boolean) => {
+    if (voucher) {
+      setFailure(null);
+      setWaiting({ kind: 'checkout', id: checkoutId });
+      return;
+    }
+    void navigate(`${t.lanes.commerce.paths.purchaseResult}?carrito=${checkoutId}`);
   };
 
   const submitStripe = async () => {
@@ -147,15 +173,17 @@ export function PurchasePanel({
   // Un carrito de este solo curso. El total esperado es el precio que el panel muestra, leído de la base. Si la base
   // calcula otro no abre nada y contesta price_changed
   // Con courseWallets la tarjeta de Stripe va por el mismo carrito, para que la base cuide los pagos en espera de las dos
-  const submitCart = async (amountMxn: number, cartMethod: CartMethod) => {
+  const submitCart = async (amountMxn: number, cartMethod: CartMethod, discard?: string) => {
     const result = await startCart({
       productIds: [productId],
       method: cartMethod,
       couponCode: null,
       expectedTotalCents: Math.round(amountMxn * 100),
+      ...(discard ? { discardCheckoutId: discard } : {}),
     });
     if (!result.ok) {
-      setFailure(cartFailureText(result.reason));
+      if (result.waiting) setWaiting(result.waiting);
+      else setFailure(cartFailureText(result.reason));
       setBusy(false);
       return;
     }
@@ -163,26 +191,39 @@ export function PurchasePanel({
       redirect(result.url);
       return;
     }
-    void navigate(`${t.lanes.commerce.paths.purchaseResult}?carrito=${result.checkoutId}`);
+    const voucher = result.kind === 'pending_payment' && result.voucher === true;
+    if (voucher) setBusy(false);
+    showPending(result.checkoutId, voucher);
   };
 
-  const submit = async () => {
+  const submit = async (discard?: string) => {
     if (busy) return;
     setBusy(true);
     setFailure(null);
+    setWaiting(null);
     if (mercadoPago) {
       if (priceMxn === null) {
         setBusy(false);
         return;
       }
-      await submitCart(priceMxn, wallets && viaWallet ? 'card' : 'mercadopago');
+      await submitCart(priceMxn, wallets && viaWallet ? 'card' : 'mercadopago', discard);
       return;
     }
     if (walletOpened && priceMxn !== null) {
-      await submitCart(priceMxn, method);
+      await submitCart(priceMxn, method, discard);
       return;
     }
     await submitStripe();
+  };
+
+  const discardWaiting = (voucher: WaitingVoucher) => {
+    if (walletShown) {
+      // Los botones piden otra vez su sesión, ahora con la ficha descartada
+      setWaiting(null);
+      setDiscardId(voucher.id);
+      return;
+    }
+    void submit(voucher.id);
   };
 
   return (
@@ -201,27 +242,37 @@ export function PurchasePanel({
           {priceMxn === null ? text.priceMissing : t.billing.price(priceMxn)}
         </span>
       </p>
-      {mercadoPago ? (
-        // Con Mercado Pago ahí el alumno escoge tarjeta, OXXO, SPEI o saldo. Con courseWallets se suma Apple Pay, Google
-        // Pay o tarjeta con Stripe
+      {!canCharge ? (
+        <p role="status" className="m-0 text-sm text-fg-muted">
+          {text.failures.not_configured}
+        </p>
+      ) : mercadoPago || !stripeHosted ? (
+        // Con Mercado Pago ahí el alumno escoge tarjeta, OXXO, SPEI o saldo. Con courseWallets se suman los botones de
+        // Apple Pay y Google Pay
         <RadioCards<'mercadopago' | 'card'>
           legend={text.methodsLabel}
-          value={wallets && viaWallet ? 'card' : 'mercadopago'}
+          value={wallets && (viaWallet || !mercadoPago) ? 'card' : 'mercadopago'}
           onValueChange={(value) => {
+            setFailure(null);
+            setWaiting(null);
             setViaWallet(value === 'card');
           }}
           options={[
-            {
-              value: 'mercadopago',
-              label: text.methods.mercadopago.label,
-              description: text.methods.mercadopago.hint,
-              icon: <MercadoPagoMark className="h-6" />,
-            },
+            ...(mercadoPago
+              ? [
+                  {
+                    value: 'mercadopago' as const,
+                    label: text.methods.mercadopago.label,
+                    description: text.methods.mercadopago.hint,
+                    icon: <MercadoPagoMark className="h-6" />,
+                  },
+                ]
+              : []),
             ...(wallets
               ? [
                   {
                     value: 'card' as const,
-                    label: text.methods.wallets.label,
+                    label: walletsLabel,
                     description: walletsHint,
                     icon: <WalletMarks />,
                   },
@@ -275,15 +326,20 @@ export function PurchasePanel({
               productIds: [productId],
               couponCode: null,
               expectedTotalCents: Math.round(priceMxn * 100),
+              ...(discardId ? { discardCheckoutId: discardId } : {}),
             }}
+            hosted={stripeHosted}
             start={startCart}
             onPaid={(checkoutId) => {
               void navigate(`${t.lanes.commerce.paths.purchaseResult}?carrito=${checkoutId}`);
             }}
-            onPending={(checkoutId) => {
-              void navigate(`${t.lanes.commerce.paths.purchaseResult}?carrito=${checkoutId}`);
-            }}
+            onPending={showPending}
             onFailure={(result) => {
+              if (result.waiting) {
+                setFailure(null);
+                setWaiting(result.waiting);
+                return;
+              }
               walletFailure(result.reason);
             }}
           />
@@ -304,9 +360,20 @@ export function PurchasePanel({
           </>
         ) : null}
       </p>
-      <Button type="button" onClick={() => void submit()} disabled={busy || priceMxn === null}>
-        {busy ? text.submitting : text.submit}
-      </Button>
+      {waiting ? (
+        <WaitingVoucherNotice
+          voucher={waiting}
+          busy={busy}
+          onDiscard={() => {
+            discardWaiting(waiting);
+          }}
+        />
+      ) : null}
+      {byButtons ? null : (
+        <Button type="button" onClick={() => void submit()} disabled={busy || priceMxn === null}>
+          {busy ? text.submitting : text.submit}
+        </Button>
+      )}
       <p className="m-0 text-xs text-fg-muted">
         {text.refundNote}{' '}
         <Link to={LEGAL_REFUNDS_PATH} className="underline underline-offset-2">

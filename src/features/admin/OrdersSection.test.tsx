@@ -280,6 +280,13 @@ describe('OrdersSection', () => {
     ).toBeVisible();
   });
 
+  it('una compra que cubrieron los créditos dice Créditos como forma de pago', async () => {
+    const found = listing([FOUND({ method: 'card', creditsAppliedMxn: 2.5, chargedMxn: 0 })]);
+    render(<OrdersSection api={fakeApi()} searchApi={found} />);
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText(copy.creditsMethod)).toBeInTheDocument();
+  });
+
   it('una falla se dice y se puede reintentar', async () => {
     let calls = 0;
     const found = fakeSearch({
