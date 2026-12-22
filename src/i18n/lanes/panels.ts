@@ -1215,9 +1215,9 @@ export const panelsLaneText = {
       partLabel: 'Qué hacer con el video que subas',
       partNew: (part: number) => `Agregarlo como Video ${part}`,
       partReplace: (part: number) => `Cambiar el Video ${part} por este`,
-      partOriginal: (part: number) =>
-        `Subir el original del Video ${part}, que hoy está en YouTube`,
-      partRetry: (part: number) => `Volver a subir el Video ${part}, que quedó incompleto`,
+      // Cortos, para que se lean completos en la lista de un teléfono. El motivo ya lo dice la etiqueta del video
+      partOriginal: (part: number) => `Subir el original del Video ${part}`,
+      partRetry: (part: number) => `Volver a subir el Video ${part}`,
       partReplaceHint:
         'Los alumnos siguen viendo la versión de ahora hasta que la nueva termine de subirse y de procesarse. Entonces se cambia sola.',
       videoFileLabel: 'Archivo de video',

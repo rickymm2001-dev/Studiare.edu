@@ -59,7 +59,7 @@ export default defineConfig({
       // El build de pregrado con la nube simulada, en su propia carpeta. El escáner de secretos revisa también
       // este build. VITE_AUDIENCE va explícita porque el trabajo e2e del CI define la del ENARM para el resto
       name: 'pregrado',
-      command: `npx vite build --outDir dist-pregrado && node scripts/secrets.ts dist-pregrado && npx vite preview --outDir dist-pregrado --port ${PREGRADO_PREVIEW_PORT} --strictPort`,
+      command: `npx vite build --outDir dist-pregrado && node scripts/secrets.ts dist-pregrado && npx vite preview --bypass-lock --outDir dist-pregrado --port ${PREGRADO_PREVIEW_PORT} --strictPort`,
       env: {
         VITE_AUDIENCE: 'pregrado',
         VITE_SUPABASE_URL: FAKE_SUPABASE_URL,

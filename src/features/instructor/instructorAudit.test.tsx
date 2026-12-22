@@ -645,6 +645,9 @@ describe('Mis ventas', () => {
       '$78.00',
       '$702.00',
     ]);
+    // En un teléfono el mes y lo que le toca se quedan a la vista mientras lo demás se desliza
+    expect(within(row).getByRole('rowheader')).toHaveClass('sticky', 'left-0');
+    expect(within(row).getByText('$702.00')).toHaveClass('sticky', 'right-0');
     expect(screen.getByText(royaltyTaxesText.instructor.note)).toBeVisible();
     expect(screen.getByText(royaltyTaxesText.instructor.withholding)).toBeVisible();
     expect(

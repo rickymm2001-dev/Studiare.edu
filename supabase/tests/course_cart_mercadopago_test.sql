@@ -534,12 +534,13 @@ begin
   perform pg_temp.expect(c ->> 'reason' = 'pending_overlap'
       and c -> 'blocking' = jsonb_build_object('checkout_id', v1, 'order_id', null, 'session_id', pg_temp.pref(1),
         'provider', 'mercadopago', 'method', 'mercadopago')
+      and c -> 'can_replace' = 'true'::jsonb
       and (select status from public.course_checkouts where id = v1) = 'pending',
     'P8. La base debía decir cuál estorba sin cerrarla, ' || c::text);
   perform public.close_cart_for_session(v1, pg_temp.pref(1), 'expired');
   c := pg_temp.open('u1', array['PS1'], 50000, 'card');
-  perform pg_temp.expect(c ->> 'ok' = 'true' and c ->> 'existing' = 'false',
-    'P8. Ya cerrada la que estorbaba, la compra nueva debía abrirse');
+  perform pg_temp.expect(c ->> 'ok' = 'true' and c ->> 'existing' = 'false' and not c ? 'can_replace',
+    'P8. Ya cerrada la que estorbaba, la compra nueva debía abrirse y sin can_replace, porque no hay nada en espera');
   perform pg_temp.expect((select status from public.course_checkouts where id = v1) = 'expired'
       and (select bool_and(status = 'expired') from public.orders where checkout_id = v1),
     'P8. La compra vieja de Mercado Pago debía cerrarse como vencida con sus hijas');
@@ -621,15 +622,15 @@ begin
   perform public.attach_cart_session(v1, pg_temp.pref(1), now() - interval '2 hours');
   c := pg_temp.open('u1', array['PL1', 'PB2'], 40000);
   perform pg_temp.expect(c ->> 'ok' = 'true' and c ->> 'existing' = 'true' and (c ->> 'checkout_id')::uuid = v1
-      and c ->> 'checkout_session_id' = pg_temp.pref(1),
-    'P8. La compra reusable vencida debía devolverse, ' || c::text);
+      and c ->> 'checkout_session_id' = pg_temp.pref(1) and c -> 'can_replace' = 'true'::jsonb,
+    'P8. La compra reusable vencida debía devolverse con can_replace, ' || c::text);
   perform pg_temp.expect((select status from public.course_checkouts where id = v1) = 'pending',
     'P8. La compra reusable vencida se cerró sin preguntarle a Mercado Pago');
   -- El total que vio el alumno ya no es el de la compra abierta. Dice cuál estorba para que se reemplace
   c := pg_temp.open('u1', array['PL1', 'PB2'], 39999);
   perform pg_temp.expect(c ->> 'reason' = 'price_changed' and (c ->> 'amount_cents')::bigint = 40000
-      and (c -> 'blocking' ->> 'checkout_id')::uuid = v1,
-    'P8. price_changed de una compra con sesión debía traer blocking, ' || c::text);
+      and (c -> 'blocking' ->> 'checkout_id')::uuid = v1 and c -> 'can_replace' = 'true'::jsonb,
+    'P8. price_changed de una compra con sesión debía traer blocking y can_replace, ' || c::text);
 end $$;
 rollback;
 

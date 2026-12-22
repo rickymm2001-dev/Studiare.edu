@@ -1192,6 +1192,32 @@ describe('una ficha sin pagar que estorba', () => {
     }
   });
 
+  it('con cualquier otra falla al cancelar, dice cuál fue y conserva el camino para ver ese pago', async () => {
+    for (const reason of ['not_configured', 'method_limit'] as const) {
+      base({ start: () => Promise.resolve({ ok: false, reason }) }, discardState(CHECKOUT));
+      fireEvent.click(await screen.findByRole('button', { name: waitingText.discard }));
+      expect(await screen.findByText(copy.pay.failures[reason])).toBeVisible();
+      const notice = await screen.findByRole('group', { name: waitingText.title });
+      expect(within(notice).getByRole('link', { name: waitingText.follow })).toHaveAttribute(
+        'href',
+        `${t.lanes.commerce.paths.purchaseResult}?carrito=${CHECKOUT}`,
+      );
+      expect(within(notice).queryByRole('button')).toBeNull();
+      expect(readCart()).toEqual([A]);
+      cleanup();
+    }
+  });
+
+  it('si el total cambió al cancelar, avisa y conserva el camino para ver ese pago', async () => {
+    base(
+      { start: () => Promise.resolve({ ok: false, reason: 'price_changed' }) },
+      discardState(CHECKOUT),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: waitingText.discard }));
+    expect(await screen.findByText(waitingText.failed)).toBeVisible();
+    expect(screen.getByRole('link', { name: waitingText.follow })).toBeVisible();
+  });
+
   it('si mientras tanto la ficha se pagó, el curso se señala y ya no se ofrece cancelarla', async () => {
     base(
       { quote: () => Promise.resolve(rejected('already_owned', { productId: A })) },
@@ -1272,5 +1298,14 @@ describe('una ficha sin pagar que estorba', () => {
       discardCheckoutId: CHECKOUT,
     });
     expect(screen.queryByRole('group', { name: waitingText.title })).toBeNull();
+    // Al cambiar de forma de pago y volver, cancelar pide otro clic
+    const methods = t.lanes.commerce.purchase.methods;
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.mercadopago.label) }));
+    expect(screen.queryByTestId('botones-billetera')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.walletsOnly.label) }));
+    await screen.findByTestId('botones-billetera');
+    expect((walletProbe.mock.lastCall?.[0] as CourseWalletPayProps).request).not.toHaveProperty(
+      'discardCheckoutId',
+    );
   });
 });

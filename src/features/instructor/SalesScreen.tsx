@@ -15,6 +15,7 @@ import { formatMxn } from '@/data/admin/courses/money';
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import { monthLabel } from '../admin/commissionMonths';
 import { formatDateTime } from '../admin/format';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
 import { Loaded, Panel } from './InstructorShared';
@@ -243,6 +244,13 @@ function TaxLine({ rows }: { rows: readonly MonthEarnings[] }) {
 const owed = (row: MonthEarnings, amount: number): string =>
   row.ivaPct === null ? royaltyTaxesText.instructor.pending : formatMxn(amount);
 
+/**
+ * El mes y lo que le toca se quedan fijos a los lados. En un teléfono se leen sin deslizar, y las columnas de en medio
+ * pasan por debajo
+ */
+const FIXED_MONTH = 'sticky left-0 z-10 bg-surface';
+const FIXED_BALANCE = 'sticky right-0 z-10 border-l border-line bg-surface pl-3';
+
 /** Por mes, lo cobrado, lo que se descuenta y lo que le toca al instructor. Todos los montos vienen calculados */
 function EarningsTable({ rows }: { rows: readonly MonthEarnings[] }) {
   return (
@@ -250,11 +258,18 @@ function EarningsTable({ rows }: { rows: readonly MonthEarnings[] }) {
       <table aria-label={copy.monthsLabel} className="w-full text-left text-sm">
         <thead>
           <tr className="text-fg-muted">
-            <th scope="col" className="py-2 pr-3">
+            <th scope="col" className={cn('py-2 pr-3', FIXED_MONTH)}>
               {copy.colMonth}
             </th>
             {EARNINGS_COLUMNS.map((label) => (
-              <th key={label} scope="col" className="py-2 pr-3 last:pr-0">
+              <th
+                key={label}
+                scope="col"
+                className={cn(
+                  'py-2 pr-3 last:pr-0',
+                  label === royaltyTaxesText.instructor.balance && FIXED_BALANCE,
+                )}
+              >
                 {label}
               </th>
             ))}
@@ -263,7 +278,7 @@ function EarningsTable({ rows }: { rows: readonly MonthEarnings[] }) {
         <tbody>
           {rows.map((row) => (
             <tr key={row.month} className="border-t border-line">
-              <th scope="row" className="py-2 pr-3 font-semibold">
+              <th scope="row" className={cn('py-2 pr-3 font-semibold', FIXED_MONTH)}>
                 {monthLabel(row.month)}
               </th>
               <td className="py-2 pr-3">{row.orders}</td>
@@ -274,7 +289,7 @@ function EarningsTable({ rows }: { rows: readonly MonthEarnings[] }) {
               <td className="py-2 pr-3">{owed(row, row.commissionMxn)}</td>
               <td className="py-2 pr-3">{owed(row, row.royaltyBaseMxn)}</td>
               <td className="py-2 pr-3">{owed(row, row.royaltyMxn)}</td>
-              <td className="py-2 font-bold">{owed(row, row.balanceMxn)}</td>
+              <td className={cn('py-2 font-bold', FIXED_BALANCE)}>{owed(row, row.balanceMxn)}</td>
             </tr>
           ))}
         </tbody>

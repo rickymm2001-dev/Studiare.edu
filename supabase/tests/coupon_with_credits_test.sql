@@ -284,6 +284,33 @@ begin
 end $$;
 rollback;
 
+-- Una compra con sesión contesta can_replace en las tres respuestas, igual que en 20270201000001. Sin ese dato la página
+-- deja de ofrecer cancelar una ficha sin pagar
+begin;
+do $$
+declare
+  c uuid;
+  q jsonb;
+begin
+  perform pg_temp.setup(100, 10);
+  q := pg_temp.open('f2', array['A'], false);
+  c := (q ->> 'checkout_id')::uuid;
+  perform pg_temp.expect((q ->> 'ok')::boolean and not q ? 'can_replace', 'T4. Una compra nueva no lleva can_replace ' || q::text);
+  perform public.attach_cart_session(c, 'cs_test_7c_t4', now() + interval '30 minutes');
+  q := pg_temp.open_for('f2', array['A'], 100000, false);
+  perform pg_temp.expect((q ->> 'checkout_id')::uuid = c and (q ->> 'existing')::boolean
+      and q -> 'can_replace' = 'true'::jsonb, 'T4. La misma compra en espera debía llevar can_replace ' || q::text);
+  q := pg_temp.open_for('f2', array['A'], 99999, false);
+  perform pg_temp.expect(q ->> 'reason' = 'price_changed' and (q -> 'blocking' ->> 'checkout_id')::uuid = c
+      and q -> 'can_replace' = 'true'::jsonb, 'T4. Con otro total debía llevar blocking y can_replace ' || q::text);
+  q := pg_temp.open_for('f2', array['A'], 90000, false, 'SIETEDIEZ');
+  perform pg_temp.expect(q ->> 'reason' = 'pending_overlap' and (q -> 'blocking' ->> 'checkout_id')::uuid = c
+      and q -> 'can_replace' = 'true'::jsonb, 'T4. Con un cupón debía llevar blocking y can_replace ' || q::text);
+  perform pg_temp.expect((select status from public.course_checkouts where id = c) = 'pending',
+    'T4. Nada de eso debía cerrar la compra en espera');
+end $$;
+rollback;
+
 -- ===================================================================== T5. Lo que genera
 begin;
 do $$

@@ -87,6 +87,20 @@ describe('compra con carrito pagada', () => {
     expect(readCart()).toEqual([A, B]);
   });
 
+  it('una compra que quedó en 0 dice que está lista y no habla de ningún pago', async () => {
+    const free = (hasAccess: boolean) =>
+      checkout({ chargedMxn: 0, items: [item(A, 'Anatomía del tórax', hasAccess)] });
+    view({ load: loader({ ok: true, checkout: free(true) }) });
+    expect(await screen.findByText(copy.freeTitle)).toBeVisible();
+    expect(screen.getByText(copy.freeBody)).toBeVisible();
+    expect(screen.queryByText(/pago/i)).toBeNull();
+    cleanup();
+    // Mientras se activa tampoco dice que espera un pago
+    view({ load: loader({ ok: true, checkout: free(false) }) });
+    expect(await screen.findByText(copy.itemActivating)).toBeVisible();
+    expect(screen.queryByText(/pago/i)).toBeNull();
+  });
+
   it('dice que llegó el pago, lista los cursos con su acceso y el total, y vacía el carrito', async () => {
     view({ load: loader({ ok: true, checkout: checkout() }) });
     expect(await screen.findByText(result.paidTitle)).toBeVisible();

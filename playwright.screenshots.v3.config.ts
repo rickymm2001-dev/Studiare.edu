@@ -74,7 +74,7 @@ export default defineConfig({
       // para que Correos y alertas del admin y Privacidad se vean como con los servicios configurados.
       // fakeTelemetry.ts atiende los dos orígenes dentro del navegador, así nada sale a la red
       name: 'cloud',
-      command: `npx vite build --outDir dist-cloud && node scripts/secrets.ts dist-cloud && npx vite preview --outDir dist-cloud --port ${CLOUD_PREVIEW_PORT} --strictPort`,
+      command: `npx vite build --outDir dist-cloud && node scripts/secrets.ts dist-cloud && npx vite preview --bypass-lock --outDir dist-cloud --port ${CLOUD_PREVIEW_PORT} --strictPort`,
       env: {
         VITE_SUPABASE_URL: FAKE_SUPABASE_URL,
         VITE_SUPABASE_ANON_KEY: FAKE_SUPABASE_ANON_KEY,

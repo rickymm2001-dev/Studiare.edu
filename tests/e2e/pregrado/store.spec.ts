@@ -342,7 +342,7 @@ test.describe('carrito de pregrado', () => {
     await expect(page.getByRole('button', { name: cart.pay.submit })).toHaveCount(0);
     await page.getByRole('button', { name: cart.pay.confirm }).click();
     await expect(page).toHaveURL(/\/compra\/resultado\?carrito=/);
-    await expect(page.getByRole('heading', { name: result.paidTitle })).toBeVisible();
+    await expect(page.getByRole('heading', { name: cart.result.freeTitle })).toBeVisible();
     await expect(page.getByText(cart.result.itemActive)).toBeVisible();
     const sent = courses.callsTo('function', 'create-cart-checkout');
     expect(sent).toHaveLength(1);

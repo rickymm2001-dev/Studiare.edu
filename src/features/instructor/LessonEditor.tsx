@@ -342,6 +342,10 @@ function VideoPanel({
       (p) => p.state === 'failed' || (p.state === 'waiting' && !uploadedParts.includes(p.part)),
     )
     .map((p) => p.part);
+  // Su original ya llegó completo, aunque la clase todavía se vea en YouTube. No se pide otra vez
+  const received = swap.parts
+    .filter((p) => p.state === 'processing' || p.state === 'review' || p.state === 'reverted')
+    .map((p) => p.part);
   // El video que se está subiendo ahora
   const [uploading, setUploading] = useState<number | null>(null);
   // El servidor ya contestó en esta página que la subida de video no está lista. Desde entonces no se invita a subir,
@@ -477,12 +481,13 @@ function VideoPanel({
         <ul aria-label={copy.videoListLabel} className="flex flex-col gap-2">
           {videos.map((video) => {
             const open = shown === video.part;
+            const asked = !closed && !received.includes(video.part);
             return (
               <li key={video.id} className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-semibold">{copy.videoPart(video.part)}</span>
                 {video.source === 'youtube' ? (
-                  <Badge variant={closed ? 'neutral' : 'warning'} className="whitespace-normal">
-                    {closed ? copy.videoFallbackPlain : copy.videoFallback}
+                  <Badge variant={asked ? 'warning' : 'neutral'} className="whitespace-normal">
+                    {asked ? copy.videoFallback : copy.videoFallbackPlain}
                   </Badge>
                 ) : (
                   <span>{copy.videoReady}</span>
@@ -560,7 +565,8 @@ function VideoPanel({
                   label:
                     unfinished.includes(part) && uploading !== part
                       ? copy.partRetry(part)
-                      : videos.some((v) => v.part === part && v.source === 'youtube')
+                      : !received.includes(part) &&
+                          videos.some((v) => v.part === part && v.source === 'youtube')
                         ? copy.partOriginal(part)
                         : copy.partReplace(part),
                 })),

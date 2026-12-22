@@ -340,13 +340,20 @@ function CartBody({
     result: Extract<CartCheckoutResult, { ok: false }>,
     discard: WaitingVoucher | null,
   ) => {
+    // Cualquier falla al cancelar conserva el camino para ver ese pago, junto con lo que diga la falla
+    const keepWaiting = () => {
+      if (discard) setWaiting({ ...discard, failed: true });
+    };
     if (result.reason === 'price_changed') {
       setChanged(true);
+      // Con los botones no hace falta. Al llegar el total nuevo piden otra vez su sesión con la ficha descartada
+      if (!walletShown) keepWaiting();
       q.reload();
       return;
     }
     if (result.reason === 'coupon_invalid') {
       setFailure(text.coupon.reasons[result.couponReason ?? 'not_found']);
+      if (!walletShown) keepWaiting();
       q.reload();
       return;
     }
@@ -360,6 +367,7 @@ function CartBody({
       return;
     }
     setFailure(text.pay.failures[result.reason]);
+    keepWaiting();
     if (
       result.reason === 'already_owned' ||
       result.reason === 'unavailable' ||
@@ -533,6 +541,8 @@ function CartBody({
                       onChange={(next) => {
                         setMethod(next);
                         setWalletAsked(next === 'card');
+                        // El sí a cancelar vale para ese intento. Al volver a los botones no debe viajar sin otro clic
+                        setDiscarded(null);
                         setFailure(null);
                       }}
                       oxxoMaxMxn={oxxoMax}

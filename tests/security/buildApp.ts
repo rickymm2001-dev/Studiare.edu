@@ -12,7 +12,10 @@ const VITE_BIN = join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
 
 export function buildApp(env: Record<string, string> = {}): string {
   const outDir = mkdtempSync(join(tmpdir(), 'enarm-build-'));
-  execFileSync(process.execPath, [VITE_BIN, 'build', '--outDir', outDir, '--emptyOutDir'], {
+  // Desde Vite 8.4 un segundo build del mismo proyecto falla mientras corre otro. Aquí varias pruebas construyen a la
+  // vez, cada una en su carpeta temporal, así que no se estorban y se quita ese candado
+  const args = [VITE_BIN, 'build', '--outDir', outDir, '--emptyOutDir', '--bypass-lock'];
+  execFileSync(process.execPath, args, {
     cwd: ROOT,
     stdio: 'pipe',
     env: { ...process.env, NODE_ENV: 'production', ...env },

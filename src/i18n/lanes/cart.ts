@@ -190,6 +190,10 @@ export const cartLaneText = {
     creditsBack: 'Los créditos que ibas a usar ya están de vuelta en tu saldo.',
     paidBody: 'Tus cursos ya están activos.',
     paidWaitingAccess: 'Estamos activando tus cursos. Esto tarda unos segundos.',
+    // Una compra que quedó en 0 con cupón, créditos o los dos. No hubo ningún pago
+    freeTitle: 'Tu compra quedó lista',
+    freeBody: 'Tu acceso ya está activo.',
+    itemActivating: 'Activando tu acceso',
   },
   // El panel de cupones del admin, una pestaña de Cursos
   admin: {

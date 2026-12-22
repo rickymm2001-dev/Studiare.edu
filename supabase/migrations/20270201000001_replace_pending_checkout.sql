@@ -13,7 +13,8 @@
 --     tenga sesión. Cuando contesta pending_overlap, o price_changed por una compra ya abierta, agrega blocking con la
 --     compra (u orden suelta) que estorba, su sesión, su proveedor y su forma de pago. create-cart-checkout la cancela en
 --     la pasarela, la cierra y vuelve a intentar. Y la compra en espera que tiene apartado el cupón también cuenta como la
---     que estorba. La regla de los créditos (v_use) no cambia
+--     que estorba. La regla de los créditos (v_use) no cambia. Con cualquier compra que ya tiene sesión agrega
+--     can_replace, para que la página solo ofrezca cancelar una ficha con esta base
 --   - quote_course_cart. La de 20270115000001 sin contar el cupón apartado por la propia compra en espera
 --   - close_stale_instant_checkouts. La de 20270118000001 con la gracia de Mercado Pago atada a los días de la ficha.
 --     Con el valor de hoy (3) es idéntica
@@ -97,7 +98,8 @@ begin
     -- La compra reusable es de otro proveedor. Con sesión el alumno puede estar pagando allá y esta compra
     -- espera. Sin sesión no hay nada que cobrar y se cancela para abrir otra con el proveedor nuevo
     if v_existing.checkout_session_id is not null then
-      return jsonb_build_object('ok', false, 'reason', 'pending_overlap', 'blocking', jsonb_build_object(
+      return jsonb_build_object('ok', false, 'reason', 'pending_overlap', 'can_replace', true,
+        'blocking', jsonb_build_object(
         'checkout_id', v_existing.id, 'order_id', null, 'session_id', v_existing.checkout_session_id,
         'provider', v_existing.provider, 'method', v_existing.method));
     end if;
@@ -108,11 +110,13 @@ begin
         -- El total cambió desde que se abrió (otro precio, otro descuento). También dice cuál estorba, para que se cierre
         -- y se abra otra con lo vigente
         return jsonb_build_object('ok', false, 'reason', 'price_changed',
-          'amount_cents', (v_existing.charged_total_mxn * 100)::bigint, 'blocking', jsonb_build_object(
+          'amount_cents', (v_existing.charged_total_mxn * 100)::bigint, 'can_replace', true, 'blocking', jsonb_build_object(
           'checkout_id', v_existing.id, 'order_id', null, 'session_id', v_existing.checkout_session_id,
           'provider', v_existing.provider, 'method', v_existing.method));
       end if;
-      return public.course_checkout_json(v_existing.id, true);
+      -- can_replace va en toda respuesta sobre una compra con sesión. Así create-cart-checkout sabe que esta base deja
+      -- reemplazarla, y la página puede ofrecer cancelar la ficha
+      return public.course_checkout_json(v_existing.id, true) || jsonb_build_object('can_replace', true);
     end if;
     v_lines := public.course_cart_lines(p_user, p_products, v_code, v_existing.id);
     if v_use then
@@ -168,7 +172,8 @@ begin
     order by (coalesce(c.checkout_session_id, o.checkout_session_id) is null), o.created_at
   loop
     if v_other.session_id is not null then
-      return jsonb_build_object('ok', false, 'reason', 'pending_overlap', 'blocking', jsonb_build_object(
+      return jsonb_build_object('ok', false, 'reason', 'pending_overlap', 'can_replace', true,
+        'blocking', jsonb_build_object(
         'checkout_id', v_other.checkout_id, 'order_id', case when v_other.checkout_id is null then v_other.id end,
         'session_id', v_other.session_id, 'provider', v_other.provider, 'method', v_other.method));
     end if;

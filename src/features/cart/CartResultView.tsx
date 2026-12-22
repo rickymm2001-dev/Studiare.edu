@@ -87,11 +87,14 @@ function itemLabel(
   item: CheckoutStatus['items'][number],
   checkoutStatus: CheckoutStatus['status'],
   canceled: boolean,
+  free: boolean,
 ) {
   if (item.hasAccess) return copy.itemActive;
   if (item.status === 'refunded') return copy.itemRefunded;
   // Si el alumno canceló en la pasarela la compra sigue pendiente un momento, pero ya no espera ningún pago
   if (item.status === 'pending' && canceled) return copy.itemInactive;
+  // En una compra en 0 no hay ningún pago que esperar
+  if (free && item.status === 'paid') return copy.itemActivating;
   if (item.status === 'pending' || (checkoutStatus === 'paid' && item.status === 'paid')) {
     return copy.itemWaiting;
   }
@@ -200,8 +203,9 @@ export function CartResultView({
     switch (checkout.status) {
       case 'paid': {
         const active = checkout.items.every((item) => item.status !== 'paid' || item.hasAccess);
-        title = text.paidTitle;
-        body = active ? copy.paidBody : copy.paidWaitingAccess;
+        const free = checkout.chargedMxn === 0;
+        title = free ? copy.freeTitle : text.paidTitle;
+        body = active ? (free ? copy.freeBody : copy.paidBody) : copy.paidWaitingAccess;
         action = active ? 'courses' : null;
         break;
       }
@@ -294,7 +298,7 @@ export function CartResultView({
                 <span className="flex min-w-0 flex-col">
                   <span className="font-semibold break-words">{item.title ?? ''}</span>
                   <span className="text-sm text-fg-muted">
-                    {itemLabel(item, checkout.status, canceled)}
+                    {itemLabel(item, checkout.status, canceled, checkout.chargedMxn === 0)}
                   </span>
                 </span>
                 <span className="shrink-0 tabular-nums">{price(item.chargedMxn)}</span>

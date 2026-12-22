@@ -255,6 +255,8 @@ export function PurchasePanel({
           onValueChange={(value) => {
             setFailure(null);
             setWaiting(null);
+            // El sí a cancelar vale para ese intento. Al volver a los botones no debe viajar sin otro clic
+            setDiscardId(null);
             setViaWallet(value === 'card');
           }}
           options={[
@@ -286,6 +288,7 @@ export function PurchasePanel({
           value={method}
           onValueChange={(value) => {
             setMethod(value);
+            setDiscardId(null);
             setViaWallet(value === 'card');
           }}
           options={(['card', 'oxxo', 'spei'] as const).map((value) => {

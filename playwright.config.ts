@@ -121,8 +121,10 @@ export default defineConfig({
       // También lleva una llave publicable de Stripe simulada (B17, 6.7), que abre Stripe en la política de
       // este build y deja que wallets.spec.ts pruebe las billeteras con Stripe.js simulado
       // (fakeStripeJs.ts). La bandera expressWallets sigue apagada salvo en esa spec
+      // Lleva --bypass-lock porque desde Vite 8.4 no arranca una segunda vista previa del mismo proyecto, y aquí
+      // corren dos a la vez, cada una con su carpeta y su puerto
       name: 'cloud',
-      command: `npx vite build --outDir dist-cloud && node scripts/secrets.ts dist-cloud && npx vite preview --outDir dist-cloud --port ${CLOUD_PREVIEW_PORT} --strictPort`,
+      command: `npx vite build --outDir dist-cloud && node scripts/secrets.ts dist-cloud && npx vite preview --bypass-lock --outDir dist-cloud --port ${CLOUD_PREVIEW_PORT} --strictPort`,
       env: {
         VITE_SUPABASE_URL: FAKE_SUPABASE_URL,
         VITE_SUPABASE_ANON_KEY: FAKE_SUPABASE_ANON_KEY,

@@ -253,8 +253,8 @@ begin
     'N2. Una orden suelta con sesión debía dar pending_overlap');
   -- Dice cuál estorba, para que create-cart-checkout la cierre en Stripe (20270201000001)
   perform pg_temp.expect(c -> 'blocking' = jsonb_build_object('checkout_id', null, 'order_id', o ->> 'order_id',
-      'session_id', 'cs_test_d5_n2', 'provider', 'stripe', 'method', 'card'),
-    'N2. blocking debía traer la orden suelta, ' || c::text);
+      'session_id', 'cs_test_d5_n2', 'provider', 'stripe', 'method', 'card') and c -> 'can_replace' = 'true'::jsonb,
+    'N2. blocking debía traer la orden suelta, con can_replace, ' || c::text);
 end $$;
 rollback;
 

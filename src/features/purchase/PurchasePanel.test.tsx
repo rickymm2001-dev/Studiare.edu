@@ -711,6 +711,29 @@ describe('PurchasePanel como abre Studiare, sin la página de Stripe', () => {
     expect(screen.queryByRole('button', { name: purchase.submit })).toBeNull();
   });
 
+  it('con los botones, el sí a cancelar no se reenvía al cambiar de forma de pago y volver', async () => {
+    const request = () => (walletProbe.mock.lastCall?.[0] as CourseWalletPayProps).request;
+    const choose = (label: string) => {
+      fireEvent.click(screen.getByRole('radio', { name: new RegExp(label) }));
+    };
+    renderPanel(closed);
+    choose(purchase.methods.walletsOnly.label);
+    await screen.findByTestId('botones-billetera');
+    act(() => {
+      (walletProbe.mock.lastCall?.[0] as CourseWalletPayProps).onFailure({
+        ok: false,
+        reason: 'pending_overlap',
+        waiting: { kind: 'checkout', id: CHECKOUT },
+      });
+    });
+    fireEvent.click(screen.getByRole('button', { name: purchase.waitingVoucher.discard }));
+    expect(request()).toMatchObject({ discardCheckoutId: CHECKOUT });
+    choose(purchase.methods.mercadopago.label);
+    choose(purchase.methods.walletsOnly.label);
+    await screen.findByTestId('botones-billetera');
+    expect(request()).not.toHaveProperty('discardCheckoutId');
+  });
+
   it('una ficha sin pagar de una orden suelta se puede seguir, o cancelar y pagar esta', async () => {
     const startCart = vi
       .fn<NonNullable<React.ComponentProps<typeof PurchasePanel>['startCart']>>()

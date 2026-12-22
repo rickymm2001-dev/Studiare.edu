@@ -87,6 +87,8 @@ test.describe('cambiar el video de una clase publicada', () => {
       .setInputFiles({ name: 'clase.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(64, 1) });
     await page.getByRole('button', { name: editor.videoUpload }).click();
     await expect(page.getByText(editor.videoSwap.processing(1, 40))).toBeVisible();
+    // Con el original ya arriba no lo vuelve a pedir
+    await expect(page.getByText(editor.videoFallback)).toHaveCount(0);
     expect(bunny.received()).toBe(64);
   };
 

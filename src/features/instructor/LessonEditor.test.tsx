@@ -372,6 +372,32 @@ describe('el video de la clase', () => {
     expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeEnabled();
   });
 
+  it('con el original ya subido no lo vuelve a pedir, y si falló sí', async () => {
+    for (const [state, asks] of [
+      ['processing', false],
+      ['review', false],
+      ['reverted', false],
+      ['waiting', true],
+      ['failed', true],
+    ] as const) {
+      open(
+        withLesson({
+          getLesson: () => Promise.resolve(ok({ ...LESSON, assets: [YOUTUBE] })),
+          lessonVideoStatus: () => Promise.resolve(status(swap(state))),
+        }),
+      );
+      const what = await screen.findByLabelText(text.lesson.partLabel);
+      expect(
+        await screen.findByText(asks ? text.lesson.videoFallback : text.lesson.videoFallbackPlain),
+      ).toBeVisible();
+      expect(options(what)).toEqual([
+        text.lesson.partNew(2),
+        asks ? text.lesson.partRetry(1) : text.lesson.partReplace(1),
+      ]);
+      cleanup();
+    }
+  });
+
   it('cuando el servidor pone el nuevo, la clase se vuelve a leer', async () => {
     let state = swap('processing', { progress: 40 });
     const api = withLesson({

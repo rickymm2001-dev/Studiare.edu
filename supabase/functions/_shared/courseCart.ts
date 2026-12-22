@@ -246,6 +246,8 @@ interface OpenedCart {
   sessionId: string | null;
   couponCode: string | null;
   lines: CartLine[];
+  /** La base sabe reemplazar esta compra en espera (20270201000001). Una base de antes no lo contesta y es false */
+  canReplace: boolean;
 }
 
 /** Una compra que se cobra con Stripe */
@@ -358,6 +360,7 @@ function parseOpened(data: unknown): OpenResult {
       sessionId: asString(row.checkout_session_id),
       couponCode: asString(row.coupon_code),
       lines,
+      canReplace: row.can_replace === true,
     },
   };
 }
@@ -590,7 +593,7 @@ export async function handleCreateCartCheckout(
         );
         if (step === 'retry') continue;
         if (typeof step === 'string') return fail(step);
-        const canReplace = step.voucher === true && (await replacesPending(input, user.id, deps));
+        const canReplace = step.voucher === true && openedCart.canReplace;
         return reply(canReplace ? { ...step, canReplace: true } : step, 200);
       }
       const cart: StripeCart = { ...openedCart, method: openedCart.method };
@@ -662,30 +665,6 @@ export async function handleCreateCartCheckout(
     deps.log(`No se pudo crear la compra del carrito. ${kind}`);
     return fail('provider');
   }
-}
-
-/**
- * Si la base ya sabe reemplazar una compra en espera aunque cambien el carrito o el cupón (20270201000001). La misma compra
- * con su ficha no lo demuestra, porque la base de antes también la devuelve. Se pide otra vez con un total de un centavo,
- * que no es el de ninguna compra. La base contesta price_changed sin abrir nada, y solo la nueva agrega blocking. El
- * otro camino, pending_overlap con voucher, ya sale de blocking y no necesita esto
- */
-async function replacesPending(
-  input: CartRequest,
-  userId: string,
-  deps: CourseCheckoutDeps,
-): Promise<boolean> {
-  const opened = await callRpc(deps, 'open_course_checkout', {
-    p_user: userId,
-    p_products: input.productIds,
-    p_method: input.method,
-    p_coupon: input.couponCode,
-    p_expected_cents: 1,
-    ...(input.useCredits ? { p_use_credits: true } : {}),
-  });
-  if (!opened.ok) return false;
-  const result = parseOpened(opened.data);
-  return !result.ok && result.blocking !== null;
 }
 
 async function createSession(
