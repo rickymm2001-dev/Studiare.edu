@@ -196,7 +196,7 @@ function Calendar({ session }: { session: ReadySession }) {
   const studyDays = useStudyDays(pregrado ? user.id : '', user.timeZone);
   // Las fechas que el alumno anotó. Con la bandera apagada no se lee ni se pinta nada
   const datesOn = pregrado && isFeatureEnabled('studentDates');
-  const studentDates = useStudentDates(user.id, datesOn);
+  const studentDates = useStudentDates(user, datesOn);
   const importantDays = useMemo(() => {
     const days = new Map<string, ImportantDay[]>();
     for (const date of studentDates.dates) {

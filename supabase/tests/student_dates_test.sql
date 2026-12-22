@@ -8,6 +8,10 @@
 --   A4  el tope de fechas por alumno
 --   C1  la aceptación del nombre. Sin ella no se guarda una fecha visible, se guarda con su frase y su fecha, y al
 --       retirarla el instructor vuelve a ver el alias
+--   N1  el aviso de privacidad vigente. Sin aceptarlo no se guarda ni se corrige una fecha visible, y el instructor ve el
+--       alias aunque el permiso del nombre siga dado. Una versión anterior o un texto que no es una versión no cuentan
+--   F1  con la bandera studentDates apagada, borrada o mal escrita no se guarda ni se lee nada, y el alumno todavía puede
+--       retirar su aceptación, borrar una fecha y leer su tabla
 --   I1  el instructor ve las de sus alumnos con acceso vigente a su materia, por curso, unidad o clase, y nada más. Sale
 --       el nombre completo de quien lo dio y aceptó que se vea, y si no su alias
 --   I2  no ve las privadas, las de otra materia, las que no tienen materia, las de quien no tiene acceso, lo tiene
@@ -21,8 +25,8 @@
 --   I4  un alumno no usa la función del instructor
 --   I5  lo próximo primero, y las páginas no repiten ni pierden renglones
 --   D1  el admin lee las de una materia con la misma función y las mismas reglas, sin función propia
---   B0  Borrar mis datos quita todas las suyas y ninguna ajena, y otro borrado de events no quita nada
---   B1  al eliminar la cuenta se van sus fechas, por la función del alumno, por la del admin y por el borrado de
+--   B0  Borrar mis datos quita todas las suyas y ninguna ajena, deja solo la constancia de la aceptación ya retirada, y otro borrado de events no quita nada
+--   B1  al eliminar la cuenta se van sus fechas y sus aceptaciones, por la función del alumno, por la del admin y por el borrado de
 --       la cuenta
 -- Una consulta no ve lo que escribe una función volátil llamada en la misma sentencia, por eso cada llamada que escribe
 -- va en su propia sentencia y se lee después. Cada bloque falla con un error si algo no cumple
@@ -115,6 +119,12 @@ update public.private_accounts set full_name = 'NOMBRE OCULTO' where user_id in 
 update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
 update public.user_roles set role = 'instructor' where user_id in (pg_temp.id('in1'), pg_temp.id('in2'));
 
+-- La bandera prendida, y el aviso vigente aceptado por quienes guardan fechas visibles
+insert into public.platform_settings (key, value) values ('feature_flags', '{"studentDates": true}')
+  on conflict (key) do update set value = public.platform_settings.value || '{"studentDates": true}'::jsonb;
+insert into public.privacy_acceptances (user_id, notice_version)
+  select pg_temp.id(k), public.privacy_notice_current() from unnest(array['u1', 'u2', 'u7']) as k;
+
 -- S1 y S2 de in1, S3 de in2, las tres publicadas. S4 de in1 en borrador
 insert into public.subjects (id, slug, title, instructor_id, status, position) values
   (pg_temp.id('S1'), '7d-s1', '7D Bioquímica', pg_temp.id('in1'), 'published', 971),
@@ -151,7 +161,7 @@ declare
     'withdraw_student_dates_consent', 'save_student_date', 'delete_student_date',
     'instr_student_dates'];
   v_internal constant text[] := array['student_dates_today', 'student_dates_gate', 'student_dates_shown', 'admin_panel_flags',
-    'student_dates_clear_on_erase'];
+    'student_dates_clear_on_erase', 'student_dates_enabled', 'privacy_notice_current', 'privacy_notice_accepted'];
 begin
   for r in
     select p.oid::regprocedure::text as f, p.proname::text as name, p.proacl, p.prosecdef, p.proconfig
@@ -174,11 +184,11 @@ begin
     if not coalesce('search_path=public, pg_temp' = any (r.proconfig), false) then
       raise exception 'FALLA P1. % no tiene search_path fijo', r.f;
     end if;
-    if r.name <> all (array['student_dates_today', 'admin_panel_flags']) and not r.prosecdef then
+    if r.name <> all (array['student_dates_today', 'admin_panel_flags', 'privacy_notice_current']) and not r.prosecdef then
       raise exception 'FALLA P1. % no es security definer', r.f;
     end if;
   end loop;
-  if n <> 11 then raise exception 'FALLA P1. Se esperaban 11 funciones y hay %', n; end if;
+  if n <> 14 then raise exception 'FALLA P1. Se esperaban 14 funciones y hay %', n; end if;
 end $$;
 select pg_temp.expect(
   (select c.relrowsecurity from pg_class c where c.oid = 'public.student_dates'::regclass)
@@ -209,7 +219,7 @@ select pg_temp.expect('studentDates' = any (public.admin_panel_flags())
 
 create temp table d7acl on commit drop as
   select p.oid, p.proacl from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
-  where ns.nspname = 'public' and (p.proname like '%student_date%' or p.proname = 'admin_panel_flags');
+  where ns.nspname = 'public' and (p.proname like '%student_date%' or p.proname like 'privacy_notice%' or p.proname = 'admin_panel_flags');
 \ir ../migrations/20270205000001_student_dates.sql
 select pg_temp.expect(
   not exists (select 1 from d7acl a left join pg_proc p on p.oid = a.oid where p.oid is null or p.proacl::text is distinct from a.proacl::text)
@@ -400,6 +410,79 @@ update public.access_grants set revoked_at = now(), revoke_reason = 'other' wher
 select pg_temp.as_user('in1');
 select pg_temp.expect(not exists (select 1 from public.instr_student_dates() where student_name like '7D Ana%'), 'I2. Sin acceso sigue saliendo');
 rollback to savepoint s;
+
+-- ===================================================================== N1. El aviso de privacidad vigente
+savepoint n1;
+delete from public.privacy_acceptances where user_id = pg_temp.id('u1');
+insert into public.privacy_acceptances (user_id, notice_version) values
+  (pg_temp.id('u1'), '2026-12-15b'), (pg_temp.id('u1'), 'zz'), (pg_temp.id('u1'), 'barrera-v1');
+select pg_temp.as_user('in1');
+select pg_temp.expect(
+  exists (select 1 from public.instr_student_dates() where student_name = '7D Ana' and note = 'Temas <i>1</i>')
+  and not exists (select 1 from public.instr_student_dates() r where r::text like '%Ana Prueba%'),
+  'N1. El instructor ve el nombre de quien no ha aceptado el aviso vigente');
+reset role;
+select pg_temp.as_user('u1');
+select pg_temp.expect(
+  pg_temp.hint(pg_temp.save('ordinary', 'S1', (select hoy + 60 from d7), 'n1 visible')) = 'notice_required'
+  and pg_temp.hint(pg_temp.save('partial', 'S1', (select hoy + 20 from d7), 'n1 corregida', false,
+    (select id from d7ids where k = 'parcial'))) = 'notice_required',
+  'N1. Se guarda una fecha visible sin el aviso vigente aceptado');
+select pg_temp.expect(
+  pg_temp.state(pg_temp.save('ordinary', 'S1', (select hoy + 61 from d7), 'n1 privada', true)) = 'ok'
+  and pg_temp.state(pg_temp.save('other', null, (select hoy + 61 from d7), 'n1 sin materia')) = 'ok',
+  'N1. Una fecha que ningún instructor ve no debía pedir el aviso');
+-- Acepta el vigente, como lo hace la página. Ya guarda, y su nombre vuelve porque nunca retiró el permiso
+insert into public.privacy_acceptances (user_id, notice_version) values (pg_temp.id('u1'), '2026-12-22');
+select pg_temp.expect(pg_temp.state(pg_temp.save('ordinary', 'S1', (select hoy + 60 from d7), 'n1 visible')) = 'ok',
+  'N1. Con el aviso vigente aceptado no deja guardar');
+reset role;
+select pg_temp.as_user('in1');
+select pg_temp.expect(
+  (select count(*) = 2 from public.instr_student_dates() where student_name = '7D Ana Prueba Gómez'),
+  'N1. Con el aviso vigente aceptado no sale el nombre');
+reset role;
+-- Una versión más nueva también cuenta, y una más vieja sola no
+select pg_temp.expect(not public.privacy_notice_accepted(pg_temp.id('u3')), 'N1. Cuenta como aceptado sin haberlo aceptado');
+insert into public.privacy_acceptances (user_id, notice_version) values (pg_temp.id('u3'), '2026-12-22b');
+select pg_temp.expect(public.privacy_notice_accepted(pg_temp.id('u3')), 'N1. Una versión más nueva no cuenta');
+rollback to savepoint n1;
+
+-- ===================================================================== F1. La bandera apagada
+savepoint f1;
+do $$
+declare
+  v_value jsonb;
+  c text;
+  r text;
+begin
+  foreach v_value in array array['{"studentDates": false}', '{}', '{"studentDates": "tal vez"}']::jsonb[] loop
+    update public.platform_settings set value = (value - 'studentDates') || v_value where key = 'feature_flags';
+    perform pg_temp.as_user('u1');
+    foreach c in array array[
+      'select * from public.my_student_dates()',
+      'select public.my_student_dates_consent()',
+      pg_temp.save('partial', 'S1', (select hoy + 70 from d7)),
+      pg_temp.save('other', null, (select hoy + 70 from d7), '', true)] loop
+      r := pg_temp.state(c);
+      perform pg_temp.expect(r = '0A000', format('F1. Con %s debía recibir 0A000 en %s y recibió %s', v_value, c, r));
+    end loop;
+    execute 'reset role';
+    perform pg_temp.as_user('in1');
+    r := pg_temp.state('select * from public.instr_student_dates()');
+    perform pg_temp.expect(r = '0A000', format('F1. Con %s el instructor debía recibir 0A000 y recibió %s', v_value, r));
+    execute 'reset role';
+  end loop;
+end $$;
+select pg_temp.as_user('u1');
+select pg_temp.expect((select count(*) = 4 from public.student_dates), 'F1. Apagada, el alumno no puede descargar sus fechas');
+select public.withdraw_student_dates_consent();
+select public.delete_student_date((select id from d7ids where k = 'parcial'));
+select pg_temp.expect((select count(*) = 3 from public.student_dates), 'F1. Apagada, el alumno no puede borrar una fecha');
+reset role;
+select pg_temp.expect((select bool_and(withdrawn_at is not null) from public.student_dates_consents
+  where user_id = pg_temp.id('u1')), 'F1. Apagada, el alumno no puede retirar su aceptación');
+rollback to savepoint f1;
 
 -- ===================================================================== C1. La aceptación del nombre
 savepoint c1;
@@ -613,13 +696,21 @@ select pg_temp.expect((select count(*) = 0 from public.student_dates where user_
   and (select array_agg(id) = array['7d-evt-2'] from public.events where id in ('7d-evt-1', '7d-evt-2'))
   and (select count(*) = (select n from d7others) from public.student_dates where user_id <> pg_temp.id('u1')),
   'B0. Borrar mis datos dejó fechas propias o quitó ajenas');
-select pg_temp.expect((select count(*) = 0 from public.student_dates_consents where user_id = pg_temp.id('u1')), 'B0. Borrar mis datos dejó la aceptación');
+-- De la aceptación queda la constancia, con su frase y sus dos fechas, y ya retirada
+select pg_temp.expect((select count(*) = 1 and bool_and(accepted_at is not null and withdrawn_at is not null
+    and phrase = 'Acepto que el instructor de la materia vea esta fecha con mi nombre completo')
+  from public.student_dates_consents where user_id = pg_temp.id('u1')), 'B0. Borrar mis datos no dejó la constancia, o la dejó vigente');
+select pg_temp.expect((select array_agg(a.attname::text order by a.attname) from pg_attribute a
+    where a.attrelid = 'public.student_dates_consents'::regclass and a.attnum > 0 and not a.attisdropped)
+  = array['accepted_at', 'id', 'phrase', 'user_id', 'withdrawn_at'], 'B0. La constancia guarda algo más que la aceptación');
 select pg_temp.as_user('in1');
 select pg_temp.expect(not exists (select 1 from public.instr_student_dates() where student_name like '7D Ana%'), 'B0. El instructor las sigue viendo');
 reset role;
 rollback to savepoint b0;
 
 -- ===================================================================== B1. Eliminar la cuenta
+insert into public.student_dates_consents (user_id, phrase)
+  select pg_temp.id(k), 'prueba' from unnest(array['u3', 'u7', 'u9']) as k;
 select pg_temp.as_user('u9');
 select public.delete_my_account();
 reset role;
@@ -630,6 +721,8 @@ reset role;
 select pg_temp.expect((select count(*) = 0 from public.student_dates where user_id = pg_temp.id('u7')), 'B1. Al eliminarla el admin quedaron sus fechas');
 delete from auth.users where id = pg_temp.id('u3');
 select pg_temp.expect((select count(*) = 0 from public.student_dates where user_id = pg_temp.id('u3')), 'B1. Al borrar el usuario quedaron sus fechas');
+select pg_temp.expect((select count(*) = 0 from public.student_dates_consents
+  where user_id in (pg_temp.id('u3'), pg_temp.id('u7'), pg_temp.id('u9'))), 'B1. Al eliminar la cuenta quedó su aceptación');
 
 rollback;
 

@@ -1,6 +1,6 @@
 // Mis ventas (D1). Órdenes pagadas de los cursos del instructor, con totales por mes y la lista por rango de
 // fechas. Sin datos del comprador ni del pago. Los montos salen de la base, ninguno vive en el código. Cada mes dice lo
-// cobrado, su IVA y lo que le toca al instructor, con la misma cuenta que ve el administrador. Si el servidor todavía no trae
+// cobrado, su IVA, el porcentaje de regalía y lo que le toca al instructor, con la misma cuenta que ve el administrador. Si el servidor todavía no trae
 // esa cuenta, la tabla muestra lo cobrado como antes y lo avisa
 import { useState, type SyntheticEvent } from 'react';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
@@ -27,11 +27,21 @@ const steps = royaltyTaxesText.steps;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Los meses con lo que le toca al instructor, o solo con lo cobrado si el servidor todavía no hace la cuenta */
-type Months = { kind: 'earnings'; rows: MonthEarnings[] } | { kind: 'gross'; rows: MonthTotal[] };
+type Months =
+  | { kind: 'earnings'; rows: MonthEarnings[]; royaltyPct: number | null }
+  | { kind: 'gross'; rows: MonthTotal[] };
 
 async function loadMonths(api: InstructorApi): Promise<InstructorResult<Months>> {
   const earned = await api.earningsByMonth(12);
-  if (earned.ok) return { ok: true, value: { kind: 'earnings', rows: earned.value } };
+  if (earned.ok) {
+    // El porcentaje de hoy va aparte, para que lo vea también quien todavía no tiene ventas
+    const royalty = await api.royaltyNow();
+    if (!royalty.ok) return royalty;
+    return {
+      ok: true,
+      value: { kind: 'earnings', rows: earned.value, royaltyPct: royalty.value.pct },
+    };
+  }
   if (earned.hint !== SERVER_UPDATE_NEEDED) return earned;
   const gross = await api.salesByMonth(12);
   return gross.ok ? { ok: true, value: { kind: 'gross', rows: gross.value } } : gross;
@@ -52,7 +62,7 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
   // La nota de qué no cuenta va con la tabla que la necesita. Con lo que te toca, las devoluciones ya salen en su columna
   const earnings =
     months.state.status === 'ready' && months.state.value.kind === 'earnings'
-      ? months.state.value.rows
+      ? months.state.value
       : null;
   const rows = useInstructorLoad(
     () => api.listSales({ from: applied.from, to: applied.to, page }),
@@ -120,7 +130,10 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
         </p>
         {earnings ? (
           <>
-            <TaxLine rows={earnings} />
+            <p className="text-sm font-semibold">
+              {royaltyTaxesText.instructor.royaltyNow(earnings.royaltyPct)}
+            </p>
+            <TaxLine rows={earnings.rows} />
             <p className="text-sm text-fg-muted">{royaltyTaxesText.instructor.withholding}</p>
           </>
         ) : null}
@@ -210,6 +223,7 @@ const EARNINGS_COLUMNS = [
   steps.refunded,
   steps.commission,
   steps.royaltyBase,
+  royaltyTaxesText.instructor.royaltyPct,
   steps.royalty,
   royaltyTaxesText.instructor.balance,
 ] as const;
@@ -288,6 +302,9 @@ function EarningsTable({ rows }: { rows: readonly MonthEarnings[] }) {
               <td className="py-2 pr-3">{owed(row, row.refundedMxn)}</td>
               <td className="py-2 pr-3">{owed(row, row.commissionMxn)}</td>
               <td className="py-2 pr-3">{owed(row, row.royaltyBaseMxn)}</td>
+              <td className="py-2 pr-3">
+                {royaltyTaxesText.instructor.royaltyPcts(row.royaltyPcts)}
+              </td>
               <td className="py-2 pr-3">{owed(row, row.royaltyMxn)}</td>
               <td className={cn('py-2 font-bold', FIXED_BALANCE)}>{owed(row, row.balanceMxn)}</td>
             </tr>

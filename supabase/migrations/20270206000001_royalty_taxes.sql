@@ -13,7 +13,10 @@
 --     admin_set_royalty_taxes(...), la lectura y el cambio desde el panel. Cada cambio deja su renglón en la bitácora
 --   - sales_tax_rows y royalty_report_rows, ayudas internas. La cuenta entera vive en un solo lugar
 --   - admin_royalty_report(mes), el reporte del mes para el panel y para el archivo del contador
---   - instr_royalty_by_month(meses), los mismos números para el instructor, solo de lo suyo
+--   - instr_royalty_by_month(meses), los mismos números para el instructor, solo de lo suyo, con el porcentaje de regalía que
+--     se usó cada mes
+--   - instr_royalty_now(), el porcentaje total de regalía vigente, para que el instructor lo vea aunque no tenga ventas. Es
+--     solo el total. Cómo se reparte la regalía por dentro no sale de aquí
 --
 -- Qué redefine, con la misma firma y las mismas columnas
 --   - sales_royalty_rows (20270111000001). La base de la regalía ya va sin IVA. admin_royalty_split la usa y no cambia
@@ -384,12 +387,14 @@ $$;
 
 -- ===================================================================== El panel del instructor
 -- Los mismos pasos que ve el admin, por mes y solo de los cursos de quien llama. Un mes sin ventas no sale. iva_pct es
--- la tasa de ese mes e iva_since desde cuándo vale, null si es desde siempre. Con iva_pct en null no hay tasa guardada
+-- la tasa de ese mes e iva_since desde cuándo vale, null si es desde siempre. Con iva_pct en null no hay tasa guardada.
+-- royalty_pcts son los porcentajes totales de regalía de los términos que usaron las ventas de ese mes, sin repetir. Casi
+-- siempre es uno. Son dos si la regalía cambió a mitad del mes, y ninguno si no había regalía definida
 create or replace function public.instr_royalty_by_month(p_months integer default 12)
 returns table (
   month date, orders bigint, gross_mxn numeric, iva_mxn numeric, net_of_iva_mxn numeric, refunded_mxn numeric,
   commission_mxn numeric, royalty_base_mxn numeric, royalty_mxn numeric, balance_mxn numeric, iva_pct numeric,
-  iva_since date
+  iva_since date, royalty_pcts numeric[]
 )
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 #variable_conflict use_column
@@ -403,7 +408,17 @@ begin
   return query
     select p.period, x.orders, x.gross_mxn, x.iva_mxn, x.net_of_iva_mxn, x.refunded_mxn, x.commission_mxn,
       x.royalty_base_mxn, x.royalty_mxn, x.balance_mxn,
-      case when (t.v ->> 'configured')::boolean then (t.v ->> 'ivaPct')::numeric end, (t.v ->> 'since')::date
+      case when (t.v ->> 'configured')::boolean then (t.v ->> 'ivaPct')::numeric end, (t.v ->> 'since')::date,
+      coalesce((
+        select array_agg(distinct q.pct order by q.pct)
+        from (select distinct r.term_id from public.sales_tax_rows(p.start_at, p.end_at) r
+          where r.instructor_id = auth.uid() and r.term_id is not null) u
+        join public.platform_royalty_terms rt on rt.id = u.term_id
+        cross join lateral (
+          select trim_scale(coalesce(sum((e.value ->> 'pct')::numeric), 0)) as pct
+          from jsonb_array_elements(rt.shares) as e(value)
+        ) q
+      ), array[]::numeric[])
     from (
       select g::date as period, g at time zone v_tz as start_at, (g + interval '1 month') at time zone v_tz as end_at
       from generate_series(v_last - make_interval(months => v_n - 1), v_last, interval '1 month') as g
@@ -412,6 +427,20 @@ begin
     cross join lateral (select public.royalty_tax_settings(p.start_at) as v) t
     where x.instructor_id = auth.uid()
     order by p.period desc;
+end;
+$$;
+
+-- El porcentaje total de regalía vigente hoy. null si no hay ninguno definido
+create or replace function public.instr_royalty_now() returns numeric
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  perform public.instr_gate();
+  return (
+    select trim_scale(coalesce((
+      select sum((e.value ->> 'pct')::numeric) from jsonb_array_elements(t.shares) as e(value)), 0))
+    from public.platform_royalty_terms t where t.effective_from <= now()
+    order by t.effective_from desc, t.id desc limit 1
+  );
 end;
 $$;
 
@@ -455,6 +484,8 @@ revoke all on function public.admin_royalty_report(date) from public, anon, auth
 grant execute on function public.admin_royalty_report(date) to authenticated;
 revoke all on function public.instr_royalty_by_month(integer) from public, anon, authenticated, service_role;
 grant execute on function public.instr_royalty_by_month(integer) to authenticated;
+revoke all on function public.instr_royalty_now() from public, anon, authenticated, service_role;
+grant execute on function public.instr_royalty_now() to authenticated;
 revoke all on function public.instr_earnings_by_month(integer) from public, anon, authenticated, service_role;
 grant execute on function public.instr_earnings_by_month(integer) to authenticated;
 

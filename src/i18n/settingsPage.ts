@@ -31,7 +31,7 @@ export const settingsPageText = {
     partial: (parts: string) =>
       `Este archivo trae lo de este dispositivo y parte de lo de tu cuenta en la nube. No pudimos leer ${parts}. Descárgalo de nuevo más tarde para tenerlo completo.`,
     offline:
-      'Este archivo se descargó sin conexión. Solo trae lo de este dispositivo. Tus compras, tus accesos, tu avance de clases y tus intentos de cuestionario viven en la nube y no vienen aquí. Descárgalo de nuevo con conexión para tenerlos.',
+      'Este archivo se descargó sin conexión. Solo trae lo de este dispositivo. Tus compras, tus accesos, tu avance de clases, tus intentos de cuestionario y tus fechas importantes viven en la nube y no vienen aquí. Descárgalo de nuevo con conexión para tenerlos.',
     not_connected:
       'Este archivo solo trae lo de este dispositivo, porque esta sesión no está conectada a una cuenta en la nube.',
     // Cómo se llama cada parte en la nota
@@ -69,7 +69,7 @@ export const settingsPageText = {
   profile: {
     title: 'Tus datos',
     description: isPregradoBuild()
-      ? 'Solo los ves tú y el equipo de Studiare. Todo es opcional, menos tu alias.'
+      ? 'Los ves tú y el equipo de Studiare. El instructor de una materia ve tu nombre completo solo en las fechas de tu Calendario que hagas visibles, y solo si lo aceptas. Todo es opcional, menos tu alias.'
       : 'Tu alias y tu foto se ven en Party. Lo demás es opcional y solo nos ayuda a ajustar tu plan.',
     edit: 'Editar perfil',
     save: 'Guardar',

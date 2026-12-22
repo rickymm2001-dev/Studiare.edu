@@ -8,7 +8,8 @@
 --       compra en 0, varios cursos, curso sin instructor y devolución completa. Cada caso vive en su propio mes
 --   T4  que cada renglón, el total y las partes cuadren al centavo con tasas incómodas
 --   T5  las retenciones solo informan
---   T6  el instructor ve lo mismo que el admin, y solo lo suyo
+--   T6  el instructor ve lo mismo que el admin, y solo lo suyo, con el porcentaje de regalía de cada mes y el de hoy, sin
+--       los nombres de sus partes
 --   T7  el mes que se pide y los cursos sin instructor
 --   T8  la vigencia. Una venta antes y otra después de un cambio de tasa, el mes pasado que no se mueve, una tasa programada,
 --       una corrección y ninguna tasa guardada
@@ -188,7 +189,7 @@ declare
 begin
   foreach f in array array['admin_royalty_taxes()', 'admin_set_royalty_taxes(numeric, numeric, numeric, date)',
     'admin_royalty_report(date)', 'admin_sales_by_instructor(text)', 'instr_royalty_by_month(integer)',
-    'instr_earnings_by_month(integer)'] loop
+    'instr_earnings_by_month(integer)', 'instr_royalty_now()'] loop
     if has_function_privilege('anon', 'public.' || f, 'execute')
        or has_function_privilege('service_role', 'public.' || f, 'execute')
        or not has_function_privilege('authenticated', 'public.' || f, 'execute') then
@@ -219,6 +220,8 @@ begin
   perform pg_temp.as_user('u1');
   perform pg_temp.expect(pg_temp.state('select * from public.instr_royalty_by_month(12)') = '42501',
     'T1. Un alumno no debía leer las ventas de un instructor');
+  perform pg_temp.expect(pg_temp.state('select public.instr_royalty_now()') = '42501',
+    'T1. Un alumno no debía leer el porcentaje de la regalía');
   reset role;
 end $$;
 
@@ -392,7 +395,32 @@ select pg_temp.as_user('in1');
 select pg_temp.expect((select count(*) = 6 and bool_and(a.balance_mxn = b.balance_mxn and a.royalty_mxn = b.royalty_mxn)
   from public.instr_earnings_by_month(12) a join public.instr_royalty_by_month(12) b on b.month = a.month),
   'T6. Las dos lecturas del instructor no dicen lo mismo');
+-- El porcentaje es el total de las dos partes, 6 y 4, sin sus nombres. También lo ve quien no ha vendido este mes
+select pg_temp.expect(public.instr_royalty_now() = 10, 'T6. El porcentaje de hoy no es el total de las partes');
 reset role;
+select pg_temp.expect(bool_and(e.value -> 'royalty_pcts' = '[10]'::jsonb) and not pg_temp.mine('in1')::text like '%Parte%',
+  'T6. Un mes no dice el porcentaje de su regalía, o dice cómo se reparte')
+  from jsonb_array_elements(pg_temp.mine('in1')) e;
+savepoint no_royalty;
+set local session_replication_role = replica;
+delete from public.platform_royalty_terms;
+set local session_replication_role = origin;
+select pg_temp.as_user('in1');
+select pg_temp.expect(public.instr_royalty_now() is null, 'T6. Sin regalía definida debía contestar null');
+reset role;
+select pg_temp.expect(bool_and(e.value -> 'royalty_pcts' = '[]'::jsonb), 'T6. Sin regalía definida un mes trae un porcentaje')
+  from jsonb_array_elements(pg_temp.mine('in1')) e;
+-- Dos porcentajes en el mismo mes. La venta de ese mes usa el que valía ese día, y el de hoy es el último
+insert into public.platform_royalty_terms (effective_from, shares) values
+  ('-infinity', '[{"label":"Parte A","pct":10}]'),
+  ((pg_temp.month(6)::timestamp + interval '20 days') at time zone pg_temp.tz(), '[{"label":"Parte A","pct":12.5}]');
+select pg_temp.pay_at('u9', 'PB', 50000, (pg_temp.month(6)::timestamp + interval '22 days') at time zone pg_temp.tz());
+select pg_temp.expect((select e.value -> 'royalty_pcts' = '[10, 12.5]'::jsonb from jsonb_array_elements(pg_temp.mine('in1')) e
+  where (e.value ->> 'month')::date = pg_temp.month(6)), 'T6. Un mes con dos porcentajes debía decir los dos');
+select pg_temp.as_user('in1');
+select pg_temp.expect(public.instr_royalty_now() = 12.5, 'T6. El porcentaje de hoy no es el último');
+reset role;
+rollback to savepoint no_royalty;
 
 -- ===================================================================== T7. El mes y los cursos sin instructor
 select pg_temp.expect(r ->> 'month' = pg_temp.month(1)::text and (r -> 'taxes' ->> 'ivaPct')::numeric = 16

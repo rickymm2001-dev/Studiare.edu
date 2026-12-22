@@ -14,6 +14,7 @@ import type { StudentDateKind } from '@/data/schemas/studentDates';
 import { requestVideoUpload, uploadVideoDirect } from '@/data/video/videoUpload';
 import {
   EarningsRowSchema,
+  RoyaltyNowSchema,
   LessonDetailSchema,
   MonthRowSchema,
   ProfileSchema,
@@ -775,6 +776,8 @@ export interface MonthEarnings {
   ivaPct: number | null;
   /** El día desde el que vale, AAAA-MM-DD. null es desde siempre */
   ivaSince: string | null;
+  /** Los porcentajes totales de regalía que usaron las ventas de ese mes. Vacío si no había regalía definida */
+  royaltyPcts: number[];
 }
 
 /** Lo cobrado y lo que le toca al instructor, por mes. La cuenta es la misma del tablero del administrador */
@@ -800,7 +803,22 @@ export function earningsByMonth(cloud: InstructorCloud, months = 12) {
             balanceMxn: r.balance_mxn,
             ivaPct: r.iva_pct,
             ivaSince: r.iva_since,
+            royaltyPcts: r.royalty_pcts,
           }));
+    },
+    true,
+  );
+}
+
+/** El porcentaje total de regalía de la plataforma vigente hoy. null si no hay ninguno definido */
+export function royaltyNow(cloud: InstructorCloud) {
+  return call<{ pct: number | null }>(
+    cloud,
+    'instr_royalty_now',
+    {},
+    (data) => {
+      const parsed = RoyaltyNowSchema.safeParse(data ?? null);
+      return parsed.success ? { pct: parsed.data } : null;
     },
     true,
   );

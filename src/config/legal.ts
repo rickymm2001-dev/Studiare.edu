@@ -30,9 +30,12 @@ import { parsePublicEmail, readSupportEmail } from './support.ts';
  * aceptó una versión anterior ve el aviso de que cambió y acepta también el texto de G2. 2026-12-15 suma el nombre
  * completo y la universidad de la cuenta, opcionales, y lo que un instructor pone en su perfil, con su disciplina, su
  * cédula profesional y su fecha de nacimiento, que no se publica. 2026-12-15b, segunda versión del mismo día, suma la
- * encuesta de exalumnos y la publicación de sus reseñas (docs/RESENAS_EXALUMNOS.md)
+ * encuesta de exalumnos y la publicación de sus reseñas (docs/RESENAS_EXALUMNOS.md). 2026-12-21 fue un borrador que no
+ * se publicó. 2026-12-22 suma las fechas importantes del Calendario, que el instructor de la materia ve con el nombre
+ * completo del alumno si él lo acepta, nombra a Mercado Pago y pone los plazos de respuesta a los derechos ARCO
+ * (docs/legal/REVISION_CALENDARIO_Y_REGALIA.md)
  */
-export const PRIVACY_NOTICE_VERSION = '2026-12-15b';
+export const PRIVACY_NOTICE_VERSION = '2026-12-22';
 
 export interface LegalIdentity {
   /** Razón social del responsable */

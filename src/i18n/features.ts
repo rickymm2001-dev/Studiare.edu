@@ -557,7 +557,7 @@ export const featureText = {
     },
     exportTitle: 'Exportar mis datos',
     exportDescription: isPregradoBuild()
-      ? 'Descarga en un archivo JSON tu perfil, tus permisos, tu bitácora, tus mazos y tus apuntes. Con conexión incluye también tus compras, tus accesos vigentes, tu avance de clases y tus intentos de cuestionario, sin las respuestas. Sin conexión sale lo de este dispositivo y el archivo lo dice.'
+      ? 'Descarga en un archivo JSON tu perfil, tus permisos, tu bitácora, tus mazos y tus apuntes. Con conexión incluye también tus compras, tus accesos vigentes, tu avance de clases, tus intentos de cuestionario, sin las respuestas, y las fechas importantes de tu Calendario. Sin conexión sale lo de este dispositivo y el archivo lo dice.'
       : 'Descarga tu perfil, consentimientos, bitácora y tablero en un archivo JSON. Con tu cuenta en la nube incluye también lo tuyo de Party, tus grupos, tu XP publicado, tus aportes a los retos y tus duelos.',
     export: 'Descargar mis datos',
     exporting: 'Preparando tu archivo',
@@ -575,7 +575,7 @@ export const featureText = {
       : 'Se borran todos los perfiles y su historial de Mi cuenta. La demostración no se toca.',
     // Con la cuenta en la nube conectada. Borrar los datos también quita la copia de allá (D-101)
     deleteCloudNote: isPregradoBuild()
-      ? 'Como tienes tu cuenta en la nube conectada, también se borra tu copia allá, con tu bitácora, tus tarjetas y tus apuntes. Tu correo y tus cursos se quedan.'
+      ? 'Como tienes tu cuenta en la nube conectada, también se borra tu copia allá, con tu bitácora, tus tarjetas, tus apuntes y las fechas importantes de tu Calendario. Tu correo y tus cursos se quedan.'
       : 'Como tienes tu cuenta en la nube conectada, también se borra tu copia allá, con tu bitácora, tarjetas, apuntes y grupos. Tu correo y tu plan se quedan.',
     deleteCloudChecking:
       'Estamos comprobando tu cuenta en la nube. Espera unos segundos para borrar, así se borra también tu copia allá.',

@@ -4,6 +4,9 @@ Borradores del aviso de privacidad, los términos y condiciones, la política de
 
 ## Qué hay aquí
 
+- ESTRUCTURA_LEGAL_FISCAL.md explica cómo cobrar, pagar, facturar y cuidar los datos, con sus artículos de ley
+- CONTRATO_INSTRUCTOR.md y CONTRATO_PROMOTOR.md son las plantillas para firmar. Las copias llenas no se suben al repositorio
+- REVISION_CALENDARIO_Y_REGALIA.md dice con qué condiciones se prenden el calendario y la regalía
 - politica-de-devoluciones.md es la política de devoluciones, que se lee en la ruta /devoluciones
 - acuerdo-de-promotores.md es el borrador del acuerdo que firma cada promotor. No se muestra en la app
 - CAMBIOS-G2.md es la lista de lo que cambió en G2, con la decisión pendiente sobre la versión del aviso y lo que los textos dan por hecho

@@ -3,10 +3,13 @@
 // formulario el alumno elige quién la ve, sin opción puesta de antemano, y una línea fija dice qué pasa con lo elegido. La nota se pinta como texto, nunca como HTML
 import { Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { Link } from 'react-router';
+import { screenPath } from '@/app/screens';
 import {
   deleteStudentDate,
   instructorSees,
   loadDateSubjects,
+  needsCurrentNotice,
   needsNameConsent,
   saveStudentDate,
   studentDateProblem,
@@ -79,6 +82,66 @@ function useDateSubjects(online: boolean): {
   };
 }
 
+/** El enlace al aviso de privacidad, en otra pestaña para no perder lo escrito */
+function NoticeLink({ label }: { label: string }) {
+  return (
+    <Link
+      to={screenPath('privacyNotice')}
+      target="_blank"
+      rel="noopener"
+      className="self-start text-sm underline underline-offset-4"
+    >
+      {label}
+      <span className="sr-only"> ({text.notice.newTab})</span>
+    </Link>
+  );
+}
+
+/** Falta aceptar el aviso vigente. Deja leerlo y aceptarlo aquí mismo */
+function NoticeNeeded({
+  onAccept,
+  onDone,
+}: {
+  onAccept: () => Promise<boolean>;
+  onDone: () => void;
+}) {
+  const [status, setStatus] = useState<'idle' | 'saving' | 'failed'>('idle');
+  const accept = async () => {
+    setStatus('saving');
+    const done = await onAccept();
+    setStatus(done ? 'idle' : 'failed');
+    if (done) onDone();
+  };
+  return (
+    <section
+      aria-labelledby="fechas-aviso"
+      className="flex flex-col gap-2 rounded-md border border-line bg-muted p-3"
+    >
+      <h4 id="fechas-aviso" className="text-sm font-semibold">
+        {text.notice.title}
+      </h4>
+      <p className="text-sm">{text.notice.body}</p>
+      <NoticeLink label={text.notice.read} />
+      {status === 'failed' ? (
+        <p role="alert" className="text-sm text-danger">
+          {text.notice.failed}
+        </p>
+      ) : null}
+      <Button
+        type="button"
+        size="sm"
+        className="self-start"
+        disabled={status === 'saving'}
+        onClick={() => {
+          void accept();
+        }}
+      >
+        {status === 'saving' ? text.notice.saving : text.notice.accept}
+      </Button>
+    </section>
+  );
+}
+
 export function ImportantDates({
   state,
   selected,
@@ -89,7 +152,8 @@ export function ImportantDates({
   selected: string;
   today: string;
 }) {
-  const { dates, consentedAt, online, loading, failure, reload } = state;
+  const { dates, consentedAt, noticeAccepted, acceptNotice, online, loading, failure, reload } =
+    state;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -128,9 +192,14 @@ export function ImportantDates({
       : { ok: false, reason: 'unavailable' };
     setBusy(false);
     setNote(result.ok ? { kind: 'ok', text: done } : { kind: 'error', text: failureText(result) });
-    // Si ya no existía, se vuelve a leer para quitarla de la lista. Si la aceptación se retiró en otro equipo, para
-    // que el formulario la pida
-    if (result.ok || result.reason === 'not_found' || result.problem === 'consent_required') {
+    // Si ya no existía, se vuelve a leer para quitarla de la lista. Si la aceptación se retiró en otro equipo o
+    // falta la del aviso, para que el formulario la pida
+    if (
+      result.ok ||
+      result.reason === 'not_found' ||
+      result.problem === 'consent_required' ||
+      result.problem === 'notice_required'
+    ) {
       reload();
     }
     return result.ok;
@@ -238,6 +307,8 @@ export function ImportantDates({
           // El título de la materia de una fecha de un curso que ya no está en el catálogo
           current={dates.find((date) => date.id === draft.id) ?? null}
           consented={consentedAt !== null}
+          noticeAccepted={noticeAccepted}
+          onAcceptNotice={acceptNotice}
           today={today}
           online={online}
           busy={busy}
@@ -266,6 +337,16 @@ export function ImportantDates({
             {past.map(row)}
           </ul>
         </Disclosure>
+      ) : null}
+      {/* Con el permiso dado y sin el aviso vigente, el instructor ve el alias. Se dice y se puede aceptar aquí */}
+      {consentedAt !== null && !noticeAccepted && draft === null && canSave ? (
+        <NoticeNeeded
+          onAccept={acceptNotice}
+          onDone={() => {
+            setNote({ kind: 'ok', text: text.notice.done });
+            addButton.current?.focus();
+          }}
+        />
       ) : null}
       {consentedAt !== null ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
@@ -378,6 +459,8 @@ function DateForm({
   initial,
   current,
   consented,
+  noticeAccepted,
+  onAcceptNotice,
   today,
   online,
   busy,
@@ -390,6 +473,9 @@ function DateForm({
   current: StudentDate | null;
   /** Ya aceptó que el instructor vea su nombre completo */
   consented: boolean;
+  /** Ya aceptó el aviso de privacidad vigente */
+  noticeAccepted: boolean;
+  onAcceptNotice: () => Promise<boolean>;
   today: string;
   online: boolean;
   busy: boolean;
@@ -412,8 +498,10 @@ function DateForm({
     setDraft((before) => ({ ...before, ...patch }));
   };
   const needsConsent = needsNameConsent(draft, current, consented);
+  const needsNotice = needsCurrentNotice(draft, noticeAccepted);
   const found =
-    studentDateProblem(draft, today) ?? (needsConsent && !accepted ? 'consent_required' : null);
+    studentDateProblem(draft, today) ??
+    (needsNotice ? 'notice_required' : needsConsent && !accepted ? 'consent_required' : null);
   const problem = checked ? found : null;
   const errorFor = (...problems: (typeof problem)[]) =>
     problem !== null && problems.includes(problem) ? text.problems[problem] : null;
@@ -431,7 +519,7 @@ function DateForm({
   const visibility: Visibility =
     draft.isPrivate === null ? '' : draft.isPrivate ? 'private' : 'visible';
   const visibilityError = errorFor('invalid_private');
-  const consentError = errorFor('consent_required');
+  const consentError = errorFor('notice_required', 'consent_required');
   const options = [...(subjects ?? [])];
   const ownId = current?.subjectId ?? null;
   const ownTitle = current?.subjectTitle ?? null;
@@ -541,15 +629,26 @@ function DateForm({
       <p role="status" className="text-sm font-semibold">
         {audience}
       </p>
-      {needsConsent ? (
-        <CheckboxField
-          label={formText.accept}
-          hint={formText.acceptHint}
-          checked={accepted}
-          onChange={(event) => {
-            setAccepted(event.target.checked);
+      {needsNotice && canSave ? (
+        <NoticeNeeded
+          onAccept={onAcceptNotice}
+          onDone={() => {
+            heading.current?.focus();
           }}
         />
+      ) : null}
+      {needsConsent ? (
+        <div className="flex flex-col gap-1">
+          <CheckboxField
+            label={formText.accept}
+            hint={formText.acceptHint}
+            checked={accepted}
+            onChange={(event) => {
+              setAccepted(event.target.checked);
+            }}
+          />
+          <NoticeLink label={formText.readNotice} />
+        </div>
       ) : null}
       {consentError ? (
         <p role="alert" className="text-sm text-danger">

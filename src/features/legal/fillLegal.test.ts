@@ -213,6 +213,8 @@ describe('textos legales de pregrado (G2)', () => {
       '2026-10-15b',
       '2026-12-08',
       '2026-12-14',
+      '2026-12-22',
+      '2026-12-21',
       '2026-12-15b',
       '2026-12-15',
     ];
@@ -225,6 +227,8 @@ describe('textos legales de pregrado (G2)', () => {
       '2026-12-14',
       '2026-12-15',
       '2026-12-15b',
+      '2026-12-21',
+      '2026-12-22',
     ]);
     // La vigente no puede quedar antes de la última del ENARM
     expect([PRIVACY_NOTICE_VERSION, '2026-10-22b'].sort().at(-1)).toBe(PRIVACY_NOTICE_VERSION);
@@ -232,15 +236,17 @@ describe('textos legales de pregrado (G2)', () => {
 
   it('los cuatro documentos llevan su fecha y su versión', () => {
     // Los términos cambiaron el 17 de diciembre de 2026, con lo que pasa si alguien graba o comparte el contenido
-    // y el 21, con cuánto se puede cubrir con créditos y cuándo se entregan
-    expect(legalDocs.terms.version).toBe('2026-12-21');
-    expect(legalDocs.terms.updated).toBe('21 de diciembre de 2026');
+    // el 21, con cuánto se puede cubrir con créditos y cuándo se entregan, y el 22, con el total en cero, quién procesa
+    // cada pago y lo que Studiare paga a instructores y promotores
+    expect(legalDocs.terms.version).toBe('2026-12-22');
+    expect(legalDocs.terms.updated).toBe('22 de diciembre de 2026');
     expect(legalDocs.refunds.version).toBe('2026-12-08');
     expect(legalDocs.promoters.version).toBe('2026-12-08');
-    // El aviso cambió el 14 de diciembre de 2026, con el registro anticipado, y el 15, con el nombre completo, la
-    // universidad, el perfil del instructor y la encuesta de exalumnos. La devolución y los promotores siguen en G2
-    expect(legalDocs.privacy.version).toBe('2026-12-15b');
-    expect(legalDocs.privacy.updated).toBe('15 de diciembre de 2026');
+    // El aviso cambió el 14 de diciembre de 2026, con el registro anticipado, el 15, con el nombre completo, la
+    // universidad, el perfil del instructor y la encuesta de exalumnos, y el 22, con las fechas importantes del
+    // Calendario, Mercado Pago y los plazos ARCO. La devolución y los promotores siguen en G2
+    expect(legalDocs.privacy.version).toBe('2026-12-22');
+    expect(legalDocs.privacy.updated).toBe('22 de diciembre de 2026');
     for (const key of ['refunds', 'promoters'] as const)
       expect(legalDocs[key].updated).toBe('8 de diciembre de 2026');
   });
@@ -252,8 +258,8 @@ describe('las reglas del negocio dichas en los textos', () => {
   const refunds = studentText(legalDocs.refunds, FULL);
   const promoters = lawyerText(legalDocs.promoters, FULL);
 
-  it('el aviso nombra a los cinco encargados y lo que tratan', () => {
-    for (const word of ['Supabase', 'Stripe', 'Bunny', 'Resend', 'Cloudflare']) {
+  it('el aviso nombra a los seis proveedores y lo que tratan', () => {
+    for (const word of ['Supabase', 'Mercado Pago', 'Stripe', 'Bunny', 'Resend', 'Cloudflare']) {
       expect(privacy).toContain(word);
     }
     expect(privacy).toMatch(/Nunca vemos ni guardamos los datos de tu tarjeta/);
@@ -271,9 +277,34 @@ describe('las reglas del negocio dichas en los textos', () => {
 
   it('el aviso dice quién ve el nombre completo, la universidad y la fecha de nacimiento del instructor', () => {
     expect(privacy).toMatch(/Nombre completo y universidad\. Son opcionales/);
-    expect(privacy).toMatch(/Tus instructores y los demás alumnos ven tu alias/);
+    expect(privacy).toMatch(
+      /Tus instructores ven tu nombre completo solo si lo aceptas, y solo en las fechas importantes que hagas visibles/,
+    );
+    expect(privacy).not.toMatch(/Solo los ven tú y el equipo que administra Studiare/);
+    expect(privacy).toMatch(/Los demás alumnos ven tu alias/);
     expect(privacy).toMatch(/tu disciplina, tu cédula profesional, tu universidad/);
     expect(privacy).toMatch(/menos tu fecha de nacimiento, que no se publica/);
+  });
+
+  it('el aviso dice qué fechas del Calendario ve el instructor, con qué nombre y que el alumno puede negarse', () => {
+    expect(privacy).toMatch(
+      /En cada una eliges si es solo para ti o visible para el instructor de la materia/,
+    );
+    expect(privacy).toMatch(
+      /con tu nombre completo si lo aceptaste de forma expresa, o con tu alias si no lo aceptaste o no lo has dado/,
+    );
+    expect(privacy).toMatch(/Guardamos cuándo lo aceptaste y cuándo lo retiraste/);
+    expect(privacy).toMatch(/Las que son solo para ti no se le muestran/);
+    expect(privacy).toMatch(/Puedes negarte o retirarla después/);
+    expect(privacy).toMatch(
+      /Tu instructor\. Ve las fechas importantes de su materia que hagas visibles/,
+    );
+  });
+
+  it('el aviso da los plazos de respuesta a los derechos ARCO', () => {
+    expect(privacy).toMatch(/a más tardar en 20 días hábiles/);
+    expect(privacy).toMatch(/dentro de los 15 días hábiles siguientes a la respuesta/);
+    expect(privacy).not.toMatch(/plazo razonable/);
   });
 
   it('el aviso cubre a los alumnos migrados y a los promotores', () => {
@@ -338,6 +369,17 @@ describe('las reglas del negocio dichas en los textos', () => {
     expect(terms).toMatch(/Tu carrito te dice qué parte de cada compra puedes cubrir con créditos/);
     expect(terms).not.toMatch(/la mitad de su precio/);
     expect(terms).toMatch(/Los créditos se te entregan cuando terminan los 7 días naturales/);
+    expect(terms).toMatch(/No son dinero ni un saldo que te debamos/);
+    expect(terms).toMatch(/primero se descuenta el cupón y después los créditos/);
+    expect(terms).toMatch(/tu total es cero\. No pagas nada y recibes el mismo acceso/);
+    expect(terms).toMatch(/regresan a tu cuenta como créditos.*nunca como dinero/);
+  });
+
+  it('los términos dicen quién procesa cada pago y que las regalías no le aplican al alumno', () => {
+    expect(terms).toMatch(/Esos pagos los procesa Mercado Pago/);
+    expect(terms).toMatch(/Apple Pay o Google Pay, esos pagos los procesa Stripe/);
+    expect(terms).toMatch(/ya incluye los impuestos/);
+    expect(terms).toMatch(/Esos pagos no te aplican a ti/);
   });
 
   it('los términos y la política dicen la devolución de 7 días con menos del 10 % visto', () => {

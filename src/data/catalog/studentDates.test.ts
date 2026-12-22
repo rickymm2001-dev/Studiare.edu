@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // Las fechas del alumno. Qué se le manda a la base, cómo se lee lo que contesta y lo último conocido sin conexión
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import {
   deleteStudentDate,
@@ -10,6 +11,8 @@ import {
   loadDateSubjects,
   loadMyStudentDates,
   loadNameConsent,
+  loadNoticeAccepted,
+  needsCurrentNotice,
   needsNameConsent,
   readCachedDates,
   saveStudentDate,
@@ -90,6 +93,12 @@ describe('leer', () => {
     });
   });
 
+  it('con la bandera apagada en el servidor también queda unavailable', async () => {
+    const off = () => failing('0A000', 'feature_off');
+    expect(await loadMyStudentDates(off())).toEqual({ ok: false, reason: 'unavailable' });
+    expect(await saveStudentDate(off(), input())).toEqual({ ok: false, reason: 'unavailable' });
+  });
+
   it('distingue sin sesión y otro equipo activo', async () => {
     expect(await loadMyStudentDates(failing('28000'))).toEqual({
       ok: false,
@@ -119,6 +128,54 @@ describe('leer', () => {
     });
     expect(from).toHaveBeenCalledWith('subjects');
     expect(eq).toHaveBeenCalledWith('status', 'published');
+  });
+});
+
+describe('el aviso de privacidad vigente', () => {
+  const accepted = async (reply: { data: unknown; error: unknown }) => {
+    const select = vi.fn(() => Promise.resolve(reply));
+    const from = vi.fn(() => ({ select }));
+    const result = await loadNoticeAccepted({ from } as unknown as SupabaseClient);
+    expect(from).toHaveBeenCalledWith('privacy_acceptances');
+    return result;
+  };
+  const versions = (...list: string[]) => ({
+    data: list.map((notice_version) => ({ notice_version })),
+    error: null,
+  });
+
+  it('cuenta la vigente y las más nuevas, no una anterior ni un texto que no es una versión', async () => {
+    expect(await accepted(versions('2026-10-14', PRIVACY_NOTICE_VERSION))).toEqual({
+      ok: true,
+      accepted: true,
+    });
+    expect(await accepted(versions(`${PRIVACY_NOTICE_VERSION}b`))).toEqual({
+      ok: true,
+      accepted: true,
+    });
+    for (const list of [[], ['2026-12-15b'], ['zz'], ['2026-12-21']]) {
+      expect(await accepted(versions(...list))).toEqual({ ok: true, accepted: false });
+    }
+    expect(await accepted({ data: null, error: { code: 'XX000' } })).toEqual({ ok: false });
+  });
+
+  it('la base pide la misma versión que publica la página', () => {
+    const folder = 'supabase/migrations';
+    const definition =
+      /function public\.privacy_notice_current\(\) returns text[\s\S]*?select '([^']+)'::text/;
+    const versionsInOrder = readdirSync(folder)
+      .filter((name) => name.endsWith('.sql'))
+      .sort()
+      .flatMap((name) => definition.exec(readFileSync(`${folder}/${name}`, 'utf8'))?.[1] ?? []);
+    expect(versionsInOrder.at(-1)).toBe(PRIVACY_NOTICE_VERSION);
+  });
+
+  it('solo se pide para lo que ve un instructor, también al corregir una ya visible', () => {
+    expect(needsCurrentNotice({ isPrivate: false, subjectId: SUBJECT }, false)).toBe(true);
+    expect(needsCurrentNotice({ isPrivate: false, subjectId: SUBJECT }, true)).toBe(false);
+    expect(needsCurrentNotice({ isPrivate: true, subjectId: SUBJECT }, false)).toBe(false);
+    expect(needsCurrentNotice({ isPrivate: null, subjectId: SUBJECT }, false)).toBe(false);
+    expect(needsCurrentNotice({ isPrivate: false, subjectId: null }, false)).toBe(false);
   });
 });
 

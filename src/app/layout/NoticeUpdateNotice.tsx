@@ -6,12 +6,12 @@ import { FileText } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
-import { loadCloud } from '@/data/cloud/client';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
-import { acceptCurrentNotice, noticeNeedsAcceptance } from '@/data/usecases/profile';
+import { noticeNeedsAcceptance } from '@/data/usecases/profile';
 import { t } from '@/i18n/core';
 import { Button } from '@/ui/components/button';
+import { acceptNoticeEverywhere } from '../acceptNotice';
 import { useCloud } from '../cloudState';
 import { screenPath } from '../screens';
 import { useSession } from '../session';
@@ -33,16 +33,7 @@ export function NoticeUpdateNotice({ className = '' }: { className?: string }) {
   const accept = async () => {
     setStatus('saving');
     try {
-      await acceptCurrentNotice(api, session.user);
-      // Con la cuenta de la nube conectada, también queda la aceptación allá
-      if (cloudState.status === 'linked') {
-        const cloud = await loadCloud();
-        if (cloud) {
-          // Se baja al aceptar, porque la cuenta de la nube no hace falta para abrir la app (14.4)
-          const { recordPrivacyAcceptance } = await import('@/data/cloud/account');
-          await recordPrivacyAcceptance(cloud, cloudState.identity.authId, PRIVACY_NOTICE_VERSION);
-        }
-      }
+      await acceptNoticeEverywhere(api, session.user, cloudState);
       setStatus('idle');
       setAccepted((value) => value + 1);
     } catch {

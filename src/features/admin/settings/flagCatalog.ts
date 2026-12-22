@@ -79,7 +79,8 @@ export const HIDDEN_FLAGS: Record<Exclude<FeatureFlag, PanelFlag>, 'owner' | 'de
  * Las que el servidor lee por su cuenta de platform_settings, sin pasar por la app. Ahí una bandera sin valor guardado
  * cuenta como apagada, diga lo que diga el valor de la app. courseMercadoPago y referralRewards las lee billing_flag
  * (20261022000002_billing_plans.sql), coursePlans la lee course_plans_enabled (20261228000001), courseWaitlist la lee
- * course_waitlist_enabled (20270101000001) y alumniReviews la lee alumni_reviews_enabled (20270113000001).
+ * course_waitlist_enabled (20270101000001), alumniReviews la lee alumni_reviews_enabled (20270113000001) y
+ * studentDates la lee student_dates_enabled (20270205000001).
  * flagCatalog.test.ts busca esas lecturas en las migraciones y avisa si esta lista deja de coincidir
  */
 export const SERVER_READ_FLAGS: readonly PanelFlag[] = [
@@ -88,6 +89,7 @@ export const SERVER_READ_FLAGS: readonly PanelFlag[] = [
   'referralRewards',
   'courseWaitlist',
   'alumniReviews',
+  'studentDates',
 ];
 
 export interface FlagRow {
