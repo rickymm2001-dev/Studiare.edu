@@ -1,14 +1,9 @@
 // Textos del carril Dinero. Compra, devoluciones y planes (bloques B). F0 lo deja vacío y registrado en es-MX.ts bajo t.lanes.commerce, para que
 // los bloques de este carril agreguen sus textos aquí y no toquen es-MX.ts. Español de México con trato de tú
+import { commercePaths } from './commercePaths';
+
 export const commerceLaneText = {
-  paths: {
-    // Adonde Stripe devuelve al alumno. Debe ser igual a COURSE_RESULT_PATH de las funciones
-    purchaseResult: '/compra/resultado',
-    // Solo en desarrollo y pruebas. Muestra la compra con datos de demostración
-    purchaseDemo: '/compra-demostracion',
-    // B2. Devoluciones de cursos, solo para el equipo de administración
-    adminRefunds: '/admin/devoluciones',
-  },
+  paths: commercePaths,
   // B1. La compra de un curso con un solo pago
   purchase: {
     regionLabel: 'Comprar este curso',

@@ -3,12 +3,10 @@
 // marco de la app (AppShell). Cada ruta nueva lleva su prueba
 import { redirect, replace, type RouteObject } from 'react-router';
 import { isPregradoBuild } from '@/config/audience';
-import { commerceLaneText } from '@/i18n/lanes/commerce';
+import { commercePaths as paths } from '@/i18n/lanes/commercePaths';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { screenPath } from '../screens';
-
-const { paths } = commerceLaneText;
 
 /**
  * Las pantallas del ENARM que un alumno pudo guardar o traer de un correo. En pregrado no existen y llevan a lo suyo, la
