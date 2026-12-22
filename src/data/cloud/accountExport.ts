@@ -1,4 +1,5 @@
-// Lo de los cursos del alumno para Descargar mis datos. Compras, accesos, avance de clases e intentos de cuestionario.
+// Lo de los cursos del alumno para Descargar mis datos. Compras, accesos, avance de clases, intentos de
+// cuestionario y fechas importantes.
 // Solo lee, y solo lo que el alumno ya puede leer con su sesión
 //   - Compras. my_orders(), sin los ids de la pasarela
 //   - Accesos. my_access(), que da los vigentes. Los vencidos y los retirados no los lee el alumno
@@ -6,11 +7,13 @@
 //   - Intentos de cuestionario. Sus filas de quiz_attempts, solo fecha, tiempo, calificación y conteos. Nunca lo que
 //     contestó ni si cada pregunta salió bien, igual que el historial (20270121000002_my_quiz_attempts.sql), para que el
 //     archivo no revele respuestas de un cuestionario que ya no puede abrir
+//   - Fechas importantes. my_student_dates(), todas las suyas, también las que marcó solo para él
 // Cada parte sale por separado. Si una falla, las demás van y el archivo dice cuál faltó y por qué. Nada lanza.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { loadMyAccess, loadMyOrders, type AccessEntry, type MyOrder } from '../catalog/myCourses';
 import { classifySessionError, type SessionFailure } from '../catalog/rpcError';
+import { loadMyStudentDates, type StudentDate } from '../catalog/studentDates';
 
 /** Por qué falta una parte. network es que la nube no contestó */
 export type CourseExportFailure = SessionFailure | 'network';
@@ -47,9 +50,16 @@ export interface CourseCloudExport {
   access: CourseExportPart<AccessEntry[]>;
   lessonProgress: CourseExportPart<LessonProgressExport[]>;
   quizAttempts: CourseExportPart<QuizAttemptExport[]>;
+  studentDates: CourseExportPart<StudentDate[]>;
 }
 
-export const COURSE_EXPORT_PARTS = ['orders', 'access', 'lessonProgress', 'quizAttempts'] as const;
+export const COURSE_EXPORT_PARTS = [
+  'orders',
+  'access',
+  'lessonProgress',
+  'quizAttempts',
+  'studentDates',
+] as const;
 export type CourseExportPartName = (typeof COURSE_EXPORT_PARTS)[number];
 
 /** Tope de filas por parte. Un alumno no llega, y así una consulta nunca crece sin fin */
@@ -93,6 +103,7 @@ export function courseExportUnavailable(reason: CourseExportFailure): CourseClou
     access: unavailable(reason),
     lessonProgress: unavailable(reason),
     quizAttempts: unavailable(reason),
+    studentDates: unavailable(reason),
   };
 }
 
@@ -189,15 +200,24 @@ async function exportQuizAttempts(
   };
 }
 
+async function exportStudentDates(cloud: SupabaseClient): Promise<CourseExportPart<StudentDate[]>> {
+  const result = await loadMyStudentDates(cloud);
+  if (result.ok) return { status: 'included', data: [...result.dates] };
+  // Un servidor que todavía no tiene la función tampoco tiene fechas, así que no falta nada
+  if (result.reason === 'unavailable') return { status: 'included', data: [] };
+  return unavailable(result.reason);
+}
+
 /** Lo de los cursos del alumno que tiene la sesión abierta. Cada parte por separado */
 export async function exportMyCourseData(cloud: SupabaseClient): Promise<CourseCloudExport> {
   const userId = await sessionUserId(cloud);
   if (userId === null) return courseExportUnavailable('unauthorized');
-  const [orders, access, lessonProgress, quizAttempts] = await Promise.all([
+  const [orders, access, lessonProgress, quizAttempts, studentDates] = await Promise.all([
     part(() => exportOrders(cloud)),
     part(() => exportAccess(cloud)),
     part(() => exportLessonProgress(cloud, userId)),
     part(() => exportQuizAttempts(cloud, userId)),
+    part(() => exportStudentDates(cloud)),
   ]);
-  return { orders, access, lessonProgress, quizAttempts };
+  return { orders, access, lessonProgress, quizAttempts, studentDates };
 }

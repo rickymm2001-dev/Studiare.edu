@@ -110,6 +110,12 @@ export const adminSettingsText = {
         name: 'Tarjetas desde tus archivos',
         what: 'La pestaña de Estudio donde el alumno hace tarjetas a partir de sus PDF, documentos o presentaciones.',
       },
+      studentDates: {
+        name: 'Fechas importantes del alumno',
+        what: 'El alumno anota sus exámenes en el Calendario y su instructor ve en su panel los que haga visibles.',
+        warning:
+          'Prendida, el instructor ve en esas fechas el nombre completo de los alumnos que lo aceptaron, y el alias de los demás. Préndela solo con el aviso de privacidad nuevo ya publicado.',
+      },
       deckCatalogCloud: {
         name: 'Catálogo de mazos en la nube',
         what: 'Los mazos precargados se bajan del servidor, por partes y según el plan. Apagada, se usan los que vienen con la app.',

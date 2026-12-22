@@ -43,6 +43,24 @@ const context: DayContext = {
 };
 
 describe('itemsForDay', () => {
+  it('las fechas que anotó el alumno van primero, con su nota', () => {
+    const important = new Map([
+      ['2026-10-24', [{ short: 'Parcial', title: 'Parcial de Bioquímica', note: 'Temas 1 a 4' }]],
+    ]);
+    const items = itemsForDay('2026-10-24', { ...context, important });
+    expect(items[0]).toEqual({
+      kind: 'important',
+      short: 'Parcial',
+      long: 'Parcial de Bioquímica',
+      title: 'Parcial de Bioquímica',
+      hint: 'Temas 1 a 4',
+    });
+    expect(items.slice(1)).toEqual(itemsForDay('2026-10-24', context));
+    expect(itemsForDay('2026-10-27', { ...context, important })).toEqual(
+      itemsForDay('2026-10-27', context),
+    );
+  });
+
   it('hoy junta lo hecho, lo programado y las sesiones, sin las de repaso ni las vacías', () => {
     const items = itemsForDay('2026-10-24', context);
     expect(items.map((item) => item.kind)).toEqual(['done', 'reviews', 'newCards', 'session']);

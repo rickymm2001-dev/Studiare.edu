@@ -6,6 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { functionErrorCode } from '@/data/payments/functionError';
+import type { StudentDateKind } from '@/data/schemas/studentDates';
 import { requestVideoUpload, uploadVideoDirect } from '@/data/video/videoUpload';
 import {
   EarningsRowSchema,
@@ -17,6 +18,7 @@ import {
   QuizResultsSchema,
   QuizRowSchema,
   SaleRowSchema,
+  StudentDateRowSchema,
   StudentRowSchema,
   SubjectRowSchema,
   SubjectTreeSchema,
@@ -683,6 +685,66 @@ export async function listAllStudents(
     if (!batch.ok) return batch;
     rows.push(...batch.value);
     if (batch.value.length < STUDENTS_BATCH) return { ok: true, value: { rows, truncated: false } };
+  }
+  return { ok: true, value: { rows, truncated: true } };
+}
+
+/** Una fecha que un alumno anotó y no marcó como privada. Nunca correo, teléfono ni id de cuenta */
+export interface StudentDateRow {
+  /** El nombre completo que dio en su cuenta, o su alias si no lo ha dado */
+  name: string;
+  subjectId: string;
+  subjectTitle: string;
+  kind: StudentDateKind;
+  /** AAAA-MM-DD */
+  day: string;
+  /** Texto libre del alumno. Se pinta como texto, nunca como HTML */
+  note: string;
+}
+
+const DATES_BATCH = 500;
+/** Hasta cuántas fechas se traen. Arriba de esto la pantalla avisa que la lista está cortada */
+export const STUDENT_DATES_MAX = 2000;
+
+export interface StudentDateList {
+  rows: StudentDateRow[];
+  truncated: boolean;
+}
+
+function readStudentDates(data: unknown): StudentDateRow[] | null {
+  const rows = listOf(StudentDateRowSchema)(data ?? []);
+  return rows === null
+    ? null
+    : rows.map((r) => ({
+        name: r.student_name,
+        subjectId: r.subject_id,
+        subjectTitle: r.subject_title,
+        kind: r.kind,
+        day: r.day,
+        note: r.note,
+      }));
+}
+
+/**
+ * Las fechas de los alumnos con acceso vigente a las materias de quien llama, lo próximo primero. Quién puede ver qué lo
+ * decide la base (instr_student_dates). Si el servidor todavía no la tiene, la falla lleva server_update_needed
+ */
+export async function listStudentDates(
+  cloud: InstructorCloud,
+  subjectId: string | null = null,
+): Promise<InstructorResult<StudentDateList>> {
+  const rows: StudentDateRow[] = [];
+  for (let offset = 0; offset < STUDENT_DATES_MAX; offset += DATES_BATCH) {
+    const batch = await call<StudentDateRow[]>(
+      cloud,
+      'instr_student_dates',
+      { p_subject: subjectId, p_limit: DATES_BATCH, p_offset: offset },
+      readStudentDates,
+      true,
+    );
+    if (!batch.ok) return batch;
+    rows.push(...batch.value);
+    if (batch.value.length < DATES_BATCH) return { ok: true, value: { rows, truncated: false } };
   }
   return { ok: true, value: { rows, truncated: true } };
 }

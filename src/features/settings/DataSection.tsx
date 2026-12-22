@@ -7,6 +7,7 @@ import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { useCloud } from '@/app/cloudState';
 import { usePreferences } from '@/app/preferences';
+import { forgetStudentDates } from '@/data/catalog/studentDatesLocal';
 import {
   courseExportUnavailable,
   exportMyCourseData,
@@ -62,7 +63,7 @@ export function DataSection({ session }: { session: ReadySession }) {
     const mine = cloud ? await readMySurveyResponse(cloud) : null;
     return mine?.ok ? { status: 'included', data: mine.response } : { status: 'unavailable' };
   };
-  // Lo de sus cursos (compras, accesos, avance de clases e intentos de cuestionario) vive en la nube, con la misma regla
+  // Lo de sus cursos (compras, accesos, avance de clases, intentos de cuestionario y fechas importantes) vive en la nube, con la misma regla
   const courseCloud = async (): Promise<CourseCloudExport | null> => {
     if (session.isDemo || cloudStatus !== 'linked') return null;
     const cloud = await loadCloud();
@@ -77,6 +78,7 @@ export function DataSection({ session }: { session: ReadySession }) {
     await deleteAllData();
     for (const { id } of users) clearExamState(id);
     forgetSurveyLocal();
+    forgetStudentDates();
   };
   const download = async () => {
     if (exportState === 'busy') return;

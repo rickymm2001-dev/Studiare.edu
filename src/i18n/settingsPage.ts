@@ -43,6 +43,7 @@ export const settingsPageText = {
       'courseCloud.access': 'tus accesos',
       'courseCloud.lessonProgress': 'tu avance de clases',
       'courseCloud.quizAttempts': 'tus intentos de cuestionario',
+      'courseCloud.studentDates': 'tus fechas importantes',
     } as Record<string, string>,
   },
   plan: {

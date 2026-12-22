@@ -199,6 +199,7 @@ const COURSE_DATA: CourseCloudExport = {
       },
     ],
   },
+  studentDates: { status: 'included', data: [] },
 };
 
 it('incluye compras, accesos, avance de clases e intentos de cuestionario, y sube la versión sin renombrar el formato', async () => {
@@ -246,6 +247,7 @@ it('dice qué parte de la nube faltó, y si la nube falla del todo el archivo sa
     'courseCloud.access',
     'courseCloud.lessonProgress',
     'courseCloud.quizAttempts',
+    'courseCloud.studentDates',
   ]);
   expect(failed.user?.id).toBe(user.id);
 });

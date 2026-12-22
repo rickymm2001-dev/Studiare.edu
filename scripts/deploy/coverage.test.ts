@@ -21,9 +21,12 @@ const functionSlugs = readdirSync(FUNCTIONS)
 
 /**
  * Migraciones que existen en el repo y que el CI corre, pero que NO van a ningún plan hasta que Ricardo dé su sí. Cuando
- * lo dé, se quita de esta lista y se suma al plan a2 (y a la lista de plans.test.ts). Hoy no hay ninguna
+ * lo dé, se quita de esta lista y se suma al plan a2 (y a la lista de plans.test.ts)
  */
-const HELD_UNTIL_CONFIRMED: string[] = [];
+const HELD_UNTIL_CONFIRMED: string[] = [
+  // Fechas importantes del alumno. docs/cierre/partes/calendario.md dice cómo se aplica
+  '20270205000001_student_dates.sql',
+];
 
 const pregradoMigrations = readdirSync(join(ROOT, 'supabase/migrations'))
   .filter((name) => name >= '202612' && name.endsWith('.sql'))

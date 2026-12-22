@@ -10,13 +10,15 @@
 // en lugar de afirmar que no hay carga. La rejilla se recorre con flechas, Inicio y Fin, y en el
 // teléfono se desplaza de lado para que las píldoras se lean.
 import { ChevronLeft, ChevronRight, Download, Plus } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
 import { isPregradoBuild } from '@/config/audience';
 import { ENARM_EXAM, studyDeadlineFor } from '@/config/exam';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { landingLaneText } from '@/i18n/lanes/landing';
+import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
 import type { Challenge } from '@/data/schemas/activity';
@@ -58,8 +60,15 @@ import {
   studyDoneLines,
   type DayItem,
   type DayItemKind,
+  type ImportantDay,
 } from './dayItems';
 import { reviewEvents } from './reviewExport';
+import { useStudentDates } from './useStudentDates';
+
+// Las fechas importantes del alumno se bajan aparte y solo con la bandera studentDates
+const ImportantDates = lazy(async () => ({
+  default: (await import('./ImportantDates')).ImportantDates,
+}));
 
 const text = t.calendar;
 const WEEKS_SHOWN = 8;
@@ -69,6 +78,7 @@ const FORECAST_DAYS = 60;
 /** El color de cada píldora. Cielo suave lo programado, panel lo hecho, marino las sesiones, borde
  *  cielo el plan y salvia Party. Son los de la leyenda */
 const PILL_CLASS: Record<DayItemKind, string> = {
+  important: 'border-[1.5px] border-indicator bg-surface text-primary-ink',
   reviews: 'bg-primary-soft text-primary-ink',
   newCards: 'bg-primary-soft text-primary-ink',
   done: 'bg-panel text-fg',
@@ -93,8 +103,13 @@ const LEGEND: { kind: DayItemKind; label: string }[] = pregrado
       { kind: 'planSimulator', label: text.legendItems.plan },
       { kind: 'party', label: text.legendItems.party },
     ];
+const DATES_LEGEND: { kind: DayItemKind; label: string } = {
+  kind: 'important',
+  label: studentDatesText.calendar.legend,
+};
 /** La raya de color a la izquierda de cada renglón del plan de hoy */
 const BAR_CLASS: Record<DayItemKind, string> = {
+  important: 'bg-indicator',
   reviews: 'bg-indicator',
   newCards: 'bg-indicator',
   done: 'bg-panel',
@@ -179,6 +194,23 @@ function Calendar({ session }: { session: ReadySession }) {
   const sessions = useMemo(() => sessionsByDay(pregrado ? [] : (events ?? [])), [events]);
   // Clases vistas y cuestionarios enviados por día, de las marcas de este dispositivo. Solo cuentan en pregrado
   const studyDays = useStudyDays(pregrado ? user.id : '', user.timeZone);
+  // Las fechas que el alumno anotó. Con la bandera apagada no se lee ni se pinta nada
+  const datesOn = pregrado && isFeatureEnabled('studentDates');
+  const studentDates = useStudentDates(user.id, datesOn);
+  const importantDays = useMemo(() => {
+    const days = new Map<string, ImportantDay[]>();
+    for (const date of studentDates.dates) {
+      days.set(date.day, [
+        ...(days.get(date.day) ?? []),
+        {
+          short: studentDatesText.kinds[date.kind],
+          title: studentDatesText.dateTitle(date.kind, date.subjectTitle),
+          note: date.note === '' ? null : date.note,
+        },
+      ]);
+    }
+    return days;
+  }, [studentDates.dates]);
   const challengeDays = useMemo(
     () => challengesByDay(pregrado ? [] : (challenges ?? []), user.timeZone),
     [challenges, user.timeZone],
@@ -219,6 +251,7 @@ function Calendar({ session }: { session: ReadySession }) {
     examDate,
     challenges: challengeDays,
     ...(pregrado ? { study: studyDays } : {}),
+    ...(datesOn ? { important: importantDays } : {}),
   };
   const weekOf = (day: string): StudyWeek | undefined =>
     weeks.find((week) => day >= week.start && day <= week.end);
@@ -264,7 +297,12 @@ function Calendar({ session }: { session: ReadySession }) {
       .sort(([a], [b]) => a.localeCompare(b))[0] ?? null;
 
   const detail = (() => {
-    const lines: string[] = [];
+    // La primera fecha del día ya es el título de la tarjeta. Aquí van su nota y las demás
+    const lines: string[] = (importantDays.get(selected) ?? []).flatMap((date, index) => [
+      ...(index === 0 ? [] : [date.title]),
+      ...(date.note === null ? [] : [date.note]),
+    ]);
+    const datesShown = lines.length;
     const activity = snapshot.activity[selected];
     if (pregrado) {
       // Sin preguntas ni sesiones, que son del ENARM. Un día con una clase o un cuestionario también es actividad
@@ -275,7 +313,7 @@ function Calendar({ session }: { session: ReadySession }) {
     // Un día pasado o de hoy sin nada lo dice. Hoy también dice lo que le queda. Uno futuro dice lo
     // que se proyecta, que no hay carga dentro del horizonte, o que el horizonte no llega hasta ahí,
     // porque más allá no hay dato y decir que no hay carga sería afirmar algo que no se sabe
-    if (selected <= today && lines.length === 0) {
+    if (selected <= today && lines.length === datesShown) {
       lines.push(selected === today ? text.detailNothingToday : text.detailNothingPast);
     }
     if (selected === today) {
@@ -574,7 +612,7 @@ function Calendar({ session }: { session: ReadySession }) {
           </div>
 
           <ul className="flex flex-wrap gap-x-3.5 gap-y-1.5 text-xs text-fg-muted">
-            {LEGEND.map((item) => (
+            {(datesOn ? [DATES_LEGEND, ...LEGEND] : LEGEND).map((item) => (
               <li key={item.kind} className="inline-flex items-center gap-1.5">
                 <span aria-hidden className={cn('size-3 rounded-[3px]', PILL_CLASS[item.kind])} />
                 {item.label}
@@ -606,8 +644,10 @@ function Calendar({ session }: { session: ReadySession }) {
               {selectedItems[0]?.title ?? text.detail.emptyTitle}
             </h2>
             <ul className="flex flex-col gap-1.5 text-sm text-primary-fg/85">
-              {detail.map((line) => (
-                <li key={line}>{line}</li>
+              {detail.map((line, index) => (
+                <li key={`${String(index)}-${line}`} className="break-words">
+                  {line}
+                </li>
               ))}
             </ul>
             {start ? (
@@ -665,6 +705,12 @@ function Calendar({ session }: { session: ReadySession }) {
           )}
         </aside>
       </div>
+
+      {datesOn ? (
+        <Suspense fallback={<LoadingState label={studentDatesText.calendar.loading} />}>
+          <ImportantDates key={user.id} state={studentDates} selected={selected} today={today} />
+        </Suspense>
+      ) : null}
 
       {/* Lo que el Calendario ya hacía. El plan por semanas con el orden de ramas, el .ics y los consejos. Es del ENARM.
           En pregrado queda el .ics, con los repasos programados en lugar del plan */}

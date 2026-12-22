@@ -342,6 +342,14 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
+  // Fechas importantes del alumno en el Calendario, que su instructor ve con su nombre completo salvo las privadas
+  // (docs/cierre/partes/calendario.md). Solo pregrado. Apagada en los tres entornos. Es solo de la app, el servidor no
+  // la lee. Se prende después de aplicar 20270205000001_student_dates.sql y de publicar el aviso de privacidad nuevo
+  studentDates: {
+    description: 'Fechas importantes del alumno',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
   // Sección Instructores de la portada de pregrado. Prendida en desarrollo y en las vistas previas para revisarla, y
   // apagada en producción hasta que Ricardo revise nombres, materias y fotos. Es solo de cliente y no abre nada en el
   // servidor. Para publicarla se cambia aquí el valor de producción, porque quien llega por primera vez a la portada

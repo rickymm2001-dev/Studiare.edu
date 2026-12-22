@@ -6,6 +6,7 @@ import {
   getQuiz,
   getSubject,
   lessonDeleteCheck,
+  listStudentDates,
   listStudents,
   removeLessonFile,
   saveQuestion,
@@ -242,6 +243,59 @@ describe('instructorApi', () => {
     expect(await lessonDeleteCheck(foreign, 'L')).toMatchObject({ reason: 'not_found' });
     const odd = cloudWith(() => Promise.resolve({ data: { mode: 'otro' }, error: null }));
     expect(await lessonDeleteCheck(odd, 'L')).toEqual({ ok: false, reason: 'unknown' });
+  });
+});
+
+describe('listStudentDates', () => {
+  const SUBJECT = '22222222-2222-4222-8222-222222222222';
+  const row = {
+    student_name: 'Ana Prueba',
+    subject_id: SUBJECT,
+    subject_title: 'Bioquímica',
+    kind: 'partial',
+    day: '2027-02-03',
+    note: 'Temas 1 a 4',
+  };
+
+  it('lee por páginas y deja solo nombre, curso, tipo, día y nota', async () => {
+    let page = 0;
+    const cloud = cloudWith(() => {
+      page += 1;
+      // Aunque la base mandara algo de más, no pasa a la pantalla
+      const rows =
+        page === 1 ? Array.from({ length: 500 }, () => row) : [{ ...row, email: 'x@x.mx' }];
+      return Promise.resolve({ data: rows, error: null });
+    });
+    const result = await listStudentDates(cloud, SUBJECT);
+    if (!result.ok) throw new Error('debía salir bien');
+    expect(result.value.truncated).toBe(false);
+    expect(result.value.rows).toHaveLength(501);
+    expect(result.value.rows.at(-1)).toEqual({
+      name: 'Ana Prueba',
+      subjectId: SUBJECT,
+      subjectTitle: 'Bioquímica',
+      kind: 'partial',
+      day: '2027-02-03',
+      note: 'Temas 1 a 4',
+    });
+    expect(cloud.rpc).toHaveBeenLastCalledWith('instr_student_dates', {
+      p_subject: SUBJECT,
+      p_limit: 500,
+      p_offset: 500,
+    });
+  });
+
+  it('sin la migración lo dice con su hint, y una materia ajena es no encontrada', async () => {
+    const missing = cloudWith(() => Promise.resolve({ data: null, error: { code: 'PGRST202' } }));
+    expect(await listStudentDates(missing)).toEqual({
+      ok: false,
+      reason: 'unknown',
+      hint: SERVER_UPDATE_NEEDED,
+    });
+    const foreign = cloudWith(() =>
+      Promise.resolve({ data: null, error: { code: '42501', hint: 'not_found' } }),
+    );
+    expect(await listStudentDates(foreign, SUBJECT)).toMatchObject({ reason: 'not_found' });
   });
 });
 

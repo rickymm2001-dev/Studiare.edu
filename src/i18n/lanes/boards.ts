@@ -86,6 +86,7 @@ export const boardsText = {
     panels: {
       courses: { title: 'Mis cursos', hint: 'Sube clases, videos, archivos y cuestionarios' },
       students: { title: 'Mis alumnos', hint: 'Quién tiene acceso y cuánto ha avanzado' },
+      dates: { title: 'Fechas de mis alumnos', hint: 'Los exámenes que anotaron en su calendario' },
       results: {
         title: 'Resultados de cuestionarios',
         hint: 'Cómo le va al grupo y qué preguntas fallan más',

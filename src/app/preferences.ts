@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { create } from 'zustand';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import { forgetStudentDates } from '@/data/catalog/studentDatesLocal';
 import { cloudConfigured, forgetStoredCloudSession, loadCloud } from '@/data/cloud/client';
 import { RoleSchema } from '@/data/schemas/common';
 import { forgetSurveyLocal } from '@/features/survey/surveyLocal';
@@ -184,13 +185,18 @@ export const usePreferences = create<PreferencesState>()((set, get) => {
       update({ sessionUserId: userId });
     },
     closeLocalSession: () => {
-      if (get().sessionUserId !== null) update({ sessionUserId: null });
+      if (get().sessionUserId === null) return;
+      // Otra cuenta entra en este navegador. Las fechas de la anterior, con sus notas, no se quedan guardadas aquí
+      forgetStudentDates();
+      update({ sessionUserId: null });
     },
     signOut: () => {
       signOuts += 1;
       // El borrador de la encuesta (texto libre) y lo que se decidió con su franja no se quedan en un navegador que se
       // comparte. También cubre Borrar mis datos y Eliminar mi cuenta, que terminan aquí
       forgetSurveyLocal();
+      // Lo mismo las fechas importantes del alumno, que llevan sus notas
+      forgetStudentDates();
       // Con cuenta en la nube el rol lo da el servidor, así que al salir vuelve a alumno (D-075)
       update(
         cloudConfigured() ? { sessionUserId: null, role: 'student' } : { sessionUserId: null },

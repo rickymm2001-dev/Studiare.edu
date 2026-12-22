@@ -1,6 +1,6 @@
 // Las funciones (banderas de lanzamiento) que el administrador prende y apaga desde el panel. Es la misma lista cerrada
-// que la base tiene en admin_panel_flags (migración 20270121000005_admin_settings_panel.sql), que es quien manda.
-// flagCatalog.test.ts lee esa migración y avisa si esta copia deja de coincidir. Cada bandera de la app está aquí o en
+// que la base tiene en admin_panel_flags, que es quien manda. Nació en 20270121000005_admin_settings_panel.sql y cada
+// bandera nueva la vuelve a definir en su migración. flagCatalog.test.ts lee la última y avisa si esta copia no coincide. Cada bandera de la app está aquí o en
 // HIDDEN_FLAGS con su razón, así una bandera nueva no se queda sin clasificar
 import { AUDIENCE, type Audience } from '@/config/audience';
 import {
@@ -26,7 +26,10 @@ export const PANEL_FLAG_GROUPS = [
     group: 'store',
     flags: ['courseArea', 'coursePlans', 'courseCart', 'courseMercadoPago', 'courseWallets'],
   },
-  { group: 'study', flags: ['lessonTranscript', 'partialExam', 'fileCards', 'deckCatalogCloud'] },
+  {
+    group: 'study',
+    flags: ['lessonTranscript', 'partialExam', 'fileCards', 'studentDates', 'deckCatalogCloud'],
+  },
   {
     group: 'community',
     flags: [

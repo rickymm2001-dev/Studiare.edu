@@ -2,6 +2,7 @@
 // 20261224000001_instructor_panel.sql. Los montos llegan como número o como texto, según el tipo de Postgres. Ningún
 // precio vive en el código. Aquí solo se valida la forma
 import { z } from 'zod';
+import { DaySchema, StudentDateKindSchema } from '@/data/schemas/studentDates';
 
 const Count = z.coerce.number().int().nonnegative();
 const Stamp = z.string().min(10);
@@ -118,6 +119,16 @@ export const StudentRowSchema = z.object({
   access_until: Stamp,
   lessons_done: Count,
   lessons_total: Count,
+});
+
+/** Las fechas que anotaron los alumnos (20270205000001_student_dates.sql). Solo el nombre, nunca un id de cuenta */
+export const StudentDateRowSchema = z.object({
+  student_name: z.string(),
+  subject_id: z.uuid(),
+  subject_title: z.string(),
+  kind: StudentDateKindSchema,
+  day: DaySchema,
+  note: z.string(),
 });
 
 export const SaleRowSchema = z.object({

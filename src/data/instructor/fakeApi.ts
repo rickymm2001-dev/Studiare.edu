@@ -41,6 +41,7 @@ export function fakeApi(overrides: Partial<Record<keyof InstructorApi, unknown>>
     reorderQuestions: vi.fn(done),
     listStudents: vi.fn(() => Promise.resolve(ok([]))),
     listAllStudents: vi.fn(() => Promise.resolve(ok({ rows: [], truncated: false }))),
+    listStudentDates: vi.fn(() => Promise.resolve(ok({ rows: [], truncated: false }))),
     listSales: vi.fn(() => Promise.resolve(ok([]))),
     salesByMonth: vi.fn(() => Promise.resolve(ok([]))),
     earningsByMonth: vi.fn(() => Promise.resolve(ok([]))),

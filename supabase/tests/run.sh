@@ -263,6 +263,10 @@ psql_run -f "$here/support_and_people_fixes_test.sql"
 # sin correos, sin cuentas nuevas y sin tocar los libros, y el aviso general con su lectura pública. Va antes de
 # access_devices_test.sql, que prende la regla del dispositivo. Prefijo 4b y se deshace entera
 psql_run -f "$here/opening_tools_test.sql"
+# Fechas importantes del alumno (20270205000001_student_dates.sql). El alumno solo ve y cambia las suyas, el instructor ve
+# las de sus alumnos con acceso vigente y solo de su materia, nunca las privadas, el visitante nada, y las validaciones del
+# servidor. Va antes de access_devices_test.sql, que prende la regla del dispositivo. Prefijo 7d y se deshace entera
+psql_run -f "$here/student_dates_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
