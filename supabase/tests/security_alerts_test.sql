@@ -74,7 +74,7 @@ select pg_temp.expect((select value = '[]'::jsonb from public.platform_settings 
   'SA3. La alerta impidió guardar el ajuste');
 
 -- ===================================================================== SA4. Precios
-insert into public.subjects (id, slug, title, status) values (pg_temp.id('sub'), 'e2-materia', 'E2 Materia', 'draft');
+insert into public.subjects (id, slug, title, status) values (pg_temp.id('sub'), 'e2-alertas-materia', 'E2 Materia', 'draft');
 insert into public.products (id, kind, subject_id, access_months, visible)
   values (pg_temp.id('prod'), 'subject', pg_temp.id('sub'), 12, false);
 insert into public.product_prices (product_id, amount_mxn, billing, valid_from)

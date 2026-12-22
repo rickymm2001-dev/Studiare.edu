@@ -19,6 +19,7 @@ select pg_temp.expect(
   'DW1. La sincronización perdió un permiso que sí usa');
 
 -- ===================================================================== DW2. Lo privado, sin permiso para visitantes
+-- Varias tablas se leen por columnas y no enteras, por eso esas se miran con has_any_column_privilege
 select pg_temp.expect(
   (select bool_and(not has_table_privilege('anon', 'public.' || t, 'select, insert, update, delete'))
    from unnest(array['payments', 'subscriptions', 'user_roles', 'role_audit', 'private_accounts', 'profiles',
@@ -26,12 +27,12 @@ select pg_temp.expect(
   'DW2. Un visitante tiene permiso sobre una tabla privada');
 select pg_temp.expect(
   has_table_privilege('authenticated', 'public.private_accounts', 'select, update')
-  and has_table_privilege('authenticated', 'public.profiles', 'select')
+  and has_any_column_privilege('authenticated', 'public.profiles', 'select')
   and has_table_privilege('authenticated', 'public.user_roles', 'select')
   and has_table_privilege('authenticated', 'public.payments', 'select'),
   'DW2. Una sesión perdió la lectura de su cuenta, su rol o sus pagos');
 select pg_temp.expect(
-  (select bool_and(has_table_privilege('anon', 'public.' || t, 'select'))
+  (select bool_and(has_any_column_privilege('anon', 'public.' || t, 'select'))
    from unnest(array['subjects', 'blocks', 'lessons', 'quizzes', 'products', 'product_prices',
      'current_product_prices', 'platform_settings']) t),
   'DW2. La portada perdió una lectura pública');
