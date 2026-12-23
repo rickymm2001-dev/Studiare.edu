@@ -72,7 +72,11 @@ export function RadioCards<T extends string>({
               // Tarjetas con esquinas grandes y borde de 2 px, en marino cuando están elegidas (D-150)
               'card-lift flex min-h-touch w-full items-center gap-3 rounded-lg border-2 border-line bg-surface px-4 py-3 text-left text-fg',
               layout === 'row' && 'flex-col justify-center gap-1 px-2 text-center',
-              layout === 'tiles' && 'justify-center sm:flex-col sm:gap-1.5 sm:px-2 sm:text-center',
+              layout === 'tiles' &&
+                'justify-center sm:flex-col sm:justify-start sm:gap-1.5 sm:px-2 sm:text-center',
+              // En oscuro el borde marino casi no se separa del fondo, así que el elegido lleva además fondo y borde claro
+              layout === 'tiles' &&
+                'data-[state=checked]:bg-primary-soft dark:data-[state=checked]:border-primary-ink',
               'data-[state=checked]:border-primary data-[disabled]:cursor-not-allowed data-[disabled]:bg-muted',
             )}
           >
