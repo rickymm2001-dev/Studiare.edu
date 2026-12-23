@@ -178,35 +178,60 @@ describe('PurchasePanel con Apple Pay y Google Pay (bandera courseWallets)', () 
   const methods = t.lanes.commerce.purchase.methods;
   const STRIPE_URL = 'https://checkout.stripe.com/c/pay/cs_test_1';
 
-  it('con Mercado Pago ofrece las dos, con Mercado Pago elegido de entrada', () => {
+  it('con Mercado Pago salen tres botones con solo su nombre, y Mercado Pago elegido de entrada', () => {
     renderPanel({ mercadoPago: true, wallets: true });
-    expect(screen.getAllByRole('radio')).toHaveLength(2);
-    expect(screen.getByRole('radio', { name: /Mercado Pago/ })).toBeChecked();
-    expect(screen.getByText(methods.wallets.hint)).toBeTruthy();
+    const group = screen.getByRole('radiogroup', {
+      name: t.lanes.commerce.purchase.methodsLabel,
+    });
+    expect(
+      within(group)
+        .getAllByRole('radio')
+        .map((radio) => radio.textContent),
+    ).toEqual(['Mercado Pago', 'Apple Pay', 'Google Pay']);
+    expect(within(group).getByRole('radio', { name: 'Mercado Pago' })).toBeChecked();
   });
 
-  it('elegida la billetera, compra por el carrito con card y sale a Stripe', async () => {
-    const start = vi.fn();
-    const startCart = vi.fn(() =>
-      Promise.resolve({
-        ok: true as const,
-        kind: 'open' as const,
-        checkoutId: '6f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f',
-        url: STRIPE_URL,
-      }),
-    );
-    const redirect = vi.fn();
-    renderPanel({ start, startCart, redirect, mercadoPago: true, wallets: true });
-    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }));
-    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
-    await waitFor(() => {
-      expect(redirect).toHaveBeenCalledWith(STRIPE_URL);
-    });
-    expect(startCart).toHaveBeenCalledWith(
-      expect.objectContaining({ productIds: ['p1'], method: 'card', expectedTotalCents: 12000 }),
-    );
-    expect(start).not.toHaveBeenCalled();
-  });
+  it.each(['Apple Pay', 'Google Pay'])(
+    'con la página de Stripe, %s compra por el carrito con card y sale a ella sin montar botones',
+    async (name) => {
+      const start = vi.fn();
+      const startCart = vi.fn(() =>
+        Promise.resolve({
+          ok: true as const,
+          kind: 'open' as const,
+          checkoutId: '6f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f',
+          url: STRIPE_URL,
+        }),
+      );
+      const redirect = vi.fn();
+      walletProbe.mockClear();
+      renderPanel({
+        start,
+        startCart,
+        redirect,
+        mercadoPago: true,
+        wallets: true,
+        walletKey: 'pk_test_' + 'SimuladaPruebasStudiare0000000000',
+      });
+      fireEvent.click(screen.getByRole('radio', { name }));
+      expect(screen.getByRole('radio', { name })).toBeChecked();
+      await lazySettled();
+      expect(walletProbe).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+      await waitFor(() => {
+        expect(redirect).toHaveBeenCalledWith(STRIPE_URL);
+      });
+      // La sesión de la página de Stripe se pide sin wallet, que es la de los botones
+      expect(startCart).toHaveBeenCalledTimes(1);
+      expect(startCart).toHaveBeenCalledWith({
+        productIds: ['p1'],
+        method: 'card',
+        couponCode: null,
+        expectedTotalCents: 12000,
+      });
+      expect(start).not.toHaveBeenCalled();
+    },
+  );
 
   it('sin Mercado Pago, la tarjeta de Stripe dice que ahí salen las billeteras', () => {
     renderPanel({ mercadoPago: false, wallets: true });
@@ -224,12 +249,16 @@ describe('PurchasePanel con Apple Pay y Google Pay (bandera courseWallets)', () 
   it('con la llave publicable, abrir el panel no monta los botones ni pide ninguna sesión', async () => {
     const start = vi.fn();
     const startCart = vi.fn();
-    renderPanel({ start, startCart, mercadoPago: true, wallets: true, walletKey: WALLET_KEY });
-    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    renderPanel({
+      start,
+      startCart,
+      mercadoPago: true,
+      wallets: true,
+      walletKey: WALLET_KEY,
+      stripeHosted: false,
+    });
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(screen.getByRole('radio', { name: /Mercado Pago/ })).toBeChecked();
-    // La opción dice que los botones salen aquí mismo, no que todo pasa en la página de Stripe
-    expect(screen.getByText(methods.wallets.hintDirect)).toBeTruthy();
-    expect(screen.queryByText(methods.wallets.hint)).toBeNull();
     await lazySettled();
     expect(walletProbe).not.toHaveBeenCalled();
     expect(startCart).not.toHaveBeenCalled();
@@ -238,10 +267,16 @@ describe('PurchasePanel con Apple Pay y Google Pay (bandera courseWallets)', () 
 
   it('con la llave publicable, al elegir la billetera monta los botones con el curso y su precio', async () => {
     const startCart = vi.fn();
-    renderPanel({ startCart, mercadoPago: true, wallets: true, walletKey: WALLET_KEY });
+    renderPanel({
+      startCart,
+      mercadoPago: true,
+      wallets: true,
+      walletKey: WALLET_KEY,
+      stripeHosted: false,
+    });
     await lazySettled();
     expect(walletProbe).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }));
+    fireEvent.click(screen.getByRole('radio', { name: methods.applePay.label }));
     expect(await screen.findByTestId('botones-billetera')).toBeTruthy();
     expect(walletProbe).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -402,8 +437,14 @@ describe('PurchasePanel con Apple Pay y Google Pay (bandera courseWallets)', () 
     const startCart = vi.fn(() =>
       Promise.resolve({ ok: false as const, reason: 'pending_overlap' as const }),
     );
-    renderPanel({ startCart, mercadoPago: true, wallets: true, walletKey: WALLET_KEY });
-    fireEvent.click(screen.getByRole('radio', { name: new RegExp(methods.wallets.label) }));
+    renderPanel({
+      startCart,
+      mercadoPago: true,
+      wallets: true,
+      walletKey: WALLET_KEY,
+      stripeHosted: false,
+    });
+    fireEvent.click(screen.getByRole('radio', { name: methods.applePay.label }));
     expect(await screen.findByTestId('botones-billetera')).toBeTruthy();
     const props = walletProbe.mock.lastCall?.[0] as CourseWalletPayProps;
     act(() => {
@@ -437,11 +478,11 @@ describe('PurchasePanel con Mercado Pago (bandera courseMercadoPago)', () => {
   const CHECKOUT = '6f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';
   const MP_URL = 'https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=1-abc';
 
-  it('ofrece solo Mercado Pago, ya elegido, con su explicación', () => {
+  it('ofrece solo Mercado Pago, ya elegido, sin texto debajo', () => {
     renderPanel({ mercadoPago: true });
     expect(screen.getAllByRole('radio')).toHaveLength(1);
     expect(screen.getByRole('radio', { name: /Mercado Pago/ })).toBeChecked();
-    expect(screen.getByText(methods.mercadopago.hint)).toBeTruthy();
+    expect(screen.getByRole('radio')).toHaveTextContent(/^Mercado Pago$/);
     expect(screen.queryByText(methods.oxxo.hint)).toBeNull();
     expect(screen.queryByText(methods.spei.hint)).toBeNull();
   });
@@ -694,11 +735,9 @@ describe('PurchasePanel como abre Studiare, sin la página de Stripe', () => {
 
   it('ofrece Mercado Pago y los botones, y con los botones no hay Ir a pagar', async () => {
     renderPanel(closed);
-    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(screen.queryByText(purchase.methods.wallets.label)).toBeNull();
-    fireEvent.click(
-      screen.getByRole('radio', { name: new RegExp(purchase.methods.walletsOnly.label) }),
-    );
+    fireEvent.click(screen.getByRole('radio', { name: purchase.methods.applePay.label }));
     expect(await screen.findByTestId('botones-billetera')).toBeTruthy();
     expect(screen.queryByRole('button', { name: purchase.submit })).toBeNull();
   });
@@ -717,7 +756,7 @@ describe('PurchasePanel como abre Studiare, sin la página de Stripe', () => {
       fireEvent.click(screen.getByRole('radio', { name: new RegExp(label) }));
     };
     renderPanel(closed);
-    choose(purchase.methods.walletsOnly.label);
+    choose(purchase.methods.applePay.label);
     await screen.findByTestId('botones-billetera');
     act(() => {
       (walletProbe.mock.lastCall?.[0] as CourseWalletPayProps).onFailure({
@@ -728,8 +767,11 @@ describe('PurchasePanel como abre Studiare, sin la página de Stripe', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: purchase.waitingVoucher.discard }));
     expect(request()).toMatchObject({ discardCheckoutId: CHECKOUT });
+    // Entre Apple Pay y Google Pay es el mismo intento y la misma sesión
+    choose(purchase.methods.googlePay.label);
+    expect(request()).toMatchObject({ discardCheckoutId: CHECKOUT });
     choose(purchase.methods.mercadopago.label);
-    choose(purchase.methods.walletsOnly.label);
+    choose(purchase.methods.applePay.label);
     await screen.findByTestId('botones-billetera');
     expect(request()).not.toHaveProperty('discardCheckoutId');
   });
