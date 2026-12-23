@@ -877,9 +877,10 @@ begin
   -- aportes a los retos, duelos, sus inicios y sus resultados, migración 20261018000001) y 2 de pagos de
   -- B10 (plan_passes_select, 20261022000002, e invoice_requests_select, 20261022000003) y 1 del progreso de
   -- video de C1 (lesson_progress_select, 20261212000001) y 1 de las fechas importantes del alumno
-  -- (student_dates_select_own, 20270205000001)
-  if protected <> 35 then
-    raise exception 'FALLA B11. Debían ser 35 políticas con la barrera y hay %', protected;
+  -- (student_dates_select_own, 20270205000001) y 3 de eliminar cursos (course_deletion_requests_select,
+  -- course_removals_select y course_deletion_log_select, 20270208000001)
+  if protected <> 38 then
+    raise exception 'FALLA B11. Debían ser 38 políticas con la barrera y hay %', protected;
   end if;
 end $$;
 

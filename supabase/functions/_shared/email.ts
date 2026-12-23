@@ -27,6 +27,9 @@
 // instructor_profile_request le pide al instructor una semblanza o una foto nueva para su página (20270110000003). La
 // cola solo lleva cuál de las dos es
 //
+// course_deletion_notice le dice al instructor qué pasó con su curso, si se eliminó, si se rechazó su solicitud o si se
+// restauró, con la nota del administrador (20270208000001). Nace en pausa. Ningún alumno lo recibe
+//
 // course_access_expiring avisa que un acceso comprado está por vencer, a los 30 y a los 7 días (20270121000008). La
 // base lo encola solo con el ajuste course_expiry_emails prendido, que nace apagado, y nunca a quien se dio de baja.
 // La cola lleva los títulos, cuántos accesos son, el día en que vencen y, si todos son del mismo curso, su ficha
@@ -62,6 +65,7 @@ export type EmailKind =
   | 'waitlist_early_code'
   | 'waitlist_course_open'
   | 'instructor_profile_request'
+  | 'course_deletion_notice'
   | 'security_alert';
 
 export const EMAIL_KINDS: readonly EmailKind[] = [
@@ -82,6 +86,7 @@ export const EMAIL_KINDS: readonly EmailKind[] = [
   'waitlist_early_code',
   'waitlist_course_open',
   'instructor_profile_request',
+  'course_deletion_notice',
   'security_alert',
 ];
 
@@ -895,6 +900,59 @@ function profileRequestTemplate(
   };
 }
 
+/** Lo que dice el correo de cada desenlace. El asunto no lleva el título, que puede ser largo */
+const DELETION_LINES = {
+  approved: {
+    subject: 'Se eliminó tu curso, como lo pediste',
+    line: (title: string) => `Se autorizó tu solicitud y ${title} ya no se ve ni se vende.`,
+  },
+  removed: {
+    subject: 'Un administrador eliminó uno de tus cursos',
+    line: (title: string) => `Un administrador eliminó tu curso ${title}. Ya no se ve ni se vende.`,
+  },
+  rejected: {
+    subject: 'No se autorizó eliminar tu curso',
+    line: (title: string) => `No se autorizó eliminar ${title}. El curso sigue como estaba.`,
+  },
+  restored: {
+    subject: 'Se restauró uno de tus cursos',
+    line: (title: string) => `Un administrador restauró tu curso ${title}. Regresó como estaba.`,
+  },
+} as const;
+
+/** Lo que decidió el administrador sobre eliminar un curso (20270208000001). La nota la escribió una persona */
+function courseDeletionTemplate(
+  kind: EmailKind,
+  data: Record<string, unknown>,
+  ctx: EmailContext,
+): Template {
+  const { outcome } = data;
+  if (
+    outcome !== 'approved' &&
+    outcome !== 'removed' &&
+    outcome !== 'rejected' &&
+    outcome !== 'restored'
+  ) {
+    throw new MissingEmailData(kind, 'outcome');
+  }
+  const title = titleOf(kind, data);
+  const { subject, line } = DELETION_LINES[outcome];
+  const note = typeof data.note === 'string' ? data.note.trim() : '';
+  const gone = outcome === 'approved' || outcome === 'removed';
+  return {
+    subject,
+    paragraphs: [
+      greeting(null),
+      line(title),
+      ...(note === '' ? [] : ['Esto escribió el administrador.', note]),
+      ...(gone ? ['Tus alumnos con acceso lo conservan hasta que venza.'] : []),
+    ],
+    link: { label: 'Ver mis cursos', url: appPage(ctx.appUrl, '/instructor') },
+    branded: true,
+    preheader: line(title),
+  };
+}
+
 /** Lo que dice el correo de cada alerta delicada. Las demás llevan un texto general */
 const ALERT_LINES = new Map<unknown, string>([
   ['role_changed', 'Cambió el rol de una cuenta.'],
@@ -1022,6 +1080,8 @@ function template(kind: EmailKind, data: Record<string, unknown>, ctx: EmailCont
       return waitlistOpenTemplate(kind, data, ctx);
     case 'instructor_profile_request':
       return profileRequestTemplate(kind, data, ctx);
+    case 'course_deletion_notice':
+      return courseDeletionTemplate(kind, data, ctx);
     case 'security_alert':
       return securityAlertTemplate(kind, data, ctx);
   }

@@ -4,6 +4,11 @@ import { ChevronRight } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
+import { isFeatureEnabled } from '@/config/featureFlags';
+import { courseDeletionApi } from '@/data/courses/deletion/api';
+import type { CourseDeletionApi } from '@/data/courses/deletion/types';
+import { DeletionBadge, DeletionNotices } from '@/features/courseDeletion/InstructorDeletions';
+import { useDeletions } from '@/features/courseDeletion/useDeletions';
 import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
 import { TextField } from '@/ui/components/field';
@@ -12,9 +17,20 @@ import { failureOf, failureText, text, useActionNote, useInstructorLoad } from '
 
 const copy = text.subjects;
 
-export function CoursesListPanel({ api = instructorApi }: { api?: InstructorApi }) {
+export function CoursesListPanel({
+  api = instructorApi,
+  deletion = courseDeletionApi,
+  deletionEnabled = isFeatureEnabled('courseDeletion'),
+}: {
+  api?: InstructorApi;
+  deletion?: CourseDeletionApi;
+  /** Por omisión manda la bandera courseDeletion. Apagada no se pide nada */
+  deletionEnabled?: boolean;
+}) {
   const visit = useCardNesting()?.visit ?? 0;
   const list = useInstructorLoad(() => api.listSubjects(), `subjects-${String(visit)}`);
+  // Los avisos y las marcas de eliminar un curso. Si fallan, la lista sale igual sin ellos
+  const deletions = useDeletions(deletionEnabled, () => deletion.mine(), `mine-${String(visit)}`);
   const { note, setNote } = useActionNote();
   const navigate = useNavigate();
   const [title, setTitle] = useState('');
@@ -37,6 +53,7 @@ export function CoursesListPanel({ api = instructorApi }: { api?: InstructorApi 
 
   return (
     <div className="flex flex-col gap-4">
+      <DeletionNotices api={deletion} state={deletions.state} reload={deletions.reload} />
       <ActionNote note={note} />
       <Loaded state={list.state} reload={list.reload} label={copy.loadingLabel}>
         {(subjects) =>
@@ -62,6 +79,7 @@ export function CoursesListPanel({ api = instructorApi }: { api?: InstructorApi 
                     <span className="text-sm text-fg-muted">
                       {copy.counts(subject.blockCount, subject.lessonCount)}
                     </span>
+                    <DeletionBadge state={deletions.state} subjectId={subject.id} />
                   </div>
                   <StatusBadge status={subject.status} masculine />
                   <ChevronRight aria-hidden className="size-5 shrink-0 text-fg-muted" />

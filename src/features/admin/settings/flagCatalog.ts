@@ -63,6 +63,9 @@ export const HIDDEN_FLAGS: Record<Exclude<FeatureFlag, PanelFlag>, 'owner' | 'de
   // La página de Stripe con tarjeta, OXXO y SPEI. Ricardo decidió cobrar con Stripe solo por Apple Pay y Google Pay. Fuera
   // del panel para que no se prenda por error, y además necesita COURSE_STRIPE_HOSTED en el servidor
   courseStripeHosted: 'owner',
+  // Eliminar cursos. Fuera del panel para que nadie la prenda sin 20270208000001_course_deletion.sql aplicada. Cuando ya
+  // esté en la base real, otra migración la suma a admin_panel_flags y aquí pasa al grupo store
+  courseDeletion: 'owner',
   demoTools: 'demo',
   demoBank: 'enarm',
   enarmArea: 'enarm',

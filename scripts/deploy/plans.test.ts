@@ -870,6 +870,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         // Va después de royalty_taxes aunque su número sea menor (docs/DESPLIEGUE.md, el orden de las migraciones del cierre)
         'default_privileges',
         'video_sweep',
+        'course_deletion',
       ],
       functions: [
         'lesson-playback',

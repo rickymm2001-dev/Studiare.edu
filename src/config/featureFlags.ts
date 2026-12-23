@@ -372,6 +372,14 @@ export const FEATURE_FLAGS = {
     defaults: { development: true, demo: true, production: false },
     audience: 'pregrado',
   },
+  // Eliminar cursos. El instructor lo solicita, el administrador lo autoriza o lo hace directo, y se puede restaurar.
+  // Apagada en producción porque necesita 20270208000001_course_deletion.sql. Apagada no sale ningún botón ni se pide
+  // nada a la nube. Es solo de la app, y lo ya eliminado sigue fuera de la venta aunque se apague
+  courseDeletion: {
+    description: 'Eliminar cursos',
+    defaults: { development: true, demo: true, production: false },
+    audience: 'pregrado',
+  },
 } as const satisfies Record<string, FlagDef>;
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;

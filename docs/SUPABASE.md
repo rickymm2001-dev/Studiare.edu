@@ -979,7 +979,7 @@ Debe salir
 - servicio_aplica_estados y alumno_pide_factura en true
 - plan_fundador_anual, estado_prueba, borrar_cuenta_b10 y borra_la_invitacion en true. Si alguna sale en false, falta pegar supabase/manual/pagos-b10.sql
 - dias_de_prueba en 7 y correos_encendidos en false
-- politicas_con_barrera en 33 con las migraciones hasta B10, 34 si ya aplicaste la del progreso de video (20261212000001) y 35 si ya aplicaste la de las fechas importantes del alumno (20270205000001)
+- politicas_con_barrera en 33 con las migraciones hasta B10, 34 si ya aplicaste la del progreso de video (20261212000001), 35 si ya aplicaste la de las fechas importantes del alumno (20270205000001) y 38 si ya aplicaste la de eliminar cursos (20270208000001)
 
 Si cualquiera de los permisos sale distinto, avísame antes de abrir a alumnos.
 

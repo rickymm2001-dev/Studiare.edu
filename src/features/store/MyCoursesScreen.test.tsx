@@ -9,6 +9,7 @@ import { examLaneText } from '@/i18n/lanes/exam';
 import { recordLocalWatch } from '@/features/video/localWatch';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
 import { MyCoursesScreen, type MyCoursesScreenProps } from './MyCoursesScreen';
 import { CATALOG, IDS, myCourses, NOW } from './testFixtures';
 
@@ -47,6 +48,7 @@ const renderMine = (props: MyCoursesScreenProps = {}) =>
         loadCatalog={() => Promise.resolve({ ok: false as const, reason: 'failed' as const })}
         loadExpiredAccess={() => Promise.resolve({ ok: true as const, expired: [] })}
         supportEnabled={false}
+        removedEnabled={false}
         now={() => NOW}
         {...props}
       />
@@ -54,6 +56,31 @@ const renderMine = (props: MyCoursesScreenProps = {}) =>
   );
 
 describe('Mis cursos', () => {
+  it('un curso eliminado se conserva con su marca y no ofrece comprarlo otra vez', async () => {
+    renderMine({
+      loadCourseLessons: courses('2027-01-20T12:00:00Z'),
+      removedEnabled: true,
+      loadRemovedCourses: () => Promise.resolve(new Set([IDS.subject])),
+    });
+    const card = within(await screen.findByRole('region', { name: 'Materia de prueba' }));
+    expect(card.getByText(courseDeletionText.student.badge)).toBeVisible();
+    expect(card.getByText(text.soonBadge)).toBeVisible();
+    expect(card.queryByText(text.buyAgainWhenExpired)).toBeNull();
+    expect(card.queryByRole('link', { name: text.seeCourseFor('Materia de prueba') })).toBeNull();
+    expect(card.getByRole('link', { name: 'Clase uno' })).toBeVisible();
+  });
+
+  it('la marca no se pide con la bandera apagada, y si falla los cursos se ven igual', async () => {
+    const loadRemovedCourses = vi.fn(() => Promise.reject(new Error('red')));
+    renderMine({ loadRemovedCourses });
+    await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(loadRemovedCourses).not.toHaveBeenCalled();
+    cleanup();
+    renderMine({ loadRemovedCourses, removedEnabled: true });
+    expect(await screen.findByRole('region', { name: 'Materia de prueba' })).toBeVisible();
+    expect(screen.queryByText(courseDeletionText.student.badge)).toBeNull();
+  });
+
   it('una tarjeta por curso con el anillo de avance, la lista de clases y el vencimiento (lámina 10)', async () => {
     renderMine();
     expect(screen.getByRole('status')).toHaveTextContent(text.loading);

@@ -252,6 +252,13 @@ export function buildPreviews(): Preview[] {
       'instructor_profile_request',
       { part: 'bio' },
     ),
+    fromApp(
+      'course_deletion_notice.html',
+      'Qué pasó con un curso que se eliminó',
+      'Cuando un administrador decide sobre eliminar un curso. Nace en pausa',
+      'course_deletion_notice',
+      { outcome: 'approved', title: 'Curso de ejemplo', note: null },
+    ),
   ];
 }
 

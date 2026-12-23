@@ -48,6 +48,7 @@ export const adminEngagementText = {
     waitlist_early_code: 'Registro anticipado, código de descuento',
     waitlist_course_open: 'Registro anticipado, el curso ya abrió',
     instructor_profile_request: 'Semblanza o foto nueva, al instructor',
+    course_deletion_notice: 'Curso eliminado o restaurado, al instructor',
   } as Record<string, string>,
   counts: {
     caption: (days: number) =>

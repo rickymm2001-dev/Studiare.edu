@@ -31,6 +31,7 @@ import { isLessonDone } from '@/engines/lessonCompletion';
 import { longDate } from '@/features/billing/planState';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { t } from '@/i18n/es-MX';
 import { Badge } from '@/ui/components/badge';
@@ -44,12 +45,14 @@ import {
   defaultLoadExpiredAccess,
   defaultLoadOrders,
   defaultLoadPaymentInstructions,
+  defaultLoadRemovedCourses,
   type LoadBookingLinks,
   type LoadCatalog,
   type LoadCourseLessons,
   type LoadExpiredAccess,
   type LoadOrders,
   type LoadPaymentInstructions,
+  type LoadRemovedCourses,
 } from './loaders';
 import { daysLeft, EXPIRY_WARNING_DAYS } from './expiry';
 import { MySupportSection } from '@/features/support/MySupportSection';
@@ -76,6 +79,7 @@ import { useResolvedSubjects } from './useResolvedSubjects';
 
 const text = contentLaneText.myCourses;
 const NO_SUBJECTS: readonly MySubject[] = [];
+const NO_REMOVED: ReadonlySet<string> = new Set();
 const NO_SLIPS: readonly PaymentInstructions[] = [];
 
 /**
@@ -87,11 +91,14 @@ function Expiry({
   now,
   first = false,
   course,
+  removed,
 }: {
   endsAt: string;
   now: Date;
   first?: boolean;
   course: Pick<MySubject, 'slug' | 'title'>;
+  /** Ya no se vende, así que no se ofrece comprarlo otra vez */
+  removed: boolean;
 }) {
   const days = daysLeft(endsAt, now);
   const soon = days <= EXPIRY_WARNING_DAYS;
@@ -103,14 +110,18 @@ function Expiry({
       <CalendarClock aria-hidden className="size-4 shrink-0 text-warning" />
       <Badge variant="warning">{text.soonBadge}</Badge>
       <span>{text.expiresSoon(Math.max(days, 0), longDate(endsAt))}</span>
-      <span>{text.buyAgainWhenExpired}</span>
-      <Link
-        to={coursePath(course.slug)}
-        aria-label={text.seeCourseFor(course.title)}
-        className="font-semibold underline underline-offset-4"
-      >
-        {text.seeCourse}
-      </Link>
+      {removed ? null : (
+        <>
+          <span>{text.buyAgainWhenExpired}</span>
+          <Link
+            to={coursePath(course.slug)}
+            aria-label={text.seeCourseFor(course.title)}
+            className="font-semibold underline underline-offset-4"
+          >
+            {text.seeCourse}
+          </Link>
+        </>
+      )}
     </p>
   ) : (
     <p className="text-sm text-fg-muted">
@@ -184,6 +195,7 @@ function CourseCard({
   examEnabled,
   now,
   booking,
+  removed,
 }: {
   subject: MySubject;
   /** Clases publicadas del curso. null si no se pudo leer el catálogo */
@@ -193,6 +205,8 @@ function CourseCard({
   examEnabled: boolean;
   now: Date;
   booking: BookingLink | undefined;
+  /** El curso se eliminó. Se conserva hasta que venza, con una marca */
+  removed: boolean;
 }) {
   const lessons = subjectLessons(subject);
   const end = subjectFirstEnd(subject);
@@ -223,7 +237,10 @@ function CourseCard({
           {subject.title}
         </h2>
         <p className="m-0 text-xs text-fg-muted">{access}</p>
-        {soon ? <Expiry endsAt={end} now={now} first={varies} course={subject} /> : null}
+        {removed ? <Badge className="self-start">{courseDeletionText.student.badge}</Badge> : null}
+        {soon ? (
+          <Expiry endsAt={end} now={now} first={varies} course={subject} removed={removed} />
+        ) : null}
         {booking ? <BookingButton link={booking} /> : null}
       </div>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
@@ -453,6 +470,9 @@ export interface MyCoursesScreenProps extends MySubscriptionSectionProps {
   loadPaymentInstructions?: LoadPaymentInstructions;
   /** Por omisión manda la bandera partialExam. Apagada no sale Simular un parcial */
   examEnabled?: boolean;
+  /** La marca de lo que ya no está a la venta. Por omisión manda la bandera courseDeletion. Apagada no se pide nada */
+  removedEnabled?: boolean;
+  loadRemovedCourses?: LoadRemovedCourses;
   now?: () => Date;
 }
 
@@ -466,6 +486,8 @@ export function MyCoursesScreen({
   supportEnabled = isFeatureEnabled('courseSupport'),
   loadPaymentInstructions = defaultLoadPaymentInstructions,
   examEnabled = isFeatureEnabled('partialExam'),
+  removedEnabled = isFeatureEnabled('courseDeletion'),
+  loadRemovedCourses = defaultLoadRemovedCourses,
   now = () => new Date(),
   ...subscription
 }: MyCoursesScreenProps) {
@@ -473,7 +495,7 @@ export function MyCoursesScreen({
   // guiado espera para saber que ya se pintó. Sin ella el paso de Mis cursos esperaba 3 segundos en blanco
   const screenKey = tourScreenOfPath(useLocation().pathname);
   const load = useCallback(async () => {
-    const [courses, orders, booking, catalog] = await Promise.all([
+    const [courses, orders, booking, catalog, removed] = await Promise.all([
       loadCourseLessons(),
       // Los pagos en espera son un extra. Si fallan, los cursos se ven igual
       loadOrders().catch(() => ({ ok: false as const })),
@@ -483,6 +505,8 @@ export function MyCoursesScreen({
         : Promise.resolve({ ok: false as const }),
       // Y el catálogo, que solo da el total de clases de cada curso
       loadCatalog().catch(() => ({ ok: false as const })),
+      // Y los cursos eliminados, que solo ponen una marca
+      removedEnabled ? loadRemovedCourses().catch(() => NO_REMOVED) : NO_REMOVED,
     ]);
     // La ficha solo se pide si hay un pago en espera con OXXO o SPEI. Si falla, el pago se ve igual sin su botón
     const waiting =
@@ -493,7 +517,7 @@ export function MyCoursesScreen({
     const slips = waiting
       ? await loadPaymentInstructions().catch(() => ({ ok: false as const }))
       : { ok: false as const };
-    return { courses, orders, booking, catalog, slips };
+    return { courses, orders, booking, catalog, slips, removed };
   }, [
     loadCourseLessons,
     loadOrders,
@@ -501,6 +525,8 @@ export function MyCoursesScreen({
     loadBookingLinks,
     loadCatalog,
     loadPaymentInstructions,
+    removedEnabled,
+    loadRemovedCourses,
   ]);
   const { state, retry } = useLoaded(load);
   // Los vencidos solo se piden cuando la lista respondió. En otro dispositivo o sin sesión el servidor no los da
@@ -536,6 +562,7 @@ export function MyCoursesScreen({
         link,
       ]),
     );
+    const { removed } = state.value;
     const catalog = state.value.catalog.ok ? state.value.catalog.catalog : null;
     const totalBySubject = catalogLessonTotals(catalog);
     const slips = state.value.slips.ok ? state.value.slips.instructions : NO_SLIPS;
@@ -585,6 +612,7 @@ export function MyCoursesScreen({
                 examEnabled={examEnabled}
                 now={current}
                 booking={bookingBySubject.get(subject.id)}
+                removed={removed.has(subject.id)}
               />
             ))}
           </section>

@@ -8,6 +8,7 @@ import { expect, openEmailLink, test as base } from '../../support/cloudFixtures
 import { installApprovalServer, type ApprovalServer } from './approvalServer';
 import { PREGRADO_PREVIEW_URL } from './config';
 import { installCourseServer, type CourseServer } from './courseServer';
+import { installDeletionServer, type DeletionServer } from './deletionServer';
 import { installMoneyServer, type MoneyServer } from './moneyServer';
 import { installPeopleServer, type PeopleServer } from './peopleServer';
 
@@ -21,6 +22,8 @@ export interface AdminServers {
 export const test = base.extend<{
   cloud: FakeSupabaseServer;
   courses: CourseServer;
+  /** Eliminar un curso. Va siempre, porque Mis cursos y los paneles lo piden con la bandera prendida */
+  deletion: DeletionServer;
   /** Solo se instala en la prueba que lo pide. Las cuentas propias de la prueba se agregan con people.know */
   adminServers: AdminServers;
 }>({
@@ -30,6 +33,12 @@ export const test = base.extend<{
   courses: async ({ context, cloud }, use) => {
     await use(await installCourseServer(context, cloud));
   },
+  deletion: [
+    async ({ context, cloud, courses }, use) => {
+      await use(await installDeletionServer(context, cloud, courses));
+    },
+    { auto: true },
+  ],
   adminServers: async ({ context, cloud, courses }, use) => {
     const people = await installPeopleServer(context, cloud);
     // Se empieza sin nada por atender. La prueba que revisa una semblanza la pone en revisión

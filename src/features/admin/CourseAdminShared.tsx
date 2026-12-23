@@ -43,6 +43,7 @@ export function ConfirmPanel({
   children,
   tone = 'danger',
   cancelLabel = text.cancel,
+  confirmDisabled = false,
 }: {
   title: string;
   body: string;
@@ -54,6 +55,8 @@ export function ConfirmPanel({
   children?: ReactNode;
   tone?: 'danger' | 'primary';
   cancelLabel?: string;
+  /** Mientras falte algo por llenar */
+  confirmDisabled?: boolean;
 }) {
   const titleId = useId();
   const bodyId = useId();
@@ -93,7 +96,7 @@ export function ConfirmPanel({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button variant={tone} size="sm" disabled={busy} onClick={onConfirm}>
+        <Button variant={tone} size="sm" disabled={busy || confirmDisabled} onClick={onConfirm}>
           {confirmLabel}
         </Button>
         <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
