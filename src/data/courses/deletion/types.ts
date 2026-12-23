@@ -12,6 +12,8 @@ export type DeletionResult<T> =
 export interface DeletionCounts {
   /** Personas con acceso vigente al curso, a una de sus unidades o a una de sus clases */
   activeStudents: number;
+  /** Personas que lo ven porque tienen acceso a todos los cursos. No repite a las de arriba */
+  allCoursesStudents: number;
   purchases: number;
   /** Compras en espera de pago. Lo que ya se abrió en la pasarela todavía se puede pagar */
   openOrders: number;
@@ -71,7 +73,8 @@ export interface CourseDeletionApi {
   // Del administrador
   impact(subjectId: string): Promise<DeletionResult<DeletionImpact>>;
   list(): Promise<DeletionResult<AdminDeletions>>;
-  approve(requestId: string, note: string): Promise<DeletionResult<true>>;
+  /** stale es que quien la envió ya no da el curso. No se elimina, y la solicitud queda cerrada */
+  approve(requestId: string, note: string): Promise<DeletionResult<'approved' | 'stale'>>;
   reject(requestId: string, note: string): Promise<DeletionResult<true>>;
   remove(subjectId: string, reason: string): Promise<DeletionResult<true>>;
   restore(subjectId: string): Promise<DeletionResult<true>>;

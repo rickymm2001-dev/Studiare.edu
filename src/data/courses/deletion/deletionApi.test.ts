@@ -14,7 +14,7 @@ function world() {
   const course: FakeCourse = { id: S1, title: 'Anatomía', status: 'published', owner: 'dra' };
   const fake = createFakeDeletionCloud({
     courses: () => [course],
-    counts: () => ({ activeStudents: 4, purchases: 7, openOrders: 1 }),
+    counts: () => ({ activeStudents: 4, allCoursesStudents: 2, purchases: 7, openOrders: 1 }),
     canStudy: (user) => user === 'alumna',
   });
   return { course, fake, admin: apiAs(fake, ADMIN), owner: apiAs(fake, OWNER) };
@@ -39,10 +39,11 @@ describe('eliminar un curso', () => {
       requestedBy: 'dra',
       reason: 'Se junta con otro',
       activeStudents: 4,
+      allCoursesStudents: 2,
       purchases: 7,
       openOrders: 1,
     });
-    expect(await admin.approve(request?.id ?? '', '')).toEqual({ ok: true, value: true });
+    expect(await admin.approve(request?.id ?? '', '')).toEqual({ ok: true, value: 'approved' });
     expect(course.status).toBe('hidden');
     const mine = await owner.mine();
     expect(mine).toMatchObject({
@@ -104,6 +105,36 @@ describe('eliminar un curso', () => {
     expect(await owner.mine()).toMatchObject({
       value: { removed: [], notices: [{ outcome: 'rejected', note: 'Tiene alumnos nuevos' }] },
     });
+  });
+});
+
+describe('si el curso cambió de instructor', () => {
+  it('autorizar no lo elimina, cierra la solicitud y le avisa a quien la envió', async () => {
+    const { fake, course, admin, owner } = world();
+    const sent = await owner.request(S1, 'Motivo');
+    course.owner = 'otro';
+    expect(await admin.approve(sent.ok ? sent.value : '', '')).toEqual({
+      ok: true,
+      value: 'stale',
+    });
+    expect(course.status).toBe('published');
+    expect(await admin.list()).toMatchObject({ value: { pending: [], removed: [] } });
+    expect(await owner.mine()).toMatchObject({
+      value: { pending: [], notices: [{ outcome: 'rejected' }] },
+    });
+    expect(await apiAs(fake, OTHER).mine()).toMatchObject({ value: { notices: [] } });
+  });
+
+  it('eliminar directo le avisa a quien lo da hoy y no queda a petición del anterior', async () => {
+    const { fake, course, admin, owner } = world();
+    await owner.request(S1, 'Motivo');
+    course.owner = 'otro';
+    expect((await admin.remove(S1, 'Ya no se da')).ok).toBe(true);
+    expect(await admin.list()).toMatchObject({ value: { removed: [{ requested: false }] } });
+    expect(await apiAs(fake, OTHER).mine()).toMatchObject({
+      value: { notices: [{ outcome: 'removed' }] },
+    });
+    expect(await owner.mine()).toMatchObject({ value: { notices: [{ outcome: 'rejected' }] } });
   });
 });
 

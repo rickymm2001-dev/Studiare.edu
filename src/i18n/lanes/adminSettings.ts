@@ -98,10 +98,6 @@ export const adminSettingsText = {
         warning:
           'Cambia las formas de pago que ve el alumno. Préndela solo con las billeteras activas en Stripe.',
       },
-      courseDeletion: {
-        name: 'Eliminar cursos',
-        what: 'El instructor puede solicitar que se elimine un curso suyo, y en Cursos y precios se autoriza, se elimina o se restaura. Apagada, los botones no salen y lo ya eliminado sigue fuera de la venta.',
-      },
       lessonTranscript: {
         name: 'Transcripción de la clase',
         what: 'La pestaña Transcripción en cada clase y su apartado en el editor del instructor.',

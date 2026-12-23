@@ -1524,4 +1524,5 @@ Preguntas para Ricardo que no frenan
   - Quien tiene acceso lo conserva hasta que venza y en Mis cursos ve «Ya no está a la venta»
   - Abrir una compra que incluye un curso eliminado contesta `unavailable`, también si había una compra pendiente que antes se reusaba sin revisar. Una ficha de OXXO o SPEI ya entregada todavía se puede pagar, y el panel lo advierte
   - El correo course_deletion_notice nace en pausa. Antes de reanudarlo se publica send-emails
-  - Orden para prenderla. Aplicar la migración con el sí de Ricardo, publicar la app y prender courseDeletion en Configuración
+  - Orden para prenderla. Aplicar la migración con el sí de Ricardo, publicar la app y prender courseDeletion. No está en Configuración a propósito, para que nadie la prenda sin la migración. Se prende con su valor de producción en `src/config/featureFlags.ts`, o se suma después a `admin_panel_flags` y a `flagCatalog.ts`
+  - Segunda revisión (2026-12-23). La migración revisa sus requisitos antes de crear nada. Autorizar ya no elimina si quien lo pidió dejó de dar el curso, y el aviso va a quien lo da hoy. El conteo dice aparte a quienes tienen acceso a todos los cursos. El instructor ya no lee la tabla de solicitudes, solo su función, que no dice quién decidió

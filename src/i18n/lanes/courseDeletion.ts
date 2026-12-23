@@ -1,7 +1,17 @@
 // Textos de eliminar un curso (docs/DESPLIEGUE.md, 20270208000001_course_deletion.sql). Los del administrador, los del
 // instructor y la marca que ve el alumno en Mis cursos. Con trato de tú
+import type { DeletionCounts } from '@/data/courses/deletion/types';
+
 const students = (n: number) =>
   n === 1 ? '1 alumno con acceso vigente' : `${String(n)} alumnos con acceso vigente`;
+// Quien los tiene todos se dice aparte, para que nunca diga 0 alumnos habiendo quien sí lo ve
+const reach = (direct: number, all: number) => {
+  if (all === 0) return students(direct);
+  const people = all === 1 ? '1 alumno' : `${String(all)} alumnos`;
+  return direct === 0
+    ? `${people} con acceso a todos los cursos`
+    : `${students(direct)}, ${String(all)} más con acceso a todos los cursos`;
+};
 const purchases = (n: number) => (n === 1 ? '1 compra pagada' : `${String(n)} compras pagadas`);
 const openOrders = (n: number) =>
   n === 1 ? '1 compra en espera de pago' : `${String(n)} compras en espera de pago`;
@@ -11,8 +21,8 @@ export const courseDeletionText = {
   cancel: 'Cancelar',
   retry: 'Intentar de nuevo',
   loading: 'Cargando las solicitudes de eliminación',
-  counts: (active: number, paid: number, open: number) =>
-    `${students(active)}, ${purchases(paid)} y ${openOrders(open)}.`,
+  counts: (count: DeletionCounts) =>
+    `${reach(count.activeStudents, count.allCoursesStudents)}, ${purchases(count.purchases)} y ${openOrders(count.openOrders)}.`,
   failed: {
     denied: 'Tu cuenta no puede hacer esto, o este dispositivo no es el activo. Entra de nuevo.',
     not_found: 'No encontramos ese curso o esa solicitud. Recarga la página.',
@@ -59,6 +69,8 @@ export const courseDeletionText = {
     approveConfirm: 'Autorizar y eliminar',
     approveNote: 'Nota para el instructor, opcional',
     approved: (title: string) => `${title} quedó eliminado y se le avisa a su instructor.`,
+    stale: (title: string) =>
+      `${title} sigue como estaba. Quien envió la solicitud ya no da el curso, así que se cerró sola. Si todavía quieres eliminarlo, usa Eliminar curso.`,
     reject: 'Rechazar',
     rejectFor: (title: string) => `Rechazar que se elimine ${title}`,
     rejectTitle: (title: string) => `Rechazar la solicitud de ${title}`,

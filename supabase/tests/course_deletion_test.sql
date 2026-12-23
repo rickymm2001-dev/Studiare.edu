@@ -1,6 +1,7 @@
 -- Pruebas de eliminar un curso (migración 20270208000001_course_deletion.sql). Corre sobre la misma base que las demás, con
 -- usuarios y catálogo propios (prefijo 8d) y dentro de una sola transacción que se deshace al final. Los precios son de prueba
 -- Prueba
+--   E0  sin sus requisitos la migración falla antes de crear nada y dice qué falta
 --   E1  permisos de tablas y funciones. El visitante, el alumno y el instructor ajeno no pueden
 --   E2  pedirlo. Motivo obligatorio, solo lo propio, una a la vez y cancelar
 --   E3  lo que ve el administrador y rechazar con nota
@@ -12,6 +13,7 @@
 --   E9  un borrador no queda aprobado por eliminarlo y restaurarlo
 --   E10 la bitácora solo se agrega
 --   E11 el correo nace en pausa y repetir la migración no la regresa
+--   E13 si el curso cambió de instructor la solicitud ya no vale, y el aviso va a quien lo da hoy
 --   E12 las órdenes, los accesos y los libros no cambian
 \set ON_ERROR_STOP on
 
@@ -78,6 +80,43 @@ begin;
 -- Algunas pruebas anteriores repiten migraciones viejas, así que se parte de la versión de hoy
 \ir ../migrations/20270208000001_course_deletion.sql
 
+-- ===================================================================== E0. Los requisitos
+\set migration `cat :'fixtures'/../../supabase/migrations/20270208000001_course_deletion.sql`
+create temp table t_requires on commit drop as
+  select substring(:'migration' from 'do \$requisitos\$.*\$requisitos\$;') as block;
+-- Rompe algo, corre solo el bloque de requisitos y regresa todo. Contesta el mensaje, u ok si no falló
+create or replace function pg_temp.requires(p_break text) returns text language plpgsql as $$
+declare
+  v_message text := 'ok';
+begin
+  execute p_break;
+  execute (select block from t_requires);
+  raise exception 'regresar' using errcode = 'P0099';
+exception
+  when sqlstate 'P0099' then return 'ok';
+  when others then
+    get stacked diagnostics v_message = message_text;
+    return v_message;
+end $$;
+select pg_temp.expect((select block is not null from t_requires)
+  and (select strpos(:'migration', 'do $requisitos$') < strpos(:'migration', 'create ')),
+  'E0. Los requisitos no son lo primero que corre');
+select pg_temp.expect(pg_temp.requires('select 1') = 'ok', 'E0. Falló con la base al día');
+select pg_temp.expect(
+  pg_temp.requires('alter function public.credit_split(bigint[], bigint, numeric, bigint, bigint) rename to credit_split_8d')
+    like '%le falta public.credit_split(%', 'E0. No vio que falta 20270204000001');
+select pg_temp.expect(
+  pg_temp.requires('alter function public.order_incident_alert_attend(bigint, uuid) rename to attend_8d')
+    like '%le falta public.order_incident_alert_attend(%', 'E0. No vio que falta 20270201000001');
+select pg_temp.expect(
+  pg_temp.requires('alter table public.course_checkouts rename column credits_total_mxn to credits_8d')
+    like '%le falta public.course_checkouts.credits_total_mxn', 'E0. No vio que falta una columna');
+select pg_temp.expect(
+  pg_temp.requires($q$create or replace function public.open_course_checkout(
+      p_user uuid, p_products uuid[], p_method text, p_coupon text default null, p_expected_cents bigint default null,
+      p_use_credits boolean default false) returns jsonb language plpgsql as 'begin return null; end'$q$)
+    like '%versión anterior a 20270204000001', 'E0. No vio que el cobro es de una versión anterior');
+
 insert into auth.users (id, email, raw_user_meta_data)
   select pg_temp.id(k), '8d-' || k || '@x.mx', jsonb_build_object('alias', '8D ' || k)
   from unnest(array['adm', 'in1', 'in2', 'st1', 'st2']) as k;
@@ -124,7 +163,8 @@ select pg_temp.expect(
    from unnest(array['anon', 'authenticated', 'service_role']) as r,
      unnest(array['public.course_remove_core(uuid, text, uuid)', 'public.course_deletion_counts(uuid)',
        'public.course_deletion_note(text, uuid, text, uuid, uuid, text)', 'public.course_is_removed(uuid)',
-       'public.course_of_product(uuid)', 'public.subjects_removed_lock()']) as f),
+       'public.course_of_product(uuid)', 'public.subjects_removed_lock()',
+       'public.course_deletion_close_stale(uuid, uuid)']) as f),
   'E1. Una ayuda interna quedó abierta');
 select pg_temp.expect(
   (select bool_and(not has_table_privilege(r, 'public.' || t, 'insert, update, delete, truncate'))
@@ -173,8 +213,8 @@ select pg_temp.expect(pg_temp.hint(pg_temp.ask('S1', repeat('a', 501))) = 'reaso
 select pg_temp.expect(pg_temp.hint(pg_temp.ask('S1')) = 'ok', 'E2. El dueño no pudo pedirlo');
 select pg_temp.expect(pg_temp.hint(pg_temp.ask('S1')) = 'already_requested', 'E2. Se aceptó una segunda solicitud');
 select pg_temp.expect(jsonb_array_length(public.instr_course_deletions() -> 'pending') = 1
-  and (select count(*) from public.course_deletion_requests) = 1
-  and (select count(*) from public.course_deletion_log) = 0, 'E2. El instructor no ve lo suyo o lee la bitácora');
+  and (select count(*) from public.course_deletion_requests) = 0
+  and (select count(*) from public.course_deletion_log) = 0, 'E2. El instructor no ve lo suyo, o lee directo una tabla');
 reset role;
 select pg_temp.expect(pg_temp.st('S1') = 'published', 'E2. Pedirlo no debe quitar nada');
 select pg_temp.as_user('in2');
@@ -197,6 +237,21 @@ select pg_temp.expect((
     and x ->> 'active_students' = '1' and x ->> 'purchases' = '0' and x ->> 'open_orders' = '0'
   from jsonb_array_elements(public.admin_course_deletions() -> 'pending') as x
   where x ->> 'subject_id' = pg_temp.id('S1')::text), 'E3. La solicitud no trae lo que el administrador necesita');
+-- Con acceso a todos los cursos se cuenta aparte, y quien también tiene acceso directo no se repite
+reset role;
+select public.grant_access(pg_temp.id(k), 'all_courses', null, now() - interval '1 day', now() + interval '60 days', 'migration')
+  from unnest(array['st1', 'st2']) as k;
+select pg_temp.as_user('adm');
+select pg_temp.expect((select x ->> 'active_students' = '1' and x ->> 'all_courses_students' = '1'
+    from public.admin_course_deletion_impact(pg_temp.id('S1')) as x)
+  and (select x ->> 'active_students' = '0' and x ->> 'all_courses_students' = '2'
+    from public.admin_course_deletion_impact(pg_temp.id('S3')) as x), 'E3. No contó a quien tiene todos los cursos');
+reset role;
+update public.access_grants set revoked_at = now()
+  where scope = 'all_courses' and user_id in (pg_temp.id('st1'), pg_temp.id('st2'));
+select pg_temp.as_user('adm');
+select pg_temp.expect(public.admin_course_deletion_impact(pg_temp.id('S3')) ->> 'all_courses_students' = '0',
+  'E3. Contó un acceso revocado');
 select pg_temp.expect(pg_temp.hint(format('select public.admin_resolve_course_deletion(%L, ''reject'')', pg_temp.req('S1'))) = 'reason_required',
   'E3. Rechazar pide una nota');
 select pg_temp.expect(pg_temp.hint(format('select public.admin_resolve_course_deletion(%L, ''otra'')', pg_temp.req('S1'))) = 'invalid',
@@ -207,6 +262,10 @@ select pg_temp.expect(pg_temp.st('S1') = 'published' and pg_temp.req('S1') is nu
 select pg_temp.as_user('in1');
 select pg_temp.expect((select x ->> 'outcome' = 'rejected' and x ->> 'note' = 'Hay alumnos a la mitad'
   from jsonb_array_elements(public.instr_course_deletions() -> 'notices') as x), 'E3. El instructor no recibió el aviso');
+-- Ni por la API ni por su función sabe quién del equipo decidió
+select pg_temp.expect((select count(decided_by) from public.course_deletion_requests) = 0
+  and strpos(public.instr_course_deletions()::text, pg_temp.id('adm')::text) = 0
+  and strpos(public.instr_course_deletions()::text, 'decided_by') = 0, 'E3. El instructor supo quién decidió');
 select set_config('t8d.notice', public.instr_course_deletions() -> 'notices' -> 0 ->> 'id', true) is not null as aviso;
 reset role;
 select pg_temp.as_user('in2');
@@ -241,7 +300,7 @@ select pg_temp.as_user('adm');
 select pg_temp.expect(public.admin_course_deletion_impact(pg_temp.id('S1')) ->> 'open_orders' = '1'
   and (public.admin_course_deletion_impact(pg_temp.id('S1')) ->> 'has_request')::boolean,
   'E4. El conteo no trae la compra en espera o la solicitud');
-select public.admin_resolve_course_deletion(pg_temp.req('S1'), 'approve');
+select pg_temp.expect(public.admin_resolve_course_deletion(pg_temp.req('S1'), 'approve') = 'approved', 'E4. No se autorizó');
 select pg_temp.expect(pg_temp.hint(pg_temp.remove('S1')) = 'course_removed', 'E4. Se eliminó dos veces');
 select pg_temp.expect((select x ->> 'status_before' = 'published' and (x ->> 'requested')::boolean and x ->> 'removed_by' = '8D adm'
   from jsonb_array_elements(public.admin_course_deletions() -> 'removed') as x
@@ -372,6 +431,41 @@ delete from public.email_outbox where kind = 'course_deletion_notice';
 delete from public.email_kinds where kind = 'course_deletion_notice';
 \ir ../migrations/20270208000001_course_deletion.sql
 select pg_temp.expect(not public.email_delivery_on('course_deletion_notice'), 'E11. El tipo nuevo nació prendido');
+
+-- ===================================================================== E13. El curso cambió de instructor
+-- in2 pide eliminar S3 y luego el curso pasa a in1. Autorizar no lo elimina, y a in1 no se le avisa de algo que no pasó
+select pg_temp.as_user('adm');
+select public.admin_restore_course(pg_temp.id('S3'));
+reset role;
+select pg_temp.as_user('in2');
+select pg_temp.expect(pg_temp.hint(pg_temp.ask('S3')) = 'ok', 'E13. No se pudo pedir');
+reset role;
+update public.subjects set instructor_id = pg_temp.id('in1') where id = pg_temp.id('S3');
+select set_config('t8d.stale', pg_temp.req('S3')::text, true) is not null as solicitud;
+select pg_temp.as_user('adm');
+select pg_temp.expect(public.admin_resolve_course_deletion(pg_temp.req('S3'), 'approve') = 'stale',
+  'E13. Se autorizó la solicitud de quien ya no da el curso');
+reset role;
+select pg_temp.expect(pg_temp.st('S3') = 'published' and pg_temp.req('S3') is null
+  and not exists (select 1 from public.course_removals where subject_id = pg_temp.id('S3') and restored_at is null)
+  and (select status = 'rejected' and decision_note like 'Se cerró sola%' from public.course_deletion_requests
+    where id = current_setting('t8d.stale')::uuid), 'E13. El curso se eliminó o la solicitud no se cerró');
+select pg_temp.expect((select action = 'rejected' and instructor_id = pg_temp.id('in2') from public.course_deletion_log
+  where subject_id = pg_temp.id('S3') order by id desc limit 1), 'E13. No se le avisó a quien la envió');
+-- Eliminar directo con otra solicitud vieja. Se cierra, el retiro no queda a petición de nadie y el aviso va a quien lo da hoy
+select pg_temp.as_user('in1');
+select pg_temp.expect(pg_temp.hint(pg_temp.ask('S3')) = 'ok', 'E13. El instructor nuevo no pudo pedirlo');
+reset role;
+update public.subjects set instructor_id = pg_temp.id('in2') where id = pg_temp.id('S3');
+select pg_temp.as_user('adm');
+select public.admin_remove_course(pg_temp.id('S3'), 'Cambio de plan');
+reset role;
+select pg_temp.expect(pg_temp.st('S3') = 'hidden' and pg_temp.req('S3') is null
+  and (select request_id is null from public.course_removals where subject_id = pg_temp.id('S3') and restored_at is null),
+  'E13. La solicitud vieja quedó ligada al retiro');
+select pg_temp.expect((select array_agg(action || ' ' || case instructor_id when pg_temp.id('in1') then 'in1' else 'in2' end order by id)
+    from (select * from public.course_deletion_log where subject_id = pg_temp.id('S3') order by id desc limit 2) g)
+  = array['rejected in1', 'removed in2'], 'E13. El aviso no fue a quien da el curso hoy');
 
 -- ===================================================================== E12. Lo que no se toca
 select pg_temp.expect((select grants = (select count(*) from public.access_grants)

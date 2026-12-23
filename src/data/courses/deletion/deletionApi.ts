@@ -16,12 +16,18 @@ export type DeletionCloud = Pick<SupabaseClient, 'rpc'>;
 
 const Count = z.coerce.number().int().nonnegative();
 const When = z.string().min(10);
-const counts = { active_students: Count, purchases: Count, open_orders: Count };
+const counts = {
+  active_students: Count,
+  all_courses_students: Count,
+  purchases: Count,
+  open_orders: Count,
+};
 
 const ImpactSchema = z
   .object({ ...counts, removed: z.boolean(), has_request: z.boolean() })
   .transform((row): DeletionImpact => ({
     activeStudents: row.active_students,
+    allCoursesStudents: row.all_courses_students,
     purchases: row.purchases,
     openOrders: row.open_orders,
     removed: row.removed,
@@ -63,6 +69,7 @@ const AdminSchema = z
       reason: row.reason,
       createdAt: row.created_at,
       activeStudents: row.active_students,
+      allCoursesStudents: row.all_courses_students,
       purchases: row.purchases,
       openOrders: row.open_orders,
     })),
@@ -156,18 +163,23 @@ export function createCourseDeletionApi(
   }
   // Las que no contestan nada. Lo que venga es que se hizo
   const Done = z.unknown().transform((): true => true);
-  const resolve = (requestId: string, decision: 'approve' | 'reject', note: string) =>
-    call(Done, 'admin_resolve_course_deletion', {
-      p_request: requestId,
-      p_decision: decision,
-      p_note: note.trim(),
-    });
+  const decision = (requestId: string, choice: 'approve' | 'reject', note: string) => ({
+    p_request: requestId,
+    p_decision: choice,
+    p_note: note.trim(),
+  });
   return {
     impact: (subjectId) =>
       call(ImpactSchema, 'admin_course_deletion_impact', { p_subject: subjectId }),
     list: () => call(AdminSchema, 'admin_course_deletions'),
-    approve: (requestId, note) => resolve(requestId, 'approve', note),
-    reject: (requestId, note) => resolve(requestId, 'reject', note),
+    approve: (requestId, note) =>
+      call(
+        z.enum(['approved', 'stale']),
+        'admin_resolve_course_deletion',
+        decision(requestId, 'approve', note),
+      ),
+    reject: (requestId, note) =>
+      call(Done, 'admin_resolve_course_deletion', decision(requestId, 'reject', note)),
     remove: (subjectId, reason) =>
       call(Done, 'admin_remove_course', { p_subject: subjectId, p_reason: reason.trim() }),
     restore: (subjectId) => call(Done, 'admin_restore_course', { p_subject: subjectId }),

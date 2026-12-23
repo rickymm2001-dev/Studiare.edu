@@ -138,9 +138,7 @@ function DeleteConfirm({
     >
       {impact ? (
         <div className="flex flex-col gap-1 text-sm">
-          <p className="font-semibold">
-            {courseDeletionText.counts(impact.activeStudents, impact.purchases, impact.openOrders)}
-          </p>
+          <p className="font-semibold">{courseDeletionText.counts(impact)}</p>
           {impact.openOrders > 0 ? <p>{copy.openWarning}</p> : null}
           {impact.hasRequest ? <p>{copy.hasRequest}</p> : null}
         </div>
@@ -249,9 +247,7 @@ function RequestItem({
         {copy.askedBy(request.requestedBy ?? copy.unknownPerson, showDate(request.createdAt))}
       </p>
       <p className="text-sm break-words">{copy.reason(request.reason)}</p>
-      <p className="text-sm">
-        {courseDeletionText.counts(request.activeStudents, request.purchases, request.openOrders)}
-      </p>
+      <p className="text-sm">{courseDeletionText.counts(request)}</p>
       {asking ? (
         <ConfirmPanel
           key={asking}
@@ -266,10 +262,14 @@ function RequestItem({
             setAsking(null);
           }}
           onConfirm={() => {
-            void run(() =>
-              approving ? api.approve(request.id, note) : api.reject(request.id, note),
-            ).then((good) => {
-              if (good) onDone(approving ? copy.approved(title) : copy.rejected(title));
+            let message = copy.rejected(title);
+            void run(async () => {
+              if (!approving) return api.reject(request.id, note);
+              const result = await api.approve(request.id, note);
+              if (result.ok) message = copy[result.value](title);
+              return result;
+            }).then((good) => {
+              if (good) onDone(message);
             });
           }}
         >

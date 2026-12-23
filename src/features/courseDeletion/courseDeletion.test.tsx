@@ -34,6 +34,7 @@ afterEach(() => {
 const { admin, instructor, reasonLabel, hints, failed } = courseDeletionText;
 const S1 = '11111111-1111-4111-8111-111111111111';
 const S2 = '22222222-2222-4222-8222-222222222222';
+const COUNTS = { activeStudents: 4, allCoursesStudents: 2, purchases: 7, openOrders: 1 };
 const LIST = panelsLaneText.instructor.subjects;
 
 function world() {
@@ -43,7 +44,7 @@ function world() {
   ];
   const fake = createFakeDeletionCloud({
     courses: () => courses,
-    counts: () => ({ activeStudents: 4, purchases: 7, openOrders: 1 }),
+    counts: () => COUNTS,
   });
   return {
     courses,
@@ -142,7 +143,7 @@ describe('el administrador', () => {
     expect(await screen.findByText(admin.requestsEmpty)).toBeInTheDocument();
     expect(screen.getByText(admin.removedEmpty)).toBeInTheDocument();
     await user.click(button(admin.button));
-    expect(await dialog().findByText(courseDeletionText.counts(4, 7, 1))).toBeInTheDocument();
+    expect(await dialog().findByText(courseDeletionText.counts(COUNTS))).toBeInTheDocument();
     expect(dialog().getByText(admin.openWarning)).toBeInTheDocument();
     const confirm = dialog().getByRole('button', { name: admin.confirm });
     await user.type(dialog().getByRole('textbox', { name: reasonLabel }), 'Ya no se da');
@@ -173,6 +174,27 @@ describe('el administrador', () => {
     await user.click(button(admin.restoreConfirm));
     expect(await screen.findByText(admin.restored('Anatomía'))).toBeInTheDocument();
     expect(w.courses[0]?.status).toBe('published');
+  });
+
+  it('si quien la envió ya no da el curso, dice que se cerró sola y no lo elimina', async () => {
+    const w = world();
+    await w.asOwner.request(S1, 'Se junta con otro');
+    const [course] = w.courses;
+    if (course) course.owner = 'otro';
+    const user = showAdmin(w);
+    await user.click(await screen.findByRole('button', { name: admin.approveFor('Anatomía') }));
+    await user.click(button(admin.approveConfirm));
+    expect(await screen.findByText(admin.stale('Anatomía'))).toBeInTheDocument();
+    expect(await screen.findByText(admin.requestsEmpty)).toBeInTheDocument();
+    expect(course?.status).toBe('published');
+  });
+
+  it('nunca dice 0 alumnos si alguien tiene todos los cursos', () => {
+    const none = { activeStudents: 0, allCoursesStudents: 0, purchases: 0, openOrders: 0 };
+    expect(courseDeletionText.counts(none)).toMatch(/^0 alumnos con acceso vigente,/);
+    const all = courseDeletionText.counts({ ...none, allCoursesStudents: 3 });
+    expect(all).toMatch(/^3 alumnos con acceso a todos los cursos,/);
+    expect(courseDeletionText.counts(COUNTS)).toContain('2 más con acceso a todos los cursos');
   });
 
   it('rechaza solo con una nota', async () => {

@@ -45,12 +45,14 @@ class Refusal extends Error {
 const invalid = (hint: string) => new Refusal('22023', hint);
 const notFound = () => new Refusal('42501', 'not_found');
 
+const STALE_NOTE = 'Se cerró sola porque quien la envió ya no da este curso.';
+
 const uuidOf = (kind: number, n: number) =>
   `8d${String(kind).padStart(6, '0')}-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 export function createFakeDeletionCloud({
   courses,
-  counts = () => ({ activeStudents: 0, purchases: 0, openOrders: 0 }),
+  counts = () => ({ activeStudents: 0, allCoursesStudents: 0, purchases: 0, openOrders: 0 }),
   canStudy = () => true,
   nameOf = (user) => user,
   now = () => new Date(),
@@ -103,8 +105,13 @@ export function createFakeDeletionCloud({
   const pendingOf = (subject: string) =>
     requests.find((one) => one.subject === subject && one.status === 'pending');
   const tally = (id: string) => {
-    const { activeStudents, purchases, openOrders } = counts(id);
-    return { active_students: activeStudents, purchases, open_orders: openOrders };
+    const { activeStudents, allCoursesStudents, purchases, openOrders } = counts(id);
+    return {
+      active_students: activeStudents,
+      all_courses_students: allCoursesStudents,
+      purchases,
+      open_orders: openOrders,
+    };
   };
   const tell = (
     session: FakeSession,
@@ -124,6 +131,14 @@ export function createFakeDeletionCloud({
       at: now().toISOString(),
       seen: false,
     });
+  };
+  /** Cierra la solicitud de quien ya no da el curso. Contesta si había una así */
+  const closeStale = (session: FakeSession, course: FakeCourse): boolean => {
+    const request = pendingOf(course.id);
+    if (!request || request.by === course.owner) return false;
+    request.status = 'rejected';
+    tell(session, request.by, 'rejected', course, STALE_NOTE);
+    return true;
   };
   const retire = (course: FakeCourse, reason: string, by: string, requested: boolean) => {
     if (removals.has(course.id)) throw invalid('course_removed');
@@ -183,14 +198,16 @@ export function createFakeDeletionCloud({
         if (!request) throw notFound();
         if (request.status !== 'pending') throw invalid('not_pending');
         const course = courseOf(request.subject);
+        if (approve && closeStale(session, course)) return 'stale';
         if (approve) retire(course, request.reason, session.user, true);
         request.status = approve ? 'approved' : 'rejected';
-        tell(session, request.by, request.status, course, note);
-        return null;
+        tell(session, approve ? course.owner : request.by, request.status, course, note);
+        return request.status;
       }
       case 'admin_remove_course': {
         const reason = textOf(args.p_reason, true) ?? '';
         const course = courseOf(args.p_subject);
+        closeStale(session, course);
         const request = pendingOf(course.id);
         retire(course, reason, session.user, request !== undefined);
         if (request) request.status = 'approved';

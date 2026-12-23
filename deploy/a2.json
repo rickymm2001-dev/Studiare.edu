@@ -444,7 +444,7 @@
     },
     {
       "file": "supabase/migrations/20270208000001_course_deletion.sql",
-      "note": "Eliminar cursos. El instructor lo pide, el administrador lo autoriza, lo elimina directo o lo restaura. Es un retiro que se deshace, no borra renglones ni toca órdenes, accesos o libros. Agrega course_deletion_requests, course_removals y course_deletion_log, sus funciones, el disparador subjects_removed_lock y el tipo de correo course_deletion_notice, que nace en pausa. Redefine open_course_checkout (parte de la de 20270204000001), admin_pending_counts y admin_panel_flags. Es idempotente. Escrita y sin aplicar. La bandera courseDeletion se prende después. Pide el sí de Ricardo"
+      "note": "Eliminar cursos. El instructor lo pide, el administrador lo autoriza, lo elimina directo o lo restaura. Es un retiro que se deshace, no borra renglones ni toca órdenes, accesos o libros. Agrega course_deletion_requests, course_removals y course_deletion_log, sus funciones, el disparador subjects_removed_lock y el tipo de correo course_deletion_notice, que nace en pausa. Redefine open_course_checkout (parte de la de 20270204000001) y admin_pending_counts. Si a la base le falta un requisito, falla diciendo cuál y no instala nada. Es idempotente. Escrita y sin aplicar. La bandera courseDeletion se prende después. Pide el sí de Ricardo"
     }
   ],
   "functions": [

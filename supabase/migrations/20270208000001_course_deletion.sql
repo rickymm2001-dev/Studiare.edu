@@ -32,7 +32,9 @@
 --   - open_course_checkout, igual a la de 20270204000001 con una revisión más. Una compra en espera con un curso eliminado
 --     contesta unavailable en vez de devolverse para seguir pagándola
 --   - admin_pending_counts deja de contar los cursos eliminados
---   - admin_panel_flags suma courseDeletion
+--
+-- Requisitos. Lo primero que corre es una revisión de lo que usa. Si a la base le falta algo, falla con su nombre y no
+-- instala nada. La bandera courseDeletion no está en admin_panel_flags, así que el panel no la puede prender
 --
 -- Lo que no hace
 --   - No toca órdenes, accesos, commission_ledger, credit_ledger, intentos de cuestionario ni devuelve dinero
@@ -42,9 +44,73 @@
 -- Fallas. 22023 con el hint reason_required, reason_too_long, already_requested, course_removed, not_removed, not_pending o
 -- invalid. Lo ajeno y lo que no existe contestan igual, 42501 con el hint not_found
 --
--- Es idempotente y no borra datos. Va después de 20270207000001_video_sweep.sql. Para deshacerla basta apagar la bandera
+-- Es idempotente y no borra datos. Va después de 20270204000002_credits_wait_for_refunds.sql. Para deshacerla basta apagar la bandera
 -- courseDeletion y restaurar antes los cursos eliminados. Si se quitan las tablas, primero hay que quitar el disparador
 -- subjects_removed_lock y volver a correr open_course_checkout y admin_pending_counts de sus migraciones anteriores
+
+-- ===================================================================== Requisitos
+-- open_course_checkout y admin_pending_counts se redefinen aquí completas. Sobre una base atrasada dejarían el cobro llamando a
+-- funciones que no existen, y plpgsql no avisa hasta que un alumno paga. Por eso se revisa antes de crear nada
+do $requisitos$
+declare
+  v_missing text[];
+  v_checkout text;
+begin
+  select array_agg(x.name order by x.name) into v_missing from (
+    -- Funciones, con sus argumentos
+    select 'public.' || f as name from unnest(array[
+      'is_admin()', 'is_active_device()', 'course_admin_gate()', 'instr_gate()', 'instr_deny()', 'instr_fail(text, text)',
+      'email_delivery_on(text)', 'enqueue_email(uuid, text, text, text, jsonb, timestamptz)', 'admin_pending_counts()',
+      'billing_flag(text)', 'course_cart_settings()', 'course_cart_lines(uuid, uuid[], text, uuid)',
+      'course_cart_close(uuid, text)', 'close_pending_order(uuid, text)', 'course_products_overlap(uuid, uuid)',
+      'coupon_guess_blocked(uuid)', 'coupon_pending_uses(uuid, uuid, uuid)', 'coupon_student_answer(uuid, jsonb)',
+      'credit_apply_to_lines(uuid, jsonb, uuid, numeric)', 'credit_reserve_for_checkout(uuid)',
+      'course_checkout_json(uuid, boolean)', 'open_course_checkout(uuid, uuid[], text, text, bigint, boolean)',
+      'settle_course_checkout(uuid, timestamptz, text, bigint, text, text, jsonb)',
+      -- Las que nacieron en 20270201000001, 20270204000001 y 20270204000002. Dicen que esas migraciones ya corrieron
+      'order_incident_alert_attend(bigint, uuid)', 'close_stale_instant_checkouts()',
+      'credit_split(bigint[], bigint, numeric, bigint, bigint)', 'credit_opens_at(timestamptz, timestamptz, jsonb)'
+    ]) as f
+    where to_regprocedure('public.' || f) is null
+    union all
+    -- Tablas con las columnas que se leen o se escriben. Sin la tabla faltan todas
+    select 'public.' || t.name || '.' || c
+    from (values
+      ('subjects', array['id', 'title', 'instructor_id', 'status']),
+      ('blocks', array['id', 'subject_id', 'status']),
+      ('lessons', array['id', 'block_id', 'status']),
+      ('products', array['id', 'subject_id', 'block_id', 'lesson_id']),
+      ('profiles', array['id', 'alias']),
+      ('access_grants', array['user_id', 'scope', 'subject_id', 'block_id', 'lesson_id', 'order_id', 'source',
+        'starts_at', 'ends_at', 'revoked_at']),
+      ('orders', array['id', 'user_id', 'product_id', 'price_id', 'list_price_mxn', 'credits_applied_mxn',
+        'discount_mxn', 'charged_mxn', 'method', 'status', 'provider', 'checkout_id', 'checkout_session_id',
+        'coupon_id', 'created_at']),
+      ('course_checkouts', array['id', 'user_id', 'method', 'provider', 'status', 'coupon_id', 'list_total_mxn',
+        'discount_total_mxn', 'credits_total_mxn', 'charged_total_mxn', 'checkout_session_id', 'created_at', 'paid_at']),
+      ('coupons', array['id', 'code', 'max_per_user']),
+      ('coupon_redemptions', array['coupon_id', 'user_id']),
+      ('email_kinds', array['kind', 'description']),
+      ('platform_settings', array['key', 'value'])
+    ) as t (name, cols), unnest(t.cols) as c
+    where not exists (
+      select 1 from pg_attribute a
+      where a.attrelid = to_regclass('public.' || t.name) and a.attname = c and a.attnum > 0 and not a.attisdropped)
+  ) x;
+  if v_missing is not null then
+    raise exception 'No se instaló eliminar cursos. A esta base le falta %', array_to_string(v_missing, ', ')
+      using hint = 'Aplica primero las migraciones anteriores, hasta 20270204000002_credits_wait_for_refunds.sql';
+  end if;
+  -- 20270201000001 y 20270204000001 cambiaron open_course_checkout sin cambiar sus argumentos. Se reconocen por lo que
+  -- agregaron, can_replace y la compra en 0 que se devuelve otra vez
+  select p.prosrc into v_checkout from pg_proc p
+    where p.oid = to_regprocedure('public.open_course_checkout(uuid, uuid[], text, text, bigint, boolean)');
+  if strpos(v_checkout, '''can_replace''') = 0 or strpos(v_checkout, 'course_checkout_json(v_free') = 0 then
+    raise exception 'No se instaló eliminar cursos. open_course_checkout es de una versión anterior a 20270204000001'
+      using hint = 'Aplica primero 20270201000001, 20270204000001 y 20270204000002, en ese orden';
+  end if;
+end
+$requisitos$;
 
 -- ===================================================================== Tablas
 create table if not exists public.course_deletion_requests (
@@ -92,7 +158,7 @@ create table if not exists public.course_deletion_log (
   )),
   subject_id uuid not null,
   subject_title text not null check (char_length(subject_title) <= 120),
-  -- A quién se le avisa. El que lo pidió o, sin solicitud, el instructor del curso en ese momento
+  -- A quién se le avisa. En lo que cambia el curso, su instructor en ese momento. En un rechazo, quien lo pidió
   instructor_id uuid,
   request_id uuid,
   -- El motivo de quien lo pide o lo elimina, o la nota de quien decide
@@ -120,8 +186,9 @@ drop trigger if exists course_deletion_log_no_truncate on public.course_deletion
 create trigger course_deletion_log_no_truncate before truncate on public.course_deletion_log
   for each statement execute function public.course_deletion_log_append_only();
 
--- Permisos de las tablas. Con sesión solo se leen, y las políticas dicen qué renglones. Nadie las escribe por la API, tampoco
--- la llave de servicio. Todo pasa por las funciones
+-- Permisos de las tablas. Con sesión solo las lee un administrador. El instructor ve lo suyo con instr_course_deletions, que
+-- no trae decided_by, porque quién del equipo decidió no es asunto suyo. Nadie las escribe por la API, tampoco la llave de
+-- servicio. Todo pasa por las funciones
 alter table public.course_deletion_requests enable row level security;
 alter table public.course_removals enable row level security;
 alter table public.course_deletion_log enable row level security;
@@ -132,8 +199,7 @@ grant select on public.course_deletion_requests, public.course_removals, public.
 
 drop policy if exists course_deletion_requests_select on public.course_deletion_requests;
 create policy course_deletion_requests_select on public.course_deletion_requests for select to authenticated
-  using ((select public.is_active_device())
-    and ((select public.is_admin()) or requested_by = (select auth.uid())));
+  using ((select public.is_active_device()) and (select public.is_admin()));
 drop policy if exists course_removals_select on public.course_removals;
 create policy course_removals_select on public.course_removals for select to authenticated
   using ((select public.is_active_device()) and (select public.is_admin()));
@@ -221,24 +287,49 @@ begin
 end;
 $$;
 
--- A cuántos toca. Personas con acceso vigente a algo del curso, compras pagadas y compras en espera de pago
+-- La solicitud en espera de quien ya no da el curso no vale. Se rechaza sola con su motivo y se le avisa a quien la envió.
+-- Contesta si había una así. Quien la llama ya tiene bloqueado el renglón del curso
+create or replace function public.course_deletion_close_stale(p_subject uuid, p_owner uuid) returns boolean
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  q public.course_deletion_requests%rowtype;
+  v_note constant text := 'Se cerró sola porque quien la envió ya no da este curso.';
+begin
+  select * into q from public.course_deletion_requests
+    where subject_id = p_subject and status = 'pending' and requested_by is distinct from p_owner for update;
+  if not found then
+    return false;
+  end if;
+  update public.course_deletion_requests
+    set status = 'rejected', decided_at = now(), decided_by = auth.uid(), decision_note = v_note where id = q.id;
+  perform public.course_deletion_note('rejected', q.subject_id, q.subject_title, q.requested_by, q.id, v_note);
+  return true;
+end;
+$$;
+
+-- A cuántos toca. Personas con acceso vigente a algo del curso, las que además lo ven porque tienen acceso a todos los cursos
+-- (sin repetir a las primeras), compras pagadas y compras en espera de pago
 create or replace function public.course_deletion_counts(p_subject uuid) returns jsonb
 language sql stable security definer set search_path = public, pg_temp as $$
   with course_blocks as (
     select b.id from public.blocks b where b.subject_id = p_subject
   ), course_lessons as (
     select l.id from public.lessons l where l.block_id in (select id from course_blocks)
+  ), live as (
+    select g.user_id, bool_or(g.scope <> 'all_courses') as direct
+    from public.access_grants g
+    where g.revoked_at is null and g.starts_at <= now() and g.ends_at > now()
+      and (g.scope = 'all_courses' or g.subject_id = p_subject or g.block_id in (select id from course_blocks)
+        or g.lesson_id in (select id from course_lessons))
+    group by g.user_id
   ), course_products as (
     select p.id from public.products p
     where p.subject_id = p_subject or p.block_id in (select id from course_blocks)
       or p.lesson_id in (select id from course_lessons)
   )
   select jsonb_build_object(
-    'active_students', (
-      select count(distinct g.user_id) from public.access_grants g
-      where g.revoked_at is null and g.starts_at <= now() and g.ends_at > now()
-        and (g.subject_id = p_subject or g.block_id in (select id from course_blocks)
-          or g.lesson_id in (select id from course_lessons))),
+    'active_students', (select count(*) from live where direct),
+    'all_courses_students', (select count(*) from live where not direct),
     'purchases', (
       select count(*) from public.orders o
       where o.status = 'paid' and o.product_id in (select id from course_products)),
@@ -259,9 +350,15 @@ begin
   return case when tg_op = 'DELETE' then old else new end;
 end;
 $$;
-drop trigger if exists subjects_removed_lock on public.subjects;
-create trigger subjects_removed_lock before update of status or delete on public.subjects
-  for each row execute function public.subjects_removed_lock();
+-- Crear el disparador bloquea subjects un momento. Si otra operación la tiene ocupada, falla a los 3 segundos en vez de dejar
+-- en fila a toda la página. Va dentro de un bloque para que el límite valga aunque el archivo se corra sin transacción
+do $$
+begin
+  set local lock_timeout = '3s';
+  drop trigger if exists subjects_removed_lock on public.subjects;
+  create trigger subjects_removed_lock before update of status or delete on public.subjects
+    for each row execute function public.subjects_removed_lock();
+end $$;
 
 -- ===================================================================== El instructor
 create or replace function public.instr_request_course_deletion(p_subject uuid, p_reason text) returns uuid
@@ -403,12 +500,15 @@ begin
 end;
 $$;
 
--- Autoriza (approve) o rechaza (reject). Rechazar pide una nota. Autorizar elimina el curso con el motivo de la solicitud
+-- Autoriza (approve) o rechaza (reject). Rechazar pide una nota. Autorizar elimina el curso con el motivo de la solicitud, y
+-- solo si quien la envió todavía lo da. Contesta approved, rejected o stale. Con stale el curso sigue igual y la solicitud
+-- queda rechazada. No es una falla, porque una falla desharía ese cierre
 create or replace function public.admin_resolve_course_deletion(p_request uuid, p_decision text, p_note text default null)
-returns void
+returns text
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   q public.course_deletion_requests%rowtype;
+  v_owner uuid;
   v_subject uuid;
   v_note text;
 begin
@@ -422,24 +522,33 @@ begin
     perform public.instr_deny();
   end if;
   -- Siempre el curso antes que la solicitud, igual que las demás, para que dos a la vez no se traben
-  perform 1 from public.subjects where id = v_subject for update;
+  select instructor_id into v_owner from public.subjects where id = v_subject for update;
   select * into q from public.course_deletion_requests where id = p_request for update;
   if q.status <> 'pending' then
     perform public.instr_fail('La solicitud ya no está pendiente', 'not_pending');
   end if;
   if p_decision = 'approve' then
+    if public.course_deletion_close_stale(q.subject_id, v_owner) then
+      return 'stale';
+    end if;
     perform public.course_remove_core(q.subject_id, q.reason, q.id);
   end if;
   update public.course_deletion_requests
     set status = case when p_decision = 'approve' then 'approved' else 'rejected' end,
       decided_at = now(), decided_by = auth.uid(), decision_note = v_note
     where id = q.id;
-  perform public.course_deletion_note(case when p_decision = 'approve' then 'approved' else 'rejected' end,
-    q.subject_id, q.subject_title, q.requested_by, q.id, v_note);
+  -- Lo que cambia el curso se le avisa a quien lo da hoy. Un rechazo, a quien lo pidió
+  if p_decision = 'approve' then
+    perform public.course_deletion_note('approved', q.subject_id, q.subject_title, v_owner, q.id, v_note);
+    return 'approved';
+  end if;
+  perform public.course_deletion_note('rejected', q.subject_id, q.subject_title, q.requested_by, q.id, v_note);
+  return 'rejected';
 end;
 $$;
 
--- Eliminar sin solicitud. Si había una en espera queda autorizada con esta decisión, para que no se quede colgada
+-- Eliminar sin solicitud. Si había una en espera de quien da el curso queda autorizada con esta decisión, para que no se quede
+-- colgada. La de quien ya no lo da se cierra aparte. El aviso va a quien lo da hoy
 create or replace function public.admin_remove_course(p_subject uuid, p_reason text) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -453,6 +562,7 @@ begin
   if not found then
     perform public.instr_deny();
   end if;
+  perform public.course_deletion_close_stale(p_subject, v.instructor_id);
   select id into v_request from public.course_deletion_requests
     where subject_id = p_subject and status = 'pending' for update;
   perform public.course_remove_core(p_subject, v_reason, v_request);
@@ -505,18 +615,6 @@ begin
                    where b.subject_id = s.id and l.status = 'pending')))
   );
 end;
-$$;
-
--- Definición vigente en 20270205000001_student_dates.sql. Suma courseDeletion
-create or replace function public.admin_panel_flags() returns text[]
-language sql immutable set search_path = public, pg_temp as $$
-  select array[
-    'googleSignIn', 'appleSignIn', 'guidedTour', 'emailReminders', 'deckCatalogCloud', 'productAnalytics',
-    'errorMonitoring', 'courseArea', 'inviteArea', 'referralRewards', 'courseReviews', 'courseBooking',
-    'courseSupport', 'coursePlans', 'courseCart', 'courseMercadoPago', 'courseWallets', 'instructorProfiles',
-    'lessonTranscript', 'partialExam', 'blog', 'courseWaitlist', 'alumniReviews', 'fileCards', 'landingInstructors',
-    'studentDates', 'courseDeletion'
-  ]::text[]
 $$;
 
 -- ===================================================================== El alumno
@@ -799,7 +897,7 @@ begin
   foreach f in array array[
     'course_deletion_log_append_only()', 'subjects_removed_lock()', 'course_is_removed(uuid)', 'course_of_product(uuid)',
     'course_deletion_reason(text, boolean)', 'course_deletion_note(text, uuid, text, uuid, uuid, text)',
-    'course_remove_core(uuid, text, uuid)', 'course_deletion_counts(uuid)', 'admin_panel_flags()'
+    'course_remove_core(uuid, text, uuid)', 'course_deletion_counts(uuid)', 'course_deletion_close_stale(uuid, uuid)'
   ] loop
     execute format('revoke all on function public.%s from public, anon, authenticated, service_role', f);
   end loop;
@@ -819,7 +917,7 @@ revoke all on function public.open_course_checkout(uuid, uuid[], text, text, big
   from public, anon, authenticated, service_role;
 grant execute on function public.open_course_checkout(uuid, uuid[], text, text, bigint, boolean) to service_role;
 
--- Comprobación. Debe dar true, false, false, true y true
+-- Comprobación. Debe dar true, false, false y true
 select
   (select bool_and(c.relrowsecurity) from pg_class c where c.oid in ('public.course_deletion_requests'::regclass,
     'public.course_removals'::regclass, 'public.course_deletion_log'::regclass)) as tablas_con_seguridad_por_fila,
@@ -830,5 +928,4 @@ select
   has_table_privilege('authenticated', 'public.course_deletion_log', 'insert, update, delete')
     or has_table_privilege('authenticated', 'public.course_removals', 'insert, update, delete')
     or has_table_privilege('authenticated', 'public.course_deletion_requests', 'insert, update, delete') as se_escribe_directo,
-  exists (select 1 from public.email_kinds where kind = 'course_deletion_notice') as tipo_de_correo,
-  'courseDeletion' = any (public.admin_panel_flags()) as bandera_en_el_panel;
+  exists (select 1 from public.email_kinds where kind = 'course_deletion_notice') as tipo_de_correo;
