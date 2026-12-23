@@ -30,7 +30,7 @@ test('el instructor solicita eliminar su curso y puede cancelar', async ({
   await send.click();
   await expect(page.getByText(instructor.sent)).toBeVisible();
   expect(course.status).toBe('published');
-  await page.goto(panelsNav.paths.instructor);
+  await page.goto(panelsNav.paths.instructorCourses);
   await expect(page.getByText(instructor.badgePending)).toBeVisible();
   await page.goto(panelsLaneText.instructor.subjectPath(IDS.subjectOne));
   await page.getByRole('button', { name: instructor.withdraw }).click();
