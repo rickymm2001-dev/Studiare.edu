@@ -6,6 +6,7 @@ import type { EnarmDb } from '../db/database';
 import { createDexieRepositories } from '../repos/dexie/createRepositories';
 import { emptySyncState } from '../schemas/sync';
 import { freshDb, makeUser, newId } from '../testing/fixtures';
+import { deleteManualDeck } from './manualDecks';
 import { saveOutline } from './outlines';
 import {
   ensureCourseDecks,
@@ -150,6 +151,42 @@ describe('lessonStudy', () => {
     await saveOutline(api, user, { outlineId: empty.id, nodes: own }, NOW);
     expect((await ensureLessonOutline(api, user, ctx, NOW)).id).toBe(empty.id);
     expect(await api.repos.outlines.get(written.id)).toEqual(written);
+  });
+
+  it('el apunte recuperado cuyo mazo se borró pasa al mazo de la clase y se puede guardar', async () => {
+    const { api } = setup();
+    const user = makeUser();
+    const first = await ensureLessonOutline(api, user, ctx, NOW);
+    const nodes = [
+      { id: newId(), text: 'La glucólisis ocurre en el citosol', children: [] },
+      { id: newId(), text: 'Glucólisis :: Citosol', children: [] },
+    ];
+    await saveOutline(api, user, { outlineId: first.id, nodes }, NOW);
+    const cardIds = (await api.repos.cards.listAll()).map((card) => card.id).sort();
+    expect(cardIds.length).toBeGreaterThan(0);
+    await api.repos.syncState.put(emptySyncState(user.id, 'auth-1'));
+    // Mis cursos sale repetido y el alumno borra el viejo, con todo lo que cuelga de él
+    await deleteManualDeck(api, user, lessonStudyIds(user.id, ctx).rootDeckId, NOW);
+
+    const later = new Date(NOW.getTime() + 1000);
+    const opened = await ensureLessonOutline(api, user, ctx, later);
+    const { lessonDeckId } = lessonStudyIds('auth-1', ctx);
+    expect(opened).toMatchObject({ id: first.id, deckId: lessonDeckId, nodes });
+    expect(await ensureLessonOutline(api, user, ctx, later)).toEqual(opened);
+
+    const more = [...nodes, { id: newId(), text: 'Y no usa oxígeno', children: [] }];
+    const { outline } = await saveOutline(
+      api,
+      user,
+      { outlineId: opened.id, nodes: more, expectedUpdatedAt: opened.updatedAt },
+      later,
+    );
+    expect(outline.nodes).toEqual(more);
+    // Ni apuntes ni tarjetas de más, y las tarjetas siguen con su ID en el mazo vigente
+    expect(await api.repos.outlines.listAll()).toHaveLength(1);
+    const cards = await api.repos.cards.listAll();
+    expect(cards.map((card) => card.id).sort()).toEqual(cardIds);
+    expect(cards.every((card) => card.deckId === lessonDeckId && !card.deletedAt)).toBe(true);
   });
 
   it('no toma como suyo el apunte de otra clase, de otro alumno ni uno borrado', async () => {

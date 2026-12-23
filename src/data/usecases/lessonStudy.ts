@@ -25,7 +25,7 @@ import {
   type DraftError,
   type NoteDraft,
 } from './manualDecks';
-import { withOutlineLock } from './outlines';
+import { moveOutline, withOutlineLock } from './outlines';
 
 type Api = Pick<DataApi, 'repos'>;
 type Actor = Pick<User, 'id'>;
@@ -160,7 +160,8 @@ async function writtenLessonOutline(
 
 /**
  * El apunte de la clase, con materia libre y colgado del mazo de la clase. Repetir no crea nada. Si el de la cuenta
- * no tiene texto y hay otro de la misma clase que sí, se abre ese. Nada se mueve ni se borra
+ * no tiene texto y hay otro de la misma clase que sí, se abre ese. Si el mazo del recuperado ya no existe, pasa al de la clase, porque sin mazo no se puede
+ * guardar. Nada se borra
  */
 export async function ensureLessonOutline(
   api: Api,
@@ -170,7 +171,7 @@ export async function ensureLessonOutline(
 ): Promise<Outline> {
   const { lessonDeckId } = await ensureCourseDecks(api, user, ctx, now);
   const { outlineId } = lessonStudyIds(await errorOwnerKey(api, user.id), ctx);
-  return withOutlineLock(outlineId, async () => {
+  const outline = await withOutlineLock(outlineId, async () => {
     const found = await api.repos.outlines.getRaw(outlineId);
     const live = found && isLive(found) ? found : undefined;
     if (live && hasWrittenText(live.nodes)) return live;
@@ -199,6 +200,9 @@ export async function ensureLessonOutline(
       deletedAt: null,
     });
   });
+  // Fuera del candado del apunte de la cuenta, porque moveOutline toma el del recuperado
+  if (outline.id === outlineId || (await api.repos.decks.get(outline.deckId))) return outline;
+  return (await moveOutline(api, user, outline.id, lessonDeckId, now)).outline;
 }
 
 export type SaveResult = { ok: true; note: Note } | { ok: false; error: DraftError };
