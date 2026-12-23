@@ -8,6 +8,7 @@ import { jwtRole } from '../cloud/keyRole';
 import type { EnarmDb } from '../db/database';
 import { createDexieRepositories } from '../repos/dexie/createRepositories';
 import type { Account } from '../schemas/people';
+import { emptySyncState } from '../schemas/sync';
 import { makeFakeCloud, type FakeCloud } from '../testing/fakeCloud';
 import { freshDb } from '../testing/fixtures';
 import { EMPTY_DETAILS, findAccountByEmail, registerAccount, updateAccount } from './account';
@@ -19,6 +20,7 @@ import {
   pushLocalAccount,
   resolveCloudSignup,
 } from './cloudLink';
+import { errorOwnerKey } from './errorCards';
 import { acceptedNoticeVersion, currentConsents } from './profile';
 
 const openDbs: EnarmDb[] = [];
@@ -168,6 +170,17 @@ describe('unir la cuenta de la nube con el perfil local', () => {
       userId: linked.userId,
       created: false,
     });
+  });
+
+  it('deja escrita la cuenta al unirla, y así el apunte de una clase no cambia de ID al sincronizar', async () => {
+    const { api } = setup();
+    const { userId } = await linkCloudIdentity(api, identity);
+    expect(await errorOwnerKey(api, userId)).toBe(identity.authId);
+    // Volver a unirla no reinicia el avance
+    const progress = { ...emptySyncState(userId, identity.authId), recordsCursor: 7 };
+    await api.repos.syncState.put(progress);
+    await linkCloudIdentity(api, identity);
+    expect(await api.repos.syncState.get(userId)).toEqual(progress);
   });
 
   it('un perfil que nace sin formulario no acepta el aviso por la persona ni confirma su edad (B9)', async () => {

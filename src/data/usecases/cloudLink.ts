@@ -33,6 +33,7 @@ import type { PendingSignup } from '@/data/cloud/pendingSignup';
 import { ConsentPurposeSchema } from '@/data/schemas/common';
 import { ACCOUNT_DETAIL_KEYS, ConsentSchema, type Account } from '@/data/schemas/people';
 import { newId } from '@/data/ids';
+import { ensureSyncState } from '@/data/sync/syncStateFor';
 import { EMPTY_DETAILS, findAccountByEmail, registerAccount, sameAvatarChoice } from './account';
 import { acceptedNoticeVersion } from './profile';
 
@@ -70,6 +71,18 @@ export async function linkCloudIdentity(
   api: Api,
   identity: CloudIdentity,
   signup: PendingSignup | null = null,
+): Promise<LinkedProfile> {
+  const linked = await findOrCreateProfile(api, identity, signup);
+  // Desde aquí el perfil ya sabe su cuenta, antes de abrir la sesión. Así el apunte de una clase nace con el mismo
+  // ID que tendrá después de sincronizar
+  await ensureSyncState(api, linked.userId, identity.authId);
+  return linked;
+}
+
+async function findOrCreateProfile(
+  api: Api,
+  identity: CloudIdentity,
+  signup: PendingSignup | null,
 ): Promise<LinkedProfile> {
   const existing = await findAccountByEmail(api, identity.email);
   if (existing) return { userId: existing.userId, created: false };

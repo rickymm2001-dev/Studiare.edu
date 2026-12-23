@@ -32,9 +32,10 @@ import { mergeParallelOutline } from '@/engines/outlineMerge';
 import type { DataApi } from '../context';
 import { newId } from '../ids';
 import type { AppEvent } from '../schemas/events';
-import { emptySyncState, type SyncState } from '../schemas/sync';
+import type { SyncState } from '../schemas/sync';
 import { recordEventOnce } from '../usecases/recordEvent';
 import { reconcileProfile, touchesProfile } from './reconcileProfile';
+import { ensureSyncState } from './syncStateFor';
 import { SyncTransportError, type SyncFailure, type SyncTransport } from './transport';
 
 /**
@@ -117,14 +118,6 @@ async function serverOpensOutlines(deps: SyncDeps): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-async function loadState(api: Api, userId: string, authId: string): Promise<SyncState> {
-  const saved = await api.repos.syncState.get(userId);
-  if (saved?.authId === authId) return saved;
-  const fresh = emptySyncState(userId, authId);
-  await api.repos.syncState.put(fresh);
-  return fresh;
 }
 
 /** Lo que este navegador tiene hoy de un registro, con las marcas de borrado incluidas */
@@ -495,7 +488,7 @@ export async function runSync(deps: SyncDeps): Promise<SyncResult> {
     const fromServer = new Map<string, string>();
     const eventsOnServer = new Set<string>();
 
-    let state = await loadState(deps.api, deps.userId, deps.authId);
+    let state = await ensureSyncState(deps.api, deps.userId, deps.authId);
     state = await pullRecords(deps, state, counts, fromServer);
     const pulled = await pullEvents(deps, state, counts, eventsOnServer);
     state = pulled.state;
@@ -514,7 +507,7 @@ export async function runSync(deps: SyncDeps): Promise<SyncResult> {
       if (!(error instanceof SyncTransportError) || error.failure !== 'quota') throw error;
       quota = error;
       // pushRecords deja guardado lo que alcanzó a subir, y de ahí sigue la bitácora
-      state = await loadState(deps.api, deps.userId, deps.authId);
+      state = await ensureSyncState(deps.api, deps.userId, deps.authId);
     }
     state = await pushEvents(deps, state, counts, eventsOnServer, now);
     if (quota) {

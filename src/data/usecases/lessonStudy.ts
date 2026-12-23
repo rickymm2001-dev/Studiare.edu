@@ -7,6 +7,7 @@
 // Lo que cambia respecto al contrato del documento es que cada función recibe api y user primero,
 // como el resto de los casos de uso, porque sin ellos no hay base ni clave de dueño.
 import { stableUlid } from '@/demo/stableId';
+import { hasWrittenText } from '../../engines/outlineMerge';
 import { pruneMoments, withMoment, type LessonMoment } from '../../engines/lessonMoments';
 import { subjectTags, type OutlineSubject } from '../../engines/outline';
 import type { DataApi } from '../context';
@@ -137,7 +138,30 @@ export async function ensureCourseDecks(
   return { courseDeckId: ids.courseDeckId, lessonDeckId: ids.lessonDeckId };
 }
 
-/** El apunte de la clase, con materia libre y colgado del mazo de la clase. Repetir no crea nada */
+/**
+ * Un apunte con texto de esa clase que nació con otra clave de dueño, en este dispositivo antes de saber la cuenta o
+ * en otro. Se reconoce por su clase y no por su ID. Si hay varios, el más antiguo, igual en todos los dispositivos
+ */
+async function writtenLessonOutline(
+  api: Api,
+  user: Actor,
+  lessonId: string,
+): Promise<Outline | undefined> {
+  const written = (await api.repos.outlines.list()).filter(
+    (outline) =>
+      outline.ownerId === user.id &&
+      outline.lesson?.lessonId === lessonId &&
+      hasWrittenText(outline.nodes),
+  );
+  return written.sort(
+    (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+  )[0];
+}
+
+/**
+ * El apunte de la clase, con materia libre y colgado del mazo de la clase. Repetir no crea nada. Si el de la cuenta
+ * no tiene texto y hay otro de la misma clase que sí, se abre ese. Nada se mueve ni se borra
+ */
 export async function ensureLessonOutline(
   api: Api,
   user: Actor,
@@ -148,7 +172,11 @@ export async function ensureLessonOutline(
   const { outlineId } = lessonStudyIds(await errorOwnerKey(api, user.id), ctx);
   return withOutlineLock(outlineId, async () => {
     const found = await api.repos.outlines.getRaw(outlineId);
-    if (found && isLive(found)) return found;
+    const live = found && isLive(found) ? found : undefined;
+    if (live && hasWrittenText(live.nodes)) return live;
+    const written = await writtenLessonOutline(api, user, ctx.lessonId);
+    if (written) return written;
+    if (live) return live;
     const stamp = now.toISOString();
     // Uno borrado revive sin líneas ni minutos. Si las líneas vuelven, sus notas reviven por ID
     return api.repos.outlines.put({
@@ -422,8 +450,11 @@ export async function findLessonStudy(
   );
   const [first, ...rest] = found;
   if (!first) return { outlineId: null, deckId: null, cardCount: 0, noteLines: 0 };
+  // El apunte es el mismo que abre ensureLessonOutline
+  const written =
+    first.noteLines > 0 ? undefined : await writtenLessonOutline(api, user, ctx.lessonId);
   // La primera clave manda en los ids. Lo que se cuenta suma lo de las dos
-  return rest.reduce(
+  const all = rest.reduce(
     (all, other) => ({
       outlineId: all.outlineId ?? other.outlineId,
       deckId: all.deckId ?? other.deckId,
@@ -432,4 +463,5 @@ export async function findLessonStudy(
     }),
     first,
   );
+  return written ? { ...all, outlineId: written.id, noteLines: writtenLines(written.nodes) } : all;
 }

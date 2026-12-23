@@ -125,6 +125,52 @@ describe('lessonStudy', () => {
     expect(outline.deckId).toBe(lessonStudyIds(user.id, ctx).lessonDeckId);
   });
 
+  // El apunte pudo nacer antes de que este navegador supiera la cuenta. La clave del dueño cambia y con ella el ID
+  it('el apunte escrito antes de conocer la cuenta sigue siendo el de la clase al volver', async () => {
+    const { api } = setup();
+    const user = makeUser();
+    const first = await ensureLessonOutline(api, user, ctx, NOW);
+    const nodes = [{ id: newId(), text: 'La glucólisis ocurre en el citosol', children: [] }];
+    const { outline: written } = await saveOutline(api, user, { outlineId: first.id, nodes }, NOW);
+    await api.repos.syncState.put(emptySyncState(user.id, 'auth-1'));
+    expect(await ensureLessonOutline(api, user, ctx, NOW)).toEqual(written);
+
+    // También si al volver ya se había creado el vacío de la cuenta, como pasaba antes de este arreglo
+    const empty = {
+      ...first,
+      id: lessonStudyIds('auth-1', ctx).outlineId,
+      createdAt: new Date(NOW.getTime() + 9).toISOString(),
+    };
+    await api.repos.outlines.put(empty);
+    expect(await ensureLessonOutline(api, user, ctx, NOW)).toEqual(written);
+    expect((await findLessonStudy(api, user, ctx)).outlineId).toBe(written.id);
+
+    // Con texto en el de la cuenta manda ese, y el otro se queda como está
+    const own = [{ id: newId(), text: 'Escrito después', children: [] }];
+    await saveOutline(api, user, { outlineId: empty.id, nodes: own }, NOW);
+    expect((await ensureLessonOutline(api, user, ctx, NOW)).id).toBe(empty.id);
+    expect(await api.repos.outlines.get(written.id)).toEqual(written);
+  });
+
+  it('no toma como suyo el apunte de otra clase, de otro alumno ni uno borrado', async () => {
+    const { api } = setup();
+    const user = makeUser();
+    const other = makeUser();
+    const nodes = [{ id: newId(), text: 'Otra cosa', children: [] }];
+    const write = async (owner: typeof user, lessonId: string) => {
+      const { id } = await ensureLessonOutline(api, owner, { ...ctx, lessonId }, NOW);
+      return (await saveOutline(api, owner, { outlineId: id, nodes }, NOW)).outline;
+    };
+    await write(user, '11111111-1111-4111-8111-111111111111');
+    await write(other, ctx.lessonId);
+    const gone = await write(user, ctx.lessonId);
+    await api.repos.outlines.put({ ...gone, deletedAt: NOW.toISOString() });
+    await api.repos.syncState.put(emptySyncState(user.id, 'auth-1'));
+    const outline = await ensureLessonOutline(api, user, ctx, NOW);
+    expect(outline.id).toBe(lessonStudyIds('auth-1', ctx).outlineId);
+    expect(outline.nodes).toEqual([]);
+  });
+
   it('el apunte vacío nace con la fecha más vieja, para que nunca pise al de la nube', async () => {
     const { api } = setup();
     const outline = await ensureLessonOutline(api, makeUser(), ctx, NOW);
