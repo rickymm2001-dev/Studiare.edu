@@ -127,10 +127,8 @@ test.describe('Cuentas y acceso', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: access.completeSignup.title }),
     ).toBeVisible({ timeout: 60_000 });
-    await page.getByLabel(t.onboarding.alias, { exact: true }).fill('Ricardo');
     await page.getByLabel(t.account.targetSpecialty).selectOption('pediatrics');
     await page.getByLabel(access.signup.heardFrom.label).selectOption('instagram');
-    await page.getByLabel(access.signup.heardFrom.code).fill('ANA_2026');
     await page.getByLabel(access.signup.adultAccept(18)).check();
     await page.getByLabel(t.onboarding.privacyAccept).check();
     await shot(page, '03-completa-tu-registro', project);

@@ -1,49 +1,44 @@
 // Completa tu registro (B9 del plan del cambio). Un perfil que nació sin formulario, por ejemplo al entrar
 // por primera vez desde Ya tengo cuenta con el correo o con Google, todavía no confirmó su edad ni aceptó
-// el aviso. Antes de seguir lo hace aquí, con su alias, su nombre completo y su universidad si los quiere dar,
-// la especialidad que busca, cómo nos conoció y los permisos opcionales, igual que en el registro. Hasta guardar no se sube nada a la nube. Si no quiere,
-// sale.
-import { LogOut, UserCheck } from 'lucide-react';
+// el aviso. Antes de seguir lo hace aquí, con su nombre completo y su universidad si los quiere dar, la
+// especialidad que busca, cómo nos conoció y los permisos opcionales. El alias no se pide, el perfil conserva el que
+// tiene y se cambia en Configuración. Hasta guardar no se sube nada a la nube. Si no quiere, sale. El diseño es el de
+// las pantallas de entrada (AuthFrame), sin barra ni dock (AppShell)
 import { useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
 import { useAccess } from '@/app/accessState';
 import { useCloud } from '@/app/cloudState';
-import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { usePreferences } from '@/app/preferences';
 import { useSignOut } from '@/app/signOut';
 import { screenPath } from '@/app/screens';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
+import { MINIMUM_AGE } from '@/config/signup';
 import { signupMethodOf } from '@/data/analytics/catalog';
 import { trackSignupCompleted } from '@/data/analytics/control';
 import { recordPrivacyAcceptance } from '@/data/cloud/account';
 import { loadCloud } from '@/data/cloud/client';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
-import type { Account, User } from '@/data/schemas/people';
+import { ACCOUNT_TEXT_MAX, type Account, type User } from '@/data/schemas/people';
 import { completeSignup } from '@/data/usecases/account';
-import { PLACEHOLDER_ALIAS } from '@/data/usecases/cloudLink';
-import { decideAllConsents, updateProfile } from '@/data/usecases/profile';
+import { decideAllConsents } from '@/data/usecases/profile';
 import { markTourPending } from '@/features/tour/steps';
+import { consentTexts } from '@/i18n/consents';
 import { t } from '@/i18n/es-MX';
 import { legalText } from '@/i18n/legal';
 import { Button } from '@/ui/components/button';
-import { Card } from '@/ui/components/card';
 import { CheckboxField, TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
+import { HeardFromFields, TargetSpecialtyField } from '../shared/SignupFields';
 import {
-  AdultConfirmField,
-  HeardFromFields,
-  IdentityFields,
-  OptionalConsentsFields,
-  TargetSpecialtyField,
-} from '../shared/SignupFields';
-import {
+  CONSENT_PURPOSES,
   EMPTY_HEARD_FROM,
   NO_CONSENTS,
   cleanIdentity,
   heardFromOf,
   type HeardFromDraft,
 } from '../shared/signupDraft';
+import { AuthFrame } from './AuthFrame';
 
 export function CompleteSignupCard({ userId }: { userId: string }) {
   const api = useDataApi();
@@ -56,8 +51,7 @@ export function CompleteSignupCard({ userId }: { userId: string }) {
   }, [api.repos, userId]);
   if (data === null) return null;
   if (data === undefined) return <LoadingState />;
-  // El formulario empieza con la especialidad que ya tiene el perfil y con el alias solo si el alumno
-  // ya eligió uno, por ejemplo en Crear cuenta en otro dispositivo. El de relleno no se muestra
+  // El formulario empieza con la especialidad, el nombre y la universidad que ya tiene el perfil
   return <CompleteSignupForm user={data.user} account={data.account} />;
 }
 
@@ -68,7 +62,6 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
   const signOut = useSignOut();
   const finishSignup = useAccess((store) => store.finishSignup);
   const cloudState = useCloud((store) => store.state);
-  const [alias, setAlias] = useState(user.alias === PLACEHOLDER_ALIAS ? '' : user.alias);
   const [identity, setIdentity] = useState({
     fullName: account.fullName ?? null,
     university: account.university ?? null,
@@ -81,17 +74,14 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
   const [submitted, setSubmitted] = useState(false);
   const [status, setStatus] = useState<'idle' | 'saving' | 'failed'>('idle');
 
-  const aliasError =
-    alias.trim().length < 1 || alias.trim().length > 40 ? t.onboarding.aliasError : null;
   const answer = heardFromOf(heardFrom);
 
   const onSubmit = async (event: SyntheticEvent) => {
     event.preventDefault();
     setSubmitted(true);
-    if (aliasError || !adult || !privacy || answer === 'invalid' || status === 'saving') return;
+    if (!adult || !privacy || answer === 'invalid' || status === 'saving') return;
     setStatus('saving');
     try {
-      if (alias.trim() !== user.alias) await updateProfile(api, user, { alias: alias.trim() });
       // La especialidad, el nombre y la universidad entran como los del registro, sin fecha, y no pisan los de
       // la nube (H29)
       await completeSignup(api, account, {
@@ -134,85 +124,128 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
     }
   };
 
+  // Marca de un golpe la edad, el aviso y los permisos que se ven. Los que no se preguntan siguen apagados, y
+  // nada se guarda hasta Guardar y empezar
+  const acceptAll = () => {
+    setAdult(true);
+    setPrivacy(true);
+    setConsents((current) => ({
+      ...current,
+      ...Object.fromEntries(CONSENT_PURPOSES.map((purpose) => [purpose, true])),
+    }));
+  };
+
   return (
-    <>
-      <ScreenHeader title={text.title} description={text.description} />
-      <Card aria-label={text.title} className="max-w-reading">
-        <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
-          <TextField
-            label={t.onboarding.alias}
-            hint={t.onboarding.aliasHint}
-            value={alias}
-            maxLength={40}
-            autoComplete="nickname"
-            error={submitted ? aliasError : null}
-            onChange={(event) => {
-              setAlias(event.target.value);
-            }}
-          />
-          <IdentityFields value={identity} onChange={setIdentity} />
-          <TargetSpecialtyField value={specialty} onChange={setSpecialty} />
-          <HeardFromFields value={heardFrom} onChange={setHeardFrom} showErrors={submitted} />
-          <OptionalConsentsFields value={consents} onChange={setConsents} />
-          <section
-            aria-labelledby="completa-aviso"
-            className="flex flex-col gap-2 rounded-md bg-muted p-3"
-          >
-            <h2 id="completa-aviso" className="font-semibold">
-              {t.onboarding.privacyTitle}
-            </h2>
-            <p className="text-sm text-fg-muted">{t.onboarding.privacyBody}</p>
-            <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-              <Link
-                to={screenPath('privacyNotice')}
-                target="_blank"
-                rel="noopener"
-                className="underline underline-offset-4"
-              >
-                {legalText.onboarding.read}
-                <span className="sr-only"> ({legalText.onboarding.newTab})</span>
-              </Link>
-              <Link
-                to={screenPath('terms')}
-                target="_blank"
-                rel="noopener"
-                className="underline underline-offset-4"
-              >
-                {legalText.onboarding.readTerms}
-                <span className="sr-only"> ({legalText.onboarding.newTab})</span>
-              </Link>
-            </p>
-            <AdultConfirmField checked={adult} onChange={setAdult} showError={submitted} />
-            <CheckboxField
-              label={t.onboarding.privacyAccept}
-              checked={privacy}
+    <AuthFrame layout="single" title={text.title} lead={text.description} compact homeLink={false}>
+      <form noValidate aria-label={text.title} onSubmit={(event) => void onSubmit(event)}>
+        <div className="ax-fields">
+          <div className="ax-row">
+            <TextField
+              className="ax-field"
+              label={t.accounts.identity.fullName}
+              hint={text.fullNameHint}
+              value={identity.fullName ?? ''}
+              maxLength={ACCOUNT_TEXT_MAX}
+              autoComplete="name"
               onChange={(event) => {
-                setPrivacy(event.target.checked);
+                setIdentity({ ...identity, fullName: event.target.value });
               }}
             />
-            {submitted && !privacy ? (
-              <p className="text-sm text-danger" role="alert">
-                {t.onboarding.privacyError}
-              </p>
-            ) : null}
-          </section>
-          {status === 'failed' ? (
-            <p role="alert" className="text-sm text-danger">
-              {text.failed}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={status === 'saving'}>
-              <UserCheck aria-hidden />
-              {status === 'saving' ? text.saving : text.save}
-            </Button>
-            <Button type="button" variant="secondary" onClick={signOut}>
-              <LogOut aria-hidden />
-              {text.signOut}
-            </Button>
+            <TextField
+              className="ax-field"
+              label={t.accounts.identity.university}
+              hint={text.universityHint}
+              value={identity.university ?? ''}
+              maxLength={ACCOUNT_TEXT_MAX}
+              autoComplete="organization"
+              onChange={(event) => {
+                setIdentity({ ...identity, university: event.target.value });
+              }}
+            />
           </div>
-        </form>
-      </Card>
-    </>
+          <TargetSpecialtyField className="ax-field" value={specialty} onChange={setSpecialty} />
+          <HeardFromFields
+            hideCode
+            className="ax-field"
+            hint={text.heardHint}
+            value={heardFrom}
+            onChange={setHeardFrom}
+            showErrors={submitted}
+          />
+        </div>
+        <Button type="button" variant="secondary" className="ax-all" onClick={acceptAll}>
+          {text.acceptAll}
+        </Button>
+        <CheckboxField
+          className="ax-check"
+          label={t.accounts.signup.adultAccept(MINIMUM_AGE)}
+          checked={adult}
+          required
+          onChange={(event) => {
+            setAdult(event.target.checked);
+          }}
+        />
+        {submitted && !adult ? (
+          <p className="ax-status" role="alert">
+            {t.accounts.signup.adultError(MINIMUM_AGE)}
+          </p>
+        ) : null}
+        <CheckboxField
+          className="ax-check"
+          label={t.onboarding.privacyAccept}
+          checked={privacy}
+          required
+          onChange={(event) => {
+            setPrivacy(event.target.checked);
+          }}
+        />
+        {submitted && !privacy ? (
+          <p className="ax-status" role="alert">
+            {t.onboarding.privacyError}
+          </p>
+        ) : null}
+        <p className="ax-links">
+          <Link to={screenPath('privacyNotice')} target="_blank" rel="noopener" className="ax-link">
+            {legalText.onboarding.read}
+            <span className="sr-only"> ({legalText.onboarding.newTab})</span>
+          </Link>
+          <Link to={screenPath('terms')} target="_blank" rel="noopener" className="ax-link">
+            {legalText.onboarding.readTerms}
+            <span className="sr-only"> ({legalText.onboarding.newTab})</span>
+          </Link>
+        </p>
+        <details className="ax-summary">
+          <summary>{text.noticeSummary}</summary>
+          <p>{t.onboarding.privacyBody}</p>
+        </details>
+        <fieldset className="ax-group">
+          <legend>{t.accounts.signup.consentsTitle}</legend>
+          <p>{text.consentsNote}</p>
+          {CONSENT_PURPOSES.map((purpose) => (
+            <CheckboxField
+              key={purpose}
+              className="ax-check"
+              label={consentTexts.purposes[purpose][0]}
+              hint={consentTexts.short[purpose]}
+              checked={consents[purpose]}
+              onChange={(event) => {
+                setConsents({ ...consents, [purpose]: event.target.checked });
+              }}
+            />
+          ))}
+        </fieldset>
+        <p role="alert" className="ax-status">
+          {status === 'failed' ? text.failed : null}
+        </p>
+        <Button type="submit" className="ax-submit" disabled={status === 'saving'}>
+          {status === 'saving' ? text.saving : text.save}
+        </Button>
+      </form>
+      <div className="ax-below">
+        <button type="button" className="ax-link" onClick={signOut}>
+          {text.signOut}
+        </button>
+      </div>
+    </AuthFrame>
   );
 }

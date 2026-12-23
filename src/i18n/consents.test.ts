@@ -6,6 +6,7 @@ import { studentSyncTexts } from './studentSync';
 
 const all = [
   ...Object.values(consentTexts.purposes).flat(),
+  ...Object.values(consentTexts.short),
   consentTexts.withdrawal,
   studentSyncTexts.officialScoreStaysHere,
 ];

@@ -23,7 +23,6 @@ async function completeSignup(page: Page, cloud: FakeSupabaseServer, email: stri
   ).toBeVisible({ timeout: 20_000 });
   // Nada sube antes de guardar
   expect(cloud.acceptancesOf(email)).toEqual([]);
-  await page.getByLabel(t.onboarding.alias, { exact: true }).fill('Alumna OAuth');
   await page.getByLabel(signup.adultAccept(18)).check();
   await page.getByLabel(t.onboarding.privacyAccept).check();
   await page.getByRole('button', { name: t.accounts.completeSignup.save }).click();
@@ -31,7 +30,6 @@ async function completeSignup(page: Page, cloud: FakeSupabaseServer, email: stri
     timeout: 20_000,
   });
   await expect.poll(() => cloud.accountOf(email)?.adult_confirmed_at).toBeTruthy();
-  await expect.poll(() => cloud.userByEmail(email)?.alias).toBe('Alumna OAuth');
   expect(cloud.acceptancesOf(email)).toHaveLength(1);
   // Un solo dispositivo activo, como al entrar con la contraseña, y sin pedir código
   await expect.poll(() => cloud.deviceSessionOf(email)?.deviceId).toBeTruthy();

@@ -21,6 +21,8 @@ import { HOME_BY_ROLE, isCatalogPath, navForRole } from '../navigation';
 import { isPublicScreenPath, screenPath } from '../screens';
 import { useSession } from '../session';
 import { usePreferences } from '../preferences';
+import { useAccess } from '../accessState';
+import { useCloud } from '../cloudState';
 import { AccessGate } from './AccessGate';
 import { AccountMenu } from './AccountMenu';
 import { BottomNav } from './BottomNav';
@@ -100,14 +102,21 @@ export function AppShell() {
   // Crear cuenta, entrar y recuperar la contraseña tampoco llevan el menú del alumno a quien todavía no entra
   // (rediseño de marca). Solo cambia el marco. La compuerta de acceso no se toca
   const accessEntry = ENTRY_PATHS.includes(pathname);
+  // Completa tu registro, que pinta la compuerta de acceso en lugar de la pantalla, va con el marco de las de
+  // entrada, sin barra ni dock. La condición es la misma con la que AccessGate la muestra
+  const linked = useCloud((store) => store.state.status === 'linked');
+  const signupRequired = useAccess((store) => store.signup.status === 'required');
+  const completingSignup =
+    linked && signupRequired && !legal && pathname !== screenPath('onboarding');
   const bare =
+    completingSignup ||
     pathname === screenPath('onboarding') ||
     ((pathname === screenPath('home') || legal || accessEntry) && session.status === 'signed-out');
   // La portada de venta ocupa todo el ancho y pone sus propios márgenes (D-149)
   const landing = pathname === screenPath('home') && session.status === 'signed-out';
   // Las pantallas de entrada tampoco llevan barra. Traen su propio marco, con Volver a la portada y el botón de
   // modo oscuro abajo (rediseño de Ricardo del 14 de diciembre de 2026, láminas 32 a 36)
-  const entry = accessEntry && session.status === 'signed-out';
+  const entry = completingSignup || (accessEntry && session.status === 'signed-out');
   // El catálogo público de pregrado, visto sin sesión, lleva su propia barra, sin el menú del alumno ni el dock
   const nav = navForRole(role);
   const light = nav.accountMenu === true;

@@ -83,35 +83,50 @@ export function IdentityFields({
   );
 }
 
-/** Cómo nos conoció, opcional, con el código del influencer si lo trae */
+/**
+ * Cómo nos conoció, opcional, con el código del influencer si lo trae. Completa tu registro no pide el código
+ * (hideCode) y deja solo el selector
+ */
 export function HeardFromFields({
   value,
   onChange,
   showErrors,
+  hideCode = false,
+  hint,
+  className,
 }: {
   value: HeardFromDraft;
   onChange: (next: HeardFromDraft) => void;
   showErrors: boolean;
+  hideCode?: boolean;
+  /** La ayuda del selector, si la pantalla quiere una más corta */
+  hint?: string;
+  className?: string;
 }) {
   const text = t.accounts.signup.heardFrom;
   const invalid = showErrors && heardFromOf(value) === 'invalid';
+  const channel = (
+    <SelectField
+      label={text.label}
+      hint={hint ?? text.hint}
+      className={className}
+      value={value.channel}
+      options={[
+        { value: NONE, label: text.none },
+        ...HEARD_FROM_CHANNELS.map((item) => ({
+          value: item,
+          label: text.channels[item],
+        })),
+      ]}
+      onChange={(event) => {
+        onChange({ ...value, channel: event.target.value as HeardFromChannel | '' });
+      }}
+    />
+  );
+  if (hideCode) return channel;
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <SelectField
-        label={text.label}
-        hint={text.hint}
-        value={value.channel}
-        options={[
-          { value: NONE, label: text.none },
-          ...HEARD_FROM_CHANNELS.map((channel) => ({
-            value: channel,
-            label: text.channels[channel],
-          })),
-        ]}
-        onChange={(event) => {
-          onChange({ ...value, channel: event.target.value as HeardFromChannel | '' });
-        }}
-      />
+      {channel}
       <TextField
         label={text.code}
         hint={text.codeHint}

@@ -182,7 +182,6 @@ test.describe('Referidos', () => {
     await expect.poll(() => cloud.deviceSessionOf(BRUNO)?.deviceId).toBeTruthy();
     expect(cloud.referralsOf(ANA)).toEqual({ pending: 0, completed: 0 });
 
-    await page.getByLabel(t.onboarding.alias, { exact: true }).fill('Bruno');
     await page.getByLabel(t.accounts.signup.adultAccept(18)).check();
     await page.getByLabel(t.onboarding.privacyAccept).check();
     await page.getByRole('button', { name: t.accounts.completeSignup.save }).click();
